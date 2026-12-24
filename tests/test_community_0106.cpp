@@ -8,6 +8,7 @@
 
 #include "core/BrushRecipe.h"
 #include "core/Commands.h"
+#include "core/Decimate.h"
 #include "core/Deform.h"
 #include "core/Primitives.h"
 #include "core/Sculpt.h"
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <random>
 
@@ -299,6 +301,116 @@ TEST(deform_smooth_and_keep_volume) {
     CHECK(deformPositions(m, DeformOp::Smooth, o) == m.positions);
     o.amount = 20.0f;
     CHECK(roundness(deformPositions(m, DeformOp::Smooth, o)) > roundness(plain));
+}
+
+// Decimate leaves long thin triangles on flat areas: Smooth pulled a vertex there toward its far neighbours, and one light
+// pass tore the rim of a print's base. A vertex inside a flat area stays put, however uneven its triangles are.
+TEST(deform_smooth_invariant_flat_areas_with_uneven_triangles_stay) {
+    Mesh m = makeCube(12);
+    m.quadPartners.clear(); // plain triangles, as after Decimate
+    auto onFaces = [&](const vec3& p) {
+        int n = 0;
+        for (int a = 0; a < 3; ++a) n += std::abs(std::abs(p[a]) - 1.0f) < 1e-5f;
+        return n;
+    };
+    // Crowd the grid of every face toward one corner of it, the vertices along the edges with it: spacing from fine to coarse,
+    // the shape unchanged and no triangle folded over (a folded one puts a vertex outside its ring).
+    for (vec3& p : m.positions)
+        for (int a = 0; a < 3; ++a)
+            if (std::abs(std::abs(p[a]) - 1.0f) >= 1e-5f) p[a] = 2.0f * std::pow(0.5f * (p[a] + 1.0f), 3.0f) - 1.0f;
+    m.rebuildTopology();
+    DeformOptions o;
+    o.amount = 5.0f; // one full pass
+    const std::vector<vec3> out = deformPositions(m, DeformOp::Smooth, o);
+    int inside = 0;
+    float most = 0.0f, rim = 0.0f;
+    for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+        const float moved = glm::distance(out[v], m.positions[v]);
+        if (onFaces(m.positions[v]) == 1) most = std::max(most, moved), ++inside;
+        else rim = std::max(rim, moved);
+    }
+    CHECK(inside > 600);
+    CHECK(most < 1e-4f);  // the plain average moved some of these by a quarter of a cell and more
+    CHECK(rim > 1e-3f);   // the sharp edges still soften
+}
+
+// Decimate also leaves a vertex lying almost on an edge of its ring: a corner of nearly 180 degrees. It stays put as well.
+TEST(deform_smooth_invariant_flat_vertex_almost_on_an_edge_stays) {
+    Mesh m = makeCube(12);
+    m.quadPartners.clear();
+    uint32_t v = 0;
+    while (v < m.vertexCount() && !(std::abs(m.positions[v].z - 1.0f) < 1e-5f && std::abs(m.positions[v].x) < 0.01f &&
+                                    std::abs(m.positions[v].y) < 0.01f))
+        ++v;
+    CHECK(v < m.vertexCount());
+    const glm::uvec3 f = m.triangles[m.vertexTriangles(v)[0]];
+    const vec3 a = m.positions[f.x == v ? f.y : f.x], b = m.positions[f.z == v ? f.y : f.z];
+    // All but a thousandth of the way onto the opposite edge of one of its triangles, without folding it over.
+    m.positions[v] = glm::mix(0.5f * (a + b), m.positions[v], 1e-3f);
+    m.rebuildTopology();
+    DeformOptions o;
+    o.amount = 5.0f;
+    CHECK(glm::distance(deformPositions(m, DeformOp::Smooth, o)[v], m.positions[v]) < 1e-4f);
+}
+
+// A dense sphere whose triangles run from fine at one pole to coarse at the other: Smooth only cuts (nothing rises above
+// the surface), and Keep volume still gives most of the loss back.
+TEST(deform_smooth_invariant_dense_uneven_sphere_only_cuts_and_keeps_volume) {
+    Mesh m = makeIcosphere(6);
+    for (vec3& p : m.positions) p = glm::normalize(p + vec3(0.0f, 0.0f, 0.7f));
+    m.rebuildTopology();
+    DeformOptions o;
+    o.amount = 60.0f;
+    const std::vector<vec3> plain = deformPositions(m, DeformOp::Smooth, o);
+    float highest = 0.0f;
+    for (const vec3& p : plain) highest = std::max(highest, glm::length(p));
+    CHECK(highest < 1.0f + 1e-5f);
+    o.keepVolume = true;
+    const std::vector<vec3> taubin = deformPositions(m, DeformOp::Smooth, o);
+    const float v0 = volume(m, m.positions);
+    const float lostPlain = v0 - volume(m, plain), lostTaubin = std::abs(v0 - volume(m, taubin));
+    CHECK(lostPlain > 0.0f && lostTaubin < 0.5f * lostPlain);
+}
+
+// The other half of the promise: real noise on a decimated, uneven mesh still smooths away. A lumpy head-like ball (nose,
+// ears, a mouth crease, noise) cut to 15 % of its triangles; the noise is measured over the back of it.
+TEST(deform_smooth_invariant_noise_on_a_decimated_mesh_still_goes) {
+    Mesh m = makeIcosphere(7);
+    for (vec3& p : m.positions) {
+        const vec3 d = glm::normalize(p);
+        const auto lump = [&](vec3 at, float wide) {
+            const vec3 o = d - glm::normalize(at);
+            return std::exp(-glm::dot(o, o) / (wide * wide));
+        };
+        float r = 1.0f + 0.25f * lump({0.0f, 0.0f, 1.0f}, 0.18f) + 0.2f * lump({1.0f, 0.0f, 0.0f}, 0.12f) +
+                  0.2f * lump({-1.0f, 0.0f, 0.0f}, 0.12f) - 0.08f * std::exp(-std::pow((d.y + 0.35f) / 0.04f, 2.0f)) * std::max(d.z, 0.0f);
+        r *= 1.0f + 0.006f * std::sin(37.0f * p.x + 1.0f) * std::sin(31.0f * p.y) * std::sin(43.0f * p.z + 2.0f);
+        p = d * r;
+    }
+    m.rebuildTopology();
+    m = decimate(m, m.triangles.size() * 15 / 100);
+    const auto roughness = [](const std::vector<vec3>& P) { // RMS of the radius about its mean, away from the features
+        double mean = 0.0, sq = 0.0;
+        size_t n = 0;
+        for (const vec3& p : P)
+            if (p.z < -0.2f && std::abs(p.x) < 0.7f) mean += glm::length(p), ++n;
+        mean /= double(n);
+        for (const vec3& p : P)
+            if (p.z < -0.2f && std::abs(p.x) < 0.7f) sq += (glm::length(p) - mean) * (glm::length(p) - mean);
+        return std::sqrt(sq / double(n));
+    };
+    const double was = roughness(m.positions);
+    DeformOptions o;
+    const auto left = [&](float amount) {
+        o.amount = amount;
+        const double l = roughness(deformPositions(m, DeformOp::Smooth, o)) / was;
+        std::printf("  decimated noisy head: %zu triangles, noise left after Smooth %.0f: %.2f\n", m.triangles.size(), amount, l);
+        return l;
+    };
+    // A light Smooth is where a step that leaves the uneven triangles as they are falls behind (0.80 here; 0.72 with them
+    // evened out along the surface; the plain average 0.71).
+    CHECK(left(10.0f) < 0.76);
+    CHECK(left(100.0f) < 0.35);
 }
 
 TEST(deform_relax_evens_spacing_keeps_shape) {

@@ -16,10 +16,12 @@ Standard library only (no dependency to pin). Every change is one "edit": it is 
 Every commit, internal and production, says changesInReviewBehavior=ERROR_IF_IN_REVIEW (the API default would cancel a submission in
 review: never unset it) and changesNotSentForReview=true (the changes wait for "Send for review" in Console: nothing is sent by the API).
 The docs show no conflict between the two; if Play ever rejects the pair the run fails with nothing sent and the edit deleted.
-One exception, mode `internal` only: a draft app (never had a reviewed release, Managed publishing on) answers HTTP 400 "Changes are sent
-for review automatically. The query parameter changesNotSentForReview must not be set." (runs 16009, 16010). Then, once, after
-guard_draft_app (production, beta, alpha and every other non-internal track are empty; internal holds exactly this version code, all on the
-same edit) the edit is committed with ERROR_IF_IN_REVIEW alone: Play itself keeps the changes of a draft app out of review until Console.
+A draft app (never had a reviewed release, Managed publishing on) answers the hold with HTTP 400 "Changes are sent for review automatically.
+The query parameter changesNotSentForReview must not be set." (runs 16009, 16010). Then the run FAILS with nothing sent. A commit without the
+hold sends EVERY waiting change of the app for review, the store listing, countries and app content too (run 50993152543, 12-22: 11 of them),
+and the API has no call that lists those, so no check here can know that nothing is waiting. Only mode `internal` with
+--send-all "send all waiting changes for review" (play.yml's input send_all, typed by a person who looked at Publishing overview in Play
+Console) commits without it, once, after guard_draft_app (no other track holds a release; internal holds exactly this version code).
 Mode `production` never falls back: the first Production release goes through Console.
 """
 import argparse
@@ -54,6 +56,7 @@ class AutoSend(Fail):
     pass
 
 
+SEND_ALL = "send all waiting changes for review"  # (typed in full: what a commit without the hold does)
 AUTO_SEND = "Changes are sent for review automatically"  # (the 400 a draft app gives to changesNotSentForReview)
 
 
@@ -125,7 +128,8 @@ class Edit:
             raise
 
     def commit_unheld(self):
-        # The one commit without the hold: only run_internal calls it, only after guard_draft_app. Still ERROR_IF_IN_REVIEW.
+        # The one commit without the hold: it sends every waiting change of the app for review. Only run_internal calls it, only after
+        # require_send_all and guard_draft_app. Still ERROR_IF_IN_REVIEW.
         q_unheld = "changesInReviewBehavior=ERROR_IF_IN_REVIEW"
         call("POST", f"{self.api}/edits/{self.id}:commit?{q_unheld}", self.token, b"", tries=1)
 
@@ -161,9 +165,18 @@ def notes_text(path):
     return text
 
 
+def require_send_all(a):
+    """Before the commit without the hold: a person typed what it does. The API cannot list waiting listing, country or app content changes,
+    so without those words it is refused (Fail, the caller deletes the edit)."""
+    if a.send_all != SEND_ALL:
+        raise Fail("Play would send every waiting change of the app for review with this release (store listing, countries and app content too), "
+                   "and the API cannot list them: nothing was sent, the edit was discarded. Look at Publishing overview in Play Console. If all "
+                   f"of it may go to review, run again with send_all = '{SEND_ALL}'")
+
+
 def guard_draft_app(e, code):
-    """Before the commit without the hold: Play must have nothing but this internal release to send. Refuses (Fail, the caller deletes the
-    edit) when any other track holds a release, or when internal does not hold exactly `code`."""
+    """Before the commit without the hold: no other release goes along. Refuses (Fail, the caller deletes the edit) when any other track
+    holds a release, or when internal does not hold exactly `code`. It cannot see waiting listing or content changes (require_send_all)."""
     for name, t in sorted(e.list_tracks().items()):
         if name != "internal" and t.get("releases"):
             raise Fail(f"track {name} holds version codes {codes(t)}: not committing without the hold (Play would send them for review); "
@@ -191,6 +204,8 @@ def run_check(token):
 
 
 def run_internal(token, a):
+    if a.send_all not in ("", SEND_ALL):  # (a typo stops before anything is uploaded)
+        raise Fail(f"send_all must be empty or exactly '{SEND_ALL}'")
     notes = notes_text(a.notes)
     e = Edit(token)
     try:
@@ -212,8 +227,9 @@ def run_internal(token, a):
             e.commit()
         except AutoSend:
             if a.mode == "internal":
+                require_send_all(a)
                 guard_draft_app(e, got)
-                print(f"play: draft app, Play sends edits itself; production/beta/alpha empty, committing internal {got} without the hold")
+                print(f"play: draft app: committing internal {got} without the hold, every waiting change goes to review (send_all was typed)")
                 e.commit_unheld()
             else:
                 raise
@@ -263,6 +279,7 @@ def main(argv=None):
     p.add_argument("--notes")
     p.add_argument("--status", choices=["completed", "draft"], default="completed")
     p.add_argument("--rollout", type=int, default=20)
+    p.add_argument("--send-all", default="", help=f"internal only, a draft app: '{SEND_ALL}'")
     a = p.parse_args(argv)
     token = os.environ.get("PLAY_ACCESS_TOKEN", "")
     try:

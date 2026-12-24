@@ -41,6 +41,8 @@ public:
     // A file dropped at (x, y) (window coordinates): an image dropped on the Material tab loads as a Lit Sphere (#124).
     // False when the Library doesn't take it (the canvas does what it always does).
     bool takeDrop(App& app, float x, float y, const std::string& path);
+    ImVec2 shownMin() const { return shownMin_; }
+    ImVec2 shownMax() const { return shownMax_; }
     ImVec2 shownCentre() const { return ImVec2((shownMin_.x + shownMax_.x) * 0.5f, (shownMin_.y + shownMax_.y) * 0.5f); }
 
     // Thread-safe: the folder dialog's callback ("Open folder..." adds a library root).
@@ -70,6 +72,7 @@ private:
     std::vector<Place> back_, forward_;
     char filter_[64] = "";
     std::string selected_; // path or name of the selected tile
+    AssetEntry placeable_{}; // the clicked model Insert can take (its "Place on model" button); name empty: none
     bool syncedLayout_ = false;
     // Scrubbing (left-drag sideways) and dragging a tile out onto the canvas.
     bool pressing_ = false, scrubbed_ = false;

@@ -62,7 +62,7 @@ void App::drawExperimentalSection() {
                  "default; even when on, the Deck is off every time the app starts.",
                  "Preferences > Experimental");
     if (!uiPrefs_.forgeDeck && showDeck_) killDeck(); // switched off while a phone was driving: it ends at once
-    drawExperimental2027();
+    // (2027 is not experimental: its choice and options are in Preferences > Interface, draw2027Options.)
 }
 
 std::string App::deckStateJson() const {

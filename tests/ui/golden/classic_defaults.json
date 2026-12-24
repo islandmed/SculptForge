@@ -244,7 +244,8 @@
     "visibleOnly": false,
     "blendParts": false,
     "insertMask": 0,
-    "insertPivot": false,
+    "insertPivotAt": 0,
+    "insertNewPart": true,
     "insertPreview": true,
     "maskShapeVisibleOnly": false,
     "facingAngle": 180,
@@ -317,6 +318,7 @@
       "turntable": false,
       "dominant": false,
       "holdWhileStroking": true,
+      "releaseTimeout": true,
       "buttons": [
         "view.frame",
         "view.front",
@@ -360,7 +362,22 @@
     "preview2027Layout": -1,
     "preview2027Solid": false,
     "preview2027Hidden": 0,
+    "preview2027Calm": true,
+    "preview2027ShelvesBefore": -1,
     "fastBigBrushes": false,
+    "perfTrial": {
+      "keepStrokesEditable": false,
+      "backgroundPreview": false,
+      "fastUpload": false,
+      "fastBigBrushes": false
+    },
+    "perfRolledBack": {
+      "keepStrokesEditable": false,
+      "backgroundPreview": false,
+      "fastUpload": false,
+      "fastBigBrushes": false
+    },
+    "perfSessionAsleep": false,
     "dyntopoConstantDetail": false,
     "flatShading": false,
     "viewportCursor": 0,

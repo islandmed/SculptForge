@@ -1,6 +1,6 @@
 # The 2027 preview never takes your layout with it (Discord #bug-reports: "can't get back to my saved Classic layout after trying
 # the 2027 preview"). Off = the layout, My Panel and the saved layout exactly as they were; Save / Restore my saved layout inside the
-# preview use a slot of its own; the way back is labeled in three places (the pill over the 3D view, Preferences > Experimental,
+# preview use a slot of its own; the way back is labeled in three places (the pill over the 3D view, Preferences > Interface,
 # Preferences > Saving & Layouts) and is a click; Undo last reset never crosses from one world to the other.
 run ui_look look=classic layout=classic
 wait 1.0 # (the first autosave look must pass: ui.json then holds the Classic layout the restart below reads back)
@@ -65,7 +65,7 @@ expect_value mypanel_entries == 5
 expect_value ui_state_hash == $mine
 expect_value saved_layout_hash == $saved
 
-# Preferences > Experimental: the checkbox off and the labeled button both go back; a restart in between does too.
+# Preferences > Interface: the labeled button goes back; a restart in between does too.
 run ui_2027 on=true
 wait_idle 20
 expect_value preview_before_file == 1
@@ -75,7 +75,7 @@ expect_value preview2027 == 1
 expect_value preview_before_file == 1
 click "Edit##menu.edit"
 click "Preferences##section.preferences"
-click "Experimental##preferences.experimental"
+click "Interface##preferences.interface"
 click "Back to my layout##config.back_to_layout"
 wait_idle 20
 expect_value preview2027 == 0

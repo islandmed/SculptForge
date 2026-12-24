@@ -22,8 +22,8 @@ first time you open it, and how to build it from source.
 - **Network**: not needed for sculpting. The free AI features (Brush Lab and image or text to 3D) and the
   community brush gallery need an internet connection unless you run models on your own machine.
 
-> **Note:** SculptForge is a 64-bit desktop application. There is no web version; Android is coming to Google
-> Play for members, see [Android (early)](#android-early), and members get early iPad builds through TestFlight, see
+> **Note:** SculptForge is a 64-bit desktop application. There is no web version. An Android version is being
+> prepared, see [Android (early)](#android-early), and members get early iPad builds through TestFlight, see
 > [iPad (early)](#ipad-early).
 
 ## Download
@@ -33,6 +33,7 @@ Each link below downloads the newest version, and on this website the saved file
 | System | Download | How to install |
 |---|---|---|
 | Windows 10/11 (x64) | [Installer (.exe)](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe) | Run the installer (adds a Start menu shortcut) |
+| Windows with winget | `winget install SculptForge.SculptForge` | Updates with `winget upgrade` |
 | Windows, portable | [Portable .zip](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-portable.zip) | Unzip anywhere and run `bin\sculptforge.exe` |
 | macOS 11+ (Apple Silicon and Intel) | [SculptForge.dmg](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg) | Open the disk image and drag SculptForge to Applications |
 | macOS with [Homebrew](https://brew.sh) | `brew install --cask islandmed/tap/sculptforge` | Updates with `brew upgrade` |
@@ -53,17 +54,12 @@ turn the iPad and the layout turns with it, with a tray opening as a sheet along
 
 ### Android (early)
 
-SculptForge for Android (Android 9 or later: tablets, phones and Chromebooks, with touch and pen) is **coming to Google Play
-for members**: a 7-day free trial, then Member at $5 a month or $48 a year. It is an early build, and until its Google Play
-listing is public there is nothing to download. There is no `.apk` file to install, and the earlier test builds are no longer offered. Windows, macOS and Linux stay free for
-everyone.
+SculptForge for Android (Android 9 or later: tablets, phones and Chromebooks, with touch and pen) is **being prepared for
+Google Play**. Until its listing is public there is nothing to download from there.
 
-When the listing is public, install it from Google Play and sign in with your membership (members who joined on the website
-sign in). Google Play updates it, so the app makes no update check of its own. A build you installed earlier from an `.apk`
-keeps working, with its daily update check (see [Updating](#updating-and-uninstalling)); report bugs in #members on Discord or
-on [GitHub](https://github.com/islandmed/SculptForge/issues).
-
-Store builds ask you to sign in as a member the first time you open them; your membership works on every device you use.
+Google Play will keep it up to date, so that version makes no update check of its own. A test build you installed earlier from
+an `.apk` keeps working, with its daily update check (see [Updating](#updating-and-uninstalling)); report bugs in #members on
+Discord or on [GitHub](https://github.com/islandmed/SculptForge/issues).
 
 ### Android: signing in as a member (coming soon)
 
@@ -75,7 +71,7 @@ the Android build for members from the members' page of the website with the sam
 - **Offline:** a phone or tablet keeps working for up to two weeks without a connection; three days before that it says
   *Connect once to keep your membership active*.
 - **2 devices per membership.** On a third, SculptForge lists the two (model and the day each was last used) so you can
-  sign one out; nothing is signed out unless you pick it.
+  sign one out; nothing is signed out unless you pick it. A code works on 6 new devices in any 90 days.
 - **Your files are always yours:** without a membership, the membership screen still opens, saves and exports your
   scenes; only sculpting waits.
 - **Safe on any network:** only an answer signed by SculptForge's sign-in service, naming your own membership, can end a
@@ -107,7 +103,7 @@ Where SculptForge is in a package manager today, so it updates with the rest of 
 | Package manager | Status | Command |
 |---|---|---|
 | Homebrew (macOS) | **Available** | `brew install --cask islandmed/tap/sculptforge`, then `brew upgrade` |
-| winget (Windows) | **Submitted, in review** at winget-pkgs; not installable yet | Use the installer or the one-command install meanwhile |
+| winget (Windows) | **Available**; a new version arrives a day or two after its release | `winget install SculptForge.SculptForge`, then `winget upgrade SculptForge.SculptForge` |
 | AUR (Arch Linux) | **Ready, not published yet** | Until then: `makepkg -si` in `packaging/arch` |
 | Omarchy | **Submitted, in review** at omarchy-pkgs | As for Arch meanwhile |
 | apt (Debian, Ubuntu) and dnf (Fedora, RHEL) repositories | **Not yet; being built** ([#149](https://github.com/islandmed/SculptForge/issues/149)) | Install the `.deb` or `.rpm` file; SculptForge tells you when a new version is out |
@@ -168,6 +164,14 @@ To build the Flatpak yourself from the source, install `flatpak` and `flatpak-bu
 
 Windows is where most SculptForge artists work. The notes below cover the first start, pen tablets and screen
 scaling.
+
+### Installer choices
+
+From version 0.16.24 on, the installer has one page with two boxes, both ticked: **Check for updates once a day** and
+**[Show SculptForge on Discord](discord.md)** (for a new installation; a saved setting is kept). Earlier installers have
+the update box only. A silent install (`/S`, as winget does) shows no page and leaves update checks on. From 0.16.24 on,
+it leaves Discord off; to turn it on, add `/DISCORD=1` (before `/D=`, if you give an install folder). Scoop and the
+portable zip have no installer, so Discord starts off.
 
 ### SmartScreen
 

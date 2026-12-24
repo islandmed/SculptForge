@@ -9,10 +9,12 @@
 #include "app/App.h"
 #include "app/Demo.h"
 #include "app/NativeDialog.h"
+#include "app/StoreBilling.h"
 #include "app/Support.h"
 #include "app/BackgroundRestore.h"
 #include "app/RecoveryFiles.h"
 #include "app/BigMeshTip.h"
+#include "core/FileReplace.h"
 #include "core/BuildStamp.h"
 #include "app/LookSchemes.h"
 #include "core/ManagedPolicy.h"
@@ -30,6 +32,7 @@
 #include "core/SingleInstance.h"
 #include "render/CameraViews.h"
 
+#include <SDL3/SDL_platform.h>
 #include <imgui.h>
 #include <imgui_internal.h> // (BringWindowToDisplayFront: the update banner)
 
@@ -79,13 +82,6 @@ void readBool(const Json& j, const char* key, bool& v) { v = j[key].asBool(v); }
 
 // Save As dialog: a cancelled dialog is reported as an empty path so a pending
 // "save, then quit/open/new" is dropped instead of firing on a later save.
-// "lit spheres/<name>.png" with the characters project attachment names allow.
-std::string litsphereAttachmentName(const std::string& name) {
-    std::string safe;
-    for (unsigned char c : name) safe += std::isalnum(c) || c == ' ' || c == '_' || c == '-' || c >= 0x80 ? char(c) : '_';
-    return "litspheres/" + (safe.empty() ? std::string("LitSphere") : safe) + ".png";
-}
-
 void SDLCALL onProjectChosen(void* userdata, const char* const* files, int) {
     wakeMainLoop(); // a file dialog answered (maybe on another thread): redraw now
     auto* req = static_cast<App::DialogRequest*>(userdata);
@@ -114,22 +110,24 @@ std::string saveNameFile(const char* typed, const std::string& extension) {
 bool App::interactive() const { return projectTest_ || (options_.renderPath.empty() && options_.recordPath.empty() && !demo_); }
 
 // The Windows installer's "Check for updates once a day" box (bin/installer.json next to the program, written by the
-// installer): applied once per installer run, so a reinstall sets it again and Preferences > Updates stays free in between.
-void App::applyInstallerUpdateChoice() {
+// installer): applied once per installer run, so a reinstall sets it again and Preferences > Updates stays free in between. Returns what the file says (the Discord box).
+InstallerChoice App::applyInstallerChoices() {
     const char* base = SDL_GetBasePath();
-    if (!base) return;
+    if (!base) return {};
     const std::string path = std::string(base) + "installer.json";
     std::string text;
     std::error_code ec;
     {
         std::ifstream f(fsPath(path), std::ios::binary);
-        if (!f) return;
+        if (!f) return {};
         text.assign(std::istreambuf_iterator<char>(f), {});
     }
     const auto when = std::filesystem::last_write_time(fsPath(path), ec);
-    if (ec) return;
+    if (ec) return {};
     const int64_t stamp = std::chrono::duration_cast<std::chrono::seconds>(when.time_since_epoch()).count();
-    applyInstallerChoice(parseInstallerChoice(text), stamp, installerStamp_, checkUpdates_);
+    const InstallerChoice choice = parseInstallerChoice(text);
+    applyInstallerChoice(choice, stamp, installerStamp_, checkUpdates_);
+    return choice;
 }
 
 void App::initProject() {
@@ -190,9 +188,17 @@ void App::initProject() {
         if (prefs["store_member_product"].isString() && store::isMemberProduct(prefs["store_member_product"].asString()))
             storeCache_.product = prefs["store_member_product"].asString();
         storeCache_.ended = prefs["store_member_ended"].asBool(false);
+        if (storebilling::ownOffered()) { // (members only: nothing remembered counts)
+            storeCache_.confirmedAt = 0; // (no plan bought in a store opens this build: store::ownOnce)
+            storeCache_.unlocked = prefs["store_app_unlocked"].asBool(false);
+            storeCache_.trialStart = int64_t(prefs["store_trial_start"].asNumber(0));
+            storeCache_.trialSeen = int64_t(prefs["store_trial_seen"].asNumber(0));
+        }
         // Member sign-in's token (core/MemberToken.h): counts only once it verifies for this install (tickMemberSignin).
         if (prefs["signin_token"].isString() && prefs["signin_token"].asString().size() <= membertoken::kAnswerMax)
             signinToken_.token = prefs["signin_token"].asString();
+        if (prefs["signin_own"].isString() && prefs["signin_own"].asString().size() <= membertoken::kAnswerMax)
+            signinToken_.own = prefs["signin_own"].asString(); // (verified like the token)
         signinToken_.iat = int64_t(prefs["signin_iat"].asNumber(0));
         signinToken_.highestSeen = int64_t(prefs["signin_clock_seen"].asNumber(0));
         signinToken_.revoked = prefs["signin_revoked"].asBool(false);
@@ -233,6 +239,8 @@ void App::initProject() {
         quickTourDone_ = prefs["quick_tour_done"].asBool(false);
         uiPrefs_.confirmSubdivide = prefs["confirm_subdivide"].asBool(uiPrefs_.confirmSubdivide); // (Don't ask again)
         uiPrefs_.confirmRemeshLevels = prefs["confirm_remesh_levels"].asBool(uiPrefs_.confirmRemeshLevels);
+        uiPrefs_.confirmPartDelete = prefs["confirm_part_delete"].asBool(uiPrefs_.confirmPartDelete);
+        uiPrefs_.confirmPartMerge = prefs["confirm_part_merge"].asBool(uiPrefs_.confirmPartMerge);
         recentColors_.clear();
         for (const auto& c : prefs["recent_colors"].items()) {
             if (recentColors_.size() >= kRecentColorsMax || !c.isArray()) break;
@@ -268,7 +276,10 @@ void App::initProject() {
             offerFirstRunLanguage(osLanguageTag());
         newLookCardDone_ = true; // a new install starts in the new look (or ui.json's): nothing to announce
     }
-    applyInstallerUpdateChoice();
+    const InstallerChoice installer = applyInstallerChoices();
+    // Show SculptForge on Discord. A project.json that is there but unreadable or broken may hold "off": not new.
+    discordPrefs_.enabled = discord::enabledAtStart(!fileExists(prefDir_ + "project.json"), discordPrefs_.enabled,
+                                                    SDL_GetPlatform(), studioMode().setup, installer.discordPresence);
     initSelfUpdate(); // a just-installed version counts its start (PanelUpdate.cpp)
     recentFiles_ = pruneRecentFiles(std::move(recentFiles_), fileExists);
     // (the starts milestone: counted on this computer only, never sent)
@@ -312,6 +323,7 @@ void App::initProject() {
     }
     launchAppeal(); // (after the update policy: a studio's update lock counts)
 
+    rollBackPerfTrial(); // (PerfSettings.cpp: the last session crashed with experimental settings on: back off, and a note)
     findRecovery();
 }
 
@@ -319,13 +331,12 @@ void App::initProject() {
 void App::findRecovery() {
     recoveryFile_ = recovery::offered(prefDir_);
     offerRestore_ = recoveryUnanswered_ = !recoveryFile_.empty();
-#ifdef SF_IOS
-    // (iPadOS ends apps without a clean quit; a sculpt saved on the way to the background comes back without the crash prompt)
+    // (iPadOS and Android end apps without a clean quit; a sculpt saved on the way to the background comes back without the crash
+    // prompt. Only those two write the marker: App::saveForBackground)
     std::error_code ec, ec3;
     const auto saved = std::filesystem::last_write_time(fsPath(recoveryFile_), ec);
     const auto bgSaved = std::filesystem::last_write_time(fsPath(prefDir_ + "background_saved"), ec3);
     if (background::restoresQuietly(offerRestore_, !ec3, saved, bgSaved)) offerRestore_ = false, restoreQuietly_ = true;
-#endif
     recoveryHeld_ = offerRestore_ || restoreQuietly_;
 }
 
@@ -398,7 +409,11 @@ void App::saveProjectPrefs() {
     if (storeCache_.highestSeen > 0) prefs.set("store_clock_seen", double(storeCache_.highestSeen));
     if (!storeCache_.product.empty()) prefs.set("store_member_product", storeCache_.product);
     if (storeCache_.ended) prefs.set("store_member_ended", true);
+    if (storeCache_.unlocked) prefs.set("store_app_unlocked", true);
+    if (storeCache_.trialStart > 0) prefs.set("store_trial_start", double(storeCache_.trialStart));
+    if (storeCache_.trialSeen > 0) prefs.set("store_trial_seen", double(storeCache_.trialSeen));
     if (!signinToken_.token.empty()) prefs.set("signin_token", signinToken_.token); // (signed, bound to this install: not secret)
+    if (!signinToken_.own.empty()) prefs.set("signin_own", signinToken_.own);
     if (signinToken_.iat > 0) prefs.set("signin_iat", double(signinToken_.iat));
     if (signinToken_.highestSeen > 0) prefs.set("signin_clock_seen", double(signinToken_.highestSeen));
     if (signinToken_.revoked) prefs.set("signin_revoked", true);
@@ -434,6 +449,8 @@ void App::saveProjectPrefs() {
     prefs.set("quick_tour_done", quickTourDone_);
     prefs.set("confirm_subdivide", uiPrefs_.confirmSubdivide);
     prefs.set("confirm_remesh_levels", uiPrefs_.confirmRemeshLevels);
+    prefs.set("confirm_part_delete", uiPrefs_.confirmPartDelete);
+    prefs.set("confirm_part_merge", uiPrefs_.confirmPartMerge);
     Json colours = Json::array(); // the left shelf's recent colours, newest first
     for (const glm::vec3& c : recentColors_) colours.push(vec3Json(c));
     prefs.set("recent_colors", std::move(colours));
@@ -460,6 +477,7 @@ std::string App::aiReplacedPath(int k) const {
 
 bool App::aiKeepReplacedScene() {
     if (prefDir_.empty()) return false;
+    if (!settleStrokes()) return false; // (before the older copies move up)
     std::error_code ec;
     for (int k = 2; k >= 1; --k) // ai-replaced.sfproj -> .1 -> .2 (the oldest of 3 goes)
         if (std::filesystem::is_regular_file(fsPath(aiReplacedPath(k - 1)), ec))
@@ -561,9 +579,14 @@ void App::pollInstanceRequest(float dt) {
 
 void App::tickProject(float dt) {
     updateTitle();
+    if (saveQueuedNs_ && !saveQueued()) saveQueuedNs_ = 0;
+    if (saveQueuedNs_ && SDL_GetTicksNS() - saveQueuedNs_ > 10 * SDL_NS_PER_SECOND) {
+        saveQueuedNs_ = 0;
+        status_ = "Not saved yet: still finishing your strokes";
+    }
     if (!interactive() || prefDir_.empty()) return;
     pollInstanceRequest(dt);
-    if (!doc_.dirty()) {
+    if (!unsaved()) {
         autosaveTimer_ = 0.0f;
         if (autosaveWritten_ && !autosaveHeld()) { // nothing left to recover
             std::error_code ec;
@@ -578,7 +601,7 @@ void App::tickProject(float dt) {
     const uint64_t revision = doc_.undo.revision() * 1000003u + doc_.splatsVersion;
     // Edits only `modified` tracks (layer weights, Python setters) leave the revision alone, so
     // while it is set autosave every interval rather than trusting an unchanged revision.
-    if (autosaveMinutes_ <= 0 || autosaveTimer_ < float(autosaveMinutes_) * 60.0f || doc_.sculptor.strokeActive() ||
+    if (autosaveMinutes_ <= 0 || autosaveTimer_ < float(autosaveMinutes_) * 60.0f || doc_.sculptor.strokeActive() || strokesWaiting() ||
         drag_ == Drag::Tube || // (a tube point drag shows a coarse preview, not the Part)
         panel_.hiding() ||     // (Make panel's preview holds the Part's faces hidden while a slider is held)
         (revision == autosaveRevision_ && !doc_.modified))
@@ -592,7 +615,9 @@ void App::tickProject(float dt) {
 bool App::autosaveNow() {
     // (UI tests run as a demo script, so interactive() is false there; they set prefDir_ before it and write the file too.)
     const bool recording = !options_.renderPath.empty() || !options_.recordPath.empty() || (demo_ && options_.uiTest.empty());
-    if (recording || prefDir_.empty() || !doc_.dirty() || instanceLockWaiting_ || autosaveHeld()) return false;
+    if (recording || prefDir_.empty() || instanceLockWaiting_ || autosaveHeld()) return false;
+    if (!settleStrokes()) return false; // (before dirty() is asked: a model's first stroke counts only once it is done)
+    if (!doc_.dirty()) return false;
     const uint64_t revision = doc_.undo.revision() * 1000003u + doc_.splatsVersion;
     std::error_code ec;
     if (recoveryUnanswered_ && !recovery::setAside(prefDir_, recoveryFile_)) { // (never written over)
@@ -608,6 +633,7 @@ bool App::autosaveNow() {
     std::string err;
     if (!saveProject(autosavePath(prefDir_), doc_, err, /*autosave*/ true)) {
         status_ = "Autosave failed: " + err;
+        autosaveTimer_ = std::max(0.0f, float(autosaveMinutes_) * 60.0f - 10.0f); // (again in 10 s, not in a whole interval)
         return false;
     }
     autosaveRevision_ = revision;
@@ -673,10 +699,21 @@ void App::saveProjectTo(const std::string& path) {
         discardAction_ = nullptr;
         return;
     }
+    if (strokesWaiting()) { // by button, menu, key or dialog alike: the window goes on, the file is written once the strokes are in
+        if (!saveQueued() && !runningQueue_) saveQueuedNs_ = SDL_GetTicksNS();
+        drainQueue_.emplace_back(kHeldSave, Args{{"path", path}});
+        status_ = drainStatus();
+        lastCommandOk_ = true;
+        return;
+    }
     runCommand("save_project", {{"path", path}});
     if (!lastCommandOk_ && isRecoveryCopy(path)) { // one of the recovery copies was picked: ask for another name
         saveProjectAs(true);
         return;
+    }
+    if (!lastCommandOk_ && status_.find("Not saved over ") != std::string::npos) { // (core/FileReplace.h: held by another program, or read-only)
+        notSavedOver_ = utf8(fsPath(path).filename());
+        notSavedKept_ = utf8(keptBeside(fsPath(path)));
     }
     if (lastCommandOk_) {
         countMemberSave(); // (the 100th save milestone: counted on this computer only)
@@ -686,7 +723,9 @@ void App::saveProjectTo(const std::string& path) {
         continueAfterSave_ = false;
         auto action = std::move(discardAction_);
         discardAction_ = nullptr;
-        if (!doc_.dirty() && action) action(); // only once the work is really saved
+        if (doc_.dirty() || !action) return; // only once the work is really saved
+        if (runningQueue_) afterQueue_ = std::move(action); // (runDrainQueue goes on with it)
+        else askUnsaved(std::move(action));
     }
 }
 
@@ -775,6 +814,7 @@ void App::storeProjectSettings() {
         doc_.projectFiles[file] = std::move(png);
         render.set("litsphere_file", file);
     }
+    // (each Part's own custom Lit Sphere, part_material, is embedded by core/Project.cpp's saveProject itself)
     s.set("render", std::move(render));
 
     Json brush = Json::object();
@@ -951,7 +991,7 @@ void App::applyProjectSettings() {
                                                       : doc_.projectFiles.end();
         CustomLitSphere m;
         std::string err;
-        if (file != doc_.projectFiles.end() && decodeLitSphereImage(file->second.data(), file->second.size(), m, err)) {
+        if (file != doc_.projectFiles.end() && decodeLitSpherePng(file->second, m, err)) {
             int index = findLitSphereByHash(m.hash);
             if (index < 0) {
                 m.name = name.empty() ? std::string("Lit Sphere") : name;
@@ -1050,11 +1090,23 @@ void App::applyProjectSettings() {
 void App::afterCommand(const std::string& name, const Args& args, const CommandResult& r) {
     if (!r.ok) return;
     if (name == "undo" || name == "redo") gizmoAfterUndo(name == "redo");
-    if ((name == "insert_primitive" || name == "insert_mesh") && r.placedCentre && argBool(args, "place_pivot", false)) {
+    // Where the Gizmo's pivot lands after a placed piece (pivot= base, click or centre); the surface choices turn its
+    // axes to the surface and the drag too.
+    if (r.placedCentre && args.contains("pivot")) {
+        const std::string at = argString(args, "pivot");
         const glm::vec3 before = gizmo_.pivot;
         const glm::mat3 frameBefore = gizmo_.frame;
         const bool surfaceBefore = gizmo_.orientSurface, placedBefore = gizmo_.pivotPlaced;
-        placeGizmoPivot(doc_.parts[size_t(doc_.activePart)].transform * glm::vec4(*r.placedCentre, 1.0f));
+        const glm::mat4& place = doc_.activePartInfo().transform;
+        const glm::vec3 local = at == "base" ? r.placedBase : at == "click" ? r.placedPoint : *r.placedCentre;
+        placeGizmoPivot(glm::vec3(place * glm::vec4(local, 1.0f)));
+        if (at != "centre") {
+            glm::mat3 frame = glm::mat3(place) * r.placedFrame;
+            for (int i = 0; i < 3; ++i) frame[i] = glm::normalize(frame[i]);
+            gizmo_.frame = frame;
+            gizmo_.surfaceNormal = frame[1];
+            gizmo_.orientSurface = true;
+        }
         rememberGizmoStep(before, frameBefore, surfaceBefore, placedBefore);
     }
     if (name == "uv_pack" || name == "uv_unwrap") uvPackGridUsed(args);
@@ -1075,7 +1127,13 @@ void App::afterCommand(const std::string& name, const Args& args, const CommandR
 }
 
 void App::confirmDiscard(std::function<void()> action) {
-    if (!interactive() || !doc_.dirty()) {
+    if (interactive()) askUnsaved(std::move(action));
+    else action();
+}
+
+void App::askUnsaved(std::function<void()> action) {
+    settleStrokes(); // (a stroke still being placed is unsaved work too; stuck: the question comes all the same)
+    if (!unsaved()) {
         action();
         return;
     }
@@ -1098,7 +1156,7 @@ void App::openPathConfirmed(const std::string& path) {
     }
     if (Image::isImagePath(path) || ext == ".sfbrush" || ext == ".exr" || ext == ".sfvdm" || ext == kPackExtension)
         openPath(path); // (a pack opens its review screen: the scene stays)
-    else confirmDiscard([this, path] { openPath(path); });
+    else confirmDiscard([this, path] { openPathShown(path); });
 }
 
 void App::drawFileMenuProjectItems() {
@@ -1134,6 +1192,40 @@ void App::drawFileMenuProjectItems() {
 
 void App::drawProjectPopups() {
     const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+    // The card of a very large model about to load (openPathShown). A plain window, not a pop-up: opening one would close
+    // whichever pop-up is up (the Welcome back card after a crash, which takes that for an answer).
+    if (!heavyOpen_.empty()) {
+        ImGui::SetNextWindowPos(center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        if (ImGui::Begin("##project.heavy_open", nullptr,
+                         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
+                             ImGuiWindowFlags_NoInputs)) {
+            ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow()); // (over a pop-up's dimmed screen too)
+            ImGui::Text(tr("Opening %s"), heavyOpenName_.c_str());
+            ImGui::TextDisabled("%s", tr("This can take a minute. If your system says the app is not responding, choose Wait."));
+            const char* once = std::getenv("SF_HEAVY_OPEN_ONCE"); // (tests: counted once, then as if it were no longer drawn)
+            const bool gone = once && *once == '1' && heavyOpenFrames_ >= 1;
+            if (!ImGui::IsWindowAppearing() && !gone) heavyOpenDrawn_ = true; // (its first frame is not shown: an auto-sized window)
+        }
+        ImGui::End();
+    }
+    const std::string notSaved = std::string(tr("Not Saved")) + "###project.not_saved";
+    if (!notSavedOver_.empty() && !ImGui::IsPopupOpen(notSaved.c_str())) ImGui::OpenPopup(notSaved.c_str());
+    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (ImGui::BeginPopupModal(notSaved.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ui::RoleStrip(theme::Role::Danger);
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 460.0f * uiScale_);
+        ImGui::TextWrapped(tr("%s was not replaced: another program has it open, or it is read-only. It is as it was."), notSavedOver_.c_str());
+        if (!notSavedKept_.empty()) ImGui::TextWrapped(tr("Your work is saved beside it: %s"), notSavedKept_.c_str());
+        ImGui::PopTextWrapPos();
+        ImGui::Spacing();
+        if (ImGui::Button((std::string(tr("OK")) + "##notsaved").c_str(), ImVec2(110.0f * uiScale_, 0)) || ImGui::IsKeyPressed(ImGuiKey_Enter) ||
+            ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            notSavedOver_.clear();
+            notSavedKept_.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
     if (openUnsavedPopup_) {
         ImGui::OpenPopup(kUnsavedPopup);
         openUnsavedPopup_ = false;
@@ -1149,13 +1241,11 @@ void App::drawProjectPopups() {
         ImGui::TextDisabled("%s", tr("Your changes will be lost if you don't save them."));
         ImGui::Spacing();
         const float w = 110.0f * uiScale_;
-        if (ImGui::Button(tr("Save"), ImVec2(w, 0)) || ImGui::IsKeyPressed(ImGuiKey_Enter)) {
+        if (ImGui::Button((std::string(tr("Save")) + "##unsaved").c_str(), ImVec2(w, 0)) || ImGui::IsKeyPressed(ImGuiKey_Enter)) {
             ImGui::CloseCurrentPopup();
             if (isProjectPath(doc_.path)) {
+                continueAfterSave_ = true; // (saveProjectTo goes on once the file is written)
                 saveProjectTo(doc_.path);
-                auto action = std::move(discardAction_);
-                discardAction_ = nullptr;
-                if (!doc_.dirty() && action) action();
             } else {
                 continueAfterSave_ = true;
                 saveProjectAs(true);
@@ -1176,7 +1266,7 @@ void App::drawProjectPopups() {
         ImGui::EndPopup();
     }
 
-    if (restoreQuietly_) { // (the iPad: saved on the way to the background, BackgroundRestore.h)
+    if (restoreQuietly_) { // (the iPad, Android: saved on the way to the background, BackgroundRestore.h)
         restoreQuietly_ = false;
         restoreAutosave();
     }
@@ -1186,7 +1276,7 @@ void App::drawProjectPopups() {
         openRecoveryCard(recoveryPath());
         offerRestore_ = false;
     }
-    if (showWhatsNew_ && !supportCard_ && !showWelcome_) { // after the membership card, if it showed
+    if (showWhatsNew_ && !supportCard_ && !showWelcome_ && !switch2027Pending_ && !quietStart()) { // after the membership card, if it showed
         showWhatsNew(whatsNewSince_);
         showWhatsNew_ = false;
     }
@@ -1513,9 +1603,15 @@ void App::drawUpdatesSection() {
         saveProjectPrefs();
     }
 #else
+#ifdef __ANDROID__ // (no update check, no network: the store, or the page the member installed from, brings new versions)
+    ImGui::TextWrapped("%s", tr("This app doesn't look for updates itself: new versions come from where you installed it."));
+#else
     ImGui::TextWrapped("%s", tr("This build gets its updates from your package manager."));
 #endif
+#endif
+#if SF_UPDATE_CHECK || !defined(__ANDROID__) // (Config.cpp: an Android store build has no such action)
     ui::ActionButton(*this, "help.check_updates", ImVec2(-1, 0));
+#endif
     if (updateJob_) ImGui::TextDisabled("%s", tr("Checking..."));
     else if (!updateStatus_.empty()) ImGui::TextWrapped("%s", updateStatus_.c_str());
 #if SF_UPDATE_CHECK && !defined(__ANDROID__) // (no GitHub sign-in on Android: its builds come from the download page)

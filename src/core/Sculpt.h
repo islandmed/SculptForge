@@ -26,6 +26,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace sf {
@@ -90,6 +91,7 @@ struct DabParams {
     const BrushAlpha* alpha = nullptr;   // stamp shaping the falloff (null/empty = round)
     glm::vec3 alphaUp{0.0f, 1.0f, 0.0f}; // world direction of the alpha's top edge (screen up, or rotated)
     float focal = 0.0f;                  // classic Falloff, -1..1 (brushFalloff; alphaFalloff with an alpha)
+    float alphaWidth = 1.0f;             // 0.1..1: the alpha's width across (Roll > Width: a pressed pen's narrower strip); its length stays whole
     const VectorDisplacement* vdm = nullptr; // the Vdm brush's map (null = the built-in Horn); top edge = alphaUp
     // Accumulate (the brush's own switch, on = how every brush worked): off, a stroke that crosses itself or turns back does not pile
     // up where it passes twice: within one stroke a vertex moves at most as far from where the stroke found it as the strongest
@@ -512,6 +514,8 @@ public:
     // at the end) without fused batches: on by default (perf plan item 2: the normals were half of a big brush's
     // time). Fused batches stay with adaptiveDabs (Fast Big Brushes, Experimental).
     bool analyticNormals = true;
+    // (Tests) Each dab's centre as its fused group took it: {as picked, after the group's earlier dabs moved it}, in dab order.
+    std::vector<std::pair<glm::vec3, glm::vec3>>* groupCentres = nullptr;
     // A recipe's Drag (Palette Knife) carries the shape and leaves the vertices spread as they were (slideBack, #198). Off: the
     // vertices themselves travel with the stroke (0.13.x and before; the invariant tests compare the two shapes).
     // SF_DRAG_SLIDE=0: off (A/B).

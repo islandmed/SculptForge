@@ -1,0 +1,29 @@
+# Store build with member sign-in and the app as a purchase (SCULPTFORGE_STORE_OWN): a newer grant that couldn't check it, typed in again, keeps what the
+# device holds.
+# Billing and sign-in builds only (CMakeLists.txt; tools/ci/store_t0.sh; the desktop stand-ins: fixed tokens signed by a
+# throwaway pair, SF_SIGNIN_FAKE=own|own_other|grant|grant_owned|grant_unchecked|offline; no real code or service).
+env SF_STORE_FAKE_GATE 1
+env SF_SIGNIN_FAKE grant_owned
+store_clock 2
+run new_sphere subdivisions=3
+wait 1.2
+type "##signin.code" 7K3M9-QXW2R-HT5VB-8NC4D-ZJ6FG1
+click "Sign in##signin.send"
+wait 1.5
+expect_value store_member == 1
+env SF_SIGNIN_FAKE grant_unchecked
+action help.membership
+wait 0.4
+click "Replace code##signin.replace"
+wait 0.3
+type "##signin.code" 7K3M9-QXW2R-HT5VB-8NC4D-ZJ6FG1
+click "Sign in##signin.send"
+wait 1.5
+expect_value store_member == 1
+key Escape
+env SF_SIGNIN_FAKE offline
+store_clock 19
+store_resume
+wait 1.5
+expect_value store_member == 0
+expect_value store_gate == 0

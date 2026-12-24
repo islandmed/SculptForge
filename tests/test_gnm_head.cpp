@@ -11,6 +11,9 @@
 #include "core/Commands.h"
 #include "core/CloseHoles.h"
 #include "core/GnmHead.h"
+#include "core/Project.h"
+#include "core/Timeline.h"
+#include "io/Zip.h"
 #include "core/Multires.h"
 
 #include <algorithm>
@@ -362,4 +365,159 @@ TEST(gnm_head_refuses_damaged_data) {
     CHECK(!parseGnmHead(junk, sizeof junk, m, error));
     CHECK(!error.empty());
     CHECK(!parseGnmHead(nullptr, 0, m, error));
+}
+
+// Sliders are saved with the project and live again on reopening; a file without them (0.16.17 to 0.16.21), or one whose
+// head was sculpted since (an older app keeps the key), opens as an ordinary mesh that no slider can overwrite.
+TEST(gnm_head_sliders_survive_a_reopen) {
+    Document d;
+    std::string error;
+    CHECK(newGnmHead(d, {}, 0, error));
+    GnmHeadParams p;
+    p.identity = {1.5f, -0.75f};
+    p.strength = 1.4f;
+    CHECK(setGnmHeadShape(d, p));
+    const std::string path = "gnm_head_reopen.sfproj";
+
+    CHECK(saveProject(path, d, error)); // new file
+    Document back;
+    CHECK(loadProject(path, back, error));
+    CHECK(gnmHeadSlidersLive(back));
+    CHECK(back.parametricHead->params.identity.size() >= 2 && back.parametricHead->params.identity[0] == 1.5f);
+    CHECK(back.parametricHead->params.strength == 1.4f);
+    CHECK(!back.projectSettings.has("parametric_head"));
+
+    Document old = std::move(back); // as 0.16.21 saved it: the same head, no slider values
+    old.parametricHead.reset();
+    CHECK(saveProject(path, old, error));
+    Document plain;
+    CHECK(loadProject(path, plain, error));
+    CHECK(!gnmHeadSlidersLive(plain));
+    const glm::vec3 before = plain.partMesh(0).positions[100];
+    CHECK(!setGnmHeadShape(plain, {}));
+    CHECK(plain.partMesh(0).positions[100] == before);
+
+    // An older app opens a new file, sculpts and saves: it hands the key back untouched.
+    Json stale = Json::object();
+    writeGnmHeadSliders(d, stale);
+    d.partMesh(0).positions[100].x += 1.0f;
+    CHECK(!gnmHeadSlidersLive(d));
+    CHECK(!setGnmHeadShape(d, p));
+    d.parametricHead.reset();
+    readGnmHeadSliders(d, stale);
+    CHECK(!d.parametricHead);
+    std::remove(path.c_str());
+}
+
+// Sculpt, undo, move a slider: the redo steps hold positions of the old shape, so they are gone (redoing them would
+// spike the new one).
+TEST(gnm_head_slider_after_undo_drops_redo) {
+    CommandRegistry reg;
+    Document d;
+    std::string error;
+    CHECK(newGnmHead(d, {}, 0, error));
+    CHECK(reg.execute(d, "deform_balloon", {{"amount", 50.0}, {"masked", false}}).ok);
+    CHECK(!gnmHeadSlidersLive(d));
+    CHECK(d.undo.undo(d.mesh, d.bvh));
+    CHECK(gnmHeadSlidersLive(d)); // (undo brings the sliders back)
+    CHECK(d.undo.canRedo());
+    GnmHeadParams p;
+    p.identity = {1.5f};
+    CHECK(setGnmHeadShape(d, p));
+    CHECK(!d.undo.canRedo());
+    CHECK(gnmHeadSlidersLive(d));
+}
+
+// 0.16.21 keeps the manifest keys it doesn't know and writes them back. So a head saved with sliders, sculpted there
+// and saved comes back with `parametric_head` beside a changed mesh: the sliders must stay away. And the key is only
+// extra: without reading it the file is the same head.
+TEST(gnm_head_sculpted_in_an_older_app_keeps_its_sculpt) {
+    Document d;
+    std::string error;
+    CHECK(newGnmHead(d, {}, 0, error));
+    GnmHeadParams p;
+    p.identity = {1.5f};
+    CHECK(setGnmHeadShape(d, p));
+    const std::string saved = "gnm_head_new.sfproj", again = "gnm_head_old_app.sfproj";
+    CHECK(saveProject(saved, d, error));
+    std::vector<ZipEntry> entries;
+    CHECK(readStoredZip(saved, entries, error));
+    std::string key;
+    for (const ZipEntry& e : entries)
+        if (e.name == "manifest.json") {
+            Json m;
+            CHECK(Json::parse(std::string(e.data.begin(), e.data.end()), m, error));
+            CHECK(m.has("parametric_head"));
+            key = m["parametric_head"].dump();
+        }
+
+    // The older app's save: its own (sculpted) mesh, plus the key it carried along.
+    const auto olderAppSaves = [&](float moved) {
+        Document old;
+        CHECK(loadProject(saved, old, error));
+        old.partMesh(0).positions[100].x += moved;
+        old.parametricHead.reset();
+        CHECK(saveProject(again, old, error));
+        std::vector<ZipEntry> out;
+        CHECK(readStoredZip(again, out, error));
+        for (ZipEntry& e : out)
+            if (e.name == "manifest.json") {
+                Json m, head;
+                CHECK(Json::parse(std::string(e.data.begin(), e.data.end()), m, error));
+                CHECK(!m.has("parametric_head"));
+                CHECK(Json::parse(key, head, error));
+                m.set("parametric_head", head);
+                const std::string text = m.dump();
+                e.data.assign(text.begin(), text.end());
+            }
+        CHECK(writeStoredZip(again, out, 64, error));
+        Document back;
+        CHECK(loadProject(again, back, error));
+        CHECK(back.partMesh(0).positions[100] == old.partMesh(0).positions[100]);
+        return gnmHeadSlidersLive(back);
+    };
+    CHECK(olderAppSaves(0.0f));    // untouched there: still the sliders' head
+    CHECK(!olderAppSaves(0.5f));   // sculpted there
+    CHECK(!olderAppSaves(0.002f)); // however slightly
+
+    // A reader that ignores the key: take it out and the head is the same mesh.
+    Document with, without;
+    CHECK(loadProject(saved, with, error));
+    for (ZipEntry& e : entries)
+        if (e.name == "manifest.json") {
+            std::string text(e.data.begin(), e.data.end());
+            const size_t at = text.find("\"parametric_head\"");
+            CHECK(at != std::string::npos);
+            text.replace(at, 17, "\"ignored_by_0_16_21\""); // (an unknown key, as that one is to 0.16.21)
+            e.data.assign(text.begin(), text.end());
+        }
+    CHECK(writeStoredZip(again, entries, 64, error));
+    CHECK(loadProject(again, without, error));
+    for (int i = 0; i < with.partCount(); ++i) CHECK(with.partMesh(i).positions == without.partMesh(i).positions);
+    std::remove(saved.c_str());
+    std::remove(again.c_str());
+}
+
+// With the Sculpt Timeline recording, nothing off the way back may survive a slider: a kept branch would redo old
+// positions onto the new shape.
+TEST(gnm_head_slider_frees_the_timeline_branches) {
+    CommandRegistry reg;
+    Document d;
+    std::string error;
+    CHECK(newGnmHead(d, {}, 0, error));
+    const auto timeline = Timeline::attach(d);
+    const auto sculptAndUndo = [&](double amount) {
+        CHECK(reg.execute(d, "deform_balloon", {{"amount", amount}, {"masked", false}}).ok);
+        CHECK(d.undo.undo(d.mesh, d.bvh));
+    };
+    sculptAndUndo(50.0);
+    sculptAndUndo(-30.0); // the first is now a side branch, the second a redo step
+    CHECK(timeline->branches().size() == 1);
+    GnmHeadParams p;
+    p.identity = {1.5f};
+    CHECK(setGnmHeadShape(d, p));
+    CHECK(timeline->branches().empty());
+    CHECK(timeline->path().size() == timeline->cursor() + 1);
+    CHECK(timeline->aliveCount() == timeline->path().size());
+    CHECK(!d.undo.canRedo());
 }

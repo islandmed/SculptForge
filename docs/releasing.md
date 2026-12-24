@@ -21,7 +21,11 @@ the gates, what each step does, and how to recover.
    carries the bump**: `scripts/release.sh X.Y.Z --stage` in the batch checkout commits the bump on top of it and runs
    `scripts/merge-queue.sh staging` (with `STAGE_WITH`, default `~/Work/.sf/t1.sh .`), so staging builds and tests the
    packages of the exact commit that will be tagged (`RELEASE=X.Y.Z ~/Work/.sf/merge-batch.sh <branches>` does the
-   same through `--only bump --staged`). The release command afterwards finds the versions already set, reuses CI and
+   same through `--only bump --staged`). A stage starts, and a tag is made, only with input's go for that version (`~/Work/.sf/state/batch-go/X.Y.Z`,
+   one line `input: <why>`). A go is good for one staged commit: right before the push to staging it moves to `batch-go/used/X.Y.Z` with a
+   `staged: <sha> <date>` line. The commit staged last can be staged again (a runner died) and is the only one the tag accepts;
+   any other commit (a fix, a revert, one more branch) needs a new go. Without a stage (`--only bump --staged`, a beta) the tag uses the go up
+   (`tagged: <sha>`). Input withdraws a go by deleting the file, there or in `used/`. The stage also runs the What's New, guide and release tests and the strict speed checks (docs/testing-flow.md "Timing gate") on the PC before it pushes anything. The release command afterwards finds the versions already set, reuses CI and
    promotes those packages: tag to published is verification and the smoke tests, about 5 minutes.
 2. **Version and words**:
    - written by people, on main before the release: one note fragment per branch, `changes/<branch>.md`
@@ -42,7 +46,7 @@ the gates, what each step does, and how to recover.
 
    Step `check` verifies all of this, plus what the steps after the tag need (PKGBUILD format, the Homebrew tap, the Scoop manifest, the
    Omarchy PR is open, the home page's version text), so nothing stops after the tag for a reason known before it.
-3. **CI and Packages green on main** for exactly that commit. CI's run on main reuses the staging run of the same
+3. **CI green on main and Packages green on staging** for exactly that commit. CI's run on main reuses the staging run of the same
    commit. For the bump commit, step `ci` and release.yml reuse the CI result of the commit before it when the bump
    only added release paperwork (`tools/release/paperwork_only.py`: exact files and lines, fails safe). Step `check` has
    already run the bump's own tests (What's New, the guide, notes) on the bumped tree. Packages still has to pass for the
@@ -55,17 +59,16 @@ the gates, what each step does, and how to recover.
    (x86_64 and arm64) and the .rpm. Publishing waits for every one. The .dmg's smoke runs in packages.yml (job
    `macos-smoke`, in the Packages run that built it, so a staged release has it done before the tag); release.yml's
    `smoke-mac` only checks on ubuntu that it passed (a Packages run from before that job cannot be promoted: stage again).
-   It tests the ad-hoc .dmg; the Developer ID one is checked by `mac-sign`.
+   It tests the ad-hoc .dmg; the Developer ID one is checked by `mac-sign` and `mac-notarize`.
 5. **Lockstep**: the site, update feed, live guide, AUR, Homebrew and Omarchy all say X.Y.Z, and issue replies are
    drafted. Read the drafts, then post them.
    - **Discord**: the #announcements post is automatic once the `DISCORD_ANNOUNCE_WEBHOOK` secret is set
      (.github/workflows/discord-announce.yml). It waits for step `site` to put this version's highlights in
      website/latest.json (up to 45 minutes), then for the release card at website/media/release-X.Y.Z.jpg to be live on
-     the site (up to 20 more; the launch kit commits it, site lane) and posts "## SculptForge X.Y.Z", the headline, the
-     whole CHANGELOG section of the tag (**New** = every Added item, **Fixed** = every Fixed item, one **Security** line; one
-     line each, credits as plain names; trimmed longest first, then continued in a second message, never dropped), the
-     card and masked Download / What's new links. A wrong post is fixed in place: Actions > Discord announcement with
-     `edit_message_id` and `text` (or `file`); `launch.py --check` is RED when the post lists under 70% of the Added items. While `website/media/TEXT_ONLY.md` exists the post is text only (no card wait,
+     the site (up to 20 more; the launch kit commits it, site lane) and posts ONE short message, never the full notes:
+     the text of `.github/announcements/release-X.Y.Z.md` (step `bump` writes it from the launch file's `post`), else the
+     headline and up to 3 more highlights; then the masked Download / What's new links, and the card. A wrong post is fixed in place: Actions > Discord announcement with
+     `edit_message_id` and `text` (or `file`). While `website/media/TEXT_ONLY.md` exists the post is text only (no card wait,
      no embed; a manual run with an `image` is refused); delete the file to allow cards again. Other posts: .github/announcements/*.md, Actions > Discord announcement.
      One post per release: a successful post leaves a `discord-posted-<tag>` artifact, and a run (or rerun) that finds
      it posts nothing. Once the Release workflow has started, nobody posts the release by hand; posting by hand is the
@@ -73,8 +76,8 @@ the gates, what each step does, and how to recover.
 
 ## Build once, promote
 
-`--stage` lands the bump through staging; the push to `staging` runs Packages for that commit, and main's push reuses
-the run. `scripts/release.sh X.Y.Z` then only promotes: step `bump` checks main already carries X.Y.Z, step `ci`
+`--stage` lands the bump through staging; the push to `staging` runs Packages for that commit. A push to main
+builds none. `scripts/release.sh X.Y.Z` then only promotes: step `bump` checks main already carries X.Y.Z, step `ci`
 waits for staging's Packages run and checks it, step `tag` tags **exactly that commit** (main must be it). The Release
 workflow takes that run's packages unchanged, verifies them, smoke-tests them, signs and publishes.
 
@@ -92,7 +95,7 @@ the batch lands as a merge on top of it; anything else on main stops as before. 
 **Build inputs, built once.** A commit's build-input key (tools/release/build_key.py) is a SHA-256 of `git ls-tree -r`
 over the files that go into the packages: every file except those tools/release/build_inputs.txt lists (the website but
 website/link/ and website/founding.json, release paperwork). Version files are inputs. Same key = every input file byte
-for byte the same, so the packages are the same build. packages.yml runs on every push to main and staging (no
+for byte the same, so the packages are the same build. packages.yml runs on every push to staging and nightly on main (no
 `paths:` filter: one skipped 0.11.14's staging push and the release rebuilt from the tag for a queue.html edit); its
 job `reuse` looks for an earlier green run with the same key (staged_run.py --before-run: only older runs, so two never
 wait for each other; one in progress is waited for) and then skips every build ("reuses run N" in the summary). The
@@ -218,6 +221,10 @@ do it (check_workflows.py), the notice says `Windows: test-signed (not for relea
 untrusted root and requires the signer, and such a run can never be promoted (not a push to staging or main;
 `release.sh --stage` and `verify_staged.py` refuse the test certificate anyway).
 
+**Only the Windows packages of a branch**, to try them on a PC: `gh workflow run packages.yml --ref <branch> -f only=windows` (one job
+instead of all platforms; the run is named "Packages, Windows only, <branch>"). Such a trial build is never
+attested, signed or cached (check_workflows.py). Refused on `main`, `staging` and tags, and never promotable: a release takes only staging and main pushes, and `release.yml`'s `promote_run` wants the run's green "Record checksums" job, which needs every platform.
+
 **One-time setup in SignPath (the maintainer; the workflow only submits requests).** In the SculptForge organization:
 0. Install the **SignPath GitHub App** (github.com/apps/signpath) on this repository only. Without it every request fails
    with "Failed to retrieve GitHub App token" (seen in the 11-18 dry run).
@@ -240,20 +247,29 @@ for packages) and kept one day.
 
 ## macOS signing and notarization (Developer ID)
 
-Packages are built once and promoted, so the Developer ID signature is put on at promotion, in release.yml's job
-**`mac-sign`** (environment `release`, tags `v*` only, a GitHub-hosted `macos-15` runner, never the self-hosted one):
-packages.yml and the staged packages never see a macOS secret, and cmake/MacSign.cmake stays ad-hoc (CI, staging, every
-branch build). Stable releases only: dry runs and betas skip the job. An ubuntu job `mac-gate` (same environment, reads only
-whether the first secret exists) decides whether it runs at all: with no secrets no macOS runner is used, so publish never
-waits for one (0.16.8: 32 minutes queued behind iPad and branch CI to find the secrets absent).
+Packages are built once and promoted, so the Developer ID signature is put on at promotion, in two release.yml jobs on
+GitHub-hosted `macos-15` runners (never the self-hosted one), tags `v*` only: **`mac-sign`** (environment `release`: the
+certificate) and **`mac-notarize`** (environment `testflight`: the App Store Connect key). Two jobs so that neither secret
+reaches the other's job; the key is the one the iPad's TestFlight upload already uses, so nothing is copied between
+environments. packages.yml and the staged packages never see a macOS secret, and cmake/MacSign.cmake stays ad-hoc (CI,
+staging, every branch build). Stable releases only: dry runs and betas skip the jobs (one exception: `mac_sign_test`, below).
+An ubuntu job `mac-gate` (same environment as `mac-sign`, reads only whether the first secret exists) decides whether they
+run at all: with no secrets no macOS runner is used, so publish never waits for one (0.16.8: 32 minutes queued behind iPad and
+branch CI to find the secrets absent).
 
-**Dormant until the secrets exist.** The job's first step (`gate`) only asks whether `MAC_DEVID_P12_B64` exists; every
-other step runs only if it does. Without it the job does nothing but print the notice `macOS: ad-hoc (no Developer ID
-secret)`, `publish` swaps nothing, and the release is what it was before. The owner adds these **environment secrets of
-`release`** (nobody else reads or handles the values): `MAC_DEVID_P12_B64` (the Developer ID Application certificate with its
-key, as a base64 .p12), `MAC_DEVID_P12_PASSWORD`, and the App Store Connect API key for notarytool: `ASC_KEY_ID`,
-`ASC_ISSUER_ID`, `ASC_KEY_P8` (the same values as in `testflight`; secrets don't copy between environments). The team ID is
-read from the certificate. The .p12 must hold exactly one "Developer ID Application" identity.
+**Secrets.** In environment `release` (the owner adds them; nobody else reads or handles the values): `MAC_DEVID_P12_B64` (the
+Developer ID Application certificate "Developer ID Application: SCULPTFORGE TECHNOLOGIES LTD. (8BGN35RF53)" with its key, as a
+base64 .p12) and `MAC_DEVID_P12_PASSWORD`. In environment `testflight` (already there for ios.yml): `ASC_KEY_ID`, `ASC_ISSUER_ID`,
+`ASC_KEY_P8`. The team ID is read from the certificate. The .p12 must hold exactly one "Developer ID Application" identity.
+**Environment setting the owner makes once:** Settings > Environments > `testflight` > Deployment branches and tags > add a
+rule of type **Tag**, pattern `v*` (today it allows only the branch `main`, so `mac-notarize` is refused on a tag). That
+environment also has a required reviewer: each release's `mac-notarize` waits for that approval click (like the member-release
+runs), so a release waits there until it is given (the reviewer stays: the certificate and the notary key stay in two
+environments, never one).
+
+**Dormant until the secrets exist.** `mac-gate` only asks whether `MAC_DEVID_P12_B64` exists; `mac-sign`'s first step (`gate`)
+asks again and every other step runs only if it does. Without it nothing runs but the notice `macOS: ad-hoc (no Developer ID
+secret)`, `publish` swaps nothing, and the release is what it was before.
 
 With the secrets, `mac-sign` (after `verify`):
 1. checks the staged .dmg is the one `verify` checked (its recorded SHA-256), and imports the certificate into a temporary
@@ -262,27 +278,44 @@ With the secrets, `mac-sign` (after `verify`):
    modules, then executables, which get packaging/macos/entitlements.plist), nested bundles, then the app: `codesign --force
    --options runtime --timestamp`. Then runs the signed app (CLI and MCP smoke, the UI smoke test): the hardened runtime must
    not break it;
-3. rebuilds the .dmg (same name, volume name `SculptForge`, same contents, UDZO), signs it, submits it with `notarytool submit
-   --wait` (on a failure it prints `notarytool log`), staples it, and checks it the way Gatekeeper does: `spctl -a -vvv -t
-   install` on the .dmg and `spctl -a -vvv` on the app both say `Notarized Developer ID`, `codesign --verify --deep --strict`,
-   hardened runtime and a secure timestamp present, still universal. Any failure fails the job, and a failed job stops
-   `publish`: nothing ships half signed (re-run the job, or remove the secret to release ad-hoc as before). This is deliberately
-   fail-closed, unlike Windows (where a SignPath approval not given in time ships unsigned): with the secrets present, a failed
-   signature or notarization stops the release instead of falling back to the ad-hoc .dmg;
-4. attests the signed .dmg (this run, release.yml) and uploads it as `signed-macos-dmg` (never a name `publish` would take as
-   a package).
+3. rebuilds the .dmg (same name, volume name `SculptForge`, same contents, UDZO), signs it, and uploads it as `mac-presigned-dmg`
+   with its SHA-256 as a job output.
 
-`publish` then swaps that one file in **before** the version-less copies and `SHA256SUMS.txt`, so the checksums, their
-signature, `SculptForge-macos.dmg`, the Homebrew cask checksum and the site all carry the signed file.
-`tools/release/verify_staged.py --replace-dmg` is the only door: `dist` must still be exactly the recorded files, the new
-file must be named like the one recorded .dmg and have an attestation from release.yml in this run for the tagged commit, and
-afterwards that file's SHA-256 is the only difference from the record. Nothing else is accepted. `tools/release/check_workflows.py`
-(tests `release_workflows`, `release_workflows_self_test`, `release_verify_staged`) keeps the job locked down: the MAC_DEVID_*
-secrets only in this job, secrets only as step env, the gate on every other step (it simulates a missing secret: any step that
-would still run fails the check), cleanup, ordering in `publish`.
+`mac-notarize` (needs `mac-sign`; never sees the certificate):
+1. checks the .dmg is byte for byte what `mac-sign` signed, submits it with `notarytool submit --wait` (on a failure it prints
+   `notarytool log`), staples it, and checks it the way Gatekeeper does: `spctl -a -vvv -t install` and
+   `spctl --assess --type open --context context:primary-signature` on the .dmg, `spctl -a -vvv -t exec` on the app inside (both
+   `Notarized Developer ID`), `codesign --verify --deep --strict`, hardened runtime and a secure timestamp present, still universal;
+2. attests the signed .dmg (this run, release.yml) and uploads it as `signed-macos-dmg` (never a name `publish` would take as a
+   package); the key file is removed in an `always()` step.
 
-The release summary (`release.sh`, step `status`) prints `macOS: Developer ID + notarized` or `macOS: ad-hoc (no Developer
-ID secret)` from the Release run.
+**Fail open** (unlike the checks that stop a release): if signing or notarization fails for any reason (a bad secret, Apple's
+service, a refused environment), the release still ships with the ad-hoc .dmg exactly as before signing existed, nothing half
+signed: `publish` runs whatever `mac-sign` and `mac-notarize` did and swaps only when `mac-notarize` produced the signed file,
+and a refused swap changes nothing in `dist`. The job `mac-result` writes the one-line annotation `macOS signing`
+(`macOS: Developer ID + notarized`, `macOS: ad-hoc (no Developer ID secret)` or `macOS: NOT SIGNED (signing X, notarization Y)`);
+`release.sh` (step `status`) prints it and, for NOT SIGNED, wakes `input` once with the failed run's link.
+
+`publish` swaps that one file in **before** the version-less copies and `SHA256SUMS.txt`, so the checksums, their signature (and
+with it the update feed, which is read from them), `SculptForge-macos.dmg`, the Homebrew cask checksum and the site all carry the
+signed file, all or nothing. `tools/release/verify_staged.py --replace-dmg` is the only door: `dist` must still be exactly the
+recorded files, the new file must be named like the one recorded .dmg and have an attestation from release.yml in this run for
+the tagged commit, and afterwards that file's SHA-256 is the only difference from the record. Nothing else is accepted.
+`tools/release/check_workflows.py` (tests `release_workflows`, `release_workflows_self_test`, `release_verify_staged`) keeps the
+jobs locked down: the MAC_DEVID_* secrets only in `mac-sign`/`mac-gate`, the ASC_* ones only in `mac-notarize` (besides ios.yml's
+upload), secrets only as step env, the gate on every `mac-sign` step (it simulates a missing secret: any step that would still run
+fails the check), cleanup, the fail-open `publish` and the ordering in it.
+
+**Trying it before a release (`mac_sign_test`).** A maintainer's dry run on a `v*-signtest.N` tag ref signs and notarizes the
+.dmg of a Packages run and publishes nothing:
+`gh workflow run release.yml --ref v0.0.0-signtest.1 -f tag=<a stable commit sha> -f dry_run=true -f promote_run=<Packages run id> -f mac_sign_test=true`
+`locate` refuses it unless it is a dry run on a `v*` tag ref with a `promote_run`, of a stable commit, and unless that run is a
+Packages run of a push or dispatch on `main`, `staging` or `ci/**` of this repository that built every platform, and the commit signed must already be on `main` or `staging` (never a pull request or a fork's head: our
+signature never goes on those). The .dmg is the run's, its sums unchecked, so it carries that run's version. A `-signtest` tag
+starts no release, Android or iOS run (their tag triggers exclude it) and a non-dry run on it is refused; delete the tag afterwards.
+The run's `mac-result` job fails if the signing did not work; the notarize job's log has the `spctl` output; the signed .dmg is the
+artifact `signed-macos-dmg` for one day (download it and open it on a Mac to see the Gatekeeper dialog gone). The first real signed
+release is the next daily cut after cto approved this change and the test run was green.
 
 Not covered: members' betas (`publish-members`) stay ad-hoc unless the environment `member-release` gets the same secrets and a
 signing job of its own. The entitlements (hardened-runtime exceptions) are `allow-jit` (WebAssembly plugins),
@@ -395,6 +428,24 @@ Steps for a beta: `bump check ci tag release status` (no `prep`, no `sitelive`).
   deployment, then `--only release` adds them; never `--from release` on an older tag: it re-runs the site and feed steps).
 - **status** prints the private release link, the invite command and the testers checklist (post it in #members).
 - No site, feed, AUR, Homebrew, Omarchy, winget or issue replies for a beta.
+
+### A beta from a branch
+
+For code members may try that is not on main (12-23: the preview of the new brush work). Main keeps going without it, and a stable release may run
+beside it. The branch, its history and the tag are public, like any source.
+
+```sh
+git worktree add -b beta/0.17.0-beta.1 ../beta-0.17.0 <the tested commit>    # its full T0 and ci.yml with full=true are green
+git merge v0.16.24                                                           # when a stable release came out since (only its paperwork is new)
+scripts/release.sh 0.17.0-beta.1 --on-branch --yes                           # bump check ci tag release status, from that worktree
+```
+
+- The checkout is on `beta/X.Y.Z-beta.N`, contains the newest stable tag and has a higher version than it (members' apps would be offered the
+  stable release otherwise). The bump is committed there and pushed only as part of the tag. Main is never pushed, no lock or `hold-main` is taken.
+- Steps **ci** and **tag** want a green full matrix (tools/ci/full_reuse.py) on exactly this tree, or on a commit before it that differs only by
+  release paperwork. There are no staged packages: release.yml builds them from the tag (about 40 minutes), smoke-tests and publishes as above.
+- Input's go (`batch-go/0.17.0-beta.1`) is asked for as for every tag, and `~/Work/.sf/private-tree.sh` must exist and pass the commit (the tag publishes the branch's whole history).
+- To keep the preview for the next stable release, its branch lands on main the normal way; the beta's bump commit never does.
 
 **Promoting** is the normal stable release of `0.11.0`. Its bump clears `SCULPTFORGE_PRERELEASE`, so it is a new commit
 after the beta's. Step `site` removes any older `channels.preview` entry (from the public betas before 0.11.1). In the
@@ -536,7 +587,8 @@ attestations, and **publish** re-checks them and adds them to `dist/`, so they a
 
 release.yml job **pypi** runs after the GitHub Release, for stable tags only, while the repository variable
 `PYPI_PUBLISH` is `true`: it re-checks the wheels against the recorded checksums and attestations
-(verify_staged.py), uploads to TestPyPI, installs from there in a clean venv and runs a sphere, then uploads to PyPI.
+(verify_staged.py), uploads to TestPyPI, installs from there in a clean venv and runs a sphere, removes TestPyPI's `*.publish.attestation` files
+(the upload action refuses to start beside them), then uploads to PyPI.
 Trusted Publishing: no token anywhere; the job is in the GitHub Environment `pypi` (deployment: tags `v*` only) and
 reads no secret (check_workflows.py). Versions are the app's; a version on PyPI can never be replaced, only yanked
 (pypi.org > project > Manage > Releases): fix forward in the next point release.

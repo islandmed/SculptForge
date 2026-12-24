@@ -5,6 +5,7 @@
 // Members in Help > About. Each only opens kSupportUrl in the browser (Support.h); the app is the same for everyone,
 // so nothing here checks, sends or stores anything else.
 #include "app/App.h"
+#include "app/Pickers.h"
 #include "app/StoreBilling.h"
 #include "app/BrandMark.h"
 #include "app/NativeDialog.h"
@@ -351,7 +352,7 @@ bool App::androidBackWanted() const {
     const int level = topClosablePopup();
     if (saveName_) return true;
     if (level == -2) return false; // (another modal on top: the system's Back, nothing behind it closes)
-    return level >= 0 || !dropdown_.empty() || supportCardOpen() || whatsNewOpen() || quickTourOpen_ ||
+    return level >= 0 || pickerOpen() || !dropdown_.empty() || supportCardOpen() || whatsNewOpen() || quickTourOpen_ ||
            showWelcome_ || languageBar_;
 }
 
@@ -359,6 +360,7 @@ bool App::androidBack() {
     const int level = topClosablePopup();
     if (saveName_) answerSaveNameSheet(false); // (the Save name sheet: Back is its Cancel)
     else if (level == -2) return false; // another modal (unsaved changes, a store gate): the system's Back (leave the app), nothing behind it closes
+    else if (pickerOpen()) dismissPickers(); // (the brush list and its like are not ImGui pop-ups)
     else if (level >= 0 || !dropdown_.empty()) {
         if (level >= 0) ImGui::ClosePopupToLevel(level, true);
         if (level <= 0) { // the menu itself (not a list opened from it): gone with what it holds
@@ -379,6 +381,7 @@ bool App::androidBack() {
 
 void App::drawSupportUi() {
     tickBigMeshTip(); // (here, not in tickProject: this runs every frame, UI tests included)
+    tickPerfGuard();  // (PerfSettings.cpp: rate-limited to once a second)
 #ifdef __ANDROID__
     { // Back reaches the app as a key only while something is open to close; otherwise it is the system's (leave the app)
         static int trapping = -1;
@@ -652,7 +655,8 @@ void App::drawSupportUi() {
             }
             // The guide, the community (Discord, GitHub, X, Bluesky, Instagram, Facebook) and, on the right, the memberships.
             // (a store build: Membership, the store's; F-Droid: neither)
-            const char* support = kSiteMembershipShown ? "Support SculptForge##welcome" : membershipBuild() ? "Membership##welcome" : nullptr;
+            const char* support = kSiteMembershipShown ? "Support SculptForge##welcome" : storebilling::ownOffered() ? "Purchase and restore##welcome"
+                                  : membershipBuild() ? "Membership##welcome" : nullptr;
             if (sheet) { // a phone: Support SculptForge fills the row, Close beside it
                 const float closeW = std::max(ui::kMinTouchTarget, ImGui::CalcTextSize(tr("Close")).x + 4.0f * ImGui::GetStyle().FramePadding.x);
                 if (support) {
@@ -687,6 +691,7 @@ void App::drawSupportUi() {
     tickFirstLoad(); // (whose turn the bottom notes have: FirstLoad.h)
     drawQuickTour(); // QuickTour.cpp
     drawLanguageBar(c);
+    drawImportFit(c); // PanelImportFit.cpp
     if (newLookCard_ && noteTurn(FirstLoadNote::NewLook)) {
         // Once, after updating from before 0.10.7 (PanelProject.cpp): the new default look, never forced.
         bool open = true;
@@ -707,6 +712,7 @@ void App::drawSupportUi() {
         endNote();
         if (!open) chooseNewLook(false);
     }
+    drawPerfRollbackNote(); // (PerfSettings.cpp)
     if (bigMeshTipOpen_ && noteTurn(FirstLoadNote::BigMesh)) {
         // The one big-mesh tip (BigMeshTip.h): a note along the bottom of the canvas, no focus taken, shown once.
         bool open = true;

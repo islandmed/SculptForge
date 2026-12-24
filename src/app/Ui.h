@@ -120,6 +120,8 @@ std::string ManagedByText();
 // list) a column or a right-edge button placed with SameLine(x) landed past the panel's edge.
 void SameLineAt(float cursorPosX);
 // Ctrl-hover help for the last item.
+// "Remove Create cube from My Panel" / "... from shelf": the right-click entry that names the item it removes.
+std::string RemoveFromLabel(const std::string& name, bool panel);
 void HelpText(const char* title, const char* shortcut, const char* description, const char* path = nullptr);
 void HelpAction(App& app, const char* actionId);
 // Help search's Show me: the control drawn for ACTIONID (any button, menu row or segment that calls HelpAction) is
@@ -234,11 +236,22 @@ bool TakeTouchPin(std::string& entry, int& target);
 void NotePointerPen(bool pen);
 // The pointer is a finger or the pen (not a mouse): what starts a drag takes a hold first.
 bool PointerIsFingerOrPen();
+// While on, the controls drawn have no hold and no right-click menu of their own: they belong to what holds them (a slot of the 2027
+// bar, whose menu is the bar's).
+void SetTouchPinOff(bool off);
+// For an item with a menu of its own: true once as a finger or the pen lifts after being held still on the last item
+// (the press no longer clicks). Wrap the item's HelpText in SetTouchPinOff so the My Panel hold stays out of the way.
+bool ItemHeld();
+// Rows drawn at the top of the My Panel hold menu of the items whose HelpText follows, until cleared (empty).
+void SetTouchPinItemRows(std::function<void()> rows);
 // For UI tests: the menu is open for this entry ("" when it is not), and how many rings (a long press that took) were drawn.
 const std::string& TouchPinMenuEntry();
 int TouchPinArmed();
-// Rows of the app's own at the end of that menu for a section's title ("section:<id>"; App: Benches' Hide on this Bench).
-void SetTouchPinSectionRows(std::function<void(const std::string& sectionId)> rows);
+// Rows the app adds to the one right-click / long-press menu (Bench pins): phase 0 before "Add to My Panel", phase 1 after it and the shelves.
+// Called for each labelled control a Tool section draws (the All tools search keeps their names by section).
+void SetControlSeenSink(std::function<void(const std::string& section, const std::string& label)> sink);
+void SetTouchPinSectionRows(std::function<void(const std::string& entry, int phase)> rows);
+void SetTouchPinShelves(std::function<bool()> shown); // whether the layout has shelves for the menu's "Add to the ... shelf" rows (a phone's has none)
 
 // One control as a My Panel or shelf entry ("control:<scope>/<key>", UiLayout.h; PanelMyPanel.cpp drawPinnedControl draws
 // it in either). HelpText and HelpAction mark the control drawn just before them: while Alt (without Ctrl) is held it is a

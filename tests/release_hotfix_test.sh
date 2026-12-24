@@ -18,7 +18,8 @@ T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t HOME=$T/home
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 # (no hooks path, no signing, from the machine running this)
-export SF_HOTFIX_STATE=$T/state SF_HOLD_MAIN=$T/hold-main
+export SF_HOTFIX_STATE=$T/state SF_HOLD_MAIN=$T/hold-main SF_BATCH_GO=$T/go
+mkdir -p "$T/go" && echo 'input: test' | tee "$T/go/0.1.2" > "$T/go/0.1.3"
 mkdir -p "$HOME"
 
 git init -q --bare "$T/origin.git"
@@ -82,6 +83,14 @@ fresh
 rel 0.1.2 --stage --hotfix v0.1.1 "$D" "$E" "$A" --only pick # the order given is the order picked; D, E, A all apply
 [ $rc = 0 ] || fail "an eligible hotfix must pass: rc=$rc $out"
 grep -q "hotfix: PC suite skipped (eligible: [0-9]* files, all allowlisted)" <<<"$out" || fail "the record is missing: $out"
+# the strict speed checks: skipped on that very answer of hotfix_eligible.py, run on any other (a hotfix with the full PC suite), and a
+# normal stage never skips them, whatever its environment says
+line=$(grep -o "hotfix: PC suite skipped (eligible: [0-9]* files, all allowlisted)" <<<"$out" | head -1)
+fn=$(grep '^timing_skipped() ' "$ROOT/scripts/release.sh") || fail "release.sh has no timing_skipped"
+HOTFIX=1 HOTFIX_LINE=$line bash -uc "$fn; timing_skipped" || fail "an eligible hotfix must skip the speed checks: $line"
+HOTFIX=1 HOTFIX_LINE="hotfix: full PC suite (engine files: 2)" bash -uc "$fn; timing_skipped" && fail "a hotfix with the full PC suite skipped the speed checks"
+HOTFIX=1 HOTFIX_LINE= bash -uc "$fn; timing_skipped" && fail "a hotfix without an answer skipped the speed checks"
+HOTFIX= HOTFIX_LINE=$line bash -uc "$fn; timing_skipped" && fail "a normal stage skipped the speed checks"
 [ "$(git rev-parse --abbrev-ref HEAD)" = hotfix/0.1.2 ] || fail "the checkout must be on hotfix/0.1.2"
 [ "$(git log --format=%s v0.1.1..HEAD | tr '\n' '|')" = "A: ios fix|E: ui again|D: ui|" ] || fail "picks out of order: $(git log --format=%s v0.1.1..HEAD)"
 # (a variable, not `git log | grep -q`: grep -q quits at the first match, git then dies of SIGPIPE, and under pipefail that reads as "no match")

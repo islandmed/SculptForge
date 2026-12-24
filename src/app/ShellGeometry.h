@@ -65,6 +65,8 @@ struct ShellGeometry {
     bool sheet = false;                 // upright and narrow with a tray open: the tray is a sheet along the bottom (full width,
                                         // its handle strip above it, the bottom shelf under it); the other tray's tab stays on its edge
     bool shelves = true;                // shelves and trays shown (Tab hides them)
+    bool noShelves = false;             // ShellMetrics::noShelves, as laid out: no shelf edge lines
+    bool topInHeader = false, railInHeader = false; // the 2027 layout: the tool row / view rail are the right tray's header
     // A bottom sheet's two resting heights in px (0 = no sheet): Compact (UiLayout::sheetStep 1) and Full (2); dragging the grip
     // snaps to one of them, or folds the sheet.
     float sheetCompactH = 0.0f, sheetFullH = 0.0f;
@@ -162,6 +164,7 @@ struct ShellMetrics {
                       // (bars and shelves grow by the gap first, so what's inside keeps its size); the dividers
                       // become the gaps beside the trays
     bool bare = false; // Clean view: no bars, shelves, trays or console, the canvas fills the window below the notch
+    bool noShelves = false; // the 2027 preview on a phone: no shelf and no shelf edge line (the trays and the Library stay); Customize Shelves shows them
     float grow = 0.0f; // (internal) added to the bars' and shelves' sizes
     float windowW = 0.0f; // (internal) the whole window's width when laying out inside the gaps: narrow and the
                           // tray width follow the window, not the gap-inset span (#107)
@@ -170,6 +173,10 @@ struct ShellMetrics {
     float bottomInset = 0.0f; // window px the system keeps at the bottom (the iPad's home indicator): the shell ends above it
     float windowH = 0.0f; // (internal) the same for the height: a bottom sheet's room follows the window
     float libraryH = 0.0f; // window px of the open Library strip: side shelves that overlay the 3D view start below it (or end above it)
+    // The 2027 layout: > 0 moves the top shelf and the right shelf (that many buttons, wrapping) into the open right tray's
+    // header, so both strips leave the canvas. Rows and cells in logical px.
+    int headerRail = 0;
+    float headerCell = 36.0f, headerRailRowH = 40.0f, headerTopH = 36.0f;
 };
 ShellMetrics sculptForgeMetrics(float gap); // the SculptForge layout: menus in the status bar, a one-row tool shelf
 

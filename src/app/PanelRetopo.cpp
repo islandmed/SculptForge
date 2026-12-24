@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <new>
 #include <thread>
@@ -257,6 +258,7 @@ void App::startQRemesh() {
         promise.set_value(ok);
     }).detach();
     qremesh_ = std::move(job);
+    qremeshNote_.clear();
     status_ = "Quad Remesh: " + std::to_string(faceCount(doc_.mesh)) + " polygons to about " + std::to_string(o.targetQuads) +
               " quads...";
 }
@@ -320,8 +322,8 @@ void App::drawTargetQuads(bool compact) {
 
 void App::drawVoxelResolution(bool compact) {
     voxelResolution_ = std::clamp(voxelResolution_, kVoxelResolutionMin, kVoxelResolutionMax);
-    // Two thirds of the travel for 32-512 (the everyday range keeps its precision), a sixth each for 528-2048 and
-    // 2112-4096. Ctrl+click or a double-click types a number.
+    // The travel (core/Voxel.cpp): 4-31 first (log), then 32-512 on most of it, 528-2048 and 2112-4096 at the end. Ctrl+click types a
+    // number (so does a double-click, like every slider), and the presets below jump to Coarse / Medium / Fine / Very fine (Medium is 200, the default).
     if (!compact) ImGui::SetNextItemWidth(-1);
     const bool grab = !compact && beginShelfGrab();
     float t = voxelSliderFromResolution(voxelResolution_);
@@ -329,6 +331,7 @@ void App::drawVoxelResolution(bool compact) {
     if (const size_t at = label.find("%d"); at != std::string::npos) label.replace(at, 2, std::to_string(voxelResolution_));
     const int before = voxelResolution_;
     if (ui::SliderInside("##voxres", &t, 0.0f, 1.0f, label.c_str(), ImGuiSliderFlags_NoInput)) voxelResolution_ = voxelResolutionFromSlider(t);
+    const ImVec2 sliderMin = ImGui::GetItemRectMin(); // (the typed field opens just above it: never over the preset buttons below)
     if (grab) {
         endShelfGrab("##voxresgrab", "widget.voxel_resolution", "Voxel Resolution");
     } else if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
@@ -346,12 +349,15 @@ void App::drawVoxelResolution(bool compact) {
         }
     }
     ui::HelpText("Resolution", nullptr,
-                 "Voxels across the model, 32 to 4096: higher keeps more detail and makes more triangles (about 4x "
-                 "for each doubling). The line under it estimates the result. Above 512 a remesh can make tens of "
-                 "millions of triangles and take minutes; it asks once first. If it needs more than the free memory it "
+                 "Voxels across the model, 4 to 4096: higher keeps more detail and makes more triangles (about 4x "
+                 "for each doubling). 4 to 16 gives about 100 to 2,000 triangles to start a sculpt from; a loose "
+                 "piece smaller than a voxel can vanish (the status line says so). The buttons under it jump to "
+                 "Coarse, Medium, Fine and Very fine. The line under the buttons estimates the result. Above 512 a remesh can "
+                 "make tens of millions of triangles and take minutes; it asks once first. If it needs more than the free memory it "
                  "asks every time (swap makes it slow), and it won't start if the computer can't hold it at all. "
-                 "Ctrl+click to type a value.",
+                 "Ctrl+click or double-click to type a value; Medium goes back to 200.",
                  "Tool > Remesh");
+    ImGui::SetNextWindowPos(ImVec2(sliderMin.x, sliderMin.y - 2.0f * uiScale_), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
     if (ImGui::BeginPopup("##voxrestype")) {
         ImGui::SetNextItemWidth(120.0f * uiScale_);
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
@@ -365,6 +371,20 @@ void App::drawVoxelResolution(bool compact) {
         ImGui::EndPopup();
     }
     if (voxelResolution_ <= kVoxelDenseMax) voxelHighResOk_ = false; // (asks again on the next trip above 512)
+    if (!compact) { // presets: one click to a starting point (the same with a pen or a finger as a mouse)
+        struct Preset { const char* label; int resolution; const char* id; };
+        const Preset presets[] = {{tr("Coarse"), 16, "##voxpreset.coarse"}, {tr("Medium"), kVoxelResolutionDefault, "##voxpreset.medium"},
+                                  {tr("Fine"), 512, "##voxpreset.fine"}, {tr("Very fine"), 1024, "##voxpreset.veryfine"}};
+        const ImGuiStyle& st = ImGui::GetStyle();
+        const float w = (ImGui::GetContentRegionAvail().x - st.ItemSpacing.x * 3.0f) / 4.0f;
+        for (int i = 0; i < 4; ++i) {
+            if (i) ImGui::SameLine();
+            const bool on = voxelResolution_ == presets[i].resolution;
+            if (on) ImGui::PushStyleColor(ImGuiCol_Button, theme::ink(theme::brand));
+            if (ImGui::Button((std::string(presets[i].label) + presets[i].id).c_str(), ImVec2(w, 0))) voxelResolution_ = presets[i].resolution;
+            if (on) ImGui::PopStyleColor();
+        }
+    }
     if (compact || doc_.mesh.triangleCount() == 0) return;
     const VoxelRemeshEstimate& e = voxelEstimate();
     const std::string tris = formatTriangles(e.triangles);
@@ -513,7 +533,7 @@ void App::startVoxelRemesh(RemeshTrigger trigger) {
     // Always in the background with progress, so the UI never freezes (keeping a texture adds Auto UV of the
     // result, seconds to minutes); the result lands as the remesh command's would (pollVoxelRemesh).
     if (doc_.sculptor.strokeActive()) endStroke();
-    if (allowSwap && interactive() && !prefDir_.empty() && doc_.dirty()) { // (the crash recovery path: Restore on the next start)
+    if (allowSwap && interactive() && !prefDir_.empty() && unsaved()) { // (the crash recovery path: Restore on the next start)
         if (!autosaveNow()) { // (sets status_ "Autosave failed: ...")
             status_ = "Voxel Remesh not started: the recovery copy couldn't be saved first (" + status_ + "). Save the project, then try again";
             lastCommandOk_ = false;
@@ -604,7 +624,9 @@ void App::startVoxelRemesh(RemeshTrigger trigger) {
 }
 
 void App::pollVoxelRemesh() {
-    // Remesh after each stroke: a stretching stroke asks; the remesh starts once no stroke or job is in the way.
+    // Remesh after each stroke: a stretching stroke asks; the remesh starts once no stroke or job is in the way. It is for
+    // the Part of that stroke: with another one active by then it is dropped.
+    if (autoRemeshDue_ && autoRemeshPart_ != doc_.activePartInfo().id) autoRemeshDue_ = false;
     if (autoRemeshDue_ && !voxelRemesh_ && !jobWaitsForStroke()) {
         autoRemeshDue_ = false;
         quickRemesh(RemeshTrigger::AfterStroke);
@@ -623,7 +645,14 @@ void App::pollVoxelRemesh() {
         status_ = *job->error;
         return;
     }
-    if (job->trigger != RemeshTrigger::Button && doc_.undo.revision() != job->revision) {
+    int index = -1; // the Part it was asked for, active or not
+    for (int i = 0; i < doc_.partCount(); ++i)
+        if (doc_.parts[size_t(i)].id == job->part) index = i;
+    if (job->trigger != RemeshTrigger::Button && index >= 0 && doc_.partUndo(index).revision() != job->revision) {
+        if (index != doc_.activePart) { // (a remesh starts on the active Part)
+            status_ = std::string(name) + "stopped, its Part changed and another Part is active now";
+            return;
+        }
         // Sculpted (or undone) while it ran: landing would throw that work away, so it remeshes the Part as it is now.
         // Twice at most in a row (Quick Remesh is on by default since 0.14.0): a key pressed by mistake mid-stroke must
         // not keep the computer remeshing for as long as the sculpting goes on.
@@ -636,9 +665,6 @@ void App::pollVoxelRemesh() {
         startVoxelRemesh(job->trigger);
         return;
     }
-    int index = -1;
-    for (int i = 0; i < doc_.partCount(); ++i)
-        if (doc_.parts[size_t(i)].id == job->part) index = i;
     if (index < 0 || doc_.partMesh(index).triangleCount() != job->triangles) {
         status_ = "Voxel Remesh skipped: the Part changed while it was being remeshed";
         return;
@@ -714,7 +740,10 @@ void App::strokeEndedForRemesh(const UndoRecord& stroke) {
         return;
     }
     lastStrokeStretched_ = s.stretched;
-    if (stretchWantsRemesh(s)) autoRemeshDue_ = true; // pollVoxelRemesh starts it once nothing is in the way
+    if (stretchWantsRemesh(s)) { // pollVoxelRemesh starts it once nothing is in the way
+        autoRemeshDue_ = true;
+        autoRemeshPart_ = part;
+    }
 }
 
 // "Remesh after each stroke" passed over this Part: why, and the way out (Quick Remesh's key, else the Remesh button).
@@ -909,6 +938,7 @@ CommandResult App::startQRemeshCommand(const Args& args) {
         wakeMainLoop();
     }).detach();
     qremesh_ = std::move(job);
+    qremeshNote_.clear();
     status_ = "Quad Remesh: " + std::to_string(triangles) + " triangles in the background (Cancel stops it)...";
     return {true, status_};
 }
@@ -943,8 +973,14 @@ void App::pollQRemesh() {
         *job->error = "Quad Remesh failed (the Part is unchanged)";
     }
     if (!workerOk) {
-        if (job->command) finishCommand(false, job->error->empty() ? "Quad Remesh failed" : *job->error);
-        else status_ = job->error->empty() ? "Quad Remesh failed" : *job->error;
+        const std::string why = job->error->empty() ? "Quad Remesh failed" : *job->error;
+        if (job->command) finishCommand(false, why);
+        else status_ = why;
+        lastCommandOk_ = false; // (the bar shows it in the error colour, from the panel's button too)
+        qremeshNote_ = why;     // (and the panel keeps the whole text: the bar cuts it short)
+        qremeshNoteBad_ = true;
+        qremeshNoteTriangles_ = 0;
+        qremeshNotePart_ = job->part;
         return;
     }
     // The Part may be inactive now, or changed topology meanwhile.
@@ -966,6 +1002,7 @@ void App::pollQRemesh() {
         lastQRemeshPart_ = doc_.activePartInfo().id;
         if (const std::string notice = doc_.takeNotice(); !notice.empty()) r.message += ". " + notice;
         finishCommand(r.ok, r.message);
+        if (r.ok) noteQRemeshResult(lastQRemeshStats_);
         clearLods();
         playingLayer_ = -1;
         updateTitle();
@@ -978,10 +1015,26 @@ void App::pollQRemesh() {
     if (const std::string notice = doc_.takeNotice(); !notice.empty()) r.message += ". " + notice; // levels dropped
     status_ = r.message;
     lastCommandOk_ = true;
+    noteQRemeshResult(lastQRemeshStats_);
     clearLods();
     playingLayer_ = -1;
     updateTitle();
     consoleEcho("qremesh", job->args, r);
+}
+
+// A result that was handed over with something the artist should know: said under the Quad Remesh button, whole, where
+// the refusal is said too (the status line is cut short and gone with the next action).
+void App::noteQRemeshResult(const QRemeshStats& stats) {
+    const bool tip = stats.keptFar || std::getenv("SF_QR_SHOW_LOST_TIP_NOTE"); // (the switch: the note's place in a picture)
+    if (!tip && !stats.keptNick) return;
+    qremeshNote_.clear(); // (kept in the language of the moment: two remarks are two lines)
+    if (stats.keptNick) qremeshNote_ = tr("The open edge of the result has a small nick: look along the rim. Undo to compare.");
+    if (tip)
+        qremeshNote_ += std::string(qremeshNote_.empty() ? "" : "\n") +
+                        tr("A thin part of the sculpt (a tip or a strand) may be missing from the result. Undo to compare.");
+    qremeshNoteBad_ = false;
+    qremeshNotePart_ = doc_.activePartInfo().id;
+    qremeshNoteTriangles_ = doc_.mesh.triangleCount();
 }
 
 // The Part's polygons for the panel's line and the Target buttons: counted once per mesh revision (a pass over the Part's
@@ -1035,6 +1088,13 @@ void App::drawQRemeshContents() {
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
         ImGui::TextDisabled(tr("%zu polygons"), polygonCount());
+    }
+    if (!qremeshNote_.empty() && qremeshNotePart_ != doc_.activePartInfo().id) qremeshNote_.clear(); // (another Part: not its note)
+    if (!qremeshNote_.empty() && qremeshNoteTriangles_ && qremeshNoteTriangles_ != doc_.mesh.triangleCount()) qremeshNote_.clear(); // (not that result)
+    if (!qremeshNote_.empty() && !qremesh_) {
+        if (qremeshNoteBad_) ImGui::PushStyleColor(ImGuiCol_Text, theme::danger);
+        ImGui::TextWrapped("%s", tr(qremeshNote_.c_str())); // (wrapped: the advice is the point, it is never cut)
+        if (qremeshNoteBad_) ImGui::PopStyleColor();
     }
 
     {
@@ -1468,7 +1528,7 @@ void App::drawQRemeshGuides() {
 void App::drawProjectContents() {
     const ImGuiStyle& style = ImGui::GetStyle();
     const float x0 = ImGui::GetCursorPosX(); // line start, inside the section indent
-    tray::GroupLabel(*this, "Project");
+    if (!calm2027()) tray::GroupLabel(*this, "Project");
     const float half = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) * 0.5f;
     // Each pair shares a row when both labels fit half of it, else each takes its own row (no words cut off).
     const bool detailPair = ui::ButtonWidth("Project Detail") <= half && ui::SliderWidth("Dist %.3f", 0.2) <= half;

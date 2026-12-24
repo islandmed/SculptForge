@@ -26,6 +26,8 @@
 #                     RELEASE=X.Y.Z ~/Work/.sf/merge-batch.sh uses it before its own staging run)
 #   scripts/release.sh X.Y.Z-beta.N --yes  a beta (also -rc.N): a members-only pre-release in the private repository
 #                     sculptforge/sculptforge-insiders, announced in #members (see "Betas" below and docs/releasing.md)
+#   scripts/release.sh X.Y.Z-beta.N --on-branch --yes  the same beta from the branch beta/X.Y.Z-beta.N instead of main (docs/releasing.md
+#                     "A beta from a branch"): the bump is committed there, the tag carries it, main is never touched
 #   HIGHLIGHTS=file   the update feed's 3-5 highlight lines (1-5 for a point release X.Y.Z, Z>0), one per line (default: the version's highlight: lines in
 #                     What's New and the note fragments, tools/release/assemble_notes.py X.Y.Z --highlights)
 #   (the home page's What's New area is written by tools/guide/build_site.py from docs/guide/whats-new.md: the
@@ -113,13 +115,14 @@ BASE=${BASH_REMATCH[1]} PRE=${BASH_REMATCH[3]} # 0.11.0-beta.1: BASE 0.11.0, PRE
 [ -z "$PRE" ] || STEPS=(bump check ci tag release status)
 RELEASE_REPO=$REPO; [ -z "$PRE" ] || RELEASE_REPO=$INSIDERS_REPO # where release.yml publishes this version
 shift
-FROM=bump ONLY= STAGED= MODE=promote MODE_FLAG= HOTFIX= HOT_TAG= HOT_SHAS=()
+FROM=bump ONLY= STAGED= MODE=promote MODE_FLAG= HOTFIX= HOT_TAG= HOT_SHAS=() ONBRANCH=
 while [ $# -gt 0 ]; do
     case $1 in
         --from) FROM=$2; shift 2 ;;
         --only) ONLY=$2; shift 2 ;;
         --yes) YES=1; shift ;;
         --staged) STAGED=1; shift ;;
+        --on-branch) ONBRANCH=1; shift ;;
         --stage) [ $MODE = promote ] || { echo "--stage and --rebuild exclude each other"; exit 2; }; MODE=stage MODE_FLAG=" --stage" STAGED=1 STEPS=(bump stage); shift ;;
         --hotfix) HOTFIX=1; shift
             if [[ ${1:-} =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then HOT_TAG=$1; shift; fi
@@ -128,6 +131,13 @@ while [ $# -gt 0 ]; do
         *) echo "unknown argument $1"; exit 2 ;;
     esac
 done
+# --on-branch: a beta whose code isn't on main (12-23: the members' preview of the new brush work). It has no staged packages, so
+# release.yml builds them from the tag, as with --rebuild. It never pushes main and takes neither lock: a stable release may run beside it.
+if [ -n "$ONBRANCH" ]; then
+    [ -n "$PRE" ] || { echo "--on-branch is for a beta (X.Y.Z-beta.N): a stable release is main's"; exit 2; }
+    [ $MODE = promote ] && [ -z "$HOTFIX$STAGED" ] || { echo "--on-branch goes with none of --stage, --staged, --rebuild, --hotfix"; exit 2; }
+    MODE=rebuild MODE_FLAG=" --on-branch"
+fi
 # --hotfix: the same release from a branch of the last tag (hotfix/X.Y.Z), never a beta, never --rebuild, a patch bump only.
 if [ -n "$HOTFIX" ]; then
     [ -z "$PRE" ] || { echo "--hotfix is for a stable X.Y.Z, not a beta"; exit 2; }
@@ -184,7 +194,69 @@ PROMOTE_LOCK="$(git rev-parse --git-common-dir)/sf-promoting"
 # Staging holds main the same way while it runs (sf-staging, same format): the queue's auto-merges and site-lane pushes
 # wait for it, so a green stage doesn't end in "main moved" (0.11.14: a queue.html edit restarted the stage).
 STAGING_LOCK="$(git rev-parse --git-common-dir)/sf-staging"
-if [ $MODE != stage ] && [ -z "$STAGED" ]; then
+# Releases go out in batches (owner 12-21): no stage and no new tag of any version, hotfixes and betas too, without input's go for that
+# version. The go is a file input writes, one line "input: <why>"; nobody else writes it. A stage asks before the locks and hold-main, step
+# tag again (a bump landed with --only bump --staged, or a beta, never went through --stage). SF_BATCH_GO: the folder (tests).
+# A go is good for one staged commit (12-22: a second cut of 0.16.22 started from a go its stage had already used). Right before the push
+# to staging it moves to used/X.Y.Z and gets "staged: <sha> <date>"; a restage appends, nothing is ever overwritten. The commit staged
+# last may be staged again and tagged with that record; any other commit needs a new go. Without a stage the tag uses the go up
+# ("tagged: <sha>"). Input withdraws a go by deleting the file, used or not.
+BATCH_GO=${SF_BATCH_GO:-$HOME/Work/.sf/state/batch-go}
+go_unused() { grep -qE '^input: *[^ ]' "$BATCH_GO/$V" 2>/dev/null; }
+go_last() { sed -nE 's/^(staged|tagged): ([0-9a-f]{40,64})( .*)?$/\2/p' "$BATCH_GO/used/$V" 2>/dev/null | tail -1 || true; } # the commit the used go stands for
+go_refuse() { # go_refuse SHA
+    local last
+    last=$(go_last)
+    if [ -n "$last" ]; then
+        printf '%s\n' "no go for $V at ${1:0:8}: input's go was used for ${last:0:8} ($BATCH_GO/used/$V), and another commit needs a new one" \
+            "  stage or tag ${last:0:8} itself, or ask input for a new go ($BATCH_GO/$V)" >&2
+    else
+        printf '%s\n' "no go for $V: releases go out in batches, when input says so ($BATCH_GO/$V is missing or has no \"input: <why>\" line; input withdraws a go by deleting it, there or in used/)" \
+            "  approved branches keep landing on main without a release; ask input (a crash, lost work, a security hole or a store blocker can't wait)" >&2
+    fi
+}
+# go_use SHA WORD: uses the go up for SHA (WORD: staged or tagged). Fails, with the reason, when there is none for SHA or it can't be written down.
+# merge-queue.sh calls it through before_staging_push, so it prints and returns, never exits.
+go_use() {
+    local used="$BATCH_GO/used/$V" new
+    if go_unused; then
+        new="$used.new.$$"
+        { mkdir -p "$BATCH_GO/used" && mv "$BATCH_GO/$V" "$new" && { [ ! -s "$used" ] || [ -z "$(tail -c1 "$used")" ] || echo >> "$used"; } &&
+            cat "$new" >> "$used" && { [ -z "$(tail -c1 "$used")" ] || echo >> "$used"; } && rm -f "$new"; } ||
+            { echo "input's go for $V could not be moved to $used: fix that folder$([ ! -e "$new" ] || echo ", then mv $new $BATCH_GO/$V")" >&2; return 1; }
+    elif [ "$(go_last)" != "$1" ]; then
+        go_refuse "$1"; return 1
+    fi
+    printf '%s: %s %s\n' "$2" "$1" "$(date '+%F %H:%M')" >> "$used" && [ "$(go_last)" = "$1" ] ||
+        { echo "$used could not be written: ${1:0:8} is not on record as $2" >&2; return 1; }
+}
+before_staging_push() { go_use "$1" staged; } # exported to scripts/merge-queue.sh
+# go_landed SHA: while an earlier version was promoted, main got its paperwork, and the queue landed SHA merged with that (checked there:
+# paperwork only). Main, which the promote tags, is then that merge: on record too, after the same check. A branch landed on top is refused.
+go_landed() {
+    local c
+    git fetch -q origin main && c=$(git rev-parse origin/main) || { echo "origin/main could not be read" >&2; return 1; }
+    [ "$c" != "$1" ] && [ "$(git rev-parse -q --verify "$c^1")" = "$1" ] && git rev-parse -q --verify "$c^2" >/dev/null || return 0
+    python3 tools/release/paperwork_only.py --post-tag "$1" "$c" >&2 ||
+        { echo "main ${c:0:8} is a merge on the staged ${1:0:8} that brings more than release paperwork (above)" >&2; return 1; }
+    printf 'staged: %s %s (%s + the paperwork main got meanwhile)\n' "$c" "$(date '+%F %H:%M')" "${1:0:8}" >> "$BATCH_GO/used/$V" && [ "$(go_last)" = "$c" ] ||
+        { echo "$BATCH_GO/used/$V could not be written" >&2; return 1; }
+}
+stage_go() { # before the locks: an unused go, or a restage of the commit staged last (go_use asks again at the push)
+    local head
+    if go_unused; then echo "   go for $V: $(grep -m1 -E '^input: ' "$BATCH_GO/$V")"; return; fi
+    head=$(git rev-parse HEAD)
+    [ -z "$HOTFIX" ] || head=$(git rev-parse -q --verify "refs/heads/hotfix/$V" || echo "$head")
+    [ "$(go_last)" = "$head" ] || { go_refuse "$head"; exit 2; }
+    echo "   go for $V: used for ${head:0:8}, which is staged again"
+}
+tag_go() { # tag_go SHA: the commit staged last, or an unused go for a commit that was never staged and then replaced
+    if [ "$(go_last)" = "$1" ]; then echo "   go for $V: used for ${1:0:8}"; return; fi
+    go_unused && ! grep -qE "^staged: $1( |\$)" "$BATCH_GO/used/$V" 2>/dev/null || { go_refuse "$1"; exit 2; }
+    echo "   go for $V: $(grep -m1 -E '^input: ' "$BATCH_GO/$V")"
+}
+[ $MODE != stage ] || stage_go
+if [ $MODE != stage ] && [ -z "$STAGED$ONBRANCH" ]; then
     echo "$$ $(cut -d' ' -f22 /proc/$$/stat 2>/dev/null || echo 0) $V" > "$PROMOTE_LOCK"
     trap 'rm -rf "$work"; [ "$(cut -d" " -f1 "$PROMOTE_LOCK" 2>/dev/null)" = $$ ] && rm -f "$PROMOTE_LOCK"' EXIT
 elif [ $MODE = stage ]; then
@@ -220,6 +292,7 @@ hold_main_lift() {
 stage_exit() {
     local rc=$1
     rm -rf "$work"
+    [ -z "${MAC_TIMING_SHA:-}" ] || tools/release/mac_timing.sh abort "$MAC_TIMING_SHA" | sed 's/^/   /' >&2 # (a stage that died before its verdict)
     [ "$(cut -d" " -f1 "$STAGING_LOCK" 2>/dev/null)" = $$ ] && rm -f "$STAGING_LOCK"
     if [ "$rc" != 0 ] && [ -z "$HOTFIX" ] && hold_is_release; then
         printf '\033[1;31m%s\033[0m\n' "hold-main stays set (main must not move under an unfinished stage of $V): fix it and run the stage again; to give up on $V: rm $HOLD_MAIN" >&2
@@ -232,10 +305,34 @@ stage_exit() {
 
 on_main() {
     if [ -n "$HOTFIX" ]; then on_hotfix; return; fi
+    if [ -n "$ONBRANCH" ]; then on_beta_branch; return; fi
     [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || die "this checkout is on $(git rev-parse --abbrev-ref HEAD)" "git switch main (or run from the main worktree)"
     [ -z "$(git status --porcelain --untracked-files=no)" ] || die "uncommitted changes" "commit or stash them first (git status)"
     git fetch -q origin main --tags
     git merge -q --ff-only origin/main 2>/dev/null || die "main has diverged from origin/main" "git log --oneline origin/main...main, then rebase or reset"
+}
+# --on-branch: this checkout is on beta/X.Y.Z-beta.N. It contains the last stable release and has a higher version (a beta of the same
+# version counts as older: the app would offer its members the stable one, without what the beta is for).
+on_beta_branch() {
+    local last
+    [ "$(git rev-parse --abbrev-ref HEAD)" = "beta/$V" ] || die "this checkout is on $(git rev-parse --abbrev-ref HEAD), not beta/$V" "git switch -c beta/$V <the tested commit> (in a worktree of its own)"
+    [ -z "$(git status --porcelain --untracked-files=no)" ] || die "uncommitted changes" "commit or stash them first (git status)"
+    git fetch -q origin main --tags
+    last=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' | grep -xE 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1)
+    [ -n "$last" ] || return 0
+    [ "$last" != "v$BASE" ] && [ "$(printf '%s\n' "$last" "v$BASE" | sort -V | tail -1)" = "v$BASE" ] ||
+        die "$V is not newer than the stable $last: the app would offer members $last instead" "take a higher version"
+    git merge-base --is-ancestor "$last" HEAD || die "beta/$V does not contain the last stable release $last" "git merge $last"
+}
+# branch_ci SHA: the full matrix of ci.yml passed on SHA's tree, or on a commit before it on this branch that SHA differs from only by
+# release paperwork (the bump, or the merge of a stable tag whose code the branch had already). Prints "<commit> <run>".
+branch_ci() {
+    local sha=$1 c out
+    for c in "$sha" $(git rev-list --first-parent -n 8 "$sha~1" 2>/dev/null); do
+        [ "$c" = "$sha" ] || python3 tools/release/paperwork_only.py "$c" "$sha" >/dev/null 2>&1 || return 1
+        out=$(REPO=$REPO python3 tools/ci/full_reuse.py --sha "$c" --repo "$REPO" 2>/dev/null) && { echo "${c:0:8} $(head -1 <<<"$out")"; return 0; }
+    done
+    return 1
 }
 # --hotfix: this checkout is on hotfix/X.Y.Z, a branch of the last tag. Until step merge has landed it on main it is NOT main (the
 # steps up to merge work on it as it is); after it, this branch is main's tip (step merge moved it there) and on_main's fast-forward
@@ -253,6 +350,7 @@ on_hotfix() {
     die "hotfix/$V is not on main yet" "$(resume merge)"
 }
 push_main() {
+    [ -z "$ONBRANCH" ] || die "a beta from a branch never pushes main" "this is a fault in scripts/release.sh: report it"
     gitp push -q origin HEAD:main || die "push to main refused" "git pull --rebase origin main, check the result, run again"
 }
 # min_assets: the fewest assets a finished release has. A stable release has about 46; a beta 28 (no store or package
@@ -561,7 +659,7 @@ dpi_ok() {
     grep -q '<dpiAwareness[^>]*>PerMonitorV2' packaging/windows/sculptforge.manifest 2>/dev/null &&
         grep -q 'packaging/windows/sculptforge.manifest' CMakeLists.txt ||
         die "the Windows build no longer declares per-monitor DPI v2" "restore packaging/windows/sculptforge.manifest and its target_sources line in CMakeLists.txt (git log -p -- packaging/windows)"
-    if [ "$MODE" != rebuild ]; then
+    if [ "$MODE" != rebuild ] || [ -n "$ONBRANCH" ]; then
         ok "Windows manifest declares PerMonitorV2; the UI scale tests (label dpi) are in CI's suite, which step ci waits for (nothing built here)"
         return
     fi
@@ -708,6 +806,9 @@ hotfix_check() {
     [ $rc = 0 ] || die "$out" "a hotfix may only touch the iOS/Android shell, UI, strings, docs and site files: put this fix on the full train (the batch checkout's scripts/release.sh X.Y.Z --stage), or drop the offending commit from the picks"
     HOTFIX_LINE=$(tail -1 <<<"$out")
 }
+# timing_skipped: true when hotfix_eligible.py said this diff may skip the PC suite. Its answer decides, never the --hotfix flag: a hotfix
+# it does not clear in these words (one that runs the full PC suite, say) runs the strict speed checks too.
+timing_skipped() { [ -n "$HOTFIX" ] && [[ ${HOTFIX_LINE:-} == "hotfix: PC suite skipped (eligible: "* ]]; }
 hotfix_on_branch() {
     [ "$(git rev-parse --abbrev-ref HEAD)" = "hotfix/$V" ] || die "this checkout is on $(git rev-parse --abbrev-ref HEAD), not hotfix/$V" "git switch hotfix/$V"
 }
@@ -885,6 +986,20 @@ PY
     # made from the CHANGELOG section written above and committed with the other bumped files, so the tag carries them.
     [ -n "$PRE" ] || { python3 -I tools/android/fastlane_changelog.py "$V" >/dev/null && git add fastlane/metadata/android/en-US/changelogs; } ||
         die "tools/android/fastlane_changelog.py $V failed (the Play release notes)" "fix the CHANGELOG entry, commit, $(resume bump)"
+    # Discord's one release message (discord-announce.yml): the launch file's approved "post", carried by the release commit. No file or
+    # no post: the workflow uses the highlights.
+    local lf=${SF_LAUNCH_DIR:-$HOME/Work/.sf/state/launch}/$V.json rp=.github/announcements/release-$V.md
+    if [ -z "$PRE" ] && [ -f "$lf" ]; then
+        python3 -I - "$lf" "$rp" <<'PY' || die "$lf: its post can't be written to $rp" "fix the launch file, $(resume bump)"
+import json, pathlib, sys
+post = str(json.load(open(sys.argv[1], encoding="utf-8")).get("post") or "").strip()
+if post:
+    out = pathlib.Path(sys.argv[2])
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(post + "\n", encoding="utf-8")
+PY
+        [ ! -f "$rp" ] || git add "$rp"
+    fi
     git add CMakeLists.txt CITATION.cff packaging/rez/package.py packaging/linux/org.sculptforge.SculptForge.metainfo.xml CHANGELOG.md website/index.html docs/guide/whats-new.md
     git add website/founding.json docs/supporters.txt
     [ ! -f README.md ] || git add README.md # build_site.py rewrites its "New in" line (a sparse test checkout has no README)
@@ -901,6 +1016,10 @@ PY
     fi
     if [ -n "$STAGED" ]; then
         ok "version files at $V, guide rebuilt, committed $(git rev-parse --short HEAD) (not pushed: scripts/merge-queue.sh staging HEAD lands it)"
+        return
+    fi
+    if [ -n "$ONBRANCH" ]; then
+        ok "version files at $V, committed on beta/$V $(git rev-parse --short HEAD) (nothing pushed: the tag will carry it)"
         return
     fi
     push_main
@@ -961,6 +1080,7 @@ signpath_watch() {
         sleep 90
     done
 }
+NOTES_TESTS='discord_announce|android_fastlane_changelog|guide_|ui_whats_new|ui_guide|ui_quick_tour|ui_touch_dismiss|ui_touch_phone_cards|release_|tour_|marks'
 step_stage() {
     local sha c with=${STAGE_WITH-}
     sha=$(git rev-parse HEAD)
@@ -997,18 +1117,74 @@ step_stage() {
             reused=""
         fi
     fi
+    # The strict speed checks on our own Mac, beside all the PC does (a slowdown can show on macOS alone, and no hosted runner judges speed).
+    # Red stops the stage. A Mac that is asleep, busy or not through in time does not: it is reported as NOT RUN, never as green, and the
+    # stage never waits for it (tools/release/mac_timing.sh). STAGE_MAC_TIMING_TEST: another command, or empty for none, as STAGE_NOTES_TEST.
+    local mac=""
+    if ! timing_skipped && [ -n "${STAGE_MAC_TIMING_TEST-${STAGE_WITH-default}}" ]; then
+        mac=1 MAC_TIMING_SHA=$sha; tools/release/mac_timing.sh start "$sha" "$V"
+    fi
+    # The tests that read the release's own words, on the PC before anything is pushed: 0.16.20's one What's New card broke a UI test and
+    # the stage said so only after 100 minutes of CI. Also when the full PC suite is reused above (that run had the notes unwritten).
+    # A hotfix ran T0 full on its head. STAGE_NOTES_TEST: another command, or empty for none; an empty STAGE_WITH (tests) means none
+    # too, a STAGE_WITH that names a suite does not. An unreachable PC (exit 3) goes on.
+    local notes=${STAGE_NOTES_TEST-} nrc=0
+    if [ -z "${STAGE_NOTES_TEST+x}" ] && [ -n "${STAGE_WITH-default}" ] && [ -z "$HOTFIX" ] && [ -x "$HOME/Work/.sf/pc.sh" ]; then
+        notes="$HOME/Work/.sf/pc.sh . -R '^($NOTES_TESTS)'"
+    fi
+    if [ -n "$notes" ]; then
+        echo "   the release's own words first: $notes" >&2
+        SF_PC_PRIO=1 bash -c "$notes" || nrc=$?
+        [ $nrc = 0 ] || [ $nrc = 3 ] || die "a test of What's New, the guide or the release notes failed (above); nothing was pushed" "fix the text or the test in the batch, then $(resume stage)"
+        [ $nrc = 0 ] && ok "What's New, guide and release tests passed on ${sha:0:8}" || printf '   warning: %s\n' "the PC is unreachable: What's New, guide and release tests run with the full suite"
+    fi
+    # The strict speed checks on the PC, alone (docs/testing-flow.md "Timing gate"), for this very commit: a reused suite above does not
+    # cover them. Red, a busy PC (NOT RUN) and an unreachable one all stop here: no release without one real run. Only a hotfix whose
+    # diff hotfix_eligible.py itself cleared of the PC suite skips them (timing_skipped). STAGE_TIMING_TEST: another command, or empty
+    # for none, as STAGE_NOTES_TEST.
+    local timing=${STAGE_TIMING_TEST-} trc=0
+    if timing_skipped; then
+        timing=""; ok "strict speed checks skipped: hotfix_eligible.py found no engine code in this hotfix (every file is on its allowlist)"
+    elif [ -z "${STAGE_TIMING_TEST+x}" ] && [ -n "${STAGE_WITH-default}" ]; then
+        timing="SF_PC_HOST=sfwin SF_NO_CACHE=1 $HOME/Work/.sf/pc.sh . -L '^timing\$'"
+    fi
+    if [ -n "$timing" ]; then
+        echo "   the strict speed checks: $timing" >&2
+        SF_PC_PRIO=1 bash -c "$timing" || trc=$?
+        [ $trc = 0 ] || die "the strict speed checks are not green on ${sha:0:8} (above: RED, NOT RUN on a busy PC, or the PC did not answer); nothing was pushed" "RED: fix the slowdown, never the limit. NOT RUN: quiet the PC, then $(resume stage)"
+        ok "strict speed checks green on ${sha:0:8} (the PC, alone)"
+    fi
+    # The Mac's verdict before anything is pushed when it is there by now, else right after the PC suite, before main moves (red = red there).
+    if [ -n "$mac" ]; then
+        if [ -z "$with" ] || tools/release/mac_timing.sh done; then
+            mac=$(tools/release/mac_timing.sh collect "$sha") || die "$mac; nothing was pushed" "a slowdown: fix it, never the limit; then $(resume stage)"
+            printf '   %s\n' "$mac"
+        else with="{ $with; } && tools/release/mac_timing.sh collect $sha"; fi
+    fi
     # The release's own suite goes first on the PC (pc.sh priority lane), not behind benches (0.11.14 waited for one).
     # A failed staging CI run gets one rerun of its failed jobs (merge-queue.sh wait_ci calls the exported infra_retry); a PC test that
     # failed, then passed on run.py's rerun is logged below. Red twice stays red, named.
     export REPO V; export -f infra_retry infra_rerun flaky_note run_failed_where server_error gh_watch
     local mq_rc=0 t
-    SF_STAGE_CI_REUSED=$reused SF_PC_PRIO=1 "${MERGE_QUEUE:-scripts/merge-queue.sh}" staging ${hot[@]+"${hot[@]}"} ${with:+--with "$with"} "$sha" || mq_rc=$?
+    # Input's go is used up by the merge queue right before its push (before_staging_push): what stops earlier has used nothing.
+    # A hotfix checkout has its base tag's merge-queue.sh, and up to v0.16.22 that one never asks: the go is used up here, before it pushes.
+    local mq=${MERGE_QUEUE:-scripts/merge-queue.sh}
+    if grep -q before_staging_push "$mq"; then
+        export BATCH_GO; export -f before_staging_push go_use go_unused go_last go_refuse
+    else
+        go_use "$sha" staged || die "${sha:0:8} has no go from input, or it could not be written down (above); nothing was pushed" "$(resume stage)"
+    fi
+    SF_STAGE_CI_REUSED=$reused SF_PC_PRIO=1 "$mq" staging ${hot[@]+"${hot[@]}"} ${with:+--with "$with"} "$sha" || mq_rc=$?
+    export -n BATCH_GO; export -fn before_staging_push go_use go_unused go_last go_refuse
     local why   # (run.py: "flaky: NAME passed after retry (<the first failure's line>)")
     for t in $(sed -n 's/^flaky: \([^ ]*\).*/\1/p' "/tmp/merge-queue-with-${sha:0:8}.log" 2>/dev/null | sort -u); do
         why=$(sed -n "s/^flaky: $t passed after retry (\(.*\))\$/\1/p" "/tmp/merge-queue-with-${sha:0:8}.log" 2>/dev/null | head -1 | tr '|' '/')
         flaky_note "$t" "PC suite, rerun${why:+: $why}"; done
     stage_flaky_summary
+    [ -z "$mac" ] || tools/release/mac_timing.sh report "$sha" | sed 's/^/   /'
     [ $mq_rc = 0 ] || die "staging ${sha:0:8} is red, or main moved (above)" "fix the batch (main moved: merge origin/main), then $(resume bump)"
+    [ "$(go_last)" = "$sha" ] || go_use "$sha" staged || die "${sha:0:8} is not on record as staged with input's go (above)" "$(resume stage)"
+    [ -n "$HOTFIX" ] || go_landed "$sha" || die "main's commit is not on record as staged with input's go (above)" "fix what it names, then $(resume stage)"
     if [ -n "$HOTFIX" ]; then
         ok "staging is the hotfix head ${sha:0:8} ($V); main did not move; packages.yml is building its packages on the staging push"
         mkdir -p "$HOTFIX_STATE" && printf 'version: %s\nsha: %s\nbase: %s\npicks: %s\nrecord: %s\nstaged: %s\n' \
@@ -1106,6 +1282,9 @@ step_ci() {
         cid=$(gh run list -R "$REPO" -w ci.yml -b staging -e workflow_dispatch -c "$sha" -s success -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
         [ -n "$cid" ] || die "no successful full CI run on staging for ${sha:0:8}" "stage it (that is what runs it): $(MODE_FLAG=" --stage --hotfix" resume stage)"
         ok "CI: staging's full run $cid passed for ${sha:0:8}"
+    elif [ -n "$ONBRANCH" ]; then
+        green=$(branch_ci "$sha") || die "no green full matrix for ${sha:0:8} (nor for a commit it differs from only by release paperwork)" "run the tested commit through t0-ci.sh (its push asks the private check), push its branch, then: gh workflow run ci.yml -R $REPO --ref <branch> -f full=true"
+        ok "CI: the full matrix passed on ${green%% *} (${green#* })"
     elif green=$(ci_reused "$sha"); then
         ok "CI: ${sha:0:8} only adds release paperwork to ${green%% *}, whose CI run ${green##* } passed (tools/release/paperwork_only.py): reused"
     else
@@ -1133,6 +1312,7 @@ step_tag() {
     if gh api "repos/$REPO/git/ref/tags/$T" >/dev/null 2>&1; then ok "$T is already pushed"; return; fi
     local sha
     sha=$(git rev-parse HEAD)
+    tag_go "$sha"
     if [ -n "$HOTFIX" ]; then # the tag goes on exactly the staged hotfix head, which is staging (main did not move)
         git fetch -q origin staging || die "no staging branch on origin" "$(stage_fix)"
         [ "$sha" = "$(git rev-parse origin/staging)" ] || die "HEAD ${sha:0:8} is not origin/staging $(git rev-parse --short origin/staging)" "staging moved (a train staged since?): stage the hotfix again: $(MODE_FLAG=" --stage --hotfix" resume stage)"
@@ -1140,6 +1320,13 @@ step_tag() {
             die "no record that ${sha:0:8} passed the hotfix stage ($HOTFIX_STATE/$V.txt)" "stage it first: $(MODE_FLAG=" --stage --hotfix" resume stage)"
         staged_run "$sha" >/dev/null || die "${sha:0:8} has no promotable Packages run: $(tail -1 "$work/staged.err")" "$(stage_fix)"
         echo "   $(sed -n 's/^record: //p' "$HOTFIX_STATE/$V.txt")"
+    elif [ -n "$ONBRANCH" ]; then # (--from tag skips the steps before it, so they are asked again; the tag publishes the branch's history)
+        on_beta_branch
+        bumped || die "beta/$V does not say $V" "$(resume bump)"
+        branch_ci "$sha" >/dev/null || die "no green full matrix for ${sha:0:8}" "$(resume ci)"
+        local pt=${SF_PRIVATE_TREE:-$HOME/Work/.sf/private-tree.sh} why
+        [ -x "$pt" ] || die "$pt is missing or not executable: a branch's whole history can't be tagged unchecked" "restore it (cto)"
+        why=$("$pt" . "$sha" "beta/$V" 2>&1) || die "the private check refuses ${sha:0:8}: $why" "nothing private goes into a public tag (cto)"
     elif [ $MODE = promote ]; then # the tag goes on exactly the staged commit, which main is
         git fetch -q origin main
         [ "$sha" = "$(git rev-parse origin/main)" ] || die "HEAD ${sha:0:8} is not origin/main $(git rev-parse --short origin/main)" "git switch main && git merge --ff-only origin/main; if main moved past the staged commit, stage again: $(stage_fix)"
@@ -1147,6 +1334,7 @@ step_tag() {
     fi
     confirm "Tag $T at $(git log -1 --format='%h %s' "$sha") and push it? This publishes SculptForge $V${PRE:+ for members, in $INSIDERS_REPO}." ||
         die "not confirmed" "run again and answer y (or YES=1) once the owner has said ship it for $V"
+    [ "$(go_last)" = "$sha" ] || go_use "$sha" tagged || die "input's go for $V could not be used up (above)" "fix it, then $(resume tag)"
     git rev-parse -q --verify "refs/tags/$T" >/dev/null || git tag "$T" "$sha"
     gitp push -q origin "$T" || die "pushing $T failed" "git push origin $T (check gh auth status)"
     ok "pushed $T"
@@ -1518,7 +1706,7 @@ release_apk() {
     done
     # The members' download service (stable only: a beta must not replace what members get): the verified arm64 APK, SF_APK_PUBLISH=1.
     f=$(printf '%s\n' "${files[@]}" | grep -m1 'android-arm64-v8a.*\.apk$' || true)
-    [ -z "$f" ] || a64=$(sha256 "$f") # (the bytes the verification above accepted: the R2 check and the #members post carry it)
+    [ -z "$f" ] || a64=$(sha256 "$f") # (the bytes the verification above accepted: the R2 check carries it; the #members post does not)
     if [ "${SF_APK_PUBLISH:-}" = 1 ] && [ -z "$PRE" ]; then
         if [ -n "$f" ]; then apk_publish_r2 "$f" "$a64"; else apk_missing "the members' APK was not put in R2: no arm64-v8a APK among run $id's files"; fi
     fi
@@ -1529,7 +1717,7 @@ release_apk() {
     done
     if [ ! -s "$work/apk-missing" ]; then
         # A beta's #members post comes from release.yml; a stable release's Android drop is posted by sfmonitor.
-        [ -n "$PRE" ] || { herdr agent prompt sfmonitor "post in #members: SculptForge $V for Android is up for members: https://github.com/$INSIDERS_REPO/releases/tag/$T; arm64-v8a for phones and tablets; its SHA-256: $a64" >/dev/null 2>&1 & } 2>/dev/null || true
+        [ -n "$PRE" ] || { herdr agent prompt sfmonitor "post in #members: SculptForge $V for Android is up for members: https://github.com/$INSIDERS_REPO/releases/tag/$T; arm64-v8a for phones and tablets" >/dev/null 2>&1 & } 2>/dev/null || true
     fi
     return 0
 }
@@ -2034,22 +2222,32 @@ release_signing_note() {
            echo "             say so in the release notes and #announcements (\"the Windows build of $V is not code-signed\"); the next release signs again" ;;
     esac
 }
-# mac_signing_line: the Release run's mac-sign job leaves a notice (check-run annotation "macOS signing"): "macOS: Developer ID +
-# notarized" or "macOS: ad-hoc (no Developer ID secret)"; empty if the job didn't run (yet).
+# mac_signing_line: the Release run's mac-result job leaves a notice (check-run annotation "macOS signing"): "macOS: Developer ID +
+# notarized", "macOS: ad-hoc (no Developer ID secret)" or "macOS: NOT SIGNED (signing X, notarization Y): ..." (a failure: the
+# ad-hoc .dmg shipped); empty if the job didn't run (yet).
 mac_signing_line() {
     local run jid
     run=$(gh run list -R "$REPO" -w release.yml -b "$T" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
     [ -n "$run" ] || return 0
-    jid=$(gh run view "$run" -R "$REPO" --json jobs -q '.jobs[] | select(.name | startswith("macOS Developer ID")) | .databaseId' 2>/dev/null | head -1)
+    jid=$(gh run view "$run" -R "$REPO" --json jobs -q '.jobs[] | select(.name == "macOS signing result") | .databaseId' 2>/dev/null | head -1)
     [ -z "$jid" ] || gh api "repos/$REPO/check-runs/$jid/annotations" -q '.[] | select(.title == "macOS signing") | .message' 2>/dev/null | head -1
 }
 release_mac_note() {
-    local line
+    local line run
     line=$(mac_signing_line || true)
     case "$line" in
         "macOS: Developer ID + notarized") echo "   macOS:    Developer ID + notarized" ;;
         "macOS: ad-hoc (no Developer ID secret)") echo "   macOS:    ad-hoc (no Developer ID secret)" ;;
-        *) echo "   macOS:    signing state unknown (see job mac-sign of the Release run of $T)" ;;
+        "macOS: NOT SIGNED"*)
+            echo "   macOS:    NOT SIGNED this release (${line#macOS: NOT SIGNED }): the ad-hoc .dmg shipped"
+            echo "             fix the failed job (mac-sign or mac-notarize) of the Release run of $T; the next release signs again"
+            # the release still shipped, so nobody is waiting: wake input once with the reason (not on every status call)
+            if [ ! -e "$HOME/Work/.sf/state/mac-unsigned-woke-$T" ]; then
+                : > "$HOME/Work/.sf/state/mac-unsigned-woke-$T" 2>/dev/null || true
+                run=$(gh run list -R "$REPO" -w release.yml -b "$T" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
+                herdr agent prompt input "SculptForge $V shipped with the ad-hoc macOS .dmg: Developer ID signing or notarization failed ${line#macOS: NOT SIGNED }. Reason: the failed job of https://github.com/$REPO/actions/runs/$run (mac-sign or mac-notarize); the owner may need to act (environment testflight must accept tags v*, secrets). Not blocking the release." >/dev/null 2>&1 || true
+            fi ;;
+        *) echo "   macOS:    signing state unknown (see job mac-result of the Release run of $T)" ;;
     esac
 }
 step_status() {

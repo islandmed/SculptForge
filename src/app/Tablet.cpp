@@ -9,6 +9,7 @@
 // like a mouse. The settings live in UiPrefs::tablet (saved automatically);
 // the math is in core/Tablet.h. User guide: docs/tablet.md.
 #include "app/App.h"
+#include "app/PopupLog.h"
 #include "app/OsModifiers.h"
 #include "app/Ui.h"
 #include "app/I18n.h"
@@ -126,8 +127,10 @@ void App::penMouseEvents(const SDL_Event& e, bool before) {
             // A hovering pen presses nothing. Should the UI still hold a left button (a driver's press whose
             // release never came), let go of it: the pen's next tap is a click again.
             ImGuiIO& io = ImGui::GetIO();
-            if (io.MouseDown[ImGuiMouseButton_Left] && !(SDL_GetGlobalMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK))
+            if (io.MouseDown[ImGuiMouseButton_Left] && !(SDL_GetGlobalMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK)) {
+                if (popupOpenNow()) popuplog::note("a hovering pen lets go of a held left button");
                 io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+            }
         }
         break;
     default:
@@ -160,6 +163,16 @@ bool App::strayMouseMotion(const SDL_Event& e) const {
 // somewhere else by design), so ImGui's mouse would jump between it and the pen each frame: put it back on the pen.
 void App::keepImGuiOnPen() {
     flushPenMotion(); // (the scripted and recording loops: the frame's last pen motion)
+    if (popuplog::enabled()) { // (opt-in pop-up log: when one opens and closes, and the pen's and the focus's state then)
+        static int was = 0;
+        const int now = pickerOpen() ? 1 : quickMenu_.open ? 2 : strokePopup_.open ? 3 : radial_.menu >= 0 ? 4 : popupOpenNow() ? 5 : 0;
+        if (now != was) {
+            static const char* const names[] = {"none", "size/intensity slider", "Quick Menu", "stroke popup", "radial menu", "menu or list"};
+            popuplog::note("pop-up %s %s (pen in range %d, touching %d, window focused %d)", now ? "opened:" : "closed:", names[now ? now : was],
+                           int(penInProximity_), int(penTouching_), int(windowFocused_));
+            was = now;
+        }
+    }
     ImGuiIO& io = ImGui::GetIO();
     // A finger has no hover: once it has lifted (and the press has been handled, a few frames on) the pointer leaves, so no tooltip or
     // hover highlight stays on what the finger last touched (ImGui keeps the last position; the SDL backend only clears it when the
@@ -181,6 +194,19 @@ void App::keepImGuiOnPen() {
 // the panels draw their arrow at the cursor instead, so the arrow, the brush and the clicks agree (#72). (A pen
 // resting still in range sends nothing, so this lasts until it leaves or the mouse moves, not a second.)
 bool App::penSoftCursor() const { return uiPrefs_.tablet.mouseMode && penInProximity_; }
+
+// A pen moving in range, tip up, that has not touched in the last 0.15 s (a quick tap can be over before the frame that reads
+// its click): a pop-up is not closed or confirmed by what a driver sends beside a hovering pen (gh: the S pop-up closing on a
+// Wacom on macOS). Not with Windows Ink off (wintabPen_): there the pen's own tap is a mouse click. Only a touch, a real click with the pen away, Esc or a pick closes one.
+bool App::penHoveringNow() const {
+    const Uint64 now = clickClockNs();
+    return !wintabPen_ && penInProximity_ && !penTouching_ && now - lastPenNs_ < 300000000ull && now - lastPenTouchNs_ >= 150000000ull;
+}
+
+bool App::popupOpenNow() const {
+    return pickerOpen() || quickMenu_.open || strokePopup_.open || radial_.menu >= 0 ||
+           ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel); // (context menus, combo lists, the long-press Add to menu)
+}
 
 // Mouse mode (Preferences > Tablet): the pen reports where it is on the tablet, but the cursor moves by how far it
 // moves, like a mouse: lifting it and putting it down elsewhere leaves the cursor where it was (#54). Every pen
@@ -285,7 +311,8 @@ void App::handlePenEvent(const SDL_Event& e) {
         // End the stroke here rather than waiting for SDL's mouse button up: the pen may leave
         // proximity right after, and some drivers then never send it.
         // The same for a tip drag on the background (rotate / pan / zoom); a side button's view drag goes on.
-        if (drag_ != Drag::None && dragFromPen_ && !penNavButton_) onMouseUp();
+        // (A press still waiting for the last stroke has no drag yet: its release waits with it.)
+        if (((drag_ != Drag::None && dragFromPen_) || (holdingPointer_ && lastInputPen_)) && !penNavButton_) onMouseUp();
         ++penDiag_.up;
         penTouching_ = penEraser_ = false;
         penTracker_.touchUp();
@@ -308,6 +335,10 @@ void App::handlePenEvent(const SDL_Event& e) {
             if (!penTracker_.sample(e.paxis.value)) ++penDiag_.lostSamples;
             penDiag_.sampled(penTracker_.raw(), penTouching_);
             if (drag_ == Drag::Stroke && firstDabPending_ && penTracker_.readyForFirstDab()) firstDab(lastX_, lastY_);
+            // (a waiting press: its first pressure arrives after it, keep it with the press)
+            if (holdingPointer_ && !heldPointer_.empty() && heldPointer_.back().kind != HeldPointer::Up && penTracker_.readyForFirstDab() &&
+                !heldPointer_.back().pen.readyForFirstDab())
+                heldPointer_.back().pen = penTracker_;
         } else {
             ++penDiag_.otherAxes;
             if (e.paxis.axis == SDL_PEN_AXIS_XTILT || e.paxis.axis == SDL_PEN_AXIS_YTILT) {
@@ -558,7 +589,8 @@ void App::firstDab(float x, float y) {
         beginMaskStamp(x, y); // the stamp types of a mask stroke (PanelMasking.cpp)
         return;
     }
-    if (asyncStroke_) dabQueue_.push({x, y, lastStrokePressure_, true}); // the solver thread places it (AsyncStroke.cpp)
+    if (rollStroke_) rollTiler_.begin(x, y, lastStrokePressure_); // Roll: the strip begins here (core/RollStroke.h)
+    else if (asyncStroke_) dabQueue_.push({x, y, lastStrokePressure_, true}); // the solver thread places it (AsyncStroke.cpp)
     else dabAt(x, y, lastStrokePressure_, true);
 }
 

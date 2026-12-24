@@ -112,8 +112,9 @@ TEST(nightly_qremesh_small_mesh_at_the_defaults_is_fast) {
     const auto t0 = std::chrono::steady_clock::now();
     CHECK(qremesh(src, o, out, error));
     const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    std::printf("  Quad Remesh, %zu triangles -> %zu: %.2f s\n", src.triangleCount(), out.triangleCount(), s);
-    CHECK(s < timeLimit(2.0));
+    char line[120];
+    std::snprintf(line, sizeof line, "  Quad Remesh, %zu triangles -> %zu: %.2f s", src.triangleCount(), out.triangleCount(), s);
+    CHECK(timingOk(s < timeLimit(2.0), line));
 }
 
 TEST(voxel_remesh_cancel_lands_within_a_round_and_progress_moves) {

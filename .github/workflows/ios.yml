@@ -8,7 +8,7 @@ name: iPad
 on:
   push:
     branches: [main, staging, 'feat/ipad-port', 'feat/ipad-signing']
-    tags: ['v*']
+    tags: ['v*', '!v*-signtest*'] # (-signtest tags exist only for release.yml's mac_sign_test)
     paths:
       - 'packaging/ios/**'
       - 'scripts/ios-*.sh'
@@ -80,8 +80,8 @@ jobs:
       - name: Build
         shell: bash
         run: scripts/ios-build.sh sim --tests --no-store --out build-ios-sim | tee app-path.txt # (the smoke run has no paywall to get past)
-      - name: Compiler cache (save)
-        if: always()
+      - name: Compiler cache (save; main only)
+        if: always() && github.ref == 'refs/heads/main'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .ccache
@@ -126,8 +126,8 @@ jobs:
       - name: Build with the StoreKit membership and the gate
         shell: bash
         run: scripts/ios-build.sh sim --store --out build-ios-store | tee app-path.txt
-      - name: Compiler cache (save)
-        if: always()
+      - name: Compiler cache (save; main only)
+        if: always() && github.ref == 'refs/heads/main'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .ccache

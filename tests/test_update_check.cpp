@@ -190,6 +190,10 @@ TEST(update_feed_challenge_results) {
 TEST(installer_update_choice_applies_once_per_installer_run) {
     const InstallerChoice off = parseInstallerChoice(R"({"check_updates": false})");
     const InstallerChoice on = parseInstallerChoice(R"({"check_updates": true})");
+    CHECK(!on.discordPresence && !off.discordPresence); // (an installer without the box)
+    CHECK(parseInstallerChoice(R"({"check_updates": true, "discord_presence": true})").discordPresence);
+    CHECK(!parseInstallerChoice(R"({"check_updates": true, "discord_presence": false})").discordPresence);
+    CHECK(!parseInstallerChoice(R"({"check_updates": true, "discord_presence": "yes"})").discordPresence);
     CHECK(off.present && !off.checkUpdates && on.present && on.checkUpdates);
     // No file, or one that isn't ours: nothing is read, nothing changes.
     CHECK(!parseInstallerChoice("").present && !parseInstallerChoice("{}").present &&

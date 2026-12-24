@@ -28,13 +28,17 @@ FirstLoadState App::firstLoadState() const {
     FirstLoadState s;
     const bool scripted = options_.benchmark || !options_.benchmarkScript.empty() || !options_.demo.empty();
     s.blocked = showWelcome_ || supportCardOpen() || whatsNewOpen() || showWhatsNew_ || quickTourOpen_ || launchAppealOpen_ ||
-                memberCard_ != MemberMoment::None || appealOpen_ || memberVerifying_ || hardwareCalibrating() || storeGateBlocking() ||
+                memberCard_ != MemberMoment::None || appealOpen_ || memberVerifying_ || storeGateBlocking() ||
+                (hardwareCalibrating() && !calibrationQuiet()) || // (a quiet check has no box: the first start's card does not wait for it)
                 doc_.sculptor.strokeActive() || ImGui::GetTopMostPopupModal() != nullptr;
     s.pendingLanguage = languageBar_ && language() == languageBarFor_;
     s.pendingTourOffer = quickTourOffer_ && !quickTourOpen_;
     s.pendingTierCard = hwProfile_ && !hwProfile_->calibrator && hwProfile_->tierCard && !scripted && !startSettling(); // (a new install: after the first moves)
     s.pendingNewLook = newLookCard_;
     s.pendingBigMesh = bigMeshTipOpen_;
+    s.pendingPerfRollback = perfRollbackNoteOpen_;
+    // The first session: one pop-up. (A crash's performance rollback still says so.)
+    if (quietStart()) s.pendingLanguage = s.pendingTourOffer = s.pendingTierCard = s.pendingNewLook = false;
     return s;
 }
 
@@ -76,7 +80,8 @@ bool App::beginNote(const char* name, FirstLoadNote which, float logicalW, ImGui
     (void)which;
     const bool touch = touchLayout();
     const float s = uiScale_;
-    const CanvasRect room = noteRoom();
+    CanvasRect room = noteRoom();
+    if (noteBottom_ > room.y + 80.0f * s) room.h = std::min(room.h, noteBottom_ - room.y);
     const ImVec2 view = ImGui::GetIO().DisplaySize;
     const float margin = (touch ? 16.0f : 12.0f) * s;
     if (noteFitFor_ != name) { // (another note: the fit starts again)

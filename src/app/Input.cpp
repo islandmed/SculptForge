@@ -153,6 +153,16 @@ void App::registerInputActions() {
         "Continuous on or off: while you hold the brush still on the model it keeps adding, 30 dabs a second "
         "(build up a bump without moving). Not for Move, Tendril or the drag strokes.",
         [this] { strokeContinuous_ = !strokeContinuous_; }, [this] { return strokeContinuous_; });
+    add("stroke.roll", "Roll stroke", ICON_LC_SCROLL, "Stroke", "",
+        "Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads "
+        "in one strip. Works with the Dots and Lazy Stroke types.",
+        [this] { alphaOptions_.roll = !alphaOptions_.roll; status_ = alphaOptions_.roll ? "Roll on: the alpha is laid along the stroke" : "Roll off"; },
+        [this] { return alphaOptions_.roll; },
+        [this] { return strokeType_ == StrokeType::Dots || strokeType_ == StrokeType::LazyMouse; }); // (a path to lay it along)
+    add("stroke.roll_width", "Roll stroke width follows pressure", ICON_LC_MOVE_HORIZONTAL, "Stroke", "",
+        "A harder press lays a wider strip.",
+        [this] { alphaOptions_.rollWidth = !alphaOptions_.rollWidth; },
+        [this] { return alphaOptions_.rollWidth; }, [this] { return alphaOptions_.roll; });
     add("color.switch", "Switch Color", ICON_LC_ARROW_LEFT_RIGHT, "Color", "V",
         "Swap the main and the secondary colour.", [this] { std::swap(doc_.paintColor, secondaryColor_); });
 
@@ -285,6 +295,16 @@ void App::registerInputActions() {
         "Hide the outermost ring of faces of the shown part (Ctrl+[); press again to keep walking inwards (takes back "
         "what Grow visible added). With symmetry on, the mirrored side shrinks too. One undo step.",
         [this] { runCommand("shrink_visible", withSymmetryArgs({})); }, nullptr, [this] { return doc_.mesh.hasHidden(); });
+    add("visibility.hide_loop", "Hide edge loop", ICON_LC_EYE_OFF, "Tool > Visibility", "Ctrl+Shift+E",
+        "Point at an edge and press the key (Ctrl+Shift+E): the loop of faces running through that edge is hidden. Or click "
+        "this, then click or tap edges; click it again or press Esc to stop. With symmetry on, the mirrored loop too. One "
+        "undo step each.",
+        [this] { edgeLoopAction(false); }, [this] { return loopPick_ == LoopPick::Hide; });
+    add("visibility.show_loop", "Show edge loop", ICON_LC_EYE, "Tool > Visibility", "Ctrl+Alt+Shift+E",
+        "Point at an edge on the hidden part's border and press the key (Ctrl+Alt+Shift+E): the hidden loop just beyond it "
+        "comes back. Or click this, then click or tap border edges; click it again or press Esc to stop. One undo step each.",
+        [this] { edgeLoopAction(true); }, [this] { return loopPick_ == LoopPick::Show; },
+        [this] { return doc_.mesh.hasHidden(); });
     add("visibility.grow_groups", "Grow by groups", ICON_LC_PLUS, "Tool > Visibility", "",
         "Show the whole face groups next to the shown part, one ring a press (isolate a group, then grow to its neighbours). "
         "One undo step.",
@@ -394,7 +414,7 @@ void App::registerViewActions() {
         [this] { setViewFigure(ViewFigureKind::Skull); },
         [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Skull); });
     add("view.figure_show", "Show View Figure", "", "View Figure: show the small head in the corner again.",
-        [this] { uiPrefs_.showViewFigure = true; }, [this] { return uiPrefs_.showViewFigure; });
+        [this] { setShowViewFigure(true); }, [this] { return viewFigureOn(); });
     add("view.figure_anvil", "Anvil", "", "View Figure: an anvil, made in SculptForge.",
         [this] { setViewFigure(ViewFigureKind::Anvil); },
         [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Anvil); });
@@ -1309,7 +1329,7 @@ void App::drawZIntensitySlider(const char* id) {
     const std::string name = heldIntensityName();
     float shown = value * 100.0f;
     ui::DefaultNextOf(value, 100.0f);
-    if (ui::SliderInside(id, &shown, 1.0f, 100.0f, (name + " %.0f").c_str()))
+    if (ui::SliderInside(id, &shown, 1.0f, 100.0f, p27_.barShortStrength ? "%.0f%%" : (name + " %.0f").c_str()))
         value = std::clamp(shown / 100.0f, 0.01f, 1.0f);
     ui::HelpTextKey(*this, name.c_str(), "ui.strength_popup",
                  smooth ? "How strongly Smooth works. Smooth keeps its own value: hold Shift to see and "
@@ -1590,6 +1610,7 @@ bool App::airStrokeMouseDown(float x, float y, SDL_Keymod mod) {
         return false;
     drag_ = Drag::AirStroke;
     airMask_ = ctrlDown(mod) && !(mod & SDL_KMOD_SHIFT);
+    airClear_ = ctrlAlone();
     airMoved_ = false;
     airX_ = x;
     airY_ = y;
@@ -1628,9 +1649,14 @@ void App::airStrokeTo(float x, float y) {
     }
 }
 
-// Let go before reaching the model: nothing happens, except a Ctrl+click, which inverts the mask as before.
+// Let go before reaching the model: a Ctrl+click inverts the mask, and a Ctrl+drag, which covered none of the model,
+// clears it, as a mask shape would.
 void App::airStrokeRelease() {
     if (airMask_ && !airMoved_) runCommand("mask_invert");
+    else if (airClear_ && airMoved_ && anyMasked(doc_.mesh)) {
+        runCommand("mask_clear");
+        noteMaskCleared(true);
+    }
 }
 
 void App::drawAirStrokeIndicator() {

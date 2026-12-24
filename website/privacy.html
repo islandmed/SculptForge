@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Privacy policy - SculptForge</title>
-  <meta name="description" content="What SculptForge, its website and its iPad, desktop and Android apps collect and send: no telemetry, no crash upload, one update check you can turn off.">
+  <meta name="description" content="What SculptForge, its website and its iPad, desktop and Android apps collect and send: no telemetry, no crash upload, one update check and an optional Discord status, both of which you can turn off.">
   <meta name="theme-color" content="#111114">
   <meta name="color-scheme" content="dark">
   <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png?v=7">
@@ -57,7 +57,7 @@
         <p class="eyebrow">Privacy</p>
         <h1>Privacy policy</h1>
         <p class="lede">No telemetry, no analytics, no crash upload. SculptForge sends something only when you ask it to,
-          with one exception you can turn off.</p>
+          with two exceptions you can turn off.</p>
       </div>
     </section>
 
@@ -66,13 +66,21 @@
         <h2 id="app">The app</h2>
         <p>This covers SculptForge on Windows, macOS, Linux, Android and iPad. SculptForge does not transfer information
           to networked systems unless specifically requested by the user or the person installing or operating it,
-          with one exception that can be turned off:</p>
+          with two exceptions that can be turned off:</p>
         <ul>
           <li>Once a day at start-up, the desktop apps (and an Android app installed earlier from an .apk) download a small file from sculptforge.app that names
             the newest version. It sends nothing else about you, apart from what any web request carries (your IP address).
             On Android a newer version shows a banner that links to the download page; the app does not install it. The Google Play version makes no such check: Google Play updates it.</li>
           <li>If you signed in for member builds, it also asks GitHub, with your GitHub sign-in, for the newest member build.</li>
           <li><strong>Edit &gt; Preferences &gt; Updates</strong> turns the check off, on desktop and in an Android app installed from an .apk (its welcome window has the same switch). The Google Play and iPad apps make no such check.</li>
+          <li><strong>Show SculptForge on Discord.</strong> In versions after 0.16.23, new installs on macOS and Linux start
+            with it on. On Windows the installer asks, ticked by default; installs that show no installer page (silent,
+            winget, Scoop, the portable zip) start with it off unless a silent install is given <code>/DISCORD=1</code>.
+            In 0.16.23 and earlier it is off. A saved setting is never changed, and a studio's setup leaves it off. On a shared Windows PC, the installer's choice applies to everyone who has no saved setting yet. When it
+            is on and the Discord app runs on the same computer, SculptForge tells it the app's name and icon, the time you
+            started it and one word: Sculpting, Painting or Idle. Discord then shows that on your profile, under Discord's
+            own privacy policy. No file names, paths or anything from your model. <strong>Edit &gt; Preferences &gt;
+            Integrations</strong> turns it off. The iPad and Android apps don't do this.</li>
         </ul>
         <p>There is no telemetry, no analytics and no crash upload: crash logs stay on your device. Your projects stay
           where you save them; the app has no cloud storage of its own.</p>
@@ -98,35 +106,48 @@
           sign-in below, the app itself sends nothing.</p>
 
         <h2 id="signin">Member sign-in (iPad and the members' Android app)</h2>
-        <p>The iPad members' build and the members' Android app (the .apk from the members' page) ask for your member code
-          once. They check it with our sign-in service when the app starts, when it comes back to the front, and every
-          12 hours while it runs.</p>
+        <p>The members' Android app (the .apk from the members' page) asks for your member code. The iPad app asks for
+          nothing: entering a code there is optional.</p>
+        <p>Once you sign in, the app checks with our sign-in service when it starts, when it comes back to the front, and
+          every 12 hours while it runs. The download on the members' page checks your code with the same service.</p>
         <p>What is sent:</p>
         <ul>
           <li>your member code;</li>
-          <li>a hash (a scrambled fingerprint) of a random ID made on your device: the ID itself never leaves it, it is
-            not a hardware ID, and a reinstall makes a new one;</li>
-          <li>the app version, the device's public key and the device type.</li>
+          <li>a hash (a scrambled fingerprint) of a random ID made on your device: the ID itself never leaves it and it is
+            not a hardware ID. On Android a reinstall makes a new one; on iPad it can stay in the device's keychain after
+            you delete the app;</li>
+          <li>the app version, the device's public key, the device type and the time.</li>
         </ul>
-        <p>It is used to check your membership, and for nothing else: no tracking, no ads.</p>
+        <p>It is used to check your membership and to limit how far one code is shared, and for nothing else: no tracking,
+          no ads. The service looks up your membership and payments at Stripe to do this.</p>
         <p>What the service keeps:</p>
         <ul>
-          <li>a hash of your code (not the code) and your billing customer ID;</li>
-          <li>for each device, up to 3 per membership: the install fingerprint, public key, model and the day it was last
-            used;</li>
-          <li>data that limits guessing, for at most two days.</li>
+          <li>a hash of your code (not the code), your billing customer ID and a random member number;</li>
+          <li>for each device, up to 2 per membership: the install fingerprint, public key, device type and when it was
+            last used;</li>
+          <li>the install fingerprints of your new devices of the last 90 days and when each first signed in;</li>
+          <li>the install fingerprints of devices you signed out, so they stay signed out, until your code is replaced;</li>
+          <li>hashes of your replaced codes, for 100 days;</li>
+          <li>how often a device was signed out or turned away because of the device limits, per day, for about 8 days;</li>
+          <li>if a yearly payment of yours includes the app, that payment's ID and date;</li>
+          <li>data that limits guessing, for at most two days. Your IP address is only used in scrambled form for this.</li>
         </ul>
-        <p>Device data stays until the device is signed out or the code is replaced, or until you ask us to remove it.
-          The Android app on Google Play has no internet permission and sends nothing.</p>
+        <p>A device's public key, type and last use stay until the device is signed out or the code is replaced. The list of
+          new devices is kept for 90 days from each device's first sign-in, also after a sign-out or a new code.</p>
+        <p>The hash of your current code, your customer ID, member number and yearly payment stay after a membership ends, so
+          an app that is yours keeps working. <a href="terms.html#contact">Email us</a> to have your data removed; the sign-in stops working then.</p>
+        <p>The Android app on Google Play has no internet permission and has no member sign-in.</p>
+        <p>If Android's backup is on, Android saves when your free trial started and how far it got to your Google account, so
+          a reinstall doesn't start it again. We never see it.</p>
 
         <h2 id="members">Members</h2>
         <p>Memberships are paid on the website through Stripe, which holds the payment details; we see the email address
           and the membership, never your card. The members' channel and member roles are on Discord, under Discord's own
           privacy policy. A name in the credits is shown only if you choose one.</p>
-        <p>In the Android app on Google Play, the membership is bought through Google Play's own billing: Google handles the
+        <p>The Android app on Google Play is bought through Google Play's own billing: Google handles the
           payment, and we see no card details.</p>
-        <p>In the iPad app, the membership is bought through the App Store: Apple handles the payment, and we see no card
-          details. Members who joined on the website sign in with their member code instead; see
+        <p>The iPad app is bought through the App Store: Apple handles the payment, and we see no card
+          details. Yearly members whose payment includes the app can sign in with their member code instead; see
           <a href="#signin">Member sign-in</a>.</p>
 
         <h2 id="website">This website</h2>

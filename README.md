@@ -7,20 +7,20 @@
 
 
 <p align="center">
-  <strong>New in 0.16.17:</strong> a parametric head to start from, Pose all Parts with brush moves, a Boolean preview while you drag, plus Render options for Blender and search in Help (<a href="https://sculptforge.app/guide/parametric-head.html">how it works</a>)
+  <strong>New in 0.16.23:</strong> Voxel Remesh now goes down to Resolution 4 for coarse starts, and a fix for holes down the middle in Quad Remesh with Symmetry at a high Target (<a href="https://sculptforge.app/guide/geometry.html#voxel-remesh">how it works</a>)
 </p>
 
 <p align="center">
   <a href="https://github.com/islandmed/SculptForge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/islandmed/SculptForge/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/islandmed/SculptForge/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/islandmed/SculptForge?color=f28c3c"></a>
   <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android%20(Google%20Play%2C%20soon)-555">
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android%20(in%20preparation)-555">
   <a href="https://sourceforge.net/projects/sculptforge/"><img alt="SourceForge Rising Star" src="https://a.fsdn.com/con/app/syndication/badge_img_direct/oss-rising-star/oss-rising-star/?variant_id=sf" height="28"></a>
 </p>
 
 **Sculpt with the brushes, symmetry and navigation you already know.** Free, open source, no subscription, no account on Windows, macOS and Linux.
 
-- **Fast and native:** starts instantly, works offline, on Linux, macOS and Windows, free for everyone, and Android is coming to Google Play for members.
+- **Fast and native:** starts instantly, works offline, on Linux, macOS and Windows, free for everyone, and SculptForge for Android is being prepared for Google Play.
 - **Free AI, built in:** describe a brush and Brush Lab builds it, or turn a sketch or a description into a sculptable model.
 - **Made for pipelines:** LOD chains, blend shapes, Send to Unreal, Blender, OpenUSD, FBX and glTF.
 
@@ -40,7 +40,7 @@
 **[Download for macOS](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg)** ·
 **[Download for Linux](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage)** (AppImage, x86_64)
 
-**Android is coming to Google Play** for members (7-day free trial, then [Member, $5 a month or $48 a year](https://sculptforge.app/support.html)); there is no `.apk` to download. Windows, macOS and Linux stay free for everyone.
+**SculptForge for Android is being prepared for Google Play.** Until its listing is public there is nothing to download from there. Windows, macOS and Linux stay free for everyone.
 
 Every link gets the newest version straight from GitHub. **[install/](install/README.md)** lists every package (.deb, .rpm, ARM64, portable .zip, Arch). Or install with one command:
 
@@ -72,11 +72,11 @@ Video review by [askNK](https://www.youtube.com/watch?v=8oMCKB_7TRs). If sculptf
 
 ## Privacy
 
-SculptForge has no telemetry, no account and no servers of its own. Once a day it can check whether a newer version is out (a small file from the website; nothing about you is sent, and Preferences > Updates turns it off). AI features are optional and talk directly to the service you choose; [what is sent where](docs/ai-services.md).
+SculptForge has no telemetry, no account and no servers of its own. Once a day it can check whether a newer version is out (a small file from the website; nothing about you is sent, and Preferences > Updates turns it off). In versions after 0.16.23, Show SculptForge on Discord is on for new installs on macOS and Linux, and the Windows installer asks (ticked by default); it is off in 0.16.23 and earlier. When on, the Discord app on your computer is told that you're sculpting, painting or idle, never a file name (Preferences > Integrations turns it off). On a shared Windows PC, the installer's choice applies to everyone who has no saved setting yet. AI features are optional and talk directly to the service you choose; [what is sent where](docs/ai-services.md).
 
 ## Membership
 
-The desktop app for Windows, macOS and Linux is free for everyone: nothing in it is ever paywalled, and every desktop release stays free; bug-fix and security releases go out to all the same day. SculptForge for Android is coming to Google Play for members (7-day free trial).
+The desktop app for Windows, macOS and Linux is free for everyone: nothing in it is ever paywalled, and every desktop release stays free; bug-fix and security releases go out to all the same day. SculptForge for Android is being prepared for Google Play. Until its listing is public there is nothing to download from there.
 
 - **[Member](https://sculptforge.app/support.html?utm_campaign=github)** ($5 / month or $48 / year, cancel anytime):
   - Early builds: the next version before everyone else (from SculptForge 2027, each release about two weeks early)

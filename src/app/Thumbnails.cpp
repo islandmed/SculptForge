@@ -125,7 +125,9 @@ ImTextureID ThumbnailCache::request(const std::string& key, Producer produce, bo
             return r;
         };
     }
-    queue_.emplace_front(key, std::move(produce));
+    if (const int frame = ImGui::GetFrameCount(); frame != queueFrame_) queueFrame_ = frame, queueAt_ = 0;
+    queueAt_ = std::min(queueAt_, queue_.size());
+    queue_.emplace(queue_.begin() + std::ptrdiff_t(queueAt_++), key, std::move(produce));
     return ImTextureID(0);
 }
 
@@ -258,6 +260,28 @@ ImTextureID ThumbnailCache::vdm(const std::shared_ptr<const VectorDisplacement>&
         false);
 }
 
+namespace {
+// An alpha's tile: the stamp as a height map, full effect light, none dark. Clay grey on the tile's charcoal rather
+// than pure white on black, so it doesn't outshine the model and the rest of the tray.
+Image alphaTile(const BrushAlpha& alpha) {
+    constexpr int S = 128;
+    Image image;
+    image.width = image.height = S;
+    image.rgba.resize(size_t(S) * S * 4);
+    const BrushAlpha shown = alpha.empty() ? BrushAlpha::round() : alpha;
+    for (int y = 0; y < S; ++y)
+        for (int x = 0; x < S; ++x) {
+            const float u = (float(x) + 0.5f) / S * 2.0f - 1.0f, v = 1.0f - (float(y) + 0.5f) / S * 2.0f;
+            float g = shown.empty() ? brushFalloff(std::sqrt(u * u + v * v), 1.0f) : shown.sample(u, v);
+            const float t = std::clamp(g, 0.0f, 1.0f);
+            uint8_t* p = &image.rgba[(size_t(y) * S + size_t(x)) * 4];
+            for (int k = 0; k < 3; ++k) p[k] = uint8_t(kAlphaNone[k] + (kAlphaFull[k] - kAlphaNone[k]) * t + 0.5f);
+            p[3] = 255;
+        }
+    return image;
+}
+} // namespace
+
 ImTextureID ThumbnailCache::alpha(const BrushAlpha& alpha) {
     // Name, size and a sparse sample of the values: cheap enough to compute every frame.
     uint64_t h = fnv1a64(alpha.name + "|" + std::to_string(alpha.width) + "x" + std::to_string(alpha.height));
@@ -269,22 +293,21 @@ ImTextureID ThumbnailCache::alpha(const BrushAlpha& alpha) {
     return request(
         "alpha|" + hex64(h),
         [alpha] {
-            // The stamp as a height map: full effect light, none dark. Clay grey on the tile's charcoal rather than
-            // pure white on black, so it doesn't outshine the model and the rest of the tray.
             Result r;
-            constexpr int S = 128;
-            r.image.width = r.image.height = S;
-            r.image.rgba.resize(size_t(S) * S * 4);
-            const BrushAlpha shown = alpha.empty() ? BrushAlpha::round() : alpha;
-            for (int y = 0; y < S; ++y)
-                for (int x = 0; x < S; ++x) {
-                    const float u = (float(x) + 0.5f) / S * 2.0f - 1.0f, v = 1.0f - (float(y) + 0.5f) / S * 2.0f;
-                    float g = shown.empty() ? brushFalloff(std::sqrt(u * u + v * v), 1.0f) : shown.sample(u, v);
-                    const float t = std::clamp(g, 0.0f, 1.0f);
-                    uint8_t* p = &r.image.rgba[(size_t(y) * S + size_t(x)) * 4];
-                    for (int k = 0; k < 3; ++k) p[k] = uint8_t(kAlphaNone[k] + (kAlphaFull[k] - kAlphaNone[k]) * t + 0.5f);
-                    p[3] = 255;
-                }
+            r.image = alphaTile(alpha);
+            return r;
+        },
+        false);
+}
+
+ImTextureID ThumbnailCache::namedAlpha(const std::string& name) {
+    return request(
+        "builtinalpha|" + name,
+        [name] {
+            Result r;
+            BrushAlpha a;
+            BrushAlpha::builtinPreview(name, a); // (a catalogue one is drawn here, on the worker)
+            r.image = alphaTile(a);
             return r;
         },
         false);

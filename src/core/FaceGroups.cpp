@@ -3,6 +3,9 @@
 #include "core/FaceGroups.h"
 
 #include "core/Commands.h"
+#include "core/Document.h"
+#include "core/EdgeLoopInsert.h"
+#include "core/EdgeSelect.h"
 #include "core/Masking.h"
 #include "core/Micro.h"
 #include "core/ScreenSelect.h"
@@ -698,6 +701,66 @@ std::vector<uint8_t> hiddenShrunkByRing(const Mesh& mesh, const std::vector<SymC
     return changed ? unlessAllHidden(std::move(hidden)) : std::vector<uint8_t>{};
 }
 
+bool edgeBordersHidden(const Mesh& mesh, const EdgeTopology& topo, uint32_t edge) {
+    if (edge >= topo.edgeCount() || topo.open(edge)) return false;
+    const uint32_t c = topo.edgeCorner[edge];
+    return mesh.triangleHidden(c / 3) != mesh.triangleHidden(topo.twin[c] / 3);
+}
+
+std::vector<uint32_t> edgeLoopStrip(const Mesh& mesh, const EdgeTopology& topo, uint32_t edge, bool show,
+                                    const std::vector<SymCopy>& mirrors) {
+    if (edge >= topo.edgeCount()) return {};
+    // The edge and its images: an image is the edge whose ends lie where the copy puts this one's.
+    std::vector<uint32_t> seeds{edge};
+    const glm::vec3 a = mesh.positions[topo.ends[edge].x], b = mesh.positions[topo.ends[edge].y];
+    float tol = -1.0f;
+    for (const SymCopy& m : mirrors) {
+        if (m.identity()) continue;
+        if (tol < 0.0f) {
+            glm::vec3 lo(1e30f), hi(-1e30f);
+            for (const glm::vec3& p : mesh.positions) lo = glm::min(lo, p), hi = glm::max(hi, p);
+            tol = std::max(glm::length(hi - lo) * 2e-4f, 1e-9f);
+        }
+        const glm::vec3 ma = m.point(a), mb = m.point(b);
+        uint32_t image = kNoEdge;
+        float nearest = 2.0f * tol; // (both ends; the closest one, else a neighbour shorter than tol could win)
+        for (uint32_t e = 0; e < topo.edgeCount(); ++e) {
+            const glm::vec3 &p = mesh.positions[topo.ends[e].x], &q = mesh.positions[topo.ends[e].y];
+            const float d = std::min(glm::distance(p, ma) + glm::distance(q, mb), glm::distance(p, mb) + glm::distance(q, ma));
+            if (d <= nearest) nearest = d, image = e;
+        }
+        if (image != kNoEdge) seeds.push_back(image);
+    }
+    std::vector<uint8_t> taken(mesh.triangleCount(), 0);
+    std::vector<uint32_t> out;
+    for (uint32_t seed : seeds) {
+        if (show) {
+            // The hidden polygon across the border; the strip along the border crosses that polygon's side edges.
+            if (!edgeBordersHidden(mesh, topo, seed)) continue;
+            const uint32_t c = topo.edgeCorner[seed];
+            const uint32_t h = mesh.triangleHidden(c / 3) ? c / 3 : topo.twin[c] / 3;
+            if (mesh.quadPartnerAt(h) == Mesh::kNoQuad) continue; // (a triangle is no part of a loop)
+            const glm::uvec2 ends = topo.ends[seed];
+            uint32_t side = kNoEdge;
+            for (uint32_t t : {h, mesh.quadPartnerAt(h)}) {
+                if (t == Mesh::kNoQuad) continue;
+                for (uint32_t k = 0; k < 3 && side == kNoEdge; ++k) {
+                    const uint32_t e = topo.cornerEdge[t * 3 + k];
+                    if (e == kNoEdge || e == seed) continue;
+                    const glm::uvec2 v = topo.ends[e];
+                    if (v.x == ends.x || v.x == ends.y || v.y == ends.x || v.y == ends.y) side = e;
+                }
+            }
+            if (side == kNoEdge) continue;
+            seed = side;
+        }
+        for (uint32_t q : edgeRing(mesh, topo, seed).quads)
+            for (uint32_t t : {q, mesh.quadPartnerAt(q)})
+                if (t != Mesh::kNoQuad && !taken[t] && mesh.triangleHidden(t) == show) taken[t] = 1, out.push_back(t);
+    }
+    return out;
+}
+
 std::vector<uint8_t> hiddenByRect(const Mesh& mesh, const glm::mat4& viewProj, glm::vec2 rectMin, glm::vec2 rectMax,
                                   bool hideInside, const std::vector<SymCopy>& mirrors, bool touching) {
     const glm::vec2 lo = glm::min(rectMin, rectMax), hi = glm::max(rectMin, rectMax);
@@ -1051,6 +1114,38 @@ void registerFaceGroupCommands(CommandRegistry& reg) {
                  commitHidden(doc, hidden, "Shrink Shown by One Ring");
                  return {true, visibleSummary(doc.mesh)};
              }});
+
+    for (const bool show : {false, true}) {
+        std::vector<ParamSpec> loopParams = {{"edge", T::Number, "The edge (an index as edge_select takes it).", true}, symmetryParam};
+        for (const ParamSpec& p : radialSymmetryParams()) loopParams.push_back(p);
+        reg.add({show ? "show_edge_loop" : "hide_edge_loop",
+                 show ? "Show one hidden loop of faces: the strip of quads lying just beyond an edge that borders the hidden "
+                        "part. With symmetry the mirrored loop too. One undo step."
+                      : "Hide one loop of faces: the strip of quads running through an edge, crossing it, until it closes or "
+                        "meets a triangle or an open border. With symmetry the mirrored loop too. One undo step.",
+                 loopParams,
+                 [show](Document& doc, const Args& a) -> CommandResult {
+                     if (doc.mesh.triangleCount() == 0) return {false, "The mesh is empty"};
+                     std::vector<SymCopy> mirrors;
+                     std::string error;
+                     if (!symmetryCopiesArg(a, doc.mesh, mirrors, error)) return {false, error};
+                     const EdgeTopology& topo = doc.edgeSelection.sync(doc.mesh);
+                     const double edge = argNumber(a, "edge", -1);
+                     if (!(edge >= 0 && edge < double(topo.edgeCount()))) return {false, "No such edge"};
+                     const std::vector<uint32_t> strip = edgeLoopStrip(doc.mesh, topo, uint32_t(edge), show, mirrors);
+                     if (strip.empty())
+                         return {false, show ? "Point at an edge of the hidden part's border to show the loop beyond it"
+                                             : "No loop of quads through that edge (there are triangles here)"};
+                     std::vector<uint8_t> hidden(doc.mesh.triangleCount(), 0);
+                     for (uint32_t t = 0; t < hidden.size(); ++t) hidden[t] = doc.mesh.triangleHidden(t);
+                     for (uint32_t t : strip) hidden[t] = show ? 0 : 1;
+                     if (std::all_of(hidden.begin(), hidden.end(), [](uint8_t h) { return h != 0; }))
+                         return {false, "That would hide everything"};
+                     if (commitHidden(doc, hidden, show ? "Show Edge Loop" : "Hide Edge Loop") == 0)
+                         return {false, "That loop is already hidden"};
+                     return {true, visibleSummary(doc.mesh)};
+                 }});
+    }
 
     reg.add({"delete_hidden", "Permanently delete the hidden part of the mesh (undoable).", {},
              [](Document& doc, const Args&) -> CommandResult {

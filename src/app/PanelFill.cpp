@@ -15,7 +15,9 @@
 #include "app/I18n.h"
 #include "app/Ui.h"
 
+#include "core/BrushAlpha.h"
 #include "core/LayerStack.h"
+#include "core/Utf8Path.h"
 #include "core/MaterialRecipe.h"
 #include "core/MeshMaps.h"
 #include "core/VertexPaint.h"
@@ -302,6 +304,32 @@ void App::drawFillLayerControls() {
             slider("##scale", "scale", e.scale, 0.002f, 0.3f, tr("Size %.3f"));
             slider("##contrast", "contrast", e.contrast, 0.0f, 4.0f, tr("Contrast %.2f"));
             break;
+        case MaskEffectKind::Pattern: {
+            ImGui::SetNextItemWidth(-1);
+            const bool file = e.alpha.find_first_of("/\\.") != std::string::npos;
+            const std::string shown = file ? stemUtf8(e.alpha) : e.alpha;
+            if (ImGui::BeginCombo("##pattern_alpha", shown.c_str())) {
+                const BrushAlpha& brush = doc_.brushAlpha;
+                const std::string brushAlpha = brush.path.empty() ? brush.name : brush.path;
+                if (ImGui::Selectable(tr("The brush's alpha##pattern_alpha_brush"), e.alpha == brushAlpha,
+                                      brush.empty() ? ImGuiSelectableFlags_Disabled : 0))
+                    run("fill_layer", effectArgs({{"alpha", brushAlpha}}));
+                ImGui::Separator();
+                for (const BrushAlpha& a : BrushAlpha::builtins()) {
+                    if (a.empty() || !BrushAlpha::builtinGroup(a.name).empty()) continue; // (as the Noise window)
+                    if (ImGui::Selectable((a.name + "##pattern_alpha_" + a.name).c_str(), e.alpha == a.name))
+                        run("fill_layer", effectArgs({{"alpha", a.name}}));
+                }
+                ImGui::EndCombo();
+            }
+            ui::HelpText("Pattern alpha", nullptr,
+                         "The alpha tiled along the UVs: a built-in pattern, or the brush's alpha (load an image as the "
+                         "brush's alpha to use your own).",
+                         kFillPath);
+            slider("##scale", "scale", e.scale, 0.01f, 1.0f, tr("Size %.3f"));
+            slider("##contrast", "contrast", e.contrast, 0.0f, 4.0f, tr("Contrast %.2f"));
+            break;
+        }
         case MaskEffectKind::Levels:
             slider("##inlow", "in_low", e.inLow, 0.0f, 1.0f, tr("In low %.2f"));
             slider("##inhigh", "in_high", e.inHigh, 0.0f, 1.0f, tr("In high %.2f"));
@@ -320,7 +348,7 @@ void App::drawFillLayerControls() {
         for (int g = 0; g < kGeneratorKindCount; ++g)
             if (ImGui::Selectable((std::string(generatorLabel(GeneratorKind(g))) + "##gen").c_str()))
                 run("fill_layer", withLayer({{"action", std::string("effect")}, {"generator", std::string(generatorId(GeneratorKind(g)))}}));
-        for (MaskEffectKind k : {MaskEffectKind::Noise, MaskEffectKind::Paint, MaskEffectKind::Levels, MaskEffectKind::Blur,
+        for (MaskEffectKind k : {MaskEffectKind::Noise, MaskEffectKind::Pattern, MaskEffectKind::Paint, MaskEffectKind::Levels, MaskEffectKind::Blur,
                                  MaskEffectKind::Invert, MaskEffectKind::Fill})
             if (ImGui::Selectable((std::string(maskEffectLabel(k)) + "##kind").c_str()))
                 run("fill_layer", withLayer({{"action", std::string("effect")}, {"kind", std::string(maskEffectId(k))}}));
@@ -329,7 +357,7 @@ void App::drawFillLayerControls() {
     ui::HelpText("Add mask effect", nullptr,
                  "Add an effect to the bottom of the mask stack. Generators read the Mesh Maps: Edge Wear (convex edges), "
                  "Dirt (crevices), Gradient, Thickness (thin parts), Light Direction (surfaces facing up). Noise is in "
-                 "3D, so it has no UV seams. Paint lets you paint the mask with the Paint brush.",
+                 "3D, so it has no UV seams. Pattern tiles an alpha along the UVs and joins the island borders. Paint lets you paint the mask with the Paint brush.",
                  kFillPath);
     (void)at;
 }
