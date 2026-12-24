@@ -882,14 +882,22 @@ TEST(present_pacer_gives_up_when_the_flush_returns_at_once) {
     for (int i = 0; i < PresentPacer::kFastFlushes - 1; ++i) CHECK(!q.noteFlush(true, 0.01, PresentPacer::kRetrySeconds));
 }
 
-// The flush paces the start only: on a fast display it made a turning view slow and uneven.
-TEST(present_pacer_hands_over_to_vsync_after_the_start) {
+// The flush paces the start only (on a fast display it made a turning view slow and uneven), and hands over in a pause: the
+// change makes one frame late, which a turning view would show.
+TEST(present_pacer_hands_over_to_vsync_in_the_first_pause_after_the_start) {
     PresentPacer p;
-    CHECK(p.paced(500.0)); // the window has not shown: however long the start takes
+    CHECK(!p.handOver(400.0, true) && p.paced(400.0)); // the window has not shown: however long the start takes
     p.windowShown(500.0);
     p.windowShown(505.0); // (the first call counts)
-    CHECK(p.paced(500.0 + PresentPacer::kStartSeconds - 0.1) && !p.startOver(500.0 + PresentPacer::kStartSeconds - 0.1));
-    CHECK(!p.paced(500.0 + PresentPacer::kStartSeconds) && p.startOver(500.0 + PresentPacer::kStartSeconds));
-    CHECK(!p.paced(500.0 + PresentPacer::kRetrySeconds * 3.0)); // no retry brings the flush back
-    CHECK(!p.noteFlush(true, 4.0, 700.0));
+    CHECK(!p.handOver(505.0, true));
+    CHECK(!p.handOver(505.0 + PresentPacer::kQuietSeconds, true)); // quiet, but the start is not over
+    for (double now = 510.0; now < 600.0; now += 1.0) CHECK(!p.handOver(now, false) && p.paced(now)); // never quiet: still paced
+    CHECK(!p.handOver(600.0, true));
+    CHECK(!p.handOver(600.1, false)); // a press: the quiet starts over
+    CHECK(!p.handOver(601.0, true));
+    CHECK(!p.handOver(601.0 + PresentPacer::kQuietSeconds * 0.5, true) && p.paced(601.1));
+    CHECK(p.handOver(601.0 + PresentPacer::kQuietSeconds, true));
+    CHECK(p.handedOver() && !p.paced(601.3));
+    CHECK(!p.handOver(602.0, true)); // once
+    CHECK(!p.paced(601.0 + PresentPacer::kRetrySeconds * 3.0)); // no retry brings the flush back
 }
