@@ -189,7 +189,7 @@ void App::registerTubeUiActions() {
     const auto profile = [this](TubeShape::Profile p) {
         return [this, p] {
             if (p != tubeLook_.profile) { // (as tube_set does: a braid starts packed, and leaving it undoes that)
-                if (p == TubeShape::Profile::Braid) tubeLook_.spread = 0.0f;
+                if (p == TubeShape::Profile::Braid) tubeLook_.spread = 0.0f, tubeLook_.strands = std::min(tubeLook_.strands, kTubeMaxPlaitStrands);
                 else if (tubeLook_.profile == TubeShape::Profile::Braid && tubeLook_.spread == 0.0f) tubeLook_.spread = 0.5f;
             }
             tubeLook_.profile = p;
@@ -1344,9 +1344,10 @@ void App::drawTubeShapeControls(float full) {
     const auto strandsRow = [&] { // (between Spin and Spread)
         if (shown.profile == TubeShape::Profile::Rope || shown.profile == TubeShape::Profile::Braid) {
             const bool rope = shown.profile == TubeShape::Profile::Rope;
-            float n = tubeStrandsEdit_ > 0.0f ? tubeStrandsEdit_ : float(shown.strands);
+            const int most = !rope && shown.plait ? kTubeMaxPlaitStrands : kTubeMaxStrands;
+            float n = tubeStrandsEdit_ > 0.0f ? tubeStrandsEdit_ : float(std::min(shown.strands, most));
             ImGui::SetNextItemWidth(full);
-            if (ui::SliderInside("##tubestrands", &n, rope ? 1.0f : 2.0f, float(kTubeMaxStrands), tr("Strands %.0f"))) {
+            if (ui::SliderInside("##tubestrands", &n, rope ? 1.0f : 2.0f, float(most), tr("Strands %.0f"))) {
                 tubeStrandsEdit_ = std::round(n);
                 tubeLook_.strands = int(tubeStrandsEdit_);
             }
@@ -1355,7 +1356,7 @@ void App::drawTubeShapeControls(float full) {
                 tubeStrandsEdit_ = -1.0f;
             }
             ui::HelpText("Strands", nullptr,
-                         "How many strands the rope or braid has (a braid starts with three). One round strand is a spring; Spread opens it up.", kTubePath);
+                         "How many strands: a rope takes up to eight, a woven braid two or three. One round strand is a spring; Spread opens it up.", kTubePath);
         }
     };
     drawTubeSpiral(full, shown, active, slider, preview, endPreview, strandsRow);

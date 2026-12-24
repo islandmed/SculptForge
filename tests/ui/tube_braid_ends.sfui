@@ -52,3 +52,19 @@ camera 0 89
 key f
 wait 0.3
 shot braid-top-bent
+# Two strands, and a clean face-on and end-on pair with no curve drawn over them (the hidden sphere is the active part).
+run part_visibility index=5 visible=false
+run tube_new points=0,0,0|0,0,1.8 radius=0.12 profile=braid
+run part_select index=6
+run tube_set strands=2
+camera 0 89
+key f
+wait 0.3
+shot braid-two-top
+run tube_set strands=3
+run part_select index=0
+wait 0.3
+shot braid-clean-top
+camera 0 0
+wait 0.3
+shot braid-clean-end

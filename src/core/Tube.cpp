@@ -510,7 +510,7 @@ struct Builder {
             // A plait (plaitPoint). Braids saved before it are round strands twisted round the centre line like a double
             // helix (braidLayout). Refine the line first: a turn, or a pass over and under, needs rings of its own.
             const bool plait = shape.plait;
-            const int count = std::clamp(shape.strands, 2, kTubeMaxStrands);
+            const int count = std::clamp(shape.strands, 2, plait ? kTubeMaxPlaitStrands : kTubeMaxStrands);
             float widest = 0.0f;
             for (const TubePoint& p : shape.points) widest = std::max(widest, p.radius);
             // Spread can differ along the tube: the layout is taken per sample, and the phase adds up along it.
@@ -745,43 +745,27 @@ std::string num(double v) {
 
 } // namespace
 
-float plaitLift(int count) { return count == 3 ? 1.8f : 1.25f; }
-float plaitWide(int count) { return count == 3 ? 1.6f : 1.0f; }
+float plaitLift(int count) { return count >= 3 ? 1.8f : 1.25f; }
+float plaitWide(int count) { return count >= 3 ? 1.6f : 1.0f; }
 
 BraidLayout plaitLayout(int count, float spread, float radius) {
-    const int n = std::clamp(count, 2, kTubeMaxStrands);
+    const bool three = count >= 3;
     const float wide = 1.0f + std::clamp(spread, 0.0f, 1.0f);
-    // In strand radii (half a strand's thickness): half the band between the outer centre lines, and the length of one whole weave. With plaitLift these
-    // keep the centre lines 2 radii apart, the band wider than it is deep and, for three strands, no gap seen end-on.
-    const float half = n == 2 ? 1.4f : n == 3 ? 2.8f : (n <= 5 ? 0.95f : 1.1f) * float(n);
-    const float length = n == 2 ? 5.4f : n == 3 ? 18.0f : (n <= 5 ? 4.7f : 5.0f) * float(n);
+    // In strand radii (half a strand's thickness): half the band between the outer centre lines, and the length of one
+    // whole weave. With plaitLift these keep the centre lines 2 radii apart and three strands closed, seen from any side.
+    const float half = three ? 2.8f : 1.4f, length = three ? 18.0f : 5.4f;
     BraidLayout out;
-    out.radius = radius / (plaitWide(n) + half); // (half the thickness) Spread 0: the band is as wide as the tube
+    out.radius = radius / (plaitWide(count) + half); // (half the thickness) Spread 0: the band is as wide as the tube
     out.orbit = half * out.radius * wide;
     out.pitch = length * out.radius * wide;
     return out;
 }
 
 glm::vec2 plaitPoint(int count, float phase) {
-    const int n = std::clamp(count, 2, kTubeMaxStrands);
-    // Strands meet (same place across the band) at the phases pi / 2 + d pi / n: there they sit one over, one under,
-    // in turn along every strand; between two meetings the height eases from one to the other.
     const float x = std::asin(0.9f * std::sin(phase)) / std::asin(0.9f);
-    // Three strands: the lift of a figure eight, so each strand crosses through the middle of the flat section.
-    if (n == 3) return {x, std::sin(2.0f * phase)};
-    float u = std::fmod((phase - 0.5f * kPi) * float(n) / kPi, float(2 * n));
-    if (u < 0.0f) u += float(2 * n);
-    const auto height = [n](int d) {
-        const int k = ((d % (2 * n)) + 2 * n) % (2 * n);
-        if (k % n == 0) return 0.0f; // (an edge of the band: nothing to pass there)
-        return (k % 2 != 0) == (k < n) ? 1.0f : -1.0f;
-    };
-    int d0 = int(std::floor(u)), d1 = d0 + 1;
-    if (height(d0) == 0.0f) --d0;
-    if (height(d1) == 0.0f) ++d1;
-    const float t = (u - float(d0)) / float(d1 - d0);
-    const float y = glm::mix(height(d0), height(d1), 0.5f - 0.5f * std::cos(kPi * t));
-    return {x, y};
+    // Three strands: the lift of a figure eight, so each strand crosses through the middle of the flat section, over one
+    // and under the next. Two: they swap places, one over, then the other.
+    return {x, count >= 3 ? std::sin(2.0f * phase) : -std::cos(phase)};
 }
 
 BraidLayout braidLayout(int count, float spread, float radius) {
@@ -2468,6 +2452,7 @@ std::string applyOptions(TubeShape& s, const Args& a) {
     if (a.contains("spread_end")) s.spreadEnd = float(argNumber(a, "spread_end", 0.5));
     if (a.contains("subdiv")) s.subdiv = int(std::lround(argNumber(a, "subdiv", 0.0)));
     if (a.contains("strands")) s.strands = int(std::lround(argNumber(a, "strands", 3.0)));
+    if (s.profile == TubeShape::Profile::Braid && s.plait) s.strands = std::min(s.strands, kTubeMaxPlaitStrands);
     if (a.contains("taper_start")) s.taperStart = float(argNumber(a, "taper_start", 0.0));
     if (a.contains("taper_end")) s.taperEnd = float(argNumber(a, "taper_end", 0.0));
     if (a.contains("up") && !parseVec3(argString(a, "up"), s.up)) return "up must be \"x,y,z\"";
@@ -2526,7 +2511,7 @@ void registerTubeCommands(CommandRegistry& reg) {
     const ParamSpec edgeParam{"edge", T::Number, "Target edge length (0 = automatic, from the radius).", false};
     const std::vector<ParamSpec> shapeParams{
         {"profile", T::String,
-         "Cross-section: \"round\" (default), \"square\", \"triangle\", \"ribbon\", \"rope\" or \"braid\" (three strands round the curve), \"sleeve\" (hollow, open ends) or \"star\" (a star-shaped section).",
+         "Cross-section: \"round\" (default), \"square\", \"triangle\", \"ribbon\", \"rope\" (three strands round the curve), \"braid\" (a flat plait), \"sleeve\" (hollow, open ends) or \"star\" (a star-shaped section).",
          false},
         {"thickness", T::Number, "Ribbon: its thickness as a fraction of its width (0.05 to 1, default 0.25).", false},
         {"corner", T::Number, "Square: how round the corners are, as a fraction of the half width (0 sharp, the default; 1 a circle).", false},
@@ -2542,7 +2527,7 @@ void registerTubeCommands(CommandRegistry& reg) {
         {"spin_end", T::Number, "along=ends: the spin at the far end.", false},
         {"spread_end", T::Number, "along=ends: the spread at the far end.", false},
         {"subdiv", T::Number, "Subdivide the tube: its edges are halved this many times (0 to 3), before Bake too.", false},
-        {"strands", T::Number, "Rope and braid: how many strands (1 to 8, default 3). A rope of one strand is a spring.", false},
+        {"strands", T::Number, "Rope and braid: how many strands (1 to 8, default 3; a woven braid takes 2 or 3). A rope of one strand is a spring.", false},
         {"up", T::String, "\"x,y,z\": the direction the cross-section's first flat side faces (default: automatic).", false},
         {"taper_start", T::Number, "Fraction of the length (0 to 1) over which the start narrows to a point.", false},
         {"taper_end", T::Number, "Fraction of the length (0 to 1) over which the end narrows to a point.", false}};

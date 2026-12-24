@@ -1022,7 +1022,7 @@ TEST(tube_braid_invariant_round_strands_follow_spread) {
 TEST(tube_braid_invariant_strands_pass_over_and_under) {
     // The strands of a braid weave: no vertex of one strand lies inside another (they interlock, they don't merge), at the
     // tightest spread (touching) as well as loose.
-    for (int count : {2, 3, 5}) {
+    for (int count : {2, 3}) {
         for (float spread : {0.0f, 0.5f, 1.0f}) {
             TubeShape br = line(3.0f, 0.25f);
             br.profile = TubeShape::Profile::Braid;
@@ -1048,7 +1048,7 @@ TEST(tube_braid_invariant_strands_pass_over_and_under) {
 // then over; strands never cut into each other; and Spread moves them apart without changing their size.
 TEST(tube_braid_invariant_a_plait_goes_over_and_under_in_turn) {
     const float pi = 3.14159265f, R = 0.25f;
-    for (int n = 2; n <= 8; ++n) {
+    for (int n = 2; n <= kTubeMaxPlaitStrands; ++n) {
         const float radius = plaitLayout(n, 0.0f, R).radius;
         CHECK(std::abs(plaitLayout(n, 0.0f, R).orbit + plaitWide(n) * radius - R) < 1e-6f); // Spread 0: as wide as the tube
         float width = 0.0f;
@@ -1087,16 +1087,16 @@ TEST(tube_braid_invariant_a_plait_goes_over_and_under_in_turn) {
 }
 
 // Invariant: seen from the end a plait is closed and flat, never a ring round a hole: within every stretch between two
-// crossings some strand covers the tube's centre line, and the section is clearly wider than it is high. (An even count
-// has one strand over and one under at the middle of some crossings, a quarter of a radius clear of the centre.)
+// crossings some strand covers the tube's centre line, and the section is clearly wider than it is high.
 TEST(tube_braid_invariant_a_plait_has_no_hole_seen_from_the_end) {
     const float pi = 3.14159265f, R = 0.25f;
-    for (int n = 3; n <= 8; ++n) {
+    {
+        const int n = 3;
         for (const float spread : {0.0f, 0.5f, 1.0f}) {
             const BraidLayout lay = plaitLayout(n, spread, R);
             const float high = (plaitLift(n) + 1.0f) * lay.radius, wide = lay.orbit + plaitWide(n) * lay.radius;
             CHECK(wide > 1.3f * high);
-            const float reach = (n % 2 ? 1.0f : 1.3f) * lay.radius;
+            const float reach = lay.radius;
             for (int window = 0; window < 4 * n; ++window) { // (half a crossing's length each, over one pitch)
                 float nearest = 1e9f;
                 for (int i = 0; i <= 64; ++i) {
@@ -1144,6 +1144,7 @@ TEST(tube_braid_invariant_old_projects_keep_their_braid) {
     CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 1,0,0 2,0,0")}, {"radius", 0.1}, {"profile", std::string("braid")}}).ok);
     doc.selectPart(1);
     CHECK(doc.mesh.tube.plait && doc.mesh.tube.strands == 3 && doc.mesh.tube.spread == 0.0f); // (starts packed)
+    CHECK(reg.execute(doc, "tube_set", {{"strands", 5.0}}).ok && doc.mesh.tube.strands == kTubeMaxPlaitStrands);
     TubeShape was = doc.mesh.tube; // (as an old project opens: the old mesh with its shape)
     was.plait = false;
     doc.mesh = tubeMesh(was);

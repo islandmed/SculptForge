@@ -6975,9 +6975,8 @@ constexpr Entry kFrench[] = {
      "chevaucher comme des maillons de chaîne."},
     {"How many degrees each copy is turned about the curve more than the one before: positive is clockwise looking along the curve, negative the other way. 90 makes chain links alternate.",
      "De combien de degrés chaque copie pivote autour de la courbe par rapport à la précédente: positif = sens horaire en regardant le long de la courbe, négatif = sens inverse. 90 alterne les maillons d'une chaîne."},
-    {"How many strands the rope or braid has (a braid starts with three). One round strand is a spring; Spread opens it up.",
-     "Nombre de brins du cordage ou de la tresse (une tresse commence à trois). Un brin rond forme un "
-     "ressort; Écartement l'ouvre."},
+    {"How many strands: a rope takes up to eight, a woven braid two or three. One round strand is a spring; Spread opens it up.",
+     "Nombre de brins : une corde en prend jusqu'à huit, une tresse tissée deux ou trois. Un seul brin rond est un ressort ; Écartement l'ouvre."},
     {"Part to repeat",
      "Pièce à répéter"},
     {"Pick a Part...",

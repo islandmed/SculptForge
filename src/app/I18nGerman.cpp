@@ -6865,9 +6865,8 @@ constexpr Entry kGerman[] = {
      "überlappt sie wie Kettenglieder."},
     {"How many degrees each copy is turned about the curve more than the one before: positive is clockwise looking along the curve, negative the other way. 90 makes chain links alternate.",
      "Um wie viele Grad jede Kopie gegenüber der vorherigen um die Kurve gedreht ist: positiv ist im Uhrzeigersinn entlang der Kurve gesehen, negativ andersherum. 90 lässt Kettenglieder abwechseln."},
-    {"How many strands the rope or braid has (a braid starts with three). One round strand is a spring; Spread opens it up.",
-     "Wie viele Stränge das Seil oder Geflecht hat (ein Geflecht beginnt mit drei). Ein runder Strang "
-     "ist eine Feder; Spreizung öffnet ihn."},
+    {"How many strands: a rope takes up to eight, a woven braid two or three. One round strand is a spring; Spread opens it up.",
+     "Anzahl der Stränge: ein Seil hat bis zu acht, ein geflochtener Zopf zwei oder drei. Ein einzelner runder Strang ist eine Feder; Spreizung öffnet sie."},
     {"Part to repeat",
      "Zu wiederholendes Teil"},
     {"Pick a Part...",
