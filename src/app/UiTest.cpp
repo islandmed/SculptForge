@@ -2707,7 +2707,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "brush_looks") return double(app_.thumbs_.looksRequested()); // alpha looks the brush thumbnails were asked for (#208)
     if (name == "brush_builtin_looks") return double(app_.thumbs_.builtinLooksRequested()); // (built-in brushes that show an alpha)
     if (name == "thumbnails_regenerated") return double(app_.thumbs_.regenerated());
-    if (name == "background_busy") return app_.backgroundBusy() ? 1.0 : 0.0;
+    if (name == "thumbnail_threads") return double(app_.thumbs_.runningThreads());
     if (name == "active_part") return double(doc.activePart);
     if (name == "parts_scroll_y") return std::floor(double(app_.partsScrollY_) + 0.5); // the Parts list's scroll (px)
     if (name == "extract_preview") return doc.extractPreviewCurrent() ? 1.0 : 0.0;
@@ -6190,16 +6190,17 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         }
         // setenv can move the whole environment, and a background thread in getenv at that moment crashes (CI, 12-24:
         // a thumbnail thread). So the step waits until no background work runs; the main thread then starts none
-        // before the variable is set.
+        // before the variable is set. Thumbnail threads are joined within the step: they are busy in most scripts'
+        // first frames, and waiting frames for them there changes what later steps see (ui_coarse_lod_groups).
         steps_.push_back([this, line, name = w[1], text = value](float t) {
             // (the stroke solver is not in backgroundBusy; other shared-pool work runs only inside a caller we wait for)
-            if (app_.backgroundBusy() || app_.solverBusy()) {
+            if (app_.backgroundBusy(false) || app_.solverBusy()) {
                 SDL_Delay(10); // real work runs in real time
                 if (t <= 120.0f) return false;
                 fail(line, "env " + name + ": not set, background work is still running after 120 s");
                 return true;
             }
-            app_.thumbs_.waitForWorkers(); // (their disk writes are not in that list)
+            app_.thumbs_.waitForWorkers();
             const std::string value = expandLibrary(text);
 #if defined(_WIN32)
             _putenv_s(name.c_str(), value.c_str());

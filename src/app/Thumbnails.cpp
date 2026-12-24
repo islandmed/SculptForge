@@ -99,6 +99,13 @@ void ThumbnailCache::setCacheDir(std::string dir) {
     }));
 }
 
+size_t ThumbnailCache::runningThreads() const {
+    size_t n = 0;
+    for (const auto& j : jobs_) n += j.result.valid() && j.result.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
+    for (const auto& w : writes_) n += w.valid() && w.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
+    return n;
+}
+
 bool ThumbnailCache::busy() const { return !queue_.empty() || !jobs_.empty() || !renders_.empty(); }
 
 ImTextureID ThumbnailCache::request(const std::string& key, Producer produce, bool diskCache) {

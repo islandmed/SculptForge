@@ -235,7 +235,7 @@ public:
     void closeSplash(); // the start-up splash goes (the main window drew its first frame, or start-up failed)
     // Redraw on demand (#14): the interactive loop sleeps in SDL_WaitEventTimeout until an event, a background
     // job or an animation needs a new frame. UI tests and recordings (runRecording) draw every frame as before.
-    bool backgroundBusy() const; // a background job runs (also the UI tests' wait_idle)
+    bool backgroundBusy(bool thumbnails = true) const; // a background job runs (also the UI tests' wait_idle)
 
     ActionRegistry& actions() { return actions_; }
     UiLayout& layout() { return layout_; }

@@ -4,4 +4,4 @@ run ui_look look=classic layout=classic        # written for the Classic look an
 run new_sphere subdivisions=3
 click "##addbrush"
 env SF_TEST_ENV_STEP 1
-expect_value background_busy == 0
+expect_value thumbnail_threads == 0
