@@ -1,6 +1,6 @@
 ---
 tour: none (an experimental setting is gone; no slide)
-changed: Fast Big Brushes is gone for now: it could clearly change the shape of a stroke, most where strokes overlap and along edges. Strokes made with it are kept as they are. If you had it on, big brushes on very dense models are slower now. It comes back when it matches.
+changed: Fast Big Brushes is gone. It could change the shape of strokes with a big brush, above all fast ones.
 testers:
   - Any OS: Preferences > Performance has no Fast Big Brushes any more; a project sculpted with it opens unchanged.
 ---
