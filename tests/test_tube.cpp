@@ -1056,7 +1056,7 @@ TEST(tube_braid_invariant_a_plait_goes_over_and_under_in_turn) {
             const BraidLayout lay = plaitLayout(n, spread, R);
             CHECK(lay.radius == radius && lay.orbit > width);
             width = lay.orbit;
-            const int steps = 180; // per pitch
+            const int steps = 181; // per pitch (odd and prime: no meeting falls exactly on a sample)
             const auto at = [&](int strand, int i) {
                 const float turns = (float(i) + 0.5f) / float(steps);
                 const glm::vec2 q = plaitPoint(n, 2.0f * pi * (turns + float(strand) / float(n)));
@@ -1118,7 +1118,9 @@ TEST(tube_braid_invariant_old_projects_keep_their_braid) {
     CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 1,0,0 2,0,0")}, {"radius", 0.1}, {"profile", std::string("braid")}}).ok);
     doc.selectPart(1);
     CHECK(doc.mesh.tube.plait && doc.mesh.tube.strands == 3);
-    doc.mesh.tube.plait = false; // (as an old project opens)
+    TubeShape was = doc.mesh.tube; // (as an old project opens: the old mesh with its shape)
+    was.plait = false;
+    doc.mesh = tubeMesh(was);
     CHECK(reg.execute(doc, "tube_set", {{"spread", 0.2}}).ok && !doc.mesh.tube.plait);
     CHECK(reg.execute(doc, "tube_set", {{"profile", std::string("rope")}}).ok);
     CHECK(reg.execute(doc, "tube_set", {{"profile", std::string("braid")}}).ok && doc.mesh.tube.plait);
