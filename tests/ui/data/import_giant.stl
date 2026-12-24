@@ -1,0 +1,86 @@
+solid import_giant
+facet normal 0 0 0
+ outer loop
+  vertex -10000 -10000 -10000
+  vertex -10000 -10000 10000
+  vertex -10000 10000 10000
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex -10000 -10000 -10000
+  vertex -10000 10000 10000
+  vertex -10000 10000 -10000
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 10000 -10000 -10000
+  vertex 10000 10000 -10000
+  vertex 10000 10000 10000
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 10000 -10000 -10000
+  vertex 10000 10000 10000
+  vertex 10000 -10000 10000
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex -10000 -10000 -10000
+  vertex 10000 -10000 -10000
+  vertex 10000 -10000 10000
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex -10000 -10000 -10000
+  vertex 10000 -10000 10000
+  vertex -10000 -10000 10000
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex -10000 10000 -10000
+  vertex -10000 10000 10000
+  vertex 10000 10000 10000
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex -10000 10000 -10000
+  vertex 10000 10000 10000
+  vertex 10000 10000 -10000
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex -10000 -10000 -10000
+  vertex -10000 10000 -10000
+  vertex 10000 10000 -10000
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex -10000 -10000 -10000
+  vertex 10000 10000 -10000
+  vertex 10000 -10000 -10000
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex -10000 -10000 10000
+  vertex 10000 -10000 10000
+  vertex 10000 10000 10000
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex -10000 -10000 10000
+  vertex 10000 10000 10000
+  vertex -10000 10000 10000
+ endloop
+endfacet
+endsolid import_giant

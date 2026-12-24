@@ -1,0 +1,86 @@
+solid import_horn
+facet normal 0 0 0
+ outer loop
+  vertex 650 -150 650
+  vertex 650 -150 950
+  vertex 650 150 950
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 650 -150 650
+  vertex 650 150 950
+  vertex 650 150 650
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 950 -150 650
+  vertex 950 150 650
+  vertex 950 150 950
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 950 -150 650
+  vertex 950 150 950
+  vertex 950 -150 950
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 650 -150 650
+  vertex 950 -150 650
+  vertex 950 -150 950
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 650 -150 650
+  vertex 950 -150 950
+  vertex 650 -150 950
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 650 150 650
+  vertex 650 150 950
+  vertex 950 150 950
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 650 150 650
+  vertex 950 150 950
+  vertex 950 150 650
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 650 -150 650
+  vertex 650 150 650
+  vertex 950 150 650
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 650 -150 650
+  vertex 950 150 650
+  vertex 950 -150 650
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 650 -150 950
+  vertex 950 -150 950
+  vertex 950 150 950
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 650 -150 950
+  vertex 950 150 950
+  vertex 650 150 950
+ endloop
+endfacet
+endsolid import_horn

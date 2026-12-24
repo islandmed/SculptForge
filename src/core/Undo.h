@@ -280,6 +280,7 @@ struct HistoryMark {
     uint64_t hash = 0;  // sceneHash() when made, of the scope below
     bool everything = false; // HashScope::Everything (a checkpoint) rather than Mesh (a batch)
     std::map<uint32_t, uint64_t> tops;
+    std::shared_ptr<const struct PartListState> parts; // a checkpoint's: the list's shading, folders, order, what is shown (core/UndoBatch.h)
 };
 
 class Timeline;

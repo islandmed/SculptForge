@@ -15,6 +15,7 @@
 #include "app/UiServe.h"
 #include "app/AssetLibrary.h"
 #include "app/ItemInfo.h"
+#include "app/PopupLog.h"
 #include "app/Ui.h"
 #include "core/BrushLibrary.h"
 #include "core/BrushPacks.h"
@@ -483,8 +484,8 @@ std::string brushActionId(const BrushItem& item) {
         return "brush.qremesh_guides";
     case BrushItem::Kind::FaceGroup:
         return "brush.facegroup";
-    case BrushItem::Kind::Insert:
-        return {}; // not on the bottom shelf
+    case BrushItem::Kind::Insert: // the shapes are brushes of their own (PanelInsert.cpp); a set is chosen in its window
+        return item.path.rfind("shape:", 0) == 0 ? "brush.insert_" + item.path.substr(6) : std::string();
     }
     return {};
 }
@@ -732,6 +733,17 @@ ImTextureID PickerUi::thumbnail(App& app, const BrushItem& item) {
     return ImTextureID(0);
 }
 
+// A list that was just opened (a picker, a palette bar drop-down) takes typing into its search box, not into the
+// shortcuts. Called right before the box. `opened` is false on touch, where it would raise the screen keyboard, and
+// for a list docked in a tray, where nothing was opened.
+static void focusListSearch(bool opened) {
+    if (opened && ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+}
+
+// Right after that box: Esc was pressed in it. The box takes that press for itself, so a drop-down closes itself
+// here (one Esc, as before); the pickers close on the key anyway.
+static bool searchEscaped() { return ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Escape, false); }
+
 void drawBrushGrid(App& app, GridMode mode) {
     State& s = st();
     const bool popup = mode == GridMode::Popup;
@@ -887,7 +899,7 @@ void drawBrushGrid(App& app, GridMode mode) {
             if (b.path == "set-file" && ImGui::MenuItem(tr("Insert set from folder...")))
                 app.startInsertTile("set-folder");
             if (ImGui::MenuItem(tr("Add to bottom shelf"), nullptr, false,
-                                !onShelf && b.kind != BrushItem::Kind::File && b.kind != BrushItem::Kind::Insert)) {
+                                !onShelf && b.kind != BrushItem::Kind::File && !action.empty())) {
                 shelf.insert(std::find(shelf.begin(), shelf.end(), "widget.add_brush"), action); // before [+]
                 app.status_ = "Added " + b.name + " to the bottom shelf";
             }
@@ -921,7 +933,7 @@ void drawBrushGrid(App& app, GridMode mode) {
             ImGui::EndPopup();
         }
         if (picked) {
-            if (popup && s.addToShelf && b.kind != BrushItem::Kind::Insert) {
+            if (popup && s.addToShelf && !brushActionId(b).empty()) {
                 auto& shelf = app.layout_.bottomShelf;
                 const std::string action = brushActionId(b);
                 if (std::find(shelf.begin(), shelf.end(), action) == shelf.end())
@@ -1079,8 +1091,11 @@ void drawAlphaGrid(App& app, GridMode mode) {
     const float tile = pickerTilePx(app.uiScale_);
     const BrushAlpha& current = app.doc_.brushAlpha;
     static char filter[64] = "";
+    const bool dropdown = app.dropdown_ == "alpha";
+    focusListSearch((mode == GridMode::Popup || dropdown) && !app.touchLayout());
     ImGui::SetNextItemWidth(mode == GridMode::Popup ? 200.0f * app.uiScale_ : -SortMenuWidth());
     ImGui::InputTextWithHint("##alphafilter", tr(ICON_LC_SEARCH "  Filter alphas"), filter, sizeof filter);
+    if (dropdown && searchEscaped()) app.dropdown_.clear(), ImGui::CloseCurrentPopup();
     ImGui::SameLine();
     SortMenu("alphasort", app.uiPrefs_.alphaSort);
 
@@ -1477,8 +1492,11 @@ void drawMaterialGrid(App& app, GridMode mode) {
     const int active = PickerUi::shownMaterial(app);
     static char filter[64] = "";
     if (ImGui::IsWindowAppearing()) filter[0] = '\0'; // a search left over from last time would hide the list
+    const bool dropdown = app.dropdown_ == "material";
+    focusListSearch((popup || dropdown) && !app.touchLayout());
     ImGui::SetNextItemWidth(popup ? 200.0f * app.uiScale_ : -SortMenuWidth());
     ImGui::InputTextWithHint("##matfilter", tr(ICON_LC_SEARCH "  Search looks"), filter, sizeof filter);
+    if (dropdown && searchEscaped()) app.dropdown_.clear(), ImGui::CloseCurrentPopup();
     ImGui::SameLine();
     SortMenu("materialsort", app.uiPrefs_.materialSort, false);
     const std::string f = helpsearch::lowerUtf8(filter);
@@ -1864,6 +1882,8 @@ void drawPickers(App& app) {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 8));
         ImGui::PushStyleColor(ImGuiCol_WindowBg, kPanelBg());
         bool close = false;
+        const char* why = ""; // (what closed it, for the pop-up log)
+        const bool hover = app.penHoveringNow(); // a pen hovering: its driver's stray press is no click on the slider
         if (ImGui::Begin((std::string(d.name) + "##cursor").c_str(), nullptr,
                          ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                              ImGuiWindowFlags_AlwaysAutoResize)) {
@@ -1925,15 +1945,18 @@ void drawPickers(App& app) {
                         if (v) {
                             *d.value = std::clamp(which == PickerUi::Slider::FocalShift ? *v / 100.0f : *v, d.lo, d.hi);
                             close = true;
+                            why = "Enter (typed value)";
                         }
                     } else {
                         close = true;
+                        why = "Enter";
                     }
                 }
                 if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
                     *d.value = s.sliderBase; // Esc cancels: back to what it was
                     s.sliderTyped.clear();
                     close = true;
+                    why = "Esc";
                 }
             }
             ImGui::SetNextItemWidth(w);
@@ -1970,32 +1993,47 @@ void drawPickers(App& app) {
             }
             ui::HelpText(d.name, d.key, d.help, "Draw");
             const bool dragging = ImGui::IsItemActive();
-            if (dragging)
+            if (dragging && !hover) // (a hovering pen holds nothing: a stale press under it is not a drag)
                 s.sliderWasActive = true;
-            else if (s.sliderWasActive)
+            else if (!dragging && s.sliderWasActive) {
                 close = true; // closes on release, as 
+                why = "knob released";
+            }
             // A click elsewhere closes it. (The press that grabs the knob is not one: ImGui reports the window as not
             // hovered while its own slider is active, and that used to close the slider as soon as it was dragged, #9.)
             const bool clicked =
                 ImGui::IsMouseClicked(ImGuiMouseButton_Left) || ImGui::IsMouseClicked(ImGuiMouseButton_Right);
-            if (confirmClick) close = true;
+            if (confirmClick && !hover) {
+                close = true;
+                why = "click (confirm)";
+            }
             if (leftClicked && overControl) {
                 *d.value = s.sliderBase; // a click on another control cancels (and that control gets it)
                 close = true;
+                why = "click on another control";
             }
             if (ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !first) { // a right click cancels, like Esc
                 *d.value = s.sliderBase;
                 s.sliderTyped.clear();
                 close = true;
+                why = "right click";
             }
-            if (s.sliderGrab && !leftDown) close = true;
-            if (clicked && !first && !dragging && !s.sliderGrab && !ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
+            if (s.sliderGrab && !leftDown) {
                 close = true;
+                why = "grab released";
+            }
+            if (clicked && !first && !dragging && !s.sliderGrab && !hover && !ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) {
+                close = true;
+                why = "click outside";
+            }
         }
         ImGui::End();
         ImGui::PopStyleColor();
         ImGui::PopStyleVar(2);
-        if (close) s.slider = -1;
+        if (close) {
+            popuplog::note("%s slider closed: %s (value %.2f)", d.name, why, double(*d.value));
+            s.slider = -1;
+        }
     }
 }
 

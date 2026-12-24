@@ -668,3 +668,18 @@ TEST(exit_watchdog_ends_a_stuck_process) {
     close(listener);
 }
 #endif
+
+TEST(discord_enabled_at_start) {
+    for (const char* os : {"Linux", "macOS"}) CHECK(discord::enabledAtStart(true, false, os, false, false));
+    CHECK(discord::enabledAtStart(true, false, "Windows", false, true));   // the installer's box ticked
+    CHECK(!discord::enabledAtStart(true, false, "Windows", false, false)); // unticked, silent or no installer
+    CHECK(!discord::enabledAtStart(true, false, "Android", false, true));
+    CHECK(!discord::enabledAtStart(true, false, "iOS", false, true));
+    CHECK(!discord::enabledAtStart(true, false, "Linux", true, true)); // a studio's setup
+    CHECK(!discord::enabledAtStart(true, false, "Windows", true, true));
+    // An upgrade over existing settings: the saved choice, whatever the installer says.
+    for (const char* os : {"Linux", "Windows"}) {
+        CHECK(!discord::enabledAtStart(false, false, os, false, true));
+        CHECK(discord::enabledAtStart(false, true, os, false, false));
+    }
+}

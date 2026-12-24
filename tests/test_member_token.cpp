@@ -216,6 +216,14 @@ TEST(member_token_report_reads_too_many_new_devices) {
     CHECK(parseReport("sfsignin 1\nnet=newdevices\n", r).empty() && r.net == Net::NewDevices);
 }
 
+TEST(member_token_report_reads_why_a_check_failed) {
+    Report r;
+    CHECK(parseReport("sfsignin 1\nnet=refused\n", r).empty() && r.net == Net::Refused);
+    CHECK(parseReport("sfsignin 1\nnet=failed\n", r).empty() && r.net == Net::Failed);
+    CHECK(parseReport("sfsignin 1\nnet=soon\n", r).empty() && r.net == Net::Soon);
+    CHECK(parseReport("sfsignin 1\nnet=later\n", r).empty() && r.net == Net::None); // (a word this app doesn't know: nothing)
+}
+
 TEST(member_token_platform_report_and_code_entry) {
     Report r;
     CHECK(parseReport(std::string("sfsignin 1\ninstall=") + fx::kInstall + "\ncode=1\nbusy=0\ngen=3\nnet=ok\nbody=" + fx::kGrant +

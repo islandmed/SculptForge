@@ -153,7 +153,11 @@ struct UiPrefs {
     // 2 the original (the piece arrives free to sculpt, split or give a face group). 0.15.7 saved the first as a checkbox, insertMasked.
     int insertMask = 0;
     // Append > Pivot on the inserted piece: after an Insert the Gizmo's pivot (and the rotation about it) sits at the new piece's centre.
-    bool insertPivot = false;
+    // Where the Gizmo's pivot lands after an insert: 0 the piece's base, 1 the pressed point, 2 its centre (0.16.7's
+    // "Pivot on the inserted piece" saved insertPivot: on reads as centre).
+    int insertPivotAt = 0;
+    // What an Insert brush puts down: false joins the active Part, true is a Part of its own.
+    bool insertNewPart = true;
     // Append > Insert on the model > Show a preview: a ghost of the piece follows the pointer over the model, sized and turned by the drag.
     bool insertPreview = true;
     // Tool > Masking > Visible surface only (Lasso, Rectangle and Circle Mask): the shape masks only what you can see, not the surface
@@ -298,13 +302,7 @@ struct UiPrefs {
     bool liveMove = false;
     bool backgroundPreview = false;
     bool fastUpload = false;
-    // Fast big brushes (Sculptor::adaptiveDabs, core/SculptBatch.cpp): a big brush's dabs take their plane from a
-    // sample of the region, carry the normals along with the move (the exact ones follow), and the dabs waiting
-    // for a frame go through the vertices together. The result matches the dab-by-dab stroke to within about 2% of
-    // how far it moved the surface (tests/test_beta_boost.cpp). Experimental, off by default (0.11 beta: not yet
-    // faster on every machine).
-    bool fastBigBrushes = false;
-    // The four experimental settings above, turned on and not yet proven by a session that closed normally (perfTrial); the
+    // The three experimental settings above, turned on and not yet proven by a session that closed normally (perfTrial); the
     // ones the last start turned back off after a session that ended without closing (perfRolledBack), kept until the person
     // turns them back on or dismisses the note (app/PerfSafety.h, App::rollBackPerfTrial).
     PerfFlags perfTrial;

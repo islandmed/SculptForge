@@ -1,0 +1,33 @@
+# Solo stays on while you pick Parts (the Part picked becomes the solo one), a labelled chip leaves it, and Alt+S toggles it.
+run new_sphere subdivisions=3 ; part_rename to=Head
+run part_append type=sphere ; part_rename to=EyeL
+run part_append type=cube ; part_rename to=Hat
+expect_value parts == 3
+expect_value visible_parts == 3
+expect_shortcut part.solo Alt+S
+click "Parts/Head"
+click "Parts/Solo"
+expect_value visible_parts == 1
+expect_text "Exit Solo"
+shot solo-chip
+# Pick another Part: it takes the solo (Solo does not turn off).
+click "Parts/Hat"
+expect_value visible_parts == 1
+expect_text "Hat"
+expect_text "Exit Solo"
+click "Parts/EyeL"
+expect_value visible_parts == 1
+# The chip is the way out: everything that was shown comes back.
+click "Exit Solo"
+expect_value visible_parts == 3
+expect_no_text "Exit Solo"
+# Picking a Part with Solo off still just shows it (and leaves the rest alone).
+click "Parts/Head"
+expect_value visible_parts == 3
+# Alt+S toggles Solo, and picking keeps it.
+key alt+s
+expect_value visible_parts == 1
+click "Parts/Hat"
+expect_value visible_parts == 1
+key alt+s
+expect_value visible_parts == 3

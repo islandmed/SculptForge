@@ -5,6 +5,8 @@
 #include "app/App.h"
 #include <IconsLucide.h>
 #include "app/I18n.h"
+#include "app/Pickers.h"
+#include "app/PrimitiveIcons.h"
 #include "app/Shell.h"
 #include "app/Theme.h"
 #include "app/ToolFamilies.h"
@@ -494,6 +496,29 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
                         picked = drawDockBrush2027(dl, int(i), recent[i], brushTile, tileH) || picked;
                     }
                     ImGui::PopID();
+                }
+                // The Insert shapes, in sight (a finger has no other short way to them): a tap arms one.
+                x = left;
+                y += tileH + gap;
+                dl->AddText(ImVec2(edge, y + textDrop), theme::u32(theme::textDim), tr("Insert"));
+                for (const std::string& type : insertShapeTypes()) {
+                    place(brushTile);
+                    if (ImGui::InvisibleButton(("##bar2027.insert_" + type).c_str(), ImVec2(brushTile, tileH))) {
+                        startInsertTile("shape:" + type);
+                        picked = true;
+                    }
+                    const bool hv = ImGui::IsItemHovered(), on = insertType_ == type;
+                    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+                    dl->AddRectFilled(a, b, theme::u32(on ? theme::toggleOn : hv ? theme::buttonHover : theme::toggleOff, on || hv ? 1.0f : 0.55f), 8.0f * s);
+                    const float icon = 34.0f * s;
+                    drawPrimitiveIcon(dl, ImVec2(a.x + (brushTile - icon) * 0.5f, a.y + 8.0f * s), icon, type, theme::u32(theme::text));
+                    const std::string name = insertShapeLabel(type);
+                    ImFont* lf = fontSmall_ ? fontSmall_ : ImGui::GetFont();
+                    const ImVec2 ts = lf->CalcTextSizeA(lf->FontSize, FLT_MAX, 0.0f, tr(name.c_str()));
+                    dl->PushClipRect(ImVec2(a.x + 2.0f * s, a.y), ImVec2(b.x - 2.0f * s, b.y), true);
+                    dl->AddText(lf, lf->FontSize, ImVec2(a.x + std::max(2.0f * s, (brushTile - ts.x) * 0.5f), b.y - lf->FontSize - 3.0f * s),
+                                theme::u32(theme::text), tr(name.c_str()));
+                    dl->PopClipRect();
                 }
                 if (x + keepW > right) y += tileH + gap;
                 keepOpen(right - keepW, y + std::max(0.0f, (tileH - rowH) * 0.5f));

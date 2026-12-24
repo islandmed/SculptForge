@@ -45,6 +45,7 @@ bool Sculptor::batchable(const Mesh& mesh, BrushType type, const DabParams& p, c
     }
     // Big enough: the last region, scaled to this radius (the first dab of a stroke is placed as it comes).
     if (lastRegionRadius_ <= 0.0f || lastRegion_ == 0) return false;
+    if (fuseStroke >= 0) return fuseStroke == 1; // (decided for the stroke: Sculpt.h)
     const float k = p.radius / lastRegionRadius_;
     return double(lastRegion_) * double(k * k) >= double(kAdaptiveMinVertices);
 }
@@ -125,6 +126,7 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
         return;
     }
     auto clock = std::chrono::steady_clock::now();
+    auto stage = clock; // (the parts of kernelMs, as the dab-by-dab path gives them: SculptTimings)
     const BrushType type = dabs.front().type;
     const std::vector<SymCopy> cs = copies(dabs.front().sym);
 
@@ -290,15 +292,63 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
         }
     }
 
+    timings.queryMs += lapMs(stage);
     // 2. Dab by dab on the samples: each one's centre and area plane, then its move of the samples.
     const auto& pos = mesh.positions;
     std::vector<glm::vec3>& normals = mesh.normals;
     for (Group& g : groups) {
-        // About kAreaSamples in each dab's own sphere (lastRegion_: the size of one, both copies' if they met).
-        const size_t inDab = std::max<size_t>(1, lastRegion_ * (g.passes.size() > dabs.size() ? 2 : 1));
-        const size_t stride = std::max<size_t>(1, inDab / kAreaSamples);
+        // About kAreaSamples in each dab's own sphere, as the dab-by-dab path takes them. The sample is one for the group, so its
+        // density comes from the dab that reaches the FEWEST vertices (a lighter pen, the model's edge), counted here on a thin
+        // scatter of the group: taken from the stroke's first dab, a group whose dabs are smaller than that one left them a
+        // fraction of the sample, and where a brush reaches the front and the back of a model, whose normals nearly cancel, their
+        // area normals turned by 20 degrees and more. Never more than kGroupSamples in all: a dab at the very edge gets fewer.
+        // A vertex is in the sample by its number alone, so neither the group's order nor an even step through it can lean it.
+        const auto scattered = [](uint32_t v, size_t one) { return one <= 1 || (uint64_t(v) * 0x9E3779B97F4A7C15ull >> 32) % one == 0; };
+        const size_t n = g.verts.size();
+        const size_t thin = std::max<size_t>(1, n / (4 * kAreaSamples));
+        const size_t np = g.passes.size();
+        constexpr size_t kCount = 1 << 18;
+        const size_t blocks = (n + kCount - 1) / kCount;
+        // How many of the group's vertices each dab reaches: on every `one`-th (scattered), the dabs in `which` (empty: all).
+        const auto count = [&](size_t one, const std::vector<size_t>& which, std::vector<size_t>& reach) {
+            std::vector<size_t> part(blocks * np, 0);
+            poolFor(n, [&](size_t b, size_t e) {
+                size_t* r = &part[(b / kCount) * np];
+                for (size_t i = b; i < e; ++i) {
+                    const uint32_t v = g.verts[i];
+                    if (!scattered(v, one)) continue;
+                    const glm::vec3& x = pos[v];
+                    if (which.empty()) {
+                        for (size_t j = 0; j < np; ++j)
+                            if (brushDistance(passes[g.passes[j]].p, x) <= passes[g.passes[j]].p.radius) ++r[j];
+                    } else
+                        for (size_t j : which)
+                            if (brushDistance(passes[g.passes[j]].p, x) <= passes[g.passes[j]].p.radius) ++r[j];
+                }
+            }, kCount);
+            for (size_t b = 0; b < blocks; ++b)
+                for (size_t j = 0; j < np; ++j) reach[j] += part[b * np + j] * one;
+        };
+        std::vector<size_t> reach(np, 0), none, missed;
+        count(thin, none, reach);
+        // A dab the thin count met nowhere (at the model's outline, or a mirrored copy beside the model) is counted on every
+        // vertex: it is the smallest of the group if it reaches anything at all.
+        for (size_t j = 0; j < np; ++j)
+            if (reach[j] == 0) missed.push_back(j);
+        if (!missed.empty() && thin > 1) count(1, missed, reach);
+        size_t fewest = n;
+        for (size_t r : reach)
+            if (r > 0) fewest = std::min(fewest, r);
+        constexpr size_t kGroupSamples = 32 * kAreaSamples;
+        const size_t stride = std::max<size_t>({size_t(1), std::min(fewest / kAreaSamples, n), (n + kGroupSamples - 1) / kGroupSamples});
+        std::vector<std::vector<uint32_t>> picked(blocks); // (block by block, so the sample's order is the group's on any number of threads)
+        poolFor(n, [&](size_t b, size_t e) {
+            std::vector<uint32_t>& out = picked[b / kCount];
+            for (size_t i = b; i < e; ++i)
+                if (scattered(g.verts[i], stride)) out.push_back(g.verts[i]);
+        }, kCount);
         g.sample.clear();
-        for (size_t i = 0; i < g.verts.size(); i += stride) g.sample.push_back(g.verts[i]);
+        for (const std::vector<uint32_t>& part : picked) g.sample.insert(g.sample.end(), part.begin(), part.end());
         g.samplePos.resize(g.sample.size());
         g.sampleNrm.resize(g.sample.size());
         for (size_t i = 0; i < g.sample.size(); ++i) {
@@ -334,6 +384,7 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
             if (std::abs(across) > 0.2f) c = c0 + ray * (glm::dot(c - c0, n) / across);
         }
         ps.p.center = c;
+        if (groupCentres && ps.identity) groupCentres->emplace_back(c0, c);
         const DabParams& p = ps.p;
         const size_t ns = g.sample.size();
         parts.assign((ns + kBlock - 1) / kBlock, Frame{});
@@ -357,20 +408,8 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
         }
         if (sum.weight <= 0.0f) continue; // (the dab-by-dab path: a dab that reaches nothing does nothing)
         const float nlen = glm::length(sum.normal);
-        PlaneKernel& k = ps.k;
-        k.type = type;
-        k.center = p.center;
-        k.viewDir = p.viewDir;
-        k.areaNormal = nlen > 1e-12f ? sum.normal / nlen : -p.viewDir;
-        k.areaCenter = sum.center / sum.weight;
-        const float strokeLen = glm::length(p.strokeDelta);
-        k.strokeDir = strokeLen > 1e-12f ? p.strokeDelta / strokeLen : glm::vec3(0.0f);
-        k.r = p.radius;
-        k.s = std::clamp(p.strength, 0.0f, 1.0f) * std::clamp(p.pressure, 0.0f, 1.0f);
-        k.sign = p.invert ? -1.0f : 1.0f;
-        k.focal = p.focal;
-        k.invert = p.invert;
-        k.viewFalloff = p.viewFalloff;
+        ps.k = PlaneKernel::forDab(type, p, nlen > 1e-12f ? sum.normal / nlen : -p.viewDir, sum.center / sum.weight);
+        const PlaneKernel& k = ps.k;
         ps.valid = true;
         if (ps.identity) lastFrame = {p.center, k.areaNormal, k.areaCenter, true};
         const float kexp = std::exp2(2.0f * std::clamp(k.focal, -1.0f, 1.0f));
@@ -386,6 +425,7 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
         ++timings.dabs;
     }
 
+    timings.planeMs += lapMs(stage);
     // 3. Every vertex through its dabs; 4. the undo entries and the moves (displaceAll), once.
     if (curvature_.size() != mesh.vertexCount() || curvatureMesh_ != &mesh) {
         curvature_.assign(mesh.vertexCount(), 0.0f);
@@ -403,8 +443,51 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
             if (passes[j].valid) ks.push_back(&passes[j].k);
         const float kexp = ks.empty() ? 1.0f : std::exp2(2.0f * std::clamp(ks.front()->focal, -1.0f, 1.0f)); // (one brush)
         if (ks.empty()) continue;
+        // Four vertices at once through the group's dabs, each with the bits of the loop below (PlaneKernel::carry4): the brushes
+        // and settings wide4() names, every dab of the group.
+        bool wide = wideKernel;
+        for (const PlaneKernel* k : ks) wide = wide && k->wide4();
+        std::atomic<size_t> tookWide{0};
+#ifdef SF_KERNEL_WIDE4
+        std::vector<PlaneKernel::Wide> ws;
+        if (wide)
+            for (const PlaneKernel* k : ks) ws.push_back(k->wide());
+#endif
         poolFor(n, [&](size_t b, size_t e) {
-            for (size_t i = b; i < e; ++i) {
+            size_t i = b;
+#ifdef SF_KERNEL_WIDE4
+            if (wide) {
+                for (; i + 4 <= e; i += 4) {
+                    const glm::vec3* xs[4];
+                    const glm::vec3* ns[4];
+                    for (size_t j = 0; j < 4; ++j) xs[j] = &pos[g.verts[i + j]], ns[j] = &normals[g.verts[i + j]];
+                    const PlaneKernel::V4 X0 = PlaneKernel::load4(xs), N = PlaneKernel::load4(ns);
+                    PlaneKernel::V4 X = X0, t1, t2, D;
+                    PlaneKernel::tangents4(N, t1, t2);
+                    PlaneKernel::I4 reached = {0, 0, 0, 0};
+                    for (const PlaneKernel::Wide& w : ws) {
+                        const PlaneKernel::I4 outside = PlaneKernel::carry4(w, X, t1, t2, D);
+                        if (PlaneKernel::all4Set(outside)) continue; // (none of the four is in this dab)
+                        X = PlaneKernel::pick4(outside, X, PlaneKernel::V4{X.x + D.x, X.y + D.y, X.z + D.z});
+                        reached |= ~outside;
+                    }
+                    const PlaneKernel::V4 nn = PlaneKernel::normal4(t1, t2, N);
+                    for (size_t j = 0; j < 4; ++j) {
+                        const uint32_t v = g.verts[i + j];
+                        scratch_[i + j] = glm::vec3(X.x[j], X.y[j], X.z[j]) - *xs[j];
+                        givenInfluence_[i + j] = reached[j] ? 1.0f : 0.0f;
+                        if (!reached[j]) continue;
+                        if (curvatureStamp_[v] != stamp) {
+                            curvatureStamp_[v] = stamp;
+                            curvature_[v] = kKeepCurvature;
+                        }
+                        normals[v] = glm::vec3(nn.x[j], nn.y[j], nn.z[j]);
+                    }
+                }
+                tookWide.fetch_add(i - b, std::memory_order_relaxed);
+            }
+#endif
+            for (; i < e; ++i) {
                 const uint32_t v = g.verts[i];
                 const glm::vec3 x0 = pos[v];
                 glm::vec3 x = x0, t1, t2;
@@ -428,10 +511,14 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
                 if (reached) normals[v] = PlaneKernel::carriedNormal(t1, t2, normals[v]);
             }
         }, 2048);
+        wideVertices += tookWide.load();
+        timings.offsetMs += lapMs(stage);
         displaceAll(mesh, g.verts, scratch_, false, givenInfluence_.data());
+        timings.applyMs += lapMs(stage);
         timings.kernelMs += lapMs(clock);
         bvh.refitLeaves(mesh, g.leaves);
         timings.bvhMs += lapMs(clock);
+        stage = clock;
         timings.vertices += n;
         addLazyLeaves(bvh, g.leaves);
         lastLazyLeaves_.insert(lastLazyLeaves_.end(), g.leaves.begin(), g.leaves.end());

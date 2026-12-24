@@ -16,6 +16,7 @@
 #include "app/Shell.h"
 #include "app/Theme.h"
 #include "app/LookSchemes.h"
+#include "app/PrimitiveIcons.h"
 #include "app/Ui.h"
 #include "app/I18n.h"
 #include "core/LitSphere.h"
@@ -369,7 +370,8 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
     const std::string id = label + "##" + a.id;
     const float s = app.uiScale_;
     const int type = brushTypeOfAction(a.id);
-    const int look = type >= 0 || a.id == "draw.paint" || a.id == "brush.facegroup" ? 3 : 2; // picture tile, or icon over caption
+    const bool insertShape = a.id.rfind("brush.insert_", 0) == 0; // a primitive as a brush: its own shape drawn
+    const int look = type >= 0 || a.id == "draw.paint" || a.id == "brush.facegroup" || insertShape ? 3 : 2; // picture tile, or icon over caption
     // Icon over a caption (right shelf) and thumbnail tiles (left and bottom shelves).
     if (size.x <= 0.0f) size.x = 44.0f * s;
     if (size.y <= 0.0f) size.y = 40.0f * s;
@@ -431,6 +433,10 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
                             ImVec2(1, 1), IM_COL32(255, 255, 255, int(255 * alpha)), theme::rounding(4.0f * s));
     } else if (type >= 0) {
         drawBrushIcon(dl, ImVec2((q0.x + q1.x) * 0.5f, (q0.y + q1.y) * 0.5f), pic * 0.36f, type);
+    } else if (insertShape) {
+        const float icon = pic * 0.62f;
+        drawPrimitiveIcon(dl, ImVec2(q0.x + (pic - icon) * 0.5f, q0.y + (pic - icon) * 0.5f), icon, a.id.substr(13),
+                          theme::u32(on ? theme::accent : theme::text, alpha));
     } else if (a.id == "brush.facegroup") { // the Face group brush: a disc in the colour of the group it paints next
         const glm::vec3 gc = linearToSrgb(facegroupColor(app.faceGroupShown()));
         dl->AddCircleFilled(ImVec2((q0.x + q1.x) * 0.5f, (q0.y + q1.y) * 0.5f), pic * 0.36f, theme::u32(ImVec4(gc.x, gc.y, gc.z, 1.0f), alpha), 32);
@@ -886,12 +892,8 @@ void App::registerShellActions() {
          [this] { renderSettings_.showSplats = !renderSettings_.showSplats; },
          [this] { return renderSettings_.showSplats; }, [this] { return !doc_.splats.empty(); }});
     add({"part.solo", "Solo", ICON_LC_SCAN_EYE, "Show only the active Part (again: show the others).",
-         "Tool > Parts", "", "part_solo", [this] { runCommand("part_solo"); },
-         [this] {
-             int visible = 0;
-             for (const auto& s : doc_.parts) visible += s.visible ? 1 : 0;
-             return doc_.partCount() > 1 && visible == 1 && doc_.activePartInfo().visible;
-         },
+         "Tool > Parts", "Alt+S", "part_solo", [this] { runCommand("part_solo"); },
+         [this] { return doc_.soloHides(); },
          [this] { return doc_.partCount() > 1; }});
     add({"nav.move", "Move", ICON_LC_HAND, "Drag on this button to pan the view (or Alt+drag the background).",
          "Transform", "", "", nullptr, nullptr, nullptr});
@@ -1341,7 +1343,10 @@ ShellGeometry App::shellGeometry() const {
     return computeShell(layout_, float(w), float(h), uiScale_, topInset(), shellMetrics());
 }
 
-CanvasRect App::canvasRect() const { return uiPrefs_.splitView ? splitPaneRect(splitActive_) : wholeCanvasRect(); }
+CanvasRect App::canvasRect() const {
+    if (replayCanvas_) return *replayCanvas_; // (a held press: the canvas it was drawn in)
+    return uiPrefs_.splitView ? splitPaneRect(splitActive_) : wholeCanvasRect();
+}
 
 CanvasRect App::wholeCanvasRect() const {
     int w = 0, h = 0;
@@ -1819,7 +1824,7 @@ void App::drawTitleStrip(const ShellGeometry& g) {
     const std::string linkLabel = std::string(ICON_LC_RADIO " ") + tr("Live link on") + "##mayalink.chip";
     std::string name = doc_.path.empty() ? std::string(tr("Untitled"))
                                          : fileNameUtf8(doc_.path);
-    if (doc_.dirty()) name += " *";
+    if (unsaved()) name += " *";
     auto rightWidth = [&] {
         float w = searchW + buttonW(tr(ICON_LC_MENU " Menus")) + 8.0f * s + 10.0f * s + (windowButtons ? 2.0f * windowButtonW + 2.0f * s : 0.0f);
         if (presets) w += 3.0f * (buttonH + 2.0f * s) + 10.0f * s;
@@ -2999,7 +3004,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
         mods.push_back({ICON_LC_BRUSH, "brush", brush});
         std::string name = doc_.path.empty() ? std::string(tr("Untitled"))
                                              : fileNameUtf8(doc_.path);
-        if (doc_.dirty()) name += " *";
+        if (unsaved()) name += " *";
         mods.push_back({ICON_LC_FILE, "file", name});
         size_t tris = 0;
         for (int i = 0; i < doc_.partCount(); ++i) tris += doc_.partMesh(i).triangleCount();
@@ -3201,7 +3206,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
 
     if (saveShown) {
         const float y = o.y + (h - buttonH) * 0.5f;
-        const bool dirty = doc_.dirty();
+        const bool dirty = unsaved();
         ImGuiStorage* store = ImGui::GetStateStorage();
         const ImGuiID longId = ImGui::GetID("##save.longpress");
         ImGui::SetCursorScreenPos(ImVec2(saveX, y));

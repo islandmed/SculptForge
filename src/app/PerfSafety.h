@@ -1,7 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The four experimental Performance settings (Keep Strokes Editable, Background Preview, Fast Upload, Fast Big Brushes) and
+// The three experimental Performance settings (Keep Strokes Editable, Background Preview, Fast Upload) and
 // when each is safe: plain functions, no window, so the rule is one place and a unit test (tests/test_perf_safety.cpp).
 //
 //  * perfSafety(machine, wanted): which of the wanted settings this scene and this computer can carry. Every setting
@@ -27,9 +27,8 @@ struct PerfFlags {
     bool keepStrokesEditable = false;
     bool backgroundPreview = false;
     bool fastUpload = false;
-    bool fastBigBrushes = false;
 
-    bool any() const { return keepStrokesEditable || backgroundPreview || fastUpload || fastBigBrushes; }
+    bool any() const { return keepStrokesEditable || backgroundPreview || fastUpload; }
     bool operator==(const PerfFlags&) const = default;
 };
 
@@ -86,7 +85,6 @@ inline PerfVerdict perfSafety(const PerfMachine& m, PerfFlags wanted) {
         if (v.allowed.keepStrokesEditable) refuse(v.allowed.keepStrokesEditable, "Keep Strokes Editable", why);
         if (v.allowed.backgroundPreview) refuse(v.allowed.backgroundPreview, "Background Preview", why);
         if (v.allowed.fastUpload) refuse(v.allowed.fastUpload, "Fast Upload", why);
-        if (v.allowed.fastBigBrushes) refuse(v.allowed.fastBigBrushes, "Fast Big Brushes", why);
         return v;
     }
     auto fits = [&](const PerfFlags& f) {
@@ -113,10 +111,6 @@ inline PerfVerdict perfSafety(const PerfMachine& m, PerfFlags wanted) {
         const std::string w = why();
         refuse(v.allowed.fastUpload, "Fast Upload", w);
     }
-    if (!fits(v.allowed) && v.allowed.fastBigBrushes) { // (it adds no memory: refused only when the scene alone does not fit)
-        const std::string w = why();
-        refuse(v.allowed.fastBigBrushes, "Fast Big Brushes", w);
-    }
     return v;
 }
 
@@ -131,7 +125,6 @@ inline std::string perfFlagNames(const PerfFlags& f) {
     add(f.keepStrokesEditable, "Keep Strokes Editable");
     add(f.backgroundPreview, "Background Preview");
     add(f.fastUpload, "Fast Upload");
-    add(f.fastBigBrushes, "Fast Big Brushes");
     return s;
 }
 
@@ -139,7 +132,7 @@ inline std::string perfFlagNames(const PerfFlags& f) {
 // up) that perfSafety lets through. Never more than the check allows, whatever the numbers said.
 inline PerfFlags perfSuggestion(const PerfMachine& m, std::vector<std::string>* refused = nullptr) {
     PerfFlags want;
-    if (m.sceneTriangles >= 5'000'000) want.backgroundPreview = want.fastBigBrushes = true;
+    if (m.sceneTriangles >= 5'000'000) want.backgroundPreview = true;
     if (m.sceneTriangles >= 10'000'000) want.fastUpload = true;
     if (m.sceneTriangles >= 20'000'000) want.keepStrokesEditable = true;
     const PerfVerdict v = perfSafety(m, want);
@@ -152,7 +145,6 @@ inline PerfFlags perfTrialAdd(PerfFlags trial, const PerfFlags& turnedOn) {
     trial.keepStrokesEditable |= turnedOn.keepStrokesEditable;
     trial.backgroundPreview |= turnedOn.backgroundPreview;
     trial.fastUpload |= turnedOn.fastUpload;
-    trial.fastBigBrushes |= turnedOn.fastBigBrushes;
     return trial;
 }
 
@@ -162,7 +154,6 @@ inline PerfFlags perfRollback(const PerfFlags& current, const PerfFlags& trial) 
     off.keepStrokesEditable = current.keepStrokesEditable && trial.keepStrokesEditable;
     off.backgroundPreview = current.backgroundPreview && trial.backgroundPreview;
     off.fastUpload = current.fastUpload && trial.fastUpload;
-    off.fastBigBrushes = current.fastBigBrushes && trial.fastBigBrushes;
     return off;
 }
 

@@ -225,7 +225,7 @@ if [ $mode = build ] || [ $mode = warm ]; then
     [ "$inline_s" -lt 0 ] && inline_s=0
   fi
   if [ -n "$regex" ]; then
-    python3 -I tools/ci/shard.py plan --build build --regex "$regex" --out "$out/shards.json" --max "$maxs" --inline-s "$inline_s" ${fexclude:+--exclude "$fexclude"} || {
+    python3 -I tools/ci/shard.py plan --build build --regex "$regex" --out "$out/shards.json" --max "$maxs" --inline-s "$inline_s" --areas "$unit_areas" ${fexclude:+--exclude "$fexclude"} || {
       python3 -I -c 'import json,sys; json.dump({"regex": sys.argv[1], "tests": 0, "n": 1, "shards": [[]]}, open(sys.argv[2], "w"))' "$regex" "$out/shards.json"; }
     n=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["n"])' "$out/shards.json")
   fi
@@ -322,6 +322,25 @@ else
   find build/ui-shots -type f \( -name 'replay-*.sfui' -o -name 'FAIL-*.png' \) 2>/dev/null | head -40 | while read -r f; do
     cp "$f" "$out/ui-fails/$(basename "$(dirname "$f")")-$(basename "$f")"
   done
+fi
+# SF_T0_SHOTS=1 on a filter run (.t0-filter line 3): the tests' pictures go with the result, FAIL-*.png too, so a red run's never look
+# like good ones. A UI test registered without --size first runs its script at 1440x900 and 2880x1800 too (t0_filter.py sized); one that
+# fails there makes the job red. Over 300 MB a job none go, and shots.txt says why: a silent half of them would be worse.
+if [ "$tier" = filter ] && [ "$(sed -n 3p .t0-filter 2>/dev/null)" = shots ]; then
+  if ! SDL_VIDEO_DRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe python3 -I tools/ci/t0_filter.py sized "$k" "$plan/shards.json" > "$out/sized.txt" 2>&1; then
+    result=red; failed="$failed $(sed -n 's/^FAILED: size runs.*/size_runs/p;t;s/^FAILED: \([^ :]*\).*/\1/p' "$out/sized.txt" | paste -sd' ')"; [ -n "${failed// /}" ] || failed=size_runs
+    cat "$out/sized.txt" >> "$out/output.txt"
+  fi
+  cat "$out/sized.txt"
+  mapfile -d '' -t pngs < <(find build/ui-shots -type f -name '*.png' ! -path '*/thumbs/*' ! -path '*/library/*' ! -path '*/starter-meshes/*' -printf '%P\0' 2>/dev/null)
+  mb=0; [ ${#pngs[@]} -gt 0 ] && mb=$(cd build/ui-shots && printf '%s\0' "${pngs[@]}" | du -cm --files0-from=- | tail -1 | cut -f1)
+  if [ "$mb" -gt 300 ]; then echo "job $k: ${#pngs[@]} pictures are $mb MB (> 300): none sent, name fewer tests" > "$out/shots.txt"
+  else
+    mkdir -p "$out/ui-shots"
+    [ ${#pngs[@]} -gt 0 ] && (cd build/ui-shots && printf '%s\0' "${pngs[@]}" | xargs -0 cp --parents -t "$OLDPWD/$out/ui-shots")
+    echo "job $k: ${#pngs[@]} pictures, $mb MB" > "$out/shots.txt"
+  fi
+  cat "$out/shots.txt"
 fi
 python3 -I -c 'import json,sys; k,res,failed,ran,tests,s=sys.argv[1:7]; json.dump({"shard": int(k), "result": res, "failed": failed.split(), "ran": int(ran or 0), "tests": int(tests), "test_s": int(s)}, open(sys.argv[7] + "/shard.json", "w"))' \
   "$k" "$result" "$failed" "${ran:-0}" "$ntests" "$test_s" "$out"

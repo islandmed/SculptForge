@@ -1,4 +1,8 @@
 {
+ "New in {v}: 249 new alphas": "{v} 新增：249 个全新 Alpha",
+ "Skin, scales, leather, bark, rivets, ornament and more, in ten families.": "皮肤、鳞片、皮革、树皮、铆钉、装饰纹样等，共十个系列。",
+ "Search by name or family, and star your favourites.": "按名称或系列搜索，并为你的收藏加上星标。",
+ "A tilted wall of grey height images on black: scales, woven bands, a filigree medallion, quilting, stone, bark, rope and a flame.": "黑色背景上倾斜排列的灰色高度图墙：鳞片、编织带、花丝徽章、绗缝、石头、树皮、绳索和火焰。",
  "SculptForge - the free, open-source sculpting app for VFX, animation and games": "SculptForge - 面向影视特效、动画与游戏的免费开源雕刻软件",
  "SculptForge is a free, open-source sculpting app for VFX, animation and game studios: VFX Reference Platform CY2026 and CY2027 builds, OpenUSD, a Python API, Send to Unreal, Gaussian splats, quad retopology and texture painting, on Linux, macOS and Windows, shaped by its members and community.": "SculptForge 是一款面向影视特效、动画与游戏工作室的免费开源雕刻软件：提供 VFX Reference Platform CY2026 与 CY2027 构建版本，支持 OpenUSD、Python API、发送到 Unreal、高斯泼溅、四边面重拓扑与纹理绘制，适用于 Linux、macOS 和 Windows，由会员与社区共同塑造。",
  "Sculpting for VFX, animation and games, with classic sculpting keys available. VFX Reference Platform CY2026 and CY2027 builds, OpenUSD, a Python API and Send to Unreal. Free updates, no subscription, shaped by its community.": "面向影视特效、动画与游戏的雕刻软件，支持经典雕刻按键。提供 VFX Reference Platform CY2026 与 CY2027 构建版本，支持 OpenUSD、Python API 与发送到 Unreal。免费更新，无需订阅，由社区共同塑造。",
@@ -51,7 +55,7 @@
  "Help keep SculptForge going": "助力 SculptForge 持续发展",
  "The desktop app is free for everyone, made by a small independent team. Members keep it going. Founding Members are our first 100 yearly members.": "桌面版由一支小型独立团队打造，对所有人免费开放，依靠会员支持持续运转。创始会员为我们的前 100 名年付会员。",
  "Want a say? Members steer what we build, creators get a free kit, and every idea goes in a public queue.": "想参与决策？会员可决定后续开发方向，创作者可领取免费素材包，每个创意都会进入公开队列。",
- "New in the shop: a mug, a bucket hat, a sketchbook, a sticker sheet and a tote. Order by Dec 12 for the best chance of delivery before Christmas.": "商店上新：马克杯、渔夫帽、速写本、贴纸套组与帆布袋。请在 12 月 12 日前下单，以最大程度确保圣诞节前送达。",
+ "New in the shop: a mug, a bucket hat, a sketchbook, a sticker sheet and a tote.": "商店上新：马克杯、渔夫帽、速写本、贴纸套组与帆布袋。",
  "Become a member": "成为会员",
  "Visit the shop": "逛逛商店",
  "New in 0.14": "0.14 新功能",
@@ -1227,7 +1231,6 @@
  "<1>Rez:</1> see Platforms. <2>SCULPTFORGE_BRUSH_PATH</2> and <3>SCULPTFORGE_STUDIO_BRUSHES</3> point the app, CLI and module at read-only studio brush shares; SculptForge never writes into them.": "<1>Rez：</1>请参阅“平台”一节。<2>SCULPTFORGE_BRUSH_PATH</2> 和 <3>SCULPTFORGE_STUDIO_BRUSHES</3> 可将应用、CLI 和 Python 模块指向只读的工作室共享笔刷目录；SculptForge 绝不会向其中写入任何内容。",
  "Screenshots": "截图",
  "Click for the full-size (4K) image.": "点击查看原尺寸（4K）大图。",
- "A lion head sculpted in SculptForge": "在 SculptForge 中雕刻的狮头模型",
  "New screenshots and videos of the current version are on their way.": "当前版本的新截图与演示视频正在制作中。",
  "Logos": "Logo",
  "<1>App icon (PNG, 1024 px)</1> · <2>App icon (PNG, 256 px)</2> · <3>Illustration (PNG, 1024 px)</3>": "<1>应用图标（PNG，1024 px）</1> · <2>应用图标（PNG，256 px）</2> · <3>插画（PNG，1024 px）</3>",
@@ -1827,5 +1830,11 @@
  "We gave Claude 3D Builds a try.": "我们试了试 Claude 3D Builds。",
  "We gave Claude 3D Builds a try. <1>It still needs your magic.</1>": "我们试了试 Claude 3D Builds。<1>还差你的魔法。</1>",
  "One line got us table legs. 380 words got us balloon thighs, and scales in patches.": "一句话，得到桌子腿。380 个词，得到气球般的大腿和一块一块的鳞片。",
- "This is the part that makes it yours.": "这一步让它真正成为你的作品。"
+ "This is the part that makes it yours.": "这一步让它真正成为你的作品。",
+ "249 new alphas in families, from skin and scales to leather, bark, rivets and ornament. Search them, star your favourites": "新增 249 个 Alpha，按类别整理：皮肤、鳞片、皮革、树皮、铆钉、装饰纹样等。可搜索，也可收藏常用的 Alpha",
+ "249 new alphas, A material per Part, Unwrap all Parts <1>new in {v}</1>": "新增 249 个 Alpha，每个部件各用一种材质，展开所有部件 <1>{v} 新增</1>",
+ "249 new alphas": "新增 249 个 Alpha",
+ "A material per Part": "每个部件各用一种材质",
+ "Unwrap all Parts": "展开所有部件",
+ "Tubes that spiral": "螺旋管"
 }
