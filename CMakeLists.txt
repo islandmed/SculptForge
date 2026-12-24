@@ -1751,6 +1751,9 @@ if(SCULPTFORGE_BUILD_TESTS)
       # Play's subscriptions and one-time answers pair only within one refresh (PurchaseAnswers.java; skipped without a JDK).
       add_test(NAME android_purchase_answers COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/android_purchase_answers_test.sh)
       set_tests_properties(android_purchase_answers PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+      # The "taking longer than usual to start" question never lies over a box of the app (SlowStart.java; skipped without a JDK).
+      add_test(NAME android_slow_start COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/android_slow_start_test.sh)
+      set_tests_properties(android_slow_start PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
     endif()
     # Every asset install/install.sh and install.ps1 download is one release.yml publishes (#159; release.sh checks
     # the real release's asset list too).

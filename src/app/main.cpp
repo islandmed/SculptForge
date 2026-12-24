@@ -535,9 +535,16 @@ static int runMain(int argc, char** argv) {
                                  !automatedRun();
         app->closeSplash(); // (the message must not sit behind it)
         if (interactive) {
+#ifdef __ANDROID__ // (the driver comes with the system there: nobody can update it alone)
+            const char* const help = "SculptForge needs OpenGL ES 3.2. A system update of this device may bring it; without one, SculptForge "
+                                     "can't run here. Your projects are not touched.";
+#elif defined(SF_IOS)
+            const char* const help = "Restart the iPad and try again. If this stays, install the newest iPadOS.";
+#else
+            const char* const help = "Updating the graphics driver (from the PC or GPU maker) usually fixes this.";
+#endif
             std::string text = "SculptForge could not start.\n\n" +
-                               (app->startError().empty() ? std::string("See the log for details.") : app->startError()) +
-                               "\n\nUpdating the graphics driver (from the PC or GPU maker) usually fixes this.";
+                               (app->startError().empty() ? std::string("See the log for details.") : app->startError()) + "\n\n" + help;
             if (!sf::crashlog::path().empty()) text += "\n\nLog: " + sf::crashlog::path();
             sf::dialogs::message(SDL_MESSAGEBOX_ERROR, "SculptForge", text.c_str(), nullptr);
         }

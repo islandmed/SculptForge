@@ -56,37 +56,47 @@ public class SculptForgeActivity extends SDLActivity {
         if (mSDLMainFinished) android.os.Process.killProcess(android.os.Process.myPid());
     }
 
-    // A start that shows no picture must not stay a black window for ever: SLOW_MS in front without a first frame, and this asks
-    // whether to wait (it asks again AGAIN_MS later) or to close. Close ends the process and saves nothing: before the first frame
-    // there is no new work, and what the last session left is untouched until it has been restored (tests/recovery, group "early").
-    private static final int SLOW_MS = 10000, AGAIN_MS = 20000;
-    private static volatile boolean drawn = false; // (per process, and a process has one start)
-    private volatile long frontSince = 0;          // (when this app last came to the front, for the two log lines)
+    // A start that shows no picture must not stay a black window for ever: 10 seconds in front without a first frame, and this asks
+    // whether to wait (it asks again later) or to close; never on top of a box of the app (SlowStart.java has the rules). Close ends
+    // the process and saves nothing: before the first frame there is no new work, and what the last session left is untouched until it
+    // has been restored (tests/recovery, group "early").
+    private static final SlowStart slowStart = new SlowStart(); // (per process, and a process has one start)
+    private volatile long frontSince = 0;                       // (when this app last came to the front, for the two log lines)
     private final Handler slowTimer = new Handler(Looper.getMainLooper());
     private AlertDialog slowDialog;
 
     // The app's first frame is on the window (App::firstFrameShown, from SDL's thread).
     public void firstFrameShown() {
-        drawn = true;
         Log.i("SculptForge", "first frame after " + (SystemClock.elapsedRealtime() - frontSince) + " ms in front");
-        runOnUiThread(this::slowStartEnd);
+        runOnUiThread(() -> slowStartIn(slowStart.firstFrame()));
     }
 
-    private void slowStartEnd() {
+    // Every box of the app comes through here, on SDL's thread, and waits for its answer: the slow-start question goes first.
+    @Override
+    public int messageboxShowMessageBox(int flags, String title, String message, int[] buttonFlags, int[] buttonIds,
+            String[] buttonTexts, int[] colors) {
+        runOnUiThread(() -> slowStartIn(slowStart.boxOpened()));
+        try {
+            return super.messageboxShowMessageBox(flags, title, message, buttonFlags, buttonIds, buttonTexts, colors);
+        } finally {
+            runOnUiThread(() -> slowStartIn(slowStart.boxClosed()));
+        }
+    }
+
+    // The timer starts over: the question in ms, or never. One on the screen goes.
+    private void slowStartIn(int ms) {
         slowTimer.removeCallbacksAndMessages(null);
         if (slowDialog != null) slowDialog.dismiss();
         slowDialog = null;
+        if (ms != SlowStart.NEVER) slowTimer.postDelayed(this::slowStartAsk, ms);
     }
 
     private void slowStartAsk() {
-        if (drawn || isFinishing() || isDestroyed() || slowDialog != null) return;
+        if (!slowStart.mayAsk() || isFinishing() || isDestroyed() || slowDialog != null) return;
         slowDialog = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setMessage(R.string.slow_start)
                 .setCancelable(false)
-                .setPositiveButton(R.string.slow_start_wait, (d, which) -> {
-                    slowDialog = null;
-                    slowTimer.postDelayed(this::slowStartAsk, AGAIN_MS);
-                })
+                .setPositiveButton(R.string.slow_start_wait, (d, which) -> slowStartIn(slowStart.keepWaiting()))
                 .setNegativeButton(R.string.slow_start_close, (d, which) -> {
                     finishAndRemoveTask(); // (first, or Android could start it again by itself)
                     android.os.Process.killProcess(android.os.Process.myPid());
@@ -102,12 +112,12 @@ public class SculptForgeActivity extends SDLActivity {
     protected void onResume() {
         super.onResume();
         frontSince = SystemClock.elapsedRealtime();
-        if (!drawn && !mBrokenLibraries) slowTimer.postDelayed(this::slowStartAsk, SLOW_MS);
+        if (!mBrokenLibraries) slowStartIn(slowStart.toFront()); // (broken: SDL's own message is up, and nothing will start)
     }
 
     @Override
     protected void onPause() {
-        slowStartEnd(); // (only time in front counts)
+        slowStartIn(slowStart.toBack());
         super.onPause();
     }
 

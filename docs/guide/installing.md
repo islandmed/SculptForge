@@ -63,7 +63,8 @@ Discord or on [GitHub](https://github.com/islandmed/SculptForge/issues).
 
 If a start shows no picture after about ten seconds, a message says *SculptForge is taking longer than usual to start.*
 **Keep waiting** lets it go on and asks again later; **Close** ends the app, so you can open it again. Work that was saved
-when you last left the app is still there at the next start.
+when you last left the app is still there at the next start. If SculptForge can't start at all on a
+device, a box says why instead: it needs OpenGL ES 3.2, which comes with the device's system.
 
 ### Android: signing in as a member (coming soon)
 
