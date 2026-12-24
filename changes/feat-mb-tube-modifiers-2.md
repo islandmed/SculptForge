@@ -1,6 +1,6 @@
 ---
 whats_new: **Tube**: **Spiral** groups Twist, Spin and Spread and can set them for the whole tube, start to end or point by point; **Subdivide** makes the tube denser before Bake.
-highlight: Tube: twist and spread point by point, subdivide before bake
+highlight: Twist and spread a tube point by point, subdivide before bake
 tour: none (extra controls in Tool > Tube)
 added: **Tube spiral and subdivide** (Tool > Tube): **Spiral** groups Twist, Spin and Spread; **Along the tube** takes their values
   from the whole tube, its start and end, or each point (`tube_set along= twist_end= spin_end= spread_end=`, `tube_set_point twist= spin= spread=`);

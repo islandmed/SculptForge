@@ -5,6 +5,25 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.24
+
+```features
+date: unreleased
+tagline: 249 new alphas in families, from skin and scales to leather, bark, rivets and ornament. Search them, star your favourites
+title: 249 new alphas
+line: Skin, scales, leather, bark, rivets, ornament and more, in ten families. Search by name or family, right-click to add a favourite.
+action: guide:sculpting.md#the-alpha-library
+title: A material per Part
+line: Chrome eyes in a clay head: press M, switch Scene to This Part and pick a Lit Sphere for the active Part alone.
+action: guide:vertex-paint.md#a-material-per-part
+title: Unwrap all Parts
+line: UV Editor > Unwrap all Parts gives every Part without UVs its UVs in one go.
+action: guide:uv-editor.md#unwrap-all-parts
+title: Tubes that spiral
+line: Tool > Tube > Spiral (any profile but Circle): twist, spin and spread from start to end or by point, then Subdivide.
+action: guide:tube.md#draw-a-tube
+```
+
 ## Version 0.16.23
 
 ```features

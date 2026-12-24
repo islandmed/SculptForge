@@ -1,6 +1,6 @@
 ---
 whats_new: **Tube**: **Set radius** gives selected points one exact thickness; **Repeat along curve** can rotate copies on X, Y and Z (also ramping along the curve); **Bake low-poly quads** makes a coarse all-quad mesh with a Face group per band.
-highlight: Tube: exact thickness, XYZ rotation of repeated copies, low-poly quad bake
+highlight: Exact tube thickness, XYZ rotation of repeated copies, low-poly quad bake
 tour: none (extra controls in Tool > Tube)
 added: **Tube thickness, copy rotation and low-poly bake** (Tool > Tube): **Set radius** gives the selected points (or all of them) one exact radius
   beside the Thickness factor (`tube_set_point indices= radius=`); **Repeat along curve** has **Rotate X / Y / Z** for every copy and
