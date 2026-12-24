@@ -391,7 +391,7 @@ bool maskByPeaks(Mesh& mesh, float strength, float threshold) {
 bool maskByNoise(Mesh& mesh, const NoiseField& field, bool unmask) {
     if (mesh.vertexCount() == 0 || mesh.normals.size() != mesh.vertexCount()) return false;
     return maskPass(mesh, [&](const std::vector<float>& mask, uint32_t v) {
-        return noiseMaskValue(mask[v], field.value(mesh.positions[v], mesh.normals[v]), unmask);
+        return noiseMaskValue(mask[v], field.vertexValue(mesh, v), unmask);
     });
 }
 
@@ -833,8 +833,16 @@ std::shared_ptr<MicroUndo> microMaskBorder(Mesh& mesh, const std::vector<float>&
 
 // Each grid point's mask from the noise at its place on the micro surface (maskByNoise).
 std::shared_ptr<MicroUndo> microMaskByNoise(Mesh& mesh, const NoiseField& field, bool unmask) {
-    return microMaskBy(mesh, MicroShape::Normals, false, [&](uint32_t, uint32_t, uint32_t, uint32_t k, const MicroTileShape& g, float old) {
-        return noiseMaskValue(old, field.value(g.p[k], g.nrm[k]), unmask);
+    return microMaskBy(mesh, MicroShape::Normals, false, [&](uint32_t t, uint32_t i, uint32_t j, uint32_t k, const MicroTileShape& g, float old) {
+        float value;
+        if (field.throughUvs()) {
+            const float n = float(mesh.micro->n), u = float(i) / n, v = float(j) / n;
+            const glm::vec2 uv = mesh.uvs[t * 3] * (1.0f - u - v) + mesh.uvs[t * 3 + 1] * u + mesh.uvs[t * 3 + 2] * v;
+            value = field.surfaceValue(t, g.p[k], g.nrm[k], uv);
+        } else {
+            value = field.value(g.p[k], g.nrm[k]);
+        }
+        return noiseMaskValue(old, value, unmask);
     });
 }
 
@@ -945,12 +953,12 @@ void registerMaskingCommands(CommandRegistry& registry) {
             "removes mask where the noise is high instead.",
             std::move(params),
             [](Mesh& m, const Args& a) {
-                const NoiseField f(NoiseSettings::fromArgs(a), m.bounds());
-                return f.ok() && maskByNoise(m, f, argBool(a, "unmask", false));
+                NoiseField f(NoiseSettings::fromArgs(a), m.bounds());
+                return f.bindMesh(m) && maskByNoise(m, f, argBool(a, "unmask", false));
             },
             [](Mesh& m, const Args& a) -> std::shared_ptr<MicroUndo> {
-                const NoiseField f(NoiseSettings::fromArgs(a), m.bounds());
-                return f.ok() ? microMaskByNoise(m, f, argBool(a, "unmask", false)) : nullptr;
+                NoiseField f(NoiseSettings::fromArgs(a), m.bounds());
+                return f.bindMesh(m) ? microMaskByNoise(m, f, argBool(a, "unmask", false)) : nullptr;
             });
     }
     add("mask_by_facing", "Mask by Facing",
