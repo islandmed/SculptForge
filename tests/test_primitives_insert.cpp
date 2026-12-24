@@ -647,6 +647,29 @@ TEST(insert_conform_and_sink_hold_their_promises) {
     CHECK(worstTop < (high - low) * 0.02f);
 }
 
+// A command that reshapes the Part leaves its raycast tree for later: a conformed insert right after it (as over MCP)
+// still lands on the new surface.
+TEST(insert_conform_sees_the_shape_a_command_just_made) {
+    // A thick tube along X, thickened and made coarser (fewer triangles than the old tree knows).
+    const auto run = [](double conform, bool synced) {
+        Document doc;
+        CommandRegistry reg;
+        CHECK(reg.execute(doc, "tube_new", {{"points", std::string("-1,0,0 1,0,0")}, {"radius", 0.2}, {"edge", 0.03}}).ok);
+        doc.syncBvh(); // (the tree of the thin, fine tube)
+        CHECK(reg.execute(doc, "tube_set", {{"radius_scale", 1.5}, {"edge", 0.08}}).ok);
+        if (synced) doc.syncBvh();
+        const size_t before = doc.mesh.positions.size();
+        CHECK(reg.execute(doc, "insert_primitive",
+                          {{"type", std::string("cube")}, {"x", 0.0}, {"y", 0.3}, {"z", 0.0}, {"nx", 0.0}, {"ny", 1.0},
+                           {"nz", 0.0}, {"size", 0.2}, {"sink", 0.0}, {"conform", conform}})
+                  .ok);
+        return std::vector<glm::vec3>(doc.mesh.positions.begin() + std::ptrdiff_t(before), doc.mesh.positions.end());
+    };
+    const std::vector<glm::vec3> bent = run(1.0, false);
+    CHECK(bent == run(1.0, true));
+    CHECK(bent != run(0.0, false)); // (it did bend to the tube)
+}
+
 // Symmetry mirrors a conformed piece exactly.
 TEST(insert_conformed_twin_is_an_exact_mirror) {
     Document doc;

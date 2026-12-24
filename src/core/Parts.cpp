@@ -932,6 +932,8 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
     bool radial = false;
     std::string error;
     const float foot = prim.bounds().valid() ? prim.bounds().min.y + insertSinkShift(a, prim) : 0.0f;
+    // conform= raycasts the model: a command that only moved its points (tube_set) left the tree to be rebuilt.
+    if (argNumber(a, "conform", 0.0) > 0.0) doc.syncBvh();
     if (!placeInsertPieces(doc, std::move(prim), a, pieces, radial, error)) return {false, error};
     const bool asPart = argBool(a, "new_part", false), levels = subdivLevelCount(doc.mesh) > 0;
     glm::vec3 n;
