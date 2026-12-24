@@ -338,6 +338,7 @@ private:
     void strokeTo(float x, float y);
     // pressure < 0: strokePressure(). A Roll tile (core/RollStroke.h) is `roll`: its alpha turned by rollAngle, a whole tile.
     void dabAt(float x, float y, float pressure = -1.0f, bool stamp = false, bool roll = false, float rollAngle = 0.0f);
+    std::atomic<int> testDabHang_{-1};    // a UI test's dab_hang: the dabs on the stroke thread until one hangs; 0: it hangs; -1: none does
     void dabAt(const PathDab& d) { dabAt(d.x, d.y, d.pressure, d.stamp, d.roll, d.rollAngle); }
     void endStroke();
     // Dynamic topology (dynamic topology, core/Dyntopo.h): turns it on or off (not on a mesh with
@@ -471,6 +472,7 @@ private:
     float noteTextScale_ = 1.0f;                // the current note's own text boost
     float noteFit_ = 1.0f, noteMaxH_ = 0.0f;    // a note taller than its room shrinks its text until it fits (endNote)
     std::string noteFitFor_;
+    float noteBottom_ = 0.0f; // the next note stays above this y (0: down to the room's own bottom)
     int drawPhoneSheet(const PhoneSheet& sheet); // PanelPhoneSheet.cpp: kPhoneSheetNone, kPhoneSheetClose or the footer button pressed
     bool touchLayout() const;       // fingers are the pointer: Android, iPad, or a UI test faking a touch screen (touch_display): dismiss controls get 44 px hit areas (ui::DismissHit)
     bool touchSizeControls() const; // fingers (Android, or touch_display in a test): the welcome's size row and View > Interface size
@@ -2480,6 +2482,9 @@ private:
     void drawScatterContents();                             // Tool > Scatter (PanelScatter.cpp)
     void runScatter();                                      // ... with the settings below (a setting changed: redoes the last one)
     void drawTubeShapeControls(float width);                // its Shape group
+    void drawKeptCurveControls(float width);                // Edit curve / Back to the tube (core/TubeSource.h)
+    void drawKeepCurveCheckbox(const char* id);
+    bool keptCurveActive() const;
     using TubePreviewFn = std::function<void(const std::function<void(TubeShape&)>&)>;
     using TubeEndPreviewFn = std::function<std::optional<TubeShape>()>;
     using TubeSliderFn = std::function<void(const char*, float TubeShape::*, float, float, const char*, const char*, const char*, const char*)>;
@@ -2599,6 +2604,7 @@ private:
     float tubePressure_ = 0.7f;    // how much pen pressure thins the tube (0 = none)
     float tubeSmoothing_ = 0.5f;
     bool tubeSnap_ = true;         // points over a surface sit on it (and the plane follows them)
+    bool tubeRingMode_ = false;    // a plain drag is a Ring (a line across the model; Shift does it for one drag)
     bool tubeFlatCaps_ = false;
     float tubeSpacing_ = 1.25f;    // drawn strokes' control points, this many radii apart
     TubeShape tubeLook_;           // new tubes' profile, thickness, turn and taper (its points unused)
@@ -2676,6 +2682,7 @@ private:
     void pollCurveReapply();   // once a frame
     void flushCurveReapply();  // now (a press, a release)
     bool tubeBakeUniform_ = false; // Bake re-sweeps with even edges (dynamic topology)
+    bool tubeKeepCurve_ = true;    // Bake and Tube from curve leave the curve as a hidden source (core/TubeSource.h)
     // Tool > Scatter (PanelScatter.cpp, core/Scatter.h): the piece (a Part's id, 0 = the built-in shape) and the settings.
     uint32_t scatterPiece_ = 0;
     int scatterShape_ = 0;         // index into the built-in shapes (Pebble first)
@@ -2709,6 +2716,7 @@ private:
         bool select = false;        // Shift held: let go without moving toggles the point's selection
         bool placing = false;       // Points style: a click adds a point where the button is let go
         bool lasso = false;         // Ctrl+Shift+drag: a loop that selects the points inside it
+        bool ring = false;          // Shift+drag (or Ring on): a line across the model; a plane through it and the view slices the model into a closed curve
         bool pushing = false;       // Push along curve: the drag sets how far
         std::vector<ImVec2> path;   // ... its outline on screen
         TubeShape start, preview; // the curve when the drag began, and now
@@ -2717,6 +2725,7 @@ private:
         float x = 0.0f, y = 0.0f;
         bool changed = false;
     } tubeDrag_;
+    void tubeRingRelease();                                 // a Ring drag let go: the section round the model becomes a curve or tube
     TubeShape tubeStrokeShape(const TubeDrag& d) const;     // the tube a drawn stroke makes (what a release adds)
     void updateTubeCarvePreview();                          // Subtract: the cut so far, worked out on another thread
     Mesh* tubeCarvePreviewMesh();                           // ... its result while it stands in for the active Part, else null
@@ -3415,6 +3424,34 @@ public:
     // The part of the canvas no band covers (the open Library, the Sculpt Timeline strip), as fractions of the
     // canvas from its top left (x0, y0, x1, y1): what framing fits the model into.
     glm::vec4 freeCanvasArea() const;
+    // A model added from a file is always seen (PanelImportFit.cpp): the ways in a person uses call this, not part_append.
+    struct ImportFit {
+        std::vector<uint32_t> added, hidden; // Part ids: what came in, what stepped aside
+        std::string name;
+        float newSide = 0.0f, oldSide = 0.0f, oldMaxX = 0.0f;
+        glm::vec3 oldCentre{0.0f};
+        bool sphere = false, offer = false; // the start sphere stepped aside; Scale to fit is on offer
+    };
+    ImportFit importFit_;
+    struct ImportView { // the view follows undo / redo of such an import: never left inside a sphere that came back
+        std::vector<uint32_t> added;
+        Camera before;
+        uint64_t batch = 0, scaled = 0; // the undo steps of the import, and of its Scale to fit
+        bool solo = false; // the view was framed on the new Part alone
+    };
+    std::vector<ImportView> importViews_; // oldest first
+    std::vector<std::pair<uint32_t, bool>> importAway_; // Parts an import put away, and whether each was hidden last frame
+    // Around undo / redo: importStep() names the batch about to move, followImportUndo() moves the view if it was an import's.
+    uint64_t importStep(bool redo) const;
+    void followImportUndo(bool redo, uint64_t step);
+    AABB partsBounds(const std::vector<uint32_t>& ids) const;
+    uint32_t startSphereId_ = 0;       // the sphere new_sphere made, and its history then: untouched while both hold
+    uint64_t startSphereRevision_ = 0;
+    bool startSphereUntouched() const;
+    void appendModelFile(const std::string& path, Args args = {});
+    void showImportHidden();
+    void scaleImportToFit();
+    void drawImportFit(const CanvasRect& canvas);
     void frameView(const AABB& box, bool tight = false); // camera_.frame into freeCanvasArea()
     // F: the sphere round what is shown (hidden Parts and hidden triangles left out: Solo, Isolate, hide by mask or lasso) of
     // Part `part`, or of the whole scene with part < 0, fitted into freeCanvasArea() with a 7% border (tight: half of it).
@@ -4517,7 +4554,7 @@ private:
     // Work a file doesn't hold: also a stroke still drawn, waiting or being solved, which doc_.dirty() doesn't know yet.
     bool unsaved() const;
     void askUnsaved(std::function<void()> action); // confirmDiscard, also in a test: asks when something is unsaved, else runs it
-    bool solverStuck_ = false;         // settleStrokes gave up on a batch that never ended
+    bool solverStuck_ = false;         // settleStrokes gave up on a batch that never ended, and none has ended since
     Uint64 saveQueuedNs_ = 0;          // since when a Save waits for the strokes; 0 = none, or said already
     std::string notSavedOver_, notSavedKept_; // the "Not Saved" box: the project file that is held, and where the new version is
     bool runningQueue_ = false;        // inside runDrainQueue's list

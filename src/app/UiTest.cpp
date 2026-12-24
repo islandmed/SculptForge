@@ -503,6 +503,7 @@
 //   crashed                  as a start after a crash: the scene is autosaved, a new sphere replaces it and the card is offered
 //   app_background / app_tick / app_finish   the app's own way to the background, autosave tick and quit (UI tests skip them)
 //   app_ask_quit             as the window's close button: asks about unsaved work, then would close (value quitting; the test runs on)
+//   dab_hang N|off           the N-th dab from now on the stroke thread hangs; off: it goes on, and none hangs
 //   save_then quit|COMMAND   as Save in that question, at once, and what was to follow it
 //   end_stroke_as_panel      as a panel that ends the stroke itself before its work
 //   app_foreground           as the app coming back to the front (a store build's decision point)
@@ -2464,6 +2465,16 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "guide_hits") return double(app_.guide_.searchHits());
     const Document& doc = app_.doc_;
     if (name == "parts") return double(doc.partCount());
+    if (name == "camera_inside") return partEnclosing(app_.doc_, app_.camera_.position()) >= 0 ? 1.0 : 0.0; // the eye is in a Part
+    if (name == "import_over_bar") { // the import line's px of overlap with the 2027 brush bar
+        const ImGuiWindow* bar = ImGui::FindWindowByName("##bar2027");
+        for (const App::NoteBox& b : app_.noteBoxes_)
+            if (b.id == "##importfit" && bar && bar->WasActive)
+                return std::max(0.0f, std::min(b.rect.w, bar->Pos.y + bar->Size.y) - std::max(b.rect.y, bar->Pos.y));
+        return 0.0;
+    }
+    if (name == "import_offer") return app_.importFit_.offer ? 1.0 : 0.0; // Scale to fit is on offer (PanelImportFit.cpp)
+    if (name == "import_put_away") return double(app_.importFit_.hidden.size()); // Parts that stepped aside for an import
     if (name == "social_requests") return double(app_.socialRequests_); // Welcome icon row clicks
     if (name == "last_social") return double(app_.lastSocial_);
     if (name == "discord_requests") return double(app_.discordRequests_); // Join the community on Discord clicks
@@ -3424,6 +3435,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "stroke_async") return app_.asyncStroke_ ? 1.0 : 0.0;
     if (name == "strokes_waiting") return app_.strokesWaiting() || app_.doc_.sculptor.strokeActive() ? 1.0 : 0.0; // (any stroke not on the mesh yet)
     if (name == "unsaved") return app_.unsaved() ? 1.0 : 0.0;               // (what the title's star shows; dirty: the document alone)
+    if (name == "solver_batches") return double(app_.commits_); // batches of dabs the stroke thread has handed back
     if (name == "stroke_draining") return app_.strokeDraining() || app_.solverBusy() ? 1.0 : 0.0;
     if (name == "background_dabs") return app_.backgroundDabs() ? 1.0 : 0.0;
     if (name == "render_tier") return double(int(currentTierConfig().tier)); // 0 Software, 1 Laptop, 2 Workstation (the render profile)
@@ -3912,7 +3924,7 @@ enum class StepVerb { None,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, CameraTarget, Zoom, HideUi, ClearStatus, StoreResume, StoreClock, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
-    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppDestroyed, AutosaveMinutes, AppTick, AppFinish, AppAskQuit, SaveThen, EndStrokeAsPanel, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart, RestartBrushes,
+    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppDestroyed, AutosaveMinutes, AppTick, AppFinish, AppAskQuit, DabHang, SaveThen, EndStrokeAsPanel, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart, RestartBrushes,
     RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal, WatchLayout, MyPanelResize, ResizeWindow, MyPanelFill,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
@@ -4002,7 +4014,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"quick_tour_offers", StepVerb::QuickTourOffers},
         {"recovery_card", StepVerb::RecoveryCard}, {"crashed", StepVerb::Crashed},
         {"app_background", StepVerb::AppBackground}, {"app_foreground", StepVerb::AppForeground}, {"app_destroyed", StepVerb::AppDestroyed}, {"autosave_minutes", StepVerb::AutosaveMinutes}, {"app_tick", StepVerb::AppTick},
-        {"app_finish", StepVerb::AppFinish}, {"app_ask_quit", StepVerb::AppAskQuit}, {"save_then", StepVerb::SaveThen}, {"end_stroke_as_panel", StepVerb::EndStrokeAsPanel}, {"restore_autosave", StepVerb::RestoreAutosave}, {"ui_language", StepVerb::UiLanguage},
+        {"app_finish", StepVerb::AppFinish}, {"app_ask_quit", StepVerb::AppAskQuit}, {"dab_hang", StepVerb::DabHang}, {"save_then", StepVerb::SaveThen}, {"end_stroke_as_panel", StepVerb::EndStrokeAsPanel}, {"restore_autosave", StepVerb::RestoreAutosave}, {"ui_language", StepVerb::UiLanguage},
         {"key_nav_speed", StepVerb::KeyNavSpeed},
         {"mouse_orbit_speed", StepVerb::MouseOrbitSpeed},
         {"two_key_window", StepVerb::TwoKeyWindow},
@@ -6058,6 +6070,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             if (app_.doc_.sculptor.strokeActive()) app_.endStroke();
         });
         break;
+    case StepVerb::DabHang: { // dab_hang N|off
+        if (!need(1)) return false;
+        run([this, n = w[1] == "off" ? -1 : std::max(1, int(num(1, 1)))] { app_.testDabHang_ = n; });
+        break;
+    }
     case StepVerb::AppAskQuit: {
         run([this] {
             app_.projectTest_ = true;
