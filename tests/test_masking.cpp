@@ -5,12 +5,15 @@
 // rectangle and lasso mask selections and brushes honouring a painted mask.
 #include "TestHarness.h"
 
+#include "core/BrushAlpha.h"
 #include "core/Commands.h"
 #include "core/Masking.h"
 #include "core/Primitives.h"
 #include "core/ScreenSelect.h"
 #include "core/Sculpt.h"
 
+#include <map>
+#include <array>
 #include <algorithm>
 #include <cmath>
 
@@ -81,6 +84,137 @@ TEST(mask_stroke_paints_with_symmetry_and_undoes) {
     CHECK(rightErased && leftKept);
     CHECK(d.undo.undo(d.mesh, d.bvh));
     CHECK(d.mesh.mask == painted);
+}
+
+// --- Mask strokes follow the brush: the alpha, and the stamp types (restoreStroke puts a stamp's mask back) ---
+
+namespace {
+
+DabParams alphaMaskDab(const glm::vec3& center, float radius, const BrushAlpha* alpha, const glm::vec3& up = glm::vec3(0, 1, 0)) {
+    DabParams p;
+    p.center = center;
+    p.viewDir = glm::vec3(0, 0, -1);
+    p.radius = radius;
+    p.strength = 1.0f;
+    p.alpha = alpha;
+    p.alphaUp = up;
+    p.stampFootprint = true;
+    return p;
+}
+
+uint32_t nearestVertex(const Mesh& m, const glm::vec3& at) {
+    uint32_t best = 0;
+    for (uint32_t v = 1; v < m.vertexCount(); ++v)
+        if (glm::distance(m.positions[v], at) < glm::distance(m.positions[best], at)) best = v;
+    return best;
+}
+
+// Alpha 1 on the stamp's left half (u < 0), 0 on its right.
+BrushAlpha leftHalfAlpha() {
+    BrushAlpha a;
+    a.name = "LeftHalf";
+    a.width = a.height = 64;
+    a.values.assign(size_t(64) * 64, 0.0f);
+    for (int y = 0; y < 64; ++y)
+        for (int x = 0; x < 32; ++x) a.values[size_t(y) * 64 + x] = 1.0f;
+    return a;
+}
+
+} // namespace
+
+TEST(mask_stroke_invariant_alpha_reaches_the_corners_of_its_square) {
+    // Round tip: the point at the square's corner (1.06 radii away) stays free. The Square alpha masks it.
+    const glm::vec3 centre(0, 0, 1);
+    const float r = 0.5f;
+    const BrushAlpha square = BrushAlpha::square();
+    for (const bool useAlpha : {false, true}) {
+        Document d = makeDoc(makeIcosphere(5));
+        const uint32_t corner = nearestVertex(d.mesh, glm::vec3(0.375f, 0.375f, 0.847f));
+        const uint32_t middle = nearestVertex(d.mesh, centre);
+        CHECK(d.sculptor.beginStroke(d.mesh, "Mask"));
+        DabParams p = alphaMaskDab(centre, r, useAlpha ? &square : nullptr);
+        p.focal = -1.0f; // Falloff -100: the alpha shows to its square's corners
+        d.sculptor.dabMask(d.mesh, d.bvh, p, Symmetry{false, false, false});
+        UndoRecord rec = d.sculptor.endStroke();
+        if (!rec.empty()) d.undo.push(std::move(rec));
+        std::printf("alpha=%d corner mask %.3f middle %.3f\n", int(useAlpha), double(d.mesh.maskAt(corner)), double(d.mesh.maskAt(middle)));
+        CHECK(d.mesh.maskAt(middle) > 0.9f);
+        if (useAlpha) CHECK(d.mesh.maskAt(corner) > 0.8f);
+        else CHECK(d.mesh.maskAt(corner) == 0.0f);
+    }
+}
+
+TEST(mask_stroke_invariant_alpha_turns_with_the_stroke_and_mirrors) {
+    const BrushAlpha half = leftHalfAlpha(); // lit on the stamp's left: screen -x
+    const float r = 0.5f;
+    Document d = makeDoc(makeIcosphere(5));
+    const glm::vec3 centre(0.5f, 0.0f, 0.866f);
+    CHECK(d.sculptor.beginStroke(d.mesh, "Mask"));
+    d.sculptor.dabMask(d.mesh, d.bvh, alphaMaskDab(centre, r, &half), Symmetry{true, false, false});
+    UndoRecord rec = d.sculptor.endStroke();
+    if (!rec.empty()) d.undo.push(std::move(rec));
+    // The lit half lies towards the plane (x smaller than the centre's); its mirror copy reflects with it.
+    float towardPlane = 0.0f, awayFromPlane = 0.0f, mirrorToward = 0.0f, mirrorAway = 0.0f;
+    for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) {
+        const glm::vec3& x = d.mesh.positions[v];
+        if (x.z < 0.0f || std::abs(x.y) > 0.2f) continue;
+        if (x.x > 0.15f && x.x < 0.4f) towardPlane = std::max(towardPlane, d.mesh.maskAt(v));
+        if (x.x > 0.6f) awayFromPlane = std::max(awayFromPlane, d.mesh.maskAt(v));
+        if (x.x < -0.15f && x.x > -0.4f) mirrorToward = std::max(mirrorToward, d.mesh.maskAt(v));
+        if (x.x < -0.6f) mirrorAway = std::max(mirrorAway, d.mesh.maskAt(v));
+    }
+    std::printf("towards %.2f away %.2f mirror towards %.2f away %.2f\n", double(towardPlane), double(awayFromPlane),
+                double(mirrorToward), double(mirrorAway));
+    CHECK(towardPlane > 0.9f && mirrorToward > 0.9f);
+    CHECK(awayFromPlane == 0.0f && mirrorAway == 0.0f);
+    // Mirror image: the same mask count each side.
+    size_t right = 0, left = 0;
+    for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) {
+        if (d.mesh.maskAt(v) > 0.5f) (d.mesh.positions[v].x > 0.0f ? right : left)++;
+    }
+    CHECK(right > 0);
+    CHECK(std::abs(double(right) - double(left)) <= 0.03 * double(right));
+
+    // Turned half a circle (alphaUp down), the lit half is on the other side of the centre.
+    Document t = makeDoc(makeIcosphere(5));
+    CHECK(t.sculptor.beginStroke(t.mesh, "Mask"));
+    t.sculptor.dabMask(t.mesh, t.bvh, alphaMaskDab(centre, r, &half, glm::vec3(0, -1, 0)), Symmetry{false, false, false});
+    (void)t.sculptor.endStroke();
+    float lit = 0.0f, dark = 0.0f;
+    for (uint32_t v = 0; v < t.mesh.vertexCount(); ++v) {
+        const glm::vec3& x = t.mesh.positions[v];
+        if (x.z < 0.0f || std::abs(x.y) > 0.2f) continue;
+        if (x.x > 0.6f && x.x < 0.8f) lit = std::max(lit, t.mesh.maskAt(v));
+        if (x.x < 0.4f) dark = std::max(dark, t.mesh.maskAt(v));
+    }
+    CHECK(lit > 0.9f && dark == 0.0f);
+}
+
+TEST(mask_stamp_invariant_restore_puts_the_previous_press_back) {
+    // Drag Stamp / Slide Stamp: each move restores the stroke, then presses the stamp again. The mask goes back to what it was
+    // before the stroke (a half mask here), and one undo step undoes the whole stamp.
+    Document d = makeDoc(makeIcosphere(5));
+    maskHalf(d.mesh, 0.3f);
+    const std::vector<float> start = d.mesh.mask;
+    CHECK(d.sculptor.beginStroke(d.mesh, "Mask", -1));
+    d.sculptor.dabMask(d.mesh, d.bvh, alphaMaskDab(glm::vec3(-0.5f, 0, 0.866f), 0.4f, nullptr), Symmetry{true, false, false});
+    CHECK(d.mesh.mask != start);
+    d.sculptor.restoreStroke(d.mesh, d.bvh);
+    CHECK(d.mesh.mask == start);
+    d.sculptor.dabMask(d.mesh, d.bvh, alphaMaskDab(glm::vec3(0, 0.5f, 0.866f), 0.3f, nullptr), Symmetry{false, false, false});
+    d.sculptor.dabMask(d.mesh, d.bvh, alphaMaskDab(glm::vec3(0, 0.5f, 0.866f), 0.3f, nullptr), Symmetry{false, false, false}); // (a re-press)
+    d.sculptor.restoreStroke(d.mesh, d.bvh);
+    CHECK(d.mesh.mask == start);
+    d.sculptor.dabMask(d.mesh, d.bvh, alphaMaskDab(glm::vec3(0, 0.5f, 0.866f), 0.3f, nullptr), Symmetry{false, false, false});
+    const std::vector<float> pressed = d.mesh.mask;
+    CHECK(pressed != start);
+    UndoRecord rec = d.sculptor.endStroke();
+    CHECK(!rec.empty());
+    d.undo.push(std::move(rec));
+    CHECK(d.undo.undo(d.mesh, d.bvh));
+    CHECK(d.mesh.mask == start);
+    CHECK(d.undo.redo(d.mesh, d.bvh));
+    CHECK(d.mesh.mask == pressed);
 }
 
 TEST(mask_stroke_soft_strength_and_hidden) {
@@ -174,6 +308,89 @@ TEST(mask_all_invert_clear_undo) {
     bool ok = true;
     for (uint32_t v = 0; v < h.mesh.vertexCount(); ++v) ok &= h.mesh.mask[v] == (h.mesh.vertexHidden(v) ? 0.0f : 1.0f);
     CHECK(ok);
+}
+
+TEST(mask_blur_click_passes_grow_by_radius) {
+    // 1x: every click as today. 2x: the reach (sqrt of passes) doubles per click: 1, 4, 16, 64 passes.
+    for (int k = 0; k < 6; ++k) CHECK(maskBlurClickPasses(1, 1.0f, k, 10000) == 1);
+    CHECK(maskBlurClickPasses(1, 2.0f, 0, 10000) == 1);
+    CHECK(maskBlurClickPasses(1, 2.0f, 1, 10000) == 4);
+    CHECK(maskBlurClickPasses(1, 2.0f, 2, 10000) == 16);
+    CHECK(maskBlurClickPasses(1, 2.0f, 3, 10000) == 64);
+    CHECK(maskBlurClickPasses(1, 2.0f, 4, 10000) == 100); // the command's limit
+    CHECK(maskBlurClickPasses(3, 2.0f, 1, 10000) == 12);
+    CHECK(maskBlurClickPasses(1, 9.0f, 1, 10000) == 9);   // growth stops at 3x
+    // A dense Part caps the reach (work = passes x vertices), never below the passes asked for.
+    CHECK(maskBlurClickPasses(1, 2.0f, 5, 2500000) == 16);
+    CHECK(maskBlurClickPasses(1, 2.0f, 5, 40000000) == 1);
+    CHECK(maskBlurClickPasses(20, 2.0f, 2, 2500000) == 20);
+
+    // The passes really widen the soft edge: 16 passes soften more of a sphere than 4.
+    Document a = makeDoc(makeIcosphere(4));
+    Document b = makeDoc(makeIcosphere(4));
+    maskHalf(a.mesh);
+    maskHalf(b.mesh);
+    CHECK(registry().execute(a, "mask_blur", {{"iterations", 4.0}}).ok);
+    CHECK(registry().execute(b, "mask_blur", {{"iterations", 16.0}}).ok);
+    auto soft = [](const Mesh& m) {
+        return std::count_if(m.mask.begin(), m.mask.end(), [](float v) { return v > 0.02f && v < 0.98f; });
+    };
+    CHECK(soft(b.mesh) > soft(a.mesh));
+}
+
+TEST(mask_blur_widening_invariants) {
+    // What the widening promises on a dense curved mesh: each longer blur only softens the edge further (it never
+    // leaves the mask's own range, never darkens or lights the far side, and stays mirror-symmetric), so a chain of
+    // clicks at 1, 4, 16 passes moves the edge smoothly outward.
+    Document d = makeDoc(makeIcosphere(5));
+    const uint32_t n = d.mesh.vertexCount();
+    // (the half's mask: 1 for x > 0, 0 for x < 0 and 0.5 on the plane, so the mask is its own mirror image's inverse)
+    auto halfMask = [](Mesh& m) {
+        maskHalf(m);
+        for (uint32_t v = 0; v < m.vertexCount(); ++v)
+            if (std::abs(m.positions[v].x) < 1e-5f) m.mask[v] = 0.5f;
+    };
+    // The mirror vertex of each (x -> -x), found by position.
+    std::map<std::array<int, 3>, uint32_t> byPos;
+    auto key = [](const glm::vec3& p) { return std::array<int, 3>{int(std::lround(p.x * 2e4f)), int(std::lround(p.y * 2e4f)), int(std::lround(p.z * 2e4f))}; };
+    for (uint32_t v = 0; v < n; ++v) byPos[key(d.mesh.positions[v])] = v;
+    std::vector<uint32_t> mirror(n, UINT32_MAX);
+    for (uint32_t v = 0; v < n; ++v) {
+        glm::vec3 p = d.mesh.positions[v];
+        p.x = -p.x;
+        auto it = byPos.find(key(p));
+        if (it != byPos.end()) mirror[v] = it->second;
+    }
+    size_t prevSoft = 0;
+    float prevReach = 0.0f;
+    for (int passes : {1, 4, 16}) {
+        Document c = makeDoc(makeIcosphere(5));
+        halfMask(c.mesh);
+        CHECK(registry().execute(c, "mask_blur", {{"iterations", double(passes)}}).ok);
+        const auto& m = c.mesh.mask;
+        CHECK(std::all_of(m.begin(), m.end(), [](float v) { return v >= 0.0f && v <= 1.0f; })); // never leaves 0..1
+        size_t soft = 0, asym = 0, checked = 0;
+        float reach = 0.0f; // the widest distance from the x = 0 plane that a vertex is partly masked
+        for (uint32_t v = 0; v < n; ++v) {
+            const float x = c.mesh.positions[v].x;
+            if (m[v] > 0.02f && m[v] < 0.98f) {
+                ++soft;
+                reach = std::max(reach, std::abs(x));
+            }
+            if (mirror[v] != UINT32_MAX && std::abs(x) > 1e-4f) {
+                ++checked;
+                asym += std::abs(m[v] + m[mirror[v]] - 1.0f) > 1e-3f; // the blur of a half and of its mirror add up to 1
+            }
+            if (x > 0.0f) CHECK(m[v] >= 0.5f - 1e-4f); // the masked side stays on its side of the edge
+            else CHECK(m[v] <= 0.5f + 1e-4f);
+        }
+        CHECK(checked > n / 2);
+        CHECK(asym == 0);
+        CHECK(soft > prevSoft);   // more passes soften more vertices ...
+        CHECK(reach > prevReach); // ... and reach further from the edge
+        prevSoft = soft;
+        prevReach = reach;
+    }
 }
 
 TEST(mask_blur_sharpen_grow_shrink) {

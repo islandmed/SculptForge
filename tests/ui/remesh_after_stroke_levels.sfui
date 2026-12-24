@@ -1,0 +1,32 @@
+# Remesh after each stroke on a Part with subdivision levels: the stretching stroke opens the levels confirm, Proceed
+# remeshes in the background (one undo step, and Undo brings the levels back). Never a silent drop.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+key f
+camera 0 0
+key ctrl+d
+expect_value sdiv_levels == 2
+remember triangles before
+click "Remesh##tool.remesh"
+click "Remesh after each stroke##remesh.after_stroke"
+expect_value remesh_after_stroke == 1
+
+click "Move##brush.move"
+snapshot
+stroke 0.86 0.5 0.98 0.38
+expect_value moved > 0
+wait_idle 30
+expect "Levels/Freeze Levels and Proceed"
+expect_value voxel_remesh_running == 0
+expect_value sdiv_levels == 2
+shot levels_confirm
+click "Levels/Proceed##remesh_levels"
+wait_idle 120
+expect_value sdiv_levels == 0
+expect_status Remeshed after the stroke
+expect_value remesh_skip_notes == 0
+expect_mesh_valid
+expect_value triangles != $before
+key ctrl+z
+expect_value sdiv_levels == 2
+expect_value triangles == $before

@@ -105,7 +105,9 @@ Json partDetail(const Document& doc, int i) {
     Json o = partSummary(doc, i);
     o.set("id", double(part.id));
     o.set("shading", shadingName(part.shading));
+    if (part.glass.active()) o.set("glass", glassToJson(part.glass));
     o.set("boolean", partBooleanName(part.boolean));
+    if (part.booleanBlend > 0.0f) o.set("boolean_blend", double(part.booleanBlend));
     if (const int f = doc.partFolderIndex(part.folder); f >= 0) o.set("folder", doc.partFolders[size_t(f)].name);
     if (const AABB b = mesh.bounds(); b.valid()) o.set("bounds", boundsJson(b));
 
@@ -179,8 +181,8 @@ Json historyJson(const Document& doc, int limit) {
     Json o = Json::object();
     o.set("part", activePartJson(doc));
     o.set("undoDepth", double(undo.undoCount()));
-    o.set("canRedo", undo.canRedo());
-    if (undo.canRedo()) o.set("nextRedo", undo.redoLabel());
+    o.set("canRedo", doc.canRedo());
+    if (doc.canRedo()) o.set("nextRedo", doc.redoLabel());
     Json steps = Json::array();
     for (size_t back = 0; back < size_t(limit); ++back) { // newest first: step 0 is what undo takes back next
         const UndoRecord* r = undo.undoStep(back);
@@ -290,7 +292,7 @@ Json mcpStructuredResult(const Document& doc, bool ok, const std::string& messag
     o.set("parts", doc.partCount());
     o.set("activePart", activePartJson(doc));
     o.set("undoDepth", double(doc.undo.undoCount()));
-    o.set("canRedo", doc.undo.canRedo());
+    o.set("canRedo", doc.canRedo());
     o.set("scene", sceneTotals(doc));
     return o;
 }

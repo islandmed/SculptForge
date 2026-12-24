@@ -16,6 +16,7 @@
 #include "core/Mesh.h"
 #include "io/MeshObject.h"
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -51,7 +52,16 @@ bool saveFbx(const std::string& path, const std::vector<FbxObject>& objects, con
 // only LOD0 of LOD groups is taken, and blend shapes become sculpt layers.
 // Polygons are triangulated; quads stay paired as Mesh::quadPartners. The
 // first UV set is read into Mesh::uvs.
-bool loadFbx(const std::string& path, Mesh& out, std::string& error);
+// What a load used (tests measure the memory cap's headroom with it): the file's size, the cap, ufbx's peak.
+struct FbxLoadStats {
+    uint64_t fileBytes = 0, limitBytes = 0, peakBytes = 0;
+};
+bool loadFbx(const std::string& path, Mesh& out, std::string& error, FbxLoadStats* stats = nullptr);
+// The memory ufbx may use to load a file of `fileBytes` (each of its two allocators): 2048 times the file (deflate's
+// ~1032:1 and room), at least 1 GB and at most half of `ramBytes` (0: no ceiling), so a damaged file can't ask for
+// gigabytes (readFbx refuses it with a message saying so). The one-argument form uses this computer's memory.
+uint64_t fbxLoadMemoryLimit(uint64_t fileBytes, uint64_t ramBytes);
+uint64_t fbxLoadMemoryLimit(uint64_t fileBytes);
 // The same, but each visible mesh node is its own object, named after the
 // node (or after its LOD group, for a LOD0 mesh).
 bool loadFbx(const std::string& path, std::vector<MeshObject>& out, std::string& error);

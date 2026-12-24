@@ -310,7 +310,10 @@ TEST(comfy_settings_round_trip) {
     s.comfyUrl = "http://gpu-box:8188";
     s.comfyImageWorkflow = "/w/hunyuan.json";
     s.comfyTextWorkflow = "/w/text.json";
+    CHECK(s.comfyMaxImageSide == 1024); // (as before unless raised)
+    s.comfyMaxImageSide = 2048;
     AiSettings r = AiSettings::fromJson(s.toJson());
+    CHECK(r.comfyMaxImageSide == 2048);
     CHECK(r.generatorService == "comfyui" && r.comfyUrl == "http://gpu-box:8188");
     CHECK(r.comfyImageWorkflow == "/w/hunyuan.json" && r.comfyTextWorkflow == "/w/text.json");
 }

@@ -13,7 +13,11 @@
 // Masked and hidden parts are left alone. With symmetry on, every operation is done on its mirror images at the
 // same time, so mirrored dabs make mirrored topology.
 //
-// Quads under the brush become triangles; UVs are dropped (a remeshed surface has none) and come back on undo.
+// Quads under the brush become triangles. UVs (and so a painted texture) are kept by a transfer after the dab's
+// operations: the topology runs exactly as on a Part without UVs, then every triangle a dab changed takes its
+// corners' UVs from the closest points of the surface as it was before the dab (saveUv / transferUvs), one chart
+// for the whole triangle, so a triangle never spans a seam. Where the surface grew past its charts the paint
+// stretches (Auto UV again to give it room). Undo brings back the exact UVs.
 // Meshes with subdivision levels can't be remeshed (as , delete the levels first).
 //
 // The mesh stays valid after every dab (no dead entries): elements a dab removed are filled from the end of
@@ -29,6 +33,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <initializer_list>
 #include <memory>
 #include <span>
 #include <string>
@@ -78,6 +83,7 @@ struct TopologyTriangleValues {
     std::vector<glm::uvec3> triangles;
     std::vector<uint32_t> facegroups, quadPartners;
     std::vector<uint8_t> hidden;
+    std::vector<glm::vec2> uvs; // 3 per slot (the corners' texture coordinates)
     size_t bytes() const;
 };
 
@@ -89,7 +95,6 @@ struct TopologyUndo {
     std::vector<uint32_t> vertexSlots, triangleSlots;
     TopologyVertexValues vertices;
     TopologyTriangleValues triangles;
-    std::vector<glm::vec2> uvs; // the whole UVs of the other state, when it had them (dynamic topology drops them)
     // Slots whose positions / colours must be worked out again from layers after applying (only when brush undo
     // entries from before the stroke's first remesh were merged in; normally every value is exact).
     std::vector<uint32_t> reevaluate;
@@ -99,6 +104,8 @@ struct TopologyUndo {
 
 struct DyntopoStats {
     size_t splits = 0, collapses = 0, flips = 0;
+    size_t necksCut = 0;  // tiny rings (a neck thinned to nothing) cut out and capped by cutNecks
+    size_t dissolved = 0; // vertices merged away by dissolvePass (hair-thin strands; 0 on any mesh without needles)
     size_t collapseTries = 0; // collapse candidates looked at (most can fail: features, link condition)
     size_t maxRegion = 0, maxOps = 0; // the most triangles one remesh looked at, and the most operations it did
     size_t limited = 0;  // remeshes whose region was cut to maxRegionTriangles
@@ -118,6 +125,15 @@ public:
     // everywhere (a collapse needs a free end or a feature edge), and a pass that only stopped at its operations
     // scanned every edge of the brush's disc, seconds a dab on a dense Part.
     static constexpr size_t kTriesPerOp = 4;
+    // Refine only (the topology refresh gesture, Sculptor::refreshTopologyDab): edges longer than 1.5 times the target
+    // (4/3 for a brush) are split, valences evened and the changed vertices relaxed as always, but no edge is collapsed for being short (a
+    // squashed sliver is still repaired), and only the vertices the stroke added are relaxed (the ones that were there
+    // stay bit for bit), so detail finer than the target is never coarsened and nothing is moved: only the stretched part of
+    // the surface under the brush changes.
+    bool refineOnly = false;
+    // Refine only: edges shorter than this are collapsed as well (0: none but a squashed sliver's). Tendril's refine pass sets it
+    // (Sculptor::refineTendril), so the material its tip squeezes is coarsened back where the pull bunched it, and nowhere else.
+    float refineCollapse = 0.0f;
     // Remeshes within `radius` of `center` and of its symmetric copies (`mirrors` as Sculptor::copies makes them:
     // mirror images and radial turns, the identity first) towards edges of `edgeLength`. Returns false when
     // nothing changed.
@@ -143,8 +159,37 @@ public:
     Mesh* strokeMesh() const { return mesh_; }
     BVH* strokeBvh() const { return bvh_; }
 
+    // Smooth dabs set it: remesh() also dissolves hair-thin strands (see dissolvePass). Other brushes leave strands alone.
+    bool dissolveNeedles = false;
+    // A triangle is a needle when its height over its longest edge is under this fraction of the target edge length. (A fifth
+    // was tried for #244: it took a 4%-thick shell's rim apart, whose equator vertices have only thin triangles.)
+    static constexpr float kNeedleWidth = 0.05f;
+
     DyntopoStats stats;   // since the last reset
     double lastMs = 0.0;  // the last remesh's time
+
+    // Triangles around these vertices that lie against a neighbour across an edge (their normals more than 90 degrees
+    // apart): what SF_DYN_TRACE=1 counts before and after every operation, printing the ones that made a fold (#244).
+    size_t foldsAround(std::initializer_list<uint32_t> verts) const;
+    static bool trace();
+    // A triangle against its edge neighbours: its unit normal's dot with the mean of theirs under this (the split's bend
+    // check; #244: a bent midpoint where the end normals are off turned a new triangle against the surface, and the fan
+    // of slivers that grew from it knotted a fine stroke).
+    static constexpr float kFoldDot = 0.2f;
+    // Most triangles around one vertex that a split or a collapse may make (a regular surface has 6): past it, the operation waits.
+    static constexpr size_t kMaxValence = 16;
+    // Most triangles a collapse may join at one vertex: twice that, so two mid-valence neighbours (11 or 12 each) can merge into 18-20
+    // where a knot of them comes apart. Still a few dozen, not the thousands #244's hub walked every dab (head trajectories: max fan 15).
+    static constexpr size_t kMaxCollapseValence = 2 * kMaxValence;
+    // Sharp edges are kept: no curved midpoint at or beside one. A sharp edge is where a face is more than 40
+    // degrees off the vertex normal (a box edge is 45, an icosahedron's vertex 37). Off for Tendril: it pulls a thin round horn,
+    // whose few sides look like sharp edges and must be curved round.
+    bool keepSharp = true;
+    static constexpr float kSharpCos = 0.766f;
+    // Test-only hook: the names of guards to run without (split, needle, edge, valence, crease), so a test
+    // can measure each one's effect on its own (tests/test_dyn_fold_needle.cpp reads SF_DYN_GUARDS_OFF into it). Empty in the app.
+    static void disableGuardsForTests(std::string names);
+    static bool guardOff(const char* name);
 
 private:
     struct Edge {
@@ -171,14 +216,34 @@ private:
     void moveVertex(uint32_t from, uint32_t to);
     void moveTriangle(uint32_t from, uint32_t to);
     void compact();
+    // UV transfer (a no-op on a mesh without UVs): beginUvDab at a dab's start, saveUv before anything changes a triangle, transferUvs after the operations.
+    void labelCharts();
+    void beginUvDab();
+    void saveUv(uint32_t t);
+    void saveVertexUvs(uint32_t v);
+    void buildUvGrid();
+    void buildUvMask();
+    static uint64_t hashUvs(const Mesh& m);
+    bool uvFits(const glm::vec2* u) const; // a triangle with these UVs samples only texels the charts cover
+    void transferUvs();
+    struct UvHit {
+        uint32_t tri = 0, chart = 0;
+        glm::vec3 bary{0.0f};
+        bool tied = false; // another chart is about as close
+        float dist2 = 0.0f;
+    };
+    bool nearestUv(const glm::vec3& p, uint32_t chart, bool anyChart, float tie, UvHit& out) const;
     // Queries (from the triangle lists, which are always current).
     int edgeTriangles(uint32_t a, uint32_t b, uint32_t* out) const; // up to 4
     void ring(uint32_t v, std::vector<uint32_t>& out) const;
     bool locked(uint32_t v) const;
     bool planeVertex(uint32_t v) const;
+    // Every face around v (slivers aside) is within acos(cosine) of `normal`.
+    bool facesWithin(uint32_t v, const glm::vec3& normal, float cosine) const;
     bool featureEdge(uint32_t a, uint32_t b) const;
     int featureEdges(uint32_t v, uint32_t* other) const;
     bool boundaryVertex(uint32_t v) const;
+    int fanValence(uint32_t v, bool* boundary) const; // ring(v)'s size without building it (-1: a fan past 32 triangles)
     float len2(uint32_t a, uint32_t b) const;
     bool inside(uint32_t a, uint32_t b, bool mirrored = false) const;
     // An edge to remesh: under the brush, or under a mirror image of it with no image on the brush's side (an
@@ -189,6 +254,11 @@ private:
     uint32_t mirrorOf(size_t mirror, uint32_t v) const;
     void setMirror(size_t mirror, uint32_t v, uint32_t w);
     void matchMirrors(const std::vector<uint32_t>& verts);
+    static uint64_t gridKey(const glm::ivec3& cell);
+    size_t gridSlot(uint64_t key) const;
+    uint32_t nearestListed(const glm::vec3& p) const;
+    uint32_t resolveMirror(size_t mirror, uint32_t v) const;
+    void forgetMirror(size_t mirror, uint32_t v);
     void orbit(uint32_t a, uint32_t b, std::vector<std::pair<uint32_t, uint32_t>>& out) const;
     bool orbitSharesTriangle(const std::vector<std::pair<uint32_t, uint32_t>>& edges) const;
     // Operations.
@@ -197,7 +267,13 @@ private:
     uint32_t split(uint32_t a, uint32_t b);
     void collapsePass();
     bool collapseTarget(uint32_t a, uint32_t b, uint32_t& keep, uint32_t& drop, glm::vec3& p) const;
+    bool collapseKeepsTopology(uint32_t keep, uint32_t drop) const;
     bool canCollapse(uint32_t keep, uint32_t drop, const glm::vec3& p) const;
+    // Smooth only (dissolveNeedles): a vertex all of whose triangles are needles (a hair-thin strand) is merged onto a
+    // neighbour, a strand at a time from its end, until nothing of it is left.
+    void dissolvePass();
+    void cutNecks(); // (dissolvePass's first step: a neck thinned to nothing is cut and both ends are capped)
+    bool needleTriangle(uint32_t t) const;
     void collapse(uint32_t keep, uint32_t drop, const glm::vec3& p);
     void flipPass();
     bool flipGain(uint32_t a, uint32_t b, uint32_t& c, uint32_t& d) const;
@@ -226,12 +302,51 @@ private:
     std::vector<MirrorMap> mirrorMaps_;
     uint32_t mirrorStamp_ = 0;
     std::vector<uint64_t> gridKeys_; // matchMirrors' search grid
+    std::vector<uint32_t> lockStamp_; // flipPass: locked() per vertex, (epoch << 1) | locked
+    uint32_t lockEpoch_ = 0;
+    std::vector<uint32_t> matchSlot_; // matchMirrors: each listed vertex's place in its list (valid for the listed ones only)
     std::vector<uint32_t> gridHead_, gridNext_;
+    std::vector<glm::vec3> gridPos_; // matchMirrors: the listed vertices' positions, in list order
+    float gridCell_ = 1.0f;
+    size_t listed_ = 0;                  // matchMirrors: how many vertices it listed
+    std::vector<uint8_t> lazyMirror_;    // per mirror: pairs worked out on first use (resolveMirror)
     std::vector<uint32_t> seen_, regionVerts_; // gatherRegion: vertices listed this remesh (seen_ == mirrorStamp_)
     std::vector<float> capDist_;
     bool cut_ = false; // the current remesh's region was cut (limitRegion)
     float meshEdge_ = 0.0f; // the mesh's edge length under the brush (limitRegion)
     std::vector<uint8_t> deadV_, deadT_;
+    // The surface before this dab, for transferUvs: the triangles near the brush (3 corners each: position, UV,
+    // vertex), their chart (triangles joined along edges whose two ends have one UV on both sides), and a grid.
+    struct UvSnap {
+        std::vector<uint32_t> slot;                 // the triangle's slot
+        std::vector<glm::vec3> pos;                 // 3 per triangle
+        std::vector<glm::vec2> uv;                  // 3 per triangle
+        std::vector<glm::uvec3> ids;                // vertex ids
+        std::vector<uint32_t> chart;                // chart label (a representative triangle)
+        std::vector<uint8_t> usable;                // not degenerate
+        glm::vec3 lo{0.0f}, cell{1.0f};
+        glm::ivec3 dims{1};
+        std::vector<uint32_t> head, items;          // CSR grid: cell -> triangles
+        size_t count() const { return slot.size(); }
+    };
+    UvSnap snap_;
+    std::vector<uint32_t> uvCandidates_;
+    std::vector<int8_t> chartSign_; // per chart label: which way its UVs turn (+1 / -1)
+    std::vector<uint32_t> chartOf_; // per triangle slot: its chart (a representative triangle), while the Part has UVs
+    std::vector<uint32_t> triStamp_, triSaved_; // per slot: saved this dab (stamp) and where in snap_
+    uint32_t dabTriangles_ = 0;
+    static constexpr int kUvMask = 1024;
+    std::vector<uint8_t> uvMask_; // the texels the charts covered when the stroke began, and one round them
+    bool uvOn_ = false;
+    uint64_t uvHash_ = 0; // of the UVs and triangles the last stroke left (chartOf_ and uvMask_ describe them)
+    std::vector<uint32_t> snapStamp_, snapHead_, snapNext_; // per vertex: its corners in the snapshot (a list), valid when the stamp is this dab's
+    uint32_t dabStamp_ = 0, hitGen_ = 0;
+    struct VertexHit {
+        UvHit hit;
+        bool ok = false;
+    };
+    std::vector<uint32_t> hitStamp_; // transferUvs: a moved vertex's closest point, found once per dab
+    std::vector<VertexHit> hits_;
     std::vector<uint32_t> freeV_, freeT_;
     std::vector<uint32_t> changedV_, changedT_, regionTris_, slivers_;
     std::vector<uint32_t> mirrorTris_; // the triangles under the brush's mirror images (queryRegion)

@@ -37,6 +37,15 @@ canvas with the model moved to the left; drag its title bar or its edges to plac
 The view is drawn by the graphics card, so a million-triangle layout pans, zooms and moves as smoothly as a small
 one. Scroll to zoom (around the pointer); drag with the right or middle button to pan. The UDIM tile numbers are written in each tile's corner.
 
+## Unwrap all Parts
+
+With more than one Part in the scene, **Unwrap all Parts** (under **Unwrap**; the number is how many it will do)
+unwraps every Part that has no UVs, hidden ones too, each into its own layout, with the method chosen above. It
+runs in the background with **Cancel** under the view (cancelled, no UVs change), and one undo takes the whole lot
+back. Tick **Redo Parts with UVs** to unwrap the others again as well. That one undo works from the Part you were on and from
+the Parts it unwrapped; on a Part that already had UVs and was left alone, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes that
+Part's own last step. The Parts list puts a **UV** badge on the picture of each Part that has UVs.
+
 ## Selecting
 
 - Click to select (<kbd>Shift</kbd> adds, <kbd>Ctrl</kbd> removes); drag on an empty spot for a box. In Island mode
@@ -179,7 +188,7 @@ commands work on the whole Part.
 
 | Command | What it does |
 | --- | --- |
-| `uv_unwrap` | Unwrap: `method=isometric` (Least Stretch), `conformal`, `facegroups` (By Face Groups), `planar`, `unfold` or `auto`; `iterations=`, `selected=`, `tiles=`, `columns=`, `rows=`, `margin=`, `rotate=`, `density=`, `pack=false` (fit in place), `keep_texture=` |
+| `uv_unwrap` | Unwrap: `method=isometric` (Least Stretch), `conformal`, `facegroups` (By Face Groups), `planar`, `unfold` or `auto`; `iterations=`, `all_parts=` (every Part without UVs; `redo=` the others too), `selected=`, `tiles=`, `columns=`, `rows=`, `margin=`, `rotate=`, `density=`, `pack=false` (fit in place), `keep_texture=` |
 | `uv_pack` | Pack: `margin=` (texels), `columns=` and `rows=` (the UDIM grid, e.g. `columns=10 rows=2` for 1001-1020), `tiles=` (UDIM tiles, ten per row), `first_tile=`, `rotate=`, `equal_density=`, `density=` (texels per unit, as many tiles as needed), `resolution=`, `keep_texture=` |
 | `uv_seam` | Seams: `op=mark` / `clear` (the selection), `path from= to=` (shortest edge path between two vertices; `clear=true`), `facegroups`, `islands`, `angle angle=60`, `clear_all` |
 | `uv_select` | `op=all`, `none`, `invert`, `island face=`, `face face=`, `facegroup group=`, `rect u0= v0= u1= v1=`, `seams`, `mode`; `mode=vertex/edge/face/island`, `add=true` |

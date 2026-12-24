@@ -12,6 +12,7 @@
 // commands, read files or change other settings are refused when the take loads, and shots and expectations are
 // skipped (Demo::loadTake).
 #include "app/App.h"
+#include "core/BuildStamp.h"
 #include "app/BenchVideo.h"
 #include "app/Demo.h"
 #include "app/Theme.h"
@@ -25,10 +26,6 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
-
-#ifndef SF_GIT_COMMIT
-#define SF_GIT_COMMIT "unknown"
-#endif
 
 namespace sf {
 
@@ -132,7 +129,7 @@ void App::takeBeforeFrame() {
     if (t.stage == TakeState::Stage::Settle) {
         if (t.gpu.empty()) {
             if (libraryBrowser_.open()) libraryBrowser_.toggle(); // the canvas clear (it opens at start-up)
-            if (!t.vsync) SDL_GL_SetSwapInterval(0);
+            if (!t.vsync) SDL_GL_SetSwapInterval(0), benchSwapOff_ = true;
             t.gpu = reinterpret_cast<const char*>(gl::GetString(GL_RENDERER));
         }
         t.hud[0] = t.name + "  -  getting ready";
@@ -214,7 +211,7 @@ void App::takeBeforeSwap(int fbW, int fbH) {
     // The end: the video closed, the CSV written, a summary, and the app quits.
     t.stage = Stage::Done;
     strokeProbe_ = nullptr;
-    if (!t.vsync) SDL_GL_SetSwapInterval(1);
+    if (!t.vsync) SDL_GL_SetSwapInterval(App::presentInterval()), benchSwapOff_ = false;
     if (t.writer.running() && !t.writer.finish()) t.error += (t.error.empty() ? "" : "; ") + std::string("the video couldn't be written: ") + t.writer.error();
     {
         std::ofstream csv(std::filesystem::path(std::u8string(t.csvPath.begin(), t.csvPath.end())));
@@ -259,11 +256,11 @@ void App::drawTakeHud() {
     if (t.stage == TakeState::Stage::Done) return;
     // As proof mode's (burned into the video: it is part of the frame).
     const float sc = uiScale_;
-    const CanvasRect c = canvasRect();
+    const CanvasRect c = wholeCanvasRect();
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImFont* font = ImGui::GetFont();
     const float bigSize = ImGui::GetFontSize() * 1.35f, smallSize = ImGui::GetFontSize() * 1.05f;
-    const std::string brand = std::string("SculptForge ") + SCULPTFORGE_VERSION + " (" + SF_GIT_COMMIT + ")  -  benchmark take";
+    const std::string brand = std::string("SculptForge ") + SCULPTFORGE_VERSION + " (" + commitOrUnknown() + ")  -  benchmark take";
     const char* lines[] = {brand.c_str(), t.hud[0].c_str(), t.hud[1].c_str(), t.hud[2].c_str()};
     float w = 0, h = 0;
     for (int i = 0; i < 4; ++i) {

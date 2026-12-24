@@ -9,12 +9,15 @@
 #include "core/Micro.h"
 #include "core/FocusDetail.h"
 #include "core/Multires.h"
+#include "core/FaceGroups.h"
 #include "core/VertexPaint.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
 #include "core/Texture.h"
 #include "core/ThreadPool.h"
 #include "core/UploadOrder.h"
+
+#include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
 #include <bit>
@@ -320,7 +323,7 @@ using Clock = std::chrono::steady_clock;
 
 double msSince(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
 
-enum class Kind { Brush, Recipe, Move, Mask, Paint };
+enum class Kind { Brush, Recipe, Move, Mask, Paint, FaceGroup };
 
 struct BenchBrush {
     std::string name;
@@ -348,9 +351,17 @@ StrokeStats runStroke(Document& doc, const BenchBrush& b, int dabs, const BenchG
         if (r.pattern != BrushRecipe::Pattern::None && r.origin.pack.empty()) recipe = &r; // (the classic seven)
     if (!recipe && !recipes.empty()) recipe = &recipes.front();
     if (b.kind == Kind::Paint) m.ensureColors();
+    if (b.kind == Kind::FaceGroup) m.ensureFaceGroups(); // (the app does it with the first press)
     sc.beginStroke(m, b.name);
     sc.timings = {};
     Symmetry sym; // X on, as in the app
+    // SF_BENCH_LOCAL_TURN=DEGREES: Local symmetry about the mesh's centre, its axes turned that much about Y (a turned Part: the
+    // copies are general rotations, not axis flips). Unset = the default above (an A/B knob for bench.sh SHA_ENV).
+    if (const char* turn = std::getenv("SF_BENCH_LOCAL_TURN"); turn && *turn) {
+        sym.local = true;
+        sym.pivot = symmetryPivot(m);
+        sym.frame = glm::mat3_cast(glm::angleAxis(glm::radians(float(std::atof(turn))), glm::vec3(0, 1, 0)));
+    }
     // Dabs 0.15 radius apart (the app's spacing) along a line across the front of the sphere.
     const float step = 0.15f * b.radius;
     glm::vec3 last(0.0f);
@@ -382,6 +393,7 @@ StrokeStats runStroke(Document& doc, const BenchBrush& b, int dabs, const BenchG
             break;
         case Kind::Mask: sc.dabMask(m, doc.bvh, p, sym); break;
         case Kind::Paint: paintDab(sc, m, doc.bvh, p, glm::vec3(0.6f, 0.1f, 0.1f), sym); break;
+        case Kind::FaceGroup: faceGroupDab(sc, m, doc.bvh, p, 7, false, sym); break;
         }
         // What a partial upload of this dab sends (as the renderer finds it), then the upload itself.
         order.dirtyRuns(m, runs);
@@ -440,6 +452,10 @@ bool parseBenchArg(int argc, char** argv, int& i, BenchCommandLine& cl) {
         cl.options.projectRoundTrip = false;
     } else if (a == "--bench-dyntopo") {
         cl.options.dyntopo = true;
+        cl.options.projectRoundTrip = false;
+    } else if (a == "--bench-dyntopo-uvs") {
+        cl.options.dyntopo = true;
+        cl.options.dyntopoUvs = true;
         cl.options.projectRoundTrip = false;
     } else if (a == "--bench-micro") {
         cl.run = true;
@@ -522,11 +538,21 @@ std::string runDyntopoBenchmark(const BenchOptions& o, const BenchGpu* gpu) {
         doc.mesh.rebuildTopology();
         doc.bvh.build(doc.mesh);
         Mesh& m = doc.mesh;
+        if (o.dyntopoUvs) { // a painted Part: the upper and lower half are two UV islands (planar maps), with a 2K texture
+            m.uvs.resize(m.triangleCount() * 3);
+            for (size_t t = 0; t < m.triangleCount(); ++t) {
+                const glm::uvec3 tri = m.triangles[t];
+                const bool upper = m.positions[tri.x].y + m.positions[tri.y].y + m.positions[tri.z].y > 0.0f;
+                for (int c = 0; c < 3; ++c)
+                    m.uvs[t * 3 + size_t(c)] = glm::vec2(m.positions[tri[c]].x, m.positions[tri[c]].z) * 0.25f + glm::vec2(upper ? 0.25f : 0.75f, 0.5f);
+            }
+            m.texture = makeTexture(2048, 2048);
+        }
         const double nt = double(m.triangleCount()), nv = double(m.vertexCount());
         if (gpu && gpu->upload) gpu->upload(m);
         UploadOrder order;
         order.build(m);
-        md << "### " << millions(nt) << " triangles (" << millions(nv) << " vertices, no subdivision levels)\n\n";
+        md << "### " << millions(nt) << " triangles (" << millions(nv) << " vertices, no subdivision levels" << (o.dyntopoUvs ? ", UVs and a texture" : "") << ")\n\n";
         md << "| Stroke | remesh | kernel | normals | BVH | " << (gpu ? "GPU upload | " : "")
            << "**dab total** | triangles after | stroke end | undo | redo | undo step |\n";
         md << "|---|---:|---:|---:|---:|" << (gpu ? "---:|" : "") << "---:|---:|---:|---:|---:|---:|\n";
@@ -818,6 +844,7 @@ std::string runBenchmark(const BenchOptions& o, const BenchGpu* gpu) {
         {"Recipe (pattern)", Kind::Recipe},
         {"Mask", Kind::Mask},
         {"Paint", Kind::Paint},
+        {"Face Group", Kind::FaceGroup},
     };
 
     for (double sizeM : o.sizesMillions) {

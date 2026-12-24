@@ -223,7 +223,7 @@ TEST(spacemouse_tilt_only_turns_and_stirs_early) {
     CHECK(!spaceMouseStirred(a, s));
 }
 
-// lauterkunst (Discord #bug-reports, Space Explorer 046d:c627, Windows): after letting go of the cap the view kept
+// A member's report (Discord, Space Explorer 046d:c627, Windows): after letting go of the cap the view kept
 // moving at the last speed. A model that never sends its all-zero report leaves SDL showing the last push for ever.
 // Each "frame" below reads the axes as the app does (60 per second), through the report watch, into the view's move.
 namespace {
@@ -297,6 +297,45 @@ TEST(spacemouse_steady_hold_keeps_moving) {
     CHECK(off.frame(hold).panX > 0.0f);
 }
 
+// A cap pushed right to its stop: the pushed axis reads its maximum, the rest exact zeros, and nothing changes while the hand pushes.
+TEST(spacemouse_full_push_held_still_keeps_moving) {
+    for (float full : {1.0f, -1.0f}) {
+        Replay r;
+        r.frames(axes(full, 0, 0, 0, 0, 0), 5.0f);
+        CHECK(r.frame(axes(full, 0, 0, 0, 0, 0)).any());
+        CHECK(!r.watch.latched());
+        CHECK(r.watch.peek(axes(full, 0, 0, 0, 0, 0), true) == axes(full, 0, 0, 0, 0, 0));
+        // Eased off the stop and then left there without a report: let go, as anywhere else.
+        r.frames(axes(0.9f * full, 0, 0, 0, 0, 0), kSpaceMouseReportTimeout + 0.05f);
+        CHECK(!r.frame(axes(0.9f * full, 0, 0, 0, 0, 0)).any());
+    }
+}
+
+// Older models report the slide and the twist apart: a slide that was let go without a report stays gone when the cap is twisted.
+TEST(spacemouse_twist_does_not_bring_back_a_slide_that_was_let_go) {
+    Replay r;
+    r.frames(axes(0.6f, 0, 0, 0, 0, 0), kSpaceMouseReportTimeout + 0.1f);
+    CHECK(r.watch.latched());
+    for (int i = 0; i < 60; ++i) {
+        const SpaceMouseMotion m = r.frame(axes(0.6f, 0, 0, 0, 0, 0.3f + 0.002f * float(i % 5)));
+        CHECK(m.panX == 0.0f);
+        CHECK(m.spin != 0.0f);
+    }
+    CHECK(r.frame(axes(0.5f, 0, 0, 0, 0, 0.3f)).panX > 0.0f); // the slide reports again: it counts again
+}
+
+// One long hitch (a remesh) while the hand holds the cap: the same values before and after it are no release. Frames that stay
+// slow still find one.
+TEST(spacemouse_one_long_frame_is_no_release) {
+    const std::array<float, kSmAxes> hold = axes(0.5f, 0, 0, 0, 0, 0);
+    SpaceMouseReportWatch w;
+    w.update(hold, 1.0f / 60.0f, true);
+    CHECK(w.update(hold, 2.0f, true) == hold);
+    CHECK(!w.latched());
+    for (int i = 0; i < 4; ++i) w.update(hold, 0.5f, true);
+    CHECK(w.latched());
+}
+
 TEST(spacemouse_split_report_ids) {
     // Older models send the move on report 1 and the turn on report 2. SDL merges them into one axis set; the
     // reports arrive at different moments. One report's axes unchanged while the other's keep changing is a live cap.
@@ -321,8 +360,6 @@ TEST(spacemouse_split_report_ids) {
     CHECK(!r.watch.latched() && r.watch.peek(a, true) == a);
 }
 
-// The device log reads raw HID reports, but only from the interface with the cap's axes: never a keyboard, keypad, mouse,
-// consumer-control or vendor interface the same device (or a receiver) may also expose (reviewer security pass).
 TEST(spacemouse_log_opens_only_the_axes_interface) {
     CHECK(isSpaceMouseAxesInterface(0x01, 0x08));  // multi-axis controller: the SpaceMouse's own
     CHECK(isSpaceMouseAxesInterface(0x01, 0x04));  // joystick (older models, Logitech ids)

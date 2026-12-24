@@ -13,6 +13,7 @@
 // numbers live; the frames go, HUD included, to an MP4 (read back through pixel buffers, encoded by ffmpeg on
 // its own thread: BenchVideo.h), and a JSON result with the hardware and version is written at the end.
 #include "app/ProofMode.h"
+#include "core/BuildStamp.h"
 #include "app/NativeDialog.h"
 
 #include "core/Precision.h"
@@ -29,6 +30,7 @@
 #include "core/BrushAlpha.h"
 #include "core/HardwareProfile.h"
 #include "core/HardwareTier.h"
+#include "core/ThreadPool.h"
 #include "core/TierConfig.h"
 #include "core/MemoryGuard.h"
 #include "core/Primitives.h"
@@ -58,12 +60,9 @@
 #include <sys/utsname.h>
 #include <mach/mach.h>
 #else
+#include <sched.h>
 #include <sys/utsname.h>
 #include <unistd.h>
-#endif
-
-#ifndef SF_GIT_COMMIT
-#define SF_GIT_COMMIT "unknown"
 #endif
 
 namespace sf {
@@ -384,11 +383,22 @@ struct PhaseResult {
     float radiusPx = 0;
     int gizmo = 0; // a Gizmo drag (PhaseSpec::gizmo)
     double seconds = 0, pathPx = 0, releaseMs = 0; // releaseMs: lifting the pen (the dabs still queued, the undo step)
+    uint64_t faceUploads = 0, faceUploadsFrom = 0; // the per-triangle data's uploads during the phase (a stroke should send none)
     double releaseDoneMs = 0; // until the stroke has ended (predictive strokes: the solver thread's last dabs on screen)
+    std::vector<double> releaseFrames[7]; // the frames from pen-up to then: frame ms, then by part as split
+    // releaseDoneMs in two: its end work (the flush of the draft normals, the upload's packing, finishStrokeNow: work
+    // done, timed where it runs, not the dabs) and the rest, the stroke catching up with the pen (the dabs still to place:
+    // how long depends on where the stroke ends, a big brush's dabs costing 40-370 ms each on Lucy 28M, which made the
+    // 240 px release 0.55 or 0.95 s). The end work is the part to compare between builds.
+    double releaseCatchUpMs = -1, releaseEndMs = -1;
+    int finalizeCount = -1; // the stroke's finalize batches after the release (1 expected)
     float pathRadiusPx = 0; // the stroke path's size (strokePoint's R, fitted to the model)
     double pathLaps = 1.0;  // ... how often round it relative to the full-size path (ProofState::laps)
     bool pathUpright = false;
     size_t dabs = 0, dabsOffModel = 0, samples = 0; // dabsOffModel: dabs that found no surface (a path's stretch off the model)
+    // Screen distance from each placed dab to the one before it: a thinned backlog (App::strokeTo) leaves gaps of 2x, 4x
+    // the brush's spacing; a gap wider than the radius shows as separate dabs on a fast stroke.
+    std::vector<double> dabGapPx;
     std::vector<double> frameMs, lagMs, lagPx;
     // lagMs of the frames whose newest dab reached the surface: a dab off the model costs nothing, so the frames after
     // it are quick and their lag small; where they fall decided whether a heavy stroke's lag_ms p50 read 24 or 370 ms (#184)
@@ -761,7 +771,7 @@ void App::drawProofUi() {
     ImFont* font = ImGui::GetFont();
     const float bigSize = ImGui::GetFontSize() * 1.35f, smallSize = ImGui::GetFontSize() * 1.05f;
     const ImVec2 at(c.x + 14 * sc, c.y + 14 * sc);
-    const std::string brand = std::string("SculptForge ") + SCULPTFORGE_VERSION + " (" + SF_GIT_COMMIT + ")  -  proof mode";
+    const std::string brand = std::string("SculptForge ") + SCULPTFORGE_VERSION + " (" + commitOrUnknown() + ")  -  proof mode";
     const char* lines[] = {brand.c_str(), p.hudTitle.c_str(), p.hudLine2.c_str(), p.hudLine3.c_str()};
     float w = 0, h = 0;
     for (int i = 0; i < 4; ++i) {
@@ -820,6 +830,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
         SizeResult& r = p.results.back();
         r.phases.push_back({});
         r.phases.back().name = spec.name;
+        r.phases.back().faceUploadsFrom = renderer_.faceUploads(doc_.parts[size_t(doc_.activePart)].id);
         r.phases.back().radiusPx = spec.wholeView ? 0.5f * std::min(c.w, c.h) : spec.radiusPx;
         r.phases.back().gizmo = spec.gizmo;
         if (spec.radiusPx > 0) r.phases.back().brush = proofBrushName(spec.brush);
@@ -860,6 +871,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
         if (spec.radiusPx > 0) {
             brush_ = spec.brush;
             doc_.activeBrush = -1;
+            bool benchPaint = false, benchFaceGroup = false;
             // SF_BENCH_BRUSH=Flatten (a built-in brush) or =CrispFlatten (a custom or pack brush, spaces and case
             // ignored): the Clay phases sculpt with it instead, to measure one brush against another (BASE_ENV and
             // SHA_ENV in bench.sh).
@@ -870,7 +882,9 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                     return t;
                 };
                 BrushType t;
-                if (brushFromName(bb, t)) brush_ = t;
+                if (key(bb) == "paint") benchPaint = true; // (=Paint: the Paint brush; =FaceGroup: the Face group brush)
+                else if (key(bb) == "facegroup") benchFaceGroup = true;
+                else if (brushFromName(bb, t)) brush_ = t;
                 else
                     for (size_t i = 0; i < doc_.brushes.size(); ++i)
                         if (key(doc_.brushes[i].name) == key(bb)) doc_.activeBrush = int(i);
@@ -878,7 +892,15 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                     std::fprintf(stderr, "bench brush: %s\n", doc_.activeBrush >= 0 ? doc_.brushes[doc_.activeBrush].name.c_str()
                                                                                    : brushName(brush_));
             }
-            paintMode_ = false;
+            paintMode_ = benchPaint;
+            if (benchFaceGroup) {
+                setFaceGroupMode(true);
+                // The colours stay on, as the brush leaves them for a user; SF_BENCH_GROUPS_OFF=1 hides them (their shading is
+                // a cost of its own: that run measures the brush alone).
+                if (const char* off = std::getenv("SF_BENCH_GROUPS_OFF"); off && off[0] == '1') renderSettings_.showFaceGroups = false;
+            } else {
+                leaveFaceGroup();
+            }
             radiusPx_ = r.phases.back().radiusPx;
             strength_ = spec.strength;
             p.cx = c.x + c.w * 0.5f;
@@ -949,6 +971,13 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                     std::fprintf(stderr, "bench alpha: %s\n", ab);
                 benchStampFootprint_ = std::getenv("SF_BENCH_STAMP") != nullptr; // every dab as a stamp's (dabAt)
             }
+            // SF_BENCH_AUTOMASK=backface,cavity,topological: those auto-mask kinds on (Strength 100) for the stroke phases
+            // (core/AutoMask.h; bench.sh quick with SHA_ENV).
+            if (const char* am = std::getenv("SF_BENCH_AUTOMASK"); am && *am) {
+                const std::string kinds = am;
+                for (int k = 0; k < AutoMask::Count; ++k)
+                    if (kinds.find(autoMaskId(AutoMask::Kind(k))) != std::string::npos) autoMask_.channel[k] = {true, 1.0f, 1.0f};
+            }
             strokeProbe_ = &p.dabs;
             strokeHitProbe_ = &p.dabHits;
             onMouseDown(q.x, q.y, SDL_BUTTON_LEFT);
@@ -1011,7 +1040,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
         }
         if (p.sizeIndex == 0 && p.results.empty()) {
             if (libraryBrowser_.open()) libraryBrowser_.toggle(); // the canvas clear (it opens at start-up)
-            if (!p.vsync) SDL_GL_SetSwapInterval(0);
+            if (!p.vsync) SDL_GL_SetSwapInterval(0), benchSwapOff_ = true;
             p.gpu = std::string(reinterpret_cast<const char*>(gl::GetString(GL_RENDERER))) + ", OpenGL " +
                     reinterpret_cast<const char*>(gl::GetString(GL_VERSION));
             p.hardware = describeHardware();
@@ -1021,6 +1050,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
             p.hardware.set("gpu_name", std::string(reinterpret_cast<const char*>(gl::GetString(GL_RENDERER))));
             p.hardware.set("driver", std::string(reinterpret_cast<const char*>(gl::GetString(GL_VERSION))));
             p.hardware.set("hw_tier", std::string(hwTierName(currentTierConfig().hwTier)));
+            p.hardware.set("brush_threads", double(ThreadPool::shared().threads())); // (like-for-like comparisons: the tier sets it)
             int ww = 0, wh = 0;
             SDL_GetWindowSize(window_, &ww, &wh);
             Json win = Json::array();
@@ -1085,6 +1115,8 @@ void App::proofBeforeSwap(int fbW, int fbH) {
         r.triangles = m.micro ? microTriangleCount(m) : m.triangleCount(); // (a micro level: its micro triangles)
         r.vertices = m.vertexCount();
         doc_.setMesh(std::move(m), "Benchmark");
+        // SF_BENCH_GLASS=1 (bench.sh with SHA_ENV): the scene is one glass Part (core/PartGlass.h), to read what glass costs a frame.
+        if (const char* g = std::getenv("SF_BENCH_GLASS"); g && std::string(g) == "1") doc_.activePartInfo().glass = glassFromPreset(GlassPreset::Glass);
         r.buildSeconds = nowSeconds() - t0;
         p.buildStart = t0;
         r.vramFreeBeforeKb = vramBefore;
@@ -1111,6 +1143,13 @@ void App::proofBeforeSwap(int fbW, int fbH) {
             r.shadedSeconds = now - p.buildStart;
             r.loadedRamBytes = residentBytes();
         }
+        // SF_BENCH_BRUSH=FaceGroup: the groups' array and first upload are the brush pick's (prepareFaceGroups), not a stroke frame's.
+        if (const char* bb = std::getenv("SF_BENCH_BRUSH"); bb && *bb) {
+            std::string k = bb;
+            std::erase_if(k, [](char ch) { return ch == ' '; });
+            for (char& ch : k) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+            if (k == "facegroup") prepareFaceGroups();
+        }
         if (now - p.stageStart > 1.0 && !backgroundBusy() && !shading) beginPhase();
         break;
     }
@@ -1118,15 +1157,26 @@ void App::proofBeforeSwap(int fbW, int fbH) {
         const PhaseSpec& spec = p.phases[p.phaseIndex];
         PhaseResult& ph = p.results.back().phases.back();
         if (p.releasing) { // (frames while the last dabs land aren't the stroke's)
+            if (ph.releaseFrames[0].size() < 10000) { // (but where they went is the release's: release_frames)
+                ph.releaseFrames[0].push_back(frameMs);
+                for (int k = 0; k < 6; ++k) ph.releaseFrames[k + 1].push_back(frameSplitMs_[k]);
+            }
             if (doc_.sculptor.strokeActive()) break;
             p.releasing = false;
             ph.releaseDoneMs = (nowSeconds() - p.releaseAt) * 1000.0;
+            ph.faceUploads = renderer_.faceUploads(doc_.parts[size_t(doc_.activePart)].id) - ph.faceUploadsFrom;
+            ph.finalizeCount = strokeFinalizeCount_;
+            if (strokeEndWorkMs_ > 0.0) {
+                ph.releaseEndMs = std::min(strokeEndWorkMs_, ph.releaseDoneMs);
+                ph.releaseCatchUpMs = ph.releaseDoneMs - ph.releaseEndMs;
+            }
             ph.stroke = perf_.lastStroke;
             ph.strokeSyncMs = perf_.lastStrokeSyncMs;
             ph.strokeFrames = perf_.lastStrokeFrames;
             strokeProbe_ = nullptr;
             strokeHitProbe_ = nullptr;
             ph.dabs = p.dabs.size();
+            for (size_t i = 1; i < p.dabs.size(); ++i) ph.dabGapPx.push_back(double(glm::length(p.dabs[i] - p.dabs[i - 1])));
             ph.dabsOffModel = size_t(std::count(p.dabHits.begin(), p.dabHits.end(), uint8_t(0)));
             // SF_BENCH_DUMP=<prefix>: the positions after each stroke (<prefix>-<phase>.bin, raw floats), to compare
             // what two settings' strokes made (a result check beside the timings).
@@ -1158,7 +1208,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                 double f[MicroFocus::kParts] = {};
                 renderer_.takeFocusSplit(f);
                 ph.focusSplit[0].push_back(doc_.mesh.micro->focus->lastUpdateMs());
-                ph.pendingPromote.push_back(double(doc_.mesh.micro->focus->stats().lastPending));
+                ph.pendingPromote.push_back(double(doc_.mesh.micro->focus->lastPending()));
                 ph.pendingShade.push_back(double(renderer_.microPendingCoarse()));
                 for (int k = 0; k < MicroFocus::kParts; ++k) ph.focusSplit[k + 1].push_back(f[k]);
             }
@@ -1231,6 +1281,9 @@ void App::proofBeforeSwap(int fbW, int fbH) {
             pointerEventNs_ = 0;
             if (u >= 1.0) {
                 const double up = nowSeconds();
+#if defined(__linux__) && !defined(__ANDROID__)
+                if (std::getenv("SF_STROKE_LOG")) SDL_Log("bench: pen up at %.3f s (%s), main thread on cpu %d", double(SDL_GetTicksNS()) * 1e-9, spec.name, sched_getcpu());
+#endif
                 onMouseUp(); // places the dabs still waiting, ends the stroke (undo step, timeline)
                 ph.releaseMs = (nowSeconds() - up) * 1000.0;
                 p.pressed = false;
@@ -1284,7 +1337,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
         break;
     }
     case Stage::Finish: {
-        if (!p.vsync) SDL_GL_SetSwapInterval(1);
+        if (!p.vsync) SDL_GL_SetSwapInterval(App::presentInterval()), benchSwapOff_ = false;
         if (p.writer.running()) {
             if (!p.writer.finish()) p.error += (p.error.empty() ? "" : "; ") + std::string("the video couldn't be written: ") + p.writer.error();
         }
@@ -1292,7 +1345,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
         root.set("schema", "sculptforge-benchmark/1");
         Json app = Json::object();
         app.set("version", SCULPTFORGE_VERSION);
-        app.set("commit", SF_GIT_COMMIT);
+        app.set("commit", commitOrUnknown());
         root.set("sculptforge", app);
         root.set("date", isoDate());
         root.set("hardware", p.hardware);
@@ -1355,6 +1408,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                 if (!ph.brush.empty()) j.set("brush", ph.brush);
                 if (ph.radiusPx > 0) j.set("brush_radius_px", double(ph.radiusPx));
                 j.set("worst_stall_ms", std::round(worstStallMs(ph.frameMs, ph.releaseMs) * 10) / 10);
+                if (ph.radiusPx > 0) j.set("face_uploads", double(ph.faceUploads));
                 j.set("seconds", std::round(ph.seconds * 100) / 100);
                 j.set("frames", double(ph.frameMs.size()));
                 if (ph.catchUpSeconds > 0) j.set("catch_up_s", std::round(ph.catchUpSeconds * 100) / 100);
@@ -1384,6 +1438,18 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                     const char* names[6] = {"events", "sculpt", "ui", "upload", "draw", "swap_wait"};
                     for (int k = 0; k < 6; ++k) split.set(names[k], percentilesJson(percentiles(ph.split[k])));
                     j.set("frame_split_ms", split);
+                    if (!ph.releaseFrames[0].empty()) { // pen-up to release done: each frame's ms, and the parts' sums
+                        Json rf = Json::object(), each = Json::array();
+                        for (double ms : ph.releaseFrames[0]) each.push(std::round(ms * 10) / 10);
+                        rf.set("frames", double(ph.releaseFrames[0].size()));
+                        rf.set("frame_ms", each);
+                        for (int k = 0; k < 6; ++k) {
+                            double sum = 0;
+                            for (double ms : ph.releaseFrames[k + 1]) sum += ms;
+                            rf.set(std::string(names[k]) + "_sum_ms", std::round(sum * 10) / 10);
+                        }
+                        j.set("release_frames", rf);
+                    }
                     if (!ph.focusSplit[0].empty()) { // (Focus Detail: where "upload" went)
                         Json fs = Json::object();
                         const char* fnames[7] = {"promote", "coarse", "records", "shade_coarse", "pages", "shade_pages", "sync_all"};
@@ -1421,6 +1487,15 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                     if (!ph.lagOnModelPx.empty()) j.set("lag_on_model_px", percentilesJson(percentiles(ph.lagOnModelPx)));
                     j.set("dabs", double(ph.dabs));
                     j.set("dabs_off_model", double(ph.dabsOffModel));
+                    if (!ph.dabGapPx.empty()) {
+                        const double target = double(dabSpacingPx(float(ph.radiusPx), 0.15f));
+                        j.set("dab_spacing_px", std::round(target * 100) / 100);
+                        j.set("dab_gap_px", percentilesJson(percentiles(ph.dabGapPx)));
+                        j.set("dab_gaps_over_1_5x", double(std::count_if(ph.dabGapPx.begin(), ph.dabGapPx.end(),
+                                                                         [&](double g) { return g > 1.5 * target; })));
+                        j.set("dab_gaps_over_radius", double(std::count_if(ph.dabGapPx.begin(), ph.dabGapPx.end(),
+                                                                           [&](double g) { return g > double(ph.radiusPx); })));
+                    }
                     j.set("path_radius_px", std::round(double(ph.pathRadiusPx)));
                     j.set("path_laps", std::round(ph.pathLaps * 100) / 100);
                     if (ph.pathUpright) j.set("path_upright", true);
@@ -1428,6 +1503,11 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                     j.set("path_px", std::round(ph.pathPx));
                     j.set("release_ms", std::round(ph.releaseMs * 10) / 10);
                     j.set("release_done_ms", std::round(ph.releaseDoneMs * 10) / 10);
+                    if (ph.releaseEndMs >= 0) {
+                        j.set("release_catchup_ms", std::round(ph.releaseCatchUpMs * 10) / 10);
+                        j.set("release_end_ms", std::round(ph.releaseEndMs * 10) / 10);
+                        j.set("finalize_count", double(ph.finalizeCount));
+                    }
                     if (ph.stroke.dabs > 0) { // where the stroke's time went, beside frame_split_ms (which is the main thread's)
                         Json t = Json::object();
                         t.set("kernel", std::round(ph.stroke.kernelMs * 10) / 10);
@@ -1446,6 +1526,11 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                     j.set("pointer_samples", double(ph.samples));
                     j.set("release_ms", std::round(ph.releaseMs * 10) / 10);
                     j.set("release_done_ms", std::round(ph.releaseDoneMs * 10) / 10);
+                    if (ph.releaseEndMs >= 0) {
+                        j.set("release_catchup_ms", std::round(ph.releaseCatchUpMs * 10) / 10);
+                        j.set("release_end_ms", std::round(ph.releaseEndMs * 10) / 10);
+                        j.set("finalize_count", double(ph.finalizeCount));
+                    }
                 }
                 phases.push(j);
             }
@@ -1463,7 +1548,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
             if (!f) p.error += (p.error.empty() ? "" : "; ") + ("couldn't write " + p.jsonPath);
         }
         // A summary on the terminal too.
-        std::printf("SculptForge %s (%s) proof mode%s%s on %s | %s\n", SCULPTFORGE_VERSION, SF_GIT_COMMIT,
+        std::printf("SculptForge %s (%s) proof mode%s%s on %s | %s\n", SCULPTFORGE_VERSION, commitOrUnknown(),
                     p.scene.empty() ? "" : ", scene ", p.scene.c_str(), root["hardware"]["cpu"].asString().c_str(), p.gpu.c_str());
         for (const SizeResult& r : p.results) {
             if (!r.skipped.empty()) {

@@ -95,6 +95,8 @@ bool App::kelvinNextStep(KelvinletStep& step) {
     step.viewDir = partCamera().forward();
     step.axis = -partCamera().forward();
     step.frontFacesOnly = frontFacesOnly_;
+    step.connectedOnly = uiPrefs_.connectedOnly;
+    step.surfaceDistance = uiPrefs_.surfaceDistance;
     const float share = doc_.sculptor.kelvinletOverBudget() ? 0.5f : 1.0f;
     if (strokeBrush_ == BrushType::KelvinGrab) {
         glm::vec3 delta = kelvinTarget_ - grabLast_;
@@ -143,7 +145,7 @@ bool App::kelvinPump() {
     s.view.hitProbe = nullptr;
     s.view.settings = dabSettings();
     s.uploadId = doc_.meshKey(doc_.activePart);
-    renderer_.setPersistentUpload(uiPrefs_.fastUpload);
+    renderer_.setPersistentUpload(fastUploadOn());
     renderer_.bindStrokeUpload(s.uploadId, s.upload);
     s.prepare = &displayedMesh() == &doc_.mesh;
     renderer_.setDraftNormals(doc_.sculptor.draftActive() ? s.uploadId : 0);
@@ -162,6 +164,8 @@ void App::kelvinAdvance() {
     step.viewDir = partCamera().forward();
     step.axis = -partCamera().forward();
     step.frontFacesOnly = frontFacesOnly_;
+    step.connectedOnly = uiPrefs_.connectedOnly;
+    step.surfaceDistance = uiPrefs_.surfaceDistance;
     static const bool log = std::getenv("SF_KELVIN_LOG") != nullptr;
     const SculptTimings before = doc_.sculptor.timings;
     // Over budget last time (the vertices a move touched): smaller pieces per frame.
@@ -417,7 +421,7 @@ void App::drawCaptureOverlay() {
 void App::drawCaptureWindow() {
     const float s = uiScale_;
     ImGui::SetNextWindowSize(ImVec2(340.0f * s, 0.0f), ImGuiCond_Appearing);
-    const CanvasRect cr = canvasRect();
+    const CanvasRect cr = wholeCanvasRect();
     ImGui::SetNextWindowPos(ImVec2(cr.x + cr.w - 360.0f * s, cr.y + 60.0f * s), ImGuiCond_Appearing);
     if (!ImGui::Begin(tr("Capture from view##capture"), &capture_.open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();

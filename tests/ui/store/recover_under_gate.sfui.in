@@ -1,0 +1,42 @@
+# A members-only store build whose gate is closed when a start finds a crash's autosave (cto 12-13): the Welcome back card
+# stands in front of the gate (the gate's pop-up used to close it at once), "Later" keeps the autosave, "Restore my work"
+# loads it for Save As and Export, and subscribing brings the card back. Every button by finger.
+# Billing builds only (CMakeLists.txt: SCULPTFORGE_STORE_BILLING; the desktop stand-in store).
+# (CMake fills in what opens the gate and what ends it: a membership, or the app trial with SCULPTFORGE_STORE_OWN.)
+run new_sphere subdivisions=3
+env SF_STORE_FAKE_GATE 1
+wait 1.0
+expect_value store_screen == 1
+crashed
+expect_value recovery_card_open == 1
+expect_value recovery_card_outside_px == 0
+expect_text Restore my work
+expect_text Later
+expect_no_text Start fresh
+expect_value autosave_file == 1
+shot card-under-gate
+# Later: the card goes, the gate is there with a way back to it, the autosave is untouched.
+touch_tap "Later##recovery"
+wait 0.5
+expect_value recovery_card_open == 0
+expect_value store_screen == 1
+expect_value autosave_file == 1
+shot gate-after-later
+touch_tap "Your last autosave##store.recover"
+wait 0.6
+expect_value recovery_card_open == 1
+# Restore: the work is loaded as unsaved, still behind the gate, with Save As and Export at hand.
+touch_tap "Restore my work##recovery"
+wait 1.0
+expect_value recovery_card_open == 0
+expect_value dirty == 1
+expect_value triangles > 1000
+expect_value autosave_file == 1
+expect_text Save As...
+expect_text Export OBJ...
+shot restored-under-gate
+# Subscribing opens the gate.
+touch_tap "@SF_GATE_START@"
+wait 1.2
+expect_value store_screen == 0
+expect_value autosave_file == 1

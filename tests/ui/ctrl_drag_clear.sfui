@@ -1,0 +1,139 @@
+# A Ctrl+drag that covers none of the model clears the mask in every key style: the Blender keys zoomed or unmasked
+# instead (a member, 0.16.22), and with Start strokes off the model on, a Mask Pen drag that never reached it did nothing.
+# (U below 0 is left of the model's on-screen bounds: the background.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+camera 0 0
+key f
+zoom 0.56
+
+# --- Blender keys: Mask Pen, Rectangle and Lasso, without and with the Mask brush (M). One undo step, and it says so. ---
+input_style blender
+action mask.pen
+run mask_invert
+remember masked all
+hold ctrl
+drag_path -0.18 0.2 -0.06 0.35
+hold none
+wait 0.3
+expect_value masked == 0
+expect_status "Mask cleared"
+key ctrl+z
+expect_value masked == $all
+
+action mask.rect
+hold ctrl
+drag_path -0.18 0.2 -0.06 0.35
+hold none
+wait 0.3
+expect_value masked == 0
+key ctrl+z
+
+action mask.lasso
+hold ctrl
+drag_path -0.18 0.2 -0.06 0.2 -0.06 0.35 -0.18 0.35
+hold none
+wait 0.3
+expect_value masked == 0
+key ctrl+z
+
+key m
+expect_value mask_brush == 1
+hold ctrl
+drag_path -0.18 0.2 -0.06 0.2 -0.06 0.35 -0.18 0.35
+hold none
+wait 0.3
+expect_value masked == 0
+key ctrl+z
+action mask.pen
+hold ctrl
+drag_path -0.18 0.2 -0.06 0.35
+hold none
+wait 0.3
+expect_value masked == 0
+key ctrl+z
+expect_value masked == $all
+# With the Mask brush a Ctrl+rectangle over the model unmasks what it covers, as its Ctrl+stroke does.
+hold ctrl
+drag_path -0.18 0.2 0.5 0.5
+hold none
+wait 0.3
+expect_value masked < $all
+expect_value masked > 0
+key ctrl+z
+# The same with Ctrl let go before the button: it still unmasks, and a shape over nothing still clears.
+action mask.rect
+hold ctrl
+drag_path -0.18 0.2 0.5 0.5 keep
+hold none
+release
+wait 0.3
+expect_value masked < $all
+expect_value masked > 0
+key ctrl+z
+hold ctrl
+drag_path -0.18 0.2 -0.06 0.35 keep
+hold none
+release
+wait 0.3
+expect_value masked == 0
+key ctrl+z
+action mask.pen
+key m
+# Without it, Ctrl+click beside the model inverts, as the background gestures say.
+hold ctrl
+drag_path -0.18 0.2 -0.1795 0.2
+hold none
+wait 0.3
+expect_value masked == 0
+
+# Nothing masked: Ctrl+drag beside the model still zooms.
+remember camera_distance d0
+hold ctrl
+drag_path -0.18 0.4 -0.18 0.2
+hold none
+wait 0.3
+expect_value camera_distance != $d0
+expect_value masked == 0
+camera 0 0
+key home
+zoom 0.56
+
+# --- Start strokes off the model: a Mask Pen drag that never reaches the model clears too. ---
+action input.toggle_air_strokes
+expect_value air_strokes == 1
+run mask_invert
+hold ctrl
+drag_path -0.18 0.2 -0.06 0.35
+hold none
+wait 0.3
+expect_value masked == 0
+input_style sculptforge
+run mask_invert
+hold ctrl
+drag_path -0.18 0.2 -0.06 0.35
+hold none
+wait 0.3
+expect_value masked == 0
+expect_status "Mask cleared"
+key ctrl+z
+expect_value masked == $all
+# (Ctrl+Alt unmasks what a shape covers and so never clears.)
+hold ctrl+alt
+drag_path -0.18 0.2 -0.06 0.35
+hold none
+wait 0.3
+expect_value masked == $all
+input_style classic
+hold ctrl
+drag_path -0.18 0.2 -0.06 0.35
+hold none
+wait 0.3
+expect_value masked == 0
+# The pen, the same way.
+run mask_invert
+hold ctrl
+pen_drag 0.14 0.3 0.22 0.45
+hold none
+wait 0.3
+expect_value masked == 0

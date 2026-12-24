@@ -18,10 +18,15 @@
 #                                           while CMD runs here (e.g. '~/Work/.sf/pc.sh .', T1), and when both pass main
 #                                           fast-forwards to exactly that commit. CI's run on main then reuses the
 #                                           staging result (ci.yml, job Changes) instead of building it all again.
+#                                           When the commit's TREE is the tree of a green full T0 (t0.yml), staging's CI skips
+#                                           its Linux x86_64 test shards and the output says "T0: reused T0 <run> for tree ...".
 #                                           The release packages (packages.yml) are built on the push to staging,
-#                                           beside CI; main's Packages run reuses them, and a release batch that
+#                                           beside CI (a push to main builds none), and a release batch that
 #                                           carries the bump (scripts/release.sh X.Y.Z --stage) gets the packages
 #                                           the release promotes (only a push's run counts: tools/release/staged_run.py).
+#   scripts/merge-queue.sh staging --hotfix [--with CMD] [REF]   a hotfix (scripts/release.sh X.Y.Z --stage --hotfix): REF is a
+#                                           branch of the last tag, not of main. Same staging push, full CI and Packages;
+#                                           main is never touched (no origin/main ancestry, no hold-main, no main push).
 #
 # run, batch mode (the default): main plus every queued PR merged in queue order on a branch queue/batch-<time>
 # (a PR that conflicts, or whose own checks are red, is dropped with a comment and the "queue-failed" label), the
@@ -77,11 +82,52 @@ wait_ci() { # wait_ci <branch>: dispatches the full CI on the branch, waits, ret
     done
     [ -n "$id" ] || die "no CI run started for $branch"
     echo "   CI: https://github.com/$REPO/actions/runs/$id" >&2
-    gh run watch "$id" -R "$REPO" --exit-status --interval 30 >/dev/null 2>&1 && { echo success; return; }
+    ci_finished "$id" || { echo unknown; return; }
+    t0_reuse_note "$id"
+    [ "$CI_CONCLUSION" = success ] && { echo success; return; }
     # scripts/release.sh --stage exports infra_retry: a setup-step or test-step failure gets one rerun of its failed jobs (logged;
     # a test that passes on it goes to flaky.md). Otherwise, or red again: failure.
-    if declare -F infra_retry >/dev/null && infra_retry "$id" &&
-        [ "$(gh run view "$id" -R "$REPO" --json conclusion -q .conclusion 2>/dev/null)" = success ]; then echo success; else echo failure; fi
+    if declare -F infra_retry >/dev/null && infra_retry "$id"; then
+        ci_finished "$id" || { echo unknown; return; }
+        [ "$CI_CONCLUSION" = success ] && { echo success; return; }
+    fi
+    echo failure
+}
+
+# t0_reuse_note <run>: the stage output says what the run did about T0 (ci.yml step t0, tools/ci/t0_reuse.py): "reused T0 <run id> for
+# tree <hash>: shards Linux x86_64 (1/2), ... skipped", or why nothing was reused. Read from the notice annotation of the run's
+# Changes job (two API reads); nothing printed when it can't be read: the run's own result is what counts.
+t0_reuse_note() {
+    local jid msg
+    jid=$(gh run view "$1" -R "$REPO" --json jobs -q '[.jobs[] | select(.name == "Changes")][0].databaseId // empty' 2>/dev/null) || return 0
+    [ -n "$jid" ] || return 0
+    msg=$(gh api "repos/$REPO/check-runs/$jid/annotations" -q '.[].message' 2>/dev/null | grep -E '^(reused T0|no T0 reused)' | head -1) || true
+    [ -z "$msg" ] || echo "   T0: $msg" >&2
+}
+
+# ci_finished <run>: waits until the run has FINISHED and sets CI_CONCLUSION from `gh run view --json status,conclusion`. A watch
+# that errors (HTTP 502, a dropped connection) says nothing about the run, so it is retried: only a finished run's conclusion is
+# judged (0.14.1: a `gh run watch` error read as red while the run was still building, and every job later passed). Returns 1, with
+# nothing judged, when the run's state can't be read SF_CI_ERR_MAX (default 120) polls in a row (about an hour).
+ci_finished() {
+    local id=$1 st errs=0 waiter=${SF_GH_WAIT:-$HOME/Work/.sf/gh-wait.sh}
+    CI_CONCLUSION=""
+    while :; do
+        # gh-wait.sh reads the shared cache (the API budget); without it, gh run watch. Neither's exit status is used.
+        if [ -x "$waiter" ]; then "$waiter" "$id" "$REPO" >/dev/null 2>&1 || true
+        else gh run watch "$id" -R "$REPO" --interval 30 >/dev/null 2>&1 || true; fi
+        st=$(gh run view "$id" -R "$REPO" --json status,conclusion -q '"\(.status) \(.conclusion // "")"' 2>/dev/null) || st=""
+        case "$st" in
+            "completed "?*) CI_CONCLUSION=${st#completed }; return 0 ;;
+            "completed"*|"") errs=$((errs + 1)) ;; # unreadable, or finished without a conclusion yet
+            *) errs=0 ;;                           # queued / in_progress: still going
+        esac
+        if [ "$errs" -ge "${SF_CI_ERR_MAX:-120}" ]; then
+            echo "   CI run $id: its state could not be read $errs times in a row (gh errors); not judged red. Check https://github.com/$REPO/actions/runs/$id" >&2
+            return 1
+        fi
+        sleep "${SF_CI_POLL_SLEEP:-30}"
+    done
 }
 
 run_serial() {
@@ -108,8 +154,14 @@ run_serial() {
     done
 }
 
+BATCH_WT=""
+batch_cleanup() { # the batch's temporary worktree never outlives the script (die, set -e, a signal)
+    [ -z "$BATCH_WT" ] || git worktree remove --force "$BATCH_WT" >/dev/null 2>&1 || true
+    BATCH_WT=""
+}
+
 run_batch() {
-    local prs=() merged=() pr head base branch
+    local prs=() merged=() pr head sha oid base branch ci
     mapfile -t prs < <(queued)
     [ ${#prs[@]} -gt 0 ] || { echo "queue is empty"; return 0; }
     git fetch -q origin main
@@ -118,15 +170,27 @@ run_batch() {
     say "batch $branch on main ${base:0:7}: ${prs[*]}"
     local wt
     wt=$(mktemp -d)
+    BATCH_WT=$wt
+    trap batch_cleanup EXIT
     git worktree add -q --detach "$wt" "$base"
     for pr in "${prs[@]}"; do
         if ! checks_green "$pr"; then
             drop "$pr" "Its own checks are not green."
             continue
         fi
-        head=$(gh pr view "$pr" -R "$REPO" --json headRefName -q .headRefName)
-        git fetch -q origin "$head"
-        if git -C "$wt" merge -q --no-ff --no-edit -m "Merge $head (#$pr)" FETCH_HEAD >/dev/null 2>&1; then
+        # The commit the checks ran on, and the commit we merge, must be one: fetch the PR's own ref (a fork's branch name isn't on
+        # origin) and resolve it HERE: FETCH_HEAD is per worktree, so the batch worktree below has none (12-01: nothing merged).
+        head="" oid=""
+        read -r head oid < <(gh pr view "$pr" -R "$REPO" --json headRefName,headRefOid -q '"\(.headRefName) \(.headRefOid)"') || true
+        if [ -z "$oid" ] || ! git fetch -q origin "refs/pull/$pr/head" || ! sha=$(git rev-parse -q --verify FETCH_HEAD^{commit}); then
+            drop "$pr" "Its head could not be fetched."
+            continue
+        fi
+        if [ "$sha" != "$oid" ]; then
+            drop "$pr" "Its head moved after its checks ran."
+            continue
+        fi
+        if git -C "$wt" merge -q --no-ff --no-edit -m "Merge $head (#$pr)" "$sha" >/dev/null 2>&1; then
             if out=$(cd "$wt" && python3 tools/ci/no_revert.py "$base..HEAD"); then
                 merged+=("$pr")
             else
@@ -135,17 +199,19 @@ run_batch() {
                 drop "$pr" "It throws away changes from main (tools/ci/no_revert.py): $(echo "$out" | head -3 | tr '\n' ' ')"
             fi
         else
-            git -C "$wt" merge --abort
+            if git -C "$wt" rev-parse -q --verify MERGE_HEAD >/dev/null; then git -C "$wt" merge --abort || git -C "$wt" reset -q --hard HEAD; fi
             drop "$pr" "It conflicts with main or with a PR ahead of it in the queue."
         fi
     done
     if [ ${#merged[@]} -eq 0 ]; then
-        git worktree remove --force "$wt"
+        batch_cleanup
         return 0
     fi
     git -C "$wt" push -q origin "HEAD:refs/heads/$branch"
-    git worktree remove --force "$wt"
-    if [ "$(wait_ci "$branch")" != success ]; then
+    batch_cleanup
+    ci=$(wait_ci "$branch")
+    [ "$ci" != unknown ] || die "CI on $branch: the run's state could not be read (gh errors, above); it is not red. The branch stays: look at the run, then run again"
+    if [ "$ci" != success ]; then
         git push -q origin --delete "$branch"
         say "batch red: landing one at a time to find the PR that broke it"
         run_serial
@@ -166,19 +232,50 @@ run_batch() {
     done
 }
 
-land_staging() { # land_staging [--with CMD] [REF]
-    local with="" ref sha pid="" ci t0 local_rc=0
+# hold-main (~/Work/.sf/hold-main, SF_HOLD_MAIN in tests): sitepush.sh and queue-merge.sh don't move main while it exists. A staging
+# landing takes it for its CI window and lifts it on any exit (retro 40, 11-30: two site pushes moved main while land/1130a and
+# land/1130b ran their CI, and each refused "main moved", a full CI rerun). A hold already there (release.sh --stage, a hand-set
+# one) is left exactly as it is; only our own, still ours when we leave, is lifted.
+HOLD_MAIN=${SF_HOLD_MAIN:-$HOME/Work/.sf/hold-main}
+HOLD_OURS=""
+hold_main_take() { # hold_main_take <sha>
+    [ -d "$(dirname "$HOLD_MAIN")" ] || return 0
+    (set -C; printf 'who: merge-queue.sh staging %s (pid %s)\nwhy: staging CI runs; main must not move until it lands\nsince: %s\n' \
+        "${1:0:8}" "$$" "$(date '+%F %H:%M')" > "$HOLD_MAIN") 2>/dev/null || { echo "   hold-main: already set ($(head -1 "$HOLD_MAIN" 2>/dev/null)); left as it is"; return 0; }
+    HOLD_OURS="who: merge-queue.sh staging ${1:0:8} (pid $$)"
+    trap hold_main_lift EXIT
+    echo "   hold-main: taken for the CI window (lifted when this landing ends)"
+}
+hold_main_lift() {
+    [ -n "$HOLD_OURS" ] && [ "$(head -1 "$HOLD_MAIN" 2>/dev/null)" = "$HOLD_OURS" ] && rm -f "$HOLD_MAIN"
+    HOLD_OURS=""
+}
+
+land_staging() { # land_staging [--hotfix] [--with CMD] [REF]
+    local with="" ref sha pid="" ci t0 local_rc=0 hotfix=""
+    if [ "${1:-}" = --hotfix ]; then hotfix=1; shift; fi
     if [ "${1:-}" = --with ]; then with=$2; shift 2; fi
     ref=${1:-HEAD}
     sha=$(git rev-parse "$ref^{commit}") || die "no commit $ref"
     git fetch -q origin main
-    git merge-base --is-ancestor origin/main "$sha" ||
-        die "$ref does not contain origin/main: merge origin/main into it first (main must fast-forward to the tested commit)"
-    [ "$sha" != "$(git rev-parse origin/main)" ] || { echo "main is already at ${sha:0:8}"; return 0; }
-    python3 tools/ci/no_revert.py "origin/main..$sha" ||
-        die "a merge in the batch throws away changes from the other side (above): redo it keeping both, or SF_ALLOW_REVERT=<commit> for a deliberate revert"
+    if [ -z "$hotfix" ]; then
+        git merge-base --is-ancestor origin/main "$sha" ||
+            die "$ref does not contain origin/main: merge origin/main into it first (main must fast-forward to the tested commit)"
+        [ "$sha" != "$(git rev-parse origin/main)" ] || { echo "main is already at ${sha:0:8}"; return 0; }
+        python3 tools/ci/no_revert.py "origin/main..$sha" ||
+            die "a merge in the batch throws away changes from the other side (above): redo it keeping both, or SF_ALLOW_REVERT=<commit> for a deliberate revert"
+        hold_main_take "$sha"
+    else # a hotfix head is a branch of the last tag: it is never a descendant of main and never lands there from here
+        ! git merge-base --is-ancestor "$sha" origin/main || die "$ref is on main already: nothing to stage as a hotfix"
+    fi
     t0=$(date +%s)
     say "staging ${sha:0:8} ($(git log -1 --format=%s "$sha" | cut -c1-60)) on main $(git rev-parse --short origin/main)"
+    # release.sh --stage exports before_staging_push: input's go is used up here, after every check that can still stop the push.
+    if declare -F before_staging_push >/dev/null; then
+        before_staging_push "$sha" || die "nothing was pushed: ${sha:0:8} has no go from input, or it could not be written down (above)"
+        # Not for what runs from here on: a suite in --with tests this script, and would ask the real go folder about its made-up commits.
+        unset -f before_staging_push go_use go_unused go_last go_refuse; unset BATCH_GO
+    fi
     git push -q --force origin "$sha:refs/heads/staging"
     git fetch -q origin staging
     # The push itself starts Packages on staging (packages.yml on: push). Not waited for: a red Packages run doesn't
@@ -193,8 +290,13 @@ land_staging() { # land_staging [--with CMD] [REF]
     # full CI passed (tools/release/paperwork_only.py): the same answer, not another 20 minutes of it.
     if [ -n "${SF_STAGE_CI_REUSED:-}" ]; then ci=success; echo "   CI: reused from ${SF_STAGE_CI_REUSED%% *} (run ${SF_STAGE_CI_REUSED##* }; paperwork only)"; else ci=$(wait_ci staging); fi
     if [ -n "$pid" ]; then wait "$pid" || local_rc=$?; tail -5 "/tmp/merge-queue-with-${sha:0:8}.log" | sed 's/^/   /'; fi
+    [ "$ci" != unknown ] || die "CI on staging: the run's state could not be read (gh errors, above); it is not red. Look at the run, then run again"
     echo "   CI on staging: $ci; local: $([ $local_rc = 0 ] && echo ok || echo "failed ($local_rc)"); $(( $(date +%s) - t0 )) s"
     [ "$ci" = success ] && [ $local_rc = 0 ] || die "staging is red: main stays at $(git rev-parse --short origin/main); fix the batch and run again"
+    if [ -n "$hotfix" ]; then
+        say "hotfix ${sha:0:8} is green on staging; main stays at $(git rev-parse --short origin/main) (the promote merges it, release.sh --hotfix)"
+        return 0
+    fi
     # A release being promoted on this machine (scripts/release.sh X.Y.Z --yes) holds main until it is done: wait
     # (up to SF_PROMOTE_WAIT_MIN, default 180), then land this batch on top of it.
     local lock waited=0 holder pid start ver
@@ -232,6 +334,7 @@ land_staging() { # land_staging [--with CMD] [REF]
         die "main moved while staging ran ($(git rev-parse --short origin/main)): merge it in and run again"
     git push -q origin "$sha:refs/heads/main" # a fast-forward: exactly the tree CI passed
     say "main is now ${sha:0:8}"
+    hold_main_lift
 }
 
 case ${1:-} in

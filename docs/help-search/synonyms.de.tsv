@@ -1,0 +1,151 @@
+# Help search: what a first-time sculptor types, and where it leads (read by src/core/HelpSearch.h).
+# Columns (TAB): phrases separated by " | "  <TAB>  targets separated by spaces (action:ID or guide:FILE#anchor).
+# Every word of a phrase has to be in what they type; "smooth" also matches "smoother". Plain words only: never another
+# program's feature names (docs/legal/trademarks.md). The first target of a row is its best answer.
+@stop	der die das den dem des ein eine einen einem einer ich mich mir mein meine meinen meinem meiner du sie es wir uns wie wo was bitte kann möchte will soll muss ist sind bin habe hat haben wird werden zu zum zur in im auf an mit von für und oder aber mal
+# --- Undo, save, files ---
+rückgängig | zurück | schritt zurück | wieder rückgängig | fehler gemacht | ups | falsch gemacht | letzter schritt weg | abbrechen	action:edit.undo guide:sculpting.md#your-first-stroke
+wiederherstellen | wiederholen | vorwärts | schritt vor | wieder zurückholen | nochmal machen	action:edit.redo
+speichern | arbeit speichern | modell speichern | projekt speichern | sichern | fortschritt speichern | nichts verlieren	action:file.save action:file.save_as guide:projects.md#save-a-project
+speichern unter | kopie speichern | unter neuem namen speichern | datei umbenennen | kopie vom projekt | neu abspeichern	action:file.save_as guide:projects.md#save-a-project
+öffnen | datei öffnen | projekt öffnen | modell laden | weiterarbeiten | arbeit laden | modell importieren | datei laden	action:file.open guide:projects.md#open-a-project-or-model
+neu | neu anfangen | neues modell | neue skulptur | von vorn anfangen | leere szene | alles löschen | neustart	action:file.new_sphere action:file.new_plane
+mit kopf anfangen | kopf | gesicht | menschlicher kopf | büste | körper | figur vorlage | startmodell	action:file.new_starter guide:projects.md#start-from-a-starter-mesh
+automatisch speichern | absturz | abgestürzt | wiederherstellen | arbeit verloren | nach absturz retten | programm abgestürzt | autosave	guide:projects.md#autosave-and-crash-recovery
+zwischenstand | sicherung | backup | version speichern | zwischenspeichern | etwas ausprobieren	guide:projects.md#snapshots
+beenden | schließen | programm schließen | rausgehen | app schließen	action:file.quit
+# --- Export and print ---
+exportieren | modell exportieren | datei exportieren | modell teilen | weiterschicken | modell ausgeben | als obj speichern	action:file.export guide:exporting.md#export-a-model
+für 3d druck exportieren | 3d druck | 3d drucken | drucken | drucker | druckbar machen | stl | slicer | an drucker senden	action:file.export_stl guide:exporting.md#3d-printing
+für spiel exportieren | spiele engine | game engine | glb | gltf | fürs spiel | spielfertig | low poly für spiel	action:file.export_glb guide:exporting.md#lod-chains-for-games
+obj exportieren | obj datei | als obj speichern | obj ausgeben | obj format	action:file.export_obj
+fbx exportieren | fbx datei | als fbx speichern | animationsdatei | fbx format	action:file.export_fbx_plain
+an blender senden | blender | in blender öffnen | in blender nutzen | nach blender schicken	action:file.send_blender guide:blender.md
+bild machen | foto machen | screenshot | bild vom modell | rendern | bild speichern | schönes bild | fertiges bild | bildschirmfoto	action:render.still guide:first-sculpt.md#12-shade-it-and-save-a-render
+drehteller | drehvideo | rundum video | video machen | modell drehen video | animation vom modell | film erstellen	action:render.still_turntable
+# --- Camera and view ---
+ansicht drehen | kamera drehen | modell drehen | umschauen | herumdrehen | von allen seiten sehen | kamera bewegen | kreisen	guide:navigation.md#mouse-and-pen
+zoomen | reinzoomen | näher ran | näher kommen | größer sehen | genauer hinschauen | vergrößern	action:view.zoom_in guide:navigation.md#how-the-camera-works
+rauszoomen | weiter weg | kleiner sehen | alles sehen | abstand vergrößern | wegzoomen	action:view.zoom_out
+ansicht verschieben | bild verschieben | kamera verschieben | zur seite schieben | ansicht schieben | arbeitsfläche verschieben	guide:navigation.md#mouse-and-pen
+modell verloren | finde mein modell nicht | wo ist mein modell | modell verschwunden | modell ist weg | alles weg | nichts zu sehen | leerer bildschirm | bildschirm leer | wo ist meine figur	action:view.frame action:view.reset guide:navigation.md#framing
+sehe nichts | nicht sichtbar | zu weit weg | zu klein | winzig | aus dem bild | außerhalb der ansicht | kann es nicht sehen	action:view.frame action:view.reset guide:troubleshooting.md
+zentrieren | in die mitte holen | ganzes modell zeigen | alles anzeigen | ans bild anpassen | modell finden | wieder in die mitte | bildfüllend	action:view.frame guide:navigation.md#framing
+ansicht zurücksetzen | standardansicht | normale ansicht | zurück zur startansicht | ansicht ist komisch | ansicht ist schief | ansicht gerade machen | kamera zurücksetzen | bild schief	action:view.reset action:view.front
+vorderansicht | von vorne | von vorn schauen | frontansicht | gerade von vorne	action:view.front
+rückansicht | von hinten | von hinten schauen | hinteransicht | rückseite ansehen	action:view.back
+seitenansicht | von der seite | von links | von rechts | profilansicht | seitlich ansehen	action:view.right action:view.left
+draufsicht | von oben | nach unten schauen | obere ansicht | blick von oben	action:view.top
+untersicht | von unten | nach oben schauen | untere ansicht | blick von unten	action:view.bottom
+dreiviertelansicht | 3/4 ansicht | schräge ansicht | schöner blickwinkel | halbprofil	action:view.three_quarter
+ansicht speichern | ansicht merken | kamera speichern | blickwinkel speichern | kameraposition merken	action:view.save_view guide:navigation.md#saved-views
+drahtgitter | gitter anzeigen | netz anzeigen | dreiecke zeigen | polygone anzeigen | kanten zeigen | wireframe | gitterstruktur | linien vom modell	action:view.wireframe
+durchsichtig | röntgenblick | röntgen | transparent | ins innere sehen | dahinter sehen | halbtransparent | geistansicht	action:view.xray
+silhouette | umriss | nur form sehen | umriss prüfen | schattenriss | kontur | schwarze form | schattenansicht	action:view.silhouette guide:navigation.md#silhouette-view
+geteilte ansicht | zwei ansichten | ansichten vergleichen | vorne und seite gleichzeitig | bildschirm teilen | mehrfachansicht	action:view.split guide:navigation.md#split-view
+vollbild | vollbildmodus | menüs ausblenden | mehr platz | größere arbeitsfläche | freie sicht | leisten ausblenden | fenster ausblenden | oberfläche ausblenden	action:view.clean action:view.fullscreen
+boden | raster | bodenraster | boden anzeigen | boden ausblenden | grundfläche | gitter am boden	action:view.floor_grid
+hintergrund | hintergrundfarbe | hintergrund ändern | weißer hintergrund | farbverlauf hintergrund | farbe im hintergrund | hintergrund dunkel	action:view.background_flat action:view.background_gradient
+perspektive | orthografisch | flache ansicht | ohne perspektive | brennweite | sichtfeld | kamera linse | verzerrung aus	action:view.ortho guide:navigation.md#lens
+# --- Brushes and strokes ---
+bewegen | schieben | ziehen | form ziehen | greifen | drücken und ziehen | verformen | form ändern | oberfläche verschieben | zurechtziehen	action:brush.move guide:sculpting.md#built-in-brushes
+glätten | glatter | weicher machen | ausgleichen | hubbel entfernen | beulen wegmachen | unebenheiten glätten | entspannen | weniger holprig | raue stelle glätten | polieren | sauber glätten	action:brush.smooth guide:sculpting.md#built-in-brushes
+glatter machen | glatt machen | weicher machen | zu holprig | zu rau | zu uneben | beulen glätten	action:brush.smooth action:geometry.smt
+ton auftragen | ton | aufbauen | material hinzufügen | volumen hinzufügen | dicker machen | masse aufbauen | hier größer machen | aufpolstern	action:brush.clay action:brush.clayblock
+aufblasen | aufpumpen | ballon | anschwellen | dicker machen | rundlicher machen | praller machen | aufblähen | fülliger machen	action:brush.inflate
+falte | linie einritzen | ritze | furche | rille | einritzen | gravieren | kerbe ziehen | strich einkerben | falte ziehen	action:brush.crease action:brush.sharpcrease
+kneifen | zusammenziehen | schärfen | schärfer machen | scharfe kante | kante schärfen | knackige kante | zusammenkneifen	action:brush.pinch
+abflachen | flach machen | glatt streichen | ebnen | ebene fläche | begradigen | platt machen | gerade fläche	action:brush.flatten
+aushöhlen | eingraben | reinschneiden | delle machen | eindrücken | vertiefung | tief einritzen | schnitzen | material abtragen	action:draw.lower action:brush.clay
+aufbauen | anheben | herausziehen | beule machen | wölbung | ausbeulen | hervorheben | nach außen ziehen	action:draw.raise
+kleinerer pinsel | pinsel zu groß | pinsel kleiner machen | pinsel verkleinern | winziger pinsel | feinerer pinsel | dünnerer pinsel | schmaler pinsel	action:brush.size_down
+größerer pinsel | pinsel zu klein | pinsel größer machen | pinsel vergrößern | breiter pinsel | dicker pinsel | großer pinsel | pinsel breiter	action:brush.size_up
+pinselgröße | größe vom pinsel | größe ändern | radius | pinselradius | wie groß ist der pinsel	action:brush.size_up action:brush.size_down guide:sculpting.md#size-intensity-colour-intensity-and-falloff
+pinselstärke | stärker | schwächer | zu stark | zu schwach | sanfter | intensität | pinseldruck | leichter auftragen | deckkraft pinsel	guide:sculpting.md#size-intensity-colour-intensity-and-falloff
+weiche kante | harte kante | pinselrand | pinsel weichheit | pinsel härte | verlauf vom pinsel | scharfer rand	guide:sculpting.md#size-intensity-colour-intensity-and-falloff
+stiftdruck | grafiktablett | zeichentablett | stift | eingabestift | druckempfindlichkeit | stift geht nicht | tablett funktioniert nicht | druck geht nicht	guide:troubleshooting.md#pen-tablets
+pinsel wählen | pinsel | pinsel aussuchen | pinsel liste | alle pinsel | welcher pinsel | andere pinsel | pinsel wechseln	action:ui.picker.brush guide:sculpting.md#pick-a-brush
+pinseleinstellungen | pinsel zurücksetzen | pinsel spinnt | pinsel verhält sich komisch | standard pinsel | pinsel kaputt | pinsel auf standard	action:brush.reset_settings
+strichart | gepunktete linie | sprühen | punkte | form aufziehen | stempel | strichmodus	action:ui.picker.stroke
+stempel | alpha | texturpinsel | muster | hautstruktur | poren | rauschpinsel | oberflächenmuster | bildpinsel	action:ui.picker.alpha
+ruhige hand | zittrige hand | wackelige linie | stabilisieren | glatte linie | strich glätten | nachziehen | linie beruhigen | ruhiger strich	action:stroke.lazy
+# --- Symmetry ---
+spiegeln | symmetrie | symmetrisch | auf beiden seiten gleich | beide seiten | links und rechts | auf andere seite spiegeln | gespiegelt arbeiten | seiten gleich machen	action:transform.symmetry_x guide:sculpting.md
+symmetrisch machen | symmetrie reparieren | nicht symmetrisch | seiten ungleich | eine seite anders | links nach rechts kopieren | spiegeln und verschmelzen | beide seiten angleichen | schief geworden	action:geometry.mirror_weld
+symmetrie ausschalten | keine symmetrie | symmetrie aus | nur eine seite | nur auf einer seite | malt auf beiden seiten | spiegeln aus | einseitig arbeiten	action:transform.symmetry_x
+radiale symmetrie | im kreis spiegeln | rundherum wiederholen | um eine achse | blumenmuster | spirale | rundum symmetrie	action:transform.symmetry_radial
+# --- Mask, hide ---
+maskieren | maske | bereich schützen | stelle sperren | bereich einfrieren | abdecken | nicht verändern | stelle sichern | pinsel hier stoppen	action:mask.brush guide:masking.md#how-masks-work
+maske malen | maskenpinsel | maske zeichnen | bereich anmalen | stelle maskieren	action:mask.brush guide:masking.md#paint-a-mask
+form maskieren | rechteck maske | lasso maske | bereich umkreisen | auswahl maskieren | kasten maskieren	action:mask.lasso action:mask.rect guide:masking.md#mask-with-a-lasso-rectangle-or-circle
+maske löschen | maske entfernen | maske aufheben | maske wegmachen | maske geht nicht weg | kann nicht bearbeiten | stelle ist dunkel | maske zurücksetzen | demaskieren	action:mask.clear
+maske umkehren | maske tauschen | andere seite maskieren | maske umdrehen | maske invertieren | gegenteil maskieren	action:mask.invert
+ausblenden | teil ausblenden | bereich verstecken | aus dem weg räumen | kurz ausblenden | unsichtbar machen | verstecken	action:visibility.hide_group guide:face-groups.md#hide-and-show-parts
+alles anzeigen | wieder einblenden | alles zeigen | verstecktes zurückholen | sichtbar machen | ausgeblendetes zeigen | teil verschwunden | alles sichtbar | wieder zeigen	action:visibility.show_all
+isolieren | nur das zeigen | nur ein teil zeigen | einzeln anzeigen | solo | an einem teil arbeiten | rest ausblenden	action:visibility.isolate_group action:part.solo
+ausgeblendetes löschen | verstecktes löschen | ausgeblendetes entfernen | versteckte teile wegschneiden | unsichtbares entfernen	action:visibility.delete_hidden
+# --- Cut, split, booleans ---
+loch machen | loch | loch schneiden | loch stanzen | bohren | durchbohren | öffnung machen | durchbruch	action:cut.circle action:cut.rect guide:cut.md#pick-a-shape
+schneiden | abschneiden | zerschneiden | stück abschneiden | durchschneiden | messer | ausschneiden | stück entfernen | kappen | abtrimmen	action:cut.line action:cut.lasso guide:cut.md
+teilen | in zwei teile teilen | trennen | auseinanderbrechen | in stücke teilen | zwei teile machen | abtrennen | teil lösen	action:part.split_masked action:part.split_unmasked action:part.split_hidden guide:parts.md
+verbinden | zusammenfügen | verschmelzen | kombinieren | aneinanderfügen | kleben | ein stück machen | vereinigen | zwei formen verbinden | zusammenlegen	action:part.make_boolean_mesh guide:parts.md
+abziehen | subtrahieren | boolean | differenz | form abziehen | mit form ausschneiden | schnittmenge | überlappung	action:part.make_boolean_mesh
+duplizieren | kopieren | teil kopieren | klonen | nochmal machen | kopieren und einfügen | zweites stück | verdoppeln	action:part.duplicate
+form hinzufügen | kugel hinzufügen | würfel hinzufügen | grundform | objekt hinzufügen | neues teil | zylinder hinzufügen | etwas hinzufügen | neuer körper | ball einfügen	action:ui.my_panel guide:parts.md#add-a-part
+teile | objekte | objektliste | alle teile | szenenliste | übersicht | bausteine | teileliste	guide:parts.md#the-parts-list
+verdicken | dicker machen | wandstärke | dicke geben | hülle machen | schale | hohlkörper | dünne fläche verdicken | hauchdünn | massiv machen	action:part.solidify action:part.extract
+# --- Detail, mesh ---
+mehr details | details hinzufügen | nicht genug details | zu grob | zu eckig | kantig | zackig | pixelig | sieht low poly aus | grobe kanten	action:geometry.divide guide:subdivision-levels.md
+unterteilen | mehr polygone | mehr dreiecke | höhere auflösung | feineres netz | feiner machen | stufe hinzufügen | geometrie hinzufügen | glatteres netz | polygone verdoppeln	action:geometry.divide guide:geometry.md#subdivide
+niedrigere stufe | weniger polygone | weniger details | eine stufe runter | gröbere auflösung | zurück zu grob | niedrigere auflösung	action:geometry.lower_res guide:subdivision-levels.md#stepping-between-levels
+höhere stufe | eine stufe hoch | nächste stufe | wieder feiner | höhere auflösung | zurück zu fein	action:geometry.higher_res
+remesh | netz neu berechnen | netz neu aufbauen | verzogene dreiecke | dreiecke gleichmäßig machen | netz reparieren | sauberes netz | ungleichmäßige polygone | gezogene flächen | gitter erneuern | voxel remesh	action:geometry.remesh guide:geometry.md#voxel-remesh
+schnelles remesh | schnell neu vernetzen | blitz remesh | netz schnell erneuern | kurz remeshen	action:geometry.quick_remesh guide:geometry.md#quick-remesh
+retopologie | retopo | vierecke | saubere vierecke | quads | saubere topologie | netz für animation | schöner kantenfluss | sauber neu vernetzen | quad remesh	action:geometry.qremesh guide:retopology.md
+dynamische topologie | dyntopo | automatische details | details beim malen | details beim formen | mehr auflösung wo ich male | adaptives netz | dynamisch unterteilen	action:draw.dynamic guide:dynamic-topology.md
+löcher schließen | löcher füllen | loch im modell | lücke schließen | nicht wasserdicht | offenes netz | zumachen | abdichten | loch stopfen	action:geometry.close_holes guide:geometry.md#fill-holes
+probleme finden | modell prüfen | netzfehler | kaputtes modell | reparieren | fehler beheben | für druck prüfen | netz kaputt | fehler suchen	action:geometry.mesh_check guide:geometry.md#find-problems
+polygone reduzieren | weniger dreiecke | modell vereinfachen | zu viele polygone | datei kleiner machen | optimieren | low poly machen | modell leichter machen | dezimieren | zu große datei | weniger details | vereinfachen	action:cmd.decimate guide:geometry.md#decimate
+langsam | ruckelt | laggt | hängt | träge | dauert ewig | zu langsam | leistung verbessern | schneller machen | niedrige fps	guide:troubleshooting.md#the-viewport-is-slow guide:performance.md
+flächengruppen | gruppen | bereiche | zonen | abschnitte | farbbereiche | modell in bereiche teilen	guide:face-groups.md#create-face-groups
+# --- Paint, colour, materials ---
+malen | anmalen | farbe | einfärben | modell anmalen | farbe auftragen | bemalen | pinsel mit farbe | färben | farbe hinzufügen	action:draw.paint guide:vertex-paint.md#paint-with-the-paint-brush
+farbe wählen | farbe aussuchen | farbauswahl | farbe ändern | farbpalette | welche farbe | farbfeld | andere farbe	action:color.pick guide:vertex-paint.md#choose-a-colour
+pipette | farbe vom modell nehmen | farbe aufnehmen | farbe kopieren | gleiche farbe wählen | farbpipette	action:color.eyedropper
+mit farbe füllen | farbe füllen | alles anmalen | ganzes modell einfärben | eine farbe überall | komplett einfärben	action:color.fill guide:vertex-paint.md#fill-cavity-paint-and-clear
+farbverlauf | verlauf | farben mischen | sanfter übergang | farbübergang | farben verblenden	action:paint.line_gradient guide:vertex-paint.md#line-gradient
+malebenen | farbebenen | auf ebene malen | farbe später ändern | ebenen zum malen | farb ebene	guide:vertex-paint.md#paint-layers
+glänzend | metall | metallisch | material | glanz | plastik | holz | haut look | oberfläche ändern | beleuchtung | licht | aussehen ändern	action:ui.picker.material guide:pbr-painting.md
+textur | bild auf modell | uv | abwickeln | ausbreiten | uv karte | flach auslegen | textur drauflegen | modell abwickeln | texturkoordinaten	action:uv.unwrap guide:uv-editor.md#unwrapping
+backen | normal map | details übertragen | auf low poly übertragen | displacement map | texturen backen | details backen | ao map | schatten backen	guide:baking.md
+# --- Layers, morph, pose ---
+ebene | modellier ebene | später ändern | später anpassen | variante testen | ohne zu überschreiben | stärke regeln | morph | ebene anlegen	guide:layers.md#how-layers-work
+pose | arm bewegen | arm beugen | beine bewegen | haltung ändern | posieren | biegen | knochen | skelett | rig | figur bewegen | hinstellen	guide:mannequins.md action:part.figure_pose
+teil verschieben | teil drehen | größe ändern | skalieren | transformieren | objekt bewegen | pfeile | anfasser | woanders hinschieben | umdrehen | größer machen | kleiner machen	action:tool.gizmo_all guide:gizmo.md
+in die mitte setzen | zentrieren | auf nullpunkt setzen | auf den boden stellen | boden ausrichten | mittig platzieren | absetzen	action:transform.reset_local_axes guide:gizmo.md
+vorlage | referenzbild | bild als vorlage | bild im hintergrund | foto laden | abzeichnen | foto verwenden | hintergrundbild | skizze laden	guide:reference-images.md
+foto zu 3d | bild zu 3d | modell aus bild | generieren | ki | text zu 3d | modell aus text | automatisch erstellen | 3d aus foto	action:ui.generate3d guide:generate-3d.md
+scannen | 3d scan | fotogrammetrie | handy scan | gesicht scannen | mit kamera aufnehmen | mit handy scannen	guide:phone-capture.md
+# --- Help, interface, preferences ---
+hilfe | anleitung | tutorial | lernen | einstieg | anfänger | erstes mal | wie fange ich an | handbuch | erklärung | neu hier	action:help.first_sculpt action:help.guide guide:first-sculpt.md
+rundgang | kurze tour | wo ist was | wo finde ich alles | zeig mir alles | einführung	action:help.quick_tour
+tasten | tastatur | tastenkürzel | shortcuts | welche taste | tastenbelegung | kurzbefehle | tastenliste	action:help.controls guide:shortcuts.md
+tastenkürzel ändern | taste ändern | taste neu belegen | eigene tasten | andere tasten | tastenbelegung anpassen | klassische tasten | shortcuts ändern	guide:shortcuts.md#changing-shortcuts
+einstellungen | optionen | anpassen | einrichten | konfiguration | einstellungen ändern | vorgaben | voreinstellungen	action:ui.palette.preferences
+größere knöpfe | schrift zu klein | menü zu klein | menü zu groß | oberfläche vergrößern | oberfläche verkleinern | kann text nicht lesen | kleine schrift | schriftgröße | buttons größer	action:ui.menu_size guide:interface.md
+sprache | sprache ändern | andere sprache | auf deutsch | englisch | übersetzen | menü sprache | sprache umstellen | deutsch einstellen | französisch	guide:interface.md
+dunkler modus | heller modus | dark mode | design ändern | farbschema | farben der oberfläche | aussehen der app | hell und dunkel	guide:interface.md#looks-and-layouts
+layout | fenster verschieben | leisten | werkzeugleiste | wo ist mein fenster | menü verschwunden | fenster zurückholen | leiste fehlt | anordnen | layout zurücksetzen | oberfläche zurücksetzen	guide:interface.md#the-regions-at-a-glance
+update | neue version | nach updates suchen | neueste version | aktualisieren | upgrade	action:help.check_updates
+was ist neu | neuigkeiten | änderungen | neue funktionen | versionshinweise | neuerungen	action:help.whats_new
+problem | fehler | bug | etwas stimmt nicht | funktioniert nicht | absturz | fehler melden | feedback | kontakt | hilfe fragen | kaputt	action:help.report guide:troubleshooting.md
+befehl suchen | werkzeug suchen | alles durchsuchen | wo ist das werkzeug | befehlspalette | funktion finden | schnellsuche	action:ui.command_palette
+konsole | befehl eingeben | skript | python | makro | automatisieren | schritte wiederholen | schritte aufnehmen | programmieren	action:ui.console guide:scripting.md
+zeitleiste | verlauf | was habe ich gemacht | schritte ansehen | wiedergeben | zeitraffer | arbeit aufnehmen | video meiner arbeit | schritte	guide:timeline.md
+bibliothek | sammlung | meine dateien | dateien durchsuchen | pinselbibliothek | stöbern | vorlagen	action:ui.library
+pinselpakete | mehr pinsel | pinsel herunterladen | pinsel installieren | pinsel teilen | pinselgalerie | eigener pinsel | pinsel erstellen | neuer pinsel | pinsel bauen	action:ui.brush_gallery guide:brush-lab.md
+verteilen | verstreuen | viele kopien | schuppen | fell | haare | gras | nieten | steinchen | mit formen bedecken | streuen	guide:scatter.md
+kleidung | klamotten | kleid | hemd | stoff | nähen | faltenwurf | umhang | schal | mantel | tuch	guide:garments.md
+schlauch | rohr | kabel | schlange | tentakel | horn | schwanz | seil | wurm | äste | ranke | röhre	guide:tube.md
+gesicht | mimik | gesichtsausdruck | lächeln | augen | mund | augenbrauen | ausdruck ändern	guide:facial-shapes.md
+gaussian splat | splats | scan zu splat | punktwolke | 3d splat	guide:splats.md

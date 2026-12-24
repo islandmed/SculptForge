@@ -12,6 +12,7 @@
 // Tests, renders, recordings and the --measure-* runs never calibrate (their results must not depend on the
 // machine), and keep the fixed 10 million triangle Fast Navigation threshold.
 #include "app/App.h"
+#include "core/Texture.h"
 #include "app/Calibration.h"
 #include "app/HwProfileUi.h"
 #include "app/CrashLog.h"
@@ -181,6 +182,7 @@ void App::applyHardwareProfile(const HardwareProfile& p, bool announce) {
     }
     hw.profile.settings.targetFps = s.targetFps;
     setCurrentPerformanceSettings(s);
+    setTextureHardware(p.hardware.maxTextureSize); // (16K textures are offered where this carries them)
     // (the still frame's cost before any is measured: the calibrated rate; the simulated floor tier keeps its budget's)
     renderer_.setTriangleRate(floor ? 0.0 : hw.profile.calibration.trianglesPerSecondM);
     GovernorConfig cfg;
@@ -209,10 +211,15 @@ void App::finishCalibration() {
     hw.saved = saveHardwareProfile(hardwareProfilePath(), p, error);
     if (!hw.saved) SDL_Log("Hardware profile not saved: %s", error.c_str());
     SDL_Log("Hardware profile: %s (%.0f ms)", p.reason.c_str(), p.calibration.durationMs);
+    const std::string said = status_;
     applyHardwareProfile(p, hw.announce);
+    const bool quiet = calibrationQuiet() && !hw.asked;
+    if (quiet) status_ = said; // (a finger screen is told nothing, unless the person asked for the check)
     hw.announce = false;
     // First launch, or another machine: the tier card says what it found (once per machine).
     hw.tierCard = !tierCardSeen(p.overrides.tierCardFor, p.hardware);
+    if (quiet) dismissTierCard();
+    hw.asked = false;
 }
 
 void App::shutdownHardwareProfile() {
@@ -225,8 +232,13 @@ void App::hardwareProfileFrameBegin() {
     if (!hwProfile_) return;
     HwProfileUi& hw = *hwProfile_;
     if (hw.calibrator) {
-        // One step per frame, after the overlay has been on screen once.
-        if (hw.calibrationFrames++ > 0 && !hw.calibrator->step()) finishCalibration();
+        // One step per frame, after the overlay has been on screen once. Quiet (a finger screen): no box, and a step only
+        // while nobody is touching, never in a stroke; the probe's safe profile holds until it has finished.
+        const bool hand = lastInputAt_ != hw.lastInput || ImGui::IsAnyMouseDown() || doc_.sculptor.strokeActive();
+        hw.lastInput = lastInputAt_;
+        hw.idleFor = hand ? 0.0f : hw.idleFor + ImGui::GetIO().DeltaTime; // (the interface's clock: a UI test's waits count)
+        const bool wait = calibrationQuiet() && (hw.idleFor < 1.5f || ImGui::GetFrameCount() < 30); // (the first frames settle the layout)
+        if (!wait && hw.calibrationFrames++ > 0 && !hw.calibrator->step()) finishCalibration();
         activeUntil_ = std::max(activeUntil_, double(SDL_GetTicksNS()) * 1e-9 + 0.3); // keep the frames coming
     }
     hw.frameStartMs = nowMs();
@@ -289,6 +301,8 @@ void App::hardwareProfileFrameEnd() {
         const int hz = displayRefreshHz(window_);
         const PowerSource power = powerSource();
         if (hz != hw.displayHz || power != hw.power) {
+            SDL_Log("Display or power changed (%.1f s): %d Hz -> %d Hz, power %d -> %d; profile applied again", t, hw.displayHz, hz,
+                    int(hw.power), int(power));
             const bool battery = power == PowerSource::Battery, wasBattery = hw.power == PowerSource::Battery;
             hw.displayHz = hz;
             hw.power = power;
@@ -310,13 +324,19 @@ void App::hardwareProfileFrameEnd() {
 }
 
 bool App::hardwareCalibrating() const { return hwProfile_ && hwProfile_->calibrator; }
+bool App::calibrationQuiet() const { return touchLayout(); } // (a finger screen, on every start: its box over the model also hid the store's screen)
+bool App::calibrationBoxShown() const { return hardwareCalibrating() && !calibrationQuiet(); }
+int App::calibrationBoxFramesOnTouch() const { return hwProfile_ ? hwProfile_->boxFramesOnTouch : 0; }
+bool App::tierCardShowing() const { return hwProfile_ && !hwProfile_->calibrator && hwProfile_->tierCard; }
 
 void App::drawHardwareProfileOverlay() {
     // The first-run card is for people: benchmarks, takes and demos run without it (a take's stroke would land on it).
     const bool scripted = options_.benchmark || !options_.benchmarkScript.empty() || !options_.demo.empty();
+    if (calibrationQuiet() && (quietStart() || switch2027Pending_) && tierCardShowing()) dismissTierCard(); // (the first session on a finger screen: no result card either)
     if (hwProfile_ && !hwProfile_->calibrator && hwProfile_->tierCard && !scripted && !tierCardCovered()) drawTierCard();
-    if (!hwProfile_ || !hwProfile_->calibrator) return;
+    if (!calibrationBoxShown()) return;
     HwProfileUi& hw = *hwProfile_;
+    if (touchLayout()) ++hw.boxFramesOnTouch;
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * 0.5f), ImGuiCond_Always,
                             ImVec2(0.5f, 0.5f));
@@ -356,7 +376,7 @@ void App::registerPerformanceProfileUiActions() {
             }
             hwProfile_->calibrator = std::make_unique<Calibrator>(false);
             hwProfile_->calibrationFrames = 0;
-            hwProfile_->announce = true;
+            hwProfile_->announce = hwProfile_->asked = true;
             status_ = "Calibrating...";
         };
         a.description = "Measure this computer again (about 2 seconds): the GPU's triangle throughput and upload speed, "
@@ -582,6 +602,7 @@ void App::togglePerfTrace() {
                          " (" + hw.glVendor + ", " + gpuKindName(hw.gpuKind) + ", " + std::to_string(hw.vramMB) +
                          " MB) | OpenGL " + hw.glVersion + " | " + hw.cpu + ", " + std::to_string(hw.cpuThreads) +
                          " threads, " + std::to_string(hw.ramMB) + " MB RAM, " + hw.simdBuild + " | " + hw.os;
+    if (!hw.driverEnv.empty()) header += " | " + hw.driverEnv;
     if (hwProfile_)
         header += std::string(" | profile ") + tierName(hwProfile_->profile.tier) + ", " +
                   std::to_string(hwProfile_->tier.targetHz) + " Hz target, display " + std::to_string(hwProfile_->displayHz) + " Hz";

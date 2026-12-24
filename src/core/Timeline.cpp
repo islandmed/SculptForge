@@ -191,6 +191,21 @@ void Timeline::freeSubtree(uint32_t id) {
 // ---------------------------------------------------------------------------------------------------------------
 // Following the undo stack
 
+void Timeline::redoDropped(std::deque<UndoRecord>&) {
+    // The shape changed outside the history (UndoStack::dropRedo): every step off the way back to the start holds old
+    // positions, so the redo steps and all side branches are freed, not stored.
+    for (size_t k = 0; k <= cursor_ && k < path_.size(); ++k) {
+        Node& n = nodes_[path_[k]];
+        const uint32_t next = k < cursor_ ? path_[k + 1] : kNone;
+        for (const uint32_t c : std::vector<uint32_t>(n.children))
+            if (c != next) freeSubtree(c);
+        n.children.clear();
+        if (next != kNone) n.children.push_back(next);
+        n.activeChild = next;
+    }
+    path_.resize(cursor_ + 1);
+}
+
 void Timeline::undoPushed(UndoRecord& pushed, std::deque<UndoRecord>& discardedRedo) {
     // The redo steps become an inactive branch: redo.back() is path_[cursor_ + 1].
     const size_t n = discardedRedo.size();
@@ -988,8 +1003,9 @@ bool Timeline::load(Document& doc, const std::vector<uint8_t>& in, std::string* 
         if (t->nodes_[k].parent != k - 1) return fail("The history file is damaged");
     UndoStack& s = doc.undo;
     s.listener.reset();
-    s.undo_.clear();
-    s.redo_.clear();
+    doc.clearHistory(); // (a new history: checkpoints made on the one it replaces must not point into it)
+    // Fresh step numbers, in path order (the file keeps none): they never repeat, and a step number means one step.
+    for (uint32_t k = 1; k < count; ++k) records[k]->seq = nextUndoSeq();
     t->path_.resize(pathLen);
     for (uint32_t k = 0; k < pathLen; ++k) t->path_[k] = k;
     t->cursor_ = cursor;

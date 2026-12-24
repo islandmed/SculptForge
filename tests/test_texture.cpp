@@ -143,6 +143,32 @@ TEST(texture_rasterizer_covers_each_texel_once) {
     CHECK(degenerate == 0);
 }
 
+TEST(texture_dab_blend_mode_uses_the_layer_maths) {
+    // The Paint brush's Blend mode on a painted texture: Multiply of 50% grey over a mid red leaves what a Multiply layer would.
+    Mesh m = texturedPlane(32, 256);
+    m.rebuildTopology();
+    m.recomputeAllNormals();
+    BVH bvh;
+    bvh.build(m);
+    const glm::vec3 under(0.8f, 0.4f, 0.2f), grey(0.5f);
+    TexturePainter painter;
+    CHECK(painter.begin(m));
+    CHECK(painter.dab(m, bvh, dab(glm::vec3(0.0f), 0.4f), srgbToLinear(under), Symmetry{false, false, false}) > 0);
+    UndoRecord rec;
+    painter.end(rec);
+    const uint8_t* before = texel(*m.texture, 128, 128);
+    const glm::vec3 was(before[0] / 255.0f, before[1] / 255.0f, before[2] / 255.0f);
+    DabParams d = dab(glm::vec3(0.0f), 0.4f);
+    d.paintBlend = BlendMode::Multiply;
+    CHECK(painter.begin(m));
+    CHECK(painter.dab(m, bvh, d, srgbToLinear(grey), Symmetry{false, false, false}) > 0);
+    painter.end(rec);
+    const uint8_t* after = texel(*m.texture, 128, 128);
+    const glm::vec3 got(after[0] / 255.0f, after[1] / 255.0f, after[2] / 255.0f);
+    CHECK(got.x < was.x * 0.8f && got.x > was.x * 0.3f); // darker by about half, not the plain grey
+    CHECK(std::abs(got.x - was.x * 0.5f) < 0.06f && std::abs(got.y - was.y * 0.5f) < 0.06f && std::abs(got.z - was.z * 0.5f) < 0.06f);
+}
+
 TEST(texture_dab_paints_the_brush_area_and_respects_the_mask) {
     Mesh m = texturedPlane(32, 256);
     m.rebuildTopology();

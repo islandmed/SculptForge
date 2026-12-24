@@ -7,6 +7,24 @@ telemetry, no account and no servers of its own. When you use an AI feature, Scu
 **Your art is never uploaded or used for training. AI features run only when you use them and can be turned off.** Your sculpts stay on your computer; only what you hand an AI feature (a brush description,
 or the picture or text you give Generate 3D) goes to the service you picked.
 
+**Android:** the Android app has no AI requests yet. Its only network request is the once-a-day update check (the
+same `latest.json`, nothing about you or your device; **Edit > Preferences > Updates** turns it off).
+
+## Provenance tag on AI output
+
+A Part that Generate 3D (or `image_to_3d` / `text_to_3d`) made carries a small tag: the public **provider**
+(`Hugging Face`, `fal.ai`, `Meshy`, `Hyper3D`, `Tripo`, `ComfyUI` or `Your generator command`), the **model** when it is
+one of the built-in choices (for example `Hunyuan3D 2.1 (Tencent)` or `fal-ai/trellis-2`; a model id you typed yourself
+is left out), the local **date**, the SculptForge
+version (**app**) and the **pass** (`generated`, `sculpting base` or `reference`). It is shown when you hover the Part in
+the Parts list and by `scene_overview`, follows Duplicate, Split and linked copies, is saved in the project
+(`ai_provenance`, see [project files](project-format.md)) and kept on export where the format has a place for it: glTF
+node `extras.sculptforge_ai`, USD prim `customData` (`sculptforge_ai`), an OBJ comment line under the object. FBX, PLY and
+STL have none. The tag never holds a host, URL, address, file path, workflow name or key: your own ComfyUI or a custom
+endpoint is just its provider's name, so nothing of yours ends up in a file you share. It is written by SculptForge from
+your own settings; nothing in it is fetched from or sent to anyone, a Part you sculpted yourself gets no tag, and
+offline blockouts (Inflate) are not AI and get none either.
+
 ## Turning AI off
 
 **Preferences > AI > Enable AI features** (also asked in the first-run welcome). Off: Brush Lab and
@@ -27,9 +45,11 @@ way (see [IT deployment](guide/studios.md#it-deployment)).
 
 Before the first request to a service on someone else's computer (Pollinations, each Hugging Face Space family,
 fal.ai, Meshy, Hyper3D, Tripo, a remote OpenAI-compatible server or ComfyUI), the panel shows what is sent, to which host and
-who pays; nothing is sent until **Allow**, which is remembered per service (`sendAllowed` in `ai.json`) and can be
-revoked in **Preferences > AI > Online AI services**. Scripts, `sculptforge-cli` and AI tools get the same refusal
-until it is allowed in the app. Servers on this computer never ask. A studio policy's `ai.providers` / `ai.endpoints`
+who pays (a paid Generate 3D service bills your own key; its pricing is on the service's pricing page); nothing is sent until **Allow and generate** / **Allow
+and create**, which is remembered per service (`sendAllowed` in `ai.json`) and can be allowed ahead of time or revoked
+in **Preferences > AI > Online AI services**. A live AI tool's **Allow this AI step?** dialog shows the same host and
+payer, and its Allow remembers the service too. Scripts and `sculptforge-cli` get the same refusal until it is
+allowed in the app; the refusal names those buttons. Servers on this computer never ask. A studio policy's `ai.providers` / `ai.endpoints`
 pre-allow what they list and forbid the rest.
 
 Keys are stored in your operating system's keychain (macOS Keychain, Windows Credential Manager, or the Secret

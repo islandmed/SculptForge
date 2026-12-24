@@ -87,6 +87,8 @@ Same structure. The right tray is 320 wide (x 1600..1920), the divider is at 159
 
 The right tray auto-collapses to its divider. Palettes are then used as drop-downs only. Left-shelf tiles shrink to 60. The bottom shelf scrolls sideways (mouse wheel).
 
+**Upright (height more than 1.15 x the width, `kUprightRatio`):** an open tray is a **bottom sheet** instead of a column: full width, over the bottom shelf, with a handle strip (18 px) above it that a tap closes; the other tray's tab stays on its screen edge. The canvas keeps at least 55 % of the window's height (`kSheetCanvasShare`; the palettes sit in a centred block at most 420 px wide, `kSheetContentMaxW`; the sheet is 110-460 px tall, columns again where that does not fit). Per window shape, not per device: a phone, an iPad or a tablet held upright, or a tall desktop window. `ShellGeometry::sheet`; the system's bottom band (the iPad's home indicator) stays clear (`ShellMetrics::bottomInset`).
+
 ### 2.5 Canvas ownership (important engineering change)
 
 Today `renderer_.draw(camera_, fbW, fbH, ...)` fills the window, and picking and the brush cursor use window coordinates. The shell introduces:
@@ -293,7 +295,7 @@ Each tab shows a "Built-in" and a "User" folder at its root.
 ### 7.1 Ctrl-hover help ("Ctrl+hover help")
 - **Trigger**: an item is hovered (`ImGuiHoveredFlags_AllowWhenDisabled`) **and Ctrl is held**. No delay while Ctrl is down. Preferences > Interface > Ctrl+hover help (default on).
 - **Ctrl+Alt+hover** shows the alternate page: the command's parameter list (name, type, description, required), i.e. the scripting reference.
-- **Plain hover** without Ctrl: only icon-only buttons and elided labels get a small tooltip (label + shortcut) after 0.5 s. All other text tooltips that exist today (e.g. custom-brush description, Voxel remesh) move into the Ctrl help.
+- **Plain hover** without Ctrl: a control with a key shows a small tooltip "Label (key)" after the hover delay (`ui::ShortcutTooltip`, called by `HelpText` / `HelpAction` and the shelf tiles; the key is `ActionRegistry::shortcutText`, so rebinds and the input style show; the key text is not translated; no binding, no parentheses). Icon-only buttons and elided labels get the label alone when unbound. All other text tooltips that exist today (e.g. custom-brush description, Voxel remesh) move into the Ctrl help.
 - **Look** (tooltip window, width 340, padding 10, rounding 6, bg `#18181a` at 97%, 1 px border accent at 60% alpha):
   ```
   +------------------------------------------------------+

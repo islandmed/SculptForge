@@ -10,6 +10,7 @@
 #include "core/ThreadPool.h"
 #include "core/TileImage.h"
 
+#include <algorithm>
 #include <deque>
 #include <map>
 #include <memory>
@@ -124,6 +125,11 @@ struct SelectionSetsUndo {
     size_t bytes() const; // what only this step keeps alive
 };
 
+// The skeleton before a pose (core/Skeleton.h): applying swaps it with the mesh's (shared, immutable).
+struct SkinUndo {
+    std::shared_ptr<const SkinRig> rig;
+};
+
 // Adding or removing a whole Part (Extract's Accept; core/Document.h). Applied by the undo / redo commands,
 // which see the whole scene: the record itself leaves the mesh alone.
 struct PartStep;
@@ -155,6 +161,18 @@ inline constexpr int kActivePaintLayer = -2;
 //  - sets: the Selection Sets list (core/SelectionSets.h)
 //  - creases: per triangle corner edge creases (core/EdgeSelect.h)
 //  - transformOp / group: see below (bookkeeping only; nothing to apply)
+// Polygon mode's selection on either side of an operation (core/PolyOps.h): one Undo puts back the mesh AND what was
+// selected, one Redo what the operation left selected. Ids are the mesh's own (triangles, vertices, edges as vertex
+// pairs); `element` is a PolyElement.
+struct PolySelSnapshot {
+    uint8_t element = 2;
+    std::vector<uint32_t> points, faces;
+    std::vector<glm::uvec2> edges;
+};
+struct PolySelUndo {
+    PolySelSnapshot before, after;
+};
+
 // Record old values before changing them (ensureX() the attribute first);
 // undo allocates a missing attribute so values can always be restored.
 struct UndoRecord {
@@ -185,6 +203,9 @@ struct UndoRecord {
     std::shared_ptr<MicroInkStep> ink;    // an edit or removal of a kept stroke (core/MicroHistory.h)
     UndoChannel<glm::vec2> uvs;           // per corner (index = triangle * 3 + corner)
     std::unique_ptr<SelectionSetsUndo> sets;
+    std::unique_ptr<SkinUndo> skin;       // the skeleton and pose before a pose step (core/Skeleton.h)
+    std::unique_ptr<PartFrame> frame;     // Mesh::frame before this step (undo and redo swap it with the mesh's)
+    std::shared_ptr<PolySelUndo> polySel; // a Polygon mode op: the selection before and after (undoOnce / redoOnce restore it)
     UndoChannel<float> creases;           // per corner, like `uvs`
     std::shared_ptr<const TransformOp> transformOp; // a Pose Mesh transform (core/FigurePose.h); not applied by undo
     // Steps pushed together on several Parts' histories (Figure Pose's Apply) share a non-zero id: the undo and
@@ -198,7 +219,7 @@ struct UndoRecord {
     bool empty() const {
         return positions.empty() && mask.empty() && colors.empty() && paintAlpha.empty() && hidden.empty() &&
                facegroups.empty() && !mesh && !paint && !textureTiles && !texture && !subdiv && !topology && !part && !micro && !ink &&
-               uvs.empty() && !sets && !uv && creases.empty();
+               uvs.empty() && !sets && !skin && !uv && creases.empty() && !frame;
     }
     // Only a micro level's tiles or a kept stroke's edit: the base mesh (points, faces, mask...) is untouched.
     bool microOnly() const {
@@ -233,6 +254,8 @@ struct UndoListener {
     virtual void undoApplied(UndoRecord& r, Mesh& mesh, bool isUndo) = 0;
     virtual void undoDroppedOldest() = 0; // the byte budget dropped the oldest undo step
     virtual void undoCleared() = 0;
+    // The shape changed outside the history (UndoStack::dropRedo): nothing but the way back may be kept.
+    virtual void redoDropped(std::deque<UndoRecord>& discardedRedo) = 0;
 };
 
 // Where steps are being pushed from: while a scope is open, every step pushed (on any Part's history) carries its id.
@@ -241,6 +264,8 @@ uint64_t nextUndoSeq();
 class UndoBatchScope {
 public:
     UndoBatchScope();
+    // `join`: inside a batch already open, its steps keep that batch's id (one undo step with the rest of it).
+    explicit UndoBatchScope(bool join);
     ~UndoBatchScope();
     UndoBatchScope(const UndoBatchScope&) = delete;
     UndoBatchScope& operator=(const UndoBatchScope&) = delete;
@@ -248,15 +273,14 @@ public:
 private:
     uint64_t id_, previous_;
 };
-// Bumped whenever a history is cleared (a new scene, an open): marks made before it point at steps that are gone.
-uint64_t undoClearEpoch();
-
 // A place in the whole scene's history (core/UndoBatch.h): for every Part's history (by mesh key) the `seq` of its top
 // applied step (0 = none), plus what the scene looked like then. No copies of the scene: going back is undo.
 struct HistoryMark {
-    uint64_t epoch = 0; // undoClearEpoch() when made
-    uint64_t hash = 0;  // sceneHash() when made
+    uint64_t epoch = 0; // Document::historyEpoch when made
+    uint64_t hash = 0;  // sceneHash() when made, of the scope below
+    bool everything = false; // HashScope::Everything (a checkpoint) rather than Mesh (a batch)
     std::map<uint32_t, uint64_t> tops;
+    std::shared_ptr<const struct PartListState> parts; // a checkpoint's: the list's shading, folders, order, what is shown (core/UndoBatch.h)
 };
 
 class Timeline;
@@ -283,10 +307,31 @@ public:
     // The undo step BACK places below the top (0 = the next undo), or null.
     const UndoRecord* undoStep(size_t back) const { return back < undo_.size() ? &undo_[undo_.size() - 1 - back] : nullptr; }
 
+    // Every step, undo side then redo side (oldest first within each): a walk that stamps batch ids puts them back with it.
+    template <class F> void forEachStep(F&& f) {
+        for (UndoRecord& r : undo_) f(r);
+        for (UndoRecord& r : redo_) f(r);
+    }
+    bool hasStep(uint64_t seq) const {
+        const auto is = [&](const UndoRecord& r) { return r.seq == seq; };
+        return std::any_of(undo_.begin(), undo_.end(), is) || std::any_of(redo_.begin(), redo_.end(), is);
+    }
+    // The `seq` of the last step the byte budget dropped from the bottom (0 = none has been): with every undo step
+    // undone, the Part is exactly as that step left it. A history position is "after step N" (0 = the very start).
+    uint64_t retainedBase() const { return retainedBase_; }
+    // The position this history is at now: the top applied step, or the retained base when none is left.
+    uint64_t topSeq() const { return undo_.empty() ? retainedBase_ : undo_.back().seq; }
+    // Whether undoing / redoing can bring this history to "after step `seq`": it holds that step, or the steps below
+    // it were dropped (it IS the base). Position 0 is reachable only while nothing has been dropped.
+    bool reaches(uint64_t seq) const { return seq == retainedBase_ || hasStep(seq); }
+
     // Both rebuild/refit the BVH as needed.
     bool undo(Mesh& mesh, BVH& bvh);
     bool redo(Mesh& mesh, BVH& bvh);
-    void clear();
+    void clear(); // (a Document's own: Document::clearHistory, so its marks know)
+    // Forgets what was undone (and a Sculpt Timeline's side branches). For a change the history does not record (a Parametric slider reshaping the figure):
+    // redoing across it would write old positions onto the new shape.
+    void dropRedo();
     // Bumped by every push, undo and redo (unsaved-changes tracking).
     uint64_t revision() const { return revision_; }
     // revision() without the pushes, undos and redos of microOnly() steps: changes when the base mesh may have (#184: a
@@ -300,11 +345,13 @@ public:
     size_t byteBudget = 0;
     size_t budget() const; // the figure in force now (Preferences > Performance)
     // What the budget did since the last call, for the status line: steps dropped, and whether the one step left is
-    // over the budget on its own (a whole-mesh step is kept anyway). Empty = nothing to say.
+    // over the budget on its own (a whole-mesh step is kept anyway), and whether a dropped step was a Figure Pose's end
+    // or one of its Parts' posed steps (Ctrl+Z can't bring that pose back any more). Empty = nothing to say.
     struct Notice {
         size_t dropped = 0;
         bool lastStepOver = false;
-        bool any() const { return dropped || lastStepOver; }
+        bool poseLost = false;
+        bool any() const { return dropped || lastStepOver || poseLost; }
     };
     Notice takeNotice();
     size_t droppedTotal() const { return droppedTotal_; }
@@ -316,9 +363,9 @@ private:
     void enforceBudget();
 
     std::deque<UndoRecord> undo_, redo_;
-    uint64_t revision_ = 0, microRevisions_ = 0;
+    uint64_t revision_ = 0, microRevisions_ = 0, retainedBase_ = 0;
     size_t droppedPending_ = 0, droppedTotal_ = 0;
-    bool lastStepOver_ = false, overPending_ = false;
+    bool lastStepOver_ = false, overPending_ = false, poseLostPending_ = false;
 };
 
 } // namespace sf

@@ -5,7 +5,7 @@
 which of them the table has no translation for.
 
     tools/i18n/coverage.py              counts and percent per language
-    tools/i18n/coverage.py --missing    also every missing string (es, zh-TW, zh-CN, ja, or --lang es)
+    tools/i18n/coverage.py --missing    also every missing string (es, zh-TW, zh-CN, ja, fr, de, or --lang es)
     tools/i18n/coverage.py --check      exit 1 unless every language is at 100% (ctest i18n_coverage)
     tools/i18n/coverage.py --json       the strings and what each language lacks, for scripts
     tools/i18n/coverage.py --raw        literals ImGui shows without tr(): not translatable until wrapped in tr()
@@ -37,8 +37,12 @@ SRC = ROOT / "src" / "app"
 KEEP = Path(__file__).resolve().parent / "keep_english.txt"
 RAW_ALLOW = Path(__file__).resolve().parent / "raw_allow.txt"
 LANGS = {"es": SRC / "I18nSpanish.cpp", "zh-TW": SRC / "I18nTraditionalChinese.cpp",
-         "zh-CN": SRC / "I18nSimplifiedChinese.cpp", "ja": SRC / "I18nJapanese.cpp"}
-SKIP_FILES = {"I18n.cpp", "I18nSpanish.cpp", "I18nTraditionalChinese.cpp", "I18nSimplifiedChinese.cpp", "I18nJapanese.cpp"}
+         "zh-CN": SRC / "I18nSimplifiedChinese.cpp", "ja": SRC / "I18nJapanese.cpp",
+         "it": SRC / "I18nItalian.cpp", "pt-BR": SRC / "I18nBrazilianPortuguese.cpp",
+         "fr": SRC / "I18nFrench.cpp", "de": SRC / "I18nGerman.cpp",
+         "ru": SRC / "I18nRussian.cpp", "ko": SRC / "I18nKorean.cpp"}
+SKIP_FILES = {"I18n.cpp", "I18nSpanish.cpp", "I18nTraditionalChinese.cpp", "I18nSimplifiedChinese.cpp", "I18nJapanese.cpp",
+              "I18nItalian.cpp", "I18nBrazilianPortuguese.cpp", "I18nFrench.cpp", "I18nGerman.cpp", "I18nRussian.cpp", "I18nKorean.cpp"}
 
 # tr() and trPath() translate their argument; every function or lambda that passes one of its parameters on to them
 # (or to another such function) is found in the sources (wrappers()): ui::Checkbox, ui::HelpText, hint()... A name
@@ -52,12 +56,44 @@ NOT_FUNCTIONS = {"if", "for", "while", "switch", "catch", "return", "sizeof", "d
 # Struct tables whose fields are shown through tr(): table name -> field indices (a nested {...} field: each literal).
 # Strings tr() gets from a variable the search can't follow: the code that picks them, then the strings.
 DYNAMIC = {
+    "Pickers.cpp alpha family headings (core/AlphaCatalog.cpp)": ["Basics", "Skin", "Scales", "Fabric & Leather",
+                                                               "Hard Surface", "Nature", "Ornament", "Noise",
+                                                               "Symbols", "Roll Tiles", "Creature Skin"],
+    "PanelNoise.cpp noise types and presets": ["Bumps", "Ridges", "Cells", "Alpha", "Fine Pores", "Wrinkles", "Rough Stone",
+                                               "Pebbles", "Hammered"],
     "Input.cpp along-normal key": ["With Alt", "With Ctrl"],
+    "PanelMannequins.cpp starter pose names (core/Mannequins.cpp)": ["Standing", "A-pose", "T-pose", "Sitting", "Walking",
+                                                                      "Open", "Fist", "Point"],
     "Tablet.cpp pressureStatus": ["Pressure: no pen seen yet", "Pressure: on", "Pressure: not detected",
                                   "Pressure: touch the tablet to check"],
     "PanelUvEditor.cpp mode, colour and image labels": ["Vertex", "Edge", "Face", "Island", "Islands", "Stretch",
                                                          "Density", "Plain", "No Image", "Checker", "Texture"],
     "PanelUvEditor.cpp sections": ["Unwrap", "Pack", "Texel Density", "Trim Sheet", "Edit", "Display"],
+    # Polygon mode ops (core/PolyOps.h): PanelPolygon.cpp shows each op's label, description and parameter labels / help
+    # through tr(); the ops are registered in src/core (registerPolyExtrudeOp...), where the search doesn't look.
+    "core/PolyExtrude.cpp op labels and help": [
+        "Extrude", "Distance", "Inset", "Individual", "Even thickness", "Keep shape", "Edges along normals",
+        "Push the selected faces out along their normals (in, with a negative distance) with new side walls, as one "
+        "region or face by face; selected open border edges extrude into a strip along the surface.",
+        "How far out, as a fraction of the Part's size (negative: in).",
+        "Narrow the cap first by this much (a fraction of the selected region's narrowest width, per region), so the walls slant in.",
+        "Each face on its own, with a groove between neighbours, instead of the connected region.",
+        "Where the selection bends, every face still moves the full distance along its own normal.",
+        "Move the whole region along one direction (its average normal) so it keeps its shape.",
+        "Edges: the strip stands on the surface instead of extending it."],
+    "core/PolyDissolve.cpp + PolyMerge.cpp op labels and help, Gizmo.cpp Surface help": [
+        "Dissolve", "Merge", "Collapse", "Remove leftover points",
+        "Remove the selected edges and keep the surface: the faces on both sides of each edge become one face, and a whole edge "
+        "loop merges the strip it ran through. Points left with only two edges go too, so a quad mesh stays quads. Borders, UV "
+        "seams and edges that would leave a hole are left alone and counted. One undo step; the merged faces stay selected.",
+        "Weld all the selected points (or the points of the selected edges or faces) into one point at their centre: close a gap, "
+        "join two corners, or pull a whole face or edge to a single corner. Faces left with fewer than three corners go. One "
+        "undo step; the merged point stays selected.",
+        "Shrink each connected group of selected points to one point at its own centre: every selected edge, or every run of "
+        "selected faces, becomes a point; groups apart from each other stay apart (Merge joins them into one). Faces left with "
+        "fewer than three corners go. One undo step.",
+        "Also remove the points the dissolve leaves with only two edges (the straight-through points of a loop). Off: they stay "
+        "as extra corners of the merged faces."],
     "Pickers.cpp sections and core/ListSort.h listSortLabel": ["Built-in", "Custom", "Recent", "Pack"],
     "link/AiLinkSession.cpp and PanelAiLink.cpp confirm reasons (AiDecision::format, shown through tr())": [
         "Connects to the network", "Runs a macro or script", "Runs outside programs (splat training)",
@@ -65,11 +101,13 @@ DYNAMIC = {
         "Writes %s (outside the project folder and the files you picked)",
         "Reads %s (outside the project folder and the files you picked)", "Saves over the project",
         "Replaces the scene: your unsaved changes would be lost"],
+    "link/AiLinkSession.cpp kSessionAsks labels (the AI connected badge, PanelAiLink.cpp)": [
+        "Start a new scene over unsaved changes"],
     "ai/ImageTo3DService.cpp hfPresets, falModels labels and kHunyuanLicenceNote (App::drawImageTo3D)": [
-        "Hunyuan3D 2.1 (Tencent) - free, no token", "TRELLIS.2 (Microsoft, MIT) - Best detail (needs token)",
+        "Hunyuan3D 2.1 (Tencent) - free, no token", "TRELLIS.2 (Microsoft, MIT) - Best detail (needs a Hugging Face PRO token)",
         "Hunyuan3D 2 mini Turbo (Tencent) - free, fastest", "Hunyuan3D 2 (Tencent) - free",
         "Stable Fast 3D (Stability AI) - free, quick and simple", "TRELLIS.2 (Microsoft) - detailed, open model",
-        "Hunyuan3D 3.1 Pro (Tencent)", "Hunyuan3D 3.1 Rapid (Tencent) - fast", "Meshy 6", "Rodin 2.5 (Hyper3D)",
+        "Hunyuan3D 3.1 Pro (Tencent)", "Hunyuan3D 3.1 Rapid (Tencent) - fast", "Meshy 7.5", "Meshy 6", "Rodin 2.5 (Hyper3D)",
         "Rodin 2.5 Fast (Hyper3D) - cheaper",
         "Hunyuan3D models are under the Tencent Hunyuan Community License, which doesn't cover use in the EU, UK or "
         "South Korea. There, choose TRELLIS.2 (free token) or another model."],
@@ -84,10 +122,28 @@ DYNAMIC = {
         "The most photographic look.",
         "Shared GPUs with a daily allowance: no key, no account.",
         "The fastest free one; works from text too.",
-        "The best free detail; needs a free Hugging Face token.",
+        "The best detail; needs a Hugging Face PRO token.",
         "Switched off", "May be slow to start"],
     "ai/AiPolicy.h kPrivacyLine (PanelAi.cpp)": [
         "Your art is never uploaded or used for training. AI features run only when you use them and can be turned off."],
+    "app/Support.h launchAppealCopy, kLaunchAppealCloseTip, kLaunchAppealShareLine (PanelLaunchAppeal.cpp, the cards)": [
+        "Help keep SculptForge going", "A small independent team builds it in the open. Members keep it going.",
+        "Free for everyone, funded by the people who use it.", "Every release is free. Members make the next one possible.",
+        "Early builds", "Monthly feature vote", "Requests built first", "$5 a month or $48 a year",
+        "Closes this. It opens again the next time you start SculptForge.", "Can't pay right now? Sharing helps too.",
+        "Cyclops by fxrtst"],
+    # Parts > Append and the Primitive settings (PanelParts.cpp): the kinds' names, the menu's sections and the sliders'
+    # labels come from primitiveLabel / primitiveGroups / primitiveControls in src/core.
+    "core/PrimitiveKit.cpp + PrimitivePack.cpp names, sections and slider labels": [
+        "Sphere", "Cube", "Plane", "Cylinder", "Cone", "Torus", "Capsule", "Pipe", "Icosphere", "Quad Sphere",
+        "Rounded Box", "Rounded Cylinder", "Dome", "Bowl", "Egg", "Tapered Box", "Prism", "Star", "Gear", "Arch",
+        "Stairs", "I-Beam", "L-Beam", "U-Channel", "Threaded Rod", "Coil", "Knot", "Chain Link",
+        "Rounded", "Hard surface", "Curves",
+        "Segments %d", "Cells %d", "Subdivisions %d", "Rings %d", "Radius %.2f", "Height %.2f", "Top radius %.2f",
+        "Tube radius %.2f", "Inner radius %.2f", "Bevel steps %d", "Bevel %.2f", "Depth %.2f", "Top size %.2f", "Wall %.2f",
+        "Taper %.2f", "Sides %d", "Hole %.2f", "Points %d", "Teeth %d", "Tooth depth %.2f", "Turns %d",
+        "Thread depth %.2f", "Wire radius %.2f", "Loops %d", "Twists %d", "Width %.2f", "Length %.2f", "Legs %.2f",
+        "Steps %d", "Thickness %.2f"],
     "core/RadialMenu.cpp radialButtonLabel": ["None", "Middle mouse button", "Mouse back button", "Mouse forward button",
                                               "Pen lower button", "Pen upper button", "Pen third button",
                                               "Right mouse button"],

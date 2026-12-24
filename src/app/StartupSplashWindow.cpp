@@ -44,6 +44,8 @@ extern const unsigned char fontCjkSc[];
 extern const unsigned long long fontCjkSc_size;
 extern const unsigned char fontCjkJp[];
 extern const unsigned long long fontCjkJp_size;
+extern const unsigned char fontCjkKo[];
+extern const unsigned long long fontCjkKo_size;
 extern const unsigned char splashWordmark[];
 extern const unsigned long long splashWordmark_size;
 extern const unsigned char splashBust[];
@@ -79,6 +81,7 @@ void drawText(std::vector<uint8_t>& rgba, int width, int height, const std::stri
     static const Face inter(assets::fontRegular);
     static const Face cjk(language() == Language::SimplifiedChinese ? assets::fontCjkSc
                           : language() == Language::Japanese    ? assets::fontCjkJp
+                          : language() == Language::Korean      ? assets::fontCjkKo
                                                                 : assets::fontCjk);
     if (!inter.ok) return;
     struct Glyph { const Face* face; int index; float advance; };

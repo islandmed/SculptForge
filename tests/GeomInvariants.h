@@ -157,18 +157,20 @@ inline size_t flippedFaces(const std::vector<glm::vec3>& before, const Mesh& aft
 // invertedFaces: one bad neighbour is enough, the dark crease lines of a crumpled drag count as well as the lone specks.
 inline size_t foldedFaces(const std::vector<glm::vec3>& before, const Mesh& m) {
     std::vector<uint8_t> moved(m.vertexCount(), 0);
-    for (uint32_t v = 0; v < m.vertexCount(); ++v) moved[v] = m.positions[v] != before[v];
+    for (uint32_t v = 0; v < m.vertexCount(); ++v) moved[v] = v >= before.size() || m.positions[v] != before[v]; // (a new point counts as moved)
     std::vector<uint32_t> tris;
     for (uint32_t t = 0; t < m.triangleCount(); ++t) {
         const glm::uvec3 f = m.triangles[t];
         if (moved[f.x] || moved[f.y] || moved[f.z]) tris.push_back(t);
     }
     auto count = [&](const std::vector<glm::vec3>& pos) {
+        const bool atStart = &pos == &before; // triangles on points that did not exist before were not there to be folded
         std::vector<glm::vec3> nrm(tris.size());
         std::unordered_map<uint64_t, uint32_t> first;
         std::vector<uint8_t> bad(tris.size(), 0);
         for (uint32_t i = 0; i < tris.size(); ++i) {
             const glm::uvec3 f = m.triangles[tris[i]];
+            if (atStart && (f.x >= pos.size() || f.y >= pos.size() || f.z >= pos.size())) continue; // (nrm stays 0: no edge counts)
             const glm::vec3 n = glm::cross(pos[f.y] - pos[f.x], pos[f.z] - pos[f.x]);
             const float l = glm::length(n);
             nrm[i] = l > 0.0f ? n / l : glm::vec3(0.0f);
@@ -204,7 +206,7 @@ inline size_t inwardFaces(const Mesh& m, glm::vec3 centre = glm::vec3(0.0f)) {
 // with a vertex that moved (`before`) are looked at.
 inline size_t invertedFaces(const std::vector<glm::vec3>& before, const Mesh& m) {
     std::vector<uint8_t> moved(m.vertexCount(), 0);
-    for (uint32_t v = 0; v < m.vertexCount(); ++v) moved[v] = m.positions[v] != before[v];
+    for (uint32_t v = 0; v < m.vertexCount(); ++v) moved[v] = v >= before.size() || m.positions[v] != before[v]; // (a new point counts as moved)
     auto normal = [&](uint32_t t) {
         const glm::uvec3 f = m.triangles[t];
         const glm::vec3 n = glm::cross(m.positions[f.y] - m.positions[f.x], m.positions[f.z] - m.positions[f.x]);
@@ -389,6 +391,45 @@ inline std::vector<glm::vec3> centersOf(const std::vector<std::vector<DabParams>
     for (const auto& s : strokes)
         for (const DabParams& p : s) c.push_back(p.center);
     return c;
+}
+
+// --- Polygon mode topology edits (Dissolve, Merge, Collapse: tests/test_poly_dissolve.cpp, test_poly_merge.cpp) ---
+// The surface area of the triangles.
+inline double meshArea(const Mesh& m) {
+    double a = 0.0;
+    for (const glm::uvec3& t : m.triangles)
+        a += 0.5 * glm::length(glm::cross(m.positions[t.y] - m.positions[t.x], m.positions[t.z] - m.positions[t.x]));
+    return a;
+}
+// Triangles with (nearly) no area: under `tol` of the mean triangle's area.
+inline size_t zeroAreaTriangles(const Mesh& m, double tol = 1e-4) {
+    const double mean = m.triangleCount() ? meshArea(m) / double(m.triangleCount()) : 0.0;
+    size_t n = 0;
+    for (const glm::uvec3& t : m.triangles) {
+        const double a = 0.5 * glm::length(glm::cross(m.positions[t.y] - m.positions[t.x], m.positions[t.z] - m.positions[t.x]));
+        n += a <= mean * tol;
+    }
+    return n;
+}
+// Edge defects of the triangles: edges walked twice the same way or used by more than two triangles (a doubled or flipped
+// edge: non-manifold), and open edges (one triangle: a border or a hole).
+struct EdgeDefects {
+    size_t nonManifold = 0, open = 0;
+};
+inline EdgeDefects edgeDefects(const Mesh& m) {
+    std::unordered_map<uint64_t, int> dir; // directed -> count
+    for (const glm::uvec3& t : m.triangles)
+        for (int k = 0; k < 3; ++k) ++dir[uint64_t(t[k]) << 32 | t[(k + 1) % 3]];
+    EdgeDefects d;
+    for (const auto& [e, n] : dir) {
+        const uint64_t rev = (e << 32) | (e >> 32);
+        const auto it = dir.find(rev);
+        const int back = it == dir.end() ? 0 : it->second;
+        if (n > 1) ++d.nonManifold;
+        else if (back == 0) ++d.open;
+        else if (back > 1) ++d.nonManifold;
+    }
+    return d;
 }
 
 // --- Micro levels (core/Micro.h) ---

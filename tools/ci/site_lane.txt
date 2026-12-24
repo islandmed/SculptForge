@@ -5,6 +5,8 @@
 # in the app lane (built and tested) even when every file also matches above. ui_support broke on main 11-07 when a
 # Founding Member credit (docs/supporters.txt, website/founding.json) took the site lane and skipped the app tests.
 ^website/
+# The monthly challenge themes (read by the challenge timer on the main checkout; nothing compiled in).
+^\.github/challenges\.txt$
 ^README\.md$
 ^THIRD_PARTY_NOTICES\.md$
 ^docs/brand\.md$

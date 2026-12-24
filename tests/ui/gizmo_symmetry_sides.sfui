@@ -1,0 +1,33 @@
+# A masked Gizmo move with X symmetry and the pivot on the mirror plane (a jaw free on both sides: mask it, invert):
+# each half takes its own mirror image of the move, so the far half is not pulled along; one undo step.
+run new_sphere subdivisions=5
+key f
+expect_value symmetry_x == 1
+run mask_rect x0=-1 y0=-1 x1=1 y1=-0.35 ; mask_invert
+expect_value masked > 1000
+key w
+expect_value gizmo_mode == 1
+wait 0.1
+expect_value pivot_x < 0.001
+expect_value pivot_x > -0.001
+shot jaw-masked
+snapshot
+gizmo_drag move_x 90 0
+expect_value moved > 100
+expect_value moved_max > 0.05
+expect_value moved_masked == 0
+# The halves mirror each other: the far half moved the other way (before the fix it moved +X too).
+expect_value moved_mirror_x < 0.0005
+expect_status Gizmo Move
+shot jaw-moved
+key ctrl+z
+expect_value moved == 0
+# A ring turn about Z with the pivot on the plane mirrors too.
+key r
+snapshot
+gizmo_drag rotate_z 0 -60
+expect_value moved > 100
+expect_value moved_mirror_x < 0.0005
+shot jaw-turned
+key ctrl+z
+expect_value moved == 0

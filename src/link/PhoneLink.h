@@ -20,6 +20,7 @@
 // while the window is closed.
 #pragma once
 
+#include "ai/HttpWorkers.h"
 #include "link/DeckCommands.h"
 #include "link/FaceFeed.h"
 #include "link/HttpServer.h"
@@ -283,6 +284,7 @@ private:
     HttpResponse directAnswer(const HttpRequest& request);
     void relayLoop(std::string topic, std::string key, int64_t sinceUnix);
     std::vector<std::string> relayUrls() const;
+    std::vector<std::string> reachableRelays() const; // relayUrls without those a UI test may not reach
     void stopRelay();
     void onFaceState(int state);
 
@@ -350,6 +352,7 @@ private:
     std::chrono::system_clock::time_point takeStarted_{};
     std::string relayTopic_, relayKey_;
     std::thread relayThread_;
+    ai::HttpWorkers arUploads_; // the AR model uploads: cancelled and joined when the link goes (2 s at most)
     std::atomic<bool> relayStop_{false};
 };
 

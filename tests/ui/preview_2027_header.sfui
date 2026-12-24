@@ -1,0 +1,31 @@
+# cold
+# The 2027 layout: the tool row and the view rail are the right panel's header and the Tools are one column, so no strip lies
+# over or beside the view. Closing the panel puts both strips back (every control stays reachable); Classic never changes.
+run new_head
+expect_value header_strips == 0
+run ui_2027 on=true light=false
+wait_idle 30
+expect_value calm_2027 == 1
+expect_value header_strips == 3
+expect_value p27_shelf_w > 0
+expect_value p27_shelf_w <= 200
+expect_value p27_clear == 1
+expect "Undo"
+expect "Frame"
+shot header
+click "Frame"
+wait_idle 30
+# the panel closed: the strips are back on the view
+action ui.tray.right
+wait_idle 30
+expect_value header_strips == 0
+expect "Undo"
+shot panel_closed
+action ui.tray.right
+wait_idle 30
+expect_value header_strips == 3
+run ui_2027 on=false
+wait_idle 30
+expect_value header_strips == 0
+expect_value shelves_hidden == 0
+shot classic

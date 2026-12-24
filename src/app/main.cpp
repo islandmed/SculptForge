@@ -5,20 +5,26 @@
 #include "app/Python.h"
 #include "app/Bench.h"
 #include "app/Calibration.h"
+#include "app/HidProbe.h"
 #include "app/CrashLog.h"
 #include "app/OptimisticBench.h"
 #include "app/StartupSplashWindow.h"
 #include "app/UserData.h"
+#include "core/UiTestSeed.h"
 #include "app/UiServe.h"
 #include "ai/AiPolicy.h"
 #include "core/BenchPack.h"
+#include "core/BuildStamp.h"
+#include "core/UpdateCheck.h"
 #include "core/Benchmark.h"
 #include "core/DataDir.h"
+#include "core/DriverEnv.h"
 #include "core/Utf8Path.h"
 #include "core/ExitWatchdog.h"
 #include "core/Wavelet.h"
 #include "core/FocusDetail.h"
 #include "core/Pack.h"
+#include "core/SingleInstance.h"
 #include "core/StudioProfile.h"
 #include "core/ThreadPool.h"
 
@@ -28,6 +34,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -38,6 +45,11 @@
 #include <vector>
 #ifndef _WIN32
 #include <unistd.h> // execv (--cli)
+#include <csignal>  // kill (--crash-test kill)
+
+#ifndef SCULPTFORGE_VERSION
+#define SCULPTFORGE_VERSION "unknown" // (the build sets it: CMakeLists.txt)
+#endif
 #endif
 
 #if defined(_WIN32)
@@ -59,6 +71,9 @@ void usage() {
         "  --run \"<commands>\"     Run commands at start-up (see sculptforge-cli --list)\n"
         "  --render out.png         Render headless and exit (thumbnails, review sheets)\n"
         "  --turntable N            With --render: N frames around the model (out_000.png ...)\n"
+        "  --still-samples N        With --render: Still Render, N frames added up (clean edges, soft shadows from the\n"
+        "                           environment light; out.exr writes an EXR). --still-lights K, --still-shadows S, --still-dof\n"
+        "                           (--still-aperture A, --still-focus F). Pair with --run \"viewport_shading mode=pbr\"\n"
         "  --size WxH               Render size (default 1024x1024)\n"
         "  --measure-idle S         Sit idle, print the frames drawn per second over S seconds, exit\n"
         "                           (SF_CONTINUOUS_REDRAW=1 draws every frame, as before 0.9.5)\n"
@@ -96,6 +111,7 @@ void usage() {
         "  --bench-no-project       Skip the project save / open (it needs twice the memory)\n"
         "  --bench-view             Benchmark only what the viewport costs (uploads, orbit)\n"
         "  --bench-dyntopo          Benchmark dynamic topology strokes (e.g. --bench-sizes 0.25,1,4)\n"
+        "  --bench-dyntopo-uvs      The same on a painted Part (UVs and a texture): what keeping them costs\n"
         "  --bench-micro            Benchmark micro-displacement levels (sizes = micro triangles, e.g. 33,100,300)\n"
         "  --bench-micro-level N    Micro level for --bench-micro (default 4: 256 per base triangle)\n"
         "  --bench-out FILE         Write the benchmark report (Markdown) to FILE\n"
@@ -105,6 +121,9 @@ void usage() {
         "  --splash-selftest        Open the splash by each way the window system allows, check its picture, exit\n"
         "  --portable-selftest [V]  Say where this copy keeps its data (portable: a portable.txt or data/ folder beside\n"
         "                           the program), save V there if given, print what is saved, exit\n"
+        "  --hid-probe [vid:pid]    macOS: 10 s of raw SpaceMouse input reports (shared, read only) beside what SDL sees; paste the text\n"
+        "                           (vid:pid, hex like 256f:c635, limits it to one SpaceMouse; none = every one found)\n"
+        "  --version                Print the version (a developer's build adds \"dev <commit>\"), exit\n"
         "  --acp-selftest           Windows: check the process code page is UTF-8 (0 = it is), exit\n"
         "  --python-selftest        Start the Python scripting runtime, run a few lines, exit (0 = it works)\n"
         "  --timelapse out.mp4      Render the opened project's history (saved beside it as .sfhist) as a\n"
@@ -133,7 +152,7 @@ void usage() {
         "  --benchmark-vsync        Keep vertical sync on (default off: frame times are not capped)\n"
         "  --benchmark-seconds S    Length of each scripted stroke (default 6)\n"
         "  --log-dir DIR            Write sculptforge.log to DIR instead of the user data folder\n"
-        "  --crash-test KIND        Crash on purpose (segv, abort or throw) to test the crash note in the log");
+        "  --crash-test KIND        Crash on purpose (segv, abort, throw, exit, stall or kill) to test the crash note in the log");
 }
 
 // UI tests must never read or change the user's real settings, recent files or
@@ -204,7 +223,19 @@ int finishIsolated(int code) {
     sf::crashlog::quietSystemCrashDialog();
     sf::crashlog::action("crash_test " + kind);
     if (kind == "abort") std::abort();
+    if (kind == "exit") std::exit(3); // a library quitting on its own: the log says it left through exit()
+    if (kind == "stall") { // the frame loop stops turning (SF_STALL_SECONDS=1): the log says STALL, with the main thread's stack
+        sf::crashlog::beat();
+        std::this_thread::sleep_for(std::chrono::milliseconds(3500));
+        std::abort();
+    }
     if (kind == "throw") throw std::runtime_error("crash test");
+#ifndef _WIN32
+    if (kind == "kill") { // a plain kill, as another process sends one (si_code 0)
+        ::kill(::getpid(), SIGABRT);
+        std::this_thread::sleep_for(std::chrono::seconds(2)); // (another thread may take the signal)
+    }
+#endif
     volatile int* nowhere = nullptr;
     *nowhere = 1;
     std::abort();
@@ -225,7 +256,17 @@ static int portableSelfTest(const char* value) {
     if (value && *value) std::ofstream(file, std::ios::binary | std::ios::trunc) << value;
     std::ifstream in(file, std::ios::binary);
     const std::string kept((std::istreambuf_iterator<char>(in)), {});
-    std::printf("portable=%d\nread-only=%d\ndata=%s\nvalue=%s\n", loc.portable ? 1 : 0, loc.readOnly ? 1 : 0, dir.c_str(), kept.c_str());
+    char report[2048];
+    std::snprintf(report, sizeof report, "portable=%d\nread-only=%d\ndata=%s\nvalue=%s\n", loc.portable ? 1 : 0, loc.readOnly ? 1 : 0, dir.c_str(),
+                  kept.c_str());
+    // SF_SELFTEST_OUT names a file for the same report: the Windows program has no console (GUI subsystem), and a test
+    // that read its stdout through two process launches saw it empty now and then (retro 104).
+    if (const char* out = std::getenv("SF_SELFTEST_OUT"); out && *out) {
+        std::ofstream f(std::filesystem::path(std::u8string(out, out + std::strlen(out))), std::ios::binary | std::ios::trunc);
+        f << report;
+    }
+    std::fputs(report, stdout);
+    std::fflush(stdout);
     return 0;
 }
 
@@ -247,6 +288,31 @@ static void offerPortableImport() {
         else std::fprintf(stderr, "sculptforge: import failed: %s\n", error.c_str());
     }
     sf::markImportOffered();
+}
+
+// A second launch: SculptForge is open already, so this copy hands over (the file to open, if one was given) and quits
+// instead of starting a second window that would offer to Restore the first one's autosave (core/SingleInstance.h).
+// The running copy answers within a fraction of a second; one that doesn't in a few seconds is stuck, and said so.
+#if defined(_WIN32)
+extern "C" __declspec(dllimport) int __stdcall AllowSetForegroundWindow(unsigned long processId); // user32 (windows.h stays out of main)
+#endif
+static int handOverToRunningCopy(const std::string& openPath) {
+#if defined(_WIN32)
+    AllowSetForegroundWindow(0xFFFFFFFFul); // ASFW_ANY (the running copy may bring its window to the front for this launch)
+#endif
+    const std::string dir = sf::userDataDir();
+    if (sf::single_instance::sendRequest(dir, openPath)) {
+        for (int waited = 0; waited < 100; ++waited) { // 100 x 50 ms
+            if (!sf::single_instance::requestPending(dir)) return 0;
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        std::string ignored;
+        sf::single_instance::takeRequest(dir, ignored); // (not left for a copy that starts later)
+    }
+    sf::dialogs::message(SDL_MESSAGEBOX_WARNING, "SculptForge",
+                         "SculptForge is already open but is not answering.\n\nGive it a moment, or close it (Task Manager / Activity "
+                         "Monitor / kill) and start it again.", nullptr);
+    return 1;
 }
 
 // One run of the app: the whole of main, also each script of the warm UI test server (--ui-serve, UiServe.cpp).
@@ -275,6 +341,12 @@ static int runMain(int argc, char** argv) {
         else if (a == "--run") options.script += next() + "\n";
         else if (a == "--render") options.renderPath = next();
         else if (a == "--turntable") options.turntable = std::atoi(next().c_str());
+        else if (a == "--still-samples") options.stillSamples = std::atoi(next().c_str());
+        else if (a == "--still-lights") options.stillLights = std::atoi(next().c_str());
+        else if (a == "--still-shadows") options.stillShadows = float(std::atof(next().c_str()));
+        else if (a == "--still-dof") options.stillDof = true;
+        else if (a == "--still-aperture") options.stillAperture = float(std::atof(next().c_str()));
+        else if (a == "--still-focus") options.stillFocus = float(std::atof(next().c_str()));
         else if (a == "--size") sizeGiven = std::sscanf(next().c_str(), "%dx%d", &options.width, &options.height) == 2;
         else if (a == "--view") std::sscanf(next().c_str(), "%f,%f", &options.yawDegrees, &options.pitchDegrees);
         else if (a == "--zoom") options.zoom = std::max(0.05f, float(std::atof(next().c_str())));
@@ -308,8 +380,10 @@ static int runMain(int argc, char** argv) {
                 options.measureStrokeRadius = float(std::atof(v.c_str() + comma + 1));
         }
         else if (a == "--splash-shot") options.splashShotPath = next();
+        else if (a == "--hid-probe") return sf::runHidProbe(i + 1 < argc && argv[i + 1][0] != '-' ? argv[i + 1] : "");
         else if (a == "--portable-selftest") return portableSelfTest(i + 1 < argc ? argv[i + 1] : nullptr);
         else if (a == "--splash-selftest") return sf::splash::selfTest(); // (SDL_VIDEO_DRIVER=dummy in the test run)
+        else if (a == "--version") { std::printf("SculptForge %s\n", sf::shownVersion(SCULPTFORGE_VERSION, SCULPTFORGE_PRERELEASE, sf::devCommit()).text().c_str()); return 0; }
         else if (a == "--acp-selftest") return sf::utf8CodePageSelfTest(); // (core/Utf8Path.h: Windows' manifest code page)
         else if (a == "--python-selftest") return sf::pythonSelfTest(); // (app/Python.h: the shipped Python starts)
         else if (a == "--timelapse") options.timelapsePath = next();
@@ -378,12 +452,26 @@ static int runMain(int argc, char** argv) {
             options.uiRecordClip = true;
         }
         isolateSettings();
-    }
-    if (options.benchmarkScene == "standard-1b") { // the asset first (written once, a few seconds), before any window
+        // "# prefs: {...}" in the script: the settings the test starts from, written only into the isolated profile
+        // (core/UiTestSeed.h refuses anything else, so a script can never touch a real user's settings).
+        if (const std::string why = sf::uitest::seedPrefs(options.uiTest, g_isolatedDir.string(), sf::userDataDir(), std::getenv("SF_ISOLATE"),
+                                                           SCULPTFORGE_VERSION);
+            !why.empty() && why != "none")
+            std::fprintf(stderr, "ui-test: '# prefs:' %s\n", why.c_str());
+        // What's New shows a fixed release's cards in every UI test, so a new release's notes can't break one (0.16.20's stage).
+        // A script names another with "env SF_WHATS_NEW_VERSION 0.13.8", or this build's own with "current" (whats_new_fresh.sfui).
+        if (!std::getenv("SF_WHATS_NEW_VERSION")) {
 #if defined(_WIN32)
-        std::fprintf(stderr, "standard-1b (experimental Focus Detail) needs Linux or macOS for now\n");
-        return 1;
+            _putenv_s("SF_WHATS_NEW_VERSION", "0.12.0");
+#else
+            setenv("SF_WHATS_NEW_VERSION", "0.12.0", 1);
 #endif
+        }
+    }
+    // The floor tier's threads before a scene below is written on the pool (the first standard-1b run of an install
+    // wrote its asset on every core, and then sculpted on all 12 of the PC's threads: 2x the later runs, on 4).
+    if (sf::App::usesProfileThreads(options)) sf::applyFloorThreadCount();
+    if (options.benchmarkScene == "standard-1b") { // the asset first (written once, a few seconds), before any window
         std::string error;
         if (sf::focusStandard1bPath(error, [](const std::string& s) { std::fprintf(stderr, "%s\n", s.c_str()); }).empty()) {
             std::fprintf(stderr, "standard-1b: %s\n", error.c_str());
@@ -413,9 +501,18 @@ static int runMain(int argc, char** argv) {
         options.width *= options.supersample;
         options.height *= options.supersample;
     }
-    if (options.renderPath.empty() && options.recordPath.empty() && options.uiTest.empty() && options.timelapsePath.empty() &&
-        !options.benchmark && options.demo.empty() && crashTest.empty() && !automatedRun())
-        offerPortableImport();
+    const bool windowedStart = options.renderPath.empty() && options.recordPath.empty() && options.uiTest.empty() &&
+                               options.timelapsePath.empty() && !options.benchmark && options.demo.empty() && crashTest.empty() &&
+                               !automatedRun();
+    // One copy per data folder (isolated runs have their own folder): a second launch hands over to the first.
+    // The restart of an in-app update is the exception: the old version holds the lock while it waits for this one to say it
+    // is up, so handing over would end this start at once and the old version would roll the update back. This copy starts
+    // without the lock and takes it when the old one has gone (App::pollInstanceRequest; nothing is saved until then).
+    if (windowedStart && !sf::single_instance::acquire(sf::userDataDir())) {
+        if (!sf::App::isUpdateRestartLaunch()) return handOverToRunningCopy(options.openPath);
+        options.lockLater = true;
+    }
+    if (windowedStart) offerPortableImport();
     sf::crashlog::start(logDir); // after isolateSettings: a UI test logs into its own folder
     { // studio mode: the network policy, brush shares and packs (after isolateSettings: tests install into their folder)
         const char* base = SDL_GetBasePath();
@@ -428,6 +525,7 @@ static int runMain(int argc, char** argv) {
     // The saved thread count before the App exists: its Document builds the built-in stamps on the shared pool, which
     // takes its size at first use (#184: a count set after that stayed at 16 on a 48-thread machine).
     if (sf::App::usesProfileThreads(options)) sf::applyCachedThreadCount();
+    options.throwawayProfile = !g_isolatedDir.empty();
     auto app = std::make_unique<sf::App>();
     if (!app->init(options)) {
         // A double-clicked app that can't start says why (#109: on a laptop it just vanished, not even in the
@@ -453,17 +551,23 @@ static int runMain(int argc, char** argv) {
     const auto runEnd = std::chrono::steady_clock::now();
     // Quitting always ends the process, even if a driver or thread stalls the teardown or the exit (core/ExitWatchdog.h).
     // --ui-serve runs the next script in this process: never there.
-    if (!g_uiServe) sf::armExitWatchdog(15000, code);
+    if (!g_uiServe) sf::armExitWatchdog(app->solverStuck() ? 3000 : 15000, code); // (a dab that never ends holds the teardown)
     app->shutdown();
+    const size_t stuck = app->networkWorkersLeft();
     app.reset();
     if (std::getenv("SF_STARTUP_TIMES"))
         std::fprintf(stderr, "run %.1f ms, shutdown %.1f ms\n", std::chrono::duration<double, std::milli>(runEnd - runStart).count(),
                      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - runEnd).count());
     sf::crashlog::stop();
+    if (stuck) { // a network request that didn't stop: no exit cleanup under it (static destructors, TLS's atexit)
+        const int result = finishIsolated(code);
+        std::fflush(nullptr);
+        std::_Exit(result);
+    }
     return finishIsolated(code);
 }
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(SF_IOS) // (no other programs on the iPad)
 // --cli ARGS...: runs sculptforge-cli beside this program with ARGS. An AppImage has one entry point, so this is how an
 // MCP client starts its server ("SculptForge.AppImage --cli --mcp", Help > Connect an AI tool). Only our own program.
 static int execCli(int argc, char** argv) {
@@ -493,11 +597,24 @@ static void androidEnvironment() {
 }
 #endif
 
+#ifdef SF_IOS
+// iPad: HOME is the app's container already (settings, the log and autosaves go to its Library, as on a Mac); a project
+// saved or opened by a bare name lands in Documents, which the Files app shows.
+static void iosEnvironment() {
+    std::error_code ec;
+    std::filesystem::current_path(sf::dialogs::iosDocumentsDir(), ec);
+}
+#endif
+
 int main(int argc, char** argv) {
+    sf::driverenv::applyBeforeGl(); // before any OpenGL context (Mesa over D3D12: core/DriverEnv.h)
 #ifdef __ANDROID__
     androidEnvironment();
 #endif
-#ifndef _WIN32
+#ifdef SF_IOS
+    iosEnvironment();
+#endif
+#if !defined(_WIN32) && !defined(SF_IOS)
     if (argc >= 2 && std::string(argv[1]) == "--cli") return execCli(argc, argv);
 #endif
     if (argc >= 2 && std::string(argv[1]) == "--ui-serve") {

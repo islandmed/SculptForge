@@ -57,6 +57,13 @@ sets how much (from the discussions):
 It is a preference (saved automatically) and is saved with the project; from a script,
 `dyntopo smooth_remesh=0`.
 
+## A neck that Smooth thins to nothing
+
+With Dynamic on, Smooth can pinch a neck (a thin bridge between two lobes) down to a hair. The ring of triangles round it
+used to stay as slivers and knots. Now, when the ring has shrunk under a quarter of the triangle size, Smooth cuts it out and
+closes both ends, so the model ends in two clean, closed pieces (or one piece with the neck gone). Ctrl+Z undoes it with the
+stroke. To make the pieces separate Parts, use **Split parts** in the Parts panel afterwards.
+
 ## What it keeps and what it doesn't
 
 - **Symmetry.** With X (or Y, Z) symmetry on, both sides are remeshed together and get mirrored triangles, not
@@ -70,8 +77,11 @@ It is a preference (saved automatically) and is saved with the project; from a s
 - **Vertex Paint, mask values and sculpt layers** are carried onto new vertices (blended between their
   neighbours).
 - **Quads** under the brush become triangles. The rest of the mesh keeps its quads.
-- **UVs are dropped** the first time a stroke remeshes a Part (the status bar says so), since the new
-  triangles have none. Undo brings them back. Unwrap again with **Auto UV** when you are done.
+- **UVs and the painted texture are kept.** The remesh is the same as on a Part without UVs; afterwards every
+  triangle it changed takes its UVs from the surface as it was, so paint stays where you put it and the texture
+  itself is never touched. A triangle across a seam takes the map of one side, so paint right at a seam can look a
+  little squeezed; where Dynamic grew new surface (a pulled-out horn), the paint is stretched over it. **Auto UV**
+  again gives it room. Undo brings back the exact UVs.
 
 ## Subdivision levels
 

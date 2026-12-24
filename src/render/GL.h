@@ -33,10 +33,12 @@ constexpr GLenum GL_TRUE = 1;
 constexpr GLenum GL_TRIANGLES = 0x0004;
 constexpr GLenum GL_LINES = 0x0001;
 constexpr GLenum GL_LEQUAL = 0x0203;
+constexpr GLenum GL_GREATER = 0x0204;
 constexpr GLenum GL_SRC_ALPHA = 0x0302;
 constexpr GLenum GL_ONE_MINUS_SRC_ALPHA = 0x0303;
 constexpr GLenum GL_FRONT_AND_BACK = 0x0408;
 constexpr GLenum GL_DEPTH_TEST = 0x0B71;
+constexpr GLenum GL_TEXTURE_BINDING_2D = 0x8069;
 constexpr GLenum GL_BLEND = 0x0BE2;
 constexpr GLenum GL_UNSIGNED_INT = 0x1405;
 constexpr GLenum GL_FLOAT = 0x1406;
@@ -104,6 +106,8 @@ constexpr GLenum GL_UNSIGNED_SHORT = 0x1403;
 constexpr GLenum GL_CULL_FACE = 0x0B44;
 constexpr GLenum GL_FRONT = 0x0404;
 constexpr GLenum GL_BACK = 0x0405;
+constexpr GLenum GL_CW = 0x0900;
+constexpr GLenum GL_CCW = 0x0901;
 constexpr GLenum GL_R16UI = 0x8234;
 constexpr GLenum GL_RED_INTEGER = 0x8D94;
 constexpr GLenum GL_R16I = 0x8233;
@@ -121,6 +125,7 @@ constexpr GLbitfield GL_COLOR_BUFFER_BIT = 0x4000;
     X(void, Enable, GLenum)                                                                  \
     X(void, Disable, GLenum)                                                                 \
     X(void, CullFace, GLenum)                                                                \
+    X(void, FrontFace, GLenum)                                                               \
     X(void, DepthFunc, GLenum)                                                               \
     X(void, DepthMask, GLboolean)                                                            \
     X(void, ColorMask, GLboolean, GLboolean, GLboolean, GLboolean)                           \
@@ -185,6 +190,7 @@ constexpr GLbitfield GL_COLOR_BUFFER_BIT = 0x4000;
     X(void, BlitFramebuffer, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum) \
     X(void, FramebufferTexture2D, GLenum, GLenum, GLenum, GLuint, GLint)                    \
     X(void, TexBuffer, GLenum, GLenum, GLuint)                                               \
+    X(void, GetBufferParameteriv, GLenum, GLenum, GLint*)                                    \
     X(void, VertexAttribIPointer, GLuint, GLint, GLenum, GLsizei, const void*)               \
     X(void, VertexAttribDivisor, GLuint, GLuint)                                             \
     X(void, DrawArraysInstanced, GLenum, GLint, GLsizei, GLsizei)                            \
@@ -251,6 +257,10 @@ const char* load(ProcLoader loader);
 GLint maxTextureBufferTexels();
 uint32_t bufferChunkTexels(uint32_t natural);
 void setTestTexelLimit(uint32_t texels); // 0: the driver's limits
+// Buffer textures made (TexBuffer) past that limit since start: a driver may reject the draw that reads one (Mali-G72: GL error
+// 0x0501, "glTexBuffer ... extends beyond the allocated buffer"). The UI value texbuffer_over_limit; each one is logged once.
+uint32_t texBufferOverLimit();
+bool testTexelLimitSet(); // a UI test lowered the limit (the renderer then also checks its buffer sampler units, Renderer::bind)
 // Tests only (gl_limits reject_textured=1): the first textured draw of a Part counts as one the driver rejected with an error.
 void setTestRejectTextured(bool reject);
 
@@ -268,5 +278,15 @@ void setTestCopyUploads(int copies);
 // Can this context still draw offscreen (a 4x4 framebuffer completes, no GL error)? false once the GPU dropped the device
 // (Mesa's OpenGL over D3D12: "D3D12: Removing Device"). Clears pending GL errors first.
 bool contextHealthy();
+
+// The OpenGL ES 3.0 tier (iPad, and ES drivers before 3.2): texture buffers stand in as 2D textures 4096 texels wide (the
+// shaders' texelFetch on them is rewritten), the base vertex of a draw re-points the vertex array's attributes, and what has
+// no stand-in (geometry shaders, gl_PrimitiveID: face group colours, the texture preview, the wireframe's fade) is left out
+// by the renderer. SF_GLES_LEVEL=300 runs this tier on any driver, desktop GL included (tests: tests/render_matrix). Set by load().
+bool es30Tier();
+
+// The window's own framebuffer when it is not 0 (the iPad: SDL's UIKit view draws into a framebuffer object of its own).
+// Set before load(): binding framebuffer 0 then binds that one, so the renderer's "back to the window" works unchanged.
+void setWindowFramebuffer(GLuint framebuffer);
 
 } // namespace gl

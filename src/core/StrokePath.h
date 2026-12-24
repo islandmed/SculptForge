@@ -31,6 +31,11 @@ struct PathDab {
     float x = 0.0f, y = 0.0f; // screen pixels
     float pressure = 1.0f;
     bool stamp = false; // the first dab of a stroke: a stamp's, which takes the footprint (DabParams::stampFootprint)
+    // A Roll tile (core/RollStroke.h): the alpha's top turned by `rollAngle` (radians, App::dabAt's convention), one whole tile
+    // long, never thinned out of the queue.
+    bool roll = false;
+    float rollAngle = 0.0f;
+    bool keep = false; // of a stroke that waited and replays at once: never thinned out of the queue
 };
 
 class StrokePath {
@@ -158,10 +163,23 @@ inline size_t strokeBacklogLimit(double dabSeconds, long fixed = -1, double back
     return limit;
 }
 
+// The queued work for a brush `radiusPx` wide: `tierSeconds` (the tier's stroke_backlog_ms) up to 120 px, rising to
+// twice it at 240 px and above. A large brush's dab is cheap on a fast GPU machine (RTX 3060, 450M scan): at 25 ms its
+// queue thinned to 7-8 dabs a stroke where 50 ms kept 12, and its lag p50 went from ~270 to ~1000 ms; small brushes
+// gain from the shorter queue (25 px: 68 -> 40 ms there, 91 -> 68 ms on the floor tier).
+inline double strokeBacklogSecondsFor(float radiusPx, double tierSeconds) {
+    const double t = std::clamp((double(radiusPx) - 120.0) / 120.0, 0.0, 1.0);
+    return tierSeconds * (1.0 + t);
+}
+
 // Dabs waiting to be placed.
 class DabQueue {
 public:
-    void push(const PathDab& d) { q_.push_back(d); }
+    void push(const PathDab& d) {
+        q_.push_back(d);
+        if (keeping_) q_.back().keep = true;
+    }
+    void keep(bool on) { keeping_ = on; } // the dabs pushed from now are marked to stay (App::replayHeldPointer)
     bool empty() const { return q_.empty(); }
     size_t size() const { return q_.size(); }
     void clear() { q_.clear(); }
@@ -177,10 +195,12 @@ public:
     size_t thin(size_t limit) {
         if (limit == 0) return 0;
         size_t dropped = 0;
-        while (q_.size() > limit) {
+        const auto thinnable = [this] { return size_t(std::count_if(q_.begin(), q_.end(), [](const PathDab& d) { return !d.keep; })); };
+        while (thinnable() > limit) { // (the limit counts the live dabs: kept ones neither count nor go)
             std::deque<PathDab> kept;
+            size_t live = 0;
             for (size_t i = 0; i < q_.size(); ++i)
-                if (i % 2 == 1 || i + 1 == q_.size()) kept.push_back(q_[i]);
+                if (q_[i].keep || live++ % 2 == 1 || i + 1 == q_.size()) kept.push_back(q_[i]);
             dropped += q_.size() - kept.size();
             if (kept.size() >= q_.size()) break; // (a queue of one)
             q_.swap(kept);
@@ -190,6 +210,7 @@ public:
 
 private:
     std::deque<PathDab> q_;
+    bool keeping_ = false;
 };
 
 } // namespace sf

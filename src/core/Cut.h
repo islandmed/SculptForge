@@ -10,6 +10,8 @@
 //   Clip - nothing is removed (#102): the vertices on the shaded side of a Line or open Polyline, or outside a
 //          Lasso, Rectangle or closed Polyline, are pressed flat onto the shape's outline extruded along the view,
 //          keeping their depth (hard-surface planes, clean silhouettes). The mask holds vertices back.
+//   Split - nothing is removed: the faces the shape's outline crosses are split along it, and what lies inside the shape
+//          (the left of a Line) becomes new face groups, one for each group it crosses. No cap, no new surface.
 // The result is watertight when the Part is (open Parts are trimmed without a cap; Add needs a closed one).
 // The boolean runs in normalised device coordinates, where the extrusion is a straight prism: intersection
 // points are shared by the Part's triangles and the prism's faces, so no cracks; the Part's surface is kept
@@ -29,9 +31,9 @@ namespace sf {
 class CommandRegistry;
 
 enum class CutShape : uint8_t { Line, Lasso, Rect, Polyline };
-enum class CutMode : uint8_t { Away, In, Add, Clip };
+enum class CutMode : uint8_t { Away, In, Add, Clip, Split };
 const char* cutShapeName(CutShape s); // "line", "lasso", "rect", "polyline"
-const char* cutModeName(CutMode m);   // "away", "in", "add", "clip"
+const char* cutModeName(CutMode m);   // "away", "in", "add", "clip", "split"
 bool parseCutShape(const std::string& name, CutShape& out);
 bool parseCutMode(const std::string& name, CutMode& out);
 

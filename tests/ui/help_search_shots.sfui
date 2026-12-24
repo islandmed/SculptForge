@@ -1,0 +1,46 @@
+# Search help, the four pictures (CMake runs this at 1440x900 and 2880x1800): the right-click menu with results, Help with
+# results, the empty state, and the touch layout (a tablet), where the menu goes to the top for the on-screen keyboard.
+run new_sphere subdivisions=4
+camera 0 0
+button_drag right 0.3 0.35 0.3 0.35 0.1
+expect_value quickmenu_open == 1
+shot help_search_1_quickmenu_empty
+type "##helpsearch.quickmenu" "make it smoother"
+expect_value help_search_rows >= 3
+shot help_search_2_quickmenu_results
+click "Back to menu"
+type "##helpsearch.quickmenu" "make a hole"
+expect_text "Cut"
+shot help_search_3_quickmenu_hole
+click "Show me"
+expect_value quickmenu_open == 0
+wait 0.3
+shot help_search_3b_show_me
+
+action help.search
+expect "##helpsearch.help"
+type "##helpsearch.help" "export for 3d print"
+expect_value help_search_rows_help >= 1
+shot help_search_4_help_results
+key escape
+
+button_drag right 0.3 0.35 0.3 0.35 0.1
+type "##helpsearch.quickmenu" "qqzzxx"
+expect_text "Where most people start"
+shot help_search_5_empty_state
+key escape
+
+touch_display 2560 1600 160
+ui_scale auto
+button_drag right 0.5 0.6 0.5 0.6 0.1
+expect_value quickmenu_open == 1
+shot help_search_6_touch_menu
+type "##helpsearch.quickmenu" "lost my model"
+expect_value help_search_rows >= 1
+shot help_search_7_touch_results
+
+# artist-qa 12-16, a tablet with the keyboard up: the menu stays at the top while it has answers, so the first tap on a row's
+# button (which closes the keyboard) lands on that row and runs it, instead of the menu dropping back under the finger.
+expect_value quickmenu_top < 200
+touch_tap "Do it##helpsearch.quickmenu.row0.do"
+expect_value quickmenu_open == 0

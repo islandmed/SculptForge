@@ -1,0 +1,32 @@
+# Smooth along the mirror line (member chet9999, 0.16.14: the artifact "happens more often at the mirror location"). A fold is dug
+# along the seam with Symmetry X on (the default), then Smooth strokes along it, keeping volume (the plain smooth's seam is the unit test's). The seam must smooth
+# like the rest of the model, and the keep-volume smooth must not leave the fold's floor sharper than it was.
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
+run new_sphere subdivisions=7
+wait_idle 60
+camera 0 0
+zoom 2
+expect_value symmetry_x == 1
+run dyntopo enabled=true detail=95
+action brush.crease
+brush_size 30
+stroke 0.5 0.35 0.5 0.65
+stroke 0.5 0.35 0.5 0.65
+stroke 0.5 0.35 0.5 0.65
+stroke 0.5 0.35 0.5 0.65
+wait_idle 60
+run dyntopo enabled=false
+expect_value dynamic == 0
+shot seam_before
+action brush.smooth
+brush_size 45
+click "Brush##palette.brush"
+click "Brush/##totray"
+wait 0.3
+click "Smooth keeps volume##smooth_keep_volume"
+expect_value smooth_keep_volume == 1
+stroke 0.5 0.33 0.5 0.67
+stroke 0.5 0.33 0.5 0.67
+stroke 0.5 0.33 0.5 0.67
+wait_idle 60
+shot seam_after_keep_volume

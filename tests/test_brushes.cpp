@@ -638,7 +638,7 @@ TEST(spray_and_spacing_are_deterministic) {
 TEST(alpha_generated_builtins) {
     // #43: twelve patterns made in code (no image files), after Round, Square and Noise, six for the brush packs and six for wood.
     const auto& all = BrushAlpha::builtins();
-    CHECK(all.size() == 46); // ...and three procedural wood grains, then the sixteen Creature Skin tiles (test_creature_skin)
+    CHECK(all.size() == 47); // ...and three procedural wood grains, then the sixteen Creature Skin tiles (test_creature_skin)
     CHECK(all[0].empty() && all[0].name == "Round" && all[1].name == "Square" && all[2].name == "Noise");
     for (size_t i = 3; i < all.size(); ++i) {
         const BrushAlpha& a = all[i];
@@ -657,7 +657,7 @@ TEST(alpha_generated_builtins) {
         const double mean = sum / double(a.values.size());
         CHECK(lo >= 0.0f && hi <= 1.0f && hi > 0.5f); // a real stamp, in range
         CHECK(mean > 0.02 && mean < 0.8);             // a pattern, not a blank or a flat plateau
-        CHECK(border < 0.05f);                        // fades out at the edge, so dabs leave no square
+        if (a.name != "Stitch Strip") CHECK(border < 0.05f); // fades out at the edge, so dabs leave no square (Stitch Strip is made to meet itself top to bottom, for Roll)
         if (border >= 0.05f || mean <= 0.02 || mean >= 0.8)
             std::printf("  %s: mean %.3f border %.3f\n", a.name.c_str(), mean, double(border));
         CHECK(!BrushAlpha::builtinHelp(a.name).empty());

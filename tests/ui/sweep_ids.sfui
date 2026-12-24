@@ -1,0 +1,15 @@
+# No two items of one frame share an ID (tpqz.draw, 0.14.5: Dear ImGui's "conflicting ID" popup over the brush panel). Every script fails
+# on one (Demo::reportIdConflicts); this one opens every palette with all its sections, then each floating panel, in the Classic and
+# the Streamlined looks, with a sculpt, a custom brush and a Part on screen so the sections that need one draw.
+run ui_look look=classic layout=classic
+drop ../../assets/demo/lion-head.glb
+wait_idle 60
+run brush_create name="Sweep Slab" depth=0.4
+wait 0.1
+sweep_ids
+expect_value id_conflicts == 0
+run ui_look look=forge scheme=neutral layout=sculptforge
+wait 0.3
+sweep_ids
+expect_value id_conflicts == 0
+shot sweep-done

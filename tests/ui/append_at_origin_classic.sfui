@@ -1,0 +1,23 @@
+# Append > Place at origin in the Classic setup: the switch shows with Show newer menu rows (or once it is on), as the other newer rows do.
+run ui_look look=classic layout=classic newer_rows=0
+wait 0.3
+run new_sphere subdivisions=3
+click "Parts/Append"
+expect_no_text "Place at origin"
+key escape
+run ui_look look=classic layout=classic newer_rows=1
+wait 0.3
+click "Parts/Append"
+expect "Place at origin"
+click "Place at origin"
+shot append-at-origin-classic
+key escape
+click "Parts/Append"
+click "Torus"
+expect_value parts == 2
+expect_value center_x < 0.001
+expect_value center_x > -0.001
+expect_value center_y < 0.001
+expect_value center_y > -0.001
+expect_value center_z < 0.001
+expect_value center_z > -0.001

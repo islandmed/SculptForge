@@ -12,6 +12,8 @@
 
 #include <glm/gtc/type_ptr.hpp>
 
+#include <SDL3/SDL_log.h>
+
 #include <algorithm>
 #include <chrono>
 #include <atomic>
@@ -34,10 +36,23 @@ const char* kMicroVS = R"(
 layout(location = 0) in uvec2 aIJ; // the patch's grid point at uLevel
 uniform mat4 uView;
 uniform mat4 uProj;
-uniform usamplerBuffer uTris;   // per slot: (corner vertices, wireframe edges + 8 if hidden), (cluster across each edge, face group)
-uniform samplerBuffer uBase;    // per base vertex: position, normal
+// The per-slot tables (render/TexelStore.h) are buffer textures, or with WIDE (a base mesh past the GPU's buffer-texture limit) 2D
+// textures of 4096-texel rows: fetchU / fetchF read either.
+#ifdef WIDE
+#define SAMPLER_U usampler2D
+#define SAMPLER_F sampler2D
+uvec4 fetchU(usampler2D s, int i) { return texelFetch(s, ivec2(i & 4095, i >> 12), 0); }
+vec4 fetchF(sampler2D s, int i) { return texelFetch(s, ivec2(i & 4095, i >> 12), 0); }
+#else
+#define SAMPLER_U usamplerBuffer
+#define SAMPLER_F samplerBuffer
+uvec4 fetchU(usamplerBuffer s, int i) { return texelFetch(s, i); }
+vec4 fetchF(samplerBuffer s, int i) { return texelFetch(s, i); }
+#endif
+uniform SAMPLER_U uTris;   // per slot: (corner vertices, wireframe edges + 8 if hidden), (cluster across each edge, face group)
+uniform SAMPLER_F uBase;   // per base vertex: position, normal
 uniform isamplerBuffer uDisp;   // this chunk's displacement grids
-uniform usamplerBuffer uLevels; // per cluster: the level it draws
+uniform SAMPLER_U uLevels; // per cluster: the level it draws
 uniform samplerBuffer uShade;   // this chunk's shading grids (the fragment stage's; here for the micro-level Phong pull)
 uniform int uSlotBase, uChunkSlot, uLevel, uStored, uN, uSamples; // uStored: the stored level (uLevel may be above it)
 #ifdef FOCUS
@@ -45,7 +60,7 @@ uniform int uSlotBase, uChunkSlot, uLevel, uStored, uN, uSamples; // uStored: th
 // slot a record (the coarse grid, uCN segments, then the inner points of the three edges at full resolution, uRecord
 // values in all); the tiles with a page (uPages: page + 1, bit 31 its shading is in, 0 = none) hold their full grid in uPool.
 uniform int uCN, uCSamples, uRecord, uCShift;
-uniform usamplerBuffer uPages;
+uniform SAMPLER_U uPages;
 uniform isamplerBuffer uPool;
 uniform samplerBuffer uPoolShade; // the pages' full shading grids (gShadePage >= 0: this tile's is in)
 flat out int vPage; // the page whose full shading to use (-1: the coarse shading)
@@ -58,7 +73,7 @@ uniform float uStep;
 #ifdef TILES
 // Adaptive Detail tiles (render/MicroTilePages.h): per slot a delta page (uTilePages: page + 1, 0 = none) of
 // uTileSamples values at level uTilePageLevel (-1 = no pages), whole units of uStep along the base's Phong normal.
-uniform usamplerBuffer uTilePages;
+uniform SAMPLER_U uTilePages;
 uniform isamplerBuffer uTilePool;
 uniform samplerBuffer uTileSlope; // per page point: the delta's slopes along i and j (step units per page cell)
 uniform int uTilePageLevel, uTileSamples;
@@ -216,7 +231,7 @@ vec3 posAt(int i, int j) {
 // The page's slopes (microTileSlopes: step units per page cell along i and j) -> the surface gradient on the base
 // triangle's plane, for the fragment stage: G = s.x * vTileGi + s.y * vTileGj (corners in corner order).
 void tileFrame(uvec4 t) {
-    vec3 c0 = texelFetch(uBase, int(t.x) * 2).xyz, c1 = texelFetch(uBase, int(t.y) * 2).xyz, c2 = texelFetch(uBase, int(t.z) * 2).xyz;
+    vec3 c0 = fetchF(uBase, int(t.x) * 2).xyz, c1 = fetchF(uBase, int(t.y) * 2).xyz, c2 = fetchF(uBase, int(t.z) * 2).xyz;
     float M = float(1 << uTilePageLevel);
     vec3 ei = (c1 - c0) / M, ej = (c2 - c0) / M;
     float a11 = dot(ei, ei), a12 = dot(ei, ej), a22 = dot(ej, ej), det = a11 * a22 - a12 * a12;
@@ -244,13 +259,13 @@ void main() {
     int slot = uSlotBase + instance;
     localSlot = slot - uChunkSlot;
     vSlot = localSlot;
-    vGroup = int(texelFetch(uTris, slot * 2 + 1).w);
-    if ((texelFetch(uTris, slot * 2).w & 8u) != 0u) { // a hidden base triangle (kHiddenTri): every vertex outside the view
+    vGroup = int(fetchU(uTris, slot * 2 + 1).w);
+    if ((fetchU(uTris, slot * 2).w & 8u) != 0u) { // a hidden base triangle (kHiddenTri): every vertex outside the view
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         return;
     }
 #ifdef FOCUS
-    uint pg = texelFetch(uPages, slot).r;
+    uint pg = fetchU(uPages, slot).r;
     gPage = int(pg & 0x7FFFFFFFu) - 1;
     vPage = (pg & 0x80000000u) != 0u ? gPage : -1;
     gShadePage = vPage;
@@ -258,17 +273,17 @@ void main() {
 #ifdef TILES
     vTilePage = -1;
     vTileGi = vTileGj = vec3(0.0);
-    if (uTilePageLevel >= 0) gTilePage = int(texelFetch(uTilePages, slot).r) - 1;
-    if (gTilePage >= 0) tileFrame(texelFetch(uTris, slot * 2));
+    if (uTilePageLevel >= 0) gTilePage = int(fetchU(uTilePages, slot).r) - 1;
+    if (gTilePage >= 0) tileFrame(fetchU(uTris, slot * 2));
 #endif
     if (uLevel == 0) {
         // The base triangle alone (a cluster far away, a scan's millions of tiny patches): each vertex is one
         // corner, where the weights below are (1, 0, 0) and the bulge 0, so the same point from one base vertex.
-        uvec4 t0 = texelFetch(uTris, slot * 2);
+        uvec4 t0 = fetchU(uTris, slot * 2);
         vEdges = int(t0.w);
         int corner = int(ij.x) + 2 * int(ij.y);
         int vi = int(corner == 0 ? t0.x : corner == 1 ? t0.y : t0.z);
-        vec3 bp = texelFetch(uBase, vi * 2).xyz, bn = texelFetch(uBase, vi * 2 + 1).xyz;
+        vec3 bp = fetchF(uBase, vi * 2).xyz, bn = fetchF(uBase, vi * 2 + 1).xyz;
         float bl = length(bn);
         vec3 nrm = bl > 1e-20 ? bn / bl : vec3(0.0, 0.0, 1.0);
         int I0 = int(ij.x) * uN, J0 = int(ij.y) * uN;
@@ -289,8 +304,8 @@ void main() {
         gl_Position = uProj * p0;
         return;
     }
-    uvec4 tv = texelFetch(uTris, slot * 2);
-    uvec4 nb = texelFetch(uTris, slot * 2 + 1);
+    uvec4 tv = fetchU(uTris, slot * 2);
+    uvec4 nb = fetchU(uTris, slot * 2 + 1);
     vEdges = int(tv.w);
     uint v[3] = uint[3](tv.x, tv.y, tv.z);
     ord[0] = 0; ord[1] = 1; ord[2] = 2;
@@ -299,8 +314,8 @@ void main() {
     if (v[ord[0]] > v[ord[1]]) { int t = ord[0]; ord[0] = ord[1]; ord[1] = t; }
     for (int k = 0; k < 3; ++k) {
         int vi = int(v[ord[k]]);
-        P[k] = texelFetch(uBase, vi * 2).xyz;
-        Nn[k] = texelFetch(uBase, vi * 2 + 1).xyz;
+        P[k] = fetchF(uBase, vi * 2).xyz;
+        Nn[k] = fetchF(uBase, vi * 2 + 1).xyz;
     }
     int m = 1 << uLevel;
     float toStored = float(uN) / float(m); // drawn grid units -> stored grid units (exact: powers of two)
@@ -313,7 +328,7 @@ void main() {
     int elevel = uLevel;
     if (edge >= 0) {
         uint c = edge == 0 ? nb.x : edge == 1 ? nb.y : nb.z;
-        if (c != 0xFFFFFFFFu) elevel = min(uLevel, int(texelFetch(uLevels, int(c)).r));
+        if (c != 0xFFFFFFFFu) elevel = min(uLevel, int(fetchU(uLevels, int(c)).r));
     }
     int stepE = 1 << (uLevel - elevel);
     int r = k % stepE;
@@ -355,10 +370,9 @@ void MicroRenderer::release() {
         gl::DeleteTextures(1, &c.shadeTex);
     }
     chunks_.clear();
-    for (GLuint* b : {&triData_, &baseData_, &levelData_})
-        if (*b) gl::DeleteBuffers(1, b), *b = 0;
-    for (GLuint* t : {&triTex_, &baseTex_, &levelTex_})
-        if (*t) gl::DeleteTextures(1, t), *t = 0;
+    triStore_.release();
+    baseStore_.release();
+    levelStore_.release();
     for (Patch& p : patches_) {
         if (p.vao) gl::DeleteVertexArrays(1, &p.vao);
         if (p.vbo) gl::DeleteBuffers(1, &p.vbo);
@@ -412,6 +426,8 @@ void MicroRenderer::ensurePatches(int maxLevel) {
 void MicroRenderer::buildLayout(const Mesh& mesh) {
     const MicroMesh& mm = *mesh.micro;
     const uint32_t nt = mm.baseTriangles;
+    // Two texels per base triangle (uTris) and per base vertex (uBase): past the GPU's buffer-texture limit they are 2D textures.
+    wide_ = !TexelStore::fitsBuffer(2 * std::max<size_t>(nt, mesh.vertexCount()));
     // Slots in Morton order of the triangle centres: clusters of consecutive slots are compact.
     box_ = AABB();
     for (const glm::vec3& p : mesh.positions) box_.expand(p);
@@ -443,7 +459,7 @@ void MicroRenderer::buildLayout(const Mesh& mesh) {
     // Adaptive Detail tiles: delta pages at the finest level a cluster may draw (plain program only).
     if (!focus_) {
         if (!tilePages_) tilePages_ = std::make_unique<MicroTilePages>();
-        tilePages_->setup(nt, tilePageLevel());
+        tilePages_->setup(nt, tilePageLevel(), wide_);
     } else {
         tilePages_.reset();
     }
@@ -452,7 +468,7 @@ void MicroRenderer::buildLayout(const Mesh& mesh) {
     clusterShift_ = uint32_t(std::countr_zero(clusterSize));
     chunkSlots_ = std::max(clusterSize, (gl::bufferChunkTexels(kChunkTexels) / dispPer) & ~(clusterSize - 1));
     const uint32_t clusters = (nt + clusterSize - 1) >> clusterShift_;
-    auto makeTex = [&](GLuint& buffer, GLuint& tex, GLenum format, const void* data, size_t bytes) {
+    auto makeTex = [&](GLuint& buffer, GLuint& tex, GLenum format, const void* data, size_t bytes) { // (the grid chunks)
         if (!buffer) gl::GenBuffers(1, &buffer);
         if (!tex) gl::GenTextures(1, &tex);
         gl::BindBuffer(GL_TEXTURE_BUFFER, buffer);
@@ -465,7 +481,8 @@ void MicroRenderer::buildLayout(const Mesh& mesh) {
     uploadTris(mesh);
     bytes_ += size_t(nt) * 8 * 4;
     levels_.assign(clusters, 0);
-    makeTex(levelData_, levelTex_, GL_R32UI, levels_.data(), levels_.size() * 4);
+    levelStore_.create(TexelStore::Format::R32UI, levels_.size(), levels_.data(), wide_);
+    bytes_ += levels_.size() * 4;
     // Grid chunks.
     for (Chunk& c : chunks_) {
         gl::DeleteBuffers(1, &c.disp);
@@ -521,12 +538,7 @@ void MicroRenderer::uploadTris(const Mesh& mesh) {
             o[7] = mesh.facegroupAt(t);
         }
     }, 1 << 14);
-    if (!triData_) gl::GenBuffers(1, &triData_);
-    if (!triTex_) gl::GenTextures(1, &triTex_);
-    gl::BindBuffer(GL_TEXTURE_BUFFER, triData_);
-    gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(tri.size() * 4), tri.data(), GL_STATIC_DRAW);
-    gl::BindTexture(GL_TEXTURE_BUFFER, triTex_);
-    gl::TexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32UI, triData_);
+    triStore_.create(TexelStore::Format::RGBA32UI, size_t(nt) * 2, tri.data(), wide_);
 }
 
 void MicroRenderer::uploadBase(const Mesh& mesh) {
@@ -537,14 +549,7 @@ void MicroRenderer::uploadBase(const Mesh& mesh) {
             data[v * 2 + 1] = glm::vec4(mesh.normals[v], 0.0f);
         }
     }, 1 << 14);
-    if (!baseData_) gl::GenBuffers(1, &baseData_);
-    if (!baseTex_) gl::GenTextures(1, &baseTex_);
-    gl::BindBuffer(GL_TEXTURE_BUFFER, baseData_);
-    gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(data.size() * sizeof(glm::vec4)), data.data(), GL_STATIC_DRAW);
-    gl::BindTexture(GL_TEXTURE_BUFFER, baseTex_);
-    gl::TexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, baseData_);
-    gl::BindBuffer(GL_TEXTURE_BUFFER, 0);
-    gl::BindTexture(GL_TEXTURE_BUFFER, 0);
+    baseStore_.create(TexelStore::Format::RGBA32F, data.size(), data.data(), wide_);
     bytes_ += data.size() * sizeof(glm::vec4);
 }
 
@@ -659,6 +664,14 @@ void MicroRenderer::uploadDispTiles(const Mesh& mesh, std::vector<uint32_t>& slo
     BufferUpload::done();
 }
 
+// Tests (countSides): how many of `tris` have their centre at x >= 0 / x < 0, added to `counts`.
+void MicroRenderer::countBySide(const Mesh& mesh, std::span<const uint32_t> tris, size_t (&counts)[2]) const {
+    for (uint32_t t : tris) {
+        const glm::uvec3 tr = mesh.triangles[t];
+        ++counts[mesh.positions[tr.x].x + mesh.positions[tr.y].x + mesh.positions[tr.z].x >= 0.0f ? 0 : 1];
+    }
+}
+
 // Shading for the base triangles marked pending: all of it (`all`), or up to shadeBudget grid points of it.
 void MicroRenderer::shadePending(const Mesh& mesh, bool all) {
     const MicroMesh& mm = *mesh.micro;
@@ -689,26 +702,40 @@ void MicroRenderer::shadePending(const Mesh& mesh, bool all) {
         pendingCount_ = staleCount_ = 0;
         return;
     }
-    // The pending triangles, newest first (scratch_ holds this sync's dirty ones, already marked), each written
+    // The pending triangles (scratch_ holds this sync's dirty ones, already marked), each written
     // alone: the neighbours whose shared edges and corners they change become stale_, written after them, and not
     // at all while a stroke runs (deferStale): its next dabs change most of them again, and what they'd change is
     // the brush's falloff tail at the patch border (usually nothing: a changed shared point changes both patches).
     // As many a frame as when each one also wrote its ring (~3 patches): shading as current as it was, for less.
-    const size_t limit = shadeBudget ? std::max<size_t>(1, shadeBudget / (S * 3)) : SIZE_MAX;
+    // This sync's dirty ones go first when they fit; when they don't, the pick walks the pending set from a cursor
+    // that moves on every sync (#184: the lowest indices every frame starved the side of a symmetric stroke whose
+    // triangles come later: it shaded only on release), so every pending patch is shaded within ceil(pending/limit) syncs.
+    const size_t limit = shadeBudget ? std::max<size_t>({1, shadeBudget / (S * 3), keepPace ? scratch_.size() : 0}) : SIZE_MAX;
     std::vector<uint32_t>& seeds = scratch_;
-    const bool full = seeds.size() >= limit; // (this sync's dirty ones fill it: sorted and unique already)
-    if (full) seeds.resize(limit);
-    else if (seeds.size() < limit)
-        for (size_t w = 0; w < pending_.size() && seeds.size() < limit; ++w)
-            for (uint64_t bits = pending_[w]; bits && seeds.size() < limit; bits &= bits - 1) {
-                const uint32_t t = uint32_t(w * 64 + size_t(std::countr_zero(bits)));
-                seeds.push_back(t);
+    if (countSides) countBySide(mesh, seeds, sideDirty_);
+    const bool fits = seeds.size() <= limit;
+    if (!fits) seeds.clear();
+    if (const size_t words = pending_.size(); words && (!fits || seeds.size() < limit)) {
+        const size_t target = limit;
+        const uint32_t cursor = shadeCursor_ < words * 64 ? shadeCursor_ : 0;
+        size_t w = cursor >> 6;
+        const uint64_t first = ~uint64_t(0) << (cursor & 63);
+        uint32_t last = cursor;
+        bool any = false;
+        for (size_t n = 0; n <= words && seeds.size() < target; ++n, w = w + 1 == words ? 0 : w + 1) {
+            uint64_t bits = pending_[w];
+            if (fits) bits &= ~mm.dirtyBits[w]; // (those are in seeds already)
+            bits &= n == 0 ? first : n == words ? ~first : ~uint64_t(0);
+            for (; bits && seeds.size() < target; bits &= bits - 1) {
+                last = uint32_t(w * 64 + size_t(std::countr_zero(bits)));
+                seeds.push_back(last);
+                any = true;
             }
-    if (!full) {
+        }
+        if (any) shadeCursor_ = last + 1;
         std::sort(seeds.begin(), seeds.end());
-        seeds.erase(std::unique(seeds.begin(), seeds.end()), seeds.end());
-        if (seeds.size() > limit) seeds.resize(limit);
     }
+    if (countSides) countBySide(mesh, seeds, sideShaded_);
     const auto started = std::chrono::steady_clock::now();
     size_t shaded = 0;
     // In slices: an unbudgeted sync (undo of a huge stroke, a transform) staged every pending patch at once, ~1 GB at
@@ -733,13 +760,35 @@ void MicroRenderer::shadePending(const Mesh& mesh, bool all) {
     // No whole-level staging kept, but held through a budgeted catch-up: freed once the backlog is empty or after an
     // unbudgeted sync (freed on every frame of a drain, it was allocated again by the next: drain frames 60-90 ms vs 45-70
     // in 0.13.12 on a 112M level, Windows' path).
-    if ((!shadeBudget || (!pendingCount_ && !staleCount_)) && staging_.capacity() > kShadeSlice * S * 4 * 2)
+    if ((!shadeBudget || (!pendingCount_ && !staleCount_ && sweepNext_ == sweepEnd_)) && staging_.capacity() > kShadeSlice * S * 4 * 2)
         std::vector<uint8_t>().swap(staging_);
     if (shaded) { // the cost per point, smoothed (a stroke's shading budget in time follows it)
         const double ns = std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - started).count() /
                           double(shaded * S);
         shadeNsPerPoint_ = shadeNsPerPoint_ > 0.0 ? shadeNsPerPoint_ * 0.7 + ns * 0.3 : ns;
     }
+}
+
+// The sweep after a range widen: the next patches in order, as many as the rest budget holds (each with its ring's cost, as
+// shadePending), a tenth of the frame's shading time while the view moves.
+void MicroRenderer::sweepShading(const Mesh& mesh, bool viewMoving) {
+    const size_t S = mesh.micro->samples;
+    const size_t budget = microShadeBudget(currentTierConfig(), false, viewMoving, shadeNsPerPoint_, S * 3);
+    const size_t take = std::min<size_t>(sweepEnd_ - sweepNext_, budget ? std::max<size_t>(1, budget / (S * 3)) : sweepEnd_ - sweepNext_);
+    std::vector<uint32_t> seeds(take);
+    for (size_t i = 0; i < take; ++i) seeds[i] = sweepNext_ + uint32_t(i);
+    sweepNext_ += uint32_t(take);
+    if (sweepNext_ >= sweepEnd_) sweepNext_ = sweepEnd_ = 0;
+    const auto started = std::chrono::steady_clock::now();
+    constexpr size_t kShadeSlice = 16384; // (as shadePending)
+    size_t shaded = 0;
+    for (size_t at = 0; at < seeds.size(); at += kShadeSlice)
+        shaded += shadeSeeds(mesh, std::span<const uint32_t>(seeds).subspan(at, std::min(kShadeSlice, seeds.size() - at)), nullptr);
+    if (shaded) {
+        const double ns = std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - started).count() / double(shaded * S);
+        shadeNsPerPoint_ = shadeNsPerPoint_ > 0.0 ? shadeNsPerPoint_ * 0.7 + ns * 0.3 : ns;
+    }
+    if (sweepNext_ == sweepEnd_ && staging_.capacity() > kShadeSlice * S * 4 * 2) std::vector<uint8_t>().swap(staging_); // (as shadePending)
 }
 
 // Shades `seeds` (sorted) alone and sends them; `outer` gets their neighbours to write later. Returns how many.
@@ -778,6 +827,10 @@ size_t MicroRenderer::shadeSeeds(const Mesh& mesh, std::span<const uint32_t> see
 
 bool MicroRenderer::sync(Mesh& mesh) {
     MicroMesh& mm = *mesh.micro;
+    // (tests: SF_MICRO_COUNT_SIDES=1 counts the dirty and the shaded patches by the mesh's side; any other value clears the counts)
+    const char* countEnv = std::getenv("SF_MICRO_COUNT_SIDES");
+    countSides = countEnv && countEnv[0] == '1';
+    if (!countSides) sideDirty_[0] = sideDirty_[1] = sideShaded_[0] = sideShaded_[1] = 0;
     mm.ensureTopology(mesh);
     if (mm.dirtyBits.size() != (size_t(mm.baseTriangles) + 63) / 64) mm.dirtyBits.assign((size_t(mm.baseTriangles) + 63) / 64, 0);
     const bool baseMoved = mesh.dirtyBegin < mesh.dirtyEnd;
@@ -801,6 +854,12 @@ bool MicroRenderer::sync(Mesh& mesh) {
         level_ = mm.level;
         n_ = mm.n;
         samples_ = mm.samples;
+        // A mesh whose tables (two texels a triangle or vertex) fit neither a buffer texture nor a 2D texture of this GPU isn't drawn.
+        const size_t tableTexels = 2 * std::max<size_t>(mm.baseTriangles, mesh.vertexCount());
+        if (!TexelStore::fitsBuffer(tableTexels) && !TexelStore::fitsWide(tableTexels)) {
+            SDL_Log("Micro level not drawn: %zu table texels are past this GPU's texture buffer and texture limits", tableTexels);
+            return false;
+        }
         buildLayout(mesh);
         uploadBase(mesh);
         if (focus_) {
@@ -809,6 +868,7 @@ bool MicroRenderer::sync(Mesh& mesh) {
             uploadDispTiles(mesh, scratch_, true);
             if (tilePages_) tilePages_->sync(mesh, *this, scratch_, true);
             shadePending(mesh, true);
+            sweepNext_ = sweepEnd_ = 0;
         }
     } else {
         if (mesh.facesDirty) uploadTris(mesh); // (face groups: the group colours)
@@ -859,11 +919,16 @@ bool MicroRenderer::sync(Mesh& mesh) {
                             part[(at[k] + o) * 2 + 1] = glm::vec4(mesh.normals[v], 0.0f);
                         }
                 }, 64);
-                upload_.stage(part.data(), part.size() * sizeof(glm::vec4));
-                for (size_t k = 0; k < runs.size(); ++k)
-                    upload_.copy(baseData_, at[k] * 2 * sizeof(glm::vec4), size_t(runs[k].first) * 2 * sizeof(glm::vec4),
-                                 (runs[k].second - runs[k].first) * 2 * sizeof(glm::vec4));
-                BufferUpload::done();
+                if (wide_) {
+                    for (size_t k = 0; k < runs.size(); ++k)
+                        baseStore_.writeWide(size_t(runs[k].first) * 2, size_t(runs[k].second - runs[k].first) * 2, part.data() + at[k] * 2);
+                } else {
+                    upload_.stage(part.data(), part.size() * sizeof(glm::vec4));
+                    for (size_t k = 0; k < runs.size(); ++k)
+                        upload_.copy(baseStore_.buffer(), at[k] * 2 * sizeof(glm::vec4), size_t(runs[k].first) * 2 * sizeof(glm::vec4),
+                                     (runs[k].second - runs[k].first) * 2 * sizeof(glm::vec4));
+                    BufferUpload::done();
+                }
             }
         }
         // This sync's triangles whose heights changed: their tiles go to the GPU (a moved base sends no heights).
@@ -889,7 +954,7 @@ bool MicroRenderer::sync(Mesh& mesh) {
         }
         if (tilePages_) { // (before the shading below: it reuses scratch_)
             const bool relevel = tilePages_->pageLevel() != tilePageLevel(); // (drawAbove changed: pages at the new finest level)
-            if (relevel) tilePages_->setup(baseTriangles_, tilePageLevel());
+            if (relevel) tilePages_->setup(baseTriangles_, tilePageLevel(), wide_);
             tilePages_->sync(mesh, *this, scratch_, relevel || mm.allDirty || mm.rescaled);
         }
         // Bounds: the clusters whose base moved in full, those whose heights alone changed by their range.
@@ -919,7 +984,9 @@ bool MicroRenderer::sync(Mesh& mesh) {
         if (focus_) {
         } else if (mm.allDirty) {
             shadePending(mesh, true);
+            sweepNext_ = sweepEnd_ = 0;
         } else {
+            if (mm.rescaled) sweepNext_ = 0, sweepEnd_ = baseTriangles_; // (from the start again: all of it is a step off)
             for (uint32_t t : scratch_) {
                 uint64_t& w = pending_[t >> 6];
                 const uint64_t bit = uint64_t(1) << (t & 63);
@@ -930,10 +997,12 @@ bool MicroRenderer::sync(Mesh& mesh) {
             // slower CPU doesn't spend the frame the dabs or the orbit need on shading; the rest follows.
             shadeBudget = microShadeBudget(currentTierConfig(), mm.stroking, viewMoving, shadeNsPerPoint_, size_t(mm.samples) * 3);
             deferStale = mm.stroking;
+            keepPace = mm.stroking && strokeShadeKeepsPace(currentTierConfig());
             // Undo, redo, a Move and a base moved by anything but a stroke show whole on this frame (#184; the same as
             // MicroFocus's shadeAll: a level without Focus Detail, Windows and macOS among them, caught up over frames).
             if (mm.shadeNow || mm.grabbing || (anyBase && !mm.stroking && !mm.strokeEnded)) shadeBudget = 0, deferStale = false;
             if (pendingCount_ || staleCount_) shadePending(mesh, false);
+            if (sweepNext_ < sweepEnd_ && !mm.stroking && !pendingCount_ && !staleCount_) sweepShading(mesh, viewMoving);
         }
     }
     step_ = mm.step;
@@ -1000,7 +1069,8 @@ size_t MicroRenderer::draw(GLuint program, const CullView& cullIn, const glm::ma
         std::fprintf(stderr, "\n");
     }
     for (uint32_t c = 0; c < clusters; ++c) levels_[c] = uint32_t(want_[c]);
-    upload_.write(levelData_, 0, levels_.data(), levels_.size() * 4);
+    if (wide_) levelStore_.writeWide(0, levels_.size(), levels_.data());
+    else upload_.write(levelStore_.buffer(), 0, levels_.data(), levels_.size() * 4);
 
     if (u_.program != program) {
         u_.program = program;
@@ -1032,11 +1102,11 @@ size_t MicroRenderer::draw(GLuint program, const CullView& cullIn, const glm::ma
     gl::Uniform1i(u_.samples, int(samples_));
     gl::Uniform1f(u_.step, step_);
     gl::ActiveTexture(kUnitTris);
-    gl::BindTexture(GL_TEXTURE_BUFFER, triTex_);
+    triStore_.bind();
     gl::ActiveTexture(kUnitBase);
-    gl::BindTexture(GL_TEXTURE_BUFFER, baseTex_);
+    baseStore_.bind();
     gl::ActiveTexture(kUnitLevels);
-    gl::BindTexture(GL_TEXTURE_BUFFER, levelTex_);
+    levelStore_.bind();
     if (focus_) focus_->bind(program, visible, want_);
     if (tilePages_) tilePages_->bind(program, visible, want_, maxDraw);
     if (closed_) gl::Enable(GL_CULL_FACE);
@@ -1088,6 +1158,7 @@ size_t MicroRenderer::draw(GLuint program, const CullView& cullIn, const glm::ma
     for (GLenum unit : {kUnitTris, kUnitBase, kUnitDisp, kUnitLevels, kUnitShade}) {
         gl::ActiveTexture(unit);
         gl::BindTexture(GL_TEXTURE_BUFFER, 0);
+        gl::BindTexture(GL_TEXTURE_2D, 0);
     }
     gl::ActiveTexture(GL_TEXTURE0);
     return drawn;

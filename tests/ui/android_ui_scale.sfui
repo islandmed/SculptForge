@@ -1,0 +1,47 @@
+# Android on a big tablet (@sabrjenpho_xyz 12-03, Lenovo 12.1in, 2560x1600): Automatic was the density times 1.5 (about 240 %,
+# a 1067x667 logical window) and the interface overflowed; they found no way to make it smaller. Now Automatic looks at the
+# screen's size too (touchUiScale, UiScale.h): about 800 logical px on the short side. `touch_display W H PERCENT` fakes the
+# Android screen (CMake runs this at 2560x1600 landscape, and android_ui_scale_portrait.sfui at 1600x2560). The welcome has a
+# size row (Smaller, Larger, Automatic: live) and Edit has Interface size..., one tap to the UI scale slider.
+run new_sphere subdivisions=3
+touch_display 2560 1600 160
+ui_scale auto
+expect_value ui_scale == 200
+expect_value shell_narrow == 0
+expect_value offscreen_items == 0
+expect_value clipped_labels == 0
+expect_value title_overlaps == 0
+shot tablet_landscape
+
+# The welcome's size row: a step is 10 %, applied at once; Automatic comes back to the screen's own.
+key f3
+type "##Command palette" "welcome"
+key enter
+expect_value welcome_open == 1
+expect_text "Interface size:"
+click "Smaller##welcome.size_smaller"
+expect_value ui_scale == 190
+click "Larger##welcome.size_larger"
+click "Larger##welcome.size_larger"
+expect_value ui_scale == 210
+shot welcome_size_210
+click "Automatic##welcome.size_auto"
+expect_value ui_scale == 200
+expect_value clipped_labels == 0
+click "Close##welcome"
+
+# Edit > Interface size...: the slider, at once.
+click "Edit##menu.edit"
+click "Interface size...##edit.ui_size"
+expect "Automatic##ui_scale_auto"
+expect "##ui_scale"
+expect_value clipped_labels == 0
+expect_value offscreen_items == 0
+shot interface_size_open
+double_click "##ui_scale"
+type_here 160
+key enter
+wait 0.3
+expect_value ui_scale == 160
+expect_value shell_narrow == 0
+expect_value clipped_labels == 0

@@ -1,0 +1,28 @@
+# (CMake: 1440 px at 100 % and 200 %.)
+# What turned ui_monkey_many red on the PC (11-29): in the Blender style F is the Size pop-up, which follows the pointer, so
+# a seed that pressed F left a 1 px brush (and the style) for the seeds after it, and a plain stroke touched no vertex.
+# Every monkey seed now starts with input_style sculptforge + reset_sliders: this shows the state and the way out of it.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+camera 0 0
+brush_size 60
+input_style blender
+hover_window 0.4 0.5
+key f
+expect_value size_popup_open == 1
+mouse_by -59 0
+click_here
+expect_value size_popup_open == 0
+expect_value draw_size < 5
+shot tiny_brush_blender_f
+
+input_style sculptforge
+reset_sliders
+expect_value input_style == 1
+expect_value draw_size == 60
+action brush.clay
+action tool.draw
+action view.frame
+expect_latched none
+expect_sculpts
+shot plain_stroke_after_reset

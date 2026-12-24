@@ -1,0 +1,61 @@
+# cold
+# The Stroke Dock's Falloff curve (src/app/Ui2027.cpp): a click or drag sets it, a double-click resets it to 0 and the held second press does not
+# drag it back (member report on Windows: -91 -> 0 -> 100). The double-click is our own count: 0.5 s (Windows' default interval; ImGui's own is
+# 0.30), within ~16 px of where the first press let go, so a slip of the hand or a pen's second tap beside the first still resets; a slow second
+# click is a click. The pauses keep one case's last press from being the first click of the next.
+window_size 1280 720
+run new_sphere subdivisions=3
+ui_scale 100
+menu_size 0
+wait_idle 10
+run ui_2027 on=true calm=false light=false
+wait_idle 20
+expect_value p27_dock_w > 0
+# Two clicks a second apart are two clicks: each sets it (the curve takes a press right of centre, a softer point).
+click_item_twice "##dock2027.curve" 20 0 0 1.0
+wait_idle 5
+expect_value focal_shift != 0
+wait 0.7
+# The second press at once: reset, and it stays reset.
+click_item_twice "##dock2027.curve" 20 0 0 0.1
+wait_idle 10
+expect_value focal_shift == 0
+wait 0.7
+# A second press 0.2 s later, the hand drifting 6 px (ImGui's own double-click wants 6 px at most): still a double-click.
+click_item_twice "##dock2027.curve" 20 0 6 0.2
+wait_idle 10
+expect_value focal_shift == 0
+wait 0.7
+# A pen's second tap 9 px beside the first.
+click_item_twice "##dock2027.curve" -20 0 9 0.2
+wait_idle 10
+expect_value focal_shift == 0
+wait 0.7
+# A drag, then a double-click (the drag's release is no first click).
+drag_item "##dock2027.curve" 50 0 0.4
+wait_idle 5
+expect_value focal_shift != 0
+click_item_twice "##dock2027.curve" 20 0 0 0.1
+wait_idle 10
+expect_value focal_shift == 0
+wait 0.7
+# A drag at once after a reset is a drag, not a third click of a double-click.
+drag_item "##dock2027.curve" 40 0 0.3
+wait_idle 5
+expect_value focal_shift != 0
+wait 0.7
+# Slower than 0.5 s apart: not a double-click, the second sets it again.
+click_item_twice "##dock2027.curve" 20 0 0 0.8
+wait_idle 10
+expect_value focal_shift != 0
+wait 0.7
+# A pen's double tap on the curve's centre (0 either way): a drag first, then two taps, resets.
+drag_item "##dock2027.curve" 50 0 0.4
+wait_idle 5
+expect_value focal_shift != 0
+wait 0.7
+pen_tap "##dock2027.curve"
+pen_tap "##dock2027.curve"
+wait_idle 10
+expect_value focal_shift == 0
+shot 01_falloff_reset

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/LookSchemes.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -13,8 +15,8 @@ namespace sf::looks {
 
 namespace {
 
-constexpr const char* kLookKeys[] = {"classic", "forge", "phosphor", "blueprint"};
-constexpr const char* kLookNames[] = {"Classic", "Forge Terminal", "Phosphor", "Blueprint"};
+constexpr const char* kLookKeys[] = {"classic", "forge", "phosphor", "blueprint", "ember"};
+constexpr const char* kLookNames[] = {"Classic", "Forge Terminal", "Phosphor", "Blueprint", "Ember"};
 
 // crust, mantle, base, surface0, surface1, surface2, overlay, subtext, text, bright, accent, accent2, red, green,
 // yellow. Values from each scheme's published palette; crust and mantle are darkened from its background where the
@@ -25,6 +27,11 @@ const SchemeInfo kSchemes[] = {
     {"neutral", "Neutral", "SculptForge (original)", "GPL-3.0-or-later",
      {0x111111, 0x191919, 0x202020, 0x2b2b2b, 0x363636, 0x494949, 0x777777, 0xaaaaaa, 0xd7d7d7, 0xf2f2f2, 0xf0882e,
       0xaaaaaa, 0xe5604a, 0x8cbf6a, 0xe0b050, false}},
+    // Brightness only, no hue anywhere: the accent is white, so the current tool, the on switches and the focus read by
+    // lightness (a light fill with dark text on it) where Neutral uses orange. Only red stays, on deletes and errors.
+    {"monochrome", "Monochrome", "SculptForge (original)", "GPL-3.0-or-later",
+     {0x111111, 0x191919, 0x202020, 0x2b2b2b, 0x363636, 0x494949, 0x808080, 0xa6a6a6, 0xc8c8c8, 0xe6e6e6, 0xffffff,
+      0x9a9a9a, 0xe5604a, 0x9a9a9a, 0xc8c8c8, false}},
     {"tokyo_night", "Tokyo Night", "github.com/enkia/tokyo-night-vscode-theme", "MIT",
      {0x101118, 0x16161e, 0x1a1b26, 0x232535, 0x292e42, 0x414868, 0x6a73a0, 0xa9b1d6, 0xc0caf5, 0xdfe5ff, 0x7aa2f7,
       0xbb9af7, 0xf7768e, 0x9ece6a, 0xe0af68, false}},
@@ -143,6 +150,17 @@ Palette blueprintPalette() {
             0x6fe3ff, 0xffffff, 0xff7a85, 0x7dffc4, 0xffe27a, false};
 }
 
+Palette emberPalette(bool light) {
+    // Ember Glass: graphite black (#06070A) under panels a step lighter, ember (#FF6B1F) marks state only (the current tool, the
+    // active stage, sliders), steel blue (#6CB8FF) marks the machine (AI, focus). Text is 4.5:1 or better on every panel step.
+    if (!light)
+        return {0x06070a, 0x0b0d12, 0x11141a, 0x1a1e26, 0x252a35, 0x353c4a, 0x7c8494, 0xa9b1c0, 0xe4e8f0, 0xffffff,
+                0xff6b1f, 0x6cb8ff, 0xff6a6a, 0x6fd08c, 0xffb347, false};
+    // Daylight Atelier, Ember's light variant: plaster panels, a bronze accent that holds 4.5:1 on them.
+    return {0xd9d3c8, 0xe6e1d7, 0xf3f0ea, 0xe4dfd5, 0xd6d0c4, 0xbfb8a9, 0x7a7366, 0x4f4a41, 0x24211c, 0x000000,
+            0xa8480f, 0x1f6fb8, 0xc23b3b, 0x2e7d4f, 0x8f5a00, true};
+}
+
 bool parseHex(std::string_view text, unsigned& out) {
     if (!text.empty() && text.front() == '#') text.remove_prefix(1);
     if (text.size() == 8) text = text.substr(0, 6); // #rrggbbaa: drop the alpha
@@ -157,6 +175,76 @@ bool parseHex(std::string_view text, unsigned& out) {
     }
     out = v;
     return true;
+}
+
+std::string toHex(unsigned rgb) {
+    static const char* const digits = "0123456789abcdef";
+    std::string out = "#000000";
+    for (int i = 0; i < 6; ++i) out[size_t(6 - i)] = digits[(rgb >> (4 * i)) & 0xf];
+    return out;
+}
+
+namespace {
+double linearChannel(unsigned c) {
+    const double v = double(c & 0xff) / 255.0;
+    return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+}
+double wcagLuminance(unsigned c) {
+    return 0.2126 * linearChannel(c >> 16) + 0.7152 * linearChannel(c >> 8) + 0.0722 * linearChannel(c);
+}
+} // namespace
+
+Json customToJson(bool enabled, const CustomColours& c) {
+    Json j = Json::object();
+    j.set("enabled", enabled);
+    j.set("accent", toHex(c.accent));
+    j.set("panel", toHex(c.panel));
+    j.set("text", toHex(c.text));
+    return j;
+}
+
+void customFromJson(const Json& j, bool& enabled, CustomColours& c) {
+    if (!j.isObject()) return;
+    enabled = j["enabled"].asBool(enabled);
+    unsigned v = 0;
+    if (j["accent"].isString() && parseHex(j["accent"].asString(), v)) c.accent = v;
+    if (j["panel"].isString() && parseHex(j["panel"].asString(), v)) c.panel = v;
+    if (j["text"].isString() && parseHex(j["text"].asString(), v)) c.text = v;
+}
+
+double contrastRatio(unsigned a, unsigned b) {
+    const double la = wcagLuminance(a), lb = wcagLuminance(b);
+    return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+}
+
+Palette customPalette(const CustomColours& c) {
+    Palette p;
+    p.base = c.panel & 0xffffff;
+    p.text = c.text & 0xffffff;
+    p.accent = p.accent2 = c.accent & 0xffffff;
+    p.light = wcagLuminance(p.base) > 0.3;
+    const unsigned toward = p.light ? 0xffffff : 0x000000; // the shelves and gaps step away from the panel, darker on a dark one, lighter on a light one (as for Omarchy)
+    p.mantle = mix(p.base, toward, 0.18f);
+    p.crust = mix(p.base, toward, 0.36f);
+    p.surface0 = mix(p.base, p.text, 0.08f);
+    p.surface1 = mix(p.base, p.text, 0.14f);
+    p.surface2 = mix(p.base, p.text, 0.26f);
+    p.overlay = mix(p.base, p.text, 0.5f);
+    p.subtext = mix(p.text, p.base, 0.2f);
+    p.bright = mix(p.text, p.light ? 0x000000 : 0xffffff, 0.3f);
+    p.red = 0xe5604a;
+    p.green = 0x8cbf6a;
+    p.yellow = 0xe0b050;
+    return p;
+}
+
+ContrastReport checkContrast(const CustomColours& c) {
+    ContrastReport r;
+    r.text = contrastRatio(c.text, c.panel);
+    r.accent = contrastRatio(c.accent, c.panel);
+    r.textOk = r.text >= 4.5;
+    r.accentOk = r.accent >= 3.0;
+    return r;
 }
 
 bool paletteFromOmarchy(const std::string& colorsToml, const std::string& alacrittyToml, Palette& out) {

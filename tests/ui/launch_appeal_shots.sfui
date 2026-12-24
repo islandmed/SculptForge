@@ -1,0 +1,27 @@
+# The launch appeal's look (PanelLaunchAppeal.cpp, LaunchAppeal.h), Classic look: the three copy variants (starts mod 3)
+# and the share row's "Link copied". CMake runs it at 1440 and 2880 px wide (launch_appeal_shots_1440 / _2880).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+launch_appeal start starts=3
+wait_value launch_appeal_open == 1 20
+wait 0.5
+expect_value launch_appeal_variant == 0
+expect_text $5 a month or $48 a year
+expect_text Terms & refunds
+shot launch-appeal-a
+key escape
+launch_appeal new_launch start starts=4
+wait_value launch_appeal_open == 1 20
+wait 0.5
+shot launch-appeal-b
+key escape
+launch_appeal new_launch start starts=5
+wait_value launch_appeal_open == 1 20
+wait 0.5
+shot launch-appeal-c
+click "Copy share link##launch_appeal.copy"
+wait 0.2
+expect_text Link copied
+shot launch-appeal-c-link-copied
+key escape
+expect_value launch_appeal_open == 0

@@ -44,6 +44,7 @@ enum class PenAction {
     Smooth,     // like holding Shift: the Smooth brush
     RotateView, // hold the button and move the pen to orbit
     PanView,    // hold the button and move the pen to pan
+    ZoomView,   // hold the button and move the pen to zoom (Preferences > Navigation)
     RightClick, // a right mouse button: drag to orbit on the canvas, context menus in the UI
     EraseMask,  // eraser only: the eraser removes mask (like Ctrl+Alt)
 };
@@ -72,8 +73,8 @@ struct TabletSettings {
     // pressure (App::flushPenMotion), and no lost sample is held (PenPressureTracker::holdLostZero).
     bool classicTiming = false;
     // Palm rejection (Preferences > Tablet): fingers that land while the pen is near are a resting palm and do
-    // nothing (PalmGuard, core/TouchGesture.h). On for Android; a desktop touch screen with a pen opts in.
-#ifdef __ANDROID__
+    // nothing (PalmGuard, core/TouchGesture.h). On for Android and the iPad; a desktop touch screen with a pen opts in.
+#if defined(__ANDROID__) || defined(SF_IOS)
     bool palmRejection = true;
 #else
     bool palmRejection = false;

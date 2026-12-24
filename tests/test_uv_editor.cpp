@@ -11,6 +11,7 @@
 #include "core/Primitives.h"
 #include "core/Texture.h"
 #include "core/Uv.h"
+#include "core/UvEdit.h"
 
 #include <algorithm>
 #include <chrono>
@@ -291,6 +292,139 @@ TEST(uv_unfold_keeps_pins_and_layout) {
     double moved = 0.0;
     for (size_t c = 0; c < before.size(); ++c) moved = std::max(moved, double(glm::distance(before[c], doc.mesh.uvs[c])));
     CHECK(moved < 0.05);
+}
+
+TEST(uv_pack_options_defaults) {
+    Document doc;
+    const UvPackOptions o = uvPackOptions(doc, {});
+
+    CHECK(o.resolution == 2048);
+    CHECK(o.marginPx == 8.0f);
+    CHECK(o.rotate);
+    CHECK(o.tiles == 1);
+    CHECK(o.columns == 0);
+    CHECK(o.equalDensity);
+    CHECK(o.density == 0.0f);
+    CHECK(o.firstTile == 1001);
+}
+
+TEST(uv_pack_options_explicit_overrides) {
+    Document doc;
+
+    const UvPackOptions o = uvPackOptions(doc, {
+        {"rotate", false},
+        {"equal_density", false},
+        {"resolution", 1024.0}
+    });
+
+    CHECK(!o.rotate);
+    CHECK(!o.equalDensity);
+    CHECK(o.resolution == 1024);
+}
+
+TEST(uv_pack_options_margin_limits) {
+    Document doc;
+
+    CHECK(uvPackOptions(doc, {{"margin", -1.0}}).marginPx == 0.0f);
+    CHECK(uvPackOptions(doc, {{"margin", 0.0}}).marginPx == 0.0f);
+    CHECK(uvPackOptions(doc, {{"margin", 12.5}}).marginPx == 12.5f);
+    CHECK(uvPackOptions(doc, {{"margin", 256.0}}).marginPx == 256.0f);
+    CHECK(uvPackOptions(doc, {{"margin", 257.0}}).marginPx == 256.0f);
+}
+
+TEST(uv_pack_options_tile_limits) {
+    Document doc;
+
+    CHECK(uvPackOptions(doc, {{"tiles", 0.0}}).tiles == 1);
+    CHECK(uvPackOptions(doc, {{"tiles", 1.0}}).tiles == 1);
+
+    const UvPackOptions o = uvPackOptions(doc, {{"tiles", 37.0}});
+    CHECK(o.tiles == 37);
+    CHECK(o.columns == 0);
+
+    CHECK(uvPackOptions(doc, {{"tiles", 100.0}}).tiles == 100);
+    CHECK(uvPackOptions(doc, {{"tiles", 101.0}}).tiles == 100);
+}
+
+TEST(uv_pack_options_density_limits) {
+    Document doc;
+
+    CHECK(uvPackOptions(doc, {{"density", -1.0}}).density == 0.0f);
+    CHECK(uvPackOptions(doc, {{"density", 0.0}}).density == 0.0f);
+    CHECK(uvPackOptions(doc, {{"density", 128.5}}).density == 128.5f);
+}
+
+TEST(uv_pack_options_first_tile_limits) {
+    Document doc;
+
+    CHECK(uvPackOptions(doc, {{"first_tile", 1000.0}}).firstTile == 1001);
+    CHECK(uvPackOptions(doc, {{"first_tile", 1001.0}}).firstTile == 1001);
+    CHECK(uvPackOptions(doc, {{"first_tile", 1042.0}}).firstTile == 1042);
+    CHECK(uvPackOptions(doc, {{"first_tile", 1100.0}}).firstTile == 1100);
+    CHECK(uvPackOptions(doc, {{"first_tile", 1101.0}}).firstTile == 1100);
+}
+
+TEST(uv_pack_options_columns_alone) {
+    Document doc;
+
+    // Specifying only columns requests one full row.
+    const UvPackOptions low = uvPackOptions(doc, {{"columns", 0.0}});
+    CHECK(low.columns == 1 && low.tiles == 1);
+
+    const UvPackOptions min = uvPackOptions(doc, {{"columns", 1.0}});
+    CHECK(min.columns == 1 && min.tiles == 1);
+
+    const UvPackOptions row = uvPackOptions(doc, {{"columns", 4.0}});
+    CHECK(row.columns == 4 && row.tiles == 4);
+
+    const UvPackOptions max = uvPackOptions(doc, {{"columns", 10.0}});
+    CHECK(max.columns == 10 && max.tiles == 10);
+
+    const UvPackOptions high = uvPackOptions(doc, {{"columns", 11.0}});
+    CHECK(high.columns == 10 && high.tiles == 10);
+}
+
+TEST(uv_pack_options_columns_with_tiles) {
+    Document doc;
+
+    // An explicit tile count can leave the last row partly filled.
+    const UvPackOptions partial = uvPackOptions(doc, {{"columns", 4.0}, {"tiles", 7.0}});
+    CHECK(partial.columns == 4 && partial.tiles == 7);
+
+    const UvPackOptions fewer = uvPackOptions(doc, {{"columns", 4.0}, {"tiles", 2.0}});
+    CHECK(fewer.columns == 4 && fewer.tiles == 2);
+
+    const UvPackOptions low = uvPackOptions(doc, {{"columns", 4.0}, {"tiles", 0.0}});
+    CHECK(low.columns == 4 && low.tiles == 1);
+
+    const UvPackOptions high = uvPackOptions(doc, {{"columns", 4.0}, {"tiles", 101.0}});
+    CHECK(high.columns == 4 && high.tiles == 100);
+}
+
+TEST(uv_pack_options_grid_rows) {
+    Document doc;
+
+    // Rows are clamped to 1-10 before calculating the tile count.
+    CHECK(uvPackOptions(doc, {{"columns", 3.0}, {"rows", 0.0}}).tiles == 3);
+    CHECK(uvPackOptions(doc, {{"columns", 3.0}, {"rows", 1.0}}).tiles == 3);
+    CHECK(uvPackOptions(doc, {{"columns", 3.0}, {"rows", 4.0}}).tiles == 12);
+    CHECK(uvPackOptions(doc, {{"columns", 3.0}, {"rows", 10.0}}).tiles == 30);
+    CHECK(uvPackOptions(doc, {{"columns", 3.0}, {"rows", 11.0}}).tiles == 30);
+
+    // The grid uses the clamped column count.
+    const UvPackOptions low = uvPackOptions(doc, {{"columns", 0.0}, {"rows", 3.0}});
+    CHECK(low.columns == 1 && low.tiles == 3);
+
+    const UvPackOptions high = uvPackOptions(doc, {{"columns", 11.0}, {"rows", 2.0}});
+    CHECK(high.columns == 10 && high.tiles == 20);
+
+    // Rows alone use the full UDIM width.
+    const UvPackOptions rows = uvPackOptions(doc, {{"rows", 3.0}});
+    CHECK(rows.columns == 10 && rows.tiles == 30);
+
+    // An explicit row count takes precedence over tiles.
+    const UvPackOptions grid = uvPackOptions(doc, {{"columns", 4.0}, {"rows", 3.0}, {"tiles", 7.0}});
+    CHECK(grid.columns == 4 && grid.tiles == 12);
 }
 
 TEST(uv_pack_one_tile_and_udim_tiles) {
@@ -666,6 +800,45 @@ TEST(uv_painted_texture_follows_the_new_layout) {
     CHECK(worst < 1e-4f);
 }
 
+TEST(uv_unwrap_all_parts_keeps_paint_through_undo_and_redo) {
+    Document doc = makeDoc(cube(4));
+    CHECK(run(doc, "uv_unwrap", {{"method", std::string("facegroups")}}).ok);
+    CHECK(run(doc, "texture_create", {{"size", std::string("1024")}}).ok);
+    bakeTexels(doc.mesh, *doc.mesh.texture, [&](uint32_t t, float, float, float, int x, int y) {
+        uint8_t* px = &doc.mesh.texture->pixels[(size_t(y) * size_t(doc.mesh.texture->width) + size_t(x)) * 4];
+        const uint32_t g = doc.mesh.facegroupAt(t);
+        px[0] = uint8_t(g * 40), px[1] = uint8_t(255 - g * 30), px[2] = uint8_t(g * 20), px[3] = 255;
+    }, true);
+    doc.mesh.texture->markAllDirty();
+    doc.addPart(cube(), "B", false); // the painted Part is not the one Ctrl+Z is pressed on
+    auto colours = [&] {
+        const Mesh& m = doc.partMesh(0);
+        std::vector<glm::vec3> c;
+        for (uint32_t t = 0; t < m.triangleCount(); t += 7) {
+            const glm::uvec3 tri = m.triangles[t];
+            c.push_back(sampleTextureAt(m, t, (m.positions[tri.x] + m.positions[tri.y] + m.positions[tri.z]) / 3.0f));
+        }
+        return c;
+    };
+    auto worst = [](const std::vector<glm::vec3>& a, const std::vector<glm::vec3>& b) {
+        float w = 0.0f;
+        for (size_t i = 0; i < a.size(); ++i) w = std::max(w, glm::length(a[i] - b[i]));
+        return w;
+    };
+    const std::vector<glm::vec3> before = colours();
+    const std::vector<glm::vec2> uvs = doc.mesh.uvs;
+    doc.selectPart(1);
+    CHECK(run(doc, "uv_unwrap", {{"all_parts", true}, {"redo", true}, {"method", std::string("facegroups")}, {"margin", 64.0}}).ok);
+    CHECK(doc.partMesh(0).uvs != uvs);
+    CHECK(worst(colours(), before) < 0.03f);
+    CHECK(run(doc, "undo", {}).ok);
+    CHECK(doc.partMesh(0).uvs == uvs);
+    CHECK(worst(colours(), before) < 1e-4f);
+    CHECK(run(doc, "redo", {}).ok);
+    CHECK(doc.partMesh(0).uvs != uvs);
+    CHECK(worst(colours(), before) < 0.03f);
+}
+
 TEST(uv_project_round_trip_keeps_seams_and_pins) {
     Document doc = makeDoc(cube(4));
     CHECK(run(doc, "uv_seam", {{"op", std::string("facegroups")}}).ok);
@@ -749,4 +922,45 @@ TEST(nightly_uv_unwrap_lion_head_by_sharp_edges) {
         CHECK(uvsWithin(doc.mesh, glm::vec2(0.0f), glm::vec2(1.0f)));
         CHECK(st.mean < 0.25f);
     }
+}
+
+TEST(uv_unwrap_all_parts_is_one_undo_step) {
+    Document doc = makeDoc(cube()); // Part 0: unwrapped by hand first, so it is left alone
+    CHECK(run(doc, "uv_unwrap", {{"method", std::string("facegroups")}}).ok);
+    const std::vector<glm::vec2> kept = doc.mesh.uvs;
+    doc.addPart(cube(), "B", false);
+    doc.addPart(cube(), "C", false);
+    CHECK(run(doc, "uv_unwrap", {{"all_parts", true}, {"method", std::string("facegroups")}}).ok);
+    CHECK(doc.activePart == 0);
+    CHECK(doc.partMesh(1).hasUvs());
+    CHECK(doc.partMesh(2).hasUvs());
+    CHECK(doc.partMesh(0).uvs == kept);
+    // Ctrl+Z on the Part that took none undoes the whole batch, not its own older unwrap.
+    CHECK(run(doc, "undo", {}).ok);
+    CHECK(!doc.partMesh(1).hasUvs());
+    CHECK(!doc.partMesh(2).hasUvs());
+    CHECK(doc.partMesh(0).uvs == kept);
+    CHECK(run(doc, "redo", {}).ok);
+    CHECK(doc.partMesh(1).hasUvs());
+    CHECK(doc.partMesh(2).hasUvs());
+    CHECK(doc.activePart == 0);
+    // Nothing left to do without redo; with it, every Part, and one undo brings the old layout back.
+    CHECK(!run(doc, "uv_unwrap", {{"all_parts", true}}).ok);
+    CHECK(run(doc, "uv_unwrap", {{"all_parts", true}, {"redo", true}, {"method", std::string("planar")}, {"margin", 64.0}}).ok);
+    CHECK(doc.partMesh(0).uvs != kept);
+    CHECK(run(doc, "undo", {}).ok);
+    CHECK(doc.partMesh(0).uvs == kept);
+}
+
+TEST(uv_unwrap_all_parts_linked_copy_active_is_one_step) {
+    Document doc = makeDoc(cube(4));
+    doc.addPart(cube(), "B", false);
+    const int link = doc.linkedDuplicate(1, glm::vec3(2.0f, 0.0f, 0.0f)); // the later of the two, so not the one unwrapped
+    doc.selectPart(link);
+    CHECK(run(doc, "uv_unwrap", {{"all_parts", true}}).ok);
+    CHECK(doc.partMesh(0).hasUvs() && doc.partMesh(1).hasUvs() && doc.partMesh(link).hasUvs());
+    CHECK(run(doc, "undo", {}).ok);
+    CHECK(!doc.partMesh(0).hasUvs() && !doc.partMesh(1).hasUvs() && !doc.partMesh(link).hasUvs());
+    CHECK(run(doc, "redo", {}).ok);
+    CHECK(doc.partMesh(0).hasUvs() && doc.partMesh(1).hasUvs() && doc.partMesh(link).hasUvs());
 }

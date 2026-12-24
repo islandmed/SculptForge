@@ -7,8 +7,10 @@
 #include "TestHarness.h"
 
 #include "core/Commands.h"
+#include "core/DriverEnv.h"
 #include "core/FrameGovernor.h"
 #include "core/HardwareProfile.h"
+#include "core/PresentPacer.h"
 #include "core/ThreadPool.h"
 #include "core/TierConfig.h"
 
@@ -295,6 +297,35 @@ TEST(hw_profile_threads_override_past_16) {
     CHECK(ThreadPool::sharedSizeFor(32, 4, 96) == 32);
 }
 
+// #184: the thread count in the saved profile is not trusted: this machine's own count caps a Threads override.
+TEST(hw_profile_threads_cap_is_live) {
+    const HardwareInfo h = machine("NVIDIA Corporation", "NVIDIA GeForce RTX 4090/PCIe/SSE2", 24564, 65536, 16); // saved while limited to 16
+    ProfileOverrides o;
+    o.threads = 32;
+    const std::string path = tempPath("sf_hw_threads_live.json");
+    std::string error;
+    CHECK(saveHardwareProfile(path, mapProfile(h, measured(15000.0, 25.0, 0.2, 40.0), o), error));
+    HardwareProfile back;
+    CHECK(loadHardwareProfile(path, back));
+    CHECK(back.hardware.cpuThreads == detectLogicalThreads());
+    CHECK(back.settings.threads == std::min(32, detectLogicalThreads()));
+#if defined(_WIN32)
+    _putenv_s("SF_CPU_THREADS", "32");
+#else
+    setenv("SF_CPU_THREADS", "32", 1);
+#endif
+    CHECK(detectLogicalThreads() == 32);
+    CHECK(loadHardwareProfile(path, back) && back.hardware.cpuThreads == 32 && back.settings.threads == 32);
+#if defined(_WIN32)
+    _putenv_s("SF_CPU_THREADS", "");
+#else
+    unsetenv("SF_CPU_THREADS");
+#endif
+    CHECK(detectLogicalThreads() >= 1);
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
 TEST(hw_profile_overrides) {
     const HardwareInfo h = machine("NVIDIA Corporation", "NVIDIA GeForce RTX 4090", 24564, 131072);
     ProfileOverrides o;
@@ -327,7 +358,7 @@ TEST(hw_profile_cache_invalidation) {
     HardwareProfile missing;
     CHECK(!loadHardwareProfile(path, missing));
 
-    const HardwareInfo h = machine("AMD", "AMD Radeon RX 7800 XT (radeonsi, navi32)", 16384, 32768);
+    const HardwareInfo h = machine("AMD", "AMD Radeon RX 7800 XT (radeonsi, navi32)", 16384, 32768, detectLogicalThreads()); // (a load reads the live count)
     ProfileOverrides o;
     o.maxTextureSize = 4096;
     o.governor = false;
@@ -451,6 +482,24 @@ TEST(hw_calibration_json_schema) {
     CHECK(!validateCalibrationJson(Json(1.0), error));
 }
 
+// Mesa over D3D12 on WSL: its driver thread off before OpenGL starts, unless the user chose (core/DriverEnv.h).
+TEST(hw_driver_env_d3d12_thread) {
+    using namespace driverenv;
+    CHECK(decide(Host{}, nullptr).empty()); // Mac, native Linux, Windows (Windows on ARM too, for now): nothing
+    CHECK(decide(Host{true}, nullptr) == "GALLIUM_THREAD=0");
+    CHECK(decide(Host{true}, "1").empty()); // GALLIUM_THREAD=1: the thread back on
+    CHECK(decide(Host{true}, "0").empty());
+    CHECK(decide(Host{true}, "").empty()); // set but empty is still the user's
+    // The hardware profile names it only where it was set: other profiles' JSON is unchanged.
+    HardwareInfo h = machine("Microsoft Corporation", "D3D12 (NVIDIA GeForce RTX 3060)", 12288, 32768);
+    CHECK(!calibrationJson(mapProfile(h, measured(2500.0)))["hardware"].has("driver_env"));
+    h.driverEnv = "GALLIUM_THREAD=0 (for Mesa over D3D12)";
+    const Json j = calibrationJson(mapProfile(h, measured(2500.0)));
+    CHECK(j["hardware"]["driver_env"].asString() == h.driverEnv);
+    std::string error;
+    CHECK(validateCalibrationJson(j, error));
+}
+
 TEST(hw_profile_commands) {
     IsolatedDataDir data("sf_hw_profile_commands");
     CommandRegistry registry;
@@ -513,7 +562,7 @@ TEST(hw_cpu_benchmarks) {
     if (const char* v = std::getenv("SF_BENCH_LIMITS"); v && std::string(v) == "1") {
         std::printf("  memory %.1f GB/s, dab %.3f ms (%.0f vertices)\n", c.memoryGBps, c.dabMs, c.dabVertices);
         CHECK(c.memoryGBps > 2.0);
-        CHECK(c.dabMs < 5.0);
+        CHECK(c.dabMs < 5.0); // timing-ok: only with SF_BENCH_LIMITS=1 (above)
     }
 }
 
@@ -594,7 +643,7 @@ TEST(governor_hysteresis_with_noise) {
     const int settled = g.adjustments();
     for (int i = 0; i < 5000; ++i) g.addFrame(v.frame(g));
     CHECK(g.adjustments() - settled <= 1); // noise inside the dead band changes nothing
-    CHECK(v.cost(g) <= g.targetMs());
+    CHECK(v.cost(g) <= g.targetMs()); // timing-ok: the simulated frame cost, not a clock
     // Dead band: a frame cost between 60% and 100% of the target holds the budget.
     FrameGovernor h(cfg, 10'000'000);
     for (double fraction : {0.62, 0.8, 0.98}) {
@@ -794,4 +843,41 @@ TEST(hw_tier_config) {
     CHECK(j["power"].asString() == "battery");
     CHECK(j["on_battery"].asBool());
     CHECK(j["target_hz"].asNumber() == 60);
+}
+
+// Windows frame pacing by DwmFlush (core/PresentPacer.h): kept while the flush really waits, given up when it fails or does not wait.
+TEST(present_pacer_keeps_a_flush_that_waits) {
+    PresentPacer p;
+    double now = 0.0;
+    for (int i = 0; i < 1000; ++i) {
+        CHECK(p.paced(now));
+        CHECK(!p.noteFlush(true, i % 6 == 0 ? 0.2 : 4.1, now)); // (a flush right before a composition is short now and then)
+        now += 0.004;
+    }
+}
+
+TEST(present_pacer_gives_up_on_a_failed_flush_and_tries_again) {
+    PresentPacer p;
+    CHECK(p.paced(10.0));
+    CHECK(p.noteFlush(false, 3.0, 10.0)); // FAILED (the desktop is not composing for the window)
+    CHECK(!p.paced(10.5));
+    CHECK(!p.noteFlush(true, 4.0, 10.5)); // (nothing to judge while the driver's vsync paces)
+    CHECK(!p.paced(10.0 + PresentPacer::kRetrySeconds - 0.1));
+    CHECK(p.paced(10.0 + PresentPacer::kRetrySeconds)); // tried again
+    CHECK(!p.noteFlush(true, 4.0, 70.0));
+}
+
+TEST(present_pacer_gives_up_when_the_flush_returns_at_once) {
+    PresentPacer p;
+    double now = 0.0;
+    for (int i = 0; i < PresentPacer::kFastFlushes - 1; ++i) CHECK(!p.noteFlush(true, 0.01, now += 0.001));
+    CHECK(!p.noteFlush(true, 5.0, now += 0.001)); // one that waited: the run starts over
+    for (int i = 0; i < PresentPacer::kFastFlushes - 1; ++i) CHECK(!p.noteFlush(true, 0.01, now += 0.001));
+    CHECK(p.noteFlush(true, 0.01, now += 0.001)); // the 24th in a row
+    CHECK(!p.paced(now + 1.0));
+    CHECK(p.paced(now + PresentPacer::kRetrySeconds + 0.001));
+    PresentPacer q;
+    q.noteFlush(false, 0.0, 0.0);
+    CHECK(q.paced(PresentPacer::kRetrySeconds));
+    for (int i = 0; i < PresentPacer::kFastFlushes - 1; ++i) CHECK(!q.noteFlush(true, 0.01, PresentPacer::kRetrySeconds));
 }

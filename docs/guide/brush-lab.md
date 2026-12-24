@@ -49,6 +49,10 @@ With **Refine the selected brush** ticked, your next message changes the active 
 creating a new one: "sharper", "less buildup", "make the scales smaller". The model sees the current recipe and
 your conversation so far. **Clear chat** starts a new conversation.
 
+Brush Lab never replaces a brush of yours. When the reply to a refine comes back under the same name, it is saved
+as a copy called "NAME (refined)" and the original stays as it was (refining the copy again updates the copy). A new
+brush whose name is already taken gets a number: "NAME (2)".
+
 ### Tune a brush with sliders
 
 Open the **Recipe** section of Brush Lab to see every value of the active custom brush. The same editor
@@ -59,7 +63,7 @@ description.
 |---|---|---|
 | **Direction** | normal, inflate, view, stroke | Which way the surface moves: out of the surface, outward in every direction, toward the camera, or along the stroke. |
 | **Depth** | -1 to 1 | Adds material (positive) or carves it away (negative). |
-| **Plane** | none, clay, flatten, fill, scrape | Planar behaviour: flat-topped clay layers, levelling, raising only low spots, or cutting only high spots. |
+| **Plane** | none, clay, flatten, fill, scrape | Planar behaviour: flat-topped clay layers, levelling, raising only low spots, or cutting only high spots. Invert swaps scrape and fill. |
 | **Plane amount** | 0 to 1 | Strength of the plane behaviour. |
 | **Pinch** | -1 to 1 | Pulls the surface toward the stroke for crisp creases (negative spreads it apart). |
 | **Drag** | 0 to 1 | Smears the surface along the stroke, like a palette knife. |
@@ -77,6 +81,7 @@ description.
 | **View falloff** | on / off | Measures the falloff on screen, as a cylinder through the model along the view. |
 | **Lock plane** | on / off | The plane is taken where the stroke starts and kept for the whole stroke, so one stroke cuts one flat face. Off, the plane follows the surface under each dab. |
 | **Crisp edge** | on / off | Full strength out to a hard edge with a thin smoothed band (about two or three polygons wide, so the edge doesn't stair-step), the plane pulled all the way at the default Intensity, and, on a Flatten plane, only cutting (nothing below the plane is raised; a Fill plane still fills shallow dips). Hardness and Tip sharpness don't apply. |
+| **Stop at mesh depth** | on / off | Pinching carve brushes (Crease Line, Engrave...) only: a groove stops deepening and tightening once the mesh can't hold it, about a brush radius deep, so repeated passes over one line don't saw its walls into teeth. Untick it, or turn on Dynamic, to cut on. (Classic shows it with Show newer menu rows.) |
 | **Cavity mask** | -1 to 1 | Positive: only cavities. Negative: only ridges and peaks (as Edge Wear does). |
 
 The name field at the top of the editor renames the brush when you press <kbd>Enter</kbd>.
@@ -160,7 +165,7 @@ the brush comes from when it isn't simply yours or built in:
 | `yours` | Your version, which replaces a built-in or studio brush of the same name |
 | `studio` | From a shared studio folder (read-only) |
 | `gallery` | Installed from the community gallery (kept in your library) |
-| `project` | Came with the open project and isn't in your library |
+| `project` | Came with the open project and isn't in your library. A project's copy of a brush of yours that has other values is named "NAME (project)"; your own brush is never replaced by it, and stays the active one |
 | `unsaved` | Made this session (for example picked from the picker's **Library** section, or loaded by a script) and not in your library |
 
 Hover a brush for its description, origin and file. Right-click it for:

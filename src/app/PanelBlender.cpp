@@ -5,6 +5,7 @@
 // Blender writes to_sculptforge/manifest.json; this polls it once a second and loads each new revision.
 #include "app/App.h"
 #include "app/I18n.h"
+#include "app/Theme.h"
 #include "app/Ui.h"
 
 #include "io/BlenderBridge.h"
@@ -82,6 +83,15 @@ void App::drawBlenderMenu() {
     const std::string root = blenderExchangeRoot();
     ImGui::TextDisabled("%s", tr("Needs the SculptForge add-on in Blender\n(Help > User Guide > Working with Blender)."));
     if (ImGui::IsItemHovered() && !root.empty()) ImGui::SetTooltip(tr("Exchange folder: %s"), root.c_str());
+    // An older add-on in Blender (it says which in addon.json): say so here, where the bridge is.
+    if (const std::string notice = blenderAddonNotice(root); !notice.empty()) {
+        ImGui::Separator();
+        ImGui::PushStyleColor(ImGuiCol_Text, theme::ink(theme::Role::Warning));
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 22.0f);
+        ImGui::TextUnformatted(notice.c_str());
+        ImGui::PopTextWrapPos();
+        ImGui::PopStyleColor();
+    }
     ImGui::EndMenu();
 }
 

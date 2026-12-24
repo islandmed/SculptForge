@@ -78,7 +78,8 @@ click "Symmetry/Make Symmetric"
 expect_status "Make Symmetric X"
 shot head-mirror-weld
 
-# --- Symmetry > Mirror (beside Make Symmetric) flips it (undoable); the axis toggles pick the axes.
+# --- Symmetry > Mirror (beside Make Symmetric) flips it (undoable); the axis toggles pick the axes. (Restored: the tray now
+# fits, so the click reaches Mirror again.)
 expect "Symmetry/Mirror"
 click "Symmetry/Mirror"
 expect_status "Mirrored across X"

@@ -1,0 +1,186 @@
+# Local symmetry follows the Part's turn (member report: a head turned 15 degrees mirrored a mask onto the wrong feature).
+# With X and Local on, a mask stroke on the eye and on the cheek marks twice what the same stroke marks with X off, for a head
+# that is only moved, only turned, and moved and turned; Reset local axes brings the world planes back and undo undoes it.
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
+input_style classic
+run new_head
+wait 0.3
+action transform.symmetry_local
+expect_value symmetry_local == 1
+expect_value symmetry_x == 1
+brush_size 25
+
+# Turned 15 degrees about Y (no move).
+run transform rotate=0,15,0
+wait 0.2
+action view.reset
+wait 0.3
+expect_value local_axes_turned == 1
+
+# Eye, turned head: X off for the reference stroke, X on must mark twice as many.
+key x
+hold ctrl
+stroke 0.30 0.38 0.36 0.38
+hold none
+wait 0.3
+remember masked turned_eye_one
+expect_value masked > 0
+key ctrl+z
+wait 0.2
+key x
+hold ctrl
+stroke 0.30 0.38 0.36 0.38
+hold none
+wait 0.3
+expect_value masked > $turned_eye_one*1.9
+expect_value masked < $turned_eye_one*2.1
+shot turned_eye
+key ctrl+z
+wait 0.2
+# Cheek, turned head: X off for the reference stroke, X on must mark twice as many.
+key x
+hold ctrl
+stroke 0.22 0.45 0.32 0.55
+hold none
+wait 0.3
+remember masked turned_cheek_one
+expect_value masked > 0
+key ctrl+z
+wait 0.2
+key x
+hold ctrl
+stroke 0.22 0.45 0.32 0.55
+hold none
+wait 0.3
+expect_value masked > $turned_cheek_one*1.9
+expect_value masked < $turned_cheek_one*2.1
+shot turned_cheek
+key ctrl+z
+wait 0.2
+
+# Moved and turned (15 about Y, 5 about Z, 0.25 across).
+run transform translate=0.25,0,0 rotate=0,15,5
+wait 0.2
+action view.reset
+wait 0.3
+# Eye, moved and turned: X off for the reference stroke, X on must mark twice as many.
+key x
+hold ctrl
+stroke 0.30 0.38 0.36 0.38
+hold none
+wait 0.3
+remember masked moved_turned_eye_one
+expect_value masked > 0
+key ctrl+z
+wait 0.2
+key x
+hold ctrl
+stroke 0.30 0.38 0.36 0.38
+hold none
+wait 0.3
+expect_value masked > $moved_turned_eye_one*1.9
+expect_value masked < $moved_turned_eye_one*2.1
+shot moved_turned_eye
+key ctrl+z
+wait 0.2
+# Cheek, moved and turned: X off for the reference stroke, X on must mark twice as many.
+key x
+hold ctrl
+stroke 0.22 0.45 0.32 0.55
+hold none
+wait 0.3
+remember masked moved_turned_cheek_one
+expect_value masked > 0
+key ctrl+z
+wait 0.2
+key x
+hold ctrl
+stroke 0.22 0.45 0.32 0.55
+hold none
+wait 0.3
+expect_value masked > $moved_turned_cheek_one*1.9
+expect_value masked < $moved_turned_cheek_one*2.1
+shot moved_turned_cheek
+key ctrl+z
+wait 0.2
+
+# Reset local axes: one undo step, undo gives the turn back.
+remember undo_steps steps0
+click "Transform##palette.transform"
+expect "Reset local axes##transform.reset_local_axes"
+shot reset-button
+click "Reset local axes##transform.reset_local_axes"
+key escape
+expect_value local_axes_turned == 0
+expect_value undo_steps == $steps0+1
+key ctrl+z
+expect_value local_axes_turned == 1
+
+# Tool > Reshape > Mirror across Z (a member's head that faced the wrong way) on the turned head: the flip reflects the Part's axes
+# too, so the planes still run through the matching features (a Z flip leaves the X pairs of an unturned head intact).
+run mirror axis=z
+wait 0.3
+action view.reset
+wait 0.3
+expect_value local_axes_turned == 1
+key x
+hold ctrl
+stroke 0.36 0.38 0.42 0.38
+hold none
+wait 0.3
+remember masked mirror_z_eye_one
+expect_value masked > 0
+key ctrl+z
+wait 0.2
+key x
+hold ctrl
+stroke 0.36 0.38 0.42 0.38
+hold none
+wait 0.3
+expect_value masked > $mirror_z_eye_one*1.9
+expect_value masked < $mirror_z_eye_one*2.1
+shot mirror_z_eye
+key ctrl+z
+wait 0.2
+key x
+hold ctrl
+stroke 0.40 0.45 0.46 0.52
+hold none
+wait 0.3
+remember masked mirror_z_cheek_one
+expect_value masked > 0
+key ctrl+z
+wait 0.2
+key x
+hold ctrl
+stroke 0.40 0.45 0.46 0.52
+hold none
+wait 0.3
+expect_value masked > $mirror_z_cheek_one*1.9
+expect_value masked < $mirror_z_cheek_one*2.1
+shot mirror_z_cheek
+key ctrl+z
+wait 0.2
+run mirror axis=z pivot=center
+wait 0.3
+action view.reset
+wait 0.3
+key x
+hold ctrl
+stroke 0.36 0.38 0.42 0.38
+hold none
+wait 0.3
+remember masked mirror_zc_eye_one
+expect_value masked > 0
+key ctrl+z
+wait 0.2
+key x
+hold ctrl
+stroke 0.36 0.38 0.42 0.38
+hold none
+wait 0.3
+expect_value masked > $mirror_zc_eye_one*1.9
+expect_value masked < $mirror_zc_eye_one*2.1
+shot mirror_zc_eye
+key ctrl+z
+wait 0.2

@@ -1,0 +1,30 @@
+# Auto-masking also shapes a Mask stroke (a member's report, 0.15.1: from the top view a small-brush mask stroke wrapped onto the
+# steep sides of the skull and round the back). A small brush (Ctrl+drag) from the pole to the rim of a sphere seen from the top:
+# without View angle the stroke masks the steep side (the control); with it on at 50 degrees nothing past the limit takes mask,
+# the part facing the view still does, and one undo step takes it back. The same promise on a mesh: tests/test_auto_mask.cpp.
+run new_sphere subdivisions=6
+input_style classic
+camera 0 89
+key f
+brush_size 18
+expect_value masked == 0
+hold ctrl
+drag_path 0.5 0.5 0.5 0.91
+hold none
+wait_value stroking == 0 10
+expect_value masked > 20
+expect_value masked_steep > 20
+key ctrl+z
+expect_value masked == 0
+run brush_auto_mask kind=view_angle limit=50
+expect_value auto_mask_view_angle == 100
+hold ctrl
+drag_path 0.5 0.5 0.5 0.91
+hold none
+wait_value stroking == 0 10
+expect_value masked > 20
+expect_value masked_steep == 0
+shot brush_auto_mask_top_view
+expect_value can_undo == 1
+key ctrl+z
+expect_value masked == 0

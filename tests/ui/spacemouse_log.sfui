@@ -1,0 +1,17 @@
+# Preferences > Input > SpaceMouse > Log device reports: off until ticked, writes spacemouse-log.txt, Copy log puts an
+# excerpt on the clipboard, unticking stops it.
+run ui_look look=classic layout=classic        # (the Classic look has Preferences in the palette bar)
+run new_sphere subdivisions=4
+spacemouse 0 0 0 0 0 0 0.1                     # plugged in, cap at rest
+click "Preferences##palette.preferences"
+click "Input##preferences.input"
+hover "Log device reports##spacemouse.log"
+click "Log device reports##spacemouse.log"
+spacemouse 0 0 0 0 0 0.5 0.3
+wait 0.3
+expect_text "spacemouse-log.txt"
+shot spacemouse_log
+click "Copy log##spacemouse.log_copy"
+expect_clipboard release timeout on
+click "Log device reports##spacemouse.log"
+wait 0.3

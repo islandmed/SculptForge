@@ -182,6 +182,13 @@ void Mesh::sanitizeAttributes() {
     if (micro && !microMatches(*this)) micro.reset();
 }
 
+void Mesh::releaseTopology() {
+    for (auto* v : {&adjOffsets_, &adjList_, &vtOffsets_, &vtList_, &adjEnds_, &adjCaps_, &vtEnds_, &vtCaps_, &scratchVerts_})
+        std::vector<uint32_t>().swap(*v);
+    implicit_.reset();
+    normalBits_ = IndexBits();
+}
+
 void Mesh::rebuildTopology() {
     sanitizeAttributes();
     for (auto* v : {&adjEnds_, &adjCaps_, &vtEnds_, &vtCaps_}) std::vector<uint32_t>().swap(*v);
@@ -615,6 +622,7 @@ void Mesh::clearDirty() {
     topologyDirty = false;
     facesDirty = false;
     changedTriangles.clear();
+    groupChanged.clear();
 }
 
 void Mesh::recomputeAllNormals() {
@@ -862,7 +870,7 @@ void taubinSmooth(Mesh& m, int iterations) {
     }
 }
 
-Mesh weldImported(const Mesh& m, const std::vector<SculptLayer>& layers) {
+Mesh weldImported(const Mesh& m, const std::vector<SculptLayer>& layers, std::vector<uint32_t>* keptOut) {
     AABB box = m.bounds();
     const float tol = box.valid() ? std::max(glm::length(box.extent()) * 1e-6f, 1e-12f) : 1.0f;
     struct KeyHash {
@@ -924,6 +932,7 @@ Mesh weldImported(const Mesh& m, const std::vector<SculptLayer>& layers) {
     }
     welded.rebuildTopology();
     welded.recomputeAllNormals();
+    if (keptOut) *keptOut = std::move(kept);
     return welded;
 }
 
@@ -971,9 +980,9 @@ glm::vec3 linearToSrgb(const glm::vec3& c) {
     return out;
 }
 
-void transferVertexAttributes(const Mesh& src, Mesh& dst) {
+void transferVertexAttributes(const Mesh& src, Mesh& dst, bool withColors) {
     const bool wantMask = src.mask.size() == src.positions.size() && !src.mask.empty();
-    const bool wantColors = src.colors.size() == src.positions.size() && !src.colors.empty();
+    const bool wantColors = withColors && src.colors.size() == src.positions.size() && !src.colors.empty();
     if ((!wantMask && !wantColors) || dst.positions.empty()) return;
 
     // Uniform hash grid with about one source vertex per cell.

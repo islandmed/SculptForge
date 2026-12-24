@@ -1,0 +1,40 @@
+# cold
+# SCULPTFORGE_STORE_OWN builds, an iPad: a later start (not the first session: no SF_FIRST_MOVES) with nothing chosen yet, and the
+# machine check still to run. The store's screen is there at once and alone; the check stays quiet and its box never hides the
+# screen; nothing sculpts until a choice is made. CMake: SF_HW_PROFILE_IN_TESTS=1, the check runs as for a person (a fast desktop
+# is done with it before the first step here, so it is started again).
+touch_display 2048 2732 200
+env SF_STORE_FAKE_GATE 1
+zoom 2.5
+wait 1
+action perf.recalibrate
+wait 0.4
+expect_value calibrating == 1
+expect_value calibration_box == 0
+expect_value store_gate == 1
+expect_text Sculpt on this device: try the whole app first, or own it with one payment.
+expect_no_text Pick your interface
+shot 01_at_once
+# locked: finger and mouse strokes on the model above the store's screen change nothing
+touch_stroke 0.45 0.25 0.6 0.25
+stroke 0.45 0.25 0.6 0.25
+wait 0.3
+expect_value can_undo == 0
+wait 6
+expect_value calibrating == 0
+expect_value calibration_box_frames_on_touch == 0
+expect_value store_gate == 1
+expect_text Sculpt on this device: try the whole app first, or own it with one payment.
+touch_stroke 0.45 0.25 0.6 0.25
+wait 0.3
+expect_value can_undo == 0
+shot 02_check_done
+# the choice opens it, and the same stroke sculpts
+touch_tap "Try free for 7 days##store.trial"
+wait 1.2
+expect_value store_gate == 0
+expect_value calibration_box_frames_on_touch == 0
+touch_stroke 0.45 0.25 0.6 0.25
+wait 0.3
+expect_value can_undo == 1
+shot 03_after_choice

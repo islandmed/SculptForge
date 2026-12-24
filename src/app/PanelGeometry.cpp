@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Tool > Geometry, grouped by what you do: Levels (the Level slider, Lower / Higher Level, Add Level with Smooth,
-// Rebuild Lower Levels, Remove Below / Above), Edges (PanelEdges.cpp), Micro Detail, Resolution (Decimate, Quad
-// Remesh, Subdivide), Cleanup (Fill Holes, Merge by Distance, Find Problems) and Symmetry (Make Symmetric). The levels
+// Rebuild Lower Levels, Remove Below / Above), Edges (PanelEdges.cpp), Micro Detail, Resolution (Decimate,
+// Subdivide; Quad Remesh lives in Tool > Remesh, with a link row under Levels), Cleanup (Fill Holes, Merge by Distance, Find Problems) and Symmetry (Make Symmetric). The levels
 // themselves live in core/Multires.
 #include "app/App.h"
 #include "app/Demo.h"
@@ -67,7 +67,8 @@ void App::drawGeometrySection() {
     const ImGuiStyle& style = ImGui::GetStyle();
     const float half = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) * 0.5f;
 
-    // Grouped by what you do (fix/ip-labels): Levels, Edges, Micro Detail, Resolution, Cleanup, Symmetry.
+    // Grouped by what you do (fix/ip-labels): Levels, Symmetry, Edges, Micro Detail, Resolution, Cleanup. Symmetry (Make
+    // Symmetric, Mirror) comes second: the tray is two screens long, and a quick flip should not need a scroll to a bottom group.
     tray::GroupLabel(*this, "Levels");
     // Level: the slider (1 = the base cage). Applied when released, as one undo step.
     drawLevelSlider();
@@ -87,6 +88,10 @@ void App::drawGeometrySection() {
     ImGui::SameLine();
     ui::ActionButton(*this, "geometry.smt", ImVec2(-1, 0));
     ui::ActionButton(*this, "geometry.reconstruct", ImVec2(-1, 0));
+    // Freeze Levels: edit the base's topology, then Unfreeze puts the detail back (core/Multires.h).
+    ui::ActionButton(*this, "geometry.freeze", ImVec2(half, 0));
+    ImGui::SameLine();
+    ui::ActionButton(*this, "geometry.unfreeze", ImVec2(half, 0));
     // The two that throw levels away come last (each asks first).
     ui::ActionButton(*this, "geometry.del_lower", ImVec2(half, 0));
     ImGui::SameLine();
@@ -97,10 +102,20 @@ void App::drawGeometrySection() {
         std::snprintf(info, sizeof info, "Level %d of %d - base %s, top %s tris", current + 1, levels,
                       triangleCount(subdivLevelTriangles(m, 0)).c_str(),
                       triangleCount(subdivLevelTriangles(m, levels - 1)).c_str());
-        ImGui::TextDisabled("%s", info);
+        ui::Readout("##levels.info", info);
+    } else if (m.frozen) {
+        char info[96];
+        std::snprintf(info, sizeof info, tr("%d levels frozen (detail kept)"), m.frozen->levels);
+        ui::Readout("##levels.info", info);
     } else {
-        ImGui::TextDisabled("%s", tr("No subdivision levels - Add Level adds them"));
+        ui::Readout("##levels.info", tr("No subdivision levels - Add Level adds them"));
     }
+    ui::HelpText("Subdivision levels", nullptr,
+                 "The level you are on, how many the Part has, and the triangles of the lowest and highest. Hold Alt and drag it "
+                 "into My Panel to keep it in view.",
+                 "Tool > Geometry");
+    drawQRemeshLink(); // Quad Remesh lives in Tool > Remesh only; this row is where people look for it, on the first screen (PanelRetopo.cpp)
+    drawSymmetryContents(); // Make Symmetric, Mirror (PanelExtract.cpp)
     drawEdgesSection(); // Edges: Edges mode, Select by Angle (PanelEdges.cpp)
 
     // Micro: displacement levels above the highest level (core/Micro.h), in a group of its own: Add Level and Remove
@@ -175,16 +190,11 @@ void App::drawGeometrySection() {
                  "the rest is decimated around them.",
                  "Tool > Geometry");
     ui::ActionButton(*this, "geometry.subdivide", ImVec2(-1, 0)); // (its own row: the long label needs the width)
-    Demo::pushScope("QRemesh");
-    drawQRemeshContents(); // quad retopology (PanelRetopo.cpp)
-    Demo::popScope();
 
     ImGui::Spacing();
     tray::GroupLabel(*this, "Cleanup");
     ui::ActionButton(*this, "geometry.close_holes", ImVec2(-1, 0), ui::Look::IconLabel);
     drawMeshCheckContents(); // Merge by Distance, Find Problems (PanelMeshCheck.cpp)
-
-    drawSymmetryContents(); // Make Symmetric (PanelExtract.cpp)
 }
 
 } // namespace sf

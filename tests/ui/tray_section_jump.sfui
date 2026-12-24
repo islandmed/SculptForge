@@ -1,0 +1,24 @@
+# A tray header click that closes an open section above it (one open at a time) keeps the clicked header under the cursor:
+# before, the tray kept its pixel scroll, so the header jumped up by the closed section's height (member report, 0.15.4).
+# Classic setup: its Parts section is long, so the tray is scrolled down to the headers below it.
+run ui_look look=classic layout=classic
+wait_idle 30
+action file.new_sphere
+wait 0.5
+remember "item_y:Parts##tool.part" top_y
+wheel_item "Geometry##tool.geometry" 0 -3
+wait 0.4
+click "Geometry##tool.geometry"
+wait 0.6
+# (Parts above closed: Geometry, a long section, stays in view at the top of the tray at the latest; before, the tray
+# kept its pixel scroll and the header went off the top, with the palettes below it in its place)
+expect_value item_y:Geometry##tool.geometry > $top_y-6
+shot tray-section-jump
+# Shift+click opens without closing: nothing above closes, nothing moves
+remember "item_y:Tube##tool.tube" tube_y
+hold shift
+click "Tube##tool.tube"
+hold none
+wait 0.6
+expect_value item_y:Tube##tool.tube > $tube_y-6
+expect_value item_y:Tube##tool.tube < $tube_y+6

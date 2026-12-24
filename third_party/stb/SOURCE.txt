@@ -1,1 +1,4 @@
 stb_image.h, stb_image_write.h from https://github.com/nothings/stb commit 013ac3beddff3dbffafd5177e7972067cd2b5083 (public domain / MIT)
+One local patch (keep it when updating stb; tests/test_stb_patch.cpp fails without it): stb_image.h stbi__getn starts with
+`if (n == 0) return 1;` so a PNG whose first IDAT chunk is empty never calls memcpy(NULL, src, 0) (undefined behaviour,
+found by the nightly file-reader fuzz, 11-29).

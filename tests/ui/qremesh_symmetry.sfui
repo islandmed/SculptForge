@@ -7,7 +7,7 @@ run stroke points="-0.45,-0.35,2 0.45,-0.35,2" brush=Crease radius=0.12 strength
 run transform translate=2.5,0,0 masked=false
 expect_value center_x > 2.45
 expect_value center_x < 2.55
-click "Geometry##tool.geometry"
+click "Remesh##tool.remesh"
 expect "QRemesh/Symmetry"
 
 # Ctrl-hover help explains the plane.
@@ -17,7 +17,9 @@ expect_help "model's own"
 hold none
 
 # Off-centre: mirrored about the model's middle, not the world's.
-drag_item "QRemesh/##qtarget" -20 0
+double_click "QRemesh/##qtarget"
+type_here 3000
+key enter
 click "QRemesh/Quad Remesh"
 wait_idle 120
 expect_status "mirrored across X = 2.5"

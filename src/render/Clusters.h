@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 namespace sf {
@@ -82,6 +83,7 @@ bool clusterProxy(const Mesh& mesh, const UploadOrder& order, uint32_t c, size_t
 // cluster at one level (levels side by side would leave gaps along the seams: a scan's clusters are ragged strips).
 struct CoarseLevels {
     static constexpr int kMaxLevels = 5;
+    double buildMs = 0.0, copyMs = 0.0; // (a build on another thread: how long it took, and the copy it started from on the main thread; for SF_COARSE_LOG)
     struct Lod {
         int levels = 0; // 0: none (drawn in full)
         uint32_t first[kMaxLevels] = {}, count[kMaxLevels] = {}; // in `indices`
@@ -108,6 +110,10 @@ struct CoarseLevels {
     std::vector<uint32_t> parent;                  // per cell: its cell one level up (~0u at the top)
     std::vector<uint32_t> childFirst, children;    // per cell: its cells one level down (level 0: none)
     std::vector<uint32_t> weight;                  // per cell: its vertices
+    // Per cell the largest face group id among the triangles that have a vertex in it (a cell above level 0: its first child's),
+    // when the mesh has face groups: the group colours a coarse level shows (a cell's triangles take the group of one of their
+    // corners). Empty when not built (coarseGroups).
+    std::vector<uint32_t> groups;
     // The cell of point p at a level by its grid position (cell id into positions), or ~0u: none there at the build.
     uint32_t cellOf(const glm::vec3& p, int level) const;
 };
@@ -121,6 +127,28 @@ std::vector<uint32_t> updateCoarseLevels(CoarseLevels& levels, const Mesh& mesh,
 void coarseAttributes(CoarseLevels& levels, const Mesh& mesh, std::vector<uint32_t> cells0 = {});
 // Whether the cells' colours and mask are there exactly where the mesh has them.
 bool coarseAttributesMatch(const CoarseLevels& levels, const Mesh& mesh);
+// The cells' face group ids from the mesh's triangles (every cell's), or the arrays off where the mesh has no groups.
+void coarseGroups(CoarseLevels& levels, const Mesh& mesh);
+// After face group edits to the triangles `tris`: their corners' cells (and their parents up the levels) take the triangle's
+// group. Returns the cells changed, sorted; empty when the groups aren't built (coarseGroups first).
+std::vector<uint32_t> coarseGroupsUpdate(CoarseLevels& levels, const Mesh& mesh, const std::vector<uint32_t>& tris);
+
+// The coarse level every visible cluster draws at when the frame is over `budget` triangles: the finest whose triangles
+// fit, else the finest within a tenth of the cheapest total. Only a level every visible cluster has: -1 (none, the frame
+// draws in full or with the motion proxy) when one has no level (a thin shell's, an edit waiting: `dirty`). A cluster in
+// full beside coarse ones leaves cracks along their seams, its vertices where the neighbours' cell points are not: dark
+// specks and lines over the model in every orbit, at rest gone (rand_gogh after a Quad Remesh, 0.16.11 to 0.16.15: his
+// suit's flaps, visor and folds are thin shells).
+int coarsePickLevel(const CoarseLevels& levels, std::span<const uint32_t> visible, std::span<const uint8_t> dirty, size_t budget);
+
+// The triangles one frame may draw before a mesh goes to its coarse levels: the view budget (core/HardwareProfile.h
+// renderTriangleBudget: half a 60 Hz frame of the GPU's measured rate, lowered by the frame governor when real frames are
+// slow; the number Preferences > Performance shows), else the tier's brush budget (TierConfig::activeTriangleBudget). Half
+// of it while the view moves. It was the smaller of the two, so any GPU on the Laptop profile got 2M (1M orbiting): an RTX
+// 2070 measured at 2,062M triangles/s drew a 2.8M Part at its coarse levels on every orbit and in full at rest, the model
+// flickering between faceted and smooth after a Quad Remesh (rand_gogh, 0.16.11 to 0.16.14). Safe mode (a software
+// renderer) keeps the smaller one.
+size_t viewTriangleBudget(uint64_t viewBudget, uint64_t tierBudget, bool softwareTier, bool moving);
 
 // A frame of a mesh that may draw at its coarse levels (over the triangle budget, levels built, no edit waiting for
 // them): what it draws. The view moving: coarse. Still: full detail once it has been still kStillDelay seconds and one

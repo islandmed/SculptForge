@@ -10,8 +10,8 @@
 //           length; Snap to Surface: onto the sphere under the pointer; Move Branch: what grows from it comes along)
 //   Scale - drag a sphere up/right to grow it, down/left to shrink it
 //   Alt+click a sphere deletes it with everything growing from it. Symmetry mirrors every edit.
-// Pointer only (#8): Drag places child makes a Draw drag grow a new sphere and move it away from its parent
-// (Ctrl+drag does it once), the last sphere clicked or added is selected (Delete Selected, Insert Between, Set as
+// Pointer only (#8): Drag places child makes a Draw drag grow a new sphere (Child size) and move it away from its
+// parent, with faint in-between spheres along the link (Ctrl+drag does it once), the last sphere clicked or added is selected (Delete Selected, Insert Between, Set as
 // Root), and a right click on a sphere opens a menu with the same three.
 // Dragging the background navigates as usual. Every drag is one undo step (the Part's mesh, which carries
 // the armature, is replaced once at release); the panel's buttons run the Forge Sphere_* commands. While dragging,
@@ -23,6 +23,7 @@
 #include "app/Ui.h"
 
 #include "core/ForgeSpheres.h"
+#include "core/Mannequins.h"
 
 #include <algorithm>
 #include <cmath>
@@ -38,7 +39,7 @@ bool ctrlDown(SDL_Keymod mod) { return (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) !=
 
 constexpr float kClickSlop = 4.0f; // Draw: a press that moves less than this (UI pixels) is a click: it adds a sphere
 
-const char* modeName(int m) { return m == 0 ? "Draw" : m == 1 ? "Move" : "Scale"; } // App::Forge SphereMode order
+const char* modeName(int m) { return m == 0 ? "Draw" : m == 1 ? "Move" : m == 2 ? "Scale" : "Pose"; } // App::ForgeSphereMode order
 
 // Where the ray o + t*d meets the plane through p with normal n (t clamped to stay in front).
 glm::vec3 planeHit(const glm::vec3& o, const glm::vec3& d, const glm::vec3& p, const glm::vec3& n) {
@@ -92,8 +93,9 @@ void App::registerForgeSphereUiActions() {
             forgesphereMode_ = m;
             status_ = std::string("Forge Spheres: ") + modeName(int(m)) +
                       (m == ForgeSphereMode::Draw    ? " - click a sphere to grow a new one, drag it to move, drag its rim to resize"
-                       : m == ForgeSphereMode::Move ? " - drag a sphere to move it"
-                                                : " - drag a sphere up or right to grow it, down or left to shrink it");
+                       : m == ForgeSphereMode::Move  ? " - drag a sphere to move it"
+                       : m == ForgeSphereMode::Pose  ? " - drag a joint to turn it about its parent, Shift+drag to twist it"
+                                                     : " - drag a sphere up or right to grow it, down or left to shrink it");
         };
     };
     add("forgesphere.draw", "Draw", mode(ForgeSphereMode::Draw), active, [this] { return forgesphereMode_ == ForgeSphereMode::Draw; },
@@ -106,6 +108,10 @@ void App::registerForgeSphereUiActions() {
         "twin too.");
     add("forgesphere.scale", "Scale", mode(ForgeSphereMode::Scale), active, [this] { return forgesphereMode_ == ForgeSphereMode::Scale; },
         "Drag a sphere up or right to make it bigger, down or left to make it smaller.");
+    add("forgesphere.pose", "Pose", mode(ForgeSphereMode::Pose), active, [this] { return forgesphereMode_ == ForgeSphereMode::Pose; },
+        "Drag a joint to turn it about the joint it grows from: everything growing from it comes along and keeps its "
+        "shape, and every link keeps its length. Shift+drag twists it about its link. Drag the root to move the whole "
+        "figure (Shift: turn it). Symmetry poses the left and right twin together.");
     add("forgesphere.place_child", "Drag places child", [this] { forgespherePlaceChild_ = !forgespherePlaceChild_; }, active,
         [this] { return forgespherePlaceChild_; },
         "Draw: dragging on a sphere grows a new sphere and moves it away from it (one drag places a limb joint) "
@@ -165,6 +171,11 @@ void App::drawForgeSpheresContents() {
     ImGui::SameLine();
     ui::ActionButton(*this, "forgesphere.snap", ImVec2(-1, 0));
     ui::ActionButton(*this, "forgesphere.branch", ImVec2(full, 0));
+    ImGui::SetNextItemWidth(-1);
+    ui::SliderInside("##zschild", &forgesphereChildSize_, kForgeSphereChildSizeMin, kForgeSphereChildSizeMax, tr("Child size %.2f"));
+    ui::HelpText("Child size", nullptr,
+                 "How big a new sphere is, in its parent's radii. A Draw click and Drag places child start from this size.",
+                 kForgeSpheresPath);
     ui::ActionButton(*this, "forgesphere.delete_selected", ImVec2(full, 0));
     ui::ActionButton(*this, "forgesphere.insert_selected", ImVec2(half, 0));
     ImGui::SameLine();
@@ -183,6 +194,7 @@ void App::drawForgeSpheresContents() {
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextDisabled("%s", count);
     ImGui::PopTextWrapPos();
+    drawMannequinPoseContents();
     tray::GroupLabel(*this, "Make Mesh");
     ui::ActionButton(*this, "forgesphere.make_mesh", ImVec2(half, 0));
     ImGui::SameLine();
@@ -219,10 +231,7 @@ bool App::forgesphereNearRim(int i, float x, float y) const {
     const float wpp = worldPerPixel(z.center);
     if (!partProject(z.center, c) || wpp <= 0.0f) return false;
     const float r = z.radius / wpp; // the outline the overlay draws
-    // A thin band, none on a sphere drawn small: most of a sphere moves it, so a resize never takes a move.
-    if (r < 16.0f * uiScale_) return false;
-    const float band = std::min(0.15f * r, 8.0f * uiScale_);
-    return std::hypot(x - c.x, y - c.y) >= r - band;
+    return forgesphereOnRim(std::hypot(x - c.x, y - c.y), r, uiScale_);
 }
 
 bool App::forgesphereMouseDown(float x, float y, SDL_Keymod mod) {
@@ -276,9 +285,9 @@ bool App::forgesphereMouseDown(float x, float y, SDL_Keymod mod) {
             if (partProject(d.start[size_t(i)].center, c)) d.rimFrom = std::max(std::hypot(x - c.x, y - c.y), 1.0f);
         }
     } else {
-        d.label = d.op == ForgeSphereMode::Move ? "Forge Sphere move" : "Forge Sphere scale";
+        d.label = d.op == ForgeSphereMode::Move ? "Forge Sphere move" : d.op == ForgeSphereMode::Pose ? "Mannequin pose" : "Forge Sphere scale";
     }
-    if (d.op == ForgeSphereMode::Move) d.grab = forgesphereGrab(x, y, d.start[size_t(d.sphere)].center);
+    if (d.op == ForgeSphereMode::Move || d.op == ForgeSphereMode::Pose) d.grab = forgesphereGrab(x, y, d.start[size_t(d.sphere)].center);
     if (d.op == ForgeSphereMode::Draw && !d.pending) forgesphereDragTo(x, y); // the new sphere appears at once
     drag_ = Drag::ForgeSphere;
     return true;
@@ -312,18 +321,19 @@ void App::forgesphereDragTo(float x, float y) {
             n = glm::normalize(closest - glm::normalize(dir) * std::sqrt(z.radius * z.radius - off * off) - z.center);
         const glm::vec3 c = z.center + n * z.radius;
         if (d.place) {
-            // Half the parent's size, starting on its surface and following the cursor in the plane through
+            // Child size (half the parent's by default), starting on its surface and following the cursor in the plane through
             // that point facing the camera.
             glm::vec3 o2, dir2;
             partRay(x, y, o2, dir2);
             const glm::vec3 at = planeHit(o2, dir2, c, glm::normalize(partCamera().forward()));
-            forgesphereAdd(s, d.sphere, at, 0.5f * z.radius, symmetry_, &d.added);
+            forgesphereAdd(s, d.sphere, at, forgesphereChildRadius(z.radius, forgesphereChildSize_), symmetry_, &d.added);
             status_ = "Forge Spheres: new sphere, " + std::to_string(glm::distance(at, z.center) / z.radius).substr(0, 4) +
                       " parent radii out";
             break;
         }
         const float wpp = worldPerPixel(c);
-        const float r = moved > 3.0f * uiScale_ && wpp > 0.0f ? std::max(moved * wpp, 0.02f * z.radius) : 0.5f * z.radius;
+        const float r = moved > 3.0f * uiScale_ && wpp > 0.0f ? std::max(moved * wpp, 0.02f * z.radius)
+                                                                                          : forgesphereChildRadius(z.radius, forgesphereChildSize_);
         forgesphereAdd(s, d.sphere, c, r, symmetry_, &d.added);
         status_ = "Forge Spheres: new sphere, radius " + std::to_string(r).substr(0, 5);
         break;
@@ -351,6 +361,42 @@ void App::forgesphereDragTo(float x, float y) {
             status_ = "Forge Spheres: around its parent, link " +
                       std::to_string(glm::distance(m[size_t(d.sphere)].center, m[size_t(parent)].center)).substr(0, 5) +
                       " long";
+        s = std::move(m);
+        break;
+    }
+    case ForgeSphereMode::Pose: {
+        // A joint turns about its parent (the root: the whole figure moves), its branch rigid; Shift twists instead.
+        const bool shift = (inputMods() & SDL_KMOD_SHIFT) != 0;
+        if (shift != d.twist && d.changed) { // go on from where it is now
+            d.start = doc_.mesh.forgespheres;
+            d.x = x, d.y = y;
+            d.grab = forgesphereGrab(x, y, d.start[size_t(d.sphere)].center);
+        }
+        d.twist = shift;
+        std::vector<ForgeSphere> m = d.start;
+        const int i = d.sphere, parent = m[size_t(i)].parent;
+        const std::string joint = m[size_t(i)].name.empty() ? "sphere " + std::to_string(i) : m[size_t(i)].name;
+        if (shift) {
+            const float angle = (x - d.x) / (120.0f * uiScale_); // about a radian per 120 px
+            const glm::vec3 pivot = parent >= 0 ? m[size_t(parent)].center : m[0].center;
+            const glm::vec3 axis = parent >= 0 ? m[size_t(i)].center - pivot : glm::vec3(0, 1, 0);
+            forgesphereRotateBranch(m, i, pivot, axis, angle, symmetry_);
+            status_ = "Pose: " + joint + " twisted " + std::to_string(int(std::lround(glm::degrees(angle)))) + " degrees";
+        } else {
+            glm::vec3 o, dir;
+            partRay(x, y, o, dir);
+            const glm::vec3 c = forgesphereMoveTarget(d.start, i, d.grab, o, glm::normalize(dir),
+                                                      glm::normalize(partCamera().forward()),
+                                                      parent >= 0 ? ForgeSphereDepth::KeepLength : ForgeSphereDepth::View,
+                                                      Symmetry{false, false, false});
+            if (parent >= 0) {
+                forgesphereAim(m, i, c - m[size_t(parent)].center, symmetry_);
+                status_ = "Pose: " + joint;
+            } else {
+                forgesphereMoveBranch(m, i, c, Symmetry{false, false, false});
+                status_ = "Pose: the whole figure";
+            }
+        }
         s = std::move(m);
         break;
     }
@@ -391,8 +437,10 @@ void App::flushForgeSphereDrag() {
     ForgeSphereDrag& d = zsDrag_;
     if (drag_ != Drag::ForgeSphere) return;
     // Shift pressed or let go mid-move takes effect without waiting for the pointer to move.
-    const bool shiftChanged = d.op == ForgeSphereMode::Move && !d.pending && d.changed &&
-                              ((inputMods() & SDL_KMOD_SHIFT) != 0) != d.keepLength;
+    const bool shift = (inputMods() & SDL_KMOD_SHIFT) != 0;
+    const bool shiftChanged = !d.pending && d.changed &&
+                              ((d.op == ForgeSphereMode::Move && shift != d.keepLength) ||
+                               (d.op == ForgeSphereMode::Pose && shift != d.twist));
     if (!d.pendingMove && !shiftChanged) return;
     if (!d.pendingMove) d.atX = mouseX_, d.atY = mouseY_;
     d.pendingMove = false;
@@ -420,6 +468,11 @@ void App::forgesphereRelease() {
         doc_.mesh = std::move(d.before);
         doc_.replaceMeshUndoable(std::move(after), d.label, std::move(tree));
         status_ = std::string("Forge Spheres: ") + d.label + "; " + std::to_string(doc_.mesh.forgespheres.size()) + " spheres";
+        if (d.op == ForgeSphereMode::Pose && d.sphere >= 0 && size_t(d.sphere) < doc_.mesh.forgespheres.size()) {
+            const std::string& joint = doc_.mesh.forgespheres[size_t(d.sphere)].name;
+            status_ = "Pose: " + (d.sphere == 0 ? std::string("the whole figure") : joint.empty() ? "sphere " + std::to_string(d.sphere) : joint) +
+                      (d.twist ? " twisted" : "") + " (one undo step)";
+        }
         if (d.added >= 0) forgesphereSelected_ = d.added; // the new sphere
         else if (d.op != ForgeSphereMode::Draw) forgesphereSelected_ = d.sphere; // moved or resized (an inserted joint, too)
     }
@@ -557,6 +610,16 @@ void App::drawForgeSphereOverlay() {
         if (partProject(z.center, c) && wpp > 0.0f) {
             dl->AddCircle(c, z.radius / wpp, col, 64, (hint == Hint::Resize ? 4.0f : 2.0f) * s);
         }
+        // Pose: the joint's name beside the pointer (mannequin joints are named: "left elbow").
+        if (forgesphereMode_ == ForgeSphereMode::Pose && !alt && !doc_.mesh.forgespheres[size_t(i)].name.empty()) {
+            std::string tag = doc_.mesh.forgespheres[size_t(i)].name;
+            std::replace(tag.begin(), tag.end(), '_', ' ');
+            const ImVec2 at(mouseX_ + 16.0f * s, mouseY_ + 14.0f * s);
+            const ImVec2 size = ImGui::CalcTextSize(tag.c_str());
+            dl->AddRectFilled(ImVec2(at.x - 4.0f * s, at.y - 2.0f * s), ImVec2(at.x + size.x + 4.0f * s, at.y + size.y + 2.0f * s),
+                              IM_COL32(20, 22, 26, 200), 3.0f * s);
+            dl->AddText(at, IM_COL32(220, 235, 255, 255), tag.c_str());
+        }
         forgesphereHint_ = int(hint);
         if (hint == Hint::Move) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
         if (hint == Hint::Resize) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNWSE);
@@ -569,6 +632,18 @@ void App::drawForgeSphereOverlay() {
             dl->AddRectFilled(ImVec2(at.x - 4.0f * s, at.y - 2.0f * s), ImVec2(at.x + size.x + 4.0f * s, at.y + size.y + 2.0f * s),
                               IM_COL32(20, 22, 26, 200), 3.0f * s);
             dl->AddText(at, IM_COL32(220, 235, 255, 255), tag);
+        }
+    }
+    // Drag places child: faint spheres along the link being placed, the sizes the limb will have between its joints.
+    if (dragging && zsDrag_.place && zsDrag_.added > 0 && size_t(zsDrag_.added) < doc_.mesh.forgespheres.size()) {
+        const std::vector<ForgeSphere>& all = doc_.mesh.forgespheres;
+        for (size_t k = size_t(zsDrag_.added); k < all.size(); ++k) { // the new sphere and its mirror copies
+            if (all[k].parent < 0 || size_t(all[k].parent) >= all.size()) continue;
+            for (const ForgeSphere& b : forgesphereInBetween(all[size_t(all[k].parent)], all[k], kForgeSphereInBetween)) {
+                ImVec2 m;
+                const float wpp = worldPerPixel(b.center);
+                if (partProject(b.center, m) && wpp > 0.0f) dl->AddCircle(m, b.radius / wpp, IM_COL32(120, 200, 255, 110), 40, 1.5f * s);
+            }
         }
     }
     dl->PopClipRect();

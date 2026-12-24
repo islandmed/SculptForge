@@ -125,6 +125,7 @@ struct FieldSettings {
     float alignWeight = 1.0f;          // how strongly the field follows the curvature directions
     std::vector<float> guideAngle;     // per triangle: a guide's direction to follow softly (NaN: none)
     std::vector<float> guideWeight;
+    std::vector<float> fixedAngle;     // per triangle: a hard direction (NaN: none), e.g. a boundary band
 };
 
 struct CrossField {

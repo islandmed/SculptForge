@@ -195,6 +195,7 @@ def self_test():
         "none": ([], {}, differ, 3, None),
         "dispatch": ([run(event="workflow_dispatch")], full, differ, 3, None),
         "pull request": ([run(event="pull_request")], full, differ, 3, None),
+        "the nightly on main": ([run(event="schedule", head_branch="main")], full, differ, 3, None),
         "fork": ([run(head_repository={"full_name": "evil/r"})], full, same, 3, None),
         "other branch": ([run(head_branch="feat/x")], full, differ, 3, None),
         "other workflow": ([run(path=".github/workflows/ci.yml")], full, differ, 3, None),
