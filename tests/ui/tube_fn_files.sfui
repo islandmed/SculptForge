@@ -32,6 +32,8 @@ run open path=sf_ui_tube_fn.sfproj
 expect_value tube_parts == 2
 # Bake: a plain closed mesh that sculpts; undo brings the points back.
 run part_select index=1
+# Keep curve off here: this test counts Parts (tube_keep_curve.sfui covers the kept curve).
+click "Tube/Keep curve"
 click "Tube/Bake"
 expect_value tube_parts == 1
 expect_value open_edges == 0

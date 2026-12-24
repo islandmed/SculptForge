@@ -639,6 +639,7 @@ Mesh mirrorFlip(const Mesh& mesh, int axis, float pivot) {
         out.frame.axes = flip * out.frame.axes * flip;
     }
     out.frame.origin[axis] = 2.0f * pivot - out.frame.origin[axis];
+    for (int c = 0; c < 3; ++c) out.frame.linear[c][axis] = -out.frame.linear[c][axis];
     out.rebuildTopology();
     out.recomputeAllNormals();
     return out;
