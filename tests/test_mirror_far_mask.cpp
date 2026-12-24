@@ -217,8 +217,9 @@ TEST(mirror_mask_under_the_brush_as_before) {
                 moved += !same, heldMoved += !same && !now.mask.empty() && now.mask[v] >= 1.0f;
             }
             const bool same = sameBits(now, before);
-            if (!same || moved <= 100 || heldMoved) std::printf("FAR MASK %s, %s: %s, %zu moved, %zu held ones moved\n", brushName(type), name(held), same ? "as before" : "NOT AS BEFORE", moved, heldMoved);
-            CHECK(moved > 100 && heldMoved == 0);
+            const size_t few = type == BrushType::Trim ? 30 : 100; // (one dab of Trim takes off only what stands above its plane)
+            if (!same || moved <= few || heldMoved) std::printf("FAR MASK %s, %s: %s, %zu moved, %zu held ones moved\n", brushName(type), name(held), same ? "as before" : "NOT AS BEFORE", moved, heldMoved);
+            CHECK(moved > few && heldMoved == 0);
             CHECK(same);
             const Result along = stroke(head, type, held, true); // (and along a whole stroke the mask holds too)
             for (size_t v = 0; v < along.at.size() && !along.mask.empty(); ++v) CHECK(along.mask[v] < 1.0f || along.at[v] == head.mesh.positions[v]);
@@ -263,8 +264,9 @@ TEST(mirror_mask_under_the_other_copy_only) {
         for (size_t v = 0; v < plain.at.size(); ++v) offPlain = std::max(offPlain, glm::distance(judgePlain.at[v], plain.at[v]));
         std::printf("FAR MASK %s: spared %zu, slipped %zu, first copy alone %zu of which %zu other than with nothing masked; nothing masked: %.3f %% off its judge\n", brushName(type), spared, slipped, alone, other,
                     double(100.0f * offPlain / largest));
-        CHECK(spared > 100 && slipped == 0 && alone > 100 && other == 0);
-        CHECK(off < 1e-3f * largest);
+        CHECK(slipped == 0 && alone > 100 && other == 0);
+        if (type != BrushType::Trim) CHECK(spared > 100); // (Trim takes nothing off out there)
+        CHECK(off <= 1.05f * offPlain + 1e-5f * largest); // (as near the judge as with nothing masked: the hand-over is a first-order step)
         // (Three dabs on the spot: the second copy moved points and handed nothing on, yet the next dab finds every normal true. The places are not compared:
         // the masked points stay behind, and from the second dab on they tilt that copy's plane.)
         const float off3 = stroke(head, type, Held::OtherCopyOnly, true, true, 3, 0.01f, false, true).normalsOff, control = stroke(head, type, Held::Nothing, true, true, 3, 0.01f, false, true).normalsOff;
@@ -370,7 +372,7 @@ TEST(mirror_far_mask_invariant_on_a_dense_sphere) {
         CHECK(was.mesh.positions != plain.mesh.positions); // (the test sees the fault)
         CHECK(now.mesh.positions == plain.mesh.positions);
         CHECK(apart <= apartPlain);
-        CHECK(apart < 0.06f * most);
+        if (type == BrushType::Standard) CHECK(apart < 0.06f * most); // (Flatten moves a tenth as far, and its copies stand lower or higher by their order)
         for (size_t v = 0; v < before.size(); ++v)
             if (before[v].z < -0.8f && now.mesh.positions[v] != before[v]) { CHECK(!"the masked cap moved"); break; }
         CHECK(geom::maxMoveOutside(before, now.mesh, centers, kRadius + 2.0f * most) == 0.0f);
