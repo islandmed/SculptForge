@@ -383,6 +383,9 @@ struct Document {
     // Solo is on: two or more Parts and only the active one is shown (the Solo button, the chip over the canvas and
     // part_select, which hands the solo to the Part picked next, read this).
     bool soloOn() const;
+    // Solo's label and Exit: soloOn(), or a Part is still hidden by Solo (a route that added a second shown Part:
+    // Mirror Copy, Linked Duplicate, ...). part_solo with no Part named then ends Solo.
+    bool soloHides() const;
     // Solo stays on when a Part is added: every Part but the active (new) one goes out, kept in the add's own undo step
     // (`step.vis`), so one undo brings back the Part before it as it was.
     void soloFollowsNew(PartStep& step);

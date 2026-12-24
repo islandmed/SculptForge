@@ -1469,7 +1469,7 @@ void App::pollUpdateCheck() {
 
 // While Solo is on (only the active Part shown) a labelled way out sits over the canvas's top centre, whichever panels are open.
 void App::drawSoloChip() {
-    if (!doc_.soloOn()) return;
+    if (!doc_.soloHides()) return;
     const CanvasRect c = wholeCanvasRect();
     // Top centre, clear of the view cube at the left and the shelves; below whatever else sits there: the update banner, the
     // 2027 switch note and the viewport hints (the symmetry note, ...), measured from their windows (as last drawn), not guessed.

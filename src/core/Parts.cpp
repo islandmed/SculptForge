@@ -1588,6 +1588,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  bool othersShown = false;
                  for (int i = 0; i < doc.partCount(); ++i)
                      othersShown |= i != target && doc.parts[size_t(i)].visible;
+                 if (!a.contains("index") && !a.contains("name") && doc.soloHides()) othersShown = false; // Exit Solo
                  doc.editVisibility(othersShown ? "Solo" : "Show All Parts", [&] {
                      if (othersShown) { // Solo on (or the Part changed during Solo: the first memory stays)
                          for (int i = 0; i < doc.partCount(); ++i) {

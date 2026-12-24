@@ -185,6 +185,56 @@ TEST(part_solo_follows_a_part_added) {
     CHECK(shown() == "11111");
 }
 
+// An undo that can't apply (one of the copies was deleted since, in another Part's history) must not change what is shown;
+// a redo that can brings every copy of a several-Part duplicate back the way Solo had it.
+TEST(part_solo_duplicate_of_several_parts) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    auto shown = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += p.visible ? '1' : '0';
+        return s;
+    };
+    CHECK(reg.execute(doc, "part_select", {{"index", 0.0}}).ok);
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(reg.execute(doc, "part_duplicate", {{"indices", std::string("0,1")}}).ok);
+    const std::string after = shown();
+    const uint32_t active = doc.activePartInfo().id;
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(shown() == "10");
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(shown() == after);
+    // Delete the other copy while the original is the active Part, go back to the last copy, undo the duplicate.
+    int other = -1;
+    for (int i = 0; i < doc.partCount(); ++i)
+        if (doc.parts[size_t(i)].id != active && doc.parts[size_t(i)].name.find(".01") != std::string::npos) other = i;
+    CHECK(other >= 0);
+    CHECK(reg.execute(doc, "part_select", {{"index", 0.0}}).ok);
+    CHECK(reg.execute(doc, "part_delete", {{"index", double(other)}}).ok);
+    CHECK(reg.execute(doc, "part_select", {{"index", double(doc.partIndex(active))}}).ok);
+    const std::string before = shown();
+    const int count = doc.partCount();
+    reg.execute(doc, "undo");
+    CHECK(doc.partCount() == count);
+    CHECK(shown() == before);
+}
+
+// A route that leaves a second Part shown (Mirror Copy) keeps Solo's label and Exit, and one Exit shows all again.
+TEST(part_solo_exit_stays_after_a_mirror_copy) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(reg.execute(doc, "part_mirror_copy").ok);
+    CHECK(doc.soloHides());
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(!doc.soloHides());
+    for (const Part& p : doc.parts) CHECK(p.visible);
+}
+
 TEST(part_solo_follows_the_part_picked) {
     Document doc;
     CommandRegistry reg;

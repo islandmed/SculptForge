@@ -260,6 +260,12 @@ int Document::movePartTo(int i, int target, bool below) {
     return t;
 }
 
+bool Document::soloHides() const {
+    for (const Part& s : parts)
+        if (!s.visible && s.shownBeforeSolo == 1) return true;
+    return soloOn();
+}
+
 bool Document::soloOn() const {
     if (partCount() < 2 || !activePartInfo().visible) return false;
     for (int i = 0; i < partCount(); ++i)
@@ -345,11 +351,15 @@ bool Document::applyPartStep(PartStep& step) {
         modified = true;
         return true;
     }
-    for (auto& [id, visible, before] : step.vis) // an add made during Solo (soloFollowsNew): the others go back, or out again
-        if (const int k = partIndex(id); k >= 0) {
-            std::swap(parts[size_t(k)].visible, visible);
-            std::swap(parts[size_t(k)].shownBeforeSolo, before);
-        }
+    // An add made during Solo (soloFollowsNew): the others go back, or out again. Only once the step is sure to go
+    // through (an undo that can't apply must not change what is shown), and on redo with every copy back in the list.
+    auto swapShown = [&] {
+        for (auto& [id, visible, before] : step.vis)
+            if (const int k = partIndex(id); k >= 0) {
+                std::swap(parts[size_t(k)].visible, visible);
+                std::swap(parts[size_t(k)].shownBeforeSolo, before);
+            }
+    };
     auto showHid = [&](bool show) {
         for (uint32_t id : step.hid)
             if (const int k = partIndex(id); k >= 0) parts[size_t(k)].visible = show;
@@ -373,6 +383,7 @@ bool Document::applyPartStep(PartStep& step) {
             if (at <= activePart) ++activePart;
             partMesh(at).topologyDirty = true;
         }
+        swapShown();
         showHid(false);
         if (step.isPose && step.pose && !figurePose) std::swap(figurePose, step.pose); // (another pose running: a plain Part)
         modified = true;
@@ -390,6 +401,7 @@ bool Document::applyPartStep(PartStep& step) {
         if (other < 0 || other == i) return false;
         selectPart(other);
     }
+    swapShown();
     showHid(true);
     step.at = i;
     step.moreStashed.clear();
