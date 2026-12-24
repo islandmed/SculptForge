@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace sf {
@@ -28,6 +29,14 @@ struct SupportFeed {
     int memberRequests = -1;           // features in this release that members asked for
 };
 
+// How the free Hugging Face Spaces behind Generate 3D are doing (the feed's optional "ai3d" block, ai/SpaceHealth.h):
+// {"ai3d": {"spaces": {"trellis-2": {"state": "off", "note": "Switched off by its author"}}}}. A script checks the
+// Spaces and writes it; the app only reads what the update check already fetched (no extra request). state is "up",
+// "slow" or "off"; anything else is dropped. id: letters, digits, '.', '-' (40 at most); note printable text (96 bytes).
+struct SpaceHealthFeed {
+    std::string id, state, note;
+};
+
 struct UpdateInfo {
     std::string version;                 // "0.6.0"
     std::string downloadUrl;             // the download page
@@ -39,7 +48,13 @@ struct UpdateInfo {
     // "Creatures"}): the membership card's moment, once per id. Empty when missing or odd; id letters, digits and
     // '-' (32 at most), title printable text (48 bytes at most).
     std::string challengeId, challengeTitle;
+    // The feed's hold on the macOS in-app update (the top-level "self_update": {"macos": true}): the Update button
+    // replaces a Mac bundle only when this is true; missing, unreadable or anything but a JSON true = the banner's
+    // Download link on a Mac (core/SelfUpdate.h). The site lane turns it on for everyone once the swap has been
+    // tested on a real Mac against a public release. Linux and Windows don't read it.
+    bool macSelfUpdate = false;
     SupportFeed support;
+    std::vector<SpaceHealthFeed> spaceHealth; // at most 16
 };
 
 // Which releases the update check offers (Preferences > Updates): Stable, or Preview, which adds the betas
@@ -72,5 +87,31 @@ ShownVersion shownVersion(const std::string& version, const std::string& prerele
 inline bool updateCheckDue(int64_t lastCheck, int64_t now) {
     return lastCheck <= 0 || now < lastCheck || now - lastCheck >= kUpdateCheckInterval;
 }
+
+// Runs that never ask at start: a UI test or a take, and a throwaway profile (an agent's, script's or benchmark run:
+// main.cpp isolateSettings) that would ask the public feed. Its "once a day" never holds (every launch is a first
+// run), so automated runs would ask on every launch. A feed it names (SF_UPDATE_FEED, a studio's) is still read.
+inline bool updateCheckLocalOnly(bool testOrTake, bool throwawayProfile, std::string_view feed) {
+    return testOrTake || (throwawayProfile && feed == kUpdateFeedUrl);
+}
+
+// Whether the start-up check runs: the Preferences > Updates switch is on, SF_NO_UPDATE_CHECK is not set, it is not a
+// UI test or a take (local only), and the last check is a day old. The switch and the day gate apply on every platform
+// (Android included).
+inline bool updateCheckWanted(bool switchOn, bool envOff, bool localOnly, int64_t lastCheck, int64_t now) {
+    return switchOn && !envOff && !localOnly && updateCheckDue(lastCheck, now);
+}
+
+// The Windows installer's "Check for updates once a day" box: the installer writes bin/installer.json
+// ({"check_updates": true|false}) next to the program. The app applies the choice once per installer run, so a reinstall
+// sets it again and the Preferences > Updates switch is free to change it in between. `stamp` is the file's modification
+// time (seconds), `appliedStamp` the one already applied (kept in the preferences). Returns true when the setting
+// changed or a new run was recorded (the preferences need saving). A portable build has no file: nothing happens.
+struct InstallerChoice {
+    bool present = false;       // the file exists and has the key
+    bool checkUpdates = true;
+};
+InstallerChoice parseInstallerChoice(const std::string& json);
+bool applyInstallerChoice(const InstallerChoice& choice, int64_t stamp, int64_t& appliedStamp, bool& checkUpdates);
 
 } // namespace sf

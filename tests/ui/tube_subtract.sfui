@@ -1,0 +1,23 @@
+# Tube Subtract (Tool > Tube > Result, PanelTube.cpp): a stroke is carved out of the active Part with the Boolean, one undo step,
+# a closed result, the cut previewed while the pen is down (the shots feed the guide's Tube chapter).
+run ui_look look=classic layout=classic
+wait 0.3
+click "Tube##tool.tube"
+click "Tube/Draw Tube"
+expect_value tube_draw == 1
+click "Tube/Subtract"
+expect_value tube_subtract == 1
+remember triangles before
+shot subtract-on
+drag_path 0.3 0.45 0.45 0.5 0.6 0.5 0.75 0.45 S=0.8
+wait 0.5
+expect_value tube_parts == 0                   # nothing new: the stroke went into the Part
+expect_value triangles != $before
+expect_value open_edges == 0
+expect_status "Tube subtracted"
+shot subtract-groove
+key ctrl+z
+expect_value triangles == $before              # one undo step
+shot subtract-undone
+click "Tube/New Part"
+expect_value tube_subtract == 0

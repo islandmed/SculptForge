@@ -15,6 +15,11 @@
 
 namespace sf {
 
+// Trim's gain on the height above its plane (Intensity x pressure `s`, 0..1): proportional to s below 0.5 (Intensity 1 is
+// a light touch), 0.5 + s from there up, where it always was (the default and every higher setting are bit for bit as
+// before). Continuous at 0.5. The kernel, the micro grid and tiles, the brush ghost and Renderer.cpp's GLSL share it.
+inline float trimGain(float s) { return s < 0.5f ? 2.0f * s : 0.5f + s; }
+
 // Standard, Clay, Flatten, Crease, Pinch, Sharp Crease and Trim: the offset of a point from its place alone.
 // Fused batches take all but Trim (its crisp cut shows where a centre moved by a hair).
 inline bool isPlaneKernelBrush(BrushType t) {
@@ -31,6 +36,20 @@ struct PlaneKernel {
 
     static glm::vec3 flat(const glm::vec3& v, const glm::vec3& n) { return v - n * glm::dot(v, n); } // onto the plane
 
+    // Clay's plane: `standoff` (r * 0.05 * s) above the area's centre, but never below the surface under the cursor,
+    // and the factor `k` its pull gets. On a form that curves away faster than the plane stands off (a big brush on a
+    // sphere: the middle of the dab is above the mean of the area) the middle was above the plane and stayed
+    // untouched, the dab lifted a ring, and the plane's edge on the surface was a crease: one ring edge per dab along
+    // a stroke (#196). Now the plane reaches the cursor, and the pull is scaled down by how much higher that is
+    // (k = standoff / height), so the dab lifts its middle by what it does on a flat surface and no more.
+    static glm::vec3 clayPlaneAt(const glm::vec3& areaCenter, const glm::vec3& areaNormal, const glm::vec3& center, float sign,
+                                 float standoff, float& k) {
+        const float up = std::max(standoff, sign * glm::dot(center - areaCenter, areaNormal));
+        k = up > 1e-12f ? standoff / up : 1.0f;
+        return areaCenter + areaNormal * (sign * up);
+    }
+    glm::vec3 clayPlane(float& k) const { return clayPlaneAt(areaCenter, areaNormal, center, sign, r * 0.05f * s, k); }
+
     // The offset of a point x with falloff f there.
     glm::vec3 offsetWith(const glm::vec3& x, float f) const {
         glm::vec3 d(0.0f);
@@ -45,9 +64,10 @@ struct PlaneKernel {
         }
         case BrushType::Clay: {
             // Raise a plane slightly above the surface and pull everything below up to it.
-            const glm::vec3 planePoint = areaCenter + areaNormal * (sign * r * 0.05f * s);
+            float k;
+            const glm::vec3 planePoint = clayPlane(k);
             const float h = glm::dot(x - planePoint, areaNormal);
-            if (sign * h < 0.0f) d = -areaNormal * (h * f * clayPull(s));
+            if (sign * h < 0.0f) d = -areaNormal * (h * f * clayPull(s) * k);
             break;
         }
         case BrushType::Crease: {
@@ -75,7 +95,7 @@ struct PlaneKernel {
             // above it (fills up to it when inverted). sqrt falloff for a crisp edge.
             const glm::vec3 planePoint = areaCenter - areaNormal * (sign * r * 0.02f * s);
             const float h = glm::dot(x - planePoint, areaNormal);
-            if (sign * h > 0.0f) d = -areaNormal * (h * std::min(1.0f, std::sqrt(f) * (0.5f + s)));
+            if (sign * h > 0.0f) d = -areaNormal * (h * std::min(1.0f, std::sqrt(f) * trimGain(s)));
             break;
         }
         default:
@@ -122,10 +142,11 @@ struct PlaneKernel {
                 return -areaNormal * (s * (invert ? -0.5f : 1.0f) * (f * glm::dot(areaNormal, tv) + h * gf));
             }
             case BrushType::Clay: {
-                const glm::vec3 planePoint = areaCenter + areaNormal * (sign * r * 0.05f * s);
+                float k;
+                const glm::vec3 planePoint = clayPlane(k);
                 const float h = glm::dot(x - planePoint, areaNormal);
                 if (!(sign * h < 0.0f)) return glm::vec3(0.0f);
-                return -areaNormal * (clayPull(s) * (f * glm::dot(areaNormal, tv) + h * gf));
+                return -areaNormal * (clayPull(s) * k * (f * glm::dot(areaNormal, tv) + h * gf));
             }
             case BrushType::Crease: {
                 const glm::vec3 q = flat(center - x, areaNormal);
@@ -145,9 +166,9 @@ struct PlaneKernel {
                 const glm::vec3 planePoint = areaCenter - areaNormal * (sign * r * 0.02f * s);
                 const float h = glm::dot(x - planePoint, areaNormal);
                 if (!(sign * h > 0.0f)) return glm::vec3(0.0f);
-                const float sf = std::sqrt(f), w = sf * (0.5f + s);
+                const float gain = trimGain(s), sf = std::sqrt(f), w = sf * gain;
                 if (w >= 1.0f) return -areaNormal * glm::dot(areaNormal, tv);
-                const float dw = sf > 1e-12f ? (0.5f + s) * 0.5f / sf * gf : 0.0f;
+                const float dw = sf > 1e-12f ? gain * 0.5f / sf * gf : 0.0f;
                 return -areaNormal * (w * glm::dot(areaNormal, tv) + h * dw);
             }
             default:

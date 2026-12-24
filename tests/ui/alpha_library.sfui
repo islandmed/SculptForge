@@ -1,0 +1,65 @@
+# The alpha catalogue in the Alpha list and the Library: family headings, finding by family, a stroke with a full
+# catalogue alpha, favourites kept over a restart. CMake runs it at 1440 and 2880 px wide.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+click "Standard##brush.standard"
+click "Alpha##palette.alpha"
+wait 0.2
+expect_text Basics
+wait_idle 120
+shot picker
+
+# A family name finds its alphas; a choice closes the list.
+type "##alphafilter" scales
+expect "Dragon Scales##alpha0"
+expect_not "Hex Tiles##alpha0"
+wait_idle 120
+shot family
+click "Dragon Scales##alpha0"
+expect_value alpha_index > 0
+click "Stroke##palette.stroke"
+click "Drag Stamp##stroke"
+wait 1.0
+stroke 0.41 0.52 0.52 0.52
+wait_idle 60
+shot stroke
+
+# Favourites: added from the right-click menu, listed first, kept over a restart, removed again.
+click "Alpha##palette.alpha"
+wait 0.2
+right_click "Dragon Scales##alpha0"
+click "Add to favourites"
+expect_text Favourites
+click "##alphafilter"
+key ctrl+a
+key backspace
+wait_idle 120
+shot favourites
+restart
+click "Alpha##palette.alpha"
+wait 0.2
+expect_text Favourites
+right_click "Dragon Scales##alpha0"
+click "Remove from favourites"
+wait 0.2
+expect_no_text Favourites
+click "Alpha##palette.alpha"
+
+# The Library's Alpha tab lists them too, and answers to a family name.
+run ui_look look=classic layout=sculptforge
+key ,
+# The top-docked Library is narrow here: its tabs are a list.
+click "Library/##lbtab"
+click "Alpha"
+wait_idle 120
+type "##lbfilter" firm
+wait_idle 120
+expect "Library/Firm Round"
+shot library
+click "##lbfilter"
+key ctrl+a
+type "##lbfilter" roll
+wait_idle 120
+expect "Library/Running Stitch"
+expect_not "Library/Dragon Scales"
+shot library-roll

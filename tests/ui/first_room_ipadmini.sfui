@@ -1,0 +1,95 @@
+# cold
+# The first start on an iPad mini (owner 12-20: the model was mostly covered): one pop-up (the 2027 or Classic card) and nothing else, then
+# at least 65% of the screen free canvas upright and 65% on its side, the model standing clear of the panels; turning the screen
+# and back keeps the stroke, the settings and the open dock. Shots: ui-shots/first_room_ipadmini/.
+env SF_FIRST_MOVES 1
+env SF_START_PICK 1
+env SF_SWITCH_2027 1            # (a new install is made 2027 behind the card, as for a person)
+touch_display 1488 2266 200
+ui_scale 252               # 590 logical px across, as the simulator has it: a tablet, not a phone
+restart
+wait 2.0
+expect_value first_start_popups == 1
+expect_value phone2027 == 0
+expect_value right_tray_open == 0
+expect_value p27_back_w == 0
+expect_value tools_over_gizmo == 0
+expect_value preview2027 == 1
+touch_tap "##startpick.2027"
+wait 2.0
+expect_value preview2027 == 1
+expect_value first_start_popups == 0
+expect_value library_open == 0
+expect_value free_canvas_pct >= 65
+expect_value model_bottom_clear >= 0
+expect_value p27_clear == 1
+shot 01_upright
+# the Tool panel open under the view makes the view wider than tall: X stays in the bar
+action ui.tray.right
+wait 1.5
+expect_value right_tray_open == 1
+expect "X##transform.symmetry_x"
+shot 01b_panel_open
+action ui.tray.right
+wait 1.5
+expect_value right_tray_open == 0
+touch_stroke 0.45 0.45 0.55 0.45
+wait 0.5
+expect_value undo_steps == 1
+# dragging Size or Intensity with a finger shows the value above it
+expect_value bar_bubbles == 0
+remember "item_fx:##bar2027.size" bx
+remember "item_fy:##bar2027.size" by
+drag $bx+0.04 $by+0.01 $bx+0.08 $by+0.01
+wait 0.5
+expect_value bar_bubbles > 0
+# the labelled More opens a tray over the one-row bar; the bar stays as it was
+touch_tap "More##bar2027.more"
+wait 1.0
+expect_value bar_tray == 2
+expect "##barstar.stroke"
+expect "##bar2027.keep"
+expect_value bar_tray_clear >= 0          # (the model's middle stays in sight)
+expect_value p27_dock_height_pct <= 8
+expect_value p27_dock_rows == 1
+expect_value p27_clear == 1
+shot 02_more_open
+# the bar holds Add / Sub and X from the start, with room for one more; a star too many says so without moving a row
+touch_tap "##barstar.sym_y"
+wait 1.0
+expect_value bar_slot:sym_x == 1
+expect_value bar_slot:sym_y == 2
+expect_value bar_full == 0
+remember bar_tray_h h
+touch_tap "##barstar.sym_z"
+wait 1.0
+expect_value bar_full == 1
+expect_value bar_tray_h == $h
+shot 02b_bar_full
+touch_tap "##barstar.sym_y"
+wait 1.0
+window_size 2266 1488
+touch_display 2266 1488 200
+wait 2.0
+expect_value undo_steps == 1
+expect_value preview2027 == 1
+expect_value first_start_popups == 0
+expect_value p27_clear == 1
+expect_value model_bottom_clear >= 0
+expect_value phone2027 == 0
+expect_value right_tray_open == 0
+shot 03_turned
+expect_value bar_tray == 2
+expect_value bar_tray_clear >= 0
+touch_tap "More##bar2027.more"
+wait 1.0
+expect_value bar_tray == 0
+expect_value free_canvas_pct >= 65
+window_size 1488 2266
+touch_display 1488 2266 200
+wait 2.0
+expect_value undo_steps == 1
+expect_value free_canvas_pct >= 65
+expect_value model_bottom_clear >= 0
+expect_value p27_clear == 1
+shot 04_upright_again

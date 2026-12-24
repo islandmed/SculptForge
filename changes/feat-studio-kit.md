@@ -4,6 +4,7 @@ whats_new: **Bug report packs**: **Help > Create bug report pack...** writes one
   your model's counts but none of its shape. Paths, file names, links and your Parts', layers', project's, packs' and
   account's names are replaced; read the log and actions before you post, as other names can remain. You see every
   file before saving; nothing is sent.
+tour: none (a Help menu entry and a kit for studios; no tour slide shows either)
 added: **Help > Create bug report pack...**: a local .zip for bug reports with the app and system details, the
   settings that differ from the defaults, the log's last 200 lines and the last 200 commands and strokes (command
   values kept only when they are numbers or on/off), per-Part mesh statistics (counts, pieces, genus, holes,

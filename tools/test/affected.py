@@ -195,16 +195,35 @@ def regex_for(areas, amap, tests, full, cap=None):
     return "^(" + "|".join(sorted(names)) + ")$" if names else ""
 
 
-def merge(res, impacted_regex):
+def merge(res, impacted_regex, tier="ready"):
     """The area tests plus the direct picks of impacted.py (a script's own tests, a UI test sharing a word with the file ...):
     and `.` from either side stays the full suite. A broad area (over AREA_CAP tests) adds only its unit cases and the smoke
     set here: its UI tests are impacted.py's picks, and `affected.py --area X` / `ctest -L area_X` run them all."""
+    if tier == "push":  # the per-push smoke: impacted.py's picks alone (the build graph is exact for code); areas wait for READY
+        return impacted_regex
     if res["full"] or impacted_regex == "." or res["regex"] == ".":
         return "."
     picks = set(re.findall(r"[A-Za-z0-9_]+", impacted_regex))
     mine = set(re.findall(r"[A-Za-z0-9_]+", res.get("t0_regex", res["regex"])))
     names = mine | picks
     return "^(" + "|".join(sorted(names)) + ")$" if names else ""
+
+
+def with_site_readers(root, files):
+    """A changed website/ file also changes the areas of the tests that read it (impacted.site_readers; retro 79): the
+    unit shards run only the changed areas' cases, and a site push that reworded support.html picked test_support's shards
+    but ran `site` cases alone (proof run 12-07: a retired price on studios.html stayed green)."""
+    if not any(f.startswith("website/") for f in files):
+        return list(files)
+    try:
+        spec = importlib.util.spec_from_file_location("impacted", os.path.join(os.path.dirname(os.path.abspath(__file__)), "impacted.py"))
+        imp = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(imp)
+        readers = imp.site_readers(root, files, set(imp.runnable_scripts(root)))
+    except (OSError, ImportError, AttributeError) as e:
+        print(f"affected.py: warning: site readers unavailable ({e}); a website/ change maps to its own area only", file=sys.stderr)
+        return list(files)
+    return list(files) + [r for r in sorted(readers) if r not in files]
 
 
 def changed_files(root, base):
@@ -236,6 +255,7 @@ src/core/*       ui
 tests/ui/*       @test
 tests/test_*.cpp @unit
 docs/*           site
+website/*        site
 [core]
 CMakeLists.txt
 tests/areas.map
@@ -273,6 +293,16 @@ ui_shell
         open(os.path.join(root, "src/core/B.cpp"), "w").write('#include "core/A.h"\n')
         open(os.path.join(root, "tests/t.cpp"), "w").write('#include "A.h"\n#include "NotA.h"\n')
         assert includers(root, "src/core/A.h") == 2
+    # a website/ file joins the areas of the tests that read it (here test_support.cpp: ui), not `site` alone
+    with tempfile.TemporaryDirectory() as root:
+        os.makedirs(os.path.join(root, "tests"))
+        os.makedirs(os.path.join(root, "website"))
+        open(os.path.join(root, "tests/test_support.cpp"), "w").write('read("support.html");\n')
+        open(os.path.join(root, "website/support.html"), "w").write("")
+        got = with_site_readers(root, ["website/support.html"])
+        assert got == ["website/support.html", "tests/test_support.cpp"], got
+        assert affected(root, got, amap, tests, fan)["unit_areas"] == "site,ui"
+        assert with_site_readers(root, ["website/other.html"]) == ["website/other.html"]
     print("affected.py self-test passed")
     return 0
 
@@ -285,6 +315,8 @@ def main():
     ap.add_argument("--area", help="comma list of areas: their tests, no git")
     ap.add_argument("--cmake-diff", help="git diff -U0 of CMakeLists.txt against the base (a tree without .git)")
     ap.add_argument("--merge", help="impacted.py's regex: its picks join the area tests (its '.' stays '.')")
+    ap.add_argument("--tier", choices=("push", "ready"), default="ready",
+                    help="push: the merged regex is impacted.py's alone (its --tier push picks); the unit areas still filter the shards")
     ap.add_argument("--print", default="regex", choices=("regex", "unit_areas"), help="what to print (default: the regex)")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("-v", "--verbose", action="store_true")
@@ -305,6 +337,7 @@ def main():
                "regex": regex_for(set(names), amap, tests, False)}
     else:
         files = a.files if a.files is not None else changed_files(root, a.base)
+        files = with_site_readers(root, files)
         regs = None
         if "CMakeLists.txt" in files:
             diff = open(a.cmake_diff, encoding="utf-8").read() if a.cmake_diff else sh(
@@ -313,12 +346,12 @@ def main():
                 spec = importlib.util.spec_from_file_location("impacted", os.path.join(os.path.dirname(os.path.abspath(__file__)), "impacted.py"))
                 imp = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(imp)
-                regs = imp.test_registrations(open(os.path.join(root, "CMakeLists.txt"), encoding="utf-8").read(), diff) if diff else None
+                regs = imp.test_registrations(open(os.path.join(root, "CMakeLists.txt"), encoding="utf-8").read(), diff, files) if diff else None
             except (OSError, ImportError, AttributeError):
                 regs = None
         res = affected(root, files, amap, tests, cmake_regs=regs)
     if a.merge is not None:
-        res["regex"] = merge(res, a.merge)
+        res["regex"] = merge(res, a.merge, a.tier)
     if a.verbose:
         print(f"areas: {' '.join(res['areas']) or '-'}", file=sys.stderr)
         for w in res["why"]:

@@ -1,0 +1,61 @@
+# cold
+# A press while the last stroke still drains waits behind it, then runs as if it came after (AsyncStroke.cpp, App::onMouseDown):
+# two strokes far apart, the second pressed at once, leave what the two drawn one after the other leave. (SF_DAB_DELAY_MS slows the
+# stroke thread; ctest sets it with SF_BACKGROUND_DABS, both are read once at startup.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+camera 0 0
+key f
+wait_idle 30
+brush_size 40
+snapshot
+stroke 0.25 0.30 0.35 0.45 0.5
+wait_idle 30
+wait_value stroke_draining == 0 30
+wait_real 1
+wait 0.3
+wait_idle 30
+view_drag 0.55 0.52 0.62 0.62 0.5 # (fixed window points: a `stroke` picks a mesh still being solved)
+wait_idle 30
+wait_value stroke_draining == 0 30
+wait_real 1
+wait 0.3
+wait_idle 30
+expect_value moved > 100
+remember moved both_moved
+key ctrl+z
+wait_idle 30
+wait_value stroke_draining == 0 30
+wait_real 1
+wait 0.3
+wait_idle 30
+key ctrl+z
+wait_idle 30
+wait_value stroke_draining == 0 30
+wait_real 1
+wait 0.3
+wait_idle 30
+expect_value moved == 0
+
+stroke 0.25 0.30 0.35 0.45 0.5 hold
+wait 0.2
+release
+expect_value stroke_draining == 1
+view_drag 0.55 0.52 0.62 0.62 0.5 # (fixed window points: a `stroke` picks a mesh still being solved)
+wait_idle 30
+wait_value stroke_draining == 0 30
+wait_real 1
+wait 0.3
+wait_idle 30
+# The waiting stroke keeps every dab (about 50 along this drag): the backlog thinning used to leave a handful of them.
+# (The reference above is thinned as a live stroke on a slow thread is, so the two shapes are not compared.)
+# (the waiting stroke starts a frame after the first one ends: wait for it too)
+wait_real 1
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_real 1
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value last_stroke_dabs > 40
+expect_value moved > $both_moved*0.95

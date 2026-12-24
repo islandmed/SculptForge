@@ -4,9 +4,12 @@
 // #78: per-brush settings (core/BrushSettings.h). Each brush keeps its own size, intensity, falloff, stroke and alpha
 // in the session; Save Brush Settings writes them for the next start; Reset Brush to Default gives the shipped values.
 #include "TestHarness.h"
+#include "GeomInvariants.h"
 
 #include "core/BrushRecipe.h"
+#include "core/BVH.h"
 #include "core/BrushSettings.h"
+#include "core/Primitives.h"
 #include "core/Sculpt.h"
 
 #include <cstdio>
@@ -37,6 +40,48 @@ TEST(brush_settings_switch_keeps_each_brush) {
     CHECK(brushSettingsKey("Standard", "Clay Slab") != standard);
 }
 
+// A project saved on Smooth (or a session begun there) loads Smooth's Size, Falloff, stroke and alpha as the live values:
+// the next brush picked must not start with Smooth's cursor and tip.
+TEST(brush_settings_smooth_spread_invariant) {
+    const std::string smooth = brushSettingsKey("Smooth"), clay = brushSettingsKey("Clay"), standard = brushSettingsKey("Standard");
+    BrushToolSettings live;
+    live.radiusPx = 240.0f;
+    live.focal = 0.7f;
+    live.strength = 0.4f;
+    live.stroke = StrokeType::Spray;
+    live.alphaName = "Pores";
+    { // reopened on Smooth: nothing else known
+        BrushSettingsStore store;
+        const BrushToolSettings c = store.switchBrush(smooth, clay, live);
+        CHECK(c.radiusPx == BrushToolSettings().radiusPx);
+        CHECK(c.focal == 0.0f);
+        CHECK(c.stroke == StrokeType::Dots);
+        CHECK(c.alphaName == "Round");
+        CHECK(c.strength == 0.4f); // (Intensity is the live one: Smooth keeps its own)
+        // and Smooth gets its own back
+        BrushToolSettings tuned = c;
+        tuned.radiusPx = 30.0f;
+        CHECK(store.switchBrush(clay, smooth, tuned) == live);
+    }
+    { // a brush used before Smooth: a new brush after it takes that brush's values, not Smooth's
+        BrushSettingsStore store;
+        BrushToolSettings st;
+        st.radiusPx = 50.0f;
+        st.alphaName = "Round";
+        store.switchBrush(smooth, standard, live);       // (session begins on Smooth)
+        store.switchBrush(standard, smooth, st);         // Standard left with `st`
+        const BrushToolSettings c = store.switchBrush(smooth, clay, live);
+        CHECK(c == st);
+    }
+    { // a brush that has its own values keeps them
+        BrushSettingsStore store;
+        BrushToolSettings own;
+        own.radiusPx = 77.0f;
+        store.switchBrush(clay, smooth, own);
+        CHECK(store.switchBrush(smooth, clay, live) == own);
+    }
+}
+
 TEST(brush_settings_share_size_and_intensity) {
     BrushSettingsStore store;
     store.shareSizeIntensity = true;
@@ -63,6 +108,7 @@ TEST(brush_settings_save_load_reset) {
     s.strength = 0.25f;
     s.focal = 0.5f;
     s.rgbIntensity = 0.3f;
+    s.paintBlend = uint8_t(BlendMode::Multiply);
     s.stroke = StrokeType::LazyMouse;
     s.lazyRadius = 80.0f;
     s.alphaName = "brick";
@@ -177,6 +223,32 @@ TEST(brush_settings_pen_pressure_per_brush) {
     CHECK(again.reset("builtin:Move").pressureSize == PenPressure::Off);
 }
 
+// Accumulate is each brush's own: on by default, a brush not used yet has its own (not the last brush's off), saved files keep it,
+// and a file from before it has none (on).
+TEST(brush_settings_accumulate_per_brush) {
+    BrushSettingsStore store;
+    BrushToolSettings clay;
+    CHECK(clay.accumulate && clay.toJson()["accumulate"].isNull()); // (on writes nothing: files stay as they were)
+    clay.accumulate = false;
+    CHECK(!clay.toJson()["accumulate"].asBool(true));
+    const BrushToolSettings other = store.switchBrush("builtin:Clay", "builtin:Inflate", clay);
+    CHECK(other.accumulate);                                  // (Inflate has not been used: its own, on)
+    const BrushToolSettings back = store.switchBrush("builtin:Inflate", "builtin:Clay", other);
+    CHECK(!back.accumulate);                                  // (Clay comes back as it was left)
+    store.store("builtin:Clay", clay);
+    BrushSettingsStore again;
+    again.applyJson(store.toJson());
+    BrushToolSettings got;
+    CHECK(again.savedFor("builtin:Clay", got) && !got.accumulate);
+    CHECK(again.reset("builtin:Clay").accumulate);
+    Json j;
+    std::string err;
+    CHECK(Json::parse(R"({"draw_size":50})", j, err));
+    BrushToolSettings old;
+    old.applyJson(j);
+    CHECK(old.accumulate);
+}
+
 // #122: a custom brush carries its pen pressure in its .sfbrush; older files (and Use global) write nothing.
 TEST(brush_recipe_pen_pressure) {
     BrushRecipe r;
@@ -190,4 +262,243 @@ TEST(brush_recipe_pen_pressure) {
     CHECK(Json::parse(R"({"name":"Old","depth":0.3,"penPressureSize":"sideways"})", j, err));
     const BrushRecipe old = BrushRecipe::fromJson(j);
     CHECK(old.pressureSize == PenPressure::Global && old.pressureStrength == PenPressure::Global);
+}
+
+// Save Brush Settings must hand the next start exactly what was saved: every value bit for bit (a value the file rounds
+// would make the brush feel different after a restart), and a dab with the reloaded settings must move the surface exactly
+// as the dab with the originals did, on a curved mesh.
+TEST(brush_settings_save_load_invariant_same_values_same_dab) {
+    const std::string path = tempPath("sf_brush_settings_invariant.json");
+    std::remove(path.c_str());
+    BrushSettingsStore store;
+    BrushToolSettings s; // awkward values: none of them is a short decimal
+    s.radiusPx = 33.333333f;
+    s.strength = 0.123456789f;
+    s.focal = -0.37294711f;
+    s.rgbIntensity = 0.7071068f;
+    s.sprayScatter = 1.7320508f;
+    s.lazyRadius = 41.2345678f;
+    s.stroke = StrokeType::Spray;
+    s.alphaOptions.angle = 17.123457f;
+    store.store("custom:Round Trip", s);
+    std::string err;
+    CHECK(store.save(path, err) && err.empty());
+    BrushSettingsStore loaded;
+    CHECK(loaded.load(path, err));
+    BrushToolSettings got;
+    CHECK(loaded.savedFor("custom:Round Trip", got));
+    CHECK(got == s); // exact float equality, every field
+    CHECK(got.radiusPx == s.radiusPx && got.strength == s.strength && got.focal == s.focal);
+
+    auto dabbed = [](const BrushToolSettings& b) {
+        Document d;
+        d.mesh = makeIcosphere(5);
+        BVH bvh;
+        bvh.build(d.mesh);
+        Sculptor sculptor;
+        sculptor.beginStroke(d.mesh, "dab");
+        DabParams p;
+        p.center = glm::vec3(0.0f, 0.0f, 1.0f);
+        p.viewDir = glm::vec3(0.0f, 0.0f, -1.0f);
+        p.radius = b.radiusPx * 0.01f;
+        p.strength = b.strength;
+        p.focal = b.focal;
+        sculptor.dab(d.mesh, bvh, BrushType::Clay, p, Symmetry{});
+        return d.mesh.positions;
+    };
+    const auto original = dabbed(s), reloaded = dabbed(got);
+    CHECK(original.size() == reloaded.size());
+    bool same = original.size() == reloaded.size();
+    bool moved = false;
+    const Mesh rest = makeIcosphere(5);
+    for (size_t v = 0; same && v < original.size(); ++v) {
+        same = original[v] == reloaded[v];
+        moved = moved || original[v] != rest.positions[v];
+    }
+    CHECK(same && moved); // identical, and the dab did something
+    std::remove(path.c_str());
+}
+
+TEST(brush_settings_peek_shows_what_a_brush_has_now) {
+    // The brush thumbnails (#208) read a brush's alpha and stroke without switching to it: this session's values, else
+    // the saved ones, else nothing.
+    BrushSettingsStore store;
+    const std::string a = brushSettingsKey("", "Moss"), b = brushSettingsKey("", "Bark");
+    BrushToolSettings out;
+    CHECK(!store.peek(a, out));
+    BrushToolSettings saved;
+    saved.alphaName = "Scales";
+    saved.stroke = StrokeType::DragRect;
+    store.store(a, saved);
+    CHECK(store.peek(a, out) && out == saved);
+    BrushToolSettings live; // a switch away from Bark stores its live values for the session
+    live.alphaName = "Pores";
+    store.switchBrush(b, a, live);
+    CHECK(store.peek(b, out) && out.alphaName == "Pores");
+    BrushToolSettings edited = saved; // the session's values win over the saved ones
+    edited.alphaName = "Rivets";
+    store.switchBrush(a, b, edited);
+    CHECK(store.peek(a, out) && out.alphaName == "Rivets");
+    store.reset(a);
+    CHECK(!store.peek(a, out));
+}
+
+// Geometric invariant (PathStroke::alphaAngle, #208): the angle turns the alpha on the surface and nothing else, on a
+// dense curved mesh. Zero is the stroke as before; a square alpha is the same after a quarter turn (the stamp is 4-fold
+// symmetric); an asymmetric one lands differently after a half turn but adds the same amount of clay, with no spikes,
+// folds or non-finite points.
+namespace {
+
+std::vector<glm::vec3> strokeWith(const char* alpha, float angle, bool setAngle, double* volume) {
+    Document d = geom::denseSphere();
+    BrushAlpha::builtin(alpha, d.brushAlpha);
+    PathStroke st;
+    st.points = {glm::vec3(0.25f, 0.1f, 3.0f), glm::vec3(-0.25f, -0.1f, 3.0f)};
+    st.view = glm::vec3(0.0f, 0.0f, -1.0f);
+    st.radius = 0.3f;
+    st.strength = 0.8f;
+    st.curve = false;
+    if (setAngle) st.alphaAngle = angle;
+    std::string err;
+    CHECK(strokePath(d, nullptr, BrushType::Standard, st, err) > 0);
+    CHECK(geom::nonFinite(d.mesh) == 0);
+    if (volume) *volume = meshVolume(d.mesh);
+    return d.mesh.positions;
+}
+
+float differs(const std::vector<glm::vec3>& a, const std::vector<glm::vec3>& b) {
+    float most = 0.0f;
+    for (size_t i = 0; i < a.size() && i < b.size(); ++i) most = std::max(most, glm::length(a[i] - b[i]));
+    return most;
+}
+
+} // namespace
+
+TEST(path_stroke_alpha_angle_invariant) {
+    const auto plain = strokeWith("Square", 0.0f, false, nullptr);
+    const auto zero = strokeWith("Square", 0.0f, true, nullptr);
+    CHECK(differs(plain, zero) == 0.0f); // (angle 0 is the stroke as it was)
+    const auto quarter = strokeWith("Square", 1.5707963f, true, nullptr);
+    CHECK(differs(zero, quarter) < 0.004f); // 4-fold symmetric alpha: a quarter turn is the same mark
+    double v0 = 0.0, v1 = 0.0;
+    const auto a = strokeWith("Wrinkles", 0.0f, true, &v0);
+    const auto b = strokeWith("Wrinkles", 3.1415927f, true, &v1);
+    CHECK(differs(a, b) > 0.002f);                 // an asymmetric alpha lands differently...
+    CHECK(std::abs(geom::volumeChange(v0, v1)) < 0.002); // ...adds the same clay...
+    Document before = geom::denseSphere();
+    Mesh turned = before.mesh;
+    turned.positions = b;
+    CHECK(geom::flippedFaces(before.mesh.positions, turned) == 0); // ...and tears nothing
+}
+
+TEST(brush_settings_paint_blend_is_per_brush) {
+    BrushToolSettings s;
+    s.paintBlend = kBrushBlendErase;
+    BrushToolSettings back;
+    back.applyJson(s.toJson());
+    CHECK(back.paintBlend == kBrushBlendErase);
+    // Normal is not written (files of other brushes stay as they were); an unknown id or a file from before reads as Normal.
+    CHECK(!BrushToolSettings{}.toJson().has("paint_blend"));
+    Json j = Json::object();
+    j.set("paint_blend", "sparkle");
+    BrushToolSettings odd;
+    odd.paintBlend = 3;
+    odd.applyJson(j);
+    CHECK(odd.paintBlend == 0);
+    // A brush set to Multiply keeps it; the next brush not used yet starts Normal (the mode never follows).
+    BrushSettingsStore store;
+    BrushToolSettings mult;
+    mult.paintBlend = uint8_t(BlendMode::Multiply);
+    const BrushToolSettings other = store.switchBrush("builtin:Paint", "builtin:Clay", mult);
+    CHECK(other.paintBlend == 0);
+    CHECK(store.switchBrush("builtin:Clay", "builtin:Paint", other).paintBlend == uint8_t(BlendMode::Multiply));
+}
+
+// Invariant: an alpha taken over from the brush before it is never the brush's own look (its thumbnail stays the clay ball): the mark is kept
+// and read back, goes away when the brush gets a different alpha, and old files have none.
+TEST(brush_settings_inherited_alpha_thumbnail_invariant) {
+    BrushToolSettings s;
+    CHECK(s.toJson()["alpha_inherited"].isNull() && !s.alphaIsInherited()); // (nothing taken over writes nothing)
+    s.alphaName = "photo";
+    s.alphaPath = "/a/photo.png";
+    s.inheritedAlpha = s.alphaIdentity();
+    CHECK(s.alphaIsInherited());
+    BrushSettingsStore store;
+    store.store("custom:Slab", s);
+    BrushSettingsStore again;
+    again.applyJson(store.toJson());
+    BrushToolSettings got;
+    CHECK(again.savedFor("custom:Slab", got) && got.alphaIsInherited());
+    got.alphaName = "scales"; // an alpha of its own: shown
+    got.alphaPath.clear();
+    CHECK(!got.alphaIsInherited());
+    got.alphaName = "photo";
+    got.alphaPath = "/a/photo.png";
+    got.alphaInvert = true; // (the same file inverted is another look)
+    CHECK(!got.alphaIsInherited());
+    Json j;
+    std::string err;
+    CHECK(Json::parse(R"({"alpha":"photo","alpha_path":"/a/photo.png"})", j, err));
+    BrushToolSettings old;
+    old.applyJson(j);
+    CHECK(!old.alphaIsInherited());
+}
+
+// A picture alpha picked for a brush is kept for the next start at once (no Save Brush Settings), and only the alpha goes
+// into the saved entry: the unsaved size and intensity of the live brush do not.
+TEST(brush_settings_invariant_picture_alpha_is_kept_by_itself) {
+    BrushSettingsStore store;
+    const std::string clay = brushSettingsKey("Clay");
+    BrushToolSettings live;
+    live.radiusPx = 140.0f; // (not saved by anyone)
+    live.alphaName = "scales"; // a built-in pick alone keeps nothing
+    CHECK(!store.storeAlpha(clay, live));
+    CHECK(!store.hasSaved(clay));
+
+    live.alphaName = "photo";
+    live.alphaPath = "/a/photo.png";
+    live.inheritedAlpha = live.alphaIdentity(); // (taken over from the brush before, now picked on purpose)
+    CHECK(store.storeAlpha(clay, live));
+    BrushToolSettings got;
+    CHECK(store.savedFor(clay, got));
+    CHECK(got.alphaPath == "/a/photo.png" && got.alphaName == "photo");
+    CHECK(!got.alphaIsInherited()); // the brush's own
+    CHECK(got.radiusPx == BrushSettingsStore::shipped(clay).radiusPx); // the live Size is not saved
+    CHECK(!store.storeAlpha(clay, live)); // the same pick again changes nothing
+
+    BrushSettingsStore restarted; // a restart: the file's content only
+    restarted.applyJson(store.toJson());
+    CHECK(restarted.savedFor(clay, got) && got.alphaPath == "/a/photo.png");
+
+    live.alphaName = "scales"; // another alpha replaces the kept picture: the next start does not bring the old one back
+    live.alphaPath.clear();
+    CHECK(store.storeAlpha(clay, live));
+    CHECK(store.savedFor(clay, got) && got.alphaPath.empty() && got.alphaName == "scales");
+
+    // Roll switched on after the pick stays with the kept picture, over a restart; not once another alpha is live.
+    live.alphaName = "photo";
+    live.alphaPath = "/a/photo.png";
+    CHECK(store.storeAlpha(clay, live));
+    live.alphaOptions.roll = true;
+    CHECK(store.storeAlphaOptions(clay, live));
+    CHECK(!store.storeAlphaOptions(clay, live));
+    BrushSettingsStore rolled;
+    rolled.applyJson(store.toJson());
+    CHECK(rolled.savedFor(clay, got) && got.alphaOptions.roll && got.radiusPx == BrushSettingsStore::shipped(clay).radiusPx);
+    BrushToolSettings other = live;
+    other.alphaPath = "/a/other.png";
+    other.alphaOptions.roll = false;
+    CHECK(!store.storeAlphaOptions(clay, other));
+    live.alphaOptions.roll = false;
+    live.alphaName = "scales";
+    live.alphaPath.clear();
+    CHECK(store.storeAlpha(clay, live));
+
+    BrushToolSettings kept; // Save Brush Settings values stay when only the alpha changes
+    kept.radiusPx = 33.0f;
+    store.store(clay, kept);
+    live.alphaName = "photo2";
+    live.alphaPath = "/a/photo2.png";
+    CHECK(store.storeAlpha(clay, live));
+    CHECK(store.savedFor(clay, got) && got.radiusPx == 33.0f && got.alphaPath == "/a/photo2.png");
 }

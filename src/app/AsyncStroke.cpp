@@ -12,6 +12,8 @@
 #include "app/AsyncStroke.h"
 
 #include "core/Micro.h"
+#include "core/HardwareProfile.h"
+#include "core/MemoryGuard.h"
 #include "core/PerfTrace.h"
 #include "core/ReproPack.h"
 #include "core/Sculpt.h"
@@ -21,6 +23,10 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <utility>
+#if defined(__linux__) && !defined(__ANDROID__)
+#include <sched.h>
+#endif
 
 namespace sf {
 
@@ -48,6 +54,16 @@ App::StrokeSolver::~StrokeSolver() {
     wake_.notify_all();
     if (thread_.joinable()) thread_.join();
 }
+
+namespace {
+int currentCpu() { // (SF_STROKE_LOG: a hybrid CPU's efficiency cores take the same work about twice as long)
+#if defined(__linux__) && !defined(__ANDROID__) // (Android: bionic declares sched_getcpu from a later API than our minSdk)
+    return sched_getcpu();
+#else
+    return -1;
+#endif
+}
+} // namespace
 
 void App::StrokeSolver::start() {
     {
@@ -84,18 +100,22 @@ void App::StrokeSolver::loop() {
         }
         probe.clear();
         radiusProbe.clear();
+        hitProbe.clear();
         double spent = 0.0;
         const SculptTimings before = app.doc_.sculptor.timings;
+        view.lastHitSeen = false;
         app.dabView_ = &view;
+        endWorkSeconds = 0.0;
         if (finalize) { // a draft stroke's end: every normal and cavity term it touched
             const auto t0 = std::chrono::steady_clock::now();
             app.doc_.sculptor.flushDraft(app.doc_.mesh, app.doc_.bvh);
-            spent += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+            endWorkSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+            spent += endWorkSeconds;
         }
         app.doc_.sculptor.beginBatch(); // (a big brush's dabs go through the vertices together: core/SculptBatch.cpp)
         for (const PathDab& d : batch) {
             const auto t0 = std::chrono::steady_clock::now();
-            app.dabAt(d.x, d.y, d.pressure, d.stamp);
+            app.dabAt(d);
             spent += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         }
         {
@@ -123,12 +143,14 @@ void App::StrokeSolver::loop() {
         uploadReady = prepare && app.renderer_.prepareStrokeUpload(uploadId, app.doc_.mesh, upload, app.doc_.sculptor.strokeCurvature());
         if (finalize && uploadReady) app.renderer_.refineStrokeBoundsInto(uploadId, app.doc_.mesh, upload);
         prepSeconds = finalize ? 0.0 : std::chrono::duration<double>(std::chrono::steady_clock::now() - prepStart).count();
+        if (finalize) endWorkSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - prepStart).count();
         static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
         if (log) {
             const SculptTimings& t = app.doc_.sculptor.timings;
-            SDL_Log("solver: %zu dabs %.1f ms (kernel %.1f, normals %.1f, BVH %.1f), upload packed in %.1f ms (vertices %.1f, "
+            SDL_Log("solver: at %.3f s%s on cpu %d, %zu dabs %.1f ms (kernel %.1f, normals %.1f, BVH %.1f), upload packed in %.1f ms (vertices %.1f, "
                     "bounds %.1f), %.1f MB",
-                    batch.size(), spent * 1000.0, t.kernelMs - before.kernelMs, t.normalsMs - before.normalsMs,
+                    double(SDL_GetTicksNS()) * 1e-9, finalize ? " (finalize)" : catchUp ? " (catch-up)" : "", currentCpu(), batch.size(),
+                    spent * 1000.0, t.kernelMs - before.kernelMs, t.normalsMs - before.normalsMs,
                     t.bvhMs - before.bvhMs,
                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - prepStart).count(),
                     upload.packMs, upload.boundsMs, double(upload.bytes()) / 1e6);
@@ -158,7 +180,27 @@ bool App::fastBigBrushes() const {
         const char* v = std::getenv("SF_ADAPTIVE_DABS");
         return v && *v ? (*v == '0' ? 0 : 1) : -1;
     }();
-    return env >= 0 ? env == 1 : uiPrefs_.fastBigBrushes;
+    return env >= 0 ? env == 1 : uiPrefs_.fastBigBrushes && !perfGuardOff_.fastBigBrushes;
+}
+
+bool App::keepStrokesEditable() {
+    static const int env = [] {
+        const char* v = std::getenv("SF_KEEP_EDITABLE");
+        return v && *v ? (*v == '0' ? 0 : 1) : -1;
+    }();
+    if (!(env >= 0 ? env == 1 : uiPrefs_.keepStrokesEditable && !perfGuardOff_.keepStrokesEditable)) return false;
+    // (the history's own memory is small: dabs and hashes; the tiles are the undo history's, inside its budget. What
+    // it guards is the replay's working set on a machine that is already short.)
+    constexpr size_t kGB = size_t(1) << 30;
+    const size_t total = totalMemoryBytes(), avail = availableMemoryBytesCached();
+    const bool low = (simulatedFloorTier() && total > 0 && total < 8 * kGB) || (avail > 0 && avail < kGB);
+    if (low) {
+        if (!inkGuardSaid_) status_ = "Strokes aren't kept editable for now: memory is low (they sculpt as usual)";
+        inkGuardSaid_ = true;
+        return false;
+    }
+    inkGuardSaid_ = false;
+    return true;
 }
 
 bool App::draftStrokes() const {
@@ -189,21 +231,117 @@ bool App::previewStrokes() const {
         const char* v = std::getenv("SF_BG_GHOST");
         return v && *v ? (*v == '0' ? 0 : 1) : -1;
     }();
-    return predictiveStrokes() || ((env >= 0 ? env == 1 : uiPrefs_.backgroundPreview) && backgroundDabs());
+    return predictiveStrokes() || ((env >= 0 ? env == 1 : uiPrefs_.backgroundPreview && !perfGuardOff_.backgroundPreview) && backgroundDabs());
 }
 
 bool App::asyncStrokeAllowed() const {
-    // Sculpt strokes of queued dabs only: Move, Snake Hook and the drag strokes work in strokeTo itself; painting,
+    // Sculpt strokes of queued dabs only: Move, Tendril and the drag strokes work in strokeTo itself; painting,
     // masking and dynamic topology (which changes the layout the renderer packs for) stay in the frame loop.
     const bool recipe = strokeRecipe() != nullptr;
-    return interactiveStrokes_ && (predictiveStrokes() || backgroundDabs()) && strokeSculpt_ && !strokePaint_ && !strokeMask_ &&
+    return interactiveStrokes_ && (predictiveStrokes() || backgroundDabs()) && strokeSculpt_ && !strokePaint_ && !strokeMask_ && !strokeFaceGroup_ &&
            !doc_.sculptor.dyntopo.enabled && previewLod_ < 0 && !faceTakePlaying_ &&
            !doc_.mesh.micro && // (a micro level is sculpted and drawn by core/MicroSculpt and the MicroRenderer)
-           (recipe || (strokeBrush_ != BrushType::Move && strokeBrush_ != BrushType::SnakeHook)) &&
+           (recipe || (strokeBrush_ != BrushType::Move && strokeBrush_ != BrushType::Tendril)) &&
            strokeType_ != StrokeType::DragRect && strokeType_ != StrokeType::DragDot;
 }
 
 bool App::solverBusy() const { return solver_ && solver_->busy(); }
+
+bool App::strokeDraining() const { return asyncStroke_ && strokeFinishing_ && drag_ != Drag::Stroke; }
+
+void App::runDrainQueue() {
+    std::vector<std::pair<std::string, Args>> queued;
+    queued.swap(drainQueue_); // (each runs once; one that queues again waits for the next stroke's end)
+    const bool outer = std::exchange(runningQueue_, true);
+    for (const auto& [name, args] : queued) {
+        if (name == kHeldPress) replayHeldPointer();
+        else if (name == kHeldSave) saveProjectTo(argString(args, "path")); // (waits once more when the press before it began a stroke)
+        else runCommand(name, args);
+    }
+    // Not from inside the loop: a stroke drawn after that Save is further down the list, and would be lost with the app or land on
+    // the next document. askUnsaved asks again when there is one.
+    runningQueue_ = outer;
+    if (!outer && afterQueue_) askUnsaved(std::exchange(afterQueue_, nullptr));
+}
+
+bool App::saveQueued() const {
+    return std::any_of(drainQueue_.begin(), drainQueue_.end(), [](const auto& q) { return q.first == kHeldSave; });
+}
+
+bool App::unsaved() const { return doc_.dirty() || doc_.sculptor.strokeActive() || strokesWaiting(); }
+
+bool App::settleStrokes() {
+    // The longest one batch may take before it counts as stuck (a biggest brush at 28M vertices: about 15 s). Tests shorten it.
+    static const double limit = [] {
+        const char* v = std::getenv("SF_SETTLE_LIMIT_S");
+        return v && *v ? std::max(0.1, std::strtod(v, nullptr)) : 60.0;
+    }();
+    auto stuck = [this] {
+        status_ = "Not saved: the last stroke is not finished";
+        SDL_Log("Strokes: gave up waiting for the last stroke (limit %.0f s a batch): nothing is written", limit);
+        return false;
+    };
+    // A held press replays as a stroke of its own, which can hold the next press again: until nothing is left.
+    // (Draining is asked beside the active stroke: were it ever true alone, a replayed press would be held again each round.)
+    while (doc_.sculptor.strokeActive() || strokesWaiting()) {
+        if (asyncStroke_ && solver_ && !solver_->waitFor(solverStuck_ ? 0.1 : limit)) { // (before endStroke touches anything: the stroke goes on)
+            solverStuck_ = true; // (Quit after that doesn't wait a minute once more)
+            return stuck();
+        }
+        solverStuck_ = false;
+        const bool ending = doc_.sculptor.strokeActive() || strokeDraining();
+        const size_t queued = drainQueue_.size(), held = heldPointer_.size();
+        if (ending) endStroke();
+        if (!drainQueue_.empty()) runDrainQueue();
+        if (!ending && drainQueue_.size() >= queued && heldPointer_.size() >= held) return stuck(); // (a round that changed nothing)
+    }
+    return true;
+}
+
+App::HeldPointer App::heldNow(HeldPointer::Kind kind, float x, float y, float dx, float dy, Uint8 button, bool fromPen) const {
+    return {kind,      x,           y,          dx,            dy,         button,    fromPen,   pointerEventNs_ ? pointerEventNs_ : SDL_GetTicksNS(),
+            SDL_GetModState(), penButtons_, penEraser_, lastInputPen_, wintabPen_, penTiltX_, penTiltY_, penTracker_};
+}
+
+void App::applyHeld(const HeldPointer& h) {
+    SDL_SetModState(h.keys);
+    penButtons_ = h.penButtons;
+    penEraser_ = h.penEraser;
+    lastInputPen_ = h.inputPen;
+    wintabPen_ = h.wintabPen;
+    penTiltX_ = h.tiltX;
+    penTiltY_ = h.tiltY;
+    penTracker_ = h.pen;
+}
+
+void App::replayHeldPointer() {
+    std::vector<HeldPointer> held;
+    held.swap(heldPointer_);
+    holdingPointer_ = false;
+    const HeldPointer live = heldNow(HeldPointer::Up, 0.0f, 0.0f); // (the keys and the pen as they are now: back afterwards)
+    // The whole held stroke arrives at once: thinning its backlog would drop most of what was drawn.
+    dabQueue_.keep(true);
+    for (const HeldPointer& h : held) {
+        applyHeld(h);
+        pointerEventNs_ = h.ns; // (the pen predictor's sample times: when they happened)
+        if (h.kind == HeldPointer::Down) onMouseDown(h.x, h.y, h.button);
+        else if (h.kind == HeldPointer::Move) onMouseMove(h.x, h.y, h.dx, h.dy, h.fromPen);
+        else {
+            // (a pen tap: its first pressure came after the press, with no move to place the dab)
+            if (drag_ == Drag::Stroke && firstDabPending_ && penTracker_.readyForFirstDab()) firstDab(lastX_, lastY_);
+            onMouseUp();
+        }
+    }
+    dabQueue_.keep(false);
+    applyHeld(live);
+    pointerEventNs_ = 0;
+}
+
+std::string App::drainStatus() const {
+    std::string s = "Finishing stroke: ";
+    for (size_t i = 0; i < drainQueue_.size(); ++i) s += (i ? ", " : "") + (drainQueue_[i].first == kHeldPress ? std::string("next stroke") : drainQueue_[i].first == kHeldSave ? std::string("save") : drainQueue_[i].first);
+    return s + " queued (Esc cancels)";
+}
 
 void App::solverWait() {
     if (!solver_) return;
@@ -214,6 +352,8 @@ void App::solverWait() {
 void App::commitSolverBatch() {
     StrokeSolver& s = *solver_;
     s.done = false;
+    if (strokeFinishing_) strokeEndWorkMs_ += s.endWorkSeconds * 1000.0, s.endWorkSeconds = 0.0;
+    if (strokeFinishing_ && s.finalize) ++strokeFinalizeCount_; // (more than one a release: the end work done twice)
     ++commits_;
     // SF_MEASURE_POP: the view before the commit, with and without the batch's preview.
     std::vector<uint8_t> withPreview, withoutPreview, after;
@@ -241,15 +381,17 @@ void App::commitSolverBatch() {
         renderer_.commitStrokeUpload(s.upload);
         s.uploadReady = false;
         static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
-        if (log) SDL_Log("commit: %.1f ms", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+        if (log) SDL_Log("commit: at %.3f s, %.1f ms", double(SDL_GetTicksNS()) * 1e-9, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
     } else {
         syncScene(); // (the regular sync: a new grid, or a mesh the two-part upload doesn't handle)
     }
     if (strokeProbe_) strokeProbe_->insert(strokeProbe_->end(), s.probe.begin(), s.probe.end());
     if (strokeRadiusProbe_) strokeRadiusProbe_->insert(strokeRadiusProbe_->end(), s.radiusProbe.begin(), s.radiusProbe.end());
+    if (strokeHitProbe_) strokeHitProbe_->insert(strokeHitProbe_->end(), s.hitProbe.begin(), s.hitProbe.end());
     if (s.prepSeconds > 0.0) prepSeconds_ = prepSeconds_ > 0.0 ? prepSeconds_ * 0.7 + s.prepSeconds * 0.3 : s.prepSeconds;
     if (!s.batch.empty()) {
         lastDabScreen_ = glm::vec2(s.batch.back().x, s.batch.back().y);
+        if (s.view.lastHitSeen) noteStrokePoint(s.view.lastHit);
         if (s.dabSeconds > 0.0) dabSeconds_ = dabSeconds_ > 0.0 ? dabSeconds_ * 0.8 + s.dabSeconds * 0.2 : s.dabSeconds;
         // The fused batch size, toward kFusedBatchSeconds of work: scaled by how far this batch was from it (down at once, up
         // at most 2x a batch, kept fractional so it climbs back from 1 where fusing pays). It settles where a batch costs
@@ -307,9 +449,10 @@ void App::pumpStroke() {
         s.view.canvas = canvasRect();
         s.view.probe = nullptr;
         s.view.radiusProbe = nullptr;
+        s.view.hitProbe = nullptr;
         s.view.settings = dabSettings();
         s.uploadId = doc_.meshKey(doc_.activePart);
-        renderer_.setPersistentUpload(uiPrefs_.fastUpload);
+        renderer_.setPersistentUpload(fastUploadOn());
     renderer_.bindStrokeUpload(s.uploadId, s.upload); // (the slot, found here: the thread doesn't walk the renderer's list)
         s.prepare = &displayedMesh() == &doc_.mesh;
         s.start();
@@ -317,7 +460,11 @@ void App::pumpStroke() {
     }
     if (dabQueue_.empty()) {
         if (strokeFinishing_) {
+            static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
+            const auto t0 = std::chrono::steady_clock::now();
             finishStrokeNow(); // released, and every dab is on the GPU
+            drainNextFrame_ = !drainQueue_.empty(); // then what a shortcut asked for meanwhile, in order, next frame
+            if (log) SDL_Log("stroke end: at %.3f s, %.1f ms", double(SDL_GetTicksNS()) * 1e-9, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
             return;
         }
         // The pen rests (no dabs for a tenth of a second): the exact normals behind the brush (Fast Big Brushes)
@@ -331,6 +478,7 @@ void App::pumpStroke() {
         s.view.canvas = canvasRect();
         s.view.probe = nullptr;
         s.view.radiusProbe = nullptr;
+        s.view.hitProbe = nullptr;
         s.view.settings = dabSettings();
         s.uploadId = doc_.meshKey(doc_.activePart);
         renderer_.bindStrokeUpload(s.uploadId, s.upload);
@@ -360,9 +508,10 @@ void App::pumpStroke() {
     s.view.canvas = canvasRect();
     s.view.probe = strokeProbe_ ? &s.probe : nullptr;
     s.view.radiusProbe = strokeProbe_ ? &s.radiusProbe : nullptr;
+    s.view.hitProbe = strokeHitProbe_ ? &s.hitProbe : nullptr;
     s.view.settings = dabSettings();
     s.uploadId = doc_.activePartInfo().id;
-    renderer_.setPersistentUpload(uiPrefs_.fastUpload);
+    renderer_.setPersistentUpload(fastUploadOn());
     renderer_.bindStrokeUpload(s.uploadId, s.upload); // (the slot, found here: the thread doesn't walk the renderer's list)
     s.prepare = &displayedMesh() == &doc_.mesh; // (a previewed LOD shows instead: nothing to pack)
     renderer_.setDraftNormals(doc_.sculptor.draftActive() ? s.uploadId : 0);
@@ -381,12 +530,21 @@ void App::pumpStroke() {
     }
 }
 
-bool App::liveMoveEnabled() const {
+bool App::liveMoveEnabled(size_t region) const {
     static const int env = [] {
         const char* v = std::getenv("SF_LIVE_MOVE");
         return v && *v ? (*v == '0' ? 0 : 1) : -1;
     }();
-    return env >= 0 ? env == 1 : uiPrefs_.liveMove;
+    // Big grabs on dense meshes always (floor tier, a 3.5M triangle Voxel Remesh: a 240 px Move otherwise trails the pen
+    // by over 100 ms, a whole-head one by 400 ms; a 60 px one keeps up on the CPU, which then draws the mesh coarse).
+    // The preference turns it on for every mesh and grab.
+    auto number = [](const char* name, size_t fallback) { // (UI tests: a small sphere)
+        const char* v = std::getenv(name);
+        return v && *v ? size_t(std::max(1LL, std::atoll(v))) : fallback;
+    };
+    if (env >= 0) return env == 1;
+    return uiPrefs_.liveMove || (doc_.mesh.vertexCount() >= number("SF_LIVE_MOVE_VERTICES", kLiveMoveAutoVertices) &&
+                                 region >= number("SF_LIVE_MOVE_REGION", kLiveMoveAutoRegion));
 }
 
 void App::commitLiveMove() {
@@ -398,6 +556,12 @@ void App::commitLiveMove() {
 }
 
 void App::finishStrokeNow() {
+    const auto endStart = std::chrono::steady_clock::now();
+    struct EndWork { // (the bench's release_end_ms: this too is the stroke's end work)
+        App& app;
+        std::chrono::steady_clock::time_point t0;
+        ~EndWork() { app.strokeEndWorkMs_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); }
+    } endWork{*this, endStart};
     commitLiveMove();
     if (solver_) solver_->finalize = false;
     doc_.sculptor.flushDraft(doc_.mesh, doc_.bvh); // (a draft stroke ended here rather than on the solver thread)
@@ -408,6 +572,7 @@ void App::finishStrokeNow() {
     renderer_.setGhost(0, GhostStroke());
     ghostHeadValid_ = false;
     strokeMask_ = false;
+    strokeFaceGroup_ = false;
     maskClickPending_ = false;
     firstDabPending_ = false;
     // Preferences > Performance shows what the stroke cost (and Help > Record a performance trace writes it).
@@ -421,11 +586,16 @@ void App::finishStrokeNow() {
     doc_.sculptor.timings = {};
     perf_.strokeSyncMs = 0.0;
     perf_.strokeFrames = 0;
+    if (const size_t bad = doc_.sculptor.nonFiniteDabs) // (gh#229: the dabs were dropped, the mesh is as it was)
+        SDL_Log("stroke: %zu dabs of %s dropped: the brush computed a non-finite offset (pressure %.3f)", bad,
+                brushLabel(strokeBrush_), double(strokePressure()));
     UndoRecord r = doc_.sculptor.endStroke();
+    if (!doc_.sculptor.droppedSetsNote.empty()) toastInViewport(doc_.sculptor.droppedSetsNote, 5.0); // (also the status line)
     if (traceStroke) tracePerfStroke(r.label);
     finishPaintStroke(r);
-    if (r.topology && !r.topology->uvs.empty())
-        status_ = "Dynamic topology removed the UVs of the remeshed Part (Undo brings them back)";
+    if (const size_t fixed = doc_.sculptor.lastFixedStrokes())
+        status_ = fixed == 1 ? "1 editable stroke under this one is now fixed in place"
+                             : std::to_string(fixed) + " editable strokes under this one are now fixed in place";
     strokeEndedForRemesh(r); // Tool > Remesh > Remesh after each stroke (#121): stretched enough to remesh?
     if (!r.empty()) {
         doc_.undo.push(std::move(r));
@@ -439,10 +609,11 @@ App::DabSettings App::dabSettings() const {
     st.radiusPx = radiusPx_;
     st.worldRadius = worldSize_ && worldRadius_ > 0.0f ? worldRadius_ : 0.0f;
     st.pressureCurve = strokeCurve_;
-    st.strength = precisionActive_ ? precisionIntensity_ : strength_; // Shift+Alt mid-stroke (Precision.cpp)
+    st.strength = precisionActive_ ? precisionIntensity_ : strokeStrength(); // Shift+Alt mid-stroke (Precision.cpp)
     st.smoothStrength = smoothStrength_;
     st.smoothKeepVolume = smoothKeepVolume_ != strokeAltSmooth_;
     st.smoothGroupBorders = smoothGroupBorders_;
+    st.accumulate = accumulate_;
     st.focal = focalShift_;
     st.maskStrength = maskStrength_;
     st.sprayScatter = sprayScatter_;
@@ -450,10 +621,17 @@ App::DabSettings App::dabSettings() const {
     st.pressureSize = pressureSizeOn();
     st.pressureStrength = pressureStrengthOn();
     st.invert = strokeInvert_;
-    st.frontFacesOnly = frontFacesOnly_;
+    st.frontFacesOnly = strokeMask_ ? uiPrefs_.maskPenFrontFaces : frontFacesOnly_; // (the Mask Pen has its own, on by default)
     st.connectedOnly = uiPrefs_.connectedOnly;
     st.viewFalloff = uiPrefs_.viewFalloff;
+    st.surfaceDistance = uiPrefs_.surfaceDistance;
+    st.contactFacing = uiPrefs_.contactFacing;
+    st.visibleOnly = uiPrefs_.visibleOnly;
+    st.facingAngle = uiPrefs_.facingAngle;
+    st.autoMask = autoMask_;
     st.mask = strokeMask_;
+    st.faceGroup = strokeFaceGroup_;
+    st.faceGroupId = strokeFaceGroupId_;
     st.paint = strokePaint_;
     st.sculpt = strokeSculpt_;
     st.visible = doc_.activePartInfo().visible;
@@ -463,6 +641,7 @@ App::DabSettings App::dabSettings() const {
     // A predictive stroke works from its own copies of the recipe and alpha (made when it began).
     st.recipe = asyncStroke_ ? strokeRecipe_.get() : strokeRecipe();
     st.alpha = asyncStroke_ ? strokeAlpha_.get() : &doc_.brushAlpha; // (null: round)
+    st.pool = alphaPool_;
     st.stencil = doc_.stencil;
     st.vdmOwner = doc_.brushVdm;
     st.vdm = st.vdmOwner.get();
@@ -474,6 +653,12 @@ bool App::pickWith(const DabView& view, float x, float y, RayHit& hit) const {
     glm::vec3 origin, dir;
     view.camera.screenRay(x - view.canvas.x, y - view.canvas.y, view.canvas.w, view.canvas.h, origin, dir);
     return frontRaycast(origin, dir, hit);
+}
+
+double App::pointerEventSeconds() const {
+    // SDL stamps events with SDL_GetTicksNS's clock; one in the future (a clock skew) counts as now.
+    const Uint64 now = SDL_GetTicksNS();
+    return double(pointerEventNs_ && pointerEventNs_ <= now ? pointerEventNs_ : now) * 1e-9;
 }
 
 glm::vec2 App::predictedPointer() const {
@@ -553,7 +738,7 @@ void App::buildGhost() {
     // pointer's path: Steady Stroke, the precision drag, a Shift line, jitter or spray), in part, as the dabs the pen is about to lay.
     const float spacing = dabSpacingPx(radiusPx_, strokeRecipe() ? strokeRecipe()->spacing : 0.15f);
     if (drag_ == Drag::Stroke && !steadyOn() && !precisionActive_ && precision_.caughtUp() &&
-        strokeType_ != StrokeType::Spray && !straight_.active &&
+        strokeType_ != StrokeType::Spray && !straight_.active && !rollStroke_ && // (Roll: a tile is laid once the pen has passed it)
         !(strokeRecipe() && strokeRecipe()->jitter > 0.0f)) {
         const glm::vec2 head = predictedPointer();
         const glm::vec2 from = !pending.empty() ? glm::vec2(pending.back().x, pending.back().y) : lastDabScreen_;
@@ -566,7 +751,8 @@ void App::buildGhost() {
         ghostHead_ = glm::vec2(pending.back().x, pending.back().y);
         ghostHeadValid_ = true;
     }
-    if (g.kind == GhostKind::None || pending.empty() || !ghostFrame_.valid) {
+    // (a bind-pose mirror lands each dab by the skin: the preview would draw the world-plane copies, so it waits for the dabs)
+    if (g.kind == GhostKind::None || pending.empty() || !ghostFrame_.valid || symmetry_.bind) {
         renderer_.setGhost(id, GhostStroke());
         return;
     }
@@ -595,6 +781,7 @@ void App::buildGhost() {
                      std::clamp(pressureStrengthOn() ? sd.pressure : 1.0f, 0.0f, 1.0f);
         d.areaCenter = d.center - n * depth;
         d.weight = sd.weight;
+        d.up = screenUpVector(lastDabAngle_); // (the square tip of Clay Block turns with the dabs' angle)
         base.push_back(d);
     }
     for (uint32_t m = 0; m < mirrors.size(); ++m)
@@ -603,6 +790,7 @@ void App::buildGhost() {
             d.center = mirrors[m].point(b.center);
             d.normal = mirrors[m].dir(b.normal);
             d.areaCenter = mirrors[m].point(b.areaCenter);
+            d.up = mirrors[m].dir(b.up);
             d.mirror = m;
             g.dabs.push_back(d);
         }

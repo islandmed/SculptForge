@@ -37,7 +37,7 @@ import time
 import uuid
 
 # Seconds a script may take: ctest gives a ui test 300; a test with its own ctest TIMEOUT sets SF_UI_TIMEOUT a little
-# under it (ui_mode_matrix: 1200, 3-10 min on a loaded CI runner).
+# under it (ui_mode_matrix_*: 600, its eight shards 1-2 min each on a loaded CI runner).
 TIMEOUT = int(os.environ.get("SF_UI_TIMEOUT", "290"))
 IDLE_EXIT = 900  # a pool nobody used for this long stops (a ctest run that never reached the cleanup)
 # A server used to grow by ~50 MB per script it ran (7-8 GB after ~150 on the 4-core runner: two of them ran its 16 GB out, and
@@ -503,7 +503,7 @@ def cmd_suite(a):
 
 def cmd_leak_check(a):
     """A server must not keep what its scripts used: after N scripts (the first N of tests/ui that run warm) its resident
-    memory is under --max-mb. Software Mesa (the Actions runner) keeps textures in RAM: ~330 MB after 40 now, 2180 MB when Renderer::shutdown left its capture targets behind. Hardware GPU: ~130."""
+    memory is under --max-mb. Software Mesa (the Actions runner) keeps textures in RAM: ~700-760 MB after 40 (12-02, runner measured on two mains), 2180 MB when Renderer::shutdown left its capture targets behind. Hardware GPU: ~130."""
     if not os.path.exists("/proc/self/status"):
         print("leak-check: no /proc here; skipped")
         return 0

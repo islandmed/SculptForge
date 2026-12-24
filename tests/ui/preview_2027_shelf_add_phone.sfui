@@ -1,0 +1,22 @@
+# A phone's 2027 layout has no shelves: holding a panel control offers My Panel and the Bench rows, never four "Add to the ... shelf"
+# rows that lead nowhere (artist-qa, 12-21). Shot: ui-shots/preview_2027_shelf_add_phone/.
+run new_sphere subdivisions=3
+touch_display 1179 2556 300
+ui_scale auto
+safe_area 0 177 0 102
+wait 0.6
+run ui_2027 on=true light=false
+wait_idle 30
+touch_tap "##phone2027.more_btn"
+wait 1
+touch_tap "##phone2027.toolpanel"
+wait 1
+click "Viewport Look##tool.display"
+wait 0.5
+touch_hold "Tool/Wireframe##display"
+wait 0.3
+expect_value touch_pin_menu == 1
+shot 01_phone_hold_menu
+expect "Add to My Panel"
+expect_not "Add to the top shelf"
+expect_not "Add to the bottom shelf"

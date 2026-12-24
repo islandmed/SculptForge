@@ -8,12 +8,14 @@
 #include "app/App.h"
 #include "app/NativeDialog.h"
 #include "app/I18n.h"
+#include "app/Ui.h"
 
 #include "app/Pickers.h"
 #include "core/BrushLibrary.h"
 #include "core/ListSort.h"
 #include "core/StudioProfile.h"
 
+#include <algorithm>
 #include <imgui.h>
 
 #include <cctype>
@@ -36,13 +38,22 @@ std::string utf8(const fs::path& p) {
     return std::string(s.begin(), s.end());
 }
 
+// A project's differing copy of a brush you own: loadProject names it "NAME (project)" / "NAME (project 2)".
+bool isProjectCopyOfYours(const BrushRecipe& b) {
+    if (b.origin.source != BrushSource::Project || b.name.empty() || b.name.back() != ')') return false;
+    const size_t at = b.name.rfind(" (project");
+    if (at == std::string::npos) return false;
+    const std::string rest = b.name.substr(at + 9, b.name.size() - at - 10); // "" or " 2"
+    return rest.empty() || (rest.size() > 1 && rest[0] == ' ' && std::all_of(rest.begin() + 1, rest.end(), [](char c) { return c >= '0' && c <= '9'; }));
+}
+
 // The subtle tag after a brush's name: where it comes from, when that isn't the artist's own or a built-in.
 const char* brushTag(const BrushRecipe& b) {
     switch (b.origin.source) {
     case BrushSource::Studio: return "studio";
     case BrushSource::Pack: return b.origin.pack.c_str(); // the pack's name
     case BrushSource::Gallery: return "gallery";
-    case BrushSource::Project: return "project";
+    case BrushSource::Project: return isProjectCopyOfYours(b) ? "project (older copy)" : "project";
     case BrushSource::Session: return "unsaved";
     case BrushSource::User: return b.origin.overrides != BrushSource::Session ? "yours" : nullptr;
     case BrushSource::Builtin: return b.origin.pack.empty() ? nullptr : b.origin.pack.c_str(); // a built-in pack
@@ -90,7 +101,10 @@ std::string brushOriginText(const BrushRecipe& b) {
     case BrushSource::Gallery: return "From the community gallery, in your brush library";
     case BrushSource::Studio: return "Studio brush (shared folder, read-only)";
     case BrushSource::Pack: return "From the pack " + b.origin.pack + " (read-only; Library > Packs)";
-    case BrushSource::Project: return "From the open project, not in your brush library";
+    case BrushSource::Project:
+        return isProjectCopyOfYours(b) ? "The open project's copy of one of your brushes, with the values it was saved with. Yours is "
+                                          "kept as it is (not in your brush library)"
+                                       : "From the open project, not in your brush library";
     case BrushSource::Session: return "Not saved - refine it in Brush Lab to keep it";
     }
     return "";
@@ -344,7 +358,11 @@ void App::drawBrushLibraryPopups() {
     }
 
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    if (ImGui::BeginPopupModal(kDeletePopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    ui::PushRole(theme::Role::Danger);
+    const bool deleteOpen = ImGui::BeginPopupModal(kDeletePopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    ui::PopRole();
+    if (deleteOpen) {
+        ui::RoleStrip(theme::Role::Danger);
         if (index >= 0) {
             const BrushRecipe& b = doc_.brushes[size_t(index)];
             ImGui::Text(tr("Delete '%s' from your brush library?"), b.name.c_str());

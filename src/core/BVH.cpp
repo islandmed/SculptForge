@@ -6,6 +6,7 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <atomic>
 #include <cmath>
@@ -208,6 +209,7 @@ bool BVH::raycast(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& di
         if (!rayBox(n.box, origin, invDir, best)) continue;
         if (n.count > 0) {
             for (uint32_t i = n.first; i < n.first + n.count; ++i) {
+                if (triIndices_[i] >= mesh.triangles.size()) continue; // (a stale tree over a smaller mesh: a tube drag's preview)
                 if (skipHidden && mesh.triangleHidden(triIndices_[i])) continue;
                 const auto& t = mesh.triangles[triIndices_[i]];
                 float tt;
@@ -337,6 +339,36 @@ void BVH::forEachLeafInSphere(const glm::vec3& center, float radius,
             stack.push_back(n.first + 1);
         }
     }
+}
+
+uint32_t BVH::nearestVertex(const Mesh& mesh, const glm::vec3& point, float maxDist) const {
+    uint32_t best = UINT32_MAX;
+    if (nodes_.empty() || !(maxDist > 0.0f)) return best;
+    float bestD2 = maxDist * maxDist;
+    std::array<uint32_t, 128> stack;
+    size_t top = 0;
+    stack[top++] = 0;
+    while (top > 0) {
+        const Node& n = nodes_[stack[--top]];
+        if (!sphereBox(n.box, point, bestD2)) continue;
+        if (n.count > 0) {
+            for (uint32_t i = n.first; i < n.first + n.count; ++i) {
+                const glm::uvec3 t = mesh.triangles[triIndices_[i]];
+                for (int k = 0; k < 3; ++k) {
+                    const glm::vec3 d = mesh.positions[t[k]] - point;
+                    const float d2 = glm::dot(d, d);
+                    if (d2 < bestD2 || (d2 == bestD2 && best != UINT32_MAX && t[k] < best)) {
+                        bestD2 = d2;
+                        best = t[k];
+                    }
+                }
+            }
+        } else if (n.first != kNoLeaf && top + 2 <= stack.size()) {
+            stack[top++] = n.first;
+            stack[top++] = n.first + 1;
+        }
+    }
+    return best;
 }
 
 template <class Shape>
@@ -522,6 +554,13 @@ void BVH::refit(const Mesh& mesh, std::span<const uint32_t> movedVerts) {
     scratchLeaves_.clear();
     leafBits_.take(scratchLeaves_);
     refitLeaves(mesh, scratchLeaves_);
+}
+
+void BVH::swapTree(BVH& other) {
+    const uint64_t next = std::max(structure_, other.structure_) + 1;
+    std::swap(*this, other);
+    structure_ = next;
+    other.structure_ = next + 1;
 }
 
 void BVH::refitQueried(const Mesh& mesh) { refitLeaves(mesh, queryLeaves_); }
@@ -762,6 +801,42 @@ void BVH::refitChanged(const Mesh& mesh) {
     refitLeaves(mesh, scratchLeaves_);
     for (uint32_t leaf : scratchLeaves_)
         if (nodes_[leaf].count > kMaxLeaf) splitLeaf(mesh, leaf);
+}
+
+void BVH::syncTopologyChange(const Mesh& mesh, std::span<const uint32_t> changedSlots, std::span<const uint32_t> movedVerts) {
+    const uint32_t nt = uint32_t(mesh.triangleCount());
+    if (nodes_.empty() || triLeaf_.empty()) {
+        build(mesh);
+        return;
+    }
+    const uint32_t old = uint32_t(triLeaf_.size());
+    for (uint32_t t : changedSlots)
+        if (t >= nt) removeTriangle(t);
+    for (uint32_t t = nt; t < old; ++t) removeTriangle(t); // (slots the list doesn't name)
+    if (nt < old) resizeTriangles(nt);
+    auto place = [&](uint32_t t) { // a live slot with no leaf yet: beside a triangle it shares a vertex with
+        uint32_t nearby = ~0u;
+        const glm::uvec3& tri = mesh.triangles[t];
+        for (int c = 0; c < 3 && nearby == ~0u; ++c)
+            for (uint32_t u : mesh.vertexTriangles(tri[c]))
+                if (u != t && u < triLeaf_.size() && triLeaf_[u] != kNoLeaf) {
+                    nearby = u;
+                    break;
+                }
+        insertTriangle(mesh, t, nearby);
+    };
+    for (uint32_t t : changedSlots) {
+        if (t >= nt) continue;
+        if (t < triLeaf_.size() && triLeaf_[t] != kNoLeaf) touchTriangle(t);
+        else place(t);
+    }
+    for (uint32_t t = old; t < nt; ++t)
+        if (t >= triLeaf_.size() || triLeaf_[t] == kNoLeaf) place(t);
+    for (uint32_t v : movedVerts)
+        if (v < mesh.vertexCount())
+            for (uint32_t t : mesh.vertexTriangles(v)) touchTriangle(t);
+    refitChanged(mesh);
+    if (degraded()) build(mesh);
 }
 
 bool BVH::degraded() const {

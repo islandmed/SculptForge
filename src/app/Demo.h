@@ -35,11 +35,13 @@ class App;
 
 class Demo {
 public:
+    using TraceSample = std::array<float, 6>; // view_trace: yaw, pitch (degrees), target x y z (x100), distance (x10)
     explicit Demo(App& app) : app_(app) {}
 
     static std::vector<std::string> names();
     bool load(const std::string& name, std::string& error);
 
+    void reportIdConflicts(); // (Demo.cpp)
     void update(float dt);   // before the UI is built: plays the timeline
     void drawOverlay();      // inside the ImGui frame: captions and cursor
     bool finished() const { return step_ >= steps_.size(); }
@@ -69,6 +71,7 @@ public:
     // The full labels ("Adjust##stencil.adjust") of the items drawn last frame inside SCOPE that are within their window's
     // sides (not pushed past a panel's edge), sorted: what a person can reach there. Vertical scrolling doesn't count.
     static std::vector<std::string> scopeItems(const std::string& scope);
+    static std::vector<std::string> scopeItemsInOrder(const std::string& scope); // the same, in drawing order (dump_ui)
 
     // UI tests (UiTest.cpp). Steps that fail stop the run; failures() lists why.
     bool loadScript(const std::string& path, std::string& error);
@@ -123,13 +126,32 @@ private:
     // A number in a script: plain, or a remembered value ($NAME, $NAME*K, $NAME+K, $NAME-K; fails the line when unknown).
     double rememberedNumber(int line, const std::string& text, bool* found = nullptr);
     void testClick(int line, const std::string& label, int button, bool doubleClick);
+    // Click, drag and hover steps bring their target into view first, as a person would: wheel its nearest scroll parent a
+    // notch a frame until the item's centre is inside the panel's clip. Wait: keep stepping (item not there yet, or just
+    // wheeled); Seen: `to` is the item's centre, on screen (clipOut: its panel's rectangle); Failed: fail() was called
+    // with where the item is, what its panel shows and why the wheel could not bring it.
+    struct ScrollProbe { float lastY = -1e9f; int notches = 0, stuck = 0; };
+    enum class Reach { Wait, Seen, Failed };
+    Reach reachItem(int line, const std::string& label, ImVec2& to, float t, ScrollProbe& probe, ImVec4* clipOut = nullptr);
     // phase: 0 press and release, 1 press only (key_down), 2 release only (key_up).
-    void testKey(int line, const std::string& combo, int phase = 0);
+    void testKey(int line, const std::string& combo, int phase = 0, int repeats = 1);
     void testKeyNow(SDL_Keycode key, SDL_Keymod mods);
     double query(const std::string& name, bool& known) const;
     // Modes and the monkey (UiTestModes.cpp): their steps, values and generated cases.
     bool parseModeStep(int line, const std::vector<std::string>& words, std::string& error, bool& handled);
+    bool parseDragItemTo(int line, const std::vector<std::string>& words, std::string& error);
     double queryModes(const std::string& name, bool& known) const;
+    // Human-like strokes and seed sweeps (UiTestSynth.cpp): stroke_synth, sweep and their values.
+    bool parseSynthStep(int line, const std::vector<std::string>& words, std::string& error, bool& handled);
+    double querySynth(const std::string& name, bool& known) const;
+    uint64_t eventNs_ = 0;       // non-zero: the timestamp the injected events carry (stroke_synth's sample times)
+    size_t synthSamples_ = 0;    // the last stroke_synth's samples, its speed at the release (px/s), its stream's hash
+    double synthEndSpeed_ = 0.0;
+    uint64_t synthHash_ = 0;
+    // The render matrix (UiTestRender.cpp): gl_limits, render_cell and their value.
+    bool parseRenderStep(int line, const std::vector<std::string>& words, std::string& error);
+    double queryRender(const std::string& name, bool& known) const;
+    double lastRenderCoverage_ = 0.0;
     int openEdges() const;
     bool buildModeMatrix(int line, const std::vector<std::string>& only, std::string& error);
     bool buildMonkey(int line, uint64_t seed, int count, std::string& error);
@@ -160,7 +182,7 @@ private:
     void penMove(float x, float y);                 // PEN_MOTION (+ mouse motion), touching or hovering
     void penPressure(float pressure);               // PEN_AXIS pressure
     void penTouch(bool down, bool eraser);          // PEN_DOWN / PEN_UP (+ left button)
-    void penButtonEvent(int button, bool down);     // PEN_BUTTON_DOWN / UP (+ SDL 3.4's mouse button)
+    void penButtonEvent(int button, bool down, const ImVec2* at = nullptr); // PEN_BUTTON_DOWN / UP (+ SDL 3.4's mouse button); at: the event's position
     void penStroke(std::function<ImVec2(float u)> path, float p0, float p1, bool eraser, bool leave, float seconds,
                    std::function<void()> afterSample = {}, // afterSample: e.g. a driver's stray mouse event
                    bool tail = false); // tail: the pressure falls to 0 over the last samples before the lift (#146)
@@ -169,12 +191,17 @@ private:
     ImVec2 project(const glm::vec3& p) const;
     // A point on the model, given as a fraction of its on-screen bounds (nudged until it hits the surface).
     ImVec2 onModel(float u, float v) const;
+    // While a scripted pen is pressed (pen_press .. pen_lift): the model's screen box at the press, so pen_sample u v stays
+    // where it was put on screen as the edit changes the Part (a clip that shrinks it made the samples chase it).
+    mutable bool penBoxFrozen_ = false;
+    mutable ImVec2 penBoxLo_{0, 0}, penBoxHi_{0, 0};
 
     App& app_;
     std::vector<Step> steps_;
     size_t step_ = 0;
     float stepTime_ = 0.0f;
     // SF_UI_PROFILE=1 (docs/testing-flow.md): the real time each script line took, printed when the script ends.
+    std::set<std::string> idConflictsSeen_;   // the ID conflicts already reported in this run (reportIdConflicts)
     std::vector<int> stepLines_;              // the script line each step came from
     std::vector<std::string> scriptLines_;    // the script's lines, for the report
     std::vector<double> lineSeconds_;         // real seconds spent on each line
@@ -182,6 +209,7 @@ private:
     // The longest real time between two frames since it was last read (UI tests: longest_frame_ms; reading resets it).
     std::chrono::steady_clock::time_point lastFrame_{};
     mutable double longestFrameMs_ = 0.0;
+    mutable std::vector<float> frameMs_;  // every frame's real ms since frame_spike was last read (UI tests: frame_spike)
     int stride_ = 1;
     ImVec2 mouse_{960, 540};
     bool buttonDown_ = false;
@@ -238,6 +266,15 @@ private:
     std::string frameText_, shotRequest_, shotDir_, scriptName_, lineText_;
     std::vector<uint8_t> lastShot_;
     int lastShotW_ = 0, lastShotH_ = 0;
+    // watch_layout (UiTest.cpp): how often My Panel's window and every item in it moved or resized from one frame to the next.
+    uint64_t layoutLast_ = 0, layoutBefore_ = 0;
+    int layoutFlips_ = 0, layoutFrames_ = 0, layoutPingPong_ = 0;
+    void sampleLayout(bool reset);
+    std::set<uint64_t> layoutSeen_;
+    std::string layoutNote_;
+    std::map<std::string, std::array<float, 4>> layoutLabelled_; // label -> min x, min y, max x, max y
+    std::string panelLayoutNote() const;
+    uint64_t panelLayoutHash() const; // the last frame's My Panel rects, rounded to 0.1 px
     std::string scriptDir_; // the .sfui script's folder: relative `drop` paths, $SCRIPT_DIR in env steps
     std::string expandLibrary(std::string text) const; // $LIBRARY -> the Library library folder (UiTest.cpp)
     SDL_Keymod held_ = SDL_KMOD_NONE; // modifiers held by `hold` (Ctrl to mask, Ctrl+Shift to hide...)
@@ -251,6 +288,16 @@ private:
     // sdl_pen_mouse / pen_lost). A Huion-style driver also sends mouse events of its own (pen_stream huion).
     bool sdlPenMouse_ = true;
     bool huionStream_ = false;
+    bool mouseSteps_ = true; // (mouse_steps off: motion events without xrel / yrel)
+    bool mouseLook_ = false; // (mouse_by: the mouse itself moves, in a Fly navigation flight too)
+    bool lateRight_ = false, driverRightHeld_ = false; // (right_late)
+    bool viewTrace_ = false;             // view_trace on: penMove notes the camera
+    std::vector<TraceSample> viewTraceData_;
+    void checkViewTrace(int line, float ratio, bool zoomOnly);
+    int kdeTick_ = 0;   // pen_stream kde_sparse: pen samples since the pointer last reported
+    int kdeStall_ = 0;  // pen_stream kde_stalled: pointer moves still to be sent after a button went down
+    int kdeStream_ = 0; // 1: tablet-protocol button and pointer click (pen_stream kde); 2: the pointer click only (kde_pointer); 3: kde_stalled; 4: kde_sparse   // pen_stream kde: the compositor maps the barrel buttons to a right / middle click and moves its own pointer with the pen (#216)
+    int driverRight_ = 0; // pen_stream right_after / right_first: the driver clicks the right mouse button for a pen button, after / before the pen's event
     // pen_rest on: the pen lies still in range and, as a real one does, sends a hair of tilt and sub-pixel motion
     // every frame (phoenix 11-05) until pen_rest off.
     bool penResting_ = false;
@@ -266,17 +313,32 @@ private:
     bool spaceMouseEcho_ = false, spaceMouseScrollEcho_ = false;
     float scrollMomentum_ = 0.0f, scrollMomentumLeft_ = 0.0f;
     std::array<float, 6> virtualAxes_{};
+    // A hand holding the cap never keeps all six axes bit-identical: the simulated cap shivers by one count every other
+    // frame while pushed (spacemouse_jitter on, the default). Off, a held value stays exactly as set: a model that
+    // never reports its release (the app counts the cap as let go after kSpaceMouseReportTimeout).
+    bool spaceMouseJitter_ = true;
+    unsigned spaceMouseFrame_ = 0;
+    void writeVirtualAxes();
     void spaceMouseEchoFrame(float dt);
     static constexpr SDL_MouseID kDriverMouse = 7; // the driver's own mouse device
     // `snapshot` saves the active mesh; moved* values compare against it. `remember` keeps values for $NAME.
     std::vector<glm::vec3> basePositions_, baseNormals_;
+    bool quitAsked_ = false; // app_ask_quit: the app would have closed
+    std::vector<uint8_t> baseTexels_; // (snapshot: the texture's texels, for texture_changed)
+    std::vector<int16_t> baseMicro_; // (snapshot: the micro level's grid, for micro_moved)
     std::map<std::string, double> remembered_;
+    std::set<std::string> rememberedNames_; // the names a script's remember / remember_min steps keep (expect_value reads them back)
     std::map<std::string, std::vector<std::string>> rememberedItems_; // remember_items NAME SCOPE
     // Simulated SpaceMouse (spacemouse* steps): an SDL virtual joystick with a SpaceMouse Compact's ids.
     SDL_JoystickID virtualSpaceMouse_ = 0;
     SDL_Joystick* virtualSpaceMouseHandle_ = nullptr;
     bool attachVirtualSpaceMouse();
     void detachVirtualSpaceMouse();
+    // Simulated game controller (gamepad_* steps): an SDL virtual gamepad, found and opened by the app as a real one.
+    SDL_JoystickID virtualPad_ = 0;
+    SDL_Joystick* virtualPadHandle_ = nullptr;
+    bool attachVirtualPad();
+    void detachVirtualPad();
 };
 
 } // namespace sf

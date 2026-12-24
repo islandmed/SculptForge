@@ -1,0 +1,95 @@
+# GitHub #278 (tristratos, macOS 0.16.15): fold the left brush shelf with its edge line and open it again, and the brush tiles and the colour
+# picker came back smaller (and kept shrinking each time). The fold eases the shelf's width through nothing, and the fit that shrinks the tiles
+# to a short column ran on those squeezed frames, then never grew back. Fold and open must give the same tile and picker size every time,
+# tall window and short one, 100 % and a Retina-like 200 %, and the right shelf too.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+window_size 1440 900
+ui_scale 100
+shell_motion on
+wait_idle 30
+remember left_tile_w tile0
+remember left_shelf_fit fit0
+remember colour_cell_min cell0
+remember left_shelf_width shelf0
+remember right_shelf_fit rfit0
+# Five fold + open cycles by the edge line (a tap), the fold easing in between.
+click "##edge.left"
+wait 0.6
+expect_value left_shelf_width == 0
+click "##edge.left"
+wait 0.6
+expect_value left_shelf_width == $shelf0
+expect_value left_tile_w == $tile0
+expect_value left_shelf_fit == $fit0
+expect_value colour_cell_min == $cell0
+click "##edge.left"
+wait 0.6
+click "##edge.left"
+wait 0.6
+click "##edge.left"
+wait 0.6
+click "##edge.left"
+wait 0.6
+click "##edge.left"
+wait 0.6
+click "##edge.left"
+wait 0.6
+expect_value left_shelf_width == $shelf0
+expect_value left_tile_w == $tile0
+expect_value left_shelf_fit == $fit0
+expect_value colour_cell_min == $cell0
+shot shelf-1440-after
+
+# The right shelf folds and opens the same way.
+click "##edge.right"
+wait 0.6
+click "##edge.right"
+wait 0.6
+click "##edge.right"
+wait 0.6
+click "##edge.right"
+wait 0.6
+expect_value right_shelf_fit == $rfit0
+
+# A short window (the shelf is taller than the column: the tiles shrink to fit), and a Retina-like 200 %.
+window_size 1440 640
+wait_idle 30
+remember left_tile_w tileS
+remember left_shelf_fit fitS
+remember colour_cell_min cellS
+click "##edge.left"
+wait 0.6
+click "##edge.left"
+wait 0.6
+click "##edge.left"
+wait 0.6
+click "##edge.left"
+wait 0.6
+expect_value left_tile_w == $tileS
+expect_value left_shelf_fit == $fitS
+expect_value colour_cell_min == $cellS
+ui_scale 200
+window_size 2880 1800
+wait_idle 30
+remember left_tile_w tileR
+remember left_shelf_fit fitR
+click "##edge.left"
+wait 0.6
+click "##edge.left"
+wait 0.6
+click "##edge.left"
+wait 0.6
+click "##edge.left"
+wait 0.6
+expect_value left_tile_w == $tileR
+expect_value left_shelf_fit == $fitR
+shot shelf-2880-after
+
+# Dragging it shut and open again keeps the size too.
+drag_item "##edge.left" -80 0
+wait 0.6
+drag_item "##edge.left" 80 0
+wait 0.6
+expect_value left_tile_w == $tileR
+expect_value left_shelf_fit == $fitR

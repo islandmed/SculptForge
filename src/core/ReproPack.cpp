@@ -7,6 +7,8 @@
 #include "core/Multires.h"
 #include "core/PaintLayer.h"
 #include "core/SelectionSets.h"
+#include "core/Skeleton.h"
+#include "core/Texture.h"
 #include "io/Zip.h"
 
 #include <algorithm>
@@ -448,20 +450,56 @@ std::vector<uint8_t> plyBytes(const Mesh& m) {
 namespace {
 std::vector<uint8_t> bytes(const std::string& s) { return {s.begin(), s.end()}; }
 
-// Settings: numbers and on/off as they are, strings only when they are a short lower-case word.
-Json redactJson(const Json& j) {
-    if (j.isString()) return plainWord(j.asString()) ? j : Json("<text>");
+// Settings: numbers and on/off as they are. A text value stays only under a key whose values are the app's own words
+// (below); any other text, at any depth, becomes <text>: a new setting is private until it is listed here.
+const char* const kWordSettings[] = {"orbitLock", "inputStyle", "alongNormal", "slideRotateKey", "timelinePosition",
+                                     "axisGizmoSize", "viewFigure", "cornerGizmo", "cornerGizmoPosition", "splitView",
+                                     "splitLensFirst", "splitLensSecond", "background", "lengthUnit", "fileUnit",
+                                     "language", "brushSort", "alphaSort", "materialSort", "librarySort"};
+
+Json redactNested(const Json& j) {
+    if (j.isString()) return Json("<text>");
     if (j.isArray()) {
         Json a = Json::array();
-        for (const Json& v : j.items()) a.push(redactJson(v));
+        for (const Json& v : j.items()) a.push(redactNested(v));
         return a;
     }
     if (j.isObject()) {
         Json o = Json::object();
-        for (const auto& [k, v] : j.members()) o.set(redactToken(k), redactJson(v));
+        for (const auto& [k, v] : j.members()) o.set(redactToken(k), redactNested(v));
         return o;
     }
     return j;
+}
+
+Json redactSettings(const Json& j) {
+    Json o = Json::object();
+    if (!j.isObject()) return o;
+    for (const auto& [k, v] : j.members()) {
+        const bool word = std::any_of(std::begin(kWordSettings), std::end(kWordSettings), [&](const char* w) { return k == w; });
+        if (k == "uiScaleByDisplay" && v.isObject()) { // keyed by the monitors' names
+            Json scales = Json::object();
+            int n = 0;
+            for (const auto& member : v.members()) scales.set("display" + std::to_string(++n), redactNested(member.second));
+            o.set(k, std::move(scales));
+        } else if (word && v.isString() && plainWord(v.asString())) {
+            o.set(k, v);
+        } else {
+            o.set(redactToken(k), redactNested(v));
+        }
+    }
+    return o;
+}
+
+// The "name" and "title" texts anywhere in the project's own settings (garment panels and whatever is added there).
+void jsonNames(const Json& j, std::vector<std::string>& out) {
+    if (j.isArray())
+        for (const Json& v : j.items()) jsonNames(v, out);
+    if (j.isObject())
+        for (const auto& [k, v] : j.members()) {
+            if ((k == "name" || k == "title") && v.isString()) out.push_back(v.asString());
+            else jsonNames(v, out);
+        }
 }
 
 // Every NAMES entry (3 characters or more), in any case, becomes <name>; the longest first, so "Dragon Head" goes
@@ -519,6 +557,32 @@ std::vector<std::string> documentNames(const Document& doc) {
         const std::u8string stem = std::filesystem::path(std::u8string(name.begin(), name.end())).stem().u8string();
         n.emplace_back(stem.begin(), stem.end());
     }
+    // Files and images the artist loaded, rigs, places in the history.
+    auto file = [&n](const std::string& name, const std::string& path) {
+        n.push_back(name);
+        if (path.empty()) return;
+        const std::u8string stem = std::filesystem::path(std::u8string(path.begin(), path.end())).stem().u8string();
+        n.emplace_back(stem.begin(), stem.end());
+    };
+    for (const ReferenceImage& r : doc.references) file(r.name, r.path);
+    file(doc.stencil.name, doc.stencil.path);
+    if (!doc.brushAlpha.path.empty()) file(doc.brushAlpha.name, doc.brushAlpha.path);
+    for (const auto& v : doc.vdms)
+        if (v && !v->builtin) file(v->name, v->path);
+    if (!doc.splats.empty()) n.push_back(doc.splats.name);
+    for (const auto& checkpoint : doc.checkpoints) n.push_back(checkpoint.first);
+    for (int i = 0; i < doc.partCount(); ++i) {
+        const std::shared_ptr<PartData>& data = doc.parts[size_t(i)].data;
+        if (data && !data->bridgeName.empty()) n.push_back(data->bridgeName);
+        const Mesh& m = doc.partMesh(i);
+        if (m.texture)
+            for (const TextureLayer& l : m.texture->layers) n.push_back(l.name);
+        if (m.skin && m.skin->skeleton) {
+            n.push_back(m.skin->skeleton->name);
+            for (const SkelJoint& joint : m.skin->skeleton->joints) n.push_back(joint.name);
+        }
+    }
+    jsonNames(doc.projectSettings, n);
     return n;
 }
 
@@ -529,7 +593,7 @@ std::vector<Item> buildItems(const Inputs& in) {
     Json settings;
     std::string err;
     if (in.settingsJson.empty() || !Json::parse(in.settingsJson, settings, err)) settings = Json::object();
-    const Json clean = redactJson(settings);
+    const Json clean = redactSettings(settings);
     items.push_back({"settings", "settings.json", "Settings",
                      std::to_string(clean.members().size()) + " preferences that differ from the defaults (text values left out)",
                      bytes(clean.dump(true) + "\n"), true});

@@ -2,7 +2,37 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- i18n-head:start -->
+  <link rel="alternate" hreflang="en" href="https://sculptforge.app/jobs.html">
+  <link rel="alternate" hreflang="de" href="https://sculptforge.app/de/jobs.html">
+  <link rel="alternate" hreflang="es" href="https://sculptforge.app/es/jobs.html">
+  <link rel="alternate" hreflang="fr" href="https://sculptforge.app/fr/jobs.html">
+  <link rel="alternate" hreflang="it" href="https://sculptforge.app/it/jobs.html">
+  <link rel="alternate" hreflang="pt-BR" href="https://sculptforge.app/pt-BR/jobs.html">
+  <link rel="alternate" hreflang="ja" href="https://sculptforge.app/ja/jobs.html">
+  <link rel="alternate" hreflang="ko" href="https://sculptforge.app/ko/jobs.html">
+  <link rel="alternate" hreflang="ru" href="https://sculptforge.app/ru/jobs.html">
+  <link rel="alternate" hreflang="zh-Hans" href="https://sculptforge.app/zh-Hans/jobs.html">
+  <link rel="alternate" hreflang="zh-Hant" href="https://sculptforge.app/zh-Hant/jobs.html">
+  <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/jobs.html">
+  <link rel="stylesheet" href="i18n.css?v=3">
+  <script>
+  (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
+  window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
+  d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
+  d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
+  try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
+  if(h.dataset.root)return;
+  var pick=localStorage.getItem("sf-lang"),n=navigator.languages||[navigator.language],i,c,p;
+  for(i=0;!pick&&i<n.length;i++){c=String(n[i]).toLowerCase();p=c.split("-")[0];
+  if(p==="zh")pick=c.indexOf("hans")<0&&/hant|-tw|-hk|-mo/.test(c)?"zh-Hant":"zh-Hans";else if(p==="pt")pick="pt-BR";else if(p==="en"||L.indexOf(p)>=0)pick=p}
+  if(L.indexOf(pick)<0)return;
+  sessionStorage.setItem("sf-ref",d.referrer);location.replace(pick+"/jobs.html"+location.search+location.hash)}catch(x){}})();
+  </script>
+  <!-- i18n-head:end -->
   <title>Sculpting and 3D modeling jobs - SculptForge</title>
   <meta name="description" content="Open sculpting and 3D modeling jobs worldwide: games, film and VFX, animation, collectibles, 3D printing, jewelry and dental CAD, AR/VR. From studios' own job boards, updated daily.">
   <meta name="theme-color" content="#111114">
@@ -13,13 +43,13 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="Sculpting and 3D modeling jobs, worldwide">
   <meta property="og:description" content="Character, creature, environment, prop, figure and CAD sculpting roles from studios' own job boards, updated daily.">
-  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=5">
+  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <meta property="og:url" content="https://sculptforge.app/jobs.html">
   <link rel="canonical" href="https://sculptforge.app/jobs.html">
   <meta name="twitter:card" content="summary_large_image">
   <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="style.css?v=36">
-  <script src="motion.js?v=15" defer></script>
+  <link rel="stylesheet" href="style.css?v=47">
+  <script src="motion.js?v=16" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
   <style>
     .jobs-bar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; margin-bottom: 18px; }
@@ -40,6 +70,8 @@
     .job-where { color: var(--muted); font-size: 0.93rem; overflow-wrap: anywhere; }
     .job time { color: var(--muted); font-size: 0.88rem; text-align: right; font-variant-numeric: tabular-nums; }
     .tag { display: inline-block; font-size: 0.75rem; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--text); margin-left: 4px; }
+    .tag-new { color: var(--accent-2); border-color: var(--accent-2); font-weight: 600; margin-left: 8px; vertical-align: 1px; }
+    .jobs-bar label.check-new { color: var(--text); }
     .job-empty, .jobs-none { color: var(--muted); padding: 24px 4px; }
     .jobs-about { color: var(--muted); font-size: 0.93rem; max-width: 52em; margin-top: 36px; }
     .jobs-about p { margin: 0 0 10px; }
@@ -62,11 +94,15 @@
         <a href="index.html#demos">Demos</a>
         <a href="brushes.html">Brushes</a>
         <a href="guide/index.html">Guide</a>
+        <a href="tutorials.html">Tutorials</a>
         <a href="studios.html">For studios</a>
         <a href="why.html">About</a>
+        <a href="community.html">Get involved</a>
+        <a href="labs/index.html">Labs</a>
         <a href="https://sculptforge-shop.fourthwall.com/?utm_source=site&amp;utm_medium=nav" rel="noopener">Shop</a>
         <span class="nav-social"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#facebook"/></svg></a></span>
-        <a class="nav-support" href="support.html">Support</a>
+        <!-- i18n-switch:start --><details class="lang-menu" translate="no"><summary title="Language" aria-label="Language: English"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.8 5.5 3.8 9S14.6 18.500 12 21c-2.6-2.5-3.8-5.5-3.8-9S9.4 5.5 12 3z"/></svg><span class="lang-name">English</span><span class="lang-code">EN</span></summary><ul><li><a href="jobs.html" data-sf-lang="en" hreflang="en" lang="en" aria-current="true">English</a></li><li><a href="de/jobs.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a></li><li><a href="es/jobs.html" data-sf-lang="es" hreflang="es" lang="es">Español</a></li><li><a href="fr/jobs.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a></li><li><a href="it/jobs.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a></li><li><a href="pt-BR/jobs.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></li><li><a href="ja/jobs.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a></li><li><a href="ko/jobs.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a></li><li><a href="ru/jobs.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a></li><li><a href="zh-Hans/jobs.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a></li><li><a href="zh-Hant/jobs.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></li></ul></details>
+        <!-- i18n-switch:end --><a class="nav-support" href="support.html">Support</a>
         <a class="nav-dl" href="index.html#download">Download</a>
         <button class="nav-toggle" type="button" aria-controls="site-menu" aria-expanded="false" aria-label="Menu"><span></span><span></span><span></span></button>
       </nav>
@@ -91,6 +127,7 @@
           <select id="region" aria-label="Region"><option value="">All regions</option><!-- jobs:regions --><option value="North America">North America (6)</option><option value="Latin America">Latin America (1)</option><option value="UK/Ireland">UK/Ireland (1)</option><option value="Europe">Europe (5)</option><option value="Middle East/Africa" disabled>Middle East/Africa (0)</option><option value="India" disabled>India (0)</option><option value="Greater China">Greater China (5)</option><option value="Japan" disabled>Japan (0)</option><option value="Korea">Korea (2)</option><option value="Southeast Asia">Southeast Asia (2)</option><option value="Oceania" disabled>Oceania (0)</option><!-- /jobs:regions --></select>
           <select id="sector" aria-label="Sector"><option value="">All sectors</option><!-- jobs:sectors --><option value="games">Games (22)</option><option value="film-vfx" disabled>Film &amp; VFX (0)</option><option value="animation" disabled>Animation (0)</option><option value="collectibles" disabled>Collectibles &amp; toys (0)</option><option value="3d-printing" disabled>3D printing (0)</option><option value="jewelry" disabled>Jewelry (0)</option><option value="medical-dental" disabled>Medical &amp; dental (0)</option><option value="product-viz" disabled>Product visualization (0)</option><option value="ar-vr" disabled>AR/VR &amp; 3D tech (0)</option><option value="advertising" disabled>Advertising &amp; CGI (0)</option><option value="archviz" disabled>Architectural visualization (0)</option><option value="outsourcing" disabled>Outsourcing (0)</option><!-- /jobs:sectors --></select>
           <select id="role" aria-label="Role"><option value="">All roles</option><!-- jobs:roles --><option value="character">Character &amp; creature (9)</option><option value="environment">Environment (7)</option><option value="prop" disabled>Props &amp; hard surface (0)</option><option value="print" disabled>Sculptor, figures &amp; print (0)</option><option value="cad" disabled>Jewelry &amp; dental CAD (0)</option><option value="generalist">3D artist &amp; modeler (6)</option><!-- /jobs:roles --></select>
+          <label class="check check-new"><input type="checkbox" id="fresh"> New this week (<!-- jobs:new -->0<!-- /jobs:new -->)</label>
           <label class="check"><input type="checkbox" id="remote"> Remote</label>
           <label class="check"><input type="checkbox" id="contract"> Contract or freelance</label>
         </form>
@@ -125,8 +162,9 @@
         <p class="jobs-none" id="none" hidden>No roles match these filters right now. New ones arrive daily.</p>
         <div class="jobs-about">
           <p>Listings come from the public job feeds companies publish for their own careers pages. We show the title as
-            published, the company, the place and the date, and link to the original posting: apply there. A role leaves
-            this page when its posting closes or after <!-- jobs:maxage -->90<!-- /jobs:maxage --> days. SculptForge
+            published, the company, the place and the date, and link to the original posting: apply there.</p>
+          <p>A role leaves
+            this page when its posting closes or after <!-- jobs:maxage -->30<!-- /jobs:maxage --> days. "New" marks roles we first saw in the last <!-- jobs:newdays -->7<!-- /jobs:newdays --> days. SculptForge
             isn't affiliated with these companies.</p>
           <p>Hiring sculptors or 3D modelers, or is a studio missing? Tell us on the
             <a href="https://discord.gg/gWrYkEmQhH" rel="noopener">SculptForge Discord</a>.</p>
@@ -144,20 +182,24 @@
       </div>
       <div class="links">
         <a href="performance/">Performance</a>
+        <a href="labs/index.html">Labs</a>
         <a href="guide/index.html">User Guide</a>
         <a href="brushes.html">Community brushes</a>
         <a href="benchmarks/">Benchmarks: 15M and 33M</a>
         <a href="press.html">Press kit</a>
+        <a href="community.html">Get involved</a>
         <a href="support.html">Membership</a>
         <a href="https://sculptforge-shop.fourthwall.com/?utm_source=site&amp;utm_medium=footer" rel="noopener">Shop</a>
         <a href="supporters.html">Members</a>
         <a href="terms.html">Terms</a>
+        <a href="privacy.html">Privacy</a>
         <a href="jobs.html">Jobs</a>
         <a href="https://github.com/islandmed/SculptForge">Source code</a>
         <a href="https://discord.gg/gWrYkEmQhH">Community Discord</a>
         <div class="social" role="group" aria-label="Follow SculptForge"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#facebook"/></svg></a></div>
       </div>
-      <p class="fine trademarks">SculptForge is an independent project. Product names are trademarks of their respective owners. The site uses no cookies. Visits are counted anonymously with <a href="https://www.goatcounter.com/">GoatCounter</a>.</p>
+      <!-- i18n-footer:start --><nav class="lang-row" aria-label="Language" translate="no"><a href="jobs.html" data-sf-lang="en" hreflang="en" lang="en" aria-current="true">English</a><a href="de/jobs.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a><a href="es/jobs.html" data-sf-lang="es" hreflang="es" lang="es">Español</a><a href="fr/jobs.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a><a href="it/jobs.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a><a href="pt-BR/jobs.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="ja/jobs.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a><a href="ko/jobs.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a><a href="ru/jobs.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a><a href="zh-Hans/jobs.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a><a href="zh-Hant/jobs.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav>
+      <!-- i18n-footer:end --><p class="fine trademarks">SculptForge is an independent project. Product names are trademarks of their respective owners. The site uses no cookies. Visits are counted anonymously with <a href="https://www.goatcounter.com/">GoatCounter</a>.</p>
     </div>
   </footer>
   <script>
@@ -165,7 +207,7 @@
     (() => {
       const $ = (id) => document.getElementById(id);
       const rows = [...document.querySelectorAll('#jobs .job')];
-      const ids = ['q', 'region', 'sector', 'role', 'remote', 'contract'];
+      const ids = ['q', 'region', 'sector', 'role', 'fresh', 'remote', 'contract'];
       const val = (id) => $(id).type === 'checkbox' ? ($(id).checked ? '1' : '') : $(id).value.trim();
       function apply() {
         const f = Object.fromEntries(ids.map((id) => [id, val(id)]));
@@ -174,12 +216,13 @@
         for (const li of rows) {
           const d = li.dataset;
           const ok = (!f.region || d.regions.split('|').includes(f.region)) && (!f.sector || d.sector === f.sector) &&
-            (!f.role || d.role === f.role) && (!f.remote || d.remote === '1') && (!f.contract || d.contract === '1') &&
+            (!f.role || d.role === f.role) && (!f.fresh || d.new === '1') && (!f.remote || d.remote === '1') && (!f.contract || d.contract === '1') &&
             (!q || li.textContent.toLowerCase().includes(q));
           li.hidden = !ok;
           n += ok;
         }
         $('shown').textContent = n;
+        $('fresh').disabled = !document.querySelector('#jobs .job[data-new="1"]');
         $('none').hidden = n > 0 || rows.length === 0;
         const h = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
         history.replaceState(null, '', h ? '#' + h : location.pathname);

@@ -9,6 +9,7 @@
 #include "core/Document.h"
 #include "core/Primitives.h"
 #include "core/ReproPack.h"
+#include "core/Reference.h"
 #include "core/Texture.h"
 #include "io/Zip.h"
 
@@ -312,4 +313,37 @@ TEST(repro_document_names_cover_what_the_artist_named) {
         CHECK(std::find(n.begin(), n.end(), want) != n.end());
     for (const BrushRecipe& r : doc.brushes) // built-in brush names aren't secrets
         if (r.origin.source == BrushSource::Builtin) CHECK(std::find(n.begin(), n.end(), r.name) == n.end());
+}
+
+TEST(repro_names_cover_loaded_files_and_project_settings) {
+    Document doc = test::makeDoc(makeIcosphere(2));
+    ReferenceImage ref;
+    ref.name = "Client Turnaround";
+    ref.path = "/show/troll/turnaround_v3.png";
+    doc.references.push_back(ref);
+    doc.checkpoints.push_back({"Before Client Notes", {}});
+    Json panel = Json::object();
+    panel.set("name", "Troll Cape");
+    Json panels = Json::array();
+    panels.push(panel);
+    Json garment = Json::object();
+    garment.set("panels", panels);
+    doc.projectSettings.set("garment", garment);
+    const std::vector<std::string> n = repro::documentNames(doc);
+    for (const char* want : {"Client Turnaround", "turnaround_v3", "Before Client Notes", "Troll Cape"})
+        CHECK(std::find(n.begin(), n.end(), want) != n.end());
+}
+
+// A settings text survives only under a key whose values are the app's own words: a brush set, a preset or a monitor
+// named by the artist never does, even when it looks like one.
+TEST(repro_settings_keep_only_the_apps_own_words) {
+    repro::Inputs in;
+    in.settingsJson = R"({"inputStyle": "blender", "brushSet": "trollskin", "lightingPresets": [{"name": "acme"}],
+                          "uiScaleByDisplay": {"Kira Monitor": 1.5}, "someNewSetting": "dragon"})";
+    std::string settings;
+    for (const repro::Item& i : repro::buildItems(in))
+        if (i.id == "settings") settings.assign(i.data.begin(), i.data.end());
+    CHECK(settings.find("blender") != std::string::npos);
+    CHECK(settings.find("display1") != std::string::npos);
+    for (const char* secret : {"trollskin", "acme", "Kira", "dragon"}) CHECK(settings.find(secret) == std::string::npos);
 }

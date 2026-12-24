@@ -43,7 +43,7 @@ const std::set<std::string>& deniedCommands() {
     static const std::set<std::string> kDenied = {
         "brush_ai",       "brush_gallery_install", "brush_gallery_search", "comfyui_check",  "image_to_3d",
         "text_to_3d",     "splat_train",           "splat_train_cancel",   "blender_send",   "blender_receive",
-        "maya_send",      "maya_receive",          "bridge_send",             "bridge_receive",    "unreal_send",
+        "maya_send",      "maya_receive",      "max_send",   "max_receive",          "bridge_send",             "bridge_receive",    "unreal_send",
         "unreal_editors", "blender_keymap_import", "macro_run",            "macro_list",     "macro_check",
         "pack_install",   "pack_remove",           "pack_enable",          "pack_disable",   "pack_list",
         "pack_create",    "calibrate",             "plugin_run",           "plugin_enable",  "plugin_list"};

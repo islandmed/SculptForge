@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Brush options panel (stroke type, lazy mouse, spray, alpha) and the
-// stroke handling of the SnakeHook brush and the DragRect stroke.
+// stroke handling of the Tendril brush and the DragRect stroke.
 #include "app/Theme.h"
 #include "app/App.h"
 #include "app/I18n.h"
@@ -25,8 +25,7 @@ void SDLCALL App::onAlphaChosen(void* userdata, const char* const* files, int) {
 }
 
 glm::vec3 App::screenUpVector(float angle) const {
-    const glm::quat q = partCamera().orientation();
-    return q * glm::vec3(-std::sin(angle), std::cos(angle), 0.0f);
+    return partCamera().rotate(glm::vec3(-std::sin(angle), std::cos(angle), 0.0f));
 }
 
 void App::pollAlphaFile() {
@@ -36,6 +35,16 @@ void App::pollAlphaFile() {
         alphaPath.swap(pendingAlphaPath_);
     }
     if (!alphaPath.empty()) runCommand("brush_set_alpha", {{"path", alphaPath}, {"invert", alphaInvert_}});
+}
+
+// An image loaded as the alpha stays in the Alpha picker (and in ui.json) after another alpha is picked, until its
+// right-click > Remove from list. Newest last; the library's own Alphas folder lists its files by itself.
+void App::rememberImportedAlpha(const std::string& path) {
+    if (path.empty()) return;
+    auto& list = uiPrefs_.importedAlphas;
+    if (std::find(list.begin(), list.end(), path) != list.end()) return;
+    if (list.size() >= 200) list.erase(list.begin());
+    list.push_back(path);
 }
 
 // Alpha palette: the stamp that shapes the brush (alpha).
@@ -113,6 +122,19 @@ void App::drawAlphaOptions(bool vdm) {
         ImGui::Dummy(ImVec2(0, 2.0f * uiScale_));
         return;
     }
+    ImGui::SetNextItemWidth(-1);
+    ui::SliderInside("##alpha_scale_jitter", &o.scaleJitter, 0.0f, 90.0f, "Scale jitter %.0f%%");
+    ui::HelpText("Scale jitter", nullptr,
+                 "Make each dab bigger or smaller by a random amount, up to this many percent either way: wood grain, "
+                 "pores and chips that are never the same size twice.",
+                 where);
+    ImGui::SetNextItemWidth(-1);
+    ui::SliderInside("##alpha_position_jitter", &o.positionJitter, 0.0f, 100.0f, "Position jitter %.0f%%");
+    ui::HelpText("Position jitter", nullptr,
+                 "Move each dab off the cursor by a random amount, up to this many percent of the brush radius, so "
+                 "a line of stamps does not sit in a tidy row.",
+                 where);
+    drawAlphaPool();
     const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
     ImGui::SetNextItemWidth(half);
     float tileX = float(o.tileX), tileY = float(o.tileY);
@@ -126,9 +148,31 @@ void App::drawAlphaOptions(bool vdm) {
     ImGui::Dummy(ImVec2(0, 2.0f * uiScale_));
 }
 
-// SnakeHook: pull the region under the click along with the cursor, like Move,
+// The alpha pool (core/AlphaOptions.h): the alphas each dab draws from at random. Filled from the Library (right-click
+// an alpha, or a folder of scans) or brush_alpha_pool.
+void App::drawAlphaPool() {
+    if (!alphaPool_ || alphaPool_->empty()) {
+        ImGui::TextDisabled("%s", tr("Alpha pool: empty"));
+        ui::HelpText("Alpha pool", nullptr,
+                     "Right-click an alpha in the Library or the alpha list and pick Add to alpha pool, or right-click "
+                     "a folder of images and pick Use folder as alpha pool. Then every dab takes one of them at "
+                     "random, so scanned planks or pores never repeat. Tile does not apply to pool alphas.",
+                     "Alpha");
+        return;
+    }
+    const std::string label = tr("Alpha pool") + std::string(": ") + std::to_string(alphaPool_->size());
+    ImGui::TextUnformatted(label.c_str());
+    ImGui::SameLine();
+    if (ImGui::SmallButton(tr("Clear##alphapool"))) runCommand("brush_alpha_pool", {{"clear", true}});
+    ui::HelpText("Alpha pool", nullptr,
+                 "Each dab and each Drag Stamp takes one of these alphas at random, ahead of the brush's own alpha. "
+                 "Clear puts the brush's own alpha back. Kept until you quit.",
+                 "Alpha");
+}
+
+// Tendril: pull the region under the click along with the cursor, like Move,
 // but re-centred on the pulled tip every step so it can be dragged out into horns.
-void App::snakeHookTo(float x, float y) {
+void App::tendrilTo(float x, float y) {
     const float h = canvasHeight();
     glm::vec3 origin, dir;
     partRay(x, y, origin, dir);
@@ -148,6 +192,9 @@ void App::snakeHookTo(float x, float y) {
     p.focal = focalShift_;
     p.connectedOnly = uiPrefs_.connectedOnly;
     p.viewFalloff = uiPrefs_.viewFalloff;
+    p.contactFacing = uiPrefs_.contactFacing;
+    p.visibleOnly = uiPrefs_.visibleOnly;
+    p.facingAngle = uiPrefs_.facingAngle;
     p.alpha = &doc_.brushAlpha;
     p.alphaUp = screenUpVector(0.0f);
     // Small steps keep the tip under the cursor and the pulled surface even.
@@ -156,7 +203,8 @@ void App::snakeHookTo(float x, float y) {
     p.strokeDelta = delta / float(steps);
     for (int i = 0; i < steps; ++i) {
         p.center = grabLast_;
-        doc_.sculptor.dab(doc_.mesh, doc_.bvh, strokeBrush_, p, symmetry_); // SnakeHook or KelvinSnake
+        p.tendrilRefine = i + 1 == steps; // (one refine pass per mouse event: the sub-steps are the tip's small steps, not separate pulls)
+        doc_.sculptor.dab(doc_.mesh, doc_.bvh, strokeBrush_, p, symmetry_); // Tendril or KelvinSnake
         grabLast_ += p.strokeDelta;
     }
 }
@@ -168,7 +216,7 @@ void App::dragRectTo(float x, float y, bool commit) {
     const glm::vec2 drag = glm::vec2(x, y) - dragAnchor_;
     const float len = glm::length(drag);
     if (len < 2.0f) return;
-    const glm::quat q = partCamera().orientation();
+    const Camera cam = partCamera();
     const float pressure = stampPressure_.hold(strokePressure()); // (not the lift's falling pressure, #146)
 
     DabParams p;
@@ -181,8 +229,11 @@ void App::dragRectTo(float x, float y, bool commit) {
     p.frontFacesOnly = frontFacesOnly_;
     p.connectedOnly = uiPrefs_.connectedOnly;
     p.viewFalloff = uiPrefs_.viewFalloff;
+    p.contactFacing = uiPrefs_.contactFacing;
+    p.visibleOnly = uiPrefs_.visibleOnly;
+    p.facingAngle = uiPrefs_.facingAngle;
     p.focal = focalShift_;
-    p.alpha = &doc_.brushAlpha;
+    p.alpha = stampAlpha_ ? stampAlpha_.get() : &doc_.brushAlpha;
     p.stampFootprint = commit; // (the moves before the release keep the sphere: the live preview stays cheap)
     stampCursor_ = glm::vec2(x, y);
     stampPlaced_ = true;
@@ -190,8 +241,13 @@ void App::dragRectTo(float x, float y, bool commit) {
     const bool follow = strokeBrush_ != BrushType::Vdm || alphaOptions_.followStroke;
     const float a = alphaStampAngle(alphaOptions_, follow, drag, stampJitter_);
     lastDabAngle_ = a;
-    p.alphaUp = q * glm::vec3(-std::sin(a), std::cos(a), 0.0f); // (screenUpVector)
+    p.alphaUp = cam.rotate(glm::vec3(-std::sin(a), std::cos(a), 0.0f)); // (screenUpVector)
     p.vdm = doc_.brushVdm.get();
+    if (strokeMask_) { // a Mask stamp: the alpha shapes it, the Mask Strength sets how much
+        p.strength = maskStrength_;
+        doc_.sculptor.dabMask(doc_.mesh, doc_.bvh, p, symmetry_);
+        return;
+    }
     if (strokePaint_) paintAt(p); // restoreStroke reverted the previous stamp's colours too
     if (!strokeSculpt_) return;
     const BrushRecipe* recipe = strokeRecipe();

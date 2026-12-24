@@ -1,0 +1,64 @@
+# Symmetry > Mirror flips the other Parts with the active one (a head turned to face the other way takes its Eyes along; _wacom 11-28).
+# The starter head has its Eyes as a second Part: Mirror defaults to Visible Parts there, and Z flips both about the one plane.
+run new_head
+wait 0.3
+camera 0 0
+key f
+click "Geometry##tool.geometry"
+wait 0.3
+# The tray is taller than the window: a middle-drag on it scrolls down to Symmetry.
+button_drag middle 0.89 0.85 0.89 0.15 0.3
+button_drag middle 0.89 0.85 0.89 0.15 0.3
+expect "Symmetry/Mirror"
+expect "Symmetry/This Part"
+expect "Symmetry/Visible Parts"
+expect_value parts == 2
+# The default stays This Part (what Mirror always did); the Eyes inside the Head only bring a hint.
+expect_value mirror_visible_parts == 0
+expect_text "Other Parts go with this one"
+remember part_z_mm head_z
+run part_select index=1
+remember part_z_mm eyes_z
+run part_select index=0
+shot mirror-parts-before
+
+# Visible Parts, Z only, then Mirror: the hint is gone once the choice is made.
+click "Symmetry/Visible Parts"
+expect_value mirror_visible_parts == 1
+click "Symmetry/X##deformation.mirror_x"
+click "Symmetry/Z##deformation.mirror_z"
+click "Symmetry/Mirror"
+expect_status "Mirrored 2 Parts across Z"
+wait 0.3
+# Both sit on the other side of the plane through the origin: the Eyes are still in their sockets.
+expect_value part_z_mm == $head_z*-1
+run part_select index=1
+expect_value part_z_mm == $eyes_z*-1
+run part_select index=0
+shot mirror-parts-after
+# From the other side the head faces us again, its Eyes in their sockets.
+camera 180 0
+key f
+wait 0.2
+shot mirror-parts-after-face
+camera 0 0
+key f
+
+# One undo puts the Head and the Eyes back.
+key ctrl+z
+wait 0.3
+expect_value part_z_mm == $head_z
+run part_select index=1
+expect_value part_z_mm == $eyes_z
+run part_select index=0
+
+# This Part leaves the Eyes where they were.
+click "Symmetry/This Part"
+expect_value mirror_visible_parts == 0
+click "Symmetry/Mirror"
+expect_status "Mirrored across Z"
+expect_value part_z_mm == $head_z*-1
+run part_select index=1
+expect_value part_z_mm == $eyes_z
+run part_select index=0
+shot mirror-parts-this-part

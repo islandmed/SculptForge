@@ -25,6 +25,7 @@
 #pragma once
 
 #include "core/Commands.h"
+#include "core/BigImage.h"
 #include "core/Image.h"
 #include "core/Mesh.h"
 
@@ -48,7 +49,7 @@ const char* bakeMapLabel(BakeMap m); // "Normal (tangent)", ...
 bool parseBakeMaps(const std::string& list, uint32_t& maps, std::string& error);
 
 struct BakeSettings {
-    int size = 2048;                       // square map, 512..8192
+    int size = 2048;                       // square map, 64..16384
     uint32_t maps = bakeBit(BakeMap::Normal);
     bool autoDistance = true;              // measure front / rear from the meshes (they are reported back)
     float front = 0.02f, rear = 0.02f;     // ray range in front of / behind the low-poly, x bounding-box diagonal
@@ -77,6 +78,7 @@ struct BakeResult {
     std::vector<uint8_t> coverage;   // 1 = inside a UV island, 2 = padding, 0 = empty
     std::vector<glm::vec4> tangents; // MikkTSpace tangent + sign per low-poly corner (for previews)
     float front = 0, rear = 0;       // ray range used (world units)
+    bool autoDistance = false;       // the range was measured (BakeSettings::autoDistance)
     float diagonal = 0;              // the low-poly's bounding-box diagonal
     float displacementMin = 0, displacementMax = 0; // range found (world units)
     float displacementScale = 0;     // world units at white / black of the 16-bit PNG (mid-grey = 0)
@@ -87,6 +89,13 @@ struct BakeResult {
     double seconds = 0, bvhSeconds = 0;
     bool has(BakeMap m) const { return (maps & bakeBit(m)) != 0; }
     float missRatio() const { return islandTexels ? float(missedTexels) / float(islandTexels) : 0.0f; }
+    // When texels missed and a longer range reaches the high-poly for them: the range to bake again with
+    // (world units, each at least the one used; 0 = no suggestion). Found by casting long rays from a sample
+    // of the missed texels.
+    float suggestFront = 0, suggestRear = 0;
+    bool hasSuggestion() const { return suggestFront > 0.0f || suggestRear > 0.0f; }
+    // Misses above this share of the island texels get a warning and a suggested distance.
+    static constexpr float kMissWarn = 0.005f;
 };
 
 // Progress 0..1; return false to cancel (bakeMaps then fails with "Cancelled").
@@ -121,8 +130,12 @@ std::vector<uint16_t> displacement16(const BakeResult& result);
 std::string bakeFileName(const std::string& base, BakeMap map, const char* extension = ".png", int udim = 0);
 // Writes every baked map into `folder` (created if needed); `written` gets the paths. Displacement goes out as
 // a 16-bit PNG and, with `exr`, as a 32-bit float EXR in world units.
+// Files are written a row at a time; `progress` (0..1 over all the files) returning false cancels ("Cancelled").
 bool saveBakeMaps(const BakeResult& result, const std::string& folder, const std::string& base, bool exr,
-                  std::vector<std::string>& written, std::string& error);
+                  std::vector<std::string>& written, std::string& error, const BigProgress& progress = {});
+// Why a bake at `size` of `maps` can't run here (16K needs about 5 GB for a normal map, more for others; the
+// sizes up to 8K always run): "" = fine, else the reason for the user.
+std::string bakeSizeProblem(int size, uint32_t maps);
 
 // One line for people: what was baked, the ranges, the displacement scale and the time.
 std::string bakeSummary(const BakeResult& result);

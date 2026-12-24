@@ -1,0 +1,36 @@
+# Forge Notes: the export writes the offline page (the core command; the page itself is covered by
+# tests/test_forge_notes.cpp), File > Import Forge Notes shows a client's notes as an overlay and a panel without
+# touching the mesh, Play notes flies to the saved view, the arrow keys step, Esc stops, and a file that isn't Forge
+# Notes is refused. Text from the file (with % and braces in it) is shown as text.
+run new_sphere subdivisions=5
+key f
+run export_forge_notes folder="$LIBRARY/notes1" title="Bust" artist="Test Studio" preview_triangles=5000
+expect_status Wrote Forge Notes
+
+run forge_notes_import path="$SCRIPT_DIR/data/forge_notes/sample.json"
+wait 0.3
+expect_value forge_notes_loaded == 1
+expect_value forge_notes_pins == 2
+expect_value forge_notes_marks == 4
+expect_value forge_notes_views == 1
+expect_value forge_notes_resolved == 1
+expect "Forge Notes"
+expect_text Sam Reviewer
+shot forge_notes_overlay
+
+# Play notes: the view first (the camera flies), the loose pin next, Esc stops.
+run forge_notes_play on=true
+expect_value forge_notes_playing == 1
+expect_value forge_notes_stop == 0
+wait 2.5
+expect_value forge_notes_flying == 0
+shot forge_notes_play
+key right
+expect_value forge_notes_stop == 1
+key left
+expect_value forge_notes_stop == 0
+key escape
+expect_value forge_notes_playing == 0
+
+run_fails forge_notes_import path="$SCRIPT_DIR/data/forge_notes/not_notes.json"
+expect_value forge_notes_loaded == 1

@@ -11,6 +11,7 @@
 #include "app/NativeDialog.h"
 #include "app/Demo.h"
 #include "app/Ui.h"
+#include "app/TextureSizeCombo.h"
 
 #include "core/VertexPaint.h"
 #include "core/TextureTransfer.h"
@@ -18,8 +19,12 @@
 #include <IconsLucide.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
+#include <atomic>
 #include <filesystem>
+#include <future>
+#include <memory>
 #include <thread>
 #include <utility>
 #include <unordered_map>
@@ -29,8 +34,8 @@ namespace sf {
 namespace {
 
 constexpr const char* kPath = "Tool > Texture Image";
-constexpr int kSizes[] = {1024, 2048, 4096, 8192};
-constexpr const char* kSizeLabels[] = {"1K", "2K", "4K", "8K"};
+constexpr const int* kSizes = ui::kTextureSizes; // 1K, 2K, 4K, 8K, 16K (opt-in)
+constexpr int kLastSize = ui::kTextureSizeCount - 1;
 
 // File dialogs answer on another thread: they leave the chosen path here for pollAutoUv.
 enum TextureFile { kExportTexture, kImportTexture };
@@ -41,6 +46,42 @@ struct TextureDialog {
 TextureDialog g_dialogs[2];
 std::mutex g_fileMutex;
 std::vector<std::pair<TextureFile, std::string>> g_files;
+
+// A big texture's PNG export runs on a worker over a shared snapshot of the texture (an edit meanwhile copies it first:
+// mutableTexture), with progress and Cancel; small ones go through the texture_export command as ever.
+constexpr int kBackgroundExportSide = 8192;
+
+// The size "Decimate a copy" reduces to after an Auto UV that ran out of time: a detailed head of this size unwraps in
+// about a minute.
+constexpr size_t kCopyTriangles = 150000;
+
+std::string elapsedText(std::chrono::steady_clock::time_point since) {
+    const int s = int(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - since).count());
+    char text[16];
+    std::snprintf(text, sizeof text, "%d:%02d", s / 60, s % 60);
+    return text;
+}
+
+const char* stageText(AutoUvStage stage) {
+    switch (stage) {
+    case AutoUvStage::Reading: return tr("Reading the mesh");
+    case AutoUvStage::Cutting: return tr("Cutting into islands");
+    case AutoUvStage::Growing: return tr("Growing islands");
+    case AutoUvStage::Merging: return tr("Merging islands");
+    case AutoUvStage::Flattening: return tr("Flattening islands");
+    case AutoUvStage::Packing: return tr("Packing islands");
+    case AutoUvStage::Quads: return tr("Keeping quads whole");
+    }
+    return "";
+}
+struct ExportJob {
+    std::future<bool> done;
+    std::shared_ptr<std::atomic<float>> progress = std::make_shared<std::atomic<float>>(0.0f);
+    std::shared_ptr<std::atomic<bool>> cancel = std::make_shared<std::atomic<bool>>(false);
+    std::shared_ptr<std::string> error = std::make_shared<std::string>();
+    std::string path;
+};
+std::unique_ptr<ExportJob> g_exportJob;
 
 const SDL_DialogFileFilter kPngFilter[] = {{"PNG image", "png"}};
 const SDL_DialogFileFilter kImageFilters[] = {{"Images", "png;jpg;jpeg;tga;bmp;psd"}, {"All files", "*"}};
@@ -132,7 +173,7 @@ void App::registerTextureUiActions() {
         "Replaces existing UVs (undoable). Runs in the background; big meshes can take a minute or more.",
         "uv_auto");
     add("texture.new", "New Texture", kPath,
-        [this] { runCommand("texture_create", {{"size", std::to_string(kSizes[std::clamp(textureSizeChoice_, 0, 3)])}}); },
+        [this] { runCommand("texture_create", {{"size", std::to_string(kSizes[std::clamp(textureSizeChoice_, 0, kLastSize)])}}); },
         nullptr, [this] { return doc_.mesh.hasUvs(); },
         "Give the Part a texture of the chosen size to paint into (white). Needs UVs: Auto UV makes them. "
         "Replaces an existing texture (undoable).",
@@ -143,6 +184,13 @@ void App::registerTextureUiActions() {
         [this] { return doc_.mesh.hasUvs() && doc_.mesh.hasColors(); },
         "Bake the vertex paint (all paint layers) into the active texture layer. Makes a 2K texture if there is none.",
         "texture_from_vertexpaint");
+    add("texture.ignore_vertex_color", "Ignore vertex colour", kPath,
+        [this] { runCommand("texture_ignore_vertex_color", {{"ignore", !doc_.mesh.texture->ignoreVertexColor}}); },
+        [this] { return hasTexture(doc_.mesh) && doc_.mesh.texture->ignoreVertexColor; }, textured,
+        "Leave the Part's vertex colours out while it has a texture. They multiply the texture's colour otherwise, so a "
+        "texture baked from the vertex paint (Vertex Paint > Texture) looks twice as dark with the vertex paint still on. "
+        "Off: as before. Saved in the project.",
+        "texture_ignore_vertex_color");
     add("texture.to_vertexpaint", "Texture > Vertex Paint", kPath, [this] { runCommand("vertexpaint_from_texture"); }, nullptr,
         textured,
         "Copy the texture into the vertex paint of every vertex (detail finer than the mesh is lost).",
@@ -182,7 +230,16 @@ void App::startNewTexture() {
         textureAfterAutoUv_ = autoUv_ != nullptr; // pollAutoUv makes the texture when the UVs are in
         return;
     }
-    runCommand("texture_create", {{"size", std::to_string(kSizes[std::clamp(textureSizeChoice_, 0, 3)])}});
+    runCommand("texture_create", {{"size", std::to_string(kSizes[std::clamp(textureSizeChoice_, 0, kLastSize)])}});
+}
+
+void App::decimateCopyForAutoUv() {
+    autoUvTooDetailed_ = {};
+    runCommand("part_duplicate");
+    if (!lastCommandOk_) return;
+    runCommand("decimate", {{"triangles", double(kCopyTriangles)}}); // (a number: text reads as the minimum)
+    if (lastCommandOk_)
+        status_ = "Made a decimated copy: run Auto UV on it, then bake the original's detail onto it";
 }
 
 CommandResult App::startAutoUvCommand(const Args& a) {
@@ -192,33 +249,38 @@ CommandResult App::startAutoUvCommand(const Args& a) {
     const int res = a.contains("resolution") ? int(argNumber(a, "resolution", kDefaultTextureSize))
                     : doc_.mesh.texture       ? std::max(doc_.mesh.texture->width, doc_.mesh.texture->height)
                                               : kDefaultTextureSize;
-    startAutoUv(res, argBool(a, "keep_texture", true), true);
+    startAutoUv(res, argBool(a, "keep_texture", true), true, argNumber(a, "time_limit", autoUvTimeLimit));
     return {true, "Auto UV: unwrapping " + std::to_string(doc_.mesh.triangleCount()) + " triangles in the background"};
 }
 
-void App::startAutoUv(int resolution, bool keepTexture, bool command) {
+void App::startAutoUv(int resolution, bool keepTexture, bool command, double timeLimit) {
     if (autoUv_ || doc_.mesh.triangleCount() == 0) return;
     commandResult_.reset();
+    autoUvTooDetailed_ = {};
     auto job = std::make_unique<AutoUvJob>();
     job->keepTexture = keepTexture;
     job->command = command;
     job->progress = std::make_shared<std::atomic<float>>(0.0f);
+    job->stage = std::make_shared<std::atomic<AutoUvStage>>(AutoUvStage::Reading);
+    job->started = std::chrono::steady_clock::now();
     job->cancel = std::make_shared<std::atomic<bool>>(false);
     job->result = std::make_shared<AutoUvResult>();
     job->error = std::make_shared<std::string>();
     job->part = doc_.activePartInfo().id;
     job->triangles = doc_.mesh.triangleCount();
+    job->hadUvs = doc_.mesh.hasUvs();
     const int res = resolution > 0       ? resolution
                     : doc_.mesh.texture ? std::max(doc_.mesh.texture->width, doc_.mesh.texture->height)
-                                        : kSizes[std::clamp(textureSizeChoice_, 0, 3)];
+                                        : kSizes[std::clamp(textureSizeChoice_, 0, kLastSize)];
     std::promise<bool> promise;
     job->done = promise.get_future();
-    std::thread([promise = std::move(promise), positions = doc_.mesh.positions, triangles = doc_.mesh.triangles, res,
-                 progress = job->progress, cancel = job->cancel, result = job->result, error = job->error]() mutable {
+    std::thread([promise = std::move(promise), positions = doc_.mesh.positions, triangles = doc_.mesh.triangles, mates = autoUvQuadMates(doc_.mesh), res,
+                 progress = job->progress, stage = job->stage, cancel = job->cancel, result = job->result, error = job->error,
+                 timeLimit]() mutable {
         const bool ok = computeAutoUv(positions, triangles, res, *result, *error, [&](float f) {
             progress->store(f);
             return !cancel->load();
-        });
+        }, mates, timeLimit, stage.get());
         promise.set_value(ok);
     }).detach();
     autoUv_ = std::move(job);
@@ -231,15 +293,47 @@ void App::pollAutoUv() {
         std::lock_guard lock(g_fileMutex);
         files.swap(g_files);
     }
-    for (const auto& [kind, path] : files)
+    for (const auto& [kind, path] : files) {
+        if (kind == kExportTexture && hasTexture(doc_.mesh) && !g_exportJob &&
+            std::max(doc_.mesh.texture->width, doc_.mesh.texture->height) >= kBackgroundExportSide) {
+            auto job = std::make_unique<ExportJob>();
+            job->path = path;
+            std::promise<bool> promise;
+            job->done = promise.get_future();
+            std::thread([promise = std::move(promise), snapshot = doc_.mesh.texture, path, progress = job->progress,
+                         cancel = job->cancel, error = job->error]() mutable {
+                const bool ok = saveTexturePng(*snapshot, path, *error, [&](float f) {
+                    progress->store(f);
+                    return !cancel->load();
+                });
+                snapshot.reset();
+                promise.set_value(ok);
+                wakeMainLoop();
+            }).detach();
+            g_exportJob = std::move(job);
+            status_ = "Exporting the texture...";
+            continue;
+        }
         runCommand(kind == kExportTexture ? "texture_export" : "texture_import", {{"path", path}});
+    }
+    if (g_exportJob) {
+        if (g_exportJob->done.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            status_ = "Exporting the texture: " + std::to_string(int(g_exportJob->progress->load() * 100.0f)) + "%";
+        } else {
+            const std::unique_ptr<ExportJob> job = std::move(g_exportJob);
+            const bool ok = job->done.get();
+            status_ = ok ? "Saved the texture to " + job->path
+                         : *job->error == "Cancelled" ? std::string("Texture export cancelled") : "Texture export failed: " + *job->error;
+        }
+    }
 
     if (!autoUv_) return;
-    // Cancel: xatlas only looks at it between its stages (the charts stage is most of the time), so the job is
-    // dropped now; the detached worker owns copies of what it reads and its result goes nowhere.
+    // Cancel: the job is dropped now; the detached worker sees it at its next tick and stops (it owns copies of what it
+    // reads, and its result goes nowhere).
     const bool cancelled = autoUv_->cancel->load();
     if (!cancelled && autoUv_->done.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
-        status_ = "Auto UV: " + std::to_string(int(autoUv_->progress->load() * 100.0f)) + "%";
+        status_ = std::string("Auto UV: ") + autoUvStageName(autoUv_->stage->load()) + " " +
+                  std::to_string(int(autoUv_->progress->load() * 100.0f)) + "%, " + elapsedText(autoUv_->started);
         return;
     }
     if (jobWaitsForStroke()) return; // (the result lands when the stroke ends)
@@ -260,6 +354,7 @@ void App::pollAutoUv() {
         return;
     }
     if (!job->done.get()) {
+        if (job->result->timedOut) autoUvTooDetailed_ = {job->part, job->triangles, job->hadUvs};
         finish(false, *job->error);
         return;
     }
@@ -285,7 +380,7 @@ void App::pollAutoUv() {
         return;
     }
     if (makeTexture && !hasTexture(doc_.mesh)) {
-        runCommand("texture_create", {{"size", std::to_string(kSizes[std::clamp(textureSizeChoice_, 0, 3)])}});
+        runCommand("texture_create", {{"size", std::to_string(kSizes[std::clamp(textureSizeChoice_, 0, kLastSize)])}});
         if (hasTexture(doc_.mesh)) status_ = islands + ", new " + std::to_string(doc_.mesh.texture->width / 1024) +
                                              "K texture: paint goes into it";
         return;
@@ -300,7 +395,9 @@ void App::drawTextureMapContents() {
 
     // Status line: UVs, texture size, where paint goes.
     if (autoUv_) {
-        ImGui::ProgressBar(autoUv_->progress->load(), ImVec2(half, 0), tr("Unwrapping..."));
+        // (the stage and the running time move even while a long stage's percent sits)
+        ImGui::TextWrapped("%s  %s", stageText(autoUv_->stage->load()), elapsedText(autoUv_->started).c_str());
+        ImGui::ProgressBar(autoUv_->progress->load(), ImVec2(half, 0));
         ui::HelpText("Auto UV", nullptr, "Unwrapping the Part in the background; you can keep working.", kPath);
         ImGui::SameLine();
         if (ImGui::Button(tr("Cancel##autouv"), ImVec2(-1, 0))) autoUv_->cancel->store(true);
@@ -314,37 +411,86 @@ void App::drawTextureMapContents() {
                             int(t.layers.size()) + 1);
     }
 
+    // (decimated, remeshed, undone to another mesh or unwrapped some other way: the hint is over)
+    if (const auto& t = autoUvTooDetailed_; t.part != 0 && t.part == doc_.activePartInfo().id &&
+                                            (t.triangles != m.triangleCount() || t.hadUvs != m.hasUvs()))
+        autoUvTooDetailed_ = {};
+    if (!autoUv_ && autoUvTooDetailed_.part != 0 && autoUvTooDetailed_.part == doc_.activePartInfo().id) {
+        ImGui::TextWrapped("%s", tr("Auto UV stopped: this mesh is too detailed for it at this size. Nothing was lost, the mesh and its UVs are as before. Next: decimate a copy, unwrap that, and bake the detail onto it."));
+        if (m.triangleCount() > kCopyTriangles) {
+            if (ImGui::Button(tr("Decimate a copy"), ImVec2(-1, 0))) decimateCopyForAutoUv();
+            ui::DelayedTooltip("Duplicates this Part and reduces the copy to 150,000 triangles. The original stays.");
+        }
+        if (ImGui::Button(tr("Run without time limit"), ImVec2(-1, 0))) startAutoUv(0, true, false, 0.0);
+    }
+
     ui::ActionButton(*this, "texture.auto_uv", ImVec2(half, 0));
     ImGui::SameLine();
     ui::ActionButton(*this, "texture.show_uvs", ImVec2(-1, 0));
     ui::ActionButton(*this, "ui.uv_editor", ImVec2(-1, 0), ui::Look::IconLabel);
 
     ImGui::SetNextItemWidth(half);
-    ImGui::Combo("##texsize", &textureSizeChoice_, kSizeLabels, 4);
+    const int sizeLayers = doc_.mesh.texture ? int(doc_.mesh.texture->layers.size()) : 0;
+    ui::TextureSizeCombo(
+        "##texsize", &textureSizeChoice_, [sizeLayers](int size) { return textureSizeProblem(size, sizeLayers); },
+        ui::kTextureSizeCount, [sizeLayers](int size) { return textureSizeNote(size, sizeLayers); });
     ui::HelpText("Texture size", nullptr,
                  "Size of a new texture: 1K, 2K (the default), 4K or 8K texels square. Bigger holds finer paint and uses "
                  "more memory (8K: 256 MB per layer).",
                  kPath);
     ImGui::SameLine();
     ui::ActionButton(*this, "texture.new", ImVec2(-1, 0));
+    {
+        ImGui::PushTextWrapPos(0.0f);
+        // What the chosen big size is for and costs, on screen while it is chosen.
+        if (const std::string note = textureSizeNote(kSizes[std::clamp(textureSizeChoice_, 0, kLastSize)], sizeLayers); !note.empty())
+            ImGui::TextDisabled("%s", note.c_str());
+        // Once a 16K stroke has been slow: what helps, for as long as the Part carries that texture.
+        if (slowTextureHint_ && hasTexture(m) && std::max(m.texture->width, m.texture->height) >= kLargeTextureSize)
+            ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.35f, 1.0f), "%s", textureSlowHint().c_str());
+        ImGui::PopTextWrapPos();
+    }
 
+    if (hasTexture(m) && renderer_.textureRejected(doc_.meshKey(doc_.activePart))) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.35f, 1.0f), "%s",
+                           tr("This graphics chip rejected drawing the texture on the model. Painting still goes into the texture "
+                              "(see it in the UV view or export it). Help > Copy log to clipboard shows what failed."));
+        ImGui::PopTextWrapPos();
+    } else if (hasTexture(m) && renderer_.textureNotShown(doc_.meshKey(doc_.activePart))) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.35f, 1.0f), "%s",
+                           tr("This graphics chip cannot show the texture on a model this dense. Painting still goes into the texture "
+                              "(see it in the UV view or export it); lower the triangle count to see it on the model."));
+        ImGui::PopTextWrapPos();
+    }
     if (hasTexture(m)) {
         ImGui::AlignTextToFramePadding();
         ImGui::TextDisabled("%s", tr("Paint into"));
         ImGui::SameLine();
+        ImGui::PushID("paint_into_texture"); // (the panels share a tray: one ID scope each)
         ui::Segmented(*this, {"draw.paint_vertex", "draw.paint_texture"});
+        ImGui::PopID();
     }
     ui::ActionButton(*this, "texture.from_vertexpaint", ImVec2(half, 0));
     ImGui::SameLine();
     ui::ActionButton(*this, "texture.to_vertexpaint", ImVec2(-1, 0));
+    if (hasTexture(m) && m.hasColors()) ui::ActionButton(*this, "texture.ignore_vertex_color", ImVec2(-1, 0));
     ui::ActionButton(*this, "texture.import", ImVec2(half, 0));
     ImGui::SameLine();
-    ui::ActionButton(*this, "texture.export", ImVec2(-1, 0));
+    if (g_exportJob) {
+        ImGui::ProgressBar(g_exportJob->progress->load(), ImVec2(half * 0.5f, 0));
+        ImGui::SameLine();
+        if (ImGui::Button(tr("Cancel##texexport"), ImVec2(-1, 0))) g_exportJob->cancel->store(true);
+    } else {
+        ui::ActionButton(*this, "texture.export", ImVec2(-1, 0));
+    }
     ui::ActionButton(*this, "texture.delete", ImVec2(half, 0));
     if (hasTexture(m)) {
         ImGui::SameLine();
         ImGui::Checkbox(tr("Show texture"), &renderSettings_.showTexture);
         ui::HelpAction(*this, "view.texture");
+        perTriangleNote();
     }
 
     // UV view: the texture (or a dark square) with the UV layout over it, v = 0 at the bottom.

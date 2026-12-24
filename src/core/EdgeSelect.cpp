@@ -6,6 +6,7 @@
 
 #include "core/Commands.h"
 #include "core/Document.h"
+#include "core/EdgeLoopInsert.h"
 #include "core/Mesh.h"
 #include "core/Multires.h"
 #include "core/ThreadPool.h"
@@ -286,6 +287,52 @@ std::vector<uint32_t> edgeSelectedVertices(const EdgeSelection& sel) {
     return out;
 }
 
+std::vector<EdgeChain> edgeChains(const EdgeTopology& topo, const std::vector<uint8_t>& selected) {
+    const size_t edges = std::min(selected.size(), topo.edgeCount());
+    const size_t verts = topo.vertexOffsets.empty() ? 0 : topo.vertexOffsets.size() - 1;
+    auto picked = [&](uint32_t e) { return e < edges && selected[e]; };
+    auto degree = [&](uint32_t v) {
+        int n = 0;
+        for (uint32_t i = topo.vertexOffsets[v]; i < topo.vertexOffsets[v + 1]; ++i) n += picked(topo.vertexEdges[i]);
+        return n;
+    };
+    std::vector<uint8_t> used(edges, 0);
+    // The selected edge at v not walked yet (kNoEdge: none).
+    auto nextEdge = [&](uint32_t v) {
+        for (uint32_t i = topo.vertexOffsets[v]; i < topo.vertexOffsets[v + 1]; ++i)
+            if (const uint32_t e = topo.vertexEdges[i]; picked(e) && !used[e]) return e;
+        return kNoEdge;
+    };
+    // From v along edge e, on through vertices with exactly two selected edges.
+    auto walk = [&](uint32_t v, uint32_t e) {
+        EdgeChain c;
+        c.vertices.push_back(v);
+        while (e != kNoEdge) {
+            used[e] = 1;
+            v = otherEnd(topo, e, v);
+            if (v == c.vertices.front()) { // back where it started: a loop
+                c.closed = true;
+                break;
+            }
+            c.vertices.push_back(v);
+            e = degree(v) == 2 ? nextEdge(v) : kNoEdge;
+        }
+        return c;
+    };
+    std::vector<EdgeChain> out;
+    // Open chains first, from their ends and branch points; what is left is closed loops.
+    for (uint32_t v = 0; v < verts; ++v) {
+        if (degree(v) == 2) continue;
+        for (uint32_t e = nextEdge(v); e != kNoEdge; e = nextEdge(v)) out.push_back(walk(v, e));
+    }
+    for (uint32_t e = 0; e < edges; ++e)
+        if (picked(e) && !used[e]) out.push_back(walk(topo.ends[e].x, e));
+    std::stable_sort(out.begin(), out.end(), [](const EdgeChain& a, const EdgeChain& b) {
+        return a.vertices.size() + a.closed > b.vertices.size() + b.closed;
+    });
+    return out;
+}
+
 std::string edgeSelectionText(const EdgeSelection& sel) {
     const size_t total = sel.topo ? sel.topo->edgeCount() : 0;
     return count(sel.count, "edge") + " selected of " + std::to_string(total);
@@ -329,13 +376,14 @@ size_t edgeCreasedCount(const Mesh& m, const EdgeTopology& topo) {
 void registerEdgeCommands(CommandRegistry& reg) {
     reg.add({"edge_select",
              "Select edges of the active Part's base level (what edge creases are set on). op: edge (edge `edge`, or the "
-             "edge between vertices `a` and `b`), loop (the edge loop through that edge), angle (edges sharper than "
+             "edge between vertices `a` and `b`), loop (the edge loop through that edge), ring (the ring of edges across the quads "
+             "an edge loop inserted there would cross), angle (edges sharper than "
              "`degrees`, default 30; `within`: only among those selected now), open (the open border edges), grow, "
-             "shrink, all, none, invert, info. edge / loop / open replace the selection unless `add` or `remove`.",
-             {{"op", T::String, "edge, loop, angle, open, grow, shrink, all, none, invert or info", true},
-              {"edge", T::Number, "edge / loop: an edge index (edge_select op=info counts them)", false},
-              {"a", T::Number, "edge / loop: one end vertex", false},
-              {"b", T::Number, "edge / loop: the other end vertex", false},
+             "shrink, all, none, invert, info. edge / loop / ring / open replace the selection unless `add` or `remove`.",
+             {{"op", T::String, "edge, loop, ring, angle, open, grow, shrink, all, none, invert or info", true},
+              {"edge", T::Number, "edge / loop / ring: an edge index (edge_select op=info counts them)", false},
+              {"a", T::Number, "edge / loop / ring: one end vertex", false},
+              {"b", T::Number, "edge / loop / ring: the other end vertex", false},
               {"degrees", T::Number, "angle: the least angle between the faces on either side (default 30)", false},
               {"within", T::Bool, "angle: only among the edges selected now (default false)", false},
               {"add", T::Bool, "edge / loop / open: add to the selection", false},
@@ -365,13 +413,18 @@ void registerEdgeCommands(CommandRegistry& reg) {
                      if (!add && !remove) edgeSelectAll(sel, false);
                      for (uint32_t e : edges) sel.set(e, !remove);
                  };
-                 if (op == "edge" || op == "loop") {
+                 if (op == "edge" || op == "loop" || op == "ring") {
                      const uint32_t e = edgeArg();
                      if (e == kNoEdge) return {false, "No such edge (give edge=N, or a=V b=W for two vertices an edge joins)"};
-                     const std::vector<uint32_t> edges = op == "loop" ? edgeLoop(m, topo, e) : std::vector<uint32_t>{e};
+                     std::vector<uint32_t> edges{e};
+                     if (op == "loop") edges = edgeLoop(m, topo, e);
+                     else if (op == "ring") edges = edgeRing(m, topo, e).edges;
+                     if (edges.empty()) return {false, "No edge ring through this edge (it cannot be split)"};
                      apply(edges);
-                     return {true, (op == "loop" ? "Edge loop of " + count(edges.size(), "edge") + ": " : std::string()) +
-                                       edgeSelectionText(sel)};
+                     const std::string head = op == "loop"   ? "Edge loop of " + count(edges.size(), "edge") + ": "
+                                              : op == "ring" ? "Edge ring of " + count(edges.size(), "edge") + ": "
+                                                             : std::string();
+                     return {true, head + edgeSelectionText(sel)};
                  }
                  if (op == "angle") {
                      const float deg = float(std::clamp(argNumber(a, "degrees", 30.0), 0.0, 180.0));
@@ -390,7 +443,7 @@ void registerEdgeCommands(CommandRegistry& reg) {
                  else if (op == "all") edgeSelectAll(sel, true);
                  else if (op == "none") edgeSelectAll(sel, false);
                  else if (op == "invert") edgeSelectInvert(sel);
-                 else if (op != "info") return {false, "op must be edge, loop, angle, open, grow, shrink, all, none, invert or info"};
+                 else if (op != "info") return {false, "op must be edge, loop, ring, angle, open, grow, shrink, all, none, invert or info"};
                  return {true, edgeSelectionText(sel)};
              }});
     reg.add({"edge_crease",

@@ -1,0 +1,54 @@
+# The Paint brush's Blend mode (Draw palette, kept per brush): over mid grey a yellow stroke in Multiply leaves the green as it was
+# (0.5 x 1), Normal and Screen lighten it, Erase goes back to white; and each brush keeps its own mode.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+run paint_fill color=0.5,0.5,0.5
+run set_color color=ffff00
+action draw.paint
+expect_value paint_mode == 1
+brush_size 150
+expect_value paint_blend == 0
+remember paint_mean_g grey_g
+
+# The Draw palette's Blend list picks the mode (the same command the scripts use).
+click "Draw##palette.draw"
+click "##paintblend"
+click "Screen"
+expect_value paint_blend == 2
+shot draw-palette-blend
+click "##paintblend"
+click "Normal"
+expect_value paint_blend == 0
+
+run brush_paint_blend mode=multiply
+expect_value paint_blend == 1
+stroke 0.3 0.5 0.7 0.5
+expect_value paint_mean_g < $grey_g+1.5
+expect_value paint_mean_g > $grey_g-1.5
+shot blend-multiply
+key ctrl+z
+
+run brush_paint_blend mode=normal
+stroke 0.3 0.5 0.7 0.5
+remember paint_mean_g normal_g
+expect_value paint_mean_g > $grey_g+3
+key ctrl+z
+
+run brush_paint_blend mode=screen
+stroke 0.3 0.5 0.7 0.5
+expect_value paint_mean_g > $grey_g+3
+shot blend-screen
+key ctrl+z
+
+run brush_paint_blend mode=erase
+stroke 0.3 0.5 0.7 0.5
+expect_value paint_mean_g > $grey_g+3
+shot blend-erase
+key ctrl+z
+
+# A brush keeps its own: Multiply on this brush, Clay (not used yet) starts on Normal, the first comes back as Multiply.
+run brush_paint_blend mode=multiply
+action brush.clay
+expect_value paint_blend == 0
+action brush.standard
+expect_value paint_blend == 1

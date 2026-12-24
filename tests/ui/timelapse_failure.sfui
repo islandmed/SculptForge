@@ -1,0 +1,53 @@
+# Exporting a timelapse when ffmpeg isn't installed (0.12.12 / 0.13: "ffmpeg stopped", or no message at all; #off-topic
+# 12-17: a member stuck 3 h on "set SCULPTFORGE_FFMPEG"): a dialog with the steps for this computer stays until closed:
+# the install command with Copy command, Pick ffmpeg for a copy they already have (an unzipped download), Check again.
+# A file that isn't ffmpeg is refused in words; picking ffmpeg starts the export at once with the settings chosen.
+# The path is the user's: the film button on the timeline strip, Export. A good pick (checked, remembered, used before
+# SCULPTFORGE_FFMPEG) is tests/test_video_encoder.cpp's video_encoder_picked_ffmpeg_* (a real program on every system).
+env SCULPTFORGE_FFMPEG /no/such/folder/ffmpeg
+# Windows, macOS: the system's encoder makes the video with no ffmpeg at all; this test is about ffmpeg missing.
+env SF_VIDEO_ENCODER ffmpeg
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+stroke 0.35 0.40 0.60 0.45
+stroke 0.40 0.55 0.62 0.60
+expect_value timeline_steps == 2
+click "##timelapse"
+wait 0.3
+expect_text Length
+click "Export"
+wait 0.5
+expect_status "needs ffmpeg"
+expect_value timelapse_ffmpeg_dialog == 1
+expect_text "It isn't on this computer yet"
+expect "Copy command##timelapse.ff_copy"
+expect "Pick ffmpeg...##timelapse.ff_pick"
+expect "Check again##timelapse.ff_check"
+click "Copy command##timelapse.ff_copy"
+wait 0.2
+expect_text "Copied."
+shot timelapse-needs-ffmpeg
+
+# Check again with nothing there: says so, stays open.
+click "Check again##timelapse.ff_check"
+wait 0.2
+expect_text "still not found"
+expect_value timelapse_ffmpeg_dialog == 1
+
+# A file that isn't ffmpeg: refused in words, the dialog stays.
+dialog_answer timelapse_failure.sfui
+click "Pick ffmpeg...##timelapse.ff_pick"
+wait 0.5
+expect_value timelapse_ffmpeg_dialog == 1
+expect_text "timelapse_failure.sfui"
+shot timelapse-ffmpeg-refused
+
+# Close goes back to sculpting; Export brings the dialog back.
+click "Close##timelapse.ff_close"
+wait 0.3
+expect_value timelapse_ffmpeg_dialog == 0
+click "##timelapse"
+wait 0.3
+click "Export"
+wait 0.5
+expect_value timelapse_ffmpeg_dialog == 1

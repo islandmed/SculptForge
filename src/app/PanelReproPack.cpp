@@ -10,6 +10,7 @@
 #include "app/I18n.h"
 #include "app/NativeDialog.h"
 #include "core/HardwareProfile.h"
+#include "core/LitSphere.h"
 #include "core/ReproPack.h"
 #include "core/StudioProfile.h"
 
@@ -109,6 +110,10 @@ void App::openReproPack() {
     for (const auto* list : {&packs_.alphas, &packs_.materials, &packs_.keymaps, &packs_.pieMenus})
         for (const PackContentItem& i : *list) in.names.push_back(i.name), in.names.push_back(i.packName);
     for (const Macro& m : macros_.list) in.names.push_back(m.name);
+    for (const BrushSet& set : brushSets()) in.names.push_back(set.name);
+    for (const LightingPreset& l : uiPrefs_.lightingPresets) in.names.push_back(l.name);
+    for (int i = builtinLitSphereCount(); isCustomLitSphere(i); ++i)
+        if (const CustomLitSphere* c = customLitSphere(i)) in.names.push_back(c->name), in.names.push_back(c->group);
     for (const char* env : {"USER", "USERNAME", "LOGNAME", "HOSTNAME", "COMPUTERNAME"})
         if (const char* v = std::getenv(env); v && *v) in.names.push_back(v);
     in.doc = &doc_;

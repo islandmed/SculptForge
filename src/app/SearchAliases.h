@@ -26,7 +26,8 @@ inline constexpr SearchAlias kSearchAliases[] = {
     {"Dynamic Topology", "adaptive detail, tessellation", false},
     {"Face Group", "groups, regions", false},
     {"face group", "groups, regions", false},
-    {"Cut", "clip, trim, slice, boolean", false},
+    {"Cut", "clip, trim, slice", false},
+    {"Make Boolean Mesh", "boolean, union, subtract, difference, intersect, combine, csg, kitbash, hard surface", false},
     {"Clip", "trim, slice, flatten", true},
     {"Part", "folders, objects, meshes", false},
     {"Add Level", "subdivide, subdivision, multires, levels", false},
@@ -38,12 +39,16 @@ inline constexpr SearchAlias kSearchAliases[] = {
     {"Library", "assets, browser", false},
     {"Forge Sphere", "armature, skeleton, base mesh", false},
     {"Lit Sphere", "sphere material, shader, material capture, material image", false},
+    {"Alpha", "stamp, brush tip, pattern", false},
     {"Fill Holes", "fill holes, cap, watertight", false},
     {"Snapshot", "checkpoint, backup", false},
     {"Steady Stroke", "stabilizer, smoothing", false},
     {"Falloff", "softness, hardness", false},
     {"Bake", "normal map, displacement map", false},
     {"Gizmo", "manipulator, transform handle", false},
+    {"Back to my layout", "2027 preview, classic", false}, // (the names 2027 had before its release)
+    {"Tools", "tool shelf", true},
+    {"Bar", "stroke dock", true},
 };
 
 namespace aliases {

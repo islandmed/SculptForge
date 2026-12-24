@@ -4,6 +4,9 @@
 run forgesphere_new radius=1
 run part_visibility index=0 visible=false
 wait 0.3
+# (the Tool panel is long: wheel it to the header first, as the click's own scroll runs out of time on a tall panel)
+wheel_item "Forge Spheres##tool.forgespheres" 0 -40
+wait 0.3
 click "Forge Spheres##tool.forgespheres"
 expect "Forge Spheres/Draw"
 

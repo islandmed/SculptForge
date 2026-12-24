@@ -38,6 +38,8 @@ namespace sf {
 namespace {
 
 constexpr const char* kPath = "Preferences > Performance";
+// The memory guard's quiet time after the app starts and after the first run's measuring (seconds).
+constexpr double kGuardSettleSeconds = 20.0;
 
 void dimWrapped(const std::string& text) {
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
@@ -137,6 +139,13 @@ void App::updateTierMemoryGuard() {
     const double now = double(SDL_GetTicksNS()) * 1e-9;
     if (now < hw.nextMemoryCheck) return;
     hw.nextMemoryCheck = now + 1.0;
+    // The first run measures this computer (Calibrator: big buffers, every thread busy), and a driver gives video memory
+    // back a moment after: a blank scene on a fresh install said "Memory is tight" from its own measuring. The guard
+    // waits for the measuring and a few seconds after it; real pressure afterwards still steps the tier down.
+    if (hw.calibrator || hw.memoryGuard.holdUntil < -1e8) {
+        hw.memoryGuard.hold(now, kGuardSettleSeconds); // (and the first seconds of any start: shaders and buffers are loading)
+        return;
+    }
     const uint64_t freeMB = uint64_t(availableMemoryBytes() >> 20);
     const uint64_t gpuFreeMB = hw.profile.hardware.gpuKind == GpuKind::Discrete ? queryFreeVideoMemoryMB(hw.profile.hardware.vramSource) : 0;
     const HwTier chosen = hw.tier.chosenHwTier;
@@ -309,23 +318,15 @@ void App::drawTierCard() {
     HwProfileUi& hw = *hwProfile_;
     const HardwareProfile& p = hw.profile;
     const float s = uiScale_;
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    // Bottom right, over the canvas; it takes no focus and nothing waits for it.
-    const float w = 400.0f * s;
-    // (Inside the 3D view when there is one, so it never covers the trays and shelves.)
-    const CanvasRect& cv = shell_.canvas;
-    const ImVec2 corner = cv.w > 0.0f && cv.h > 0.0f ? ImVec2(cv.x + cv.w - 16.0f * s, cv.y + cv.h - 16.0f * s)
-                                                     : ImVec2(vp->WorkPos.x + vp->WorkSize.x - 24.0f * s, vp->WorkPos.y + vp->WorkSize.y - 48.0f * s);
-    ImGui::SetNextWindowPos(corner, ImGuiCond_Always, ImVec2(1.0f, 1.0f));
-    ImGui::SetNextWindowSize(ImVec2(w, 0.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.0f * s, 16.0f * s));
+    // A note along the bottom of the 3D view like the others (FirstLoad.h: one at a time, inside the safe area); it takes no focus.
+    // A phone's window (phoneCards): the list of what is turned on is left to Preferences > Performance, so the card keeps its X
+    // and Got it inside the screen (360 x 780: the card was taller than the window).
+    const bool phone = phoneCards();
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, phone ? ImVec2(12.0f * s, 12.0f * s) : ImVec2(18.0f * s, 16.0f * s));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f * s);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
     ImGui::PushStyleColor(ImGuiCol_Border, theme::accent);
-    const bool open = ImGui::Begin("##tiercard", nullptr,
-                                   ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                                       ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
-                                       ImGuiWindowFlags_NoNav);
+    const bool open = beginNote("##tiercard", FirstLoadNote::TierCard, 400.0f, ImGuiWindowFlags_NoDecoration, nullptr, -1.0f);
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(3);
     if (open) {
@@ -343,14 +344,25 @@ void App::drawTierCard() {
         ImGui::SameLine();
         if (fontBold_) ImGui::PushFont(fontBold_);
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(tr("Tuned for your machine"));
+        // The close, top right: puts it away like Got it. (The title wraps short of it: a phone held upright.)
+        const float cb = ui::TouchHit(ImGui::GetFrameHeight()); // (a finger: 44 px)
+        ImGui::PushTextWrapPos(ImGui::GetWindowContentRegionMax().x - cb - 6.0f * s);
+        ImGui::TextWrapped("%s", tr("Tuned for your machine"));
+        ImGui::PopTextWrapPos();
         if (fontBold_) ImGui::PopFont();
-        // The close, top right: puts it away like Got it.
-        const float cb = ImGui::GetFrameHeight();
         ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - cb);
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-        const bool closed = ui::GlyphButton("##tiercard.close", ICON_LC_X, ImVec2(cb, cb));
+        bool closed;
+        if (ui::TouchLayout()) { // (fingers: the drawn X, 24 px across at 150 %)
+            closed = ImGui::Button("##tiercard.close", ImVec2(cb, cb));
+            const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            ui::DrawCloseGlyph(ImGui::GetWindowDrawList(), ImVec2((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f), ui::CloseGlyphHalf(0.0f, s),
+                               ImGui::GetColorU32(ImGuiCol_Text), std::max(1.5f, 1.2f * s));
+        } else {
+            closed = ui::GlyphButton("##tiercard.close", ICON_LC_X, ImVec2(cb, cb));
+        }
         ImGui::PopStyleColor();
+        ui::NoteDismiss("##tiercard.close");
         hw.tierCardClose = {ImGui::GetItemRectMin().x, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y};
         ui::HelpText("Close", "Esc", "Put this card away. It doesn't come back on this computer; the tier is in Preferences > Performance.");
         ImGui::TextWrapped("%s", ("Your machine: " + p.detected.machine + ".").c_str());
@@ -359,13 +371,18 @@ void App::drawTierCard() {
         if (fontBold_) ImGui::PopFont();
         ImGui::LogText("Your machine: %s. Tier: %s", p.detected.machine.c_str(), hwTierDisplayName(hw.tier.hwTier));
         ImGui::Spacing();
-        ImGui::TextDisabled("%s", tr("Turned on:"));
-        for (const std::string& line : tierTurnsOn(hw.tier.hwTier, hw.tier.budgets)) bullet(line);
-        ImGui::Spacing();
+        if (!phone && !ui::TouchLayout()) { // (fingers: the list is in Preferences > Performance, so the card stays short and clear of the middle of the view)
+            ImGui::TextDisabled("%s", tr("Turned on:"));
+            for (const std::string& line : tierTurnsOn(hw.tier.hwTier, hw.tier.budgets)) bullet(line);
+            ImGui::Spacing();
+        }
         ImGui::TextDisabled("%s", tr("Change it any time in"));
-        ImGui::SameLine(0.0f, 4.0f * s);
+        const float linkW = ImGui::CalcTextSize(tr("Preferences > Performance")).x;
+        if (!phone && ImGui::GetItemRectMax().x + 4.0f * s + linkW <= ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x)
+            ImGui::SameLine(0.0f, 4.0f * s); // (else on its own line: a narrow screen)
         ImGui::PushStyleColor(ImGuiCol_Text, theme::accent);
-        if (ImGui::Selectable(tr("Preferences > Performance"), false, 0, ImGui::CalcTextSize(tr("Preferences > Performance"))))
+        if (ImGui::Selectable(tr("Preferences > Performance"), false, 0,
+                              phone ? ImVec2(0.0f, ui::TouchHit(0.0f)) : ImGui::CalcTextSize(tr("Preferences > Performance"))))
             openPerformancePrefs();
         ImGui::PopStyleColor();
         ImGui::Spacing();
@@ -374,7 +391,7 @@ void App::drawTierCard() {
         ImGui::PushStyleColor(ImGuiCol_Button, theme::accent);
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::accentHover);
         ImGui::PushStyleColor(ImGuiCol_Text, theme::textOnAccent);
-        const bool gotIt = ImGui::Button(tr("Got it"), ImVec2(bw, 0.0f));
+        const bool gotIt = ui::DismissButton(tr("Got it"), ImVec2(bw, 0.0f));
         ImGui::PopStyleColor(3);
         hw.tierCardGotIt = {ImGui::GetItemRectMin().x, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y};
         if (gotIt || closed) {
@@ -384,6 +401,14 @@ void App::drawTierCard() {
         }
     }
     ImGui::End();
+}
+
+// A modal card over the app (the membership card, What's New) is the one box that answers; the tier card waits under it
+// instead of sitting on top, unable to take a press (Android, ebarranco: Got it did nothing until the card below closed).
+// (A members-only store build's closed gate covers it too: the card waits, hidden, until the gate opens. Its own tap
+// handling runs after the gate's input check, so under the gate it could be seen but never put away: Pixel 10, 12-05.)
+bool App::tierCardCovered() const {
+    return supportCardOpen() || whatsNewOpen() || storeGateBlocking() || !noteTurn(FirstLoadNote::TierCard); // (not its turn: FirstLoad.h)
 }
 
 void App::dismissTierCard() {
@@ -410,7 +435,7 @@ void App::tierCardFromDisk() {
 // on Linux). The press here is ImGui's only (no stroke under the card); the release on the same button puts the
 // card away. Esc and Enter do too, while no text field or pop-up has the keys.
 bool App::tierCardEvent(const SDL_Event& e) {
-    if (!hwProfile_ || !hwProfile_->tierCard || hwProfile_->calibrator) return false;
+    if (!hwProfile_ || !hwProfile_->tierCard || hwProfile_->calibrator || tierCardCovered()) return false;
     if (options_.benchmark || !options_.benchmarkScript.empty() || !options_.demo.empty()) return false; // (not shown)
     HwProfileUi& hw = *hwProfile_;
     const ImGuiIO& io = ImGui::GetIO();
@@ -444,7 +469,7 @@ bool App::tierCardEvent(const SDL_Event& e) {
         const SDL_Keycode k = e.key.key;
         if (e.key.repeat || (k != SDLK_ESCAPE && k != SDLK_RETURN && k != SDLK_KP_ENTER)) return false;
         if (e.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_SHIFT | SDL_KMOD_GUI)) return false;
-        if (io.WantTextInput || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) return false;
+        if (ui::TextFieldFocused() || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) return false;
         if (drag_ != Drag::None) return false; // (Esc cancels a stroke or a drag first)
         dismissTierCard();
         return true;

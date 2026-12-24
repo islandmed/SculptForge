@@ -2,13 +2,34 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/BrushAlpha.h"
 
+#include "core/AlphaCatalog.h"
+#include "core/BakeImage.h"
+#include "core/BigImageFormats.h"
+#include "core/MemoryGuard.h"
 #include "core/Commands.h"
+#include "core/CreatureSkin.h"
 #include "core/Sculpt.h"
+#include "core/ThreadPool.h"
+
+#include "tinyexr.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cmath>
+#include <chrono>
+#include <condition_variable>
+#include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <future>
+#include <iterator>
+#include <memory>
+#include <mutex>
+#include <new>
+#include <thread>
+#include <unordered_map>
+#include <utility>
 
 namespace sf {
 
@@ -436,11 +457,398 @@ const Generated kGenerated[] = {
              return std::clamp(seam * (level + grain) - 0.3f * nail * seam, 0.0f, 1.0f) * squareEdge(u, v);
          });
      }},
+    // Procedural stand-ins for scanned boards (the alpha pool, core/AlphaOptions.h, takes real scans from a folder).
+    {"Procedural Wood Straight", "Made in code, not a scan: fine straight grain lines with pores, for planed boards.",
+     [] {
+         return generate("Procedural Wood Straight", [](float u, float v) {
+             const float warp = (fbm(u * 1.2f + 3.0f, v * 0.35f, 141, 3) - 0.5f) * 0.35f;
+             const float ring = 0.5f + 0.5f * std::sin((u * 11.0f + warp) * kPi);
+             const float late = std::pow(ring, 3.0f);                       // thin hard late-wood lines
+             const float pores = fbm(u * 14.0f, v * 1.6f + 7.0f, 143, 2);   // long, thin pores along the grain
+             const float fine = std::pow(std::max(pores - 0.48f, 0.0f) * 3.0f, 1.5f);
+             return std::clamp(0.25f + 0.55f * late - 0.45f * fine, 0.0f, 1.0f) * squareEdge(u, v);
+         });
+     }},
+    {"Procedural Wood Cathedral", "Made in code, not a scan: nested pointed arches of flat-sawn grain, for boards and veneers.",
+     [] {
+         return generate("Procedural Wood Cathedral", [](float u, float v) {
+             const float wob = (fbm(u * 2.0f + 5.0f, v * 1.0f, 145, 3) - 0.5f) * 0.25f;
+             const float d = std::abs(u) * 1.6f + (1.0f - (v * 0.5f + 0.5f)) * 0.55f * (1.0f - std::abs(u)) + wob; // arches opening downward
+             const float rings = 0.5f + 0.5f * std::cos(d * 9.0f * kPi * 0.5f);
+             const float late = std::pow(rings, 2.2f);
+             const float fibre = fbm(u * 18.0f, v * 2.0f + 11.0f, 147, 2);
+             return std::clamp(0.2f + 0.65f * late + 0.15f * fibre, 0.0f, 1.0f) * squareEdge(u, v);
+         });
+     }},
+    {"Procedural Wood Weathered", "Made in code, not a scan: sun-bleached board with raised grain, worn pits and a few checks.",
+     [] {
+         return generate("Procedural Wood Weathered", [](float u, float v) {
+             const float warp = (fbm(u * 1.4f + 2.0f, v * 0.4f, 149, 3) - 0.5f) * 0.6f;
+             const float line = std::pow(1.0f - std::abs(std::sin((u * 7.0f + warp) * kPi)), 3.0f);
+             const float wear = fbm(u * 4.0f, v * 2.5f + 3.0f, 151, 3);
+             const float pit = smooth01((fbm(u * 22.0f, v * 22.0f, 153, 2) - 0.62f) / 0.12f);
+             const float check = (1.0f - smooth01(std::abs(u - 0.35f - 0.1f * std::sin(v * 5.0f)) / 0.015f)) * smooth01((0.7f - std::abs(v)) / 0.2f);
+             return std::clamp(line * (0.4f + 0.8f * wear) + 0.15f * wear - 0.35f * pit - 0.5f * check, 0.0f, 1.0f) * squareEdge(u, v);
+         });
+     }},
+    {"Stitch Strip", "A seam with slanted stitches that repeats edge to edge along its length: for Roll, so one alpha after another reads as one unbroken seam.",
+     [] {
+         return generate("Stitch Strip", [](float u, float v) {
+             // Four stitches a tile (a period of 0.5 divides the stamp's 2), none cut by the tile's ends: the pattern is the same
+             // at the top and at the bottom edge, and fades only across (u), so tiles laid end to end have no join.
+             const float pitch = 0.5f;
+             const float cy = (std::floor(v / pitch) + 0.5f) * pitch;
+             const float seam = 0.3f * (1.0f - smooth01(std::abs(u) / 0.045f)); // the sewn-together line
+             const float d = segmentDistance(u, v, -0.34f, cy - 0.1f, 0.34f, cy + 0.1f);
+             const float stitch = 1.0f - smooth01(d / 0.06f);
+             return std::max(seam, stitch) * smooth01((1.0f - std::abs(u)) / 0.3f);
+         });
+     }},
 };
+
+// Creature Skin (core/CreatureSkin.h): rows in parallel, then stretched to 0..1 between the 0.05% and 99.95% levels
+// (each generator shapes its relief; this sets the range, so a few stray pixels can't flatten the rest).
+// `ownThreads`: rows on threads of its own instead of the shared pool (a prefetch in the background must not take
+// the pool from a stroke, which would then run on one thread).
+BrushAlpha makeCreature(const CreatureAlpha& c, int n, int ownThreads = 0) {
+    BrushAlpha a;
+    a.name = c.name;
+    a.width = a.height = n;
+    a.values.resize(size_t(n) * size_t(n));
+    auto rows = [&](size_t y0, size_t y1, size_t step) {
+        for (size_t y = y0; y < y1; y += step)
+            for (int x = 0; x < n; ++x)
+                a.values[y * size_t(n) + size_t(x)] = c.height((float(x) + 0.5f) / float(n), (float(y) + 0.5f) / float(n));
+    };
+    if (ownThreads > 0) {
+        std::vector<std::thread> workers;
+        for (int t = 0; t < ownThreads; ++t) workers.emplace_back([&rows, t, ownThreads, n] { rows(size_t(t), size_t(n), size_t(ownThreads)); });
+        for (std::thread& w : workers) w.join();
+    } else {
+        poolFor(size_t(n), [&](size_t y0, size_t y1) { rows(y0, y1, 1); }, 8);
+    }
+    const auto [mn, mx] = std::minmax_element(a.values.begin(), a.values.end());
+    const float lo0 = *mn, span0 = std::max(*mx - *mn, 1e-6f);
+    constexpr int kBins = 4096;
+    std::vector<size_t> hist(kBins, 0);
+    for (float v : a.values) ++hist[size_t(std::min(int((v - lo0) / span0 * float(kBins)), kBins - 1))];
+    const size_t cut = a.values.size() / 2000;
+    int b0 = 0, b1 = kBins - 1;
+    for (size_t sum = 0; b0 < kBins - 1 && (sum += hist[size_t(b0)]) <= cut;) ++b0;
+    for (size_t sum = 0; b1 > b0 && (sum += hist[size_t(b1)]) <= cut;) --b1;
+    const float lo = lo0 + span0 * float(b0) / float(kBins), hi = lo0 + span0 * float(b1 + 1) / float(kBins);
+    for (float& v : a.values) v = std::clamp((v - lo) / std::max(hi - lo, 1e-6f), 0.0f, 1.0f);
+    return a;
+}
+
+// The families the classic built-ins sit in, beside the catalogue's (by lookupKey).
+const char* classicFamily(const std::string& key) {
+    static const std::pair<const char*, const char*> kFamilies[] = {
+        {"round", "Basics"}, {"square", "Basics"}, {"noise", "Noise"}, {"pores", "Skin"}, {"wrinkles", "Skin"},
+        {"skinfolds", "Skin"}, {"scales", "Scales"}, {"stitches", "Fabric & Leather"}, {"fabricweave", "Fabric & Leather"},
+        {"knit", "Fabric & Leather"}, {"leathergrain", "Fabric & Leather"}, {"rivets", "Hard Surface"},
+        {"bolt", "Hard Surface"}, {"hexplates", "Hard Surface"}, {"dotgrid", "Hard Surface"}, {"stitchstrip", "Roll Tiles"}};
+    for (const auto& [k, family] : kFamilies)
+        if (key == k) return family;
+    return "Nature";
+}
+
+int creatureCount() {
+    size_t n = 0;
+    creatureAlphas(n);
+    return int(n);
+}
+
+// Every built-in by name, once: Round, Square, Noise, the classic patterns, the Creature Skin set, the catalogue
+// (libraryNames()' order). The lists ask every frame for each name's help and family, so nothing is built there.
+const std::vector<BrushAlpha::Info>& infoTable() {
+    static const std::vector<BrushAlpha::Info> table = [] {
+        std::vector<BrushAlpha::Info> v;
+        auto add = [&v](const char* name, const char* help, const char* family) {
+            v.push_back({name, lower(name), help, family, lower(family), BrushAlpha::searchWords(name)});
+        };
+        add("Round", "The plain round falloff (no alpha).", "Basics");
+        add("Square", "A square stamp with soft edges.", "Basics");
+        add("Noise", "A noisy stamp for rough, organic texture.", "Noise");
+        for (const Generated& g : kGenerated) add(g.name, g.help, classicFamily(lookupKey(g.name)));
+        size_t n = 0;
+        const CreatureAlpha* creature = creatureAlphas(n);
+        for (size_t i = 0; i < n; ++i) add(creature[i].name, creature[i].help, "Creature Skin");
+        for (const CatalogAlpha& c : alphaCatalog()) add(c.name, c.help, c.family);
+        return v;
+    }();
+    return table;
+}
+
+// A name's place in infoTable(), by lookupKey; -1 for any other name.
+int infoIndex(const std::string& key) {
+    static const std::unordered_map<std::string, int> places = [] {
+        std::unordered_map<std::string, int> m;
+        const auto& all = infoTable();
+        for (size_t i = 0; i < all.size(); ++i) m.emplace(lookupKey(all[i].name), int(i));
+        return m;
+    }();
+    const auto it = places.find(key);
+    return it == places.end() ? -1 : it->second;
+}
+
+// The "large" built-ins, made only when a brush needs one: the Creature Skin set, then the catalogue
+// (core/AlphaCatalog.h). One index runs over both; -1 for any other name.
+int largeIndex(const std::string& key) {
+    const int first = int(infoTable().size() - alphaCatalog().size()) - creatureCount();
+    const int i = infoIndex(key);
+    return i < first ? -1 : i - first;
+}
+
+// A catalogue alpha at n x n; `threads` 0: on the shared pool, else on that many threads of its own.
+BrushAlpha makeCatalog(const CatalogAlpha& c, int n, int threads) {
+    BrushAlpha a;
+    a.name = c.name;
+    a.width = a.height = n;
+    a.values.resize(size_t(n) * size_t(n));
+    if (threads == 1) {
+        renderAlphaRows(c, n, 0, n, a.values.data());
+    } else if (threads > 1) {
+        std::vector<std::thread> workers;
+        for (int t = 0; t < threads; ++t)
+            workers.emplace_back([&, t] {
+                for (int y = t * 8; y < n; y += threads * 8) renderAlphaRows(c, n, y, std::min(y + 8, n), a.values.data());
+            });
+        for (std::thread& w : workers) w.join();
+    } else {
+        poolFor(size_t(n), [&](size_t y0, size_t y1) { renderAlphaRows(c, n, int(y0), int(y1), a.values.data()); }, 8);
+    }
+    stretchAlpha(c, a.values);
+    return a;
+}
+
+BrushAlpha makeLarge(int i, int n, int threads) {
+    const int creatures = creatureCount();
+    if (i < creatures) {
+        size_t count = 0;
+        return makeCreature(creatureAlphas(count)[i], n, threads > 1 ? threads : 0);
+    }
+    return makeCatalog(alphaCatalog()[size_t(i - creatures)], n, threads);
+}
+int largeFullSize(int i) { return i < creatureCount() ? kCreatureSize : kCatalogSize; }
+
+std::atomic<bool> gDeferLarge{false};
+std::atomic<int> gFailNextMake{-1}; // tests: the next make throws after this many ms
+
+// The full-size ones, each made once while it is kept: every Creature Skin alpha stays, the catalogue's (4 MB each)
+// only the most recently used kCatalogKept.
+constexpr int kCatalogKept = 16;
+struct LargeStore {
+    std::mutex mutex;
+    std::condition_variable made;
+    struct Slot {
+        std::shared_ptr<const BrushAlpha> alpha;
+        bool making = false;
+        bool failed = false; // the last make threw: not started again by itself
+        uint64_t used = 0;
+    };
+    std::vector<Slot> slots = std::vector<Slot>(size_t(creatureCount()) + alphaCatalog().size());
+    uint64_t clock = 0;
+    bool unsaid = false; // a make failed that the app hasn't told of yet
+
+    bool failed(int i) {
+        std::lock_guard lock(mutex);
+        return slots[size_t(i)].failed;
+    }
+    // Null when it isn't made (nothing is started). `busy`: it is being made right now.
+    std::shared_ptr<const BrushAlpha> ready(int i, bool* busy = nullptr) {
+        std::lock_guard lock(mutex);
+        Slot& s = slots[size_t(i)];
+        if (busy) *busy = s.making;
+        if (s.alpha) s.used = ++clock;
+        return s.alpha;
+    }
+    // Makes it (on `threads` threads, 0: the shared pool), or waits for the thread that is.
+    std::shared_ptr<const BrushAlpha> get(int i, int threads = 0) {
+        std::unique_lock lock(mutex);
+        Slot& s = slots[size_t(i)];
+        made.wait(lock, [&] { return !s.making; });
+        if (!s.alpha) {
+            s.making = true;
+            lock.unlock();
+            std::shared_ptr<const BrushAlpha> alpha;
+            try {
+                if (const int delay = gFailNextMake.exchange(-1); delay >= 0) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(delay));
+                    throw std::bad_alloc();
+                }
+                alpha = std::make_shared<const BrushAlpha>(makeLarge(i, largeFullSize(i), threads));
+            } catch (...) { // (out of memory: the slot is free again, or every later get() would wait for ever)
+                lock.lock();
+                s.making = false;
+                if (!s.failed) s.failed = unsaid = true;
+                made.notify_all();
+                throw;
+            }
+            lock.lock();
+            s.failed = false;
+            s.alpha = std::move(alpha);
+            s.making = false;
+            made.notify_all();
+        }
+        s.used = ++clock;
+        std::shared_ptr<const BrushAlpha> out = s.alpha;
+        const size_t first = size_t(creatureCount());
+        for (;;) {
+            size_t kept = 0, oldest = 0;
+            for (size_t k = first; k < slots.size(); ++k)
+                if (slots[k].alpha && !slots[k].making) {
+                    ++kept;
+                    if (!oldest || slots[k].used < slots[oldest].used) oldest = k;
+                }
+            if (kept <= size_t(kCatalogKept)) break;
+            slots[oldest].alpha.reset(); // (whoever still holds it keeps it alive)
+        }
+        return out;
+    }
+};
+LargeStore& largeStore() {
+    static LargeStore store;
+    return store;
+}
+
+// Background makes, joined at exit before the store goes (made after it, so destroyed first).
+struct Prefetches {
+    std::mutex mutex;
+    std::vector<std::pair<int, std::future<void>>> running;
+    void start(int i, bool hint) {
+        std::lock_guard lock(mutex);
+        std::erase_if(running, [](const auto& r) { return r.second.wait_for(std::chrono::seconds(0)) == std::future_status::ready; });
+        if (std::any_of(running.begin(), running.end(), [&](const auto& r) { return r.first == i; })) return;
+        if (hint && running.size() >= 2) return; // a pointer sweeping over the tiles must not start them all
+        const int threads = std::max(2, int(std::thread::hardware_concurrency()) / 2);
+        running.emplace_back(i, std::async(std::launch::async, [i, threads] {
+            try {
+                largeStore().get(i, threads);
+            } catch (const std::exception&) {
+            } // (the store remembers it)
+        }));
+    }
+};
+Prefetches& prefetches() {
+    largeStore();
+    static Prefetches p;
+    return p;
+}
+
+// The pickers' small copy of a catalogue alpha, made once each (64 KB, all kept). Thread-safe.
+const BrushAlpha& catalogPreview(int catalog) {
+    static std::mutex mutex;
+    static std::vector<std::unique_ptr<const BrushAlpha>> made(alphaCatalog().size());
+    {
+        std::lock_guard lock(mutex);
+        if (made[size_t(catalog)]) return *made[size_t(catalog)];
+    }
+    auto alpha = std::make_unique<const BrushAlpha>(makeCatalog(alphaCatalog()[size_t(catalog)], kCatalogPreview, 1));
+    std::lock_guard lock(mutex);
+    if (!made[size_t(catalog)]) made[size_t(catalog)] = std::move(alpha);
+    return *made[size_t(catalog)];
+}
+
+// Grey (luminance x alpha) planes from a file, at full precision: 16-bit PNG and OpenEXR (half or float, any
+// compression tinyexr reads) without an 8-bit step; other formats through Image. False with `error` when unreadable.
+bool loadGrey(const std::string& path, int& w, int& h, std::vector<float>& grey, std::string& error) {
+    std::ifstream f(std::filesystem::path(std::u8string(path.begin(), path.end())), std::ios::binary);
+    if (!f) {
+        error = "Cannot open " + path;
+        return false;
+    }
+    const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    auto lum = [](float r, float g, float b) { return 0.2126f * r + 0.7152f * g + 0.0722f * b; };
+    if (bytes.size() >= 4 && IsEXRFromMemory(bytes.data(), bytes.size()) == TINYEXR_SUCCESS) {
+        EXRVersion version;
+        EXRHeader header;
+        InitEXRHeader(&header);
+        bool hasAlpha = false, single = false;
+        // The header first: its size is checked before LoadEXRFromMemory allocates anything for the pixels.
+        const bool parsed = ParseEXRVersionFromMemory(&version, bytes.data(), bytes.size()) == TINYEXR_SUCCESS &&
+                            ParseEXRHeaderFromMemory(&header, &version, bytes.data(), bytes.size(), nullptr) == TINYEXR_SUCCESS;
+        int64_t hw = 0, hh = 0;
+        if (parsed) {
+            single = header.num_channels == 1;
+            for (int c = 0; c < header.num_channels; ++c) hasAlpha |= std::string(header.channels[c].name) == "A";
+            hw = int64_t(header.data_window.max_x) - header.data_window.min_x + 1;
+            hh = int64_t(header.data_window.max_y) - header.data_window.min_y + 1;
+        }
+        FreeEXRHeader(&header); // (safe after InitEXRHeader, parsed or not)
+        if (!parsed) {
+            error = "Can't read the EXR header";
+            return false;
+        }
+        if (hw <= 0 || hh <= 0 || hw > 16384 || hh > 16384) {
+            error = "The EXR is empty or too large (" + std::to_string(hw) + " x " + std::to_string(hh) + "; up to 16384 a side)";
+            return false;
+        }
+        float* rgba = nullptr;
+        const char* err = nullptr;
+        if (LoadEXRFromMemory(&rgba, &w, &h, bytes.data(), bytes.size(), &err) != TINYEXR_SUCCESS) {
+            error = std::string("Can't read the EXR: ") + (err ? err : "unknown error");
+            if (err) FreeEXRErrorMessage(err);
+            return false;
+        }
+        if (w <= 0 || h <= 0 || size_t(w) * size_t(h) > size_t(16384) * 16384) {
+            std::free(rgba);
+            error = "The EXR is empty or too large";
+            return false;
+        }
+        grey.resize(size_t(w) * size_t(h));
+        std::vector<float> alpha(grey.size(), 1.0f);
+        for (size_t i = 0; i < grey.size(); ++i) {
+            const float* p = &rgba[i * 4];
+            if (hasAlpha && !single) alpha[i] = std::isfinite(p[3]) ? std::clamp(p[3], 0.0f, 1.0f) : 0.0f; // (one channel fills all four)
+            grey[i] = single ? p[0] : lum(p[0], p[1], p[2]);
+            if (!std::isfinite(grey[i])) grey[i] = 0.0f, alpha[i] = 0.0f;
+        }
+        std::free(rgba);
+        // A height map in its own units (negative, or above 1): its lowest to 0 and highest to 1, over the pixels that
+        // show; then alpha, so transparent pixels are no effect whatever the range (not the lowest value stretched).
+        float lo = 0.0f, hi = 0.0f;
+        bool any = false;
+        for (size_t i = 0; i < grey.size(); ++i)
+            if (alpha[i] > 0.0f) lo = any ? std::min(lo, grey[i]) : grey[i], hi = any ? std::max(hi, grey[i]) : grey[i], any = true;
+        const bool stretch = any && (lo < 0.0f || hi > 1.0f);
+        const float span = std::max(hi - lo, 1e-12f);
+        for (size_t i = 0; i < grey.size(); ++i) {
+            const float v = stretch ? (grey[i] - lo) / span : grey[i];
+            grey[i] = std::clamp(v, 0.0f, 1.0f) * alpha[i];
+        }
+        return true;
+    }
+    if (bytes.size() >= 8 && bytes[0] == 0x89 && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G') {
+        std::vector<uint16_t> px;
+        int channels = 0;
+        if (!decodePng16(bytes.data(), bytes.size(), w, h, channels, px, error, 4)) return false;
+        grey.resize(size_t(w) * size_t(h));
+        for (size_t i = 0; i < grey.size(); ++i) {
+            const uint16_t* p = &px[i * 4];
+            grey[i] = lum(p[0], p[1], p[2]) / 65535.0f * (float(p[3]) / 65535.0f);
+        }
+        return true;
+    }
+    Image img;
+    if (!Image::decode(bytes.data(), bytes.size(), img, error)) return false;
+    w = img.width;
+    h = img.height;
+    grey.resize(size_t(w) * size_t(h));
+    for (size_t i = 0; i < grey.size(); ++i) {
+        const uint8_t* p = &img.rgba[i * 4];
+        grey[i] = lum(p[0], p[1], p[2]) / 255.0f * (float(p[3]) / 255.0f);
+    }
+    return true;
+}
 
 } // namespace
 
-float BrushAlpha::sample(float u, float v) const {
+float BrushAlpha::footprintOf(size_t count, float reach) {
+    return count ? std::sqrt(3.14159265f * reach * reach / float(count)) : 0.0f;
+}
+
+float BrushAlpha::sample(float u, float v, float footprint) const {
     if (u < -1.0f || u > 1.0f || v < -1.0f || v > 1.0f) return 0.0f;
     if (tiled()) { // each tile shows the whole alpha: its own -1..1 square
         auto wrap = [](float t, int n) {
@@ -450,8 +858,26 @@ float BrushAlpha::sample(float u, float v) const {
         };
         u = wrap(u, tileX);
         v = wrap(v, tileY);
+        footprint *= float(std::max(tileX, tileY)); // (the stamp is that many times smaller on the stamp)
     }
     if (empty()) return brushFalloff(std::sqrt(u * u + v * v), 1.0f);
+    if (full && footprint > 0.0f) {
+        // Texels the points lie apart: the full image up to one, then the level (2^n texels a side) that has the detail finer
+        // than the spacing averaged out; past the stored levels, the downscaled copy below.
+        const float texels = footprint * 0.5f * float(full->width());
+        const TiledChannel* level = nullptr;
+        if (texels <= 1.0f) level = full.get();
+        else {
+            const int n = int(std::ceil(std::log2(texels)));
+            if (n == 0) level = full.get();
+            else if (size_t(n) <= mips.size()) level = mips[size_t(n) - 1].get();
+        }
+        if (level) {
+            const float f = level->sample(u * 0.5f + 0.5f, 0.5f - v * 0.5f) * fullScale + fullBias;
+            const float c = std::clamp(f, 0.0f, 1.0f);
+            return inverted ? 1.0f - c : c;
+        }
+    }
     // Bilinear lookup; pixel centres span the -1..1 square.
     const float px = std::clamp((u * 0.5f + 0.5f) * float(width) - 0.5f, 0.0f, float(width - 1));
     const float py = std::clamp((0.5f - v * 0.5f) * float(height) - 0.5f, 0.0f, float(height - 1));
@@ -464,10 +890,10 @@ float BrushAlpha::sample(float u, float v) const {
     return a + (b - a) * ty;
 }
 
-float BrushAlpha::stamp(float u, float v, float focal) const {
+float BrushAlpha::stamp(float u, float v, float focal, float footprint) const {
     const float d = std::sqrt(u * u + v * v);
     if (empty() && !tiled()) return d < 1.0f ? brushFalloff(d, 1.0f, focal) : 0.0f;
-    const float a = sample(u, v);
+    const float a = sample(u, v, footprint);
     return a > 0.0f ? a * alphaFalloff(d, 1.0f, focal) : 0.0f;
 }
 
@@ -478,6 +904,10 @@ BrushAlpha BrushAlpha::square() {
     return generate("Square", [](float u, float v) {
         return smooth01((1.0f - std::max(std::abs(u), std::abs(v))) / 0.2f);
     });
+}
+
+BrushAlpha BrushAlpha::band() {
+    return generate("Band", [](float u, float) { return smooth01((1.0f - std::abs(u)) / 0.2f); });
 }
 
 BrushAlpha BrushAlpha::noise(uint32_t seed) {
@@ -496,28 +926,113 @@ const std::vector<BrushAlpha>& BrushAlpha::builtins() {
         std::vector<BrushAlpha> v{round(), square(), noise()};
         v.front().name = "Round";
         for (const Generated& g : kGenerated) v.push_back(g.make());
+        size_t n = 0;
+        const CreatureAlpha* creature = creatureAlphas(n);
+        for (size_t i = 0; i < n; ++i) v.push_back(makeCreature(creature[i], kCreaturePreview)); // (tiles only)
         return v;
     }();
     return all;
 }
 
+const std::vector<BrushAlpha::Info>& BrushAlpha::library() { return infoTable(); }
+
 std::string BrushAlpha::builtinHelp(const std::string& name) {
     const std::string key = lookupKey(name);
-    if (key == "round" || key == "none" || key.empty()) return "The plain round falloff (no alpha).";
-    if (key == "square") return "A square stamp with soft edges.";
-    if (key == "noise") return "A noisy stamp for rough, organic texture.";
-    for (const Generated& g : kGenerated)
-        if (lookupKey(g.name) == key) return g.help;
-    return {};
+    if (key == "none" || key.empty()) return library().front().help;
+    const int i = infoIndex(key);
+    return i < 0 ? std::string() : library()[size_t(i)].help;
 }
 
-std::string BrushAlpha::builtinNames() {
-    std::string out;
-    for (const BrushAlpha& a : builtins()) out += (out.empty() ? "" : ", ") + lower(a.name);
-    return out;
+const std::vector<std::string>& BrushAlpha::libraryNames() {
+    static const std::vector<std::string> names = [] {
+        std::vector<std::string> v;
+        for (const Info& i : library()) v.push_back(i.name);
+        return v;
+    }();
+    return names;
 }
 
-bool BrushAlpha::builtin(const std::string& name, BrushAlpha& out) {
+const std::vector<std::string>& BrushAlpha::libraryFamilies() {
+    static const std::vector<std::string> families = [] {
+        std::vector<std::string> v;
+        for (const char* f : alphaFamilies()) v.push_back(f);
+        v.push_back("Creature Skin");
+        return v;
+    }();
+    return families;
+}
+
+std::string BrushAlpha::familyOf(const std::string& name) {
+    const std::string key = lookupKey(name);
+    if (key == "none" || key.empty()) return library().front().family;
+    const int i = infoIndex(key);
+    return i < 0 ? std::string() : library()[size_t(i)].family;
+}
+
+bool BrushAlpha::isLarge(const std::string& name) { return largeIndex(lookupKey(name)) >= 0; }
+
+void BrushAlpha::prefetch(const std::string& name) {
+    const int i = largeIndex(lookupKey(name));
+    if (i >= 0 && !largeStore().ready(i) && !largeStore().failed(i)) prefetches().start(i, true);
+}
+
+void BrushAlpha::setDeferCreature(bool defer) { gDeferLarge = defer; }
+
+bool BrushAlpha::takeMakeFailure() {
+    std::lock_guard lock(largeStore().mutex);
+    return std::exchange(largeStore().unsaid, false);
+}
+
+void BrushAlpha::failNextMakeForTest(int afterMs) { gFailNextMake = afterMs; }
+
+std::shared_ptr<const BrushAlpha> BrushAlpha::shared(const BrushAlpha& a) {
+    if (!a.path.empty() || a.width < kCatalogSize || a.tiled()) return nullptr;
+    const int i = largeIndex(lookupKey(a.name));
+    if (i < 0) return nullptr;
+    const std::shared_ptr<const BrushAlpha> made = largeStore().ready(i);
+    if (!made || made->values.size() != a.values.size()) return nullptr;
+    for (size_t k = 0; k < 64; ++k) // (a copy of it, not an edited one: a few samples are enough)
+        if (made->values[k * a.values.size() / 64] != a.values[k * a.values.size() / 64]) return nullptr;
+    return made;
+}
+
+bool BrushAlpha::finishCreature(BrushAlpha& a, bool wait) {
+    if (!a.pending) return false;
+    const int i = largeIndex(lookupKey(a.name));
+    if (i < 0) return false;
+    bool busy = false;
+    std::shared_ptr<const BrushAlpha> full = largeStore().ready(i, &busy);
+    if (!full) {
+        if (!wait) {
+            // (dropped again before this brush took it; one that failed waits for the next pick or stroke)
+            if (!busy && !largeStore().failed(i)) prefetches().start(i, false);
+            return false;
+        }
+        try {
+            full = largeStore().get(i);
+        } catch (const std::exception&) {
+            return false; // the tile stays
+        }
+    }
+    a.width = full->width;
+    a.height = full->height;
+    a.values = full->values; // (Tile and the rest stay as they are)
+    a.pending = false;
+    return true;
+}
+
+std::string BrushAlpha::builtinGroup(const std::string& name) {
+    return familyOf(name) == "Creature Skin" ? "Creature Skin" : std::string();
+}
+
+std::string BrushAlpha::builtinName(const std::string& name) {
+    const std::string key = lookupKey(name);
+    if (key == "none" || key.empty()) return "Round";
+    const int i = infoIndex(key);
+    return i < 0 ? std::string() : library()[size_t(i)].name;
+}
+
+bool BrushAlpha::builtinPreview(const std::string& name, BrushAlpha& out) {
     const std::string key = lookupKey(name);
     if (key == "none" || key.empty()) {
         out = round();
@@ -528,7 +1043,43 @@ bool BrushAlpha::builtin(const std::string& name, BrushAlpha& out) {
             out = a;
             return true;
         }
-    return false;
+    const int i = largeIndex(key);
+    if (i < 0) return false;
+    out = catalogPreview(i - creatureCount()); // (a Creature Skin one is in builtins())
+    return true;
+}
+
+std::string BrushAlpha::builtinNames() {
+    std::string out;
+    for (const BrushAlpha& a : builtins()) out += (out.empty() ? "" : ", ") + lower(a.name);
+    out += ", and the library's alphas by name (pores medium, dragon scales, zip teeth...)";
+    return out;
+}
+
+bool BrushAlpha::builtin(const std::string& name, BrushAlpha& out) {
+    const std::string key = lookupKey(name);
+    if (key == "none" || key.empty()) {
+        out = round();
+        return true;
+    }
+    if (const int i = largeIndex(key); i >= 0) {
+        std::shared_ptr<const BrushAlpha> full = largeStore().ready(i);
+        if (!full && gDeferLarge) { // the tile now, the full one soon
+            prefetches().start(i, false);
+            const bool ok = builtinPreview(name, out);
+            out.pending = ok;
+            return ok;
+        }
+        try {
+            out = full ? *full : *largeStore().get(i);
+        } catch (const std::exception&) { // the tile, as when deferred
+            const bool ok = builtinPreview(name, out);
+            out.pending = ok;
+            return ok;
+        }
+        return true;
+    }
+    return builtinPreview(name, out);
 }
 
 bool BrushAlpha::builtinAt(const std::string& name, int size, BrushAlpha& out) {
@@ -540,6 +1091,10 @@ bool BrushAlpha::builtinAt(const std::string& name, int size, BrushAlpha& out) {
             gGenerateSize = kBuiltinSize;
             return true;
         }
+    if (const int i = largeIndex(key); i >= 0) {
+        out = makeLarge(i, std::clamp(size, 8, 4096), 0);
+        return true;
+    }
     return builtin(name, out); // (Round, Square, Noise: as made)
 }
 
@@ -560,27 +1115,156 @@ BrushAlpha BrushAlpha::fromImage(const Image& image, std::string name, bool inve
     return a;
 }
 
+bool BrushAlpha::fromFile(const std::string& path, std::string name, bool invert, BrushAlpha& out, std::string& error,
+                          int maxSide) {
+    int w = 0, h = 0;
+    {
+        int pw = 0, ph = 0, pc = 0;
+        std::string ignore;
+        std::string ext = std::filesystem::path(std::u8string(path.begin(), path.end())).extension().string();
+        for (char& ch : ext) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+        if (probeBigImage(path, pw, ph, pc, ignore)) {
+            if (std::max(pw, ph) > 32768) {
+                error = "The image is too large (" + std::to_string(pw) + " x " + std::to_string(ph) + "; up to 32768 a side)";
+                return false;
+            }
+            if (std::max(pw, ph) > kAlphaFullFrom || ext == ".tif" || ext == ".tiff")
+                return fromBigFile(path, std::move(name), invert, out, error, maxSide);
+        }
+    }
+    std::vector<float> grey;
+    if (!loadGrey(path, w, h, grey, error)) return false;
+    // Box-filtered down to maxSide, in floats (no 8-bit step).
+    const int side = std::max(w, h), cap = std::clamp(maxSide, 8, 8192);
+    const int k = side > cap ? (side + cap - 1) / cap : 1;
+    BrushAlpha a;
+    a.name = std::move(name);
+    a.width = std::max(1, (w + k - 1) / k); // (rounded up: the last, partial box keeps the right and bottom edge)
+    a.height = std::max(1, (h + k - 1) / k);
+    a.values.resize(size_t(a.width) * size_t(a.height));
+    for (int y = 0; y < a.height; ++y)
+        for (int x = 0; x < a.width; ++x) {
+            float sum = 0.0f;
+            int cnt = 0;
+            for (int yy = y * k; yy < std::min(h, (y + 1) * k); ++yy)
+                for (int xx = x * k; xx < std::min(w, (x + 1) * k); ++xx, ++cnt) sum += grey[size_t(yy) * size_t(w) + size_t(xx)];
+            const float l = std::clamp(sum / float(std::max(cnt, 1)), 0.0f, 1.0f);
+            a.values[size_t(y) * size_t(a.width) + size_t(x)] = invert ? 1.0f - l : l;
+        }
+    a.path = path;
+    a.inverted = invert;
+    out = std::move(a);
+    return true;
+}
+
+bool BrushAlpha::fromBigFile(const std::string& path, std::string name, bool invert, BrushAlpha& out, std::string& error,
+                             int maxSide) {
+    std::shared_ptr<TiledChannel> ch = loadHeightChannel(path, error);
+    if (!ch) return false;
+    const int w = ch->width(), h = ch->height();
+    float scale = 1.0f, bias = 0.0f;
+    if (ch->depth() == TiledChannel::Depth::F32) { // a height map in its own units: lowest to 0, highest to 1
+        std::vector<float> lo(size_t(h), 0.0f), hi(size_t(h), 0.0f);
+        std::vector<uint8_t> any(size_t(h), 0);
+        poolFor(size_t(h), [&](size_t b, size_t e) {
+            for (size_t y = b; y < e; ++y)
+                for (int x = 0; x < w; ++x) {
+                    const float t = ch->texel(x, int(y));
+                    if (!std::isfinite(t)) continue;
+                    if (!any[y]) lo[y] = hi[y] = t, any[y] = 1;
+                    else lo[y] = std::min(lo[y], t), hi[y] = std::max(hi[y], t);
+                }
+        }, 16);
+        bool seen = false;
+        float l = 0.0f, u = 0.0f;
+        for (int y = 0; y < h; ++y)
+            if (any[size_t(y)]) l = seen ? std::min(l, lo[size_t(y)]) : lo[size_t(y)], u = seen ? std::max(u, hi[size_t(y)]) : hi[size_t(y)], seen = true;
+        if (seen && (l < 0.0f || u > 1.0f)) scale = 1.0f / std::max(u - l, 1e-12f), bias = -l * scale;
+    }
+    const int side = std::max(w, h), cap = std::clamp(maxSide, 8, 8192);
+    const int k = side > cap ? (side + cap - 1) / cap : 1;
+    BrushAlpha a;
+    a.name = std::move(name);
+    a.width = std::max(1, (w + k - 1) / k);
+    a.height = std::max(1, (h + k - 1) / k);
+    a.values.resize(size_t(a.width) * size_t(a.height));
+    poolFor(size_t(a.height), [&](size_t b, size_t e) {
+        for (size_t y = b; y < e; ++y)
+            for (int x = 0; x < a.width; ++x) {
+                double sum = 0.0;
+                int cnt = 0;
+                for (int yy = int(y) * k; yy < std::min(h, (int(y) + 1) * k); ++yy)
+                    for (int xx = x * k; xx < std::min(w, (x + 1) * k); ++xx, ++cnt) {
+                        const float t = ch->texel(xx, yy);
+                        sum += std::isfinite(t) ? t : 0.0f;
+                    }
+                const float l = std::clamp(float(sum / double(std::max(cnt, 1))) * scale + bias, 0.0f, 1.0f);
+                a.values[y * size_t(a.width) + size_t(x)] = invert ? 1.0f - l : l;
+            }
+    }, 8);
+    // The levels between the full image and the downscaled copy: each texel the mean of 2 x 2 of the one above (same bit depth).
+    {
+        std::shared_ptr<const TiledChannel> above = ch;
+        while (above->width() > BrushAlpha::kAlphaFullFrom) {
+            const int lw = (above->width() + 1) / 2, lh = (above->height() + 1) / 2;
+            if (std::max(lw, lh) <= BrushAlpha::kAlphaFullFrom) break; // (that size is `values`)
+            auto level = std::make_shared<TiledChannel>();
+            std::string ignore;
+            const uint64_t room = TiledChannel::bytesFor(lw, lh, above->depth());
+            const size_t freeBytes = availableMemoryBytes();
+            if (freeBytes && room > freeBytes / 10 * 7) break; // (no room: the levels stop here; the copy below is read instead)
+            if (!level->allocate(lw, lh, above->depth(), room + (room >> 4), ignore)) break;
+            const TiledChannel& src = *above;
+            TiledChannel& dst = *level;
+            poolFor(size_t(lh), [&](size_t b, size_t e) {
+                for (size_t y = b; y < e; ++y)
+                    for (int x = 0; x < lw; ++x) {
+                        const int sx = 2 * x, sy = 2 * int(y);
+                        float sum = 0.0f;
+                        int cnt = 0;
+                        for (int dy = 0; dy < 2 && sy + dy < src.height(); ++dy)
+                            for (int dx = 0; dx < 2 && sx + dx < src.width(); ++dx, ++cnt) {
+                                const float t = src.texel(sx + dx, sy + dy);
+                                sum += std::isfinite(t) ? t : 0.0f;
+                            }
+                        dst.set(x, int(y), sum / float(std::max(cnt, 1)));
+                    }
+            }, 8);
+            a.mips.push_back(level);
+            above = level;
+        }
+    }
+    a.full = std::move(ch);
+    a.fullScale = scale;
+    a.fullBias = bias;
+    a.path = path;
+    a.inverted = invert;
+    out = std::move(a);
+    return true;
+}
+
 void registerBrushCommands(CommandRegistry& registry) {
     using T = ParamSpec::Type;
     registry.add({"brush_set_alpha",
                   "Set the brush alpha (grayscale stamp shaping the falloff of every brush): a built-in "
                   "(round = none, square, noise, pores, cracks, scales, rivets, stitches, fabric weave, bark, rock "
-                  "strata, wrinkles, skin folds, hair strands, dot grid) or a grayscale image file.",
+                  "strata, wrinkles, skin folds, hair strands, dot grid, the Creature Skin set: elephant hide, snake scales, "
+                  "pores fine, nose pores open, skin crosshatch..., any of the library's by name such as dragon scales, "
+                  "denim, hex tiles, zip teeth) or a grayscale image file.",
                   {{"name", T::String, "Built-in alpha: round, square, noise, pores, cracks, scales, rivets, stitches, "
                                        "fabric_weave, bark, rock_strata, wrinkles, skin_folds, hair_strands or dot_grid.", false},
-                   {"path", T::String, "Image file (png, jpg, ...) used as the alpha; overrides name.", false},
+                   {"path", T::String, "Image file (png, jpg, exr, ...; 16-bit PNG and EXR keep their precision) used as the alpha; overrides name.", false},
                    {"invert", T::Bool, "Use the image's negative (white = no effect).", false}},
                   [](Document& doc, const Args& a) -> CommandResult {
                       const std::string path = argString(a, "path");
                       if (!path.empty()) {
-                          Image img;
                           std::string err;
-                          if (!Image::load(path, img, err)) return {false, err};
                           auto stem = std::filesystem::path(std::u8string(path.begin(), path.end())).stem().u8string();
-                          doc.brushAlpha = BrushAlpha::fromImage(img, std::string(stem.begin(), stem.end()),
-                                                                 argBool(a, "invert", false));
-                          doc.brushAlpha.path = path;
-                          doc.brushAlpha.inverted = argBool(a, "invert", false);
+                          BrushAlpha loaded;
+                          if (!BrushAlpha::fromFile(path, std::string(stem.begin(), stem.end()), argBool(a, "invert", false),
+                                                    loaded, err))
+                              return {false, err};
+                          doc.brushAlpha = std::move(loaded);
                           return {true, "Alpha '" + doc.brushAlpha.name + "' (" + std::to_string(doc.brushAlpha.width) +
                                             "x" + std::to_string(doc.brushAlpha.height) + ")"};
                       }

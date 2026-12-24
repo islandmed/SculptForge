@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
 Disallow: /stats/
+Disallow: /creators/p/
 
 Sitemap: https://sculptforge.app/sitemap.xml
+Sitemap: https://sculptforge.app/sitemap-i18n.xml

@@ -3,8 +3,10 @@
 #include "app/Console.h"
 
 #include "app/App.h"
+#include "app/Python.h"
 #include "app/Ui.h"
 #include "core/Script.h"
+#include "core/Utf8Path.h"
 
 #include <IconsLucide.h>
 #include <imgui_internal.h>
@@ -90,7 +92,16 @@ void Console::print(Kind kind, const std::string& text) {
         if (nl == std::string::npos) break;
         start = nl + 1;
     }
-    if (lines_.size() > kMaxLines) lines_.erase(lines_.begin(), lines_.begin() + std::ptrdiff_t(lines_.size() - kMaxLines));
+    if (lines_.size() > kMaxLines) {
+        const int dropped = int(lines_.size() - kMaxLines);
+        lines_.erase(lines_.begin(), lines_.begin() + dropped);
+        if (selA_ >= 0) { // the selection moves up with the rows; gone once it has scrolled out of the log
+            selA_ -= dropped;
+            selB_ -= dropped;
+            if (selA_ < 0 && selB_ < 0) selA_ = selB_ = -1;
+            else { selA_ = std::max(selA_, 0); selB_ = std::max(selB_, 0); }
+        }
+    }
     scrollToBottom_ = true;
 }
 
@@ -142,7 +153,43 @@ void Console::watchStatus(const std::string& status) {
     print(Kind::Status, status);
 }
 
+std::string Console::lineText(const Line& l) {
+    const std::string src = l.source.empty() ? std::string() : "[" + l.source + "] ";
+    switch (l.kind) {
+    case Kind::Command: return src + "> " + l.text;
+    case Kind::Result:
+    case Kind::Status: return "  " + l.text;
+    case Kind::Error: return src + "! " + l.text;
+    case Kind::Info: break;
+    }
+    return l.text;
+}
+
+std::string Console::logText(bool selectionOnly) const {
+    int a = 0, b = int(lines_.size()) - 1;
+    if (selectionOnly) {
+        if (selA_ < 0) return {};
+        a = std::min(selA_, selB_);
+        b = std::max(selA_, selB_);
+    }
+    b = std::min(b, int(lines_.size()) - 1);
+    std::string out;
+    for (int i = a; i <= b; ++i) out += lineText(lines_[size_t(i)]) + "\n";
+    return out;
+}
+
+void Console::copyLog(App& app, bool selectionOnly) {
+    const std::string text = logText(selectionOnly);
+    if (text.empty()) {
+        app.status_ = selectionOnly ? "Nothing selected: click a console line (or drag over several) first" : "The console is empty";
+        return;
+    }
+    SDL_SetClipboardText(text.c_str());
+    app.status_ = selectionOnly ? "Console selection copied" : "Console copied (errors and warnings included)";
+}
+
 void Console::clear() {
+    selA_ = selB_ = -1;
     lines_.clear();
     lastEchoLine_ = 0;
     lastEcho_.clear();
@@ -209,7 +256,38 @@ void Console::printHelp(App& app, const std::string& topic) {
         print(Kind::Info, "  " + p.name + "=<" + typeName(p.type) + ">" + (p.required ? " (required)" : "") + "  " + p.description);
 }
 
+void Console::setPythonMode(App& app, bool on) {
+    if (on == pythonMode_) return;
+    if (pythonMore_) app.python().cancelLine();
+    pythonMore_ = false;
+    pythonMode_ = on;
+    if (on) {
+        print(Kind::Info, "Python: sf is the sculptforge module, doc the open scene. sf.run('remesh', resolution=200) runs a "
+                          "command; each line you enter is one undo step. help(sf) lists the API.");
+        if (!app.python().enabled() || !app.python().allowed())
+            print(Kind::Error, "Python scripts are off: turn them on in Preferences > Scripts");
+    }
+    focusInput();
+}
+
+// One line of Python, as Python's own prompt takes it: a line that opens a block (if, for, def...) waits for the
+// rest, ended by an empty line. Leading spaces are kept (they are the block's indentation).
+void Console::runPythonLine(App& app, const std::string& raw) {
+    std::string line = raw;
+    while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
+    if (!trim(line).empty()) addHistory(line);
+    else historyPos_ = -1;
+    print(Kind::Info, std::string(pythonMore_ ? "... " : ">>> ") + line);
+    session_.push_back("# python: " + line); // (the session script keeps it, as a comment: it isn't a statement)
+    const PythonScripting::Result r = app.python().runLine(line);
+    pythonMore_ = r == PythonScripting::Result::More;
+}
+
 void Console::runLine(App& app, const std::string& raw) {
+    if (pythonMode_) {
+        runPythonLine(app, raw);
+        return;
+    }
     const std::string line = trim(raw);
     addHistory(line);
     if (line.empty()) return;
@@ -257,6 +335,11 @@ void Console::runStatements(App& app, std::vector<ScriptStatement> statements, s
 }
 
 void Console::update(App& app) {
+    if (!startupChecked_) { // Run at start-up scripts (app/Python.h), once the first frame is up; none: nothing loads
+        startupChecked_ = true;
+        app.python().runStartupScripts();
+    }
+    if (app.python_ && app.python_->loaded()) app.python_->drainOutput(); // what a script's threads printed
     if (!resume_ || app.commandRunning()) return;
     Resume r = std::move(*resume_);
     resume_.reset();
@@ -268,6 +351,14 @@ void Console::update(App& app) {
 }
 
 void Console::runFile(App& app, const std::string& path) {
+    {
+        std::string ext = pathToUtf8(fsPath(path).extension());
+        std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+        if (ext == ".py") {
+            app.runPythonFile(path);
+            return;
+        }
+    }
     std::ifstream f(fsPath(path), std::ios::binary);
     if (!f) {
         print(Kind::Error, "Run script   -> Cannot read " + path);
@@ -280,7 +371,7 @@ void Console::runFile(App& app, const std::string& path) {
         print(Kind::Error, "Run script " + path + "   -> " + err);
         return;
     }
-    print(Kind::Info, "Running " + fsPath(path).filename().string() + " (" + std::to_string(statements.size()) + " statements)");
+    print(Kind::Info, "Running " + fileNameUtf8(path) + " (" + std::to_string(statements.size()) + " statements)");
     runStatements(app, std::move(statements), 0, true);
 }
 
@@ -289,7 +380,40 @@ void Console::queueScriptFile(std::string path) {
     pendingFiles_.push_back(std::move(path));
 }
 
+// Tab in Python mode: the name before the cursor (with its dots), from the console's names.
+void Console::completePython(App& app, ImGuiInputTextCallbackData* data) {
+    const std::string text(data->Buf, size_t(data->CursorPos));
+    size_t start = text.size();
+    while (start > 0 && (std::isalnum(static_cast<unsigned char>(text[start - 1])) || text[start - 1] == '_' || text[start - 1] == '.')) --start;
+    const std::string prefix = text.substr(start);
+    if (prefix.empty()) { // Tab at the start of a line indents
+        data->InsertChars(data->CursorPos, "    ");
+        return;
+    }
+    std::vector<std::string> candidates = app.python().complete(prefix);
+    if (candidates.empty()) return;
+    const std::string common = candidates.size() == 1 ? candidates[0] : commonPrefix(candidates);
+    if (common.size() > prefix.size()) {
+        data->DeleteChars(int(start), int(prefix.size()));
+        data->InsertChars(int(start), common.c_str());
+        lastTab_.clear();
+        return;
+    }
+    const std::string now(data->Buf, size_t(data->BufTextLen));
+    if (lastTab_ == now) {
+        for (auto& c : candidates) c = c.substr(c.find_last_of('.') == std::string::npos ? 0 : c.find_last_of('.') + 1);
+        for (const auto& l : columns(candidates)) print(Kind::Info, l);
+        lastTab_.clear();
+    } else {
+        lastTab_ = now;
+    }
+}
+
 void Console::complete(App& app, ImGuiInputTextCallbackData* data) {
+    if (pythonMode_) {
+        if (app.python().loaded()) completePython(app, data);
+        return;
+    }
     const std::string text(data->Buf, size_t(data->CursorPos));
     const size_t stmtStart = text.find_last_of(';') == std::string::npos ? 0 : text.find_last_of(';') + 1;
     const std::string stmt = text.substr(stmtStart);
@@ -421,14 +545,63 @@ void Console::draw(App& app, const CanvasRect& rect) {
     const float textY = origin.y + (headerH - ImGui::GetTextLineHeight()) * 0.5f;
     dl->AddText(ImVec2(origin.x + 10.0f * s, textY), ui::color::accent, ICON_LC_SQUARE_TERMINAL);
     dl->AddText(ImVec2(origin.x + 32.0f * s, textY), ui::color::text, "Console");
-    dl->AddText(ImVec2(origin.x + 32.0f * s + ImGui::CalcTextSize("Console").x + 12.0f * s, textY), ui::color::textDim,
-                "Every command you run appears here as a script line");
+    {
+        // The hint gives way when the header's buttons need the room (a narrow window).
+        const float hintX = origin.x + 32.0f * s + ImGui::CalcTextSize("Console").x + 12.0f * s;
+        const float buttonsW = 8.0f * s + 4 * 22.0f * s + 3 * 2.0f * s + 10.0f * s +
+                               ImGui::CalcTextSize(tr("Commands")).x + ImGui::CalcTextSize("Python").x + 28.0f * s + 8.0f * s +
+                               ImGui::CalcTextSize(tr("Copy all")).x + ImGui::CalcTextSize(tr("Copy selection")).x + 30.0f * s;
+        const char* hint = "Every command you run appears here as a script line";
+        if (hintX + ImGui::CalcTextSize(hint).x + 12.0f * s < origin.x + w - buttonsW) dl->AddText(ImVec2(hintX, textY), ui::color::textDim, hint);
+    }
     {
         const float bs = 22.0f * s, gap = 2.0f * s;
         float x = origin.x + w - 8.0f * s - 4 * bs - 3 * gap;
         const float y = origin.y + (headerH - bs) * 0.5f;
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f * s);
+        float segLeft = x - 10.0f * s;
+        // Commands | Python: what the input line runs.
+        {
+            const char* labels[2] = {tr("Commands"), "Python"};
+            float segW[2];
+            for (int i = 0; i < 2; ++i) segW[i] = ImGui::CalcTextSize(labels[i]).x + 14.0f * s;
+            float sx = x - 10.0f * s - segW[0] - segW[1];
+            segLeft = sx;
+            for (int i = 0; i < 2; ++i) {
+                const bool on = (i == 1) == pythonMode_;
+                ImGui::SetCursorScreenPos(ImVec2(sx, y));
+                ImGui::PushStyleColor(ImGuiCol_Button, on ? ImGui::ColorConvertU32ToFloat4(ui::color::accent) : ImVec4(0, 0, 0, 0));
+                ImGui::PushStyleColor(ImGuiCol_Text, on ? ImVec4(0.07f, 0.07f, 0.08f, 1.0f) : ImGui::ColorConvertU32ToFloat4(ui::color::textDim));
+                if (ImGui::Button((std::string(labels[i]) + "##console_mode" + std::to_string(i)).c_str(), ImVec2(segW[i], bs)))
+                    setPythonMode(app, i == 1);
+                ImGui::PopStyleColor(2);
+                ui::HelpText(i ? "Python" : "Commands", nullptr,
+                             i ? "The input line runs Python: sf is the sculptforge module, doc the open scene. Turn Python "
+                                 "scripts on in Preferences > Scripts. Only run code you trust."
+                               : "The input line runs commands, one per line or separated by ';'.",
+                             "Script");
+                sx += segW[i];
+            }
+        }
+        // Copy all / Copy selection: the log as text (errors and warnings included), to paste into a report.
+        {
+            const char* labels[2] = {tr("Copy all"), tr("Copy selection")};
+            const float bw0 = ImGui::CalcTextSize(labels[0]).x + 14.0f * s, bw1 = ImGui::CalcTextSize(labels[1]).x + 14.0f * s;
+            const float bx = segLeft - 8.0f * s - bw0 - 2.0f * s - bw1;
+            ImGui::SetCursorScreenPos(ImVec2(bx, y));
+            ImGui::BeginDisabled(lines_.empty());
+            if (ImGui::Button((std::string(labels[0]) + "##console_copy_all").c_str(), ImVec2(bw0, bs))) copyLog(app, false);
+            ImGui::EndDisabled();
+            ui::HelpText("Copy all", nullptr, "Copy the whole console log as text: commands, results, errors and warnings.", "Script");
+            ImGui::SameLine(0.0f, 2.0f * s);
+            ImGui::BeginDisabled(!hasSelection());
+            if (ImGui::Button((std::string(labels[1]) + "##console_copy_sel").c_str(), ImVec2(bw1, bs))) copyLog(app, true);
+            ImGui::EndDisabled();
+            ui::HelpText("Copy selection", "Ctrl+C",
+                         "Copy the selected console lines. Click a line or drag over several to select; Shift+click extends.",
+                         "Script");
+        }
         for (const char* id : {"script.run_file", "script.copy_session", "script.clear_console"}) {
             ImGui::SetCursorScreenPos(ImVec2(x, y));
             ui::ActionButton(app, id, ImVec2(bs, bs), ui::Look::Icon);
@@ -438,7 +611,6 @@ void Console::draw(App& app, const CanvasRect& rect) {
         if (ui::GlyphButton("###console_close", ICON_LC_X, ImVec2(bs, bs))) closeRequested_ = true;
         const std::string key = app.actions_.shortcutText("ui.console");
         ui::HelpText("Close the console", key.c_str(), "Hide the console. The log and the session script are kept.", "Script");
-        ui::DelayedTooltip(("Close   " + key).c_str());
         ImGui::PopStyleVar();
         ImGui::PopStyleColor();
     }
@@ -452,11 +624,42 @@ void Console::draw(App& app, const CanvasRect& rect) {
     ImGui::BeginChild("##console_log", ImVec2(w, rect.h - headerH - inputH), ImGuiChildFlags_AlwaysUseWindowPadding,
                       ImGuiWindowFlags_HorizontalScrollbar);
     const bool atBottom = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 2.0f;
+    // Selection: every row is one line of the same height, so the row under the mouse is plain arithmetic.
+    const ImVec2 rowsTop = ImGui::GetCursorScreenPos();
+    const float rowH = ImGui::GetTextLineHeightWithSpacing();
+    const float rowW = std::max(ImGui::GetWindowWidth(), ImGui::GetScrollMaxX() + ImGui::GetWindowWidth());
+    const bool logHot = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
+    if (logHot && !lines_.empty() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        const int row = std::clamp(int(std::floor((ImGui::GetMousePos().y - rowsTop.y) / rowH)), 0, int(lines_.size()) - 1);
+        if (ImGui::GetIO().KeyShift && selA_ >= 0) selB_ = row;
+        else selA_ = selB_ = row;
+        selecting_ = true;
+    }
+    if (selecting_) {
+        if (ImGui::IsMouseDown(ImGuiMouseButton_Left) && !lines_.empty()) {
+            selB_ = std::clamp(int(std::floor((ImGui::GetMousePos().y - rowsTop.y) / rowH)), 0, int(lines_.size()) - 1);
+            const ImVec2 mp = ImGui::GetMousePos(), wp = ImGui::GetWindowPos(); // drag past an edge: the log scrolls
+            if (mp.y < wp.y) ImGui::SetScrollY(ImGui::GetScrollY() - 12.0f * s);
+            else if (mp.y > wp.y + ImGui::GetWindowHeight()) ImGui::SetScrollY(ImGui::GetScrollY() + 12.0f * s);
+        } else {
+            selecting_ = false;
+        }
+    }
+    if (selA_ >= 0 && (selA_ >= int(lines_.size()) || selB_ >= int(lines_.size()))) selA_ = selB_ = -1;
+    if (selA_ >= 0 && logHot && ImGui::IsKeyPressed(ImGuiKey_C) && ImGui::GetIO().KeyCtrl && !ImGui::GetIO().WantTextInput)
+        copyLog(app, true);
+    if (selA_ >= 0 && ImGui::IsKeyPressed(ImGuiKey_Escape) && ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows)) selA_ = selB_ = -1;
+    const int selLo = selA_ < 0 ? 0 : std::min(selA_, selB_), selHi = selA_ < 0 ? -1 : std::max(selA_, selB_);
     ImGuiListClipper clipper;
     clipper.Begin(int(lines_.size()));
     while (clipper.Step()) {
         for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
             const Line& l = lines_[size_t(i)];
+            if (i >= selLo && i <= selHi) {
+                const float y0 = rowsTop.y + float(i) * rowH;
+                ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(rowsTop.x - 6.0f * s, y0), ImVec2(rowsTop.x - 6.0f * s + rowW, y0 + rowH),
+                                                          IM_COL32(0x3a, 0x5a, 0x8c, 0x90));
+            }
             const std::string src = l.source.empty() ? std::string() : "[" + l.source + "] ";
             switch (l.kind) {
             case Kind::Command:
@@ -488,9 +691,11 @@ void Console::draw(App& app, const CanvasRect& rect) {
     const ImVec2 inputPos(origin.x, origin.y + rect.h - inputH);
     dl->AddLine(inputPos, ImVec2(inputPos.x + w, inputPos.y), IM_COL32(0x2a, 0x2a, 0x2e, 0xff));
     const float fy = inputPos.y + (inputH - ImGui::GetFrameHeight()) * 0.5f;
-    dl->AddText(ImVec2(origin.x + 10.0f * s, fy + ImGui::GetStyle().FramePadding.y), ui::color::accent, ">");
-    ImGui::SetCursorScreenPos(ImVec2(origin.x + 22.0f * s, fy));
-    ImGui::SetNextItemWidth(w - 32.0f * s);
+    const char* prompt = !pythonMode_ ? ">" : pythonMore_ ? "..." : ">>>";
+    dl->AddText(ImVec2(origin.x + 10.0f * s, fy + ImGui::GetStyle().FramePadding.y), ui::color::accent, prompt);
+    const float promptW = std::max(12.0f * s, ImGui::CalcTextSize(prompt).x + 6.0f * s);
+    ImGui::SetCursorScreenPos(ImVec2(origin.x + 10.0f * s + promptW, fy));
+    ImGui::SetNextItemWidth(w - 20.0f * s - promptW);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(1, 1, 1, 0.03f));
     ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(1, 1, 1, 0.04f));
@@ -501,7 +706,9 @@ void Console::draw(App& app, const CanvasRect& rect) {
     const ImGuiInputTextFlags inputFlags = ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackCompletion |
                                            ImGuiInputTextFlags_CallbackHistory | ImGuiInputTextFlags_CallbackCharFilter |
                                            ImGuiInputTextFlags_CallbackAlways;
-    const bool entered = ImGui::InputTextWithHint("##console", tr("help, or a command such as  remesh resolution=200"), input_,
+    const char* inputHint = pythonMode_ ? tr("Python, such as  sf.run('remesh', resolution=200)   or   print(doc.parts)")
+                                        : tr("help, or a command such as  remesh resolution=200");
+    const bool entered = ImGui::InputTextWithHint("##console", inputHint, input_,
                                                   sizeof input_, inputFlags, &Console::inputCallback, this);
     ImGui::PopStyleColor(3);
     ImGui::PopFont();

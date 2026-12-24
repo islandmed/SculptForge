@@ -20,6 +20,7 @@
 //                              brush on the shelf, Draw, Move, Scale, Rotate, a palette action, undo) is tried from it
 //                              and the invariants checked. A new mode is covered without a line here; a mode no
 //                              exit leaves fails with its id. Each case's script goes to --ui-out/replay-*.sfui.
+//                              SF_MODE_MATRIX_SHARD=K/N probes only every Nth entry from the Kth (ui_mode_matrix_KofN).
 //   monkey SEED STEPS [COUNT] [known=FILE]   COUNT (default 1) seeded random sequences of STEPS user actions (brushes, strokes,
 //                              undo / redo, panels, mode toggles, view changes) from a new sphere, then Esc and a
 //                              brush, and the invariants: nothing latched, a stroke sculpts, the mesh is valid, and
@@ -40,6 +41,8 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <set>
@@ -59,6 +62,7 @@ std::vector<std::string> App::latchedForTest() const {
     };
     // Modes: a left drag in the view goes to them instead of the brush.
     add(tubeDraw_, "mode: Draw Tube");
+    add(curvePushMode_, "mode: Push along curve");
     add(!insertType_.empty(), "mode: Insert");
     add(tubeActive(), "mode: Tube Part");
     add(forgesphereActive(), "mode: Forge Spheres");
@@ -73,6 +77,10 @@ std::vector<std::string> App::latchedForTest() const {
     add(strokeLatch() == StrokeLatch::Mask, "mode: Mask latch");
     add(strokeLatch() == StrokeLatch::Select, "mode: Select latch");
     add(guidesMode_, "mode: QRemesh Guides");
+    add(faceGroupMode_, "mode: Face group brush");
+    // Polygon mode holds the viewport (clicks and drags select; PanelPolygon.cpp) except while a gizmo mode is on, which is
+    // named above and works inside it (W / E / R move the selection; Draw, Esc and a brush leave both).
+    add(polyMode_ && gizmo_.mode == GizmoMode::Off, "mode: Polygon");
     add(maskBrushActive(), "mode: Mask brush");
     add(stencil_.adjust, "mode: Stencil adjust");
     add(!cutPolyline_.empty(), "mode: Cut Polyline points");
@@ -80,6 +88,8 @@ std::vector<std::string> App::latchedForTest() const {
     add(gradient_.armed || gradient_.placed, "mode: Line Gradient");
     add(capture_.armed, "mode: Capture from view");
     add(facePlacing_, "mode: Place Landmarks");
+    add(eyedropperArmed_, "mode: Eyedropper");
+    add(flying_, "mode: Fly");
     // Input still captured: a drag that never ended, an ImGui item still holding the mouse.
     if (drag_ != Drag::None) out.push_back("input: drag " + std::to_string(int(drag_)));
     if (const ImGuiContext* g = ImGui::GetCurrentContext(); g && g->ActiveId != 0 && g->ActiveIdMouseButton >= 0)
@@ -103,11 +113,14 @@ std::vector<std::string> App::latchedForTest() const {
 
 void App::unlatchForTest() {
     tubeDraw_ = false;
+    curvePushMode_ = false;
     insertType_.clear();
     gizmo_.mode = GizmoMode::Off;
     gizmo_.hover = GizmoHandle::None;
     strokeLatch_ = {};
     guidesMode_ = false;
+    faceGroupMode_ = false;
+    if (polyMode_) setPolyMode(false); // (restores the wireframe toggle too)
     maskBrush_.on = false;
     stencil_.adjust = false;
     cutPolyline_.clear();
@@ -115,7 +128,11 @@ void App::unlatchForTest() {
     gradient_.handle = -1;
     capture_.armed = capture_.open = false;
     facePlacing_ = false;
+    eyedropperArmed_ = false;
+    if (flying_) setFly(false);
     packs_.newOpen = false; // (a floating window Esc leaves open, over the model: it would hide later cases' strokes)
+    showBrushGallery_ = false; // (the same: Community brushes and AI Brush float over the model and survive Esc; a monkey
+    showBrushLab_ = false;     // sequence that opened one lost its final stroke to the window on the Actions runner, 11-24)
     capture_.open = false;
     drag_ = Drag::None;
     strokePopup_.open = false;
@@ -159,6 +176,8 @@ const char* const kNeverRun[] = {
     "sculptable.", // Make sculptable: a splat and its workers
     "studio.",     // studio mode: its own folder
     "discord.",    // Rich Presence: Discord's socket
+    "view.frame_last_stroke", // flies to where the case before it last sculpted, so whether the probe's stroke at the model's centre still hits depends on the shard (orbit_background_pivot covers it)
+    "ui.my_panel", // a floating window of its own at the cursor (ui_my_panel); one more toggle shifted every seed's picks
 };
 
 bool neverRun(const std::string& id) {
@@ -295,6 +314,17 @@ std::string Demo::writeReplay(size_t end) const {
 bool Demo::parseModeStep(int line, const std::vector<std::string>& w, std::string& error, bool& handled) {
     handled = true;
     const std::string& verb = w[0];
+    if (verb == "drag_item_to") return parseDragItemTo(line, w, error); // not in the chain: MSVC C1061 nesting limit
+    if (verb == "gl_limits" || verb == "render_cell") return parseRenderStep(line, w, error); // (UiTestRender.cpp)
+    if (verb == "start_view") { // start_view: the camera as a fresh start has it, then the first frame's fit (App::fitStartView)
+        run([this] {
+            app_.camera_ = Camera();
+            app_.autoFramed_ = false;
+            app_.updateCameraAspect();
+            app_.fitStartView(false);
+        });
+        return true;
+    }
     if (verb == "expect_latched") {
         if (w.size() < 2) {
             error = "'expect_latched' needs none or what is latched";
@@ -327,18 +357,33 @@ bool Demo::parseModeStep(int line, const std::vector<std::string>& w, std::strin
         run([this, before] {
             *before = {app_.doc_.activePart, app_.doc_.partCount(), app_.doc_.mesh.positions};
         });
+        // Whether a window floats over the stroke's start is read where the stroke starts, a frame after the pointer
+        // got there (ImGui's hover is a frame behind), not at the check frame: a slow runner read it late and failed a
+        // stroke the Brush Gallery had taken (11-24, seed 4 of the monkey).
+        const std::vector<std::string> strokeWords = splitScriptWords(kStroke);
+        const float u0 = std::strtof(strokeWords[1].c_str(), nullptr), v0 = std::strtof(strokeWords[2].c_str(), nullptr);
+        auto over = std::make_shared<std::string>();
+        steps_.push_back([this, over, u0, v0](float t) {
+            if (t == 0.0f) {
+                const ImVec2 at = onModel(u0, v0);
+                mouseMotion(at.x, at.y);
+                return false;
+            }
+            const ImGuiWindow* w = ImGui::GetCurrentContext()->HoveredWindow;
+            *over = w ? w->Name : "";
+            return true;
+        });
         lineText_ = kStroke;
         if (!parseStep(line, splitScriptWords(kStroke), error)) return false;
-        steps_.push_back([this, line, before](float t) {
+        steps_.push_back([this, line, before, over](float t) {
             if (t == 0.0f) return false;
             const auto& now = app_.doc_.mesh.positions;
             if (app_.doc_.activePart != before->part || app_.doc_.partCount() != before->parts)
                 fail(line, "a plain stroke made or picked another Part (Parts " + std::to_string(before->parts) + " -> " +
                                std::to_string(app_.doc_.partCount()) + ", active " + std::to_string(before->part) + " -> " +
                                std::to_string(app_.doc_.activePart) + ")");
-            else if (now == before->positions && ImGui::GetCurrentContext()->HoveredWindow)
-                SDL_Log("expect_sculpts: the window \"%s\" is over the model: the stroke went to it (not a latch)",
-                        ImGui::GetCurrentContext()->HoveredWindow->Name);
+            else if (now == before->positions && !over->empty())
+                SDL_Log("expect_sculpts: the window \"%s\" is over the model: the stroke went to it (not a latch)", over->c_str());
             else if (now == before->positions)
                 fail(line, "a plain stroke didn't change the mesh (tool: brush " +
                                std::to_string(app_.doc_.activeBrush >= 0 ? -1 : int(app_.brush_)) + ")");
@@ -393,6 +438,11 @@ bool Demo::parseModeStep(int line, const std::vector<std::string>& w, std::strin
         });
     } else if (verb == "unlatch") {
         run([this] { app_.unlatchForTest(); });
+        wait(0.05f);
+    } else if (verb == "close_floating") {
+        // close_floating: only the floating windows a person would close (Community brushes, AI Brush, the new-pack
+        // window), nothing else: a latch that survives Esc still shows up in expect_latched / expect_sculpts.
+        run([this] { app_.showBrushGallery_ = app_.showBrushLab_ = app_.packs_.newOpen = false; });
         wait(0.05f);
     } else if (verb == "snapshot_start") {
         run([this] {
@@ -500,9 +550,11 @@ int Demo::openEdges() const {
 }
 
 // The set-up every generated case starts from: a small sphere, the Standard brush, nothing latched.
-// (wait_idle: a background job an earlier case started, Quad Remesh, would write its progress over the status bar)
+// (wait_idle: a background job an earlier case started, Quad Remesh, would write its progress over the status bar;
+// splat_clear: Sculpt to Splats left its cloud in the document, and every case after it ran 3x slower on a software GL
+// runner: shard 3 of the matrix took 128-185 s on ARM64 CI, the others 14-45 s)
 static const std::vector<std::string> kReset = {"release", "hold none", "key escape", "unlatch", "wait_idle 120", "run new_sphere subdivisions=3",
-                                                "action brush.standard", "action tool.draw", "unlatch", "wait 0.1"};
+                                                "run splat_clear", "action brush.standard", "action tool.draw", "unlatch", "reset_sliders", "wait 0.1"};
 
 // tests/ui/mode_matrix_known.txt: "ID | EXIT | the fix task" per line. Those cases' failures are logged as KNOWN, not
 // failed; one that passes now (or whose action is no longer a mode) fails, so the line goes when the fix lands.
@@ -571,6 +623,20 @@ bool Demo::buildModeMatrix(int line, const std::vector<std::string>& args, std::
     std::vector<Entry> entries;
     for (const Action* a : candidates) entries.push_back({a->id, a->label, {"action " + a->id}, {"try_action " + a->id}, true});
     for (const auto& [name, lines] : extraEntries_) entries.push_back({name, name, lines, lines, false});
+    // SF_MODE_MATRIX_SHARD=K/N: only every Nth entry from the Kth (CMake runs N shards side by side: one matrix took
+    // 3-10 min on a CI runner, the longest test of every app T0).
+    if (const char* sh = std::getenv("SF_MODE_MATRIX_SHARD"); sh && *sh) {
+        int k = -1, n = 0;
+        if (std::sscanf(sh, "%d/%d", &k, &n) != 2 || n < 1 || k < 0 || k >= n) {
+            error = std::string("mode_matrix: SF_MODE_MATRIX_SHARD=") + sh + " is not K/N with 0 <= K < N";
+            return false;
+        }
+        std::vector<Entry> mine;
+        for (size_t i = 0; i < entries.size(); ++i)
+            if (int(i % size_t(n)) == k) mine.push_back(std::move(entries[i]));
+        SDL_Log("mode_matrix: shard %d/%d: %zu of %zu entries", k, n, mine.size(), entries.size());
+        entries = std::move(mine);
+    }
     for (const Entry& en : entries) {
         const std::string id = en.id, label = en.label;
         std::vector<std::string> enter = kReset;
@@ -628,6 +694,7 @@ bool Demo::buildModeMatrix(int line, const std::vector<std::string>& args, std::
         };
         auto enabled = [this, id, dialogsBefore, windowsBefore, action = en.action] {
             const Action* x = app_.actions_.find(id);
+            SDL_Log("mode_matrix: t=%.1f s: %s", double(SDL_GetTicks()) / 1000.0, id.c_str()); // (an entry's cost = the next one's t minus this)
             isMode_[id] = false;
             *dialogsBefore = dialogs::requested();
             windowsBefore->clear();
@@ -688,16 +755,25 @@ bool Demo::buildMonkey(int line, uint64_t seed, int count, std::string& error) {
         if (neverRun(a.id) || !a.run || !a.checked) continue;
         // (known=FILE: actions whose modes have filed failures are left out: the monkey looks for new ones)
         if (std::any_of(known_.begin(), known_.end(), [&](const auto& k) { return k.first.rfind(a.id + " | ", 0) == 0; })) continue;
+        // A toggle that opens a floating window over the model (the Community brushes gallery) is no mode: Esc and a brush
+        // leave it open, and the final stroke lands on the window instead of the model (seed 9 once Polygon mode's
+        // toggles shifted the sequences). The mode matrix covers it as "opens a window: not a mode".
+        if (a.id == "ui.brush_gallery") continue;
         (a.id.rfind("brush.", 0) == 0 ? brushes : toggles).push_back(a.id);
     }
     if (brushes.empty()) {
         error = "monkey: no brushes in the registry";
         return false;
     }
-    std::vector<std::string> lines = {"release", "hold none", "unlatch", "run new_sphere subdivisions=3", "action brush.standard",
-                                      "action tool.draw", "unlatch", "wait 0.1", "snapshot_start"};
+    // Every seed starts from the same input style and sliders: the style radios and a Blender-style F (the Size pop-up, whose
+    // pointer motion sets Size to a few pixels) are preferences, not latches, and survived into the next seed, where a plain
+    // stroke with a 0.5 px brush touches no vertex (11-29: 180 seeds red on the PC, replay of seed 1022 green alone).
+    std::vector<std::string> lines = {"release", "hold none", "unlatch", "input_style sculptforge", "reset_sliders",
+                                      "run new_sphere subdivisions=3", "action brush.standard", "action tool.draw", "unlatch", "wait 0.1",
+                                      "snapshot_start"};
+    // Frame by its action: the key F is Frame in Classic and SculptForge but Size in the Blender style (Home frames there).
     static const char* const kViews[] = {"key numpad1", "key numpad3", "key numpad7", "orbit 60 0", "orbit 0 40", "orbit -80 20",
-                                         "camera 30 15", "key f"};
+                                         "camera 30 15", "action view.frame"};
     for (int i = 0; i < count; ++i) {
         const int r = rng.below(100);
         if (r < 30) {
@@ -717,8 +793,11 @@ bool Demo::buildMonkey(int line, uint64_t seed, int count, std::string& error) {
             lines.push_back("key escape");
         }
     }
-    // The way out, then the invariants.
-    for (const char* l : {"release", "hold none", "key escape", "action brush.clay", "action tool.draw", "expect_latched none",
+    // The way out, then the invariants. Frame (by its action: the key differs between layouts) because the sequence may
+    // have left the model off the canvas (a mirror deformation, Rotate drags, numpad views: seed 9 once Solidify's toggle
+    // shifted it), and expect_sculpts' stroke walks the model's screen bounds: the check is about latches, not the camera.
+    for (const char* l : {"release", "hold none", "key escape", "close_floating", "action brush.clay", "action tool.draw", "action view.frame",
+                          "expect_latched none",
                           "expect_mesh_valid", "expect_sculpts", "undo_all", "expect_restored", "expect_mesh_valid"})
         lines.emplace_back(l);
     return addCase(line, "monkey " + std::to_string(seed), nullptr, lines, error);

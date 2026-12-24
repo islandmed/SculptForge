@@ -1,0 +1,162 @@
+# The File menu on fingers (owner 12-13, Pixel: "check all those interactions ... make them better more intuitive"), CMake --size 1344x2992:
+# - a phone (Pixel 10 Pro XL, 1344 x 2992 at 300 %), a 360 dp phone, an 8-inch tablet and a foldable: the menu opens inside the window, its
+#   sections (File | Script) as tabs over the body (they used to start 198 px left of the window: out of reach), every row 48 dp tall;
+# - it closes by Android's Back (Back left it open and sent the app away), by a tap outside and by the menu's own name;
+# - Save As asks the name in the app's sheet (a phone has no save picker: it wrote "Untitled-<seconds>"), says where it goes, offers
+#   Replace when the name is taken, and Back is its Cancel;
+# - the bottom brush row keeps tiles its names fit (72 dp, not squeezed to 44 dp and cut to "Clay Bl..."), the timeline's row nothing on top
+#   of anything at 360 dp.
+run ui_look look=classic layout=sculptforge
+run new_sphere subdivisions=3
+touch_display 1344 2992 300
+ui_scale auto
+wait 1.0
+expect_value ui_scale == 300
+expect_value timeline_overlaps == 0
+expect_value "item_w:Smooth##brush.smooth" >= 216 # (72 dp: "Smooth", "Clay Block", "Sharp Crease" readable)
+remember offscreen_items off0 # (the bottom row scrolls by design: its tiles past the edge are not the menu's)
+shot phone
+touch_tap "File##menu.file"
+wait 0.5
+expect_value dropdown_open == 1
+expect_value offscreen_items <= $off0
+expect_value "item_x:File##section.file" >= 0
+expect_value "item_x:Script##section.script" >= 0
+expect_value "item_h:File##section.file" >= 144
+expect_value "item_h:New Sphere##file.new_sphere" >= 144 # (48 dp a row at 300 %)
+expect_value "item_h:Save As..." >= 144
+expect_value clipped_labels == 0
+shot phone_file
+touch_tap "Script##section.script"
+wait 0.3
+expect_value dropdown_open == 1
+expect_value "item_x:Script##section.script" >= 0
+touch_tap "File##section.file"
+wait 0.3
+android_back
+wait 0.3
+expect_value dropdown_open == 0
+touch_tap "File##menu.file"
+wait 0.3
+expect_value dropdown_open == 1
+touch_tap_at 0.5 0.89 # (a tap on the strip of 3D view left between the menu and the brush row)
+wait 0.3
+expect_value dropdown_open == 0
+expect_value "item_w:Smooth##brush.smooth" >= 216 # (that tap closes the menu only: the brush row's fold line runs there, and it folded the row)
+touch_tap "File##menu.file"
+wait 0.3
+touch_tap "File##menu.file" # (its name again: closed)
+wait 0.3
+expect_value dropdown_open == 0
+
+# Save As on a phone: the name sheet
+save_name_sheet saved
+touch_tap "File##menu.file"
+wait 0.3
+touch_tap "Save As..."
+wait 0.5
+expect_value save_name_open == 1
+expect_value dropdown_open == 0
+expect_text "Folder"
+shot phone_save_as
+type "##savename.name" Bust study
+touch_tap "Save##savename.save"
+wait 0.5
+expect_value save_name_open == 0
+expect_status "Bust study.sfproj"
+touch_tap "File##menu.file"
+wait 0.3
+touch_tap "Save As..."
+wait 0.5
+expect_value save_name_open == 1
+# (the name it has is taken now: Replace, in the danger colour)
+expect_text "Replace"
+shot phone_save_as_replace
+key enter # (Enter never writes over a file: the sheet stays until Replace is tapped)
+wait 0.3
+expect_value save_name_open == 1
+android_back
+wait 0.3
+expect_value save_name_open == 0
+expect_value dialogs_requested == 2
+
+# A finger swipe on the open menu scrolls it, even one that starts on a row (a row fills the width: there is no empty space to grab),
+# and the row under the finger fires nothing; the brush row scrolls the same way (artist-qa 12-13: both fired the row instead)
+touch_tap "File##menu.file"
+wait 0.3
+remember "item_y:Save As..." saveY
+touch_drag_at 0.5 0.75 0.5 0.45 # (starts on an export row)
+wait 0.3
+expect_value dropdown_open == 1
+expect_value dialogs_requested == 2
+expect_value "item_y:Save As..." < $saveY
+touch_drag_at 0.5 0.45 0.5 0.75 # (back down, starting on a row)
+wait 0.3
+expect_value dropdown_open == 1
+expect_value dialogs_requested == 2
+expect_value "item_y:Save As..." >= $saveY
+touch_tap "Save As..." # (a tap is still the row's)
+wait 0.5
+expect_value save_name_open == 1
+android_back
+wait 0.3
+expect_value save_name_open == 0
+remember "item_x:Smooth##brush.smooth" smoothX
+touch_drag_at 0.8 0.955 0.3 0.955 # (on the tiles)
+wait 0.3
+expect_value "item_x:Smooth##brush.smooth" < $smoothX
+expect_value dropdown_open == 0
+
+# A 360 dp phone
+window_size 720 1600
+touch_display 720 1600 200
+wait 1.0
+expect_value timeline_overlaps == 0
+remember offscreen_items off1
+touch_tap "File##menu.file"
+wait 0.5
+expect_value dropdown_open == 1
+expect_value offscreen_items <= $off1
+expect_value "item_x:File##section.file" >= 0
+expect_value "item_h:New Sphere##file.new_sphere" >= 96
+shot small_file
+android_back
+wait 0.3
+expect_value dropdown_open == 0
+remember brush_type brush0
+touch_tap "File##menu.file"
+wait 0.3
+touch_tap_at 0.5 0.86 # (the closing tap lands on a brush tile: it closes the menu only, as it does in the strip above; artist-qa 12-13)
+wait 0.3
+expect_value dropdown_open == 0
+expect_value brush_type == $brush0
+touch_tap "File##menu.file" # (and the next tap is an ordinary one again)
+wait 0.3
+expect_value dropdown_open == 1
+android_back
+wait 0.3
+
+# An 8-inch tablet, upright
+window_size 1200 1920
+touch_display 1200 1920 200
+wait 1.0
+touch_tap "File##menu.file"
+wait 0.5
+expect_value dropdown_open == 1
+expect_value "item_x:File##section.file" >= 0
+shot tablet_file
+android_back
+wait 0.3
+
+# A foldable, open: room for the section list beside the body, as on a desktop
+window_size 2208 1840
+touch_display 2208 1840 263
+wait 1.0
+touch_tap "File##menu.file"
+wait 0.5
+expect_value dropdown_open == 1
+expect_value "item_x:File##section.file" >= 0
+shot foldable_file
+android_back
+wait 0.3
+expect_value dropdown_open == 0

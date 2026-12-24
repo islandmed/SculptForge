@@ -10,11 +10,14 @@
 #include "app/Pickers.h"
 #include "app/Ui.h"
 #include "app/I18n.h"
+#include "core/Masking.h"
+#include "core/Micro.h"
 
 #include <IconsLucide.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <string>
 
 namespace sf {
@@ -26,6 +29,8 @@ constexpr float kMaskDragThresholdPx = 4.0f; // movement that turns a Ctrl+click
 bool ctrlDown(SDL_Keymod mod) { return (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0; }
 
 bool anyMasked(const Mesh& mesh) {
+    if (mesh.micro && std::any_of(mesh.micro->mask.begin(), mesh.micro->mask.end(), [](uint8_t m) { return m > 0; }))
+        return true; // (a micro level's own mask)
     return std::any_of(mesh.mask.begin(), mesh.mask.end(), [](float m) { return m > 0.0f; });
 }
 
@@ -33,7 +38,16 @@ std::string symmetryAxes(const Symmetry& s) { return std::string(s.x ? "x" : "")
 
 } // namespace
 
+void App::refreshBindMirror() {
+    if (doc_.sculptor.strokeActive() || solverBusy()) return; // (a stroke keeps the pose it started on)
+    std::shared_ptr<const BindMirror> next = skel_.bindSymmetry && !skel_.dragging ? makeBindMirror(doc_.mesh, bindMirror_) : nullptr;
+    symmetry_.bind = next != nullptr;
+    doc_.sculptor.setBindMirror(next);
+    bindMirror_ = std::move(next);
+}
+
 void App::refreshSymmetryPivot() {
+    refreshBindMirror();
     if (!symmetry_.local) return;
     if (doc_.sculptor.strokeActive() || solverBusy()) return; // (the centre holds still during a stroke)
     const uint64_t key = doc_.undo.revision() * 0x9E3779B97F4A7C15ull ^ (uint64_t(doc_.activePart) << 40) ^
@@ -41,6 +55,7 @@ void App::refreshSymmetryPivot() {
     if (key == symmetryPivotKey_) return;
     symmetryPivotKey_ = key;
     symmetry_.pivot = symmetryPivot(doc_.mesh);
+    symmetry_.frame = doc_.mesh.frame.axes;
 }
 
 Args App::withSymmetryArgs(Args args) {
@@ -63,9 +78,11 @@ void App::beginMaskStroke(float x, float y) {
     if (!doc_.sculptor.beginStroke(doc_.mesh, strokeInvert_ ? "Unmask" : "Mask", -1)) return;
     strokeMask_ = true;
     strokePaint_ = false; // mask strokes never paint or sculpt
+    strokeColourSmooth_ = false;
     strokeSculpt_ = true;
     paintSnapshot_.reset();
     strokeBrush_ = BrushType::Standard;
+    strokeSlot_ = ModifierSlot::None;
     haveLastDab_ = false;
     drag_ = Drag::Stroke;
     lastX_ = x;
@@ -86,11 +103,47 @@ void App::beginMaskStroke(float x, float y) {
     if (!maskClickPending_) firstDab(x, y);
 }
 
+// Drag Stamp / Slide Stamp with the Mask brush: the same stamp state a sculpt stroke sets up (App.cpp beginStroke), then
+// the stamp follows the drag (dragRectTo / dragDotTo press it into the mask, with symmetry).
+void App::beginMaskStamp(float x, float y) {
+    RayHit hit;
+    if (!pick(x, y, hit)) return;
+    stampJitter_ = alphaJitterAngle(alphaOptions_.jitter, stampSeed_);
+    stampAlpha_ = alphaPool_ && !alphaPool_->empty() ? alphaPool_->pick(stampSeed_) : nullptr; // (one alpha per stamp)
+    stampPressure_.reset();
+    stampPlaced_ = false;
+    slideTurn_.reset();
+    slideKeysAtStart_ = inputMods();
+    if (strokeType_ == StrokeType::DragRect) {
+        dragAnchor_ = glm::vec2(x, y);
+        dragAnchorHit_ = hit.position;
+        return; // the stamp appears once the drag gives it a size
+    }
+    dragDotTo(x, y);
+}
+
 void App::maskClickRelease() {
     maskClickPending_ = false;
     const bool sharpen = strokeInvert_;
     endStroke(); // nothing was dabbed: no undo step
-    if (anyMasked(doc_.mesh)) runCommand(sharpen ? "mask_sharpen" : "mask_blur");
+    if (!anyMasked(doc_.mesh)) return;
+    if (sharpen) runCommand("mask_sharpen");
+    else runMaskBlur();
+}
+
+void App::runMaskBlur() {
+    constexpr double kMaskBlurChainSeconds = 2.0;
+    const double now = double(SDL_GetTicksNS()) * 1e-9;
+    const bool chained = maskBlurStreak_ > 0 && now - maskBlurAt_ <= kMaskBlurChainSeconds && doc_.undo.topSeq() == maskBlurSeq_;
+    if (!chained) maskBlurStreak_ = 0;
+    const int passes = maskBlurClickPasses(maskIterations_, maskBlurGrowth_, maskBlurStreak_, doc_.mesh.vertexCount());
+    const uint64_t before = doc_.undo.topSeq();
+    runCommand("mask_blur", {{"iterations", double(passes)}});
+    if (doc_.undo.topSeq() == before) return; // nothing changed (or queued): the chain stays as it was
+    maskBlurLastPasses_ = passes;
+    maskBlurStreak_ = maskBlurGrowth_ > 1.0f ? maskBlurStreak_ + 1 : 0; // (1x: nothing to chain)
+    maskBlurSeq_ = doc_.undo.topSeq();
+    maskBlurAt_ = now;
 }
 
 // classic convention: Ctrl+drag on the background with MaskPen draws a mask rectangle (#48) that masks what it
@@ -102,6 +155,10 @@ void App::maskCanvasMove(float x, float y) {
     maskCanvasMoved_ = true;
     if (uiPrefs_.inputStyle == 1 && !anyMasked(doc_.mesh)) {
         drag_ = Drag::Zoom;
+        if (!maskZoomHinted_) { // (once a session: it reads as "the rectangle doesn't work")
+            maskZoomHinted_ = true;
+            toastInViewport(tr("Ctrl-drag on the background zooms while nothing is masked. Rectangle Mask (Tool > Masking) or the Classic sculpting keys (Preferences > Input) draw a mask rectangle."), 6.0);
+        }
         return;
     }
     // (MaskLasso and MaskRect draw their own shape from the press on: maskSelectMouseDown.)
@@ -113,16 +170,46 @@ void App::maskCanvasRelease() {
     if (!maskCanvasMoved_) runCommand("mask_invert"); // Ctrl+click on the background
 }
 
+bool App::ctrlAlone() const {
+    const SDL_Keymod keys = blenderStyle() ? SDL_GetModState() : inputMods(false);
+    return ctrlDown(keys) && !(keys & (SDL_KMOD_ALT | SDL_KMOD_SHIFT));
+}
+
+void App::noteMaskCleared(bool wasMasked) {
+    if (wasMasked && !anyMasked(doc_.mesh)) status_ = "Mask cleared";
+}
+
+// Blender keys with a mask on: Ctrl+drag beside the model draws the picked shape (the Mask Pen: a rectangle), so one
+// that covers nothing clears the mask, and Ctrl+click inverts. (With nothing masked it zooms, as before.)
+bool App::blenderMaskMouseDown(float x, float y) {
+    if (!blenderStyle() || !ctrlAlone() || previewLod_ >= 0 || !anyMasked(doc_.mesh)) return false;
+    maskCtrlPress_ = true;
+    if (maskShape_ != SelectShape::Pen) {
+        beginSelection(x, y, SelectTarget::Mask, maskShape_);
+    } else {
+        drag_ = Drag::MaskCanvas;
+        maskCanvasX_ = x;
+        maskCanvasY_ = y;
+        maskCanvasMoved_ = false;
+    }
+    return true;
+}
+
 // MaskLasso / MaskRect: Ctrl+drag draws the shape, starting on the model or the background.
 bool App::maskSelectMouseDown(float x, float y, SDL_Keymod mod) {
     const bool ctrl = (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0;
     if (!ctrl || (mod & SDL_KMOD_SHIFT) || maskShape_ == SelectShape::Pen || previewLod_ >= 0) return false;
+    // Ctrl+drag a gizmo handle copies (gizmoMouseDown), whichever stroke mode is picked: the handle comes before the shape.
+    if (gizmoActive() && gizmoHandleAt(x, y) != GizmoHandle::None) return false;
+    maskCtrlPress_ = ctrlAlone();
     beginSelection(x, y, SelectTarget::Mask, maskShape_);
     return true;
 }
 
 void App::maskSelectMouseUp() {
-    const bool alt = (inputMods() & SDL_KMOD_ALT) != 0;
+    // Blender keys turn Ctrl into Alt (invert): a Ctrl shape unmasks only with the Mask brush, as its Ctrl stroke does.
+    const bool blenderCtrl = blenderStyle() && maskCtrlPress_;
+    const bool alt = blenderCtrl ? maskBrushActive() : (inputMods() & SDL_KMOD_ALT) != 0;
     if (!selectMoved_) {
         // A click on the background inverts the mask, as with MaskPen; on the model it blurs the mask (Alt:
         // sharpens it), as with MaskPen and whichever mask brush is picked (#51).
@@ -131,15 +218,31 @@ void App::maskSelectMouseUp() {
         if (!pick(selectPath_.front().x, selectPath_.front().y, hit)) {
             if (!alt) runCommand("mask_invert");
         } else if (anyMasked(doc_.mesh) && !blenderStyle()) {
-            runCommand(alt ? "mask_sharpen" : "mask_blur");
+            if (alt) runCommand("mask_sharpen");
+            else runMaskBlur();
         }
         return;
     }
-    // Mask the inside, or unmask it with Alt (Mask Strength sets how much), mirrored by the symmetry like a mask
-    // stroke (#51). A shape that covers none of the model clears the mask instead.
-    runSelection("mask_rect", "mask_lasso",
-                 withSymmetryArgs({{"unmask", alt}, {"strength", double(maskStrength_)}, {"clear_outside", !alt},
-                                   {"front_faces_only", maskFrontFacesOnly_}}));
+    const bool wasMasked = anyMasked(doc_.mesh);
+    Args args = maskShapeArgs(alt);
+    if (blenderCtrl) args["clear_outside"] = true; // (also when it unmasks: a shape that covers nothing clears)
+    runSelection("mask_rect", "mask_lasso", std::move(args));
+    noteMaskCleared(wasMasked);
+}
+
+// Mask the inside, or unmask it with Alt (Mask Strength sets how much), mirrored by the symmetry like a mask
+// stroke (#51). A shape that covers none of the model clears the mask instead.
+Args App::maskShapeArgs(bool alt) {
+    Args args = withSymmetryArgs({{"unmask", alt}, {"strength", double(maskStrength_)}, {"clear_outside", !alt || (blenderStyle() && ctrlAlone())},
+                                  {"front_faces_only", maskFrontFacesOnly_}});
+    // The brush's Back faces and View angle, when ticked, and the shapes' own Visible surface only (Tool > Masking) hold the shape back
+    // from the surface behind what you see, like a stroke; all off, it masks straight through as it always did.
+    AutoMask facing = autoMask_;
+    for (int k = 0; k < AutoMask::Count; ++k)
+        if (k != AutoMask::Backface && k != AutoMask::ViewAngle) facing.channel[k].on = false;
+    if (facing.any()) args["auto_mask"] = facing.toJson().dump();
+    if (uiPrefs_.maskShapeVisibleOnly) args["visible_only"] = true;
+    return args;
 }
 
 App::HeldBrush App::heldBrush() const {
@@ -152,13 +255,17 @@ std::vector<App::HeldBrushItem> App::heldBrushItems(HeldBrush held) {
     if (held == HeldBrush::Mask)
         return {{"mask.pen", "Mask Pen", "Dots", ICON_LC_PEN_TOOL, SelectShape::Pen},
                 {"mask.lasso", "Lasso Mask", "Lasso", ICON_LC_LASSO, SelectShape::Lasso},
-                {"mask.rect", "Rectangle Mask", "Rect", ICON_LC_SQUARE_DASHED, SelectShape::Rect}};
+                {"mask.rect", "Rectangle Mask", "Rect", ICON_LC_SQUARE_DASHED, SelectShape::Rect},
+                {"mask.circle", "Circle Mask", "Circle", ICON_LC_CIRCLE_DASHED, SelectShape::Circle},
+                {"mask.polyline", "Polyline Mask", "Polyline", ICON_LC_WAYPOINTS, SelectShape::Polyline}};
     if (held == HeldBrush::Select)
         return {{"select.rect", "Select Rectangle", "Rect", ICON_LC_SQUARE_DASHED, SelectShape::Rect},
                 {"select.lasso", "Select Lasso", "Lasso", ICON_LC_LASSO, SelectShape::Lasso},
+                {"select.circle", "Select Circle", "Circle", ICON_LC_CIRCLE_DASHED, SelectShape::Circle},
                 {"cut.line", "Cut Line", "Line", ICON_LC_SLASH, SelectShape::CutLine},
                 {"cut.lasso", "Cut Lasso", "Lasso", ICON_LC_SCISSORS, SelectShape::CutLasso},
                 {"cut.rect", "Cut Rectangle", "Rect", ICON_LC_SQUARE_DASHED, SelectShape::CutRect},
+                {"cut.circle", "Cut Circle", "Circle", ICON_LC_CIRCLE_DASHED, SelectShape::CutCircle},
                 {"cut.polyline", "Cut Polyline", "Polyline", ICON_LC_WAYPOINTS, SelectShape::CutPolyline}};
     return {};
 }
@@ -174,28 +281,51 @@ const App::HeldBrushItem* App::heldBrushCurrent(HeldBrush held) const {
     return nullptr;
 }
 
-bool App::drawHeldBrushGrid(HeldBrush held, bool strokes) {
-    const float tile = 64.0f * uiScale_;
+int App::heldBrushColumns(HeldBrush held, float tile, float availW) {
+    int row = 0, widest = 0;
+    bool cutRow = false;
+    for (const HeldBrushItem& it : heldBrushItems(held)) {
+        if (isCutShape(it.shape) != cutRow) { // the Cut shapes get a row of their own under the selections
+            cutRow = true;
+            row = 0;
+        }
+        widest = std::max(widest, ++row);
+    }
+    const int fit = std::max(1, int((availW + 6.0f) / (tile + 6.0f))); // n tiles and n - 1 gaps in availW
+    return std::max(1, std::min(widest, fit));
+}
+
+bool App::drawHeldBrushGrid(HeldBrush held, bool strokes, int columns) {
+    const float tile = shell::pickerTile(ImGui::GetMainViewport()->Size.x / std::max(uiScale_, 0.01f)) * uiScale_;
     const HeldBrushItem* current = heldBrushCurrent(held);
     bool picked = false;
     int column = 0;
     bool cutRow = false;
+    heldTiles_ = heldTilesOutside_ = 0;
+    const ImVec2 winMin = ImGui::GetWindowPos(),
+                 winMax(winMin.x + ImGui::GetWindowSize().x, winMin.y + ImGui::GetWindowSize().y);
     for (const HeldBrushItem& it : heldBrushItems(held)) {
         if (isCutShape(it.shape) != cutRow) { // the Cut shapes get a row of their own under the selections
             cutRow = true;
             column = 0;
         }
+        if (column >= columns) column = 0; // a narrow window wraps the row
         if (column++ > 0) ImGui::SameLine(0.0f, 6.0f);
         const char* label = strokes ? it.stroke : it.brush;
         const std::string id = std::string(label) + "##held." + it.action;
         const Action* a = actions_.find(it.action);
-        if (AssetTile(id.c_str(), ImTextureID(0), it.icon, label, tile, current && current->shape == it.shape) && a &&
-            a->run) {
+        if (AssetTile(id.c_str(), ImTextureID(0), it.icon, label, tile, current && current->shape == it.shape, nullptr, false, 2) &&
+            a && a->run) {
             actions_.touch(a->id);
             a->run();
             status_ = std::string("Brush: ") + it.brush;
+            if (held == HeldBrush::Mask && uiPrefs_.modifierBrushes.bound(ModifierSlot::Ctrl))
+                setModifierBrush(ModifierSlot::Ctrl, -1); // a mask brush picked with Ctrl held: Ctrl masks again
             picked = true;
         }
+        const ImVec2 a0 = ImGui::GetItemRectMin(), a1 = ImGui::GetItemRectMax();
+        ++heldTiles_;
+        if (a0.x < winMin.x || a0.y < winMin.y || a1.x > winMax.x || a1.y > winMax.y) ++heldTilesOutside_;
         const std::string help = strokes ? std::string("Stroke of ") + it.brush + ". " + (a ? a->description : "")
                                          : (a ? a->description : std::string());
         ui::HelpText(label, nullptr, help.c_str(),
@@ -208,11 +338,12 @@ namespace {
 
 // The little pictures on the Masking panel's buttons: a clay ball (or the shape of the selection), the masked part
 // dark as the viewport shows it, so each button shows what it does before it is pressed.
-enum class MaskArt { Pen, Lasso, Rect, Cavity, Peaks, FaceGroup, Colour, Facing, Border, Grow, Shrink, Sharpen, Blur,
+enum class MaskArt { Pen, Lasso, Rect, Circle, Polyline, Cavity, Peaks, FaceGroup, Colour, Facing, Border, Grow, Shrink, Sharpen, Blur,
                      Invert, Clear, All };
 
 constexpr ImU32 kClay = IM_COL32(196, 178, 160, 255), kClayShade = IM_COL32(150, 134, 120, 255),
-                kMasked = IM_COL32(52, 50, 56, 255), kLine = IM_COL32(240, 136, 46, 255);
+                kMasked = IM_COL32(52, 50, 56, 255);
+ImU32 kLine() { return theme::ink(IM_COL32(240, 136, 46, 255)); } // (white in Monochrome)
 
 void drawBall(ImDrawList* dl, ImVec2 c, float r) {
     dl->AddCircleFilled(c, r, kClayShade, 40);
@@ -241,15 +372,39 @@ void drawMaskArt(ImDrawList* dl, ImVec2 c, float r, MaskArt art) {
             pts[i] = ImVec2(c.x + std::cos(a) * r * k, c.y + std::sin(a) * r * k * 0.8f);
         }
         dl->AddConvexPolyFilled(pts, 16, kMasked);
-        dl->AddPolyline(pts, 16, kLine, ImDrawFlags_Closed, t * 0.7f);
+        dl->AddPolyline(pts, 16, kLine(), ImDrawFlags_Closed, t * 0.7f);
         break;
     }
     case MaskArt::Rect:
         drawBall(dl, c, r);
         dl->AddRectFilled(ImVec2(c.x - r * 0.55f, c.y - r * 0.4f), ImVec2(c.x + r * 0.55f, c.y + r * 0.4f), kMasked);
-        dl->AddRect(ImVec2(c.x - r * 0.55f, c.y - r * 0.4f), ImVec2(c.x + r * 0.55f, c.y + r * 0.4f), kLine, 0, 0,
+        dl->AddRect(ImVec2(c.x - r * 0.55f, c.y - r * 0.4f), ImVec2(c.x + r * 0.55f, c.y + r * 0.4f), kLine(), 0, 0,
                     t * 0.7f);
         break;
+    case MaskArt::Circle: { // an ellipse masked, its centre marked
+        drawBall(dl, c, r);
+        const ImVec2 radius(r * 0.55f, r * 0.42f);
+        ImVec2 pts[24];
+        for (int i = 0; i < 24; ++i) {
+            const float a = float(i) / 24.0f * 6.2832f;
+            pts[i] = ImVec2(c.x + std::cos(a) * radius.x, c.y + std::sin(a) * radius.y);
+        }
+        dl->AddConvexPolyFilled(pts, 24, kMasked);
+        dl->AddPolyline(pts, 24, kLine(), ImDrawFlags_Closed, t * 0.7f);
+        dl->AddLine(ImVec2(c.x - r * 0.12f, c.y), ImVec2(c.x + r * 0.12f, c.y), kLine(), t * 0.6f);
+        dl->AddLine(ImVec2(c.x, c.y - r * 0.12f), ImVec2(c.x, c.y + r * 0.12f), kLine(), t * 0.6f);
+        break;
+    }
+    case MaskArt::Polyline: { // a polygon masked, its corners marked
+        drawBall(dl, c, r);
+        const ImVec2 pts[5] = {ImVec2(c.x - r * 0.5f, c.y + r * 0.1f), ImVec2(c.x - r * 0.2f, c.y - r * 0.45f),
+                               ImVec2(c.x + r * 0.45f, c.y - r * 0.3f), ImVec2(c.x + r * 0.5f, c.y + r * 0.35f),
+                               ImVec2(c.x - r * 0.1f, c.y + r * 0.5f)};
+        dl->AddConvexPolyFilled(pts, 5, kMasked);
+        dl->AddPolyline(pts, 5, kLine(), ImDrawFlags_Closed, t * 0.7f);
+        for (const ImVec2& p : pts) dl->AddCircleFilled(p, t * 0.9f, kLine());
+        break;
+    }
     case MaskArt::Cavity: // the creases masked
         drawBall(dl, c, r);
         for (int k = -1; k <= 1; ++k) {
@@ -277,7 +432,7 @@ void drawMaskArt(ImDrawList* dl, ImVec2 c, float r, MaskArt art) {
         dl->PathFillConvex(IM_COL32(120, 170, 210, 255));
         dl->PathArcTo(c, r, -1.5708f, 1.5708f, 20);
         dl->PathFillConvex(kMasked);
-        dl->AddLine(ImVec2(c.x, c.y - r), ImVec2(c.x, c.y + r), kLine, t * 0.6f);
+        dl->AddLine(ImVec2(c.x, c.y - r), ImVec2(c.x, c.y + r), kLine(), t * 0.6f);
         break;
     case MaskArt::Colour: // a painted patch masked
         drawBall(dl, c, r);
@@ -288,22 +443,22 @@ void drawMaskArt(ImDrawList* dl, ImVec2 c, float r, MaskArt art) {
     case MaskArt::Facing: // what faces you masked, the sides free
         drawBall(dl, c, r);
         dl->AddCircleFilled(c, r * 0.58f, kMasked, 32);
-        dl->AddLine(ImVec2(c.x, c.y + r * 0.95f), ImVec2(c.x, c.y + r * 0.2f), kLine, t * 0.7f);
+        dl->AddLine(ImVec2(c.x, c.y + r * 0.95f), ImVec2(c.x, c.y + r * 0.2f), kLine(), t * 0.7f);
         dl->AddTriangleFilled(ImVec2(c.x - r * 0.14f, c.y + r * 0.32f), ImVec2(c.x + r * 0.14f, c.y + r * 0.32f),
-                              ImVec2(c.x, c.y + r * 0.12f), kLine);
+                              ImVec2(c.x, c.y + r * 0.12f), kLine());
         break;
     case MaskArt::Border: // an open disc, its rim masked
         dl->AddCircleFilled(c, r, kMasked, 40);
         dl->AddCircle(c, r, kClayShade, 40, t * 0.6f);
         dl->AddCircleFilled(c, r * 0.58f, kClay, 40);
-        dl->AddCircle(c, r * 0.58f, kLine, 40, t * 0.5f);
+        dl->AddCircle(c, r * 0.58f, kLine(), 40, t * 0.5f);
         break;
     case MaskArt::Grow:
     case MaskArt::Shrink: {
         drawBall(dl, c, r);
         const bool grow = art == MaskArt::Grow;
         dl->AddCircleFilled(c, r * (grow ? 0.62f : 0.32f), kMasked, 32);
-        dl->AddCircle(c, r * (grow ? 0.32f : 0.62f), kLine, 32, t * 0.6f);
+        dl->AddCircle(c, r * (grow ? 0.32f : 0.62f), kLine(), 32, t * 0.6f);
         break;
     }
     case MaskArt::Sharpen:
@@ -325,7 +480,7 @@ void drawMaskArt(ImDrawList* dl, ImVec2 c, float r, MaskArt art) {
         dl->PathFillConvex(kMasked);
         dl->PathArcTo(c, r, 1.5708f, 4.7124f, 20);
         dl->PathArcTo(c, r * 0.55f, 4.7124f, 1.5708f, 16);
-        dl->PathStroke(kLine, 0, t * 0.5f);
+        dl->PathStroke(kLine(), 0, t * 0.5f);
         break;
     case MaskArt::Clear:
         drawBall(dl, c, r);
@@ -379,6 +534,7 @@ bool App::maskButton(const char* id, const char* hint, int art, float width, boo
 
 void App::drawMaskingSection() {
     ImGui::Checkbox(tr("Show mask"), &renderSettings_.showMask);
+    ui::PinControl("Show mask");
     ImGui::SameLine();
     ImGui::TextDisabled("%s", tr(maskShape_ == SelectShape::Pen ? "(Ctrl paints, Ctrl+Alt erases)"
                                                              : "(Ctrl masks, Ctrl+Alt unmasks)"));
@@ -412,6 +568,12 @@ void App::drawMaskingSection() {
          "Ctrl+drag draws a lasso (any free shape): what is inside gets masked (Ctrl+Alt: unmasked)."},
         {"mask.rect", "Rectangle Mask##mask.rect", MaskArt::Rect, SelectShape::Rect,
          "Ctrl+drag draws a rectangle: what is inside gets masked (Ctrl+Alt: unmasked)."},
+        {"mask.circle", "Circle Mask##mask.circle", MaskArt::Circle, SelectShape::Circle,
+         "Ctrl+drag a circle from its centre: what is inside gets masked (Ctrl+Alt: unmasked). Shift while dragging keeps "
+         "it round."},
+        {"mask.polyline", "Polyline Mask##mask.polyline", MaskArt::Polyline, SelectShape::Polyline,
+         "Ctrl+click points: click the first point or press Enter to close the polygon and mask inside it (Ctrl+Alt: "
+         "unmasked). Backspace takes back the last point, Esc drops it."},
     };
     for (const Shape& sh : shapes) {
         next();
@@ -421,11 +583,23 @@ void App::drawMaskingSection() {
                 a->run();
             }
     }
+    if (maskShape_ == SelectShape::Circle) drawCircleOptions("mask");
     if (maskShape_ != SelectShape::Pen) { // #91.3
         ImGui::Checkbox(tr("Front faces only##mask"), &maskFrontFacesOnly_);
         ui::HelpText("Front faces only", nullptr,
-                     tr("Lasso Mask and Rectangle Mask mask only what faces you: the far side and folds turned away "
+                     tr("Lasso Mask, Rectangle Mask and Circle Mask mask only what faces you: the far side and folds turned away "
                         "stay as they are."),
+                     "Tool > Masking");
+        ui::Checkbox("Visible surface only##mask", &uiPrefs_.maskShapeVisibleOnly);
+        ui::HelpText("Visible surface only", nullptr,
+                     tr("Lasso Mask, Rectangle Mask and Circle Mask skip the surface the model covers along the view, as the Mask Pen "
+                        "does: the far side and the inside of an opening stay as they are. Off, a shape goes through the whole model. "
+                        "Kept between sessions; the cursor says which."),
+                     "Tool > Masking");
+    } else { // the Mask Pen keeps its own, on unless turned off (a stroke through a thin part left the far side masked)
+        ImGui::Checkbox(tr("Front faces only##maskpen"), &uiPrefs_.maskPenFrontFaces);
+        ui::HelpText("Front faces only", nullptr,
+                     tr("The Mask Pen masks only what faces you: the far side of a thin part stays as it is. Untick it to paint through."),
                      "Tool > Masking");
     }
     ImGui::SetNextItemWidth(-1);
@@ -435,6 +609,7 @@ void App::drawMaskingSection() {
                  "Tool > Masking");
     ImGui::SetNextItemWidth(-1);
     ui::SliderInside("##maskstrength", &maskStrength_, 0.01f, 1.0f, "Mask Strength %.2f");
+    ui::PinControl("Mask Strength");
 
     // Mask by: whole-mesh masks from the shape, the paint, the groups and the border. Each replaces the mask.
     group("Mask by");
@@ -509,10 +684,22 @@ void App::drawMaskingSection() {
     };
     for (const Op& op : ops) {
         next();
-        if (maskButton(op.id, op.hint, int(op.art), cell)) runCommand(op.command, op.passes ? passes : Args{});
+        if (maskButton(op.id, op.hint, int(op.art), cell)) {
+            if (std::strcmp(op.command, "mask_blur") == 0) runMaskBlur();
+            else runCommand(op.command, op.passes ? passes : Args{});
+        }
     }
     ImGui::SetNextItemWidth(-1);
     tray::SliderInt("##maskpasses", &maskIterations_, 1, 20, "Passes %d");
+    ui::PinControl("Mask passes");
+    ImGui::SetNextItemWidth(-1);
+    ui::SliderInside("##maskblurgrowth", &maskBlurGrowth_, 1.0f, 3.0f, "Each blur widens %.1fx");
+    ui::HelpText("Each blur widens", nullptr,
+                 "Each Blur click in a row (within about 2 seconds, on the same mask) reaches this many times further than "
+                 "the click before: at 2x a few clicks go from a slightly soft edge to a very soft one. 1x blurs every "
+                 "click the same, as always. Big Parts cap the reach to stay quick.",
+                 "Tool > Masking");
+    ui::PinControl("Each blur widens");
 
     // The options of the Mask by buttons.
     if (ImGui::TreeNodeEx(tr("Mask by options##mask"), ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -527,16 +714,21 @@ void App::drawMaskingSection() {
         ImGui::SetNextItemWidth(-1);
         if (ImGui::DragInt("##maskgroup", &maskGroup_, 0.1f, 0, 1 << 30, tr("Face group %d"), ImGuiSliderFlags_AlwaysClamp))
             maskGroup_ = std::max(0, maskGroup_);
+        ui::PinControl("Mask face group");
         ImGui::SetNextItemWidth(-1);
         ui::SliderInside("##maskcolortol", &maskColorTolerance_, 0.01f, 1.0f, "Colour tolerance %.2f");
+        ui::PinControl("Colour tolerance");
         ImGui::SetNextItemWidth(half);
         const char* facing[] = {tr("Faces the camera"), tr("Faces up"), tr("Faces down")};
         ImGui::Combo("##maskfacing", &maskFacingDir_, facing, 3);
+        ui::PinControl("Facing");
         ImGui::SameLine();
         ImGui::SetNextItemWidth(-1);
         ui::SliderInside("##maskfacingangle", &maskFacingAngle_, 5.0f, 180.0f, "Angle %.0f");
+        ui::PinControl("Facing angle");
         ImGui::SetNextItemWidth(-1);
         tray::SliderInt("##maskborderrings", &maskBorderRings_, 1, 20, "Border rings %d");
+        ui::PinControl("Border rings");
         ui::Checkbox("Face Group borders##maskborder", &maskBorderGroups_);
         ui::HelpText("Face Group borders", nullptr, "By border also masks where face groups meet.", "Tool > Masking");
         ImGui::SameLine();

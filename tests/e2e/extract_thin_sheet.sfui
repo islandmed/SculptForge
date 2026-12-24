@@ -1,6 +1,7 @@
 # e2e: Extract, wide Clay and Flatten on the thin sheet. Hidden spikes (Big Play on Discord, Extract's default shell):
 # a wide Clay or Flatten dab pulls the far layer up through the near one, so the sheet's volume falls instead of rising.
 # xfail: hidden-spikes Clay / Flatten on a thin Extract sheet (fix/hidden-spikes, Sculpt.cpp dropFarSide)
+run ui_look view_figure=0
 run new_sphere subdivisions=5
 run mask_rect y0=0.3
 expect_value masked > 0

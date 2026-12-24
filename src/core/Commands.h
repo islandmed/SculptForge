@@ -12,6 +12,7 @@
 
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -31,6 +32,9 @@ struct ParamSpec {
 struct CommandResult {
     bool ok = true;
     std::string message;
+    // insert_primitive / insert_mesh: the middle of the piece's box in the active Part's own space (the app puts the
+    // Gizmo's pivot there when asked). Empty for a piece that became a Part of its own.
+    std::optional<glm::vec3> placedCentre;
 };
 
 struct Command {

@@ -32,13 +32,20 @@ public:
     void watchStatus(const std::string& status);
     void seenStatus(const std::string& status) { lastStatus_ = status; } // already shown as a command result
     void clear();
+    // The log as plain text, one line per row as it is drawn (errors and warnings included); the selected rows only, or all.
+    std::string logText(bool selectionOnly) const;
+    void copyLog(App& app, bool selectionOnly); // to the clipboard, with a status line
+    bool hasSelection() const { return selA_ >= 0; }
     // The commands run this session, one per line, ready to paste back in (a macro recorder).
     std::string sessionScript() const;
 
     void focusInput();
     void prefill(const std::string& text);
     void runLine(App& app, const std::string& line);
-    void runFile(App& app, const std::string& path);
+    void runFile(App& app, const std::string& path); // a .py file runs as Python (app/Python.h)
+    // Python mode (app/Python.h): the input line runs Python instead of script statements.
+    bool pythonMode() const { return pythonMode_; }
+    void setPythonMode(App& app, bool on);
     void queueScriptFile(std::string path); // from the file dialog thread
 
     void loadHistory(const std::string& path);
@@ -53,6 +60,8 @@ private:
     };
     void runStatements(App& app, std::vector<ScriptStatement> statements, size_t from, bool file);
     void addHistory(const std::string& line);
+    void runPythonLine(App& app, const std::string& line);
+    void completePython(App& app, ImGuiInputTextCallbackData* data);
     void complete(App& app, ImGuiInputTextCallbackData* data);
     void printHelp(App& app, const std::string& topic);
     static int inputCallback(ImGuiInputTextCallbackData* data);
@@ -64,6 +73,9 @@ private:
     };
     std::optional<Resume> resume_; // the rest of a line or file, waiting on a command running on a worker
     std::vector<Line> lines_;
+    static std::string lineText(const Line& l);
+    bool selecting_ = false; // a drag over the log rows is in progress
+    int selA_ = -1, selB_ = -1; // the selected log rows (anchor, other end; either order); -1: none
     std::vector<std::string> session_;
     std::vector<std::string> history_;
     std::string historyPath_;
@@ -83,6 +95,9 @@ private:
     bool hasPendingText_ = false;
     App* app_ = nullptr; // for the input callback
     bool closeRequested_ = false; // backtick typed into the input
+    bool pythonMode_ = false;
+    bool pythonMore_ = false;
+    bool startupChecked_ = false; // Run at start-up scripts were looked for // a Python block is open: the next line continues it ("..." prompt)
     std::mutex pendingMutex_;
     std::vector<std::string> pendingFiles_;
 };

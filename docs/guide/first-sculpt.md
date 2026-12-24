@@ -1,15 +1,22 @@
 # Your first sculpt in 10 minutes
 
-Never sculpted before? In about ten minutes this lesson turns the default sphere into a cute owl head: ear tufts,
-a heart-shaped face, big amber eyes under stern brows and a little orange beak. It ends with a render you can
-share. You only need the built-in brushes, a mouse (a pen tablet is nicer, but not required) and these twelve
-steps.
-
 ![The finished owl](images/first-sculpt/12-render.jpg)
 
-The lesson uses the default look: the **SculptForge layout**, with the menus **File, Edit, Sculpt, Paint, Mesh,
-View, Render, Help** along the top, a tool shelf under them, the brushes along the bottom and the **Tool** panel
-on the right. If you switched to the **Classic layout**, the **Classic layout** notes say where things
+> **In short:**
+> - Turn the default sphere into an owl head in about ten minutes.
+> - Built-in brushes only; a mouse is enough, a pen tablet is nicer.
+> - Twelve short steps, each with a goal, ending in a render you can share.
+
+Never sculpted before? In about ten minutes this lesson turns the default sphere into a cute owl head: ear tufts, a
+heart-shaped face, big amber eyes under stern brows and a little orange beak.
+
+It ends with a render you can share. You only need the built-in brushes, a mouse (a pen tablet is nicer, but not
+required) and these twelve steps.
+
+The lesson works in the **2027** interface SculptForge opens in: the menus **File, Edit, Sculpt, Paint, Mesh,
+View, Render, Help** along the top, **Tools** down the left, the bar along the bottom (**Brush**, **Size**,
+**Intensity**, **More**) and the **Tool** panel on the right. The pictures show the earlier look; the steps and
+the keys are the same. If you switched to the **Classic layout**, the **Classic layout** notes say where things
 are there; Preferences, for one, has its own name in the palette bar there instead of sitting under Edit
 ([where Preferences is](interface.md#interface-preferences)). Every step can be undone with <kbd>Ctrl</kbd>+<kbd>Z</kbd>, so experiment freely.
 
@@ -27,7 +34,7 @@ it smaller and bigger.
 1. Press <kbd>Ctrl</kbd>+<kbd>N</kbd> (**File > New Sphere**).
 2. Press <kbd>F</kbd> to frame it. To look around: drag on the empty background to rotate, <kbd>Alt</kbd> + drag
    on the background to move the view, scroll to zoom. Press <kbd>F</kbd> again whenever you lose it.
-3. Check that **X** is lit on the tool shelf: symmetry is on, so everything you do on one side happens on the other.
+3. Check that **X** is lit (on the bar, or under **More**): symmetry is on, so everything you do on one side happens on the other.
 
 ![The default sphere in the SculptForge layout](images/first-sculpt/01-sphere.jpg)
 
@@ -37,7 +44,7 @@ it smaller and bigger.
 
 **Goal:** two pointed tufts on top of the head.
 
-1. Pick **Move**: press <kbd>4</kbd>, or click **Move** on the bottom shelf. Set its size to **110**.
+1. Pick **Move**: press <kbd>4</kbd>, or click **Move** in **Tools**. Set its size to **110**.
 2. Start on the top of the sphere, a little left of the middle, and drag up and out. Symmetry pulls the right tuft.
 
 ![Two ear tufts pulled up with Move](images/first-sculpt/02-tufts.jpg)
@@ -117,7 +124,7 @@ it smaller and bigger.
 
 **Goal:** soft cream face discs.
 
-1. Press <kbd>P</kbd> (or click **Paint** on the tool shelf): the brush now paints colour without changing the
+1. Press <kbd>P</kbd>: the brush now paints colour without changing the
    shape. Set its size to **100**.
 2. Make the edge soft: with the cursor over the canvas press <kbd>O</kbd> (**Falloff**), type `0` and press
    <kbd>Enter</kbd>.
@@ -163,7 +170,8 @@ it smaller and bigger.
 4. Click **Save Render** at the bottom of **Render > Materials**. The status bar names the picture (twice the
    size of the view); find it under **Library > Image**. **Size** and the shape buttons (1:1, 16:9, 9:16, 4:3)
    below it make a bigger or differently shaped picture, as a PNG or a JPG. **Light**, above it, turns the light
-   around the model.
+   around the model; **Lights** under it adds up to four of your own (a Key, a Fill, a Rim), each with its
+   direction, colour and intensity.
 5. Press <kbd>Ctrl</kbd>+<kbd>S</kbd> to save the project.
 
 ![Render > Materials with PBR shading and Save Render](images/first-sculpt/12-material.jpg)

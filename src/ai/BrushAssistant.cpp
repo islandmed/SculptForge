@@ -11,7 +11,9 @@
 #include "core/ManagedPolicy.h"
 #include "core/BrushLibrary.h"
 
+#include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <chrono>
@@ -140,6 +142,11 @@ std::string AiSettings::resolvedHyper3dKey() const {
     return secrets::cached(secrets::kHyper3d);
 }
 
+std::string AiSettings::resolvedTripoKey() const {
+    if (!tripoKey.empty()) return tripoKey;
+    return secrets::cached(secrets::kTripo);
+}
+
 Json AiSettings::toJson() const {
     Json j = Json::object();
     // (no keys: they are in the keychain, ai/Secrets.h)
@@ -161,7 +168,9 @@ Json AiSettings::toJson() const {
     j.set("meshyModel", meshyModel);
     j.set("meshyEndpoint", meshyEndpoint);
     j.set("hyper3dTier", hyper3dTier);
+    j.set("tripoModel", tripoModel);
     j.set("comfyUrl", comfyUrl);
+    j.set("comfyMaxImageSide", comfyMaxImageSide);
     j.set("comfyImageWorkflow", comfyImageWorkflow);
     j.set("comfyTextWorkflow", comfyTextWorkflow);
     j.set("enabled", enabled);
@@ -206,7 +215,9 @@ AiSettings AiSettings::fromJson(const Json& j) {
     text("meshyModel", s.meshyModel);
     text("meshyEndpoint", s.meshyEndpoint);
     text("hyper3dTier", s.hyper3dTier); // (never a key: the keychain only)
+    text("tripoModel", s.tripoModel);
     text("comfyUrl", s.comfyUrl);
+    s.comfyMaxImageSide = std::clamp(int(j["comfyMaxImageSide"].asNumber(1024)), 1024, 2048);
     s.comfyImageWorkflow = j["comfyImageWorkflow"].asString();
     s.comfyTextWorkflow = j["comfyTextWorkflow"].asString();
     s.enabled = j["enabled"].asBool(true);
@@ -298,6 +309,30 @@ ChatMessage composeUserMessage(const std::string& request, const BrushRecipe* cu
     else
         m.text = request;
     return m;
+}
+
+std::string nameForReply(const std::vector<BrushRecipe>& brushes, const std::string& name, const std::string& refinedFrom) {
+    const auto taken = [&](const std::string& n) {
+        for (const BrushRecipe& b : brushes)
+            if (b.name == n) return true;
+        return false;
+    };
+    constexpr const char* kRefined = " (refined)";
+    const auto endsRefined = [&](const std::string& n) {
+        const size_t k = std::strlen(kRefined);
+        return n.size() > k && n.compare(n.size() - k, k, kRefined) == 0;
+    };
+    if (!taken(name)) return name;
+    if (!refinedFrom.empty() && name == refinedFrom && endsRefined(name)) return name; // (our own copy: updated in place)
+    std::string base = name;
+    if (!refinedFrom.empty() && name == refinedFrom) {
+        base += kRefined;
+        if (!taken(base) || endsRefined(base)) return base;
+    }
+    for (int i = 2;; ++i) {
+        std::string n = base + " (" + std::to_string(i) + ")";
+        if (!taken(n)) return n;
+    }
 }
 
 std::string requestUrl(const AiSettings& s) { return s.endpoint; }

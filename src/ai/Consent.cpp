@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ai/Consent.h"
 
+#include "ai/ComfyUI.h"
 #include "ai/Hyper3D.h"
 #include "ai/ImageTo3DService.h"
 #include "ai/Providers.h"
+#include "ai/Tripo.h"
 #include "core/ManagedPolicy.h"
 #include "core/NetworkPolicy.h"
 
@@ -120,10 +122,15 @@ SendTarget generateTarget(const AiSettings& s, bool text) {
         t.local = true;
         return t;
     }
-    if (svc == "fal") return hostTarget(s.falEndpoint, "fal.ai", what, "You: billed per generation to your fal.ai key", "fal");
-    if (svc == "meshy") return hostTarget(s.meshyEndpoint, "Meshy", what, "You: billed per generation to your Meshy key", "meshy");
-    if (svc == "hyper3d")
-        return hostTarget(hyper3d::kApiBase, "Hyper3D Rodin", what, "You: billed per generation to your Hyper3D key", "hyper3d");
+    if (svc == "fal" || svc == "meshy" || svc == "hyper3d" || svc == "tripo") {
+        SendTarget t = svc == "fal"     ? hostTarget(s.falEndpoint, "fal.ai", what, "You: billed per generation to your fal.ai key", "fal")
+                       : svc == "meshy" ? hostTarget(s.meshyEndpoint, "Meshy", what, "You: billed per generation to your Meshy key", "meshy")
+                       : svc == "hyper3d"
+                           ? hostTarget(hyper3d::kApiBase, "Hyper3D Rodin", what, "You: billed per generation to your Hyper3D key", "hyper3d")
+                           : hostTarget(tripo::kApiBase, "Tripo", what, "You: billed per generation to your Tripo key", "tripo");
+        t.price = generationPrice(s, text);
+        return t;
+    }
     if (svc == "comfyui") {
         SendTarget t = comfyTarget(s.comfyUrl);
         t.what = what;
@@ -135,7 +142,7 @@ SendTarget generateTarget(const AiSettings& s, bool text) {
 bool generateKeyMissing(const AiSettings& s) {
     const std::string& svc = s.generatorService;
     return (svc == "fal" && s.resolvedFalKey().empty()) || (svc == "meshy" && s.resolvedMeshyKey().empty()) ||
-           (svc == "hyper3d" && s.resolvedHyper3dKey().empty());
+           (svc == "hyper3d" && s.resolvedHyper3dKey().empty()) || (svc == "tripo" && s.resolvedTripoKey().empty());
 }
 
 SendTarget comfyTarget(const std::string& url) {
@@ -155,7 +162,7 @@ std::vector<SendTarget> knownTargets(const AiSettings& s) {
         if (*p.endpoint && !p.local) add(brushTarget(withPreset(s, p.id)));
     add(brushTarget(s)); // a custom server
     for (const HfFamily& f : kHfFamilies) add(hfFamilyTarget(f));
-    for (const char* svc : {"fal", "meshy", "hyper3d", "comfyui"}) {
+    for (const char* svc : {"fal", "meshy", "hyper3d", "tripo", "comfyui"}) {
         AiSettings g = s;
         g.generatorService = svc;
         add(generateTarget(g, false));
@@ -194,9 +201,37 @@ void revokeSend(AiSettings& s, const std::string& id) {
     s.sendAllowed.erase(std::remove(s.sendAllowed.begin(), s.sendAllowed.end(), id), s.sendAllowed.end());
 }
 
+bool commandTarget(const std::string& name, const Args& a, const AiSettings& settings, SendTarget& target) {
+    AiSettings s = settings;
+    if (name == "brush_ai") { // (as the command: a provider argument starts from that provider's defaults)
+        if (a.contains("provider")) s = AiSettings::defaults(AiSettings::providerFromName(argString(a, "provider")));
+        if (a.contains("endpoint")) s.endpoint = argString(a, "endpoint");
+        if (a.contains("model")) s.model = argString(a, "model");
+        target = brushTarget(s);
+        return true;
+    }
+    if (name == "comfyui_check") {
+        target = comfyTarget(comfy::normalizeUrl(argString(a, "url", s.comfyUrl)));
+        return true;
+    }
+    if (name != "image_to_3d" && name != "text_to_3d") return false;
+    if (a.contains("service")) s.generatorService = argString(a, "service");
+    if (a.contains("url")) s.comfyUrl = argString(a, "url");
+    if (a.contains("model")) {
+        if (s.generatorService == "meshy") s.meshyModel = argString(a, "model");
+        else if (s.generatorService == "hyper3d") s.hyper3dTier = argString(a, "model");
+        else if (s.generatorService == "tripo") s.tripoModel = argString(a, "model");
+        else if (s.generatorService == "fal") s.falModel = argString(a, "model");
+        else s.hfModel = argString(a, "model");
+    }
+    target = generateTarget(s, name == "text_to_3d");
+    return true;
+}
+
 std::string notAllowedError(const SendTarget& t) {
-    return std::string(kSendNotAllowed) + "allow " + t.label + " (" + t.host +
-           ") first: the notice in the AI Brush or Generate 3D panel, or Preferences > AI";
+    return std::string(kSendNotAllowed) + t.label + " (" + t.host + ") is not allowed yet. Allow it once: Preferences > AI > " +
+           "Online AI services > Allow, or press Generate 3D model in the Generate 3D panel (Create in the AI Brush) and "
+           "choose Allow";
 }
 
 bool checkSendAllowed(const AiSettings& s, const SendTarget& t, std::string& error) {

@@ -6,7 +6,8 @@
     tools/ci/no_revert.py BASE..TIP            every merge commit in the range
     tools/ci/no_revert.py --merge COMMIT       one merge commit
     tools/ci/no_revert.py --squash RESULT BRANCH   RESULT (one commit on main) squashes BRANCH
-    tools/ci/no_revert.py --stale BASE [TIP]   TIP's files against BASE's history (ctest stale_tree: BASE origin/main)
+    tools/ci/no_revert.py --stale BASE [TIP]   TIP's files against the history of BASE as TIP contains it (their merge
+                                               base; ctest stale_tree: BASE origin/main)
     tools/ci/no_revert.py --self-test
 
 A merge X of A and B (merge base M) must keep both sides' changes: no file A changed since M may come out of X as it
@@ -19,7 +20,9 @@ isn't main's to lose: only the net change counts. A deliberate revert passes wit
 `git reset --soft origin/main` after origin/main had moved put the feed, the home page and security.txt back to an
 older main inside the branch's own commit). A file TIP has as an older version from BASE's recent history (its last
 STALE_DEPTH changes), or a file BASE added in that history that TIP no longer has, is refused, unless a commit in
-BASE..TIP named `Reapply "..."` or `Revert "..."` touched it (a deliberate re-apply after a revert).
+BASE..TIP named `Reapply "..."` or `Revert "..."` touched it (a deliberate re-apply after a revert), or a commit's
+message has a line `Removed on purpose: PATH...` naming it and TIP no longer has it (a file the branch deletes, such
+as an old picture; a named file TIP still has at an older version is refused all the same).
 Exit 0 ok, 1 refused, 2 usage or git error.
 """
 import os
@@ -132,11 +135,14 @@ STALE_DEPTH = 40
 
 def stale(base, tip, cwd=None):
     """Files TIP has at an older version of BASE's history (or lost although BASE added them recently)."""
-    deliberate = set()
+    deliberate, removed = set(), set()
     for c in git("rev-list", f"{base}..{tip}", cwd=cwd).split():
         subject = git("log", "-1", "--format=%s", c, cwd=cwd)
         if subject.startswith(('Reapply "', 'Revert "')):
             deliberate |= set(git("diff-tree", "-r", "-m", "--no-commit-id", "--name-only", c, cwd=cwd).split())
+        for line in git("log", "-1", "--format=%b", c, cwd=cwd).splitlines():
+            if line.startswith("Removed on purpose:"):
+                removed |= set(line[len("Removed on purpose:"):].split())
     out = []
     for f in git("diff", "--name-only", base, tip, cwd=cwd).split():
         if SKIP.match(f) or f in deliberate:
@@ -147,6 +153,8 @@ def stale(base, tip, cwd=None):
             now = None
         history = git("rev-list", f"-n{STALE_DEPTH}", base, "--", f, cwd=cwd).split()
         if now is None:
+            if f in removed:  # (a named path excuses its deletion only, never an older version brought back)
+                continue
             try:
                 git("rev-parse", "-q", "--verify", f"{base}:{f}", cwd=cwd)
             except subprocess.CalledProcessError:
@@ -190,7 +198,14 @@ def run(argv, cwd=None):
         except subprocess.CalledProcessError:  # (a shallow CI checkout has no origin/main: nothing to compare with)
             print(f"no_revert --stale: no {argv[1]} here, skipped")
             return 0
-        found = stale(argv[1], argv[2] if len(argv) == 3 else "HEAD", cwd)
+        tip = argv[2] if len(argv) == 3 else "HEAD"
+        # Against the BASE that TIP contains (their merge base), not BASE as it is now: what lands on BASE after TIP was
+        # made (a site-data push during a T0 run, 11-24) is not TIP's to have, and a merge brings it anyway.
+        try:
+            base = git("merge-base", argv[1], tip, cwd=cwd).strip()
+        except subprocess.CalledProcessError:
+            base = argv[1]
+        found = stale(base, tip, cwd)
         for f in found:
             print(f"stale: {f}")
         if found:
@@ -276,9 +291,19 @@ def self_test():
         g("checkout", "-q", "-b", "clean", "main")
         write("d.cpp", ["int d = 4;"]); g("add", "-A"); g("commit", "-qm", "clean feature")
         assert run(["--stale", "main", "clean"], d) == 0, "a clean branch was refused"
+        g("checkout", "-q", "main")  # main moves on after the branch was made (the site lane pushes during a T0 run)
+        write("feed.json", ["0.3"]); g("add", "-A"); g("commit", "-qm", "main: the feed moves on")
+        assert run(["--stale", "main", "clean"], d) == 0, "a branch was refused for main's commits made after it"
+        assert run(["--stale", "main", "stale"], d) == 1, "a stale-tree commit passed once main moved on"
         g("checkout", "-q", "-b", "again", "main")
         write("e.cpp", ["int e = 1;"]); g("add", "-A"); g("commit", "-qm", 'Reapply "e v1"')
         assert run(["--stale", "main", "again"], d) == 0, "a deliberate Reapply was refused"
+        g("checkout", "-q", "-b", "replaced", "main")
+        os.remove(os.path.join(d, "feed.json")); g("add", "-A"); g("commit", "-qm", "drop the feed\n\nRemoved on purpose: feed.json")
+        assert run(["--stale", "main", "replaced"], d) == 0, "a deletion named Removed on purpose was refused"
+        g("checkout", "-q", "-b", "named-old", "main")
+        write("e.cpp", ["int e = 1;"]); g("add", "-A"); g("commit", "-qm", "e back\n\nRemoved on purpose: e.cpp")
+        assert run(["--stale", "main", "named-old"], d) == 1, "Removed on purpose excused an older version brought back"
         # 6. main merged a topic and reverted it (net change empty): a later merge of a branch that edits the same file
         #    elsewhere is not a revert; a real revert of a change main kept still is
         g("checkout", "-q", "main")

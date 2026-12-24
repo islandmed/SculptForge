@@ -55,7 +55,10 @@ bool remeshGenerated(const Mesh& raw, GeneratedRemesh mode, int resolution, int 
             Mesh cleanup = cleanupRes < std::clamp(resolution, 32, 512) ? voxelRemesh(raw, cleanupRes, &error) : voxel;
             if (cleanup.triangleCount() == 0) return false;
             Mesh quads;
-            if (!qremesh(cleanup, o, quads, error, progress)) return false;
+            if (!qremesh(cleanup, o, quads, error, progress)) {
+                if (qremeshLeftHoles(error)) error = "the quad remesh left holes it could not close: try another Resolution, or turn remeshing off";
+                return false;
+            }
             for (int i = 0; i < std::clamp(levels, 0, 2); ++i) {
                 if (!subdivDivide(quads, true, error)) return false;
                 ++st.levels;

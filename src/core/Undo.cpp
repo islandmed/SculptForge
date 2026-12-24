@@ -2,29 +2,46 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Undo.h"
 
+#include "core/Document.h"
+#include "core/FigurePose.h"
+#include "core/MemoryGuard.h"
 #include "core/MeshTransform.h"
+#include "core/MicroHistory.h"
 #include "core/SelectionSets.h"
 
 #include <algorithm>
+#include <atomic>
 #include <utility>
 
 namespace sf {
+
+namespace {
+
+// What a whole mesh held by a step costs (the vertex and triangle arrays and their attributes).
+size_t meshBytes(const Mesh& m) {
+    return m.vertexCount() * ((2 + (m.base.empty() ? 0 : 1 + m.layers.size())) * sizeof(glm::vec3) + 8 * sizeof(uint32_t)) +
+           m.triangleCount() * (sizeof(glm::uvec3) + sizeof(glm::vec3) + 4 * sizeof(uint32_t)) + m.mask.size() * sizeof(float) +
+           m.colors.size() * sizeof(glm::vec3) + m.facegroups.size() * sizeof(uint32_t) + m.hidden.size() +
+           m.uvs.size() * sizeof(glm::vec2) + m.quadPartners.size() * sizeof(uint32_t) + m.creases.size() * sizeof(float);
+}
+
+} // namespace
 
 size_t UndoRecord::approxBytes() const {
     size_t bytes = positions.bytes() + mask.bytes() + colors.bytes() + paintAlpha.bytes() + hidden.bytes() +
                    facegroups.bytes() + (paint ? paint->bytes() : 0) +
                    (textureTiles ? textureTiles->bytes() : 0) + (texture ? texture->bytes() : 0) +
                    (subdiv ? subdiv->bytes() : 0) + (topology ? topology->bytes() : 0) +
-                   (micro ? micro->bytes() : 0) + uvs.bytes() + (sets ? sets->bytes() : 0) + (uv ? uv->bytes() : 0) +
+                   (micro ? micro->bytes() : 0) + (ink ? ink->bytes() : 0) + uvs.bytes() + (sets ? sets->bytes() : 0) + (uv ? uv->bytes() : 0) +
                    creases.bytes() + (transformOp ? transformOp->bytes() : 0);
     for (const auto& l : layerOffsets) bytes += l.bytes();
-    if (mesh)
-        bytes += mesh->vertexCount() * ((2 + (mesh->base.empty() ? 0 : 1 + mesh->layers.size())) * sizeof(glm::vec3) +
-                                        8 * sizeof(uint32_t)) +
-                 mesh->triangleCount() * (sizeof(glm::uvec3) + sizeof(glm::vec3) + 4 * sizeof(uint32_t)) +
-                 mesh->mask.size() * sizeof(float) + mesh->colors.size() * sizeof(glm::vec3) +
-                 mesh->facegroups.size() * sizeof(uint32_t) + mesh->hidden.size() + mesh->uvs.size() * sizeof(glm::vec2) +
-                 mesh->quadPartners.size() * sizeof(uint32_t) + mesh->creases.size() * sizeof(float);
+    if (mesh) bytes += meshBytes(*mesh);
+    // A deleted Part (Document::removePartUndoable) stays in its step: counted, so the budget lets it go in time.
+    if (part && part->stashed && part->stashed->data.use_count() == 1)
+        bytes += part->stashed->data->mesh.memoryBytes() + part->stashed->data->undo.undoBytes() + // (what it holds now)
+                 part->stashed->data->bvh.memoryBytes(); // (empty for a Pose Mesh: Document::applyPartStep lets it go)
+    if (part && part->pose) bytes += part->pose->rest.capacity() * sizeof(glm::vec3); // (Figure Pose's rest positions)
+    if (meshBvh) bytes += meshBvh->memoryBytes();
     if (mesh) {
         bytes += mesh->paintBase.size() * sizeof(glm::vec3);
         for (const auto& l : mesh->paintLayers) bytes += l.color.size() * sizeof(glm::vec3) + l.alpha.size() * sizeof(float);
@@ -144,8 +161,21 @@ UndoRecord UndoRecord::captureFaceGroups(const Mesh& mesh, std::string label, st
     return r;
 }
 
+namespace {
+std::atomic<uint64_t> gSeq{0}, gBatch{0};
+} // namespace
+
+uint64_t nextUndoSeq() { return ++gSeq; }
+UndoBatchScope::UndoBatchScope() : id_(nextUndoSeq()), previous_(gBatch.exchange(id_)) {}
+UndoBatchScope::UndoBatchScope(bool join)
+    : id_(join && gBatch.load() ? gBatch.load() : nextUndoSeq()), previous_(gBatch.exchange(id_)) {}
+UndoBatchScope::~UndoBatchScope() { gBatch = previous_; }
+
 void UndoStack::push(UndoRecord record) {
     if (record.empty()) return;
+    record.seq = nextUndoSeq();
+    record.batch = gBatch.load();
+    microRevisions_ += record.microOnly();
     undo_.push_back(std::move(record));
     if (listener) listener->undoPushed(undo_.back(), redo_);
     redo_.clear();
@@ -156,15 +186,24 @@ void UndoStack::push(UndoRecord record) {
 // Swaps the record's state with the mesh, so the record now holds the inverse.
 void UndoStack::apply(UndoRecord& r, Mesh& mesh, BVH& bvh) {
     if (r.subdiv) {
+        if (r.sets) std::swap(mesh.selectionSets, r.sets->list); // (levels removed took the sets that fit none of the rest)
         applySubdivUndo(*r.subdiv, mesh, bvh);
+        return;
+    }
+    if (r.ink) { // (replays strokes on the micro level: the base doesn't move)
+        r.ink->swapWith(mesh, bvh);
         return;
     }
     if (r.micro) r.micro->swapWith(mesh); // (the base doesn't move: no BVH work)
     if (r.sets) std::swap(mesh.selectionSets, r.sets->list);
+    if (r.skin) std::swap(mesh.skin, r.skin->rig);
+    if (r.frame) std::swap(*r.frame, mesh.frame);
     if (r.mesh) {
         std::swap(*r.mesh, mesh);
         mesh.topologyDirty = true;
-        bvh.build(mesh);
+        // The tree of the mesh that goes comes along: a rebuild is seconds at 10M triangles.
+        if (r.meshBvh && r.meshBvh->nodeCount()) bvh.swapTree(*r.meshBvh);
+        else bvh.build(mesh);
         return;
     }
     if (r.topology) {
@@ -178,7 +217,8 @@ void UndoStack::apply(UndoRecord& r, Mesh& mesh, BVH& bvh) {
         if (!restored.empty() && !mesh.layers.empty()) mesh.evaluate(restored);
         if (!restored.empty() && !mesh.paintLayers.empty()) compositePaint(mesh, restored);
         mesh.recomputeAllNormals();
-        bvh.build(mesh);
+        // The slots it changed leave, join or refit in the tree (a stroke's few thousand, not the whole mesh).
+        bvh.syncTopologyChange(mesh, r.topology->triangleSlots, r.topology->vertexSlots);
     }
     if (!r.positions.empty()) {
         r.positions.swapWithUnique(mesh.layerTarget(r.layer));
@@ -287,6 +327,7 @@ bool UndoStack::undo(Mesh& mesh, BVH& bvh) {
     redo_.push_back(std::move(r));
     if (listener) listener->undoApplied(redo_.back(), mesh, true);
     ++revision_;
+    microRevisions_ += redo_.back().microOnly();
     return true;
 }
 
@@ -299,12 +340,21 @@ bool UndoStack::redo(Mesh& mesh, BVH& bvh) {
     undo_.push_back(std::move(r));
     if (listener) listener->undoApplied(undo_.back(), mesh, false);
     ++revision_;
+    microRevisions_ += undo_.back().microOnly();
     return true;
+}
+
+void UndoStack::dropRedo() {
+    if (listener) listener->redoDropped(redo_); // (also with nothing to redo: a timeline keeps side branches)
+    if (redo_.empty()) return;
+    redo_.clear();
+    ++revision_;
 }
 
 void UndoStack::clear() {
     undo_.clear();
     redo_.clear();
+    retainedBase_ = 0;
     if (listener) listener->undoCleared();
 }
 
@@ -314,14 +364,34 @@ size_t UndoStack::undoBytes() const {
     return total;
 }
 
+size_t UndoStack::budget() const { return byteBudget ? byteBudget : undoBudgetBytes(undoBytes()); }
+
+UndoStack::Notice UndoStack::takeNotice() {
+    Notice n{droppedPending_, overPending_, poseLostPending_};
+    droppedPending_ = 0;
+    overPending_ = false;
+    poseLostPending_ = false;
+    return n;
+}
+
 void UndoStack::enforceBudget() {
     size_t total = 0;
-    for (const auto& r : undo_) total += r.approxBytes();
-    while (undo_.size() > 1 && total > byteBudget) {
-        total -= undo_.front().approxBytes();
+    for (const auto& r : undo_) total += r.budgetBytes();
+    const size_t limit = byteBudget ? byteBudget : undoBudgetBytes(total);
+    const size_t before = droppedPending_;
+    while (undo_.size() > 1 && total > limit) {
+        total -= undo_.front().budgetBytes();
+        // (a pose's end, or a Part's step of it: undo can't bring that pose back now; the status line says so)
+        if (undo_.front().group || (undo_.front().part && undo_.front().part->isPose)) poseLostPending_ = true;
+        retainedBase_ = undo_.front().seq;
         undo_.pop_front();
+        ++droppedPending_;
+        ++droppedTotal_;
         if (listener) listener->undoDroppedOldest();
     }
+    const bool over = undo_.size() == 1 && total > limit;
+    if (over && (!lastStepOver_ || droppedPending_ != before)) overPending_ = true;
+    lastStepOver_ = over;
 }
 
 } // namespace sf
