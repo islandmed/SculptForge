@@ -10,12 +10,14 @@
 #include "core/Document.h"
 #include "core/QRemesh.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 using namespace sf;
 
-TEST(nightly_qremesh_seam_high_target_with_symmetry_is_sound) {
+TEST(nightly_qremesh_invariant_a_high_target_with_symmetry_is_whole_and_mirrored) {
     Document d;
     CommandRegistry reg;
     CHECK(reg.execute(d, "new_starter_mesh", {{"name", std::string("human-head")}, {"levels", 5.0}}).ok);
@@ -33,4 +35,16 @@ TEST(nightly_qremesh_seam_high_target_with_symmetry_is_sound) {
     CHECK(ok);
     CHECK(t.nonManifoldEdges == 0);
     CHECK(t.boundaryEdges < 1500); // the neck's rim alone (about 900); a torn result has thousands
+    // Symmetry holds: every vertex has its mirror image.
+    std::vector<glm::vec3> byY = out.positions;
+    std::sort(byY.begin(), byY.end(), [](const glm::vec3& a, const glm::vec3& b) { return a.y < b.y; });
+    size_t alone = 0;
+    for (const glm::vec3& p : out.positions) {
+        const glm::vec3 m(-p.x, p.y, p.z);
+        auto it = std::lower_bound(byY.begin(), byY.end(), p.y - 1e-4f, [](const glm::vec3& a, float y) { return a.y < y; });
+        bool found = false;
+        for (; it != byY.end() && it->y <= p.y + 1e-4f && !found; ++it) found = glm::distance(*it, m) < 1e-4f;
+        alone += !found;
+    }
+    CHECK(alone == 0);
 }
