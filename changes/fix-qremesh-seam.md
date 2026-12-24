@@ -1,1 +1,4 @@
-- Fixed: Quad Remesh at high Targets with Symmetry could refuse with a torn result, or come out with slits down the middle.
+---
+fixed: Quad Remesh at high Targets with Symmetry no longer refuses with a torn result.
+---
+`refineLongEdges` limit 4M -> 16M triangles a piece (a skipped pass starved the lattice).
