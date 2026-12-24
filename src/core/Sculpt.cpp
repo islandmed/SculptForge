@@ -3898,7 +3898,8 @@ void gateFlood(const Mesh& mesh, const glm::vec3& seed, const glm::uvec3& start,
     size_t left = 0; // targets not yet at their whole share
     for (size_t i = 0; i < targets.size(); ++i)
         if (best[i] < 1.0f) sc.stamp[targets[i]] = wanted, ++left;
-    const float cap = (kGateFar * (glm::distance(seed, c) + radius) + kGateSlack * radius) * kSurfaceEdgeBias;
+    const float off = glm::distance(seed, c);
+    float cap = (kGateFar * (off + radius) + kGateSlack * radius) * kSurfaceEdgeBias; // (comes down once `rough` is known)
     const float edge = std::max({glm::distance(mesh.positions[start.x], mesh.positions[start.y]),
                                  glm::distance(mesh.positions[start.y], mesh.positions[start.z]), 1e-6f});
     const float width = std::max(edge, cap / 4096.0f);
@@ -3921,30 +3922,41 @@ void gateFlood(const Mesh& mesh, const glm::vec3& seed, const glm::uvec3& start,
         sc.dist[v] = d;
         buckets[size_t(d / width)].push_back(v);
     };
+    // Pores and bumps make every way longer by about the same factor: measured round the press (where nothing is far
+    // round), the limits loosen by it. A smooth surface measures about 1. From the point pressed only (rough = 0 there):
+    // round the point behind, much is reached the long way. With it known, nothing further than the loosened limit at
+    // the brush's edge can change a share, so the flood ends there.
+    bool bounded = false;
+    const auto bound = [&] {
+        bounded = true;
+        if (rough <= 0.0f) {
+            rough = 1.0f;
+            std::vector<float> ratios;
+            for (const uint32_t v : targets) {
+                const float straight = glm::distance(mesh.positions[v], seed);
+                if (sc.stamp[v] == got && straight > 0.15f * radius && straight < 0.45f * radius)
+                    ratios.push_back(sc.dist[v] / kSurfaceEdgeBias / straight);
+            }
+            if (!ratios.empty()) {
+                std::nth_element(ratios.begin(), ratios.begin() + ratios.size() / 2, ratios.end());
+                rough = std::clamp(ratios[ratios.size() / 2] / kSmoothWay, 1.0f, 1.6f);
+            }
+        }
+        const float most = rough * std::max((kGateFar - kEdgeFar) * (off + radius), kGateFar * (off + 0.4f * radius));
+        cap = std::min(cap, (most + kGateSlack * radius) * kSurfaceEdgeBias);
+    };
     for (int k = 0; k < 3; ++k) reach(start[k], glm::distance(mesh.positions[start[k]], seed));
     size_t budget = 64 * n + 1024;
-    for (size_t b = 0; b < count && left && budget; ++b)
+    const float ringDone = (off + 0.8f * radius) * kSurfaceEdgeBias; // (the ring `bound` measures is settled by here)
+    for (size_t b = 0; b < count && left && budget && float(b) * width <= cap; ++b) {
+        if (!bounded && float(b) * width > ringDone) bound();
         for (size_t h = 0; h < buckets[b].size() && left && budget; ++h, --budget) { // (grows while it is read)
             const uint32_t u = buckets[b][h];
             if (size_t(sc.dist[u] / width) != b) continue; // (since reached a shorter way)
             for (uint32_t w : mesh.neighbors(u)) reach(w, sc.dist[u] + glm::distance(mesh.positions[u], mesh.positions[w]));
         }
-    // Pores and bumps make every way longer by about the same factor: measured round the press (where nothing is far
-    // round), the limits loosen by it. A smooth surface measures about 1.
-    // (Measured from the point pressed only, rough = 0 there: round the point behind, much is reached the long way.)
-    std::vector<float> ratios;
-    for (const uint32_t v : targets) {
-        if (rough > 0.0f) break;
-        const float straight = glm::distance(mesh.positions[v], seed);
-        if (sc.stamp[v] == got && straight > 0.15f * radius && straight < 0.45f * radius)
-            ratios.push_back(sc.dist[v] / kSurfaceEdgeBias / straight);
     }
-    if (rough <= 0.0f) rough = 1.0f;
-    if (!ratios.empty()) {
-        // (the median)
-        std::nth_element(ratios.begin(), ratios.begin() + ratios.size() / 2, ratios.end());
-        rough = std::clamp(ratios[ratios.size() / 2] / kSmoothWay, 1.0f, 1.6f);
-    }
+    if (!bounded) bound();
     for (size_t i = 0; i < targets.size(); ++i) {
         const uint32_t v = targets[i];
         if (sc.stamp[v] != got) continue;
