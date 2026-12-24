@@ -1,0 +1,30 @@
+# The update banner on an iPad (artist-qa 12-20: "Skip this version" was cut off): never wider than the view, its buttons
+# wrap onto rows, and every one is whole on screen and at least 44 px; the yellow symmetry note goes under the banner.
+# CMake runs this at iPad sizes.
+run ui_look look=classic layout=classic
+touch_display 2048 1536 100
+run new_sphere subdivisions=3
+env SF_UPDATE_FEED $SCRIPT_DIR/data/update_newer.json
+action help.check_updates
+wait_idle 20
+run part_append type=sphere
+wait_idle
+wait 0.5
+expect_value symmetry_off_plane == 1
+expect_text "Center on origin"
+expect_clear "Center on origin" "Skip this version"
+expect_clear "Center on origin" "Download"
+expect_text "SculptForge 99.0.0 is available"
+expect "Download"
+expect "Become a member"
+expect "Later"
+expect "Skip this version"
+expect_value offscreen_items@##update_banner == 0
+expect_value clipped_labels@##update_banner == 0
+expect_value dismiss_controls >= 4
+expect_value dismiss_min_px >= 44
+expect_value dismiss_outside_px == 0
+shot update-banner-touch
+touch_tap "Skip this version"
+wait 0.3
+expect_not "Skip this version"

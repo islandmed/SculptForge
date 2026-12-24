@@ -1,0 +1,23 @@
+# The yellow "Symmetry is on, but this Part is off the mirror plane" note goes under the update banner, never beneath it
+# (artist-qa 12-20). Driven by commands, so it runs on every layout.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+env SF_UPDATE_FEED $SCRIPT_DIR/data/update_newer.json
+action help.check_updates
+wait_idle 20
+run part_append type=sphere
+wait_idle
+wait 0.5
+expect_value symmetry_off_plane == 1
+expect_text "SculptForge 99.0.0 is available"
+expect_text "Center on origin"
+expect_clear "Center on origin" "Skip this version"
+expect_clear "Center on origin" "Later"
+expect_clear "Center on origin" "Download"
+shot update-banner-note
+# Both stay usable: the note's button, then the banner's.
+click "Center on origin"
+wait_idle
+expect_value symmetry_off_plane == 0
+click "Later"
+expect_not "Skip this version"

@@ -3208,7 +3208,7 @@ private:
     void initSelfUpdate();  // initProject: a just-installed version counts its start (and rolls back a broken one)
     void endOldAppImage();  // Linux AppImage: the version that restarted into this one quits (0.11.10 and earlier stayed)
     void tickSelfUpdate();  // each frame: confirms this version is up, watches a restart
-    bool drawSelfUpdate(const UpdateInfo& u, bool& close); // the banner's Update row; true: it replaces the usual buttons
+    bool drawSelfUpdate(const UpdateInfo& u, bool& close, float room); // the banner's Update row; true: it replaces the usual buttons
     bool selfUpdateOffered(const UpdateInfo& u);
     void startSelfUpdate(const UpdateInfo& u);
     void restartIntoUpdate();

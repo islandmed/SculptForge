@@ -457,7 +457,7 @@ void App::finishSelfUpdate() {
     if (!installSelfUpdate(false, error)) SDL_Log("update: not installed: %s", error.c_str());
 }
 
-bool App::drawSelfUpdate(const UpdateInfo& u, bool& close) {
+bool App::drawSelfUpdate(const UpdateInfo& u, bool& close, float room) {
     const update::Install& install = updateInstall();
     const bool thisVersion = selfUpdateVersion_ == u.version;
     if (thisVersion && selfUpdateStage_ == SelfUpdateStage::Downloading && selfUpdate_) {
@@ -466,8 +466,8 @@ bool App::drawSelfUpdate(const UpdateInfo& u, bool& close) {
         if (total) std::snprintf(label, sizeof label, "%.0f / %.0f MB", double(got) / 1e6, double(total) / 1e6);
         else std::snprintf(label, sizeof label, "%.0f MB", double(got) / 1e6);
         ImGui::TextUnformatted(tr("Downloading the update..."));
-        ImGui::ProgressBar(total ? float(double(got) / double(total)) : 0.0f, ImVec2(320.0f * uiScale_, 0), label);
-        ImGui::SameLine();
+        ImGui::ProgressBar(total ? float(double(got) / double(total)) : 0.0f, ImVec2(std::min(320.0f * uiScale_, room * 0.9f), 0), label);
+        ui::SameLineIfFits(tr("Cancel##update.cancel"), room);
         if (ImGui::Button(tr("Cancel##update.cancel"))) {
             selfUpdate_->cancel = true;
             if (!options_.uiTest.empty()) selfUpdate_->error = "cancelled", selfUpdate_->done = true;
@@ -478,19 +478,21 @@ bool App::drawSelfUpdate(const UpdateInfo& u, bool& close) {
         // What the user confirms: the version, its size, where it came from, what it replaces. "Checked" is the
         // release's signed checksum list and (macOS) the bundle's code signature once it is unpacked; the honest words.
         const double mb = selfUpdate_ ? double(selfUpdate_->received.load()) / 1e6 : 0.0;
+        ImGui::PushTextWrapPos(room);
         ImGui::Text(tr("SculptForge %s (%.0f MB) is downloaded from github.com/islandmed/SculptForge releases and checked."),
                     u.version.c_str(), mb);
         if (install.kind == update::InstallKind::MacApp)
             ImGui::TextDisabled(tr("Restart now replaces %s after its code signature is checked too."), install.target.c_str());
+        ImGui::PopTextWrapPos();
         if (installAtQuit_) {
             ImGui::TextDisabled("%s", tr("It installs when you quit."));
             if (ImGui::Button(tr("Restart now##update.restart"))) restartIntoUpdate();
-            ImGui::SameLine();
+            ui::SameLineIfFits(tr("Hide##update.hide"), room);
             if (ui::DismissButton(tr("Hide##update.hide"))) close = true;
             return true;
         }
         if (accentButton(tr("Restart now##update.restart"))) restartIntoUpdate();
-        ImGui::SameLine();
+        ui::SameLineIfFits(tr("Later##update.later"), room);
         if (ui::DismissButton(tr("Later##update.later"))) installAtQuit_ = true;
         ui::HelpText("Later", nullptr, "Install it when you quit SculptForge; the next start is the new version.",
                      "Update banner");
@@ -508,12 +510,14 @@ bool App::drawSelfUpdate(const UpdateInfo& u, bool& close) {
     }
     if (install.kind == update::InstallKind::PackageManager) {
         // Never replaced from here: the package manager owns these files.
+        ImGui::PushTextWrapPos(room);
         ImGui::Text(tr("Update with your package manager (%s)"), install.manager.c_str());
+        ImGui::PopTextWrapPos();
         if (!install.command.empty()) {
-            ImGui::SetNextItemWidth(320.0f * uiScale_);
+            ImGui::SetNextItemWidth(std::min(320.0f * uiScale_, room * 0.9f));
             std::string cmd = install.command;
             ImGui::InputText("##update.command", cmd.data(), cmd.size() + 1, ImGuiInputTextFlags_ReadOnly);
-            ImGui::SameLine();
+            ui::SameLineIfFits(tr("Copy##update.copy"), room);
             if (ImGui::Button(tr("Copy##update.copy"))) SDL_SetClipboardText(install.command.c_str());
         } else {
             ImGui::TextDisabled("%s", tr("Download the new package from the website and open it."));
@@ -545,7 +549,7 @@ bool App::drawSelfUpdate(const UpdateInfo& u, bool& close) {
                          "Download the new version from SculptForge's GitHub releases, check the download arrived intact, "
                          "and install it. The current version is kept until the new one has started.",
                          "Update banner");
-        ImGui::SameLine();
+        ui::SameLineIfFits(tr("What's new"), room);
     }
     return false;
 }

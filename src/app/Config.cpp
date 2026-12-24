@@ -2219,6 +2219,16 @@ void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float
     if (!hintShown(id)) return;
     const CanvasRect c = wholeCanvasRect();
     const float s = uiScale_;
+    // A note at the top goes below the update banner and the 2027 switch note, by their windows as last drawn, never under them.
+    const float wanted = top;
+    if (!anchorBottom)
+        for (const char* name : {"##update_banner", "##switch2027"})
+            if (const ImGuiWindow* w = ImGui::FindWindowByName(name); w && (w->Active || w->WasActive) && !w->Hidden)
+                if (w->Pos.y < c.y + 0.5f * c.h) top = std::max(top, w->Pos.y + w->Size.y + 6.0f * s);
+    // No room left under them (a phone held sideways): the note waits until they are closed.
+    if (const ImGuiWindow* own = ImGui::FindWindowByName((std::string("##hint.") + id).c_str());
+        own && top > wanted && top + own->Size.y > ImGui::GetIO().DisplaySize.y)
+        return;
     ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, top), ImGuiCond_Always, ImVec2(0.5f, anchorBottom ? 1.0f : 0.0f));
     ImGui::SetNextWindowBgAlpha(0.72f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f * s, 4.0f * s));

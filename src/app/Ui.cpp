@@ -855,6 +855,13 @@ bool DismissButton(const char* label, ImVec2 size, bool small) {
     return clicked;
 }
 
+void SameLineIfFits(const char* next, float right) {
+    const ImGuiStyle& st = ImGui::GetStyle();
+    float w = ImGui::CalcTextSize(next, nullptr, true).x + 2.0f * st.FramePadding.x;
+    if (g_touchLayout) w = std::max(w, kMinTouchTarget);
+    if (ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x + st.ItemSpacing.x + w <= right) ImGui::SameLine();
+}
+
 bool DismissHit(const char* id, ImVec2 centre, ImVec2 visual) {
     const ImVec2 size(TouchHit(visual.x), TouchHit(visual.y));
     ImGui::SetCursorScreenPos(ImVec2(centre.x - size.x * 0.5f, centre.y - size.y * 0.5f));

@@ -1508,6 +1508,9 @@ void App::drawUpdateBanner() {
     ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + timelineTopInset_ + 12.0f * uiScale_), ImGuiCond_Always,
                             ImVec2(0.5f, 0.0f)); // (below the timeline strip when it is at the top)
     ImGui::SetNextWindowBgAlpha(0.96f);
+    // Never wider than the view: on a phone the highlights wrap and the buttons go onto as many rows as they need.
+    const float widest = std::max(c.w - 16.0f * uiScale_, 200.0f);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(widest, FLT_MAX));
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                                    ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                                    ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
@@ -1521,12 +1524,27 @@ void App::drawUpdateBanner() {
         if (!ImGui::GetTopMostPopupModal()) ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
         // Reading size (the guide's 17 px fonts), so the highlights are easy to read over the canvas.
         if (ImFont* title = guide_.bodyBoldFont()) ImGui::PushFont(title);
+        const float room = widest - ImGui::GetStyle().WindowPadding.x; // (the window's right edge for text and buttons)
+        ImGui::PushTextWrapPos(room);
         ImGui::Text(tr("SculptForge %s is available"), u.version.c_str());
+        ImGui::PopTextWrapPos();
         if (guide_.bodyBoldFont()) ImGui::PopFont();
         if (ImFont* body = guide_.bodyFont()) ImGui::PushFont(body);
-        ImGui::SameLine();
-        ImGui::TextDisabled(tr("(you have %s)"), appVersionLabel().c_str());
-        for (const auto& h : u.highlights) ImGui::BulletText("%s", h.c_str());
+        char have[96];
+        std::snprintf(have, sizeof have, tr("(you have %s)"), appVersionLabel().c_str());
+        if (ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x + ImGui::GetStyle().ItemSpacing.x + ImGui::CalcTextSize(have).x <= room)
+            ImGui::SameLine();
+        ImGui::TextDisabled("%s", have);
+        ImGui::PushTextWrapPos(room);
+        const bool phone = touchLayout() && phoneSizedWindow();
+        const bool shortScreen = phone && ImGui::GetIO().DisplaySize.y < 500.0f;
+        for (const auto& h : u.highlights) {
+            if (shortScreen) break;
+            ImGui::Bullet();
+            ImGui::TextUnformatted(h.c_str());
+        }
+        ImGui::PopTextWrapPos();
+        if (!phone) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)); // wrapped: the sentence is long
 #ifdef __ANDROID__
         ImGui::TextWrapped("%s", kFreeReleaseNote); // (this is the Android app: no "like SculptForge for Android")
@@ -1535,29 +1553,37 @@ void App::drawUpdateBanner() {
                            kSiteMembershipShown ? tr("Insiders will get each release about two weeks early, starting with SculptForge 2027.") : ""); // (Support.h)
 #endif
         ImGui::PopStyleColor();
+        }
         if (guide_.bodyFont()) ImGui::PopFont();
         ImGui::Spacing();
         bool close = false;
-        if (!drawSelfUpdate(u, close)) { // (PanelUpdate.cpp: Update, or the package manager's command)
+        const bool touch = touchLayout();
+        if (touch) // (fingers: every button of the banner 44 px tall)
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, std::max(ImGui::GetStyle().FramePadding.y, (ui::kMinTouchTarget - ImGui::GetFontSize()) * 0.5f)));
+        if (!drawSelfUpdate(u, close, room)) { // (PanelUpdate.cpp: Update, or the package manager's command)
             if (ImGui::Button(tr("What's new"))) sf::dialogs::openUrl(u.notesUrl.c_str());
-            ImGui::SameLine();
+            ui::SameLineIfFits(tr("Download"), room);
             if (ImGui::Button(tr("Download"))) {
                 sf::dialogs::openUrl(u.downloadUrl.c_str());
                 close = true;
             }
-            ImGui::SameLine();
+            ui::NoteDismiss("update.download"); // (with Become a member and Skip: filed for the UI tests' 44 px check)
             if (kSiteMembershipShown) {
+                ui::SameLineIfFits(tr("Become a member"), room);
                 if (ImGui::Button(tr("Become a member"))) openSupportPage("update-banner");
-                ImGui::SameLine();
+                ui::NoteDismiss("update.member");
             }
+            ui::SameLineIfFits(tr("Later"), room);
             if (ui::DismissButton(tr("Later"))) close = true;
-            ImGui::SameLine();
+            ui::SameLineIfFits(tr("Skip this version"), room);
             if (ImGui::Button(tr("Skip this version"))) {
                 updateSkipped_ = u.version;
                 saveProjectPrefs();
                 close = true;
             }
+            ui::NoteDismiss("update.skip");
         }
+        if (touch) ImGui::PopStyleVar();
         if (close) updateAvailable_.reset();
     }
     ImGui::End();

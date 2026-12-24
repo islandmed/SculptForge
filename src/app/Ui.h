@@ -89,6 +89,8 @@ bool PasteButton(const char* label, char* buf, size_t size, bool multiline = fal
 float PasteButtonWidth(const char* label);
 // A button that puts something away: ImGui::Button (or SmallButton) on a mouse layout; on fingers at least 44 x 44.
 bool DismissButton(const char* label, ImVec2 size = {}, bool small = false);
+// ImGui::SameLine() only when a button labelled `next` still ends inside `right` (window-local x); else it goes on a new row.
+void SameLineIfFits(const char* next, float right);
 // The one step a panel is for (Generate, Allow and generate): an ImGui::Button in the accent colour.
 bool AccentButton(const char* label, ImVec2 size = {});
 // An invisible button of `visual` px (at least 44 on fingers) centred on `centre`, over a control the caller draws itself (a
