@@ -2252,6 +2252,13 @@ private:
     QRemeshStats lastQRemeshStats_;
     uint64_t lastQRemeshPart_ = 0;
     bool haveQRemeshStats_ = false;
+    // Why the last Quad Remesh gave nothing (refused, failed): shown in the Remesh panel under the button, where the whole
+    // text can be read, until the next remesh or another Part (the status bar cuts a long message short).
+    std::string qremeshNote_;
+    uint64_t qremeshNotePart_ = 0;
+    bool qremeshNoteBad_ = false; // the note is a refusal (error colour); else a remark on a result that was handed over
+    size_t qremeshNoteTriangles_ = 0; // ... a remark belongs to that result: gone when the Part's mesh is another (Undo)
+    void noteQRemeshResult(const QRemeshStats& stats);
     void drawQRemeshReport();
     // QRemesh Guides (PanelRetopo.cpp, core/QRemeshGuides.h): the "QRemesh Guides" brush draws curves on the
     // surface for QRemesh to follow. It is a mode beside the brushes: picking any brush (or the Gizmo) leaves it.
