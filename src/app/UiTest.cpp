@@ -3441,6 +3441,9 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "heavy_open") return app_.heavyOpen_.empty() ? 0.0 : 1.0;  // a large model waits for its card to be seen
     if (name == "heavy_open_waiting") return double(app_.openAfter_.size()); // models asked for while one has its card
     if (name == "heavy_open_presented") return double(app_.heavyOpenPresented_); // frames with the card on the window before the load
+    if (name == "stroke_closing_dabs") return double(app_.strokeClosingDabs_);
+    if (name == "stroke_end_leftovers") return double(app_.strokeEndLeftovers_);
+    if (name == "stroke_end_repacks") return double(app_.strokeEndRepacks_);
     if (name == "stroke_draining") return app_.strokeDraining() || app_.solverBusy() ? 1.0 : 0.0;
     if (name == "background_dabs") return app_.backgroundDabs() ? 1.0 : 0.0;
     if (name == "render_tier") return double(int(currentTierConfig().tier)); // 0 Software, 1 Laptop, 2 Workstation (the render profile)

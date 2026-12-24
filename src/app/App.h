@@ -666,6 +666,9 @@ private:
     const DabView* dabView_ = nullptr; // set while the solver thread places dabs (dabAt reads it)
     bool asyncStroke_ = false;         // this stroke's dabs go to the solver thread
     bool strokeFinishing_ = false;     // released: the solver places the last dabs, the UI carries on
+    int strokeClosingDabs_ = 0;        // dabs the last closing round placed (--ui-test stroke_closing_dabs)
+    int strokeEndLeftovers_ = 0;       // strokes of the solver thread that left normals to the main thread at their end (stroke_end_leftovers)
+    int strokeEndRepacks_ = 0;         // ... whose end left vertices for the next frame to pack (stroke_end_repacks)
     int strokeFinalizeCount_ = 0;      // finalize batches since the release (the bench's finalize_count: 1 expected)
     double strokeEndWorkMs_ = 0.0;     // the released stroke's end work (flush, upload packing, finishStrokeNow), not its dabs: the bench's release split
     bool predictiveStrokes() const;    // the preference (and its environment override)

@@ -1,0 +1,30 @@
+# cold
+# A stroke's last dabs, placed on the stroke thread in the round that also ends the stroke, leave no normals for the main thread to work out
+# and no points for the next frame to pack again (on 28M triangles: 0.1 to 0.2 s, then 10.8M slots). Environment: CMakeLists.txt.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+camera 0 0
+key f
+wait_idle 60
+click "Standard##brush.standard"
+brush_size 80
+snapshot
+stroke 0.40 0.45 0.60 0.55 0.6
+expect_value stroke_async == 1
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value moved_max > 0
+expect_value stroke_closing_dabs > 0
+expect_value stroke_end_leftovers == 0
+expect_value stroke_end_repacks == 0
+# Undo and a second stroke started at once after the first: the same.
+key ctrl+z
+wait_idle 60
+expect_value moved_max == 0
+stroke 0.40 0.45 0.60 0.55 0.6
+stroke 0.60 0.40 0.40 0.60 0.6
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value stroke_end_leftovers == 0
+expect_value stroke_end_repacks == 0
