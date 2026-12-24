@@ -127,8 +127,15 @@ Result stroke(const Head& head, BrushType type, Held held, bool mirror, bool ask
         d.mesh.hidden.assign(d.mesh.triangleCount(), 0);
         if (held == Held::PieceInside) std::fill(d.mesh.hidden.begin() + std::ptrdiff_t(head.pieceFrom), d.mesh.hidden.end(), uint8_t(1));
         else {
-            const glm::vec3 at = held == Held::FaceBehind ? glm::vec3(0.0f, 0.0f, -5.0f) : held == Held::FaceUnder ? front(pen, 0.0f) : front(pen + 0.9f * kRadius, 0.0f);
-            d.mesh.hidden[d.mesh.vertexTriangles(nearest(at))[0]] = 1;
+            const glm::vec3 at = held == Held::FaceBehind ? glm::vec3(0.0f, 0.0f, -5.0f) : front(pen, 0.0f);
+            uint32_t v = nearest(at);
+            if (held == Held::FaceAtTheRim) { // (a vertex just inside the first dab's reach)
+                const glm::vec3 c = front(pen, -half);
+                for (v = 0; v < p0.size(); ++v)
+                    if (const float r = glm::distance(p0[v], c) / kRadius; r > 0.90f && r < 0.97f && head.mesh.normals[v].z > 0.2f) break;
+                CHECK(v < p0.size());
+            }
+            d.mesh.hidden[d.mesh.vertexTriangles(v)[0]] = 1;
         }
     }
     Result r;
@@ -209,8 +216,10 @@ TEST(mirror_mask_under_the_brush_as_before) {
                 const bool same = now.at[v] == head.mesh.positions[v];
                 moved += !same, heldMoved += !same && !now.mask.empty() && now.mask[v] >= 1.0f;
             }
+            const bool same = sameBits(now, before);
+            if (!same || moved <= 100 || heldMoved) std::printf("FAR MASK %s, %s: %s, %zu moved, %zu held ones moved\n", brushName(type), name(held), same ? "as before" : "NOT AS BEFORE", moved, heldMoved);
             CHECK(moved > 100 && heldMoved == 0);
-            CHECK(sameBits(now, before));
+            CHECK(same);
             const Result along = stroke(head, type, held, true); // (and along a whole stroke the mask holds too)
             for (size_t v = 0; v < along.at.size() && !along.mask.empty(); ++v) CHECK(along.mask[v] < 1.0f || along.at[v] == head.mesh.positions[v]);
         }
@@ -234,7 +243,7 @@ TEST(mirror_hidden_piece_under_the_brush) {
 // Masked under the second copy only: the first one moves nothing masked, so it hands its normals over as ever: one dab is the two copies laid
 // as dabs of their own, and what the first copy alone reaches is where it goes with nothing masked.
 TEST(mirror_mask_under_the_other_copy_only) {
-    const Head head(100'000);
+    const Head head(1'000'000);
     for (const BrushType type : kHandsOver) {
         const Result plain = stroke(head, type, Held::Nothing, true, true, 1, 0.01f), with = stroke(head, type, Held::OtherCopyOnly, true, true, 1, 0.01f),
                      judge = stroke(head, type, Held::OtherCopyOnly, true, true, 1, 0.01f, false, false, true);
@@ -249,6 +258,11 @@ TEST(mirror_mask_under_the_other_copy_only) {
             largest = std::max(largest, glm::distance(judge.at[v], head.mesh.positions[v])), off = std::max(off, glm::distance(judge.at[v], with.at[v]));
         }
         std::printf("FAR MASK %s, %s: %.3f %% of the largest move off the judge\n", brushName(type), name(Held::OtherCopyOnly), double(100.0f * off / largest));
+        const Result judgePlain = stroke(head, type, Held::Nothing, true, true, 1, 0.01f, false, false, true);
+        float offPlain = 0.0f;
+        for (size_t v = 0; v < plain.at.size(); ++v) offPlain = std::max(offPlain, glm::distance(judgePlain.at[v], plain.at[v]));
+        std::printf("FAR MASK %s: spared %zu, slipped %zu, first copy alone %zu of which %zu other than with nothing masked; nothing masked: %.3f %% off its judge\n", brushName(type), spared, slipped, alone, other,
+                    double(100.0f * offPlain / largest));
         CHECK(spared > 100 && slipped == 0 && alone > 100 && other == 0);
         CHECK(off < 1e-3f * largest);
         // (Three dabs on the spot: the second copy moved points and handed nothing on, yet the next dab finds every normal true. The places are not compared:
@@ -263,7 +277,7 @@ TEST(mirror_mask_under_the_other_copy_only) {
 // The same mask under the pen's copy and, mirrored, under the other one: how far the two results are from being each other's mirror image. Asking the whole
 // model, asking each copy's own reach, and the judge, whose copies read true normals but are laid one after the other too. Sizes only.
 TEST(mirror_mask_under_one_copy_sizes) {
-    const Head head(100'000);
+    const Head head(1'000'000);
     const std::vector<glm::vec3>& p0 = head.mesh.positions;
     std::map<std::tuple<long, long, long>, uint32_t> at;
     const auto key = [](const glm::vec3& v, float sign) { return std::make_tuple(std::lround(double(sign * v.x) * 1e5), std::lround(double(v.y) * 1e5), std::lround(double(v.z) * 1e5)); };
@@ -299,7 +313,7 @@ TEST(mirror_mask_under_one_copy_sizes) {
 
 // With Front faces only the dab leaves out the wall behind the skin, masked or not: the stroke is the one with nothing masked.
 TEST(mirror_mask_on_a_wall_the_brush_leaves_out) {
-    const Head head(100'000, false, 0.1f);
+    const Head head(1'000'000, false, 0.1f);
     for (const BrushType type : kHandsOver) {
         const Result plain = stroke(head, type, Held::Nothing, true, true, 1, 0.30f, true);
         CHECK(plain.at != head.mesh.positions);
