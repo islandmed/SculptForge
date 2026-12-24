@@ -3,6 +3,7 @@
 //
 // Layer with the mirror on, a stroke beside the middle line: one half got a stepped line where the other copy's reach ends (each vertex rose along the
 // direction of whichever copy came to it first). Both halves come out alike and nothing jumps (Sculptor::finishLayer).
+#include "GeomInvariants.h"
 #include "TestHarness.h"
 
 #include "core/Benchmark.h"
@@ -138,6 +139,46 @@ TEST(layer_mirror_both_halves_alike_no_step) {
                 CHECK(now.step <= 1.25f * alone.step);
                 CHECK(std::abs(now.height / turn.height - 1.0f) <= 0.03f);
             }
+}
+
+// What Layer promises, on a dense sphere (1.3M triangles): with the mirror both halves are one another's image, nothing sinks, rises above one dab's height,
+// moves outside the brush or folds over, and the edge of the band is no rougher than without a mirror.
+TEST(layer_mirror_invariant_on_a_dense_sphere) {
+    const Mesh& ball = geom::denseSphereFixture().mesh;
+    const std::vector<glm::vec3> before = ball.positions, normals = ball.normals;
+    const std::vector<uint32_t> map = geom::mirrorMapX(ball);
+    const float edge = geom::meanEdge(ball);
+    for (const float pen : {0.05f, 0.40f / 3.0f, 0.25f}) {
+        How h;
+        h.pen = pen, h.strength = 1.0f;
+        std::vector<glm::vec3> centers[2]; // (without the mirror; with it)
+        for (float y = -0.40f; y <= 0.40f; y += 0.15f * h.radius)
+            for (const float side : {1.0f, -1.0f}) {
+                const glm::vec3 c(side * pen, y, std::sqrt(1.0f - pen * pen - y * y));
+                centers[1].push_back(c);
+                if (side > 0.0f) centers[0].push_back(c);
+            }
+        const auto lay = [&](bool mirror, bool together) {
+            Document d = geom::denseSphere();
+            How one = h;
+            one.sym = Symmetry{mirror, false, false}, one.together = together;
+            stroke(d, one);
+            return d;
+        };
+        const Document now = lay(true, true), turn = lay(true, false), off = lay(false, true);
+        const float height = 0.08f * h.radius; // (Layer's at full strength)
+        const float apart = geom::symmetryError(now.mesh, map), was = geom::symmetryError(turn.mesh, map), most = geom::maxMove(before, now.mesh);
+        const geom::EdgeReport rim = geom::edgeOutliers(now.mesh, before, centers[1], h.radius, edge), rimOff = geom::edgeOutliers(off.mesh, before, centers[0], h.radius, edge);
+        std::printf("LAYER on a dense sphere, pen %.3f: halves apart %.6f (in turn %.6f), highest %.5f of %.5f, edge of the band %.3f edges (no mirror %.3f)\n", double(pen), double(apart), double(was), double(most), double(height),
+                    double(rim.worst), double(rimOff.worst));
+        CHECK(was > 0.05f * height); // (the test sees the fault)
+        CHECK(apart <= 0.001f * height);
+        CHECK(most > 0.95f * height && most <= 1.001f * height);
+        CHECK(geom::maxSink(before, now.mesh, normals) <= 1e-6f);
+        CHECK(geom::maxMoveOutside(before, now.mesh, centers[1], h.radius + height) == 0.0f);
+        CHECK(geom::nonFinite(now.mesh) == 0 && geom::flippedFaces(before, now.mesh) == 0);
+        CHECK(rim.worst <= 1.25f * rimOff.worst);
+    }
 }
 
 TEST(layer_mirror_pen_on_the_line_as_before) {
