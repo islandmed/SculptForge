@@ -2652,6 +2652,12 @@ if(SCULPTFORGE_BUILD_TESTS)
         foreach(flow signin_own signin_return signin_upgrade signin_own_member signin_own_unchecked signin_own_over_member signin_monthly signin_service_older)
           sculptforge_store_test(${flow} ${flow} 1280x900)
         endforeach()
+        # A regular check that got no answer says why, with Check again (held a minute); iPad sized (the case came from an iPad Pro).
+        foreach(flow signin_check_offline signin_check_limited signin_check_refused signin_check_failed signin_yearly)
+          sculptforge_store_test(${flow} ${flow} 2048x2732)
+        endforeach()
+        sculptforge_store_test(signin_check_offline_1440 signin_check_offline 1440x900)
+        sculptforge_store_test(signin_check_offline_2880 signin_check_offline 2880x1800)
         add_test(NAME ui_store_signin_own_kept COMMAND ${Python3_EXECUTABLE}
                  ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_signin_own_kept.py $<TARGET_FILE:sculptforge>
                  ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_signin_own_kept)

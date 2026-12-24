@@ -70,6 +70,10 @@ the Android build for members from the members' page of the website with the sam
   **Help > Membership** shows it later, with **Replace code** for a new one.
 - **Offline:** a phone or tablet keeps working for up to two weeks without a connection; three days before that it says
   *Connect once to keep your membership active*.
+- **A check that got no answer** says why on the membership screen (no connection, too many tries, the service couldn't
+  answer), with **Check again** (once a minute). If the service keeps refusing the device with your code, reply to your
+  welcome mail for a new one and sign in with it under **Replace code**. A new code replaces the old one: your other devices
+  are signed out at their next check and need the new code too.
 - **2 devices per membership.** On a third, SculptForge lists the two (model and the day each was last used) so you can
   sign one out; nothing is signed out unless you pick it. A code works on 6 new devices in any 90 days.
 - **Your files are always yours:** without a membership, the membership screen still opens, saves and exports your

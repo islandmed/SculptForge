@@ -1,0 +1,24 @@
+# A regular check the service couldn't answer (503: it couldn't read the membership just then): the reason and Check again.
+# Billing and sign-in builds only (CMakeLists.txt; tools/ci/store_t0.sh; the desktop stand-ins: fixed tokens, no real code or service).
+env SF_STORE_FAKE_GATE 1
+env SF_SIGNIN_FAKE grant
+store_clock 2
+run new_sphere subdivisions=3
+wait 1.2
+type "##signin.code" 7K3M9-QXW2R-HT5VB-8NC4D-ZJ6FG1
+click "Sign in##signin.send"
+wait 1.5
+expect_value store_member == 1
+expect_value store_gate == 1
+expect_text The membership service hasn't said yet whether your membership includes this app.
+expect_text With any other membership, try it free or own it with one payment.
+expect_no_text wait before you buy
+expect_no_text Check again
+env SF_SIGNIN_FAKE failed
+store_clock 2.1
+store_resume
+wait 0.6
+expect_value store_member == 1
+expect_text The membership service couldn't answer just now. Try again in a minute.
+expect_text Check again (
+shot signin-check-failed
