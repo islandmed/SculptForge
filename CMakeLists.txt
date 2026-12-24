@@ -196,6 +196,7 @@ add_library(sculptforge_core STATIC
   src/core/Skeleton.cpp
   src/core/Deform.cpp
   src/core/Noise.cpp
+  src/core/UvBridge.cpp
   src/core/DisplaceMap.cpp
   src/core/BigHeight.cpp
   src/core/BigImageExr.cpp
@@ -330,6 +331,8 @@ add_library(sculptforge_core STATIC
   src/core/ForgeSpheres.cpp src/core/Mannequins.cpp src/core/AgentTools.cpp src/core/DetailPass.cpp
   src/core/Tube.cpp
   src/core/CurveBridge.cpp
+  src/core/TubeSource.cpp
+  src/core/TubeRing.cpp
   src/core/Scatter.cpp
   src/core/Projection.cpp
   src/core/RetopoCommands.cpp
@@ -2061,6 +2064,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/quickmenu_symmetry\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/help_search_shots\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/alpha_library\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/alpha_search_focus\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tray_section_jump\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/import_winding\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/export_active_part_only\\.sfui$") # (only at 1440 and 2880, below)
@@ -2069,6 +2073,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/ai_status_line\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/slider_reset\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tube_curve_polish\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tube_keep_curve\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tube_edit_controls\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tube_spiral\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/still_render\\.sfui$") # (only at 1440 and 2880, below)
@@ -2331,10 +2336,14 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(help_search_shots_2880 help_search_shots --size 2880x1800)
     sculptforge_ui_test(alpha_library_1440 alpha_library --size 1440x900) # the alpha catalogue: families, favourites, the Library tab
     sculptforge_ui_test(alpha_library_2880 alpha_library --size 2880x1800)
+    sculptforge_ui_test(alpha_search_focus_1440 alpha_search_focus --size 1440x900) # opening an alpha list: typing searches, one Esc closes
+    sculptforge_ui_test(alpha_search_focus_2880 alpha_search_focus --size 2880x1800)
     sculptforge_ui_test(curve_edit_1440 curve_edit --size 1440x900) # standalone curves: Points, Straight / Smooth, gizmo on points
     sculptforge_ui_test(curve_edit_2880 curve_edit --size 2880x1800)
     sculptforge_ui_test(tube_curve_polish_1440 tube_curve_polish --size 1440x900) # Points turns the view, select all / grow / shrink, Thickness
     sculptforge_ui_test(tube_curve_polish_2880 tube_curve_polish --size 2880x1800)
+    sculptforge_ui_test(tube_keep_curve_1440 tube_keep_curve --size 1440x900) # Bake keeps the curve, Edit curve, Back to the tube, Ring round model
+    sculptforge_ui_test(tube_keep_curve_2880 tube_keep_curve --size 2880x1800)
     sculptforge_ui_test(tube_edit_controls_1440 tube_edit_controls --size 1440x900) # Set radius, Repeat Rotate X/Y/Z + Vary, Bake low-poly quads
     sculptforge_ui_test(tube_edit_controls_2880 tube_edit_controls --size 2880x1800)
     sculptforge_ui_test(tube_spiral_1440 tube_spiral --size 1440x900) # Spiral: whole / start and end / each point, Subdivide
@@ -2467,6 +2476,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     set_tests_properties(ui_save_question_strokes ui_save_after_panel_ended_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
     # (The first dab hangs: with the third, a slow runner saved before the stroke thread had come to it, and the app rightly placed the rest itself.)
     set_tests_properties(ui_save_stuck_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_HANG_AT=1;SF_SETTLE_LIMIT_S=1")
+    # (150 ms a dab: a save that waits a tenth of a second never sees a batch end; 3 s a batch is this test's limit, far above any batch of its stroke)
+    set_tests_properties(ui_save_after_stuck PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=150;SF_STROKE_BACKLOG=0;SF_SETTLE_LIMIT_S=3")
     set_tests_properties(ui_undo_first_stroke PROPERTIES
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
     set_tests_properties(ui_async_stroke_press_waits PROPERTIES
