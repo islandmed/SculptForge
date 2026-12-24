@@ -438,6 +438,7 @@ struct Builder {
                 r.n = n;
                 r.b = b;
                 r.group = g;
+                r.miter = s.miter, r.miterDir = s.miterDir; // (a flat strand's cap is flat too)
                 if (flat) {
                     r.center = s.position;
                     r.radius = s.radius * float(i) / float(k);
@@ -580,6 +581,12 @@ struct Builder {
                 for (size_t i = 0; i < sub.size(); ++i) {
                     const vec3 d = sub[std::min(i + 1, sub.size() - 1)].position - sub[i ? i - 1 : 0].position;
                     if (glm::length(d) > 1e-12f) sub[i].tangent = glm::normalize(d);
+                    if (plait && plaitWide(count) != 1.0f) { // flat strands: stretched across the band, in the ring's plane
+                        const float c = std::cos(fineAngle[i] * kPi / 180.0f), sn = std::sin(fineAngle[i] * kPi / 180.0f);
+                        const vec3 n = normals[i], over = c * n + sn * glm::cross(fine[i].tangent, n);
+                        const vec3 across = glm::cross(over, sub[i].tangent);
+                        if (glm::length(across) > 1e-6f) sub[i].miter = plaitWide(count), sub[i].miterDir = glm::normalize(across);
+                    }
                 }
                 sweepLine(sub, std::vector<float>(sub.size(), 0.0f), Profile::Round, uniform, uniform ? edge : strandEdge, groupOffset, flat, vec3(0.0f), {});
             }
@@ -738,17 +745,18 @@ std::string num(double v) {
 
 } // namespace
 
-float plaitLift(int count) { return count == 3 ? 1.35f : 1.25f; }
+float plaitLift(int count) { return count == 3 ? 1.8f : 1.25f; }
+float plaitWide(int count) { return count == 3 ? 1.6f : 1.0f; }
 
 BraidLayout plaitLayout(int count, float spread, float radius) {
     const int n = std::clamp(count, 2, kTubeMaxStrands);
     const float wide = 1.0f + std::clamp(spread, 0.0f, 1.0f);
-    // In strand radii: half the band between the outer centre lines, and the length of one whole weave. With plaitLift these
+    // In strand radii (half a strand's thickness): half the band between the outer centre lines, and the length of one whole weave. With plaitLift these
     // keep the centre lines 2 radii apart, the band wider than it is deep and, for three strands, no gap seen end-on.
-    const float half = n == 2 ? 1.4f : n == 3 ? 2.2f : (n <= 5 ? 0.95f : 1.1f) * float(n);
-    const float length = n == 2 ? 5.4f : n == 3 ? 18.2f : (n <= 5 ? 4.7f : 5.0f) * float(n);
+    const float half = n == 2 ? 1.4f : n == 3 ? 2.8f : (n <= 5 ? 0.95f : 1.1f) * float(n);
+    const float length = n == 2 ? 5.4f : n == 3 ? 18.0f : (n <= 5 ? 4.7f : 5.0f) * float(n);
     BraidLayout out;
-    out.radius = radius / (1.0f + half); // Spread 0: the band is as wide as the tube
+    out.radius = radius / (plaitWide(n) + half); // (half the thickness) Spread 0: the band is as wide as the tube
     out.orbit = half * out.radius * wide;
     out.pitch = length * out.radius * wide;
     return out;

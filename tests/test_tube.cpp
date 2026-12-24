@@ -1050,7 +1050,7 @@ TEST(tube_braid_invariant_a_plait_goes_over_and_under_in_turn) {
     const float pi = 3.14159265f, R = 0.25f;
     for (int n = 2; n <= 8; ++n) {
         const float radius = plaitLayout(n, 0.0f, R).radius;
-        CHECK(std::abs(plaitLayout(n, 0.0f, R).orbit + radius - R) < 1e-6f); // Spread 0: as wide as the tube
+        CHECK(std::abs(plaitLayout(n, 0.0f, R).orbit + plaitWide(n) * radius - R) < 1e-6f); // Spread 0: as wide as the tube
         float width = 0.0f;
         for (const float spread : {0.0f, 0.5f, 1.0f}) {
             const BraidLayout lay = plaitLayout(n, spread, R);
@@ -1094,7 +1094,7 @@ TEST(tube_braid_invariant_a_plait_has_no_hole_seen_from_the_end) {
     for (int n = 3; n <= 8; ++n) {
         for (const float spread : {0.0f, 0.5f, 1.0f}) {
             const BraidLayout lay = plaitLayout(n, spread, R);
-            const float high = (plaitLift(n) + 1.0f) * lay.radius, wide = lay.orbit + lay.radius;
+            const float high = (plaitLift(n) + 1.0f) * lay.radius, wide = lay.orbit + plaitWide(n) * lay.radius;
             CHECK(wide > 1.3f * high);
             const float reach = (n % 2 ? 1.0f : 1.3f) * lay.radius;
             for (int window = 0; window < 4 * n; ++window) { // (half a crossing's length each, over one pitch)

@@ -100,6 +100,7 @@ BraidLayout braidLayout(int count, float spread, float radius); // braids saved 
 // turn. `orbit` is half the band's width between the outer strands' centres, a strand rises `plaitLift` radii over or under
 // the middle, and one `pitch` of length takes it across and back. Spread moves the strands apart; their radius stays.
 float plaitLift(int count);
+float plaitWide(int count); // how much wider than thick a strand is (flat strands close a three-strand plait)
 BraidLayout plaitLayout(int count, float spread, float radius);
 // Where a strand is at phase `phase` (radians, 2 pi a pitch; strand k of n is 2 pi k / n ahead): x across the band, y over
 // (+) or under (-) it, both -1..1.
