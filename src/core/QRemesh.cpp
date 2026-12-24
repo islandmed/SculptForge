@@ -1569,7 +1569,9 @@ bool remeshPiece(WorkMesh work, int axis, double wantQuads, const QRemeshOptions
 
     std::vector<std::pair<vec3, vec3>> boundarySegs, borderSegs, guideSegs;
     std::vector<uint8_t> boundaryIsCut;
-    work = refineLongEdges(std::move(work), 1.5f * wantEdge, std::max<size_t>(4'000'000, work.T.size()));
+    // The limit is memory's, not the lattice's: a pass that would cross it is left out whole, and a graph left about half as fine
+    // as asked tears the extraction (at 4 million: a 2.2M-triangle head with Symmetry from about 1.4M quads, holes all over it).
+    work = refineLongEdges(std::move(work), 1.5f * wantEdge, std::max<size_t>(16'000'000, work.T.size()));
     std::vector<Level> levels;
     std::vector<ClosedGuide> closedGuides;
     const float sharpCos = opt.detectEdges ? std::cos(glm::radians(50.0f)) : 2.0f;

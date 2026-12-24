@@ -1,0 +1,1 @@
+- Fixed: Quad Remesh at high Targets with Symmetry could refuse with a torn result, or come out with slits down the middle.
