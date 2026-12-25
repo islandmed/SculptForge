@@ -103,6 +103,10 @@ with your tablet since 0.11.16, and send the details.
 - **The first dab is missing at the very start of a stroke**: SculptForge waits for the touch's first real
   pressure value, so a stroke begins where the pen starts pressing, never with a leftover value from the last
   stroke. This is a few milliseconds at most.
+- **About half of the strokes never start** (Linux with Wayland, a Wacom Intuos Pro and other pens that go on
+  reporting a hover distance while they touch; 0.16.25 and earlier, #280): SDL set the pressure of every such
+  sample to 0. The packages now carry the fix. Built with the system's own SDL, such a stroke starts too, at a
+  light, even pressure until a real value arrives; "Hover distance while touching" in Troubleshooting details counts them.
 - **Lifting the pen out of range mid-stroke**: the stroke ends there and is one undo step.
 - **The view shakes or jumps when you drag with the pen, or pen taps on menus miss** (0.9.4 and earlier, with
   Windows Ink, Ugee and other drivers that also send mouse events): fixed in 0.9.5. While the pen is in range,
@@ -125,7 +129,7 @@ The settings and the curve are in `src/core/Tablet.h` (unit tests: `tests/test_t
 handling and the preferences panel in `src/app/Tablet.cpp`. UI tests drive a simulated pen with real SDL pen
 events plus the mouse events SDL 3.2 synthesizes from them (which the app ignores: it makes the pen's mouse events
 itself, `App::penMouseEvents`): `pen_stroke`, `pen_drag_item`, `pen_button`, `pen_hover`, `pen_enter`, `pen_drag`,
-`pen_pressure`, `pen_tap`, `pen_out`, `pen_new`, `pen_lost`, `pen_stream`, `sdl_pen_mouse`, `tablet_plug` and `tablet_unplug`
+`pen_pressure`, `pen_distance`, `pen_tap`, `pen_out`, `pen_new`, `pen_lost`, `pen_stream`, `sdl_pen_mouse`, `tablet_plug` and `tablet_unplug`
 (documented in `src/app/UiTest.cpp`); `tests/ui/pen_ui_windows.sfui` replays #95 (pen taps on brushes, out of
 range and back, a second brush, back to the canvas) for Windows Ink, a Huion-style pen + mouse stream, SDL's stuck
 pen state and Wintab-style mouse input; `tests/ui/tablet.sfui`

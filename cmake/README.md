@@ -7,6 +7,7 @@ library is listed in it); this folder holds the parts that are big or shared.
 |---|---|
 | `Fetch.cmake` | Every third-party archive the build downloads (SDL3, Dear ImGui, GLM, pybind11, Mbed TLS, libdatachannel and its parts, wasmtime), **pinned by URL and SHA-256**, and `sf_fetch_declare()`, the one way they are fetched: downloaded once into a cache, retried with backoff, hash-checked, then extracted. Packagers (Flatpak, AUR) can supply the same files offline |
 | `Dependencies.cmake` | Declares the dependencies using those pins: uses an installed SDL3 when one is found (`SCULPTFORGE_USE_SYSTEM_SDL`), else the pinned one |
+| `SdlCocoaPen.cmake`, `SdlWaylandPen.cmake` | Two pen fixes in the SDL3 the build fetches (macOS clicks #275; Wayland pressure #280). A system SDL is left as it is |
 | `BuildSpeed.cmake` | The edit-build loop: the `mold` linker when installed (`SCULPTFORGE_MOLD`), precompiled standard headers, ccache. Release packaging turns mold off. See [docs/build-speed.md](../docs/build-speed.md) |
 | `Wasmtime.cmake` | The WebAssembly runtime for sandboxed plugins, linked statically from the pinned release archive |
 | `WebRTC.cmake` | libdatachannel for the phone link's live face feed (`SCULPTFORGE_WEBRTC=OFF` builds without it) |

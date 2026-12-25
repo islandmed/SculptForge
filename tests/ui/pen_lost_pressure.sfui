@@ -1,0 +1,69 @@
+# A Wacom Intuos Pro on Wayland (#280): the pen goes on reporting a hover distance while its tip touches, and SDL then
+# makes the pressure 0 for the whole stroke. About half of all strokes never started. (Linux only: CMakeLists.txt.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+snapshot
+
+# A hard stroke first: the pen has pressure, and its last value is high.
+pen_stroke 0.3 0.45 0.7 0.45 0.9 0.9
+remember moved_out hard
+expect_value undo_steps == 1
+key ctrl+z
+expect_value moved == 0
+
+# Every sample lost: the stroke starts all the same, lightly, not with the hard stroke's pressure.
+pen_hover 0.3 0.45
+pen_distance 0.1
+pen_press 0.3 0.45 0
+pen_sample 0.4 0.45 0
+pen_sample 0.5 0.45 0
+pen_sample 0.6 0.45 0
+pen_sample 0.7 0.45 0
+expect_value brush_pressure == 0.25
+pen_lift
+expect_value undo_steps == 1
+expect_value moved_out > 0
+expect_value moved_out < $hard*0.6
+key ctrl+z
+expect_value moved == 0
+
+# A tap whose pressure was lost: one dab, at the lift.
+pen_distance 0.1
+pen_press 0.5 0.45 0
+expect_value moved == 0
+pen_lift
+expect_value undo_steps == 1
+expect_value moved > 0
+expect_value moved_out < $hard*0.6
+key ctrl+z
+expect_value moved == 0
+
+# Only the first sample lost, then a light touch: it draws as the light touch it is.
+pen_distance 0.1
+pen_press 0.3 0.45 0
+pen_distance 0
+pen_sample 0.31 0.45 0.1
+expect_value brush_pressure == 0.1
+pen_sample 0.5 0.45 0.1
+pen_sample 0.7 0.45 0.1
+pen_lift
+expect_value undo_steps == 1
+expect_value moved_out > 0
+expect_value moved_out < $hard*0.3
+key ctrl+z
+expect_value moved == 0
+
+# A pen really at 0 (on the tablet, no distance), and a hovering one, draw nothing.
+pen_distance 0
+pen_press 0.3 0.45 0
+pen_sample 0.4 0.45 0
+pen_sample 0.5 0.45 0
+pen_sample 0.6 0.45 0
+pen_sample 0.7 0.45 0
+pen_lift
+expect_value moved == 0
+pen_distance 0.1
+pen_hover 0.3 0.45
+pen_hover 0.7 0.45
+expect_value moved == 0
+expect_value undo_steps == 0

@@ -325,51 +325,106 @@ TEST(pen_pressure_tracker_no_pressure_axis) {
     CHECK(!hover.noPressure()); // hovering never counts
 }
 
-// holdLostZero: on the Wacom Intuos Pro with Wayland, the first PEN_AXIS after PEN_DOWN carries pressure=0 (the
-// touch-down Wayland frame also has a hover distance, and SDL reports 0 for the whole frame). The fix: treat the
-// first sample=0 of a new stroke as lost when pressed_ is true (the pen showed real pressure before), so raw_
-// keeps the previous stroke's held value and readyForFirstDab fires at once instead of never.
-TEST(pen_pressure_tracker_holds_first_zero_on_new_stroke) {
+// A Wacom Intuos Pro on Wayland (#280): a hover distance goes on while the tip touches, SDL makes the pressure 0. The
+// touch's first 0 is not the last stroke's pressure: the stroke starts with its own first real sample.
+TEST(pen_pressure_tracker_first_zero_is_not_the_last_stroke) {
     PenPressureTracker t;
     t.holdLostZero = true;
-    // First stroke establishes pressed_ = true.
     t.touchDown();
-    CHECK(t.sample(0.0f));   // not pressing yet: pressed_=false, so this is a real 0
-    CHECK(!t.readyForFirstDab());
-    CHECK(t.sample(0.5f));
-    CHECK(t.readyForFirstDab());
+    CHECK(t.sample(0.9f)); // a hard stroke
     t.touchUp();
-    // raw_ is 0.5 — holdLostZero held the last non-zero value, touchUp() does not clear it.
-    CHECK(near(t.raw(), 0.5f));
-    // Second stroke: SDL sends pressure=0 as the first PEN_AXIS (Intuos Pro Wayland issue).
+    t.distance(0.1f);
     t.touchDown();
-    CHECK(!t.sample(0.0f));      // held: pressed_=true, sinceDown_=false → knownPressure via pressed_
-    CHECK(near(t.raw(), 0.5f));  // raw_ kept from the previous stroke
-    CHECK(t.readyForFirstDab()); // sinceDown_ set, raw_ > kContact → fires at once
-    CHECK(t.sample(0.3f));       // the real pressure in the following PEN_AXIS
-    CHECK(near(t.raw(), 0.3f));
+    t.sample(0.0f);
+    CHECK(!t.readyForFirstDab()); // the next sample may well be real
+    t.motion();
+    CHECK(!t.readyForFirstDab());
+    t.distance(0.0f); // (SDL sends it with a real pressure)
+    CHECK(t.sample(0.05f));
+    CHECK(t.readyForFirstDab());
+    CHECK(near(t.pressure(), 0.05f)); // the light touch it is, no heavy blob
+    CHECK(!t.pressureLost());
 }
 
-// Second failure mode: raw_ is 0 going into the new stroke (the stroke before ended sub-kContact,
-// or hover pressure=0 events reset it). savedRaw_ keeps the last real pressure and the hold path
-// restores raw_ from it, so readyForFirstDab fires even when raw_ was 0 at touchDown.
-TEST(pen_pressure_tracker_holds_first_zero_when_raw_reset_to_zero) {
-    PenPressureTracker t;
-    t.holdLostZero = true;
-    // First stroke: establishes pressed_=true and savedRaw_.
-    t.touchDown();
-    CHECK(t.sample(0.5f));
-    t.touchUp();
-    // Simulate raw_ reset to 0: a hover pressure=0 event (down_=false → not held).
-    CHECK(t.sample(0.0f));
-    CHECK(near(t.raw(), 0.0f));
-    // Second stroke: Intuos Pro sends pressure=0 as first PEN_AXIS.
-    t.touchDown();
-    CHECK(!t.sample(0.0f));      // held; raw_=0≤kContact → restored from savedRaw_=0.5
-    CHECK(near(t.raw(), 0.5f));  // restored
-    CHECK(t.readyForFirstDab()); // sinceDown_ set, raw_=0.5 > kContact
-    CHECK(t.sample(0.3f));       // real pressure follows
-    CHECK(near(t.raw(), 0.3f));
+// Every sample of the stroke lost, and SDL sends only changes: the app may get no pressure at all. It starts anyway,
+// lightly, and follows the first real sample.
+TEST(pen_pressure_tracker_starts_a_stroke_whose_pressure_is_lost) {
+    for (const bool sendsZero : {true, false}) {
+        PenPressureTracker t;
+        t.holdLostZero = true;
+        t.touchDown();
+        CHECK(t.sample(0.9f));
+        t.touchUp();
+        t.sample(0.0f);
+        t.distance(0.1f);
+        t.touchDown();
+        if (sendsZero) t.sample(0.0f);
+        for (int i = 0; i + 1 < PenPressureTracker::kLostMotions; ++i) t.motion();
+        CHECK(!t.readyForFirstDab());
+        t.motion();
+        CHECK(t.readyForFirstDab());
+        CHECK(near(t.pressure(), PenPressureTracker::kLostPressure));
+        for (int i = 0; i < 3 * PenPressureTracker::kSilentMotions; ++i) t.motion();
+        CHECK(near(t.pressure(), PenPressureTracker::kLostPressure)); // never full pressure: this pen has shown it has one
+        CHECK(t.sample(0.4f));
+        CHECK(near(t.pressure(), 0.4f));
+        t.touchUp();
+        CHECK(!t.readyForFirstDab());
+        // A tap: no motions, its dab comes with the lift.
+        t.distance(0.1f);
+        t.touchDown();
+        t.sample(0.0f);
+        CHECK(!t.readyForFirstDab());
+        t.lifting();
+        CHECK(t.readyForFirstDab());
+        CHECK(near(t.pressure(), PenPressureTracker::kLostPressure));
+        t.touchUp();
+        CHECK(!t.readyForFirstDab());
+    }
+}
+
+// What must go on drawing nothing: a hovering pen, a tip that touches at a real 0 (no distance), and a lost pressure
+// where nothing is lost (Windows, macOS, Classic pen timing: holdLostZero off).
+TEST(pen_pressure_tracker_real_zero_draws_nothing) {
+    const auto pressedOnce = [](bool hold) {
+        PenPressureTracker t;
+        t.holdLostZero = hold;
+        t.touchDown();
+        t.sample(0.9f);
+        t.touchUp();
+        t.sample(0.0f);
+        return t;
+    };
+    const auto move = [](PenPressureTracker& t) {
+        for (int i = 0; i < 3 * PenPressureTracker::kSilentMotions; ++i) t.motion();
+    };
+    PenPressureTracker hover = pressedOnce(true);
+    hover.distance(0.1f);
+    move(hover);
+    hover.lifting();
+    CHECK(!hover.readyForFirstDab());
+
+    PenPressureTracker zero = pressedOnce(true);
+    zero.distance(0.1f);
+    zero.distance(0.0f); // on the tablet
+    zero.touchDown();
+    zero.sample(0.0f);
+    move(zero);
+    zero.lifting();
+    CHECK(!zero.readyForFirstDab());
+    CHECK(near(zero.pressure(), 0.0f));
+
+    PenPressureTracker other = pressedOnce(false);
+    other.distance(0.1f);
+    other.touchDown();
+    other.sample(0.0f);
+    move(other);
+    other.lifting();
+    CHECK(!other.readyForFirstDab());
+    CHECK(near(other.pressure(), 0.0f));
+    other.distance(std::nanf(""));
+    CHECK(other.sample(0.3f));
+    CHECK(near(other.pressure(), 0.3f));
 }
 
 // A sample that lost its value keeps the last pressure: never NaN or infinity; with holdLostZero (Linux: SDL's X11

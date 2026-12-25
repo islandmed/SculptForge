@@ -269,6 +269,13 @@ bool App::penRestNoise(const SDL_Event& e) {
     }
 }
 
+// SDL's X11 and Wayland pens lose a sample's pressure (core/Tablet.h); not with Classic pen timing.
+void App::holdLostPressure() {
+#if defined(__linux__)
+    penTracker_.holdLostZero = !uiPrefs_.tablet.classicTiming;
+#endif
+}
+
 void App::handlePenEvent(const SDL_Event& e) {
     if (!penNoise_) {
         lastPenNs_ = clickClockNs(); // (UI tests: the script's time, as the 1 s rules below count it)
@@ -304,6 +311,7 @@ void App::handlePenEvent(const SDL_Event& e) {
         penSeen_ = penInProximity_ = penTouching_ = true;
         penId_ = e.ptouch.which;
         penEraser_ = e.ptouch.eraser;
+        holdLostPressure();
         penTracker_.touchDown(); // SDL's left button down follows and starts the stroke
         lastPenTouchNs_ = clickClockNs();
         break;
@@ -312,6 +320,10 @@ void App::handlePenEvent(const SDL_Event& e) {
         // proximity right after, and some drivers then never send it.
         // The same for a tip drag on the background (rotate / pan / zoom); a side button's view drag goes on.
         // (A press still waiting for the last stroke has no drag yet: its release waits with it.)
+        // A tap whose pressure was lost gets its dab now (core/Tablet.h, #280).
+        penTracker_.lifting();
+        if (drag_ == Drag::Stroke && dragFromPen_ && firstDabPending_ && penTracker_.pressureLost()) firstDab(lastX_, lastY_);
+        if (penTracker_.pressureLost()) ++penDiag_.lostStrokes;
         if (((drag_ != Drag::None && dragFromPen_) || (holdingPointer_ && lastInputPen_)) && !penNavButton_) onMouseUp();
         ++penDiag_.up;
         penTouching_ = penEraser_ = false;
@@ -328,10 +340,7 @@ void App::handlePenEvent(const SDL_Event& e) {
         if (e.paxis.axis == SDL_PEN_AXIS_PRESSURE) {
             ++penDiag_.pressure;
             if (penMotionHeld_) penDiag_.axesAfterMotion = true;
-#if defined(__linux__)
-            // SDL's X11 and Wayland pens lose a sample's pressure (core/Tablet.h); not with Classic pen timing.
-            penTracker_.holdLostZero = !uiPrefs_.tablet.classicTiming;
-#endif
+            holdLostPressure();
             if (!penTracker_.sample(e.paxis.value)) ++penDiag_.lostSamples;
             penDiag_.sampled(penTracker_.raw(), penTouching_);
             if (drag_ == Drag::Stroke && firstDabPending_ && penTracker_.readyForFirstDab()) firstDab(lastX_, lastY_);
@@ -341,6 +350,10 @@ void App::handlePenEvent(const SDL_Event& e) {
                 heldPointer_.back().pen = penTracker_;
         } else {
             ++penDiag_.otherAxes;
+            if (e.paxis.axis == SDL_PEN_AXIS_DISTANCE) {
+                penTracker_.distance(e.paxis.value);
+                if (penTouching_ && e.paxis.value > 0.0f) ++penDiag_.touchDistance;
+            }
             if (e.paxis.axis == SDL_PEN_AXIS_XTILT || e.paxis.axis == SDL_PEN_AXIS_YTILT) {
                 (e.paxis.axis == SDL_PEN_AXIS_XTILT ? penTiltX_ : penTiltY_) = e.paxis.value;
                 penTiltSeen_ = penTiltSeen_ || e.paxis.value != 0.0f;
