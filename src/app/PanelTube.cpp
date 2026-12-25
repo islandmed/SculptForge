@@ -581,7 +581,7 @@ void App::drawTubeContents() {
         if (ImGui::DragFloat("##tubethickall", &k, 0.01f, 0.1f, 4.0f, all ? tr("Thickness of all x%.2f") : tr("Thickness of selected x%.2f"),
                              ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp)) {
             tubeThickEdit_ = k;
-            if (!tubeLookEditing_ && tubeMatchesMesh(doc_.mesh)) {
+            if (!tubeLookEditing_ && modelMayChange(true) && tubeMatchesMesh(doc_.mesh)) {
                 tubeLookBefore_ = doc_.mesh;
                 tubeLookEditing_ = true;
             }
@@ -631,7 +631,7 @@ void App::drawTubeContents() {
             if (ImGui::DragFloat("##tubesetradius", &v, std::max(mean * 0.01f, 1e-5f), 1e-4f, 1e4f,
                                  all ? tr("Set radius of all %.4g") : tr("Set radius of selected %.4g"), ImGuiSliderFlags_AlwaysClamp)) {
                 tubeSetEdit_ = v;
-                if (!tubeLookEditing_ && tubeMatchesMesh(doc_.mesh)) {
+                if (!tubeLookEditing_ && modelMayChange(true) && tubeMatchesMesh(doc_.mesh)) {
                     tubeLookBefore_ = doc_.mesh;
                     tubeLookEditing_ = true;
                 }
@@ -1278,7 +1278,7 @@ void App::drawTubeShapeControls(float full) {
     // While a slider is held the active tube is re-swept coarsely with `apply`; letting go puts the tube back, and the
     // command makes it one undo step.
     const auto preview = [&](auto&& apply) {
-        if (!active || !(tubeLookEditing_ || tubeMatchesMesh(doc_.mesh))) return;
+        if (!active || !(tubeLookEditing_ || (modelMayChange(true) && tubeMatchesMesh(doc_.mesh)))) return;
         if (!tubeLookEditing_) {
             tubeLookBefore_ = doc_.mesh;
             tubeLookEditing_ = true;

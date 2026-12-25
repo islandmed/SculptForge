@@ -265,7 +265,7 @@ void App::runDrainQueue() {
     // Not from inside the loop: a stroke drawn after that Save is further down the list, and would be lost with the app or land on
     // the next document. askUnsaved asks again when there is one.
     runningQueue_ = outer;
-    if (drainQueue_.empty() && status_.starts_with("Finishing stroke")) status_.clear(); // (nothing waits any more)
+    if (drainQueue_.empty() && status_.starts_with("Finishing stroke: ")) status_.clear(); // (nothing waits any more)
     if (!outer && afterQueue_) askUnsaved(std::exchange(afterQueue_, nullptr));
 }
 
@@ -677,7 +677,7 @@ void App::finishStrokeNow() {
     perf_.strokeSyncMs = 0.0;
     perf_.strokeFrames = 0;
     if (const size_t bad = doc_.sculptor.nonFiniteDabs) // (gh#229: the dabs were dropped, the mesh is as it was)
-        SDL_Log("stroke: %zu dabs of %s dropped: the brush computed a non-finite offset (pressure %.3f)", bad,
+        SDL_Log("stroke: %zu dabs of %s dropped: the brush computed a non-finite offset, or its layer's weight was 0 (pressure %.3f)", bad,
                 brushLabel(strokeBrush_), double(strokePressure()));
     UndoRecord r = doc_.sculptor.endStroke();
     if (!doc_.sculptor.droppedSetsNote.empty()) toastInViewport(doc_.sculptor.droppedSetsNote, 5.0); // (also the status line)

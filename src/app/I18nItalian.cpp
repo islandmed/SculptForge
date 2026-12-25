@@ -5184,6 +5184,8 @@ constexpr Entry kItalian[] = {
      "Il tuo abbonamento annuale include questa app, anche dopo la sua fine, a meno che il pagamento non venga rimborsato o contestato. Vai online almeno una volta ogni 90 giorni."},
     {"The membership service didn't accept this device with your code. Check again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it under Replace code.",
      "Il servizio di abbonamento non ha accettato questo dispositivo con il tuo codice. Controlla di nuovo tra un minuto. Se resta così, rispondi alla tua email di benvenuto per avere un nuovo codice, poi accedi con quello da Sostituisci codice."},
+    {"The membership service didn't accept this device with your code. Sign in again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it here.",
+     "Il servizio di abbonamento non ha accettato questo dispositivo con il tuo codice. Accedi di nuovo tra un minuto. Se resta così, rispondi alla tua email di benvenuto per avere un nuovo codice, poi accedi con quello qui."},
     {"The membership service couldn't answer just now. Try again in a minute.",
      "Il servizio di abbonamento non ha potuto rispondere in questo momento. Riprova tra un minuto."},
     {"Check again (%d s)",

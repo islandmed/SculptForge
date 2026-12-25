@@ -819,7 +819,7 @@ void Sculptor::clearRecorded() {
 
 bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
     if (layer >= static_cast<int>(mesh.layers.size())) layer = -1;
-    if (std::abs(mesh.layerTargetWeight(layer)) < 1e-3f) return false;
+    if (!mesh.layerTakesOffsets(layer)) return false;
     clearRecorded(); // a stroke that never ended
     layer_ = layer;
     record_ = UndoRecord{};
@@ -1286,7 +1286,7 @@ void Sculptor::recordColor(const Mesh& mesh, uint32_t v) {
 // hidden vertices are attenuated here, once, for every brush.
 void Sculptor::displace(Mesh& mesh, uint32_t v, const glm::vec3& d) {
     const float k = vertexInfluence(mesh, v);
-    if (k <= 0.0f) return;
+    if (k <= 0.0f || !mesh.layerTakesOffsets(layer_)) return;
     touch(mesh, v);
     const glm::vec3 dk = d * k;
     mesh.positions[v] += dk;
@@ -1381,7 +1381,8 @@ void Sculptor::displaceAll(Mesh& mesh, std::span<const uint32_t> verts, std::spa
     blockFirst_.assign((n + kBlock - 1) / kBlock + 1, 0);
     // A non-finite offset (a NaN pressure, normal or tilt reaching a brush) drops its whole dab: one NaN vertex tears its
     // triangles into long shards across the view, and its undo and normals with it (gh#229). The app logs it.
-    std::atomic<bool> bad{false};
+    // The same for a layer whose weight went to 0 since the stroke began: the offset is divided by it.
+    std::atomic<bool> bad{!mesh.layerTakesOffsets(layer_)};
     poolFor(n, [&](size_t b, size_t e) {
         uint32_t count = 0;
         bool finite = true;
@@ -4172,6 +4173,10 @@ void Sculptor::grabMove(Mesh& mesh, const glm::vec3& delta) {
         return;
     }
     if (grabVerts_.empty()) return;
+    if (!mesh.layerTakesOffsets(layer_)) { // (before captureGrab: a start it can't record would be missing from the undo)
+        ++nonFiniteDabs;
+        return;
+    }
     auto clock = std::chrono::steady_clock::now();
     if (dynTopo_.active()) { // (the remesher records each touch: the moves one by one)
         // One mirror after another (a vertex may be in two), each in parallel.

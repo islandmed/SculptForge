@@ -8678,6 +8678,8 @@ constexpr Entry kRussian[] = {
      "Ваша годовая подписка включает это приложение, в том числе после её окончания, если платёж не возвращён и не оспорен. Подключайтесь к интернету хотя бы раз в 90 дней."},
     {"The membership service didn't accept this device with your code. Check again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it under Replace code.",
      "Служба подписки не приняла это устройство с вашим кодом. Проверьте снова через минуту. Если ничего не изменится, ответьте на приветственное письмо, чтобы получить новый код, затем войдите с ним через «Заменить код»."},
+    {"The membership service didn't accept this device with your code. Sign in again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it here.",
+     "Служба подписки не приняла это устройство с вашим кодом. Войдите снова через минуту. Если ничего не изменится, ответьте на приветственное письмо, чтобы получить новый код, затем войдите с ним здесь."},
     {"The membership service couldn't answer just now. Try again in a minute.",
      "Служба подписки сейчас не смогла ответить. Попробуйте ещё раз через минуту."},
     {"Check again (%d s)",

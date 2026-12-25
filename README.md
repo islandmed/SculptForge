@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.24:</strong> 249 new alphas in families, from skin and scales to leather, bark, rivets and ornament. Search them, star your favourites (<a href="https://sculptforge.app/guide/sculpting.html#the-alpha-library">how it works</a>)
+  <strong>New in 0.16.25:</strong> solo stays on while you pick Parts, and strokes keep their shape and place on dense models (<a href="https://sculptforge.app/guide/parts.html#show-hide-and-solo">how it works</a>)
 </p>
 
 <p align="center">
