@@ -47,13 +47,19 @@ run open_project path=waits.sfproj
 wait_idle 30
 expect_value moved == 0
 
-# A Save asked while strokes wait, one more stroke at once, and what was to follow the Save.
+# A Save asked while strokes wait, one more stroke at once, and what was to follow the Save. The first stroke hangs (dab_hang) until
+# the second is pressed: on a slow machine the Save was through before that press, and the test saw the app quit (CI run 51668712922).
+dab_hang 1
 stroke 0.25 0.30 0.35 0.45 0.4 hold
 wait 0.1
 release
 expect_value stroke_draining == 1
 save_then quit
-stroke 0.60 0.30 0.70 0.40 0.3
+view_drag 0.40 0.60 0.45 0.68 0.2 # (fixed window points: a `stroke` picks a mesh still being solved)
+# The order this is about: the second press came while the Save still waited. Any other order fails here, not further down.
+expect_value stroke_draining == 1
+expect_value quitting == 0
+dab_hang off
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.2
@@ -70,12 +76,17 @@ wait_idle 30
 expect_value moved == 0
 
 # The same before a new model: the stroke drawn after the Save stays on its own document, and the new one starts without a step.
+dab_hang 1
 stroke 0.25 0.30 0.35 0.45 0.4 hold
 wait 0.1
 release
 expect_value stroke_draining == 1
 save_then new_sphere
-stroke 0.60 0.30 0.70 0.40 0.3
+view_drag 0.40 0.60 0.45 0.68 0.2 # (fixed window points: a `stroke` picks a mesh still being solved)
+# The order this is about: the second press came while the Save still waited. Any other order fails here, not further down.
+expect_value stroke_draining == 1
+expect_value quitting == 0
+dab_hang off
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.2
@@ -91,6 +102,7 @@ wait_idle 30
 expect_value unsaved == 0
 
 # Esc drops the Save that waits, and what was to follow it.
+dab_hang 1
 stroke 0.25 0.30 0.35 0.45 0.4 hold
 wait 0.1
 release
@@ -98,8 +110,28 @@ expect_value stroke_draining == 1
 save_then quit
 key Escape
 expect_status Not saved: cancelled
+dab_hang off
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.2
 expect_value quitting == 0
+expect_value unsaved == 1
+
+# The other order: the Save ends first and the press comes after. The app is already closing then, so it does not ask about that
+# stroke (the real app reads no more input; only this script keeps it alive).
+run save_project path=waits.sfproj
+stroke 0.25 0.30 0.35 0.45 0.4 hold
+wait 0.1
+release
+expect_value stroke_draining == 1
+save_then quit
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.2
+expect_value quitting == 1
+expect_value unsaved == 0
+view_drag 0.40 0.60 0.45 0.68 0.2
+wait_value strokes_waiting == 0 30
+wait_idle 30
+expect_value quitting == 1
 expect_value unsaved == 1
