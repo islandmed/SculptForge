@@ -2707,8 +2707,7 @@ bool App::pick(float x, float y, RayHit& hit) const {
 // The surface under a ray as drawn: with Backface culling on (#68) a back face isn't drawn, so the ray goes on
 // through it to the next face it meets (a brush through the opening of an open mesh works on the far side).
 bool App::frontRaycast(const glm::vec3& origin, const glm::vec3& dir, bool culling, RayHit& hit) const {
-    const auto cast = [&](const glm::vec3& o, const glm::vec3& d, RayHit& h) { return surfaceRaycast(doc_.mesh, doc_.bvh, o, d, h); }; // (the micro surface on a micro level)
-    return castFront(cast, origin, dir, culling, hit);
+    return surfaceRaycast(doc_.mesh, doc_.bvh, origin, dir, hit, culling); // (the micro surface on a micro level)
 }
 
 // The crosshair (#73): over the 3D view, where a click sculpts, paints or masks, while a stroke runs (it may

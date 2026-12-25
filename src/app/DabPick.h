@@ -35,20 +35,6 @@ struct DabPick {
     bool measured = false;            // (there was a distance to filter)
 };
 
-// The first triangle along the ray that faces the eye (all of them without `culling`). cast(origin, dir, hit): the nearest of any.
-template <class Cast>
-bool castFront(Cast&& cast, const glm::vec3& origin, const glm::vec3& dir, bool culling, RayHit& hit) {
-    if (!cast(origin, dir, hit)) return false;
-    if (!culling) return true;
-    glm::vec3 o = origin;
-    for (int i = 0; i < 16 && glm::dot(hit.normal, dir) > 0.0f; ++i) {
-        const glm::vec3 d = glm::normalize(dir);
-        o = hit.position + d * std::max(1e-6f, 1e-5f * glm::distance(origin, hit.position)); // just past it
-        if (!cast(o, dir, hit)) return false;
-    }
-    return glm::dot(hit.normal, dir) <= 0.0f;
-}
-
 // castAt(canvas x, y, hit): the surface under a point of the canvas. False: nothing within the brush's circle either (pickNearCursor).
 // `smoother`: the stroke's filter on the hit's distance, fed once a dab in dab order (null: not filtered).
 template <class CastAt>
@@ -89,13 +75,13 @@ inline void applyPick(const DabPickFrom& f, const DabPick& pick, DabParams& p) {
     p.pxPerUnit = wpp > 0.0f ? 1.0f / wpp : 0.0f;
 }
 
-// Both, with the camera's own rays: `cast`(origin, dir, hit) asks the surface.
+// Both, with the camera's own rays: `cast`(origin, dir, frontOnly, hit) asks the surface (surfaceRaycast): with frontOnly for the first face that looks at the eye.
 template <class Cast>
 bool pickDabAgain(const DabPickFrom& f, const Cast& cast, PickSmoother* smoother, DabParams& p) {
     const auto castAt = [&](float x, float y, RayHit& h) {
         glm::vec3 origin, dir;
         f.camera.screenRay(x - f.canvas.x, y - f.canvas.y, f.canvas.z, f.canvas.w, origin, dir);
-        return castFront(cast, origin, dir, f.culling, h);
+        return cast(origin, dir, f.culling, h);
     };
     DabPick pick;
     if (!pickDabAt(f, castAt, smoother, pick)) return false;

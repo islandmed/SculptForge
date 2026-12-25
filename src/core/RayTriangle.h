@@ -68,6 +68,9 @@ inline bool rayTriangle(const glm::vec3& origin, const glm::vec3& dir, const Ray
     return floats == RayAnswer::Unsure ? rayTriangle(origin, dir, a, b, c, hit) : floats == RayAnswer::Met;
 }
 
+// Whether a face shows its back to a ray, by the normal a RayHit gives; one without area doesn't.
+inline bool looksAway(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, const glm::vec3& dir) { return glm::dot(glm::cross(b - a, c - a), dir) > 0.0f; }
+
 // The same ray against boxes. The crossings round too: the far one is taken a hair farther, so that a box touched at its very corner is not passed over.
 // Which side of a box is the near one is the ray's own matter, so all of that is settled once a ray.
 struct RaySlabs {

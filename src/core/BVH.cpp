@@ -285,7 +285,7 @@ void BVH::recomputeLeaf(const Mesh& mesh, Node& n) {
     for (uint32_t i = n.first; i < n.first + n.count; ++i) triLeaf_[triIndices_[i]] = static_cast<uint32_t>(&n - nodes_.data());
 }
 
-bool BVH::raycast(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit) const {
+bool BVH::raycast(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit, bool frontOnly) const {
     if (nodes_.empty()) return false;
     const bool skipHidden = mesh.hasHidden();
     const RaySlabs slabs(origin, dir);
@@ -311,7 +311,8 @@ bool BVH::raycast(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& di
                 const auto& t = mesh.triangles[triIndices_[i]];
                 RayTriangleHit at;
                 if (rayTriangle(origin, dir, off, mesh.positions[t.x], mesh.positions[t.y], mesh.positions[t.z], at) && at.t > 0.0f &&
-                    (at.t < best || (at.t == best && triIndices_[i] < bestTri))) { // (two faces at one distance, a shared edge: the lower number)
+                    (at.t < best || (at.t == best && triIndices_[i] < bestTri)) && // (two faces at one distance, a shared edge: the lower number)
+                    !(frontOnly && looksAway(mesh.positions[t.x], mesh.positions[t.y], mesh.positions[t.z], dir))) {
                     best = at.t, reach = RaySlabs::farther(best);
                     bestTri = triIndices_[i];
                     found = true;
