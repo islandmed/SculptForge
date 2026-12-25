@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-25T13:37:02Z",
+ "updated": "2026-12-25T16:37:01Z",
  "note": "Aggregate counts only: by country, referrer domain, campaign tag and platform. No IPs, no per-person data.",
  "visitors": {
   "since_30d": "2026-11-26",
@@ -8,15 +8,15 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 3087
+     "visits": 3091
     },
     {
      "name": "Japan",
-     "visits": 968
+     "visits": 973
     },
     {
      "name": "Brazil",
-     "visits": 951
+     "visits": 953
     },
     {
      "name": "France",
@@ -24,31 +24,31 @@
     },
     {
      "name": "Canada",
-     "visits": 896
+     "visits": 899
     },
     {
      "name": "Germany",
-     "visits": 883
+     "visits": 884
     },
     {
      "name": "United Kingdom",
-     "visits": 829
+     "visits": 834
     },
     {
      "name": "Italy",
-     "visits": 737
+     "visits": 743
     },
     {
      "name": "India",
-     "visits": 660
-    },
-    {
-     "name": "Spain",
-     "visits": 405
+     "visits": 668
     },
     {
      "name": "South Korea",
-     "visits": 404
+     "visits": 408
+    },
+    {
+     "name": "Spain",
+     "visits": 406
     },
     {
      "name": "Indonesia",
@@ -70,7 +70,7 @@
    "referrers": [
     {
      "name": "Google",
-     "visits": 4592
+     "visits": 4612
     },
     {
      "name": "youtube.com",
@@ -82,7 +82,7 @@
     },
     {
      "name": "chatgpt.com",
-     "visits": 273
+     "visits": 274
     },
     {
      "name": "duckduckgo.com",
@@ -94,7 +94,7 @@
     },
     {
      "name": "github.com",
-     "visits": 76
+     "visits": 77
     },
     {
      "name": "Yahoo",
@@ -110,7 +110,7 @@
     },
     {
      "name": "reddit.com",
-     "visits": 51
+     "visits": 52
     },
     {
      "name": "facebook.com",
@@ -191,11 +191,11 @@
      "visits": 3
     }
    ],
-   "direct": 3461,
+   "direct": 3477,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 2112
+     "clicks": 2122
     },
     {
      "name": "macOS",
@@ -211,7 +211,7 @@
     },
     {
      "name": "Bridge plug-in",
-     "clicks": 120
+     "clicks": 121
     }
    ]
   },
@@ -219,23 +219,23 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 9755
+     "visits": 9759
     },
     {
      "name": "Japan",
-     "visits": 3506
+     "visits": 3511
     },
     {
      "name": "Brazil",
-     "visits": 3143
+     "visits": 3145
     },
     {
      "name": "Germany",
-     "visits": 2820
+     "visits": 2821
     },
     {
      "name": "Canada",
-     "visits": 2625
+     "visits": 2628
     },
     {
      "name": "France",
@@ -243,23 +243,23 @@
     },
     {
      "name": "United Kingdom",
-     "visits": 2451
+     "visits": 2456
     },
     {
      "name": "India",
-     "visits": 2332
+     "visits": 2340
     },
     {
      "name": "Italy",
-     "visits": 2220
+     "visits": 2226
     },
     {
      "name": "South Korea",
-     "visits": 1690
+     "visits": 1694
     },
     {
      "name": "Spain",
-     "visits": 1658
+     "visits": 1659
     },
     {
      "name": "Indonesia",
@@ -281,7 +281,7 @@
    "referrers": [
     {
      "name": "Google",
-     "visits": 15150
+     "visits": 15170
     },
     {
      "name": "youtube.com",
@@ -297,11 +297,11 @@
     },
     {
      "name": "chatgpt.com",
-     "visits": 554
+     "visits": 555
     },
     {
      "name": "github.com",
-     "visits": 430
+     "visits": 431
     },
     {
      "name": "facebook.com",
@@ -317,7 +317,7 @@
     },
     {
      "name": "reddit.com",
-     "visits": 225
+     "visits": 226
     },
     {
      "name": "App",
@@ -402,15 +402,15 @@
      "visits": 7
     }
    ],
-   "direct": 10712,
+   "direct": 10728,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 8006
+     "clicks": 8016
     },
     {
      "name": "Bridge plug-in",
-     "clicks": 1289
+     "clicks": 1290
     },
     {
      "name": "macOS",
