@@ -31,6 +31,9 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#ifdef __linux__
+#include <unistd.h>
+#endif
 
 using namespace sf;
 using Clock = std::chrono::steady_clock;
@@ -45,6 +48,19 @@ double median(std::vector<double> v) {
     return v[v.size() / 2];
 }
 
+// The memory the process has in use, in MB (0: not known here). What a vector has only set aside and never touched is not in it.
+double residentMB() {
+#ifdef __linux__
+    if (std::FILE* f = std::fopen("/proc/self/statm", "r")) {
+        long all = 0, resident = 0;
+        const int n = std::fscanf(f, "%ld %ld", &all, &resident);
+        std::fclose(f);
+        if (n == 2) return double(resident) * double(sysconf(_SC_PAGESIZE)) / 1e6;
+    }
+#endif
+    return 0.0;
+}
+
 uint64_t fingerprint(const std::vector<glm::vec3>& a) { // FNV-1a over the bytes
     uint64_t h = 1469598103934665603ull;
     const unsigned char* b = reinterpret_cast<const unsigned char*>(a.data());
@@ -54,9 +70,9 @@ uint64_t fingerprint(const std::vector<glm::vec3>& a) { // FNV-1a over the bytes
 
 // Where dab i of a stroke of `dabs` lies across the front of the sphere: a seventh of the brush radius a dab (36 px at 240 px). A stroke
 // too long for the sphere turns back at 0.8 radius and crosses itself, so every dab lands on it.
-float pathX(int i, int dabs, float radius) {
-    const float step = radius / 6.7f, reach = 0.8f * radius;
-    if (0.5f * float(dabs - 1) * step <= 0.85f * radius) return (float(i) - 0.5f * float(dabs - 1)) * step;
+float pathX(int i, int dabs, float radius, float ball) { // (the ball's edge turns it back, not the brush's: a small brush goes on and leaves its place)
+    const float step = radius / 6.7f, reach = 0.8f * ball;
+    if (0.5f * float(dabs - 1) * step <= 0.85f * ball) return (float(i) - 0.5f * float(dabs - 1)) * step;
     const float t = std::fmod(float(i) * step, 4.0f * reach); // -reach .. reach .. -reach
     return t < 2.0f * reach ? t - reach : 3.0f * reach - t;
 }
@@ -66,7 +82,11 @@ float pathX(int i, int dabs, float radius) {
 int main(int argc, char** argv) {
     size_t tris = 28'000'000;
     double share = 0.25;
-    int dabs = 12;
+    int dabs = 12, rounds = 1;
+    bool owners = false, half = false; // (half: the list half made when the stroke begins, no step during it)
+    std::string ways;
+    bool slant = false, visible = false, warm = false;
+    float strength = 0.5f;
     std::string brush = "standard";
     bool fast = false, analytic = true, log = false, oneByOne = false;
     int threads = 0, batch = 1, compare = 0;
@@ -84,6 +104,14 @@ int main(int argc, char** argv) {
         else if (a == "--compare") compare = std::max(2, std::atoi(next().c_str()));
         else if (a == "--threads") threads = std::atoi(next().c_str());
         else if (a == "--log") log = true;
+        // --ways 0,o,h: these in turn on one mesh, the tree built anew for each (0 no owner list, o the list ready before the stroke, h half made and
+        // left so); --rounds N: that N times, each round beginning one way later.
+        else if (a == "--ways") ways = next();
+        else if (a == "--rounds") rounds = std::max(1, std::atoi(next().c_str()));
+        else if (a == "--visible") visible = true; // (visible only: a ray for every vertex of the dab)
+        else if (a == "--warm") warm = true;       // (with --ways: today's way once more before all others, printed as WARM: the first stroke pays for what is made once)
+        else if (a == "--slant") slant = true;                      // (the ball turned, so the stroke's normal lies between all three axes)
+        else if (a == "--strength") strength = float(std::atof(next().c_str()));
     }
     if (threads > 0) ThreadPool::setSharedThreadCount(threads);
     std::vector<std::string> brushes;
@@ -93,11 +121,32 @@ int main(int argc, char** argv) {
         at = comma + 1;
     }
 
+    if (!ways.empty()) {
+        std::vector<std::string> way, all;
+        for (size_t at = 0; at <= ways.size();) {
+            const size_t comma = std::min(ways.find(',', at), ways.size());
+            if (comma > at) way.push_back(ways.substr(at, comma - at));
+            at = comma + 1;
+        }
+        for (int r = 0; r < rounds; ++r)
+            for (const std::string& b : brushes)
+                for (size_t w = 0; w < way.size(); ++w) all.push_back(b + ":" + way[(w + size_t(r)) % way.size()]);
+        if (warm) all.insert(all.begin(), brushes.front() + ":0");
+        brushes = all;
+    }
+
     Document doc;
     auto t0 = Clock::now();
     doc.mesh = makeBenchSphere(tris);
     doc.mesh.multires.reset();
+    glm::mat3 turn(1.0f);
+    if (slant) { // (+Z to (1, 1, 1))
+        const glm::vec3 z = glm::normalize(glm::vec3(1.0f)), x = glm::normalize(glm::cross(glm::vec3(0, 1, 0), z));
+        turn = glm::mat3(x, glm::cross(z, x), z);
+        for (glm::vec3& p : doc.mesh.positions) p = turn * p;
+    }
     doc.mesh.rebuildTopology();
+    if (slant) doc.mesh.recomputeAllNormals();
     const double meshMs = msSince(t0);
     t0 = Clock::now();
     doc.bvh.build(doc.mesh);
@@ -114,6 +163,10 @@ int main(int argc, char** argv) {
 
     for (size_t bi = 0; bi < brushes.size(); ++bi) {
     brush = brushes[bi];
+    if (const size_t colon = brush.find(':'); colon != std::string::npos) {
+        half = brush.back() == 'h', owners = half || brush.back() == 'o';
+        brush.resize(colon);
+    }
     BrushType type = BrushType::Standard;
     if (brush == "clay") type = BrushType::Clay;
     else if (brush == "flatten") type = BrushType::Flatten;
@@ -130,7 +183,7 @@ int main(int argc, char** argv) {
         std::vector<DabParams> list;
         glm::vec3 from(0.0f);
         for (int i = 0; i < dabs; ++i) {
-            const float x = pathX(i, dabs, radius);
+            const float x = pathX(i, dabs, radius, R);
             RayHit hit;
             if (!doc.bvh.raycast(m, glm::vec3(x, 0.1f * R, 5.0f * R), glm::vec3(0, 0, -1), hit)) continue;
             DabParams p;
@@ -192,7 +245,29 @@ int main(int argc, char** argv) {
     sc.adaptiveDabs = fast;
     if (oneByOne) sc.wideKernel = false;
     sc.analyticNormals = analytic;
+    size_t steps = 0;
+    double stepMost = 0.0, stepSum = 0.0;
+    const size_t treeBytes = doc.bvh.memoryBytes();
+    const double residentBefore = residentMB();
+    for (bool done = !owners; !done; ++steps) { // (in the app's idle steps of about 4 ms)
+        const auto step = Clock::now();
+        done = doc.bvh.advanceVertexOwners(m, 4.0) || (half && doc.bvh.vertexOwnerList().size() >= m.vertexCount() / 2);
+        const double ms = msSince(step);
+        stepMost = std::max(stepMost, ms), stepSum += ms;
+    }
+    std::printf("OWNER LIST: %s; %zu steps, longest %.2f ms, all %.0f ms; the tree %.1f MB, with it %.1f MB; in use %+.1f MB; leaf corners: %s\n", doc.bvh.hasVertexOwners() ? "ready" : doc.bvh.vertexOwnersStarted() ? "half made" : "none", steps, stepMost, stepSum,
+                double(treeBytes) / 1e6, double(doc.bvh.memoryBytes()) / 1e6, residentMB() - residentBefore, doc.bvh.hasLeafCorners() ? "yes" : "no");
+    if (!ways.empty()) { // (every way begins with all cores awake: the list is made on one, today's tree on all)
+        std::vector<float> sink(m.vertexCount());
+        for (const auto awake = Clock::now(); msSince(awake) < 80.0;)
+            poolFor(sink.size(), [&](size_t b, size_t e) {
+                for (size_t v = b; v < e; ++v) sink[v] = std::sqrt(glm::dot(m.positions[v], m.positions[v]) + sink[v]);
+            }, 4096);
+    }
     sc.beginStroke(m, brush);
+    std::vector<double> picks;
+    double strokeMs = 0.0, pickAll = 0.0;
+    const SculptTimings before = sc.timings;
     const Symmetry sym{false, false, false};
     std::vector<double> wall, query, filter, plane, offset, apply, kernel, bvh, normals, verts;
     glm::vec3 last(0.0f);
@@ -215,18 +290,23 @@ int main(int argc, char** argv) {
     };
     for (int i = 0; i < dabs; ++i) {
         // A stroke across the front of the sphere (pathX).
-        const float x = pathX(i, dabs, radius);
+        const float x = pathX(i, dabs, radius, R);
         RayHit hit;
-        if (!doc.bvh.raycast(m, glm::vec3(x, 0.1f * R, 5.0f * R), glm::vec3(0, 0, -1), hit)) continue;
+        const auto pick = Clock::now();
+        const glm::vec3 down = turn * glm::vec3(0, 0, -1);
+        const bool met = doc.bvh.raycast(m, turn * glm::vec3(x, 0.1f * R, 5.0f * R), down, hit);
+        picks.push_back(msSince(pick)), pickAll += picks.back();
+        if (!met) continue;
         DabParams p;
         p.center = hit.position;
-        p.viewDir = glm::vec3(0, 0, -1);
+        p.viewDir = down;
         p.radius = radius;
-        p.strength = 0.5f;
+        p.strength = strength;
+        p.visibleOnly = visible;
         p.strokeDelta = i ? hit.position - last : glm::vec3(0.0f);
         last = hit.position;
         p.pickNormal = hit.normal;
-        p.pickDir = glm::vec3(0, 0, -1);
+        p.pickDir = down;
         if (batch > 1) { // (timed per batch below)
             if (pendingDabs == 0) batchStart = Clock::now(), batchBefore = sc.timings, sc.beginBatch();
             sc.dab(m, doc.bvh, type, p, sym);
@@ -238,6 +318,7 @@ int main(int argc, char** argv) {
         sc.dab(m, doc.bvh, type, p, sym);
         sc.catchUpBehind(m, doc.bvh, 0.35); // (the solver's share of the exact normals, app/AsyncStroke.cpp)
         const double ms = msSince(t);
+        strokeMs += ms;
         const SculptTimings& a = sc.timings;
         wall.push_back(ms), query.push_back(a.queryMs - b.queryMs), filter.push_back(a.filterMs - b.filterMs);
         plane.push_back(a.planeMs - b.planeMs), offset.push_back(a.offsetMs - b.offsetMs), apply.push_back(a.applyMs - b.applyMs);
@@ -248,6 +329,7 @@ int main(int argc, char** argv) {
                         ms, kernel.back(), query.back(), filter.back(), plane.back(), offset.back(), apply.back(), bvh.back(), normals.back(), verts.back() / 1e6);
     }
     closeBatch(); // (the last, shorter batch)
+    const SculptTimings laid = sc.timings;
     t0 = Clock::now();
     sc.flushDraft(m, doc.bvh);
     const double flushMs = msSince(t0);
@@ -257,6 +339,12 @@ int main(int argc, char** argv) {
     std::printf("%s per dab, median of %zu (ms): wall %.1f = kernel %.1f (query %.1f, filters %.1f, plane %.1f, offsets %.1f, move %.1f) + BVH %.1f + normals %.1f; %.2fM vertices = %.1f ns a vertex\n",
                 brush.c_str(), wall.size(), median(wall), median(kernel), median(query), median(filter), median(plane), median(offset), median(apply), median(bvh), median(normals),
                 median(verts) / 1e6, median(verts) > 0.0 ? median(wall) * 1e6 / median(verts) : 0.0);
+    if (warm && bi == 0) std::printf("WARM (the next lay doesn't count)\n");
+    std::printf("WAY%s%s strength %.2f threads %d %s: stroke %.1f ms with its lift = dabs %.1f + picks %.3f + lift %.1f (normals %.1f, end %.1f) | find %.1f boxes %.1f "
+                "filters %.1f plane %.1f offsets %.1f move %.1f normals %.1f | dabs %zu, a pick %.4f ms\n",
+                half ? " HALF" : owners ? " OWNERS" : "", slant ? " SLANT" : "", double(strength), ThreadPool::shared().threads(), brush.c_str(), strokeMs + pickAll + flushMs + endMs, strokeMs, pickAll,
+                flushMs + endMs, flushMs, endMs, laid.queryMs - before.queryMs, laid.bvhMs - before.bvhMs, laid.filterMs - before.filterMs, laid.planeMs - before.planeMs, laid.offsetMs - before.offsetMs,
+                laid.applyMs - before.applyMs, laid.normalsMs - before.normalsMs, wall.size(), median(picks));
     std::printf("worst dab %.1f ms; pen-up: normals %.1f ms, end of stroke %.1f ms\n", wall.empty() ? 0.0 : *std::max_element(wall.begin(), wall.end()), flushMs, endMs);
     std::printf("fingerprint: positions %016llx normals %016llx\n", static_cast<unsigned long long>(fingerprint(m.positions)),
                 static_cast<unsigned long long>(fingerprint(m.normals)));
