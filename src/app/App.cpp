@@ -4887,8 +4887,13 @@ void App::syncScene() {
     else if (silhouetteTex_ && !showSilhouette_) clearSilhouette();
 }
 
+bool App::modelMayChange(bool byHand) {
+    if (!doc_.sculptor.strokeActive() && !strokesWaiting() && !solverBusy()) return true;
+    return byHand && settleStrokes();
+}
+
 void App::setLayerWeight(int index, float weight) {
-    if (solverBusy()) solverWait(); // (the solver thread is moving this mesh: after its batch)
+    if (!modelMayChange(true)) return;
     doc_.mesh.setLayerWeight(index, weight);
     doc_.bvhDirty = true;
     doc_.modified = true;
@@ -4903,11 +4908,13 @@ void App::animateLayers(float dt) {
         playingLayer_ = -1;
         return;
     }
+    if (!modelMayChange(false)) return;
     playTime_ += dt;
     setLayerWeight(playingLayer_, 0.5f - 0.5f * std::cos(playTime_ * 3.0f));
 }
 
 void App::generateLods() {
+    if (!modelMayChange(true)) return;
     Uint64 start = SDL_GetTicksNS();
     lods_ = sf::generateLods(doc_.mesh, lodLevels_, lodRatio_);
     lastDisplayed_ = nullptr;
@@ -5233,34 +5240,38 @@ void App::drawLayersContents() {
     constexpr const char* kLayersPath = "Tool > Layers";
     ui::HelpText("Base mesh", nullptr, "Strokes go into the base shape, not a layer.", kLayersPath);
 
-    int removeIndex = -1;
+    // What was clicked is done after the list: it ends a stroke still being placed, and an Undo waiting behind that may change the layers.
+    enum class Do { Nothing, Select, Play, Stop, Weight, Remove } act = Do::Nothing;
+    int at = -1;
+    float weight = 1.0f;
+    std::string name;
+    const auto later = [&](Do what, int i) {
+        act = what;
+        at = i;
+        name = doc_.mesh.layers[size_t(i)].name;
+    };
     for (int i = 0; i < int(doc_.mesh.layers.size()); ++i) {
         SculptLayer& layer = doc_.mesh.layers[i];
         ImGui::PushID(i);
         ImGui::Separator();
-        if (ImGui::RadioButton(layer.name.c_str(), doc_.activeLayer == i))
-            runCommand("layer_set_active", {{"index", double(i)}});
+        if (ImGui::RadioButton(layer.name.c_str(), doc_.activeLayer == i)) later(Do::Select, i);
         ui::HelpText(layer.name.c_str(), nullptr,
                      "Select to sculpt into this layer. With subdivision levels, record at any level: a "
                      "layer keeps its own detail on every level and follows Lower Level / Higher Level and Add Level.",
                      kLayersPath);
         ImGui::SameLine(ImGui::GetContentRegionAvail().x - 52 * scale);
         const bool playing = playingLayer_ == i;
-        if (ImGui::SmallButton(tr(playing ? "Stop" : "Play"))) {
-            playingLayer_ = playing ? -1 : i;
-            playTime_ = 0.0f;
-            if (playing) setLayerWeight(i, 1.0f);
-        }
+        if (ImGui::SmallButton(tr(playing ? "Stop" : "Play"))) later(playing ? Do::Stop : Do::Play, i);
         ui::HelpText(playing ? "Stop" : "Play", nullptr, "Animate this blend shape 0 -> 1 -> 0 (Stop sets it back to 1).",
                      kLayersPath);
         ImGui::SameLine();
-        if (ImGui::SmallButton("X")) removeIndex = i;
+        if (ImGui::SmallButton("X")) later(Do::Remove, i);
         ui::HelpText("Delete layer", nullptr, "Delete this layer on every subdivision level (undoable).", kLayersPath);
         float w = layer.weight;
         ImGui::SetNextItemWidth(-1);
         if (ImGui::SliderFloat("##weight", &w, 0.0f, 1.0f, tr("weight %.2f"))) {
-            if (playingLayer_ == i) playingLayer_ = -1;
-            setLayerWeight(i, w);
+            later(Do::Weight, i);
+            weight = w;
         }
         ui::HelpText("Weight", nullptr,
                      "How strongly the layer shows: 0 = off, 1 = as sculpted. One weight for every "
@@ -5268,9 +5279,17 @@ void App::drawLayersContents() {
                      kLayersPath);
         ImGui::PopID();
     }
-    if (removeIndex >= 0) {
-        if (playingLayer_ == removeIndex) playingLayer_ = -1;
-        runCommand("layer_remove", {{"index", double(removeIndex)}});
+    if (act != Do::Nothing && modelMayChange(true) && at < int(doc_.mesh.layers.size()) && doc_.mesh.layers[size_t(at)].name == name) {
+        if (act == Do::Play) {
+            playingLayer_ = at;
+            playTime_ = 0.0f;
+        } else if (act == Do::Select) {
+            runCommand("layer_set_active", {{"index", double(at)}});
+        } else {
+            if (playingLayer_ == at) playingLayer_ = -1;
+            if (act == Do::Remove) runCommand("layer_remove", {{"index", double(at)}});
+            else setLayerWeight(at, act == Do::Stop ? 1.0f : weight);
+        }
     }
 
     ImGui::Separator();
@@ -5822,7 +5841,11 @@ bool App::loadReferenceImage(const std::string& path) {
 }
 
 void App::projectImageFromView() {
-    if (refImage_.empty()) return;
+    if (refImage_.empty() || !modelMayChange(true)) return;
+    if (!doc_.mesh.layerTakesOffsets(doc_.activeLayer)) {
+        status_ = kProjectLayerOff;
+        return;
+    }
     const CanvasRect view = canvasRect();
     const AABB b = doc_.mesh.bounds();
     ProjectOptions o;

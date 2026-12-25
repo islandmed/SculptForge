@@ -1836,5 +1836,11 @@
  "249 new alphas": "249種類の新しいAlpha",
  "A material per Part": "パーツごとのマテリアル",
  "Unwrap all Parts": "すべてのパーツをアンラップ",
- "Tubes that spiral": "らせん状のチューブ"
+ "Tubes that spiral": "らせん状のチューブ",
+ "Solo stays on while you pick Parts, and strokes keep their shape and place on dense models": "パーツを選び替えてもソロはオンのまま。高密度モデルでもストロークの形と位置が保たれます",
+ "Solo stays on, Big strokes keep their shape, Strokes stay put <1>new in {v}</1>": "ソロはオンのまま、大きなストロークも形を維持、ストロークの位置がずれない <1>{v}の新機能</1>",
+ "Solo stays on": "ソロはオンのまま",
+ "Big strokes keep their shape": "大きなストロークも形を維持",
+ "Strokes stay put": "ストロークの位置がずれない",
+ "Layer with Symmetry": "対称を使ったLayer"
 }

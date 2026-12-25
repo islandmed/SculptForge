@@ -8923,6 +8923,8 @@ constexpr Entry kFrench[] = {
      "Votre abonnement annuel comprend cette app, même après sa fin, sauf si le paiement est remboursé ou contesté. Connectez-vous à Internet au moins une fois tous les 90 jours."},
     {"The membership service didn't accept this device with your code. Check again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it under Replace code.",
      "Le service d'abonnement n'a pas accepté cet appareil avec votre code. Vérifiez à nouveau dans une minute. Si cela persiste, répondez à votre e-mail de bienvenue pour obtenir un nouveau code, puis connectez-vous avec lui via Remplacer le code."},
+    {"The membership service didn't accept this device with your code. Sign in again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it here.",
+     "Le service d'abonnement n'a pas accepté cet appareil avec votre code. Reconnectez-vous dans une minute. Si cela persiste, répondez à votre e-mail de bienvenue pour obtenir un nouveau code, puis connectez-vous avec lui ici."},
     {"The membership service couldn't answer just now. Try again in a minute.",
      "Le service d'abonnement n'a pas pu répondre pour l'instant. Réessayez dans une minute."},
     {"Check again (%d s)",

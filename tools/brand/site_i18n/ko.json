@@ -1836,5 +1836,11 @@
  "249 new alphas": "새로운 Alpha 249개",
  "A material per Part": "파트별 머티리얼",
  "Unwrap all Parts": "모든 파트 언랩",
- "Tubes that spiral": "나선형 튜브"
+ "Tubes that spiral": "나선형 튜브",
+ "Solo stays on while you pick Parts, and strokes keep their shape and place on dense models": "파트를 선택하는 동안에도 솔로가 유지되고, 고밀도 모델에서도 스트로크의 모양과 위치가 그대로 유지됩니다",
+ "Solo stays on, Big strokes keep their shape, Strokes stay put <1>new in {v}</1>": "솔로가 계속 유지됨, 큰 스트로크도 모양 유지, 스트로크가 제자리에 유지됨 <1>{v} 신규</1>",
+ "Solo stays on": "솔로가 계속 유지됨",
+ "Big strokes keep their shape": "큰 스트로크도 모양 유지",
+ "Strokes stay put": "스트로크가 제자리에 유지됨",
+ "Layer with Symmetry": "대칭을 쓴 Layer"
 }

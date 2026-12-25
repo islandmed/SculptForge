@@ -13,10 +13,14 @@
 #include "core/Project.h"
 #include "core/Timeline.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
+#include <limits>
+#include <memory>
 #include <random>
 
 using namespace sf;
@@ -499,4 +503,70 @@ TEST(timeline_seek_large_mesh_timing) {
         CHECK(toStart < 1500.0);
         CHECK(toEnd < 1500.0);
     }
+}
+
+// What the timeline stores of a step (its points after it, their bounds) is worked out on every core: the same to the bit as one point after the
+// other, for any number of points, and a jump back and forth ends on the very same points.
+TEST(timeline_captures_a_step_as_one_point_after_the_other) {
+    const Mesh sphere = makeIcosphere(7); // 163,842 vertices: more than a few blocks of 16,384
+    const uint32_t nv = uint32_t(sphere.vertexCount());
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    auto same = [](const glm::vec3& a, const glm::vec3& b) { return std::memcmp(&a, &b, sizeof a) == 0; };
+    auto samePoints = [](const std::vector<glm::vec3>& a, const std::vector<glm::vec3>& b) {
+        return a.size() == b.size() && std::memcmp(a.data(), b.data(), a.size() * sizeof(glm::vec3)) == 0;
+    };
+    for (const uint32_t n : {1u, 7u, 16383u, 16384u, 65535u, 65536u, 65537u, nv})
+        for (const bool odd : {false, true}) { // odd: NaN, 0 and -0 among them
+            Document d = makeDoc(sphere);
+            const std::shared_ptr<Timeline> t = Timeline::attach(d);
+            const std::vector<glm::vec3> before = d.mesh.positions;
+            std::mt19937 rng(n + odd);
+            std::vector<uint32_t> order(nv);
+            for (uint32_t v = 0; v < nv; ++v) order[v] = v;
+            std::shuffle(order.begin(), order.end(), rng);
+            UndoRecord r;
+            r.label = "Standard";
+            for (uint32_t i = 0; i < n; ++i) r.positions.add(order[i], d.mesh.positions[order[i]]);
+            for (uint32_t i = 0; i < n; ++i) {
+                glm::vec3& p = d.mesh.positions[order[i]];
+                p *= 1.0f + 0.1f * float(rng() % 100) / 100.0f;
+                if (odd) p = {rng() % 2 ? 0.0f : -0.0f, rng() % 9 ? p.y : nan, rng() % 2 ? 0.0f : -0.0f};
+            }
+            const std::vector<glm::vec3> after = d.mesh.positions;
+            d.undo.push(std::move(r));
+            t->sync(d);
+
+            glm::vec3 lo(1e30f), hi(-1e30f);
+            std::vector<glm::vec3> other;
+            for (uint32_t i = 0; i < n; ++i) {
+                lo = glm::min(lo, after[order[i]]);
+                hi = glm::max(hi, after[order[i]]);
+                other.push_back(after[order[i]]);
+            }
+            const glm::vec3 center = (lo + hi) * 0.5f;
+            const float radius = glm::length(hi - lo) * 0.5f;
+            const Timeline::Node& node = t->node(t->cursorNode());
+            CHECK(node.captured && node.fast);
+            CHECK(same(node.center, center));
+            CHECK(std::memcmp(&node.radius, &radius, sizeof radius) == 0);
+            CHECK(samePoints(node.other, other));
+            if (odd) continue; // (no tree over NaN)
+            CHECK(t->seek(d, 0));
+            CHECK(samePoints(d.mesh.positions, before));
+            CHECK(t->seek(d, 1));
+            CHECK(samePoints(d.mesh.positions, after));
+        }
+}
+
+TEST(timeline_leaves_a_step_with_a_vertex_the_mesh_lacks_alone) {
+    Document d = makeDoc(makeIcosphere(7));
+    const std::shared_ptr<Timeline> t = Timeline::attach(d);
+    const uint32_t nv = uint32_t(d.mesh.vertexCount());
+    UndoRecord r;
+    r.label = "Standard";
+    for (uint32_t v = 0; v < nv; ++v) r.positions.add(v == 100000 ? nv : v, glm::vec3(0.0f));
+    d.undo.push(std::move(r));
+    t->sync(d);
+    const Timeline::Node& node = t->node(t->cursorNode());
+    CHECK(node.captured && !node.fast && node.other.empty() && node.radius == 0.0f);
 }

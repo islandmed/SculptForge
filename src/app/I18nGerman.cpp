@@ -8803,6 +8803,8 @@ constexpr Entry kGerman[] = {
      "Deine Jahresmitgliedschaft enthält diese App, auch nach ihrem Ende, außer die Zahlung wird erstattet oder angefochten. Geh mindestens alle 90 Tage einmal online."},
     {"The membership service didn't accept this device with your code. Check again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it under Replace code.",
      "Der Mitgliedschaftsdienst hat dieses Gerät mit deinem Code nicht angenommen. Prüfe in einer Minute erneut. Bleibt es so, antworte auf deine Willkommensmail, um einen neuen Code zu bekommen, und melde dich dann unter »Code ersetzen« damit an."},
+    {"The membership service didn't accept this device with your code. Sign in again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it here.",
+     "Der Mitgliedschaftsdienst hat dieses Gerät mit deinem Code nicht angenommen. Melde dich in einer Minute erneut an. Bleibt es so, antworte auf deine Willkommensmail, um einen neuen Code zu bekommen, und melde dich dann hier damit an."},
     {"The membership service couldn't answer just now. Try again in a minute.",
      "Der Mitgliedschaftsdienst konnte gerade nicht antworten. Versuche es in einer Minute erneut."},
     {"Check again (%d s)",

@@ -1,18 +1,17 @@
 {
-  "version": "0.16.24",
+  "version": "0.16.25",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "249 new alphas in families: skin, scales, leather, bark, rivets, ornament and more. Search them, star your favourites",
-    "Chrome eyes in a clay head: press M, switch Scene to This Part and pick a Lit Sphere for the active Part alone",
-    "UV Editor > Unwrap all Parts gives every Part without UVs its UVs in one go",
-    "Tool > Tube > Spiral (any profile but Circle): twist, spin and spread from start to end or by point, then Subdivide"
+    "Solo stays on while you pick Parts, and strokes keep their shape and place on dense models",
+    "The Part you pick becomes the solo one, Exit Solo at the top brings the rest back",
+    "Dense models: very big brushes keep their shape over an edge or a second time over the same spot",
+    "Dense models: turn the view right after you lift the pen and the stroke stays where you drew it"
   ],
   "support": {
     "founding": {
       "taken": 29,
       "limit": 100
-    },
-    "member_requests_this_release": 10
+    }
   }
 }

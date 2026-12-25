@@ -721,6 +721,14 @@ TEST(image_projection) {
         if (before[i].z > 0.95f) frontRaised = frontRaised || glm::length(m.positions[i]) > 1.05f;
     }
     CHECK(backUntouched && frontRaised);
+
+    // A layer at weight 0 takes nothing (it would be divided by it): neither the points nor the layer change.
+    Mesh off = makeIcosphere(4);
+    const int layer = off.addLayer("Off");
+    off.setLayerWeight(layer, 0.0f);
+    CHECK(projectImage(off, layer, white, vp, 1.0f, eye, o) == 0);
+    CHECK(off.positions == before);
+    CHECK(off.layers[size_t(layer)].delta == std::vector<glm::vec3>(before.size(), glm::vec3(0.0f)));
 }
 
 TEST(gltf_roundtrip_with_layers) {

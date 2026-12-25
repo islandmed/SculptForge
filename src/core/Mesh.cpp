@@ -812,6 +812,8 @@ float Mesh::layerTargetWeight(int layer) const {
     return layers[layer].weight;
 }
 
+bool Mesh::layerTakesOffsets(int layer) const { return std::abs(layerTargetWeight(layer)) >= 1e-3f; }
+
 void Mesh::evaluate(std::span<const uint32_t> verts) {
     if (layers.empty()) return;
     for (uint32_t v : verts) {

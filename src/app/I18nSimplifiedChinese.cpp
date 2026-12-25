@@ -7483,6 +7483,8 @@ constexpr Entry kSimplifiedChinese[] = {
      "您的年度会员资格包含此应用，到期后仍可使用，除非付款被退款或产生争议。请至少每 90 天联网一次。"},
     {"The membership service didn't accept this device with your code. Check again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it under Replace code.",
      "会员资格服务未接受此设备使用你的代码。请一分钟后再次检查。如果仍然如此，请回复欢迎邮件索取新代码，然后通过“更换代码”用新代码登录。"},
+    {"The membership service didn't accept this device with your code. Sign in again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it here.",
+     "会员资格服务未接受此设备使用你的代码。请一分钟后再次登录。如果仍然如此，请回复欢迎邮件索取新代码，然后在这里用新代码登录。"},
     {"The membership service couldn't answer just now. Try again in a minute.",
      "会员资格服务暂时无法响应。请一分钟后重试。"},
     {"Check again (%d s)",

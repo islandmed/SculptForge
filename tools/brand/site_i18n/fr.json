@@ -1836,5 +1836,11 @@
  "249 new alphas": "249 nouveaux alphas",
  "A material per Part": "Un matériau par Pièce",
  "Unwrap all Parts": "Déplier toutes les Pièces",
- "Tubes that spiral": "Des tubes en spirale"
+ "Tubes that spiral": "Des tubes en spirale",
+ "Solo stays on while you pick Parts, and strokes keep their shape and place on dense models": "Solo reste actif pendant que tu choisis des Pièces, et les traits gardent leur forme et leur place sur les modèles denses",
+ "Solo stays on, Big strokes keep their shape, Strokes stay put <1>new in {v}</1>": "Solo reste actif, Les grands traits gardent leur forme, Les traits restent en place <1>nouveau dans {v}</1>",
+ "Solo stays on": "Solo reste actif",
+ "Big strokes keep their shape": "Les grands traits gardent leur forme",
+ "Strokes stay put": "Les traits restent en place",
+ "Layer with Symmetry": "Layer avec Symétrie"
 }
