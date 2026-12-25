@@ -5466,6 +5466,7 @@ private:
     SDL_Cursor* cursors_[16] = {}; // system cursors by SDL_SystemCursor, made when first needed
     int cursorShown_ = -2;         // (the kind on screen, so SDL_SetCursor runs only on a change; -2: none yet)
     void handlePenEvent(const SDL_Event& e);
+    void holdLostPressure();
     void penButton(int button, bool down, float x, float y);
     void penLeft(); // out of proximity: ends what the pen was doing
     float strokePressure() const; // pressure after the global curve; 1 for the mouse

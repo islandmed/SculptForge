@@ -325,6 +325,108 @@ TEST(pen_pressure_tracker_no_pressure_axis) {
     CHECK(!hover.noPressure()); // hovering never counts
 }
 
+// A Wacom Intuos Pro on Wayland (#280): a hover distance goes on while the tip touches, SDL makes the pressure 0. The
+// touch's first 0 is not the last stroke's pressure: the stroke starts with its own first real sample.
+TEST(pen_pressure_tracker_first_zero_is_not_the_last_stroke) {
+    PenPressureTracker t;
+    t.holdLostZero = true;
+    t.touchDown();
+    CHECK(t.sample(0.9f)); // a hard stroke
+    t.touchUp();
+    t.distance(0.1f);
+    t.touchDown();
+    t.sample(0.0f);
+    CHECK(!t.readyForFirstDab()); // the next sample may well be real
+    t.motion();
+    CHECK(!t.readyForFirstDab());
+    t.distance(0.0f); // (SDL sends it with a real pressure)
+    CHECK(t.sample(0.05f));
+    CHECK(t.readyForFirstDab());
+    CHECK(near(t.pressure(), 0.05f)); // the light touch it is, no heavy blob
+    CHECK(!t.pressureLost());
+}
+
+// Every sample of the stroke lost, and SDL sends only changes: the app may get no pressure at all. It starts anyway,
+// lightly, and follows the first real sample.
+TEST(pen_pressure_tracker_starts_a_stroke_whose_pressure_is_lost) {
+    for (const bool sendsZero : {true, false}) {
+        PenPressureTracker t;
+        t.holdLostZero = true;
+        t.touchDown();
+        CHECK(t.sample(0.9f));
+        t.touchUp();
+        t.sample(0.0f);
+        t.distance(0.1f);
+        t.touchDown();
+        if (sendsZero) t.sample(0.0f);
+        for (int i = 0; i + 1 < PenPressureTracker::kLostMotions; ++i) t.motion();
+        CHECK(!t.readyForFirstDab());
+        t.motion();
+        CHECK(t.readyForFirstDab());
+        CHECK(near(t.pressure(), PenPressureTracker::kLostPressure));
+        for (int i = 0; i < 3 * PenPressureTracker::kSilentMotions; ++i) t.motion();
+        CHECK(near(t.pressure(), PenPressureTracker::kLostPressure)); // never full pressure: this pen has shown it has one
+        CHECK(t.sample(0.4f));
+        CHECK(near(t.pressure(), 0.4f));
+        t.touchUp();
+        CHECK(!t.readyForFirstDab());
+        // A tap: no motions, its dab comes with the lift.
+        t.distance(0.1f);
+        t.touchDown();
+        t.sample(0.0f);
+        CHECK(!t.readyForFirstDab());
+        t.lifting();
+        CHECK(t.readyForFirstDab());
+        CHECK(near(t.pressure(), PenPressureTracker::kLostPressure));
+        t.touchUp();
+        CHECK(!t.readyForFirstDab());
+    }
+}
+
+// What must go on drawing nothing: a hovering pen, a tip that touches at a real 0 (no distance), and a lost pressure
+// where nothing is lost (Windows, macOS, Classic pen timing: holdLostZero off).
+TEST(pen_pressure_tracker_real_zero_draws_nothing) {
+    const auto pressedOnce = [](bool hold) {
+        PenPressureTracker t;
+        t.holdLostZero = hold;
+        t.touchDown();
+        t.sample(0.9f);
+        t.touchUp();
+        t.sample(0.0f);
+        return t;
+    };
+    const auto move = [](PenPressureTracker& t) {
+        for (int i = 0; i < 3 * PenPressureTracker::kSilentMotions; ++i) t.motion();
+    };
+    PenPressureTracker hover = pressedOnce(true);
+    hover.distance(0.1f);
+    move(hover);
+    hover.lifting();
+    CHECK(!hover.readyForFirstDab());
+
+    PenPressureTracker zero = pressedOnce(true);
+    zero.distance(0.1f);
+    zero.distance(0.0f); // on the tablet
+    zero.touchDown();
+    zero.sample(0.0f);
+    move(zero);
+    zero.lifting();
+    CHECK(!zero.readyForFirstDab());
+    CHECK(near(zero.pressure(), 0.0f));
+
+    PenPressureTracker other = pressedOnce(false);
+    other.distance(0.1f);
+    other.touchDown();
+    other.sample(0.0f);
+    move(other);
+    other.lifting();
+    CHECK(!other.readyForFirstDab());
+    CHECK(near(other.pressure(), 0.0f));
+    other.distance(std::nanf(""));
+    CHECK(other.sample(0.3f));
+    CHECK(near(other.pressure(), 0.3f));
+}
+
 // A sample that lost its value keeps the last pressure: never NaN or infinity; with holdLostZero (Linux: SDL's X11
 // valuators left out, its Wayland hover distance) not a 0 while the tip still presses. Lifting still reaches 0.
 TEST(pen_pressure_tracker_keeps_lost_samples) {

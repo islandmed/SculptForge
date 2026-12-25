@@ -98,21 +98,27 @@ void fromJson(const Json& j, TabletSettings& t);
 // holdLostZero (Linux) not a 0 or below while the tip touches after it already pressed. SDL's X11 pens report 0 for a
 // motion whose valuators leave pressure out (an unchanged value, some drivers), and its Wayland pens 0 for a frame
 // that also carries a hover distance; either made a stroke's pressure drop to nothing and back between samples.
+//
+// A whole stroke can lose its pressure that way: a Wacom Intuos Pro may go on reporting a hover distance while its tip
+// touches, SDL (3.4.18) then makes every frame's pressure 0, and as it only sends changes the app hears nothing, so the
+// stroke never started (#280). cmake/SdlWaylandPen.cmake mends the SDL we ship; with a system's SDL the sign is a
+// distance above 0 that no pressure has set back (SDL sends distance 0 with every real pressure). Then, for a pen that
+// has shown pressure before, the stroke starts after kLostMotions touching motions, or at the lift (a tap), at
+// kLostPressure: light, never the last stroke's value. The first real sample takes over. A tip that touches at a real
+// 0 (no distance) still draws nothing. Android's pens report no distance: nothing changes there.
 class PenPressureTracker {
 public:
     static constexpr float kContact = 0.002f; // below this the tip is not really pressing
     static constexpr int kSilentMotions = 8;  // touching motions without pressure before the pen counts as without
+    static constexpr int kLostMotions = 3;    // touching motions a stroke waits for a pressure that is being lost
+    static constexpr float kLostPressure = 0.25f; // what such a stroke draws with until a real sample comes
 
     bool holdLostZero = false;
 
-    void touchDown() {
-        sinceDown_ = false;
-        down_ = true;
-    }
-    void touchUp() {
-        sinceDown_ = false;
-        down_ = false;
-    }
+    void touchDown();
+    void touchUp();
+    void distance(float d); // the pen's hover distance (0: on the tablet)
+    void lifting() { lostMotions_ = kLostMotions; } // the tip is about to lift: a tap waits for no more motions
     bool sample(float pressure); // false: a lost sample, the last pressure stays
     void motion(); // the pen moved (counts touching motions that brought no pressure)
     void reset() { // another pen or tablet: forget what this one did
@@ -121,19 +127,26 @@ public:
         holdLostZero = hold;
     }
     float raw() const { return raw_; }
-    float pressure() const { return noPressure() ? 1.0f : raw_; } // what brushes get, before the curve
+    // What brushes get, before the curve.
+    float pressure() const { return noPressure() ? 1.0f : pressureLost() ? kLostPressure : raw_; }
     bool everSampled() const { return everSampled_; } // false: maybe a pen without pressure
     bool hasPressure() const { return pressed_; }     // the pen has reported a real pressure
     bool noPressure() const { return !pressed_ && silentMotions_ >= kSilentMotions; }
-    bool readyForFirstDab() const { return (sinceDown_ && raw_ > kContact) || noPressure(); }
+    bool pressureLost() const { return losing() && lostMotions_ >= kLostMotions; } // this stroke's pressure is not coming
+    bool readyForFirstDab() const { return (sinceDown_ && raw_ > kContact) || noPressure() || pressureLost(); }
 
 private:
+    bool losing() const { return holdLostZero && down_ && pressed_ && !strokePressed_ && distance_ > 0.0f; }
+
     float raw_ = 1.0f;
+    float distance_ = 0.0f; // the last hover distance reported
     bool sinceDown_ = false;
     bool everSampled_ = false;
     bool down_ = false;
-    bool pressed_ = false;
+    bool pressed_ = false;       // a real pressure, ever
+    bool strokePressed_ = false; // ... and since this touch began
     int silentMotions_ = 0;
+    int lostMotions_ = 0;
 };
 
 // What Preferences > Tablet > Troubleshooting shows and "Copy details" puts in a bug report: the pen's events as
@@ -141,6 +154,8 @@ private:
 struct PenDiagnostics {
     uint64_t proximity = 0, down = 0, up = 0, motion = 0, pressure = 0, otherAxes = 0, buttons = 0;
     uint64_t lostSamples = 0;     // pressure samples that lost their value (PenPressureTracker::sample)
+    uint64_t touchDistance = 0;   // hover distances above 0 while the tip touched (SDL's Wayland pens lose pressure there)
+    uint64_t lostStrokes = 0;     // strokes begun without a pressure (PenPressureTracker::pressureLost)
     uint64_t strayMouse = 0;      // the system's own mouse events while the pen was in range (ignored)
     uint64_t penTouchEvents = 0;  // touch events SDL made from the pen (ignored)
     uint64_t wheel = 0, wheelPenInRange = 0; // mouse-wheel events that reached the view; of them, with a pen in range

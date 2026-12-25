@@ -1413,6 +1413,18 @@ if(SCULPTFORGE_BUILD_TESTS)
   add_test(NAME no_payment_links COMMAND sculptforge_tests_no_payment_links)
   add_test(NAME sdl_cocoa_pen COMMAND ${CMAKE_COMMAND} -DSF_SRC=${CMAKE_CURRENT_SOURCE_DIR}
            -DSF_WORK=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/sdl-cocoa-pen -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdl_cocoa_pen.cmake)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # SDL's Wayland pen pressure fix (cmake/SdlWaylandPen.cmake, #280): the patch, and SDL's handlers run before and after it
+    add_test(NAME sdl_wayland_pen COMMAND ${CMAKE_COMMAND} -DSF_SRC=${CMAKE_CURRENT_SOURCE_DIR}
+             -DSF_WORK=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/sdl-wayland-pen -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdl_wayland_pen.cmake)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/SdlWaylandPen.cmake)
+    file(READ ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/sdl_waylandpen_excerpt.c sf_pen_excerpt)
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/sdl_wayland_pen/sdl_waylandpen_patched.c "${sf_pen_excerpt}")
+    sf_patch_sdl_wayland_pen(${CMAKE_CURRENT_BINARY_DIR}/sdl_wayland_pen/sdl_waylandpen_patched.c)
+    add_executable(sculptforge_sdl_wayland_pen tests/sdl_wayland_pen.c)
+    target_include_directories(sculptforge_sdl_wayland_pen PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests/data ${CMAKE_CURRENT_BINARY_DIR}/sdl_wayland_pen)
+    add_test(NAME sdl_wayland_pen_run COMMAND sculptforge_sdl_wayland_pen)
+  endif()
   add_test(NAME build_stamp COMMAND ${CMAKE_COMMAND} -DSF_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildStamp.cmake
            -DSF_WORK=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/build-stamp -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/build_stamp_test.cmake)
   if(SCULPTFORGE_BUILD_APP) # the binary reports the version, plus "dev <commit>" only when this is a dev build
@@ -2050,6 +2062,9 @@ if(SCULPTFORGE_BUILD_TESTS)
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/discord_presence\\.sfui$")
     else()
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/discord_presence_windows\\.sfui$")
+    endif()
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux") # (SDL's Linux pens lose pressure; the app looks for that only there)
+      list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/pen_lost_pressure\\.sfui$")
     endif()
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/android_phone_(pixel10|nav_insets)\\.sfui$") # (a phone window of its own size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/bench_texture_16k_(2k|8k|16k)\\.sfui$") # (opt-in benches, next)
