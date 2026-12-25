@@ -2535,7 +2535,7 @@ if(SCULPTFORGE_BUILD_TESTS)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100;SF_STROKE_BACKLOG=0") # (the reference unthinned, as the replay is)
     set_tests_properties(ui_held_press_view ui_held_press_brush ui_stroke_end_view ui_mode_switch_keeps_stroke PROPERTIES # (the reference unthinned; 80 to 130 dabs, 2 to 4 s of waiting dabs)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=25;SF_STROKE_BACKLOG=0")
-    set_tests_properties(ui_layer_weight_ends_stroke ui_layer_weight_low_ends_stroke ui_face_weight_ends_stroke PROPERTIES # (no dab dropped: the late stroke is the reference's)
+    set_tests_properties(ui_layer_weight_ends_stroke ui_layer_weight_low_ends_stroke ui_layer_weight_zero_saved ui_layer_delete_ends_stroke ui_face_weight_ends_stroke PROPERTIES # (no dab dropped: the late stroke is the reference's)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=25;SF_STROKE_BACKLOG=0")
     set_tests_properties(ui_async_stroke_undo PROPERTIES
                          ENVIRONMENT "SF_TRIANGLE_BUDGET=40000;SF_STILL_FRAME_MS=0.001;SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")

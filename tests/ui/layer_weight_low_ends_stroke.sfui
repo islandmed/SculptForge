@@ -57,3 +57,12 @@ expect_value moved_max > $one_max*0.999
 expect_value moved_max < $one_max*1.001
 expect_value moved_sum > $one_sum*0.999
 expect_value moved_sum < $one_sum*1.001
+
+# Saved and opened again: the file holds the same.
+run save_project path=layer_weight_low.sfproj
+run open path=layer_weight_low.sfproj
+wait_idle 30
+expect_value moved_max > $one_max*0.999
+expect_value moved_max < $one_max*1.001
+expect_value moved_sum > $one_sum*0.999
+expect_value moved_sum < $one_sum*1.001

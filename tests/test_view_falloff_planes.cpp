@@ -327,3 +327,38 @@ TEST(non_finite_invariant_pressure_or_normal_drops_the_dab) {
         CHECK(e.mesh.positions == start);
     }
 }
+
+// A dab is written into the active layer divided by the layer's weight. A weight that went to 0 after the stroke began (by whatever caller)
+// drops the dab: the layer keeps finite offsets, back at 1 it is what it was, and Undo gives the start.
+TEST(non_finite_invariant_layer_weight_zero_in_a_stroke_drops_the_dab) {
+    for (const bool move : {false, true}) {
+        Document d = makeDoc(makeIcosphere(6, 1.0f));
+        const std::vector<glm::vec3> start = d.mesh.positions;
+        const int layer = d.mesh.addLayer("Bump");
+        DabParams p;
+        p.center = glm::vec3(0.0f, 0.0f, 1.0f);
+        p.viewDir = glm::vec3(0.0f, 0.0f, -1.0f);
+        p.radius = kRadius;
+        p.strength = 0.35f;
+        CHECK(d.sculptor.beginStroke(d.mesh, "Test", layer));
+        d.sculptor.dab(d.mesh, d.bvh, BrushType::Standard, p, kX);
+        const std::vector<glm::vec3> offsets = d.mesh.layers[size_t(layer)].delta, one = d.mesh.positions;
+        CHECK(one != start);
+        d.mesh.setLayerWeight(layer, 0.0f);
+        d.bvh.refitAll(d.mesh);
+        if (move) {
+            d.sculptor.beginGrab(d.mesh, d.bvh, p, kX);
+            d.sculptor.grab(d.mesh, d.bvh, glm::vec3(0.0f, 0.0f, 0.1f));
+        } else {
+            d.sculptor.dab(d.mesh, d.bvh, BrushType::Standard, p, kX);
+        }
+        CHECK(d.sculptor.nonFiniteDabs >= 1);
+        CHECK(d.mesh.layers[size_t(layer)].delta == offsets);
+        d.mesh.setLayerWeight(layer, 1.0f);
+        d.bvh.refitAll(d.mesh);
+        CHECK(d.mesh.positions == one);
+        d.undo.push(d.sculptor.endStroke());
+        CHECK(d.undo.undo(d.mesh, d.bvh));
+        CHECK(d.mesh.positions == start);
+    }
+}

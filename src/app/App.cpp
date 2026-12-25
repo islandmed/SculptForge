@@ -4913,13 +4913,13 @@ void App::syncScene() {
     else if (silhouetteTex_ && !showSilhouette_) clearSilhouette();
 }
 
-bool App::weightsMayMove(bool byHand) {
+bool App::modelMayChange(bool byHand) {
     if (!doc_.sculptor.strokeActive() && !strokesWaiting() && !solverBusy()) return true;
     return byHand && settleStrokes();
 }
 
 void App::setLayerWeight(int index, float weight) {
-    if (!weightsMayMove(true)) return;
+    if (!modelMayChange(true)) return;
     doc_.mesh.setLayerWeight(index, weight);
     doc_.bvhDirty = true;
     doc_.modified = true;
@@ -4934,12 +4934,13 @@ void App::animateLayers(float dt) {
         playingLayer_ = -1;
         return;
     }
-    if (!weightsMayMove(false)) return;
+    if (!modelMayChange(false)) return;
     playTime_ += dt;
     setLayerWeight(playingLayer_, 0.5f - 0.5f * std::cos(playTime_ * 3.0f));
 }
 
 void App::generateLods() {
+    if (!modelMayChange(true)) return;
     Uint64 start = SDL_GetTicksNS();
     lods_ = sf::generateLods(doc_.mesh, lodLevels_, lodRatio_);
     lastDisplayed_ = nullptr;

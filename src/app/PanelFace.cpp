@@ -203,7 +203,7 @@ void App::animateFaceTake(float dt) {
         pending.swap(pendingFaceTake_);
     }
     if (!pending.empty()) runCommand("face_take_play", {{"path", pending}});
-    if (!faceTakePlaying_ || faceTake_.empty() || !weightsMayMove(false)) return;
+    if (!faceTakePlaying_ || faceTake_.empty() || !modelMayChange(false)) return;
     faceTakeTime_ += dt;
     if (faceTakeTime_ > faceTake_.duration()) {
         if (faceTakeLoop_ && faceTake_.duration() > 0.0f) {
@@ -352,7 +352,7 @@ void App::drawFaceContents() {
     }
     if (!moved.empty()) {
         faceTakePlaying_ = false;
-        if (weightsMayMove(true)) applyFaceWeights(doc_, moved);
+        if (modelMayChange(true)) applyFaceWeights(doc_, moved);
     }
     ImGui::EndDisabled();
 
