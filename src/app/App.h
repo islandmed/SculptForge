@@ -638,6 +638,7 @@ private:
         bool pressureSize = false, pressureStrength = true, invert = false, frontFacesOnly = false;
         bool connectedOnly = false, viewFalloff = false, surfaceDistance = false, contactFacing = false, visibleOnly = false; // the falloff options (Brush palette)
         float facingAngle = 180.0f;
+        bool backfaceCulling = false; // the pick looks through faces turned away (renderSettings_.backfaceCulling, #68)
         AutoMask autoMask; // the brush's auto-masking (a copy: the solver thread's dabs point at it)
         bool mask = false, paint = false, sculpt = true, visible = true;
         bool faceGroup = false; // a Face group stroke: faceGroupId is the group (invert: it gives its border back)
@@ -5458,7 +5459,7 @@ private:
     // 3D view where a brush acts (Preferences > Cursor > Viewport cursor). Called after each ImGui::Render.
     void updateMouseCursor();
     bool viewportCursorWanted() const;
-    bool frontRaycast(const glm::vec3& origin, const glm::vec3& dir, RayHit& hit) const; // as drawn (#68)
+    bool frontRaycast(const glm::vec3& origin, const glm::vec3& dir, bool culling, RayHit& hit) const; // as drawn (#68)
     static constexpr int kCursorCrosshair = 100, kCursorHidden = -1;
     int cursorKind_ = 0;          // what updateMouseCursor last set: an ImGuiMouseCursor, kCursorCrosshair or kCursorHidden
     SDL_Cursor* cursors_[16] = {}; // system cursors by SDL_SystemCursor, made when first needed

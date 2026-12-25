@@ -2537,6 +2537,8 @@ if(SCULPTFORGE_BUILD_TESTS)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=25;SF_STROKE_BACKLOG=0")
     set_tests_properties(ui_layer_weight_ends_stroke ui_layer_weight_zero_ends_stroke ui_layer_weight_low_ends_stroke ui_layer_play_ends_stroke ui_layer_delete_ends_stroke ui_face_weight_ends_stroke ui_face_take_waits_for_stroke PROPERTIES # (no dab dropped: the late stroke is the reference's)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=25;SF_STROKE_BACKLOG=0")
+    set_tests_properties(ui_backface_culling_waits PROPERTIES # (every dab placed, slowly enough that the box is ticked while they wait)
+                         ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100;SF_STROKE_BACKLOG=0")
     set_tests_properties(ui_async_stroke_undo PROPERTIES
                          ENVIRONMENT "SF_TRIANGLE_BUDGET=40000;SF_STILL_FRAME_MS=0.001;SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
     set_tests_properties(ui_cavity_copies PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40") # (a vertex's GPU copies, tests/ui/cavity_copies.sfui)

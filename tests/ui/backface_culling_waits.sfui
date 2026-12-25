@@ -1,0 +1,57 @@
+# cold
+# Backface culling ticked while a stroke's dabs still wait for the stroke thread: those dabs were drawn on the faces as they showed, so they land there
+# all the same; the box counts for the next stroke. (SF_DAB_DELAY_MS, SF_BACKGROUND_DABS and SF_STROKE_BACKLOG=0: ctest sets them, read once at startup.)
+run ui_look look=classic layout=classic
+run new_plane resolution=64
+interactive_strokes on
+expect_value background_dabs == 1
+expect_value backface_culling == 0
+camera 0 60
+key f
+wait_idle 30
+brush_size 50
+
+# From below, with the box off: the stroke to compare with.
+snapshot
+stroke 0.40 0.50 0.60 0.50 0.5
+wait_idle 30
+wait_value stroke_draining == 0 30
+wait_real 1
+wait 0.3
+wait_idle 30
+expect_value moved > 20
+remember moved plain
+remember moved_sum plain_sum
+key ctrl+z
+wait_idle 30
+expect_value moved == 0
+
+# The same stroke, the box ticked while it drains.
+stroke 0.40 0.50 0.60 0.50 0.5 hold
+expect_value stroke_async == 1
+release
+expect_value stroke_draining == 1
+click "Tool##palette.tool"
+click "Viewport Look##tool.display"
+click "Backface culling##display"
+expect_value backface_culling == 1
+expect_value stroke_draining == 1
+key escape
+wait_idle 30
+wait_value stroke_draining == 0 30
+wait_real 1
+wait 0.3
+wait_idle 30
+expect_value moved == $plain
+expect_value moved_sum == $plain_sum
+key ctrl+z
+wait_idle 30
+expect_value moved == 0
+
+# The box is on now: from below the plane isn't drawn, and a new stroke finds nothing.
+stroke 0.40 0.50 0.60 0.50 0.5
+wait_idle 30
+wait_value stroke_draining == 0 30
+wait_real 1
+wait 0.3
+expect_value moved == 0
