@@ -323,7 +323,7 @@ void App::handlePenEvent(const SDL_Event& e) {
         // A tap whose pressure was lost gets its dab now (core/Tablet.h, #280).
         penTracker_.lifting();
         if (drag_ == Drag::Stroke && dragFromPen_ && firstDabPending_ && penTracker_.pressureLost()) firstDab(lastX_, lastY_);
-        if (penTracker_.pressureLost()) ++penDiag_.lostStrokes;
+        if (drag_ == Drag::Stroke && dragFromPen_ && penTracker_.pressureLost()) ++penDiag_.lostStrokes; // (not a tap in a menu)
         if (((drag_ != Drag::None && dragFromPen_) || (holdingPointer_ && lastInputPen_)) && !penNavButton_) onMouseUp();
         ++penDiag_.up;
         penTouching_ = penEraser_ = false;
