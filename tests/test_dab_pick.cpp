@@ -252,6 +252,7 @@ struct Judged {
 };
 
 struct Rays { // from every side at a ball of radius 1, every fourth nearly along its surface
+    float dip = 0.02f; // (how far those dip into it at least: a coarse ball's flat faces lie below it, and a ray that dips less passes over them)
     uint32_t seed = 4711;
     int k = 0;
     float one() { return seed = seed * 1664525u + 1013904223u, float(seed >> 8) / float(1u << 24); }
@@ -259,7 +260,7 @@ struct Rays { // from every side at a ball of radius 1, every fourth nearly alon
     void next(glm::vec3& origin, glm::vec3& dir) {
         const glm::vec3 on = glm::normalize(any());
         const glm::vec3 to = any();
-        dir = k++ % 4 == 3 ? glm::normalize(glm::normalize(glm::cross(on, to)) - on * (0.02f + 0.1f * one())) : glm::normalize(to - on * 1.5f);
+        dir = k++ % 4 == 3 ? glm::normalize(glm::normalize(glm::cross(on, to)) - on * (dip + 0.1f * one())) : glm::normalize(to - on * 1.5f);
         origin = on - dir * 3.0f;
     }
 };
@@ -296,9 +297,13 @@ TEST(dab_pick_front_search_finds_what_a_loop_over_every_face_finds) {
     CHECK(met > 500 && away > 200);
 }
 
-TEST(dab_pick_front_search_on_a_micro_level_finds_what_a_loop_over_every_micro_face_finds) {
+namespace {
+
+// `open`: only the ball's upper half, so that many a ray meets no base face that looks at the eye, and still a micro face that does.
+void microFrontSearch(bool open) {
     Mesh ball = makeIcosphere(2, 1.0f);
     for (glm::uvec3& t : ball.triangles) std::swap(t.y, t.z); // (inside out: the near side looks away from the eye)
+    if (open) std::erase_if(ball.triangles, [&](const glm::uvec3& t) { return ball.positions[t.x].y + ball.positions[t.y].y + ball.positions[t.z].y < 0.0f; });
     ball.recomputeAllNormals();
     Document doc = test::makeDoc(ball);
     std::string err;
@@ -312,8 +317,9 @@ TEST(dab_pick_front_search_on_a_micro_level_finds_what_a_loop_over_every_micro_f
         for (uint32_t j = 0; j <= n; ++j)
             for (uint32_t i = 0; i + j <= n; ++i) all[size_t(tri) * mm.samples + MicroMesh::index(i, j, n)] = microPoint(m, tri, i, j);
     Rays rays;
-    size_t met = 0, other = 0, away = 0, onTurnedBase = 0, under = 0;
-    for (int k = 0; k < 600; ++k) {
+    rays.dip = 0.15f; // (320 base faces)
+    size_t met = 0, other = 0, away = 0, onTurnedBase = 0, under = 0, alone = 0;
+    for (int k = 0; k < (open ? 2400 : 600); ++k) { // (one in a hundred of the open one is of that kind)
         glm::vec3 o, d;
         rays.next(o, d);
         Judged judge;
@@ -333,12 +339,21 @@ TEST(dab_pick_front_search_on_a_micro_level_finds_what_a_loop_over_every_micro_f
             under += found, other += found && !doc.bvh.raycast(m, o, d, base, true);
             continue;
         }
+        alone += !doc.bvh.raycast(m, o, d, base, true);
         ++met, other += !found || front.triangle != judge.face || std::abs(front.t - judge.t) > 1e-5f * judge.t || glm::dot(front.normal, d) > 0.0f;
         away += surfaceRaycast(m, doc.bvh, o, d, any) && glm::dot(any.normal, d) > 0.0f;
         const glm::uvec3 t = m.triangles[judge.face];
         onTurnedBase += glm::dot(glm::cross(m.positions[t.y] - m.positions[t.x], m.positions[t.z] - m.positions[t.x]), d) > 0.0f;
     }
-    std::printf("  %zu rays meet a micro face that looks at the eye, %zu of them where the base face looks away; before it %zu meet one turned away; %zu under a base face only; %zu other than the loop\n", met, onTurnedBase, away, under, other);
+    std::printf("  %s: %zu rays meet a micro face that looks at the eye, %zu of them where the base face looks away, %zu with no base face that looks at the eye; before it %zu meet one turned away; %zu under a base face only; %zu other than the loop\n", open ? "half a ball" : "a ball", met, onTurnedBase, alone, away, under, other);
     CHECK(other == 0);
-    CHECK(met > 200 && away > 100 && onTurnedBase > 10);
+    CHECK(met > (open ? 100u : 200u) && away > (open ? 50u : 100u) && onTurnedBase > 10);
+    CHECK(!open || alone > 10);
+}
+
+} // namespace
+
+TEST(dab_pick_front_search_on_a_micro_level_finds_what_a_loop_over_every_micro_face_finds) {
+    microFrontSearch(false);
+    microFrontSearch(true);
 }
