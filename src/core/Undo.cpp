@@ -232,7 +232,7 @@ void UndoStack::apply(UndoRecord& r, Mesh& mesh, BVH& bvh) {
     }
     if (!r.mask.empty()) {
         r.mask.swapWith(mesh.ensureMask());
-        for (uint32_t v : r.mask.indices) mesh.markDirty(v);
+        for (uint32_t v : r.mask.indices) mesh.markMaskDirty(v);
     }
     if (r.paint) r.paint->swapWith(mesh);
     if (r.uv) r.uv->swapWith(mesh);

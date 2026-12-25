@@ -108,7 +108,7 @@ case "\$*" in
       "created_at": "2026-01-01T00:00:00Z", "head_repository": {"full_name": "islandmed/SculptForge"}, "head_commit": {"tree_id": "%s"}, "head_sha": "%040d"}]}\n' "\${FULL_TREE:-none}" 0 ;;
   "api repos/islandmed/SculptForge/actions/runs/88/jobs"*)
     python3 -c 'import json; print(json.dumps({"jobs": [{"name": n, "conclusion": "success"} for n in ["Windows (%d/4)" % i for i in (1, 2, 3, 4)] + ["macOS (1/1)",
-      "Linux ARM64 (1/2)", "Linux ARM64 (2/2)", "Linux x86_64 (1/2)", "Linux x86_64 (2/2)", "Oldest Linux headers", "VFX Reference Platform CY2026 build (x)",
+      "Linux ARM64 (1/2)", "Linux ARM64 (2/2)", "Linux x86_64 (1/3)", "Linux x86_64 (2/3)", "Linux x86_64 (3/3)", "Oldest Linux headers", "VFX Reference Platform CY2026 build (x)",
       "VFX Reference Platform CY2027 build (x)", "Blender add-on (x)"]]}))' ;;
   "run list"*) echo 7 ;;
   "run view"*"-q .status"*) echo completed ;;

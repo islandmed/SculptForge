@@ -38,6 +38,7 @@
 #include <set>
 #include "ai/ImageTo3DService.h"
 #include "core/MemberBuilds.h"
+#include "core/PolyOps.h"
 #include "core/StoreMembership.h"
 #include "core/MemberToken.h"
 #include "core/BrushSets.h"
@@ -114,6 +115,7 @@
 #include <chrono>
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <future>
 #include <initializer_list>
@@ -646,6 +648,7 @@ private:
         Stencil stencil; // (a copy: its image is shared and never changes, so the solver thread can read it)
         const VectorDisplacement* vdm = nullptr;
         std::shared_ptr<const VectorDisplacement> vdmOwner; // (keeps the VDM alive for the batch)
+        bool operator==(const DabSettings&) const = default;
     };
     DabSettings dabSettings() const; // the live values (AsyncStroke.cpp)
     std::shared_ptr<const BrushAlpha> strokeAlpha_;   // this stroke's alpha and recipe (predictive strokes)
@@ -662,10 +665,24 @@ private:
         mutable glm::vec3 lastHit{0.0f};
         mutable bool lastHitSeen = false;
     };
+    // What a dab was queued with. On a heavy mesh the solver thread places it later, after pen up too: a wheel zoom, a turn of the view, [ or ],
+    // a slider or a resize in between is for the dabs after it.
+    struct QueuedView {
+        Camera camera;
+        CanvasRect canvas;
+        DabSettings settings;
+        bool operator==(const QueuedView&) const = default;
+    };
+    void queueDab(const PathDab& d); // dabQueue_.push, with the view it is queued with
+    std::shared_ptr<const QueuedView> queuedView(uint64_t number) const;
+    std::deque<std::pair<uint64_t, std::shared_ptr<const QueuedView>>> queuedViews_; // from this dab on; a new one only where something changed
     std::unique_ptr<StrokeSolver> solver_;
     const DabView* dabView_ = nullptr; // set while the solver thread places dabs (dabAt reads it)
     bool asyncStroke_ = false;         // this stroke's dabs go to the solver thread
     bool strokeFinishing_ = false;     // released: the solver places the last dabs, the UI carries on
+    int strokeClosingDabs_ = 0;        // dabs the last closing round placed (--ui-test stroke_closing_dabs)
+    int strokeEndLeftovers_ = 0;       // strokes of the solver thread that left normals to the main thread at their end (stroke_end_leftovers)
+    int strokeEndRepacks_ = 0;         // ... whose end left vertices for the next frame to pack (stroke_end_repacks)
     int strokeFinalizeCount_ = 0;      // finalize batches since the release (the bench's finalize_count: 1 expected)
     double strokeEndWorkMs_ = 0.0;     // the released stroke's end work (flush, upload packing, finishStrokeNow), not its dabs: the bench's release split
     bool predictiveStrokes() const;    // the preference (and its environment override)
@@ -2344,6 +2361,9 @@ private:
     // Polygon) run on it. Picking a brush or Esc leaves it; the gizmo works inside it.
     void registerPolygonUiActions();
     void setPolyMode(bool on);
+    // A selection step the user made: one step of Ctrl+Z, however many commands `step` runs (PolySelHistory).
+    void polySelStep(const std::function<void()>& step);
+    bool polySelUndo(bool redo); // Ctrl+Z / Ctrl+Y: true when it was a selection step's turn
     void syncPolyMode();                                   // leaves the mode when another brush was picked
     bool polyMouseDown(float x, float y, SDL_Keymod mod);  // true if it took the click (a box drag starts)
     bool polyBackgroundOrbit(float x, float y, bool fromPen); // a press on empty space turned into an orbit (PanelPolygon.cpp)
@@ -2355,6 +2375,8 @@ private:
     void drawPolygonContents();                            // Tool > Polygon
     bool polyMode_ = false;
     bool polyWireBefore_ = false;                          // the wireframe toggle as it was before the mode turned it on
+    PolySelHistory polySelHistory_;
+    int polySelDepth_ = 0;
     bool polyOrbitPending_ = false;                        // the press was on empty space: a click deselects, a drag orbits
     int polyPressClicks_ = 1;                              // the click count at the press (a double-click selects a loop / group)
     std::map<std::string, Args> polyOpValues_;             // per op: the panel's parameter values
@@ -3375,6 +3397,8 @@ private:
     bool openPartConfirm_ = false;
     // Split by face groups needs more than one group; counted only when the active mesh changes.
     uint64_t splitGroupsKey_ = ~uint64_t(0);
+    uint64_t splitGroupsKeyNow() const; // (the key of the active mesh's face groups as they are: PanelParts.cpp)
+    uint64_t groupsScanned_ = 0;        // face groups read to answer 'more than one group?' since the start (--ui-test groups_scanned)
     bool splitGroupsPossible_ = false;
     bool splitKeepOriginal_ = false; // Split Hidden / Masked / Unmasked copy instead of move (keep=true)
     // Primitive settings (core/PrimitiveKit.h): the sliders edit this copy of the active primitive's spec, taken again
@@ -4234,8 +4258,11 @@ public:
     struct SizeBounds {
         uint64_t key = ~uint64_t(0);
         AABB part, visible;
+        uint64_t visibleKey = ~uint64_t(0); // `visible` is of this key (worked out only once asked for)
     } sizeBounds_;
-    const SizeBounds& sizeBounds();
+    const SizeBounds& sizeBounds();       // its `part`; for `visible` ask visibleSizeBounds()
+    const AABB& visibleSizeBounds();
+    int sizeWalks_ = 0; // boxes measured for it so far (--ui-test size_walks)
     const CommandRegistry& commands() const { return commands_; }
     ImFont* helpTitleFont() const { return fontHelpTitle_ ? fontHelpTitle_ : ImGui::GetFont(); }
     ImFont* consoleFont() const { return fontConsole_ ? fontConsole_ : ImGui::GetFont(); }
@@ -4560,6 +4587,21 @@ private:
     std::vector<std::pair<std::string, Args>> drainQueue_;
     // A press while the stroke drains: it and the pointer after it wait (each with its event time) and run as they came
     // once the stroke is done (drainQueue_'s kHeldPress entry), so the next stroke picks the finished surface.
+    // The brush in hand, whole. (A click on a brush and its key switch at once: they don't wait behind a held press as commands do.)
+    struct PressBrush {
+        BrushType brush;
+        int custom;
+        bool paint, rgb, lower, mask, faceGroup;
+        std::string key; // brushSettingsKey_: whose `settings` these are
+        BrushToolSettings settings;
+        BrushAlpha alpha;
+        decltype(Document::brushVdm) vdm;
+    };
+    struct PressTool; // (below, after the types it names)
+    PressBrush brushNow() const;
+    bool brushIs(const PressBrush& b) const;
+    void useBrush(const PressBrush& b);
+    std::optional<PressBrush> brushAfterHeld_; // a held press replayed with the pen still down: the brush picked meanwhile, once it is up
     struct HeldPointer {
         enum Kind : uint8_t { Down, Move, Up } kind;
         float x, y, dx, dy;
@@ -4572,7 +4614,22 @@ private:
         bool penEraser, inputPen, wintabPen;
         float tiltX, tiltY;
         PenPressureTracker pen;
+        // The view and the brush it was drawn with. (Commands wait behind the press, drainQueue_; the wheel, the view, the sliders and a brush picked don't.)
+        struct Drawn {
+            Camera camera;
+            CanvasRect canvas; // (the pointer's x and y are places in it: the window may have been resized by then)
+            float radiusPx, worldRadius, worldSyncedPx;
+            bool worldSize;
+            float strength, smoothStrength, focal;
+            Symmetry symmetry;
+        } drawn;
+        std::shared_ptr<const PressBrush> brush = nullptr; // a Down's: the brush it was pressed with, for the whole press
+        std::shared_ptr<const PressTool> tool = nullptr;   // and what took the drags then
     };
+    PressTool toolNow() const;
+    void useTool(const PressTool& t); // the flags only, no side effects: for the length of a replayed press
+    void applyDrawn(const HeldPointer::Drawn& d);
+    std::optional<CanvasRect> replayCanvas_; // canvasRect() while a held press is replayed
     std::vector<HeldPointer> heldPointer_;
     HeldPointer heldNow(HeldPointer::Kind kind, float x, float y, float dx = 0.0f, float dy = 0.0f, Uint8 button = 0, bool fromPen = false) const;
     void applyHeld(const HeldPointer& h);
@@ -4583,7 +4640,8 @@ private:
     void replayHeldPointer();
     bool strokeDraining() const;
     // Something Undo can take back: a stroke still being placed counts (the first one has no step in the history yet).
-    bool undoAvailable() const { return doc_.undo.canUndo() || strokeDraining(); }
+    bool undoAvailable() const { return doc_.undo.canUndo() || strokeDraining() || (polyMode_ && polySelHistory_.canUndo(doc_)); }
+    bool redoAvailable() const { return doc_.canRedo() || (polyMode_ && polySelHistory_.canRedo(doc_)); }
 public:
     bool solverStuck() const { return solverStuck_; }
     void runInteractive(const std::function<void()>& run) { // a menu item: as a shortcut (drainQueue_)
@@ -4875,11 +4933,11 @@ private:
     // Centre on origin button, a few seconds, once per Part (PanelParts.cpp).
     void drawSymmetryOriginHint();
     std::map<uint32_t, double> symmetryHintStart_; // Part id -> when its note first showed (session)
-    std::array<uint64_t, 3> symmetryBoundsKey_{~uint64_t(0), 0, 0}; // (undo revision, active Part, vertices) of symmetryOffPlane_
     bool symmetryOffPlane_ = false;
     void drawSymmetryLine(); // View > Show symmetry line (PanelParts.cpp): the mirror planes on the active Part
-    std::array<uint64_t, 3> symmetryLineKey_{~uint64_t(0), 0, 0}; // (undo revision, active Part, vertices) of symmetryLineBox_
-    AABB symmetryLineBox_;
+    const AABB& symmetryBounds();                                // the active Part's, for the two above (measured once per change)
+    std::array<uint64_t, 3> symmetryBoxKey_{~uint64_t(0), 0, 0}; // (undo revision, active Part, vertices) of symmetryBox_
+    AABB symmetryBox_;
     int symmetryLinesDrawn_ = 0; // planes drawn last frame (--ui-test symmetry_lines_drawn)
     // A short note over the 3D view for a key that found nothing to act on (C with nothing under the pointer): the status
     // bar's message is small and elided in a narrow bar, and was missed. It also goes to the status bar.
@@ -5278,6 +5336,19 @@ private:
         int custom = -1;
         bool paint = false;
     } strokeLatch_;
+    // The modes a press goes to instead of the brush (the Gizmo, Polygon, Edges...). Their buttons and keys don't wait
+    // behind a waiting press, so it takes these along: replayed in the mode switched on since, its stroke was lost.
+    struct PressTool {
+        GizmoMode gizmo;
+        bool polygon, edges, guides, tube, face;
+        LoopPick loop;
+        std::string insert;
+        StrokeLatchState latch;
+        bool same(const PressTool& o) const {
+            return gizmo == o.gizmo && polygon == o.polygon && edges == o.edges && guides == o.guides && tube == o.tube && face == o.face &&
+                   loop == o.loop && insert == o.insert && latch.latch == o.latch.latch;
+        }
+    };
     uint32_t strokePopupSwallowUp_ = 0; // mouse buttons whose press the popup took: their release is its too
     SDL_Keycode aloneSavedKey_ = SDLK_UNKNOWN; // keyDown_ while a waiting first key runs alone (Actions setAloneHook)
     SDL_Keycode keyDown_ = SDLK_UNKNOWN; // the key onKey is handling: a radial menu's key holds the pie open

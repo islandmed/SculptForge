@@ -117,10 +117,13 @@ public:
     // mesh's space; e.g. a rotation ring's grabbed point). Without it, the first apply() that moves across the plane
     // decides (a move along it needs no mirror), and a turn or scale takes the + side. Call after begin().
     void towards(const glm::vec3& dir);
+    // With symmetry planes: no vertex crosses one; it stops on it (Polygon mode: points stop at the middle, so the two
+    // sides never pass through each other). Call after begin().
+    void stopAtPlanes();
     void apply(Mesh& mesh, const MeshTransform& t);
     // A per-vertex edit instead of a transform (the gizmo's Ctrl+drag Scale clips flat, Ctrl+Shift+drag inflates): every
     // moving vertex goes from where it was at begin (p, normal n) toward to(p, n) by its weight, in the mesh's space. The
-    // symmetry sides are not used (the edit is the same everywhere); finish() makes the same undo step. Don't mix it with
+    // symmetry sides are used only after stopAtPlanes (else the edit is the same everywhere); finish() makes the same undo step. Don't mix it with
     // apply() in one session. `to` runs on several threads at once: no side effects.
     void applyDisplace(Mesh& mesh, const std::function<glm::vec3(const glm::vec3& p, const glm::vec3& n)>& to);
     void restore(Mesh& mesh); // back to the originals (the session stays open)
@@ -171,12 +174,15 @@ private:
     // A whole, unmasked transform of the base mesh also moves Mesh::frame (the Part follows what moves it: Local symmetry's
     // planes, a triplanar projection): `frame0_` is what it was at begin; the step keeps it for undo.
     bool turnsFrame_ = false;
+    bool stop_ = false; // stopAtPlanes
     PartFrame frame0_;
     glm::vec3 centre_{0.0f};     // the mirror planes' point and axes (Local symmetry: the Part's centre and turn)
     glm::mat3 frame_{1.0f};
     bool turnedMirror_ = false;  // them not the world's (begin)
     Symmetry mirror_{false, false, false}; // as asked for in begin
     MeshTransform last_;                   // the last transform applied
+    glm::vec3 held(const glm::vec3& from, const glm::vec3& p, size_t i) const; // stopAtPlanes
+    glm::vec3 sided(size_t i, const std::function<glm::vec3(const glm::vec3&, const glm::vec3&)>& to) const;
 
 public:
     static constexpr int kLevels = 4096;
@@ -193,8 +199,9 @@ std::string vertexCountText(size_t n);
 // (doc.activeLayer). Returns the number of vertices that moved.
 // `weights` (optional): per-vertex weights to use instead of the mask's (Polygon mode's selection,
 // PolySelection::weights): the mesh's vertices move by them, whatever the mask or the Part's links.
+// `stopAtPlanes`: TransformSession::stopAtPlanes.
 size_t transformPart(Document& doc, int index, const MeshTransform& t, bool useMask, float falloff, Symmetry mirror,
-                        const std::string& label, const std::vector<float>* weights = nullptr);
+                        const std::string& label, const std::vector<float>* weights = nullptr, bool stopAtPlanes = false);
 
 // transform (translate, rotate, scale, pivot, orient, masked, falloff, symmetry, all).
 void registerTransformCommands(CommandRegistry& registry);

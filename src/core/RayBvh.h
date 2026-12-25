@@ -7,6 +7,8 @@
 // brush BVH (core/BVH.h) it is built once and never refitted.
 #pragma once
 
+#include "core/RayTriangle.h"
+
 #include <glm/glm.hpp>
 
 #include <algorithm>
@@ -74,28 +76,30 @@ public:
         tris_.resize(n);
         for (size_t i = 0; i < n; ++i) {
             const glm::uvec3& t = tris[order_[i]];
-            tris_[i] = {pos[t.x], pos[t.y] - pos[t.x], pos[t.z] - pos[t.x]};
+            tris_[i] = {pos[t.x], pos[t.y], pos[t.z]};
         }
     }
 
     // The hit with t in [tmin, tmax] nearest to `target`.
     bool nearest(const glm::vec3& o, const glm::vec3& d, float tmin, float tmax, float target, RayHitInfo& hit) const {
         if (tris_.empty()) return false;
-        const glm::vec3 inv = invDir(d);
+        const RaySlabs slabs(o, d);
+        const float dirLength = glm::length(d), reach = RaySlabs::farther(tmax); // (reach: how far boxes are looked at)
         float best = std::numeric_limits<float>::max();
         bool found = false;
         uint32_t stack[64];
         int sp = 0;
         float tn, tf;
-        if (!slab(nodes_[0], o, inv, tmin, tmax, tn, tf)) return false;
+        if (!slab(nodes_[0], slabs, tmin, reach, tn, tf)) return false;
         stack[sp++] = 0;
         while (sp) {
             const Node& n = nodes_[stack[--sp]];
-            if (!slab(n, o, inv, tmin, tmax, tn, tf) || bound(tn, tf, target) >= best) continue;
+            if (!slab(n, slabs, tmin, reach, tn, tf) || bound(tn, tf, target) >= best) continue;
             if (n.count) {
+                const RayRounding off(o, dirLength, n.lo, n.hi);
                 for (uint32_t i = n.index; i < n.index + n.count; ++i) {
                     float t, u, v;
-                    if (!intersect(tris_[i], o, d, t, u, v) || t < tmin || t > tmax) continue;
+                    if (!intersect(tris_[i], o, d, off, t, u, v) || t < tmin || t > tmax) continue;
                     const float e = std::abs(t - target);
                     if (e < best) {
                         best = e;
@@ -106,8 +110,8 @@ public:
                 continue;
             }
             float an, af, bn, bf;
-            const bool ha = slab(nodes_[n.index], o, inv, tmin, tmax, an, af);
-            const bool hb = slab(nodes_[n.index + 1], o, inv, tmin, tmax, bn, bf);
+            const bool ha = slab(nodes_[n.index], slabs, tmin, reach, an, af);
+            const bool hb = slab(nodes_[n.index + 1], slabs, tmin, reach, bn, bf);
             const float la = ha ? bound(an, af, target) : best, lb = hb ? bound(bn, bf, target) : best;
             // Push the less promising child first so the better one is visited next.
             if (la < best && lb < best) {
@@ -131,18 +135,20 @@ public:
     // Any hit with t in [tmin, tmax].
     bool occluded(const glm::vec3& o, const glm::vec3& d, float tmin, float tmax) const {
         if (tris_.empty()) return false;
-        const glm::vec3 inv = invDir(d);
+        const RaySlabs slabs(o, d);
+        const float dirLength = glm::length(d), reach = RaySlabs::farther(tmax); // (reach: how far boxes are looked at)
         uint32_t stack[64];
         int sp = 0;
         stack[sp++] = 0;
         float tn, tf;
         while (sp) {
             const Node& n = nodes_[stack[--sp]];
-            if (!slab(n, o, inv, tmin, tmax, tn, tf)) continue;
+            if (!slab(n, slabs, tmin, reach, tn, tf)) continue;
             if (n.count) {
+                const RayRounding off(o, dirLength, n.lo, n.hi);
                 for (uint32_t i = n.index; i < n.index + n.count; ++i) {
                     float t, u, v;
-                    if (intersect(tris_[i], o, d, t, u, v) && t >= tmin && t <= tmax) return true;
+                    if (intersect(tris_[i], o, d, off, t, u, v) && t >= tmin && t <= tmax) return true;
                 }
                 continue;
             }
@@ -174,7 +180,7 @@ private:
         uint32_t count = 0; // > 0 for leaves
     };
     struct Tri {
-        glm::vec3 v0, e1, e2;
+        glm::vec3 a, b, c;
     };
 
     bool split(uint32_t first, uint32_t count, const Box& nb, const Box& cb, const std::vector<Box>& box,
@@ -234,31 +240,15 @@ private:
         return true;
     }
 
-    static glm::vec3 invDir(const glm::vec3& d) {
-        auto inv = [](float x) { return std::abs(x) > 1e-20f ? 1.0f / x : (x < 0 ? -1e20f : 1e20f); };
-        return {inv(d.x), inv(d.y), inv(d.z)};
-    }
-    static bool slab(const Node& n, const glm::vec3& o, const glm::vec3& inv, float tmin, float tmax, float& tn, float& tf) {
-        const glm::vec3 t0 = (n.lo - o) * inv, t1 = (n.hi - o) * inv;
-        const glm::vec3 a = glm::min(t0, t1), b = glm::max(t0, t1);
-        tn = std::max(std::max(a.x, a.y), std::max(a.z, tmin));
-        tf = std::min(std::min(b.x, b.y), std::min(b.z, tmax));
+    static bool slab(const Node& n, const RaySlabs& slabs, float tmin, float tmax, float& tn, float& tf) {
+        slabs.cross(n.lo, n.hi, tmin, tmax, tn, tf);
         return tn <= tf;
     }
     static float bound(float tn, float tf, float target) { return target < tn ? tn - target : target > tf ? target - tf : 0.0f; }
-    // Two-sided Moller-Trumbore.
-    static bool intersect(const Tri& tr, const glm::vec3& o, const glm::vec3& d, float& t, float& u, float& v) {
-        const glm::vec3 p = glm::cross(d, tr.e2);
-        const float det = glm::dot(tr.e1, p);
-        if (std::abs(det) < 1e-20f) return false;
-        const float inv = 1.0f / det;
-        const glm::vec3 s = o - tr.v0;
-        u = glm::dot(s, p) * inv;
-        if (u < 0.0f || u > 1.0f) return false;
-        const glm::vec3 q = glm::cross(s, tr.e1);
-        v = glm::dot(d, q) * inv;
-        if (v < 0.0f || u + v > 1.0f) return false;
-        t = glm::dot(tr.e2, q) * inv;
+    static bool intersect(const Tri& tr, const glm::vec3& o, const glm::vec3& d, const RayRounding& off, float& t, float& u, float& v) {
+        RayTriangleHit at;
+        if (!rayTriangle(o, d, off, tr.a, tr.b, tr.c, at)) return false;
+        t = at.t, u = at.u, v = at.v;
         return true;
     }
 
