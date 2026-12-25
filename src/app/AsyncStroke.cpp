@@ -265,7 +265,7 @@ void App::runDrainQueue() {
     // Not from inside the loop: a stroke drawn after that Save is further down the list, and would be lost with the app or land on
     // the next document. askUnsaved asks again when there is one.
     runningQueue_ = outer;
-    if (drainQueue_.empty() && status_.starts_with("Finishing stroke")) status_.clear(); // (nothing waits any more)
+    if (drainQueue_.empty() && status_.starts_with("Finishing stroke: ")) status_.clear(); // (nothing waits any more)
     if (!outer && afterQueue_) askUnsaved(std::exchange(afterQueue_, nullptr));
 }
 
