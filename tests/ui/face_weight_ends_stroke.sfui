@@ -1,0 +1,92 @@
+# cold
+# A face shape's slider, and a take, while the released stroke still lays its last dabs: the points move under the dabs. The stroke ends
+# first (a take holds still until it has), so the result is the same as with waiting. (Slowed stroke thread: see layer_weight_ends_stroke.sfui.)
+run new_head
+interactive_strokes on
+expect_value background_dabs == 1
+camera 0 0
+key f
+wait 0.5
+look 0 0.02 0.08
+zoom 1.6
+click "Facial Shapes##tool.face"
+click "Facial Shapes/Generate Facial Shapes"
+expect_value layers == 52
+run layer_set_active index=-1
+click "Facial Shapes/Jaw"
+wait_idle 30
+snapshot
+
+# The reference: done, then the jaw opens and closes.
+stroke 0.42 0.62 0.58 0.66 0.5
+wait_idle 30
+wait_value stroke_draining == 0 60
+wait_real 1
+wait 0.3
+wait_idle 30
+expect_value moved > 20
+drag_item "Facial Shapes/##jawOpen" 400 0
+expect_value face_jawOpen == 1
+drag_item "Facial Shapes/##jawOpen" -400 0
+expect_value face_jawOpen == 0
+remember moved_max one_max
+remember moved_sum one_sum
+key ctrl+z
+wait_idle 30
+wait_value stroke_draining == 0 60
+wait_real 1
+wait 0.3
+wait_idle 30
+expect_value moved == 0
+
+stroke 0.42 0.62 0.58 0.66 0.5 hold
+wait 0.2
+expect_value stroke_async == 1
+release
+expect_value stroke_draining == 1
+drag_item "Facial Shapes/##jawOpen" 400 0
+wait_idle 30
+wait_value stroke_draining == 0 60
+wait_real 1
+wait 0.3
+wait_idle 30
+drag_item "Facial Shapes/##jawOpen" -400 0
+expect_value face_jawOpen == 0
+expect_value moved_max > $one_max*0.999
+expect_value moved_max < $one_max*1.001
+expect_value moved_sum > $one_sum*0.999
+expect_value moved_sum < $one_sum*1.001
+key ctrl+z
+wait_idle 30
+wait_value stroke_draining == 0 60
+wait_real 1
+wait 0.3
+wait_idle 30
+expect_value moved == 0
+
+# A take played from the panel in the same moment, then stopped and the face put back.
+run face_take_play path=$SCRIPT_DIR/data/face/take.json
+run face_take_stop
+run face_preset name=Neutral
+wait_idle 30
+expect_value moved == 0
+stroke 0.42 0.62 0.58 0.66 0.5 hold
+wait 0.2
+expect_value stroke_async == 1
+release
+expect_value stroke_draining == 1
+click "Facial Shapes/Play##facetake"
+wait_real 1
+wait 0.5
+expect_value face_take_playing == 1
+run face_take_stop
+wait_idle 30
+wait_value stroke_draining == 0 60
+wait_real 1
+wait 0.3
+wait_idle 30
+run face_preset name=Neutral
+expect_value moved_max > $one_max*0.999
+expect_value moved_max < $one_max*1.001
+expect_value moved_sum > $one_sum*0.999
+expect_value moved_sum < $one_sum*1.001

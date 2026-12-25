@@ -1,0 +1,133 @@
+# cold
+# A layer's weight moved while the released stroke still lays its last dabs. Every dab divides by the weight its layer has: pulled to 0 in
+# between, the dabs left would write endless numbers into the layer, for good. The stroke ends first, so the result is the same as with waiting.
+# (The stroke thread is slowed: SF_BACKGROUND_DABS=1, SF_DAB_DELAY_MS, SF_STROKE_BACKLOG=0, so that no dab is dropped.)
+run new_sphere subdivisions=6
+interactive_strokes on
+expect_value background_dabs == 1
+camera 0 0
+key f
+wait_idle 30
+click "Layers##tool.layers"
+type "Layers/##newlayer" Bump
+click "Layers/+ Add"
+expect_value layers == 1
+wait_idle 30
+snapshot
+
+# The reference: the stroke is done, then the slider goes to 0 and back to 1.
+stroke 0.35 0.40 0.62 0.60 0.5
+wait_idle 30
+wait_value stroke_draining == 0 60
+wait_real 1
+wait 0.3
+wait_idle 30
+expect_value moved > 100
+drag_item "Layers/##weight" -400 0
+expect_value moved_max < 0.000001
+drag_item "Layers/##weight" 400 0
+remember moved_max one_max
+remember moved_sum one_sum
+key ctrl+z
+wait_idle 30
+wait_value stroke_draining == 0 60
+wait_real 1
+wait 0.3
+wait_idle 30
+expect_value moved == 0
+
+# To 0 and back while the dabs still wait.
+stroke 0.35 0.40 0.62 0.60 0.5 hold
+wait 0.2
+expect_value stroke_async == 1
+release
+expect_value stroke_draining == 1
+drag_item "Layers/##weight" -400 0
+wait_idle 30
+wait_value stroke_draining == 0 60
+wait_real 1
+wait 0.3
+wait_idle 30
+expect_value moved_max < 0.000001
+drag_item "Layers/##weight" 400 0
+expect_value moved_max > $one_max*0.999
+expect_value moved_max < $one_max*1.001
+expect_value moved_sum > $one_sum*0.999
+expect_value moved_sum < $one_sum*1.001
+key ctrl+z
+wait_idle 30
+wait_value stroke_draining == 0 60
+wait_real 1
+wait 0.3
+wait_idle 30
+expect_value moved == 0
+
+# Only partly down: the dabs left must not be written for the smaller weight.
+stroke 0.35 0.40 0.62 0.60 0.5 hold
+wait 0.2
+expect_value stroke_async == 1
+release
+expect_value stroke_draining == 1
+drag_item "Layers/##weight" -40 0
+wait_idle 30
+wait_value stroke_draining == 0 60
+wait_real 1
+wait 0.3
+wait_idle 30
+drag_item "Layers/##weight" 400 0
+expect_value moved_max > $one_max*0.999
+expect_value moved_max < $one_max*1.001
+expect_value moved_sum > $one_sum*0.999
+expect_value moved_sum < $one_sum*1.001
+key ctrl+z
+wait_idle 30
+wait_value stroke_draining == 0 60
+wait_real 1
+wait 0.3
+wait_idle 30
+expect_value moved == 0
+
+# Play begins at 0; Stop sets it back to 1.
+stroke 0.35 0.40 0.62 0.60 0.5 hold
+wait 0.2
+expect_value stroke_async == 1
+release
+expect_value stroke_draining == 1
+click "Layers/Play"
+wait_idle 30
+wait_value stroke_draining == 0 60
+wait_real 1
+wait 0.3
+wait_idle 30
+click "Layers/Stop"
+wait 0.2
+expect_value moved_max > $one_max*0.999
+expect_value moved_max < $one_max*1.001
+expect_value moved_sum > $one_sum*0.999
+expect_value moved_sum < $one_sum*1.001
+
+# And the wheel after it, which builds the search tree again: a later stroke still finds the surface.
+key ctrl+z
+wait_idle 30
+wait_value stroke_draining == 0 60
+wait_real 1
+wait 0.3
+wait_idle 30
+expect_value moved == 0
+stroke 0.35 0.40 0.62 0.60 0.5 hold
+wait 0.2
+expect_value stroke_async == 1
+release
+expect_value stroke_draining == 1
+drag_item "Layers/##weight" -40 0
+wheel 0.5 0.5 1
+wait_idle 30
+wait_value stroke_draining == 0 60
+wait_real 1
+wait 0.3
+wait_idle 30
+drag_item "Layers/##weight" 400 0
+expect_value moved_max > $one_max*0.999
+expect_value moved_max < $one_max*1.001
+expect_value moved_sum > $one_sum*0.999
+expect_value moved_sum < $one_sum*1.001
