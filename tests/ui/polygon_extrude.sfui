@@ -104,6 +104,10 @@ shot polygon-extrude-edges-200
 ui_scale 100
 key ctrl+z
 expect_value triangles == $cut
+# Ctrl+Z takes the selection (All) back before the Delete under it.
+key ctrl+z
+expect_value poly_selected == 0
+expect_value triangles == $cut
 key ctrl+z
 expect_value triangles == $tris
 expect_value undo_steps == $base
@@ -129,7 +133,10 @@ expect_value triangles > $open
 expect_value open_edges == 0
 expect_mesh_valid
 shot polygon-extrude-close-bottom
+# The extrude, the selection (All), then the Delete.
 key ctrl+z
+key ctrl+z
+expect_value poly_selected == 0
 key ctrl+z
 expect_value triangles == $tris
 expect_value undo_steps == $base

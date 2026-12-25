@@ -46,14 +46,17 @@ selection's mirror partners are drawn dimmer next to it, and these act on both s
 
 | Does | Under |
 | --- | --- |
-| **Extrude**, **Inset**, **Bevel**, **Delete**, **Flip** | X, Y, Z, Local and Radial |
+| **Extrude**, **Inset**, **Bevel**, **Merge**, **Collapse**, **Delete**, **Flip** | X, Y, Z, Local and Radial |
 | A **gizmo move, turn or scale** of the selection | X, Y, Z and Local (the far side makes the mirrored move; points on the plane stay on it) |
 
 A partner is found by position (within 1/10,000 of the Part's size): a face's partner is the face on the mirrored
 corners, an edge's the edge between them. On a mesh that isn't symmetric some elements have no partner; the operation
 still runs on the rest and the status line starts with how many were not found. Radial symmetry mirrors the operations but a
-gizmo move of the selection says it doesn't follow it yet: turn Radial off to move it. Operations that don't mirror yet
-(**Edge loop**, **Span**, **Dissolve**, **Merge**, **Collapse**) are applied to the selection only, not its mirror image, and the status line starts with
+gizmo move of the selection says it doesn't follow it yet: turn Radial off to move it. With X, Y or Z on, a point
+moved toward the other side **stops at the middle**: it can't pass through to the other half (a point on the middle
+moves along it; turn symmetry off to take it away). **Merge** joins each side on its own, and a selection across the
+middle into one point on it. Operations that don't mirror yet
+(**Edge loop**, **Span**, **Dissolve**) are applied to the selection only, not its mirror image, and the status line starts with
 "Not mirrored (selection only)"; they work as before.
 
 ## Selecting
@@ -84,7 +87,8 @@ whose points (or edges) are all selected.
 
 Selected faces are drawn in orange over the model, on the side facing you, edges as orange lines and points as orange
 dots. The selection belongs to the active Part. Picking another Part, or changing the mesh's polygons (remeshing,
-Dynamic topology, an operation that adds faces), drops it. It isn't part of undo, and it stays while you move it.
+Dynamic topology, an operation that adds faces), drops it. It stays while you move it, and <kbd>Ctrl</kbd>+<kbd>Z</kbd>
+brings back the one before (see *Undo*).
 
 ## Moving the selection
 
@@ -98,7 +102,7 @@ world's X, Y and Z: push a face out along its own normal with the Y arrow, slide
 **Tool > Transform > Pivot**, **World** puts the gizmo back on the world axes and **Surface** on the selection's normal
 (the default in Polygon mode, saved with the project). **Reset** keeps whichever is on. Alt+click on the model still
 places a surface frame of your own, which wins until you click **World** or **Surface**.
-<kbd>Q</kbd> (Draw) is back to sculpting: it puts the gizmo away and leaves Polygon mode too.
+<kbd>Q</kbd> (Draw) puts the gizmo away; you stay in Polygon mode (<kbd>Esc</kbd> leaves it).
 
 ## Operations
 
@@ -302,7 +306,8 @@ remove the levels above it (**Remove Above**); the detail sculpted on them goes 
 ## Undo
 
 Each operation, and each gizmo drag, is one undo step, and <kbd>Ctrl</kbd>+<kbd>Z</kbd> puts the Part back exactly. The
-selection itself is not part of undo.
+selection steps back too: in Polygon mode <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes whichever was newest, a selection or an
+edit, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> brings it again. Selection steps are not saved with the project.
 
 ## Scripting
 

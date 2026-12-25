@@ -235,7 +235,7 @@ CommandResult runTransform(Document& doc, const Args& a) {
         return {false, "Active layer weight is 0 - raise it to transform into the layer"};
 
     size_t moved = 0;
-    for (int i : targets) moved += transformPart(doc, i, t, useMask, falloff, sym, "Transform", selection ? &selected : nullptr);
+    for (int i : targets) moved += transformPart(doc, i, t, useMask, falloff, sym, "Transform", selection ? &selected : nullptr, selection);
     if (moved == 0)
         return {false, selection ? "Nothing moved: the selected points are hidden"
                      : useMask && doc.mesh.hasMask() ? "Nothing moved: everything is masked (masked=0 ignores the mask)"
