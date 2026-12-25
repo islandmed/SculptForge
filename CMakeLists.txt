@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(SculptForge VERSION 0.16.23 LANGUAGES C CXX)
+project(SculptForge VERSION 0.16.25 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJCXX) # src/app/MacAppMenu.mm (here: enabled later, CMake leaves its rule variables unset)
 endif()
@@ -512,7 +512,7 @@ if(MSVC)
     # clang-cl's driver ignores the GCC spellings ("unknown argument ignored") and its default is -ffp-contract=on
     # (fused multiply-adds wherever the target has them, e.g. Windows on ARM). /clang: hands them to clang itself
     # (no /fp:precise beside them: it is the default, and clang warns that -ffp-contract=off overrides its model).
-    target_compile_options(sculptforge_core PRIVATE /clang:-ffp-contract=off /clang:-fno-fast-math)
+    target_compile_options(sculptforge_core PUBLIC /clang:-ffp-contract=off /clang:-fno-fast-math) # (PUBLIC: see the GCC/Clang branch)
   endif()
   target_compile_definitions(sculptforge_core PUBLIC NOMINMAX _USE_MATH_DEFINES)
 else()
@@ -520,7 +520,12 @@ else()
   # packages build at -O2; face_weights' fast path is tested to match a full evaluation exactly).
   # -fno-fast-math: a packager's -ffast-math / -Ofast (CFLAGS come first, these win) would turn the brushes' NaN
   # guards (std::isfinite, gh#229) into nothing.
-  target_compile_options(sculptforge_core PRIVATE -Wall -Wextra -Wno-unused-parameter -ffp-contract=off -fno-fast-math)
+  target_compile_options(sculptforge_core PRIVATE -Wall -Wextra -Wno-unused-parameter)
+  # PUBLIC: the core's headers hold inline functions (core/SculptKernel.h and others) that the app, the tests and the tools
+  # compile too, and the linker keeps ONE copy of each for everybody. A copy compiled without these flags brought fused
+  # multiply-adds into the core's own loops on ARM (Apple clang: a Clay dab's carried normals came out one unit in the last
+  # place off, depending on which copy the linker kept).
+  target_compile_options(sculptforge_core PUBLIC -ffp-contract=off -fno-fast-math)
 endif()
 sculptforge_pch(sculptforge_core)
 set_source_files_properties(third_party/xatlas/xatlas.cpp third_party/tinyexr/tinyexr_impl.cpp ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedRecipes.cpp
@@ -1230,6 +1235,7 @@ if(SCULPTFORGE_APP_PYTHON AND SCULPTFORGE_BUILD_APP AND NOT ANDROID)
   target_link_libraries(sculptforge_pyhost PRIVATE pybind11::embed glm::glm ${CMAKE_DL_LIBS}) # (dladdr/dlopen: libdl on older glibc)
   target_include_directories(sculptforge_pyhost PRIVATE $<TARGET_PROPERTY:sculptforge_core,INTERFACE_INCLUDE_DIRECTORIES>)
   target_compile_definitions(sculptforge_pyhost PRIVATE $<TARGET_PROPERTY:sculptforge_core,INTERFACE_COMPILE_DEFINITIONS>)
+  target_compile_options(sculptforge_pyhost PRIVATE $<TARGET_PROPERTY:sculptforge_core,INTERFACE_COMPILE_OPTIONS>) # (the core's float rules)
   target_compile_definitions(sculptforge_pyhost PRIVATE SCULPTFORGE_VERSION="${PROJECT_VERSION}")
   set_target_properties(sculptforge_pyhost PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
   if(APPLE)
@@ -1545,6 +1551,27 @@ if(SCULPTFORGE_BUILD_TESTS)
   # Make panel (core/PanelStrips.h): the live preview's per-change cost on a 1M-triangle Part and the step (tests/tools/panel_strips_bench.cpp).
   add_executable(sf_panel_strips_bench tests/tools/panel_strips_bench.cpp)
   target_link_libraries(sf_panel_strips_bench PRIVATE sculptforge_core)
+  # One big dab on a dense mesh, part by part (query, plane, offsets, moving, BVH, normals) and by thread count (tests/tools/dab_bench.cpp).
+  add_executable(sf_dab_bench tests/tools/dab_bench.cpp)
+  target_link_libraries(sf_dab_bench PRIVATE sculptforge_core)
+  # (by hand, on a quiet machine: pc.sh . -C Bench -L nightly -R '^dab_bench' -V; 28M triangles, a quarter of the mesh a dab; 1 thread, the floor
+  # tier's 4, all. CONFIGURATIONS Bench: no run takes these unless it says -C Bench, whatever labels it picks.)
+  foreach(t 1 4 0)
+    add_test(NAME dab_bench_t${t} CONFIGURATIONS Bench COMMAND sf_dab_bench --threads ${t} --brush standard,clay,smooth)
+    add_test(NAME dab_bench_one_by_one_t${t} CONFIGURATIONS Bench COMMAND sf_dab_bench --threads ${t} --brush standard,clay --one-by-one)
+    set_tests_properties(dab_bench_one_by_one_t${t} PROPERTIES LABELS nightly TIMEOUT 1800 RUN_SERIAL TRUE)
+    set_tests_properties(dab_bench_t${t} PROPERTIES LABELS nightly TIMEOUT 1800 RUN_SERIAL TRUE)
+  endforeach()
+  # ... the fused pass against dab by dab on one dab list (difference in % of a dab's depth), at 1 thread and all (same fingerprints wanted).
+  foreach(t 1 0)
+    add_test(NAME dab_bench_compare_t${t} CONFIGURATIONS Bench COMMAND sf_dab_bench --threads ${t} --compare 32 --dabs 65 --brush standard,clay)
+    set_tests_properties(dab_bench_compare_t${t} PROPERTIES LABELS nightly TIMEOUT 3000 RUN_SERIAL TRUE)
+  endforeach()
+  # ... and the waiting dabs of a whole stroke taken 32 at a time (fused batches): the exact solve behind a stroke, per dab.
+  foreach(t 4 0)
+    add_test(NAME dab_bench_fused_t${t} CONFIGURATIONS Bench COMMAND sf_dab_bench --threads ${t} --fast --batch 32 --dabs 96 --brush standard,clay)
+    set_tests_properties(dab_bench_fused_t${t} PROPERTIES LABELS nightly TIMEOUT 1800 RUN_SERIAL TRUE)
+  endforeach()
   # Nightly (and the 3060 sanity row: pc.sh . -L nightly -R '^remesh_bench$' -V): the matrix at the UI defaults.
   add_test(NAME remesh_bench COMMAND sf_remesh_bench --runs 3 --tris 1000,10000,100000,1000000 --bumpy)
   # Dense sculpts at a high Target (the 2M head with and without Symmetry); other cases with SF_REMESH_BENCH_ARGS.
@@ -2040,7 +2067,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/texture_16k_gate\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/hardware_tier_panel\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(first_room_[a-z0-9]+|first_start_check_ipad)\\.sfui$") # (the first start's free room, each at its screen's size, below)
-    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/switch_2027_(new|new_phone|upgrade)\\.sfui$") # (2027 for everyone: the one switch, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(switch_2027_(new|new_phone|upgrade)|parts_solo_chip_switch)\\.sfui$") # (2027 for everyone: the one switch, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/start_pick(_2027|_esc|_existing|_ipad|_phone|_phone_landscape|_capture|_timeout_held|_timeout_sculpted)?\\.sfui$") # (the first start's interface choice: 1440 + 2880, an iPad and phone sizes, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_wide\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/layout_restore_2027\\.sfui$") # (1440 and 2880: the point-vs-pixel scale of macOS, below)
@@ -2228,6 +2255,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     set_tests_properties(ui_first_start_check_ipad PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1")
     sculptforge_ui_test(switch_2027_upgrade_1440 switch_2027_upgrade --size 1440x900)
     sculptforge_ui_test(switch_2027_upgrade_2880 switch_2027_upgrade --size 2880x1800)
+    sculptforge_ui_test(parts_solo_chip_switch_1440 parts_solo_chip_switch --size 1440x900) # the Solo chip clears the 2027 switch note
+    sculptforge_ui_test(parts_solo_chip_switch_2880 parts_solo_chip_switch --size 2880x1800)
     sculptforge_ui_test(switch_2027_new_1440 switch_2027_new --size 1440x900)
     set_tests_properties(ui_switch_2027_new_1440 PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
     sculptforge_ui_test(start_pick_1440 start_pick --size 1440x900)
@@ -2398,6 +2427,14 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(parts_eye_multi_1440 parts_eye_multi --size 1440x900) # drag down the eyes, Alt+click solo
     sculptforge_ui_test(parts_eye_multi_2880 parts_eye_multi_2x --size 2880x1800)
     sculptforge_ui_test(parts_eye_multi_scaled_1440 parts_eye_multi_scaled --size 1440x900) # the same drag at Menu size 85%
+    sculptforge_ui_test(parts_solo_sticky_1440 parts_solo_sticky --size 1440x900) # Solo follows the Part picked; Exit Solo chip; Alt+S
+    sculptforge_ui_test(parts_solo_sticky_2880 parts_solo_sticky --size 2880x1800)
+    sculptforge_ui_test(parts_solo_chip_note_1440 parts_solo_chip_note --size 1440x900) # the chip clears the symmetry note and the update banner
+    sculptforge_ui_test(parts_solo_chip_note_2880 parts_solo_chip_note --size 2880x1800)
+    sculptforge_ui_test(parts_solo_chip_note_ipad parts_solo_chip_note --size 2388x1668)
+    sculptforge_ui_test(parts_solo_chip_note_phone parts_solo_chip_note --size 1080x2400)
+    sculptforge_ui_test(parts_solo_chip_banner_1440 parts_solo_chip_banner --size 1440x900)
+    sculptforge_ui_test(parts_solo_chip_banner_2880 parts_solo_chip_banner --size 2880x1800)
     sculptforge_ui_test(stop_at_mesh_depth_1440 stop_at_mesh_depth --size 1440x900) # Crease Line ten laps over one line: no sawtooth; Stop at mesh depth
     sculptforge_ui_test(stop_at_mesh_depth_2880 stop_at_mesh_depth --size 2880x1800)
     sculptforge_ui_test(surface_distance_1440 surface_distance --size 1440x900) # Brush > Surface distance: the row in both setups, on and off, a Move and an Elastic Grab stroke with it on
@@ -2488,12 +2525,17 @@ if(SCULPTFORGE_BUILD_TESTS)
     # (150 ms a dab: a save that waits a tenth of a second never sees a batch end; 3 s a batch is this test's limit, far above any batch of its stroke)
     set_tests_properties(ui_save_after_stuck PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=150;SF_STROKE_BACKLOG=0;SF_SETTLE_LIMIT_S=3")
     set_tests_properties(ui_open_heavy_card PROPERTIES ENVIRONMENT "SF_HEAVY_OPEN_MB=0;SF_HEAVY_OPEN_FRAMES=40;SF_HEAVY_OPEN_MS=600000")
+    # (draft strokes leave every dab's normals to the end; 40 ms a dab, so that dabs are still waiting when the pen lifts)
+    set_tests_properties(ui_stroke_end_leaves_nothing PROPERTIES
+                         ENVIRONMENT "SF_PREDICTIVE_STROKE=1;SF_DRAFT_STROKE=1;SF_DAB_DELAY_MS=40;SF_STROKE_BACKLOG=0")
     set_tests_properties(ui_undo_first_stroke PROPERTIES
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
     set_tests_properties(ui_async_stroke_press_waits PROPERTIES
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
-    set_tests_properties(ui_async_stroke_press_pen ui_async_stroke_press_keys PROPERTIES # (slow enough that the pen / key is up first)
+    set_tests_properties(ui_async_stroke_press_pen ui_async_stroke_press_alt ui_async_stroke_press_ctrl PROPERTIES # (slow enough that the pen / key is up first)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100;SF_STROKE_BACKLOG=0") # (the reference unthinned, as the replay is)
+    set_tests_properties(ui_held_press_view ui_held_press_brush ui_stroke_end_view ui_mode_switch_keeps_stroke ui_waiting_stroke_switches PROPERTIES # (the reference unthinned; 80 to 130 dabs, 2 to 4 s of waiting dabs)
+                         ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=25;SF_STROKE_BACKLOG=0")
     set_tests_properties(ui_async_stroke_undo PROPERTIES
                          ENVIRONMENT "SF_TRIANGLE_BUDGET=40000;SF_STILL_FRAME_MS=0.001;SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
     set_tests_properties(ui_cavity_copies PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40") # (a vertex's GPU copies, tests/ui/cavity_copies.sfui)
@@ -2681,6 +2723,18 @@ if(SCULPTFORGE_BUILD_TESTS)
         foreach(flow signin_own signin_return signin_upgrade signin_own_member signin_own_unchecked signin_own_over_member signin_monthly signin_service_older)
           sculptforge_store_test(${flow} ${flow} 1280x900)
         endforeach()
+        # A regular check that got no answer says why, with Check again (held a minute); iPad sized (the case came from an iPad Pro).
+        foreach(flow signin_check_offline signin_check_limited signin_check_refused signin_check_failed signin_yearly)
+          sculptforge_store_test(${flow} ${flow} 2048x2732)
+        endforeach()
+        # A first sign-in that fails names only what that screen has (Sign in, the code field), one test per reason.
+        foreach(flow signin_first_refused signin_first_failed signin_first_limited signin_first_offline)
+          sculptforge_store_test(${flow} ${flow} 2048x2732)
+        endforeach()
+        sculptforge_store_test(signin_first_refused_1440 signin_first_refused 1440x900)
+        sculptforge_store_test(signin_first_refused_2880 signin_first_refused 2880x1800)
+        sculptforge_store_test(signin_check_offline_1440 signin_check_offline 1440x900)
+        sculptforge_store_test(signin_check_offline_2880 signin_check_offline 2880x1800)
         add_test(NAME ui_store_signin_own_kept COMMAND ${Python3_EXECUTABLE}
                  ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_signin_own_kept.py $<TARGET_FILE:sculptforge>
                  ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_signin_own_kept)

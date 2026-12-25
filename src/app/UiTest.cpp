@@ -1151,7 +1151,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "keep_strokes_editable") return app_.uiPrefs_.keepStrokesEditable ? 1.0 : 0.0;
     if (name == "background_preview") return app_.uiPrefs_.backgroundPreview ? 1.0 : 0.0;
     if (name == "fast_upload") return app_.uiPrefs_.fastUpload ? 1.0 : 0.0;
-    if (name == "fast_big_brushes") return app_.uiPrefs_.fastBigBrushes ? 1.0 : 0.0;
+    if (name == "fast_big_brushes") return app_.fastBigBrushes() ? 1.0 : 0.0;
     if (name == "perf_trial") return app_.uiPrefs_.perfTrial.any() ? 1.0 : 0.0;           // settings on trial (PerfSafety.h)
     if (name == "perf_rolled_back") return app_.uiPrefs_.perfRolledBack.any() ? 1.0 : 0.0; // turned back off by the last start
     if (name == "perf_asleep") return app_.uiPrefs_.perfSessionAsleep ? 1.0 : 0.0;
@@ -1732,6 +1732,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "store_screen") return ImGui::GetFrameCount() - app_.storeScreenFrame_ <= 1 ? 1.0 : 0.0; // the gate's screen is drawn (either wording)
     if (name == "store_unlocked") return store::isUnlocked(app_.storeCache_, app_.storeSnap_) ? 1.0 : 0.0; // the app unlock is owned
     if (name == "store_member") return app_.storeMember() ? 1.0 : 0.0;
+    if (name == "signin_asks") return double(app_.signinReport_.gen); // member sign-in: requests finished this run (as last polled)
     if (name == "store_trial") return double(int(app_.storeTrial())); // 0 never started, 1 running, 2 over, 3 the clock is behind
     if (name == "store_trial_days") return double(store::trialDaysLeft(app_.storeCache_, app_.storeSnap_, app_.memberClock()));
     if (name == "status_empty") return app_.status_.empty() ? 1.0 : 0.0; // (clear_status)
@@ -2001,6 +2002,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "newer_menu_rows") return app_.newerMenuRows() ? 1.0 : 0.0; // File > Render with... and the two Preferences rows shown
     if (name == "level_switches") return double(app_.sdivSwitches_); // subdiv_level runs from the Level slider
     if (name == "undo_steps") return double(app_.doc_.undo.undoCount());
+    if (name == "groups_scanned") return double(app_.groupsScanned_); // (face groups read for the Parts panel's Split groups since the start)
+    if (name == "size_walks") return double(app_.sizeWalks_); // (times the size readouts measured a Part or the scene)
     if (name == "noise_preview") return app_.noise_.shown ? 1.0 : 0.0; // the Noise window's preview stands in for the Part
     // GPU slots of the active Part whose cavity bits differ from their vertex's first slot (Renderer::cavityCopyMismatches; -1 while
     // a stroke is going, or the Part is drawn another way).
@@ -3440,6 +3443,9 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "heavy_open") return app_.heavyOpen_.empty() ? 0.0 : 1.0;  // a large model waits for its card to be seen
     if (name == "heavy_open_waiting") return double(app_.openAfter_.size()); // models asked for while one has its card
     if (name == "heavy_open_presented") return double(app_.heavyOpenPresented_); // frames with the card on the window before the load
+    if (name == "stroke_closing_dabs") return double(app_.strokeClosingDabs_);
+    if (name == "stroke_end_leftovers") return double(app_.strokeEndLeftovers_);
+    if (name == "stroke_end_repacks") return double(app_.strokeEndRepacks_);
     if (name == "stroke_draining") return app_.strokeDraining() || app_.solverBusy() ? 1.0 : 0.0;
     if (name == "background_dabs") return app_.backgroundDabs() ? 1.0 : 0.0;
     if (name == "render_tier") return double(int(currentTierConfig().tier)); // 0 Software, 1 Laptop, 2 Workstation (the render profile)
@@ -3595,6 +3601,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(app_.renderer_.patchErrors(app_.doc_.parts[size_t(app_.doc_.activePart)].id, app_.displayedMesh()));
     }
     if (name == "part_full_uploads") return double(app_.renderer_.fullUploads(app_.doc_.parts[size_t(app_.doc_.activePart)].id));
+    if (name == "part_packed_slots") return double(app_.renderer_.packedSlots(app_.doc_.parts[size_t(app_.doc_.activePart)].id)); // (vertices packed for the GPU by syncs)
     if (name == "part_vertex_syncs") return double(app_.renderer_.vertexSyncs(app_.doc_.parts[size_t(app_.doc_.activePart)].id));
     if (name == "gizmo_gpu") // a Gizmo drag drawn by one matrix (App::gizmoDrawnTransform)
         return double(std::count(app_.gizmo_.gpu.begin(), app_.gizmo_.gpu.end(), uint8_t(1)));

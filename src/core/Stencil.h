@@ -46,6 +46,7 @@ struct Stencil {
     bool colors = true;   // Vertex Paint lays the image's colours; off, its brightness masks the paint colour
 
     bool active() const { return visible && image && !image->empty(); }
+    bool operator==(const Stencil&) const = default; // (the same image, not an equal one)
     float aspect() const { return image && !image->empty() ? image->aspect() : 1.0f; }
 
     // Image coordinates (0..1, v down; tiled: any value, repeating) of a canvas point (fractions as `center`) on a

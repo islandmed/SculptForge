@@ -670,6 +670,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"All mode: the move arrows' heads stand outside the rings, at the end of each axis, instead of inside them (off by default). Grabbing follows what is drawn.",
      "「全部」模式：移動箭頭的箭頭部分位於圓環外側、每條軸的末端，而不是圓環內側（預設關閉）。所見即所抓。"},
     {"All Parts", "所有部件"},
+    {"Exit Solo", "結束單獨顯示"},
     {"Solo", "單獨顯示"},
     {"Sphere", "球體"},
     {"Cube", "立方體"},
@@ -3093,16 +3094,6 @@ constexpr Entry kTraditionalChinese[] = {
      "搭配預測筆畫：雕刻時筆刷只移動表面，並以其面片為移動部分著色；平滑著色、凹陷等其餘部分會在抬筆時計算一次。在筆"
      "電與使用電池時較省資源：硬體設定檔會在這些情況自動開啟（其草稿筆刷設定）；此選項則在所有情況開啟。跟隨表面方向"
      "的筆刷（Inflate、平面類筆刷）使用筆畫起點的方向，因此結果可能與完整筆畫略有不同。"},
-    {"Fast Big Brushes (Experimental)", "快速大筆刷（實驗性）"},
-    {"Experimental. Big brushes on dense meshes: a dab that reaches more than 150,000 vertices finds its plane from a "
-     "sample of them and turns the shading along with the move it makes, and the dabs waiting for a frame are placed "
-     "together in one pass. Every vertex still moves by the brush itself; the exact shading follows behind the brush "
-     "and when you lift the pen. Small brushes, Smooth, Layer, Inflate, Nudge, Clay Block, alphas and masked areas "
-     "are placed dab by dab as before. Try it on a heavy mesh and tell us how it feels.",
-     "實驗性功能。高密度網格上的大筆刷：影響超過 150,000 個頂點的筆觸會從取樣的頂點求出平面，並隨其移動一併旋轉著色，"
-     "等待影格的筆觸會在一次處理中一起放置。每個頂點仍由筆刷本身移動；精確著色會在筆刷之後及抬筆時跟上。小筆刷、"
-     "Smooth、Layer、Inflate、Nudge、Clay Block、Alpha 與遮罩區域仍與以往一樣逐筆放置。請在大型網格上試試，並告訴我們"
-     "感覺如何。"},
     {"Samples per pixel in the 3D view: more smooths edges, fewer is faster on huge meshes.",
      "3D 視圖中每個像素的取樣數：較多邊緣較平滑，較少在超大網格上較快。"},
     {"Draw the 3D view at a share of the window's resolution and scale it up: 75% draws about half the pixels, 50% a "
@@ -7491,10 +7482,22 @@ constexpr Entry kTraditionalChinese[] = {
      "此會員代碼在過去 90 天內已在 6 台新裝置上使用，因此目前無法在新裝置上登入。已登入的裝置可繼續使用。需要協助？請回覆您的歡迎郵件。"},
     {"Your yearly membership includes this app, also after it ends, unless the payment is refunded or disputed. Go online at least once every 90 days.",
      "您的年付會員資格包含此 App，到期後仍可使用，除非款項遭退款或產生爭議。請至少每 90 天連線上網一次。"},
-    {"The membership service can't tell yet whether your membership includes this app. The app asks again by itself when you're online. With a yearly membership, wait before you buy it.",
-     "會員服務目前還無法確認您的會員資格是否包含此 App。連線時，App 會自動再次查詢。如果您是年付會員，請先不要購買。"},
-    {"A yearly membership paid at its full price includes this app. With any other membership, try it free or own it with one payment.",
-     "以原價付費的年付會員資格包含此 App。其他會員可免費試用，或一次付費買斷。"},
+    {"The membership service didn't accept this device with your code. Check again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it under Replace code.",
+     "會員資格服務未接受此裝置使用你的代碼。請一分鐘後再次檢查。若仍是如此，請回覆歡迎郵件索取新代碼，再透過「更換代碼」以新代碼登入。"},
+    {"The membership service didn't accept this device with your code. Sign in again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it here.",
+     "會員資格服務未接受此裝置使用你的代碼。請一分鐘後再次登入。若仍是如此，請回覆歡迎郵件索取新代碼，再於這裡以新代碼登入。"},
+    {"The membership service couldn't answer just now. Try again in a minute.",
+     "會員資格服務目前無法回應。請一分鐘後再試一次。"},
+    {"Check again (%d s)",
+     "再次檢查（%d 秒）"},
+    {"Ask the membership service now. It can be asked once a minute; after too many tries, once a quarter of an hour.",
+     "立即詢問會員資格服務。每分鐘可詢問一次；嘗試次數過多後，每十五分鐘一次。"},
+    {"Check again (%d min)",
+     "再次檢查（%d 分鐘）"},
+    {"Your membership doesn't include this app: only a yearly membership paid at its full price does. Try it free or own it with one payment.",
+     "你的會員資格不包含此 App：只有以原價付費的年付會員資格才包含。可免費試用，或一次付費買斷。"},
+    {"The membership service hasn't said yet whether your membership includes this app. A yearly membership paid at its full price does: the app asks again by itself. With any other membership, try it free or own it with one payment.",
+     "會員資格服務尚未回覆你的會員資格是否包含此 App。以原價付費的年付會員資格包含此 App：App 會自動再次詢問。其他會員可免費試用，或一次付費買斷。"},
     {"A yearly membership paid at its full price includes this app: sign in with the member code from your welcome mail.",
      "以原價付費的年付會員資格包含此 App：請使用歡迎郵件中的會員代碼登入。"},
     {"Your SculptForge",

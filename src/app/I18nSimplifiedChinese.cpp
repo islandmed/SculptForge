@@ -670,6 +670,7 @@ constexpr Entry kSimplifiedChinese[] = {
     {"All mode: the move arrows' heads stand outside the rings, at the end of each axis, instead of inside them (off by default). Grabbing follows what is drawn.",
      "“全部”模式：移动箭头的箭头部分位于圆环外侧、每条轴的末端，而不是圆环内侧（默认关闭）。所见即所抓。"},
     {"All Parts", "所有部件"},
+    {"Exit Solo", "退出单独显示"},
     {"Solo", "单独显示"},
     {"Sphere", "球体"},
     {"Cube", "立方体"},
@@ -3092,16 +3093,6 @@ constexpr Entry kSimplifiedChinese[] = {
      "搭配预测笔触：雕刻时笔刷只移动表面，并以其面片为移动部分着色；平滑着色、凹陷等其余部分会在抬笔时计算一次。在笔"
      "电与使用电池时较省资源：硬件配置文件会在这些情况自动打开（其草稿笔刷设置）；此选项则在所有情况打开。跟随表面方"
      "向的笔刷（Inflate、平面类笔刷）使用笔触起点的方向，因此结果可能与完整笔触略有不同。"},
-    {"Fast Big Brushes (Experimental)", "快速大笔刷（实验性）"},
-    {"Experimental. Big brushes on dense meshes: a dab that reaches more than 150,000 vertices finds its plane from a "
-     "sample of them and turns the shading along with the move it makes, and the dabs waiting for a frame are placed "
-     "together in one pass. Every vertex still moves by the brush itself; the exact shading follows behind the brush "
-     "and when you lift the pen. Small brushes, Smooth, Layer, Inflate, Nudge, Clay Block, alphas and masked areas "
-     "are placed dab by dab as before. Try it on a heavy mesh and tell us how it feels.",
-     "实验性功能。高密度网格上的大笔刷：影响超过 150,000 个顶点的笔触会从采样的顶点求出平面，并随其移动一并旋转着色，"
-     "等待帧的笔触会在一次处理中一起放置。每个顶点仍由笔刷本身移动；精确着色会在笔刷之后及抬笔时跟上。小笔刷、S"
-     "mooth、Layer、Inflate、Nudge、Clay Block、Alpha 与遮罩区域仍与以往一样逐笔放置。请在大型网格上试试，并告诉我们感"
-     "觉如何。"},
     {"Samples per pixel in the 3D view: more smooths edges, fewer is faster on huge meshes.",
      "3D 视图中每个像素的采样数：较多边缘较平滑，较少在超大网格上较快。"},
     {"Draw the 3D view at a share of the window's resolution and scale it up: 75% draws about half the pixels, 50% a "
@@ -7492,10 +7483,22 @@ constexpr Entry kSimplifiedChinese[] = {
      "此会员代码在过去 90 天内已在 6 台新设备上使用，因此目前无法在新设备上登录。已登录的设备可继续使用。需要帮助？请回复您的欢迎邮件。"},
     {"Your yearly membership includes this app, also after it ends, unless the payment is refunded or disputed. Go online at least once every 90 days.",
      "您的年度会员资格包含此应用，到期后仍可使用，除非付款被退款或产生争议。请至少每 90 天联网一次。"},
-    {"The membership service can't tell yet whether your membership includes this app. The app asks again by itself when you're online. With a yearly membership, wait before you buy it.",
-     "会员服务暂时无法确认您的会员资格是否包含此应用。联网时，应用会自动再次查询。如果您是年度会员，请先不要购买。"},
-    {"A yearly membership paid at its full price includes this app. With any other membership, try it free or own it with one payment.",
-     "以原价付费的年度会员资格包含此应用。其他会员可免费试用，或一次付费买断。"},
+    {"The membership service didn't accept this device with your code. Check again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it under Replace code.",
+     "会员资格服务未接受此设备使用你的代码。请一分钟后再次检查。如果仍然如此，请回复欢迎邮件索取新代码，然后通过“更换代码”用新代码登录。"},
+    {"The membership service didn't accept this device with your code. Sign in again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it here.",
+     "会员资格服务未接受此设备使用你的代码。请一分钟后再次登录。如果仍然如此，请回复欢迎邮件索取新代码，然后在这里用新代码登录。"},
+    {"The membership service couldn't answer just now. Try again in a minute.",
+     "会员资格服务暂时无法响应。请一分钟后重试。"},
+    {"Check again (%d s)",
+     "再次检查（%d 秒）"},
+    {"Ask the membership service now. It can be asked once a minute; after too many tries, once a quarter of an hour.",
+     "立即询问会员资格服务。每分钟可询问一次；尝试次数过多后，每十五分钟一次。"},
+    {"Check again (%d min)",
+     "再次检查（%d 分钟）"},
+    {"Your membership doesn't include this app: only a yearly membership paid at its full price does. Try it free or own it with one payment.",
+     "你的会员资格不包含此应用：只有以原价付费的年度会员资格才包含。可免费试用，或一次付费买断。"},
+    {"The membership service hasn't said yet whether your membership includes this app. A yearly membership paid at its full price does: the app asks again by itself. With any other membership, try it free or own it with one payment.",
+     "会员资格服务尚未回复你的会员资格是否包含此应用。以原价付费的年度会员资格包含此应用：应用会自动再次询问。其他会员可免费试用，或一次付费买断。"},
     {"A yearly membership paid at its full price includes this app: sign in with the member code from your welcome mail.",
      "以原价付费的年度会员资格包含此应用：请使用欢迎邮件中的会员代码登录。"},
     {"Your SculptForge",

@@ -22,6 +22,7 @@
 #include "core/LegacyNames.h"
 #include "core/SplatCapture.h"
 #include "app/Ui.h"
+#include <IconsLucide.h>
 #include "app/I18n.h"
 #include "app/UserData.h"
 
@@ -1083,6 +1084,7 @@ void App::applyProjectSettings() {
         if (!gizmo_.pivotPlaced) updateGizmoPivot();
         gizmo_.undoSteps.clear();
         gizmo_.redoSteps.clear();
+        polySelHistory_.clear();
     }
     // Projects from before the grid: the preference.
     const Json& uv = s["uv_editor"];
@@ -1284,6 +1286,7 @@ void App::drawProjectPopups() {
         showWhatsNew_ = false;
     }
     drawUpdateBanner();
+    drawSoloChip();
     drawRecoveryCard(center);
     drawSaveNameSheet();
     // The offer is settled (restored, or Start fresh) and the gate is open: the hold ends. From here the autosave is this
@@ -1500,6 +1503,39 @@ void App::pollUpdateCheck() {
     // An automatic check stays quiet about a version the user chose to skip; asking again shows it.
     if (job->manual || u.version != updateSkipped_) updateAvailable_ = u;
     if (job->manual) status_ = updateStatus_;
+}
+
+// While Solo is on (only the active Part shown) a labelled way out sits over the canvas's top centre, whichever panels are open.
+void App::drawSoloChip() {
+    if (!doc_.soloHides()) return;
+    const CanvasRect c = wholeCanvasRect();
+    // Top centre, clear of the view cube at the left and the shelves; below whatever else sits there: the update banner, the
+    // 2027 switch note and the viewport hints (the symmetry note, ...), measured from their windows (as last drawn), not guessed.
+    float top = c.y + timelineTopInset_ + 12.0f * uiScale_;
+    if (const ImGuiContext* g = ImGui::GetCurrentContext())
+        for (const ImGuiWindow* w : g->Windows) {
+            if (!(w->Active || w->WasActive) || w->Hidden) continue;
+            if (std::strcmp(w->Name, "##update_banner") != 0 && std::strcmp(w->Name, "##switch2027") != 0 && std::strncmp(w->Name, "##hint.", 7) != 0) continue;
+            if (w->Pos.y > c.y + 0.5f * c.h) continue; // (a hint anchored to the bottom)
+            top = std::max(top, w->Pos.y + w->Size.y + 6.0f * uiScale_);
+        }
+    ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, top), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+    ImGui::SetNextWindowBgAlpha(0.92f);
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                                   ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                                   ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
+    if (ImGui::Begin("##solo_chip", nullptr, flags)) {
+        if (!ImGui::GetTopMostPopupModal()) ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text(ICON_LC_SCAN_EYE " %s", (std::string(tr("Solo")) + ": " + doc_.activePartInfo().name).c_str());
+        ImGui::SameLine();
+        if (ImGui::Button((std::string(tr("Exit Solo")) + "##solo_exit").c_str())) runCommand("part_solo");
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) {
+            const std::string key = actions_.shortcutText("part.solo");
+            ImGui::SetTooltip("%s", (std::string(tr("Show the other Parts again")) + (key.empty() ? "" : " (" + key + ")")).c_str());
+        }
+    }
+    ImGui::End();
 }
 
 void App::drawUpdateBanner() {

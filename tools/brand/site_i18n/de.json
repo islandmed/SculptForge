@@ -1,4 +1,8 @@
 {
+ "New in {v}: 249 new alphas": "Neu in {v}: 249 neue Alphas",
+ "Skin, scales, leather, bark, rivets, ornament and more, in ten families.": "Haut, Schuppen, Leder, Rinde, Nieten, Ornamente und mehr, in zehn Familien.",
+ "Search by name or family, and star your favourites.": "Suche nach Name oder Familie und markiere deine Favoriten mit einem Stern.",
+ "A tilted wall of grey height images on black: scales, woven bands, a filigree medallion, quilting, stone, bark, rope and a flame.": "Eine schräge Wand aus grauen Höhenbildern auf Schwarz: Schuppen, Flechtbänder, ein filigranes Medaillon, Steppmuster, Stein, Rinde, Seil und eine Flamme.",
  "SculptForge - the free, open-source sculpting app for VFX, animation and games": "SculptForge – die kostenlose Open-Source-Sculpting-App für VFX, Animation und Games",
  "SculptForge is a free, open-source sculpting app for VFX, animation and game studios: VFX Reference Platform CY2026 and CY2027 builds, OpenUSD, a Python API, Send to Unreal, Gaussian splats, quad retopology and texture painting, on Linux, macOS and Windows, shaped by its members and community.": "SculptForge ist eine kostenlose Open-Source-Sculpting-App für VFX-, Animations- und Game-Studios: Builds für VFX Reference Platform CY2026 und CY2027, OpenUSD, eine Python-API, Send to Unreal, Gaussian Splats, Quad-Retopologie und Texturmalen – für Linux, macOS und Windows, mitgestaltet von Mitgliedern und Community.",
  "Sculpting for VFX, animation and games, with classic sculpting keys available. VFX Reference Platform CY2026 and CY2027 builds, OpenUSD, a Python API and Send to Unreal. Free updates, no subscription, shaped by its community.": "Skulptieren für VFX, Animation und Games, auf Wunsch mit klassischen Sculpting-Tasten. Builds für VFX Reference Platform CY2026 und CY2027, OpenUSD, eine Python-API und Send to Unreal. Kostenlose Updates, kein Abo, von der Community mitgestaltet.",
@@ -1826,5 +1830,17 @@
  "We gave Claude 3D Builds a try.": "Wir haben Claude 3D Builds ausprobiert.",
  "We gave Claude 3D Builds a try. <1>It still needs your magic.</1>": "Wir haben Claude 3D Builds ausprobiert. <1>Es fehlt noch deine Magie.</1>",
  "One line got us table legs. 380 words got us balloon thighs, and scales in patches.": "Eine Zeile brachte uns Tischbeine. 380 Wörter brachten uns Ballonschenkel und Schuppen in Flecken.",
- "This is the part that makes it yours.": "Hier wird es zu deinem Modell."
+ "This is the part that makes it yours.": "Hier wird es zu deinem Modell.",
+ "249 new alphas in families, from skin and scales to leather, bark, rivets and ornament. Search them, star your favourites": "249 neue Alphas in Familien: Haut, Schuppen, Leder, Rinde, Nieten, Ornamente und mehr. Durchsuche sie und markiere deine Favoriten",
+ "249 new alphas, A material per Part, Unwrap all Parts <1>new in {v}</1>": "249 neue Alphas, Ein Material pro Teil, Alle Teile abwickeln <1>neu in {v}</1>",
+ "249 new alphas": "249 neue Alphas",
+ "A material per Part": "Ein Material pro Teil",
+ "Unwrap all Parts": "Alle Teile abwickeln",
+ "Tubes that spiral": "Röhren als Spirale",
+ "Solo stays on while you pick Parts, and strokes keep their shape and place on dense models": "Solo bleibt an, während du Teile auswählst, und Striche behalten auf dichten Modellen ihre Form und ihren Platz",
+ "Solo stays on, Big strokes keep their shape, Strokes stay put <1>new in {v}</1>": "Solo bleibt an, Große Striche behalten ihre Form, Striche bleiben an ihrem Platz <1>neu in {v}</1>",
+ "Solo stays on": "Solo bleibt an",
+ "Big strokes keep their shape": "Große Striche behalten ihre Form",
+ "Strokes stay put": "Striche bleiben an ihrem Platz",
+ "Layer with Symmetry": "Layer mit Symmetrie"
 }

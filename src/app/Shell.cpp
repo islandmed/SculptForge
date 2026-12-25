@@ -892,12 +892,8 @@ void App::registerShellActions() {
          [this] { renderSettings_.showSplats = !renderSettings_.showSplats; },
          [this] { return renderSettings_.showSplats; }, [this] { return !doc_.splats.empty(); }});
     add({"part.solo", "Solo", ICON_LC_SCAN_EYE, "Show only the active Part (again: show the others).",
-         "Tool > Parts", "", "part_solo", [this] { runCommand("part_solo"); },
-         [this] {
-             int visible = 0;
-             for (const auto& s : doc_.parts) visible += s.visible ? 1 : 0;
-             return doc_.partCount() > 1 && visible == 1 && doc_.activePartInfo().visible;
-         },
+         "Tool > Parts", "Alt+S", "part_solo", [this] { runCommand("part_solo"); },
+         [this] { return doc_.soloHides(); },
          [this] { return doc_.partCount() > 1; }});
     add({"nav.move", "Move", ICON_LC_HAND, "Drag on this button to pan the view (or Alt+drag the background).",
          "Transform", "", "", nullptr, nullptr, nullptr});
@@ -1347,7 +1343,10 @@ ShellGeometry App::shellGeometry() const {
     return computeShell(layout_, float(w), float(h), uiScale_, topInset(), shellMetrics());
 }
 
-CanvasRect App::canvasRect() const { return uiPrefs_.splitView ? splitPaneRect(splitActive_) : wholeCanvasRect(); }
+CanvasRect App::canvasRect() const {
+    if (replayCanvas_) return *replayCanvas_; // (a held press: the canvas it was drawn in)
+    return uiPrefs_.splitView ? splitPaneRect(splitActive_) : wholeCanvasRect();
+}
 
 CanvasRect App::wholeCanvasRect() const {
     int w = 0, h = 0;

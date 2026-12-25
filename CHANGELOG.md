@@ -6,6 +6,331 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.25] - 2026-12-24
+
+### Added
+- **Ctrl+Z undoes selections** in Polygon mode, in order with the edits. With symmetry on, **Merge** and **Collapse**
+  mirror, and moved points stop at the middle. Edge **Extrude** previews while its Distance slider moves. Reported by
+  chet9999 on Discord.
+
+### Changed
+- Build checks: a full platform run no longer loses green tests to a slow picture upload, and its longest part is
+  shorter. Nothing changes in the app.
+- Fast Big Brushes is gone. It could change the shape of strokes with a big brush, above all fast ones. If you had it
+  on, big brushes on very dense models are slower now.
+- In Polygon mode, turning the gizmo off (Q) stays in the mode; Esc, the button or a brush leaves it.
+- Member sign-in service: the settings file says what the live service runs (yearly members keep the app: on), so the
+  next deploy can't turn it off by accident. Nothing changes in the app.
+- **Membership screen, signed in:** when the regular check of a stored member code gets no answer, the screen now says
+  why in one line (no connection, too many tries, the service couldn't answer, or the service didn't accept this
+  device with the code) with **Check again** (one try, then a minute's wait). A refusal that stays points to a new
+  code under **Replace code**. In a build that sells the app, a membership that doesn't include it says so plainly,
+  and while the answer is missing the screen speaks to yearly members and everyone else alike instead of asking all to
+  wait.
+- **Clay with a big brush on dense models is faster**: it needs less time for every dab.
+- The first brush dab after opening a very dense model starts sooner.
+- Internal: one long built-in UI test of a waiting stroke is now two shorter ones. Nothing changes in use.
+
+### Fixed
+- Apple silicon and other ARM machines: brushes now round their numbers the way they do on a PC.
+- With Symmetry on one axis and Dynamic off, **Layer** drawn close to the middle line left a stepped line and zigzags
+  on one half of the model only. They are gone, and the two halves come out alike. With Dynamic on, with several axes
+  at once or with radial symmetry nothing changes yet. Where the two bands meet on the middle line a valley stays, as
+  Layer never stacks its height: hardly any with the pen right beside the line; with the pen half a brush radius away,
+  the middle is about half as high as the band.
+- A stroke no longer gets lost when you switch on Polygon mode, Move, Edges or Quad Remesh Guides while a heavy model
+  is still working on the stroke before it.
+- The brush, picking and everything else that looks along a ray could **slip through the surface** between two faces
+  and land on what lies behind: most often near the edges of a dense model seen from far away, where a dab could land
+  on the far side. Such a ray is now worked out more exactly where it is close, so it no longer slips through between
+  two faces. Baking and the surface tools use the same cure.
+- Big brush strokes over an edge, or a second time over the same spot, keep their shape on dense models.
+- Picking another Part while Solo is on (`part_select`, a click in the Parts list) now hands the solo to that Part
+  instead of showing both. Duplicate, and appending a primitive or a one-object model, hand it to the new Part too;
+  after a route that shows a second Part (a file with several objects, Linked Duplicate, Mirror Copy) the Solo label
+  and Exit Solo stay while any Part is still hidden by Solo, and deleting the solo Part hands it to the next one (one
+  undo brings back the Part before). New default key Alt+S for Solo (`part.solo`), shown in its tooltip and in the
+  command search.
+- On heavy models, a stroke still being finished stays where you drew it when you zoom, turn the view or change the
+  brush size right after lifting the pen. The next stroke, drawn while the last one finishes, does too, and it keeps
+  the brush you drew it with.
+- On a very dense model the view comes back sooner after a stroke, an undo or a mask: the size line in Tool measured
+  the whole model twice after every change, on one processor core. Now it measures it once, on all of them.
+- Framing a very dense model (key F) no longer holds the view up: the ball it is fitted to is measured on all
+  processor cores.
+- Masking, clearing a mask and undoing one no longer holds the view up on a very dense model: every point of it was
+  prepared for the graphics card again, though a mask moves none.
+- On a very dense model the view comes back sooner when a big stroke ends: the last dabs' shading was worked out while
+  the view waited, and those points were prepared for the graphics card twice.
+- On a very dense model a stroke begins and ends a little sooner: the Parts panel no longer reads every triangle's
+  face group again after a stroke that changed none, and the pen's touch no longer measures the model when there is
+  nothing it could be hidden inside.
+- On a very dense model the view comes back sooner after a stroke, an undo or a mask. The symmetry line and its note
+  also follow a change of the mirror axes at once.
+
+## [0.16.24] - 2026-12-24
+
+### Added
+- Automated tests for the UV packing options: defaults, limits, and how columns, rows and tiles work together. Thanks
+  to @NoobPvPerL on GitHub (pull request 293).
+- **Alpha library (slice 1)**: 249 alphas drawn by the app itself (deterministic, 1024 px, smooth float heights) in
+  ten families (Basics, Skin, Scales, Fabric & Leather, Hard Surface, Nature, Ornament, Noise, Symbols, Roll Tiles).
+  The Alpha list and the Library's Alpha tab group them under family headings; the filter finds a name or a family;
+  right-click > **Add to favourites** (saved with the preferences). Each is made off the UI thread the first time a
+  brush picks it, and only recently used ones are kept in memory. `brush_set_alpha name=` takes any of them by name.
+  Family headings are translated; alpha names and their hover text are in English, like the other built-in alphas and
+  brushes.
+- **Gizmo scale modifiers**: Alt+drag a scale ball scales from the opposite side (the far end of what moves stays
+  put); Ctrl+drag a scale ball clips flat along the gizmo axis (a plane comes in from that end, everything past it
+  lands on it, the mask holds; Ctrl+Alt+drag from the far end); Ctrl+Shift+drag any scale handle inflates along the
+  normals. Each is one undo step. Resting on a gizmo handle shows a tooltip with what Shift, Ctrl and Alt do there.
+- **A Lit Sphere material per Part** (requested by members): the material picker and **Render > Materials** have a
+  **Scene | This Part** toggle. **Scene** (the default) is the one material every Part shares, as before; **This
+  Part** gives the active Part a Lit Sphere or Studio of its own (right-click any material: **Use for this Part only**
+  / **Use for the whole scene**), the **Scene** tile puts it back, and **Material > This Part > Scene material** does
+  the same. Hover previews the material on that Part alone. Search, the families, sorting and favourites work the same
+  for a Part. Saved in the project (a custom Lit Sphere a Part uses travels inside it); setting a Part's material is
+  one undo step (the scene's own material is not, as before); duplicates, split pieces, linked copies and what is made
+  from the Part (a Boolean mesh, a merge, Extract, a baked or posed copy) keep it, and a merge of Parts with different
+  materials says which one it has now; the Parts list tooltip names it. PBR viewport shading, vertex paint and Unlit
+  work as before. Scripts, Python and the AI assistant: `part_material material=Chrome|studio|scene [index|name]`.
+- | **Console copy** (thanks to a member on Discord): the log's lines can be selected (click, drag, Shift+click) and
+  **Copy selection** / Ctrl+C put them on the clipboard; **Copy all** copies the whole log, errors and warnings
+  included. Both are also in Search (F3). **Don't ask again until I quit** (thanks to a member on Discord) in the
+  Delete Part, Merge Down, Merge Visible and Cancel Pose pop-ups skips that confirmation for the session; Cancel never
+  switches it off. **Edit > Preferences > Interface** has **Ask before deleting Parts** and **Ask before merging
+  Parts** to turn each off for good or back on.
+- **Curve handles** (**Tool > Tube**, a Smooth curve or tube): select a point to see its two handles and drag one to
+  bend the curve; **Auto handles** puts the curve's own back. **Resample** now also takes a typed number and keeps the
+  shape of a smooth curve. **Push along curve** (under Brush along curve) moves the surface along the whole curve as
+  one piece as you drag, with Surface normal or Screen plane and Taper ends (`tube_handle`, `curve_push`). Thanks
+  Hameron and GABO on Discord. <!-- queue: 1568690495725633608 -->
+- **Gizmo: turn it toward the pointer** (thanks _wacom on Discord): Alt+drag a Move arrow swings the gizmo's axes
+  toward the pointer, the model and the pivot stay (Ctrl or Shift: 15 degree steps). A **Reset gizmo orientation**
+  button shows in the Gizmo panel while the axes are turned, and the command is in Search. Resting on an arrow lists
+  the key. <!-- queue: 1581101489139613766 --> <!-- queue: 1576309782669697115 -->
+- **Gizmo pivot menu** (thanks tpqz.draw on Discord): **Pivot at** in the Gizmo panel puts the pivot at the Unmasked
+  centre (the default), the Centre of mass, the centre of the masked zone or the centre of the mask border, remembered
+  for the session. Each is a command in Search.
+- **Primitives as brushes** (thanks _wacom on Discord): each Insert shape is a brush of its own (bottom shelf, keys,
+  Search). An **Insert** bar shows while one is chosen: make a New Part (the default) or add to This Part (on
+  whichever Part you press on, mirrored pair included, one undo step), the pivot choice, the mask choice and Done.
+  <!-- queue: 1579653902649925742 -->
+- **Library models where you want them** (thanks _wacom on Discord): Shift+drag a model or primitive onto the model
+  and it stands on that spot, along the surface, mirrored with Symmetry; Shift+double-click or **Place on model**
+  makes it an Insert brush. The `part_append` command takes a surface point (`x`, `y`, `z`, `nx`, `ny`, `nz`,
+  `symmetry`), and `insert_primitive` / `insert_mesh` take `new_part=true`.
+- **Insert: Conform, Sink depth and Variations**: the Insert bar bends a piece to hug the surface (**Conform**), sets
+  how deep it sits (**Sink depth**), and lets a set place the next or a random item with a little random size and
+  turn.
+- **Through UVs** in the Noise window (Alpha type) tiles the alpha along the Part's UVs, and Fill layers have a new
+  **Pattern** mask effect that does the same in the texture. The borders between UV islands are joined by the edges
+  they share, so no seam shows. Thanks Hameron on Discord. <!-- queue: 1583090332437053500 -->
+- **Keep curve** (Tool > Tube, on by default): **Bake** and **Tube from curve** leave the curve as a hidden Curve Part
+  in a **Curves** folder, linked to the tube. Select the tube and press **Edit curve** to show it; move, add or resize
+  its points or change the Shape, Ends, Taper, modifiers or resolution, and the tube is swept again from it (until you
+  sculpt it; **Edit curve** then sweeps it again on purpose). **Back to the tube** hides the curve. Undo, redo, save
+  and load carry the link. Commands `tube_edit_curve`, `tube_edit_curve_done`; `tube_bake` and `tube_from_curve` take
+  `keep_curve`. Thanks _wacom on Discord. **Ring round model**: with Draw Tube on, <kbd>Shift</kbd>+drag a line across
+  a model (or press **Ring round model** for touch and pen) and a plane through the line and your view slices it; the
+  closed section, over the back and all the way round, becomes the curve or tube, just outside the skin. Command
+  `tube_ring`. Thanks _wacom on Discord.
+- **Tube spiral and subdivide** (Tool > Tube): **Spiral** groups Twist, Spin and Spread; **Along the tube** takes
+  their values from the whole tube, its start and end, or each point (`tube_set along= twist_end= spin_end=
+  spread_end=`, `tube_set_point twist= spin= spread=`); **Subdivide** halves the edges while the points stay editable
+  (`tube_set subdiv=`). Thanks Artizmo on Discord.
+- **Tube thickness, copy rotation and low-poly bake** (Tool > Tube): **Set radius** gives the selected points (or all
+  of them) one exact radius beside the Thickness factor (`tube_set_point indices= radius=`); **Repeat along curve**
+  has **Rotate X / Y / Z** for every copy and **Vary along curve** to ramp them from the start to the end of the curve
+  (`rot_x`, `rot_y`, `rot_z`, `vary`, `rot_end_*`); **Bake low-poly quads** bakes the tube as Rings x Segments pure
+  quads with one Face group per band (`tube_bake low_poly=true rings= segments=`). Thanks _wacom on Discord for all
+  three.
+- **Hide edge loop** and **Show edge loop** (**Tool > Visibility**): hide or bring back one loop of faces at a time,
+  by pointing at an edge and pressing Ctrl+Shift+E (Ctrl+Alt+Shift+E to show), or by clicking the button and then
+  edges. thanks Thiago on Discord <!-- queue: 1583626856555618444 -->
+- **Noise: seamless alphas first**: the Noise window's Alpha list starts with the catalogue's alphas that repeat on
+  every side, under their family names, with a search box; the older single-stamp patterns stay below under "Stamps
+  (edges show when tiled)". Saved presets and the default are unchanged.
+- UV Editor: **Unwrap all Parts** unwraps every Part that has no UVs (hidden ones too) with progress, Cancel and one
+  undo step; **Redo Parts with UVs** redoes them all. Also `uv_unwrap all_parts=true`.
+- The Parts list shows which Parts have UVs: a **UV** badge on the Part's picture, **Has UVs** / **No UVs** in the
+  row's tooltip.
+- A save never waits for ever: when a stroke has not finished after a minute, it says "Not saved: the last stroke is
+  not finished" and writes nothing. As soon as the stroke moves on, the next save waits for it and saves.
+
+### Changed
+- Build checks: a website or docs change on top of an unfinished or failed check no longer counts as passed, the
+  missing tests run with it; the hourly statistics start no check of their own. Nothing changes in the app.
+- Build checks: a change to the user guide alone gets its short check again instead of a full one. Nothing changes in
+  the app.
+- Build checks: on macOS the video encoder's test runs on its own with a time limit, and repeating a failed test can
+  no longer hang a whole check. Test setup only; nothing changes in the app.
+- Build checks: the Windows packages of a branch can be built alone, to try them on a PC. Nothing changes in the app.
+- Build checks: a changed test that only runs on one system starts the full check on every system again. Nothing
+  changes in the app.
+- Build checks: a test's settings on a second line of the build file no longer start the full check on every system.
+  Nothing changes in the app.
+- Build checks: a check of our own tools no longer runs on Windows, where it could time out on a busy build machine.
+  Nothing changes in the app.
+- Build checks: a change that needs every test spreads them over 8 machines, not 3, and is through sooner. Nothing
+  changes in the app.
+- Build checks: every Python tool and test script is now checked for Python 3.9 compatibility (the VFX packages run
+  them on 3.9) before a change can merge. Test setup only; nothing changes in the app.
+- Build checks: a targeted test run can bring back the pictures its UI tests take. Nothing changes in the app.
+- Build checks: the test jobs are planned with fresh times, and by the parts of the app a change touches, so a long
+  set of tests no longer runs into the time limit of one job. Nothing changes in the app.
+- Build checks: three speed checks print their numbers on shared build machines and are judged on our own PC and Mac,
+  as before every release. Nothing changes in the app.
+- Tests: on Windows the voxel remesh nightly runs as two groups, each under the same time limit as before, and a rerun
+  after a red case repeats only that case.
+- Build checks: a trial build of the Windows packages leaves no public record and saves nothing. Nothing changes in
+  the app.
+- Known issue, **Fill layers with Noise**: after sculpting, the noise pattern can shift once, a few seconds after you
+  open the project again. To settle it yourself: in Tool > Paint Layers, under Fill Layers, press the small Bake
+  button on the Mesh Maps line after your last stroke, wait until it is done, then save. The pattern may shift at that
+  moment; what you see then stays that way. To keep exactly the pattern you see now, press Flatten in Paint Layers
+  before saving (the layers become one and hidden layers are thrown away, so do it in a copy).
+- Ctrl+drag (and Duplicate on drag) copies only with the gizmo's move handles; Ctrl on a ring just turns.
+- | My Panel's right-click entry now names the item it removes (thanks to a member on Discord), such as **Remove
+  Create cube from My Panel**.
+- Alt+drag a Move arrow now turns the gizmo toward the pointer; to move only the pivot, Alt+drag a square or the
+  centre.
+- **Insert pivot**: after an insert the Gizmo's pivot now lands at the foot of the new piece by default (the Insert
+  bar's **Pivot** has Base, Clicked point and Centre); it replaces the **Pivot on the inserted piece** checkbox.
+- Shift+double-click a model in the Library now makes it an Insert brush; **Append as Part** in its right-click menu
+  still adds it beside the model.
+- Build checks: the speed check of symmetry on a posed rig takes the best of five rounds, so a busy build machine no
+  longer fails it. Nothing changes in the app.
+- **Show SculptForge on Discord** is now on for new installs on macOS and Linux. The Windows installer has a box for
+  it, ticked by default; silent installs, winget, Scoop and the portable zip leave it off (`/DISCORD=1` turns it on
+  for a silent install). A saved setting is kept as it was, and nothing more is sent than before (the app, one word,
+  the time).
+- The performance check no longer suggests **Fast Big Brushes** for models above 5 million triangles. **Background
+  Preview** is still suggested.
+- Opening a very large model says first which file is opening, how big it is and that it can take a minute, so a
+  window that stands still for a while is not a surprise.
+- Build checks: the tests that save while strokes are still being placed take less time, and one of them also runs on
+  macOS. Nothing changes in the app.
+- **Deform > Smooth** takes longer on triangle models over about a million triangles: about 0.2 s for each step of the
+  slider at 1.3 million triangles (it was under 0.1 s). That is the price of a rim that keeps its shape better.
+- **Split groups** and **Split parts** (Tool > Parts): their hints now say that the split can't be undone.
+- Automated UI tests that copy or paste now run one at a time, so tests sharing a display cannot take each other's
+  clipboard. Nothing changes in the app.
+- Build checks: a members' beta can be built from a branch of its own. Nothing changes in the app.
+- Tests: a test over its time budget in a busy parallel run is always measured again alone before it counts, however
+  many there are; three that are over alone too end the run as a real slowdown.
+- Releases: a release now stops when a strict speed check (Smooth, quad remesh of a small mesh) is over its limit, or
+  could not be measured on a quiet machine. It is checked on a Mac too; a Mac that can't be reached is reported as not
+  run.
+- Known issue: **Fast Big Brushes** (Preferences > Performance, off by default) can change the shape of strokes with a
+  big brush, above all fast ones. If you have it on, please switch it off.
+
+### Fixed
+- Arch install and update instructions corrected.
+- The install pages list winget: `winget install SculptForge.SculptForge` on Windows, then `winget upgrade`.
+- A custom picture alpha was forgotten at the next start unless Sculpt > Brush > Save Brush Settings was pressed.
+  Picking a picture (Load image..., the library's or a pack's) now keeps it for that brush at once together with its
+  alpha options (Roll, angle, tiling), also when changed after the pick, and picking another alpha replaces it; the
+  status line says "Alpha 'name' kept for this brush". Imported alphas stay in the Alpha list when you switch to
+  another alpha, and a saved picture that can't load says so (both from earlier versions). Suggested in the 2026-12
+  members session; reported by _wacom and Rand_Gogh.
+- - **Alpha and material lists**: opening one puts the cursor in its search box, so typing searches instead of running
+  shortcuts; one Esc still closes it.
+- Android (comes with its next version): when the system closed the app's window with unsaved work, "Save changes?"
+  waited where nobody could see it and the app lived on without a window, which the next start could run into. Now the
+  work is saved, the app ends, and the next start restores it.
+- A model added with **Append** could vanish: a print-size STL (196 mm is 0.196 units) sat inside the start sphere
+  with nothing to see. The untouched start sphere now steps aside (hidden, not deleted); with your own work in the
+  scene the new Part is shown alone. The view frames it, **Scale to fit** matches it to what was there, **Keep real
+  size** (the size in the file) stays as it is, and one Undo takes the import back.
+- **MCP `batch`**: a Part appended from a file (OBJ, STL, PLY, GLB, FBX, USD, a project) rolls back like a primitive
+  when a later command fails, and so does everything after it, so a Boolean chain with cutters from files is all or
+  nothing. Checkpoints made before such an append stay valid too. Showing, hiding, shading and folders of Parts, and
+  Parts made by Forge Spheres, mannequins or Extract, also roll back. A command that can't be undone (a new scene, an
+  open, merging or splitting Parts, splat edits, or a macro that holds one of these) is now refused before the batch
+  runs anything: call it alone, or pass `stop_on_error: false` to run them all without a rollback (#266, reported by
+  @SurrealByDesign).
+- `checkpoint_restore` (MCP) refused with "the scene could not be restored exactly" when a Part's shading, folder or
+  place in the list had changed since the checkpoint: those are not undo steps. The checkpoint now keeps them and puts
+  them back; the reply says that undo and redo do not bring those changes back. The reply also names what reverses a
+  restore: `redo` after going back (it said `undo`, which took an earlier step away too), `undo` after going forward.
+- <kbd>Ctrl</kbd>+drag beside the model now clears the mask with the Blender keys, and with **Start strokes off the
+  model** on.
+- **Face Group brush**: a press that began beside the model (Lock camera on) or on another Part (Alt+drag) and reached
+  the surface sculpted with the brush picked before. It now picks (Shift) or paints a face group like any other press.
+- **Dynamic** with Smooth: a neck smoothed down to nothing now comes apart into two clean, closed pieces with Symmetry
+  on too (X, Y, Z and radial), on the centre line or off it. Before, only Symmetry off cut it; with X on, the parts
+  stayed joined by a long hair-thin strand however long you smoothed. Thanks tpqz.draw on Discord.
+- **Fast Big Brushes** (Preferences > Performance, off by default): on a rough or thin model, a stroke whose dabs get
+  smaller (a lighter pen, the model's edge) could leave the surface a little off from the same stroke placed dab by
+  dab, its dabs tilted. Each group of dabs now measures the surface as finely as its smallest dab needs.
+- A stroke begun while the previous one on a heavy mesh was still being worked out now comes out as drawn: a quick pen
+  stroke is no longer lost, it keeps its own pressure and the keys held at its press (Alt, Shift, Ctrl), and what was
+  drawn while it waited is never thinned.
+- Shift+click on a Part's eye shows only that Part, like Alt+click (thanks tysoares on Discord); the eye's tooltip and
+  the guide name both. Hiding or showing a Part (the eye, Alt+click, Solo, Unhide all, and the commands
+  `part_visibility`, `part_solo`, `part_show_all`, `part_visibility_set`, also from the Command bar and MCP) is one
+  undo step, like the eye column drag; Solo's memory of what was shown goes back with it. A Part named twice in
+  `part_visibility_set` counts once. Undoing the delete of the active Part makes it the active Part again, and Redo
+  takes it away again. After Undo took an added Part away, undoing and redoing an earlier step no longer loses it:
+  Redo still brings it back.
+- **Pop-ups closing under a hovering pen**: a click a tablet driver sends while the pen only hovers (a Wacom on macOS)
+  closed the size and intensity pop-ups, the Quick Menu, the stroke popup and the radial menus, or confirmed a slider
+  at once. A hovering pen's stray press no longer counts; the pen's own tap, a mouse click with the pen away, Esc and
+  a pick work as before. For a tablet that still closes one, **popup-log.txt** (a file of that name in the settings
+  folder, or the SF_POPUP_LOG variable) records the pen, key, focus and mouse events around an open pop-up and what
+  closed it.
+- Picking another Part while a quick remesh ran could remesh the Part you picked instead of the one you asked for. The
+  same could happen after deleting its Part meanwhile, and with Remesh after each stroke.
+- Undo twice and Redo twice after an edit and a new Part brought back the edit but not the Part.
+- **Quad Remesh** no longer hands over a torn mesh as if all were well. At a high Target without Symmetry (a
+  2M-triangle head to 200,000 quads and more) the result could come out in thousands of loose pieces with open edges.
+  Each result is now counted against the sculpt (loose pieces, holes the model doesn't have, folds, poles, distance);
+  a torn Quad Remesh 2 result goes to the Legacy method and the better of the two stays. When both are torn the Part
+  is left exactly as it was and the Remesh panel says, in full under the Quad Remesh button, what happened and what
+  helps (Symmetry, or a lower Target); it stays there until the next remesh. A small hole in both results is closed as
+  before, and a result that only lost one thin tip or strand is handed over and a line under the Quad Remesh button
+  says so, until the next remesh or Undo. The same goes for a small nick in the open edge of a model with an opening
+  (a head's neck): handed over, and the line says to look along the rim. The Target itself is never changed for you. A
+  whole result with far too many poles is redone the same way and the one with fewer poles stays. Under 50,000 quads a
+  piece the result and the time are as before; the status line names loose pieces or leftover open edges if there are
+  any. Where a result is redone, the remesh takes about the time of both methods.
+- **Smooth** with Predictive Strokes and Draft Strokes on no longer draws a groove's walls into long strips (worst
+  with a negative Falloff) (reported by chet9999).
+- **Deform > Smooth** (and `deform_smooth`) on a model with long thin triangles, as Decimate leaves them on flat
+  areas: each vertex was pulled toward far neighbours as hard as toward near ones, so the lightest Smooth moved the
+  rim of an 80 mm print's base by up to 1 mm. Vertices inside a flat area now stay where they are. A full Smooth (100)
+  still softens and roughens a sharp rim, less than before. Models with quads smooth as before.
+- **SpaceMouse** (experimental): with some older models (a SpaceExplorer on Windows) the view kept moving at the last
+  speed after the cap was let go. The device never says the cap is back at the centre, so a cap whose six axes have
+  not changed at all for a third of a second now counts as let go (**Preferences > Input > SpaceMouse > Stop when the
+  cap stops reporting**, on by default).
+- Internal: the built-in UI test runner no longer crashes now and then when a test script sets a variable while
+  background work runs. Nothing changes in normal use.
+- Undo pressed while a model's first stroke was still being worked out was ignored (Ctrl+Z, the Undo button, a
+  two-finger tap). It now waits for the stroke and takes it back.
+- **Auto UV** on a very noisy scan could run for hours without a word. It now shows the stage, percent and time,
+  Cancel stops the work at every stage (also over MCP, which gets progress too), and after 10 minutes it stops,
+  changes nothing and says what to do next (**Decimate a copy**); **Run without time limit** switches the limit off
+  for one run (`uv_auto time_limit=0`).
+- **Windows N** editions: SculptForge starts again without the Media Feature Pack.
+- A rare freeze when an unwrap ended, above all one stopped early: **Auto UV**, or a Part merge or remesh that carries
+  a texture, could wait for ever for a helper thread that had missed its wake-up call.
+- The Windows install command, `-Portable` too, also works in a Windows PowerShell that another program started from
+  PowerShell 7: it stopped with an error there. Every download is still checked before it is installed.
+- `micro_divide triangles=300000000` in a script, the console or an AI tool now means 300 million micro triangles, the
+  same as `triangles=300`. It used to ask for far more than any computer can hold.
+- Saving a heavy sculpt (2 million points and more) right after quick strokes could leave out the stroke drawn last,
+  since 0.13.6: with two strokes still being placed when saving by button, menu, script or AI tool, with three or more
+  also by Ctrl+S. Every save and export now waits for all strokes, and says so.
+- The unsaved mark stays until the file has every stroke. It could say "saved" while the last ones were still being
+  placed.
+- The recovery copy is also written when the app goes to the background in the middle of a stroke, and closing asks
+  while a new model's first stroke is still being placed.
+- When another program holds a project file open, the old file stays as it was and the new one is kept beside it, with
+  a message that names it. Since 0.12.15 the new one was copied over the old, which a full disk could cut short.
+- Saving a project on a full disk says so and leaves no half file behind.
+
 ## [0.16.23] - 2026-12-22
 
 ### Added

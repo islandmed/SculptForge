@@ -30,6 +30,7 @@ namespace {
 template <class F>
 bool maskPass(Mesh& mesh, F next) {
     const uint32_t n = static_cast<uint32_t>(mesh.vertexCount());
+    const bool fresh = !mesh.hasMask(); // (what was sent before may be another mask, cleared since: all of this one is new)
     std::vector<float>& mask = mesh.ensureMask();
     std::vector<float> out(mask);
     const bool anyHidden = mesh.hasHidden();
@@ -39,12 +40,13 @@ bool maskPass(Mesh& mesh, F next) {
         const float m = std::clamp(next(mask, v), 0.0f, 1.0f);
         if (m != mask[v]) {
             out[v] = m;
+            mesh.markMaskDirty(v); // (only those that changed: the rest is sent already)
             changed = true;
         }
     }
     if (changed) {
         mask.swap(out);
-        mesh.markAllDirty();
+        if (fresh) mesh.markAllMaskDirty();
     }
     return changed;
 }
@@ -291,7 +293,7 @@ bool maskClear(Mesh& mesh) {
     if (!mesh.hasMask()) return false;
     const bool changed = std::any_of(mesh.mask.begin(), mesh.mask.end(), [](float m) { return m != 0.0f; });
     mesh.clearMask();
-    mesh.markAllDirty();
+    mesh.markAllMaskDirty();
     return changed;
 }
 
@@ -663,7 +665,7 @@ void Sculptor::dabMask(Mesh& mesh, const BVH& bvh, const DabParams& p, Symmetry 
             const uint32_t v = verts_[i];
             recordMask(mesh, v);
             mask[v] = weights_[i];
-            mesh.markDirty(v);
+            mesh.markMaskDirty(v);
         }
         timings.vertices += verts_.size();
     }

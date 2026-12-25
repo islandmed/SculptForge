@@ -264,10 +264,19 @@ land_staging() { # land_staging [--hotfix] [--with CMD] [REF]
         [ "$sha" != "$(git rev-parse origin/main)" ] || { echo "main is already at ${sha:0:8}"; return 0; }
         python3 tools/ci/no_revert.py "origin/main..$sha" ||
             die "a merge in the batch throws away changes from the other side (above): redo it keeping both, or SF_ALLOW_REVERT=<commit> for a deliberate revert"
-        hold_main_take "$sha"
     else # a hotfix head is a branch of the last tag: it is never a descendant of main and never lands there from here
         ! git merge-base --is-ancestor "$sha" origin/main || die "$ref is on main already: nothing to stage as a hotfix"
     fi
+    # A CI run already live on staging (another landing, a rerun) would be cancelled by this push's runs, or cancel them
+    # (retro 53, 12-01: a Packages rerun on staging cancelled a landing's CI ~45 min in). Packages on staging is not waited for (below),
+    # so only ci.yml counts. Wait for it; reruns go via ~/Work/.sf/gh-rerun.sh. A hotfix pushes the same branch.
+    local live
+    live=$(gh run list -R "$REPO" --workflow ci.yml --branch staging --status in_progress --json databaseId -q '.[].databaseId' &&
+           gh run list -R "$REPO" --workflow ci.yml --branch staging --status queued --json databaseId -q '.[].databaseId') ||
+        die "staging's CI runs could not be read (gh error, above): nothing was pushed, run again"
+    live=$(printf '%s' "$live" | head -3 | paste -sd' ')
+    [ -z "$live" ] || die "staging has live runs ($live): a push now cancels them or is cancelled; run again when they finish (one stuck in queued: gh run cancel <id> -R $REPO)"
+    [ -n "$hotfix" ] || hold_main_take "$sha"
     t0=$(date +%s)
     say "staging ${sha:0:8} ($(git log -1 --format=%s "$sha" | cut -c1-60)) on main $(git rev-parse --short origin/main)"
     # release.sh --stage exports before_staging_push: input's go is used up here, after every check that can still stop the push.

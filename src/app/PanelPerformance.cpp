@@ -158,14 +158,6 @@ void App::registerPerformanceUiActions() {
         "the base (big Standard, Clay and Inflate brushes, Move on the base) or use the Stencil fix the strokes they "
         "reach in place; so does a stroke once 20 others sit on it. Off when memory is low. "
         "Experimental: a tester reports Move results can snap back with it on; we're checking.");
-    add("perf.fast_big_brushes", "Fast Big Brushes (Experimental)",
-        [this] { setPerfPref(&PerfFlags::fastBigBrushes, !uiPrefs_.fastBigBrushes); }, // (PerfSettings.cpp: the memory check, the trial)
-        [this] { return uiPrefs_.fastBigBrushes; },
-        "Experimental. Big brushes on dense meshes: a dab that reaches more than 150,000 vertices finds its plane "
-        "from a sample of them and turns the shading along with the move it makes, and the dabs waiting for a frame "
-        "are placed together in one pass. Every vertex still moves by the brush itself; the exact shading follows "
-        "behind the brush and when you lift the pen. Small brushes, Smooth, Layer, Inflate, Nudge, Clay Block, "
-        "alphas and masked areas are placed dab by dab as before. Try it on a heavy mesh and tell us how it feels.");
     registerPerformanceProfileUiActions(); // Re-calibrate, the frame governor (PanelPerformanceProfile.cpp)
 }
 
@@ -299,9 +291,6 @@ void App::drawPerformanceSection() {
     bool fastUpload = uiPrefs_.fastUpload;
     if (ImGui::Checkbox(tr("Fast Upload (Experimental)"), &fastUpload)) actions_.find("perf.fast_upload")->run();
     ui::HelpAction(*this, "perf.fast_upload");
-    bool fastBig = uiPrefs_.fastBigBrushes;
-    if (ImGui::Checkbox(tr("Fast Big Brushes (Experimental)"), &fastBig)) actions_.find("perf.fast_big_brushes")->run();
-    ui::HelpAction(*this, "perf.fast_big_brushes");
     if (perfGuardOff_.any()) { // (PerfSettings.cpp: on in the settings, off for now)
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(ui::color::danger));
         ImGui::TextWrapped("%s %s", "Off for now, not enough free memory for this scene:", perfFlagNames(perfGuardOff_).c_str());

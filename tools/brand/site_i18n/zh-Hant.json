@@ -1,4 +1,8 @@
 {
+ "New in {v}: 249 new alphas": "{v} 新增：249 個全新 Alpha",
+ "Skin, scales, leather, bark, rivets, ornament and more, in ten families.": "皮膚、鱗片、皮革、樹皮、鉚釘、裝飾紋樣等，共十個系列。",
+ "Search by name or family, and star your favourites.": "按名稱或系列搜尋，並為你的最愛加上星號。",
+ "A tilted wall of grey height images on black: scales, woven bands, a filigree medallion, quilting, stone, bark, rope and a flame.": "黑色背景上傾斜排列的灰色高度圖牆：鱗片、編織帶、花絲徽章、絎縫、石頭、樹皮、繩索和火焰。",
  "SculptForge - the free, open-source sculpting app for VFX, animation and games": "SculptForge - 專為特效、動畫與遊戲打造的免費開源 3D 雕刻軟體",
  "SculptForge is a free, open-source sculpting app for VFX, animation and game studios: VFX Reference Platform CY2026 and CY2027 builds, OpenUSD, a Python API, Send to Unreal, Gaussian splats, quad retopology and texture painting, on Linux, macOS and Windows, shaped by its members and community.": "SculptForge 是一款專為特效、動畫與遊戲工作室打造的免費開源 3D 雕刻軟體：提供 VFX Reference Platform CY2026 與 CY2027 版本、OpenUSD、Python API、傳送至 Unreal、高斯潑濺、四邊形重拓撲與貼圖繪製，支援 Linux、macOS 與 Windows，由會員與社群共同塑造。",
  "Sculpting for VFX, animation and games, with classic sculpting keys available. VFX Reference Platform CY2026 and CY2027 builds, OpenUSD, a Python API and Send to Unreal. Free updates, no subscription, shaped by its community.": "專為特效、動畫與遊戲打造的 3D 雕刻軟體，內建經典雕刻按鍵。提供 VFX Reference Platform CY2026 與 CY2027 版本、OpenUSD、Python API 與傳送至 Unreal。免費更新、無須訂閱，由社群共同塑造。",
@@ -1826,5 +1830,17 @@
  "We gave Claude 3D Builds a try.": "我們試了試 Claude 3D Builds。",
  "We gave Claude 3D Builds a try. <1>It still needs your magic.</1>": "我們試了試 Claude 3D Builds。<1>還差你的魔法。</1>",
  "One line got us table legs. 380 words got us balloon thighs, and scales in patches.": "一句話，得到桌腳。380 個詞，得到氣球般的大腿和一塊一塊的鱗片。",
- "This is the part that makes it yours.": "這一步讓它真正成為你的作品。"
+ "This is the part that makes it yours.": "這一步讓它真正成為你的作品。",
+ "249 new alphas in families, from skin and scales to leather, bark, rivets and ornament. Search them, star your favourites": "新增 249 個 Alpha，按類別整理：皮膚、鱗片、皮革、樹皮、鉚釘、裝飾紋樣等。可搜尋，也可將常用的 Alpha 加入最愛",
+ "249 new alphas, A material per Part, Unwrap all Parts <1>new in {v}</1>": "新增 249 個 Alpha，每個部件各用一種材質，展開所有部件 <1>{v} 新增</1>",
+ "249 new alphas": "新增 249 個 Alpha",
+ "A material per Part": "每個部件各用一種材質",
+ "Unwrap all Parts": "展開所有部件",
+ "Tubes that spiral": "螺旋管",
+ "Solo stays on while you pick Parts, and strokes keep their shape and place on dense models": "選擇其他部件時，單獨顯示保持開啟；在高密度模型上，筆畫的形狀和位置保持不變",
+ "Solo stays on, Big strokes keep their shape, Strokes stay put <1>new in {v}</1>": "單獨顯示保持開啟，大筆畫保持形狀，筆畫留在原位 <1>{v} 新增</1>",
+ "Solo stays on": "單獨顯示保持開啟",
+ "Big strokes keep their shape": "大筆畫保持形狀",
+ "Strokes stay put": "筆畫留在原位",
+ "Layer with Symmetry": "對稱下的 Layer"
 }

@@ -280,8 +280,9 @@ private func request(_ given: String?) {
     let before = clockOffset
     var status = post("/v1/token", code, "token", nil)
     if status == 400 && abs(clockOffset - before) > 300 { status = post("/v1/token", code, "token", nil) } // (clock learnt: once more)
-    // (423: this member's code was used on too many new devices lately)
-    if status != 200 && status != 409 { finish(status == 429 ? "limited" : status == 423 ? "newdevices" : "offline", "") }
+    // (423: this member's code was used on too many new devices lately; 403: this device's key no longer matches; -1: nothing
+    // came back, or not ours: "offline"; any other status: "failed")
+    if status != 200 && status != 409 { finish(status == 429 ? "limited" : status == 423 ? "newdevices" : status == 403 ? "refused" : status < 0 ? "offline" : "failed", "") }
 }
 
 // --- the C interface ---
@@ -343,7 +344,7 @@ public func sf_signin_check() {
     }
     if !go { return }
     io.async {
-        if ProcessInfo.processInfo.systemUptime - lastRequest < minGap { finish("offline", "") } // (too soon: decide from memory)
+        if ProcessInfo.processInfo.systemUptime - lastRequest < minGap { finish("soon", "") } // (too soon: decide from memory)
         else { request(nil) }
     }
 }

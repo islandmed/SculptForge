@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.23:</strong> Voxel Remesh now goes down to Resolution 4 for coarse starts, and a fix for holes down the middle in Quad Remesh with Symmetry at a high Target (<a href="https://sculptforge.app/guide/geometry.html#voxel-remesh">how it works</a>)
+  <strong>New in 0.16.25:</strong> solo stays on while you pick Parts, and strokes keep their shape and place on dense models (<a href="https://sculptforge.app/guide/parts.html#show-hide-and-solo">how it works</a>)
 </p>
 
 <p align="center">
