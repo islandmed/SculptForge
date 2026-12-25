@@ -486,6 +486,12 @@ public:
             if (s.id == id) return s.vertexSyncs;
         return 0;
     }
+    // Vertex slots sync() has packed for mesh slot `id` (tests): a mask alone packs none.
+    uint64_t packedSlots(uint32_t id) const {
+        for (const MeshSlot& s : slots_)
+            if (s.id == id) return s.packedSlots;
+        return 0;
+    }
     size_t patchCount(uint32_t id) const {
         for (const MeshSlot& s : slots_)
             if (s.id == id) return s.patches.size();
@@ -608,6 +614,7 @@ private:
     struct MeshSlot {
         uint32_t id = 0;
         uint64_t fullUploads = 0; // (tests)
+        uint64_t packedSlots = 0; // (tests) vertex slots packed for sending by sync()
         uint64_t vertexSyncs = 0; // (tests) syncs that found vertices to send (the mesh marked dirty)
         bool remeshing = false;   // a stroke that changes this mesh's topology runs (dynamic topology)
         GLuint vao = 0, lineVao = 0;

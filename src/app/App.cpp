@@ -2776,6 +2776,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         syncBrushSettings(); // (a brush picked since the last frame: with its own size)
         heldPointer_.push_back(heldNow(HeldPointer::Down, x, y, 0.0f, 0.0f, button));
         heldPointer_.back().brush = std::make_shared<const PressBrush>(brushNow());
+        heldPointer_.back().tool = std::make_shared<const PressTool>(toolNow());
         mouseX_ = x;
         mouseY_ = y;
         status_ = drainStatus();

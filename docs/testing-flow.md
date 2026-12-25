@@ -96,7 +96,7 @@ stay in `~/Work/.sf/t0-ci/<worktree>/`.
   `Changes` job's step `t0` (`tools/ci/t0_reuse.py`) looks for a finished t0.yml run on a `t0/<branch>` ref (not `t0/push/`, at most 72 h
   old, this repository) whose head commit has the SAME TREE as the staged commit, and whose `t0-result` is green, full, ready tier and
   that run's own sha. Found: the two `Linux x86_64` test shards drop out of the build matrix and the stage output prints
-  `T0: reused T0 <run id> for tree <hash>: shards Linux x86_64 (1/2), Linux x86_64 (2/2) skipped`. Not found, or one byte different:
+  `T0: reused T0 <run id> for tree <hash>: shards Linux x86_64 (1/3), Linux x86_64 (2/3), Linux x86_64 (3/3) skipped`. Not found, or one byte different:
   `T0: no T0 reused ... every job runs (why)`. Never dropped: ARM64, macOS, Windows, the VFX legs, Blender, Oldest Linux, Trademarks,
   packaging (T0 is Linux x86_64 only). To get a reusable run, run the batch's T0 on its final tree before staging:
   `SF_T0_FULL=1 ~/Work/.sf/t0-ci.sh <batch worktree>` (the same tree under a `[t0 full]` commit). The rule is checked by
@@ -155,7 +155,7 @@ for hours. The cure is fewer jobs per push, not faster ones: **~31 jobs became 1
 
 | run | tier | jobs |
 |---|---|---|
-| pull request push | **fast**: Linux x86_64 (2 shards) + Trademarks | ~4 |
+| pull request push | **fast**: Linux x86_64 (3 shards) + Trademarks | ~4 |
 | pull request that touches platform paths, or `full-ci` label | **full** | ~20 |
 | push to `main` (the rolling run) | **full** | ~20, once per newest sha |
 | nightly (07:41 UTC, `schedule`, main's tip) | **full** | ~20 |

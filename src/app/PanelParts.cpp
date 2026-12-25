@@ -150,6 +150,10 @@ int App::pickPartNear(float x, float y, RayHit* out) {
                       kPartPickTolerance, doc_.activePart, out);
 }
 
+uint64_t App::splitGroupsKeyNow() const {
+    return (uint64_t(doc_.activePartInfo().id) << 40) ^ (doc_.undo.revision() * 0x9E3779B97F4A7C15ull) ^ uint64_t(doc_.mesh.triangleCount());
+}
+
 void App::partClickMove(float x, float y) {
     if (!partClickIsDrag(x - partClickX_, y - partClickY_)) return;
     // A drag, not a click: what an Alt+drag from here does on the active Part
@@ -1085,13 +1089,14 @@ void App::drawPartsContents() {
     if (doc_.mesh.skin) drawSkeletonControls(half);
 
     // More than one face group? Counted only when the active mesh changes.
-    const uint64_t key = (uint64_t(doc_.activePartInfo().id) << 40) ^ (doc_.undo.revision() * 0x9E3779B97F4A7C15ull) ^
-                         uint64_t(doc_.mesh.triangleCount());
+    const uint64_t key = splitGroupsKeyNow();
     if (key != splitGroupsKey_) {
         splitGroupsKey_ = key;
         const auto& g = doc_.mesh.facegroups;
-        splitGroupsPossible_ = g.size() == doc_.mesh.triangleCount() &&
-                               std::any_of(g.begin(), g.end(), [&](uint32_t id) { return id != g.front(); });
+        const auto other = g.size() == doc_.mesh.triangleCount() ? std::find_if(g.begin(), g.end(), [&](uint32_t id) { return id != g.front(); }) : g.end();
+        splitGroupsPossible_ = other != g.end();
+        // (a Part of one group is read to its end)
+        if (g.size() == doc_.mesh.triangleCount()) groupsScanned_ += uint64_t(other - g.begin()) + (other != g.end() ? 1 : 0);
     }
     ImGui::BeginDisabled(!splitGroupsPossible_);
     if (ImGui::Button(tr("Split groups"), ImVec2(half, 0))) runCommand("part_split_groups");
@@ -2017,22 +2022,27 @@ void App::drawPartFolderRow(int fi, float rowH, ImVec2 cellPad, PartFolderAction
     ImGui::PopID();
 }
 
+// The active Part's bounds for the two below: worked out again only when it changed (not every frame of a big mesh), once for
+// both.
+const AABB& App::symmetryBounds() {
+    const std::array<uint64_t, 3> key = {doc_.undo.revision(), uint64_t(doc_.activePart), uint64_t(doc_.mesh.vertexCount())};
+    if (key == symmetryBoxKey_) return symmetryBox_;
+    symmetryBoxKey_ = key;
+    symmetryBox_ = doc_.mesh.bounds();
+    return symmetryBox_;
+}
+
 void App::drawSymmetryOriginHint() {
     // Only for plain mirror planes through the world's centre: Local symmetry follows the Part, so it can't be off it.
     if (symmetry_.local || !(symmetry_.x || symmetry_.y || symmetry_.z) || !hintShown("symmetry_off_plane")) return;
     if (doc_.mesh.vertexCount() == 0 || drag_ != Drag::None || previewLod_ >= 0) return;
-    // The bounds of the active Part, worked out again only when it changed (not every frame of a big mesh).
-    const std::array<uint64_t, 3> key = {doc_.undo.revision(), uint64_t(doc_.activePart), uint64_t(doc_.mesh.vertexCount())};
-    if (key != symmetryBoundsKey_) {
-        symmetryBoundsKey_ = key;
-        const AABB b = doc_.mesh.bounds();
-        symmetryOffPlane_ = false;
-        const bool on[3] = {symmetry_.x, symmetry_.y, symmetry_.z};
-        for (int a = 0; a < 3 && b.valid(); ++a) {
-            const float extent = b.max[a] - b.min[a], centre = 0.5f * (b.max[a] + b.min[a]);
-            // The plane misses the middle half of the Part: a Part beside the model, not one that straddles it.
-            if (on[a] && extent > 1e-6f && std::fabs(centre) > 0.25f * extent) symmetryOffPlane_ = true;
-        }
+    const AABB& b = symmetryBounds();
+    symmetryOffPlane_ = false;
+    const bool on[3] = {symmetry_.x, symmetry_.y, symmetry_.z};
+    for (int a = 0; a < 3 && b.valid(); ++a) {
+        const float extent = b.max[a] - b.min[a], centre = 0.5f * (b.max[a] + b.min[a]);
+        // The plane misses the middle half of the Part: a Part beside the model, not one that straddles it.
+        if (on[a] && extent > 1e-6f && std::fabs(centre) > 0.25f * extent) symmetryOffPlane_ = true;
     }
     if (!symmetryOffPlane_) return;
     const uint32_t id = doc_.activePartInfo().id;
@@ -2052,18 +2062,12 @@ void App::drawSymmetryLine() {
     symmetryLinesDrawn_ = 0;
     if (!uiPrefs_.showSymmetryLine || cleanView_ || polyMode_ || previewLod_ >= 0) return;
     if (!(symmetry_.x || symmetry_.y || symmetry_.z) || doc_.mesh.vertexCount() == 0 || !doc_.activePartInfo().visible) return;
-    // The active Part's bounds, worked out again only when it changed (not every frame of a big mesh).
-    const std::array<uint64_t, 3> key = {doc_.undo.revision(), uint64_t(doc_.activePart), uint64_t(doc_.mesh.vertexCount())};
-    if (key != symmetryLineKey_) {
-        symmetryLineKey_ = key;
-        symmetryLineBox_ = doc_.mesh.bounds();
-    }
-    if (!symmetryLineBox_.valid()) return;
+    if (!symmetryBounds().valid()) return;
     refreshSymmetryPivot();
     // Each plane: through the origin (Local: the Part's centre) with the world axis (Local: the Part's own) as its normal;
     // drawn as a square a little wider than the Part, centred on the Part's bounds. Edge-on (a front view for X) it is a line.
-    const glm::vec3 centre = 0.5f * (symmetryLineBox_.min + symmetryLineBox_.max);
-    const glm::vec3 size = symmetryLineBox_.max - symmetryLineBox_.min;
+    const glm::vec3 centre = 0.5f * (symmetryBox_.min + symmetryBox_.max);
+    const glm::vec3 size = symmetryBox_.max - symmetryBox_.min;
     const float half = 0.55f * std::max({size.x, size.y, size.z});
     if (!(half > 0.0f) || !std::isfinite(half)) return;
     const glm::vec3 origin = symmetry_.local ? symmetry_.pivot : glm::vec3(0.0f);

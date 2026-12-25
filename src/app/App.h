@@ -679,6 +679,9 @@ private:
     const DabView* dabView_ = nullptr; // set while the solver thread places dabs (dabAt reads it)
     bool asyncStroke_ = false;         // this stroke's dabs go to the solver thread
     bool strokeFinishing_ = false;     // released: the solver places the last dabs, the UI carries on
+    int strokeClosingDabs_ = 0;        // dabs the last closing round placed (--ui-test stroke_closing_dabs)
+    int strokeEndLeftovers_ = 0;       // strokes of the solver thread that left normals to the main thread at their end (stroke_end_leftovers)
+    int strokeEndRepacks_ = 0;         // ... whose end left vertices for the next frame to pack (stroke_end_repacks)
     int strokeFinalizeCount_ = 0;      // finalize batches since the release (the bench's finalize_count: 1 expected)
     double strokeEndWorkMs_ = 0.0;     // the released stroke's end work (flush, upload packing, finishStrokeNow), not its dabs: the bench's release split
     bool predictiveStrokes() const;    // the preference (and its environment override)
@@ -3388,6 +3391,8 @@ private:
     bool openPartConfirm_ = false;
     // Split by face groups needs more than one group; counted only when the active mesh changes.
     uint64_t splitGroupsKey_ = ~uint64_t(0);
+    uint64_t splitGroupsKeyNow() const; // (the key of the active mesh's face groups as they are: PanelParts.cpp)
+    uint64_t groupsScanned_ = 0;        // face groups read to answer 'more than one group?' since the start (--ui-test groups_scanned)
     bool splitGroupsPossible_ = false;
     bool splitKeepOriginal_ = false; // Split Hidden / Masked / Unmasked copy instead of move (keep=true)
     // Primitive settings (core/PrimitiveKit.h): the sliders edit this copy of the active primitive's spec, taken again
@@ -4247,8 +4252,11 @@ public:
     struct SizeBounds {
         uint64_t key = ~uint64_t(0);
         AABB part, visible;
+        uint64_t visibleKey = ~uint64_t(0); // `visible` is of this key (worked out only once asked for)
     } sizeBounds_;
-    const SizeBounds& sizeBounds();
+    const SizeBounds& sizeBounds();       // its `part`; for `visible` ask visibleSizeBounds()
+    const AABB& visibleSizeBounds();
+    int sizeWalks_ = 0; // boxes measured for it so far (--ui-test size_walks)
     const CommandRegistry& commands() const { return commands_; }
     ImFont* helpTitleFont() const { return fontHelpTitle_ ? fontHelpTitle_ : ImGui::GetFont(); }
     ImFont* consoleFont() const { return fontConsole_ ? fontConsole_ : ImGui::GetFont(); }
@@ -4583,6 +4591,7 @@ private:
         BrushAlpha alpha;
         decltype(Document::brushVdm) vdm;
     };
+    struct PressTool; // (below, after the types it names)
     PressBrush brushNow() const;
     bool brushIs(const PressBrush& b) const;
     void useBrush(const PressBrush& b);
@@ -4609,7 +4618,10 @@ private:
             Symmetry symmetry;
         } drawn;
         std::shared_ptr<const PressBrush> brush = nullptr; // a Down's: the brush it was pressed with, for the whole press
+        std::shared_ptr<const PressTool> tool = nullptr;   // and what took the drags then
     };
+    PressTool toolNow() const;
+    void useTool(const PressTool& t); // the flags only, no side effects: for the length of a replayed press
     void applyDrawn(const HeldPointer::Drawn& d);
     std::optional<CanvasRect> replayCanvas_; // canvasRect() while a held press is replayed
     std::vector<HeldPointer> heldPointer_;
@@ -4914,11 +4926,11 @@ private:
     // Centre on origin button, a few seconds, once per Part (PanelParts.cpp).
     void drawSymmetryOriginHint();
     std::map<uint32_t, double> symmetryHintStart_; // Part id -> when its note first showed (session)
-    std::array<uint64_t, 3> symmetryBoundsKey_{~uint64_t(0), 0, 0}; // (undo revision, active Part, vertices) of symmetryOffPlane_
     bool symmetryOffPlane_ = false;
     void drawSymmetryLine(); // View > Show symmetry line (PanelParts.cpp): the mirror planes on the active Part
-    std::array<uint64_t, 3> symmetryLineKey_{~uint64_t(0), 0, 0}; // (undo revision, active Part, vertices) of symmetryLineBox_
-    AABB symmetryLineBox_;
+    const AABB& symmetryBounds();                                // the active Part's, for the two above (measured once per change)
+    std::array<uint64_t, 3> symmetryBoxKey_{~uint64_t(0), 0, 0}; // (undo revision, active Part, vertices) of symmetryBox_
+    AABB symmetryBox_;
     int symmetryLinesDrawn_ = 0; // planes drawn last frame (--ui-test symmetry_lines_drawn)
     // A short note over the 3D view for a key that found nothing to act on (C with nothing under the pointer): the status
     // bar's message is small and elided in a narrow bar, and was missed. It also goes to the status bar.
@@ -5317,6 +5329,19 @@ private:
         int custom = -1;
         bool paint = false;
     } strokeLatch_;
+    // The modes a press goes to instead of the brush (the Gizmo, Polygon, Edges...). Their buttons and keys don't wait
+    // behind a waiting press, so it takes these along: replayed in the mode switched on since, its stroke was lost.
+    struct PressTool {
+        GizmoMode gizmo;
+        bool polygon, edges, guides, tube, face;
+        LoopPick loop;
+        std::string insert;
+        StrokeLatchState latch;
+        bool same(const PressTool& o) const {
+            return gizmo == o.gizmo && polygon == o.polygon && edges == o.edges && guides == o.guides && tube == o.tube && face == o.face &&
+                   loop == o.loop && insert == o.insert && latch.latch == o.latch.latch;
+        }
+    };
     uint32_t strokePopupSwallowUp_ = 0; // mouse buttons whose press the popup took: their release is its too
     SDL_Keycode aloneSavedKey_ = SDLK_UNKNOWN; // keyDown_ while a waiting first key runs alone (Actions setAloneHook)
     SDL_Keycode keyDown_ = SDLK_UNKNOWN; // the key onKey is handling: a radial menu's key holds the pie open

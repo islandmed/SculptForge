@@ -60,9 +60,9 @@ infra_retry() { printf '%s\n' "completed failure" > "$GH_STATE/view"; rm -f "$GH
 [ "$(run "completed failure")" = failure ] || fail "a red rerun was not failure"
 # 6. the stage output says what the run did about T0 (ci.yml step t0): the notice of the Changes job, read from its annotations
 rm -f "$GH_STATE"/*; printf '%s\n' "completed success" > "$GH_STATE/view"
-printf '%s\n' 'reused T0 4711 for tree abc123: shards Linux x86_64 (1/2), Linux x86_64 (2/2) skipped (full green T0 of t0/release/0.17.0)' 'something else' > "$GH_STATE/annot"
+printf '%s\n' 'reused T0 4711 for tree abc123: shards Linux x86_64 (1/3), Linux x86_64 (2/3), Linux x86_64 (3/3) skipped (full green T0 of t0/release/0.17.0)' 'something else' > "$GH_STATE/annot"
 out=$(wait_ci staging 2>"$S/err"); [ "$out" = success ] || fail "the T0 note changed the verdict: '$out'"
-grep -q '^   T0: reused T0 4711 for tree abc123: shards Linux x86_64 (1/2), Linux x86_64 (2/2) skipped' "$S/err" || fail "no 'reused T0' line in the stage output: $(cat "$S/err")"
+grep -q '^   T0: reused T0 4711 for tree abc123: shards Linux x86_64 (1/3), Linux x86_64 (2/3), Linux x86_64 (3/3) skipped' "$S/err" || fail "no 'reused T0' line in the stage output: $(cat "$S/err")"
 rm -f "$GH_STATE"/*.n; printf '%s\n' 'no T0 reused for tree abc123: every job runs (no finished T0 run on a t0/ ref has this tree)' > "$GH_STATE/annot"
 out=$(wait_ci staging 2>"$S/err"); [ "$out" = success ] || fail "the T0 note changed the verdict: '$out'"
 grep -q '^   T0: no T0 reused for tree abc123: every job runs' "$S/err" || fail "no 'no T0 reused' line in the stage output: $(cat "$S/err")"

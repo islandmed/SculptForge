@@ -1,0 +1,42 @@
+# The size line in Tool (and File > Export size) measures the model once after a change, not every frame, and with one Part not
+# a second time for the scene: on 28M triangles it was two walks over every point, on one core, after every stroke.
+run ui_look look=classic layout=classic
+run open path=$SCRIPT_DIR/../data/print_part_50mm.stl
+wait_idle 30
+click "Tool##palette.tool"
+expect_text 50 x 12.5 x 20 mm
+wait 0.3
+remember size_walks w0
+wait 0.5
+expect_value size_walks == $w0
+
+# The File menu's line reads the same box.
+click "File##palette.file"
+expect_text Export size: 50 x 12.5 x 20 mm
+key escape
+expect_value size_walks == $w0
+
+# A stroke, its undo: one walk each.
+run new_sphere subdivisions=4
+wait_idle 30
+click "Tool##palette.tool"
+wait 0.3
+remember size_walks w1
+stroke 0.45 0.45 0.55 0.55
+wait_idle 30
+wait 0.3
+expect_value size_walks == $w1+1
+key ctrl+z
+wait_idle 30
+wait 0.3
+expect_value size_walks == $w1+2
+
+# A second Part: the scene is its own box then, measured only once File > Export size asks for it, and only once.
+run part_append type=sphere
+wait_idle 30
+wait 0.3
+expect_value size_walks == $w1+3
+click "File##palette.file"
+expect_text Export size
+wait 0.3
+expect_value size_walks == $w1+4

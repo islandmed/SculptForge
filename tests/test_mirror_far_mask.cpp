@@ -351,7 +351,7 @@ TEST(mirror_mask_on_a_wall_the_brush_leaves_out) {
     }
 }
 
-// Clay's hand-over leaves out its start weights: it stays as it was in every case, until its copies keep them.
+// Clay's hand-over leaves out its start weights: it stays as it was in every case.
 TEST(mirror_far_mask_clay_as_before) {
     const Head head(100'000, true);
     for (const Held held : {Held::Nothing, Held::ZeroMask, Held::PointBehind, Held::FaceBehind, Held::BandUnder, Held::FaceUnder, Held::FaceAtTheRim, Held::PointPastTheRim, Held::PieceInside})
