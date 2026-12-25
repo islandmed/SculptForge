@@ -13,6 +13,7 @@
 #include "render/Camera.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>

@@ -110,6 +110,7 @@ ui_split_view*              render
 ui_view_*                   render
 ui_viewport_cursor          render
 ui_backface_culling         render
+ui_backface_culling_waits   sculpt
 ui_background*              render
 ui_floor_grid               render
 ui_flat_shading             render
