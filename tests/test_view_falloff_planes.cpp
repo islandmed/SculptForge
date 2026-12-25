@@ -356,7 +356,10 @@ TEST(non_finite_invariant_layer_weight_zero_in_a_stroke_drops_the_dab) {
         CHECK(d.mesh.layers[size_t(layer)].delta == offsets);
         d.mesh.setLayerWeight(layer, 1.0f);
         d.bvh.refitAll(d.mesh);
-        CHECK(d.mesh.positions == one);
+        // (base + offset made anew: the last bit may round otherwise than the dab's own sum)
+        bool same = true;
+        for (size_t v = 0; v < one.size(); ++v) same = same && glm::length(d.mesh.positions[v] - one[v]) < 1e-6f;
+        CHECK(same);
         d.undo.push(d.sculptor.endStroke());
         CHECK(d.undo.undo(d.mesh, d.bvh));
         CHECK(d.mesh.positions == start);
