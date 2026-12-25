@@ -22,6 +22,8 @@ struct ReliefOptions {
 };
 Mesh makeImageRelief(const Image& image, const ReliefOptions& options);
 
+// (said when projectImage has nowhere to write: Mesh::layerTakesOffsets)
+inline constexpr const char* kProjectLayerOff = "Active layer weight is 0 - raise it to project into the layer";
 struct ProjectOptions {
     float depth = 0.05f;   // world-space displacement at full brightness
     bool invert = false;

@@ -388,6 +388,10 @@ private:
     void processPendingFiles();
 
     void setLayerWeight(int index, float weight);
+    // Asked by every control that changes the model without a command (a layer's weight, a face shape, a take, a curve's thickness): a stroke still
+    // being drawn or placed divides by the layer's weight and finds its points where they were. By hand: the stroke ends first, as before a command
+    // (then nothing waits any more, so a slider only waits once). Playback: false until the stroke is done, and holds its frame.
+    bool modelMayChange(bool byHand);
     void animateLayers(float dt);
     void generateLods();
     void clearLods();

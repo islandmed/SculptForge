@@ -523,7 +523,8 @@ public:
     // starts on the body. 0: never fused, also where a dab reaches more than the estimate (a thin part with both sides in reach, a denser
     // area). Either way nothing changes over in the middle of a stroke. -1: the last dab placed alone decides (its region, scaled to the radius).
     int fuseStroke = -1;
-    // This stroke's dabs dropped because a brush computed a non-finite offset (displaceAll; gh#229); the app logs it.
+    // This stroke's dabs dropped because a brush computed a non-finite offset (displaceAll; gh#229), or because the active layer's weight had gone
+    // to about 0 since the stroke began (layerTakesOffsets); the app logs it.
     size_t nonFiniteDabs = 0;
     // (Tests) Off: Layer's two mirrored copies one after the other, as before (finishLayer).
     bool layerTogether = true;

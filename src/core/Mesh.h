@@ -284,6 +284,8 @@ public:
     // The array a stroke on `layer` writes to (-1 = base), and the weight its offsets are scaled by.
     std::vector<glm::vec3>& layerTarget(int layer);
     float layerTargetWeight(int layer) const;
+    // Whether an offset can be written into that layer: it is divided by the weight, so at about 0 it would be endless.
+    bool layerTakesOffsets(int layer) const;
     // Recomputes positions of `verts` from base + layers.
     void evaluate(std::span<const uint32_t> verts);
     void evaluateAll();

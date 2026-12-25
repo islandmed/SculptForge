@@ -1,0 +1,59 @@
+# cold
+# Play on a layer (it begins at weight 0) while the released stroke still lays its last dabs into it, then Stop (back to 1).
+# (Slowed stroke thread: SF_BACKGROUND_DABS=1, SF_DAB_DELAY_MS, SF_STROKE_BACKLOG=0. 1 %: the same stroke laid in other batches differs by up to 0.4 %.)
+run new_sphere subdivisions=6
+interactive_strokes on
+expect_value background_dabs == 1
+camera 0 0
+key f
+wait_idle 30
+click "Layers##tool.layers"
+type "Layers/##newlayer" Bump
+click "Layers/+ Add"
+expect_value layers == 1
+wait_idle 30
+snapshot
+
+# The stroke with waiting: `snapshot` keeps it, so that `moved` counts from here on how far each point lies from it.
+stroke 0.35 0.40 0.62 0.60 0.5
+wait_idle 30
+wait_value stroke_draining == 0 60
+wait_real 1
+wait 0.3
+wait_idle 30
+expect_value moved > 20
+remember moved_max height
+remember moved_sum height_sum
+snapshot
+key ctrl+z
+wait_idle 30
+wait_value stroke_draining == 0 60
+wait_real 1
+wait 0.3
+wait_idle 30
+
+stroke 0.35 0.40 0.62 0.60 0.5 hold
+wait 0.2
+expect_value stroke_async == 1
+release
+expect_value stroke_draining == 1
+click "Layers/Play"
+wait_idle 30
+wait_value stroke_draining == 0 60
+wait_real 1
+wait 0.3
+wait_idle 30
+click "Layers/Stop"
+wait 0.2
+expect_value face_Bump == 1
+remember moved_max off
+remember moved_sum off_sum
+expect_value moved_max < $height*0.01
+expect_value moved_sum < $height_sum*0.01
+run save_project path=layer_play_ends_stroke.sfproj
+run open path=layer_play_ends_stroke.sfproj
+wait_idle 30
+remember moved_max reopened
+remember moved_sum reopened_sum
+expect_value moved_max < $height*0.01
+expect_value moved_sum < $height_sum*0.01
