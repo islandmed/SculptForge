@@ -298,7 +298,7 @@ void microNoise(Mesh& m, float amplitude, float frequency, uint32_t seed = 1);
 
 // Ray against the micro surface: the base triangle hit (BVH) and its neighbourhood within the displacement range,
 // at full micro resolution. hit.triangle is the base triangle; hit.position / normal are on the micro surface.
-bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit);
+bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit, bool frontOnly = false);
 // After the base moved under a micro level (brushes on the base: Sculptor::microBaseDab, Move): its bulge bound
 // raised to what the base's triangles now need.
 void microRaiseBulge(Mesh& m);
@@ -310,8 +310,9 @@ void microQueryTriangles(const Mesh& m, const BVH& bvh, const glm::vec3& center,
 bool microMaskNear(const Mesh& m, const BVH& bvh, const glm::vec3& center, float radius);
 // ... and those whose displaced surface the ray may cross.
 void microRayTriangles(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const glm::vec3& dir, std::vector<uint32_t>& out);
-// bvh.raycast, or microRaycast on a mesh with a micro level: what brushes and the cursor pick.
-bool surfaceRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit);
+// bvh.raycast, or microRaycast on a mesh with a micro level: what brushes and the cursor pick. frontOnly (Backface culling, #68): the first face that looks at the
+// eye, on a micro level by the micro faces themselves.
+bool surfaceRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit, bool frontOnly = false);
 
 // --- Shading for the renderer: per grid point an octahedral normal (2 x 8 bits), curvature (8 bits,
 // sign(c) sqrt|c| like the mesh shader's) and mask (8 bits), packed little-endian in a uint32. ---
