@@ -2675,14 +2675,14 @@ bool App::pick(float x, float y, RayHit& hit) const {
     if (!doc_.activePartInfo().visible) return false; // you can't sculpt what you can't see
     glm::vec3 origin, dir;
     partRay(x, y, origin, dir);
-    return frontRaycast(origin, dir, hit);
+    return frontRaycast(origin, dir, renderSettings_.backfaceCulling, hit);
 }
 
 // The surface under a ray as drawn: with Backface culling on (#68) a back face isn't drawn, so the ray goes on
 // through it to the next face it meets (a brush through the opening of an open mesh works on the far side).
-bool App::frontRaycast(const glm::vec3& origin, const glm::vec3& dir, RayHit& hit) const {
+bool App::frontRaycast(const glm::vec3& origin, const glm::vec3& dir, bool culling, RayHit& hit) const {
     const auto cast = [&](const glm::vec3& o, const glm::vec3& d, RayHit& h) { return surfaceRaycast(doc_.mesh, doc_.bvh, o, d, h); }; // (the micro surface on a micro level)
-    return castFront(cast, origin, dir, renderSettings_.backfaceCulling, hit);
+    return castFront(cast, origin, dir, culling, hit);
 }
 
 // The crosshair (#73): over the 3D view, where a click sculpts, paints or masks, while a stroke runs (it may
@@ -4110,7 +4110,7 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
     DabPickFrom from;
     from.camera = cam, from.canvas = glm::vec4(canvas.x, canvas.y, canvas.w, canvas.h);
     from.x = x, from.y = y, from.radiusPx = st.radiusPx, from.worldRadius = st.worldRadius, from.scale = dabRadiusScale_;
-    from.culling = renderSettings_.backfaceCulling;
+    from.culling = st.backfaceCulling;
     DabPick picked;
     if (!pickDabAt(from, [&](float cx, float cy, RayHit& h) { return dabView_ ? pickWith(*dabView_, cx, cy, h) : pick(cx, cy, h); }, &pickSmoother_, picked)) {
         if (hitProbe) hitProbe->back() = 0;

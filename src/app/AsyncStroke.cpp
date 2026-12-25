@@ -723,6 +723,7 @@ App::DabSettings App::dabSettings() const {
     st.contactFacing = uiPrefs_.contactFacing;
     st.visibleOnly = uiPrefs_.visibleOnly;
     st.facingAngle = uiPrefs_.facingAngle;
+    st.backfaceCulling = renderSettings_.backfaceCulling;
     st.autoMask = autoMask_;
     st.mask = strokeMask_;
     st.faceGroup = strokeFaceGroup_;
@@ -747,7 +748,7 @@ bool App::pickWith(const DabView& view, float x, float y, RayHit& hit) const {
     if (!view.settings.visible) return false;
     glm::vec3 origin, dir;
     view.camera.screenRay(x - view.canvas.x, y - view.canvas.y, view.canvas.w, view.canvas.h, origin, dir);
-    return frontRaycast(origin, dir, hit);
+    return frontRaycast(origin, dir, view.settings.backfaceCulling, hit); // (as it was when the dab was queued)
 }
 
 double App::pointerEventSeconds() const {

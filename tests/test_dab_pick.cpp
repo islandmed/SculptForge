@@ -93,7 +93,8 @@ Camera cameraOn(bool ortho) {
 }
 
 struct Seen {
-    size_t dabs = 0, met = 0, ring = 0, none = 0, steppedPast = 0;
+    size_t dabs = 0, met = 0, ring = 0, none = 0, turnedAway = 0; // (turnedAway: the first face under the pen looks away, whatever the setting)
+    std::vector<glm::vec3> places; // (one for each dab; 0 without one)
 };
 
 // A stroke of 60 dabs from the middle of the view out over the edge and beyond, both ways, each with a filter of its own over the whole stroke.
@@ -112,13 +113,21 @@ Seen strokeBothWays(const Document& doc, Asked q, const char* name) {
         const bool ha = oldDab(doc, q, was, a), hb = pickDabAgain(q.from, surface, &is, b);
         other += ha != hb || (ha && !sameBits(a, b));
         ++s.dabs, s.met += hb, s.none += !hb;
+        s.places.push_back(hb ? b.center : glm::vec3(0.0f));
+        if (ha && i == 0) { // (the comparison sees one bit)
+            DabParams bit = a;
+            bit.center.x = std::nextafter(bit.center.x, 10.0f);
+            CHECK(!sameBits(a, bit));
+            bit = a, bit.radius = std::nextafter(bit.radius, 10.0f);
+            CHECK(!sameBits(a, bit));
+        }
         glm::vec3 origin, dir;
         q.from.camera.screenRay(q.from.x - q.from.canvas.x, q.from.y - q.from.canvas.y, q.from.canvas.z, q.from.canvas.w, origin, dir);
         RayHit straight, first;
         s.ring += hb && !castFront(surface, origin, dir, q.from.culling, straight);
-        s.steppedPast += q.from.culling && surface(origin, dir, first) && glm::dot(first.normal, dir) > 0.0f;
+        s.turnedAway += surface(origin, dir, first) && glm::dot(first.normal, dir) > 0.0f;
     }
-    std::printf("  %-34s %zu dabs: %zu on the surface, %zu of them from a ring, %zu beside it, %zu looked through a face; %zu other than before\n", name, s.dabs, s.met, s.ring, s.none, s.steppedPast, other);
+    std::printf("  %-34s %zu dabs: %zu on the surface, %zu of them from a ring, %zu beside it, %zu first meet a face turned away; %zu other than before\n", name, s.dabs, s.met, s.ring, s.none, s.turnedAway, other);
     CHECK(other == 0);
     CHECK(s.met > 0 && s.ring > 0 && s.none > 0); // (the stroke runs over the edge and off it, or it shows nothing)
     return s;
@@ -141,7 +150,7 @@ Mesh openBall() {
         if (glm::dot(m.positions[t.x], toEye) < 0.8f) kept.push_back(t);
     for (glm::uvec3& t : kept) std::swap(t.y, t.z);
     m.triangles = std::move(kept);
-    m.computeNormals();
+    m.recomputeAllNormals();
     return m;
 }
 
@@ -173,7 +182,11 @@ TEST(dab_pick_looks_through_faces_as_before) {
         const Seen off = strokeBothWays(open, q, ortho ? "parallel, culling off" : "perspective, culling off");
         q.from.culling = true;
         const Seen on = strokeBothWays(open, q, ortho ? "parallel, culling on" : "perspective, culling on");
-        CHECK(off.steppedPast == 0 && on.steppedPast > 0);
+        CHECK(off.turnedAway > 0 && on.turnedAway > 0);
+        size_t apart = 0;
+        for (size_t i = 0; i < off.places.size(); ++i) apart += !sameBits(off.places[i], on.places[i]);
+        std::printf("  the setting moves %zu of %zu dabs\n", apart, off.places.size());
+        CHECK(apart > 0);
     }
 }
 
