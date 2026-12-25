@@ -1,0 +1,35 @@
+# An alpha list always opens with every alpha in it: the last search is not kept, so it can't hide the list the next time
+# (it did: the box kept its text while the app ran, and a search with no match left an empty list however often it was
+# closed and opened; on a touch screen, where opening doesn't put the keyboard in the box, typing didn't replace it).
+# Both ways in: the palette bar's Alpha list and the Alpha picker.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+
+click "Alpha##palette.alpha"
+wait 0.2
+type "##alphafilter" scales
+expect_not "Square##alpha0"
+click "Dragon Scales##alpha0"
+wait_idle 60
+click "Alpha##palette.alpha"
+wait 0.2
+expect "Square##alpha0"
+expect_text Basics
+shot dropdown
+click "Alpha##palette.alpha"
+wait 0.2
+
+run ui_look look=classic layout=sculptforge
+click "##tile.alpha"
+wait_idle 60
+type "##alphafilter" qzj
+expect_text No alpha matches
+expect_not "Square##alpha0"
+click_at 0.82 0.5
+wait_idle 60
+expect_value picker_open == 0
+click "##tile.alpha"
+wait_idle 60
+expect "Square##alpha0"
+expect_text Basics
+shot picker
