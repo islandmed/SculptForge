@@ -220,13 +220,34 @@ void Timeline::undoPushed(UndoRecord& pushed, std::deque<UndoRecord>& discardedR
 void Timeline::captureFrom(Node& n, const UndoRecord& r, Mesh& mesh) {
     n.captured = true;
     const auto& idx = r.positions.indices;
-    uint32_t maxIndex = 0;
-    for (uint32_t v : idx) maxIndex = std::max(maxIndex, v);
-    if (idx.empty() || maxIndex >= mesh.vertexCount()) return;
-    glm::vec3 lo(1e30f), hi(-1e30f); // bounds of the stroke after it
-    for (uint32_t v : idx) {
-        lo = glm::min(lo, mesh.positions[v]);
-        hi = glm::max(hi, mesh.positions[v]);
+    if (idx.empty()) return;
+    // The bounds of the stroke after it, and whether every index is a vertex: one pass, a box per fixed block, joined in block order (the
+    // same to the bit as point after point). This runs in the frame after every stroke, over all it moved.
+    struct Part {
+        glm::vec3 lo{1e30f}, hi{-1e30f};
+        bool inside = true;
+    };
+    constexpr size_t kBlock = size_t(1) << 14;
+    std::vector<Part> parts((idx.size() + kBlock - 1) / kBlock);
+    const size_t vertices = mesh.vertexCount();
+    poolFor(idx.size(), [&](size_t b, size_t e) {
+        Part part;
+        for (size_t i = b; i < e; ++i) {
+            if (idx[i] >= vertices) {
+                part.inside = false;
+                break;
+            }
+            const glm::vec3& p = mesh.positions[idx[i]];
+            part.lo = glm::min(part.lo, p);
+            part.hi = glm::max(part.hi, p);
+        }
+        parts[b / kBlock] = part;
+    }, kBlock);
+    glm::vec3 lo(1e30f), hi(-1e30f);
+    for (const Part& part : parts) {
+        if (!part.inside) return;
+        lo = glm::min(lo, part.lo);
+        hi = glm::max(hi, part.hi);
     }
     n.center = (lo + hi) * 0.5f;
     n.radius = glm::length(hi - lo) * 0.5f;
