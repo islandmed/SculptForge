@@ -225,7 +225,7 @@ void UndoStack::apply(UndoRecord& r, Mesh& mesh, BVH& bvh) {
         for (size_t i = 0; i < r.layerOffsets.size() && i < mesh.layers.size(); ++i)
             r.layerOffsets[i].swapWithUnique(mesh.layers[i].delta);
         mesh.evaluate(r.positions.indices);
-        mesh.updateNormals(r.positions.indices);
+        mesh.updateNormalsForUpload(r.positions.indices);
         // Refits only grow boxes: after moving much of the mesh (a transform), tighten the whole tree instead.
         if (r.positions.indices.size() * 4 > mesh.vertexCount()) bvh.refitAll(mesh);
         else bvh.refit(mesh, r.positions.indices);

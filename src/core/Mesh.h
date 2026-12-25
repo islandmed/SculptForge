@@ -369,6 +369,15 @@ public:
     // by vertex), also each of those vertices' curvatureAt, from the same triangles (a brush stroke hands it to
     // the renderer, which then needn't walk the rings again).
     void updateNormals(std::span<const uint32_t> verts, float* curvature = nullptr);
+    // The same for a step that moves many points at once with nothing else waiting to go up (an undo): the pass also keeps
+    // each updated vertex's curvatureAt for the next upload, which then needn't walk the rings once per copy.
+    void updateNormalsForUpload(std::span<const uint32_t> verts);
+    static constexpr size_t kReadyCurvatureMin = 1 << 14; // moved points from which it is kept (an array of all vertices)
+    // Those values, by vertex, valid at every dirty vertex and only there; null when there are none. Any later mark drops them.
+    const float* dirtyCurvature() const { return readyCurvatureCount_ == positions.size() ? readyCurvature_.get() : nullptr; }
+    void dropDirtyCurvature() {
+        if (readyCurvature_) readyCurvature_.reset();
+    }
     // The same, given the vertices whose normals may have changed (any superset: the others come out the
     // same): fill(begin, end, set) adds those of jobs [begin, end) of `count` with set.insertLocal(). A brush
     // gives the corners of the BVH leaves its query listed, which is cheaper than every moved vertex's ring.
@@ -428,6 +437,7 @@ public:
     // means per-triangle state (hidden, face groups) needs re-uploading.
     // Within the range each changed vertex has a bit in dirtyBits, and each block of kDirtyBlock vertices with
     // any a mark in dirtyBlocks, so uploads find a dab's vertices without scanning the mesh (core/UploadOrder.h).
+    // Whoever sets these by hand calls growDirtyBlocks() first (it drops dirtyCurvature()).
     uint32_t dirtyBegin = std::numeric_limits<uint32_t>::max();
     uint32_t dirtyEnd = 0;
     bool topologyDirty = true;
@@ -454,6 +464,7 @@ public:
         dirtyBlocks[b] = 1;
         dirtyBits[v >> 6] |= uint64_t(1) << (v & 63);
         maskOnlyDirty = false;
+        dropDirtyCurvature();
     }
     // Vertex v's mask changed, nothing else of it.
     void markMaskDirty(uint32_t v) {
@@ -496,6 +507,9 @@ private:
     std::vector<uint32_t> adjEnds_, adjCaps_, vtEnds_, vtCaps_;
     static void setList(std::vector<uint32_t>& offsets, std::vector<uint32_t>& ends, std::vector<uint32_t>& caps,
                         std::vector<uint32_t>& list, uint32_t v, std::span<const uint32_t> values);
+
+    std::shared_ptr<float[]> readyCurvature_; // updateNormalsForUpload (never written once set: copies may share it)
+    size_t readyCurvatureCount_ = 0;
 
     // updateNormals: the vertices to update, as a set and as a list.
     IndexBits normalBits_;

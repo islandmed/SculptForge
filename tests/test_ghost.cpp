@@ -5,13 +5,18 @@
 // normals pass hands the renderer (Mesh::curvatureAt), and the pen prediction (core/PenPredictor.h).
 #include "TestHarness.h"
 
+#include "core/BVH.h"
 #include "core/PenPredictor.h"
 #include "core/Primitives.h"
 #include "core/Sculpt.h"
+#include "core/Undo.h"
+#include "render/Clusters.h"
 #include "render/Ghost.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <functional>
 #include <random>
 #include <vector>
 
@@ -258,6 +263,73 @@ TEST(curvature_from_triangles_matches_the_ring_average) {
     }
     CHECK(written >= moved.size());
     CHECK(off < 1e-5f);
+}
+
+TEST(undo_hands_the_upload_its_cavity_terms) {
+    // An undo that moves much of a mesh keeps the cavity terms its normals pass worked out, for the upload that follows: at
+    // every dirty vertex, the ones curvatureAt gives, to the bits of a packed vertex. Any other mark drops them.
+    Mesh m = makeIcosphere(6);
+    BVH bvh;
+    bvh.build(m);
+    UndoStack undo;
+    const auto step = [&](size_t count, float by) {
+        UndoRecord r;
+        for (uint32_t v = 0; v < count; ++v) {
+            r.positions.indices.push_back(v);
+            r.positions.values.push_back(m.positions[v]);
+            m.positions[v] *= 1.0f + by * std::sin(float(v) * 1.7f);
+        }
+        m.updateNormals(r.positions.indices);
+        undo.push(std::move(r));
+        m.clearDirty();
+    };
+    const auto ready = [&] {
+        const float* c = m.dirtyCurvature();
+        if (!c) return false;
+        AABB box;
+        for (const glm::vec3& p : m.positions) box.expand(p);
+        const PositionGrid grid = PositionGrid::around(box);
+        size_t dirty = 0, differ = 0;
+        for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+            if (!m.vertexDirty(v)) continue;
+            PackedVertex a{}, b{};
+            packVertex(grid, m.positions[v], m.normals[v], c[v], a);
+            packVertex(grid, m.positions[v], m.normals[v], m.curvatureAt(v), b);
+            ++dirty, differ += a.normal != b.normal;
+        }
+        std::printf("  %zu dirty vertices, %zu pack differently\n", dirty, differ);
+        return dirty >= Mesh::kReadyCurvatureMin && differ == 0;
+    };
+    step(Mesh::kReadyCurvatureMin + 5000, 0.05f);
+    CHECK(m.dirtyCurvature() == nullptr);
+    CHECK(undo.undo(m, bvh));
+    CHECK(ready());
+    m.clearDirty(); // (uploaded)
+    CHECK(m.dirtyCurvature() == nullptr);
+    CHECK(undo.redo(m, bvh));
+    CHECK(ready());
+    // A second step before the upload: the first one's vertices would have no value, so none are kept.
+    CHECK(undo.undo(m, bvh));
+    CHECK(m.dirtyCurvature() == nullptr);
+    m.clearDirty();
+    // Each way of marking a vertex drops them.
+    const std::vector<uint32_t> one{7u};
+    const std::function<void()> marks[] = {[&] { m.markDirty(7); }, [&] { m.markMaskDirty(7); }, [&] { m.markDirtyRange(3, 9); },
+                                           [&] { m.markAllDirty(); }, [&] { m.updateNormals(one); }, [&] { m.rebuildTopology(); },
+                                           [&] { m.growDirtyBlocks(1); }};
+    bool back = true;
+    for (const auto& mark : marks) {
+        CHECK(back ? undo.redo(m, bvh) : undo.undo(m, bvh));
+        back = !back;
+        CHECK(m.dirtyCurvature() != nullptr);
+        mark();
+        CHECK(m.dirtyCurvature() == nullptr);
+        m.clearDirty();
+    }
+    // A small step doesn't.
+    step(100, 0.05f);
+    CHECK(undo.undo(m, bvh));
+    CHECK(m.dirtyCurvature() == nullptr);
 }
 
 TEST(pen_predictor_extrapolates_steady_motion) {
