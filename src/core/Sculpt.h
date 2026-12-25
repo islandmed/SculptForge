@@ -250,6 +250,8 @@ bool dabKeepsVisibleOnly(const DabParams& p);
 // keepVisibleSurface's test for one vertex `v` (unit `toward` = from it to the camera): false when it faces well away or a
 // triangle covers it. `radius` sets the hair it lifts the ray by. Mesh normals must be current. Also the Mask shapes' (core/Masking.h).
 bool visibleAlong(const Mesh& mesh, const BVH& bvh, uint32_t v, const glm::vec3& toward, float radius);
+// The mesh's connected pieces: `id` gets each vertex's, numbered from 0 by their first vertex (~0u: no triangle uses it). Returns how many.
+uint32_t connectedShells(const Mesh& mesh, std::vector<uint32_t>& id);
 // Covered front (Sculpt.cpp dropCoveredFront; `shell`: each vertex's shell, Sculptor::shellsOf, when the mesh has several: then a covered
 // vertex is dropped when the triangle in its way is of another shell, whatever the region's size; none: the region's pieces answer): drops from `verts` every vertex that faces the camera but lies under ANOTHER shell of the
 // model (the inside of one sphere under the sphere crossing it), found by a ray towards the camera and the region's own pieces (a fold of
@@ -358,10 +360,18 @@ inline constexpr float kKeepCurvature = std::numeric_limits<float>::quiet_NaN();
 
 struct SculptTimings {
     double kernelMs = 0.0, normalsMs = 0.0, bvhMs = 0.0;
+    // Parts of kernelMs for a dab of the round brushes (Sculptor::dabSingle): finding the vertices, the filters on them (front faces,
+    // covered, facing), the area plane (and the mask scan), each vertex's offset (and carried normal), moving them (undo entries).
+    double queryMs = 0.0, filterMs = 0.0, planeMs = 0.0, offsetMs = 0.0, applyMs = 0.0;
     double remeshMs = 0.0; // dynamic topology (core/Dyntopo.h)
     double clothBuildMs = 0.0, clothSolveMs = 0.0; // Cloth brush: region (re)builds, the simulation (part of kernelMs)
     uint64_t dabs = 0, vertices = 0;
 };
+// The vertices a dab of this radius would reach on unbroken surface of a mesh with `vertices` vertices over `area`: what a brush is taken for
+// before its first dab, wherever the stroke starts (at an edge the first dab itself reaches few). With pen pressure on the size: the full radius.
+inline double dabCoverage(size_t vertices, double area, float radius) {
+    return area > 0.0 ? double(vertices) / area * 3.14159265358979323846 * double(radius) * double(radius) : 0.0;
+}
 // Milliseconds since `t`, which moves on to now (for SculptTimings).
 inline double lapMs(std::chrono::steady_clock::time_point& t) {
     const auto now = std::chrono::steady_clock::now();
@@ -499,8 +509,7 @@ public:
     // it before endStroke). Not with dynamic topology.
     bool draftStrokes = false;
     // Scale-adaptive dabs (Preferences > Performance > Fast Big Brushes (Experimental), off by default): a dab whose region holds
-    // more than kAdaptiveMinVertices vertices takes its area plane from an even sample of about kAreaSamples of
-    // them (an average, so the sample gives it to within a fraction of a percent) and updates the normals of
+    // more than kAdaptiveMinVertices vertices updates the normals of
     // what it moved from the derivative of its own displacement (the brush's offset at two points a hair away
     // along the surface: no neighbour rings are read), so the cost per vertex is the brush itself, the move and
     // its undo entry. Every vertex still moves by the exact brush. The exact normals and cavity terms follow
@@ -508,12 +517,33 @@ public:
     // endStroke). Brushes whose offset depends on more than the vertex's place (Smooth, Layer, Morph) and the
     // remesher always take the exact path, and so do regions below the threshold (small brushes are unchanged).
     bool adaptiveDabs = false;
+    // With adaptiveDabs, for one stroke (set after beginStroke; endStroke puts it back to -1): the caller has decided once, from the Part and the
+    // brush (dabCoverage), whether this stroke is a big brush's, and the answer holds to the stroke's end. 1: its batches are fused whatever the
+    // last dab placed alone reached, so a stroke that starts at an edge, with few vertices under its first dab, is worked through as one that
+    // starts on the body. 0: never fused, also where a dab reaches more than the estimate (a thin part with both sides in reach, a denser
+    // area). Either way nothing changes over in the middle of a stroke. -1: the last dab placed alone decides (its region, scaled to the radius).
+    int fuseStroke = -1;
     // This stroke's dabs dropped because a brush computed a non-finite offset (displaceAll; gh#229); the app logs it.
     size_t nonFiniteDabs = 0;
-    // The same adaptive path (sampled plane, normals from the brush's own derivative, exact ones behind the brush and
+    // (Tests) Off: Layer's two mirrored copies one after the other, as before (finishLayer).
+    bool layerTogether = true;
+    // (Tests: false lays them together in every dab, also where they cannot meet. The result is the same; it only costs more.)
+    bool layerAsksOverlap = true;
+    // The same adaptive path (normals from the brush's own derivative, exact ones behind the brush and
     // at the end) without fused batches: on by default (perf plan item 2: the normals were half of a big brush's
     // time). Fused batches stay with adaptiveDabs (Fast Big Brushes, Experimental).
     bool analyticNormals = true;
+    // The plane brushes' big dabs take four vertices at once (PlaneKernel::offsetAndNormal4), each with the bits of the loop that
+    // takes them one by one. Off: one by one (tests compare the two; on by default where kWideByDefault says).
+#if (defined(__GNUC__) || defined(__clang__)) && (defined(__SSE2__) || defined(__aarch64__))
+    // ARM too: the test that compares the two loops' bits is green on the ARM builds (the core's float rules stop the
+    // compilers fusing multiply-adds there, for everything that compiles these headers).
+    static constexpr bool kWideByDefault = true;
+#else // other machines have no four-at-once loop
+    static constexpr bool kWideByDefault = false;
+#endif
+    bool wideKernel = kWideByDefault;
+    size_t wideVertices = 0; // (how many vertices this sculptor's dabs took four at once: tests see that the loop ran)
     // (Tests) Each dab's centre as its fused group took it: {as picked, after the group's earlier dabs moved it}, in dab order.
     std::vector<std::pair<glm::vec3, glm::vec3>>* groupCentres = nullptr;
     // A recipe's Drag (Palette Knife) carries the shape and leaves the vertices spread as they were (slideBack, #198). Off: the
@@ -524,7 +554,7 @@ public:
     size_t dragSlideFallbacks = 0;
     static constexpr float kStartDeep = 0.6f; // (Clay's start-position weights: the height below the plane, in radii, where they begin)
     static constexpr size_t kAdaptiveMinVertices = 150'000;
-    static constexpr size_t kAreaSamples = 65'536;
+    static constexpr size_t kAreaSamples = 65'536; // (a fused batch's plane: SculptBatch.cpp; a single dab's takes every vertex)
     // Whether adaptive dabs moved leaves whose exact normals are still to come, and catching up with up to
     // `maxLeaves` of them (in leaf order). The app calls it when no dabs are waiting (the pen rests or slows).
     bool normalsPending() const { return lazyCount_ > 0; }
@@ -533,7 +563,7 @@ public:
     // has left (the oldest first), so lifting the pen only waits for the last stretch of the stroke.
     void catchUpBehind(Mesh& mesh, const BVH& bvh, double share);
     // The last dab was big enough for a fused batch (the app then hands the solver every dab waiting at once).
-    bool fusesBatches() const { return adaptiveDabs && lastFusable_ && lastRegion_ >= kAdaptiveMinVertices; }
+    bool fusesBatches() const { return adaptiveDabs && lastFusable_ && (fuseStroke >= 0 ? fuseStroke == 1 : lastRegion_ >= kAdaptiveMinVertices); }
     // Fused batches (SculptBatch.cpp): between beginBatch and endBatch, the dabs of a big brush (adaptive, one of
     // the plane brushes core/SculptKernel.h lists, no alpha, mask or falloff options) wait and are then placed
     // in one pass over the vertices they reach: each vertex goes through the dabs in order, moved by exactly
@@ -947,6 +977,25 @@ private:
     std::vector<uint32_t> layerStamp_;
     std::vector<float> layerDone_;
     std::vector<glm::vec3> layerDir_;
+    // Layer with one mirror plane: both copies of a dab ask for their heights first, then each vertex moves once, to the greater one, along each copy's
+    // own first direction there (layerDir_ the first copy's, layerDir2_ the second's; 0: not reached yet), mixed by their heights (finishLayer).
+    // One after the other, the side of the copy that came first kept that copy's direction right across the middle, and where its reach ended the
+    // other's began: teeth and a stepped line on one half of the stroke only.
+    std::vector<glm::vec3> layerDir2_;
+    struct LayerCopy {
+        int copy = 0; // (0: the pen's own, 1: its mirror image. One that reaches nothing has no entry)
+        std::vector<uint32_t> verts;
+        std::vector<float> height;   // (where the copies may meet; signed: what this dab asks for)
+        std::vector<glm::vec3> move; // (where they cannot: worked out already)
+        glm::vec3 dir{0.0f};
+    };
+    LayerCopy layerCopies_[2]; // (this dab's, layerUsed_ of them; the lists keep their memory from dab to dab)
+    size_t layerUsed_ = 0;
+    bool layerWaits_ = false;
+    bool layerInTurn_ = false; // (the stroke began with Dynamic on: the copies stay one after the other, as they were; decided once a stroke)
+    bool layerPair_ = false; // (one mirror plane: each copy keeps its own direction, whether they meet or not)
+    std::vector<uint32_t> layerLeaves_, layerSlot_; // (layerSlot_: by mesh vertex, its place in the second copy's list; ~0u between dabs)
+    void finishLayer(Mesh& mesh, BVH& bvh);
     uint32_t layerEpoch_ = 0;
     uint64_t layerSeenStroke_ = 0;
     float layerHeight_ = 0.0f;

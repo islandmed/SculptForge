@@ -109,8 +109,10 @@ void App::registerPolygonUiActions() {
            "edge loop keeps every edge).");
     add("polygon.loop", "Loop", nullptr,
         [this] {
-            for (uint32_t e : doc_.polySelection.edgeList(doc_.mesh))
-                runCommand("poly_select", {{"op", std::string("loop")}, {"index", double(e)}, {"add", true}});
+            polySelStep([this] {
+                for (uint32_t e : doc_.polySelection.edgeList(doc_.mesh))
+                    runCommand("poly_select", {{"op", std::string("loop")}, {"index", double(e)}, {"add", true}});
+            });
             status_ = "Edge loops: " + polySelectionText(doc_.polySelection, doc_.mesh);
         },
         "Extend each selected edge to its edge loop: across the quads, on through every vertex with four edges, until it "
@@ -118,8 +120,10 @@ void App::registerPolygonUiActions() {
         "poly_select", [this] { return polyMode_ && doc_.polySelection.element == PolyElement::Edges && !doc_.polySelection.empty(); });
     add("polygon.ring", "Ring", nullptr,
         [this] {
-            for (uint32_t e : doc_.polySelection.edgeList(doc_.mesh))
-                runCommand("poly_select", {{"op", std::string("ring")}, {"index", double(e)}, {"add", true}});
+            polySelStep([this] {
+                for (uint32_t e : doc_.polySelection.edgeList(doc_.mesh))
+                    runCommand("poly_select", {{"op", std::string("ring")}, {"index", double(e)}, {"add", true}});
+            });
             status_ = "Edge rings: " + polySelectionText(doc_.polySelection, doc_.mesh);
         },
         "Extend each selected edge to its edge ring: the edges across the quads beside it, on until the ring comes back "
@@ -132,7 +136,9 @@ void App::registerPolygonUiActions() {
             for (uint32_t t : doc_.polySelection.triangles(m)) groups.push_back(m.facegroupAt(t));
             std::sort(groups.begin(), groups.end());
             groups.erase(std::unique(groups.begin(), groups.end()), groups.end());
-            for (uint32_t g : groups) runCommand("poly_select", {{"op", std::string("group")}, {"group", double(g)}, {"add", true}});
+            polySelStep([this, &groups] {
+                for (uint32_t g : groups) runCommand("poly_select", {{"op", std::string("group")}, {"group", double(g)}, {"add", true}});
+            });
             status_ = "Face groups: " + polySelectionText(doc_.polySelection, doc_.mesh);
         },
         "Extend the selection to the whole face groups the selected faces are in (a double-click on a face does the same).",
@@ -150,6 +156,27 @@ void App::registerPolygonUiActions() {
         a.enabled = [this] { return polyMode_ && !doc_.polySelection.empty(); };
         actions_.add(std::move(a));
     }
+}
+
+void App::polySelStep(const std::function<void()>& step) {
+    const bool record = polyMode_ && polySelDepth_ == 0 && macros_.runDepth == 0 && commandSource_.empty();
+    PolySelSnapshot before;
+    if (record) before = polySelectionSnapshot(doc_);
+    ++polySelDepth_;
+    const struct Down { // (also when the step throws)
+        int& depth;
+        ~Down() { --depth; }
+    } down{polySelDepth_};
+    step();
+    if (record) polySelHistory_.record(doc_, std::move(before));
+}
+
+bool App::polySelUndo(bool redo) {
+    if (!polyMode_ || macros_.runDepth != 0 || !commandSource_.empty()) return false;
+    if (!(redo ? polySelHistory_.redo(doc_) : polySelHistory_.undo(doc_))) return false;
+    status_ = std::string(redo ? "Redid" : "Undid") + " the selection: " + polySelectionText(doc_.polySelection, doc_.mesh);
+    lastCommandOk_ = true;
+    return true;
 }
 
 void App::setPolyMode(bool on) {
@@ -582,18 +609,7 @@ void App::drawPolygonContents() {
     std::string error;
     ov.previewOk = previewPolyOp(doc_, previewOp, previewArgs, out, error);
     if (!ov.previewOk) return;
-    const Mesh& r = out.mesh;
-    for (uint32_t t : out.triangles) {
-        if (t >= r.triangleCount()) continue;
-        const glm::uvec3 tri = r.triangles[t];
-        const uint32_t u = t < r.quadPartners.size() ? r.quadPartners[t] : Mesh::kNoQuad;
-        const int diag = u < r.triangleCount() ? r.quadDiagonal(t, u) : -1;
-        for (int k = 0; k < 3; ++k) {
-            if (k == diag) continue;
-            const uint32_t a = tri[k], b = tri[(k + 1) % 3];
-            if (a < r.vertexCount() && b < r.vertexCount()) ov.previewEdges.emplace_back(r.positions[a], r.positions[b]);
-        }
-    }
+    ov.previewEdges = polyPreviewLines(doc_.mesh, out);
 }
 
 } // namespace sf

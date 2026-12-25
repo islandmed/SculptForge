@@ -1,0 +1,37 @@
+# A mask moves no point: masking, its undo, redo and clearing it pack no vertex for the GPU (on 28M triangles all 18.5M slots were packed
+# to find that none had changed), and the picture still follows the mask.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+camera 0 0
+key f
+wait_idle 60
+shot bare
+remember rgb_g@0.41,0.54 bare
+remember part_packed_slots p0
+expect_value part_packed_slots > 0
+
+run mask_rect x0=-0.3 y0=-0.3 x1=0.3 y1=0.3
+wait_idle 60
+shot masked
+expect_value rgb_g@0.41,0.54 < $bare-15
+expect_value part_packed_slots == $p0
+key ctrl+z
+wait_idle 60
+shot undone
+expect_value rgb_g@0.41,0.54 > $bare-8
+expect_value part_packed_slots == $p0
+key ctrl+y
+wait_idle 60
+shot redone
+expect_value rgb_g@0.41,0.54 < $bare-15
+expect_value part_packed_slots == $p0
+run mask_clear
+wait_idle 60
+shot cleared
+expect_value rgb_g@0.41,0.54 > $bare-8
+expect_value part_packed_slots == $p0
+
+# What moves points still packs them.
+run deform_smooth
+wait_idle 60
+expect_value part_packed_slots > $p0

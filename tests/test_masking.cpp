@@ -3,6 +3,7 @@
 //
 // Masking: mask strokes (symmetry, erase, undo), the mask_* commands, the
 // rectangle and lasso mask selections and brushes honouring a painted mask.
+#include "GeomInvariants.h"
 #include "TestHarness.h"
 
 #include "core/BrushAlpha.h"
@@ -750,4 +751,124 @@ TEST(mask_by_color_and_facing) {
     CHECK(registry().execute(d, "mask_by_facing", {{"x", 0.0}, {"y", 2.0}, {"z", 0.0}, {"angle", 45.0}, {"add", true}}).ok);
     CHECK(countMasked(m, 0.0f) > frontCount);
     CHECK(!registry().execute(d, "mask_by_facing", {{"x", 0.0}, {"y", 0.0}}).ok); // z is required
+}
+
+// What a mask marks for the renderer: only the vertices it changed, and that no point moved (Mesh::maskOnlyDirty: nothing packed).
+TEST(mask_marks_no_point_for_the_gpu) {
+    Document d;
+    d.mesh = makeIcosphere(4);
+    d.bvh.build(d.mesh);
+    Mesh& m = d.mesh;
+    const uint32_t nv = uint32_t(m.vertexCount());
+    auto marked = [&] { uint32_t n = 0; for (uint32_t v = 0; v < nv; ++v) n += m.vertexDirty(v); return n; };
+    m.clearDirty();
+    CHECK(!m.maskOnlyDirty);
+
+    CHECK(maskAll(m)); // a new mask: all of it
+    CHECK(m.maskOnlyDirty && marked() == nv);
+    m.clearDirty();
+    CHECK(!m.maskOnlyDirty && marked() == 0);
+    CHECK(!maskAll(m)); // nothing changed: nothing marked
+    CHECK(!m.maskOnlyDirty && marked() == 0);
+
+    m.mask[7] = 0.0f, m.mask[nv - 1] = 0.25f; // (two vertices off, so two to change)
+    CHECK(maskAll(m));
+    CHECK(m.maskOnlyDirty && marked() == 2 && m.vertexDirty(7) && m.vertexDirty(nv - 1));
+    m.clearDirty();
+    CHECK(maskClear(m));
+    CHECK(m.maskOnlyDirty && marked() == nv);
+
+    // A point marked too, before or after: the vertices are packed.
+    m.markDirty(3);
+    CHECK(!m.maskOnlyDirty);
+    CHECK(maskAll(m));
+    CHECK(!m.maskOnlyDirty);
+    m.clearDirty();
+    CHECK(maskInvert(m));
+    CHECK(m.maskOnlyDirty);
+    m.markDirtyRange(10, 20);
+    CHECK(!m.maskOnlyDirty);
+    m.clearDirty();
+    CHECK(maskInvert(m));
+    CHECK(m.maskOnlyDirty);
+    const std::vector<uint32_t> some = {1, 2, 3};
+    m.updateNormals(some);
+    CHECK(!m.maskOnlyDirty);
+
+    // Cleared and masked anew before the next frame: what was masked before is marked as well.
+    m.clearDirty();
+    maskClear(m);
+    maskAll(m);
+    CHECK(m.maskOnlyDirty && marked() == nv);
+}
+
+TEST(mask_undo_marks_no_point_a_stroke_does) {
+    Document d;
+    d.mesh = makeIcosphere(4);
+    d.bvh.build(d.mesh);
+    d.mesh.clearDirty();
+    CHECK(registry().execute(d, "mask_all", {}).ok);
+    CHECK(d.mesh.maskOnlyDirty);
+    d.mesh.clearDirty();
+    CHECK(d.undo.undo(d.mesh, d.bvh));
+    CHECK(d.mesh.maskOnlyDirty);
+    d.mesh.clearDirty();
+    CHECK(d.undo.redo(d.mesh, d.bvh));
+    CHECK(d.mesh.maskOnlyDirty);
+}
+
+// The promise behind "packs no vertex", on a dense curved mesh: a mask moves nothing and turns no normal, a stroke over its edge
+// leaves the masked part where it is and marks every vertex it moves, both sides alike; undoing tells the two apart again.
+TEST(mask_invariant_moves_no_point_and_holds_under_a_stroke) {
+    Document d = geom::denseSphere();
+    Mesh& m = d.mesh;
+    const Symmetry x{true, false, false};
+    const std::vector<uint32_t> mirror = geom::mirrorMapX(m);
+    const std::vector<glm::vec3> before = m.positions, normals = m.normals;
+    const glm::vec3 at = glm::normalize(glm::vec3(0.5f, 0.1f, 0.86f));
+    m.clearDirty();
+
+    maskStroke(d, at, 0.2f, false, x);
+    CHECK(m.maskOnlyDirty);
+    CHECK(m.positions == before);
+    CHECK(m.normals == normals);
+    CHECK(countMasked(m, 0.99f) > 1000);
+    const std::vector<float> painted = m.mask;
+    m.clearDirty();
+
+    // Across the mask's edge, from the middle of it outward.
+    CHECK(d.sculptor.beginStroke(m, "Standard"));
+    for (const DabParams& p : geom::arc(at, glm::vec3(0.5f, 0.8f, 0.3f), 8, 0.05f, 0.15f, 0.5f, 1.0f, 1.0f))
+        d.sculptor.dab(m, d.bvh, BrushType::Standard, p, x);
+    d.sculptor.flushDraft(m, d.bvh);
+    UndoRecord r = d.sculptor.endStroke();
+    CHECK(!r.empty());
+    d.undo.push(std::move(r));
+    CHECK(!m.maskOnlyDirty);
+    size_t moved = 0, maskedMoved = 0, unmarked = 0;
+    for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+        if (m.positions[v] == before[v]) continue;
+        ++moved;
+        maskedMoved += painted[v] >= 1.0f;
+        unmarked += !m.vertexDirty(v);
+    }
+    const float mirrored = geom::symmetryError(m, mirror);
+    std::printf("  mask, then a stroke over its edge: %zu moved, %zu of them masked, %zu not marked, symmetry %.7f\n", moved, maskedMoved,
+                unmarked, mirrored);
+    CHECK(moved > 1000);
+    CHECK(maskedMoved == 0);
+    CHECK(unmarked == 0);
+    CHECK(geom::nonFinite(m) == 0);
+    CHECK(mirrored < 1e-4f);
+    CHECK(m.mask == painted);
+
+    m.clearDirty();
+    CHECK(d.undo.undo(m, d.bvh)); // the stroke: points move back
+    CHECK(!m.maskOnlyDirty);
+    CHECK(m.positions == before);
+    m.clearDirty();
+    CHECK(d.undo.undo(m, d.bvh)); // the mask: none does
+    CHECK(m.maskOnlyDirty);
+    CHECK(m.positions == before);
+    CHECK(countMasked(m, 0.0f) == 0);
 }

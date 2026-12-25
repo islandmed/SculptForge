@@ -2776,6 +2776,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         syncBrushSettings(); // (a brush picked since the last frame: with its own size)
         heldPointer_.push_back(heldNow(HeldPointer::Down, x, y, 0.0f, 0.0f, button));
         heldPointer_.back().brush = std::make_shared<const PressBrush>(brushNow());
+        heldPointer_.back().tool = std::make_shared<const PressTool>(toolNow());
         mouseX_ = x;
         mouseY_ = y;
         status_ = drainStatus();
@@ -4312,6 +4313,13 @@ void App::runCommand(const std::string& name, const Args& args) {
         drainQueue_.emplace_back(name, args);
         status_ = drainStatus();
         lastCommandOk_ = true;
+        return;
+    }
+    // Polygon mode: the selection has its own steps of undo (PolySelHistory), and Ctrl+Z takes whichever is newest.
+    if ((name == "undo" || name == "redo") && polySelUndo(name == "redo")) return;
+    if ((name == "poly_select" || name == "poly_mode") && polyMode_ && polySelDepth_ == 0 && macros_.runDepth == 0 &&
+        commandSource_.empty()) {
+        polySelStep([&] { runCommand(name, args); });
         return;
     }
     // In the app a macro asks before it first runs and a pack is reviewed before it's installed (PanelPacks.cpp),

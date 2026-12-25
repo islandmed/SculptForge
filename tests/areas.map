@@ -216,6 +216,8 @@ icns_self_test              ui
 benchmark_submit            sculpt
 release_*                   site
 ci_*                        site
+test_pick_slips             sculpt
+test_ray_slip               sculpt
 test_*                      site
 guide_*                     site
 i18n_*                      site
@@ -333,6 +335,7 @@ test_mesh_maps              mesh
 test_mesh_preview           mesh
 test_ink                    sculpt
 test_carve_pinch            sculpt
+test_big_dab_normals        sculpt
 test_brush_accumulate       sculpt
 test_micro                  mesh
 test_micro_history          sculpt
@@ -362,6 +365,7 @@ test_uv_transfer            mesh
 test_auto_uv_*              mesh
 test_deform_panel           mesh
 test_group_borders          mesh
+test_layer_mirror           sculpt
 test_radial_symmetry        mesh
 # Everything else is the sculpt engine: brushes, strokes, masking, paint, textures, input, performance.
 test_*                      sculpt

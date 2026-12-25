@@ -15,6 +15,7 @@
 #include "core/Noise.h"
 #include "core/ThreadPool.h"
 #include "core/TierConfig.h"
+#include "core/RayTriangle.h"
 
 #include <algorithm>
 #include <atomic>
@@ -655,25 +656,6 @@ void microDelete(Mesh& m) {
 
 namespace {
 
-bool rayTriangle(const glm::vec3& o, const glm::vec3& d, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, float& t) {
-    const glm::vec3 e1 = b - a, e2 = c - a, pv = glm::cross(d, e2);
-    const float det = glm::dot(e1, pv);
-    if (std::abs(det) < 1e-30f) return false;
-    const float inv = 1.0f / det;
-    const glm::vec3 tv = o - a;
-    const float u = glm::dot(tv, pv) * inv;
-    if (u < 0.0f || u > 1.0f) return false;
-    const glm::vec3 qv = glm::cross(tv, e1);
-    const float v = glm::dot(d, qv) * inv;
-    if (v < 0.0f || u + v > 1.0f) return false;
-    t = glm::dot(e2, qv) * inv;
-    return t > 0.0f;
-}
-
-} // namespace
-
-namespace {
-
 // Brings m's Reach up to date with `bvh` (call with reach.lock held): a full pass when the BVH, the step or
 // everything changed, else the triangles marked since raise their leaves and ancestors.
 void syncReach(const Mesh& m, const BVH& bvh) {
@@ -852,12 +834,12 @@ bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const 
             for (uint32_t j = j0; j < j1; ++j) {
                 const uint32_t row = MicroMesh::index(0, j, n), next = MicroMesh::index(0, j + 1, n);
                 for (uint32_t i = i0; i < i1 && i + j < n; ++i) {
-                    float t;
+                    RayTriangleHit at;
                     const glm::vec3 &a = P[row + i], &b = P[row + i + 1], &c = P[next + i];
-                    if (rayTriangle(origin, dir, a, b, c, t) && t < bb.t) bb = {t, tri, a, b, c};
+                    if (rayTriangle(origin, dir, a, b, c, at) && at.t > 0.0f && at.t < bb.t) bb = {at.t, tri, a, b, c};
                     if (i + j + 1 < n) {
                         const glm::vec3 &d = P[next + i + 1];
-                        if (rayTriangle(origin, dir, b, d, c, t) && t < bb.t) bb = {t, tri, b, d, c};
+                        if (rayTriangle(origin, dir, b, d, c, at) && at.t > 0.0f && at.t < bb.t) bb = {at.t, tri, b, d, c};
                     }
                 }
             }
