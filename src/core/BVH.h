@@ -66,7 +66,7 @@ public:
         return n.count > 0 ? std::span<const uint32_t>(triIndices_.data() + n.first, n.count) : std::span<const uint32_t>();
     }
     void refitLeaves(const Mesh& mesh, std::span<const uint32_t> leaves);
-    // Recomputes every box (same tree) after most of the mesh moved, e.g. a whole Part transformed.
+    // Recomputes every box (same tree) after most of the mesh moved, e.g. a whole Part transformed: the leaves on every core.
     void refitAll(const Mesh& mesh);
 
     // Dynamic topology (core/Dyntopo.h): a few triangles at a time added, removed or renumbered without a
@@ -103,6 +103,7 @@ public:
     // Child nodes have larger indices than their parent (a reverse sweep sees children first).
     bool isInner(uint32_t node) const { return nodes_[node].count == 0 && nodes_[node].first != kNoLeaf; }
     uint32_t leftChild(uint32_t node) const { return nodes_[node].first; }
+    const AABB& nodeBox(uint32_t node) const { return nodes_[node].box; }
     void queryTrianglesPadded(const Mesh& mesh, const glm::vec3& center, float radius, std::span<const float> pad, float extra,
                               std::vector<uint32_t>& out) const;
     // The triangles of every leaf whose padded box the ray (from origin along dir, t >= 0) crosses.

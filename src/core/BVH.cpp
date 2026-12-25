@@ -836,16 +836,21 @@ size_t BVH::memoryBytes() const {
 }
 
 void BVH::refitAll(const Mesh& mesh) {
-    for (size_t i = nodes_.size(); i-- > 0;) { // children always have larger indices
-        Node& n = nodes_[i];
-        if (n.count > 0) {
-            recomputeLeaf(mesh, n);
-        } else if (n.first == kNoLeaf) {
-            n.box = AABB();
-        } else {
-            n.box = nodes_[n.first].box;
-            n.box.expand(nodes_[n.first + 1].box);
+    // The leaves first, on every core: each writes its own box and its own triangles' entries. The pool never makes us
+    // wait: inside one of its jobs, or while another thread has it, they run here one after the other (core/ThreadPool.h).
+    poolFor(nodes_.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            Node& n = nodes_[i];
+            if (n.count > 0) recomputeLeaf(mesh, n);
+            else if (n.first == kNoLeaf) n.box = AABB();
         }
+    }, 4096);
+    // Then the inner nodes from their children's boxes, the last one first: children always have larger indices.
+    for (size_t i = nodes_.size(); i-- > 0;) {
+        Node& n = nodes_[i];
+        if (n.count > 0 || n.first == kNoLeaf) continue;
+        n.box = nodes_[n.first].box;
+        n.box.expand(nodes_[n.first + 1].box);
     }
 }
 
