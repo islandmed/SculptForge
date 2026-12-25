@@ -7,11 +7,15 @@
 
 #include "core/Commands.h"
 #include "core/Document.h"
+#include "core/ThreadPool.h"
 #include "render/Camera.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <random>
 
 using namespace sf;
 
@@ -112,4 +116,61 @@ TEST(frame_shown_invariant_camera_sphere_fits_with_a_margin) {
         old.frame(doc.partBounds(0));
         CHECK(largestNdc(doc, old) < worst); // tighter than the box's diagonal
     }
+}
+
+// The ball is worked out on every core, over blocks joined in order: the same to the bit as on one, and as the plain loops give, for a
+// moved Part, a second Part, hidden triangles, and points equally far away (a sphere: the first one named wins).
+TEST(frame_shown_ball_is_the_same_on_every_core) {
+    CommandRegistry reg;
+    Document doc;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 7.0}}).ok); // 163,842 vertices: three blocks
+    std::mt19937 rng(5);
+    auto plain = [&](glm::vec3& centre, float& radius) { // (one point after the other, as it was)
+        std::vector<glm::vec3> pts;
+        for (int i = 0; i < doc.partCount(); ++i) {
+            const Mesh& m = doc.partMesh(i);
+            const Part& part = doc.parts[size_t(i)];
+            auto add = [&](const glm::vec3& p) { pts.push_back(part.moved() ? glm::vec3(part.transform * glm::vec4(p, 1.0f)) : p); };
+            std::vector<uint8_t> seen(m.positions.size(), 0);
+            if (!m.hasHidden()) std::for_each(m.positions.begin(), m.positions.end(), add);
+            else
+                for (size_t k = 0; k < m.triangles.size(); ++k)
+                    for (int c = 0; c < 3 && !m.triangleHidden(uint32_t(k)); ++c)
+                        if (const uint32_t v = m.triangles[k][c]; !seen[v]) seen[v] = 1, add(m.positions[v]);
+        }
+        AABB box;
+        for (const glm::vec3& p : pts) box.expand(p);
+        glm::vec3 c = centre = box.center();
+        radius = -1.0f;
+        for (int k = 1; k <= 6; ++k) {
+            float r2 = 0.0f;
+            glm::vec3 far = c;
+            for (const glm::vec3& p : pts)
+                if (const glm::vec3 d = p - c; glm::dot(d, d) > r2) r2 = glm::dot(d, d), far = p;
+            if (radius < 0.0f || std::sqrt(r2) < radius) centre = c, radius = std::sqrt(r2);
+            c += (far - c) / float(k + 1);
+        }
+    };
+    auto check = [&] {
+        glm::vec3 many, one, loop;
+        float rMany = 0.0f, rOne = 0.0f, rLoop = 0.0f;
+        doc.shownSphere(-1, many, rMany);
+        ThreadPool::shared().setSerial(true);
+        doc.shownSphere(-1, one, rOne);
+        ThreadPool::shared().setSerial(false);
+        plain(loop, rLoop);
+        CHECK(rMany > 0.0f);
+        CHECK(std::memcmp(&many, &one, sizeof many) == 0 && rMany == rOne);
+        // (compiled apart: a compiler may join a multiply and an add in one and not the other)
+        CHECK(glm::length(many - loop) < 1e-5f && std::abs(rMany - rLoop) < 1e-5f);
+    };
+    check();
+    for (glm::vec3& p : doc.mesh.positions) p *= 1.0f + 0.3f * float(rng() % 1000) / 1000.0f;
+    check();
+    std::vector<uint8_t>& hidden = doc.mesh.ensureHidden();
+    for (size_t k = 0; k < hidden.size(); ++k) hidden[k] = doc.mesh.positions[doc.mesh.triangles[k][0]].x > 0.4f;
+    check();
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("torus")}}).ok);
+    doc.parts[size_t(doc.activePart)].transform = glm::translate(glm::mat4(1.0f), glm::vec3(1.5f, 0.2f, -0.3f));
+    check();
 }

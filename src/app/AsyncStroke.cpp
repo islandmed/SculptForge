@@ -137,6 +137,11 @@ void App::StrokeSolver::loop() {
             kelvinSteps.clear();
             kelvinFar = false;
         }
+        if (finalize) { // ... and what this round's own dabs left behind: else the main thread works it out, and packs those points once more
+            const auto t0 = std::chrono::steady_clock::now();
+            app.doc_.sculptor.flushDraft(app.doc_.mesh, app.doc_.bvh);
+            endWorkSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        }
         dabSeconds = batch.empty() ? 0.0 : spent / double(batch.size());
         const auto prepStart = std::chrono::steady_clock::now();
         uploadReady = prepare && app.renderer_.prepareStrokeUpload(uploadId, app.doc_.mesh, upload, app.doc_.sculptor.strokeCurvature());
@@ -260,6 +265,7 @@ void App::runDrainQueue() {
     // Not from inside the loop: a stroke drawn after that Save is further down the list, and would be lost with the app or land on
     // the next document. askUnsaved asks again when there is one.
     runningQueue_ = outer;
+    if (drainQueue_.empty() && status_.starts_with("Finishing stroke")) status_.clear(); // (nothing waits any more)
     if (!outer && afterQueue_) askUnsaved(std::exchange(afterQueue_, nullptr));
 }
 
@@ -303,6 +309,22 @@ App::HeldPointer App::heldNow(HeldPointer::Kind kind, float x, float y, float dx
             {camera_, canvasRect(), radiusPx_, worldRadius_, worldSyncedPx_, worldSize_, strength_, smoothStrength_, focalShift_, symmetry_}};
 }
 
+App::PressTool App::toolNow() const {
+    return {gizmo_.mode, polyMode_, edgesMode_, guidesMode_, tubeDraw_, facePlacing_, loopPick_, insertType_, strokeLatch_};
+}
+
+void App::useTool(const PressTool& t) {
+    gizmo_.mode = t.gizmo;
+    polyMode_ = t.polygon;
+    edgesMode_ = t.edges;
+    guidesMode_ = t.guides;
+    tubeDraw_ = t.tube;
+    facePlacing_ = t.face;
+    loopPick_ = t.loop;
+    insertType_ = t.insert;
+    strokeLatch_ = t.latch;
+}
+
 void App::applyHeld(const HeldPointer& h) {
     SDL_SetModState(h.keys);
     penButtons_ = h.penButtons;
@@ -336,11 +358,23 @@ void App::replayHeldPointer() {
     // The whole held stroke arrives at once: thinning its backlog would drop most of what was drawn.
     dabQueue_.keep(true);
     std::optional<PressBrush> picked; // the brush as it is now, where a press had another one
+    std::optional<PressTool> switched; // and the mode switched on meanwhile, while a press from before it is replayed
+    const auto switchBack = [&] {
+        if (switched) useTool(*switched);
+        switched.reset();
+    };
     for (const HeldPointer& h : held) {
         applyHeld(h);
         if (h.brush && !brushIs(*h.brush)) {
             if (!picked) picked = brushNow();
             useBrush(*h.brush);
+        }
+        if (h.tool) {
+            switchBack();
+            if (PressTool now = toolNow(); !now.same(*h.tool)) {
+                switched = std::move(now);
+                useTool(*h.tool);
+            }
         }
         pointerEventNs_ = h.ns; // (the pen predictor's sample times: when they happened)
         const bool view = changesView();
@@ -353,10 +387,12 @@ void App::replayHeldPointer() {
             // (a pen tap: its first pressure came after the press, with no move to place the dab)
             if (drag_ == Drag::Stroke && firstDabPending_ && penTracker_.readyForFirstDab()) firstDab(lastX_, lastY_);
             onMouseUp();
+            switchBack();
         }
         replayCanvas_.reset();
         if (view) live.drawn = heldNow(HeldPointer::Up, 0.0f, 0.0f).drawn;
     }
+    switchBack(); // (still pressed: the stroke is under way, its moves need no mode)
     dabQueue_.keep(false);
     applyHeld(live);
     if (picked && drag_ == Drag::Stroke) { // (still pressed: the stroke goes on with its own brush, syncBrushSettings brings the picked one after it)
@@ -389,6 +425,7 @@ void App::commitSolverBatch() {
     // save right after the stuck one gave up after a tenth of a second on a stroke that was being placed again: ui_save_after_stuck)
     solverStuck_ = false;
     if (strokeFinishing_) strokeEndWorkMs_ += s.endWorkSeconds * 1000.0, s.endWorkSeconds = 0.0;
+    if (s.finalize) strokeClosingDabs_ = int(s.batch.size());
     if (strokeFinishing_ && s.finalize) ++strokeFinalizeCount_; // (more than one a release: the end work done twice)
     ++commits_;
     // SF_MEASURE_POP: the view before the commit, with and without the batch's preview.
@@ -616,7 +653,9 @@ void App::finishStrokeNow() {
     } endWork{*this, endStart};
     commitLiveMove();
     if (solver_) solver_->finalize = false;
+    if (asyncStroke_ && (doc_.sculptor.normalsPending() || doc_.sculptor.draftPending())) ++strokeEndLeftovers_;
     doc_.sculptor.flushDraft(doc_.mesh, doc_.bvh); // (a draft stroke ended here rather than on the solver thread)
+    if (asyncStroke_ && doc_.mesh.dirtyBegin < doc_.mesh.dirtyEnd) ++strokeEndRepacks_;
     renderer_.setDraftNormals(0);
     if (asyncStroke_) renderer_.refineStrokeBounds(doc_.meshKey(doc_.activePart), displayedMesh()); // (the quick ones)
     strokeFinishing_ = false;
@@ -649,7 +688,12 @@ void App::finishStrokeNow() {
                              : std::to_string(fixed) + " editable strokes under this one are now fixed in place";
     strokeEndedForRemesh(r); // Tool > Remesh > Remesh after each stroke (#121): stretched enough to remesh?
     if (!r.empty()) {
+        // A stroke that wrote no face group leaves the answer to 'more than one group?' as it was, so the frame it ends in does not read
+        // every triangle's group again (PanelParts.cpp keys it on the undo step: 28M entries on a 28M-triangle Part of one group).
+        // (Not a stroke that edited triangles: it can take a group's last one away and end on the same count.)
+        const bool groupsKept = r.facegroups.empty() && !r.topology && splitGroupsKey_ == splitGroupsKeyNow();
         doc_.undo.push(std::move(r));
+        if (groupsKept) splitGroupsKey_ = splitGroupsKeyNow();
         doc_.modified = true;
         updateTitle();
     }

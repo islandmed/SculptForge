@@ -31,6 +31,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <utility>
 #include <vector>
 
 namespace sf {
@@ -2681,6 +2682,7 @@ void Renderer::uploadVertices(MeshSlot& s, const Mesh& mesh, bool full) {
     std::atomic<bool> outside{false};
     const bool normals = mesh.normals.size() == mesh.vertexCount();
     const uint32_t nv = uint32_t(mesh.vertexCount());
+    for (const auto& [b, e] : dirtyRuns_) s.packedSlots += e - b;
     s.sentCurvature.resize(nv);
     uint16_t* sent = s.sentCurvature.data();
     // Per block, hashes of what it last sent (positions; normals and curvature): a block a dab marked but didn't
@@ -3674,7 +3676,7 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
     } else {
         s.order.dirtyRuns(mesh, dirtyRuns_);
     }
-    s.regrid = false;
+    const bool regrid = std::exchange(s.regrid, false);
     const size_t ns = s.order.size();
     const bool ranged = !full && !dirtyRuns_.empty();
     const std::span<const uint32_t> order = s.order.fromGpu();
@@ -3688,7 +3690,8 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
         t = now;
         return ms;
     };
-    if (full || ranged) {
+    // A mask alone moved no point and turned no normal: the vertices on the GPU stand (the mask goes up with the attributes below).
+    if (full || (ranged && (regrid || !mesh.maskOnlyDirty))) {
         uploadVertices(s, mesh, full);
         noteGlError("the vertex upload");
         if (syncLog) vertsMs = lapMs(lap);
