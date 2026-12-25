@@ -1836,5 +1836,11 @@
  "249 new alphas": "新增 249 个 Alpha",
  "A material per Part": "每个部件各用一种材质",
  "Unwrap all Parts": "展开所有部件",
- "Tubes that spiral": "螺旋管"
+ "Tubes that spiral": "螺旋管",
+ "Solo stays on while you pick Parts, and strokes keep their shape and place on dense models": "选择其他部件时，单独显示保持开启；在高密度模型上，笔触的形状和位置保持不变",
+ "Solo stays on, Big strokes keep their shape, Strokes stay put <1>new in {v}</1>": "单独显示保持开启，大笔触保持形状，笔触留在原位 <1>{v} 新增</1>",
+ "Solo stays on": "单独显示保持开启",
+ "Big strokes keep their shape": "大笔触保持形状",
+ "Strokes stay put": "笔触留在原位",
+ "Layer with Symmetry": "对称下的 Layer"
 }

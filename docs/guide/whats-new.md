@@ -5,6 +5,25 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.25
+
+```features
+date: unreleased
+tagline: Solo stays on while you pick Parts, and strokes keep their shape and place on dense models
+title: Solo stays on
+line: Pick another Part and it becomes the solo one. Alt+S turns Solo on and off, Exit Solo at the top brings the rest back.
+action: guide:parts.md#show-hide-and-solo
+title: Big strokes keep their shape
+line: On dense models, a very big brush keeps its shape over an edge or a second time over the same spot.
+action: guide:performance.md#working-with-big-meshes
+title: Strokes stay put
+line: On dense models, turn the view right after you lift the pen: the stroke stays where you drew it.
+action: guide:sculpting.md#strokes
+title: Layer with Symmetry
+line: With Symmetry on one axis and Dynamic off, the Layer brush no longer leaves a stepped line on one half of the model.
+action: guide:sculpting.md#symmetry
+```
+
 ## Version 0.16.24
 
 ```features

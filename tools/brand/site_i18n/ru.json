@@ -1836,5 +1836,11 @@
  "249 new alphas": "249 новых альф",
  "A material per Part": "Свой материал для каждой Части",
  "Unwrap all Parts": "Развернуть все Части",
- "Tubes that spiral": "Трубки по спирали"
+ "Tubes that spiral": "Трубки по спирали",
+ "Solo stays on while you pick Parts, and strokes keep their shape and place on dense models": "Изоляция остаётся включённой, пока вы выбираете Части, а мазки сохраняют форму и место на плотных моделях",
+ "Solo stays on, Big strokes keep their shape, Strokes stay put <1>new in {v}</1>": "Изоляция остаётся включённой, Крупные мазки сохраняют форму, Мазки остаются на месте <1>новое в {v}</1>",
+ "Solo stays on": "Изоляция остаётся включённой",
+ "Big strokes keep their shape": "Крупные мазки сохраняют форму",
+ "Strokes stay put": "Мазки остаются на месте",
+ "Layer with Symmetry": "Layer с симметрией"
 }
