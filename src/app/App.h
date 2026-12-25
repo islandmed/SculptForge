@@ -38,6 +38,7 @@
 #include <set>
 #include "ai/ImageTo3DService.h"
 #include "core/MemberBuilds.h"
+#include "core/PolyOps.h"
 #include "core/StoreMembership.h"
 #include "core/MemberToken.h"
 #include "core/BrushSets.h"
@@ -2361,6 +2362,9 @@ private:
     // Polygon) run on it. Picking a brush or Esc leaves it; the gizmo works inside it.
     void registerPolygonUiActions();
     void setPolyMode(bool on);
+    // A selection step the user made: one step of Ctrl+Z, however many commands `step` runs (PolySelHistory).
+    void polySelStep(const std::function<void()>& step);
+    bool polySelUndo(bool redo); // Ctrl+Z / Ctrl+Y: true when it was a selection step's turn
     void syncPolyMode();                                   // leaves the mode when another brush was picked
     bool polyMouseDown(float x, float y, SDL_Keymod mod);  // true if it took the click (a box drag starts)
     bool polyBackgroundOrbit(float x, float y, bool fromPen); // a press on empty space turned into an orbit (PanelPolygon.cpp)
@@ -2372,6 +2376,8 @@ private:
     void drawPolygonContents();                            // Tool > Polygon
     bool polyMode_ = false;
     bool polyWireBefore_ = false;                          // the wireframe toggle as it was before the mode turned it on
+    PolySelHistory polySelHistory_;
+    int polySelDepth_ = 0;
     bool polyOrbitPending_ = false;                        // the press was on empty space: a click deselects, a drag orbits
     int polyPressClicks_ = 1;                              // the click count at the press (a double-click selects a loop / group)
     std::map<std::string, Args> polyOpValues_;             // per op: the panel's parameter values
@@ -4635,7 +4641,8 @@ private:
     void replayHeldPointer();
     bool strokeDraining() const;
     // Something Undo can take back: a stroke still being placed counts (the first one has no step in the history yet).
-    bool undoAvailable() const { return doc_.undo.canUndo() || strokeDraining(); }
+    bool undoAvailable() const { return doc_.undo.canUndo() || strokeDraining() || (polyMode_ && polySelHistory_.canUndo(doc_)); }
+    bool redoAvailable() const { return doc_.canRedo() || (polyMode_ && polySelHistory_.canRedo(doc_)); }
 public:
     bool solverStuck() const { return solverStuck_; }
     void runInteractive(const std::function<void()>& run) { // a menu item: as a shortcut (drainQueue_)
