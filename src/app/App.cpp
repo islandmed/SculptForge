@@ -905,6 +905,7 @@ int App::runUiTest(int w, int h, int fps) {
 
         prewarmTexturePaint(); // dense textured meshes: ready the area under the hovering Paint brush (PanelPbr.cpp)
         const auto syncStart = std::chrono::steady_clock::now();
+        stepBrushList(); // (as run() does)
         updateFocusDetail(); // (a streamed micro level: promote what the camera and brush need, before the upload)
         syncScene();
         notePerformanceFrame(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - syncStart).count());
@@ -1225,6 +1226,29 @@ bool App::focusKeepsDrawing(double now) const {
     return false;
 }
 
+// How long a frame may work on the brush search's owner list, in ms (SF_BRUSH_LIST_MS: tests make it slowly, to begin a
+// stroke over a half-made one).
+static double brushListStepMs() {
+    static const double ms = [] {
+        const char* v = std::getenv("SF_BRUSH_LIST_MS");
+        const double at = v ? std::atof(v) : 0.0;
+        return at > 0.0 ? at : 4.0;
+    }();
+    return ms;
+}
+
+void App::stepBrushList() {
+    if (solverBusy()) return; // (the stroke thread reads the list, or drops it: hands off, eyes too)
+    if (perf_.movingNow || doc_.sculptor.strokeActive() || !dabQueue_.empty() || strokeFinishing_ || drag_ != Drag::None ||
+        backgroundBusy() || commandRunning())
+        return;
+    const bool ready = doc_.bvh.hasVertexOwners();
+    advanceBrushList(doc_.bvh, doc_.mesh, false, doc_.bvhDirty || doc_.sculptor.dyntopo.enabled, brushListStepMs());
+    if (!ready && doc_.bvh.hasVertexOwners())
+        SDL_Log("Brush search list ready: %zu triangles, %.0f ms in steps of at most %.2f ms", doc_.mesh.triangleCount(),
+                doc_.bvh.vertexOwnersBuildMs(), doc_.bvh.vertexOwnersLongestMs());
+}
+
 bool App::wantsFrames(double now) const {
     return now < activeUntil_ || focusKeepsDrawing(now) || drag_ != Drag::None || ui::HoverAnimating() || // a hover ring easing in or out
            cameraMoving() || // the orientation widget's eased turn
@@ -1241,6 +1265,7 @@ bool App::wantsFrames(double now) const {
            spaceMouseMoving() || // a held SpaceMouse cap sends no events, but the view keeps moving (SpaceMouse.cpp)
            perf_.framesStill < 10 || // the view just moved: Fast Navigation's full-quality frame comes after it stops
            (perf_.proxyPrebuild && renderer_.proxiesPending()) || // motion proxies left to build, a few ms a frame
+           brushListWanted(doc_.bvh, doc_.mesh, doc_.bvhDirty || doc_.sculptor.dyntopo.enabled) || // the brush search's owner list is still being made (core/BVH.h)
            renderer_.coarseStillWanted() || // coarse levels: the full-detail still frame comes once the view rests
            renderer_.textureMipsWantFrame() || // a 16K texture's mipmaps, rebuilt the frame after a stroke
            renderer_.microTilePagesWantFrame() || // Adaptive Detail tiles: pages for what came into view, on the next frame
@@ -1799,6 +1824,7 @@ int App::run() {
         perf_.proxyPrebuild = uiPrefs_.fastNavigation && !perf_.movingNow && !doc_.sculptor.strokeActive() &&
                               dabQueue_.empty() && !strokeFinishing_ && !solverBusy();
         renderer_.setProxyPrebuild(perf_.proxyPrebuild);
+        stepBrushList(); // the brush search's owner list, 4 ms a frame while nothing else runs (core/BVH.h)
         updateFocusDetail(); // a streamed micro level: promote what the camera and brush need, before the upload
         syncScene();
         mark();
