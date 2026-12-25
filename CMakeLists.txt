@@ -1984,6 +1984,9 @@ if(SCULPTFORGE_BUILD_TESTS)
       # 40 scripts take ~2 min on the PC (0.12.4 stage: 125.7 s, budget 20 s): nightly, not in every full suite.
       add_test(NAME ui_serve_leak COMMAND ${SF_UI_WARM_PY} leak-check --app ${SF_UI_WARM_APP} --runs 40 --max-mb 1000)
       set_tests_properties(ui_serve_leak PROPERTIES LABELS "ui;nightly" TIMEOUT 600)
+      # Two servers on one display: the second's scripts leave the clipboard the first one's script holds (UiServe.cpp).
+      add_test(NAME ui_serve_clipboard COMMAND ${SF_UI_WARM_PY} clipboard-check --app ${SF_UI_WARM_APP})
+      set_tests_properties(ui_serve_clipboard PROPERTIES LABELS ui TIMEOUT 120 RESOURCE_LOCK sf_clipboard)
     endif()
     # sculptforge_ui_test(NAME SCRIPT [ARGS...]): ui_NAME runs tests/ui/SCRIPT.sfui, screenshots in ui-shots/NAME.
     set(SF_UI_SHARED_DIR_SCRIPTS splat_train blender_addon_notice) # (see sculptforge_ui_test)

@@ -11,6 +11,7 @@ without starting a process, SDL, a window and an OpenGL context for each one.
   warm_ui.py suite  --build B [--cold] [--repeat K] [--shuffle] [--json F]
                                            every ui test ctest knows, through a pool of its own (or cold), with
                                            wall time and screenshot hashes: to compare warm with cold
+  warm_ui.py clipboard-check --app APP   a second server's scripts leave the first one's clipboard alone
   warm_ui.py leak-check --app APP [--runs N] [--max-mb M]
                                            one server runs N scripts in a row: its memory must stay under M MB
   warm_ui.py compare COLD.json WARM.json   verdicts and screenshots of WARM's runs that differ from what every run
@@ -536,6 +537,47 @@ def cmd_leak_check(a):
     return 0
 
 
+def cmd_clipboard_check(a):
+    """One server must not take the clipboard while another's script holds it: A copies, waits and reads it back while
+    B runs scripts that never touch it. Under CI's xvfb-run both share one X clipboard; offscreen (no display) each
+    has its own, and this passes whatever the server does."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        def script(name, text):
+            path = os.path.join(d, name + ".sfui")
+            with open(path, "w") as f:
+                f.write(text)
+            return ["--ui-test", path, "--ui-out", os.path.join(d, "shots", name)]
+
+        holds = script("holds", "clipboard kept by A\nwait 8\nexpect_clipboard kept by A\n")
+        other = script("other", "wait 0.1\n")
+        first, second = Server(a.app, d, 0, 2), Server(a.app, d, 1, 2)
+        if not first.start_retrying() or not second.start_retrying():
+            print("clipboard-check: a server did not start")
+            return 1
+        code = []
+        log = os.path.join(d, "holds.log")
+        t = threading.Thread(target=lambda: code.append(first.run(holds, {}, d, log, TIMEOUT)))
+        t.start()
+        runs = 0
+        while t.is_alive():
+            if second.run(other, {}, d, os.path.join(d, "other.log"), TIMEOUT) != 0:
+                print("clipboard-check: the second server failed")
+                t.join()
+                return 1
+            runs += 1
+        t.join()
+        first.stop()
+        second.stop()
+        if code != [0]:
+            with open(log, errors="replace") as f:
+                print(f.read()[-2000:])
+            print(f"FAIL: the clipboard changed under a script while another server ran {runs} scripts")
+            return 1
+    print(f"clipboard-check: the clipboard stayed through {runs} scripts of another server")
+    return 0
+
+
 def cmd_compare(a):
     """The first file's runs are the reference (cold ones, say): a verdict or screenshot counts only where they
     all agree, since some screenshots differ from run to run anyway (GPU timing). Each run of the other files is
@@ -628,12 +670,14 @@ def main():
     s.add_argument("--app", required=True)
     s.add_argument("--runs", type=int, default=40)
     s.add_argument("--max-mb", type=int, default=700)
+    s = sub.add_parser("clipboard-check")
+    s.add_argument("--app", required=True)
     sub.add_parser("self-test")
     a = p.parse_args()
     if os.name != "nt":
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     return {"start": cmd_start, "serve": cmd_serve, "client": cmd_client, "stop": cmd_stop,
-            "suite": cmd_suite, "leak-check": cmd_leak_check, "compare": cmd_compare, "self-test": cmd_selftest}[a.cmd](a)
+            "suite": cmd_suite, "leak-check": cmd_leak_check, "clipboard-check": cmd_clipboard_check, "compare": cmd_compare, "self-test": cmd_selftest}[a.cmd](a)
 
 
 if __name__ == "__main__":
