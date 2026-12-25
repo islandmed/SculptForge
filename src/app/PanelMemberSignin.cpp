@@ -44,6 +44,12 @@ const char* refusedLine() {
     return tr("The membership service didn't accept this device with your code. Check again in a minute. If it stays like this, "
               "reply to your welcome mail for a new code, then sign in with it under Replace code.");
 }
+// The same refusal for a code just typed (a first sign-in, or Replace code open): that screen has the code field and Sign in, not
+// Check again or Replace code, so the line names only what is there.
+const char* refusedTypedLine() {
+    return tr("The membership service didn't accept this device with your code. Sign in again in a minute. If it stays like this, "
+              "reply to your welcome mail for a new code, then sign in with it here.");
+}
 const char* failedLine() { return tr("The membership service couldn't answer just now. Try again in a minute."); }
 } // namespace
 
@@ -137,7 +143,7 @@ void App::tickMemberSignin() {
                 else if (r.net == membertoken::Net::Limited)
                     signinMessage_ = tr("Too many tries for now. Wait a few minutes, then try again.");
                 else if (r.net == membertoken::Net::Refused)
-                    signinMessage_ = refusedLine();
+                    signinMessage_ = refusedTypedLine();
                 else if (r.net == membertoken::Net::Failed)
                     signinMessage_ = failedLine();
                 else

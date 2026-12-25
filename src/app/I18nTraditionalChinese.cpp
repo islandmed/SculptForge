@@ -7482,6 +7482,8 @@ constexpr Entry kTraditionalChinese[] = {
      "您的年付會員資格包含此 App，到期後仍可使用，除非款項遭退款或產生爭議。請至少每 90 天連線上網一次。"},
     {"The membership service didn't accept this device with your code. Check again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it under Replace code.",
      "會員資格服務未接受此裝置使用你的代碼。請一分鐘後再次檢查。若仍是如此，請回覆歡迎郵件索取新代碼，再透過「更換代碼」以新代碼登入。"},
+    {"The membership service didn't accept this device with your code. Sign in again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it here.",
+     "會員資格服務未接受此裝置使用你的代碼。請一分鐘後再次登入。若仍是如此，請回覆歡迎郵件索取新代碼，再於這裡以新代碼登入。"},
     {"The membership service couldn't answer just now. Try again in a minute.",
      "會員資格服務目前無法回應。請一分鐘後再試一次。"},
     {"Check again (%d s)",
