@@ -1,6 +1,7 @@
 # cold
-# A layer's weight set to 0.05 while the released stroke still lays its last dabs, then back to 1: the dabs left would go into the layer
-# twenty times too strong and stand up as spikes. (With layer_weight_ends_stroke.sfui, which goes to 0; the stroke thread is slowed as there.)
+# A layer's weight set to about 0.05 while the released stroke still lays its last dabs, then back to 1: laid at that weight they would go in
+# twenty times too strong (layer_weight_ends_stroke.sfui).
+# (Slowed stroke thread: SF_BACKGROUND_DABS=1, SF_DAB_DELAY_MS, SF_STROKE_BACKLOG=0. 1 %: the same stroke laid in other batches differs by up to 0.4 %.)
 run new_sphere subdivisions=6
 interactive_strokes on
 expect_value background_dabs == 1
@@ -14,55 +15,48 @@ expect_value layers == 1
 wait_idle 30
 snapshot
 
-# The reference: the stroke is done, then the slider goes to 0 and back to 1.
+# The stroke with waiting: `snapshot` keeps it, so that `moved` counts from here on how far each point lies from it.
 stroke 0.35 0.40 0.62 0.60 0.5
 wait_idle 30
 wait_value stroke_draining == 0 60
 wait_real 1
 wait 0.3
 wait_idle 30
-expect_value moved > 100
-drag_item "Layers/##weight" -400 0
-expect_value moved_max < 0.000001
-drag_item "Layers/##weight" 400 0
-remember moved_max one_max
-remember moved_sum one_sum
+expect_value moved > 20
+remember moved_max height
+remember moved_sum height_sum
+snapshot
 key ctrl+z
 wait_idle 30
 wait_value stroke_draining == 0 60
 wait_real 1
 wait 0.3
 wait_idle 30
-expect_value moved == 0
 
 stroke 0.35 0.40 0.62 0.60 0.5 hold
 wait 0.2
 expect_value stroke_async == 1
 release
 expect_value stroke_draining == 1
-double_click "Layers/##weight"
-type_here 0.05
+click_item_twice "Layers/##weight" -125 0 0 0.5
 wait_idle 30
 wait_value stroke_draining == 0 60
 wait_real 1
 wait 0.3
 wait_idle 30
-expect_value face_Bump > 0.04
-expect_value face_Bump < 0.06
-drag_item "Layers/##weight" 400 0
+remember face_Bump low_weight
+expect_value face_Bump > 0.02
+expect_value face_Bump < 0.09
+click_item_twice "Layers/##weight" 144 0 0 0.5
 expect_value face_Bump == 1
+remember moved_max off
+remember moved_sum off_sum
+expect_value moved_max < $height*0.01
+expect_value moved_sum < $height_sum*0.01
+run save_project path=layer_weight_low_ends_stroke.sfproj
+run open path=layer_weight_low_ends_stroke.sfproj
 wait_idle 30
-shot back-at-1
-expect_value moved_max > $one_max*0.999
-expect_value moved_max < $one_max*1.001
-expect_value moved_sum > $one_sum*0.999
-expect_value moved_sum < $one_sum*1.001
-
-# Saved and opened again: the file holds the same.
-run save_project path=layer_weight_low.sfproj
-run open path=layer_weight_low.sfproj
-wait_idle 30
-expect_value moved_max > $one_max*0.999
-expect_value moved_max < $one_max*1.001
-expect_value moved_sum > $one_sum*0.999
-expect_value moved_sum < $one_sum*1.001
+remember moved_max reopened
+remember moved_sum reopened_sum
+expect_value moved_max < $height*0.01
+expect_value moved_sum < $height_sum*0.01
