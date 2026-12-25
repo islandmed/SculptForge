@@ -733,7 +733,7 @@ picker and the Library's **Alpha** tab group them under family headings:
 | **Symbols** | Simple shapes, digits and letters to stamp. |
 | **Roll Tiles** | Strips that repeat end to end for the **Roll** option: zip, stitches, weld bead, rope, chain and borders. |
 
-- **Search:** type a name ("denim") or a family ("scales") in **Filter alphas**.
+- **Search:** type a name ("denim") or a family ("scales") in **Filter alphas**. The box is empty each time the list opens.
 - **Favourites:** right-click an alpha and choose **Add to favourites**. They move to a **Favourites** group at the top.
 - Skin, scale, fabric and most pattern alphas repeat without a seam, so **Tile** makes them finer with no join.
 - Each one is made the first time you pick it, in the background; nothing is downloaded.

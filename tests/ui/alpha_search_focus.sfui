@@ -20,7 +20,6 @@ expect_not "##alphafilter"
 run ui_look look=classic layout=sculptforge
 action ui.picker.alpha
 wait 0.3
-# (the box still holds the last search; opening selects it, so typing replaces it)
 type_here scales
 expect "Dragon Scales##alpha0"
 expect_not "Goosebumps##alpha0"
