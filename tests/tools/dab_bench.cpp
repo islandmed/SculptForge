@@ -21,6 +21,7 @@
 // untouched mesh. Threads: --threads or SF_THREADS.
 #include "core/Benchmark.h"
 #include "core/Document.h"
+#include "core/Project.h"
 #include "core/ThreadPool.h"
 
 #include <algorithm>
@@ -32,6 +33,7 @@
 #include <string>
 #include <vector>
 #ifdef __linux__
+#include <malloc.h>
 #include <unistd.h>
 #endif
 
@@ -50,6 +52,9 @@ double median(std::vector<double> v) {
 
 // The memory the process has in use, in MB (0: not known here). What a vector has only set aside and never touched is not in it.
 double residentMB() {
+#ifdef __GLIBC__
+    malloc_trim(0); // (freed memory given back first: used again, it would hide what is new)
+#endif
 #ifdef __linux__
     if (std::FILE* f = std::fopen("/proc/self/statm", "r")) {
         long all = 0, resident = 0;
@@ -83,8 +88,8 @@ int main(int argc, char** argv) {
     size_t tris = 28'000'000;
     double share = 0.25;
     int dabs = 12, rounds = 1;
-    bool owners = false, half = false; // (half: the list half made when the stroke begins, no step during it)
-    std::string ways;
+    bool owners = false, half = false, dropped = false; // (half: the list half made when the stroke begins, no step during it)
+    std::string ways, file;
     bool slant = false, visible = false, warm = false;
     float strength = 0.5f;
     std::string brush = "standard";
@@ -105,8 +110,9 @@ int main(int argc, char** argv) {
         else if (a == "--threads") threads = std::atoi(next().c_str());
         else if (a == "--log") log = true;
         // --ways 0,o,h: these in turn on one mesh, the tree built anew for each (0 no owner list, o the list ready before the stroke, h half made and
-        // left so); --rounds N: that N times, each round beginning one way later.
+        // left so, d made and dropped again: today's stroke after the same work); --rounds N: that N times, each round beginning one way later.
         else if (a == "--ways") ways = next();
+        else if (a == "--file") file = next(); // (a project instead of the ball, its middle at the origin; share is then of a ball as wide as it)
         else if (a == "--rounds") rounds = std::max(1, std::atoi(next().c_str()));
         else if (a == "--visible") visible = true; // (visible only: a ray for every vertex of the dab)
         else if (a == "--warm") warm = true;       // (with --ways: today's way once more before all others, printed as WARM: the first stroke pays for what is made once)
@@ -137,7 +143,18 @@ int main(int argc, char** argv) {
 
     Document doc;
     auto t0 = Clock::now();
-    doc.mesh = makeBenchSphere(tris);
+    if (!file.empty()) {
+        std::string error;
+        if (!loadProject(file, doc, error)) {
+            std::printf("%s: %s\n", file.c_str(), error.c_str());
+            return 1;
+        }
+        AABB box;
+        for (const glm::vec3& p : doc.mesh.positions) box.expand(p);
+        for (glm::vec3& p : doc.mesh.positions) p -= box.center();
+    } else {
+        doc.mesh = makeBenchSphere(tris);
+    }
     doc.mesh.multires.reset();
     glm::mat3 turn(1.0f);
     if (slant) { // (+Z to (1, 1, 1))
@@ -155,6 +172,10 @@ int main(int argc, char** argv) {
     // area pi c^2, the sphere 4 pi R^2.
     float R = 0.0f;
     for (size_t v = 0; v < m.vertexCount(); v += std::max<size_t>(1, m.vertexCount() / 1024)) R = std::max(R, glm::length(m.positions[v]));
+    if (!file.empty()) { // (half its width)
+        R = 0.0f;
+        for (const glm::vec3& p : m.positions) R = std::max(R, std::abs(p.x));
+    }
     const float radius = 2.0f * R * float(std::sqrt(std::clamp(share, 0.0001, 0.9)));
     std::printf("mesh: %zu triangles, %zu vertices (made in %.0f ms, BVH %.0f ms); %d threads; dab radius %.3f of sphere radius %.3f%s%s\n",
                 m.triangleCount(), m.vertexCount(), meshMs, msSince(t0), ThreadPool::shared().threads(), radius, R,
@@ -164,7 +185,7 @@ int main(int argc, char** argv) {
     for (size_t bi = 0; bi < brushes.size(); ++bi) {
     brush = brushes[bi];
     if (const size_t colon = brush.find(':'); colon != std::string::npos) {
-        half = brush.back() == 'h', owners = half || brush.back() == 'o';
+        half = brush.back() == 'h', dropped = brush.back() == 'd', owners = half || dropped || brush.back() == 'o';
         brush.resize(colon);
     }
     BrushType type = BrushType::Standard;
@@ -257,6 +278,7 @@ int main(int argc, char** argv) {
     }
     std::printf("OWNER LIST: %s; %zu steps, longest %.2f ms, all %.0f ms; the tree %.1f MB, with it %.1f MB; in use %+.1f MB; leaf corners: %s\n", doc.bvh.hasVertexOwners() ? "ready" : doc.bvh.vertexOwnersStarted() ? "half made" : "none", steps, stepMost, stepSum,
                 double(treeBytes) / 1e6, double(doc.bvh.memoryBytes()) / 1e6, residentMB() - residentBefore, doc.bvh.hasLeafCorners() ? "yes" : "no");
+    if (dropped) doc.bvh.dropVertexOwners();
     if (!ways.empty()) { // (every way begins with all cores awake: the list is made on one, today's tree on all)
         std::vector<float> sink(m.vertexCount());
         for (const auto awake = Clock::now(); msSince(awake) < 80.0;)
@@ -342,7 +364,7 @@ int main(int argc, char** argv) {
     if (warm && bi == 0) std::printf("WARM (the next lay doesn't count)\n");
     std::printf("WAY%s%s strength %.2f threads %d %s: stroke %.1f ms with its lift = dabs %.1f + picks %.3f + lift %.1f (normals %.1f, end %.1f) | find %.1f boxes %.1f "
                 "filters %.1f plane %.1f offsets %.1f move %.1f normals %.1f | dabs %zu, a pick %.4f ms\n",
-                half ? " HALF" : owners ? " OWNERS" : "", slant ? " SLANT" : "", double(strength), ThreadPool::shared().threads(), brush.c_str(), strokeMs + pickAll + flushMs + endMs, strokeMs, pickAll,
+                half ? " HALF" : dropped ? " DROPPED" : owners ? " OWNERS" : "", slant ? " SLANT" : "", double(strength), ThreadPool::shared().threads(), brush.c_str(), strokeMs + pickAll + flushMs + endMs, strokeMs, pickAll,
                 flushMs + endMs, flushMs, endMs, laid.queryMs - before.queryMs, laid.bvhMs - before.bvhMs, laid.filterMs - before.filterMs, laid.planeMs - before.planeMs, laid.offsetMs - before.offsetMs,
                 laid.applyMs - before.applyMs, laid.normalsMs - before.normalsMs, wall.size(), median(picks));
     std::printf("worst dab %.1f ms; pen-up: normals %.1f ms, end of stroke %.1f ms\n", wall.empty() ? 0.0 : *std::max_element(wall.begin(), wall.end()), flushMs, endMs);
