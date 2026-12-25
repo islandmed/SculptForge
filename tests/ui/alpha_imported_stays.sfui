@@ -49,10 +49,7 @@ expect "Grit##alpha40"
 right_click "Grit##alpha40"
 click "Remove from list"
 wait 0.2
-expect_text No alpha matches
+# (the list was opened again since the search above was typed, so every other alpha is in it)
+expect "Square##alpha0"
 expect_not "Grit##alpha40"
 shot removed
-# Clear the search: the alpha has to show in the list again.
-click "##alphafilter"
-key ctrl+a
-key backspace
