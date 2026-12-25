@@ -9,6 +9,7 @@
 #include "core/DataDir.h"
 #include "core/DriverEnv.h"
 #include "core/ExitWatchdog.h"
+#include "core/LoadedValues.h"
 #include "app/FlyNav.h"
 #include "app/App.h"
 #include "app/SoftKeyboard.h"
@@ -4427,6 +4428,12 @@ void App::runCommand(const std::string& name, const Args& args) {
     if (const size_t cleared = r.message.find("cleared: the mesh changed"); r.ok && cleared != std::string::npos) {
         const size_t dot = r.message.rfind(". ", cleared); // (Selection Sets the new mesh doesn't fit: the status line elides a note this long)
         toastInViewport(r.message.substr(dot == std::string::npos ? 0 : dot + 2), 5.0);
+    }
+    if (const size_t at = r.message.find(kRepairedProjectNote); r.ok && at != std::string::npos) {
+        std::string said = r.message;
+        said.replace(at, std::string_view(kRepairedProjectNote).size(), tr(kRepairedProjectNote));
+        toastInViewport(tr(kRepairedProjectNote), 12.0); // (every way in comes through here; never waits for anything)
+        status_ = said; // (the whole line, the note in the person's language)
     }
     if (name.rfind("uv_", 0) == 0 || name == "texture_create" || name == "texture_delete") uvEditorChanged();
     garmentsChanged(name.rfind("garment_", 0) == 0); // (the Pattern window re-reads the pattern)

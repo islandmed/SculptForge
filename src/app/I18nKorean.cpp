@@ -336,6 +336,8 @@ constexpr Entry kKorean[] = {
     {"Customize: Ctrl+Alt+drag to move or remove items", "사용자 지정: 항목을 이동하거나 제거하려면 Ctrl+Alt+드래그"},
     {"Customize off", "사용자 지정 끄기"},
     {"Standard layout and shortcuts restored", "표준 레이아웃 및 바로가기가 복원되었습니다"},
+    {"Parts of this file were damaged and were repaired: some points may be back on the base shape. Keep a copy of the file before you save.",
+     "이 파일의 일부가 손상되어 복구했습니다. 일부 점은 기본 형태로 돌아갔을 수 있습니다. 저장하기 전에 파일 사본을 보관하세요."},
     {"Saved layout restored", "저장된 레이아웃이 복원되었습니다"},
     {"No saved layout yet - Save Layout first", "저장된 레이아웃이 없습니다 - 레이아웃 저장을 먼저 하세요"},
     {"Layout saved", "레이아웃 저장됨"},

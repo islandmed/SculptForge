@@ -323,6 +323,8 @@ constexpr Entry kPortuguese[] = {
     {"Customize: Ctrl+Alt+drag to move or remove items", "Personalizar: Ctrl+Alt+arrastar para mover ou remover itens"},
     {"Customize off", "Personalização desativada"},
     {"Standard layout and shortcuts restored", "Layout e atalhos padrão restaurados"},
+    {"Parts of this file were damaged and were repaired: some points may be back on the base shape. Keep a copy of the file before you save.",
+     "Partes deste arquivo estavam danificadas e foram reparadas: alguns pontos podem ter voltado à forma base. Guarde uma cópia do arquivo antes de salvar."},
     {"Saved layout restored", "Layout salvo restaurado"},
     {"No saved layout yet - Save Layout first", "Nenhum layout salvo ainda - use Salvar layout primeiro"},
     {"Layout saved", "Layout salvo"},

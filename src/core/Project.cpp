@@ -221,6 +221,7 @@ public:
     std::map<std::string, ZipFileEntry> files;
     std::string error;
     std::string skipped; // optional data left out as unreadable (Document::notice after loading)
+    size_t repaired = 0; // numbers that had to be put right (core/LoadedValues.h); the loading thread only
     // Big blobs are read on the shared thread pool, except while a BVH builds on another thread (it gets the pool).
     bool parallelReads = true;
 
@@ -514,10 +515,10 @@ void writeMesh(Writer& w, const std::string& prefix, const Mesh& m, Json& out, s
 }
 
 // core/LoadedValues.h, as each mesh is read.
-void repairRead(const Reader& r, Mesh& m) {
+void repairRead(Reader& r, Mesh& m) {
     std::optional<PoolInline> here; // (a BVH building on another thread has the pool)
     if (!r.parallelReads) here.emplace();
-    repairMesh(m);
+    r.repaired += repairMesh(m);
 }
 
 // Reads a mesh from its `mesh` and `layers` manifest entries (size-checked against the blobs). `levelData`: a
@@ -568,7 +569,10 @@ bool readMesh(Reader& r, const Json& mj, const Json& lj, Mesh& m, std::string& e
             m.creases.resize(nt * 3);
             if (!r.floats(cj, "edge creases", nt * 3, 1, nt ? m.creases.data() : nullptr)) m.creases.clear();
             // NaN, infinities and anything outside 0..1 can't come from SculptForge: clamped (NaN -> no crease).
-            for (float& c : m.creases) c = std::isfinite(c) ? std::clamp(c, 0.0f, 1.0f) : c > 0.0f ? 1.0f : 0.0f;
+            for (float& c : m.creases) {
+                r.repaired += !std::isfinite(c);
+                c = std::isfinite(c) ? std::clamp(c, 0.0f, 1.0f) : c > 0.0f ? 1.0f : 0.0f;
+            }
             if (std::none_of(m.creases.begin(), m.creases.end(), [](float c) { return c > 0.0f; })) m.creases.clear();
         } else if (cj.isObject()) {
             r.skipped += (r.skipped.empty() ? "" : ", ") + std::string("edge creases");
@@ -659,7 +663,7 @@ bool readPaintLayers(Reader& r, const Json& pj, Mesh& m, std::string& error) {
     {
         std::optional<PoolInline> here; // (as in repairRead)
         if (!r.parallelReads) here.emplace();
-        repairPaint(m);
+        r.repaired += repairPaint(m);
     }
     sanitizePaintLayers(m); // recomposites if `colors` was missing
     return true;
@@ -903,7 +907,7 @@ bool readSubdiv(Reader& r, const Json& sj, Mesh& m, std::string& error, bool wor
                 error = r.error;
                 return false;
             }
-            repairValues(*level.detail, 0.0f);
+            r.repaired += repairValues(*level.detail, 0.0f);
         }
         for (const Json& d : lj["layer_detail"].items()) {
             if (!d.isObject()) {
@@ -915,7 +919,7 @@ bool readSubdiv(Reader& r, const Json& sj, Mesh& m, std::string& error, bool wor
                 error = r.error;
                 return false;
             }
-            repairValues(*v, 0.0f);
+            r.repaired += repairValues(*v, 0.0f);
             level.layerDetail.push_back(std::move(v));
         }
         if (i > 0) {
@@ -1010,10 +1014,10 @@ void readSelectionSets(Reader& r, const Json& j, Mesh& m, std::string& skipped) 
             skipped += (skipped.empty() ? "" : ", ") + ("'" + one["name"].asString() + "'");
             continue;
         }
-        repairValues(set.maskValues, 0.0f);
-        repairValues(set.paintValues, 1.0f);
-        repairValues(set.uvs, 0.0f);
-        repairValues(set.positions, 0.0f);
+        r.repaired += repairValues(set.maskValues, 0.0f);
+        r.repaired += repairValues(set.paintValues, 1.0f);
+        r.repaired += repairValues(set.uvs, 0.0f);
+        r.repaired += repairValues(set.positions, 0.0f);
         list->sets.push_back(std::make_shared<const SelectionSet>(std::move(set)));
     }
     list->morphTarget = j["morph_target"].asString();
@@ -1159,8 +1163,8 @@ void readSkeleton(Reader& r, const Json& j, Mesh& m) {
             rest->deltas.emplace_back();
             ok = r.fits(deltas[l], Scalar::F32, 3, verts) && r.vec3s(deltas[l], "skin rest layer", verts, rest->deltas.back());
         }
-        repairValues(rest->base, 0.0f);
-        for (auto& d : rest->deltas) repairValues(d, 0.0f);
+        r.repaired += repairValues(rest->base, 0.0f);
+        for (auto& d : rest->deltas) r.repaired += repairValues(d, 0.0f);
         r.error = saved;
         const unsigned long long hash = std::strtoull(j["posed_hash"].asString().c_str(), nullptr, 16);
         if (ok) {
@@ -1686,7 +1690,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
                         error = r.error;
                         return false;
                     }
-                    repairValues(*reference, 0.0f);
+                    r.repaired += repairValues(*reference, 0.0f);
                     fr->reference = std::move(reference);
                 }
                 fr->top = std::move(top);
@@ -1787,7 +1791,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             return false;
         }
         for (size_t i = 0; i < n; ++i) splats.rotations[i] = glm::quat(rot[i * 4 + 3], rot[i * 4], rot[i * 4 + 1], rot[i * 4 + 2]);
-        repairSplats(splats);
+        r.repaired += repairSplats(splats);
     }
 
     // Everything parsed: replace the scene. Part 0 is checked out first; the others are added
@@ -1889,6 +1893,10 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
     }
     doc.splats = std::move(splats);
     doc.splatsChanged();
+    if (r.repaired) { // (first, so the status line shows it before anything else was left out)
+        std::fprintf(stderr, "project: %zu damaged value(s) put right\n", r.repaired);
+        doc.notice += (doc.notice.empty() ? "" : "; ") + std::string(kRepairedProjectNote);
+    }
     if (!skippedSets.empty())
         doc.notice += (doc.notice.empty() ? "" : "; ") + std::string("Selection sets left out (unreadable): ") + skippedSets;
     if (staleSets) doc.notice += (doc.notice.empty() ? "" : "; ") + staleSelectionSetsNote(staleSets, false);

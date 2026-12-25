@@ -12,14 +12,19 @@ namespace sf {
 
 struct SplatCloud;
 
-void repairValues(std::vector<float>& values, float by);
-void repairValues(std::vector<glm::vec2>& values, float by);
-void repairValues(std::vector<glm::vec3>& values, float by);
+// Said once when opening a project had to put numbers right (translated where it is shown).
+inline constexpr const char* kRepairedProjectNote =
+    "Parts of this file were damaged and were repaired: some points may be back on the base shape. Keep a copy of the file before you save.";
+
+// Each returns how many numbers it put right (0: all were sound).
+size_t repairValues(std::vector<float>& values, float by);
+size_t repairValues(std::vector<glm::vec2>& values, float by);
+size_t repairValues(std::vector<glm::vec3>& values, float by);
 // Everything a mesh holds per vertex or corner, its sculpt and paint layers and its spheres; the normals are made
 // anew when a position or a normal was put right.
-void repairMesh(Mesh& m);
+size_t repairMesh(Mesh& m);
 // Only the paint base, layers and coverage (for a reader that has been through repairMesh already).
-void repairPaint(Mesh& m);
-void repairSplats(SplatCloud& s);
+size_t repairPaint(Mesh& m);
+size_t repairSplats(SplatCloud& s);
 
 } // namespace sf

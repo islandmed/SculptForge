@@ -25,6 +25,8 @@ namespace {
 
 
 constexpr Entry kJapanese[] = {
+    {"Parts of this file were damaged and were repaired: some points may be back on the base shape. Keep a copy of the file before you save.",
+     "このファイルの一部が破損していたため修復しました。一部の点がベース形状に戻っている可能性があります。保存する前にファイルのコピーを残してください。"},
     {"Reading the mesh", "メッシュを読み込み中"},
     {"Cutting into islands", "アイランドに分割中"},
     {"Growing islands", "アイランドを拡張中"},

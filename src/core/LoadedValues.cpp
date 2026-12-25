@@ -19,71 +19,74 @@ bool right(float& v, float by) {
     return true;
 }
 
-// Reads in blocks on the pool; only the bad ones are written. True when something was.
-template <class T> bool repair(std::vector<T>& values, float by) {
-    std::atomic<bool> any{false};
+// Reads in blocks on the pool; only the bad ones are written. How many there were.
+template <class T> size_t repair(std::vector<T>& values, float by) {
+    std::atomic<size_t> count{0};
     poolFor(
         values.size(),
         [&](size_t b, size_t e) {
-            bool found = false;
+            size_t found = 0;
             for (size_t i = b; i < e; ++i) {
                 if constexpr (std::is_same_v<T, float>) {
-                    found |= right(values[i], by);
+                    found += right(values[i], by);
                 } else {
                     for (int c = 0; c < int(T::length()); ++c)
-                        found |= right(values[i][c], by);
+                        found += right(values[i][c], by);
                 }
             }
-            if (found) any.store(true, std::memory_order_relaxed);
+            if (found) count.fetch_add(found, std::memory_order_relaxed);
         },
         65536);
-    return any.load();
+    return count.load();
 }
 
 } // namespace
 
-void repairValues(std::vector<float>& values, float by) { repair(values, by); }
-void repairValues(std::vector<glm::vec2>& values, float by) { repair(values, by); }
-void repairValues(std::vector<glm::vec3>& values, float by) { repair(values, by); }
+size_t repairValues(std::vector<float>& values, float by) { return repair(values, by); }
+size_t repairValues(std::vector<glm::vec2>& values, float by) { return repair(values, by); }
+size_t repairValues(std::vector<glm::vec3>& values, float by) { return repair(values, by); }
 
-void repairPaint(Mesh& m) {
-    repair(m.paintBase, 1.0f);
+size_t repairPaint(Mesh& m) {
+    size_t n = repair(m.paintBase, 1.0f);
     for (PaintLayer& l : m.paintLayers) {
-        repair(l.color, 1.0f);
-        repair(l.alpha, 0.0f);
-        right(l.opacity, 1.0f);
+        n += repair(l.color, 1.0f);
+        n += repair(l.alpha, 0.0f);
+        n += right(l.opacity, 1.0f);
     }
+    return n;
 }
 
-void repairMesh(Mesh& m) {
-    bool shape = repair(m.positions, 0.0f);
-    shape |= repair(m.normals, 0.0f);
-    repair(m.base, 0.0f);
-    repair(m.uvs, 0.0f);
+size_t repairMesh(Mesh& m) {
+    const size_t shape = repair(m.positions, 0.0f) + repair(m.normals, 0.0f);
+    size_t n = shape;
+    n += repair(m.base, 0.0f);
+    n += repair(m.uvs, 0.0f);
     for (float& c : m.creases) // (infinitely sharp is a real value)
-        if (!std::isfinite(c)) c = c > 0.0f ? 1.0f : 0.0f;
-    repair(m.mask, 0.0f);
-    repair(m.colors, 1.0f);
-    repairPaint(m);
+        if (!std::isfinite(c)) c = c > 0.0f ? 1.0f : 0.0f, ++n;
+    n += repair(m.mask, 0.0f);
+    n += repair(m.colors, 1.0f);
+    n += repairPaint(m);
     for (SculptLayer& l : m.layers) {
-        repair(l.delta, 0.0f);
-        right(l.weight, 1.0f);
+        n += repair(l.delta, 0.0f);
+        n += right(l.weight, 1.0f);
     }
     for (ForgeSphere& s : m.forgespheres) {
         for (int c = 0; c < 3; ++c)
-            right(s.center[c], 0.0f);
-        right(s.radius, 1.0f);
+            n += right(s.center[c], 0.0f);
+        n += right(s.radius, 1.0f);
     }
     if (shape && m.normals.size() == m.positions.size() && !m.triangles.empty()) m.recomputeAllNormals();
+    return n;
 }
 
-void repairSplats(SplatCloud& s) {
-    repair(s.positions, 0.0f);
-    repair(s.scales, 0.0f);
-    repair(s.opacities, 0.0f);
-    repair(s.sh, 0.0f);
+size_t repairSplats(SplatCloud& s) {
+    size_t n = repair(s.positions, 0.0f);
+    n += repair(s.scales, 0.0f);
+    n += repair(s.opacities, 0.0f);
+    n += repair(s.sh, 0.0f);
     for (glm::quat& q : s.rotations)
-        if (!std::isfinite(q.x + q.y + q.z + q.w)) q = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        if (!std::isfinite(q.x + q.y + q.z + q.w)) q = glm::quat(1.0f, 0.0f, 0.0f, 0.0f), ++n;
+    return n;
 }
 
 } // namespace sf

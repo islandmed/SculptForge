@@ -5,6 +5,7 @@
 #include "core/BVH.h"
 #include "core/BakeImage.h"
 #include "core/BrushAlpha.h"
+#include "core/LoadedValues.h"
 #include "core/PaintLayer.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
@@ -299,4 +300,25 @@ TEST(damaged_project_opens_bridge_layers) {
     setLayersFromShapes(m, {shape}, glm::dmat3(1.0));
     CHECK(whole(m));
     CHECK(m.layers.size() == 1 && std::isfinite(m.layers[0].weight));
+}
+
+TEST(damaged_project_says_so_once) {
+    const std::string path = tempPath("sf_damaged_note.sfproj");
+    std::string err;
+    Document doc = makeDoc(makeCube(2));
+    CHECK(saveProject(path, doc, err));
+    Document sound;
+    CHECK(loadProject(path, sound, err));
+    CHECK(sound.notice.find(kRepairedProjectNote) == std::string::npos);
+    doc.mesh.positions[0].x = std::numeric_limits<float>::infinity();
+    CHECK(saveProject(path, doc, err));
+    Document back;
+    CHECK(loadProject(path, back, err));
+    const size_t at = back.notice.find(kRepairedProjectNote);
+    CHECK(at != std::string::npos);
+    CHECK(back.notice.find(kRepairedProjectNote, at + 1) == std::string::npos);
+    Document again; // what was saved after it is sound
+    CHECK(saveProject(path, back, err));
+    CHECK(loadProject(path, again, err));
+    CHECK(again.notice.find(kRepairedProjectNote) == std::string::npos);
 }
