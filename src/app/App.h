@@ -2042,6 +2042,7 @@ private:
     int viewSamples();
     void applyPerformancePrefs();
     void notePerformanceFrame(double syncMs); // after syncScene: upload time, GPU memory warnings
+    void stepBrushList(); // a still frame's work on the brush search's owner list (core/BVH.h advanceBrushList)
     void noteStillness();                     // after viewSamples: RenderSettings::stillSeconds, stroking
     // View shadows and AO (render/Occlusion.h; PanelView.cpp): the preferences into renderSettings_, by the hardware
     // tier where they are left to it, and off while the view moves or a stroke runs where they would cost the frame

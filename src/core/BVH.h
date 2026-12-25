@@ -110,6 +110,30 @@ public:
     void rayTrianglesPadded(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& dir, std::span<const float> pad, float extra,
                             std::vector<uint32_t>& out) const;
     size_t memoryBytes() const;
+    // Each vertex has one owner leaf (the first leaf holding it, in the order queryVertices walks), listed leaf by leaf
+    // in that order. A sphere or capsule query then takes a leaf, or a whole subtree, that lies inside the shape as one
+    // range of that list instead of reading every triangle's corners (a vertex is in six triangles): the same vertices,
+    // the same leaves, in the same order. build() does NOT make the list (it would add a third to every build): the
+    // app makes it for the mesh being sculpted in short steps while nothing else happens. Until it is ready, and after
+    // any dynamic edit (which drops it, half-made or whole), queries read the triangles as before, with the same
+    // result. It is part of the tree's memory (3.3 bytes a triangle): an undo step that keeps a tree keeps its list.
+    //   advanceVertexOwners(mesh, ms): works on the list for about `ms` (0: until done). True when nothing is left to
+    //     do: the list is ready, or this tree is not this mesh's. The mesh's triangles must be the tree's between
+    //     calls (every change of them goes through the tree, which starts the list again).
+    //   addVertexOwners(mesh): all of it at once (tests, benches): the same steps, so the same list byte for byte.
+    bool hasVertexOwners() const { return ownValid_; }
+    bool vertexOwnersStarted() const { return ownStage_ != 0; }
+    bool advanceVertexOwners(const Mesh& mesh, double budgetMs);
+    void addVertexOwners(const Mesh& mesh) { advanceVertexOwners(mesh, 0.0); }
+    void dropVertexOwners();
+    // What the finished list and its making take, in bytes (asked before starting: no room, no list).
+    size_t vertexOwnersBytes(const Mesh& mesh) const;
+    // The time spent on the list so far, in ms: benches print it.
+    double vertexOwnersBuildMs() const { return ownersBuildMs_; }
+    // The longest single step so far, in ms (what one frame waited for at most).
+    double vertexOwnersLongestMs() const { return ownersLongestMs_; }
+    // The list itself (tests compare one made in steps with one made at once).
+    std::span<const uint32_t> vertexOwnerList() const { return ownerVerts_; }
     // Exchanges the trees (whole-mesh undo steps keep the other mesh's tree, so undo doesn't rebuild one). Both then
     // report a new structureSerial(), so caches keyed on it (Micro) never take a swapped tree for the old one.
     void swapTree(BVH& other);
@@ -143,6 +167,17 @@ private:
 
     template <class Shape>
     void queryVerticesIn(const Mesh& mesh, const Shape& shape, std::vector<uint32_t>& out) const;
+    bool ownersFit(const Mesh& mesh) const { return ownValid_ && ownTriangles_ == mesh.triangleCount() && ownVertices_ == mesh.vertexCount(); }
+    // Vertex owners: ownerVerts_ = the owned vertices, leaf by leaf in walk order (right child first); leafOrder_ = the
+    // non-empty leaves in that order; per node leafPos_ = how many leaves come before its subtree, vertBegin_ = how many
+    // owned vertices do.
+    std::vector<uint32_t> ownerVerts_, leafOrder_, leafPos_, vertBegin_;
+    size_t ownTriangles_ = 0, ownVertices_ = 0;
+    bool ownValid_ = false;
+    uint8_t ownStage_ = 0; // 0 no list, 1 its arrays grow, 2 the walk, 3 ready (ownValid_)
+    std::vector<uint32_t> ownStack_; // the walk's nodes still to visit
+    std::vector<uint64_t> ownSeen_;  // the vertices listed so far, a bit each
+    double ownersBuildMs_ = 0.0, ownersLongestMs_ = 0.0;
     mutable IndexBits vertBits_;               // queryVertices: the vertices found so far
     mutable std::vector<uint32_t> queryLeaves_; // the leaves holding them, for refitQueried()
     mutable std::vector<uint32_t> queryTasks_, queryNext_;
@@ -152,5 +187,16 @@ private:
     std::vector<uint32_t> scratchLeaves_;
     mutable std::vector<uint32_t> stack_;
 };
+
+// The app's step for the mesh being sculpted, once a frame: works on the tree's owner list (BVH::advanceVertexOwners)
+// for about `budgetMs` unless `busy` (a stroke, waiting dabs, the solver, a command or a background job). Returns
+// whether frames are still wanted for it: false once the list is ready and false when it is not to be made at all
+// (under kBrushListMinTriangles triangles, where the search is a fraction of a millisecond either way; `off`: Dynamic
+// Topology is on, whose edits would drop it at once, or the tree is stale; without room for it in memory; a tree that is not this mesh's), so
+// an idle app stops drawing.
+inline constexpr size_t kBrushListMinTriangles = 1000000;
+bool advanceBrushList(BVH& bvh, const Mesh& mesh, bool busy, bool off, double budgetMs = 4.0);
+// ... and the same answer without doing any of the work (the frame loop's "is a frame wanted").
+bool brushListWanted(const BVH& bvh, const Mesh& mesh, bool off);
 
 } // namespace sf

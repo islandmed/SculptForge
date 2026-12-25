@@ -3437,6 +3437,8 @@ double Demo::query(const std::string& name, bool& known) const {
     // Strokes on the stroke thread (interactive_strokes on; AsyncStroke.cpp): the stroke now running places its dabs there,
     // and the last one is still being placed (draining) or the thread is busy.
     if (name == "stroke_async") return app_.asyncStroke_ ? 1.0 : 0.0;
+    if (name == "brush_list") return app_.doc_.bvh.hasVertexOwners() ? 2.0 : app_.doc_.bvh.vertexOwnersStarted() ? 1.0 : 0.0; // the brush search's owner list: 0 none, 1 half made, 2 ready
+    if (name == "brush_list_longest_ms") return app_.doc_.bvh.vertexOwnersLongestMs(); // its longest step so far
     if (name == "strokes_waiting") return app_.strokesWaiting() || app_.doc_.sculptor.strokeActive() ? 1.0 : 0.0; // (any stroke not on the mesh yet)
     if (name == "unsaved") return app_.unsaved() ? 1.0 : 0.0;               // (what the title's star shows; dirty: the document alone)
     if (name == "solver_batches") return double(app_.commits_); // batches of dabs the stroke thread has handed back
