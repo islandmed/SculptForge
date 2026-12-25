@@ -21,7 +21,6 @@
 #include "core/Multires.h"
 #include "app/PrimitiveIcons.h"
 #include "core/PrimitiveKit.h"
-#include "core/ThreadPool.h"
 #include "render/GL.h"
 #include "core/Utf8Path.h"
 
@@ -149,6 +148,10 @@ int App::pickPart(float x, float y, RayHit* out) {
 int App::pickPartNear(float x, float y, RayHit* out) {
     return pickPartAt(doc_, [this](float px, float py, glm::vec3& o, glm::vec3& d) { canvasRay(px, py, o, d); }, x, y,
                       kPartPickTolerance, doc_.activePart, out);
+}
+
+uint64_t App::splitGroupsKeyNow() const {
+    return (uint64_t(doc_.activePartInfo().id) << 40) ^ (doc_.undo.revision() * 0x9E3779B97F4A7C15ull) ^ uint64_t(doc_.mesh.triangleCount());
 }
 
 void App::partClickMove(float x, float y) {
@@ -1086,13 +1089,14 @@ void App::drawPartsContents() {
     if (doc_.mesh.skin) drawSkeletonControls(half);
 
     // More than one face group? Counted only when the active mesh changes.
-    const uint64_t key = (uint64_t(doc_.activePartInfo().id) << 40) ^ (doc_.undo.revision() * 0x9E3779B97F4A7C15ull) ^
-                         uint64_t(doc_.mesh.triangleCount());
+    const uint64_t key = splitGroupsKeyNow();
     if (key != splitGroupsKey_) {
         splitGroupsKey_ = key;
         const auto& g = doc_.mesh.facegroups;
-        splitGroupsPossible_ = g.size() == doc_.mesh.triangleCount() &&
-                               std::any_of(g.begin(), g.end(), [&](uint32_t id) { return id != g.front(); });
+        const auto other = g.size() == doc_.mesh.triangleCount() ? std::find_if(g.begin(), g.end(), [&](uint32_t id) { return id != g.front(); }) : g.end();
+        splitGroupsPossible_ = other != g.end();
+        // (a Part of one group is read to its end)
+        if (g.size() == doc_.mesh.triangleCount()) groupsScanned_ += uint64_t(other - g.begin()) + (other != g.end() ? 1 : 0);
     }
     ImGui::BeginDisabled(!splitGroupsPossible_);
     if (ImGui::Button(tr("Split groups"), ImVec2(half, 0))) runCommand("part_split_groups");
@@ -2019,21 +2023,12 @@ void App::drawPartFolderRow(int fi, float rowH, ImVec2 cellPad, PartFolderAction
 }
 
 // The active Part's bounds for the two below: worked out again only when it changed (not every frame of a big mesh), once for
-// both and on every core (a model of 28M triangles just opened: 14M points, in the frame that shows it).
+// both.
 const AABB& App::symmetryBounds() {
     const std::array<uint64_t, 3> key = {doc_.undo.revision(), uint64_t(doc_.activePart), uint64_t(doc_.mesh.vertexCount())};
     if (key == symmetryBoxKey_) return symmetryBox_;
     symmetryBoxKey_ = key;
-    const std::vector<glm::vec3>& points = doc_.mesh.positions;
-    constexpr size_t kBlock = size_t(1) << 16;
-    std::vector<AABB> boxes((points.size() + kBlock - 1) / kBlock);
-    poolFor(points.size(), [&](size_t b, size_t e) {
-        AABB box;
-        for (size_t v = b; v < e; ++v) box.expand(points[v]);
-        boxes[b / kBlock] = box;
-    }, kBlock);
-    symmetryBox_ = {};
-    for (const AABB& box : boxes) symmetryBox_.expand(box);
+    symmetryBox_ = doc_.mesh.bounds();
     return symmetryBox_;
 }
 

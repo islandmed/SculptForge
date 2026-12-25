@@ -765,7 +765,7 @@ bool restoreSelectionSet(Document& doc, const std::string& name, uint32_t channe
             std::vector<float>& mask = m.ensureMask();
             for (uint32_t v : r.mask.indices) {
                 mask[v] = next[v];
-                m.markDirty(v);
+                m.markMaskDirty(v);
             }
         }
     }

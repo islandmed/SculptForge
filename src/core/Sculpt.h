@@ -250,6 +250,8 @@ bool dabKeepsVisibleOnly(const DabParams& p);
 // keepVisibleSurface's test for one vertex `v` (unit `toward` = from it to the camera): false when it faces well away or a
 // triangle covers it. `radius` sets the hair it lifts the ray by. Mesh normals must be current. Also the Mask shapes' (core/Masking.h).
 bool visibleAlong(const Mesh& mesh, const BVH& bvh, uint32_t v, const glm::vec3& toward, float radius);
+// The mesh's connected pieces: `id` gets each vertex's, numbered from 0 by their first vertex (~0u: no triangle uses it). Returns how many.
+uint32_t connectedShells(const Mesh& mesh, std::vector<uint32_t>& id);
 // Covered front (Sculpt.cpp dropCoveredFront; `shell`: each vertex's shell, Sculptor::shellsOf, when the mesh has several: then a covered
 // vertex is dropped when the triangle in its way is of another shell, whatever the region's size; none: the region's pieces answer): drops from `verts` every vertex that faces the camera but lies under ANOTHER shell of the
 // model (the inside of one sphere under the sphere crossing it), found by a ray towards the camera and the region's own pieces (a fold of
@@ -523,6 +525,10 @@ public:
     int fuseStroke = -1;
     // This stroke's dabs dropped because a brush computed a non-finite offset (displaceAll; gh#229); the app logs it.
     size_t nonFiniteDabs = 0;
+    // (Tests) Off: Layer's two mirrored copies one after the other, as before (finishLayer).
+    bool layerTogether = true;
+    // (Tests: false lays them together in every dab, also where they cannot meet. The result is the same; it only costs more.)
+    bool layerAsksOverlap = true;
     // The same adaptive path (normals from the brush's own derivative, exact ones behind the brush and
     // at the end) without fused batches: on by default (perf plan item 2: the normals were half of a big brush's
     // time). Fused batches stay with adaptiveDabs (Fast Big Brushes, Experimental).
@@ -971,6 +977,25 @@ private:
     std::vector<uint32_t> layerStamp_;
     std::vector<float> layerDone_;
     std::vector<glm::vec3> layerDir_;
+    // Layer with one mirror plane: both copies of a dab ask for their heights first, then each vertex moves once, to the greater one, along each copy's
+    // own first direction there (layerDir_ the first copy's, layerDir2_ the second's; 0: not reached yet), mixed by their heights (finishLayer).
+    // One after the other, the side of the copy that came first kept that copy's direction right across the middle, and where its reach ended the
+    // other's began: teeth and a stepped line on one half of the stroke only.
+    std::vector<glm::vec3> layerDir2_;
+    struct LayerCopy {
+        int copy = 0; // (0: the pen's own, 1: its mirror image. One that reaches nothing has no entry)
+        std::vector<uint32_t> verts;
+        std::vector<float> height;   // (where the copies may meet; signed: what this dab asks for)
+        std::vector<glm::vec3> move; // (where they cannot: worked out already)
+        glm::vec3 dir{0.0f};
+    };
+    LayerCopy layerCopies_[2]; // (this dab's, layerUsed_ of them; the lists keep their memory from dab to dab)
+    size_t layerUsed_ = 0;
+    bool layerWaits_ = false;
+    bool layerInTurn_ = false; // (the stroke began with Dynamic on: the copies stay one after the other, as they were; decided once a stroke)
+    bool layerPair_ = false; // (one mirror plane: each copy keeps its own direction, whether they meet or not)
+    std::vector<uint32_t> layerLeaves_, layerSlot_; // (layerSlot_: by mesh vertex, its place in the second copy's list; ~0u between dabs)
+    void finishLayer(Mesh& mesh, BVH& bvh);
     uint32_t layerEpoch_ = 0;
     uint64_t layerSeenStroke_ = 0;
     float layerHeight_ = 0.0f;

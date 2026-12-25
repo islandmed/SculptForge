@@ -6,6 +6,7 @@
 #include "core/Multires.h"
 #include "core/Parts.h"
 #include "core/SelectionSets.h"
+#include "core/ThreadPool.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -575,33 +576,54 @@ AABB Document::partBounds(int i) const {
     return b;
 }
 
-// Every vertex that a shown triangle uses, in the scene (the Part's transform applied).
-template <class F> static void forShownVertices(const Mesh& m, const Part& part, F&& f) {
-    const bool moved = part.moved();
-    const glm::mat4& t = part.transform;
-    auto at = [&](const glm::vec3& p) { f(moved ? glm::vec3(t * glm::vec4(p, 1.0f)) : p); };
-    if (!m.hasHidden()) {
-        for (const glm::vec3& p : m.positions) at(p);
-        return;
-    }
-    std::vector<uint8_t> seen(m.positions.size(), 0);
-    for (size_t k = 0; k < m.triangles.size(); ++k) {
-        if (m.triangleHidden(uint32_t(k))) continue;
-        for (int c = 0; c < 3; ++c) {
-            const uint32_t v = m.triangles[k][c];
-            if (!seen[v]) seen[v] = 1, at(m.positions[v]);
+namespace {
+
+// The vertices of one Part that a shown triangle uses, in the scene (the Part's transform applied): each(f) is called for them block by
+// block, on every core.
+struct ShownVertices {
+    const Mesh* mesh;
+    bool moved;
+    glm::mat4 transform;
+    bool all;
+    std::vector<uint32_t> some; // with hidden triangles: those left, in the order the triangles name them
+
+    ShownVertices(const Mesh& m, const Part& part) : mesh(&m), moved(part.moved()), transform(part.transform), all(!m.hasHidden()) {
+        if (all) return;
+        std::vector<uint8_t> seen(m.positions.size(), 0);
+        for (size_t k = 0; k < m.triangles.size(); ++k) {
+            if (m.triangleHidden(uint32_t(k))) continue;
+            for (int c = 0; c < 3; ++c)
+                if (const uint32_t v = m.triangles[k][c]; !seen[v]) seen[v] = 1, some.push_back(v);
         }
     }
-}
+    // A `Block` per fixed block of vertices takes its points; join(block) then sees the blocks in order, so the result is the one a single
+    // loop gives, on any number of threads.
+    template <class Block, class Take, class Join> void each(const Block& start, Take&& take, Join&& join) const {
+        constexpr size_t kBlock = size_t(1) << 16;
+        const size_t n = all ? mesh->positions.size() : some.size();
+        std::vector<Block> blocks((n + kBlock - 1) / kBlock, start);
+        poolFor(n, [&](size_t b, size_t e) {
+            Block block = start;
+            for (size_t i = b; i < e; ++i) {
+                const glm::vec3& p = mesh->positions[all ? i : some[i]];
+                take(block, moved ? glm::vec3(transform * glm::vec4(p, 1.0f)) : p);
+            }
+            blocks[b / kBlock] = block;
+        }, kBlock, 2);
+        for (const Block& block : blocks) join(block);
+    }
+};
+
+} // namespace
 
 void Document::shownSphere(int only, glm::vec3& centre, float& radius, const std::vector<int>& skip) const {
+    std::vector<ShownVertices> shown;
+    for (int i = 0; i < partCount(); ++i)
+        if (only < 0 ? parts[size_t(i)].visible && std::find(skip.begin(), skip.end(), i) == skip.end() : i == only)
+            shown.emplace_back(partMesh(i), parts[size_t(i)]);
     AABB box;
-    auto parts_ = [&](auto&& f) {
-        for (int i = 0; i < partCount(); ++i)
-            if (only < 0 ? parts[size_t(i)].visible && std::find(skip.begin(), skip.end(), i) == skip.end() : i == only)
-                forShownVertices(partMesh(i), parts[size_t(i)], f);
-    };
-    parts_([&](const glm::vec3& p) { box.expand(p); });
+    for (const ShownVertices& s : shown)
+        s.each(AABB(), [](AABB& b, const glm::vec3& p) { b.expand(p); }, [&](const AABB& b) { box.expand(b); });
     centre = glm::vec3(0.0f);
     radius = -1.0f;
     if (!box.valid()) return;
@@ -611,24 +633,27 @@ void Document::shownSphere(int only, glm::vec3& centre, float& radius, const std
     centre = box.center();
     radius = -1.0f;
     glm::vec3 c = centre;
-    for (int k = 1; k <= 6; ++k) {
+    struct Farthest {
         float r2 = 0.0f;
-        glm::vec3 far = c;
-        parts_([&](const glm::vec3& p) {
-            const glm::vec3 d = p - c;
-            const float d2 = glm::dot(d, d);
-            if (d2 > r2) r2 = d2, far = p;
-        });
-        if (radius < 0.0f || std::sqrt(r2) < radius) centre = c, radius = std::sqrt(r2);
-        c += (far - c) / float(k + 1);
+        glm::vec3 point{0.0f};
+    };
+    for (int k = 1; k <= 6; ++k) {
+        Farthest far{0.0f, c};
+        for (const ShownVertices& s : shown)
+            s.each(far, [&c](Farthest& f, const glm::vec3& p) {
+                const glm::vec3 d = p - c;
+                const float d2 = glm::dot(d, d);
+                if (d2 > f.r2) f.r2 = d2, f.point = p;
+            }, [&](const Farthest& f) { if (f.r2 > far.r2) far = f; });
+        if (radius < 0.0f || std::sqrt(far.r2) < radius) centre = c, radius = std::sqrt(far.r2);
+        c += (far.point - c) / float(k + 1);
     }
 }
 
 std::string Document::buriedPartNote(uint32_t* otherId) const {
     if (!activePartInfo().visible) return {};
     const size_t mine = std::max<size_t>(mesh.triangleCount(), 1);
-    const AABB a = partBounds(activePart);
-    if (!a.valid()) return {};
+    AABB a; // (worked out only once there is a Part that much denser: the pen's touch on a dense Part walks no vertex for this)
     auto count = [](size_t n) {
         return n >= 1'000'000 ? std::to_string(n / 100'000 / 10) + "." + std::to_string(n / 100'000 % 10) + "M"
                               : std::to_string(n / 1000) + "k";
@@ -637,6 +662,8 @@ std::string Document::buriedPartNote(uint32_t* otherId) const {
         if (i == activePart || !parts[size_t(i)].visible) continue;
         const size_t theirs = partMesh(i).triangleCount();
         if (theirs < mine * 20) continue;
+        if (!a.valid()) a = partBounds(activePart);
+        if (!a.valid()) return {};
         const AABB b = partBounds(i);
         if (!b.valid()) continue;
         const glm::vec3 slack = glm::vec3(0.05f * glm::length(b.extent()));

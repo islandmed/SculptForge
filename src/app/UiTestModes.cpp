@@ -80,7 +80,7 @@ std::vector<std::string> App::latchedForTest() const {
     add(guidesMode_, "mode: QRemesh Guides");
     add(faceGroupMode_, "mode: Face group brush");
     // Polygon mode holds the viewport (clicks and drags select; PanelPolygon.cpp) except while a gizmo mode is on, which is
-    // named above and works inside it (W / E / R move the selection; Draw, Esc and a brush leave both).
+    // named above and works inside it (W / E / R move the selection, Draw only puts the gizmo away; Esc and a brush leave both).
     add(polyMode_ && gizmo_.mode == GizmoMode::Off, "mode: Polygon");
     add(maskBrushActive(), "mode: Mask brush");
     add(stencil_.adjust, "mode: Stencil adjust");
@@ -742,7 +742,11 @@ bool Demo::buildModeMatrix(int line, const std::vector<std::string>& args, std::
                 continue; // (the same tool again goes back to Draw: the Draw exit's case)
             std::vector<std::string> lines = enter;
             lines.insert(lines.end(), e.lines.begin(), e.lines.end());
-            const bool toClay = e.lines.back() == brushClay;
+            // Polygon mode stays whatever the gizmo does: the four tools must keep it, and a brush then leaves.
+            const std::string exit = e.name;
+            const bool keeps = id == "polygon.mode" && (exit == "Draw" || exit == "Move" || exit == "Scale" || exit == "Rotate");
+            if (keeps) lines.push_back("expect_latched mode: Polygon"), lines.push_back(brushClay);
+            const bool toClay = lines.back() == brushClay;
             const auto check = sculpts(toClay ? kClay : "$entered", label);
             lines.insert(lines.end(), check.begin(), check.end());
             // (a modal dialog takes no clicks outside it, by design: Esc is its way out)

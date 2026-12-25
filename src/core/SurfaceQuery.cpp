@@ -4,6 +4,7 @@
 
 #include "core/Parallel.h"
 #include "core/ThreadPool.h"
+#include "core/RayTriangle.h"
 
 #include <algorithm>
 #include <atomic>
@@ -20,15 +21,6 @@ constexpr uint32_t kLeafSize = 4;
 float boxDistance2(const AABB& b, const glm::vec3& p) {
     const glm::vec3 d = glm::max(glm::max(b.min - p, p - b.max), glm::vec3(0.0f));
     return glm::dot(d, d);
-}
-
-// Ray / box slab test: entry distance, or a negative value for a miss.
-float rayBox(const AABB& b, const glm::vec3& o, const glm::vec3& inv, float maxT) {
-    const glm::vec3 t0 = (b.min - o) * inv, t1 = (b.max - o) * inv;
-    const glm::vec3 lo = glm::min(t0, t1), hi = glm::max(t0, t1);
-    const float enter = std::max(std::max(lo.x, lo.y), std::max(lo.z, 0.0f));
-    const float exit = std::min(std::min(hi.x, hi.y), std::min(hi.z, maxT));
-    return enter <= exit ? enter : -1.0f;
 }
 
 glm::vec3 closestPointOnSegment(const glm::vec3& p, const glm::vec3& a, const glm::vec3& b, float& u) {
@@ -307,38 +299,28 @@ bool TriangleBVH::raycast(const glm::vec3& origin, const glm::vec3& dir, float m
     if (bvh_.empty()) return false;
     const auto& nodes = bvh_.nodes();
     const auto& order = bvh_.order();
-    // (no 0 * inf = NaN in the slab test for an axis-aligned ray, as in BVH::raycast)
-    glm::vec3 safe = dir;
-    for (int i = 0; i < 3; ++i)
-        if (std::abs(safe[i]) < 1e-20f) safe[i] = std::copysign(1e-20f, safe[i]);
-    const glm::vec3 inv = 1.0f / safe;
-    float bestT = maxT;
+    const RaySlabs slabs(origin, dir);
+    const float dirLength = glm::length(dir);
+    float bestT = maxT, reach = RaySlabs::farther(maxT); // (reach: how far boxes are looked at)
     bool found = false;
     uint32_t stack[64];
     int sp = 0;
     stack[sp++] = 0;
     while (sp > 0) {
         const FlatBVH::Node& n = nodes[stack[--sp]];
-        if (rayBox(n.box, origin, inv, bestT) < 0.0f) continue;
+        if (!slabs.meets(n.box.min, n.box.max, reach)) continue;
         if (n.count > 0) {
+            const RayRounding off(origin, dirLength, n.box.min, n.box.max);
             for (uint32_t i = n.first; i < n.first + n.count; ++i) {
                 const uint32_t t = order[i];
                 const glm::uvec3 tri = triangles_[t];
-                const glm::vec3 a = positions_[tri.x], e1 = positions_[tri.y] - a, e2 = positions_[tri.z] - a;
-                const glm::vec3 pv = glm::cross(dir, e2);
-                const float det = glm::dot(e1, pv);
-                if (std::abs(det) < 1e-20f) continue;
-                const float invDet = 1.0f / det;
-                const glm::vec3 tv = origin - a;
-                const float u = glm::dot(tv, pv) * invDet;
-                if (u < 0.0f || u > 1.0f) continue;
-                const glm::vec3 qv = glm::cross(tv, e1);
-                const float v = glm::dot(dir, qv) * invDet;
-                if (v < 0.0f || u + v > 1.0f) continue;
-                const float tt = glm::dot(e2, qv) * invDet;
+                const glm::vec3 a = positions_[tri.x];
+                RayTriangleHit at;
+                if (!rayTriangle(origin, dir, off, a, positions_[tri.y], positions_[tri.z], at)) continue;
+                const float tt = at.t, u = at.u, v = at.v;
                 if (tt < 0.0f || tt > bestT || (tt == bestT && found && t > hit.prim)) continue; // (a tie: the lowest)
                 if (facing && !facesAlong(facing, a, positions_[tri.y], positions_[tri.z])) continue; // (on to the next hit)
-                bestT = tt;
+                bestT = tt, reach = RaySlabs::farther(tt);
                 found = true;
                 hit.prim = t;
                 hit.bary = {1 - u - v, u, v};
@@ -346,8 +328,8 @@ bool TriangleBVH::raycast(const glm::vec3& origin, const glm::vec3& dir, float m
             }
             continue;
         }
-        const float tl = rayBox(nodes[n.first].box, origin, inv, bestT);
-        const float tr = rayBox(nodes[n.first + 1].box, origin, inv, bestT);
+        const float tl = slabs.enters(nodes[n.first].box.min, nodes[n.first].box.max, reach);
+        const float tr = slabs.enters(nodes[n.first + 1].box.min, nodes[n.first + 1].box.max, reach);
         if (sp + 2 > 64) continue;
         if (tl >= 0.0f && tr >= 0.0f) {
             if (tl < tr) {
