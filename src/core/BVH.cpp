@@ -172,10 +172,43 @@ void BVH::dropVertexOwners() {
     std::vector<uint32_t>().swap(vertBegin_);
     std::vector<uint32_t>().swap(ownStack_);
     std::vector<uint64_t>().swap(ownSeen_);
+    giveUpCorners();
 }
 
+// Room for the corners a leaf borrows: 6 to 8 on a closed surface, whatever the leaves' fill (9 to 15 triangles).
+static constexpr size_t kBorrowedPerLeaf = 9;
+// A leaf may hold any number of triangles with one centre (a Part scaled to a point). Finding its distinct corners takes time by the square of
+// them, so a tree with a leaf above this many goes without the corners.
+static constexpr uint32_t kCornersMaxLeaf = 1024;
+
 size_t BVH::vertexOwnersBytes(const Mesh& mesh) const {
-    return mesh.vertexCount() * sizeof(uint32_t) + nodes_.size() * (2 * sizeof(uint32_t) + sizeof(uint32_t) / 2) + mesh.vertexCount() / 8;
+    const size_t leaves = (nodes_.size() + 1) / 2;
+    return mesh.vertexCount() * sizeof(uint32_t) + nodes_.size() * (2 * sizeof(uint32_t) + sizeof(uint32_t) / 2) + mesh.vertexCount() / 8 +
+           leaves * (kBorrowedPerLeaf * sizeof(uint32_t) + sizeof(LeafCorners));
+}
+
+void BVH::giveUpCorners() {
+    cornersFit_ = false;
+    std::vector<uint32_t>().swap(borrowedVerts_);
+    std::vector<LeafCorners>().swap(leafCorners_);
+}
+
+// A corner of `leaf` seen for the first time in it: its own if no leaf before had it, else borrowed.
+void BVH::addCorner(uint32_t v, uint32_t leaf) {
+    uint64_t& word = ownSeen_[v >> 6];
+    const uint64_t bit = uint64_t(1) << (v & 63);
+    if (!(word & bit)) {
+        word |= bit;
+        ownerVerts_.push_back(v);
+        return;
+    }
+    // (in a leaf too large for the caller's table: its own from an earlier triangle?)
+    if (!cornersFit_ || (nodes_[leaf].count > kLeafSize && std::find(ownerVerts_.begin() + vertBegin_[leaf], ownerVerts_.end(), v) != ownerVerts_.end())) return;
+    if (borrowedVerts_.size() == borrowedVerts_.capacity()) { // (no room: growing would copy it all in one step)
+        giveUpCorners();
+        return;
+    }
+    borrowedVerts_.push_back(v);
 }
 
 bool BVH::advanceVertexOwners(const Mesh& mesh, double budgetMs) {
@@ -204,6 +237,9 @@ bool BVH::advanceVertexOwners(const Mesh& mesh, double budgetMs) {
         ownVertices_ = nv;
         ownerVerts_.reserve(nv);
         leafOrder_.reserve((nn + 1) / 2 + 1);
+        borrowedVerts_.reserve((nn + 1) / 2 * kBorrowedPerLeaf);
+        leafCorners_.reserve((nn + 1) / 2 + 1);
+        cornersFit_ = true;
         leafPos_.reserve(nn);
         vertBegin_.reserve(nn);
         ownSeen_.assign((nv + 63) / 64, 0);
@@ -222,8 +258,10 @@ bool BVH::advanceVertexOwners(const Mesh& mesh, double budgetMs) {
     // One walk in the order a query lists the leaves (depth first, the right child before the left one). A vertex
     // goes to the list of the first leaf that shows it: its owner. Every node notes how many leaves and how many
     // listed vertices came before it, which is where its subtree's ranges begin.
+    bool large = false; // (the leaf before had more than the usual triangles: it may have taken a while)
     for (size_t step = 0; !ownStack_.empty(); ++step) {
-        if ((step & 63) == 63 && over()) return note(false);
+        if (((step & 63) == 63 || large) && over()) return note(false);
+        large = false;
         const uint32_t ni = ownStack_.back();
         ownStack_.pop_back();
         const Node& n = nodes_[ni];
@@ -231,15 +269,25 @@ bool BVH::advanceVertexOwners(const Mesh& mesh, double budgetMs) {
         vertBegin_[ni] = static_cast<uint32_t>(ownerVerts_.size());
         if (n.count > 0) {
             leafOrder_.push_back(ni);
+            large = n.count > kLeafSize;
+            if (cornersFit_ && n.count > kCornersMaxLeaf) giveUpCorners();
+            if (cornersFit_) leafCorners_.push_back({vertBegin_[ni], static_cast<uint32_t>(borrowedVerts_.size())});
+            // The leaf's corners met so far, by a few bits of their number: a corner comes back about three times. (A larger leaf, of triangles
+            // with one centre or from dynamic edits, goes without: a borrowed corner may then stand there twice, which a box doesn't mind.)
+            std::array<uint32_t, 128> met;
+            const bool table = n.count <= kLeafSize; // (48 corners at most)
+            if (table) met.fill(~0u);
             for (uint32_t i = n.first; i < n.first + n.count; ++i) {
                 const auto& t = mesh.triangles[triIndices_[i]];
                 for (int c = 0; c < 3; ++c) {
                     const uint32_t v = t[c];
-                    uint64_t& word = ownSeen_[v >> 6];
-                    const uint64_t bit = uint64_t(1) << (v & 63);
-                    if (word & bit) continue;
-                    word |= bit;
-                    ownerVerts_.push_back(v);
+                    if (table) {
+                        size_t at = (v * 2654435761u) >> 25;
+                        while (met[at] != ~0u && met[at] != v) at = (at + 1) & 127;
+                        if (met[at] == v) continue;
+                        met[at] = v;
+                    }
+                    addCorner(v, ni);
                 }
             }
             std::sort(ownerVerts_.begin() + vertBegin_[ni], ownerVerts_.end()); // (ascending inside a leaf)
@@ -248,6 +296,7 @@ bool BVH::advanceVertexOwners(const Mesh& mesh, double budgetMs) {
             ownStack_.push_back(n.first + 1);
         }
     }
+    if (cornersFit_) leafCorners_.push_back({static_cast<uint32_t>(ownerVerts_.size()), static_cast<uint32_t>(borrowedVerts_.size())});
     std::vector<uint32_t>().swap(ownStack_);
     std::vector<uint64_t>().swap(ownSeen_);
     ownStage_ = 3;
@@ -278,6 +327,30 @@ AABB BVH::leafBox(const Mesh& mesh, const Node& n) const {
         box.expand(mesh.positions[t.z]);
     }
     return box;
+}
+
+AABB BVH::cornersBox(const Mesh& mesh, uint32_t leaf) const {
+    const LeafCorners* at = &leafCorners_[leafPos_[leaf]];
+    AABB box;
+    for (uint32_t i = at[0].owned; i < at[1].owned; ++i) box.expand(mesh.positions[ownerVerts_[i]]);
+    for (uint32_t i = at[0].borrowed; i < at[1].borrowed; ++i) box.expand(mesh.positions[borrowedVerts_[i]]);
+    return box;
+}
+
+bool BVH::tight(const Mesh& mesh) const {
+    for (const Node& n : nodes_) {
+        if (n.count > 0) {
+            const AABB own = leafBox(mesh, n);
+            if (own.min != n.box.min || own.max != n.box.max) return false;
+        } else if (n.first != kNoLeaf) {
+            for (uint32_t c : {n.first, n.first + 1}) {
+                const Node& k = nodes_[c];
+                if (k.count == 0 && k.first == kNoLeaf) continue; // (emptied by dynamic edits)
+                if (!glm::all(glm::lessThanEqual(n.box.min, k.box.min)) || !glm::all(glm::greaterThanEqual(n.box.max, k.box.max))) return false;
+            }
+        }
+    }
+    return true;
 }
 
 void BVH::recomputeLeaf(const Mesh& mesh, Node& n) {
@@ -710,8 +783,9 @@ void BVH::swapTree(BVH& other) {
 void BVH::refitQueried(const Mesh& mesh) { refitLeaves(mesh, queryLeaves_); }
 
 void BVH::refitLeaves(const Mesh& mesh, std::span<const uint32_t> leaves) {
+    const bool corners = ownersFit(mesh) && hasLeafCorners();
     poolFor(leaves.size(), [&](size_t b, size_t e) {
-        for (size_t i = b; i < e; ++i) nodes_[leaves[i]].box = leafBox(mesh, nodes_[leaves[i]]);
+        for (size_t i = b; i < e; ++i) nodes_[leaves[i]].box = corners ? cornersBox(mesh, leaves[i]) : leafBox(mesh, nodes_[leaves[i]]);
     }, 512);
     if (leaves.size() >= kParallelRefitLeaves) {
         refitAncestors(leaves);
@@ -998,7 +1072,7 @@ bool BVH::degraded() const {
 size_t BVH::memoryBytes() const {
     auto bytes = [](const auto& v) { return v.capacity() * sizeof(v[0]); };
     return bytes(nodes_) + bytes(triIndices_) + bytes(triLeaf_) + bytes(leafCap_) + bytes(editedLeaves_) + bytes(leafEdited_) + vertBits_.memoryBytes() + leafBits_.memoryBytes() +
-           bytes(queryLeaves_) + bytes(scratchLeaves_) + bytes(stack_) + bytes(nodeDirty_) + bytes(ownerVerts_) + bytes(leafOrder_) + bytes(leafPos_) +
+           bytes(queryLeaves_) + bytes(scratchLeaves_) + bytes(stack_) + bytes(nodeDirty_) + bytes(ownerVerts_) + bytes(borrowedVerts_) + bytes(leafCorners_) + bytes(leafOrder_) + bytes(leafPos_) +
            bytes(vertBegin_);
 }
 

@@ -319,6 +319,7 @@ test_edge_loop_insert       mesh
 test_poly_edge_loop         mesh
 test_divide_valence         mesh
 test_bvh_refit_all          mesh
+test_leaf_corners           mesh
 test_dyntopo                mesh
 test_edge_*                 mesh
 test_poly_*                 mesh

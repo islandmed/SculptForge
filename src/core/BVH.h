@@ -117,11 +117,13 @@ public:
     // the same leaves, in the same order. build() does NOT make the list (it would add a third to every build): the
     // app makes it for the mesh being sculpted in short steps while nothing else happens. Until it is ready, and after
     // any dynamic edit (which drops it, half-made or whole), queries read the triangles as before, with the same
-    // result. It is part of the tree's memory (3.3 bytes a triangle): an undo step that keeps a tree keeps its list.
+    // result. It is part of the tree's memory (6.5 bytes a triangle with the corners below): an undo step that keeps a tree keeps its list.
     //   advanceVertexOwners(mesh, ms): works on the list for about `ms` (0: until done). True when nothing is left to
     //     do: the list is ready, or this tree is not this mesh's. The mesh's triangles must be the tree's between
     //     calls (every change of them goes through the tree, which starts the list again).
     //   addVertexOwners(mesh): all of it at once (tests, benches): the same steps, so the same list byte for byte.
+    // With it come each leaf's distinct corners: the vertices it owns, and those it borrows from other leaves. A leaf's box after a dab is
+    // then the box of about 14 vertices read once each, not of 40 corners looked up through two tables: the same box. Dropped with the list.
     bool hasVertexOwners() const { return ownValid_; }
     bool vertexOwnersStarted() const { return ownStage_ != 0; }
     bool advanceVertexOwners(const Mesh& mesh, double budgetMs);
@@ -135,6 +137,10 @@ public:
     double vertexOwnersLongestMs() const { return ownersLongestMs_; }
     // The list itself (tests compare one made in steps with one made at once).
     std::span<const uint32_t> vertexOwnerList() const { return ownerVerts_; }
+    // Whether refits read the leaves' distinct corners (the list is ready, and its borrowed corners fitted the room set aside for them).
+    bool hasLeafCorners() const { return ownValid_ && !leafCorners_.empty(); }
+    // Every leaf's box is its triangles' own and every inner box holds its children's (tests; reads the whole mesh).
+    bool tight(const Mesh& mesh) const;
     // Exchanges the trees (whole-mesh undo steps keep the other mesh's tree, so undo doesn't rebuild one). Both then
     // report a new structureSerial(), so caches keyed on it (Micro) never take a swapped tree for the old one.
     void swapTree(BVH& other);
@@ -148,6 +154,7 @@ private:
     };
 
     AABB leafBox(const Mesh& mesh, const Node& n) const;
+    AABB cornersBox(const Mesh& mesh, uint32_t leaf) const; // the same box from the leaf's distinct corners (hasLeafCorners)
     void recomputeLeaf(const Mesh& mesh, Node& n); // its box, and triLeaf_ for its triangles
 
     std::vector<Node> nodes_;
@@ -173,6 +180,16 @@ private:
     // non-empty leaves in that order; per node leafPos_ = how many leaves come before its subtree, vertBegin_ = how many
     // owned vertices do.
     std::vector<uint32_t> ownerVerts_, leafOrder_, leafPos_, vertBegin_;
+    // The leaves' distinct corners: per non-empty leaf in walk order (and one entry more, the end) where its owned ones begin in ownerVerts_ and
+    // its borrowed ones in borrowedVerts_. Empty: more of them than the room set aside, or a leaf of very many triangles: the boxes read the triangles (never a copy in one step).
+    struct LeafCorners {
+        uint32_t owned = 0, borrowed = 0;
+    };
+    std::vector<uint32_t> borrowedVerts_;
+    std::vector<LeafCorners> leafCorners_;
+    bool cornersFit_ = false;
+    void giveUpCorners(); // the boxes read the triangles from here on
+    void addCorner(uint32_t v, uint32_t leaf); // to ownerVerts_ or borrowedVerts_ (advanceVertexOwners)
     size_t ownTriangles_ = 0, ownVertices_ = 0;
     bool ownValid_ = false;
     uint8_t ownStage_ = 0; // 0 no list, 1 its arrays grow, 2 the walk, 3 ready (ownValid_)
