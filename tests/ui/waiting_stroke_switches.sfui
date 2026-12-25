@@ -1,0 +1,124 @@
+# cold
+# A second stroke still waits to be laid (held_press_view.sfui), and at once: Undo, another Part, Save, Open, closing. No stroke is
+# lost: it is on the model, and in the file or the question comes. (The mode buttons: mode_switch_keeps_stroke.sfui.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+expect_value background_dabs == 1
+camera 0 0
+key f
+wait_idle 30
+brush_size 40
+run save_project path=base.sfproj
+
+# both strokes, as they must be
+run open_project path=base.sfproj
+wait_idle 30
+run save_project path=case.sfproj
+snapshot
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2 # (fixed window points: a `stroke` picks a mesh still being solved)
+expect_value stroke_draining == 1
+wait_value strokes_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 2
+remember moved both
+expect_value moved > 100
+
+# Undo: waits for both, then takes back the second only
+run open_project path=base.sfproj
+wait_idle 30
+run save_project path=case.sfproj
+snapshot
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2 # (fixed window points: a `stroke` picks a mesh still being solved)
+expect_value stroke_draining == 1
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 1
+key ctrl+shift+z
+wait_idle 30
+expect_value moved > $both*0.98
+
+# Save: the file has both
+run open_project path=base.sfproj
+wait_idle 30
+run save_project path=case.sfproj
+snapshot
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2 # (fixed window points: a `stroke` picks a mesh still being solved)
+expect_value stroke_draining == 1
+key ctrl+s
+wait_value strokes_waiting == 0 60
+wait_idle 30
+expect_value moved > $both*0.98
+expect_value unsaved == 0
+snapshot
+run open_project path=case.sfproj
+wait_idle 30
+expect_value moved == 0
+
+# Another document: Save in the unsaved question while the strokes wait (the question itself: below, closing), then New: the file
+# left behind has both (a UI test is not interactive: file.open there asks nothing).
+run open_project path=base.sfproj
+wait_idle 30
+run save_project path=case.sfproj
+snapshot
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2 # (fixed window points: a `stroke` picks a mesh still being solved)
+expect_value stroke_draining == 1
+save_then new_sphere
+wait_value strokes_waiting == 0 60
+wait_idle 30
+run open_project path=case.sfproj
+wait_idle 30
+expect_value moved > $both*0.98
+
+# Closing: the question comes, and its Save writes both
+run open_project path=base.sfproj
+wait_idle 30
+run save_project path=case.sfproj
+snapshot
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2 # (fixed window points: a `stroke` picks a mesh still being solved)
+expect_value stroke_draining == 1
+app_ask_quit
+wait 0.2
+expect_value quitting == 0
+expect "Don't Save"
+click "Save##unsaved"
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.2
+expect_value quitting == 1
+expect_value moved > $both*0.98
+snapshot
+run open_project path=case.sfproj
+wait_idle 30
+expect_value moved == 0
+
+# Another Part: both strokes stay on the one they were drawn on
+run open_project path=base.sfproj
+run part_append type=cube size=0.3 # (inside the sphere: the strokes don't meet it)
+run part_select index=0
+run save_project path=base.sfproj
+run open_project path=base.sfproj
+wait_idle 30
+run save_project path=case.sfproj
+snapshot
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2 # (fixed window points: a `stroke` picks a mesh still being solved)
+expect_value stroke_draining == 1
+run part_select index=1
+wait_value strokes_waiting == 0 60
+wait_idle 30
+run part_select index=0
+wait_idle 30
+expect_value moved > $both*0.98
