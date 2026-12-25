@@ -4913,8 +4913,13 @@ void App::syncScene() {
     else if (silhouetteTex_ && !showSilhouette_) clearSilhouette();
 }
 
+bool App::weightsMayMove(bool byHand) {
+    if (!doc_.sculptor.strokeActive() && !strokesWaiting() && !solverBusy()) return true;
+    return byHand && settleStrokes();
+}
+
 void App::setLayerWeight(int index, float weight) {
-    if (solverBusy()) solverWait(); // (the solver thread is moving this mesh: after its batch)
+    if (!weightsMayMove(true)) return;
     doc_.mesh.setLayerWeight(index, weight);
     doc_.bvhDirty = true;
     doc_.modified = true;
@@ -4929,6 +4934,7 @@ void App::animateLayers(float dt) {
         playingLayer_ = -1;
         return;
     }
+    if (!weightsMayMove(false)) return;
     playTime_ += dt;
     setLayerWeight(playingLayer_, 0.5f - 0.5f * std::cos(playTime_ * 3.0f));
 }

@@ -203,7 +203,7 @@ void App::animateFaceTake(float dt) {
         pending.swap(pendingFaceTake_);
     }
     if (!pending.empty()) runCommand("face_take_play", {{"path", pending}});
-    if (!faceTakePlaying_ || faceTake_.empty()) return;
+    if (!faceTakePlaying_ || faceTake_.empty() || !weightsMayMove(false)) return;
     faceTakeTime_ += dt;
     if (faceTakeTime_ > faceTake_.duration()) {
         if (faceTakeLoop_ && faceTake_.duration() > 0.0f) {
@@ -330,7 +330,8 @@ void App::drawFaceContents() {
     ui::SliderInside("##faceamount", &facePresetAmount_, 0.0f, 1.0f, "preset amount %.2f");
     ui::HelpText("Preset amount", nullptr, "How strongly the presets above are applied (click a preset again to see it).",
                  kFacePath);
-    // A slider per shape, by region.
+    // A slider per shape, by region. (Set after the list: ending a stroke may run a waiting Undo, which changes the layers.)
+    std::vector<std::pair<std::string, float>> moved;
     for (const ShapeGroup& g : kGroups) {
         if (!ImGui::TreeNode(g.title)) continue;
         for (auto& l : doc_.mesh.layers) {
@@ -340,16 +341,18 @@ void App::drawFaceContents() {
             if (!mine) continue;
             float w = l.weight;
             ImGui::SetNextItemWidth(-1);
-            if (ui::SliderInside(("##" + l.name).c_str(), &w, 0.0f, 1.0f, (l.name + " %.2f").c_str())) {
-                faceTakePlaying_ = false;
-                applyFaceWeights(doc_, {{l.name, w}});
-            }
+            if (ui::SliderInside(("##" + l.name).c_str(), &w, 0.0f, 1.0f, (l.name + " %.2f").c_str()))
+                moved = {{l.name, w}};
             ui::HelpText(l.name.c_str(), nullptr,
                          "This ARKit shape's weight (it drives the same-named layer on every Part). To fix the shape, "
                          "select its layer in Tool > Layers, set the weight to 1 and sculpt.",
                          kFacePath);
         }
         ImGui::TreePop();
+    }
+    if (!moved.empty()) {
+        faceTakePlaying_ = false;
+        if (weightsMayMove(true)) applyFaceWeights(doc_, moved);
     }
     ImGui::EndDisabled();
 

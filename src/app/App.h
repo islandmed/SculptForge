@@ -388,6 +388,10 @@ private:
     void processPendingFiles();
 
     void setLayerWeight(int index, float weight);
+    // Asked before anything moves the points by a weight (a layer's, a face shape's, a take's): a stroke still being drawn or placed divides by
+    // the layer's weight and finds its points where they were. By hand: the stroke ends first, as before a command (then nothing waits any more, so
+    // a slider only waits once). Playback: false until the stroke is done, and holds its frame.
+    bool weightsMayMove(bool byHand);
     void animateLayers(float dt);
     void generateLods();
     void clearLods();
