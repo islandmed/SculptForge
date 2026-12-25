@@ -925,7 +925,7 @@ void App::drawPalette_Edit() {
     if (ImGui::MenuItem((undoText + "##edit.undo").c_str(), keys ? "Ctrl+Z" : nullptr)) runCommand("undo");
     ImGui::EndDisabled();
     ui::HelpAction(*this, "edit.undo");
-    ImGui::BeginDisabled(!doc_.canRedo());
+    ImGui::BeginDisabled(!redoAvailable());
     if (ImGui::MenuItem((redoText + "##edit.redo").c_str(), keys ? "Ctrl+Shift+Z" : nullptr)) runCommand("redo");
     ImGui::EndDisabled();
     ui::HelpAction(*this, "edit.redo");

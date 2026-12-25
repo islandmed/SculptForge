@@ -153,7 +153,8 @@ bool weld(const PolyOpInput& in, const std::vector<std::vector<uint32_t>>& group
     for (const std::vector<uint32_t>& g : groups) out.vertices.push_back(newId[g.front()]);
     out.message = collapse ? "Collapsed " + count(groups.size(), "group") + " (" + count(points, "point") + ") to " +
                                  (groups.size() == 1 ? "its centre" : "their centres")
-                           : "Merged " + count(points, "point") + " into one";
+                           : "Merged " + count(points, "point") + " into " +
+                                 (groups.size() == 1 ? std::string("one") : std::to_string(groups.size()));
     if (gone) out.message += ", " + count(gone, "face") + " removed";
     return true;
 }
@@ -165,7 +166,25 @@ bool polyMerge(const PolyOpInput& in, PolyOpOutput& out, std::string& error) {
         error = "Merge needs at least two points: select the points (or an edge, or faces) to join into one";
         return false;
     }
-    return weld(in, {in.vertices}, false, out, error);
+    if (!in.pointImages) return weld(in, {in.vertices}, false, out, error);
+    // Symmetry: the selection welds on its side and its mirror image on the other; sets that share a point (a selection
+    // across or on the middle) are one.
+    Find f(in.mesh.vertexCount());
+    std::vector<uint8_t> in_(in.mesh.vertexCount(), 0);
+    for (const std::vector<uint32_t>& set : *in.pointImages)
+        for (uint32_t v : set) f.unite(set.front(), v), in_[v] = 1;
+    std::unordered_map<uint32_t, std::vector<uint32_t>> byRoot;
+    for (uint32_t v = 0; v < in_.size(); ++v)
+        if (in_[v]) byRoot[f.find(v)].push_back(v);
+    std::vector<std::vector<uint32_t>> groups;
+    for (auto& [root, g] : byRoot)
+        if (g.size() >= 2) groups.push_back(std::move(g));
+    if (groups.empty()) {
+        error = "Merge needs at least two points on a side: with symmetry on each side joins on its own";
+        return false;
+    }
+    std::sort(groups.begin(), groups.end(), [](const auto& a, const auto& b) { return a.front() < b.front(); });
+    return weld(in, groups, false, out, error);
 }
 
 bool polyCollapse(const PolyOpInput& in, PolyOpOutput& out, std::string& error) {
@@ -214,6 +233,7 @@ void registerPolyMergeOps(PolyOpRegistry& reg) {
         op.credit = "@rand_gogh (row 58)";
         op.needs = PolyElement::Points;
         op.anyElement = true;
+        op.mirrors = true;
         op.run = polyMerge;
         reg.add(std::move(op));
     }
@@ -227,6 +247,7 @@ void registerPolyMergeOps(PolyOpRegistry& reg) {
         op.credit = "@rand_gogh (row 58)";
         op.needs = PolyElement::Points;
         op.anyElement = true;
+        op.mirrors = true;
         op.run = polyCollapse;
         reg.add(std::move(op));
     }

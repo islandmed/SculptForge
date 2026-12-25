@@ -93,5 +93,5 @@ expect_value poly_selected > 0
 key ctrl+z
 expect_value poly_selected == $both
 expect_value open_edges == 0
-key q
+key escape
 expect_value poly_mode == 0

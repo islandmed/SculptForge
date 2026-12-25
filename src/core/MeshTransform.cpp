@@ -446,6 +446,44 @@ void TransformSession::towards(const glm::vec3& dir) {
             refSign_[a] = f[a] > 0.0f ? 1.0f : -1.0f;
 }
 
+void TransformSession::stopAtPlanes() {
+    if (!active_ || !(mirrorAxis_[0] || mirrorAxis_[1] || mirrorAxis_[2])) return;
+    stop_ = true;
+    whole_ = turnsFrame_ = false; // (not one rigid motion any more)
+    boundary_ = verts_;           // (a stopped vertex changes the shape: every moved normal is recomputed)
+}
+
+// `p`, moved from `from`, held on its own side of every plane (stopAtPlanes).
+glm::vec3 TransformSession::held(const glm::vec3& from, const glm::vec3& p, size_t i) const {
+    if (!stop_) return p;
+    const glm::mat3 toPlanes = glm::transpose(frame_);
+    const glm::vec3 start = toPlanes * (from - centre_);
+    glm::vec3 q = toPlanes * (p - centre_);
+    bool stopped = false;
+    for (int a = 0, c = codes_[side_[i]]; a < 3; ++a, c /= 3) {
+        if (!mirrorAxis_[a] || c % 3 == 2) continue; // (on the plane: it only moves along it)
+        if (c % 3 == 0 ? q[a] < 0.0f && start[a] > 0.0f : q[a] > 0.0f && start[a] < 0.0f) q[a] = 0.0f, stopped = true;
+    }
+    return stopped ? centre_ + frame_ * q : p;
+}
+
+// `to` at moving vertex `i`. After stopAtPlanes it follows the symmetry as apply() does: the other side takes the mirror
+// image of the edit (a flatten's plane), and a point on a plane moves along it only.
+glm::vec3 TransformSession::sided(size_t i, const std::function<glm::vec3(const glm::vec3&, const glm::vec3&)>& to) const {
+    const glm::vec3& p = base_[i];
+    if (!stop_) return to(p, normals_[i]);
+    glm::vec3 d(1.0f), along(1.0f); // the mirror's signs; 0 across a plane the point lies on
+    for (int a = 0, c = codes_[side_[i]]; a < 3; ++a, c /= 3) {
+        if (!mirrorAxis_[a]) continue;
+        if (c % 3 == 2) along[a] = 0.0f;
+        else if ((c % 3 == 1) != (refSign_[a] < 0.0f)) d[a] = -1.0f;
+    }
+    const glm::mat3 toPlanes = glm::transpose(frame_);
+    const glm::mat3 M = frame_ * glm::mat3(glm::vec3(d.x, 0, 0), glm::vec3(0, d.y, 0), glm::vec3(0, 0, d.z)) * toPlanes;
+    const glm::vec3 m = centre_ + M * (p - centre_);
+    return p + frame_ * (along * (toPlanes * (M * (to(m, M * normals_[i]) - m))));
+}
+
 void TransformSession::apply(Mesh& mesh, const MeshTransform& t) {
     if (!active_) return;
     // A plane through the pivot takes its reference side from the first transform that is not its own mirror image
@@ -503,7 +541,7 @@ void TransformSession::apply(Mesh& mesh, const MeshTransform& t) {
             const Level& L = table_[side_[i] * stride + level_[i]];
             const uint32_t v = verts_[i];
             if (layerDelta) { // the move goes into the layer's offsets, scaled up by its weight
-                const glm::vec3 p = L.translateOnly ? base_[i] + L.offset : L.linear * base_[i] + L.offset;
+                const glm::vec3 p = held(base_[i], L.translateOnly ? base_[i] + L.offset : L.linear * base_[i] + L.offset, i);
                 (*layerDelta)[v] = deltas_[0][i] + (p - base_[i]) * invWeight_;
                 if (L.translateOnly) {
                     mesh.normals[v] = normals_[i];
@@ -515,12 +553,12 @@ void TransformSession::apply(Mesh& mesh, const MeshTransform& t) {
                 continue;
             }
             if (L.translateOnly) {
-                target[v] = base_[i] + L.offset;
+                target[v] = held(base_[i], base_[i] + L.offset, i);
                 for (size_t k = 0; k < deltas_.size(); ++k) mesh.layers[k].delta[v] = deltas_[k][i];
                 mesh.normals[v] = normals_[i];
                 continue;
             }
-            target[v] = L.linear * base_[i] + L.offset;
+            target[v] = held(base_[i], L.linear * base_[i] + L.offset, i);
             for (size_t k = 0; k < deltas_.size(); ++k) mesh.layers[k].delta[v] = L.linear * deltas_[k][i];
             const glm::vec3 n = L.normal * normals_[i];
             const float len = glm::length(n);
@@ -547,7 +585,7 @@ void TransformSession::applyDisplace(Mesh& mesh, const std::function<glm::vec3(c
     parallelRange(verts_.size(), [&](size_t b, size_t e) {
         for (size_t i = b; i < e; ++i) {
             const float w = level_[i] == kLevels ? 1.0f : float(level_[i]) / float(kLevels);
-            const glm::vec3 p = base_[i] + w * (to(base_[i], normals_[i]) - base_[i]);
+            const glm::vec3 p = held(base_[i], base_[i] + w * (sided(i, to) - base_[i]), i);
             const bool off = p != base_[i];
             if (!off && !displaced_[i]) continue;
             touched[i] = 1;
@@ -656,7 +694,7 @@ bool partMovesWhole(const Document& doc, int index, bool useMask) {
 }
 
 size_t transformPart(Document& doc, int index, const MeshTransform& t, bool useMask, float falloff, Symmetry mirror,
-                        const std::string& label, const std::vector<float>* weights) {
+                        const std::string& label, const std::vector<float>* weights, bool stopAtPlanes) {
     if (index < 0 || index >= doc.partCount()) return 0;
     Mesh& mesh = doc.partMesh(index);
     const Part& part = doc.parts[size_t(index)];
@@ -679,6 +717,7 @@ size_t transformPart(Document& doc, int index, const MeshTransform& t, bool useM
     const int layer = part.data == doc.activePartInfo().data ? doc.activeLayer : -1; // (the checked-out mesh)
     if (!s.begin(mesh, weights ? *weights : transformWeights(mesh, useMask, falloff), mirror, local.pivot, layer)) return 0;
     if (index == doc.activePart && figurePoseEditing(doc)) s.keepOp(); // a Pose Mesh move (core/FigurePose.h)
+    if (stopAtPlanes) s.stopAtPlanes();
     const size_t n = s.movingVertices();
     // A primitive from Append moved as a whole (no mask, no soft joint, no mirror) keeps its settings: the move goes
     // into its placement (core/PrimitiveKit.h).
