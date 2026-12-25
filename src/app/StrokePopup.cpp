@@ -99,6 +99,8 @@ std::string App::strokeModifierKeysText(StrokeModifier m) const {
 }
 
 StrokeLatch App::strokeLatch() const {
+    // Blender's Mask brush (M) is the same state as the popup's Mask: shown there, and ended by the same ways out.
+    if (maskBrushActive() && !faceGroupMode_ && latchToolOk()) return StrokeLatch::Mask;
     const StrokeLatchState& l = strokeLatch_;
     if (l.latch == StrokeLatch::None) return StrokeLatch::None;
     const bool sameBrush = brush_ == l.brush && doc_.activeBrush == l.custom && paintMode_ == l.paint && !guidesMode_ && !faceGroupMode_;
@@ -120,6 +122,7 @@ void App::leaveToolsForLatch() {
 }
 
 void App::setStrokeLatch(StrokeLatch latch) {
+    maskBrush_.on = false; // (the popup's pick takes over from the Mask brush, or ends it: strokeLatch)
     strokeLatch_ = {latch, brush_, doc_.activeBrush, paintMode_};
     status_ = latch == StrokeLatch::None
                   ? std::string("Modifiers off: strokes sculpt")
