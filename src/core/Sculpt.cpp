@@ -835,6 +835,7 @@ bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
     }
     if (const size_t triWords = (mesh.triangleCount() + 63) / 64; grouped_.size() != triWords) grouped_.assign(triWords, 0);
     ++strokeId_;
+    layerInTurn_ = dyntopo.enabled;
     nonFiniteDabs = 0;
     draft_ = draftStrokes && !dyntopo.enabled;
     draftStrokes = false; // (asked for per stroke)
@@ -1182,6 +1183,7 @@ void Sculptor::followRemesh(Mesh& mesh) {
                 layerStamp_[to] = layerStamp_[from];
                 layerDone_[to] = layerDone_[from];
                 layerDir_[to] = layerDir_[from];
+                if (from < layerDir2_.size() && to < layerDir2_.size()) layerDir2_[to] = layerDir2_[from];
             }
         layerStamp_.resize(nv, 0);
         layerDone_.resize(nv, 0.0f);
@@ -1596,6 +1598,106 @@ int groupBorderNeighbours(const Mesh& mesh, uint32_t v, uint32_t out[3]) {
     return count;
 }
 
+// Can a dab's copies move the same vertex? Not when each takes what lies in a ball and the centres are more than two reaches apart (brushRegion).
+static bool copiesOverlap(const DabParams& p, std::span<const SymCopy> all) {
+    if (all.size() < 2) return false;
+    const bool useAlpha = p.alpha && !p.alpha->empty();
+    if (p.viewFalloff || (useAlpha && p.stampFootprint)) return true; // (a cylinder along the view, not a ball: it may meet its copy's from farther off)
+    const float reach = useAlpha ? kAlphaReach : 1.0f;
+    const float apart = 2.0f * reach * p.radius * 1.0001f;
+    for (size_t i = 0; i < all.size(); ++i)
+        for (size_t j = i + 1; j < all.size(); ++j)
+            if (!(glm::distance(all[i].point(p.center), all[j].point(p.center)) > apart)) return true;
+    return false;
+}
+
+// Both copies' heights are in (LayerCopy, Sculpt.h): each vertex rises to the greater, along the direction each copy was first given there in the
+// stroke, mixed by the two heights. So where one copy reaches, it moves as without a mirror; nothing jumps where the other's reach ends; in the
+// middle both sides are the same; and a stroke on the line, whose copies are one, is as it was.
+// Where the copies cannot meet (dab) each has worked out its moves alone. Either way nothing moves before both have read the surface: a dab reads
+// more than it moves (rays towards the eye), and must not find what its own mirror image has just raised.
+void Sculptor::finishLayer(Mesh& mesh, BVH& bvh) {
+    auto clock = std::chrono::steady_clock::now();
+    const std::span<LayerCopy> used(layerCopies_, layerUsed_);
+    if (used.empty()) return;
+    if (!layerWaits_) {
+        for (const LayerCopy& c : used) displaceAll(mesh, c.verts, c.move), dabVerts_.insert(dabVerts_.end(), c.verts.begin(), c.verts.end());
+    } else {
+        layerWaits_ = false;
+        if (layerSlot_.size() != mesh.vertexCount()) layerSlot_.assign(mesh.vertexCount(), ~0u);
+        const LayerCopy* by[2] = {nullptr, nullptr};
+        for (const LayerCopy& c : used) by[c.copy] = &c;
+        const size_t n0 = by[0] ? by[0]->verts.size() : 0, n1 = by[1] ? by[1]->verts.size() : 0;
+        verts_.resize(n0 + n1);
+        scratch_.resize(n0 + n1);
+        // One vertex, the heights the copies ask for there and which of them reach it (1 the first, 2 the second, 3 both).
+        const auto lay = [&](size_t at, uint32_t v, const float (&h)[2], int has) {
+            verts_[at] = v;
+            scratch_[at] = glm::vec3(0.0f);
+            const int hi = has == 3 ? int(std::abs(h[1]) > std::abs(h[0])) : has == 2 ? 1 : 0;
+            const float want = h[hi], most = std::abs(want);
+            glm::vec3* const own[2] = {&layerDir_[v], &layerDir2_[v]};
+            if (layerStamp_[v] != layerEpoch_) {
+                layerStamp_[v] = layerEpoch_;
+                layerDone_[v] = 0.0f;
+                *own[0] = *own[1] = glm::vec3(0.0f);
+            }
+            for (int c = 0; c < 2; ++c)
+                if ((has & (1 << c)) && *own[c] == glm::vec3(0.0f)) *own[c] = by[c]->dir;
+            if (!(most > std::abs(layerDone_[v]))) return;
+            glm::vec3 dir = *own[hi];
+            if (has == 3 && h[1 - hi] != 0.0f)
+                if (const glm::vec3 m = *own[0] * std::abs(h[0]) + *own[1] * std::abs(h[1]); glm::length(m) > 1e-3f * most) dir = glm::normalize(m);
+            scratch_[at] = dir * (want - layerDone_[v]);
+            layerDone_[v] = want;
+        };
+        // The second copy's vertices leave their place in its list; the first copy's find them there and take them; then the second's that are left.
+        constexpr size_t kBlock = 4096;
+        constexpr uint32_t kNone = ~0u, kTaken = ~0u - 1;
+        poolFor(n1, [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) layerSlot_[by[1]->verts[i]] = uint32_t(i);
+        }, kBlock);
+        poolFor(n0, [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) {
+                const uint32_t v = by[0]->verts[i], other = layerSlot_[v];
+                const float h[2] = {by[0]->height[i], other != kNone ? by[1]->height[other] : 0.0f};
+                lay(i, v, h, other != kNone ? 3 : 1);
+                if (other != kNone) layerSlot_[v] = kTaken;
+            }
+        }, kBlock);
+        std::vector<size_t> from((n1 + kBlock - 1) / kBlock + 1, 0); // (where each block's own ones go)
+        poolFor(n1, [&](size_t b, size_t e) {
+            size_t left = 0;
+            for (size_t i = b; i < e; ++i) left += layerSlot_[by[1]->verts[i]] != kTaken;
+            from[b / kBlock + 1] = left;
+        }, kBlock);
+        from[0] = n0;
+        for (size_t k = 1; k < from.size(); ++k) from[k] += from[k - 1];
+        poolFor(n1, [&](size_t b, size_t e) {
+            size_t at = from[b / kBlock];
+            for (size_t i = b; i < e; ++i) {
+                const uint32_t v = by[1]->verts[i];
+                const float h[2] = {0.0f, by[1]->height[i]};
+                if (layerSlot_[v] != kTaken) lay(at++, v, h, 2);
+                layerSlot_[v] = kNone;
+            }
+        }, kBlock);
+        verts_.resize(from.back());
+        scratch_.resize(from.back());
+        displaceAll(mesh, verts_, scratch_);
+        dabVerts_.insert(dabVerts_.end(), verts_.begin(), verts_.end());
+    }
+    const double ms = lapMs(clock);
+    timings.kernelMs += ms, timings.applyMs += ms;
+    std::sort(layerLeaves_.begin(), layerLeaves_.end());
+    layerLeaves_.erase(std::unique(layerLeaves_.begin(), layerLeaves_.end()), layerLeaves_.end());
+    bvh.refitLeaves(mesh, layerLeaves_);
+    timings.bvhMs += lapMs(clock);
+    timings.dabs += used.size(); // (one a copy, as every brush counts them)
+    for (const LayerCopy& c : used) timings.vertices += c.verts.size();
+    dabLeaves_.insert(dabLeaves_.end(), layerLeaves_.begin(), layerLeaves_.end());
+}
+
 void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Symmetry sym) {
     if (!active_) return;
     resolveBind(mesh, bvh, sym, p.center, p.radius);
@@ -1671,6 +1773,13 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
     dabLeaves_.clear();
     if (!batching_) lastLazyLeaves_.clear(); // (a batch's: catchUpBehind clears them after it)
     const std::vector<SymCopy> all = copies(sym);
+    // (one mirror plane; several planes and radial copies are laid as they come. With Dynamic on too: points added in the middle of a stroke are
+    // raised once more, and joined copies made that a quarter higher.)
+    layerPair_ = layerTogether && !layerInTurn_ && type == BrushType::Layer && all.size() == 2 && !sym.radialOn();
+    // (Where they cannot meet nothing has to be joined, and each works out its own moves: the same result for less.)
+    layerWaits_ = layerPair_ && (!layerAsksOverlap || copiesOverlap(p, all));
+    layerUsed_ = 0;
+    layerLeaves_.clear();
     for (size_t ci = 0; ci < all.size(); ++ci) {
         const SymCopy& m = all[ci];
         frameWanted_ = m.identity(); // (the unmirrored pass records lastFrame)
@@ -1699,6 +1808,7 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
         else dabSingle(mesh, bvh, type, mp);
         earlyNormals_ = false;
     }
+    if (layerPair_) finishLayer(mesh, bvh);
     if (!dabVerts_.empty() || !dabLeaves_.empty() || lastLazyLeaves_.empty()) updateDabNormals(mesh, bvh);
     if (type != BrushType::Move) repairDab(mesh, bvh);
     if (type == BrushType::Smooth && partBlend && !dyntopo.enabled) blendDab(mesh, bvh, p, sym); // (PartBlend.cpp)
@@ -2099,7 +2209,11 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     const glm::vec3 right = glm::cross(up, areaNormal);
     const float strokeLen = glm::length(p.strokeDelta);
     const glm::vec3 strokeDir = strokeLen > 1e-12f ? p.strokeDelta / strokeLen : glm::vec3(0.0f);
-    if (type == BrushType::Layer) prepareLayer(mesh, r * 0.08f * std::clamp(p.strength, 0.0f, 1.0f));
+    if (type == BrushType::Layer) {
+        prepareLayer(mesh, r * 0.08f * std::clamp(p.strength, 0.0f, 1.0f));
+        if (layerPair_ && layerDir2_.size() != mesh.vertexCount()) layerDir2_.resize(mesh.vertexCount(), glm::vec3(0.0f));
+    }
+    std::vector<glm::vec3>& layerOwn = layerPair_ && dabCopy_ == 1 ? layerDir2_ : layerDir_; // (this copy's directions)
     const bool keepVolume = type == BrushType::Smooth && p.keepVolume && !p.groupBorders;
     // (dynamic topology: the remesher sets the edge length, and the dab simplifies as it goes: one step)
     float smoothCell = 0.0f, smoothEdge = 0.0f;
@@ -2174,6 +2288,11 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         for (size_t i = 0; i < verts_.size(); ++i) trimNormals[i] = nrm[verts_[i]];
     }
     scratch_.resize(verts_.size());
+    float* layerAsks = nullptr; // (this copy's heights, by the index in verts_: finishLayer moves the vertices)
+    if (layerWaits_) {
+        layerCopies_[layerUsed_].height.assign(verts_.size(), 0.0f);
+        layerAsks = layerCopies_[layerUsed_].height.data();
+    }
     // Each vertex's offset depends only on the positions before the dab (and, for Layer, on its own state). The
     // offset of the i-th vertex v if it were at x (x = pos[v] for the dab itself; the adaptive normals ask for
     // points next to it, which only the brushes that read nothing but the place, and v's own normal, are asked).
@@ -2311,16 +2430,22 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         case BrushType::Layer: {
             // Each vertex rises to the stroke's height x falloff once; later dabs
             // only add what is missing, so overlaps within a stroke never stack.
+            if (layerAsks) {
+                layerAsks[i] = sign * layerHeight_ * std::clamp(p.pressure, 0.0f, 1.0f) * f * reachFade;
+                break;
+            }
             if (layerStamp_[v] != layerEpoch_) {
                 layerStamp_[v] = layerEpoch_;
                 layerDone_[v] = 0.0f;
-                layerDir_[v] = areaNormal;
+                layerDir_[v] = glm::vec3(0.0f);
+                if (layerPair_) layerDir2_[v] = glm::vec3(0.0f);
             }
+            if (layerOwn[v] == glm::vec3(0.0f)) layerOwn[v] = areaNormal; // (this copy's first dab there)
             // (View falloff's far-side fade is part of the height, not a factor on the step: a vertex that stood in the fade early
             // in the stroke would be marked done at its full height and never catch up, and neighbours would end at uneven heights.)
             const float target = sign * layerHeight_ * std::clamp(p.pressure, 0.0f, 1.0f) * f * reachFade;
             if (std::abs(target) > std::abs(layerDone_[v])) {
-                d = layerDir_[v] * (target - layerDone_[v]);
+                d = layerOwn[v] * (target - layerDone_[v]);
                 layerDone_[v] = target;
             }
             reachFade = 1.0f;
@@ -2420,6 +2545,16 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     }
 
     timings.offsetMs += lapMs(stage);
+    if (layerPair_ && type == BrushType::Layer) { // (finishLayer moves them, when the other copy has read the surface too)
+        LayerCopy& c = layerCopies_[layerUsed_++];
+        c.copy = int(dabCopy_), c.dir = areaNormal;
+        c.verts.swap(verts_);
+        if (!layerAsks) c.move.swap(scratch_);
+        const auto leaves = bvh.queriedLeaves();
+        layerLeaves_.insert(layerLeaves_.end(), leaves.begin(), leaves.end());
+        timings.kernelMs += lapMs(clock);
+        return;
+    }
     if (trimSheet) keepTrimWalls(mesh, bvh, areaNormal, r, verts_, trimNormals, scratch_);
     // (Tendril is left as it was: the app pulls its tip under the cursor in many tiny steps, and a pulled horn folds into its own
     // pinch, smooth to the eye; relaxing it there made a crossing fold where it did not.)
