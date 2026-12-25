@@ -273,3 +273,42 @@ TEST(leaf_corners_invariant_dynamic_topology_drops_them) {
     p.compare(), p.idle();
     p.stroke(BrushType::Standard, 0.4f, {0.0f, 0.1f, 0.0f});
 }
+
+// Edits that leave the number of triangles as it was: only the tree's own edits can tell the corners are old.
+TEST(leaf_corners_invariant_an_edit_that_keeps_the_count_drops_them) {
+    for (const bool flip : {true, false}) {
+        Mesh m = makeIcosphere(5);
+        m.rebuildTopology();
+        BVH t;
+        t.build(m);
+        t.addVertexOwners(m);
+        CHECK(t.hasLeafCorners());
+        const size_t count = m.triangles.size();
+        // A corner on the far side of the ball.
+        const glm::vec3 at = m.positions[m.triangles[0].x];
+        uint32_t far = 0;
+        for (uint32_t i = 0; i < count; ++i)
+            if (glm::dot(m.positions[m.triangles[i].x], at) < glm::dot(m.positions[m.triangles[far].x], at)) far = i;
+        if (flip) { // (a triangle takes another corner, in its place)
+            m.triangles[0].z = m.triangles[far].x;
+            t.touchTriangle(0);
+        } else { // (a triangle leaves its leaf and joins another)
+            t.removeTriangle(0);
+            t.insertTriangle(m, 0, far);
+        }
+        t.refitChanged(m);
+        CHECK(m.triangles.size() == count);
+        CHECK(t.triangleCount() == count);
+        CHECK(!t.hasVertexOwners());
+        std::vector<uint32_t> found;
+        for (int k = 0; k < 2; ++k) { // (at once, and with a new list over the edited leaves)
+            t.queryVertices(m, glm::vec3(0.0f), 9.0f, found);
+            CHECK(found.size() == m.vertexCount());
+            for (glm::vec3& v : m.positions) v *= 1.21f;
+            t.refitQueried(m);
+            CHECK(t.tight(m));
+            t.addVertexOwners(m);
+            CHECK(t.hasLeafCorners());
+        }
+    }
+}
