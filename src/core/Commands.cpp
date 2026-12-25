@@ -447,6 +447,7 @@ CommandRegistry::CommandRegistry() {
              if (!Image::load(argString(a, "path"), img, err)) return {false, err};
              AABB b = doc.mesh.bounds();
              if (!b.valid()) return {false, "Nothing to project onto"};
+             if (!doc.mesh.layerTakesOffsets(doc.activeLayer)) return {false, kProjectLayerOff};
              const float size = glm::length(b.extent());
              const glm::vec3 eye = b.center() + glm::vec3(0, 0, size * 2.0f);
              const float halfH = std::max(b.extent().x / std::max(img.aspect(), 1e-3f), b.extent().y) * 0.5f;

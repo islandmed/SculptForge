@@ -628,12 +628,9 @@ void App::drawTimelineUi() {
     if (!t) return;
     const bool stroking = doc_.sculptor.strokeActive() || drag_ == Drag::Stroke || !dabQueue_.empty();
     if (!stroking) t->sync(doc_);
-    // A click here moves the model: the stroke still being placed is finished and kept as a step first.
-    const auto endRunningStroke = [&] {
-        if (!doc_.sculptor.strokeActive()) return;
-        endStroke();
-        t->sync(doc_);
-    };
+    // A click on a branch or in the re-tune pop-up moves the model: done at the end, once the strokes still waiting are placed and are steps.
+    uint32_t selectNode = Timeline::kNone, retuneNode = Timeline::kNone;
+    const char* selected = nullptr; // (said when the branch was switched)
 
     // A running timelapse: a few frames each app frame, under a modal with a progress bar.
     if (s.job) {
@@ -951,11 +948,8 @@ void App::drawTimelineUi() {
         ImGui::SetCursorScreenPos(ImVec2(bx0, y));
         ImGui::PushID(int(b.first));
         if (ImGui::InvisibleButton("##lane", ImVec2(std::max(8 * sc, bx1 - bx0 + 4 * sc), laneH + (compact ? laneGap : 0.0f)))) {
-            std::string e;
-            const uint32_t tip = b.tip;
-            endRunningStroke();
-            if (!t->select(doc_, tip, &e)) s.message = e;
-            else s.message = "Switched to the other branch (the one you left is a lane now)";
+            selectNode = b.tip;
+            selected = "Switched to the other branch (the one you left is a lane now)";
         }
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip(tr(b.length == 1 ? "Branch from step %zu: %zu step, ending with \"%s\"\nClick to make it the active branch"
@@ -1032,29 +1026,21 @@ void App::drawTimelineUi() {
             std::string why;
             if (t->canRetune(id, &why)) {
                 ImGui::SetNextItemWidth(220 * sc);
-                if (ImGui::SliderFloat(tr("Strength"), &s.retuneValue, 0.0f, 2.0f, "%.2f")) {
-                    std::string e;
-                    endRunningStroke();
-                    if (!t->retune(doc_, id, s.retuneValue, &e)) s.message = e;
-                    doc_.modified = true;
-                }
+                if (ImGui::SliderFloat(tr("Strength"), &s.retuneValue, 0.0f, 2.0f, "%.2f")) retuneNode = id;
                 ui::HelpText("Strength", nullptr,
                              "How strongly this stroke shows: 1 = as sculpted, 0 = gone, 2 = twice as strong. Later strokes "
                              "are not redone: where they overlap this one they keep their own displacement on top.",
                              "Edit > Sculpt Timeline");
                 if (ImGui::SmallButton(tr("Reset to 1"))) {
                     s.retuneValue = 1.0f;
-                    endRunningStroke();
-                    t->retune(doc_, id, 1.0f);
+                    retuneNode = id;
                 }
                 ImGui::SameLine();
             } else {
                 ImGui::TextDisabled("%s", why.c_str());
             }
             if (ImGui::SmallButton(tr("Show the model here"))) {
-                std::string e;
-                endRunningStroke();
-                if (!t->select(doc_, id, &e)) s.message = e;
+                selectNode = id;
                 ImGui::CloseCurrentPopup();
             }
             ImGui::TextDisabled("%s", tr("Sculpting from an earlier step starts a branch;\nthe later steps stay as a lane above."));
@@ -1064,6 +1050,19 @@ void App::drawTimelineUi() {
         s.retuneNode = Timeline::kNone;
     }
     ImGui::End();
+
+    if ((selectNode == Timeline::kNone && retuneNode == Timeline::kNone) || !modelMayChange(true)) return;
+    if (Timeline::of(doc_.undo) != t) return; // (what waited opened another model, or changed the Part)
+    t->sync(doc_);
+    std::string e;
+    if (retuneNode != Timeline::kNone && retuneNode < t->nodeCount() && t->node(retuneNode).alive) {
+        if (!t->retune(doc_, retuneNode, s.retuneValue, &e)) s.message = e;
+        doc_.modified = true;
+    }
+    if (selectNode != Timeline::kNone && selectNode < t->nodeCount() && t->node(selectNode).alive) {
+        if (!t->select(doc_, selectNode, &e)) s.message = e;
+        else if (selected) s.message = selected;
+    }
 }
 
 } // namespace sf
