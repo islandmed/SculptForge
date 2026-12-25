@@ -25,7 +25,7 @@ wait_idle 60
 type "##alphafilter" qzj
 expect_text No alpha matches
 expect_not "Square##alpha0"
-click_at 0.82 0.5
+touch_tap_at 0.82 0.5
 wait_idle 60
 expect_value picker_open == 0
 click "##tile.alpha"
