@@ -117,7 +117,7 @@ public:
     // the same leaves, in the same order. build() does NOT make the list (it would add a third to every build): the
     // app makes it for the mesh being sculpted in short steps while nothing else happens. Until it is ready, and after
     // any dynamic edit (which drops it, half-made or whole), queries read the triangles as before, with the same
-    // result. It is part of the tree's memory (3.3 bytes a triangle): an undo step that keeps a tree keeps its list.
+    // result. It is part of the tree's memory (6.5 bytes a triangle with the corners below): an undo step that keeps a tree keeps its list.
     //   advanceVertexOwners(mesh, ms): works on the list for about `ms` (0: until done). True when nothing is left to
     //     do: the list is ready, or this tree is not this mesh's. The mesh's triangles must be the tree's between
     //     calls (every change of them goes through the tree, which starts the list again).
