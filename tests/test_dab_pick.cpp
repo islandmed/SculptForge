@@ -9,6 +9,7 @@
 #include "core/Benchmark.h"
 #include "core/Micro.h"
 #include "core/Primitives.h"
+#include "core/RayTriangle.h"
 #include "core/Stroke.h"
 #include "render/Camera.h"
 
@@ -16,6 +17,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -23,7 +25,8 @@ using namespace sf;
 
 namespace {
 
-// App::frontRaycast (Backface culling: the first face that looks at the eye, found in one search since it cast again from just past each face turned away).
+// App::frontRaycast. (Its loop past faces turned away is gone: with Backface culling on both ways ask the same search, and what THAT must find is judged below
+// by plain loops over every face, dab_pick_front_search_*.)
 bool oldFrontRaycast(const Document& doc, bool backfaceCulling, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit) {
     return surfaceRaycast(doc.mesh, doc.bvh, origin, dir, hit, backfaceCulling);
 }
@@ -233,37 +236,109 @@ TEST(dab_pick_takes_the_first_face_that_looks_at_the_eye) {
     CHECK(std::abs(any.t - 3124.798f) < 0.01f && std::abs(front.t - 3124.798f) < 0.01f);
 }
 
-// ... and on a micro level, by the micro faces: the near wall looks away, the far one at the eye. The judge is the search for any face with the near wall hidden.
-TEST(dab_pick_looks_through_micro_faces_turned_away) {
-    Document doc = test::makeDoc(openBall());
+namespace {
+
+// The judge of the search with frontOnly: every face one by one, no tree. The nearest that doesn't look away; at one distance the lower number.
+struct Judged {
+    bool met = false;
+    float t = std::numeric_limits<float>::max();
+    uint32_t face = 0;
+    void ask(uint32_t number, const glm::vec3& o, const glm::vec3& d, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c) {
+        const glm::vec3 n = glm::cross(b - a, c - a);
+        RayTriangleHit at;
+        if (n.x * d.x + n.y * d.y + n.z * d.z > 0.0f || !rayTriangle(o, d, a, b, c, at) || at.t <= 0.0f || at.t >= t) return;
+        met = true, t = at.t, face = number;
+    }
+};
+
+struct Rays { // from every side at a ball of radius 1, every fourth nearly along its surface
+    uint32_t seed = 4711;
+    int k = 0;
+    float one() { return seed = seed * 1664525u + 1013904223u, float(seed >> 8) / float(1u << 24); }
+    glm::vec3 any() { const float x = one(), y = one(), z = one(); return glm::vec3(x, y, z) - 0.5f; }
+    void next(glm::vec3& origin, glm::vec3& dir) {
+        const glm::vec3 on = glm::normalize(any());
+        const glm::vec3 to = any();
+        dir = k++ % 4 == 3 ? glm::normalize(glm::normalize(glm::cross(on, to)) - on * (0.02f + 0.1f * one())) : glm::normalize(to - on * 1.5f);
+        origin = on - dir * 3.0f;
+    }
+};
+
+} // namespace
+
+TEST(dab_pick_front_search_finds_what_a_loop_over_every_face_finds) {
+    Mesh m = openBall();
+    std::vector<glm::uvec3> both; // (every third face twice, turned round first: two at one distance, and the lower number looks the other way)
+    for (size_t i = 0; i < m.triangles.size(); ++i) {
+        const glm::uvec3 t = m.triangles[i];
+        if (i % 3 == 0) both.push_back({t.x, t.z, t.y});
+        both.push_back(t);
+    }
+    m.triangles = std::move(both);
+    m.recomputeAllNormals();
+    BVH bvh;
+    bvh.build(m);
+    Rays rays;
+    size_t met = 0, none = 0, away = 0, other = 0;
+    for (int i = 0; i < 1500; ++i) {
+        glm::vec3 o, d;
+        rays.next(o, d);
+        Judged judge;
+        for (uint32_t t = 0; t < uint32_t(m.triangles.size()); ++t) judge.ask(t, o, d, m.positions[m.triangles[t].x], m.positions[m.triangles[t].y], m.positions[m.triangles[t].z]);
+        RayHit front, any;
+        const bool found = bvh.raycast(m, o, d, front, true);
+        other += found != judge.met || (found && (front.triangle != judge.face || !sameBits(front.t, judge.t)));
+        met += judge.met, none += !judge.met;
+        away += judge.met && bvh.raycast(m, o, d, any) && any.triangle != judge.face;
+    }
+    std::printf("  %zu rays meet a face that looks at the eye, %zu none; before it %zu meet one turned away; %zu other than the loop\n", met, none, away, other);
+    CHECK(other == 0);
+    CHECK(met > 500 && away > 200);
+}
+
+TEST(dab_pick_front_search_on_a_micro_level_finds_what_a_loop_over_every_micro_face_finds) {
+    Mesh ball = makeIcosphere(2, 1.0f);
+    for (glm::uvec3& t : ball.triangles) std::swap(t.y, t.z); // (inside out: the near side looks away from the eye)
+    ball.recomputeAllNormals();
+    Document doc = test::makeDoc(ball);
     std::string err;
-    CHECK(microDivide(doc.mesh, 2, err));
-    Symmetry none;
-    none.x = false;
-    const glm::vec3 view = cameraOn(false).forward();
-    DabParams raise; // (on the far wall, seen from inside: its micro faces leave their base)
-    raise.center = view, raise.viewDir = view, raise.radius = 0.5f, raise.strength = 1.0f;
-    CHECK(doc.sculptor.beginStroke(doc.mesh, "Standard"));
-    doc.sculptor.dab(doc.mesh, doc.bvh, BrushType::Standard, raise, none);
-    doc.sculptor.endStroke();
-    std::vector<uint8_t> nearWall(doc.mesh.triangles.size());
-    for (size_t t = 0; t < nearWall.size(); ++t) nearWall[t] = glm::dot(doc.mesh.positions[doc.mesh.triangles[t].x], view) < 0.0f;
-    Mesh far = doc.mesh; // (the same micro level, its own copy)
-    far.hidden = nearWall;
-    CHECK(far.hasHidden() && !doc.mesh.hasHidden());
-    size_t rays = 0, away = 0, same = 0, offBase = 0;
-    for (const bool ortho : {false, true})
-        for (int y = 0; y < 24; ++y)
-            for (int x = 0; x < 24; ++x) {
-                const Camera cam = cameraOn(ortho);
-                glm::vec3 origin, dir;
-                cam.screenRay(420.0f + 15.0f * float(x), 270.0f + 15.0f * float(y), 1200.0f, 900.0f, origin, dir);
-                RayHit any, front, judge, base;
-                const bool met = surfaceRaycast(doc.mesh, doc.bvh, origin, dir, front, true), right = surfaceRaycast(far, doc.bvh, origin, dir, judge);
-                ++rays, away += surfaceRaycast(doc.mesh, doc.bvh, origin, dir, any) && glm::dot(any.normal, dir) > 0.0f;
-                same += met && right && front.triangle == judge.triangle && sameBits(front.position, judge.position) && glm::dot(front.normal, dir) < 0.0f;
-                offBase += doc.bvh.raycast(doc.mesh, origin, dir, base, true) && base.t != front.t;
-            }
-    std::printf("  %zu rays: %zu first meet a micro face turned away, %zu land where the judge does, %zu of them off the base\n", rays, away, same, offBase);
-    CHECK(away > rays / 4 && same == rays && offBase > rays / 4);
+    CHECK(microDivide(doc.mesh, 3, err));
+    microNoise(doc.mesh, 0.04f, 9.0f, 5); // (bumps steep enough that a micro face looks at the eye where its base face doesn't)
+    const Mesh& m = doc.mesh;
+    const MicroMesh& mm = *m.micro;
+    const uint32_t n = mm.n;
+    std::vector<glm::vec3> all(size_t(mm.baseTriangles) * mm.samples);
+    for (uint32_t tri = 0; tri < mm.baseTriangles; ++tri)
+        for (uint32_t j = 0; j <= n; ++j)
+            for (uint32_t i = 0; i + j <= n; ++i) all[size_t(tri) * mm.samples + MicroMesh::index(i, j, n)] = microPoint(m, tri, i, j);
+    Rays rays;
+    size_t met = 0, other = 0, away = 0, onTurnedBase = 0, under = 0;
+    for (int k = 0; k < 600; ++k) {
+        glm::vec3 o, d;
+        rays.next(o, d);
+        Judged judge;
+        for (uint32_t tri = 0; tri < mm.baseTriangles; ++tri) {
+            const glm::vec3* P = all.data() + size_t(tri) * mm.samples;
+            for (uint32_t j = 0; j < n; ++j)
+                for (uint32_t i = 0; i + j < n; ++i) {
+                    const glm::vec3 &a = P[MicroMesh::index(i, j, n)], &b = P[MicroMesh::index(i + 1, j, n)], &c = P[MicroMesh::index(i, j + 1, n)];
+                    judge.ask(tri, o, d, a, b, c);
+                    if (i + j + 1 < n) judge.ask(tri, o, d, b, P[MicroMesh::index(i + 1, j + 1, n)], c);
+                }
+        }
+        RayHit base, front, any;
+        if (!doc.bvh.raycast(m, o, d, base)) continue; // (beside the base: picks on a micro level start from a base hit)
+        const bool found = surfaceRaycast(m, doc.bvh, o, d, front, true);
+        if (!judge.met) { // (no micro face looks at the eye: nothing, or the point under a base face that does)
+            under += found, other += found && !doc.bvh.raycast(m, o, d, base, true);
+            continue;
+        }
+        ++met, other += !found || front.triangle != judge.face || std::abs(front.t - judge.t) > 1e-5f * judge.t || glm::dot(front.normal, d) > 0.0f;
+        away += surfaceRaycast(m, doc.bvh, o, d, any) && glm::dot(any.normal, d) > 0.0f;
+        const glm::uvec3 t = m.triangles[judge.face];
+        onTurnedBase += glm::dot(glm::cross(m.positions[t.y] - m.positions[t.x], m.positions[t.z] - m.positions[t.x]), d) > 0.0f;
+    }
+    std::printf("  %zu rays meet a micro face that looks at the eye, %zu of them where the base face looks away; before it %zu meet one turned away; %zu under a base face only; %zu other than the loop\n", met, onTurnedBase, away, under, other);
+    CHECK(other == 0);
+    CHECK(met > 200 && away > 100 && onTurnedBase > 10);
 }
