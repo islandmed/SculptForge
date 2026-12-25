@@ -232,3 +232,38 @@ TEST(dab_pick_takes_the_first_face_that_looks_at_the_eye) {
     CHECK(glm::dot(any.normal, dir) > 0.0f && glm::dot(front.normal, dir) < 0.0f);
     CHECK(std::abs(any.t - 3124.798f) < 0.01f && std::abs(front.t - 3124.798f) < 0.01f);
 }
+
+// ... and on a micro level, by the micro faces: the near wall looks away, the far one at the eye. The judge is the search for any face with the near wall hidden.
+TEST(dab_pick_looks_through_micro_faces_turned_away) {
+    Document doc = test::makeDoc(openBall());
+    std::string err;
+    CHECK(microDivide(doc.mesh, 2, err));
+    Symmetry none;
+    none.x = false;
+    const glm::vec3 view = cameraOn(false).forward();
+    DabParams raise; // (on the far wall, seen from inside: its micro faces leave their base)
+    raise.center = view, raise.viewDir = view, raise.radius = 0.5f, raise.strength = 1.0f;
+    CHECK(doc.sculptor.beginStroke(doc.mesh, "Standard"));
+    doc.sculptor.dab(doc.mesh, doc.bvh, BrushType::Standard, raise, none);
+    doc.sculptor.endStroke();
+    std::vector<uint8_t> nearWall(doc.mesh.triangles.size());
+    for (size_t t = 0; t < nearWall.size(); ++t) nearWall[t] = glm::dot(doc.mesh.positions[doc.mesh.triangles[t].x], view) < 0.0f;
+    Mesh far = doc.mesh; // (the same micro level, its own copy)
+    far.hidden = nearWall;
+    CHECK(far.hasHidden() && !doc.mesh.hasHidden());
+    size_t rays = 0, away = 0, same = 0, offBase = 0;
+    for (const bool ortho : {false, true})
+        for (int y = 0; y < 24; ++y)
+            for (int x = 0; x < 24; ++x) {
+                const Camera cam = cameraOn(ortho);
+                glm::vec3 origin, dir;
+                cam.screenRay(420.0f + 15.0f * float(x), 270.0f + 15.0f * float(y), 1200.0f, 900.0f, origin, dir);
+                RayHit any, front, judge, base;
+                const bool met = surfaceRaycast(doc.mesh, doc.bvh, origin, dir, front, true), right = surfaceRaycast(far, doc.bvh, origin, dir, judge);
+                ++rays, away += surfaceRaycast(doc.mesh, doc.bvh, origin, dir, any) && glm::dot(any.normal, dir) > 0.0f;
+                same += met && right && front.triangle == judge.triangle && sameBits(front.position, judge.position) && glm::dot(front.normal, dir) < 0.0f;
+                offBase += doc.bvh.raycast(doc.mesh, origin, dir, base, true) && base.t != front.t;
+            }
+    std::printf("  %zu rays: %zu first meet a micro face turned away, %zu land where the judge does, %zu of them off the base\n", rays, away, same, offBase);
+    CHECK(away > rays / 4 && same == rays && offBase > rays / 4);
+}
