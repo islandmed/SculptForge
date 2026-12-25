@@ -149,6 +149,33 @@ TEST(leaf_corners_invariant_a_leaf_of_many_triangles_with_one_centre) {
     pushAndCompare(m, true);
 }
 
+// A Part scaled to a point: its 327,680 triangles, which share their corners, have one centre and stay in one leaf. Finding that leaf's distinct
+// corners one by one would take many seconds in a single idle step: the list is made without the corners. Beside a ball, the point's triangles
+// are divided over a few leaves (the tree is cut at the middle triangle), each still far too large.
+TEST(leaf_corners_invariant_a_part_scaled_to_a_point_takes_no_time) {
+    Mesh point = makeIcosphere(7);
+    std::fill(point.positions.begin(), point.positions.end(), glm::vec3(0.1f, 0.2f, 0.3f));
+    Mesh both = makeIcosphere(5);
+    const uint32_t at = static_cast<uint32_t>(both.positions.size());
+    both.positions.insert(both.positions.end(), point.positions.begin(), point.positions.end());
+    for (const glm::uvec3& t : point.triangles) both.triangles.push_back(t + at);
+    const auto largestLeaf = [](const BVH& t) {
+        size_t n = 0;
+        for (uint32_t i = 0; i < t.nodeCount(); ++i) n = std::max(n, t.leafTriangles(i).size());
+        return n;
+    };
+    for (const Mesh* m : {&point, &both}) {
+        BVH t;
+        t.build(*m);
+        CHECK(m == &point ? largestLeaf(t) == point.triangles.size() : largestLeaf(t) > 20000);
+        t.addVertexOwners(*m);
+        CHECK(t.hasVertexOwners());
+        CHECK(!t.hasLeafCorners());
+        CHECK(t.vertexOwnersBuildMs() < timeLimit(2000.0)); // (about 20 ms; with the corners found one by one, many seconds)
+    }
+    pushAndCompare(both, false);
+}
+
 // Triangles between corners picked at random: a leaf borrows nearly all of its 48, more than the room set aside. The list stands without
 // the corners, and the boxes come from the triangles.
 TEST(leaf_corners_invariant_more_borrowed_corners_than_room_leaves_the_boxes_to_the_triangles) {

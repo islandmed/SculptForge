@@ -172,18 +172,25 @@ void BVH::dropVertexOwners() {
     std::vector<uint32_t>().swap(vertBegin_);
     std::vector<uint32_t>().swap(ownStack_);
     std::vector<uint64_t>().swap(ownSeen_);
-    std::vector<uint32_t>().swap(borrowedVerts_);
-    std::vector<LeafCorners>().swap(leafCorners_);
-    cornersFit_ = false;
+    giveUpCorners();
 }
 
 // Room for the corners a leaf borrows: 6 to 8 on a closed surface, whatever the leaves' fill (9 to 15 triangles).
 static constexpr size_t kBorrowedPerLeaf = 9;
+// A leaf may hold any number of triangles with one centre (a Part scaled to a point). Finding its distinct corners takes time by the square of
+// them, so a tree with a leaf above this many goes without the corners.
+static constexpr uint32_t kCornersMaxLeaf = 1024;
 
 size_t BVH::vertexOwnersBytes(const Mesh& mesh) const {
     const size_t leaves = (nodes_.size() + 1) / 2;
     return mesh.vertexCount() * sizeof(uint32_t) + nodes_.size() * (2 * sizeof(uint32_t) + sizeof(uint32_t) / 2) + mesh.vertexCount() / 8 +
            leaves * (kBorrowedPerLeaf * sizeof(uint32_t) + sizeof(LeafCorners));
+}
+
+void BVH::giveUpCorners() {
+    cornersFit_ = false;
+    std::vector<uint32_t>().swap(borrowedVerts_);
+    std::vector<LeafCorners>().swap(leafCorners_);
 }
 
 // A corner of `leaf` seen for the first time in it: its own if no leaf before had it, else borrowed.
@@ -198,9 +205,7 @@ void BVH::addCorner(uint32_t v, uint32_t leaf) {
     // (in a leaf too large for the caller's table: its own from an earlier triangle?)
     if (!cornersFit_ || (nodes_[leaf].count > kLeafSize && std::find(ownerVerts_.begin() + vertBegin_[leaf], ownerVerts_.end(), v) != ownerVerts_.end())) return;
     if (borrowedVerts_.size() == borrowedVerts_.capacity()) { // (no room: growing would copy it all in one step)
-        cornersFit_ = false;
-        std::vector<uint32_t>().swap(borrowedVerts_);
-        std::vector<LeafCorners>().swap(leafCorners_);
+        giveUpCorners();
         return;
     }
     borrowedVerts_.push_back(v);
@@ -253,8 +258,10 @@ bool BVH::advanceVertexOwners(const Mesh& mesh, double budgetMs) {
     // One walk in the order a query lists the leaves (depth first, the right child before the left one). A vertex
     // goes to the list of the first leaf that shows it: its owner. Every node notes how many leaves and how many
     // listed vertices came before it, which is where its subtree's ranges begin.
+    bool large = false; // (the leaf before had more than the usual triangles: it may have taken a while)
     for (size_t step = 0; !ownStack_.empty(); ++step) {
-        if ((step & 63) == 63 && over()) return note(false);
+        if (((step & 63) == 63 || large) && over()) return note(false);
+        large = false;
         const uint32_t ni = ownStack_.back();
         ownStack_.pop_back();
         const Node& n = nodes_[ni];
@@ -262,6 +269,8 @@ bool BVH::advanceVertexOwners(const Mesh& mesh, double budgetMs) {
         vertBegin_[ni] = static_cast<uint32_t>(ownerVerts_.size());
         if (n.count > 0) {
             leafOrder_.push_back(ni);
+            large = n.count > kLeafSize;
+            if (cornersFit_ && n.count > kCornersMaxLeaf) giveUpCorners();
             if (cornersFit_) leafCorners_.push_back({vertBegin_[ni], static_cast<uint32_t>(borrowedVerts_.size())});
             // The leaf's corners met so far, by a few bits of their number: a corner comes back about three times. (A larger leaf, of triangles
             // with one centre or from dynamic edits, goes without: a borrowed corner may then stand there twice, which a box doesn't mind.)

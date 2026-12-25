@@ -181,13 +181,14 @@ private:
     // owned vertices do.
     std::vector<uint32_t> ownerVerts_, leafOrder_, leafPos_, vertBegin_;
     // The leaves' distinct corners: per non-empty leaf in walk order (and one entry more, the end) where its owned ones begin in ownerVerts_ and
-    // its borrowed ones in borrowedVerts_. Empty: more of them than the room set aside, the boxes read the triangles (never a copy in one step).
+    // its borrowed ones in borrowedVerts_. Empty: more of them than the room set aside, or a leaf of very many triangles: the boxes read the triangles (never a copy in one step).
     struct LeafCorners {
         uint32_t owned = 0, borrowed = 0;
     };
     std::vector<uint32_t> borrowedVerts_;
     std::vector<LeafCorners> leafCorners_;
     bool cornersFit_ = false;
+    void giveUpCorners(); // the boxes read the triangles from here on
     void addCorner(uint32_t v, uint32_t leaf); // to ownerVerts_ or borrowedVerts_ (advanceVertexOwners)
     size_t ownTriangles_ = 0, ownVertices_ = 0;
     bool ownValid_ = false;
