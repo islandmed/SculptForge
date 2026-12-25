@@ -614,7 +614,8 @@ void App::registerShellActions() {
                       [this, target, value] {
                           // Its button again while the stroke popup latched this very shape: off (users press what they turned on)
                           const StrokeLatch latch = strokeLatch();
-                          if (*target == value && latch == (target == &maskShape_ ? StrokeLatch::Mask : StrokeLatch::Select))
+                          if (*target == value && !maskBrushActive() && // (M's brush: the panel only picks its shape)
+                              latch == (target == &maskShape_ ? StrokeLatch::Mask : StrokeLatch::Select))
                               setStrokeLatch(StrokeLatch::None);
                           *target = value;
                       },
