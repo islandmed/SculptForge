@@ -1,5 +1,5 @@
 ---
-fixed: On a very dense model, undo and redo of a stroke that moved a large part of it are about a third quicker: the picking tree was brought up to date on one processor core, now on all of them.
+fixed: On a very dense model, undo and redo of a stroke that moved a large part of it are up to a third quicker: the picking tree was brought up to date on one processor core, now on all of them.
 ---
 BVH::refitAll() in two passes: every leaf on the shared pool (alone when inside a pool job or while another thread has the pool: ThreadPool::run never waits), then the inner nodes backwards on one core as before. The same boxes to the bit.
 Tests: test_bvh_refit_all.cpp.
