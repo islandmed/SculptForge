@@ -19,8 +19,6 @@ namespace sf {
 
 namespace {
 
-constexpr float kShown = 4.0f;        // a point this far behind the picture still counts as shown
-constexpr float kWall = 12.0f;        // neighbouring pixels further apart in depth: two sheets
 constexpr float kFollow = 1.6f;   // what isn't shown follows its neighbours: this many pixels along the surface, one less
 constexpr uint32_t kNone = 0xffffffffu;
 constexpr float kNothing = 1.0e30f;
@@ -57,7 +55,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
             d = std::min(d, z0_[at]);
         }
     if (longest == 0.0f) return;
-    const float reach = (longest * kFollow + 4.0f) * 1.1f;
+    const float reach = std::max(widest_, longest * kFollow) * 1.1f + 4.0f;
     {
         const int cells = int(std::ceil(reach / float(kCell))) + 1;
         std::vector<float> across(deep.size());
@@ -78,7 +76,6 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     }
     const glm::vec4 away(-v_.view[0][2], -v_.view[1][2], -v_.view[2][2], -v_.view[3][2]);
     constexpr size_t kPart = 1 << 14;
-    constexpr float kUnknown = std::numeric_limits<float>::quiet_NaN();
     std::vector<std::vector<Node>> parts((positions.size() + kPart - 1) / kPart);
     poolFor(positions.size(), [&](size_t from, size_t to) {
         std::vector<Node>& out = parts[from / kPart];
@@ -89,21 +86,9 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
             const float x = (c.x / c.w + 1.0f) * hw, y = (c.y / c.w + 1.0f) * hh;
             if (!(x >= 0.0f && y >= 0.0f && x < float(w) && y < float(h))) continue;
             if (glm::dot(away, glm::vec4(p, 1.0f)) > deep[size_t(int(y) / kCell) * size_t(cw) + size_t(int(x) / kCell)]) continue;
-            // Shown: no deeper than what the nine pixels around it show, where they are one sheet; beside a step, one of them must show
-            // its own depth (else the rim falls back by the pixel grid's stairs).
+            // The stroke's dabs on the point itself, seen or not: the brush is a ball around what it touches, as on the mesh. (Asking the
+            // pixels who is seen draws a line in whole pixels between points that move and points that stay: teeth at every rim.)
             const float z = ortho_ ? ((v_.view * glm::vec4(p, 1.0f)).z + d0_) * f_ : -f_ * std::log(c.w / d0_);
-            float lo = 1e30f, hi = -1e30f;
-            bool own = false;
-            for (int py = std::max(int(y) - 1, 0); py <= std::min(int(y) + 1, h - 1); ++py)
-                for (int px = std::max(int(x) - 1, 0); px <= std::min(int(x) + 1, w - 1); ++px) {
-                    const float at = z0_[size_t(py) * size_t(w) + size_t(px)];
-                    if (at > kBackground) lo = std::min(lo, at), hi = std::max(hi, at), own |= std::abs(at - z) < kShown;
-                }
-            if (!(lo <= hi) || (hi - lo > kWall ? !own : z < lo - kShown)) {
-                out.push_back({uint32_t(i), kUnknown});
-                continue;
-            }
-            // Seen: the stroke's dabs on the point itself. The pixels only say who is seen.
             if (const float way = wayAt(x, y, z); way != 0.0f) out.push_back({uint32_t(i), way}); // (one that stays needs no place: see follow)
         }
     }, kPart);
