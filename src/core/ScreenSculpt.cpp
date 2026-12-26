@@ -265,7 +265,9 @@ bool ScreenSculpt::dab(const Dab& asked) {
     const float at = z_[size_t(int(d.y)) * size_t(w) + size_t(int(d.x))];
     Laid l;
     l.clay = d.clay, l.x = d.x, l.y = d.y, l.r = r, l.at = at, l.invR = 1.0f / r, l.focal = d.focal, l.share = d.share;
-    l.sheet = sheetUnder(d.x, d.y, r, at, d.clay);
+    // Standard is a plain ball, as on the mesh: all that lies in it moves, whichever sheet it is on. (Kept to the sheet under the pen, its hold
+    // on what lies behind a rim changed from cell to cell: stairs on the mesh.) Clay fills up to a plane and needs to know which sheet.
+    if (d.clay) l.sheet = sheetUnder(d.x, d.y, r, at, true);
     // The mean surface under the brush: how far it leans from the line of sight, and for Clay its height.
     // (Clay weighs all of it by the brush's falloff, as on the mesh; Standard needs only the direction.)
     const float reach = d.clay ? r : r * 0.5f, inv = 1.0f / (reach * reach);
