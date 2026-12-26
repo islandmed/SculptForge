@@ -29,6 +29,7 @@
 #include "core/Utf8Path.h"
 
 #include <IconsLucide.h>
+#include <imgui_impl_sdl3.h>
 #include <imgui_internal.h>
 
 #include <glm/gtc/type_ptr.hpp>
@@ -2953,10 +2954,12 @@ void App::drawStatusBar(const ShellGeometry& g) {
         if (pressed) ImGui::OpenPopup("##menu.more.list");
         ImGui::SetNextWindowPos(ImVec2(a.x, b.y));
         if (ImGui::BeginPopup("##menu.more.list")) {
-            const ui::TouchRows rows(ui::kTouchRowPitch * s);
-            for (int i = shownMenus; i < menuCount; ++i)
-                if (ImGui::Selectable((std::string(tr(menus[i].name)) + "##menu." + menus[i].id).c_str(), openMenu == i))
-                    openTaskMenu(i, a.x);
+            { // (the rows' spacing goes before EndPopup: it belongs to the list's window)
+                const ui::TouchRows rows(ui::kTouchRowPitch * s);
+                for (int i = shownMenus; i < menuCount; ++i)
+                    if (ImGui::Selectable((std::string(tr(menus[i].name)) + "##menu." + menus[i].id).c_str(), openMenu == i))
+                        openTaskMenu(i, a.x);
+            }
             ImGui::EndPopup();
         }
         x += moreW;
@@ -3499,7 +3502,7 @@ void App::drawTaskMenu() {
             if (stacked && k % perRow) ImGui::SameLine();
             const bool current = dropdown_ == p->id;
             const bool inTray = paletteInShownTray(p->id);
-            const bool clicked = ImGui::InvisibleButton((title + "##section." + p->id).c_str(), ImVec2(tabW, rowH));
+            const bool clicked = ImGui::InvisibleButton((title + "##section." + p->id).c_str(), ImVec2(tabW, rowH)) && !ui::PressSwiped();
             const bool hovered = ImGui::IsItemHovered();
             const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
             if (current || hovered || stacked)
@@ -3583,7 +3586,7 @@ bool App::paletteHeader(const char* id, bool inTray, bool right) {
     // Tray icon: in a drop-down it moves the palette into the right tray (Shift: left) or can be dragged to one;
     // in a tray it sends the palette back to the bar.
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
-    const bool iconClicked = ImGui::InvisibleButton("##totray", ImVec2(h, h));
+    const bool iconClicked = ImGui::InvisibleButton("##totray", ImVec2(h, h)) && !ui::PressSwiped();
     const bool iconHovered = ImGui::IsItemHovered();
     if (!inTray && ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoDisableHover)) {
         ImGui::SetDragDropPayload("SF_PALETTE", id, std::strlen(id) + 1);
@@ -3597,7 +3600,7 @@ bool App::paletteHeader(const char* id, bool inTray, bool right) {
     centredText(dl, nullptr, p, ImVec2(p.x + h, p.y + h), theme::u32(iconHovered ? theme::accentHover : theme::textDim),
                 inTray ? (right ? ICON_LC_PANEL_RIGHT : ICON_LC_PANEL_LEFT) : ICON_LC_PANEL_RIGHT);
     ImGui::SameLine();
-    const bool titleClicked = ImGui::InvisibleButton("##title", ImVec2(std::max(1.0f, w - (canDetach ? 3.0f : 2.0f) * h), h));
+    const bool titleClicked = ImGui::InvisibleButton("##title", ImVec2(std::max(1.0f, w - (canDetach ? 3.0f : 2.0f) * h), h)) && !ui::PressSwiped();
     const bool titleHovered = ImGui::IsItemHovered();
     if (fontBold_) ImGui::PushFont(fontBold_);
     {
@@ -3634,7 +3637,7 @@ bool App::paletteHeader(const char* id, bool inTray, bool right) {
                     theme::u32(detachHovered ? theme::textHover : theme::textDim), ICON_LC_SQUARE_ARROW_OUT_UP_RIGHT);
         ImGui::SameLine();
     }
-    const bool endClicked = ImGui::InvisibleButton(inTray ? "##collapse" : "##close", ImVec2(h, h));
+    const bool endClicked = ImGui::InvisibleButton(inTray ? "##collapse" : "##close", ImVec2(h, h)) && !ui::PressSwiped();
     const bool endHovered = ImGui::IsItemHovered();
     centredText(dl, nullptr, ImVec2(p.x + w - h, p.y), ImVec2(p.x + w, p.y + h),
                 theme::u32(endHovered ? theme::textHover : theme::textDim),
@@ -3686,13 +3689,66 @@ void App::drawPaletteBody(const std::string& id) {
     ImGui::PopID();
 }
 
+// The window under a press. A finger's press comes with its first move: ImGui's own hover is still where the last finger lifted.
+ImGuiWindow* App::windowUnderPress(float x, float y) const {
+    if (!touchLayout()) return ImGui::GetCurrentContext()->HoveredWindow;
+    ImGuiWindow* w = nullptr;
+    ImGui::FindHoveredWindowEx(ImVec2(x, y), false, &w, nullptr);
+    return w;
+}
+
+// Fingers: a press outside the open menus closes them when it lifts as a tap; a swipe that starts there does nothing at all (it used to
+// close the page someone was scrolling, on the touch-down). So the finger's mouse events wait here. True: this event goes no further.
+bool App::touchOutsideMenus(const SDL_Event& e) {
+    if (!touchLayout()) return false;
+    TouchOutside& t = touchOutside_;
+    if (e.type == SDL_EVENT_FINGER_CANCELED) t.held = false; // (no mouse release comes for it)
+    if (e.type == SDL_EVENT_FINGER_DOWN && touch_.fingers() > 0) t.swiped = true; // a second finger: not a tap
+    if (e.type == SDL_EVENT_MOUSE_MOTION) {
+        if (!t.held || e.motion.which != SDL_TOUCH_MOUSEID) return false;
+        if (std::hypot(e.motion.x - t.down.button.x, e.motion.y - t.down.button.y) > 8.0f * uiScale_) t.swiped = true;
+        return true;
+    }
+    if ((e.type != SDL_EVENT_MOUSE_BUTTON_DOWN && e.type != SDL_EVENT_MOUSE_BUTTON_UP) || e.button.which != SDL_TOUCH_MOUSEID ||
+        e.button.button != SDL_BUTTON_LEFT)
+        return false;
+    ImGuiContext* g = ImGui::GetCurrentContext();
+    if (!g) return false;
+    if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+        t.held = false;
+        if (g->OpenPopupStack.Size == 0) return false;
+        const ImGuiWindow* under = windowUnderPress(e.button.x, e.button.y);
+        const ImGuiWindow* root = under ? under->RootWindow : nullptr;
+        for (const ImGuiPopupData& p : g->OpenPopupStack) {
+            if (!p.Window) continue;
+            if (p.Window->Flags & ImGuiWindowFlags_Modal) return false;
+            // On a menu, or in the window that opened it (a list opened from a page): the press is theirs.
+            if (root && (root == p.Window->RootWindow || (p.Window->ParentWindow && root == p.Window->ParentWindow->RootWindow))) return false;
+        }
+        t = {true, false, e};
+        return true;
+    }
+    if (!t.held) return false;
+    t.held = false;
+    redrawIn(0.0);
+    if (t.swiped || g->OpenPopupStack.Size == 0) return true;
+    // A tap: the press it held back happens now, and this lift after it. On the 3D view it only closes the menu: no dab.
+    closePopupsOnPressOutside(t.down);
+    if (!windowUnderPress(t.down.button.x, t.down.button.y)) return true;
+    lastInputPen_ = false;
+    ImGui::GetIO().AddMousePosEvent(t.down.button.x, t.down.button.y); // (where the finger is was held back too)
+    ImGui_ImplSDL3_ProcessEvent(&t.down);
+    return false;
+}
+
 bool App::closePopupsOnPressOutside(const SDL_Event& e) {
     if (e.type != SDL_EVENT_MOUSE_BUTTON_DOWN) return false;
     ImGuiContext* g = ImGui::GetCurrentContext();
     if (!g || g->OpenPopupStack.Size == 0) return false;
     const float x = e.button.x, y = e.button.y;
     auto inside = [&](float rx, float ry, float rw, float rh) { return x >= rx && x < rx + rw && y >= ry && y < ry + rh; };
-    const ImGuiWindow* hovered = g->HoveredWindow ? g->HoveredWindow->RootWindow : nullptr;
+    const ImGuiWindow* under = windowUnderPress(x, y);
+    const ImGuiWindow* hovered = under ? under->RootWindow : nullptr;
     for (const ImGuiPopupData& p : g->OpenPopupStack) {
         if (!p.Window) continue;
         if (p.Window->Flags & ImGuiWindowFlags_Modal) return false; // (a modal dialog keeps its clicks: Esc or its buttons)
@@ -3719,7 +3775,7 @@ bool App::closePopupsOnPressOutside(const SDL_Event& e) {
     // On the bare canvas the press starts a stroke: ImGui still wants the mouse from the frame the popup was open.
     // (Not for a context menu or combo list: that press only closes it, no accidental stroke, #210. A palette menu's
     // press still acts, mode matrix.)
-    const bool bare = !g->HoveredWindow || (g->HoveredWindow->RootWindow && (g->HoveredWindow->RootWindow->Flags & ImGuiWindowFlags_Popup));
+    const bool bare = !hovered || (hovered->Flags & ImGuiWindowFlags_Popup);
     if (bare) ImGui::GetIO().WantCaptureMouse = false;
     if (dropdown_ == "mypanel" && ui::AltHeld() && !ui::CtrlHeld()) return false; // an Alt-drag into it starts here: it comes back (keepMyPanelDropdown)
     const bool spent = bare && !palette && e.button.button == SDL_BUTTON_LEFT;

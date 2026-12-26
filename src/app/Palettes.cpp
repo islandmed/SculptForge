@@ -569,6 +569,7 @@ bool App::subpalette(const char* id, const char* englishTitle) {
     ui::MyPanelDragSource(id, true, title);
     ui::TouchPin(std::string("section:") + id, title);
     if (clicked && ui::MyPanelDragged()) clicked = false; // the end of an Alt-drag into My Panel, not a click
+    if (clicked && ui::PressSwiped()) clicked = false; // a short swipe that starts and ends on the header: not a tap
     // 2027 pins: a Tool section's header carries a grip in its left margin (on hover): drag it to reorder this Bench's list.
     const bool pins = calm2027() && drawingTray_ && std::string_view(id).rfind("tool.", 0) == 0;
     bool gripHot = false;

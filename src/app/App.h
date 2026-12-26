@@ -139,6 +139,7 @@ namespace sf::ai {
 class ChildProcess; // ai/Process.h (the updater's restart)
 }
 
+struct ImGuiWindow; // imgui_internal.h
 struct ImRect; // imgui_internal.h
 struct ImDrawList;
 
@@ -4128,6 +4129,12 @@ private:
     // the press acts: a shelf brush is picked, a stroke on the model starts (mode matrix). True: the press only closed a
     // context menu or combo list over the canvas, and starts nothing (#210).
     bool closePopupsOnPressOutside(const SDL_Event& e);
+    ImGuiWindow* windowUnderPress(float x, float y) const;
+    bool touchOutsideMenus(const SDL_Event& e); // fingers: a press outside the open menus waits for its lift
+    struct TouchOutside {
+        bool held = false, swiped = false;
+        SDL_Event down{}; // the press held back
+    } touchOutside_;
     std::pair<ImGuiID, int> parentPress_{0, 0}; // the popup a press in its parent window left to ImGui (id, open frame)
     void closeParentPressPopup();               // ... closed after the frame if ImGui left it open (#210)
     bool closeTopPopupOnEscape(); // Esc closes the top context menu or combo list (#210)

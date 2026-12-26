@@ -316,6 +316,8 @@ bool TapClosedPopup();
 // Touch, at the frame's start: a press outside the open menus or pop-ups (or just after one closed) is held until it lifts, so the
 // tile or row under it neither presses nor fires; the bar a menu came from keeps its press (its names switch or close menus).
 void HoldClosingTap();
+// Touch: the finger's press travelled further than a tap does (8 dp), so its lift folds, closes and switches nothing. Never with a mouse.
+bool PressSwiped();
 float DragScrollY();
 
 // Draws this frame's Ctrl-help box; call once, after every other window.

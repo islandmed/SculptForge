@@ -283,6 +283,7 @@ void App::touchReset() {
     touchSwallowMouse_ = false;
     touchPalm_ = false;
     touchPress_.held = false;
+    touchOutside_.held = false;
     touchTap_.clear();
     touchBrushFingers_ = 0;
 }

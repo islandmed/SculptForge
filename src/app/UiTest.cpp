@@ -225,6 +225,7 @@
 //                            now: 1 if it drew the grid), floor_height (the floor's y),
 //                            viewport_cursor (the system cursor: 0 arrow, 1 text, 7 hand, 100 crosshair; #73),
 //                            panel_drag_scrolls (left / middle drags that scrolled a panel, #100), panel_drag_scroll_y,
+//                            sections_open (unfolded sections), ui_errors (ImGui errors since a script first asked),
 //                            drag_cursor (the same, at the end of the last button_drag, before letting go; #88),
 //                            accumulate (Brush > Accumulate, this brush's own), smooth_keep_volume (Brush > Smooth keeps volume), stroke_keep_volume (1 when Smooth
 //                            dabs keep the volume now: the option, flipped by letting go of Shift mid-stroke),
@@ -3610,6 +3611,12 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(std::count(app_.gizmo_.gpu.begin(), app_.gizmo_.gpu.end(), uint8_t(1)));
     if (name == "render_patches") return double(app_.renderer_.patchCount(app_.doc_.parts[size_t(app_.doc_.activePart)].id));
     if (name == "coarse_pending") return double(app_.renderer_.coarsePendingClusters()); // edited, levels not updated yet
+    if (name == "sections_open") return double(app_.layout_.openSubpalettes.size()); // unfolded sections, every palette's
+    if (name == "ui_errors") { // ImGui's own complaints (a style popped in the wrong window) since the first time a script asked
+        static int errors = 0;
+        ImGui::GetCurrentContext()->ErrorCallback = [](ImGuiContext*, void*, const char*) { ++errors; };
+        return double(errors);
+    }
     if (name == "panel_drag_scrolls") return double(ui::DragScrolls()); // #100: drags that scrolled a panel
     if (name == "panel_drag_scroll_y") return double(ui::DragScrollY());  // that panel's scroll after the last one
     if (name == "drag_cursor") return double(dragCursor_); // the system cursor during the last button_drag (#88)

@@ -1,0 +1,61 @@
+# touch_menu_scroll on a tablet (CMake --size 1600x2560): the menu is narrower than the window, so the 3D view is beside it.
+run ui_look look=classic layout=sculptforge
+run new_sphere subdivisions=4
+touch_display 1600 2560 300 fresh
+ui_scale auto
+run ui_2027 on=true light=false
+wait_idle 20
+wait 0.6
+touch_stroke 0.42 0.5 0.58 0.5
+wait_idle 20
+remember undo_steps steps0
+remember triangles tris0
+
+# A swipe over File's rows fires none of them
+touch_tap "File##menu.file"
+wait 0.6
+expect_value dropdown_open == 1
+shot file
+touch_slide "New Sphere##file.new_sphere" 0.4 0 400
+wait 0.5
+expect_value dropdown_open == 1
+expect_value triangles == $tris0
+expect_value undo_steps == $steps0
+# A swipe on the 3D view beside it: the menu stays, no stroke; a tap closes it, no dab
+touch_drag_at 0.85 0.5 0.6 0.55
+wait 0.4
+expect_value dropdown_open == 1
+expect_value undo_steps == $steps0
+touch_tap_at 0.8 0.5
+wait 0.5
+wait_idle 20
+expect_value dropdown_open == 0
+expect_value undo_steps == $steps0
+# (and the next finger sculpts again)
+touch_stroke 0.42 0.55 0.58 0.55
+wait_idle 20
+expect_value undo_steps > $steps0
+remember undo_steps steps1
+
+# Preferences: the text scrolls, a swipe folds nothing
+key f3
+wait 0.6
+type_here Performance tier
+wait 0.6
+key enter
+wait 1.2
+expect_value dropdown_open == 1
+remember sections_open open0
+expect_value sections_open >= 1
+shot performance
+touch_slide "Performance##preferences.performance" 0.3 0 60
+wait 0.4
+expect_value sections_open == $open0
+touch_slide "Performance##preferences.performance" 0.3 160 0
+wait 0.4
+expect_value sections_open == $open0
+expect_value dropdown_open == 1
+touch_tap "Performance##preferences.performance"
+wait 0.4
+expect_value sections_open < $open0
+expect_value undo_steps == $steps1

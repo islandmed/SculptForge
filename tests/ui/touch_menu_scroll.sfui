@@ -1,0 +1,108 @@
+# Menus and settings under a finger, on a phone (CMake --size 1080x2404). A finger that moves further than 8 dp is a swipe:
+# - it scrolls the page from anywhere on it, text and gaps included, not only from a row;
+# - it never closes the page (one that starts beside it does nothing), never folds a section, never fires the row it lifts on;
+# - a tap still does all of that. touch_menu_scroll_tablet is the same on a tablet.
+run ui_look look=classic layout=sculptforge
+run new_sphere subdivisions=4
+remember ui_errors errors0
+touch_display 1080 2404 241 fresh
+ui_scale auto
+safe_area 0 145 0 60
+run ui_2027 on=true light=false
+wait_idle 20
+wait 0.6
+touch_stroke 0.42 0.5 0.58 0.5
+wait_idle 20
+remember undo_steps steps0
+remember triangles tris0
+
+# File, behind >>: the list and the menu. Its row spacing went into the wrong window (every frame an ImGui error).
+touch_tap "##menu.more"
+wait 0.6
+shot more_list
+touch_tap "File##menu.file"
+wait 0.6
+expect_value dropdown_open == 1
+expect_value ui_errors == $errors0
+shot file
+# Long swipes over its rows, both ways and across: nothing fires where the finger lifts (New Plane: the sculpt was gone)
+touch_drag_at 0.5 0.75 0.5 0.3
+wait 0.5
+expect_value dropdown_open == 1
+expect_value triangles == $tris0
+expect_value undo_steps == $steps0
+touch_drag_at 0.5 0.3 0.5 0.75
+wait 0.5
+expect_value dropdown_open == 1
+expect_value triangles == $tris0
+expect_value undo_steps == $steps0
+touch_drag_at 0.5 0.25 0.5 0.4 # (ends on New from Starter Mesh, the next one starts there: neither leaves its submenu open, so one Back closes File)
+wait 0.5
+expect_value dropdown_open == 1
+touch_drag_at 0.2 0.4 0.8 0.4
+wait 0.5
+expect_value dropdown_open == 1
+expect_value triangles == $tris0
+expect_value undo_steps == $steps0
+expect_value dialogs_requested == 0
+android_back
+wait 0.4
+expect_value dropdown_open == 0
+
+# Preferences > Performance: a page of text, longer than the screen
+key f3
+wait 0.6
+type_here Performance tier
+wait 0.6
+key enter
+wait 1.2
+expect_value dropdown_open == 1
+remember sections_open open0
+expect_value sections_open >= 1
+shot performance
+remember "item_y:Performance##preferences.performance" headY
+# On its text
+touch_drag_at 0.4 0.6 0.4 0.3
+wait 0.4
+expect_value dropdown_open == 1
+expect_value sections_open == $open0
+expect_value panel_drag_scrolls >= 1
+expect_value panel_drag_scroll_y > 0
+shot performance_scrolled
+touch_drag_at 0.4 0.3 0.4 0.75
+wait 0.4
+expect_value dropdown_open == 1
+expect_value "item_y:Performance##preferences.performance" >= $headY-2
+# On the header: up, across it, and a tap
+touch_slide "Performance##preferences.performance" 0.3 0 -40
+wait 0.4
+expect_value sections_open == $open0
+touch_drag_at 0.4 0.3 0.4 0.75
+wait 0.4
+touch_slide "Performance##preferences.performance" 0.3 120 0
+wait 0.4
+expect_value sections_open == $open0
+expect_value dropdown_open == 1
+touch_tap "Performance##preferences.performance"
+wait 0.4
+expect_value sections_open < $open0
+expect_value dropdown_open == 1
+touch_tap "Performance##preferences.performance"
+wait 0.4
+expect_value sections_open == $open0
+# From beside the page: the brush row, the 3D view, the bar above. The page stays, nothing is sculpted
+touch_drag_at 0.5 0.95 0.5 0.4
+wait 0.4
+expect_value dropdown_open == 1
+touch_drag_at 0.5 0.07 0.5 0.5
+wait 0.4
+expect_value dropdown_open == 1
+expect_value undo_steps == $steps0
+expect_value ui_errors == $errors0
+# A tap there closes it, and does only that
+remember brush_type brush0
+touch_tap_at 0.5 0.95
+wait 0.4
+expect_value dropdown_open == 0
+expect_value brush_type == $brush0
+expect_value undo_steps == $steps0
