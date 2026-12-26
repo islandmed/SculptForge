@@ -1780,6 +1780,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     # That step only runs on the Linux release host (input 11-21: the release-script self-tests are Linux only; 11-21 the winget one failed on macOS).
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         add_test(NAME release_insiders_target COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_insiders_target_test.py)
+        add_test(NAME release_public_beta COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_public_beta_test.py)
     endif()
     add_test(NAME release_workflows COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_workflows.py)
     # The iPad's TestFlight group step (scripts/ios-testflight-group.py) against a fake App Store Connect: token, group, testers, compliance, rerun.
