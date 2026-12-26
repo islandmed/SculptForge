@@ -118,3 +118,41 @@ TEST(screen_sculpt_strokes_in_a_row_tear_nothing_along_folds) {
     strokesOverFolds(0.0f, 0.05f);
     strokesOverFolds(0.05f, 0.08f); // (the brush on the mesh, dab by dab: 0.047)
 }
+
+// A slow pen lays many small shares of a dab. lay() takes some of them as one: the mesh still gets what the picture showed.
+TEST(screen_sculpt_close_dabs_together_leave_the_same_shape) {
+    Mesh m = makePlane(600, 2.0f);
+    const glm::vec3 n = m.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0), side = glm::normalize(glm::cross(up, n));
+    for (glm::vec3& p : m.positions) p += n * (0.03f * std::sin(glm::dot(p, side) * 6.0f));
+    m.recomputeAllNormals();
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(n * 3.0f, glm::vec3(0.0f), up);
+    v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 10.0f);
+    v.width = v.height = kSize;
+    const float px = v.proj[1][1] * 0.5f * kSize / 3.0f;
+    ScreenSculpt pic;
+    CHECK(pic.begin(v, depthOf(m, v), kRadius * px));
+    for (int k = 0; k <= 200; ++k) {
+        ScreenSculpt::Dab d;
+        d.x = 0.35f * kSize + 0.3f * kSize * float(k) / 200.0f, d.y = 0.5f * kSize + 20.0f * std::sin(float(k) * 0.05f), d.radius = kRadius * px, d.strength = 0.3f + 0.4f * float(k) / 200.0f, d.share = 0.04f;
+        pic.dab(d);
+    }
+    ScreenSculpt::Scratch scratch;
+    std::vector<uint32_t> points;
+    std::vector<glm::vec3> moves;
+    pic.lay(m, scratch, points, moves);
+    const std::span<const float> moved = pic.moved();
+    float top = 0.0f, apart = 0.0f;
+    for (size_t k = 0; k < points.size(); ++k) {
+        const glm::vec4 c = v.proj * v.view * glm::vec4(m.positions[points[k]], 1.0f), e = v.proj * v.view * glm::vec4(m.positions[points[k]] + moves[k], 1.0f);
+        const float x = (c.x / c.w * 0.5f + 0.5f) * kSize - 0.5f, y = (c.y / c.w * 0.5f + 0.5f) * kSize - 0.5f, way = v.proj[1][1] * 0.5f * kSize * std::log(c.w / e.w);
+        const int i = int(x), j = int(y);
+        const float a = x - float(i), b = y - float(j);
+        const auto at = [&](int p, int q) { return moved[size_t(q) * kSize + size_t(p)]; };
+        const float shown = (1 - b) * ((1 - a) * at(i, j) + a * at(i + 1, j)) + b * ((1 - a) * at(i, j + 1) + a * at(i + 1, j + 1));
+        top = std::max(top, shown), apart = std::max(apart, std::abs(way - shown));
+    }
+    std::printf("  close dabs: %.2f px high, the mesh at most %.3f px from the picture; %s\n", double(top), double(apart), pic.layLog().c_str());
+    CHECK(top > 5.0f);
+    CHECK(apart < 0.01f * top);
+}

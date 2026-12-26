@@ -35,6 +35,7 @@
 #include "app/UserGuide.h"
 #include "ai/ComfyUI.h"
 
+#include <algorithm>
 #include <set>
 #include "ai/ImageTo3DService.h"
 #include "core/MemberBuilds.h"

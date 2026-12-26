@@ -29,6 +29,8 @@ float ease(float v, float a, float b) {
 }
 
 constexpr int kCell = 8;          // the edges' cells, pixels
+constexpr int kTile = 32;         // pixels: the tiles lay() finds its dabs by
+constexpr float kTogether = 0.3f; // dabs are taken as one up to this share of a whole one
 constexpr float kAtEdge = 4.0f;   // pixels a stroke may move the edge itself
 
 void spline(float t, float (&w)[3]) { // t: 0..1 across the middle one
@@ -173,7 +175,9 @@ float ScreenSculpt::Edges::at(float x, float y) const {
 
 float ScreenSculpt::Laid::add(float dx, float dy, float z) const {
     const float dz = z - at;
-    const float t = 1.0f - std::sqrt(dx * dx + dy * dy + dz * dz) * invR;
+    const float far = dx * dx + dy * dy + dz * dz;
+    if (!(far < r * r)) return 0.0f; // (most of what lies under a stroke is too deep: before anything dear)
+    const float t = 1.0f - std::sqrt(far) * invR;
     if (!(t > 0.0f)) return 0.0f;
     const float f = focal == 0.0f ? t * t * (3.0f - 2.0f * t) : brushFalloff(1.0f - t, 1.0f, focal);
     float d;
@@ -184,7 +188,7 @@ float ScreenSculpt::Laid::add(float dx, float dy, float z) const {
     } else {
         d = push * f;
     }
-    return sheet ? d * sheet->share(dx, dy, z) : d;
+    return sheet ? d * sheet->share(dx + ox, dy + oy, z) : d;
 }
 
 std::shared_ptr<const ScreenSculpt::Sheet> ScreenSculpt::sheetUnder(float x, float y, float r, float at, bool clay) const {
@@ -269,7 +273,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
     }
     const float at = z_[size_t(int(d.y)) * size_t(w) + size_t(int(d.x))];
     Laid l;
-    l.clay = d.clay, l.x = d.x, l.y = d.y, l.r = r, l.at = at, l.invR = 1.0f / r, l.focal = d.focal;
+    l.clay = d.clay, l.x = d.x, l.y = d.y, l.r = r, l.at = at, l.invR = 1.0f / r, l.focal = d.focal, l.share = d.share;
     l.sheet = sheetUnder(d.x, d.y, r, at, d.clay);
     // The mean surface under the brush: how far it leans from the line of sight, and for Clay its height.
     // (Clay weighs all of it by the brush's falloff, as on the mesh; Standard needs only the direction.)
@@ -344,14 +348,56 @@ bool ScreenSculpt::dab(const Dab& asked) {
     return true;
 }
 
+ScreenSculpt::Together ScreenSculpt::together() const {
+    Together t;
+    for (size_t i = 0; i < laid_.size();) {
+        const Laid& a = laid_[i];
+        size_t end = i + 1;
+        float share = a.share;
+        if (!a.clay) // (Clay fills up to a plane: its dabs don't add up)
+            for (; end < laid_.size(); ++end) {
+                const Laid& b = laid_[end];
+                const float dx = b.x - a.x, dy = b.y - a.y;
+                if (b.clay || b.sign != a.sign || b.focal != a.focal || share + b.share > kTogether || std::abs(b.r - a.r) > 0.05f * a.r || dx * dx + dy * dy > 0.01f * a.r * a.r) break;
+                share += b.share;
+            }
+        Laid l = laid_[i + (end - i) / 2]; // (its sheet stands for all of them)
+        if (end - i > 1) {
+            float x = 0, y = 0, r = 0, at = 0, push = 0;
+            for (size_t k = i; k < end; ++k) {
+                const Laid& b = laid_[k];
+                x += b.x * b.push, y += b.y * b.push, r += b.r * b.push, at += b.at * b.push, push += b.push;
+                l.held |= b.held;
+            }
+            if (push != 0.0f) x /= push, y /= push, r /= push, at /= push, l.ox = x - l.x, l.oy = y - l.y, l.x = x, l.y = y, l.r = r, l.invR = 1.0f / r, l.at = at;
+            l.push = push, l.share = share;
+        }
+        t.dabs.push_back(std::move(l));
+        i = end;
+    }
+    t.nx = (v_.width + kTile - 1) / kTile;
+    const int ny = (v_.height + kTile - 1) / kTile;
+    t.first.push_back(0);
+    for (int j = 0; j < ny; ++j)
+        for (int i = 0; i < t.nx; ++i) {
+            for (size_t k = 0; k < t.dabs.size(); ++k) {
+                const Laid& l = t.dabs[k];
+                const float dx = l.x - std::clamp(l.x, float(i * kTile), float((i + 1) * kTile)), dy = l.y - std::clamp(l.y, float(j * kTile), float((j + 1) * kTile));
+                if (dx * dx + dy * dy < l.r * l.r) t.at.push_back(uint32_t(k));
+            }
+            t.first.push_back(uint32_t(t.at.size()));
+        }
+    return t;
+}
+
 // As dab() moves a pixel, dab after dab, but at the point's own place and depth: read from the pixels instead, their grid shows on the mesh.
-float ScreenSculpt::wayAt(float x, float y, float z) const {
+float ScreenSculpt::wayAt(const Together& t, float x, float y, float z) const {
     const float z0 = z;
     float most = -1.0f;
-    for (const Laid& l : laid_) {
-        const float dx = x - l.x, dy = y - l.y;
-        if (dx * dx + dy * dy >= l.r * l.r) continue;
-        float add = l.add(dx, dy, z);
+    const size_t tile = size_t(int(y) / kTile) * size_t(t.nx) + size_t(int(x) / kTile);
+    for (uint32_t k = t.first[tile]; k < t.first[tile + 1]; ++k) {
+        const Laid& l = t.dabs[t.at[k]];
+        float add = l.add(x - l.x, y - l.y, z);
         if (add == 0.0f) continue;
         if (l.held) {
             if (most < 0.0f) most = edges_.at(x, y);

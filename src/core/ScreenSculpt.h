@@ -89,6 +89,7 @@ private:
         float sign = 1, base = 0, sx = 0, sy = 0, pull = 0, deepest = 0; // Clay: the plane it fills up to, how much of the gap, and of how deep a one
         std::shared_ptr<const Sheet> sheet;
         bool held = false; // an edge is near enough to hold it back
+        float share = 1, ox = 0, oy = 0; // of a whole dab; from the sheet's middle to this one's
         float add(float dx, float dy, float z) const;
         float plane(float dx, float dy) const { return base + sx * dx + sy * dy; }
     };
@@ -104,7 +105,15 @@ private:
         uint32_t point = 0;
         float way = 0.0f;
     };
-    float wayAt(float x, float y, float z) const; // the stroke's dabs, one after the other, on a point at this place of the picture and this depth
+    // The stroke's dabs for lay(): a slow pen lays many small shares of one close together, and those are taken as one. `at` lists, per
+    // tile of the picture, the ones that reach it.
+    struct Together {
+        std::vector<Laid> dabs;
+        std::vector<uint32_t> first, at;
+        int nx = 0;
+    };
+    Together together() const;
+    float wayAt(const Together& t, float x, float y, float z) const; // the dabs, one after the other, on a point at this place of the picture and this depth
     void follow(const Mesh& mesh, std::vector<uint32_t>& slot, std::vector<Node>& nodes);
     std::shared_ptr<const Sheet> sheetUnder(float x, float y, float r, float at, bool clay) const;
 

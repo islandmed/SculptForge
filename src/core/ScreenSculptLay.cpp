@@ -76,6 +76,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     }
     const glm::vec4 away(-v_.view[0][2], -v_.view[1][2], -v_.view[2][2], -v_.view[3][2]);
     constexpr size_t kPart = 1 << 14;
+    const Together dabs = together();
     std::vector<std::vector<Node>> parts((positions.size() + kPart - 1) / kPart);
     poolFor(positions.size(), [&](size_t from, size_t to) {
         std::vector<Node>& out = parts[from / kPart];
@@ -89,7 +90,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
             // The stroke's dabs on the point itself, seen or not: the brush is a ball around what it touches, as on the mesh. (Asking the
             // pixels who is seen draws a line in whole pixels between points that move and points that stay: teeth at every rim.)
             const float z = ortho_ ? ((v_.view * glm::vec4(p, 1.0f)).z + d0_) * f_ : -f_ * std::log(c.w / d0_);
-            if (const float way = wayAt(x, y, z); way != 0.0f) out.push_back({uint32_t(i), way}); // (one that stays needs no place: see follow)
+            if (const float way = wayAt(dabs, x, y, z); way != 0.0f) out.push_back({uint32_t(i), way}); // (one that stays needs no place: see follow)
         }
     }, kPart);
     std::vector<Node> nodes;
@@ -107,7 +108,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     follow(mesh, scratch.slot, nodes);
     const auto t2 = std::chrono::steady_clock::now();
     char text[256];
-    std::snprintf(text, sizeof text, "%zu points under it %.1f, hidden ones %.1f%s", total, std::chrono::duration<double, std::milli>(t1 - t0).count(),
+    std::snprintf(text, sizeof text, "%zu dabs as %zu, %zu points under it %.1f, hidden ones %.1f%s", laid_.size(), dabs.dabs.size(), total, std::chrono::duration<double, std::milli>(t1 - t0).count(),
                   std::chrono::duration<double, std::milli>(t2 - t1).count(), layLog_.c_str());
     layLog_ = text;
     points.reserve(total);
