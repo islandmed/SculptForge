@@ -106,3 +106,30 @@ expect_value save_name_open == 0
 expect_status "Bust study.sfproj"
 expect_text "Saved"
 shot 07_saved
+
+# Sideways (two columns) and in German (long words wrap, rows grow): pictures.
+window_size 2404 1080
+touch_display 2404 1080 300
+safe_area 120 0 72 0
+wait 1.0
+touch_tap "##phone2027.more_btn"
+wait 0.6
+expect_value pm_depth == 1
+shot 08_wide_menu
+touch_tap "##pm.done"
+wait 0.4
+window_size 1080 2404
+touch_display 1080 2404 300
+safe_area 0 120 0 72
+wait 1.0
+ui_language de
+wait 0.8
+touch_tap "##phone2027.more_btn"
+wait 0.6
+expect_value pm_depth == 1
+shot 09_german_menu
+touch_tap "##pm.settings"
+wait 0.5
+touch_tap "##pm.done"
+wait 0.4
+ui_language en

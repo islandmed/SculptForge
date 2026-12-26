@@ -10005,6 +10005,24 @@ constexpr Entry kRussian[] = {
      "Центр без маски"},
     {"Where the pivot sits by itself: Unmasked centre (the centre of what moves, the default), Centre of mass (where the surface balances), Masked centre (the middle of the masked zone), Mask border centre (the middle of the ring where masked meets free). Alt+drag or Alt+click still places it by hand; Reset puts it back.",
      "Где автоматически располагается опорная точка: Центр без маски (центр перемещаемой области, по умолчанию), Центр масс (точка равновесия поверхности), Центр маски (середина маскированной области), Центр границы маски (середина кольца, где маскированная область встречается со свободной). Alt+перетаскивание или Alt+клик по-прежнему задают её вручную; Сброс возвращает её обратно."},
+    // The phone menus (PhoneMenu.cpp).
+    {"Menu", "Меню"},
+    {"Not saved yet", "Ещё не сохранено"},
+    {"Changes not saved", "Изменения не сохранены"},
+    {"Back to sculpting", "Вернуться к лепке"},
+    {"Left and right move together", "Левая и правая стороны движутся вместе"},
+    {"Parts and mesh", "Части и сетка"},
+    {"Material and light", "Материал и свет"},
+    {"Colors and textures", "Цвета и текстуры"},
+    {"Brush and tools", "Кисть и инструменты"},
+    {"Workspaces", "Рабочие пространства"},
+    {"Add a part, more detail, remesh", "Добавить часть, больше деталей, ремеш"},
+    {"Wireframe, grid, flat shading", "Каркас, сетка, плоское затенение"},
+    {"Clay, metal, skin", "Глина, металл, кожа"},
+    {"Fingers, text size, language", "Пальцы, размер текста, язык"},
+    {"Guide, quick tour, report a problem", "Руководство, обзор, сообщить о проблеме"},
+    {"Scripts, bridges, AI, splats", "Скрипты, мосты, ИИ, сплаты"},
+    {"Move, rotate, falloff, history, my layout", "Переместить, повернуть, спад, история, мой макет"},
 };
 
 } // namespace

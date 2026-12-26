@@ -10250,6 +10250,24 @@ constexpr Entry kFrench[] = {
      "Centre non masqué"},
     {"Where the pivot sits by itself: Unmasked centre (the centre of what moves, the default), Centre of mass (where the surface balances), Masked centre (the middle of the masked zone), Mask border centre (the middle of the ring where masked meets free). Alt+drag or Alt+click still places it by hand; Reset puts it back.",
      "Où le pivot se place automatiquement : Centre non masqué (le centre de ce qui bouge, par défaut), Centre de masse (là où la surface s'équilibre), Centre masqué (le milieu de la zone masquée), Centre du bord du masque (le milieu de l'anneau où la zone masquée rencontre la zone libre). Alt+glisser ou Alt+cliquer permet toujours de le placer manuellement ; Réinitialiser le remet en place."},
+    // The phone menus (PhoneMenu.cpp).
+    {"Menu", "Menu"},
+    {"Not saved yet", "Pas encore enregistré"},
+    {"Changes not saved", "Modifications non enregistrées"},
+    {"Back to sculpting", "Retour au modelage"},
+    {"Left and right move together", "La gauche et la droite bougent ensemble"},
+    {"Parts and mesh", "Pièces et maillage"},
+    {"Material and light", "Matériau et lumière"},
+    {"Colors and textures", "Couleurs et textures"},
+    {"Brush and tools", "Brosse et outils"},
+    {"Workspaces", "Espaces de travail"},
+    {"Add a part, more detail, remesh", "Ajouter une pièce, plus de détail, remailler"},
+    {"Wireframe, grid, flat shading", "Fil de fer, grille, ombrage plat"},
+    {"Clay, metal, skin", "Argile, métal, peau"},
+    {"Fingers, text size, language", "Doigts, taille du texte, langue"},
+    {"Guide, quick tour, report a problem", "Guide, visite rapide, signaler un problème"},
+    {"Scripts, bridges, AI, splats", "Scripts, passerelles, IA, splats"},
+    {"Move, rotate, falloff, history, my layout", "Déplacer, tourner, atténuation, historique, ma disposition"},
 };
 
 } // namespace

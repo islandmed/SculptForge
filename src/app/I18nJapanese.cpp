@@ -10041,6 +10041,24 @@ constexpr Entry kJapanese[] = {
      "非マスク領域の中心"},
     {"Where the pivot sits by itself: Unmasked centre (the centre of what moves, the default), Centre of mass (where the surface balances), Masked centre (the middle of the masked zone), Mask border centre (the middle of the ring where masked meets free). Alt+drag or Alt+click still places it by hand; Reset puts it back.",
      "ピボットが自動で配置される位置です。非マスク領域の中心(移動対象の中心、デフォルト)、重心(表面のバランスが取れる位置)、マスク領域の中心(マスク領域の中央)、マスク境界の中心(マスク領域と自由領域が接する輪の中央)。Alt+ドラッグやAlt+クリックで手動配置もでき、リセットで元に戻せます。"},
+    // The phone menus (PhoneMenu.cpp).
+    {"Menu", "メニュー"},
+    {"Not saved yet", "まだ保存していません"},
+    {"Changes not saved", "未保存の変更があります"},
+    {"Back to sculpting", "スカルプトに戻る"},
+    {"Left and right move together", "左右が一緒に動きます"},
+    {"Parts and mesh", "パーツとメッシュ"},
+    {"Material and light", "マテリアルとライト"},
+    {"Colors and textures", "色とテクスチャ"},
+    {"Brush and tools", "ブラシとツール"},
+    {"Workspaces", "ワークスペース"},
+    {"Add a part, more detail, remesh", "パーツを追加、細かくする、リメッシュ"},
+    {"Wireframe, grid, flat shading", "ワイヤーフレーム、グリッド、フラット表示"},
+    {"Clay, metal, skin", "粘土、金属、肌"},
+    {"Fingers, text size, language", "指、文字の大きさ、言語"},
+    {"Guide, quick tour, report a problem", "ガイド、クイックツアー、問題を報告"},
+    {"Scripts, bridges, AI, splats", "スクリプト、ブリッジ、AI、スプラット"},
+    {"Move, rotate, falloff, history, my layout", "移動、回転、減衰、履歴、自分のレイアウト"},
 };
 
 } // namespace

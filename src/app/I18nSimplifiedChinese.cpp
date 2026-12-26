@@ -8823,6 +8823,24 @@ constexpr Entry kSimplifiedChinese[] = {
      "未遮罩中心"},
     {"Where the pivot sits by itself: Unmasked centre (the centre of what moves, the default), Centre of mass (where the surface balances), Masked centre (the middle of the masked zone), Mask border centre (the middle of the ring where masked meets free). Alt+drag or Alt+click still places it by hand; Reset puts it back.",
      "枢轴自动放置的位置：未遮罩中心（可移动区域的中心，默认）、质心（表面达到平衡的位置）、遮罩中心（已遮罩区域的中央）、遮罩边界中心（已遮罩区域与自由区域交界环的中央）。仍可通过 Alt+拖动或 Alt+点击手动放置；点击重置即可恢复。"},
+    // The phone menus (PhoneMenu.cpp).
+    {"Menu", "菜单"},
+    {"Not saved yet", "尚未保存"},
+    {"Changes not saved", "更改未保存"},
+    {"Back to sculpting", "返回雕刻"},
+    {"Left and right move together", "左右一起移动"},
+    {"Parts and mesh", "部件与网格"},
+    {"Material and light", "材质与灯光"},
+    {"Colors and textures", "颜色与纹理"},
+    {"Brush and tools", "笔刷与工具"},
+    {"Workspaces", "工作区"},
+    {"Add a part, more detail, remesh", "添加部件、增加细节、重建网格"},
+    {"Wireframe, grid, flat shading", "线框、网格、平面着色"},
+    {"Clay, metal, skin", "黏土、金属、皮肤"},
+    {"Fingers, text size, language", "手指、文字大小、语言"},
+    {"Guide, quick tour, report a problem", "指南、快速导览、报告问题"},
+    {"Scripts, bridges, AI, splats", "脚本、桥接、AI、泼溅"},
+    {"Move, rotate, falloff, history, my layout", "移动、旋转、衰减、历史、我的布局"},
 };
 
 } // namespace

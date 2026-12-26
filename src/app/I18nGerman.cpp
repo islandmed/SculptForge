@@ -10130,6 +10130,24 @@ constexpr Entry kGerman[] = {
      "Unmaskierte Mitte"},
     {"Where the pivot sits by itself: Unmasked centre (the centre of what moves, the default), Centre of mass (where the surface balances), Masked centre (the middle of the masked zone), Mask border centre (the middle of the ring where masked meets free). Alt+drag or Alt+click still places it by hand; Reset puts it back.",
      "Wo der Drehpunkt automatisch liegt: Unmaskierte Mitte (die Mitte dessen, was sich bewegt, Standard), Schwerpunkt (wo die Oberfläche im Gleichgewicht liegt), Maskierte Mitte (die Mitte des maskierten Bereichs), Maskenrand-Mitte (die Mitte des Rings, an dem maskierter und freier Bereich aufeinandertreffen). Alt+Ziehen oder Alt+Klick platziert ihn weiterhin manuell; Zurücksetzen setzt ihn wieder zurück."},
+    // The phone menus (PhoneMenu.cpp).
+    {"Menu", "Menü"},
+    {"Not saved yet", "Noch nicht gespeichert"},
+    {"Changes not saved", "Änderungen nicht gespeichert"},
+    {"Back to sculpting", "Zurück zum Modellieren"},
+    {"Left and right move together", "Links und rechts bewegen sich zusammen"},
+    {"Parts and mesh", "Teile und Netz"},
+    {"Material and light", "Material und Licht"},
+    {"Colors and textures", "Farben und Texturen"},
+    {"Brush and tools", "Pinsel und Werkzeuge"},
+    {"Workspaces", "Arbeitsbereiche"},
+    {"Add a part, more detail, remesh", "Teil hinzufügen, mehr Details, neu vernetzen"},
+    {"Wireframe, grid, flat shading", "Drahtgitter, Raster, flache Schattierung"},
+    {"Clay, metal, skin", "Ton, Metall, Haut"},
+    {"Fingers, text size, language", "Finger, Textgröße, Sprache"},
+    {"Guide, quick tour, report a problem", "Anleitung, Kurztour, Problem melden"},
+    {"Scripts, bridges, AI, splats", "Skripte, Brücken, KI, Splats"},
+    {"Move, rotate, falloff, history, my layout", "Bewegen, drehen, Abfall, Verlauf, mein Layout"},
 };
 
 } // namespace

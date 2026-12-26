@@ -9160,6 +9160,24 @@ constexpr Entry kKorean[] = {
      "비마스크 영역 중심"},
     {"Where the pivot sits by itself: Unmasked centre (the centre of what moves, the default), Centre of mass (where the surface balances), Masked centre (the middle of the masked zone), Mask border centre (the middle of the ring where masked meets free). Alt+drag or Alt+click still places it by hand; Reset puts it back.",
      "피벗이 자동으로 놓이는 위치입니다. 비마스크 영역 중심(이동하는 대상의 중심, 기본값), 질량 중심(표면이 균형을 이루는 위치), 마스크 영역 중심(마스크된 영역의 중앙), 마스크 경계 중심(마스크된 영역과 자유 영역이 만나는 고리의 중앙). Alt+드래그 또는 Alt+클릭으로 수동 배치할 수 있으며, 초기화하면 원래 위치로 돌아갑니다."},
+    // The phone menus (PhoneMenu.cpp).
+    {"Menu", "메뉴"},
+    {"Not saved yet", "아직 저장하지 않음"},
+    {"Changes not saved", "저장하지 않은 변경 사항"},
+    {"Back to sculpting", "조각으로 돌아가기"},
+    {"Left and right move together", "왼쪽과 오른쪽이 함께 움직입니다"},
+    {"Parts and mesh", "파트와 메시"},
+    {"Material and light", "재질과 조명"},
+    {"Colors and textures", "색과 텍스처"},
+    {"Brush and tools", "브러시와 도구"},
+    {"Workspaces", "작업 공간"},
+    {"Add a part, more detail, remesh", "파트 추가, 더 세밀하게, 리메시"},
+    {"Wireframe, grid, flat shading", "와이어프레임, 격자, 플랫 셰이딩"},
+    {"Clay, metal, skin", "점토, 금속, 피부"},
+    {"Fingers, text size, language", "손가락, 글자 크기, 언어"},
+    {"Guide, quick tour, report a problem", "가이드, 빠른 둘러보기, 문제 신고"},
+    {"Scripts, bridges, AI, splats", "스크립트, 브리지, AI, 스플랫"},
+    {"Move, rotate, falloff, history, my layout", "이동, 회전, 감쇠, 기록, 내 레이아웃"},
 };
 
 } // namespace

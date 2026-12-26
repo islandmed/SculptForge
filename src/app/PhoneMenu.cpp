@@ -243,7 +243,7 @@ void App::drawPhoneMenu() {
             drawBenchChip(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y, 52.0f * s);
             ImGui::Dummy(ImVec2(inner, 52.0f * s));
         } else if (const char* palette = pagePalette(page)) {
-            if (page == "help") ImGui::TextDisabled("SculptForge %s", appShownVersion().text().c_str()); // (the strip has no version)
+            if (page == "help") ImGui::TextDisabled("%s", ("SculptForge " + appShownVersion().text()).c_str()); // (the strip has no version)
             if (page == "file") ui::ActionButton(*this, "file.quicksave", ImVec2(inner, 48.0f * s)); // (was beside the old Save chip)
             const PaletteDef* def = findPalette(palette);
             if (def) {
