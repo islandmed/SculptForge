@@ -1,0 +1,120 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Strokes on the picture (core/ScreenSculpt.h), nine in a row over folds that lean over the next: on the mesh no point stands apart
+// from the ones around it, neither at a fold's rim nor in what is hidden under it.
+#include "TestHarness.h"
+
+#include "core/BVH.h"
+#include "core/Primitives.h"
+#include "core/ScreenSculpt.h"
+#include "core/Sculpt.h"
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <cmath>
+#include <cstdio>
+
+using namespace sf;
+
+namespace {
+
+constexpr int kSize = 512;
+constexpr float kRadius = 0.2f;
+
+std::vector<float> depthOf(const Mesh& m, const ScreenSculpt::View& v) { // every triangle, by hand
+    std::vector<float> depth(size_t(kSize) * kSize);
+    std::fill(depth.begin(), depth.end(), 1.0f);
+    const glm::mat4 vp = v.proj * v.view;
+    for (const glm::uvec3& t : m.triangles) {
+        glm::vec3 q[3];
+        for (int k = 0; k < 3; ++k) {
+            const glm::vec4 c = vp * glm::vec4(m.positions[t[k]], 1.0f);
+            q[k] = glm::vec3((c.x / c.w * 0.5f + 0.5f) * kSize, (c.y / c.w * 0.5f + 0.5f) * kSize, c.z / c.w * 0.5f + 0.5f);
+        }
+        const float area = (q[1].x - q[0].x) * (q[2].y - q[0].y) - (q[1].y - q[0].y) * (q[2].x - q[0].x);
+        if (std::abs(area) < 1e-9f) continue;
+        const int x0 = std::max(0, int(std::floor(std::min({q[0].x, q[1].x, q[2].x})))), x1 = std::min(kSize - 1, int(std::max({q[0].x, q[1].x, q[2].x})));
+        const int y0 = std::max(0, int(std::floor(std::min({q[0].y, q[1].y, q[2].y})))), y1 = std::min(kSize - 1, int(std::max({q[0].y, q[1].y, q[2].y})));
+        for (int y = y0; y <= y1; ++y)
+            for (int x = x0; x <= x1; ++x) {
+                const float px = float(x) + 0.5f, py = float(y) + 0.5f;
+                const float u = ((q[1].x - px) * (q[2].y - py) - (q[1].y - py) * (q[2].x - px)) / area, v = ((q[2].x - px) * (q[0].y - py) - (q[2].y - py) * (q[0].x - px)) / area;
+                if (u < 0.0f || v < 0.0f || u + v > 1.0f) continue;
+                float& d = depth[size_t(y) * kSize + size_t(x)];
+                d = std::min(d, u * q[0].z + v * q[1].z + (1.0f - u - v) * q[2].z);
+            }
+    }
+    return depth;
+}
+
+void strokesOverFolds(float lean, float roughest) {
+    Mesh m = makePlane(1200, 2.0f); // (several points a pixel, as a heavy mesh has)
+    const glm::vec3 n = m.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0), side = glm::normalize(glm::cross(up, n));
+    for (glm::vec3& p : m.positions) {
+        const float a = glm::dot(p, side), fold = std::sin(a * 28.0f + 0.6f * std::sin(glm::dot(p, up) * 5.0f));
+        p += n * (0.05f * fold) + side * (lean * std::cos(a * 28.0f) * fold);
+    }
+    m.recomputeAllNormals();
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(n * 3.0f, glm::vec3(0.0f), up);
+    v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 10.0f);
+    v.width = v.height = kSize;
+    const float px = v.proj[1][1] * 0.5f * kSize / 3.0f; // pixels per unit
+    const std::vector<float> depth = depthOf(m, v);
+    const std::vector<glm::vec3> was = m.positions;
+    BVH bvh;
+    bvh.build(m);
+    Sculptor sc;
+    ScreenSculpt::Scratch scratch;
+    std::vector<ScreenSculpt> pics(9);
+    for (size_t k = 0; k < pics.size(); ++k) {
+        if (k == 0) CHECK(pics[0].begin(v, depth, kRadius * px));
+        else pics[k].beginOn(pics[k - 1], kRadius * px);
+        for (float t = -0.3f; t <= 0.3f; t += kRadius * 0.03f) {
+            const glm::vec4 c = v.proj * v.view * glm::vec4(up * t + side * (0.02f * float(k) - 0.08f), 1.0f);
+            ScreenSculpt::Dab d;
+            d.x = (c.x / c.w * 0.5f + 0.5f) * kSize, d.y = (c.y / c.w * 0.5f + 0.5f) * kSize, d.radius = kRadius * px, d.strength = 0.5f, d.share = 0.2f;
+            pics[k].dab(d);
+        }
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> moves;
+        pics[k].lay(m, scratch, points, moves);
+        if (k == 0) { // one thread or many: the same bits
+            PoolInline one;
+            std::vector<uint32_t> points1;
+            std::vector<glm::vec3> moves1;
+            pics[k].lay(m, scratch, points1, moves1);
+            CHECK(points == points1 && moves == moves1);
+        }
+        CHECK(pics[k].beyond() == 0);
+        CHECK(sc.beginStroke(m, "Sculpt"));
+        sc.moveVertices(m, bvh, points, moves);
+        sc.endStroke();
+    }
+    // How far each point's way in all is from the mean of its neighbours' ways, in pixels.
+    const auto way = [&](uint32_t i) { return glm::dot(m.positions[i] - was[i], n) * px; };
+    double sum = 0.0;
+    size_t moved = 0, torn = 0;
+    float worst = 0.0f, top = 0.0f;
+    for (uint32_t i = 0; i < was.size(); ++i) {
+        float mean = 0.0f;
+        int count = 0;
+        for (uint32_t j : m.neighbors(i)) mean += way(j), ++count;
+        if (count == 0 || way(i) < 0.5f) continue;
+        const float apart = std::abs(way(i) - mean / float(count));
+        sum += double(apart) * double(apart), ++moved, torn += apart > 2.0f, worst = std::max(worst, apart), top = std::max(top, way(i));
+    }
+    const double rough = std::sqrt(sum / double(std::max<size_t>(moved, 1)));
+    std::printf("  folds leaning %.2f: %.0f px high, %zu points torn, the worst %.2f px from its neighbours, rough %.4f; %s\n", double(lean), double(top), torn, double(worst), rough, pics.back().layLog().c_str());
+    CHECK(top > 50.0f);
+    CHECK(torn == 0);
+    CHECK(rough < double(roughest));
+}
+
+} // namespace
+
+TEST(screen_sculpt_strokes_in_a_row_tear_nothing_along_folds) {
+    strokesOverFolds(0.0f, 0.05f);
+    strokesOverFolds(0.05f, 0.08f); // (the brush on the mesh, dab by dab: 0.047)
+}
