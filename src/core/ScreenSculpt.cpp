@@ -373,15 +373,17 @@ void ScreenSculpt::lay(const Mesh& mesh, std::vector<uint32_t>& points, std::vec
             const float x = (c.x / c.w + 1.0f) * hw, y = (c.y / c.w + 1.0f) * hh;
             if (!(x >= 0.0f && y >= 0.0f && x < float(w) && y < float(h))) continue;
             if (glm::dot(away, glm::vec4(p, 1.0f)) > deep[size_t(int(y) / kCell) * size_t(cw) + size_t(int(x) / kCell)]) continue;
-            // Shown: no deeper than what the nine pixels around it show, which must be one sheet.
+            // Shown: no deeper than what the nine pixels around it show, where they are one sheet; beside a step, one of them must show
+            // its own depth (else the rim falls back by the pixel grid's stairs).
+            const float z = ortho_ ? ((v_.view * glm::vec4(p, 1.0f)).z + d0_) * f_ : -f_ * std::log(c.w / d0_);
             float lo = 1e30f, hi = -1e30f;
+            bool own = false;
             for (int py = std::max(int(y) - 1, 0); py <= std::min(int(y) + 1, h - 1); ++py)
                 for (int px = std::max(int(x) - 1, 0); px <= std::min(int(x) + 1, w - 1); ++px) {
-                    const float z = z0_[size_t(py) * size_t(w) + size_t(px)];
-                    if (z > kBackground) lo = std::min(lo, z), hi = std::max(hi, z);
+                    const float at = z0_[size_t(py) * size_t(w) + size_t(px)];
+                    if (at > kBackground) lo = std::min(lo, at), hi = std::max(hi, at), own |= std::abs(at - z) < kShown;
                 }
-            const float z = ortho_ ? ((v_.view * glm::vec4(p, 1.0f)).z + d0_) * f_ : -f_ * std::log(c.w / d0_);
-            if (!(lo <= hi) || hi - lo > kWall || z < lo - kShown) {
+            if (!(lo <= hi) || (hi - lo > kWall ? !own : z < lo - kShown)) {
                 out.push_back({uint32_t(i), kUnknown});
                 continue;
             }
@@ -446,9 +448,7 @@ void ScreenSculpt::follow(const Mesh& mesh, std::vector<Node>& nodes) {
         return glm::distance(P[a], P[b]) * (ortho_ ? f_ : f_ / std::max(far, 1e-9f));
     };
     const auto beside = [&](uint32_t i, auto&& visit) {
-        for (uint32_t t : mesh.vertexTriangles(i))
-            for (int k = 0; k < 3; ++k)
-                if (const uint32_t j = mesh.triangles[t][k]; j != i) visit(j);
+        for (uint32_t j : mesh.neighbors(i)) visit(j);
     };
     const float inf = std::numeric_limits<float>::infinity();
     struct Bound {
@@ -490,10 +490,13 @@ void ScreenSculpt::follow(const Mesh& mesh, std::vector<Node>& nodes) {
     };
     // Outwards from the best bounds, a band of kBand pixels at a time, each until nothing in it changes.
     constexpr float kBand = 8.0f, kTop = 65536.0f; // (`high` is kept as kTop less the bound: the best is again the largest)
-    size_t settled = 0;
+    // (Which thread gets there first doesn't matter: each point ends at the best word any way leads to it.)
+    size_t settled = 0, rounds = 0;
+    std::vector<uint8_t> waits(nodes.size(), 0); // in a list already
     const auto spread = [&](std::vector<uint32_t> line, std::vector<uint64_t>& of, auto&& allowed) {
         std::vector<uint32_t> now, later;
         std::vector<std::vector<uint32_t>> out;
+        for (uint32_t k : line) waits[k] = 1;
         while (!line.empty()) {
             float top = 0.0f;
             for (uint32_t k : line) top = std::max(top, bound(of[k]));
@@ -501,30 +504,31 @@ void ScreenSculpt::follow(const Mesh& mesh, std::vector<Node>& nodes) {
             now.clear(), later.clear();
             for (uint32_t k : line) (bound(of[k]) >= floor ? now : later).push_back(k);
             while (!now.empty()) {
-                settled += now.size();
+                settled += now.size(), ++rounds;
                 constexpr size_t kBlock = 256;
-                out.assign((now.size() + kBlock - 1) / kBlock, {});
+                out.resize((now.size() + kBlock - 1) / kBlock);
                 poolFor(now.size(), [&](size_t b, size_t e) {
                     std::vector<uint32_t>& found = out[b / kBlock];
+                    found.clear();
                     for (size_t i = b; i < e; ++i) {
                         const uint32_t k = now[i];
-                        const uint64_t at = AtomicRef<uint64_t>(of[k]).load(std::memory_order_relaxed);
+                        AtomicRef<uint8_t>(waits[k]).exchange(0); // (before the bound is read: a better one from here on lists it again)
+                        std::atomic_thread_fence(std::memory_order_acquire);
+                        const uint64_t at = AtomicRef<uint64_t>(of[k]).load();
                         beside(nodes[k].point, [&](uint32_t j) {
                             const uint32_t q = slot_[j];
                             if (q == kNone || !std::isnan(nodes[q].way)) return;
                             const float next = bound(at) - length(nodes[k].point, j) / kFollow;
-                            if (next > 0.0f && allowed(q, next, wayOf(at)) && better(of[q], word(next, wayOf(at)))) found.push_back(q);
+                            if (!(next > 0.0f) || !allowed(q, next, wayOf(at)) || !better(of[q], word(next, wayOf(at)))) return;
+                            std::atomic_thread_fence(std::memory_order_release);
+                            if (!AtomicRef<uint8_t>(waits[q]).exchange(1)) found.push_back(q);
                         });
                     }
                 }, kBlock);
                 now.clear();
                 for (const auto& f : out)
                     for (uint32_t k : f) (bound(of[k]) >= floor ? now : later).push_back(k);
-                std::sort(now.begin(), now.end());
-                now.erase(std::unique(now.begin(), now.end()), now.end());
             }
-            std::sort(later.begin(), later.end());
-            later.erase(std::unique(later.begin(), later.end()), later.end());
             line.swap(later);
         }
     };
@@ -540,8 +544,8 @@ void ScreenSculpt::follow(const Mesh& mesh, std::vector<Node>& nodes) {
     spread(line, high, [&](uint32_t q, float next, float) { return low[q] != 0 && kTop - next < wayOf(low[q]); });
     const auto t2 = std::chrono::steady_clock::now();
     char text[128];
-    std::snprintf(text, sizeof text, ": %zu hidden, starts %.1f, %zu reached in %.1f", unknown, std::chrono::duration<double, std::milli>(t1 - t0).count(), settled,
-                  std::chrono::duration<double, std::milli>(t2 - t1).count());
+    std::snprintf(text, sizeof text, ": %zu hidden, starts %.1f, %zu reached in %.1f, %zu rounds", unknown, std::chrono::duration<double, std::milli>(t1 - t0).count(), settled,
+                  std::chrono::duration<double, std::milli>(t2 - t1).count(), rounds);
     layLog_ = text;
     poolFor(nodes.size(), [&](size_t b, size_t e) {
         for (size_t k = b; k < e; ++k) {
