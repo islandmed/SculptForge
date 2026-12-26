@@ -2627,8 +2627,11 @@ void App::dispatchEvent(const SDL_Event& event) {
             onMouseDown(e.button.x, e.button.y, e.button.button);
             pointerEventNs_ = 0;
             mouseClicks_ = 1;
-        } else if (static const bool log = std::getenv("SF_STROKE_LOG") != nullptr; log) {
-            SDL_Log("press: at %.0f, %.0f went to the interface (wants the mouse %d, over the view %d, a window there %d, slider %d %d, spent %d, window under it '%s')", double(e.button.x), double(e.button.y),
+        } else {
+            screenFirstRestOver(); // (a slider, a button: what it changes shows at once)
+            static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
+            if (log)
+                SDL_Log("press: at %.0f, %.0f went to the interface (wants the mouse %d, over the view %d, a window there %d, slider %d %d, spent %d, window under it '%s')", double(e.button.x), double(e.button.y),
                     io.WantCaptureMouse ? 1 : 0, canvasRect().contains(e.button.x, e.button.y) ? 1 : 0, ui::FloatingWindowAt(ImVec2(e.button.x, e.button.y)) ? 1 : 0, PickerUi::sliderFollowing(*this) ? 1 : 0,
                     PickerUi::sliderGrabsPress() ? 1 : 0, pressSpent_ ? 1 : 0, ImGui::GetCurrentContext()->HoveredWindow ? ImGui::GetCurrentContext()->HoveredWindow->Name : "");
         }
@@ -2667,6 +2670,7 @@ void App::dispatchEvent(const SDL_Event& event) {
         }
         break;
     case SDL_EVENT_KEY_DOWN:
+        screenFirstRestOver();
         // While a text field has the keyboard (live: io's flags are a frame behind) the keys are the field's alone: ImGui
         // has them, no shortcut, camera key or Space menu runs (Ctrl+A is Select All there, B types a B). The one key that
         // still works is the console's own, which closes it while typing (the console's field only filters it a few frames in).
@@ -3996,7 +4000,7 @@ void App::strokeTo(float x, float y) {
     // Roll: a mark every tile (the alpha's length), each pair of marks one tile (core/RollStroke.h).
     const bool rolling = rollStroke_ && rollTiler_.active();
     float spacing = rolling ? rollTilePx(radiusPx_) : dabSpacingPx(radiusPx_, recipe ? recipe->spacing : 0.15f); // (tiny brushes: closer)
-    if (screenFirst_ == ScreenFirst::Painting) spacing = std::max(spacing * 0.2f, 1.0f); // (a dab costs next to nothing there, and each takes its share: screenFirstDab)
+    if (screenFirst_ == ScreenFirst::Painting) spacing = screenFirstSpacing(x, y, spacing);
     const float p0 = lastStrokePressure_, p1 = strokePressure();
     strokeScratch_.clear();
     // (a Shift line stays straight: no curve through its corner)
@@ -4349,6 +4353,7 @@ void App::endStroke() {
 // ---------------------------------------------------------------------------
 
 void App::runCommand(const std::string& name, const Args& args) {
+    screenFirstRestOver();
     dropPanelPreview(); // (Make panel's preview hides the region's faces on the Part: a command sees it as it is)
     // A Push along curve drag holds vertex indices of the Part and shows a preview on it: a command (a key, the AI link)
     // that lands mid-drag drops the drag first, so it never remeshes, switches or saves under it.

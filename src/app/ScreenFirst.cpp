@@ -55,6 +55,7 @@ void App::screenFirstBegin() {
     screenFirst_ = ScreenFirst::Off;
     picture_.reset();
     if (!screenFirstOn()) return;
+    screenFirstRestOver();
     renderer_.dropPicture();
     if (const char* why = screenFirstRefusal()) {
         SDL_Log("picture stroke: not this one (%s)", why);
@@ -107,7 +108,7 @@ bool App::screenFirstDab(float x, float y, float pressure) {
     d.invert = st.invert;
     // Dabs lie closer here than on the mesh: each does the part of a whole dab that its way is of the usual spacing.
     if (picture_->pic.dabs() > 0)
-        if (const float way = glm::distance(glm::vec2(x, y), lastDabScreen_); way > 0.01f) d.share = std::clamp(way / dabSpacingPx(st.radiusPx, 0.15f), 0.02f, 1.0f);
+        if (const float way = glm::distance(glm::vec2(x, y), lastDabScreen_); way > 0.01f) d.share = std::clamp(way / dabSpacingPx(st.radiusPx, 0.15f), 0.004f, 1.0f);
     lastDabScreen_ = glm::vec2(x, y);
     const Uint64 t0 = SDL_GetTicksNS();
     const bool hit = picture_->pic.dab(d);
@@ -115,7 +116,23 @@ bool App::screenFirstDab(float x, float y, float pressure) {
     return hit;
 }
 
+// A dab costs little on the picture and each takes its share, so they lie closer than on the mesh; and closer still under a slow pen, one about
+// every 8 ms: at a fixed step the picture would stand and wait until a slow pen has covered it (a big brush's 6 pixels: 70 ms).
+float App::screenFirstSpacing(float x, float y, float usual) {
+    const Uint64 now = pointerEventNs_ ? pointerEventNs_ : SDL_GetTicksNS();
+    const float way = glm::distance(glm::vec2(x, y), glm::vec2(lastX_, lastY_));
+    if (picture_->pic.dabs() <= 1 || pictureSampleNs_ == 0) pictureSpeed_ = 0.0f, pictureSampleNs_ = now;
+    if (now > pictureSampleNs_) {
+        const float ms = float(double(now - pictureSampleNs_) * 1e-6), speed = way / std::max(ms, 0.5f);
+        pictureSpeed_ += (speed - pictureSpeed_) * std::min(ms / 16.0f, 1.0f); // (over about a frame's time: single samples jump)
+        pictureSampleNs_ = now;
+    }
+    return std::clamp(pictureSpeed_ * 8.0f, 1.0f, std::max(usual * 0.2f, 1.0f));
+}
+
 void App::screenFirstShow() {
+    if (pictureRest_ && (SDL_GetTicksNS() >= pictureRestEnd_ || doc_.undo.undoCount() != pictureRestUndo_ || doc_.mesh.topologyDirty || doc_.mesh.dirtyBegin < doc_.mesh.dirtyEnd || !renderer_.pictureStands()))
+        screenFirstRestOver();
     if (screenFirst_ != ScreenFirst::Painting) return;
     if (partCamera().view() != screenFirstCamera_.view() || partCamera().projection() != screenFirstCamera_.projection()) { // (the view moved under the pen: the stroke ends there)
         const Camera now = camera_;
@@ -206,8 +223,7 @@ void App::screenFirstDone() {
     std::unique_ptr<PictureStroke> p = std::move(pictureStrokes_.front());
     pictureStrokes_.pop_front();
     SDL_Log("picture stroke: on the mesh and with the renderer %.1f ms after the lift, %zu more waiting, undo steps %zu", msSince(p->lift), pictureStrokes_.size(), doc_.undo.undoCount());
-    p->pic.clear();
-    pictureSpare_ = std::move(p);
+    pictureSpare_ = std::move(p); // (cleared by its next begin)
     if (!pictureStrokes_.empty()) {
         asyncStroke_ = strokeFinishing_ = true;
         return;
@@ -216,8 +232,22 @@ void App::screenFirstDone() {
         if (!picture_->begun) picture_->begun = doc_.sculptor.beginStroke(doc_.mesh, picture_->label, doc_.activeLayer);
         return;
     }
-    renderer_.dropPicture();
     drainNextFrame_ = !drainQueue_.empty(); // what a shortcut asked for meanwhile, in order, next frame
+    // The picture stands a little longer (it shows what the mesh now has): the next stroke begins on it, and the whole scene's redraw, the
+    // slowest frame there is on a heavy mesh, falls into a pause. Anything but the next stroke ends it (screenFirstRestOver).
+    constexpr double kRest = 0.8; // seconds
+    if (drainNextFrame_ || !renderer_.pictureStands() || std::getenv("SF_PICTURE_SHOTS")) return renderer_.dropPicture();
+    pictureRest_ = std::exchange(pictureSpare_, nullptr);
+    pictureRestEnd_ = SDL_GetTicksNS() + Uint64(kRest * 1e9);
+    pictureRestUndo_ = doc_.undo.undoCount();
+    redrawIn(kRest);
+}
+
+void App::screenFirstRestOver() {
+    if (!pictureRest_) return;
+    pictureSpare_ = std::move(pictureRest_);
+    renderer_.dropPicture();
+    redrawIn(0.0);
 }
 
 bool App::screenFirstFlush() {
@@ -236,7 +266,8 @@ bool App::screenFirstFlush() {
 // The strokes before are still being laid and the solver thread owns the mesh: a plain press on the picture begins the next stroke
 // on it, and a drag that moves the camera moves it at once. Neither looks at the mesh. Any other press waits (App::onMouseDown).
 bool App::screenFirstPressNow(float x, float y, Uint8 button) {
-    if (pictureStrokes_.empty() || holdingPointer_ || !drainQueue_.empty() || drag_ != Drag::None || picture_) return false;
+    const bool rest = pictureStrokes_.empty(); // (every stroke is on the mesh, the picture still stands: only the next stroke is taken here)
+    if ((rest && (!pictureRest_ || button != SDL_BUTTON_LEFT)) || holdingPointer_ || !drainQueue_.empty() || drag_ != Drag::None || picture_) return false;
     if (previewLod_ >= 0 || uiPrefs_.splitView || flying_ || spaceHeld_ || erasing() || eyedropperArmed_ || penNavButton_) return false;
     if (!pictureTool_ || !toolNow().same(*pictureTool_)) return false;
     const SDL_Keymod keys = SDL_Keymod((SDL_GetModState() | keyMods() | inputMods()) & (SDL_KMOD_SHIFT | SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI));
@@ -280,9 +311,10 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     if (cam.view() != screenFirstCamera_.view() || cam.projection() != screenFirstCamera_.projection() || !renderer_.pictureStands()) return false;
     const CanvasRect c = canvasRect();
     const float scale = c.h > 0.0f ? renderer_.pictureHeight() / c.h : 1.0f;
-    const ScreenSculpt& last = pictureStrokes_.back()->pic;
+    const PictureStroke& before = rest ? *pictureRest_ : *pictureStrokes_.back();
+    const ScreenSculpt& last = before.pic;
     if (!last.shows((x - c.x) * scale, (c.h - (y - c.y)) * scale)) {
-        if (uiPrefs_.airStrokes) return false;
+        if (uiPrefs_.airStrokes || rest) return false;
         down();
         drag_ = alt ? Drag::Pan : Drag::Orbit; // (dragging on empty space navigates)
         panFromAlt_ = alt;
@@ -327,18 +359,25 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     picture_->pic.beginOn(last, radiusPx_ * scale, strokeBrush_ == BrushType::Clay);
     screenFirst_ = ScreenFirst::Painting;
     drag_ = Drag::Stroke;
+    const Uint64 lift = before.lift;
+    if (rest) {
+        picture_->begun = doc_.sculptor.beginStroke(doc_.mesh, picture_->label, doc_.activeLayer);
+        asyncStroke_ = false;
+        pictureSpare_ = std::move(pictureRest_);
+    }
     firstDab(x, y);
-    SDL_Log("picture stroke: the next one, %.1f ms after the last lift, ready in %.1f ms, %zu before it not on the mesh yet", msSince(pictureStrokes_.back()->lift), msSince(t0), pictureStrokes_.size());
+    SDL_Log("picture stroke: the next one, %.1f ms after the last lift, ready in %.1f ms, %zu before it not on the mesh yet", msSince(lift), msSince(t0), pictureStrokes_.size());
     return true;
 }
 
 bool App::screenFirstPress(float x, float y, Uint8 button) {
-    if (pictureStrokes_.empty()) return false;
+    if (pictureStrokes_.empty() && !pictureRest_) return false;
     const bool taken = screenFirstPressNow(x, y, button);
     static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
     if (log)
         SDL_Log("press: button %d at %.0f, %.0f while %zu strokes are being laid: %s (drag %d, tool %d, picture %d, held %d, queued %zu)", int(button), double(x), double(y), pictureStrokes_.size(),
                 !taken ? "waits" : drag_ == Drag::Stroke ? "a stroke" : "the camera", int(drag_), pictureTool_ && toolNow().same(*pictureTool_) ? 1 : 0, renderer_.pictureStands() ? 1 : 0, holdingPointer_ ? 1 : 0, drainQueue_.size());
+    if (!taken && pictureStrokes_.empty()) screenFirstRestOver();
     return taken;
 }
 

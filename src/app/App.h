@@ -717,6 +717,13 @@ private:
     bool screenFirstFlush();                  // all of them, now. False: there were none
     void screenFirstShot(const char* prefix, int which); // SF_PICTURE_SHOTS=prefix
     int screenFirstShots_ = 0;
+    float screenFirstSpacing(float x, float y, float usual);
+    Uint64 pictureSampleNs_ = 0; // the pointer's last sample on the picture, and its speed (window points a millisecond)
+    float pictureSpeed_ = 0.0f;
+    void screenFirstRestOver();
+    std::unique_ptr<PictureStroke> pictureRest_; // the last one, on the mesh, its picture still standing (screenFirstDone)
+    Uint64 pictureRestEnd_ = 0;
+    size_t pictureRestUndo_ = 0;
     bool viewShotAsked_ = false; // (a script's view_shot: the next frame to SF_PICTURE_SHOTS)
     Uint64 pressAt_ = 0; // (SF_STROKE_LOG: a press whose first dab has not been placed)
     void notePressDab();

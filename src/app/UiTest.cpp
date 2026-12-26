@@ -1093,6 +1093,19 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "micro_pending_shading") return double(app_.renderer_.microPendingShading()); // (without Focus Detail: pending + stale patches)
     if (name == "full_uploads") return double(app_.renderer_.fullUploads());
     if (name == "vertices") return double(m.vertexCount());
+    if (name == "mesh_mark" || name == "mesh_moved") { // mesh_mark keeps the points as they are; mesh_moved: the farthest any has gone since (1/1000 of the model's size)
+        static std::vector<glm::vec3> marked;
+        if (name == "mesh_mark" || marked.size() != m.positions.size()) return marked = m.positions, 0.0;
+        glm::vec3 lo(1e30f), hi(-1e30f);
+        float far = 0.0f;
+        for (size_t i = 0; i < marked.size(); ++i) {
+            lo = glm::min(lo, marked[i]), hi = glm::max(hi, marked[i]);
+            far = std::max(far, glm::distance(marked[i], m.positions[i]));
+        }
+        const double most = 1000.0 * double(far) / double(std::max(glm::distance(lo, hi), 1e-9f));
+        SDL_Log("mesh moved %.4f thousandths", most);
+        return most;
+    }
     if (name == "view_shot") return app_.viewShotAsked_ = true, 1.0; // (SF_PICTURE_SHOTS)
     if (name == "mesh_state_hash") { // positions + normals, every bit (the whole of it in the log: a double holds 53 bits)
         const uint64_t h = App::meshStateHash(m);

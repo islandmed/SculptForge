@@ -65,15 +65,15 @@ struct Scene {
 
 constexpr float kRadius = 0.2f, kHalfWay = 0.4f;
 
-UndoRecord onPicture(Scene& s, Mesh& m, BVH& bvh, Sculptor& sc, bool clay, int passes) {
+UndoRecord onPicture(Scene& s, Mesh& m, BVH& bvh, Sculptor& sc, bool clay, int passes, float step = 0.2f) { // step: of the brush's usual spacing
     ScreenSculpt pic;
     const float r = kRadius * s.pixelsPerUnit();
     CHECK(pic.begin(s.v, s.depth, r));
     for (int pass = 0; pass < passes; ++pass)
-        for (float t = -kHalfWay; t <= kHalfWay; t += kRadius * 0.03f) {
+        for (float t = -kHalfWay; t <= kHalfWay; t += kRadius * 0.15f * step) {
             const glm::vec2 at = s.pixel(s.n * glm::dot(s.on, s.n) + s.up * (pass % 2 ? -t : t));
             ScreenSculpt::Dab d;
-            d.x = at.x, d.y = at.y, d.radius = r, d.strength = 0.5f, d.share = 0.2f, d.clay = clay;
+            d.x = at.x, d.y = at.y, d.radius = r, d.strength = 0.5f, d.share = step, d.clay = clay;
             CHECK(pic.dab(d));
         }
     std::vector<uint32_t> points;
@@ -125,6 +125,31 @@ TEST(screen_sculpt_stands_as_high_as_the_brush_on_the_mesh) {
                 std::printf("  %s %s, %d passes: %.4f radii high, on the mesh %.4f\n", ortho ? "ortho" : "perspective", clay ? "Clay" : "Standard", passes, double(got / kRadius), double(want / kRadius));
                 CHECK(got > want * 0.85f && got < want * 1.15f);
             }
+}
+
+// A slow pen's dabs lie closer (App::screenFirstSpacing): the stroke must not come out higher or lower for it.
+TEST(screen_sculpt_height_does_not_depend_on_how_close_the_dabs_lie) {
+    for (const bool clay : {false, true})
+        for (const int passes : {1, 5}) {
+            const float steps[] = {0.2f, 0.08f, 0.02f};
+            float high[3], mesh = 0.0f;
+            for (int k = 0; k < 3; ++k) {
+                Scene s(0.0f, false);
+                Mesh m = s.mesh;
+                BVH bvh;
+                bvh.build(m);
+                Sculptor sc;
+                onPicture(s, m, bvh, sc, clay, passes, steps[k]);
+                high[k] = s.top(m);
+                if (k == 0) mesh = onMesh(s, clay, passes);
+            }
+            std::printf("  %s, %d passes: %.4f radii high at the usual step, %.4f and %.4f with closer dabs, on the mesh %.4f\n", clay ? "Clay" : "Standard", passes, double(high[0] / kRadius),
+                        double(high[1] / kRadius), double(high[2] / kRadius), double(mesh / kRadius));
+            for (const float h : high) {
+                CHECK(std::abs(h - high[0]) < 0.05f * high[0]);
+                CHECK(std::abs(h - mesh) < 0.15f * mesh);
+            }
+        }
 }
 
 TEST(screen_sculpt_undo_brings_every_bit_back) {
