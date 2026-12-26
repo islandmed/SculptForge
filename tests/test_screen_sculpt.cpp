@@ -264,5 +264,38 @@ TEST(screen_sculpt_fades_out_at_the_border_of_the_view) {
     for (const glm::uvec3& t : m.triangles)
         for (int k = 0; k < 3; ++k) step = std::max(step, std::abs(way[t[k]] - way[t[(k + 1) % 3]]));
     std::printf("  %.4f radii high, the longest step between neighbours %.4f\n", double(most / kRadius), double(step / kRadius));
-    CHECK(step < 0.05f * kRadius);
+    CHECK(step < 0.1f * kRadius); // (0.07: it falls over a fifth of the radius, as at a fold; cut off at the border it would be 0.2)
+}
+
+// The mesh must not show the pixels the stroke was drawn on: along a flank the way from point to point changes evenly.
+TEST(screen_sculpt_leaves_no_pixel_grid_on_the_mesh) {
+    Scene s(0.0f, false, 1600); // (several points a pixel)
+    Mesh& m = s.mesh;
+    const std::vector<glm::vec3> was = m.positions;
+    ScreenSculpt pic;
+    const float r = kRadius * s.pixelsPerUnit();
+    CHECK(pic.begin(s.v, s.depth, r));
+    ScreenSculpt::Dab d;
+    d.x = d.y = 0.5f * float(kSize), d.radius = r, d.strength = 1.0f, d.share = 1.0f;
+    CHECK(pic.dab(d));
+    std::vector<uint32_t> points;
+    std::vector<glm::vec3> moves;
+    ScreenSculpt::Scratch scratch;
+    pic.lay(m, scratch, points, moves);
+    std::vector<float> way(m.positions.size(), 0.0f);
+    float most = 0.0f;
+    for (size_t k = 0; k < points.size(); ++k) way[points[k]] = glm::length(moves[k]), most = std::max(most, way[points[k]]);
+    // The slope over an edge against the mean slope over the edges around it, on the flank.
+    double off = 0.0, all = 0.0;
+    size_t n = 0;
+    for (size_t i = 0; i < way.size(); ++i) {
+        if (way[i] < 0.3f * most || way[i] > 0.7f * most) continue;
+        float mean = 0.0f, count = 0.0f, steep = 0.0f;
+        for (uint32_t j : m.neighbors(uint32_t(i))) mean += way[j], count += 1.0f, steep = std::max(steep, std::abs(way[j] - way[i]));
+        if (count < 6.0f) continue;
+        off += std::abs(double(mean / count - way[i])), all += double(steep), ++n;
+    }
+    std::printf("  %zu points on the flank, a point off its neighbours' mean by %.4f of the step between them\n", n, off / all);
+    CHECK(n > 1000);
+    CHECK(off < 0.02 * all);
 }

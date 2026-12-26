@@ -103,23 +103,16 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
                 out.push_back({uint32_t(i), kUnknown});
                 continue;
             }
-            // What the pixels around it moved, those at its own depth above all: beside a low fold the next pixel can be the other layer.
-            float sum = 0.0f, all = 0.0f;
-            for (int py = std::max(int(y) - 1, 0); py <= std::min(int(y) + 1, h - 1); ++py)
-                for (int px = std::max(int(x) - 1, 0); px <= std::min(int(x) + 1, w - 1); ++px) {
-                    const size_t at = size_t(py) * size_t(w) + size_t(px);
-                    if (z0_[at] <= kBackground) continue;
-                    const float dx = 1.0f - std::abs(float(px) + 0.5f - x) / 1.5f, dy = 1.0f - std::abs(float(py) + 0.5f - y) / 1.5f;
-                    if (!(dx > 0.0f && dy > 0.0f)) continue;
-                    const float d = (z - z0_[at]) * 0.5f, near = dx * dy / (1.0f + d * d * d * d);
-                    sum += near * moved_[at], all += near;
-                }
-            if (sum != 0.0f) out.push_back({uint32_t(i), sum / all}); // (one that stays needs no place: see follow)
+            // Seen: the stroke's dabs on the point itself. The pixels only say who is seen.
+            if (const float way = wayAt(x, y, z); way != 0.0f) out.push_back({uint32_t(i), way}); // (one that stays needs no place: see follow)
         }
     }, kPart);
     std::vector<Node> nodes;
     size_t total = 0;
     for (const auto& p : parts) total += p.size();
+    for (const auto& p : parts) // (a seen point's way is its own: it can be a little longer than any pixel's)
+        for (const Node& n : p)
+            if (std::isfinite(n.way)) longest = std::max(longest, std::abs(n.way));
     nodes.reserve(total);
     for (auto& p : parts) {
         nodes.insert(nodes.end(), p.begin(), p.end());
@@ -137,7 +130,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     size_t beyond = 0;
     for (Node& n : nodes)
         if (n.way != 0.0f) {
-            // Nothing moves farther than the picture did. (None ever should: it is counted, and the log says so.)
+            // No hidden point moves farther than the seen ones did. (None ever should: it is counted, and the log says so.)
             if (!(std::abs(n.way) <= longest * 1.001f)) {
                 ++beyond;
                 n.way = std::isfinite(n.way) ? std::clamp(n.way, -longest, longest) : 0.0f;

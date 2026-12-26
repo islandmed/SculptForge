@@ -1,0 +1,40 @@
+# The button at the bottom left of the view on a heavy model (here: any model, SF_SCREEN_FIRST_VERTICES=1000, CMakeLists.txt): the new engine by name,
+# on or off, a click turns it, and why a stroke went the way it did before. (The tests' own loop never paints on the picture: a stroke here is
+# always the mesh's.) Then a session that ends without closing after such strokes: the next one starts with the engine off and says so.
+wait_idle
+expect_value picture_strokes == 1
+expect "New engine: on"
+shot 01-on
+interactive_strokes on
+stroke 0.45 0.45 0.55 0.5 0.3
+wait_idle
+expect_value picture_strokes_before == 1
+expect "New engine: on"
+shot 02-why
+click "New engine: on"
+wait 0.2
+expect_value picture_strokes == 0
+expect "New engine: off"
+expect_value picture_strokes_before == 0
+shot 03-off
+click "New engine: off"
+wait 0.2
+expect_value picture_strokes == 1
+key x
+wait 0.2
+expect_value symmetry_x == 0
+stroke 0.45 0.45 0.55 0.5 0.3
+wait_idle
+env SF_TEST_LAST_SESSION_CRASHED 1
+restart
+wait_idle
+expect_value picture_strokes == 0
+expect "New engine: off"
+shot 04-after-a-crash
+click "New engine: off"
+wait 0.2
+expect_value picture_strokes == 1
+# nothing was tried since: the same start changes nothing
+restart
+wait_idle
+expect_value picture_strokes == 1

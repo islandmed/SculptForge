@@ -106,8 +106,8 @@ void App::registerPerformanceUiActions() {
         [] { return !ThreadPool::shared().serial(); },
         "Run brushes, normal and BVH updates and project saving on every core. Turn it off only to compare speeds "
         "or rule it out when troubleshooting: the results are the same either way.");
-    add("perf.picture_strokes", "New Strokes", [this] { setPictureStrokes(!uiPrefs_.pictureStrokes); }, [this] { return uiPrefs_.pictureStrokes; },
-        "On a model of 2 million points or more, a Standard stroke is worked out on the picture you see, and written onto the model right "
+    add("perf.picture_strokes", "New Engine", [this] { setPictureStrokes(!uiPrefs_.pictureStrokes); }, [this] { return uiPrefs_.pictureStrokes; },
+        "The changed sculpting engine: on a heavy model a Standard stroke is worked out on the picture you see, and written onto the model right "
         "after you lift the pen. With symmetry, a mask, layers, levels, several Parts, an alpha or any other brush, strokes work as before.");
     add("perf.predictive_strokes", "Predictive Strokes",
         [this] {
@@ -276,7 +276,7 @@ void App::drawPerformanceSection() {
     if (ImGui::Checkbox(tr("Glass Refraction"), &refraction)) actions_.find("perf.glass_refraction")->run();
     ui::HelpAction(*this, "perf.glass_refraction");
     bool onPicture = uiPrefs_.pictureStrokes;
-    if (ImGui::Checkbox(tr("New Strokes"), &onPicture)) actions_.find("perf.picture_strokes")->run();
+    if (ImGui::Checkbox(tr("New Engine"), &onPicture)) actions_.find("perf.picture_strokes")->run();
     ui::HelpAction(*this, "perf.picture_strokes");
     bool predictive = uiPrefs_.predictiveStrokes;
     if (ImGui::Checkbox(tr("Predictive Strokes"), &predictive)) actions_.find("perf.predictive_strokes")->run();

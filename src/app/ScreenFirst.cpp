@@ -57,7 +57,7 @@ void App::setPictureStrokes(bool on) {
     uiPrefs_.pictureStrokes = on;
     uiPrefs_.pictureCrashed = false;
     pictureWhy_.clear();
-    status_ = on ? "New strokes on" : "New strokes off: strokes work as before";
+    status_ = on ? "New engine on" : "New engine off: strokes work as before";
 }
 
 const char* App::screenFirstRefusal() {
@@ -67,8 +67,8 @@ const char* App::screenFirstRefusal() {
     }();
     // A graphics card in software draws a frame slower than the brush works.
     static const bool software = [] {
-        const char* forced = std::getenv("SF_SCREEN_FIRST");
-        if (forced && *forced == '1') return false;
+        for (const char* test : {"SF_SCREEN_FIRST", "SF_PICTURE_SOFTWARE"}) // (tests on a computer without a graphics card)
+            if (const char* v = std::getenv(test); v && *v == '1') return false;
         const char* r = reinterpret_cast<const char*>(gl::GetString(GL_RENDERER));
         const std::string name = r ? r : "";
         for (const char* s : {"llvmpipe", "softpipe", "SwiftShader", "GDI Generic", "Microsoft Basic Render", "Software", "WARP"})
@@ -105,9 +105,9 @@ void App::drawPictureStrokesChip() {
                                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing;
     if (ImGui::Begin("##picture_strokes", nullptr, kFlags)) {
         const bool on = screenFirstOn();
-        if (ImGui::Button((std::string(on ? tr("New strokes: on") : tr("New strokes: off")) + "##picture_strokes_button").c_str())) setPictureStrokes(!on);
+        if (ImGui::Button((std::string(on ? tr("New engine: on") : tr("New engine: off")) + "##picture_strokes_button").c_str())) setPictureStrokes(!on);
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", on ? tr("Click to sculpt the way it was before") : tr("Click to turn the new strokes on"));
+            ImGui::SetTooltip("%s", on ? tr("Click to sculpt the way it was before") : tr("Click to sculpt with the new engine"));
         std::string note;
         if (on && !pictureWhy_.empty()) note = std::string(tr("The last stroke worked as before:")) + " " + tr(pictureWhy_.c_str());
         else if (!on && uiPrefs_.pictureCrashed) note = tr("Off since the last session ended without closing");
@@ -166,7 +166,7 @@ bool App::screenFirstReady(bool last) {
     renderer_.dropPicture();
     screenFirst_ = ScreenFirst::Off;
     picture_.reset();
-    if (renderer_.pictureFailed()) pictureWhy_ = "this graphics card";
+    pictureWhy_ = renderer_.pictureFailed() ? "this graphics card" : "the view was not ready";
     asyncStroke_ = asyncStrokeAllowed(); // (on the solver thread, as beginStroke would have had it: no recipe and no alpha here)
     return true;
 }

@@ -104,6 +104,7 @@ private:
         uint32_t point = 0;
         float way = 0.0f;
     };
+    float wayAt(float x, float y, float z) const; // the stroke's dabs, one after the other, on a point at this place of the picture and this depth
     void follow(const Mesh& mesh, std::vector<uint32_t>& slot, std::vector<Node>& nodes);
     std::shared_ptr<const Sheet> sheetUnder(float x, float y, float r, float at, bool clay) const;
 
@@ -114,6 +115,7 @@ private:
     std::vector<float> kept_;
     std::vector<float> before_, shown_; // on another stroke's picture: moved before this one, and in all
     size_t dabs_ = 0, beyond_ = 0;
+    std::vector<Laid> laid_; // the stroke's dabs as the picture took them
     float widest_ = 0.0f; // the largest radius of this stroke's dabs, in pixels
     std::string layLog_;
     Rect painted_; // all the stroke moved

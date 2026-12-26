@@ -51,6 +51,7 @@ void ScreenSculpt::Rect::add(const Rect& o) {
 void ScreenSculpt::clear() {
     dabs_ = 0;
     widest_ = 0.0f;
+    laid_.clear();
     changed_ = painted_ = {};
     before_.clear(), shown_.clear(), kept_.clear();
 }
@@ -295,6 +296,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
     // (No stroke moves anything by more than its radius.)
     l.held = !edges_.most.empty() && edges_.at(d.x, d.y) <= r + r * 1.1f + 2.0f * float(kCell);
 
+    laid_.push_back(l);
     if (d.clay && kept_.empty()) kept_.assign(z_.size(), 1.0f);
     Rect box{std::max(0, int(std::floor(d.x - r))), std::max(0, int(std::floor(d.y - r))), std::min(w, int(std::ceil(d.x + r)) + 1),
              std::min(h, int(std::ceil(d.y + r)) + 1)};
@@ -326,6 +328,24 @@ bool ScreenSculpt::dab(const Dab& asked) {
     ++dabs_;
     widest_ = std::max(widest_, r);
     return true;
+}
+
+// As dab() moves a pixel, dab after dab, but at the point's own place and depth: read from the pixels instead, their grid shows on the mesh.
+float ScreenSculpt::wayAt(float x, float y, float z) const {
+    const float z0 = z;
+    float most = -1.0f;
+    for (const Laid& l : laid_) {
+        const float dx = x - l.x, dy = y - l.y;
+        if (dx * dx + dy * dy >= l.r * l.r) continue;
+        float add = l.add(dx, dy, z);
+        if (add == 0.0f) continue;
+        if (l.held) {
+            if (most < 0.0f) most = edges_.at(x, y);
+            add = held(add, z - z0, most);
+        }
+        z += add;
+    }
+    return z - z0;
 }
 
 ScreenSculpt::Rect ScreenSculpt::takeChanged() {
