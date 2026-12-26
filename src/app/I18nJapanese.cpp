@@ -10050,6 +10050,8 @@ constexpr Entry kJapanese[] = {
      "変更されたスカルプトエンジンです。重いモデルでは、Standardのストロークを表示中の画面上で計算し、ペンを離した直後にモデルへ書き込みます。対称、マスク、レイヤー、レベル、複数のパーツ、アルファ、その他のブラシでは、ストロークは以前の方法で動作します。"},
     {"this graphics card", "このグラフィックカード"},
     {"painting and masking", "ペイントとマスク"},
+    {"carving", "彫り込み"},
+    {"strong stroke", "強いストローク"},
     {"this brush", "このブラシ"},
     {"this stroke type", "このストロークの種類"},
     {"an alpha or a stencil", "アルファまたはステンシル"},

@@ -8831,6 +8831,8 @@ constexpr Entry kTraditionalChinese[] = {
      "更改後的雕刻引擎：在大型模型上，Standard 筆觸先在您看到的畫面上計算，抬筆後立即寫入模型。使用對稱、遮罩、圖層、級別、多個部件、Alpha 或其他筆刷時，筆觸仍按以前的方式運作。"},
     {"this graphics card", "此顯示卡"},
     {"painting and masking", "繪製和遮罩"},
+    {"carving", "雕刻凹陷"},
+    {"strong stroke", "強筆觸"},
     {"this brush", "此筆刷"},
     {"this stroke type", "此筆觸類型"},
     {"an alpha or a stencil", "Alpha 或模板"},

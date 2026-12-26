@@ -3890,6 +3890,7 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
 // it flips the moment the key goes down or up. Not for the strokes where Alt means something else once begun: the mask
 // and Face group strokes (they Unmask / Take Back from the start), and the along-normal grabs.
 bool App::strokeInvertLive() const {
+    if (screenFirst_ != ScreenFirst::Off) return strokeInvert_; // (a stroke on the picture keeps the direction it began with: carving isn't one of those)
     if (drag_ != Drag::Stroke || strokeMask_ || strokeFaceGroup_ || strokeAlongNormal_ || alongNormalBrush(strokeBrush_))
         return strokeInvert_;
     return invertToggle_ != (((inputMods() & SDL_KMOD_ALT) != 0) || (erasing() && eraserAction() == PenAction::Invert));

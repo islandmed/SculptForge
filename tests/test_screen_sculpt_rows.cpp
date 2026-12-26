@@ -119,6 +119,101 @@ TEST(screen_sculpt_strokes_in_a_row_tear_nothing_along_folds) {
     strokesOverFolds(0.05f, 0.08f); // (the brush on the mesh, dab by dab: 0.047)
 }
 
+// A brow over a throat, as under a chin: strokes over the rim of a sheet that turns back under itself and comes out again `behind` radii
+// deeper. No point leaves the one beside it by more than the brush on the mesh, dab by dab, leaves them apart: no step in what the picture
+// did not show. (A sheet cut out of the picture in cells left stairs there, now and then: it depended on where the dabs fell.)
+namespace {
+
+struct BehindRim {
+    float behind = 0.8f;
+    int passes = 1;     // to and fro in one stroke
+    float close = 0.2f; // the dabs, of the brush's usual spacing: 0.2 are laid as they are, 0.04 mostly together
+    bool clay = false, invert = false, judge = true;
+    std::vector<float> beside{-0.08f, -0.05f, -0.02f, 0.0f, 0.03f, 0.06f, 0.09f}; // of the rim, from the brow to below it
+};
+
+void strokesBehindARim(const char* name, const BehindRim& o) {
+    Mesh m = makePlane(800, 2.0f);
+    const glm::vec3 n = m.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0), side = glm::normalize(glm::cross(up, n));
+    for (glm::vec3& p : m.positions) {
+        const float bend = std::tanh(glm::dot(p, side) * 10.0f);
+        p += side * (0.3f * glm::dot(p, up) - 0.25f * bend) - n * (0.5f * o.behind * kRadius * bend);
+    }
+    m.recomputeAllNormals();
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(n * 3.0f, glm::vec3(0.0f), up);
+    v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 10.0f);
+    v.width = v.height = kSize;
+    const float px = v.proj[1][1] * 0.5f * kSize / 3.0f;
+    const std::vector<float> depth = depthOf(m, v);
+    // How far two points side by side have moved apart, at most, per length between them.
+    const auto steepest = [&](const std::vector<glm::vec3>& to) {
+        float most = 0.0f;
+        for (uint32_t i = 0; i < to.size(); ++i)
+            for (uint32_t j : m.neighbors(i)) most = std::max(most, glm::length((to[i] - m.positions[i]) - (to[j] - m.positions[j])) / glm::distance(m.positions[i], m.positions[j]));
+        return most;
+    };
+    const float spacing = kRadius * 0.15f;
+    float bar = 1e30f; // 1.1 times what the brush on the mesh leaves on the open brow, the first stroke (at the rim it tears more itself)
+    for (float beside : o.beside) {
+        const auto pen = [&](float way) { // along the stroke, to and fro
+            const float at = std::fmod(way, 1.2f), t = (at < 0.6f ? at : 1.2f - at) - 0.3f;
+            return up * t + side * (0.09f + beside + 0.3f * t);
+        };
+        const float all = 0.6f * float(o.passes);
+        ScreenSculpt pic;
+        CHECK(pic.begin(v, depth, kRadius * px, o.clay));
+        for (int k = 0; float(k) * spacing * o.close <= all; ++k) {
+            const glm::vec4 c = v.proj * v.view * glm::vec4(pen(float(k) * spacing * o.close), 1.0f);
+            ScreenSculpt::Dab d;
+            d.x = (c.x / c.w * 0.5f + 0.5f) * kSize, d.y = (c.y / c.w * 0.5f + 0.5f) * kSize, d.radius = kRadius * px, d.strength = 0.8f, d.share = o.close, d.clay = o.clay, d.invert = o.invert;
+            pic.dab(d);
+        }
+        Mesh brushed = m;
+        BVH bvh;
+        bvh.build(brushed);
+        Sculptor sc;
+        CHECK(sc.beginStroke(brushed, "Sculpt"));
+        for (int k = 0; float(k) * spacing <= all; ++k) {
+            const glm::vec3 at = pen(float(k) * spacing);
+            float high = -1e30f; // what the pen touches: the highest of what lies under it
+            for (const glm::vec3& p : brushed.positions) {
+                const glm::vec3 q = p - at;
+                const float h = glm::dot(q, n);
+                if (h > high && glm::dot(q, q) - h * h < 1.0e-5f) high = h;
+            }
+            if (high < -1.0f) continue;
+            DabParams p;
+            p.center = at + n * high, p.viewDir = -n, p.radius = kRadius, p.strength = 0.8f, p.invert = o.invert;
+            sc.dab(brushed, bvh, o.clay ? BrushType::Clay : BrushType::Standard, p, Symmetry{false, false, false});
+        }
+        sc.endStroke();
+        ScreenSculpt::Scratch scratch;
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> moves;
+        pic.lay(m, scratch, points, moves);
+        std::vector<glm::vec3> to = m.positions;
+        float top = 0.0f, topBrush = 0.0f;
+        for (size_t q = 0; q < points.size(); ++q) to[points[q]] += moves[q], top = std::max(top, glm::length(moves[q]) / kRadius);
+        for (size_t q = 0; q < to.size(); ++q) topBrush = std::max(topBrush, glm::distance(brushed.positions[q], m.positions[q]) / kRadius);
+        const float steep = steepest(to), onMesh = steepest(brushed.positions);
+        bar = std::min(bar, 1.1f * onMesh);
+        std::printf("  %s, %.2f beside the rim: %.2f radii, steepest %.3f; on the mesh %.2f and %.3f, the bar %.3f\n", name, double(beside), double(top), double(steep), double(topBrush), double(onMesh), double(bar));
+        CHECK(top > 0.05f);
+        if (o.judge) CHECK(steep < bar);
+    }
+}
+
+} // namespace
+
+TEST(screen_sculpt_leaves_no_step_on_what_lies_behind_a_rim) {
+    strokesBehindARim("raised", {});
+    strokesBehindARim("raised by a slow pen", {.close = 0.04f});
+    strokesBehindARim("carved, what lies behind out of reach at first", {.behind = 1.3f, .passes = 2, .invert = true, .beside = {-0.33f, -0.29f, -0.25f, -0.21f, -0.17f}});
+    strokesBehindARim("carved over the rim (not judged)", {.behind = 1.15f, .passes = 3, .invert = true, .judge = false});
+    strokesBehindARim("Clay (not judged)", {.clay = true, .judge = false});
+}
+
 // A slow pen lays many small shares of a dab. lay() takes some of them as one: the mesh still gets what the picture showed.
 TEST(screen_sculpt_close_dabs_together_leave_the_same_shape) {
     Mesh m = makePlane(600, 2.0f);

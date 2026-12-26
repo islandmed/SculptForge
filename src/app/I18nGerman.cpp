@@ -10139,6 +10139,8 @@ constexpr Entry kGerman[] = {
      "Die geänderte Sculpting-Engine: Bei einem schweren Modell wird ein Standard-Strich auf dem sichtbaren Bild berechnet und gleich nach dem Abheben des Stifts auf das Modell geschrieben. Mit Symmetrie, Maske, Ebenen, Stufen, mehreren Teilen, einem Alpha oder jedem anderen Pinsel laufen Striche wie bisher."},
     {"this graphics card", "diese Grafikkarte"},
     {"painting and masking", "Malen und Maskieren"},
+    {"carving", "Vertiefen"},
+    {"strong stroke", "starker Strich"},
     {"this brush", "dieser Pinsel"},
     {"this stroke type", "diese Strichart"},
     {"an alpha or a stencil", "ein Alpha oder eine Schablone"},

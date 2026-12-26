@@ -6521,6 +6521,8 @@ constexpr Entry kPortuguese[] = {
      "O motor de escultura alterado: em um modelo pesado, um traço Padrão é calculado na imagem que você vê e gravado no modelo logo depois que você levanta a caneta. Com simetria, uma máscara, camadas, níveis, várias Peças, um alpha ou qualquer outro pincel, os traços funcionam como antes."},
     {"this graphics card", "esta placa de vídeo"},
     {"painting and masking", "pintura e mascaramento"},
+    {"carving", "esculpir para dentro"},
+    {"strong stroke", "traço forte"},
     {"this brush", "este pincel"},
     {"this stroke type", "este tipo de traço"},
     {"an alpha or a stencil", "um alpha ou um estêncil"},

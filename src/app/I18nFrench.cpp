@@ -10260,6 +10260,8 @@ constexpr Entry kFrench[] = {
      "Le moteur de sculpture modifié : sur un modèle lourd, un trait Standard est calculé sur l'image affichée, puis écrit sur le modèle dès que vous levez le stylet. Avec la symétrie, un masque, des calques, des niveaux, plusieurs Pièces, un alpha ou tout autre pinceau, les traits fonctionnent comme avant."},
     {"this graphics card", "cette carte graphique"},
     {"painting and masking", "peinture et masquage"},
+    {"carving", "le creusage"},
+    {"strong stroke", "trait fort"},
     {"this brush", "ce pinceau"},
     {"this stroke type", "ce type de trait"},
     {"an alpha or a stencil", "un alpha ou un pochoir"},

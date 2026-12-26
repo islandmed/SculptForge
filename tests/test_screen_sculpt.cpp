@@ -168,10 +168,13 @@ TEST(screen_sculpt_undo_brings_every_bit_back) {
     }
 }
 
-// Overhangs, narrow walls and hidden sheets under the brush, ten strokes in a row each on the picture the last one left: no point
-// may move farther than the picture did, and undo brings every one back. (A guard, not a reproduction: the rounded difference that
-// once flung a single point of a 28M model away does not come up in this small scene. beyond() watches for it on any mesh.)
-TEST(screen_sculpt_strokes_in_a_row_never_fling_a_point) {
+namespace {
+
+// Overhangs, narrow walls and hidden sheets under the brush, ten strokes `beside` each other (0: in one place), each on the picture the last one left: each goes about as far
+// out of the surface as under the brush on the mesh (15 % more or less), no point farther from its neighbours, and undo brings every
+// one back. (A guard, not a reproduction: the rounded difference that once flung a single point of a 28M model away does not come up in this
+// small scene. beyond() watches for it on any mesh.)
+void tenStrokesOverLeaningFolds(float strength, float beside) {
     Scene s(0.0f, false, 1200); // (several points a pixel, as a heavy mesh has)
     Mesh& m = s.mesh;
     for (glm::vec3& p : m.positions) { // folds: some lean over the next
@@ -181,26 +184,28 @@ TEST(screen_sculpt_strokes_in_a_row_never_fling_a_point) {
     }
     m.recomputeAllNormals();
     // Its depth buffer: every triangle, by hand.
-    std::fill(s.depth.begin(), s.depth.end(), 1.0f);
-    const glm::mat4 vp = s.v.proj * s.v.view;
-    for (const glm::uvec3& t : m.triangles) {
-        glm::vec3 q[3];
-        for (int k = 0; k < 3; ++k) {
-            const glm::vec4 c = vp * glm::vec4(m.positions[t[k]], 1.0f);
-            q[k] = glm::vec3((c.x / c.w * 0.5f + 0.5f) * kSize, (c.y / c.w * 0.5f + 0.5f) * kSize, c.z / c.w * 0.5f + 0.5f);
-        }
-        const float area = (q[1].x - q[0].x) * (q[2].y - q[0].y) - (q[1].y - q[0].y) * (q[2].x - q[0].x);
-        if (std::abs(area) < 1e-9f) continue;
-        const int x0 = std::max(0, int(std::floor(std::min({q[0].x, q[1].x, q[2].x})))), x1 = std::min(kSize - 1, int(std::max({q[0].x, q[1].x, q[2].x})));
-        const int y0 = std::max(0, int(std::floor(std::min({q[0].y, q[1].y, q[2].y})))), y1 = std::min(kSize - 1, int(std::max({q[0].y, q[1].y, q[2].y})));
-        for (int y = y0; y <= y1; ++y)
-            for (int x = x0; x <= x1; ++x) {
-                const float px = float(x) + 0.5f, py = float(y) + 0.5f;
-                const float u = ((q[1].x - px) * (q[2].y - py) - (q[1].y - py) * (q[2].x - px)) / area, v = ((q[2].x - px) * (q[0].y - py) - (q[2].y - py) * (q[0].x - px)) / area;
-                if (u < 0.0f || v < 0.0f || u + v > 1.0f) continue;
-                float& d = s.depth[size_t(y) * kSize + size_t(x)];
-                d = std::min(d, u * q[0].z + v * q[1].z + (1.0f - u - v) * q[2].z);
+    {
+        std::fill(s.depth.begin(), s.depth.end(), 1.0f);
+        const glm::mat4 vp = s.v.proj * s.v.view;
+        for (const glm::uvec3& t : m.triangles) {
+            glm::vec3 q[3];
+            for (int k = 0; k < 3; ++k) {
+                const glm::vec4 c = vp * glm::vec4(m.positions[t[k]], 1.0f);
+                q[k] = glm::vec3((c.x / c.w * 0.5f + 0.5f) * kSize, (c.y / c.w * 0.5f + 0.5f) * kSize, c.z / c.w * 0.5f + 0.5f);
             }
+            const float area = (q[1].x - q[0].x) * (q[2].y - q[0].y) - (q[1].y - q[0].y) * (q[2].x - q[0].x);
+            if (std::abs(area) < 1e-9f) continue;
+            const int x0 = std::max(0, int(std::floor(std::min({q[0].x, q[1].x, q[2].x})))), x1 = std::min(kSize - 1, int(std::max({q[0].x, q[1].x, q[2].x})));
+            const int y0 = std::max(0, int(std::floor(std::min({q[0].y, q[1].y, q[2].y})))), y1 = std::min(kSize - 1, int(std::max({q[0].y, q[1].y, q[2].y})));
+            for (int y = y0; y <= y1; ++y)
+                for (int x = x0; x <= x1; ++x) {
+                    const float px = float(x) + 0.5f, py = float(y) + 0.5f;
+                    const float u = ((q[1].x - px) * (q[2].y - py) - (q[1].y - py) * (q[2].x - px)) / area, v = ((q[2].x - px) * (q[0].y - py) - (q[2].y - py) * (q[0].x - px)) / area;
+                    if (u < 0.0f || v < 0.0f || u + v > 1.0f) continue;
+                    float& d = s.depth[size_t(y) * kSize + size_t(x)];
+                    d = std::min(d, u * q[0].z + v * q[1].z + (1.0f - u - v) * q[2].z);
+                }
+        }
     }
     BVH bvh;
     bvh.build(m);
@@ -214,9 +219,9 @@ TEST(screen_sculpt_strokes_in_a_row_never_fling_a_point) {
         if (k == 0) CHECK(pics[0].begin(s.v, s.depth, r));
         else pics[k].beginOn(pics[k - 1], r);
         for (float t = -0.3f; t <= 0.3f; t += kRadius * 0.03f) {
-            const glm::vec2 at = s.pixel(s.n * glm::dot(s.on, s.n) + s.side * t + s.up * (0.04f * float(k) - 0.2f));
+            const glm::vec2 at = s.pixel(s.n * glm::dot(s.on, s.n) + s.side * t + s.up * (beside * (float(k) - 4.0f) - 0.04f));
             ScreenSculpt::Dab d;
-            d.x = at.x, d.y = at.y, d.radius = r, d.strength = 1.0f, d.share = 0.5f, d.clay = k % 3 == 2;
+            d.x = at.x, d.y = at.y, d.radius = r, d.strength = strength, d.share = 0.2f;
             pics[k].dab(d);
         }
         std::vector<uint32_t> points;
@@ -224,9 +229,52 @@ TEST(screen_sculpt_strokes_in_a_row_never_fling_a_point) {
         pics[k].lay(m, scratch, points, moves);
         CHECK(!points.empty());
         CHECK(pics[k].beyond() == 0);
-        float far = 0.0f;
-        for (const glm::vec3& d : moves) far = std::max(far, glm::length(d));
-        CHECK(far < kRadius); // (a stroke never lifts anything by more than its radius)
+        // The brush on the mesh, the same stroke from the same shape: the bar for how far out of the surface anything goes.
+        Mesh brushed = m;
+        {
+            BVH tree;
+            tree.build(brushed);
+            Sculptor by;
+            CHECK(by.beginStroke(brushed, "Sculpt"));
+            int n = 0;
+            for (float t = -0.3f; t <= 0.3f; t += kRadius * 0.03f, ++n) {
+                if (n % 5 != 0) continue; // (a fifth of a dab each on the picture: a whole one here)
+                const glm::vec3 pen = s.n * glm::dot(s.on, s.n) + s.side * t + s.up * (beside * (float(k) - 4.0f) - 0.04f);
+                float high = -1e30f; // what the pen touches: the highest of what lies under it
+                for (const glm::vec3& p : brushed.positions) {
+                    const glm::vec3 q = p - pen;
+                    const float h = glm::dot(q, s.n);
+                    if (h > high && glm::dot(q, q) - h * h < 1.0e-5f) high = h;
+                }
+                if (high < -1.0f) continue;
+                DabParams p;
+                p.center = pen + s.n * high, p.viewDir = -s.n, p.radius = kRadius, p.strength = strength;
+                by.dab(brushed, tree, BrushType::Standard, p, Symmetry{false, false, false});
+            }
+            by.endStroke();
+        }
+        std::vector<glm::vec3> move(m.positions.size(), glm::vec3(0.0f)), theirs(m.positions.size());
+        for (size_t q = 0; q < points.size(); ++q) move[points[q]] = moves[q];
+        for (size_t q = 0; q < theirs.size(); ++q) theirs[q] = brushed.positions[q] - m.positions[q];
+        // How far out of the surface at most, and how far a point goes from the mean of its neighbours at most, in pixels.
+        const auto measure = [&](const std::vector<glm::vec3>& by) {
+            glm::vec3 worst(0.0f);
+            for (uint32_t q = 0; q < by.size(); ++q) {
+                if (by[q] == glm::vec3(0.0f)) continue;
+                glm::vec3 mean(0.0f);
+                int count = 0;
+                for (uint32_t o : m.neighbors(q)) mean += by[o], ++count;
+                worst.x = std::max(worst.x, std::abs(glm::dot(by[q], m.normals[q])) * s.pixelsPerUnit());
+                if (count) worst.y = std::max(worst.y, glm::length(by[q] - mean / float(count)) * s.pixelsPerUnit());
+                worst.z = std::max(worst.z, glm::length(by[q]) * s.pixelsPerUnit());
+            }
+            return worst;
+        };
+        const glm::vec3 ours = measure(move), bar = measure(theirs);
+        std::printf("  %s, stroke %zu: %.2f of the brush on the mesh; out of the surface %.1f px, in all %.1f, from its neighbours %.2f; the brush on the mesh %.1f, %.1f, %.2f (radius %.0f)\n", beside > 0.0f ? "side by side" : "one place", k, double(ours.x / bar.x), double(ours.x),
+                    double(ours.z), double(ours.y), double(bar.x), double(bar.z), double(bar.y), double(r));
+        CHECK(std::abs(ours.x / bar.x - 1.0f) <= 0.15f);
+        CHECK(ours.y <= std::max(1.15f * bar.y, 2.0f)); // (nothing flung, nothing torn)
         before.push_back(m.positions);
         CHECK(sc.beginStroke(m, "Sculpt"));
         sc.moveVertices(m, bvh, points, moves);
@@ -237,6 +285,14 @@ TEST(screen_sculpt_strokes_in_a_row_never_fling_a_point) {
         CHECK(undo.undo(m, bvh));
         CHECK(std::memcmp(m.positions.data(), before[k].data(), before[k].size() * sizeof(glm::vec3)) == 0);
     }
+}
+
+} // namespace
+
+// (At the highest Intensity that goes this way in the app: kStrongest in app/ScreenFirst.cpp.)
+TEST(screen_sculpt_strokes_in_a_row_go_as_far_as_the_brush_on_the_mesh) {
+    tenStrokesOverLeaningFolds(0.5f, 0.0f);
+    tenStrokesOverLeaningFolds(0.5f, 0.04f);
 }
 
 // A stroke that runs along the border of the view: what lies beyond it stays, so the stroke must fade out before it, not end in a cliff.

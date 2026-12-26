@@ -274,6 +274,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
     const int step = std::max(1, int(reach / 12.0f)), count = int(reach / float(step)), cx = int(d.x), cy = int(d.y);
     const auto get = [&](int x, int y) { return z_[size_t(std::clamp(y, 0, h - 1)) * size_t(w) + size_t(std::clamp(x, 0, w - 1))]; };
     float sum = 0.0f, sz = 0.0f, gx = 0.0f, gy = 0.0f, mx = 0.0f, my = 0.0f;
+    float xx = 0.0f, xy = 0.0f, yy = 0.0f, xz = 0.0f, yz = 0.0f;
     for (int j = -count; j <= count; ++j)
         for (int i = -count; i <= count; ++i) {
             const int px = cx + i * step, py = cy + j * step;
@@ -286,12 +287,25 @@ bool ScreenSculpt::dab(const Dab& asked) {
             const float jump = 4.0f * float(step);
             sum += weight, sz += weight * c;
             mx += weight * dx, my += weight * dy;
+            xx += weight * dx * dx, xy += weight * dx * dy, yy += weight * dy * dy, xz += weight * dx * (c - at), yz += weight * dy * (c - at);
             gx += weight * slope(get(px - step, py), c, get(px + step, py), jump) / float(step);
             gy += weight * slope(get(px, py - step), c, get(px, py + step), jump) / float(step);
         }
     if (!(sum > 0.0f)) return false;
     l.sx = gx / sum, l.sy = gy / sum;
-    const float facing = std::max(1.0f / std::sqrt(1.0f + l.sx * l.sx + l.sy * l.sy), kLeastFacing);
+    float lean = l.sx * l.sx + l.sy * l.sy;
+    if (!d.clay) {
+        // The slopes leave the jumps in depth out, and of folds that lean the picture shows one side only: level ground under them would count as
+        // a steep hillside, each dab lifting it up to 1 / kLeastFacing too far. The plane through the same pixels knows the jumps: the flatter one.
+        const float ax = mx / sum, ay = my / sum, az = sz / sum - at;
+        const float cxx = xx / sum - ax * ax, cxy = xy / sum - ax * ay, cyy = yy / sum - ay * ay, cxz = xz / sum - ax * az, cyz = yz / sum - ay * az;
+        const float det = cxx * cyy - cxy * cxy;
+        if (det > 1e-3f * cxx * cyy && det > 0.0f) {
+            const float px = (cxz * cyy - cyz * cxy) / det, py = (cyz * cxx - cxz * cxy) / det;
+            lean = std::min(lean, px * px + py * py);
+        }
+    }
+    const float facing = std::max(1.0f / std::sqrt(1.0f + lean), kLeastFacing);
     const float strength = std::clamp(d.strength, 0.0f, 1.0f);
     l.sign = d.invert ? -1.0f : 1.0f;
     l.push = l.sign * strength * r * 0.06f / facing * d.share; // (as the Standard brush: PlaneKernel::offsetWith)

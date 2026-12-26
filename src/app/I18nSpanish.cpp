@@ -9323,6 +9323,8 @@ constexpr Entry kSpanish[] = {
      "El motor de esculpido modificado: en un modelo pesado, un trazo Estándar se calcula sobre la imagen que ves y se escribe en el modelo justo después de levantar el lápiz. Con simetría, una máscara, capas, niveles, varias Piezas, un alpha o cualquier otro pincel, los trazos funcionan como antes."},
     {"this graphics card", "esta tarjeta gráfica"},
     {"painting and masking", "pintar y enmascarar"},
+    {"carving", "tallar hacia dentro"},
+    {"strong stroke", "trazo fuerte"},
     {"this brush", "este pincel"},
     {"this stroke type", "este tipo de trazo"},
     {"an alpha or a stencil", "un alpha o una plantilla"},

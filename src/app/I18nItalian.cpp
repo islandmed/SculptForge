@@ -6521,6 +6521,8 @@ constexpr Entry kItalian[] = {
      "Il motore di scultura modificato: su un modello pesante un tratto Standard viene calcolato sull'immagine che vedi e scritto sul modello subito dopo aver sollevato la penna. Con simmetria, una maschera, livelli, suddivisioni, più Parti, un alpha o qualsiasi altro pennello, i tratti funzionano come prima."},
     {"this graphics card", "questa scheda grafica"},
     {"painting and masking", "pittura e mascheratura"},
+    {"carving", "lo scavo"},
+    {"strong stroke", "tratto forte"},
     {"this brush", "questo pennello"},
     {"this stroke type", "questo tipo di tratto"},
     {"an alpha or a stencil", "un alpha o uno stencil"},

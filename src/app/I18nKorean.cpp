@@ -9169,6 +9169,8 @@ constexpr Entry kKorean[] = {
      "변경된 스컬프팅 엔진입니다. 무거운 모델에서는 Standard 스트로크를 보이는 화면에서 계산하고 펜을 떼면 바로 모델에 기록합니다. 대칭, 마스크, 레이어, 레벨, 여러 파트, 알파 또는 다른 브러시에서는 스트로크가 이전 방식으로 작동합니다."},
     {"this graphics card", "이 그래픽 카드"},
     {"painting and masking", "페인팅과 마스킹"},
+    {"carving", "파내기"},
+    {"strong stroke", "강한 스트로크"},
     {"this brush", "이 브러시"},
     {"this stroke type", "이 스트로크 유형"},
     {"an alpha or a stencil", "알파 또는 스텐실"},
