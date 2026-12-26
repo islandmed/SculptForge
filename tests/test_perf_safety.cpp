@@ -49,6 +49,57 @@ TEST(perf_safety_nothing_fits_everything_is_off_with_a_reason_each) {
     CHECK(v.reasons.size() == 3);
 }
 
+namespace {
+PerfMachine micro(size_t base, size_t samples, int level, bool shared, size_t totalGb, size_t freeGb) {
+    PerfMachine m;
+    m.microBase = base;
+    m.microPoints = base * samples;
+    m.sceneTriangles = m.microTriangles = base << (2 * level);
+    m.totalRamBytes = totalGb * kGB;
+    m.freeRamBytes = freeGb * kGB;
+    m.unifiedMemory = shared;
+    return m;
+}
+} // namespace
+
+TEST(perf_safety_micro_level_is_never_under_the_measured_peak_nor_far_over) {
+    // (12-26, beta 1; the peaks are in PerfSafety.h, without any of the three settings on)
+    const struct { PerfMachine m; double peak; } seen[] = {
+        {micro(28'023'200, 15, 2, false, 32, 24), 8384.0 * 1048576.0},
+        {micro(28'023'200, 45, 3, false, 32, 24), 12935.0 * 1048576.0},
+        {micro(437'862, 45, 3, false, 32, 24), 592.0 * 1048576.0},
+        {micro(1'751'450, 15, 2, false, 32, 24), 817.0 * 1048576.0},
+        {micro(7'005'800, 6, 1, false, 32, 24), 2268.0 * 1048576.0},
+        {micro(1'751'450, 153, 4, true, 16, 12), 3819064536.0},
+        {micro(1'751'450, 153, 4, true, 31, 24), 3142.0 * 1048576.0},
+    };
+    for (const auto& s : seen) {
+        const double said = double(perfWorkingSetBytes(s.m, PerfFlags{}));
+        CHECK(said >= s.peak);
+        CHECK(said <= s.peak * 1.3);
+    }
+}
+
+TEST(perf_safety_background_preview_on_a_billion_is_not_300_gb) {
+    PerfFlags f;
+    f.backgroundPreview = true;
+    CHECK(perfSafety(micro(28'023'200, 45, 3, false, 64, 56), f).allowed.backgroundPreview);
+    const PerfVerdict no = perfSafety(micro(28'023'200, 45, 3, false, 32, 24), f); // (15 GB of 24 free is over the share left for the app)
+    CHECK(!no.allowed.backgroundPreview);
+    CHECK(no.reasons.size() == 1 && no.reasons[0].find("needs about 15 GB") != std::string::npos);
+    CHECK(no.reasons[0].find("only 14 GB of the 24 GB free may be used") != std::string::npos); // (says the limit that refused it)
+    const PerfVerdict half = perfSafety(micro(28'023'200, 45, 3, false, 24, 0), f);
+    CHECK(half.refusals.size() == 1 && half.refusals[0].why == PerfRefusal::Why::Total);
+    CHECK(half.reasons[0].find("only 12 GB of this computer's 24 GB may be used") != std::string::npos);
+}
+
+TEST(perf_safety_a_plain_part_beside_a_micro_one_still_counts) {
+    PerfMachine m = micro(1'000'000, 15, 2, false, 32, 24);
+    const size_t alone = perfWorkingSetBytes(m, PerfFlags{});
+    m.sceneTriangles += 10'000'000;
+    CHECK(perfWorkingSetBytes(m, PerfFlags{}) - alone == 10'000'000 * kPerfBytesPerTriangle);
+}
+
 TEST(perf_safety_small_scene_is_never_refused) {
     const PerfVerdict v = perfSafety(laptop(2'000'000, 2), all());
     CHECK(v.allowed == all());

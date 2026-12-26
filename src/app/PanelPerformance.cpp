@@ -278,19 +278,22 @@ void App::drawPerformanceSection() {
     bool draft = uiPrefs_.draftStrokes;
     if (ImGui::Checkbox(tr("Draft Strokes"), &draft)) actions_.find("perf.draft_strokes")->run();
     ui::HelpAction(*this, "perf.draft_strokes");
-    bool keepEditable = uiPrefs_.keepStrokesEditable;
-    if (ImGui::Checkbox(tr("Keep Strokes Editable (Experimental)"), &keepEditable))
-        actions_.find("perf.keep_strokes_editable")->run();
-    ui::HelpAction(*this, "perf.keep_strokes_editable");
+    // The three that need memory: grey with the reason under it where this scene and computer can't carry it (PerfSafety.h).
+    const auto needsMemory = [&](const char* label, const char* action, bool PerfFlags::* which, bool on) {
+        const std::string why = perfPrefRefusal(which);
+        ImGui::BeginDisabled(!why.empty());
+        if (ImGui::Checkbox(label, &on)) actions_.find(action)->run();
+        ui::HelpAction(*this, action);
+        ImGui::EndDisabled();
+        if (!why.empty()) dimText(why);
+    };
+    needsMemory(tr("Keep Strokes Editable (Experimental)"), "perf.keep_strokes_editable", &PerfFlags::keepStrokesEditable, uiPrefs_.keepStrokesEditable);
     bool liveMove = uiPrefs_.liveMove;
     if (ImGui::Checkbox(tr("Live Move (Experimental)"), &liveMove)) actions_.find("perf.live_move")->run();
     ui::HelpAction(*this, "perf.live_move");
-    bool bgPreview = uiPrefs_.backgroundPreview;
-    if (ImGui::Checkbox(tr("Background Preview (Experimental)"), &bgPreview)) actions_.find("perf.background_preview")->run();
-    ui::HelpAction(*this, "perf.background_preview");
-    bool fastUpload = uiPrefs_.fastUpload;
-    if (ImGui::Checkbox(tr("Fast Upload (Experimental)"), &fastUpload)) actions_.find("perf.fast_upload")->run();
-    ui::HelpAction(*this, "perf.fast_upload");
+    needsMemory(tr("Background Preview (Experimental)"), "perf.background_preview", &PerfFlags::backgroundPreview, uiPrefs_.backgroundPreview);
+    if (doc_.mesh.micro) dimText(tr("No effect on this Part: strokes on a Micro level have no preview.")); // (asyncStrokeAllowed)
+    needsMemory(tr("Fast Upload (Experimental)"), "perf.fast_upload", &PerfFlags::fastUpload, uiPrefs_.fastUpload);
     if (perfGuardOff_.any()) { // (PerfSettings.cpp: on in the settings, off for now)
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(ui::color::danger));
         ImGui::TextWrapped("%s %s", "Off for now, not enough free memory for this scene:", perfFlagNames(perfGuardOff_).c_str());

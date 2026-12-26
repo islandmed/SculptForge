@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <cstdlib>
 
 namespace sf {
@@ -59,11 +60,45 @@ std::string reasonFor(const PerfVerdict& v, const PerfFlags& which) {
 PerfMachine App::perfMachine() const {
     PerfMachine m;
     m.sceneTriangles = sceneTrianglesWithMicro();
+    for (int i = 0; i < doc_.partCount(); ++i)
+        if (const Mesh& part = doc_.partMesh(i); doc_.parts[size_t(i)].visible && part.micro) {
+            m.microTriangles += microTriangleCount(part);
+            m.microBase += part.triangleCount();
+            m.microPoints += part.triangleCount() * size_t(part.micro->samples);
+        }
     m.totalRamBytes = totalMemoryBytes();
     m.freeRamBytes = availableMemoryBytesCached();
     m.unifiedMemory = hwProfile_ && hwProfile_->profile.hardware.gpuKind == GpuKind::Unified;
     m.bufferStorage = gl::BufferStorage != nullptr;
     return m;
+}
+
+// Why this setting can't be turned on now ("" = it can, or it is on): Preferences > Performance greys it out and says so.
+std::string App::perfPrefRefusal(bool PerfFlags::* which) const {
+    PerfFlags want = flagsOf(uiPrefs_), one;
+    if (want.*which) return {};
+    want.*which = one.*which = true;
+    const PerfVerdict v = perfSafety(perfMachine(), want);
+    if (v.allowed.*which) return {};
+    const std::string name = perfFlagNames(one) + ":";
+    PerfRefusal r = v.refusals.front();
+    for (size_t i = 0; i < v.reasons.size(); ++i)
+        if (v.reasons[i].rfind(name, 0) == 0) r = v.refusals[i];
+    char text[512];
+    const std::string need = perfGigabytes(r.need), may = perfGigabytes(r.may), of = perfGigabytes(r.of);
+    switch (r.why) {
+    case PerfRefusal::Why::Driver: return tr("Not now: this graphics driver has no persistent buffers.");
+    case PerfRefusal::Why::SmallComputer:
+        std::snprintf(text, sizeof text, tr("Not now: this computer has %s of memory; this setting needs 8 GB or more."), of.c_str());
+        break;
+    case PerfRefusal::Why::Free:
+        std::snprintf(text, sizeof text, tr("Not now: needs about %s, and only %s of the %s free may be used."), need.c_str(), may.c_str(), of.c_str());
+        break;
+    case PerfRefusal::Why::Total:
+        std::snprintf(text, sizeof text, tr("Not now: needs about %s, and only %s of this computer's %s may be used."), need.c_str(), may.c_str(), of.c_str());
+        break;
+    }
+    return text;
 }
 
 bool App::setPerfPref(bool PerfFlags::* which, bool on, bool announce) {

@@ -3075,6 +3075,16 @@ constexpr Entry kTraditionalChinese[] = {
      "抬筆時精確套用一次。一百萬個頂點以上的網格上，大幅拖曳一律以此方式移動；開啟此選項則套用於所有網格與大小。不適用於遮罩、隱藏部分、雕刻圖層、微細分層級、僅限相連或檢視衰減（這些情況下 Move 與以往相"
      "同）。"},
     {"Background Preview (Experimental)", "背景預覽（實驗性）"},
+    {"Not now: needs about %s, and only %s of the %s free may be used.",
+     "暫不可用：大約需要 %s，但最多只能使用 %s（可用記憶體共 %s）。"},
+    {"Not now: needs about %s, and only %s of this computer's %s may be used.",
+     "暫不可用：大約需要 %s，但最多只能使用 %s（此電腦記憶體共 %s）。"},
+    {"Not now: this computer has %s of memory; this setting needs 8 GB or more.",
+     "暫不可用：此電腦有 %s 記憶體；此設定需要 8 GB 或更多。"},
+    {"Not now: this graphics driver has no persistent buffers.",
+     "暫不可用：此顯示卡驅動程式不支援持久緩衝區。"},
+    {"No effect on this Part: strokes on a Micro level have no preview.",
+     "對此部件無效：微細分層級上的筆觸沒有預覽。"},
     {"Experimental. On meshes of 2 million vertices or more, big brushes are worked out on their own thread; with "
      "this on, the dabs still being worked out are shown as a preview on the surface (as Predictive Strokes does), "
      "so the stroke stays under the pen. The finished sculpt is exactly the same either way.",
