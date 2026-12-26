@@ -686,23 +686,41 @@ private:
     const DabView* dabView_ = nullptr; // set while the solver thread places dabs (dabAt reads it)
     bool asyncStroke_ = false;         // this stroke's dabs go to the solver thread
     // Strokes on the picture (ScreenFirst.cpp; SF_SCREEN_FIRST=1, tests only).
-    enum class ScreenFirst { Off, Waiting, Painting, Laying, Laid }; // (Laying: the solver thread writes it onto the mesh, the picture stays; Laid: not yet shown)
+    enum class ScreenFirst { Off, Waiting, Painting };
     static bool screenFirstOn();
     const char* screenFirstRefusal(); // why the running stroke can't be one (null: it can)
     void screenFirstBegin();
     bool screenFirstReady(bool last); // false: the dabs wait for the next frame's picture (`last`: they can't)
     bool screenFirstDab(float x, float y, float pressure);
     void screenFirstShow(); // this frame's dabs to the view
-    void screenFirstRelease(); // the pen lifts: the picture as it is, the rest on the solver thread
-    void screenFirstLay();     // onto the mesh (the solver thread's, or here)
-    void screenFirstEnd();     // whatever is left of it, now
+    // A stroke whose pen has lifted waits here for the solver thread, which lays them on the mesh one after the other, each its own
+    // undo step. The picture has them all; the next stroke goes on from it (screenFirstPress), and never waits for the mesh.
+    struct PictureStroke {
+        ScreenSculpt pic;
+        std::string label;
+        bool begun = false, laid = false; // its undo record is open; it is on the mesh
+        double dabMs = 0.0;
+        Uint64 lift = 0;
+    };
+    std::unique_ptr<PictureStroke> picture_; // the one being painted
+    std::deque<std::unique_ptr<PictureStroke>> pictureStrokes_;
+    std::unique_ptr<PictureStroke> pictureSpare_; // (its memory, for the next)
+    ScreenSculpt::Scratch pictureScratch_;
+    std::unique_ptr<PictureStroke> newPictureStroke();
+    bool screenFirstPress(float x, float y, Uint8 button); // a press while they are being laid: true when it needn't wait
+    bool screenFirstRelease();                // the pen lifts. False: there was no such stroke
+    void screenFirstLay(PictureStroke& p);    // onto the mesh (the solver thread's, or here)
+    void screenFirstStart();                  // the next one to the solver thread
+    void screenFirstPump();                   // once a frame
+    void screenFirstDone();                   // the first one is on the mesh: its undo step
+    bool screenFirstFlush();                  // all of them, now. False: there were none
     void screenFirstShot(const char* prefix, int which); // SF_PICTURE_SHOTS=prefix
     int screenFirstShots_ = 0;
-    Uint64 screenFirstLift_ = 0;
+    Uint64 pressAt_ = 0; // (SF_STROKE_LOG: a press whose first dab has not been placed)
+    void notePressDab();
+    void startStrokeEndWork();
     ScreenFirst screenFirst_ = ScreenFirst::Off;
     int screenFirstWaits_ = 0;
-    double screenFirstDabMs_ = 0.0;
-    ScreenSculpt screenSculpt_;
     std::vector<float> screenDepth_;
     Camera screenFirstCamera_;
     bool strokeFinishing_ = false;     // released: the solver places the last dabs, the UI carries on
@@ -5376,6 +5394,7 @@ private:
                    loop == o.loop && insert == o.insert && latch.latch == o.latch.latch;
         }
     };
+    std::shared_ptr<const PressTool> pictureTool_; // what took the drags when the first of the strokes on the picture began (ScreenFirst.cpp)
     uint32_t strokePopupSwallowUp_ = 0; // mouse buttons whose press the popup took: their release is its too
     SDL_Keycode aloneSavedKey_ = SDLK_UNKNOWN; // keyDown_ while a waiting first key runs alone (Actions setAloneHook)
     SDL_Keycode keyDown_ = SDLK_UNKNOWN; // the key onKey is handling: a radial menu's key holds the pie open

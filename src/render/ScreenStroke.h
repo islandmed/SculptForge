@@ -53,9 +53,13 @@ public:
     // `moved`: rect.w x rect.h values, bottom row first; only x0..x1, y0..y1 changed since the last call.
     void setMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho);
     bool draw(GLuint target, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot);
+    // What has moved, as a surface into another view of the scene just drawn (its framebuffer and viewport are bound): strokes the mesh does
+    // not have yet. `proj`: the picture's; `turn`: from its eye space to that view's.
+    bool drawTurned(const glm::mat4& proj, const glm::mat4& turn, const glm::mat4& toProj, GLuint litsphere, const glm::mat3& lightRot);
 
 private:
-    GLuint prog_ = 0, vao_ = 0, fbo_ = 0, color_ = 0, depth_ = 0, moved_ = 0;
+    void bind(GLuint prog, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot);
+    GLuint prog_ = 0, turned_ = 0, vao_ = 0, fbo_ = 0, color_ = 0, depth_ = 0, moved_ = 0;
     int w_ = 0, h_ = 0;
     glm::ivec4 rect_{0};
     glm::ivec4 painted_{0}; // x0, y0, x1, y1 within rect_

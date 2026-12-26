@@ -161,6 +161,7 @@ add_library(sculptforge_core STATIC
   src/core/ModifierBrush.cpp
   src/core/SculptBatch.cpp
   src/core/ScreenSculpt.cpp
+  src/core/ScreenSculptLay.cpp
   src/core/Dyntopo.cpp
   src/core/DyntopoCommands.cpp
   src/core/Undo.cpp

@@ -4358,7 +4358,7 @@ bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int&
         return false;
     const glm::ivec4 rect(frameViewport_);
     if (!picture_.hold(viewFbo_, viewResolveFbo_, viewW_, viewH_, rect, depth)) return false;
-    w = rect.z, h = rect.w, view = frameView_, proj = frameProj_;
+    w = rect.z, h = rect.w, view = pictureView_ = frameView_, proj = pictureProj_ = frameProj_;
     return pictureHeld_ = true;
 }
 
@@ -4447,8 +4447,8 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
         }
     }
     if (pictureHeld_ && !viewport.secondary) {
-        if (pictureFrom_.x == width && pictureFrom_.y == height && viewResolveFbo_ && width == viewW_ && height == viewH_ &&
-            picture_.draw(viewResolveFbo_, frameProj_, litsphereTexture(pictureLitSphere_), pictureLight_)) {
+        if (pictureFrom_.x == width && pictureFrom_.y == height && camera.view() == pictureView_ && camera.projection() == pictureProj_ && viewResolveFbo_ && width == viewW_ && height == viewH_ &&
+            picture_.draw(viewResolveFbo_, pictureProj_, litsphereTexture(pictureLitSphere_), pictureLight_)) {
             gl::BindFramebuffer(GL_READ_FRAMEBUFFER, viewResolveFbo_);
             gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
             gl::BlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
@@ -4456,7 +4456,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
             screenStrokeDrawn_ = true;
             return pictureFrom_.z;
         }
-        pictureHeld_ = false; // (the window changed: the scene again)
+        pictureHeld_ = false; // (the view or the window changed: the scene again)
     }
     pictureFrom_ = glm::ivec3(0);
     while (samples > 1 && !viewTarget(width, height, samples)) samples /= 2;
@@ -4478,6 +4478,12 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     gl::BindFramebuffer(GL_FRAMEBUFFER, viewFbo_);
     draw(camera, width, height, settings, viewport);
     logViewFrame("view target", width, height, samples, 1.0f, lastDrawn_, true);
+    if (pictureAhead_ && !viewport.secondary) { // strokes still on their way to the mesh
+        gl::Disable(GL_SCISSOR_TEST);
+        gl::Viewport(int(frameViewport_.x), int(frameViewport_.y), int(frameViewport_.z), int(frameViewport_.w));
+        picture_.drawTurned(pictureProj_, camera.view() * glm::inverse(pictureView_), camera.projection(), litsphereTexture(pictureLitSphere_), pictureLight_);
+        gl::Viewport(0, 0, width, height);
+    }
     gl::BindFramebuffer(GL_READ_FRAMEBUFFER, viewFbo_); // resolve: same format and size on both sides
     gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, viewResolveFbo_);
     // A later pane of a split view copies only its own rect: the rest of the target is the panes before it (or stale).

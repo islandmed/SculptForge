@@ -1843,6 +1843,7 @@ int App::run() {
             renderSettings_.resolutionScale = std::min(renderSettings_.resolutionScale, turbo_ ? std::min(motionResolution(), 0.75f) : motionResolution());
         hardwareProfileDrawStart();
         renderer_.setPictureWanted(screenFirstOn());
+        renderer_.setPictureAhead(!pictureStrokes_.empty());
         drawSceneViews(fbW, fbH, samples); // the view, or both panes of a split view (SplitView.cpp)
         // (SF_PICTURE_SHOTS: the mesh once it has stood still for a while, then once more when the view has turned)
         if (screenFirstShots_ > 0 && screenFirst_ == ScreenFirst::Off) {
@@ -2798,6 +2799,8 @@ BrushType App::activeBrush() const {
 }
 
 void App::onMouseDown(float x, float y, Uint8 button) {
+    if (pressAt_ == 0 && button == SDL_BUTTON_LEFT) pressAt_ = SDL_GetTicksNS();
+    if (screenFirstPress(x, y, button)) return; // (strokes on the picture still being laid: ScreenFirst.cpp)
     if (holdingPointer_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
         if (!holdingPointer_) drainQueue_.emplace_back(kHeldPress, Args{});
         holdingPointer_ = true;
@@ -3483,10 +3486,7 @@ void App::onMouseUp() {
     if (drag_ == Drag::Stroke && haveLastDab_ && !asyncStroke_) noteStrokePoint(lastDabCentre_);
     if (drag_ == Drag::SizeScrub) status_ = drawSizeStatus();
     if (drag_ == Drag::Stroke && maskClickPending_) maskClickRelease(); // Ctrl+click: blur / sharpen the mask
-    else if (drag_ == Drag::Stroke && screenFirst_ != ScreenFirst::Off && interactiveStrokes_ && (screenFirstRelease(), screenFirst_ == ScreenFirst::Laying)) {
-        asyncStroke_ = strokeFinishing_ = true; // (the solver thread writes it onto the mesh, as a predictive stroke's end work: pumpStroke)
-        strokeEndWorkMs_ = 0.0;
-        strokeFinalizeCount_ = 0;
+    else if (drag_ == Drag::Stroke && screenFirst_ != ScreenFirst::Off && interactiveStrokes_ && screenFirstRelease()) {
     } else if (drag_ == Drag::Stroke && asyncStroke_) {
         // Predictive strokes: letting go doesn't wait for the dabs still to place; the solver carries on and
         // pumpStroke ends the stroke once they are on screen (anything that needs the document first ends it).
@@ -4025,9 +4025,20 @@ void App::strokeTo(float x, float y) {
     }
 }
 
+void App::notePressDab() {
+    static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
+    if (log && pressAt_) SDL_Log("press: first dab placed after %.1f ms", double(SDL_GetTicksNS() - pressAt_) * 1e-6);
+    pressAt_ = 0;
+}
+
 void App::drainStrokeDabs(double budgetSeconds) {
     if (dabQueue_.empty()) return;
     if (!screenFirstReady(budgetSeconds <= 0.0)) return;
+    if (screenFirst_ == ScreenFirst::Painting) { // (nothing below: the solver thread may own the mesh)
+        while (!dabQueue_.empty()) dabAt(dabQueue_.pop());
+        notePressDab();
+        return;
+    }
     // A widen of a Micro level's range (MicroMesh::widen) that takes the frame's budget ends its frame's dabs, and the
     // next frame places none while the renderer re-sends the heights (resendLater, MicroRenderer::sync): the work spread
     // over two frames, not one (#184: 0.7-1 s mid-stroke on a 2.6M base). A quick widen re-sends in its own frame and the
@@ -4304,10 +4315,11 @@ void App::endStroke() {
         rollScratch_.clear();
     }
     rollStroke_ = false;
+    if (screenFirst_ != ScreenFirst::Off || !pictureStrokes_.empty())
+        if (screenFirstFlush()) return; // (strokes on the picture: all on the mesh, each its undo step)
     if (asyncStroke_) solverWait(); // (the dabs in flight; then the solver thread is idle)
     doc_.sculptor.microBaseFuse = true; // (big dabs on a micro level's base: these go through together)
     drainStrokeDabs(0.0); // the dabs still waiting belong to this stroke
-    screenFirstEnd();
     doc_.sculptor.microBaseFuse = false;
     if (stampPlaced_ && !strokeFaceGroup_ && doc_.sculptor.strokeActive()) { // Drag / Slide Stamp: the final stamp takes the footprint, once (#174)
         stampPlaced_ = false;

@@ -4,6 +4,8 @@
 
 #include <glm/gtc/type_ptr.hpp>
 
+#include <SDL3/SDL_log.h>
+
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -352,10 +354,94 @@ void main() {
 }
 )";
 
+// One quad per 2 x 2 pixels of what moved, none across a step in depth.
+const char* kTurnedVS = R"(#version 330 core
+uniform sampler2D uDepth, uMoved;
+uniform mat4 uInvProj, uTurn, uToProj;
+uniform vec4 uViewport;
+uniform float uF;
+uniform bool uOrtho;
+uniform vec4 uBox; // x, y, quads across
+flat out ivec2 vPixel;
+out float vMoved;
+out vec3 vNormal, vFirst, vAt;
+ivec2 inside(ivec2 p) { return clamp(p, ivec2(uViewport.xy), ivec2(uViewport.xy + uViewport.zw) - 1); }
+float movedAt(ivec2 p) { return texelFetch(uMoved, inside(p) - ivec2(uViewport.xy), 0).r; }
+vec3 viewPos(ivec2 p) {
+    p = inside(p);
+    vec2 ndc = (vec2(p) + 0.5 - uViewport.xy) / uViewport.zw * 2.0 - 1.0;
+    vec4 q = uInvProj * vec4(ndc, texelFetch(uDepth, p, 0).r * 2.0 - 1.0, 1.0);
+    return q.xyz / q.w;
+}
+vec3 movedPos(ivec2 p) {
+    vec3 P = viewPos(p);
+    float m = movedAt(p);
+    return uOrtho ? P + vec3(0.0, 0.0, m / uF) : P * exp(-m / uF);
+}
+vec3 toEye(vec3 n, vec3 P) { return dot(n, uOrtho ? vec3(0.0, 0.0, -1.0) : P) > 0.0 ? -n : n; }
+void main() {
+    const ivec2 kCorner[6] = ivec2[6](ivec2(0, 0), ivec2(2, 0), ivec2(2, 2), ivec2(0, 0), ivec2(2, 2), ivec2(0, 2));
+    int quad = gl_VertexID / 6;
+    int across = int(uBox.z);
+    ivec2 at = ivec2(uViewport.xy) + ivec2(uBox.xy) + 2 * ivec2(quad % across, quad / across);
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // (outside)
+    vPixel = at;
+    vMoved = 0.0, vNormal = vFirst = vec3(0.0, 0.0, 1.0), vAt = vec3(0.0);
+    float lo = 1.0, any = 0.0;
+    vec2 z = vec2(1e30, -1e30);
+    for (int k = 0; k < 4; ++k) {
+        ivec2 c = inside(at + 2 * ivec2(k & 1, k >> 1));
+        if (texelFetch(uDepth, c, 0).r >= 1.0) return;
+        float d = movedPos(c).z;
+        z = vec2(min(z.x, d), max(z.y, d));
+        any = max(any, abs(movedAt(c)));
+    }
+    if (any < 0.25 || z.y - z.x > (uOrtho ? 1.0 / uF : abs(z.y) / uF) * 24.0) return;
+    ivec2 p = inside(at + kCorner[gl_VertexID % 6]);
+    vec3 P = movedPos(p);
+    vec3 n = cross(movedPos(p + ivec2(2, 0)) - movedPos(p - ivec2(2, 0)), movedPos(p + ivec2(0, 2)) - movedPos(p - ivec2(0, 2)));
+    vec3 f = cross(viewPos(p + ivec2(2, 0)) - viewPos(p - ivec2(2, 0)), viewPos(p + ivec2(0, 2)) - viewPos(p - ivec2(0, 2)));
+    vFirst = normalize(toEye(f, P));
+    vNormal = mat3(uTurn) * normalize(toEye(n, P));
+    vMoved = movedAt(p);
+    vec4 q = uTurn * vec4(P, 1.0);
+    vAt = q.xyz;
+    gl_Position = uToProj * q;
+}
+)";
+const char* kTurnedFS = R"(#version 330 core
+uniform sampler2D uColor, uLitSphereTex;
+uniform mat3 uLightRot;
+uniform vec4 uViewport;
+uniform vec2 uProjScale;
+uniform bool uOrtho;
+flat in ivec2 vPixel;
+in float vMoved;
+in vec3 vNormal, vFirst, vAt;
+out vec4 fragColor;
+vec3 lit(vec3 n, vec3 v) {
+    vec3 bx = normalize(vec3(v.z, 0.0, -v.x));
+    vec3 by = cross(v, bx);
+    vec3 ln = transpose(uLightRot) * n;
+    vec2 uv = vec2(dot(bx, ln), dot(by, ln)) * 0.495 + 0.5;
+    return pow(texture(uLitSphereTex, uv).rgb, vec3(2.2));
+}
+void main() {
+    if (abs(vMoved) < 0.25) discard; // the mesh shows it
+    vec2 ndc = (vec2(vPixel) + 0.5 - uViewport.xy) / uViewport.zw * 2.0 - 1.0;
+    vec3 v0 = uOrtho ? vec3(0.0, 0.0, 1.0) : normalize(vec3(-ndc / uProjScale, 1.0));
+    vec3 v = uOrtho ? vec3(0.0, 0.0, 1.0) : normalize(-vAt), n = normalize(vNormal);
+    if (dot(n, v) <= 0.0) discard; // turned away: nothing is known of its back
+    vec3 ratio = lit(n, v) / max(lit(normalize(vFirst), v0), vec3(1e-3));
+    fragColor = vec4(pow(pow(texelFetch(uColor, vPixel, 0).rgb, vec3(2.2)) * clamp(ratio, 0.0, 8.0), vec3(1.0 / 2.2)), 1.0);
+}
+)";
+
 } // namespace
 
 void ScreenPicture::release() {
-    if (prog_) gl::DeleteProgram(prog_);
+    for (GLuint* p : {&prog_, &turned_})
+        if (*p) gl::DeleteProgram(*p), *p = 0;
     if (vao_) gl::DeleteVertexArrays(1, &vao_);
     if (fbo_) gl::DeleteFramebuffers(1, &fbo_);
     for (GLuint* t : {&color_, &depth_, &moved_})
@@ -368,16 +454,24 @@ void ScreenPicture::release() {
 bool ScreenPicture::hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth) {
     if (failed_ || !drawFbo || !resolveFbo || rect.z <= 0 || rect.w <= 0) return false;
     if (!prog_) {
-        GLuint vs = compile(GL_VERTEX_SHADER, kVS), fs = compile(GL_FRAGMENT_SHADER, kPictureFS);
-        prog_ = gl::CreateProgram();
-        gl::AttachShader(prog_, vs);
-        gl::AttachShader(prog_, fs);
-        gl::LinkProgram(prog_);
-        GLint ok = 0;
-        gl::GetProgramiv(prog_, GL_LINK_STATUS, &ok);
-        gl::DeleteShader(vs);
-        gl::DeleteShader(fs);
-        if (!ok) return failed_ = true, false;
+        const auto link = [](const char* vsText, const char* fsText) {
+            GLuint vs = compile(GL_VERTEX_SHADER, vsText), fs = compile(GL_FRAGMENT_SHADER, fsText);
+            const GLuint p = gl::CreateProgram();
+            gl::AttachShader(p, vs);
+            gl::AttachShader(p, fs);
+            gl::LinkProgram(p);
+            GLint ok = 0;
+            gl::GetProgramiv(p, GL_LINK_STATUS, &ok);
+            gl::DeleteShader(vs);
+            gl::DeleteShader(fs);
+            if (ok) return p;
+            gl::DeleteProgram(p);
+            return GLuint(0);
+        };
+        prog_ = link(kVS, kPictureFS);
+        if (!prog_) return failed_ = true, false;
+        turned_ = link(kTurnedVS, kTurnedFS); // (without it a turned view shows a stroke once the mesh has it)
+        if (!turned_) SDL_Log("picture stroke: no turned view on this graphics driver");
         gl::GenVertexArrays(1, &vao_);
     }
     const auto texture = [](GLuint& t, GLint format, int w, int h, GLenum from, GLenum type) {
@@ -438,22 +532,9 @@ void ScreenPicture::setMoved(const float* moved, int x0, int y0, int x1, int y1,
     else painted_ = {std::min(painted_.x, x0), std::min(painted_.y, y0), std::max(painted_.z, x1), std::max(painted_.w, y1)};
 }
 
-bool ScreenPicture::draw(GLuint target, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot) {
-    if (!fbo_ || !prog_ || !litsphere) return false;
-    gl::Disable(GL_SCISSOR_TEST);
-    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, fbo_);
-    gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, target);
-    gl::BlitFramebuffer(0, 0, w_, h_, 0, 0, w_, h_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-    if (painted_.x >= painted_.z) return true;
-    gl::BindFramebuffer(GL_FRAMEBUFFER, target);
-    gl::Viewport(0, 0, w_, h_);
-    gl::Enable(GL_SCISSOR_TEST);
-    // (3 pixels more: the normals reach that far)
-    const int x0 = std::max(painted_.x - 3, 0), y0 = std::max(painted_.y - 3, 0), x1 = std::min(painted_.z + 3, rect_.z), y1 = std::min(painted_.w + 3, rect_.w);
-    gl::Scissor(rect_.x + x0, rect_.y + y0, x1 - x0, y1 - y0);
-    gl::Disable(GL_DEPTH_TEST);
-    gl::UseProgram(prog_);
-    auto at = [&](const char* name) { return gl::GetUniformLocation(prog_, name); };
+void ScreenPicture::bind(GLuint prog, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot) {
+    gl::UseProgram(prog);
+    auto at = [&](const char* name) { return gl::GetUniformLocation(prog, name); };
     gl::Uniform1i(at("uColor"), 0);
     gl::Uniform1i(at("uDepth"), 1);
     gl::Uniform1i(at("uLitSphereTex"), 2);
@@ -469,11 +550,47 @@ bool ScreenPicture::draw(GLuint target, const glm::mat4& proj, GLuint litsphere,
         gl::ActiveTexture(GL_TEXTURE0 + GLenum(k));
         gl::BindTexture(GL_TEXTURE_2D, textures[k]);
     }
+}
+
+bool ScreenPicture::draw(GLuint target, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot) {
+    if (!fbo_ || !prog_ || !litsphere) return false;
+    gl::Disable(GL_SCISSOR_TEST);
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, fbo_);
+    gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, target);
+    gl::BlitFramebuffer(0, 0, w_, h_, 0, 0, w_, h_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    if (painted_.x >= painted_.z) return true;
+    gl::BindFramebuffer(GL_FRAMEBUFFER, target);
+    gl::Viewport(0, 0, w_, h_);
+    gl::Enable(GL_SCISSOR_TEST);
+    // (3 pixels more: the normals reach that far)
+    const int x0 = std::max(painted_.x - 3, 0), y0 = std::max(painted_.y - 3, 0), x1 = std::min(painted_.z + 3, rect_.z), y1 = std::min(painted_.w + 3, rect_.w);
+    gl::Scissor(rect_.x + x0, rect_.y + y0, x1 - x0, y1 - y0);
+    gl::Disable(GL_DEPTH_TEST);
+    bind(prog_, proj, litsphere, lightRot);
     gl::BindVertexArray(vao_);
     gl::DrawArrays(GL_TRIANGLES, 0, 3);
     gl::BindVertexArray(0);
     gl::UseProgram(0);
     gl::Disable(GL_SCISSOR_TEST);
+    return true;
+}
+
+bool ScreenPicture::drawTurned(const glm::mat4& proj, const glm::mat4& turn, const glm::mat4& toProj, GLuint litsphere, const glm::mat3& lightRot) {
+    if (!fbo_ || !turned_ || !litsphere || painted_.x >= painted_.z || painted_.y >= painted_.w) return false;
+    const int across = (painted_.z - painted_.x + 1) / 2, down = (painted_.w - painted_.y + 1) / 2;
+    gl::Enable(GL_DEPTH_TEST);
+    gl::DepthFunc(GL_LEQUAL);
+    gl::DepthMask(GL_TRUE);
+    gl::Disable(GL_CULL_FACE);
+    gl::Disable(GL_BLEND);
+    bind(turned_, proj, litsphere, lightRot);
+    gl::UniformMatrix4fv(gl::GetUniformLocation(turned_, "uTurn"), 1, GL_FALSE, glm::value_ptr(turn));
+    gl::UniformMatrix4fv(gl::GetUniformLocation(turned_, "uToProj"), 1, GL_FALSE, glm::value_ptr(toProj));
+    gl::Uniform4fv(gl::GetUniformLocation(turned_, "uBox"), 1, glm::value_ptr(glm::vec4(float(painted_.x), float(painted_.y), float(across), 0.0f)));
+    gl::BindVertexArray(vao_);
+    gl::DrawArrays(GL_TRIANGLES, 0, across * down * 6);
+    gl::BindVertexArray(0);
+    gl::UseProgram(0);
     return true;
 }
 

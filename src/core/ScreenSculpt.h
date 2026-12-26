@@ -47,19 +47,25 @@ public:
     // From the view's depth buffer (width x height, bottom row first, 1 = nothing), for a brush of `radius` pixels. False:
     // nothing to paint on.
     bool begin(const View& v, std::span<const float> depth, float radius);
+    // The next stroke, on the picture as `before` has left it (which it may be laying on the mesh meanwhile).
+    void beginOn(const ScreenSculpt& before, float radius);
+    bool shows(float x, float y) const; // the surface, at this pixel
     // Lays one dab: where the pen is, or, off the surface but the brush still over it, at the nearest place it shows. False: nothing there.
     bool dab(const Dab& d);
-    // How far each pixel has moved toward the eye since begin(), in pixels of depth.
-    std::span<const float> moved() const { return moved_; }
+    // How far each pixel has moved toward the eye since begin(), all the strokes since then together, in pixels of depth.
+    std::span<const float> moved() const { return shown_.empty() ? moved_ : shown_; }
     Rect takeChanged(); // the pixels moved since the last call
     float pixelsPerDepth() const { return f_; }
     bool orthographic() const { return ortho_; }
     size_t dabs() const { return dabs_; }
     const std::string& layLog() const { return layLog_; } // what lay() spent its time on
 
-    // The points the stroke moves and by how much; `mesh` is as it was at begin(). What the picture did not show follows its
+    // The points the stroke moves and by how much; `mesh` is as it was at begin(), with the strokes before this one on it. What the picture did not show follows its
     // neighbours along the surface, so nothing tears.
-    void lay(const Mesh& mesh, std::vector<uint32_t>& points, std::vector<glm::vec3>& moves);
+    struct Scratch { // kept between strokes: as large as the mesh
+        std::vector<uint32_t> slot; // per point: its place among a stroke's nodes
+    };
+    void lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>& points, std::vector<glm::vec3>& moves);
     void clear();
 
 private:
@@ -91,19 +97,19 @@ private:
         uint32_t point = 0;
         float way = 0.0f;
     };
-    void follow(const Mesh& mesh, std::vector<Node>& nodes);
+    void follow(const Mesh& mesh, std::vector<uint32_t>& slot, std::vector<Node>& nodes);
     std::shared_ptr<const Sheet> sheetUnder(float x, float y, float r, float at) const;
 
     View v_;
     bool ortho_ = false;
     float f_ = 1.0f, d0_ = 1.0f;
     std::vector<float> z0_, z_, moved_;
+    std::vector<float> before_, shown_; // on another stroke's picture: moved before this one, and in all
     size_t dabs_ = 0;
     std::string layLog_;
     Rect painted_; // all the stroke moved
     Rect changed_;
     Edges edges_;
-    std::vector<uint32_t> slot_; // per point: its place among a stroke's nodes
 };
 
 } // namespace sf

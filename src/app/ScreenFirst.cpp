@@ -5,6 +5,7 @@
 // Clay stroke moves the picture under the pen, and is laid on the mesh once, when the pen lifts, through the stroke's
 // normal undo record. Strokes it doesn't take are drawn as always; the log says why.
 #include "app/App.h"
+#include "app/AsyncStroke.h"
 
 #include "core/Image.h"
 #include "render/GL.h"
@@ -52,13 +53,17 @@ const char* App::screenFirstRefusal() {
 
 void App::screenFirstBegin() {
     screenFirst_ = ScreenFirst::Off;
-    renderer_.dropPicture();
+    picture_.reset();
     if (!screenFirstOn()) return;
+    renderer_.dropPicture();
     if (const char* why = screenFirstRefusal()) {
         SDL_Log("picture stroke: not this one (%s)", why);
         return;
     }
     screenFirst_ = ScreenFirst::Waiting;
+    pictureTool_ = std::make_shared<const PressTool>(toolNow());
+    picture_ = newPictureStroke();
+    picture_->begun = true;
     screenFirstWaits_ = 0;
 }
 
@@ -70,7 +75,7 @@ bool App::screenFirstReady(bool last) {
     const bool fresh = !doc_.mesh.topologyDirty && doc_.mesh.dirtyBegin >= doc_.mesh.dirtyEnd && !perf_.proxyNow;
     if (fresh && renderer_.holdPicture(partCamera(), screenDepth_, v.width, v.height, v.view, v.proj)) {
         const double read = msSince(t0);
-        if (screenSculpt_.begin(v, screenDepth_, radiusPx_ * float(v.height) / std::max(canvasRect().h, 1.0f))) {
+        if (picture_->pic.begin(v, screenDepth_, radiusPx_ * float(v.height) / std::max(canvasRect().h, 1.0f))) {
             screenFirst_ = ScreenFirst::Painting;
             screenFirstCamera_ = partCamera();
             if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 0);
@@ -82,6 +87,7 @@ bool App::screenFirstReady(bool last) {
     SDL_Log("picture stroke: no picture to paint on, the mesh takes this stroke");
     renderer_.dropPicture();
     screenFirst_ = ScreenFirst::Off;
+    picture_.reset();
     return true;
 }
 
@@ -100,19 +106,26 @@ bool App::screenFirstDab(float x, float y, float pressure) {
     d.clay = st.brush == BrushType::Clay;
     d.invert = st.invert;
     // Dabs lie closer here than on the mesh: each does the part of a whole dab that its way is of the usual spacing.
-    if (screenSculpt_.dabs() > 0)
+    if (picture_->pic.dabs() > 0)
         if (const float way = glm::distance(glm::vec2(x, y), lastDabScreen_); way > 0.01f) d.share = std::clamp(way / dabSpacingPx(st.radiusPx, 0.15f), 0.02f, 1.0f);
     lastDabScreen_ = glm::vec2(x, y);
     const Uint64 t0 = SDL_GetTicksNS();
-    const bool hit = screenSculpt_.dab(d);
-    screenFirstDabMs_ += msSince(t0);
+    const bool hit = picture_->pic.dab(d);
+    picture_->dabMs += msSince(t0);
     return hit;
 }
 
 void App::screenFirstShow() {
     if (screenFirst_ != ScreenFirst::Painting) return;
-    const ScreenSculpt::Rect r = screenSculpt_.takeChanged();
-    renderer_.setPictureMoved(screenSculpt_.moved().data(), r.x0, r.y0, r.x1, r.y1, screenSculpt_.pixelsPerDepth(), screenSculpt_.orthographic());
+    if (partCamera().view() != screenFirstCamera_.view() || partCamera().projection() != screenFirstCamera_.projection()) { // (the view moved under the pen: the stroke ends there)
+        const Camera now = camera_;
+        camera_ = screenFirstCamera_;
+        if (screenFirstRelease()) drag_ = Drag::None;
+        camera_ = now;
+        return;
+    }
+    const ScreenSculpt::Rect r = picture_->pic.takeChanged();
+    renderer_.setPictureMoved(picture_->pic.moved().data(), r.x0, r.y0, r.x1, r.y1, picture_->pic.pixelsPerDepth(), picture_->pic.orthographic());
 }
 
 void App::screenFirstShot(const char* prefix, int which) { // 0 before, 1 as the pen left it, 2 the mesh, 3 turned
@@ -134,40 +147,189 @@ void App::screenFirstShot(const char* prefix, int which) { // 0 before, 1 as the
     img.savePng(std::string(prefix) + "-" + std::to_string(n) + kNames[which], error);
 }
 
-void App::screenFirstRelease() {
+std::unique_ptr<App::PictureStroke> App::newPictureStroke() {
+    std::unique_ptr<PictureStroke> p = pictureSpare_ ? std::move(pictureSpare_) : std::make_unique<PictureStroke>();
+    p->label = brushLabel(strokeBrush_);
+    p->begun = p->laid = false;
+    p->dabMs = 0.0, p->lift = 0;
+    return p;
+}
+
+bool App::screenFirstRelease() {
     drainStrokeDabs(0.0);
-    if (screenFirst_ != ScreenFirst::Painting) return;
+    if (screenFirst_ != ScreenFirst::Painting) return false;
     screenFirstShow();
     if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) { // the picture as the pen left it, beside the mesh's next frame
         screenFirstShot(to, 1);
         screenFirstShots_ = 1;
     }
-    screenFirstLift_ = SDL_GetTicksNS();
-    screenFirst_ = ScreenFirst::Laying;
+    picture_->lift = SDL_GetTicksNS();
+    pictureStrokes_.push_back(std::move(picture_));
+    screenFirst_ = ScreenFirst::Off;
+    asyncStroke_ = strokeFinishing_ = true; // (the solver thread writes it onto the mesh, as a predictive stroke's end work: pumpStroke)
+    strokeEndWorkMs_ = 0.0;
+    strokeFinalizeCount_ = 0;
+    return true;
 }
 
-void App::screenFirstLay() {
-    if (screenFirst_ != ScreenFirst::Painting && screenFirst_ != ScreenFirst::Laying) return;
+void App::screenFirstLay(PictureStroke& p) {
     const Uint64 t0 = SDL_GetTicksNS();
     std::vector<uint32_t> points;
     std::vector<glm::vec3> moves;
-    screenSculpt_.lay(doc_.mesh, points, moves);
+    p.pic.lay(doc_.mesh, pictureScratch_, points, moves);
     const double laid = msSince(t0);
     doc_.sculptor.moveVertices(doc_.mesh, doc_.bvh, points, moves);
-    SDL_Log("picture stroke: %zu dabs (%.2f ms each) on %zu points in %.1f ms: laid %.1f (%s), moved with normals and tree %.1f", screenSculpt_.dabs(),
-            screenSculpt_.dabs() ? screenFirstDabMs_ / double(screenSculpt_.dabs()) : 0.0, points.size(), msSince(t0), laid, screenSculpt_.layLog().c_str(), msSince(t0) - laid);
-    screenFirst_ = ScreenFirst::Laid;
+    SDL_Log("picture stroke: %zu dabs (%.2f ms each) on %zu points in %.1f ms: laid %.1f (%s), moved with normals and tree %.1f", p.pic.dabs(),
+            p.pic.dabs() ? p.dabMs / double(p.pic.dabs()) : 0.0, points.size(), msSince(t0), laid, p.pic.layLog().c_str(), msSince(t0) - laid);
+    p.laid = true;
 }
 
-void App::screenFirstEnd() {
-    if (screenFirst_ == ScreenFirst::Off) return;
-    screenFirstLay();
-    if (screenFirstLift_) SDL_Log("picture stroke: on the mesh and with the renderer %.1f ms after the lift", msSince(screenFirstLift_));
-    screenFirstLift_ = 0;
-    screenSculpt_.clear();
-    screenFirstDabMs_ = 0.0;
-    screenFirst_ = ScreenFirst::Off;
+void App::screenFirstStart() {
+    PictureStroke& p = *pictureStrokes_.front();
+    if (!p.begun) p.begun = doc_.sculptor.beginStroke(doc_.mesh, p.label, doc_.activeLayer);
+    if (!solver_) solver_ = std::make_unique<StrokeSolver>(*this);
+    solver_->picture = &p;
+    startStrokeEndWork();
+}
+
+void App::screenFirstPump() {
+    if (solver_ && solver_->busy()) return;
+    if (solver_ && solver_->done) commitSolverBatch();
+    if (pictureStrokes_.front()->laid) screenFirstDone();
+    if (!pictureStrokes_.empty()) screenFirstStart();
+}
+
+void App::screenFirstDone() {
+    const bool waits = firstDabPending_; // (the next stroke's pen, down but not pressing yet)
+    finishStrokeNow();
+    firstDabPending_ = waits;
+    std::unique_ptr<PictureStroke> p = std::move(pictureStrokes_.front());
+    pictureStrokes_.pop_front();
+    SDL_Log("picture stroke: on the mesh and with the renderer %.1f ms after the lift, %zu more waiting", msSince(p->lift), pictureStrokes_.size());
+    p->pic.clear();
+    pictureSpare_ = std::move(p);
+    if (!pictureStrokes_.empty()) {
+        asyncStroke_ = strokeFinishing_ = true;
+        return;
+    }
+    if (picture_) { // the one being painted is next: its undo record from here on, as any stroke's
+        if (!picture_->begun) picture_->begun = doc_.sculptor.beginStroke(doc_.mesh, picture_->label, doc_.activeLayer);
+        return;
+    }
     renderer_.dropPicture();
+    drainNextFrame_ = !drainQueue_.empty(); // what a shortcut asked for meanwhile, in order, next frame
+}
+
+bool App::screenFirstFlush() {
+    if (asyncStroke_ && !pictureStrokes_.empty()) solverWait();
+    if (screenFirst_ != ScreenFirst::Off) screenFirstRelease();
+    if (pictureStrokes_.empty()) return false;
+    while (!pictureStrokes_.empty()) {
+        PictureStroke& p = *pictureStrokes_.front();
+        if (!p.begun) p.begun = doc_.sculptor.beginStroke(doc_.mesh, p.label, doc_.activeLayer);
+        if (!p.laid) screenFirstLay(p);
+        screenFirstDone();
+    }
+    return true;
+}
+
+// The strokes before are still being laid and the solver thread owns the mesh: a plain press on the picture begins the next stroke
+// on it, and a drag that moves the camera moves it at once. Neither looks at the mesh. Any other press waits (App::onMouseDown).
+bool App::screenFirstPress(float x, float y, Uint8 button) {
+    if (pictureStrokes_.empty() || holdingPointer_ || !drainQueue_.empty() || drag_ != Drag::None || picture_) return false;
+    if (previewLod_ >= 0 || uiPrefs_.splitView || flying_ || spaceHeld_ || erasing() || eyedropperArmed_ || penNavButton_) return false;
+    if (!pictureTool_ || !toolNow().same(*pictureTool_)) return false;
+    const SDL_Keymod keys = SDL_Keymod((SDL_GetModState() | keyMods() | inputMods()) & (SDL_KMOD_SHIFT | SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI));
+    const bool alt = (keys & SDL_KMOD_ALT) != 0, plain = keys == SDL_KMOD_NONE;
+    if (!plain && (keys & ~SDL_KMOD_ALT)) return false;
+    if (button == SDL_BUTTON_MIDDLE && alt) return false; // (a click centres the view on the surface)
+    if (button == SDL_BUTTON_RIGHT && viewFigureOn()) return false;
+    const auto down = [&] {
+        cancelCameraMove();
+        mouseX_ = x, mouseY_ = y;
+        dragFromPen_ = lastInputPen_;
+        pointerDragMoved_ = false;
+        centreClick_.pending = zsMenu_.armed = figMenu_.armed = false;
+        rightClick_.down = button == SDL_BUTTON_RIGHT;
+        rightClick_.pending = rightClick_.down && plain && uiPrefs_.rightClickQuickMenu;
+        rightClick_.x = x, rightClick_.y = y;
+        rightClick_.dx = rightClick_.dy = 0.0f;
+    };
+    if (const int move = navMoveForPress(button); move >= 0) {
+        down();
+        drag_ = move == 0 ? Drag::Orbit : move == 1 ? Drag::Pan : Drag::Zoom;
+        rightClick_.pending = false;
+        return true;
+    }
+    if (mayaStyle() && alt) return down(), mayaNavigationDown(button);
+    if (button == SDL_BUTTON_RIGHT || button == SDL_BUTTON_MIDDLE) {
+        down();
+        if (blenderStyle()) return blenderNavigationDown(button);
+        drag_ = button == SDL_BUTTON_MIDDLE || alt ? Drag::Pan : Drag::Orbit;
+        panFromAlt_ = alt;
+        return true;
+    }
+    if (button != SDL_BUTTON_LEFT || (alt && blenderStyle())) return false;
+    if (touchOrbitPress_) {
+        down();
+        drag_ = Drag::Orbit;
+        return true;
+    }
+    if (cornerGizmoMouseDown(x, y)) return true;
+    const Camera& cam = partCamera();
+    if (cam.view() != screenFirstCamera_.view() || cam.projection() != screenFirstCamera_.projection() || !renderer_.pictureStands()) return false;
+    const CanvasRect c = canvasRect();
+    const float scale = c.h > 0.0f ? renderer_.pictureHeight() / c.h : 1.0f;
+    const ScreenSculpt& last = pictureStrokes_.back()->pic;
+    if (!last.shows((x - c.x) * scale, (c.h - (y - c.y)) * scale)) {
+        if (uiPrefs_.airStrokes) return false;
+        down();
+        drag_ = alt ? Drag::Pan : Drag::Orbit; // (dragging on empty space navigates)
+        panFromAlt_ = alt;
+        rollPending_ = false;
+        return true;
+    }
+    constexpr size_t kMost = 12; // (strokes waiting: each keeps its picture)
+    if (pictureStrokes_.size() >= kMost || uiPrefs_.remeshAfterStroke) return false;
+    syncBrushSettings(); // (a brush picked since the last frame: with its own size)
+    // What beginStroke sets for a stroke that can be one of these, without the mesh.
+    strokeBrush_ = activeBrush();
+    strokeSlot_ = heldSlot();
+    strokePaint_ = strokeBrush_ != BrushType::Smooth && (paintMode_ || paintRgb_);
+    strokeColourSmooth_ = false;
+    strokeSculpt_ = !(strokePaint_ && paintMode_);
+    rollStroke_ = alphaOptions_.roll;
+    if (screenFirstRefusal()) return false;
+    down();
+    straight_ = {};
+    strokeAlongNormal_ = strokeAltSmooth_ = precisionActive_ = false;
+    precision_.reset(glm::vec2(x, y));
+    dabAccuracy_ = {};
+    steadyCursor_ = grabScreen_ = glm::vec2(x, y);
+    grabScreenOffset_ = glm::vec2(0.0f);
+    strokeInvert_ = invertToggle_ != alt;
+    {
+        const auto it = brushCurves_.find(pressureCurveKey(strokeBrush_, nullptr));
+        strokeCurve_ = it == brushCurves_.end() ? PressurePoints() : it->second;
+    }
+    discordStrokeAt_ = double(SDL_GetTicksNS()) * 1e-9;
+    haveLastDab_ = false;
+    lastX_ = x, lastY_ = y;
+    strokePath_.reset(x, y);
+    dabQueue_.clear();
+    queuedViews_.clear();
+    pointerLatest_ = glm::vec2(x, y);
+    pointerLatestAt_ = pointerEventSeconds();
+    penPredictor_.reset(pointerLatest_, pointerLatestAt_);
+    lazyMouse_.reset(glm::vec2(x, y));
+    const Uint64 t0 = SDL_GetTicksNS();
+    picture_ = newPictureStroke();
+    picture_->pic.beginOn(last, radiusPx_ * scale);
+    screenFirst_ = ScreenFirst::Painting;
+    drag_ = Drag::Stroke;
+    firstDab(x, y);
+    SDL_Log("picture stroke: the next one, %.1f ms after the last lift, ready in %.1f ms, %zu before it not on the mesh yet", msSince(pictureStrokes_.back()->lift), msSince(t0), pictureStrokes_.size());
+    return true;
 }
 
 } // namespace sf

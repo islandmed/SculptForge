@@ -128,7 +128,7 @@ void App::StrokeSolver::loop() {
             spent += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         }
         app.dabView_ = nullptr;
-        if (finalize) app.screenFirstLay(); // (a stroke on the picture: ScreenFirst.cpp)
+        if (finalize && picture) app.screenFirstLay(*picture), picture = nullptr; // (a stroke on the picture: ScreenFirst.cpp)
         if (!kelvinSteps.empty() || kelvinFar) { // a Kelvinlet stroke's moves (PanelKelvinlet.cpp)
             const auto t0 = std::chrono::steady_clock::now();
             for (const KelvinletStep& step : kelvinSteps)
@@ -464,6 +464,7 @@ void App::commitSolverBatch() {
     if (strokeHitProbe_) strokeHitProbe_->insert(strokeHitProbe_->end(), s.hitProbe.begin(), s.hitProbe.end());
     if (s.prepSeconds > 0.0) prepSeconds_ = prepSeconds_ > 0.0 ? prepSeconds_ * 0.7 + s.prepSeconds * 0.3 : s.prepSeconds;
     if (!s.batch.empty()) {
+        notePressDab();
         lastDabScreen_ = glm::vec2(s.batch.back().x, s.batch.back().y);
         if (s.view.lastHitSeen) noteStrokePoint(s.view.lastHit);
         if (s.dabSeconds > 0.0) dabSeconds_ = dabSeconds_ > 0.0 ? dabSeconds_ * 0.8 + s.dabSeconds * 0.2 : s.dabSeconds;
@@ -519,8 +520,30 @@ std::shared_ptr<const App::QueuedView> App::queuedView(uint64_t number) const {
     return nullptr;
 }
 
+void App::startStrokeEndWork() {
+    StrokeSolver& s = *solver_;
+    s.batch.clear();
+    s.finalize = true;
+    s.catchUp = false;
+    s.view.camera = partCamera();
+    s.view.canvas = canvasRect();
+    s.view.probe = nullptr;
+    s.view.radiusProbe = nullptr;
+    s.view.hitProbe = nullptr;
+    s.view.settings = dabSettings();
+    s.uploadId = doc_.meshKey(doc_.activePart);
+    renderer_.setPersistentUpload(fastUploadOn());
+    renderer_.bindStrokeUpload(s.uploadId, s.upload); // (the slot, found here: the thread doesn't walk the renderer's list)
+    s.prepare = &displayedMesh() == &doc_.mesh;
+    s.start();
+}
+
 void App::pumpStroke() {
     if (!asyncStroke_) return;
+    if (!pictureStrokes_.empty()) {
+        if (screenFirst_ == ScreenFirst::Painting) drainStrokeDabs(kBackgroundBatchSeconds); // (the next stroke, while the last ones are laid)
+        return screenFirstPump();
+    }
     if (kelvinStrokeBrush()) return; // (Kelvinlet strokes hand their moves over in kelvinCatchUp)
     if (!solver_) solver_ = std::make_unique<StrokeSolver>(*this);
     if (solver_->busy()) return;
@@ -528,21 +551,7 @@ void App::pumpStroke() {
     if (dabQueue_.empty() && strokeFinishing_ && !solver_->finalize) {
         // Released: the stroke's end work on the solver thread too (a draft's normals and cavities, the exact
         // culling bounds of what it moved), then the end.
-        StrokeSolver& s = *solver_;
-        s.batch.clear();
-        s.finalize = true;
-        s.catchUp = false;
-        s.view.camera = partCamera();
-        s.view.canvas = canvasRect();
-        s.view.probe = nullptr;
-        s.view.radiusProbe = nullptr;
-        s.view.hitProbe = nullptr;
-        s.view.settings = dabSettings();
-        s.uploadId = doc_.meshKey(doc_.activePart);
-        renderer_.setPersistentUpload(fastUploadOn());
-    renderer_.bindStrokeUpload(s.uploadId, s.upload); // (the slot, found here: the thread doesn't walk the renderer's list)
-        s.prepare = &displayedMesh() == &doc_.mesh;
-        s.start();
+        startStrokeEndWork();
         return;
     }
     if (dabQueue_.empty()) {
@@ -646,7 +655,6 @@ void App::commitLiveMove() {
 }
 
 void App::finishStrokeNow() {
-    screenFirstEnd();
     const auto endStart = std::chrono::steady_clock::now();
     struct EndWork { // (the bench's release_end_ms: this too is the stroke's end work)
         App& app;

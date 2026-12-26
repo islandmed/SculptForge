@@ -364,7 +364,10 @@ public:
     void setPictureMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho) {
         picture_.setMoved(moved, x0, y0, x1, y1, pixelsPerDepth, ortho);
     }
-    void dropPicture() { pictureHeld_ = false; }
+    void dropPicture() { pictureHeld_ = pictureAhead_ = false; }
+    // The mesh does not have all the picture's strokes yet: another view of the scene draws them from the picture.
+    void setPictureAhead(bool ahead) { pictureAhead_ = ahead; }
+    bool pictureStands() const { return pictureHeld_; }
     float pictureHeight() const { return frameViewport_.w; }
     // The last drawView applied the screen stroke.
     bool screenStrokeDrawn() const { return screenStrokeDrawn_; }
@@ -786,7 +789,8 @@ private:
     GhostStroke screenStroke_;
     ScreenStroke screenPass_;
     ScreenPicture picture_;
-    bool pictureWanted_ = false, pictureHeld_ = false;
+    bool pictureWanted_ = false, pictureHeld_ = false, pictureAhead_ = false;
+    glm::mat4 pictureView_{1.0f}, pictureProj_{1.0f}; // the held one's
     glm::ivec3 pictureFrom_{0}; // the last whole view drawn into viewFbo_: width, height, samples (0: none)
     int pictureLitSphere_ = -1;
     glm::mat3 pictureLight_{1.0f};
