@@ -1,0 +1,218 @@
+{
+"generated": "2026-12-26",
+"max_age_days": 30,
+"regions": [
+"North America",
+"Latin America",
+"UK/Ireland",
+"Europe",
+"Middle East/Africa",
+"India",
+"Greater China",
+"Japan",
+"Korea",
+"Southeast Asia",
+"Oceania"
+],
+"sectors": {
+"games": "Games",
+"film-vfx": "Film & VFX",
+"animation": "Animation",
+"collectibles": "Collectibles & toys",
+"3d-printing": "3D printing",
+"jewelry": "Jewelry",
+"medical-dental": "Medical & dental",
+"product-viz": "Product visualization",
+"ar-vr": "AR/VR & 3D tech",
+"advertising": "Advertising & CGI",
+"archviz": "Architectural visualization",
+"outsourcing": "Outsourcing"
+},
+"roles_types": {
+"character": "Character & creature",
+"environment": "Environment",
+"prop": "Props & hard surface",
+"print": "Sculptor, figures & print",
+"cad": "Jewelry & dental CAD",
+"generalist": "3D artist & modeler"
+},
+"studios": 83,
+"roles": [
+{
+"id": "greenhouse:scopely:5517242008",
+"title": "Principal Environment Artist - Unannounced Project",
+"studio": "Scopely",
+"location": "US - United States",
+"regions": [
+"North America"
+],
+"remote": false,
+"posted": "2026-12-23",
+"url": "https://job-boards.greenhouse.io/scopely/jobs/5517242008?gh_jid=5517242008",
+"sector": "games",
+"role": "environment",
+"contract": false,
+"new": true
+},
+{
+"id": "lever-eu:frontier:80a24c6d-7728-4924-a5f9-e38a024bfb2b",
+"title": "Character Artist",
+"studio": "Frontier Developments",
+"location": "Cambridge / Hybrid",
+"regions": [
+"UK/Ireland"
+],
+"remote": false,
+"posted": "2026-12-18",
+"url": "https://jobs.eu.lever.co/frontier/80a24c6d-7728-4924-a5f9-e38a024bfb2b",
+"sector": "games",
+"role": "character",
+"contract": false,
+"new": false
+},
+{
+"id": "ashby:arenanet:d1aafb19-32b1-4529-aeb0-35da042271d2",
+"title": "Junior Character Artist (Contract)",
+"studio": "ArenaNet",
+"location": "Remote",
+"regions": [
+"North America"
+],
+"remote": true,
+"posted": "2026-12-15",
+"url": "https://jobs.ashbyhq.com/arenanet/d1aafb19-32b1-4529-aeb0-35da042271d2",
+"sector": "games",
+"role": "character",
+"contract": true,
+"new": false
+},
+{
+"id": "greenhouse:2k:8226910003",
+"title": "Lead Level Artist",
+"studio": "2K",
+"location": "Montréal, Quebec, Canada",
+"regions": [
+"North America"
+],
+"remote": false,
+"posted": "2026-12-11",
+"url": "https://job-boards.greenhouse.io/2k/jobs/8226910003",
+"sector": "games",
+"role": "environment",
+"contract": false,
+"new": false
+},
+{
+"id": "greenhouse:2k:8226911003",
+"title": "Lead Level Artist",
+"studio": "2K",
+"location": "Novato, California, United States",
+"regions": [
+"North America"
+],
+"remote": false,
+"posted": "2026-12-11",
+"url": "https://job-boards.greenhouse.io/2k/jobs/8226911003",
+"sector": "games",
+"role": "environment",
+"contract": false,
+"new": false
+},
+{
+"id": "greenhouse:2k:8225685003",
+"title": "Senior Environment Artist",
+"studio": "2K",
+"location": "San Mateo, California, United States",
+"regions": [
+"North America"
+],
+"remote": false,
+"posted": "2026-12-10",
+"url": "https://job-boards.greenhouse.io/2k/jobs/8225685003",
+"sector": "games",
+"role": "environment",
+"contract": false,
+"new": false
+},
+{
+"id": "lever-eu:quanticdream:cd146889-1f17-4bfe-b306-f891792af9b2",
+"title": "Artiste 3D – Modélisation organique (Organic 3D Artist) (F/H/NB)",
+"studio": "Quantic Dream",
+"location": "Paris, Ile de France",
+"regions": [
+"Europe"
+],
+"remote": false,
+"posted": "2026-12-09",
+"url": "https://jobs.eu.lever.co/quanticdream/cd146889-1f17-4bfe-b306-f891792af9b2",
+"sector": "games",
+"role": "generalist",
+"contract": true,
+"new": false
+},
+{
+"id": "greenhouse:epicgames:6284369004",
+"title": "Lead Character Artist",
+"studio": "Epic Games",
+"location": "Cary, North Carolina, United States",
+"regions": [
+"North America"
+],
+"remote": false,
+"posted": "2026-12-09",
+"url": "https://epicgames.com/careers/jobs/6284369004?gh_jid=6284369004",
+"sector": "games",
+"role": "character",
+"contract": false,
+"new": false
+},
+{
+"id": "greenhouse:epicgames:6286042004",
+"title": "Lead Character Artist",
+"studio": "Epic Games",
+"location": "Multiple Locations",
+"regions": [
+"North America"
+],
+"remote": false,
+"posted": "2026-12-09",
+"url": "https://epicgames.com/careers/jobs/6286042004?gh_jid=6286042004",
+"sector": "games",
+"role": "character",
+"contract": false,
+"new": false
+},
+{
+"id": "greenhouse:sonyinteractiveentertainmentglobal:6277058004",
+"title": "Senior Technical 3D Designer",
+"studio": "Sony Interactive Entertainment",
+"location": "Malaysia, Petaling Jaya",
+"regions": [
+"Southeast Asia"
+],
+"remote": false,
+"posted": "2026-12-02",
+"url": "https://job-boards.greenhouse.io/sonyinteractiveentertainmentglobal/jobs/6277058004",
+"sector": "games",
+"role": "generalist",
+"contract": false,
+"new": false
+},
+{
+"id": "lever:neowiz:905b13a3-4d12-43ad-833f-3cd641be2968",
+"title": "[NOUGH Studio] P의 거짓 차기작 3D 캐릭터 모델러",
+"studio": "NEOWIZ",
+"location": "",
+"regions": [
+"Korea"
+],
+"remote": false,
+"posted": "2026-11-27",
+"url": "https://jobs.lever.co/neowiz/905b13a3-4d12-43ad-833f-3cd641be2968",
+"sector": "games",
+"role": "character",
+"contract": false,
+"new": false
+}
+]
+}
