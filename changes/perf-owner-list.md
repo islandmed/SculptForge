@@ -1,9 +1,15 @@
 ---
-changed: **Big brushes on very dense meshes**: from about 1 million triangles up, a brush finds the vertices under it
-  faster, for some memory: about 100 MB at 28 million triangles, and where memory is short it does without. The list it
-  uses is prepared in short steps while the app is idle (pen up, nothing running), for the active Part only and never
-  with Dynamic topology on; until it is ready the brush searches as before. The result of a stroke is the same to the
-  last bit either way.
+whats_new: **Very heavy models**: big brushes need less time for each dab. A model of around 28 million triangles can
+  still lag behind the pen, and quick strokes one right after another can get fewer dabs than in 0.16.25.
+tour: none (nothing to switch on, no slide)
+changed: **Big brushes on very dense meshes** need less time for each dab. From
+  about 1 million triangles up, the app prepares a list for the brush search in short steps while it is idle, for the
+  active Part only and never with Dynamic topology on; until it is ready the brush searches as before. The list takes
+  about 175 MB at 28 million triangles, and where memory is short the app does without. The result of each dab is the
+  same either way.
+changed: Still open on very heavy models (around 28 million triangles): the stroke can lag behind the pen, and quick
+  strokes drawn one right after another can get fewer dabs than in 0.16.25. If you see that, draw
+  a little slower: slower strokes get more dabs.
 testers:
   - Any OS, a mesh of several million triangles, a large Standard brush: load, wait about five seconds without
     touching the pen, stroke. The stroke looks the same as in the last release; the fans go quiet again a few

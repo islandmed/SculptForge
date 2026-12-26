@@ -1842,5 +1842,11 @@
  "Solo stays on": "ソロはオンのまま",
  "Big strokes keep their shape": "大きなストロークも形を維持",
  "Strokes stay put": "ストロークの位置がずれない",
- "Layer with Symmetry": "対称を使ったLayer"
+ "Layer with Symmetry": "対称を使ったLayer",
+ "Undo of big strokes is quicker on dense models, and a stroke stays whole when you move a layer's weight right after it": "高密度モデルで大きなストロークの取り消しが速くなり、直後にレイヤーのウェイトを動かしてもストロークは崩れません",
+ "Quicker undo of big strokes, Strokes stay whole, Wacom Intuos Pro on Linux <1>new in {v}</1>": "大きなストロークの取り消しがより速く、ストロークが崩れない、LinuxでのWacom Intuos Pro <1>{v}の新機能</1>",
+ "Quicker undo of big strokes": "大きなストロークの取り消しがより速く",
+ "Strokes stay whole": "ストロークが崩れない",
+ "Wacom Intuos Pro on Linux": "LinuxでのWacom Intuos Pro",
+ "Esc says what it cancelled": "Escが取り消した内容を表示"
 }

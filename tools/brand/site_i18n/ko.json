@@ -1842,5 +1842,11 @@
  "Solo stays on": "솔로가 계속 유지됨",
  "Big strokes keep their shape": "큰 스트로크도 모양 유지",
  "Strokes stay put": "스트로크가 제자리에 유지됨",
- "Layer with Symmetry": "대칭을 쓴 Layer"
+ "Layer with Symmetry": "대칭을 쓴 Layer",
+ "Undo of big strokes is quicker on dense models, and a stroke stays whole when you move a layer's weight right after it": "고밀도 모델에서 큰 스트로크의 실행 취소가 더 빨라지고, 직후에 레이어 가중치를 움직여도 스트로크가 온전히 유지됩니다",
+ "Quicker undo of big strokes, Strokes stay whole, Wacom Intuos Pro on Linux <1>new in {v}</1>": "큰 스트로크 실행 취소가 더 빠르게, 스트로크가 온전히 유지됨, Linux에서의 Wacom Intuos Pro <1>{v} 신규</1>",
+ "Quicker undo of big strokes": "큰 스트로크 실행 취소가 더 빠르게",
+ "Strokes stay whole": "스트로크가 온전히 유지됨",
+ "Wacom Intuos Pro on Linux": "Linux에서의 Wacom Intuos Pro",
+ "Esc says what it cancelled": "Esc가 취소한 내용을 알려 줌"
 }

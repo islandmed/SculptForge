@@ -14,13 +14,9 @@ All notable changes to SculptForge are listed here. The format follows
   chet9999 on Discord.
 
 ### Changed
-- Build checks: a full platform run no longer loses green tests to a slow picture upload, and its longest part is
-  shorter. Nothing changes in the app.
 - Fast Big Brushes is gone. It could change the shape of strokes with a big brush, above all fast ones. If you had it
   on, big brushes on very dense models are slower now.
 - In Polygon mode, turning the gizmo off (Q) stays in the mode; Esc, the button or a brush leaves it.
-- Member sign-in service: the settings file says what the live service runs (yearly members keep the app: on), so the
-  next deploy can't turn it off by accident. Nothing changes in the app.
 - **Membership screen, signed in:** when the regular check of a stored member code gets no answer, the screen now says
   why in one line (no connection, too many tries, the service couldn't answer, or the service didn't accept this
   device with the code) with **Check again** (one try, then a minute's wait). A refusal that stays points to a new
@@ -29,7 +25,6 @@ All notable changes to SculptForge are listed here. The format follows
   wait.
 - **Clay with a big brush on dense models is faster**: it needs less time for every dab.
 - The first brush dab after opening a very dense model starts sooner.
-- Internal: one long built-in UI test of a waiting stroke is now two shorter ones. Nothing changes in use.
 
 ### Fixed
 - Apple silicon and other ARM machines: brushes now round their numbers the way they do on a PC.
@@ -37,7 +32,8 @@ All notable changes to SculptForge are listed here. The format follows
   on one half of the model only. They are gone, and the two halves come out alike. With Dynamic on, with several axes
   at once or with radial symmetry nothing changes yet. Where the two bands meet on the middle line a valley stays, as
   Layer never stacks its height: hardly any with the pen right beside the line; with the pen half a brush radius away,
-  the middle is about half as high as the band.
+  the middle is about half as high as the band. On steep forms such as a nose, the bands can come out up to a fifth
+  lower close beside the middle line, the same on both halves.
 - A stroke no longer gets lost when you switch on Polygon mode, Move, Edges or Quad Remesh Guides while a heavy model
   is still working on the stroke before it.
 - The brush, picking and everything else that looks along a ray could **slip through the surface** between two faces
@@ -54,19 +50,19 @@ All notable changes to SculptForge are listed here. The format follows
 - On heavy models, a stroke still being finished stays where you drew it when you zoom, turn the view or change the
   brush size right after lifting the pen. The next stroke, drawn while the last one finishes, does too, and it keeps
   the brush you drew it with.
-- On a very dense model the view comes back sooner after a stroke, an undo or a mask: the size line in Tool measured
-  the whole model twice after every change, on one processor core. Now it measures it once, on all of them.
+- On a very dense model the view comes back sooner after a stroke or an undo: the size line in Tool measured the whole
+  model twice after every change, on one processor core. Now it measures it once, on all of them.
 - Framing a very dense model (key F) no longer holds the view up: the ball it is fitted to is measured on all
   processor cores.
-- Masking, clearing a mask and undoing one no longer holds the view up on a very dense model: every point of it was
+- **Clearing a mask** and undoing one holds the view up much less on a very dense model: every point of it was
   prepared for the graphics card again, though a mask moves none.
 - On a very dense model the view comes back sooner when a big stroke ends: the last dabs' shading was worked out while
   the view waited, and those points were prepared for the graphics card twice.
 - On a very dense model a stroke begins and ends a little sooner: the Parts panel no longer reads every triangle's
   face group again after a stroke that changed none, and the pen's touch no longer measures the model when there is
   nothing it could be hidden inside.
-- On a very dense model the view comes back sooner after a stroke, an undo or a mask. The symmetry line and its note
-  also follow a change of the mirror axes at once.
+- On a very dense model the view comes back sooner after a stroke or an undo. The symmetry line and its note also
+  follow a change of the mirror axes at once.
 
 ## [0.16.24] - 2026-12-24
 

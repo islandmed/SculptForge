@@ -1,6 +1,10 @@
 ---
+whats_new: **Wacom Intuos Pro on Linux (Wayland)**: a fix for short strokes that went missing. We haven't tried it with a
+  real pen ourselves, so please tell us how it goes.
 tour: none (a fix, no slide)
-fixed: On Linux with Wayland, pens that go on reporting a hover distance while they touch (Wacom Intuos Pro) start every stroke; about half of them were lost (#280, thanks @sashokbg).
+fixed: On Linux with Wayland, strokes could go missing with pens that go on reporting a hover distance while they touch,
+  such as the Wacom Intuos Pro. They should now all start. Checked with simulated pen events; we haven't tried this
+  version with a real pen, so please tell us how it goes (#280, thanks @sashokbg).
 testers: Wacom Intuos Pro on Linux (Wayland): 20 short strokes, lifting between them, all draw. A hard stroke, then a very light one: the light one has no heavy blob at its start. Press harder and lighter within a stroke: the width follows. A Bamboo or another pen, and X11: as before.
 ---
 - Cause: SDL 3.4.18's Wayland code makes a tablet frame's pressure 0 when the frame has a hover distance above 0, and SDL sends only changes: with a pen that keeps reporting a

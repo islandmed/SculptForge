@@ -5,6 +5,25 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.26
+
+```features
+date: unreleased
+tagline: Undo of big strokes is quicker on dense models, and a stroke stays whole when you move a layer's weight right after it
+title: Quicker undo of big strokes
+line: On very dense models, undoing a stroke that moved a large part of the model takes less time. Nothing to switch on.
+action: guide:performance.md#working-with-big-meshes
+title: Strokes stay whole
+line: On dense models, change a layer's weight or a face shape, or press Play on a layer, right after a stroke: the stroke keeps its shape.
+action: guide:layers.md#adjust-and-preview-weights
+title: Wacom Intuos Pro on Linux
+line: With Wayland, short strokes could go missing; they should now all start. We haven't tried it with a real pen: tell us how it goes.
+action: guide:sculpting.md#pen-pressure-and-tablets
+title: Esc says what it cancelled
+line: Press Esc while a stroke is still being finished: the stroke stays, and the status line keeps saying that the queued commands were cancelled.
+action: guide:sculpting.md#strokes
+```
+
 ## Version 0.16.25
 
 ```features

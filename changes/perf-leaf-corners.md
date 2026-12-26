@@ -1,8 +1,8 @@
 ---
-changed: **Big brushes on dense meshes are faster still**: after each dab, the search tree under the brush is brought up to date from each
-  corner once instead of three times a triangle. The list the brush search prepares while the app is idle holds what this needs; the two
-  together take about 175 MB at 28 million triangles (not 100), and where memory is short the app does without. The result of a stroke is
-  the same to the last bit.
+changed: Each dab of a big brush on a dense mesh takes less work: the search tree under the brush is brought up to date
+  from each corner once instead of three times a triangle. The list the brush search prepares while the app is idle holds
+  what this needs; the two together take about 175 MB at 28 million triangles, and where memory is short the app does
+  without. The result of each dab is the same.
 ---
 For reviewers (not copied anywhere). Stacked on perf/owner-list-lone: that one lands first. core/BVH.h: each leaf's distinct corners (owned ones in the
 owner list, borrowed ones beside it), read by refitLeaves. Dropped with the owner list; more borrowed corners than the room set aside: the boxes read the

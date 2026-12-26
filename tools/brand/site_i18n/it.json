@@ -1842,5 +1842,11 @@
  "Solo stays on": "Solo resta attivo",
  "Big strokes keep their shape": "I tratti grandi mantengono la forma",
  "Strokes stay put": "I tratti restano al loro posto",
- "Layer with Symmetry": "Layer con Simmetria"
+ "Layer with Symmetry": "Layer con Simmetria",
+ "Undo of big strokes is quicker on dense models, and a stroke stays whole when you move a layer's weight right after it": "Annullare i tratti grandi è più rapido sui modelli densi, e un tratto resta intero quando sposti il peso di un livello subito dopo",
+ "Quicker undo of big strokes, Strokes stay whole, Wacom Intuos Pro on Linux <1>new in {v}</1>": "Annullamento più rapido dei tratti grandi, I tratti restano interi, Wacom Intuos Pro su Linux <1>novità nella {v}</1>",
+ "Quicker undo of big strokes": "Annullamento più rapido dei tratti grandi",
+ "Strokes stay whole": "I tratti restano interi",
+ "Wacom Intuos Pro on Linux": "Wacom Intuos Pro su Linux",
+ "Esc says what it cancelled": "Esc dice che cosa ha annullato"
 }
