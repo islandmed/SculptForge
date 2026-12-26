@@ -5211,7 +5211,7 @@ void App::drawUi() {
             ImGui::SameLine(0.0f, 12.0f * uiScale_);
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (64.0f * uiScale_ - 2.0f * ImGui::GetTextLineHeightWithSpacing()) * 0.5f);
             ImGui::BeginGroup();
-            ImGui::Text(tr("SculptForge %s"), appVersionLabel().c_str());
+            ImGui::Text("SculptForge %s, test build 2feeff200", appVersionLabel().c_str()); // TEST BUILD ONLY, never on main (this build kind has no commit stamp)
             ImGui::TextUnformatted(tr("Free and open-source digital sculpting."));
             ImGui::EndGroup();
             const float headerEnd = ImGui::GetCursorPosY();

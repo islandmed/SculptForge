@@ -26,7 +26,7 @@ android {
     namespace 'org.sculptforge.app'
     compileSdk Math.max(35, sfTargetSdk)
     defaultConfig {
-        applicationId 'org.sculptforge.app'
+        applicationId 'org.sculptforge.app.test' // TEST BUILD ONLY, never on main: installs beside the store and member app
         minSdk 28 // Android 9: bionic's posix_spawn; every tablet of the floor tier (3-4 years old) is newer
         targetSdk sfTargetSdk
         versionCode sfVersionCode

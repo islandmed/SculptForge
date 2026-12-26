@@ -306,7 +306,9 @@ public final class MemberSignin {
 
     private static String deviceName() {
         String m = Build.MODEL == null ? "" : Build.MODEL.replaceAll("[^\\x20-\\x7e]", "").trim();
-        return m.length() > 40 ? m.substring(0, 40) : m;
+        // TEST BUILD ONLY: the device list tells this app from the normal one on the same tablet (the service takes 40 characters at most)
+        if (m.length() > 35) m = m.substring(0, 35).trim();
+        return m.isEmpty() ? "BETA" : m + " BETA";
     }
 
     // --- the device key (EC P-256, Keystore, signing only) ---
