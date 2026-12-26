@@ -8,7 +8,7 @@ three versions in full, then the older ones in groups. Every detail is in the
 ## Version 0.16.26
 
 ```features
-date: unreleased
+date: 2026-12-26
 tagline: Undo of big strokes is quicker on dense models, and a stroke stays whole when you move a layer's weight right after it
 title: Quicker undo of big strokes
 line: On very dense models, undoing a stroke that moved a large part of the model takes less time. Nothing to switch on.
@@ -23,6 +23,16 @@ title: Esc says what it cancelled
 line: Press Esc while a stroke is still being finished: the stroke stays, and the status line keeps saying that the queued commands were cancelled.
 action: guide:sculpting.md#strokes
 ```
+
+- **Damaged project files**: some that used to close the app now open, and the app tells you when it had to repair
+  one. Spikes from an old stroke stay in the model.
+- **Wacom Intuos Pro on Linux (Wayland)**: a fix for short strokes that went missing. We haven't tried it with a real
+  pen ourselves, so please tell us how it goes.
+- **Strokes stay whole**: on dense models, moving a layer's weight or a face shape, or pressing Play on a layer, right
+  after a stroke no longer disturbs the stroke.
+- **Very heavy models**: big brushes need less time for each dab. A model of around 28 million triangles can still lag
+  behind the pen, and quick strokes one right after another can get fewer dabs than in 0.16.25.
+- **Undo of big strokes** is quicker on very dense models.
 
 ## Version 0.16.25
 

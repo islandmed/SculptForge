@@ -62,7 +62,7 @@
 <h1 id="performance-and-big-meshes">Performance and big meshes</h1>
 <figure class="guide-hero"><img src="images/performance-panel.jpg" alt="Edit &gt; Preferences &gt; Performance after a stroke: antialiasing, Fast Navigation, multithreading, what the stroke cost per dab, and memory" width="535" height="780" decoding="async"></figure>
 <aside class="callout callout-short"><p><strong>In short:</strong></p><ul><li>Built to sculpt tens of millions of polygons, on every core.</li><li>Strokes send the graphics card only what changed; undo stores only touched vertices.</li><li><span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Performance</span></span> holds the settings and your hardware tier.</li></ul></aside>
-<p>SculptForge is built to sculpt tens of millions of polygons. Brushes, normal updates and the picking structure run on every core of your processor, a stroke sends the graphics card only the part of the mesh it changed, and undo stores only the vertices a stroke touched, so it stays quick however big the model is. This chapter explains what to expect, the settings in <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Performance</span></span>, and how to get the most out of a big sculpt.</p>
+<p>SculptForge is built to sculpt tens of millions of polygons. Brushes, normal updates and the picking structure run on every core of your processor, a stroke sends the graphics card only the part of the mesh it changed, and undo stores only the vertices a stroke touched. This chapter explains what to expect, the settings in <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Performance</span></span>, and how to get the most out of a big sculpt.</p>
 <p>What we&#x27;re building next, and how each piece works: <a href="https://sculptforge.app/performance/" rel="noopener">Performance: what we&#x27;re building</a>.</p>
 <h2 id="what-to-expect">What to expect<a class="anchor" href="#what-to-expect" aria-label="Link to this section">#</a></h2>
 <p>On a 2021 laptop (Apple M1 Pro, 10 cores, integrated GPU), with X symmetry on and a medium Size, measured with <code>sculptforge --bench</code> (median of three runs):</p>
@@ -117,7 +117,7 @@
 <strong>Closed meshes draw faster.</strong> Parts of a mesh that face away from you are skipped when the mesh is closed (no holes or hidden parts) and you look at it from outside. A mesh with holes, hidden polygons, or a view from inside it draws everything, which can take about twice as long on huge meshes. <span class="path"><span>Tool</span><i>&#8250;</i><span>Viewport Look</span><i>&#8250;</i><span>Backface culling</span></span> (#68, off by default) skips the back faces of any mesh, open or closed, from any view: an open scan seen from behind then draws almost nothing (8M triangles: 3.1 ms down to 0.7 ms a frame), and you see through its openings. Brushes then work only on the faces drawn.
 </li>
 <li>
-<strong>Undo</strong> keeps only what each stroke changed, so a stroke on a 33 million triangle mesh undoes in a few tens of milliseconds, and the history holds many such strokes within its 1 GB.
+<strong>Undo</strong> keeps only what each stroke changed. Small strokes undo quickly; on a mesh of tens of millions of triangles, undoing a big stroke can take around a second. The history holds many strokes within its 1 GB.
 </li>
 </ul>
 <h2 id="dynamic-topology">Dynamic topology<a class="anchor" href="#dynamic-topology" aria-label="Link to this section">#</a></h2>

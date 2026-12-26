@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.25:</strong> solo stays on while you pick Parts, and strokes keep their shape and place on dense models (<a href="https://sculptforge.app/guide/parts.html#show-hide-and-solo">how it works</a>)
+  <strong>New in 0.16.26:</strong> undo of big strokes is quicker on dense models, and a stroke stays whole when you move a layer&#x27;s weight right after it (<a href="https://sculptforge.app/guide/performance.html#working-with-big-meshes">how it works</a>)
 </p>
 
 <p align="center">

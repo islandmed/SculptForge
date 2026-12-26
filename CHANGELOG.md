@@ -6,6 +6,43 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.26] - 2026-12-26
+
+### Changed
+- **Membership screen, first sign-in:** a device the membership service refuses is now told to sign in again in a
+  minute, and with a new code to sign in right there; the line no longer names Check again or Replace code, which that
+  screen doesn't have. In every language.
+- Each dab of a big brush on a dense mesh takes less work: the search tree under the brush is brought up to date from
+  each corner once instead of three times a triangle. The list the brush search prepares while the app is idle holds
+  what this needs; the two together take about 175 MB at 28 million triangles, and where memory is short the app does
+  without. The result of each dab is the same.
+- **Big brushes on very dense meshes** need less time for each dab. From about 1 million triangles up, the app
+  prepares a list for the brush search in short steps while it is idle, for the active Part only and never with
+  Dynamic topology on; until it is ready the brush searches as before. The list takes about 175 MB at 28 million
+  triangles, and where memory is short the app does without. The result of each dab is the same either way.
+- Still open on very heavy models (around 28 million triangles): the stroke can lag behind the pen, and quick strokes
+  drawn one right after another can get fewer dabs than in 0.16.25. If you see that, draw a little slower: slower
+  strokes get more dabs.
+- The Sculpt Timeline notes a big stroke's points in one pass on all processor cores, instead of two passes on one.
+
+### Fixed
+- Some projects with damaged numbers in them open again instead of showing an empty view or closing the app: what
+  can't be read goes back to the base shape, and a message says so. Keep a copy of the file before you save. Spikes
+  that an earlier stroke left in a model stay.
+- Switching **Backface culling** while the last dabs of a stroke are still being worked out no longer changes those
+  dabs: it counts for the ones after it.
+- On Linux with Wayland, strokes could go missing with pens that go on reporting a hover distance while they touch,
+  such as the Wacom Intuos Pro. They should now all start. Checked with simulated pen events; we haven't tried this
+  version with a real pen, so please tell us how it goes (#280, thanks @sashokbg).
+- With Backface culling on, the pen no longer passes over a face that lies just behind one turned away from you.
+- On models of more than two million points, moving a layer's weight or a face shape, or pressing Play on a layer,
+  right after a stroke no longer disturbs the stroke.
+- On a very dense model, undo and redo of a stroke that moved a large part of it are quicker: the picking tree was
+  brought up to date on one processor core, now on all of them.
+- On a very dense model, undo of a stroke that moved a large part of it is quicker for a second reason: the shading of
+  the hollows was worked out several times over, now once.
+- Esc while a stroke is still being finished keeps saying what it cancelled.
+
 ## [0.16.25] - 2026-12-24
 
 ### Added
