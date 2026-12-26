@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "io/PlyIO.h"
+#include "core/LoadedValues.h"
 
 #include "core/Units.h"
 
@@ -112,7 +113,7 @@ float sigmoid(float x) { return 1.0f / (1.0f + std::exp(-x)); }
 
 } // namespace
 
-bool loadPly(const std::string& path, Mesh& mesh, SplatCloud& splats, PlyContent& content, std::string& error) {
+static bool loadPlyAsStored(const std::string& path, Mesh& mesh, SplatCloud& splats, PlyContent& content, std::string& error) {
     std::ifstream f(std::filesystem::path(std::u8string(path.begin(), path.end())), std::ios::binary);
     if (!f) {
         error = "Cannot open " + path;
@@ -342,6 +343,13 @@ bool loadPly(const std::string& path, Mesh& mesh, SplatCloud& splats, PlyContent
     return true;
 }
 
+bool loadPly(const std::string& path, Mesh& mesh, SplatCloud& splats, PlyContent& content, std::string& error) {
+    if (!loadPlyAsStored(path, mesh, splats, content, error)) return false;
+    repairMesh(mesh);
+    repairSplats(splats);
+    return true;
+}
+
 bool saveSplatPly(const std::string& path, const SplatCloud& input, std::string& error, bool bakePlacement) {
     if (input.empty()) {
         error = "There are no splats to save";
@@ -403,7 +411,7 @@ bool saveSplatPly(const std::string& path, const SplatCloud& input, std::string&
     return true;
 }
 
-bool loadDotSplat(const std::string& path, SplatCloud& splats, std::string& error) {
+static bool loadDotSplatAsStored(const std::string& path, SplatCloud& splats, std::string& error) {
     std::ifstream f(std::filesystem::path(std::u8string(path.begin(), path.end())), std::ios::binary);
     if (!f) {
         error = "Cannot open " + path;
@@ -440,6 +448,12 @@ bool loadDotSplat(const std::string& path, SplatCloud& splats, std::string& erro
     auto stem = std::filesystem::path(std::u8string(path.begin(), path.end())).stem().u8string();
     cloud.name = std::string(stem.begin(), stem.end());
     splats = std::move(cloud);
+    return true;
+}
+
+bool loadDotSplat(const std::string& path, SplatCloud& splats, std::string& error) {
+    if (!loadDotSplatAsStored(path, splats, error)) return false;
+    repairSplats(splats);
     return true;
 }
 

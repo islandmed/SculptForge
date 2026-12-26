@@ -5,6 +5,7 @@
 // Blender add-on (github.com/JoseConseco/GoB: gob_import.py, gob_export.py,
 // paths.py); docs/bridge-format.md describes the layout.
 #include "io/BridgeIO.h"
+#include "core/LoadedValues.h"
 
 #include "io/BridgeProtocol.h"
 
@@ -451,7 +452,7 @@ std::vector<uint8_t> writeBridge(const Mesh& mesh, const std::string& name, cons
     return std::move(w.bytes);
 }
 
-bool loadBridge(const std::string& path, Mesh& out, std::string& error, BridgeInfo* info) {
+static bool loadBridgeAsStored(const std::string& path, Mesh& out, std::string& error, BridgeInfo* info) {
     std::ifstream f(utf8Path(path), std::ios::binary);
     if (!f) {
         error = "Cannot open " + path;
@@ -464,6 +465,12 @@ bool loadBridge(const std::string& path, Mesh& out, std::string& error, BridgeIn
         return false;
     }
     error = err; // warnings, if any
+    return true;
+}
+
+bool loadBridge(const std::string& path, Mesh& out, std::string& error, BridgeInfo* info) {
+    if (!loadBridgeAsStored(path, out, error, info)) return false;
+    repairMesh(out);
     return true;
 }
 
@@ -810,7 +817,7 @@ std::vector<std::string> bridgeFolderFiles(const std::string& path) {
     return out;
 }
 
-bool loadBridgeFolder(const std::string& path, std::vector<MeshObject>& out, std::string& error) {
+static bool loadBridgeFolderAsStored(const std::string& path, std::vector<MeshObject>& out, std::string& error) {
     const std::vector<std::string> files = bridgeFolderFiles(path);
     if (files.empty()) {
         error = "No Bridge files found in " + path;
@@ -838,6 +845,12 @@ bool loadBridgeFolder(const std::string& path, std::vector<MeshObject>& out, std
         error = "The Bridge files in " + path + " have no polygons";
         return false;
     }
+    return true;
+}
+
+bool loadBridgeFolder(const std::string& path, std::vector<MeshObject>& out, std::string& error) {
+    if (!loadBridgeFolderAsStored(path, out, error)) return false;
+    for (MeshObject& o : out) repairMesh(o.mesh);
     return true;
 }
 

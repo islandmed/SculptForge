@@ -347,6 +347,8 @@ constexpr Entry kRussian[] = {
     {"Customize: Ctrl+Alt+drag to move or remove items", "Настройка: Ctrl+Alt+перетаскивание для перемещения или удаления элементов"},
     {"Customize off", "Настройка выкл."},
     {"Standard layout and shortcuts restored", "Стандартная раскладка и горячие клавиши восстановлены"},
+    {"Parts of this file were damaged and were repaired: some points may be back on the base shape. Keep a copy of the file before you save.",
+     "Части этого файла были повреждены и восстановлены: некоторые точки могли вернуться к базовой форме. Перед сохранением сделайте копию файла."},
     {"Saved layout restored", "Сохраненная раскладка восстановлена"},
     {"No saved layout yet - Save Layout first", "Сохраненной раскладки пока нет - сначала сохраните раскладку"},
     {"Layout saved", "Раскладка сохранена"},
