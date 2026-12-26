@@ -1,12 +1,13 @@
 {
-  "version": "0.16.25",
+  "version": "0.16.26",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Solo stays on while you pick Parts, and strokes keep their shape and place on dense models",
-    "The Part you pick becomes the solo one, Exit Solo at the top brings the rest back",
-    "Dense models: very big brushes keep their shape over an edge or a second time over the same spot",
-    "Dense models: turn the view right after you lift the pen and the stroke stays where you drew it"
+    "Undo of big strokes is quicker on dense models, and a stroke stays whole when you move a layer's weight right after it",
+    "Dense models: change a layer's weight or a face shape, or press Play on a layer, right after a stroke, and the stroke keeps its shape",
+    "Linux with Wayland: a fix for Wacom Intuos Pro strokes that went missing, not yet tried by us with a real pen (thanks @sashokbg)",
+    "Some damaged projects open again, with a message that parts were repaired",
+    "Still open: a very heavy model, around 28 million triangles, can lag behind the pen, and quick strokes one right after another can get fewer dabs there than in 0.16.25"
   ],
   "support": {
     "founding": {
