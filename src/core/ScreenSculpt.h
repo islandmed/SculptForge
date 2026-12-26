@@ -60,6 +60,8 @@ public:
     Rect takeChanged(); // the pixels moved since the last call
     float pixelsPerDepth() const { return f_; }
     bool orthographic() const { return ortho_; }
+    float height() const { return float(v_.height); } // pixels
+    size_t pixels() const { return z_.size(); }
     size_t dabs() const { return dabs_; }
     size_t beyond() const { return beyond_; } // lay(): points it had to hold back to what the picture moved; must be 0
     const std::string& layLog() const { return layLog_; } // what lay() spent its time on
@@ -112,6 +114,7 @@ private:
     std::vector<float> kept_;
     std::vector<float> before_, shown_; // on another stroke's picture: moved before this one, and in all
     size_t dabs_ = 0, beyond_ = 0;
+    float widest_ = 0.0f; // the largest radius of this stroke's dabs, in pixels
     std::string layLog_;
     Rect painted_; // all the stroke moved
     Rect changed_;

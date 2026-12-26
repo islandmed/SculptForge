@@ -238,3 +238,31 @@ TEST(screen_sculpt_strokes_in_a_row_never_fling_a_point) {
         CHECK(std::memcmp(m.positions.data(), before[k].data(), before[k].size() * sizeof(glm::vec3)) == 0);
     }
 }
+
+// A stroke that runs along the border of the view: what lies beyond it stays, so the stroke must fade out before it, not end in a cliff.
+TEST(screen_sculpt_fades_out_at_the_border_of_the_view) {
+    Scene s(0.0f, false, 800);
+    Mesh& m = s.mesh;
+    const std::vector<glm::vec3> was = m.positions;
+    ScreenSculpt pic;
+    const float r = kRadius * s.pixelsPerUnit();
+    CHECK(pic.begin(s.v, s.depth, r));
+    bool any = false;
+    for (float t = 0.3f; t <= 0.7f; t += 0.01f) {
+        ScreenSculpt::Dab d;
+        d.x = t * float(kSize), d.y = 0.3f * r, d.radius = r, d.strength = 1.0f, d.share = 0.3f;
+        any = pic.dab(d) || any;
+    }
+    CHECK(any);
+    std::vector<uint32_t> points;
+    std::vector<glm::vec3> moves;
+    ScreenSculpt::Scratch scratch;
+    pic.lay(m, scratch, points, moves);
+    std::vector<float> way(m.positions.size(), 0.0f);
+    float most = 0.0f, step = 0.0f;
+    for (size_t k = 0; k < points.size(); ++k) way[points[k]] = glm::length(moves[k]), most = std::max(most, way[points[k]]);
+    for (const glm::uvec3& t : m.triangles)
+        for (int k = 0; k < 3; ++k) step = std::max(step, std::abs(way[t[k]] - way[t[(k + 1) % 3]]));
+    std::printf("  %.4f radii high, the longest step between neighbours %.4f\n", double(most / kRadius), double(step / kRadius));
+    CHECK(step < 0.05f * kRadius);
+}

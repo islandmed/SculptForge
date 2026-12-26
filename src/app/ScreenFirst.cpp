@@ -1,19 +1,23 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Strokes on the picture (core/ScreenSculpt.h), test only: SF_SCREEN_FIRST=1, off otherwise. On a heavy mesh a Standard or
-// Clay stroke moves the picture under the pen, and is laid on the mesh once, when the pen lifts, through the stroke's
-// normal undo record. Strokes it doesn't take are drawn as always; the log says why.
+// Strokes on the picture (core/ScreenSculpt.h). On a heavy mesh a stroke moves the picture under the pen, and is laid on the mesh once, when
+// the pen lifts, through the stroke's normal undo record. Strokes it doesn't take are drawn as always; the log and the button on the view say why.
 #include "app/App.h"
 #include "app/AsyncStroke.h"
+#include "app/I18n.h"
+#include "app/Theme.h"
+#include "app/Ui.h"
 
 #include "core/Image.h"
 #include "render/GL.h"
 
 #include <SDL3/SDL.h>
+#include <imgui.h>
 
 #include <algorithm>
 #include <cstdlib>
+#include <string>
 
 namespace sf {
 
@@ -23,32 +27,98 @@ double msSince(Uint64 t0) { return double(SDL_GetTicksNS() - t0) * 1e-6; }
 
 } // namespace
 
-bool App::screenFirstOn() {
-    static const bool on = [] {
-        const char* v = std::getenv("SF_SCREEN_FIRST");
-        return v && *v == '1';
-    }();
-    return on;
-}
+// Clay on the picture leaves another height drawn slowly than drawn fast on a finely folded model: until that is cured Clay strokes are the
+// mesh's (SF_PICTURE_CLAY=1: tests).
+constexpr bool kClayOnPicture = false;
 
-const char* App::screenFirstRefusal() {
-    static const size_t least = [] { // (SF_SCREEN_FIRST_VERTICES: tests with a small mesh)
+// Points from which strokes are worked out on the picture.
+size_t heavyFrom() {
+    static const size_t least = [] { // (SF_SCREEN_FIRST_VERTICES: tests with a smaller mesh)
         const char* v = std::getenv("SF_SCREEN_FIRST_VERTICES");
         return v && *v ? size_t(std::max(1LL, std::atoll(v))) : size_t(2'000'000);
     }();
+    return least;
+}
+
+bool App::screenFirstOn() const {
+#if defined(SF_IOS) || defined(__ANDROID__)
+    return false;
+#else
+    static const int env = [] { // (SF_SCREEN_FIRST: 1 and 0 for tests, else the preference)
+        const char* v = std::getenv("SF_SCREEN_FIRST");
+        return v && (*v == '0' || *v == '1') ? *v - '0' : -1;
+    }();
+    return env >= 0 ? env == 1 : uiPrefs_.pictureStrokes;
+#endif
+}
+
+void App::setPictureStrokes(bool on) {
+    screenFirstRestOver();
+    uiPrefs_.pictureStrokes = on;
+    uiPrefs_.pictureCrashed = false;
+    pictureWhy_.clear();
+    status_ = on ? "New strokes on" : "New strokes off: strokes work as before";
+}
+
+const char* App::screenFirstRefusal() {
+    static const bool clay = [] {
+        const char* v = std::getenv("SF_PICTURE_CLAY");
+        return v && *v ? *v == '1' : kClayOnPicture;
+    }();
+    // A graphics card in software draws a frame slower than the brush works.
+    static const bool software = [] {
+        const char* forced = std::getenv("SF_SCREEN_FIRST");
+        if (forced && *forced == '1') return false;
+        const char* r = reinterpret_cast<const char*>(gl::GetString(GL_RENDERER));
+        const std::string name = r ? r : "";
+        for (const char* s : {"llvmpipe", "softpipe", "SwiftShader", "GDI Generic", "Microsoft Basic Render", "Software", "WARP"})
+            if (name.find(s) != std::string::npos) return true;
+        return name.empty();
+    }();
     const Mesh& mesh = doc_.mesh;
-    if (!strokeSculpt_ || strokePaint_ || strokeMask_ || strokeFaceGroup_) return "it paints or masks";
-    if (strokeRecipe() || (strokeBrush_ != BrushType::Standard && strokeBrush_ != BrushType::Clay)) return "the brush";
-    if (strokeType_ != StrokeType::Dots && strokeType_ != StrokeType::LazyMouse) return "the stroke type";
+    if (mesh.vertexCount() < heavyFrom()) return "a light model";
+    if (software || renderer_.pictureFailed()) return "this graphics card";
+    if (!strokeSculpt_ || strokePaint_ || strokeMask_ || strokeFaceGroup_) return "painting and masking";
+    if (strokeRecipe() || !(strokeBrush_ == BrushType::Standard || (clay && strokeBrush_ == BrushType::Clay))) return "this brush";
+    if (strokeType_ != StrokeType::Dots && strokeType_ != StrokeType::LazyMouse) return "this stroke type";
     if (!doc_.brushAlpha.empty() || (alphaPool_ && !alphaPool_->empty()) || rollStroke_ || doc_.stencil.active()) return "an alpha or a stencil";
     if (!accumulate_ || autoMask_.any() || uiPrefs_.connectedOnly || uiPrefs_.viewFalloff || uiPrefs_.contactFacing || uiPrefs_.visibleOnly) return "a brush option";
     if (Sculptor::copies(symmetry_).size() != 1) return "symmetry";
-    if (mesh.vertexCount() < least) return "the mesh is light";
-    if (mesh.micro || mesh.multires || mesh.hasMask() || mesh.hasHidden() || !mesh.layers.empty() || doc_.sculptor.dyntopo.enabled) return "levels, layers, a mask, hidden faces or Dynamic";
+    if (!mesh.layers.empty()) return "layers";
+    if (mesh.hasMask()) return "a mask";
+    if (mesh.micro || mesh.multires || mesh.hasHidden() || doc_.sculptor.dyntopo.enabled) return "levels, hidden faces or Dynamic";
     if (doc_.sculptor.partBlend || doc_.partCount() != 1) return "more than one Part";
-    if (doc_.activePartInfo().transform != glm::mat4(1.0f) || &displayedMesh() != &doc_.mesh) return "the Part is placed or previewed";
-    if (uiPrefs_.splitView || uiPrefs_.viewResolution != 100 || renderSettings_.litsphere < 0 || renderSettings_.pbr() || renderSettings_.unlit) return "the view";
+    if (doc_.activePartInfo().transform != glm::mat4(1.0f) || &displayedMesh() != &doc_.mesh) return "a Part that was moved";
+    if (uiPrefs_.splitView || uiPrefs_.viewResolution != 100 || renderSettings_.litsphere < 0 || renderSettings_.pbr() || renderSettings_.unlit) return "this view or material";
     return nullptr;
+}
+
+// On the view while a heavy model is open: the new strokes by name, on or off, a click turns them; and why a stroke went the way it did before.
+void App::drawPictureStrokesChip() {
+#if !defined(SF_IOS) && !defined(__ANDROID__)
+    if (cleanView_ || moreSpace2027() || phoneSizedWindow() || doc_.mesh.vertexCount() < heavyFrom()) return;
+    const CanvasRect c = wholeCanvasRect();
+    const float s = uiScale_;
+    ImGui::SetNextWindowPos(ImVec2(c.x + 12.0f * s, c.y + c.h - 12.0f * s), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+    ImGui::SetNextWindowBgAlpha(0.85f);
+    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                                        ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing;
+    if (ImGui::Begin("##picture_strokes", nullptr, kFlags)) {
+        const bool on = screenFirstOn();
+        if (ImGui::Button((std::string(on ? tr("New strokes: on") : tr("New strokes: off")) + "##picture_strokes_button").c_str())) setPictureStrokes(!on);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", on ? tr("Click to sculpt the way it was before") : tr("Click to turn the new strokes on"));
+        std::string note;
+        if (on && !pictureWhy_.empty()) note = std::string(tr("The last stroke worked as before:")) + " " + tr(pictureWhy_.c_str());
+        else if (!on && uiPrefs_.pictureCrashed) note = tr("Off since the last session ended without closing");
+        if (!note.empty()) {
+            ImGui::SameLine();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(note.c_str());
+        }
+    }
+    ImGui::End();
+#endif
 }
 
 void App::screenFirstBegin() {
@@ -58,8 +128,15 @@ void App::screenFirstBegin() {
     screenFirstRestOver();
     renderer_.dropPicture();
     if (const char* why = screenFirstRefusal()) {
+        pictureWhy_ = doc_.mesh.vertexCount() < heavyFrom() ? "" : why;
         SDL_Log("picture stroke: not this one (%s)", why);
         return;
+    }
+    pictureWhy_.clear();
+    if (!uiPrefs_.pictureTrial) { // on disk before the first one: a crash must find it there
+        uiPrefs_.pictureTrial = true;
+        std::string err;
+        if (!uiConfigPath().empty()) saveUiPrefs(err);
     }
     screenFirst_ = ScreenFirst::Waiting;
     pictureTool_ = std::make_shared<const PressTool>(toolNow());
@@ -84,11 +161,13 @@ bool App::screenFirstReady(bool last) {
             return true;
         }
     }
-    if (!last && ++screenFirstWaits_ < 5) return false;
+    if (!last && !renderer_.pictureFailed() && ++screenFirstWaits_ < 5) return false;
     SDL_Log("picture stroke: no picture to paint on, the mesh takes this stroke");
     renderer_.dropPicture();
     screenFirst_ = ScreenFirst::Off;
     picture_.reset();
+    if (renderer_.pictureFailed()) pictureWhy_ = "this graphics card";
+    asyncStroke_ = asyncStrokeAllowed(); // (on the solver thread, as beginStroke would have had it: no recipe and no alpha here)
     return true;
 }
 
@@ -97,7 +176,7 @@ bool App::screenFirstDab(float x, float y, float pressure) {
     if (pressure < 0.0f) pressure = strokePressure();
     pressure = st.pressureCurve.apply(pressure);
     const CanvasRect c = canvasRect();
-    const float scale = c.h > 0.0f ? renderer_.pictureHeight() / c.h : 1.0f; // (the window's points to pixels)
+    const float scale = c.h > 0.0f ? picture_->pic.height() / c.h : 1.0f; // (the window's points to pixels)
     ScreenSculpt::Dab d;
     d.x = (x - c.x) * scale;
     d.y = (c.h - (y - c.y)) * scale;
@@ -121,9 +200,10 @@ bool App::screenFirstDab(float x, float y, float pressure) {
 float App::screenFirstSpacing(float x, float y, float usual) {
     const Uint64 now = pointerEventNs_ ? pointerEventNs_ : SDL_GetTicksNS();
     const float way = glm::distance(glm::vec2(x, y), glm::vec2(lastX_, lastY_));
-    if (picture_->pic.dabs() <= 1 || pictureSampleNs_ == 0) pictureSpeed_ = 0.0f, pictureSampleNs_ = now;
+    if (picture_->pic.dabs() <= 1 || pictureSampleNs_ == 0) pictureSpeed_ = pictureWay_ = 0.0f, pictureSampleNs_ = now;
+    pictureWay_ += way; // (samples of one instant count together)
     if (now > pictureSampleNs_) {
-        const float ms = float(double(now - pictureSampleNs_) * 1e-6), speed = way / std::max(ms, 0.5f);
+        const float ms = float(double(now - pictureSampleNs_) * 1e-6), speed = std::exchange(pictureWay_, 0.0f) / std::max(ms, 0.5f);
         pictureSpeed_ += (speed - pictureSpeed_) * std::min(ms / 16.0f, 1.0f); // (over about a frame's time: single samples jump)
         pictureSampleNs_ = now;
     }
@@ -310,9 +390,9 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     const Camera& cam = partCamera();
     if (cam.view() != screenFirstCamera_.view() || cam.projection() != screenFirstCamera_.projection() || !renderer_.pictureStands()) return false;
     const CanvasRect c = canvasRect();
-    const float scale = c.h > 0.0f ? renderer_.pictureHeight() / c.h : 1.0f;
     const PictureStroke& before = rest ? *pictureRest_ : *pictureStrokes_.back();
     const ScreenSculpt& last = before.pic;
+    const float scale = c.h > 0.0f ? last.height() / c.h : 1.0f;
     if (!last.shows((x - c.x) * scale, (c.h - (y - c.y)) * scale)) {
         if (uiPrefs_.airStrokes || rest) return false;
         down();
@@ -321,8 +401,9 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
         rollPending_ = false;
         return true;
     }
-    constexpr size_t kMost = 12; // (strokes waiting: each keeps its picture)
-    if (pictureStrokes_.size() >= kMost || uiPrefs_.remeshAfterStroke) return false;
+    // Strokes waiting: each keeps its picture, up to six values a pixel; no more than half a gigabyte of them.
+    const size_t most = std::clamp<size_t>((size_t(512) << 20) / std::max<size_t>(last.pixels() * 24, 1), 2, 12);
+    if (pictureStrokes_.size() >= most || uiPrefs_.remeshAfterStroke) return false;
     syncBrushSettings(); // (a brush picked since the last frame: with its own size)
     // What beginStroke sets for a stroke that can be one of these, without the mesh.
     strokeBrush_ = activeBrush();

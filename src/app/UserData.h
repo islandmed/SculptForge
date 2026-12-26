@@ -43,7 +43,7 @@ inline std::string userDataDir() {
         return std::string(s.begin(), s.end());
     }
     std::string dir;
-    if (char* pref = SDL_GetPrefPath("SculptForge", "SculptForge")) {
+    if (char* pref = SDL_GetPrefPath("SculptForge", SF_DATA_APP)) {
         dir = pref;
         SDL_free(pref);
     }

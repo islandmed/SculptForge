@@ -8,6 +8,10 @@
 // here; nothing else reads APPDATA, HOME or XDG_* for user data.
 #pragma once
 
+#ifndef SF_DATA_APP
+#define SF_DATA_APP "SculptForge" // the folder of the per-user data; a beta has its own (CMakeLists.txt)
+#endif
+
 #include <string>
 
 namespace sf {

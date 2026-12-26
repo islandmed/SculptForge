@@ -4356,7 +4356,7 @@ bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int&
     if (pictureFrom_.z == 0 || !viewFbo_ || pictureFrom_ != glm::ivec3(viewW_, viewH_, viewSamples_) || camera.view() != frameView_ ||
         camera.projection() != frameProj_ || pictureLitSphere_ < 0)
         return false;
-    const glm::ivec4 rect(frameViewport_);
+    const glm::ivec4 rect = pictureRect_;
     if (!picture_.hold(viewFbo_, viewResolveFbo_, viewW_, viewH_, rect, depth)) return false;
     w = rect.z, h = rect.w, view = pictureView_ = frameView_, proj = pictureProj_ = frameProj_;
     return pictureHeld_ = true;
@@ -4496,6 +4496,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     if (pictureWanted_ && !pane && !settings.pbr() && !settings.unlit) {
         pictureFrom_ = glm::ivec3(width, height, viewSamples_);
         pictureLitSphere_ = activeLitSphere;
+        pictureRect_ = glm::ivec4(frameViewport_);
         pictureLight_ = lightRotation(settings.lightYaw, settings.lightPitch);
     }
     if (screen)

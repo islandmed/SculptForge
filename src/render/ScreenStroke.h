@@ -48,6 +48,7 @@ private:
 class ScreenPicture {
 public:
     void release();
+    bool failed() const { return failed_; }
     // Keeps the view of `drawFbo` (its depth) and `resolveFbo` (its colour), and reads the depths of `rect` (x, y, w, h).
     bool hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth);
     // `moved`: rect.w x rect.h values, bottom row first; only x0..x1, y0..y1 changed since the last call.

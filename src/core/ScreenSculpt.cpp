@@ -50,6 +50,7 @@ void ScreenSculpt::Rect::add(const Rect& o) {
 
 void ScreenSculpt::clear() {
     dabs_ = 0;
+    widest_ = 0.0f;
     changed_ = painted_ = {};
     before_.clear(), shown_.clear(), kept_.clear();
 }
@@ -116,6 +117,12 @@ void ScreenSculpt::findEdges(float radius, bool clay) {
                     const float above = z0_[size_t(std::min(y + 1, h - 1)) * size_t(w) + size_t(x)];
                     step = std::max({step, std::abs(c - right), std::abs(c - above)});
                 }
+            // The picture's border is an edge: what lies beyond it stays where it is, so the stroke fades out before it.
+            bool border = false;
+            for (int y = y0; y < std::min(y0 + kCell, h) && !border; ++y)
+                for (int x = x0; x < std::min(x0 + kCell, w) && !border; ++x)
+                    border = (x == 0 || y == 0 || x == w - 1 || y == h - 1) && z0_[size_t(y) * size_t(w) + size_t(x)] > kBackground;
+            if (border) step = std::max(step, edge);
             far[k] = step <= fold ? inf : (1.0f - ease(step, fold, edge)) * radius;
         }
     }, 256);
@@ -317,6 +324,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
     changed_.add(box);
     painted_.add(box);
     ++dabs_;
+    widest_ = std::max(widest_, r);
     return true;
 }
 

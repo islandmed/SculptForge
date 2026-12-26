@@ -6,6 +6,10 @@ endif()
 # "beta.1" while this is a beta of that version (title bar and About: "0.11.0 Beta 1"), "" for a stable release.
 # scripts/release.sh sets it; release.yml checks the tag against both (v0.11.0-beta.1).
 set(SCULPTFORGE_PRERELEASE "")
+# A beta keeps its own settings, autosaves and log beside the stable app's (app/UserData.h, core/DataDir.cpp).
+if(SCULPTFORGE_PRERELEASE)
+  add_compile_definitions(SF_DATA_APP="SculptForge Beta")
+endif()
 include(GNUInstallDirs)
 
 set(CMAKE_CXX_STANDARD 20)

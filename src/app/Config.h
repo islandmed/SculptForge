@@ -269,6 +269,10 @@ struct UiPrefs {
     bool multithreading = true; // brushes, normals and BVH updates on every core (off: one thread)
     // Sculpt strokes solved on their own thread with a GPU preview of the dabs still to come, the cursor and the
     // stroke's head predicted a frame ahead (app/AsyncStroke.cpp). Off: the dabs are placed in the frame loop.
+    // Standard strokes on models of 2 million points or more are worked out on the picture and laid on the mesh right after (app/ScreenFirst.cpp).
+    bool pictureStrokes = true;
+    bool pictureTrial = false;   // used in a session that has not closed yet: a start after a crash turns them off
+    bool pictureCrashed = false; // ... and has done so
     bool predictiveStrokes = false; // experimental: not yet bit-identical to the serial path in every run
     // Draft strokes (with predictive strokes): dabs move the vertices only; the normals, cavities and culling
     // bounds of what they touched are worked out once, when the pen lifts (Sculptor::draftStrokes). Off by

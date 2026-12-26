@@ -136,12 +136,12 @@ std::string perUserDataDir() {
     // Matches SDL_GetPrefPath("SculptForge", "SculptForge"), which the app has always used for its settings.
 #if defined(_WIN32)
     const std::string base = env("APPDATA");
-    return base.empty() ? "" : base + "\\SculptForge\\SculptForge";
+    return base.empty() ? "" : base + "\\SculptForge\\" SF_DATA_APP;
 #elif defined(__APPLE__)
-    return env("HOME") + "/Library/Application Support/SculptForge/SculptForge";
+    return env("HOME") + "/Library/Application Support/SculptForge/" SF_DATA_APP;
 #else
     const std::string xdg = env("XDG_DATA_HOME");
-    return (xdg.empty() ? env("HOME") + "/.local/share" : xdg) + "/SculptForge/SculptForge";
+    return (xdg.empty() ? env("HOME") + "/.local/share" : xdg) + "/SculptForge/" SF_DATA_APP;
 #endif
 }
 

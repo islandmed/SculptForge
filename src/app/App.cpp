@@ -1339,7 +1339,7 @@ int App::run() {
     // as each pointer sample arrives, as before 0.9.6 (for comparison).
     const char* immediateEnv = std::getenv("SF_STROKE_IMMEDIATE");
     interactiveStrokes_ = !(immediateEnv && *immediateEnv && *immediateEnv != '0');
-    if (screenFirstOn()) symmetry_.x = symmetry_.y = symmetry_.z = symmetry_.radialEnabled = false; // (such a stroke takes no mirror: X turns it back on)
+    if (const char* test = std::getenv("SF_SCREEN_FIRST"); test && *test == '1') symmetry_.x = symmetry_.y = symmetry_.z = symmetry_.radialEnabled = false; // (such a stroke takes no mirror: X turns it back on)
     // SF_CONTINUOUS_REDRAW=1 draws every frame as before 0.9.5 (for comparison, or a driver that misbehaves).
     const char* continuousEnv = std::getenv("SF_CONTINUOUS_REDRAW");
     const bool continuous = continuousEnv && *continuousEnv && *continuousEnv != '0';
@@ -4048,7 +4048,9 @@ void App::notePressDab() {
 
 void App::drainStrokeDabs(double budgetSeconds) {
     if (dabQueue_.empty()) return;
+    const bool waited = screenFirst_ == ScreenFirst::Waiting;
     if (!screenFirstReady(budgetSeconds <= 0.0)) return;
+    if (waited && asyncStroke_) return; // (no picture to be had: the solver thread places them, as any stroke's)
     if (screenFirst_ == ScreenFirst::Painting) { // (nothing below: the solver thread may own the mesh)
         while (!dabQueue_.empty()) dabAt(dabQueue_.pop());
         notePressDab();
@@ -5143,6 +5145,7 @@ void App::drawUi() {
     if (viewFigureOn() && !cleanView_ && !moreSpace2027()) drawViewFigure();
     else if (!cleanView_ && !moreSpace2027()) drawViewFigureShowButton();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
+    drawPictureStrokesChip(); // the new strokes, on or off, and when one goes the old way (ScreenFirst.cpp)
     drawBenchHint();          // the first look at the Bench tabs (PanelBenches.cpp)
     drawFirstMovesHint();     // how to turn, zoom, move and undo, until the person has done it (Config.cpp)
     drawStartBar();           // the first start's interface choice, then its one question, just above it (PanelStartBar.cpp, PanelStartPick.cpp)

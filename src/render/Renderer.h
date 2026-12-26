@@ -364,11 +364,15 @@ public:
     void setPictureMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho) {
         picture_.setMoved(moved, x0, y0, x1, y1, pixelsPerDepth, ortho);
     }
-    void dropPicture() { pictureHeld_ = pictureAhead_ = false; }
+    // (While it stood the scene was not drawn: its depth is from before the strokes, and no next picture may be made from it.)
+    void dropPicture() {
+        if (pictureHeld_) pictureFrom_ = glm::ivec3(0);
+        pictureHeld_ = pictureAhead_ = false;
+    }
+    bool pictureFailed() const { return picture_.failed(); } // this graphics driver can't: for good
     // The mesh does not have all the picture's strokes yet: another view of the scene draws them from the picture.
     void setPictureAhead(bool ahead) { pictureAhead_ = ahead; }
     bool pictureStands() const { return pictureHeld_; }
-    float pictureHeight() const { return frameViewport_.w; }
     // The last drawView applied the screen stroke.
     bool screenStrokeDrawn() const { return screenStrokeDrawn_; }
     // View shadows and AO (render/Occlusion.h): the last view frame had them; false once the driver can't.
@@ -794,6 +798,7 @@ private:
     glm::ivec3 pictureFrom_{0}; // the last whole view drawn into viewFbo_: width, height, samples (0: none)
     int pictureLitSphere_ = -1;
     glm::mat3 pictureLight_{1.0f};
+    glm::ivec4 pictureRect_{0}; // the view's place in it (frameViewport_ is the last draw's of any kind: a thumbnail's too)
     // View shadows and AO (render/Occlusion.h): the pass, and what draw() worked out for it this frame.
     OcclusionPass occlusion_;
     struct StillGl;
