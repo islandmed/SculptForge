@@ -1,3 +1,4 @@
+# cold (the number of points that counts as heavy is read once per process: a warm server would keep the last test's)
 # The button at the bottom left of the view on a heavy model (here: any model, SF_SCREEN_FIRST_VERTICES=1000, CMakeLists.txt): the new engine by name,
 # on or off, a click turns it, and why a stroke went the way it did before. (The tests' own loop never paints on the picture: a stroke here is
 # always the mesh's.) Then a session that ends without closing after such strokes: the next one starts with the engine off and says so.
