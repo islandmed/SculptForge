@@ -57,7 +57,10 @@ def main():
     env.pop("CLAUDECODE", None)
     env.pop("SDL_APP_ID", None)
     env.setdefault("SDL_VIDEO_DRIVER", "offscreen")
-    profile = os.path.join(data, "SculptForge", "SculptForge", "hardware_profile.json")
+    # A pre-release keeps its data in a folder of its own beside the stable app's (src/core/DataDir.h, SF_DATA_APP).
+    version = subprocess.run([app, "--version"], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=60).stdout
+    folder = "SculptForge Beta" if "beta" in version.lower() else "SculptForge"
+    profile = os.path.join(data, "SculptForge", folder, "hardware_profile.json")
 
     first = start(app, env)  # a first launch measures the machine and saves its profile
     line = wait_for(first, "Threads: pool of", 120)

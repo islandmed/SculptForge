@@ -67,6 +67,8 @@ PROGRAMS = {
     "UV view background": ("UvView.cpp", [("vert", "kBgVS"), ("frag", "kBgFS")]),
     "UV view mesh": ("UvView.cpp", [("vert", "kMeshVS"), ("frag", "kMeshFS")]),
     "screen stroke": ("ScreenStroke.cpp", [("vert", "kVS"), ("frag", "kFS")]),
+    "screen stroke, on the picture": ("ScreenStroke.cpp", [("vert", "kVS"), ("frag", "kPictureFS")]),
+    "screen stroke, view turned": ("ScreenStroke.cpp", [("vert", "kTurnedVS"), ("frag", "kTurnedFS")]),
 }
 # shaders outside src/render that are desktop-only today (the Android build leaves them out), so not checked
 SKIPPED = {"src/app/Calibration.cpp", "src/app/OptimisticBench.cpp"}
