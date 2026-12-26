@@ -55,7 +55,8 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
             d = std::min(d, z0_[at]);
         }
     if (longest == 0.0f) return;
-    const float reach = std::max(widest_, longest * kFollow) * 1.1f + 4.0f;
+    // (Both together: carving sinks the brush's middle with the surface, and its ball reaches as much deeper.)
+    const float reach = (widest_ + longest * kFollow) * 1.1f + 4.0f;
     {
         const int cells = int(std::ceil(reach / float(kCell))) + 1;
         std::vector<float> across(deep.size());
