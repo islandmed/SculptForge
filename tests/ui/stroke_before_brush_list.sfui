@@ -1,0 +1,45 @@
+# cold
+# A mesh of 1.3 million triangles gets a list that makes the brush search faster, in short steps while the app is idle. A stroke begun before
+# that list is ready (the first seconds after opening) must land as with the ready list, to the last bit, and the list waits for the stroke.
+# Once it is ready the app rests. (SF_BRUSH_LIST_MS makes the steps short, so that the stroke is sure to come first: CMakeLists.txt.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=8
+interactive_strokes on
+expect_value dynamic == 0
+expect_value background_dabs == 1
+click "Standard##brush.standard"
+camera 0 0
+key f
+brush_size 120
+snapshot
+wait_value brush_list == 1 60
+stroke 0.40 0.45 0.60 0.55 0.6
+expect_value stroke_draining == 1
+expect_value brush_list == 1 # (half made, and it stays so while the stroke is placed)
+wait_value undo_steps == 1 120
+wait_value stroke_draining == 0 120
+expect_value moved > 1000
+remember moved early
+snapshot # (from here on: the early stroke's model)
+key ctrl+z
+wait_value undo_steps == 0 60
+wait_value brush_list == 2 300 # (made to its end afterwards; moving points back does not drop it)
+print brush_list_longest_ms
+wait_idle 60
+expect_value moved == $early # (undo gives the model back)
+
+# the same stroke with the list ready
+stroke 0.40 0.45 0.60 0.55 0.6
+wait_value undo_steps == 1 120
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value brush_list == 2
+print moved_exact
+expect_value moved_exact == 0
+
+# nothing left to make: no more frames
+window_focus 0
+mouse_leave
+wait 3
+expect_value wants_frames == 0
+window_focus 1

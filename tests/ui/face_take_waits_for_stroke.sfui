@@ -1,0 +1,60 @@
+# cold
+# A face take played while the released stroke still lays its last dabs: it holds still until the stroke is done.
+# (Slowed stroke thread: SF_BACKGROUND_DABS=1, SF_DAB_DELAY_MS, SF_STROKE_BACKLOG=0. 1 %: the same stroke laid in other batches differs by up to 0.4 %.)
+run new_head
+interactive_strokes on
+expect_value background_dabs == 1
+camera 0 0
+key f
+wait 0.5
+look 0 0.02 0.08
+zoom 1.6
+click "Facial Shapes##tool.face"
+click "Facial Shapes/Generate Facial Shapes"
+expect_value layers == 52
+run layer_set_active index=-1
+click "Facial Shapes/Jaw"
+run face_take_play path=$SCRIPT_DIR/data/face/take.json
+run face_take_stop
+run face_preset name=Neutral
+wait_idle 30
+snapshot
+
+# The stroke with waiting: `snapshot` keeps it, so that `moved` counts from here on how far each point lies from it.
+stroke 0.42 0.62 0.58 0.66 0.5
+wait_idle 30
+wait_value stroke_draining == 0 60
+wait_real 1
+wait 0.3
+wait_idle 30
+expect_value moved > 20
+remember moved_max height
+remember moved_sum height_sum
+snapshot
+key ctrl+z
+wait_idle 30
+wait_value stroke_draining == 0 60
+wait_real 1
+wait 0.3
+wait_idle 30
+
+stroke 0.42 0.62 0.58 0.66 0.5 hold
+wait 0.2
+expect_value stroke_async == 1
+release
+expect_value stroke_draining == 1
+click "Facial Shapes/Play##facetake"
+wait_real 1
+wait 0.5
+expect_value face_take_playing == 1
+run face_take_stop
+wait_idle 30
+wait_value stroke_draining == 0 60
+wait_real 1
+wait 0.3
+wait_idle 30
+run face_preset name=Neutral
+remember moved_max off
+remember moved_sum off_sum
+expect_value moved_max < $height*0.01
+expect_value moved_sum < $height_sum*0.01

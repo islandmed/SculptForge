@@ -180,7 +180,7 @@ private:
     // Pen events as SDL3 sends them (UiTest.cpp): the pen's own event, then the mouse event SDL synthesizes.
     void penProximity(bool in);
     void penMove(float x, float y);                 // PEN_MOTION (+ mouse motion), touching or hovering
-    void penPressure(float pressure);               // PEN_AXIS pressure
+    void penPressure(float pressure, SDL_PenAxis axis = SDL_PEN_AXIS_PRESSURE); // PEN_AXIS: pressure, or the hover distance
     void penTouch(bool down, bool eraser);          // PEN_DOWN / PEN_UP (+ left button)
     void penButtonEvent(int button, bool down, const ImVec2* at = nullptr); // PEN_BUTTON_DOWN / UP (+ SDL 3.4's mouse button); at: the event's position
     void penStroke(std::function<ImVec2(float u)> path, float p0, float p1, bool eraser, bool leave, float seconds,

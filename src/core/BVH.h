@@ -25,8 +25,9 @@ struct RayHit {
 class BVH {
 public:
     void build(const Mesh& mesh);
-    // Nearest hit along the ray; hidden triangles (Mesh::hidden) are skipped.
-    bool raycast(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit) const;
+    // Nearest hit along the ray; hidden triangles (Mesh::hidden) are skipped, and with `frontOnly` (Backface culling, #68) those that look away from the
+    // eye: they are passed over inside the search, so a face just behind one, or at the same distance, is not.
+    bool raycast(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit, bool frontOnly = false) const;
     // Appends every vertex within `radius` of `center` to `out` (cleared first), in increasing index order.
     // Ignores visibility; brushes use sf::brushVertices, which filters hidden ones.
     void queryVertices(const Mesh& mesh, const glm::vec3& center, float radius, std::vector<uint32_t>& out) const;
@@ -66,7 +67,7 @@ public:
         return n.count > 0 ? std::span<const uint32_t>(triIndices_.data() + n.first, n.count) : std::span<const uint32_t>();
     }
     void refitLeaves(const Mesh& mesh, std::span<const uint32_t> leaves);
-    // Recomputes every box (same tree) after most of the mesh moved, e.g. a whole Part transformed.
+    // Recomputes every box (same tree) after most of the mesh moved, e.g. a whole Part transformed: the leaves on every core.
     void refitAll(const Mesh& mesh);
 
     // Dynamic topology (core/Dyntopo.h): a few triangles at a time added, removed or renumbered without a
@@ -103,12 +104,43 @@ public:
     // Child nodes have larger indices than their parent (a reverse sweep sees children first).
     bool isInner(uint32_t node) const { return nodes_[node].count == 0 && nodes_[node].first != kNoLeaf; }
     uint32_t leftChild(uint32_t node) const { return nodes_[node].first; }
+    const AABB& nodeBox(uint32_t node) const { return nodes_[node].box; }
     void queryTrianglesPadded(const Mesh& mesh, const glm::vec3& center, float radius, std::span<const float> pad, float extra,
                               std::vector<uint32_t>& out) const;
     // The triangles of every leaf whose padded box the ray (from origin along dir, t >= 0) crosses.
     void rayTrianglesPadded(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& dir, std::span<const float> pad, float extra,
                             std::vector<uint32_t>& out) const;
     size_t memoryBytes() const;
+    // Each vertex has one owner leaf (the first leaf holding it, in the order queryVertices walks), listed leaf by leaf
+    // in that order. A sphere or capsule query then takes a leaf, or a whole subtree, that lies inside the shape as one
+    // range of that list instead of reading every triangle's corners (a vertex is in six triangles): the same vertices,
+    // the same leaves, in the same order. build() does NOT make the list (it would add a third to every build): the
+    // app makes it for the mesh being sculpted in short steps while nothing else happens. Until it is ready, and after
+    // any dynamic edit (which drops it, half-made or whole), queries read the triangles as before, with the same
+    // result. It is part of the tree's memory (6.5 bytes a triangle with the corners below): an undo step that keeps a tree keeps its list.
+    //   advanceVertexOwners(mesh, ms): works on the list for about `ms` (0: until done). True when nothing is left to
+    //     do: the list is ready, or this tree is not this mesh's. The mesh's triangles must be the tree's between
+    //     calls (every change of them goes through the tree, which starts the list again).
+    //   addVertexOwners(mesh): all of it at once (tests, benches): the same steps, so the same list byte for byte.
+    // With it come each leaf's distinct corners: the vertices it owns, and those it borrows from other leaves. A leaf's box after a dab is
+    // then the box of about 14 vertices read once each, not of 40 corners looked up through two tables: the same box. Dropped with the list.
+    bool hasVertexOwners() const { return ownValid_; }
+    bool vertexOwnersStarted() const { return ownStage_ != 0; }
+    bool advanceVertexOwners(const Mesh& mesh, double budgetMs);
+    void addVertexOwners(const Mesh& mesh) { advanceVertexOwners(mesh, 0.0); }
+    void dropVertexOwners();
+    // What the finished list and its making take, in bytes (asked before starting: no room, no list).
+    size_t vertexOwnersBytes(const Mesh& mesh) const;
+    // The time spent on the list so far, in ms: benches print it.
+    double vertexOwnersBuildMs() const { return ownersBuildMs_; }
+    // The longest single step so far, in ms (what one frame waited for at most).
+    double vertexOwnersLongestMs() const { return ownersLongestMs_; }
+    // The list itself (tests compare one made in steps with one made at once).
+    std::span<const uint32_t> vertexOwnerList() const { return ownerVerts_; }
+    // Whether refits read the leaves' distinct corners (the list is ready, and its borrowed corners fitted the room set aside for them).
+    bool hasLeafCorners() const { return ownValid_ && !leafCorners_.empty(); }
+    // Every leaf's box is its triangles' own and every inner box holds its children's (tests; reads the whole mesh).
+    bool tight(const Mesh& mesh) const;
     // Exchanges the trees (whole-mesh undo steps keep the other mesh's tree, so undo doesn't rebuild one). Both then
     // report a new structureSerial(), so caches keyed on it (Micro) never take a swapped tree for the old one.
     void swapTree(BVH& other);
@@ -122,6 +154,7 @@ private:
     };
 
     AABB leafBox(const Mesh& mesh, const Node& n) const;
+    AABB cornersBox(const Mesh& mesh, uint32_t leaf) const; // the same box from the leaf's distinct corners (hasLeafCorners)
     void recomputeLeaf(const Mesh& mesh, Node& n); // its box, and triLeaf_ for its triangles
 
     std::vector<Node> nodes_;
@@ -142,6 +175,27 @@ private:
 
     template <class Shape>
     void queryVerticesIn(const Mesh& mesh, const Shape& shape, std::vector<uint32_t>& out) const;
+    bool ownersFit(const Mesh& mesh) const { return ownValid_ && ownTriangles_ == mesh.triangleCount() && ownVertices_ == mesh.vertexCount(); }
+    // Vertex owners: ownerVerts_ = the owned vertices, leaf by leaf in walk order (right child first); leafOrder_ = the
+    // non-empty leaves in that order; per node leafPos_ = how many leaves come before its subtree, vertBegin_ = how many
+    // owned vertices do.
+    std::vector<uint32_t> ownerVerts_, leafOrder_, leafPos_, vertBegin_;
+    // The leaves' distinct corners: per non-empty leaf in walk order (and one entry more, the end) where its owned ones begin in ownerVerts_ and
+    // its borrowed ones in borrowedVerts_. Empty: more of them than the room set aside, or a leaf of very many triangles: the boxes read the triangles (never a copy in one step).
+    struct LeafCorners {
+        uint32_t owned = 0, borrowed = 0;
+    };
+    std::vector<uint32_t> borrowedVerts_;
+    std::vector<LeafCorners> leafCorners_;
+    bool cornersFit_ = false;
+    void giveUpCorners(); // the boxes read the triangles from here on
+    void addCorner(uint32_t v, uint32_t leaf); // to ownerVerts_ or borrowedVerts_ (advanceVertexOwners)
+    size_t ownTriangles_ = 0, ownVertices_ = 0;
+    bool ownValid_ = false;
+    uint8_t ownStage_ = 0; // 0 no list, 1 its arrays grow, 2 the walk, 3 ready (ownValid_)
+    std::vector<uint32_t> ownStack_; // the walk's nodes still to visit
+    std::vector<uint64_t> ownSeen_;  // the vertices listed so far, a bit each
+    double ownersBuildMs_ = 0.0, ownersLongestMs_ = 0.0;
     mutable IndexBits vertBits_;               // queryVertices: the vertices found so far
     mutable std::vector<uint32_t> queryLeaves_; // the leaves holding them, for refitQueried()
     mutable std::vector<uint32_t> queryTasks_, queryNext_;
@@ -151,5 +205,16 @@ private:
     std::vector<uint32_t> scratchLeaves_;
     mutable std::vector<uint32_t> stack_;
 };
+
+// The app's step for the mesh being sculpted, once a frame: works on the tree's owner list (BVH::advanceVertexOwners)
+// for about `budgetMs` unless `busy` (a stroke, waiting dabs, the solver, a command or a background job). Returns
+// whether frames are still wanted for it: false once the list is ready and false when it is not to be made at all
+// (under kBrushListMinTriangles triangles, where the search is a fraction of a millisecond either way; `off`: Dynamic
+// Topology is on, whose edits would drop it at once, or the tree is stale; without room for it in memory; a tree that is not this mesh's), so
+// an idle app stops drawing.
+inline constexpr size_t kBrushListMinTriangles = 1000000;
+bool advanceBrushList(BVH& bvh, const Mesh& mesh, bool busy, bool off, double budgetMs = 4.0);
+// ... and the same answer without doing any of the work (the frame loop's "is a frame wanted").
+bool brushListWanted(const BVH& bvh, const Mesh& mesh, bool off);
 
 } // namespace sf

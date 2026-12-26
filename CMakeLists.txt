@@ -1414,6 +1414,18 @@ if(SCULPTFORGE_BUILD_TESTS)
   add_test(NAME no_payment_links COMMAND sculptforge_tests_no_payment_links)
   add_test(NAME sdl_cocoa_pen COMMAND ${CMAKE_COMMAND} -DSF_SRC=${CMAKE_CURRENT_SOURCE_DIR}
            -DSF_WORK=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/sdl-cocoa-pen -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdl_cocoa_pen.cmake)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # SDL's Wayland pen pressure fix (cmake/SdlWaylandPen.cmake, #280): the patch, and SDL's handlers run before and after it
+    add_test(NAME sdl_wayland_pen COMMAND ${CMAKE_COMMAND} -DSF_SRC=${CMAKE_CURRENT_SOURCE_DIR}
+             -DSF_WORK=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/sdl-wayland-pen -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdl_wayland_pen.cmake)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/SdlWaylandPen.cmake)
+    file(READ ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/sdl_waylandpen_excerpt.c sf_pen_excerpt)
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/sdl_wayland_pen/sdl_waylandpen_patched.c "${sf_pen_excerpt}")
+    sf_patch_sdl_wayland_pen(${CMAKE_CURRENT_BINARY_DIR}/sdl_wayland_pen/sdl_waylandpen_patched.c)
+    add_executable(sculptforge_sdl_wayland_pen tests/sdl_wayland_pen.c)
+    target_include_directories(sculptforge_sdl_wayland_pen PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests/data ${CMAKE_CURRENT_BINARY_DIR}/sdl_wayland_pen)
+    add_test(NAME sdl_wayland_pen_run COMMAND sculptforge_sdl_wayland_pen)
+  endif()
   add_test(NAME build_stamp COMMAND ${CMAKE_COMMAND} -DSF_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildStamp.cmake
            -DSF_WORK=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/build-stamp -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/build_stamp_test.cmake)
   if(SCULPTFORGE_BUILD_APP) # the binary reports the version, plus "dev <commit>" only when this is a dev build
@@ -1769,6 +1781,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     # That step only runs on the Linux release host (input 11-21: the release-script self-tests are Linux only; 11-21 the winget one failed on macOS).
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         add_test(NAME release_insiders_target COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_insiders_target_test.py)
+        add_test(NAME release_public_beta COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_public_beta_test.py)
     endif()
     add_test(NAME release_workflows COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_workflows.py)
     # The iPad's TestFlight group step (scripts/ios-testflight-group.py) against a fake App Store Connect: token, group, testers, compliance, rerun.
@@ -2051,6 +2064,9 @@ if(SCULPTFORGE_BUILD_TESTS)
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/discord_presence\\.sfui$")
     else()
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/discord_presence_windows\\.sfui$")
+    endif()
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux") # (SDL's Linux pens lose pressure; the app looks for that only there)
+      list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/pen_lost_pressure\\.sfui$")
     endif()
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/android_phone_(pixel10|nav_insets)\\.sfui$") # (a phone window of its own size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/bench_texture_16k_(2k|8k|16k)\\.sfui$") # (opt-in benches, next)
@@ -2528,6 +2544,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # (draft strokes leave every dab's normals to the end; 40 ms a dab, so that dabs are still waiting when the pen lifts)
     set_tests_properties(ui_stroke_end_leaves_nothing PROPERTIES
                          ENVIRONMENT "SF_PREDICTIVE_STROKE=1;SF_DRAFT_STROKE=1;SF_DAB_DELAY_MS=40;SF_STROKE_BACKLOG=0")
+    # (the brush search's list in steps of 0.2 ms, about a hundred frames: the stroke begins before it is ready)
+    set_tests_properties(ui_stroke_before_brush_list PROPERTIES
+                         ENVIRONMENT "SF_BRUSH_LIST_MS=0.2;SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=25;SF_STROKE_BACKLOG=0")
     set_tests_properties(ui_undo_first_stroke PROPERTIES
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
     set_tests_properties(ui_async_stroke_press_waits PROPERTIES
@@ -2536,6 +2555,10 @@ if(SCULPTFORGE_BUILD_TESTS)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100;SF_STROKE_BACKLOG=0") # (the reference unthinned, as the replay is)
     set_tests_properties(ui_held_press_view ui_held_press_brush ui_stroke_end_view ui_mode_switch_keeps_stroke ui_waiting_stroke_switches PROPERTIES # (the reference unthinned; 80 to 130 dabs, 2 to 4 s of waiting dabs)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=25;SF_STROKE_BACKLOG=0")
+    set_tests_properties(ui_layer_weight_ends_stroke ui_layer_weight_zero_ends_stroke ui_layer_weight_low_ends_stroke ui_layer_play_ends_stroke ui_layer_delete_ends_stroke ui_face_weight_ends_stroke ui_face_take_waits_for_stroke PROPERTIES # (no dab dropped: the late stroke is the reference's)
+                         ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=25;SF_STROKE_BACKLOG=0")
+    set_tests_properties(ui_backface_culling_waits PROPERTIES # (every dab placed, slowly enough that the box is ticked while they wait)
+                         ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100;SF_STROKE_BACKLOG=0")
     set_tests_properties(ui_async_stroke_undo PROPERTIES
                          ENVIRONMENT "SF_TRIANGLE_BUDGET=40000;SF_STILL_FRAME_MS=0.001;SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
     set_tests_properties(ui_cavity_copies PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40") # (a vertex's GPU copies, tests/ui/cavity_copies.sfui)

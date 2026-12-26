@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <new>
 #include <tuple>
 #include <unordered_map>
 
@@ -335,6 +336,7 @@ void Mesh::finishTopology() {
     normals.resize(nv);
     dirtyBlocks.assign((nv + kDirtyBlock - 1) / kDirtyBlock, 0);
     dirtyBits.assign(dirtyBlocks.size() * (kDirtyBlock / 64), 0);
+    dropDirtyCurvature();
     if (dirtyBegin < dirtyEnd) markDirtyRange(dirtyBegin, std::min(dirtyEnd, uint32_t(nv)));
     topologyDirty = true;
     facesDirty = true;
@@ -584,12 +586,14 @@ IndexRing Mesh::implicitNeighbors(uint32_t v) const {
 }
 
 void Mesh::growDirtyBlocks(size_t blocks) {
+    dropDirtyCurvature(); // (room for new marks)
     if (dirtyBlocks.size() < blocks) dirtyBlocks.resize(blocks, 0);
     if (dirtyBits.size() < blocks * (kDirtyBlock / 64)) dirtyBits.resize(blocks * (kDirtyBlock / 64), 0);
 }
 
 void Mesh::markDirtyRange(uint32_t begin, uint32_t end) {
     if (begin >= end) return;
+    dropDirtyCurvature();
     maskOnlyDirty = false;
     dirtyBegin = std::min(dirtyBegin, begin);
     dirtyEnd = std::max(dirtyEnd, end);
@@ -609,6 +613,7 @@ void Mesh::markDirtyRange(uint32_t begin, uint32_t end) {
 }
 
 void Mesh::clearDirty() {
+    dropDirtyCurvature();
     if (dirtyBegin < dirtyEnd) {
         constexpr size_t kWords = kDirtyBlock / 64;
         const size_t b = dirtyBegin >> kDirtyBlockShift, e = std::min(dirtyBlocks.size(), size_t((dirtyEnd - 1) >> kDirtyBlockShift) + 1);
@@ -678,6 +683,15 @@ void Mesh::updateNormals(std::span<const uint32_t> verts, float* curvature) {
     finishNormals(curvature);
 }
 
+void Mesh::updateNormalsForUpload(std::span<const uint32_t> verts) {
+    std::shared_ptr<float[]> made;
+    // (Vertices dirty from before would get no value here. Too little memory: without.)
+    if (dirtyBegin >= dirtyEnd && verts.size() >= kReadyCurvatureMin) made.reset(new (std::nothrow) float[positions.size()]);
+    updateNormals(verts, made.get());
+    readyCurvature_ = std::move(made);
+    readyCurvatureCount_ = positions.size();
+}
+
 void Mesh::updateNormalsAround(size_t count, size_t grain, const std::function<void(size_t, size_t, IndexBits&)>& fill,
                                float* curvature) {
     if (!beginNormalSet()) return;
@@ -719,6 +733,7 @@ bool Mesh::beginNormalSet() {
 }
 
 void Mesh::finishNormals(float* curvature, bool computeNormals) {
+    dropDirtyCurvature();
     // Listing the set also marks it dirty: its words are laid out like dirtyBits, and each 2048-vertex dirty
     // block lies in one of its chunks (so no two threads write the same word).
     static_assert(IndexBits::kChunk % kDirtyBlock == 0);
@@ -811,6 +826,8 @@ float Mesh::layerTargetWeight(int layer) const {
     if (layers.empty() || layer < 0 || layer >= static_cast<int>(layers.size())) return 1.0f;
     return layers[layer].weight;
 }
+
+bool Mesh::layerTakesOffsets(int layer) const { return std::abs(layerTargetWeight(layer)) >= 1e-3f; }
 
 void Mesh::evaluate(std::span<const uint32_t> verts) {
     if (layers.empty()) return;

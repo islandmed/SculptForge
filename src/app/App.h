@@ -388,6 +388,10 @@ private:
     void processPendingFiles();
 
     void setLayerWeight(int index, float weight);
+    // Asked by every control that changes the model without a command (a layer's weight, a face shape, a take, a curve's thickness): a stroke still
+    // being drawn or placed divides by the layer's weight and finds its points where they were. By hand: the stroke ends first, as before a command
+    // (then nothing waits any more, so a slider only waits once). Playback: false until the stroke is done, and holds its frame.
+    bool modelMayChange(bool byHand);
     void animateLayers(float dt);
     void generateLods();
     void clearLods();
@@ -634,6 +638,7 @@ private:
         bool pressureSize = false, pressureStrength = true, invert = false, frontFacesOnly = false;
         bool connectedOnly = false, viewFalloff = false, surfaceDistance = false, contactFacing = false, visibleOnly = false; // the falloff options (Brush palette)
         float facingAngle = 180.0f;
+        bool backfaceCulling = false; // the pick looks through faces turned away (renderSettings_.backfaceCulling, #68)
         AutoMask autoMask; // the brush's auto-masking (a copy: the solver thread's dabs point at it)
         bool mask = false, paint = false, sculpt = true, visible = true;
         bool faceGroup = false; // a Face group stroke: faceGroupId is the group (invert: it gives its border back)
@@ -2042,6 +2047,7 @@ private:
     int viewSamples();
     void applyPerformancePrefs();
     void notePerformanceFrame(double syncMs); // after syncScene: upload time, GPU memory warnings
+    void stepBrushList(); // a still frame's work on the brush search's owner list (core/BVH.h advanceBrushList)
     void noteStillness();                     // after viewSamples: RenderSettings::stillSeconds, stroking
     // View shadows and AO (render/Occlusion.h; PanelView.cpp): the preferences into renderSettings_, by the hardware
     // tier where they are left to it, and off while the view moves or a stroke runs where they would cost the frame
@@ -5454,12 +5460,13 @@ private:
     // 3D view where a brush acts (Preferences > Cursor > Viewport cursor). Called after each ImGui::Render.
     void updateMouseCursor();
     bool viewportCursorWanted() const;
-    bool frontRaycast(const glm::vec3& origin, const glm::vec3& dir, RayHit& hit) const; // as drawn (#68)
+    bool frontRaycast(const glm::vec3& origin, const glm::vec3& dir, bool culling, RayHit& hit) const; // as drawn (#68)
     static constexpr int kCursorCrosshair = 100, kCursorHidden = -1;
     int cursorKind_ = 0;          // what updateMouseCursor last set: an ImGuiMouseCursor, kCursorCrosshair or kCursorHidden
     SDL_Cursor* cursors_[16] = {}; // system cursors by SDL_SystemCursor, made when first needed
     int cursorShown_ = -2;         // (the kind on screen, so SDL_SetCursor runs only on a change; -2: none yet)
     void handlePenEvent(const SDL_Event& e);
+    void holdLostPressure();
     void penButton(int button, bool down, float x, float y);
     void penLeft(); // out of proximity: ends what the pen was doing
     float strokePressure() const; // pressure after the global curve; 1 for the mouse

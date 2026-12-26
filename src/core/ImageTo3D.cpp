@@ -52,7 +52,7 @@ Mesh makeImageRelief(const Image& image, const ReliefOptions& o) {
 
 size_t projectImage(Mesh& mesh, int layer, const Image& image, const glm::mat4& viewProj, float viewAspect,
                     const glm::vec3& cameraPos, const ProjectOptions& o) {
-    if (image.empty() || mesh.vertexCount() == 0) return 0;
+    if (image.empty() || mesh.vertexCount() == 0 || !mesh.layerTakesOffsets(layer)) return 0;
     // Fit the image inside the view ("contain"), scaled by coverage.
     const float ia = image.aspect();
     float sx = 1.0f, sy = 1.0f;

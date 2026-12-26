@@ -2692,6 +2692,7 @@ void Renderer::uploadVertices(MeshSlot& s, const Mesh& mesh, bool full) {
     blockChanged_.assign(nb, 0);
     blockMoved_.assign(nb, 0);
     bool everything = full;
+    const float* ready = full ? nullptr : mesh.dirtyCurvature(); // (made with an undo's normals)
     auto fill = [&](uint32_t b, uint32_t e, void* dst) {
         PackedVertex* out = static_cast<PackedVertex*>(dst);
         bool inside = true;
@@ -2702,7 +2703,7 @@ void Renderer::uploadVertices(MeshSlot& s, const Mesh& mesh, bool full) {
             PackedVertex pv{}; // packed here and stored once: `out` may be mapped GPU memory, slow to read back
             if (v < nv) { // (else a vertex dynamic topology removed, which only patched clusters named)
                 inside &= packVertex(s.grid, mesh.positions[v], normals ? mesh.normals[v] : glm::vec3(0.0f, 0.0f, 1.0f),
-                                     curvatureAt(mesh, v), pv);
+                                     ready && mesh.vertexDirty(v) ? ready[v] : curvatureAt(mesh, v), pv);
                 // Only the vertex's first slot writes: its copies in other clusters may be packed on another thread
                 // at the same time (the same value, but a data race; ThreadSanitizer, 11-05).
                 if (s.order.toGpu(v) == i) sent[v] = uint16_t(pv.normal >> 22);

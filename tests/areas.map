@@ -110,6 +110,7 @@ ui_split_view*              render
 ui_view_*                   render
 ui_viewport_cursor          render
 ui_backface_culling         render
+ui_backface_culling_waits   sculpt
 ui_background*              render
 ui_floor_grid               render
 ui_flat_shading             render
@@ -216,6 +217,7 @@ icns_self_test              ui
 benchmark_submit            sculpt
 release_*                   site
 ci_*                        site
+test_dab_pick               sculpt
 test_pick_slips             sculpt
 test_ray_slip               sculpt
 test_*                      site
@@ -316,6 +318,8 @@ test_decimate_valence       mesh
 test_edge_loop_insert       mesh
 test_poly_edge_loop         mesh
 test_divide_valence         mesh
+test_bvh_refit_all          mesh
+test_leaf_corners           mesh
 test_dyntopo                mesh
 test_edge_*                 mesh
 test_poly_*                 mesh

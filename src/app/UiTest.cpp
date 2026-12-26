@@ -421,6 +421,7 @@
 //                            on the background to rotate the view; stray: a plain mouse event at X Y after every
 //                            pen sample, as some tablet drivers send (Ugee on X11, #7)
 //   pen_pressure P           a pressure sample from the hovering pen (e.g. a stale value before a stroke)
+//   pen_distance D           the pen's hover distance (0: on the tablet); some pens go on sending one while they touch
 //   pen_enter U V            the pen comes into range at a point on the model (put down elsewhere, no hover)
 //   pen_out                  the pen leaves proximity
 //   pen_rest on|off          the pen lies still in range, sending tilt and sub-pixel motion every frame (a Wacom
@@ -3437,6 +3438,8 @@ double Demo::query(const std::string& name, bool& known) const {
     // Strokes on the stroke thread (interactive_strokes on; AsyncStroke.cpp): the stroke now running places its dabs there,
     // and the last one is still being placed (draining) or the thread is busy.
     if (name == "stroke_async") return app_.asyncStroke_ ? 1.0 : 0.0;
+    if (name == "brush_list") return app_.doc_.bvh.hasVertexOwners() ? 2.0 : app_.doc_.bvh.vertexOwnersStarted() ? 1.0 : 0.0; // the brush search's owner list: 0 none, 1 half made, 2 ready
+    if (name == "brush_list_longest_ms") return app_.doc_.bvh.vertexOwnersLongestMs(); // its longest step so far
     if (name == "strokes_waiting") return app_.strokesWaiting() || app_.doc_.sculptor.strokeActive() ? 1.0 : 0.0; // (any stroke not on the mesh yet)
     if (name == "unsaved") return app_.unsaved() ? 1.0 : 0.0;               // (what the title's star shows; dirty: the document alone)
     if (name == "solver_batches") return double(app_.commits_); // batches of dabs the stroke thread has handed back
@@ -3938,7 +3941,7 @@ enum class StepVerb { None,
     RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal, WatchLayout, MyPanelResize, ResizeWindow, MyPanelFill,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
-    PenStroke, PenDragItem, PenTap, ClickItemTwice, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
+    PenStroke, PenDragItem, PenTap, ClickItemTwice, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, PenDistance, SdlPenMouse, PenLost,
     PenStream, MouseSteps, ShellMotion, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, TrackpadZoom, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
     SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
     SpacemouseEcho, SpacemouseJitter, PenRest, ViewTrace, Shot,
@@ -4084,7 +4087,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"pen_hover", StepVerb::PenHover}, {"pen_move", StepVerb::PenMove},
         {"pen_enter", StepVerb::PenEnter}, {"panel_drag_bar", StepVerb::PanelDragBar},
         {"pen_drag", StepVerb::PenDrag},
-        {"pen_pressure", StepVerb::PenPressure},
+        {"pen_pressure", StepVerb::PenPressure}, {"pen_distance", StepVerb::PenDistance},
         {"sdl_pen_mouse", StepVerb::SdlPenMouse},
         {"pen_lost", StepVerb::PenLost},
         {"pen_stream", StepVerb::PenStream}, {"mouse_steps", StepVerb::MouseSteps}, {"shell_motion", StepVerb::ShellMotion},
@@ -7362,6 +7365,14 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         break;
     }
+    case StepVerb::PenDistance: {
+        if (!need(1)) return false;
+        run([this, d = num(1, 0)] {
+            if (!penIn_) penProximity(true);
+            penPressure(d, SDL_PEN_AXIS_DISTANCE);
+        });
+        break;
+    }
     case StepVerb::SdlPenMouse: {
         if (!need(1)) return false;
         run([this, on = w[1] != "stuck"] { sdlPenMouse_ = on; });
@@ -8324,7 +8335,7 @@ void Demo::spaceMouseEchoFrame(float dt) {
     app_.handleEvent(e);
 }
 
-void Demo::penPressure(float pressure) {
+void Demo::penPressure(float pressure, SDL_PenAxis axis) {
     SDL_Event e{};
     e.type = SDL_EVENT_PEN_AXIS;
     e.paxis.windowID = SDL_GetWindowID(app_.window_);
@@ -8332,7 +8343,7 @@ void Demo::penPressure(float pressure) {
     e.paxis.pen_state = penState_;
     e.paxis.x = penAt_.x;
     e.paxis.y = penAt_.y;
-    e.paxis.axis = SDL_PEN_AXIS_PRESSURE;
+    e.paxis.axis = axis;
     e.paxis.value = pressure;
     if (eventNs_) e.common.timestamp = eventNs_; // (stroke_synth: the sample's own time)
     app_.handleEvent(e);

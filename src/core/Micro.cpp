@@ -732,11 +732,12 @@ void microRayTriangles(const Mesh& m, const BVH& bvh, const glm::vec3& origin, c
     bvh.rayTrianglesPadded(m, origin, dir, mm.reach.pad, mm.bulgeMax, out);
 }
 
-bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit) {
-    if (!microMatches(m)) return bvh.raycast(m, origin, dir, hit);
+bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit, bool frontOnly) {
+    if (!microMatches(m)) return bvh.raycast(m, origin, dir, hit, frontOnly);
     const MicroMesh& mm = *m.micro;
-    RayHit base;
-    if (!bvh.raycast(m, origin, dir, base)) return false;
+    RayHit base; // (frontOnly: a face that looks at the eye if there is one; a micro face may even where its own base face looks away)
+    const bool baseFront = bvh.raycast(m, origin, dir, base, frontOnly);
+    if (!baseFront && !(frontOnly && bvh.raycast(m, origin, dir, base))) return false;
     std::vector<uint32_t> cand;
     const auto traceStart = std::chrono::steady_clock::now();
     microRayTriangles(m, bvh, origin, dir, cand);
@@ -836,10 +837,10 @@ bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const 
                 for (uint32_t i = i0; i < i1 && i + j < n; ++i) {
                     RayTriangleHit at;
                     const glm::vec3 &a = P[row + i], &b = P[row + i + 1], &c = P[next + i];
-                    if (rayTriangle(origin, dir, a, b, c, at) && at.t > 0.0f && at.t < bb.t) bb = {at.t, tri, a, b, c};
+                    if (rayTriangle(origin, dir, a, b, c, at) && at.t > 0.0f && at.t < bb.t && !(frontOnly && looksAway(a, b, c, dir))) bb = {at.t, tri, a, b, c};
                     if (i + j + 1 < n) {
                         const glm::vec3 &d = P[next + i + 1];
-                        if (rayTriangle(origin, dir, b, d, c, at) && at.t > 0.0f && at.t < bb.t) bb = {at.t, tri, b, d, c};
+                        if (rayTriangle(origin, dir, b, d, c, at) && at.t > 0.0f && at.t < bb.t && !(frontOnly && looksAway(b, d, c, dir))) bb = {at.t, tri, b, d, c};
                     }
                 }
             }
@@ -851,6 +852,7 @@ bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const 
         if (b.t < win.t) win = b;
     if (win.t == std::numeric_limits<float>::max()) {
         // Missed every micro triangle near the base hit (a grazing ray): the micro point under the base hit.
+        if (!baseFront) return false;
         const glm::uvec3 tr = m.triangles[base.triangle];
         const glm::vec3 a = m.positions[tr.x], b = m.positions[tr.y], c = m.positions[tr.z];
         const glm::vec3 v0 = b - a, v1 = c - a, v2 = base.position - a;
@@ -865,7 +867,7 @@ bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const 
         hit = base;
         hit.position = microPointAt(m, base.triangle, w, &hit.normal);
         hit.t = glm::dot(hit.position - origin, dir);
-        return true;
+        return !(frontOnly && glm::dot(hit.normal, dir) > 0.0f);
     }
     hit.t = win.t;
     hit.triangle = win.tri;
@@ -876,9 +878,9 @@ bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const 
     return true;
 }
 
-bool surfaceRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit) {
-    if (m.micro && microMatches(m)) return microRaycast(m, bvh, origin, dir, hit);
-    return bvh.raycast(m, origin, dir, hit);
+bool surfaceRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit, bool frontOnly) {
+    if (m.micro && microMatches(m)) return microRaycast(m, bvh, origin, dir, hit, frontOnly);
+    return bvh.raycast(m, origin, dir, hit, frontOnly);
 }
 
 // ---------------------------------------------------------------------------

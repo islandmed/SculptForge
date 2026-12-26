@@ -12,6 +12,7 @@
 #include "core/LoadedValues.h"
 #include "app/FlyNav.h"
 #include "app/App.h"
+#include "app/DabPick.h"
 #include "app/SoftKeyboard.h"
 #include "ai/Http.h"
 #include "app/PopupLog.h"
@@ -905,6 +906,7 @@ int App::runUiTest(int w, int h, int fps) {
 
         prewarmTexturePaint(); // dense textured meshes: ready the area under the hovering Paint brush (PanelPbr.cpp)
         const auto syncStart = std::chrono::steady_clock::now();
+        stepBrushList(); // (as run() does)
         updateFocusDetail(); // (a streamed micro level: promote what the camera and brush need, before the upload)
         syncScene();
         notePerformanceFrame(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - syncStart).count());
@@ -1225,6 +1227,29 @@ bool App::focusKeepsDrawing(double now) const {
     return false;
 }
 
+// How long a frame may work on the brush search's owner list, in ms (SF_BRUSH_LIST_MS: tests make it slowly, to begin a
+// stroke over a half-made one).
+static double brushListStepMs() {
+    static const double ms = [] {
+        const char* v = std::getenv("SF_BRUSH_LIST_MS");
+        const double at = v ? std::atof(v) : 0.0;
+        return at > 0.0 ? at : 4.0;
+    }();
+    return ms;
+}
+
+void App::stepBrushList() {
+    if (solverBusy()) return; // (the stroke thread reads the list, or drops it: hands off, eyes too)
+    if (perf_.movingNow || doc_.sculptor.strokeActive() || !dabQueue_.empty() || strokeFinishing_ || drag_ != Drag::None ||
+        backgroundBusy() || commandRunning())
+        return;
+    const bool ready = doc_.bvh.hasVertexOwners();
+    advanceBrushList(doc_.bvh, doc_.mesh, false, doc_.bvhDirty || doc_.sculptor.dyntopo.enabled, brushListStepMs());
+    if (!ready && doc_.bvh.hasVertexOwners())
+        SDL_Log("Brush search list ready: %zu triangles, %.0f ms in steps of at most %.2f ms", doc_.mesh.triangleCount(),
+                doc_.bvh.vertexOwnersBuildMs(), doc_.bvh.vertexOwnersLongestMs());
+}
+
 bool App::wantsFrames(double now) const {
     return now < activeUntil_ || focusKeepsDrawing(now) || drag_ != Drag::None || ui::HoverAnimating() || // a hover ring easing in or out
            cameraMoving() || // the orientation widget's eased turn
@@ -1241,6 +1266,7 @@ bool App::wantsFrames(double now) const {
            spaceMouseMoving() || // a held SpaceMouse cap sends no events, but the view keeps moving (SpaceMouse.cpp)
            perf_.framesStill < 10 || // the view just moved: Fast Navigation's full-quality frame comes after it stops
            (perf_.proxyPrebuild && renderer_.proxiesPending()) || // motion proxies left to build, a few ms a frame
+           brushListWanted(doc_.bvh, doc_.mesh, doc_.bvhDirty || doc_.sculptor.dyntopo.enabled) || // the brush search's owner list is still being made (core/BVH.h)
            renderer_.coarseStillWanted() || // coarse levels: the full-detail still frame comes once the view rests
            renderer_.textureMipsWantFrame() || // a 16K texture's mipmaps, rebuilt the frame after a stroke
            renderer_.microTilePagesWantFrame() || // Adaptive Detail tiles: pages for what came into view, on the next frame
@@ -1799,6 +1825,7 @@ int App::run() {
         perf_.proxyPrebuild = uiPrefs_.fastNavigation && !perf_.movingNow && !doc_.sculptor.strokeActive() &&
                               dabQueue_.empty() && !strokeFinishing_ && !solverBusy();
         renderer_.setProxyPrebuild(perf_.proxyPrebuild);
+        stepBrushList(); // the brush search's owner list, 4 ms a frame while nothing else runs (core/BVH.h)
         updateFocusDetail(); // a streamed micro level: promote what the camera and brush need, before the upload
         syncScene();
         mark();
@@ -2675,21 +2702,13 @@ bool App::pick(float x, float y, RayHit& hit) const {
     if (!doc_.activePartInfo().visible) return false; // you can't sculpt what you can't see
     glm::vec3 origin, dir;
     partRay(x, y, origin, dir);
-    return frontRaycast(origin, dir, hit);
+    return frontRaycast(origin, dir, renderSettings_.backfaceCulling, hit);
 }
 
 // The surface under a ray as drawn: with Backface culling on (#68) a back face isn't drawn, so the ray goes on
 // through it to the next face it meets (a brush through the opening of an open mesh works on the far side).
-bool App::frontRaycast(const glm::vec3& origin, const glm::vec3& dir, RayHit& hit) const {
-    if (!surfaceRaycast(doc_.mesh, doc_.bvh, origin, dir, hit)) return false; // (the micro surface on a micro level)
-    if (!renderSettings_.backfaceCulling) return true;
-    glm::vec3 o = origin;
-    for (int i = 0; i < 16 && glm::dot(hit.normal, dir) > 0.0f; ++i) {
-        const glm::vec3 d = glm::normalize(dir);
-        o = hit.position + d * std::max(1e-6f, 1e-5f * glm::distance(origin, hit.position)); // just past it
-        if (!surfaceRaycast(doc_.mesh, doc_.bvh, o, dir, hit)) return false;
-    }
-    return glm::dot(hit.normal, dir) <= 0.0f;
+bool App::frontRaycast(const glm::vec3& origin, const glm::vec3& dir, bool culling, RayHit& hit) const {
+    return surfaceRaycast(doc_.mesh, doc_.bvh, origin, dir, hit, culling); // (the micro surface on a micro level)
 }
 
 // The crosshair (#73): over the 3D view, where a click sculpts, paints or masks, while a stroke runs (it may
@@ -4112,34 +4131,25 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
         dabStrengthScale_ = s.strength;
         dabAngle_ = s.angle;
     }
-    RayHit hit;
-    // Off the surface but the brush still over it (sliding over a silhouette, #84): the nearest surface within it.
-    auto cast = [&](float cx, float cy, RayHit& h) { return dabView_ ? pickWith(*dabView_, cx, cy, h) : pick(cx, cy, h); };
-    if (!pickNearCursor(x, y, st.radiusPx * dabRadiusScale_, cast, hit)) {
+    // The dab's place and size (DabPick.h). Off the surface but the brush still over it (sliding over a silhouette, #84): the nearest surface within it.
+    const CanvasRect canvas = dabView_ ? dabView_->canvas : canvasRect();
+    DabPickFrom from;
+    from.camera = cam, from.canvas = glm::vec4(canvas.x, canvas.y, canvas.w, canvas.h);
+    from.x = x, from.y = y, from.radiusPx = st.radiusPx, from.worldRadius = st.worldRadius, from.scale = dabRadiusScale_;
+    from.culling = st.backfaceCulling;
+    DabPick picked;
+    if (!pickDabAt(from, [&](float cx, float cy, RayHit& h) { return dabView_ ? pickWith(*dabView_, cx, cy, h) : pick(cx, cy, h); }, &pickSmoother_, picked)) {
         if (hitProbe) hitProbe->back() = 0;
         return;
     }
     if (pressure < 0.0f) pressure = strokePressure();
     pressure = st.pressureCurve.apply(pressure); // the brush's own curve, after the tablet's
-
-    const float canvasH = dabView_ ? dabView_->canvas.h : canvasHeight();
-    const float baseRadius = st.worldRadius > 0.0f ? st.worldRadius : st.radiusPx * cam.worldPerPixel(hit.position, canvasH);
-    { // The hit's distance along the ray, filtered: on dense meshes it jitters with every tiny bump (Precision.cpp)
-        const glm::vec3 eye = cam.position();
-        const glm::vec3 ray = cam.ortho ? cam.forward() : hit.position - eye;
-        const float len = glm::length(ray);
-        if (len > 1e-9f) {
-            const glm::vec3 dir = ray / len;
-            const glm::vec3 from = cam.ortho ? hit.position - dir * glm::dot(hit.position - eye, dir) : eye;
-            const float t = glm::dot(hit.position - from, dir);
-            const float filtered = pickSmoother_.filter(t, baseRadius * 0.5f);
-            hit.position = from + dir * filtered;
-            if (!dabView_) dabAccuracy_.add(t, filtered, baseRadius);
-        }
-    }
+    // (a rolled tile keeps its whole length, one alpha per tile: pressure narrows the strip instead, Roll > Width)
+    from.pressed = st.pressureSize && !roll ? std::max(pressure, 0.05f) : 1.0f;
+    if (picked.measured && !dabView_) dabAccuracy_.add(picked.raw, picked.filtered, picked.baseRadius);
     if (!dabView_) { // where the dab's centre shows on screen, against where it was asked for (UI tests: sub-pixel)
-        const CanvasRect cr = canvasRect();
-        const glm::vec4 clip = cam.projection() * cam.view() * glm::vec4(hit.position, 1.0f);
+        const CanvasRect& cr = canvas;
+        const glm::vec4 clip = cam.projection() * cam.view() * glm::vec4(picked.at, 1.0f);
         if (clip.w != 0.0f) {
             const glm::vec2 ndc = glm::vec2(clip) / clip.w;
             const glm::vec2 shown(cr.x + (ndc.x + 1.0f) * 0.5f * cr.w, cr.y + (1.0f - ndc.y) * 0.5f * cr.h);
@@ -4148,17 +4158,7 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
     }
 
     DabParams p;
-    p.center = hit.position;
-    p.viewDir = cam.forward();
-    p.eye = cam.position(), p.hasEye = !cam.ortho;
-    p.pickDir = cam.ortho ? cam.forward() : hit.position - cam.position();
-    p.pickNormal = glm::length(hit.normal) > 0.0f ? glm::normalize(hit.normal) : glm::vec3(0.0f);
-    // (a rolled tile keeps its whole length, one alpha per tile: pressure narrows the strip instead, Roll > Width)
-    p.radius = baseRadius * (st.pressureSize && !roll ? std::max(pressure, 0.05f) : 1.0f) * dabRadiusScale_;
-    { // (the view's scale at the dab, kept with a Forge Ink dab record: detail depth is picked from it, never re-derived)
-        const float wpp = cam.worldPerPixel(hit.position, canvasH);
-        p.pxPerUnit = wpp > 0.0f ? 1.0f / wpp : 0.0f;
-    }
+    applyPick(from, picked, p);
     // Smooth keeps its own Intensity, whether picked or held with Shift.
     p.strength = (st.brush == BrushType::Smooth ? st.smoothStrength : st.strength) * dabStrengthScale_;
     p.keepVolume = st.brush == BrushType::Smooth && st.smoothKeepVolume;
@@ -4178,9 +4178,9 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
     p.focal = st.focal;
     if (!dabView_) { // (the solver's: when its batch is committed)
         lastDabScreen_ = glm::vec2(x, y);
-        lastDabCentre_ = hit.position;
+        lastDabCentre_ = picked.at;
     } else {
-        dabView_->lastHit = hit.position; // (the solver thread's: the main thread reads it as the batch is committed)
+        dabView_->lastHit = picked.at; // (the solver thread's: the main thread reads it as the batch is committed)
         dabView_->lastHitSeen = true;
     }
     if (st.faceGroup) { // the Face group brush (PanelFaceGroupBrush.cpp); invert (Alt) takes the group's border back
@@ -4223,7 +4223,7 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
     }
     p.vdm = st.vdm;
     if (st.stencil.active()) { // the Stencil (#155): each vertex takes the image where it shows in this view
-        const CanvasRect cr = dabView_ ? dabView_->canvas : canvasRect();
+        const CanvasRect& cr = canvas;
         p.stencil.stencil = &st.stencil;
         p.stencil.viewProj = cam.projection() * cam.view();
         p.stencil.canvasAspect = cr.h > 0.0f ? cr.w / cr.h : 1.0f;
@@ -4234,8 +4234,8 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
                           : "Stencil on: only its light parts (X removes it)";
         }
     }
-    p.strokeDelta = haveLastDab_ ? hit.position - lastDabHit_ : glm::vec3(0.0f);
-    lastDabHit_ = hit.position;
+    p.strokeDelta = haveLastDab_ ? picked.at - lastDabHit_ : glm::vec3(0.0f);
+    lastDabHit_ = picked.at;
     haveLastDab_ = true;
     if (st.paint) paintAt(p); // (never on the solver thread: painting strokes stay in the frame loop)
     if (!st.sculpt) return;
@@ -4920,8 +4920,13 @@ void App::syncScene() {
     else if (silhouetteTex_ && !showSilhouette_) clearSilhouette();
 }
 
+bool App::modelMayChange(bool byHand) {
+    if (!doc_.sculptor.strokeActive() && !strokesWaiting() && !solverBusy()) return true;
+    return byHand && settleStrokes();
+}
+
 void App::setLayerWeight(int index, float weight) {
-    if (solverBusy()) solverWait(); // (the solver thread is moving this mesh: after its batch)
+    if (!modelMayChange(true)) return;
     doc_.mesh.setLayerWeight(index, weight);
     doc_.bvhDirty = true;
     doc_.modified = true;
@@ -4936,11 +4941,13 @@ void App::animateLayers(float dt) {
         playingLayer_ = -1;
         return;
     }
+    if (!modelMayChange(false)) return;
     playTime_ += dt;
     setLayerWeight(playingLayer_, 0.5f - 0.5f * std::cos(playTime_ * 3.0f));
 }
 
 void App::generateLods() {
+    if (!modelMayChange(true)) return;
     Uint64 start = SDL_GetTicksNS();
     lods_ = sf::generateLods(doc_.mesh, lodLevels_, lodRatio_);
     lastDisplayed_ = nullptr;
@@ -5266,34 +5273,38 @@ void App::drawLayersContents() {
     constexpr const char* kLayersPath = "Tool > Layers";
     ui::HelpText("Base mesh", nullptr, "Strokes go into the base shape, not a layer.", kLayersPath);
 
-    int removeIndex = -1;
+    // What was clicked is done after the list: it ends a stroke still being placed, and an Undo waiting behind that may change the layers.
+    enum class Do { Nothing, Select, Play, Stop, Weight, Remove } act = Do::Nothing;
+    int at = -1;
+    float weight = 1.0f;
+    std::string name;
+    const auto later = [&](Do what, int i) {
+        act = what;
+        at = i;
+        name = doc_.mesh.layers[size_t(i)].name;
+    };
     for (int i = 0; i < int(doc_.mesh.layers.size()); ++i) {
         SculptLayer& layer = doc_.mesh.layers[i];
         ImGui::PushID(i);
         ImGui::Separator();
-        if (ImGui::RadioButton(layer.name.c_str(), doc_.activeLayer == i))
-            runCommand("layer_set_active", {{"index", double(i)}});
+        if (ImGui::RadioButton(layer.name.c_str(), doc_.activeLayer == i)) later(Do::Select, i);
         ui::HelpText(layer.name.c_str(), nullptr,
                      "Select to sculpt into this layer. With subdivision levels, record at any level: a "
                      "layer keeps its own detail on every level and follows Lower Level / Higher Level and Add Level.",
                      kLayersPath);
         ImGui::SameLine(ImGui::GetContentRegionAvail().x - 52 * scale);
         const bool playing = playingLayer_ == i;
-        if (ImGui::SmallButton(tr(playing ? "Stop" : "Play"))) {
-            playingLayer_ = playing ? -1 : i;
-            playTime_ = 0.0f;
-            if (playing) setLayerWeight(i, 1.0f);
-        }
+        if (ImGui::SmallButton(tr(playing ? "Stop" : "Play"))) later(playing ? Do::Stop : Do::Play, i);
         ui::HelpText(playing ? "Stop" : "Play", nullptr, "Animate this blend shape 0 -> 1 -> 0 (Stop sets it back to 1).",
                      kLayersPath);
         ImGui::SameLine();
-        if (ImGui::SmallButton("X")) removeIndex = i;
+        if (ImGui::SmallButton("X")) later(Do::Remove, i);
         ui::HelpText("Delete layer", nullptr, "Delete this layer on every subdivision level (undoable).", kLayersPath);
         float w = layer.weight;
         ImGui::SetNextItemWidth(-1);
         if (ImGui::SliderFloat("##weight", &w, 0.0f, 1.0f, tr("weight %.2f"))) {
-            if (playingLayer_ == i) playingLayer_ = -1;
-            setLayerWeight(i, w);
+            later(Do::Weight, i);
+            weight = w;
         }
         ui::HelpText("Weight", nullptr,
                      "How strongly the layer shows: 0 = off, 1 = as sculpted. One weight for every "
@@ -5301,9 +5312,17 @@ void App::drawLayersContents() {
                      kLayersPath);
         ImGui::PopID();
     }
-    if (removeIndex >= 0) {
-        if (playingLayer_ == removeIndex) playingLayer_ = -1;
-        runCommand("layer_remove", {{"index", double(removeIndex)}});
+    if (act != Do::Nothing && modelMayChange(true) && at < int(doc_.mesh.layers.size()) && doc_.mesh.layers[size_t(at)].name == name) {
+        if (act == Do::Play) {
+            playingLayer_ = at;
+            playTime_ = 0.0f;
+        } else if (act == Do::Select) {
+            runCommand("layer_set_active", {{"index", double(at)}});
+        } else {
+            if (playingLayer_ == at) playingLayer_ = -1;
+            if (act == Do::Remove) runCommand("layer_remove", {{"index", double(at)}});
+            else setLayerWeight(at, act == Do::Stop ? 1.0f : weight);
+        }
     }
 
     ImGui::Separator();
@@ -5855,7 +5874,11 @@ bool App::loadReferenceImage(const std::string& path) {
 }
 
 void App::projectImageFromView() {
-    if (refImage_.empty()) return;
+    if (refImage_.empty() || !modelMayChange(true)) return;
+    if (!doc_.mesh.layerTakesOffsets(doc_.activeLayer)) {
+        status_ = kProjectLayerOff;
+        return;
+    }
     const CanvasRect view = canvasRect();
     const AABB b = doc_.mesh.bounds();
     ProjectOptions o;

@@ -151,6 +151,8 @@
 "sculptforge_tests_nightly_dyntopo": 361.5,
 "sculptforge_tests_nightly_voxel": 225.3,
 "sdl_cocoa_pen": 0.3,
+"sdl_wayland_pen": 0.3,
+"sdl_wayland_pen_run": 0.1,
 "slop_check": 4.6,
 "splash_paths": 0.0,
 "stale_tree": 2.7,
