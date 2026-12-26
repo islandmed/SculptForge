@@ -1339,6 +1339,7 @@ int App::run() {
     // as each pointer sample arrives, as before 0.9.6 (for comparison).
     const char* immediateEnv = std::getenv("SF_STROKE_IMMEDIATE");
     interactiveStrokes_ = !(immediateEnv && *immediateEnv && *immediateEnv != '0');
+    if (screenFirstOn()) symmetry_.x = symmetry_.y = symmetry_.z = symmetry_.radialEnabled = false; // (such a stroke takes no mirror: X turns it back on)
     // SF_CONTINUOUS_REDRAW=1 draws every frame as before 0.9.5 (for comparison, or a driver that misbehaves).
     const char* continuousEnv = std::getenv("SF_CONTINUOUS_REDRAW");
     const bool continuous = continuousEnv && *continuousEnv && *continuousEnv != '0';
@@ -1845,11 +1846,15 @@ int App::run() {
         renderer_.setPictureWanted(screenFirstOn());
         renderer_.setPictureAhead(!pictureStrokes_.empty());
         drawSceneViews(fbW, fbH, samples); // the view, or both panes of a split view (SplitView.cpp)
+        if (std::exchange(viewShotAsked_, false))
+            if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 6);
         // (SF_PICTURE_SHOTS: the mesh once it has stood still for a while, then once more when the view has turned)
         if (screenFirstShots_ > 0 && screenFirst_ == ScreenFirst::Off) {
             const bool same = partCamera().view() == screenFirstCamera_.view();
             if (screenFirstShots_ < 100 && same && ++screenFirstShots_ == 40) screenFirstShot(std::getenv("SF_PICTURE_SHOTS"), 2), screenFirstShots_ = 100;
             else if (screenFirstShots_ >= 100 && !same && ++screenFirstShots_ == 140) screenFirstShot(std::getenv("SF_PICTURE_SHOTS"), 3), screenFirstShots_ = 0;
+            else if (screenFirstShots_ < 50 && !same && !pictureStrokes_.empty()) screenFirstShot(std::getenv("SF_PICTURE_SHOTS"), 4), screenFirstShots_ = 50; // (turned before the mesh has the strokes)
+            else if (screenFirstShots_ >= 50 && screenFirstShots_ < 100 && !same && pictureStrokes_.empty() && ++screenFirstShots_ == 90) screenFirstShot(std::getenv("SF_PICTURE_SHOTS"), 5), screenFirstShots_ = 0;
         }
         if (snapshotEnv && *snapshotEnv && (sm.moving || sm.releasing)) {
             // Three points of the stroke, and the end (the frame the last dab reached the screen).

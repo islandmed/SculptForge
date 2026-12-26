@@ -141,8 +141,8 @@ void App::screenFirstShot(const char* prefix, int which) { // 0 before, 1 as the
     const std::ptrdiff_t row = std::ptrdiff_t(img.width) * 4;
     for (int y = 0; y < img.height / 2; ++y) std::swap_ranges(img.rgba.begin() + y * row, img.rgba.begin() + (y + 1) * row, img.rgba.begin() + (img.height - 1 - y) * row);
     static int n = -1;
-    static const char* const kNames[] = {"-before.png", "-picture.png", "-mesh.png", "-turned.png"};
-    if (which == 0) ++n;
+    static const char* const kNames[] = {"-before.png", "-picture.png", "-mesh.png", "-turned.png", "-ahead.png", "-caught-up.png", "-view.png"};
+    if (which == 0 || which == 6) ++n;
     std::string error;
     img.savePng(std::string(prefix) + "-" + std::to_string(n) + kNames[which], error);
 }
@@ -243,7 +243,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     const bool alt = (keys & SDL_KMOD_ALT) != 0, plain = keys == SDL_KMOD_NONE;
     if (!plain && (keys & ~SDL_KMOD_ALT)) return false;
     if (button == SDL_BUTTON_MIDDLE && alt) return false; // (a click centres the view on the surface)
-    if (button == SDL_BUTTON_RIGHT && viewFigureOn()) return false;
+    if (button == SDL_BUTTON_RIGHT && viewFigureOn() && glm::length(glm::vec2(x, y) - viewFigureCentre()) <= viewFigureRadius()) return false; // (its menu)
     const auto down = [&] {
         cancelCameraMove();
         mouseX_ = x, mouseY_ = y;

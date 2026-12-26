@@ -717,6 +717,7 @@ private:
     bool screenFirstFlush();                  // all of them, now. False: there were none
     void screenFirstShot(const char* prefix, int which); // SF_PICTURE_SHOTS=prefix
     int screenFirstShots_ = 0;
+    bool viewShotAsked_ = false; // (a script's view_shot: the next frame to SF_PICTURE_SHOTS)
     Uint64 pressAt_ = 0; // (SF_STROKE_LOG: a press whose first dab has not been placed)
     void notePressDab();
     void startStrokeEndWork();

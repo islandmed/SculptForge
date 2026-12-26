@@ -1093,6 +1093,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "micro_pending_shading") return double(app_.renderer_.microPendingShading()); // (without Focus Detail: pending + stale patches)
     if (name == "full_uploads") return double(app_.renderer_.fullUploads());
     if (name == "vertices") return double(m.vertexCount());
+    if (name == "view_shot") return app_.viewShotAsked_ = true, 1.0; // (SF_PICTURE_SHOTS)
+    if (name == "mesh_state_hash") { // positions + normals, every bit (the whole of it in the log: a double holds 53 bits)
+        const uint64_t h = App::meshStateHash(m);
+        SDL_Log("mesh state %016llx, undo steps %zu", static_cast<unsigned long long>(h), app_.doc_.undo.undoCount());
+        return double(h % 1000000000000ull);
+    }
     if (name == "head_shape1") return app_.paramHead_.identity.empty() ? 0.0 : double(app_.paramHead_.identity[0]); // (Tool > Parametric Head)
     if (name == "head_feminine") return double(app_.paramHead_.feminine);
     if (name == "head_presets_clipped") // -1: the expression grid is not on screen
