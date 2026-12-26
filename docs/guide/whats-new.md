@@ -5,6 +5,30 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.17.0
+
+```features
+date: 2026-12-26
+tagline: We've changed the sculpting engine, please test it
+highlight: On heavy models, the Standard brush works in a new way: please test it
+title: A changed engine
+line: On heavy models, the Standard brush now works in a new way. Please try it and tell us what feels right, what feels wrong and what breaks.
+action: guide:performance.md#working-with-big-meshes
+title: How to try it
+line: Open your heavy model with File > Open (not Import or Append), press X to turn Symmetry off, then sculpt with the Standard brush, raising the surface, at Intensity 50 or below.
+action: guide:performance.md#working-with-big-meshes
+```
+
+- **We've changed the sculpting engine**: on heavy models, the Standard brush now works in a new way. Please try it and tell us
+  what feels right, what feels wrong and what breaks. Symmetry, masks, layers and Micro levels don't use the new engine yet;
+  those strokes work as before. Parts beside or behind the stroke, that you can't see while you paint, can move, stretch
+  or lose detail. Turn the model and look before you save; undo takes it back. **New engine**, at the bottom left of the
+  view, switches it off and on. Please work on copies and keep backups.
+- **To try the new engine**: 1. Open your heavy model with **File > Open** (not Import or Append). 2. Press **X** to
+  turn Symmetry off; it's on when SculptForge starts. 3. Sculpt with the Standard brush, raising the surface, with
+  Intensity at 50 or below. Stronger strokes, carving (Alt) and Clay still use the old engine. The label at the bottom
+  left says when a stroke still used the old engine, and why.
+
 ## Version 0.16.25
 
 ```features
