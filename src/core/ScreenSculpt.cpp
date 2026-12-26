@@ -31,11 +31,11 @@ float ease(float v, float a, float b) {
 constexpr int kCell = 8;          // the edges' cells, pixels
 constexpr float kAtEdge = 4.0f;   // pixels a stroke may move the edge itself
 
-// What a dab may still add where the stroke has moved by `moved` out of `most`: less and less, never a stop that shows.
 void spline(float t, float (&w)[3]) { // t: 0..1 across the middle one
     w[0] = 0.5f * (1.0f - t) * (1.0f - t), w[2] = 0.5f * t * t, w[1] = 1.0f - w[0] - w[2];
 }
 
+// What a dab may still add where the stroke has moved by `moved` out of `most`: less and less, never a stop that shows.
 float held(float add, float moved, float most) {
     const float used = std::clamp((add < 0.0f ? -moved : moved) / most, 0.0f, 1.0f);
     return std::clamp(moved + add * (1.0f - used * used), -most, most) - moved;

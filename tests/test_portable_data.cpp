@@ -146,11 +146,11 @@ TEST(portable_no_marker_paths_are_the_per_user_ones) {
     CHECK(!fs::exists(m.data())); // no data/ made
     // main's formula, spelled out
 #if defined(_WIN32)
-    const std::string expected = m.sentinel.string() + "\\SculptForge\\SculptForge";
+    const std::string expected = m.sentinel.string() + "\\SculptForge\\" SF_DATA_APP;
 #elif defined(__APPLE__)
-    const std::string expected = m.sentinel.string() + "/Library/Application Support/SculptForge/SculptForge";
+    const std::string expected = m.sentinel.string() + "/Library/Application Support/SculptForge/" SF_DATA_APP;
 #else
-    const std::string expected = m.sentinel.string() + "/SculptForge/SculptForge";
+    const std::string expected = m.sentinel.string() + "/SculptForge/" SF_DATA_APP;
 #endif
     CHECK(appDataDir() == expected);
     CHECK(perUserDataDir() == expected);
