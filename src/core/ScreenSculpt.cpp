@@ -51,7 +51,7 @@ void ScreenSculpt::Rect::add(const Rect& o) {
 void ScreenSculpt::clear() {
     dabs_ = 0;
     changed_ = painted_ = {};
-    before_.clear(), shown_.clear();
+    before_.clear(), shown_.clear(), kept_.clear();
 }
 
 bool ScreenSculpt::begin(const View& v, std::span<const float> depth, float radius, bool clay) {
@@ -160,7 +160,7 @@ float ScreenSculpt::Laid::add(float dx, float dy, float z) const {
     const float f = focal == 0.0f ? t * t * (3.0f - 2.0f * t) : brushFalloff(1.0f - t, 1.0f, focal);
     float d;
     if (clay) {
-        const float gap = std::min(sign * (base + sx * dx + sy * dy - z), deepest);
+        const float gap = std::min(sign * (plane(dx, dy) - z), deepest);
         if (gap <= 0.0f) return 0.0f;
         d = sign * gap * std::min(f * pull, 1.0f);
     } else {
@@ -288,6 +288,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
     // (No stroke moves anything by more than its radius.)
     l.held = !edges_.most.empty() && edges_.at(d.x, d.y) <= r + r * 1.1f + 2.0f * float(kCell);
 
+    if (d.clay && kept_.empty()) kept_.assign(z_.size(), 1.0f);
     Rect box{std::max(0, int(std::floor(d.x - r))), std::max(0, int(std::floor(d.y - r))), std::min(w, int(std::ceil(d.x + r)) + 1),
              std::min(h, int(std::ceil(d.y + r)) + 1)};
     poolFor(size_t(box.y1 - box.y0), [&](size_t from, size_t to) {
@@ -299,11 +300,14 @@ bool ScreenSculpt::dab(const Dab& asked) {
             float* m = &moved_[size_t(y) * size_t(w)];
             float* all = shown_.empty() ? nullptr : &shown_[size_t(y) * size_t(w)];
             const float* was = shown_.empty() ? nullptr : &before_[size_t(y) * size_t(w)];
+            float* kept = d.clay ? &kept_[size_t(y) * size_t(w)] : nullptr;
             for (int x = a; x < b; ++x) {
                 if (z[x] <= kBackground) continue;
                 float add = l.add(float(x) + 0.5f - d.x, dy, z[x]);
                 if (add == 0.0f) continue;
                 if (l.held) add = held(add, z[x] - z0r[x], edges_.at(float(x) + 0.5f, float(y) + 0.5f));
+                if (kept)
+                    if (const float gap = l.plane(float(x) + 0.5f - d.x, dy) - z[x]; gap * add > 0.0f) kept[x] *= 1.0f - std::min(add / gap, 1.0f);
                 z[x] += add;
                 m[x] = z[x] - z0r[x];
                 if (all) all[x] = was[x] + m[x];

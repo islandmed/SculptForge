@@ -54,6 +54,9 @@ public:
     bool dab(const Dab& d);
     // How far each pixel has moved toward the eye since begin(), all the strokes since then together, in pixels of depth.
     std::span<const float> moved() const { return shown_.empty() ? moved_ : shown_; }
+    // Clay only (empty for Standard): how much of each pixel's depth below Clay's plane this stroke's dabs have left, 1 = untouched. What lies
+    // hidden under the pixel is drawn to the plane by the same share.
+    std::span<const float> kept() const { return kept_; }
     Rect takeChanged(); // the pixels moved since the last call
     float pixelsPerDepth() const { return f_; }
     bool orthographic() const { return ortho_; }
@@ -85,6 +88,7 @@ private:
         std::shared_ptr<const Sheet> sheet;
         bool held = false; // an edge is near enough to hold it back
         float add(float dx, float dy, float z) const;
+        float plane(float dx, float dy) const { return base + sx * dx + sy * dy; }
     };
     // How far a stroke may move each place (8 pixel cells): as far as the next real step in depth is away. Lifted higher, the
     // unseen side behind the edge would have to come along, or tear.
@@ -105,6 +109,7 @@ private:
     bool ortho_ = false;
     float f_ = 1.0f, d0_ = 1.0f;
     std::vector<float> z0_, z_, moved_;
+    std::vector<float> kept_;
     std::vector<float> before_, shown_; // on another stroke's picture: moved before this one, and in all
     size_t dabs_ = 0, beyond_ = 0;
     std::string layLog_;
