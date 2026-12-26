@@ -360,7 +360,8 @@ public:
     // read from; holdPicture keeps the last frame (false: not of this view, or not possible) and reads its depths, w x h of
     // them; from then on drawView shows that picture, moved as setPictureMoved says, instead of the scene, until dropPicture.
     void setPictureWanted(bool on) { pictureWanted_ = on; }
-    bool holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj);
+    bool holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool wait);
+    bool pictureReading() const { return picture_.reading(); } // holdPicture was false because the depths are still on their way: ask again
     void setPictureMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho) {
         picture_.setMoved(moved, x0, y0, x1, y1, pixelsPerDepth, ortho);
     }
@@ -368,6 +369,7 @@ public:
     void dropPicture() {
         if (pictureHeld_) pictureFrom_ = glm::ivec3(0);
         pictureHeld_ = pictureAhead_ = false;
+        picture_.cancelRead();
     }
     bool pictureFailed() const { return picture_.failed(); } // this graphics driver can't: for good
     // The mesh does not have all the picture's strokes yet: another view of the scene draws them from the picture.

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,11 @@ namespace {
 
 constexpr GLenum kDepthComponent = 0x1902;
 constexpr GLbitfield kDepthBit = 0x00000100;
+#ifdef SF_GLES
+constexpr GLenum kDepthType = GL_UNSIGNED_INT; // (ES takes no other for DEPTH_COMPONENT24: Occlusion.cpp)
+#else
+constexpr GLenum kDepthType = GL_FLOAT;
+#endif
 
 const char* kVS = R"(#version 330 core
 void main() {
@@ -210,7 +216,7 @@ bool ScreenStroke::ensure(int width, int height) {
     gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GLint(GL_CLAMP_TO_EDGE));
     gl::GenTextures(1, &depth_);
     gl::BindTexture(GL_TEXTURE_2D, depth_);
-    gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_DEPTH_COMPONENT24), width, height, 0, kDepthComponent, GL_FLOAT, nullptr);
+    gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_DEPTH_COMPONENT24), width, height, 0, kDepthComponent, kDepthType, nullptr);
     gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_NEAREST));
     gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_NEAREST));
     gl::BindTexture(GL_TEXTURE_2D, 0);
@@ -438,11 +444,180 @@ void main() {
 }
 )";
 
+// A depth's 32 bits as four bytes of colour: the one read every OpenGL ES driver takes (RGBA, UNSIGNED_BYTE), at 4 bytes a pixel.
+const char* kBitsFS = R"(#version 330 core
+uniform sampler2D uDepth;
+uniform vec2 uAt;
+out vec4 fragColor;
+void main() {
+    uint b = floatBitsToUint(texelFetch(uDepth, ivec2(gl_FragCoord.xy) + ivec2(uAt), 0).r);
+    fragColor = vec4(float(b & 255u), float((b >> 8) & 255u), float((b >> 16) & 255u), float(b >> 24)) / 255.0;
+}
+)";
+
+constexpr GLenum kPackBuffer = 0x88EB, kStreamRead = 0x88E1, kDither = 0x0BD0, kViewport = 0x0BA2;
+constexpr GLbitfield kMapRead = 0x0001;
+
+// The read by a colour target and a buffer (SF_PICTURE_ES=1: tests on desktop OpenGL).
+bool readsColour() {
+#ifdef SF_GLES
+    return true;
+#else
+    static const bool on = [] { const char* v = std::getenv("SF_PICTURE_ES"); return v && *v == '1'; }();
+    return on;
+#endif
+}
+
+GLuint linkPicture(const char* vsText, const char* fsText) {
+    GLuint vs = compile(GL_VERTEX_SHADER, vsText), fs = compile(GL_FRAGMENT_SHADER, fsText);
+    const GLuint p = gl::CreateProgram();
+    gl::AttachShader(p, vs);
+    gl::AttachShader(p, fs);
+    gl::LinkProgram(p);
+    GLint ok = 0;
+    gl::GetProgramiv(p, GL_LINK_STATUS, &ok);
+    if (!ok) {
+        char text[512] = "";
+        gl::GetProgramInfoLog(p, GLsizei(sizeof text), nullptr, text);
+        SDL_Log("picture stroke: a shader of it does not link: %s", text);
+    }
+    gl::DeleteShader(vs);
+    gl::DeleteShader(fs);
+    if (ok) return p;
+    gl::DeleteProgram(p);
+    return 0;
+}
+
 } // namespace
 
+bool ScreenPicture::cannot(const char* what) {
+    SDL_Log("picture stroke: not on this graphics driver (%s)", what);
+    cancelRead();
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    failed_ = true;
+    return false;
+}
+
+void ScreenPicture::cancelRead() {
+    if (fence_) gl::DeleteSync(fence_);
+    fence_ = nullptr;
+}
+
+void ScreenPicture::prepare() {
+    if (!readsColour() || failed_) return;
+    if (!prog_) {
+        if (!(prog_ = linkPicture(kVS, kPictureFS))) cannot("the picture's pass");
+    } else if (!bitsProg_) {
+        if (!(bitsProg_ = linkPicture(kVS, kBitsFS))) cannot("the depth pass");
+    } else if (!turned_ && !turnedFailed_) turnedFailed_ = !(turned_ = linkPicture(kTurnedVS, kTurnedFS));
+}
+
+bool ScreenPicture::startRead(const glm::ivec4& rect) {
+    if (!bitsProg_ && !(bitsProg_ = linkPicture(kVS, kBitsFS))) return cannot("the depth pass");
+    if (!bitsFbo_ || bitsSize_ != glm::ivec2(rect.z, rect.w)) {
+        if (!bits_) gl::GenTextures(1, &bits_);
+        gl::BindTexture(GL_TEXTURE_2D, bits_);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_RGBA8), rect.z, rect.w, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_NEAREST));
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        if (!bitsFbo_) gl::GenFramebuffers(1, &bitsFbo_);
+        gl::BindFramebuffer(GL_FRAMEBUFFER, bitsFbo_);
+        gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, bits_, 0);
+        if (gl::CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return cannot("its target");
+        if (!buffer_) gl::GenBuffers(1, &buffer_);
+        gl::BindBuffer(kPackBuffer, buffer_);
+        gl::BufferData(kPackBuffer, GLsizeiptr(rect.z) * rect.w * 4, nullptr, kStreamRead);
+        gl::BindBuffer(kPackBuffer, 0);
+        bitsSize_ = {rect.z, rect.w};
+    }
+    GLint viewport[4] = {}, blend = 0, depthTest = 0;
+    gl::GetIntegerv(kViewport, viewport);
+    gl::GetIntegerv(GL_BLEND, &blend);
+    gl::GetIntegerv(GL_DEPTH_TEST, &depthTest);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, bitsFbo_);
+    gl::Viewport(0, 0, rect.z, rect.w);
+    gl::Disable(GL_SCISSOR_TEST);
+    gl::Disable(GL_DEPTH_TEST);
+    gl::Disable(GL_BLEND);
+    gl::Disable(GL_CULL_FACE);
+    gl::Disable(kDither); // (on by default: these are bits, not colours)
+    gl::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    gl::UseProgram(bitsProg_);
+    gl::Uniform1i(gl::GetUniformLocation(bitsProg_, "uDepth"), 0);
+    gl::Uniform2f(gl::GetUniformLocation(bitsProg_, "uAt"), float(rect.x), float(rect.y));
+    gl::ActiveTexture(GL_TEXTURE0);
+    gl::BindTexture(GL_TEXTURE_2D, depth_);
+    gl::BindVertexArray(vao_);
+    gl::DrawArrays(GL_TRIANGLES, 0, 3);
+    gl::BindVertexArray(0);
+    gl::UseProgram(0);
+    gl::BindTexture(GL_TEXTURE_2D, 0);
+    gl::BindBuffer(kPackBuffer, buffer_);
+    gl::PixelStorei(GL_PACK_ALIGNMENT, 4);
+    gl::ReadPixels(0, 0, rect.z, rect.w, GL_RGBA, GL_UNSIGNED_BYTE, nullptr); // (into the buffer: does not wait)
+    gl::BindBuffer(kPackBuffer, 0);
+    gl::Enable(kDither);
+    if (blend) gl::Enable(GL_BLEND);
+    if (depthTest) gl::Enable(GL_DEPTH_TEST);
+    gl::Viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    if (const GLenum e = gl::GetError(); e != GL_NO_ERROR) {
+        char text[32];
+        SDL_snprintf(text, sizeof text, "GL error 0x%04x", unsigned(e));
+        return cannot(text);
+    }
+#ifndef SF_GLES
+    if (const char* v = std::getenv("SF_PICTURE_CHECK"); v && *v == '1') {
+        check_.resize(size_t(rect.z) * size_t(rect.w));
+        gl::BindFramebuffer(GL_READ_FRAMEBUFFER, fbo_);
+        gl::ReadPixels(rect.x, rect.y, rect.z, rect.w, kDepthComponent, GL_FLOAT, check_.data());
+        gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    }
+#endif
+    fence_ = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    return fence_ != nullptr || cannot("no fence");
+}
+
+bool ScreenPicture::finish(std::vector<float>& depth, bool wait) {
+    if (!fence_) return false;
+    // (4 ms: a view at rest is mostly there by then, and a frame is hardly late for it. Two seconds: a GPU that has stopped answering.)
+    const GLenum state = gl::ClientWaitSync(fence_, GL_SYNC_FLUSH_COMMANDS_BIT, wait ? GLuint64(2'000'000'000) : GLuint64(4'000'000));
+    if (state == GL_TIMEOUT_EXPIRED && !wait) return false;
+    cancelRead();
+    if (state == GL_TIMEOUT_EXPIRED) return false;
+    if (state == GL_WAIT_FAILED) return cannot("its fence");
+    const size_t bytes = size_t(bitsSize_.x) * size_t(bitsSize_.y) * 4;
+    gl::BindBuffer(kPackBuffer, buffer_);
+    const void* from = gl::MapBufferRange(kPackBuffer, 0, GLsizeiptr(bytes), kMapRead);
+    if (from) {
+        depth.resize(bytes / 4);
+        std::memcpy(depth.data(), from, bytes); // (red is the lowest byte, as in a little-endian float)
+    }
+    const bool whole = from && gl::UnmapBuffer(kPackBuffer);
+    gl::BindBuffer(kPackBuffer, 0);
+    if (whole && check_.size() == depth.size()) {
+        size_t off = 0, solid = 0;
+        float most = 0.0f;
+        for (size_t i = 0; i < depth.size(); ++i) {
+            solid += depth[i] < 1.0f;
+            if (depth[i] != check_[i]) ++off, most = std::max(most, std::fabs(depth[i] - check_[i]));
+        }
+        SDL_Log("picture stroke: check: %zu depths, %zu of the surface, %zu differ (largest %.3g)", depth.size(), solid, off, double(most));
+        check_.clear();
+    }
+    return whole || (!from && cannot("its buffer"));
+}
+
 void ScreenPicture::release() {
-    for (GLuint* p : {&prog_, &turned_})
+    cancelRead();
+    for (GLuint* p : {&prog_, &turned_, &bitsProg_})
         if (*p) gl::DeleteProgram(*p), *p = 0;
+    if (bitsFbo_) gl::DeleteFramebuffers(1, &bitsFbo_);
+    if (buffer_) gl::DeleteBuffers(1, &buffer_);
+    if (bits_) gl::DeleteTextures(1, &bits_);
+    bitsFbo_ = buffer_ = bits_ = 0;
+    bitsSize_ = glm::ivec2(0);
     if (vao_) gl::DeleteVertexArrays(1, &vao_);
     if (fbo_) gl::DeleteFramebuffers(1, &fbo_);
     for (GLuint* t : {&color_, &depth_, &moved_})
@@ -452,32 +627,21 @@ void ScreenPicture::release() {
     rect_ = glm::ivec4(0);
 }
 
-bool ScreenPicture::hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth) {
+bool ScreenPicture::hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth, bool wait) {
     static const bool never = [] { const char* v = std::getenv("SF_PICTURE_FAIL"); return v && *v == '1'; }(); // (tests: a driver that can't)
     if (never) failed_ = true;
     if (failed_) return false;
     if (failed_ || !drawFbo || !resolveFbo || rect.z <= 0 || rect.w <= 0) return false;
-    if (!prog_) {
-        const auto link = [](const char* vsText, const char* fsText) {
-            GLuint vs = compile(GL_VERTEX_SHADER, vsText), fs = compile(GL_FRAGMENT_SHADER, fsText);
-            const GLuint p = gl::CreateProgram();
-            gl::AttachShader(p, vs);
-            gl::AttachShader(p, fs);
-            gl::LinkProgram(p);
-            GLint ok = 0;
-            gl::GetProgramiv(p, GL_LINK_STATUS, &ok);
-            gl::DeleteShader(vs);
-            gl::DeleteShader(fs);
-            if (ok) return p;
-            gl::DeleteProgram(p);
-            return GLuint(0);
-        };
-        prog_ = link(kVS, kPictureFS);
-        if (!prog_) return failed_ = true, false;
-        turned_ = link(kTurnedVS, kTurnedFS); // (without it a turned view shows a stroke once the mesh has it)
-        if (!turned_) SDL_Log("picture stroke: no turned view on this graphics driver");
-        gl::GenVertexArrays(1, &vao_);
+    if (readsColour()) {
+        cancelRead();
+        for (int i = 0; i < 16 && gl::GetError() != GL_NO_ERROR; ++i) {} // (another pass's: not a reason to call this one failed)
     }
+    if (!prog_ && !(prog_ = linkPicture(kVS, kPictureFS))) return failed_ = true, false;
+    if (!turned_ && !turnedFailed_ && !(turned_ = linkPicture(kTurnedVS, kTurnedFS))) { // (without it a turned view shows a stroke once the mesh has it)
+        turnedFailed_ = true;
+        SDL_Log("picture stroke: no turned view on this graphics driver");
+    }
+    if (!vao_) gl::GenVertexArrays(1, &vao_);
     const auto texture = [](GLuint& t, GLint format, int w, int h, GLenum from, GLenum type) {
         if (!t) gl::GenTextures(1, &t);
         gl::BindTexture(GL_TEXTURE_2D, t);
@@ -489,7 +653,7 @@ bool ScreenPicture::hold(GLuint drawFbo, GLuint resolveFbo, int width, int heigh
     gl::ActiveTexture(GL_TEXTURE0);
     if (!fbo_ || w_ != width || h_ != height) {
         texture(color_, GLint(GL_RGBA8), width, height, GL_RGBA, GL_UNSIGNED_BYTE);
-        texture(depth_, GLint(GL_DEPTH_COMPONENT24), width, height, kDepthComponent, GL_FLOAT);
+        texture(depth_, GLint(GL_DEPTH_COMPONENT24), width, height, kDepthComponent, kDepthType);
         if (!fbo_) gl::GenFramebuffers(1, &fbo_);
         gl::BindFramebuffer(GL_FRAMEBUFFER, fbo_);
         gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color_, 0);
@@ -514,6 +678,7 @@ bool ScreenPicture::hold(GLuint drawFbo, GLuint resolveFbo, int width, int heigh
     gl::BlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     gl::BindFramebuffer(GL_READ_FRAMEBUFFER, drawFbo);
     gl::BlitFramebuffer(0, 0, width, height, 0, 0, width, height, kDepthBit, GL_NEAREST);
+    if (readsColour()) return startRead(rect) && finish(depth, wait);
     gl::BindFramebuffer(GL_READ_FRAMEBUFFER, fbo_);
     depth.resize(size_t(rect.z) * size_t(rect.w));
     gl::PixelStorei(GL_PACK_ALIGNMENT, 4);

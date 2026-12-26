@@ -10013,6 +10013,7 @@ constexpr Entry kRussian[] = {
     {"The changed sculpting engine: on a heavy model a Standard stroke is worked out on the picture you see, and written onto the model right after you lift the pen. With symmetry, a mask, layers, levels, several Parts, an alpha or any other brush, strokes work as before.",
      "Изменённый движок лепки: на тяжёлой модели мазок кисти Standard рассчитывается на видимом изображении и записывается в модель сразу после того, как вы поднимете перо. С симметрией, маской, слоями, уровнями, несколькими Частями, альфой или любой другой кистью мазки работают как раньше."},
     {"this graphics card", "эта видеокарта"},
+    {"free memory is low", "мало свободной памяти"},
     {"painting and masking", "рисование и маскирование"},
     {"carving", "вдавливание"},
     {"strong stroke", "сильный мазок"},

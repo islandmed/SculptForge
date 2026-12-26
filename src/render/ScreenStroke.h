@@ -49,8 +49,15 @@ class ScreenPicture {
 public:
     void release();
     bool failed() const { return failed_; }
-    // Keeps the view of `drawFbo` (its depth) and `resolveFbo` (its colour), and reads the depths of `rect` (x, y, w, h).
-    bool hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth);
+    // Keeps the view of `drawFbo` (its depth) and `resolveFbo` (its colour), and reads the depths of `rect` (x, y, w, h). OpenGL ES reads no
+    // depth buffer: there a pass writes each depth's 32 bits into a colour target, and the GPU copies that into a buffer while the app goes on.
+    // False with reading(): not there yet, ask finish() (`wait`: until it is).
+    bool hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth, bool wait);
+    bool finish(std::vector<float>& depth, bool wait);
+    // OpenGL ES: the programs, before the first stroke needs them (a phone compiles them for seconds). One a call; nothing once they are there.
+    void prepare();
+    bool reading() const { return fence_ != nullptr; }
+    void cancelRead();
     // `moved`: rect.w x rect.h values, bottom row first; only x0..x1, y0..y1 changed since the last call.
     void setMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho);
     bool draw(GLuint target, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot);
@@ -59,13 +66,20 @@ public:
     bool drawTurned(const glm::mat4& proj, const glm::mat4& turn, const glm::mat4& toProj, GLuint litsphere, const glm::mat3& lightRot);
 
 private:
+    bool startRead(const glm::ivec4& rect);
+    bool cannot(const char* what); // false, and for good
     void bind(GLuint prog, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot);
     GLuint prog_ = 0, turned_ = 0, vao_ = 0, fbo_ = 0, color_ = 0, depth_ = 0, moved_ = 0;
     int w_ = 0, h_ = 0;
     glm::ivec4 rect_{0};
     glm::ivec4 painted_{0}; // x0, y0, x1, y1 within rect_
     float f_ = 1.0f;
-    bool ortho_ = false, failed_ = false;
+    bool ortho_ = false, failed_ = false, turnedFailed_ = false;
+    // The read on OpenGL ES.
+    GLuint bits_ = 0, bitsProg_ = 0, bitsFbo_ = 0, buffer_ = 0;
+    glm::ivec2 bitsSize_{0};
+    GLsync fence_ = nullptr;
+    std::vector<float> check_; // SF_PICTURE_CHECK=1, desktop OpenGL: the same depths read straight
 };
 
 } // namespace sf

@@ -6520,6 +6520,7 @@ constexpr Entry kItalian[] = {
     {"The changed sculpting engine: on a heavy model a Standard stroke is worked out on the picture you see, and written onto the model right after you lift the pen. With symmetry, a mask, layers, levels, several Parts, an alpha or any other brush, strokes work as before.",
      "Il motore di scultura modificato: su un modello pesante un tratto Standard viene calcolato sull'immagine che vedi e scritto sul modello subito dopo aver sollevato la penna. Con simmetria, una maschera, livelli, suddivisioni, più Parti, un alpha o qualsiasi altro pennello, i tratti funzionano come prima."},
     {"this graphics card", "questa scheda grafica"},
+    {"free memory is low", "poca memoria libera"},
     {"painting and masking", "pittura e mascheratura"},
     {"carving", "lo scavo"},
     {"strong stroke", "tratto forte"},

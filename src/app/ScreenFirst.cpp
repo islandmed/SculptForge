@@ -10,12 +10,15 @@
 #include "app/Ui.h"
 
 #include "core/Image.h"
+#include "core/MemoryGuard.h"
 #include "render/GL.h"
 
 #include <SDL3/SDL.h>
+#include <IconsLucide.h>
 #include <imgui.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
 
@@ -24,6 +27,17 @@ namespace sf {
 namespace {
 
 double msSince(Uint64 t0) { return double(SDL_GetTicksNS() - t0) * 1e-6; }
+
+// A phone or tablet: the system ends an app that takes too much memory, so a stroke is one of these only with room to spare.
+// (SF_PICTURE_MOBILE=1: tests)
+bool mobile() {
+#ifdef __ANDROID__
+    return true;
+#else
+    static const bool on = [] { const char* v = std::getenv("SF_PICTURE_MOBILE"); return v && *v == '1'; }();
+    return on;
+#endif
+}
 
 } // namespace
 
@@ -45,7 +59,7 @@ size_t heavyFrom() {
 }
 
 bool App::screenFirstOn() const {
-#if defined(SF_IOS) || defined(__ANDROID__)
+#ifdef SF_IOS
     return false;
 #else
     static const int env = [] { // (SF_SCREEN_FIRST: 1 and 0 for tests, else the preference)
@@ -54,6 +68,37 @@ bool App::screenFirstOn() const {
     }();
     return env >= 0 ? env == 1 : uiPrefs_.pictureStrokes;
 #endif
+}
+
+// (On a phone or tablet only with a heavy model: it draws the view into a target of its own, which costs a light one for nothing.)
+bool App::pictureViewWanted() const { return screenFirstOn() && (!mobile() || doc_.mesh.vertexCount() >= heavyFrom()); }
+
+// What a stroke may take, reckoned: for each pixel the depths and what moved, here (six values) and on the graphics card (five), with some
+// to spare; for each point of the mesh its place, its way and what undo keeps of it, were the stroke to reach them all.
+size_t App::pictureMemoryNeeded() const {
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(window_, &w, &h);
+    return size_t(std::max(w, 1)) * size_t(std::max(h, 1)) * 64 + doc_.mesh.vertexCount() * 48;
+}
+
+bool App::pictureMemoryShort() {
+    if (!mobile()) return false;
+    const size_t free = availableMemoryBytesCached();
+    if (free == 0) return false; // (not known)
+    if (pictureTimes_.leastFree == 0 || free < pictureTimes_.leastFree) pictureTimes_.leastFree = free;
+    const size_t keep = std::max(size_t(512) << 20, totalMemoryBytes() / 12);
+    if (free >= pictureMemoryNeeded() + keep) return false;
+    pictureFreeMemory();
+    return true;
+}
+
+// What is kept between strokes only to be quick. (Nothing while the solver thread may be at it.)
+void App::pictureFreeMemory() {
+    if (!pictureStrokes_.empty() || picture_ || (solver_ && solver_->busy())) return;
+    screenFirstRestOver();
+    pictureSpare_.reset();
+    pictureScratch_ = {};
+    screenDepth_ = {};
 }
 
 void App::setPictureStrokes(bool on) {
@@ -95,23 +140,35 @@ const char* App::screenFirstRefusal() {
     if (mesh.micro || mesh.multires || mesh.hasHidden() || doc_.sculptor.dyntopo.enabled) return "levels, hidden faces or Dynamic";
     if (doc_.sculptor.partBlend || doc_.partCount() != 1) return "more than one Part";
     if (doc_.activePartInfo().transform != glm::mat4(1.0f) || &displayedMesh() != &doc_.mesh) return "a Part that was moved";
+    if (pictureMemoryShort()) return "free memory is low";
     if (uiPrefs_.splitView || uiPrefs_.viewResolution != 100 || renderSettings_.litsphere < 0 || renderSettings_.pbr() || renderSettings_.unlit) return "this view or material";
     return nullptr;
 }
 
 // On the view while a heavy model is open: the new strokes by name, on or off, a click turns them; and why a stroke went the way it did before.
 void App::drawPictureStrokesChip() {
-#if !defined(SF_IOS) && !defined(__ANDROID__)
-    if (cleanView_ || moreSpace2027() || phoneSizedWindow() || doc_.mesh.vertexCount() < heavyFrom()) return;
+#ifndef SF_IOS
+    // (A phone-sized window of a computer has no room for it; a phone or tablet has it with the axes.)
+    const bool phone = phoneSizedWindow();
+    if (cleanView_ || moreSpace2027() || (phone && !mobile()) || doc_.mesh.vertexCount() < heavyFrom()) return;
     const CanvasRect c = wholeCanvasRect();
     const float s = uiScale_;
-    ImGui::SetNextWindowPos(ImVec2(c.x + 12.0f * s, c.y + c.h - 12.0f * s), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+    if (mobile()) { // (with the axes: under them on a phone, beside them on a tablet, where the colours are at the foot and the head is under the axes)
+        const CanvasRect axis = axisGizmoRect();
+        const bool atRight = axis.w > 0.0f && axis.x + axis.w * 0.5f > c.x + c.w * 0.5f;
+        const float gap = 8.0f * s;
+        glm::vec2 at(atRight ? axis.x + axis.w : axis.x, axis.y + axis.h + gap);
+        if (axis.w <= 0.0f) at = {std::max(c.x, safeInsets().l) + gap, std::max(c.y, safeInsets().t) + gap};
+        else if (!phone || c.h < 600.0f * s) at = {atRight ? axis.x - gap : axis.x + axis.w + gap, axis.y};
+        ImGui::SetNextWindowPos(ImVec2(at.x, at.y), ImGuiCond_Always, ImVec2(atRight ? 1.0f : 0.0f, 0.0f));
+    } else ImGui::SetNextWindowPos(ImVec2(c.x + 12.0f * s, c.y + c.h - 12.0f * s), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
     ImGui::SetNextWindowBgAlpha(0.85f);
     constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing;
     if (ImGui::Begin("##picture_strokes", nullptr, kFlags)) {
         const bool on = screenFirstOn();
-        if (ImGui::Button((std::string(on ? tr("New engine: on") : tr("New engine: off")) + "##picture_strokes_button").c_str())) setPictureStrokes(!on);
+        if (ImGui::Button((std::string(on ? tr("New engine: on") : tr("New engine: off")) + "##picture_strokes_button").c_str(), ImVec2(0.0f, mobile() ? 44.0f * s : 0.0f)))
+            setPictureStrokes(!on);
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", on ? tr("Click to sculpt the way it was before") : tr("Click to sculpt with the new engine"));
         std::string note;
@@ -122,7 +179,11 @@ void App::drawPictureStrokesChip() {
             if (pictureWhy_ == "symmetry" && symmetry_.x && !key.empty()) note += ". " + std::string(tr("Key that turns it off:")) + " " + key;
         }
         else if (!on && uiPrefs_.pictureCrashed) note = tr("Off since the last session ended without closing");
-        if (!note.empty()) {
+        if (!note.empty() && mobile()) { // (under the button, on as many lines as it takes)
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 150.0f * s);
+            ImGui::TextUnformatted(note.c_str());
+            ImGui::PopTextWrapPos();
+        } else if (!note.empty()) {
             ImGui::SameLine();
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(note.c_str());
@@ -140,6 +201,7 @@ void App::screenFirstBegin() {
     renderer_.dropPicture();
     if (const char* why = screenFirstRefusal()) {
         pictureWhy_ = doc_.mesh.vertexCount() < heavyFrom() ? "" : why;
+        if (!pictureWhy_.empty()) ++pictureTimes_.before, pictureTimes_.beforeWhy = pictureWhy_;
         SDL_Log("picture stroke: not this one (%s)", why);
         return;
     }
@@ -162,22 +224,30 @@ bool App::screenFirstReady(bool last) {
     const Uint64 t0 = SDL_GetTicksNS();
     ScreenSculpt::View v;
     const bool fresh = !doc_.mesh.topologyDirty && doc_.mesh.dirtyBegin >= doc_.mesh.dirtyEnd && !perf_.proxyNow;
-    if (fresh && renderer_.holdPicture(partCamera(), screenDepth_, v.width, v.height, v.view, v.proj)) {
-        const double read = msSince(t0);
+    if (!renderer_.pictureReading()) pictureReadNs_ = t0;
+    if (fresh && renderer_.holdPicture(partCamera(), screenDepth_, v.width, v.height, v.view, v.proj, last)) {
+        const double read = msSince(pictureReadNs_);
         if (picture_->pic.begin(v, screenDepth_, radiusPx_ * float(v.height) / std::max(canvasRect().h, 1.0f), strokeBrush_ == BrushType::Clay)) {
             screenFirst_ = ScreenFirst::Painting;
             screenFirstCamera_ = partCamera();
             if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 0);
-            SDL_Log("picture stroke: %d x %d picture read in %.1f ms, ready in %.1f ms", v.width, v.height, read, msSince(t0));
+            SDL_Log("picture stroke: %d x %d picture read in %.1f ms, ready in %.1f ms", v.width, v.height, read, msSince(pictureReadNs_));
+            PictureTimes& p = pictureTimes_;
+            p.width = v.width, p.height = v.height;
+            p.read = read, p.readWorst = std::max(p.readWorst, read), ++p.reads;
+            p.ready = msSince(pictureReadNs_);
             return true;
         }
     }
+    // (OpenGL ES: the depths are on their way and the pen's samples wait for them; the app does not. A second is a graphics card that is stuck.)
+    if (!last && renderer_.pictureReading() && msSince(pictureReadNs_) < 1000.0) return false;
     if (!last && !renderer_.pictureFailed() && ++screenFirstWaits_ < 5) return false;
     SDL_Log("picture stroke: no picture to paint on, the mesh takes this stroke");
     renderer_.dropPicture();
     screenFirst_ = ScreenFirst::Off;
     picture_.reset();
     pictureWhy_ = renderer_.pictureFailed() ? "this graphics card" : "the view was not ready";
+    ++pictureTimes_.before, pictureTimes_.beforeWhy = pictureWhy_;
     asyncStroke_ = asyncStrokeAllowed(); // (on the solver thread, as beginStroke would have had it: no recipe and no alpha here)
     return true;
 }
@@ -233,6 +303,11 @@ void App::screenFirstShow() {
         return;
     }
     const ScreenSculpt::Rect r = picture_->pic.takeChanged();
+    if (!r.empty()) { // how long from one frame that shows something new to the next, while the pen moves
+        const Uint64 at = SDL_GetTicksNS();
+        if (pictureShownNs_) picture_->frames.push_back(float(double(at - pictureShownNs_) * 1e-6));
+        pictureShownNs_ = at;
+    } else pictureShownNs_ = 0;
     renderer_.setPictureMoved(picture_->pic.moved().data(), r.x0, r.y0, r.x1, r.y1, picture_->pic.pixelsPerDepth(), picture_->pic.orthographic());
 }
 
@@ -260,6 +335,8 @@ std::unique_ptr<App::PictureStroke> App::newPictureStroke() {
     p->label = brushLabel(strokeBrush_);
     p->begun = p->laid = false;
     p->dabMs = 0.0, p->lift = 0;
+    p->frames.clear();
+    pictureShownNs_ = 0;
     return p;
 }
 
@@ -290,6 +367,63 @@ void App::screenFirstLay(PictureStroke& p) {
     SDL_Log("picture stroke: %zu dabs (%.2f ms each) on %zu points in %.1f ms: laid %.1f (%s), moved with normals and tree %.1f", p.pic.dabs(),
             p.pic.dabs() ? p.dabMs / double(p.pic.dabs()) : 0.0, points.size(), msSince(t0), laid, p.pic.layLog().c_str(), msSince(t0) - laid);
     p.laid = true;
+    p.layMs = msSince(t0), p.points = points.size();
+}
+
+void App::notePictureStroke(PictureStroke& p) {
+    PictureTimes& t = pictureTimes_;
+    ++t.strokes;
+    t.dabs = p.pic.dabs(), t.points = p.points;
+    t.dab = p.pic.dabs() ? p.dabMs / double(p.pic.dabs()) : 0.0;
+    t.lay = p.layMs, t.lift = msSince(p.lift);
+    t.liftWorst = std::max(t.liftWorst, t.lift);
+    if (!p.frames.empty()) {
+        std::sort(p.frames.begin(), p.frames.end());
+        t.frame = p.frames[p.frames.size() / 2], t.frameWorst = p.frames.back();
+    }
+}
+
+// Preferences > Performance > Troubleshooting details: what a device we can't measure ourselves tells about these strokes. English, for a bug report.
+std::string App::pictureReport() const {
+    const PictureTimes& t = pictureTimes_;
+    const auto name = [](GLenum what) {
+        const char* v = reinterpret_cast<const char*>(gl::GetString(what));
+        return std::string(v ? v : "?");
+    };
+    const auto mb = [](size_t bytes) { return std::to_string(bytes >> 20) + " MB"; };
+    char line[256];
+    std::string out = std::string("New engine: ") + (!screenFirstOn() ? "off" : renderer_.pictureFailed() ? "on, but this graphics card can't" : "on");
+    out += "\nGraphics: " + name(GL_RENDERER) + ", " + name(GL_VERSION);
+    out += "\nModel: " + std::to_string(doc_.mesh.vertexCount()) + " points";
+    out += "\nStrokes with it: " + std::to_string(t.strokes) + ", as before on a heavy model: " + std::to_string(t.before);
+    if (!t.beforeWhy.empty()) out += " (last: " + t.beforeWhy + ")";
+    if (t.reads > 0) {
+        std::snprintf(line, sizeof line, "\nView read: %d x %d in %.1f ms, slowest %.1f; ready after %.1f ms", t.width, t.height, t.read, t.readWorst, t.ready);
+        out += line;
+    }
+    if (t.strokes > 0) {
+        std::snprintf(line, sizeof line, "\nLast stroke: %zu dabs, %.2f ms each; a new picture every %.1f ms, slowest %.1f", t.dabs, t.dab, t.frame, t.frameWorst);
+        out += line;
+        std::snprintf(line, sizeof line, "\nOnto the model: %zu points in %.0f ms; %.0f ms after the lift, slowest %.0f", t.points, t.lay, t.lift, t.liftWorst);
+        out += line;
+    }
+    const size_t free = availableMemoryBytesCached(), total = totalMemoryBytes();
+    out += "\nMemory: " + (free ? mb(free) : std::string("?")) + " free of " + (total ? mb(total) : std::string("?"));
+    if (t.leastFree) out += ", least at a stroke " + mb(t.leastFree);
+    out += "; a stroke may need " + mb(pictureMemoryNeeded());
+    return out;
+}
+
+void App::drawPictureReport() {
+    if (!ImGui::TreeNodeEx(tr("Troubleshooting details##picture_diag"), ImGuiTreeNodeFlags_SpanAvailWidth)) return;
+    const std::string report = pictureReport();
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetColorU32(ImGuiCol_TextDisabled));
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextUnformatted(report.c_str());
+    ImGui::PopTextWrapPos();
+    ImGui::PopStyleColor();
+    if (ImGui::SmallButton(tr(ICON_LC_COPY "  Copy details##picture_diag"))) SDL_SetClipboardText(report.c_str());
+    ImGui::TreePop();
 }
 
 void App::screenFirstStart() {
@@ -314,6 +448,7 @@ void App::screenFirstDone() {
     std::unique_ptr<PictureStroke> p = std::move(pictureStrokes_.front());
     pictureStrokes_.pop_front();
     SDL_Log("picture stroke: on the mesh and with the renderer %.1f ms after the lift, %zu more waiting, undo steps %zu", msSince(p->lift), pictureStrokes_.size(), doc_.undo.undoCount());
+    notePictureStroke(*p);
     pictureSpare_ = std::move(p); // (cleared by its next begin)
     if (!pictureStrokes_.empty()) {
         asyncStroke_ = strokeFinishing_ = true;
@@ -412,8 +547,8 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
         rollPending_ = false;
         return true;
     }
-    // Strokes waiting: each keeps its picture, up to six values a pixel; no more than half a gigabyte of them.
-    const size_t most = std::clamp<size_t>((size_t(512) << 20) / std::max<size_t>(last.pixels() * 24, 1), 2, 12);
+    // Strokes waiting: each keeps its picture, up to six values a pixel; no more than half a gigabyte of them, on a phone or tablet 192 MB.
+    const size_t most = std::clamp<size_t>((size_t(mobile() ? 192 : 512) << 20) / std::max<size_t>(last.pixels() * 24, 1), mobile() ? 1 : 2, 12);
     if (pictureStrokes_.size() >= most || uiPrefs_.remeshAfterStroke) return false;
     syncBrushSettings(); // (a brush picked since the last frame: with its own size)
     // What beginStroke sets for a stroke that can be one of these, without the mesh.

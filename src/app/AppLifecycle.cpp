@@ -49,6 +49,7 @@ bool SDLCALL App::lifecycleWatch(void* self, SDL_Event* e) {
     // SDL calls this on its main thread (Android: in the event pump), which is the app's. Any other thread only leaves a note.
     if (SDL_IsMainThread() && pending != kPendingForeground) {
         if (pending == kPendingBackground) app.backgroundSaved_ = app.saveForBackground();
+        if (pending == kPendingLowMemory) app.pictureFreeMemory();
         trimProcessMemory(); // (Play's memory vitals count the background app's resident memory: give the freed heap back)
     } else {
         app.lifecyclePending_.fetch_or(pending);
@@ -90,6 +91,7 @@ bool App::lifecycleRun() {
     const uint32_t pending = lifecyclePending_.exchange(0);
     if (!pending) return false;
     if (pending & kPendingBackground) saveForBackground();
+    if (pending & kPendingLowMemory) pictureFreeMemory();
     if (pending & (kPendingBackground | kPendingLowMemory)) trimProcessMemory();
     if (pending & kPendingForeground) {
         // In front again: an end from here on is a crash until the next background save (the marker is that save's: BackgroundRestore.h).

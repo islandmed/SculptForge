@@ -700,9 +700,25 @@ private:
         ScreenSculpt pic;
         std::string label;
         bool begun = false, laid = false; // its undo record is open; it is on the mesh
-        double dabMs = 0.0;
+        double dabMs = 0.0, layMs = 0.0;
+        size_t points = 0;
+        std::vector<float> frames; // ms between the frames that showed something new
         Uint64 lift = 0;
     };
+    struct PictureTimes { // this session's, in ms (pictureReport)
+        int width = 0, height = 0, reads = 0, strokes = 0, before = 0;
+        size_t dabs = 0, points = 0, leastFree = 0;
+        double read = 0.0, readWorst = 0.0, ready = 0.0, dab = 0.0, frame = 0.0, frameWorst = 0.0, lay = 0.0, lift = 0.0, liftWorst = 0.0;
+        std::string beforeWhy;
+    } pictureTimes_;
+    void notePictureStroke(PictureStroke& p);
+    std::string pictureReport() const;
+    void drawPictureReport();
+    Uint64 pictureReadNs_ = 0, pictureShownNs_ = 0;
+    bool pictureViewWanted() const;
+    size_t pictureMemoryNeeded() const;
+    bool pictureMemoryShort();
+    void pictureFreeMemory();
     std::unique_ptr<PictureStroke> picture_; // the one being painted
     std::deque<std::unique_ptr<PictureStroke>> pictureStrokes_;
     std::unique_ptr<PictureStroke> pictureSpare_; // (its memory, for the next)

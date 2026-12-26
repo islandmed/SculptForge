@@ -1843,7 +1843,7 @@ int App::run() {
         if (perf_.movingNow) // while the view moves, the floor tier draws fewer pixels; full resolution when it stops
             renderSettings_.resolutionScale = std::min(renderSettings_.resolutionScale, turbo_ ? std::min(motionResolution(), 0.75f) : motionResolution());
         hardwareProfileDrawStart();
-        renderer_.setPictureWanted(screenFirstOn());
+        renderer_.setPictureWanted(pictureViewWanted());
         renderer_.setPictureAhead(!pictureStrokes_.empty());
         drawSceneViews(fbW, fbH, samples); // the view, or both panes of a split view (SplitView.cpp)
         if (std::exchange(viewShotAsked_, false))

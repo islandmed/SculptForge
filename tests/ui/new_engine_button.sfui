@@ -39,3 +39,13 @@ expect_value picture_strokes == 1
 restart
 wait_idle
 expect_value picture_strokes == 1
+# The times and the memory of these strokes, for a report from a device we don't have.
+run ui_look look=classic layout=classic
+click "Preferences##palette.preferences"
+click "Performance##preferences.performance"
+click "Troubleshooting details##picture_diag"
+wait 0.3
+expect_text Strokes with it
+expect_text Graphics:
+expect_text a stroke may need
+shot 05-details

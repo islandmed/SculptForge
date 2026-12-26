@@ -1,0 +1,46 @@
+# cold (the number of points that counts as heavy is read once per process: a warm server would keep the last test's)
+# The new engine's button on a large phone (1344x2992, density 3) and why a stroke went the way it did before; free memory low: the
+# old way, and it says so. (CMakeLists.txt: SF_PICTURE_MOBILE=1, SF_SCREEN_FIRST_VERTICES=1000. The tests' own loop never paints on the picture.)
+run new_sphere subdivisions=4
+touch_display 1344 2992 300
+ui_scale auto
+safe_area 0 150 0 72
+wait_idle 30
+wait 0.5
+expect "New engine: on"
+shot 01-phone
+run ui_2027 on=true light=false
+wait_idle 30
+wait 0.6
+expect_value p27_phone == 1
+expect "New engine: on"
+expect_value p27_clear_why == 0
+expect_value "item_h:New engine: on##picture_strokes_button" >= 132
+shot 02-phone-2027
+interactive_strokes on
+stroke 0.45 0.45 0.55 0.5 0.3
+wait_idle
+expect_value picture_strokes_before == 1
+shot 03-why
+touch_tap "New engine: on"
+wait 0.4
+expect_value picture_strokes == 0
+expect "New engine: off"
+touch_tap "New engine: off"
+wait 0.4
+expect_value picture_strokes == 1
+key x
+wait 0.2
+env SF_AVAILABLE_MEMORY_MB 300
+wait 0.2
+stroke 0.45 0.45 0.55 0.5 0.3
+wait_idle
+expect_text free memory
+shot 04-memory
+env SF_AVAILABLE_MEMORY_MB 8000
+run ui_2027 on=false
+wait_idle 30
+wait 0.5
+stroke 0.45 0.45 0.55 0.5 0.3
+wait_idle
+shot 05-classic

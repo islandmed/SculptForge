@@ -9168,6 +9168,7 @@ constexpr Entry kKorean[] = {
     {"The changed sculpting engine: on a heavy model a Standard stroke is worked out on the picture you see, and written onto the model right after you lift the pen. With symmetry, a mask, layers, levels, several Parts, an alpha or any other brush, strokes work as before.",
      "변경된 스컬프팅 엔진입니다. 무거운 모델에서는 Standard 스트로크를 보이는 화면에서 계산하고 펜을 떼면 바로 모델에 기록합니다. 대칭, 마스크, 레이어, 레벨, 여러 파트, 알파 또는 다른 브러시에서는 스트로크가 이전 방식으로 작동합니다."},
     {"this graphics card", "이 그래픽 카드"},
+    {"free memory is low", "사용 가능한 메모리 부족"},
     {"painting and masking", "페인팅과 마스킹"},
     {"carving", "파내기"},
     {"strong stroke", "강한 스트로크"},

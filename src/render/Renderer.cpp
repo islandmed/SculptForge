@@ -4351,15 +4351,17 @@ void Renderer::applyOcclusion(GLuint drawFbo, GLuint resolveFbo, int width, int 
     gl::Viewport(int(frameViewport_.x), int(frameViewport_.y), int(frameViewport_.z), int(frameViewport_.w)); // (as draw() left it)
 }
 
-bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj) {
-    pictureHeld_ = false;
+bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool wait) {
+    const bool going = std::exchange(pictureHeld_, false) && picture_.reading();
     if (pictureFrom_.z == 0 || !viewFbo_ || pictureFrom_ != glm::ivec3(viewW_, viewH_, viewSamples_) || camera.view() != frameView_ ||
         camera.projection() != frameProj_ || pictureLitSphere_ < 0)
         return false;
     const glm::ivec4 rect = pictureRect_;
-    if (!picture_.hold(viewFbo_, viewResolveFbo_, viewW_, viewH_, rect, depth)) return false;
+    const bool there = going ? picture_.finish(depth, wait) : picture_.hold(viewFbo_, viewResolveFbo_, viewW_, viewH_, rect, depth, wait);
+    if (!there && !picture_.reading()) return false;
     w = rect.z, h = rect.w, view = pictureView_ = frameView_, proj = pictureProj_ = frameProj_;
-    return pictureHeld_ = true;
+    pictureHeld_ = true; // (while its depths are read too: the picture is shown, not the scene drawn again)
+    return there;
 }
 
 int Renderer::drawView(const Camera& camera, int width, int height, const RenderSettings& settings, const Viewport& viewport,
@@ -4457,6 +4459,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
             return pictureFrom_.z;
         }
         pictureHeld_ = false; // (the view or the window changed: the scene again)
+        picture_.cancelRead();
     }
     pictureFrom_ = glm::ivec3(0);
     while (samples > 1 && !viewTarget(width, height, samples)) samples /= 2;
@@ -4498,6 +4501,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
         pictureLitSphere_ = activeLitSphere;
         pictureRect_ = glm::ivec4(frameViewport_);
         pictureLight_ = lightRotation(settings.lightYaw, settings.lightPitch);
+        picture_.prepare();
     }
     if (screen)
         screenStrokeDrawn_ = screenPass_.apply(screenStroke_, viewFbo_, viewResolveFbo_, width, height, frameView_, frameProj_,

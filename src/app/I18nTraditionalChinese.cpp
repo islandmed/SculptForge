@@ -8830,6 +8830,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"The changed sculpting engine: on a heavy model a Standard stroke is worked out on the picture you see, and written onto the model right after you lift the pen. With symmetry, a mask, layers, levels, several Parts, an alpha or any other brush, strokes work as before.",
      "更改後的雕刻引擎：在大型模型上，Standard 筆觸先在您看到的畫面上計算，抬筆後立即寫入模型。使用對稱、遮罩、圖層、級別、多個部件、Alpha 或其他筆刷時，筆觸仍按以前的方式運作。"},
     {"this graphics card", "此顯示卡"},
+    {"free memory is low", "可用記憶體不足"},
     {"painting and masking", "繪製和遮罩"},
     {"carving", "雕刻凹陷"},
     {"strong stroke", "強筆觸"},

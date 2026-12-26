@@ -275,9 +275,13 @@ void App::drawPerformanceSection() {
     bool refraction = uiPrefs_.glassRefraction;
     if (ImGui::Checkbox(tr("Glass Refraction"), &refraction)) actions_.find("perf.glass_refraction")->run();
     ui::HelpAction(*this, "perf.glass_refraction");
+#ifndef SF_IOS // (not there yet: no switch for nothing)
     bool onPicture = uiPrefs_.pictureStrokes;
     if (ImGui::Checkbox(tr("New Engine"), &onPicture)) actions_.find("perf.picture_strokes")->run();
     ui::HelpAction(*this, "perf.picture_strokes");
+    if (renderer_.pictureFailed()) dimText(std::string(tr("The last stroke worked as before:")) + " " + tr("this graphics card"));
+    drawPictureReport();
+#endif
     bool predictive = uiPrefs_.predictiveStrokes;
     if (ImGui::Checkbox(tr("Predictive Strokes"), &predictive)) actions_.find("perf.predictive_strokes")->run();
     ui::HelpAction(*this, "perf.predictive_strokes");

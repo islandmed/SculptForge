@@ -1,0 +1,20 @@
+# cold (the number of points that counts as heavy is read once per process: a warm server would keep the last test's)
+# The new engine's button on a tablet (2560x1600): beside the axes, clear of the tray with the colours and of the head under the axes.
+# (CMakeLists.txt: SF_PICTURE_MOBILE=1, SF_SCREEN_FIRST_VERTICES=1000. The tests' own loop never paints on the picture.)
+run new_sphere subdivisions=4
+touch_display 2560 1600 280 fresh
+wait_idle 30
+wait 1
+expect "New engine: on"
+expect_value "item_h:New engine: on##picture_strokes_button" >= 70
+expect_value "item_x:New engine: on##picture_strokes_button" >= 540
+expect_value "item_y:New engine: on##picture_strokes_button" <= 560
+shot 01-tablet
+interactive_strokes on
+stroke 0.45 0.45 0.55 0.5 0.3
+wait_idle
+expect_value picture_strokes_before == 1
+shot 02-why
+touch_tap "New engine: on"
+wait 0.4
+expect "New engine: off"

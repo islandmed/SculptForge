@@ -149,7 +149,9 @@ void App::touchEvent(const SDL_Event& e) {
         }
         const bool wasGesture = touch_.gesture();
         if (touchDirect_) { // (a trackpad's taps are the system's)
-            if (touch_.fingers() == 0) touchUndoDepth_ = doc_.undo.undoCount();
+            // (with the strokes still on their way to the mesh: they get their undo steps under this touch, and are no part of it)
+            if (touch_.fingers() == 0)
+                touchUndoDepth_ = doc_.undo.undoCount() + (pictureStrokes_.empty() ? size_t(asyncStroke_ && strokeFinishing_) : pictureStrokes_.size());
             touchTap_.slop = kTouchTapSlopPx * uiScale_;
             touchTap_.down(f.fingerID, p, touchTime(e));
         }
@@ -196,6 +198,7 @@ void App::touchRunTap(int fingers) {
     ++touchTapsRun_[fingers];
     // A second finger that landed after the first one's press went through left a dab behind: it is no part of
     // what the tap undoes (and having cleared the redo steps, it leaves a redo nothing to do).
+    settleStrokes(); // (that dab's stroke may still be on its way to the mesh)
     size_t stray = 0;
     if (doc_.undo.undoCount() > touchUndoDepth_) stray = doc_.undo.undoCount() - touchUndoDepth_;
     for (size_t i = 0; i < stray; ++i) runCommand("undo");

@@ -10049,6 +10049,7 @@ constexpr Entry kJapanese[] = {
     {"The changed sculpting engine: on a heavy model a Standard stroke is worked out on the picture you see, and written onto the model right after you lift the pen. With symmetry, a mask, layers, levels, several Parts, an alpha or any other brush, strokes work as before.",
      "変更されたスカルプトエンジンです。重いモデルでは、Standardのストロークを表示中の画面上で計算し、ペンを離した直後にモデルへ書き込みます。対称、マスク、レイヤー、レベル、複数のパーツ、アルファ、その他のブラシでは、ストロークは以前の方法で動作します。"},
     {"this graphics card", "このグラフィックカード"},
+    {"free memory is low", "空きメモリが少ない"},
     {"painting and masking", "ペイントとマスク"},
     {"carving", "彫り込み"},
     {"strong stroke", "強いストローク"},
