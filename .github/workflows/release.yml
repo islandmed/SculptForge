@@ -79,9 +79,18 @@ jobs:
       built-ref: ${{ steps.find.outputs.built-ref }}
       tag: ${{ steps.find.outputs.tag }}
       staged: ${{ steps.find.outputs.staged }}
+      public-beta: ${{ steps.public.outputs.beta }} # 'true': a beta for everybody (job publish-beta), else a beta is the members'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { ref: '${{ env.TAG }}', fetch-depth: 20 } # the commits before the bump, for the paperwork check
+      - id: public
+        name: Is this tag a public beta? (the first line of packaging/public-beta-notes.md names exactly this version)
+        run: |
+          v=$(sed -n 's/^project(SculptForge VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)-$(sed -n 's/^set(SCULPTFORGE_PRERELEASE "\([^"]*\)")$/\1/p' CMakeLists.txt)
+          beta=false
+          case "$v" in *-beta.[0-9]*|*-rc.[0-9]*) [ "$(head -1 packaging/public-beta-notes.md 2>/dev/null)" != "<!-- public beta $v -->" ] || beta=true ;; esac
+          echo "beta=$beta" >> "$GITHUB_OUTPUT"
+          echo "public beta: $beta ($v)"
       - id: find
         env:
           GH_TOKEN: ${{ github.token }}
@@ -90,6 +99,7 @@ jobs:
           PROMOTE_RUN: ${{ inputs.promote_run }}
           REF_NAME: ${{ github.ref_name }}
           MAC_SIGN_TEST: ${{ inputs.mac_sign_test }}
+          PUBLIC_BETA: ${{ steps.public.outputs.beta }}
         run: |
           # a -signtest tag exists only to run the mac_sign_test dry run on (both signing environments take only tags): never a release
           case "$REF_NAME" in *-signtest*) [ "$DRY_RUN" = true ] || { echo "::error::$REF_NAME is a test tag: only a dry run (mac_sign_test) may run on it"; exit 1; } ;; esac
@@ -192,10 +202,14 @@ jobs:
             # A hotfix (scripts/release.sh X.Y.Z --stage --hotfix) is a branch of the last tag: it reaches main only after its tag, so
             # its CI is the full run the stage dispatched on `staging` for exactly this commit (the same maintainers' branch the
             # packages come from; this repository's own ci.yml, a successful dispatch, no other commit).
-            ci=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$sha&event=workflow_dispatch&branch=staging&status=success&per_page=5" \
-                 --jq '.workflow_runs[] | select(.head_sha == "'"$sha"'" and .head_branch == "staging" and .event == "workflow_dispatch"
-                       and .path == ".github/workflows/ci.yml" and .head_repository.full_name == "'"$REPO"'") | .id' | head -1 || true)
-            [ -z "$ci" ] || echo "CI run $ci on staging passed for $sha (a hotfix: tagged before it reaches main)"
+            # A public beta is staged the same way; its last wording change (paperwork_only.py) needs no second hour of CI.
+            for c in "$sha" $([ "$PUBLIC_BETA" != true ] || git rev-list --first-parent -n 4 "$sha~1"); do
+              [ "$c" = "$sha" ] || python3 tools/release/paperwork_only.py "$c" "$sha" || break
+              ci=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$c&event=workflow_dispatch&branch=staging&status=success&per_page=5" \
+                   --jq '.workflow_runs[] | select(.head_sha == "'"$c"'" and .head_branch == "staging" and .event == "workflow_dispatch"
+                         and .path == ".github/workflows/ci.yml" and .head_repository.full_name == "'"$REPO"'") | .id' | head -1 || true)
+              [ -z "$ci" ] || { echo "CI run $ci on staging passed for $c, which stands for $sha (a hotfix or a public beta: tagged before it reaches main)"; break; }
+            done
           fi
           [ -n "$ci" ] || { echo "::error::no successful CI run on main (or on staging, for a hotfix) for $sha: a staged commit lands on main only after CI passed"; exit 1; }
           echo "Promoting the packages of $ref's Packages run $pkg (CI run $ci passed for $sha)"
@@ -1002,7 +1016,7 @@ jobs:
   publish-members:
     name: Publish members' beta
     needs: [locate, build, verify, smoke]
-    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.smoke.result == 'success' && inputs.dry_run != true && contains(needs.locate.outputs.tag, '-') }}
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.smoke.result == 'success' && inputs.dry_run != true && contains(needs.locate.outputs.tag, '-') && needs.locate.outputs.public-beta == 'false' }}
     runs-on: ubuntu-24.04
     environment: member-release
     permissions:
@@ -1075,3 +1089,73 @@ jobs:
             '{content: $c, allowed_mentions: {parse: []}, flags: 4}' |
             curl -fsS -H 'Content-Type: application/json' -d @- "$WEBHOOK" >/dev/null
           echo "Posted to #members"
+
+  # A public beta (owner 12-25): the same packages as a pre-release in THIS repository, for everybody, never `latest`. Only a tag whose
+  # commit carries packaging/public-beta-notes.md with that very version in its first line (locate, output public-beta); any other tag with
+  # a '-' stays the members' (above), so a forgotten or older file never publishes. Environment `release` as job publish (tags v* only). The
+  # release is a draft until every file is up. No feed, site, store or package-manager step: people get it from the release page.
+  publish-beta:
+    name: Publish public beta
+    needs: [locate, build, verify, smoke, smoke-mac]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.smoke.result == 'success' && needs.smoke-mac.result == 'success' && inputs.dry_run != true && contains(needs.locate.outputs.tag, '-') && needs.locate.outputs.public-beta == 'true' }}
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+      actions: read # the packages may be another run's artifacts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: '${{ env.TAG }}', persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+          pattern: '{linux,flatpak,vfx,macos,windows}*'
+          run-id: ${{ needs.locate.outputs.run-id || github.run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: staged-sums
+          path: sums
+          run-id: ${{ needs.locate.outputs.run-id || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: The same bytes job verify checked (SHA-256 as recorded, nothing added or missing)
+        env:
+          RUN: ${{ needs.locate.outputs.run-id || github.run_id }}
+          SHA: ${{ needs.locate.outputs.sha }}
+        run: python3 tools/release/verify_staged.py dist sums/SHA256SUMS.staged.txt --run "$RUN" --sha "$SHA" --sums-only && rm -r sums
+      # An installer, a .deb, .rpm, .flatpak or wheel carries the stable app's identity and would REPLACE it; a .zsync sends AppImage
+      # updaters to releases/latest. So only the files that sit beside the stable app go out (cto 12-25); a missing one stops the job.
+      - name: Only the files that sit beside the stable app
+        run: |
+          v=${TAG#v}; v=${v%%-*} # packages carry the version without its prerelease
+          mkdir keep
+          for f in "SculptForge-$v-windows-x86_64.zip" "SculptForge-$v-darwin-universal.dmg" "SculptForge-$v-x86_64.AppImage" \
+                   "SculptForge-$v-aarch64.AppImage" "SculptForge-$v-linux-x86_64.tar.gz" "SculptForge-$v-linux-arm64.tar.gz"; do
+            [ -s "dist/$f" ] || { echo "::error::the packages have no $f"; exit 1; }
+            mv "dist/$f" keep/
+          done
+          rm -rf dist && mv keep dist && ls -l dist
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Sign the checksums (one-click update checks SHA256SUMS.txt.sig, src/core/SelfUpdate.h)
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: tools/release/sign_sums.sh dist
+      - name: Release notes (packaging/public-beta-notes.md of the tag, without its first line)
+        run: tail -n +2 packaging/public-beta-notes.md > notes.md && grep -q '[^[:space:]]' notes.md
+      - name: Public pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          pre=${TAG#*-}
+          title="SculptForge ${TAG%%-*} $(sed -E 's/^rc/RC/; s/^./\U&/; s/\./ /g' <<<"$pre")" # v0.17.0-beta.1: "SculptForge 0.17.0 Beta 1"
+          before=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name) || { echo "::error::cannot read the latest release"; exit 1; }
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --verify-tag --draft --title "${title/SculptForge v/SculptForge }" --notes-file notes.md --prerelease --latest=false
+          gh release upload "$TAG" dist/* --clobber
+          gh release edit "$TAG" --draft=false --prerelease --latest=false
+          # stable users are offered nothing: the installers, the site and the package managers all follow releases/latest
+          after=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name) || after="?"
+          [ "$after" = "$before" ] || { gh release edit "$TAG" --draft=true; echo "::error::releases/latest went from $before to $after: $TAG is a draft again"; exit 1; }

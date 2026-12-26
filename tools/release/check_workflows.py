@@ -1310,6 +1310,25 @@ def check(files):
                 x.startswith("SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}") for x in got)
                 or not any(re.match(r"^    uses:\s*\./\.github/workflows/packages\.yml\s*$", x) for x in lines)):
             errs.append(f"release.yml: job {job} reads SIGNPATH_API_TOKEN other than to pass it to the packages.yml call")
+    if "publish-beta" in rj:  # a beta for everybody: a pre-release here, never latest, only for a tag that says so
+        body = "\n".join(rj["publish-beta"])
+        cond = next((x for x in rj["publish-beta"] if re.match(r"^    if:", x)), "")
+        if environment(rj["publish-beta"]) != "release":
+            errs.append("release.yml: job publish-beta isn't in `environment: release` (tags v* only)")
+        for want in ("contains(needs.locate.outputs.tag, '-')", "needs.locate.outputs.public-beta == 'true'", "inputs.dry_run != true",
+                     "needs.verify.result == 'success'", "needs.smoke.result == 'success'", "needs.smoke-mac.result == 'success'"):
+            if want not in cond or "||" in cond:
+                errs.append(f"release.yml: job publish-beta's `if:` must require {want} (and have no `||`)")
+        if not re.search(r"needs:.*\bverify\b", body) or "verify_staged.py" not in body:
+            errs.append("release.yml: job publish-beta must need verify and re-check the checksums (verify_staged.py)")
+        for line in body.splitlines():
+            if re.search(r"gh release (create|edit)\b", line) and "--draft=true" not in line and not ("--prerelease" in line and "--latest=false" in line):
+                errs.append("release.yml: job publish-beta: every gh release create/edit needs --prerelease --latest=false")
+        if re.search(r"secrets\.(?!UPDATE_SIGNING_KEY\b)", body) or "gh workflow run" in body:
+            errs.append("release.yml: job publish-beta reads another secret or starts another workflow (it only signs and publishes)")
+        mcond = next((x for x in rj.get("publish-members", []) if re.match(r"^    if:", x)), "")
+        if "needs.locate.outputs.public-beta == 'false'" not in mcond:
+            errs.append("release.yml: job publish-members must run only when public-beta is 'false' (a beta goes to one place)")
     holders = {j: l for j, l in rj.items() if any(TOKEN in x for x in l)}
     if not holders:
         errs.append("release.yml: no job publishes to the insiders repository with INSIDERS_REPO_TOKEN")
@@ -1470,6 +1489,18 @@ SMOKEJOBS = """  smoke:
       - run: |
           res=$(gh api "repos/$REPO/actions/runs/$RUN/jobs" --jq '.jobs[] | select(.name | endswith("macOS .dmg smoke")) | .conclusion')
           [ "$res" != success ] && exit 1
+"""
+GOOD_BETA = GOOD.replace("contains(needs.locate.outputs.tag, '-') }}", "contains(needs.locate.outputs.tag, '-') && needs.locate.outputs.public-beta == 'false' }}") + """  publish-beta:
+    needs: [locate, build, verify, smoke, smoke-mac]
+    if: ${{ needs.verify.result == 'success' && needs.smoke.result == 'success' && needs.smoke-mac.result == 'success' && inputs.dry_run != true && contains(needs.locate.outputs.tag, '-') && needs.locate.outputs.public-beta == 'true' }}
+    environment: release
+    steps:
+      - run: python3 tools/release/verify_staged.py dist sums --sums-only
+      - env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: tools/release/sign_sums.sh dist
+      - run: gh release create "$TAG" --draft --prerelease --latest=false
+      - run: gh release edit "$TAG" --draft=false --prerelease --latest=false
 """
 GOOD_SMOKE = GOOD.replace("  publish:\n    needs: [locate, build, verify, smoke]\n    environment: release\n",
                           SMOKEJOBS + "  publish:\n    needs: [locate, build, verify, smoke, smoke-mac]\n    if: ${{ needs.smoke-mac.result == 'success' }}\n    environment: release\n")
@@ -1924,6 +1955,14 @@ def self_test():
         "good": ({"release.yml": GOOD}, 0),
         "unpinned": ({"release.yml": GOOD.replace("checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", "checkout@v7")}, 1),
         "short sha": ({"release.yml": GOOD.replace("3d3c42e5aac5ba805825da76410c181273ba90b1", "3d3c42e")}, 1),
+        "public beta": ({"release.yml": GOOD_BETA}, 0),
+        "public beta: another environment": ({"release.yml": GOOD_BETA.replace("public-beta == 'true' }}\n    environment: release\n", "public-beta == 'true' }}\n    environment: member-release\n")}, 1),
+        "public beta: any beta": ({"release.yml": GOOD_BETA.replace(" && needs.locate.outputs.public-beta == 'true'", "")}, 1),
+        "public beta: or": ({"release.yml": GOOD_BETA.replace(" && needs.locate.outputs.public-beta == 'true'", " || needs.locate.outputs.public-beta == 'true'")}, 1),
+        "public beta: in a dry run": ({"release.yml": GOOD_BETA.replace("inputs.dry_run != true && ", "")}, 1),
+        "public beta: latest": ({"release.yml": GOOD_BETA.replace("--draft=false --prerelease --latest=false", "--draft=false --prerelease")}, 1),
+        "public beta: no pre-release": ({"release.yml": GOOD_BETA.replace("--draft --prerelease --latest=false", "--draft --latest=false")}, 1),
+        "public beta: members get it too": ({"release.yml": GOOD_BETA.replace(" && needs.locate.outputs.public-beta == 'false'", "")}, 1),
         "no environment": ({"release.yml": GOOD.replace("    environment: member-release\n", "")}, 1),
         "packages good": ({"release.yml": GOOD, "packages.yml": PACKAGES}, 0),
         "packages nightly": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("[main, staging]\n", "[staging]\n  schedule:\n    - cron: '1 2 * * *'\n")}, 0),
