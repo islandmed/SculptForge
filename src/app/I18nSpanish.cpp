@@ -9335,6 +9335,7 @@ constexpr Entry kSpanish[] = {
     {"a Part that was moved", "una Pieza movida"},
     {"this view or material", "esta vista o este material"},
     {"the view was not ready", "la vista no estaba lista"},
+    {"Key that turns it off:", "Tecla para desactivarla:"},
 };
 
 } // namespace

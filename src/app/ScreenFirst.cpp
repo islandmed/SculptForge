@@ -109,7 +109,12 @@ void App::drawPictureStrokesChip() {
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", on ? tr("Click to sculpt the way it was before") : tr("Click to sculpt with the new engine"));
         std::string note;
-        if (on && !pictureWhy_.empty()) note = std::string(tr("The last stroke worked as before:")) + " " + tr(pictureWhy_.c_str());
+        if (on && !pictureWhy_.empty()) {
+            note = std::string(tr("The last stroke worked as before:")) + " " + tr(pictureWhy_.c_str());
+            // (Mirror strokes across X are on in a new install: how to turn them off, with the key as it is set.)
+            const std::string key = actions_.shortcutText("transform.symmetry_x");
+            if (pictureWhy_ == "symmetry" && symmetry_.x && !key.empty()) note += ". " + std::string(tr("Key that turns it off:")) + " " + key;
+        }
         else if (!on && uiPrefs_.pictureCrashed) note = tr("Off since the last session ended without closing");
         if (!note.empty()) {
             ImGui::SameLine();

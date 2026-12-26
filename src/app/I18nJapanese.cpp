@@ -10062,6 +10062,7 @@ constexpr Entry kJapanese[] = {
     {"a Part that was moved", "移動したパーツ"},
     {"this view or material", "このビューまたはマテリアル"},
     {"the view was not ready", "ビューの準備ができていませんでした"},
+    {"Key that turns it off:", "オフにするキー:"},
 };
 
 } // namespace

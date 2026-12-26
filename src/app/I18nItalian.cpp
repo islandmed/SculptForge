@@ -6533,6 +6533,7 @@ constexpr Entry kItalian[] = {
     {"a Part that was moved", "una Parte spostata"},
     {"this view or material", "questa vista o questo materiale"},
     {"the view was not ready", "la vista non era pronta"},
+    {"Key that turns it off:", "Tasto per disattivarla:"},
 };
 
 } // namespace

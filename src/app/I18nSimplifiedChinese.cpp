@@ -8844,6 +8844,7 @@ constexpr Entry kSimplifiedChinese[] = {
     {"a Part that was moved", "移动过的部件"},
     {"this view or material", "此视图或材质"},
     {"the view was not ready", "视图还没有准备好"},
+    {"Key that turns it off:", "关闭它的按键："},
 };
 
 } // namespace

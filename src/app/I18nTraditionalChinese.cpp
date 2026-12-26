@@ -8843,6 +8843,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"a Part that was moved", "移動過的部件"},
     {"this view or material", "此視圖或材質"},
     {"the view was not ready", "視圖尚未就緒"},
+    {"Key that turns it off:", "關閉它的按鍵："},
 };
 
 } // namespace

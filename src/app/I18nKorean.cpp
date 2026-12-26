@@ -9181,6 +9181,7 @@ constexpr Entry kKorean[] = {
     {"a Part that was moved", "이동한 파트"},
     {"this view or material", "이 뷰 또는 재질"},
     {"the view was not ready", "뷰가 준비되지 않았습니다"},
+    {"Key that turns it off:", "끄는 키:"},
 };
 
 } // namespace

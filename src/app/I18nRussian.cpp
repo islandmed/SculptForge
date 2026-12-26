@@ -10026,6 +10026,7 @@ constexpr Entry kRussian[] = {
     {"a Part that was moved", "перемещённая Часть"},
     {"this view or material", "этот вид или материал"},
     {"the view was not ready", "вид был не готов"},
+    {"Key that turns it off:", "Клавиша, чтобы выключить:"},
 };
 
 } // namespace
