@@ -32,6 +32,10 @@ constexpr int kCell = 8;          // the edges' cells, pixels
 constexpr float kAtEdge = 4.0f;   // pixels a stroke may move the edge itself
 
 // What a dab may still add where the stroke has moved by `moved` out of `most`: less and less, never a stop that shows.
+void spline(float t, float (&w)[3]) { // t: 0..1 across the middle one
+    w[0] = 0.5f * (1.0f - t) * (1.0f - t), w[2] = 0.5f * t * t, w[1] = 1.0f - w[0] - w[2];
+}
+
 float held(float add, float moved, float most) {
     const float used = std::clamp((add < 0.0f ? -moved : moved) / most, 0.0f, 1.0f);
     return std::clamp(moved + add * (1.0f - used * used), -most, most) - moved;
@@ -153,12 +157,18 @@ void ScreenSculpt::findEdges(float radius, bool clay) {
     }
 }
 
+// (Both fields are kept in cells of about 8 pixels, and what a stroke leaves follows them: read with straight lines from cell to cell, the
+// cells show on the mesh as patches. A quadratic spline over nine of them has no kinks.)
 float ScreenSculpt::Edges::at(float x, float y) const {
-    const float u = std::clamp(x / float(kCell) - 0.5f, 0.0f, float(nx - 1)), v = std::clamp(y / float(kCell) - 0.5f, 0.0f, float(ny - 1));
-    const int i = std::min(int(u), std::max(nx - 2, 0)), j = std::min(int(v), std::max(ny - 2, 0));
-    const float fu = u - float(i), fv = v - float(j);
-    const auto get = [&](int a, int b) { return most[size_t(std::min(b, ny - 1) * nx + std::min(a, nx - 1))]; };
-    return (get(i, j) * (1.0f - fu) + get(i + 1, j) * fu) * (1.0f - fv) + (get(i, j + 1) * (1.0f - fu) + get(i + 1, j + 1) * fu) * fv;
+    const float u = std::clamp(x / float(kCell), 0.0f, float(nx)), v = std::clamp(y / float(kCell), 0.0f, float(ny));
+    const int i = std::min(int(u), nx - 1), j = std::min(int(v), ny - 1);
+    float a[3], b[3], sum = 0.0f;
+    spline(u - float(i), a), spline(v - float(j), b);
+    for (int q = 0; q < 3; ++q) {
+        const float* row = &most[size_t(std::clamp(j + q - 1, 0, ny - 1) * nx)];
+        sum += b[q] * (a[0] * row[std::max(i - 1, 0)] + a[1] * row[i] + a[2] * row[std::min(i + 1, nx - 1)]);
+    }
+    return sum;
 }
 
 float ScreenSculpt::Laid::add(float dx, float dy, float z) const {
@@ -220,18 +230,22 @@ std::shared_ptr<const ScreenSculpt::Sheet> ScreenSculpt::sheetUnder(float x, flo
 }
 
 float ScreenSculpt::Sheet::share(float dx, float dy, float z) const {
-    const float u = (dx - from) * inv, v = (dy - from) * inv;
-    const int i = std::clamp(int(u), 0, n - 2), j = std::clamp(int(v), 0, n - 2);
-    const glm::vec2 c[4] = {cells[size_t(j * n + i)], cells[size_t(j * n + i + 1)], cells[size_t((j + 1) * n + i)], cells[size_t((j + 1) * n + i + 1)]};
-    if (c[0].y >= 1.0f && c[1].y >= 1.0f && c[2].y >= 1.0f && c[3].y >= 1.0f) return 1.0f;
-    const float fu = std::clamp(u - float(i), 0.0f, 1.0f), fv = std::clamp(v - float(j), 0.0f, 1.0f);
-    const float near[4] = {(1.0f - fu) * (1.0f - fv), fu * (1.0f - fv), (1.0f - fu) * fv, fu * fv};
-    float sum = 0.0f, all = 0.0f;
-    for (int k = 0; k < 4; ++k) {
-        if (c[k].x <= kBackground) continue; // (it says nothing about the surface before it)
-        const float d = (z - c[k].x) * inv * 0.5f, w = (near[k] + 0.001f) / (1.0f + d * d * d * d);
-        sum += w * c[k].y, all += w;
-    }
+    const float u = (dx - from) * inv + 0.5f, v = (dy - from) * inv + 0.5f; // (a cell's value belongs to its corner: half a cell on, its middle)
+    const int i = std::clamp(int(u), 1, n - 2), j = std::clamp(int(v), 1, n - 2);
+    const glm::vec2* c = &cells[size_t((j - 1) * n + i - 1)];
+    bool full = true;
+    for (int q = 0; q < 3 && full; ++q)
+        for (int k = 0; k < 3; ++k) full = full && c[q * n + k].y >= 1.0f;
+    if (full) return 1.0f;
+    float a[3], b[3], sum = 0.0f, all = 0.0f;
+    spline(std::clamp(u - float(i), 0.0f, 1.0f), a), spline(std::clamp(v - float(j), 0.0f, 1.0f), b);
+    for (int q = 0; q < 3; ++q)
+        for (int k = 0; k < 3; ++k) {
+            const glm::vec2 o = c[q * n + k];
+            if (o.x <= kBackground) continue; // (it says nothing about the surface before it)
+            const float d = (z - o.x) * inv * 0.5f, w = (a[k] * b[q] + 0.001f) / (1.0f + d * d * d * d);
+            sum += w * o.y, all += w;
+        }
     return all > 0.0f ? sum / all : 1.0f;
 }
 
