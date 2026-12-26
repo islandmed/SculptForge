@@ -10059,6 +10059,16 @@ constexpr Entry kJapanese[] = {
     {"Guide, quick tour, report a problem", "ガイド、クイックツアー、問題を報告"},
     {"Scripts, bridges, AI, splats", "スクリプト、ブリッジ、AI、スプラット"},
     {"Move, rotate, falloff, history, my layout", "移動、回転、減衰、履歴、自分のレイアウト"},
+    // The phone's File sheet (PhoneMenu.cpp).
+    {"All saved", "すべて保存済み"},
+    {"A project on this device", "この端末のプロジェクト"},
+    {"Sphere, plane, starter mesh", "球、平面、スターターメッシュ"},
+    {"Projects you had open", "最近開いたプロジェクト"},
+    {"Under another name", "別の名前で"},
+    {"OBJ, STL, glTF, USD, FBX", "OBJ, STL, glTF, USD, FBX"},
+    {"Bring a model into this project", "このプロジェクトにモデルを読み込む"},
+    {"Snapshot, packs, bridges", "スナップショット、パック、ブリッジ"},
+    {"No recent files yet", "最近のファイルはありません"},
 };
 
 } // namespace

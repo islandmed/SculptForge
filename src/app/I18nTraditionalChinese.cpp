@@ -8840,6 +8840,16 @@ constexpr Entry kTraditionalChinese[] = {
     {"Guide, quick tour, report a problem", "指南、快速導覽、回報問題"},
     {"Scripts, bridges, AI, splats", "指令稿、橋接、AI、潑濺"},
     {"Move, rotate, falloff, history, my layout", "移動、旋轉、衰減、歷程、我的版面"},
+    // The phone's File sheet (PhoneMenu.cpp).
+    {"All saved", "已全部儲存"},
+    {"A project on this device", "此裝置上的專案"},
+    {"Sphere, plane, starter mesh", "球體、平面、起始網格"},
+    {"Projects you had open", "開啟過的專案"},
+    {"Under another name", "使用其他名稱"},
+    {"OBJ, STL, glTF, USD, FBX", "OBJ, STL, glTF, USD, FBX"},
+    {"Bring a model into this project", "將模型匯入此專案"},
+    {"Snapshot, packs, bridges", "快照、套件、橋接"},
+    {"No recent files yet", "尚無最近的檔案"},
 };
 
 } // namespace

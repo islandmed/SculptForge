@@ -6529,6 +6529,16 @@ constexpr Entry kItalian[] = {
     {"Guide, quick tour, report a problem", "Guida, tour rapido, segnala un problema"},
     {"Scripts, bridges, AI, splats", "Script, ponti, IA, splat"},
     {"Move, rotate, falloff, history, my layout", "Sposta, ruota, attenuazione, cronologia, il mio layout"},
+    // The phone's File sheet (PhoneMenu.cpp).
+    {"All saved", "Tutto salvato"},
+    {"A project on this device", "Un progetto su questo dispositivo"},
+    {"Sphere, plane, starter mesh", "Sfera, piano, mesh di partenza"},
+    {"Projects you had open", "Progetti aperti di recente"},
+    {"Under another name", "Con un altro nome"},
+    {"OBJ, STL, glTF, USD, FBX", "OBJ, STL, glTF, USD, FBX"},
+    {"Bring a model into this project", "Porta un modello in questo progetto"},
+    {"Snapshot, packs, bridges", "Istantanea, pacchetti, ponti"},
+    {"No recent files yet", "Ancora nessun file recente"},
 };
 
 } // namespace

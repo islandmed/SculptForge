@@ -10023,6 +10023,16 @@ constexpr Entry kRussian[] = {
     {"Guide, quick tour, report a problem", "Руководство, обзор, сообщить о проблеме"},
     {"Scripts, bridges, AI, splats", "Скрипты, мосты, ИИ, сплаты"},
     {"Move, rotate, falloff, history, my layout", "Переместить, повернуть, спад, история, мой макет"},
+    // The phone's File sheet (PhoneMenu.cpp).
+    {"All saved", "Всё сохранено"},
+    {"A project on this device", "Проект на этом устройстве"},
+    {"Sphere, plane, starter mesh", "Сфера, плоскость, стартовая сетка"},
+    {"Projects you had open", "Недавно открытые проекты"},
+    {"Under another name", "Под другим именем"},
+    {"OBJ, STL, glTF, USD, FBX", "OBJ, STL, glTF, USD, FBX"},
+    {"Bring a model into this project", "Добавить модель в этот проект"},
+    {"Snapshot, packs, bridges", "Снимок, пакеты, мосты"},
+    {"No recent files yet", "Недавних файлов пока нет"},
 };
 
 } // namespace

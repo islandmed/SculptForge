@@ -9178,6 +9178,16 @@ constexpr Entry kKorean[] = {
     {"Guide, quick tour, report a problem", "가이드, 빠른 둘러보기, 문제 신고"},
     {"Scripts, bridges, AI, splats", "스크립트, 브리지, AI, 스플랫"},
     {"Move, rotate, falloff, history, my layout", "이동, 회전, 감쇠, 기록, 내 레이아웃"},
+    // The phone's File sheet (PhoneMenu.cpp).
+    {"All saved", "모두 저장됨"},
+    {"A project on this device", "이 기기의 프로젝트"},
+    {"Sphere, plane, starter mesh", "구, 평면, 시작 메시"},
+    {"Projects you had open", "최근에 연 프로젝트"},
+    {"Under another name", "다른 이름으로"},
+    {"OBJ, STL, glTF, USD, FBX", "OBJ, STL, glTF, USD, FBX"},
+    {"Bring a model into this project", "이 프로젝트로 모델 가져오기"},
+    {"Snapshot, packs, bridges", "스냅샷, 팩, 브리지"},
+    {"No recent files yet", "최근 파일 없음"},
 };
 
 } // namespace

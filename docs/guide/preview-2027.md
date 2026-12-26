@@ -66,9 +66,10 @@ On a phone (a touch screen whose short side is under 520 points), upright or sid
 - The **bar** is along the bottom: tap **Brush** for the brushes, **Menu** for everything else.
 - **Tools**, above the bar, opens a sheet with the brush families, **Mask**, the brushes of the family and the **Library**.
 - **Undo**, **Redo**, **Frame** and **View** sit above the bar on the other side. **View** has **Move / Zoom / Rotate** for a pen, and the view switches.
+- **File** opens a sheet like the Menu's: **Open**, **New**, **Recent**, **Save As**, **Export**, **Import** and **More**. Autosave is in **Menu > Settings > Saving & Layouts**.
 - **Menu** fills the screen with eight rows: **Symmetry**, **Parts and mesh**, **Paint**, **View**, **Material and light**, **Settings**, **Help** and **More**. **Search** finds anything by name.
 - **More** holds **Brush and tools** (Move, Scale, Rotate, stroke, alpha and material, all symmetry axes, **Dynamic**, the **Tool** panel, **History**, **Back to my layout**), **Workspaces** and the rest of the menus.
-- One way back, in the same place: **Back to sculpting** at the bottom. **< Menu** goes one level up, and so does the Back gesture. One finger on the model still sculpts, and camera gestures are unchanged.
+- One way back, in the same place: **Back to sculpting** at the bottom (sideways: at the top, beside Search). **< Menu** goes one level up, and so does the Back gesture. One finger on the model still sculpts, and camera gestures are unchanged.
 
 ## Notes
 

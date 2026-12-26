@@ -1036,32 +1036,41 @@ constexpr bool kDesktopExchange = false;
 constexpr bool kDesktopExchange = true;
 #endif
 
-void App::drawPalette_File() {
-    menuAction(*this, "file.new_sphere");
-    menuAction(*this, "file.new_plane");
-    if (const ui::TouchRows rows(ui::kTouchRowPitch * uiScale_); ImGui::BeginMenu(tr("New from Starter Mesh"))) {
-        menuAction(*this, "head.new"); // the Parametric Head first: shaped with sliders (PanelParamHead.cpp)
-        for (const StarterMesh& m : starterMeshes()) {
-            if (ImGui::MenuItem((std::string(m.name) + "##starter." + m.id).c_str())) {
-                const std::string id = m.id;
-                confirmDiscard([this, id] { runCommand("new_starter_mesh", {{"name", id}}); });
-            }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", m.description);
+// The File menu in parts: the phone's File sheet (PhoneMenu.cpp) puts each on a page of its own.
+void App::drawStarterItems() {
+    menuAction(*this, "head.new"); // the Parametric Head first: shaped with sliders (PanelParamHead.cpp)
+    for (const StarterMesh& m : starterMeshes()) {
+        if (ImGui::MenuItem((std::string(m.name) + "##starter." + m.id).c_str())) {
+            const std::string id = m.id;
+            confirmDiscard([this, id] { runCommand("new_starter_mesh", {{"name", id}}); });
         }
-        ImGui::Separator();
-        menuAction(*this, "file.new_starter");
-        ImGui::EndMenu();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", m.description);
     }
     ImGui::Separator();
-    menuAction(*this, "file.open");
-    drawFileMenuProjectItems(); // Open Recent, Save, Save As, autosave
-    tray::GroupLabel(*this, "Import / Export");
-    drawExportSizeLine();
-    drawExportActiveOnly();
-    menuAction(*this, "file.import");
+    menuAction(*this, "file.new_starter");
+}
+
+// flat: the phone's New page. No sub-menu there: it opens under a finger still resting on the row and covers the sheet.
+void App::drawFileNewItems(bool flat) {
+    menuAction(*this, "file.new_sphere");
+    menuAction(*this, "file.new_plane");
+    if (flat) {
+        ImGui::Separator();
+        const ui::TouchRows rows(ui::kTouchRowPitch * uiScale_);
+        drawStarterItems();
+    } else if (const ui::TouchRows rows(ui::kTouchRowPitch * uiScale_); ImGui::BeginMenu(tr("New from Starter Mesh"))) {
+        drawStarterItems();
+        ImGui::EndMenu();
+    }
+}
+
+void App::drawFileWatchItem() {
     if (kDesktopExchange && (newerMenuRows() || usdWatch_.active())) { // File > Watch USD file (PanelUsdWatch.cpp); Classic: with the newer rows, or while one is watched
         menuAction(*this, usdWatch_.active() ? "file.stop_watch_usd" : "file.watch_usd");
     }
+}
+
+void App::drawFileExportItems() {
     menuAction(*this, "file.export_obj");
     menuAction(*this, "file.export_stl");
     menuAction(*this, "file.export_glb");
@@ -1072,6 +1081,9 @@ void App::drawPalette_File() {
     if (kDesktopExchange) menuAction(*this, "file.export_turntable"); // an MP4 or a GIF through ffmpeg: desktop only (PanelTurntable.cpp)
     if (kDesktopExchange) menuAction(*this, "file.send_unreal");
     menuAction(*this, "file.save_splats");
+}
+
+void App::drawFileOtherItems() {
     if (kDesktopExchange && policy::renderBridgeAllowed() && (newerMenuRows() || renderBridgeSetUp())) menuAction(*this, "file.render_with"); // (PanelRenderBridge.cpp)
     if (newerMenuRows() || forgeNotesLoaded()) { // Forge Notes (PanelForgeNotes.cpp); Classic: with the newer rows
         menuAction(*this, "file.export_forge_notes");
@@ -1089,6 +1101,20 @@ void App::drawPalette_File() {
         menuAction(*this, "file.capture_phone"); // the phone link (PanelPhone.cpp)
     }
     if (uiPrefs_.forgeDeck) menuAction(*this, "file.forge_deck"); // Forge Deck prototype (PanelDeck.cpp): Preferences > Experimental
+}
+
+void App::drawPalette_File() {
+    drawFileNewItems();
+    ImGui::Separator();
+    menuAction(*this, "file.open");
+    drawFileMenuProjectItems(); // Open Recent, Save, Save As, autosave
+    tray::GroupLabel(*this, "Import / Export");
+    drawExportSizeLine();
+    drawExportActiveOnly();
+    menuAction(*this, "file.import");
+    drawFileWatchItem();
+    drawFileExportItems();
+    drawFileOtherItems();
 #ifndef SF_IOS
     ImGui::Separator();
     menuAction(*this, "file.quit");
@@ -1180,6 +1206,7 @@ void App::drawPalette_Preferences() {
     if (subpalette("preferences.config", "Saving & Layouts")) {
         tray::Section section;
         config::drawConfigSection(*this);
+        if (phone2027()) drawAutosaveSlider(); // (a phone: here, not in the File sheet)
         ImGui::TextDisabled("%s", tr("Layout"));
         for (int i = 1; i <= 3; ++i) {
             ImGui::SameLine();

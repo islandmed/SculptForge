@@ -1167,28 +1167,39 @@ void App::openPathConfirmed(const std::string& path) {
 void App::drawFileMenuProjectItems() {
     std::optional<ui::TouchRows> rows(std::in_place, ui::kTouchRowPitch * uiScale_); // (fingers: 48 dp rows, up to the slider)
     if (ImGui::BeginMenu(tr("Open Recent"), !recentFiles_.empty())) {
-        const size_t before = recentFiles_.size();
-        recentFiles_ = pruneRecentFiles(std::move(recentFiles_), fileExists);
-        if (recentFiles_.size() != before) saveProjectPrefs();
-        std::string chosen;
-        for (size_t i = 0; i < recentFiles_.size(); ++i) {
-            const std::string label = utf8(fsPath(recentFiles_[i]).filename()) + "##recent" + std::to_string(i);
-            if (ImGui::MenuItem(label.c_str())) chosen = recentFiles_[i];
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", recentFiles_[i].c_str());
-        }
-        ImGui::Separator();
-        if (ImGui::MenuItem(tr("Clear Recent"))) {
-            recentFiles_.clear();
-            saveProjectPrefs();
-        }
+        drawRecentItems();
         ImGui::EndMenu();
-        if (!chosen.empty()) openPathConfirmed(chosen);
+        openChosenRecent();
     }
     const bool keys = !ui::TouchShortcutsHidden(uiScale_);
     if (ImGui::MenuItem(tr("Save"), keys ? "Ctrl+S" : nullptr)) saveProjectAs(false);
     if (ImGui::MenuItem(tr("Save As..."), keys ? "Ctrl+Shift+S" : nullptr)) saveProjectAs(true);
     if (ImGui::MenuItem(tr("Save Visible Parts As..."))) saveVisiblePartsAs();
     rows.reset();
+    drawAutosaveSlider();
+}
+
+void App::drawRecentItems() {
+    const size_t before = recentFiles_.size();
+    recentFiles_ = pruneRecentFiles(std::move(recentFiles_), fileExists);
+    if (recentFiles_.size() != before) saveProjectPrefs();
+    for (size_t i = 0; i < recentFiles_.size(); ++i) {
+        const std::string label = utf8(fsPath(recentFiles_[i]).filename()) + "##recent" + std::to_string(i);
+        if (ImGui::MenuItem(label.c_str())) recentChosen_ = recentFiles_[i];
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", recentFiles_[i].c_str());
+    }
+    ImGui::Separator();
+    if (ImGui::MenuItem(tr("Clear Recent"))) {
+        recentFiles_.clear();
+        saveProjectPrefs();
+    }
+}
+
+void App::openChosenRecent() {
+    if (const std::string chosen = std::exchange(recentChosen_, {}); !chosen.empty()) openPathConfirmed(chosen);
+}
+
+void App::drawAutosaveSlider() {
     ImGui::SetNextItemWidth(120.0f * uiScale_);
     ImGui::SliderInt(tr("Autosave (min)"), &autosaveMinutes_, 0, 60, tr(autosaveMinutes_ ? "%d" : "off"));
     ui::PinControl("Autosave (min)");

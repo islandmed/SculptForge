@@ -68,6 +68,25 @@ constexpr Row kMenuRows[] = {
     {"more", ICON_LC_ELLIPSIS, "More", "Scripts, bridges, AI, splats"},
 };
 
+// The File sheet. "open", "saveas" and "import" act at once; the others are pages.
+constexpr Row kFileRows[] = {
+    {"open", ICON_LC_FOLDER_OPEN, "Open", "A project on this device"},
+    {"new", ICON_LC_FILE_PLUS, "New", "Sphere, plane, starter mesh"},
+    {"recent", ICON_LC_CLOCK, "Recent", "Projects you had open"},
+    {"saveas", ICON_LC_SAVE, "Save As", "Under another name"},
+    {"export", ICON_LC_UPLOAD, "Export", "OBJ, STL, glTF, USD, FBX"},
+    {"import", ICON_LC_DOWNLOAD, "Import", "Bring a model into this project"},
+    {"filemore", ICON_LC_ELLIPSIS, "More", "Snapshot, packs, bridges"},
+};
+
+// The action a File row runs itself.
+const char* rowAction(std::string_view key) {
+    if (key == "open") return "file.open";
+    if (key == "saveas") return "file.save_as";
+    if (key == "import") return "file.import";
+    return nullptr;
+}
+
 // What More holds. A key that names a palette opens it.
 constexpr Row kMoreRows[] = {
     {"tools", ICON_LC_BRUSH, "Brush and tools", "Move, rotate, falloff, history, my layout"},
@@ -87,6 +106,8 @@ constexpr Row kMoreRows[] = {
 const Row* findRow(const std::string& key) {
     for (const Row& r : kMenuRows)
         if (key == r.key) return &r;
+    for (const Row& r : kFileRows)
+        if (key == r.key) return &r;
     for (const Row& r : kMoreRows)
         if (key == r.key) return &r;
     return nullptr;
@@ -95,7 +116,7 @@ const Row* findRow(const std::string& key) {
 // The palette a page shows, or nullptr for a page of its own.
 const char* pagePalette(const std::string& page) {
     static constexpr std::pair<const char*, const char*> kMap[] = {
-        {"file", "file"},   {"parts", "tool"},   {"paint", "color"},   {"view", "render"},       {"material", "material"},
+        {"parts", "tool"},     {"paint", "color"},   {"view", "render"},       {"material", "material"},
         {"settings", "preferences"}, {"help", "help"}, {"edit", "edit"}, {"brush", "brush"}, {"draw", "draw"},
         {"stroke", "stroke"}, {"alpha", "alpha"}, {"transform", "transform"}, {"script", "script"}, {"generate", "generate"},
         {"splats", "splats"}, {"mypanel", "mypanel"}};
@@ -155,8 +176,10 @@ void App::drawPhoneStrip(const ShellGeometry& shell) {
     barSpans_.push_back({right - saveW, right});
 
     // The name, and in words whether what is on screen is in a file.
-    const std::string name = doc_.path.empty() ? std::string(tr("Untitled")) : fileNameUtf8(doc_.path);
-    const char* state = doc_.path.empty() ? tr("Not saved yet") : dirty ? tr("Changes not saved") : tr("Saved");
+    const std::string name = doc_.path.empty()                      ? std::string(tr("Untitled"))
+                             : extensionUtf8(doc_.path) == ".sfproj" ? stemUtf8(doc_.path)
+                                                                     : fileNameUtf8(doc_.path);
+    const char* state = doc_.path.empty() ? tr("Not saved yet") : dirty ? tr("Changes not saved") : tr("All saved");
     const float x0 = left + fileW + pad, x1 = right - saveW - pad, room = x1 - x0;
     if (room < 24.0f * s) return;
     const ImVec2 ss = small->CalcTextSizeA(small->FontSize, FLT_MAX, room, state);
@@ -206,16 +229,17 @@ void App::drawPhoneMenu() {
     }
     ImFont* bold = fontBold_ ? fontBold_ : ImGui::GetFont();
     const float inner = sheet->Size.x - 2.0f * pad;
-    const float headerH = 68.0f * s, footerH = 80.0f * s;
+    const bool sideways = io.DisplaySize.x > io.DisplaySize.y; // the way back goes into the header: more rows show
+    const float headerH = 68.0f * s, footerH = sideways ? 0.0f : 80.0f * s;
     const ImVec2 origin = ImGui::GetCursorStartPos(); // (scrolled with the content)
 
     // ---- the page -----------------------------------------------------------------------------------------------------------
     ImGui::SetCursorPos(ImVec2(pad, headerH));
     ImGui::BeginGroup();
     const float scroll = ImGui::GetScrollY();
-    if (page == "menu" || page == "more") {
-        const Row* rows = page == "menu" ? kMenuRows : kMoreRows;
-        const int count = page == "menu" ? int(std::size(kMenuRows)) : int(std::size(kMoreRows));
+    if (page == "menu" || page == "more" || page == "file") {
+        const Row* rows = page == "menu" ? kMenuRows : page == "file" ? kFileRows : kMoreRows;
+        const int count = page == "menu" ? int(std::size(kMenuRows)) : page == "file" ? int(std::size(kFileRows)) : int(std::size(kMoreRows));
         const bool wide = inner >= 600.0f * s; // (held sideways: two columns)
         const int across = wide ? 2 : 1;
         const float colW = std::floor((inner - float(across - 1) * pad) / float(across));
@@ -239,12 +263,31 @@ void App::drawPhoneMenu() {
         ImGui::PushItemWidth(inner * 0.6f);
         if (page == "tools") {
             drawPhoneMoreSheet2027(inner, true);
+        } else if (page == "new" || page == "export" || page == "filemore" || page == "recent") {
+            const ui::TouchRows rows(ui::kTouchRowPitch * s);
+            Demo::pushScope("File");
+            if (page == "new") {
+                drawFileNewItems(true);
+            } else if (page == "export") {
+                drawExportSizeLine();
+                drawExportActiveOnly();
+                drawFileExportItems();
+            } else if (page == "recent") {
+                if (recentFiles_.empty()) ImGui::TextDisabled("%s", tr("No recent files yet"));
+                else drawRecentItems();
+            } else {
+                if (const Action* a = actions_.find("file.quicksave"); a && ImGui::MenuItem((std::string(trAction(a->id, a->label)) + "##file.quicksave").c_str()) && a->run)
+                    a->run();
+                if (ImGui::MenuItem(tr("Save Visible Parts As..."))) saveVisiblePartsAs();
+                drawFileWatchItem();
+                drawFileOtherItems();
+            }
+            Demo::popScope();
         } else if (page == "bench") {
             drawBenchChip(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y, 52.0f * s);
             ImGui::Dummy(ImVec2(inner, 52.0f * s));
         } else if (const char* palette = pagePalette(page)) {
             if (page == "help") ImGui::TextDisabled("%s", ("SculptForge " + appShownVersion().text()).c_str()); // (the strip has no version)
-            if (page == "file") ui::ActionButton(*this, "file.quicksave", ImVec2(inner, 48.0f * s)); // (was beside the old Save chip)
             const PaletteDef* def = findPalette(palette);
             if (def) {
                 const ui::TouchRows rows(ui::kTouchRowPitch * s);
@@ -282,10 +325,11 @@ void App::drawPhoneMenu() {
             }
             tx = a.x + bw + 12.0f * s;
         }
+        const float doneW = sideways ? labelledWidth(ICON_LC_BRUSH, tr("Back to sculpting"), bold, s) : 0.0f;
         const Row* r = findRow(page);
         const char* title = page == "menu" ? tr("Menu") : page == "file" ? tr("File") : r ? tr(r->title) : "";
         const float searchW = std::max(96.0f * s, labelledWidth(ICON_LC_SEARCH, tr("Search"), bold, s));
-        const float titleRoom = std::max(1.0f, a.x + inner - searchW - 8.0f * s - tx);
+        const float titleRoom = std::max(1.0f, a.x + inner - searchW - 8.0f * s - (sideways ? doneW + 8.0f * s : 0.0f) - tx);
         ImFont* big = ImGui::GetFont();
         const float size = bold->FontSize * 1.25f;
         const ImVec2 ts = bold->CalcTextSizeA(size, FLT_MAX, titleRoom, title);
@@ -297,11 +341,18 @@ void App::drawPhoneMenu() {
             ImGui::CloseCurrentPopup();
             if (const Action* act = actions_.find("ui.command_palette"); act && act->run) act->run();
         }
+        if (sideways) {
+            ImGui::SetCursorScreenPos(ImVec2(a.x + inner - searchW - 8.0f * s - doneW, by));
+            if (labelled("##pm.done", ICON_LC_BRUSH, tr("Back to sculpting"), ImVec2(doneW, bh), theme::u32(theme::accent), theme::u32(theme::textOnAccent), s, bold)) {
+                phoneMenuPages_.clear();
+                ImGui::CloseCurrentPopup();
+            }
+        }
         dl->AddLine(ImVec2(a.x, a.y + headerH - 1.0f), ImVec2(a.x + inner, a.y + headerH - 1.0f), theme::u32(theme::tileBorder));
     }
     ImGui::EndChild();
-    ImGui::SetCursorPos(ImVec2(origin.x, scroll + sheet->Size.y - footerH));
-    if (ImGui::BeginChild("##pm.footer", ImVec2(inner, footerH), ImGuiChildFlags_AlwaysUseWindowPadding, fixed)) {
+    if (!sideways) ImGui::SetCursorPos(ImVec2(origin.x, scroll + sheet->Size.y - footerH));
+    if (!sideways && ImGui::BeginChild("##pm.footer", ImVec2(inner, footerH), ImGuiChildFlags_AlwaysUseWindowPadding, fixed)) {
         const ImVec2 a = ImGui::GetWindowPos();
         ImGui::SetCursorScreenPos(ImVec2(a.x, a.y + 10.0f * s));
         if (labelled("##pm.done", ICON_LC_BRUSH, tr("Back to sculpting"), ImVec2(inner, 60.0f * s), theme::u32(theme::accent),
@@ -310,10 +361,11 @@ void App::drawPhoneMenu() {
             ImGui::CloseCurrentPopup();
         }
     }
-    ImGui::EndChild();
+    if (!sideways) ImGui::EndChild();
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();
     ImGui::EndPopup();
+    openChosenRecent();
 }
 
 // One row of the Menu or of More; returns its height. The text wraps and the row grows with it: nothing is cut.
@@ -346,7 +398,7 @@ float App::drawPhoneRow(const char* key, const char* icon, const char* title, co
         const ImVec2 p(b.x - tw - 4.0f * s, std::floor((a.y + b.y - tall) * 0.5f));
         dl->AddRectFilled(p, ImVec2(p.x + tw, p.y + tall), theme::u32(on ? theme::accent : theme::frameHover), tall * 0.5f);
         dl->AddCircleFilled(ImVec2(p.x + (on ? tw - tall * 0.5f : tall * 0.5f), p.y + tall * 0.5f), tall * 0.5f - 3.0f * s, IM_COL32_WHITE);
-    } else {
+    } else if (!rowAction(key)) { // (a row that acts at once has no arrow)
         dl->AddText(ImVec2(b.x - 24.0f * s, std::floor((a.y + b.y - ImGui::GetFontSize()) * 0.5f)), theme::u32(theme::textDim), ICON_LC_CHEVRON_RIGHT);
     }
     dl->AddLine(ImVec2(a.x, b.y - 1.0f), ImVec2(b.x, b.y - 1.0f), theme::u32(theme::tileBorder, 0.7f));
@@ -364,6 +416,13 @@ float App::drawPhoneRow(const char* key, const char* icon, const char* title, co
             } else if (!on && !was && ((phoneSymmetry_ ? phoneSymmetry_ : 1) & (1 << i))) {
                 x->run();
             }
+        }
+    } else if (const char* id = rowAction(key)) {
+        phoneMenuPages_.clear();
+        ImGui::CloseCurrentPopup();
+        if (const Action* a = actions_.find(id); a && a->run) {
+            actions_.touch(a->id);
+            runInteractive(a->run);
         }
     } else {
         phoneMenuPages_.push_back(key);

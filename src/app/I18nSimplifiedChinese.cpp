@@ -8841,6 +8841,16 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Guide, quick tour, report a problem", "指南、快速导览、报告问题"},
     {"Scripts, bridges, AI, splats", "脚本、桥接、AI、泼溅"},
     {"Move, rotate, falloff, history, my layout", "移动、旋转、衰减、历史、我的布局"},
+    // The phone's File sheet (PhoneMenu.cpp).
+    {"All saved", "已全部保存"},
+    {"A project on this device", "此设备上的项目"},
+    {"Sphere, plane, starter mesh", "球体、平面、起始网格"},
+    {"Projects you had open", "打开过的项目"},
+    {"Under another name", "使用其他名称"},
+    {"OBJ, STL, glTF, USD, FBX", "OBJ, STL, glTF, USD, FBX"},
+    {"Bring a model into this project", "将模型导入此项目"},
+    {"Snapshot, packs, bridges", "快照、包、桥接"},
+    {"No recent files yet", "还没有最近的文件"},
 };
 
 } // namespace

@@ -83,13 +83,33 @@ expect_value pm_depth == 1
 touch_tap "##pm.done"
 wait 0.4
 
-# File: 1 tap to the sheet, 2 to Open.
+# File: 1 tap to the sheet, 2 to Open. Open, New, Recent, Save As, Export, Import come first, then More.
 touch_tap "##phone.file"
 wait 0.5
 expect_value pm_depth == 1
-expect "Open...##file.open"
-expect_value dialogs_requested == 0
-shot 06_file_today
+expect_value "item_h:##pm.open" >= 144
+remember "item_y:##pm.new" newY
+expect_value "item_y:##pm.open" < $newY
+expect_value "item_h:##pm.filemore" >= 144
+shot 06_file
+touch_tap "##pm.new"
+wait 0.4
+expect_value pm_depth == 2
+expect "New Sphere##file.new_sphere"
+expect_not "Autosave (min)"
+shot 06b_new
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.export"
+wait 0.4
+shot 06c_export
+android_back
+wait 0.4
+expect_value pm_depth == 1
+touch_tap "##pm.filemore"
+wait 0.4
+expect_not "file.quit"
+shot 06d_file_more
 touch_tap "##pm.done"
 wait 0.4
 expect_value pm_depth == 0
@@ -104,7 +124,7 @@ touch_tap "Save##savename.save"
 wait 0.5
 expect_value save_name_open == 0
 expect_status "Bust study.sfproj"
-expect_text "Saved"
+expect_text "All saved"
 shot 07_saved
 
 # Sideways (two columns) and in German (long words wrap, rows grow): pictures.

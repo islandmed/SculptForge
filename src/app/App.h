@@ -3827,6 +3827,15 @@ private:
     void drawPalette_Draw();
     void drawPalette_Edit();
     void drawPalette_File();
+    void drawFileNewItems(bool flat = false);
+    void drawStarterItems();
+    void drawFileWatchItem();
+    void drawFileExportItems();
+    void drawFileOtherItems();
+    void drawRecentItems();
+    void openChosenRecent();
+    void drawAutosaveSlider();
+    std::string recentChosen_;
     void drawPalette_Generate();
     void drawPalette_Help();
     void drawPalette_Material();
