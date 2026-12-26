@@ -86,7 +86,7 @@ bool ScreenSculpt::begin(const View& v, std::span<const float> depth, float radi
     }, 1 << 14);
     z_ = z0_;
     moved_.assign(n, 0.0f);
-    findEdges(std::max(radius, 1.0f), clay);
+    findEdges(std::max(radius, 1.0f));
     return true;
 }
 
@@ -99,38 +99,29 @@ void ScreenSculpt::beginOn(const ScreenSculpt& b, float radius, bool clay) {
     poolFor(n, [&](size_t from, size_t to) {
         for (size_t i = from; i < to; ++i) z0_[i] = z_[i] = b.z_[i], before_[i] = shown_[i] = moved[i], moved_[i] = 0.0f;
     }, 1 << 16);
-    findEdges(std::max(radius, 1.0f), clay);
+    findEdges(std::max(radius, 1.0f));
 }
 
 bool ScreenSculpt::shows(float x, float y) const {
     return x >= 0.0f && y >= 0.0f && x < float(v_.width) && y < float(v_.height) && z_[size_t(int(y)) * size_t(v_.width) + size_t(int(x))] > kBackground;
 }
 
-void ScreenSculpt::findEdges(float radius, bool clay) {
+void ScreenSculpt::findEdges(float radius) {
     const int w = v_.width, h = v_.height, nx = (w + kCell - 1) / kCell, ny = (h + kCell - 1) / kCell;
     edges_ = {nx, ny, std::vector<float>(size_t(nx) * size_t(ny))};
-    // A step up to the first (in radii) is a fold the stroke goes over, from the second on an edge.
-    // (Clay pulls the deeper side up to its plane: a step under it closes, where Standard would tear it open. So it fills folds.)
-    const float fold = std::max((clay ? 0.25f : 0.05f) * radius, 6.0f), edge = std::max((clay ? 0.6f : 0.25f) * radius, 12.0f), inf = std::numeric_limits<float>::infinity();
+    // Only the picture's border holds a stroke back: what lies beyond it stays where it is, so the stroke fades out before it. A step in depth
+    // doesn't: the points behind it take the dabs at their own place and depth (wayAt), so nothing tears, and a stroke held back there would
+    // leave a dent where two folds meet, deeper with each pass.
+    constexpr float inf = std::numeric_limits<float>::infinity();
     std::vector<float>& far = edges_.most;
     poolFor(far.size(), [&](size_t from, size_t to) {
         for (size_t k = from; k < to; ++k) {
-            const int x0 = int(k) % nx * kCell, y0 = int(k) / nx * kCell;
-            float step = 0.0f;
-            for (int y = y0; y < std::min(y0 + kCell, h); ++y)
-                for (int x = x0; x < std::min(x0 + kCell, w); ++x) {
-                    const float c = z0_[size_t(y) * size_t(w) + size_t(x)];
-                    const float right = z0_[size_t(y) * size_t(w) + size_t(std::min(x + 1, w - 1))];
-                    const float above = z0_[size_t(std::min(y + 1, h - 1)) * size_t(w) + size_t(x)];
-                    step = std::max({step, std::abs(c - right), std::abs(c - above)});
-                }
-            // The picture's border is an edge: what lies beyond it stays where it is, so the stroke fades out before it.
+            const int x0 = int(k) % nx * kCell, y0 = int(k) / nx * kCell, x1 = std::min(x0 + kCell, w), y1 = std::min(y0 + kCell, h);
             bool border = false;
-            for (int y = y0; y < std::min(y0 + kCell, h) && !border; ++y)
-                for (int x = x0; x < std::min(x0 + kCell, w) && !border; ++x)
+            for (int y = y0; y < y1 && !border; ++y)
+                for (int x = x0; x < x1 && !border; ++x)
                     border = (x == 0 || y == 0 || x == w - 1 || y == h - 1) && z0_[size_t(y) * size_t(w) + size_t(x)] > kBackground;
-            if (border) step = std::max(step, edge);
-            far[k] = step <= fold ? inf : (1.0f - ease(step, fold, edge)) * radius;
+            far[k] = border ? 0.0f : inf;
         }
     }, 256);
     if (std::all_of(far.begin(), far.end(), [&](float f) { return f == inf; })) {

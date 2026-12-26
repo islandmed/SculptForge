@@ -93,14 +93,13 @@ private:
         float add(float dx, float dy, float z) const;
         float plane(float dx, float dy) const { return base + sx * dx + sy * dy; }
     };
-    // How far a stroke may move each place (8 pixel cells): as far as the next real step in depth is away. Lifted higher, the
-    // unseen side behind the edge would have to come along, or tear.
+    // How far a stroke may move each place (8 pixel cells): as far as the view's border is away. Beyond it nothing moves.
     struct Edges {
         int nx = 0, ny = 0;
         std::vector<float> most; // empty: no edges
         float at(float x, float y) const;
     };
-    void findEdges(float radius, bool clay);
+    void findEdges(float radius);
     struct Node { // a point in the stroke's box, and how far it moves (NaN: not shown, not known yet)
         uint32_t point = 0;
         float way = 0.0f;
