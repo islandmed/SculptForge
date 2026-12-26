@@ -1118,7 +1118,17 @@ double Demo::query(const std::string& name, bool& known) const {
             for (size_t i = 0; i < v.size() * sizeof(v[0]); ++i) b = (b ^ q[i]) * 1099511628211ull;
             return static_cast<unsigned long long>(b);
         };
-        SDL_Log("mesh state %016llx, undo steps %zu, points %016llx, normals %016llx", static_cast<unsigned long long>(h), app_.doc_.undo.undoCount(), bits(m.positions), bits(m.normals));
+        // off: how many normals differ from two calls ago, and the largest difference (an undo against before the stroke, a redo against after it).
+        static std::vector<glm::vec3> before, last;
+        size_t off = 0;
+        float most = 0.0f;
+        if (before.size() == m.normals.size())
+            for (size_t i = 0; i < before.size(); ++i)
+                if (std::memcmp(&before[i], &m.normals[i], sizeof(glm::vec3)) != 0) ++off, most = std::max(most, glm::distance(before[i], m.normals[i]));
+        SDL_Log("mesh state %016llx, undo steps %zu, points %016llx, normals %016llx, off %zu (%.6f)", static_cast<unsigned long long>(h), app_.doc_.undo.undoCount(),
+                bits(m.positions), bits(m.normals), off, double(most));
+        std::swap(before, last);
+        last.assign(m.normals.begin(), m.normals.end());
         return double(h % 1000000000000ull);
     }
     if (name == "head_shape1") return app_.paramHead_.identity.empty() ? 0.0 : double(app_.paramHead_.identity[0]); // (Tool > Parametric Head)
