@@ -6,13 +6,16 @@
 
 #include "ai/BrushAssistant.h"
 #include "ai/GradioClient.h"
+#include "ai/Http.h"
 #include "ai/ImageTo3DService.h"
 #include "cli/McpServer.h"
 #include "core/BrushRecipe.h"
 #include "core/Commands.h"
 #include "core/Json.h"
 #include "core/Decimate.h"
+#include "core/Image.h"
 #include "core/ImageTo3D.h"
+#include "core/Pack.h"
 #include "core/Script.h"
 #include "io/GltfIO.h"
 #include "core/Primitives.h"
@@ -22,6 +25,7 @@
 #include "io/PlyIO.h"
 #include "core/EnginePresets.h"
 #include "link/UnrealLink.h"
+#include "link/Socket.h"
 #include "io/UsdIO.h"
 #include "io/Zip.h"
 #include "core/Splats.h"
@@ -29,6 +33,7 @@
 
 #include <cmath>
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <cstring>
 #include <glm/gtc/matrix_transform.hpp>
@@ -36,9 +41,11 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <random>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace sf;
@@ -1263,6 +1270,95 @@ TEST(mcp_server_protocol) {
     CHECK(call(R"({"jsonrpc":"2.0","id":6,"method":"ping"})")["result"].isObject());
 }
 
+TEST(meshy_v2_tasks_download_glb) {
+    if (!ai::httpSupported()) return;
+    const std::string image = tempPath("sf_meshy_input.png");
+    const std::string source = tempPath("sf_meshy_fixture.glb");
+    const std::string output = tempPath("sf_meshy_output");
+    std::string err;
+    const Image input{16, 16, std::vector<uint8_t>(16 * 16 * 4, 255)};
+    CHECK(input.savePng(image, err));
+    const Mesh fixture = makeIcosphere(0);
+    CHECK(saveGlb(source, fixture, "Meshy mock", err));
+    std::ifstream file(source, std::ios::binary);
+    const std::string glb{std::istreambuf_iterator<char>(file), {}};
+    file.close();
+    CHECK(!glb.empty());
+
+    for (const bool text : {false, true}) {
+        link::Socket server;
+        uint16_t port = 0;
+        if (const bool listening = server.listen("127.0.0.1", 0, port, err); !listening) {
+            CHECK(listening);
+            break;
+        }
+        const std::string endpoint = "http://127.0.0.1:" + std::to_string(port);
+        const std::string replies[] = {
+            R"({"id":"task-123","status":"PENDING","output":null})",
+            R"({"status":"SUCCEEDED","output":{"model_urls":{"glb":")" + endpoint + R"(/signed-model?Expires=1"}}})",
+            glb,
+        };
+        std::string requests[3];
+        std::jthread mock([&] {
+            for (size_t i = 0; i < std::size(replies); ++i) {
+                link::Socket client;
+                if (!server.accept(client, 10000)) return;
+                std::string& request = requests[i];
+                std::string chunk;
+                while (request.find("\r\n\r\n") == std::string::npos) {
+                    if (!client.receiveSome(chunk, 4096, 2000)) return;
+                    request += chunk;
+                }
+                const size_t bodyStart = request.find("\r\n\r\n") + 4;
+                std::string headers = request.substr(0, bodyStart);
+                std::transform(headers.begin(), headers.end(), headers.begin(), [](unsigned char c) { return std::tolower(c); });
+                const std::string lengthHeader = "\r\ncontent-length:";
+                const size_t length = headers.find(lengthHeader);
+                const size_t bodySize = length == std::string::npos
+                                            ? 0
+                                            : std::strtoul(headers.c_str() + length + lengthHeader.size(), nullptr, 10);
+                while (request.size() < bodyStart + bodySize) {
+                    if (!client.receiveSome(chunk, 4096, 2000)) return;
+                    request += chunk;
+                }
+                const std::string code = i == 0 ? "201 Created" : "200 OK";
+                std::string error;
+                if (!client.sendAll("HTTP/1.1 " + code + "\r\nConnection: close\r\nContent-Length: " +
+                                        std::to_string(replies[i].size()) + "\r\n\r\n" + replies[i],
+                                    error)) return;
+            }
+        });
+        ai::AiSettings settings;
+        settings.generatorService = "meshy";
+        settings.meshyEndpoint = endpoint + "/";
+        settings.meshyKey = "test-key";
+        const ai::GeneratorResult result = text ? ai::generate3DFromText(settings, "a fox", output)
+                                                : ai::generate3D(settings, image, output);
+        mock.join();
+
+        CHECK(requests[0].starts_with(text ? "POST /openapi/v2/text-to-3d " : "POST /openapi/v2/image-to-3d "));
+        CHECK(requests[1].starts_with("GET /openapi/v2/tasks/task-123 "));
+        CHECK(requests[2].starts_with("GET /signed-model?Expires=1 "));
+        for (size_t i = 0; i < 2; ++i) {
+            CHECK(requests[i].find("Bearer test-key") != std::string::npos);
+            CHECK(requests[i].find("SculptForge/" + appVersion() + "\r\n") != std::string::npos);
+        }
+        CHECK(requests[2].find("Bearer test-key") == std::string::npos);
+        const size_t bodyStart = requests[0].find("\r\n\r\n");
+        Json body;
+        CHECK(bodyStart != std::string::npos && Json::parse(requests[0].substr(bodyStart + 4), body, err));
+        CHECK(body["ai_model"].asString() == "latest" && !body["should_texture"].asBool(true) &&
+              !body.has("mode") && body["target_formats"][0].asString() == "glb");
+        CHECK(text ? body["prompt"].asString() == "a fox" : body["image_url"].asString().starts_with("data:image/png;base64,"));
+        CHECK(result.ok && result.outputPath == output + ".glb");
+        Mesh imported;
+        CHECK(loadGltf(result.outputPath, imported, err) && imported.triangleCount() == fixture.triangleCount());
+        std::filesystem::remove(output + ".glb");
+    }
+    std::filesystem::remove(image);
+    std::filesystem::remove(source);
+}
+
 TEST(image_to_3d_service_requests) {
     const uint8_t man[] = {'M', 'a', 'n'};
     CHECK(ai::base64Encode(man, 3) == "TWFu" && ai::base64Encode(man, 2) == "TWE=" && ai::base64Encode(man, 1) == "TQ==");
@@ -1574,8 +1670,9 @@ TEST(free_huggingface_models) {
     }
     CHECK(usesPrompt);
     Json body;
-    CHECK(Json::parse(ai::meshyTextBody("", "a fox"), body, err) && body["mode"].asString() == "preview" &&
-          body["prompt"].asString() == "a fox" && body["ai_model"].asString() == "latest");
+    CHECK(Json::parse(ai::meshyTextBody("", "a fox"), body, err) && !body.has("mode") &&
+          body["prompt"].asString() == "a fox" && body["ai_model"].asString() == "latest" &&
+          !body["should_texture"].asBool(true) && body["target_formats"][0].asString() == "glb");
     CHECK(Json::parse(ai::falTextBody(std::string(300, 'x')), body, err) && body["prompt"].asString().size() == 200 &&
           body["enable_geometry"].asBool());
     ai::AiSettings offline;
