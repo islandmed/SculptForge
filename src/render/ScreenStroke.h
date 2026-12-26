@@ -17,6 +17,8 @@
 
 #include <glm/glm.hpp>
 
+#include <vector>
+
 namespace sf {
 
 class ScreenStroke {
@@ -38,6 +40,27 @@ private:
     GLuint prog_ = 0, vao_ = 0, fbo_ = 0, color_ = 0, depth_ = 0;
     int w_ = 0, h_ = 0;
     bool failed_ = false;
+};
+
+// A stroke whose dabs move the picture itself (core/ScreenSculpt.h; test only, SF_SCREEN_FIRST=1). hold() keeps the view
+// as it was last drawn, colour and depth; draw() shows it with the surface moved toward the eye by `moved` pixels of
+// depth, re-shaded by the ratio of the Lit Sphere lookups at the moved and the first normal. The mesh is not drawn.
+class ScreenPicture {
+public:
+    void release();
+    // Keeps the view of `drawFbo` (its depth) and `resolveFbo` (its colour), and reads the depths of `rect` (x, y, w, h).
+    bool hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth);
+    // `moved`: rect.w x rect.h values, bottom row first; only x0..x1, y0..y1 changed since the last call.
+    void setMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho);
+    bool draw(GLuint target, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot);
+
+private:
+    GLuint prog_ = 0, vao_ = 0, fbo_ = 0, color_ = 0, depth_ = 0, moved_ = 0;
+    int w_ = 0, h_ = 0;
+    glm::ivec4 rect_{0};
+    glm::ivec4 painted_{0}; // x0, y0, x1, y1 within rect_
+    float f_ = 1.0f;
+    bool ortho_ = false, failed_ = false;
 };
 
 } // namespace sf

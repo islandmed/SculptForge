@@ -82,6 +82,7 @@
 #include "core/StrokePopup.h"
 #include "core/Stroke.h"
 #include "core/RollStroke.h"
+#include "core/ScreenSculpt.h"
 #include "core/StrokePath.h"
 #include "core/SurfaceCursor.h"
 #include "core/Controller.h"
@@ -684,6 +685,23 @@ private:
     std::unique_ptr<StrokeSolver> solver_;
     const DabView* dabView_ = nullptr; // set while the solver thread places dabs (dabAt reads it)
     bool asyncStroke_ = false;         // this stroke's dabs go to the solver thread
+    // Strokes on the picture (ScreenFirst.cpp; SF_SCREEN_FIRST=1, tests only).
+    enum class ScreenFirst { Off, Waiting, Painting };
+    static bool screenFirstOn();
+    const char* screenFirstRefusal(); // why the running stroke can't be one (null: it can)
+    void screenFirstBegin();
+    bool screenFirstReady(bool last); // false: the dabs wait for the next frame's picture (`last`: they can't)
+    bool screenFirstDab(float x, float y, float pressure);
+    void screenFirstShow(); // this frame's dabs to the view
+    void screenFirstEnd();  // onto the mesh
+    void screenFirstShot(const char* prefix, bool after); // SF_PICTURE_SHOTS=prefix
+    int screenFirstShots_ = 0;
+    ScreenFirst screenFirst_ = ScreenFirst::Off;
+    int screenFirstWaits_ = 0;
+    double screenFirstDabMs_ = 0.0;
+    ScreenSculpt screenSculpt_;
+    std::vector<float> screenDepth_;
+    Camera screenFirstCamera_;
     bool strokeFinishing_ = false;     // released: the solver places the last dabs, the UI carries on
     int strokeClosingDabs_ = 0;        // dabs the last closing round placed (--ui-test stroke_closing_dabs)
     int strokeEndLeftovers_ = 0;       // strokes of the solver thread that left normals to the main thread at their end (stroke_end_leftovers)

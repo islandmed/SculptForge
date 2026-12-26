@@ -603,7 +603,7 @@ void App::firstDab(float x, float y) {
         return;
     }
     if (rollStroke_) rollTiler_.begin(x, y, lastStrokePressure_); // Roll: the strip begins here (core/RollStroke.h)
-    else if (asyncStroke_) queueDab({x, y, lastStrokePressure_, true}); // the solver thread places it (AsyncStroke.cpp)
+    else if (asyncStroke_ || screenFirst_ != ScreenFirst::Off) queueDab({x, y, lastStrokePressure_, true}); // the solver thread places it (AsyncStroke.cpp)
     else dabAt(x, y, lastStrokePressure_, true);
 }
 

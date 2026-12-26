@@ -356,6 +356,16 @@ public:
     // Research (render/ScreenStroke.h, SF_SCREEN_STROKE=1): the same pending dabs applied to the drawn view instead
     // of the geometry (Lit Sphere views through drawView only); an empty stroke turns it off.
     void setScreenStroke(const GhostStroke& stroke) { screenStroke_ = stroke; }
+    // A stroke on the picture (core/ScreenSculpt.h, SF_SCREEN_FIRST=1): setPictureWanted draws the view in a target it can be
+    // read from; holdPicture keeps the last frame (false: not of this view, or not possible) and reads its depths, w x h of
+    // them; from then on drawView shows that picture, moved as setPictureMoved says, instead of the scene, until dropPicture.
+    void setPictureWanted(bool on) { pictureWanted_ = on; }
+    bool holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj);
+    void setPictureMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho) {
+        picture_.setMoved(moved, x0, y0, x1, y1, pixelsPerDepth, ortho);
+    }
+    void dropPicture() { pictureHeld_ = false; }
+    float pictureHeight() const { return frameViewport_.w; }
     // The last drawView applied the screen stroke.
     bool screenStrokeDrawn() const { return screenStrokeDrawn_; }
     // View shadows and AO (render/Occlusion.h): the last view frame had them; false once the driver can't.
@@ -775,6 +785,11 @@ private:
     void setGhostUniforms(const MeshProgram& p);
     GhostStroke screenStroke_;
     ScreenStroke screenPass_;
+    ScreenPicture picture_;
+    bool pictureWanted_ = false, pictureHeld_ = false;
+    glm::ivec3 pictureFrom_{0}; // the last whole view drawn into viewFbo_: width, height, samples (0: none)
+    int pictureLitSphere_ = -1;
+    glm::mat3 pictureLight_{1.0f};
     // View shadows and AO (render/Occlusion.h): the pass, and what draw() worked out for it this frame.
     OcclusionPass occlusion_;
     struct StillGl;

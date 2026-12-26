@@ -1911,6 +1911,8 @@ size_t Renderer::gpuBytes() const {
 
 void Renderer::shutdown() {
     screenPass_.release();
+    picture_.release();
+    pictureHeld_ = false;
     occlusion_.release();
     stillRelease();
     for (auto& s : slots_) freeSlot(s);
@@ -4349,6 +4351,17 @@ void Renderer::applyOcclusion(GLuint drawFbo, GLuint resolveFbo, int width, int 
     gl::Viewport(int(frameViewport_.x), int(frameViewport_.y), int(frameViewport_.z), int(frameViewport_.w)); // (as draw() left it)
 }
 
+bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj) {
+    pictureHeld_ = false;
+    if (pictureFrom_.z == 0 || !viewFbo_ || pictureFrom_ != glm::ivec3(viewW_, viewH_, viewSamples_) || camera.view() != frameView_ ||
+        camera.projection() != frameProj_ || pictureLitSphere_ < 0)
+        return false;
+    const glm::ivec4 rect(frameViewport_);
+    if (!picture_.hold(viewFbo_, viewResolveFbo_, viewW_, viewH_, rect, depth)) return false;
+    w = rect.z, h = rect.w, view = frameView_, proj = frameProj_;
+    return pictureHeld_ = true;
+}
+
 int Renderer::drawView(const Camera& camera, int width, int height, const RenderSettings& settings, const Viewport& viewport,
                        int samples) {
     occlusionDrawn_ = false;
@@ -4433,6 +4446,19 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
             SDL_Log("Scaled view copy to the window failed (GL error 0x%04x); drawing at full resolution", unsigned(blitError));
         }
     }
+    if (pictureHeld_ && !viewport.secondary) {
+        if (pictureFrom_.x == width && pictureFrom_.y == height && viewResolveFbo_ && width == viewW_ && height == viewH_ &&
+            picture_.draw(viewResolveFbo_, frameProj_, litsphereTexture(pictureLitSphere_), pictureLight_)) {
+            gl::BindFramebuffer(GL_READ_FRAMEBUFFER, viewResolveFbo_);
+            gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+            gl::BlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+            screenStrokeDrawn_ = true;
+            return pictureFrom_.z;
+        }
+        pictureHeld_ = false; // (the window changed: the scene again)
+    }
+    pictureFrom_ = glm::ivec3(0);
     while (samples > 1 && !viewTarget(width, height, samples)) samples /= 2;
     screenStrokeDrawn_ = false;
     // A screen stroke needs the view in a target it can read back: through the single-sample one when no AA.
@@ -4443,7 +4469,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     // ... and a glass Part's refraction copies the frame (core/PartGlass.h): from the view target, whose format the copy
     // always matches (the window's may not: last frame's glass decides, one frame late at most).
     const bool glass = glassDrawnLast_ && settings.glassRefraction;
-    if (samples <= 1 && !((screen || occlusion || glass) && viewTarget(width, height, 1))) {
+    if (samples <= 1 && !((screen || occlusion || glass || pictureWanted_) && viewTarget(width, height, 1))) {
         gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
         draw(camera, width, height, settings, viewport);
         logViewFrame("window", width, height, 1, 1.0f, lastDrawn_, false);
@@ -4461,6 +4487,11 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
                             viewport.x + viewport.w, viewport.y + viewport.h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     else gl::BlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     if (occlusion) applyOcclusion(viewFbo_, viewResolveFbo_, width, height);
+    if (pictureWanted_ && !pane && !settings.pbr() && !settings.unlit) {
+        pictureFrom_ = glm::ivec3(width, height, viewSamples_);
+        pictureLitSphere_ = activeLitSphere;
+        pictureLight_ = lightRotation(settings.lightYaw, settings.lightPitch);
+    }
     if (screen)
         screenStrokeDrawn_ = screenPass_.apply(screenStroke_, viewFbo_, viewResolveFbo_, width, height, frameView_, frameProj_,
                                                frameViewport_, litsphereTexture(activeLitSphere),

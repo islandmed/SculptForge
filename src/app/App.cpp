@@ -1547,6 +1547,7 @@ int App::run() {
             sm.start = sm.lastFrame = sm.pressAt = seconds();
             strokeProbe_ = &sm.dabs;
             strokeRadiusProbe_ = &sm.radii;
+            if (const char* one = std::getenv("SF_BENCH_ONE_SIDE"); one && *one == '1') symmetry_.x = symmetry_.y = symmetry_.z = symmetry_.radialEnabled = false;
             if (options_.measureStrokeRadius > 0.0f) radiusPx_ = std::clamp(options_.measureStrokeRadius, 2.0f, 800.0f);
             if (const char* b = std::getenv("SF_MEASURE_BRUSH")) // e.g. KelvinGrab: measure another built-in brush
                 if (BrushType t; brushFromName(b, t)) brush_ = t, doc_.activeBrush = -1;
@@ -1815,6 +1816,7 @@ int App::run() {
         mark();
 
         buildGhost(); // the dabs not on the GPU yet, drawn as a preview (predictive strokes)
+        screenFirstShow();
         // dense textured meshes: ready the area under the hovering Paint brush (PanelPbr.cpp); not while the solver
         // thread owns the mesh
         if (!solverBusy()) prewarmTexturePaint();
@@ -1840,7 +1842,9 @@ int App::run() {
         if (perf_.movingNow) // while the view moves, the floor tier draws fewer pixels; full resolution when it stops
             renderSettings_.resolutionScale = std::min(renderSettings_.resolutionScale, turbo_ ? std::min(motionResolution(), 0.75f) : motionResolution());
         hardwareProfileDrawStart();
+        renderer_.setPictureWanted(screenFirstOn());
         drawSceneViews(fbW, fbH, samples); // the view, or both panes of a split view (SplitView.cpp)
+        if (screenFirstShots_ > 0 && screenFirstShots_++ == 3) screenFirstShot(std::getenv("SF_PICTURE_SHOTS"), true), screenFirstShots_ = 0;
         if (snapshotEnv && *snapshotEnv && (sm.moving || sm.releasing)) {
             // Three points of the stroke, and the end (the frame the last dab reached the screen).
             const double u = sm.moving ? (seconds() - sm.start) / double(options_.measureStroke) : 2.0;
@@ -3773,7 +3777,8 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
     dabSeconds_ = prepSeconds_ = 0.0; // measured again: the mesh and the brush may have changed
     // Predictive strokes (AsyncStroke.cpp): the solver thread, the ghost's first estimate (the picked triangle);
     // the stroke's own copies of the recipe and the alpha, which the solver thread reads (DabSettings).
-    asyncStroke_ = asyncStrokeAllowed();
+    screenFirstBegin(); // (ScreenFirst.cpp: off outside tests)
+    asyncStroke_ = screenFirst_ == ScreenFirst::Off && asyncStrokeAllowed();
     strokeRecipe_ = asyncStroke_ && recipe ? std::make_shared<const BrushRecipe>(*recipe) : nullptr;
     strokeAlpha_ = nullptr;
     if (asyncStroke_ && !doc_.brushAlpha.empty()) // (a Creature Skin alpha is shared, not copied: 16 MB)
@@ -3958,7 +3963,7 @@ void App::strokeTo(float x, float y) {
         firstDabPending_ = false;
         lastStrokePressure_ = strokePressure();
         if (rollStroke_) rollTiler_.begin(lastX_, lastY_, lastStrokePressure_); // (Roll: the strip begins here; its tiles come with the path)
-        else if (asyncStroke_) queueDab({lastX_, lastY_, lastStrokePressure_, true}); // (the solver thread places it)
+        else if (asyncStroke_ || screenFirst_ != ScreenFirst::Off) queueDab({lastX_, lastY_, lastStrokePressure_, true}); // (the solver thread places it)
         else dabAt(lastX_, lastY_, lastStrokePressure_, true);
     }
 
@@ -3970,7 +3975,8 @@ void App::strokeTo(float x, float y) {
     // and a gap between samples that is long is drawn as a curve (core/StrokePath.h).
     // Roll: a mark every tile (the alpha's length), each pair of marks one tile (core/RollStroke.h).
     const bool rolling = rollStroke_ && rollTiler_.active();
-    const float spacing = rolling ? rollTilePx(radiusPx_) : dabSpacingPx(radiusPx_, recipe ? recipe->spacing : 0.15f); // (tiny brushes: closer)
+    float spacing = rolling ? rollTilePx(radiusPx_) : dabSpacingPx(radiusPx_, recipe ? recipe->spacing : 0.15f); // (tiny brushes: closer)
+    if (screenFirst_ == ScreenFirst::Painting) spacing = std::max(spacing * 0.2f, 1.0f); // (a dab costs next to nothing there, and each takes its share: screenFirstDab)
     const float p0 = lastStrokePressure_, p1 = strokePressure();
     strokeScratch_.clear();
     // (a Shift line stays straight: no curve through its corner)
@@ -4003,7 +4009,7 @@ void App::strokeTo(float x, float y) {
         }();
         // (the queued work: the tier's stroke_backlog_ms, SF_TIER_STROKE_BACKLOG_MS; more for a large brush)
         const double backlogSeconds = strokeBacklogSecondsFor(radiusPx_, currentTierConfig().budgets.strokeBacklogMs / 1000.0);
-        if (!rolling) // (a thinned tile leaves a gap in the strip: Roll keeps every one)
+        if (!rolling && screenFirst_ == ScreenFirst::Off) // (a thinned tile leaves a gap in the strip: Roll keeps every one)
             dabQueue_.thin(strokeBacklogLimit(dabSeconds_, fixedLimit, backlogSeconds, kStrokeBacklogMinDabs, floorSeconds));
     } else {
         drainStrokeDabs(0.0); // scripts, UI tests and recordings place every dab at once, as before
@@ -4012,6 +4018,7 @@ void App::strokeTo(float x, float y) {
 
 void App::drainStrokeDabs(double budgetSeconds) {
     if (dabQueue_.empty()) return;
+    if (!screenFirstReady(budgetSeconds <= 0.0)) return;
     // A widen of a Micro level's range (MicroMesh::widen) that takes the frame's budget ends its frame's dabs, and the
     // next frame places none while the renderer re-sends the heights (resendLater, MicroRenderer::sync): the work spread
     // over two frames, not one (#184: 0.7-1 s mid-stroke on a 2.6M base). A quick widen re-sends in its own frame and the
@@ -4106,6 +4113,10 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
     }
     std::vector<uint8_t>* hitProbe = dabView_ ? dabView_->hitProbe : strokeProbe_ ? strokeHitProbe_ : nullptr;
     if (hitProbe) hitProbe->push_back(1); // (0 below when the dab finds no surface)
+    if (screenFirst_ == ScreenFirst::Painting) {
+        if (!screenFirstDab(x, y, pressure) && hitProbe) hitProbe->back() = 0;
+        return;
+    }
     const Camera cam = dabView_ ? dabView_->camera : partCamera(); // (a moved linked copy: its own space)
     const glm::vec2 pathPoint(x, y); // (before any scatter: the rake follows the stroke itself)
     const BrushRecipe* recipe = st.recipe;
@@ -4287,6 +4298,7 @@ void App::endStroke() {
     if (asyncStroke_) solverWait(); // (the dabs in flight; then the solver thread is idle)
     doc_.sculptor.microBaseFuse = true; // (big dabs on a micro level's base: these go through together)
     drainStrokeDabs(0.0); // the dabs still waiting belong to this stroke
+    screenFirstEnd();
     doc_.sculptor.microBaseFuse = false;
     if (stampPlaced_ && !strokeFaceGroup_ && doc_.sculptor.strokeActive()) { // Drag / Slide Stamp: the final stamp takes the footprint, once (#174)
         stampPlaced_ = false;

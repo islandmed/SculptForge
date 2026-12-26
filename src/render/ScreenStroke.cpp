@@ -288,4 +288,193 @@ bool ScreenStroke::apply(const GhostStroke& g, GLuint drawFbo, GLuint resolveFbo
     return true;
 }
 
+// ---------------------------------------------------------------------------
+
+namespace {
+
+constexpr GLenum kR32F = 0x822E, kRed = 0x1903;
+
+const char* kPictureFS = R"(#version 330 core
+uniform sampler2D uColor, uDepth, uMoved, uLitSphereTex;
+uniform mat4 uInvProj;
+uniform mat3 uLightRot;
+uniform vec4 uViewport; // x, y, w, h in target pixels
+uniform vec2 uProjScale;
+uniform float uF;       // pixels per unit of depth (orthographic), or the focal length in pixels
+uniform bool uOrtho;
+out vec4 fragColor;
+ivec2 inside(ivec2 p) { return clamp(p, ivec2(uViewport.xy), ivec2(uViewport.xy + uViewport.zw) - 1); }
+vec3 viewPos(ivec2 p) {
+    p = inside(p);
+    float d = texelFetch(uDepth, p, 0).r;
+    vec2 ndc = (vec2(p) + 0.5 - uViewport.xy) / uViewport.zw * 2.0 - 1.0;
+    vec4 q = uInvProj * vec4(ndc, d * 2.0 - 1.0, 1.0);
+    return q.xyz / q.w;
+}
+vec3 movedPos(ivec2 p, vec3 P) {
+    float m = texelFetch(uMoved, inside(p) - ivec2(uViewport.xy), 0).r;
+    return uOrtho ? P + vec3(0.0, 0.0, m / uF) : P * exp(-m / uF);
+}
+vec3 facingEye(vec3 n, vec3 P) { n = normalize(n); return dot(n, uOrtho ? vec3(0.0, 0.0, -1.0) : P) > 0.0 ? -n : n; }
+vec3 lit(vec3 n, vec3 v) {
+    vec3 bx = normalize(vec3(v.z, 0.0, -v.x));
+    vec3 by = cross(v, bx);
+    vec3 ln = transpose(uLightRot) * n;
+    vec2 uv = vec2(dot(bx, ln), dot(by, ln)) * 0.495 + 0.5;
+    return pow(texture(uLitSphereTex, uv).rgb, vec3(2.2));
+}
+void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    if (texelFetch(uDepth, p, 0).r >= 1.0) discard; // the background stays
+    // Both normals from the same pixels, over baselines of 1 to 3, each pair left out across a jump in depth.
+    vec3 P = viewPos(p), s0 = vec3(0.0), s1 = vec3(0.0);
+    float jump = (uOrtho ? 1.0 / uF : abs(P.z) / uF) * 10.0;
+    for (int k = 1; k <= 3; ++k) {
+        ivec2 pl = p - ivec2(k, 0), pr = p + ivec2(k, 0), pd = p - ivec2(0, k), pu = p + ivec2(0, k);
+        vec3 l = viewPos(pl), r = viewPos(pr), d = viewPos(pd), u = viewPos(pu);
+        if (abs(l.z - P.z) > jump * float(k)) l = P, pl = p;
+        if (abs(r.z - P.z) > jump * float(k)) r = P, pr = p;
+        if (abs(d.z - P.z) > jump * float(k)) d = P, pd = p;
+        if (abs(u.z - P.z) > jump * float(k)) u = P, pu = p;
+        if (pl == pr || pd == pu) continue;
+        s0 += cross(r - l, u - d);
+        s1 += cross(movedPos(pr, r) - movedPos(pl, l), movedPos(pu, u) - movedPos(pd, d));
+    }
+    vec4 c = texelFetch(uColor, p, 0);
+    if (dot(s0, s0) < 1e-30 || dot(s1, s1) < 1e-30) {
+        fragColor = vec4(c.rgb, 1.0);
+        return;
+    }
+    vec2 ndc = (gl_FragCoord.xy - uViewport.xy) / uViewport.zw * 2.0 - 1.0;
+    vec3 v = uOrtho ? vec3(0.0, 0.0, 1.0) : normalize(vec3(-ndc / uProjScale, 1.0)); // the mesh shader's viewRay
+    vec3 ratio = lit(facingEye(s1, P), v) / max(lit(facingEye(s0, P), v), vec3(1e-3));
+    fragColor = vec4(pow(pow(c.rgb, vec3(2.2)) * ratio, vec3(1.0 / 2.2)), 1.0);
+}
+)";
+
+} // namespace
+
+void ScreenPicture::release() {
+    if (prog_) gl::DeleteProgram(prog_);
+    if (vao_) gl::DeleteVertexArrays(1, &vao_);
+    if (fbo_) gl::DeleteFramebuffers(1, &fbo_);
+    for (GLuint* t : {&color_, &depth_, &moved_})
+        if (*t) gl::DeleteTextures(1, t), *t = 0;
+    prog_ = vao_ = fbo_ = 0;
+    w_ = h_ = 0;
+    rect_ = glm::ivec4(0);
+}
+
+bool ScreenPicture::hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth) {
+    if (failed_ || !drawFbo || !resolveFbo || rect.z <= 0 || rect.w <= 0) return false;
+    if (!prog_) {
+        GLuint vs = compile(GL_VERTEX_SHADER, kVS), fs = compile(GL_FRAGMENT_SHADER, kPictureFS);
+        prog_ = gl::CreateProgram();
+        gl::AttachShader(prog_, vs);
+        gl::AttachShader(prog_, fs);
+        gl::LinkProgram(prog_);
+        GLint ok = 0;
+        gl::GetProgramiv(prog_, GL_LINK_STATUS, &ok);
+        gl::DeleteShader(vs);
+        gl::DeleteShader(fs);
+        if (!ok) return failed_ = true, false;
+        gl::GenVertexArrays(1, &vao_);
+    }
+    const auto texture = [](GLuint& t, GLint format, int w, int h, GLenum from, GLenum type) {
+        if (!t) gl::GenTextures(1, &t);
+        gl::BindTexture(GL_TEXTURE_2D, t);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, format, w, h, 0, from, type, nullptr);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GLint(GL_CLAMP_TO_EDGE));
+    };
+    gl::ActiveTexture(GL_TEXTURE0);
+    if (!fbo_ || w_ != width || h_ != height) {
+        texture(color_, GLint(GL_RGBA8), width, height, GL_RGBA, GL_UNSIGNED_BYTE);
+        texture(depth_, GLint(GL_DEPTH_COMPONENT24), width, height, kDepthComponent, GL_FLOAT);
+        if (!fbo_) gl::GenFramebuffers(1, &fbo_);
+        gl::BindFramebuffer(GL_FRAMEBUFFER, fbo_);
+        gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color_, 0);
+        gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth_, 0);
+        if (gl::CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+            return failed_ = true, false;
+        }
+        w_ = width, h_ = height;
+    }
+    // Nothing has moved yet.
+    std::vector<float> zero(size_t(rect.z) * size_t(rect.w), 0.0f);
+    if (!moved_ || rect_.z != rect.z || rect_.w != rect.w) texture(moved_, GLint(kR32F), rect.z, rect.w, kRed, GL_FLOAT);
+    gl::BindTexture(GL_TEXTURE_2D, moved_);
+    gl::TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, rect.z, rect.w, kRed, GL_FLOAT, zero.data());
+    gl::BindTexture(GL_TEXTURE_2D, 0);
+    rect_ = rect;
+    painted_ = glm::ivec4(0);
+    gl::Disable(GL_SCISSOR_TEST);
+    gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo_);
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, resolveFbo);
+    gl::BlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, drawFbo);
+    gl::BlitFramebuffer(0, 0, width, height, 0, 0, width, height, kDepthBit, GL_NEAREST);
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, fbo_);
+    depth.resize(size_t(rect.z) * size_t(rect.w));
+    gl::PixelStorei(GL_PACK_ALIGNMENT, 4);
+    gl::ReadPixels(rect.x, rect.y, rect.z, rect.w, kDepthComponent, GL_FLOAT, depth.data());
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    return gl::GetError() == GL_NO_ERROR;
+}
+
+void ScreenPicture::setMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho) {
+    f_ = pixelsPerDepth, ortho_ = ortho;
+    if (!moved_ || x0 >= x1 || y0 >= y1) return;
+    gl::ActiveTexture(GL_TEXTURE0);
+    gl::BindTexture(GL_TEXTURE_2D, moved_);
+    gl::PixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    gl::PixelStorei(GL_UNPACK_ROW_LENGTH, rect_.z);
+    gl::TexSubImage2D(GL_TEXTURE_2D, 0, x0, y0, x1 - x0, y1 - y0, kRed, GL_FLOAT, moved + size_t(y0) * size_t(rect_.z) + size_t(x0));
+    gl::PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    gl::BindTexture(GL_TEXTURE_2D, 0);
+    if (painted_.x >= painted_.z) painted_ = {x0, y0, x1, y1};
+    else painted_ = {std::min(painted_.x, x0), std::min(painted_.y, y0), std::max(painted_.z, x1), std::max(painted_.w, y1)};
+}
+
+bool ScreenPicture::draw(GLuint target, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot) {
+    if (!fbo_ || !prog_ || !litsphere) return false;
+    gl::Disable(GL_SCISSOR_TEST);
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, fbo_);
+    gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, target);
+    gl::BlitFramebuffer(0, 0, w_, h_, 0, 0, w_, h_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    if (painted_.x >= painted_.z) return true;
+    gl::BindFramebuffer(GL_FRAMEBUFFER, target);
+    gl::Viewport(0, 0, w_, h_);
+    gl::Enable(GL_SCISSOR_TEST);
+    // (3 pixels more: the normals reach that far)
+    const int x0 = std::max(painted_.x - 3, 0), y0 = std::max(painted_.y - 3, 0), x1 = std::min(painted_.z + 3, rect_.z), y1 = std::min(painted_.w + 3, rect_.w);
+    gl::Scissor(rect_.x + x0, rect_.y + y0, x1 - x0, y1 - y0);
+    gl::Disable(GL_DEPTH_TEST);
+    gl::UseProgram(prog_);
+    auto at = [&](const char* name) { return gl::GetUniformLocation(prog_, name); };
+    gl::Uniform1i(at("uColor"), 0);
+    gl::Uniform1i(at("uDepth"), 1);
+    gl::Uniform1i(at("uLitSphereTex"), 2);
+    gl::Uniform1i(at("uMoved"), 3);
+    gl::UniformMatrix4fv(at("uInvProj"), 1, GL_FALSE, glm::value_ptr(glm::inverse(proj)));
+    gl::UniformMatrix3fv(at("uLightRot"), 1, GL_FALSE, glm::value_ptr(lightRot));
+    gl::Uniform4fv(at("uViewport"), 1, glm::value_ptr(glm::vec4(rect_)));
+    gl::Uniform2f(at("uProjScale"), proj[0][0], proj[1][1]);
+    gl::Uniform1f(at("uF"), f_);
+    gl::Uniform1i(at("uOrtho"), ortho_ ? 1 : 0);
+    const GLuint textures[4] = {color_, depth_, litsphere, moved_};
+    for (int k = 3; k >= 0; --k) {
+        gl::ActiveTexture(GL_TEXTURE0 + GLenum(k));
+        gl::BindTexture(GL_TEXTURE_2D, textures[k]);
+    }
+    gl::BindVertexArray(vao_);
+    gl::DrawArrays(GL_TRIANGLES, 0, 3);
+    gl::BindVertexArray(0);
+    gl::UseProgram(0);
+    gl::Disable(GL_SCISSOR_TEST);
+    return true;
+}
+
 } // namespace sf

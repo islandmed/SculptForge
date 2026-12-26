@@ -903,6 +903,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
             }
             radiusPx_ = r.phases.back().radiusPx;
             strength_ = spec.strength;
+            if (const char* one = std::getenv("SF_BENCH_ONE_SIDE"); one && *one == '1') symmetry_.x = symmetry_.y = symmetry_.z = symmetry_.radialEnabled = false; // (no mirror: a stroke on the picture takes none)
             p.cx = c.x + c.w * 0.5f;
             p.cy = c.y + c.h * 0.5f;
             p.R = 0.26f * std::min(c.w, c.h) * spec.pathScale;
