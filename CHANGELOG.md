@@ -6,6 +6,41 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- We've changed the sculpting engine, and we'd like you to test it. On heavy models, the Standard brush now works in a
+  new way when it raises the surface with Intensity at 50 or below. Stronger strokes, carving (Alt or the pen's
+  eraser), Clay and the other brushes, symmetry, masks, layers and Micro levels don't use the new engine yet; those
+  strokes work as before. Known: parts beside or behind the stroke, that you can't see while you paint, can move,
+  stretch or lose detail. Turn the model and look before you save; undo takes it back. The New engine button at the
+  bottom left of the view turns it off and on. Please tell us what feels right, what feels wrong and what breaks.
+- The steps from the pen to a dab's place and size stand in one file now. Nothing changes in the app except a tick on
+  Backface culling while a stroke's dabs still wait: it counts for the dabs after it.
+- **Membership screen, first sign-in:** a device the membership service refuses is now told to sign in again in a
+  minute, and with a new code to sign in right there; the line no longer names Check again or Replace code, which that
+  screen doesn't have. In every language.
+- **Big brushes on dense meshes are faster still**: after each dab, the search tree under the brush is brought up to
+  date from each corner once instead of three times a triangle. The list the brush search prepares while the app is
+  idle holds what this needs; the two together take about 175 MB at 28 million triangles (not 100), and where memory
+  is short the app does without. The result of a stroke is the same to the last bit.
+- **Big brushes on very dense meshes**: from about 1 million triangles up, a brush finds the vertices under it faster,
+  for some memory: about 100 MB at 28 million triangles, and where memory is short it does without. The list it uses
+  is prepared in short steps while the app is idle (pen up, nothing running), for the active Part only and never with
+  Dynamic topology on; until it is ready the brush searches as before. The result of a stroke is the same to the last
+  bit either way.
+
+### Fixed
+- On Linux with Wayland, pens that go on reporting a hover distance while they touch (Wacom Intuos Pro) start every
+  stroke; about half of them were lost (#280, thanks @sashokbg).
+- With Backface culling on, the pen no longer passes over a face that lies just behind one turned away from you.
+- Moving a layer's weight or a face shape right after a stroke no longer disturbs it.
+- On a very dense model, undo and redo of a stroke that moved a large part of it are up to a third quicker: the
+  picking tree was brought up to date on one processor core, now on all of them.
+- On a very dense model the frame after a big stroke is shorter: the Sculpt Timeline went over the stroke's points
+  twice on one processor core to note them. Now it does so once, on all of them.
+- On a very dense model, undo and redo of a stroke that moved a large part of it are about a fifth to a quarter
+  quicker: the shading of the hollows was worked out several times over.
+- Esc while a stroke is still being finished keeps saying what it cancelled.
+
 ## [0.16.25] - 2026-12-24
 
 ### Added
