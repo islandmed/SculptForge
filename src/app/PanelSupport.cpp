@@ -361,6 +361,7 @@ bool App::androidBack() {
     if (saveName_) answerSaveNameSheet(false); // (the Save name sheet: Back is its Cancel)
     else if (level == -2) return false; // another modal (unsaved changes, a store gate): the system's Back (leave the app), nothing behind it closes
     else if (pickerOpen()) dismissPickers(); // (the brush list and its like are not ImGui pop-ups)
+    else if (phoneMenuUp()) return true; // (a page of the phone menu: one level up)
     else if (level >= 0 || !dropdown_.empty()) {
         if (level >= 0) ImGui::ClosePopupToLevel(level, true);
         if (level <= 0) { // the menu itself (not a list opened from it): gone with what it holds

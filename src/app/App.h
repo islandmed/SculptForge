@@ -2985,6 +2985,16 @@ private:
     void showShelvesBack2027();
     void drawStrokePill2027(const CanvasRect& canvas); // the "more space" state of the dock: brush, Add / Sub, Size, Intensity, Falloff, Show panels
     void drawPanelToggles2027();                    // View > Panels: every panel on its own switch
+    void openPhoneMenu(const char* root);            // the phone menu sheet (PhoneMenu.cpp): "menu" or "file"
+    bool phoneMenuUp();                              // Back / Esc: one page up, if a page is showing
+    void drawPhoneStrip(const ShellGeometry& shell); // File | name, saved or not | Save
+    void drawPhoneMenu();
+    float drawPhoneRow(const char* key, const char* icon, const char* title, const char* line, float width);
+    std::vector<std::string> phoneMenuPages_;        // the sheet's pages, first to showing; empty: closed
+    std::string phoneMenuShown_;
+    bool phoneMenuAsk_ = false;
+    int phoneMenuLevel_ = 0;                         // the sheet's place among the open pop-ups
+    int phoneSymmetry_ = 0;                          // the axes the Symmetry row switched off
     bool phone2027() const;                         // the preview on a phone (Ui2027Phone.cpp): no shelves, the pill, two sheets
     void drawPhone2027(const CanvasRect& canvas);
     void drawPhoneToolsSheet2027(float inner);

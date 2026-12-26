@@ -316,7 +316,8 @@ with a **More sections** row that shows every section on this Bench.
 > list of Benches and **Bench tabs**. **F3**, then "Bench", finds every one of them, and **Ctrl+1** to **Ctrl+5**
 > switch from anywhere. With the tabs on they sit under the palette bar, as in the SculptForge layout.
 
-On a phone, or a window shorter or narrower than the tabs need, a single Bench button in the menu bar opens the same list.
+On a phone, or a window shorter or narrower than the tabs need, a single Bench button in the menu bar opens the same list. In the 2027
+layout on a phone it is in **Menu > More > Workspaces**.
 
 ## My Panel
 

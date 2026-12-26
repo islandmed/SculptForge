@@ -378,7 +378,7 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
         }
         ImGui::SetCursorScreenPos(ImVec2(moreX, y));
         if (phone) { // (a phone's More is its sheet: it holds the transform tools, the Tool panel, History and the way back too)
-            if (barButton("##phone2027.more_btn", tr("More"), ImVec2(moreW, rowH), false, s)) {
+            if (barButton("##phone2027.more_btn", tr("Menu"), ImVec2(moreW, rowH), false, s)) {
                 p27_.barPhoneMore = true;
                 p27_.barTray = 0;
             }

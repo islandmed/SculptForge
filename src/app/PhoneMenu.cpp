@@ -1,0 +1,375 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The menus of a phone-sized touch window in the 2027 layout (App::phone2027): a top strip (File, the name and whether it is
+// saved, Save) and one sheet that fills the window under it. The sheet shows the Menu's rows, or File, and pages below them;
+// the way back is in the same place on every page ("Back to sculpting" at the thumb, "< Menu" one level up, Android's Back).
+// Tablets and desktops draw none of this.
+#include "app/App.h"
+#include "app/I18n.h"
+#include "app/Demo.h"
+#include "app/Shell.h"
+#include "app/Theme.h"
+#include "app/Ui.h"
+#include "core/Utf8Path.h"
+
+#include <IconsLucide.h>
+#include <imgui_internal.h>
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+
+namespace sf {
+
+namespace {
+
+// A row or a button fires on release, and only when the finger stayed put: a swipe that starts on it scrolls, never fires.
+bool stillTap(float s) {
+    return ImGui::IsItemDeactivated() && ImGui::IsItemHovered() && ImGui::GetIO().MouseDragMaxDistanceSqr[0] < 100.0f * s * s;
+}
+
+// An outlined button with an icon and a word (File, Save, Search, < Menu).
+bool labelled(const char* id, const char* icon, const char* label, ImVec2 size, ImU32 fill, ImU32 ink, float s, ImFont* font) {
+    ImGui::InvisibleButton(id, size);
+    const bool act = ImGui::IsItemActive();
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(a, b, act ? theme::u32(theme::buttonPressed) : fill, 12.0f * s);
+    dl->AddRect(a, b, theme::u32(theme::tileBorder), 12.0f * s, 0, std::max(1.0f, s));
+    const ImVec2 is = ImGui::CalcTextSize(icon);
+    const ImVec2 ts = font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, label);
+    const float x = std::floor((a.x + b.x - is.x - 8.0f * s - ts.x) * 0.5f);
+    dl->AddText(ImVec2(x, std::floor((a.y + b.y - is.y) * 0.5f)), ink, icon);
+    dl->AddText(font, font->FontSize, ImVec2(x + is.x + 8.0f * s, std::floor((a.y + b.y - ts.y) * 0.5f)), ink, label);
+    ImGui::LogText("%s", label); // (UI tests read the words)
+    return stillTap(s);
+}
+
+float labelledWidth(const char* icon, const char* label, ImFont* font, float s) {
+    return ImGui::CalcTextSize(icon).x + 8.0f * s + font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, label).x + 32.0f * s;
+}
+
+struct Row {
+    const char* key;   // the page it opens, and its id
+    const char* icon;
+    const char* title; // English; translated where drawn
+    const char* line;  // the plain line under it, or nullptr
+};
+
+constexpr Row kMenuRows[] = {
+    {"symmetry", ICON_LC_FLIP_HORIZONTAL, "Symmetry", "Left and right move together"},
+    {"parts", ICON_LC_BOX, "Parts and mesh", "Add a part, more detail, remesh"},
+    {"paint", ICON_LC_PALETTE, "Paint", "Colors and textures"},
+    {"view", ICON_LC_EYE, "View", "Wireframe, grid, flat shading"},
+    {"material", ICON_LC_SUN, "Material and light", "Clay, metal, skin"},
+    {"settings", ICON_LC_SETTINGS, "Settings", "Fingers, text size, language"},
+    {"help", ICON_LC_CIRCLE_HELP, "Help", "Guide, quick tour, report a problem"},
+    {"more", ICON_LC_ELLIPSIS, "More", "Scripts, bridges, AI, splats"},
+};
+
+// What More holds. A key that names a palette opens it.
+constexpr Row kMoreRows[] = {
+    {"tools", ICON_LC_BRUSH, "Brush and tools", "Move, rotate, falloff, history, my layout"},
+    {"bench", ICON_LC_LAYOUT_GRID, "Workspaces", nullptr},
+    {"edit", ICON_LC_PENCIL, "Edit", nullptr},
+    {"brush", ICON_LC_BRUSH, "Brush", nullptr},
+    {"draw", ICON_LC_PEN_TOOL, "Draw & Tablet", nullptr},
+    {"stroke", ICON_LC_SPLINE, "Stroke", nullptr},
+    {"alpha", ICON_LC_IMAGE, "Alpha", nullptr},
+    {"transform", ICON_LC_MOVE_3D, "Symmetry & Gizmo", nullptr},
+    {"script", ICON_LC_SQUARE_TERMINAL, "Scripts", nullptr},
+    {"generate", ICON_LC_SPARKLES, "Generate 3D", nullptr},
+    {"splats", ICON_LC_SPARKLE, "Gaussian Splats", nullptr},
+    {"mypanel", ICON_LC_STAR, "My Panel", nullptr},
+};
+
+const Row* findRow(const std::string& key) {
+    for (const Row& r : kMenuRows)
+        if (key == r.key) return &r;
+    for (const Row& r : kMoreRows)
+        if (key == r.key) return &r;
+    return nullptr;
+}
+
+// The palette a page shows, or nullptr for a page of its own.
+const char* pagePalette(const std::string& page) {
+    static constexpr std::pair<const char*, const char*> kMap[] = {
+        {"file", "file"},   {"parts", "tool"},   {"paint", "color"},   {"view", "render"},       {"material", "material"},
+        {"settings", "preferences"}, {"help", "help"}, {"edit", "edit"}, {"brush", "brush"}, {"draw", "draw"},
+        {"stroke", "stroke"}, {"alpha", "alpha"}, {"transform", "transform"}, {"script", "script"}, {"generate", "generate"},
+        {"splats", "splats"}, {"mypanel", "mypanel"}};
+    for (const auto& [key, palette] : kMap)
+        if (page == key) return palette;
+    return nullptr;
+}
+
+constexpr const char* kSymmetryActions[] = {"transform.symmetry_x", "transform.symmetry_y", "transform.symmetry_z", "transform.symmetry_radial"};
+
+} // namespace
+
+void App::openPhoneMenu(const char* root) {
+    phoneMenuPages_ = {root};
+    phoneMenuAsk_ = true;
+    redrawIn(0.0);
+}
+
+// Android's Back and Esc: one level up while a page below the first one is showing and nothing is open over the sheet.
+bool App::phoneMenuUp() {
+    const ImGuiContext* g = ImGui::GetCurrentContext();
+    if (phoneMenuPages_.size() < 2 || !g || g->OpenPopupStack.Size != phoneMenuLevel_ + 1) return false;
+    phoneMenuPages_.pop_back();
+    redrawIn(0.0);
+    return true;
+}
+
+void App::drawPhoneStrip(const ShellGeometry& shell) {
+    const float s = uiScale_;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 o(shell.title.x, shell.title.y);
+    const float w = shell.title.w, h = shell.title.h, pad = 8.0f * s;
+    ImFont* bold = fontBold_ ? fontBold_ : ImGui::GetFont();
+    ImFont* small = fontSmall_ ? fontSmall_ : ImGui::GetFont();
+    const SafeInsets in = safeInsets();
+    const float left = std::max(o.x, in.l) + pad, right = std::min(o.x + w, ImGui::GetIO().DisplaySize.x - in.r) - pad;
+    const float bh = std::min(h - 8.0f * s, 52.0f * s), y = std::floor(o.y + (h - bh) * 0.5f);
+    dl->AddLine(ImVec2(o.x, o.y + h - 1.0f), ImVec2(o.x + w, o.y + h - 1.0f), theme::u32(theme::border));
+    barSpans_.clear(); // (UI tests check that nothing overlaps)
+
+    const float fileW = std::max(84.0f * s, labelledWidth(ICON_LC_FOLDER, tr("File"), bold, s));
+    ImGui::SetCursorScreenPos(ImVec2(left, y));
+    if (labelled("##phone.file", ICON_LC_FOLDER, tr("File"), ImVec2(fileW, bh), theme::u32(theme::button), theme::u32(theme::text), s, bold))
+        openPhoneMenu("file");
+    barSpans_.push_back({left, left + fileW});
+
+    const bool dirty = unsaved();
+    const float saveW = std::max(84.0f * s, labelledWidth(ICON_LC_SAVE, tr("Save"), bold, s));
+    ImGui::SetCursorScreenPos(ImVec2(right - saveW, y));
+    if (labelled("##phone.save", ICON_LC_SAVE, tr("Save"), ImVec2(saveW, bh), dirty ? theme::u32(theme::accent, 0.22f) : theme::u32(theme::button),
+                 theme::u32(theme::text), s, bold)) {
+        if (const Action* a = actions_.find("file.save"); a && a->run) {
+            actions_.touch(a->id);
+            a->run();
+        }
+    }
+    barSpans_.push_back({right - saveW, right});
+
+    // The name, and in words whether what is on screen is in a file.
+    const std::string name = doc_.path.empty() ? std::string(tr("Untitled")) : fileNameUtf8(doc_.path);
+    const char* state = doc_.path.empty() ? tr("Not saved yet") : dirty ? tr("Changes not saved") : tr("Saved");
+    const float x0 = left + fileW + pad, x1 = right - saveW - pad, room = x1 - x0;
+    if (room < 24.0f * s) return;
+    const ImVec2 ss = small->CalcTextSizeA(small->FontSize, FLT_MAX, room, state);
+    const float lineH = bold->FontSize, ty = std::floor(o.y + (h - lineH - ss.y) * 0.5f);
+    const float nw = bold->CalcTextSizeA(bold->FontSize, FLT_MAX, 0.0f, name.c_str()).x;
+    const ImVec4 clip(x0, o.y, x1, o.y + h);
+    dl->AddText(bold, bold->FontSize, ImVec2(std::floor(x0 + std::max(0.0f, (room - nw) * 0.5f)), ty), theme::u32(theme::textBright), name.c_str(), nullptr, 0.0f, &clip);
+    dl->AddText(small, small->FontSize, ImVec2(std::floor(x0 + std::max(0.0f, (room - ss.x) * 0.5f)), ty + lineH),
+                theme::u32(dirty || doc_.path.empty() ? theme::accent : theme::textDim), state, nullptr, room, &clip);
+    ImGui::LogText("%s %s", name.c_str(), state);
+    barSpans_.push_back({x0, x1});
+}
+
+void App::drawPhoneMenu() {
+    if (!phone2027()) {
+        phoneMenuPages_.clear();
+        return;
+    }
+    if (phoneMenuAsk_) {
+        ImGui::OpenPopup("##phonemenu");
+        phoneMenuAsk_ = false;
+    }
+    if (phoneMenuPages_.empty()) return;
+    const float s = uiScale_, pad = 12.0f * s;
+    const ImGuiIO& io = ImGui::GetIO();
+    const SafeInsets in = safeInsets(), g = gestureInsets();
+    const float left = std::max(in.l, g.l), right = io.DisplaySize.x - std::max(in.r, g.r);
+    const float top = shell_.title.y + shell_.title.h, bottom = io.DisplaySize.y - std::max(in.b, g.b);
+    ImGui::SetNextWindowPos(ImVec2(left, top));
+    ImGui::SetNextWindowSize(ImVec2(right - left, bottom - top));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 16.0f * s);
+    const bool open = ImGui::BeginPopup("##phonemenu", ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar);
+    ImGui::PopStyleVar(2);
+    if (!open) {
+        phoneMenuPages_.clear();
+        return;
+    }
+    phoneMenuLevel_ = GImGui->BeginPopupStack.Size - 1;
+    ImGuiWindow* sheet = ImGui::GetCurrentWindow();
+    p27_.sheet = 4;
+    p27_.sheetRect = {sheet->Pos.x, sheet->Pos.y, sheet->Size.x, sheet->Size.y};
+    const std::string page = phoneMenuPages_.back();
+    if (page != phoneMenuShown_) {
+        ImGui::SetScrollY(0.0f);
+        phoneMenuShown_ = page;
+    }
+    ImFont* bold = fontBold_ ? fontBold_ : ImGui::GetFont();
+    const float inner = sheet->Size.x - 2.0f * pad;
+    const float headerH = 68.0f * s, footerH = 80.0f * s;
+    const ImVec2 origin = ImGui::GetCursorStartPos(); // (scrolled with the content)
+
+    // ---- the page -----------------------------------------------------------------------------------------------------------
+    ImGui::SetCursorPos(ImVec2(pad, headerH));
+    ImGui::BeginGroup();
+    const float scroll = ImGui::GetScrollY();
+    if (page == "menu" || page == "more") {
+        const Row* rows = page == "menu" ? kMenuRows : kMoreRows;
+        const int count = page == "menu" ? int(std::size(kMenuRows)) : int(std::size(kMoreRows));
+        const bool wide = inner >= 600.0f * s; // (held sideways: two columns)
+        const int across = wide ? 2 : 1;
+        const float colW = std::floor((inner - float(across - 1) * pad) / float(across));
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        float y = at.y, rowTall = 0.0f;
+        for (int i = 0; i < count; ++i) {
+            const int col = i % across;
+            if (col == 0 && i) {
+                y += rowTall;
+                rowTall = 0.0f;
+            }
+            ImGui::SetCursorScreenPos(ImVec2(at.x + float(col) * (colW + pad), y));
+            rowTall = std::max(rowTall, drawPhoneRow(rows[i].key, rows[i].icon, tr(rows[i].title), rows[i].line ? tr(rows[i].line) : nullptr, colW));
+        }
+        ImGui::SetCursorScreenPos(ImVec2(at.x, y + rowTall));
+        ImGui::Dummy(ImVec2(inner, 1.0f));
+        if (page == "more") {
+            if (mayaLink_ != nullptr && ImGui::Button(tr("Live link on"), ImVec2(inner, 48.0f * s))) stopMayaLink();
+        }
+    } else {
+        ImGui::PushItemWidth(inner * 0.6f);
+        if (page == "tools") {
+            drawPhoneMoreSheet2027(inner, true);
+        } else if (page == "bench") {
+            drawBenchChip(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y, 52.0f * s);
+            ImGui::Dummy(ImVec2(inner, 52.0f * s));
+        } else if (const char* palette = pagePalette(page)) {
+            if (page == "help") ImGui::TextDisabled("SculptForge %s", appShownVersion().text().c_str()); // (the strip has no version)
+            if (page == "file") ui::ActionButton(*this, "file.quicksave", ImVec2(inner, 48.0f * s)); // (was beside the old Save chip)
+            const PaletteDef* def = findPalette(palette);
+            if (def) {
+                const ui::TouchRows rows(ui::kTouchRowPitch * s);
+                Demo::pushScope(def->name);
+                if (def->scope) Demo::pushScope(def->scope);
+                drawPaletteBody(palette);
+                if (def->scope) Demo::popScope();
+                Demo::popScope();
+            }
+        }
+        ImGui::PopItemWidth();
+    }
+    ImGui::EndGroup();
+    ImGui::Dummy(ImVec2(inner, footerH));
+
+    // ---- the header and the way back, over the content and always in the same place -------------------------------------------
+    const ImGuiWindowFlags fixed = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyleColorVec4(ImGuiCol_PopupBg));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::SetCursorPos(ImVec2(origin.x, scroll));
+    if (ImGui::BeginChild("##pm.header", ImVec2(inner, headerH), ImGuiChildFlags_AlwaysUseWindowPadding, fixed)) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 a = ImGui::GetWindowPos();
+        const float bh = 52.0f * s, by = a.y + std::floor((headerH - bh) * 0.5f);
+        float tx = a.x + 4.0f * s;
+        if (phoneMenuPages_.size() > 1) {
+            const std::string& up = phoneMenuPages_[phoneMenuPages_.size() - 2];
+            const Row* r = findRow(up);
+            const char* name = up == "menu" ? tr("Menu") : up == "file" ? tr("File") : r ? tr(r->title) : "";
+            const float bw = std::max(96.0f * s, labelledWidth(ICON_LC_CHEVRON_LEFT, name, bold, s));
+            ImGui::SetCursorScreenPos(ImVec2(a.x, by));
+            if (labelled("##pm.back", ICON_LC_CHEVRON_LEFT, name, ImVec2(bw, bh), theme::u32(theme::button), theme::u32(theme::text), s, bold)) {
+                phoneMenuPages_.pop_back();
+                redrawIn(0.0);
+            }
+            tx = a.x + bw + 12.0f * s;
+        }
+        const Row* r = findRow(page);
+        const char* title = page == "menu" ? tr("Menu") : page == "file" ? tr("File") : r ? tr(r->title) : "";
+        const float searchW = std::max(96.0f * s, labelledWidth(ICON_LC_SEARCH, tr("Search"), bold, s));
+        const float titleRoom = std::max(1.0f, a.x + inner - searchW - 8.0f * s - tx);
+        ImFont* big = ImGui::GetFont();
+        const float size = bold->FontSize * 1.25f;
+        const ImVec2 ts = bold->CalcTextSizeA(size, FLT_MAX, titleRoom, title);
+        dl->AddText(bold ? bold : big, size, ImVec2(tx, a.y + std::floor((headerH - ts.y) * 0.5f)), theme::u32(theme::textBright), title, nullptr, titleRoom);
+        ImGui::LogText("%s", title);
+        ImGui::SetCursorScreenPos(ImVec2(a.x + inner - searchW, by));
+        if (labelled("##pm.search", ICON_LC_SEARCH, tr("Search"), ImVec2(searchW, bh), theme::u32(theme::button), theme::u32(theme::text), s, bold)) {
+            phoneMenuPages_.clear();
+            ImGui::CloseCurrentPopup();
+            if (const Action* act = actions_.find("ui.command_palette"); act && act->run) act->run();
+        }
+        dl->AddLine(ImVec2(a.x, a.y + headerH - 1.0f), ImVec2(a.x + inner, a.y + headerH - 1.0f), theme::u32(theme::tileBorder));
+    }
+    ImGui::EndChild();
+    ImGui::SetCursorPos(ImVec2(origin.x, scroll + sheet->Size.y - footerH));
+    if (ImGui::BeginChild("##pm.footer", ImVec2(inner, footerH), ImGuiChildFlags_AlwaysUseWindowPadding, fixed)) {
+        const ImVec2 a = ImGui::GetWindowPos();
+        ImGui::SetCursorScreenPos(ImVec2(a.x, a.y + 10.0f * s));
+        if (labelled("##pm.done", ICON_LC_BRUSH, tr("Back to sculpting"), ImVec2(inner, 60.0f * s), theme::u32(theme::accent),
+                     theme::u32(theme::textOnAccent), s, bold)) {
+            phoneMenuPages_.clear();
+            ImGui::CloseCurrentPopup();
+        }
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+    ImGui::EndPopup();
+}
+
+// One row of the Menu or of More; returns its height. The text wraps and the row grows with it: nothing is cut.
+float App::drawPhoneRow(const char* key, const char* icon, const char* title, const char* line, float width) {
+    const float s = uiScale_;
+    ImFont* bold = fontBold_ ? fontBold_ : ImGui::GetFont();
+    ImFont* small = fontSmall_ ? fontSmall_ : ImGui::GetFont();
+    const bool symmetry = std::string_view(key) == "symmetry";
+    bool on = false;
+    if (symmetry)
+        for (const char* id : kSymmetryActions)
+            if (const Action* a = actions_.find(id); a && a->checked && a->checked()) on = true;
+    const float iconW = 48.0f * s, endW = symmetry ? 64.0f * s : 28.0f * s;
+    const float textW = std::max(1.0f, width - iconW - endW);
+    const float th = bold->CalcTextSizeA(bold->FontSize, FLT_MAX, textW, title).y;
+    const float lh = line ? small->CalcTextSizeA(small->FontSize, FLT_MAX, textW, line).y + 2.0f * s : 0.0f;
+    const float h = std::max(62.0f * s, std::ceil(th + lh + 16.0f * s));
+    ImGui::InvisibleButton((std::string("##pm.") + key).c_str(), ImVec2(width, h));
+    const bool act = ImGui::IsItemActive();
+    const bool tapped = stillTap(s);
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (act) dl->AddRectFilled(a, b, theme::u32(theme::buttonPressed, 0.6f), 8.0f * s);
+    dl->AddText(ImVec2(a.x + 12.0f * s, std::floor((a.y + b.y - ImGui::GetFontSize()) * 0.5f)), theme::u32(theme::accent), icon);
+    const float ty = std::floor((a.y + b.y - th - lh) * 0.5f);
+    dl->AddText(bold, bold->FontSize, ImVec2(a.x + iconW, ty), theme::u32(theme::textBright), title, nullptr, textW);
+    if (line) dl->AddText(small, small->FontSize, ImVec2(a.x + iconW, ty + th + 2.0f * s), theme::u32(theme::textDim), line, nullptr, textW);
+    if (symmetry) {
+        const float tw = 52.0f * s, tall = 30.0f * s;
+        const ImVec2 p(b.x - tw - 4.0f * s, std::floor((a.y + b.y - tall) * 0.5f));
+        dl->AddRectFilled(p, ImVec2(p.x + tw, p.y + tall), theme::u32(on ? theme::accent : theme::frameHover), tall * 0.5f);
+        dl->AddCircleFilled(ImVec2(p.x + (on ? tw - tall * 0.5f : tall * 0.5f), p.y + tall * 0.5f), tall * 0.5f - 3.0f * s, IM_COL32_WHITE);
+    } else {
+        dl->AddText(ImVec2(b.x - 24.0f * s, std::floor((a.y + b.y - ImGui::GetFontSize()) * 0.5f)), theme::u32(theme::textDim), ICON_LC_CHEVRON_RIGHT);
+    }
+    dl->AddLine(ImVec2(a.x, b.y - 1.0f), ImVec2(b.x, b.y - 1.0f), theme::u32(theme::tileBorder, 0.7f));
+    ImGui::LogText("%s", title);
+    if (!tapped) return h;
+    if (symmetry) { // off remembers which axes were on, and on brings exactly those back
+        if (on) phoneSymmetry_ = 0;
+        for (int i = 0; i < 4; ++i) {
+            const Action* x = actions_.find(kSymmetryActions[i]);
+            if (!x || !x->run) continue;
+            const bool was = x->checked && x->checked();
+            if (on && was) {
+                phoneSymmetry_ |= 1 << i;
+                x->run();
+            } else if (!on && !was && ((phoneSymmetry_ ? phoneSymmetry_ : 1) & (1 << i))) {
+                x->run();
+            }
+        }
+    } else {
+        phoneMenuPages_.push_back(key);
+    }
+    redrawIn(0.0);
+    return h;
+}
+
+} // namespace sf

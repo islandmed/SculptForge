@@ -8,7 +8,8 @@
 //    and More;
 //  * the Tools pill above it on the thumb's side: a tap opens the Tools sheet (the families, Mask, the family's brushes, Library);
 //  * Undo, Redo, Frame and View above the pill on the other side;
-//  * the More sheet: the transform tools, stroke / alpha / material, symmetry, dynamic topology, the Tool panel and History.
+//  * the Menu button: the Menu sheet (PhoneMenu.cpp), whose "Brush and tools" page holds the transform tools, stroke / alpha /
+//    material, symmetry, dynamic topology, the Tool panel and History.
 //
 // The sheets are ImGui popups, so a tap outside, Esc and Android's Back close them as they close every other popup, and each has
 // its labeled Close. Camera gestures are unchanged: the canvas is the whole view between the bars.
@@ -209,10 +210,10 @@ void App::drawPhone2027(const CanvasRect& canvas) {
 
     // ---- the sheets ------------------------------------------------------------------------------------------------------------
     if (openTools) ImGui::OpenPopup("##phone2027.tools");
-    if (openMore) ImGui::OpenPopup("##phone2027.more");
+    if (openMore) openPhoneMenu("menu");
     if (openView) ImGui::OpenPopup("##phone2027.view");
-    p27_.sheet = 0;
-    p27_.sheetRect = {};
+    p27_.sheet = phoneMenuPages_.empty() ? 0 : 4; // (the Menu sheet: PhoneMenu.cpp)
+    if (phoneMenuPages_.empty()) p27_.sheetRect = {};
     // (a sheet is over everything, the Tool panel too: the whole safe width and height of the window)
     const float sheetLeft = std::max(in.l, g.l), sheetRight = io.DisplaySize.x - std::max(in.r, g.r), sheetFloor = io.DisplaySize.y - std::max(in.b, g.b);
     const float sheetW = std::min(sheetRight - sheetLeft - 2.0f * margin, 720.0f * s), sheetInner = sheetW - 2.0f * pad;
@@ -242,10 +243,6 @@ void App::drawPhone2027(const CanvasRect& canvas) {
     };
     if (beginSheet("##phone2027.tools", 1)) {
         drawPhoneToolsSheet2027(sheetInner);
-        endSheet();
-    }
-    if (beginSheet("##phone2027.more", 2)) {
-        drawPhoneMoreSheet2027(sheetInner, true);
         endSheet();
     }
     // The view list: a small popover over the View button.
@@ -369,7 +366,6 @@ void App::drawPhoneMoreSheet2027(float inner, bool falloff) {
     p27_.dirInMore = std::find(inBar.begin(), inBar.end(), "addsub") == inBar.end(); // (no room for it on the bar: it is here)
     const bool wide = inner >= 520.0f * s; // (held sideways: a short, two-column arrangement)
     const float g4 = 4.0f * s, rowH = 44.0f * s;
-    sheetHeader(tr("More"), "##phone2027.more_close", inner, fontBold_, s);
     const float toolW = std::floor((inner - 4.0f * g4) / 5.0f);
     bool first = true;
     for (const char* id : {"tool.draw", "tool.move", "tool.scale", "tool.rotate", "tool.gizmo_all"}) {

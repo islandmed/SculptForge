@@ -8,6 +8,10 @@ wait 0.6
 run ui_2027 on=true light=false
 wait_idle 30
 touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_tap "##pm.more"
+wait 0.4
+touch_tap "##pm.tools"
 wait 1
 touch_tap "##phone2027.toolpanel"
 wait 1

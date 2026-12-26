@@ -1529,6 +1529,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "p27_dock_rows") return double(app_.p27_.dockRows);
     if (name == "p27_flyout_w") return std::round(app_.p27_.flyoutRect.w);
     if (name == "p27_phone") return app_.uiPrefs_.preview2027 && app_.phone2027() ? 1.0 : 0.0; // the phone layout (Ui2027Phone.cpp)
+    if (name == "pm_depth") return double(app_.phoneMenuPages_.size()); // the phone menu: 0 closed, 1 Menu or File, 2+ a page
     if (name == "p27_sheet") return double(app_.p27_.sheet);                                  // its open sheet: 1 Tools, 2 More, 3 View
     if (name == "p27_rail_x") return std::round(app_.p27_.rail.x);
     if (name == "p27_rail_y") return std::round(app_.p27_.rail.y);

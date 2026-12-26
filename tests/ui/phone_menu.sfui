@@ -1,0 +1,108 @@
+# The phone menus, step A (CMake --size 1080x2404, a 360 dp phone): the strip says File, the name and whether it is saved, Save; Menu
+# at the bottom opens one full-height sheet of 8 rows; every page has the same ways back ("Back to sculpting", "< name", Android's
+# Back one level up); a row fires only when the finger did not move. Shots: ui-shots/phone_menu/.
+run new_sphere subdivisions=3
+touch_display 1080 2404 300
+ui_scale auto
+safe_area 0 120 0 72
+wait 0.6
+run ui_2027 on=true light=false
+wait_idle 30
+wait 0.6
+expect_value p27_phone == 1
+expect_value pm_depth == 0
+expect_text "Not saved yet"
+expect_value "item_h:##phone.file" >= 144
+expect_value "item_h:##phone.save" >= 144
+expect_not "##menu.more"
+expect_not "##search"
+shot 01_sculpt
+
+# Menu: 1 tap.
+touch_tap "##phone2027.more_btn"
+wait 0.6
+expect_value pm_depth == 1
+expect_value "item_h:##pm.symmetry" >= 144
+expect_value "item_h:##pm.more" >= 144
+expect_value "item_h:##pm.done" >= 144
+expect_value "item_h:##pm.search" >= 144
+shot 02_menu
+
+# Symmetry: its row switches, the sheet stays.
+remember symmetry_x sym0
+touch_tap "##pm.symmetry"
+wait 0.4
+expect_value symmetry_x != $sym0
+expect_value pm_depth == 1
+touch_tap "##pm.symmetry"
+wait 0.4
+expect_value symmetry_x == $sym0
+
+# A page: "< Menu" goes up, Android's Back goes up one level, then closes.
+touch_tap "##pm.settings"
+wait 0.5
+expect_value pm_depth == 2
+shot 03_settings_today
+touch_tap "##pm.back"
+wait 0.4
+expect_value pm_depth == 1
+touch_tap "##pm.more"
+wait 0.4
+shot 04_more
+touch_tap "##pm.transform"
+wait 0.4
+expect_value pm_depth == 3
+android_back
+wait 0.4
+expect_value pm_depth == 2
+android_back
+wait 0.4
+expect_value pm_depth == 1
+android_back
+wait 0.4
+expect_value pm_depth == 0
+
+# "Back to sculpting" closes from any depth.
+touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_tap "##pm.more"
+wait 0.4
+touch_tap "##pm.tools"
+wait 0.4
+shot 05_tools
+touch_tap "##pm.done"
+wait 0.4
+expect_value pm_depth == 0
+
+# A swipe that starts on a row opens nothing.
+touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_drag_at 0.5 0.6 0.5 0.4
+wait 0.4
+expect_value pm_depth == 1
+touch_tap "##pm.done"
+wait 0.4
+
+# File: 1 tap to the sheet, 2 to Open.
+touch_tap "##phone.file"
+wait 0.5
+expect_value pm_depth == 1
+expect "Open...##file.open"
+expect_value dialogs_requested == 0
+shot 06_file_today
+touch_tap "##pm.done"
+wait 0.4
+expect_value pm_depth == 0
+
+# Save: 1 tap; a phone asks the name in the app's sheet.
+save_name_sheet saved
+touch_tap "##phone.save"
+wait 0.5
+expect_value save_name_open == 1
+type "##savename.name" Bust study
+touch_tap "Save##savename.save"
+wait 0.5
+expect_value save_name_open == 0
+expect_status "Bust study.sfproj"
+expect_text "Saved"
+shot 07_saved

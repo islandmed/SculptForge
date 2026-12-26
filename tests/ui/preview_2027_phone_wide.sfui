@@ -69,8 +69,14 @@ wait 0.4
 expect_value p27_sheet == 0
 # More: the transform tools; the pill then names the way back to sculpting.
 touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_drag_at 0.5 0.6 0.5 0.3     # (sideways the Menu scrolls: header and way back stay)
+wait 0.4
+touch_tap "##pm.more"
+wait 0.4
+touch_tap "##pm.tools"
 wait 0.6
-expect_value p27_sheet == 2
+expect_value p27_sheet == 4
 shot 03_more
 touch_tap "Move##tool.move"
 wait 0.6
@@ -86,6 +92,16 @@ touch_tap "##phone2027.done"
 wait 0.6
 expect_not "##phone2027.done"
 touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_drag_at 0.5 0.6 0.5 0.3     # (sideways the Menu scrolls: header and way back stay)
+wait 0.4
+touch_tap "##pm.more"
+wait 0.4
+touch_tap "##pm.tools"
+wait 0.4
+android_back
+wait 0.4
+android_back
 wait 0.4
 android_back
 wait 0.4
@@ -116,6 +132,12 @@ expect_value undo_steps == 0
 # The Tool panel opens from More, over the lower part of the view, and everything stays clear above it.
 touch_tap "##phone2027.more_btn"
 wait 0.4
+touch_drag_at 0.5 0.6 0.5 0.3     # (sideways the Menu scrolls: header and way back stay)
+wait 0.4
+touch_tap "##pm.more"
+wait 0.4
+touch_tap "##pm.tools"
+wait 0.4
 touch_tap "##phone2027.toolpanel"
 wait_idle 30
 wait 0.6
@@ -123,6 +145,14 @@ expect_value p27_clear_why == 0
 shot 07_tool_panel
 # The way back, in More: the layout from before the preview.
 touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_drag_at 0.5 0.6 0.5 0.3     # (sideways the Menu scrolls: header and way back stay)
+wait 0.4
+touch_tap "##pm.more"
+wait 0.4
+touch_tap "##pm.tools"
+wait 0.4
+touch_drag_at 0.5 0.7 0.5 0.3     # (sideways the page scrolls to it)
 wait 0.4
 touch_tap "##p27.back_btn"
 wait_idle 30

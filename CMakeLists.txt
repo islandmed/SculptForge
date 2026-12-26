@@ -794,6 +794,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/Ui2027.cpp
     src/app/Ui2027Bar.cpp
     src/app/Ui2027Phone.cpp
+    src/app/PhoneMenu.cpp
     src/app/PanelWindows.cpp
     src/app/PanelMyPanel.cpp
     src/app/Palettes.cpp
@@ -2094,6 +2095,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_shelf_add(_ipad|_phone)?\\.sfui$") # (1440, 2880, an iPad held upright and a phone, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_(bench_strip(_narrow)?|declutter|pins(_budget)?)\\.sfui$") # (1280x720, 1440, 2880 and a narrow 1100 px window, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_(figure(_ipad11|_rightclick)?|glass)\\.sfui$") # (1280x720, 1440, 2880 and an iPad, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/phone_menu\\.sfui$") # (at the phone's own size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_phone(_wide)?\\.sfui$") # (6.1 and 6.7 inch phones, upright and sideways, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_first_start(_ipad(11(_portrait)?|13)?)?\\.sfui$") # (1440 + 2880 + an iPad landscape, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/material_library\\.sfui$") # (only at 1440 and 2880, below)
@@ -2292,6 +2294,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/app/StartPick.h)
     file(STRINGS src/app/StartPick.h SF_PHONE_LAYOUT_2027 REGEX "kPhoneLayout2027 = true")
     if(SF_PHONE_LAYOUT_2027)
+        sculptforge_ui_test(phone_menu phone_menu --size 1080x2404)
         sculptforge_ui_test(preview_2027_phone_1080 preview_2027_phone --size 1080x2400)
         sculptforge_ui_test(preview_2027_phone_61 preview_2027_phone --size 1179x2556)
         sculptforge_ui_test(preview_2027_phone_67 preview_2027_phone --size 1290x2796)

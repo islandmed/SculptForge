@@ -1772,6 +1772,7 @@ void App::drawShell() {
     }
     if (sculptForgeLayout()) drawTaskMenu();
     else drawPaletteDropdown();
+    drawPhoneMenu();
     finishShelfDrag();
     finishMyPanelDrag();
 }
@@ -2528,6 +2529,7 @@ ShellMetrics App::shellMetrics() const {
         m.bottomInset = homeIndicatorInset();
         m.overlaySides = touchLayout();
         if (touchLayout() && bench2027Base()) m.titleH = std::max(m.titleH, 52.0f); // (the Bench pill is the only Bench switcher on touch: a 44 pt target inside the bar)
+        if (phone2027()) m.titleH = std::max(m.titleH, 64.0f); // (File and Save, 52 dp)
         if (libraryBrowser_.open() && !cleanView_) m.libraryH = LibraryBrowser::height(layout_, uiScale_); // (overlaid side shelves start below it)
         if (touchLayout() && !shell_.narrow) m.rightDividerW = shell::kTouchDividerW; // (a narrow window: the handle floats over the canvas, drawTrayHandle)
         if (calm2027() && !phone2027() && gap <= 0.0f) { // the tool row and the view rail are the right panel's header
@@ -2736,6 +2738,11 @@ std::string App::navHoldLabel() const { return navHoldLabelText(navHoldMove_); }
 void App::drawStatusBar(const ShellGeometry& g) {
     const float s = uiScale_;
     if (!beginShellWindow("##TitleStrip", g.title, theme::shellBg, ImVec2(0.0f, 0.0f))) {
+        ImGui::End();
+        return;
+    }
+    if (phone2027()) { // a phone: File, the name and whether it is saved, Save (PhoneMenu.cpp)
+        drawPhoneStrip(g);
         ImGui::End();
         return;
     }
@@ -3804,6 +3811,7 @@ bool App::closeTopPopupOnEscape() {
     if (shortcutConflictOpen() || !capturingShortcut_.empty()) return false; // (the shortcut editor's own Esc, Config.cpp)
     for (const ImGuiPopupData& p : g->OpenPopupStack)
         if (p.Window && (p.Window->Flags & ImGuiWindowFlags_Modal)) return false;
+    if (phoneMenuUp()) return true;
     ImGui::ClosePopupToLevel(g->OpenPopupStack.Size - 1, true);
     return true;
 }
