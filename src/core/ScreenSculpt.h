@@ -58,6 +58,7 @@ public:
     float pixelsPerDepth() const { return f_; }
     bool orthographic() const { return ortho_; }
     size_t dabs() const { return dabs_; }
+    size_t beyond() const { return beyond_; } // lay(): points it had to hold back to what the picture moved; must be 0
     const std::string& layLog() const { return layLog_; } // what lay() spent its time on
 
     // The points the stroke moves and by how much; `mesh` is as it was at begin(), with the strokes before this one on it. What the picture did not show follows its
@@ -105,7 +106,7 @@ private:
     float f_ = 1.0f, d0_ = 1.0f;
     std::vector<float> z0_, z_, moved_;
     std::vector<float> before_, shown_; // on another stroke's picture: moved before this one, and in all
-    size_t dabs_ = 0;
+    size_t dabs_ = 0, beyond_ = 0;
     std::string layLog_;
     Rect painted_; // all the stroke moved
     Rect changed_;

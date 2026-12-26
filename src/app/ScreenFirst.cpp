@@ -205,7 +205,7 @@ void App::screenFirstDone() {
     firstDabPending_ = waits;
     std::unique_ptr<PictureStroke> p = std::move(pictureStrokes_.front());
     pictureStrokes_.pop_front();
-    SDL_Log("picture stroke: on the mesh and with the renderer %.1f ms after the lift, %zu more waiting", msSince(p->lift), pictureStrokes_.size());
+    SDL_Log("picture stroke: on the mesh and with the renderer %.1f ms after the lift, %zu more waiting, undo steps %zu", msSince(p->lift), pictureStrokes_.size(), doc_.undo.undoCount());
     p->pic.clear();
     pictureSpare_ = std::move(p);
     if (!pictureStrokes_.empty()) {
@@ -235,7 +235,7 @@ bool App::screenFirstFlush() {
 
 // The strokes before are still being laid and the solver thread owns the mesh: a plain press on the picture begins the next stroke
 // on it, and a drag that moves the camera moves it at once. Neither looks at the mesh. Any other press waits (App::onMouseDown).
-bool App::screenFirstPress(float x, float y, Uint8 button) {
+bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     if (pictureStrokes_.empty() || holdingPointer_ || !drainQueue_.empty() || drag_ != Drag::None || picture_) return false;
     if (previewLod_ >= 0 || uiPrefs_.splitView || flying_ || spaceHeld_ || erasing() || eyedropperArmed_ || penNavButton_) return false;
     if (!pictureTool_ || !toolNow().same(*pictureTool_)) return false;
@@ -330,6 +330,16 @@ bool App::screenFirstPress(float x, float y, Uint8 button) {
     firstDab(x, y);
     SDL_Log("picture stroke: the next one, %.1f ms after the last lift, ready in %.1f ms, %zu before it not on the mesh yet", msSince(pictureStrokes_.back()->lift), msSince(t0), pictureStrokes_.size());
     return true;
+}
+
+bool App::screenFirstPress(float x, float y, Uint8 button) {
+    if (pictureStrokes_.empty()) return false;
+    const bool taken = screenFirstPressNow(x, y, button);
+    static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
+    if (log)
+        SDL_Log("press: button %d at %.0f, %.0f while %zu strokes are being laid: %s (drag %d, tool %d, picture %d, held %d, queued %zu)", int(button), double(x), double(y), pictureStrokes_.size(),
+                !taken ? "waits" : drag_ == Drag::Stroke ? "a stroke" : "the camera", int(drag_), pictureTool_ && toolNow().same(*pictureTool_) ? 1 : 0, renderer_.pictureStands() ? 1 : 0, holdingPointer_ ? 1 : 0, drainQueue_.size());
+    return taken;
 }
 
 } // namespace sf

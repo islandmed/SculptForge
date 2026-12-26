@@ -2622,6 +2622,10 @@ void App::dispatchEvent(const SDL_Event& event) {
             onMouseDown(e.button.x, e.button.y, e.button.button);
             pointerEventNs_ = 0;
             mouseClicks_ = 1;
+        } else if (static const bool log = std::getenv("SF_STROKE_LOG") != nullptr; log) {
+            SDL_Log("press: at %.0f, %.0f went to the interface (wants the mouse %d, over the view %d, a window there %d, slider %d %d, spent %d, window under it '%s')", double(e.button.x), double(e.button.y),
+                    io.WantCaptureMouse ? 1 : 0, canvasRect().contains(e.button.x, e.button.y) ? 1 : 0, ui::FloatingWindowAt(ImVec2(e.button.x, e.button.y)) ? 1 : 0, PickerUi::sliderFollowing(*this) ? 1 : 0,
+                    PickerUi::sliderGrabsPress() ? 1 : 0, pressSpent_ ? 1 : 0, ImGui::GetCurrentContext()->HoveredWindow ? ImGui::GetCurrentContext()->HoveredWindow->Name : "");
         }
         break;
     case SDL_EVENT_MOUSE_BUTTON_UP:
@@ -3015,6 +3019,8 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     } else if (button == SDL_BUTTON_MIDDLE) {
         drag_ = (nav & SDL_KMOD_CTRL) ? Drag::Zoom : Drag::Pan;
     }
+    static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
+    if (log && drag_ != Drag::Stroke) SDL_Log("press: button %d at %.0f, %.0f began drag %d, no stroke", int(button), double(x), double(y), int(drag_));
 }
 
 // Blender: middle-drag orbits, Shift+middle pans, Ctrl+middle zooms; Alt+left-drag beside the model (anywhere with

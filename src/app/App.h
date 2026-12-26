@@ -708,6 +708,7 @@ private:
     ScreenSculpt::Scratch pictureScratch_;
     std::unique_ptr<PictureStroke> newPictureStroke();
     bool screenFirstPress(float x, float y, Uint8 button); // a press while they are being laid: true when it needn't wait
+    bool screenFirstPressNow(float x, float y, Uint8 button);
     bool screenFirstRelease();                // the pen lifts. False: there was no such stroke
     void screenFirstLay(PictureStroke& p);    // onto the mesh (the solver thread's, or here)
     void screenFirstStart();                  // the next one to the solver thread

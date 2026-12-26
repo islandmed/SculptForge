@@ -24,11 +24,11 @@ constexpr int kSize = 512;
 
 // The plane through the mesh's first vertex, seen `tilt` radians off its normal, and the depth buffer that view has.
 struct Scene {
-    Mesh mesh = makePlane(400, 2.0f);
+    Mesh mesh;
     glm::vec3 n{0.0f}, side{0.0f}, up{0.0f}, on{0.0f};
     ScreenSculpt::View v;
     std::vector<float> depth;
-    Scene(float tilt, bool ortho) {
+    Scene(float tilt, bool ortho, int resolution = 400) : mesh(makePlane(resolution, 2.0f)) {
         n = mesh.normals[0], on = mesh.positions[0];
         up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
         side = glm::normalize(glm::cross(up, n));
@@ -140,5 +140,76 @@ TEST(screen_sculpt_undo_brings_every_bit_back) {
         CHECK(undo.undo(m, bvh));
         CHECK(std::memcmp(m.positions.data(), s.mesh.positions.data(), m.positions.size() * sizeof(glm::vec3)) == 0);
         CHECK(std::memcmp(m.normals.data(), s.mesh.normals.data(), m.normals.size() * sizeof(glm::vec3)) == 0);
+    }
+}
+
+// Overhangs, narrow walls and hidden sheets under the brush, ten strokes in a row each on the picture the last one left: no point
+// may move farther than the picture did, and undo brings every one back. (A guard, not a reproduction: the rounded difference that
+// once flung a single point of a 28M model away does not come up in this small scene. beyond() watches for it on any mesh.)
+TEST(screen_sculpt_strokes_in_a_row_never_fling_a_point) {
+    Scene s(0.0f, false, 1200); // (several points a pixel, as a heavy mesh has)
+    Mesh& m = s.mesh;
+    for (glm::vec3& p : m.positions) { // folds: some lean over the next
+        const float a = glm::dot(p, s.side), b = glm::dot(p, s.up);
+        const float fold = std::sin(a * 28.0f + 0.6f * std::sin(b * 5.0f));
+        p += s.n * (0.05f * fold) + s.side * (0.05f * std::cos(a * 28.0f) * fold);
+    }
+    m.recomputeAllNormals();
+    // Its depth buffer: every triangle, by hand.
+    std::fill(s.depth.begin(), s.depth.end(), 1.0f);
+    const glm::mat4 vp = s.v.proj * s.v.view;
+    for (const glm::uvec3& t : m.triangles) {
+        glm::vec3 q[3];
+        for (int k = 0; k < 3; ++k) {
+            const glm::vec4 c = vp * glm::vec4(m.positions[t[k]], 1.0f);
+            q[k] = glm::vec3((c.x / c.w * 0.5f + 0.5f) * kSize, (c.y / c.w * 0.5f + 0.5f) * kSize, c.z / c.w * 0.5f + 0.5f);
+        }
+        const float area = (q[1].x - q[0].x) * (q[2].y - q[0].y) - (q[1].y - q[0].y) * (q[2].x - q[0].x);
+        if (std::abs(area) < 1e-9f) continue;
+        const int x0 = std::max(0, int(std::floor(std::min({q[0].x, q[1].x, q[2].x})))), x1 = std::min(kSize - 1, int(std::max({q[0].x, q[1].x, q[2].x})));
+        const int y0 = std::max(0, int(std::floor(std::min({q[0].y, q[1].y, q[2].y})))), y1 = std::min(kSize - 1, int(std::max({q[0].y, q[1].y, q[2].y})));
+        for (int y = y0; y <= y1; ++y)
+            for (int x = x0; x <= x1; ++x) {
+                const float px = float(x) + 0.5f, py = float(y) + 0.5f;
+                const float u = ((q[1].x - px) * (q[2].y - py) - (q[1].y - py) * (q[2].x - px)) / area, v = ((q[2].x - px) * (q[0].y - py) - (q[2].y - py) * (q[0].x - px)) / area;
+                if (u < 0.0f || v < 0.0f || u + v > 1.0f) continue;
+                float& d = s.depth[size_t(y) * kSize + size_t(x)];
+                d = std::min(d, u * q[0].z + v * q[1].z + (1.0f - u - v) * q[2].z);
+            }
+    }
+    BVH bvh;
+    bvh.build(m);
+    Sculptor sc;
+    UndoStack undo;
+    std::vector<std::vector<glm::vec3>> before;
+    ScreenSculpt::Scratch scratch;
+    std::vector<ScreenSculpt> pics(10);
+    const float r = kRadius * s.pixelsPerUnit();
+    for (size_t k = 0; k < pics.size(); ++k) {
+        if (k == 0) CHECK(pics[0].begin(s.v, s.depth, r));
+        else pics[k].beginOn(pics[k - 1], r);
+        for (float t = -0.3f; t <= 0.3f; t += kRadius * 0.03f) {
+            const glm::vec2 at = s.pixel(s.n * glm::dot(s.on, s.n) + s.side * t + s.up * (0.04f * float(k) - 0.2f));
+            ScreenSculpt::Dab d;
+            d.x = at.x, d.y = at.y, d.radius = r, d.strength = 1.0f, d.share = 0.5f, d.clay = k % 3 == 2;
+            pics[k].dab(d);
+        }
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> moves;
+        pics[k].lay(m, scratch, points, moves);
+        CHECK(!points.empty());
+        CHECK(pics[k].beyond() == 0);
+        float far = 0.0f;
+        for (const glm::vec3& d : moves) far = std::max(far, glm::length(d));
+        CHECK(far < kRadius); // (a stroke never lifts anything by more than its radius)
+        before.push_back(m.positions);
+        CHECK(sc.beginStroke(m, "Sculpt"));
+        sc.moveVertices(m, bvh, points, moves);
+        undo.push(sc.endStroke());
+    }
+    CHECK(undo.undoCount() == pics.size());
+    for (size_t k = pics.size(); k-- > 0;) {
+        CHECK(undo.undo(m, bvh));
+        CHECK(std::memcmp(m.positions.data(), before[k].data(), before[k].size() * sizeof(glm::vec3)) == 0);
     }
 }

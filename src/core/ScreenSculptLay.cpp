@@ -134,11 +134,20 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     layLog_ = text;
     points.reserve(total);
     moves.reserve(total);
-    for (const Node& n : nodes)
+    size_t beyond = 0;
+    for (Node& n : nodes)
         if (n.way != 0.0f) {
+            // Nothing moves farther than the picture did. (None ever should: it is counted, and the log says so.)
+            if (!(std::abs(n.way) <= longest * 1.001f)) {
+                ++beyond;
+                n.way = std::isfinite(n.way) ? std::clamp(n.way, -longest, longest) : 0.0f;
+                if (n.way == 0.0f) continue;
+            }
             points.push_back(n.point);
             moves.push_back(ortho_ ? toward * n.way : (positions[n.point] - eye) * std::expm1(-n.way / f_));
         }
+    beyond_ = beyond;
+    if (beyond) layLog_ += ", WRONG: " + std::to_string(beyond) + " points beyond the picture";
 }
 
 // The ways of the nodes not shown. Each lies between two bounds that start at its shown neighbours and change by one pixel
@@ -272,8 +281,10 @@ void ScreenSculpt::follow(const Mesh& mesh, std::vector<uint32_t>& slot, std::ve
                 // (how far each bound has come is the difference to the way it started from)
                 const float up = kTop - bound(high[k]), a = wayOf(low[k]), b2 = wayOf(high[k]);
                 if (way > up) {
-                    const float fromA = a - way, fromB = up - b2;
-                    way = (a * fromB + b2 * fromA) / std::max(fromA + fromB, 1e-6f);
+                    // (`up` is rounded to 1/128 pixel: never past either end, and where both are there, half way)
+                    const float fromA = std::max(a - way, 0.0f), fromB = std::max(up - b2, 0.0f), both = fromA + fromB;
+                    way = both > 0.02f ? (a * fromB + b2 * fromA) / both : 0.5f * (a + b2);
+                    way = std::clamp(way, std::min(a, b2), std::max(a, b2));
                 }
             }
             nodes[k].way = way * sign;
