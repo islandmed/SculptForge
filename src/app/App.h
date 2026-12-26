@@ -4699,7 +4699,9 @@ private:
     bool strokeDraining() const;
     // Something Undo can take back: a stroke still being placed counts (the first one has no step in the history yet).
     bool undoAvailable() const { return doc_.undo.canUndo() || strokeDraining() || (polyMode_ && polySelHistory_.canUndo(doc_)); }
-    bool redoAvailable() const { return doc_.canRedo() || (polyMode_ && polySelHistory_.canRedo(doc_)); }
+    // (an undo that waits for the stroke counts: a redo pressed right after it waits behind it)
+    bool undoWaits() const { return std::any_of(drainQueue_.begin(), drainQueue_.end(), [](const auto& q) { return q.first == "undo"; }); }
+    bool redoAvailable() const { return doc_.canRedo() || undoWaits() || (polyMode_ && polySelHistory_.canRedo(doc_)); }
 public:
     bool solverStuck() const { return solverStuck_; }
     void runInteractive(const std::function<void()>& run) { // a menu item: as a shortcut (drainQueue_)
