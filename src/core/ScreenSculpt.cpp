@@ -54,7 +54,7 @@ void ScreenSculpt::clear() {
     before_.clear(), shown_.clear();
 }
 
-bool ScreenSculpt::begin(const View& v, std::span<const float> depth, float radius) {
+bool ScreenSculpt::begin(const View& v, std::span<const float> depth, float radius, bool clay) {
     clear();
     const size_t n = size_t(std::max(v.width, 0)) * size_t(std::max(v.height, 0));
     if (n == 0 || depth.size() < n) return false;
@@ -78,11 +78,11 @@ bool ScreenSculpt::begin(const View& v, std::span<const float> depth, float radi
     }, 1 << 14);
     z_ = z0_;
     moved_.assign(n, 0.0f);
-    findEdges(std::max(radius, 1.0f));
+    findEdges(std::max(radius, 1.0f), clay);
     return true;
 }
 
-void ScreenSculpt::beginOn(const ScreenSculpt& b, float radius) {
+void ScreenSculpt::beginOn(const ScreenSculpt& b, float radius, bool clay) {
     clear();
     v_ = b.v_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_;
     const std::span<const float> moved = b.moved();
@@ -91,18 +91,19 @@ void ScreenSculpt::beginOn(const ScreenSculpt& b, float radius) {
     poolFor(n, [&](size_t from, size_t to) {
         for (size_t i = from; i < to; ++i) z0_[i] = z_[i] = b.z_[i], before_[i] = shown_[i] = moved[i], moved_[i] = 0.0f;
     }, 1 << 16);
-    findEdges(std::max(radius, 1.0f));
+    findEdges(std::max(radius, 1.0f), clay);
 }
 
 bool ScreenSculpt::shows(float x, float y) const {
     return x >= 0.0f && y >= 0.0f && x < float(v_.width) && y < float(v_.height) && z_[size_t(int(y)) * size_t(v_.width) + size_t(int(x))] > kBackground;
 }
 
-void ScreenSculpt::findEdges(float radius) {
+void ScreenSculpt::findEdges(float radius, bool clay) {
     const int w = v_.width, h = v_.height, nx = (w + kCell - 1) / kCell, ny = (h + kCell - 1) / kCell;
     edges_ = {nx, ny, std::vector<float>(size_t(nx) * size_t(ny))};
     // A step up to the first (in radii) is a fold the stroke goes over, from the second on an edge.
-    const float fold = std::max(0.05f * radius, 6.0f), edge = std::max(0.25f * radius, 12.0f), inf = std::numeric_limits<float>::infinity();
+    // (Clay pulls the deeper side up to its plane: a step under it closes, where Standard would tear it open. So it fills folds.)
+    const float fold = std::max((clay ? 0.25f : 0.05f) * radius, 6.0f), edge = std::max((clay ? 0.6f : 0.25f) * radius, 12.0f), inf = std::numeric_limits<float>::infinity();
     std::vector<float>& far = edges_.most;
     poolFor(far.size(), [&](size_t from, size_t to) {
         for (size_t k = from; k < to; ++k) {
@@ -168,7 +169,7 @@ float ScreenSculpt::Laid::add(float dx, float dy, float z) const {
     return sheet ? d * sheet->share(dx, dy, z) : d;
 }
 
-std::shared_ptr<const ScreenSculpt::Sheet> ScreenSculpt::sheetUnder(float x, float y, float r, float at) const {
+std::shared_ptr<const ScreenSculpt::Sheet> ScreenSculpt::sheetUnder(float x, float y, float r, float at, bool clay) const {
     const float cell = std::max(r / float(kSheetCells), 1.0f);
     const int half = int(std::ceil(r / cell)) + 1, n = 2 * half + 1;
     auto s = std::make_shared<Sheet>();
@@ -203,7 +204,7 @@ std::shared_ptr<const ScreenSculpt::Sheet> ScreenSculpt::sheetUnder(float x, flo
     for (int j = 0; j < n; ++j)
         for (int i = 0; i < n; ++i) {
             const size_t k = size_t(j * n + i);
-            s->cells[k] = {z[k], 1.0f - ease(step[k], 0.04f * r, 0.2f * r)};
+            s->cells[k] = {z[k], 1.0f - (clay ? ease(step[k], 0.25f * r, 0.6f * r) : ease(step[k], 0.04f * r, 0.2f * r))};
             if (i > 0 && j > 0 && i < n - 1 && j < n - 1 && z[k] > kBackground && s->cells[k].y < 1.0f) whole = false;
         }
     if (whole) return nullptr;
@@ -247,7 +248,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
     const float at = z_[size_t(int(d.y)) * size_t(w) + size_t(int(d.x))];
     Laid l;
     l.clay = d.clay, l.x = d.x, l.y = d.y, l.r = r, l.at = at, l.invR = 1.0f / r, l.focal = d.focal;
-    l.sheet = sheetUnder(d.x, d.y, r, at);
+    l.sheet = sheetUnder(d.x, d.y, r, at, d.clay);
     // The mean surface under the brush: how far it leans from the line of sight, and for Clay its height.
     // (Clay weighs all of it by the brush's falloff, as on the mesh; Standard needs only the direction.)
     const float reach = d.clay ? r : r * 0.5f, inv = 1.0f / (reach * reach);

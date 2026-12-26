@@ -75,7 +75,7 @@ bool App::screenFirstReady(bool last) {
     const bool fresh = !doc_.mesh.topologyDirty && doc_.mesh.dirtyBegin >= doc_.mesh.dirtyEnd && !perf_.proxyNow;
     if (fresh && renderer_.holdPicture(partCamera(), screenDepth_, v.width, v.height, v.view, v.proj)) {
         const double read = msSince(t0);
-        if (picture_->pic.begin(v, screenDepth_, radiusPx_ * float(v.height) / std::max(canvasRect().h, 1.0f))) {
+        if (picture_->pic.begin(v, screenDepth_, radiusPx_ * float(v.height) / std::max(canvasRect().h, 1.0f), strokeBrush_ == BrushType::Clay)) {
             screenFirst_ = ScreenFirst::Painting;
             screenFirstCamera_ = partCamera();
             if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 0);
@@ -324,7 +324,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     lazyMouse_.reset(glm::vec2(x, y));
     const Uint64 t0 = SDL_GetTicksNS();
     picture_ = newPictureStroke();
-    picture_->pic.beginOn(last, radiusPx_ * scale);
+    picture_->pic.beginOn(last, radiusPx_ * scale, strokeBrush_ == BrushType::Clay);
     screenFirst_ = ScreenFirst::Painting;
     drag_ = Drag::Stroke;
     firstDab(x, y);

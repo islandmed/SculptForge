@@ -46,9 +46,9 @@ public:
 
     // From the view's depth buffer (width x height, bottom row first, 1 = nothing), for a brush of `radius` pixels. False:
     // nothing to paint on.
-    bool begin(const View& v, std::span<const float> depth, float radius);
+    bool begin(const View& v, std::span<const float> depth, float radius, bool clay = false);
     // The next stroke, on the picture as `before` has left it (which it may be laying on the mesh meanwhile).
-    void beginOn(const ScreenSculpt& before, float radius);
+    void beginOn(const ScreenSculpt& before, float radius, bool clay = false);
     bool shows(float x, float y) const; // the surface, at this pixel
     // Lays one dab: where the pen is, or, off the surface but the brush still over it, at the nearest place it shows. False: nothing there.
     bool dab(const Dab& d);
@@ -93,13 +93,13 @@ private:
         std::vector<float> most; // empty: no edges
         float at(float x, float y) const;
     };
-    void findEdges(float radius);
+    void findEdges(float radius, bool clay);
     struct Node { // a point in the stroke's box, and how far it moves (NaN: not shown, not known yet)
         uint32_t point = 0;
         float way = 0.0f;
     };
     void follow(const Mesh& mesh, std::vector<uint32_t>& slot, std::vector<Node>& nodes);
-    std::shared_ptr<const Sheet> sheetUnder(float x, float y, float r, float at) const;
+    std::shared_ptr<const Sheet> sheetUnder(float x, float y, float r, float at, bool clay) const;
 
     View v_;
     bool ortho_ = false;
