@@ -128,6 +128,7 @@ void App::StrokeSolver::loop() {
             spent += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         }
         app.dabView_ = nullptr;
+        if (finalize) app.screenFirstLay(); // (a stroke on the picture: ScreenFirst.cpp)
         if (!kelvinSteps.empty() || kelvinFar) { // a Kelvinlet stroke's moves (PanelKelvinlet.cpp)
             const auto t0 = std::chrono::steady_clock::now();
             for (const KelvinletStep& step : kelvinSteps)
@@ -645,6 +646,7 @@ void App::commitLiveMove() {
 }
 
 void App::finishStrokeNow() {
+    screenFirstEnd();
     const auto endStart = std::chrono::steady_clock::now();
     struct EndWork { // (the bench's release_end_ms: this too is the stroke's end work)
         App& app;

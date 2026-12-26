@@ -686,16 +686,19 @@ private:
     const DabView* dabView_ = nullptr; // set while the solver thread places dabs (dabAt reads it)
     bool asyncStroke_ = false;         // this stroke's dabs go to the solver thread
     // Strokes on the picture (ScreenFirst.cpp; SF_SCREEN_FIRST=1, tests only).
-    enum class ScreenFirst { Off, Waiting, Painting };
+    enum class ScreenFirst { Off, Waiting, Painting, Laying, Laid }; // (Laying: the solver thread writes it onto the mesh, the picture stays; Laid: not yet shown)
     static bool screenFirstOn();
     const char* screenFirstRefusal(); // why the running stroke can't be one (null: it can)
     void screenFirstBegin();
     bool screenFirstReady(bool last); // false: the dabs wait for the next frame's picture (`last`: they can't)
     bool screenFirstDab(float x, float y, float pressure);
     void screenFirstShow(); // this frame's dabs to the view
-    void screenFirstEnd();  // onto the mesh
-    void screenFirstShot(const char* prefix, bool after); // SF_PICTURE_SHOTS=prefix
+    void screenFirstRelease(); // the pen lifts: the picture as it is, the rest on the solver thread
+    void screenFirstLay();     // onto the mesh (the solver thread's, or here)
+    void screenFirstEnd();     // whatever is left of it, now
+    void screenFirstShot(const char* prefix, int which); // SF_PICTURE_SHOTS=prefix
     int screenFirstShots_ = 0;
+    Uint64 screenFirstLift_ = 0;
     ScreenFirst screenFirst_ = ScreenFirst::Off;
     int screenFirstWaits_ = 0;
     double screenFirstDabMs_ = 0.0;

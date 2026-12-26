@@ -74,7 +74,7 @@ private:
         bool clay = false;
         float x = 0, y = 0, r = 1, at = 0, invR = 1, focal = 0;
         float push = 0;                              // Standard
-        float sign = 1, base = 0, sx = 0, sy = 0, pull = 0, share = 1; // Clay: the plane it fills up to, and how much of the gap
+        float sign = 1, base = 0, sx = 0, sy = 0, pull = 0, deepest = 0; // Clay: the plane it fills up to, how much of the gap, and of how deep a one
         std::shared_ptr<const Sheet> sheet;
         bool held = false; // an edge is near enough to hold it back
         float add(float dx, float dy, float z) const;

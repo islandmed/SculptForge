@@ -73,6 +73,7 @@ bool App::screenFirstReady(bool last) {
         if (screenSculpt_.begin(v, screenDepth_, radiusPx_ * float(v.height) / std::max(canvasRect().h, 1.0f))) {
             screenFirst_ = ScreenFirst::Painting;
             screenFirstCamera_ = partCamera();
+            if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 0);
             SDL_Log("picture stroke: %d x %d picture read in %.1f ms, ready in %.1f ms", v.width, v.height, read, msSince(t0));
             return true;
         }
@@ -114,10 +115,10 @@ void App::screenFirstShow() {
     renderer_.setPictureMoved(screenSculpt_.moved().data(), r.x0, r.y0, r.x1, r.y1, screenSculpt_.pixelsPerDepth(), screenSculpt_.orthographic());
 }
 
-void App::screenFirstShot(const char* prefix, bool after) {
+void App::screenFirstShot(const char* prefix, int which) { // 0 before, 1 as the pen left it, 2 the mesh, 3 turned
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(window_, &w, &h);
-    if (!after) drawSceneViews(w, h, perf_.samplesUsed);
+    if (which < 2) drawSceneViews(w, h, perf_.samplesUsed);
     const Renderer::Viewport v = canvasViewport(w, h);
     Image img;
     img.width = v.w > 0 ? v.w : w;
@@ -126,28 +127,44 @@ void App::screenFirstShot(const char* prefix, bool after) {
     gl::ReadPixels(v.w > 0 ? v.x : 0, v.w > 0 ? v.y : 0, img.width, img.height, GL_RGBA, GL_UNSIGNED_BYTE, img.rgba.data());
     const std::ptrdiff_t row = std::ptrdiff_t(img.width) * 4;
     for (int y = 0; y < img.height / 2; ++y) std::swap_ranges(img.rgba.begin() + y * row, img.rgba.begin() + (y + 1) * row, img.rgba.begin() + (img.height - 1 - y) * row);
-    static int n = 0;
+    static int n = -1;
+    static const char* const kNames[] = {"-before.png", "-picture.png", "-mesh.png", "-turned.png"};
+    if (which == 0) ++n;
     std::string error;
-    img.savePng(std::string(prefix) + "-" + std::to_string(after ? n++ : n) + (after ? "-mesh.png" : "-picture.png"), error);
+    img.savePng(std::string(prefix) + "-" + std::to_string(n) + kNames[which], error);
+}
+
+void App::screenFirstRelease() {
+    drainStrokeDabs(0.0);
+    if (screenFirst_ != ScreenFirst::Painting) return;
+    screenFirstShow();
+    if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) { // the picture as the pen left it, beside the mesh's next frame
+        screenFirstShot(to, 1);
+        screenFirstShots_ = 1;
+    }
+    screenFirstLift_ = SDL_GetTicksNS();
+    screenFirst_ = ScreenFirst::Laying;
+}
+
+void App::screenFirstLay() {
+    if (screenFirst_ != ScreenFirst::Painting && screenFirst_ != ScreenFirst::Laying) return;
+    const Uint64 t0 = SDL_GetTicksNS();
+    std::vector<uint32_t> points;
+    std::vector<glm::vec3> moves;
+    screenSculpt_.lay(doc_.mesh, points, moves);
+    const double laid = msSince(t0);
+    doc_.sculptor.moveVertices(doc_.mesh, doc_.bvh, points, moves);
+    SDL_Log("picture stroke: %zu dabs (%.2f ms each) on %zu points in %.1f ms: laid %.1f (%s), moved with normals and tree %.1f", screenSculpt_.dabs(),
+            screenSculpt_.dabs() ? screenFirstDabMs_ / double(screenSculpt_.dabs()) : 0.0, points.size(), msSince(t0), laid, screenSculpt_.layLog().c_str(), msSince(t0) - laid);
+    screenFirst_ = ScreenFirst::Laid;
 }
 
 void App::screenFirstEnd() {
-    if (screenFirst_ == ScreenFirst::Painting) {
-        if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) { // the picture as the pen left it, beside the mesh's next frame
-            screenFirstShow();
-            screenFirstShot(to, false);
-            screenFirstShots_ = 1;
-        }
-        const Uint64 t0 = SDL_GetTicksNS();
-        std::vector<uint32_t> points;
-        std::vector<glm::vec3> moves;
-        screenSculpt_.lay(doc_.mesh, points, moves);
-        const double laid = msSince(t0);
-        doc_.sculptor.moveVertices(doc_.mesh, doc_.bvh, points, moves);
-        SDL_Log("picture stroke: %zu dabs (%.2f ms each) on %zu points in %.1f ms: laid %.1f (%s), moved with normals and tree %.1f", screenSculpt_.dabs(),
-                screenSculpt_.dabs() ? screenFirstDabMs_ / double(screenSculpt_.dabs()) : 0.0, points.size(), msSince(t0), laid, screenSculpt_.layLog().c_str(), msSince(t0) - laid);
-        screenSculpt_.clear();
-    }
+    if (screenFirst_ == ScreenFirst::Off) return;
+    screenFirstLay();
+    if (screenFirstLift_) SDL_Log("picture stroke: on the mesh and with the renderer %.1f ms after the lift", msSince(screenFirstLift_));
+    screenFirstLift_ = 0;
+    screenSculpt_.clear();
     screenFirstDabMs_ = 0.0;
     screenFirst_ = ScreenFirst::Off;
     renderer_.dropPicture();

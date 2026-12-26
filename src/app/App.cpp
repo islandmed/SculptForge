@@ -1844,7 +1844,12 @@ int App::run() {
         hardwareProfileDrawStart();
         renderer_.setPictureWanted(screenFirstOn());
         drawSceneViews(fbW, fbH, samples); // the view, or both panes of a split view (SplitView.cpp)
-        if (screenFirstShots_ > 0 && screenFirstShots_++ == 3) screenFirstShot(std::getenv("SF_PICTURE_SHOTS"), true), screenFirstShots_ = 0;
+        // (SF_PICTURE_SHOTS: the mesh once it has stood still for a while, then once more when the view has turned)
+        if (screenFirstShots_ > 0 && screenFirst_ == ScreenFirst::Off) {
+            const bool same = partCamera().view() == screenFirstCamera_.view();
+            if (screenFirstShots_ < 100 && same && ++screenFirstShots_ == 40) screenFirstShot(std::getenv("SF_PICTURE_SHOTS"), 2), screenFirstShots_ = 100;
+            else if (screenFirstShots_ >= 100 && !same && ++screenFirstShots_ == 140) screenFirstShot(std::getenv("SF_PICTURE_SHOTS"), 3), screenFirstShots_ = 0;
+        }
         if (snapshotEnv && *snapshotEnv && (sm.moving || sm.releasing)) {
             // Three points of the stroke, and the end (the frame the last dab reached the screen).
             const double u = sm.moving ? (seconds() - sm.start) / double(options_.measureStroke) : 2.0;
@@ -3478,7 +3483,11 @@ void App::onMouseUp() {
     if (drag_ == Drag::Stroke && haveLastDab_ && !asyncStroke_) noteStrokePoint(lastDabCentre_);
     if (drag_ == Drag::SizeScrub) status_ = drawSizeStatus();
     if (drag_ == Drag::Stroke && maskClickPending_) maskClickRelease(); // Ctrl+click: blur / sharpen the mask
-    else if (drag_ == Drag::Stroke && asyncStroke_) {
+    else if (drag_ == Drag::Stroke && screenFirst_ != ScreenFirst::Off && interactiveStrokes_ && (screenFirstRelease(), screenFirst_ == ScreenFirst::Laying)) {
+        asyncStroke_ = strokeFinishing_ = true; // (the solver thread writes it onto the mesh, as a predictive stroke's end work: pumpStroke)
+        strokeEndWorkMs_ = 0.0;
+        strokeFinalizeCount_ = 0;
+    } else if (drag_ == Drag::Stroke && asyncStroke_) {
         // Predictive strokes: letting go doesn't wait for the dabs still to place; the solver carries on and
         // pumpStroke ends the stroke once they are on screen (anything that needs the document first ends it).
         strokeFinishing_ = true;

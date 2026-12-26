@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/ScreenSculpt.h"
 
+#include "core/AtomicRef.h"
 #include "core/Sculpt.h"
 #include "core/ThreadPool.h"
 
 #include <algorithm>
-#include <atomic>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -36,6 +36,7 @@ float ease(float v, float a, float b) {
 
 constexpr int kCell = 8;          // the edges' cells, pixels
 constexpr float kAtEdge = 4.0f;   // pixels a stroke may move the edge itself
+constexpr float kNothing = 1.0e30f;
 constexpr float kFollow = 1.6f;   // what isn't shown follows its neighbours: this many pixels along the surface, one less
 constexpr uint32_t kNone = 0xffffffffu;
 
@@ -150,10 +151,9 @@ float ScreenSculpt::Laid::add(float dx, float dy, float z) const {
     const float f = focal == 0.0f ? t * t * (3.0f - 2.0f * t) : brushFalloff(1.0f - t, 1.0f, focal);
     float d;
     if (clay) {
-        const float gap = sign * (base + sx * dx + sy * dy - z);
+        const float gap = std::min(sign * (base + sx * dx + sy * dy - z), deepest);
         if (gap <= 0.0f) return 0.0f;
-        const float part = std::min(f * pull, 1.0f);
-        d = sign * gap * (share < 1.0f ? 1.0f - std::pow(1.0f - part, share) : part);
+        d = sign * gap * std::min(f * pull, 1.0f);
     } else {
         d = push * f;
     }
@@ -242,20 +242,23 @@ bool ScreenSculpt::dab(const Dab& asked) {
     l.clay = d.clay, l.x = d.x, l.y = d.y, l.r = r, l.at = at, l.invR = 1.0f / r, l.focal = d.focal;
     l.sheet = sheetUnder(d.x, d.y, r, at);
     // The mean surface under the brush: how far it leans from the line of sight, and for Clay its height.
-    const float reach = r * 0.5f, inv = 1.0f / (reach * reach);
+    // (Clay weighs all of it by the brush's falloff, as on the mesh; Standard needs only the direction.)
+    const float reach = d.clay ? r : r * 0.5f, inv = 1.0f / (reach * reach);
     const int step = std::max(1, int(reach / 12.0f)), count = int(reach / float(step)), cx = int(d.x), cy = int(d.y);
     const auto get = [&](int x, int y) { return z_[size_t(std::clamp(y, 0, h - 1)) * size_t(w) + size_t(std::clamp(x, 0, w - 1))]; };
-    float sum = 0.0f, sz = 0.0f, gx = 0.0f, gy = 0.0f;
+    float sum = 0.0f, sz = 0.0f, gx = 0.0f, gy = 0.0f, mx = 0.0f, my = 0.0f;
     for (int j = -count; j <= count; ++j)
         for (int i = -count; i <= count; ++i) {
             const int px = cx + i * step, py = cy + j * step;
             if (px < 0 || py < 0 || px >= w || py >= h) continue;
-            const float dx = float(i * step), dy = float(j * step), c = get(px, py);
-            float weight = 1.0f - (dx * dx + dy * dy + (c - at) * (c - at)) * inv;
+            const float dx = float(px) + 0.5f - d.x, dy = float(py) + 0.5f - d.y, c = get(px, py); // (from the pen's exact place, not its pixel's)
+            const float far = (dx * dx + dy * dy + (c - at) * (c - at)) * inv;
+            float weight = d.clay ? (far < 1.0f ? brushFalloff(std::sqrt(far), 1.0f, d.focal) : 0.0f) : 1.0f - far;
             if (!(weight > 0.0f)) continue;
             if (l.sheet) weight *= l.sheet->share(dx, dy, c);
             const float jump = 4.0f * float(step);
             sum += weight, sz += weight * c;
+            mx += weight * dx, my += weight * dy;
             gx += weight * slope(get(px - step, py), c, get(px + step, py), jump) / float(step);
             gy += weight * slope(get(px, py - step), c, get(px, py + step), jump) / float(step);
         }
@@ -265,11 +268,14 @@ bool ScreenSculpt::dab(const Dab& asked) {
     const float strength = std::clamp(d.strength, 0.0f, 1.0f);
     l.sign = d.invert ? -1.0f : 1.0f;
     l.push = l.sign * strength * r * 0.06f / facing * d.share; // (as the Standard brush: PlaneKernel::offsetWith)
-    const float standoff = r * 0.05f * strength / facing * d.share, z0 = sz / sum; // (and Clay: clayPlaneAt)
-    const float up = std::max(standoff, l.sign * (at - z0));
+    // Clay (clayPlaneAt): a plane a little above the mean, never below the surface under the pen; the higher that is, the less
+    // the dab pulls, so that it lifts its middle on a round form by what it does on a flat one.
+    if (d.clay) l.at += l.sx * (d.x - std::floor(d.x) - 0.5f) + l.sy * (d.y - std::floor(d.y) - 0.5f); // (the pen is beside its pixel's middle: a ring per dab on a steep side)
+    const float standoff = r * 0.05f * strength / facing, z0 = (sz - l.sx * mx - l.sy * my) / sum;
+    const float up = std::max(standoff, l.sign * (l.at - z0));
     l.base = z0 + l.sign * up;
-    l.share = d.share;
-    l.pull = clayPull(strength) * (up > 1e-6f ? standoff / up : 1.0f);
+    l.deepest = 0.35f * r;
+    l.pull = clayPull(strength) * (up > 1e-6f ? standoff / up : 1.0f) * d.share;
 
     // (No stroke moves anything by more than its radius.)
     l.held = !edges_.most.empty() && edges_.at(d.x, d.y) <= r + r * 1.1f + 2.0f * float(kCell);
@@ -313,13 +319,48 @@ void ScreenSculpt::lay(const Mesh& mesh, std::vector<uint32_t>& points, std::vec
     if (painted_.empty()) return;
     const auto t0 = std::chrono::steady_clock::now();
     const int w = v_.width, h = v_.height;
-    const float x0 = float(painted_.x0), y0 = float(painted_.y0), x1 = float(painted_.x1), y1 = float(painted_.y1);
     const glm::mat4 vp = v_.proj * v_.view;
     const glm::mat4 back = glm::inverse(v_.view);
     const glm::vec3 eye(back[3]);
     // (ortho: one pixel of depth toward the viewer, in the mesh's own units)
     const glm::vec3 toward = glm::vec3(back[2]) / f_;
     const float hw = 0.5f * float(w), hh = 0.5f * float(h);
+    // Where a point can move at all: a hidden one takes at most the longest way, less a pixel in kFollow along the surface, so it lies
+    // within `reach` of something that moved, in depth too. Per cell of the picture: the deepest that is (as the distance to the
+    // eye: a point farther than it stays where it is). It leaves out the far side of the model.
+    float longest = 0.0f;
+    constexpr int kCell = 8;
+    const int cw = (w + kCell - 1) / kCell, ch = (h + kCell - 1) / kCell;
+    std::vector<float> deep(size_t(cw) * size_t(ch), kNothing);
+    for (int y = painted_.y0; y < painted_.y1; ++y)
+        for (int x = painted_.x0; x < painted_.x1; ++x) {
+            const size_t at = size_t(y) * size_t(w) + size_t(x);
+            if (moved_[at] == 0.0f) continue;
+            longest = std::max(longest, std::abs(moved_[at]));
+            float& d = deep[size_t(y / kCell) * size_t(cw) + size_t(x / kCell)];
+            d = std::min(d, z0_[at]);
+        }
+    if (longest == 0.0f) return;
+    const float reach = (longest * kFollow + 4.0f) * 1.1f;
+    {
+        const int cells = int(std::ceil(reach / float(kCell))) + 1;
+        std::vector<float> across(deep.size());
+        const auto least = [&](const std::vector<float>& from, std::vector<float>& to, int n, int step, int lines, int next) {
+            for (int l = 0; l < lines; ++l)
+                for (int i = 0; i < n; ++i) {
+                    float m = kNothing;
+                    for (int k = std::max(i - cells, 0); k <= std::min(i + cells, n - 1); ++k) m = std::min(m, from[size_t(l) * size_t(next) + size_t(k) * size_t(step)]);
+                    to[size_t(l) * size_t(next) + size_t(i) * size_t(step)] = m;
+                }
+        };
+        least(deep, across, cw, 1, ch, cw);
+        least(across, deep, ch, cw, cw, 1);
+        for (float& d : deep) {
+            if (d == kNothing) d = -kNothing;
+            else d = ortho_ ? d0_ - (d - reach) / f_ : d0_ * std::exp(-(d - reach) / f_);
+        }
+    }
+    const glm::vec4 away(-v_.view[0][2], -v_.view[1][2], -v_.view[2][2], -v_.view[3][2]);
     constexpr size_t kPart = 1 << 14;
     constexpr float kUnknown = std::numeric_limits<float>::quiet_NaN();
     std::vector<std::vector<Node>> parts((positions.size() + kPart - 1) / kPart);
@@ -330,7 +371,8 @@ void ScreenSculpt::lay(const Mesh& mesh, std::vector<uint32_t>& points, std::vec
             const glm::vec4 c = vp * glm::vec4(p, 1.0f);
             if (!(c.w > 0.0f)) continue;
             const float x = (c.x / c.w + 1.0f) * hw, y = (c.y / c.w + 1.0f) * hh;
-            if (!(x >= x0 && y >= y0 && x <= x1 && y <= y1 && x >= 0.0f && y >= 0.0f && x < float(w) && y < float(h))) continue;
+            if (!(x >= 0.0f && y >= 0.0f && x < float(w) && y < float(h))) continue;
+            if (glm::dot(away, glm::vec4(p, 1.0f)) > deep[size_t(int(y) / kCell) * size_t(cw) + size_t(int(x) / kCell)]) continue;
             // Shown: no deeper than what the nine pixels around it show, which must be one sheet.
             float lo = 1e30f, hi = -1e30f;
             for (int py = std::max(int(y) - 1, 0); py <= std::min(int(y) + 1, h - 1); ++py)
@@ -343,17 +385,18 @@ void ScreenSculpt::lay(const Mesh& mesh, std::vector<uint32_t>& points, std::vec
                 out.push_back({uint32_t(i), kUnknown});
                 continue;
             }
-            // What the four pixels around it moved: all of this one sheet.
-            const float u = std::clamp(x - 0.5f, 0.0f, float(w - 1)), v = std::clamp(y - 0.5f, 0.0f, float(h - 1));
-            const int px = std::min(int(u), std::max(w - 2, 0)), py = std::min(int(v), std::max(h - 2, 0));
-            const float share[4] = {(1.0f - (u - float(px))) * (1.0f - (v - float(py))), (u - float(px)) * (1.0f - (v - float(py))),
-                                    (1.0f - (u - float(px))) * (v - float(py)), (u - float(px)) * (v - float(py))};
+            // What the pixels around it moved, those at its own depth above all: beside a low fold the next pixel can be the other layer.
             float sum = 0.0f, all = 0.0f;
-            for (int k = 0; k < 4; ++k) {
-                const size_t at = size_t(std::min(py + (k >> 1), h - 1)) * size_t(w) + size_t(std::min(px + (k & 1), w - 1));
-                if (z0_[at] > kBackground) sum += share[k] * moved_[at], all += share[k];
-            }
-            out.push_back({uint32_t(i), all > 0.0f ? sum / all : 0.0f});
+            for (int py = std::max(int(y) - 1, 0); py <= std::min(int(y) + 1, h - 1); ++py)
+                for (int px = std::max(int(x) - 1, 0); px <= std::min(int(x) + 1, w - 1); ++px) {
+                    const size_t at = size_t(py) * size_t(w) + size_t(px);
+                    if (z0_[at] <= kBackground) continue;
+                    const float dx = 1.0f - std::abs(float(px) + 0.5f - x) / 1.5f, dy = 1.0f - std::abs(float(py) + 0.5f - y) / 1.5f;
+                    if (!(dx > 0.0f && dy > 0.0f)) continue;
+                    const float d = (z - z0_[at]) * 0.5f, near = dx * dy / (1.0f + d * d * d * d);
+                    sum += near * moved_[at], all += near;
+                }
+            if (sum != 0.0f) out.push_back({uint32_t(i), sum / all}); // (one that stays needs no place: see follow)
         }
     }, kPart);
     std::vector<Node> nodes;
@@ -423,7 +466,7 @@ void ScreenSculpt::follow(const Mesh& mesh, std::vector<Node>& nodes) {
             Start s{uint32_t(k), {-inf, 0.0f, 0.0f}, {inf, 0.0f, 0.0f}};
             beside(nodes[k].point, [&](uint32_t j) {
                 const uint32_t q = slot_[j];
-                const float way = q == kNone ? 0.0f : nodes[q].way * sign; // (one outside the box is shown, and stays)
+                const float way = q == kNone ? 0.0f : nodes[q].way * sign; // (one without a place stays: shown and not moved, or out of reach)
                 if (std::isnan(way)) return;
                 const float len = length(nodes[k].point, j);
                 if (way - len / kFollow > s.low.v) s.low = {way - len / kFollow, way, len};
@@ -439,14 +482,14 @@ void ScreenSculpt::follow(const Mesh& mesh, std::vector<Node>& nodes) {
     const auto bound = [](uint64_t w) { return std::bit_cast<float>(uint32_t(w >> 32)); };
     const auto wayOf = [](uint64_t w) { return std::bit_cast<float>(uint32_t(w)); };
     const auto better = [](uint64_t& at, uint64_t w) {
-        std::atomic_ref<uint64_t> a(at);
+        AtomicRef<uint64_t> a(at);
         uint64_t old = a.load(std::memory_order_relaxed);
         while (old < w)
             if (a.compare_exchange_weak(old, w, std::memory_order_relaxed)) return true;
         return false;
     };
     // Outwards from the best bounds, a band of kBand pixels at a time, each until nothing in it changes.
-    constexpr float kBand = 2.0f, kTop = 65536.0f; // (`high` is kept as kTop less the bound: the best is again the largest)
+    constexpr float kBand = 8.0f, kTop = 65536.0f; // (`high` is kept as kTop less the bound: the best is again the largest)
     size_t settled = 0;
     const auto spread = [&](std::vector<uint32_t> line, std::vector<uint64_t>& of, auto&& allowed) {
         std::vector<uint32_t> now, later;
@@ -465,7 +508,7 @@ void ScreenSculpt::follow(const Mesh& mesh, std::vector<Node>& nodes) {
                     std::vector<uint32_t>& found = out[b / kBlock];
                     for (size_t i = b; i < e; ++i) {
                         const uint32_t k = now[i];
-                        const uint64_t at = std::atomic_ref<uint64_t>(of[k]).load(std::memory_order_relaxed);
+                        const uint64_t at = AtomicRef<uint64_t>(of[k]).load(std::memory_order_relaxed);
                         beside(nodes[k].point, [&](uint32_t j) {
                             const uint32_t q = slot_[j];
                             if (q == kNone || !std::isnan(nodes[q].way)) return;
