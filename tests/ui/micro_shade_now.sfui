@@ -3,9 +3,11 @@
 # budget, so Undo, Redo and Move showed stale patches for frames. Their shading must be whole on the next frame: the view
 # right after each must match the same mesh sent up whole (view_stale, mean pixel difference 0-255). A Clay stroke's own
 # catch-up may lag a few frames; it must be whole once idle. micro_focus_shade_now.sfui is the same on a streamed level.
-# cold: SF_FOCUS_DETAIL is set here, and a warm server doesn't keep it between scripts.
+# cold: SF_FOCUS_DETAIL and SF_SHADE_LIVE are set here, and a warm server doesn't keep them between scripts.
 run ui_look look=classic layout=classic
 env SF_FOCUS_DETAIL 0
+# (shaded whole however slow the computer: more than a frame holds is drawn live instead, micro_shade_live.sfui)
+env SF_SHADE_LIVE 0
 run new_sphere subdivisions=6
 run micro_divide level=4
 wait_idle 120

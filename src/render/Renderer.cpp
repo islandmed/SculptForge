@@ -385,6 +385,7 @@ float gMask;
 float gWire = 0.0;
 #ifdef FOCUS
 // A streamed level (Focus Detail, render/MicroFocus.h; its own program, so levels in memory run the plain shader)
+flat in int vStale; // 1: that shading waits to be made again (its mask holds)
 flat in int vPage; // the page with the full shading grid (-1: uShade holds the coarse one)
 uniform samplerBuffer uPoolShade;
 uniform int uCN, uCSamples;
@@ -434,6 +435,193 @@ vec3 octNormal(vec2 v) {
     n.y += n.y >= 0.0 ? -t : t;
     return normalize(n);
 }
+)" // (split here: check_literals.py)
+R"(// A cluster whose shading waits (MicroRenderer::deferShading, a big undo): the normal and the curvature are worked out here from the
+// base and the heights as they are now, as MicroShader does, so nothing shows when the stored shading takes over.
+uniform int uLive, uChunkSlot;
+uniform float uStep;
+uniform isamplerBuffer uDisp;
+#ifdef WIDE
+uniform usampler2D uTris;
+uniform sampler2D uBase;
+#ifdef FOCUS
+uniform usampler2D uPages;
+int livePage(int i) { return int(texelFetch(uPages, ivec2(i & 4095, i >> 12), 0).r & 0x3FFFFFFFu) - 1; }
+#endif
+uniform usampler2D uCorner; // per base vertex: microCornerShade (core/Micro.h)
+uint liveCorner(int i) { return texelFetch(uCorner, ivec2(i & 4095, i >> 12), 0).r; }
+uvec4 liveTri(int i) { return texelFetch(uTris, ivec2(i & 4095, i >> 12), 0); }
+vec3 liveBase(int i) { return texelFetch(uBase, ivec2(i & 4095, i >> 12), 0).xyz; }
+#else
+uniform usamplerBuffer uTris;
+uniform samplerBuffer uBase;
+#ifdef FOCUS
+uniform usamplerBuffer uPages;
+int livePage(int i) { return int(texelFetch(uPages, i).r & 0x3FFFFFFFu) - 1; }
+#endif
+uniform usamplerBuffer uCorner;
+uint liveCorner(int i) { return texelFetch(uCorner, i).r; }
+uvec4 liveTri(int i) { return texelFetch(uTris, i); }
+vec3 liveBase(int i) { return texelFetch(uBase, i).xyz; }
+#endif
+// The heights of a triangle of another chunk come from uGhost (MicroRenderer::sendGhosts): uGhosts slots in order, then their grids.
+uniform int uChunkSlots, uGhosts;
+uniform isamplerBuffer uGhost;
+int gLN; // the grid's segments: uN, or on a streamed level the coarse grid's for a tile without a page
+#ifdef FOCUS
+uniform isamplerBuffer uPool;
+uniform int uRecord, uCShift;
+#define LIVE_GRID uRecord
+#define LIVE_GHOST uCSamples
+#else
+#define LIVE_GRID uSamples
+#define LIVE_GHOST uSamples
+#endif
+struct LiveTri {
+    ivec3 v;
+    vec3 p0, p1, p2, n0, n1, n2;
+    int at;      // where its grid starts, in uDisp or uGhost
+    bool ghost;
+#ifdef FOCUS
+    bool page;   // ... or its full grid, in uPool
+#endif
+};
+bool liveLoad(int slot, out LiveTri t) {
+    uvec4 c = liveTri(slot * 2);
+    t.v = ivec3(c.xyz);
+    t.p0 = liveBase(t.v.x * 2); t.p1 = liveBase(t.v.y * 2); t.p2 = liveBase(t.v.z * 2);
+    t.n0 = liveBase(t.v.x * 2 + 1); t.n1 = liveBase(t.v.y * 2 + 1); t.n2 = liveBase(t.v.z * 2 + 1);
+    int local = slot - uChunkSlot;
+    t.ghost = local < 0 || local >= uChunkSlots;
+#ifdef FOCUS
+    int pg = gLN == uN ? livePage(slot) : -1;
+    t.page = pg >= 0;
+    if (t.page) {
+        t.ghost = false;
+        t.at = pg * uSamples;
+        return true;
+    }
+#endif
+    t.at = local * LIVE_GRID;
+    if (!t.ghost) return true;
+    int lo = 0, hi = uGhosts;
+    for (int k = 0; k < 28 && lo < hi; ++k) {
+        int mid = (lo + hi) >> 1;
+        if (texelFetch(uGhost, mid).r < slot) lo = mid + 1;
+        else hi = mid;
+    }
+    if (lo >= uGhosts || texelFetch(uGhost, lo).r != slot) return false;
+    t.at = uGhosts + lo * LIVE_GHOST;
+    return true;
+}
+int liveAt(LiveTri t, int k) { return t.ghost ? texelFetch(uGhost, t.at + k).r : texelFetch(uDisp, t.at + k).r; }
+float liveH(LiveTri t, ivec2 g) {
+    int k = g.y * (gLN + 1) - (g.y * (g.y - 1)) / 2 + g.x;
+#ifdef FOCUS
+    if (t.page) return float(texelFetch(uPool, t.at + k).r);
+    if (gLN != uCN) { // (a tile without a page beside one with: as the vertex stage draws it, coarseAt)
+        int e = g.y == 0 ? 0 : g.x + g.y == uN ? 1 : g.x == 0 ? 2 : -1, m = e == 0 ? g.x : e == 1 ? g.y : uN - g.y;
+        if (!t.ghost && e >= 0 && m > 0 && m < uN) return float(liveAt(t, uCSamples + e * (uN - 1) + m - 1));
+        int s = 1 << uCShift, ci = g.x >> uCShift, cj = g.y >> uCShift, fi = g.x & (s - 1), fj = g.y & (s - 1);
+        int r0 = cj * (uCN + 1) - (cj * (cj - 1)) / 2 + ci, r1 = r0 + uCN + 1 - cj; // (the rows cj and cj + 1)
+        int sum = 0;
+        if (fi + fj <= s) {
+            sum = (s - fi - fj) * liveAt(t, r0);
+            if (fi > 0) sum += fi * liveAt(t, r0 + 1);
+            if (fj > 0) sum += fj * liveAt(t, r1);
+        } else {
+            sum = (fi + fj - s) * liveAt(t, r1 + 1) + (s - fi) * liveAt(t, r1) + (s - fj) * liveAt(t, r0 + 1);
+        }
+        return float(sum) / float(s);
+    }
+#endif
+    return float(liveAt(t, k));
+}
+vec3 livePos(LiveTri t, ivec2 g, float h) { // (microSurf of the vertex stage)
+    vec3 w = vec3(float(gLN - g.x - g.y), float(g.x), float(g.y)) / float(gLN);
+    vec3 f = t.p0 * w.x + t.p1 * w.y + t.p2 * w.z;
+    vec3 nn = t.n0 * w.x + t.n1 * w.y + t.n2 * w.z;
+    vec3 pull = t.n0 * (w.x * dot(f - t.p0, t.n0)) + t.n1 * (w.y * dot(f - t.p1, t.n1)) + t.n2 * (w.z * dot(f - t.p2, t.n2));
+    float len = length(nn);
+    return f - pull * 0.75 + (len > 1e-20 ? nn / len : vec3(0.0, 0.0, 1.0)) * (h * uStep);
+}
+// The fine triangles of `t` around its grid point g: the sum of their normals (area weighted), the heights beside g and how many.
+// A fine triangle's sides are Si + N a and Sj + N b (Si, Sj: a step along i and j on the base's surface, N its normal, a and b the
+// heights' steps), so their cross products sum to count * Si x Sj + sum(a) * N x Sj + sum(b) * Si x N: heights and one frame.
+void liveFan(LiveTri t, ivec2 g, float h, inout vec3 ns, inout vec2 dc) {
+    bool e = g.x + g.y < gLN, w = g.x > 0, s = g.y > 0; // (is there a grid point to the east and north, west, south)
+    float E = e ? liveH(t, g + ivec2(1, 0)) : 0.0, N = e ? liveH(t, g + ivec2(0, 1)) : 0.0;
+    float W = w ? liveH(t, g + ivec2(-1, 0)) : 0.0, NW = w ? liveH(t, g + ivec2(-1, 1)) : 0.0;
+    float S = s ? liveH(t, g + ivec2(0, -1)) : 0.0, SE = s ? liveH(t, g + ivec2(1, -1)) : 0.0;
+    vec3 k = vec3(0.0); // count, sum a, sum b
+    if (e) k += vec3(1.0, E - h, N - h);
+    if (e && w) k += vec3(1.0, N - NW, N - h);
+    if (w) k += vec3(1.0, h - W, NW - W);
+    if (w && s) k += vec3(1.0, h - W, h - S);
+    if (s) k += vec3(1.0, SE - S, h - S);
+    if (s && e) k += vec3(1.0, E - h, E - SE);
+    dc += vec2(E + N + W + NW + S + SE, 2.0 * (float(e) + float(w) + float(s)));
+    vec3 p = livePos(t, g, h), si = livePos(t, g + ivec2(1, 0), h) - p, sj = livePos(t, g + ivec2(0, 1), h) - p;
+    vec3 c = cross(si, sj), n = normalize(c);
+    ns += c * k.x + cross(n, sj) * (k.y * uStep) + cross(si, n) * (k.z * uStep);
+}
+ivec2 liveEdge(int e, int k) { return e == 0 ? ivec2(k, 0) : e == 1 ? ivec2(gLN - k, k) : ivec2(0, gLN - k); }
+// A grid point as MicroShader sums it: this triangle's part and the one's across the edge; a corner comes from the base vertex's own
+// value (walking around it here took three quarters of the time). Its unit normal, and the curvature's signed square root.
+vec4 livePoint(LiveTri own, uvec4 across, ivec2 g, float edge) {
+    int corner = g == ivec2(0) ? 0 : g.x == gLN ? 1 : g.y == gLN ? 2 : -1;
+    if (corner >= 0) {
+        #ifdef FOCUS
+        uint v = liveCorner(own.v[corner] * 2 + (gLN == uN ? 1 : 0));
+#else
+        uint v = liveCorner(own.v[corner]);
+#endif
+        float s = (float(v >> 16u) - 32768.0) / 127.0;
+        float c = clamp(s * abs(s) * uStep / edge, -1.0, 1.0);
+        return vec4(octNormal(vec2(float(v & 255u), float((v >> 8u) & 255u)) / 255.0), sign(c) * sqrt(abs(c)));
+    }
+    vec3 ns = vec3(0.0);
+    vec2 dc = vec2(0.0);
+    float h = liveH(own, g); // (the same point in both triangles that hold it)
+    liveFan(own, g, h, ns, dc);
+    int e = g.y == 0 ? 0 : g.x + g.y == gLN ? 1 : g.x == 0 ? 2 : -1;
+    LiveTri t;
+    if (e >= 0 && across[e] != 0xFFFFFFFFu && liveLoad(int(across[e] >> 2u), t)) {
+        int f = int(across[e] & 3u), k = e == 0 ? g.x : e == 1 ? g.y : gLN - g.y;
+        liveFan(t, liveEdge(f, t.v[f] != own.v[e] ? gLN - k : k), h, ns, dc);
+    }
+    float len = length(ns);
+    float curv = dc.y > 0.0 ? clamp((dc.x / dc.y - h) * uStep / edge, -1.0, 1.0) : 0.0;
+    return vec4(len > 0.0 ? ns / len : vec3(0.0, 0.0, 1.0), sign(curv) * sqrt(abs(curv)));
+}
+// (cell corners a, b, c with weights w) -> normal, curvature
+vec4 liveShade(ivec2 a, ivec2 b, ivec2 c, vec3 w) {
+    LiveTri t;
+    liveLoad(vSlot + uChunkSlot, t);
+    uvec4 across = liveTri((vSlot + uChunkSlot) * 2 + 1);
+    float edge = max((distance(t.p0, t.p1) + distance(t.p1, t.p2) + distance(t.p2, t.p0)) / (3.0 * float(gLN)), 1e-20);
+    vec4 r = vec4(0.0);
+    if (w.x > 0.004) r += livePoint(t, across, a, edge) * w.x; // (less than the picture's own steps)
+    if (w.y > 0.004) r += livePoint(t, across, b, edge) * w.y;
+    if (w.z > 0.004) r += livePoint(t, across, c, edge) * w.z;
+    return r;
+}
+#ifdef FOCUS
+// A streamed level: on the full grid where the tile has its page (even one whose shading isn't in yet), else on the coarse one.
+vec4 liveFocus() {
+    gLN = livePage(vSlot + uChunkSlot) >= 0 ? uN : uCN;
+    vec2 p = clamp(vIJ * (float(gLN) / float(uN)), vec2(0.0), vec2(float(gLN)));
+    ivec2 c = min(ivec2(p), ivec2(gLN - 1));
+    if (c.x + c.y > gLN - 1) {
+        if (p.x >= p.y) c.x = gLN - 1 - c.y;
+        else c.y = gLN - 1 - c.x;
+    }
+    vec2 f = p - vec2(c);
+    if (f.x + f.y <= 1.0 || c.x + c.y + 2 > gLN)
+        return liveShade(c, c + ivec2(1, 0), c + ivec2(0, 1), clamp(vec3(1.0 - f.x - f.y, f.x, f.y), 0.0, 1.0));
+    return liveShade(c + ivec2(1, 0), c + ivec2(1, 1), c + ivec2(0, 1), clamp(vec3(1.0 - f.y, f.x + f.y - 1.0, 1.0 - f.x), 0.0, 1.0));
+}
+#endif
 void microFetch() {
 #ifdef FOCUS
     // (a tile without its full shading interpolates the coarse grid's, gn segments)
@@ -453,12 +641,15 @@ void microFetch() {
     float a = fi - float(i0), b = fj - float(j0);
     vec4 s0, s1, s2;
     vec3 w;
+    ivec2 g0, g1, g2 = ivec2(i0, j0 + 1);
     if (a + b <= 1.0 || i0 + j0 + 2 > gn) {
+        g0 = ivec2(i0, j0); g1 = ivec2(i0 + 1, j0);
         s0 = shadeAt(i0, j0); s1 = shadeAt(i0 + 1, j0); s2 = shadeAt(i0, j0 + 1);
         w = vec3(1.0 - a - b, a, b);
     } else {
         s0 = shadeAt(i0 + 1, j0); s1 = shadeAt(i0 + 1, j0 + 1); s2 = shadeAt(i0, j0 + 1);
         w = vec3(1.0 - b, a + b - 1.0, 1.0 - a);
+        g0 = ivec2(i0 + 1, j0); g1 = ivec2(i0 + 1, j0 + 1);
     }
     w = clamp(w, 0.0, 1.0);
     vec3 n = octNormal(s0.xy) * w.x + octNormal(s1.xy) * w.y + octNormal(s2.xy) * w.z;
@@ -467,7 +658,24 @@ void microFetch() {
 #endif
     vec3 c3 = (vec3(s0.z, s1.z, s2.z) * 255.0 - 128.0) / 127.0;
     float c = dot(c3, w);
-    gNC = vec4(mat3(uView) * normalize(uNormalFix * normalize(n)), c * abs(c));
+    c *= abs(c);
+#ifdef FOCUS
+    // (a tile whose own full shading is current keeps it; its neighbours wait)
+    if (uLive == 1 && (vPage < 0 || vStale == 1)) {
+        vec4 live = liveFocus();
+        n = live.xyz, c = live.w * abs(live.w);
+    }
+#else
+    if (uLive == 1) {
+        gLN = uN;
+        vec4 live = liveShade(g0, g1, g2, w);
+        n = live.xyz, c = live.w * abs(live.w);
+#ifdef TILES
+        if (vTilePage >= 0) n = normalize(n) - tileGradient();
+#endif
+    }
+#endif
+    gNC = vec4(mat3(uView) * normalize(uNormalFix * normalize(n)), c);
     gMask = dot(vec3(s0.w, s1.w, s2.w), w);
     if (uMicroWire == 1) {
         // The base triangle's barycentric weights, in pixels from each edge: about a pixel wide line on its edges.
@@ -1820,6 +2028,38 @@ void Renderer::freeSlot(MeshSlot& s) {
         gl::DeleteVertexArrays(1, &s.patchLineVao);
     }
     s = MeshSlot();
+}
+
+LiveWait Renderer::microLiveWait() const {
+    LiveWait longest;
+    for (const MeshSlot& s : slots_)
+        if (s.micro && s.micro->liveWait().frames > longest.frames) longest = s.micro->liveWait();
+    return longest;
+}
+
+size_t Renderer::microLiveClusters() const {
+    size_t total = 0;
+    for (const MeshSlot& s : slots_)
+        if (s.micro) total += s.micro->liveClusters();
+    return total;
+}
+
+std::vector<uint32_t> Renderer::readMicroShading() const {
+    for (const MeshSlot& s : slots_)
+        if (s.micro) return s.micro->readShading();
+    return {};
+}
+
+size_t Renderer::microPagesShaded() const {
+    for (const MeshSlot& m : slots_)
+        if (m.micro && m.micro->focus()) return m.micro->focus()->pagesShaded();
+    return 0;
+}
+
+size_t Renderer::microFocusShadingOff(const Mesh& mesh) {
+    for (MeshSlot& s : slots_)
+        if (s.micro) return s.micro->focusShadingOff(mesh);
+    return 0;
 }
 
 size_t Renderer::microPendingShading() const {
