@@ -260,24 +260,31 @@ Stroked onPicture(Mesh& m, const Mesh& was, const Look& look, const std::vector<
     return out;
 }
 
-void onMesh(Mesh& m, const Look& look, const Path& path, float radius, float strength, int strokes) {
+// `shift`: the dabs lie this much of a step farther on, the same stroke to anyone's eye. Returns how many dabs moved the base (a stroke whose
+// first dab is under Sculptor::kMicroBaseSpan base edges writes heights instead), and how many there were.
+glm::ivec2 onMesh(Mesh& m, const Look& look, const Path& path, float radius, float strength, int strokes, float shift = 0.0f) {
     BVH bvh;
     bvh.build(m);
     Sculptor sc;
     const float spacing = radius * 0.15f, length = glm::distance(path.from, path.to);
+    glm::ivec2 dabs(0);
     for (int k = 0; k < strokes; ++k) {
         CHECK(sc.beginStroke(m, "Sculpt"));
-        for (float at = 0.0f; at <= length; at += spacing) {
+        int base = -1;
+        for (float at = shift * spacing; at <= length; at += spacing) {
             const glm::vec2 p = glm::mix(path.from, path.to, (k % 2 ? length - at : at) / length);
             RayHit hit;
             if (!pickNearCursor(p.x, p.y, radius, [&](float x, float y, RayHit& h) { return microRaycast(m, bvh, look.eye, look.ray(x, y), h); }, hit)) continue;
             DabParams d;
             d.center = hit.position, d.viewDir = look.forward, d.eye = look.eye, d.hasEye = true, d.pickDir = hit.position - look.eye;
             d.radius = radius * glm::dot(hit.position - look.eye, look.forward) / look.f, d.strength = strength;
+            if (base < 0) base = m.micro && d.radius >= Sculptor::kMicroBaseSpan * m.micro->baseEdge; // (as the brush does: the first dab decides for its stroke)
+            dabs += glm::ivec2(base, 1);
             sc.dab(m, bvh, BrushType::Standard, d, Symmetry{false, false, false});
         }
         sc.endStroke();
     }
+    return dabs;
 }
 
 // The mean way toward the eye, in pixels, of what lies under the middle of the path (`flat`: the base both are measured on).
@@ -513,6 +520,46 @@ int one(const Scene& s, float edges, float strength, int strokes, const char* fo
     return miss.empty() ? 0 : 1;
 }
 
+// Must the picture turn the detail? One stroke's lift on the heights, the same with the detail on the normals it had before, and on the plain base.
+void turning(const Scene& s, float edges, float strength) {
+    const float r = edges * s.edge;
+    Lift plain;
+    {
+        Mesh flat = s.plain;
+        const Stroked F = onPicture(flat, s.plain, s.look, s.depth[0], s.path, r, strength, 1);
+        plain = lift(s.look, s.depth[0], F, depthOf(flat, s.look));
+    }
+    Mesh b = s.rough;
+    const Stroked B = onPicture(b, s.rough, s.look, s.depth[1], s.path, r, strength, 1);
+    std::vector<uint32_t> face;
+    std::vector<float> after = depthOf(b, s.look, nullptr, &face);
+    const Lift turned = lift(s.look, s.depth[1], B, after, &s.rough, &s.face, &face);
+    after = depthOf(b, s.look, &s.rough, &face);
+    const Lift still = lift(s.look, s.depth[1], B, after, &s.rough, &s.face, &face);
+    std::printf("  %-8s r %3.0f edges I %2.0f x1 | plain base: p99 %.2f max %.1f | with heights: p99 %.2f max %.1f (%zu of %zu, other %zu) | detail not turned: p99 %.2f max %.1f (%zu, other %zu)\n", s.name.c_str(), double(edges),
+                double(strength * 100.0f), plain.p99, plain.most, turned.p99, turned.most, turned.far, turned.pixels, turned.other, still.p99, still.most, still.far, still.other);
+    std::fflush(stdout);
+}
+
+// What the brush on the mesh differs by from itself, its dabs shifted within a step, beside what the picture's stroke differs by: with heights and on the plain base.
+void controls(const Scene& s, float edges, float strength, int strokes) {
+    const float r = edges * s.edge;
+    for (const bool rough : {true, false}) {
+        const Mesh& was = rough ? s.rough : s.plain;
+        for (const float shift : {0.0f, 0.2f, 0.4f, 0.6f, 0.8f, -1.0f}) { // (-1: the picture's stroke)
+            Mesh m = was;
+            glm::ivec2 dabs(0);
+            if (shift < 0.0f) onPicture(m, was, s.look, s.depth[rough], s.path, r, strength, strokes);
+            else dabs = onMesh(m, s.look, s.path, r, strength, strokes, shift);
+            const Result c = compare(was, m);
+            std::printf("  %-8s r %3.0f edges I %2.0f x%-2d | %s | %-11s | edge p99 %.3f max %.2f turned %% %.4f high %.2f | %d of %d dabs on the base, %zu fine triangles\n", s.name.c_str(), double(edges), double(strength * 100.0f), strokes,
+                        rough ? "heights" : "plain  ", shift < 0.0f ? "picture" : shift == 0.0f ? "mesh" : ("mesh +" + std::to_string(shift).substr(0, 3)).c_str(), c.p99, c.longest, c.turned * 100,
+                        heightOf(s.plain, was, m, s.look, s.path, r, s.depth[0]), dabs.x, dabs.y, c.triangles);
+            std::fflush(stdout);
+        }
+    }
+}
+
 // A real model: places picked on its picture by what lies under the brush (`round` pixels).
 struct Place {
     float score = 1e30f;
@@ -579,6 +626,16 @@ TEST(screen_sculpt_on_a_micro_level_all_of_them) {
     std::printf("  %d of %d missed\n", missed, all);
 }
 
+// Which way the brush on the mesh takes at 16 base edges, ten strokes on one place.
+TEST(screen_sculpt_on_a_micro_level_at_the_narrowest_big_brush) {
+    const char* folder = std::getenv("SF_SCREEN_MICRO");
+    if (!folder || !*folder) return;
+    for (const Shape shape : {Shape::Skin, Shape::Folds}) {
+        const Scene s = makeScene(shape, 1200, 2, 1024);
+        for (const float edges : {16.0f, 20.0f}) controls(s, edges, 0.5f, 10);
+    }
+}
+
 // A model with real detail (lucy-sculpt450m), at places picked by rule: the whole model in view, and close enough to see its base's points.
 TEST(screen_sculpt_on_a_real_micro_level) {
     const char* folder = std::getenv("SF_SCREEN_MICRO");
@@ -614,6 +671,8 @@ TEST(screen_sculpt_on_a_real_micro_level) {
     whole.set(middle + to * back, middle, up, fov, 1920, 1080, back * 0.05f, back * 4.0f);
     const std::vector<float> seen = depthOf(s.rough, whole);
     int missed = 0, all = 0;
+    const char* only = std::getenv("SF_SCREEN_MICRO_PART"); // turning, controls; else the table
+    const std::string part = only ? only : "";
     for (const Shape shape : {Shape::Skin, Shape::Folds, Shape::Rim}) {
         const Place far = findPlace(shape, whole, seen, 60);
         CHECK(far.score < 1e29f);
@@ -627,6 +686,11 @@ TEST(screen_sculpt_on_a_real_micro_level) {
             for (const glm::vec3& c : cases) {
                 const float half = 1.2f * c.x * s.edge;
                 s.path.from = {float(x) + 0.5f - half, float(y) + 0.5f}, s.path.to = {float(x) + 0.5f + half, float(y) + 0.5f};
+                if (!part.empty()) {
+                    if (part == "turning" && c.z == 1.0f) turning(s, c.x, c.y);
+                    if (part == "controls") controls(s, c.x, c.y, int(c.z));
+                    continue;
+                }
                 missed += one(s, c.x, c.y, int(c.z), folder), ++all;
             }
         };
@@ -635,7 +699,7 @@ TEST(screen_sculpt_on_a_real_micro_level) {
         Look close;
         const float d = edge * whole.f / 2.0f; // (a base edge is 2 pixels wide)
         close.set(on - ray * d, on, up, fov, 1920, 1080, d * 0.05f, d + 2.0f * glm::length(size));
-        run(close, 960, 540, "+", {{16.0f, 0.5f, 1.0f}, {40.0f, 0.5f, 1.0f}, {40.0f, 0.25f, 10.0f}, {120.0f, 0.5f, 1.0f}});
+        run(close, 960, 540, "+", {{16.0f, 0.5f, 1.0f}, {20.0f, 0.5f, 1.0f}, {40.0f, 0.5f, 1.0f}, {40.0f, 0.25f, 10.0f}, {120.0f, 0.5f, 1.0f}});
     }
     std::printf("  %d of %d missed\n", missed, all);
 }
