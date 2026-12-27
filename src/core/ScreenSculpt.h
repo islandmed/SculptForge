@@ -410,6 +410,7 @@ private:
     struct Ground {
         std::vector<glm::vec3> pos, nrm, first, leans; // first: before the stroke (empty: nobody asked yet); leans: how fast the weights grow there
         std::vector<uint32_t> who;                     // their numbers
+        std::vector<glm::vec3> was, wasNrm;            // pos and nrm as the stroke's start found them; empty: no dab has moved any yet
         std::vector<float> weights, notes, edges;
         size_t dense = 0, each = 1, thin = 1; // the first `dense` of them are one of `each`, all in a ball round the brush; the others one of `thin`
         glm::vec3 denseAt{0.0f};
