@@ -492,7 +492,9 @@ TEST(screen_sculpt_the_pen_touches_the_surface_the_dabs_have_left) {
         // OPEN from the 4th on, all but Clay from the points only.
         const bool crease = brush == BrushType::Crease, standard = brush == BrushType::Standard;
         CHECK(holds("from the 4th stroke on, mean where today's is steady, radii", after, held ? 0.01 : 0.003, crease ? (held ? 0.1144 : 0.0766) : standard ? (held ? 0.0152 : 0.0133) : held ? 0.0 : 0.0042));
-        CHECK(holds("from the 4th stroke on, beyond today's own spread", double(later.beyond), 0.0, crease ? 19.0 : 0.0, true));
+        // (Crease: 18 and 19 before the thin sheets' rule asked for a real sheet, 20 and 21 since: in a groove ten strokes deep, where today's own place is unsteady at half
+        // of them. The mean where it is steady came nearer with it.)
+        CHECK(holds("from the 4th stroke on, beyond today's own spread", double(later.beyond), 0.0, crease ? 21.0 : 0.0, true));
         CHECK(later.wrong == 0);
     }
 }
