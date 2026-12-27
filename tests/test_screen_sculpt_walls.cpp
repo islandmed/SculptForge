@@ -231,7 +231,7 @@ Mesh roundBar(float radius) {
     for (uint32_t j = 0; j < round; ++j)
         for (uint32_t i = 0; i + 1 < along; ++i) {
             const uint32_t a = j * along + i, b = (j + 1) % round * along + i;
-            m.triangles.push_back({a, b + 1, a + 1}), m.triangles.push_back({a, b, b + 1});
+            m.triangles.push_back({a, a + 1, b + 1}), m.triangles.push_back({a, b + 1, b}); // (normals outward)
         }
     m.rebuildTopology();
     m.recomputeAllNormals();
