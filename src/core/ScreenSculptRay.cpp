@@ -15,7 +15,7 @@
 namespace sf {
 namespace {
 
-constexpr float kCarried = 0.35f; // a box is carried by its points where its half diagonal is under this much of the smallest dab; else padded
+constexpr uint32_t kBoth = 0x80000000u; // on the stack: the node's two children have been looked at
 constexpr size_t kPage = 256;
 constexpr size_t kBlock = 16; // dabs, in the order laid, under one ball: a point outside it passes them all
 
@@ -32,13 +32,10 @@ struct Corner {
     bool met = false;
 };
 
-// A tree node's box, as the dabs leave what was in it.
-struct Carried {
-    std::array<glm::vec3, 9> at{}; // its corners and middle
-    uint32_t done = 0;
+// A box round a tree node's triangles: where their corners were when it was last taken from them (or the start's), widened by the dabs since.
+struct Around {
     glm::vec3 lo{0.0f}, hi{0.0f};
-    float pad = 0.0f;
-    uint32_t padded = 0; // dabs counted into pad
+    uint32_t done = 0; // dabs it has room for
     bool met = false;
 };
 
@@ -56,10 +53,78 @@ float most(const ScreenSculpt::OnMesh& d) {
     }
 }
 
-bool touches(const ScreenSculpt::OnMesh& d, const glm::vec3& lo, const glm::vec3& hi) {
-    const glm::vec3 off = d.kernel.center - glm::clamp(d.kernel.center, lo, hi);
-    const float r = d.reach();
-    return glm::dot(off, off) < r * r;
+bool meets(const glm::vec3& centre, float radius, const glm::vec3& lo, const glm::vec3& hi) {
+    const glm::vec3 off = centre - glm::clamp(centre, lo, hi);
+    return glm::dot(off, off) < radius * radius;
+}
+
+// The box (lo, hi) widened so that it holds wherever this dab can move a point that is in it: each brush's formula (PlaneKernel::offsetWith) with its
+// falloff and the point's weight anywhere from 0 to 1. A move along the dab's normal widens the box that way only, and a pull onto its plane no farther
+// than to the plane, however many dabs pull.
+void widen(const ScreenSculpt::OnMesh& d, glm::vec3& lo, glm::vec3& hi) {
+    const PlaneKernel& k = d.kernel;
+    const float reach = d.reach();
+    glm::vec3 down(0.0f), up(0.0f);
+    const auto to = [&](const glm::vec3& a, const glm::vec3& b) { down += glm::min(glm::min(a, b), glm::vec3(0.0f)), up += glm::max(glm::max(a, b), glm::vec3(0.0f)); };
+    const glm::vec3 n = k.areaNormal, mid = 0.5f * (lo + hi), half = 0.5f * (hi - lo);
+    const float share = d.share, s = k.s;
+    // the height over a plane through p, anywhere in the box
+    const auto height = [&](const glm::vec3& p, float& least, float& most) {
+        const float at = glm::dot(mid - p, n), by = glm::dot(half, glm::abs(n)), far = reach + glm::length(k.center - p);
+        least = std::clamp(at - by, -far, far), most = std::clamp(at + by, -far, far);
+    };
+    // the way from the box to the dab's middle line, times anything from t0 to t1
+    const auto in = [&](float t0, float t1, const glm::vec3& along) {
+        const glm::vec3 flat = PlaneKernel::flat(k.center - mid, n);
+        glm::vec3 by(0.0f);
+        for (int j = 0; j < 3; ++j) {
+            glm::vec3 axis(0.0f);
+            axis[j] = half[j];
+            glm::vec3 turned = PlaneKernel::flat(axis, n);
+            turned -= along * glm::dot(turned, along);
+            by += glm::abs(turned);
+        }
+        const glm::vec3 middle = flat - along * glm::dot(flat, along);
+        const glm::vec3 a = glm::max(middle - by, glm::vec3(-reach)), b = glm::min(middle + by, glm::vec3(reach));
+        to(glm::min(a * t0, a * t1), glm::max(b * t0, b * t1));
+    };
+    float least = 0.0f, most = 0.0f;
+    switch (d.rule ? BrushType::Move : k.type) {
+    case BrushType::Standard:
+        to(glm::vec3(0.0f), n * (k.sign * s * k.r * 0.06f * share));
+        break;
+    case BrushType::Clay: {
+        float over;
+        height(k.clayPlane(over), least, most);
+        const float u = k.sign > 0.0f ? -std::min(least, 0.0f) : -std::max(most, 0.0f);
+        to(glm::vec3(0.0f), n * (u * clayPull(s) * over * share));
+        break;
+    }
+    case BrushType::Flatten:
+        height(k.areaCenter, least, most);
+        to(-n * (least * s * (k.invert ? -0.5f : 1.0f) * share), -n * (most * s * (k.invert ? -0.5f : 1.0f) * share));
+        break;
+    case BrushType::Trim:
+        height(k.areaCenter - n * (k.sign * k.r * 0.02f * s), least, most);
+        to(glm::vec3(0.0f), -n * ((k.sign > 0.0f ? std::max(most, 0.0f) : std::min(least, 0.0f)) * share));
+        break;
+    case BrushType::Crease:
+        to(glm::vec3(0.0f), n * (-k.sign * s * k.r * 0.05f * share));
+        in(0.0f, 0.25f * s * share, glm::vec3(0.0f));
+        break;
+    case BrushType::Pinch:
+        in(std::min(0.0f, k.sign * 0.2f * s * share), std::max(0.0f, k.sign * 0.2f * s * share), glm::vec3(0.0f));
+        break;
+    case BrushType::SharpCrease:
+        to(glm::vec3(0.0f), n * (-k.sign * s * k.r * 0.08f * share));
+        in(0.0f, 0.3f * s * share, k.strokeDir);
+        break;
+    default: // a rule: nothing is known but that it reaches no farther than it reaches
+        down = glm::vec3(-reach), up = glm::vec3(reach);
+        break;
+    }
+    const float spare = 1e-5f * k.r + 4e-7f * std::max({std::abs(mid.x), std::abs(mid.y), std::abs(mid.z)}); // (what floats round)
+    lo += down * 1.001f - spare, hi += up * 1.001f + spare;
 }
 
 // A page of the start mesh's points, made as one of them is met.
@@ -83,9 +148,9 @@ struct MeshRay::State {
     std::vector<std::unique_ptr<std::array<Held, kPage>>> held;
     std::vector<ScreenSculpt::OnMesh> dabs;
     bool carries = false;                 // a rule reads normals
-    float least = std::numeric_limits<float>::max(); // the smallest dab's reach
     std::vector<std::unique_ptr<std::array<Corner, kPage>>> pages; // made as they are met: begin() costs next to nothing
-    std::unordered_map<uint32_t, Carried> nodes;
+    std::unordered_map<uint32_t, Around> nodes;
+    uint32_t last = ~0u; // the triangle hit last
     struct Ground { // a plane's point: apart from the ray's corners, which go as lay() takes them
         At at;
         uint32_t done = 0;
@@ -150,49 +215,25 @@ struct MeshRay::State {
         return c;
     }
 
-    // Where node n's triangles are now. A small box goes through the dabs as nine points and is widened by how differently they went; a box as big as a dab
-    // is widened by all that the dabs reaching it could move.
-    void box(uint32_t n, glm::vec3& lo, glm::vec3& hi) {
-        const AABB& b = tree->nodeBox(n);
-        lo = b.min, hi = b.max;
-        if (dabs.empty()) return;
-        const float half = 0.5f * glm::length(b.max - b.min);
-        Carried& c = nodes[n];
-        if (half > kCarried * least) {
-            for (; c.padded < dabs.size(); ++c.padded)
-                if (touches(dabs[c.padded], b.min - c.pad, b.max + c.pad)) c.pad += most(dabs[c.padded]);
-            lo -= c.pad, hi += c.pad;
-            return;
-        }
+    // Node n's box with room for every dab added.
+    Around& box(uint32_t n) {
+        Around& c = nodes[n];
         if (!c.met) {
-            c.met = true;
-            for (int i = 0; i < 8; ++i) c.at[i] = glm::vec3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z);
-            c.at[8] = 0.5f * (b.min + b.max);
+            const AABB& b = tree->nodeBox(n);
+            c.met = true, c.lo = b.min, c.hi = b.max;
         }
-        if (c.done < dabs.size()) {
-            const auto ids = tree->isInner(n) ? std::span<const uint32_t>() : tree->leafTriangles(n);
-            glm::vec3 normal(0.0f, 0.0f, 1.0f);
-            if (!ids.empty() && start->normals.size() == start->positions.size()) normal = start->normals[start->triangles[ids[0]].x];
-            float apart = 0.0f;
-            for (int i = 0; i < 9; ++i) {
-                ScreenSculpt::Point p;
-                p.x = c.at[i], p.normal = normal;
-                p.from = i < 8 ? glm::vec3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z) : 0.5f * (b.min + b.max);
-                through(p.x, c.done, [&](const ScreenSculpt::OnMesh& d) { d.take(p, false); });
-                c.at[i] = p.x;
+        size_t k = c.done;
+        while (k < dabs.size()) {
+            const size_t at = k / kBlock, end = std::min((at + 1) * kBlock, dabs.size());
+            if (at < balls.size() && !meets(balls[at].center, balls[at].radius, c.lo, c.hi)) {
+                k = end;
+                continue;
             }
-            const glm::vec3 middle = c.at[8] - 0.5f * (b.min + b.max);
-            c.lo = c.hi = c.at[8];
-            for (int i = 0; i < 8; ++i) {
-                const glm::vec3 was(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z);
-                apart = std::max(apart, glm::length(c.at[i] - was - middle));
-                c.lo = glm::min(c.lo, c.at[i]), c.hi = glm::max(c.hi, c.at[i]);
-            }
-            const float margin = 0.5f * apart + 0.05f * half;
-            c.lo -= margin, c.hi += margin, c.done = uint32_t(dabs.size());
+            for (; k < end; ++k)
+                if (meets(dabs[k].kernel.center, dabs[k].reach(), c.lo, c.hi)) widen(dabs[k], c.lo, c.hi);
         }
-        lo = c.lo, hi = c.hi;
-        if (weight || atReach) lo = glm::min(lo, b.min), hi = glm::max(hi, b.max); // (a held point stays, its neighbour goes)
+        c.done = uint32_t(dabs.size());
+        return c;
     }
 };
 
@@ -210,12 +251,12 @@ void MeshRay::begin(const Mesh& start, const BVH& tree, const ScreenSculpt::Weig
 void MeshRay::add(const ScreenSculpt::OnMesh& dab) {
     if (!s_) return;
     s_->dabs.push_back(dab);
-    s_->least = std::min(s_->least, dab.reach());
     s_->carries = s_->carries || (dab.rule && dab.rule->normals);
     if (const std::vector<ScreenSculpt::OnMesh>& all = s_->dabs; all.size() % kBlock == 0) {
         Ball ball;
         for (size_t k = all.size() - kBlock; k < all.size(); ++k) ball.center += all[k].kernel.center / float(kBlock);
-        for (size_t k = all.size() - kBlock; k < all.size(); ++k) ball.radius = std::max(ball.radius, 1.0001f * (glm::distance(ball.center, all[k].kernel.center) + all[k].reach()));
+        for (size_t k = all.size() - kBlock; k < all.size(); ++k) // (a hundredth of the radius beside its reach a dab still turns a normal at a mask's edge: take() looks that far)
+            ball.radius = std::max(ball.radius, 1.0001f * (glm::distance(ball.center, all[k].kernel.center) + all[k].reach() + 0.02f * all[k].kernel.r));
         s_->balls.push_back(ball);
     }
 }
@@ -232,34 +273,58 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
     uint32_t bestTri = 0;
     glm::vec3 found[3];
     bool any = false;
+    const auto meet = [&](uint32_t id) {
+        if (id >= mesh.triangles.size() || (skipHidden && mesh.triangleHidden(id))) return;
+        const auto& t = mesh.triangles[id];
+        const glm::vec3 a = s.corner(t.x).x, b = s.corner(t.y).x, c = s.corner(t.z).x;
+        RayTriangleHit at;
+        if (rayTriangle(from, way, a, b, c, at) && at.t > 0.0f && (at.t < best || (at.t == best && id < bestTri)) && !(frontOnly && looksAway(a, b, c, way))) {
+            best = at.t, reach = RaySlabs::farther(best), bestTri = id, any = true;
+            found[0] = a, found[1] = b, found[2] = c;
+        }
+    };
+    if (s.last != ~0u) meet(s.last); // (the next ray's hit is nearly always beside it: little behind need be looked at)
     s.stack.assign(1, 0);
     while (!s.stack.empty()) {
         const uint32_t n = s.stack.back();
         s.stack.pop_back();
-        glm::vec3 lo, hi;
-        s.box(n, lo, hi);
-        if (!slabs.meets(lo, hi, reach)) continue;
+        if (n & kBoth) { // both children have room for every dab: so has a box round the two, and none of the width this one has gathered
+            const uint32_t left = s.tree->leftChild(n & ~kBoth);
+            const Around &a = s.nodes[left], &b = s.nodes[left + 1];
+            const glm::vec3 lo = glm::min(a.lo, b.lo), hi = glm::max(a.hi, b.hi);
+            Around& c = s.nodes[n & ~kBoth];
+            c.lo = lo, c.hi = hi;
+            continue;
+        }
+        const Around& c = s.box(n);
+        if (!slabs.meets(c.lo, c.hi, reach)) continue;
         if (s.tree->isInner(n)) {
             // The nearer child last, so it is looked at first and what lies behind a hit need not be: the answer is the same either way.
             const uint32_t left = s.tree->leftChild(n);
             const AABB &a = s.tree->nodeBox(left), &b = s.tree->nodeBox(left + 1);
             const bool leftNearer = glm::dot((a.min + a.max) - (b.min + b.max), way) < 0.0f;
+            s.stack.push_back(n | kBoth);
             s.stack.push_back(left + (leftNearer ? 1 : 0));
             s.stack.push_back(left + (leftNearer ? 0 : 1));
             continue;
         }
-        for (const uint32_t id : s.tree->leafTriangles(n)) {
-            if (id >= mesh.triangles.size() || (skipHidden && mesh.triangleHidden(id))) continue;
+        const auto ids = s.tree->leafTriangles(n);
+        if (ids.empty()) continue;
+        glm::vec3 lo(std::numeric_limits<float>::max()), hi(-std::numeric_limits<float>::max());
+        for (const uint32_t id : ids) {
+            if (id >= mesh.triangles.size()) continue;
             const auto& t = mesh.triangles[id];
-            const glm::vec3 a = s.corner(t.x).x, b = s.corner(t.y).x, c = s.corner(t.z).x;
-            RayTriangleHit at;
-            if (rayTriangle(from, way, a, b, c, at) && at.t > 0.0f && (at.t < best || (at.t == best && id < bestTri)) && !(frontOnly && looksAway(a, b, c, way))) {
-                best = at.t, reach = RaySlabs::farther(best), bestTri = id, any = true;
-                found[0] = a, found[1] = b, found[2] = c;
+            for (const uint32_t v : {t.x, t.y, t.z}) {
+                const glm::vec3 x = s.corner(v).x;
+                lo = glm::min(lo, x), hi = glm::max(hi, x);
             }
+            meet(id);
         }
+        Around& leaf = s.nodes[n];
+        leaf.lo = lo, leaf.hi = hi;
     }
     if (!any) return false;
+    s.last = bestTri;
     hit.t = best, hit.triangle = bestTri, hit.position = from + way * best;
     const glm::vec3 n = glm::cross(found[1] - found[0], found[2] - found[0]);
     const float len = glm::length(n);
