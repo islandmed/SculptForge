@@ -161,6 +161,7 @@ ui_library*                 ui
 ui_line_gradient            sculpt
 ui_litsphere_manage         sculpt
 ui_live_move                sculpt
+ui_move_laying              sculpt
 ui_looks                    sculpt
 ui_mask_*                   sculpt
 ui_masking_panel            sculpt

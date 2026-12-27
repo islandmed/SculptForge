@@ -129,7 +129,10 @@ void App::StrokeSolver::loop() {
         }
         app.dabView_ = nullptr;
         if (finalize && picture) app.screenFirstLay(*picture), picture = nullptr; // (a stroke on the picture: ScreenFirst.cpp)
-        if (finalize && grab) app.doc_.sculptor.grab(app.doc_.mesh, app.doc_.bvh, grabDelta);
+        if (finalize && grab) {
+            if (grabWaitMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(grabWaitMs));
+            app.doc_.sculptor.grab(app.doc_.mesh, app.doc_.bvh, grabDelta);
+        }
         if (!kelvinSteps.empty() || kelvinFar) { // a Kelvinlet stroke's moves (PanelKelvinlet.cpp)
             const auto t0 = std::chrono::steady_clock::now();
             for (const KelvinletStep& step : kelvinSteps)
@@ -532,6 +535,8 @@ void App::startStrokeEndWork() {
     s.finalize = true;
     s.grab = liveMove_.active; // (the card draws the drag until the commit)
     s.grabDelta = liveMove_.delta;
+    const char* wait = std::getenv("SF_MOVE_LAY_MS");
+    s.grabWaitMs = wait && *wait ? std::max(0, std::atoi(wait)) : 0;
     s.catchUp = false;
     s.view.camera = partCamera();
     s.view.canvas = canvasRect();
