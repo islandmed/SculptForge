@@ -19,15 +19,16 @@
 
 namespace sf {
 
+struct Shells; // core/Sculpt.h
+
 // The test for ONE point: it faces the eye and another shell of the model lies between it and the eye. The same object answers for
 // ScreenSculpt::ground() at the press and for the list at lay(), so a dab's plane and its moves leave out the same points.
-// `depth` and `v` are those of pic.begin(): a point that is not behind what they show casts no ray. `shell`: each point's (connectedShells).
-// `brush`: its radius in the mesh's units. The mesh and `bvh` must stand still while it is asked (any thread); `shell` is copied, the sculptor may
-// rebuild its own meanwhile. One eye: a mirrored copy of the stroke asks with its own.
+// `depth` and `v` are those of pic.begin(): a point that is not behind what they show casts no ray. `shells`: the mesh's, shared and never copied (Sculptor::pressShells).
+// `brush`: its radius in the mesh's units. The mesh and `bvh` must stand still while it is asked (any thread). One eye: a mirrored copy of the stroke asks with its own.
 class CoveredShells {
 public:
     CoveredShells(const Mesh& mesh, const BVH& bvh, const ScreenSculpt::View& v, std::shared_ptr<const std::vector<float>> depth,
-                  std::span<const uint32_t> shell, float brush);
+                  std::shared_ptr<const Shells> shells, float brush);
     // The same test on the mesh as it has become, with `depth` null: no picture to ask first, every facing point casts its ray.
     CoveredShells(const CoveredShells& of, std::shared_ptr<const std::vector<float>> depth);
     bool operator()(uint32_t point) const;
@@ -38,12 +39,11 @@ private:
     const BVH& bvh_;
     ScreenSculpt::View v_;
     std::shared_ptr<const std::vector<float>> depth_;
-    std::vector<uint32_t> shell_;
+    std::shared_ptr<const Shells> shells_;
     mutable std::atomic<size_t> asked_{0}, away_{0}, open_{0}, rays_{0}, found_{0};
     glm::vec3 eye_{0.0f}, axis_{0.0f, 0.0f, 1.0f};
     float lift_ = 0.0f;
     bool ortho_ = false, ok_ = false;
-    uint32_t shells_ = 0;
 };
 
 // The radius in the mesh's units of a brush of `pixels` at pixel (x, y) of the picture (y up), from the surface it shows there, or where it

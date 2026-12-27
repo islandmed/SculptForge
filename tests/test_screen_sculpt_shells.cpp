@@ -110,8 +110,8 @@ void stroke(const char* name, int resolution, bool grounded) {
     CHECK(pic.begin(v, *depth));
     BVH ourTree;
     ourTree.build(ours);
-    std::vector<uint32_t> shell;
-    CHECK(connectedShells(ours, shell) == 2);
+    const std::shared_ptr<const Shells> shell = shellsIn(ours);
+    CHECK(shell->count == 2);
     const CoveredShells hidden(ours, ourTree, v, depth, shell, brushInMesh(v, *depth, 0.5f * kSize, 0.5f * kSize, r));
     if (grounded) pic.ground(ours, 1, nullptr, [&](uint32_t i) { return hidden(i) ? PictureWeights::kNotThere : 1.0f; });
     for (float t = -0.06f; t <= 0.06f; t += kRadius * 0.15f) { // (whole dabs at today's spacing)
@@ -216,8 +216,8 @@ void underStrap(bool grounded) {
     Mesh ours = start;
     BVH tree;
     tree.build(ours);
-    std::vector<uint32_t> shell;
-    CHECK(connectedShells(ours, shell) == 2);
+    const std::shared_ptr<const Shells> shell = shellsIn(ours);
+    CHECK(shell->count == 2);
     Sculptor sc;
     UndoStack history;
     for (const float y : {0.0f, 0.06f, -0.06f, 0.0f}) {
@@ -254,7 +254,7 @@ void underStrap(bool grounded) {
                 RayHit hit;
                 const bool met = tree.raycast(ours, x + toward * 0.0054f, toward, hit);
                 std::printf("    moved %u at (%.3f %.3f %.3f), not covered: facing %.2f, ray %s shell %d t %.4f\n", p, double(x.x), double(x.y), double(x.z),
-                            double(glm::dot(ours.normals[p], toward)), met ? "met" : "met nothing", met ? int(shell[ours.triangles[hit.triangle].x]) : -1, met ? double(hit.t) : 0.0);
+                            double(glm::dot(ours.normals[p], toward)), met ? "met" : "met nothing", met ? int(shell->id[ours.triangles[hit.triangle].x]) : -1, met ? double(hit.t) : 0.0);
             }
             std::printf("  stroke y %.2f: skin moved %zu (%zu of them answer covered), x %.3f..%.3f y %.3f..%.3f | %s\n", double(y), n, listed, double(lo.x),
                         double(hi.x), double(lo.y), double(hi.y), hidden.counts().c_str());
@@ -297,8 +297,8 @@ TEST(screen_sculpt_skin_under_a_strap_stays_when_done_again) {
     Mesh ours = start;
     BVH tree;
     tree.build(ours);
-    std::vector<uint32_t> shell;
-    CHECK(connectedShells(ours, shell) == 2);
+    const std::shared_ptr<const Shells> shell = shellsIn(ours);
+    CHECK(shell->count == 2);
     const auto depth = std::make_shared<const std::vector<float>>(depthOf(ours, v));
     const auto hidden = std::make_shared<const CoveredShells>(ours, tree, v, depth, shell, brushInMesh(v, *depth, 0.5f * kSize, 0.5f * kSize, r));
     const auto weightOf = [](std::shared_ptr<const CoveredShells> c) {

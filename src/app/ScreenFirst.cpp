@@ -207,11 +207,11 @@ void App::screenFirstGround() {
     const size_t before = pictureTaken_.holds(doc_.mesh, picture_->press.each) ? pictureTaken_.who.size() : 0;
     // Covered faces of another shell are out of the dabs' planes here and of their moves at the lay (ScreenSculptCover.h).
     picture_->covered.reset();
-    if (const std::vector<uint32_t>* shell = doc_.sculptor.pressShells(doc_.mesh)) {
+    if (const std::shared_ptr<const Shells> shells = doc_.sculptor.pressShells(doc_.mesh)) {
         const auto depth = std::make_shared<const std::vector<float>>(screenDepth_);
         const ScreenSculpt::Dab& at = *picture_->press.brush;
         const float brush = brushInMesh(pictureView_, *depth, at.x, at.y, at.radius);
-        picture_->covered = std::make_shared<const CoveredShells>(doc_.mesh, doc_.bvh, pictureView_, depth, *shell, brush);
+        picture_->covered = std::make_shared<const CoveredShells>(doc_.mesh, doc_.bvh, pictureView_, depth, shells, brush);
         // (a mask and hidden faces join here: PictureWeights::of)
         picture_->press.weight = [c = picture_->covered](uint32_t v) { return (*c)(v) ? PictureWeights::kNotThere : 1.0f; };
     }

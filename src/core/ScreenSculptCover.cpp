@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/ScreenSculptCover.h"
 
+#include "core/Sculpt.h"
+
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -33,29 +35,28 @@ float brushInMesh(const ScreenSculpt::View& v, std::span<const float> depth, flo
 }
 
 CoveredShells::CoveredShells(const Mesh& mesh, const BVH& bvh, const ScreenSculpt::View& v, std::shared_ptr<const std::vector<float>> depth,
-                             std::span<const uint32_t> shell, float brush)
-    : mesh_(mesh), bvh_(bvh), v_(v), depth_(std::move(depth)), shell_(shell.begin(), shell.end()), lift_(kLift * brush), ortho_(v.proj[3][3] == 1.0f) {
+                             std::shared_ptr<const Shells> shells, float brush)
+    : mesh_(mesh), bvh_(bvh), v_(v), depth_(std::move(depth)), shells_(std::move(shells)), lift_(kLift * brush), ortho_(v.proj[3][3] == 1.0f) {
     const glm::mat4 back = glm::inverse(v.view);
     eye_ = glm::vec3(back[3]), axis_ = glm::normalize(glm::vec3(back[2])); // (axis: toward an orthographic eye)
-    ok_ = shell_.size() == mesh.positions.size() && mesh.normals.size() == mesh.positions.size() && v.width > 0 && v.height > 0 &&
+    ok_ = shells_ && shells_->id.size() == mesh.positions.size() && mesh.normals.size() == mesh.positions.size() && v.width > 0 && v.height > 0 &&
           (!depth_ || depth_->size() >= size_t(v.width) * size_t(v.height));
-    for (const uint32_t s : shell_)
-        if (s != ~0u) shells_ = std::max(shells_, s + 1);
 }
 
 CoveredShells::CoveredShells(const CoveredShells& of, std::shared_ptr<const std::vector<float>> depth)
-    : mesh_(of.mesh_), bvh_(of.bvh_), v_(of.v_), depth_(std::move(depth)), shell_(of.shell_), eye_(of.eye_), axis_(of.axis_), lift_(of.lift_), ortho_(of.ortho_),
-      ok_(of.ok_ && shell_.size() == of.mesh_.positions.size() && of.mesh_.normals.size() == of.mesh_.positions.size()), shells_(of.shells_) {}
+    : mesh_(of.mesh_), bvh_(of.bvh_), v_(of.v_), depth_(std::move(depth)), shells_(of.shells_), eye_(of.eye_), axis_(of.axis_), lift_(of.lift_), ortho_(of.ortho_),
+      ok_(of.ok_ && shells_->id.size() == of.mesh_.positions.size() && of.mesh_.normals.size() == of.mesh_.positions.size()) {}
 
 std::string CoveredShells::counts() const {
     char text[200];
-    std::snprintf(text, sizeof(text), "%u shells, %zu points asked: %zu away, %zu not behind the picture, %zu rays, %zu covered", shells_, asked_.load(), away_.load(),
+    std::snprintf(text, sizeof(text), "%u shells, %zu points asked: %zu away, %zu not behind the picture, %zu rays, %zu covered", shells_ ? shells_->count : 0u, asked_.load(), away_.load(),
                   open_.load(), rays_.load(), found_.load());
     return text;
 }
 
 bool CoveredShells::operator()(uint32_t i) const {
-    if (!ok_ || i >= shell_.size()) return false;
+    if (!ok_ || i >= shells_->id.size()) return false;
+    const std::vector<uint32_t>& shell = shells_->id;
     asked_.fetch_add(1, std::memory_order_relaxed);
     const glm::vec3 x = mesh_.positions[i];
     const glm::vec3 toward = ortho_ ? axis_ : glm::normalize(eye_ - x);
@@ -78,8 +79,8 @@ bool CoveredShells::operator()(uint32_t i) const {
     rays_.fetch_add(1, std::memory_order_relaxed);
     RayHit hit;
     if (!bvh_.raycast(mesh_, x + toward * lift_, toward, hit)) return false;
-    const uint32_t other = shell_[mesh_.triangles[hit.triangle].x];
-    if (other == ~0u || shell_[i] == ~0u || other == shell_[i]) return false; // (its own surface: a fold stays)
+    const uint32_t other = shell[mesh_.triangles[hit.triangle].x];
+    if (other == ~0u || shell[i] == ~0u || other == shell[i]) return false; // (its own surface: a fold stays)
     found_.fetch_add(1, std::memory_order_relaxed);
     return true;
 }

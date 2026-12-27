@@ -80,8 +80,8 @@ void run(const char* name, const Mesh& start, bool symmetric) {
         at = hit.position;
         return true;
     }));
-    std::vector<uint32_t> shell;
-    CHECK(connectedShells(ours, shell) > 1);
+    const std::shared_ptr<const Shells> shell = shellsIn(ours);
+    CHECK(shell->count > 1);
     const float pixels = kRadius * (v.proj[1][1] * 0.5f * kSize) / 3.0f;
     const auto pixelOf = [&](const glm::vec3& p) {
         const glm::vec4 q = v.proj * v.view * glm::vec4(p, 1.0f);
