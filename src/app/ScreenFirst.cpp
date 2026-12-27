@@ -195,14 +195,14 @@ ScreenSculpt::Dab App::screenFirstBrush(const ScreenSculpt& pic, float x, float 
     return d;
 }
 
-// The points of the mesh that go along with the strokes on this picture: about a million, more where the brush is small.
+// The points of the mesh that go along with the strokes on this picture: about a million, and as many again round a brush too small for those.
 void App::screenFirstGround() {
-    constexpr size_t kAbout = size_t(1) << 20;
+    const Uint64 t0 = SDL_GetTicksNS();
     const ScreenSculpt::Dab d = screenFirstBrush(picture_->pic, lastX_, lastY_);
     size_t each = 1;
-    while (doc_.mesh.vertexCount() / each > kAbout) each *= 2;
-    for (picture_->pic.ground(doc_.mesh, each); each > 1 && !picture_->pic.grounded(d); picture_->pic.ground(doc_.mesh, each)) each /= 2;
-    SDL_Log("picture stroke: one of %zu points goes along", each);
+    while (doc_.mesh.vertexCount() / each > (size_t(1) << 20)) each *= 2;
+    picture_->pic.ground(doc_.mesh, each, &d);
+    SDL_Log("picture stroke: %zu points of the model go along, taken in %.1f ms", picture_->pic.groundPoints(), msSince(t0));
 }
 
 bool App::screenFirstDab(float x, float y, float pressure) {

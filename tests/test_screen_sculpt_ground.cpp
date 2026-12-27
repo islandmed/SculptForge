@@ -202,7 +202,7 @@ TEST(screen_sculpt_a_rule_reads_the_points_not_the_mesh) {
         }
         void onPlane(ScreenSculpt::OnMesh& d, const Sample& s) const override {
             ++calls;
-            good = good && s.each == 4 && !s.points.empty() && s.places.size() == s.points.size() && s.normals.size() == s.points.size() && s.weights.empty() && s.edges.size() == s.points.size();
+            good = good && s.stands(0) == 4 && !s.points.empty() && s.places.size() == s.points.size() && s.normals.size() == s.points.size() && s.weights.empty() && s.edges.size() == s.points.size();
             for (float e : s.edges) good = good && e > 0.3f * edge && e < 1.5f * edge;
             d.own.x = 0.1f * d.kernel.r;
         }
@@ -212,7 +212,7 @@ TEST(screen_sculpt_a_rule_reads_the_points_not_the_mesh) {
     rule->edges = true, rule->edge = 2.0f / 400.0f;
     ScreenSculpt pic;
     CHECK(pic.begin(h.v, h.depth));
-    pic.ground(h.mesh, 7, {}, true); // (rounded down: one of four)
+    pic.ground(h.mesh, 7, nullptr, {}, true); // (rounded down: one of four)
     ScreenSculpt::Dab d = h.dab(BrushType::Standard, 0.0f, 0.0f);
     d.rule = rule;
     CHECK(pic.dab(d));
@@ -238,4 +238,45 @@ TEST(screen_sculpt_a_small_brush_asks_for_more_points) {
     CHECK(each == 1 || !pic.grounded(d));
     pic.ground(h.mesh, 1);
     CHECK(pic.grounded(d)); // (there are no more)
+}
+
+TEST(screen_sculpt_a_small_brush_gets_its_points_round_the_pen_and_the_strokes_share_them) {
+    const Hills h;
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        ScreenSculpt all, some, next;
+        CHECK(all.begin(h.v, h.depth));
+        CHECK(some.begin(h.v, h.depth));
+        const ScreenSculpt::Dab d = h.dab(brush, 0.0f, 0.0f);
+        all.ground(h.mesh, 1);
+        some.ground(h.mesh, 512);
+        CHECK(!some.grounded(d));
+        some.ground(h.mesh, 512, &d);
+        CHECK(some.grounded(d));
+        CHECK(some.groundPoints() <= all.groundPoints());
+        h.stroke(all, brush, 0.0f), h.stroke(some, brush, 0.0f);
+        Mesh a = h.mesh, b = h.mesh;
+        lay(all, a), lay(some, b);
+        const float off = apart(a, b) / apart(a, h.mesh);
+        std::printf("  points round the pen, %s: %zu of %zu, %.4f of the height off all of them\n", brushName(brush), some.groundPoints(), all.groundPoints(), double(off));
+        CHECK(off < 0.02f);
+        // A finished stroke has all it needs in its dabs: the next one takes the points on.
+        const auto was = some.onMesh(nullptr, nullptr);
+        next.beginOn(some);
+        CHECK(next.groundPoints() == some.groundPoints());
+        h.stroke(next, brush, 0.06f);
+        const auto is = some.onMesh(nullptr, nullptr);
+        CHECK(was.size() == is.size());
+        for (size_t i = 0; i < was.size() && i < is.size(); ++i) CHECK(was[i].kernel.center == is[i].kernel.center && was[i].kernel.areaCenter == is[i].kernel.areaCenter);
+    }
+}
+
+TEST(screen_sculpt_a_strokes_direction_is_the_way_between_the_places_it_touched) {
+    const Hills h;
+    ScreenSculpt pic;
+    CHECK(pic.begin(h.v, h.depth));
+    pic.ground(h.mesh, 2);
+    h.stroke(pic, BrushType::SharpCrease, 0.0f);
+    const auto dabs = pic.onMesh(nullptr, nullptr);
+    CHECK(dabs.size() == 21);
+    for (size_t i = 1; i < dabs.size(); ++i) CHECK(glm::dot(dabs[i].kernel.strokeDir, glm::normalize(dabs[i].kernel.center - dabs[i - 1].kernel.center)) > 0.9999f);
 }
