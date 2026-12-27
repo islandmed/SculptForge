@@ -382,7 +382,9 @@ void MicroFocus::defer(const Mesh& mesh, MicroRenderer& r) {
         liveTiles_ += size_t(std::popcount(liveBits_[w]));
     }
     r.liveCount_ = size_t(std::count(r.live_.begin(), r.live_.end(), uint8_t(1)));
-    r.liveWait_.begin(liveTiles_);
+    size_t pages = 0; // (none are added to these clusters until they are done)
+    for (uint32_t s : owner_) pages += s < page_.size() && page_[s] && r.live_[s >> r.clusterShift_] && (page_[s] & (kShaded | kStale)) != kShaded;
+    r.liveWait_.begin(liveTiles_ * coarseSamples_ + pages * samples_, coarseSamples_);
     r.sendGhosts(mesh, std::span<const int16_t>(coarse_.disp.data(), coarse_.disp.size()), coarseSamples_);
     sendCorners(mesh, r, true);
 }
@@ -397,7 +399,7 @@ void MicroFocus::sendCorners(const Mesh& mesh, MicroRenderer& r, bool allLive) {
     });
 }
 
-// About `ms` of the live clusters' tiles and pages (`atLeast` of them, whatever they take), whole clusters, those on screen first.
+// About `ms` of the live clusters' tiles and pages (`atLeast` grid points of them, whatever they take), whole clusters, those on screen first.
 void MicroFocus::shadeLive(const Mesh& mesh, MicroRenderer& r, double ms, size_t atLeast) {
     if (const char* e = std::getenv("SF_SHADE_LIVE"); e && *e == '2') return;
     const auto started = std::chrono::steady_clock::now();
@@ -405,9 +407,9 @@ void MicroFocus::shadeLive(const Mesh& mesh, MicroRenderer& r, double ms, size_t
     std::vector<uint32_t> tiles, pages, done;
     const double perPoint = livePagePrice_.or_(20.0), perTile = livePrice_.or_(20.0 * coarseSamples_);
     double planned = 0.0; // ms
-    const auto more = [&] { return planned < ms || tiles.size() + pages.size() < atLeast; };
+    const auto more = [&] { return planned < ms || tiles.size() * coarseSamples_ + pages.size() * samples_ < atLeast; };
     r.liveWait_.frame();
-    r.upload_.takeMs();
+    BufferUpload::Waited waited(r.upload_);
     for (const bool shown : {true, false})
         for (uint32_t c = 0; c < r.live_.size() && more(); ++c) {
             if (!r.live_[c] || (c < r.visible_.size() && r.visible_[c]) != shown) continue;
@@ -426,14 +428,14 @@ void MicroFocus::shadeLive(const Mesh& mesh, MicroRenderer& r, double ms, size_t
         }
     if (!tiles.empty()) {
         shadeCoarse(mesh, r, tiles, false, false);
-        livePrice_.learn(spent() - r.upload_.takeMs(), tiles.size(), tiles.size());
+        livePrice_.learn(spent() - waited.take(), tiles.size(), tiles.size());
     }
     const double before = spent();
     for (size_t at = 0; at < pages.size(); at += 4096) { // (slices: a mask's undo shades all of them at once)
         std::vector<uint32_t> part(pages.begin() + std::ptrdiff_t(at), pages.begin() + std::ptrdiff_t(std::min(pages.size(), at + 4096)));
         shadeSlots(mesh, r, part);
     }
-    if (!pages.empty()) livePagePrice_.learn(spent() - before - r.upload_.takeMs(), pages.size(), pages.size() * samples_);
+    if (!pages.empty()) livePagePrice_.learn(spent() - before - waited.take(), pages.size(), pages.size() * samples_);
     for (uint32_t c : done) {
         bool left = false;
         for (uint32_t s = c << r.clusterShift_, end = std::min(r.baseTriangles_, s + (1u << r.clusterShift_)); s < end && !left; ++s)

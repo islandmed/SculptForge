@@ -27,13 +27,13 @@ struct LivePrice {
 // it ends within kFrames frames. A stroke or a turning view leaves it less (liveBudgetMs, at least a cluster a frame): slower, never still.
 struct LiveWait {
     static constexpr size_t kFrames = 600;
-    size_t share = 0;  // tiles
+    size_t share = 0;  // grid points
     size_t frames = 0; // frames that shaded some of it: this wait's, or the last one's
     double ms = 0.0;   // what it took from the undo on
     std::chrono::steady_clock::time_point since{};
 
-    void begin(size_t tiles) {
-        share = std::max<size_t>(256, (tiles + kFrames - 1) / kFrames);
+    void begin(size_t points, size_t pointsPerTile) {
+        share = std::max((points + kFrames - 1) / kFrames, 256 * pointsPerTile);
         frames = 0;
         since = std::chrono::steady_clock::now();
     }

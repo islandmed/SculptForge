@@ -843,7 +843,7 @@ void MicroRenderer::deferShading(const Mesh& mesh) {
     }, 256);
     pendingCount_ = count.load(), staleCount_ = 0;
     liveCount_ = size_t(std::count(live_.begin(), live_.end(), uint8_t(1)));
-    liveWait_.begin(pendingCount_);
+    liveWait_.begin(pendingCount_ * samples_, samples_);
     sendGhosts(mesh, std::span<const int16_t>(mesh.micro->disp.data(), mesh.micro->disp.size()), samples_);
     sendCorners(mesh, true);
 }
@@ -970,12 +970,12 @@ void MicroRenderer::shadeLive(const Mesh& mesh, size_t patches) {
         }
     liveWait_.frame();
     if (seeds.empty()) return;
-    upload_.takeMs();
+    BufferUpload::Waited waited(upload_);
     const auto started = std::chrono::steady_clock::now();
     constexpr size_t kShadeSlice = 16384; // (as shadePending)
     for (size_t at = 0; at < seeds.size(); at += kShadeSlice)
         shadeSeeds(mesh, std::span<const uint32_t>(seeds).subspan(at, std::min(kShadeSlice, seeds.size() - at)), nullptr);
-    livePrice_.learn(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count() - upload_.takeMs(), seeds.size(),
+    livePrice_.learn(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count() - waited.take(), seeds.size(),
                      seeds.size() * samples_);
 }
 
@@ -1223,7 +1223,7 @@ bool MicroRenderer::sync(Mesh& mesh) {
             if (liveCount_) {
                 const bool smooth = mm.stroking || viewMoving;
                 const double points = liveBudgetMs(smooth) * 1e6 / livePrice_.or_(20.0);
-                livePatches_ = std::max(size_t(points / double(mm.samples)), liveWait_.atLeast(smooth));
+                livePatches_ = std::max(size_t(points / double(mm.samples)), (liveWait_.atLeast(smooth) + mm.samples - 1) / mm.samples);
                 if (std::getenv("SF_SHADE_BUDGET_POINTS")) livePatches_ = std::max<size_t>(1, shadeBudget / (size_t(mm.samples) * 3)); // (tests)
                 const size_t most = std::max(size_t(points), size_t(mm.samples) * 3);
                 shadeBudget = shadeBudget ? std::min(shadeBudget, most) : most;
