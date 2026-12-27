@@ -116,7 +116,13 @@ bool ScreenSculpt::OnMesh::offset(const Point& p, glm::vec3& by) const {
     const float far = glm::dot(o, o), most = reach();
     if (!(far < most * most)) return false;
     if (rule) {
-        by = rule->offset(*this, p);
+        if (std::isnan(p.from.x)) { // (asked without being moved: no dab has been here, so it stands where the stroke found it)
+            Point q = p;
+            q.from = q.x;
+            by = rule->offset(*this, q);
+            p.note = q.note;
+        } else
+            by = rule->offset(*this, p);
         if (!rule->weighs) by *= p.weight;
         return true;
     }
@@ -138,7 +144,25 @@ bool ScreenSculpt::OnMesh::offset(const Point& p, const Image* image, glm::vec3&
     return a || b;
 }
 
+void ScreenSculpt::OnMesh::remember(Point& p, const Image* image) const {
+    if (!std::isnan(p.from.x)) return;
+    if (rule) { // (a rule's Point::from is the place as the stroke began: the first a dab asks it at, before any has moved it)
+        p.from = p.x;
+        return;
+    }
+    if (kernel.type != BrushType::Clay) return;
+    const auto deep = [](const PlaneKernel& k, const glm::vec3& x) { return k.reaches(x) && k.byStart(x) > 0.0f; };
+    if (deep(kernel, p.x)) {
+        p.from = p.x;
+    } else if (image && !alone) {
+        PlaneKernel there = kernel;
+        if (uneven) there.areaNormal = otherNormal, there.areaCenter = otherCenter;
+        if (deep(there, image->copy->point(p.x))) p.from = p.x;
+    }
+}
+
 bool ScreenSculpt::OnMesh::take(Point& p, bool normals, const glm::vec3& leans, const Image* image) const {
+    remember(p, image);
     glm::vec3 by(0.0f);
     const Point was = p;
     const bool in = offset(p, image, by), held = normals && leans != glm::vec3(0.0f), other = normals && image && image->leans != glm::vec3(0.0f);
@@ -184,6 +208,7 @@ bool ScreenSculpt::OnMesh::carry(Point& p, float kexp, const glm::vec3& leans, c
     PlaneKernel there; // (the image's, where it has a plane of its own)
     if (others && uneven) there = kernel, there.areaNormal = otherNormal, there.areaCenter = otherCenter;
     const PlaneKernel& far = uneven ? there : kernel;
+    remember(p, image);
     if (rule || (kernel.type == BrushType::Clay && ((mine && kernel.byStart(p.from) > 0.0f) || (others && far.byStart(image->copy->point(p.from)) > 0.0f))))
         return take(p, true, leans, image);
     glm::vec3 a, c, by(0.0f), d1(0.0f), d2(0.0f);
@@ -304,7 +329,7 @@ std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch
     take(g.thin);
     const auto any = [&](auto is) { return std::any_of(dabs.begin(), dabs.end(), is); };
     g.twice = twice_, g.copy = copy_, g.sides = twice_ && (planned_ || twins);
-    if (any([](const OnMesh& d) { return d.rule || d.kernel.type == BrushType::Clay; })) g.first = g.pos;
+    if (any([](const OnMesh& d) { return d.rule || d.kernel.type == BrushType::Clay; })) g.first.assign(g.pos.size(), Point{}.from);
     if (any([](const OnMesh& d) { return d.rule && d.rule->remembers; })) g.notes.assign(g.pos.size(), 0.0f);
     const auto function = [&](std::span<const float> all) { return all.size() == mesh->vertexCount() ? Weight([all](uint32_t v) { return all[v]; }) : Weight(); };
     g.know(*mesh, function(scratch->weights), any([](const OnMesh& d) { return d.rule && d.rule->edges; }), function(scratch->imageWeights));
@@ -596,7 +621,7 @@ bool ScreenSculpt::through(Points& points, int number) const {
             const glm::vec3 from = g.pos[i];
             if (glm::any(glm::lessThan(from, lo)) || glm::any(glm::greaterThan(from, hi))) continue;
             const glm::vec3 lean = g.leans.empty() ? glm::vec3(0.0f) : g.leans[i];
-            Point p{from, from, g.nrm[i], g.weights.empty() ? 1.0f : g.weights[i], g.who[i], 0.0f};
+            Point p{from, Point{}.from, g.nrm[i], g.weights.empty() ? 1.0f : g.weights[i], g.who[i], 0.0f};
             for (size_t k = 0; k < dabs.size(); ++k) dabs[k].carry(p, kexp[k], lean);
             g.pos[i] = p.x, g.nrm[i] = p.normal;
         }
@@ -890,10 +915,12 @@ void ScreenSculpt::moveGround(Ground& g, const OnMesh& d) {
         for (size_t n = b; n < e; ++n) {
             const uint32_t i = near[n];
             const glm::vec3 lean = g.leans.empty() ? glm::vec3(0.0f) : g.leans[i];
-            Point p{g.pos[i], g.first.empty() ? g.pos[i] : g.first[i], g.nrm[i], g.weights.empty() ? 1.0f : g.weights[i], g.who[i], g.notes.empty() ? 0.0f : g.notes[i]};
+            Point p{g.pos[i], g.first.empty() ? Point{}.from : g.first[i], g.nrm[i], g.weights.empty() ? 1.0f : g.weights[i], g.who[i], g.notes.empty() ? 0.0f : g.notes[i]};
             const OnMesh::Image image{&g.copy, g.others.empty() ? p.weight : g.others[i], g.otherLeans.empty() ? lean : g.otherLeans[i]};
             const glm::vec3 normal = p.normal;
-            if (!d.carry(p, kexp, lean, g.twice ? &image : nullptr) && p.normal == normal) continue;
+            const bool carried = d.carry(p, kexp, lean, g.twice ? &image : nullptr);
+            if (!g.first.empty()) g.first[i] = p.from;
+            if (!carried && p.normal == normal) continue;
             g.pos[i] = p.x, g.nrm[i] = p.normal;
             if (!g.notes.empty()) g.notes[i] = p.note;
         }
@@ -944,7 +971,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
         for (size_t i = from; i < to; ++i) {
             const glm::vec3 p = positions[reached[i]];
             size_t cell = cells.index(cells.cell3(p));
-            Point at{p, p, along ? mesh.normals[reached[i]] : glm::vec3(0.0f, 0.0f, 1.0f), weights.empty() ? 1.0f : weights[reached[i]], reached[i], 0.0f};
+            Point at{p, Point{}.from, along ? mesh.normals[reached[i]] : glm::vec3(0.0f, 0.0f, 1.0f), weights.empty() ? 1.0f : weights[reached[i]], reached[i], 0.0f};
             const float other = !twice_ ? 0.0f : others.empty() ? 1.0f : others[reached[i]];
             if (!(at.weight > 0.0f) && !(other > 0.0f)) continue;
             const auto leansOf = [&](std::span<const float> all) { return weightLeans(mesh, [&](uint32_t v) { return all[v]; }, reached[i]); };

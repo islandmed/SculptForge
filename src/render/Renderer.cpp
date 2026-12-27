@@ -40,6 +40,8 @@ namespace sf {
 
 namespace {
 
+static_assert(PlaneKernel::kStartDeep == 0.6f, "written out below: change both");
+
 // Strokes painted on the picture that the mesh does not have yet (core/ScreenSculptWait.cpp): a view that is not the picture's own moves
 // the mesh's points as laying them will. The rule is ScreenSculpt::waitedMove, line by line: keep the two in step.
 const char* kWaitSH = R"(
@@ -56,6 +58,7 @@ void waitedMove(inout vec3 at, inout vec3 normal) {
     // The normal goes along as two directions on the surface, each carried by the moves.
     vec3 t1 = normalize(abs(normal.x) < 0.9 ? cross(normal, vec3(1.0, 0.0, 0.0)) : cross(normal, vec3(0.0, 1.0, 0.0))), t2 = cross(normal, t1);
     vec3 from = at, f1 = t1, f2 = t2, was = at, w1 = t1, w2 = t2;
+    bool kept = false; // Clay's memory: from, f1, f2 are the place and directions as a dab of the stroke first found the point far below its plane
     float stroke = -1.0;
     int last = -2;
     bool moved = false;
@@ -64,10 +67,15 @@ void waitedMove(inout vec3 at, inout vec3 normal) {
         vec4 e = texelFetch(uWait, dab + 4);
         float number = floor(e.y / 16.0); // the stroke's
         e.y -= 16.0 * number;
-        if (number != stroke) stroke = number, from = at, f1 = t1, f2 = t2;
+        if (number != stroke) stroke = number, kept = false;
         bool after = last == here - 1; // (its own dab may not reach this cell)
         last = here;
-        if (dabNext(at, t1, t2, was, w1, w2, after, from, f1, f2, texelFetch(uWait, dab), texelFetch(uWait, dab + 1), texelFetch(uWait, dab + 2), texelFetch(uWait, dab + 3), e)) moved = true;
+        vec4 a = texelFetch(uWait, dab), b = texelFetch(uWait, dab + 1), p = texelFetch(uWait, dab + 2), s = texelFetch(uWait, dab + 3);
+        bool second = e.y >= 8.0 && after; // (an image goes from where its own dab went from)
+        vec3 base = second ? was : at, b1 = second ? w1 : t1, b2 = second ? w2 : t2;
+        if (!kept && p.w != 0.0 && e.w > 0.0 && e.z != 0.0 && dot(base - a.xyz, base - a.xyz) < a.w * a.w && abs(dot(base - p.xyz, b.xyz)) > 0.6 * a.w)
+            from = base, f1 = b1, f2 = b2, kept = true;
+        if (dabNext(at, t1, t2, was, w1, w2, after, kept ? from : base, kept ? f1 : b1, kept ? f2 : b2, a, b, p, s, e)) moved = true;
     }
     vec3 now = cross(t1, t2);
     if (moved && dot(now, now) > 1e-20) normal = normalize(now);

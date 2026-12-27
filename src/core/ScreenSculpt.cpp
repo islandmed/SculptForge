@@ -261,11 +261,11 @@ bool ScreenSculpt::touches(float x, float y, float r, glm::vec3& at, const glm::
         const float jump = 4.0f;
         const float sx = slope(seen(px - 1, py), z0, seen(px + 1, py), jump), sy = slope(seen(px, py - 1), z0, seen(px, py + 1), jump);
         Point p;
-        p.x = p.from = inMesh(from.x, from.y, z0 + sx * (from.x - float(px) - 0.5f) + sy * (from.y - float(py) - 0.5f));
+        p.x = inMesh(from.x, from.y, z0 + sx * (from.x - float(px) - 0.5f) + sy * (from.y - float(py) - 0.5f));
         if (const glm::vec3 n = glm::mat3(back_) * glm::vec3(-sx, -sy, 1.0f); glm::length(n) > 0.0f) p.normal = glm::normalize(n);
         size_t next = 0;
         for (size_t i = 0; i < g.past.size(); ++i) {
-            while (next < g.strokes.size() && g.strokes[next] <= i) p.from = p.x, p.note = 0.0f, ++next;
+            while (next < g.strokes.size() && g.strokes[next] <= i) p.from = Point{}.from, p.note = 0.0f, ++next;
             const OnMesh& d = g.past[i];
             const OnMesh::Image image{g.images[i].get()};
             d.take(p, d.rule && d.rule->normals, glm::vec3(0.0f), image.copy ? &image : nullptr);
@@ -523,7 +523,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
     if (picker_ && !run_.showing) picker_->laid(l.mesh);
     if (ground_ && !run_.showing) { // (what is only shown hasn't happened)
         if (rule && rule->remembers && ground_->notes.empty()) ground_->notes.assign(ground_->pos.size(), 0.0f);
-        if ((rule || clay) && ground_->first.empty()) ground_->first = ground_->pos;
+        if ((rule || clay) && ground_->first.empty()) ground_->first.assign(ground_->pos.size(), Point{}.from);
         moveGround(*ground_, l.mesh);
         ground_->past.push_back(l.mesh), ground_->images.emplace_back();
         if (d.rule) ground_->held.push_back(d.rule);
