@@ -241,6 +241,11 @@ void App::screenFirstGround() {
     pictureTakenAll_ = false;
     SDL_Log("picture stroke: %zu points of the model go along, taken in %.1f ms (%zu read before the press; by %.1f ms all over, %.1f denser ones, %.1f of no triangle, %.1f end)", picture_->pic.groundPoints(), msSince(t0), before,
             double(picture_->pic.groundMs()[0]), double(picture_->pic.groundMs()[1]), double(picture_->pic.groundMs()[2]), double(picture_->pic.groundMs()[3]));
+    static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
+    const float* m = picture_->pic.denserMs();
+    if (log)
+        SDL_Log("picture stroke: denser ones by piece: enough of them? %.1f ms, counted %.1f, walked %.1f, listed %.1f, outside %.1f, room %.1f, filled %.1f", double(m[0]), double(m[1]), double(m[2]), double(m[3]), double(m[4]),
+                double(m[5]), double(m[6]));
 }
 
 void App::screenFirstGather() {

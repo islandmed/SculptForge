@@ -677,6 +677,43 @@ TEST(screen_sculpt_a_small_brush_on_a_big_mesh_has_enough_points_all_over_the_vi
     CHECK(off < 0.03f);
 }
 
+TEST(screen_sculpt_a_small_brushs_points_are_the_same_on_one_core_and_on_all) {
+    // Which ones, in which order: the sums over them round the same way then, and a stroke has the same bits on every machine.
+    struct Holds final : ScreenSculpt::Rule {
+        mutable std::vector<uint32_t> points;
+        mutable std::vector<glm::vec3> places;
+        glm::vec3 offset(const ScreenSculpt::OnMesh&, const ScreenSculpt::Point&) const override { return glm::vec3(0.0f); }
+        void onPlane(ScreenSculpt::OnMesh&, const Sample& s) const override { points.assign(s.points.begin(), s.points.end()), places.assign(s.places.begin(), s.places.end()); }
+    };
+    const Mesh mesh = makePlane(1500, 2.0f);
+    const glm::vec3 n = mesh.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(n * 3.0f, glm::vec3(0.0f), up), v.proj = glm::perspective(0.8f, 1.0f, 0.1f, 10.0f), v.width = v.height = kSize;
+    const glm::vec4 c = v.proj * glm::vec4(0.0f, 0.0f, -3.0f, 1.0f);
+    const std::vector<float> depth(size_t(kSize) * kSize, c.z / c.w * 0.5f + 0.5f);
+    for (const float radius : {14.0f, 5.0f, 1.5f}) { // (all in the view; the last one: a ball round the pen)
+        const auto of = [&](Holds& held) {
+            ScreenSculpt pic;
+            CHECK(pic.begin(v, depth));
+            ScreenSculpt::Dab d;
+            d.x = 150.0f, d.y = 180.0f, d.radius = radius, d.strength = 0.6f, d.brush = BrushType::Clay;
+            pic.ground(mesh, 8, &d);
+            d.rule = std::shared_ptr<const ScreenSculpt::Rule>(&held, [](const ScreenSculpt::Rule*) {});
+            CHECK(pic.dab(d));
+        };
+        Holds one, all;
+        of(all);
+        {
+            const PoolInline here;
+            of(one);
+        }
+        CHECK(!one.points.empty() && one.points == all.points && one.places == all.places);
+        uint64_t sum = 1469598103934665603ull;
+        for (uint32_t p : all.points) sum = (sum ^ p) * 1099511628211ull;
+        std::printf("  a brush of %.1f px: %zu points, their order %016llx\n", double(radius), all.points.size(), static_cast<unsigned long long>(sum));
+    }
+}
+
 TEST(screen_sculpt_points_of_no_triangle_stay_and_count_for_nothing) {
     const Hills h;
     Mesh loose = h.mesh; // the same, with points of no triangle on it and a little above it, under the stroke
