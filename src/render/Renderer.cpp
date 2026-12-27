@@ -1,5 +1,6 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "render/DabShader.h"
 #include "render/Renderer.h"
 #include "render/MicroRenderer.h"
 
@@ -37,6 +38,37 @@
 namespace sf {
 
 namespace {
+
+// Strokes painted on the picture that the mesh does not have yet (core/ScreenSculptWait.cpp): a view that is not the picture's own moves
+// the mesh's points as laying them will. The rule is ScreenSculpt::waitedMove, line by line: keep the two in step.
+const char* kWaitSH = R"(
+uniform bool uWaiting;
+uniform samplerBuffer uWait;
+void waitedMove(inout vec3 at, inout vec3 normal) {
+    vec4 h0 = texelFetch(uWait, 0), h1 = texelFetch(uWait, 1);
+    vec3 c = (at - h0.xyz) / h0.w;
+    if (!(c.x >= 0.0 && c.y >= 0.0 && c.z >= 0.0 && c.x < h1.x && c.y < h1.y && c.z < h1.z)) return;
+    ivec3 i = ivec3(c);
+    vec4 cell = texelFetch(uWait, int(h1.w) + (i.z * int(h1.y) + i.y) * int(h1.x) + i.x);
+    int count = int(cell.y), list = int(texelFetch(uWait, 2).x);
+    if (count == 0) return;
+    // The normal goes along as two directions on the surface, each carried by the moves.
+    vec3 t1 = normalize(abs(normal.x) < 0.9 ? cross(normal, vec3(1.0, 0.0, 0.0)) : cross(normal, vec3(0.0, 1.0, 0.0))), t2 = cross(normal, t1);
+    vec3 from = at, f1 = t1, f2 = t2;
+    float stroke = -1.0;
+    bool moved = false;
+    for (int k = 0; k < count; ++k) {
+        int item = int(cell.x) + k, dab = 3 + 5 * int(texelFetch(uWait, list + (item >> 2))[item & 3]);
+        vec4 e = texelFetch(uWait, dab + 4);
+        float number = floor(e.y / 8.0); // the stroke's
+        e.y -= 8.0 * number;
+        if (number != stroke) stroke = number, from = at, f1 = t1, f2 = t2;
+        if (dabMove(at, t1, t2, from, f1, f2, texelFetch(uWait, dab), texelFetch(uWait, dab + 1), texelFetch(uWait, dab + 2), texelFetch(uWait, dab + 3), e)) moved = true;
+    }
+    vec3 now = cross(t1, t2);
+    if (moved && dot(now, now) > 1e-20) normal = normalize(now);
+}
+)";
 
 // Mesh vertices are PackedVertex (render/Clusters.h): the position on the slot's grid (21 bits per axis in two
 // words), an octahedral normal and the (companded) curvature in a third. Decoded here exactly as Clusters.cpp does.
@@ -220,6 +252,7 @@ void main() {
 #ifdef GHOST
     // The moved position, normal and cavity term (one evaluation per vertex, no extra varyings: a tiled GPU
     // writes every vertex's outputs to memory and reads them back).
+    if (uWaiting) waitedMove(world, normal);
     ghostStart = world;
     for (int k = 0; k < uGhostGroups; ++k) {
         if (distance(uGhostKind.x == 10 ? ghostStart : world, uGhostBound[k].xyz) >= uGhostBound[k].w) continue;
@@ -1143,7 +1176,7 @@ void main() {
 // bias or glDepthRange fails at grazing angles (lines vanish into the fill, or shine through it at silhouettes), so the
 // slope is clamped and the bias fades to zero at the silhouette.
 // In perspective the shift is a true view-depth one (see the code), so it stays a few pixels' worth at any distance from the eye.
-const char* kWireVS = R"(#version 330 core
+const char* kWireVS = R"(
 layout(location = 0) in uvec2 aPos;
 layout(location = 1) in uint aNormal;
 uniform mat4 uView;
@@ -1161,9 +1194,11 @@ vec3 decodeNormal(uint a) {
 }
 void main() {
     uvec3 q = uvec3(aPos.x & 0x1FFFFFu, (aPos.x >> 21) | ((aPos.y & 0x3FFu) << 11), (aPos.y >> 10) & 0x1FFFFFu);
-    vec4 p = uView * vec4(uGridOrigin + vec3(q) * uGridStep, 1.0);
+    vec3 world = uGridOrigin + vec3(q) * uGridStep, normal = decodeNormal(aNormal);
+    if (uWaiting) waitedMove(world, normal);
+    vec4 p = uView * vec4(world, 1.0);
     bool ortho = uProj[3][3] > 0.5;
-    vec3 n = mat3(uView) * decodeNormal(aNormal);
+    vec3 n = mat3(uView) * normal;
     vec3 v = ortho ? vec3(0.0, 0.0, 1.0) : normalize(-p.xyz);
     float facing = dot(n, v);
     float c = abs(facing);
@@ -1506,6 +1541,7 @@ constexpr GLenum kTexture6 = 0x84C6; // kTexture6 (its tangents)
 constexpr GLenum kRgb = 0x1907, kRgb8 = 0x8051; // GL_RGB, GL_RGB8
 // PBR view: ORM 8, emissive 9, environment 10, BRDF table 11.
 constexpr GLenum kTexture13 = 0x84CD, kTexture14 = 0x84CE, kTexture15 = 0x84CF; // (glass: the back faces' depth, the scene colour and depth; a micro level's program: 6, 7, 5)
+constexpr GLint kWaitUnit = 16; // (the strokes that wait for the mesh, kWaitSH: past every other sampler, of either program)
 constexpr GLenum kTexture8 = 0x84C8, kTexture9 = 0x84C9, kTexture10 = 0x84CA, kTexture11 = 0x84CB;
 constexpr GLenum kRgba16f = 0x881A, kRgb16f = 0x881B, kRg16f = 0x822F, kRg = 0x8227, kRepeat = 0x2901, kMaxLevel = 0x813D;
 
@@ -1650,10 +1686,11 @@ bool Renderer::init(std::string& error) {
             error = programError_;
             return false;
         }
-    wireProgram_ = link(kWireVS, kWireFS, error);
+    const std::string wireVS = std::string("#version 330 core\n") + kDabSH + kWaitSH + kWireVS;
+    wireProgram_ = link(wireVS.c_str(), kWireFS, error);
     if (!wireProgram_) return false;
     // (the ES 3.0 tier has no geometry shader: edge lists draw without the sub-pixel fade)
-    wireLineProgram_ = gl::es30Tier() ? link(kWireVS, kWireFS, error) : link(kWireVS, kWireLineFS, error, nullptr, kWireLineGS);
+    wireLineProgram_ = gl::es30Tier() ? link(wireVS.c_str(), kWireFS, error) : link(wireVS.c_str(), kWireLineFS, error, nullptr, kWireLineGS);
     if (!wireLineProgram_) return false;
     bgProgram_ = link(kBgVS, kBgFS, error);
     if (!bgProgram_) return false;
@@ -1748,7 +1785,7 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     };
     if (p.failed) return simpler(); // (not every frame again)
     const std::string prefix = "#version 330 core\n" + meshProgramDefines(features);
-    const std::string vs = prefix + ((features & kMicro) ? microVertexShaderSource() : kMeshVS), fs = prefix + kMeshFS,
+    const std::string vs = prefix + ((features & kMicro) ? microVertexShaderSource() : ((features & kGhost) ? std::string(kDabSH) + kWaitSH : std::string()) + std::string(kMeshVS)), fs = prefix + kMeshFS,
                       gs = prefix + kMeshGS;
     p.id = link(vs.c_str(), fs.c_str(), programError_, nullptr, (features & kTextured) ? gs.c_str() : nullptr);
     if (!p.id) {
@@ -1809,6 +1846,7 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     p.ghostBound = at("uGhostBound");
     p.ghostKind = at("uGhostKind");
     p.ghostFocal = at("uGhostFocal");
+    p.waiting = at("uWaiting");
     p.hasOrm = at("uHasOrm");
     p.hasEmissive = at("uHasEmissive");
     p.envLevels = at("uEnvLevels");
@@ -1834,6 +1872,7 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     gl::Uniform1i(at("uNormalTex"), 5);
     gl::Uniform1i(at("uTangents"), 6);
     gl::Uniform1i(at("uClusterPrims"), 7);
+    gl::Uniform1i(at("uWait"), kWaitUnit);
     gl::Uniform1i(at("uOrmTex"), 8);
     gl::Uniform1i(at("uEmissiveTex"), 9);
     // A micro level's buffer textures take units 8-15 (render/MicroRenderer.cpp, MicroFocus.cpp): two samplers of
@@ -2188,6 +2227,9 @@ void Renderer::shutdown() {
     gl::DeleteVertexArrays(1, &emptyVao_);
     gl::DeleteBuffers(1, &dummyUvBufferData_);
     gl::DeleteTextures(1, &dummyUvBufferTexture_);
+    if (waitTexture_) gl::DeleteTextures(1, &waitTexture_);
+    if (waitBuffer_) gl::DeleteBuffers(1, &waitBuffer_);
+    waitTexture_ = waitBuffer_ = 0;
     gl::DeleteBuffers(1, &dummyUintBufferData_);
     gl::DeleteTextures(1, &dummyUintBufferTexture_);
     gl::DeleteTextures(1, &dummyUv2D_);
@@ -4718,12 +4760,6 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     gl::BindFramebuffer(GL_FRAMEBUFFER, viewFbo_);
     draw(camera, width, height, settings, viewport);
     logViewFrame("view target", width, height, samples, 1.0f, lastDrawn_, true);
-    if (pictureAhead_ && !viewport.secondary) { // strokes still on their way to the mesh
-        gl::Disable(GL_SCISSOR_TEST);
-        gl::Viewport(int(frameViewport_.x), int(frameViewport_.y), int(frameViewport_.z), int(frameViewport_.w));
-        picture_.drawTurned(pictureProj_, camera.view() * glm::inverse(pictureView_), camera.projection(), litsphereTexture(pictureLitSphere_), pictureLight_);
-        gl::Viewport(0, 0, width, height);
-    }
     gl::BindFramebuffer(GL_READ_FRAMEBUFFER, viewFbo_); // resolve: same format and size on both sides
     gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, viewResolveFbo_);
     // A later pane of a split view copies only its own rect: the rest of the target is the panes before it (or stale).
@@ -5200,6 +5236,9 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
             gl::Uniform3fv(gl::GetUniformLocation(prog, "uGridOrigin"), 1, glm::value_ptr(slot.grid.origin));
             gl::Uniform1f(gl::GetUniformLocation(prog, "uGridStep"), slot.grid.step);
             gl::Uniform2f(gl::GetUniformLocation(prog, "uViewportPx"), float(fbWidth), float(fbHeight));
+            const auto at = [&](const char* name) { return gl::GetUniformLocation(prog, name); };
+            gl::Uniform1i(at("uWait"), kWaitUnit);
+            bindWaiting(slot.id, at("uWaiting"));
             return prog;
         };
         gl::Enable(GL_BLEND);
@@ -5259,10 +5298,10 @@ void Renderer::cull(const MeshSlot& s, const CullView& frame, bool proxy) {
         cullBackfaces_ = true;
         const size_t n = std::min(s.bounds.size(), s.drawCount.size());
         for (uint32_t c = 0; c < n; ++c) {
-            if (s.drawCount[c] == 0 || !insideFrustum(v, s.bounds[c])) continue;
+            if (s.drawCount[c] == 0 || !insideFrustum(v, drawnBounds(s, s.bounds[c]))) continue;
             if (proxy && s.proxyCount[c] > 0 && !s.proxyStale[c]) {
-                if (!facingAway(v, s.proxyBounds[c])) proxyClusters_.push_back(c);
-            } else if (!facingAway(v, s.bounds[c])) {
+                if (!facingAway(v, drawnBounds(s, s.proxyBounds[c]))) proxyClusters_.push_back(c);
+            } else if (!facingAway(v, drawnBounds(s, s.bounds[c]))) {
                 drawClusters_.push_back(c);
             }
         }
@@ -5292,10 +5331,10 @@ void Renderer::cull(const MeshSlot& s, const CullView& frame, bool proxy) {
     const size_t nc = std::min(s.bounds.size(), s.drawCount.size());
     for (uint32_t c = 0; c < nc; ++c) {
         if (s.drawCount[c] == 0) continue;
-        const ClusterBounds& b = s.bounds[c];
+        const ClusterBounds b = drawnBounds(s, s.bounds[c]);
         if (!insideFrustum(v, b)) continue;
         if (proxy && s.proxyCount[c] > 0 && !s.proxyStale[c]) {
-            if (!facingAway(v, s.proxyBounds[c])) proxyClusters_.push_back(c);
+            if (!facingAway(v, drawnBounds(s, s.proxyBounds[c]))) proxyClusters_.push_back(c);
         } else if (!facingAway(v, b)) {
             drawClusters_.push_back(c);
         }
@@ -5854,7 +5893,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
     const bool ghost = active && s.id == ghostId_ && !ghost_.empty() && !settings.motionProxy && !textured && !normalMapped;
     const int features = (s.hasColors || s.hasMask ? kPaint : 0) | (groups == 1 || groups == 3 ? kPrim : 0) |
                          (textured ? kTextured : 0) | (normalMapped ? kNormalMap : 0) | (flat ? kFlat : 0) | (pbr ? kPbr : 0) |
-                         (glassPass_ == 1 ? kGlass : 0);
+                         (glassPass_ == 1 ? kGlass : 0) | (waitsFor(s.id) ? kGhost : 0); // (strokes on their way to it move its points)
     const MeshProgram* p = meshProgram(features);
     if (!p) return;
     const auto bind = [&](const MeshProgram* p) {
@@ -5908,6 +5947,10 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
     gl::Uniform1i(p->dim, !active && settings.dimInactive ? 1 : 0);
     setLightUniforms(*p, settings);
     if (features & kGlass) setGlassUniforms(*p, s);
+    if (p->waiting >= 0) {
+        gl::Uniform1i(p->ghostGroups, 0);
+        bindWaiting(s.id, p->waiting);
+    }
     gl::Uniform1i(p->twoSided, 1);
     gl::Uniform1i(p->checker, checker ? 1 : 0);
     gl::Uniform1f(p->checkerScale, checker ? s.overlay->checkerScale : 8.0f);
@@ -5982,7 +6025,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
     // the main draw (same depth: it paints over it), and that cluster's vertices go up once as a stroke upload does.
     // SF_NO_STROKE_WARM=1 leaves it out (to compare); SF_FRAME_LOG says what it cost.
     static const bool noWarm = std::getenv("SF_NO_STROKE_WARM") != nullptr;
-    if (active && !noWarm && !thumbnailPass_ && !settings.fullDetail && !textured && !normalMapped && drawAlpha_ >= 1.0f && !xrayCull_ && !drawClusters_.empty() &&
+    if (active && !noWarm && !waitsFor(s.id) && !thumbnailPass_ && !settings.fullDetail && !textured && !normalMapped && drawAlpha_ >= 1.0f && !xrayCull_ && !drawClusters_.empty() &&
         s.strokeWarmed != features && s.strokeWarmFrames++ >= 1) {
         s.strokeWarmed = features;
         const auto warmStart = std::chrono::steady_clock::now();
@@ -6120,6 +6163,46 @@ void Renderer::setGhost(uint32_t id, const GhostStroke& ghost) {
     ghost_.focal = ghost.focal;
     ghost_.edge = ghost.edge;
     ghost_.dabs.assign(ghost.dabs.begin(), ghost.dabs.begin() + std::ptrdiff_t(std::min(ghost.dabs.size(), GhostStroke::kMaxDabs)));
+}
+
+void Renderer::setWaiting(uint32_t id, const ScreenSculpt::Waiting& w) {
+    waitId_ = id;
+    waiting_ = w;
+    if (w.data.empty()) return;
+    if (const GLint most = gl::maxTextureBufferTexels(); most < 0 || w.data.size() > size_t(most)) { // (cut off, the shader would read noughts for dabs)
+        SDL_Log("picture stroke: %zu numbers for the strokes that wait, the card reads %d: they show once they are on the mesh", w.data.size(), most);
+        waiting_ = {};
+        return;
+    }
+    if (!waitBuffer_) {
+        gl::GenBuffers(1, &waitBuffer_);
+        gl::GenTextures(1, &waitTexture_);
+    }
+    gl::BindBuffer(GL_TEXTURE_BUFFER, waitBuffer_);
+    gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(w.data.size() * sizeof(glm::vec4)), w.data.data(), GL_STATIC_DRAW);
+    gl::BindTexture(GL_TEXTURE_BUFFER, waitTexture_);
+    gl::TexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, waitBuffer_);
+    gl::BindTexture(GL_TEXTURE_BUFFER, 0);
+    gl::BindBuffer(GL_TEXTURE_BUFFER, 0);
+}
+
+// (Off, the unit still holds a buffer: a driver may refuse a draw with an empty one.)
+void Renderer::bindWaiting(uint32_t id, GLint on) {
+    const bool waits = waitsFor(id);
+    gl::ActiveTexture(GL_TEXTURE0 + GLenum(kWaitUnit));
+    gl::BindTexture(GL_TEXTURE_BUFFER, waits ? waitTexture_ : dummyUvBufferTexture_);
+    gl::ActiveTexture(GL_TEXTURE0);
+    gl::Uniform1i(on, waits ? 1 : 0);
+}
+
+// Where a cluster is drawn while something moves its points on the card: culled by where it stood, it would leave a hole.
+ClusterBounds Renderer::drawnBounds(const MeshSlot& s, const ClusterBounds& b) const {
+    if (!waitsFor(s.id) || b.radius < 0.0f) return b;
+    if (glm::distance(glm::clamp(b.center, waiting_.lo, waiting_.hi), b.center) >= b.radius) return b;
+    ClusterBounds out = b;
+    out.radius += waiting_.most;
+    out.coneAngle = -1.0f; // (its triangles lean another way now: never culled as facing away)
+    return out;
 }
 
 void Renderer::setGhostUniforms(const MeshProgram& p) {
