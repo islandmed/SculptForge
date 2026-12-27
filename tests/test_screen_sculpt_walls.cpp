@@ -6,6 +6,7 @@
 #include "TestHarness.h"
 
 #include "core/BVH.h"
+#include "core/Precision.h"
 #include "core/Primitives.h"
 #include "core/Stroke.h"
 #include "core/ScreenSculpt.h"
@@ -231,7 +232,7 @@ Mesh roundBar(float radius) {
     for (uint32_t j = 0; j < round; ++j)
         for (uint32_t i = 0; i + 1 < along; ++i) {
             const uint32_t a = j * along + i, b = (j + 1) % round * along + i;
-            m.triangles.push_back({a, b + 1, a + 1}), m.triangles.push_back({a, b, b + 1});
+            m.triangles.push_back({a, a + 1, b + 1}), m.triangles.push_back({a, b + 1, b}); // (normals outward)
         }
     m.rebuildTopology();
     m.recomputeAllNormals();
@@ -289,27 +290,39 @@ void folds() {
     v.width = v.height = kSize;
     const glm::mat4 back = glm::inverse(v.proj * v.view);
     const float step = dabSpacingPx(kBrush, 0.15f);
-    Mesh today = start, ours = start;
-    BVH tree;
-    tree.build(today);
-    Sculptor sc;
-    for (int stroke = 0; stroke < 10; ++stroke) {
-        CHECK(sc.beginStroke(today, "Sculpt"));
-        glm::vec3 last(0.0f);
-        bool started = false;
-        for (float x = 176.0f; x <= 336.0f; x += step) {
-            const glm::vec4 far = back * glm::vec4(2.0f * x / float(kSize) - 1.0f, 0.0f, 1.0f, 1.0f);
-            RayHit hit;
-            if (!tree.raycast(today, eye, glm::normalize(glm::vec3(far) / far.w - eye), hit)) continue;
-            DabParams p;
-            p.center = hit.position, p.viewDir = forward, p.eye = eye, p.invert = true, p.strength = 1.0f;
-            p.radius = kBrush * 2.0f * glm::dot(hit.position - eye, forward) / (v.proj[1][1] * float(kSize));
-            p.strokeDelta = started ? hit.position - last : glm::vec3(0.0f);
-            last = hit.position, started = true;
-            sc.dab(today, tree, BrushType::Standard, p, Symmetry{false, false, false});
+    const float px = 3.0f * 2.0f * std::tan(0.25f) / float(kSize);
+    // Today's brush as the app dabs it, its place filtered along the ray (DabPick.h), the pen `aside` pixels off.
+    const auto byToday = [&](glm::vec2 aside) {
+        Mesh m = start;
+        BVH tree;
+        tree.build(m);
+        Sculptor sc;
+        for (int stroke = 0; stroke < 10; ++stroke) {
+            CHECK(sc.beginStroke(m, "Sculpt"));
+            PickSmoother smoother;
+            glm::vec3 last(0.0f);
+            bool started = false;
+            for (float x = 176.0f; x <= 336.0f; x += step) {
+                const glm::vec4 far = back * glm::vec4(2.0f * (x + aside.x) / float(kSize) - 1.0f, 2.0f * aside.y / float(kSize), 1.0f, 1.0f);
+                RayHit hit;
+                if (!tree.raycast(m, eye, glm::normalize(glm::vec3(far) / far.w - eye), hit)) continue;
+                const float len = glm::distance(hit.position, eye);
+                const float perPx = glm::dot(hit.position - eye, forward) * px / 3.0f;
+                const glm::vec3 at = eye + (hit.position - eye) / len * smoother.filter(len, 0.5f * kBrush * perPx);
+                DabParams p;
+                p.center = at, p.viewDir = forward, p.eye = eye, p.invert = true, p.strength = 1.0f;
+                p.radius = kBrush * perPx;
+                p.strokeDelta = started ? at - last : glm::vec3(0.0f);
+                last = at, started = true;
+                sc.dab(m, tree, BrushType::Standard, p, Symmetry{false, false, false});
+            }
+            sc.endStroke();
         }
-        sc.endStroke();
-
+        return m;
+    };
+    const Mesh today = byToday({0.0f, 0.0f});
+    Mesh ours = start;
+    for (int stroke = 0; stroke < 10; ++stroke) {
         ScreenSculpt pic;
         ScreenSculpt::Scratch scratch;
         CHECK(pic.begin(v, depthOf(ours, v)));
@@ -327,16 +340,17 @@ void folds() {
         for (size_t i = 0; i < points.size(); ++i) ours.positions[points[i]] += moves[i];
         ours.recomputeAllNormals();
     }
-    const float px = 3.0f * 2.0f * std::tan(0.25f) / float(kSize);
-    std::vector<float> apart;
-    float most = 0.0f;
-    for (size_t i = 0; i < start.positions.size(); ++i) {
-        if (today.positions[i] == start.positions[i] && ours.positions[i] == start.positions[i]) continue;
-        apart.push_back(glm::distance(today.positions[i], ours.positions[i]) / px);
-        most = std::max(most, apart.back());
-    }
-    std::sort(apart.begin(), apart.end());
-    const float p99 = apart.empty() ? 0.0f : apart[apart.size() * 99 / 100];
+    const auto against = [&](const Mesh& m) { // {most, p99} from today's, in pixels, over what either moved
+        std::vector<float> apart;
+        for (size_t i = 0; i < start.positions.size(); ++i)
+            if (today.positions[i] != start.positions[i] || m.positions[i] != start.positions[i]) apart.push_back(glm::distance(today.positions[i], m.positions[i]) / px);
+        std::sort(apart.begin(), apart.end());
+        return apart.empty() ? glm::vec2(0.0f) : glm::vec2(apart.back(), apart[apart.size() * 99 / 100]);
+    };
+    glm::vec2 allowed(0.0f); // what today's brush does to itself with the pen half a pixel aside
+    for (const glm::vec2 aside : {glm::vec2(0.5f, 0.0f), glm::vec2(-0.5f, 0.0f), glm::vec2(0.0f, 0.5f), glm::vec2(0.0f, -0.5f)})
+        allowed = glm::max(allowed, against(byToday(aside)));
+    const glm::vec2 laid = against(ours);
     const auto turned = [&](const Mesh& m) {
         size_t count = 0;
         for (const glm::uvec3& t : start.triangles)
@@ -344,9 +358,10 @@ void folds() {
                               glm::cross(m.positions[t.y] - m.positions[t.x], m.positions[t.z] - m.positions[t.x])) < 0.0f;
         return count;
     };
-    std::printf("  folds: apart from today's brush at most %.2f px, p99 %.2f px; turned: today %zu, laid %zu\n", double(most), double(p99), turned(today), turned(ours));
-    CHECK(most < 20.0f);
-    CHECK(p99 < 12.0f);
+    std::printf("  folds: apart from today's brush at most %.2f px, p99 %.2f px (today against itself half a pixel aside: %.2f, %.2f); turned: today %zu, laid %zu\n",
+                double(laid.x), double(laid.y), double(allowed.x), double(allowed.y), turned(today), turned(ours));
+    CHECK(laid.x < std::max(20.0f, allowed.x));
+    CHECK(laid.y < std::max(12.0f, allowed.y));
 }
 
 } // namespace
