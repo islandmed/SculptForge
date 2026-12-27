@@ -763,7 +763,7 @@ void microRayTriangles(const Mesh& m, const BVH& bvh, const glm::vec3& origin, c
     bvh.rayTrianglesPadded(m, origin, dir, mm.reach.pad, mm.bulgeMax, out);
 }
 
-bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit, bool frontOnly) {
+bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit, bool frontOnly, std::span<const uint32_t> without) {
     if (!microMatches(m)) return bvh.raycast(m, origin, dir, hit, frontOnly);
     const MicroMesh& mm = *m.micro;
     RayHit base; // (frontOnly: a face that looks at the eye if there is one; a micro face may even where its own base face looks away)
@@ -777,11 +777,12 @@ bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const 
         std::fprintf(stderr, "micropick %zu candidates in %.1f ms (pad root %.4f, bulgeMax %.4f)\n", cand.size(),
                      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - traceStart).count(),
                      mm.reach.pad.empty() ? 0.0 : double(mm.reach.pad[0]), double(mm.bulgeMax));
+    if (!without.empty()) std::erase_if(cand, [&](uint32_t t) { return std::binary_search(without.begin(), without.end(), t); });
     // Only the triangles whose own reach (their bulge and displacement range) the ray passes through.
     const glm::vec3 inv(1.0f / (std::abs(dir.x) > 1e-20f ? dir.x : 1e-20f), 1.0f / (std::abs(dir.y) > 1e-20f ? dir.y : 1e-20f),
                         1.0f / (std::abs(dir.z) > 1e-20f ? dir.z : 1e-20f));
     std::erase_if(cand, [&](uint32_t t) {
-        if (t == base.triangle) return false;
+        if (t == base.triangle && without.empty()) return false;
         MicroTriangle T;
         T.set(m, t, mm.n);
         const float grow = triangleBulge(T) + float(mm.triRange[t]) * mm.step;
@@ -791,7 +792,8 @@ bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const 
         const float enter = std::max({tn.x, tn.y, tn.z, 0.0f}), leave = std::min({tf.x, tf.y, tf.z});
         return enter > leave;
     });
-    if (std::find(cand.begin(), cand.end(), base.triangle) == cand.end()) cand.push_back(base.triangle);
+    if (without.empty() && std::find(cand.begin(), cand.end(), base.triangle) == cand.end()) cand.push_back(base.triangle);
+    if (cand.empty()) return false;
     constexpr size_t kMaxCandidates = 4096;
     if (cand.size() > kMaxCandidates) { // a huge displacement range: rank by distance and keep the nearest
         std::nth_element(cand.begin(), cand.begin() + kMaxCandidates, cand.end(), [&](uint32_t a, uint32_t b) {
@@ -883,7 +885,7 @@ bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const 
         if (b.t < win.t) win = b;
     if (win.t == std::numeric_limits<float>::max()) {
         // Missed every micro triangle near the base hit (a grazing ray): the micro point under the base hit.
-        if (!baseFront) return false;
+        if (!baseFront || !without.empty()) return false;
         hit = base;
         hit.position = microUnderBase(m, base, &hit.normal);
         hit.t = glm::dot(hit.position - origin, dir);

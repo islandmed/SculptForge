@@ -1003,8 +1003,7 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
                 float grown = 0.0f;
                 for (size_t j = 0; j < k; ++j)
                     if (glm::distance(kernels[j].center, d.center) < 1.5f * (kernels[j].r + d.r)) grown += 0.06f * kernels[j].r * kernels[j].s * kernels[j].share;
-                // (what goes to a plane moves by the detail's height, not by the dab's: some room from the start)
-                if (k > 0 && type != BrushType::Standard && type != BrushType::Inflate) grown += 0.05f * d.r;
+                if (k > 0) grown += 0.05f * d.r; // (some room from the start: the pick's filter lags, and what goes to a plane moves by the detail's height)
                 wides[k] = d.r + 2.0f * std::min(grown * more, d.r); // (the surface and the dab on it)
             }
         }, 16, 4);
@@ -1211,26 +1210,22 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
         if (met) hit = near;
         if (met && near.t <= before) return true;
         const glm::vec3 way = glm::normalize(dir);
-        glm::vec3 from = origin;
-        for (int tries = 0; tries < 8 && microRaycast(m, bvh, from, way, other, frontOnly); ++tries) {
-            const float t = glm::dot(other.position - origin, way);
-            const bool under = glm::distance(other.position, origin + way * t) > 1e-3f * baseEdge_; // (no height of it is on the ray)
-            if (met && (under || t > near.t)) break;
-            if (!std::binary_search(cand_.begin(), cand_.end(), other.triangle)) {
-                hit = other, hit.t = t;
-                return true;
-            }
-            if (under) break;
-            from = other.position + way * (1e-3f * baseEdge_); // (one of the stroke's own: it isn't there any more)
+        if (microRaycast(m, bvh, origin, dir, other, frontOnly, cand_) && !(met && near.t < glm::dot(other.position - origin, way))) {
+            hit = other, hit.t = glm::dot(other.position - origin, way);
+            return true;
         }
         if (met) return true;
+        if (!front) return false;
+        hit = base;
         const auto own = std::lower_bound(cand_.begin(), cand_.end(), base.triangle);
-        if (!front || own == cand_.end() || *own != base.triangle) return false;
+        if (own == cand_.end() || *own != base.triangle) {
+            hit.position = microUnderBase(m, base, &hit.normal), hit.t = glm::dot(hit.position - origin, way);
+            return !(frontOnly && glm::dot(hit.normal, dir) > 0.0f);
+        }
         std::vector<float> free;
         MicroTriangle T;
         T.set(m, base.triangle, n);
         const float* let = freedom(base.triangle, free);
-        hit = base;
         hit.position = microUnderBase(m, base, &hit.normal, [&](uint32_t i, uint32_t j) {
             const uint32_t idx = MicroMesh::index(i, j, n);
             float h = float(mm.disp[size_t(base.triangle) * S + idx]) * mm.step;

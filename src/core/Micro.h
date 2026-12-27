@@ -308,7 +308,8 @@ void microNoise(Mesh& m, float amplitude, float frequency, uint32_t seed = 1);
 
 // Ray against the micro surface: the base triangle hit (BVH) and its neighbourhood within the displacement range,
 // at full micro resolution. hit.triangle is the base triangle; hit.position / normal are on the micro surface.
-bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit, bool frontOnly = false);
+// `without`: triangles (ascending) whose heights are looked through; then only a height on the ray counts, not the point under the base.
+bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit, bool frontOnly = false, std::span<const uint32_t> without = {});
 // After the base moved under a micro level (brushes on the base: Sculptor::microBaseDab, Move): its bulge bound
 // raised to what the base's triangles now need.
 void microRaiseBulge(Mesh& m);
