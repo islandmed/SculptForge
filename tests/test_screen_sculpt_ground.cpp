@@ -670,17 +670,21 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
                 };
                 const Shape is = shapeOf(ours.mesh), same = shapeOf(today.mesh);
                 Shape may{0.0f, 0.0f, same.turned, same.touched};
+                float low = high, top = high; // (the height today's own five come to: a stroke that runs away does so by luck)
                 for (const Played& a : aside) {
                     const Shape b = shapeOf(a.mesh);
+                    low = std::min(low, apart(a.mesh, start)), top = std::max(top, apart(a.mesh, start));
                     may.most = std::max(may.most, b.most), may.nearly = std::max(may.nearly, b.nearly), may.turned = std::max(may.turned, b.turned);
                 }
                 std::printf("  to and fro, %s %s at %.0f, radius %.2f (%.0f px): today's own parts at dab %zu; until then %.4f r off, over .05 r first at dab %zu, %.3f r at most in all, %zu missed; longest step %.3f r "
                             "(today's %.3f), %zu over .5 r of its own (today's have %zu)\n",
                             brushName(brush), invert ? "carved" : "raised", double(strength) * 100.0, double(radius), double(px), parted, double(most), off, double(farthest), missed, double(longest), double(theirLongest), jumps, theirJumps);
-                std::printf("    shape: %.3f r high (today's %.3f); 99 of 100 points %.4f of that off (half a pixel aside %.4f), the farthest %.4f (%.4f); turned %zu (%zu) of %zu\n", double(mine / radius),
-                            double(high / radius), double(is.nearly), double(may.nearly), double(is.most), double(may.most), is.turned, may.turned, is.touched);
+                std::printf("    shape: %.3f r high (today's %.3f, its five %.3f to %.3f); 99 of 100 points %.4f of that off (half a pixel aside %.4f), the farthest %.4f (%.4f); turned %zu (%zu) of %zu\n", double(mine / radius),
+                            double(high / radius), double(low / radius), double(top / radius), double(is.nearly), double(may.nearly), double(is.most), double(may.most), is.turned, may.turned, is.touched);
                 std::fflush(stdout);
                 CHECK(missed == 0);
+                CHECK(mine > 0.92f * low); // (no brush is weaker than today's, nor stronger, however long the stroke)
+                CHECK(mine < 1.08f * top);
                 CHECK(most < 0.05f);
                 CHECK(jumps == 0);
                 CHECK(is.nearly <= may.nearly);
