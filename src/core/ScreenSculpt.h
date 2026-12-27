@@ -207,6 +207,7 @@ public:
         // or nothing but the picture.
         enum class From : uint8_t { Picture, Pixel, Mean, Asked } from = From::Picture;
         glm::vec3 ray{0.0f, 0.0f, -1.0f}; // the pen's line of sight there (kernel.viewDir is the camera's, as on the mesh)
+        glm::vec3 side{1.0f, 0.0f, 0.0f}; // (tests: how far the normals under it hold together, how far behind the far side lies in radii, how far the plane took the facing side's)
         // The dab's mirror image: what it does to a point is what the dab does to that point's image in `copy`, turned back. (One mirror: its own inverse.)
         struct Image {
             const SymCopy* copy = nullptr;
