@@ -1113,6 +1113,27 @@ double Demo::query(const std::string& name, bool& known) const {
         }
         const double most = 1000.0 * double(far) / double(std::max(glm::distance(lo, hi), 1e-9f));
         SDL_Log("mesh moved %.4f thousandths", most);
+        if (far > 0.0f) { // where on the screen: the farthest in each of 48 columns of the view, and the box of all that went over a hundredth of it
+            const Camera c = app_.partCamera();
+            const glm::mat4 vp = c.projection() * c.view();
+            const float wide = app_.canvasRect().w, high = app_.canvasRect().h;
+            float col[48] = {}, x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+            size_t moved = 0;
+            for (size_t i = 0; i < marked.size(); ++i) {
+                const float d = glm::distance(marked[i], m.positions[i]);
+                if (d < 0.01f * far) continue;
+                const glm::vec4 q = vp * glm::vec4(marked[i], 1.0f);
+                const float x = (q.x / q.w * 0.5f + 0.5f) * wide, y = (0.5f - q.y / q.w * 0.5f) * high;
+                ++moved, x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+                float& f = col[std::clamp(int(x / wide * 48.0f), 0, 47)];
+                f = std::max(f, d);
+            }
+            std::string line;
+            char one[24];
+            for (const float f : col) std::snprintf(one, sizeof one, " %.0f", 100.0 * double(f) / double(far)), line += f > 0.0f ? one : " .";
+            SDL_Log("mesh moved: %zu points, x %.0f to %.0f, y %.0f to %.0f of %.0f x %.0f; by column (%% of the most):%s", moved, double(x0), double(x1), double(y0), double(y1), double(wide),
+                    double(high), line.c_str());
+        }
         return most;
     }
     if (name == "picture_strokes") return app_.screenFirstOn() ? 1.0 : 0.0; // the new strokes are on

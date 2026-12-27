@@ -3,7 +3,7 @@
 # Each is really painted there (picture_strokes_laid), leaves what the same stroke leaves the way it was before, touches no other Part, and undo brings
 # every point back.
 run ui_look look=classic layout=classic
-run new_sphere subdivisions=7
+run new_sphere subdivisions=6
 run part_rename to=Body index=0
 run part_append type=sphere name=Cover
 run transform scale=0.3,0.3,0.3 pivot=origin
