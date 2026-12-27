@@ -683,6 +683,21 @@ bool ScreenSculpt::gather(const glm::vec3& center, float reach) {
     return true;
 }
 
+void ScreenSculpt::upright(const OnMesh& d, const glm::vec3& at, bool keep) {
+    if (!picker_ || strokesOn_ != 1 || !picker_->holds()) return;
+    Ground& g = *ground_;
+    const float reach = std::max(d.reach(), (1.0f + kOff) * d.kernel.r); // (as planeOn() looks)
+    const auto within = [&](const glm::vec3& x) {
+        const glm::vec3 o = x - at;
+        return glm::dot(o, o) < reach * reach;
+    };
+    std::vector<uint32_t> points, numbers;
+    for (const uint32_t i : g.near(at, reach, keep))
+        if (within(g.pos[i]) || (g.twice && within(g.copy.point(g.pos[i])))) points.push_back(i), numbers.push_back(g.who[i]);
+    if (picker_->weighs()) picker_->ask(numbers);
+    for (const uint32_t i : points) g.nrm[i] = picker_->point(g.who[i]).normal;
+}
+
 const std::vector<uint32_t>& ScreenSculpt::Ground::near(const glm::vec3& at, float radius, bool keep) {
     if (listRadius > 0.0f && glm::distance(at, listAt) + radius <= listRadius) {
         ask(list, at, radius);

@@ -182,8 +182,9 @@ struct MeshRay::State {
     struct Ground { // a plane's point: apart from the ray's corners, which go as lay() takes them
         At at;
         glm::vec3 from = ScreenSculpt::Point{}.from;
-        uint32_t done = 0;
-        bool met = false;
+        glm::vec3 carried{0.0f, 0.0f, 1.0f}; // the normal a rule reads: gone along with the dabs, as lay() has it
+        uint32_t done = 0, upright = 0; // dabs the place has been through; dabs the normal knows of
+        bool met = false, turned = false; // turned: a corner of its triangles has moved
     };
     std::vector<std::unique_ptr<std::array<Ground, kPage>>> ground;
     std::vector<uint32_t> stack;
@@ -242,6 +243,25 @@ struct MeshRay::State {
         });
         c.x = p.x, c.from = p.from, c.normal = p.normal, c.note = p.note, c.done = uint32_t(dabs.size());
         return c;
+    }
+
+    // v's normal from its triangles as the dabs have left them, summed as Mesh::updateNormals does: the brush on the mesh has it anew after each dab. Until one of
+    // their corners moves it is the mesh's own.
+    void upright(uint32_t v, Ground& g) {
+        const size_t all = dabs.size();
+        if (g.upright == all) return;
+        g.upright = uint32_t(all);
+        glm::vec3 sum(0.0f);
+        for (const uint32_t t : start->vertexTriangles(v)) {
+            glm::vec3 x[3];
+            for (int k = 0; k < 3; ++k) {
+                const uint32_t c = start->triangles[t][k];
+                x[k] = corner(c).x, g.turned = g.turned || x[k] != start->positions[c];
+            }
+            sum += glm::cross(x[1] - x[0], x[2] - x[0]);
+        }
+        const float long_ = glm::length(sum);
+        if (g.turned && long_ > 1e-20f) g.at.normal = sum / long_;
     }
 
     // Node n's box with room for every dab added.
@@ -380,13 +400,15 @@ const MeshRay::At& MeshRay::at(uint32_t v) {
     State::Ground& g = paged(s.ground, v);
     if (!g.met) {
         g.met = true, g.at.x = mesh.positions[v];
-        if (mesh.normals.size() == mesh.positions.size()) g.at.normal = mesh.normals[v];
+        if (mesh.normals.size() == mesh.positions.size()) g.at.normal = g.carried = mesh.normals[v];
         g.at.weight = s.weightOf(v), g.at.lean = s.leanOf(v);
     }
     if (g.done == s.dabs.size()) return g.at;
-    ScreenSculpt::Point p{g.at.x, g.from, g.at.normal, g.at.weight, v, g.at.note};
+    ScreenSculpt::Point p{g.at.x, g.from, g.carried, g.at.weight, v, g.at.note};
     s.through(p.x, g.done, [&](const ScreenSculpt::OnMesh& d) { d.carry(p, std::exp2(2.0f * std::clamp(d.kernel.focal, -1.0f, 1.0f)), g.at.lean); });
-    g.from = p.from, g.at.x = p.x, g.at.normal = p.normal, g.at.note = p.note, g.done = uint32_t(s.dabs.size());
+    g.from = p.from, g.at.x = p.x, g.carried = p.normal, g.at.note = p.note, g.done = uint32_t(s.dabs.size());
+    if (mesh.hasRings()) s.upright(v, g);
+    else g.at.normal = g.carried; // (nobody has built its rings)
     return g.at;
 }
 

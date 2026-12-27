@@ -131,14 +131,15 @@ TEST(mesh_ray_is_the_ray_at_the_dabbed_mesh) {
 
 }
 
-// A plane's point as at() carries it against the same point through every dab, to the bit: past a dab's reach a mask's edge still turns a normal.
-TEST(mesh_ray_points_are_carried_to_the_bit_at_a_masks_edge) {
+// A plane's point as at() has it, to the bit: its place the same point's through every dab, its normal the one the moved mesh makes from its triangles, also where
+// the points' weights change from one to the next. Asked after every sixteenth dab, and only at the end: the same.
+TEST(mesh_ray_points_have_the_moved_meshs_normals_at_a_masks_edge) {
     const Mesh start = makeTorus(640, 2.0f);
     BVH tree;
     tree.build(start);
     const ScreenSculpt::Weight soft = [&](uint32_t v) { return 0.5f + 0.45f * std::sin(60.0f * std::atan2(start.positions[v].z, start.positions[v].x)); };
-    MeshRay ray;
-    ray.begin(start, tree, soft);
+    MeshRay ray, late;
+    ray.begin(start, tree, soft), late.begin(start, tree, soft);
     std::vector<ScreenSculpt::OnMesh> dabs;
     for (int k = 0; k < 48; ++k) { // sixteen at one place: a block's ball is just their reach
         const size_t v = size_t(k / 16) * start.vertexCount() / 7;
@@ -147,19 +148,30 @@ TEST(mesh_ray_points_are_carried_to_the_bit_at_a_masks_edge) {
         ScreenSculpt::OnMesh d;
         d.kernel = PlaneKernel::forDab(BrushType::Clay, p, start.normals[v], start.positions[v]);
         dabs.push_back(d);
-        ray.add(d);
+        ray.add(d), late.add(d);
+        if (k % 16 == 15)
+            for (uint32_t v = 0; v < uint32_t(start.vertexCount()); v += 3) ray.at(v);
     }
-    size_t differ = 0, turned = 0;
+    Mesh moved = start;
+    std::vector<uint32_t> went;
     for (uint32_t v = 0; v < uint32_t(start.vertexCount()); ++v) {
         ScreenSculpt::Point p{start.positions[v], ScreenSculpt::Point{}.from, start.normals[v], soft(v), v, 0.0f};
-        const glm::vec3 lean = weightLeans(start, soft, v);
-        for (const ScreenSculpt::OnMesh& d : dabs) d.carry(p, 1.0f, lean);
-        const MeshRay::At& at = ray.at(v);
-        differ += std::memcmp(&at.x, &p.x, sizeof p.x) != 0 || std::memcmp(&at.normal, &p.normal, sizeof p.normal) != 0;
-        turned += p.normal != start.normals[v] && p.x == start.positions[v];
+        for (const ScreenSculpt::OnMesh& d : dabs) d.take(p, false);
+        moved.positions[v] = p.x;
+        if (p.x != start.positions[v]) went.push_back(v);
     }
-    std::printf("at(): %zu points, %zu differ, %zu turned without moving\n", start.vertexCount(), differ, turned);
-    CHECK(differ == 0);
+    moved.updateNormals(went);
+    size_t places = 0, normals = 0, order = 0, turned = 0;
+    for (uint32_t v = 0; v < uint32_t(start.vertexCount()); ++v) {
+        const MeshRay::At &at = ray.at(v), &end = late.at(v);
+        places += at.x != moved.positions[v], normals += at.normal != moved.normals[v], order += at.normal != end.normal || at.x != end.x;
+        turned += moved.normals[v] != start.normals[v] && moved.positions[v] == start.positions[v];
+    }
+    std::printf("at(): %zu points, %zu moved; %zu places and %zu normals differ, %zu by when they were asked; %zu turned without moving\n", start.vertexCount(), went.size(), places, normals, order, turned);
+    CHECK(places == 0);
+    CHECK(normals == 0);
+    CHECK(order == 0);
+    CHECK(went.size() > 1000);
     CHECK(turned > 0);
 }
 
