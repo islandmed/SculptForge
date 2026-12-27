@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -184,7 +185,10 @@ public:
     static constexpr uint32_t kNoPoint = ~0u;
     // What a dab moves: a point of the mesh on its way through the stroke, or the place a pixel of the picture shows.
     struct Point {
-        glm::vec3 x{0.0f}, from{0.0f};       // where it is now; before the stroke
+        glm::vec3 x{0.0f};                   // where it is now
+        // Clay's memory, as today's brush has it: the place where a dab of this stroke first found the point far below its plane (PlaneKernel::byStart),
+        // kept from then on; until then none (not a number: byStart() of it is 0). OnMesh::remember() sets it, and nothing else.
+        glm::vec3 from{std::numeric_limits<float>::quiet_NaN()};
         glm::vec3 normal{0.0f, 0.0f, 1.0f};  // the surface's there. For a Rule with `normals` it goes along with the dabs (a pixel's: before the stroke); else before the stroke
         float weight = 1.0f;                 // of every dab's move (Scratch::weights)
         uint32_t index = kNoPoint;           // the mesh's point; kNoPoint: a pixel's
@@ -219,6 +223,9 @@ public:
         // Both sides' moves as one sum from the same place, so a point and its image get the same bits and one on the plane stays on it.
         bool offset(const Point& p, const Image* image, glm::vec3& by) const;
         bool offset(const Point& p, glm::vec3& by) const; // its move of p, its share and p's weight taken. False: outside the dab, or p is held
+        // Before a dab moves a point: Point::from, set if the dab (or its image's) finds it far below its plane and it keeps no place yet. take() and carry()
+        // do it; whoever keeps points between dabs keeps `from` with them.
+        void remember(Point& p, const Image* image = nullptr) const;
         // p goes through it, its normal too if wanted. `leans`: how p's weight grows from point to point: a mask's edge leaves a slope.
         bool take(Point& p, bool normals, const glm::vec3& leans = glm::vec3(0.0f), const Image* image = nullptr) const;
         // The same with its normal, the quick way where the brush has one; `kexp` = 2^(2 focal).

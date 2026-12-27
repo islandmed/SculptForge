@@ -86,7 +86,7 @@ struct PlaneKernel {
     }
     glm::vec3 clayPlane(float& k) const { return clayPlaneAt(areaCenter, areaNormal, center, sign, r * 0.05f * s, k); }
 
-    // Clay weighs a point far below its plane by where it stood when the stroke began: where a wall leans away from the area normal, each dab's pull would
+    // Clay weighs a point far below its plane by where a dab first found it that far (ScreenSculpt::Point::from), or where it is: where a wall leans away from the area normal, each dab's pull would
     // bring it nearer and the next one pull it further, a runaway that leaves ribs. How much by that place: 0 up to kStartDeep radii below, 1 from 0.25 more.
     static constexpr float kStartDeep = 0.6f;
     float byStart(const glm::vec3& start) const {

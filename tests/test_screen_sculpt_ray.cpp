@@ -26,6 +26,7 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
     MeshRay ray;
     ray.begin(start, tree, weight, atReach);
     Mesh bent = start;
+    std::vector<glm::vec3> keeps(start.vertexCount(), ScreenSculpt::Point{}.from); // (Clay's memory, a point's own)
     BVH bentTree;
     bentTree.build(bent);
     size_t rays = 0, differ = 0, over = 0;
@@ -68,10 +69,11 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
         ray.add(d);
         for (size_t v = 0; v < bent.vertexCount(); ++v) {
             ScreenSculpt::Point q;
-            q.x = bent.positions[v], q.from = start.positions[v];
+            q.x = bent.positions[v], q.from = keeps[v];
             if (weight) q.weight = weight(uint32_t(v));
             if (atReach && q.weight >= 0.0f && atReach(uint32_t(v)) < 0.0f) q.weight = -1.0f; // (not there: it stays where it was)
             if (d.take(q, false)) bent.positions[v] = q.x;
+            keeps[v] = q.from;
         }
         stale = true;
     }
@@ -149,7 +151,7 @@ TEST(mesh_ray_points_are_carried_to_the_bit_at_a_masks_edge) {
     }
     size_t differ = 0, turned = 0;
     for (uint32_t v = 0; v < uint32_t(start.vertexCount()); ++v) {
-        ScreenSculpt::Point p{start.positions[v], start.positions[v], start.normals[v], soft(v), v, 0.0f};
+        ScreenSculpt::Point p{start.positions[v], ScreenSculpt::Point{}.from, start.normals[v], soft(v), v, 0.0f};
         const glm::vec3 lean = weightLeans(start, soft, v);
         for (const ScreenSculpt::OnMesh& d : dabs) d.carry(p, 1.0f, lean);
         const MeshRay::At& at = ray.at(v);

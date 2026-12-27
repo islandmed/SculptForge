@@ -1384,9 +1384,9 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
         Mesh carried = start;
         const std::vector<ScreenSculpt::OnMesh> both[] = {one.onMesh(nullptr, nullptr), two.onMesh(nullptr, nullptr)};
         for (uint32_t i = 0; i < uint32_t(start.positions.size()); ++i) {
-            ScreenSculpt::Point p{start.positions[i], start.positions[i], start.normals[i], 1.0f, i, 0.0f};
+            ScreenSculpt::Point p{start.positions[i], ScreenSculpt::Point{}.from, start.normals[i], 1.0f, i, 0.0f};
             for (const auto& dabs : both) {
-                p.from = p.x; // (before that stroke)
+                p.from = ScreenSculpt::Point{}.from; // (a stroke's memory is its own)
                 for (const ScreenSculpt::OnMesh& d : dabs) d.carry(p, 1.0f, glm::vec3(0.0f));
             }
             carried.positions[i] = p.x, carried.normals[i] = p.normal;
