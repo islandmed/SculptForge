@@ -68,12 +68,12 @@ constexpr float kRadius = 0.2f, kHalfWay = 0.4f;
 UndoRecord onPicture(Scene& s, Mesh& m, BVH& bvh, Sculptor& sc, bool clay, int passes, float step = 0.2f) { // step: of the brush's usual spacing
     ScreenSculpt pic;
     const float r = kRadius * s.pixelsPerUnit();
-    CHECK(pic.begin(s.v, s.depth, r));
+    CHECK(pic.begin(s.v, s.depth));
     for (int pass = 0; pass < passes; ++pass)
         for (float t = -kHalfWay; t <= kHalfWay; t += kRadius * 0.15f * step) {
             const glm::vec2 at = s.pixel(s.n * glm::dot(s.on, s.n) + s.up * (pass % 2 ? -t : t));
             ScreenSculpt::Dab d;
-            d.x = at.x, d.y = at.y, d.radius = r, d.strength = 0.5f, d.share = step, d.clay = clay;
+            d.x = at.x, d.y = at.y, d.radius = r, d.strength = 0.5f, d.share = step, d.brush = clay ? BrushType::Clay : BrushType::Standard;
             CHECK(pic.dab(d));
         }
     std::vector<uint32_t> points;
@@ -216,8 +216,8 @@ void tenStrokesOverLeaningFolds(float strength, float beside) {
     std::vector<ScreenSculpt> pics(10);
     const float r = kRadius * s.pixelsPerUnit();
     for (size_t k = 0; k < pics.size(); ++k) {
-        if (k == 0) CHECK(pics[0].begin(s.v, s.depth, r));
-        else pics[k].beginOn(pics[k - 1], r);
+        if (k == 0) CHECK(pics[0].begin(s.v, s.depth));
+        else pics[k].beginOn(pics[k - 1]);
         for (float t = -0.3f; t <= 0.3f; t += kRadius * 0.03f) {
             const glm::vec2 at = s.pixel(s.n * glm::dot(s.on, s.n) + s.side * t + s.up * (beside * (float(k) - 4.0f) - 0.04f));
             ScreenSculpt::Dab d;
@@ -295,14 +295,14 @@ TEST(screen_sculpt_strokes_in_a_row_go_as_far_as_the_brush_on_the_mesh) {
     tenStrokesOverLeaningFolds(0.5f, 0.04f);
 }
 
-// A stroke that runs along the border of the view: what lies beyond it stays, so the stroke must fade out before it, not end in a cliff.
-TEST(screen_sculpt_fades_out_at_the_border_of_the_view) {
+// A stroke that runs along the border of the view: what lies beyond it moves as under the brush on the mesh, so there is no cliff at the border.
+TEST(screen_sculpt_leaves_no_cliff_at_the_border_of_the_view) {
     Scene s(0.0f, false, 800);
     Mesh& m = s.mesh;
     const std::vector<glm::vec3> was = m.positions;
     ScreenSculpt pic;
     const float r = kRadius * s.pixelsPerUnit();
-    CHECK(pic.begin(s.v, s.depth, r));
+    CHECK(pic.begin(s.v, s.depth));
     bool any = false;
     for (float t = 0.3f; t <= 0.7f; t += 0.01f) {
         ScreenSculpt::Dab d;
@@ -320,7 +320,7 @@ TEST(screen_sculpt_fades_out_at_the_border_of_the_view) {
     for (const glm::uvec3& t : m.triangles)
         for (int k = 0; k < 3; ++k) step = std::max(step, std::abs(way[t[k]] - way[t[(k + 1) % 3]]));
     std::printf("  %.4f radii high, the longest step between neighbours %.4f\n", double(most / kRadius), double(step / kRadius));
-    CHECK(step < 0.1f * kRadius); // (0.07: it falls over a fifth of the radius, as at a fold; cut off at the border it would be 0.2)
+    CHECK(step < 0.01f * kRadius); // (0.005; cut off at the border it would be 0.2)
 }
 
 // The mesh must not show the pixels the stroke was drawn on: along a flank the way from point to point changes evenly.
@@ -330,7 +330,7 @@ TEST(screen_sculpt_leaves_no_pixel_grid_on_the_mesh) {
     const std::vector<glm::vec3> was = m.positions;
     ScreenSculpt pic;
     const float r = kRadius * s.pixelsPerUnit();
-    CHECK(pic.begin(s.v, s.depth, r));
+    CHECK(pic.begin(s.v, s.depth));
     ScreenSculpt::Dab d;
     d.x = d.y = 0.5f * float(kSize), d.radius = r, d.strength = 1.0f, d.share = 1.0f;
     CHECK(pic.dab(d));

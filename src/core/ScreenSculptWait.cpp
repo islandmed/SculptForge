@@ -1,8 +1,9 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Finished strokes on the picture that are not on the mesh yet, as numbers a shader reads: a turned view moves the mesh's own points by
-// lay()'s rule until the mesh has them. waitedMove() is that shader (render/Renderer.cpp, kWaitSH) on the CPU: keep the two in step.
+// Finished strokes on the picture that the mesh on the card does not have yet, as numbers a shader reads: a turned view moves the mesh's own
+// points by the strokes' dabs (OnMesh) until it has them. Every PlaneKernel brush is one formula of three parts: a push along the plane's
+// normal, a pull toward a plane, a pinch toward the middle. waitedMove() is that shader (render/Renderer.cpp, kWaitSH) on the CPU: keep the two in step.
 #include "core/ScreenSculpt.h"
 
 #include "core/Sculpt.h"
@@ -14,131 +15,145 @@ namespace sf {
 
 namespace {
 
-constexpr int kDabs = 3;                // texels before the first dab, two a dab
-constexpr int kCell = 8, kTile = 32;    // pixels: as in ScreenSculpt.cpp
+constexpr int kDabs = 3, kTexels = 5; // texels before the first dab; a dab's
+constexpr int kMostCells = 24;        // along each side
 
 } // namespace
 
 ScreenSculpt::Waiting ScreenSculpt::waiting(std::span<const ScreenSculpt* const> strokes) {
-    Waiting out;
-    if (strokes.empty() || strokes[0]->z0_.empty()) return out;
-    const ScreenSculpt& a = *strokes[0];
-    std::vector<Together> all;
-    size_t dabs = 0;
+    std::vector<OnMesh> dabs;
     for (const ScreenSculpt* s : strokes) {
-        all.push_back(s->together());
-        dabs += all.back().dabs.size();
-        for (const Laid& l : all.back().dabs)
-            if (l.clay) return out; // (needs its sheet: it shows once the mesh has it)
-        out.box.add(s->painted_);
+        const std::vector<OnMesh> one = s->onMesh(nullptr, nullptr);
+        // (a brush with a formula of its own, which the shader doesn't have: that stroke shows once the mesh has it)
+        if (std::none_of(one.begin(), one.end(), [](const OnMesh& d) { return d.rule != nullptr; })) dabs.insert(dabs.end(), one.begin(), one.end());
     }
-    if (dabs == 0) return out;
-    out.view = a.v_.view, out.proj = a.v_.proj;
-    const int nx = all[0].nx, ny = int(all[0].first.size() - 1) / nx;
-    std::vector<glm::vec4>& d = out.data;
-    d.resize(size_t(kDabs) + dabs * 2 + size_t(nx) * size_t(ny));
-    const auto pack = [&](size_t n, auto&& value) { // four numbers a texel
-        const size_t from = d.size();
-        d.resize(from + (n + 3) / 4, glm::vec4(0.0f));
-        for (size_t i = 0; i < n; ++i) d[from + i / 4][int(i % 4)] = value(i);
-        return float(from);
-    };
-    size_t k = size_t(kDabs);
-    for (size_t s = 0; s < strokes.size(); ++s) {
-        const Edges& e = strokes[s]->edges_;
-        float edges = -1.0f, reach = 0.0f;
-        for (const Laid& l : all[s].dabs) {
-            if (l.held && edges < 0.0f) edges = pack(e.most.size(), [&](size_t i) { return e.most[i]; });
-            d[k++] = {l.x, l.y, l.at, l.r};
-            d[k++] = {l.push, l.focal, l.held ? edges : -1.0f, float(s)};
-            reach = std::max(reach, l.r);
+    Waiting out;
+    if (dabs.empty()) return out;
+
+    std::vector<glm::vec4>& data = out.data;
+    data.reserve(size_t(kDabs) + dabs.size() * size_t(kTexels) + 4096);
+    data.resize(size_t(kDabs));
+    std::vector<glm::vec3> far(dabs.size()); // how far one dab moves anything: pushed, pulled, pinched
+    float least = 1e30f;
+    out.lo = glm::vec3(1e30f), out.hi = glm::vec3(-1e30f);
+    for (size_t i = 0; i < dabs.size(); ++i) {
+        const PlaneKernel& k = dabs[i].kernel;
+        const float share = dabs[i].share;
+        float push = 0.0f, power = 1.0f, pull = 0.0f, side = 0.0f, trim = 0.0f, pinch = 0.0f;
+        glm::vec3 plane = k.areaCenter, along(0.0f);
+        switch (k.type) { // PlaneKernel::offsetWith, taken apart
+        case BrushType::Standard: push = k.sign * k.s * k.r * 0.06f; break;
+        case BrushType::Flatten: pull = k.s * (k.invert ? -0.5f : 1.0f); break;
+        case BrushType::Clay: {
+            float less;
+            plane = k.clayPlane(less), pull = clayPull(k.s) * less, side = -k.sign;
+            break;
         }
-        float longest = 0.0f;
-        for (float m : strokes[s]->moved_) longest = std::max(longest, std::abs(m));
-        out.most += longest;
+        case BrushType::Crease: push = -k.sign * k.s * k.r * 0.05f, power = 2.0f, pinch = 0.25f * k.s; break;
+        case BrushType::Pinch: pinch = k.sign * 0.2f * k.s; break;
+        case BrushType::SharpCrease: push = -k.sign * k.s * k.r * 0.08f, power = 4.0f, pinch = 0.3f * k.s, along = k.strokeDir; break;
+        case BrushType::Trim: plane = k.areaCenter - k.areaNormal * (k.sign * k.r * 0.02f * k.s), pull = trimGain(k.s), side = k.sign, trim = 1.0f; break;
+        default: out.data.clear(); return out;
+        }
+        data.emplace_back(k.center, k.r);
+        data.emplace_back(k.areaNormal, push * share);
+        data.emplace_back(plane, pull);
+        data.emplace_back(along, pinch * share);
+        data.emplace_back(k.focal != 0.0f ? std::exp2(2.0f * std::clamp(k.focal, -1.0f, 1.0f)) : 1.0f, power, side, trim > 0.0f ? -share : share);
+        far[i] = glm::vec3(std::abs(push), std::abs(pull) * (k.r + glm::distance(plane, k.center)), std::abs(pinch) * k.r) * share;
+        least = std::min(least, k.r);
+        out.lo = glm::min(out.lo, k.center - k.r), out.hi = glm::max(out.hi, k.center + k.r);
     }
-    const size_t tiles = k;
+    // The farthest any point goes: what one dab's neighbours do to it, all together. Pulls and pinches end at their plane, or their middle.
+    for (size_t i = 0; i < dabs.size(); ++i) {
+        glm::vec3 sum(0.0f);
+        float most = 0.0f;
+        for (size_t j = 0; j < dabs.size(); ++j) {
+            const PlaneKernel &a = dabs[i].kernel, &b = dabs[j].kernel;
+            if (glm::distance(a.center, b.center) < a.r + b.r) sum += far[j], most = std::max({most, b.r, far[j].y});
+        }
+        out.most = std::max(out.most, sum.x + std::min(sum.y, 2.0f * most) + std::min(sum.z, most));
+    }
+    // Which dabs a point may meet, by the cell it starts in: those that reach the cell once it has gone as far as it can.
+    const glm::vec3 size = out.hi - out.lo;
+    const float cell = std::max(0.5f * least, std::max({size.x, size.y, size.z}) / float(kMostCells) * 1.0001f);
+    const glm::ivec3 n = glm::max(glm::ivec3(glm::ceil(size / cell)), glm::ivec3(1));
     std::vector<uint32_t> list;
-    for (size_t t = 0; t < size_t(nx) * size_t(ny); ++t) {
-        const size_t first = list.size();
-        uint32_t base = 0;
-        for (const Together& s : all) {
-            for (uint32_t q = s.first[t]; q < s.first[t + 1]; ++q) list.push_back(base + s.at[q]);
-            base += uint32_t(s.dabs.size());
-        }
-        d[tiles + t] = {float(first), float(list.size() - first), 0.0f, 0.0f};
-    }
-    const float from = pack(list.size(), [&](size_t i) { return float(list[i]); });
-    const int w = a.v_.width, h = a.v_.height;
-    d[0] = {float(nx), float(ny), float(kTile), float(tiles)};
-    d[1] = {float(w), float(h), a.f_, a.d0_};
-    d[2] = {from, float((w + kCell - 1) / kCell), float((h + kCell - 1) / kCell), a.ortho_ ? 1.0f : 0.0f};
+    const size_t cells = data.size();
+    data.resize(cells + size_t(n.x) * size_t(n.y) * size_t(n.z));
+    size_t at = cells;
+    for (int z = 0; z < n.z; ++z)
+        for (int y = 0; y < n.y; ++y)
+            for (int x = 0; x < n.x; ++x) {
+                const glm::vec3 a = out.lo + glm::vec3(x, y, z) * cell, b = a + cell;
+                const size_t first = list.size();
+                bool any = false; // (a cell no dab reaches: nothing in it starts to move)
+                for (size_t i = 0; i < dabs.size(); ++i) {
+                    const PlaneKernel& k = dabs[i].kernel;
+                    const float d = glm::distance(glm::clamp(k.center, a, b), k.center);
+                    any |= d < k.r;
+                    if (d < k.r + out.most) list.push_back(uint32_t(i));
+                }
+                if (!any) list.resize(first);
+                data[at++] = {float(first), float(list.size() - first), 0.0f, 0.0f};
+            }
+    const size_t from = data.size();
+    data.resize(from + (list.size() + 3) / 4, glm::vec4(0.0f));
+    for (size_t i = 0; i < list.size(); ++i) data[from + i / 4][int(i % 4)] = float(list[i]);
+    data[0] = {out.lo, cell};
+    data[1] = {glm::vec3(n), float(cells)};
+    data[2] = {float(from), 0.0f, 0.0f, 0.0f};
     return out;
 }
 
 void ScreenSculpt::waitedMove(const Waiting& w, glm::vec3& at, glm::vec3& normal) {
     if (w.data.empty()) return;
-    const std::vector<glm::vec4>& d = w.data;
-    const glm::vec4 h0 = d[0], h1 = d[1], h2 = d[2];
-    const auto item = [&](int from, int i) { return d[size_t(from + i / 4)][i % 4]; };
-    const bool ortho = h2.w > 0.5f;
-    const glm::vec3 P(w.view * glm::vec4(at, 1.0f));
-    const glm::vec4 c = w.proj * glm::vec4(P, 1.0f);
-    if (!(c.w > 0.0f)) return;
-    const glm::vec2 q = (glm::vec2(c) / c.w + 1.0f) * 0.5f * glm::vec2(h1);
-    if (!(q.x >= 0.0f && q.y >= 0.0f && q.x < h1.x && q.y < h1.y)) return;
-    const glm::vec4 tile = d[size_t(h0.w) + size_t(int(q.y / h0.z) * int(h0.x) + int(q.x / h0.z))];
-    const float f = h1.z;
-    float z = ortho ? (P.z + h1.w) * f : -f * std::log(c.w / h1.w);
-    const float z0 = z;
-    float start = z, stroke = -1.0f;
-    glm::vec3 g(0.0f); // how the way changes with the place
-    const auto edge = [&](int from) {
-        const int nx = int(h2.y), ny = int(h2.z);
-        const glm::vec2 u = q / 8.0f;
-        const int i = std::min(int(u.x), nx - 1), j = std::min(int(u.y), ny - 1);
-        const auto spline = [](float t) { const float a = 0.5f * (1.0f - t) * (1.0f - t), b = 0.5f * t * t; return glm::vec3(a, 1.0f - a - b, b); };
-        const glm::vec3 a = spline(u.x - float(i)), b = spline(u.y - float(j));
-        float sum = 0.0f;
-        for (int y = 0; y < 3; ++y)
-            for (int x = 0; x < 3; ++x) sum += a[x] * b[y] * item(from, std::clamp(j + y - 1, 0, ny - 1) * nx + std::clamp(i + x - 1, 0, nx - 1));
-        return sum;
-    };
-    for (int k = 0; k < int(tile.y); ++k) {
-        const int dab = kDabs + 2 * int(item(int(h2.x), int(tile.x) + k));
-        const glm::vec4 a = d[size_t(dab)], b = d[size_t(dab) + 1];
-        if (b.w != stroke) stroke = b.w, start = z;
-        const glm::vec3 away(q.x - a.x, q.y - a.y, z - a.z);
-        const float far = glm::dot(away, away);
+    const std::vector<glm::vec4>& data = w.data;
+    const glm::vec4 h0 = data[0], h1 = data[1];
+    const glm::vec3 c = (at - glm::vec3(h0)) / h0.w;
+    if (!(c.x >= 0.0f && c.y >= 0.0f && c.z >= 0.0f && c.x < h1.x && c.y < h1.y && c.z < h1.z)) return;
+    const glm::ivec3 i(c);
+    const glm::vec4 cell = data[size_t(int(h1.w) + (i.z * int(h1.y) + i.y) * int(h1.x) + i.x)];
+    if (cell.y == 0.0f) return;
+    // The normal goes along as two directions on the surface, each carried by the moves.
+    glm::vec3 t1 = glm::normalize(std::abs(normal.x) < 0.9f ? glm::cross(normal, glm::vec3(1.0f, 0.0f, 0.0f)) : glm::cross(normal, glm::vec3(0.0f, 1.0f, 0.0f)));
+    glm::vec3 t2 = glm::cross(normal, t1);
+    bool moved = false;
+    for (int k = 0; k < int(cell.y); ++k) {
+        const int item = int(cell.x) + k, dab = kDabs + kTexels * int(data[size_t(int(data[2].x) + item / 4)][item % 4]);
+        const glm::vec4 a = data[size_t(dab)];
+        const glm::vec3 o = at - glm::vec3(a);
+        const float far = glm::dot(o, o);
         if (!(far < a.w * a.w)) continue;
-        const float len = std::sqrt(far), u = 1.0f - len / a.w;
+        const glm::vec4 b = data[size_t(dab) + 1], p = data[size_t(dab) + 2], s = data[size_t(dab) + 3], e = data[size_t(dab) + 4];
+        const float dist = std::sqrt(far), u = 1.0f - dist / a.w;
         if (!(u > 0.0f)) continue;
-        const float e = b.y == 0.0f ? 1.0f : std::exp2(2.0f * std::clamp(b.y, -1.0f, 1.0f)), t = e == 1.0f ? u : std::pow(u, e);
-        float add = b.x * t * t * (3.0f - 2.0f * t), slope = -b.x * 6.0f * t * (1.0f - t) * (e * t / u) / (a.w * std::max(len, 1e-3f));
-        if (b.z >= 0.0f) {
-            const float most = edge(int(b.z)), moved = z - start, used = std::clamp((add < 0.0f ? -moved : moved) / most, 0.0f, 1.0f), less = 1.0f - used * used;
-            add = std::clamp(moved + add * less, -most, most) - moved;
-            slope *= less;
+        const float g = e.x == 1.0f ? u : std::pow(u, e.x), f = g * g * (3.0f - 2.0f * g);
+        const glm::vec3 grad = o * (dist > 1e-6f * a.w ? -6.0f * g * (1.0f - g) * (e.x * g / u) / (a.w * dist) : 0.0f); // the falloff's
+        const glm::vec3 N(b), S(s);
+        const float share = std::abs(e.w), rise = e.y == 1.0f ? 1.0f : e.y == 2.0f ? f : f * f * f; // f^power = rise * f
+        float h = glm::dot(at - glm::vec3(p), N), pull = 0.0f, steeper = 0.0f; // the share of the way to the plane, and by the falloff
+        if (p.w != 0.0f && !(e.z * h < 0.0f)) {
+            if (e.w > 0.0f) pull = p.w * f, steeper = p.w;
+            else if (const float root = std::sqrt(f); root * p.w < 1.0f) pull = root * p.w, steeper = root > 1e-6f ? 0.5f * p.w / root : 0.0f;
+            else pull = 1.0f;
+            pull *= share, steeper *= share;
         }
-        g += slope * (away + away.z * g);
-        z += add;
+        glm::vec3 q = -o + N * glm::dot(o, N);
+        q -= S * glm::dot(q, S);
+        const auto carry = [&](glm::vec3& t) {
+            const float gf = glm::dot(grad, t), up = glm::dot(N, t);
+            glm::vec3 flat = t - N * up;
+            flat -= S * glm::dot(flat, S);
+            t += N * (b.w * e.y * rise * gf - pull * up - h * steeper * gf) + (q * gf - flat * f) * s.w;
+        };
+        carry(t1), carry(t2);
+        at += N * (b.w * rise * f - h * pull) + q * (s.w * f);
+        moved = true;
     }
-    const float way = z - z0;
-    if (way == 0.0f) return;
-    const glm::mat4 back = glm::inverse(w.view);
-    glm::vec3 n = glm::mat3(w.view) * normal;
-    const float fx = 0.5f * h1.x * w.proj[0][0], fy = 0.5f * h1.y * w.proj[1][1];
-    if (ortho) {
-        const glm::vec3 G = glm::vec3(g.x * fx, g.y * fy, g.z * f) / f;
-        n -= G * (n.z / std::max(1.0f + G.z, 0.05f));
-        at += glm::vec3(back[2]) * (way / f);
-    } else {
-        const float D = -P.z;
-        const glm::vec3 G = glm::vec3(g.x * fx, g.y * fy, (g.x * fx * P.x + g.y * fy * P.y) / D + g.z * f) / (D * f);
-        n += G * (glm::dot(P, n) / std::max(1.0f - glm::dot(P, G), 0.05f));
-        at += (at - glm::vec3(back[3])) * std::expm1(-way / f);
-    }
-    normal = glm::normalize(glm::mat3(back) * n);
+    if (!moved) return;
+    const glm::vec3 now = glm::cross(t1, t2);
+    if (glm::dot(now, now) > 1e-20f) normal = glm::normalize(now);
 }
 
 } // namespace sf
