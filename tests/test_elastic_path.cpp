@@ -180,17 +180,33 @@ TEST(elastic_path_is_the_brush_at_any_frame_rate) {
         // (a floor of 2 % of the radius, under a pixel or two: where frame rates agree by chance, as in a straight turn)
         CHECK(off <= std::max(1.25f * spread, 0.02f * kRadius));
         CHECK(own <= std::max(0.5f * spread, 0.01f * kRadius));
-        // The shading the card gives it is the moved mesh's.
-        Mesh laid = start;
-        laid.positions = list[1];
-        laid.recomputeAllNormals();
-        std::vector<float> degrees;
-        for (size_t v = 0; v < way.size(); ++v)
-            if (list[1][v] != start.positions[v])
+    }
+}
+
+TEST(elastic_path_shading_is_the_laid_meshs) {
+    // The normal a point carries is the moved surface's own; the laid mesh's is worked out from its faces. Where a drag bends the surface within a
+    // face or two they part by what the faces can't show, so the gap must close as the mesh gets denser: held on 655,000 points, printed on fewer.
+    for (const Drag& d : drags()) {
+        const ElasticPath p = path(d, 144);
+        for (int level = 6; level <= 8; ++level) {
+            const Mesh start = makeIcosphere(level);
+            Mesh laid = start;
+            std::vector<glm::mat3> way(start.positions.size(), glm::mat3(1.0f));
+            for (size_t v = 0; v < way.size(); ++v) laid.positions[v] = along(p, start.positions[v], &way[v]);
+            laid.recomputeAllNormals();
+            std::vector<float> degrees;
+            size_t at = 0;
+            float worst = -1.0f;
+            for (size_t v = 0; v < way.size(); ++v) {
+                if (laid.positions[v] == start.positions[v]) continue;
                 degrees.push_back(glm::degrees(std::acos(std::clamp(glm::dot(elasticNormal(way[v], start.normals[v]), laid.normals[v]), -1.0f, 1.0f))));
-        std::sort(degrees.begin(), degrees.end());
-        const float p99 = degrees[(degrees.size() - 1) * 99 / 100];
-        std::printf("  %-28s   shading off the laid mesh by p99 %.2f degrees, worst %.2f\n", "", p99, degrees.back());
-        CHECK(p99 < 3.0f);
+                if (degrees.back() > worst) worst = degrees.back(), at = v;
+            }
+            std::sort(degrees.begin(), degrees.end());
+            const float p99 = degrees[(degrees.size() - 1) * 99 / 100];
+            std::printf("  %-28s %7zu points: shading off the laid mesh by p99 %.2f degrees, worst %.2f (%.2f radii from the press, there stretched %.1f times)\n", d.name,
+                        way.size(), p99, worst, glm::distance(start.positions[at], kPress) / kRadius, glm::length(way[at]) / std::sqrt(3.0f));
+            if (level == 8) CHECK(p99 < 3.0f);
+        }
     }
 }
