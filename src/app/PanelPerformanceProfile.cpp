@@ -283,6 +283,7 @@ void App::hardwareProfileFrameEnd() {
                 hw.pending.pop_front();
                 s.gpuMs = gpuMs;
                 hw.lastGpuMs = gpuMs;
+                if (take_) takeCardTime(doneFrame, gpuMs, cpuBeforeDrawMs);
                 renderer_.noteGpuFrame(gpuMs, s.drawnTriangles, cpuBeforeDrawMs, waiting, full, tried);
                 if (proof_ && proofGpuMs_.size() < 4096) proofGpuMs_.push_back(gpuMs);
                 changed = hw.governor.addFrame(s) || changed;

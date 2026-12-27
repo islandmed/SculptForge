@@ -5868,6 +5868,7 @@ private:
     bool takeRunning() const;               // the take is playing: every frame is wanted, the real pointer kept out
     void takeBeforeFrame();                 // before the UI is built: the script's next input, at the wall clock's pace
     void takeBeforeSwap(int fbW, int fbH);  // after drawing, before showing: timing, lag, video; the end
+    void takeCardTime(uint64_t frame, double gpuMs, double cpuBeforeDrawMs); // a frame's timer has answered: into its row
     void drawTakeHud();                     // from drawUi: the HUD and the script's pointer
     // ---- end Sculpt Timeline ----
 };
