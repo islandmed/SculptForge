@@ -756,7 +756,7 @@ void FocusDetail::promoteLocked(MicroMesh& mm, std::span<const uint32_t> tris, b
         for (uint32_t t : tris)
             shareEdges(tris_, mm, t, [&](uint32_t u) { return state_[u] == kCoarse ? 1 : 0; });
     }
-    ++mm.revision;
+    mm.changed();
     stats_.promoted += tris.size();
     if (sync) stats_.syncPromoted += tris.size();
     stats_.promoteMs += msSince(t0);
@@ -1020,6 +1020,7 @@ void FocusDetail::update(Mesh& m, const FocusView& view, const FocusBrush& brush
                 for (size_t k = b; k < e; ++k) fillCoarse(mm, victims[k]);
             }, 1, 2);
             for (uint32_t t : victims) demoteLocked(mm, t, false, false);
+            if (!victims.empty()) mm.changed(); // (their coarse heights are other heights)
             if (!victims.empty()) {
                 const double per = msSince(f0) / double(victims.size());
                 demoteMs_[busy] = demoteMs_[busy] > 0.0 ? 0.7 * demoteMs_[busy] + 0.3 * per : per;

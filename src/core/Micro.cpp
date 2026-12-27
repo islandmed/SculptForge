@@ -40,6 +40,11 @@ namespace sf {
 // MicroMesh
 // ---------------------------------------------------------------------------
 
+uint64_t MicroMesh::newRevision() {
+    static std::atomic<uint64_t> next{1};
+    return next++;
+}
+
 uint64_t MicroMesh::newSerial() {
     static std::atomic<uint64_t> next{1};
     return next++;
@@ -89,7 +94,7 @@ int MicroMesh::widen(float need) {
     if (focus) focus->rescale(*this, doublings); // (the tiles not in disp: core/FocusDetail.h)
     if (tiles) tiles->rescale(div); // (Adaptive Detail tiles hold deltas in the same units)
     widenMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
-    ++revision;
+    changed();
     return div;
 }
 
@@ -172,6 +177,7 @@ glm::vec3 MicroTriangle::flat(uint32_t i, uint32_t j) const {
 
 MicroPatch microPatch(Mesh& m, uint32_t id) {
     MicroMesh& mm = mutableMicro(m);
+    mm.changed();
     MicroPatch p;
     p.id = id;
     p.n = mm.n;
@@ -1265,6 +1271,7 @@ void MicroUndo::swapWith(Mesh& m) {
         std::swap(m.micro, whole);
         if (m.micro) {
             m.micro->markAllDirty();
+            m.micro->changed();
             m.micro->ensureTopology(m);
             if (m.micro->dirtyBits.size() != (size_t(m.micro->baseTriangles) + 63) / 64)
                 m.micro->dirtyBits.assign((size_t(m.micro->baseTriangles) + 63) / 64, 0);
@@ -1408,7 +1415,7 @@ void MicroUndo::swapWith(Mesh& m) {
         }
     }
     for (uint32_t t : tris) mm.markDirty(t);
-    ++mm.revision;
+    mm.changed();
 }
 
 size_t MicroUndo::bytes() const {
@@ -1700,7 +1707,7 @@ void microNoise(Mesh& m, float amplitude, float frequency, uint32_t seed) {
     }, 256);
     for (uint16_t r : mm.triRange) mm.rangeMax = std::max(mm.rangeMax, r);
     mm.markAllDirty();
-    ++mm.revision;
+    mm.changed();
 }
 
 } // namespace sf

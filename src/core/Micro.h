@@ -143,7 +143,11 @@ struct MicroMesh {
     bool rescaled = false;  // `step` grew and every value was rescaled (same surface: the renderer re-sends the values only)
     bool resendLater = false; // a stroke's widen took its frame's budget: the renderer re-sends on the next frame (App, #184)
     float widenMs = 0.0f;   // what the last widen took
-    uint64_t revision = 0;  // bumped by every edit
+    // Which heights and mask these are: a new number after every change, never one another level (or another copy of this one) has or had. Two levels
+    // with the same number hold the same values, so whoever keeps something made from them compares this alone. A copy keeps it: it holds the same.
+    uint64_t revision = newRevision();
+    static uint64_t newRevision();
+    void changed() { revision = newRevision(); }
     // Which level this is (new on Divide / load; kept by copies, which hold the same values): the renderer keeps
     // its GPU copy while the serial stays.
     uint64_t serial = 0;
@@ -199,7 +203,7 @@ struct MicroPatch {
     uint8_t* mask = nullptr; // null without a mask
     size_t points() const { return size_t(n + 1) * (n + 2) / 2; }
 };
-MicroPatch microPatch(Mesh& m, uint32_t id);
+MicroPatch microPatch(Mesh& m, uint32_t id); // (to write into: counts as a change; call MicroMesh::changed after writing later on)
 // PatchPageTable: which patches are resident. In memory every patch is; out of core (MicroStore::mapped) a patch
 // is resident when its pages are, cold ones live in the sparse file (untouched = a hole) and come back on touch;
 // the operating system's page cache keeps the LRU order and trim() enforces TierConfig::residentCacheCapMB.

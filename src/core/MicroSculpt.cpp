@@ -458,7 +458,7 @@ void MicroStroke::stitch(const Mesh& m, MicroMesh& mm, std::span<const uint32_t>
         mm.rangeMax = std::max(mm.rangeMax, mm.triRange[t]);
         mm.markDirty(t);
     }
-    ++mm.revision;
+    mm.changed();
 }
 
 void MicroStroke::dab(Mesh& m, const BVH& bvh, BrushType type, const glm::vec3& center, const glm::vec3& viewDir, float radius,
@@ -1103,7 +1103,7 @@ bool MicroStroke::dabTiles(Mesh& m, BrushType type, const glm::vec3& center, flo
         mm.markDirty(targets[k].tri);
     }
     lastTiles = written;
-    ++mm.revision;
+    mm.changed();
     return true;
 }
 
@@ -1289,7 +1289,7 @@ void MicroStroke::restore(Mesh& m) {
         }
     }, 64);
     for (uint32_t t : tiles_) mm.markDirty(t);
-    ++mm.revision;
+    mm.changed();
 }
 
 // The stroke's Adaptive Detail tiles into the step: each tile's change (from zero for one born in the stroke) as a

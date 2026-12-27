@@ -228,7 +228,7 @@ std::shared_ptr<MicroUndo> commitMicroMask(Mesh& mesh, MicroMesh& mm, const std:
     }
     if (added || cleared) mm.maskDirty = true;
     for (uint32_t t : u->tris) mm.markDirty(t);
-    ++mm.revision;
+    mm.changed();
     if (MicroHistory* h = microHistory(mesh, false)) h->bakeMeeting(u->tris);
     return u;
 }
