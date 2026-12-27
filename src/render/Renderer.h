@@ -675,6 +675,7 @@ private:
         size_t cellsSent = 0;
         bool levelsDone = false;
         bool drawing = false; // spreadStep
+        bool handedOver = false; // in this frame: its first share goes in the next
     } spread_;
     bool coarseHold_ = false;
     size_t coarseMadeOnMain_ = 0, coarseMadeBeside_ = 0, coarseNewGrid_ = 0, coarseGivenUp_ = 0;
