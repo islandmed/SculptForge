@@ -1,0 +1,36 @@
+# The mesh program that reads the most textures (tools/dev/check_gles_shaders.py: 15 of the 16 a Mac gives): a glass Part in the PBR view
+# on a streamed Micro level (Focus Detail), finished and while patches wait after an undo.
+# cold: SF_FOCUS_DETAIL and SF_SHADE_LIVE are set here, and a warm server doesn't keep them between scripts.
+run ui_look look=classic layout=classic
+env SF_FOCUS_DETAIL 1
+run new_sphere subdivisions=6
+run micro_divide level=4
+env SF_FOCUS_DETAIL 0
+wait_idle 120
+camera 20 10
+key f
+run part_glass preset=glass
+run viewport_shading mode=pbr
+click "Clay##brush.clay"
+brush_size 200
+stroke 0.25 0.40 0.65 0.60 0.8
+wait_idle 60
+wait_value micro_pending_coarse == 0 120
+wait_idle 60
+wait 1
+expect_value pbr_view == 1
+shot focus-glass-pbr
+expect_value glass_drawn == 1
+expect_value gl_errors == 0
+mark_view
+env SF_SHADE_LIVE 2
+key ctrl+z
+key ctrl+shift+z
+expect_value micro_live_clusters > 0
+shot focus-glass-pbr-waiting
+expect_value glass_drawn == 1
+expect_value gl_errors == 0
+expect_value view_vs_mark < 0.5
+env SF_SHADE_LIVE 1
+wait_value micro_live_clusters == 0 120
+expect_value gl_errors == 0
