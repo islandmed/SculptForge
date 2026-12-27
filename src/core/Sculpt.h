@@ -426,6 +426,9 @@ public:
     // Set by endStroke when a Dynamic stroke outgrew the Part's Selection Sets and they were cleared (else empty).
     std::string droppedSetsNote;
     bool strokeActive() const { return active_; }
+    uint64_t strokeId() const { return strokeId_; } // this stroke's number (after endStroke: the last one's)
+    // The points the stroke has moved so far, each once: the list endStroke() hands out in the record (moved, never copied).
+    const std::vector<uint32_t>& strokePositions() const { return record_.positions.indices; }
     // Whole-mesh operations (core/Deform.h) inside a stroke: moves `verts` (each once, increasing) by `d` as given
     // (the caller weighed in the mask), recorded for undo and written to the stroke's layer; then their normals
     // and the BVH.

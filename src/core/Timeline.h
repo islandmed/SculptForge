@@ -109,6 +109,28 @@ public:
     // reading node data after edits.
     void sync(Document& doc);
 
+    // What sync() takes from the mesh after a stroke (the changed points' box and copy, every 16th step all points), worked out by the
+    // thread that laid the stroke: at 13M changed points the main thread took 25 ms for it, in the frame after the pen lifted.
+    struct Prepared {
+        bool ready = false;
+        uint64_t stroke = 0;            // Sculptor::strokeId
+        const uint32_t* list = nullptr; // the record's own index list: moved with the step, never copied, so its address is the step's
+        size_t count = 0, vertices = 0;
+        bool inside = false; // every index is a vertex (else no box)
+        glm::vec3 center{0.0f};
+        float radius = 0.0f;
+        bool copied = false; // `other` is taken (not on a layer: such a step isn't fast)
+        std::vector<glm::vec3> other, all;
+    };
+    // Any thread that has the mesh to itself, after the stroke's last change: `changed` is Sculptor::strokePositions().
+    static void prepare(const std::vector<uint32_t>& changed, const Mesh& mesh, uint64_t stroke, bool allPoints, Prepared& out);
+    // Will the next step pushed want a copy of all points (Prepared::all)? Main thread.
+    bool checkpointNext(const Mesh& mesh) const;
+    // Main thread, right after the stroke's step was pushed, the mesh not changed since prepare(): the step takes it whole, or not at all
+    // (then sync() works it out as ever). `p` is empty afterwards. Returns null when taken, else why not, in a word or two for the log.
+    const char* takePrepared(Prepared& p, uint64_t stroke, const Mesh& mesh);
+    size_t capturedHere() const { return capturedHere_; } // steps sync() had to work out itself (tests)
+
     // --- settings and statistics
     // save_project also writes <name>.sfhist (the app's Preferences; off for the CLI and scripts).
     inline static bool saveWithProject = false;
@@ -155,7 +177,7 @@ private:
     void capture(Mesh& mesh); // the cursor node's `other` and bounds from the mesh (which shows it)
     void captureFrom(Node& n, const UndoRecord& r, Mesh& mesh); // the same, `r` being n's step in undo form
     void freeSubtree(uint32_t id);
-    void maybeCheckpoint(const Mesh& mesh);
+    void maybeCheckpoint(const Mesh& mesh, std::vector<glm::vec3>* ready = nullptr); // (`ready`: the copy, already made)
     void enforceBudgets();
     void walkTo(Document& doc, size_t index);
     bool jumpWithCheckpoint(Document& doc, size_t index);
@@ -171,6 +193,7 @@ private:
     std::vector<uint8_t> batchSeen_;
     SeekStats lastSeek_;
     double flushMs_ = 0.0;
+    size_t capturedHere_ = 0;
 };
 
 // The sidecar file beside a project: "<dir>/<name>.sfhist" for "<dir>/<name>.sfp" (any extension).
