@@ -208,8 +208,9 @@ void App::screenFirstGather() {
         pictureTakenAll_ = false;
         return;
     }
-    // (While strokes are laid the mesh is the solver thread's: not even a look at its marks.)
-    if (screenFirst_ != ScreenFirst::Off || picture_ || !pictureStrokes_.empty() || (solver_ && solver_->busy()) || drag_ != Drag::None || strokeDraining() || doc_.sculptor.strokeActive()) return;
+    // (While strokes are laid the mesh is the solver thread's: not even a look at its marks. While their picture stands the next stroke goes on from it and
+    // needs none, and the frames have the last one's work.)
+    if (screenFirst_ != ScreenFirst::Off || picture_ || pictureRest_ || !pictureStrokes_.empty() || (solver_ && solver_->busy()) || drag_ != Drag::None || strokeDraining() || doc_.sculptor.strokeActive()) return;
     if (!pictureTaken_.holds(mesh, groundEach(mesh))) {
         pictureTaken_ = {}, pictureTakenAll_ = false;
         if (mesh.dirty() || mesh.changeStamp == 0 || mesh.normals.size() != mesh.vertexCount()) return; // (not with the renderer yet)
@@ -250,6 +251,8 @@ void App::screenFirstShow() {
     if (pictureRest_ && (doc_.undo.undoCount() != pictureRestUndo_ || doc_.mesh.topologyDirty || doc_.mesh.dirtyBegin < doc_.mesh.dirtyEnd || !renderer_.pictureStands())) screenFirstRestOver();
     else if (pictureRest_ && std::exchange(pictureRestNew_, false)) redrawIn(0.0); // (this frame has the stroke's end work already)
     else if (pictureRest_ && (afterLiftBusy() || !pictureOnMesh_.empty())) redrawIn(0.0);
+    // The frame after it works out the coarse levels (130 ms for a big stroke), the one after that some more: the redraw in one of its own, once that is through.
+    else if (pictureRest_ && pictureRestFrames_++ < 12 && (pictureRestFrames_ == 1 || syncMs_ > 8.0)) redrawIn(0.0);
     else screenFirstRestOver();
     if (screenFirst_ != ScreenFirst::Painting) return;
     if (partCamera().view() != screenFirstCamera_.view() || partCamera().projection() != screenFirstCamera_.projection()) { // (the view moved under the pen: the stroke ends there)
@@ -385,7 +388,7 @@ void App::screenFirstDone() {
     // Until then it stands, and a stroke that begins now goes on from it. Anything else ends it (screenFirstRestOver).
     if (drainNextFrame_ || !renderer_.pictureStands() || std::getenv("SF_PICTURE_SHOTS")) return renderer_.dropPicture();
     pictureRest_ = std::exchange(pictureSpare_, nullptr);
-    pictureRestNew_ = true;
+    pictureRestNew_ = true, pictureRestFrames_ = 0;
     pictureRestUndo_ = doc_.undo.undoCount();
     redrawIn(0.0);
 }
