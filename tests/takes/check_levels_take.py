@@ -7,7 +7,7 @@ app, take, out = sys.argv[1], sys.argv[2], sys.argv[3]
 shutil.rmtree(out, ignore_errors=True)
 os.makedirs(out)
 env = dict(os.environ, SF_NO_UPDATE_CHECK="1", SF_ISOLATE="1", SF_USER_DATA_DIR=os.path.join(out, "user"),
-           SF_SCREEN_FIRST="1", SF_SCREEN_FIRST_VERTICES="1000", SF_PICTURE_SOFTWARE="1", SF_PICTURE_LAY_DELAY_MS="1500")
+           SF_SCREEN_FIRST="1", SF_TAKE_TESTS="1", SF_SCREEN_FIRST_VERTICES="1000", SF_PICTURE_SOFTWARE="1", SF_PICTURE_LAY_DELAY_MS="1500")
 run = subprocess.run([app, "--benchmark-script", take, "--size", "1280x720", "--benchmark-out", os.path.join(out, "take.csv"),
                       "--benchmark-no-video", "--log-dir", out], cwd=out, env=env, capture_output=True, text=True, timeout=280)
 text = run.stdout + run.stderr
