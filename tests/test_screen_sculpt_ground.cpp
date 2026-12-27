@@ -554,6 +554,7 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
             Mesh mesh;
             std::vector<glm::vec3> at; // each dab's place
             std::vector<uint8_t> there;
+            std::vector<float> high{}; // how high after each hundred dabs
         };
         const auto step = [radius](const Played& p, size_t i) { return p.there[i] && p.there[i - 1] ? glm::distance(p.at[i], p.at[i - 1]) / radius : 0.0f; };
         // (Full strength with Standard alone: a box held by an estimate went wrong there first, from about the 280th dab, and with the largest brush by most.)
@@ -585,6 +586,7 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
                     bool any = false;
                     glm::vec3 last(0.0f);
                     for (size_t i = 0; i < dabs.size(); ++i) {
+                        if (i && i % 100 == 0) out.high.push_back(apart(out.mesh, start));
                         DabPickFrom f = from.pick;
                         f.x = dabs[i].x + aside.x, f.y = float(kSize) - (dabs[i].y + aside.y), f.radiusPx = dabs[i].radius, f.pressed = 1.0f;
                         DabParams p;
@@ -595,25 +597,30 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
                         out.at[i] = p.center, out.there[i] = 1;
                     }
                     by.endStroke();
+                    out.high.push_back(apart(out.mesh, start));
                     return out;
                 };
                 const Played today = todays({0.0f, 0.0f});
                 std::vector<Played> aside; // how far today's own parts from itself when the pen is half a pixel off
                 for (const glm::vec2 by : {glm::vec2(0.5f, 0.0f), glm::vec2(-0.5f, 0.0f), glm::vec2(0.0f, 0.5f), glm::vec2(0.0f, -0.5f)}) aside.push_back(todays(by));
 
-                Played ours{start, std::vector<glm::vec3>(kDabs), std::vector<uint8_t>(kDabs)};
-                ScreenSculpt pic;
-                CHECK(pic.begin(v, depth));
-                pic.ground(start, 1);
-                pic.roam();
-                pic.pickWith(std::make_shared<PicturePick>(from, start, first));
-                for (size_t i = 0; i < dabs.size(); ++i) ours.there[i] = pic.dab(dabs[i]);
-                const std::vector<ScreenSculpt::OnMesh> got = pic.onMesh(nullptr, nullptr);
-                size_t laid = 0;
-                for (size_t i = 0; i < dabs.size(); ++i)
-                    if (ours.there[i] && laid < got.size()) ours.at[i] = got[laid++].kernel.center;
-                CHECK(laid == got.size());
-                lay(pic, ours.mesh);
+                const auto play = [&](size_t upTo) { // the first so many of the dabs, on the picture and then on the mesh
+                    Played out{start, std::vector<glm::vec3>(kDabs), std::vector<uint8_t>(kDabs)};
+                    ScreenSculpt pic;
+                    CHECK(pic.begin(v, depth));
+                    pic.ground(start, 1);
+                    pic.roam();
+                    pic.pickWith(std::make_shared<PicturePick>(from, start, first));
+                    for (size_t i = 0; i < upTo; ++i) out.there[i] = pic.dab(dabs[i]);
+                    const std::vector<ScreenSculpt::OnMesh> got = pic.onMesh(nullptr, nullptr);
+                    size_t laid = 0;
+                    for (size_t i = 0; i < upTo; ++i)
+                        if (out.there[i] && laid < got.size()) out.at[i] = got[laid++].kernel.center;
+                    CHECK(laid == got.size());
+                    lay(pic, out.mesh);
+                    return out;
+                };
+                const Played ours = play(dabs.size());
 
                 // The places: near today's until today's own part; after that no jump that today's five don't make thereabouts.
                 size_t parted = dabs.size(), missed = 0, off = dabs.size(), jumps = 0, theirJumps = 0;
@@ -670,12 +677,28 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
                 };
                 const Shape is = shapeOf(ours.mesh), same = shapeOf(today.mesh);
                 Shape may{0.0f, 0.0f, same.turned, same.touched};
-                float low = high, top = high; // (the height today's own five come to: a stroke that runs away does so by luck)
                 for (const Played& a : aside) {
                     const Shape b = shapeOf(a.mesh);
-                    low = std::min(low, apart(a.mesh, start)), top = std::max(top, apart(a.mesh, start));
                     may.most = std::max(may.most, b.most), may.nearly = std::max(may.nearly, b.nearly), may.turned = std::max(may.turned, b.turned);
                 }
+                // The height, against today's five: a stroke that runs away does so by luck. Where they part by more than half, it is judged at the last hundredth dab at
+                // which they were still within a tenth of one another, or not at all.
+                const auto five = [&](size_t k, float& low, float& top) {
+                    low = top = today.high[k];
+                    for (const Played& a : aside) low = std::min(low, a.high[k]), top = std::max(top, a.high[k]);
+                };
+                float low = 0.0f, top = 0.0f, judged = mine, from5 = 0.0f, to5 = 0.0f;
+                size_t at = today.high.size(); // (in hundreds of dabs)
+                five(at - 1, low, top), from5 = low, to5 = top;
+                if (top > 1.5f * low) {
+                    for (--at; at > 0; --at)
+                        if (five(at - 1, from5, to5); to5 <= 1.1f * from5) break;
+                    if (at > 0) judged = apart(play(at * 100).mesh, start);
+                }
+                if (at == today.high.size()) std::printf("  height judged at the end:");
+                else if (at > 0) std::printf("  height NOT JUDGED at the end (today's five part from %.3f to %.3f r); at dab %zu:", double(low / radius), double(top / radius), at * 100);
+                else std::printf("  height NOT JUDGED (today's five part from the first hundred dabs on):");
+                std::printf(" ours %.3f r, today's five %.3f to %.3f\n", double(judged / radius), double(from5 / radius), double(to5 / radius));
                 std::printf("  to and fro, %s %s at %.0f, radius %.2f (%.0f px): today's own parts at dab %zu; until then %.4f r off, over .05 r first at dab %zu, %.3f r at most in all, %zu missed; longest step %.3f r "
                             "(today's %.3f), %zu over .5 r of its own (today's have %zu)\n",
                             brushName(brush), invert ? "carved" : "raised", double(strength) * 100.0, double(radius), double(px), parted, double(most), off, double(farthest), missed, double(longest), double(theirLongest), jumps, theirJumps);
@@ -683,8 +706,8 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
                             double(high / radius), double(low / radius), double(top / radius), double(is.nearly), double(may.nearly), double(is.most), double(may.most), is.turned, may.turned, is.touched);
                 std::fflush(stdout);
                 CHECK(missed == 0);
-                CHECK(mine > 0.92f * low); // (no brush is weaker than today's, nor stronger, however long the stroke)
-                CHECK(mine < 1.08f * top);
+                CHECK(at == 0 || judged > 0.92f * from5); // (no brush is weaker than today's, nor stronger, however long the stroke)
+                CHECK(at == 0 || judged < 1.08f * to5);
                 CHECK(most < 0.05f);
                 CHECK(jumps == 0);
                 CHECK(is.nearly <= may.nearly);
