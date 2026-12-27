@@ -1152,6 +1152,17 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
             const float high = apart(waited, mesh), r = b.empty() ? 1.0f : b[0].kernel.r;
             std::printf("  as in the app, %s%s: %.4f radii high; as shown %.5f radii off the one that waited (%.2f px at a 240 px brush), as laid %.7f\n", brushName(brush), grid ? ", on the grid" : "",
                         double(high / r), double(apart(shown, waited) / r), double(240.0f * apart(shown, waited) / r), double(apart(done, waited) / r));
+            // Of the points either of them moved: the 99 % point, how many are over a pixel, and all of it as a share of the stroke's height.
+            std::vector<float> off;
+            for (size_t i = 0; i < mesh.positions.size(); ++i)
+                if (shown.positions[i] != mesh.positions[i] || waited.positions[i] != mesh.positions[i]) off.push_back(glm::distance(shown.positions[i], waited.positions[i]));
+            std::sort(off.begin(), off.end());
+            if (!off.empty()) {
+                const float most = off.back(), nearly = off[(off.size() - 1) * 99 / 100], pixel = r / 240.0f;
+                const size_t over = size_t(off.end() - std::upper_bound(off.begin(), off.end(), pixel));
+                std::printf("    shown at 240 px: most %.2f px = %.2f %% of the height, 99 %% of the points within %.2f px = %.2f %%; %zu of %zu points over 1 px (%.2f %%)\n", double(most / pixel), double(100.0f * most / high),
+                            double(nearly / pixel), double(100.0f * nearly / high), over, off.size(), 100.0 * double(over) / double(off.size()));
+            }
             CHECK(high > 0.0f);
             CHECK(apart(done, waited) == 0.0f);
             continue;
