@@ -3010,7 +3010,7 @@ private:
     int phoneSymmetry_ = 0;                          // the axes the Symmetry row switched off
     bool phone2027() const;                         // the preview on a phone (Ui2027Phone.cpp): no shelves, the pill, two sheets
     void drawPhone2027(const CanvasRect& canvas);
-    void drawPhoneToolsSheet2027(float inner);
+    void drawPhoneToolsSheet2027(float inner, float room);
     void drawPhoneMoreSheet2027(float inner, bool falloff);
     void drawFalloffSlider2027(const char* id);     // the Stroke Dock's Falloff slider and its curve (the phone pill draws them too)
     void drawFalloffCurve2027(const char* id, ImVec2 size);

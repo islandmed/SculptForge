@@ -1,4 +1,5 @@
 # A finger reaches the Insert shapes from the brush tray, starts on New Part, and the bar folds its sliders under More.
+window_size 2388 1668 # (the iPad, also where the test is run at the default size)
 touch_display 2388 1668 264
 ui_scale auto
 wait 0.6

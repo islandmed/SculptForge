@@ -15,6 +15,7 @@
 // its labeled Close. Camera gestures are unchanged: the canvas is the whole view between the bars.
 #include "app/App.h"
 #include "app/I18n.h"
+#include "app/PrimitiveIcons.h"
 #include "app/Shell.h"
 #include "app/StartPick.h"
 #include "app/Theme.h"
@@ -123,7 +124,7 @@ void App::drawPhone2027(const CanvasRect& canvas) {
                     else hi = std::min(hi, o.x - gap);
                 }
         }
-        cellW = std::min(cellW, std::floor((hi - lo - float(rowCells + 1) * cg) / float(rowCells)));
+        cellW = std::min({cellW, std::max(48.0f * fingerScale(), 36.0f * s), std::floor((hi - lo - float(rowCells + 1) * cg) / float(rowCells))});
         const float w = float(rowCells) * cellW + float(rowCells + 1) * cg;
         if (cellW >= 36.0f * s && y >= canvas.y) rail = {mirrored ? lo : hi - w, y, w, thumbH};
     } else {
@@ -252,7 +253,7 @@ void App::drawPhone2027(const CanvasRect& canvas) {
         ImGui::PopStyleVar(3);
     };
     if (beginSheet("##phone2027.tools", 1)) {
-        drawPhoneToolsSheet2027(sheetInner);
+        drawPhoneToolsSheet2027(sheetInner, sheetMaxH - 2.0f * pad);
         endSheet();
     }
     // The view list: a small popover over the View button.
@@ -291,11 +292,16 @@ void App::drawPhone2027(const CanvasRect& canvas) {
 
 // The families (and Mask) as tiles, then the brushes of the family in use. A family tile picks its last brush and shows its brushes
 // here; a brush tile picks it and closes.
-void App::drawPhoneToolsSheet2027(float inner) {
+void App::drawPhoneToolsSheet2027(float inner, float room) {
     const float s = uiScale_;
     const float g4 = 4.0f * s;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     sheetHeader(tr("Tools"), inner, fontBold_, s);
+    // The choices scroll; the way back below them stays at the thumb.
+    const float backH = 48.0f * fingerScale();
+    ImGui::SetNextWindowSizeConstraints(ImVec2(inner, 0.0f), ImVec2(inner, std::max(96.0f * s, room - 44.0f * s - backH - 2.0f * ImGui::GetStyle().ItemSpacing.y)));
+    ImGui::BeginChild("##phone2027.toolsbody", ImVec2(inner, 0.0f), ImGuiChildFlags_AutoResizeY);
+    dl = ImGui::GetWindowDrawList();
     const bool inFamily = doc_.activeBrush < 0 && !paintMode_ && !guidesMode_ && !faceGroupMode_ && !maskBrushActive();
     const Family current = ui2027::familyOf(brush_);
     ImFont* small = fontSmall_ ? fontSmall_ : ImGui::GetFont();
@@ -355,7 +361,7 @@ void App::drawPhoneToolsSheet2027(float inner) {
         ImGui::PushClipRect(a, b, true);
         dl->AddText(small, small->FontSize, ImVec2(std::max(a.x + 2.0f * s, (a.x + b.x - ts.x) * 0.5f), b.y - small->FontSize - 4.0f * s), theme::u32(on ? theme::accent : theme::text), label);
         ImGui::PopClipRect();
-        if (ImGui::IsItemDeactivated() && hv) {
+        if (ImGui::IsItemDeactivated() && hv && !ui::PressSwiped()) {
             pickBrush2027(bt);
             ImGui::CloseCurrentPopup();
         }
@@ -363,12 +369,41 @@ void App::drawPhoneToolsSheet2027(float inner) {
     const int rows = (list.count + perRow - 1) / perRow;
     ImGui::SetCursorScreenPos(ImVec2(row.x, row.y + float(rows) * brushH + float(rows - 1) * g4));
     ImGui::Dummy(ImVec2(inner, 4.0f * s));
+    // The Insert shapes, as in the brush tray (a finger has no other short way to them): a tap arms one.
+    ImGui::TextDisabled("%s", tr("Insert"));
+    const ImVec2 shapes = ImGui::GetCursorScreenPos();
+    int n = 0;
+    for (const std::string& type : insertShapeTypes()) {
+        ImGui::SetCursorScreenPos(ImVec2(shapes.x + float(n % perRow) * (brushW + g4), shapes.y + float(n / perRow) * (brushH + g4)));
+        ++n;
+        ImGui::InvisibleButton(("##bar2027.insert_" + type).c_str(), ImVec2(brushW, brushH));
+        const bool hv = ImGui::IsItemHovered(), on = insertType_ == type;
+        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        dl->AddRectFilled(a, b, theme::u32(on ? theme::toggleOn : hv ? theme::buttonHover : theme::toggleOff, on || hv ? 1.0f : 0.6f), 8.0f * s);
+        const float icon = 40.0f * s;
+        drawPrimitiveIcon(dl, ImVec2(a.x + (brushW - icon) * 0.5f, a.y + 14.0f * s), icon, type, theme::u32(theme::text));
+        const std::string name = insertShapeLabel(type);
+        const char* label = tr(name.c_str());
+        const ImVec2 ts = small->CalcTextSizeA(small->FontSize, FLT_MAX, 0.0f, label);
+        ImGui::PushClipRect(a, b, true);
+        dl->AddText(small, small->FontSize, ImVec2(std::max(a.x + 2.0f * s, (a.x + b.x - ts.x) * 0.5f), b.y - small->FontSize - 4.0f * s), theme::u32(theme::text), label);
+        ImGui::PopClipRect();
+        if (ImGui::IsItemDeactivated() && hv && !ui::PressSwiped()) {
+            startInsertTile("shape:" + type);
+            ImGui::CloseCurrentPopup();
+        }
+    }
+    const int shapeRows = (n + perRow - 1) / perRow;
+    ImGui::SetCursorScreenPos(ImVec2(shapes.x, shapes.y + float(shapeRows) * brushH + float(shapeRows - 1) * g4));
+    ImGui::Dummy(ImVec2(inner, 4.0f * s));
     if (phoneButton("##phone2027.library", tr("Library"), ImVec2(inner, 44.0f * s), layout_.libraryOpen, s)) {
         if (const Action* a = actions_.find("ui.library"); a && a->run) a->run();
         ImGui::CloseCurrentPopup();
     }
+    ImGui::EndChild();
+    dl = ImGui::GetWindowDrawList();
     // The one way back, as in the Menu: the same words and colour, at the thumb.
-    if (ImGui::InvisibleButton("##phone2027.tools_close", ImVec2(inner, 48.0f * fingerScale()))) ImGui::CloseCurrentPopup();
+    if (ImGui::InvisibleButton("##phone2027.tools_close", ImVec2(inner, backH))) ImGui::CloseCurrentPopup();
     const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
     dl->AddRectFilled(a, b, theme::u32(ImGui::IsItemActive() ? theme::buttonPressed : theme::accent), 12.0f * s);
     ImFont* strong = fontBold_ ? fontBold_ : ImGui::GetFont();

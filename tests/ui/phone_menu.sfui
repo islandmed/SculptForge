@@ -303,3 +303,18 @@ expect "##pm.open"
 touch_tap "##phone.save"
 wait 0.6
 expect_value pm_depth == 0
+
+# A phone reaches the Insert shapes: brush button, the sheet scrolls, the way back stays.
+touch_tap "Brush##bar2027.brush"
+wait 0.6
+expect "##phone2027.tools_close"
+touch_drag_at 0.5 0.8 0.5 0.45
+wait 0.6
+expect "##phone2027.tools_close"
+shot 20_tools_insert
+touch_tap "##bar2027.insert_cylinder"
+wait 0.6
+expect_value insert_mode == 1
+touch_tap "Insert/###Done"
+wait 0.4
+expect_value insert_mode == 0
