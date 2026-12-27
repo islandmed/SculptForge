@@ -205,7 +205,7 @@ TEST(elastic_path_shading_is_the_laid_meshs) {
             std::sort(degrees.begin(), degrees.end());
             const float p99 = degrees[(degrees.size() - 1) * 99 / 100];
             std::printf("  %-28s %7zu points: shading off the laid mesh by p99 %.2f degrees, worst %.2f (%.2f radii from the press, there stretched %.1f times)\n", d.name,
-                        way.size(), p99, worst, glm::distance(start.positions[at], kPress) / kRadius, glm::length(way[at]) / std::sqrt(3.0f));
+                        way.size(), p99, worst, glm::distance(start.positions[at], kPress) / kRadius, std::max({glm::length(way[at][0]), glm::length(way[at][1]), glm::length(way[at][2])}));
             if (level == 8) CHECK(p99 < 3.0f);
         }
     }
