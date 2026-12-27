@@ -2227,6 +2227,8 @@ void Renderer::shutdown() {
     screenPass_.release();
     picture_.release();
     pictureHeld_ = false;
+    if (paneFbo_) gl::DeleteFramebuffers(1, &paneFbo_), gl::DeleteTextures(1, &paneTex_);
+    paneFbo_ = paneTex_ = 0;
     occlusion_.release();
     stillRelease();
     for (auto& s : slots_) freeSlot(s);
@@ -4742,6 +4744,26 @@ void Renderer::addPictureDabs(const ScreenSculpt::News& news) {
     picture_.surface().dabs(n);
 }
 
+// The other pane of a scaled split view as it goes to the window, kept for the frames a picture stands.
+void Renderer::keepPaneForPicture(const Viewport& pane, const Viewport& small) {
+    const glm::ivec4 at(pane.x, pane.y, pane.w, pane.h);
+    if (!paneFbo_) gl::GenFramebuffers(1, &paneFbo_), gl::GenTextures(1, &paneTex_), paneAt_ = glm::ivec4(0);
+    if (paneAt_.z != at.z || paneAt_.w != at.w) {
+        gl::BindTexture(GL_TEXTURE_2D, paneTex_);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_RGBA8), at.z, at.w, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_NEAREST));
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        gl::BindFramebuffer(GL_FRAMEBUFFER, paneFbo_);
+        gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, paneTex_, 0);
+    }
+    paneAt_ = at;
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, viewResolveFbo_);
+    gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, paneFbo_);
+    gl::BlitFramebuffer(small.x, small.y, small.x + small.w, small.y + small.h, 0, 0, at.z, at.w, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
 int Renderer::drawView(const Camera& camera, int width, int height, const RenderSettings& settings, const Viewport& viewport,
                        int samples) {
     occlusionDrawn_ = false;
@@ -4752,6 +4774,58 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     // Resolution scale (#80): the view drawn into a smaller target and scaled up into the window.
     const float scale = std::clamp(settings.resolutionScale, 0.25f, 1.0f);
     const bool pane = viewport.multi && viewport.w > 0 && viewport.h > 0; // one pane of a split view (RenderViewport)
+    // A picture that stands (holdPicture) is shown instead of the scene. In a split view it has both panes: the other one
+    // stays as it was until the picture is dropped.
+    if (pictureHeld_) {
+        if (viewport.secondary) {
+            if (scale < 0.999f && paneFbo_ && paneAt_ == glm::ivec4(viewport.x, viewport.y, viewport.w, viewport.h)) {
+                gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+                gl::Disable(GL_SCISSOR_TEST);
+                gl::Viewport(0, 0, width, height);
+                gl::ClearColor(viewport.surround.x, viewport.surround.y, viewport.surround.z, 1.0f);
+                gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+                gl::BindFramebuffer(GL_READ_FRAMEBUFFER, paneFbo_);
+                gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+                gl::BlitFramebuffer(0, 0, viewport.w, viewport.h, viewport.x, viewport.y, viewport.x + viewport.w, viewport.y + viewport.h,
+                                    GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+            }
+            return samples;
+        }
+        if (pictureWindow_ == glm::ivec4(width, height, pane, settings.unlit) && pictureScale_ == scale && camera.view() == pictureView_ &&
+            camera.projection() == pictureProj_ && viewResolveFbo_ && glm::ivec2(viewW_, viewH_) == glm::ivec2(pictureFrom_) &&
+            picture_.draw(viewResolveFbo_, pictureProj_, litsphereTexture(pictureLitSphere_), pictureLight_, settings.unlit)) {
+            if (pictureSurround_.a > 0.0f) { // the window around a view drawn smaller, as the scaled view leaves it
+                gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+                gl::Disable(GL_SCISSOR_TEST);
+                gl::Viewport(0, 0, width, height);
+                gl::ClearColor(pictureSurround_.r, pictureSurround_.g, pictureSurround_.b, 1.0f);
+                gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            }
+            gl::BindFramebuffer(GL_READ_FRAMEBUFFER, viewResolveFbo_);
+            gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+            gl::BlitFramebuffer(pictureSource_.x, pictureSource_.y, pictureSource_.x + pictureSource_.z, pictureSource_.y + pictureSource_.w,
+                                pictureTo_.x, pictureTo_.y, pictureTo_.x + pictureTo_.z, pictureTo_.y + pictureTo_.w, GL_COLOR_BUFFER_BIT,
+                                scale < 0.999f ? GL_LINEAR : GL_NEAREST);
+            gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+            screenStrokeDrawn_ = true;
+            return pictureFrom_.z;
+        }
+        pictureHeld_ = false; // (the view or the window changed: the scene again)
+    }
+    pictureFrom_ = glm::ivec3(0);
+    // The view target as this frame left it, for holdPicture: what of it goes where in the window.
+    const auto keepForPicture = [&](int w, int h, const glm::ivec4& source, const glm::ivec4& to, const glm::vec4& surround) {
+        if (!pictureWanted_ || viewport.secondary || settings.pbr()) return;
+        pictureFrom_ = glm::ivec3(w, h, viewSamples_);
+        pictureWindow_ = glm::ivec4(width, height, pane, settings.unlit);
+        pictureScale_ = scale;
+        pictureSource_ = source, pictureTo_ = to, pictureSurround_ = surround;
+        pictureLitSphere_ = litsphereOf(activeLitSphere_, settings);
+        pictureSettings_ = settings;
+        pictureRect_ = glm::ivec4(frameViewport_);
+        pictureLight_ = lightRotation(settings.lightYaw, settings.lightPitch);
+    };
     if (scale < 0.999f && !directView_ && !scaleFailed_ && pane) {
         // Split view: the pane drawn smaller in its own corner of the frame-size target (the same target every pane
         // uses: a target per size would be remade twice a frame), then stretched into its place in the window.
@@ -4769,6 +4843,9 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
             gl::BlitFramebuffer(small.x, small.y, small.x + small.w, small.y + small.h, small.x, small.y, small.x + small.w,
                                 small.y + small.h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
             applyOcclusion(viewFbo_, viewResolveFbo_, width, height);
+            keepForPicture(width, height, glm::ivec4(small.x, small.y, small.w, small.h), glm::ivec4(viewport.x, viewport.y, viewport.w, viewport.h),
+                           glm::vec4(0.0f));
+            if (viewport.secondary && pictureWanted_) keepPaneForPicture(viewport, small);
             gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
             gl::Disable(GL_SCISSOR_TEST);
             gl::Viewport(0, 0, width, height);
@@ -4806,6 +4883,9 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
             gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, viewResolveFbo_);
             gl::BlitFramebuffer(0, 0, sw, sh, 0, 0, sw, sh, GL_COLOR_BUFFER_BIT, GL_NEAREST);
             applyOcclusion(viewFbo_, viewResolveFbo_, sw, sh);
+            keepForPicture(sw, sh, inset ? glm::ivec4(small.x, small.y, small.w, small.h) : glm::ivec4(0, 0, sw, sh),
+                           inset ? glm::ivec4(viewport.x, viewport.y, viewport.w, viewport.h) : glm::ivec4(0, 0, width, height),
+                           inset ? glm::vec4(viewport.surround, 1.0f) : glm::vec4(0.0f));
             gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
             gl::Disable(GL_SCISSOR_TEST);
             gl::Viewport(0, 0, width, height);
@@ -4826,19 +4906,6 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
             SDL_Log("Scaled view copy to the window failed (GL error 0x%04x); drawing at full resolution", unsigned(blitError));
         }
     }
-    if (pictureHeld_ && !viewport.secondary) {
-        if (pictureFrom_.x == width && pictureFrom_.y == height && camera.view() == pictureView_ && camera.projection() == pictureProj_ && viewResolveFbo_ && width == viewW_ && height == viewH_ &&
-            picture_.draw(viewResolveFbo_, pictureProj_, litsphereTexture(pictureLitSphere_), pictureLight_)) {
-            gl::BindFramebuffer(GL_READ_FRAMEBUFFER, viewResolveFbo_);
-            gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-            gl::BlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-            gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
-            screenStrokeDrawn_ = true;
-            return pictureFrom_.z;
-        }
-        pictureHeld_ = false; // (the view or the window changed: the scene again)
-    }
-    pictureFrom_ = glm::ivec3(0);
     while (samples > 1 && !viewTarget(width, height, samples)) samples /= 2;
     screenStrokeDrawn_ = false;
     // A screen stroke needs the view in a target it can read back: through the single-sample one when no AA.
@@ -4867,13 +4934,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
                             viewport.x + viewport.w, viewport.y + viewport.h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     else gl::BlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     if (occlusion) applyOcclusion(viewFbo_, viewResolveFbo_, width, height);
-    if (pictureWanted_ && !pane && !settings.pbr() && !settings.unlit) {
-        pictureFrom_ = glm::ivec3(width, height, viewSamples_);
-        pictureLitSphere_ = activeLitSphere;
-        pictureSettings_ = settings;
-        pictureRect_ = glm::ivec4(frameViewport_);
-        pictureLight_ = lightRotation(settings.lightYaw, settings.lightPitch);
-    }
+    keepForPicture(width, height, glm::ivec4(0, 0, width, height), glm::ivec4(0, 0, width, height), glm::vec4(0.0f));
     if (screen)
         screenStrokeDrawn_ = screenPass_.apply(screenStroke_, viewFbo_, viewResolveFbo_, width, height, frameView_, frameProj_,
                                                frameViewport_, litsphereTexture(activeLitSphere),

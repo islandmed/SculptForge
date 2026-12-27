@@ -378,6 +378,7 @@ public:
     bool pictureByDabs(const glm::mat4& view, const glm::mat4& proj);
     void pictureNextStroke() { picture_.surface().stroke(); }
     void addPictureDabs(const ScreenSculpt::News& news);
+    void keepPaneForPicture(const Viewport& pane, const Viewport& small);
     // (While it stood the scene was not drawn: its depth is from before the strokes, and no next picture may be made from it.)
     void dropPicture() {
         if (pictureHeld_) pictureFrom_ = glm::ivec3(0);
@@ -829,6 +830,13 @@ private:
     int factsWarmed_ = -1;
     bool drawFacts();
     bool activeMasked() const;
+    // ... the window it was drawn for (width, height, a split pane, unlit) and its resolution scale; what of the target
+    // goes where in the window, and the colour around it (alpha 0: the target holds that too).
+    glm::ivec4 pictureWindow_{0}, pictureSource_{0}, pictureTo_{0};
+    float pictureScale_ = 1.0f;
+    glm::vec4 pictureSurround_{0.0f};
+    GLuint paneFbo_ = 0, paneTex_ = 0; // the other pane of a scaled split view, at its size in the window (paneAt_)
+    glm::ivec4 paneAt_{0};
     glm::ivec4 pictureRect_{0}; // the view's place in it (frameViewport_ is the last draw's of any kind: a thumbnail's too)
     // View shadows and AO (render/Occlusion.h): the pass, and what draw() worked out for it this frame.
     OcclusionPass occlusion_;

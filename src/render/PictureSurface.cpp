@@ -226,6 +226,7 @@ const char* kDrawFS = R"(
 uniform sampler2D uColor, uLitSphereTex;
 uniform mat3 uToView, uLightRot;
 uniform vec2 uProjScale;
+uniform bool uUnlit;
 in vec2 vFrom;
 out vec4 fragColor;
 vec3 lit(vec3 n, vec3 v) {
@@ -238,6 +239,10 @@ vec3 lit(vec3 n, vec3 v) {
 void main() {
     ivec2 p = clamp(ivec2(floor(vFrom + 0.5)), ivec2(0), uRect.zw - 1);
     vec4 c = texelFetch(uColor, uRect.xy + p, 0);
+    if (uUnlit) {
+        fragColor = vec4(c.rgb, 1.0);
+        return;
+    }
     vec4 here;
     vec3 n, first = firstNormal(p);
     shownAt(p, here, n);
@@ -492,7 +497,7 @@ void PictureSurface::lay(const News& news, int around) {
     for (int k = 0; k < 2; ++k) moved_[k] = both(moved_[k], wider(boxes[k], around, place_.w, place_.h)); // (each side its own piece: between a pen and an image far away lies nothing to draw)
 }
 
-bool PictureSurface::draw(GLuint target, GLuint litsphere, const glm::mat3& lightRot) {
+bool PictureSurface::draw(GLuint target, GLuint litsphere, const glm::mat3& lightRot, bool unlit) {
     if (failed_ || !held_.depth || !litsphere) return false;
     const int w = held_.width, h = held_.height;
     if (!out_.id || out_.w != w || out_.h != h) {
@@ -526,6 +531,7 @@ bool PictureSurface::draw(GLuint target, GLuint litsphere, const glm::mat3& ligh
     gl::Uniform1i(at("uNormal"), 2);
     gl::Uniform1i(at("uColor"), 3);
     gl::Uniform1i(at("uLitSphereTex"), 4);
+    gl::Uniform1i(at("uUnlit"), unlit ? 1 : 0);
     gl::Uniform1i(at("uBegan"), 5);
     gl::Uniform1i(at("uShown"), shown_);
     gl::Uniform1f(at("uStep"), step);
