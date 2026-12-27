@@ -126,7 +126,7 @@ vec3 directLights(vec3 albedo, vec3 n, vec3 v, float rough, float metal, vec3 F0
 vec3 pbrShade(vec3 albedo, vec3 n, vec3 v, float rough, float metal, float ao, float curvature, vec3 emissive) {
     rough = clamp(rough, 0.03, 1.0);
     metal = clamp(metal, 0.0, 1.0);
-    float NdotV = max(dot(n, v), 1e-4);
+    float NdotV = clamp(dot(n, v), 1e-4, 1.0); // (a hair over 1 where the surface faces the eye: pow(negative) there is no number)
     vec3 F0 = mix(vec3(0.04), albedo, metal);
     vec3 F = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - NdotV, 5.0);
     vec2 ab = texture(uBrdfLut, vec2(NdotV, rough)).rg;

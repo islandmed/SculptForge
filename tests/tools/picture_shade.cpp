@@ -173,8 +173,9 @@ int run() {
             still = std::max(still, std::abs(int(rest[i]) - int(held[i]))), moved = std::max(moved, std::abs(int(should[i]) - int(held[i])));
         }
         std::sort(off.begin(), off.end());
-        std::printf("%-34s off by (of 255) p99 %d, worst %d; not turned: %d; the turn itself: up to %d\n", name.c_str(), off[off.size() * 99 / 100], off.back(), still, moved);
-        check(off[off.size() * 99 / 100] <= 3 && still <= 1 && moved > 20, name.c_str());
+        const auto far = off.end() - std::upper_bound(off.begin(), off.end(), 6);
+        std::printf("%-34s off by (of 255) p99 %d, worst %d, over 6: %lld; not turned: %d; the turn itself: up to %d\n", name.c_str(), off[off.size() * 99 / 100], off.back(), static_cast<long long>(far), still, moved);
+        check(off[off.size() * 99 / 100] <= 3 && far == 0 && still <= 1 && moved > 20, name.c_str());
     }
     PictureMaterial none;
     check(drawn(now, none, 0, 0.0f).empty(), "a Lit Sphere without its picture is refused");
