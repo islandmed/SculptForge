@@ -367,7 +367,7 @@ TEST(screen_sculpt_a_stroke_done_again_at_the_outline_is_the_one_that_waited_whi
                 CHECK(waited.scarce() > 0 && anew.scarce() > 0);
                 CHECK(waited.again(settled, before, points, Ball::by(before, now), picker()) == ScreenSculpt::Again::Done);
             }
-            const ScreenSculpt& final = way == 2 ? settled : waited;
+            ScreenSculpt& final = way == 2 ? settled : waited;
             Ball::lay(final, truth);
             off[way] = farthest(redone, truth) / farthest(before, truth);
             if (!mesh) continue;
