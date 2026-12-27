@@ -149,23 +149,21 @@ TEST(screen_sculpt_a_stroke_done_again_on_a_micro_level_sees_its_heights) {
     d.radius = 60.0f, d.strength = 0.8f, d.brush = BrushType::Clay;
     const glm::vec2 ways[2][2] = {{{mid - 50.0f, mid - 10.0f}, {mid + 50.0f, mid + 10.0f}}, {{mid + 10.0f, mid - 50.0f}, {mid - 10.0f, mid + 50.0f}}};
     const auto press = [&](int k) {
-        ScreenSculpt::Dab p = d;
-        p.x = ways[k][0].x, p.y = ways[k][0].y;
-        return p;
+        ScreenSculpt::Press p;
+        p.brush = d, p.brush->x = ways[k][0].x, p.brush->y = ways[k][0].y;
+        return p; // (every point goes along)
     };
     Mesh waited = ball.mesh;
     for (int k = 0; k < 2; ++k) {
         ScreenSculpt pic;
         CHECK(pic.begin(ball.v, ball.cast(waited)));
-        const ScreenSculpt::Dab p = press(k);
-        pic.ground(waited, 1, &p);
+        pic.ground(waited, press(k));
         ball.draw(pic, d, ways[k][0], ways[k][1]);
         Ball::lay(pic, waited);
     }
     std::vector<ScreenSculpt> pics(2);
     CHECK(pics[0].begin(ball.v, ball.cast(ball.mesh)));
-    const ScreenSculpt::Dab first = press(0);
-    pics[0].ground(ball.mesh, 1, &first);
+    pics[0].ground(ball.mesh, press(0));
     ball.draw(pics[0], d, ways[0][0], ways[0][1]);
     pics[1].beginOn(pics[0]);
     ball.draw(pics[1], d, ways[1][0], ways[1][1]);
@@ -177,8 +175,8 @@ TEST(screen_sculpt_a_stroke_done_again_on_a_micro_level_sees_its_heights) {
     tree.build(redone);
     Mesh blind = redone;
     ScreenSculpt anew, low;
-    CHECK(pics[1].again(anew, redone, 1, press(1), Ball::by(redone, tree)));
-    CHECK(pics[1].again(low, blind, 1, press(1), [&](const glm::vec3& from, const glm::vec3& way, glm::vec3& at) {
+    CHECK(pics[1].again(anew, redone, press(1), Ball::by(redone, tree)));
+    CHECK(pics[1].again(low, blind, press(1), [&](const glm::vec3& from, const glm::vec3& way, glm::vec3& at) {
         RayHit hit;
         if (!tree.raycast(blind, from, way, hit)) return false;
         at = hit.position;
