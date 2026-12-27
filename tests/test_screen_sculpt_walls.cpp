@@ -474,6 +474,6 @@ TEST(screen_sculpt_flatten_on_a_thin_sheet_thickness) {
             least = std::min(least, now), most = std::max(most, now);
         }
         std::printf("  Flatten each %zu: the sheet's thickness %.0f..%.0f %%\n", each, double(least * 100.0f), double(most * 100.0f));
-        CHECK(least > 0.0f);
+        CHECK(least > 0.07f); // (no thinner than before the thin sheets' rule, which left 8 % here)
     }
 }
