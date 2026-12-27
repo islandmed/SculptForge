@@ -53,7 +53,7 @@ std::vector<float> frames(float seconds, int fps) {
     return t;
 }
 // The brush as the app drives it, a bounded move a frame (App::kelvinNextStep).
-std::vector<glm::vec3> framed(const Drag& d, const Mesh& start, int fps) {
+std::vector<glm::vec3> framed(const Drag& d, const Mesh& start, int fps, Symmetry sym = Symmetry{false, false, false}) {
     Document doc = makeDoc(start);
     doc.sculptor.beginStroke(doc.mesh, "Elastic");
     KelvinletStep step;
@@ -77,7 +77,7 @@ std::vector<glm::vec3> framed(const Drag& d, const Mesh& start, int fps) {
             step.center = kPress;
             (d.kind == KelvinletKind::Twist ? step.angle : step.logScale) = now;
         }
-        doc.sculptor.kelvinletStep(doc.mesh, doc.bvh, d.type, step, Symmetry{false, false, false});
+        doc.sculptor.kelvinletStep(doc.mesh, doc.bvh, d.type, step, sym);
         return true;
     };
     for (float t : frames(d.seconds, fps)) {
@@ -209,4 +209,99 @@ TEST(elastic_path_shading_is_the_laid_meshs) {
             if (level == 8) CHECK(p99 < 3.0f);
         }
     }
+}
+
+TEST(elastic_path_laid_in_one_pass_is_the_path_with_the_brushs_options) {
+    // Sculptor::layElastic, what the mesh gets when the pen lifts: every point where the path takes it, to the bit; mirrored sides alike; what a mask,
+    // Front faces only, Connected only and Surface distance hold back stays; one undo step brings all of it back.
+    const Mesh ball = makeIcosphere(6);
+    const auto lay = [](Document& doc, const Drag& d, KelvinletStep how, Symmetry sym) {
+        how.center = kPress, how.radius = kRadius, how.viewDir = kView, how.axis = -kView;
+        doc.sculptor.beginStroke(doc.mesh, "Elastic");
+        CHECK(doc.sculptor.layElastic(doc.mesh, doc.bvh, path(d, 60), how, sym));
+        doc.undo.push(doc.sculptor.endStroke());
+    };
+    const Symmetry none{false, false, false};
+    for (const Drag& d : drags()) {
+        Document doc = makeDoc(ball);
+        lay(doc, d, {}, none);
+        const ElasticPath p = path(d, 60);
+        size_t off = 0, moved = 0;
+        for (size_t v = 0; v < ball.positions.size(); ++v) off += doc.mesh.positions[v] != along(p, ball.positions[v]), moved += doc.mesh.positions[v] != ball.positions[v];
+        Mesh anew = doc.mesh;
+        anew.recomputeAllNormals();
+        float turned = 0.0f;
+        for (size_t v = 0; v < anew.normals.size(); ++v) turned = std::max(turned, glm::distance(anew.normals[v], doc.mesh.normals[v]));
+        BVH fresh;
+        fresh.build(doc.mesh);
+        size_t rays = 0;
+        for (int i = 0; i < 400; ++i) { // (the search tree follows)
+            RayHit a, b;
+            const glm::vec3 from(-1.4f + 0.14f * float(i % 20), -1.4f + 0.14f * float(i / 20), 4.0f);
+            const bool x = doc.bvh.raycast(doc.mesh, from, kView, a), y = fresh.raycast(doc.mesh, from, kView, b);
+            rays += x != y || (x && a.t != b.t);
+        }
+        std::printf("  %-28s %6zu points moved, %zu not where the path takes them, normals off by %.1e, %zu rays of 400 differ\n", d.name, moved, off, turned, rays);
+        CHECK(off == 0 && moved > 500 && rays == 0);
+        CHECK(turned < 1e-4f);
+        doc.undo.undo(doc.mesh, doc.bvh);
+        CHECK(doc.mesh.positions == ball.positions);
+
+        // Mirrored in X, the press on the plane and the drag across it: both sides as alike as the brush in steps leaves them (one side goes first there too).
+        Document two = makeDoc(ball);
+        lay(two, d, {}, Symmetry{true, false, false});
+        BVH start;
+        start.build(ball);
+        const std::vector<glm::vec3> steps = framed(d, ball, 60, Symmetry{true, false, false});
+        float apart = 0.0f, today = 0.0f;
+        std::vector<uint32_t> near;
+        for (size_t v = 0; v < ball.positions.size(); ++v) {
+            const glm::vec3 q = ball.positions[v] * glm::vec3(-1.0f, 1.0f, 1.0f);
+            start.queryVertices(ball, q, 1e-4f, near);
+            for (uint32_t w : near) {
+                apart = std::max(apart, glm::distance(two.mesh.positions[w], two.mesh.positions[v] * glm::vec3(-1.0f, 1.0f, 1.0f)));
+                today = std::max(today, glm::distance(steps[w], steps[v] * glm::vec3(-1.0f, 1.0f, 1.0f)));
+            }
+        }
+        std::printf("  %-28s mirrored sides %.4f radii apart, the brush in steps %.4f\n", d.name, apart / kRadius, today / kRadius);
+        CHECK(apart <= std::max(1.25f * today, 0.02f * kRadius));
+
+        // A mask over the upper half, and Front faces only.
+        Document held = makeDoc(ball);
+        held.mesh.mask.assign(ball.positions.size(), 0.0f);
+        for (size_t v = 0; v < ball.positions.size(); ++v) held.mesh.mask[v] = ball.positions[v].y > 0.0f ? 1.0f : 0.0f;
+        lay(held, d, {}, none);
+        size_t leaked = 0, wrong = 0;
+        for (size_t v = 0; v < ball.positions.size(); ++v)
+            if (ball.positions[v].y > 0.0f) leaked += held.mesh.positions[v] != ball.positions[v];
+            else wrong += held.mesh.positions[v] != along(p, ball.positions[v]);
+        CHECK(leaked == 0 && wrong == 0);
+        Document front = makeDoc(ball);
+        KelvinletStep how;
+        how.frontFacesOnly = true;
+        lay(front, d, how, none);
+        leaked = wrong = 0;
+        for (size_t v = 0; v < ball.positions.size(); ++v)
+            if (glm::dot(ball.normals[v], kView) > 0.0f) leaked += front.mesh.positions[v] != ball.positions[v];
+            else wrong += front.mesh.positions[v] != along(p, ball.positions[v]);
+        CHECK(leaked == 0 && wrong == 0);
+    }
+    // Two shells, the second a little behind the first: with either option it stays.
+    Mesh pair = ball;
+    const uint32_t shell = uint32_t(ball.positions.size());
+    for (const glm::vec3& q : ball.positions) pair.positions.push_back(0.93f * q);
+    for (const glm::uvec3& t : ball.triangles) pair.triangles.push_back(t + shell);
+    pair.rebuildTopology();
+    pair.recomputeAllNormals();
+    for (const Drag& d : drags())
+        for (int option = 0; option < 3; ++option) {
+            Document doc = makeDoc(pair);
+            KelvinletStep how;
+            how.connectedOnly = option == 1, how.surfaceDistance = option == 2;
+            lay(doc, d, how, none);
+            size_t outer = 0, inner = 0;
+            for (uint32_t v = 0; v < 2 * shell; ++v) (v < shell ? outer : inner) += doc.mesh.positions[v] != pair.positions[v];
+            std::printf("  %-28s %-16s %6zu points of the shell pressed, %6zu of the one behind\n", d.name, option == 0 ? "no option" : option == 1 ? "Connected only" : "Surface distance", outer, inner);
+            CHECK(outer > 500 && (option == 0 ? inner > 500 : inner == 0));
+        }
 }

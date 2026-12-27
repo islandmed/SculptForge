@@ -32,6 +32,7 @@
 
 namespace sf {
 
+class ElasticPath;
 struct BrushAlpha;
 struct VectorDisplacement;
 
@@ -480,6 +481,8 @@ public:
     // dab into steps. The settings are Brush > Kelvinlet's.
     KelvinletSettings kelvinlet;
     void kelvinletStep(Mesh& mesh, BVH& bvh, BrushType type, const KelvinletStep& step, Symmetry sym);
+    // A whole drag of Elastic Grab / Twist / Scale in one pass, when the pen lifts (the graphics card drew it). False: not here, take the steps.
+    bool layElastic(Mesh& mesh, BVH& bvh, const ElasticPath& path, const KelvinletStep& how, Symmetry sym);
     // Detail Clone: a stroke that never moved has its one stamp waiting (for a direction): this presses it.
     // Call before endStroke() (harmless for every other brush).
     void flushDetailClone(Mesh& mesh, BVH& bvh, Symmetry sym);
@@ -721,6 +724,7 @@ private:
     // Kelvinlet.cpp: the Kelvinlet brushes and Detail Clone.
     void dabKelvinlet(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Symmetry sym);
     void kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, const KelvinletStep& s);
+    void kelvinSurfaceGate(const Mesh& mesh, const BVH& bvh, const KelvinletStep& s, float cut, std::unordered_map<uint32_t, float>& gate);
     void dabDetailClone(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym);
     // PartBlend.cpp: Blend across Parts' fillet after a Smooth dab. Per vertex, from where this stroke first found it: that
     // place and the move the fillet asks of it alone (blendMoves_), and the place it aims at, its move averaged with its
