@@ -228,9 +228,11 @@ void CommandPalette::draw(App& app, const CanvasRect& area) {
         app.commandHistory().resetCursor();
         focus = true;
     }
-    const float width = std::min(560.0f * s, area.w - 24.0f * s);
-    ImGui::SetNextWindowPos(ImVec2(area.x + (area.w - width) * 0.5f, area.y + 14.0f * s), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2(width, 0.0f), ImGuiCond_Always);
+    const bool phone = app.phone2027(); // the whole room under the strip; rows for a finger
+    const float width = phone ? ImGui::GetIO().DisplaySize.x : std::min(560.0f * s, area.w - 24.0f * s);
+    const ImVec2 at = phone ? ImVec2(0.0f, area.y) : ImVec2(area.x + (area.w - width) * 0.5f, area.y + 14.0f * s);
+    ImGui::SetNextWindowPos(at, ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(width, phone ? area.h : 0.0f), ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f * s, 8.0f * s));
     ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 6.0f * s);
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
@@ -244,16 +246,22 @@ void CommandPalette::draw(App& app, const CanvasRect& area) {
         // Search field with a magnifier inside its frame.
         const float iconW = ImGui::CalcTextSize(ICON_LC_SEARCH).x + 10.0f * s;
         const ImVec2 fieldPos = ImGui::GetCursorScreenPos();
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(iconW, 6.0f * s));
+        const float fieldPadY = phone ? std::max(6.0f * s, (48.0f * s - ImGui::GetFontSize()) * 0.5f) : 6.0f * s;
+        const float closeW = phone ? std::max(96.0f * s, ImGui::CalcTextSize(tr("Close")).x + 32.0f * s) : 0.0f;
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(iconW, fieldPadY));
         ImGui::PushStyleColor(ImGuiCol_FrameBg, ImGui::ColorConvertU32ToFloat4(IM_COL32(0x1b, 0x1b, 0x1e, 0xff)));
-        ImGui::SetNextItemWidth(-FLT_MIN);
+        ImGui::SetNextItemWidth(phone ? -(closeW + 8.0f * s) : -FLT_MIN);
         if (focus) ImGui::SetKeyboardFocusHere();
         HistoryHook hook{&app, &fromHistory_};
-        ImGui::InputTextWithHint("##Command palette", tr("Search, or say what you want: clay 40, mirror x"), query_, sizeof query_,
+        ImGui::InputTextWithHint("##Command palette", phone ? tr("Search") : tr("Search, or say what you want: clay 40, mirror x"), query_, sizeof query_,
                                  ImGuiInputTextFlags_CallbackHistory, historyCallback, &hook);
         ImGui::PopStyleColor();
         ImGui::PopStyleVar();
-        dl->AddText(ImVec2(fieldPos.x + 5.0f * s, fieldPos.y + 6.0f * s), ui::color::textDim, ICON_LC_SEARCH);
+        dl->AddText(ImVec2(fieldPos.x + 5.0f * s, fieldPos.y + fieldPadY), ui::color::textDim, ICON_LC_SEARCH);
+        if (phone) { // at the top: the on-screen keyboard covers the bottom
+            ImGui::SameLine(0.0f, 8.0f * s);
+            if (ImGui::Button((std::string(tr("Close")) + "##pal.close").c_str(), ImVec2(closeW, 48.0f * s))) ImGui::CloseCurrentPopup();
+        }
         search(app);
 
         const auto& all = app.actions_.all();
@@ -276,14 +284,14 @@ void CommandPalette::draw(App& app, const CanvasRect& area) {
         ImGui::Dummy(ImVec2(0, 2.0f * s));
         if (words(query_).empty() && n > 0 && !app.actions_.recent().empty())
             ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(ui::color::textDim), "%s", tr("Recently used"));
-        const float rowH = ImGui::GetTextLineHeight() + 10.0f * s;
+        const float rowH = phone ? std::max(56.0f * s, ImGui::GetTextLineHeight() * 2.0f + 14.0f * s) : ImGui::GetTextLineHeight() + 10.0f * s;
         if (n == 0) {
             ImGui::Dummy(ImVec2(0, 4.0f * s));
             ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(ui::color::textDim), "%s", tr("  No matching commands"));
             ImGui::Dummy(ImVec2(0, 4.0f * s));
         } else {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
-            ImGui::BeginChild("##palette_rows", ImVec2(0, rowH * float(std::min(n, kMaxRows))), ImGuiChildFlags_None,
+            ImGui::BeginChild("##palette_rows", ImVec2(0, phone ? 0.0f : rowH * float(std::min(n, kMaxRows))), ImGuiChildFlags_None,
                               ImGuiWindowFlags_NoNav);
             ImDrawList* rows = ImGui::GetWindowDrawList();
             rows->ChannelsSplit(2);
@@ -307,7 +315,8 @@ void CommandPalette::draw(App& app, const CanvasRect& area) {
                     const std::string commandText = isCommand ? app.commandPreview(*reading) : std::string();
                     if (ImGui::Selectable(((isCommand ? commandText : std::string(trAction(a.id, a.label))) + "##pal." +
                                            (isCommand ? "cmd" + std::to_string(r) : a.id)).c_str(),
-                                          false, ImGuiSelectableFlags_None, ImVec2(w, rowH)))
+                                          false, ImGuiSelectableFlags_None, ImVec2(w, rowH)) &&
+                        (!phone || ImGui::GetIO().MouseDragMaxDistanceSqr[0] < 100.0f * s * s)) // (a swipe over the list runs nothing)
                         run = r;
                     ImGui::PopStyleColor(4);
                     const bool hovered = ImGui::IsItemHovered();
@@ -316,7 +325,8 @@ void CommandPalette::draw(App& app, const CanvasRect& area) {
                     if (r == selected_ && scrollToSelected_) ImGui::SetScrollHereY(0.5f);
                     // Row: icon, label, dim palette path, shortcut keycaps on the right.
                     const ImU32 fg = enabled ? ui::color::text : ui::color::textDim;
-                    const float ty = p.y + (rowH - ImGui::GetTextLineHeight()) * 0.5f;
+                    // (a phone: the label, and under it where the command lives)
+                    const float ty = p.y + (rowH - ImGui::GetTextLineHeight() * (phone && !a.palette.empty() ? 2.0f : 1.0f)) * 0.5f;
                     float x = p.x + 8.0f * s;
                     const char* icon = isCommand ? app.commandIcon(*reading) : a.icon;
                     rows->AddText(ImVec2(x, ty), r == selected_ ? ui::color::accent : ui::color::textDim,
@@ -331,12 +341,14 @@ void CommandPalette::draw(App& app, const CanvasRect& area) {
                         if (ImGui::GetCurrentContext()->LogEnabled) ImGui::LogText("\n%s %s", shownLabel, hint.c_str());
                         x += ImGui::CalcTextSize(hint.c_str()).x + 6.0f * s;
                     }
-                    const std::string chord = isCommand ? app.commandKeys(*reading) : app.actions_.shortcutText(a.id);
+                    const std::string chord = phone ? std::string() : isCommand ? app.commandKeys(*reading) : app.actions_.shortcutText(a.id);
                     const float keysW = chord.empty() ? 0.0f : ui::KeycapsWidth(chord);
                     const float right = p.x + w - 8.0f * s - keysW;
                     if (!a.palette.empty()) {
-                        const ImVec4 clip(x, p.y, right - 8.0f * s, p.y + rowH);
-                        rows->AddText(nullptr, 0.0f, ImVec2(x, ty), ui::color::textDim, trPath(a.palette).c_str(), nullptr, 0.0f, &clip);
+                        const float px = phone ? p.x + 18.0f * s + ImGui::GetFontSize() : x;
+                        const float py = phone ? ty + ImGui::GetTextLineHeight() : ty;
+                        const ImVec4 clip(px, p.y, right - 8.0f * s, p.y + rowH);
+                        rows->AddText(nullptr, 0.0f, ImVec2(px, py), ui::color::textDim, trPath(a.palette).c_str(), nullptr, 0.0f, &clip);
                     }
                     if (!chord.empty()) ui::KeycapsAt(rows, ImVec2(right, ty - 1.0f * s), chord);
                     if (ImGui::GetCurrentContext()->LogEnabled) ImGui::LogText("\n%s  %s  %s", shownLabel, trPath(a.palette).c_str(), chord.c_str());
@@ -353,8 +365,8 @@ void CommandPalette::draw(App& app, const CanvasRect& area) {
             ImGui::PopStyleVar();
         }
         // Footer: keys.
-        ImGui::Dummy(ImVec2(0, 2.0f * s));
-        {
+        if (!phone) {
+            ImGui::Dummy(ImVec2(0, 2.0f * s));
             const ImVec4 dim = ImGui::ColorConvertU32ToFloat4(ui::color::textDim);
             auto hint = [&](const char* keys, const char* what) {
                 ui::Keycaps(keys);

@@ -342,6 +342,22 @@ sf_imgui_core_patch("#ifdef IMGUI_ENABLE_TEST_ENGINE
         IMGUI_TEST_ENGINE_ITEM_ADD(id, g.LastItemData.NavRect, &g.LastItemData);
 #endif
 ")
+sf_imgui_core_patch("bool ImGui::Begin(const char* name, bool* p_open, ImGuiWindowFlags flags)
+{"
+"// SculptForge: the phone menu puts a pop-up where a page belongs (src/app/PhoneMenu.cpp).
+void (*g_SfPopupBegin)(ImGuiWindowFlags) = NULL;
+
+bool ImGui::Begin(const char* name, bool* p_open, ImGuiWindowFlags flags)
+{")
+sf_imgui_core_patch("    // Find or create
+    ImGuiWindow* window = FindWindowByName(name);
+    const bool window_just_created = (window == NULL);"
+"    if ((flags & ImGuiWindowFlags_Popup) && g_SfPopupBegin)
+        g_SfPopupBegin(flags); // (SculptForge: after the caller's SetNextWindow*, so these win)
+
+    // Find or create
+    ImGuiWindow* window = FindWindowByName(name);
+    const bool window_just_created = (window == NULL);")
 file(WRITE ${CMAKE_BINARY_DIR}/imgui_hooked/imgui.cpp.new "${SF_IMGUI_CORE}")
 configure_file(${CMAKE_BINARY_DIR}/imgui_hooked/imgui.cpp.new ${CMAKE_BINARY_DIR}/imgui_hooked/imgui.cpp COPYONLY)
 

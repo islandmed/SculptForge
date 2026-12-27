@@ -10057,7 +10057,6 @@ constexpr Entry kJapanese[] = {
     {"Clay, metal, skin", "粘土、金属、肌"},
     {"Fingers, text size, language", "指、文字の大きさ、言語"},
     {"Guide, quick tour, report a problem", "ガイド、クイックツアー、問題を報告"},
-    {"Scripts, bridges, AI, splats", "スクリプト、ブリッジ、AI、スプラット"},
     {"Move, rotate, falloff, history, my layout", "移動、回転、減衰、履歴、自分のレイアウト"},
     // The phone's File sheet (PhoneMenu.cpp).
     {"All saved", "すべて保存済み"},
@@ -10067,8 +10066,21 @@ constexpr Entry kJapanese[] = {
     {"Under another name", "別の名前で"},
     {"OBJ, STL, glTF, USD, FBX", "OBJ, STL, glTF, USD, FBX"},
     {"Bring a model into this project", "このプロジェクトにモデルを読み込む"},
-    {"Snapshot, packs, bridges", "スナップショット、パック、ブリッジ"},
     {"No recent files yet", "最近のファイルはありません"},
+    // The phone's Settings page (PhoneMenu.cpp).
+    {"Snapshot and packs", "スナップショットとパック"},
+    {"Scripts, AI, splats", "スクリプト、AI、スプラット"},
+    {"Fingers and pen", "指とペン"},
+    {"Touch, pen and gestures", "タッチ、ペン、ジェスチャー"},
+    {"Left-handed", "左利き"},
+    {"Buttons move to the left side", "ボタンが左側に移ります"},
+    {"Size of text and buttons", "文字とボタンの大きさ"},
+    {"Saving", "保存"},
+    {"Speed and memory", "速度とメモリ"},
+    {"More settings", "その他の設定"},
+    {"Navigation, updates, everything else", "ナビゲーション、更新、そのほか"},
+    {"Compact", "コンパクト"},
+    {"Normal", "標準"},
 };
 
 } // namespace

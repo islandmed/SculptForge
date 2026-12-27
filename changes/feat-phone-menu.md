@@ -3,7 +3,8 @@ whats_new: **Phone menus** (2027 layout): **File** and **Save** at the top with 
   **Menu** with large rows and the same way back on every page.
 tour: none (the same places, easier to reach)
 changed: Phones (2027 layout): the top bar is now File, the project's name and saved state, and Save; the More button is a Menu
-  button that opens a full-height sheet; Android's Back goes up one level in it.
+  button that opens a full-height sheet; Android's Back goes up one level in it. Settings rows show what they are set to,
+  lists open as pages instead of pop-up boxes, and Search has tall rows and a Close button.
 testers:
   - Android or iPhone, 2027 layout: Menu, open each row and go back with "< Menu", the Back gesture and "Back to sculpting"; a
     swipe that starts on a row opens nothing.

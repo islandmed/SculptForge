@@ -9176,7 +9176,6 @@ constexpr Entry kKorean[] = {
     {"Clay, metal, skin", "점토, 금속, 피부"},
     {"Fingers, text size, language", "손가락, 글자 크기, 언어"},
     {"Guide, quick tour, report a problem", "가이드, 빠른 둘러보기, 문제 신고"},
-    {"Scripts, bridges, AI, splats", "스크립트, 브리지, AI, 스플랫"},
     {"Move, rotate, falloff, history, my layout", "이동, 회전, 감쇠, 기록, 내 레이아웃"},
     // The phone's File sheet (PhoneMenu.cpp).
     {"All saved", "모두 저장됨"},
@@ -9186,8 +9185,21 @@ constexpr Entry kKorean[] = {
     {"Under another name", "다른 이름으로"},
     {"OBJ, STL, glTF, USD, FBX", "OBJ, STL, glTF, USD, FBX"},
     {"Bring a model into this project", "이 프로젝트로 모델 가져오기"},
-    {"Snapshot, packs, bridges", "스냅샷, 팩, 브리지"},
     {"No recent files yet", "최근 파일 없음"},
+    // The phone's Settings page (PhoneMenu.cpp).
+    {"Snapshot and packs", "스냅샷과 팩"},
+    {"Scripts, AI, splats", "스크립트, AI, 스플랫"},
+    {"Fingers and pen", "손가락과 펜"},
+    {"Touch, pen and gestures", "터치, 펜, 제스처"},
+    {"Left-handed", "왼손잡이"},
+    {"Buttons move to the left side", "버튼이 왼쪽으로 옮겨집니다"},
+    {"Size of text and buttons", "글자와 버튼 크기"},
+    {"Saving", "저장"},
+    {"Speed and memory", "속도와 메모리"},
+    {"More settings", "기타 설정"},
+    {"Navigation, updates, everything else", "탐색, 업데이트, 그 밖의 모든 것"},
+    {"Compact", "작게"},
+    {"Normal", "보통"},
 };
 
 } // namespace

@@ -1,0 +1,24 @@
+# Speed and memory on a phone (CMake: --size 1080x2404 with a simulated hardware profile): the page shows the tier and says
+# "this device", not "this computer". Shot: ui-shots/phone_menu_speed/.
+run new_sphere subdivisions=3
+touch_display 1080 2404 300
+ui_scale auto
+safe_area 0 120 0 72
+wait 0.6
+run ui_2027 on=true light=false
+wait_idle 30
+wait 2.0
+expect_value p27_phone == 1
+# The first tap closes the "Tuned for your machine" card, which covers the bottom bar.
+touch_tap "Got it"
+wait 0.5
+touch_tap "##phone2027.more_btn"
+wait 1.0
+expect_value pm_depth == 1
+touch_tap "##pm.settings"
+wait 0.5
+touch_tap "##pm.speed"
+wait 0.8
+expect_value pm_depth == 3
+shot speed
+expect_not "Getting to know this computer"

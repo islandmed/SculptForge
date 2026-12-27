@@ -38,12 +38,42 @@ touch_tap "##pm.symmetry"
 wait 0.4
 expect_value symmetry_x == $sym0
 
-# A page: "< Menu" goes up, Android's Back goes up one level, then closes.
+# Settings: each row says what it is set to; a page is "< Settings" away from them; no pop-out box, a sub-list covers the page.
 touch_tap "##pm.settings"
 wait 0.5
 expect_value pm_depth == 2
-shot 03_settings_today
+expect_value "item_h:##pm.input" >= 144
+expect_value "item_h:##pm.allsettings" >= 144
+shot 03_settings
+touch_tap "##pm.textsize"
+wait 0.5
+expect_value pm_depth == 3
+shot 03b_textsize
 touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.input"
+wait 0.5
+shot 03c_fingers
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.speed"
+wait 0.5
+shot 03d_speed
+android_back
+wait 0.4
+expect_value pm_depth == 2
+touch_tap "##pm.lefthanded"
+wait 0.4
+expect_value pm_depth == 2
+shot 03e_lefthanded
+touch_tap "##pm.lefthanded"
+wait 0.4
+touch_tap "##pm.allsettings"
+wait 0.4
+shot 03f_all
+android_back
+wait 0.4
+android_back
 wait 0.4
 expect_value pm_depth == 1
 touch_tap "##pm.more"
@@ -61,6 +91,47 @@ expect_value pm_depth == 1
 android_back
 wait 0.4
 expect_value pm_depth == 0
+
+# A combo on a page: its list is a page under the header, "<" comes back to the page it came from.
+touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_tap "##pm.parts"
+wait 0.5
+touch_tap "##mirror_about"
+wait 0.5
+shot 11_sublist
+touch_tap "##pm.back"
+wait 0.5
+shot 11b_after_back
+expect_value pm_depth == 2
+# ... and from a sub-list "Back to sculpting" is still one tap.
+touch_tap "##mirror_about"
+wait 0.5
+touch_tap "##pm.done"
+wait 0.5
+expect_value pm_depth == 0
+touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_tap "##pm.parts"
+wait 0.5
+android_back
+wait 0.4
+android_back
+wait 0.4
+expect_value pm_depth == 0
+
+# Search: tall rows, no key hints, a labelled Close.
+touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_tap "##pm.search"
+wait 0.6
+expect_value command_palette_open == 1
+expect_value "item_h:Close##pal.close" >= 144
+expect_not "Shift+Enter"
+shot 12_search
+touch_tap "Close##pal.close"
+wait 0.5
+expect_value command_palette_open == 0
 
 # "Back to sculpting" closes from any depth.
 touch_tap "##phone2027.more_btn"
@@ -150,6 +221,7 @@ expect_value pm_depth == 1
 shot 09_german_menu
 touch_tap "##pm.settings"
 wait 0.5
+shot 10_german_settings
 touch_tap "##pm.done"
 wait 0.4
 ui_language en

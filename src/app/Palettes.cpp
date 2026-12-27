@@ -552,7 +552,7 @@ bool App::subpalette(const char* id, const char* englishTitle) {
         showMeSection_.clear();
     }
     const float s = uiScale_;
-    const float h = kSectionHeaderH * s;
+    const float h = (phone2027() ? 48.0f : kSectionHeaderH) * s;
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float w = ImGui::GetContentRegionAvail().x;
     if (revealSection_ == id) { // an action asked for this section (Menu size: Preferences > Interface): scrolled to its header, once
@@ -1206,7 +1206,6 @@ void App::drawPalette_Preferences() {
     if (subpalette("preferences.config", "Saving & Layouts")) {
         tray::Section section;
         config::drawConfigSection(*this);
-        if (phone2027()) drawAutosaveSlider(); // (a phone: here, not in the File sheet)
         ImGui::TextDisabled("%s", tr("Layout"));
         for (int i = 1; i <= 3; ++i) {
             ImGui::SameLine();

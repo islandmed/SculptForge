@@ -2989,6 +2989,10 @@ private:
     bool phoneMenuUp();                              // Back / Esc: one page up, if a page is showing
     void drawPhoneStrip(const ShellGeometry& shell); // File | name, saved or not | Save
     void drawPhoneMenu();
+    std::string phoneSettingValue(const char* row);
+    std::string deviceWords(std::string text) const;
+    bool phoneSubList_ = false; // a sub-list (combo, sub-menu) covers the sheet's page
+    bool phonePointerAway_ = false; // a page changed: the pointer leaves the screen once the finger is up
     float drawPhoneRow(const char* key, const char* icon, const char* title, const char* line, float width);
     std::vector<std::string> phoneMenuPages_;        // the sheet's pages, first to showing; empty: closed
     std::string phoneMenuShown_;

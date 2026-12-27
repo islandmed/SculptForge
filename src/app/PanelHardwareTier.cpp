@@ -189,17 +189,17 @@ void App::drawHardwareTierSection() {
                  "sculpts smoothly; nothing is sent anywhere.",
                  kPath);
     if (fontBold_) ImGui::PushFont(fontBold_);
-    ImGui::TextWrapped("%s", tierSummary(p.detected, tc.hwTier).c_str());
+    ImGui::TextWrapped("%s", deviceWords(tierSummary(p.detected, tc.hwTier)).c_str());
     if (fontBold_) ImGui::PopFont();
-    ImGui::LogText("%s", tierSummary(p.detected, tc.hwTier).c_str());
+    ImGui::LogText("%s", deviceWords(tierSummary(p.detected, tc.hwTier)).c_str());
     if (tc.memoryStepDown > 0)
         ImGui::TextColored(theme::accent, "%s", (std::string("Stepped down from ") + hwTierDisplayName(tc.chosenHwTier) +
                                                  " while memory is tight; it steps back up when there is room")
                                                     .c_str());
     HwTier simulated;
     if (simulatedHwTier(simulated)) dimWrapped(std::string("Forced by SF_HW_SIMULATE=") + std::getenv("SF_HW_SIMULATE"));
-    else if (p.hwTier != p.detected.tier) dimWrapped(std::string("Set by hand; this computer was detected as ") + hwTierDisplayName(p.detected.tier));
-    if (!p.detected.limit.empty()) dimWrapped(p.detected.limit);
+    else if (p.hwTier != p.detected.tier) dimWrapped(deviceWords(std::string("Set by hand; this computer was detected as ") + hwTierDisplayName(p.detected.tier)));
+    if (!p.detected.limit.empty()) dimWrapped(deviceWords(p.detected.limit));
     ImGui::TextUnformatted(tr("What this turns on:"));
     for (const std::string& line : tierTurnsOn(tc.hwTier, tc.budgets)) {
         bullet(line);

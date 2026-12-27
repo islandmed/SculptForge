@@ -10146,7 +10146,6 @@ constexpr Entry kGerman[] = {
     {"Clay, metal, skin", "Ton, Metall, Haut"},
     {"Fingers, text size, language", "Finger, Textgröße, Sprache"},
     {"Guide, quick tour, report a problem", "Anleitung, Kurztour, Problem melden"},
-    {"Scripts, bridges, AI, splats", "Skripte, Brücken, KI, Splats"},
     {"Move, rotate, falloff, history, my layout", "Bewegen, drehen, Abfall, Verlauf, mein Layout"},
     // The phone's File sheet (PhoneMenu.cpp).
     {"All saved", "Gesichert"},
@@ -10156,8 +10155,21 @@ constexpr Entry kGerman[] = {
     {"Under another name", "Unter einem anderen Namen"},
     {"OBJ, STL, glTF, USD, FBX", "OBJ, STL, glTF, USD, FBX"},
     {"Bring a model into this project", "Ein Modell in dieses Projekt holen"},
-    {"Snapshot, packs, bridges", "Schnappschuss, Pakete, Brücken"},
     {"No recent files yet", "Noch keine zuletzt geöffneten Dateien"},
+    // The phone's Settings page (PhoneMenu.cpp).
+    {"Snapshot and packs", "Schnappschuss und Pakete"},
+    {"Scripts, AI, splats", "Skripte, KI, Splats"},
+    {"Fingers and pen", "Finger und Stift"},
+    {"Touch, pen and gestures", "Touch, Stift und Gesten"},
+    {"Left-handed", "Linkshändig"},
+    {"Buttons move to the left side", "Knöpfe wandern nach links"},
+    {"Size of text and buttons", "Größe von Text und Knöpfen"},
+    {"Saving", "Speichern und Sichern"},
+    {"Speed and memory", "Tempo und Speicher"},
+    {"More settings", "Weitere Einstellungen"},
+    {"Navigation, updates, everything else", "Navigation, Updates, alles andere"},
+    {"Compact", "Kompakt"},
+    {"Normal", "Normal"},
 };
 
 } // namespace

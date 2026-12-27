@@ -10021,7 +10021,6 @@ constexpr Entry kRussian[] = {
     {"Clay, metal, skin", "Глина, металл, кожа"},
     {"Fingers, text size, language", "Пальцы, размер текста, язык"},
     {"Guide, quick tour, report a problem", "Руководство, обзор, сообщить о проблеме"},
-    {"Scripts, bridges, AI, splats", "Скрипты, мосты, ИИ, сплаты"},
     {"Move, rotate, falloff, history, my layout", "Переместить, повернуть, спад, история, мой макет"},
     // The phone's File sheet (PhoneMenu.cpp).
     {"All saved", "Всё сохранено"},
@@ -10031,8 +10030,21 @@ constexpr Entry kRussian[] = {
     {"Under another name", "Под другим именем"},
     {"OBJ, STL, glTF, USD, FBX", "OBJ, STL, glTF, USD, FBX"},
     {"Bring a model into this project", "Добавить модель в этот проект"},
-    {"Snapshot, packs, bridges", "Снимок, пакеты, мосты"},
     {"No recent files yet", "Недавних файлов пока нет"},
+    // The phone's Settings page (PhoneMenu.cpp).
+    {"Snapshot and packs", "Снимок и пакеты"},
+    {"Scripts, AI, splats", "Скрипты, ИИ, сплаты"},
+    {"Fingers and pen", "Пальцы и перо"},
+    {"Touch, pen and gestures", "Касания, перо и жесты"},
+    {"Left-handed", "Для левшей"},
+    {"Buttons move to the left side", "Кнопки переходят налево"},
+    {"Size of text and buttons", "Размер текста и кнопок"},
+    {"Saving", "Сохранение"},
+    {"Speed and memory", "Скорость и память"},
+    {"More settings", "Другие настройки"},
+    {"Navigation, updates, everything else", "Навигация, обновления и всё остальное"},
+    {"Compact", "Компактный"},
+    {"Normal", "Обычный"},
 };
 
 } // namespace

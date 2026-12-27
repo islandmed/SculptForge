@@ -8838,7 +8838,6 @@ constexpr Entry kTraditionalChinese[] = {
     {"Clay, metal, skin", "黏土、金屬、皮膚"},
     {"Fingers, text size, language", "手指、文字大小、語言"},
     {"Guide, quick tour, report a problem", "指南、快速導覽、回報問題"},
-    {"Scripts, bridges, AI, splats", "指令稿、橋接、AI、潑濺"},
     {"Move, rotate, falloff, history, my layout", "移動、旋轉、衰減、歷程、我的版面"},
     // The phone's File sheet (PhoneMenu.cpp).
     {"All saved", "已全部儲存"},
@@ -8848,8 +8847,21 @@ constexpr Entry kTraditionalChinese[] = {
     {"Under another name", "使用其他名稱"},
     {"OBJ, STL, glTF, USD, FBX", "OBJ, STL, glTF, USD, FBX"},
     {"Bring a model into this project", "將模型匯入此專案"},
-    {"Snapshot, packs, bridges", "快照、套件、橋接"},
     {"No recent files yet", "尚無最近的檔案"},
+    // The phone's Settings page (PhoneMenu.cpp).
+    {"Snapshot and packs", "快照和套件"},
+    {"Scripts, AI, splats", "指令稿、AI、潑濺"},
+    {"Fingers and pen", "手指與筆"},
+    {"Touch, pen and gestures", "觸控、筆和手勢"},
+    {"Left-handed", "左手模式"},
+    {"Buttons move to the left side", "按鈕移到左側"},
+    {"Size of text and buttons", "文字和按鈕大小"},
+    {"Saving", "儲存"},
+    {"Speed and memory", "速度與記憶體"},
+    {"More settings", "更多設定"},
+    {"Navigation, updates, everything else", "導覽、更新及其他"},
+    {"Compact", "緊湊"},
+    {"Normal", "標準"},
 };
 
 } // namespace
