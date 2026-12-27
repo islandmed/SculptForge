@@ -32,10 +32,6 @@ double msSince(Uint64 t0) { return double(SDL_GetTicksNS() - t0) * 1e-6; }
 // mesh's (SF_PICTURE_CLAY=1: tests).
 constexpr bool kClayOnPicture = false;
 
-// The highest Intensity whose strokes stand as high as the brush on the mesh, ten in one place over leaning folds
-// (screen_sculpt_strokes_in_a_row_go_as_far_as_the_brush_on_the_mesh). Stronger ones are the mesh's own.
-constexpr float kStrongest = 0.5f;
-
 // Points from which strokes are worked out on the picture.
 size_t heavyFrom() {
     static const size_t least = [] { // (SF_SCREEN_FIRST_VERTICES: tests with a smaller mesh)
@@ -85,7 +81,6 @@ const char* App::screenFirstRefusal() {
     if (software || renderer_.pictureFailed()) return "this graphics card";
     if (!strokeSculpt_ || strokePaint_ || strokeMask_ || strokeFaceGroup_) return "painting and masking";
     if (strokeRecipe() || !(strokeBrush_ == BrushType::Standard || (clay && strokeBrush_ == BrushType::Clay))) return "this brush";
-    if (std::round(strokeStrength() * 100.0f) > std::round(kStrongest * 100.0f)) return "strong stroke"; // (as the slider shows it; at full pressure: a pen only lowers it)
     if (strokeType_ != StrokeType::Dots && strokeType_ != StrokeType::LazyMouse) return "this stroke type";
     if (!doc_.brushAlpha.empty() || (alphaPool_ && !alphaPool_->empty()) || rollStroke_ || doc_.stencil.active()) return "an alpha or a stencil";
     if (!accumulate_ || autoMask_.any() || uiPrefs_.connectedOnly || uiPrefs_.viewFalloff || uiPrefs_.contactFacing || uiPrefs_.visibleOnly) return "a brush option";
@@ -214,7 +209,7 @@ bool App::screenFirstDab(float x, float y, float pressure) {
     d.x = (x - c.x) * scale;
     d.y = (c.h - (y - c.y)) * scale;
     d.radius = st.radiusPx * scale * (st.pressureSize ? std::max(pressure, 0.05f) : 1.0f);
-    d.strength = std::min(st.strength, kStrongest) * (st.pressureStrength ? pressure : 1.0f); // (turned up in mid-stroke: up to the limit)
+    d.strength = st.strength * (st.pressureStrength ? pressure : 1.0f);
     d.focal = st.focal;
     d.brush = st.brush;
     d.invert = st.invert;
