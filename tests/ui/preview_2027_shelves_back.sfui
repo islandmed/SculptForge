@@ -11,6 +11,7 @@ expect_value preview2027 == 1
 expect_value shelves_visible == 0
 expect_value focus_mode == 0
 expect_value shelves_tab_drawn == 1
+expect_value p27_clear == 1                     # (in the bottom corner: it used to cover the view axes)
 shot 01_loaded_all_hidden
 # the labelled tab: one click and the shelves are back, and so is the folded Tool panel
 click "##shelves2027.show"
@@ -36,6 +37,7 @@ wait_idle 20
 expect_value right_tray_open == 0
 expect_value shelves_tab_drawn == 1
 expect "##shelves2027.tool"
+expect_value p27_clear == 1
 shot 02b_tool_tab
 click "##shelves2027.tool"
 wait_idle 20
@@ -80,6 +82,23 @@ expect_value shelves_tab_drawn == 1
 click "##shelves2027.show"
 wait_idle 20
 expect_value shelves_hidden == 0
+# the right shelf hidden with the view axes and the figure on: the tab covers neither
+run ui_2027 calm=true
+wait_idle 20
+action view.corner_top_right
+action view.figure_head
+action ui.shelf.right
+wait_idle 20
+expect_value corner_position == 1
+expect_value shelves_tab_drawn == 1
+expect_value p27_clear == 1
+shot 04_calm_right_hidden
+click "##shelves2027.show"
+wait_idle 20
+expect_value shelves_hidden == 0
+action view.corner_top_left
+run ui_2027 calm=false
+wait_idle 20
 # the calm layout and More space: the same tab where the shelves went, More space keeps its own pill
 run ui_2027 calm=true
 wait_idle 20

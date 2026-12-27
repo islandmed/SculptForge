@@ -1563,7 +1563,8 @@ double Demo::query(const std::string& name, bool& known) const {
         CanvasRect fig = app_.viewFigureOn() && !app_.cleanView_ ? app_.viewFigureRect() : CanvasRect{};
         if (fig.w > 0) fig = {fig.x + 1.0f, fig.y + 1.0f, fig.w - 2.0f, fig.h - 2.0f}; // (it sits flush under the axes' label: rounding is no overlap)
         // The first failing pair as a number (p27_clear_why, 0 = clear): 1 figure/shelf, 2 figure/dock, 3 figure/axes, 4 figure outside, 5 bar or hint, 6 side shelf, 7 shelf/dock, 8 flyout/dock,
-        // 9 flyout/shelf, 10 axes/shelf, 11 axes/dock, 12 axes/flyout, 13 something outside the view.
+        // 9 flyout/shelf, 10 axes/shelf, 11 axes/dock, 12 axes/flyout, 13 something outside the view,
+        // 17 the Show panels tab over the axes, the figure or the dock, or outside the view.
         const auto why = [&]() -> int {
             if (touches(fig, s)) return 1;
             if (touches(fig, d)) return 2;
@@ -1585,6 +1586,8 @@ double Demo::query(const std::string& name, bool& known) const {
             if (touches(a, d)) return 11;
             if (touches(a, f)) return 12;
             if (!(inside(s) && inside(d) && inside(f))) return 13;
+            const CanvasRect& tab = app_.p27_.shelvesTabRect;
+            if (touches(tab, a) || touches(tab, fig) || touches(tab, d) || !inside(tab)) return 17;
             if (app_.phone2027()) { // a phone: the thumb cluster, the pill, Tools and Back to my layout, clear of each other and the gizmo
                 const CanvasRect& r = app_.p27_.rail;
                 const CanvasRect& back = app_.p27_.back;

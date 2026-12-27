@@ -3012,6 +3012,7 @@ private:
         double curveLastUp = -1e9;        // when the last press on the Falloff curve let go, and where (a double-click is two presses close in time and place)
         ImVec2 curveLastUpPos{0.0f, 0.0f}, curveDownPos{0.0f, 0.0f};
         bool curveResetHeld = false;      // a double-click reset the falloff curve: the press that is still down does not drag it back
+        CanvasRect shelvesTabRect;        // the Show panels / Tool tab a hidden shelf leaves (empty when none)
         float shelfTop = 0.0f;            // where the open shelf starts (under the view-axis widget when that is on its side)
         bool glassDrawn = false;          // a glass panel was drawn since the last capture (the blur behind it is only made then)
         float shelfT = 1.0f, dockT = 1.0f; // how open each panel is, 0 = its pill, 1 = open: eased toward the target over ~180 ms (a fold is a short glide, not a pop)
