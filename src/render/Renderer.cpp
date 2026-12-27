@@ -540,9 +540,10 @@ vec3 octNormal(vec2 v) {
     return normalize(n);
 }
 )" // (split here: check_literals.py)
-R"(// A cluster whose shading waits (MicroRenderer::deferShading, a big undo): the normal and the curvature are worked out here from the
+R"(#ifdef LIVE
+// A cluster whose shading waits (MicroRenderer::deferShading, a big undo), in its own program: the normal and the curvature are worked out here from the
 // base and the heights as they are now, as MicroShader does, so nothing shows when the stored shading takes over.
-uniform int uLive, uChunkSlot;
+uniform int uChunkSlot;
 uniform float uStep;
 uniform isamplerBuffer uDisp;
 #ifdef WIDE
@@ -726,6 +727,7 @@ vec4 liveFocus() {
     return liveShade(c + ivec2(1, 0), c + ivec2(1, 1), c + ivec2(0, 1), clamp(vec3(1.0 - f.y, f.x + f.y - 1.0, 1.0 - f.x), 0.0, 1.0));
 }
 #endif
+#endif
 void microFetch() {
 #ifdef FOCUS
     // (a tile without its full shading interpolates the coarse grid's, gn segments)
@@ -763,21 +765,21 @@ void microFetch() {
     vec3 c3 = (vec3(s0.z, s1.z, s2.z) * 255.0 - 128.0) / 127.0;
     float c = dot(c3, w);
     c *= abs(c);
+#ifdef LIVE
 #ifdef FOCUS
     // (a tile whose own full shading is current keeps it; its neighbours wait)
-    if (uLive == 1 && (vPage < 0 || vStale == 1)) {
+    if (vPage < 0 || vStale == 1) {
         vec4 live = liveFocus();
         n = live.xyz, c = live.w * abs(live.w);
     }
 #else
-    if (uLive == 1) {
-        gLN = uN;
-        vec4 live = liveShade(g0, g1, g2, w);
-        n = live.xyz, c = live.w * abs(live.w);
+    gLN = uN;
+    vec4 live = liveShade(g0, g1, g2, w);
+    n = live.xyz, c = live.w * abs(live.w);
 #ifdef TILES
-        if (vTilePage >= 0) n = normalize(n) - tileGradient();
+    if (vTilePage >= 0) n = normalize(n) - tileGradient();
 #endif
-    }
+#endif
 #endif
     gNC = vec4(mat3(uView) * normalize(uNormalFix * normalize(n)), c);
     gMask = dot(vec3(s0.w, s1.w, s2.w), w);
@@ -5315,6 +5317,7 @@ void Renderer::drawReferences(bool behind, const glm::mat4& view, const glm::mat
 
 void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, const RenderSettings& settings,
                     const Viewport& viewport) {
+    if (!thumbnailPass_) liveProgramWanted_ = liveProgramMade_ = false; // (drawMicro)
     if (!settings.motionProxy) lodBudget_ = triangleBudget(settings); // (sync builds coarse levels of meshes over it)
     // SF_FRAME_LOG=ms (App.cpp): a draw slower than that says where its time went (lit spheres, environment, Parts).
     static const double drawLogMs = std::getenv("SF_FRAME_LOG") ? std::atof(std::getenv("SF_FRAME_LOG")) : -1.0;
@@ -6147,38 +6150,55 @@ void Renderer::updateCoarse(MeshSlot& s, const Mesh& mesh) {
 }
 
 void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings) {
-    const MeshProgram* p = meshProgram(kMicro | (flat ? kFlat : 0) | (settings.pbr() && envTexture_ ? kPbr : 0) |
-                                       (s.micro && s.micro->focus() ? kFocus : 0) | (s.micro && s.micro->tilePagesOn() ? kTiles : 0) | (s.micro && s.micro->wide() ? kWide : 0) |
-                                       (glassPass_ == 1 ? kGlass : 0) | (factsPass_ ? kFacts : 0));
+    const int features = kMicro | (flat ? kFlat : 0) | (settings.pbr() && envTexture_ ? kPbr : 0) |
+                         (s.micro && s.micro->focus() ? kFocus : 0) | (s.micro && s.micro->tilePagesOn() ? kTiles : 0) | (s.micro && s.micro->wide() ? kWide : 0) |
+                         (glassPass_ == 1 ? kGlass : 0) | (factsPass_ ? kFacts : 0);
+    const MeshProgram* p = meshProgram(features);
     if (!p) return;
+    // Clusters whose shading waits draw with a program of their own. It is made ready at rest, by a draw that shows nothing (some drivers finish a program
+    // at its first draw): the first big undo must not wait for it. That frame is a long one (260 ms on Mesa with an M1 Pro): never while the view moves
+    // or a stroke runs, one program a frame, and the app draws on until it had it (liveProgramWantsFrame).
+    const bool lives = s.micro->liveClusters() > 0;
+    MeshProgram& own = programs_[meshProgramKey(features | kLive)];
+    const bool wanted = !lives && !own.warm && !own.failed && !factsPass_ && !thumbnailPass_ && !settings.fullDetail;
+    const bool warms = wanted && !liveProgramMade_ && !settings.motionProxy && !settings.stroking && settings.stillSeconds >= 0.15;
+    const auto warmStart = std::chrono::steady_clock::now();
+    const MeshProgram* live = lives || warms ? meshProgram(features | kLive) : nullptr;
+    if (live == p) live = nullptr; // (the driver won't have it: the stored shading, late)
     const int material = litsphereOf(litsphere, settings); // this Part's Lit Sphere (its own or the view's)
     gl::ActiveTexture(kTexture2);
     gl::BindTexture(GL_TEXTURE_2D, litsphereTexture(material));
     gl::ActiveTexture(GL_TEXTURE0);
-    gl::UseProgram(p->id);
-    setPbrUniforms(*p, settings, false, s);
-    if (glassPass_ == 1) setGlassUniforms(*p, s); // (a glass Part with levels: core/PartGlass.h, drawGlassParts)
-    gl::UniformMatrix4fv(p->view, 1, GL_FALSE, glm::value_ptr(frameView_));
-    gl::UniformMatrix3fv(p->normalFix, 1, GL_FALSE, glm::value_ptr(frameNormalFix_));
-    gl::UniformMatrix4fv(p->proj, 1, GL_FALSE, glm::value_ptr(frameProj_));
-    gl::Uniform4fv(p->viewport, 1, glm::value_ptr(frameViewport_));
-    const bool orthographic = frameProj_[3][3] == 1.0f;
-    gl::Uniform2f(p->projScale, orthographic ? 1e20f : frameProj_[0][0], orthographic ? 1e20f : frameProj_[1][1]);
-    gl::Uniform3fv(p->baseColor, 1, glm::value_ptr(settings.baseColor));
-    gl::Uniform3fv(p->tintShift, 1, glm::value_ptr(materialTintShift(settings, s.hasColors)));
-    gl::Uniform1i(p->litsphere, litsphereTexture(material) ? 1 : 0);
-    gl::Uniform1i(p->unlit, settings.unlit ? 1 : 0);
-    const LitSphereCavity cavity = litsphereCavity(material);
-    gl::Uniform2f(p->litsphereCavity, cavity.crease, cavity.ridge);
-    gl::Uniform1i(p->paint, 0);
-    gl::Uniform1i(p->showMask, active && settings.showMask ? 1 : 0);
-    gl::Uniform1f(p->maskDarkness, std::clamp(settings.maskDarkness, 0.0f, 1.0f));
-    gl::Uniform4fv(p->maskColor, 1, glm::value_ptr(glm::vec4(settings.maskColor, settings.maskColorCustom ? 1.0f : 0.0f)));
-    gl::Uniform1i(p->groups, active && settings.showFaceGroups ? 1 : 0);
-    gl::Uniform1i(p->dim, !active && settings.dimInactive ? 1 : 0);
-    gl::Uniform1i(p->microWire, active && settings.wireframe ? 1 : 0); // (#128: the wireframe pass skips micro levels)
-    setLightUniforms(*p, settings);
-    gl::Uniform1i(p->twoSided, 1);
+    const auto uniforms = [&](const MeshProgram* p, const glm::mat4& proj) {
+        gl::UseProgram(p->id);
+        setPbrUniforms(*p, settings, false, s);
+        if (glassPass_ == 1) setGlassUniforms(*p, s); // (a glass Part with levels: core/PartGlass.h, drawGlassParts)
+        gl::UniformMatrix4fv(p->view, 1, GL_FALSE, glm::value_ptr(frameView_));
+        gl::UniformMatrix3fv(p->normalFix, 1, GL_FALSE, glm::value_ptr(frameNormalFix_));
+        gl::UniformMatrix4fv(p->proj, 1, GL_FALSE, glm::value_ptr(proj));
+        gl::Uniform4fv(p->viewport, 1, glm::value_ptr(frameViewport_));
+        const bool orthographic = frameProj_[3][3] == 1.0f;
+        gl::Uniform2f(p->projScale, orthographic ? 1e20f : frameProj_[0][0], orthographic ? 1e20f : frameProj_[1][1]);
+        gl::Uniform3fv(p->baseColor, 1, glm::value_ptr(settings.baseColor));
+        gl::Uniform3fv(p->tintShift, 1, glm::value_ptr(materialTintShift(settings, s.hasColors)));
+        gl::Uniform1i(p->litsphere, litsphereTexture(material) ? 1 : 0);
+        gl::Uniform1i(p->unlit, settings.unlit ? 1 : 0);
+        const LitSphereCavity cavity = litsphereCavity(material);
+        gl::Uniform2f(p->litsphereCavity, cavity.crease, cavity.ridge);
+        gl::Uniform1i(p->paint, 0);
+        gl::Uniform1i(p->showMask, active && settings.showMask ? 1 : 0);
+        gl::Uniform1f(p->maskDarkness, std::clamp(settings.maskDarkness, 0.0f, 1.0f));
+        gl::Uniform4fv(p->maskColor, 1, glm::value_ptr(glm::vec4(settings.maskColor, settings.maskColorCustom ? 1.0f : 0.0f)));
+        gl::Uniform1i(p->groups, active && settings.showFaceGroups ? 1 : 0);
+        gl::Uniform1i(p->dim, !active && settings.dimInactive ? 1 : 0);
+        gl::Uniform1i(p->microWire, active && settings.wireframe ? 1 : 0); // (#128: the wireframe pass skips micro levels)
+        setLightUniforms(*p, settings);
+        gl::Uniform1i(p->twoSided, 1);
+    };
+    glm::mat4 nowhere(0.0f); // every point behind the far plane
+    nowhere[3] = glm::vec4(0.0f, 0.0f, 2.0f, 1.0f);
+    if (live) uniforms(live, lives ? frameProj_ : nowhere);
+    uniforms(p, frameProj_);
     // Moving (Fast Navigation): a coarser target and half the budget, so orbiting stays smooth.
     const bool moving = settings.motionProxy;
     const size_t budget = triangleBudget(settings);
@@ -6191,7 +6211,11 @@ void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, int litspher
         gl::Enable(GL_CULL_FACE);
         gl::CullFace(xrayCull_);
     }
-    const_cast<MeshSlot&>(s).microDrawn = s.micro->draw(p->id, frameCull_, frameProj_, frameViewport_, budget, target);
+    const_cast<MeshSlot&>(s).microDrawn = s.micro->draw(p->id, live ? live->id : 0, frameCull_, frameProj_, frameViewport_, budget, target);
+    if (live && s.microDrawn) own.warm = true, liveProgramMade_ |= warms;
+    if (wanted && !own.warm && !own.failed && s.microDrawn) liveProgramWanted_ = true;
+    if (static const bool log = std::getenv("SF_FRAME_LOG") != nullptr; log && live && warms)
+        SDL_Log("program for shading that waits made ready in %.1f ms (features 0x%x)", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - warmStart).count(), unsigned(features));
     if (xrayCull_) gl::CullFace(GL_BACK);
     lastDrawn_ += s.microDrawn;
 }

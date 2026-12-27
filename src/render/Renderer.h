@@ -253,7 +253,7 @@ public:
     static int meshProgramKey(int features) {
         if (!(features & kMicro) && (features & (kTextured | kNormalMap))) features |= kTextured | kPrim;
         // (micro levels: no per-vertex paint, per-triangle data or predictive preview)
-        if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | kGlass | kFacts | ((features & kFocus) ? kFocus : kTiles);
+        if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | kGlass | kFacts | kLive | ((features & kFocus) ? kFocus : kTiles);
         if (features & kFacts) features &= (features & kTextured) ? ~kGlass : ~(kGlass | kPbr); // (no light in it: PBR only where textures say how rough)
         return features & (kVariants - 1);
     }
@@ -262,13 +262,14 @@ public:
         std::string d;
         if (features & kMicro)
             d += (features & kFocus) ? "#define MICRO\n#define FOCUS\n" : (features & kTiles) ? "#define MICRO\n#define TILES\n" : "#define MICRO\n";
-        // (a micro level's kWide, kFocus and kTiles reuse the ghost, paint and per-triangle bits: never GHOST, PAINT or PRIM there;
+        // (a micro level's kWide, kFocus, kTiles and kLive reuse the ghost, paint, per-triangle and normal map bits: never GHOST, PAINT, PRIM or NORMALMAP there;
         // PAINT under FOCUS made the fragment shader read a vPaint the micro vertex shader never writes, which Apple won't link)
         if ((features & kMicro) && (features & kWide)) d += "#define WIDE\n";
+        if ((features & kMicro) && (features & kLive)) d += "#define LIVE\n";
         if ((features & kPaint) && !(features & kMicro)) d += "#define PAINT\n";
         if ((features & kPrim) && !(features & kMicro)) d += "#define PRIM\n";
         if (features & kTextured) d += "#define TEXTURED\n";
-        if (features & kNormalMap) d += "#define NORMALMAP\n";
+        if ((features & kNormalMap) && !(features & kMicro)) d += "#define NORMALMAP\n";
         if (features & kFlat) d += "#define FLAT\n";
         if ((features & kGhost) && !(features & kMicro)) d += "#define GHOST\n";
         if (features & kPbr) d += "#define PBR\n";
@@ -280,6 +281,7 @@ public:
     // drops the fanciest bit left, in the order ghost, PBR, normal map, texture, per-triangle data, flat. Returns
     // `features` unchanged when nothing more can go (then the mesh isn't drawn, and the log says why).
     static int simplerMeshFeatures(int features) {
+        if ((features & kMicro) && (features & kLive)) return features & ~kLive; // (the shading that waits shows late, the look stays)
         for (int bit : {kGlass, kGhost, kPbr, kNormalMap, kTextured, kPrim, kFlat})
             if ((features & bit) && !(bit == kGhost && (features & kMicro))) return features & ~bit; // (a micro level's kWide stays)
         return features;
@@ -552,6 +554,13 @@ public:
         for (int f = 0; f < kVariants; ++f) n += programs_[f].id && (f & (kGhost | kFlat)) ? 1 : 0;
         return n;
     }
+    // (tests) Programs for clusters whose shading waits that have drawn: made ready before a big undo wants one (drawMicro).
+    int liveProgramsReady() const {
+        int n = 0;
+        for (int f = 0; f < kVariants; ++f) n += (f & kMicro) && (f & kLive) && programs_[f].warm ? 1 : 0;
+        return n;
+    }
+    bool liveProgramWantsFrame() const { return liveProgramWanted_; } // one is still to be made, once the view rests
     // At rest (still 150 ms, no stroke) an over-budget mesh draws in full detail when one full frame fits the still-frame
     // budget (100 ms, from the measured GPU time per triangle); else it stays coarse (coarsePreviewOnly: the info line
     // says so). coarseStillWanted: the last frame drew coarse and full detail follows once the view has been still long
@@ -964,6 +973,7 @@ private:
     // Mesh shader variants by feature bits (kPaint, kPrim, kTextured, kNormalMap, kFlat, kPbr), compiled on first use.
     struct MeshProgram {
         GLuint id = 0;
+        bool warm = false;   // (kLive) it has drawn: the driver is done with it
         bool failed = false; // the driver rejected this variant (logged once): draws use a simpler one
         GLint normalFix = -1;
         GLint uvWidth = -1;
@@ -987,7 +997,11 @@ private:
     static constexpr int kFocus = kPaint; // with kMicro: a streamed level (render/MicroFocus.h; micro programs never paint)
     static constexpr int kWide = kGhost;  // with kMicro: the per-slot tables are 2D textures (past the GPU's buffer-texture limit: TexelStore.h)
     static constexpr int kTiles = kPrim;  // with kMicro: Adaptive Detail tile pages (render/MicroTilePages.h; only while a Part has some)
+    // With kMicro: the clusters whose shading waits (MicroRenderer::deferShading). Its own program: on an M1 Pro that part, asked for by nothing, made every
+    // pixel of every micro level cost 1.7 times as much.
+    static constexpr int kLive = kNormalMap;
     MeshProgram programs_[kVariants];
+    bool liveProgramWanted_ = false, liveProgramMade_ = false; // in the last frame (drawMicro)
     void drawMicro(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings);
     std::string programError_;
     const MeshProgram* meshProgram(int features);

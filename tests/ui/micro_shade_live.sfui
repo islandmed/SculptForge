@@ -13,6 +13,16 @@ camera 0 0
 key f
 wait_idle 30
 
+# What waits has a shader program of its own, and making it takes a long frame: not while the view moves, but once it rests, so that no undo waits for it.
+# (A test draws the view only where a step asks for it, drawn_triangles; the app draws on until the program is there.)
+camera 20 0
+expect_value drawn_triangles > 0
+expect_value micro_live_programs == 0
+camera 0 0
+wait 0.6
+expect_value drawn_triangles > 0
+expect_value micro_live_programs == 1
+
 # A stroke that moves the base (a wide brush on a dense base), one of heights, and both undone while the first still waits.
 click "Standard##brush.standard"
 brush_size 160
@@ -23,8 +33,10 @@ stroke 0.30 0.60 0.60 0.40 0.8
 wait_value micro_pending_shading == 0 30
 shot before
 env SF_SHADE_BUDGET_POINTS 40000
+expect_value micro_live_clusters == 0
 key ctrl+z
 expect_value micro_live_clusters > 0
+expect_value micro_live_programs == 1
 shot live-1
 expect_value view_stale < 0.12
 key ctrl+shift+z
