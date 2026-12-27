@@ -154,6 +154,12 @@ template <class Of> glm::vec3 weightLeans(const Mesh& mesh, const Of& weight, ui
     return t1 * ((ga * bb - gb * ab) / det) + t2 * ((gb * aa - ga * ab) / det);
 }
 
+// A point of no triangle: no brush reaches it on the mesh (its tree has the triangles' points only), and nobody sees it.
+bool loose(const Mesh& mesh, uint32_t v) {
+    const auto ring = mesh.neighbors(v);
+    return ring.begin() == ring.end();
+}
+
 // One of `one` points, by its number alone, so it leans no way.
 bool scattered(uint32_t v, size_t one) { return one <= 1 || (uint64_t(v) * 0x9E3779B97F4A7C15ull >> 32) % one == 0; }
 
@@ -225,10 +231,12 @@ std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch
     if (any([](const OnMesh& d) { return d.rule && d.rule->remembers; })) g.notes.assign(g.pos.size(), 0.0f);
     const std::span<const float> given = scratch->weights;
     g.know(*mesh, given.size() == mesh->vertexCount() ? Weight([given](uint32_t v) { return given[v]; }) : Weight(), any([](const OnMesh& d) { return d.rule && d.rule->edges; }));
+    PickSmoother steadier;
     // Dab after dab on the sample: the plane as the dabs before left it, then the dab.
     for (size_t i = 0; i < dabs.size(); ++i) {
         OnMesh& d = dabs[i];
-        const bool on = planeOn(g, d) > 0; // (nothing of the sample there: what the picture showed)
+        const glm::vec3 at = steady(steadier, meanPlace(g, d, true), d.kernel.r);
+        const bool on = planeOn(g, d, true, &at) > 0; // (nothing of the sample there: what the picture showed)
         if (i > 0)
             if (const glm::vec3 way = d.kernel.center - dabs[i - 1].kernel.center; glm::length(way) > 1e-12f) d.kernel.strokeDir = glm::normalize(way);
         if (on) {
@@ -268,7 +276,7 @@ uint32_t chosen(uint64_t i, uint32_t level, size_t n) {
 } // namespace
 
 void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const Weight& weight, bool edges, const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown) {
-    constexpr size_t kAim = 1500, kDense = size_t(1) << 20; // under the brush (up to twice as many); of the denser ones, at most
+    constexpr size_t kAim = 1500, kDense = size_t(1) << 20; // under the brush (up to twice as many and a margin); of the denser ones, at most
     ground_.reset(), planned_ = false;
     if (mesh.vertexCount() == 0 || mesh.normals.size() != mesh.vertexCount()) return;
     auto g = std::make_shared<Ground>();
@@ -310,7 +318,9 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
             ++within[size_t(far < 1.0f ? 0 : std::min(int(2.0f * std::log2(far)) + 1, kRings))];
         }
         uint32_t dense = level;
-        while (dense > 0 && (within[0] << (level - dense)) < kAim) --dense;
+        // (Counted from few: as many more as that may be off by, or grounded() says no to what was just taken.)
+        const float aim = std::max(2000.0f, float(kAim) * (1.0f + 3.0f / std::sqrt(float(std::max<size_t>(within[0], 1)))));
+        while (dense > 0 && float(within[0] << (level - dense)) < aim) --dense;
         int ring = 2; // (at least two radii)
         size_t in = within[0] + within[1] + within[2];
         while (ring + 1 < kRings && ((in + within[size_t(ring) + 1]) << (level - dense)) <= kDense) in += within[size_t(++ring)];
@@ -340,7 +350,22 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
             for (size_t i = from; i < to; ++i) put(i, list[i]);
         }, 1 << 14);
     }
+    std::vector<uint8_t> parted((g->who.size() + kPart - 1) / kPart, 0);
+    poolFor(g->who.size(), [&](size_t from, size_t to) {
+        for (size_t i = from; i < to && !parted[from / kPart]; ++i) parted[from / kPart] = loose(mesh, g->who[i]);
+    }, kPart);
+    if (std::any_of(parted.begin(), parted.end(), [](uint8_t p) { return p != 0; })) {
+        size_t kept = 0, dense = 0;
+        for (size_t i = 0; i < g->who.size(); ++i) {
+            if (!loose(mesh, g->who[i])) g->who[kept] = g->who[i], g->pos[kept] = g->pos[i], g->nrm[kept] = g->nrm[i], ++kept;
+            if (i + 1 == g->dense) dense = kept;
+        }
+        g->dense = dense;
+        size(kept);
+    }
     g->know(mesh, weight, edges);
+    g->masked = std::any_of(g->weights.begin(), g->weights.end(), [](float w) { return w >= 0.0f && w < 1.0f; });
+    g->seen = z_;
 }
 
 const std::vector<uint32_t>& ScreenSculpt::Ground::near(const glm::vec3& at, float radius, bool keep) {
@@ -361,7 +386,51 @@ const std::vector<uint32_t>& ScreenSculpt::Ground::near(const glm::vec3& at, flo
     return out;
 }
 
-size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep) {
+glm::vec3 ScreenSculpt::meanPlace(Ground& g, const OnMesh& d, bool keep) {
+    const PlaneKernel& k = d.kernel;
+    const float more = float(g.thin) / float(g.each);
+    const auto stands = [&](size_t i) { return i < g.dense ? 1.0f : more; };
+    const auto gone = [&](size_t i) { return !g.weights.empty() && g.weights[i] < 0.0f; };
+    glm::vec3 center = k.center;
+    const std::vector<uint32_t>& near = g.near(k.center, std::max(d.reach(), (1.0f + kOff) * k.r), keep);
+    // Where the pen touches: the surface as the dabs before left it, on the pen's line of sight, near where the picture shows it. (A picture that
+    // stands for several strokes moves away from the mesh little by little: there points go along the line of sight, here out of the surface.)
+    constexpr float kBeside = 0.1f, kSheet = 0.2f; // radii
+    float at = kOff * k.r;
+    bool any = false;
+    const auto beside = [&](const glm::vec3& x, float& along) { // 0: not there
+        const glm::vec3 o = x - k.center;
+        along = glm::dot(o, d.ray);
+        return 1.0f - (glm::dot(o, o) - along * along) / (kBeside * kBeside * k.r * k.r);
+    };
+    std::vector<uint32_t> under;
+    for (uint32_t i : near) {
+        float along;
+        if (!(beside(g.pos[i], along) > 0.0f) || std::abs(along) > 2.0f * kOff * k.r || gone(i)) continue;
+        under.push_back(i);
+        if (!any || std::abs(along) < std::abs(at)) at = along, any = true;
+    }
+    glm::vec3 middle(0.0f), normal(0.0f);
+    float all = 0.0f, out = 0.0f, tilted = 0.0f;
+    for (uint32_t i : under) {
+        float along;
+        const float w = beside(g.pos[i], along) * stands(i);
+        if (std::abs(along - at) < kSheet * k.r) {
+            middle += g.pos[i] * w, normal += g.nrm[i] * w, all += w;
+            if (const float to = glm::dot(g.nrm[i], d.ray); std::abs(to) >= 0.2f) out += w * glm::dot(g.pos[i] - k.center, g.nrm[i]) / to, tilted += w;
+        }
+    }
+    if (const float len = glm::length(normal); all > 0.0f && len > 0.0f)
+        if (const float across = glm::dot(normal / len, d.ray); std::abs(across) > 0.2f) {
+            // The points' mean lies inside a curve; where their own planes meet the line of sight, outside it by as much: halfway.
+            float to = glm::dot(middle / all - k.center, normal / len) / across;
+            if (tilted > 0.0f) to = 0.5f * (to + out / tilted);
+            center += d.ray * std::clamp(to, -kOff * k.r, kOff * k.r);
+        }
+    return center;
+}
+
+size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* touched) {
     struct Sums {
         glm::dvec3 normal{0.0}, center{0.0};
         double weight = 0.0;
@@ -372,37 +441,8 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep) {
     const float more = float(g.thin) / float(g.each);
     const auto stands = [&](size_t i) { return i < g.dense ? 1.0f : more; };
     const auto gone = [&](size_t i) { return !g.weights.empty() && g.weights[i] < 0.0f; };
-    glm::vec3 center = k.center;
-    const std::vector<uint32_t>& near = g.near(k.center, std::max(d.reach(), (1.0f + kOff) * k.r), keep);
-    {
-        // Where the pen touches: the surface as the dabs before left it, on the pen's line of sight, near where the picture shows it. (A picture that
-        // stands for several strokes moves away from the mesh little by little: there points go along the line of sight, here out of the surface.)
-        constexpr float kBeside = 0.1f, kSheet = 0.2f; // radii
-        float at = kOff * k.r;
-        bool any = false;
-        const auto beside = [&](const glm::vec3& x, float& along) { // 0: not there
-            const glm::vec3 o = x - k.center;
-            along = glm::dot(o, k.viewDir);
-            return 1.0f - (glm::dot(o, o) - along * along) / (kBeside * kBeside * k.r * k.r);
-        };
-        std::vector<uint32_t> under;
-        for (uint32_t i : near) {
-            float along;
-            if (!(beside(g.pos[i], along) > 0.0f) || std::abs(along) > 2.0f * kOff * k.r || gone(i)) continue;
-            under.push_back(i);
-            if (!any || std::abs(along) < std::abs(at)) at = along, any = true;
-        }
-        glm::vec3 middle(0.0f), normal(0.0f);
-        float all = 0.0f;
-        for (uint32_t i : under) {
-            float along;
-            const float w = beside(g.pos[i], along) * stands(i);
-            if (std::abs(along - at) < kSheet * k.r) middle += g.pos[i] * w, normal += g.nrm[i] * w, all += w;
-        }
-        if (const float len = glm::length(normal); all > 0.0f && len > 0.0f)
-            if (const float across = glm::dot(normal / len, k.viewDir); std::abs(across) > 0.2f)
-                center += k.viewDir * std::clamp(glm::dot(middle / all - k.center, normal / len) / across, -kOff * k.r, kOff * k.r);
-    }
+    const glm::vec3 center = touched ? *touched : meanPlace(g, d, keep);
+    const std::vector<uint32_t>& near = g.near(center, std::max(d.reach(), (1.0f + kOff) * k.r), keep);
     std::vector<Sums> parts((near.size() + kBlock - 1) / kBlock);
     poolFor(near.size(), [&](size_t b, size_t e) {
         Sums s;
@@ -471,7 +511,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
         poolFor(positions.size(), [&](size_t from, size_t to) {
             size_t cell = 0;
             for (size_t i = from; i < to; ++i)
-                if (wide.start(positions[i], cell) && !(weights.size() && weights[i] < 0.0f)) parts[from / kPart].push_back(uint32_t(i));
+                if (wide.start(positions[i], cell) && !(weights.size() && weights[i] < 0.0f) && !loose(mesh, uint32_t(i))) parts[from / kPart].push_back(uint32_t(i));
         }, kPart);
         size_t total = 0;
         for (const auto& p : parts) total += p.size();
