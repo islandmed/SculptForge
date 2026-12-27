@@ -58,7 +58,7 @@ TEST(grab_field_draws_the_laid_mesh_with_every_option) {
     mask.channel[AutoMask::ViewAngle].on = true;
     const std::vector<Case> cases = {
         {"plain", [](DabParams&, Symmetry&, Mesh&) {}},
-        {"Focal Shift", [](DabParams& p, Symmetry&, Mesh&) { p.focal = 0.5f; }},
+        {"Falloff", [](DabParams& p, Symmetry&, Mesh&) { p.focal = 0.5f; }},
         {"mirror on the line", [](DabParams& p, Symmetry& s, Mesh& m) {
              s.x = true;
              p.center = m.positions[0];
@@ -119,7 +119,7 @@ TEST(grab_field_draws_the_laid_mesh_with_every_option) {
             // (each option must bite here, or its row says nothing)
             if (std::string(c.name) == "plain") plain = f.words.size();
             else if (p.connectedOnly || p.visibleOnly) CHECK(*std::max_element(f.verts.begin(), f.verts.end()) < before.size() / 2);
-            else if (std::string(c.name) != "Focal Shift") CHECK(f.words.size() != plain);
+            else if (std::string(c.name) != "Falloff") CHECK(f.words.size() != plain);
             float worst = 0.0f;
             std::vector<float> off, stale;
             size_t left = 0;
