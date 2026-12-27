@@ -533,7 +533,7 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
     BVH first;
     first.build(start);
     constexpr int kDabs = 600;
-    for (const float radius : {0.12f, 0.02f}) {
+    for (const float radius : {0.12f, 0.02f, 0.25f}) {
         const float fov = radius > 0.05f ? 0.5f : 0.1f; // (the small brush from nearer: some 30 pixels either way)
         ScreenSculpt::View v;
         const glm::vec3 eye = glm::normalize(n * 3.0f + side * 0.8f) * 3.0f;
@@ -556,15 +556,24 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
             std::vector<uint8_t> there;
         };
         const auto step = [radius](const Played& p, size_t i) { return p.there[i] && p.there[i - 1] ? glm::distance(p.at[i], p.at[i - 1]) / radius : 0.0f; };
-        for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease})
+        // (Full strength with Standard alone: a box held by an estimate went wrong there first, from about the 280th dab, and with the largest brush by most.)
+        struct Way {
+            BrushType brush;
+            float strength;
+        };
+        const std::vector<Way> ways = radius > 0.2f ? std::vector<Way>{{BrushType::Standard, 1.0f}}
+                                                    : std::vector<Way>{{BrushType::Standard, 0.5f}, {BrushType::Clay, 0.5f}, {BrushType::Crease, 0.5f}, {BrushType::Standard, 1.0f}};
+        for (const Way& w : ways)
             for (const bool invert : {false, true}) {
+                const BrushType brush = w.brush;
+                const float strength = w.strength;
                 std::vector<ScreenSculpt::Dab> dabs(kDabs);
                 for (int i = 0; i < kDabs; ++i) {
                     const float gone = std::fmod(0.15f * float(i), 4.0f), t = (gone < 2.0f ? gone : 4.0f - gone) - 1.0f; // (one radius to each side)
                     const glm::vec4 c = see * glm::vec4(up * (t * radius), 1.0f);
                     ScreenSculpt::Dab& d = dabs[size_t(i)];
                     d.x = (c.x / c.w * 0.5f + 0.5f) * kSize, d.y = (c.y / c.w * 0.5f + 0.5f) * kSize;
-                    d.radius = px, d.strength = 0.5f, d.invert = invert, d.brush = brush;
+                    d.radius = px, d.strength = strength, d.invert = invert, d.brush = brush;
                 }
                 const auto todays = [&](const glm::vec2& aside) { // the brush on the mesh, the pen this far aside, in pixels
                     Played out{start, std::vector<glm::vec3>(kDabs), std::vector<uint8_t>(kDabs)};
@@ -665,9 +674,9 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
                     const Shape b = shapeOf(a.mesh);
                     may.most = std::max(may.most, b.most), may.nearly = std::max(may.nearly, b.nearly), may.turned = std::max(may.turned, b.turned);
                 }
-                std::printf("  to and fro, %s %s, radius %.2f (%.0f px): today's own parts at dab %zu; until then %.4f r off, over .05 r first at dab %zu, %.3f r at most in all, %zu missed; longest step %.3f r "
+                std::printf("  to and fro, %s %s at %.0f, radius %.2f (%.0f px): today's own parts at dab %zu; until then %.4f r off, over .05 r first at dab %zu, %.3f r at most in all, %zu missed; longest step %.3f r "
                             "(today's %.3f), %zu over .5 r of its own (today's have %zu)\n",
-                            brushName(brush), invert ? "carved" : "raised", double(radius), double(px), parted, double(most), off, double(farthest), missed, double(longest), double(theirLongest), jumps, theirJumps);
+                            brushName(brush), invert ? "carved" : "raised", double(strength) * 100.0, double(radius), double(px), parted, double(most), off, double(farthest), missed, double(longest), double(theirLongest), jumps, theirJumps);
                 std::printf("    shape: %.3f r high (today's %.3f); 99 of 100 points %.4f of that off (half a pixel aside %.4f), the farthest %.4f (%.4f); turned %zu (%zu) of %zu\n", double(mine / radius),
                             double(high / radius), double(is.nearly), double(may.nearly), double(is.most), double(may.most), is.turned, may.turned, is.touched);
                 std::fflush(stdout);
