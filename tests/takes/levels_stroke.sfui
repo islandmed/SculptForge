@@ -1,0 +1,242 @@
+# A level step (and a save) pressed while a stroke on the picture is still being laid, and a second stroke right behind it, leave
+# every level byte for byte as the same steps waited for do, undone and redone twice. A benchmark take (check_levels_take.py):
+# the UI test runner's loop never paints on the picture. drag_frames gives the same pointer samples every time.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+run subdiv_divide
+run subdiv_divide
+wait_value subdiv_level == 3 30
+run save_project path=waited.sfproj
+run save_project path=held.sfproj
+run save_project path=swaited.sfproj
+run save_project path=sheld.sfproj
+
+# waited
+run open path=waited.sfproj
+camera 0 0
+key f
+wait_idle 30
+brush_size 14
+drag_frames 0.44 0.44 0.56 0.50 8 waited-first
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_value picture_strokes_before == 0 1
+key shift+d
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+drag_frames 0.44 0.56 0.56 0.52 8 waited-second
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_value picture_strokes_before == 0 1
+wait_value subdiv_level == 2 5
+key d
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_value subdiv_level == 3 5
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+key ctrl+shift+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+key ctrl+shift+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+run subdiv_level level=1
+wait_idle 30
+run export_ply path=waited-end1.ply
+wait_idle 30
+run subdiv_level level=2
+wait_idle 30
+run export_ply path=waited-end2.ply
+wait_idle 30
+run subdiv_level level=3
+wait_idle 30
+run export_ply path=waited-end3.ply
+wait_idle 30
+
+# held
+run open path=held.sfproj
+camera 0 0
+key f
+wait_idle 30
+brush_size 14
+drag_frames 0.44 0.44 0.56 0.50 8 held-first
+wait_value picture_strokes_waiting == 1 1
+key shift+d
+wait_value subdiv_level == 3 1
+wait_value subdiv_level == 2 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+drag_frames 0.44 0.56 0.56 0.52 8 held-second
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_value picture_strokes_before == 0 1
+wait_value subdiv_level == 2 5
+key d
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_value subdiv_level == 3 5
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+key ctrl+shift+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+key ctrl+shift+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+run subdiv_level level=1
+wait_idle 30
+run export_ply path=held-end1.ply
+wait_idle 30
+run subdiv_level level=2
+wait_idle 30
+run export_ply path=held-end2.ply
+wait_idle 30
+run subdiv_level level=3
+wait_idle 30
+run export_ply path=held-end3.ply
+wait_idle 30
+
+# swaited
+run open path=swaited.sfproj
+camera 0 0
+key f
+wait_idle 30
+brush_size 14
+drag_frames 0.44 0.44 0.56 0.50 8 swaited-first
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_value picture_strokes_before == 0 1
+key ctrl+s
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+drag_frames 0.44 0.56 0.56 0.52 8 swaited-second
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_value picture_strokes_before == 0 1
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+key ctrl+shift+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+key ctrl+shift+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+run subdiv_level level=1
+wait_idle 30
+run export_ply path=swaited-end1.ply
+wait_idle 30
+run subdiv_level level=2
+wait_idle 30
+run export_ply path=swaited-end2.ply
+wait_idle 30
+run subdiv_level level=3
+wait_idle 30
+run export_ply path=swaited-end3.ply
+wait_idle 30
+run open path=swaited.sfproj
+wait_idle 30
+run subdiv_level level=1
+wait_idle 30
+run export_ply path=swaited-saved1.ply
+wait_idle 30
+run subdiv_level level=2
+wait_idle 30
+run export_ply path=swaited-saved2.ply
+wait_idle 30
+run subdiv_level level=3
+wait_idle 30
+run export_ply path=swaited-saved3.ply
+wait_idle 30
+
+# sheld
+run open path=sheld.sfproj
+camera 0 0
+key f
+wait_idle 30
+brush_size 14
+drag_frames 0.44 0.44 0.56 0.50 8 sheld-first
+wait_value picture_strokes_waiting == 1 1
+key ctrl+s
+wait_value stroke_draining == 0 60
+wait_idle 30
+drag_frames 0.44 0.56 0.56 0.52 8 sheld-second
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_value picture_strokes_before == 0 1
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+key ctrl+shift+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+key ctrl+shift+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+run subdiv_level level=1
+wait_idle 30
+run export_ply path=sheld-end1.ply
+wait_idle 30
+run subdiv_level level=2
+wait_idle 30
+run export_ply path=sheld-end2.ply
+wait_idle 30
+run subdiv_level level=3
+wait_idle 30
+run export_ply path=sheld-end3.ply
+wait_idle 30
+run open path=sheld.sfproj
+wait_idle 30
+run subdiv_level level=1
+wait_idle 30
+run export_ply path=sheld-saved1.ply
+wait_idle 30
+run subdiv_level level=2
+wait_idle 30
+run export_ply path=sheld-saved2.ply
+wait_idle 30
+run subdiv_level level=3
+wait_idle 30
+run export_ply path=sheld-saved3.ply
+wait_idle 30

@@ -58,6 +58,25 @@ bool dabMove(inout vec3 at, inout vec3 t1, inout vec3 t2, vec3 from, vec3 f1, ve
     at += N * (b.w * rise * f - h * pull) + q * (s.w * f);
     return true;
 }
+// The next of a row of dabs (ScreenSculpt::packed; the stroke's number taken off e.y). An image that follows its own dab (`after`) goes from where that one
+// went from (was, w1, w2), and both moves count: as on the mesh, neither side comes first.
+bool dabNext(inout vec3 at, inout vec3 t1, inout vec3 t2, inout vec3 was, inout vec3 w1, inout vec3 w2, bool after, vec3 from, vec3 f1, vec3 f2,
+             vec4 a, vec4 b, vec4 p, vec4 s, vec4 e) {
+    bool image = e.y >= 8.0;
+    if (image) e.y -= 8.0;
+    if (!(image && after)) {
+        was = at;
+        w1 = t1;
+        w2 = t2;
+        return dabMove(at, t1, t2, from, f1, f2, a, b, p, s, e);
+    }
+    vec3 to = was, i1 = w1, i2 = w2;
+    if (!dabMove(to, i1, i2, from, f1, f2, a, b, p, s, e)) return false;
+    at += to - was;
+    t1 += i1 - w1;
+    t2 += i2 - w2;
+    return true;
+}
 )";
 
 } // namespace sf

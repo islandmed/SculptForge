@@ -7,6 +7,7 @@
 #include "ai/BrushAssistant.h"
 #include "ai/Consent.h"
 #include "ai/HttpWorkers.h"
+#include "app/PicturePick.h"
 #include "app/Actions.h"
 #include "app/AssetLibrary.h"
 #include "app/AxisGizmo.h"
@@ -84,6 +85,8 @@
 #include "core/Stroke.h"
 #include "core/RollStroke.h"
 #include "core/ScreenSculpt.h"
+#include "core/ScreenSculptPoints.h"
+#include "core/ScreenSculptCover.h"
 #include "core/StrokePath.h"
 #include "core/SurfaceCursor.h"
 #include "core/Controller.h"
@@ -698,6 +701,7 @@ private:
     // undo step. The picture has them all; the next stroke goes on from it (screenFirstPress), and never waits for the mesh.
     struct PictureStroke {
         ScreenSculpt pic;
+        std::shared_ptr<const CoveredShells> covered; // faces of another shell it must leave alone (null: one shell)
         std::string label;
         bool begun = false, laid = false; // its undo record is open; it is on the mesh
         double dabMs = 0.0, shownMs = 0.0; // its whole dabs; what its frames showed of the next one
@@ -705,6 +709,8 @@ private:
         Uint64 lift = 0;
         uint64_t number = 0;
         ScreenSculpt::Press press; // what ScreenSculpt::ground() got at its press, or would have on a new picture
+        PicturePickFrom from;      // ... and what its dabs are picked with
+        std::shared_ptr<PicturePoints> points; // one for all strokes on a picture
     };
     std::shared_ptr<PictureStroke> picture_; // the one being painted
     std::deque<std::shared_ptr<PictureStroke>> pictureStrokes_;
@@ -714,6 +720,7 @@ private:
     void screenFirstOnCard() { pictureOnMesh_.clear(); } // in the call that gives the card all of them
     std::shared_ptr<PictureStroke> pictureSpare_; // (its memory, for the next, once nobody else holds it)
     ScreenSculpt::Scratch pictureScratch_;
+    bool pictureByCard_ = false; // the picture that stands is moved by the card (Renderer::pictureByDabs)
     ScreenSculpt pictureAgain_; // a stroke begun on others' picture, done again where it is laid (ScreenSculpt::again); that thread's
     size_t pictureSeconds_ = 0, pictureRedone_ = 0; // how many there were; how many of them were
     // What that costs the stroke under the pen meanwhile: its frames while one is done again (the log says the longest).
@@ -723,14 +730,19 @@ private:
     double pictureAgainWorst_ = 0.0;
     int pictureAgainFrames_ = 0;
     void screenFirstAgainFrame();
+    PictureWeights pictureWeights_; // what the stroke being laid may move
+    ScreenSculpt::View pictureView_; // of the picture as it was read
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
     uint64_t pictureNumber_ = 0;
+    size_t dabsThinned_ = 0; // dabs left out because the stroke fell behind the pointer (DabQueue::thin), since the start (tests)
+    size_t pictureLaid_ = 0; // strokes of the picture that are on the mesh, since the start (tests)
     void screenFirstWaiting();
     std::shared_ptr<PictureStroke> newPictureStroke();
     bool screenFirstPress(float x, float y, Uint8 button); // a press while they are being laid: true when it needn't wait
     bool screenFirstPressNow(float x, float y, Uint8 button);
     bool screenFirstRelease();                // the pen lifts. False: there was no such stroke
-    ScreenSculpt::Cast screenFirstCast() const;
+    ScreenSculpt::Cast screenFirstCast(bool frontOnly = false) const;
+    PicturePickFrom screenFirstPickFrom(const ScreenSculpt& pic) const;
     void screenFirstLay(PictureStroke& p);    // onto the mesh (the solver thread's, or here)
     void screenFirstStart();                  // the next one to the solver thread
     void screenFirstPump();                   // once a frame
@@ -744,6 +756,8 @@ private:
     ScreenSculpt::Taken pictureTaken_;
     bool pictureTakenAll_ = false;
     void screenFirstRestOver();
+    void screenFirstForget(); // once a frame: no picture for a while, or the new engine off, and its memory is given back
+    double pictureGoneAt_ = 0.0;
     void setPictureStrokes(bool on);
     void drawPictureStrokesChip();
     std::string pictureWhy_; // why the last stroke on a heavy model went today's way; empty: it did not
@@ -763,6 +777,16 @@ private:
     int screenFirstWaits_ = 0;
     std::vector<float> screenDepth_;
     Camera screenFirstCamera_;
+    // The Part under the strokes (ScreenFirstParts.cpp): its place, and what else the picture shows.
+    glm::mat4 screenFirstPlace_{1.0f};
+    uint32_t screenFirstPart_ = 0;
+    uint64_t pictureRestScene_ = 0;
+    const char* screenFirstPlaceRefusal();
+    bool screenFirstHold(ScreenSculpt::View& v, bool card); // the last frame as the picture, seen from the active Part's own space
+    bool screenFirstSameView() const;            // the camera and the Part's place are the picture's
+    float screenFirstPixelsPerDepth(const ScreenSculpt& pic) const; // pixels for one unit of the scene (the Part may be scaled)
+    uint64_t screenFirstScene() const;           // changes with any Part's place, look, visibility or mesh
+    bool testPicture_ = false;                   // (`interactive_strokes picture`: the tests' own loop draws the view, so strokes find a picture)
     bool strokeFinishing_ = false;     // released: the solver places the last dabs, the UI carries on
     int strokeClosingDabs_ = 0;        // dabs the last closing round placed (--ui-test stroke_closing_dabs)
     int strokeEndLeftovers_ = 0;       // strokes of the solver thread that left normals to the main thread at their end (stroke_end_leftovers)

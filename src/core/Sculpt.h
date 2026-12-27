@@ -252,6 +252,12 @@ bool dabKeepsVisibleOnly(const DabParams& p);
 bool visibleAlong(const Mesh& mesh, const BVH& bvh, uint32_t v, const glm::vec3& toward, float radius);
 // The mesh's connected pieces: `id` gets each vertex's, numbered from 0 by their first vertex (~0u: no triangle uses it). Returns how many.
 uint32_t connectedShells(const Mesh& mesh, std::vector<uint32_t>& id);
+// The same, never changed once made: whoever holds it goes on reading it while the sculptor makes the next one, and nobody copies a list as long as the model.
+struct Shells {
+    std::vector<uint32_t> id;
+    uint32_t count = 0;
+};
+std::shared_ptr<const Shells> shellsIn(const Mesh& mesh);
 // Covered front (Sculpt.cpp dropCoveredFront; `shell`: each vertex's shell, Sculptor::shellsOf, when the mesh has several: then a covered
 // vertex is dropped when the triangle in its way is of another shell, whatever the region's size; none: the region's pieces answer): drops from `verts` every vertex that faces the camera but lies under ANOTHER shell of the
 // model (the inside of one sphere under the sphere crossing it), found by a ray towards the camera and the region's own pieces (a fold of
@@ -429,6 +435,10 @@ public:
     uint64_t strokeId() const { return strokeId_; } // this stroke's number (after endStroke: the last one's)
     // The points the stroke has moved so far, each once: the list endStroke() hands out in the record (moved, never copied).
     const std::vector<uint32_t>& strokePositions() const { return record_.positions.indices; }
+    // Each point's shell when the mesh has several, else null (also under Dynamic): for the covered-faces test.
+    const std::vector<uint32_t>* coverShells(const Mesh& mesh);
+    // As coverShells(), for a press on the picture: between strokes, where draft_ still says what the last stroke was.
+    std::shared_ptr<const Shells> pressShells(const Mesh& mesh);
     // Whole-mesh operations (core/Deform.h) inside a stroke: moves `verts` (each once, increasing) by `d` as given
     // (the caller weighed in the mask), recorded for undo and written to the stroke's layer; then their normals
     // and the BVH.
@@ -906,11 +916,9 @@ private:
         const void* triangles = nullptr;
         size_t vertices = 0, triangleCount = 0;
         uint64_t sig = 0;
-        uint32_t count = 0;
-        std::vector<uint32_t> id; // per vertex; ~0u for one that no triangle uses
+        std::shared_ptr<const Shells> is;
     } shells_;
-    const ShellMap& shellsOf(const Mesh& mesh);
-    const std::vector<uint32_t>* coverShells(const Mesh& mesh);
+    const std::shared_ptr<const Shells>& shellsOf(const Mesh& mesh);
     bool batchable(const Mesh& mesh, BrushType type, const DabParams& p, const Symmetry& sym) const;
     void flushBatch(Mesh& mesh, BVH& bvh);
     std::vector<float> givenInfluence_;
