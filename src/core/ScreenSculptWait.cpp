@@ -168,7 +168,9 @@ void ScreenSculpt::waitedMove(const Waiting& w, glm::vec3& at, glm::vec3& normal
     // The normal goes along as two directions on the surface, each carried by the moves.
     glm::vec3 t1 = glm::normalize(std::abs(normal.x) < 0.9f ? glm::cross(normal, glm::vec3(1.0f, 0.0f, 0.0f)) : glm::cross(normal, glm::vec3(0.0f, 1.0f, 0.0f)));
     glm::vec3 t2 = glm::cross(normal, t1);
-    glm::vec3 from = at, f1 = t1, f2 = t2; // as the stroke began
+    // Clay's memory (Point::from, OnMesh::remember): the place, and the two directions there, as a dab of the stroke first found the point far below its plane.
+    glm::vec3 from = at, f1 = t1, f2 = t2;
+    bool kept = false;
     glm::vec3 was = at, w1 = t1, w2 = t2; // before the pen's dab: its image goes from there too
     float stroke = -1.0f;
     int last = -2;
@@ -179,7 +181,7 @@ void ScreenSculpt::waitedMove(const Waiting& w, glm::vec3& at, glm::vec3& normal
         glm::vec4 e = data[size_t(dab) + 4];
         const float now = std::floor(e.y / kNextStroke);
         e.y -= kNextStroke * now;
-        if (now != stroke) stroke = now, from = at, f1 = t1, f2 = t2;
+        if (now != stroke) stroke = now, kept = false;
         const bool pair = e.y >= kImage && last == number - 1; // (its own dab may not reach this cell)
         if (e.y >= kImage) e.y -= kImage;
         if (!pair) was = at, w1 = t1, w2 = t2;
@@ -188,10 +190,13 @@ void ScreenSculpt::waitedMove(const Waiting& w, glm::vec3& at, glm::vec3& normal
         float far = glm::dot(o, o);
         if (!(far < a.w * a.w)) continue;
         const glm::vec4 b = data[size_t(dab) + 1], p = data[size_t(dab) + 2], s = data[size_t(dab) + 3];
-        const glm::vec3 N(b), S(s), back = from - was;
+        const glm::vec3 N(b), S(s);
+        const bool clay = p.w != 0.0f && e.w > 0.0f && e.z != 0.0f;
+        if (clay && !kept && std::abs(glm::dot(was - glm::vec3(p), N)) > PlaneKernel::kStartDeep * a.w) from = was, f1 = w1, f2 = w2, kept = true;
+        const glm::vec3 back = kept ? from - was : glm::vec3(0.0f);
         glm::vec3 away = o, byRise(0.0f);
         float by = 0.0f;
-        if (p.w != 0.0f && e.w > 0.0f && e.z != 0.0f) { // (Clay, far below its plane: PlaneKernel::byStart)
+        if (clay && kept) { // (far below its plane by that place: PlaneKernel::byStart)
             const float deep = glm::dot(from - glm::vec3(p), N), x = std::clamp((std::abs(deep) / a.w - PlaneKernel::kStartDeep) * 4.0f, 0.0f, 1.0f);
             by = x * x * (3.0f - 2.0f * x);
             byRise = N * (24.0f * x * (1.0f - x) / a.w * (deep < 0.0f ? -1.0f : 1.0f));
@@ -218,7 +223,7 @@ void ScreenSculpt::waitedMove(const Waiting& w, glm::vec3& at, glm::vec3& normal
             flat -= S * glm::dot(flat, S);
             to += N * (b.w * e.y * rise * gf - pull * up - h * steeper * gf) + (q * gf - flat * f) * s.w;
         };
-        carry(t1, w1, f1), carry(t2, w2, f2);
+        carry(t1, w1, kept ? f1 : w1), carry(t2, w2, kept ? f2 : w2);
         at += N * (b.w * rise * f - h * pull) + q * (s.w * f);
         moved = true;
     }
