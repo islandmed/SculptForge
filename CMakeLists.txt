@@ -356,6 +356,7 @@ add_library(sculptforge_core STATIC
   src/core/Tangents.cpp
   third_party/mikktspace/mikktspace.c
   src/core/Vdm.cpp
+  src/core/GrabField.cpp
   src/core/Kelvinlet.cpp
   src/core/Cloth.cpp
   src/core/ClothBrush.cpp
@@ -947,6 +948,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/render/ScreenStroke.cpp
     src/render/PictureSurface.cpp
     src/render/PictureShade.cpp
+    src/render/GrabWeights.cpp
     src/render/Occlusion.cpp
     src/render/GlassBackdrop.cpp
     src/render/Renderer.cpp
@@ -2302,6 +2304,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     # (the same with the picture moved by the processor, as where the card can't)
     sculptforge_ui_test(engine_parts_processor engine_parts)
     set_tests_properties(ui_engine_parts_processor PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_CARD=0;SF_STROKE_BACKLOG=0")
+    set_tests_properties(ui_move_and_picture ui_picture_and_move PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
     sculptforge_ui_test(switch_2027_upgrade_1440 switch_2027_upgrade --size 1440x900)
     sculptforge_ui_test(switch_2027_upgrade_2880 switch_2027_upgrade --size 2880x1800)
     sculptforge_ui_test(parts_solo_chip_switch_1440 parts_solo_chip_switch --size 1440x900) # the Solo chip clears the 2027 switch note

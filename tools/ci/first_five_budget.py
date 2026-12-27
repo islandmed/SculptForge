@@ -16,7 +16,7 @@ import json, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 NOT_STEPS = {"wait", "wait_real", "wait_idle", "shot", "print", "remember", "env", "expect", "expect_not", "expect_text", "expect_no_text",
              "expect_value", "expect_status", "run", "touch_display", "ui_scale", "safe_area", "tier_card", "support_card", "camera", "hold",
-             "hover", "hover_window", "mouse_leave", "window_focus", "hide_ui", "interactive_strokes", "input_style", "key_nav_speed"}
+             "hover", "hover_window", "mouse_leave", "window_focus", "hide_ui", "interactive_strokes", "picture_frames", "input_style", "key_nav_speed"}
 
 def measure(path):
     steps = clicks = 0

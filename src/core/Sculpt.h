@@ -7,6 +7,7 @@
 #include "core/BrushRecipe.h"
 #include "core/Cloth.h"
 #include "core/Dyntopo.h"
+#include "core/GrabField.h"
 #include "core/IndexBits.h"
 #include "core/Kelvinlet.h"
 #include "core/MicroHistory.h"
@@ -418,6 +419,9 @@ public:
     void grabMoves(Mesh& mesh, std::span<const glm::vec3> deltas);
     size_t grabVertices() const { return grabAll_.size(); } // the Move grab's region (every vertex once)
     void grabFinish(Mesh& mesh, BVH& bvh);
+    // The grab begun, for the graphics card (GrabField.h): each vertex's weights with the mask in them, and their slopes. False: a grab it
+    // can't hold (nothing in reach, dynamic topology, a micro level, a layer that takes no offsets). Call before the grab moves.
+    bool grabField(const Mesh& mesh, GrabField& out);
 
     // Brushes that change mask or vertex paint call these before writing
     // mesh.mask[v] / mesh.colors[v] (after ensureMask()/ensureColors()), so
@@ -963,6 +967,8 @@ private:
     std::vector<float> grabWeights_;
     std::vector<std::pair<size_t, glm::mat3>> grabMirrors_;
     std::vector<uint32_t> grabAll_, grabLeaves_;
+    std::vector<float> grabWeightAt_; // (grabField's: one copy's weight at each mesh vertex, all 0 between calls)
+    IndexBits grabNearBits_;
     // ... where each was at the first move (and its layer target), its influence then, whether this is its first
     // run (a vertex near a mirror plane is in two), and the whole move so far (grabMove).
     std::vector<glm::vec3> grabStart_, grabStartTarget_;
@@ -972,6 +978,11 @@ private:
     float grabFrontKeep_ = 1.0f; // what Front faces only left of the weight of the surface at the grab point (beginGrab)
     bool grabFrontHeld_ = false; // Front faces only holds some of the grab's surface (beginGrab)
     float grabRadius_ = 0.0f;
+    // The falloff each mirror's weights come from, for their slopes (grabField); `grabSmooth_`: nothing else shapes them (no option that
+    // cuts or eases the region), so where a weight is the falloff's own its slope is too.
+    std::vector<glm::vec3> grabCenters_;
+    float grabScale_ = 1.0f, grabFocal_ = 0.0f;
+    bool grabSmooth_ = false;
     glm::vec3 grabTotal_{0.0f};
     bool grabCaptured_ = false;
     void captureGrab(Mesh& mesh);
