@@ -73,7 +73,7 @@ TEST(grab_field_draws_the_laid_mesh_with_every_option) {
         {"Surface distance", [](DabParams& p, Symmetry&, Mesh&) { p.surfaceDistance = true; }},
         {"Front faces only", [](DabParams& p, Symmetry&, Mesh&) { p.frontFacesOnly = true, p.radius = 0.9f; }},
         {"Visible only", [](DabParams& p, Symmetry&, Mesh& m) { p.visibleOnly = true, p.hasEye = true, p.eye = p.center * 4.0f, twoSheets(m); }},
-        {"Auto-masking", [&](DabParams& p, Symmetry&, Mesh&) { p.autoMask = &mask; }},
+        {"Auto-masking", [&](DabParams& p, Symmetry&, Mesh&) { p.autoMask = &mask, p.radius = 0.9f; }},
         {"mask", [](DabParams&, Symmetry&, Mesh& m) {
              m.mask.resize(m.positions.size());
              for (size_t i = 0; i < m.mask.size(); ++i) m.mask[i] = glm::smoothstep(-0.2f, 0.3f, m.positions[i].x);
@@ -120,7 +120,18 @@ TEST(grab_field_draws_the_laid_mesh_with_every_option) {
             // (each option must bite here, or its row says nothing)
             if (std::string(c.name) == "plain") plain = f.words.size();
             else if (p.connectedOnly || p.visibleOnly) CHECK(*std::max_element(f.verts.begin(), f.verts.end()) < before.size() / 2);
-            else if (std::string(c.name) != "Falloff") CHECK(f.words.size() != plain);
+            else if (p.autoMask) { // (against the same grab without it: weights that differ, not only fewer points)
+                Document without = makeDoc(mesh);
+                DabParams q = p;
+                q.autoMask = nullptr;
+                without.sculptor.beginStroke(without.mesh, "Move");
+                without.sculptor.beginGrab(without.mesh, without.bvh, q, sym);
+                GrabField g;
+                CHECK(without.sculptor.grabField(without.mesh, g));
+                float most = 0.0f;
+                for (uint32_t v : g.verts) most = std::max(most, glm::distance(grabFieldPosition(g, v, before[v], delta), grabFieldPosition(f, v, before[v], delta)));
+                CHECK(most > 0.02f * p.radius);
+            } else if (std::string(c.name) != "Falloff") CHECK(f.words.size() != plain);
             float worst = 0.0f;
             std::vector<float> off, stale;
             size_t left = 0;
