@@ -85,11 +85,15 @@ const char* App::screenFirstRefusal(bool anyBrush) {
         if (strokeType_ != StrokeType::Dots && strokeType_ != StrokeType::LazyMouse) return "this stroke type";
         if (!doc_.brushAlpha.empty() || (alphaPool_ && !alphaPool_->empty()) || rollStroke_ || doc_.stencil.active()) return "an alpha or a stencil";
         if (!accumulate_ || autoMask_.any() || uiPrefs_.connectedOnly || uiPrefs_.viewFalloff || uiPrefs_.contactFacing || uiPrefs_.visibleOnly) return "a brush option";
-        if (strokeBrush_ != BrushType::Standard && (mesh.hasMask() || mesh.hasHidden() || !mesh.layers.empty())) return "Clay over a mask, hidden faces or a layer";
+        if (strokeBrush_ != BrushType::Standard && !mesh.layers.empty()) return "layers";
     }
     if (Sculptor::copies(symmetry_).size() != 1) return "symmetry";
     if (!mesh.layerTakesOffsets(doc_.activeLayer)) return "layers"; // (its weight is 0: the usual way says so)
-    if (mesh.micro || doc_.sculptor.dyntopo.enabled) return "Micro or Dynamic";
+    // A stroke along a mask at a rim isn't the brush's yet (tests/test_screen_sculpt_mask.cpp, "mask along"), so a mask and hidden faces have the
+    // usual way. What they hold stays put on the picture too: SF_PICTURE_HELD=1 lets a test (ui_stroke_picture_mask) see to that.
+    static const bool held = std::getenv("SF_PICTURE_HELD") != nullptr;
+    if (mesh.hasMask() && !held) return "a mask";
+    if (mesh.micro || (mesh.hasHidden() && !held) || doc_.sculptor.dyntopo.enabled) return "Micro, hidden faces or Dynamic";
     if (doc_.sculptor.partBlend) return "more than one Part"; // (Blend across Parts, set for Smooth only)
     if (const char* why = screenFirstPlaceRefusal()) return why; // (ScreenFirstParts.cpp)
     if (renderSettings_.xray || doc_.activePartInfo().glass.active()) return "a see-through Part";

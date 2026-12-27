@@ -3712,6 +3712,15 @@ if(SCULPTFORGE_BUILD_TESTS)
     foreach(held mask hidden layer all)
       add_test(NAME ui_stroke_picture_${held} COMMAND sculptforge --run "new_sphere; ${held_${held}}" --measure-stroke 1.5)
       set_tests_properties(ui_stroke_picture_${held} PROPERTIES LABELS ui TIMEOUT 90
+                           ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_HELD=1;SF_PICTURE_HELD=1;SF_MEASURE_BRUSH=Standard;SF_BENCH_ONE_SIDE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000")
+    endforeach()
+    # As the app is: a mask and hidden faces have the usual way, a layer the picture.
+    set(refused_mask "a mask")
+    set(refused_hidden "Micro, hidden faces or Dynamic")
+    foreach(held mask hidden)
+      add_test(NAME ui_stroke_picture_refuses_${held} COMMAND sculptforge --run "new_sphere; ${held_${held}}" --measure-stroke 1.5)
+      set_tests_properties(ui_stroke_picture_refuses_${held} PROPERTIES LABELS ui TIMEOUT 90
+                           PASS_REGULAR_EXPRESSION "NOT on the picture: ${refused_${held}}, [1-9][0-9]* points moved, [1-9][0-9]* held of which 0 moved, layers 0, Undo exact, Redo exact"
                            ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_HELD=1;SF_MEASURE_BRUSH=Standard;SF_BENCH_ONE_SIDE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000")
     endforeach()
     # Predictive strokes with the brush size changing every frame mid-stroke: each batch of dabs keeps the size it

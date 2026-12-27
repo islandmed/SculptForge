@@ -70,6 +70,11 @@ struct Case {
     int strokes = 1;
     // Over the bar still: printed as OPEN, and judged with SF_SCREEN_MASK_OPEN=1 only. What is held, and Undo, always are.
     bool open = false;
+    // Today's brush without its covered test on the model's own triangles: once the stroke has turned some over beside hidden faces, that test takes the
+    // points behind them for covered and leaves them out of the dab. On a model of more than one shell only ANOTHER shell covers, so today's gets a
+    // small triangle far from the stroke.
+    bool secondShell = false;
+    bool shown = false; // printed only
 };
 
 struct Scene {
@@ -197,6 +202,17 @@ void compare(const Case& c) {
     cover(s, c.over);
     const Mesh was = s.mesh;
     Mesh ours = was, today = was;
+    if (c.secondShell) {
+        Scene two = sceneOf(c.ground, c.tilt);
+        const uint32_t n = uint32_t(two.mesh.vertexCount());
+        for (const glm::vec3& at : {glm::vec3(0.0f), s.side * 0.01f, s.up * 0.01f}) two.mesh.positions.push_back(at - s.n * 1.0f - s.up * 0.9f);
+        two.mesh.triangles.push_back({n, n + 1, n + 2});
+        two.mesh.recomputeAllNormals();
+        cover(two, c.over);
+        today = two.mesh;
+        CHECK(shellsIn(today)->count == 2);
+        CHECK(shellsIn(was)->count == 1);
+    }
     BVH ourTree, todayTree;
     ourTree.build(ours), todayTree.build(today);
     Sculptor our, by;
@@ -239,21 +255,21 @@ void compare(const Case& c) {
     }
     static const char* const kGround[] = {"level", "folds", "rim"};
     static const char* const kOver[] = {"hard mask", "soft mask", "half mask", "hidden", "ahead", "free", "mask along"};
-    std::printf("  %-8s %-5s %-9s %2.0f deg %s %3.0f, %d strokes: height %.3f, area %.3f, apart %.3f | held %zu, of them moved %zu | turned %zu (%zu) | pen %.3f, %zu dabs (%zu) | %.2f radii%s\n", brushName(c.brush), kGround[int(c.ground)],
+    std::printf("  %-8s %-5s %-9s %2.0f deg %s %3.0f, %d strokes: height %.3f, area %.3f, apart %.3f | held %zu, of them moved %zu | turned %zu (%zu) | pen %.3f, %zu dabs (%zu) | %.2f radii%s%s\n", brushName(c.brush), kGround[int(c.ground)],
                 kOver[int(c.over)], double(c.tilt), c.invert ? "carved" : "raised", double(c.strength * 100.0f), c.strokes, double(top / topToday), double(area / std::max(areaToday, 1.0f)), double(apart), held, heldMoved,
-                turned, turnedToday, double(penOff), pens.size(), pensToday.size(), double(topToday / kRadius), c.open ? " | OPEN" : "");
+                turned, turnedToday, double(penOff), pens.size(), pensToday.size(), double(topToday / kRadius), c.secondShell ? " | today without its covered test" : "", c.open ? " | OPEN" : c.shown ? " | shown only" : "");
     std::fflush(stdout);
     if (c.over == Over::Free) return; // (to read the others by; other tests judge it)
     CHECK((c.over == Over::Half) == (held == 0));
     CHECK(heldMoved == 0);
     CHECK(topToday > 0.02f * kRadius);
     static const bool all = std::getenv("SF_SCREEN_MASK_OPEN") != nullptr;
-    if (c.over == Over::HiddenAhead || (c.open && !all)) return;
+    if (c.over == Over::HiddenAhead || c.shown || (c.open && !all)) return;
     CHECK(pens.size() == pensToday.size());
     CHECK(std::abs(top / topToday - 1.0f) < 0.08f);
     CHECK(std::abs(area / std::max(areaToday, 1.0f) - 1.0f) < 0.08f);
     CHECK(apart < (c.strokes > 1 ? 0.12f : 0.08f));
-    CHECK(turned <= turnedToday + touched / 10000); // (single triangles don't decide: one in ten thousand of those the stroke touches)
+    CHECK(turned <= turnedToday + (c.secondShell ? 0 : touched / 10000)); // (single triangles don't decide: one in ten thousand of those the stroke touches)
 }
 
 void everyGround(Over over, BrushType brush) {
@@ -261,7 +277,9 @@ void everyGround(Over over, BrushType brush) {
         for (const float tilt : {0.0f, 45.0f}) {
             // (Clay beside what is held isn't let onto the picture yet, App::screenFirstRefusal; Standard at the rim: 816 turned triangles, today 802)
             const bool open = brush == BrushType::Clay || (over == Over::Hidden && ground == Ground::Rim && tilt > 0.0f);
-            compare({.ground = ground, .over = over, .tilt = tilt, .brush = brush, .open = open});
+            const bool ownTest = brush == BrushType::Standard && over == Over::Hidden && ground == Ground::Rim && tilt == 0.0f; // (0.153 apart, without it 0.011)
+            compare({.ground = ground, .over = over, .tilt = tilt, .brush = brush, .open = open, .shown = ownTest});
+            if (ownTest) compare({.ground = ground, .over = over, .tilt = tilt, .brush = brush, .secondShell = true});
         }
 }
 
