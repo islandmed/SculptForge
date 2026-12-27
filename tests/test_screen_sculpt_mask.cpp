@@ -207,6 +207,7 @@ void compare(const Case& c) {
         const uint32_t n = uint32_t(two.mesh.vertexCount());
         for (const glm::vec3& at : {glm::vec3(0.0f), s.side * 0.01f, s.up * 0.01f}) two.mesh.positions.push_back(at - s.n * 1.0f - s.up * 0.9f);
         two.mesh.triangles.push_back({n, n + 1, n + 2});
+        two.mesh.rebuildTopology(); // (its points' neighbours: every dab's normals come from them)
         two.mesh.recomputeAllNormals();
         cover(two, c.over);
         today = two.mesh;
