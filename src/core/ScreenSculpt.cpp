@@ -267,6 +267,12 @@ glm::vec3 ScreenSculpt::steady(PickSmoother& s, const glm::vec3& at, float radiu
 
 bool ScreenSculpt::place(float& x, float& y, float r, glm::vec3& at, bool& known) const {
     known = false;
+    if (told_) {
+        at = *told_, known = true;
+        const glm::vec4 c = v_.proj * v_.view * glm::vec4(at, 1.0f);
+        x = (c.x / c.w * 0.5f + 0.5f) * float(v_.width), y = (c.y / c.w * 0.5f + 0.5f) * float(v_.height);
+        return settle(x, y, r);
+    }
     if (!ground_ || ground_->masked) return settle(x, y, r);
     // (Beside the first picture's outline the search begins at its nearest place.)
     glm::vec2 start(x, y);
@@ -336,6 +342,7 @@ bool ScreenSculpt::grounded(const Dab& d) const {
 }
 
 bool ScreenSculpt::dab(const Dab& asked) {
+    told_ = asked.touch;
     auto since = std::chrono::steady_clock::now();
     const auto lap = [&](int part) {
         const auto now = std::chrono::steady_clock::now();
