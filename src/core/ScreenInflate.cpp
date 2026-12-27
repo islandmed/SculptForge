@@ -6,6 +6,7 @@
 #include "core/ScreenSculpt.h"
 #include "core/Sculpt.h"
 
+#include <limits>
 #include <vector>
 
 namespace sf {
@@ -13,7 +14,7 @@ namespace sf {
 namespace {
 
 struct Inflate : ScreenSculpt::Rule {
-    Inflate() { normals = true; }
+    Inflate() { normals = edges = true; }
 
     glm::vec3 offset(const ScreenSculpt::OnMesh& d, const ScreenSculpt::Point& p) const override {
         const PlaneKernel& k = d.kernel;
@@ -24,10 +25,15 @@ struct Inflate : ScreenSculpt::Rule {
 
     // Where the grid under the dab is packed (a groove), the whole dab goes along one normal: own.x.
     void onPlane(ScreenSculpt::OnMesh& d, const Sample& s) const override {
+        if (s.edges.empty()) return;
         std::vector<uint32_t> under;
         for (size_t i = 0; i < s.points.size(); ++i)
-            if (glm::distance(s.places[i], d.kernel.center) < d.kernel.r) under.push_back(s.points[i]);
-        d.own.x = inflatePacked(under.size(), s.each, [&](size_t i) { return shortestEdge(s.mesh, under[i]); }) ? 1.0f : 0.0f;
+            if (glm::distance(s.places[i], d.kernel.center) < d.kernel.r) under.push_back(uint32_t(i));
+        d.own.x = inflatePacked(
+                      under.size(), [&](size_t i) { return s.edges[under[i]] > 0.0f ? s.edges[under[i]] : std::numeric_limits<float>::max(); },
+                      [&](size_t i) { return s.stands(under[i]); })
+                      ? 1.0f
+                      : 0.0f;
     }
 };
 

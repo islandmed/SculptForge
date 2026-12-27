@@ -1910,7 +1910,7 @@ float shortestEdge(const Mesh& mesh, uint32_t v) {
     return s;
 }
 
-bool inflatePacked(size_t count, size_t each, const std::function<float(size_t)>& edge) {
+bool inflatePacked(size_t count, const std::function<float(size_t)>& edge, const std::function<size_t(size_t)>& stands) {
     // The unpacked edge length, as typicalEdge takes it.
     std::vector<float> some;
     for (size_t i = 0; i < count; i += std::max<size_t>(1, count / 64))
@@ -1922,15 +1922,19 @@ bool inflatePacked(size_t count, size_t each, const std::function<float(size_t)>
     if (!(typical > 0.0f)) return false;
     // (an even sample of at most 4096 vertices: a packed cluster of 0.2% of a big dab still shows in it)
     const size_t stride = std::max<size_t>(1, count / 4096), sampled = (count + stride - 1) / stride;
-    std::atomic<size_t> bad{0};
+    std::atomic<size_t> bad{0}, stood{0}, all{0}; // (bad: of the sample; stood, all: the vertices they stand for)
     poolFor(sampled, [&](size_t b, size_t e) {
-        size_t n = 0;
-        for (size_t i = b; i < e; ++i)
-            if (std::clamp((edge(i * stride) / typical - 0.65f) / 0.25f, 0.0f, 1.0f) < 0.1f) ++n; // (packed: under 2/3 of it)
-        bad.fetch_add(n, std::memory_order_relaxed);
+        size_t n = 0, of = 0, sum = 0;
+        for (size_t i = b; i < e; ++i) {
+            const size_t for_ = stands ? stands(i * stride) : 1;
+            sum += for_;
+            if (std::clamp((edge(i * stride) / typical - 0.65f) / 0.25f, 0.0f, 1.0f) < 0.1f) ++n, of += for_; // (packed: under 2/3 of it)
+        }
+        bad.fetch_add(n, std::memory_order_relaxed), stood.fetch_add(of, std::memory_order_relaxed), all.fetch_add(sum, std::memory_order_relaxed);
     }, 512);
-    // (from one of every `each`, one odd vertex must not stand for `each` of them)
-    return bad.load() * stride * each >= std::max<size_t>(32, count * each / 500) && (each <= 1 || bad.load() >= 4);
+    const size_t total = stands ? all.load() * stride : count;
+    // (from a thinned sample, one odd vertex must not stand for all those it is there for)
+    return stood.load() * stride >= std::max<size_t>(32, total / 500) && (!stands || all.load() == sampled || bad.load() >= 4);
 }
 
 // Smooth moves a vertex part of the way to its neighbours' mean, which smooths a shape in proportion to the square of the edge
@@ -2329,7 +2333,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     }
 
     // Inflate swells along each vertex's own normal, unless the dab reaches a groove or a packed grid (see inflatePacked).
-    const bool inflateAlongNormals = type != BrushType::Inflate || !inflatePacked(verts_.size(), 1, [&](size_t i) { return shortestEdge(mesh, verts_[i]); });
+    const bool inflateAlongNormals = type != BrushType::Inflate || !inflatePacked(verts_.size(), [&](size_t i) { return shortestEdge(mesh, verts_[i]); });
     std::vector<glm::vec3> trimNormals;
     if (trimSheet) {
         trimNormals.resize(verts_.size());

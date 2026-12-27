@@ -76,8 +76,9 @@ const char* brushName(BrushType type);
 // The shortest polygon edge at `v` (the largest float where it has none).
 float shortestEdge(const Mesh& mesh, uint32_t v);
 // Whether a dab reaches a packed grid (a groove's line, as Crease leaves it): Inflate then moves all of it along one
-// normal. edge(i), i < count: shortestEdge of the dab's vertices, or of one of every `each` of them.
-bool inflatePacked(size_t count, size_t each, const std::function<float(size_t)>& edge);
+// normal. edge(i), i < count: shortestEdge of the dab's vertices, or of a sample of them, where stands(i) says for how
+// many of them the i-th is there (none: each for itself).
+bool inflatePacked(size_t count, const std::function<float(size_t)>& edge, const std::function<size_t(size_t)>& stands = {});
 // The name the interface shows ("Sharp Crease" for SharpCrease).
 const char* brushLabel(BrushType type);
 // The brush a name means: its stored name or its label (any case, spaces ignored). False when none.
