@@ -98,7 +98,7 @@ TEST(grab_field_draws_the_laid_mesh_with_every_option) {
             p.center = glm::normalize(glm::vec3(0.35f, 0.25f, 1.0f));
             p.radius = 0.5f;
             p.strength = 0.5f;
-            Symmetry sym;
+            Symmetry sym{false, false, false};
             c.set(p, sym, mesh);
             float nearest = 1e9f;
             glm::vec3 at = p.center;
