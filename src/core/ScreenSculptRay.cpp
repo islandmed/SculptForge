@@ -6,6 +6,7 @@
 #include "core/RayTriangle.h"
 #include "core/Sculpt.h"
 #include "core/ScreenSculptLeans.h"
+#include "core/ScreenSculptRide.h"
 #include "core/ShownPoint.h"
 #include "core/ThreadPool.h"
 
@@ -23,51 +24,6 @@ namespace {
 constexpr uint32_t kBoth = 0x80000000u; // on the stack: the node's two children have been looked at
 constexpr size_t kPage = 256;
 constexpr size_t kBlock = 16; // dabs, in the order laid, under one ball: a point outside it passes them all
-
-// A base point of a Micro level that goes by the dabs' slopes alone.
-struct Slope {
-    glm::vec3 foot{0.0f}, t1{0.0f}, t2{0.0f}; // the base's point and its tangents, both taken along
-    glm::vec3 s1{0.0f}, s2{0.0f};             // the seen surface's way along them: the heights beside it differ, and a dab gives each its own move
-    float height = 0.0f;
-
-    // (the steepest plane through its neighbours' places; where they don't tell: as the base goes)
-    Slope(const Mesh& mesh, uint32_t v) : foot(mesh.positions[v]) {
-        glm::vec3 n;
-        const glm::vec3 here = microShownCorner(mesh, v, &n);
-        height = glm::dot(here - foot, n);
-        PlaneKernel::tangents(n, t1, t2);
-        s1 = t1, s2 = t2;
-        float aa = 0.0f, ab = 0.0f, bb = 0.0f;
-        glm::vec3 ga(0.0f), gb(0.0f);
-        for (const uint32_t u : mesh.neighbors(v)) {
-            const glm::vec3 to = mesh.positions[u] - foot, more = (microShownCorner(mesh, u) - here) - to;
-            const float a = glm::dot(to, t1), b = glm::dot(to, t2);
-            aa += a * a, ab += a * b, bb += b * b, ga += a * more, gb += b * more;
-        }
-        const float det = aa * bb - ab * ab;
-        if (det > 1e-4f * aa * bb) s1 += (ga * bb - gb * ab) / det, s2 += (gb * aa - ga * ab) / det;
-    }
-    void take(const ScreenSculpt::OnMesh& d, ScreenSculpt::Point& p, const glm::vec3& leans) {
-        const PlaneKernel& k = d.kernel;
-        if (d.rule || k.byStart(p.from) > 0.0f) {
-            const glm::vec3 was = p.x;
-            d.take(p, true, leans);
-            foot += p.x - was;
-            PlaneKernel::tangents(p.normal, t1, t2);
-            s1 = t1, s2 = t2; // (the heights beside it are forgotten: one far below Clay's plane, or a formula of a brush's own)
-            return;
-        }
-        const bool held = leans != glm::vec3(0.0f);
-        if (!(p.weight > 0.0f) && !held) return;
-        glm::vec3 by, a = s1, b = s2;
-        if (!k.offsetAndCarry(p.x, std::exp2(2.0f * std::clamp(k.focal, -1.0f, 1.0f)), by, a, b)) return;
-        const float w = std::max(p.weight, 0.0f);
-        const glm::vec3 more1 = ((a - s1) * w + (held ? by * glm::dot(leans, t1) : glm::vec3(0.0f))) * d.share, more2 = ((b - s2) * w + (held ? by * glm::dot(leans, t2) : glm::vec3(0.0f))) * d.share;
-        t1 += more1, t2 += more2, s1 += more1, s2 += more2;
-        p.normal = PlaneKernel::carriedNormal(t1, t2, p.normal);
-        foot += by * (d.share * w);
-    }
-};
 
 struct Ball {
     glm::vec3 center{0.0f};
@@ -218,22 +174,12 @@ struct MeshRay::State {
     const Mesh* start = nullptr;
     const BVH* tree = nullptr;
     std::optional<Shown> shown; // where the mesh's points are seen as the stroke began. at()'s don't stand there (yet)
-    // On a Micro level: the base's points of a tree leaf and `rings` rings round them on their way through the dabs, as lay() takes them: each dab asks a point where it is
-    // seen, a height off along its normal, and that normal is made before the dab from the points round it. Only the outermost ring's goes by the dabs' slopes.
-    struct Patch {
-        std::vector<uint32_t> who; // the leaf's own, then ring by ring
-        size_t own = 0, inner = 0; // so many are the leaf's; so many have all their neighbours here
-        std::vector<glm::vec3> x, normal, from, ends;
-        std::vector<float> height, note;
-        std::vector<uint8_t> moved;
-        std::vector<uint32_t> first;                  // of each inner point's triangles in `round`, one more at the end
-        std::vector<std::array<uint32_t, 3>> round, leaf; // places in `who`; leaf: of the leaf's triangles, in its order
-        std::vector<Slope> slopes;                    // the outermost ring's
-        glm::vec3 lo{0.0f}, hi{0.0f};                 // where they may be seen
-        uint32_t done = 0;
-    };
-    std::unordered_map<uint32_t, Patch> patches; // by leaf
-    size_t opened = 0, stepped = 0;              // (tests) leaves met by lines, points taken through a dab
+    // On a Micro level: the base's points the dabs have come to, on their way as lay() takes them. Each hangs on its neighbours' normals at every dab before, so
+    // they all go, not only those a line looks at. Taken up to the last dab when a line is cast.
+    std::unique_ptr<Ride> ride;
+    size_t rode = 0;            // dabs it has been through
+    std::vector<uint64_t> whole; // tree nodes with all their points in it
+    size_t opened = 0; // (tests) leaves met by lines
     uint32_t lastLeaf = ~0u;
     ScreenSculpt::Weight weight, atReach;
     struct Held { // what holds a point back: asked once a stroke, the ray's corners and the planes' points alike
@@ -312,112 +258,79 @@ struct MeshRay::State {
         return c;
     }
 
-    static glm::vec3 normalOf(const Patch& p, size_t i) { // as Mesh::updateNormals makes it; one nothing has moved round keeps its own
-        glm::vec3 sum(0.0f);
-        bool any = false;
-        for (uint32_t t = p.first[i]; t < p.first[i + 1]; ++t) {
-            const auto& c = p.round[t];
-            any = any || p.moved[c[0]] || p.moved[c[1]] || p.moved[c[2]];
-            sum += glm::cross(p.x[c[1]] - p.x[c[0]], p.x[c[2]] - p.x[c[0]]);
-        }
-        const float len = glm::length(sum);
-        return any && len > 1e-20f ? sum / len : p.normal[i];
-    }
-    static void around(Patch& p) {
-        p.lo = glm::vec3(std::numeric_limits<float>::max()), p.hi = -p.lo;
-        for (size_t i = 0; i < p.who.size(); ++i) p.lo = glm::min(p.lo, p.x[i] - std::abs(p.height[i])), p.hi = glm::max(p.hi, p.x[i] + std::abs(p.height[i]));
-    }
-    Patch& patch(uint32_t leaf) {
-        Patch& p = patches[leaf];
-        if (p.who.empty()) {
-            std::unordered_map<uint32_t, uint32_t> at;
-            const auto place = [&](uint32_t v) {
-                const auto [it, fresh] = at.emplace(v, uint32_t(p.who.size()));
-                if (fresh) p.who.push_back(v);
-                return it->second;
-            };
-            for (const uint32_t id : tree->leafTriangles(leaf)) {
-                if (id >= start->triangles.size()) continue;
-                const glm::uvec3 t = start->triangles[id];
-                p.leaf.push_back({place(t.x), place(t.y), place(t.z)});
-            }
-            p.own = p.who.size();
-            p.first.assign(1, 0);
-            for (int ring = 0; ring < std::max(1, tryRings); ++ring) {
-                const size_t from = p.inner, to = p.who.size();
-                for (size_t i = from; i < to; ++i) {
-                    for (const uint32_t t : start->vertexTriangles(p.who[i])) {
-                        const glm::uvec3 c = start->triangles[t];
-                        p.round.push_back({place(c.x), place(c.y), place(c.z)});
-                    }
-                    p.first.push_back(uint32_t(p.round.size()));
-                }
-                p.inner = to;
-            }
-            const size_t n = p.who.size();
-            p.x.resize(n), p.normal.resize(n), p.from.assign(n, ScreenSculpt::Point{}.from), p.height.resize(n), p.note.assign(n, 0.0f), p.moved.assign(n, 0), p.ends.resize(n);
-            for (size_t i = 0; i < n; ++i) {
-                p.x[i] = start->positions[p.who[i]];
-                p.height[i] = glm::dot(microShownCorner(*start, p.who[i], &p.normal[i]) - p.x[i], p.normal[i]);
-            }
-            p.slopes.reserve(n - p.inner);
-            for (size_t i = p.inner; i < n; ++i) p.slopes.emplace_back(*start, p.who[i]);
-            around(p);
-        }
-        size_t k = p.done;
-        while (k < dabs.size()) {
-            const size_t b = k / kBlock, end = std::min((b + 1) * kBlock, dabs.size());
-            if (b < balls.size() && !meets(balls[b].center, balls[b].radius, p.lo, p.hi)) {
-                k = end;
+    bool isWhole(uint32_t n) const { return whole[n / 64] >> (n % 64) & 1; }
+    // The points a dab may come to that ride doesn't have yet: a point is seen its height off the base, and one no dab has moved still stands where the tree has it.
+    void reach(const ScreenSculpt::OnMesh& d, std::vector<uint32_t>& out) {
+        out.clear();
+        const float wide = d.reach() * 1.001f;
+        stack.assign(1, 0);
+        while (!stack.empty()) {
+            const uint32_t n = stack.back();
+            stack.pop_back();
+            if (n & kBoth) {
+                const uint32_t at = n & ~kBoth, left = tree->leftChild(at);
+                if (isWhole(left) && isWhole(left + 1)) whole[at / 64] |= uint64_t(1) << (at % 64);
                 continue;
             }
-            for (; k < end; ++k)
-                if (meets(dabs[k].kernel.center, 1.02f * dabs[k].reach(), p.lo, p.hi)) take(p, dabs[k]);
+            const AABB& box = tree->nodeBox(n);
+            if (isWhole(n) || !meets(d.kernel.center, wide + microNodeRoom(*start, *tree, n) * 1.001f, box.min, box.max)) continue;
+            if (tree->isInner(n)) {
+                const uint32_t left = tree->leftChild(n);
+                stack.push_back(n | kBoth), stack.push_back(left + 1), stack.push_back(left);
+                continue;
+            }
+            for (const uint32_t id : tree->leafTriangles(n)) {
+                if (id >= start->triangles.size()) continue;
+                const glm::uvec3 t = start->triangles[id];
+                for (const uint32_t v : {t.x, t.y, t.z})
+                    if (!ride->has(v)) out.push_back(v);
+            }
+            whole[n / 64] |= uint64_t(1) << (n % 64);
         }
-        p.done = uint32_t(dabs.size());
-        return p;
+        std::sort(out.begin(), out.end());
+        out.erase(std::unique(out.begin(), out.end()), out.end());
     }
-    void take(Patch& p, const ScreenSculpt::OnMesh& d) {
-        stepped += p.who.size();
-        for (size_t i = 0; i < p.inner; ++i) {
-            p.normal[i] = normalOf(p, i), p.ends[i] = p.x[i];
-            ScreenSculpt::Point q{p.x[i] + p.normal[i] * p.height[i], p.from[i], p.normal[i], 1.0f, p.who[i], p.note[i]};
-            const glm::vec3 o = q.x - d.kernel.center;
-            if (!(glm::dot(o, o) < d.reach() * d.reach())) continue;
-            q.weight = weightOf(p.who[i]);
-            d.remember(q);
-            glm::vec3 by(0.0f);
-            if (d.offset(q, by)) p.ends[i] += by;
-            p.from[i] = q.from, p.note[i] = q.note;
+    void follow() {
+        std::vector<uint32_t> fresh;
+        std::vector<float> holds;
+        for (; rode < dabs.size(); ++rode) {
+            if (tree->nodeCount() > 0) reach(dabs[rode], fresh);
+            if (!fresh.empty()) {
+                holds.clear();
+                if (weight || atReach) {
+                    askAll(fresh);
+                    for (const uint32_t v : fresh) holds.push_back(weightOf(v));
+                }
+                ride->add(fresh, holds);
+            }
+            ride->through(std::span(&dabs[rode], 1));
         }
-        for (size_t i = p.inner; i < p.who.size(); ++i) {
-            Slope& at = p.slopes[i - p.inner];
-            ScreenSculpt::Point q{at.foot + p.normal[i] * at.height, p.from[i], p.normal[i], 1.0f, p.who[i], p.note[i]};
-            const glm::vec3 o = q.x - d.kernel.center;
-            const float wide = 1.02f * d.reach(); // (at a mask's edge a normal turns a little beside the dab too)
-            p.ends[i] = p.x[i];
-            if (!(glm::dot(o, o) < wide * wide)) continue;
-            q.weight = weightOf(p.who[i]);
-            d.remember(q);
-            at.take(d, q, leanOf(p.who[i]));
-            p.ends[i] = at.foot, p.normal[i] = q.normal, p.from[i] = q.from, p.note[i] = q.note;
+    }
+    void askAll(std::span<const uint32_t> points) {
+        std::vector<uint32_t> open;
+        for (const uint32_t v : points) { // (the pages are made here: no thread makes one)
+            const Held& h = paged(held, v);
+            if (!h.met || (weight && !h.leans)) open.push_back(v);
         }
-        for (size_t i = 0; i < p.who.size(); ++i)
-            if (p.ends[i] != p.x[i] && std::isfinite(p.ends[i].x + p.ends[i].y + p.ends[i].z)) p.x[i] = p.ends[i], p.moved[i] = 1;
-        around(p);
+        poolFor(open.size(), [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) weightOf(open[i]), leanOf(open[i]);
+        }, atReach ? 32 : 1024); // (a covered point's answer is a ray)
     }
-    // The k-th triangle of a leaf as the dabs so far leave it: its heights stand on this. `seen`: the normals of the leaf's own points now.
-    void seenNow(const Patch& p, std::vector<glm::vec3>& seen) const {
-        seen.resize(p.own);
-        for (size_t i = 0; i < p.own; ++i) seen[i] = normalOf(p, i);
-    }
-    MicroTriangle standing(const Patch& p, const std::vector<glm::vec3>& seen, size_t k, uint32_t id) const {
+    // Triangle `id` as the dabs so far leave it: its heights stand on this.
+    MicroTriangle standing(uint32_t id) {
         MicroTriangle T;
         T.set(*start, id, start->micro->n);
-        for (int c = 0; c < 3; ++c) T.p[c] = p.x[p.leaf[k][T.slot[c]]], T.nrm[c] = seen[p.leaf[k][T.slot[c]]];
+        const glm::uvec3 t = start->triangles[id];
+        for (int c = 0; c < 3; ++c) {
+            const uint32_t v = t[T.slot[c]];
+            size_t k = 0;
+            while (k < seen.size() && seen[k].first != v) ++k;
+            if (k == seen.size()) seen.emplace_back(v, ride->normalNow(v));
+            T.p[c] = ride->footOf(v), T.nrm[c] = seen[k].second;
+        }
         return T;
     }
-    std::vector<glm::vec3> seen;
+    std::vector<std::pair<uint32_t, glm::vec3>> seen; // the normals of the leaf in hand
     // Node n's heights and what the surface may bow out of its triangles: at most a third of a triangle's longest edge, which is no longer than its points' box.
     float room(uint32_t n, const Around& c) const {
         return shown->micro ? microNodeRoom(*start, *tree, n) * 1.001f + glm::length(c.hi - c.lo) * (MicroMesh::kPhong * 2.0f / 3.0f * 1.001f) : 0.0f;
@@ -454,7 +367,10 @@ void MeshRay::begin(const Mesh& start, const BVH& tree, const ScreenSculpt::Weig
     s_ = std::make_unique<State>();
     s_->start = &start, s_->tree = &tree, s_->weight = weight, s_->atReach = atReach;
     s_->shown.emplace(start);
-    if (s_->shown->micro) microNodeRoomReady(start, tree);
+    if (s_->shown->micro) {
+        microNodeRoomReady(start, tree);
+        s_->ride = std::make_unique<Ride>(start), s_->whole.assign(tree.nodeCount() / 64 + 1, 0);
+    }
     s_->pages.resize(start.vertexCount() / kPage + 1);
     s_->ground.resize(start.vertexCount() / kPage + 1);
     if (weight || atReach) s_->held.resize(start.vertexCount() / kPage + 1);
@@ -549,21 +465,22 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
     const auto meetLeaf = [&](uint32_t n) { // (a Micro level's)
         const auto ids = s.tree->leafTriangles(n);
         if (ids.empty()) return;
-        const State::Patch& p = s.patch(n);
         ++s.opened;
-        s.seenNow(p, s.seen);
+        s.seen.clear();
         glm::vec3 lo(std::numeric_limits<float>::max()), hi(-std::numeric_limits<float>::max());
-        for (size_t i = 0; i < p.own; ++i) lo = glm::min(lo, p.x[i]), hi = glm::max(hi, p.x[i]);
         size_t k = 0;
         for (const uint32_t id : ids) {
             if (id >= mesh.triangles.size()) continue;
-            if (!skipHidden || !mesh.triangleHidden(id)) meetHeights(id, s.standing(p, s.seen, k, id));
+            const MicroTriangle T = s.standing(id);
+            for (const glm::vec3& x : T.p) lo = glm::min(lo, x), hi = glm::max(hi, x);
+            if (!skipHidden || !mesh.triangleHidden(id)) meetHeights(id, T);
             ++k;
         }
         if (k == 0) return;
         Around& leaf = s.box(n);
         leaf.lo = lo, leaf.hi = hi;
     };
+    if (micro) s.follow();
     if (micro && s.lastLeaf != ~0u) meetLeaf(s.lastLeaf);
     const uint32_t before = s.lastLeaf;
     uint32_t bestLeaf = before;
@@ -626,14 +543,7 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
 void MeshRay::ask(std::span<const uint32_t> points) {
     State& s = *s_;
     if (!s.weight && !s.atReach) return;
-    std::vector<uint32_t> open;
-    for (const uint32_t v : points) { // (the pages are made here: no thread makes one)
-        const State::Held& h = paged(s.held, v);
-        if (!h.met || (s.weight && !h.leans)) open.push_back(v);
-    }
-    poolFor(open.size(), [&](size_t b, size_t e) {
-        for (size_t i = b; i < e; ++i) s.weightOf(open[i]), s.leanOf(open[i]);
-    }, s.atReach ? 32 : 1024); // (a covered point's answer is a ray)
+    s.askAll(points);
 }
 
 const MeshRay::At& MeshRay::at(uint32_t v) {
@@ -668,6 +578,7 @@ size_t MeshRay::outside() {
     State& s = *s_;
     const Mesh& mesh = *s.start;
     size_t out = 0;
+    if (s.ride) s.follow();
     std::vector<std::pair<glm::vec3, glm::vec3>> over; // the boxes of the node and all above it
     const std::function<void(uint32_t)> down = [&](uint32_t n) {
         const Around& c = s.box(n);
@@ -675,9 +586,7 @@ size_t MeshRay::outside() {
         over.emplace_back(c.lo - room, c.hi + room);
         if (s.tree->isInner(n)) down(s.tree->leftChild(n)), down(s.tree->leftChild(n) + 1);
         else {
-            const State::Patch* p = s.shown->micro ? &s.patch(n) : nullptr;
-            if (p) s.seenNow(*p, s.seen);
-            size_t k = 0;
+            s.seen.clear();
             for (const uint32_t id : s.tree->leafTriangles(n)) {
                 if (id >= mesh.triangles.size()) continue;
                 const auto look = [&](const glm::vec3& x) {
@@ -685,7 +594,7 @@ size_t MeshRay::outside() {
                 };
                 if (s.shown->micro) {
                     const MicroMesh& mm = *mesh.micro;
-                    const MicroTriangle T = s.standing(*p, s.seen, k++, id);
+                    const MicroTriangle T = s.standing(id);
                     for (uint32_t j = 0; j <= mm.n; ++j)
                         for (uint32_t i = 0; i + j <= mm.n; ++i) {
                             glm::vec3 x, normal;
@@ -705,7 +614,7 @@ size_t MeshRay::outside() {
 }
 
 const std::vector<ScreenSculpt::OnMesh>& MeshRay::dabs() const { return s_->dabs; }
-glm::uvec3 MeshRay::work() const { return {uint32_t(s_->nodes.size()), uint32_t(s_->opened), uint32_t(s_->stepped)}; }
+glm::uvec3 MeshRay::work() const { return {uint32_t(s_->nodes.size()), uint32_t(s_->opened), uint32_t(s_->ride ? s_->ride->taken : 0)}; }
 
 bool MeshRay::ready() const { return s_ != nullptr; }
 void MeshRay::end() { s_.reset(); }
