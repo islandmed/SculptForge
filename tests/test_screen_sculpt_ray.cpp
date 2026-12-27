@@ -261,7 +261,7 @@ TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) {
                     if (stroke == 1) CHECK(boxes.outside() == 0);
                     boxes.begin(start, tree);
                     Off ours, turn, between, jump;
-                    size_t rays = 0, differ = 0, first = 0, plain = 0;
+                    size_t rays = 0, differ = 0, only = 0, first = 0, plain = 0;
                     const bool print = stroke == 1 || stroke == 10;
                     for (int k = 0; k < 43; ++k) {
                         const float at = -0.4f + 0.15f * radius * float(k);
@@ -282,7 +282,7 @@ TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) {
                                 const bool there = ray.cast(o, way, x), truly = surfaceRaycast(bent, bentTree, o, way, y);
                                 ++rays;
                                 if (there != truly) {
-                                    ++differ;
+                                    ++differ, only += there;
                                     continue;
                                 }
                                 if (!there) continue;
@@ -317,9 +317,9 @@ TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) {
                     }
                     if (!print) continue;
                     const size_t out = boxes.outside();
-                    std::printf("  brush %d radius %.2f (%.0f base edges), waves of %.1f edges, %.2f high, stroke %d: %zu rays, hit or miss differs on %zu, over .01 r on %zu (the bare base: %zu), p99 %.4f r, worst %.4f\n"
+                    std::printf("  brush %d radius %.2f (%.0f base edges), waves of %.1f edges, %.2f high, stroke %d: %zu rays, hit or miss differs on %zu (only the ray hits: %zu), over .01 r on %zu (the bare base: %zu), p99 %.4f r, worst %.4f\n"
                                 "      turn over on %zu, p99 %.4f, worst %.4f | between over on %zu, p99 %.4f, worst %.4f | jump after the first dab over on %zu of %zu, worst %.4f | before it %zu off; %zu corners outside; begin() %.2f ms\n",
-                                int(type), double(radius), double(radius / edge), double(wave / edge), double(high / edge), stroke, rays, differ, ours.over, plain, ours.at(0.99), ours.at(1.0),
+                                int(type), double(radius), double(radius / edge), double(wave / edge), double(high / edge), stroke, rays, differ, only, ours.over, plain, ours.at(0.99), ours.at(1.0),
                                 turn.over, turn.at(0.99), turn.at(1.0), between.over, between.at(0.99), between.at(1.0), jump.over, jump.all.size(), jump.at(1.0), first, out, press);
                     std::fflush(stdout);
                     CHECK(jump.all.size() > 0 && turn.all.size() > 0);

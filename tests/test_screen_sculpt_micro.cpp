@@ -690,6 +690,7 @@ public:
     bool holds() const override { return true; }
     bool pick(const ScreenSculpt::Dab& d, bool, ScreenSculpt::Picked& out) override {
         RayHit hit;
+        straight.push_back(ray_.cast(look_.eye, look_.ray(d.x, d.y), hit));
         if (!pickNearCursor(d.x, d.y, d.radius, [&](float x, float y, RayHit& h) { return ray_.cast(look_.eye, look_.ray(x, y), h); }, hit)) return false;
         out.at = hit.position, out.radius = d.radius * glm::dot(hit.position - look_.eye, look_.forward) / look_.f;
         return true;
@@ -703,6 +704,7 @@ public:
     }
     void ask(std::span<const uint32_t> points) override { ray_.ask(points); }
     bool weighs() const override { return false; }
+    std::vector<char> straight; // each dab: the pen's own line of sight met something (else a place beside it was looked for)
 
 private:
     const Look& look_;
@@ -723,6 +725,7 @@ void places(const Scene& s, float edges, float strength) {
     BVH tree;
     tree.build(s.rough);
     using Stood = std::vector<std::pair<glm::vec3, float>>;
+    std::vector<char> straight, bare; // today's, each dab: the pen's own line of sight meets the level, and the bare base
     const auto stroke = [&](const Stood* at, Stood* kept) { // at: null, picked as the brush on the mesh does
         Mesh m = s.rough;
         BVH bvh;
@@ -736,6 +739,7 @@ void places(const Scene& s, float edges, float strength) {
             else {
                 const glm::vec2 p = glm::mix(s.path.from, s.path.to, float(k) * spacing / length);
                 RayHit hit;
+                if (kept) straight.push_back(microRaycast(m, bvh, s.look.eye, s.look.ray(p.x, p.y), hit)), bare.push_back(bvh.raycast(m, s.look.eye, s.look.ray(p.x, p.y), hit));
                 if (!pickNearCursor(p.x, p.y, r, [&](float x, float y, RayHit& h) { return microRaycast(m, bvh, s.look.eye, s.look.ray(x, y), h); }, hit)) continue;
                 d.center = hit.position, d.radius = r * glm::dot(hit.position - s.look.eye, s.look.forward) / s.look.f;
             }
@@ -759,7 +763,8 @@ void places(const Scene& s, float edges, float strength) {
     for (const bool asks : {false, true}) {
         ScreenSculpt pic;
         CHECK(pic.begin(s.look.v, s.depth[1]));
-        if (asks) pic.pickWith(std::make_shared<LookPick>(s.look, s.rough, tree));
+        const auto picker = std::make_shared<LookPick>(s.look, s.rough, tree);
+        if (asks) pic.pickWith(picker);
         ScreenSculpt::Dab d;
         d.x = s.path.from.x, d.y = s.path.from.y, d.radius = r, d.strength = strength;
         groundFor(pic, s, d);
@@ -776,8 +781,10 @@ void places(const Scene& s, float edges, float strength) {
         for (size_t k = 0; k < std::min(ours.size(), today.size()); ++k) {
             const glm::vec3 way = ours[k].first - today[k].first, sight = glm::normalize(today[k].first - s.look.eye);
             const float deep = glm::dot(way, sight), edge = s.rough.micro->baseEdge;
-            std::printf("      dab %2zu: off by %.2f edges (%.4f r), %+.2f in depth, %.2f sideways; radius %+.3f %%\n", k + 1, double(glm::length(way) / edge), double(glm::length(way) / today[k].second), double(deep / edge),
-                        double(glm::length(way - sight * deep) / edge), double(ours[k].second / today[k].second - 1.0f) * 100.0);
+            std::printf("      dab %2zu: off by %.2f edges (%.4f r), %+.2f in depth, %.2f sideways; radius %+.3f %%%s\n", k + 1, double(glm::length(way) / edge), double(glm::length(way) / today[k].second), double(deep / edge),
+                        double(glm::length(way - sight * deep) / edge), double(ours[k].second / today[k].second - 1.0f) * 100.0,
+                        !asks || k >= straight.size() || k >= picker->straight.size() || (straight[k] && bare[k] && picker->straight[k]) ? "" :
+                        (std::string(" | the pen's own line meets: the bare base ") + (bare[k] ? "yes" : "no") + ", today's level " + (straight[k] ? "yes" : "no") + ", our ray " + (picker->straight[k] ? "yes" : "no")).c_str());
         }
         show(asks ? "asked of the level" : "from the picture", stroke(&ours, nullptr));
     }

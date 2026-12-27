@@ -616,7 +616,7 @@ TEST(screen_sculpt_no_tile_goes_while_a_stroke_is_done_again_or_laid) {
     std::filesystem::create_directories(dir);
     const std::string path = (dir / "head.sfdetail").string();
     std::string error;
-    CHECK(focusWriteSyntheticHead(path, 40000, 3, error));
+    CHECK(focusWriteSyntheticHead(path, 40000, FocusDetail::kCoarseLevel + 1, error)); // (finer than what is always there: else nothing streams)
     for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
         Mesh whole, streamed;
         const auto all = FocusDetail::open(path, whole, error), some = FocusDetail::open(path, streamed, error);
