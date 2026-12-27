@@ -235,7 +235,7 @@ void App::screenFirstGround() {
         // (a mask and hidden faces join here: PictureWeights::of)
         // Point by point as the brush comes to them, where the mesh stands still till the lift. Else nothing is asked: that stroke is done again, and asks then.
         if (quiet)
-            picture_->press.atReach = ScreenSculpt::askedOnce([c = picture_->covered](uint32_t v) { return (*c)(v) ? PictureWeights::kNotThere : 1.0f; }, doc_.mesh.vertexCount());
+            picture_->press.atReach = ScreenSculpt::askedOnce([c = picture_->covered](uint32_t v) { return (*c)(v) ? PictureWeights::kCovered : 1.0f; }, doc_.mesh.vertexCount());
     }
     // (A new picture: nothing is being laid, so the mesh can be asked, until this stroke's own laying begins.)
     picture_->from = screenFirstPickFrom(picture_->pic);
@@ -464,7 +464,7 @@ void App::screenFirstLay(PictureStroke& p) {
             if (p.covered) {
                 now = std::make_shared<const CoveredShells>(*p.covered, nullptr);
                 press.weight = {};
-                press.atReach = ScreenSculpt::askedOnce([now](uint32_t v) { return (*now)(v) ? PictureWeights::kNotThere : 1.0f; }, doc_.mesh.vertexCount());
+                press.atReach = ScreenSculpt::askedOnce([now](uint32_t v) { return (*now)(v) ? PictureWeights::kCovered : 1.0f; }, doc_.mesh.vertexCount());
             }
             const ScreenSculpt::Again how = p.pic.again(pictureAgain_, doc_.mesh, press, screenFirstCast(p.from.pick.culling),
                                                         std::make_shared<PicturePick>(p.from, doc_.mesh, doc_.bvh, press.weight, press.atReach));
