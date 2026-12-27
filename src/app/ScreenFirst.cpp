@@ -278,13 +278,14 @@ void App::screenFirstNear() {
     // Its depths are there: a stroke begins on them now, in a frame of its own, and the press finds that done.
     ScreenSculpt::View v;
     const size_t number = renderer_.pictureAheadReady(v.width, v.height);
-    if (number == 0 || pictureSpare_.use_count() != 1 || pictureSpare_->ahead == number) return; // (use_count: 0 while there is none)
+    if (number == 0 || number == pictureEmpty_ || pictureSpare_.use_count() != 1 || pictureSpare_->ahead == number) return; // (use_count: 0 while there is none)
     if (std::exchange(pictureBegins_, number) != number) return redrawIn(0.0);
     const Camera here = partCamera(); // (as screenFirstHold)
     v.view = here.view(), v.proj = here.projection();
     const Uint64 t1 = SDL_GetTicksNS();
     pictureSpare_->ahead = pictureSpare_->pic.begin(v, screenDepth_) ? number : 0;
-    if (pictureSpare_->ahead) SDL_Log("picture stroke: number %zu taken at rest has its depths begun in %.1f ms", number, msSince(t1));
+    if (!pictureSpare_->ahead) pictureEmpty_ = number;
+    else SDL_Log("picture stroke: number %zu taken at rest has its depths begun in %.1f ms", number, msSince(t1));
 }
 
 // SF_PICTURE_AHEAD=check: begun now, is it the same?
