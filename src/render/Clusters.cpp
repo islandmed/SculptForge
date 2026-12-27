@@ -553,6 +553,31 @@ CoarseDraw coarseDraw(const CoarseFrame& f) {
     return f.stillSeconds >= kStillDelay ? CoarseDraw::Full : CoarseDraw::UntilStill;
 }
 
+bool StillRate::tryWanted(double guessMs, double stillFrameMs, uint64_t triangles) const {
+    if (!(any > 0.0) || triangles == 0) return false; // (no GPU timer: a try would tell nothing)
+    if (guessMs <= stillFrameMs || guessMs > (slow ? 1.5 : 6.0) * stillFrameMs) return false;
+    const uint64_t apart = triangles > tried ? triangles - tried : tried - triangles;
+    return tried == 0 || apart * 4 > tried;
+}
+
+void StillRate::note(double gpuMs, double cpuBeforeDrawMs, uint64_t triangles, bool fullFrame, bool wasTry, double stillFrameMs) {
+    any = nextGpuMsPerTriangle(any, gpuMs, cpuBeforeDrawMs, triangles);
+    if (!fullFrame) return;
+    const double now = nextGpuMsPerTriangle(0.0, gpuMs, cpuBeforeDrawMs, triangles);
+    if (!(now > 0.0)) return;
+    if (wasTry) slow = now * double(triangles) > stillFrameMs;
+    if (wasTry || !(full > 0.0) || triangles * 4 > fullTriangles * 5) {
+        full = now;
+        fullTriangles = triangles;
+    } else if (triangles * 4 >= fullTriangles * 3) {
+        full = nextGpuMsPerTriangle(full, gpuMs, cpuBeforeDrawMs, triangles);
+    } else if (now < full) {
+        full = 0.8 * full + 0.2 * now;
+    } else if (const double least = now * double(triangles) / double(fullTriangles); least > full) {
+        full = 0.8 * full + 0.2 * std::min(least, 4.0 * full); // (the big view takes at least as long)
+    }
+}
+
 std::vector<uint32_t> updateCoarseLevels(CoarseLevels& L, const Mesh& mesh, const UploadOrder& order,
                                          const std::vector<uint32_t>& dirty) {
     std::vector<uint32_t> changed;

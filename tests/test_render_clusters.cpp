@@ -813,6 +813,64 @@ TEST(coarse_still_frame_estimate_survives_a_slow_frame) {
     CHECK(nextGpuMsPerTriangle(0.0, 6.0, 0.5, top) > 0.0);
 }
 
+namespace {
+// A GPU with 6 ms of fixed costs a frame. `rest`: a view of so many triangles comes to rest; what it ends on.
+struct RestingGpu {
+    double msPerTriangle;
+    StillRate rate;
+    int tries = 0;
+    CoarseDraw rest(uint64_t triangles) {
+        CoarseFrame f;
+        f.stillSeconds = 2.0;
+        CoarseDraw last = CoarseDraw::Preview;
+        for (int i = 0; i < 8; ++i) {
+            f.fullFrameMs = double(triangles) * rate.rate();
+            last = rate.any > 0.0 ? coarseDraw(f) : CoarseDraw::Preview;
+            const bool go = last == CoarseDraw::Preview && rate.tryWanted(f.fullFrameMs, f.stillFrameMs, triangles);
+            if (go) ++tries, rate.tried = triangles;
+            const bool full = go || last == CoarseDraw::Full;
+            const uint64_t drawn = full ? triangles : std::min<uint64_t>(triangles, 1800000);
+            rate.note(6.0 + msPerTriangle * double(drawn), 0.0, drawn, full, go, f.stillFrameMs);
+        }
+        return last;
+    }
+};
+} // namespace
+
+TEST(a_resting_preview_tries_one_full_frame) {
+    // By the coarse frames' rate 28M triangles take over 100 ms on both GPUs; only a full frame tells them apart.
+    const uint64_t whole = 28000000;
+    RestingGpu fast{1e-6, {}}, slow{4e-6, {}};
+    CHECK(fast.rest(whole) == CoarseDraw::Full);
+    CHECK(slow.rest(whole) == CoarseDraw::Preview);
+    CHECK(fast.tries == 1);
+    CHECK(slow.tries == 1);
+    // Zooming in and out: the close view's rate, nearly all fixed costs, doesn't put the whole model on its preview again.
+    for (int i = 0; i < 10; ++i) {
+        CHECK(fast.rest(2000000) == CoarseDraw::Full);
+        CHECK(fast.rest(whole) == CoarseDraw::Full);
+    }
+    CHECK(fast.tries == 1);
+    // A slow GPU over ten views: no slow frame after every zoom.
+    for (const uint64_t view : {2, 28, 10, 40, 5, 60, 28, 34, 15, 28}) slow.rest(view * 1000000);
+    CHECK(slow.tries <= 2);
+    CHECK(slow.rest(whole) == CoarseDraw::Preview);
+    CHECK(slow.rest(10000000) == CoarseDraw::Full); // (46 ms)
+    // One stall inside the try isn't for good: what closer views measure brings the rate down.
+    RestingGpu stalled{1e-6, {}};
+    stalled.rate.any = 4.3e-6, stalled.rate.tried = whole;
+    stalled.rate.note(500.0, 0.0, whole, true, true, 100.0);
+    CHECK(stalled.rate.slow);
+    for (int i = 0; i < 4; ++i) stalled.rest(5000000);
+    CHECK(stalled.rest(whole) == CoarseDraw::Full);
+    // Without a GPU timer, and six times over the budget: no try.
+    CHECK(!StillRate().tryWanted(200.0, 100.0, whole));
+    StillRate r;
+    r.any = 1e-5;
+    CHECK(r.tryWanted(280.0, 100.0, whole));
+    CHECK(!r.tryWanted(601.0, 100.0, whole));
+}
+
 TEST(coarse_levels_not_drawn_for_a_stroke_with_the_view_still) {
     // gh#184 (a 10.34M-triangle head, Sharp Crease): creases beside the brush faded out and back in as each stroke
     // began. Every frame from the pen going down to the stroke's first upload drew the whole mesh coarse; on a mesh

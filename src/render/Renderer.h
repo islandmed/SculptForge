@@ -85,6 +85,7 @@ struct RenderSettings {
     bool dimInactive = true;   // Parts other than the active one render slightly darker
     bool motionProxy = false;  // the view is moving (Fast Navigation): draw big meshes' lighter proxy (render/Clusters.h)
     double stillSeconds = 0.0; // how long the view has been still (0 while it moves): coarse levels give way to full detail
+    double idleSeconds = 0.0;  // ... and nobody touched the pen, mouse or keys (hovering counts as touching)
     bool stroking = false;     // a stroke runs (its dabs still landing): coarse levels stay
     // Offline frames (the timelapse, --render): always the full mesh, never its coarse levels. In the view a frame
     // too slow for the still budget stays coarse while edited clusters draw in full until their levels follow, so
@@ -572,8 +573,13 @@ public:
     bool coarseStillWanted() const { return stillWanted_; }
     // The frame governor's GPU timer: the whole frame's GPU time, the CPU's before the 3D view drew (render/Clusters.h:
     // nextGpuMsPerTriangle)
-    void noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs = 0.0, bool waiting = false);
     bool drewWaiting() { return std::exchange(waitDrawn_, false); } // since the last call: points of strokes that wait for the mesh (goes to noteGpuFrame)
+    // `full`: every mesh was drawn in full (drewFull), not at its coarse levels or motion proxies.
+    void noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs = 0.0, bool waiting = false, bool full = false, bool wasTry = false);
+    bool drewFull() const { return lastCoarseClusters_ == 0 && !proxyUsed_; }
+    // The last frame was the one full frame a resting preview tries (Clusters.h: StillRate): its GPU time is wanted now.
+    // Told once: a frame without the 3D view after it is no try.
+    bool takeFullTry() { return std::exchange(fullTry_, false); }
     void setTriangleRate(double millionsPerSecond) { triangleRateM_ = millionsPerSecond; } // (calibration; 0 = unknown)
     void setStroking(bool on) { stroking_ = on; } // a stroke runs: sync leaves the edited clusters' levels until it ends
     // The last syncScene left motion proxies to build (a few milliseconds of them a frame; the rest draw in full).
@@ -957,7 +963,6 @@ private:
     size_t lastCoarseClusters_ = 0;
     bool previewOnly_ = false, stillWanted_ = false, stroking_ = false;
     uint64_t fullUploads_ = 0;
-    double gpuMsPerTriangle_ = 0.0; // measured (moving average), 0 = not yet
     // The same while strokes wait for the mesh and its points go through their dabs first: many times as much, so a turning view gets a budget of
     // its own (waitingBudget). Not known yet: taken as slow, a coarse frame or two instead of a long one.
     double waitMsPerTriangle_ = 0.0;
@@ -965,6 +970,12 @@ private:
     int waitSlow_ = 0;           // frames in a row over 100 ms that did
     bool waitHidden_ = false;    // this frame leaves the strokes out
     size_t waitingBudget(size_t budget) const;
+    StillRate stillRate_; // the measured GPU time per triangle
+    bool fullTry_ = false;
+    double previewMs_ = 0.0, previewLimitMs_ = 100.0; // what stayed on its preview in the last frame: its estimate in full
+    uint64_t previewTriangles_ = 0;
+    StillRate waitRate_;  // ... and with waiting strokes drawn: what the view at rest goes by
+    bool previewWaits_ = false;
     double triangleRateM_ = 0.0;    // calibrated, million triangles a second (0 = unknown)
     std::vector<uint8_t> coarseLevel_;
     // `litsphere`: the mesh's own (SceneMesh::litsphere), kLitSphereScene = settings.litsphere.

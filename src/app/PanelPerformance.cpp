@@ -225,6 +225,7 @@ int App::viewSamples() {
 // (Renderer::coarsePreviewOnly).
 void App::noteStillness() {
     renderSettings_.stillSeconds = perf_.movingNow ? 0.0 : ImGui::GetTime() - perf_.stillSince;
+    renderSettings_.idleSeconds = ImGui::IsAnyMouseDown() ? 0.0 : double(SDL_GetTicksNS()) * 1e-9 - lastInputAt_;
     renderSettings_.stroking = doc_.sculptor.strokeActive() || strokeFinishing_ || !dabQueue_.empty();
     renderer_.setStroking(renderSettings_.stroking);
     // A stroke on a 16K texture that costs over 100 ms a dab: say once what helps (the status bar now, the Texture Image panel after).
