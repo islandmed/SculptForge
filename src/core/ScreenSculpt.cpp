@@ -48,7 +48,7 @@ void ScreenSculpt::clear() {
     dabs_ = 0;
     laid_.clear();
     run_.down = run_.waits = false, run_.way = 0.0, run_.box = {};
-    ground_.reset(), planned_ = false;
+    ground_.reset(), planned_ = false, scarce_ = 0;
     changed_ = {};
     before_.clear(), shown_.clear(), kept_.clear(), notes_.clear();
 }
@@ -208,6 +208,21 @@ bool ScreenSculpt::settle(float& ax, float& ay, float r) const {
     return shows(ax, ay);
 }
 
+bool ScreenSculpt::allThere(const glm::vec3& center, float reach, float pixels) const {
+    const Ground& g = *ground_;
+    if (g.thin == 1) return true;
+    if (g.each != 1) return false;
+    if (!(g.denseBeside > 0.0f)) return glm::distance(center, g.denseAt) + reach <= g.denseRadius;
+    return 1.5f * pixels <= g.denseBeside && (ortho_ || 3.0f * reach < -(v_.view * glm::vec4(center, 1.0f)).z); // (what is nearer than its middle shows wider)
+}
+
+size_t ScreenSculpt::groundBytes() const {
+    if (!ground_) return 0;
+    const Ground& g = *ground_;
+    const auto of = [](const auto& v) { return v.capacity() * sizeof(v[0]); };
+    return of(g.pos) + of(g.nrm) + of(g.first) + of(g.leans) + of(g.who) + of(g.weights) + of(g.notes) + of(g.edges) + of(g.list) + of(g.once);
+}
+
 bool ScreenSculpt::grounded(const Dab& d) const {
     constexpr size_t kLeast = 1500; // (fewer, and the plane is up to 2 px off)
     if (!ground_) return false;
@@ -218,7 +233,7 @@ bool ScreenSculpt::grounded(const Dab& d) const {
     if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(r) || !settle(x, y, r)) return true; // (no dab there)
     const float at = z_[size_t(int(y)) * size_t(v_.width) + size_t(int(x))], reach = r * (ortho_ ? 1.0f : d0_ * std::exp(-at / f_)) / f_;
     const glm::vec3 center = inMesh(x, y, at);
-    if (g.each == 1 && glm::distance(center, g.denseAt) + reach <= g.denseRadius) return true;
+    if (allThere(center, reach, r)) return true;
     size_t in = 0;
     for (size_t i = 0; i < g.pos.size() && in < kLeast; ++i) {
         const glm::vec3 o = g.pos[i] - center;
@@ -296,7 +311,16 @@ bool ScreenSculpt::dab(const Dab& asked) {
         const glm::vec3 n = glm::normalize(turn * glm::vec3(-lean, 1.0f - glm::dot(lean, ray)));
         l.mesh = {PlaneKernel::forDab(d.brush, p, n, inMesh(d.x + mx / sum, d.y + my / sum, sz / sum)), d.share, rule, glm::normalize(turn[1])};
         if (ground_) {
-            if (!planeOn(*ground_, l.mesh, !run_.showing)) return false; // (never the picture's instead: which one it is would hang on where the points happen to lie)
+            // Too few of them: the picture's plane for now, and the mesh's for the whole stroke at lay(). None in the mesh either: no dab, as on the mesh.
+            constexpr size_t kFew = 50;
+            const OnMesh seen = l.mesh;
+            const size_t on = planeOn(*ground_, l.mesh, !run_.showing);
+            if (on < kFew && !allThere(l.mesh.kernel.center, l.mesh.kernel.r, r)) {
+                l.mesh = seen;
+                if (!run_.showing) ++scarce_;
+            } else if (on == 0) {
+                return false;
+            }
             if (!laid_.empty()) // (from where it touched before to where it touches now, not to where the picture shows it)
                 if (const glm::vec3 way = l.mesh.kernel.center - laid_.back().mesh.kernel.center; glm::length(way) > 1e-12f) l.mesh.kernel.strokeDir = glm::normalize(way);
             if (rule) rule->onPlane(l.mesh, ground_->sample());

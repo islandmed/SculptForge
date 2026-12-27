@@ -63,12 +63,17 @@ public:
     void beginOn(const ScreenSculpt& before);
     // After begin(): one of `each` points of the mesh (rounded down to a power of two), all over it, goes along with this stroke's dabs and those of the strokes
     // begun on this picture. Each dab has its plane from them as the pen draws, and lay() takes those very dabs: the same ones however late it comes.
-    // `brush`: more of them round this place, if it needs them for its plane. `weights` as in Scratch, the same list lay() gets. `edges`: for a rule that asks
-    // for them. `shown`: where a point is drawn and its normal, if not where it lies.
-    void ground(const Mesh& mesh, size_t each, const Dab* brush = nullptr, std::span<const float> weights = {}, bool edges = false,
+    // `brush`: more of them in all the view shows (or, where those are too many, round this place), if it needs them for its plane. `weight`: of a point, by its
+    // number, what Scratch::weights has for it at lay(); asked on all threads, for these points and the ones beside them only; empty: 1. `edges`: for a rule
+    // that asks for them. `shown`: where a point is drawn and its normal, if not where it lies.
+    using Weight = std::function<float(uint32_t)>;
+    void ground(const Mesh& mesh, size_t each, const Dab* brush = nullptr, const Weight& weight = {}, bool edges = false,
                 const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown = {});
     bool grounded(const Dab& d) const; // enough of them under this brush for its plane, or all there are there
     size_t groundPoints() const { return ground_ ? ground_->pos.size() : 0; }
+    size_t groundBytes() const;
+    size_t scarce() const { return scarce_; } // dabs of this stroke with too few of those points for a plane though the mesh has more there: lay() then takes
+                                              // the planes of the whole stroke from the mesh
     bool shows(float x, float y) const; // the surface, at this pixel
     // Lays one dab: where the pen is, or, off the surface but the brush still over it, at the nearest place it shows. False: nothing there.
     bool dab(const Dab& d);
@@ -184,20 +189,23 @@ private:
         std::vector<float> weights, notes, edges;
         size_t dense = 0, each = 1, thin = 1; // the first `dense` of them are one of `each`, all in a ball round the brush; the others one of `thin`
         glm::vec3 denseAt{0.0f};
-        float denseRadius = 0.0f;
+        float denseRadius = 0.0f, denseBeside = 0.0f; // the ball; or, not 0: all in the view and this many pixels beside it
         // Those within `radius` of a place, in their order, and some around them: the same list for the dabs that follow (points outside it stand still
         // meanwhile). Not `keep`: a dab only shown, which leaves the list alone.
         const std::vector<uint32_t>& near(const glm::vec3& at, float radius, bool keep);
         std::vector<uint32_t> list, once;
         glm::vec3 listAt{0.0f};
         float listRadius = 0.0f; // 0: none yet
-        void know(const Mesh& mesh, std::span<const float> weights, bool edges); // of the points in `who`
+        void know(const Mesh& mesh, const Weight& weight, bool edges); // of the points in `who`
         Rule::Sample sample() const { return {who, pos, nrm, weights, edges, dense, each, thin}; }
     };
-    static bool planeOn(Ground& g, OnMesh& d, bool keep = true); // the dab's plane and the place the pen touches. False: none of the points there, d stays as it is
+    static size_t planeOn(Ground& g, OnMesh& d, bool keep = true); // the dab's plane and the place the pen touches, from how many points. 0: d stays as it is
+    bool allThere(const glm::vec3& center, float reach, float pixels) const; // every point of the mesh within reach goes along
     static void moveGround(Ground& g, const OnMesh& d);
     std::shared_ptr<Ground> ground_; // goes on from stroke to stroke; one that is finished doesn't look at it again
-    bool planned_ = false;           // the dabs have their planes from it: for good
+    bool planned_ = false;           // the dabs have their planes from it: for good, unless
+    size_t scarce_ = 0;
+    bool planned() const { return planned_ && scarce_ == 0; }
     std::shared_ptr<const Sheet> sheetUnder(float x, float y, float r, float at, bool clay) const;
 
     View v_;
