@@ -7,3 +7,4 @@ so the flash never ended there and pulled the panel back every frame. One SDL cl
 only, and the state is cleared between scripts.
 Tests: ui_show_me_detached (both orders); ui_serve_leftovers (levels_freeze, levels_rebuild, geometry_groups after
 help_search_shots). All red without the cure.
+The touch hints' start times were file statics of the same kind: now the app's own (sculpt_hint_phone twice in one server).

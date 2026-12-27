@@ -515,6 +515,8 @@ private:
         float startTile = 64.0f; // the Library's thumbnails and rows then
         int startRows = 2;
     } edgeDrag_;
+    // When each "Tap to show the tools" bubble began, in this app's ImGui time (a second app in one process counts anew).
+    double handleHintSince_ = 0.0, sculptHintAt_ = 0.0, p27HintSince_ = 0.0;
     bool handleHintDrawn_ = false; // the first-time "Tap to show the tools" bubble was drawn this frame (the UI test reads it)
     double grabberCueUntil_ = 0.0; // the one-time cue after the first fold: that line stays wide until then
     int edgeCue_ = -1;             // ...the line it is

@@ -4346,13 +4346,12 @@ void App::drawEdges() {
         dl->PopClipRect();
         // The one-time bubble beside the folded left shelf's line on a touch screen: said once, gone for good after a tap or a while.
         if (id == kEdgeLeftShelf && !e.open && touch && !uiPrefs_.preview2027 && !shell_.libraryFolded && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending()) {
-            static double hintSince = 0.0;
-            if (hintSince <= 0.0) hintSince = now;
-            if (now - hintSince > 20.0) {
+            if (handleHintSince_ <= 0.0) handleHintSince_ = now;
+            if (now - handleHintSince_ > 20.0) {
                 layout_.handleHintSeen = true;
                 noteLayoutChanged();
             } else {
-                redrawIn(20.0 - (now - hintSince) + 0.05);
+                redrawIn(20.0 - (now - handleHintSince_) + 0.05);
                 const char* text = tr("Tap to show the tools");
                 const float pad = 8.0f * s;
                 const ImVec2 ts = ImGui::CalcTextSize(text);
@@ -4374,14 +4373,13 @@ void App::drawEdges() {
         }
         // The second time: the first stroke on a phone while the tools are folded and the first bubble is long gone (said for 6 s, once, never again).
         if (id == kEdgeLeftShelf && !e.open && touch && !uiPrefs_.preview2027 && std::min(io.DisplaySize.x, io.DisplaySize.y) / s < shell::kPhoneShortSide) {
-            static double sculptHintAt = 0.0;
-            if (sculptHintAt <= 0.0 && drag_ == Drag::Stroke && layout_.handleHintSeen && !layout_.sculptHintSeen) {
-                sculptHintAt = now;
+            if (sculptHintAt_ <= 0.0 && drag_ == Drag::Stroke && layout_.handleHintSeen && !layout_.sculptHintSeen) {
+                sculptHintAt_ = now;
                 layout_.sculptHintSeen = true;
                 noteLayoutChanged();
             }
-            if (sculptHintAt > 0.0 && now - sculptHintAt < 6.0) {
-                redrawIn(6.05 - (now - sculptHintAt));
+            if (sculptHintAt_ > 0.0 && now - sculptHintAt_ < 6.0) {
+                redrawIn(6.05 - (now - sculptHintAt_));
                 const char* text = tr("Tap to show the tools");
                 const float pad = 8.0f * s;
                 const ImVec2 ts = ImGui::CalcTextSize(text);

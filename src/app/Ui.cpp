@@ -1632,7 +1632,7 @@ void resetUiGlobals() {
     g_pinCountSection.clear();
     g_pin = {};
     g_pinActive = g_inActionButton = false;
-    g_touchPin.armedCount = 0; // ("so far" is this script's: a warm app runs one script after another)
+    g_touchPin = {}; // (its frame and time stamps are the last app's; "so far" is this script's)
     g_shown.clear();
     g_popupInfo = true;
     g_nextShelf = ShelfNone, g_nextIndex = -1;
