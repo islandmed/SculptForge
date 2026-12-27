@@ -25,7 +25,13 @@ constexpr size_t kPart = 1 << 14;
 constexpr float kOff = 0.25f;      // radii the surface under the pen may lie before or behind what the picture shows
 
 // Where the picture shows a point: on a Micro level the base's points stand at their heights.
-inline glm::vec3 shownAt(const Mesh& m, uint32_t v) { return m.micro ? microShownCorner(m, v) : m.positions[v]; }
+// (A level that doesn't fit the mesh counts for nothing, as for surfaceRaycast: asked once, not per point.)
+struct Shown {
+    const Mesh& mesh;
+    bool micro;
+    explicit Shown(const Mesh& m) : mesh(m), micro(microMatches(m) && m.normals.size() == m.vertexCount()) {}
+    glm::vec3 operator()(uint32_t v) const { return micro ? microShownCorner(mesh, v) : mesh.positions[v]; }
+};
 
 using OnMesh = ScreenSculpt::OnMesh;
 
@@ -210,6 +216,7 @@ std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch
     // Even among the points in reach, by their numbers alone, so it leans no way: as many as give the dab that reaches the fewest its share.
     const std::vector<uint32_t>& reached = scratch->reached;
     Ground g;
+    const Shown shownAt(*mesh);
     const auto take = [&](size_t one) {
         std::vector<std::vector<uint32_t>> parts((reached.size() + kPart - 1) / kPart);
         poolFor(reached.size(), [&](size_t b, size_t e) {
@@ -218,7 +225,7 @@ std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch
         }, kPart);
         g.pos.clear(), g.nrm.clear(), g.who.clear();
         for (const auto& part : parts)
-            for (uint32_t v : part) g.pos.push_back(shownAt(*mesh, v)), g.nrm.push_back(mesh->normals[v]), g.who.push_back(v);
+            for (uint32_t v : part) g.pos.push_back(shownAt(v)), g.nrm.push_back(mesh->normals[v]), g.who.push_back(v);
     };
     const size_t thin = std::max<size_t>(1, reached.size() / (4 * kSample));
     take(thin);
@@ -301,12 +308,13 @@ bool ScreenSculpt::Taken::take(const Mesh& mesh, size_t more) {
     const uint32_t level = levelOf(each);
     const size_t rows = (points + each - 1) >> level, from = who.size(), to = std::min(rows, from + more);
     who.resize(to), pos.resize(to), nrm.resize(to);
+    const Shown shownAt(mesh);
     std::atomic<bool> some{false};
     poolFor(to - from, [&](size_t b, size_t e) {
         bool any = false;
         for (size_t i = from + b; i < from + e; ++i) {
             const uint32_t v = chosen(i, level, points);
-            who[i] = v, pos[i] = shownAt(mesh, v), nrm[i] = mesh.normals[v];
+            who[i] = v, pos[i] = shownAt(v), nrm[i] = mesh.normals[v];
             any = any || loose(mesh, v);
         }
         if (any) some = true;
@@ -326,8 +334,9 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
     auto g = std::make_shared<Ground>();
     const uint32_t level = levelOf(each);
     const size_t n = mesh.vertexCount(), rows = (n + (size_t(1) << level) - 1) >> level;
+    const Shown shownAt(mesh);
     const auto put = [&](size_t i, uint32_t v) {
-        g->who[i] = v, g->pos[i] = shownAt(mesh, v), g->nrm[i] = mesh.normals[v];
+        g->who[i] = v, g->pos[i] = shownAt(v), g->nrm[i] = mesh.normals[v];
         if (shown) shown(v, g->pos[i], g->nrm[i]);
     };
     const auto size = [&](size_t to) { g->who.resize(to), g->pos.resize(to), g->nrm.resize(to); };
@@ -390,7 +399,7 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
         poolFor(denser, [&](size_t from, size_t to) {
             for (size_t i = from; i < to; ++i) {
                 const uint32_t v = chosen(i, dense, n);
-                glm::vec3 p = shownAt(mesh, v), normal;
+                glm::vec3 p = shownAt(v), normal;
                 if (shown) shown(v, p, normal);
                 if (inside(p)) parts[from / kPart].push_back(v);
             }
@@ -578,6 +587,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     const std::vector<glm::vec3>& positions = mesh.positions;
     const std::span<const float> weights = scratch.weights.size() == positions.size() ? scratch.weights : std::span<const float>();
     const auto t0 = std::chrono::steady_clock::now();
+    const Shown shownAt(mesh);
     std::vector<OnMesh> dabs = onMesh(nullptr, nullptr);
     const Cells wide(dabs, planned() ? 1.0f : 1.0f + kOff);
     // What a dab can reach at all. (The brush is a ball around what it touches, seen or not, inside the view or beyond it: as on the mesh.)
@@ -586,7 +596,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
         poolFor(positions.size(), [&](size_t from, size_t to) {
             size_t cell = 0;
             for (size_t i = from; i < to; ++i)
-                if (wide.start(shownAt(mesh, uint32_t(i)), cell) && !(weights.size() && weights[i] < 0.0f) && !loose(mesh, uint32_t(i))) parts[from / kPart].push_back(uint32_t(i));
+                if (wide.start(shownAt(uint32_t(i)), cell) && !(weights.size() && weights[i] < 0.0f) && !loose(mesh, uint32_t(i))) parts[from / kPart].push_back(uint32_t(i));
         }, kPart);
         size_t total = 0;
         for (const auto& p : parts) total += p.size();
@@ -609,7 +619,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     poolFor(reached.size(), [&](size_t from, size_t to) {
         Part& out = parts[from / kPart];
         for (size_t i = from; i < to; ++i) {
-            const glm::vec3 p = shownAt(mesh, reached[i]);
+            const glm::vec3 p = shownAt(reached[i]);
             size_t cell = cells.index(cells.cell3(p));
             Point at{p, p, along ? mesh.normals[reached[i]] : glm::vec3(0.0f, 0.0f, 1.0f), weights.empty() ? 1.0f : weights[reached[i]], reached[i], 0.0f};
             if (!(at.weight > 0.0f)) continue;

@@ -827,6 +827,31 @@ TEST(screen_sculpt_points_read_before_the_press_are_of_these_micro_heights) {
     CHECK(sameDabs(strokeWith(h, copy, &taken), other));
 }
 
+// A level that no longer fits its mesh counts for nothing, as for the ray that picks: the points are read on the base, none of its heights out of their bounds.
+TEST(screen_sculpt_a_micro_level_that_does_not_fit_counts_for_nothing) {
+    const Hills h;
+    Mesh mesh = h.mesh;
+    std::string err;
+    CHECK(microDivide(mesh, 2, err));
+    microNoise(mesh, 0.01f, 9.0f, 1);
+    std::erase_if(mesh.triangles, [&](const glm::uvec3& t) { return glm::dot(mesh.positions[t.x], h.side) > 0.8f; }); // (away from the stroke)
+    mesh.rebuildTopology();
+    mesh.recomputeAllNormals();
+    CHECK(mesh.micro && !microMatches(mesh));
+    Mesh plain = mesh;
+    plain.micro.reset();
+    CHECK(sameDabs(strokeWith(h, mesh, nullptr), strokeWith(h, plain, nullptr)));
+    ScreenSculpt pic;
+    CHECK(pic.begin(h.v, h.depth));
+    h.stroke(pic, BrushType::Clay, 0.0f);
+    ScreenSculpt::Scratch scratch;
+    std::vector<uint32_t> moved, movedPlain;
+    std::vector<glm::vec3> by, byPlain;
+    pic.lay(mesh, scratch, moved, by);
+    pic.lay(plain, scratch, movedPlain, byPlain);
+    CHECK(!moved.empty() && moved == movedPlain && by == byPlain);
+}
+
 // ... and by a small brush, which writes heights alone, by its undo and its redo: each between the reading and the press.
 TEST(screen_sculpt_points_read_before_a_micro_stroke_or_its_undo_are_read_again) {
     const Hills h;
