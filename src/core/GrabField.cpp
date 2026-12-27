@@ -26,6 +26,8 @@ void GrabField::clear() {
     words.clear();
     copies.clear();
     verts.clear();
+    centers.clear();
+    formula = false;
 }
 
 void packGrabEntry(const GrabEntry& e, uint32_t out[2]) {
@@ -57,8 +59,42 @@ GrabEntry unpackGrabEntry(uint32_t a, uint32_t b) {
     return e;
 }
 
+void grabFormula(const GrabField& f, const glm::vec3& x, const std::function<void(uint32_t, float, const glm::vec3&)>& fn) {
+    // Copy i has f_i^5 / sum(f^4) of the pull (f the falloff). Over the largest falloff m, so that no fourth power underflows:
+    // q = f / m, w = f q^4 / sum(q^4), and its gradient (5 q^4 f' - f q^4 * 4 sum(q^3 f') / (m sum(q^4))) / sum(q^4).
+    const auto falloff = [&](size_t i, float& value, glm::vec3& slope) {
+        const glm::vec3 o = x - f.centers[i];
+        const float d = glm::length(o), u = std::clamp(1.0f - d / f.radius, 0.0f, 1.0f);
+        value = 0.0f, slope = glm::vec3(0.0f);
+        if (!(u > 0.0f)) return;
+        const float t = f.power == 1.0f ? u : std::pow(u, f.power);
+        value = t * t * (3.0f - 2.0f * t);
+        if (d > 0.0f) slope = o * (-6.0f * t * (1.0f - t) * (f.power * t / u) / d);
+    };
+    float most = 0.0f, sum = 0.0f, value;
+    glm::vec3 slope, rise(0.0f);
+    for (size_t i = 0; i < f.centers.size(); ++i) falloff(i, value, slope), most = std::max(most, value);
+    if (!(most > 0.0f)) return;
+    for (size_t i = 0; i < f.centers.size(); ++i) {
+        falloff(i, value, slope);
+        const float q = value / most;
+        sum += q * q * q * q;
+        rise += slope * (q * q * q);
+    }
+    for (size_t i = 0; i < f.centers.size(); ++i) {
+        falloff(i, value, slope);
+        if (!(value > 0.0f)) continue;
+        const float q = value / most, share = q * q * q * q / sum;
+        fn(uint32_t(i), f.scale * value * share, (slope * 5.0f - rise * (4.0f * value / (most * sum))) * (f.scale * share));
+    }
+}
+
 glm::vec3 grabFieldPosition(const GrabField& f, uint32_t v, const glm::vec3& x, const glm::vec3& delta) {
     glm::vec3 at = x;
+    if (f.formula) {
+        grabFormula(f, x, [&](uint32_t c, float w, const glm::vec3&) { at += (f.copies[c] * delta) * w; });
+        return at;
+    }
     const uint32_t code = v < f.code.size() ? f.code[v] : 0u, first = code >> GrabField::kCountBits;
     for (uint32_t i = 0; i < (code & GrabField::kMaxEntries); ++i) {
         const GrabEntry e = unpackGrabEntry(f.words[(first + i) * 2], f.words[(first + i) * 2 + 1]);
@@ -67,7 +103,7 @@ glm::vec3 grabFieldPosition(const GrabField& f, uint32_t v, const glm::vec3& x, 
     return at;
 }
 
-glm::vec3 grabFieldNormal(const GrabField& f, uint32_t v, const glm::vec3& n, const glm::vec3& delta) {
+glm::vec3 grabFieldNormal(const GrabField& f, uint32_t v, const glm::vec3& x, const glm::vec3& n, const glm::vec3& delta) {
     // The drag takes the surface around the vertex through F = I + sum(d * slope^T); a normal goes through F's cofactors.
     glm::mat3 F(1.0f);
     const uint32_t code = v < f.code.size() ? f.code[v] : 0u, first = code >> GrabField::kCountBits;
@@ -75,6 +111,7 @@ glm::vec3 grabFieldNormal(const GrabField& f, uint32_t v, const glm::vec3& n, co
         const GrabEntry e = unpackGrabEntry(f.words[(first + i) * 2], f.words[(first + i) * 2 + 1]);
         F += glm::outerProduct((f.copies[e.copy] * delta) / f.radius, e.slope);
     }
+    if (f.formula) grabFormula(f, x, [&](uint32_t c, float, const glm::vec3& g) { F += glm::outerProduct((f.copies[c] * delta) / f.radius, g - n * glm::dot(g, n)); });
     const glm::vec3 out = glm::cross(F[1], F[2]) * n.x + glm::cross(F[2], F[0]) * n.y + glm::cross(F[0], F[1]) * n.z;
     const float len = glm::length(out);
     return len > 1e-12f ? out / len : n;
@@ -86,8 +123,17 @@ bool Sculptor::grabField(const Mesh& mesh, GrabField& out) {
     if (grabVerts_.empty() || grabMirrors_.empty() || grabMirrors_.size() > GrabField::kMaxCopies || mesh.normals.size() != nv ||
         !mesh.layerTakesOffsets(layer_) || (micro_.active() && microMesh_ == &mesh) || dynTopo_.active())
         return false;
-    if (out.code.size() != nv) out.code.assign(nv, 0u);
     out.radius = grabRadius_;
+    const bool whole = grabFocal_ >= 0.0f && mesh.mask.empty() && !mesh.hasHidden() && grabCenters_.size() == grabMirrors_.size();
+    if (grabPlain_ && whole && grabVerts_.size() / grabMirrors_.size() >= out.formulaFrom) {
+        out.formula = true;
+        out.centers = grabCenters_;
+        out.scale = grabScale_;
+        out.power = std::exp2(2.0f * std::clamp(grabFocal_, -1.0f, 1.0f));
+        for (const auto& m : grabMirrors_) out.copies.push_back(m.second);
+        return true;
+    }
+    if (out.code.size() != nv) out.code.assign(nv, 0u);
     // What each copy pulls, the vertices next to it included: they stay, but the surface at them turns.
     if (grabWeightAt_.size() != nv) grabWeightAt_.assign(nv, 0.0f);
     if (grabNearBits_.capacity() < nv) grabNearBits_.resize(nv);
@@ -100,8 +146,7 @@ bool Sculptor::grabField(const Mesh& mesh, GrabField& out) {
     // all its faces' (the faces were two thirds of a big grab's press). Falloff under 0 is steep at the rim without end, a mask or hidden
     // faces shape the weights too, and on a small grab a face is big against the falloff: those take the faces.
     constexpr size_t kSmoothFrom = 16384;
-    const bool smooth = grabSmooth_ && grabFocal_ >= 0.0f && mesh.mask.empty() && !mesh.hasHidden() && grabCenters_.size() == grabMirrors_.size() &&
-                        grabVerts_.size() / grabMirrors_.size() >= kSmoothFrom;
+    const bool smooth = grabSmooth_ && whole && grabVerts_.size() / grabMirrors_.size() >= kSmoothFrom;
     const float power = std::exp2(2.0f * std::clamp(grabFocal_, -1.0f, 1.0f));
     // The slope over the faces around, each by its area, as the normal is summed (Mesh::updateNormals); times the radius.
     const auto facesSlope = [&](uint32_t v, const auto& weightOf) {

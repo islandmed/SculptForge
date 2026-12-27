@@ -11,6 +11,7 @@
 #include "core/AtomicRef.h"
 #include "core/BrushAlpha.h"
 #include "core/ThreadPool.h"
+#include "core/VisibleDepth.h"
 
 #include <algorithm>
 #include <atomic>
@@ -401,6 +402,8 @@ bool dabKeepsVisibleOnly(const DabParams& p) {
     return p.visibleOnly || (p.viewFalloff && p.autoMask && p.autoMask->channel[AutoMask::Backface].on);
 }
 
+size_t visibleMapFrom = 65536;
+
 void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const DabParams& p, float radius, std::vector<uint32_t>& verts) {
     const float len = glm::length(p.viewDir);
     if (verts.empty() || len < 1e-9f || mesh.normals.size() != mesh.vertexCount()) return;
@@ -408,6 +411,9 @@ void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const DabParams& p, fl
     static thread_local std::vector<uint8_t> keepStore;
     std::vector<uint8_t>& keep = keepStore; // (the workers write the caller's, not their own thread_local)
     keep.resize(verts.size());
+    // A big region: one map of what lies nearest says of most points that nothing covers them (VisibleDepth.h); the rest get their ray.
+    VisibleDepth map;
+    const bool mapped = verts.size() >= visibleMapFrom && verts.size() >= mesh.triangles.size() / 64 && map.build(mesh, verts, -parallel, p.hasEye ? &p.eye : nullptr);
     poolFor(verts.size(), [&](size_t b, size_t e) {
         for (size_t i = b; i < e; ++i) {
             const uint32_t v = verts[i];
@@ -417,7 +423,8 @@ void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const DabParams& p, fl
                 const float d = glm::length(toward);
                 toward = d > 1e-9f ? toward / d : parallel;
             }
-            keep[i] = visibleAlong(mesh, bvh, v, toward, radius); // (a vertex near the silhouette still gets its ray)
+            keep[i] = (mapped && glm::dot(mesh.normals[v], toward) >= -kVisibleFacingAway && map.surelyClear(mesh.positions[v], kVisibleLift * radius)) ||
+                      visibleAlong(mesh, bvh, v, toward, radius); // (a vertex near the silhouette still gets its ray)
         }
     }, 512);
     size_t n = 0;
@@ -4078,6 +4085,7 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
     grabScale_ = std::clamp(p.strength * 2.0f, 0.0f, 1.0f);
     grabFocal_ = p.focal;
     grabSmooth_ = !p.surfaceDistance && !p.viewFalloff && !p.visibleOnly && !p.frontFacesOnly && !p.autoMask;
+    grabPlain_ = grabSmooth_ && !p.connectedOnly;
     if (!active_) return;
     if (mesh.micro) inkMesh_ = &mesh;
     // A micro level (core/Micro.h): Move deforms the base cage below it (dual scale: the detail is relative to the

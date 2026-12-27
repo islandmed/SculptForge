@@ -244,6 +244,7 @@ void brushRegion(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, cons
 // goes without a ray. (The BVH is the one the last dab refit; hidden triangles don't cover.) One ray per candidate, in parallel:
 // only with the option on.
 void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const DabParams& p, float radius, std::vector<uint32_t>& verts);
+extern size_t visibleMapFrom; // points from which it looks at a depth map first (the same set; tests compare the two)
 // Whether a dab takes keepVisibleSurface's test: Visible surface only, or View falloff (a cylinder along the view) with Back faces
 // ticked: there the cylinder would take the hidden surface behind the model (the chest under the chin from the top view). View
 // falloff alone still reaches through on purpose.
@@ -975,6 +976,7 @@ private:
     std::vector<glm::vec3> grabCenters_;
     float grabScale_ = 1.0f, grabFocal_ = 0.0f;
     bool grabSmooth_ = false;
+    bool grabPlain_ = false; // ... and everything inside the reach moves (Connected only leaves other shells)
     glm::vec3 grabTotal_{0.0f};
     bool grabCaptured_ = false;
     void captureGrab(Mesh& mesh);

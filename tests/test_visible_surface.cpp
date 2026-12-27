@@ -11,7 +11,9 @@
 #include "TestHarness.h"
 
 #include "core/StarterMeshes.h"
+#include "core/VisibleDepth.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 
@@ -151,4 +153,50 @@ TEST(visible_surface_only_move_grab_leaves_the_hidden_inside_alone) {
         else CHECK(m.hidden > 20); // (the control)
         CHECK(m.visible > 200);
     }
+}
+
+TEST(visible_surface_depth_map_keeps_the_rays_set) {
+    // Big brushes look at a map of the nearest surface first and cast rays only where it can't say (core/VisibleDepth.h): point for point the
+    // set of a ray each, on a face with its folds and openings, near and far cameras, in parallel, from the side, and through the model.
+    Head h = loadHead();
+    const float height = h.height();
+    const glm::vec3 mid = 0.5f * (h.lo + h.hi), front(mid.x, mid.y, h.hi.z);
+    struct View {
+        const char* name;
+        glm::vec3 eye;
+        bool perspective;
+        float radius;
+    };
+    const size_t was = visibleMapFrom;
+    for (const View& w : {View{"from the front", h.eye(), true, 0.5f}, View{"in parallel", h.eye(), false, 0.5f}, View{"close", front + glm::vec3(0.1f, 0.05f, 0.5f) * height, true, 0.3f},
+                          View{"from below", mid + glm::vec3(0.4f, -2.0f, 1.0f) * height, true, 0.6f}, View{"from the side", mid + glm::vec3(3.0f, 0.2f, 0.4f) * height, true, 0.2f},
+                          View{"from inside", mid, true, 0.4f}}) {
+        DabParams p;
+        p.center = front;
+        p.radius = w.radius * height;
+        p.eye = w.eye, p.hasEye = w.perspective;
+        p.viewDir = glm::normalize(front - w.eye);
+        std::vector<uint32_t> all, rays, map;
+        brushVertices(h.d.mesh, h.d.bvh, p.center, p.radius, all);
+        rays = map = all;
+        visibleMapFrom = ~size_t(0);
+        auto t = std::chrono::steady_clock::now();
+        keepVisibleSurface(h.d.mesh, h.d.bvh, p, p.radius, rays);
+        const double rayMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+        visibleMapFrom = 1;
+        t = std::chrono::steady_clock::now();
+        keepVisibleSurface(h.d.mesh, h.d.bvh, p, p.radius, map);
+        const double mapMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+        VisibleDepth depth;
+        size_t clear = 0;
+        const bool built = depth.build(h.d.mesh, all, p.viewDir, p.hasEye ? &p.eye : nullptr);
+        if (built)
+            for (uint32_t v : rays) clear += depth.surelyClear(h.d.mesh.positions[v], 0.03f * p.radius);
+        std::printf("  %-15s %7zu points, %7zu seen, %5.1f %% of those by the map alone; %.1f ms with rays, %.1f with the map\n", w.name, all.size(), rays.size(),
+                    100.0 * double(clear) / double(std::max<size_t>(rays.size(), 1)), rayMs, mapMs);
+        CHECK(map == rays);
+        CHECK(!rays.empty() && rays.size() < all.size());
+        if (std::string(w.name) != "from inside") CHECK(built && clear * 10 > rays.size() * 8); // (or it saves nothing)
+    }
+    visibleMapFrom = was;
 }
