@@ -20,7 +20,7 @@ namespace {
 // One stroke along the top of the ring. Every `every` dabs, rays round the pen and beside it: MeshRay against every point through every dab.
 // `back`: the dabs go to and fro over one place this wide (radians), 0: straight on. `side`: rays each way from the pen's.
 void against(const Mesh& start, const char* name, BrushType type, float radius, int dabs, float back, int every, int side,
-             const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}) {
+             const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}, bool invert = false) {
     BVH tree;
     tree.build(start);
     MeshRay ray;
@@ -63,6 +63,7 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
         DabParams p;
         p.center = a.position, p.viewDir = way, p.radius = radius, p.strength = 1.0f;
         p.strokeDelta = glm::vec3(0.0f, 0.0f, 1.0f);
+        p.invert = invert;
         d.kernel = PlaneKernel::forDab(type, p, a.normal, a.position);
         ray.add(d);
         for (size_t v = 0; v < bent.vertexCount(); ++v) {
@@ -99,6 +100,14 @@ TEST(mesh_ray_is_the_ray_at_the_dabbed_mesh) {
     folded.recomputeAllNormals();
     for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Crease, BrushType::Pinch})
         for (const float radius : {0.08f, 0.25f}) against(folded, "folds", type, radius, 100, 0.0f, 10, 3);
+    // Inverted: a pull that pushes, a plane filled from the other side.
+    for (const BrushType type : {BrushType::Pinch, BrushType::Crease, BrushType::Clay, BrushType::Trim, BrushType::Standard, BrushType::SharpCrease})
+        for (const float radius : {0.08f, 0.25f}) {
+            std::printf("inverted: ");
+            against(ring, "ring", type, radius, 43, 0.0f, 1, 3, {}, {}, true);
+            std::printf("inverted: ");
+            against(folded, "folds", type, radius, 100, 0.0f, 10, 3, {}, {}, true);
+        }
     // Points held back: by a soft mask, by a hard one, and points that aren't there (a covered shell). Stripes across the stroke, some dabs wide.
     for (const Mesh* mesh : {&ring, static_cast<const Mesh*>(&folded)}) {
         const auto along = [mesh](uint32_t v) { return std::atan2(mesh->positions[v].z, mesh->positions[v].x); };
@@ -149,4 +158,30 @@ TEST(mesh_ray_points_are_carried_to_the_bit_at_a_masks_edge) {
     }
     std::printf("at(): %zu points, %zu differ, %zu turned without moving\n", start.vertexCount(), differ, turned);
     CHECK(differ == 0);
+    CHECK(turned > 0);
+}
+
+// Every corner inside its node's box, and inside every box above, after 200 dabs of each brush both ways, the points' weights anywhere from 0 to 1.
+TEST(mesh_ray_boxes_hold_every_corner) {
+    const Mesh start = makeTorus(192, 2.0f);
+    BVH tree;
+    tree.build(start);
+    const ScreenSculpt::Weight any = [](uint32_t v) { return float((uint64_t(v) * 0x9E3779B97F4A7C15ull >> 32) % 1001) / 1000.0f; };
+    for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Flatten, BrushType::Trim, BrushType::Crease, BrushType::Pinch, BrushType::SharpCrease})
+        for (const bool invert : {false, true}) {
+            MeshRay ray;
+            ray.begin(start, tree, any);
+            for (int k = 0; k < 200; ++k) {
+                const size_t v = size_t(k % 40) * 31;
+                DabParams p;
+                p.center = start.positions[v], p.viewDir = -start.normals[v], p.radius = k % 3 ? 0.2f : 0.45f, p.strength = 1.0f, p.invert = invert;
+                p.strokeDelta = glm::vec3(0.0f, 0.0f, 1.0f);
+                ScreenSculpt::OnMesh d;
+                d.kernel = PlaneKernel::forDab(type, p, start.normals[v], start.positions[v]);
+                ray.add(d);
+            }
+            const size_t out = ray.outside();
+            std::printf("boxes: brush %d%s: %zu corners outside\n", int(type), invert ? " inverted" : "", out);
+            CHECK(out == 0);
+        }
 }

@@ -40,6 +40,9 @@ public:
     void ask(std::span<const uint32_t> points);
     // A point that is now within `radius` of `centre` started no farther than radius + moved() from it.
     float moved(const glm::vec3& centre, float radius) const;
+    // (tests) How often a corner, moved by the added dabs, lies outside its node's box or one above it, each box as the dabs alone widened it. Call it
+    // before any cast(), which takes boxes from the corners.
+    size_t outside();
     bool ready() const; // between begin() and end()
     void end();
 

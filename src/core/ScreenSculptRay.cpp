@@ -7,6 +7,7 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <functional>
 #include <array>
 #include <limits>
 #include <unordered_map>
@@ -85,8 +86,9 @@ void widen(const ScreenSculpt::OnMesh& d, glm::vec3& lo, glm::vec3& hi) {
             by += glm::abs(turned);
         }
         const glm::vec3 middle = flat - along * glm::dot(flat, along);
-        const glm::vec3 a = glm::max(middle - by, glm::vec3(-reach)), b = glm::min(middle + by, glm::vec3(reach));
-        to(glm::min(a * t0, a * t1), glm::max(b * t0, b * t1));
+        const glm::vec3 a = glm::clamp(middle - by, -reach, reach), b = glm::clamp(middle + by, -reach, reach);
+        // (a factor below 0 turns the ends about: all four products)
+        to(glm::min(glm::min(a * t0, a * t1), glm::min(b * t0, b * t1)), glm::max(glm::max(a * t0, a * t1), glm::max(b * t0, b * t1)));
     };
     float least = 0.0f, most = 0.0f;
     switch (d.rule ? BrushType::Move : k.type) {
@@ -123,7 +125,8 @@ void widen(const ScreenSculpt::OnMesh& d, glm::vec3& lo, glm::vec3& hi) {
         down = glm::vec3(-reach), up = glm::vec3(reach);
         break;
     }
-    const float spare = 1e-5f * k.r + 4e-7f * std::max({std::abs(mid.x), std::abs(mid.y), std::abs(mid.z)}); // (what floats round)
+    const glm::vec3 farthest = glm::max(glm::abs(lo), glm::abs(hi));
+    const float spare = 1e-6f * (std::max({farthest.x, farthest.y, farthest.z}) + reach); // (a point's way and the box's are summed in another order: their last bits)
     lo += down * 1.001f - spare, hi += up * 1.001f + spare;
 }
 
@@ -370,6 +373,31 @@ float MeshRay::moved(const glm::vec3& centre, float radius) const {
         if (glm::dot(off, off) < reach * reach) pad += go;
     }
     return pad;
+}
+
+size_t MeshRay::outside() {
+    if (!s_) return 0;
+    State& s = *s_;
+    const Mesh& mesh = *s.start;
+    size_t out = 0;
+    std::vector<std::pair<glm::vec3, glm::vec3>> over; // the boxes of the node and all above it
+    const std::function<void(uint32_t)> down = [&](uint32_t n) {
+        const Around& c = s.box(n);
+        over.emplace_back(c.lo, c.hi);
+        if (s.tree->isInner(n)) down(s.tree->leftChild(n)), down(s.tree->leftChild(n) + 1);
+        else
+            for (const uint32_t id : s.tree->leafTriangles(n)) {
+                if (id >= mesh.triangles.size()) continue;
+                const auto& t = mesh.triangles[id];
+                for (const uint32_t v : {t.x, t.y, t.z}) {
+                    const glm::vec3 x = s.corner(v).x;
+                    for (const auto& [lo, hi] : over) out += glm::any(glm::lessThan(x, lo)) || glm::any(glm::greaterThan(x, hi));
+                }
+            }
+        over.pop_back();
+    };
+    if (s.tree->nodeCount() > 0) down(0);
+    return out;
 }
 
 bool MeshRay::ready() const { return s_ != nullptr; }
