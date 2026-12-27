@@ -164,13 +164,20 @@ void views(const Ball& ball, const Way& way) {
         return out;
     };
     const auto bits = [](const auto& a, const auto& b) { return std::memcmp(&a, &b, sizeof a) == 0; };
+    size_t unnoted = 0, starts = 0;
     const auto unlike = [&](const LayAhead::Seen& seen, const std::vector<ScreenSculpt::Point>& want) {
         size_t n = 0;
         const bool rest = std::any_of(all.begin(), all.end(), [](const ScreenSculpt::OnMesh& d) { return d.rule && (d.rule->normals || d.rule->remembers); });
         for (uint32_t v = 0; v < want.size(); ++v) {
             ScreenSculpt::Point p = plain.point(v);
             const bool reached = seen.at(v, p);
-            const bool from = std::isnan(p.from.x) ? std::isnan(want[v].from.x) : bits(p.from, want[v].from);
+            // A rule's start is noted when a dab first asks, reached or not, so by how the dabs came. One not noted says the same as the place the point still
+            // stands at (OnMesh::offset), and no more than that is let through: Clay's says something else, and is the same to the bit.
+            const auto start = [&](const ScreenSculpt::Point& q) { return way.asks && std::isnan(q.from.x) ? q.x : q.from; };
+            const glm::vec3 a = start(p), b = start(want[v]);
+            const bool from = std::isnan(a.x) ? std::isnan(b.x) : bits(a, b);
+            unnoted += from && std::isnan(p.from.x) != std::isnan(want[v].from.x);
+            starts += !from;
             n += !bits(p.x, want[v].x) || !from || (rest && (!bits(p.normal, want[v].normal) || p.note != want[v].note));
             if (!reached) continue;
             const LayAhead::Page& page = *seen.pages[v / LayAhead::kPage];
@@ -218,6 +225,7 @@ void views(const Ball& ball, const Way& way) {
         over = true;
         reader.join();
         const size_t atThird = unlike(*early, third), atEnd = unlike(*ahead.seen(), end), sees = unlike(*early, end);
+        if (starts > 0 && (atThird || atEnd)) std::printf("  %s, %zu at a time: %zu starts unlike (the end's against dab 40 too)\n", way.name, cut, starts);
         if (atThird || atEnd || torn || unordered || unmarked) std::printf("  %s, %zu at a time: unlike %zu at dab 40, %zu at the end; torn %zu, out of order %zu, pages marked wrong %zu\n", way.name, cut, atThird, atEnd, torn.load(), unordered, unmarked);
         CHECK(atThird == 0 && atEnd == 0 && torn == 0 && unordered == 0 && unmarked == 0);
         CHECK(sees > 100); // (it would show: the points after 40 dabs aren't those at the end)
@@ -228,6 +236,8 @@ void views(const Ball& ball, const Way& way) {
         ahead.clear();
         CHECK(ahead.seen() == nullptr && unlike(*early, third) == 0); // (what somebody still holds stays)
     }
+    CHECK(way.asks || unnoted == 0);
+    if (unnoted) std::printf("  %s: %zu starts noted in one and not in the other, each where the point still stands\n", way.name, unnoted);
 }
 
 } // namespace
