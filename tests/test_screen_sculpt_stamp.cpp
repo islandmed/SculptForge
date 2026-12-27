@@ -23,6 +23,7 @@ namespace {
 constexpr int kSize = 512;
 constexpr float kRadius = 0.2f;
 constexpr float kRim = -2.0f;
+constexpr float kRimShells = -3.0f; // the same brow, in a mesh of two shells: the brush on the mesh then asks by shell what covers a point, as it does for any big region
 
 std::vector<float> depthOf(const Mesh& m, const ScreenSculpt::View& v) { // every triangle, by hand
     std::vector<float> depth(size_t(kSize) * kSize, 1.0f);
@@ -64,7 +65,7 @@ Scene scene(float folds, float tilt) { // below 0: level ground; kRim: a brow ov
     Scene s;
     s.mesh = makePlane(600, 2.0f);
     s.n = s.mesh.normals[0], s.up = std::abs(s.n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0), s.side = glm::normalize(glm::cross(s.up, s.n));
-    if (folds == kRim)
+    if (folds == kRim || folds == kRimShells)
         for (glm::vec3& p : s.mesh.positions) {
             const float bend = std::tanh(glm::dot(p, s.up) * 10.0f);
             p += -s.up * (0.25f * bend) - s.n * (0.4f * kRadius * bend);
@@ -74,6 +75,13 @@ Scene scene(float folds, float tilt) { // below 0: level ground; kRim: a brow ov
             const float a = glm::dot(p, s.side), fold = std::sin(a * 28.0f + 0.6f * std::sin(glm::dot(p, s.up) * 5.0f));
             p += s.n * (0.05f * fold) + s.side * (folds * std::cos(a * 28.0f) * fold);
         }
+    if (folds == kRimShells) { // (a speck far outside the view)
+        const uint32_t first = uint32_t(s.mesh.positions.size());
+        for (const glm::vec3& p : {glm::vec3(0.0f), s.up * 0.01f, s.side * 0.01f}) s.mesh.positions.push_back(s.side * 3.0f + p);
+        s.mesh.clearQuads();
+        s.mesh.triangles.push_back({first, first + 1, first + 2});
+        s.mesh.rebuildTopology();
+    }
     s.mesh.recomputeAllNormals();
     const float a = glm::radians(tilt);
     s.eye = (s.n * std::cos(a) + s.up * std::sin(a)) * 3.0f;
@@ -193,7 +201,7 @@ Result compare(Kind kind, float folds, float tilt, float strength, int strokes) 
     }
     static const char* const kKinds[] = {"spray", "drag stamp", "slide stamp"};
     std::printf("  %-11s %-7s %2.0f deg %3.0f %2d strokes: height %.3f, area %.3f, apart %.3f (%.3f) | turned %zu (%zu) of %zu | %.3f radii | %s\n", kKinds[int(kind)],
-                folds == kRim ? "rim" : folds < 0 ? "level" : "leaning", double(tilt), double(strength * 100.0f), strokes, double(out.high), double(out.wide), double(out.apart), double(out.itself),
+                folds == kRimShells ? "rim2" : folds == kRim ? "rim" : folds < 0 ? "level" : "leaning", double(tilt), double(strength * 100.0f), strokes, double(out.high), double(out.wide), double(out.apart), double(out.itself),
                 out.turned, out.turnedToday, out.touched, double(topToday / kRadius), log.c_str());
     if (!far.empty()) std::printf("      dabs elsewhere (radii):%s\n", far.c_str());
     std::fflush(stdout);
@@ -201,7 +209,7 @@ Result compare(Kind kind, float folds, float tilt, float strength, int strokes) 
 }
 
 void oneStroke(Kind kind) {
-    for (const float folds : {-1.0f, 0.05f, kRim})
+    for (const float folds : {-1.0f, 0.05f, kRim, kRimShells})
         for (const float tilt : {0.0f, 45.0f})
             for (const float strength : {0.25f, 0.5f, 1.0f}) {
                 const Result r = compare(kind, folds, tilt, strength, 1);
