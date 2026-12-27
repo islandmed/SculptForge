@@ -4940,11 +4940,11 @@ private:
     void drawSymmetryOriginHint();
     std::map<uint32_t, double> symmetryHintStart_; // Part id -> when its note first showed (session)
     bool symmetryOffPlane_ = false;
-    void drawSymmetryLine(); // View > Show symmetry line (PanelParts.cpp): the mirror planes on the active Part
-    const AABB& symmetryBounds();                                // the active Part's, for the two above (measured once per change)
+    void syncSymmetryLine(); // View > Show symmetry line (PanelParts.cpp): what the next view draws on the active Part
+    SurfaceLines symmetryLines_; // that (canvasViewportOf hands it to the renderer; its count: --ui-test symmetry_lines_drawn)
+    const AABB& symmetryBounds();                                // the active Part's, for the hint above (measured once per change)
     std::array<uint64_t, 3> symmetryBoxKey_{~uint64_t(0), 0, 0}; // (undo revision, active Part, vertices) of symmetryBox_
     AABB symmetryBox_;
-    int symmetryLinesDrawn_ = 0; // planes drawn last frame (--ui-test symmetry_lines_drawn)
     // A short note over the 3D view for a key that found nothing to act on (C with nothing under the pointer): the status
     // bar's message is small and elided in a narrow bar, and was missed. It also goes to the status bar.
     void toastInViewport(const std::string& text, double seconds = 3.5);

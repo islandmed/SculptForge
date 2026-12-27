@@ -2022,8 +2022,7 @@ void App::drawPartFolderRow(int fi, float rowH, ImVec2 cellPad, PartFolderAction
     ImGui::PopID();
 }
 
-// The active Part's bounds for the two below: worked out again only when it changed (not every frame of a big mesh), once for
-// both.
+// The active Part's bounds for the hint below: worked out again only when it changed (not every frame of a big mesh).
 const AABB& App::symmetryBounds() {
     const std::array<uint64_t, 3> key = {doc_.undo.revision(), uint64_t(doc_.activePart), uint64_t(doc_.mesh.vertexCount())};
     if (key == symmetryBoxKey_) return symmetryBox_;
@@ -2058,40 +2057,23 @@ void App::drawSymmetryOriginHint() {
                      [this] { runCommand("center_on_origin", {}); });
 }
 
-void App::drawSymmetryLine() {
-    symmetryLinesDrawn_ = 0;
-    if (!uiPrefs_.showSymmetryLine || cleanView_ || polyMode_ || previewLod_ >= 0) return;
+// What the 3D view draws on the active Part (kMeshFS symmetryLine in render/Renderer.cpp): each mirror plane goes through the
+// origin (Local: the Part's centre) with the world axis (Local: the Part's own) as its normal, as strokes mirror.
+void App::syncSymmetryLine() {
+    symmetryLines_ = {};
+    if (!uiPrefs_.showSymmetryLine || hideUi_ || cleanView_ || polyMode_ || previewLod_ >= 0) return;
     if (!(symmetry_.x || symmetry_.y || symmetry_.z) || doc_.mesh.vertexCount() == 0 || !doc_.activePartInfo().visible) return;
-    if (!symmetryBounds().valid()) return;
     refreshSymmetryPivot();
-    // Each plane: through the origin (Local: the Part's centre) with the world axis (Local: the Part's own) as its normal;
-    // drawn as a square a little wider than the Part, centred on the Part's bounds. Edge-on (a front view for X) it is a line.
-    const glm::vec3 centre = 0.5f * (symmetryBox_.min + symmetryBox_.max);
-    const glm::vec3 size = symmetryBox_.max - symmetryBox_.min;
-    const float half = 0.55f * std::max({size.x, size.y, size.z});
-    if (!(half > 0.0f) || !std::isfinite(half)) return;
-    const glm::vec3 origin = symmetry_.local ? symmetry_.pivot : glm::vec3(0.0f);
+    if (symmetry_.local) symmetryLines_.point = symmetry_.pivot;
     const glm::mat3 frame = symmetry_.local ? symmetry_.frame : glm::mat3(1.0f);
     const bool on[3] = {symmetry_.x, symmetry_.y, symmetry_.z};
-    static constexpr ImU32 kColour[3] = {IM_COL32(236, 96, 96, 255), IM_COL32(104, 204, 118, 255), IM_COL32(100, 156, 240, 255)}; // (the axis gizmo's X, Y, Z)
-    ImDrawList* dl = ImGui::GetBackgroundDrawList();
-    const CanvasRect cr = canvasRect();
-    dl->PushClipRect(ImVec2(cr.x, cr.y), ImVec2(cr.x + cr.w, cr.y + cr.h), true);
-    const auto alpha = [](ImU32 c, int a) { return (c & ~IM_COL32_A_MASK) | (ImU32(a) << IM_COL32_A_SHIFT); };
+    static constexpr glm::vec3 kColour[3] = {{0.925f, 0.376f, 0.376f}, {0.408f, 0.800f, 0.463f}, {0.392f, 0.612f, 0.941f}}; // (the axis gizmo's X, Y, Z)
     for (int a = 0; a < 3; ++a) {
         if (!on[a]) continue;
-        const glm::vec3 n = frame[a], u = frame[(a + 1) % 3], v = frame[(a + 2) % 3];
-        const glm::vec3 c = centre - n * glm::dot(n, centre - origin); // the Part's middle, put on the plane
-        ImVec2 p[4];
-        bool ok = true;
-        const glm::vec3 corner[4] = {c - u * half - v * half, c + u * half - v * half, c + u * half + v * half, c - u * half + v * half};
-        for (int k = 0; k < 4 && ok; ++k) ok = partProject(corner[k], p[k]);
-        if (!ok) continue; // (behind the camera: a huge zoom)
-        // (outline only: a tinted fill from a corner covers the model, and the far planes' edges draw over it)
-        dl->AddQuad(p[0], p[1], p[2], p[3], alpha(kColour[a], 170), 1.5f * uiScale_);
-        ++symmetryLinesDrawn_;
+        symmetryLines_.normal[symmetryLines_.count] = frame[a];
+        symmetryLines_.color[symmetryLines_.count++] = kColour[a];
     }
-    dl->PopClipRect();
+    symmetryLines_.width = 2.5f * uiScale_; // (window units: canvasViewportOf makes them framebuffer pixels)
 }
 
 const std::vector<std::string>& insertShapeTypes() {

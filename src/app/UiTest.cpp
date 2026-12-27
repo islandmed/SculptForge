@@ -3289,7 +3289,10 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "detached_panels") return double(app_.panelWindows_.size()); // in windows of their own (PanelWindows.cpp)
     if (name == "symmetry_line") return app_.uiPrefs_.showSymmetryLine ? 1.0 : 0.0; // View > Show symmetry line
-    if (name == "symmetry_lines_drawn") return double(app_.symmetryLinesDrawn_); // (planes drawn last frame)
+    if (name == "symmetry_lines_drawn") { // the lines the next view draws (a test run draws the 3D view only for its shots)
+        app_.syncSymmetryLine();
+        return double(app_.symmetryLines_.count);
+    }
     if (name == "floor_grid") return app_.renderSettings_.floorGrid ? 1.0 : 0.0;
     if (name == "floor_height") return double(app_.renderSettings_.floorHeight); // (the visible Parts' lowest point)
     if (name == "floor_grid_fixed") return app_.uiPrefs_.floorGridFixed ? 1.0 : 0.0; // View > Display > Floor grid at Y=0
