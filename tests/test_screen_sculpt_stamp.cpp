@@ -230,19 +230,30 @@ TEST(screen_sculpt_slide_stamp_is_the_stamp_on_the_mesh) { oneStroke(Kind::Slide
 TEST(screen_sculpt_ten_sprays_in_one_place) { tenStrokes(Kind::Spray); }
 TEST(screen_sculpt_ten_stamps_in_one_place) { tenStrokes(Kind::Drag), tenStrokes(Kind::Slide); }
 
+struct Once : ScreenSculpt::Rule { // a brush that moves each point one time only
+    Once() { remembers = true; }
+    glm::vec3 offset(const ScreenSculpt::OnMesh& d, const ScreenSculpt::Point& p) const override {
+        const float by = 0.1f * (1.0f - p.note);
+        p.note = 1.0f;
+        return d.kernel.areaNormal * (d.kernel.r * by);
+    }
+};
+
 // A stamp that went about and grew and shrank leaves nothing behind: the picture and the mesh get what its last place alone gives, to the bit. On a new
 // picture and on the one another stroke has left; what is sent to the view covers all it touched.
 TEST(screen_sculpt_a_stamp_taken_back_leaves_nothing) {
     const Scene s = scene(0.05f, 45.0f);
     const float r = kRadius * s.px / 3.0f;
     const Stamp end{s.seen(s.side * 0.05f), 0.8f * r, 0.7f};
-    for (const BrushType brush : {BrushType::Standard, BrushType::Clay})
+    const auto once = std::make_shared<const Once>();
+    for (const int kind : {0, 1, 2}) // Standard, Clay, and one that remembers
         for (const bool standing : {false, true}) {
             ScreenSculpt first, a, b;
             CHECK(first.begin(s.v, depthOf(s.mesh, s.v)));
             const auto dab = [&](ScreenSculpt& pic, const Stamp& at) {
                 ScreenSculpt::Dab d = onPicture(at);
-                d.brush = brush;
+                d.brush = kind == 1 ? BrushType::Clay : BrushType::Standard;
+                if (kind == 2) d.rule = once;
                 return pic.dab(d);
             };
             if (standing) {
@@ -269,7 +280,7 @@ TEST(screen_sculpt_a_stamp_taken_back_leaves_nothing) {
             show();
             CHECK(std::equal(a.moved().begin(), a.moved().end(), b.moved().begin(), b.moved().end()));
             CHECK(std::equal(view.begin(), view.end(), b.moved().begin(), b.moved().end()));
-            if (brush == BrushType::Clay) CHECK(std::equal(a.kept().begin(), a.kept().end(), b.kept().begin(), b.kept().end()));
+            if (kind == 1) CHECK(std::equal(a.kept().begin(), a.kept().end(), b.kept().begin(), b.kept().end()));
             std::vector<uint32_t> points[2];
             std::vector<glm::vec3> moves[2];
             ScreenSculpt::Scratch scratch;
@@ -278,6 +289,6 @@ TEST(screen_sculpt_a_stamp_taken_back_leaves_nothing) {
             CHECK(!points[0].empty() && points[0] == points[1] && moves[0] == moves[1]);
             CHECK(dab(b, end)); // (and the comparison sees it when something is left: the same stamp once more on top)
             b.lay(s.mesh, scratch, points[1], moves[1]);
-            CHECK(!(points[0] == points[1] && moves[0] == moves[1]));
+            if (kind != 2) CHECK(!(points[0] == points[1] && moves[0] == moves[1]));
         }
 }

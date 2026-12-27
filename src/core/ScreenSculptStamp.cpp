@@ -37,6 +37,7 @@ void ScreenSculpt::takeBack() {
             std::fill_n(&moved_[at], n, 0.0f);
             if (!shown_.empty()) std::copy_n(&before_[at], n, &shown_[at]);
             if (!kept_.empty()) std::fill_n(&kept_[at], n, 1.0f);
+            if (!notes_.empty()) std::fill_n(&notes_[at], n, 0.0f);
         }
     }, 64);
     changed_.add(r);
