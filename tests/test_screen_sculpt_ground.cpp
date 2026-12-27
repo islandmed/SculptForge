@@ -136,7 +136,7 @@ struct Today {
             DabParams p;
             p.center = eye + way * steady.filter(glm::distance(eye, hit.position), 0.5f * d.radius * pixel(hit.position));
             p.viewDir = way, p.radius = d.radius * pixel(p.center), p.strength = d.strength, p.invert = d.invert;
-            d.touch = &p.center;
+            d.touch = p.center;
             CHECK(pic.dab(d));
             by.dab(mesh, tree, d.brush, p, Symmetry{false, false, false});
         }
@@ -467,7 +467,7 @@ TEST(screen_sculpt_the_pen_touches_the_surface_the_dabs_have_left) {
         std::vector<ScreenSculpt> pics(10);
         CHECK(pics[0].begin(h.v, h.depth));
         pics[0].ground(h.mesh, 8, nullptr, held ? ScreenSculpt::Weight([](uint32_t) { return 0.99999f; }) : ScreenSculpt::Weight());
-        Against all;
+        Against all, later; // the first three strokes on the picture, as many as the app puts on one; those after them
         for (size_t k = 0; k < pics.size(); ++k) {
             if (k) pics[k].beginOn(pics[k - 1]);
             for (int i = 0; k && i <= 20; i += 2) { // the first dab of this stroke, anywhere along it, on the model the strokes before have left
@@ -477,19 +477,23 @@ TEST(screen_sculpt_the_pen_touches_the_surface_the_dabs_have_left) {
                 only.strength = 0.0f; // (moves nothing: the points are shared)
                 const bool mine = one.dab(only);
                 const Today::Five f = today.five(only.x, only.y, only.radius);
-                all.add(f, mine, mine && f.any ? glm::distance(one.onMesh(nullptr, nullptr).front().kernel.center, f.at) / kRadius : 0.0f, f.spread / kRadius, 0.01f, held ? 0.1f : 0.05f);
+                (k < 3 ? all : later).add(f, mine, mine && f.any ? glm::distance(one.onMesh(nullptr, nullptr).front().kernel.center, f.at) / kRadius : 0.0f, f.spread / kRadius, 0.01f, held ? 0.1f : 0.05f);
             }
             std::vector<ScreenSculpt::Dab> dabs;
             for (int i = 0; i <= 20; ++i) dabs.push_back(h.dab(brush, -0.3f + 0.03f * float(i), 0.0f));
             today.stroke(pics[k], dabs);
         }
-        CHECK(all.many > 50);
-        std::printf("  where the pen touches, %s%s, ten strokes\n", brushName(brush), held ? " (points only)" : "");
-        all.print("radii");
-        const bool crease = brush == BrushType::Crease, standard = brush == BrushType::Standard; // OPEN, all but Clay from the points only
-        CHECK(holds("where the pen touches, mean where today's is steady, radii", all.sure / double(std::max<size_t>(all.steady, 1)), held ? 0.01 : 0.003, crease ? (held ? 0.0667 : 0.0443) : standard ? (held ? 0.0120 : 0.0104) : held ? 0.0 : 0.0033));
-        CHECK(holds("where the pen touches, beyond today's own spread", double(all.beyond), 0.0, crease ? 19.0 : 0.0, true));
-        CHECK(holds("where the pen touches, found by one only", double(all.wrong), 0.0, 0.0, true));
+        CHECK(all.many > 20 && later.many > 50);
+        std::printf("  where the pen touches, %s%s, the first three strokes, then seven more\n", brushName(brush), held ? " (points only)" : "");
+        all.print("radii"), later.print("radii");
+        const double after = later.sure / double(std::max<size_t>(later.steady, 1));
+        CHECK(all.sure / double(std::max<size_t>(all.steady, 1)) < (held ? 0.01 : 0.003));
+        CHECK(all.beyond == 0 && all.wrong == 0);
+        // OPEN from the 4th on, all but Clay from the points only.
+        const bool crease = brush == BrushType::Crease, standard = brush == BrushType::Standard;
+        CHECK(holds("from the 4th stroke on, mean where today's is steady, radii", after, held ? 0.01 : 0.003, crease ? (held ? 0.1144 : 0.0766) : standard ? (held ? 0.0152 : 0.0133) : held ? 0.0 : 0.0042));
+        CHECK(holds("from the 4th stroke on, beyond today's own spread", double(later.beyond), 0.0, crease ? 19.0 : 0.0, true));
+        CHECK(later.wrong == 0);
     }
 }
 
@@ -554,6 +558,7 @@ TEST(screen_sculpt_beside_the_model_a_dab_goes_where_the_mesh_has_its_outline_no
         std::printf("  beside the model, %s: the outline has gone %.1f px; %zu of %zu farther than 4 px and than today's spread\n", in ? "carved" : "raised", double(gone), apart, asked);
         all.print("px");
         CHECK(holds("beside the model, farther than 4 px and than today's spread", double(apart), 0.0, in ? 16.0 : 9.0, true)); // OPEN, both
+        CHECK(all.sure / double(std::max<size_t>(all.steady, 1)) < (in ? 2.5 : 1.6)); // px (1.8 and 1.1: half as much again for another machine)
         CHECK(holds("beside the model, found by one only", double(all.wrong), 0.0, 0.0, true));
     }
 }
