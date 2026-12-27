@@ -6,6 +6,7 @@
 #include "core/SelectionSets.h"
 #include "core/SculptKernel.h"
 #include "core/SurfaceQuery.h"
+#include "core/SurfaceWalk.h"
 
 #include "core/AtomicRef.h"
 #include "core/BrushAlpha.h"
@@ -13,14 +14,16 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cctype>
 #include <cmath>
 #include <cstring>
 #include <cstdlib>
 #include <iterator>
 #include <limits>
+#include <memory>
 #include <mutex>
-#include <queue>
+#include <new>
 #include <unordered_map>
 
 #include "core/LegacyNames.h"
@@ -150,6 +153,8 @@ bool lineRayClosest(const glm::vec3& point, const glm::vec3& dir, const glm::vec
     return std::isfinite(s);
 }
 
+static constexpr size_t kParallelFlood = 65536; // vertices of a region that is worth every core
+
 void keepConnected(const Mesh& mesh, const glm::vec3& seed, std::vector<uint32_t>& verts, ConnectedScratch& sc,
                    std::vector<float>* surface, const glm::vec3* facingHint) {
     if (surface) surface->clear();
@@ -173,6 +178,29 @@ void keepConnected(const Mesh& mesh, const glm::vec3& seed, std::vector<uint32_t
         if (hinted && d2 < bestFacing && glm::dot(mesh.normals[v], *facingHint) > 0.5f) bestFacing = d2, startFacing = v;
     }
     if (hinted && bestFacing < std::numeric_limits<float>::max()) start = startFacing, best = bestFacing;
+    if (!surface && verts.size() >= kParallelFlood) { // (a big region: which vertices it reaches doesn't hang on the order)
+        std::vector<uint32_t> front{start}, next;
+        std::vector<std::vector<uint32_t>> found;
+        sc.stamp[start] = reached;
+        size_t kept = 1;
+        for (constexpr size_t kBlock = 512; !front.empty(); front.swap(next)) {
+            const size_t blocks = (front.size() + kBlock - 1) / kBlock;
+            if (found.size() < blocks) found.resize(blocks);
+            poolFor(front.size(), [&](size_t b, size_t e) {
+                std::vector<uint32_t>& mine = found[b / kBlock];
+                for (size_t i = b; i < e; ++i)
+                    for (uint32_t w : mesh.neighbors(front[i])) {
+                        AtomicRef<uint32_t> stamp(sc.stamp[w]);
+                        if (stamp.load(std::memory_order_relaxed) == inside && stamp.exchange(reached, std::memory_order_relaxed) == inside) mine.push_back(w);
+                    }
+            }, kBlock);
+            next.clear();
+            for (size_t b = 0; b < blocks; ++b) next.insert(next.end(), found[b].begin(), found[b].end()), found[b].clear();
+            kept += next.size();
+        }
+        if (kept != verts.size()) std::erase_if(verts, [&](uint32_t v) { return sc.stamp[v] != reached; });
+        return;
+    }
     // Breadth first through the edges between vertices in the region.
     std::vector<uint32_t>& q = sc.queue;
     q.clear();
@@ -212,7 +240,7 @@ void keepWithinSurface(const Mesh& mesh, const glm::vec3& seed, float limit, std
         std::fill(sc.stamp.begin(), sc.stamp.end(), 0u);
         sc.epoch = 0;
     }
-    const uint32_t inside = ++sc.epoch, settled = ++sc.epoch;
+    const uint32_t inside = ++sc.epoch;
     uint32_t nearest = verts[0];
     float best = std::numeric_limits<float>::max();
     for (uint32_t v : verts) {
@@ -248,8 +276,6 @@ void keepWithinSurface(const Mesh& mesh, const glm::vec3& seed, float limit, std
     if (mesh.normals.size() == n)
         for (int i = 0; i < 3; ++i) normal += mesh.normals[start[i]] * bary[i];
     normal = glm::length(normal) > 1e-12f ? glm::normalize(normal) : glm::vec3(0.0f);
-    using Item = std::pair<float, uint32_t>;
-    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> open;
     const float cap = limit * kSurfaceEdgeBias; // (the path may run longer than the distance it stands for)
     // (a path's cost: its length, more where the surface has turned from the grab point's facing: see Sculpt.h)
     const bool turning = turns && normal != glm::vec3(0.0f);
@@ -263,38 +289,37 @@ void keepWithinSurface(const Mesh& mesh, const glm::vec3& seed, float limit, std
         const float s = std::min(1.0f, glm::distance(mesh.positions[v], seed) / (2.0f * bend)); // (a sphere of radius `bend`'s turn)
         return std::max(0.0f, a - kSurfaceFold - 2.0f * std::asin(s));
     };
+    std::vector<uint32_t> first;
     for (int i = 0; i < 3; ++i) {
         const uint32_t v = start[i];
         const float d0 = glm::distance(mesh.positions[v], seed);
         if (d0 >= sc.dist[v]) continue;
         sc.dist[v] = d0;
-        if (turning) sc.turn[v] = turnOf(v);
-        open.push({d0, v});
+        first.push_back(v);
     }
-    // (a budget no sane mesh reaches: a vertex improves a few times at most; a distance that can't settle, from a position
-    // that isn't finite, must end the search rather than run until the memory is gone)
-    for (size_t budget = 64 * n + 1024; !open.empty() && budget; --budget) {
-        const auto [d, u] = open.top();
-        open.pop();
-        if (d > sc.dist[u]) continue;
-        sc.stamp[u] = settled;
-        for (uint32_t w : mesh.neighbors(u)) {
-            if (sc.stamp[w] != inside) continue;
-            float nd = d + glm::distance(mesh.positions[u], mesh.positions[w]), turn = 0.0f;
-            if (turning) {
-                turn = turnOf(w);
-                nd += kSurfaceTurnSlope * 0.5f * (turnShare(turn) + turnShare(sc.turn[u])) * glm::distance(mesh.positions[u], mesh.positions[w]);
-            }
-            if (!(nd <= cap) || !(nd < sc.dist[w])) continue; // (also NaN: it compares lower than nothing)
-            sc.dist[w] = nd;
-            if (turning) sc.turn[w] = turn;
-            open.push({nd, w});
-        }
-    }
+    if (turning) // (each vertex's turn once: the walk reads it at both ends of every edge)
+        poolFor(verts.size(), [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) sc.turn[verts[i]] = turnOf(verts[i]);
+        });
+    walkSurface(
+        mesh, std::move(first), cap / 64.0f, [&](uint32_t v) { return AtomicRef<float>(sc.dist[v]).load(std::memory_order_relaxed); },
+        [&](uint32_t v, float d) {
+            AtomicRef<float> at(sc.dist[v]);
+            float now = at.load(std::memory_order_relaxed);
+            while (d < now)
+                if (at.compare_exchange_weak(now, d, std::memory_order_relaxed)) return true;
+            return false;
+        },
+        [&](uint32_t u, float d, uint32_t w) {
+            if (sc.stamp[w] != inside) return std::numeric_limits<float>::quiet_NaN();
+            float nd = d + glm::distance(mesh.positions[u], mesh.positions[w]);
+            if (turning) nd += kSurfaceTurnSlope * 0.5f * (turnShare(sc.turn[w]) + turnShare(sc.turn[u])) * glm::distance(mesh.positions[u], mesh.positions[w]);
+            return nd <= cap ? nd : std::numeric_limits<float>::quiet_NaN();
+        });
     size_t kept = 0;
     dist.reserve(verts.size());
     for (uint32_t v : verts) {
-        if (sc.stamp[v] != settled) continue;
+        if (sc.dist[v] == std::numeric_limits<float>::max()) continue; // (no way there within the reach)
         const float d = std::max(sc.dist[v] / kSurfaceEdgeBias, glm::distance(mesh.positions[v], seed));
         if (d > limit) continue;
         verts[kept++] = v;
@@ -3979,40 +4004,65 @@ void Sculptor::dabRecipeSingle(Mesh& mesh, BVH& bvh, const BrushRecipe& r, const
     finishDab(mesh, bvh, clock, crispMax && !lazyNormals ? &crispMovedVerts_ : nullptr, fewMoved ? &crispRefit_ : nullptr);
 }
 
-std::unordered_map<uint32_t, float> grabFrontField(const Mesh& mesh, std::span<const uint32_t> region, const glm::vec3& view,
-                                                   float reach) {
-    std::unordered_map<uint32_t, float> keep; // (the weight of each vertex that keeps less than all)
+void grabFrontField(const Mesh& mesh, std::span<const uint32_t> region, const glm::vec3& view, float reach, std::vector<float>& keep) {
+    keep.resize(region.size());
     const float len = std::max(glm::length(view), 1e-12f);
-    using Item = std::pair<float, uint32_t>;
-    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> open;
-    std::unordered_map<uint32_t, float> dist;
-    for (uint32_t v : region) {
-        const float facing = -glm::dot(mesh.normals[v], view) / len;
-        const float k = grabFrontWeight(facing);
-        if (k < 1.0f) keep[v] = k;
-        if (facing <= 0.0f) dist[v] = 0.0f, open.push({0.0f, v}); // (facing away: where the distance is measured from)
-    }
-    // Along the edges, out to `reach` from the nearest vertex facing away (each vertex settles once, the nearest first).
-    // (a budget no sane mesh reaches: each vertex improves a few times at most; a loop that can't end must stop, not eat the memory)
-    for (size_t budget = 64 * mesh.vertexCount() + 1024; !open.empty() && budget; --budget) {
-        const auto [d, v] = open.top();
-        open.pop();
-        if (d > dist[v]) continue;
-        for (uint32_t w : mesh.neighbors(v)) {
-            const float nd = d + glm::distance(mesh.positions[v], mesh.positions[w]);
-            if (!(nd < reach)) continue; // (also a NaN distance: it never compares lower, so a vertex of NaN positions would be pushed for ever)
-            auto [it, fresh] = dist.try_emplace(w, nd);
-            if (!fresh && it->second <= nd) continue;
-            it->second = nd;
-            open.push({nd, w});
+    const auto facingOf = [&](uint32_t v) { return -glm::dot(mesh.normals[v], view) / len; };
+    // Each vertex's distance along the edges from the nearest vertex of the region that faces away, out to `reach`: with the sign bit set,
+    // so that 0 stands for none (memory that comes zeroed: a page the walk never comes to is never written).
+    const std::unique_ptr<uint32_t[], void (*)(void*)> store(static_cast<uint32_t*>(std::calloc(std::max<size_t>(mesh.vertexCount(), 1), sizeof(uint32_t))), std::free);
+    if (!store) throw std::bad_alloc();
+    uint32_t* const dist = store.get();
+    constexpr uint32_t kSet = 0x80000000u;
+    const auto load = [dist](uint32_t v) {
+        const uint32_t bits = AtomicRef<uint32_t>(dist[v]).load(std::memory_order_relaxed);
+        return bits ? std::bit_cast<float>(bits ^ kSet) : std::numeric_limits<float>::max();
+    };
+    constexpr size_t kBlock = 4096;
+    std::vector<std::vector<uint32_t>> away((region.size() + kBlock - 1) / kBlock);
+    poolFor(region.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i)
+            if (facingOf(region[i]) <= 0.0f) dist[region[i]] = kSet; // (facing away: where the distance is measured from)
+    }, kBlock);
+    poolFor(region.size(), [&](size_t b, size_t e) { // (the walk starts at the ones with a neighbour that has none yet)
+        for (size_t i = b; i < e; ++i) {
+            const uint32_t v = region[i];
+            if (dist[v] != kSet) continue;
+            for (uint32_t w : mesh.neighbors(v))
+                if (dist[w] != kSet) {
+                    away[b / kBlock].push_back(v);
+                    break;
+                }
         }
-    }
-    for (const auto& [v, d] : dist) {
-        const float t = std::clamp(d / reach, 0.0f, 1.0f), k = t * t * (3.0f - 2.0f * t);
-        auto [it, fresh] = keep.try_emplace(v, k);
-        if (!fresh) it->second = std::min(it->second, k);
-    }
-    return keep;
+    }, kBlock);
+    std::vector<uint32_t> first;
+    for (const auto& a : away) first.insert(first.end(), a.begin(), a.end());
+    walkSurface(
+        mesh, std::move(first), reach / 64.0f, load,
+        [dist](uint32_t v, float d) {
+            AtomicRef<uint32_t> at(dist[v]);
+            uint32_t now = at.load(std::memory_order_relaxed);
+            const uint32_t bits = std::bit_cast<uint32_t>(d) | kSet;
+            while (now == 0 || bits < now) // (of two that aren't negative the lesser has the lesser bits)
+                if (at.compare_exchange_weak(now, bits, std::memory_order_relaxed)) return true;
+            return false;
+        },
+        [&](uint32_t u, float d, uint32_t w) {
+            const float nd = d + glm::distance(mesh.positions[u], mesh.positions[w]);
+            return nd < reach ? nd : std::numeric_limits<float>::quiet_NaN(); // (also a position that isn't finite)
+        });
+    poolFor(region.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            const uint32_t v = region[i];
+            const float own = grabFrontWeight(facingOf(v));
+            float k = own < 1.0f ? own : 1.0f;
+            if (dist[v]) {
+                const float t = std::clamp(load(v) / reach, 0.0f, 1.0f);
+                k = std::min(k, t * t * (3.0f - 2.0f * t));
+            }
+            keep[i] = k;
+        }
+    }, kBlock);
 }
 
 void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym) {
@@ -4060,17 +4110,16 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
             grabSurface_.resize(verts_.size());
             for (size_t i = 0; i < verts_.size(); ++i) grabSurface_[i] = connected_.dist[verts_[i]];
         }
-        std::unordered_map<uint32_t, float> front;
+        std::vector<float> front; // (per vertex of the region)
         float frontScale = 1.0f; // (what the field is divided by: the grabbed point keeps its whole weight)
         if (p.frontFacesOnly) {
-            front = grabFrontField(mesh, verts_, view, kGrabFrontReach * p.radius);
+            grabFrontField(mesh, verts_, view, kGrabFrontReach * p.radius, front);
             float nearest = std::numeric_limits<float>::max(), keep = 1.0f; // (the grabbed point's own: the vertex nearest it)
-            for (uint32_t v : verts_) {
-                const float d = glm::distance(mesh.positions[v], c);
+            for (size_t i = 0; i < verts_.size(); ++i) {
+                const float d = glm::distance(mesh.positions[verts_[i]], c);
                 if (d >= nearest) continue;
                 nearest = d;
-                const auto it = front.find(v);
-                keep = it != front.end() ? it->second : 1.0f;
+                keep = front[i];
             }
             if (grabMirrors_.empty()) grabFrontKeep_ = keep;
             // Surface distance: a big brush reaches a silhouette far off and its fade came over the grabbed point, which then
@@ -4101,12 +4150,9 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
                 float k = p.autoMask ? weights_[i] : 1.0f;
                 float heldShare = 0.0f; // (the share of this vertex's weight the option takes away)
                 if (p.frontFacesOnly) {
-                    const auto it = front.find(v);
-                    if (it != front.end()) {
-                        const float held = std::min(1.0f, it->second / frontScale);
-                        heldShare = k * (1.0f - held);
-                        k *= held;
-                    }
+                    const float held = std::min(1.0f, front[i] / frontScale);
+                    heldShare = k * (1.0f - held);
+                    k *= held;
                 }
                 if (!(k > 0.0f) && !(heldShare > 0.0f)) continue;
                 const float dist = p.surfaceDistance ? grabSurface_[i] : brushDistance(mesh.positions[v], c, view, p.viewFalloff);
