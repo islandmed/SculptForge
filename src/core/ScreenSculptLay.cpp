@@ -458,11 +458,15 @@ glm::vec3 ScreenSculpt::meanPlace(Ground& g, const OnMesh& d, bool keep) {
         return 1.0f - (glm::dot(o, o) - along * along) / (kBeside * kBeside * k.r * k.r);
     };
     std::vector<uint32_t> under;
-    for (uint32_t i : near) {
-        float along;
-        if (!(beside(g.pos[i], along) > 0.0f) || std::abs(along) > 2.0f * kOff * k.r || gone(i)) continue;
-        under.push_back(i);
-        if (!any || std::abs(along) < std::abs(at)) at = along, any = true;
+    // The pen touches what faces it: with a thin Part's far wall in, the two sides cancel. Only grazing points there: those; none (inside, through a hole): all.
+    for (const float least : {0.2f, 0.0f, -2.0f}) {
+        for (uint32_t i : near) {
+            float along;
+            if (!(beside(g.pos[i], along) > 0.0f) || std::abs(along) > 2.0f * kOff * k.r || gone(i) || glm::dot(g.nrm[i], -d.ray) < least) continue;
+            under.push_back(i);
+            if (!any || std::abs(along) < std::abs(at)) at = along, any = true;
+        }
+        if (any) break;
     }
     glm::vec3 middle(0.0f), normal(0.0f);
     float all = 0.0f, out = 0.0f, tilted = 0.0f;
@@ -486,7 +490,7 @@ glm::vec3 ScreenSculpt::meanPlace(Ground& g, const OnMesh& d, bool keep) {
 
 size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* touched) {
     struct Sums {
-        glm::dvec3 normal{0.0}, center{0.0};
+        glm::dvec3 normal{0.0}, center{0.0}, facing{0.0}; // (facing: the normals of the points that face the eye)
         double weight = 0.0;
         size_t points = 0;
     };
@@ -507,13 +511,24 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
             if (!(far < k.r * k.r) || gone(i)) continue;
             const float w = brushFalloff(std::sqrt(far), k.r, k.focal) * stands(i);
             s.normal += glm::dvec3(g.nrm[i] * w), s.center += glm::dvec3(g.pos[i] * w), s.weight += double(w), ++s.points;
+            if (glm::dot(g.nrm[i], -d.ray) > 0.0f) s.facing += glm::dvec3(g.nrm[i] * w);
         }
         parts[b / kBlock] = s;
     }, kBlock);
     Sums all;
-    for (const Sums& s : parts) all.normal += s.normal, all.center += s.center, all.weight += s.weight, all.points += s.points;
+    for (const Sums& s : parts) all.normal += s.normal, all.center += s.center, all.facing += s.facing, all.weight += s.weight, all.points += s.points;
     if (!(all.weight > 0.0)) return 0;
     k.center = center;
+    // A thin Part has both walls in the brush and their normals cancel: what is left points outward only by a hair, less than the noise of thinned
+    // points. There the side is the facing points'. Held normals (a mean longer than 0.35) go in as they are.
+    constexpr double kCancels = 0.25, kHeld = 0.35;
+    const double held = glm::length(all.normal) / all.weight, seen = glm::length(all.facing);
+    if (held < kHeld && seen > 0.0) {
+        const double t = std::clamp((held - kCancels) / (kHeld - kCancels), 0.0, 1.0);
+        const glm::dvec3 whole = held > 0.0 ? glm::normalize(all.normal) : all.facing / seen;
+        const glm::dvec3 mixed = glm::mix(all.facing / seen, whole, t * t * (3.0 - 2.0 * t));
+        if (glm::length(mixed) > 1e-6) all.normal = mixed;
+    }
     PlaneKernel::frameFromSums(all.normal, all.center, all.weight, k.viewDir, k.areaNormal, k.areaCenter);
     return all.points;
 }
