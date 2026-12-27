@@ -136,6 +136,28 @@ turned("turned-at-once", cross, still=False)
 turned("turned-three", cross + [(25, 0.46, 0.42, 0.52, 0.52)], still=True)
 # (with the second Part the view is drawn from twice as far: the ball's middle is at .381, .542 of the window then, its radius 120 px, the Cover's lower edge at .54)
 turned("turned-parts", [(0, 0.35, 0.60, 0.41, 0.66), (25, 0.35, 0.66, 0.41, 0.60)], still=True, parts=True)
+
+# The view moves while the pen is down: the stroke ends there, as one undo step that gives the mesh back, and the next one is as ever.
+lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "camera 0 0", "key f", "wait_idle 30", "brush_size 30", "wait 1"]
+laid = ["wait_value picture_strokes_waiting == 0 60", "wait_value stroke_draining == 0 60", "wait_idle 30"]
+shot = lambda what: ["run export_ply path=" + what + ".ply", "wait_idle 30"]
+undo = ["key ctrl+z", "wait_idle 30"]
+lines += shot("before")
+lines += ["stroke 0.40 0.42 0.56 0.46 0.5 hold", "wait 0.2", "camera 20 5", "wait 0.5", "release"] + laid + shot("one")
+lines += ["stroke 0.44 0.52 0.56 0.56 0.5"] + laid + shot("two") + undo + shot("one-again") + undo + shot("none-again")
+script = os.path.join(root, "turned-under-the-pen.sfui")
+open(script, "w").write("\n".join(lines) + "\n")
+log, out = play("turned-under-the-pen", script[:-5])
+want("turned-under-the-pen", log, "on the mesh and with the renderer", 2)
+if all(os.path.exists(os.path.join(out, n + ".ply")) for n in ("before", "one", "two", "one-again", "none-again")):
+    mesh = {n: points(os.path.join(out, n + ".ply")) for n in ("before", "one", "two", "one-again", "none-again")}
+    if not apart(mesh["one"], mesh["before"]) > 0 or not apart(mesh["two"], mesh["one"]) > 0:
+        fails.append("turned-under-the-pen: a stroke moved nothing")
+    if apart(mesh["one-again"], mesh["one"]) != 0 or apart(mesh["none-again"], mesh["before"]) != 0:
+        fails.append("turned-under-the-pen: an undo doesn't give back the mesh before its stroke")
+else:
+    fails.append("turned-under-the-pen: an export is missing")
+
 for f in fails:
     print("FAIL", f)
 sys.exit(1 if fails else 0)
