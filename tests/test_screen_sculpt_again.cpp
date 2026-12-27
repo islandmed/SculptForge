@@ -360,7 +360,6 @@ TEST(screen_sculpt_a_stroke_done_again_at_the_outline_is_the_one_that_waited_whi
             draw(waited, c.b, c.back);
             Mesh redone = before, truth = before;
             Ball::lay(anew, redone);
-            Ball::lay(final, truth);
             // (a dab with too few points for its plane: the stroke is done again before it is laid, waited or not)
             ScreenSculpt settled;
             CHECK(waited.doubted() == (way == 2));
@@ -369,6 +368,7 @@ TEST(screen_sculpt_a_stroke_done_again_at_the_outline_is_the_one_that_waited_whi
                 CHECK(waited.again(settled, before, points, Ball::by(before, now), picker()) == ScreenSculpt::Again::Done);
             }
             const ScreenSculpt& final = way == 2 ? settled : waited;
+            Ball::lay(final, truth);
             off[way] = farthest(redone, truth) / farthest(before, truth);
             if (!mesh) continue;
             // Both alike isn't enough: the first dab lies where today's ray, by the view's matrices alone, meets the mesh; every one within a brush of the pen.
