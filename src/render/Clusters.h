@@ -15,6 +15,7 @@
 #include "core/Mesh.h"
 #include "core/UploadOrder.h"
 
+#include <atomic>
 #include <algorithm>
 #include <cstdint>
 #include <span>
@@ -122,6 +123,10 @@ CoarseLevels buildCoarseLevels(const Mesh& mesh, const UploadOrder& order);
 // vertices where they are now, and of their cells up the levels. Returns the cells changed.
 std::vector<uint32_t> updateCoarseLevels(CoarseLevels& levels, const Mesh& mesh, const UploadOrder& order,
                                          const std::vector<uint32_t>& dirty);
+// The same in two parts. The first reads the mesh: level 0, and every level's colours and mask. The second reads and writes `levels` alone, so it may run
+// beside the next stroke. It gives way when `stop` turns true (false: some cells above are old; the same dirty clusters have to come again, with the first part).
+std::vector<uint32_t> updateCoarseBase(CoarseLevels& levels, const Mesh& mesh, const UploadOrder& order, const std::vector<uint32_t>& dirty);
+bool updateCoarseAbove(CoarseLevels& levels, std::vector<uint32_t>& changed, const std::atomic<bool>* stop = nullptr); // changed: the first part's; the cells above are added
 // The cells' colours and mask from the mesh's: of the level-0 cells `cells0` (cell ids into positions; empty: all)
 // and their cells up the levels. Where the mesh gained or lost colours or a mask since, every cell's.
 void coarseAttributes(CoarseLevels& levels, const Mesh& mesh, std::vector<uint32_t> cells0 = {});

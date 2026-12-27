@@ -15,6 +15,8 @@
 #include "render/Clusters.h"
 #include "render/Renderer.h"
 
+#include <thread>
+#include <atomic>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <chrono>
@@ -690,6 +692,60 @@ TEST(view_budget_is_the_measured_one_not_the_brush_tier) {
     // Safe mode (a software renderer) keeps the smaller of the two, as before.
     CHECK(viewTriangleBudget(4'000'000, 500'000, true, false) == 500'000);
     CHECK(viewTriangleBudget(300'000, 500'000, true, false) == 300'000);
+}
+
+TEST(coarse_levels_in_two_parts_are_the_same_levels) {
+    // The first part reads the mesh, the second only the levels: beside a stroke that goes on moving the mesh, the levels are those of the mesh as it was,
+    // to the bit. A second part given up anywhere, then the same clusters again with a second stroke's: as if nothing had been given up.
+    Mesh m = detailedSphere(300000);
+    UploadOrder order;
+    order.build(m);
+    const CoarseLevels built = buildCoarseLevels(m, order);
+    CHECK(built.levels.size() > 2);
+    const auto push = [&](uint32_t first, uint32_t count, float by) {
+        std::vector<uint32_t> dirty;
+        for (uint32_t c = first; c < first + count && c < order.clusters().size(); ++c) {
+            const auto& cl = order.clusters()[c];
+            for (uint32_t l = 0; l < cl.vertexCount; ++l) m.positions[order.fromGpu()[cl.firstVertex + l]] *= by;
+        }
+        for (uint32_t c = 0; c < order.clusters().size(); ++c) { // (a vertex on a border is in more than one)
+            const auto& cl = order.clusters()[c];
+            bool in = c >= first && c < first + count;
+            for (uint32_t l = 0; l < cl.vertexCount && !in; ++l) in = order.clusterOfSlot(order.toGpu(order.fromGpu()[cl.firstVertex + l])) - first < count;
+            if (in) dirty.push_back(c);
+        }
+        return dirty;
+    };
+    const auto same = [](const CoarseLevels& a, const CoarseLevels& b) { return a.positions == b.positions && a.normals == b.normals; };
+    const std::vector<uint32_t> one = push(3, 40, 1.02f);
+    CoarseLevels whole = built, parts = built;
+    const std::vector<uint32_t> cells = updateCoarseLevels(whole, m, order, one);
+    std::vector<uint32_t> changed = updateCoarseBase(parts, m, order, one);
+    const std::vector<uint32_t> base = changed;
+    const std::vector<uint32_t> two = push(20, 60, 1.03f); // (the next stroke is on the mesh before the levels above are made)
+    CHECK(updateCoarseAbove(parts, changed));
+    CHECK(changed == cells);
+    CHECK(same(parts, whole));
+    CHECK(!same(whole, built));
+    // Given up before anything, or somewhere in the middle.
+    std::vector<uint32_t> both = one;
+    both.insert(both.end(), two.begin(), two.end());
+    updateCoarseLevels(whole, m, order, both);
+    int stopped = 0;
+    for (int delay = 0; delay < 40; ++delay) {
+        CoarseLevels given = built;
+        std::vector<uint32_t> c = updateCoarseBase(given, m, order, one);
+        std::atomic<bool> stop{delay == 0};
+        std::thread late([&] {
+            std::this_thread::sleep_for(std::chrono::microseconds(delay * 20));
+            stop = true;
+        });
+        stopped += !updateCoarseAbove(given, c, &stop);
+        late.join();
+        updateCoarseLevels(given, m, order, both);
+        CHECK(same(given, whole));
+    }
+    CHECK(stopped > 0);
 }
 
 TEST(coarse_levels_follow_edits) {

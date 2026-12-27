@@ -556,9 +556,14 @@ CoarseDraw coarseDraw(const CoarseFrame& f) {
 
 std::vector<uint32_t> updateCoarseLevels(CoarseLevels& L, const Mesh& mesh, const UploadOrder& order,
                                          const std::vector<uint32_t>& dirty) {
-    std::vector<uint32_t> changed;
+    std::vector<uint32_t> changed = updateCoarseBase(L, mesh, order, dirty);
+    updateCoarseAbove(L, changed);
+    return changed;
+}
+
+std::vector<uint32_t> updateCoarseBase(CoarseLevels& L, const Mesh& mesh, const UploadOrder& order, const std::vector<uint32_t>& dirty) {
     const size_t nv = mesh.vertexCount();
-    if (L.levels.empty() || dirty.empty() || L.vertexCell.size() != nv) return changed;
+    if (L.levels.empty() || dirty.empty() || L.vertexCell.size() != nv) return {};
     framespans::Span first("coarse: level 0, from the mesh");
     const auto fromGpu = order.fromGpu();
     const uint32_t base0 = L.levels[0].base;
@@ -594,10 +599,17 @@ std::vector<uint32_t> updateCoarseLevels(CoarseLevels& L, const Mesh& mesh, cons
         }
     }, 1024);
     first.end();
-    changed = cells;
-    { SF_SPAN("coarse: colours and mask"); coarseAttributes(L, mesh, cells); }
+    SF_SPAN("coarse: colours and mask");
+    coarseAttributes(L, mesh, cells);
+    return cells;
+}
+
+bool updateCoarseAbove(CoarseLevels& L, std::vector<uint32_t>& changed, const std::atomic<bool>* stop) {
     SF_SPAN("coarse: the levels above");
+    const auto gone = [stop] { return stop && stop->load(std::memory_order_relaxed); };
+    std::vector<uint32_t> cells = changed;
     for (size_t level = 1; level < L.levels.size() && !cells.empty(); ++level) {
+        if (gone()) return false;
         std::vector<uint32_t> up;
         up.reserve(cells.size());
         for (uint32_t k : cells)
@@ -605,6 +617,7 @@ std::vector<uint32_t> updateCoarseLevels(CoarseLevels& L, const Mesh& mesh, cons
         std::sort(up.begin(), up.end());
         up.erase(std::unique(up.begin(), up.end()), up.end());
         poolFor(up.size(), [&](size_t i0, size_t i1) {
+            if (gone()) return;
             for (size_t i = i0; i < i1; ++i) {
                 const uint32_t p = up[i];
                 glm::dvec3 sum(0.0);
@@ -622,7 +635,7 @@ std::vector<uint32_t> updateCoarseLevels(CoarseLevels& L, const Mesh& mesh, cons
         changed.insert(changed.end(), up.begin(), up.end());
         cells = std::move(up);
     }
-    return changed;
+    return !gone();
 }
 
 bool coarseAttributesMatch(const CoarseLevels& L, const Mesh& mesh) {
