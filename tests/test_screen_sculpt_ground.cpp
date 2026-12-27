@@ -1,0 +1,241 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// ScreenSculpt::ground(): points of the mesh go along with the dabs and give each its plane as the pen draws; lay() takes those very dabs, whenever it comes.
+#include "TestHarness.h"
+
+#include "core/BVH.h"
+#include "core/Primitives.h"
+#include "core/ScreenSculpt.h"
+#include "core/Sculpt.h"
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+using namespace sf;
+
+namespace {
+
+constexpr int kSize = 400;
+constexpr float kRadius = 0.2f;
+
+struct Hills { // waves on a plane, seen a little from the side
+    Mesh mesh = makePlane(400, 2.0f);
+    glm::vec3 n = mesh.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0), side = glm::normalize(glm::cross(up, n));
+    ScreenSculpt::View v;
+    std::vector<float> depth;
+    float height(float a, float b) const { return 0.04f * std::sin(9.0f * a) * std::cos(7.0f * b); }
+    glm::vec3 at(float a, float b) const { return side * a + up * b + n * height(a, b); }
+    Hills() {
+        for (glm::vec3& p : mesh.positions) p = at(glm::dot(p, side), glm::dot(p, up));
+        mesh.recomputeAllNormals();
+        v.view = glm::lookAt(n * 3.0f + side * 0.8f, glm::vec3(0.0f), up);
+        v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 10.0f);
+        v.width = v.height = kSize;
+        // Each pixel's ray against the waves.
+        const glm::mat4 back = glm::inverse(v.proj * v.view);
+        depth.assign(size_t(kSize) * kSize, 1.0f);
+        for (int y = 0; y < kSize; ++y)
+            for (int x = 0; x < kSize; ++x) {
+                const glm::vec2 c((float(x) + 0.5f) / kSize * 2.0f - 1.0f, (float(y) + 0.5f) / kSize * 2.0f - 1.0f);
+                glm::vec4 a = back * glm::vec4(c, -1.0f, 1.0f), b = back * glm::vec4(c, 1.0f, 1.0f);
+                const glm::vec3 from = glm::vec3(a) / a.w, way = glm::vec3(b) / b.w - from;
+                float t = -glm::dot(from, n) / glm::dot(way, n);
+                for (int k = 0; k < 20; ++k) {
+                    const glm::vec3 p = from + way * t;
+                    t += (height(glm::dot(p, side), glm::dot(p, up)) - glm::dot(p, n)) / glm::dot(way, n);
+                }
+                const glm::vec4 q = v.proj * v.view * glm::vec4(from + way * t, 1.0f);
+                depth[size_t(y) * kSize + size_t(x)] = q.z / q.w * 0.5f + 0.5f;
+            }
+    }
+    ScreenSculpt::Dab dab(BrushType brush, float t, float across) const {
+        const glm::vec4 seen = v.view * glm::vec4(at(t, across), 1.0f), c = v.proj * seen;
+        ScreenSculpt::Dab d;
+        d.x = (c.x / c.w * 0.5f + 0.5f) * kSize, d.y = (c.y / c.w * 0.5f + 0.5f) * kSize, d.radius = kRadius * v.proj[1][1] * 0.5f * kSize / -seen.z, d.strength = 0.6f, d.brush = brush;
+        return d;
+    }
+    void stroke(ScreenSculpt& pic, BrushType brush, float across) const {
+        for (int i = 0; i <= 20; ++i) CHECK(pic.dab(dab(brush, -0.3f + 0.03f * float(i), across)));
+    }
+};
+
+void lay(ScreenSculpt& pic, Mesh& m) {
+    ScreenSculpt::Scratch scratch;
+    std::vector<uint32_t> points;
+    std::vector<glm::vec3> moves;
+    pic.lay(m, scratch, points, moves);
+    CHECK(pic.beyond() == 0);
+    CHECK(!points.empty());
+    for (size_t i = 0; i < points.size(); ++i) m.positions[points[i]] += moves[i];
+    m.recomputeAllNormals();
+}
+
+float apart(const Mesh& a, const Mesh& b) {
+    float most = 0.0f;
+    for (size_t i = 0; i < a.positions.size(); ++i) most = std::max(most, glm::distance(a.positions[i], b.positions[i]));
+    return most;
+}
+
+} // namespace
+
+TEST(screen_sculpt_the_dabs_are_the_same_however_late_they_are_laid) {
+    const Hills h;
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Flatten, BrushType::Crease}) {
+        ScreenSculpt one, two;
+        CHECK(one.begin(h.v, h.depth));
+        one.ground(h.mesh, 2);
+        CHECK(one.grounded(h.dab(brush, 0.0f, 0.0f)));
+        h.stroke(one, brush, 0.0f);
+        two.beginOn(one);
+        h.stroke(two, brush, 0.06f);
+        // The first laid before the second begins to be, or both at the end: to the bit.
+        Mesh a = h.mesh, b = h.mesh;
+        lay(one, a);
+        const auto before = two.onMesh(nullptr, nullptr);
+        lay(two, a);
+        ScreenSculpt::Scratch scratch;
+        const auto after = two.onMesh(&a, &scratch);
+        CHECK(before.size() == 21 && after.size() == 21);
+        for (size_t i = 0; i < before.size() && i < after.size(); ++i) {
+            CHECK(before[i].kernel.center == after[i].kernel.center);
+            CHECK(before[i].kernel.areaNormal == after[i].kernel.areaNormal);
+            CHECK(before[i].kernel.areaCenter == after[i].kernel.areaCenter);
+        }
+        lay(one, b), lay(two, b);
+        CHECK(std::memcmp(a.positions.data(), b.positions.data(), a.positions.size() * sizeof(glm::vec3)) == 0);
+    }
+}
+
+TEST(screen_sculpt_with_points_of_the_mesh_two_strokes_are_those_of_the_brush_on_it) {
+    const Hills h;
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Flatten, BrushType::Crease}) {
+        Mesh today = h.mesh;
+        const glm::vec3 eye(glm::inverse(h.v.view)[3]);
+        for (const float across : {0.0f, 0.06f}) {
+            BVH tree;
+            tree.build(today);
+            Sculptor by;
+            CHECK(by.beginStroke(today, "Sculpt"));
+            glm::vec3 last(0.0f);
+            for (int i = 0; i <= 20; ++i) {
+                const glm::vec3 aim = h.at(-0.3f + 0.03f * float(i), across);
+                RayHit hit;
+                CHECK(tree.raycast(today, eye, glm::normalize(aim - eye), hit));
+                DabParams p;
+                p.center = hit.position, p.viewDir = glm::normalize(aim - eye), p.radius = kRadius, p.strength = 0.6f;
+                p.strokeDelta = i ? hit.position - last : glm::vec3(0.0f), last = hit.position;
+                by.dab(today, tree, brush, p, Symmetry{false, false, false});
+            }
+            by.endStroke();
+        }
+        const float height = apart(today, h.mesh);
+        for (const size_t each : {size_t(0), size_t(1), size_t(8)}) { // (0: without them)
+            ScreenSculpt one, two;
+            CHECK(one.begin(h.v, h.depth));
+            if (each) one.ground(h.mesh, each);
+            h.stroke(one, brush, 0.0f);
+            two.beginOn(one);
+            h.stroke(two, brush, 0.06f);
+            Mesh m = h.mesh;
+            lay(one, m), lay(two, m);
+            const float off = apart(m, today) / height;
+            std::printf("  with points, %s, one of %zu: %.4f of the height off the brush on the mesh\n", brushName(brush), each, double(off));
+            CHECK(off < 0.1f);
+        }
+    }
+}
+
+TEST(screen_sculpt_a_dab_only_shown_moves_no_points_and_has_the_plane_it_will_have) {
+    const Hills h;
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        ScreenSculpt quick, slow, almost, whole;
+        for (ScreenSculpt* p : {&quick, &slow, &almost, &whole}) {
+            CHECK(p->begin(h.v, h.depth));
+            p->ground(h.mesh, 4);
+        }
+        const auto draw = [&](ScreenSculpt& pic, int reports) {
+            for (int i = 0; i <= reports; ++i) {
+                ScreenSculpt::Dab d = h.dab(brush, 0.0f, 0.0f);
+                d.x += 60.0f * float(i) / float(reports), d.share = 8.0f / float(reports);
+                CHECK(pic.pen(d));
+                pic.takeChanged();
+            }
+            pic.lift();
+        };
+        draw(quick, 4), draw(slow, 400);
+        const auto a = quick.onMesh(nullptr, nullptr), b = slow.onMesh(nullptr, nullptr);
+        CHECK(a.size() == 9 && b.size() == 9);
+        for (size_t i = 0; i < a.size() && i < b.size(); ++i) {
+            CHECK(glm::distance(a[i].kernel.center, b[i].kernel.center) < 1e-3f * kRadius);
+            CHECK(glm::dot(a[i].kernel.areaNormal, b[i].kernel.areaNormal) > 0.99999f);
+        }
+        // The share that is all but a dab, and the dab it becomes.
+        ScreenSculpt::Dab d = h.dab(brush, 0.0f, 0.0f);
+        CHECK(almost.pen(d));
+        CHECK(whole.pen(d));
+        d.x += 7.5f, d.share = 0.99f;
+        CHECK(almost.pen(d));
+        almost.takeChanged();
+        d.share = 1.0f;
+        CHECK(whole.pen(d));
+        CHECK(almost.dabs() == 1 && whole.dabs() == 2);
+        float jump = 0.0f, most = 0.0f;
+        for (size_t i = 0; i < whole.moved().size(); ++i)
+            jump = std::max(jump, std::abs(whole.moved()[i] - almost.moved()[i])), most = std::max(most, std::abs(whole.moved()[i]));
+        std::printf("  only shown, %s: %.4f px as it becomes a dab, of %.3f\n", brushName(brush), double(jump), double(most));
+        CHECK(jump < 0.03f * most);
+    }
+}
+
+TEST(screen_sculpt_a_rule_reads_the_points_not_the_mesh) {
+    struct Looks final : ScreenSculpt::Rule {
+        mutable size_t calls = 0;
+        mutable bool good = true;
+        float edge = 0.0f;
+        glm::vec3 offset(const ScreenSculpt::OnMesh& d, const ScreenSculpt::Point& p) const override {
+            const float t = 1.0f - glm::distance(p.x, d.kernel.center) / d.kernel.r;
+            return d.kernel.areaNormal * (std::max(t, 0.0f) * d.own.x * d.share);
+        }
+        void onPlane(ScreenSculpt::OnMesh& d, const Sample& s) const override {
+            ++calls;
+            good = good && s.each == 4 && !s.points.empty() && s.places.size() == s.points.size() && s.normals.size() == s.points.size() && s.weights.empty() && s.edges.size() == s.points.size();
+            for (float e : s.edges) good = good && e > 0.3f * edge && e < 1.5f * edge;
+            d.own.x = 0.1f * d.kernel.r;
+        }
+    };
+    const Hills h;
+    const auto rule = std::make_shared<Looks>();
+    rule->edges = true, rule->edge = 2.0f / 400.0f;
+    ScreenSculpt pic;
+    CHECK(pic.begin(h.v, h.depth));
+    pic.ground(h.mesh, 7, {}, true); // (rounded down: one of four)
+    ScreenSculpt::Dab d = h.dab(BrushType::Standard, 0.0f, 0.0f);
+    d.rule = rule;
+    CHECK(pic.dab(d));
+    CHECK(rule->calls == 1);
+    CHECK(rule->good);
+    Mesh m = h.mesh;
+    lay(pic, m);
+    CHECK(rule->calls == 1); // (not again as it is laid)
+    const float off = apart(m, h.mesh);
+    CHECK(off > 0.08f * kRadius && off < 0.11f * kRadius);
+}
+
+TEST(screen_sculpt_a_small_brush_asks_for_more_points) {
+    const Hills h;
+    ScreenSculpt pic;
+    CHECK(pic.begin(h.v, h.depth));
+    ScreenSculpt::Dab d = h.dab(BrushType::Clay, 0.0f, 0.0f);
+    CHECK(!pic.grounded(d)); // (none taken)
+    size_t each = 1024;
+    for (pic.ground(h.mesh, each); !pic.grounded(d); pic.ground(h.mesh, each)) each /= 2;
+    CHECK(each >= 1 && each < 64); // (5000 points lie under it)
+    d.radius *= 0.1f;
+    CHECK(each == 1 || !pic.grounded(d));
+    pic.ground(h.mesh, 1);
+    CHECK(pic.grounded(d)); // (there are no more)
+}

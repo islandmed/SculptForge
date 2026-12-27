@@ -5,6 +5,7 @@
 #include "TestHarness.h"
 
 #include "core/ScreenSculpt.h"
+#include "core/StrokePath.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -57,6 +58,7 @@ template <class F> Play play(BrushType brush, int reports, F at) {
         d.x = x.x, d.y = x.y, d.radius = kR, d.strength = 0.5f, d.brush = brush, d.share = glm::distance(x, last) / kSpacing;
         last = x;
         CHECK(p.pic.pen(d));
+        p.pic.takeChanged();
         const std::span<const float> now = p.pic.moved();
         if (i > 1)
             for (size_t k = 0; k < now.size(); ++k) p.jump = std::max(p.jump, std::abs(now[k] - p.before[k]));
@@ -113,6 +115,7 @@ TEST(screen_sculpt_a_begun_dab_leaves_nothing_when_the_pen_lifts) {
         CHECK(b.pen(d));
         d.x += 0.6f * kSpacing, d.share = 0.6f;
         CHECK(b.pen(d));
+        CHECK(!b.takeChanged().empty()); // (it shows from here on)
         CHECK(!std::equal(a.moved().begin(), a.moved().end(), b.moved().begin()));
         b.lift();
         CHECK(std::equal(a.moved().begin(), a.moved().end(), b.moved().begin()));
@@ -124,4 +127,108 @@ TEST(screen_sculpt_a_begun_dab_leaves_nothing_when_the_pen_lifts) {
         CHECK(next.pen(d));
         CHECK(next.dabs() == 1);
     }
+}
+
+namespace {
+
+struct Sample {
+    float x, y, pressure;
+};
+
+// A bend, drawn harder and softer again: what the pen says of it in so many reports.
+std::vector<Sample> bend(int reports) {
+    std::vector<Sample> s;
+    for (int i = 0; i <= reports; ++i) {
+        const float t = float(i) / float(reports), a = 3.6f * t;
+        s.push_back({160.0f - 70.0f * std::cos(a), 140.0f + 70.0f * std::sin(a), 0.3f + 0.7f * std::sin(3.1416f * t)});
+    }
+    return s;
+}
+
+ScreenSculpt::Dab at(BrushType brush, const PathDab& p) {
+    ScreenSculpt::Dab d;
+    d.x = p.x, d.y = p.y, d.brush = brush, d.radius = kR * (0.5f + 0.5f * p.pressure), d.strength = 0.6f * p.pressure;
+    return d;
+}
+
+std::vector<PathDab> path(const std::vector<Sample>& s, float spacing) {
+    std::vector<PathDab> out;
+    StrokePath p;
+    p.reset(s[0].x, s[0].y);
+    PathDab first;
+    first.x = s[0].x, first.y = s[0].y, first.pressure = s[0].pressure;
+    out.push_back(first);
+    for (size_t i = 1; i < s.size(); ++i) p.addSample(s[i].x, s[i].y, s[i - 1].pressure, s[i].pressure, spacing, true, out);
+    return out;
+}
+
+// As the app feeds it: the pen's path in fixed steps, a fifth of the usual spacing each.
+size_t follow(ScreenSculpt& pic, BrushType brush, const std::vector<PathDab>& way) {
+    size_t on = 0;
+    for (size_t i = 0; i < way.size(); ++i) {
+        ScreenSculpt::Dab d = at(brush, way[i]);
+        if (i) d.share = std::hypot(way[i].x - way[i - 1].x, way[i].y - way[i - 1].y) / kSpacing;
+        on += pic.pen(d);
+    }
+    pic.lift();
+    return on;
+}
+
+} // namespace
+
+TEST(screen_sculpt_on_a_bend_the_pens_dabs_are_those_of_the_brush_on_the_mesh) {
+    const ScreenSculpt::View v = view();
+    const std::vector<float> depth = waves(v);
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        std::vector<ScreenSculpt::OnMesh> most;
+        for (const int reports : {701, 161, 10}) {
+            const std::vector<Sample> s = bend(reports);
+            ScreenSculpt mine, today;
+            CHECK(mine.begin(v, depth));
+            CHECK(today.begin(v, depth));
+            follow(mine, brush, path(s, 0.2f * kSpacing));
+            for (const PathDab& p : path(s, kSpacing)) CHECK(today.dab(at(brush, p))); // (App::strokeTo's spacing for the brush on the mesh)
+            const auto a = mine.onMesh(nullptr, nullptr), b = today.onMesh(nullptr, nullptr);
+            if (most.empty()) most = a;
+            const auto apart = [](const std::vector<ScreenSculpt::OnMesh>& p, const std::vector<ScreenSculpt::OnMesh>& q, float& size, float& strength) {
+                float far = 0.0f;
+                size = strength = 0.0f;
+                for (size_t i = 0; i < std::min(p.size(), q.size()); ++i) {
+                    far = std::max(far, glm::distance(p[i].kernel.center, q[i].kernel.center) / q[i].kernel.r);
+                    size = std::max(size, std::abs(p[i].kernel.r / q[i].kernel.r - 1.0f)), strength = std::max(strength, std::abs(p[i].kernel.s - q[i].kernel.s));
+                }
+                return far;
+            };
+            float size, strength, size2, strength2;
+            const float far = apart(a, b, size, strength), other = apart(a, most, size2, strength2);
+            std::printf("  a bend, %s, %d reports: %zu dabs (today %zu), at most %.4f radii from today's, size %.4f, strength %.4f; from those of 701 reports %.4f\n", brushName(brush), reports, a.size(),
+                        b.size(), double(far), double(size), double(strength), double(other));
+            CHECK(a.size() <= b.size() + 1 && b.size() <= a.size() + 1);
+            CHECK(far < 0.05f);
+            CHECK(size < 0.02f);
+            CHECK(reports < 100 || other < 0.05f);
+        }
+    }
+}
+
+TEST(screen_sculpt_a_press_beside_the_model_begins_where_the_pen_comes_onto_it) {
+    const ScreenSculpt::View v = view();
+    std::vector<float> depth = waves(v);
+    for (int y = 0; y < kSize; ++y)
+        for (int x = 0; x < 150; ++x) depth[size_t(y) * kSize + size_t(x)] = 1.0f; // (nothing there)
+    const std::vector<Sample> s = {{40.0f, 160.0f, 1.0f}, {70.0f, 161.0f, 1.0f}, {130.0f, 160.0f, 1.0f}, {180.0f, 158.0f, 1.0f}, {240.0f, 160.0f, 1.0f}};
+    ScreenSculpt mine, today;
+    CHECK(mine.begin(v, depth));
+    CHECK(today.begin(v, depth));
+    CHECK(!mine.pen(at(BrushType::Clay, path(s, kSpacing)[0]))); // (no surface under the brush, and nothing laid)
+    CHECK(mine.dabs() == 0);
+    mine.lift();
+    const std::vector<PathDab> fine = path(s, 0.2f * kSpacing);
+    const size_t on = follow(mine, BrushType::Clay, fine);
+    CHECK(on > 0 && on < fine.size());
+    for (const PathDab& p : path(s, kSpacing)) today.dab(at(BrushType::Clay, p));
+    const auto a = mine.onMesh(nullptr, nullptr), b = today.onMesh(nullptr, nullptr);
+    std::printf("  beside the model: %zu dabs, today %zu\n", a.size(), b.size());
+    CHECK(a.size() == b.size() && !a.empty());
+    for (size_t i = 0; i < a.size() && i < b.size(); ++i) CHECK(glm::distance(a[i].kernel.center, b[i].kernel.center) < 0.05f * b[i].kernel.r);
 }
