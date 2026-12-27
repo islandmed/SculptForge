@@ -394,6 +394,7 @@ TEST(screen_sculpt_a_stroke_done_again_has_no_hidden_points_in_its_planes) {
             const glm::vec2 at = penAt(s, -0.3f);
             ScreenSculpt::Dab press = d;
             press.x = at.x, press.y = at.y;
+            const ScreenSculpt::Press pressed{1, press, weighed ? weight : ScreenSculpt::Weight{}, false, {}};
             lay(first);
             BVH tree;
             tree.build(m);
@@ -403,7 +404,7 @@ TEST(screen_sculpt_a_stroke_done_again_has_no_hidden_points_in_its_planes) {
                 place = hit.position;
                 return true;
             };
-            CHECK(second.again(anew, m, 1, press, cast, weighed ? weight : ScreenSculpt::Weight{}));
+            CHECK(second.again(anew, m, pressed, cast));
             lay(anew);
             way[k].assign(was.size(), glm::vec3(0.0f));
             for (uint32_t v = 0; v < was.size(); ++v) {

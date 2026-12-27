@@ -705,7 +705,7 @@ private:
         double frameMs = 0.0, worstMs = 0.0; // both together since the last frame; in the frame with the most
         Uint64 lift = 0;
         uint64_t number = 0;
-        ScreenSculpt::Dab press; // the brush at its press, as ScreenSculpt::ground() has it
+        ScreenSculpt::Press press; // what ScreenSculpt::ground() got at its press, or would have on a new picture
     };
     std::shared_ptr<PictureStroke> picture_; // the one being painted
     std::deque<std::shared_ptr<PictureStroke>> pictureStrokes_;
@@ -718,6 +718,13 @@ private:
     ScreenSculpt pictureAgain_; // a stroke begun on others' picture, done again where it is laid (ScreenSculpt::again); that thread's
     size_t pictureSeconds_ = 0, pictureRedone_ = 0; // how many there were; how many of them were
     PictureWeights pictureWeights_; // what the stroke being laid may move
+    // What that costs the stroke under the pen meanwhile: its frames while one is done again (the log says the longest).
+    enum class AgainRuns : uint8_t { No, Now, Over }; // Over: since the last frame
+    std::atomic<AgainRuns> pictureAgainRuns_{AgainRuns::No};
+    Uint64 pictureFrameAt_ = 0; // the last frame with the pen down on a picture; 0: that wasn't one
+    double pictureAgainWorst_ = 0.0;
+    int pictureAgainFrames_ = 0;
+    void screenFirstAgainFrame();
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
     uint64_t pictureNumber_ = 0;
     void screenFirstWaiting();
