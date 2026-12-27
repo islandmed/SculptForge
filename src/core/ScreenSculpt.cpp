@@ -288,7 +288,9 @@ bool ScreenSculpt::place(float& x, float& y, float r, glm::vec3& at, bool& known
         float x = 0.0f, y = 0.0f;
         glm::vec3 at{0.0f};
     } found;
-    const bool any = pickNearCursor(x, y, r, [&](float px, float py, Found& f) {
+    // (It looks round in a fixed order and takes the first it finds: y down, as in the window, or that is another place.)
+    const bool any = pickNearCursor(x, -y, r, [&](float px, float down, Found& f) {
+        const float py = -down;
         glm::vec3 p;
         if (!touches(px, py, r, p, near)) return false;
         f = {px, py, p};
