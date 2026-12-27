@@ -2226,6 +2226,8 @@ void Renderer::shutdown() {
     screenPass_.release();
     picture_.release();
     pictureHeld_ = false;
+    if (paneFbo_) gl::DeleteFramebuffers(1, &paneFbo_), gl::DeleteTextures(1, &paneTex_);
+    paneFbo_ = paneTex_ = 0;
     occlusion_.release();
     stillRelease();
     for (auto& s : slots_) freeSlot(s);
@@ -4741,6 +4743,26 @@ void Renderer::addPictureDabs(const ScreenSculpt::News& news) {
     picture_.surface().dabs(n);
 }
 
+// The other pane of a scaled split view as it goes to the window, kept for the frames a picture stands.
+void Renderer::keepPaneForPicture(const Viewport& pane, const Viewport& small) {
+    const glm::ivec4 at(pane.x, pane.y, pane.w, pane.h);
+    if (!paneFbo_) gl::GenFramebuffers(1, &paneFbo_), gl::GenTextures(1, &paneTex_), paneAt_ = glm::ivec4(0);
+    if (paneAt_.z != at.z || paneAt_.w != at.w) {
+        gl::BindTexture(GL_TEXTURE_2D, paneTex_);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_RGBA8), at.z, at.w, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_NEAREST));
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        gl::BindFramebuffer(GL_FRAMEBUFFER, paneFbo_);
+        gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, paneTex_, 0);
+    }
+    paneAt_ = at;
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, viewResolveFbo_);
+    gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, paneFbo_);
+    gl::BlitFramebuffer(small.x, small.y, small.x + small.w, small.y + small.h, 0, 0, at.z, at.w, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
 int Renderer::drawView(const Camera& camera, int width, int height, const RenderSettings& settings, const Viewport& viewport,
                        int samples) {
     occlusionDrawn_ = false;
@@ -4754,7 +4776,21 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     // A picture that stands (holdPicture) is shown instead of the scene. In a split view it has both panes: the other one
     // stays as it was until the picture is dropped.
     if (pictureHeld_) {
-        if (viewport.secondary) return samples;
+        if (viewport.secondary) {
+            if (scale < 0.999f && paneFbo_ && paneAt_ == glm::ivec4(viewport.x, viewport.y, viewport.w, viewport.h)) {
+                gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+                gl::Disable(GL_SCISSOR_TEST);
+                gl::Viewport(0, 0, width, height);
+                gl::ClearColor(viewport.surround.x, viewport.surround.y, viewport.surround.z, 1.0f);
+                gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+                gl::BindFramebuffer(GL_READ_FRAMEBUFFER, paneFbo_);
+                gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+                gl::BlitFramebuffer(0, 0, viewport.w, viewport.h, viewport.x, viewport.y, viewport.x + viewport.w, viewport.y + viewport.h,
+                                    GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+            }
+            return samples;
+        }
         if (pictureWindow_ == glm::ivec4(width, height, pane, settings.unlit) && pictureScale_ == scale && camera.view() == pictureView_ &&
             camera.projection() == pictureProj_ && viewResolveFbo_ && glm::ivec2(viewW_, viewH_) == glm::ivec2(pictureFrom_) &&
             picture_.draw(viewResolveFbo_, pictureProj_, litsphereTexture(pictureLitSphere_), pictureLight_, settings.unlit)) {
@@ -4806,6 +4842,9 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
             gl::BlitFramebuffer(small.x, small.y, small.x + small.w, small.y + small.h, small.x, small.y, small.x + small.w,
                                 small.y + small.h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
             applyOcclusion(viewFbo_, viewResolveFbo_, width, height);
+            keepForPicture(width, height, glm::ivec4(small.x, small.y, small.w, small.h), glm::ivec4(viewport.x, viewport.y, viewport.w, viewport.h),
+                           glm::vec4(0.0f));
+            if (viewport.secondary && pictureWanted_) keepPaneForPicture(viewport, small);
             gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
             gl::Disable(GL_SCISSOR_TEST);
             gl::Viewport(0, 0, width, height);

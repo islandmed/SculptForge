@@ -82,7 +82,7 @@ const char* App::screenFirstRefusal() {
     if (mesh.micro || mesh.multires || mesh.hasHidden() || doc_.sculptor.dyntopo.enabled) return "levels, hidden faces or Dynamic";
     if (doc_.sculptor.partBlend || doc_.partCount() != 1) return "more than one Part";
     if (doc_.activePartInfo().transform != glm::mat4(1.0f) || &displayedMesh() != &doc_.mesh) return "a Part that was moved";
-    if (uiPrefs_.splitView || uiPrefs_.viewResolution != 100 || renderSettings_.litsphere < 0 || renderSettings_.pbr() || renderSettings_.unlit) return "this view or material";
+    if (renderSettings_.litsphere < 0 || renderSettings_.pbr()) return "this view or material";
     return nullptr;
 }
 
