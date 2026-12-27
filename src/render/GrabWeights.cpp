@@ -15,7 +15,7 @@ constexpr GLenum kRG32UI = 0x823C, kRGInteger = 0x8228;
 } // namespace
 
 bool GrabWeights::set(const GrabField& field, const UploadOrder& order) {
-    on_ = false;
+    on_ = formula_ = false;
     const size_t entries = field.words.size() / 2, rows = (entries + kRow - 1) / kRow;
     GLint maxSize = 0;
     gl::GetIntegerv(GL_MAX_TEXTURE_SIZE, &maxSize);
@@ -90,7 +90,17 @@ bool GrabWeights::set(const GrabField& field, const UploadOrder& order) {
     return true;
 }
 
+void GrabWeights::setFormula(const GrabField& field, const UploadOrder& order, std::span<const ClusterBounds> bounds) {
+    slots_ = order.size();
+    touched_.assign(order.clusters().size(), 0);
+    for (size_t c = 0; c < touched_.size() && c < bounds.size(); ++c)
+        for (const glm::vec3& at : field.centers)
+            if (bounds[c].radius >= 0.0f && glm::distance(bounds[c].center, at) < bounds[c].radius + field.radius) touched_[c] = 1;
+    on_ = formula_ = true;
+}
+
 void GrabWeights::bind() const {
+    if (formula_) return;
     gl::BindBuffer(GL_ARRAY_BUFFER, codes_);
     gl::EnableVertexAttribArray(kAttribute);
     gl::VertexAttribIPointer(kAttribute, 1, GL_UNSIGNED_INT, sizeof(uint32_t), nullptr);
@@ -101,6 +111,7 @@ void GrabWeights::bind() const {
 }
 
 void GrabWeights::unbind() const {
+    if (formula_) return;
     gl::DisableVertexAttribArray(kAttribute);
     gl::ActiveTexture(GL_TEXTURE0 + kUnit);
     gl::BindTexture(GL_TEXTURE_2D, 0);

@@ -665,6 +665,8 @@ bool App::liveMoveEnabled() { // (SF_LIVE_MOVE=0: the mesh moves with every fram
 void App::liveMoveBegin(const DabParams& p) {
     static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
     const auto t0 = std::chrono::steady_clock::now();
+    const char* from = std::getenv("SF_MOVE_FORMULA_FROM"); // (tests: the falloff's formula on small grabs too; as many points a copy)
+    grabField_.formulaFrom = from && *from ? size_t(std::max(1LL, std::atoll(from))) : GrabField::kFormulaFrom;
     if (&displayedMesh() != &doc_.mesh || doc_.mesh.topologyDirty || !doc_.mesh.changedTriangles.empty() || !doc_.sculptor.grabField(doc_.mesh, grabField_)) {
         if (log) SDL_Log("move: not on the graphics card (%zu points)", doc_.sculptor.grabVertices());
         return;
@@ -675,7 +677,7 @@ void App::liveMoveBegin(const DabParams& p) {
         return;
     }
     if (log)
-        SDL_Log("move: press, %zu points, %zu entries: weights %.1f ms, to the card %.1f ms", grabField_.verts.size(), grabField_.words.size() / 2,
+        SDL_Log("move: press, %zu points, %zu entries%s: weights %.1f ms, to the card %.1f ms", doc_.sculptor.grabVertices(), grabField_.words.size() / 2, grabField_.formula ? " (the falloff's formula)" : "",
                 std::chrono::duration<double, std::milli>(t1 - t0).count(),
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count());
     liveMove_.active = true;
