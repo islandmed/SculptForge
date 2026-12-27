@@ -392,10 +392,11 @@ public:
     // Asks the surface as the dabs before the one in hand leave it: the first face along the ray (frontOnly: that looks at the eye). As surfaceRaycast.
     using LayCast = std::function<bool(const glm::vec3& origin, const glm::vec3& dir, bool frontOnly, RayHit& hit)>;
     // Called once for each dab, in order, when its turn comes: where the pen puts it by then and how large (pickDabAgain, with the stroke's own smoother).
-    // `dabs` then only say where to look. False: the pen is off the model there, no dab.
+    // `dabs` then only say where to look. False: the pen is off the model there, no dab. Dab 0 again: from the start, all of them (the smoother too); nothing was written.
     using LayPlace = std::function<bool(size_t k, const LayCast& cast, LayDab& dab)>;
     bool lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs, const LayPlace& place = {});
-    double layFindMs = 0, layCoverMs = 0, laySaveMs = 0, layPlaneMs = 0, layPointsMs = 0, layStitchMs = 0; // the last lay()'s parts
+    double layFindMs = 0, layCoverMs = 0, laySaveMs = 0, layPlaneMs = 0, layAskMs = 0 /* of the planes: where the pen touches */, layPointsMs = 0, layStitchMs = 0; // the last lay()'s parts
+    int layLooks = 0; // how often it had to look for the triangles
     float layEnough = 2000.0f; // grid points under the smallest dab that steady its plane, at least (where the level has them)
     std::vector<LayDab> layPlaced; // its dabs where they touched, each after the ones before it (as many as it got; radius 0: none)
     // Move: captures the points within the dab (with each mirror's signs), then moves them along their normals.
@@ -428,6 +429,9 @@ public:
     glm::vec3 facingNormal{0.0f};
     float facingAngle = 180.0f;
     uint32_t lastStride = 1; // the stride the last dab used
+    // lay() with room for `more` times what the dabs before one usually shift the surface under it. Left: a dab fell outside that, nothing is written.
+    enum class Laid { Done, Left, Not };
+    Laid layWithin(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs, const LayPlace& place, float more);
     uint32_t lastPlaneStride = 1; // ... and its brush plane
     // Timings of the last dabs (ms): finding the triangles + saving undo tiles, the kernel, stitching.
     double findMs = 0, kernelMs = 0, stitchMs = 0;

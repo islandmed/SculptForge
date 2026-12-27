@@ -982,8 +982,7 @@ struct LayKernel {
 
 } // namespace
 
-bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs, const LayPlace& place) {
-    if (!active_ || !m.micro || !layTakes(type) || m.micro->tiles || !tiles_.empty()) return false;
+MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs, const LayPlace& place, float more) {
     auto clock = std::chrono::steady_clock::now();
     MicroMesh& mm = *m.micro;
     const uint32_t n = mm.n, S = mm.samples;
@@ -1004,7 +1003,7 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
                 float grown = 0.0f;
                 for (size_t j = 0; j < k; ++j)
                     if (glm::distance(kernels[j].center, d.center) < 1.5f * (kernels[j].r + d.r)) grown += 0.06f * kernels[j].r * kernels[j].s * kernels[j].share;
-                wides[k] = d.r + 2.0f * std::min(grown, d.r); // (the surface and the dab on it; Clay and the others stop at their planes)
+                wides[k] = d.r + 2.0f * std::min(grown * more, d.r); // (the surface and the dab on it; Clay and the others stop at their planes)
             }
         }, 16, 4);
         for (size_t k = D; k-- > 0;) {
@@ -1032,7 +1031,7 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
     for (const auto& r : found)
         for (uint32_t t : r)
             if (dabStamp_[t] != dabEpoch_) dabStamp_[t] = dabEpoch_, cand_.push_back(t);
-    if (cand_.empty()) return true;
+    if (cand_.empty()) return Laid::Done;
     std::sort(cand_.begin(), cand_.end());
     layFindMs = lapMs(clock);
     // Shells under the one the brush is on (dropCoveredTriangles): every corner is asked once a stroke, and only a dab that reaches one with something before it
@@ -1221,12 +1220,14 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
         return met;
     };
     layPlaced.assign(dabs.begin(), dabs.end());
+    layAskMs = 0.0;
     std::vector<uint32_t> tris, named; // a dab's triangles, by their places in cand_: those that stand in its ball when its turn comes
     for (size_t k = 0; k < D; ++k) {
         LayKernel& d = kernels[k];
         tris.clear();
         LayDab& put = layPlaced[k];
         asked = 0;
+        auto turn = std::chrono::steady_clock::now();
         if (place) {
             if (!place(k, cast, put)) put.radius = 0.0f;
             d = LayKernel(type, put);
@@ -1235,13 +1236,14 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
             for (const glm::vec4& b : balls) back = std::max(back, b.w);
             if (meet(put.center - glm::normalize(put.viewDir) * back, put.viewDir, false, hit)) d.center = put.center = hit.position;
         }
+        layAskMs += lapMs(turn);
         if (!(d.r > 0.0f) || !std::isfinite(d.r) || !std::isfinite(glm::dot(d.center, d.center))) {
             put.radius = 0.0f;
             continue;
         }
         if (place || k > 0) {
-            // (a slant so flat that it went past what was looked for: the dabs one by one, nothing is written yet)
-            if (std::none_of(balls.begin(), balls.end(), [&](const glm::vec4& b) { return glm::distance(glm::vec3(b), d.center) + d.r <= b.w * 1.001f; })) return false;
+            // (cut into detail, or a flat slant: it went past what was looked for)
+            if (std::none_of(balls.begin(), balls.end(), [&](const glm::vec4& b) { return glm::distance(glm::vec3(b), d.center) + d.r <= b.w * 1.001f; })) return Laid::Left;
         }
         bool sort = false;
         for (size_t c = 0; c < C; ++c)
@@ -1308,7 +1310,7 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
         cand_.swap(kept);
     }
     const size_t L = cand_.size();
-    if (L == 0) return true;
+    if (L == 0) return Laid::Done;
     touch(mm, cand_);
     laySaveMs = lapMs(clock);
 
@@ -1366,7 +1368,17 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
     // 4. The shared points.
     stitch(m, mm, cand_, changed_.data());
     layStitchMs = lapMs(clock);
-    return true;
+    return Laid::Done;
+}
+
+bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs, const LayPlace& place) {
+    if (!active_ || !m.micro || !layTakes(type) || m.micro->tiles || !tiles_.empty()) return false;
+    layLooks = 0;
+    for (const float more : {1.0f, 4.0f, 1e6f}) { // (the last: as far as a radius to each side)
+        ++layLooks;
+        if (layWithin(m, bvh, type, dabs, place, more) == Laid::Done) return true;
+    }
+    return false; // the dabs one by one
 }
 
 bool MicroStroke::dabTiles(Mesh& m, BrushType type, const glm::vec3& center, float r, float s, bool invert, float focal,

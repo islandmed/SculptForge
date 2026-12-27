@@ -135,6 +135,7 @@ std::unique_ptr<MicroUndo> atOnce(Mesh& m, const BVH& bvh, const Stroke& s, cons
     const auto t1 = std::chrono::steady_clock::now();
     CHECK(stroke.lay(m, bvh, s.type, dabs, [&](size_t k, const MicroStroke::LayCast& cast, LayDab& d) {
         DabParams p;
+        if (k == 0) smoother.reset();
         if (!pickDabAgain(w[k], cast, &smoother, p)) return false;
         d = dabOf(s, p);
         return true;
@@ -313,9 +314,9 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
     if (far) miss += " FAR";
     if (outside) miss += " OUTSIDE";
     if (!exact) miss += " UNDO";
-    std::printf("  %-8s %-9s r %4.1f edges I %3.0f x%-2d%s | high A %.3f B %.3f edges (%+.1f %%) | off p99 %.2f %% most %.1f %% of it (%zu points) | p99 %.1f steps, far %zu, outside %zu | step %.0fx | picks %.1f and %.1f | today %.1f ms, laid %.1f: find %.1f shells %.1f save %.1f planes %.1f points %.1f stitch %.1f | %s\n", what, brushName(s.type),
+    std::printf("  %-8s %-9s r %4.1f edges I %3.0f x%-2d%s | high A %.3f B %.3f edges (%+.1f %%) | off p99 %.2f %% most %.1f %% of it (%zu points) | p99 %.1f steps, far %zu, outside %zu | step %.0fx | picks %.1f and %.1f | today %.1f ms, laid %.1f: find %.1f shells %.1f save %.1f planes %.1f points %.1f stitch %.1f (asking %.1f of the planes, looked %d) | %s\n", what, brushName(s.type),
                 double(s.edges), double(s.strength * 100.0f), s.times, s.invert ? " carved" : "", double(highA / edge), double(highB / edge), double((highB / highA - 1.0f) * 100.0f), double(p99 / highA * 100.0f), double(most / highA * 100.0f),
-                off.size(), double(p99 / mb.step), far, outside, double(div), today.picks, laid.picks, today.work, laid.work, stroke.layFindMs, stroke.layCoverMs, stroke.laySaveMs, stroke.layPlaneMs, stroke.layPointsMs, stroke.layStitchMs, miss.empty() ? "ok" : ("MISS" + miss).c_str());
+                off.size(), double(p99 / mb.step), far, outside, double(div), today.picks, laid.picks, today.work, laid.work, stroke.layFindMs, stroke.layCoverMs, stroke.laySaveMs, stroke.layPlaneMs, stroke.layPointsMs, stroke.layStitchMs, stroke.layAskMs, stroke.layLooks, miss.empty() ? "ok" : ("MISS" + miss).c_str());
     if (!miss.empty()) { // which of the differences is it?
         Mesh rays = was, centers = was, every = was;
         oneByOne(rays, bvh, s, w, nullptr);
