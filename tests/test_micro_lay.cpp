@@ -107,10 +107,21 @@ void oneByOne(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, const std:
     }
 }
 
+struct Apart {
+    bool same = false; // in one step's size
+    double p99 = 0, p99Edges = 0; // in steps, in base edges
+    size_t outside = 0;           // points the first leaves as they were and the second moves by more than a step
+    double farthest = 0, farthestEdges = 0; // of those
+    // The most that counts as rounding, for 99 % of the points and for every one outside.
+    bool within() const { return same && p99 <= 10.0 && p99Edges <= 0.0025 && farthest <= 10.0 && farthestEdges <= 0.0025; }
+};
+
 // Two strokes on `was`, point by point: how far apart, and what the first leaves as it was and the second moves.
-void against(const char* what, const Mesh& was, const Mesh& a, const Mesh& b, float high) {
+Apart against(const char* what, const Mesh& was, const Mesh& a, const Mesh& b, float high) {
     const MicroMesh &mw = *was.micro, &ma = *a.micro, &mb = *b.micro;
-    if (ma.step != mb.step) return void(std::printf("      %-58s another step: not comparable\n", what));
+    Apart r;
+    if (ma.step != mb.step) return std::printf("      %-58s another step: not comparable\n", what), r;
+    r.same = true;
     std::vector<float> off;
     size_t outside = 0;
     int farthest = 0;
@@ -120,11 +131,13 @@ void against(const char* what, const Mesh& was, const Mesh& a, const Mesh& b, fl
         if (std::abs(da) > 1 || std::abs(db) > 1) off.push_back(float(std::abs(da - db)));
         if (da == 0 && std::abs(db) > 1) ++outside, farthest = std::max(farthest, std::abs(db));
     }
-    if (off.empty()) return void(std::printf("      %-58s nothing moved\n", what));
+    if (off.empty()) return std::printf("      %-58s nothing moved\n", what), r;
     std::sort(off.begin(), off.end());
     const double p99 = off[off.size() * 99 / 100], edge = double(was.micro->baseEdge);
     std::printf("      %-58s p99 %.2f %% = %.0f steps = %.5f edges, most %.0f steps = %.5f edges | outside %zu, by %d steps = %.5f edges at most\n", what, p99 * double(ma.step) / double(high) * 100.0, p99, p99 * double(ma.step) / edge,
                 double(off.back()), double(off.back()) * double(ma.step) / edge, outside, farthest, double(farthest) * double(ma.step) / edge);
+    r.p99 = p99, r.p99Edges = p99 * double(ma.step) / edge, r.outside = outside, r.farthest = farthest, r.farthestEdges = double(farthest) * double(ma.step) / edge;
+    return r;
 }
 
 // Grid points two triangles share that don't hold the same height.
@@ -226,11 +239,20 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what) {
         oneByOne(rays, bvh, s, w, nullptr);
         oneByOne(centers, bvh, s, w, &stroke.layCenters);
         (void)byDabs(every, bvh, s, w, true);
-        against("the laying against today's", was, a, b, highA);
+        const Apart asIs = against("the laying against today's", was, a, b, highA);
         against("(a) its dabs one by one, the pen cast anew, against today's", was, a, rays, highA);
-        against("(b) its dabs one by one where it had them, against today's", was, a, centers, highA);
-        against("(c) the laying against today's worked out at every point", was, every, b, highA);
+        const Apart rounded = against("(b) its dabs one by one where it had them, against today's", was, a, centers, highA);
+        const Apart fine = against("(c) the laying against today's worked out at every point", was, every, b, highA);
         against("    today's itself: every point against as it is", was, a, every, highA);
+        // Two things the dabs do that the laying doesn't copy, each only where its control shows it is that and nothing else. Any other miss stays one.
+        // Rounding: its dabs one by one are today's, so what is lost is the moves of less than half a step.
+        const bool rounding = rounded.same && rounded.p99 <= 1.0 && rounded.outside == 0 && asIs.within();
+        // Today's wide brush asks every second, fourth.. point and leaves those between as they were: 'outside' goes by the one that asks them all.
+        const bool coarser = fine.within();
+        if ((miss == " OUTSIDE" && (rounding || coarser)) || ((miss == " p99" || miss == " p99 OUTSIDE") && rounding)) {
+            std::printf("      accounted for: %s\n", rounding ? "rounding, dab by dab" : "today's coarser points");
+            miss.clear();
+        }
     }
     std::fflush(stdout);
     return miss.empty() ? 0 : 1;
