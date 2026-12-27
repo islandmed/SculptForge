@@ -477,7 +477,10 @@ void App::commitSolverBatch() {
     } else {
         syncScene(); // (the regular sync: a new grid, or a mesh the two-part upload doesn't handle)
     }
-    if (std::exchange(s.grab, false)) liveMoveLanded();
+    if (std::exchange(s.grab, false)) {
+        liveMove_.laid = true;
+        if (!liveMoveHeld()) liveMoveLanded();
+    }
     if (strokeProbe_) strokeProbe_->insert(strokeProbe_->end(), s.probe.begin(), s.probe.end());
     if (strokeRadiusProbe_) strokeRadiusProbe_->insert(strokeRadiusProbe_->end(), s.radiusProbe.begin(), s.radiusProbe.end());
     if (strokeHitProbe_) strokeHitProbe_->insert(strokeHitProbe_->end(), s.hitProbe.begin(), s.hitProbe.end());
@@ -543,7 +546,7 @@ void App::startStrokeEndWork() {
     StrokeSolver& s = *solver_;
     s.batch.clear();
     s.finalize = true;
-    s.grab = liveMove_.active; // (the card draws the drag until the commit)
+    s.grab = liveMove_.active && !liveMove_.laid; // (the card draws the drag until its points are there; a move the mesh has already is not laid again)
     s.grabDelta = liveMove_.delta;
     const char* wait = std::getenv("SF_MOVE_LAY_MS");
     s.grabWaitMs = wait && *wait ? std::max(0, std::atoi(wait)) : 0;
@@ -686,12 +689,17 @@ void App::liveMoveBegin(const DabParams& p) {
 // The pen lifts: the whole move goes onto the mesh on the solver thread (pumpStroke), and the card draws the drag as the pen left it until
 // the mesh has it. (On the main thread it was a freeze: the region's points, their normals and tree, and the upload.)
 bool App::liveMoveRelease() {
-    if (!liveMove_.active || !interactiveStrokes_ || glm::dot(liveMove_.delta, liveMove_.delta) <= 0.0f) return false;
+    if (!liveMove_.active || liveMove_.laid || !interactiveStrokes_ || glm::dot(liveMove_.delta, liveMove_.delta) <= 0.0f) return false;
     asyncStroke_ = strokeFinishing_ = true;
     strokeEndWorkMs_ = 0.0;
     strokeFinalizeCount_ = 0;
     liveMove_.lift = SDL_GetTicksNS();
     return true;
+}
+
+bool App::liveMoveHeld() {
+    const char* v = std::getenv("SF_MOVE_HOLD");
+    return v && *v == '1';
 }
 
 // The points the card holds have the move from this frame on: it draws them without the drag.
@@ -703,7 +711,7 @@ void App::liveMoveLanded() {
 }
 
 void App::commitLiveMove() {
-    if (!liveMove_.active) return;
+    if (!liveMove_.active || liveMove_.laid) return; // (laid: the solver thread has moved the mesh; the drag goes off with liveMoveLanded)
     liveMove_.active = false;
     // One grab with the whole move: the weights are the grab's own, so this is the sum of the per-frame grabs.
     if (glm::dot(liveMove_.delta, liveMove_.delta) > 0.0f) doc_.sculptor.grab(doc_.mesh, doc_.bvh, liveMove_.delta);
@@ -747,7 +755,7 @@ void App::finishStrokeNow() {
     if (SF_SPAN("refine bounds"); asyncStroke_) renderer_.refineStrokeBounds(doc_.meshKey(doc_.activePart), displayedMesh()); // (the quick ones)
     strokeFinishing_ = false;
     asyncStroke_ = false;
-    renderer_.setGhost(0, GhostStroke());
+    if (!liveMove_.active) renderer_.setGhost(0, GhostStroke()); // (a Move whose points are still on their way to the card is drawn on)
     ghostHeadValid_ = false;
     strokeMask_ = false;
     strokeFaceGroup_ = false;
