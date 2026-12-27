@@ -429,6 +429,10 @@ public:
     uint64_t strokeId() const { return strokeId_; } // this stroke's number (after endStroke: the last one's)
     // The points the stroke has moved so far, each once: the list endStroke() hands out in the record (moved, never copied).
     const std::vector<uint32_t>& strokePositions() const { return record_.positions.indices; }
+    // Each point's shell when the mesh has several, else null (also under Dynamic): for the covered-faces test.
+    const std::vector<uint32_t>* coverShells(const Mesh& mesh);
+    // As coverShells(), for a press on the picture: between strokes, where draft_ still says what the last stroke was.
+    const std::vector<uint32_t>* pressShells(const Mesh& mesh);
     // Whole-mesh operations (core/Deform.h) inside a stroke: moves `verts` (each once, increasing) by `d` as given
     // (the caller weighed in the mask), recorded for undo and written to the stroke's layer; then their normals
     // and the BVH.
@@ -908,7 +912,6 @@ private:
         std::vector<uint32_t> id; // per vertex; ~0u for one that no triangle uses
     } shells_;
     const ShellMap& shellsOf(const Mesh& mesh);
-    const std::vector<uint32_t>* coverShells(const Mesh& mesh);
     bool batchable(const Mesh& mesh, BrushType type, const DabParams& p, const Symmetry& sym) const;
     void flushBatch(Mesh& mesh, BVH& bvh);
     std::vector<float> givenInfluence_;
