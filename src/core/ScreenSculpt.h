@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <span>
 #include <vector>
@@ -45,7 +46,7 @@ public:
         BrushType brush = BrushType::Standard;
         std::shared_ptr<const Rule> rule; // a brush made of data (a recipe): in place of the brush's formula, held until the stroke is gone. Null: ruleOf(brush)
         bool invert = false;
-        const glm::vec3* touch = nullptr; // where it touches the model, where that is known already (tests), as long as dab() runs
+        std::optional<glm::vec3> touch; // where it touches the model, where that is known already (tests)
     };
     struct Scratch { // kept between strokes, so its memory is
         std::vector<uint32_t> reached; // the points in reach of the stroke
@@ -259,7 +260,7 @@ private:
     std::shared_ptr<Ground> ground_; // goes on from stroke to stroke; one that is finished doesn't look at it again
     float groundMs_[4] = {};
     double dabParts_[2][4] = {};
-    const glm::vec3* told_ = nullptr; // Dab::touch
+    std::optional<glm::vec3> told_; // Dab::touch
     int strokesOn_ = 1;
     bool planned_ = false;           // the dabs have their planes from it: for good, unless
     size_t scarce_ = 0;
