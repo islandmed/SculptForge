@@ -208,7 +208,7 @@ struct MeshRay::State {
         if (!h.met) {
             h.met = true;
             if (weight) h.weight = weight(v);
-            if (atReach && h.weight >= 0.0f && atReach(v) < 0.0f) h.weight = -1.0f;
+            if (atReach && h.weight >= 0.0f && atReach(v) < 0.0f) h.weight = PictureWeights::kCovered;
         }
         return h.weight;
     }
