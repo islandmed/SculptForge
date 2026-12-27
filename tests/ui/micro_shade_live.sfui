@@ -23,8 +23,12 @@ stroke 0.30 0.60 0.60 0.40 0.8
 wait_value micro_pending_shading == 0 30
 shot before
 env SF_SHADE_BUDGET_POINTS 40000
+# (they have a shader program of their own: ready from a frame at rest, not built by the undo that wants it)
+expect_value micro_live_clusters == 0
+expect_value micro_live_programs == 1
 key ctrl+z
 expect_value micro_live_clusters > 0
+expect_value micro_live_programs == 1
 shot live-1
 expect_value view_stale < 0.12
 key ctrl+shift+z
