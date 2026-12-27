@@ -1035,7 +1035,7 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
             for (int i = 0; i < 20; ++i) {
                 ScreenSculpt::Dab d;
                 d.brush = brush, d.radius = 9.0f, d.strength = 0.7f, d.share = 1.0f, d.x = 190.0f + 2.0f * float(i), d.y = y;
-                if (told) d.touch = &(*told)[size_t(i)];
+                if (told) d.touch = (*told)[size_t(i)];
                 CHECK(pic.dab(d));
             }
         };
