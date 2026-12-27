@@ -163,6 +163,7 @@ bool App::screenFirstReady(bool last) {
     if (fresh && renderer_.holdPicture(partCamera(), screenDepth_, v.width, v.height, v.view, v.proj)) {
         const double read = msSince(t0);
         if (picture_->pic.begin(v, screenDepth_)) {
+            pictureView_ = v;
             screenFirstGround();
             screenFirst_ = ScreenFirst::Painting;
             screenFirstCamera_ = partCamera();
@@ -204,7 +205,18 @@ void App::screenFirstGround() {
     const Uint64 t0 = SDL_GetTicksNS();
     picture_->press = {groundEach(doc_.mesh), screenFirstBrush(picture_->pic, lastX_, lastY_), {}, false, {}};
     const size_t before = pictureTaken_.holds(doc_.mesh, picture_->press.each) ? pictureTaken_.who.size() : 0;
+    // Covered faces of another shell are out of the dabs' planes here and of their moves at the lay (ScreenSculptCover.h).
+    picture_->covered.reset();
+    if (const std::vector<uint32_t>* shell = doc_.sculptor.pressShells(doc_.mesh)) {
+        const auto depth = std::make_shared<const std::vector<float>>(screenDepth_);
+        const ScreenSculpt::Dab& at = *picture_->press.brush;
+        const float brush = brushInMesh(pictureView_, *depth, at.x, at.y, at.radius);
+        picture_->covered = std::make_shared<const CoveredShells>(doc_.mesh, doc_.bvh, pictureView_, depth, *shell, brush);
+        // (a mask and hidden faces join here: PictureWeights::of)
+        picture_->press.weight = [c = picture_->covered](uint32_t v) { return (*c)(v) ? PictureWeights::kNotThere : 1.0f; };
+    }
     picture_->pic.ground(doc_.mesh, picture_->press, &pictureTaken_);
+    if (picture_->covered) SDL_Log("picture stroke: covered faces at the press: %s", picture_->covered->counts().c_str());
     pictureTakenAll_ = false;
     SDL_Log("picture stroke: %zu points of the model go along, taken in %.1f ms (%zu read before the press; by %.1f ms all over, %.1f denser ones, %.1f of no triangle, %.1f end)", picture_->pic.groundPoints(), msSince(t0), before,
             double(picture_->pic.groundMs()[0]), double(picture_->pic.groundMs()[1]), double(picture_->pic.groundMs()[2]), double(picture_->pic.groundMs()[3]));
@@ -383,12 +395,21 @@ void App::screenFirstLay(PictureStroke& p) {
     // Begun while the strokes before it were not on the mesh: they are now, so what they changed for it is taken from there.
     static const bool keep = [] { const char* v = std::getenv("SF_PICTURE_AGAIN"); return v && *v == '0'; }(); // (to measure what it would be without)
     bool redone = false;
+    std::shared_ptr<const CoveredShells> covered = p.covered;
     if (p.pic.strokesOn() > 1) {
         ++pictureSeconds_;
         const bool crosses = p.pic.crosses();
         if (crosses && !keep) {
             pictureAgainRuns_ = AgainRuns::Now;
-            redone = p.pic.again(pictureAgain_, doc_.mesh, p.press, screenFirstCast());
+            // The second time leaves the covered faces out too, asked of the mesh as it is now: by rays, its picture from the mesh covers only its box.
+            ScreenSculpt::Press press = p.press;
+            std::shared_ptr<const CoveredShells> now;
+            if (p.covered) {
+                now = std::make_shared<const CoveredShells>(*p.covered, nullptr);
+                press.weight = [now](uint32_t v) { return (*now)(v) ? PictureWeights::kNotThere : 1.0f; };
+            }
+            redone = p.pic.again(pictureAgain_, doc_.mesh, press, screenFirstCast());
+            if (redone) covered = now;
             pictureAgainRuns_ = AgainRuns::Over;
         }
         pictureRedone_ += redone;
@@ -398,6 +419,12 @@ void App::screenFirstLay(PictureStroke& p) {
                 redone ? "done again on the mesh" : keep ? "kept, as set" : crosses ? "kept, nothing found on the mesh" : "kept, it touches nothing the others moved", ms, double(by.most), by.over, by.oneOnly, pictureRedone_, pictureSeconds_);
     }
     ScreenSculpt& pic = redone ? pictureAgain_ : p.pic;
+    pictureScratch_.weights = {};
+    if (covered) {
+        pictureWeights_.begin(doc_.mesh);
+        dropCoveredShells(doc_.mesh, pic, *covered, pictureWeights_);
+        pictureScratch_.weights = pictureWeights_.list();
+    }
     pic.lay(doc_.mesh, pictureScratch_, points, moves);
     const double laid = msSince(t0);
     doc_.sculptor.moveVertices(doc_.mesh, doc_.bvh, points, moves);
@@ -582,6 +609,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     picture_ = newPictureStroke();
     picture_->pic.beginOn(last);
     picture_->press = before.press, picture_->press.brush = press; // (one model, one picture: all the rest is the same)
+    picture_->covered = before.covered;
     screenFirst_ = ScreenFirst::Painting;
     drag_ = Drag::Stroke;
     const Uint64 lift = before.lift;

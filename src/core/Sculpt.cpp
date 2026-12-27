@@ -2086,6 +2086,12 @@ const std::vector<uint32_t>* Sculptor::coverShells(const Mesh& mesh) {
     return sh.count > 1 ? &sh.id : nullptr;
 }
 
+const std::vector<uint32_t>* Sculptor::pressShells(const Mesh& mesh) {
+    if (dynTopo_.active()) return nullptr;
+    const ShellMap& sh = shellsOf(mesh);
+    return sh.count > 1 ? &sh.id : nullptr;
+}
+
 void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p) {
     auto clock = std::chrono::steady_clock::now();
     // Alphas and the square Clay Block tip reach into the corners of their square.
