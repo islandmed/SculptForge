@@ -994,7 +994,8 @@ TEST(screen_sculpt_a_small_brush_asks_for_its_points_as_it_comes_near_them) {
     });
     const ScreenSculpt::Weight masked = [&](uint32_t i) { return mesh.positions[i][0] + mesh.positions[i][1] + mesh.positions[i][2] > 0.1f ? 0.4f : 1.0f; };
     for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease, BrushType::Flatten})
-        for (const bool mask : {false, true}) {
+        for (const bool mask : {false, true})
+        for (const bool grid : {false, true}) { // (as the card draws them: the picture's points on a grid)
             ScreenSculpt::Dab d;
             d.brush = brush, d.radius = 9.0f, d.strength = 0.7f, d.share = 1.0f, d.x = 120.0f, d.y = 200.0f;
             std::vector<uint8_t> count(mesh.vertexCount(), 0);
@@ -1004,6 +1005,7 @@ TEST(screen_sculpt_a_small_brush_asks_for_its_points_as_it_comes_near_them) {
             alone.pickWith(std::make_shared<PicturePick>(from, mesh, tree, mask ? masked : ScreenSculpt::Weight(), [](uint32_t) { return 1.0f; }));
             alone.ground(mesh, 64, &d, mask ? masked : ScreenSculpt::Weight());
             CHECK(asks.begin(v, depth) && all.begin(v, depth));
+            if (grid) asks.roam(), all.roam(), alone.roam();
             asks.pickWith(std::make_shared<PicturePick>(from, mesh, tree, mask ? masked : ScreenSculpt::Weight(), atReach));
             asks.ground(mesh, 64, &d, mask ? masked : ScreenSculpt::Weight());
             all.ground(mesh, 64, &d, mask ? masked : ScreenSculpt::Weight());
@@ -1031,7 +1033,7 @@ TEST(screen_sculpt_a_small_brush_asks_for_its_points_as_it_comes_near_them) {
                 other += !(p.center == q.center && p.r == q.r && p.areaNormal == q.areaNormal && p.areaCenter == q.areaCenter);
                 off = std::max({off, glm::distance(p.center, q.center) / q.r, glm::distance(p.areaNormal, q.areaNormal), glm::distance(p.areaCenter, q.areaCenter) / q.r});
             }
-            std::printf("  a small %s brush%s: %zu points at the press, %zu with all; %zu of %zu dabs not the same bits, %.7f at most\n", brushName(brush), mask ? ", masked" : "", asks.groundPoints(), all.groundPoints(), other, a.size(), double(off));
+            std::printf("  a small %s brush%s%s: %zu points at the press, %zu with all; %zu of %zu dabs not the same bits, %.7f at most\n", brushName(brush), mask ? ", masked" : "", grid ? ", on the grid" : "", asks.groundPoints(), all.groundPoints(), other, a.size(), double(off));
             CHECK(other == 0);
             CHECK(asks.scarce() == 0 && all.scarce() == 0);
             ScreenSculpt next; // (a stroke on this picture has neither the points nor the mesh: it is done again before it is laid)
@@ -1064,6 +1066,7 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
             return true;
         };
     };
+    for (const bool grid : {false, true})
     for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease}) {
         Mesh mesh = start;
         BVH tree;
@@ -1083,12 +1086,14 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
         press.brush = at;
         ScreenSculpt one, two, three;
         CHECK(one.begin(v, ScreenSculpt::castDepth(v, {0, 0, kSize, kSize}, castOn(mesh, tree))));
+        if (grid) one.roam();
         one.pickWith(std::make_shared<PicturePick>(from, mesh, tree));
         one.ground(mesh, press);
         CHECK(one.thinned());
         stroke(one, 200.0f);
         one.pickWith(nullptr);
         two.beginOn(one); // (at once: nothing taken yet)
+        if (grid) two.roam();
         CHECK(two.doubted());
         stroke(two, 203.0f);
         PicturePoints shared;
@@ -1104,6 +1109,7 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
         {
             ScreenSculpt none;
             none.beginOn(two);
+            if (grid) none.roam();
             CHECK(!shared.press(none, tiny, waiting));
             CHECK(none.doubted() && none.thinned());
             CHECK(shared.strokes() == 2);
@@ -1112,6 +1118,7 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
         CHECK(shared.strokes() == 2);
         lay(two, mesh);
         three.beginOn(two);
+        if (grid) three.roam();
         {
             const PoolInline alone; // (the pool is laying)
             const auto t0 = std::chrono::steady_clock::now();
@@ -1125,6 +1132,7 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
         // The third against one begun on the mesh with both laid, its points taken there; both told the same places.
         ScreenSculpt sure;
         CHECK(sure.begin(v, ScreenSculpt::castDepth(v, {0, 0, kSize, kSize}, castOn(mesh, tree))));
+        if (grid) sure.roam();
         sure.ground(mesh, press);
         std::vector<glm::vec3> told;
         const glm::mat4 back = glm::inverse(v.proj * v.view);
@@ -1143,7 +1151,7 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
             plane = std::max(plane, glm::distance(a[i].kernel.areaCenter, b[i].kernel.areaCenter) / b[i].kernel.r);
             turned = std::max(turned, glm::distance(a[i].kernel.areaNormal, b[i].kernel.areaNormal));
         }
-        std::printf("  the third stroke (%s), its points taken before the first was laid: planes %.5f radii and %.5f off those of the laid mesh at most\n", brushName(brush), double(plane), double(turned));
+        std::printf("  the third stroke (%s%s), its points taken before the first was laid: planes %.5f radii and %.5f off those of the laid mesh at most\n", brushName(brush), grid ? ", on the grid" : "", double(plane), double(turned));
         CHECK(plane < 0.01f);
         CHECK(turned < 0.02f);
         CHECK(three.scarce() == 0);
