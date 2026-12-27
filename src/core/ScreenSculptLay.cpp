@@ -4,6 +4,7 @@
 // A finished stroke on the picture, written onto the mesh: which points it moves and how far (ScreenSculpt::lay).
 #include "core/ScreenSculptWeights.h"
 #include "core/ScreenSculpt.h"
+#include "core/ScreenSculptAhead.h"
 #include "core/ScreenSculptCells.h"
 #include "core/ScreenSculptLeans.h"
 
@@ -169,12 +170,6 @@ bool ScreenSculpt::OnMesh::carry(Point& p, float kexp, const glm::vec3& leans, c
 }
 
 namespace {
-
-// A point of no triangle: no brush reaches it on the mesh (its tree has the triangles' points only), and nobody sees it.
-bool loose(const Mesh& mesh, uint32_t v) {
-    const auto ring = mesh.neighbors(v);
-    return ring.begin() == ring.end();
-}
 
 // One of `one` points, by its number alone, so it leans no way.
 bool scattered(uint32_t v, size_t one) { return one <= 1 || (uint64_t(v) * 0x9E3779B97F4A7C15ull >> 32) % one == 0; }
@@ -880,26 +875,36 @@ void ScreenSculpt::moveGround(Ground& g, const OnMesh& d) {
     }, 1 << 13);
 }
 
-void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>& points, std::vector<glm::vec3>& moves) {
+void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>& points, std::vector<glm::vec3>& moves, LayAhead* ahead) {
     points.clear();
     moves.clear();
     layLog_.clear();
     beyond_ = 0;
     if (laid_.empty()) return;
     const std::vector<glm::vec3>& positions = mesh.positions;
-    const std::span<const float> weights = scratch.weights.size() == positions.size() ? scratch.weights : std::span<const float>();
-    const std::span<const float> others = twice_ && scratch.imageWeights.size() == positions.size() ? scratch.imageWeights : weights; // (the image's)
+    LayWay way(mesh, scratch, twice_ ? &copy_ : nullptr);
     const auto t0 = std::chrono::steady_clock::now();
     std::vector<OnMesh> dabs = onMesh(nullptr, nullptr);
-    const DabCells wide(dabs, planned() ? 1.0f : 1.0f + kOff);
+    way.reads(dabs);
+    if (ahead && planned() && ahead->dabs() > 0 && ahead->dabs() <= dabs.size()) { // (settled: the dabs it has been given are these, to the bit)
+        const size_t before = ahead->dabs();
+        ahead->add(dabs);
+        const auto t1 = std::chrono::steady_clock::now();
+        beyond_ = ahead->hand(points, moves);
+        const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+        char text[192];
+        std::snprintf(text, sizeof text, "%zu dabs, %zu of them ahead, the rest %.1f, handed out %.1f", dabs.size(), before, ms(t0, t1), ms(t1, std::chrono::steady_clock::now()));
+        layLog_ = text;
+        if (beyond_) layLog_ += ", WRONG: " + std::to_string(beyond_) + " points with no number for a way";
+        return;
+    }
+    const DabCells wide(dabs, planned() ? way.wider() : 1.0f + kOff);
     // What a dab can reach at all. (The brush is a ball around what it touches, seen or not, inside the view or beyond it: as on the mesh.)
     {
         std::vector<std::vector<uint32_t>> parts((positions.size() + kPart - 1) / kPart);
         poolFor(positions.size(), [&](size_t from, size_t to) {
-            size_t cell = 0;
             for (size_t i = from; i < to; ++i)
-                if (((wide.start(positions[i], cell) && !(weights.size() && weights[i] < 0.0f)) ||
-                     (twice_ && wide.start(copy_.point(positions[i]), cell) && !(others.size() && others[i] < 0.0f))) && !loose(mesh, uint32_t(i))) parts[from / kPart].push_back(uint32_t(i));
+                if (way.near(wide, positions[i], uint32_t(i)) && !loose(mesh, uint32_t(i))) parts[from / kPart].push_back(uint32_t(i));
         }, kPart);
         size_t total = 0;
         for (const auto& p : parts) total += p.size();
@@ -910,9 +915,8 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     const std::vector<uint32_t>& reached = scratch.reached;
     const auto t1 = std::chrono::steady_clock::now();
     dabs = onMesh(&mesh, &scratch);
-    const DabCells cells(dabs, 1.0f);
+    const DabCells cells(dabs, way.wider());
     const auto t2 = std::chrono::steady_clock::now();
-    const bool along = mesh.normals.size() == positions.size(), carries = along && std::any_of(dabs.begin(), dabs.end(), [](const OnMesh& d) { return d.rule && d.rule->normals; });
     struct Part {
         std::vector<uint32_t> points;
         std::vector<glm::vec3> moves;
@@ -922,22 +926,9 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     poolFor(reached.size(), [&](size_t from, size_t to) {
         Part& out = parts[from / kPart];
         for (size_t i = from; i < to; ++i) {
-            const glm::vec3 p = positions[reached[i]];
-            size_t cell = cells.index(cells.cell3(p));
-            Point at{p, Point{}.from, along ? mesh.normals[reached[i]] : glm::vec3(0.0f, 0.0f, 1.0f), weights.empty() ? 1.0f : weights[reached[i]], reached[i], 0.0f};
-            const float other = !twice_ ? 0.0f : others.empty() ? 1.0f : others[reached[i]];
-            if (!(at.weight > 0.0f) && !(other > 0.0f)) continue;
-            const auto leansOf = [&](std::span<const float> all) { return weightLeans(mesh, [&](uint32_t v) { return all[v]; }, reached[i]); };
-            const glm::vec3 lean = carries && !weights.empty() ? leansOf(weights) : glm::vec3(0.0f);
-            if (twice_) cells.through(dabs, at, carries, lean, {&copy_, other, others.data() == weights.data() || !carries ? lean : leansOf(others)});
-            else for (uint32_t a = cells.first[cell]; a < cells.first[cell + 1]; ++a) {
-                const uint32_t k = cells.at[a];
-                if (!dabs[k].take(at, carries, lean)) continue;
-                if (const size_t now = cells.index(cells.cell3(at.x)); now != cell) { // (it wandered: the dabs after this one that reach the next cell)
-                    cell = now;
-                    a = uint32_t(std::upper_bound(cells.at.begin() + cells.first[cell], cells.at.begin() + cells.first[cell + 1], k) - cells.at.begin()) - 1;
-                }
-            }
+            Point at = way.point(reached[i]);
+            const glm::vec3 p = at.x;
+            way.go(cells, dabs, at);
             const glm::vec3 move = at.x - p;
             if (move == glm::vec3(0.0f)) continue;
             if (!std::isfinite(move.x + move.y + move.z)) {

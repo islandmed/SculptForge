@@ -30,6 +30,8 @@
 
 namespace sf {
 
+class LayAhead;
+
 class ScreenSculpt {
 public:
     static constexpr float kBackground = -1.0e9f; // a pixel that shows no surface
@@ -286,7 +288,8 @@ public:
     // hidden ones too, goes along with the dabs and gives each its plane and the place the pen touches. Without: as the picture shows them (up to 7 % off in height).
     std::vector<OnMesh> onMesh(const Mesh* mesh, Scratch* scratch) const;
     // The points the stroke moves and by how much; `mesh` is as it was at begin(), with the strokes before this one on it.
-    void lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>& points, std::vector<glm::vec3>& moves);
+    // `ahead`: what has taken this stroke's first dabs already, with the same weights (ScreenSculptAhead.h); the rest go the same way. The same, to the bit.
+    void lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>& points, std::vector<glm::vec3>& moves, LayAhead* ahead = nullptr);
     // Finished strokes that are not on the mesh yet, one after the other, for a shader that moves the mesh's points as lay() will
     // (ScreenSculptWait.cpp). Empty: nothing to show before the mesh has it.
     struct Waiting {

@@ -1,10 +1,11 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Which of a stroke's dabs reach a point, without asking every one: for lay() and what goes over all of a mesh's points beside it.
+// Which of a stroke's dabs reach a point, without asking every one, and a point's way through them: for lay() and what goes over all of a mesh's points beside it.
 #pragma once
 
 #include "core/ScreenSculpt.h"
+#include "core/ScreenSculptLeans.h"
 
 #include <glm/glm.hpp>
 
@@ -64,6 +65,17 @@ struct DabCells {
     // Of the dabs that may reach the cell, any one for which `is`(its number).
     template <class Is>
     bool any(size_t cell, const Is& is) const { return std::any_of(at.begin() + std::ptrdiff_t(first[cell]), at.begin() + std::ptrdiff_t(first[cell + 1]), is); }
+    // p, in `cell`, through the dabs in order.
+    void through(const std::vector<OnMesh>& dabs, ScreenSculpt::Point& p, size_t cell, bool normals, const glm::vec3& leans) const {
+        for (uint32_t a = first[cell]; a < first[cell + 1]; ++a) {
+            const uint32_t k = at[a];
+            if (!dabs[k].take(p, normals, leans)) continue;
+            if (const size_t now = index(cell3(p.x)); now != cell) { // (it wandered: the dabs after this one that reach the next cell)
+                cell = now;
+                a = uint32_t(std::upper_bound(at.begin() + first[cell], at.begin() + first[cell + 1], k) - at.begin()) - 1;
+            }
+        }
+    }
     // p through the dabs, and with `image` through their images too, each dab's two moves together, in the dabs' order.
     void through(const std::vector<OnMesh>& dabs, ScreenSculpt::Point& p, bool normals, const glm::vec3& leans, const OnMesh::Image& image) const {
         struct List {
@@ -81,6 +93,52 @@ struct DabCells {
             if (other.next != other.end && *other.next == k) ++other.next;
             if (dabs[k].take(p, normals, leans, &image)) go(own, p.x, k + 1), go(other, image.copy->point(p.x), k + 1);
         }
+    }
+};
+
+// A point of no triangle: no brush reaches it on the mesh (its tree has the triangles' points only), and nobody sees it.
+inline bool loose(const Mesh& mesh, uint32_t v) {
+    const auto ring = mesh.neighbors(v);
+    return ring.begin() == ring.end();
+}
+
+// A point of the mesh on its way through a stroke's dabs. Where it goes depends on itself and on the dabs in their order, not on which of them come together:
+// lay() takes them all at once, LayAhead as they are drawn, both by this.
+struct LayWay {
+    const Mesh* mesh = nullptr;
+    std::span<const float> weights, others; // Scratch's: of the dabs, of their images; empty: all of it
+    const SymCopy* copy = nullptr;          // with a mirror image
+    bool along = false;                     // the mesh has normals
+    bool carries = false;                   // ... and a dab's rule reads them
+
+    LayWay() = default;
+    LayWay(const Mesh& m, const ScreenSculpt::Scratch& scratch, const SymCopy* image) : mesh(&m), copy(image), along(m.normals.size() == m.positions.size()) {
+        if (scratch.weights.size() == m.positions.size()) weights = scratch.weights;
+        others = image && scratch.imageWeights.size() == m.positions.size() ? scratch.imageWeights : weights;
+    }
+    void reads(const std::vector<ScreenSculpt::OnMesh>& dabs) {
+        carries = carries || (along && std::any_of(dabs.begin(), dabs.end(), [](const ScreenSculpt::OnMesh& d) { return d.rule && d.rule->normals; }));
+    }
+    // How far beyond a dab's reach a point has to be offered to it: a normal is kept up from places a hundredth of a radius beside the point (OnMesh::take).
+    float wider() const { return carries ? 1.02f : 1.0f; }
+    bool hidden(uint32_t v) const { return weights.size() && weights[v] < 0.0f; }
+    bool hiddenToImage(uint32_t v) const { return others.size() && others[v] < 0.0f; }
+    // In a cell some dab may reach, by itself or by its image.
+    bool near(const DabCells& cells, const glm::vec3& x, uint32_t v) const {
+        size_t cell = 0;
+        return (cells.start(x, cell) && !hidden(v)) || (copy && cells.start(copy->point(x), cell) && !hiddenToImage(v));
+    }
+    ScreenSculpt::Point point(uint32_t v) const {
+        return {mesh->positions[v], ScreenSculpt::Point{}.from, along ? mesh->normals[v] : glm::vec3(0.0f, 0.0f, 1.0f), weights.empty() ? 1.0f : weights[v], v, 0.0f};
+    }
+    void go(const DabCells& cells, const std::vector<ScreenSculpt::OnMesh>& dabs, ScreenSculpt::Point& p) const {
+        const uint32_t v = p.index;
+        const float other = !copy ? 0.0f : others.empty() ? 1.0f : others[v];
+        if (!(p.weight > 0.0f) && !(other > 0.0f)) return;
+        const auto leansOf = [&](std::span<const float> all) { return weightLeans(*mesh, [&](uint32_t n) { return all[n]; }, v); };
+        const glm::vec3 lean = carries && !weights.empty() ? leansOf(weights) : glm::vec3(0.0f);
+        if (copy) cells.through(dabs, p, carries, lean, {copy, other, others.data() == weights.data() || !carries ? lean : leansOf(others)});
+        else cells.through(dabs, p, cells.index(cells.cell3(p.x)), carries, lean);
     }
 };
 
