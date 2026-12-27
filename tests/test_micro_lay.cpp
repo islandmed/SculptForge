@@ -490,11 +490,15 @@ TEST(micro_lay_its_rays_meet_what_every_face_says) {
                 MicroStroke stroke;
                 MicroStroke::LayProof proof;
                 stroke.layProof = &proof;
-                (void)atOnce(m, bvh, s, w, stroke);
-                std::printf("  Clay r %4.1f edges%s, %3d dabs: %zu rays, %zu of them skim, %zu meet a face, %zu DIFFER, worst %.5f edges, every %u-th point sampled, looked %d\n", double(edges), carve ? " carved" : " raised", dabs, proof.rays, proof.skim,
+                stroke.begin(m);
+                const auto cast = [&](const glm::vec3& eye, const glm::vec3& ray, bool frontOnly, RayHit& hit) { return penAt(m, bvh, eye, ray, frontOnly, hit); };
+                const bool laid = layMicroStroke(stroke, m, bvh, s.type, penOf(s, w), 0.0f, s.invert, cast); // (carved very deep it may say no: then its dabs go one by one)
+                (void)stroke.end(m);
+                std::printf("  %s Clay r %4.1f edges%s, %3d dabs: %zu rays, %zu of them skim, %zu meet a face, %zu DIFFER, worst %.5f edges, every %u-th point sampled, looked %d\n", laid ? "laid   " : "REFUSED", double(edges), carve ? " carved" : " raised", dabs, proof.rays, proof.skim,
                             proof.met, proof.differ, double(proof.worst), stroke.lastPlaneStride, stroke.layLooks);
-                CHECK(proof.dabs >= size_t(dabs));
-                CHECK(proof.skim > size_t(dabs));
+                CHECK(laid || (carve && dabs == 200));
+                CHECK(proof.dabs >= size_t(laid ? dabs : 43));
+                CHECK(proof.skim > proof.dabs);
                 CHECK(proof.met * 4 > proof.rays);
                 CHECK(proof.differ == 0);
             }

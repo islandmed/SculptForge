@@ -1360,9 +1360,10 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
             asks.push_back({k, pen.from, glm::normalize(at + off * (0.004f * baseEdge_) - pen.from), i % 4 == 3, 0.0f, 0, ""});
         }
         layProof->skim += asks.size() - pens;
-        for (const LayRay& ray : asks) {
+        for (LayRay ray : asks) {
             RayHit hit;
             const float got = meet(ray.from, ray.way, ray.front, hit) ? hit.t : -1.0f;
+            ray.way = ray.way / glm::length(ray.way); // (as meet() does: a length of 1 to the last bit it isn't)
             float want = std::numeric_limits<float>::max();
             const glm::vec3 inv = 1.0f / glm::vec3(std::abs(ray.way.x) > 1e-20f ? ray.way.x : 1e-20f, std::abs(ray.way.y) > 1e-20f ? ray.way.y : 1e-20f, std::abs(ray.way.z) > 1e-20f ? ray.way.z : 1e-20f);
             const auto beside = [&](size_t c) {
