@@ -67,7 +67,7 @@ void App::setPictureStrokes(bool on) {
     status_ = on ? "New engine on" : "New engine off: strokes work as before";
 }
 
-bool App::screenFirstTakes(BrushType b) { return b == BrushType::Standard || b == BrushType::Clay; }
+bool App::screenFirstTakes(BrushType b) { return b == BrushType::Standard || b == BrushType::Clay || b == BrushType::Inflate; }
 
 // A graphics card in software draws a frame slower than the brush works.
 static bool softwareCard() {

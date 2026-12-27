@@ -9,11 +9,13 @@
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
 #include "core/Sculpt.h"
+#include "core/Undo.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 using namespace sf;
 
@@ -209,4 +211,34 @@ TEST(screen_rule_inflate_takes_the_mask_dab_by_dab) {
 TEST(screen_rule_inflate_keeps_a_packed_groove_open) {
     compare("packed", {.ground = Ground::Packed, .strength = 0.5f});
     compare("packed", {.ground = Ground::Packed, .strength = 0.5f, .strokes = 10});
+}
+
+TEST(screen_rule_inflate_undo_brings_every_bit_back) {
+    const Case c{.ground = Ground::Folds, .tilt = 45.0f, .strength = 1.0f};
+    const Setup s(c);
+    Mesh m = s.mesh;
+    BVH tree;
+    tree.build(m);
+    Sculptor sc;
+    ScreenSculpt::Scratch scratch;
+    ScreenSculpt pic;
+    CHECK(pic.begin(s.view, depthOf(m, s.view)));
+    for (float t = -0.3f; t <= 0.3f; t += kRadius * 0.15f) {
+        const glm::vec2 at = s.pen(t);
+        ScreenSculpt::Dab d;
+        d.x = at.x, d.y = at.y, d.radius = kRadius * s.px / 3.0f, d.strength = c.strength, d.share = 1.0f, d.brush = BrushType::Inflate;
+        pic.dab(d);
+    }
+    std::vector<uint32_t> points;
+    std::vector<glm::vec3> moves;
+    pic.lay(m, scratch, points, moves);
+    CHECK(sc.beginStroke(m, "Sculpt"));
+    sc.moveVertices(m, tree, points, moves);
+    UndoStack undo;
+    undo.push(sc.endStroke());
+    const size_t bytes = m.positions.size() * sizeof(glm::vec3);
+    CHECK(std::memcmp(m.positions.data(), s.mesh.positions.data(), bytes) != 0);
+    CHECK(undo.undo(m, tree));
+    CHECK(std::memcmp(m.positions.data(), s.mesh.positions.data(), bytes) == 0);
+    CHECK(std::memcmp(m.normals.data(), s.mesh.normals.data(), bytes) == 0);
 }
