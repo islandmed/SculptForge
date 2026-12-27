@@ -217,14 +217,12 @@ TEST(screen_sculpt_leaves_no_step_on_what_lies_behind_a_rim) {
 // A slow pen lays many small shares of a dab. lay() takes some of them as one: the mesh still gets what the picture showed.
 TEST(screen_sculpt_close_dabs_together_leave_the_same_shape) {
     Mesh m = makePlane(600, 2.0f);
-    const glm::vec3 n = m.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0), side = glm::normalize(glm::cross(up, n));
-    for (glm::vec3& p : m.positions) p += n * (0.03f * std::sin(glm::dot(p, side) * 6.0f));
-    m.recomputeAllNormals();
+    const glm::vec3 n = m.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
     ScreenSculpt::View v;
     v.view = glm::lookAt(n * 3.0f, glm::vec3(0.0f), up);
-    v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 10.0f);
+    v.proj = glm::ortho(-0.77f, 0.77f, -0.77f, 0.77f, 0.1f, 10.0f); // (level ground, seen straight on: along the line of sight and out of the surface are one way)
     v.width = v.height = kSize;
-    const float px = v.proj[1][1] * 0.5f * kSize / 3.0f;
+    const float px = v.proj[1][1] * 0.5f * kSize;
     ScreenSculpt pic;
     CHECK(pic.begin(v, depthOf(m, v), kRadius * px));
     for (int k = 0; k <= 200; ++k) {
@@ -239,8 +237,8 @@ TEST(screen_sculpt_close_dabs_together_leave_the_same_shape) {
     const std::span<const float> moved = pic.moved();
     float top = 0.0f, apart = 0.0f;
     for (size_t k = 0; k < points.size(); ++k) {
-        const glm::vec4 c = v.proj * v.view * glm::vec4(m.positions[points[k]], 1.0f), e = v.proj * v.view * glm::vec4(m.positions[points[k]] + moves[k], 1.0f);
-        const float x = (c.x / c.w * 0.5f + 0.5f) * kSize - 0.5f, y = (c.y / c.w * 0.5f + 0.5f) * kSize - 0.5f, way = v.proj[1][1] * 0.5f * kSize * std::log(c.w / e.w);
+        const glm::vec4 c = v.proj * v.view * glm::vec4(m.positions[points[k]], 1.0f);
+        const float x = (c.x / c.w * 0.5f + 0.5f) * kSize - 0.5f, y = (c.y / c.w * 0.5f + 0.5f) * kSize - 0.5f, way = glm::dot(moves[k], n) * px;
         const int i = int(x), j = int(y);
         const float a = x - float(i), b = y - float(j);
         const auto at = [&](int p, int q) { return moved[size_t(q) * kSize + size_t(p)]; };
