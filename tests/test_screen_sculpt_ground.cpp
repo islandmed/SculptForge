@@ -11,6 +11,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -279,4 +280,76 @@ TEST(screen_sculpt_a_strokes_direction_is_the_way_between_the_places_it_touched)
     const auto dabs = pic.onMesh(nullptr, nullptr);
     CHECK(dabs.size() == 21);
     for (size_t i = 1; i < dabs.size(); ++i) CHECK(glm::dot(dabs[i].kernel.strokeDir, glm::normalize(dabs[i].kernel.center - dabs[i - 1].kernel.center)) > 0.9999f);
+}
+
+TEST(screen_sculpt_a_dab_without_enough_of_the_points_has_its_plane_from_the_mesh) {
+    const Hills h;
+    ScreenSculpt few, today;
+    CHECK(few.begin(h.v, h.depth) && today.begin(h.v, h.depth));
+    few.ground(h.mesh, 4096); // (160000 points: 39 of them)
+    h.stroke(few, BrushType::Standard, 0.0f), h.stroke(today, BrushType::Standard, 0.0f);
+    CHECK(few.dabs() == today.dabs());
+    CHECK(few.scarce() > 0);
+    Mesh a = h.mesh, b = h.mesh;
+    lay(few, a), lay(today, b);
+    const float off = apart(a, b) / apart(b, h.mesh);
+    std::printf("  %zu dabs without enough points: %.4f of the height off today's\n", few.scarce(), double(off));
+    CHECK(off < 0.02f);
+    ScreenSculpt next; // (the next one asks for itself)
+    next.beginOn(few);
+    CHECK(next.scarce() == 0);
+}
+
+TEST(screen_sculpt_what_holds_a_point_back_is_asked_of_the_points_that_go_along) {
+    const Hills h;
+    std::vector<float> list(h.mesh.vertexCount());
+    for (size_t i = 0; i < list.size(); ++i) list[i] = glm::dot(h.mesh.positions[i], h.up) > 0.05f ? -1.0f : glm::dot(h.mesh.positions[i], h.side) > 0.1f ? 0.0f : 1.0f;
+    ScreenSculpt pic;
+    CHECK(pic.begin(h.v, h.depth));
+    const ScreenSculpt::Dab d = h.dab(BrushType::Clay, 0.0f, 0.0f);
+    std::atomic<size_t> asked{0};
+    pic.ground(h.mesh, 64, &d, [&](uint32_t v) { return ++asked, list[v]; });
+    CHECK(asked.load() > 0);
+    h.stroke(pic, BrushType::Clay, 0.0f);
+    ScreenSculpt::Scratch scratch;
+    scratch.weights = list;
+    std::vector<uint32_t> points;
+    std::vector<glm::vec3> moves;
+    pic.lay(h.mesh, scratch, points, moves);
+    CHECK(!points.empty());
+    for (uint32_t v : points) CHECK(list[v] > 0.0f);
+}
+
+TEST(screen_sculpt_coarse_ground_on_a_heavy_model_takes_little_memory) {
+    // A fine plane and, in the same mesh, large triangles beside it under the pen.
+    Mesh fine = makePlane(1500, 2.0f); // (2.25 million points)
+    const glm::vec3 n = fine.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0), side = glm::normalize(glm::cross(up, n));
+    const uint32_t from = uint32_t(fine.positions.size());
+    const Mesh coarse = makePlane(40, 2.0f);
+    for (const glm::vec3& p : coarse.positions) fine.positions.push_back(p + side * 2.5f);
+    for (const glm::uvec3& t : coarse.triangles) fine.triangles.push_back(t + from);
+    fine.rebuildTopology();
+    fine.recomputeAllNormals();
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(n * 3.0f + side * 2.5f, side * 2.5f, up), v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 10.0f), v.width = v.height = kSize;
+    const glm::vec4 c = v.proj * glm::vec4(0.0f, 0.0f, -3.0f, 1.0f);
+    const std::vector<float> depth(size_t(kSize) * kSize, c.z / c.w * 0.5f + 0.5f);
+    std::vector<ScreenSculpt> pics(8);
+    ScreenSculpt::Dab d;
+    d.x = d.y = kSize * 0.5f, d.radius = 40.0f, d.strength = 0.5f, d.brush = BrushType::Standard;
+    CHECK(pics[0].begin(v, depth));
+    pics[0].ground(fine, 4, &d);
+    const size_t first = pics[0].groundPoints();
+    for (size_t k = 0; k < pics.size(); ++k) {
+        if (k) pics[k].beginOn(pics[k - 1]);
+        for (int i = 0; i < 6; ++i) {
+            d.x = 180.0f + 8.0f * float(i);
+            CHECK(pics[k].dab(d));
+        }
+        CHECK(pics[k].scarce() == 0); // (few points, and all there are)
+    }
+    std::printf("  coarse ground: %zu points of %zu go along, %.1f MB, shared by %zu strokes\n", first, fine.vertexCount(), double(pics.back().groundBytes()) / 1e6, pics.size());
+    CHECK(first < fine.vertexCount() / 2);
+    CHECK(pics.back().groundPoints() == first);
+    CHECK(pics.back().groundBytes() < 80'000'000);
 }
