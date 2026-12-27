@@ -616,6 +616,7 @@ void Mesh::clearDirty() {
     if (dirty()) {
         static std::atomic<uint64_t> last{0};
         changeStamp = ++last;
+        if (trianglesDirty()) triangleStamp = changeStamp;
     }
     dropDirtyCurvature();
     if (dirtyBegin < dirtyEnd) {

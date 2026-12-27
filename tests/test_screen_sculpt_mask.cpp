@@ -5,6 +5,7 @@
 // mesh: what is masked or hidden keeps its place to the bit, what is half masked goes as far as it does today, undo gives everything back.
 #include "TestHarness.h"
 
+#include "app/PicturePick.h"
 #include "core/BVH.h"
 #include "core/Precision.h"
 #include "core/Primitives.h"
@@ -124,12 +125,30 @@ glm::vec2 penAt(const Scene& s, float t) {
     return (glm::vec2(q) / q.w * 0.5f + 0.5f) * float(kSize);
 }
 
+// The app's camera with this view, its canvas the picture.
+PicturePickFrom pickFrom(const Scene& s) {
+    PicturePickFrom f;
+    f.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    f.pick.radiusPx = kRadius * s.px / 3.0f;
+    Camera& c = f.pick.camera;
+    const glm::mat4 back = glm::inverse(s.view.view);
+    c.setOrientation(glm::normalize(glm::quat_cast(glm::mat3(back))));
+    c.distance = 3.0f, c.fovY = 0.5f, c.target = glm::vec3(back[3]) - glm::normalize(glm::vec3(back[2])) * c.distance;
+    for (const glm::vec4& p : {glm::vec4(0.3f, 0.1f, 0.0f, 1.0f), glm::vec4(-0.2f, 0.4f, 0.1f, 1.0f)}) {
+        const glm::vec4 a = s.view.proj * s.view.view * p, b = c.projection() * c.view() * p;
+        CHECK(glm::distance(glm::vec2(a) / a.w, glm::vec2(b) / b.w) < 1e-4f);
+    }
+    return f;
+}
+
 // The stroke on the picture of `m`, laid on it through the stroke's own undo record.
 UndoRecord onPicture(const Scene& s, Mesh& m, BVH& tree, Sculptor& sc, const Case& c, int layer = -1, std::vector<glm::vec3>* pens = nullptr) {
     ScreenSculpt pic;
     ScreenSculpt::Scratch scratch;
     CHECK(pic.begin(s.view, depthOf(m, s.view)));
-    pic.ground(m, 1, nullptr, [&m](uint32_t v) { return PictureWeights::of(m, v); }); // (as App::screenFirstGround)
+    const ScreenSculpt::Weight weight = [&m](uint32_t v) { return PictureWeights::of(m, v); }; // (as App::screenFirstGround)
+    pic.pickWith(std::make_shared<PicturePick>(pickFrom(s), m, tree, weight));
+    pic.ground(m, 1, nullptr, weight);
     for (float t = -0.3f; t <= 0.3f; t += kRadius * 0.15f) { // (whole dabs, where the brush on the mesh has its own)
         const glm::vec2 at = penAt(s, t);
         ScreenSculpt::Dab d;
@@ -144,6 +163,7 @@ UndoRecord onPicture(const Scene& s, Mesh& m, BVH& tree, Sculptor& sc, const Cas
     weights.begin(m);
     scratch.weights = weights.list();
     pic.lay(m, scratch, points, moves);
+    pic.pickWith(nullptr); // (the mesh is about to move)
     CHECK(pic.beyond() == 0);
     CHECK(!points.empty());
     CHECK(sc.beginStroke(m, "Sculpt", layer));
@@ -154,25 +174,15 @@ UndoRecord onPicture(const Scene& s, Mesh& m, BVH& tree, Sculptor& sc, const Cas
 // As the app has it (DabPick.h): beside what shows the nearest place within the brush, the distance filtered.
 void onMesh(const Scene& s, Mesh& m, BVH& tree, Sculptor& sc, const Case& c, std::vector<glm::vec3>* pens = nullptr) {
     CHECK(sc.beginStroke(m, "Sculpt"));
-    const glm::mat4 back = glm::inverse(s.view.view);
-    const glm::vec3 forward = -glm::normalize(glm::vec3(back[2]));
+    DabPickFrom from = pickFrom(s).pick;
     PickSmoother smoother;
     for (float t = -0.3f; t <= 0.3f; t += kRadius * 0.15f) {
-        glm::vec3 ray(0.0f);
-        const auto castAt = [&](float x, float y, RayHit& h) {
-            const glm::vec2 at = glm::vec2(x, y) / float(kSize) * 2.0f - 1.0f;
-            ray = glm::normalize(glm::vec3(back * glm::vec4(at.x / s.view.proj[0][0], at.y / s.view.proj[1][1], -1.0f, 0.0f)));
-            return tree.raycast(m, s.eye, ray, h);
-        };
         const glm::vec2 at = penAt(s, t);
-        RayHit hit;
-        if (!pickNearCursor(at.x, at.y, kRadius * s.px / 3.0f, castAt, hit)) continue;
-        ray = glm::normalize(hit.position - s.eye);
+        from.x = at.x, from.y = float(kSize) - at.y;
         DabParams p;
-        p.radius = kRadius / 3.0f * -(s.view.view * glm::vec4(hit.position, 1.0f)).z;
-        p.center = s.eye + ray * smoother.filter(glm::distance(hit.position, s.eye), p.radius * 0.5f);
+        if (!pickDabAgain(from, [&](const glm::vec3& o, const glm::vec3& way, bool front, RayHit& hit) { return tree.raycast(m, o, way, hit, front); }, &smoother, p)) continue;
         if (pens) pens->push_back(p.center);
-        p.eye = s.eye, p.hasEye = true, p.pickDir = p.center - s.eye, p.pickNormal = glm::normalize(hit.normal), p.viewDir = forward, p.strength = c.strength, p.invert = c.invert;
+        p.strength = c.strength, p.invert = c.invert;
         sc.dab(m, tree, c.brush, p, Symmetry{false, false, false});
     }
     sc.endStroke();
@@ -394,7 +404,7 @@ TEST(screen_sculpt_a_stroke_done_again_has_no_hidden_points_in_its_planes) {
             const glm::vec2 at = penAt(s, -0.3f);
             ScreenSculpt::Dab press = d;
             press.x = at.x, press.y = at.y;
-            const ScreenSculpt::Press pressed{1, press, weighed ? weight : ScreenSculpt::Weight{}, false, {}};
+            const ScreenSculpt::Press pressed{1, press, weighed ? weight : ScreenSculpt::Weight{}, false, {}, {}, {}, {}, {}};
             lay(first);
             BVH tree;
             tree.build(m);
@@ -404,7 +414,8 @@ TEST(screen_sculpt_a_stroke_done_again_has_no_hidden_points_in_its_planes) {
                 place = hit.position;
                 return true;
             };
-            CHECK(second.again(anew, m, pressed, cast));
+            CHECK(second.again(anew, m, pressed, cast, std::make_shared<PicturePick>(pickFrom(s), m, tree, pressed.weight)) == ScreenSculpt::Again::Done);
+            anew.pickWith(nullptr);
             lay(anew);
             way[k].assign(was.size(), glm::vec3(0.0f));
             for (uint32_t v = 0; v < was.size(); ++v) {
