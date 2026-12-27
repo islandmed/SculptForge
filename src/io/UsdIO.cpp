@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "io/UsdIO.h"
+#include "core/LoadedValues.h"
 
 #include "core/Multires.h"
 #include "core/SelectionSets.h"
@@ -1869,13 +1870,18 @@ bool readUsdFile(const std::string& path, bool split, std::vector<MeshObject>& m
 bool loadUsd(const std::string& path, Mesh& mesh, SplatCloud& splats, std::string& error, std::string* warnings) {
     std::vector<MeshObject> meshes;
     if (!readUsdFile(path, false, meshes, splats, error, warnings)) return false;
+    for (MeshObject& o : meshes) repairMesh(o.mesh);
+    repairSplats(splats);
     mesh = meshes.empty() ? Mesh() : std::move(meshes.front().mesh);
     return true;
 }
 
 bool loadUsd(const std::string& path, std::vector<MeshObject>& meshes, SplatCloud& splats, std::string& error,
              std::string* warnings) {
-    return readUsdFile(path, true, meshes, splats, error, warnings);
+    if (!readUsdFile(path, true, meshes, splats, error, warnings)) return false;
+    for (MeshObject& o : meshes) repairMesh(o.mesh);
+    repairSplats(splats);
+    return true;
 }
 
 } // namespace sf

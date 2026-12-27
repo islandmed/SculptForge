@@ -19,9 +19,11 @@
 
 #include "core/Micro.h"
 #include "render/GL.h"
+#include "render/LiveShade.h"
 #include "render/TexelStore.h"
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 namespace sf {
@@ -55,9 +57,9 @@ public:
     size_t pages() const { return pageCount_; }
     size_t pagesShaded() const { return shadedPages_; }
     // Work for the next frames: pages shading, pages the frame's budget left, tiles the last draw drew finer than their page.
-    size_t pendingPages() const { return pendingShade_.size() + unpaged_ + (levelsChanged_ ? 1 : 0); }
+    size_t pendingPages() const { return stalePages_ + pendingShade_.size() + unpaged_ + (levelsChanged_ ? 1 : 0); }
     // Base triangles whose coarse shading waits for a frame's budget (a stroke re-shades its tiles over several frames).
-    size_t pendingCoarse() const { return queuedCoarse() + (sweepEnd_ - sweepNext_); }
+    size_t pendingCoarse() const { return liveTiles_ + queuedCoarse() + (sweepEnd_ - sweepNext_); }
 
     // Main-thread ms since the last takeSplit(), by part (the benchmark's focus_split_ms): coarse grids, records,
     // coarse shading, page heights, page shading, whole rebuilds (syncAll).
@@ -68,12 +70,19 @@ public:
     // Set before sync: this frame shades every tile waiting, outside the budget (undo, redo, Move, a moved base at rest:
     // only a Clay-type stroke's own tiles catch up over frames; #184 0.13.10 showed undo's stale shading for seconds).
     bool shadeAll = false;
+    size_t shadingOff(const Mesh& mesh, MicroRenderer& r); // (tests: points of the coarse shading and of the pages' that differ from ones made afresh)
     size_t poolBudgetBytes = size_t(384) << 20; // the pool's most (full grid + full shading: 6 bytes a point)
 
 private:
     void buildCoarse(const Mesh& mesh, const MicroMesh& mm, const std::vector<uint32_t>& tris);
     void writeRecords(const MicroMesh& mm, MicroRenderer& r, std::vector<uint32_t>& slots, bool all);
-    void shadeCoarse(const Mesh& mesh, MicroRenderer& r, const std::vector<uint32_t>& tris, bool all);
+    void shadeCoarse(const Mesh& mesh, MicroRenderer& r, const std::vector<uint32_t>& tris, bool all, bool ring = true);
+    // More than a frame holds after an undo, a redo or a Move: MicroRenderer's live clusters (deferShading), for the coarse grids and the pages.
+    bool tooMuchForAFrame(const MicroMesh& mm, const MicroRenderer& r) const;
+    void defer(const Mesh& mesh, MicroRenderer& r);
+    void shadeLive(const Mesh& mesh, MicroRenderer& r, double ms, size_t atLeast);
+    void shadeSlots(const Mesh& mesh, MicroRenderer& r, std::vector<uint32_t>& seeds); // (the full shading of these base triangles' pages)
+    void sendCorners(const Mesh& mesh, MicroRenderer& r, bool allLive); // (else this sync's changed triangles)
     bool growPool(uint32_t pages);
     void sendPages(const MicroMesh& mm, MicroRenderer& r, const std::vector<uint32_t>& slots);
     void shadePages(const Mesh& mesh, MicroRenderer& r, size_t budgetPoints);
@@ -107,6 +116,9 @@ private:
     std::vector<uint32_t> pendingCoarse_;
     std::vector<uint8_t> coarseQueued_;
     size_t coarseHead_ = 0;
+    std::vector<uint64_t> liveBits_; // base triangles of live clusters whose coarse shading waits
+    LivePrice livePrice_, livePagePrice_; // per tile; per grid point of a page (the queue's own: its few tiles at a time, each with its ring, cost more)
+    size_t liveTiles_ = 0, stalePages_ = 0; // ... and the pages marked kStale
     size_t queuedCoarse() const { return pendingCoarse_.size() - coarseHead_; }
     // After resendHeights: every tile's coarse shading again, base triangles sweepNext_ .. sweepEnd_ still to go, at
     // the queue's rest budget once the queue is empty and no stroke runs (never all at once).

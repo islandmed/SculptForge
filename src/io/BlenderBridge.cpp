@@ -4,6 +4,7 @@
 
 #include "core/BrushLibrary.h"
 #include "core/Json.h"
+#include "core/LoadedValues.h"
 #include "io/BlenderMultires.h"
 #include "io/BridgeProtocol.h"
 #include "io/BridgeIO.h"
@@ -406,6 +407,7 @@ void setLayersFromShapes(Mesh& mesh, const std::vector<BridgeShape>& shapes, con
         mesh.layers.push_back(std::move(layer));
     }
     if (mesh.layers.empty()) mesh.base.clear();
+    repairMesh(mesh); // (the layers arrive after the mesh was loaded)
     mesh.evaluateAll();
 }
 

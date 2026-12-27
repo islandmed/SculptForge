@@ -1842,5 +1842,11 @@
  "Solo stays on": "Изоляция остаётся включённой",
  "Big strokes keep their shape": "Крупные мазки сохраняют форму",
  "Strokes stay put": "Мазки остаются на месте",
- "Layer with Symmetry": "Layer с симметрией"
+ "Layer with Symmetry": "Layer с симметрией",
+ "Undo of big strokes is quicker on dense models, and a stroke stays whole when you move a layer's weight right after it": "Отмена крупных мазков на плотных моделях стала быстрее, а мазок остаётся целым, если сразу после него изменить вес слоя",
+ "Quicker undo of big strokes, Strokes stay whole, Wacom Intuos Pro on Linux <1>new in {v}</1>": "Отмена крупных мазков быстрее, Мазки остаются целыми, Wacom Intuos Pro в Linux <1>новое в {v}</1>",
+ "Quicker undo of big strokes": "Отмена крупных мазков быстрее",
+ "Strokes stay whole": "Мазки остаются целыми",
+ "Wacom Intuos Pro on Linux": "Wacom Intuos Pro в Linux",
+ "Esc says what it cancelled": "Esc сообщает, что отменено"
 }

@@ -61,7 +61,7 @@ const SrgbTables& tables() {
     return t;
 }
 inline float lookup(const std::array<float, kLutSize + 1>& t, float x) {
-    x = std::clamp(x, 0.0f, 1.0f) * float(kLutSize);
+    x = (x > 0.0f ? std::min(x, 1.0f) : 0.0f) * float(kLutSize);
     const int i = std::min(int(x), kLutSize - 1);
     const float f = x - float(i);
     return t[size_t(i)] + (t[size_t(i) + 1] - t[size_t(i)]) * f;

@@ -9,6 +9,7 @@
 #include "core/DataDir.h"
 #include "core/DriverEnv.h"
 #include "core/ExitWatchdog.h"
+#include "core/LoadedValues.h"
 #include "app/FlyNav.h"
 #include "app/App.h"
 #include "app/DabPick.h"
@@ -1346,6 +1347,7 @@ int App::run() {
     const bool logRedraw = std::getenv("SF_REDRAW_LOG") != nullptr; // why each frame is drawn (bug reports)
     // SF_FRAME_LOG=ms: every frame slower than that, with where its time went.
     const double frameLogMs = std::getenv("SF_FRAME_LOG") ? std::atof(std::getenv("SF_FRAME_LOG")) : -1.0;
+    bool shadingWaits = false;
     double phase[10] = {};
     int phases = 0;
     const auto mark = [&] {
@@ -1933,6 +1935,11 @@ int App::run() {
         mark();
         if (phases == 7) // (Help > Benchmark splits each phase's frames by these)
             for (int k = 0; k < 6; ++k) frameSplitMs_[k] = phase[k + 1] - phase[k];
+        if (frameLogMs >= 0.0) { // (a big undo, redo or Move: how long its shading took to follow)
+            const bool waits = renderer_.microLiveClusters() > 0;
+            if (std::exchange(shadingWaits, waits) && !waits)
+                SDL_Log("shading caught up %.0f ms after the edit, in %zu frames", renderer_.microLiveWait().ms, renderer_.microLiveWait().frames);
+        }
         if (phases == 7 && frameLogMs >= 0.0) {
             // A streamed Micro level (Focus Detail) adds its main-thread parts and the coarse shading still waiting (#184's
             // freeze: SF_FRAME_LOG=100 for the reporter's log). (Taken every frame, so a slow frame shows its own; not while
@@ -4490,6 +4497,12 @@ void App::runCommand(const std::string& name, const Args& args) {
     if (const size_t cleared = r.message.find("cleared: the mesh changed"); r.ok && cleared != std::string::npos) {
         const size_t dot = r.message.rfind(". ", cleared); // (Selection Sets the new mesh doesn't fit: the status line elides a note this long)
         toastInViewport(r.message.substr(dot == std::string::npos ? 0 : dot + 2), 5.0);
+    }
+    if (const size_t at = r.message.find(kRepairedProjectNote); r.ok && at != std::string::npos) {
+        std::string said = r.message;
+        said.replace(at, std::string_view(kRepairedProjectNote).size(), tr(kRepairedProjectNote));
+        toastInViewport(tr(kRepairedProjectNote), 12.0); // (every way in comes through here; never waits for anything)
+        status_ = said; // (the whole line, the note in the person's language)
     }
     if (name.rfind("uv_", 0) == 0 || name == "texture_create" || name == "texture_delete") uvEditorChanged();
     garmentsChanged(name.rfind("garment_", 0) == 0); // (the Pattern window re-reads the pattern)

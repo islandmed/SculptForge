@@ -9,8 +9,7 @@
 
 SculptForge is built to sculpt tens of millions of polygons. Brushes, normal updates and the picking structure
 run on every core of your processor, a stroke sends the graphics card only the part of the mesh it changed, and
-undo stores only the vertices a stroke touched, so it stays quick however big the model is. This chapter
-explains what to expect, the settings in **Edit > Preferences > Performance**, and how to get the most out of a big
+undo stores only the vertices a stroke touched. This chapter explains what to expect, the settings in **Edit > Preferences > Performance**, and how to get the most out of a big
 sculpt.
 
 What we're building next, and how each piece works: [Performance: what we're building](https://sculptforge.app/performance/).
@@ -56,7 +55,7 @@ Open **Preferences** and click **Performance**.
 | **Draft Strokes** | With Predictive Strokes: while you sculpt, the brush only moves the surface, the moved part is shaded from its facets, and the smooth shading, the cavities and the rest are worked out once when you lift the pen. Lighter on laptops and on battery. Inflate and the plane brushes use the surface's direction from the stroke's start, so the result can differ slightly from a full stroke. Off by default |
 | **Keep Strokes Editable (Experimental)** (off by default) | On a Micro level, each stroke keeps its dabs, so it can be changed later. It is new and still being tried out: tell us how it works for you in #testers on Discord. Experimental: a tester reports Move results can snap back with it on; we're checking. |
 | **Live Move** (experimental) | The Move brush's drag is drawn by the graphics card from where the surface started, so it follows the pen at the view's frame rate on any mesh size; the move is applied once, exactly, when you lift the pen. Not with masks, hidden parts, sculpt layers, micro levels, Connected Only or View falloff (Move works as before there). Off by default |
-| **Background Preview** (experimental) | On meshes of 2 million vertices or more a big brush is worked out on its own thread; with this on, the dabs still being worked out show as a preview under the pen. The finished sculpt is exactly the same either way. Off by default |
+| **Background Preview** (experimental) | On meshes of 2 million vertices or more a big brush is worked out on its own thread; with this on, the dabs still being worked out show as a preview under the pen. The finished sculpt is exactly the same either way. It does nothing on a Part with a Micro level. Off by default |
 | **Fast Upload** (experimental) | While you sculpt, the changed part of the mesh goes to the graphics card through memory both can see and the card copies it into place, instead of the driver copying it during the frame. The sculpt and the view are exactly the same either way. Needs OpenGL 4.4 buffer storage (otherwise it does nothing). Off by default |
 | **Multithreading** | Run brushes, normal and picking updates and project saving on every core (the number of threads is shown beside it). The results are exactly the same with it off; turn it off only to compare speeds or rule it out when something goes wrong |
 | **Last stroke** | What your last stroke cost per dab: **Brush** (finding and moving the vertices), **Normals** (shading), **BVH** (the structure that finds the surface under the cursor), and the **GPU upload** per frame |
@@ -169,8 +168,8 @@ setting is also in the <kbd>F3</kbd> command palette (type "antialiasing", "fast
   culling** (#68, off by default) skips the back faces of any mesh, open or closed, from any view: an open scan
   seen from behind then draws almost nothing (8M triangles: 3.1 ms down to 0.7 ms a frame), and you see through its
   openings. Brushes then work only on the faces drawn.
-- **Undo** keeps only what each stroke changed, so a stroke on a 33 million triangle mesh undoes in a few tens of
-  milliseconds, and the history holds many such strokes within its 1 GB.
+- **Undo** keeps only what each stroke changed. Small strokes undo quickly; on a mesh of tens of millions of triangles,
+  undoing a big stroke can take around a second. The history holds many strokes within its 1 GB.
 
 ## Dynamic topology
 
