@@ -525,6 +525,162 @@ TEST(screen_sculpt_the_pen_touches_the_surface_the_dabs_have_left) {
     }
 }
 
+// Many dabs to and fro over one place: each side finds its places on the model as its own dabs have left it, by the app's own pick; only what is asked differs (MeshRay, or
+// today's mesh after every dab), and today's four times more with the pen half a pixel aside: so far it may stray itself. A dab in a wrong place shows here, and not where a quick stroke is held against a waited one: both of those ask the same ray.
+TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
+    const Mesh start = makePlane(800, 2.0f); // (640000 points)
+    const glm::vec3 n = start.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0), side = glm::normalize(glm::cross(up, n));
+    BVH first;
+    first.build(start);
+    constexpr int kDabs = 600;
+    for (const float radius : {0.12f, 0.02f}) {
+        const float fov = radius > 0.05f ? 0.5f : 0.1f; // (the small brush from nearer: some 30 pixels either way)
+        ScreenSculpt::View v;
+        const glm::vec3 eye = glm::normalize(n * 3.0f + side * 0.8f) * 3.0f;
+        v.view = glm::lookAt(eye, glm::vec3(0.0f), up), v.proj = glm::perspective(fov, 1.0f, 0.1f, 10.0f), v.width = v.height = kSize;
+        const glm::mat4 see = v.proj * v.view, back = glm::inverse(see);
+        std::vector<float> depth(size_t(kSize) * kSize, 1.0f);
+        for (int y = 0; y < kSize; ++y)
+            for (int x = 0; x < kSize; ++x) {
+                const glm::vec4 q = back * glm::vec4((float(x) + 0.5f) / kSize * 2.0f - 1.0f, (float(y) + 0.5f) / kSize * 2.0f - 1.0f, 1.0f, 1.0f);
+                const glm::vec3 way = glm::vec3(q) / q.w - eye, at = eye - way * (glm::dot(eye, n) / glm::dot(way, n));
+                if (std::abs(glm::dot(at, up)) > 0.99f || std::abs(glm::dot(at, side)) > 0.99f) continue;
+                const glm::vec4 c = see * glm::vec4(at, 1.0f);
+                depth[size_t(y) * kSize + size_t(x)] = c.z / c.w * 0.5f + 0.5f;
+            }
+        const PicturePickFrom from = pickFrom(v, 3.0f, fov);
+        const float px = radius * v.proj[1][1] * 0.5f * kSize / 3.0f;
+        struct Played {
+            Mesh mesh;
+            std::vector<glm::vec3> at; // each dab's place
+            std::vector<uint8_t> there;
+        };
+        const auto step = [radius](const Played& p, size_t i) { return p.there[i] && p.there[i - 1] ? glm::distance(p.at[i], p.at[i - 1]) / radius : 0.0f; };
+        for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease})
+            for (const bool invert : {false, true}) {
+                std::vector<ScreenSculpt::Dab> dabs(kDabs);
+                for (int i = 0; i < kDabs; ++i) {
+                    const float gone = std::fmod(0.15f * float(i), 4.0f), t = (gone < 2.0f ? gone : 4.0f - gone) - 1.0f; // (one radius to each side)
+                    const glm::vec4 c = see * glm::vec4(up * (t * radius), 1.0f);
+                    ScreenSculpt::Dab& d = dabs[size_t(i)];
+                    d.x = (c.x / c.w * 0.5f + 0.5f) * kSize, d.y = (c.y / c.w * 0.5f + 0.5f) * kSize;
+                    d.radius = px, d.strength = 0.5f, d.invert = invert, d.brush = brush;
+                }
+                const auto todays = [&](const glm::vec2& aside) { // the brush on the mesh, the pen this far aside, in pixels
+                    Played out{start, std::vector<glm::vec3>(kDabs), std::vector<uint8_t>(kDabs)};
+                    BVH tree;
+                    tree.build(out.mesh);
+                    Sculptor by;
+                    CHECK(by.beginStroke(out.mesh, "Sculpt"));
+                    PickSmoother steady = from.filter;
+                    bool any = false;
+                    glm::vec3 last(0.0f);
+                    for (size_t i = 0; i < dabs.size(); ++i) {
+                        DabPickFrom f = from.pick;
+                        f.x = dabs[i].x + aside.x, f.y = float(kSize) - (dabs[i].y + aside.y), f.radiusPx = dabs[i].radius, f.pressed = 1.0f;
+                        DabParams p;
+                        if (!pickDabAgain(f, [&](const glm::vec3& o, const glm::vec3& way, bool front, RayHit& hit) { return tree.raycast(out.mesh, o, way, hit, front); }, &steady, p)) continue;
+                        p.viewDir = -glm::normalize(glm::vec3(glm::inverse(v.view)[2])), p.strength = dabs[i].strength, p.invert = invert;
+                        p.strokeDelta = any ? p.center - last : glm::vec3(0.0f), last = p.center, any = true;
+                        by.dab(out.mesh, tree, brush, p, Symmetry{false, false, false});
+                        out.at[i] = p.center, out.there[i] = 1;
+                    }
+                    by.endStroke();
+                    return out;
+                };
+                const Played today = todays({0.0f, 0.0f});
+                std::vector<Played> aside; // how far today's own parts from itself when the pen is half a pixel off
+                for (const glm::vec2 by : {glm::vec2(0.5f, 0.0f), glm::vec2(-0.5f, 0.0f), glm::vec2(0.0f, 0.5f), glm::vec2(0.0f, -0.5f)}) aside.push_back(todays(by));
+
+                Played ours{start, std::vector<glm::vec3>(kDabs), std::vector<uint8_t>(kDabs)};
+                ScreenSculpt pic;
+                CHECK(pic.begin(v, depth));
+                pic.ground(start, 1);
+                pic.roam();
+                pic.pickWith(std::make_shared<PicturePick>(from, start, first));
+                for (size_t i = 0; i < dabs.size(); ++i) ours.there[i] = pic.dab(dabs[i]);
+                const std::vector<ScreenSculpt::OnMesh> got = pic.onMesh(nullptr, nullptr);
+                size_t laid = 0;
+                for (size_t i = 0; i < dabs.size(); ++i)
+                    if (ours.there[i] && laid < got.size()) ours.at[i] = got[laid++].kernel.center;
+                CHECK(laid == got.size());
+                lay(pic, ours.mesh);
+
+                // The places: near today's until today's own part; after that no jump that today's five don't make thereabouts.
+                size_t parted = dabs.size(), missed = 0, off = dabs.size(), jumps = 0, theirJumps = 0;
+                float most = 0.0f, farthest = 0.0f, longest = 0.0f, theirLongest = 0.0f;
+                for (size_t i = 0; i < dabs.size(); ++i) {
+                    bool all = today.there[i];
+                    for (const Played& a : aside) {
+                        all = all && a.there[i];
+                        if (parted == dabs.size() && (a.there[i] != today.there[i] || (a.there[i] && glm::distance(a.at[i], today.at[i]) > 0.05f * radius))) parted = i;
+                    }
+                    missed += all && !ours.there[i];
+                    if (!ours.there[i] || !today.there[i]) continue;
+                    const float by = glm::distance(ours.at[i], today.at[i]) / radius;
+                    farthest = std::max(farthest, by);
+                    if (i < parted) most = std::max(most, by);
+                    if (by > 0.05f && off == dabs.size()) off = i;
+                }
+                const auto jumpsNear = [&](size_t i) {
+                    for (size_t k = i > 3 ? i - 3 : 1; k <= std::min(i + 3, dabs.size() - 1); ++k) {
+                        if (step(today, k) > 0.5f) return true;
+                        for (const Played& a : aside)
+                            if (step(a, k) > 0.5f) return true;
+                    }
+                    return false;
+                };
+                for (size_t i = 1; i < dabs.size(); ++i) {
+                    longest = std::max(longest, step(ours, i));
+                    jumps += step(ours, i) > 0.5f && !jumpsNear(i);
+                    theirLongest = std::max(theirLongest, step(today, i)), theirJumps += step(today, i) > 0.5f;
+                    for (const Played& a : aside) theirLongest = std::max(theirLongest, step(a, i));
+                }
+
+                // The shape, against today's: 99 of 100 of the points either moves, and the farthest; triangles turned over.
+                const float high = apart(today.mesh, start), mine = apart(ours.mesh, start);
+                struct Shape {
+                    float most = 0.0f, nearly = 0.0f;
+                    size_t turned = 0, touched = 0;
+                };
+                const auto shapeOf = [&](const Mesh& m) {
+                    Shape out;
+                    std::vector<float> by;
+                    for (size_t i = 0; i < start.positions.size(); ++i)
+                        if (m.positions[i] != start.positions[i] || today.mesh.positions[i] != start.positions[i]) by.push_back(glm::distance(m.positions[i], today.mesh.positions[i]) / high);
+                    if (!by.empty()) {
+                        std::nth_element(by.begin(), by.begin() + std::ptrdiff_t(by.size() * 99 / 100), by.end());
+                        out.nearly = by[by.size() * 99 / 100], out.most = *std::max_element(by.begin(), by.end());
+                    }
+                    for (const glm::uvec3& t : start.triangles) {
+                        const auto normal = [&t](const Mesh& of) { return glm::cross(of.positions[t.y] - of.positions[t.x], of.positions[t.z] - of.positions[t.x]); };
+                        if (m.positions[t.x] == start.positions[t.x] && m.positions[t.y] == start.positions[t.y] && m.positions[t.z] == start.positions[t.z]) continue;
+                        ++out.touched, out.turned += glm::dot(normal(start), normal(m)) < 0.0f;
+                    }
+                    return out;
+                };
+                const Shape is = shapeOf(ours.mesh), same = shapeOf(today.mesh);
+                Shape may{0.0f, 0.0f, same.turned, same.touched};
+                for (const Played& a : aside) {
+                    const Shape b = shapeOf(a.mesh);
+                    may.most = std::max(may.most, b.most), may.nearly = std::max(may.nearly, b.nearly), may.turned = std::max(may.turned, b.turned);
+                }
+                std::printf("  to and fro, %s %s, radius %.2f (%.0f px): today's own parts at dab %zu; until then %.4f r off, over .05 r first at dab %zu, %.3f r at most in all, %zu missed; longest step %.3f r "
+                            "(today's %.3f), %zu over .5 r of its own (today's have %zu)\n",
+                            brushName(brush), invert ? "carved" : "raised", double(radius), double(px), parted, double(most), off, double(farthest), missed, double(longest), double(theirLongest), jumps, theirJumps);
+                std::printf("    shape: %.3f r high (today's %.3f); 99 of 100 points %.4f of that off (half a pixel aside %.4f), the farthest %.4f (%.4f); turned %zu (%zu) of %zu\n", double(mine / radius),
+                            double(high / radius), double(is.nearly), double(may.nearly), double(is.most), double(may.most), is.turned, may.turned, is.touched);
+                std::fflush(stdout);
+                CHECK(missed == 0);
+                CHECK(most < 0.05f);
+                CHECK(jumps == 0);
+                CHECK(is.nearly <= may.nearly);
+                CHECK(is.most <= may.most);
+                CHECK(is.turned <= may.turned + is.touched / 10000);
+            }
+    }
+}
+
 TEST(screen_sculpt_beside_the_model_a_dab_goes_where_the_mesh_has_its_outline_now) {
     Mesh ball = makeIcosphere(7); // (164000 points)
     ball.recomputeAllNormals();
