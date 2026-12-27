@@ -14,7 +14,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
-#include <chrono>
+#include <atomic>
 #include <cstdio>
 #include <memory>
 
@@ -60,7 +60,8 @@ Moved moved(const Mesh& was, const Mesh& now) {
     return m;
 }
 
-void run(const char* name, const Mesh& start, bool symmetric) {
+// `near`: each point asked when a dab first comes near it, else all of them at the press. -> where the mesh's points are then.
+std::vector<glm::vec3> run(const char* name, const Mesh& start, bool symmetric, bool near) {
     ScreenSculpt::View v;
     const glm::vec3 eye(0.1f, 0.0f, 3.0f); // (a little aside: the image's eye is another one)
     v.view = glm::lookAt(eye, glm::vec3(0.1f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
@@ -90,12 +91,15 @@ void run(const char* name, const Mesh& start, bool symmetric) {
 
     const CoveredShells own(ours, tree, v, depth, shell, kRadius), image(ours, tree, viewOfImage(v, copy), nullptr, shell, kRadius);
     ScreenSculpt::Press press;
-    press.weight = [&](uint32_t i) { return own(i) ? PictureWeights::kNotThere : 1.0f; };
-    press.imageWeight = [&](uint32_t i) { return image(i) ? PictureWeights::kNotThere : 1.0f; };
+    std::atomic<size_t> asked{0}, askedThere{0};
+    (near ? press.atReach : press.weight) = [&](uint32_t i) { return ++asked, own(i) ? PictureWeights::kNotThere : 1.0f; };
+    (near ? press.imageAtReach : press.imageWeight) = [&](uint32_t i) { return ++askedThere, image(i) ? PictureWeights::kNotThere : 1.0f; };
     press.twins = ScreenSculpt::twins(ours, copy);
     ScreenSculpt pic;
     CHECK(pic.begin(v, *depth) && pic.mirror(copy));
     pic.ground(ours, press);
+    const size_t atPress = asked + askedThere;
+    CHECK(near ? atPress == 0 : atPress > 0);
 
     Sculptor by;
     CHECK(by.beginStroke(today, "Sculpt"));
@@ -113,6 +117,9 @@ void run(const char* name, const Mesh& start, bool symmetric) {
         pic.dab(d);
     }
     by.endStroke();
+
+    if (near) CHECK(asked > 0 && asked <= ours.positions.size() && askedThere > 0 && askedThere <= ours.positions.size()); // (each once at most)
+    std::printf("  %s: asked at the press %zu, by the lift %zu for the pen, %zu for its image, of %zu points\n", near ? "when near" : "at the press", atPress, asked.load(), askedThere.load(), ours.positions.size());
 
     PictureWeights weights, others;
     weights.begin(ours), others.begin(ours);
@@ -134,24 +141,35 @@ void run(const char* name, const Mesh& start, bool symmetric) {
     if (!symmetric) { // the whole image lies under the lid
         CHECK(was.skin[1] == 0);
         CHECK(now.skin[1] == 0);
-        return;
+        return ours.positions;
     }
     CHECK(was.skin[1] > 0 && std::abs(now.high[1] - was.high[1]) < 0.08f * was.high[1]);
     size_t unlike = 0;
     for (uint32_t i = 0; i < uint32_t(start.positions.size()); ++i) unlike += !(ours.positions[press.twins->of[i]] == copy.point(ours.positions[i]));
     std::printf("    %zu points not at their image's place\n", unlike);
     CHECK(unlike == 0);
+    return ours.positions;
+}
+
+// Asked early or late, the stroke is the same one (but for the edge of what is covered, where the points asked at the press also lean as at a mask's).
+void both(const char* name, const Mesh& start, bool symmetric) {
+    const std::vector<glm::vec3> a = run(name, start, symmetric, false), b = run(name, start, symmetric, true);
+    float most = 0.0f;
+    size_t unlike = 0;
+    for (size_t i = 0; i < a.size(); ++i) most = std::max(most, glm::distance(a[i], b[i])), unlike += a[i] != b[i];
+    std::printf("    asked at the press or when near: %zu points not the same to the bit, %.6f radii at most\n", unlike, double(most / kRadius));
+    CHECK(most < 0.001f * kRadius);
 }
 
 } // namespace
 
 TEST(screen_sculpt_mirrored_stroke_leaves_skin_alone_that_a_shell_covers_on_its_images_side) {
     const Mesh skin = sheet(-190, -120, 190, 120, 0.0f), lid = sheet(-170, -110, -10, 110, kLid);
-    run("lid on one side", mergeMeshes({&skin, &lid}), false);
+    both("lid on one side", mergeMeshes({&skin, &lid}), false);
 }
 
 TEST(screen_sculpt_mirrored_stroke_beside_two_lids_leaves_both_sides_alike) {
     // The pen goes along the lids' edge: part of the skin in the brush is covered, on both sides alike.
     const Mesh skin = sheet(-190, -120, 190, 120, 0.0f), left = sheet(-150, -100, -86, 100, kLid), right = sheet(86, -100, 150, 100, kLid);
-    run("a lid on each", mergeMeshes({&skin, &left, &right}), true);
+    both("a lid on each", mergeMeshes({&skin, &left, &right}), true);
 }

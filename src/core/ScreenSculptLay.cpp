@@ -552,39 +552,40 @@ const std::vector<uint32_t>& ScreenSculpt::Ground::near(const glm::vec3& at, flo
     return out;
 }
 
-void ScreenSculpt::askAtReach(const Weight& of, size_t points) {
+void ScreenSculpt::askAtReach(const Weight& of, const Weight& ofImage, size_t points) {
     if (!ground_) return;
-    ground_->asked = std::make_shared<Asked>();
-    ground_->asked->of = of;
-    ground_->asked->by = std::vector<std::atomic<uint8_t>>(points);
-    if (ground_->weights.empty()) ground_->weights.assign(ground_->who.size(), 1.0f);
+    Ground& g = *ground_;
+    g.asked = std::make_shared<Asked>();
+    if (g.weights.empty()) g.weights.assign(g.who.size(), 1.0f);
+    if (g.twice && g.others.empty()) g.others = g.weights; // (a list of its own from here on: what the pen's eye doesn't see is not hidden from the image's)
+    if (of) g.asked->of = of, g.asked->by = std::vector<std::atomic<uint8_t>>(points);
+    if (g.twice && ofImage) g.asked->ofImage = ofImage, g.asked->byImage = std::vector<std::atomic<uint8_t>>(points);
 }
 
 void ScreenSculpt::Ground::ask(std::span<const uint32_t> in, const glm::vec3& at, float radius) {
     if (!asked) return;
-    const auto within = [&](size_t i) {
-        const glm::vec3 o = pos[i] - at;
-        if (glm::dot(o, o) < radius * radius) return true;
-        if (!twice) return false;
-        const glm::vec3 there = copy.point(pos[i]) - at;
-        return glm::dot(there, there) < radius * radius;
+    const auto near = [&](const glm::vec3& p) {
+        const glm::vec3 o = p - at;
+        return glm::dot(o, o) < radius * radius;
     };
-    std::atomic<bool> some{false};
+    const auto side = [&](size_t i, const Weight& of, std::vector<std::atomic<uint8_t>>& by, float& weight) {
+        if (by.empty() || weight < 0.0f) return;
+        std::atomic<uint8_t>& kept = by[who[i]];
+        uint8_t answer = kept.load(std::memory_order_relaxed);
+        if (answer == 0) {
+            if (!of) return;
+            answer = of(who[i]) < 0.0f ? 2 : 1;
+            kept.store(answer, std::memory_order_relaxed);
+        }
+        if (answer == 2) weight = PictureWeights::kNotThere;
+    };
     poolFor(in.size(), [&](size_t b, size_t e) {
         for (size_t n = b; n < e; ++n) {
             const size_t i = in[n];
-            if (!(within(i) || (twice && !twin.empty() && twin[i] != i && within(twin[i])))) continue;
-            std::atomic<uint8_t>& kept = asked->by[who[i]];
-            uint8_t answer = kept.load(std::memory_order_relaxed);
-            if (answer == 0) {
-                if (!asked->of || weights[i] < 0.0f) continue;
-                answer = asked->of(who[i]) < 0.0f ? 2 : 1;
-                kept.store(answer, std::memory_order_relaxed);
-            }
-            if (answer == 2) weights[i] = PictureWeights::kNotThere, some.store(true, std::memory_order_relaxed);
+            if (near(pos[i])) side(i, asked->of, asked->by, weights[i]);
+            if (twice && near(copy.point(pos[i]))) side(i, asked->ofImage, asked->byImage, others[i]);
         }
     }, 1 << 8);
-    if (some) masked = true;
 }
 
 glm::vec3 ScreenSculpt::meanPlace(Ground& g, const OnMesh& d, bool keep) {

@@ -98,7 +98,7 @@ void ScreenSculpt::beginOn(const ScreenSculpt& b) {
     }
     if (ground_) ground_->first.clear(), ground_->notes.clear(), ground_->strokes.push_back(ground_->past.size()), ground_->twice = false, ground_->listRadius = 0.0f; // (mirror() again, if this one has an image)
     // (The stroke before may be moving the mesh meanwhile: nothing is asked of it, and this stroke is done again at the lay.)
-    if (ground_ && ground_->asked) ground_->asked->of = {}, doubt();
+    if (ground_ && ground_->asked) ground_->asked->of = {}, ground_->asked->ofImage = {}, doubt();
     if (b.roams_) { // (the grid is laid anew, for this stroke's brush: the first picture and all the dabs since say where everything is)
         z0_ = z_ = b.z0_, moved_.assign(z0_.size(), 0.0f);
         earlier_ = b.strokes(), aside_ = b.aside_, takes_ = b.takes_;

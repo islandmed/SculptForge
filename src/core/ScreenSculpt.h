@@ -130,10 +130,11 @@ public:
         // What holds a point back that is dear to ask (a covered face of another shell, ScreenSculptCover.h): below 0, it isn't there. Asked when a dab first comes
         // near the point, once. The mesh must stand still: a stroke begun on this picture doesn't ask any more, keeps the answers and is doubted().
         Weight atReach;
+        Weight imageAtReach; // ... the same for the mirror image, asked where that comes near: as imageWeight is to weight, by its own eye. Needs an image.
     };
     void ground(const Mesh& mesh, const Press& press, Taken* taken = nullptr) {
         ground(mesh, press.each, press.brush ? &*press.brush : nullptr, press.weight, press.edges, press.shown, taken, press.twins.get(), press.imageWeight);
-        if (press.atReach) askAtReach(press.atReach, mesh.vertexCount());
+        if (press.atReach || press.imageAtReach) askAtReach(press.atReach, press.imageAtReach, mesh.vertexCount());
     }
     void ground(const Mesh& mesh, size_t each, const Dab* brush = nullptr, const Weight& weight = {}, bool edges = false,
                 const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown = {}, Taken* taken = nullptr, // `taken`: used up
@@ -341,10 +342,10 @@ private:
     bool settle(float& x, float& y, float r, const std::vector<float>* on = nullptr) const; // to the nearest place within r pixels that shows the surface (`on`: in that picture). False: none
     // Points of the mesh that go along with the dabs.
     struct Asked { // Press::atReach and its answers, the stroke's, by the point's number
-        Weight of;                             // empty: not asked any more
-        std::vector<std::atomic<uint8_t>> by; // 0: not yet, 1: there, 2: not
+        Weight of, ofImage;                             // empty: not asked, or not any more
+        std::vector<std::atomic<uint8_t>> by, byImage; // 0: not yet, 1: there, 2: not
     };
-    void askAtReach(const Weight& of, size_t points);
+    void askAtReach(const Weight& of, const Weight& ofImage, size_t points);
     struct Ground {
         std::vector<glm::vec3> pos, nrm, first, leans; // first: before the stroke (empty: nobody asked yet); leans: how fast the weights grow there
         std::vector<uint32_t> who;                     // their numbers
@@ -364,7 +365,8 @@ private:
         // Those within `radius` of a place, in their order, and some around them: the same list for the dabs that follow (points outside it stand still
         // meanwhile). With an image those near the place's image too, and never a point without its twin. Not `keep`: a dab only shown, which leaves the list alone.
         const std::vector<uint32_t>& near(const glm::vec3& at, float radius, bool keep);
-        // Those of `in` (indices here) within `radius` of the place, or their image there, are asked about if they haven't been, and are gone if they aren't there.
+        // Those of `in` (indices here) within `radius` of the place are asked about if they haven't been, and are gone if they aren't there; those whose image lies
+        // there the same for the image. (A point is moved by a side only where that side comes near it.)
         void ask(std::span<const uint32_t> in, const glm::vec3& at, float radius);
         std::shared_ptr<Asked> asked; // null: nothing to ask
         std::vector<uint32_t> list, once;
