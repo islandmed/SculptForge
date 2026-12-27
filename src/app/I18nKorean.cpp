@@ -9200,6 +9200,9 @@ constexpr Entry kKorean[] = {
     {"Navigation, updates, everything else", "탐색, 업데이트, 그 밖의 모든 것"},
     {"Compact", "작게"},
     {"Normal", "보통"},
+    // The phone's Settings page (PhoneMenu.cpp).
+    {"On this device", "이 기기에"},
+    {"Choose", "선택"},
 };
 
 } // namespace

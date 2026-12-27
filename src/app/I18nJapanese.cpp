@@ -10081,6 +10081,9 @@ constexpr Entry kJapanese[] = {
     {"Navigation, updates, everything else", "ナビゲーション、更新、そのほか"},
     {"Compact", "コンパクト"},
     {"Normal", "標準"},
+    // The phone's Settings page (PhoneMenu.cpp).
+    {"On this device", "この端末内"},
+    {"Choose", "選択"},
 };
 
 } // namespace

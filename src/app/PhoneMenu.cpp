@@ -8,6 +8,7 @@
 #include "app/App.h"
 #include "app/I18n.h"
 #include "app/Demo.h"
+#include "app/ItemNotes.h"
 #include "app/Palettes.h"
 #include "app/Shell.h"
 #include "app/Theme.h"
@@ -33,6 +34,7 @@ namespace {
 struct PageRoom {
     bool on = false;
     ImVec2 pos, size;
+    ImGuiID opener = 0; // the control whose list covers the page
 } gPageRoom;
 
 void placeSubList(ImGuiWindowFlags flags) {
@@ -40,6 +42,7 @@ void placeSubList(ImGuiWindowFlags flags) {
     ImGui::SetNextWindowPos(gPageRoom.pos, ImGuiCond_Always);
     ImGui::SetNextWindowSize(gPageRoom.size, ImGuiCond_Always);
     ImGui::SetNextWindowSizeConstraints(gPageRoom.size, gPageRoom.size);
+    if (!gPageRoom.opener) gPageRoom.opener = GImGui->LastItemData.ID;
 }
 
 // A row or a button fires on release, and only when the finger stayed put: a swipe that starts on it scrolls, never fires.
@@ -177,7 +180,7 @@ bool App::phoneMenuUp() {
 }
 
 void App::drawPhoneStrip(const ShellGeometry& shell) {
-    const float s = uiScale_;
+    const float s = fingerScale(); // (Compact makes text smaller, never a row under a finger)
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 o(shell.title.x, shell.title.y);
     const float w = shell.title.w, h = shell.title.h, pad = 8.0f * s;
@@ -246,7 +249,7 @@ void App::drawPhoneMenu() {
         phoneMenuAsk_ = false;
     }
     if (phoneMenuPages_.empty()) return;
-    const float s = uiScale_, pad = 12.0f * s;
+    const float s = fingerScale(), pad = 12.0f * s;
     const ImGuiIO& io = ImGui::GetIO();
     const SafeInsets in = safeInsets(), g = gestureInsets();
     const float left = std::max(in.l, g.l), right = io.DisplaySize.x - std::max(in.r, g.r);
@@ -272,6 +275,7 @@ void App::drawPhoneMenu() {
         phonePointerAway_ = true;
     }
     if (phonePointerAway_ && !io.MouseDown[0] && !io.MouseReleased[0]) { // (ImGui opens a sub-list on hover)
+        ImGui::GetIO().MousePos = ImVec2(-FLT_MAX, -FLT_MAX); // (before this frame draws the new page)
         ImGui::GetIO().AddMousePosEvent(-FLT_MAX, -FLT_MAX);
         phonePointerAway_ = false;
     }
@@ -283,15 +287,19 @@ void App::drawPhoneMenu() {
     ImRect doneRect, backRect;                        // where "Back to sculpting" and a sub-list's "< page" were drawn
 
     g_SfPopupBegin = placeSubList;
-    gPageRoom = {true, ImVec2(sheet->Pos.x, sheet->Pos.y + headerH), ImVec2(sheet->Size.x, sheet->Size.y - headerH - footerH)};
+    gPageRoom = {true, ImVec2(sheet->Pos.x, sheet->Pos.y + headerH), ImVec2(sheet->Size.x, sheet->Size.y - headerH - footerH),
+                 phoneSubList_ ? gPageRoom.opener : 0};
+    ui::itemNotes().keepLabels = true; // (a sub-list is named after the control that opened it)
 
     // ---- the page -----------------------------------------------------------------------------------------------------------
     ImGuiWindow* win = ImGui::GetCurrentWindow();
     const float contentMax = win->ContentRegionRect.Max.x, workMax = win->WorkRect.Max.x;
     win->ContentRegionRect.Max.x = win->WorkRect.Max.x = sheet->Pos.x + pad + inner; // (right-aligned things too)
-    ImGui::SetCursorPos(ImVec2(pad, headerH));
-    ImGui::BeginGroup();
+    ImGui::SetCursorPos(ImVec2(0.0f, headerH));
+    ImGui::Indent(pad); // (not a group: SameLine(x) in the palettes counts from a group's start)
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, 8.0f * s)); // (sub-lists keep off the edges too)
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, // sliders, buttons, fields: 48 dp
+                                                           std::max(0.0f, (48.0f * s - ImGui::GetFontSize()) * 0.5f)));
     const float scroll = ImGui::GetScrollY();
     if (page == "menu" || page == "more" || page == "file" || page == "settings") {
         const Row* rows = page == "menu" ? kMenuRows : page == "file" ? kFileRows : page == "settings" ? kSettingsRows : kMoreRows;
@@ -354,8 +362,10 @@ void App::drawPhoneMenu() {
             } else if (page == "textsize") {
                 drawMenuSizeControls();
             } else if (page == "look") {
-                draw2027Options();
+                draw2027Options(false); // (Light first; the way out of this layout last)
                 drawLookSection();
+                if (uiPrefs_.preview2027 && !uiPrefs_.look2027NoEarlier)
+                    ui::ActionButton(*this, "config.back_to_layout", ImVec2(-FLT_MIN, 0.0f), ui::Look::IconLabel);
             } else if (page == "language") {
                 for (int i = 0; i < kLanguageCount; ++i) {
                     const Language lang = Language(i);
@@ -386,8 +396,8 @@ void App::drawPhoneMenu() {
         }
         ImGui::PopItemWidth();
     }
-    ImGui::PopStyleVar();
-    ImGui::EndGroup();
+    ImGui::PopStyleVar(2);
+    ImGui::Unindent(pad);
     win->ContentRegionRect.Max.x = contentMax;
     win->WorkRect.Max.x = workMax;
     ImGui::Dummy(ImVec2(inner, footerH));
@@ -424,16 +434,36 @@ void App::drawPhoneMenu() {
         }
         const float doneW = sideways ? labelledWidth(ICON_LC_BRUSH, tr("Back to sculpting"), bold, s) : 0.0f;
         const Row* r = findRow(page);
-        const char* title = phoneSubList_ ? "" : page == "menu" ? tr("Menu") : page == "file" ? tr("File") : r ? tr(r->title) : "";
-        const float searchW = std::max(96.0f * s, labelledWidth(ICON_LC_SEARCH, tr("Search"), bold, s));
-        const float titleRoom = std::max(1.0f, a.x + inner - searchW - 8.0f * s - (sideways ? doneW + 8.0f * s : 0.0f) - tx);
+        std::string listName; // the control's own words, else "Choose"
+        if (phoneSubList_) {
+            const auto it = ui::itemNotes().idLabel.find(gPageRoom.opener);
+            if (it != ui::itemNotes().idLabel.end()) listName = it->second.substr(0, it->second.find("##"));
+            if (listName.empty()) listName = tr("Choose");
+        }
+        const char* title = phoneSubList_ ? listName.c_str() : page == "menu" ? tr("Menu") : page == "file" ? tr("File") : r ? tr(r->title) : "";
+        float searchW = std::max(96.0f * s, labelledWidth(ICON_LC_SEARCH, tr("Search"), bold, s));
+        const auto roomFor = [&](float search) { return std::max(1.0f, a.x + inner - search - 8.0f * s - (sideways ? doneW + 8.0f * s : 0.0f) - tx); };
+        float size = bold->FontSize * 1.25f, longest = 0.0f; // the widest word, at that size
+        for (const char* w = title; *w;) {
+            const char* e = w;
+            while (*e && *e != ' ') ++e;
+            longest = std::max(longest, bold->CalcTextSizeA(size, FLT_MAX, 0.0f, w, e).x);
+            w = *e ? e + 1 : e;
+        }
+        // A title never breaks inside a word: Search keeps the magnifier alone first, then the letters get smaller.
+        const char* searchWord = tr("Search");
+        if (longest > roomFor(searchW) || bold->CalcTextSizeA(size, FLT_MAX, roomFor(searchW), title).y > size * 2.5f) {
+            searchW = 56.0f * s;
+            searchWord = "";
+        }
+        const float titleRoom = roomFor(searchW);
+        if (longest > titleRoom) size *= titleRoom / longest;
         ImFont* big = ImGui::GetFont();
-        const float size = bold->FontSize * 1.25f;
         const ImVec2 ts = bold->CalcTextSizeA(size, FLT_MAX, titleRoom, title);
         dl->AddText(bold ? bold : big, size, ImVec2(tx, a.y + std::floor((headerH - ts.y) * 0.5f)), theme::u32(theme::textBright), title, nullptr, titleRoom);
         ImGui::LogText("%s", title);
         ImGui::SetCursorScreenPos(ImVec2(a.x + inner - searchW, by));
-        if (labelled("##pm.search", ICON_LC_SEARCH, tr("Search"), ImVec2(searchW, bh), theme::u32(theme::button), theme::u32(theme::text), s, bold)) {
+        if (labelled("##pm.search", ICON_LC_SEARCH, searchWord, ImVec2(searchW, bh), theme::u32(theme::button), theme::u32(theme::text), s, bold)) {
             phoneMenuPages_.clear();
             ImGui::CloseCurrentPopup();
             if (const Action* act = actions_.find("ui.command_palette"); act && act->run) act->run();
@@ -475,6 +505,7 @@ void App::drawPhoneMenu() {
         }
     }
     gPageRoom.on = false;
+    ui::itemNotes().keepLabels = false;
     const bool subList = GImGui->OpenPopupStack.Size > phoneMenuLevel_ + 1;
     if (subList != phoneSubList_) phonePointerAway_ = true;
     phoneSubList_ = subList;
@@ -484,7 +515,7 @@ void App::drawPhoneMenu() {
 
 // One row of the Menu or of More; returns its height. The text wraps and the row grows with it: nothing is cut.
 float App::drawPhoneRow(const char* key, const char* icon, const char* title, const char* line, float width) {
-    const float s = uiScale_;
+    const float s = fingerScale(); // (Compact makes text smaller, never a row under a finger)
     ImFont* bold = fontBold_ ? fontBold_ : ImGui::GetFont();
     ImFont* small = fontSmall_ ? fontSmall_ : ImGui::GetFont();
     const bool symmetry = std::string_view(key) == "symmetry", leftHanded = std::string_view(key) == "lefthanded";
@@ -521,19 +552,8 @@ float App::drawPhoneRow(const char* key, const char* icon, const char* title, co
     if (!tapped) return h;
     if (leftHanded) {
         layout_.leftHanded = !layout_.leftHanded;
-    } else if (symmetry) { // off remembers which axes were on, and on brings exactly those back
-        if (on) phoneSymmetry_ = 0;
-        for (int i = 0; i < 4; ++i) {
-            const Action* x = actions_.find(kSymmetryActions[i]);
-            if (!x || !x->run) continue;
-            const bool was = x->checked && x->checked();
-            if (on && was) {
-                phoneSymmetry_ |= 1 << i;
-                x->run();
-            } else if (!on && !was && ((phoneSymmetry_ ? phoneSymmetry_ : 1) & (1 << i))) {
-                x->run();
-            }
-        }
+    } else if (symmetry) {
+        setPhoneSymmetry(!on);
     } else if (const char* id = rowAction(key)) {
         phoneMenuPages_.clear();
         ImGui::CloseCurrentPopup();
@@ -581,6 +601,62 @@ std::string App::deviceWords(std::string text) const {
         for (size_t at = text.find(word); at != std::string::npos; at = text.find(word, at))
             text.replace(at + 5, 8, "device");
     return text;
+}
+
+// Off remembers which axes were on, and on brings exactly those back (X when none was ever on).
+void App::setPhoneSymmetry(bool on) {
+    if (!on) phoneSymmetry_ = 0;
+    for (int i = 0; i < 4; ++i) {
+        const Action* x = actions_.find(kSymmetryActions[i]);
+        if (!x || !x->run) continue;
+        const bool was = x->checked && x->checked();
+        if (!on && was) {
+            phoneSymmetry_ |= 1 << i;
+            x->run();
+        } else if (on && !was && ((phoneSymmetry_ ? phoneSymmetry_ : 1) & (1 << i))) {
+            x->run();
+        }
+    }
+}
+
+float App::fingerScale() { return std::max(uiScale_, uiScale_ * 100.0f / float(std::max(1, menuSizePct()))); }
+
+// Search on a phone with nothing typed: what was used last, then what a sculptor needs every day (never the A to Z list).
+std::vector<std::string> App::phoneSearchStart() {
+    if (!actions_.find("phone.left_handed")) {
+        Action a;
+        a.id = "phone.left_handed";
+        a.label = "Left-handed";
+        a.palette = "Preferences";
+        a.icon = ICON_LC_ARROW_LEFT_RIGHT;
+        a.description = "Buttons move to the left side";
+        a.run = [this] { layout_.leftHanded = !layout_.leftHanded; };
+        actions_.add(std::move(a));
+    }
+    if (!actions_.find("phone.symmetry")) { // the Menu's own switch, under its name (the desktop's entries are one per axis)
+        Action a;
+        a.id = "phone.symmetry";
+        a.label = "Symmetry";
+        a.palette = "Transform";
+        a.icon = ICON_LC_FLIP_HORIZONTAL;
+        a.description = "Left and right move together";
+        a.checked = [this] {
+            for (const char* id : kSymmetryActions)
+                if (const Action* x = actions_.find(id); x && x->checked && x->checked()) return true;
+            return false;
+        };
+        a.run = [this] {
+            const Action* me = actions_.find("phone.symmetry");
+            setPhoneSymmetry(!(me && me->checked()));
+        };
+        actions_.add(std::move(a));
+    }
+    std::vector<std::string> ids(actions_.recent().begin(), actions_.recent().end());
+    if (ids.size() > 4) ids.resize(4);
+    for (const char* id : {"file.open", "file.save_as", "phone.symmetry", "geometry.subdivide", "geometry.qremesh", "geometry.mirror_weld",
+                           "view.timeline", "phone.left_handed", "file.import", "file.export_glb", "file.new_sphere", "view.frame"})
+        if (std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
+    return ids;
 }
 
 } // namespace sf

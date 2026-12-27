@@ -2991,6 +2991,9 @@ private:
     void drawPhoneMenu();
     std::string phoneSettingValue(const char* row);
     std::string deviceWords(std::string text) const;
+    float fingerScale(); // uiScale_, never under its value at 100 %: a phone's rows stay a finger tall
+    std::vector<std::string> phoneSearchStart();
+    void setPhoneSymmetry(bool on);
     bool phoneSubList_ = false; // a sub-list (combo, sub-menu) covers the sheet's page
     bool phonePointerAway_ = false; // a page changed: the pointer leaves the screen once the finger is up
     float drawPhoneRow(const char* key, const char* icon, const char* title, const char* line, float width);
@@ -3533,7 +3536,7 @@ public:
     // Preferences > Interface > Look: applies uiPrefs_.look (colours, style, fonts, the viewport background).
     void applyLook();
     void drawLookSection(); // Preferences > Interface > Look (Config.cpp)
-    void draw2027Options();        // under the Classic / 2027 choice: the way back and what 2027 can show (Ui2027.cpp)
+    void draw2027Options(bool wayBack = true); // under the Classic / 2027 choice: the way back and what 2027 can show (Ui2027.cpp)
     void drawCustomColours(); // its Custom colours: three pickers and the WCAG AA check (Config.cpp)
     void drawLookPicker();  // the first-run welcome's three look cards (PanelSupport.cpp)
     ImFont* smallFont() const { return fontSmall_; } // 12 px captions (shelf labels, tiles)

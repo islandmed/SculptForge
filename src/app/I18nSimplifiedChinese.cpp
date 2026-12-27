@@ -8863,6 +8863,9 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Navigation, updates, everything else", "导航、更新及其他"},
     {"Compact", "紧凑"},
     {"Normal", "标准"},
+    // The phone's Settings page (PhoneMenu.cpp).
+    {"On this device", "在本设备上"},
+    {"Choose", "选择"},
 };
 
 } // namespace

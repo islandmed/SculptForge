@@ -602,8 +602,8 @@ void App::setCalm2027(bool on) {
     updateCameraAspect();
 }
 
-void App::draw2027Options() {
-    if (uiPrefs_.preview2027 && !uiPrefs_.look2027NoEarlier) { // the labeled way back: the layout from before, exactly
+void App::draw2027Options(bool wayBack) {
+    if (wayBack && uiPrefs_.preview2027 && !uiPrefs_.look2027NoEarlier) { // the labeled way back: the layout from before, exactly
         ui::ActionButton(*this, "config.back_to_layout", ImVec2(-FLT_MIN, 0.0f), ui::Look::IconLabel);
     }
     if (!uiPrefs_.preview2027) return;

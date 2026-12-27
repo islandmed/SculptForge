@@ -1456,7 +1456,7 @@ void materialFavouriteItem(App& app, int index) {
 void drawMaterialGrid(App& app, GridMode mode) {
     State& s = st();
     const bool popup = mode == GridMode::Popup;
-    const float tile = pickerTilePx(app.uiScale_);
+    const float tile = pickerTilePx(app.uiScale_) * (app.phone2027() ? 1.35f : 1.0f); // (a phone: names whole, on two lines)
     int columns = columnsFor(tile, mode);
     int column = 0;
     int hovered = -3; // -2 the Scene tile (This Part mode), -1 Studio, else a Lit Sphere; -3 none
@@ -1560,7 +1560,7 @@ void drawMaterialGrid(App& app, GridMode mode) {
         tileGrid(column, columns);
         const char* name = i < 0 ? "Studio" : litsphereName(i);
         const ImTextureID tex = app.thumbs_.material(i);
-        if (AssetTile((std::string(name) + "##mat").c_str(), tex, ICON_LC_SUN, name, tile, active == i)) {
+        if (AssetTile((std::string(name) + "##mat").c_str(), tex, ICON_LC_SUN, name, tile, active == i, nullptr, false, app.phone2027() ? 2 : 1)) {
             if (s.materialForPart) useForPart(i);
             else useForScene(i);
             if (popup) closePicker();

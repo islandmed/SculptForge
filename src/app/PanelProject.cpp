@@ -1379,7 +1379,10 @@ void App::drawSaveNameSheet() {
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
     const float paste = ui::PasteButtonWidth("Paste##savename.paste");
     ImGui::SetNextItemWidth(-(paste > 0.0f ? paste + ImGui::GetStyle().ItemSpacing.x : 0.0f));
+    if (phone2027()) // the name box: a finger tall
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, std::max(0.0f, (rowH - ImGui::GetFontSize()) * 0.5f)));
     const bool enter = ImGui::InputText("##savename.name", saveNameBuf_, sizeof saveNameBuf_, ImGuiInputTextFlags_EnterReturnsTrue);
+    if (phone2027()) ImGui::PopStyleVar();
     if (paste > 0.0f) {
         ImGui::SameLine();
         ui::PasteButton("Paste##savename.paste", saveNameBuf_, sizeof saveNameBuf_);
@@ -1394,7 +1397,7 @@ void App::drawSaveNameSheet() {
     ImGui::PushTextWrapPos(0.0f);
     char where[512];
     std::snprintf(where, sizeof where, tr("Folder: %s"), (saveName_->where + (file.empty() ? "" : " / " + file)).c_str());
-    ImGui::TextDisabled("%s", where);
+    ImGui::TextDisabled("%s", phone2027() ? tr("On this device") : where); // (a phone: no raw folder path)
     if (taken) {
         ImGui::TextColored(theme::danger, "%s", tr("A file with this name is already there: Replace writes over it."));
     }

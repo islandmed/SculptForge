@@ -1114,36 +1114,41 @@ void App::drawInputStyleRow(float width) {
 }
 
 void App::drawInputSection() {
-    ImGui::TextDisabled("%s", tr("Style"));
-    ImGui::SameLine();
-    drawInputStyleRow();
-    if (blenderStyle()) {
-        bool emulate = uiPrefs_.emulateNumpad;
-        if (ImGui::Checkbox(tr("Emulate Numpad"), &emulate)) setEmulateNumpad(emulate);
-        ui::HelpAction(*this, "input.emulate_numpad");
-    }
-    if (classicStyle()) {
-        float tap = float(uiPrefs_.frameDoubleTapMs);
-        ImGui::SetNextItemWidth(160.0f * uiScale_);
-        if (ui::SliderInside("##input.frame_tap", &tap, 0.0f, 1000.0f, tr("Frame double-tap %.0f ms")))
-            uiPrefs_.frameDoubleTapMs = int(tap);
-        ui::HelpText("Frame double-tap", nullptr,
-                     "With several Parts, F frames the active Part and F twice within this time frames the whole "
-                     "scene. 0: F always frames the whole scene.", "");
-    }
-    bool rightClickMenu = uiPrefs_.rightClickQuickMenu;
-    if (ui::Checkbox("Right click opens the Quick Menu##input.right_click_menu", &rightClickMenu))
-        uiPrefs_.rightClickQuickMenu = rightClickMenu;
-    ui::HelpAction(*this, "input.right_click_menu");
-    bool spaceCamera = uiPrefs_.spaceCamera;
-    if (ui::Checkbox("Hold Space and drag to move the camera##input.space_camera", &spaceCamera))
-        uiPrefs_.spaceCamera = spaceCamera;
-    ui::HelpAction(*this, "input.space_camera");
-    if (blenderStyle()) {
-        bool emulate = uiPrefs_.emulate3Button;
-        if (ui::Checkbox("Emulate 3 Button Mouse##input.emulate_3_button", &emulate)) uiPrefs_.emulate3Button = emulate;
-        ui::HelpAction(*this, "input.emulate_3_button");
-    }
+    // Keyboard and mouse. A phone has its finger gestures first and these at the end.
+    const bool phone = phone2027();
+    const auto keyboardAndMouse = [&] {
+        ImGui::TextDisabled("%s", tr("Style"));
+        ImGui::SameLine();
+        drawInputStyleRow();
+        if (blenderStyle()) {
+            bool emulate = uiPrefs_.emulateNumpad;
+            if (ImGui::Checkbox(tr("Emulate Numpad"), &emulate)) setEmulateNumpad(emulate);
+            ui::HelpAction(*this, "input.emulate_numpad");
+        }
+        if (classicStyle()) {
+            float tap = float(uiPrefs_.frameDoubleTapMs);
+            ImGui::SetNextItemWidth(160.0f * uiScale_);
+            if (ui::SliderInside("##input.frame_tap", &tap, 0.0f, 1000.0f, tr("Frame double-tap %.0f ms")))
+                uiPrefs_.frameDoubleTapMs = int(tap);
+            ui::HelpText("Frame double-tap", nullptr,
+                         "With several Parts, F frames the active Part and F twice within this time frames the whole "
+                         "scene. 0: F always frames the whole scene.", "");
+        }
+        bool rightClickMenu = uiPrefs_.rightClickQuickMenu;
+        if (ui::Checkbox("Right click opens the Quick Menu##input.right_click_menu", &rightClickMenu))
+            uiPrefs_.rightClickQuickMenu = rightClickMenu;
+        ui::HelpAction(*this, "input.right_click_menu");
+        bool spaceCamera = uiPrefs_.spaceCamera;
+        if (ui::Checkbox("Hold Space and drag to move the camera##input.space_camera", &spaceCamera))
+            uiPrefs_.spaceCamera = spaceCamera;
+        ui::HelpAction(*this, "input.space_camera");
+        if (blenderStyle()) {
+            bool emulate = uiPrefs_.emulate3Button;
+            if (ui::Checkbox("Emulate 3 Button Mouse##input.emulate_3_button", &emulate)) uiPrefs_.emulate3Button = emulate;
+            ui::HelpAction(*this, "input.emulate_3_button");
+        }
+    };
+    if (!phone) keyboardAndMouse();
     drawPressureStatus("input"); // the pen's pressure, with the troubleshooting link (Tablet.cpp)
     if (mayaStyle()) {
         int zoom = uiPrefs_.mayaZoomHorizontal ? 0 : 1;
@@ -1294,6 +1299,7 @@ void App::drawInputSection() {
     drawRadialMenusSection(); // RadialMenu.cpp
     drawSpaceMouseSection();  // SpaceMouse.cpp
     drawControllerSection();  // Controller.cpp
+    if (phone) keyboardAndMouse();
 }
 
 // Preferences > Cursor (#88): the system cursor over the view and the brush ring.

@@ -49,6 +49,18 @@ touch_tap "##pm.textsize"
 wait 0.5
 expect_value pm_depth == 3
 shot 03b_textsize
+# Compact: smaller text, the rows still a finger tall.
+touch_tap "Compact##menu_size.compact"
+wait 0.8
+expect_value "item_h:Normal##menu_size.normal" >= 144
+touch_tap "##pm.back"
+wait 0.5
+expect_value "item_h:##pm.textsize" >= 144
+shot 03g_compact
+touch_tap "##pm.textsize"
+wait 0.5
+touch_tap "Normal##menu_size.normal"
+wait 0.8
 touch_tap "##pm.back"
 wait 0.4
 touch_tap "##pm.input"
@@ -92,34 +104,6 @@ android_back
 wait 0.4
 expect_value pm_depth == 0
 
-# A combo on a page: its list is a page under the header, "<" comes back to the page it came from.
-touch_tap "##phone2027.more_btn"
-wait 0.4
-touch_tap "##pm.parts"
-wait 0.5
-touch_tap "##mirror_about"
-wait 0.5
-shot 11_sublist
-touch_tap "##pm.back"
-wait 0.5
-shot 11b_after_back
-expect_value pm_depth == 2
-# ... and from a sub-list "Back to sculpting" is still one tap.
-touch_tap "##mirror_about"
-wait 0.5
-touch_tap "##pm.done"
-wait 0.5
-expect_value pm_depth == 0
-touch_tap "##phone2027.more_btn"
-wait 0.4
-touch_tap "##pm.parts"
-wait 0.5
-android_back
-wait 0.4
-android_back
-wait 0.4
-expect_value pm_depth == 0
-
 # Search: tall rows, no key hints, a labelled Close.
 touch_tap "##phone2027.more_btn"
 wait 0.4
@@ -128,6 +112,9 @@ wait 0.6
 expect_value command_palette_open == 1
 expect_value "item_h:Close##pal.close" >= 144
 expect_not "Shift+Enter"
+expect_text "Left-handed"
+expect_text "Symmetry"
+expect_not "+ to -"
 shot 12_search
 touch_tap "Close##pal.close"
 wait 0.5
@@ -178,7 +165,9 @@ android_back
 wait 0.4
 expect_value pm_depth == 1
 touch_tap "##pm.filemore"
-wait 0.4
+wait 1.0
+# Nothing opens by itself under the lifted finger.
+expect_value pm_sublist == 0
 expect_not "file.quit"
 shot 06d_file_more
 touch_tap "##pm.done"
@@ -225,3 +214,46 @@ shot 10_german_settings
 touch_tap "##pm.done"
 wait 0.4
 ui_language en
+
+# Pictures of the long title, Parts and Material.
+ui_language de
+wait 0.8
+android_back
+wait 0.3
+android_back
+wait 0.3
+android_back
+wait 0.3
+touch_tap "##phone2027.more_btn"
+wait 0.5
+touch_tap "##pm.settings"
+wait 0.5
+touch_tap "##pm.allsettings"
+wait 0.5
+shot 13_german_all
+android_back
+wait 0.3
+android_back
+wait 0.3
+ui_language en
+wait 0.8
+touch_tap "##pm.parts"
+wait 0.6
+shot 14_parts
+android_back
+wait 0.3
+touch_tap "##pm.material"
+wait 0.6
+shot 15_material
+android_back
+wait 0.3
+touch_tap "##pm.settings"
+wait 0.4
+touch_tap "##pm.input"
+wait 0.6
+shot 16_fingers
+android_back
+wait 0.3
+touch_tap "##pm.look"
+wait 0.6
+shot 17_look

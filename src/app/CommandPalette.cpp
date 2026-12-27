@@ -166,7 +166,12 @@ void CommandPalette::search(App& app) {
     fromHistory_ = false;
     const auto& all = reg.all();
     if (words(query_).empty()) {
+        const std::vector<std::string> start = app.phone2027() ? app.phoneSearchStart() : std::vector<std::string>(); // (may add one)
         const std::set<std::string> covered = coveredCommands(reg);
+        for (const auto& id : start)
+            for (size_t i = 0; i < all.size(); ++i)
+                if (all[i].id == id && listed(all[i], covered)) results_.push_back(i);
+        if (!results_.empty()) return;
         for (const auto& id : reg.recent()) {
             for (size_t i = 0; i < all.size(); ++i)
                 if (all[i].id == id && listed(all[i], covered)) results_.push_back(i);
@@ -282,7 +287,7 @@ void CommandPalette::draw(App& app, const CanvasRect& area) {
         }
 
         ImGui::Dummy(ImVec2(0, 2.0f * s));
-        if (words(query_).empty() && n > 0 && !app.actions_.recent().empty())
+        if (!phone && words(query_).empty() && n > 0 && !app.actions_.recent().empty())
             ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(ui::color::textDim), "%s", tr("Recently used"));
         const float rowH = phone ? std::max(56.0f * s, ImGui::GetTextLineHeight() * 2.0f + 14.0f * s) : ImGui::GetTextLineHeight() + 10.0f * s;
         if (n == 0) {

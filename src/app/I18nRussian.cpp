@@ -10045,6 +10045,9 @@ constexpr Entry kRussian[] = {
     {"Navigation, updates, everything else", "Навигация, обновления и всё остальное"},
     {"Compact", "Компактный"},
     {"Normal", "Обычный"},
+    // The phone's Settings page (PhoneMenu.cpp).
+    {"On this device", "На этом устройстве"},
+    {"Choose", "Выбор"},
 };
 
 } // namespace

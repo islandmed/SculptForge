@@ -10170,6 +10170,9 @@ constexpr Entry kGerman[] = {
     {"Navigation, updates, everything else", "Navigation, Updates, alles andere"},
     {"Compact", "Kompakt"},
     {"Normal", "Normal"},
+    // The phone's Settings page (PhoneMenu.cpp).
+    {"On this device", "Auf diesem Gerät"},
+    {"Choose", "Auswählen"},
 };
 
 } // namespace

@@ -22,3 +22,19 @@ wait 0.8
 expect_value pm_depth == 3
 shot speed
 expect_not "Getting to know this computer"
+# The choice comes first. Its list is a page under the header with a title and finger rows, not a box; "<" comes back.
+expect_value "item_h:##perf.level" >= 144
+touch_tap "##perf.level"
+wait 0.6
+expect_value pm_sublist == 1
+shot sublist
+touch_tap "##pm.back"
+wait 0.6
+expect_value pm_depth == 3
+shot sublist_back
+# ... and from a sub-list "Back to sculpting" is still one tap.
+touch_tap "##perf.level"
+wait 0.6
+touch_tap "##pm.done"
+wait 0.6
+expect_value pm_depth == 0

@@ -182,7 +182,37 @@ void App::drawHardwareTierSection() {
     HwProfileUi& hw = *hwProfile_;
     const HardwareProfile& p = hw.profile;
     const TierConfig& tc = hw.tier;
+    const bool phone = phone2027();
+    // Auto / each tier, and Turbo. A phone has these first, the why under them.
+    const auto choice = [&] {
+        {
+            std::vector<std::string> names;
+            names.push_back(std::string("Auto (") + hwTierDisplayName(p.detected.tier) + ")");
+            for (int i = 0; i < kHwTierCount; ++i)
+                names.push_back(hwTierDisplayName(HwTier(i)) + std::string(i > int(p.detected.tier) ? "  (more than detected)" : ""));
+            int index = 0;
+            HwTier set;
+            if (!p.overrides.level.empty() && hwTierFromName(p.overrides.level, set)) index = int(set) + 1;
+            ImGui::SetNextItemWidth(-1.0f);
+            if (ImGui::BeginCombo("##perf.level", names[size_t(index)].c_str())) {
+                for (int i = 0; i < int(names.size()); ++i)
+                    if (ImGui::Selectable(names[size_t(i)].c_str(), i == index) && i != index) {
+                        ProfileOverrides o = p.overrides;
+                        o.level = i == 0 ? std::string() : std::string(hwTierName(HwTier(i - 1)));
+                        saveProfileOverrides(o);
+                        status_ = i == 0 ? std::string("Tier: automatic (") + hwTierDisplayName(p.detected.tier) + ")"
+                                         : std::string("Tier: ") + hwTierDisplayName(HwTier(i - 1)) +
+                                               (i - 1 > int(p.detected.tier) ? " (the memory guard still steps down if it runs low)" : "");
+                    }
+                ImGui::EndCombo();
+            }
+        }
+        bool turbo = turbo_;
+        if (ImGui::Checkbox(tr("Turbo"), &turbo)) setTurbo(turbo);
+        ui::HelpAction(*this, "view.turbo");
+    };
     ImGui::TextUnformatted(tr("Tier"));
+    if (phone) choice();
     ui::HelpText("Tier", nullptr,
                  "What this computer can carry beyond the essentials: bigger Focus Detail caches, 16K textures and "
                  "the levels to come switch on by themselves where they fit, never where they don't. Every tier "
@@ -200,38 +230,15 @@ void App::drawHardwareTierSection() {
     if (simulatedHwTier(simulated)) dimWrapped(std::string("Forced by SF_HW_SIMULATE=") + std::getenv("SF_HW_SIMULATE"));
     else if (p.hwTier != p.detected.tier) dimWrapped(deviceWords(std::string("Set by hand; this computer was detected as ") + hwTierDisplayName(p.detected.tier)));
     if (!p.detected.limit.empty()) dimWrapped(deviceWords(p.detected.limit));
-    ImGui::TextUnformatted(tr("What this turns on:"));
-    for (const std::string& line : tierTurnsOn(tc.hwTier, tc.budgets)) {
-        bullet(line);
-        ImGui::LogText("%s", line.c_str());
-    }
-
-    // Auto / each tier.
-    {
-        std::vector<std::string> names;
-        names.push_back(std::string("Auto (") + hwTierDisplayName(p.detected.tier) + ")");
-        for (int i = 0; i < kHwTierCount; ++i)
-            names.push_back(hwTierDisplayName(HwTier(i)) + std::string(i > int(p.detected.tier) ? "  (more than detected)" : ""));
-        int index = 0;
-        HwTier set;
-        if (!p.overrides.level.empty() && hwTierFromName(p.overrides.level, set)) index = int(set) + 1;
-        ImGui::SetNextItemWidth(-1.0f);
-        if (ImGui::BeginCombo("##perf.level", names[size_t(index)].c_str())) {
-            for (int i = 0; i < int(names.size()); ++i)
-                if (ImGui::Selectable(names[size_t(i)].c_str(), i == index) && i != index) {
-                    ProfileOverrides o = p.overrides;
-                    o.level = i == 0 ? std::string() : std::string(hwTierName(HwTier(i - 1)));
-                    saveProfileOverrides(o);
-                    status_ = i == 0 ? std::string("Tier: automatic (") + hwTierDisplayName(p.detected.tier) + ")"
-                                     : std::string("Tier: ") + hwTierDisplayName(HwTier(i - 1)) +
-                                           (i - 1 > int(p.detected.tier) ? " (the memory guard still steps down if it runs low)" : "");
-                }
-            ImGui::EndCombo();
+    if (!phone) {
+        ImGui::TextUnformatted(tr("What this turns on:"));
+        for (const std::string& line : tierTurnsOn(tc.hwTier, tc.budgets)) {
+            bullet(line);
+            ImGui::LogText("%s", line.c_str());
         }
     }
-    bool turbo = turbo_;
-    if (ImGui::Checkbox(tr("Turbo"), &turbo)) setTurbo(turbo);
-    ui::HelpAction(*this, "view.turbo");
+
+    if (!phone) choice();
 
     // The graphics card.
     ImGui::Spacing();
