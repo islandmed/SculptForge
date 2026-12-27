@@ -32,8 +32,8 @@
     tracing, reads a secret other than UPDATE_SIGNING_KEY (in `environment: release`, by a job that can't write), or
     publishes without re-checking SHA256SUMS.txt.sig against the app's key (openssl pkeyutl -verify).
   - t0.yml (T0 on GitHub's runners, ~/Work/.sf/t0-ci.sh) runs on anything but pushes to main and t0/**, can write,
-    reads a secret, has an unpinned `uses:` or shell tracing, saves a cache in a step not limited to main (t0/ runs
-    only restore), or can end red (its job must be continue-on-error: the verdict is the summary, a red T0 emails nobody).
+    reads a secret, has an unpinned `uses:` or shell tracing, saves a cache in a step not limited to main, t0/release/**
+    or t0/feat/engine-one (other t0/ runs only restore), or can end red (its job must be continue-on-error: the verdict is the summary, a red T0 emails nobody).
   - another workflow that runs on branch pushes would also run for t0/** refs (branches-ignore them).
   - nightly.yml (the free-runner nightly jobs) runs on anything but its schedule (main only) and a dispatch, reads a
     secret, can write, has a job without timeout-minutes or over 60, saves a cache from a run not on main, or has shell
@@ -108,6 +108,11 @@ MAC_SECRETS = {"MAC_DEVID_P12_B64", "MAC_DEVID_P12_PASSWORD"}
 NOTARIZE_SECRETS = {"ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8"}
 MAC_GATE = "steps.gate.outputs.on == 'true'"
 PINNED = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}(\s+#\s*\S.*)?$")
+
+
+# t0.yml's one cache save beyond main and t0/release/**: exactly this condition.
+ENGINE_SAVE = ("${{ !cancelled() && (startsWith(github.ref, 'refs/heads/t0/release/') || "
+               "github.ref == 'refs/heads/t0/feat/engine-one') && steps.plan.outputs.ccache_save == 'true' }}")
 
 
 def jobs(text):
@@ -1241,10 +1246,11 @@ def check(files):
             if re.search(r"actions/cache(/save)?@", step):
                 cond = re.search(r"^\s+(?:- )?if:\s*(.*)$", step, re.M)
                 cond = cond.group(1) if cond else ""
-                # main, or a t0/release/** run (a release batch's T0 repeats all day; its cache is read only by that ref)
-                if not (cond == "github.ref == 'refs/heads/main'" or
+                # main, or a t0/release/** run (a release batch's T0 repeats all day; its cache is read only by that ref), or
+                # that plus the joint engine head's one ref, word for word (cto 12-27): any other wording with || is refused
+                if not (cond == "github.ref == 'refs/heads/main'" or cond == ENGINE_SAVE or
                         ("startsWith(github.ref, 'refs/heads/t0/release/')" in cond and "||" not in cond)):
-                    errs.append("t0.yml: saves a cache in a step not limited to main or t0/release/** "
+                    errs.append("t0.yml: saves a cache in a step not limited to main, t0/release/** or t0/feat/engine-one "
                                 "(if: github.ref == 'refs/heads/main', or a condition with startsWith(github.ref, 'refs/heads/t0/release/') and no ||)")
         for job, lines in jobs(t0).items():
             if not any(re.match(r"^    continue-on-error:\s*true\b", l) for l in lines):
@@ -2179,6 +2185,9 @@ def self_test():
         "t0 release cache save": ({"release.yml": GOOD, "t0.yml": T0 + "      - if: ${{ !cancelled() && startsWith(github.ref, 'refs/heads/t0/release/') }}\n        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0\n"}, 0),
         "t0 cache save main or any": ({"release.yml": GOOD, "t0.yml": T0 + "      - if: github.ref == 'refs/heads/main' || true\n        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0\n"}, 1),
         "t0 cache save release or any": ({"release.yml": GOOD, "t0.yml": T0 + "      - if: startsWith(github.ref, 'refs/heads/t0/release/') || github.ref != 'x'\n        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0\n"}, 1),
+        "t0 cache save engine head": ({"release.yml": GOOD, "t0.yml": T0 + "      - if: " + ENGINE_SAVE + "\n        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0\n"}, 0),
+        "t0 cache save any feat": ({"release.yml": GOOD, "t0.yml": T0 + "      - if: " + ENGINE_SAVE.replace("github.ref == 'refs/heads/t0/feat/engine-one'", "startsWith(github.ref, 'refs/heads/t0/feat/')") + "\n        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0\n"}, 1),
+        "t0 cache save another ref": ({"release.yml": GOOD, "t0.yml": T0 + "      - if: " + ENGINE_SAVE.replace("engine-one", "engine-two") + "\n        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0\n"}, 1),
         "t0 can go red": ({"release.yml": GOOD, "t0.yml": T0.replace("    continue-on-error: true\n", "")}, 1),
         "t0 set -x": ({"release.yml": GOOD, "t0.yml": T0.replace("run: bash", "run: set -x; bash")}, 1),
         "t0 other on all branches": ({"release.yml": GOOD, "t0.yml": T0, "a.yml": "on:\n  push:\n    paths: [x]\njobs:\n  a:\n"}, 1),
