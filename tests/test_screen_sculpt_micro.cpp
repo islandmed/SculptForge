@@ -222,7 +222,7 @@ bool sameHeights(const Mesh& a, const Mesh& b) {
            std::memcmp(a.micro->disp.data(), b.micro->disp.data(), a.micro->disp.size() * sizeof(int16_t)) == 0;
 }
 
-Stroked onPicture(Mesh& m, const Mesh& was, const Look& look, const std::vector<float>& depth, const Path& path, float radius, float strength, int strokes) {
+Stroked onPicture(Mesh& m, const Mesh& was, const Look& look, const std::vector<float>& depth, const Path& path, float radius, float strength, int strokes, int pieces = 1) {
     Stroked out;
     BVH bvh;
     bvh.build(m);
@@ -231,12 +231,15 @@ Stroked onPicture(Mesh& m, const Mesh& was, const Look& look, const std::vector<
     ScreenSculpt::Scratch scratch;
     ScreenSculpt pics[2];
     const float step = 0.2f, spacing = radius * 0.15f * step, length = glm::distance(path.from, path.to);
+    strokes *= pieces; // (`pieces`: each stroke is laid in so many parts, its normals new after each)
     for (int k = 0; k < strokes; ++k) {
         ScreenSculpt& pic = pics[k % 2];
         if (k == 0) CHECK(pic.begin(look.v, depth, radius));
         else pic.beginOn(pics[(k + 1) % 2], radius);
-        for (float at = 0.0f; at <= length; at += spacing) {
-            const glm::vec2 p = glm::mix(path.from, path.to, (k % 2 ? length - at : at) / length);
+        const int all = int(length / spacing) + 1, from = all * (k % pieces) / pieces, to = all * (k % pieces + 1) / pieces;
+        for (int i = from; i < to; ++i) {
+            const float at = float(i) * spacing;
+            const glm::vec2 p = glm::mix(path.from, path.to, (k / pieces % 2 ? length - at : at) / length);
             ScreenSculpt::Dab d;
             d.x = p.x, d.y = p.y, d.radius = radius, d.strength = strength, d.share = at > 0.0f ? step : 1.0f;
             pic.dab(d);
@@ -541,6 +544,53 @@ void turning(const Scene& s, float edges, float strength) {
     std::fflush(stdout);
 }
 
+double p99(std::vector<float>& v) {
+    if (v.empty()) return 0.0;
+    std::sort(v.begin(), v.end());
+    return v[v.size() * 99 / 100];
+}
+
+// Where the lift comes from, one stroke, the detail on its old normals: how far the picture is from the bare base under the same pixel, how far the
+// surface with its detail goes differently from that bare base (the detail carried along), and how far sideways the mesh went, all in pixels.
+void carried(const Scene& s, float edges, float strength) {
+    const float r = edges * s.edge;
+    Mesh b = s.rough;
+    const Stroked B = onPicture(b, s.rough, s.look, s.depth[1], s.path, r, strength, 1);
+    Mesh bare = s.plain;
+    bare.positions = b.positions, bare.normals = b.normals;
+    const std::vector<float> after = depthOf(b, s.look, &s.rough), base = depthOf(bare, s.look);
+    const std::vector<float>&was = s.depth[1], &baseWas = s.depth[0];
+    std::vector<float> all, picture, detail, side;
+    for (size_t i = 0; i < was.size(); ++i) {
+        if (B.moved[i] == 0.0f || was[i] >= 1.0f || after[i] >= 1.0f || base[i] >= 1.0f || baseWas[i] >= 1.0f) continue;
+        const float shown = -B.perDepth * std::log(s.look.distance(after[i]) / s.look.distance(was[i])), under = -B.perDepth * std::log(s.look.distance(base[i]) / s.look.distance(baseWas[i]));
+        all.push_back(std::abs(shown - B.moved[i])), picture.push_back(std::abs(under - B.moved[i])), detail.push_back(std::abs(shown - under));
+        const glm::uvec3 t = b.triangles[s.face[i]];
+        glm::vec3 m(0.0f), at(0.0f);
+        for (int k = 0; k < 3; ++k) m += (b.positions[t[k]] - s.rough.positions[t[k]]) / 3.0f, at += s.rough.positions[t[k]] / 3.0f;
+        const glm::vec3 sight = glm::normalize(at - s.look.eye);
+        side.push_back(glm::length(m - glm::dot(m, sight) * sight) * s.look.f / glm::dot(at - s.look.eye, s.look.forward));
+    }
+    const size_t n = all.size();
+    std::printf("  %-8s r %3.0f edges I %2.0f x1 | detail not turned: p99 %.2f | picture to bare base %.2f | detail to bare base %.2f | sideways %.2f (%zu px)\n", s.name.c_str(), double(edges), double(strength * 100.0f), p99(all), p99(picture),
+                p99(detail), p99(side), n);
+    std::fflush(stdout);
+}
+
+// Ten strokes stretch the edges more than the brush on the mesh does, and only with heights: is it that a stroke is laid with the normals it began with?
+void pieces(const Scene& s, float edges, float strength, int strokes) {
+    const float r = edges * s.edge;
+    for (const int n : {0, 1, 2, 4, 8}) { // (0: the brush on the mesh)
+        Mesh m = s.rough;
+        if (n) onPicture(m, s.rough, s.look, s.depth[1], s.path, r, strength, strokes, n);
+        else onMesh(m, s.look, s.path, r, strength, strokes);
+        const Result c = compare(s.rough, m);
+        std::printf("  %-8s r %3.0f edges I %2.0f x%-2d | %s %d | edge p99 %.3f max %.2f turned %% %.4f high %.2f\n", s.name.c_str(), double(edges), double(strength * 100.0f), strokes, n ? "laid in" : "mesh", n, c.p99, c.longest,
+                    c.turned * 100, heightOf(s.plain, s.rough, m, s.look, s.path, r, s.depth[0]));
+        std::fflush(stdout);
+    }
+}
+
 // What the brush on the mesh differs by from itself, its dabs shifted within a step, beside what the picture's stroke differs by: with heights and on the plain base.
 void controls(const Scene& s, float edges, float strength, int strokes) {
     const float r = edges * s.edge;
@@ -671,7 +721,7 @@ TEST(screen_sculpt_on_a_real_micro_level) {
     whole.set(middle + to * back, middle, up, fov, 1920, 1080, back * 0.05f, back * 4.0f);
     const std::vector<float> seen = depthOf(s.rough, whole);
     int missed = 0, all = 0;
-    const char* only = std::getenv("SF_SCREEN_MICRO_PART"); // turning, controls; else the table
+    const char* only = std::getenv("SF_SCREEN_MICRO_PART"); // turning, carried, controls, pieces; else the table
     const std::string part = only ? only : "";
     for (const Shape shape : {Shape::Skin, Shape::Folds, Shape::Rim}) {
         const Place far = findPlace(shape, whole, seen, 60);
@@ -688,6 +738,8 @@ TEST(screen_sculpt_on_a_real_micro_level) {
                 s.path.from = {float(x) + 0.5f - half, float(y) + 0.5f}, s.path.to = {float(x) + 0.5f + half, float(y) + 0.5f};
                 if (!part.empty()) {
                     if (part == "turning" && c.z == 1.0f) turning(s, c.x, c.y);
+                    if (part == "carried" && c.z == 1.0f) carried(s, c.x, c.y);
+                    if (part == "pieces" && c.z > 1.0f) pieces(s, c.x, c.y, int(c.z));
                     if (part == "controls") controls(s, c.x, c.y, int(c.z));
                     continue;
                 }
