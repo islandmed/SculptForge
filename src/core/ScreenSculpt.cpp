@@ -57,11 +57,12 @@ void ScreenSculpt::clear() {
     dabs_ = 0, strokesOn_ = 1;
     laid_.clear(), asked_.clear(), others_.clear(), cast_ = {};
     run_.down = run_.waits = false, run_.way = 0.0, run_.box = {};
-    ground_.reset(), planned_ = false, scarce_ = 0, unpaired_ = false, steady_.reset();
+    ground_.reset(), planned_ = false, scarce_ = 0, unpaired_ = false, doubted_ = false, steady_.reset();
     changed_ = {};
     for (auto& of : dabParts_) std::fill_n(of, 4, 0.0);
     roams_ = twice_ = false, aside_ = 0.0f, handed_ = 0, reached_[0] = reached_[1] = {}, grid_.reset(), earlier_.clear(), takes_.reset();
     before_.clear(), shown_.clear(), kept_.clear(), notes_.clear();
+    picker_.reset(), asking_ = {};
 }
 
 bool ScreenSculpt::begin(const View& v, std::span<const float> depth, std::span<const uint8_t> takes) {
@@ -99,6 +100,7 @@ void ScreenSculpt::beginOn(const ScreenSculpt& b) {
     clear();
     v_ = b.v_, back_ = b.back_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_;
     ground_ = b.ground_, planned_ = b.planned_;
+    if (ground_ && ground_->few) doubt(); // (too few points for its planes and no mesh to ask)
     strokesOn_ = b.strokesOn_ + 1;
     others_ = b.others_;
     for (const Laid& l : b.laid_) {
@@ -106,6 +108,8 @@ void ScreenSculpt::beginOn(const ScreenSculpt& b) {
         if (b.twice_) others_.emplace_back(b.copy_.point(l.mesh.kernel.center), l.mesh.reach());
     }
     if (ground_) ground_->first.clear(), ground_->notes.clear(), ground_->strokes.push_back(ground_->past.size()), ground_->twice = false, ground_->listRadius = 0.0f; // (mirror() again, if this one has an image)
+    // (The stroke before may be moving the mesh meanwhile: nothing is asked of it, and this stroke is done again at the lay.)
+    if (ground_ && ground_->asked) ground_->asked->of = {}, ground_->asked->ofImage = {}, doubt();
     if (b.roams_) { // (the grid is laid anew, for this stroke's brush: the first picture and all the dabs since say where everything is)
         z0_ = z_ = b.z0_, moved_.assign(z0_.size(), 0.0f);
         earlier_ = b.strokes(), aside_ = b.aside_, takes_ = b.takes_;
@@ -376,12 +380,17 @@ bool ScreenSculpt::grounded(const Dab& d) const {
     const glm::vec3 center = inMesh(x, y, at);
     if (allThere(center, reach, r)) return true;
     const auto under = [&](const glm::vec3& middle) {
-        size_t in = 0;
-        for (size_t i = 0; i < g.pos.size() && in < kLeast; ++i) {
-            const glm::vec3 o = g.pos[i] - middle;
-            in += glm::dot(o, o) < reach * reach;
-        }
-        return in;
+        std::atomic<size_t> in{0}; // (up to a million of them: on all cores, and no further than it takes)
+        poolFor(g.pos.size(), [&](size_t from, size_t to) {
+            if (in.load(std::memory_order_relaxed) >= kLeast) return;
+            size_t near = 0;
+            for (size_t i = from; i < to; ++i) {
+                const glm::vec3 o = g.pos[i] - middle;
+                near += glm::dot(o, o) < reach * reach;
+            }
+            in += near;
+        }, 1 << 14);
+        return in.load();
     };
     if (under(center) < kLeast) return false;
     if (!g.twice) return true;
@@ -389,8 +398,17 @@ bool ScreenSculpt::grounded(const Dab& d) const {
     return there >= kLeast || (there == 0 && covered(center, reach, r)); // (as many there as here would be, and none: the model has nothing on that side)
 }
 
+bool ScreenSculpt::askPicker(const Dab& asked, bool shown) {
+    told_ = asked.touch, toldRadius_ = 0.0f;
+    if (picker_ && !picker_->holds()) picker_.reset(), asking_ = {}, doubt(); // (the rest of the stroke from the picture)
+    if (!picker_ || told_ || twice_) return true;
+    Picked got;
+    if (!picker_->pick(asked, shown, got)) return false;
+    told_ = got.at, toldRadius_ = got.radius;
+    return true;
+}
+
 bool ScreenSculpt::dab(const Dab& asked) {
-    told_ = asked.touch;
     if (!run_.showing) asked_.push_back(asked), asked_.back().touch.reset(); // (done again it finds its place anew)
     auto since = std::chrono::steady_clock::now();
     const auto lap = [&](int part) {
@@ -403,6 +421,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
     const float r = std::max(d.radius, 1.0f);
     if (!std::isfinite(d.x) || !std::isfinite(d.y) || !std::isfinite(d.strength) || !std::isfinite(r)) return false;
     if (roams_) return roamingDab(d);
+    if (!askPicker(asked, run_.showing)) return false;
     glm::vec3 touched;
     bool known = false;
     const float full = std::isfinite(d.full) ? std::max(d.full, r) : r;
@@ -464,7 +483,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
         DabParams p;
         p.center = inMesh(d.x, d.y, l.at);
         p.viewDir = -glm::normalize(turn[2]);
-        p.radius = r * (ortho_ ? 1.0f : d0_ * std::exp(-l.at / f_)) / f_;
+        p.radius = toldRadius_ > 0.0f ? toldRadius_ : r * (ortho_ ? 1.0f : d0_ * std::exp(-l.at / f_)) / f_;
         p.strength = strength, p.invert = d.invert, p.focal = d.focal;
         p.strokeDelta = laid_.empty() ? glm::vec3(0.0f) : p.center - laid_.back().mesh.kernel.center;
         const glm::vec3 n = glm::normalize(turn * glm::vec3(-lean, 1.0f - glm::dot(lean, ray)));
@@ -473,21 +492,23 @@ bool ScreenSculpt::dab(const Dab& asked) {
         lap(0);
         if (ground_) {
             // Too few of them: the picture's plane for now, and the mesh's for the whole stroke at lay(). None in the mesh either: no dab, as on the mesh.
-            l.mesh.from = known ? OnMesh::From::Pixel : OnMesh::From::Mean;
+            l.mesh.from = told_ ? OnMesh::From::Asked : known ? OnMesh::From::Pixel : OnMesh::From::Mean;
             const OnMesh seen = l.mesh;
             if (!known) touched = meanPlace(*ground_, l.mesh, !run_.showing);
             PickSmoother shown = steady_; // (a dab only shown reads it and doesn't feed it)
-            touched = steady(run_.showing ? shown : steady_, touched, p.radius * full / r);
-            const size_t on = planeOn(*ground_, l.mesh, !run_.showing, &touched);
-            if (on < kFew && !allThere(l.mesh.kernel.center, l.mesh.kernel.r, r)) {
+            if (!(toldRadius_ > 0.0f)) touched = steady(run_.showing ? shown : steady_, touched, p.radius * full / r); // (else the picker has)
+            const bool asked = gather(touched, std::max(l.mesh.reach(), 1.5f * l.mesh.kernel.r));
+            const size_t on = planeOn(asked ? asking_.near : *ground_, l.mesh, !asked && !run_.showing, &touched);
+            if (on < kFew && !(asked ? asking_.level == 0 : allThere(l.mesh.kernel.center, l.mesh.kernel.r, r))) {
                 l.mesh = seen;
-                if (!run_.showing) ++scarce_;
+                if (told_) l.mesh.kernel.center = touched; // (only the plane is the picture's: a place asked of the mesh stays, here and at the lay)
+                if (!run_.showing) ++scarce_, doubt(); // (its plane leads the dabs after it, and another picture of the same mesh has another)
             } else if (on == 0) {
                 return false;
             }
             if (!laid_.empty()) // (from where it touched before to where it touches now, not to where the picture shows it)
                 if (const glm::vec3 way = l.mesh.kernel.center - laid_.back().mesh.kernel.center; glm::length(way) > 1e-12f) l.mesh.kernel.strokeDir = glm::normalize(way);
-            if (rule) rule->onPlane(l.mesh, ground_->sample());
+            if (rule) rule->onPlane(l.mesh, asked ? asking_.near.sample() : ground_->sample());
             // ... and that plane in the picture, for the formulas there.
             const glm::vec3 m = glm::normalize(v_.view * glm::vec4(l.mesh.kernel.areaNormal, 0.0f)), mid = toPicture(l.mesh.kernel.areaCenter);
             lean = -glm::vec2(m) / std::max(m.z - glm::dot(glm::vec2(m), ray), kLeastFacing);
@@ -508,6 +529,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
 
     laid_.push_back(l);
     lap(1);
+    if (picker_ && !run_.showing) picker_->laid(l.mesh);
     if (ground_ && !run_.showing) { // (what is only shown hasn't happened)
         if (rule && rule->remembers && ground_->notes.empty()) ground_->notes.assign(ground_->pos.size(), 0.0f);
         if ((rule || clay) && ground_->first.empty()) ground_->first = ground_->pos;

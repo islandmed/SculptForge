@@ -18,6 +18,7 @@
 #include <glm/glm.hpp>
 
 #include <array>
+#include <cstdlib>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -128,8 +129,17 @@ public:
         std::function<void(uint32_t, glm::vec3&, glm::vec3&)> shown;
         std::shared_ptr<const Twins> twins;
         Weight imageWeight;
+        // What holds a point back that is dear to ask (a covered face of another shell, ScreenSculptCover.h): below 0, it isn't there. Asked when a dab first comes
+        // near the point, once. The mesh must stand still: a stroke begun on this picture doesn't ask any more, keeps the answers and is doubted().
+        Weight atReach;
+        Weight imageAtReach; // ... the same for the mirror image, asked where that comes near: as imageWeight is to weight, by its own eye. Needs an image.
     };
-    void ground(const Mesh& mesh, const Press& press, Taken* taken = nullptr) { ground(mesh, press.each, press.brush ? &*press.brush : nullptr, press.weight, press.edges, press.shown, taken, press.twins.get(), press.imageWeight); }
+    // `of` (below 0: not there) asked once a point, whoever asks: the planes' points and the pen's ray share the answers. A point's own asker one at a time.
+    static Weight askedOnce(Weight of, size_t points);
+    void ground(const Mesh& mesh, const Press& press, Taken* taken = nullptr) {
+        ground(mesh, press.each, press.brush ? &*press.brush : nullptr, press.weight, press.edges, press.shown, taken, press.twins.get(), press.imageWeight);
+        if (press.atReach || press.imageAtReach) askAtReach(press.atReach, press.imageAtReach, mesh.vertexCount());
+    }
     void ground(const Mesh& mesh, size_t each, const Dab* brush = nullptr, const Weight& weight = {}, bool edges = false,
                 const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown = {}, Taken* taken = nullptr, // `taken`: used up
                 const Twins* twins = nullptr, const Weight& imageWeight = {});
@@ -137,6 +147,8 @@ public:
     size_t groundPoints() const { return ground_ ? ground_->pos.size() : 0; }
     // What ground() took, in ms since it began: the points all over, the denser ones, those of no triangle, the end.
     const float* groundMs() const { return groundMs_; }
+    // The denser ones by piece, each on its own: whether the thin ones are enough, counting them, the walk, the list, those outside it, the room, filled.
+    const float* denserMs() const { return denserMs_; }
     int strokesOn() const { return strokesOn_; } // on one drawn picture, with this one (beginOn)
     // What the dabs of this stroke took so far, in ms: finding the pen's place, the plane from the points, moving the points, the picture. The whole ones; those
     // only shown.
@@ -197,7 +209,7 @@ public:
         glm::vec4 own{0.0f};              // for the rule: what it found out about this dab in onPlane()
         // Where its centre came from (logs and tests): a pixel of the first picture carried through the dabs since, the mean of the points round the line of sight,
         // or nothing but the picture.
-        enum class From : uint8_t { Picture, Pixel, Mean } from = From::Picture;
+        enum class From : uint8_t { Picture, Pixel, Mean, Asked } from = From::Picture;
         glm::vec3 ray{0.0f, 0.0f, -1.0f}; // the pen's line of sight there (kernel.viewDir is the camera's, as on the mesh)
         glm::vec3 side{1.0f, 0.0f, 0.0f}; // (tests: how far the normals under it hold together, how far behind the far side lies in radii, how far the plane took the facing side's)
         // The dab's mirror image: what it does to a point is what the dab does to that point's image in `copy`, turned back. (One mirror: its own inverse.)
@@ -285,14 +297,66 @@ public:
     // Room for a picture of so many pixels, before there is one: a part of it each call, true once all of it is there. Not while this one is a picture.
     bool reserve(size_t pixels);
 
+    // The pen's place from the mesh itself, as the brush on the mesh gets it: asked when a dab's turn comes, with the dabs before it told (app/PicturePick.h). Without
+    // one, or with an image of its own, the picture and its points say where: pixels off beside an outline.
+    struct Picked {
+        glm::vec3 at{0.0f};
+        float radius = 0.0f; // in the mesh's space, the pen's pressure in it
+    };
+    class Picker {
+    public:
+        virtual ~Picker() = default;
+        virtual bool holds() const = 0; // what it borrowed is as it was: asked before each pick, and it is let go of for good if not
+        virtual bool pick(const Dab& asked, bool shown, Picked& out) = 0; // `shown`: only shown until the next, nothing may be kept of it. False: no dab
+        virtual void laid(const OnMesh& dab) = 0;                         // a whole dab, once, in order
+        // The points a dab's plane is made of, for a brush too small for those that go along: the start mesh's within a ball, by number; how far one that lies in
+        // the ball now may have come from outside it; and a point as the dabs so far leave it.
+        virtual void within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) const = 0;
+        virtual float moved(const glm::vec3& centre, float radius) const = 0;
+        struct Stands {
+            glm::vec3 x{0.0f}, normal{0.0f}, lean{0.0f}; // lean: how fast the weights grow there
+            float weight = 1.0f;                         // below 0: not there. Asked once a point and stroke
+        };
+        virtual Stands point(uint32_t v) = 0;
+        virtual void ask(std::span<const uint32_t> points) = 0; // these are next: what holds them back, on all threads
+        virtual bool weighs() const = 0; // some point's weight may be another than 1
+    };
+    bool picks() const { return picker_ != nullptr; }
+    void pickWith(std::shared_ptr<Picker> picker) { picker_ = std::move(picker), asking_ = {}; } // after begin(); null: what it borrows is another's from here on
+
     // A stroke begun on others' picture finds its places where that picture has them: nearly where the mesh will, and at an outline they have moved up to a tenth
     // of the brush beside it. Once those strokes are on the mesh it is done again, all of it, as from a new picture (ScreenSculptAgain.cpp).
     using Cast = std::function<bool(const glm::vec3& from, const glm::vec3& way, glm::vec3& at)>; // the first of the mesh along a line of sight. Asked on all threads
+    // The stroke stands on less than the mesh knows (a press that couldn't ask it, a dab with too few points for its plane): whatever crosses() says, it is done again before it is laid.
+    void doubt() { doubted_ = true; }
+    bool doubted() const { return doubted_; }
+private:
+    struct Ground;
+public:
+    // The points of a standing picture whose first stroke asked the mesh for its own: taken once by the thread that lays, for the presses to come. One owner at a
+    // time: made, sent through the strokes in order, then given whole to a stroke that begins.
+    class Points {
+    public:
+        explicit operator bool() const { return ground_ != nullptr; }
+        int strokes() const { return strokes_; } // how many of the picture's strokes they have been through
+    private:
+        friend class ScreenSculpt;
+        std::shared_ptr<Ground> ground_;
+        int strokes_ = 0;
+    };
+    // The mesh with the strokes before this one on it. Looks at nothing that a stroke begun on this one changes. Empty: with an image (its twins aren't here).
+    Points pointsNow(const Mesh& mesh, const Press& press) const;
+    // On through this stroke's dabs; `number`: its place on the picture (one done again counts from 1 itself). False: not the next one.
+    bool through(Points& points, int number) const;
+    // After beginOn(), before the first dab: these instead of the few it has. False, and nothing changed: not up to this stroke, or too few for `brush`.
+    bool goOnWith(Points& points, const Dab& brush);
+    bool thinned() const { return ground_ && ground_->few; } // too few points for the brush of the press: a stroke begun on it is doubted
+    bool asks() const { return asking_.mesh != nullptr; } // the points of its planes are asked as the pen comes near them
     bool crosses() const; // on the view, something the strokes before it moved lies where its dabs look or reach, seen or not: else they hold as they are
     // This stroke anew, into `to`: `mesh` has the ones before it by now, `press` is what ground() would have got had it waited. It roams and has an image if this
     // one does. Nothing: it finds no surface there; Wrong: `to` lacks something this one has. After either, keep this one.
     enum class Again : uint8_t { Done, Nothing, Wrong };
-    Again again(ScreenSculpt& to, const Mesh& mesh, const Press& press, const Cast& cast) const;
+    Again again(ScreenSculpt& to, const Mesh& mesh, const Press& press, const Cast& cast, std::shared_ptr<Picker> picker = nullptr) const;
     static std::vector<float> castDepth(const View& v, const Rect& box, const Cast& cast); // the view's depth buffer within `box`, elsewhere nothing
     struct Apart {
         float most = 0.0f; // in depth, in pixels
@@ -324,6 +388,13 @@ private:
     glm::vec3 toPicture(const glm::vec3& p) const; // pixels and depth
     bool settle(float& x, float& y, float r, const std::vector<float>* on = nullptr) const; // to the nearest place within r pixels that shows the surface (`on`: in that picture). False: none
     // Points of the mesh that go along with the dabs.
+    struct Asked { // Press::atReach and its answers, the stroke's, by the point's number
+        Weight of, ofImage; // empty: not asked, or not any more
+        // 0: not yet, 1: there, 2: not. calloc's: pages are made as they are met, so the press pays nothing for a long list. One ask() at a time.
+        using Answers = std::unique_ptr<uint8_t[], void (*)(void*)>;
+        Answers by{nullptr, &std::free}, byImage{nullptr, &std::free};
+    };
+    void askAtReach(const Weight& of, const Weight& ofImage, size_t points);
     struct Ground {
         std::vector<glm::vec3> pos, nrm, first, leans; // first: before the stroke (empty: nobody asked yet); leans: how fast the weights grow there
         std::vector<uint32_t> who;                     // their numbers
@@ -343,6 +414,10 @@ private:
         // Those within `radius` of a place, in their order, and some around them: the same list for the dabs that follow (points outside it stand still
         // meanwhile). With an image those near the place's image too, and never a point without its twin. Not `keep`: a dab only shown, which leaves the list alone.
         const std::vector<uint32_t>& near(const glm::vec3& at, float radius, bool keep);
+        // Those of `in` (indices here) within `radius` of the place are asked about if they haven't been, and are gone if they aren't there; those whose image lies
+        // there the same for the image. (A point is moved by a side only where that side comes near it.)
+        void ask(std::span<const uint32_t> in, const glm::vec3& at, float radius);
+        std::shared_ptr<Asked> asked; // null: nothing to ask
         std::vector<uint32_t> list, once;
         glm::vec3 listAt{0.0f};
         float listRadius = 0.0f; // 0: none yet
@@ -352,6 +427,7 @@ private:
         std::vector<std::shared_ptr<const Rule>> held; // (theirs, where a dab brought its own)
         std::vector<std::shared_ptr<const SymCopy>> images; // beside `past`: where each one's image goes; null: it has none
         std::vector<size_t> strokes;                   // where in `past` each stroke after the first begins
+        bool few = false;                              // too few for the brush of the press, whose stroke asked the mesh for more
         bool masked = false;                           // some points are held back: which pixels are isn't known
         void know(const Mesh& mesh, const Weight& weight, bool edges, const Weight& imageWeight = {}); // of the points in `who`
         Rule::Sample sample() const { return {who, pos, nrm, weights, edges, dense, each, thin}; }
@@ -372,12 +448,27 @@ private:
     static constexpr size_t kFew = 50; // points under a brush: too few for a plane
     static void moveGround(Ground& g, const OnMesh& d);
     std::shared_ptr<Ground> ground_; // goes on from stroke to stroke; one that is finished doesn't look at it again
-    float groundMs_[4] = {};
+    float groundMs_[4] = {}, denserMs_[7] = {};
     double dabParts_[2][4] = {};
-    std::optional<glm::vec3> told_; // Dab::touch
+    std::optional<glm::vec3> told_; // Dab::touch, or the picker's
+    float toldRadius_ = 0.0f;       // the picker's; 0: from the picture
+    std::shared_ptr<Picker> picker_;
+    bool askPicker(const Dab& asked, bool shown); // false: no dab there
     int strokesOn_ = 1;
     bool planned_ = false;           // the dabs have their planes from it: for good, unless
     size_t scarce_ = 0;
+    // A small brush with a picker: its points are asked of the mesh as the pen comes near, one of each row of 2^level, instead of a million at the press.
+    struct Asking {
+        const Mesh* mesh = nullptr; // null: not that way
+        uint32_t level = 0;
+        bool edges = false;
+        std::vector<uint32_t> around; // the rows' own within `radius` of `at`, as the stroke found them
+        glm::vec3 at{0.0f};
+        float radius = 0.0f;
+        Ground near; // of the dab in hand
+    } asking_;
+    bool gather(const glm::vec3& center, float reach); // asking_.near for a dab there. False: not that way
+    bool doubted_ = false;
     bool unpaired_ = false;          // with an image, and the points had no twins
     bool planned() const { return planned_ && scarce_ == 0 && !unpaired_; }
     std::shared_ptr<const Sheet> sheetUnder(float x, float y, float r, float at, bool clay) const;
