@@ -746,7 +746,7 @@ uint32_t g_texBufferOver = 0;
 size_t texelBytes(GLenum format) {
     switch (format) {
     case GL_R16UI: case 0x8233 /* R16I */: return 2;
-    case GL_R32UI: case GL_RG16F: case GL_RGBA8: return 4;
+    case GL_R32UI: case GL_R32I: case GL_RG16F: case GL_RGBA8: return 4;
     case GL_RG32F: case 0x881A /* RGBA16F */: return 8;
     case GL_RGBA32F: case GL_RGBA32UI: return 16;
     default: return 0;

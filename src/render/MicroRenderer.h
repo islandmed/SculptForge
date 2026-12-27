@@ -26,14 +26,17 @@
 
 #include "core/Micro.h"
 #include "render/BufferUpload.h"
+#include "render/LiveShade.h"
 #include "render/TexelStore.h"
 #include "render/Clusters.h"
 #include "render/MicroFocus.h"
 #include "render/MicroTilePages.h"
 #include "render/GL.h"
 
+#include <chrono>
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
 #include <vector>
@@ -58,6 +61,10 @@ public:
     // Tests: count this sync's dirty and shaded base triangles by the side of the mesh (x >= 0, x < 0) they sit on.
     size_t sideDirty(int side) const { return sideDirty_[side]; }
     size_t sideShaded(int side) const { return sideShaded_[side]; }
+    size_t liveClusters() const { return liveCount_; } // (tests)
+    const LiveWait& liveWait() const { return liveWait_; } // (the last such wait, or this one so far)
+    size_t focusShadingOff(const Mesh& mesh) { return focus_ ? focus_->shadingOff(mesh, *this) : 0; } // (tests)
+    std::vector<uint32_t> readShading() const;         // (tests: the shading the GPU holds, per base triangle in the mesh's order)
     size_t pendingShading() const { return pendingCount_ + staleCount_ + (sweepEnd_ - sweepNext_); }
     // Base triangles whose coarse shading waits for a frame's budget (MicroFocus: a stroke's changed tiles, a few frames' work).
     size_t pendingCoarse() const { return focus_ ? focus_->pendingCoarse() : 0; }
@@ -116,6 +123,11 @@ private:
     void shadePending(const Mesh& mesh, bool all);
     size_t shadeSeeds(const Mesh& mesh, std::span<const uint32_t> seeds, std::vector<uint32_t>* outer);
     void sweepShading(const Mesh& mesh, bool viewMoving);
+    // A big undo, redo or Move (more shading than a frame can hold): the clusters that wait are drawn "live" (the fragment stage
+    // works the normal out from the base and the heights as they are now, never from the old shading) and are shaded a few a frame.
+    void deferShading(const Mesh& mesh);
+    bool tooMuchForAFrame(const MicroMesh& mm) const;
+    void shadeLive(const Mesh& mesh, size_t patches);
 
     uint64_t serial_ = 0;
     uint32_t baseTriangles_ = 0, baseVertices_ = 0;
@@ -161,6 +173,24 @@ private:
     double shadeNsPerPoint_ = 0.0;  // what shading a grid point (and sending it) took lately (TierConfig::strokeShadeMs)
     size_t pendingCount_ = 0;
     uint32_t shadeCursor_ = 0;      // where the next over-budget pick starts in pending_ (shadePending: fair across syncs)
+    void sendGhosts(const Mesh& mesh, std::span<const int16_t> heights, size_t samples);
+    // `per` values a base vertex, `make`d on the CPU (MicroFocus: two).
+    void sendCorners(const Mesh& mesh, bool allLive, size_t per, const std::function<void(uint32_t, uint32_t*)>& make);
+    void sendCorners(const Mesh& mesh, bool allLive);
+    double liveBudgetMs(bool smooth); // what this frame can give the live clusters' shading
+    TexelStore cornerStore_;          // per base vertex: microCornerShade, while clusters are live
+    std::vector<uint32_t> corners_;
+    std::vector<int32_t> ghosts_;   // slots that touch another chunk's (sendGhosts)
+    bool ghostsListed_ = false;
+    GLuint ghostBuf_ = 0, ghostTex_ = 0;
+    std::vector<uint8_t> live_;     // per cluster: drawn live, its shading waits (deferShading)
+    size_t liveCount_ = 0;
+    std::chrono::steady_clock::time_point liveSync_{}; // the last sync with live clusters, and what its shading took
+    double liveShadeMs_ = 0.0;
+    LivePrice livePrice_;      // per grid point
+    LiveWait liveWait_;
+    size_t livePatches_ = 0;   // this frame's share of them (sync)
+    std::vector<uint8_t> visible_;  // per cluster, the last draw's: those on screen are shaded first
     size_t sideDirty_[2] = {}, sideShaded_[2] = {};
     bool countSides = false;
     void countBySide(const Mesh& mesh, std::span<const uint32_t> tris, size_t (&counts)[2]) const;
@@ -179,7 +209,7 @@ private:
     struct Uniforms {
         GLuint program = 0;
         GLint slotBase = -1, chunkSlot = -1, level = -1, stored = -1, n = -1, samples = -1, clusterShift = -1, step = -1,
-              unrolled = -1, corners = -1;
+              unrolled = -1, corners = -1, live = -1, chunkSlots = -1, ghosts = -1;
     } u_;
     std::unique_ptr<MicroFocus> focus_;
     std::unique_ptr<MicroTilePages> tilePages_;

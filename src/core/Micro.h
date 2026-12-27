@@ -133,6 +133,7 @@ struct MicroMesh {
     std::vector<uint64_t> dirtyBits;
     bool allDirty = true;
     bool maskDirty = false; // the mask was added or removed (the renderer's shading changes everywhere)
+    bool maskUndone = false; // undo or redo put back mask values: their patches are shaded at once, never drawn live (MicroRenderer)
     bool stroking = false;  // a stroke is running (TierConfig draft normals: the renderer shades less meanwhile)
     bool grabbing = false;  // the running stroke is a Move (MicroStroke::beginGrab): its shading shows on each frame, never budgeted
     bool shadeNow = false;  // an edit whose shading must show on the next frame in full (undo, redo, a Move's end; #184)
@@ -263,6 +264,10 @@ glm::vec3 microDrawPoint(const Mesh& m, uint32_t tri, int level, uint32_t i, uin
 void microTileSlopes(const Mesh& m, uint32_t tri, uint32_t pageSegments, const int16_t* values, float* out);
 // The normal in a shading grid value (encodeShade's octahedral bytes, as the shaders decode it).
 glm::vec3 decodeShadeNormal(uint32_t v);
+// The shading of the grid point at base vertex v, summed over every triangle around it as MicroShader does, for the renderer's live
+// shading (a big undo's patches that wait): the normal's octahedral bytes, then 32768 + 127 times the signed square root of how far the
+// heights beside it lie above it, in steps.
+uint32_t microCornerShade(const Mesh& m, const MicroMesh& mm, uint32_t v);
 // The micro surface at barycentric weights of base triangle t (displacement interpolated on the micro triangle
 // holding the point), with its geometric normal.
 glm::vec3 microPointAt(const Mesh& m, uint32_t tri, const float w[3], glm::vec3* normal = nullptr);

@@ -12,7 +12,11 @@
 
 #include "render/GL.h"
 
+#include <chrono>
 #include <cstddef>
+#include <cstdlib>
+#include <thread>
+#include <utility>
 
 namespace sf {
 
@@ -27,6 +31,9 @@ public:
     }
     // The bytes the next copy() calls read from.
     void stage(const void* data, size_t bytes) {
+        const Timed timed(waited_);
+        // (tests, read each call: a graphics card that is still drawing the last frame)
+        if (const char* e = waited_ ? std::getenv("SF_UPLOAD_WAIT_MS") : nullptr; e && std::atoi(e) > 0) std::this_thread::sleep_for(std::chrono::milliseconds(std::atoi(e)));
         copies_ = gl::copyUploads();
         data_ = static_cast<const char*>(data);
         if (!copies_) return;
@@ -37,6 +44,7 @@ public:
     // Staged bytes [from, from + bytes) into `target` at `to` (the staged data must still be there: it is read here when
     // the update is not a copy).
     void copy(GLuint target, size_t from, size_t to, size_t bytes) {
+        const Timed timed(waited_);
         if (!copies_) {
             gl::BindBuffer(GL_COPY_WRITE_BUFFER, target);
             gl::BufferSubData(GL_COPY_WRITE_BUFFER, GLintptr(to), GLsizeiptr(bytes), data_ + from);
@@ -46,6 +54,20 @@ public:
         gl::BindBuffer(GL_COPY_WRITE_BUFFER, target);
         gl::CopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, GLintptr(from), GLintptr(to), GLsizeiptr(bytes));
     }
+    // While one lives: what stage() and copy() take, most of it waiting for the graphics card. (Only the shading after a big undo asks:
+    // LiveShade.h. No other upload reads the clock.)
+    class Waited {
+    public:
+        explicit Waited(BufferUpload& u) : upload_(u) { u.waited_ = &ms_; }
+        ~Waited() { upload_.waited_ = nullptr; }
+        Waited(const Waited&) = delete;
+        Waited& operator=(const Waited&) = delete;
+        double take() { return std::exchange(ms_, 0.0); }
+
+    private:
+        BufferUpload& upload_;
+        double ms_ = 0.0;
+    };
     // Unbinds the copy targets (after the last copy of an update).
     static void done() {
         gl::BindBuffer(GL_COPY_READ_BUFFER, 0);
@@ -59,6 +81,17 @@ public:
     }
 
 private:
+    struct Timed {
+        explicit Timed(double* sum) : ms(sum) {
+            if (ms) from = std::chrono::steady_clock::now();
+        }
+        ~Timed() {
+            if (ms) *ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
+        }
+        double* ms;
+        std::chrono::steady_clock::time_point from{};
+    };
+    double* waited_ = nullptr;
     GLuint staging_ = 0;
     bool copies_ = false;
     const char* data_ = nullptr;
