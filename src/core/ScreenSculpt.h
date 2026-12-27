@@ -12,6 +12,7 @@
 
 #include "core/Mesh.h"
 #include "core/SculptKernel.h"
+#include "core/Precision.h"
 
 #include <glm/glm.hpp>
 
@@ -37,12 +38,14 @@ public:
     struct Dab {
         float x = 0.0f, y = 0.0f; // pixels, y up
         float radius = 1.0f;      // pixels
+        float full = 0.0f;        // the brush's Size, before the pen's pressure on it, where that is more: how far it looks for the surface beside the model
         float strength = 0.5f;    // Intensity times pressure, 0..1
         float focal = 0.0f;       // Falloff
         float share = 1.0f;       // of a whole dab, where dabs lie closer than the brush's usual spacing
         BrushType brush = BrushType::Standard;
         std::shared_ptr<const Rule> rule; // a brush made of data (a recipe): in place of the brush's formula, held until the stroke is gone. Null: ruleOf(brush)
         bool invert = false;
+        const glm::vec3* touch = nullptr; // where it touches the model, where that is known already (tests), as long as dab() runs
     };
     struct Scratch { // kept between strokes, so its memory is
         std::vector<uint32_t> reached; // the points in reach of the stroke
@@ -63,12 +66,35 @@ public:
     void beginOn(const ScreenSculpt& before);
     // After begin(): one of `each` points of the mesh (rounded down to a power of two), all over it, goes along with this stroke's dabs and those of the strokes
     // begun on this picture. Each dab has its plane from them as the pen draws, and lay() takes those very dabs: the same ones however late it comes.
-    // `brush`: more of them round this place, if it needs them for its plane. `weights` as in Scratch, the same list lay() gets. `edges`: for a rule that asks
-    // for them. `shown`: where a point is drawn and its normal, if not where it lies.
-    void ground(const Mesh& mesh, size_t each, const Dab* brush = nullptr, std::span<const float> weights = {}, bool edges = false,
-                const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown = {});
+    // `brush`: more of them in all the view shows (or, where those are too many, round this place), if it needs them for its plane. `weight`: of a point, by its
+    // number, what Scratch::weights has for it at lay(); asked on all threads, for these points and the ones beside them only; empty: 1. `edges`: for a rule
+    // that asks for them. `shown`: where a point is drawn and its normal, if not where it lies.
+    using Weight = std::function<float(uint32_t)>;
+    // Those of them all over the mesh, read before the press, a part at a time while nothing else is done (on a heavy mesh they take longer than a press may).
+    // They hold for the mesh as it stood (Mesh::changeStamp): if it has changed, ground() reads them all again; what is missing it reads itself.
+    struct Taken {
+        std::vector<uint32_t> who;
+        std::vector<glm::vec3> pos, nrm;
+        size_t each = 0, points = 0;
+        uint64_t stamp = 0;  // of which mesh
+        bool parted = false; // some of them are of no triangle
+        void start(const Mesh& mesh, size_t each);
+        bool take(const Mesh& mesh, size_t rows); // that many more, if they hold. True: that was all
+        bool holds(const Mesh& mesh, size_t each) const;
+    };
+    void ground(const Mesh& mesh, size_t each, const Dab* brush = nullptr, const Weight& weight = {}, bool edges = false,
+                const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown = {}, Taken* taken = nullptr); // `taken`: used up
     bool grounded(const Dab& d) const; // enough of them under this brush for its plane, or all there are there
     size_t groundPoints() const { return ground_ ? ground_->pos.size() : 0; }
+    // What ground() took, in ms since it began: the points all over, the denser ones, those of no triangle, the end.
+    const float* groundMs() const { return groundMs_; }
+    int strokesOn() const { return strokesOn_; } // on one drawn picture, with this one (beginOn)
+    // What the dabs of this stroke took so far, in ms: finding the pen's place, the plane from the points, moving the points, the picture. The whole ones; those
+    // only shown.
+    const double* dabParts(bool shown) const { return dabParts_[shown]; }
+    size_t groundBytes() const;
+    size_t scarce() const { return scarce_; } // dabs of this stroke with too few of those points for a plane though the mesh has more there: lay() then takes
+                                              // the planes of the whole stroke from the mesh
     bool shows(float x, float y) const; // the surface, at this pixel
     // Lays one dab: where the pen is, or, off the surface but the brush still over it, at the nearest place it shows. False: nothing there.
     bool dab(const Dab& d);
@@ -108,6 +134,11 @@ public:
         glm::vec3 up{0.0f, 1.0f, 0.0f}; // the screen's (DabParams::alphaUp): how a tip that isn't round lies
         float reach() const;
         glm::vec4 own{0.0f};              // for the rule: what it found out about this dab in onPlane()
+        // Where its centre came from (logs and tests): a pixel of the first picture carried through the dabs since, the mean of the points round the line of sight,
+        // or nothing but the picture.
+        enum class From : uint8_t { Picture, Pixel, Mean } from = From::Picture;
+        glm::vec3 ray{0.0f, 0.0f, -1.0f}; // the pen's line of sight there (kernel.viewDir is the camera's, as on the mesh)
+        glm::vec3 side{1.0f, 0.0f, 0.0f}; // (tests: how far the normals under it hold together, how far behind the far side lies in radii, how far the plane took the facing side's)
         bool offset(const Point& p, glm::vec3& by) const; // its move of p, its share and p's weight taken. False: outside the dab, or p is held
         // p goes through it, its normal too if wanted. `leans`: how p's weight grows from point to point: a mask's edge leaves a slope.
         bool take(Point& p, bool normals, const glm::vec3& leans = glm::vec3(0.0f)) const;
@@ -154,6 +185,19 @@ public:
     static void waitedMove(const Waiting& w, glm::vec3& at, glm::vec3& normal); // the shader's rule on the CPU
     void clear();
 
+    // A stroke begun on others' picture finds its places where that picture has them: nearly where the mesh will, and at an outline they have moved up to a tenth
+    // of the brush beside it. Once those strokes are on the mesh it is done again, all of it, as from a new picture (ScreenSculptAgain.cpp).
+    using Cast = std::function<bool(const glm::vec3& from, const glm::vec3& way, glm::vec3& at)>; // the first of the mesh along a line of sight. Asked on all threads
+    bool crosses() const; // on the view, something the strokes before it moved lies where its dabs look or reach, seen or not: else they hold as they are
+    // This stroke anew, into `to`: `mesh` has the ones before it by now, `first` is what ground() got at its press. False: it finds nothing there.
+    bool again(ScreenSculpt& to, const Mesh& mesh, size_t each, const Dab& first, const Cast& cast) const;
+    static std::vector<float> castDepth(const View& v, const Rect& box, const Cast& cast); // the view's depth buffer within `box`, elsewhere nothing
+    struct Apart {
+        float most = 0.0f; // in depth, in pixels
+        size_t over = 0, oneOnly = 0, pixels = 0; // pixels more than one apart; that show the surface in one only; that show it at all
+    };
+    Apart apart(const ScreenSculpt& o) const; // two pictures of one view, as they are now
+
 private:
     // What hangs together with the place under the pen: a dab over an overlap moves the sheet the pen is on, not both.
     struct Sheet {
@@ -176,7 +220,7 @@ private:
     };
     glm::vec3 inMesh(float x, float y, float z) const; // a place of the picture at a depth
     glm::vec3 toPicture(const glm::vec3& p) const; // pixels and depth
-    bool settle(float& x, float& y, float r) const; // to the nearest place within r pixels that shows the surface. False: none
+    bool settle(float& x, float& y, float r, const std::vector<float>* on = nullptr) const; // to the nearest place within r pixels that shows the surface (`on`: in that picture). False: none
     // Points of the mesh that go along with the dabs.
     struct Ground {
         std::vector<glm::vec3> pos, nrm, first, leans; // first: before the stroke (empty: nobody asked yet); leans: how fast the weights grow there
@@ -184,20 +228,43 @@ private:
         std::vector<float> weights, notes, edges;
         size_t dense = 0, each = 1, thin = 1; // the first `dense` of them are one of `each`, all in a ball round the brush; the others one of `thin`
         glm::vec3 denseAt{0.0f};
-        float denseRadius = 0.0f;
+        float denseRadius = 0.0f, denseBeside = 0.0f; // the ball; or, not 0: all in the view and this many pixels beside it
         // Those within `radius` of a place, in their order, and some around them: the same list for the dabs that follow (points outside it stand still
         // meanwhile). Not `keep`: a dab only shown, which leaves the list alone.
         const std::vector<uint32_t>& near(const glm::vec3& at, float radius, bool keep);
         std::vector<uint32_t> list, once;
         glm::vec3 listAt{0.0f};
         float listRadius = 0.0f; // 0: none yet
-        void know(const Mesh& mesh, std::span<const float> weights, bool edges); // of the points in `who`
+        // The picture as it was when they were taken: each pixel an exact place on the mesh. And every whole dab laid since, all strokes.
+        std::vector<float> seen;
+        std::vector<OnMesh> past;
+        std::vector<std::shared_ptr<const Rule>> held; // (theirs, where a dab brought its own)
+        std::vector<size_t> strokes;                   // where in `past` each stroke after the first begins
+        bool masked = false;                           // some points are held back: which pixels are isn't known
+        void know(const Mesh& mesh, const Weight& weight, bool edges); // of the points in `who`
         Rule::Sample sample() const { return {who, pos, nrm, weights, edges, dense, each, thin}; }
     };
-    static bool planeOn(Ground& g, OnMesh& d, bool keep = true); // the dab's plane and the place the pen touches. False: none of the points there, d stays as it is
+    // `touched`: that place, where it is known.
+    static size_t planeOn(Ground& g, OnMesh& d, bool keep = true, const glm::vec3* touched = nullptr); // the dab's plane and the place the pen touches, from how many points. 0: d stays as it is
+    static glm::vec3 meanPlace(Ground& g, const OnMesh& d, bool keep); // the place the pen touches, from the points round its line of sight
+    // A place on that line, its distance filtered from dab to dab as the brush on the mesh has it (PickSmoother): else each dab's depth follows the pore it hits.
+    glm::vec3 steady(PickSmoother& s, const glm::vec3& at, float radius) const;
+    // Where the pen at x, y touches the surface as the dabs have left it: the place of the first picture that they carry there. False: not found.
+    // `start`: a place of the first picture to look from where it shows nothing at x, y.
+    bool touches(float x, float y, float r, glm::vec3& at, const glm::vec2* start = nullptr) const;
+    // Where a dab at x, y goes: there, or, beside the model, where the brush on the mesh finds its outline (pickNearCursor), as the dabs have left it. x, y: the
+    // place on the picture then. `known`: `at` is where it touches. False: nothing within r.
+    bool place(float& x, float& y, float r, glm::vec3& at, bool& known) const;
+    bool allThere(const glm::vec3& center, float reach, float pixels) const; // every point of the mesh within reach goes along
     static void moveGround(Ground& g, const OnMesh& d);
     std::shared_ptr<Ground> ground_; // goes on from stroke to stroke; one that is finished doesn't look at it again
-    bool planned_ = false;           // the dabs have their planes from it: for good
+    float groundMs_[4] = {};
+    double dabParts_[2][4] = {};
+    const glm::vec3* told_ = nullptr; // Dab::touch
+    int strokesOn_ = 1;
+    bool planned_ = false;           // the dabs have their planes from it: for good, unless
+    size_t scarce_ = 0;
+    bool planned() const { return planned_ && scarce_ == 0; }
     std::shared_ptr<const Sheet> sheetUnder(float x, float y, float r, float at, bool clay) const;
 
     View v_;
@@ -209,6 +276,10 @@ private:
     std::vector<float> before_, shown_; // on another stroke's picture: moved before this one, and in all
     size_t dabs_ = 0, beyond_ = 0;
     std::vector<Laid> laid_; // the stroke's dabs as the picture took them
+    std::vector<Dab> asked_; // the whole ones as they were asked for, those that found nothing too
+    std::vector<glm::vec4> others_; // what the dabs of the strokes before on this picture reach, in the mesh's space
+    Rect around(const Dab& d) const;
+    PickSmoother steady_;    // fed once by each whole dab
     void unshow(); // the share of the next dab off the picture again
     struct Running {
         bool down = false, showing = false;
