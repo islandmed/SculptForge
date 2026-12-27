@@ -630,15 +630,19 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
                 for (const glm::vec2 by : {glm::vec2(0.5f, 0.0f), glm::vec2(-0.5f, 0.0f), glm::vec2(0.0f, 0.5f), glm::vec2(0.0f, -0.5f)}) aside.push_back(todays(by, start));
 
                 size_t taken = 0; // dabs at which a thin Part's rule took anything
-                const auto play = [&](size_t upTo, const Mesh& on) { // the first so many of the dabs, on the picture and then on the mesh
+                const auto play = [&](size_t upTo, const Mesh& on, bool asked = false) { // the first so many of the dabs, on the picture and then on the mesh
                     Played out{on, std::vector<glm::vec3>(kDabs), std::vector<uint8_t>(kDabs)};
                     BVH tree;
                     tree.build(on);
                     ScreenSculpt pic;
                     CHECK(pic.begin(v, &on == &start ? depth : laidDepth(on, v)));
-                    pic.ground(on, 1);
+                    if (!asked) pic.ground(on, 1);
                     pic.roam();
                     pic.pickWith(std::make_shared<PicturePick>(from, on, tree));
+                    if (asked) { // as the app on a dense model with few points under the brush: each dab's plane asks its points when its turn comes
+                        pic.ground(on, 1024, &dabs[0]);
+                        CHECK(pic.asks());
+                    }
                     for (size_t i = 0; i < upTo; ++i) out.there[i] = pic.dab(dabs[i]);
                     const std::vector<ScreenSculpt::OnMesh> got = pic.onMesh(nullptr, nullptr);
                     size_t laid = 0;
@@ -665,6 +669,11 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
                     }
                     std::printf("  TWICE %s at %.0f, radius %.2f: ours %.3f r high, today's %.3f (its five %.3f to %.3f); turned %zu (%zu); the thin rule took %zu dabs\n", brushName(brush), double(strength) * 100.0, double(radius),
                                 double(apart(twice.mesh, start) / radius), double(apart(theirs.mesh, start) / radius), double(low / radius), double(top / radius), turned, theirTurned, taken);
+                    CHECK(taken == 0);
+                    taken = 0;
+                    const Played once = play(dabs.size(), start, true), again = play(dabs.size(), once.mesh, true);
+                    std::printf("  TWICE asked %s, radius %.2f: ours %.3f r high after one stroke, %.3f after two; the thin rule took %zu dabs\n", brushName(brush), double(radius), double(apart(once.mesh, start) / radius),
+                                double(apart(again.mesh, start) / radius), taken);
                     CHECK(taken == 0);
                 }
 

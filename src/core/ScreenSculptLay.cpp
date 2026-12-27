@@ -627,6 +627,8 @@ bool ScreenSculpt::gather(const glm::vec3& center, float reach) {
         const glm::vec3 o = p.x - center;
         if (!(glm::dot(o, o) < reach * reach)) continue;
         g.who.push_back(v), g.pos.push_back(p.x), g.nrm.push_back(p.normal);
+        // The start, for planeOn()'s thin Parts: the mesh stands as the press found it. (A stroke that follows one still waiting for the mesh has no mesh to ask.)
+        g.was.push_back(a.mesh->positions[v]), g.wasNrm.push_back(a.mesh->normals[v]);
         if (weighs) weights.push_back(p.weight), leans.push_back(p.lean);
     }
     g.dense = g.who.size(), g.each = g.thin = size_t(1) << a.level;
