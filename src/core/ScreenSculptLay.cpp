@@ -276,7 +276,7 @@ uint32_t chosen(uint64_t i, uint32_t level, size_t n) {
 } // namespace
 
 void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const Weight& weight, bool edges, const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown) {
-    constexpr size_t kAim = 1500, kDense = size_t(1) << 20; // under the brush (up to twice as many); of the denser ones, at most
+    constexpr size_t kAim = 1500, kDense = size_t(1) << 20; // under the brush (up to twice as many and a margin); of the denser ones, at most
     ground_.reset(), planned_ = false;
     if (mesh.vertexCount() == 0 || mesh.normals.size() != mesh.vertexCount()) return;
     auto g = std::make_shared<Ground>();
@@ -318,7 +318,9 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
             ++within[size_t(far < 1.0f ? 0 : std::min(int(2.0f * std::log2(far)) + 1, kRings))];
         }
         uint32_t dense = level;
-        while (dense > 0 && (within[0] << (level - dense)) < kAim) --dense;
+        // (Counted from few: as many more as that may be off by, or grounded() says no to what was just taken.)
+        const float aim = std::max(2000.0f, float(kAim) * (1.0f + 3.0f / std::sqrt(float(std::max<size_t>(within[0], 1)))));
+        while (dense > 0 && float(within[0] << (level - dense)) < aim) --dense;
         int ring = 2; // (at least two radii)
         size_t in = within[0] + within[1] + within[2];
         while (ring + 1 < kRings && ((in + within[size_t(ring) + 1]) << (level - dense)) <= kDense) in += within[size_t(++ring)];
