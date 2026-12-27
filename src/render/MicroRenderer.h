@@ -26,6 +26,7 @@
 
 #include "core/Micro.h"
 #include "render/BufferUpload.h"
+#include "render/LiveShade.h"
 #include "render/TexelStore.h"
 #include "render/Clusters.h"
 #include "render/MicroFocus.h"
@@ -61,6 +62,7 @@ public:
     size_t sideDirty(int side) const { return sideDirty_[side]; }
     size_t sideShaded(int side) const { return sideShaded_[side]; }
     size_t liveClusters() const { return liveCount_; } // (tests)
+    const LiveWait& liveWait() const { return liveWait_; } // (the last such wait, or this one so far)
     size_t focusShadingOff(const Mesh& mesh) { return focus_ ? focus_->shadingOff(mesh, *this) : 0; } // (tests)
     std::vector<uint32_t> readShading() const;         // (tests: the shading the GPU holds, per base triangle in the mesh's order)
     size_t pendingShading() const { return pendingCount_ + staleCount_ + (sweepEnd_ - sweepNext_); }
@@ -125,7 +127,7 @@ private:
     // works the normal out from the base and the heights as they are now, never from the old shading) and are shaded a few a frame.
     void deferShading(const Mesh& mesh);
     bool tooMuchForAFrame(const MicroMesh& mm) const;
-    void shadeLive(const Mesh& mesh, size_t points);
+    void shadeLive(const Mesh& mesh, size_t patches);
 
     uint64_t serial_ = 0;
     uint32_t baseTriangles_ = 0, baseVertices_ = 0;
@@ -185,6 +187,9 @@ private:
     size_t liveCount_ = 0;
     std::chrono::steady_clock::time_point liveSync_{}; // the last sync with live clusters, and what its shading took
     double liveShadeMs_ = 0.0;
+    LivePrice livePrice_;      // per grid point
+    LiveWait liveWait_;
+    size_t livePatches_ = 0;   // this frame's share of them (sync)
     std::vector<uint8_t> visible_;  // per cluster, the last draw's: those on screen are shaded first
     size_t sideDirty_[2] = {}, sideShaded_[2] = {};
     bool countSides = false;

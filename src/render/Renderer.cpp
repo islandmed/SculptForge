@@ -2029,6 +2029,13 @@ void Renderer::freeSlot(MeshSlot& s) {
     s = MeshSlot();
 }
 
+LiveWait Renderer::microLiveWait() const {
+    LiveWait longest;
+    for (const MeshSlot& s : slots_)
+        if (s.micro && s.micro->liveWait().frames > longest.frames) longest = s.micro->liveWait();
+    return longest;
+}
+
 size_t Renderer::microLiveClusters() const {
     size_t total = 0;
     for (const MeshSlot& s : slots_)

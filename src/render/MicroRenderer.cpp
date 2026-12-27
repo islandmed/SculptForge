@@ -777,7 +777,7 @@ void MicroRenderer::shadePending(const Mesh& mesh, bool all) {
         }
     }
     if (liveCount_) {
-        shadeLive(mesh, shaded < limit ? limit - shaded : 1);
+        shadeLive(mesh, shaded < livePatches_ ? livePatches_ - shaded : 1);
     } else if (const size_t room = shaded < limit ? limit - shaded : 0; !deferStale && staleCount_ && room) {
         seeds.clear();
         for (size_t w = 0; w < stale_.size() && seeds.size() < room; ++w)
@@ -843,6 +843,7 @@ void MicroRenderer::deferShading(const Mesh& mesh) {
     }, 256);
     pendingCount_ = count.load(), staleCount_ = 0;
     liveCount_ = size_t(std::count(live_.begin(), live_.end(), uint8_t(1)));
+    liveWait_.begin(pendingCount_);
     sendGhosts(mesh, std::span<const int16_t>(mesh.micro->disp.data(), mesh.micro->disp.size()), samples_);
     sendCorners(mesh, true);
 }
@@ -967,13 +968,15 @@ void MicroRenderer::shadeLive(const Mesh& mesh, size_t patches) {
             }
             live_[c] = 0, --liveCount_;
         }
+    liveWait_.frame();
+    if (seeds.empty()) return;
+    upload_.takeMs();
     const auto started = std::chrono::steady_clock::now();
     constexpr size_t kShadeSlice = 16384; // (as shadePending)
     for (size_t at = 0; at < seeds.size(); at += kShadeSlice)
         shadeSeeds(mesh, std::span<const uint32_t>(seeds).subspan(at, std::min(kShadeSlice, seeds.size() - at)), nullptr);
-    if (seeds.empty()) return;
-    const double ns = std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - started).count() / double(seeds.size() * samples_);
-    shadeNsPerPoint_ = shadeNsPerPoint_ > 0.0 ? shadeNsPerPoint_ * 0.7 + ns * 0.3 : ns;
+    livePrice_.learn(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count() - upload_.takeMs(), seeds.size(),
+                     seeds.size() * samples_);
 }
 
 // The sweep after a range widen: the next patches in order, as many as the rest budget holds (each with its ring's cost, as
@@ -1218,9 +1221,11 @@ bool MicroRenderer::sync(Mesh& mesh) {
                 sendCorners(mesh, mm.rescaled); // (a widened step: every value in steps is another)
             }
             if (liveCount_) {
-                const double ns = shadeNsPerPoint_ > 0.0 ? shadeNsPerPoint_ : 20.0;
-                const double ms = liveBudgetMs(mm.stroking || viewMoving);
-                const size_t most = std::max(size_t(ms * 1e6 / ns), size_t(mm.samples) * 3);
+                const bool smooth = mm.stroking || viewMoving;
+                const double points = liveBudgetMs(smooth) * 1e6 / livePrice_.or_(20.0);
+                livePatches_ = std::max(size_t(points / double(mm.samples)), liveWait_.atLeast(smooth));
+                if (std::getenv("SF_SHADE_BUDGET_POINTS")) livePatches_ = std::max<size_t>(1, shadeBudget / (size_t(mm.samples) * 3)); // (tests)
+                const size_t most = std::max(size_t(points), size_t(mm.samples) * 3);
                 shadeBudget = shadeBudget ? std::min(shadeBudget, most) : most;
             }
             const auto before = std::chrono::steady_clock::now();

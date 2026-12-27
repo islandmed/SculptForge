@@ -19,6 +19,7 @@
 
 #include "core/Micro.h"
 #include "render/GL.h"
+#include "render/LiveShade.h"
 #include "render/TexelStore.h"
 
 #include <cstdint>
@@ -79,7 +80,7 @@ private:
     // More than a frame holds after an undo, a redo or a Move: MicroRenderer's live clusters (deferShading), for the coarse grids and the pages.
     bool tooMuchForAFrame(const MicroMesh& mm, const MicroRenderer& r) const;
     void defer(const Mesh& mesh, MicroRenderer& r);
-    void shadeLive(const Mesh& mesh, MicroRenderer& r, double ms);
+    void shadeLive(const Mesh& mesh, MicroRenderer& r, double ms, size_t atLeast);
     void shadeSlots(const Mesh& mesh, MicroRenderer& r, std::vector<uint32_t>& seeds); // (the full shading of these base triangles' pages)
     void sendCorners(const Mesh& mesh, MicroRenderer& r, bool allLive); // (else this sync's changed triangles)
     bool growPool(uint32_t pages);
@@ -116,7 +117,7 @@ private:
     std::vector<uint8_t> coarseQueued_;
     size_t coarseHead_ = 0;
     std::vector<uint64_t> liveBits_; // base triangles of live clusters whose coarse shading waits
-    double liveNsPerTile_ = 0.0; // (shadeLive's own: the queue's few tiles at a time, each with its ring, cost several times as much)
+    LivePrice livePrice_, livePagePrice_; // per tile; per grid point of a page (the queue's own: its few tiles at a time, each with its ring, cost more)
     size_t liveTiles_ = 0, stalePages_ = 0; // ... and the pages marked kStale
     size_t queuedCoarse() const { return pendingCoarse_.size() - coarseHead_; }
     // After resendHeights: every tile's coarse shading again, base triangles sweepNext_ .. sweepEnd_ still to go, at

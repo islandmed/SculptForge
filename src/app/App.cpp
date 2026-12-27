@@ -1346,6 +1346,7 @@ int App::run() {
     const bool logRedraw = std::getenv("SF_REDRAW_LOG") != nullptr; // why each frame is drawn (bug reports)
     // SF_FRAME_LOG=ms: every frame slower than that, with where its time went.
     const double frameLogMs = std::getenv("SF_FRAME_LOG") ? std::atof(std::getenv("SF_FRAME_LOG")) : -1.0;
+    bool shadingWaits = false;
     double phase[10] = {};
     int phases = 0;
     const auto mark = [&] {
@@ -1919,6 +1920,11 @@ int App::run() {
         mark();
         if (phases == 7) // (Help > Benchmark splits each phase's frames by these)
             for (int k = 0; k < 6; ++k) frameSplitMs_[k] = phase[k + 1] - phase[k];
+        if (frameLogMs >= 0.0) { // (a big undo, redo or Move: how long its shading took to follow)
+            const bool waits = renderer_.microLiveClusters() > 0;
+            if (std::exchange(shadingWaits, waits) && !waits)
+                SDL_Log("shading caught up %.0f ms after the edit, in %zu frames", renderer_.microLiveWait().ms, renderer_.microLiveWait().frames);
+        }
         if (phases == 7 && frameLogMs >= 0.0) {
             // A streamed Micro level (Focus Detail) adds its main-thread parts and the coarse shading still waiting (#184's
             // freeze: SF_FRAME_LOG=100 for the reporter's log). (Taken every frame, so a slow frame shows its own; not while

@@ -9,6 +9,7 @@
 #include "core/Reference.h"
 #include "core/Splats.h"
 #include "core/UploadOrder.h"
+#include "render/LiveShade.h"
 #include "render/BufferUpload.h"
 #include "render/Camera.h"
 #include "render/Clusters.h"
@@ -429,6 +430,7 @@ public:
     // Micro grid points whose shading still waits for a frame's budget (MicroRenderer::pendingShading, all slots).
     size_t microPendingShading() const;
     size_t microLiveClusters() const;             // tests: clusters drawn live while their shading waits (MicroRenderer::deferShading)
+    LiveWait microLiveWait() const;               // tests and SF_FRAME_LOG: how long they waited (the longest of the micro levels)
     std::vector<uint32_t> readMicroShading() const; // tests: the first micro level's shading as the GPU holds it
     size_t microPagesShaded() const; // (tests: Focus Detail tiles with their full grid and its shading in)
     size_t microFocusShadingOff(const Mesh& mesh); // (tests: a streamed level's, 0 = all of it as made afresh)

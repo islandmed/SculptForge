@@ -194,7 +194,7 @@
 //                            the tray, -1 when closed); OP is == != < <= > >=; N may be $NAME, $NAME*K,
 //                            $NAME+K or $NAME-K (see remember)
 //                            view_others_marks (the view vs only the active Part shown: pixels off by > 25 grey levels),
-//                            micro_live_clusters, micro_shading_off (a big undo's shading: clusters that wait; points not as sent up whole),
+//                            micro_live_clusters, micro_live_frames, micro_shading_off (a big undo's shading: clusters that wait; frames the wait took; points not as sent up whole),
 //                            view_stale (gh#184: the view vs the same mesh sent up whole again, mean pixel difference 0-255),
 //                            view_vs_mark (mean pixel difference to mark_view's view), view_nearer_mark (that, less the same to mark_view other's),
 //                            micro_pending_coarse (Focus Detail: tiles whose coarse shading still waits for a frame),
@@ -3411,6 +3411,7 @@ double Demo::query(const std::string& name, bool& known) const {
         for (size_t i = 0; i < all.size(); i += 4) marks += std::abs(luma(all, i) - luma(solo, i)) > 25.0;
         return double(marks);
     }
+    if (name == "micro_live_frames") return double(app_.renderer_.microLiveWait().frames); // (frames that shaded some of them: this wait's, or the last one's)
     if (name == "micro_live_clusters") return double(app_.renderer_.microLiveClusters()); // (a big undo: drawn live, their shading waits)
     if (name == "micro_shading_off") { // fine points whose shading on the GPU differs in any bit from the same mesh's sent up whole
         if (const Mesh& m = app_.displayedMesh(); m.micro && m.micro->focus) return double(app_.renderer_.microFocusShadingOff(m)); // (its coarse grids and pages)

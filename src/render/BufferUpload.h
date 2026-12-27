@@ -12,7 +12,11 @@
 
 #include "render/GL.h"
 
+#include <chrono>
 #include <cstddef>
+#include <cstdlib>
+#include <thread>
+#include <utility>
 
 namespace sf {
 
@@ -27,6 +31,9 @@ public:
     }
     // The bytes the next copy() calls read from.
     void stage(const void* data, size_t bytes) {
+        const Timed timed(*this);
+        // (tests, read each call: a graphics card that is still drawing the last frame)
+        if (const char* e = std::getenv("SF_UPLOAD_WAIT_MS"); e && std::atoi(e) > 0) std::this_thread::sleep_for(std::chrono::milliseconds(std::atoi(e)));
         copies_ = gl::copyUploads();
         data_ = static_cast<const char*>(data);
         if (!copies_) return;
@@ -37,6 +44,7 @@ public:
     // Staged bytes [from, from + bytes) into `target` at `to` (the staged data must still be there: it is read here when
     // the update is not a copy).
     void copy(GLuint target, size_t from, size_t to, size_t bytes) {
+        const Timed timed(*this);
         if (!copies_) {
             gl::BindBuffer(GL_COPY_WRITE_BUFFER, target);
             gl::BufferSubData(GL_COPY_WRITE_BUFFER, GLintptr(to), GLsizeiptr(bytes), data_ + from);
@@ -46,6 +54,8 @@ public:
         gl::BindBuffer(GL_COPY_WRITE_BUFFER, target);
         gl::CopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, GLintptr(from), GLintptr(to), GLsizeiptr(bytes));
     }
+    // What stage() and copy() took since the last call, most of it waiting for the graphics card.
+    double takeMs() { return std::exchange(ms_, 0.0); }
     // Unbinds the copy targets (after the last copy of an update).
     static void done() {
         gl::BindBuffer(GL_COPY_READ_BUFFER, 0);
@@ -59,6 +69,13 @@ public:
     }
 
 private:
+    struct Timed {
+        explicit Timed(BufferUpload& u) : upload(u) {}
+        ~Timed() { upload.ms_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count(); }
+        BufferUpload& upload;
+        std::chrono::steady_clock::time_point from = std::chrono::steady_clock::now();
+    };
+    double ms_ = 0.0;
     GLuint staging_ = 0;
     bool copies_ = false;
     const char* data_ = nullptr;
