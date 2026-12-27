@@ -24,7 +24,7 @@ struct PicturePickFrom {
 class PicturePick : public ScreenSculpt::Picker {
 public:
     // `mesh` and `tree` as they are before the stroke: borrowed. Nobody may change them while this lives; if somebody does, holds() says so before they are looked at (of a mesh that had no marks waiting: lend no other).
-    PicturePick(const PicturePickFrom& from, const Mesh& mesh, const BVH& tree, const ScreenSculpt::Weight& weight = {}) : from_(from), mesh_(&mesh), was_(now()) { ray_.begin(mesh, tree, weight); }
+    PicturePick(const PicturePickFrom& from, const Mesh& mesh, const BVH& tree, const ScreenSculpt::Weight& weight = {}) : from_(from), mesh_(&mesh), tree_(&tree), was_(now()) { ray_.begin(mesh, tree, weight); }
     bool holds() const override { return now() == was_; }
     bool pick(const ScreenSculpt::Dab& d, bool shown, ScreenSculpt::Picked& out) override {
         DabPickFrom f = from_.pick;
@@ -39,16 +39,23 @@ public:
         return true;
     }
     void laid(const ScreenSculpt::OnMesh& dab) override { ray_.add(dab); }
+    void within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) const override { tree_->queryVertices(*mesh_, centre, radius, points); }
+    float moved(const glm::vec3& centre, float radius) const override { return ray_.moved(centre, radius); }
+    void point(uint32_t v, glm::vec3& x, glm::vec3& normal) override {
+        const MeshRay::At& at = ray_.at(v);
+        x = at.x, normal = at.normal;
+    }
 
 private:
-    // Its places in memory and its marks: whoever changes a mesh moves one of them.
-    using Marks = std::tuple<const void*, size_t, const void*, size_t, uint64_t, size_t, size_t, bool>;
+    // Its places in memory and its marks, and the tree's: whoever changes a mesh moves one of them.
+    using Marks = std::tuple<const void*, size_t, const void*, size_t, uint64_t, size_t, size_t, bool, uint64_t>;
     Marks now() const {
         const Mesh& m = *mesh_;
-        return {m.positions.data(), m.positions.size(), m.triangles.data(), m.triangles.size(), m.changeStamp, size_t(m.dirtyBegin), size_t(m.dirtyEnd), m.topologyDirty};
+        return {m.positions.data(), m.positions.size(), m.triangles.data(), m.triangles.size(), m.changeStamp, size_t(m.dirtyBegin), size_t(m.dirtyEnd), m.topologyDirty, tree_->structureSerial()}; // (the ray keeps what it found by the tree's node numbers)
     }
     PicturePickFrom from_;
     const Mesh* mesh_;
+    const BVH* tree_;
     Marks was_;
     MeshRay ray_;
 };

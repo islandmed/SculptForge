@@ -287,6 +287,11 @@ public:
         virtual bool holds() const = 0; // what it borrowed is as it was: asked before each pick, and it is let go of for good if not
         virtual bool pick(const Dab& asked, bool shown, Picked& out) = 0; // `shown`: only shown until the next, nothing may be kept of it. False: no dab
         virtual void laid(const OnMesh& dab) = 0;                         // a whole dab, once, in order
+        // The points a dab's plane is made of, for a brush too small for those that go along: the start mesh's within a ball, by number; how far one that lies in
+        // the ball now may have come from outside it; and a point as the dabs so far leave it.
+        virtual void within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) const = 0;
+        virtual float moved(const glm::vec3& centre, float radius) const = 0;
+        virtual void point(uint32_t v, glm::vec3& x, glm::vec3& normal) = 0;
     };
     bool picks() const { return picker_ != nullptr; }
     void pickWith(std::shared_ptr<Picker> picker) { picker_ = std::move(picker); } // after begin(); null: what it borrows is another's from here on
@@ -297,6 +302,7 @@ public:
     // The stroke stands on less than the mesh knows (a press that couldn't ask it): whatever crosses() says, it is done again before it is laid.
     void doubt() { doubted_ = true; }
     bool doubted() const { return doubted_; }
+    bool asks() const { return asking_.mesh != nullptr; } // the points of its planes are asked as the pen comes near them
     bool crosses() const; // on the view, something the strokes before it moved lies where its dabs look or reach, seen or not: else they hold as they are
     // This stroke anew, into `to`: `mesh` has the ones before it by now, `press` is what ground() would have got had it waited. It roams and has an image if this
     // one does. Nothing: it finds no surface there; Wrong: `to` lacks something this one has. After either, keep this one.
@@ -361,6 +367,7 @@ private:
         std::vector<std::shared_ptr<const Rule>> held; // (theirs, where a dab brought its own)
         std::vector<std::shared_ptr<const SymCopy>> images; // beside `past`: where each one's image goes; null: it has none
         std::vector<size_t> strokes;                   // where in `past` each stroke after the first begins
+        bool few = false;                              // too few for the brush of the press, whose stroke asked the mesh for more
         bool masked = false;                           // some points are held back: which pixels are isn't known
         void know(const Mesh& mesh, const Weight& weight, bool edges, const Weight& imageWeight = {}); // of the points in `who`
         Rule::Sample sample() const { return {who, pos, nrm, weights, edges, dense, each, thin}; }
@@ -390,6 +397,18 @@ private:
     int strokesOn_ = 1;
     bool planned_ = false;           // the dabs have their planes from it: for good, unless
     size_t scarce_ = 0;
+    // A small brush with a picker: its points are asked of the mesh as the pen comes near, one of each row of 2^level, instead of a million at the press.
+    struct Asking {
+        const Mesh* mesh = nullptr; // null: not that way
+        Weight weight;
+        uint32_t level = 0;
+        bool edges = false;
+        std::vector<uint32_t> around; // the rows' own within `radius` of `at`, as the stroke found them
+        glm::vec3 at{0.0f};
+        float radius = 0.0f;
+        Ground near; // of the dab in hand
+    } asking_;
+    bool gather(const glm::vec3& center, float reach); // asking_.near for a dab there. False: not that way
     bool doubted_ = false;
     bool unpaired_ = false;          // with an image, and the points had no twins
     bool planned() const { return planned_ && scarce_ == 0 && !unpaired_; }

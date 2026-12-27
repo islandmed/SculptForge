@@ -451,6 +451,11 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
         // (Counted from few: as many more as that may be off by, or grounded() says no to what was just taken.)
         const float aim = std::max(2000.0f, float(kAim) * (1.0f + 3.0f / std::sqrt(float(std::max<size_t>(fewest, 1)))));
         while (dense > 0 && float(fewest << (level - dense)) < aim) --dense;
+        if (picker_ && !shown && !twice_ && picker_->holds()) { // (what a dab needs is asked when its turn comes: gather())
+            asking_ = {};
+            asking_.mesh = &mesh, asking_.weight = weight, asking_.edges = edges, asking_.level = dense;
+            g->few = true;
+        } else {
         int ring = 2; // (at least two radii)
         size_t in = within[0] + within[1] + within[2];
         while (ring + 1 < kRings && ((in + within[size_t(ring) + 1]) << (level - dense)) <= most) in += within[size_t(++ring)];
@@ -481,6 +486,7 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
         poolFor(list.size(), [&](size_t from, size_t to) {
             for (size_t i = from; i < to; ++i) put(i, list[i]);
         }, 1 << 14);
+        }
     }
     groundMs_[1] = spent();
     const size_t look = whole ? g->dense : g->who.size();
@@ -522,6 +528,32 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
     g->masked = held(g->weights) || held(g->others);
     g->seen = z_;
     groundMs_[3] = spent();
+}
+
+bool ScreenSculpt::gather(const glm::vec3& center, float reach) {
+    Asking& a = asking_;
+    if (!a.mesh || !picker_ || !(toldRadius_ > 0.0f)) return false;
+    const size_t n = a.mesh->vertexCount();
+    const float wide = reach + picker_->moved(center, reach);
+    if (!(a.radius > 0.0f && glm::distance(center, a.at) + wide <= a.radius)) { // (twice as far, for the dabs that follow)
+        a.at = center, a.radius = 2.0f * wide;
+        picker_->within(center, a.radius, a.around);
+        std::erase_if(a.around, [&](uint32_t v) { return chosen(v >> a.level, a.level, n) != v || loose(*a.mesh, v); });
+        a.radius *= 0.9999f; // (a hair within what was asked, for the rounding)
+    }
+    Ground& g = a.near;
+    g.who.clear(), g.pos.clear(), g.nrm.clear(), g.listRadius = 0.0f;
+    for (const uint32_t v : a.around) {
+        const glm::vec3 from = a.mesh->positions[v] - center;
+        if (!(glm::dot(from, from) < wide * wide)) continue;
+        glm::vec3 x, normal;
+        picker_->point(v, x, normal);
+        const glm::vec3 o = x - center;
+        if (glm::dot(o, o) < reach * reach) g.who.push_back(v), g.pos.push_back(x), g.nrm.push_back(normal);
+    }
+    g.dense = g.who.size(), g.each = g.thin = size_t(1) << a.level;
+    g.know(*a.mesh, a.weight, a.edges);
+    return true;
 }
 
 const std::vector<uint32_t>& ScreenSculpt::Ground::near(const glm::vec3& at, float radius, bool keep) {
