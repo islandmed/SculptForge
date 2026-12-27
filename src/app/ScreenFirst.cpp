@@ -235,7 +235,11 @@ void App::screenFirstGround() {
     // Covered faces of another shell are out of the dabs' planes here and of their moves at the lay (ScreenSculptCover.h).
     picture_->covered.reset();
     picture_->points = std::make_shared<PicturePoints>();
-    if (const std::shared_ptr<const Shells> shells = doc_.sculptor.pressShells(doc_.mesh)) {
+    const bool known = doc_.sculptor.shellsKnown(doc_.mesh);
+    const Uint64 t1 = SDL_GetTicksNS();
+    const std::shared_ptr<const Shells> shells = doc_.sculptor.pressShells(doc_.mesh);
+    if (!known) SDL_Log("picture stroke: the model's pieces were not all found before the press: %.1f ms", msSince(t1));
+    if (shells) {
         const auto depth = std::make_shared<const std::vector<float>>(screenDepth_);
         const ScreenSculpt::Dab& at = *picture_->press.brush;
         const float brush = brushInMesh(pictureView_, *depth, at.x, at.y, at.radius);
@@ -375,10 +379,18 @@ void App::screenFirstGather() {
         if (mesh.dirty() || mesh.changeStamp == 0 || mesh.normals.size() != mesh.vertexCount()) return; // (not with the renderer yet)
     }
     // (Whatever the brush: what a stroke is made of is set at its press, so after a Smooth it is still the Smooth's.)
-    if (pictureTakenAll_ || paintMode_ || screenFirstRefusal(true)) return;
-    if (pictureTaken_.each == 0) pictureTaken_.start(mesh, groundEach(mesh));
-    pictureTakenAll_ = pictureTaken_.take(mesh, size_t(1) << 17); // (some 2 ms)
-    if (!pictureTakenAll_) redrawIn(0.0);
+    if ((pictureTakenAll_ && doc_.sculptor.shellsKnown(mesh)) || paintMode_ || screenFirstRefusal(true)) return;
+    if (!pictureTakenAll_) {
+        if (pictureTaken_.each == 0) pictureTaken_.start(mesh, groundEach(mesh));
+        pictureTakenAll_ = pictureTaken_.take(mesh, size_t(1) << 17); // (some 2 ms)
+        return redrawIn(0.0);
+    }
+    // Then the model's connected pieces, which a press needs too and which are found once for these triangles: some 2 ms a frame as well.
+    if (mesh.dirty()) return;
+    const Uint64 t0 = SDL_GetTicksNS();
+    bool all = false;
+    while (!(all = doc_.sculptor.shellsAhead(mesh, size_t(1) << 19)) && msSince(t0) < 2.0) {}
+    if (!all) redrawIn(0.0);
 }
 
 bool App::screenFirstDab(float x, float y, float pressure) {

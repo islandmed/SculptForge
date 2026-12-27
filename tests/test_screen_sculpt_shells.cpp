@@ -432,3 +432,100 @@ TEST(screen_sculpt_covered_press_on_a_busy_mesh_asks_nothing) {
     CHECK(apart < 0.1f * most);
     CHECK(moved == 0);
 }
+
+namespace {
+
+// By one thread and one plain loop: what any other way must find.
+std::vector<uint32_t> piecesPlainly(const Mesh& m, uint32_t& count) {
+    std::vector<uint32_t> up(m.positions.size()), id(m.positions.size(), ~0u);
+    std::vector<bool> used(m.positions.size());
+    for (uint32_t v = 0; v < uint32_t(up.size()); ++v) up[v] = v;
+    const auto root = [&](uint32_t v) {
+        while (up[v] != v) v = up[v] = up[up[v]];
+        return v;
+    };
+    for (const glm::uvec3& t : m.triangles)
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t a = root(t[k]), b = root(t[(k + 1) % 3]);
+            up[std::max(a, b)] = std::min(a, b), used[t[k]] = true;
+        }
+    count = 0;
+    for (uint32_t v = 0; v < uint32_t(up.size()); ++v)
+        if (used[v]) id[v] = root(v) == v ? count++ : id[root(v)];
+    return id;
+}
+
+Mesh piecesModel() { // three pieces, several blocks of points, and at the end two points of no triangle
+    Mesh far = makeTorus(400, 1.0f), small = makeTorus(16, 0.2f);
+    for (glm::vec3& p : far.positions) p.x += 5.0f;
+    Mesh m = mergeMeshes({&far, &small, &far});
+    const size_t n = m.positions.size();
+    m.positions.resize(n + 2, glm::vec3(9.0f)), m.normals.resize(n + 2, glm::vec3(0.0f, 0.0f, 1.0f));
+    return m;
+}
+
+} // namespace
+
+TEST(screen_sculpt_the_pieces_found_a_part_at_a_time_are_those_found_at_once) {
+    const Mesh m = piecesModel();
+    uint32_t want = 0;
+    const std::vector<uint32_t> plainly = piecesPlainly(m, want);
+    CHECK(want == 3 && m.positions.size() > (size_t(2) << 16) && plainly.back() == ~0u);
+    std::vector<uint32_t> once;
+    CHECK(connectedShells(m, once) == want && once == plainly);
+    size_t before = 0;
+    for (const size_t items : {size_t(1), size_t(1) << 17, size_t(1) << 18, ~size_t(0)}) {
+        ShellSearch s(m);
+        size_t steps = 1;
+        while (!s.step(m, items)) ++steps;
+        std::printf("  %zu at a time: %zu steps\n", items, steps);
+        CHECK(s.found.count == want && s.found.id == plainly);
+        CHECK(before == 0 || steps < before); // (more at a time, fewer steps: it does stop in between)
+        before = steps;
+    }
+    ShellSearch none{Mesh()};
+    while (!none.step(Mesh(), 1)) {}
+    CHECK(none.found.count == 0 && none.found.id.empty());
+}
+
+TEST(screen_sculpt_a_press_uses_the_pieces_found_ahead_and_none_of_other_triangles) {
+    Mesh m = piecesModel();
+    m.topologyDirty = true;
+    m.clearDirty(); // (as the renderer leaves it)
+    uint32_t want = 0;
+    const std::vector<uint32_t> plainly = piecesPlainly(m, want);
+    Sculptor s;
+    CHECK(!s.shellsKnown(m));
+    size_t steps = 1;
+    while (!s.shellsAhead(m, 1)) ++steps;
+    CHECK(steps > 10 && s.shellsKnown(m));
+    const auto first = s.pressShells(m);
+    CHECK(first && first->count == want && first->id == plainly);
+    CHECK(s.pressShells(m) == first); // (the same list, not another)
+    // A press when half of them are found: the rest is found then.
+    Sculptor half;
+    for (size_t i = 0; i < steps / 2; ++i) CHECK(!half.shellsAhead(m, 1));
+    const auto rest = half.pressShells(m);
+    CHECK(rest && rest->count == want && rest->id == plainly && half.shellsKnown(m));
+    // Two pieces sewn together in between, by one triangle in the place of another, nowhere `sig` looks: the half is thrown away.
+    for (const bool ahead : {false, true}) {
+        Mesh sewn = m;
+        sewn.clearDirty();
+        Sculptor by;
+        for (size_t i = 0; i < steps / 2; ++i) CHECK(!by.shellsAhead(sewn, 1));
+        const size_t step = sewn.triangles.size() / 61;
+        CHECK(step > 2);
+        sewn.triangles[1] = {sewn.triangles[1].x, sewn.triangles[1].y, sewn.triangles[sewn.triangles.size() / 2].x};
+        sewn.triangles[step + 1].z = sewn.triangles.back().x;
+        sewn.topologyDirty = true;
+        CHECK(by.shellsAhead(sewn, 1) && !by.shellsKnown(sewn)); // (not the time: not with the renderer yet)
+        sewn.clearDirty();
+        if (ahead)
+            while (!by.shellsAhead(sewn, 1)) {}
+        uint32_t now = 0;
+        const std::vector<uint32_t> anew = piecesPlainly(sewn, now);
+        CHECK(now < want);
+        const auto got = by.pressShells(sewn);
+        CHECK(now == 1 ? !got : got && got->count == now && got->id == anew);
+    }
+}
