@@ -1074,11 +1074,11 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
         if (d.r > 0.0f) least = std::min(least, d.r);
     uint32_t apart = n >= 4 ? 2 : 1;
     const auto covers = [&](uint32_t st) { const float e = baseEdge_ / float(n) * float(st); return 3.14159265f * least * least / (0.866f * e * e); };
-    while (apart * 2 <= n && covers(apart * 2) >= 3000.0f) apart *= 2;
+    while (apart * 2 <= n && covers(apart * 2) >= 2000.0f) apart *= 2;
     lastPlaneStride = apart;
     struct Sampled {
         glm::vec3 at, normal;
-        float start, now, free;
+        float now, free;
     };
     const size_t C = cand_.size();
     const uint32_t cs = n / apart, per = (cs + 1) * (cs + 2) / 2;
@@ -1115,7 +1115,7 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
                 for (uint32_t i = 0; i + j <= n; i += apart, ++q) {
                     const uint32_t idx = MicroMesh::index(i, j, n);
                     T.eval(i, j, q->at, q->normal);
-                    q->start = q->now = float(g[idx]) * mm.step, q->free = free ? free[idx] : 1.0f;
+                    q->now = float(g[idx]) * mm.step, q->free = free ? free[idx] : 1.0f;
                     const glm::vec3 p = q->at + q->normal * q->now;
                     lo = glm::min(lo, p), hi = glm::max(hi, p), low = std::min(low, q->now), high = std::max(high, q->now);
                 }
@@ -1129,32 +1129,83 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
         void add(const Sum& o) { nrm += o.nrm, ctr += o.ctr, w += o.w; }
     };
     std::vector<Sum> sums;
-    // Where the pen touches when a dab's turn comes: the point it was put on, taken through the dabs before it as any point is. (That very point: Clay's plane
-    // goes by its height, and between a pore and the skin round it a dab tells apart, so the mean of their moves is nobody's.)
-    struct Touched {
-        glm::vec3 normal{0.0f};
-        float free = 0.0f;
-    };
-    std::vector<Touched> touched(D);
-    poolFor(D, [&](size_t b, size_t e) {
-        for (size_t k = b; k < e; ++k) {
-            float best = kernels[k].r * kernels[k].r;
-            for (size_t c = 0; c < C; ++c) {
-                const glm::vec3 to = glm::clamp(kernels[k].center, boxes[c].lo, boxes[c].hi) - kernels[k].center;
-                if (glm::dot(to, to) >= best) continue;
-                for (const Sampled *q = &sample[c * per], *end = q + per; q < end; ++q) {
-                    const glm::vec3 o = q->at + q->normal * q->start - kernels[k].center;
-                    if (const float far = glm::dot(o, o); far < best) best = far, touched[k] = {q->normal, q->free};
-                }
-            }
+    // Where the pen touches when a dab's turn comes: its ray, against the surface as the dabs before have left it. (Seen at a slant the raised surface meets the
+    // ray beside the old place, not above it.) First the sample's own triangles, then the grid's where that was hit.
+    std::vector<std::vector<uint32_t>> by(C); // each triangle's dabs so far, in order
+    const auto meet = [&](size_t k, glm::vec3& at) {
+        const glm::vec3 from = dabs[k].center;
+        const float len = glm::length(dabs[k].viewDir);
+        if (!(len > 1e-9f)) return false;
+        const glm::vec3 way = dabs[k].viewDir / len;
+        const auto crosses = [&](const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, float& t, float& x, float& y) { // (the plane; x, y: how far towards b and c)
+            const glm::vec3 e1 = b - a, e2 = c - a, h = glm::cross(way, e2);
+            const float det = glm::dot(e1, h);
+            if (std::abs(det) < 1e-24f) return false;
+            const glm::vec3 o = from - a, q = glm::cross(o, e1);
+            x = glm::dot(o, h) / det, y = glm::dot(way, q) / det, t = glm::dot(e2, q) / det;
+            return std::isfinite(x + y + t);
+        };
+        const glm::vec3 inv(1.0f / (std::abs(way.x) > 1e-20f ? way.x : 1e-20f), 1.0f / (std::abs(way.y) > 1e-20f ? way.y : 1e-20f), 1.0f / (std::abs(way.z) > 1e-20f ? way.z : 1e-20f));
+        float best = std::numeric_limits<float>::max(), u = 0.0f, v = 0.0f;
+        size_t hit = C;
+        for (size_t c = 0; c < C; ++c) {
+            const Box& box = boxes[c];
+            const glm::vec3 t0 = (box.lo - from) * inv, t1 = (box.hi - from) * inv, tn = glm::min(t0, t1), tf = glm::max(t0, t1);
+            const float enter = std::max({tn.x, tn.y, tn.z}), leave = std::min({tf.x, tf.y, tf.z}), slack = 1e-4f * baseEdge_;
+            if (enter > leave + slack || enter > best) continue;
+            const Sampled* q = &sample[c * per];
+            const auto pos = [&](uint32_t i, uint32_t j) {
+                const Sampled& a = q[MicroMesh::index(i, j, cs)];
+                return a.at + a.normal * a.now;
+            };
+            for (uint32_t j = 0; j < cs; ++j)
+                for (uint32_t i = 0; i + j < cs; ++i)
+                    for (int upper = 0; upper < (i + j + 1 < cs ? 2 : 1); ++upper) {
+                        float t, x, y;
+                        if (!crosses(upper ? pos(i + 1, j + 1) : pos(i, j), upper ? pos(i, j + 1) : pos(i + 1, j), upper ? pos(i + 1, j) : pos(i, j + 1), t, x, y)) continue;
+                        if (x < -1e-4f || y < -1e-4f || x + y > 1.0002f || t >= best) continue;
+                        best = t, hit = c, u = (upper ? float(i + 1) - x : float(i) + x) * float(apart), v = (upper ? float(j + 1) - y : float(j) + y) * float(apart);
+                    }
         }
-    }, 1, 2);
-    std::vector<std::vector<uint32_t>> reached(D); // each dab's triangles, by their places in cand_: those that stand in its ball when its turn comes
-    std::vector<uint32_t> named;
+        if (hit == C) return false;
+        thread_local std::vector<float> base;
+        const uint32_t tri = cand_[hit];
+        MicroTriangle T;
+        T.set(m, tri, n);
+        const int16_t* g = mm.disp.data() + size_t(tri) * S;
+        const float* free = freedom(tri, base);
+        const auto grid = [&](uint32_t i, uint32_t j) {
+            glm::vec3 p, nn;
+            T.eval(i, j, p, nn);
+            const uint32_t idx = MicroMesh::index(i, j, n);
+            float h = float(g[idx]) * mm.step;
+            if (!free || free[idx] > 0.0f)
+                for (uint32_t w : by[hit]) h += kernels[w].add(p + nn * h, nn, free ? free[idx] : 1.0f);
+            return p + nn * h;
+        };
+        for (int tries = 0; tries < 8; ++tries) {
+            u = std::clamp(u, 0.0f, float(n)), v = std::clamp(v, 0.0f, float(n) - u);
+            uint32_t i = std::min(uint32_t(u), n - 1), j = std::min(uint32_t(v), n - 1 - i);
+            const bool upper = i + j + 2 <= n && (u - float(i)) + (v - float(j)) > 1.0f;
+            float t, x, y;
+            if (!crosses(upper ? grid(i + 1, j + 1) : grid(i, j), upper ? grid(i, j + 1) : grid(i + 1, j), upper ? grid(i + 1, j) : grid(i, j + 1), t, x, y)) break;
+            if (std::abs(t - best) > least) break; // (edge-on: the sample's place stands)
+            best = t, u = upper ? float(i + 1) - x : float(i) + x, v = upper ? float(j + 1) - y : float(j) + y;
+            if (x >= -1e-3f && y >= -1e-3f && x + y <= 1.001f) break;
+        }
+        at = from + way * best;
+        return true;
+    };
+    std::vector<uint32_t> tris, named; // a dab's triangles, by their places in cand_: those that stand in its ball when its turn comes
     for (size_t k = 0; k < D; ++k) {
         LayKernel& d = kernels[k];
-        std::vector<uint32_t>& tris = reached[k];
+        tris.clear();
         if (!(d.r > 0.0f) || !std::isfinite(d.r) || !std::isfinite(glm::dot(d.center, d.center))) continue;
+        if (k > 0) {
+            meet(k, d.center);
+            // (a slant so flat that it went past what was looked for: the dabs one by one, nothing is written yet)
+            if (std::none_of(balls.begin(), balls.end(), [&](const glm::vec4& b) { return glm::distance(glm::vec3(b), d.center) + d.r <= b.w * 1.001f; })) return false;
+        }
         bool sort = false;
         for (size_t c = 0; c < C; ++c)
             if (boxes[c].meets(d.center, d.r)) tris.push_back(uint32_t(c)), sort = sort || behind[c];
@@ -1205,7 +1256,7 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
                 boxes[tris[i]].lo = lo, boxes[tris[i]].hi = hi;
             }
         }, kBlock, 2);
-        for (size_t j = k + 1; j < D; ++j) kernels[j].center += touched[j].normal * d.add(kernels[j].center, touched[j].normal, touched[j].free);
+        for (uint32_t c : tris) by[c].push_back(uint32_t(k));
     }
     float need = 0.0f;
     for (const Sampled& q : sample) need = std::max(need, std::abs(q.now));
@@ -1215,17 +1266,10 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
     layPlaneMs = lapMs(clock);
     std::vector<uint32_t> first, which; // each triangle's dabs, in order; from here on only triangles that have one
     {
-        std::vector<uint32_t> place(C, 0);
-        for (const auto& r : reached)
-            for (uint32_t c : r) ++place[c];
         std::vector<uint32_t> kept;
         first.push_back(0);
         for (size_t c = 0; c < C; ++c)
-            if (place[c]) kept.push_back(cand_[c]), first.push_back(first.back() + place[c]), place[c] = uint32_t(kept.size() - 1);
-        which.resize(first.back());
-        std::vector<uint32_t> at(first.begin(), first.end() - 1);
-        for (size_t k = 0; k < D; ++k)
-            for (uint32_t c : reached[k]) which[at[place[c]]++] = uint32_t(k);
+            if (!by[c].empty()) kept.push_back(cand_[c]), which.insert(which.end(), by[c].begin(), by[c].end()), first.push_back(uint32_t(which.size()));
         cand_.swap(kept);
     }
     const size_t L = cand_.size();

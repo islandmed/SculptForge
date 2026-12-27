@@ -380,8 +380,8 @@ public:
     // stroke is heading, for Sharp Crease's pull across it; 0 = none. pxPerUnit: screen pixels per world unit at the
     // dab, for Adaptive Detail tiles' depth (core/MicroTiles.h); 0 = unknown, the radius alone decides)
     // A whole stroke at once, the way dab() would have left it dab by dab: each grid point takes all the dabs that reach it in order, along its base
-    // normal, and is rounded once. The dabs' centres lie on the surface as the stroke found it; the surface carries them along. The stroke's only change
-    // (undo as after dabs). False, and nothing done: not a brush for this (layTakes), Adaptive Detail tiles, or the stroke has dabs already.
+    // normal, and is rounded once. The dabs' centres lie on the surface as the stroke found it; each is where its ray (viewDir) meets what the dabs before it leave. The stroke's only change
+    // (undo as after dabs). False, and nothing done: not a brush for this (layTakes), Adaptive Detail tiles, the stroke has dabs already, or a ray so flat that its dab slid out of reach.
     struct LayDab {
         glm::vec3 center{0.0f}, viewDir{0.0f, 0.0f, -1.0f};
         float radius = 0.0f, strength = 0.0f, focal = 0.0f;

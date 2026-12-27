@@ -322,6 +322,28 @@ TEST(micro_lay_leaves_what_the_dabs_leave) {
 }
 
 // What a mask holds isn't moved by a bit, and a stroke of dabs or of nothing before it is refused or empty.
+// Seen at a slant, all rays the same way: what a dab raises meets the next one's ray beside its old place.
+TEST(micro_lay_seen_at_a_slant) {
+    int missed = 0, all = 0;
+    const Mesh was = roughSphere(6, 3, 0.5f);
+    BVH bvh;
+    bvh.build(was);
+    for (const float turned : {30.0f, 45.0f, 60.0f})
+        for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Flatten})
+            for (const float edges : {1.5f, 4.0f, 12.0f}) {
+                Stroke s;
+                s.type = type, s.edges = edges, s.times = 2;
+                Way w;
+                const float r = edges * was.micro->baseEdge, x = std::sin(turned * 0.01745329f), half = std::max(1.5f * r, 0.12f), step = 0.15f * r;
+                const int count = int(2.0f * half / step);
+                for (int k = 0; k < s.times; ++k)
+                    for (int i = 0; i <= count; ++i) w.eyes.push_back(glm::vec3(x, -half + step * float(k % 2 ? count - i : i), 3.0f)), w.rays.push_back(glm::vec3(0.0f, 0.0f, -1.0f));
+                missed += one(was, bvh, s, turned < 40.0f ? "at 30" : turned < 50.0f ? "at 45" : "at 60", &w), ++all;
+            }
+    std::printf("  %d of %d missed\n", missed, all);
+    CHECK(missed == 0);
+}
+
 // Other strengths, Clay carved, masks that let a point move in part (the base's and the level's own, each fading across the stroke).
 TEST(micro_lay_at_other_strengths_carved_and_under_soft_masks) {
     int missed = 0, all = 0;
