@@ -863,6 +863,7 @@ int App::runUiTest(int w, int h, int fps) {
         touchTick(); // a finger's press that waited for a second finger long enough goes through
         if (interactiveStrokes_) { // (`interactive_strokes on`: what run() does each frame for a stroke's queued dabs)
             flushGrab();
+            screenFirstHeld();
             if (drainNextFrame_ || queueLeftBehind()) {
                 drainNextFrame_ = false;
                 runDrainQueue();
@@ -918,6 +919,7 @@ int App::runUiTest(int w, int h, int fps) {
             screenFirstWaiting();
             applyViewEffects();
             drawSceneViews(w, h, 1);
+            if (pictureFrame_ == PictureFrame::Asked) pictureFrame_ = PictureFrame::Drawn;
         }
         noteStillness();
         applyViewEffects();
@@ -1721,6 +1723,7 @@ int App::run() {
         flushGrab(); // Move: the pointer's moves since the last frame, as one
         flushGizmoDrag(); // a Gizmo drag: where the pointer is now
         flushForgeSphereDrag(); // a Forge Sphere drag: the same
+        screenFirstHeld();
         if (drainNextFrame_ || queueLeftBehind()) { // (the stroke ended last frame: what waited for it runs now, its own frame)
             drainNextFrame_ = false;
             runDrainQueue();
@@ -1866,6 +1869,7 @@ int App::run() {
         renderer_.setPictureWanted(screenFirstOn());
         screenFirstWaiting();
         drawSceneViews(fbW, fbH, samples); // the view, or both panes of a split view (SplitView.cpp)
+        if (pictureFrame_ == PictureFrame::Asked) pictureFrame_ = PictureFrame::Drawn, redrawIn(0.0);
         if (std::exchange(viewShotAsked_, false))
             if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 6);
         // (SF_PICTURE_SHOTS: the mesh once it has stood still for a while, then once more when the view has turned)
@@ -2845,7 +2849,7 @@ BrushType App::activeBrush() const {
 
 void App::onMouseDown(float x, float y, Uint8 button) {
     SF_SPAN("mouse down");
-    if (pressAt_ == 0 && button == SDL_BUTTON_LEFT) pressAt_ = SDL_GetTicksNS();
+    if (!replayingHeld_) pressAt_ = button == SDL_BUTTON_LEFT ? SDL_GetTicksNS() : 0; // (a held press: from when it came. One that turned the view placed no dab)
     if (screenFirstPress(x, y, button)) return; // (strokes on the picture still being laid: ScreenFirst.cpp)
     if (holdingPointer_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
         if (!holdingPointer_) drainQueue_.emplace_back(kHeldPress, Args{});
@@ -4077,7 +4081,8 @@ void App::strokeTo(float x, float y) {
 void App::notePressDab() {
     static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
     if (log && pressAt_) SDL_Log("press: first dab placed after %.1f ms", double(SDL_GetTicksNS() - pressAt_) * 1e-6);
-    pressAt_ = 0;
+    if (pictureWaited_) SDL_Log("press: waited %.1f ms to its first dab: %s", double(SDL_GetTicksNS() - pictureWaitedFrom_) * 1e-6, pictureWaited_);
+    pressAt_ = 0, pictureWaited_ = nullptr;
 }
 
 void App::drainStrokeDabs(double budgetSeconds) {

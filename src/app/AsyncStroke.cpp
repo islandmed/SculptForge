@@ -379,6 +379,8 @@ void App::replayHeldPointer() {
     const auto changesView = [this] { return drag_ == Drag::Orbit || drag_ == Drag::Pan || drag_ == Drag::Zoom || drag_ == Drag::Roll || drag_ == Drag::NavWidget || drag_ == Drag::SizeScrub; };
     // The whole held stroke arrives at once: thinning its backlog would drop most of what was drawn.
     dabQueue_.keep(true);
+    replayingHeld_ = true;
+    pictureFrame_ = PictureFrame::No;
     std::optional<PressBrush> picked; // the brush as it is now, where a press had another one
     std::optional<PressTool> switched; // and the mode switched on meanwhile, while a press from before it is replayed
     const auto switchBack = [&] {
@@ -416,6 +418,7 @@ void App::replayHeldPointer() {
     }
     switchBack(); // (still pressed: the stroke is under way, its moves need no mode)
     dabQueue_.keep(false);
+    replayingHeld_ = false;
     applyHeld(live);
     if (picked && drag_ == Drag::Stroke) { // (still pressed: the stroke goes on with its own brush, syncBrushSettings brings the picked one after it)
         camera_ = live.drawn.camera;

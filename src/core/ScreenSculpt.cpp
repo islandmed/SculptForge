@@ -100,7 +100,7 @@ void ScreenSculpt::beginOn(const ScreenSculpt& b) {
     clear();
     v_ = b.v_, back_ = b.back_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_;
     ground_ = b.ground_, planned_ = b.planned_;
-    if (ground_ && ground_->few) doubt(); // (too few points for its planes and no mesh to ask)
+    if (ground_ ? ground_->few : b.doubted_) doubt(); // (too few points for its planes, or none at all, and no mesh to ask)
     strokesOn_ = b.strokesOn_ + 1;
     others_ = b.others_;
     for (const Laid& l : b.laid_) {

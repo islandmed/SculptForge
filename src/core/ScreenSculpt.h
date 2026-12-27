@@ -285,6 +285,7 @@ public:
         std::vector<glm::vec4> data;
         glm::vec3 lo{0.0f}, hi{0.0f}; // what the dabs reach, in the mesh's space
         float most = 0.0f;            // no point goes farther
+        size_t left = 0;              // strokes that are not in it: the shader doesn't have their brush's formula
     };
     // A dab as the five numbers the shaders take (render/DabShader.h). False: a brush whose formula they don't have. With `copy` the dab's mirror
     // image, which is a dab too, on the other side (the formula knows no left and right); kImage in the last one's y says so: it goes from where its

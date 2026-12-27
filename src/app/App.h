@@ -734,6 +734,15 @@ private:
     PictureWeights pictureWeights_; // what the stroke being laid may move
     ScreenSculpt::View pictureView_; // of the picture as it was read
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
+    bool pictureWaitingWhole_ = false;     // ... with every dab of theirs
+    std::shared_ptr<PictureStroke> screenFirstTurned(); // the drawing of a turned view with the waiting strokes in it, to begin one on
+    const char* pictureWaitWhy_ = "";        // why screenFirstPressNow said no
+    const char* pictureWaited_ = nullptr;    // the press on hold: why it waits, and since when (the log)
+    Uint64 pictureWaitedFrom_ = 0;
+    bool replayingHeld_ = false; // replayHeldPointer: its presses came earlier
+    enum class PictureFrame : uint8_t { No, Asked, Drawn }; // the whole frame of a turned view a held press waits for
+    PictureFrame pictureFrame_ = PictureFrame::No;
+    void screenFirstHeld();
     uint64_t pictureNumber_ = 0;
     size_t dabsThinned_ = 0; // dabs left out because the stroke fell behind the pointer (DabQueue::thin), since the start (tests)
     size_t pictureLaid_ = 0; // strokes of the picture that are on the mesh, since the start (tests)
@@ -794,7 +803,7 @@ private:
     uint32_t screenFirstPart_ = 0;
     uint64_t pictureRestScene_ = 0;
     const char* screenFirstPlaceRefusal();
-    bool screenFirstHold(ScreenSculpt::View& v, bool card); // the last frame as the picture, seen from the active Part's own space
+    bool screenFirstHold(ScreenSculpt::View& v, bool card, bool atRest = true); // the last frame as the picture, seen from the active Part's own space; atRest: one taken before the press will do (asks the mesh whether it still holds)
     bool screenFirstSameView() const;            // the camera and the Part's place are the picture's
     float screenFirstPixelsPerDepth(const ScreenSculpt& pic) const; // pixels for one unit of the scene (the Part may be scaled)
     uint64_t screenFirstScene() const;           // changes with any Part's place, look, visibility or mesh
