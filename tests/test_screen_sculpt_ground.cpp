@@ -1068,6 +1068,9 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
             return true;
         };
     };
+    // `app`: as the app does it. The third stroke begins while the mesh is being moved, so the picture gives it its places; the one that waited asks the mesh, and so does
+    // the third when it is done again. Else all of them are told the same places, and only their planes can differ.
+    for (const bool app : {false, true})
     for (const bool grid : {false, true})
     for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease}) {
         Mesh mesh = start;
@@ -1133,7 +1136,26 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
         ScreenSculpt sure;
         CHECK(sure.begin(v, ScreenSculpt::castDepth(v, {0, 0, kSize, kSize}, castOn(mesh, tree))));
         if (grid) sure.roam();
+        const auto picker = [&] { return std::make_shared<PicturePick>(from, mesh, tree); };
+        if (app) sure.pickWith(picker());
         sure.ground(mesh, press);
+        if (app) {
+            stroke(three, 201.0f), stroke(sure, 201.0f);
+            sure.pickWith(nullptr);
+            CHECK(three.crosses()); // (so it is done again before it is laid)
+            ScreenSculpt again;
+            CHECK(three.again(again, mesh, press, castOn(mesh, tree), picker()) == ScreenSculpt::Again::Done);
+            again.pickWith(nullptr);
+            Mesh shown = mesh, done = mesh, waited = mesh;
+            lay(three, shown), lay(again, done), lay(sure, waited);
+            const auto b = sure.onMesh(nullptr, nullptr);
+            const float high = apart(waited, mesh), r = b.empty() ? 1.0f : b[0].kernel.r;
+            std::printf("  as in the app, %s%s: %.4f radii high; as shown %.5f radii off the one that waited (%.2f px at a 240 px brush), as laid %.7f\n", brushName(brush), grid ? ", on the grid" : "",
+                        double(high / r), double(apart(shown, waited) / r), double(240.0f * apart(shown, waited) / r), double(apart(done, waited) / r));
+            CHECK(high > 0.0f);
+            CHECK(apart(done, waited) == 0.0f);
+            continue;
+        }
         std::vector<glm::vec3> told;
         const glm::mat4 back = glm::inverse(v.proj * v.view);
         const glm::vec3 eye(glm::inverse(v.view)[3]);
@@ -1172,6 +1194,7 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
             ways = std::max({ways, glm::distance(a[i].kernel.areaCenter, c[i].kernel.areaCenter) / c[i].kernel.r, glm::distance(a[i].kernel.areaNormal, c[i].kernel.areaNormal)});
         std::printf("  %s%s: the points sent on and those carried one by one: planes %.7f apart; carried and laid: points %.7f, normals %.5f apart at most\n", brushName(brush), grid ? ", on the grid" : "",
                     double(ways), double(place), double(normal));
+        std::printf("    (%zu points sent on, %zu taken from the carried ones)\n", three.groundPoints(), alongside.groundPoints());
         CHECK(ways < 1e-4f);
         float plane = 0.0f, turned = 0.0f;
         for (size_t i = 0; i < std::min(a.size(), b.size()); ++i) {
@@ -1179,17 +1202,6 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
             turned = std::max(turned, glm::distance(a[i].kernel.areaNormal, b[i].kernel.areaNormal));
         }
         std::printf("  the third stroke (%s%s), its points taken before the first was laid: planes %.5f radii and %.5f off those of the laid mesh at most\n", brushName(brush), grid ? ", on the grid" : "", double(plane), double(turned));
-        // What that does: to the picture while the pen is down (the stroke laid as it was shown), and to the mesh, for which a stroke across waiting ones is done again.
-        CHECK(three.crosses());
-        ScreenSculpt again;
-        CHECK(three.again(again, mesh, press, castOn(mesh, tree)) == ScreenSculpt::Again::Done);
-        Mesh shown = mesh, done = mesh, waited = mesh;
-        lay(three, shown), lay(again, done), lay(sure, waited);
-        const float high = apart(waited, mesh), r = b.empty() ? 1.0f : b[0].kernel.r;
-        std::printf("  %s%s: %.4f radii high; as shown %.5f radii off the one that waited (%.2f px at a 240 px brush), as laid %.7f\n", brushName(brush), grid ? ", on the grid" : "", double(high / r),
-                    double(apart(shown, waited) / r), double(240.0f * apart(shown, waited) / r), double(apart(done, waited) / r));
-        CHECK(high > 0.0f);
-        CHECK(apart(done, waited) == 0.0f);
         CHECK(plane < 0.01f);
         CHECK(turned < 0.02f);
         CHECK(three.scarce() == 0);
