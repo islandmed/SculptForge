@@ -151,8 +151,8 @@ def turned(name, strokes, still, parts=False):
 
 
 def carved(name, behind):
-    """A stroke carves the outline in by some 9 px, and the pen comes down in the middle of that strip before the stroke is laid. Only a new frame can say what is there:
-    another ball of the same Part (a stroke, as if waited for), or nothing (the view turns, and no stroke is made)."""
+    """A stroke carves the outline in by some 12 px, and the pen comes down in the middle of that strip before the stroke is laid. Only a new frame can say what is there:
+    another ball of the same Part (a stroke, as if waited for), or nothing (the pen waits beside the model, and no stroke is made)."""
     view = ["camera 0 0", "look 0 0 0", "camera_distance 4", "wait_idle 30", "wait 1"]
     lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "run part_rename to=Body index=0"]
     if behind:  # (it comes beside the first, 1.42 to the right: ten times bigger, then straight behind)
@@ -163,11 +163,11 @@ def carved(name, behind):
     done = ["wait_value picture_strokes_waiting == 0 60", "wait_value stroke_draining == 0 60", "wait_idle 30", "wait_value picture_strokes_before == 0 1"]
     export = lambda what: ["run export_ply path=" + what + ".ply", "wait_idle 30"]
     undo = ["key ctrl+z", "wait_idle 30"]
-    carve = ["hold alt", "view_drag 0.594 0.50 0.594 0.57 0.4", "hold none"]
-    press = ["view_drag 0.596 0.556 0.66 0.556 0.6"]  # (x 763 of 1280: the outline was at 767 there and is at 758)
+    carve = ["hold alt", "view_drag 0.5797 0.50 0.5797 0.57 0.4", "hold none"]
+    press = ["view_drag 0.5789 0.5556 0.66 0.5556 0.6"]  # (x 741 of 1280, y 400: the outline was between 747 and 748 there and is between 735 and 736)
     lines += export("before") + carve + ["wait_value picture_strokes_waiting == 1 1"] + press
     if not behind:
-        lines += ["wait_value camera_yaw != 0 1", "wait_value picture_strokes_waiting == 1 1"]  # (turned, and the stroke still waits: nobody waited for it)
+        lines += ["wait_value picture_strokes_waiting == 1 1"]  # (the stroke still waits: nobody waited for it)
     lines += done
     strokes = 2 if behind else 1
     for i in range(strokes, 0, -1):
