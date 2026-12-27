@@ -6,6 +6,7 @@
 #include "TestHarness.h"
 
 #include "core/BVH.h"
+#include "core/Precision.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
 #include "core/Sculpt.h"
@@ -103,6 +104,7 @@ Result compare(const Case& c) {
             CHECK(sc.beginStroke(m, "Sculpt"));
             int i = 0;
             const glm::mat4 back = glm::inverse(v.view);
+            PickSmoother steady; // (as the app has it)
             for (float t = -0.3f; t <= 0.3f; t += kRadius * 0.03f, ++i) {
                 if (i % 5 != 2) continue; // (a fifth of a dab each on the picture: a whole one here, at their middle)
                 const glm::vec2 at = pen(t) / float(kSize) * 2.0f - 1.0f;
@@ -110,7 +112,7 @@ Result compare(const Case& c) {
                 RayHit hit;
                 if (!tree.raycast(m, eye, ray, hit)) continue;
                 DabParams p;
-                p.center = eye + ray * hit.t, p.viewDir = ray, p.radius = r / px * -(v.view * glm::vec4(p.center, 1.0f)).z, p.strength = c.strength, p.invert = c.invert;
+                p.center = eye + ray * steady.filter(hit.t, 0.5f * kRadius), p.viewDir = ray, p.radius = r / px * -(v.view * glm::vec4(p.center, 1.0f)).z, p.strength = c.strength, p.invert = c.invert;
                 sc.dab(m, tree, c.brush, p, Symmetry{false, false, false});
             }
             sc.endStroke();

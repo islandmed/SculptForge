@@ -126,13 +126,14 @@ TEST(screen_sculpt_with_points_of_the_mesh_two_strokes_are_those_of_the_brush_on
             Sculptor by;
             CHECK(by.beginStroke(today, "Sculpt"));
             glm::vec3 last(0.0f);
+            PickSmoother steady; // (as the app has it)
             for (int i = 0; i <= 20; ++i) {
                 const glm::vec3 aim = h.at(-0.3f + 0.03f * float(i), across);
                 RayHit hit;
                 CHECK(tree.raycast(today, eye, glm::normalize(aim - eye), hit));
                 DabParams p;
-                p.center = hit.position, p.viewDir = glm::normalize(aim - eye), p.radius = kRadius, p.strength = 0.6f;
-                p.strokeDelta = i ? hit.position - last : glm::vec3(0.0f), last = hit.position;
+                p.viewDir = glm::normalize(aim - eye), p.center = eye + p.viewDir * steady.filter(hit.t, 0.5f * kRadius), p.radius = kRadius, p.strength = 0.6f;
+                p.strokeDelta = i ? p.center - last : glm::vec3(0.0f), last = p.center;
                 by.dab(today, tree, brush, p, Symmetry{false, false, false});
             }
             by.endStroke();
