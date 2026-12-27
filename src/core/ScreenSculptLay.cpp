@@ -931,7 +931,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     points.clear();
     moves.clear();
     layLog_.clear();
-    beyond_ = 0;
+    beyond_ = keptDeep_ = 0;
     if (laid_.empty()) return;
     const std::vector<glm::vec3>& positions = mesh.positions;
     const std::span<const float> weights = scratch.weights.size() == positions.size() ? scratch.weights : std::span<const float>();
@@ -960,10 +960,11 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     const Cells cells(dabs, 1.0f);
     const auto t2 = std::chrono::steady_clock::now();
     const bool along = mesh.normals.size() == positions.size(), carries = along && std::any_of(dabs.begin(), dabs.end(), [](const OnMesh& d) { return d.rule && d.rule->normals; });
+    const bool clay = std::any_of(dabs.begin(), dabs.end(), [](const OnMesh& d) { return !d.rule && d.kernel.type == BrushType::Clay; });
     struct Part {
         std::vector<uint32_t> points;
         std::vector<glm::vec3> moves;
-        size_t beyond = 0;
+        size_t beyond = 0, deep = 0;
     };
     std::vector<Part> parts((reached.size() + kPart - 1) / kPart);
     poolFor(reached.size(), [&](size_t from, size_t to) {
@@ -985,6 +986,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
                     a = uint32_t(std::upper_bound(cells.at.begin() + cells.first[cell], cells.at.begin() + cells.first[cell + 1], k) - cells.at.begin()) - 1;
                 }
             }
+            out.deep += clay && !std::isnan(at.from.x);
             const glm::vec3 move = at.x - p;
             if (move == glm::vec3(0.0f)) continue;
             if (!std::isfinite(move.x + move.y + move.z)) {
@@ -996,7 +998,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
         }
     }, kPart);
     size_t total = 0;
-    for (const Part& p : parts) total += p.points.size(), beyond_ += p.beyond;
+    for (const Part& p : parts) total += p.points.size(), beyond_ += p.beyond, keptDeep_ += p.deep;
     points.reserve(total);
     moves.reserve(total);
     for (Part& p : parts) {
