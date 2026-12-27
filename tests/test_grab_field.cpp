@@ -3,6 +3,7 @@
 //
 // A Move drag on the graphics card (core/GrabField.h): what it draws from the mesh at the press, the weights and one vector is the mesh
 // the pen leaves behind, with every option of Move, in position and in shading.
+#include "GeomInvariants.h"
 #include "TestHarness.h"
 
 #include "core/AutoMask.h"
@@ -158,5 +159,49 @@ TEST(grab_field_is_empty_again_for_the_next_grab) {
         size_t set = 0;
         for (uint32_t code : f.code) set += code != 0;
         CHECK(set == f.verts.size());
+    }
+}
+
+// The promise on a dense curved mesh, for the drag as the card draws it and for the mesh it leaves: across the X mirror, with the options
+// that fade the pull, no spike at the edge, nothing past the reach, no face inside out, two mirror images; and undo takes it all back.
+TEST(grab_field_invariant_dense_sphere_mirror_drag) {
+    using namespace sf::geom;
+    const std::vector<uint32_t> twin = mirrorMapX(denseSphereFixture().mesh);
+    const float edge = meanEdge(denseSphereFixture().mesh);
+    for (int option = 0; option < 4; ++option) {
+        Document d = denseSphere();
+        const std::vector<glm::vec3> before = d.mesh.positions, normals = d.mesh.normals;
+        DabParams p;
+        p.center = glm::normalize(glm::vec3(0.06f, 0.25f, 0.97f)); // (the mirror's region overlaps this one)
+        p.viewDir = glm::vec3(0, 0, -1);
+        p.radius = 0.3f;
+        p.strength = 0.5f;
+        p.frontFacesOnly = option == 1;
+        p.surfaceDistance = option == 2;
+        p.viewFalloff = option == 3;
+        const glm::vec3 delta(0.02f, 0.05f, 0.14f);
+        d.sculptor.beginStroke(d.mesh, "Move");
+        d.sculptor.beginGrab(d.mesh, d.bvh, p, Symmetry{true, false, false});
+        GrabField f;
+        CHECK(d.sculptor.grabField(d.mesh, f));
+        CHECK(d.mesh.positions == before); // (asking for the weights moves nothing)
+        Mesh drawn = d.mesh;
+        for (uint32_t v = 0; v < before.size(); ++v) drawn.positions[v] = grabFieldPosition(f, v, before[v], delta);
+        d.sculptor.grab(d.mesh, d.bvh, delta);
+        UndoRecord undo = d.sculptor.endStroke();
+        const std::vector<glm::vec3> centers = {p.center, glm::vec3(-p.center.x, p.center.y, p.center.z)};
+        for (const Mesh* m : {&drawn, &d.mesh}) {
+            const EdgeReport e = edgeOutliers(*m, before, centers, p.radius, edge);
+            CHECK(maxMove(before, *m) > 0.1f);
+            CHECK(nonFinite(*m) == 0);
+            if (!p.viewFalloff) CHECK(maxMoveOutside(before, *m, centers, 1.05f * p.radius) == 0.0f); // (View falloff reaches through the model)
+            CHECK(symmetryError(*m, twin) < 1e-5f);
+            CHECK(invertedFaces(before, *m) == 0);
+            CHECK(e.spikes == 0);
+        }
+        d.undo.push(std::move(undo));
+        CHECK(d.undo.undo(d.mesh, d.bvh));
+        CHECK(d.mesh.positions == before);
+        CHECK(d.mesh.normals == normals);
     }
 }
