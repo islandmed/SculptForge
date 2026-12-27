@@ -14,6 +14,7 @@
 #include "render/Camera.h"
 #include "render/Clusters.h"
 #include "render/GL.h"
+#include "core/ScreenSculpt.h"
 #include "render/Ghost.h"
 #include "render/Occlusion.h"
 #include "render/ScreenStroke.h"
@@ -368,11 +369,11 @@ public:
     // (While it stood the scene was not drawn: its depth is from before the strokes, and no next picture may be made from it.)
     void dropPicture() {
         if (pictureHeld_) pictureFrom_ = glm::ivec3(0);
-        pictureHeld_ = pictureAhead_ = false;
+        pictureHeld_ = false;
     }
     bool pictureFailed() const { return picture_.failed(); } // this graphics driver can't: for good
-    // The mesh does not have all the picture's strokes yet: another view of the scene draws them from the picture.
-    void setPictureAhead(bool ahead) { pictureAhead_ = ahead; }
+    // The strokes Part `id` does not have yet: every view but the picture's own draws it with its points moved by them.
+    void setWaiting(uint32_t id, const ScreenSculpt::Waiting& w);
     bool pictureStands() const { return pictureHeld_; }
     // The last drawView applied the screen stroke.
     bool screenStrokeDrawn() const { return screenStrokeDrawn_; }
@@ -799,7 +800,13 @@ private:
     GhostStroke screenStroke_;
     ScreenStroke screenPass_;
     ScreenPicture picture_;
-    bool pictureWanted_ = false, pictureHeld_ = false, pictureAhead_ = false;
+    bool pictureWanted_ = false, pictureHeld_ = false;
+    ScreenSculpt::Waiting waiting_;
+    uint32_t waitId_ = 0;
+    GLuint waitBuffer_ = 0, waitTexture_ = 0;
+    bool waitsFor(uint32_t id) const { return !waiting_.data.empty() && id == waitId_; }
+    void bindWaiting(uint32_t id, GLint on, GLint view, GLint proj, GLint back);
+    ClusterBounds drawnBounds(const MeshSlot& s, const ClusterBounds& b) const;
     glm::mat4 pictureView_{1.0f}, pictureProj_{1.0f}; // the held one's
     glm::ivec3 pictureFrom_{0}; // the last whole view drawn into viewFbo_: width, height, samples (0: none)
     int pictureLitSphere_ = -1;
@@ -919,6 +926,7 @@ private:
         GLenum envUnit = 0x84CA, brdfUnit = 0x84CB; // GL_TEXTURE10, GL_TEXTURE11
         GLenum backDepthUnit = 0x84CD, sceneUnit = 0x84CE, sceneDepthUnit = 0x84CF; // GL_TEXTURE13, 14, 15 (a micro level's: 6, 7, 5)
         GLint ghostGroups = -1, ghostRange = -1, ghostEdge = -1, ghostA = -1, ghostB = -1, ghostC = -1, ghostD = -1, ghostBound = -1, ghostKind = -1, ghostFocal = -1;
+        GLint waiting = -1, waitView = -1, waitProj = -1, waitBack = -1;
     };
     static constexpr int kPaint = 1, kPrim = 2, kTextured = 4, kNormalMap = 8, kFlat = 16, kMicro = 32, kGhost = 64,
                          kPbr = 128, kGlass = 256; // kGlass: the see-through Parts' shading (their own pass)

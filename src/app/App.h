@@ -702,11 +702,15 @@ private:
         bool begun = false, laid = false; // its undo record is open; it is on the mesh
         double dabMs = 0.0;
         Uint64 lift = 0;
+        uint64_t number = 0;
     };
     std::unique_ptr<PictureStroke> picture_; // the one being painted
     std::deque<std::unique_ptr<PictureStroke>> pictureStrokes_;
     std::unique_ptr<PictureStroke> pictureSpare_; // (its memory, for the next)
     ScreenSculpt::Scratch pictureScratch_;
+    std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
+    uint64_t pictureNumber_ = 0;
+    void screenFirstWaiting();
     std::unique_ptr<PictureStroke> newPictureStroke();
     bool screenFirstPress(float x, float y, Uint8 button); // a press while they are being laid: true when it needn't wait
     bool screenFirstPressNow(float x, float y, Uint8 button);
