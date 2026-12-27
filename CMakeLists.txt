@@ -940,6 +940,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/RadialMenu.cpp
     src/app/StrokePopup.cpp
     src/app/ScreenFirst.cpp
+    src/app/ScreenFirstHeld.cpp
     src/render/GL.cpp
     src/render/ScreenStroke.cpp
     src/render/Occlusion.cpp
@@ -3660,6 +3661,17 @@ if(SCULPTFORGE_BUILD_TESTS)
     add_test(NAME ui_stroke_persistent_upload COMMAND sculptforge --run "new_sphere" --measure-stroke 1.5)
     set_tests_properties(ui_stroke_persistent_upload PROPERTIES LABELS ui TIMEOUT 60
                          ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_VERIFY=1;SF_BACKGROUND_DABS=1;SF_BG_GHOST=1;SF_PERSISTENT_UPLOAD=1")
+    # A stroke on the picture over a mask, over hidden faces and into a layer, in the interactive loop: what is held keeps its place to the bit,
+    # Undo and Redo are exact (ScreenFirstHeld.cpp).
+    set(held_mask "mask_rect x0=-1 x1=0")
+    set(held_hidden "hide_rect x0=0 x1=1")
+    set(held_layer "layer_add")
+    set(held_all "mask_rect y0=0 y1=1; hide_rect x0=0 x1=1; layer_add")
+    foreach(held mask hidden layer all)
+      add_test(NAME ui_stroke_picture_${held} COMMAND sculptforge --run "new_sphere; ${held_${held}}" --measure-stroke 1.5)
+      set_tests_properties(ui_stroke_picture_${held} PROPERTIES LABELS ui TIMEOUT 90
+                           ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_HELD=1;SF_MEASURE_BRUSH=Standard;SF_BENCH_ONE_SIDE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000")
+    endforeach()
     # Predictive strokes with the brush size changing every frame mid-stroke: each batch of dabs keeps the size it
     # was handed (no data race with the solver thread), replaying the stroke without the thread gives the same
     # mesh, bit for bit, and its undo the mesh it started from.
