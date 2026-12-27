@@ -194,6 +194,7 @@
 //                            the tray, -1 when closed); OP is == != < <= > >=; N may be $NAME, $NAME*K,
 //                            $NAME+K or $NAME-K (see remember)
 //                            view_others_marks (the view vs only the active Part shown: pixels off by > 25 grey levels),
+//                            micro_live_clusters, micro_live_frames, micro_shading_off (a big undo's shading: clusters that wait; frames the wait took; points not as sent up whole),
 //                            view_stale (gh#184: the view vs the same mesh sent up whole again, mean pixel difference 0-255),
 //                            view_vs_mark (mean pixel difference to mark_view's view), view_nearer_mark (that, less the same to mark_view other's),
 //                            micro_pending_coarse (Focus Detail: tiles whose coarse shading still waits for a frame),
@@ -1076,6 +1077,13 @@ double Demo::query(const std::string& name, bool& known) const {
         return sum / double((bx - ax) * (by - ay));
     }
     if (name == "triangles") return double(m.triangleCount());
+    if (name == "micro_heights_hash") { // every fine height of the shown Part in one number (a round trip through undo or a file)
+        const Mesh& m = app_.displayedMesh();
+        uint64_t h = 1469598103934665603ull;
+        if (m.micro)
+            for (int16_t d : m.micro->disp) h = (h ^ uint16_t(d)) * 1099511628211ull;
+        return double(h % 1000000000000ull);
+    }
     if (name == "position_sum") { // the active Part's shape in one number (remember it, compare after a round trip)
         double sum = 0.0;
         for (const glm::vec3& p : m.positions) sum += double(p.x) + 3.0 * double(p.y) + 7.0 * double(p.z);
@@ -1086,6 +1094,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "micro_tiles") return m.micro && m.micro->tiles ? double(m.micro->tiles->alive()) : 0.0;
     if (name == "micro_tile_pages") return double(app_.renderer_.microTilePages());
     if (name == "micro_widen_deferrals") return double(app_.renderer_.microWidenDeferrals()); // (a stroke's range widen shown a frame late)
+    if (name == "micro_pages_shaded") return double(app_.renderer_.microPagesShaded());
     if (name == "micro_pending_coarse") return double(app_.renderer_.microPendingCoarse()); // (Focus Detail: tiles whose coarse shading waits for a frame)
     // Patches a stroke dirtied / shaded on each side of the mesh (x >= 0: pos, x < 0: neg) while env SF_MICRO_COUNT_SIDES is 1 (without Focus Detail)
     if (name == "micro_side_dirty_pos" || name == "micro_side_dirty_neg" || name == "micro_side_shaded_pos" || name == "micro_side_shaded_neg")
@@ -3439,6 +3448,19 @@ double Demo::query(const std::string& name, bool& known) const {
         size_t marks = 0;
         for (size_t i = 0; i < all.size(); i += 4) marks += std::abs(luma(all, i) - luma(solo, i)) > 25.0;
         return double(marks);
+    }
+    if (name == "micro_live_frames") return double(app_.renderer_.microLiveWait().frames); // (frames that shaded some of them: this wait's, or the last one's)
+    if (name == "micro_live_clusters") return double(app_.renderer_.microLiveClusters()); // (a big undo: drawn live, their shading waits)
+    if (name == "micro_shading_off") { // fine points whose shading on the GPU differs in any bit from the same mesh's sent up whole
+        if (const Mesh& m = app_.displayedMesh(); m.micro && m.micro->focus) return double(app_.renderer_.microFocusShadingOff(m)); // (its coarse grids and pages)
+        const std::vector<uint32_t> now = app_.renderer_.readMicroShading();
+        app_.displayedMesh().topologyDirty = true;
+        app_.syncScene();
+        const std::vector<uint32_t> whole = app_.renderer_.readMicroShading();
+        if (now.empty() || now.size() != whole.size()) return -1.0;
+        size_t off = 0;
+        for (size_t i = 0; i < now.size(); ++i) off += now[i] != whole[i];
+        return double(off);
     }
     if (name == "view_stale") {
         // gh#184: the view as the GPU holds it after the edits so far, against the same mesh sent up whole again: the
