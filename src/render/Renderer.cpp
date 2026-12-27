@@ -6113,6 +6113,11 @@ void Renderer::commitStrokeUpload(StrokeUpload& up) {
     if (!found) return;
     MeshSlot& s = *found;
     if (up.regrid) s.grid = up.grid; // (with every vertex, packed on it)
+    if (static const bool idle = std::getenv("SF_FRAME_SPANS_IDLE") != nullptr; idle && framespans::on()) { // (what the copy then loses was waiting)
+        SF_SPAN("card emptied first (glFinish)");
+        gl::Finish();
+    }
+    double longestCall = 0.0, firstCall = -1.0;
     framespans::Span sending(up.staged ? "send: GPU copies from staging" : "send: from main memory");
     if (!up.ranges.empty() && up.staged && up.stagingIndex >= 0) { // (packed into a staging buffer: the GPU copies)
         Staging& st = persist_[up.stagingIndex];
@@ -6127,12 +6132,22 @@ void Renderer::commitStrokeUpload(StrokeUpload& up) {
         st.fence = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0); // (bindStrokeUpload waits before it's reused)
     } else if (!up.ranges.empty()) {
         gl::BindBuffer(GL_ARRAY_BUFFER, s.vertexBuffer);
-        for (const StrokeUpload::Range& r : up.ranges)
+        for (const StrokeUpload::Range& r : up.ranges) {
+            const auto call = std::chrono::steady_clock::now();
             gl::BufferSubData(GL_ARRAY_BUFFER, GLintptr(size_t(r.begin) * sizeof(PackedVertex)),
                               GLsizeiptr(size_t(r.end - r.begin) * sizeof(PackedVertex)), up.data.data() + r.offset);
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - call).count();
+            if (firstCall < 0.0) firstCall = ms;
+            longestCall = std::max(longestCall, ms);
+        }
         gl::BindBuffer(GL_ARRAY_BUFFER, 0);
     }
     sending.end();
+    if (framespans::on()) {
+        size_t sent = 0;
+        for (const StrokeUpload::Range& r : up.ranges) sent += r.end - r.begin;
+        SDL_Log("hand over: %zu calls, %.1f MB of %.1f packed, first call %.1f ms, longest %.1f", up.ranges.size(), double(sent * sizeof(PackedVertex)) * 1e-6, double(up.bytes()) * 1e-6, firstCall, longestCall);
+    }
     SF_SPAN("cluster boxes and marks");
     if (!up.movedClusters.empty()) {
         s.bounds.resize(s.order.clusters().size());
@@ -6217,6 +6232,7 @@ void Renderer::bindStrokeUpload(uint32_t id, StrokeUpload& up) {
     stagingNext_ ^= 1;
     Staging& st = persist_[k];
     if (st.fence) {
+        SF_SPAN("wait: staging buffer's fence");
         gl::ClientWaitSync(st.fence, GL_SYNC_FLUSH_COMMANDS_BIT, 1'000'000'000ull);
         gl::DeleteSync(st.fence);
         st.fence = nullptr;
