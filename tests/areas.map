@@ -160,6 +160,7 @@ ui_keep_masked              sculpt
 ui_library*                 ui
 ui_line_gradient            sculpt
 ui_litsphere_manage         sculpt
+ui_live_elastic             sculpt
 ui_live_move                sculpt
 ui_move_laying              sculpt
 ui_move_and_picture         sculpt

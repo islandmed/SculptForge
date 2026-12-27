@@ -60,6 +60,9 @@ void App::kelvinBegin(const RayHit& hit) {
     kelvinMaskHinted_ = false;
     kelvinLastX_ = lastX_;
     lastDabScreen_ = glm::vec2(lastX_, lastY_);
+    liveMove_ = {};
+    kelvinOnCard_ = liveElasticBegin();
+    if (kelvinOnCard_) asyncStroke_ = false; // (nothing for the solver thread until the pen lifts: liveMoveRelease)
 }
 
 void App::kelvinTo(float x, float y) {
@@ -76,10 +79,13 @@ void App::kelvinTo(float x, float y) {
         if (strokeAlongNormal_) kelvinTarget_ = alongNormalTarget(x, y);
         else if (std::abs(denom) < 1e-6f) return;
         else kelvinTarget_ = origin + dir * (glm::dot(kelvinTarget_ - origin, n) / denom); // (through the grabbed point)
+        if (kelvinOnCard_) liveMove_.path.dragTo(kelvinTarget_, kelvinAmount_), grabLast_ = kelvinTarget_;
     } else {
         // Twist / Scale: the drag's sideways distance in brush radii (Alt reverses).
         const float dx = (x - kelvinLastX_) / std::max(radiusPx_, 1.0f) * kelvinAmount_ * (strokeInvert_ ? -1.0f : 1.0f);
-        kelvinPending_ += strokeBrush_ == BrushType::KelvinTwist ? -dx * 0.5f * kPi : dx * 0.6f;
+        const float more = strokeBrush_ == BrushType::KelvinTwist ? -dx * 0.5f * kPi : dx * 0.6f;
+        if (kelvinOnCard_) liveMove_.path.turnBy(more);
+        else kelvinPending_ += more;
     }
     kelvinLastX_ = x;
     lastDabScreen_ = glm::vec2(x, y);
@@ -154,7 +160,7 @@ bool App::kelvinPump() {
 }
 
 void App::kelvinAdvance() {
-    if (drag_ != Drag::Stroke || !kelvinStrokeBrush()) return;
+    if (drag_ != Drag::Stroke || !kelvinStrokeBrush() || kelvinOnCard_) return;
     if (asyncStroke_) { // the solver thread does the moves (kelvinCatchUp hands them over each frame)
         kelvinPump();
         return;
@@ -204,6 +210,7 @@ void App::kelvinAdvance() {
 }
 
 void App::kelvinCatchUp() {
+    if (kelvinOnCard_) return; // (laid as a Move is: liveMoveRelease, pumpStroke)
     if (!kelvinMaskHinted_ && doc_.sculptor.kelvinMaskBlocked()) { // (the solver thread may have found it)
         kelvinMaskHinted_ = true;
         status_ = "Kelvin brushes leave a masked Micro level alone near the mask: use Move or Standard there";
@@ -234,7 +241,7 @@ void App::kelvinCatchUp() {
 }
 
 void App::kelvinFinish() {
-    if (!kelvinStrokeBrush() || (drag_ != Drag::Stroke && !strokeFinishing_)) return;
+    if (kelvinOnCard_ || !kelvinStrokeBrush() || (drag_ != Drag::Stroke && !strokeFinishing_)) return;
     if (asyncStroke_) solverWait(); // (then the rest on this thread)
     for (int i = 0; i < 64; ++i) { // the rest of the move before the stroke ends
         const float left = strokeBrush_ == BrushType::KelvinGrab ? glm::length(kelvinTarget_ - grabLast_) / std::max(kelvinRadius_, 1e-9f)

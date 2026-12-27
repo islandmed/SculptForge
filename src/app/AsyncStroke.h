@@ -5,6 +5,7 @@
 #pragma once
 
 #include "app/App.h"
+#include "core/ElasticPath.h"
 #include "core/Timeline.h"
 
 #include <atomic>
@@ -44,6 +45,9 @@ struct App::StrokeSolver {
     int grabWaitMs = 0; // (tests: SF_MOVE_LAY_MS, a stroke's end takes that much longer once the pen is up, so the next input comes while it runs)
     std::atomic<bool> grabHeld{false}; // (tests: SF_MOVE_LAY_MS=held, until that is set to something else or somebody waits for the stroke: no machine is too slow for it)
     glm::vec3 grabDelta{0.0f};
+    bool grabElastic = false; // ... or an elastic brush's, by its path (App::LiveMove::elastic)
+    ElasticPath grabPath;
+    KelvinletStep grabHow;
     // For the main thread to take over at the stroke's end (App::takeStrokeEnd), so that no frame after the lift reads every changed point:
     bool forTimeline = false, allPoints = false; // (set by start(): the history wants them)
     Timeline::Prepared timeline;
