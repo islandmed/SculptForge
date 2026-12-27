@@ -265,8 +265,9 @@ void App::hardwareProfileFrameEnd() {
     hw.lastCpuMs = sample.cpuMs;
     bool changed = false;
     if (hw.timer.available()) {
-        hw.pending.push_back({frame, sample, hw.drawStartMs >= 0.0 ? hw.drawStartMs - hw.frameStartMs : sample.cpuMs, renderer_.drewFull() && !sample.moving, renderer_.triedFullFrame()});
-        if (renderer_.triedFullFrame()) { // (its own time decides what the next frame draws, with no flicker between)
+        const bool drawn = hw.drawStartMs >= 0.0, tried = renderer_.takeFullTry() && drawn; // (a frame of the interface alone measures no mesh)
+        hw.pending.push_back({frame, sample, hw.drawStartMs >= 0.0 ? hw.drawStartMs - hw.frameStartMs : sample.cpuMs, drawn && renderer_.drewFull() && !sample.moving, tried});
+        if (tried) { // (its own time decides what the next frame draws, with no flicker between)
             gl::Finish();
             SDL_Log("Full detail tried at rest: the frame took %.1f ms, %zu triangles", nowMs() - hw.frameStartMs, sample.drawnTriangles);
         }

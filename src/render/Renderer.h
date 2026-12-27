@@ -25,6 +25,7 @@
 #include <list>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace sf {
@@ -516,7 +517,8 @@ public:
     void noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs = 0.0, bool full = false, bool wasTry = false);
     bool drewFull() const { return lastCoarseClusters_ == 0 && !proxyUsed_; }
     // The last frame was the one full frame a resting preview tries (Clusters.h: StillRate): its GPU time is wanted now.
-    bool triedFullFrame() const { return fullTry_; }
+    // Told once: a frame without the 3D view after it is no try.
+    bool takeFullTry() { return std::exchange(fullTry_, false); }
     void setTriangleRate(double millionsPerSecond) { triangleRateM_ = millionsPerSecond; } // (calibration; 0 = unknown)
     void setStroking(bool on) { stroking_ = on; } // a stroke runs: sync leaves the edited clusters' levels until it ends
     // The last syncScene left motion proxies to build (a few milliseconds of them a frame; the rest draw in full).
