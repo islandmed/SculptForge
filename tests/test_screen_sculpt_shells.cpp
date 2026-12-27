@@ -203,7 +203,8 @@ Mesh strapOverBall(size_t& skin) {
 
 } // namespace
 
-void underStrap(bool grounded) {
+// `near`: the points are asked as the dabs come to them (Press::atReach), not all at the press.
+std::vector<glm::vec3> underStrap(bool grounded, bool near = false) {
     size_t skin = 0;
     const Mesh start = strapOverBall(skin);
     ScreenSculpt::View v;
@@ -226,7 +227,9 @@ void underStrap(bool grounded) {
         ScreenSculpt::Scratch scratch;
         CHECK(pic.begin(v, *depth));
         const CoveredShells hidden(ours, tree, v, depth, shell, brushInMesh(v, *depth, 0.5f * kSize, 0.5f * kSize, r));
-        if (grounded) pic.ground(ours, 1, nullptr, [&](uint32_t i) { return hidden(i) ? PictureWeights::kNotThere : 1.0f; });
+        const ScreenSculpt::Weight gone = [&](uint32_t i) { return hidden(i) ? PictureWeights::kNotThere : 1.0f; };
+        if (near) pic.ground(ours, ScreenSculpt::Press{1, {}, {}, false, {}, {}, {}, gone});
+        else if (grounded) pic.ground(ours, 1, nullptr, gone);
         for (float x = -0.3f; x <= 0.3f; x += 0.18f * 0.15f) { // (whole dabs)
             const glm::vec4 q = v.proj * v.view * glm::vec4(x, y, 1.04f, 1.0f);
             const glm::vec2 p = (glm::vec2(q) / q.w * 0.5f + 0.5f) * float(kSize);
@@ -280,9 +283,13 @@ void underStrap(bool grounded) {
     CHECK(ours.positions == start.positions);
     for (int i = 0; i < 4; ++i) CHECK(history.redo(ours, tree));
     CHECK(ours.positions == laid);
+    return laid;
 }
 
-TEST(screen_sculpt_skin_under_a_strap_stays) { underStrap(false), underStrap(true); }
+TEST(screen_sculpt_skin_under_a_strap_stays) {
+    underStrap(false);
+    CHECK(underStrap(true) == underStrap(true, true)); // (asked as the brush comes: the same stroke to the bit)
+}
 
 // The second stroke pressed before the first is laid (BRIEF point 13): done again on the mesh at its lay, it leaves the covered skin alone as well.
 TEST(screen_sculpt_skin_under_a_strap_stays_when_done_again) {
