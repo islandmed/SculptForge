@@ -921,7 +921,7 @@ TEST(screen_sculpt_along_the_outline_each_dab_goes_where_the_mesh_has_it) {
                     sum += off, most = std::max(most, off);
                     const float stray = spreads[i] / sizes[i];
                     unsure += stray >= 0.05f, beyond += off > stray + 0.05f;
-                    std::printf("%c", "-pm"[size_t(mine[i].from)]);
+                    std::printf("%c", "-pma"[size_t(mine[i].from)]);
                     char text[64];
                     std::snprintf(text, sizeof text, " %.3f(%+.3f)", double(off), double(glm::dot(by_, glm::normalize(places[i] - eye)) / sizes[i]));
                     list += text;
@@ -1111,4 +1111,56 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
         CHECK(turned < 0.02f);
         CHECK(three.scarce() == 0);
     }
+}
+
+// A dab over a stretched place finds too few of the points that go along, and the stroke has its planes from the mesh at the lay. The places asked of the mesh stay,
+// that dab's and all the others'.
+TEST(screen_sculpt_places_asked_of_the_mesh_stay_where_a_dab_has_too_few_points) {
+    Mesh mesh = makePlane(400, 2.0f);
+    const glm::vec3 n = mesh.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
+    for (glm::vec3& p : mesh.positions) { // (a steep hill in the middle)
+        const float far = glm::distance(p, n * glm::dot(p, n));
+        p += n * (0.6f * std::exp(-far * far / 0.03f));
+    }
+    mesh.recomputeAllNormals();
+    BVH tree;
+    tree.build(mesh);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(n * 3.0f, glm::vec3(0.0f), up), v.proj = glm::perspective(0.6f, 1.0f, 0.1f, 10.0f), v.width = v.height = kSize;
+    const PicturePickFrom from = pickFrom(v, 3.0f, 0.6f);
+    const std::vector<float> depth = ScreenSculpt::castDepth(v, {0, 0, kSize, kSize}, [&](const glm::vec3& o, const glm::vec3& way, glm::vec3& at) {
+        RayHit hit;
+        if (!tree.raycast(mesh, o, way, hit)) return false;
+        at = hit.position;
+        return true;
+    });
+    for (const bool roams : {false, true})
+        for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+            ScreenSculpt few, every;
+            for (ScreenSculpt* pic : {&few, &every}) {
+                CHECK(pic->begin(v, depth));
+                if (roams) pic->roam();
+                pic->ground(mesh, pic == &few ? 64 : 1);
+                pic->pickWith(std::make_shared<PicturePick>(from, mesh, tree));
+                for (int i = 0; i <= 20; ++i) {
+                    ScreenSculpt::Dab d;
+                    d.brush = brush, d.radius = 42.0f, d.strength = 0.0f, d.x = 80.0f + 12.0f * float(i), d.y = 203.0f; // (it moves nothing: both see the same model all along)
+                    CHECK(pic->dab(d));
+                }
+            }
+            CHECK(few.scarce() > 0 && few.scarce() < 21);
+            CHECK(every.scarce() == 0);
+            ScreenSculpt::Scratch scratch;
+            std::vector<uint32_t> points;
+            std::vector<glm::vec3> moves;
+            few.lay(mesh, scratch, points, moves); // (what it reaches)
+            CHECK(!scratch.reached.empty());
+            const auto drawn = few.onMesh(nullptr, nullptr), laid = few.onMesh(&mesh, &scratch), sure = every.onMesh(nullptr, nullptr);
+            CHECK(drawn.size() == 21 && laid.size() == 21 && sure.size() == 21);
+            for (size_t i = 0; i < std::min({drawn.size(), laid.size(), sure.size()}); ++i) {
+                CHECK(drawn[i].kernel.center == sure[i].kernel.center && drawn[i].kernel.r == sure[i].kernel.r);
+                CHECK(laid[i].kernel.center == sure[i].kernel.center && laid[i].kernel.r == sure[i].kernel.r);
+            }
+            std::printf("  %s%s: %zu of 21 dabs had too few points\n", brushName(brush), roams ? ", on the grid" : "", few.scarce());
+        }
 }

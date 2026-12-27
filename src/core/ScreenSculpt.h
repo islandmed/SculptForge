@@ -203,7 +203,7 @@ public:
         glm::vec4 own{0.0f};              // for the rule: what it found out about this dab in onPlane()
         // Where its centre came from (logs and tests): a pixel of the first picture carried through the dabs since, the mean of the points round the line of sight,
         // or nothing but the picture.
-        enum class From : uint8_t { Picture, Pixel, Mean } from = From::Picture;
+        enum class From : uint8_t { Picture, Pixel, Mean, Asked } from = From::Picture;
         glm::vec3 ray{0.0f, 0.0f, -1.0f}; // the pen's line of sight there (kernel.viewDir is the camera's, as on the mesh)
         // The dab's mirror image: what it does to a point is what the dab does to that point's image in `copy`, turned back. (One mirror: its own inverse.)
         struct Image {

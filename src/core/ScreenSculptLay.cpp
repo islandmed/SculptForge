@@ -306,7 +306,7 @@ std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch
     // Dab after dab on the sample: the plane as the dabs before left it, then the dab.
     for (size_t i = 0; i < dabs.size(); ++i) {
         OnMesh& d = dabs[i];
-        const glm::vec3 at = steady(steadier, meanPlace(g, d, true), d.kernel.r);
+        const glm::vec3 at = d.from == OnMesh::From::Asked ? d.kernel.center : steady(steadier, meanPlace(g, d, true), d.kernel.r); // (asked of the mesh: that is the place)
         const bool on = planeOn(g, d, true, &at) > 0; // (nothing of the sample there: what the picture showed)
         if (i > 0)
             if (const glm::vec3 way = d.kernel.center - dabs[i - 1].kernel.center; glm::length(way) > 1e-12f) d.kernel.strokeDir = glm::normalize(way);

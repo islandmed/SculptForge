@@ -468,7 +468,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
         lap(0);
         if (ground_) {
             // Too few of them: the picture's plane for now, and the mesh's for the whole stroke at lay(). None in the mesh either: no dab, as on the mesh.
-            l.mesh.from = known ? OnMesh::From::Pixel : OnMesh::From::Mean;
+            l.mesh.from = told_ ? OnMesh::From::Asked : known ? OnMesh::From::Pixel : OnMesh::From::Mean;
             const OnMesh seen = l.mesh;
             if (!known) touched = meanPlace(*ground_, l.mesh, !run_.showing);
             PickSmoother shown = steady_; // (a dab only shown reads it and doesn't feed it)
@@ -477,6 +477,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
             const size_t on = planeOn(asked ? asking_.near : *ground_, l.mesh, !asked && !run_.showing, &touched);
             if (on < kFew && !(asked ? asking_.level == 0 : allThere(l.mesh.kernel.center, l.mesh.kernel.r, r))) {
                 l.mesh = seen;
+                if (told_) l.mesh.kernel.center = touched; // (only the plane is the picture's: a place asked of the mesh stays, here and at the lay)
                 if (!run_.showing) ++scarce_;
             } else if (on == 0) {
                 return false;

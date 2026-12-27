@@ -370,12 +370,12 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
     l.mesh.ray = ray;
     PlaneKernel& k = l.mesh.kernel;
     const auto fromGrid = [&] {
-        k.center = touched(p.center, p.radius, ray);
+        k.center = ground_ && told_ ? where : touched(p.center, p.radius, ray); // (a place asked of the mesh stays: only the plane is the grid's)
         return planeIn(k.center, p.radius, d.focal, p.viewDir, k.areaNormal, k.areaCenter);
     };
     if (ground_) {
         // As dab() does: too few points, on either side, and the whole stroke has its planes from the mesh at lay(); the picture's until then.
-        l.mesh.from = known ? OnMesh::From::Pixel : OnMesh::From::Mean;
+        l.mesh.from = told_ ? OnMesh::From::Asked : known ? OnMesh::From::Pixel : OnMesh::From::Mean;
         const OnMesh seen = l.mesh;
         size_t there = 0;
         if (!known) where = meanPlace(*ground_, l.mesh, !only);

@@ -347,19 +347,22 @@ TEST(screen_sculpt_a_stroke_done_again_at_the_outline_is_the_one_that_waited_whi
         ScreenSculpt::View beside = v;
         beside.proj = glm::translate(glm::mat4(1.0f), glm::vec3(-2.0f * aside / float(kSide), 0.0f)) * v.proj;
         const std::vector<float> drawn = ScreenSculpt::castDepth(beside, all, Ball::by(before, now));
-        float off[2];
-        for (const bool mesh : {false, true}) { // the dabs' places from the pictures; from the mesh
+        float off[3];
+        for (const int way : {0, 1, 2}) { // the dabs' places from the pictures; from the mesh; from the mesh, and too few points for any plane
+            const bool mesh = way > 0;
+            const ScreenSculpt::Press points = way == 2 ? ScreenSculpt::Press{size_t(1) << 14, std::nullopt, {}, false, {}, {}, {}} : ScreenSculpt::Press{1, q, {}, false, {}, {}, {}};
             const auto picker = [&] { return mesh ? std::make_shared<PicturePick>(from, before, now) : nullptr; };
             ScreenSculpt anew, waited;
-            CHECK(second.again(anew, before, {1, q, {}, false, {}, {}, {}}, Ball::by(before, now), picker()) == ScreenSculpt::Again::Done);
+            CHECK(second.again(anew, before, points, Ball::by(before, now), picker()) == ScreenSculpt::Again::Done);
             CHECK(waited.begin(v, drawn));
             waited.pickWith(picker());
-            waited.ground(before, 1, &q);
+            waited.ground(before, points);
             draw(waited, c.b, c.back);
             Mesh redone = before, truth = before;
             Ball::lay(anew, redone);
             Ball::lay(waited, truth);
-            off[mesh] = farthest(redone, truth) / farthest(before, truth);
+            if (way == 2) CHECK(waited.scarce() > 0 && anew.scarce() > 0);
+            off[way] = farthest(redone, truth) / farthest(before, truth);
             if (!mesh) continue;
             // Both alike isn't enough: the first dab lies where today's ray, by the view's matrices alone, meets the mesh; every one within a brush of the pen.
             const auto laid = waited.onMesh(nullptr, nullptr);
@@ -382,8 +385,9 @@ TEST(screen_sculpt_a_stroke_done_again_at_the_outline_is_the_one_that_waited_whi
                 CHECK(glm::distance(at, c.b + c.back * float(i)) < 1.05f * d.radius);
             }
         }
-        std::printf("  at the outline, case %zu, %s%s: %.1f %% of the height apart with the places from the pictures, %.2f %% from the mesh\n", ++number, brushName(c.brush), c.in ? " carved" : "", double(100.0f * off[0]), double(100.0f * off[1]));
+        std::printf("  at the outline, case %zu, %s%s: %.1f %% of the height apart with the places from the pictures, %.2f %% from the mesh, %.2f %% from it with too few points\n", ++number, brushName(c.brush), c.in ? " carved" : "", double(100.0f * off[0]), double(100.0f * off[1]), double(100.0f * off[2]));
         CHECK(off[1] <= 0.05f);
+        CHECK(off[2] <= 0.05f);
         over += off[0] > 0.05f;
     }
     CHECK(over > 0); // (or this test shows nothing)
