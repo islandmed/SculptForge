@@ -558,8 +558,12 @@ void ScreenSculpt::askAtReach(const Weight& of, const Weight& ofImage, size_t po
     g.asked = std::make_shared<Asked>();
     if (g.weights.empty()) g.weights.assign(g.who.size(), 1.0f);
     if (g.twice && g.others.empty()) g.others = g.weights; // (a list of its own from here on: what the pen's eye doesn't see is not hidden from the image's)
-    if (of) g.asked->of = of, g.asked->by = std::vector<std::atomic<uint8_t>>(points);
-    if (g.twice && ofImage) g.asked->ofImage = ofImage, g.asked->byImage = std::vector<std::atomic<uint8_t>>(points);
+    const auto open = [&](Asked::Answers& by) {
+        by.reset(static_cast<uint8_t*>(std::calloc(std::max<size_t>(points, 1), 1)));
+        if (!by) throw std::bad_alloc();
+    };
+    if (of) g.asked->of = of, open(g.asked->by);
+    if (g.twice && ofImage) g.asked->ofImage = ofImage, open(g.asked->byImage);
 }
 
 void ScreenSculpt::Ground::ask(std::span<const uint32_t> in, const glm::vec3& at, float radius) {
@@ -568,16 +572,14 @@ void ScreenSculpt::Ground::ask(std::span<const uint32_t> in, const glm::vec3& at
         const glm::vec3 o = p - at;
         return glm::dot(o, o) < radius * radius;
     };
-    const auto side = [&](size_t i, const Weight& of, std::vector<std::atomic<uint8_t>>& by, float& weight) {
-        if (by.empty() || weight < 0.0f) return;
-        std::atomic<uint8_t>& kept = by[who[i]];
-        uint8_t answer = kept.load(std::memory_order_relaxed);
-        if (answer == 0) {
+    const auto side = [&](size_t i, const Weight& of, Asked::Answers& by, float& weight) {
+        if (!by || weight < 0.0f) return;
+        uint8_t& kept = by[who[i]]; // (a list names a point once)
+        if (kept == 0) {
             if (!of) return;
-            answer = of(who[i]) < 0.0f ? 2 : 1;
-            kept.store(answer, std::memory_order_relaxed);
+            kept = of(who[i]) < 0.0f ? 2 : 1;
         }
-        if (answer == 2) weight = PictureWeights::kNotThere;
+        if (kept == 2) weight = PictureWeights::kNotThere;
     };
     poolFor(in.size(), [&](size_t b, size_t e) {
         for (size_t n = b; n < e; ++n) {
