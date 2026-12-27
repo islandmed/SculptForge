@@ -279,7 +279,7 @@ wait_idle 20
 wait 0.4
 expect_value triangles == 32768
 
-# Search: its rows and its Close
+# Search: its rows and its Close (the swipes on a row further down: it stays on screen when the list scrolls)
 touch_tap "##phone2027.more_btn"
 wait 0.4
 touch_tap "##pm.search"
@@ -325,31 +325,26 @@ wait 0.4
 touch_tap "##pm.search"
 wait 0.6
 expect_value command_palette_open == 1
-remember symmetry_x v
-touch_wobble "Symmetry##pal.phone.symmetry" 12 up 1
+touch_wobble "Make Symmetric##pal.geometry.mirror_weld" 12 up 1
 wait 0.5
 expect_value command_palette_open == 1
-expect_value symmetry_x == $v
-remember symmetry_x v
-touch_wobble "Symmetry##pal.phone.symmetry" 12 down 0
+expect_value undo_steps == 0
+touch_wobble "Make Symmetric##pal.geometry.mirror_weld" 12 down 0
 wait 0.5
 expect_value command_palette_open == 1
-expect_value symmetry_x == $v
-remember symmetry_x v
-touch_wobble "Symmetry##pal.phone.symmetry" 14 left 1
+expect_value undo_steps == 0
+touch_wobble "Make Symmetric##pal.geometry.mirror_weld" 14 left 1
 wait 0.5
 expect_value command_palette_open == 1
-expect_value symmetry_x == $v
-remember symmetry_x v
-touch_wobble "Symmetry##pal.phone.symmetry" 40 down 0
+expect_value undo_steps == 0
+touch_wobble "Make Symmetric##pal.geometry.mirror_weld" 40 down 0
 wait 0.5
 expect_value command_palette_open == 1
-expect_value symmetry_x == $v
-remember symmetry_x v
-touch_wobble "Symmetry##pal.phone.symmetry" 40 up 1
+expect_value undo_steps == 0
+touch_wobble "Make Symmetric##pal.geometry.mirror_weld" 40 up 1
 wait 0.5
 expect_value command_palette_open == 1
-expect_value symmetry_x == $v
+expect_value undo_steps == 0
 touch_wobble "Close##pal.close" 7 up 1
 wait 0.5
 expect_value command_palette_open == 0
