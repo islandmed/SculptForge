@@ -341,6 +341,7 @@
 //                            alpha_pool_size, alpha_scale_jitter, alpha_position_jitter (the alpha pool and jitter, Alpha palette)
 //   (mesh values are the active Part's)
 //   snapshot                 remember the active mesh's vertices (for the moved* values)
+//   picture_frames on|off        draw the 3D view every frame, as the window does: strokes on heavy models are painted on the picture
 //   interactive_strokes on|off   strokes as the window runs them: dabs queued and placed per frame, on the stroke thread for big
 //                            meshes (SF_BACKGROUND_DABS=1 forces it; set before the app starts, they are read once); off by default
 //                            (a UI test otherwise places a stroke's dabs at once). Values: stroke_async, stroke_draining, background_dabs
@@ -4005,7 +4006,7 @@ enum class StepVerb { None,
     PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppDestroyed, AutosaveMinutes, AppTick, AppFinish, AppAskQuit, DabHang, SaveThen, EndStrokeAsPanel, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart, RestartBrushes,
     RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal, WatchLayout, MyPanelResize, ResizeWindow, MyPanelFill,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
-    Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
+    Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, PictureFrames, MarkView, Print, Remember, RememberMin, RememberMax,
     PenStroke, PenDragItem, PenTap, ClickItemTwice, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, PenDistance, SdlPenMouse, PenLost,
     PenStream, MouseSteps, ShellMotion, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, TrackpadZoom, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
     SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
@@ -4140,6 +4141,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"sweep_ids", StepVerb::SweepIds},
         {"snapshot", StepVerb::Snapshot},
         {"interactive_strokes", StepVerb::InteractiveStrokes},
+        {"picture_frames", StepVerb::PictureFrames},
         {"mark_view", StepVerb::MarkView},
         {"print", StepVerb::Print},
         {"remember", StepVerb::Remember},
@@ -7174,6 +7176,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         if (!need(1)) return false;
         const bool on = w[1] != "off";
         run([this, on] { app_.interactiveStrokes_ = on; });
+        break;
+    }
+    case StepVerb::PictureFrames: { // picture_frames on|off: every frame draws the 3D view, so a stroke can be painted on the picture
+        if (!need(1)) return false;
+        const bool on = w[1] != "off";
+        run([this, on] { app_.pictureFrames_ = on; });
         break;
     }
     case StepVerb::MarkView: { // mark_view [other]: remember the view as the GPU holds it now, for view_vs_mark (other: view_nearer_mark)

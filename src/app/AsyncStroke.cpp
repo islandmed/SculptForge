@@ -134,9 +134,9 @@ void App::StrokeSolver::loop() {
             spent += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         }
         app.dabView_ = nullptr;
+        if (finalize && (picture || grab) && grabWaitMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(grabWaitMs));
         if (finalize && picture) app.screenFirstLay(*picture), picture = nullptr; // (a stroke on the picture: ScreenFirst.cpp)
         if (finalize && grab) {
-            if (grabWaitMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(grabWaitMs));
             app.doc_.sculptor.grab(app.doc_.mesh, app.doc_.bvh, grabDelta);
         }
         if (!kelvinSteps.empty() || kelvinFar) { // a Kelvinlet stroke's moves (PanelKelvinlet.cpp)
