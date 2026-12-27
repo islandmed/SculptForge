@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-# ui_picture_stroke_quick: plays quick_stroke.sfui twice (without and with SF_STROKE_LOG), quick_parts.sfui and the turned ones below in the app's own loop.
-#   check_quick_take.py APP TAKES_DIR OUT_DIR
+# ui_picture_stroke_quick: plays quick_stroke.sfui twice (without and with SF_STROKE_LOG) and quick_parts.sfui in the app's own loop.
+# ui_picture_stroke_turned ("turned"): presses after the view turned while strokes wait. ui_picture_stroke_outline ("outline"): the view moves under the pen, and a press
+# where a waiting stroke has carved the outline in.
+#   check_quick_take.py APP TAKES_DIR OUT_DIR [turned | outline]
 import glob, os, shutil, struct, subprocess, sys
 
 app, takes, root = sys.argv[1], sys.argv[2], sys.argv[3]
+part = sys.argv[4] if len(sys.argv) > 4 else "quick"
 shutil.rmtree(root, ignore_errors=True)
 fails = []
 
@@ -31,21 +34,22 @@ def want(name, log, text, times):
         fails.append(f"{name}: '{text}' {log.count(text)} times in the log, {times} wanted")
 
 
-for name, more, times in (("quick", {}, 0), ("quick-log", {"SF_STROKE_LOG": "1"}, 1)):
-    log, _ = play(name, "quick_stroke", SF_PICTURE_LAY_DELAY_MS="1500", SF_PICTURE_KEEP_S="1", **more)
-    want(name, log, "number 2 on its picture, done again on the mesh", 1)
-    want(name, log, "px of depth from what was shown", times)
-    want(name, log, "moved by the card", 2)
-    want(name, log, "of the card's memory given back", 2)
-log, out = play("parts", "quick_parts", SF_PICTURE_FAIL="2")
-want("parts", log, "moved by the processor", 1)
-want("parts", log, "no picture to paint on, the mesh takes this stroke", 1)
-want("parts", log, "not this one", 0)
-exports = [os.path.join(out, f) for f in ("parts-before.ply", "parts-after.ply")]
-if not all(os.path.exists(f) and os.path.getsize(f) for f in exports):
-    fails.append("parts: an export is missing")
-elif open(exports[0], "rb").read() == open(exports[1], "rb").read():
-    fails.append("parts: the stroke moved nothing")
+def quick():
+    for name, more, times in (("quick", {}, 0), ("quick-log", {"SF_STROKE_LOG": "1"}, 1)):
+        log, _ = play(name, "quick_stroke", SF_PICTURE_LAY_DELAY_MS="1500", SF_PICTURE_KEEP_S="1", **more)
+        want(name, log, "number 2 on its picture, done again on the mesh", 1)
+        want(name, log, "px of depth from what was shown", times)
+        want(name, log, "moved by the card", 2)
+        want(name, log, "of the card's memory given back", 2)
+    log, out = play("parts", "quick_parts", SF_PICTURE_FAIL="2")
+    want("parts", log, "moved by the processor", 1)
+    want("parts", log, "no picture to paint on, the mesh takes this stroke", 1)
+    want("parts", log, "not this one", 0)
+    exports = [os.path.join(out, f) for f in ("parts-before.ply", "parts-after.ply")]
+    if not all(os.path.exists(f) and os.path.getsize(f) for f in exports):
+        fails.append("parts: an export is missing")
+    elif open(exports[0], "rb").read() == open(exports[1], "rb").read():
+        fails.append("parts: the stroke moved nothing")
 
 
 def points(path):  # x, y, z of every vertex
@@ -130,13 +134,6 @@ def turned(name, strokes, still, parts=False):
             fails.append(f"{name}: stroke {i} is not the one that waited: {off:.6f} apart, it moves {high:.6f}")
 
 
-cross = [(0, 0.44, 0.44, 0.56, 0.50), (25, 0.44, 0.50, 0.56, 0.44)]
-turned("turned", cross, still=True)
-turned("turned-at-once", cross, still=False)
-turned("turned-three", cross + [(25, 0.46, 0.42, 0.52, 0.52)], still=True)
-# (with the second Part the view is drawn from twice as far: the ball's middle is at .381, .542 of the window then, its radius 120 px, the Cover's lower edge at .54)
-turned("turned-parts", [(0, 0.35, 0.60, 0.41, 0.66), (25, 0.35, 0.66, 0.41, 0.60)], still=True, parts=True)
-
 def carved(name, behind):
     """A stroke carves the outline in by some 9 px, and the pen comes down in the middle of that strip before the stroke is laid. Only a new frame can say what is there:
     another ball of the same Part (a stroke, as if waited for), or nothing (the view turns, and no stroke is made)."""
@@ -189,30 +186,39 @@ def carved(name, behind):
         fails.append(f"{name}: waited for, the press in the strip made a stroke: this play has the pen on the model")
 
 
-carved("carved-outline", behind=False)
-carved("carved-outline-behind", behind=True)
-
-# The view moves while the pen is down: the stroke ends there, as one undo step that gives the mesh back, and the next one is as ever.
-lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "camera 0 0", "key f", "wait_idle 30", "brush_size 30", "wait 1"]
-laid = ["wait_value picture_strokes_waiting == 0 60", "wait_value stroke_draining == 0 60", "wait_idle 30"]
-shot = lambda what: ["run export_ply path=" + what + ".ply", "wait_idle 30"]
-undo = ["key ctrl+z", "wait_idle 30"]
-lines += shot("before")
-lines += ["stroke 0.40 0.42 0.56 0.46 0.5 hold", "wait 0.2", "camera 20 5", "wait 0.5", "release"] + laid + shot("one")
-lines += ["stroke 0.44 0.52 0.56 0.56 0.5"] + laid + shot("two") + undo + shot("one-again") + undo + shot("none-again")
-script = os.path.join(root, "turned-under-the-pen.sfui")
-open(script, "w").write("\n".join(lines) + "\n")
-log, out = play("turned-under-the-pen", script[:-5])
-want("turned-under-the-pen", log, "on the mesh and with the renderer", 2)
-if all(os.path.exists(os.path.join(out, n + ".ply")) for n in ("before", "one", "two", "one-again", "none-again")):
-    mesh = {n: points(os.path.join(out, n + ".ply")) for n in ("before", "one", "two", "one-again", "none-again")}
-    if not apart(mesh["one"], mesh["before"]) > 0 or not apart(mesh["two"], mesh["one"]) > 0:
-        fails.append("turned-under-the-pen: a stroke moved nothing")
-    if apart(mesh["one-again"], mesh["one"]) != 0 or apart(mesh["none-again"], mesh["before"]) != 0:
-        fails.append("turned-under-the-pen: an undo doesn't give back the mesh before its stroke")
+if part == "quick":
+    quick()
+elif part == "turned":
+    cross = [(0, 0.44, 0.44, 0.56, 0.50), (25, 0.44, 0.50, 0.56, 0.44)]
+    turned("turned", cross, still=True)
+    turned("turned-at-once", cross, still=False)
+    turned("turned-three", cross + [(25, 0.46, 0.42, 0.52, 0.52)], still=True)
+    # (with the second Part the view is drawn from twice as far: the ball's middle is at .381, .542 of the window then, its radius 120 px, the Cover's lower edge at .54)
+    turned("turned-parts", [(0, 0.35, 0.60, 0.41, 0.66), (25, 0.35, 0.66, 0.41, 0.60)], still=True, parts=True)
 else:
-    fails.append("turned-under-the-pen: an export is missing")
+    carved("carved-outline", behind=False)
+    carved("carved-outline-behind", behind=True)
 
+    # The view moves while the pen is down: the stroke ends there, as one undo step that gives the mesh back, and the next one is as ever.
+    lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "camera 0 0", "key f", "wait_idle 30", "brush_size 30", "wait 1"]
+    laid = ["wait_value picture_strokes_waiting == 0 60", "wait_value stroke_draining == 0 60", "wait_idle 30"]
+    shot = lambda what: ["run export_ply path=" + what + ".ply", "wait_idle 30"]
+    undo = ["key ctrl+z", "wait_idle 30"]
+    lines += shot("before")
+    lines += ["stroke 0.40 0.42 0.56 0.46 0.5 hold", "wait 0.2", "camera 20 5", "wait 0.5", "release"] + laid + shot("one")
+    lines += ["stroke 0.44 0.52 0.56 0.56 0.5"] + laid + shot("two") + undo + shot("one-again") + undo + shot("none-again")
+    script = os.path.join(root, "turned-under-the-pen.sfui")
+    open(script, "w").write("\n".join(lines) + "\n")
+    log, out = play("turned-under-the-pen", script[:-5])
+    want("turned-under-the-pen", log, "on the mesh and with the renderer", 2)
+    if all(os.path.exists(os.path.join(out, n + ".ply")) for n in ("before", "one", "two", "one-again", "none-again")):
+        mesh = {n: points(os.path.join(out, n + ".ply")) for n in ("before", "one", "two", "one-again", "none-again")}
+        if not apart(mesh["one"], mesh["before"]) > 0 or not apart(mesh["two"], mesh["one"]) > 0:
+            fails.append("turned-under-the-pen: a stroke moved nothing")
+        if apart(mesh["one-again"], mesh["one"]) != 0 or apart(mesh["none-again"], mesh["before"]) != 0:
+            fails.append("turned-under-the-pen: an undo doesn't give back the mesh before its stroke")
+    else:
+        fails.append("turned-under-the-pen: an export is missing")
 for f in fails:
     print("FAIL", f)
 sys.exit(1 if fails else 0)
