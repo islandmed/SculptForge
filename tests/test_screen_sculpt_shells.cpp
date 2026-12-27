@@ -489,3 +489,61 @@ TEST(screen_sculpt_covered_one_ray_a_pixel_forgets_the_lay_before) {
     std::printf("  after the move: %zu answers differ\n", differ);
     CHECK(differ == 0);
 }
+
+// Only the points the dabs can reach are asked, and nothing comes of it: laid with every covered point of the model held back, asked or not, it is the same to the bit. With the
+// dabs' places settled (points go along) no further than their own reach; found on the mesh by lay(), a quarter further.
+TEST(screen_sculpt_covered_asks_only_where_the_dabs_reach) {
+    size_t skin = 0;
+    const Mesh start = strapOverBall(skin);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 4.2f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    v.proj = glm::perspective(0.55f, 1.0f, 0.1f, 10.0f);
+    v.width = v.height = kSize;
+    const float r = 0.18f * (v.proj[1][1] * 0.5f * kSize) / 3.16f;
+    BVH tree;
+    tree.build(start);
+    const std::shared_ptr<const Shells> shell = shellsIn(start);
+    const auto depth = std::make_shared<const std::vector<float>>(depthOf(start, v));
+    const CoveredShells covered(start, tree, v, depth, shell, brushInMesh(v, *depth, 0.5f * kSize, 0.5f * kSize, r));
+    PictureWeights all;
+    all.begin(start);
+    all.take(start, [&](uint32_t i) { return covered(i) ? PictureWeights::kCovered : 1.0f; }, true);
+    for (const bool settled : {true, false}) {
+        ScreenSculpt pic;
+        CHECK(pic.begin(v, *depth));
+        if (settled) pic.ground(start, 1, nullptr, [&](uint32_t i) { return covered(i) ? PictureWeights::kCovered : 1.0f; });
+        for (float x = -0.3f; x <= 0.3f; x += 0.18f * 0.15f) {
+            const glm::vec4 q = v.proj * v.view * glm::vec4(x, 0.0f, 1.04f, 1.0f);
+            const glm::vec2 p = (glm::vec2(q) / q.w * 0.5f + 0.5f) * float(kSize);
+            ScreenSculpt::Dab d;
+            d.x = p.x, d.y = p.y, d.radius = r, d.strength = 0.5f;
+            pic.dab(d);
+        }
+        CHECK(pic.stand() == settled);
+        // Covered points by how far they lie from the nearest dab, of its reach.
+        size_t edge = 0, inside = 0, beside = 0;
+        for (uint32_t i = 0; i < start.positions.size(); ++i) {
+            if (!(all.list()[i] < 0.0f)) continue;
+            float far = 1e30f;
+            for (const ScreenSculpt::OnMesh& d : pic.onMesh(nullptr, nullptr)) far = std::min(far, glm::distance(start.positions[i], d.kernel.center) / d.reach());
+            edge += far > 0.95f && far < 0.999f, inside += far < 0.999f, beside += far < 1.249f;
+        }
+        CHECK(edge > 0); // (or a reach taken too short would not show)
+        PictureWeights weights;
+        weights.begin(start);
+        const size_t found = dropCoveredShells(start, pic, covered, weights);
+        std::printf("  places %s: %zu covered points marked; %zu within the dabs' reach, %zu within a quarter more\n", settled ? "settled" : "found by the lay", found, inside, beside);
+        CHECK(found >= inside);
+        CHECK(settled ? found < beside : found >= beside);
+        std::vector<uint32_t> points[2];
+        std::vector<glm::vec3> moves[2];
+        for (const int k : {0, 1}) {
+            ScreenSculpt::Scratch scratch;
+            scratch.weights = k ? all.list() : weights.list();
+            pic.lay(start, scratch, points[k], moves[k]);
+        }
+        CHECK(!points[0].empty());
+        CHECK(points[0] == points[1]);
+        CHECK(moves[0] == moves[1]);
+    }
+}
