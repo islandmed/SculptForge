@@ -10,6 +10,7 @@ import glob, os, shutil, struct, subprocess, sys, time, zlib
 app, takes, root = sys.argv[1], sys.argv[2], sys.argv[3]
 part = sys.argv[4] if len(sys.argv) > 4 else "quick"
 shutil.rmtree(root, ignore_errors=True)
+os.makedirs(root)  # (some parts write their script here before the first play)
 fails = []
 
 
