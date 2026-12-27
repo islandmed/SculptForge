@@ -3,6 +3,7 @@
 #include "core/ScreenSculptRay.h"
 
 #include "core/RayTriangle.h"
+#include "core/ScreenSculptLeans.h"
 
 #include <algorithm>
 #include <array>
@@ -54,6 +55,13 @@ bool touches(const ScreenSculpt::OnMesh& d, const glm::vec3& lo, const glm::vec3
     return glm::dot(off, off) < r * r;
 }
 
+// A page of the start mesh's points, made as one of them is met.
+template <class T> T& paged(std::vector<std::unique_ptr<std::array<T, kPage>>>& pages, uint32_t v) {
+    auto& page = pages[v / kPage];
+    if (!page) page = std::make_unique<std::array<T, kPage>>();
+    return (*page)[v % kPage];
+}
+
 } // namespace
 
 struct MeshRay::State {
@@ -65,12 +73,16 @@ struct MeshRay::State {
     float least = std::numeric_limits<float>::max(); // the smallest dab's reach
     std::vector<std::unique_ptr<std::array<Corner, kPage>>> pages; // made as they are met: begin() costs next to nothing
     std::unordered_map<uint32_t, Carried> nodes;
+    struct Ground { // a plane's point: apart from the ray's corners, which go as lay() takes them
+        At at;
+        uint32_t done = 0;
+        bool met = false;
+    };
+    std::vector<std::unique_ptr<std::array<Ground, kPage>>> ground;
     std::vector<uint32_t> stack;
 
     const Corner& corner(uint32_t v) {
-        auto& page = pages[v / kPage];
-        if (!page) page = std::make_unique<std::array<Corner, kPage>>();
-        Corner& c = (*page)[v % kPage];
+        Corner& c = paged(pages, v);
         if (!c.met) {
             c.met = true, c.x = start->positions[v];
             if (start->normals.size() == start->positions.size()) c.normal = start->normals[v];
@@ -138,6 +150,7 @@ void MeshRay::begin(const Mesh& start, const BVH& tree, const ScreenSculpt::Weig
     s_ = std::make_unique<State>();
     s_->start = &start, s_->tree = &tree, s_->weight = weight;
     s_->pages.resize(start.vertexCount() / kPage + 1);
+    s_->ground.resize(start.vertexCount() / kPage + 1);
 }
 
 void MeshRay::add(const ScreenSculpt::OnMesh& dab) {
@@ -188,6 +201,37 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
     const float len = glm::length(n);
     hit.normal = len > 0.0f ? n / len : -way;
     return true;
+}
+
+const MeshRay::At& MeshRay::at(uint32_t v) {
+    State& s = *s_;
+    const Mesh& mesh = *s.start;
+    State::Ground& g = paged(s.ground, v);
+    if (!g.met) {
+        g.met = true, g.at.x = mesh.positions[v];
+        if (mesh.normals.size() == mesh.positions.size()) g.at.normal = mesh.normals[v];
+    }
+    if (g.done == s.dabs.size()) return g.at;
+    const float weight = s.weight ? s.weight(v) : 1.0f;
+    const glm::vec3 lean = s.weight ? weightLeans(mesh, s.weight, v) : glm::vec3(0.0f);
+    for (; g.done < s.dabs.size(); ++g.done) {
+        const ScreenSculpt::OnMesh& d = s.dabs[g.done];
+        ScreenSculpt::Point p{g.at.x, mesh.positions[v], g.at.normal, weight, v, g.at.note};
+        d.carry(p, std::exp2(2.0f * std::clamp(d.kernel.focal, -1.0f, 1.0f)), lean);
+        g.at = {p.x, p.normal, p.note};
+    }
+    return g.at;
+}
+
+float MeshRay::moved(const glm::vec3& centre, float radius) const {
+    float pad = 0.0f;
+    if (!s_) return pad;
+    for (auto d = s_->dabs.rbegin(); d != s_->dabs.rend(); ++d) {
+        const float go = most(*d), reach = d->reach() + radius + pad + go;
+        const glm::vec3 off = d->kernel.center - centre;
+        if (glm::dot(off, off) < reach * reach) pad += go;
+    }
+    return pad;
 }
 
 bool MeshRay::ready() const { return s_ != nullptr; }

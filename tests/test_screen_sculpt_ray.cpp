@@ -24,7 +24,7 @@ TEST(mesh_ray_is_the_ray_at_the_dabbed_mesh) {
             BVH bentTree;
             bentTree.build(bent);
             size_t rays = 0, differ = 0, over = 0;
-            double worst = 0.0, ms = 0.0, plain = 0.0;
+            double worst = 0.0, ms = 0.0;
             // a stroke along the top of the ring, dabs .15 r apart
             glm::vec3 top(0.0f);
             for (int k = 0; k < 43; ++k) {
