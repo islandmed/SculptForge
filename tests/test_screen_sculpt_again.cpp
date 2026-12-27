@@ -452,7 +452,10 @@ TEST(screen_sculpt_a_stroke_begun_on_a_turned_drawing_without_points_is_the_one_
         ScreenSculpt::Dab d;
         d.brush = brush, d.radius = 40.0f, d.strength = 0.6f, d.share = 1.0f, d.y = 205.0f;
         const auto draw = [&](ScreenSculpt& pic, float x) {
-            for (int i = 0; i < 12; ++i) d.x = x + 6.0f * float(i), CHECK(pic.dab(d));
+            for (int i = 0; i < 12; ++i) {
+                d.x = x + 6.0f * float(i);
+                CHECK(pic.dab(d));
+            }
         };
         const ScreenSculpt::View one = view(0.3f);
         ScreenSculpt first;
