@@ -105,7 +105,7 @@ struct Took { // ms: the dabs or lay() alone, and the places asked for before it
     double work = 0.0, picks = 0.0;
 };
 
-std::unique_ptr<MicroUndo> byDabs(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, bool everyPoint = false, Took* ms = nullptr) {
+std::unique_ptr<MicroUndo> byDabs(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, bool everyPoint = false, Took* ms = nullptr, std::vector<LayDab>* placed = nullptr) {
     MicroStroke stroke;
     PickSmoother smoother;
     if (everyPoint) stroke.adaptive = false; // (today a wide brush is worked out on every second, fourth.. point, its change spread over those between)
@@ -116,6 +116,7 @@ std::unique_ptr<MicroUndo> byDabs(Mesh& m, const BVH& bvh, const Stroke& s, cons
         const auto t0 = std::chrono::steady_clock::now();
         const bool on = pickDabAgain(w[k], cast, &smoother, p);
         if (ms) ms->picks += since(t0);
+        if (placed) placed->push_back(on ? dabOf(s, p, s.strengthAt(k, w.size())) : LayDab{});
         if (!on) continue;
         const auto t1 = std::chrono::steady_clock::now();
         stroke.dab(m, bvh, s.type, p.center, p.viewDir, p.radius, s.strengthAt(k, w.size()), s.invert, 0.0f, glm::vec3(0.0f, 1.0f, 0.0f), false, 0.0f);
@@ -316,6 +317,21 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
         oneByOne(rays, bvh, s, w, nullptr);
         oneByOne(centers, bvh, s, w, &stroke.layPlaced);
         (void)byDabs(every, bvh, s, w, true);
+        std::vector<LayDab> places;
+        Mesh once = was;
+        full(once);
+        (void)byDabs(once, bvh, s, w, false, nullptr, &places);
+        size_t apart = 0, alone = 0;
+        for (size_t k = 0; k < std::min(places.size(), stroke.layPlaced.size()); ++k) {
+            const LayDab &p = places[k], &q = stroke.layPlaced[k];
+            const bool one = (p.radius > 0.0f) != (q.radius > 0.0f);
+            const float gap = one || !(p.radius > 0.0f) ? 0.0f : glm::distance(p.center, q.center) / p.radius;
+            alone += one, apart += gap > 0.02f;
+            if ((one || gap > 0.02f) && alone + apart <= 3)
+                std::printf("      dab %zu of %zu: %s, %.3f radii apart, of it along the sight %.3f\n", k + 1, w.size(), one ? p.radius > 0.0f ? "TODAY'S ALONE" : "THE LAYING'S ALONE" : "both", double(gap),
+                            one ? 0.0 : double(glm::dot(q.center - p.center, p.viewDir) / p.radius));
+        }
+        std::printf("      places: %zu dabs over 0.02 radii apart, %zu found by one alone, of %zu\n", apart, alone, w.size());
         const Apart asIs = against("the laying against today's", was, a, b, highA);
         against("(a) its dabs one by one, the pen cast anew, against today's", was, a, rays, highA);
         const Apart rounded = against("(b) its dabs one by one where it had them, against today's", was, a, centers, highA);
@@ -486,6 +502,9 @@ TEST(micro_lay_that_says_no_leaves_the_dabs_one_by_one) {
         const auto undoToday = byDabs(today, bvh, s, w);
         full(today);
         CHECK(!sameHeights(today, was));
+        Mesh before = today; // (a stroke that needed a wider range leaves the heights in the new step: today's undo gives them so)
+        if (undoToday) undoToday->swapWith(before);
+        full(before);
         for (const size_t at : {size_t(0), w.size() / 2, w.size() - 1}) {
             Mesh m = fresh();
             MicroStroke stroke;
@@ -501,7 +520,7 @@ TEST(micro_lay_that_says_no_leaves_the_dabs_one_by_one) {
             if (!undo) continue;
             undo->swapWith(m);
             full(m);
-            const bool back = sameHeights(m, was) && sameBase(m, was);
+            const bool back = sameHeights(m, before) && sameBase(m, was);
             undo->swapWith(m);
             full(m);
             const bool again = sameHeights(m, today);

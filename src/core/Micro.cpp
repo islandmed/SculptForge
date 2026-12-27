@@ -448,7 +448,7 @@ glm::vec3 drawPointUntiled(const Mesh& m, uint32_t tri, int level, uint32_t i, u
 }
 } // namespace
 
-glm::vec3 microPointAt(const Mesh& m, uint32_t tri, const float wc[3], glm::vec3* normal) {
+glm::vec3 microPointAt(const Mesh& m, uint32_t tri, const float wc[3], glm::vec3* normal, const std::function<float(uint32_t, uint32_t)>& height) {
     const MicroMesh& mm = *m.micro;
     MicroTriangle T;
     T.set(m, tri, mm.n);
@@ -457,7 +457,7 @@ glm::vec3 microPointAt(const Mesh& m, uint32_t tri, const float wc[3], glm::vec3
     for (int k = 0; k < 3; ++k) {
         glm::vec3 s, nn;
         T.eval(c.i[k], c.j[k], s, nn);
-        q[k] = s + nn * (float(mm.disp[size_t(tri) * mm.samples + MicroMesh::index(c.i[k], c.j[k], mm.n)]) * mm.step);
+        q[k] = s + nn * (height ? height(c.i[k], c.j[k]) : float(mm.disp[size_t(tri) * mm.samples + MicroMesh::index(c.i[k], c.j[k], mm.n)]) * mm.step);
     }
     if (normal) {
         const glm::vec3 g = glm::cross(q[1] - q[0], q[2] - q[0]);
@@ -465,6 +465,21 @@ glm::vec3 microPointAt(const Mesh& m, uint32_t tri, const float wc[3], glm::vec3
         *normal = len > 0.0f ? g / len : glm::vec3(0.0f, 0.0f, 1.0f);
     }
     return q[0] * c.w[0] + q[1] * c.w[1] + q[2] * c.w[2];
+}
+
+glm::vec3 microUnderBase(const Mesh& m, const RayHit& base, glm::vec3* normal, const std::function<float(uint32_t, uint32_t)>& height) {
+    const glm::uvec3 tr = m.triangles[base.triangle];
+    const glm::vec3 a = m.positions[tr.x], b = m.positions[tr.y], c = m.positions[tr.z];
+    const glm::vec3 v0 = b - a, v1 = c - a, v2 = base.position - a;
+    const float d00 = glm::dot(v0, v0), d01 = glm::dot(v0, v1), d11 = glm::dot(v1, v1), d20 = glm::dot(v2, v0),
+                d21 = glm::dot(v2, v1), den = d00 * d11 - d01 * d01;
+    float w[3] = {1.0f, 0.0f, 0.0f};
+    if (std::abs(den) > 0.0f) {
+        w[1] = (d11 * d20 - d01 * d21) / den;
+        w[2] = (d00 * d21 - d01 * d20) / den;
+        w[0] = 1.0f - w[1] - w[2];
+    }
+    return microPointAt(m, base.triangle, w, normal, height);
 }
 
 // ---------------------------------------------------------------------------
@@ -869,19 +884,8 @@ bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const 
     if (win.t == std::numeric_limits<float>::max()) {
         // Missed every micro triangle near the base hit (a grazing ray): the micro point under the base hit.
         if (!baseFront) return false;
-        const glm::uvec3 tr = m.triangles[base.triangle];
-        const glm::vec3 a = m.positions[tr.x], b = m.positions[tr.y], c = m.positions[tr.z];
-        const glm::vec3 v0 = b - a, v1 = c - a, v2 = base.position - a;
-        const float d00 = glm::dot(v0, v0), d01 = glm::dot(v0, v1), d11 = glm::dot(v1, v1), d20 = glm::dot(v2, v0),
-                    d21 = glm::dot(v2, v1), den = d00 * d11 - d01 * d01;
-        float w[3] = {1.0f, 0.0f, 0.0f};
-        if (std::abs(den) > 0.0f) {
-            w[1] = (d11 * d20 - d01 * d21) / den;
-            w[2] = (d00 * d21 - d01 * d20) / den;
-            w[0] = 1.0f - w[1] - w[2];
-        }
         hit = base;
-        hit.position = microPointAt(m, base.triangle, w, &hit.normal);
+        hit.position = microUnderBase(m, base, &hit.normal);
         hit.t = glm::dot(hit.position - origin, dir);
         return !(frontOnly && glm::dot(hit.normal, dir) > 0.0f);
     }

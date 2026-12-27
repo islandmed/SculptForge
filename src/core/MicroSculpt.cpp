@@ -1197,27 +1197,49 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
         if (const float l = glm::length(hit.normal); l > 0.0f) hit.normal /= l;
         return true;
     };
-    // The same with all the stroke has not looked for, which is as it was. The first ray of a dab is the one its place was looked for with: what it meets here
-    // has nothing of the rest before it.
-    size_t asked = 0;
+    // The same with all the stroke has not looked for, which is as it was, by microRaycast's rules: a ray that misses the base finds nothing, however high the
+    // heights stand beyond its outline, and one that meets the base but no height takes the point under it.
+    float known = -1.0f; // how far along the dab's first ray the surface was when its place was looked for: nothing of the rest stands before that
     const LayCast cast = [&](const glm::vec3& origin, const glm::vec3& dir, bool frontOnly, RayHit& hit) {
-        RayHit near, other;
+        const float before = std::exchange(known, -1.0f);
+        RayHit base, near, other;
+        const bool front = bvh.raycast(m, origin, dir, base, frontOnly);
+        if (!front && !(frontOnly && bvh.raycast(m, origin, dir, base))) return false;
         const bool met = meet(origin, dir, frontOnly, near);
         if (met) hit = near;
-        if (met && asked++ == 0) return true;
-        ++asked;
+        if (met && near.t <= before) return true;
         const glm::vec3 way = glm::normalize(dir);
         glm::vec3 from = origin;
         for (int tries = 0; tries < 8 && microRaycast(m, bvh, from, way, other, frontOnly); ++tries) {
             const float t = glm::dot(other.position - origin, way);
-            if (met && t > near.t) break;
+            const bool under = glm::distance(other.position, origin + way * t) > 1e-3f * baseEdge_; // (no height of it is on the ray)
+            if (met && (under || t > near.t)) break;
             if (!std::binary_search(cand_.begin(), cand_.end(), other.triangle)) {
                 hit = other, hit.t = t;
                 return true;
             }
+            if (under) break;
             from = other.position + way * (1e-3f * baseEdge_); // (one of the stroke's own: it isn't there any more)
         }
-        return met;
+        if (met) return true;
+        const auto own = std::lower_bound(cand_.begin(), cand_.end(), base.triangle);
+        if (!front || own == cand_.end() || *own != base.triangle) return false;
+        std::vector<float> free;
+        MicroTriangle T;
+        T.set(m, base.triangle, n);
+        const float* let = freedom(base.triangle, free);
+        hit = base;
+        hit.position = microUnderBase(m, base, &hit.normal, [&](uint32_t i, uint32_t j) {
+            const uint32_t idx = MicroMesh::index(i, j, n);
+            float h = float(mm.disp[size_t(base.triangle) * S + idx]) * mm.step;
+            glm::vec3 p, nn;
+            T.eval(i, j, p, nn);
+            if (!let || let[idx] > 0.0f)
+                for (uint32_t w : by[size_t(own - cand_.begin())]) h += kernels[w].add(p + nn * h, nn, let ? let[idx] : 1.0f);
+            return h;
+        });
+        hit.t = glm::dot(hit.position - origin, way);
+        return !(frontOnly && glm::dot(hit.normal, dir) > 0.0f);
     };
     layPlaced.assign(dabs.begin(), dabs.end());
     layAskMs = 0.0;
@@ -1226,10 +1248,19 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
         LayKernel& d = kernels[k];
         tris.clear();
         LayDab& put = layPlaced[k];
-        asked = 0;
+        known = -1.0f;
+        bool fresh = true;
         auto turn = std::chrono::steady_clock::now();
         if (place) {
-            if (!place(k, cast, put)) put.radius = 0.0f;
+            const LayCast first = [&](const glm::vec3& origin, const glm::vec3& dir, bool frontOnly, RayHit& hit) {
+                if (std::exchange(fresh, false) && dabs[k].radius > 0.0f && glm::length(dir) > 1e-9f) {
+                    const glm::vec3 way = glm::normalize(dir);
+                    const float t = glm::dot(dabs[k].center - origin, way);
+                    if (glm::distance(dabs[k].center, origin + way * t) < 1e-3f * baseEdge_) known = t + 1e-3f * baseEdge_; // (else it was found beside the pen)
+                }
+                return cast(origin, dir, frontOnly, hit);
+            };
+            if (!place(k, first, put)) put.radius = 0.0f;
             d = LayKernel(type, put);
         } else if (RayHit hit; k > 0 && d.r > 0.0f && glm::length(put.viewDir) > 1e-9f) {
             float back = 0.0f;

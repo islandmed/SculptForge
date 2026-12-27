@@ -274,8 +274,10 @@ glm::vec3 decodeShadeNormal(uint32_t v);
 // heights beside it lie above it, in steps.
 uint32_t microCornerShade(const Mesh& m, const MicroMesh& mm, uint32_t v);
 // The micro surface at barycentric weights of base triangle t (displacement interpolated on the micro triangle
-// holding the point), with its geometric normal.
-glm::vec3 microPointAt(const Mesh& m, uint32_t tri, const float w[3], glm::vec3* normal = nullptr);
+// holding the point), with its geometric normal. `height`: of a grid point (i, j) of that triangle, where it isn't the level's own.
+glm::vec3 microPointAt(const Mesh& m, uint32_t tri, const float w[3], glm::vec3* normal = nullptr, const std::function<float(uint32_t i, uint32_t j)>& height = {});
+// Where microRaycast puts a ray that meets the base but none of the heights: the micro point under the base's hit.
+glm::vec3 microUnderBase(const Mesh& m, const RayHit& base, glm::vec3* normal = nullptr, const std::function<float(uint32_t i, uint32_t j)>& height = {});
 
 // --- Operations (no undo; see the commands) ---
 // Adds a micro level of `level` (1..kMaxLevel) to the mesh: its current level must be the highest (or it has no
