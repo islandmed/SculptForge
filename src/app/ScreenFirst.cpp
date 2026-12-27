@@ -14,6 +14,7 @@
 #include "core/Image.h"
 #include "render/GL.h"
 
+#include <cstring>
 #include <SDL3/SDL.h>
 #include <imgui.h>
 
@@ -324,6 +325,7 @@ void App::screenFirstWaiting() {
     if (!renderer_.pictureStands() || partCamera().view() != screenFirstCamera_.view() || partCamera().projection() != screenFirstCamera_.projection())
         for (const auto* list : {&pictureOnMesh_, &pictureStrokes_}) // oldest first
             for (const auto& p : *list) now.push_back(p->number);
+    if (!now.empty()) renderer_.setWaitingOnMesh(pictureOnMesh_.size()); // (the same strokes, one of them on the mesh since)
     if (now == pictureWaiting_) return;
     std::vector<const ScreenSculpt*> strokes;
     if (!now.empty())
@@ -346,7 +348,7 @@ bool App::screenFirstRelease() {
         screenFirstShot(to, 1);
         screenFirstShots_ = 1;
     }
-    picture_->lift = SDL_GetTicksNS();
+    picture_->lift = liftAt_ = SDL_GetTicksNS();
     pictureStrokes_.push_back(std::move(picture_));
     screenFirst_ = ScreenFirst::Off;
     asyncStroke_ = strokeFinishing_ = true; // (the solver thread writes it onto the mesh, as a predictive stroke's end work: pumpStroke)
@@ -437,6 +439,8 @@ void App::screenFirstDone() {
     // The scene is drawn anew as soon as nothing is left to do for the stroke, in a frame of its own: the slowest there is on a heavy mesh. The
     // picture goes along the line of sight, the mesh out of the surface: strokes that went on from an old one drifted, a third too low at a rim.
     // Until then it stands, and a stroke that begins now goes on from it. Anything else ends it (screenFirstRestOver).
+    // A turned view has no picture left to stand: it ends here, and the stroke goes on to the card in shares, drawn over what the card has (screenFirstWaiting).
+    if (!drainNextFrame_ && !renderer_.pictureStands() && afterLiftBusy()) return renderer_.dropPicture(), redrawIn(0.0);
     if (drainNextFrame_ || !renderer_.pictureStands() || std::getenv("SF_PICTURE_SHOTS")) return afterLiftFinish(), renderer_.dropPicture();
     pictureRest_ = std::exchange(pictureSpare_, nullptr);
     pictureRestFrames_ = 0;
@@ -459,6 +463,106 @@ void App::afterLiftOver() {
     if (!pictureWaiting_.empty()) screenFirstWaiting();
 }
 
+// Nothing covers the model in a turned view: each frame has to show the whole stroke, before the swap and after it.
+void App::afterLiftWatch() {
+    AfterLiftFrames& a = afterLiftFrames_;
+    if (a.bare == 1 && partCamera().view() != a.bareFrom) a.bare = 2;
+    if (a.bare == 2 && !perf_.movingNow) a.bare = 3; // (its frames are in: against the picture at rest, below)
+    const bool waits = a.bare == 2 || !pictureWaiting_.empty() || afterLiftBusy() || !pictureStrokes_.empty();
+    if (!waits && a.frames.empty()) return;
+    redrawIn(0.0);
+    if (waits && !a.bare && !renderer_.pictureStands()) a.missing += pictureWaiting_.size() != pictureOnMesh_.size() + pictureStrokes_.size();
+    if (waits && ((!a.bare && (renderer_.pictureStands() || partCamera().view() == screenFirstCamera_.view())) || a.frames.size() >= 200)) return;
+    a.quiet = waits || renderer_.coarsePendingClusters() > 0 ? 0 : a.quiet + 1;
+    if (!waits && a.quiet < 20) return;
+    AfterLiftFrames::Frame f{partCamera().view(), partCamera().projection(), renderSettings_.resolutionScale, renderSettings_.motionProxy, afterLiftBusy(), 0, 0, perf_.samplesUsed, {}};
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(window_, &w, &h);
+    const Renderer::Viewport v = canvasViewport(w, h);
+    f.w = v.w > 0 ? v.w : w;
+    f.h = v.h > 0 ? v.h : h;
+    f.rgba.resize(size_t(f.w) * size_t(f.h) * 4);
+    gl::ReadPixels(v.w > 0 ? v.x : 0, v.w > 0 ? v.y : 0, f.w, f.h, GL_RGBA, GL_UNSIGNED_BYTE, f.rgba.data());
+    if (waits) return a.frames.push_back(std::move(f));
+    int compared = 0, sent = 0, most = 0, turning = 0, coarser = 0, pairs = 0;
+    long long worst = 0, changed = 0, excused = 0, outline = 0;
+    const auto same = [](const AfterLiftFrames::Frame& p, const AfterLiftFrames::Frame& q) {
+        return p.view == q.view && p.projection == q.projection && p.scale == q.scale && p.proxy == q.proxy && p.samples == q.samples && p.w == q.w && p.h == q.h;
+    };
+    // Before the swap the card's points are the old ones and the stroke is drawn over them: the same picture to the bit, as long as the view stands.
+    for (size_t k = 1; k < a.frames.size(); ++k)
+        if (const auto &p = a.frames[k - 1], &q = a.frames[k]; same(p, q)) {
+            ++pairs;
+            long long n = 0;
+            for (size_t i = 0; i < q.rgba.size(); i += 4) n += std::memcmp(&p.rgba[i], &q.rgba[i], 3) != 0;
+            changed = std::max(changed, n);
+        }
+    const AfterLiftFrames::Frame* worstFrame = nullptr;
+    for (const AfterLiftFrames::Frame& g : a.frames) { // (a frame while the view still moved is of another view, or drawn coarser: not compared, counted)
+        if (g.view != f.view || g.projection != f.projection) { ++turning; continue; }
+        if (g.w != f.w || g.h != f.h) { ++turning; continue; }
+        coarser += !same(g, f);
+        ++compared, sent += g.sent;
+        long long off = 0, let = 0, near = 0;
+        for (size_t i = 0; i < f.rgba.size(); i += 4) {
+            int d = 0;
+            for (size_t c = 0; c < 3; ++c) d = std::max(d, std::abs(int(f.rgba[i + c]) - int(g.rgba[i + c])));
+            // An edge is drawn with fewer samples for a few frames after a turn: there within what the finished picture has beside it; anywhere else 3 of 255.
+            const int x = int(i / 4) % f.w, y = int(i / 4) / f.w;
+            int lo[3] = {255, 255, 255}, hi[3] = {0, 0, 0}, out = 0;
+            if (d > 3)
+                for (int yy = std::max(0, y - 1); yy <= std::min(f.h - 1, y + 1); ++yy)
+                    for (int xx = std::max(0, x - 1); xx <= std::min(f.w - 1, x + 1); ++xx)
+                        for (int c = 0; c < 3; ++c) {
+                            const int v = f.rgba[(size_t(yy) * size_t(f.w) + size_t(xx)) * 4 + size_t(c)];
+                            lo[c] = std::min(lo[c], v), hi[c] = std::max(hi[c], v);
+                        }
+            bool edge = false;
+            for (int c = 0; c < 3 && d > 3; ++c) edge |= hi[c] - lo[c] > 12, out = std::max({out, lo[c] - int(g.rgba[i + size_t(c)]), int(g.rgba[i + size_t(c)]) - hi[c]});
+            if (edge && out <= 8) {
+                ++let;
+                continue;
+            }
+            if (d > 3) // (an edge of the finished picture within 6 pixels: the outline is elsewhere)
+                for (int k = 0; k < 13 * 13; ++k) {
+                    const int xx = std::clamp(x + k % 13 - 6, 1, f.w - 1), yy = std::clamp(y + k / 13 - 6, 1, f.h - 1);
+                    const uint8_t* q = &f.rgba[(size_t(yy) * size_t(f.w) + size_t(xx)) * 4];
+                    if (std::abs(int(q[1]) - int(q[-3])) > 12 || std::abs(int(q[1]) - int(q[1 - f.w * 4])) > 12) {
+                        ++near;
+                        break;
+                    }
+                }
+            most = std::max(most, d);
+            off += d > 3;
+        }
+        if (!worstFrame || off > worst) worstFrame = &g;
+        worst = std::max(worst, off), excused = std::max(excused, let), outline = std::max(outline, near);
+    }
+    if (const char* to = std::getenv("SF_AFTER_LIFT_FRAMES"); worstFrame && to && std::strchr(to, '/')) { // (a prefix: the worst frame, the finished one, the difference times 4)
+        static int n = 0;
+        Image img;
+        img.width = f.w, img.height = f.h;
+        for (int k = 0; k < 3; ++k) {
+            img.rgba = k == 1 ? f.rgba : worstFrame->rgba;
+            for (size_t i = 0; k == 2 && i < img.rgba.size(); ++i) img.rgba[i] = i % 4 == 3 ? 255 : uint8_t(std::min(255, 4 * std::abs(int(f.rgba[i]) - int(img.rgba[i]))));
+            std::string error;
+            img.savePng(std::string(to) + std::to_string(n) + (k == 0 ? "-way.png" : k == 1 ? "-done.png" : "-apart.png"), error); // (upside down, as the card has it)
+        }
+        ++n;
+    }
+    SDL_Log("after the lift, turned view: %d pairs of frames before the swap, at most %lld pixels changed; %d while the view turned (no finished one to compare), %d with another number of samples than the finished one, %lld frames without a stroke the card lacks", pairs, changed, turning, coarser, a.missing);
+    a.changed = std::max(a.changed, changed);
+    SDL_Log("after the lift, turned view: %d frames against the finished one (%d while the stroke was on its way), %d of another view, at most %lld pixels off, the most %d of 255 (edges apart)", compared, sent,
+            int(a.frames.size()) - compared, worst, most);
+    a.excused[a.bare ? 1 : 0].push_back(excused);
+    SDL_Log("after the lift, turned view%s: at most %lld edge pixels excused in a frame; of those off, %lld at the outline", a.bare ? ", no stroke" : "", excused, outline);
+    a.bare = 0;
+    a.comparedSent += sent;
+    a.off = std::max(a.off, worst);
+    a.frames.clear();
+    a.quiet = 0;
+}
+
 // Once a frame, before the scene is synced (screenFirstShow).
 void App::afterLiftStep() {
     renderer_.setCoarseHold(picture_ != nullptr || drag_ == Drag::Stroke);
@@ -466,7 +570,7 @@ void App::afterLiftStep() {
         const bool still = renderer_.pictureStands() && partCamera().view() == screenFirstCamera_.view() && partCamera().projection() == screenFirstCamera_.projection();
         // The last stroke this picture may carry is laid, or the next one waits for the thread: big shares.
         if (!pictureStrokes_.empty() || (pictureRest_ && pictureRest_->pic.strokesOn() >= PictureRest::kStrokes)) renderer_.spreadHurry(!pictureStrokes_.empty());
-        renderer_.spreadStep(still && !picture_ && drag_ == Drag::None);
+        renderer_.spreadStep(still && !picture_ && drag_ == Drag::None, !renderer_.pictureStands());
         redrawIn(0.0);
     }
 }

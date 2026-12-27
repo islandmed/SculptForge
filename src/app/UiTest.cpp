@@ -3673,6 +3673,10 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "gizmo_gpu") // a Gizmo drag drawn by one matrix (App::gizmoDrawnTransform)
         return double(std::count(app_.gizmo_.gpu.begin(), app_.gizmo_.gpu.end(), uint8_t(1)));
     if (name == "render_patches") return double(app_.renderer_.patchCount(app_.doc_.parts[size_t(app_.doc_.activePart)].id));
+    // A stroke is on its way: its thread has the mesh and the levels (hands off), and before it starts these would look at the state before the stroke.
+    if ((name == "after_lift_points_off" || name == "coarse_off") &&
+        (app_.solverBusy() || app_.strokeFinishing_ || !app_.dabQueue_.empty() || app_.picture_ || !app_.pictureStrokes_.empty() || app_.afterLiftBusy()))
+        return -1.0;
     if (name == "after_lift_points_off") return double(app_.renderer_.pointsOff(app_.doc_.meshKey(app_.doc_.activePart), app_.displayedMesh()));
     if (name == "coarse_off") return double(app_.renderer_.coarseOff(app_.doc_.meshKey(app_.doc_.activePart), app_.displayedMesh())); // -1: none, or some owed
     if (name == "coarse_made_on_main") return double(app_.renderer_.coarseMadeOnMain());
@@ -3680,6 +3684,20 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "coarse_new_grid") return double(app_.renderer_.coarseNewGrid());
     if (name == "coarse_given_up") return double(app_.renderer_.coarseGivenUp());
     if (name == "coarse_under_pen") return double(app_.coarseUnderPen_); // frames with the pen down that made levels
+    if (name == "after_lift_frames") return double(app_.afterLiftFrames_.comparedSent); // (SF_AFTER_LIFT_FRAMES)
+    if (name == "after_lift_frames_changed") return double(app_.afterLiftFrames_.changed);
+    if (name == "after_lift_frames_missing") return double(app_.afterLiftFrames_.missing);
+    if (name == "after_lift_bare_turn") // (the next turn is watched without a stroke: before the turn with one, in the same order)
+        return app_.afterLiftFrames_.bare = 1, app_.afterLiftFrames_.bareFrom = app_.partCamera().view(), 1.0;
+    if (name == "after_lift_bare_turns") return double(app_.afterLiftFrames_.excused[1].size());
+    if (name == "after_lift_edges_beyond") { // how many more edge pixels a turn with a stroke excuses than the same one without, a tenth and 20 allowed
+        const auto& e = app_.afterLiftFrames_.excused;
+        if (e[0].empty() || e[1].size() < e[0].size()) return -1.0;
+        double most = 0.0;
+        for (size_t k = 0; k < e[0].size(); ++k) most = std::max(most, double(e[0][k]) - 1.1 * double(e[1][k]) - 20.0);
+        return most;
+    }
+    if (name == "after_lift_frames_off") return double(app_.afterLiftFrames_.off);
     if (name == "after_lift_twice") return double(app_.renderer_.drawnTwice());
     if (name == "after_lift_busy") return app_.afterLiftBusy() ? 1.0 : 0.0;
     if (name == "after_lift_landings") return double(app_.renderer_.spreadCount(0)); // strokes whose way to the card was spread, ended however it did
@@ -8091,7 +8109,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             penTouch(false, false);
             penPressure(0.0f);
         });
-        wait(0.1f);
+        wait(num(1, 0.1f)); // (pen_lift 0: the next press right after it)
         break;
     }
     case StepVerb::SpacemouseJitter: {
@@ -8613,7 +8631,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
                 "click_part", "click_joint", "drag", "button_drag", "drag_landmark", "gizmo_hover", "gizmo_drag", "stroke_popup_item",
                 "drag_item", "drag_to", "drag_item_to", "drag_shelf_items", "drag_path", "release", "orbit", "camera", "camera_target", "zoom", "camera_distance", "brush_size", "facegroup_pick", "reset_sliders", "look",
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
-                "pen_enter", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "click_item_twice", "wheel", "trackpad_scroll", "trackpad_pinch", "mouse_move", "mouse_by", "click_here",
+                "pen_enter", "pen_press", "pen_sample", "pen_lift", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "click_item_twice", "wheel", "trackpad_scroll", "trackpad_pinch", "mouse_move", "mouse_by", "click_here",
                 "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "finger_nav", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag", "set_left_handed"};
             if (!allowed.count(verb)) {
                 error = scriptName_ + ":" + std::to_string(n) + ": '" + verb +

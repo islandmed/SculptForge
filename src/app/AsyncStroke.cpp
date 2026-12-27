@@ -135,7 +135,15 @@ void App::StrokeSolver::loop() {
         }
         app.dabView_ = nullptr;
         const bool painted = finalize && picture;
-        if (painted) app.screenFirstLay(*picture), picture = nullptr; // (a stroke on the picture: ScreenFirst.cpp)
+        if (painted) { // a stroke on the picture: ScreenFirst.cpp
+            // (tests: SF_PICTURE_LAY_DELAY_MS holds the laying, so it is still under way when the next input comes)
+            static const int delayMs = [] {
+                const char* v = std::getenv("SF_PICTURE_LAY_DELAY_MS");
+                return v && *v ? std::max(0, std::atoi(v)) : 0;
+            }();
+            if (delayMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
+            app.screenFirstLay(*picture), picture = nullptr;
+        }
         if (!kelvinSteps.empty() || kelvinFar) { // a Kelvinlet stroke's moves (PanelKelvinlet.cpp)
             const auto t0 = std::chrono::steady_clock::now();
             for (const KelvinletStep& step : kelvinSteps)
@@ -468,9 +476,10 @@ void App::commitSolverBatch() {
     }
     if (s.uploadReady) {
         const auto t0 = std::chrono::steady_clock::now();
-        // A stroke laid from its picture: over the next frames, the picture stands. Everything else at once.
+        // A stroke laid from its picture: over the next frames, the picture stands or (a turned view) the stroke is drawn over what the card has. Everything
+        // else at once.
         renderer_.spreadOver = [this] { afterLiftOver(); };
-        const bool spread = s.finalize && !pictureStrokes_.empty() && pictureStrokes_.front()->laid && renderer_.pictureStands() &&
+        const bool spread = s.finalize && !pictureStrokes_.empty() && pictureStrokes_.front()->laid &&
                             renderer_.spreadStrokeUpload(s.upload, freeCardMemoryMB());
         if (!spread) renderer_.spreadFinish(), renderer_.commitStrokeUpload(s.upload);
         s.uploadReady = false;

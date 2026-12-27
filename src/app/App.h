@@ -751,7 +751,27 @@ private:
     void afterLiftFinish();       // ... all of it now: a new picture is wanted
     size_t pictureRestUndo_ = 0;
     uint64_t pictureRestMesh_ = 0; // Mesh::changeStamp
+    // SF_AFTER_LIFT_FRAMES (tests): every frame of a turned view drawn while a stroke waits or is on its way to the card, against the finished one of that view.
+    struct AfterLiftFrames {
+        struct Frame {
+            glm::mat4 view, projection;
+            float scale;
+            bool proxy, sent; // sent: the stroke is on the mesh and on its way (else still being laid)
+            int w, h, samples;
+            std::vector<uint8_t> rgba;
+        };
+        std::vector<Frame> frames;
+        int quiet = 0, comparedSent = 0;
+        int bare = 0; // the same turn without a stroke: 1 asked for (a script's after_lift_bare_turn), 2 under way
+        glm::mat4 bareFrom{1.0f};
+        std::vector<long long> excused[2]; // edge pixels excused in the worst frame of each turn: with a stroke, without
+        long long missing = 0; // frames, the turning ones too, in which a stroke the card lacks was not drawn over the model
+        long long off = 0, changed = 0; // changed: pixels that differ at all from one frame to the next before the swap, same view
+    } afterLiftFrames_;
+    void afterLiftWatch();
     bool viewShotAsked_ = false; // (a script's view_shot: the next frame to SF_PICTURE_SHOTS)
+    Uint64 liftAt_ = 0;               // (SF_STROKE_LOG: the last painted stroke's lift)
+    bool pressIntoLevels_ = false;    // ... and whether the press came while coarse levels were being made
     Uint64 pressAt_ = 0; // (SF_STROKE_LOG: a press whose first dab has not been placed)
     void notePressDab();
     void startStrokeEndWork();

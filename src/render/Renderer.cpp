@@ -2458,10 +2458,10 @@ using Runs = std::vector<std::pair<uint32_t, uint32_t>>;
 // With `changed` (a flag per UploadOrder block, set by fill), only the blocks flagged are sent.
 template <class Fill>
 void uploadGathered(std::vector<uint8_t>& staging, GLuint buffer, size_t elementSize, size_t count, bool allocate,
-                    const Runs& runs, const Fill& fill, const std::vector<uint8_t>* changed = nullptr) {
+                    const Runs& runs, const Fill& fill, const std::vector<uint8_t>* changed = nullptr, GLenum usage = GL_DYNAMIC_DRAW) {
     constexpr uint32_t kPiece = 2048, kBatch = 1u << 18;
     gl::BindBuffer(GL_ARRAY_BUFFER, buffer);
-    if (allocate) gl::BufferData(GL_ARRAY_BUFFER, GLsizeiptr(count * elementSize), nullptr, GL_DYNAMIC_DRAW);
+    if (allocate) gl::BufferData(GL_ARRAY_BUFFER, GLsizeiptr(count * elementSize), nullptr, usage);
     struct Piece {
         uint32_t begin, end;
         size_t offset; // in staging, bytes
@@ -3013,7 +3013,9 @@ void Renderer::uploadVertices(MeshSlot& s, const Mesh& mesh, bool full) {
         }
         if (!inside) outside.store(true, std::memory_order_relaxed);
     };
-    uploadGathered(staging_, s.vertexBuffer, sizeof(PackedVertex), ns, full, dirtyRuns_, fill, &blockChanged_);
+    // STATIC_DRAW: a stroke lands in this buffer by a copy inside the card (spreadSwap). With DYNAMIC_DRAW the first draw after each such copy took 34 to 40 ms
+    // at 28M, however little was copied (Windows, NVIDIA); with STATIC_DRAW 0.4.
+    uploadGathered(staging_, s.vertexBuffer, sizeof(PackedVertex), ns, full, dirtyRuns_, fill, &blockChanged_, GL_STATIC_DRAW);
     if (outside.load()) {
         // A vertex left the grid: a new grid, and everything sent again.
         s.grid = PositionGrid::around(meshBounds(mesh));
@@ -6529,6 +6531,10 @@ void Renderer::applyStrokeBounds(MeshSlot& s, StrokeUpload& up) {
 
 namespace {
 double steadyMs() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+bool fixedPieces() { // (SF_SPREAD_PLAIN: tests, the way of a driver without fixed storage: macOS, OpenGL 3.3)
+    static const bool plain = std::getenv("SF_SPREAD_PLAIN") != nullptr;
+    return !plain && gl::BufferStorage != nullptr;
+}
 bool cardRefused() { // (reads every error waiting: the calls before this one have none of their own by now)
     bool refused = false;
     for (int i = 0; i < 16; ++i) {
@@ -6538,12 +6544,12 @@ bool cardRefused() { // (reads every error waiting: the calls before this one ha
     }
     return refused;
 }
-size_t shareVertices(bool big) { // (SF_SPREAD_SHARE_KB: tests, a small mesh in many shares)
+size_t shareVertices(bool big, bool drawing) { // (28M, PC: 64 MB take 20 to 29 ms; drawing takes its part of the frame; SF_SPREAD_SHARE_KB: tests, a small mesh in many shares)
     static const size_t bytes = [] {
         const char* v = std::getenv("SF_SPREAD_SHARE_KB");
         return v && std::atoll(v) > 0 ? size_t(std::atoll(v)) << 10 : size_t(64) << 20;
     }();
-    return bytes / sizeof(PackedVertex) * (big ? 3 : 1);
+    return bytes / sizeof(PackedVertex) * (big && !drawing ? 3 : 1) / (drawing ? 3 : 1);
 }
 } // namespace
 
@@ -6652,7 +6658,10 @@ bool Renderer::spreadShare(size_t vertices) {
     Spread::Share share{0, sp.made, n};
     gl::GenBuffers(1, &share.buffer);
     gl::BindBuffer(GL_COPY_WRITE_BUFFER, share.buffer);
-    gl::BufferData(GL_COPY_WRITE_BUFFER, GLsizeiptr(n * sizeof(PackedVertex)), sp.up.data.data() + sp.made, GL_STATIC_DRAW);
+    // (never written again: fixed storage where the driver has it, a third of the time of BufferData there: 64 MB in 6 to 8 ms, not 20)
+    const auto bytes = GLsizeiptr(n * sizeof(PackedVertex));
+    if (fixedPieces()) gl::BufferStorage(GL_COPY_WRITE_BUFFER, bytes, sp.up.data.data() + sp.made, 0);
+    else gl::BufferData(GL_COPY_WRITE_BUFFER, bytes, sp.up.data.data() + sp.made, GL_STATIC_DRAW);
     gl::BindBuffer(GL_COPY_WRITE_BUFFER, 0);
     if (cardRefused() || sp.refuseAt == int(sp.shares.size())) {
         gl::DeleteBuffers(1, &share.buffer);
@@ -6718,8 +6727,8 @@ void Renderer::spreadEnd(const char* how) {
     static constexpr const char* kWhy[] = {"", ", no shares for this model from now on: refused", ", no shares for this model from now on: two slow ones in one landing",
                                            ", no shares for this model from now on: a slow one in two landings running"};
     char line[320];
-    std::snprintf(line, sizeof line, "landing: %s after %.0f ms, %zu shares (%d big), %d refused, longest share %.1f ms, %.1f MB%s (%.1f MB)%s%s", how, steadyMs() - sp.began,
-                  sp.shares.size(), sp.big, sp.refused, sp.longest, double(sp.up.bytes()) * 1e-6, levels, *levels ? double(cells * sizeof(PackedVertex)) * 1e-6 : 0.0, sp.up.regrid ? ", new grid" : "", kWhy[int(sp.pace.why())]);
+    std::snprintf(line, sizeof line, "landing: %s after %.0f ms, %zu shares (%d big), %d refused, longest share %.1f ms, %.1f MB%s (%.1f MB)%s%s%s", how, steadyMs() - sp.began,
+                  sp.shares.size(), sp.big, sp.refused, sp.longest, double(sp.up.bytes()) * 1e-6, levels, *levels ? double(cells * sizeof(PackedVertex)) * 1e-6 : 0.0, sp.up.regrid ? ", new grid" : "", kWhy[int(sp.pace.why())], fixedPieces() ? "" : ", no fixed storage");
     sp.said = line;
     static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
     if (log || !sp.pace.spreads()) SDL_Log("%s", line);
@@ -6731,7 +6740,10 @@ void Renderer::spreadEnd(const char* how) {
     if (spreadOver) spreadOver();
 }
 
-void Renderer::spreadStep(bool calm) { spreadSteps(calm, false); }
+void Renderer::spreadStep(bool calm, bool drawing) {
+    spread_.drawing = drawing;
+    spreadSteps(calm, false);
+}
 
 void Renderer::spreadSteps(bool calm, bool asked) {
     Spread& sp = spread_;
@@ -6741,11 +6753,11 @@ void Renderer::spreadSteps(bool calm, bool asked) {
         spreadLevels();
         switch (sp.pace.next(steadyMs(), calm)) {
         case AfterLift::Do::Share:
-            if (spreadShare(shareVertices(false))) return;
+            if (spreadShare(shareVertices(false, sp.drawing))) return;
             break;
         case AfterLift::Do::BigShare:
             ++sp.big;
-            if (spreadShare(shareVertices(true))) return;
+            if (spreadShare(shareVertices(true, sp.drawing))) return;
             --sp.big;
             break;
         case AfterLift::Do::Swap:

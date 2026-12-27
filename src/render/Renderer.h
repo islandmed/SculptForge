@@ -21,6 +21,7 @@
 #include "render/ScreenStroke.h"
 #include "render/StillRender.h"
 
+#include <chrono>
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
@@ -377,6 +378,7 @@ public:
     // The strokes Part `id` does not have yet: every view but the picture's own draws it with its points moved by them.
     // onMesh: how many of them are on the mesh already, and on their way to the card (spreadStrokeUpload).
     void setWaiting(uint32_t id, const ScreenSculpt::Waiting& w, size_t onMesh = 0);
+    void setWaitingOnMesh(size_t n) { waitingOnMesh_ = n; }
     size_t drawnTwice() const { return drawnTwice_; } // tests: pictures drawn with a stroke both in the points and over them
     bool pictureStands() const { return pictureHeld_; }
     // The last drawView applied the screen stroke.
@@ -445,7 +447,9 @@ public:
         if (giveWay) spread_.stop = true;
     }
     // Once a frame, before the scene is synced. calm: no pen down, no view turning.
-    void spreadStep(bool calm);
+    // drawing: the scene is drawn in these frames too (no picture stands), beside smaller shares.
+    void spreadStep(bool calm, bool drawing);
+    bool levelsBeingMade() const { return spread_.levels.valid() && spread_.levels.wait_for(std::chrono::seconds(0)) != std::future_status::ready; }
     void spreadFinish(); // all of it now
     std::function<void()> spreadOver; // called in the moment the card has the stroke, or nothing is on its way any more: before anything is drawn
     const char* spreadLog() const { return spread_.said.c_str(); } // the last landing in words (SF_STROKE_LOG, tests)
@@ -670,6 +674,7 @@ private:
         GLuint cells = 0;
         size_t cellsSent = 0;
         bool levelsDone = false;
+        bool drawing = false; // spreadStep
     } spread_;
     bool coarseHold_ = false;
     size_t coarseMadeOnMain_ = 0, coarseMadeBeside_ = 0, coarseNewGrid_ = 0, coarseGivenUp_ = 0;
