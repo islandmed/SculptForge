@@ -1501,7 +1501,6 @@ constexpr Entry kGerman[] = {
      "die Striche, die sie berühren; ebenso ein Strich, auf dem 20 weitere liegen. Aus bei wenig "
      "Speicher. Experimentell: Ein Tester meldet, dass Move-Ergebnisse bei aktivierter Option "
      "zurückspringen können; wir prüfen das."},
-    {"Live Move (Experimental)", "Live Move (Experimentell)"},
     {"Background Preview (Experimental)", "Hintergrund-Vorschau (Experimentell)"},
     {"Not now: needs about %s, and only %s of the %s free may be used.",
      "Jetzt nicht: braucht etwa %s, und nur %s der freien %s dürfen genutzt werden."},
@@ -10158,8 +10157,9 @@ constexpr Entry kGerman[] = {
     {"symmetry", "Symmetrie"},
     {"layers", "Ebenen"},
     {"a mask", "eine Maske"},
-    {"levels, hidden faces or Dynamic", "Stufen, ausgeblendete Flächen oder Dynamisch"},
+    {"Micro, hidden faces or Dynamic", "Mikro, ausgeblendete Flächen oder Dynamisch"},
     {"more than one Part", "mehr als ein Teil"},
+    {"a see-through Part", "ein durchsichtiges Teil"},
     {"a Part that was moved", "ein verschobenes Teil"},
     {"this view or material", "diese Ansicht oder dieses Material"},
     {"the view was not ready", "die Ansicht war nicht bereit"},

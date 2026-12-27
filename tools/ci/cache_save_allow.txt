@@ -3,4 +3,4 @@ ci.yml	steps.cmake-cache.outputs.cache-primary-key	staging's own configure cache
 ci.yml	ccache-ci-${{ matrix.key }}.	staging's compiler caches, read by the next staging batch; Windows saves on any dispatch (self-hosted runner timing); newest per ref kept
 ci.yml	ccache-ci-blender-	staging's Blender compiler cache, read by the next staging batch
 ci.yml	ccache-ci-${{ matrix.cy }}.	staging's VFX compiler caches, read by the next staging batch
-t0.yml	ccache-t0rel-linux.	a t0/release/** run that missed over 10% saves for the next t0/release/** run (a branch family, not a one-off ref)
+t0.yml	ccache-t0rel-linux.	a t0/release/** run, or the joint engine head's ref t0/feat/engine-one, that missed over 10% saves for that ref's next run (refs that run again and again; prune-caches keeps the newest)

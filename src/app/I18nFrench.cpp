@@ -1507,7 +1507,6 @@ constexpr Entry kFrench[] = {
      "qu'ils touchent ; de même pour un trait recouvert par 20 autres. Désactivé quand la mémoire est "
      "faible. Expérimental : un testeur signale que les résultats de Move peuvent revenir en arrière "
      "quand c'est activé ; nous vérifions."},
-    {"Live Move (Experimental)", "Live Move (expérimental)"},
     {"Background Preview (Experimental)", "Aperçu en arrière-plan (expérimental)"},
     {"Not now: needs about %s, and only %s of the %s free may be used.",
      "Pas maintenant : il faut environ %s, et seulement %s des %s libres peuvent être utilisés."},
@@ -10279,8 +10278,9 @@ constexpr Entry kFrench[] = {
     {"symmetry", "symétrie"},
     {"layers", "calques"},
     {"a mask", "un masque"},
-    {"levels, hidden faces or Dynamic", "niveaux, faces masquées ou Dynamique"},
+    {"Micro, hidden faces or Dynamic", "Micro, faces masquées ou Dynamique"},
     {"more than one Part", "plus d'une Pièce"},
+    {"a see-through Part", "une Pièce transparente"},
     {"a Part that was moved", "une Pièce déplacée"},
     {"this view or material", "cette vue ou ce matériau"},
     {"the view was not ready", "la vue n'était pas prête"},

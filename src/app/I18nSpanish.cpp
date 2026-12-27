@@ -1397,7 +1397,6 @@ constexpr Entry kSpanish[] = {
      "trazos que alcanzan; también queda fijado un trazo cuando tiene otros 20 encima. Desactivado "
      "cuando queda poca memoria."
      " Experimental: un probador informa de que los resultados de Move pueden deshacerse al activarlo; lo estamos revisando."},
-    {"Live Move (Experimental)", "Mover en vivo (experimental)"},
     {"Background Preview (Experimental)", "Vista previa en segundo plano (experimental)"},
     {"Not now: needs about %s, and only %s of the %s free may be used.",
      "Ahora no: necesita unos %s y solo se pueden usar %s de los %s libres."},
@@ -9342,8 +9341,9 @@ constexpr Entry kSpanish[] = {
     {"symmetry", "simetría"},
     {"layers", "capas"},
     {"a mask", "una máscara"},
-    {"levels, hidden faces or Dynamic", "niveles, caras ocultas o Dinámica"},
+    {"Micro, hidden faces or Dynamic", "Micro, caras ocultas o Dinámica"},
     {"more than one Part", "más de una Pieza"},
+    {"a see-through Part", "una Pieza transparente"},
     {"a Part that was moved", "una Pieza movida"},
     {"this view or material", "esta vista o este material"},
     {"the view was not ready", "la vista no estaba lista"},

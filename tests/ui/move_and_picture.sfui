@@ -1,0 +1,101 @@
+# cold (the number of points that counts as heavy is read once per process: a warm server would keep the last test's)
+# Move and a stroke on the picture, one begun while the other is still being laid: the model is the one of the same two strokes
+# with waiting, to the bit, and two steps back are the model before them. (Any model counts as heavy here, SF_SCREEN_FIRST_VERTICES=1000,
+# CMakeLists.txt; SF_MOVE_LAY_MS makes the lay take that long.)
+# (view_drag, places in the window: `stroke` counts from the model's bounds on the screen, which the first stroke moves once it is on the mesh.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+key x
+wait 0.2
+expect_value symmetry_x == 0
+interactive_strokes picture
+camera 0 0
+wait_idle
+expect_value picture_strokes == 1
+brush_size 90
+wait 0.3
+
+# Standard, and Move pressed while it is laid.
+click "Standard##brush.standard"
+wait 0.2
+view_drag 0.39 0.56 0.43 0.53 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 1
+click "Move##brush.move"
+wait 0.2
+view_drag 0.43 0.50 0.46 0.45 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+snapshot
+expect_value undo_steps == 2
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 1
+expect_value moved > 100
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 0
+click "Standard##brush.standard"
+wait 0.2
+env SF_MOVE_LAY_MS 2500
+view_drag 0.39 0.56 0.43 0.53 0.4
+expect_value picture_strokes_waiting == 1
+expect_value stroke_draining == 1
+click "Move##brush.move"
+wait 0.2
+expect_value picture_strokes_waiting == 1
+view_drag 0.43 0.50 0.46 0.45 0.4
+wait_real 4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+env SF_MOVE_LAY_MS 0
+expect_value moved_exact == 0
+expect_value undo_steps == 2
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 1
+expect_value moved > 100
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 0
+# (both steps back is the model before them, to the bit)
+snapshot
+click "Standard##brush.standard"
+wait 0.2
+env SF_MOVE_LAY_MS 2500
+view_drag 0.39 0.56 0.43 0.53 0.4
+expect_value picture_strokes_waiting == 1
+expect_value stroke_draining == 1
+click "Move##brush.move"
+wait 0.2
+expect_value picture_strokes_waiting == 1
+view_drag 0.43 0.50 0.46 0.45 0.4
+wait_real 4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+env SF_MOVE_LAY_MS 0
+expect_value moved > 100
+expect_value undo_steps == 2
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+expect_value undo_steps == 0

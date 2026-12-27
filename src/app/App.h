@@ -7,6 +7,7 @@
 #include "ai/BrushAssistant.h"
 #include "ai/Consent.h"
 #include "ai/HttpWorkers.h"
+#include "app/PicturePick.h"
 #include "app/Actions.h"
 #include "app/AssetLibrary.h"
 #include "app/AxisGizmo.h"
@@ -84,6 +85,8 @@
 #include "core/Stroke.h"
 #include "core/RollStroke.h"
 #include "core/ScreenSculpt.h"
+#include "core/ScreenSculptPoints.h"
+#include "core/ScreenSculptCover.h"
 #include "core/StrokePath.h"
 #include "core/SurfaceCursor.h"
 #include "core/Controller.h"
@@ -517,6 +520,8 @@ private:
         float startTile = 64.0f; // the Library's thumbnails and rows then
         int startRows = 2;
     } edgeDrag_;
+    // When each "Tap to show the tools" bubble began, in this app's ImGui time (a second app in one process counts anew).
+    double handleHintSince_ = 0.0, sculptHintAt_ = 0.0, p27HintSince_ = 0.0;
     bool handleHintDrawn_ = false; // the first-time "Tap to show the tools" bubble was drawn this frame (the UI test reads it)
     double grabberCueUntil_ = 0.0; // the one-time cue after the first fold: that line stays wide until then
     int edgeCue_ = -1;             // ...the line it is
@@ -604,6 +609,15 @@ private:
     double fusedDabs_ = 64.0; // how many dabs a fused batch takes (AsyncStroke.cpp: sized to kFusedBatchSeconds)
     double lastDabsQueued_ = 0.0; // when pumpStroke last handed the solver dabs (catch-up waits for a pause)
     std::vector<PathDab> strokeScratch_, rollScratch_;
+    // The pen's way while it isn't known yet who takes the stroke, the picture or the mesh (ScreenFirst::Waiting): they want other steps, so it is
+    // cut into dabs once that is known. Each as it was when it came; the press itself waits before them in dabQueue_.
+    struct WaitingSample {
+        float x, y, p0, p1, spacing; // (spacing: whole dabs)
+        bool curved, keep;
+    };
+    std::vector<WaitingSample> waitingSamples_;
+    float pictureSpacing(float whole) const; // the steps on the picture, which shows the way to the next dab too (ScreenSculpt::pen)
+    void cutWaitingSamples();
     std::vector<glm::vec2>* strokeProbe_ = nullptr; // --measure-stroke: where each dab went (screen)
     std::vector<float>* strokeRadiusProbe_ = nullptr; // ... and its brush radius (px)
     std::vector<uint8_t>* strokeHitProbe_ = nullptr; // ... and whether it reached the surface (Help > Benchmark: 0 = off the model)
@@ -698,13 +712,16 @@ private:
     // undo step. The picture has them all; the next stroke goes on from it (screenFirstPress), and never waits for the mesh.
     struct PictureStroke {
         ScreenSculpt pic;
+        std::shared_ptr<const CoveredShells> covered; // faces of another shell it must leave alone (null: one shell)
         std::string label;
         bool begun = false, laid = false; // its undo record is open; it is on the mesh
         double dabMs = 0.0, shownMs = 0.0; // its whole dabs; what its frames showed of the next one
         double frameMs = 0.0, worstMs = 0.0; // both together since the last frame; in the frame with the most
         Uint64 lift = 0;
         uint64_t number = 0;
-        ScreenSculpt::Dab press; // the brush at its press, as ScreenSculpt::ground() has it
+        ScreenSculpt::Press press; // what ScreenSculpt::ground() got at its press, or would have on a new picture
+        PicturePickFrom from;      // ... and what its dabs are picked with
+        std::shared_ptr<PicturePoints> points; // one for all strokes on a picture
     };
     std::shared_ptr<PictureStroke> picture_; // the one being painted
     std::deque<std::shared_ptr<PictureStroke>> pictureStrokes_;
@@ -714,16 +731,30 @@ private:
     void screenFirstOnCard() { pictureOnMesh_.clear(); } // in the call that gives the card all of them
     std::shared_ptr<PictureStroke> pictureSpare_; // (its memory, for the next, once nobody else holds it)
     ScreenSculpt::Scratch pictureScratch_;
+    bool pictureByCard_ = false; // the picture that stands is moved by the card (Renderer::pictureByDabs)
     ScreenSculpt pictureAgain_; // a stroke begun on others' picture, done again where it is laid (ScreenSculpt::again); that thread's
     size_t pictureSeconds_ = 0, pictureRedone_ = 0; // how many there were; how many of them were
+    // What that costs the stroke under the pen meanwhile: its frames while one is done again (the log says the longest).
+    enum class AgainRuns : uint8_t { No, Now, Over }; // Over: since the last frame
+    std::atomic<AgainRuns> pictureAgainRuns_{AgainRuns::No};
+    Uint64 pictureFrameAt_ = 0; // the last frame with the pen down on a picture; 0: that wasn't one
+    double pictureAgainWorst_ = 0.0;
+    int pictureAgainFrames_ = 0;
+    void screenFirstAgainFrame();
+    PictureWeights pictureWeights_; // what the stroke being laid may move
+    ScreenSculpt::View pictureView_; // of the picture as it was read
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
     uint64_t pictureNumber_ = 0;
+    size_t dabsThinned_ = 0; // dabs left out because the stroke fell behind the pointer (DabQueue::thin), since the start (tests)
+    size_t pictureKeptDeep_ = 0; // points of the last one laid that a Clay dab found far below its plane (tests)
+    size_t pictureLaid_ = 0; // strokes of the picture that are on the mesh, since the start (tests)
     void screenFirstWaiting();
     std::shared_ptr<PictureStroke> newPictureStroke();
     bool screenFirstPress(float x, float y, Uint8 button); // a press while they are being laid: true when it needn't wait
     bool screenFirstPressNow(float x, float y, Uint8 button);
     bool screenFirstRelease();                // the pen lifts. False: there was no such stroke
-    ScreenSculpt::Cast screenFirstCast() const;
+    ScreenSculpt::Cast screenFirstCast(bool frontOnly = false) const;
+    PicturePickFrom screenFirstPickFrom(const ScreenSculpt& pic) const;
     void screenFirstLay(PictureStroke& p);    // onto the mesh (the solver thread's, or here)
     void screenFirstStart();                  // the next one to the solver thread
     void screenFirstPump();                   // once a frame
@@ -737,6 +768,8 @@ private:
     ScreenSculpt::Taken pictureTaken_;
     bool pictureTakenAll_ = false;
     void screenFirstRestOver();
+    void screenFirstForget(); // once a frame: no picture for a while, or the new engine off, and its memory is given back
+    double pictureGoneAt_ = 0.0;
     void setPictureStrokes(bool on);
     void drawPictureStrokesChip();
     std::string pictureWhy_; // why the last stroke on a heavy model went today's way; empty: it did not
@@ -779,6 +812,16 @@ private:
     int screenFirstWaits_ = 0;
     std::vector<float> screenDepth_;
     Camera screenFirstCamera_;
+    // The Part under the strokes (ScreenFirstParts.cpp): its place, and what else the picture shows.
+    glm::mat4 screenFirstPlace_{1.0f};
+    uint32_t screenFirstPart_ = 0;
+    uint64_t pictureRestScene_ = 0;
+    const char* screenFirstPlaceRefusal();
+    bool screenFirstHold(ScreenSculpt::View& v, bool card); // the last frame as the picture, seen from the active Part's own space
+    bool screenFirstSameView() const;            // the camera and the Part's place are the picture's
+    float screenFirstPixelsPerDepth(const ScreenSculpt& pic) const; // pixels for one unit of the scene (the Part may be scaled)
+    uint64_t screenFirstScene() const;           // changes with any Part's place, look, visibility or mesh
+    bool testPicture_ = false;                   // (`interactive_strokes picture`: the tests' own loop draws the view, so strokes find a picture)
     bool strokeFinishing_ = false;     // released: the solver places the last dabs, the UI carries on
     int strokeClosingDabs_ = 0;        // dabs the last closing round placed (--ui-test stroke_closing_dabs)
     int strokeEndLeftovers_ = 0;       // strokes of the solver thread that left normals to the main thread at their end (stroke_end_leftovers)
@@ -845,18 +888,20 @@ private:
     glm::vec2 grabScreen_{0.0f}, grabScreenOffset_{0.0f};
     bool grabStroke() const;     // a Move / Tendril / KelvinGrab stroke under way
     void regrabAfterViewMove();  // the view moved mid-grab: the grabbed point stays put (grabScreenOffset_)
-    // Live Move (Preferences > Performance, experimental; docs/design/perf-moonshots.md): a Move drag on a plain mesh
-    // isn't applied frame by frame; the GPU draws it (render/Ghost.h, GhostKind::Move) from the grab's start, and
-    // the whole move is applied once when the stroke ends (finishStrokeNow): one grab instead of one a frame.
+    // Live Move: a Move drag isn't applied frame by frame; the graphics card draws it from the mesh at the press, the grab's own weights
+    // (core/GrabField.h) and one vector, and the whole move goes onto the mesh once, on the solver thread, when the pen lifts. The card
+    // draws the drag until the mesh has it.
     struct LiveMove {
         bool active = false;
         glm::vec3 center{0.0f}, delta{0.0f};
         float radius = 0.0f, scale = 0.0f;
+        std::vector<glm::mat3> copies; // the drag's matrix for each symmetry copy (core/GrabField.h)
+        Uint64 lift = 0; // the pen has lifted (SDL_GetTicksNS): the move is being laid on the mesh
     } liveMove_;
-    // The Live Move preference, or a dense mesh whose grab moves `region` vertices or more (and SF_LIVE_MOVE).
-    bool liveMoveEnabled(size_t region = SIZE_MAX) const;
-    static constexpr size_t kLiveMoveAutoVertices = 1'000'000; // (about 2M triangles)
-    static constexpr size_t kLiveMoveAutoRegion = 100'000;     // (smaller grabs: the CPU Move keeps up, and draws less)
+    static bool liveMoveEnabled();
+    GrabField grabField_;                 // (the press's weights, kept for their memory)
+    void liveMoveBegin(const DabParams& p); // the grab begun goes to the graphics card; what it can't hold moves the mesh as it goes
+    bool liveMoveRelease(); // the pen lifts: the solver thread lays the move; false: nothing to lay, or no loop to wait in
     void commitLiveMove();
     bool grabPending_ = false; // Move: positions moved, normals and BVH not yet (queueGrab / flushGrab, once a frame)
     std::vector<glm::vec3> grabQueued_; // Move in the app's loop: the pointer's moves since the last frame, not yet applied
@@ -937,6 +982,8 @@ private:
     bool quickTourOffersInTests_ = false; // UI tests: the offer only after the script's quick_tour_offers
     std::string flashSubpalette_; // a Tool sub-palette "Show me" opened: scrolled to and flashed (Palettes.cpp)
     double flashSubpaletteStart_ = 0.0;
+    double flashSubpaletteScrolled_ = -1.0; // the flash being scrolled to (its start), and in how many draws so far
+    int flashSubpaletteScrolls_ = 0;
     // The one big-mesh tip (BigMeshTip.h): the first scene over ~20M triangles; shown once, never again (project.json).
     bool bigMeshTipDone_ = false;
     bool bigMeshTipOpen_ = false;

@@ -1416,7 +1416,6 @@ constexpr Entry kKorean[] = {
      "스트로크의 스컬프팅과 실행 취소는 이전과 똑같이 동작합니다. 베이스를 움직이는 스트로크(큰 Standard, Clay, Inflate 브러시, 베이스 위의 Move)나 "
      "Stencil을 사용하는 스트로크는 닿은 스트로크를 제자리에 고정하며, 위에 다른 스트로크가 20개 쌓인 스트로크도 마찬가지입니다. 메모리가 부족하면 꺼집니다. 실험 "
      "기능: 켜 두면 Move 결과가 되돌아갈 수 있다는 테스터의 보고가 있어 확인 중입니다."},
-    {"Live Move (Experimental)", "Live Move (실험적)"},
     {"Background Preview (Experimental)", "백그라운드 미리보기 (실험적)"},
     {"Not now: needs about %s, and only %s of the %s free may be used.",
      "지금은 사용할 수 없습니다. 약 %s가 필요하지만 %s까지만 사용할 수 있습니다(여유 메모리 %s 중)."},
@@ -9188,8 +9187,9 @@ constexpr Entry kKorean[] = {
     {"symmetry", "대칭"},
     {"layers", "레이어"},
     {"a mask", "마스크"},
-    {"levels, hidden faces or Dynamic", "레벨, 숨긴 면 또는 다이내믹"},
+    {"Micro, hidden faces or Dynamic", "마이크로, 숨긴 면 또는 다이내믹"},
     {"more than one Part", "두 개 이상의 파트"},
+    {"a see-through Part", "비쳐 보이는 파트"},
     {"a Part that was moved", "이동한 파트"},
     {"this view or material", "이 뷰 또는 재질"},
     {"the view was not ready", "뷰가 준비되지 않았습니다"},

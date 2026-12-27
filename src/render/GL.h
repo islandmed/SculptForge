@@ -204,6 +204,8 @@ constexpr GLbitfield GL_COLOR_BUFFER_BIT = 0x4000;
     X(void, Uniform1f, GLint, GLfloat)                                                       \
     X(void, Uniform2f, GLint, GLfloat, GLfloat)                                              \
     X(void, Uniform2i, GLint, GLint, GLint)                                                  \
+    X(void, Uniform3i, GLint, GLint, GLint, GLint)                                           \
+    X(void, Uniform4i, GLint, GLint, GLint, GLint, GLint)                                    \
     X(void, Uniform2iv, GLint, GLsizei, const GLint*)                                        \
     X(void, DisableVertexAttribArray, GLuint)                                                \
     X(void, VertexAttrib1f, GLuint, GLfloat)                                                 \

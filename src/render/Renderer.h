@@ -12,6 +12,7 @@
 #include "render/AfterLift.h"
 #include "render/LiveShade.h"
 #include "render/BufferUpload.h"
+#include "render/GrabWeights.h"
 #include "render/Camera.h"
 #include "render/Clusters.h"
 #include "render/GL.h"
@@ -30,6 +31,7 @@
 #include <list>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace sf {
@@ -250,11 +252,13 @@ public:
     static void keepPrograms(bool keep);
     // The variant meshProgram builds for `features` (the bits it can't use dropped) and that variant's #define lines: every key
     // is listed in tests/data/mesh_variants.txt, which tools/dev/check_gles_shaders.py links stage by stage.
+    static constexpr int kVariants = 1024; // the keys lie below
     static int meshProgramKey(int features) {
         if (!(features & kMicro) && (features & (kTextured | kNormalMap))) features |= kTextured | kPrim;
         // (micro levels: no per-vertex paint, per-triangle data or predictive preview)
-        if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | kGlass | ((features & kFocus) ? kFocus : kTiles);
-        return features & 511;
+        if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | kGlass | kFacts | ((features & kFocus) ? kFocus : kTiles);
+        if (features & kFacts) features &= (features & kTextured) ? ~kGlass : ~(kGlass | kPbr); // (no light in it: PBR only where textures say how rough)
+        return features & (kVariants - 1);
     }
     static std::string meshProgramDefines(int features) {
         features = meshProgramKey(features);
@@ -272,6 +276,7 @@ public:
         if ((features & kGhost) && !(features & kMicro)) d += "#define GHOST\n";
         if (features & kPbr) d += "#define PBR\n";
         if (features & kGlass) d += "#define GLASS\n";
+        if (features & kFacts) d += "#define FACTS\n";
         return d;
     }
     // The next simpler mesh shader variant (the same feature bits meshProgram takes) for a driver that rejects one:
@@ -358,17 +363,32 @@ public:
     // --- Strokes on heavy meshes (app/AsyncStroke.cpp) ---
     // The predictive stroke preview (render/Ghost.h) drawn on Part `id`; an empty stroke turns it off.
     void setGhost(uint32_t id, const GhostStroke& ghost);
+    // The weights of the Move drag to come on Part `id` (core/GrabField.h), once at the press: a ghost with `weights` draws from them.
+    // False: this GPU can't hold them, or the Part isn't drawn as it is now yet.
+    bool setGrab(uint32_t id, const GrabField& field);
     // Research (render/ScreenStroke.h, SF_SCREEN_STROKE=1): the same pending dabs applied to the drawn view instead
     // of the geometry (Lit Sphere views through drawView only); an empty stroke turns it off.
     void setScreenStroke(const GhostStroke& stroke) { screenStroke_ = stroke; }
     // A stroke on the picture (core/ScreenSculpt.h, SF_SCREEN_FIRST=1): setPictureWanted draws the view in a target it can be
     // read from; holdPicture keeps the last frame (false: not of this view, or not possible) and reads its depths, w x h of
-    // them; from then on drawView shows that picture, moved as setPictureMoved says, instead of the scene, until dropPicture.
+    // them (with other Parts in the view: the active one's alone, also where they cover it); from then on drawView shows that picture, moved as
+    // setPictureMoved says, instead of the scene, until dropPicture. The other Parts stay in front where they are nearer.
+    // `facts`: what each pixel is comes along, for the card (drawFacts), and into `takes`, where the Part has a mask, how much of a dab each
+    // takes: 255 all, 0 masked, laid out as `depth`; empty: all of it everywhere.
     void setPictureWanted(bool on) { pictureWanted_ = on; }
-    bool holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj);
+    bool holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool facts = false,
+                     std::vector<uint8_t>* takes = nullptr);
+    // The frame as drawn can be one: beside other Parts not with X-Ray, a see-through cutter or an active Part of glass.
+    bool pictureTakesParts(bool xray) const;
     void setPictureMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho) {
         picture_.setMoved(moved, x0, y0, x1, y1, pixelsPerDepth, ortho);
     }
+    // ... or moved on the card by the dabs themselves (render/PictureSurface.h): right after holdPicture; false: this card can't, setPictureMoved it is.
+    // `view`, `proj`: those the stroke's ScreenSculpt has (App::partCamera's, a pair: never one of them with another's).
+    bool pictureByDabs(const glm::mat4& view, const glm::mat4& proj);
+    void pictureNextStroke() { picture_.surface().stroke(); }
+    void addPictureDabs(const ScreenSculpt::News& news);
+    void keepPaneForPicture(const Viewport& pane, const Viewport& small);
     // (While it stood the scene was not drawn: its depth is from before the strokes, and no next picture may be made from it.)
     void dropPicture() {
         if (pictureHeld_) pictureFrom_ = glm::ivec3(0);
@@ -381,6 +401,11 @@ public:
     void setWaitingOnMesh(size_t n) { waitingOnMesh_ = n; }
     size_t drawnTwice() const { return drawnTwice_; } // tests: pictures drawn with a stroke both in the points and over them
     bool pictureStands() const { return pictureHeld_; }
+    size_t pictureBytes() const { return picture_.bytes(); } // what pictures hold on the card, one standing or not
+    void forgetPicture() { if (!pictureHeld_) picture_.forget(); } // ... given back; the next one takes it anew
+    // The held picture needs pictureByDabs: setPictureMoved can't shade its material, or knows nothing of the Parts in front (the view's depth is the active one's by now).
+    bool pictureOnlyByDabs() const { return (!pictureLook_.plain() && !pictureSettings_.unlit) || (drawList_.size() > 1 && picture_.hasFacts()); }
+    bool readPicture(std::vector<uint8_t>& rgba, int& w, int& h) const; // as the last drawView showed it, top row first (tests)
     // The last drawView applied the screen stroke.
     bool screenStrokeDrawn() const { return screenStrokeDrawn_; }
     // View shadows and AO (render/Occlusion.h): the last view frame had them; false once the driver can't.
@@ -564,7 +589,7 @@ public:
     // The stroke-only programs (predictive preview, draft normals) compiled so far: drawSlot warms them before a stroke.
     int strokePrograms() const {
         int n = 0;
-        for (int f = 0; f < 512; ++f) n += programs_[f].id && (f & (kGhost | kFlat)) ? 1 : 0;
+        for (int f = 0; f < kVariants; ++f) n += programs_[f].id && (f & (kGhost | kFlat)) ? 1 : 0;
         return n;
     }
     // At rest (still 150 ms, no stroke) an over-budget mesh draws in full detail when one full frame fits the still-frame
@@ -575,7 +600,8 @@ public:
     bool coarseStillWanted() const { return stillWanted_; }
     // The frame governor's GPU timer: the whole frame's GPU time, the CPU's before the 3D view drew (render/Clusters.h:
     // nextGpuMsPerTriangle)
-    void noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs = 0.0);
+    void noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs = 0.0, bool waiting = false);
+    bool drewWaiting() { return std::exchange(waitDrawn_, false); } // since the last call: points of strokes that wait for the mesh (goes to noteGpuFrame)
     void setTriangleRate(double millionsPerSecond) { triangleRateM_ = millionsPerSecond; } // (calibration; 0 = unknown)
     void setStroking(bool on) { stroking_ = on; } // a stroke runs: sync leaves the edited clusters' levels until it ends
     // The last syncScene left motion proxies to build (a few milliseconds of them a frame; the rest draw in full).
@@ -871,6 +897,8 @@ private:
     // The ghost (setGhost), drawn on the slot ghostId_.
     GhostStroke ghost_;
     uint32_t ghostId_ = 0;
+    GrabWeights grab_; // (setGrab, for the Part grabId_)
+    uint32_t grabId_ = 0;
     struct MeshProgram;
     void setGhostUniforms(const MeshProgram& p);
     GhostStroke screenStroke_;
@@ -880,13 +908,29 @@ private:
     ScreenSculpt::Waiting waiting_;
     uint32_t waitId_ = 0;
     GLuint waitBuffer_ = 0, waitTexture_ = 0;
-    bool waitsFor(uint32_t id) const { return !waiting_.data.empty() && id == waitId_; }
+    bool waitsFor(uint32_t id) const { return !waitHidden_ && !waiting_.data.empty() && id == waitId_; }
     void bindWaiting(uint32_t id, GLint on);
-    ClusterBounds drawnBounds(const MeshSlot& s, const ClusterBounds& b) const;
+    ClusterBounds drawnBounds(const MeshSlot& s, uint32_t cluster, const ClusterBounds& b) const;
     glm::mat4 pictureView_{1.0f}, pictureProj_{1.0f}; // the held one's
     glm::ivec3 pictureFrom_{0}; // the last whole view drawn into viewFbo_: width, height, samples (0: none)
-    int pictureLitSphere_ = -1;
-    glm::mat3 pictureLight_{1.0f};
+    PictureSurface::Look pictureLook_; // the material it was drawn with
+    PictureSurface::Look pictureLook(const RenderSettings& settings) const;
+    static bool sameLook(const RenderSettings& a, const RenderSettings& b); // nothing the picture shows as it was at the press differs
+    RenderSettings pictureSettings_; // the last whole view's
+    bool factsPass_ = false;
+    int factsWarmed_ = -1;
+    bool drawFacts();
+    bool drawBehind(const Camera& camera); // for holdPicture where other Parts are shown: the view without the active one
+    Viewport pictureViewport_; // the held view's, as draw() had it
+    bool activeMasked() const;
+    // ... the window it was drawn for (width, height, a split pane, unlit) and its resolution scale; what of the target
+    // goes where in the window, and the colour around it (alpha 0: the target holds that too).
+    glm::ivec4 pictureWindow_{0}, pictureSource_{0}, pictureTo_{0};
+    float pictureScale_ = 1.0f;
+    glm::vec4 pictureSurround_{0.0f};
+    GLuint paneFbo_ = 0, paneTex_ = 0; // the other pane of a scaled split view, at its size in the window (paneAt_)
+    glm::ivec4 paneAt_{0};
+    bool activeDepth(std::vector<float>& depth); // for holdPicture where other Parts are shown: the active one's depths, drawn by itself
     glm::ivec4 pictureRect_{0}; // the view's place in it (frameViewport_ is the last draw's of any kind: a thumbnail's too)
     // View shadows and AO (render/Occlusion.h): the pass, and what draw() worked out for it this frame.
     OcclusionPass occlusion_;
@@ -957,6 +1001,13 @@ private:
     bool previewOnly_ = false, stillWanted_ = false, stroking_ = false;
     uint64_t fullUploads_ = 0;
     double gpuMsPerTriangle_ = 0.0; // measured (moving average), 0 = not yet
+    // The same while strokes wait for the mesh and its points go through their dabs first: many times as much, so a turning view gets a budget of
+    // its own (waitingBudget). Not known yet: taken as slow, a coarse frame or two instead of a long one.
+    double waitMsPerTriangle_ = 0.0;
+    bool waitDrawn_ = false; // the last frame drew such points
+    int waitSlow_ = 0;           // frames in a row over 100 ms that did
+    bool waitHidden_ = false;    // this frame leaves the strokes out
+    size_t waitingBudget(size_t budget) const;
     double triangleRateM_ = 0.0;    // calibrated, million triangles a second (0 = unknown)
     std::vector<uint8_t> coarseLevel_;
     // `litsphere`: the mesh's own (SceneMesh::litsphere), kLitSphereScene = settings.litsphere.
@@ -1001,15 +1052,16 @@ private:
         // glass pass's back-face depth and scene colour (13 and 14; a micro level's program has them on 6 and 7).
         GLenum envUnit = 0x84CA, brdfUnit = 0x84CB; // GL_TEXTURE10, GL_TEXTURE11
         GLenum backDepthUnit = 0x84CD, sceneUnit = 0x84CE, sceneDepthUnit = 0x84CF; // GL_TEXTURE13, 14, 15 (a micro level's: 6, 7, 5)
-        GLint ghostGroups = -1, ghostRange = -1, ghostEdge = -1, ghostA = -1, ghostB = -1, ghostC = -1, ghostD = -1, ghostBound = -1, ghostKind = -1, ghostFocal = -1;
+        GLint ghostGroups = -1, ghostRange = -1, ghostEdge = -1, ghostA = -1, ghostB = -1, ghostC = -1, ghostD = -1, ghostBound = -1, ghostKind = -1, ghostFocal = -1, ghostWeights = -1;
         GLint waiting = -1;
     };
     static constexpr int kPaint = 1, kPrim = 2, kTextured = 4, kNormalMap = 8, kFlat = 16, kMicro = 32, kGhost = 64,
-                         kPbr = 128, kGlass = 256; // kGlass: the see-through Parts' shading (their own pass)
+                         kPbr = 128, kGlass = 256, // kGlass: the see-through Parts' shading (their own pass)
+                         kFacts = 512; // what each pixel is instead of its light (drawFacts)
     static constexpr int kFocus = kPaint; // with kMicro: a streamed level (render/MicroFocus.h; micro programs never paint)
     static constexpr int kWide = kGhost;  // with kMicro: the per-slot tables are 2D textures (past the GPU's buffer-texture limit: TexelStore.h)
     static constexpr int kTiles = kPrim;  // with kMicro: Adaptive Detail tile pages (render/MicroTilePages.h; only while a Part has some)
-    MeshProgram programs_[512];
+    MeshProgram programs_[kVariants];
     void drawMicro(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings);
     std::string programError_;
     const MeshProgram* meshProgram(int features);

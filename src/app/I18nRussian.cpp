@@ -1491,7 +1491,6 @@ constexpr Entry kRussian[] = {
      "мазки; так же и мазок, на который легло 20 других. Выключается при нехватке памяти. "
      "Экспериментально: тестировщик сообщает, что при включении результаты Move могут откатываться; "
      "мы проверяем."},
-    {"Live Move (Experimental)", "Live Move (экспериментально)"},
     {"Background Preview (Experimental)", "Фоновый предпросмотр (экспериментально)"},
     {"Not now: needs about %s, and only %s of the %s free may be used.",
      "Сейчас нельзя: нужно около %s, а использовать можно только %s из свободных %s."},
@@ -10033,8 +10032,9 @@ constexpr Entry kRussian[] = {
     {"symmetry", "симметрия"},
     {"layers", "слои"},
     {"a mask", "маска"},
-    {"levels, hidden faces or Dynamic", "уровни, скрытые грани или динамическая топология"},
+    {"Micro, hidden faces or Dynamic", "Micro, скрытые грани или динамическая топология"},
     {"more than one Part", "больше одной Части"},
+    {"a see-through Part", "полупрозрачная Часть"},
     {"a Part that was moved", "перемещённая Часть"},
     {"this view or material", "этот вид или материал"},
     {"the view was not ready", "вид был не готов"},

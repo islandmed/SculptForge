@@ -149,6 +149,20 @@ def fresh_work_dirs(build, tests):
             os.makedirs(cwd, exist_ok=True)
 
 
+def keep_first_try(build, t, said):
+    """build/first-try/NAME: a red test's log and its failure pictures from the first try, before the retry writes over them.
+    Kept only when the retry passes (run_tests drops the rest: a test that stays red has its last try's)."""
+    home = os.path.join(build, "first-try", t["name"])
+    os.makedirs(home, exist_ok=True)
+    with open(os.path.join(home, "log.txt"), "w", encoding="utf-8", errors="replace") as f:
+        f.write(said[-200000:])
+    cmd = t.get("command") or []
+    shots = cmd[cmd.index("--ui-out") + 1] if "--ui-out" in cmd[:-1] else ""
+    for n in sorted(os.listdir(shots) if os.path.isdir(shots) else [])[:200]:
+        if (n.startswith("FAIL-") and n.endswith(".png")) or (n.startswith("replay-") and n.endswith(".sfui")):
+            shutil.copy(os.path.join(shots, n), os.path.join(home, n))
+
+
 def fingerprint(t, root, build, run_env):
     h = hashlib.sha256()
     # (Its working folder, seen from the build: a pass in a folder shared with other tests says nothing about one in its own.)
@@ -568,6 +582,9 @@ def run_tests(argv=None):
                 print(f"\nrerunning {len(failed)} failed test(s) once: {' '.join(failed)}", flush=True)
                 first = outputs(os.path.join(tmp, "a.xml"))
                 entry = {t["name"]: t for t in tests}
+                shutil.rmtree(os.path.join(build, "first-try"), ignore_errors=True)
+                for n in failed:
+                    keep_first_try(build, entry[n], first.get(n, ""))
                 cases = {n: c for n in failed if (c := failed_cases(entry[n], first.get(n, "")))}
                 whole = [n for n in failed if n not in cases]
                 again = {}
@@ -592,6 +609,9 @@ def run_tests(argv=None):
                             flaky.append(n)
                             why[n] = failure_reason(first.get(n, ""))
                             res[n] = ("flaky", res[n][1])
+            for n in failed:
+                if n not in flaky:
+                    shutil.rmtree(os.path.join(build, "first-try", n), ignore_errors=True)
             for n in flaky:
                 print(f"flaky: {n} passed after retry ({why.get(n) or 'no output kept'})")
             if flaky and a.flaky_log:
@@ -893,7 +913,21 @@ def self_test_work_dirs():
         assert os.path.exists(kept), "nothing outside ui-work is touched"
 
 
+def self_test_first_try():
+    with tempfile.TemporaryDirectory() as build:
+        shots = os.path.join(build, "ui-shots", "a")
+        os.makedirs(shots)
+        for n in ("FAIL-x.png", "replay-1.sfui", "ok.png"):
+            open(os.path.join(shots, n), "w").close()
+        keep_first_try(build, {"name": "ui_a", "command": ["app", "--ui-test", "a.sfui", "--ui-out", shots]}, "FAIL a.sfui:1: x\n")
+        kept = sorted(os.listdir(os.path.join(build, "first-try", "ui_a")))
+        assert kept == ["FAIL-x.png", "log.txt", "replay-1.sfui"], kept
+        keep_first_try(build, {"name": "unit", "command": ["tests"]}, "boom")
+        assert os.listdir(os.path.join(build, "first-try", "unit")) == ["log.txt"]
+
+
 def self_test():
+    self_test_first_try()
     self_test_work_dirs()
     q = {"a": ("qa", "2026-11-18", "x", ""), "b": ("qa", "2026-11-01", "y", ""), "m": ("qa", "2026-11-18", "t", "[monkey 1064]")}
     blocking, tolerated, notes = split_failures(["a", "b", "c", "d"], {"d": ["flaky"]}, q, "2026-11-11")

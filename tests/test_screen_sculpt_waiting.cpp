@@ -20,8 +20,10 @@ namespace {
 
 constexpr int kWide = 640, kHigh = 512;
 
-void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, bool scribble = false) {
-    const Mesh m = makeQuadSphere(200, 2.0f);
+void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, bool scribble = false, bool mirrored = false, bool late = false) {
+    const SymCopy copy{glm::mat3(glm::vec3(-1.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f))};
+    Mesh m = makeQuadSphere(200, 2.0f);
+    m.clearDirty(); // (as with the renderer: a list of twins holds for no mesh whose triangles are still marked)
     ScreenSculpt::View v;
     v.view = glm::lookAt(glm::vec3(0.4f, 0.3f, 4.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
     const float half = 1.3f, aspect = float(kWide) / float(kHigh);
@@ -41,13 +43,16 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, boo
         }
     // Two strokes on across the ball's rim (off the ball a dab takes the nearest place it shows).
     std::vector<ScreenSculpt> pics(2);
+    const auto twins = mirrored ? ScreenSculpt::twins(m, copy) : nullptr; // (without them lay() makes the planes anew, and the mesh isn't where the picture was)
     for (size_t k = 0; k < pics.size(); ++k) {
         const float r = 70.0f - 20.0f * float(k);
         if (k == 0) {
             CHECK(pics[0].begin(v, depth));
-            pics[0].ground(m, 1);
+            if (mirrored) CHECK(pics[0].mirror(copy));
+            pics[0].ground(m, 1, nullptr, {}, false, {}, nullptr, late ? nullptr : twins.get());
         } else {
             pics[k].beginOn(pics[k - 1]);
+            if (mirrored) CHECK(pics[k].mirror(copy));
         }
         const int steps = scribble ? 400 : 90; // (a scribble: eleven times across the ball without a lift)
         for (int i = 0; i <= steps; ++i) {
@@ -70,14 +75,15 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, boo
     CHECK(!w.data.empty() && ScreenSculpt::waiting({}).data.empty());
     std::vector<std::vector<ScreenSculpt::OnMesh>> dabs;
     for (const ScreenSculpt& p : pics) dabs.push_back(p.onMesh(nullptr, nullptr));
+    const ScreenSculpt::OnMesh::Image image{&copy};
     size_t deep = 0; // dabs that weighed a point by where it began (PlaneKernel::byStart)
     const auto laid = [&](const glm::vec3& x) {
         ScreenSculpt::Point p;
         p.x = x;
         for (const auto& stroke : dabs) {
-            p.from = p.x;
+            p.from = ScreenSculpt::Point{}.from;
             for (const ScreenSculpt::OnMesh& d : stroke)
-                if (glm::vec3 by; d.offset(p, by)) deep += d.kernel.byStart(p.from) > 0.0f && by != glm::vec3(0.0f), p.x += by;
+                if (glm::vec3 by; d.remember(p, mirrored ? &image : nullptr), d.offset(p, mirrored ? &image : nullptr, by)) deep += d.kernel.byStart(p.from) > 0.0f && by != glm::vec3(0.0f), p.x += by;
         }
         return p.x;
     };
@@ -107,11 +113,13 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, boo
     }
     tilt /= double(std::max<size_t>(count, 1)), turned /= double(std::max<size_t>(count, 1));
     std::printf("  brush %d%s%s, focal %.1f: up to %.1f px (out of sight %.1f), at most %.4f px from the dabs, normals %.4f off (unmoved %.4f), bound %.0f px, %zu KB, %zu by where they began\n", int(brush),
-                invert ? " inverted" : "", ortho ? ", flat view" : "", double(focal), double(top), double(hidden), double(worst), tilt, turned, double(w.most * px), w.data.size() / 64, deep);
+                invert ? " inverted" : "", ortho ? ", flat view" : mirrored ? ", mirrored" : "", double(focal), double(top), double(hidden), double(worst), tilt, turned, double(w.most * px), w.data.size() / 64, deep);
     // ... and where the mesh itself is once they are laid.
     Mesh done = m;
     ScreenSculpt::Scratch scratch;
+    scratch.twins = twins.get();
     for (ScreenSculpt& pic : pics) {
+        CHECK(pic.needsTwins() == late);
         std::vector<uint32_t> points;
         std::vector<glm::vec3> moves;
         pic.lay(done, scratch, points, moves);
@@ -124,8 +132,8 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, boo
         ScreenSculpt::waitedMove(w, p, n);
         jump = std::max(jump, glm::distance(p, done.positions[i]) * px);
     }
-    std::printf("    at most %.4f px from the laid mesh\n", double(jump));
-    CHECK(jump < 0.05f);
+    std::printf("    at most %.4f px from the laid mesh%s\n", double(jump), late ? " (KNOWN: the list of twins came after the press)" : "");
+    CHECK(jump < (late ? 3.0f : 0.05f));
     CHECK(top > 1.0f);
     CHECK(worst < 0.02f);
     CHECK(tilt < 0.1 * turned + 0.004);
@@ -133,7 +141,147 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, boo
     if (brush == BrushType::Standard && !scribble) CHECK(hidden > 2.0f);
 }
 
+// The same strokes with every dab in every cell: what the short lists leave out must not matter.
+ScreenSculpt::Waiting whole(const ScreenSculpt::Waiting& w) {
+    ScreenSculpt::Waiting all = w;
+    const size_t cells = size_t(w.data[1].w), dabs = (cells - 3) / 5, n = size_t(w.data[1].x) * size_t(w.data[1].y) * size_t(w.data[1].z);
+    all.data.resize(cells + n + (dabs + 3) / 4);
+    for (size_t c = 0; c < n; ++c) all.data[cells + c] = {0.0f, float(dabs), 0.0f, 0.0f};
+    for (size_t i = 0; i < dabs; ++i) all.data[cells + n + i / 4][int(i % 4)] = float(i);
+    all.data[2].x = float(cells + n);
+    return all;
+}
+
+// `strokes` strokes at full Intensity over one spot, one on the other: each on the plane the last one left.
+void shortListsAreEnough(BrushType brush, int strokes, bool mirrored) {
+    const SymCopy copy{glm::mat3(glm::vec3(-1.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f))};
+    const Mesh m = makeQuadSphere(120, 2.0f);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 4.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    v.proj = glm::perspective(0.62f, float(kWide) / float(kHigh), 0.1f, 10.0f), v.width = kWide, v.height = kHigh;
+    std::vector<float> depth(size_t(kWide) * kHigh, 1.0f);
+    const glm::mat4 back = glm::inverse(v.proj * v.view);
+    for (int y = 0; y < kHigh; ++y)
+        for (int x = 0; x < kWide; ++x) {
+            const glm::vec4 b = back * glm::vec4((float(x) + 0.5f) / kWide * 2.0f - 1.0f, (float(y) + 0.5f) / kHigh * 2.0f - 1.0f, 1.0f, 1.0f);
+            const glm::vec3 o(0.0f, 0.0f, 4.0f), d = glm::normalize(glm::vec3(b) / b.w - o);
+            const float od = glm::dot(o, d), q = od * od - glm::dot(o, o) + 1.0f;
+            if (q < 0.0f) continue;
+            const glm::vec4 c = v.proj * v.view * glm::vec4(o + d * (-od - std::sqrt(q)), 1.0f);
+            depth[size_t(y) * kWide + size_t(x)] = c.z / c.w * 0.5f + 0.5f;
+        }
+    std::vector<ScreenSculpt> pics(static_cast<size_t>(strokes));
+    for (size_t k = 0; k < pics.size(); ++k) {
+        if (k == 0) CHECK(pics[0].begin(v, depth));
+        else pics[k].beginOn(pics[k - 1]);
+        if (mirrored) CHECK(pics[k].mirror(copy));
+        else pics[k].roam();
+        if (k == 0) pics[0].ground(m, 1);
+        for (int i = 0; i < 30; ++i) {
+            ScreenSculpt::Dab d;
+            d.x = kWide * 0.45f + float(i % 10), d.y = kHigh * 0.5f + float(i % 3), d.radius = 40.0f, d.strength = 1.0f, d.share = 0.5f, d.brush = brush;
+            pics[k].dab(d);
+        }
+    }
+    std::vector<const ScreenSculpt*> all;
+    for (const ScreenSculpt& p : pics) all.push_back(&p);
+    const ScreenSculpt::Waiting w = ScreenSculpt::waiting(all), full = whole(w);
+    CHECK(!w.data.empty());
+    size_t moved = 0;
+    float top = 0.0f;
+    for (size_t k = 0; k < 3 * m.positions.size(); ++k) { // (the ball, and shells off it, which the dabs reach on their way)
+        const size_t i = k % m.positions.size();
+        const glm::vec3 from = m.positions[i] * (1.0f + 0.06f * float(k / m.positions.size()));
+        glm::vec3 a = from, an = m.normals[i], b = from, bn = m.normals[i];
+        ScreenSculpt::waitedMove(w, a, an), ScreenSculpt::waitedMove(full, b, bn);
+        CHECK(a == b && an == bn);
+        CHECK(glm::distance(b, from) <= w.most);
+        moved += b != from, top = std::max(top, glm::distance(b, from));
+    }
+    const float radius = 40.0f * 3.0f / (v.proj[1][1] * 0.5f * kHigh);
+    std::printf("  brush %d, %d strokes in one spot%s: up to %.2f radii, bound %.2f\n", int(brush), strokes, mirrored ? ", mirrored" : "", double(top / radius), double(w.most / radius));
+    CHECK(moved > 100);
+    if (brush == BrushType::Clay && strokes >= 10) CHECK(top > 1.0f * radius);
+}
+
 } // namespace
+
+// Whether a press lands on the model is asked of the picture as the strokes have left it, not as it began: the app turns the camera beside it.
+TEST(screen_sculpt_a_press_past_the_old_outline_finds_what_was_raised_there) {
+    for (const bool carved : {false, true}) {
+        Mesh m = makeQuadSphere(200, 2.0f);
+        m.clearDirty();
+        ScreenSculpt::View v;
+        const float half = 1.3f, aspect = float(kWide) / float(kHigh);
+        v.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 4.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f)), v.proj = glm::ortho(-half * aspect, half * aspect, -half, half, 0.1f, 10.0f);
+        v.width = kWide, v.height = kHigh;
+        const float px = 2.0f * half / float(kHigh), edge = 0.5f * kWide + 1.0f / px; // (the ball's outline on the line through its middle)
+        std::vector<float> depth(size_t(kWide) * kHigh, 1.0f);
+        for (int y = 0; y < kHigh; ++y)
+            for (int x = 0; x < kWide; ++x) {
+                const float a = (float(x) + 0.5f - 0.5f * kWide) * px, b = (float(y) + 0.5f - 0.5f * kHigh) * px, q = 1.0f - a * a - b * b;
+                if (q > 0.0f) depth[size_t(y) * kWide + size_t(x)] = (v.proj * v.view * glm::vec4(a, b, std::sqrt(q), 1.0f)).z * 0.5f + 0.5f;
+            }
+        ScreenSculpt first, next;
+        CHECK(first.begin(v, depth));
+        first.roam();
+        first.ground(m, 1);
+        const float mid = 0.5f * kHigh, beside = edge + 6.0f, within = edge - 6.0f;
+        CHECK(!first.shows(beside, mid) && first.shows(within, mid)); // (no dab yet)
+        // (A dab is a ball in space: 8 px inside the outline the surface is 56 px nearer than the outline, and the brush must reach that far.)
+        for (int i = 0; i < 24; ++i) {
+            ScreenSculpt::Dab d;
+            d.x = edge - 8.0f, d.y = mid + 0.5f * float(i) - 6.0f, d.radius = 110.0f, d.strength = 0.8f, d.share = 0.35f, d.brush = BrushType::Standard, d.invert = carved;
+            CHECK(first.dab(d));
+        }
+        // Where the mesh has its outline with that stroke on it.
+        ScreenSculpt::Scratch scratch;
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> moves;
+        Mesh laid = m;
+        first.lay(laid, scratch, points, moves);
+        for (size_t i = 0; i < points.size(); ++i) laid.positions[points[i]] += moves[i];
+        float out = 0.0f, known = 0.0f; // known: of the points the picture saw at the press. A carved outline is made of those that lay behind it
+        for (size_t i = 0; i < laid.positions.size(); ++i) {
+            if (!(std::abs(laid.positions[i].y) < 2.0f * px)) continue;
+            const float at = 0.5f * kWide + laid.positions[i].x / px;
+            out = std::max(out, at);
+            if (m.positions[i].z > 0.0f) known = std::max(known, at);
+        }
+        // Along the line through the middle: never the model where there is none, nor nothing where it is. What the picture can't know it says, and only between
+        // where the points it saw have come to (5.4 px: they end up to 3.4 px short of the mesh's, at a grid's cell) and the old outline.
+        const auto right = [&](const ScreenSculpt& s) {
+            size_t wrong = 0, open = 0;
+            for (float x = edge - 80.0f; x < edge + 40.0f; x += 1.0f) {
+                const bool shows = s.shows(x, mid), unseen = s.unseen(x, mid);
+                open += unseen;
+                wrong += shows && unseen;
+                wrong += x > out + 3.0f && shows;
+                wrong += x < out - 3.0f && !shows && !unseen;
+                wrong += unseen && (!carved || x < known - 5.4f || x > edge + 1.0f);
+            }
+            std::printf("  %.0f px it can't know, %zu wrong\n", double(open), wrong);
+            return wrong == 0 && (open > 0) == carved;
+        };
+        std::printf("  %s: the outline %.1f px %s\n", carved ? "carved" : "raised", double(std::abs(out - edge)), out > edge ? "out" : "in");
+        CHECK(carved ? out < edge - 9.0f : out > edge + 9.0f);
+        CHECK(first.shows(beside, mid) == !carved && first.shows(within, mid) == !carved);
+        CHECK(right(first));
+        CHECK(!first.shows(-1.0f, mid) && !first.shows(float(kWide), mid));
+        // The next stroke, before a dab of its own: it has no points yet, and shows the same.
+        next.beginOn(first);
+        next.roam();
+        CHECK(next.shows(beside, mid) == !carved && next.shows(within, mid) == !carved);
+        CHECK(right(next));
+    }
+}
+
+TEST(screen_sculpt_waiting_short_lists_leave_nothing_out) {
+    for (BrushType b : {BrushType::Standard, BrushType::Clay, BrushType::Flatten, BrushType::Trim, BrushType::Crease, BrushType::Pinch, BrushType::SharpCrease}) shortListsAreEnough(b, 10, false);
+    shortListsAreEnough(BrushType::Clay, 20, false);
+    shortListsAreEnough(BrushType::Clay, 10, true);
+    shortListsAreEnough(BrushType::Clay, 20, true); // (an image moves on top of its own dab, so its share is a sum: twenty strokes don't outgrow that either)
+}
 
 TEST(screen_sculpt_waiting_strokes_move_the_mesh_by_their_dabs) {
     for (BrushType b : {BrushType::Standard, BrushType::Clay, BrushType::Flatten, BrushType::Trim, BrushType::Crease, BrushType::Pinch, BrushType::SharpCrease}) {
@@ -144,4 +292,13 @@ TEST(screen_sculpt_waiting_strokes_move_the_mesh_by_their_dabs) {
     waitingIsTheDabs(BrushType::Standard, true, 0.0f, false);
     waitingIsTheDabs(BrushType::Standard, false, 0.0f, false, true);
     waitingIsTheDabs(BrushType::Clay, false, 0.0f, false, true);
+    // With a mirror image: strokes that begin on one side and cross the plane, where a dab and its image reach the same points.
+    for (BrushType b : {BrushType::Standard, BrushType::Clay, BrushType::Trim, BrushType::SharpCrease}) waitingIsTheDabs(b, false, 0.0f, false, false, true);
+    waitingIsTheDabs(BrushType::Clay, true, 0.0f, false, false, true);
+    waitingIsTheDabs(BrushType::Clay, false, 0.0f, false, true, true);
+}
+
+// KNOWN: pressed before the mesh's list of twins was there, a mirrored stroke gets its planes anew when it is laid, so the mesh ends a little beside the picture.
+TEST(screen_sculpt_a_mirrored_stroke_begun_before_its_twins_lands_near_its_picture) {
+    for (BrushType b : {BrushType::Standard, BrushType::Clay, BrushType::Trim, BrushType::SharpCrease}) waitingIsTheDabs(b, false, 0.0f, false, false, true, true);
 }

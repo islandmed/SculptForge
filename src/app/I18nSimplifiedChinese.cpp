@@ -3064,7 +3064,6 @@ constexpr Entry kSimplifiedChinese[] = {
      "The finished sculpt is exactly the same either way.",
      "雕刻笔触在独立线程上计算笔刷，视图则持续全速绘制，并将仍在计算中的笔触以预览方式显示在表面上，光标与笔触前端"
      "会画在笔即将到达的位置。在大型网格上，表面会立即在笔下移动，抬笔也是实时的。两种方式最终的雕刻结果完全相同。"},
-    {"Live Move (Experimental)", "实时移动（实验性）"},
     {"Experimental. The Move brush's drag is drawn by the graphics card from where the surface started, so it follows "
      "the pen at the view's frame rate whatever the mesh size; the move itself is applied once, exactly, when you "
      "lift the pen. Big drags on meshes of a million vertices or more always move this way; this turns it on for every mesh and size. Not "
@@ -8851,8 +8850,9 @@ constexpr Entry kSimplifiedChinese[] = {
     {"symmetry", "对称"},
     {"layers", "图层"},
     {"a mask", "遮罩"},
-    {"levels, hidden faces or Dynamic", "级别、隐藏的面或动态"},
+    {"Micro, hidden faces or Dynamic", "微细分、隐藏的面或动态"},
     {"more than one Part", "多个部件"},
+    {"a see-through Part", "透明的部件"},
     {"a Part that was moved", "移动过的部件"},
     {"this view or material", "此视图或材质"},
     {"the view was not ready", "视图还没有准备好"},

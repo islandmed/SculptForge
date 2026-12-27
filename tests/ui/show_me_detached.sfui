@@ -1,0 +1,30 @@
+# Help search's Show me flashes a control and scrolls it into view once. A panel in a window of its own counts time from its
+# own first frame, so it never saw that flash end: the panel was pinned to the control and would not scroll.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+wait 3 # (the main window's clock well ahead of a panel window's)
+
+# Show me first, then the panel goes into its own window.
+click "Tool##palette.tool"
+button_drag right 0.3 0.35 0.3 0.35 0.1
+type "##helpsearch.quickmenu" "rebuild lower levels"
+click "Show me"
+expect_value quickmenu_open == 0
+wait 0.3
+panel_drag_bar palette.tool mouse
+expect_value panel_scroll_max > 100
+expect_value panel_scroll_short < 1
+panel_drag_bar palette.tool close
+
+# The panel is out already when Show me is asked.
+panel_drag_bar palette.tool mouse
+wait 0.3
+button_drag right 0.3 0.35 0.3 0.35 0.1
+type "##helpsearch.quickmenu" "rebuild lower levels"
+click "Show me"
+expect_value quickmenu_open == 0
+wait 0.3
+panel_drag_bar palette.tool mouse
+expect_value panel_scroll_short < 1
+panel_drag_bar palette.tool close
+expect_value detached_panels == 0

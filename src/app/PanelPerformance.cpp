@@ -119,17 +119,6 @@ void App::registerPerformanceUiActions() {
         "the dabs still being worked out as a preview on the surface, with the cursor and the stroke's head drawn "
         "where the pen is about to be. On a heavy mesh the surface moves under the pen at once and lifting the pen "
         "is instant. The finished sculpt is exactly the same either way.");
-    add("perf.live_move", "Live Move (Experimental)",
-        [this] {
-            uiPrefs_.liveMove = !uiPrefs_.liveMove;
-            status_ = uiPrefs_.liveMove ? "Live Move on" : "Live Move off";
-        },
-        [this] { return uiPrefs_.liveMove; },
-        "Experimental. The Move brush's drag is drawn by the graphics card from where the surface started, so it "
-        "follows the pen at the view's frame rate whatever the mesh size; the move itself is applied once, exactly, "
-        "when you lift the pen. Big drags on meshes of a million vertices or more always move this way; this turns it "
-        "on for every mesh and size. Not with masks, hidden parts, sculpt layers, micro levels, Connected Only or View "
-        "falloff (Move works as before there).");
     add("perf.background_preview", "Background Preview (Experimental)",
         [this] { setPerfPref(&PerfFlags::backgroundPreview, !uiPrefs_.backgroundPreview); }, // (PerfSettings.cpp: the memory check, the trial)
         [this] { return uiPrefs_.backgroundPreview; },
@@ -182,7 +171,7 @@ void App::openPerformancePrefs() {
                    open.end());
     if (std::find(open.begin(), open.end(), "preferences.performance") == open.end()) open.push_back("preferences.performance");
     flashSubpalette_ = "preferences.performance";
-    flashSubpaletteStart_ = ImGui::GetTime();
+    flashSubpaletteStart_ = ui::FlashClock();
     if (const Action* a = actions_.find("ui.palette.preferences"); a && a->run) a->run();
 }
 
@@ -294,9 +283,6 @@ void App::drawPerformanceSection() {
         if (!why.empty()) dimText(why);
     };
     needsMemory(tr("Keep Strokes Editable (Experimental)"), "perf.keep_strokes_editable", &PerfFlags::keepStrokesEditable, uiPrefs_.keepStrokesEditable);
-    bool liveMove = uiPrefs_.liveMove;
-    if (ImGui::Checkbox(tr("Live Move (Experimental)"), &liveMove)) actions_.find("perf.live_move")->run();
-    ui::HelpAction(*this, "perf.live_move");
     needsMemory(tr("Background Preview (Experimental)"), "perf.background_preview", &PerfFlags::backgroundPreview, uiPrefs_.backgroundPreview);
     if (doc_.mesh.micro) dimText(tr("No effect on this Part: strokes on a Micro level have no preview.")); // (asyncStrokeAllowed)
     needsMemory(tr("Fast Upload (Experimental)"), "perf.fast_upload", &PerfFlags::fastUpload, uiPrefs_.fastUpload);

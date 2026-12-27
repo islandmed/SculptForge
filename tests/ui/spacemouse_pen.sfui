@@ -88,13 +88,16 @@ pen_rest on
 spacemouse 0 0 0 0 0 0.8 1.5
 expect_value stroking == 1
 expect_value camera_yaw > 25
-expect_value moved_max < 0.02
+expect_value live_move_active == 1
+expect_value live_move_pull < 0.02
 shot spacemouse_pen_move
-# The pen moving on from there still moves the grabbed part.
+# The pen moving on from there still moves the grabbed part (the mesh has it once the pen lifts).
 pen_rest off
 pen_hover 0.6 0.5 0.3
-expect_value moved_max > 0.02
+expect_value live_move_pull > 0.02
 pen_lift
+wait_value live_move_active == 0 5
+expect_value moved_max > 0.02
 key ctrl+z
 
 # KelvinGrab the same.

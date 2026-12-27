@@ -39,6 +39,7 @@ struct HwProfileUi {
         uint64_t frame;
         FrameSample sample;
         double cpuBeforeDrawMs; // the GPU waited through it inside the frame's timer query
+        bool waiting = false;   // points of strokes that wait for the mesh were drawn (Renderer::drewWaiting)
     };
     std::deque<Pending> pending;   // frames waiting for their GPU time
     uint64_t revision = 0;         // performanceSettingsRevision() when last applied

@@ -40,6 +40,8 @@ namespace sf {
 
 namespace {
 
+static_assert(PlaneKernel::kStartDeep == 0.6f, "written out below: change both");
+
 // Strokes painted on the picture that the mesh does not have yet (core/ScreenSculptWait.cpp): a view that is not the picture's own moves
 // the mesh's points as laying them will. The rule is ScreenSculpt::waitedMove, line by line: keep the two in step.
 const char* kWaitSH = R"(
@@ -55,16 +57,25 @@ void waitedMove(inout vec3 at, inout vec3 normal) {
     if (count == 0) return;
     // The normal goes along as two directions on the surface, each carried by the moves.
     vec3 t1 = normalize(abs(normal.x) < 0.9 ? cross(normal, vec3(1.0, 0.0, 0.0)) : cross(normal, vec3(0.0, 1.0, 0.0))), t2 = cross(normal, t1);
-    vec3 from = at, f1 = t1, f2 = t2;
+    vec3 from = at, f1 = t1, f2 = t2, was = at, w1 = t1, w2 = t2;
+    bool kept = false; // Clay's memory: from, f1, f2 are the place and directions as a dab of the stroke first found the point far below its plane
     float stroke = -1.0;
+    int last = -2;
     bool moved = false;
     for (int k = 0; k < count; ++k) {
-        int item = int(cell.x) + k, dab = 3 + 5 * int(texelFetch(uWait, list + (item >> 2))[item & 3]);
+        int item = int(cell.x) + k, here = int(texelFetch(uWait, list + (item >> 2))[item & 3]), dab = 3 + 5 * here;
         vec4 e = texelFetch(uWait, dab + 4);
-        float number = floor(e.y / 8.0); // the stroke's
-        e.y -= 8.0 * number;
-        if (number != stroke) stroke = number, from = at, f1 = t1, f2 = t2;
-        if (dabMove(at, t1, t2, from, f1, f2, texelFetch(uWait, dab), texelFetch(uWait, dab + 1), texelFetch(uWait, dab + 2), texelFetch(uWait, dab + 3), e)) moved = true;
+        float number = floor(e.y / 16.0); // the stroke's
+        e.y -= 16.0 * number;
+        if (number != stroke) stroke = number, kept = false;
+        bool after = last == here - 1; // (its own dab may not reach this cell)
+        last = here;
+        vec4 a = texelFetch(uWait, dab), b = texelFetch(uWait, dab + 1), p = texelFetch(uWait, dab + 2), s = texelFetch(uWait, dab + 3);
+        bool second = e.y >= 8.0 && after; // (an image goes from where its own dab went from)
+        vec3 base = second ? was : at, b1 = second ? w1 : t1, b2 = second ? w2 : t2;
+        if (!kept && p.w != 0.0 && e.w > 0.0 && e.z != 0.0 && dot(base - a.xyz, base - a.xyz) < a.w * a.w && abs(dot(base - p.xyz, b.xyz)) > 0.6 * a.w)
+            from = base, f1 = b1, f2 = b2, kept = true;
+        if (dabNext(at, t1, t2, was, w1, w2, after, kept ? from : base, kept ? f1 : b1, kept ? f2 : b2, a, b, p, s, e)) moved = true;
     }
     vec3 now = cross(t1, t2);
     if (moved && dot(now, now) > 1e-20) normal = normalize(now);
@@ -125,6 +136,27 @@ uniform ivec2 uGhostRange[8]; // [first, end) of each run
 uniform ivec2 uGhostKind;    // kernel (sf::GhostKind), inverted
 uniform float uGhostFocal;
 uniform float uGhostEdge;    // the mesh's edge length under the brush (the cavity term's scale)
+// A Move drag from the grab's own weights (core/GrabField.h, render/GrabWeights.h; in step with unpackGrabEntry, grabFieldNormal).
+layout(location = 5) in uint aGrab;
+uniform highp usampler2D uGrabWords;
+uniform int uGhostWeights;
+void grabMove(inout vec3 x, inout vec3 n) {
+    uint count = aGrab & 63u, first = aGrab >> 6;
+    if (count == 0u) return;
+    mat3 F = mat3(1.0); // what the drag does to the surface here; a normal goes through its cofactors
+    for (uint i = first; i < first + count; ++i) {
+        uvec2 e = texelFetch(uGrabWords, ivec2(int(i & 4095u), int(i >> 12)), 0).rg;
+        vec3 d = uGhostB[int((e.x >> 20) & 255u)].xyz;
+        x += d * (float(e.x & 0xFFFFFu) / 1048575.0);
+        uint size = (e.x >> 28) | ((e.y >> 22) << 4);
+        if (size == 0u) continue;
+        vec3 slope = decodeNormal(e.y) * (exp2(-10.0 + float(size - 1u) * (20.0 / 16382.0)) / uGhostA[0].w);
+        F += outerProduct(d, slope);
+    }
+    vec3 m = cross(F[1], F[2]) * n.x + cross(F[2], F[0]) * n.y + cross(F[0], F[1]) * n.z;
+    float len = length(m);
+    if (len > 1e-12) n = m / len;
+}
 vec3 ghostStart;             // the vertex as uploaded (Live Move measures its falloff there)
 // The falloff and its first two derivatives in the distance (brushFalloff with Falloff).
 vec3 ghostFalloff(float d, float r) {
@@ -255,7 +287,8 @@ void main() {
     // writes every vertex's outputs to memory and reads them back).
     if (uWaiting) waitedMove(world, normal);
     ghostStart = world;
-    for (int k = 0; k < uGhostGroups; ++k) {
+    if (uGhostWeights != 0) grabMove(world, normal);
+    else for (int k = 0; k < uGhostGroups; ++k) {
         if (distance(uGhostKind.x == 10 ? ghostStart : world, uGhostBound[k].xyz) >= uGhostBound[k].w) continue;
         vec3 g = vec3(0.0);
         float lap = 0.0;
@@ -754,7 +787,18 @@ uniform vec3 uLightCol[4];    // its linear colour times its intensity
 vec3 gShadeN = vec3(0.0, 0.0, 1.0); // (main sets it: the normal the pixel is shaded with)
 uniform int uTwoSided;        // 1: back faces shade with the normal turned; 0: the coarse levels and motion proxy, whose
                               // folds face backwards on the outside of the surface: turned only where it points away
+#ifdef FACTS
+layout(location = 0) out uvec4 oFacts; // the normal (view space, octahedral, 16 bits each), mask 0..255 with flags above it (256: micro levels, 512: a back face), roughness + 256 * metal
+layout(location = 1) out vec4 oTint;   // what the light falls on: its colour (linear), curvature
+vec4 fragColor;
+uvec2 factNormal(vec3 n) {
+    n /= abs(n.x) + abs(n.y) + abs(n.z);
+    vec2 e = n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+    return uvec2(round(clamp(e * 0.5 + 0.5, 0.0, 1.0) * 65535.0));
+}
+#else
 out vec4 fragColor;
+#endif
 // Masked areas: a cool dark tint that keeps the form readable (darkest at 1). The vertex mask is eased so its
 // edge is a soft band rather than a hard, stepped one along the triangles.
 vec3 maskTint(vec3 c, float m) {
@@ -1002,7 +1046,7 @@ vec3 directLights(vec3 albedo, vec3 n, vec3 v, float rough, float metal, vec3 F0
 vec3 pbrShade(vec3 albedo, vec3 n, vec3 v, float rough, float metal, float ao, float curvature, vec3 emissive) {
     rough = clamp(rough, 0.03, 1.0);
     metal = clamp(metal, 0.0, 1.0);
-    float NdotV = max(dot(n, v), 1e-4);
+    float NdotV = clamp(dot(n, v), 1e-4, 1.0); // (a hair over 1 where the surface faces the eye: pow(negative) there is no number)
     vec3 F0 = mix(vec3(0.04), albedo, metal);
     vec3 F = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - NdotV, 5.0);
     vec2 ab = texture(uBrdfLut, vec2(NdotV, rough)).rg;
@@ -1018,7 +1062,8 @@ vec3 pbrShade(vec3 albedo, vec3 n, vec3 v, float rough, float metal, float ao, f
     return ((diffuse * ao + spec * specOcc + direct) * cavity + emissive) * exp2(uExposure);
 }
 #endif
-void main() {
+)" // (split here: check_literals.py)
+R"(void main() {
 #ifdef MICRO
     microFetch();
 #endif
@@ -1079,6 +1124,25 @@ void main() {
     if (!gl_FrontFacing && (uTwoSided == 1 || dot(n, viewRay()) < 0.0)) n = -n;
 #endif
     gShadeN = n;
+#ifdef FACTS // (what the pixel is, before the light: render/PictureSurface.h)
+    {
+        vec2 rm = vec2(1.0, 0.0);
+#ifdef PBR
+        rm = uMaterial;
+#ifdef TEXTURED
+        if (uHasOrm == 1) rm = texture(uOrmTex, vUv).gb;
+#endif
+#endif
+        uvec2 m = uvec2(round(clamp(rm, 0.0, 1.0) * 255.0));
+        uint flags = gl_FrontFacing ? 0u : 512u;
+#ifdef MICRO
+        flags |= 256u;
+#endif
+        oFacts = uvec4(factNormal(n), uint(round(clamp(V_MASK, 0.0, 1.0) * 255.0)) | flags, m.x | (m.y << 8));
+        oTint = vec4(albedo, curvature);
+        return;
+    }
+#endif
     if (uUnlit == 1) { // the base colour alone: vertex paint, texture or face groups, plus the mask tint
         vec3 c = albedo;
         if (uShowMask == 1) c = maskTint(c, V_MASK);
@@ -1193,10 +1257,31 @@ vec3 decodeNormal(uint a) {
     n.y += n.y >= 0.0 ? -t : t;
     return normalize(n);
 }
+// A Move drag drawn from the grab's weights (kMeshVS grabMove: in step with it).
+layout(location = 5) in uint aGrab;
+uniform highp usampler2D uGrabWords;
+uniform vec4 uGrab[65]; // [0]: 1 when it is on, the radius; then each copy's drag
+void grabMove(inout vec3 x, inout vec3 n) {
+    uint count = aGrab & 63u, first = aGrab >> 6;
+    if (count == 0u) return;
+    mat3 F = mat3(1.0);
+    for (uint i = first; i < first + count; ++i) {
+        uvec2 e = texelFetch(uGrabWords, ivec2(int(i & 4095u), int(i >> 12)), 0).rg;
+        vec3 d = uGrab[1 + int((e.x >> 20) & 255u)].xyz;
+        x += d * (float(e.x & 0xFFFFFu) / 1048575.0);
+        uint size = (e.x >> 28) | ((e.y >> 22) << 4);
+        if (size == 0u) continue;
+        F += outerProduct(d, decodeNormal(e.y) * (exp2(-10.0 + float(size - 1u) * (20.0 / 16382.0)) / uGrab[0].y));
+    }
+    vec3 m = cross(F[1], F[2]) * n.x + cross(F[2], F[0]) * n.y + cross(F[0], F[1]) * n.z;
+    float len = length(m);
+    if (len > 1e-12) n = m / len;
+}
 void main() {
     uvec3 q = uvec3(aPos.x & 0x1FFFFFu, (aPos.x >> 21) | ((aPos.y & 0x3FFu) << 11), (aPos.y >> 10) & 0x1FFFFFu);
     vec3 world = uGridOrigin + vec3(q) * uGridStep, normal = decodeNormal(aNormal);
     if (uWaiting) waitedMove(world, normal);
+    if (uGrab[0].x > 0.5) grabMove(world, normal);
     vec4 p = uView * vec4(world, 1.0);
     bool ortho = uProj[3][3] > 0.5;
     vec3 n = mat3(uView) * normal;
@@ -1847,6 +1932,8 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     p.ghostBound = at("uGhostBound");
     p.ghostKind = at("uGhostKind");
     p.ghostFocal = at("uGhostFocal");
+    p.ghostWeights = at("uGhostWeights");
+    gl::Uniform1i(at("uGrabWords"), GrabWeights::kUnit);
     p.waiting = at("uWaiting");
     p.hasOrm = at("uHasOrm");
     p.hasEmissive = at("uHasEmissive");
@@ -2191,8 +2278,11 @@ size_t Renderer::gpuBytes() const {
 
 void Renderer::shutdown() {
     screenPass_.release();
+    grab_.release();
     picture_.release();
     pictureHeld_ = false;
+    if (paneFbo_) gl::DeleteFramebuffers(1, &paneFbo_), gl::DeleteTextures(1, &paneTex_);
+    paneFbo_ = paneTex_ = 0;
     occlusion_.release();
     stillRelease();
     spreadOver = nullptr;
@@ -4652,15 +4742,183 @@ void Renderer::applyOcclusion(GLuint drawFbo, GLuint resolveFbo, int width, int 
     gl::Viewport(int(frameViewport_.x), int(frameViewport_.y), int(frameViewport_.z), int(frameViewport_.w)); // (as draw() left it)
 }
 
-bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj) {
+bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool facts,
+                           std::vector<uint8_t>* takes) {
     pictureHeld_ = false;
+    if (takes) takes->clear();
     if (pictureFrom_.z == 0 || !viewFbo_ || pictureFrom_ != glm::ivec3(viewW_, viewH_, viewSamples_) || camera.view() != frameView_ ||
-        camera.projection() != frameProj_ || pictureLitSphere_ < 0)
+        camera.projection() != frameProj_ || !pictureLook_.material.drawable())
         return false;
     const glm::ivec4 rect = pictureRect_;
-    if (!picture_.hold(viewFbo_, viewResolveFbo_, viewW_, viewH_, rect, depth)) return false;
+    if (!picture_.hold(viewFbo_, viewResolveFbo_, viewW_, viewH_, rect, depth, facts ? std::function<bool()>([this] { return drawFacts(); }) : nullptr, activeMasked() ? takes : nullptr)) return false;
+    if (drawList_.size() > 1 && !(picture_.hasFacts() ? drawBehind(camera) : activeDepth(depth))) { // (the card knows what is behind the active Part, the processor only what is in front)
+        pictureFrom_ = glm::ivec3(0); // (the view's depth is no longer the whole scene's)
+        return false;
+    }
     w = rect.z, h = rect.w, view = pictureView_ = frameView_, proj = pictureProj_ = frameProj_;
     return pictureHeld_ = true;
+}
+
+bool Renderer::pictureByDabs(const glm::mat4& view, const glm::mat4& proj) {
+    if (drawList_.size() > 1 && !picture_.hasBehind()) return false;
+    return pictureHeld_ && (picture_.knowsPixels() || pictureSettings_.unlit || !pictureLook_.needsPixels()) && picture_.byDabs(view, proj, activeMasked());
+}
+
+bool Renderer::activeMasked() const {
+    for (const DrawItem& i : drawList_)
+        for (const MeshSlot& s : slots_)
+            if (i.active && s.id == i.id && s.hasMask) return true;
+    return false;
+}
+
+// The Part under the brush once more, one sample a pixel, into the target ScreenPicture::hold has bound: what each pixel is, before the light.
+bool Renderer::drawFacts() {
+    const DrawItem* item = nullptr;
+    const MeshSlot* s = nullptr;
+    for (const DrawItem& i : drawList_)
+        if (i.active) item = &i;
+    for (const MeshSlot& m : slots_)
+        if (item && m.id == item->id) s = &m;
+    if (!s || s->drawnTriangles == 0 || item->glassDraw || !meshProgram(kFacts) || programs_[kFacts].failed) return false;
+    const size_t drawn = lastDrawn_;
+    const glm::vec4 viewport = frameViewport_;
+    const bool preview = previewOnly_, still = stillWanted_;
+    frameViewport_ = glm::vec4(pictureRect_);
+    gl::Viewport(pictureRect_.x, pictureRect_.y, pictureRect_.z, pictureRect_.w);
+    gl::Enable(GL_DEPTH_TEST);
+    gl::DepthFunc(GL_LEQUAL);
+    drawAlpha_ = 1.0f;
+    factsPass_ = true;
+    drawItem(*s, *item, pictureSettings_);
+    factsPass_ = false;
+    gl::UseProgram(0);
+    gl::ActiveTexture(kTexture2);
+    gl::BindTexture(GL_TEXTURE_2D, 0);
+    gl::ActiveTexture(GL_TEXTURE0);
+    gl::BindVertexArray(0);
+    gl::Disable(GL_DEPTH_TEST);
+    frameViewport_ = viewport;
+    lastDrawn_ = drawn, previewOnly_ = preview, stillWanted_ = still;
+    return true;
+}
+
+void Renderer::addPictureDabs(const ScreenSculpt::News& news) {
+    std::vector<std::array<glm::vec4, 5>> dabs, showing;
+    const auto pack = [&](const std::vector<ScreenSculpt::OnMesh>& from, std::vector<std::array<glm::vec4, 5>>& to) { // each with its image behind it
+        for (const ScreenSculpt::OnMesh& d : from)
+            for (const SymCopy* copy : {static_cast<const SymCopy*>(nullptr), &news.copy}) {
+                if (copy && (!news.twice || d.alone)) continue;
+                if (!ScreenSculpt::packed(d, to.emplace_back(), copy)) return false;
+            }
+        return true;
+    };
+    if (!pack(news.dabs, dabs) || !pack(news.showing, showing)) return; // (a formula of its own: the app doesn't bring those here)
+    PictureSurface::News n;
+    n.dabs = dabs, n.showing = showing, n.twice = news.twice, n.aside = news.aside;
+    const auto box = [](const ScreenSculpt::Rect& r) { return PictureSurface::Box{r.x0, r.y0, r.x1, r.y1}; };
+    for (int k = 0; k < 2; ++k) n.boxes[k] = box(news.points[k]), n.over[k] = box(news.over[k]);
+    picture_.surface().dabs(n);
+}
+
+// The other pane of a scaled split view as it goes to the window, kept for the frames a picture stands.
+void Renderer::keepPaneForPicture(const Viewport& pane, const Viewport& small) {
+    const glm::ivec4 at(pane.x, pane.y, pane.w, pane.h);
+    if (!paneFbo_) gl::GenFramebuffers(1, &paneFbo_), gl::GenTextures(1, &paneTex_), paneAt_ = glm::ivec4(0);
+    if (paneAt_.z != at.z || paneAt_.w != at.w) {
+        gl::BindTexture(GL_TEXTURE_2D, paneTex_);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_RGBA8), at.z, at.w, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_NEAREST));
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        gl::BindFramebuffer(GL_FRAMEBUFFER, paneFbo_);
+        gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, paneTex_, 0);
+    }
+    paneAt_ = at;
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, viewResolveFbo_);
+    gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, paneFbo_);
+    gl::BlitFramebuffer(small.x, small.y, small.x + small.w, small.y + small.h, 0, 0, at.z, at.w, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+// The view as it was drawn, without the Part under the brush: what comes to light where that sinks behind another Part. In the view's own target,
+// whose picture is kept already.
+bool Renderer::drawBehind(const Camera& camera) {
+    const std::vector<DrawItem> scene = drawList_;
+    std::erase_if(drawList_, [](const DrawItem& i) { return i.active; });
+    const size_t drawn = lastDrawn_, coarse = lastCoarseClusters_;
+    const bool preview = previewOnly_, still = stillWanted_, proxy = proxyUsed_, moved = cameraMoved_, grid = floorGridDrawn_, occluded = occlusionDrawn_;
+    gl::BindFramebuffer(GL_FRAMEBUFFER, viewFbo_);
+    draw(camera, viewW_, viewH_, pictureSettings_, pictureViewport_);
+    gl::Disable(GL_SCISSOR_TEST);
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, viewFbo_); // (the whole target: samples resolve only at one size and place)
+    gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, viewResolveFbo_);
+    gl::BlitFramebuffer(0, 0, viewW_, viewH_, 0, 0, viewW_, viewH_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    if (occlusionWanted(pictureSettings_)) applyOcclusion(viewFbo_, viewResolveFbo_, viewW_, viewH_);
+    drawList_ = scene;
+    lastDrawn_ = drawn, lastCoarseClusters_ = coarse, previewOnly_ = preview, stillWanted_ = still, proxyUsed_ = proxy, cameraMoved_ = moved;
+    floorGridDrawn_ = grid, occlusionDrawn_ = occluded;
+    return picture_.holdBehind(viewFbo_, viewResolveFbo_);
+}
+
+bool Renderer::pictureTakesParts(bool xray) const {
+    if (drawList_.size() < 2) return true;
+    int active = 0;
+    for (const DrawItem& item : drawList_) {
+        if (item.ghost > 0.0f || (item.active && item.glass.active())) return false;
+        active += item.active;
+    }
+    return active == 1 && !xray;
+}
+
+bool Renderer::readPicture(std::vector<uint8_t>& rgba, int& w, int& h) const {
+    if (!pictureHeld_ || !viewResolveFbo_) return false;
+    w = pictureRect_.z, h = pictureRect_.w;
+    const size_t row = size_t(w) * 4;
+    std::vector<uint8_t> up(row * size_t(h));
+    gl::BindFramebuffer(GL_FRAMEBUFFER, viewResolveFbo_);
+    gl::PixelStorei(GL_PACK_ALIGNMENT, 1);
+    gl::ReadPixels(pictureRect_.x, pictureRect_.y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, up.data());
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    rgba.resize(up.size());
+    for (int y = 0; y < h; ++y) std::copy_n(up.data() + size_t(y) * row, row, rgba.data() + size_t(h - 1 - y) * row);
+    return true;
+}
+
+bool Renderer::activeDepth(std::vector<float>& depth) {
+    const DrawItem* item = nullptr;
+    const MeshSlot* s = nullptr;
+    for (const DrawItem& i : drawList_)
+        if (i.active) item = &i;
+    for (const MeshSlot& m : slots_)
+        if (item && m.id == item->id) s = &m;
+    if (!s || s->drawnTriangles == 0 || item->glassDraw) return false;
+    // Into the view's own target, whose picture is already kept: the same samples and matrices, so the same triangles give the same depths.
+    const size_t drawn = lastDrawn_;
+    const glm::vec4 viewport = frameViewport_;
+    frameViewport_ = glm::vec4(pictureRect_);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, viewFbo_);
+    gl::Disable(GL_SCISSOR_TEST);
+    gl::Disable(GL_BLEND);
+    gl::Viewport(pictureRect_.x, pictureRect_.y, pictureRect_.z, pictureRect_.w);
+    gl::DepthMask(GL_TRUE);
+    gl::Clear(GL_DEPTH_BUFFER_BIT);
+    gl::ColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    gl::Enable(GL_DEPTH_TEST);
+    gl::DepthFunc(GL_LEQUAL);
+    gl::ActiveTexture(kTexture2);
+    gl::BindTexture(GL_TEXTURE_2D, litsphereTexture(pictureSettings_.litsphere));
+    gl::ActiveTexture(GL_TEXTURE0);
+    drawAlpha_ = 1.0f;
+    drawItem(*s, *item, pictureSettings_);
+    gl::UseProgram(0);
+    gl::ActiveTexture(kTexture2);
+    gl::BindTexture(GL_TEXTURE_2D, 0);
+    gl::ActiveTexture(GL_TEXTURE0);
+    gl::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    gl::Disable(GL_DEPTH_TEST);
+    frameViewport_ = viewport;
+    lastDrawn_ = drawn;
+    return picture_.holdAlone(viewFbo_, depth);
 }
 
 int Renderer::drawView(const Camera& camera, int width, int height, const RenderSettings& settings, const Viewport& viewport,
@@ -4673,6 +4931,57 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     // Resolution scale (#80): the view drawn into a smaller target and scaled up into the window.
     const float scale = std::clamp(settings.resolutionScale, 0.25f, 1.0f);
     const bool pane = viewport.multi && viewport.w > 0 && viewport.h > 0; // one pane of a split view (RenderViewport)
+    // A picture that stands (holdPicture) is shown instead of the scene. In a split view it has both panes: the other one
+    // stays as it was until the picture is dropped.
+    if (pictureHeld_) {
+        if (viewport.secondary) {
+            if (scale < 0.999f && paneFbo_ && paneAt_ == glm::ivec4(viewport.x, viewport.y, viewport.w, viewport.h)) {
+                gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+                gl::Disable(GL_SCISSOR_TEST);
+                gl::Viewport(0, 0, width, height);
+                gl::ClearColor(viewport.surround.x, viewport.surround.y, viewport.surround.z, 1.0f);
+                gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+                gl::BindFramebuffer(GL_READ_FRAMEBUFFER, paneFbo_);
+                gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+                gl::BlitFramebuffer(0, 0, viewport.w, viewport.h, viewport.x, viewport.y, viewport.x + viewport.w, viewport.y + viewport.h,
+                                    GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+            }
+            return samples;
+        }
+        if (pictureWindow_ == glm::ivec4(width, height, pane, settings.unlit) && pictureScale_ == scale && camera.view() == pictureView_ &&
+            camera.projection() == pictureProj_ && viewResolveFbo_ && glm::ivec2(viewW_, viewH_) == glm::ivec2(pictureFrom_) && sameLook(pictureSettings_, settings) &&
+            picture_.draw(viewResolveFbo_, pictureProj_, pictureLook_, settings.unlit)) {
+            if (pictureSurround_.w > 0.0f) { // the window around a view drawn smaller, as the scaled view leaves it
+                gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+                gl::Disable(GL_SCISSOR_TEST);
+                gl::Viewport(0, 0, width, height);
+                gl::ClearColor(pictureSurround_.x, pictureSurround_.y, pictureSurround_.z, 1.0f);
+                gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            }
+            gl::BindFramebuffer(GL_READ_FRAMEBUFFER, viewResolveFbo_);
+            gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+            gl::BlitFramebuffer(pictureSource_.x, pictureSource_.y, pictureSource_.x + pictureSource_.z, pictureSource_.y + pictureSource_.w,
+                                pictureTo_.x, pictureTo_.y, pictureTo_.x + pictureTo_.z, pictureTo_.y + pictureTo_.w, GL_COLOR_BUFFER_BIT,
+                                scale < 0.999f ? GL_LINEAR : GL_NEAREST);
+            gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+            screenStrokeDrawn_ = true;
+            return pictureFrom_.z;
+        }
+        pictureHeld_ = false; // (the view or the window changed: the scene again)
+    }
+    pictureFrom_ = glm::ivec3(0);
+    // The view target as this frame left it, for holdPicture: what of it goes where in the window.
+    const auto keepForPicture = [&](int w, int h, const glm::ivec4& source, const glm::ivec4& to, const glm::vec4& surround, const Viewport& as) {
+        if (!pictureWanted_ || viewport.secondary) return;
+        pictureFrom_ = glm::ivec3(w, h, viewSamples_);
+        pictureWindow_ = glm::ivec4(width, height, pane, settings.unlit);
+        pictureScale_ = scale;
+        pictureSource_ = source, pictureTo_ = to, pictureSurround_ = surround;
+        pictureLook_ = pictureLook(settings);
+        pictureSettings_ = settings, pictureViewport_ = as;
+        pictureRect_ = glm::ivec4(frameViewport_);
+    };
     if (scale < 0.999f && !directView_ && !scaleFailed_ && pane) {
         // Split view: the pane drawn smaller in its own corner of the frame-size target (the same target every pane
         // uses: a target per size would be remade twice a frame), then stretched into its place in the window.
@@ -4690,6 +4999,9 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
             gl::BlitFramebuffer(small.x, small.y, small.x + small.w, small.y + small.h, small.x, small.y, small.x + small.w,
                                 small.y + small.h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
             applyOcclusion(viewFbo_, viewResolveFbo_, width, height);
+            keepForPicture(width, height, glm::ivec4(small.x, small.y, small.w, small.h), glm::ivec4(viewport.x, viewport.y, viewport.w, viewport.h),
+                           glm::vec4(0.0f), small);
+            if (viewport.secondary && pictureWanted_) keepPaneForPicture(viewport, small);
             gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
             gl::Disable(GL_SCISSOR_TEST);
             gl::Viewport(0, 0, width, height);
@@ -4727,6 +5039,9 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
             gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, viewResolveFbo_);
             gl::BlitFramebuffer(0, 0, sw, sh, 0, 0, sw, sh, GL_COLOR_BUFFER_BIT, GL_NEAREST);
             applyOcclusion(viewFbo_, viewResolveFbo_, sw, sh);
+            keepForPicture(sw, sh, inset ? glm::ivec4(small.x, small.y, small.w, small.h) : glm::ivec4(0, 0, sw, sh),
+                           inset ? glm::ivec4(viewport.x, viewport.y, viewport.w, viewport.h) : glm::ivec4(0, 0, width, height),
+                           inset ? glm::vec4(viewport.surround, 1.0f) : glm::vec4(0.0f), small);
             gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
             gl::Disable(GL_SCISSOR_TEST);
             gl::Viewport(0, 0, width, height);
@@ -4747,19 +5062,6 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
             SDL_Log("Scaled view copy to the window failed (GL error 0x%04x); drawing at full resolution", unsigned(blitError));
         }
     }
-    if (pictureHeld_ && !viewport.secondary) {
-        if (pictureFrom_.x == width && pictureFrom_.y == height && camera.view() == pictureView_ && camera.projection() == pictureProj_ && viewResolveFbo_ && width == viewW_ && height == viewH_ &&
-            picture_.draw(viewResolveFbo_, pictureProj_, litsphereTexture(pictureLitSphere_), pictureLight_)) {
-            gl::BindFramebuffer(GL_READ_FRAMEBUFFER, viewResolveFbo_);
-            gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-            gl::BlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-            gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
-            screenStrokeDrawn_ = true;
-            return pictureFrom_.z;
-        }
-        pictureHeld_ = false; // (the view or the window changed: the scene again)
-    }
-    pictureFrom_ = glm::ivec3(0);
     while (samples > 1 && !viewTarget(width, height, samples)) samples /= 2;
     screenStrokeDrawn_ = false;
     // A screen stroke needs the view in a target it can read back: through the single-sample one when no AA.
@@ -4788,12 +5090,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
                             viewport.x + viewport.w, viewport.y + viewport.h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     else gl::BlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     if (occlusion) applyOcclusion(viewFbo_, viewResolveFbo_, width, height);
-    if (pictureWanted_ && !pane && !settings.pbr() && !settings.unlit) {
-        pictureFrom_ = glm::ivec3(width, height, viewSamples_);
-        pictureLitSphere_ = activeLitSphere;
-        pictureRect_ = glm::ivec4(frameViewport_);
-        pictureLight_ = lightRotation(settings.lightYaw, settings.lightPitch);
-    }
+    keepForPicture(width, height, glm::ivec4(0, 0, width, height), glm::ivec4(0, 0, width, height), glm::vec4(0.0f), viewport);
     if (screen)
         screenStrokeDrawn_ = screenPass_.apply(screenStroke_, viewFbo_, viewResolveFbo_, width, height, frameView_, frameProj_,
                                                frameViewport_, litsphereTexture(activeLitSphere),
@@ -5249,6 +5546,7 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
     if (settings.wireframe) { // the active Part only
         // Two programs: edge lists fade their sub-pixel edges (kWireLineGS); triangle outlines draw as before.
         glm::mat4 wireView = view; // the item's (view * model for a moved linked copy)
+        static const glm::vec4 kGrabOff(0.0f, 1.0f, 0.0f, 0.0f);
         auto use = [&](GLuint prog, const MeshSlot& slot) {
             gl::UseProgram(prog);
             gl::UniformMatrix4fv(gl::GetUniformLocation(prog, "uView"), 1, GL_FALSE, glm::value_ptr(wireView));
@@ -5256,10 +5554,31 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
             gl::Uniform3fv(gl::GetUniformLocation(prog, "uGridOrigin"), 1, glm::value_ptr(slot.grid.origin));
             gl::Uniform1f(gl::GetUniformLocation(prog, "uGridStep"), slot.grid.step);
             gl::Uniform2f(gl::GetUniformLocation(prog, "uViewportPx"), float(fbWidth), float(fbHeight));
+            gl::Uniform1i(gl::GetUniformLocation(prog, "uGrabWords"), GrabWeights::kUnit);
+            gl::Uniform4fv(gl::GetUniformLocation(prog, "uGrab"), 1, glm::value_ptr(kGrabOff));
             const auto at = [&](const char* name) { return gl::GetUniformLocation(prog, name); };
             gl::Uniform1i(at("uWait"), kWaitUnit);
             bindWaiting(slot.id, at("uWaiting"));
             return prog;
+        };
+        // The clusters a Move drag moves (setGrab), with the drag; the rest as they are.
+        const auto drawWire = [&](const MeshSlot& s, GLuint prog, GLenum mode, DrawPart part) {
+            if (s.id != ghostId_ || s.id != grabId_ || ghost_.empty() || !ghost_.weights || !grab_.fits(s.order))
+                return drawClusters(s, drawClusters_, mode, part, -1);
+            std::vector<uint32_t> moved;
+            std::erase_if(drawClusters_, [&](uint32_t c) {
+                if (grab_.reaches(c)) moved.push_back(c);
+                return grab_.reaches(c);
+            });
+            drawClusters(s, drawClusters_, mode, part, -1);
+            std::vector<glm::vec4> grab{glm::vec4(1.0f, ghost_.dabs[0].radius, 0.0f, 0.0f)};
+            for (const GhostDab& d : ghost_.dabs) grab.push_back(glm::vec4(d.normal, 0.0f));
+            const GLint at = gl::GetUniformLocation(prog, "uGrab");
+            gl::Uniform4fv(at, GLsizei(grab.size()), glm::value_ptr(grab[0]));
+            grab_.bind();
+            drawClusters(s, moved, mode, part, -1);
+            grab_.unbind();
+            gl::Uniform4fv(at, 1, glm::value_ptr(kGrabOff));
         };
         gl::Enable(GL_BLEND);
         gl::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -5281,14 +5600,16 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
                 if (!lines) gl::PolygonMode(GL_FRONT_AND_BACK, GL_FILL);
             }
             if (s->linesValid) {
-                gl::Uniform1f(gl::GetUniformLocation(use(wireLineProgram_, *s), "uAlpha"), 0.5775f); // 1 - (1 - 0.35)^2
+                const GLuint prog = use(wireLineProgram_, *s);
+                gl::Uniform1f(gl::GetUniformLocation(prog, "uAlpha"), 0.5775f); // 1 - (1 - 0.35)^2
                 gl::BindVertexArray(s->lineVao);
-                drawClusters(*s, drawClusters_, GL_LINES, DrawPart::Lines, -1);
+                drawWire(*s, prog, GL_LINES, DrawPart::Lines);
             } else { // edges not built (a mesh not synced for the wireframe): outline the triangles
-                gl::Uniform1f(gl::GetUniformLocation(use(wireProgram_, *s), "uAlpha"), 0.35f);
+                const GLuint prog = use(wireProgram_, *s);
+                gl::Uniform1f(gl::GetUniformLocation(prog, "uAlpha"), 0.35f);
                 gl::PolygonMode(GL_FRONT_AND_BACK, GL_LINE);
                 gl::BindVertexArray(s->vao);
-                drawClusters(*s, drawClusters_, GL_TRIANGLES, DrawPart::Triangles, -1);
+                drawWire(*s, prog, GL_TRIANGLES, DrawPart::Triangles);
                 gl::PolygonMode(GL_FRONT_AND_BACK, GL_FILL);
             }
             frameCull_ = frameCull;
@@ -5318,10 +5639,10 @@ void Renderer::cull(const MeshSlot& s, const CullView& frame, bool proxy) {
         cullBackfaces_ = true;
         const size_t n = std::min(s.bounds.size(), s.drawCount.size());
         for (uint32_t c = 0; c < n; ++c) {
-            if (s.drawCount[c] == 0 || !insideFrustum(v, drawnBounds(s, s.bounds[c]))) continue;
+            if (s.drawCount[c] == 0 || !insideFrustum(v, drawnBounds(s, c, s.bounds[c]))) continue;
             if (proxy && s.proxyCount[c] > 0 && !s.proxyStale[c]) {
-                if (!facingAway(v, drawnBounds(s, s.proxyBounds[c]))) proxyClusters_.push_back(c);
-            } else if (!facingAway(v, drawnBounds(s, s.bounds[c]))) {
+                if (!facingAway(v, drawnBounds(s, c, s.proxyBounds[c]))) proxyClusters_.push_back(c);
+            } else if (!facingAway(v, drawnBounds(s, c, s.bounds[c]))) {
                 drawClusters_.push_back(c);
             }
         }
@@ -5336,8 +5657,8 @@ void Renderer::cull(const MeshSlot& s, const CullView& frame, bool proxy) {
         return z - b.radius < v.nearDistance * 1.01f && z + b.radius > 0.0f;
     };
     if (v.backfaces)
-        for (const ClusterBounds& b : s.bounds)
-            if (reachesNear(b)) {
+        for (uint32_t c = 0; c < uint32_t(s.bounds.size()); ++c)
+            if (reachesNear(drawnBounds(s, c, s.bounds[c]))) {
                 v.backfaces = false;
                 break;
             }
@@ -5351,10 +5672,10 @@ void Renderer::cull(const MeshSlot& s, const CullView& frame, bool proxy) {
     const size_t nc = std::min(s.bounds.size(), s.drawCount.size());
     for (uint32_t c = 0; c < nc; ++c) {
         if (s.drawCount[c] == 0) continue;
-        const ClusterBounds b = drawnBounds(s, s.bounds[c]);
+        const ClusterBounds b = drawnBounds(s, c, s.bounds[c]);
         if (!insideFrustum(v, b)) continue;
         if (proxy && s.proxyCount[c] > 0 && !s.proxyStale[c]) {
-            if (!facingAway(v, drawnBounds(s, s.proxyBounds[c]))) proxyClusters_.push_back(c);
+            if (!facingAway(v, drawnBounds(s, c, s.proxyBounds[c]))) proxyClusters_.push_back(c);
         } else if (!facingAway(v, b)) {
             drawClusters_.push_back(c);
         }
@@ -5668,8 +5989,22 @@ void Renderer::uploadCoarseAttributes(MeshSlot& s) {
     gl::BindBuffer(GL_ARRAY_BUFFER, s.coarseVertices); // (the points' attributes are set up against it)
 }
 
-void Renderer::noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs) {
+void Renderer::noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs, bool waiting) {
+    if (waiting) {
+        const double ms = gpuMs - std::max(cpuBeforeDrawMs, 0.0);
+        waitSlow_ = ms > 100.0 ? waitSlow_ + 1 : 0;
+        if (drawnTriangles >= 200000 && ms > 0.0) {
+            const double now = ms / double(drawnTriangles);
+            waitMsPerTriangle_ = waitMsPerTriangle_ > 0.0 ? std::clamp(now, waitMsPerTriangle_ * 0.7, waitMsPerTriangle_ * 4.0) : now; // (sooner up than down)
+        }
+        return;
+    }
     gpuMsPerTriangle_ = nextGpuMsPerTriangle(gpuMsPerTriangle_, gpuMs, cpuBeforeDrawMs, drawnTriangles);
+}
+
+size_t Renderer::waitingBudget(size_t budget) const {
+    constexpr double kFrameMs = 25.0; // with the rest of a frame under 33
+    return std::min(budget, waitMsPerTriangle_ > 0.0 ? size_t(kFrameMs / waitMsPerTriangle_) : std::max<size_t>(budget / 16, 500000));
 }
 
 size_t Renderer::coarsePendingClusters() const {
@@ -5751,7 +6086,7 @@ void Renderer::updateCoarse(MeshSlot& s, const Mesh& mesh) {
 void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings) {
     const MeshProgram* p = meshProgram(kMicro | (flat ? kFlat : 0) | (settings.pbr() && envTexture_ ? kPbr : 0) |
                                        (s.micro && s.micro->focus() ? kFocus : 0) | (s.micro && s.micro->tilePagesOn() ? kTiles : 0) | (s.micro && s.micro->wide() ? kWide : 0) |
-                                       (glassPass_ == 1 ? kGlass : 0));
+                                       (glassPass_ == 1 ? kGlass : 0) | (factsPass_ ? kFacts : 0));
     if (!p) return;
     const int material = litsphereOf(litsphere, settings); // this Part's Lit Sphere (its own or the view's)
     gl::ActiveTexture(kTexture2);
@@ -5890,6 +6225,9 @@ bool parseViewLightRole(const std::string& text, ViewLight::Role& out) {
 }
 
 void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings) {
+    // (three frames over 100 ms even from the coarse levels: the surface as the mesh has it, whole, until the view rests or the strokes change)
+    waitHidden_ = settings.motionProxy && waitSlow_ >= 3;
+    const bool waits = waitsFor(s.id);
     if (s.micro) {
         drawMicro(s, active, flat, litsphere, settings);
         return;
@@ -5915,10 +6253,14 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
                        : active && settings.showFaceGroups && !s.overlayColors ? (s.hasGroups ? 1 : 2)
                                                                                : 0;
     // (Not through the textured program's geometry shader: those meshes are sculpted without the preview.)
-    const bool ghost = active && s.id == ghostId_ && !ghost_.empty() && !settings.motionProxy && !textured && !normalMapped;
+    // A Move drag is the mesh the pen left until the mesh has it: drawn whatever the Part shows, while
+    // the view turns, and in every copy of the Part (they share its mesh).
+    const bool liveMove = s.id == ghostId_ && !ghost_.empty() && ghost_.kind == GhostKind::Move;
+    const bool grabbed = liveMove && ghost_.weights && s.id == grabId_ && grab_.fits(s.order);
+    const bool ghost = liveMove || (active && s.id == ghostId_ && !ghost_.empty() && !settings.motionProxy && !textured && !normalMapped);
     const int features = (s.hasColors || s.hasMask ? kPaint : 0) | (groups == 1 || groups == 3 ? kPrim : 0) |
                          (textured ? kTextured : 0) | (normalMapped ? kNormalMap : 0) | (flat ? kFlat : 0) | (pbr ? kPbr : 0) |
-                         (glassPass_ == 1 ? kGlass : 0) | (waitsFor(s.id) ? kGhost : 0); // (strokes on their way to it move its points)
+                         (glassPass_ == 1 ? kGlass : 0) | (waitsFor(s.id) ? kGhost : 0) | (factsPass_ ? kFacts : 0); // (strokes on their way to it move its points)
     const MeshProgram* p = meshProgram(features);
     if (!p) return;
     const auto bind = [&](const MeshProgram* p) {
@@ -5974,6 +6316,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
     if (features & kGlass) setGlassUniforms(*p, s);
     if (p->waiting >= 0) {
         gl::Uniform1i(p->ghostGroups, 0);
+        gl::Uniform1i(p->ghostWeights, 0);
         bindWaiting(s.id, p->waiting);
     }
     gl::Uniform1i(p->twoSided, 1);
@@ -6001,12 +6344,20 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
     const bool coarseGroups = (features & kPrim) && !(features & (kTextured | kNormalMap)) && groups == 1 && s.coarseGroupsOn && s.coarse &&
                               !s.coarse->groups.empty() && p->coarseGroups >= 0;
     const bool coarseAllowed = (!perTriangle || coarseGroups) && !(active && settings.wireframe);
-    const size_t budget = coarseLod_ ? triangleBudget(settings) : 0;
+    if (waits && !factsPass_) waitDrawn_ = true;
+    if (pictureWanted_ && active && !factsPass_ && !thumbnailPass_ && factsWarmed_ != features) { // (built at the first press, they made it a frame of a quarter second)
+        factsWarmed_ = features;
+        const auto start = std::chrono::steady_clock::now();
+        meshProgram(features | kFacts);
+        picture_.surface().warm();
+        SDL_Log("picture stroke: programs ready in %.1f ms", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+        gl::UseProgram(p->id);
+    }
+    const size_t budget = !coarseLod_ ? 0 : waits && settings.motionProxy ? waitingBudget(triangleBudget(settings)) : triangleBudget(settings);
     // (While a stroke's edits wait for their levels, all of it in full: edited clusters in full beside coarse ones
     // would leave seams, and squeeze the rest to the coarsest level.)
     // A Live Move drag (GhostKind::Move) draws in full: it edits nothing until the pen lifts, and only full clusters go
     // through the GHOST program (coarse, a dense mesh showed no drag at all; a mix of the two leaves seams).
-    const bool liveMove = active && s.id == ghostId_ && !ghost_.empty() && ghost_.kind == GhostKind::Move;
     bool coarse = coarseLod_ && coarseAllowed && s.coarse && s.coarse->clusters.size() == s.drawCount.size() &&
                   s.coarsePending.empty() && !settings.fullDetail && !liveMove && (settings.motionProxy || s.drawnTriangles > budget);
     // At rest the real detail, if one full frame fits the still-frame budget (a single slow frame is fine).
@@ -6020,7 +6371,8 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
         f.stillSeconds = settings.stillSeconds;
         if (const char* e = std::getenv("SF_STILL_FRAME_MS"); e && std::atof(e) > 0.0) f.stillFrameMs = std::atof(e); // (tests)
         // (no frame measured yet: the calibrated rate, else the budget as half a 60 Hz frame's worth of triangles)
-        const double perTriangle = gpuMsPerTriangle_ > 0.0 ? gpuMsPerTriangle_
+        const double perTriangle = waits && waitMsPerTriangle_ > 0.0 ? waitMsPerTriangle_
+                                   : gpuMsPerTriangle_ > 0.0 ? gpuMsPerTriangle_
                                    : triangleRateM_ > 0.0 ? 1e-3 / triangleRateM_
                                                           : (1000.0 / 60.0 * 0.5) / double(std::max<size_t>(budget, 1));
         f.fullFrameMs = double(s.drawnTriangles) * perTriangle;
@@ -6038,7 +6390,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
         cullCoarse(s, frameCull_, budget, settings.motionProxy && !perTriangle);
     } else {
         coarseClusters_.clear();
-        cull(s, frameCull_, settings.motionProxy && coarseAllowed && !perTriangle);
+        cull(s, frameCull_, settings.motionProxy && coarseAllowed && !perTriangle && !liveMove);
     }
     lastCoarseClusters_ += coarseClusters_.size();
     // The back faces left in clusters along the silhouette: the GPU skips them too when they can't show.
@@ -6050,7 +6402,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
     // the main draw (same depth: it paints over it), and that cluster's vertices go up once as a stroke upload does.
     // SF_NO_STROKE_WARM=1 leaves it out (to compare); SF_FRAME_LOG says what it cost.
     static const bool noWarm = std::getenv("SF_NO_STROKE_WARM") != nullptr;
-    if (active && !noWarm && !waitsFor(s.id) && !thumbnailPass_ && !settings.fullDetail && !textured && !normalMapped && drawAlpha_ >= 1.0f && !xrayCull_ && !drawClusters_.empty() &&
+    if (active && !noWarm && !factsPass_ && !waitsFor(s.id) && !thumbnailPass_ && !settings.fullDetail && !textured && !normalMapped && drawAlpha_ >= 1.0f && !xrayCull_ && !drawClusters_.empty() &&
         s.strokeWarmed != features && s.strokeWarmFrames++ >= 1) {
         s.strokeWarmed = features;
         const auto warmStart = std::chrono::steady_clock::now();
@@ -6091,7 +6443,8 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
         for (uint32_t c : drawClusters_) {
             const ClusterBounds& b = s.bounds[c];
             bool reached = false;
-            if (ghost) {
+            if (grabbed) reached = grab_.reaches(c);
+            else if (ghost) {
                 reached = b.radius < 0.0f;
                 for (size_t i = 0; i < ghost_.dabs.size() && !reached; ++i)
                     reached = glm::distance(b.center, ghost_.dabs[i].center) < b.radius + ghost_.dabs[i].radius * 1.05f;
@@ -6121,7 +6474,9 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
         if (const MeshProgram* pg = meshProgram(features | ((k & 1) ? kGhost : 0) | ((k & 2) ? kFlat : 0))) {
             bind(pg);
             if (k & 1) setGhostUniforms(*pg);
-            drawClusters(s, extraClusters_[k], GL_TRIANGLES, DrawPart::Triangles, -1);
+            if ((k & 1) && grabbed) grab_.bind();
+            drawClusters(s, extraClusters_[k], GL_TRIANGLES, DrawPart::Triangles, perTriangle ? pg->primBase : -1);
+            if ((k & 1) && grabbed) grab_.unbind();
             bind(p);
         }
     }
@@ -6187,12 +6542,24 @@ void Renderer::setGhost(uint32_t id, const GhostStroke& ghost) {
     ghost_.invert = ghost.invert;
     ghost_.focal = ghost.focal;
     ghost_.edge = ghost.edge;
+    ghost_.weights = ghost.weights;
     ghost_.dabs.assign(ghost.dabs.begin(), ghost.dabs.begin() + std::ptrdiff_t(std::min(ghost.dabs.size(), GhostStroke::kMaxDabs)));
+}
+
+bool Renderer::setGrab(uint32_t id, const GrabField& field) {
+    grab_.drop();
+    grabId_ = 0;
+    for (const MeshSlot& s : slots_)
+        if (s.id == id && !s.fresh && !s.micro && !s.outOfMemory && s.patches.empty() && s.vertexCapacity == field.code.size() && grab_.set(field, s.order)) {
+            grabId_ = id;
+            return true;
+        }
+    return false;
 }
 
 void Renderer::setWaiting(uint32_t id, const ScreenSculpt::Waiting& w, size_t onMesh) {
     waitingOnMesh_ = onMesh;
-    waitId_ = id;
+    waitId_ = id, waitSlow_ = 0;
     waiting_ = w;
     if (w.data.empty()) return;
     if (const GLint most = gl::maxTextureBufferTexels(); most < 0 || w.data.size() > size_t(most)) { // (cut off, the shader would read noughts for dabs)
@@ -6222,7 +6589,16 @@ void Renderer::bindWaiting(uint32_t id, GLint on) {
 }
 
 // Where a cluster is drawn while something moves its points on the card: culled by where it stood, it would leave a hole.
-ClusterBounds Renderer::drawnBounds(const MeshSlot& s, const ClusterBounds& b) const {
+ClusterBounds Renderer::drawnBounds(const MeshSlot& s, uint32_t cluster, const ClusterBounds& b) const {
+    if (b.radius >= 0.0f && s.id == grabId_ && s.id == ghostId_ && ghost_.weights && !ghost_.empty() && grab_.fits(s.order) && grab_.reaches(cluster)) {
+        // A Move drag: no point goes farther than the drag (each keeps at most all of it, over the copies too: Sculptor::beginGrab).
+        ClusterBounds out = b;
+        float most = 0.0f;
+        for (const GhostDab& d : ghost_.dabs) most = std::max(most, glm::length(d.normal));
+        out.radius += most * 1.001f;
+        out.coneAngle = -1.0f;
+        return out;
+    }
     if (!waitsFor(s.id) || b.radius < 0.0f) return b;
     if (glm::distance(glm::clamp(b.center, waiting_.lo, waiting_.hi), b.center) >= b.radius) return b;
     ClusterBounds out = b;
@@ -6269,6 +6645,7 @@ void Renderer::setGhostUniforms(const MeshProgram& p) {
     gl::Uniform4fv(p.ghostD, GLsizei(n), glm::value_ptr(u[0]));
     gl::Uniform2i(p.ghostKind, GLint(ghost_.kind), ghost_.invert ? 1 : 0);
     gl::Uniform1f(p.ghostFocal, ghost_.focal);
+    gl::Uniform1i(p.ghostWeights, ghost_.weights && grabId_ == ghostId_ ? 1 : 0);
     gl::Uniform1f(p.ghostEdge, ghost_.edge);
 }
 

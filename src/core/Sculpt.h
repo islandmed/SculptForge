@@ -7,6 +7,7 @@
 #include "core/BrushRecipe.h"
 #include "core/Cloth.h"
 #include "core/Dyntopo.h"
+#include "core/GrabField.h"
 #include "core/IndexBits.h"
 #include "core/Kelvinlet.h"
 #include "core/MicroHistory.h"
@@ -252,6 +253,12 @@ bool dabKeepsVisibleOnly(const DabParams& p);
 bool visibleAlong(const Mesh& mesh, const BVH& bvh, uint32_t v, const glm::vec3& toward, float radius);
 // The mesh's connected pieces: `id` gets each vertex's, numbered from 0 by their first vertex (~0u: no triangle uses it). Returns how many.
 uint32_t connectedShells(const Mesh& mesh, std::vector<uint32_t>& id);
+// The same, never changed once made: whoever holds it goes on reading it while the sculptor makes the next one, and nobody copies a list as long as the model.
+struct Shells {
+    std::vector<uint32_t> id;
+    uint32_t count = 0;
+};
+std::shared_ptr<const Shells> shellsIn(const Mesh& mesh);
 // Covered front (Sculpt.cpp dropCoveredFront; `shell`: each vertex's shell, Sculptor::shellsOf, when the mesh has several: then a covered
 // vertex is dropped when the triangle in its way is of another shell, whatever the region's size; none: the region's pieces answer): drops from `verts` every vertex that faces the camera but lies under ANOTHER shell of the
 // model (the inside of one sphere under the sphere crossing it), found by a ray towards the camera and the region's own pieces (a fold of
@@ -412,6 +419,9 @@ public:
     void grabMoves(Mesh& mesh, std::span<const glm::vec3> deltas);
     size_t grabVertices() const { return grabAll_.size(); } // the Move grab's region (every vertex once)
     void grabFinish(Mesh& mesh, BVH& bvh);
+    // The grab begun, for the graphics card (GrabField.h): each vertex's weights with the mask in them, and their slopes. False: a grab it
+    // can't hold (nothing in reach, dynamic topology, a micro level, a layer that takes no offsets). Call before the grab moves.
+    bool grabField(const Mesh& mesh, GrabField& out);
 
     // Brushes that change mask or vertex paint call these before writing
     // mesh.mask[v] / mesh.colors[v] (after ensureMask()/ensureColors()), so
@@ -429,6 +439,10 @@ public:
     uint64_t strokeId() const { return strokeId_; } // this stroke's number (after endStroke: the last one's)
     // The points the stroke has moved so far, each once: the list endStroke() hands out in the record (moved, never copied).
     const std::vector<uint32_t>& strokePositions() const { return record_.positions.indices; }
+    // Each point's shell when the mesh has several, else null (also under Dynamic): for the covered-faces test.
+    const std::vector<uint32_t>* coverShells(const Mesh& mesh);
+    // As coverShells(), for a press on the picture: between strokes, where draft_ still says what the last stroke was.
+    std::shared_ptr<const Shells> pressShells(const Mesh& mesh);
     // Whole-mesh operations (core/Deform.h) inside a stroke: moves `verts` (each once, increasing) by `d` as given
     // (the caller weighed in the mask), recorded for undo and written to the stroke's layer; then their normals
     // and the BVH.
@@ -442,6 +456,7 @@ public:
     bool smoothRing = true;
     // Smooth on a dense mesh relaxes a solid Part's fold walls on the mesh (Sculpt.cpp, smoothWorld); off = they stay (the test compares speed).
     bool smoothFold = true;
+    uint32_t clayKeptDeep() const { return clayKeptDeep_; } // how many the last stroke kept (tests)
     uint32_t clayStartBudget = 1u << 18; // (test hook: the vertices a stroke keeps start positions for, at most; 262144 = 8 MB with their hash)
     // The brush's frame on the surface at the last dab's first (unmirrored) pass: the dab centre, the area normal
     // and the area centre its kernel used (the predictive stroke preview estimates the next dabs from it).
@@ -690,6 +705,7 @@ private:
         size_t bytes() const { return bits.capacity() * 8 + keys.capacity() * 4 + starts.capacity() * sizeof(glm::vec3); }
     };
     StartStore clayStart_;
+    uint32_t clayKeptDeep_ = 0;
     std::vector<uint32_t> pinchDabStamp_; // (the dab that worked out pinchTaper_: every copy of a symmetry's dab shares it)
     std::vector<float> pinchTaper_;
     uint32_t pinchDab_ = 0;
@@ -904,11 +920,9 @@ private:
         const void* triangles = nullptr;
         size_t vertices = 0, triangleCount = 0;
         uint64_t sig = 0;
-        uint32_t count = 0;
-        std::vector<uint32_t> id; // per vertex; ~0u for one that no triangle uses
+        std::shared_ptr<const Shells> is;
     } shells_;
-    const ShellMap& shellsOf(const Mesh& mesh);
-    const std::vector<uint32_t>* coverShells(const Mesh& mesh);
+    const std::shared_ptr<const Shells>& shellsOf(const Mesh& mesh);
     bool batchable(const Mesh& mesh, BrushType type, const DabParams& p, const Symmetry& sym) const;
     void flushBatch(Mesh& mesh, BVH& bvh);
     std::vector<float> givenInfluence_;
@@ -955,6 +969,8 @@ private:
     std::vector<float> grabWeights_;
     std::vector<std::pair<size_t, glm::mat3>> grabMirrors_;
     std::vector<uint32_t> grabAll_, grabLeaves_;
+    std::vector<float> grabWeightAt_; // (grabField's: one copy's weight at each mesh vertex, all 0 between calls)
+    IndexBits grabNearBits_;
     // ... where each was at the first move (and its layer target), its influence then, whether this is its first
     // run (a vertex near a mirror plane is in two), and the whole move so far (grabMove).
     std::vector<glm::vec3> grabStart_, grabStartTarget_;
@@ -964,6 +980,11 @@ private:
     float grabFrontKeep_ = 1.0f; // what Front faces only left of the weight of the surface at the grab point (beginGrab)
     bool grabFrontHeld_ = false; // Front faces only holds some of the grab's surface (beginGrab)
     float grabRadius_ = 0.0f;
+    // The falloff each mirror's weights come from, for their slopes (grabField); `grabSmooth_`: nothing else shapes them (no option that
+    // cuts or eases the region), so where a weight is the falloff's own its slope is too.
+    std::vector<glm::vec3> grabCenters_;
+    float grabScale_ = 1.0f, grabFocal_ = 0.0f;
+    bool grabSmooth_ = false;
     glm::vec3 grabTotal_{0.0f};
     bool grabCaptured_ = false;
     void captureGrab(Mesh& mesh);

@@ -115,18 +115,25 @@ uint32_t connectedShells(const Mesh& mesh, std::vector<uint32_t>& id) {
     return count;
 }
 
-const Sculptor::ShellMap& Sculptor::shellsOf(const Mesh& mesh) {
+std::shared_ptr<const Shells> shellsIn(const Mesh& mesh) {
+    auto s = std::make_shared<Shells>();
+    s->count = connectedShells(mesh, s->id);
+    return s;
+}
+
+const std::shared_ptr<const Shells>& Sculptor::shellsOf(const Mesh& mesh) {
     ShellMap& m = shells_;
     const size_t nv = mesh.vertexCount(), nt = mesh.triangles.size();
     uint64_t sig = 1469598103934665603ull; // (a few triangles' corners: an edit that keeps the counts and the arrays but rewires)
     for (size_t i = 0, step = std::max<size_t>(1, nt / 61); i < nt; i += step)
         for (int k = 0; k < 3; ++k) sig = (sig ^ mesh.triangles[i][k]) * 1099511628211ull;
     if (m.positions == mesh.positions.data() && m.triangles == mesh.triangles.data() && m.vertices == nv && m.triangleCount == nt && m.sig == sig &&
-        m.id.size() == nv)
-        return m;
+        m.is && m.is->id.size() == nv)
+        return m.is;
     m.positions = mesh.positions.data(), m.triangles = mesh.triangles.data(), m.vertices = nv, m.triangleCount = nt, m.sig = sig;
-    m.count = connectedShells(mesh, m.id);
-    return m;
+    m.is.reset(); // (first: not two lists at once)
+    m.is = shellsIn(mesh);
+    return m.is;
 }
 
 namespace {
@@ -290,7 +297,7 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
     // DIFFERENT shell between it and the camera is the inside of the shell the brush crosses. It would tilt the plane, set Clay Slab's
     // depth and be moved with the rest; the batch takes it out of the group first. Shells are the mesh's connected pieces (shellsOf), so
     // a model of one shell (a scan, a head: folds cover themselves) is not tested at all, and a few rays say whether the rest is.
-    if (const ShellMap& sh = shellsOf(mesh); sh.count > 1) {
+    if (const Shells& sh = *shellsOf(mesh); sh.count > 1) {
         constexpr float kLift = 0.03f, kFacing = 0.1f; // (Sculpt.cpp's kVisibleLift, kCoveredFacing)
         constexpr size_t kProbe = 96;
         constexpr float kDeepCover = 0.1f; // (of the radius: how far under the other skin a vertex lies before the batch leaves it out)

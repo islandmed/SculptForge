@@ -1113,11 +1113,37 @@ double Demo::query(const std::string& name, bool& known) const {
         }
         const double most = 1000.0 * double(far) / double(std::max(glm::distance(lo, hi), 1e-9f));
         SDL_Log("mesh moved %.4f thousandths", most);
+        if (far > 0.0f) { // where on the screen: the farthest in each of 48 columns of the view, and the box of all that went over a hundredth of it
+            const Camera c = app_.partCamera();
+            const glm::mat4 vp = c.projection() * c.view();
+            const float wide = app_.canvasRect().w, high = app_.canvasRect().h;
+            float col[48] = {}, x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+            size_t moved = 0;
+            for (size_t i = 0; i < marked.size(); ++i) {
+                const float d = glm::distance(marked[i], m.positions[i]);
+                if (d < 0.01f * far) continue;
+                const glm::vec4 q = vp * glm::vec4(marked[i], 1.0f);
+                const float x = (q.x / q.w * 0.5f + 0.5f) * wide, y = (0.5f - q.y / q.w * 0.5f) * high;
+                ++moved, x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+                float& f = col[std::clamp(int(x / wide * 48.0f), 0, 47)];
+                f = std::max(f, d);
+            }
+            std::string line;
+            char one[24];
+            for (const float f : col) std::snprintf(one, sizeof one, " %.0f", 100.0 * double(f) / double(far)), line += f > 0.0f ? one : " .";
+            SDL_Log("mesh moved: %zu points, x %.0f to %.0f, y %.0f to %.0f of %.0f x %.0f; by column (%% of the most):%s", moved, double(x0), double(x1), double(y0), double(y1), double(wide),
+                    double(high), line.c_str());
+        }
         return most;
     }
     if (name == "picture_strokes") return app_.screenFirstOn() ? 1.0 : 0.0; // the new strokes are on
     if (name == "picture_strokes_before") return app_.pictureWhy_.empty() ? 0.0 : 1.0; // the last stroke on a heavy model went the way it did before
+    if (name == "picture_strokes_laid") return double(app_.pictureLaid_); // painted on the picture and on the mesh now, since the start
+    if (name == "clay_deep_picture") return double(app_.pictureKeptDeep_); // points of the last stroke laid that Clay found far below its plane and weighs by where: a stroke of the picture
+    if (name == "clay_deep_mesh") return double(app_.doc_.sculptor.clayKeptDeep()); // the same, of the brush on the mesh
+    if (name == "dabs_thinned") return double(app_.dabsThinned_); // dabs the brush on the mesh left out to keep up with the pointer, since the start
     if (name == "picture_strokes_waiting") return double(app_.pictureStrokes_.size());
+    if (name == "picture_card_bytes") return double(app_.renderer_.pictureBytes()); // what pictures hold on the graphics card
     if (name == "view_shot") return app_.viewShotAsked_ = true, 1.0; // (SF_PICTURE_SHOTS)
     if (name == "mesh_state_hash") { // positions + normals, every bit (the whole of it in the log: a double holds 53 bits)
         const uint64_t h = App::meshStateHash(m);
@@ -1206,6 +1232,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "perf_rollback_note_open") return app_.perfRollbackNoteOpen_ ? 1.0 : 0.0;
     if (name == "perf_guard_off") return app_.perfGuardOff_.any() ? 1.0 : 0.0;             // on in the settings, off for now
     if (name == "live_move_active") return app_.liveMove_.active ? 1.0 : 0.0; // (a Move drag drawn by the GPU)
+    if (name == "live_move_pull") return glm::length(app_.liveMove_.delta); // (how far it is pulled in the picture; the mesh has it once the pen lifts)
     if (name == "last_stroke_dabs") return double(app_.perf_.lastStroke.dabs);
     if (name == "texture_size") return hasTexture(m) ? double(m.texture->width) : 0.0;
     if (name == "paint_texture") return paintsTexture(m) ? 1.0 : 0.0;
@@ -3326,13 +3353,13 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "startup_splash_open") return app_.splash_ ? 1.0 : 0.0;
     if (name == "main_window_hidden") return app_.mainWindowHidden_ ? 1.0 : 0.0;
     if (name == "backface_culling") return app_.renderSettings_.backfaceCulling ? 1.0 : 0.0;
-    if (name == "panel_scroll_y" || name == "panel_scroll_max") { // the first panel window's body (panel_drag_bar)
+    if (name == "panel_scroll_y" || name == "panel_scroll_max" || name == "panel_scroll_short") { // the first panel window's body (panel_drag_bar)
         for (App::PanelWindow& p : app_.panelWindows_) {
             if (!p.ctx) continue;
             ImGuiContext* main = ImGui::GetCurrentContext();
             ImGui::SetCurrentContext(p.ctx);
             ImGuiWindow* win = ImGui::FindWindowByName("##panelbody");
-            const double v = !win ? -1.0 : name == "panel_scroll_y" ? double(win->Scroll.y) : double(win->ScrollMax.y);
+            const double v = !win ? -1.0 : name == "panel_scroll_y" ? double(win->Scroll.y) : name == "panel_scroll_max" ? double(win->ScrollMax.y) : double(win->ScrollMax.y - win->Scroll.y);
             ImGui::SetCurrentContext(main);
             return v;
         }
@@ -5348,13 +5375,14 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         break;
     }
     case StepVerb::DragPath: {
-        // Points first, then the optional words: "keep" and "S=seconds".
+        // Points first, then the optional words: "keep", "S=seconds", and "view": window fractions, not the model's outline.
         std::vector<glm::vec2> uv;
-        bool keep = false;
+        bool keep = false, view = false;
         float seconds = 0.6f;
         std::vector<float> nums;
         for (size_t i = 1; i < w.size(); ++i) {
             if (w[i] == "keep") keep = true;
+            else if (w[i] == "view") view = true;
             else if (w[i].rfind("S=", 0) == 0) seconds = std::strtof(w[i].c_str() + 2, nullptr);
             else nums.push_back(std::strtof(w[i].c_str(), nullptr));
         }
@@ -5364,7 +5392,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         }
         for (size_t i = 0; i + 1 < nums.size(); i += 2) uv.push_back({nums[i], nums[i + 1]});
         auto points = std::make_shared<std::vector<ImVec2>>();
-        steps_.push_back([this, uv, points](float t) {
+        steps_.push_back([this, uv, points, view](float t) {
             // The model's on-screen bounds, without onModel's walk onto the surface: points may be on the background.
             const AABB b = app_.doc_.partBounds(app_.doc_.activePart);
             ImVec2 lo(1e9f, 1e9f), hi(-1e9f, -1e9f);
@@ -5373,6 +5401,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                                                    (i & 4) ? b.max.z : b.min.z));
                 lo = ImVec2(std::min(lo.x, p.x), std::min(lo.y, p.y));
                 hi = ImVec2(std::max(hi.x, p.x), std::max(hi.y, p.y));
+            }
+            if (view) {
+                int ww = 0, wh = 0;
+                SDL_GetWindowSize(app_.window_, &ww, &wh);
+                lo = ImVec2(0.0f, 0.0f), hi = ImVec2(float(ww), float(wh));
             }
             points->clear();
             for (const glm::vec2& q : uv) points->push_back(ImVec2(lo.x + (hi.x - lo.x) * q.x, lo.y + (hi.y - lo.y) * q.y));
@@ -5472,7 +5505,14 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                     return true;
                 }
                 d->x = (bar.Min.x + bar.Max.x) * 0.5f;
-                d->y0 = bar.Min.y + 12.0f; // on the grab, which starts at the top
+                // On the grab, wherever the body is scrolled to (a press beside it on the track only pages once).
+                ImGuiContext* main = ImGui::GetCurrentContext();
+                ImGui::SetCurrentContext(p->ctx);
+                const ImGuiWindow* win = ImGui::FindWindowByName("##panelbody");
+                const float shown = win->InnerRect.GetHeight(), far = std::max(win->ScrollMax.y, 1.0f);
+                const float grab = std::max(bar.GetHeight() * shown / (shown + far), ImGui::GetStyle().GrabMinSize);
+                d->y0 = bar.Min.y + (bar.GetHeight() - grab) * (win->Scroll.y / far) + std::min(12.0f, grab * 0.5f);
+                ImGui::SetCurrentContext(main);
                 d->y1 = bar.Max.y - 4.0f;
                 send(pen ? SDL_EVENT_PEN_MOTION : SDL_EVENT_MOUSE_MOTION, d->x, d->y0); // (the pointer arrives first, as a hand's does)
                 app_.drawPanelWindows(true);
@@ -6368,7 +6408,8 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             at += scriptDir_.size();
         }
         if (!parseScript(text, statements, error)) return false;
-        if (take_) { // a take: only commands that set up the scene (no files, no jobs that aren't the take's own)
+        // (SF_TAKE_TESTS, a test's take: files too; only the app's own loop paints on the picture, and they compare exports)
+        if (take_ && !std::getenv("SF_TAKE_TESTS")) { // a take: only commands that set up the scene (no files, no jobs that aren't the take's own)
             static const std::set<std::string> setup = {
                 "new_sphere", "new_plane", "new_head", "new_bench_sphere", "new_starter_mesh", "ui_look", "subdivide",
                 "subdiv_divide", "subdiv_level", "dyntopo", "set_color", "set_material", "set_shading", "viewport_shading",
@@ -7199,10 +7240,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         break;
     }
-    case StepVerb::InteractiveStrokes: { // interactive_strokes on|off: strokes run as in the window (queued dabs; the stroke thread on big meshes)
+    case StepVerb::InteractiveStrokes: { // interactive_strokes on|off|picture: strokes run as in the window (queued dabs; the stroke thread on big meshes; picture: New Engine's too)
         if (!need(1)) return false;
         const bool on = w[1] != "off";
-        run([this, on] { app_.interactiveStrokes_ = on; });
+        const bool picture = w[1] == "picture";
+        run([this, on, picture] { app_.interactiveStrokes_ = on, app_.testPicture_ = picture; });
         break;
     }
     case StepVerb::MarkView: { // mark_view [other]: remember the view as the GPU holds it now, for view_vs_mark (other: view_nearer_mark)
