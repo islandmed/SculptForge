@@ -395,6 +395,7 @@ TEST(screen_sculpt_a_stroke_lets_go_of_a_mesh_that_changes_under_the_pen) {
     const Ball ball;
     for (const bool other : {false, true}) {
         Mesh mesh = ball.mesh;
+        mesh.clearDirty(); // (as after a frame)
         BVH tree;
         tree.build(mesh);
         PicturePickFrom from;

@@ -218,7 +218,11 @@ void App::screenFirstGround() {
     picture_->pic.ground(doc_.mesh, picture_->press, &pictureTaken_);
     // (A new picture: nothing is being laid, so the mesh can be asked, until this stroke's own laying begins.)
     picture_->from = screenFirstPickFrom(picture_->pic);
-    if (pictureStrokes_.empty() && !(solver_ && solver_->busy())) picture_->pic.pickWith(std::make_shared<PicturePick>(picture_->from, doc_.mesh, doc_.bvh, picture_->press.weight));
+    // Not one with marks still waiting for the renderer: a change under the pen couldn't be told from them. That stroke is done again instead.
+    if (pictureStrokes_.empty() && !(solver_ && solver_->busy()) && !doc_.mesh.dirty() && doc_.mesh.changeStamp != 0)
+        picture_->pic.pickWith(std::make_shared<PicturePick>(picture_->from, doc_.mesh, doc_.bvh, picture_->press.weight));
+    else
+        picture_->pic.doubt();
     pictureTakenAll_ = false;
     SDL_Log("picture stroke: %zu points of the model go along, taken in %.1f ms (%zu read before the press; by %.1f ms all over, %.1f denser ones, %.1f of no triangle, %.1f end)", picture_->pic.groundPoints(), msSince(t0), before,
             double(picture_->pic.groundMs()[0]), double(picture_->pic.groundMs()[1]), double(picture_->pic.groundMs()[2]), double(picture_->pic.groundMs()[3]));
@@ -398,7 +402,7 @@ void App::screenFirstLay(PictureStroke& p) {
     // Begun while the strokes before it were not on the mesh: they are now, so what they changed for it is taken from there.
     static const bool keep = [] { const char* v = std::getenv("SF_PICTURE_AGAIN"); return v && *v == '0'; }(); // (to measure what it would be without)
     bool redone = false;
-    if (p.pic.strokesOn() > 1) {
+    if (p.pic.strokesOn() > 1 || p.pic.doubted()) {
         ++pictureSeconds_;
         const bool crosses = p.pic.crosses() || p.pic.doubted();
         if (crosses && !keep) {

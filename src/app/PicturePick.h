@@ -23,7 +23,7 @@ struct PicturePickFrom {
 
 class PicturePick : public ScreenSculpt::Picker {
 public:
-    // `mesh` and `tree` as they are before the stroke: borrowed. Nobody may change them while this lives; if somebody does, holds() says so before they are looked at.
+    // `mesh` and `tree` as they are before the stroke: borrowed. Nobody may change them while this lives; if somebody does, holds() says so before they are looked at (of a mesh that had no marks waiting: lend no other).
     PicturePick(const PicturePickFrom& from, const Mesh& mesh, const BVH& tree, const ScreenSculpt::Weight& weight = {}) : from_(from), mesh_(&mesh), was_(now()) { ray_.begin(mesh, tree, weight); }
     bool holds() const override { return now() == was_; }
     bool pick(const ScreenSculpt::Dab& d, bool shown, ScreenSculpt::Picked& out) override {
