@@ -15,7 +15,7 @@ def play(take, tags, prefs):
     if prefs:
         with open(os.path.join(user, "ui.json"), "w") as f:
             json.dump(prefs, f)
-    env = dict(os.environ, SF_NO_UPDATE_CHECK="1", SF_ISOLATE="1", SF_USER_DATA_DIR=user, SF_SCREEN_FIRST="1",
+    env = dict(os.environ, SF_NO_UPDATE_CHECK="1", SF_ISOLATE="1", SF_USER_DATA_DIR=user, SF_SCREEN_FIRST="1", SF_TAKE_TESTS="1",
                SF_SCREEN_FIRST_VERTICES="1000", SF_PICTURE_SOFTWARE="1")
     run = subprocess.run([app, "--benchmark-script", os.path.join(takes, take + ".sfui"), "--size", "1280x720", "--benchmark-out",
                           os.path.join(out, "take.csv"), "--benchmark-no-video", "--log-dir", out], cwd=out, env=env,
