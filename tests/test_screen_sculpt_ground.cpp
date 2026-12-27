@@ -10,6 +10,7 @@
 #include "core/Precision.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
+#include "core/ScreenSculptPoints.h"
 #include "core/Sculpt.h"
 #include "core/Stroke.h"
 #include "core/ThreadPool.h"
@@ -18,6 +19,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -1052,22 +1054,35 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
         two.beginOn(one); // (at once: nothing taken yet)
         CHECK(two.doubted());
         stroke(two, 203.0f);
-        ScreenSculpt::Points ready = one.pointsNow(mesh, press);
-        CHECK(ready && ready.strokes() == 0);
-        CHECK(!two.through(ready, 2)); // (not before the first)
-        CHECK(one.through(ready, 1) && ready.strokes() == 1);
-        ScreenSculpt early;
-        early.beginOn(one);
+        PicturePoints shared;
+        CHECK(shared.strokes() == -1);
+        CHECK(!shared.press(two, at, std::vector<const ScreenSculpt*>{&one}) && two.doubted()); // (nothing there: as it was)
+        CHECK(shared.laying(one, one, mesh, press) == PicturePoints::Did::Took && shared.strokes() == 1);
+        lay(one, mesh); // (two waits)
+        // A press far off with a tiny brush sends them on through the second and finds them too few: they stay, for the next; and the second's laying, which they are
+        // past already, neither moves them again nor loses them.
+        const std::vector<const ScreenSculpt*> waiting{&one, &two};
         ScreenSculpt::Dab tiny = at;
         tiny.x = 60.0f, tiny.radius = 1.0f;
-        CHECK(!early.goOnWith(ready, tiny) || early.grounded(tiny)); // (never too few)
-        if (!ready) ready = one.pointsNow(mesh, press), one.through(ready, 1);
+        {
+            ScreenSculpt none;
+            none.beginOn(two);
+            CHECK(!shared.press(none, tiny, waiting));
+            CHECK(none.doubted() && none.thinned());
+            CHECK(shared.strokes() == 2);
+        }
+        CHECK(shared.laying(two, two, mesh, press) == PicturePoints::Did::Nothing);
+        CHECK(shared.strokes() == 2);
+        lay(two, mesh);
         three.beginOn(two);
-        CHECK(!three.goOnWith(ready, at) && ready); // (the second is missing)
-        CHECK(two.through(ready, 2));
-        CHECK(three.goOnWith(ready, at) && !ready);
+        {
+            const PoolInline alone; // (the pool is laying)
+            const auto t0 = std::chrono::steady_clock::now();
+            CHECK(shared.press(three, at, waiting));
+            std::printf("  taken at the press in %.1f ms on one thread\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+        }
+        CHECK(shared.strokes() == -1);
         CHECK(!three.doubted() && !three.thinned());
-        lay(one, mesh), lay(two, mesh);
         tree = BVH();
         tree.build(mesh);
         // The third against one begun on the mesh with both laid, its points taken there; both told the same places.

@@ -85,6 +85,7 @@
 #include "core/Stroke.h"
 #include "core/RollStroke.h"
 #include "core/ScreenSculpt.h"
+#include "core/ScreenSculptPoints.h"
 #include "core/ScreenSculptCover.h"
 #include "core/StrokePath.h"
 #include "core/SurfaceCursor.h"
@@ -709,14 +710,7 @@ private:
         uint64_t number = 0;
         ScreenSculpt::Press press; // what ScreenSculpt::ground() got at its press, or would have on a new picture
         PicturePickFrom from;      // ... and what its dabs are picked with
-        // A small brush's press takes few points: the thread that lays the picture's first stroke takes the rest, once, and sends them through each it lays till a
-        // press takes them. One for all strokes on a picture.
-        struct Points {
-            std::mutex mutex; // of all below; held only to give or take
-            ScreenSculpt::Points ready;
-            bool made = false;
-        };
-        std::shared_ptr<Points> points;
+        std::shared_ptr<PicturePoints> points; // one for all strokes on a picture
     };
     std::shared_ptr<PictureStroke> picture_; // the one being painted
     std::deque<std::shared_ptr<PictureStroke>> pictureStrokes_;
