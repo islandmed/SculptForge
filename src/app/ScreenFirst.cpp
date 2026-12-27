@@ -132,6 +132,13 @@ void App::drawPictureStrokesChip() {
 }
 
 void App::screenFirstBegin() {
+    // (Either engine: a figure of a big model counts only with all of it drawn.)
+    if (doc_.mesh.vertexCount() >= heavyFrom())
+        SDL_Log("a stroke begins on a view of %zu triangles, %s", renderer_.lastDrawnTriangles(),
+                renderer_.coarsePreviewOnly()       ? "coarse: Preview"
+                : renderer_.coarseStillWanted()     ? "coarse until still"
+                : renderer_.coarseDrawnClusters()   ? "coarse"
+                                                    : "full detail");
     screenFirst_ = ScreenFirst::Off;
     picture_.reset();
     if (!screenFirstOn()) return;
