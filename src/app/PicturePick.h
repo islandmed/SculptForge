@@ -7,6 +7,7 @@
 #pragma once
 
 #include "app/DabPick.h"
+#include "core/Micro.h"
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptRay.h"
 
@@ -50,10 +51,11 @@ public:
 
 private:
     // Its places in memory and its marks, and the tree's: whoever changes a mesh moves one of them.
-    using Marks = std::tuple<const void*, size_t, const void*, size_t, uint64_t, size_t, size_t, bool, uint64_t>;
+    using Marks = std::tuple<const void*, size_t, const void*, size_t, uint64_t, size_t, size_t, bool, uint64_t, const void*, uint64_t>;
     Marks now() const {
         const Mesh& m = *mesh_;
-        return {m.positions.data(), m.positions.size(), m.triangles.data(), m.triangles.size(), m.changeStamp, size_t(m.dirtyBegin), size_t(m.dirtyEnd), m.topologyDirty, tree_->structureSerial()}; // (the ray keeps what it found by the tree's node numbers)
+        return {m.positions.data(), m.positions.size(), m.triangles.data(), m.triangles.size(), m.changeStamp, size_t(m.dirtyBegin), size_t(m.dirtyEnd), m.topologyDirty, tree_->structureSerial(), // (the ray keeps what it found by the tree's node numbers)
+                m.micro.get(), m.micro ? m.micro->revision : 0}; // (a Micro stroke moves heights, not the mesh's points)
     }
     PicturePickFrom from_;
     const Mesh* mesh_;
