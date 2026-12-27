@@ -31,6 +31,7 @@ struct Corner {
     glm::vec3 x{0.0f}, normal{0.0f, 0.0f, 1.0f}, from = ScreenSculpt::Point{}.from;
     float note = 0.0f;
     uint32_t done = 0; // dabs; 0: not met yet
+    uint32_t listed = 0; // ask() has it on its list for so many dabs
     bool met = false;
 };
 
@@ -192,7 +193,7 @@ struct MeshRay::State {
         bool met = false, turned = false; // turned: a corner of its triangles has moved
     };
     std::vector<std::unique_ptr<std::array<Ground, kPage>>> ground;
-    std::vector<uint32_t> stack;
+    std::vector<uint32_t> stack, open, corners; // (the last two: ask()'s)
     std::vector<Ball> balls; // one per full block
     std::shared_ptr<const LayAhead::Seen> seen; // the points after its first dabs
     const RayBoxes* boxes = nullptr;            // ... and the boxes round them, kept with it
@@ -402,15 +403,41 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
 
 void MeshRay::ask(std::span<const uint32_t> points) {
     State& s = *s_;
-    if (!s.weight && !s.atReach) return;
-    std::vector<uint32_t> open;
-    for (const uint32_t v : points) { // (the pages are made here: no thread makes one)
-        const State::Held& h = paged(s.held, v);
-        if (!h.met || (s.weight && !h.leans)) open.push_back(v);
+    const bool holds = s.weight || s.atReach;
+    std::vector<uint32_t>& open = s.open; // (the pages are made here: no thread makes one)
+    if (holds) {
+        open.clear();
+        for (const uint32_t v : points) {
+            const State::Held& h = paged(s.held, v);
+            if (!h.met || (s.weight && !h.leans)) open.push_back(v);
+        }
+        poolFor(open.size(), [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) s.weightOf(open[i]), s.leanOf(open[i]);
+        }, s.atReach ? 32 : 1024); // (a covered point's answer is a ray)
     }
+    const uint32_t all = uint32_t(s.dabs.size());
+    if (all == 0) return;
+    // The corners of their triangles, each once, then the points: each writes its own place alone, so how they are shared out changes no bit.
+    std::vector<uint32_t>& corners = s.corners;
+    open.clear(), corners.clear();
+    for (const uint32_t v : points)
+        if (paged(s.ground, v).done != all) open.push_back(v);
+    if (s.start->hasRings())
+        for (const uint32_t v : open)
+            for (const uint32_t t : s.start->vertexTriangles(v))
+                for (int k = 0; k < 3; ++k) {
+                    const uint32_t at = s.start->triangles[t][k];
+                    Corner& corner = paged(s.pages, at);
+                    if (corner.done == all || corner.listed == all) continue;
+                    corner.listed = all, corners.push_back(at);
+                    if (holds) paged(s.held, at);
+                }
+    poolFor(corners.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) s.corner(corners[i]);
+    }, s.atReach ? 64 : 512);
     poolFor(open.size(), [&](size_t b, size_t e) {
-        for (size_t i = b; i < e; ++i) s.weightOf(open[i]), s.leanOf(open[i]);
-    }, s.atReach ? 32 : 1024); // (a covered point's answer is a ray)
+        for (size_t i = b; i < e; ++i) at(open[i]);
+    }, 256);
 }
 
 const MeshRay::At& MeshRay::at(uint32_t v) {

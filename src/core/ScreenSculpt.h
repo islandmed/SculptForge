@@ -329,7 +329,7 @@ public:
             float weight = 1.0f;                         // below 0: not there. Asked once a point and stroke
         };
         virtual Stands point(uint32_t v) = 0;
-        virtual void ask(std::span<const uint32_t> points) = 0; // these are next: what holds them back, on all threads
+        virtual void ask(std::span<const uint32_t> points) = 0; // these are next, each once: made ready on all threads
         virtual bool weighs() const = 0; // some point's weight may be another than 1
     };
     bool picks() const { return picker_ != nullptr; }

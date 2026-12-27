@@ -9,6 +9,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -132,6 +133,17 @@ void fromTheStore(const Mesh& start, const char* name, BrushType type, float rad
         p.center = a.position, p.viewDir = way, p.radius = radius, p.strength = 1.0f, p.strokeDelta = glm::vec3(0.0f, 0.0f, 1.0f), p.invert = invert;
         d.kernel = PlaneKernel::forDab(type, p, a.normal, a.position);
         with.add(d), without.add(d), all.push_back(d);
+        if (k % 10 == 3) { // a plane's points made ready together, against one after the other
+            std::vector<uint32_t> near;
+            tree.queryVertices(start, d.kernel.center, 1.5f * radius, near);
+            std::sort(near.begin(), near.end());
+            near.erase(std::unique(near.begin(), near.end()), near.end());
+            with.ask(near);
+            for (const uint32_t v : near) {
+                const MeshRay::At &x = with.at(v), &y = without.at(v);
+                ++points, off += x.x != y.x || x.normal != y.normal || x.note != y.note;
+            }
+        }
         if (int(all.size()) % cut == 0) {
             t0 = std::chrono::steady_clock::now();
             ahead.add(all), seen = ahead.seen();

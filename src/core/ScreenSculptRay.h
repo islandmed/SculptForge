@@ -40,8 +40,8 @@ public:
         glm::vec3 lean{0.0f};   // how fast the weights grow there
     };
     const At& at(uint32_t v); // good until end()
-    // What holds these back, asked on all threads, those not asked yet (each number once in the list): at() then finds it. The weights are read from several
-    // threads at once, each for a point of its own. Nothing depends on how many threads there are.
+    // These are asked next (each number once in the list): what holds them back, where they are and their normals, on all threads; at() then finds it. The
+    // weights are read from several threads at once, each for a point of its own. Nothing depends on how many threads there are, nor on asking at all.
     void ask(std::span<const uint32_t> points);
     // A point that is now within `radius` of `centre` started no farther than radius + moved() from it.
     float moved(const glm::vec3& centre, float radius) const;

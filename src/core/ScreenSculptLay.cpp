@@ -602,7 +602,7 @@ bool ScreenSculpt::gather(const glm::vec3& center, float reach) {
         const glm::vec3 from = a.mesh->positions[v] - center;
         if (glm::dot(from, from) < wide * wide) next.push_back(v);
     }
-    if (weighs) picker_->ask(next);
+    picker_->ask(next);
     for (const uint32_t v : next) {
         const Picker::Stands p = picker_->point(v);
         const glm::vec3 o = p.x - center;
@@ -627,7 +627,7 @@ void ScreenSculpt::upright(const OnMesh& d, const glm::vec3& at, bool keep) {
     std::vector<uint32_t> points, numbers;
     for (const uint32_t i : g.near(at, reach, keep))
         if (within(g.pos[i]) || (g.twice && within(g.copy.point(g.pos[i])))) points.push_back(i), numbers.push_back(g.who[i]);
-    if (picker_->weighs()) picker_->ask(numbers);
+    picker_->ask(numbers);
     for (const uint32_t i : points) g.nrm[i] = picker_->point(g.who[i]).normal;
 }
 
