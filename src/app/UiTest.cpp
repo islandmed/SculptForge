@@ -6338,7 +6338,8 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             at += scriptDir_.size();
         }
         if (!parseScript(text, statements, error)) return false;
-        if (take_) { // a take: only commands that set up the scene (no files, no jobs that aren't the take's own)
+        // (SF_TAKE_TESTS, a test's take: files too; only the app's own loop paints on the picture, and they compare exports)
+        if (take_ && !std::getenv("SF_TAKE_TESTS")) { // a take: only commands that set up the scene (no files, no jobs that aren't the take's own)
             static const std::set<std::string> setup = {
                 "new_sphere", "new_plane", "new_head", "new_bench_sphere", "new_starter_mesh", "ui_look", "subdivide",
                 "subdiv_divide", "subdiv_level", "dyntopo", "set_color", "set_material", "set_shading", "viewport_shading",
