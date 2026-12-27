@@ -726,14 +726,12 @@ private:
     bool screenFirstFlush();                  // all of them, now. False: there were none
     void screenFirstShot(const char* prefix, int which); // SF_PICTURE_SHOTS=prefix
     int screenFirstShots_ = 0;
-    float screenFirstSpacing(float x, float y, float usual);
-    Uint64 pictureSampleNs_ = 0; // the pointer's last sample on the picture, and its speed (window points a millisecond)
-    float pictureSpeed_ = 0.0f;
+    ScreenSculpt::Dab screenFirstBrush(const ScreenSculpt& pic, float x, float y);
+    void screenFirstGround();
     void screenFirstRestOver();
     void setPictureStrokes(bool on);
     void drawPictureStrokesChip();
     std::string pictureWhy_; // why the last stroke on a heavy model went today's way; empty: it did not
-    float pictureWay_ = 0.0f;
     std::shared_ptr<PictureStroke> pictureRest_; // the last one, on the mesh, its picture still standing (screenFirstDone)
     bool pictureRestNew_ = false; // since this frame
     bool afterLiftBusy() const;   // work for the laid stroke that is still spread over the next frames: the scene is drawn after it
