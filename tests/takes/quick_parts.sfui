@@ -19,7 +19,7 @@ wait_idle 30
 wait 1
 run export_ply path=parts-before.ply
 wait_idle 30
-drag_frames 0.30 0.45 0.45 0.45 8 parts
+drag_frames 0.37 0.50 0.42 0.50 8 parts
 wait_value picture_strokes_waiting == 0 60
 wait_value stroke_draining == 0 60
 wait_idle 30
