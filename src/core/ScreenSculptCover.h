@@ -9,6 +9,7 @@
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptWeights.h"
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -39,6 +40,7 @@ public:
     // asking, on an object that lay alone asks: never one a press or the next stroke shares.
     void layBegins() const;
     const std::shared_ptr<const std::vector<float>>& depth() const { return depth_; }
+    size_t found() const { return counted(Found); } // covered, of all asked so far
     std::string counts() const; // shells, and of the points asked so far: facing away, not behind the picture, own rays cast, covered; pixels asked
 
 private:
@@ -53,7 +55,15 @@ private:
     ScreenSculpt::View v_;
     std::shared_ptr<const std::vector<float>> depth_;
     std::shared_ptr<const Shells> shells_;
-    mutable std::atomic<size_t> asked_{0}, away_{0}, open_{0}, rays_{0}, found_{0}, pixels_{0};
+    // Each thread counts in a place of its own: at millions of points ten threads adding to one number took longer than two.
+    enum Count { Asked, Away, Open, Rays, Found, Pixels, Counts };
+    struct Tally {
+        std::atomic<size_t> of[Counts]{};
+        char apart[256 - Counts * sizeof(std::atomic<size_t>)]; // (no two threads' on one cache line, 128 bytes at most)
+    };
+    void count(Count c) const;
+    size_t counted(Count c) const;
+    mutable std::array<Tally, 64> tallies_;
     mutable std::shared_ptr<std::atomic<uint64_t>> store_; // one a pixel, 0: not asked yet; null: not the lay yet, or no store
     bool pixelsWanted_ = true;
     glm::mat4 back_{1.0f};
