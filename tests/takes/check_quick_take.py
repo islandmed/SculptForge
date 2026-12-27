@@ -134,7 +134,8 @@ cross = [(0, 0.44, 0.44, 0.56, 0.50), (25, 0.44, 0.50, 0.56, 0.44)]
 turned("turned", cross, still=True)
 turned("turned-at-once", cross, still=False)
 turned("turned-three", cross + [(25, 0.46, 0.42, 0.52, 0.52)], still=True)
-turned("turned-parts", [(0, 0.44, 0.66, 0.56, 0.70), (25, 0.44, 0.70, 0.56, 0.66)], still=True, parts=True)
+# (with the second Part the view is drawn from twice as far: the ball's middle is at .381, .542 of the window then, its radius 120 px, the Cover's lower edge at .54)
+turned("turned-parts", [(0, 0.35, 0.60, 0.41, 0.66), (25, 0.35, 0.66, 0.41, 0.60)], still=True, parts=True)
 for f in fails:
     print("FAIL", f)
 sys.exit(1 if fails else 0)
