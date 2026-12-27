@@ -208,3 +208,24 @@ TEST(mesh_ray_boxes_hold_every_corner_of_clay_on_one_place) {
             CHECK(out == 0);
         }
 }
+
+// A rule reads Point::from as the place where the stroke found the point: so it is, asked for a picture's point without moving it and moved dab after dab.
+TEST(screen_sculpt_a_rules_from_is_the_strokes_start) {
+    struct Away : ScreenSculpt::Rule { // half a step along x, and as far again as the point has come
+        glm::vec3 offset(const ScreenSculpt::OnMesh&, const ScreenSculpt::Point& p) const override { return glm::vec3(0.01f, 0.0f, 0.0f) + (p.x - p.from); }
+    } rule;
+    DabParams p;
+    p.center = glm::vec3(0.0f), p.viewDir = glm::vec3(0.0f, 0.0f, -1.0f), p.radius = 1.0f, p.strength = 1.0f;
+    p.strokeDelta = glm::vec3(1.0f, 0.0f, 0.0f);
+    ScreenSculpt::OnMesh d;
+    d.kernel = PlaneKernel::forDab(BrushType::Standard, p, {0.0f, 0.0f, 1.0f}, glm::vec3(0.0f));
+    d.rule = &rule;
+    ScreenSculpt::Point q;
+    glm::vec3 by(0.0f);
+    CHECK(d.offset(q, by));
+    CHECK(by == glm::vec3(0.01f, 0.0f, 0.0f));
+    CHECK(d.take(q, false));
+    CHECK(d.take(q, false));
+    CHECK(std::abs(q.x.x - 0.03f) < 1e-6f); // (0.01, then 0.01 and the 0.01 it had come)
+    CHECK(q.from == glm::vec3(0.0f));
+}

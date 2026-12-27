@@ -116,7 +116,13 @@ bool ScreenSculpt::OnMesh::offset(const Point& p, glm::vec3& by) const {
     const float far = glm::dot(o, o), most = reach();
     if (!(far < most * most)) return false;
     if (rule) {
-        by = rule->offset(*this, p);
+        if (std::isnan(p.from.x)) { // (asked without being moved: no dab has been here, so it stands where the stroke found it)
+            Point q = p;
+            q.from = q.x;
+            by = rule->offset(*this, q);
+            p.note = q.note;
+        } else
+            by = rule->offset(*this, p);
         if (!rule->weighs) by *= p.weight;
         return true;
     }
@@ -139,7 +145,12 @@ bool ScreenSculpt::OnMesh::offset(const Point& p, const Image* image, glm::vec3&
 }
 
 void ScreenSculpt::OnMesh::remember(Point& p, const Image* image) const {
-    if (kernel.type != BrushType::Clay || rule || !std::isnan(p.from.x)) return;
+    if (!std::isnan(p.from.x)) return;
+    if (rule) { // (a rule's Point::from is the place as the stroke began: the first a dab asks it at, before any has moved it)
+        p.from = p.x;
+        return;
+    }
+    if (kernel.type != BrushType::Clay) return;
     const auto deep = [](const PlaneKernel& k, const glm::vec3& x) { return k.reaches(x) && k.byStart(x) > 0.0f; };
     if (deep(kernel, p.x)) {
         p.from = p.x;

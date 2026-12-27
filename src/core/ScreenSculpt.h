@@ -188,6 +188,7 @@ public:
         glm::vec3 x{0.0f};                   // where it is now
         // Clay's memory, as today's brush has it: the place where a dab of this stroke first found the point far below its plane (PlaneKernel::byStart),
         // kept from then on; until then none (not a number: byStart() of it is 0). OnMesh::remember() sets it, and nothing else.
+        // For a brush with a Rule it is the place as the stroke began, set by the same function at the first dab that asks.
         glm::vec3 from{std::numeric_limits<float>::quiet_NaN()};
         glm::vec3 normal{0.0f, 0.0f, 1.0f};  // the surface's there. For a Rule with `normals` it goes along with the dabs (a pixel's: before the stroke); else before the stroke
         float weight = 1.0f;                 // of every dab's move (Scratch::weights)

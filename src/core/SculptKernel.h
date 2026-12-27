@@ -90,7 +90,7 @@ struct PlaneKernel {
     // where a wall leans away from the area normal, each dab's pull would bring it nearer and the next one pull it further, a runaway that leaves ribs. How much by that place: 0 up to kStartDeep radii below, 1 from 0.25 more.
     static constexpr float kStartDeep = 0.6f;
     float byStart(const glm::vec3& start) const {
-        if (type != BrushType::Clay) return 0.0f;
+        if (type != BrushType::Clay || std::isnan(start.x)) return 0.0f; // (none kept: Point::from)
         float k;
         const float t = std::clamp((std::abs(glm::dot(start - clayPlane(k), areaNormal)) / r - kStartDeep) * 4.0f, 0.0f, 1.0f);
         return t * t * (3.0f - 2.0f * t);
