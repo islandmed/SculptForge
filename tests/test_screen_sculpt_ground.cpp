@@ -840,8 +840,11 @@ TEST(screen_sculpt_a_micro_level_that_does_not_fit_counts_for_nothing) {
     CHECK(microDivide(mesh, 2, err));
     microNoise(mesh, 0.01f, 9.0f, 1);
     std::erase_if(mesh.triangles, [&](const glm::uvec3& t) { return glm::dot(mesh.positions[t.x], h.side) > 0.8f; }); // (away from the stroke)
-    mesh.rebuildTopology();
+    const auto level = mesh.micro;
+    mesh.rebuildTopology(); // (lets go of a level that doesn't fit)
     mesh.recomputeAllNormals();
+    CHECK(!mesh.micro);
+    mesh.micro = level; // as while the base is being changed
     CHECK(mesh.micro && !microMatches(mesh));
     Mesh plain = mesh;
     plain.micro.reset();
