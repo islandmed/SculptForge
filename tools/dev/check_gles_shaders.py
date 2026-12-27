@@ -184,6 +184,32 @@ def unwritten(stages):
     return out
 
 
+UNITS = 16  # texture units one stage may read: all OpenGL 3.3 and ES 3.2 promise, and all a Mac gives (Mesa and NVIDIA: 32)
+SAMPLER = re.compile(r"\buniform\s+(?:(?:highp|mediump|lowp)\s+)?[iu]?sampler\w+\s+([^;]+);")
+
+
+def units(text):
+    """The samplers a preprocessed stage declares and reads (an array counts each of its elements)."""
+    text = re.sub(r"/\*.*?\*/|//[^\n]*", " ", text, flags=re.S)
+    found = {}
+    for m in SAMPLER.finditer(text):
+        for name in m.group(1).split(","):
+            size = re.search(r"\[\s*(\d+)\s*\]", name)
+            name = re.sub(r"\[.*?\]", "", name).strip()
+            if len(re.findall(rf"\b{name}\b", text)) > 1:  # (more than its declaration)
+                found[name] = int(size.group(1)) if size else 1
+    return found
+
+
+def too_many(stages):
+    out = []
+    for stage, text in stages:
+        found = units(text)
+        if (n := sum(found.values())) > UNITS:
+            out.append(f"{stage} shader reads {n} textures, a Mac gives {UNITS}: {', '.join(sorted(found))}")
+    return out
+
+
 def self_test():
     vert = "#version 330 core\nout vec4 vNormal; out vec3 vPos, vView;\nvoid main() { if (true) { } gl_Position = vec4(0.0); }\n"
     frag = "#version 330 core\nin vec4 vNormal;\nflat in vec3 vPos;\nin vec4 vPaint; // micro: never written\nout vec4 o;\nvoid main() { o = vNormal + vPaint; }\n"
@@ -195,8 +221,16 @@ def self_test():
     ok &= unwritten([("vert", vert.replace("out vec3", "flat out vec3")), ("frag", frag.replace("in vec4 vPaint;", ""))]) == []
     ok &= unwritten([("vert", vert), ("geom", geom), ("frag", "in vec4 gNormal;\nin vec4 vNormal;\n")]) == [
         "frag shader input vNormal is not written by the geom shader"]
+    many = "".join(f"uniform sampler2D u{i};\n" for i in range(16)) + "uniform highp usamplerBuffer uIdle; // uIdle\nvoid main() { %s }\n"
+    read = " ".join(f"f(u{i});" for i in range(16))
+    ok &= too_many([("frag", many % read)]) == [] and units(many % read).get("uIdle") is None
+    ok &= len(too_many([("frag", many % (read + " g(uIdle);"))])) == 1
+    ok &= units("uniform sampler2D uA[3];\nvoid main() { f(uA[0]); }") == {"uA": 3}
     print("self-test " + ("passed" if ok else "FAILED"))
     return 0 if ok else 1
+
+
+MOST = []  # (textures read, program, stage) of each program's fullest stage
 
 
 def check(glsl, work, n, name, stages):
@@ -219,6 +253,8 @@ def check(glsl, work, n, name, stages):
     if r.returncode:
         errors.append(f"{name}: stages do not link:\n" + "\n".join(l for l in (r.stdout + r.stderr).splitlines() if "ERROR" in l))
     errors += [f"{name}: {e} (Apple's linker refuses the program)" for e in unwritten(preprocessed)]
+    errors += [f"{name}: {e}" for e in too_many(preprocessed)]
+    MOST.append(max((sum(units(t).values()), name, stage) for stage, t in preprocessed))
     return errors
 
 

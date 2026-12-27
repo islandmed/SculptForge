@@ -904,6 +904,7 @@ private:
     // The four experimental Performance settings and their safety (PerfSafety.h, PerfSettings.cpp).
     PerfMachine perfMachine() const;                              // this computer and scene, as the check reads them
     bool setPerfPref(bool PerfFlags::* which, bool on, bool announce = true); // the one way a checkbox, an action or a note turns one on or off
+    std::string perfPrefRefusal(bool PerfFlags::* which) const; // why it can't be turned on now (empty: it can, or is on)
     void tickPerfGuard();                                         // once a second: a setting the scene has outgrown is off for now
     void rollBackPerfTrial();                                     // at start: the last session didn't close, its trial settings go off
     void clearPerfTrial();                                        // at a normal quit: the trial settings are proven
