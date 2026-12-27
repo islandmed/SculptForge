@@ -1912,6 +1912,21 @@ static float unpackedShare(const Mesh& mesh, uint32_t v, float typical) {
     return std::clamp((shortest / typical - 0.65f) / 0.25f, 0.0f, 1.0f);
 }
 
+bool inflatePacked(const Mesh& mesh, std::span<const uint32_t> verts, size_t each) {
+    const float typical = typicalEdge(mesh, verts);
+    // (an even sample of at most 4096 vertices: a packed cluster of 0.2% of a big dab still shows in it)
+    const size_t stride = std::max<size_t>(1, verts.size() / 4096), sampled = (verts.size() + stride - 1) / stride;
+    std::atomic<size_t> bad{0};
+    poolFor(sampled, [&](size_t b, size_t e) {
+        size_t n = 0;
+        for (size_t i = b; i < e; ++i)
+            if (unpackedShare(mesh, verts[i * stride], typical) < 0.1f) ++n;
+        bad.fetch_add(n, std::memory_order_relaxed);
+    }, 512);
+    // (from one of every `each`, one odd vertex must not stand for `each` of them)
+    return bad.load() * stride * each >= std::max<size_t>(32, verts.size() * each / 500) && (each <= 1 || bad.load() >= 4);
+}
+
 // Smooth moves a vertex part of the way to its neighbours' mean, which smooths a shape in proportion to the square of the edge
 // length: on a mesh 10 times finer the same dab did a hundredth of the work (member report: "at 100 on very dense meshes it barely
 // moves"). On a mesh finer than kSmoothRefEdges edges across the model's diagonal (a sphere of about 100k triangles: the density
@@ -2307,21 +2322,8 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         startWeights = clayStart_.count > 0;
     }
 
-    // Inflate swells along each vertex's own normal, unless the dab reaches a groove or a packed grid (see inflateAlongNormals).
-    bool inflateAlongNormals = true;
-    if (type == BrushType::Inflate) {
-        const float typical = typicalEdge(mesh, verts_);
-        // (an even sample of at most 4096 vertices: a packed cluster of 0.2% of a big dab still shows in it)
-        const size_t stride = std::max<size_t>(1, verts_.size() / 4096), sampled = (verts_.size() + stride - 1) / stride;
-        std::atomic<size_t> bad{0};
-        poolFor(sampled, [&](size_t b, size_t e) {
-            size_t n = 0;
-            for (size_t i = b; i < e; ++i)
-                if (unpackedShare(mesh, verts_[i * stride], typical) < 0.1f) ++n;
-            bad.fetch_add(n, std::memory_order_relaxed);
-        }, 512);
-        inflateAlongNormals = bad.load() * stride < std::max<size_t>(32, verts_.size() / 500);
-    }
+    // Inflate swells along each vertex's own normal, unless the dab reaches a groove or a packed grid (see inflatePacked).
+    const bool inflateAlongNormals = type != BrushType::Inflate || !inflatePacked(mesh, verts_);
     std::vector<glm::vec3> trimNormals;
     if (trimSheet) {
         trimNormals.resize(verts_.size());

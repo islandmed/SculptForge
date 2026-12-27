@@ -173,6 +173,7 @@ add_library(sculptforge_core STATIC
   src/core/ScreenSculptMirror.cpp
   src/core/ScreenSculptWeights.cpp
   src/core/ScreenSculptCover.cpp
+  src/core/ScreenInflate.cpp
   src/core/Dyntopo.cpp
   src/core/DyntopoCommands.cpp
   src/core/Undo.cpp

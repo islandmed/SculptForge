@@ -32,9 +32,12 @@ using OnMesh = ScreenSculpt::OnMesh;
 
 } // namespace
 
+const ScreenSculpt::Rule* inflateRule(); // (ScreenInflate.cpp)
+
 const ScreenSculpt::Rule* ScreenSculpt::ruleOf(BrushType brush) {
     switch (brush) {
     // (a brush with a formula of its own: case BrushType::X: return its Rule)
+    case BrushType::Inflate: return inflateRule();
     default: return nullptr;
     }
 }

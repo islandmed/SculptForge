@@ -107,6 +107,10 @@ void picture(const Setup& s, const Case& c, ScreenSculpt& pic, Mesh& m, BVH& tre
         d.x = at.x, d.y = at.y, d.radius = kRadius * s.px / 3.0f, d.strength = c.strength, d.share = close, d.brush = BrushType::Inflate;
         pic.dab(d);
     }
+    std::vector<float> weights; // (the app's job: the mask as the laying's weights)
+    if (c.masked)
+        for (size_t i = 0; i < m.vertexCount(); ++i) weights.push_back(1.0f - m.mask[i]);
+    scratch.weights = weights;
     std::vector<uint32_t> points;
     std::vector<glm::vec3> moves;
     pic.lay(m, scratch, points, moves);
