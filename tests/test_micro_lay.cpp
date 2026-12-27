@@ -178,36 +178,43 @@ struct Apart {
     bool within() const { return same && p99 <= 10.0 && p99Edges <= 0.0025 && farthest <= 10.0 && farthestEdges <= 0.0025; }
 };
 
-// Control (d), for a miss 'outside' the others don't explain: the same stroke on the same heights with a step 8 times finer, by today's dabs and laid. If what
-// sets them apart is the rounding, dab by dab, and nothing the dabs carry on (Flatten's plane), it goes with the step: anywhere at most a quarter of what it was,
-// 4 normal steps at the most. Then each point that today's dabs leave and the laying moves counts against today's finer stroke: 10 normal steps and 0.0025
-// base edges. No limit by the number of dabs: that would hide a fault in a long stroke.
-bool roundingInFineSteps(const Mesh& was, const BVH& bvh, const Stroke& s, const Way& w, const Mesh& today, const Mesh& laid) {
-    constexpr int kFiner = 8;
-    if (was.micro->focus || int(was.micro->rangeMax) * kFiner > 32767) return std::printf("      (d) not possible here\n"), false;
+// Control (d), for a miss 'outside' the others don't explain: the same stroke on the same heights with a step 8 times finer, by today's dabs and laid; 4 times where 8
+// doesn't fit the 16 bits. If what sets them apart is the rounding, dab by dab, and nothing the dabs carry on (Flatten's plane), it goes with the step: anywhere at
+// most twice its share of what it was (a quarter at 8, half at 4), 4 normal steps at the most. Then each point that today's dabs leave and the laying moves counts
+// against today's finer stroke: 10 normal steps and 0.0025 base edges. No limit by the number of dabs: that would hide a fault in a long stroke. At 2 it says nothing.
+bool roundingInFineSteps(const Mesh& was, const BVH& bvh, const Stroke& s, const Way& w, const Mesh& today, const Mesh& laid, int finer = 0) { // finer: 0, the finest that fits
+    if (was.micro->focus) return std::printf("      (d) not possible here: a streamed level\n"), false;
+    int top = 0;
+    for (const int16_t h : was.micro->disp) top = std::max(top, std::abs(int(h)));
+    if (!finer) finer = top * 8 <= 32767 ? 8 : 4;
+    if (top * finer > 32767) return std::printf("      (d) not possible here: heights to %d steps, not even 4 times finer fits: NO JUDGEMENT\n", top), false;
     Mesh start = was;
     MicroMesh& mm = mutableMicro(start);
-    mm.step /= float(kFiner), mm.rangeMax = uint16_t(mm.rangeMax * kFiner);
-    for (int16_t& h : mm.disp) h = int16_t(h * kFiner);
-    for (uint16_t& r : mm.triRange) r = uint16_t(r * kFiner);
+    mm.step /= float(finer), mm.rangeMax = uint16_t(std::min(32767, mm.rangeMax * finer));
+    size_t cut = 0; // heights the 16 bits cut off, as the level is made and after either stroke
+    for (int16_t& h : mm.disp) cut += std::abs(int(h) * finer) > 32767, h = int16_t(std::clamp(int(h) * finer, -32767, 32767));
+    for (uint16_t& r : mm.triRange) r = uint16_t(std::min(32767, r * finer));
     Mesh a = start, b = start;
     MicroStroke stroke;
     byDabs(a, bvh, s, w), atOnce(b, bvh, s, w, stroke);
     const float step = was.micro->step;
     if (a.micro->step != mm.step || b.micro->step != mm.step || today.micro->step != step || laid.micro->step != step) return std::printf("      (d) the range widened: not comparable\n"), false;
+    for (const Mesh* m : {&a, &b})
+        for (const int16_t h : m->micro->disp) cut += std::abs(int(h)) >= 32767;
     float now = 0.0f, fine = 0.0f, far = 0.0f;
     size_t outside = 0;
     for (size_t i = 0; i < was.micro->disp.size(); ++i) {
         const int h0 = was.micro->disp[i], ha = today.micro->disp[i], hb = laid.micro->disp[i];
-        now = std::max(now, float(std::abs(ha - hb))), fine = std::max(fine, float(std::abs(int(a.micro->disp[i]) - int(b.micro->disp[i]))) / float(kFiner));
-        if (ha == h0 && std::abs(hb - h0) > 1) ++outside, far = std::max(far, std::abs(float(hb) - float(a.micro->disp[i]) / float(kFiner)));
+        now = std::max(now, float(std::abs(ha - hb))), fine = std::max(fine, float(std::abs(int(a.micro->disp[i]) - int(b.micro->disp[i]))) / float(finer));
+        if (ha == h0 && std::abs(hb - h0) > 1) ++outside, far = std::max(far, std::abs(float(hb) - float(a.micro->disp[i]) / float(finer)));
     }
-    const float most = std::min(std::round(now / 4.0f), 4.0f), farEdges = far * step / was.micro->baseEdge;
+    const float most = std::min(finer == 8 ? std::round(now / 4.0f) : now / 2.0f, 4.0f), farEdges = far * step / was.micro->baseEdge;
     const bool rounding = fine <= most, near = far <= 10.0f && farEdges <= 0.0025f;
-    std::printf("      (d) with a step 8 times finer: today's and the laying %.2f normal steps apart at most (now %.0f, may be %.0f): %s; the %zu points outside at most %.2f steps = %.5f edges from today's finer: %s\n", double(fine), double(now), double(most),
-                rounding ? "ROUNDING" : "NOT ROUNDING ALONE", outside, double(far), double(farEdges), near ? "within" : "TOO FAR");
-    if (rounding && near) std::printf("      accounted for: rounding, dab by dab, shown in finer steps\n");
-    return rounding && near;
+    std::printf("      (d) with a step %d times finer, %zu heights cut off: today's and the laying %.2f normal steps apart at most (now %.0f, may be %.1f): %s; the %zu points outside at most %.2f steps = %.5f edges from today's finer: %s\n", finer, cut,
+                double(fine), double(now), double(most), rounding ? "ROUNDING" : "NOT ROUNDING ALONE", outside, double(far), double(farEdges), near ? "within" : "TOO FAR");
+    const bool yes = rounding && near && cut == 0;
+    if (yes) std::printf("      accounted for: rounding, dab by dab, shown in finer steps\n");
+    return yes;
 }
 
 // Two strokes on `was`, point by point: how far apart, and what the first leaves as it was and the second moves.
@@ -411,10 +418,38 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
             std::printf("      accounted for: %s\n", rounding ? "rounding, dab by dab" : coarser ? "today's coarser points" : "outside only, by rounding");
             miss.clear();
         }
+        rays = centers = every = once = Mesh{}; // (a real model's are gigabytes)
         if (miss == " OUTSIDE" && roundingInFineSteps(was, bvh, s, w, a, b)) miss.clear();
     }
     std::fflush(stdout);
     return miss.empty() ? 0 : 1;
+}
+
+// Masks in waves over the ball: the base's and the level's own, soft; and steeper, so that parts under a stroke are held wholly.
+struct Masked {
+    Mesh soft, own, hardBase, hardOwn;
+};
+Masked masked(const Mesh& was) {
+    Mesh soft = was, own = was;
+    soft.mask.resize(soft.vertexCount());
+    for (uint32_t v = 0; v < soft.vertexCount(); ++v) soft.mask[v] = 0.5f + 0.5f * std::sin(9.0f * soft.positions[v].x);
+    MicroMesh& mm = mutableMicro(own);
+    mm.mask.assign(mm.disp.size(), 0);
+    for (uint32_t t = 0; t < own.triangleCount(); ++t) {
+        MicroTriangle T;
+        T.set(own, t, mm.n);
+        for (uint32_t j = 0; j <= mm.n; ++j)
+            for (uint32_t i = 0; i + j <= mm.n; ++i) {
+                glm::vec3 p, n;
+                T.eval(i, j, p, n);
+                mm.mask[size_t(t) * mm.samples + MicroMesh::index(i, j, mm.n)] = uint8_t(std::lround(127.5f + 127.5f * std::sin(9.0f * p.x)));
+            }
+    }
+    // The same masks steeper, so parts under the stroke are held wholly.
+    Mesh hardBase = soft, hardOwn = own;
+    for (float& v : hardBase.mask) v = std::clamp(0.5f + 1.6f * (v - 0.5f), 0.0f, 1.0f);
+    for (uint8_t& v : mutableMicro(hardOwn).mask) v = uint8_t(std::clamp(std::lround(127.5f + 1.6f * (float(v) - 127.5f)), 0L, 255L));
+    return {std::move(soft), std::move(own), std::move(hardBase), std::move(hardOwn)};
 }
 
 } // namespace
@@ -565,30 +600,37 @@ TEST(micro_lay_at_other_strengths_carved_and_under_soft_masks) {
             byDabs(a, bvh, s, wayOf(s, was.micro->baseEdge)), byDabs(b, bvh, even, wayOf(s, was.micro->baseEdge));
             CHECK(!sameHeights(a, b));
         }
-    Mesh soft = was, own = was;
-    soft.mask.resize(soft.vertexCount());
-    for (uint32_t v = 0; v < soft.vertexCount(); ++v) soft.mask[v] = 0.5f + 0.5f * std::sin(9.0f * soft.positions[v].x);
-    MicroMesh& mm = mutableMicro(own);
-    mm.mask.assign(mm.disp.size(), 0);
-    for (uint32_t t = 0; t < own.triangleCount(); ++t) {
-        MicroTriangle T;
-        T.set(own, t, mm.n);
-        for (uint32_t j = 0; j <= mm.n; ++j)
-            for (uint32_t i = 0; i + j <= mm.n; ++i) {
-                glm::vec3 p, n;
-                T.eval(i, j, p, n);
-                mm.mask[size_t(t) * mm.samples + MicroMesh::index(i, j, mm.n)] = uint8_t(std::lround(127.5f + 127.5f * std::sin(9.0f * p.x)));
-            }
-    }
+    const auto [soft, own, hardBase, hardOwn] = masked(was);
     for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Flatten})
         for (const int times : {1, 5}) run(soft, type, 4.0f, 0.5f, times, false, "softbase"), run(own, type, 4.0f, 0.5f, times, false, "softown");
-    // The same masks steeper, so parts under the stroke are held wholly.
-    Mesh hardBase = soft, hardOwn = own;
-    for (float& v : hardBase.mask) v = std::clamp(0.5f + 1.6f * (v - 0.5f), 0.0f, 1.0f);
-    for (uint8_t& v : mutableMicro(hardOwn).mask) v = uint8_t(std::clamp(std::lround(127.5f + 1.6f * (float(v) - 127.5f)), 0L, 255L));
     for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Flatten}) run(hardBase, type, 4.0f, 0.5f, 5, false, "heldbase"), run(hardOwn, type, 4.0f, 0.5f, 5, false, "heldown");
     std::printf("  %d of %d missed\n", missed, all);
     CHECK(missed == 0);
+}
+
+// Control (d) with a step 4 times finer judges as with 8, on the two strokes 8 has called rounding: the same answer, and with the laying's plane set off on purpose by
+// a few steps it is rounding no longer.
+TEST(micro_lay_rounding_is_told_from_a_fault_in_steps_four_times_finer) {
+    const Mesh was = roughSphere(6, 3, 0.5f);
+    BVH bvh;
+    bvh.build(was);
+    const Masked m = masked(was);
+    Stroke s;
+    s.type = BrushType::Flatten, s.edges = 4.0f, s.strength = 0.5f, s.times = 5;
+    for (const Mesh* level : {&m.hardBase, &m.hardOwn})
+        for (const int off : {0, 3, -3, 5, -5}) {
+            const Way w = wayOf(s, level->micro->baseEdge);
+            Mesh a = *level, b = *level;
+            byDabs(a, bvh, s, w);
+            MicroStroke::tryPlaneOff = float(off) * level->micro->step;
+            MicroStroke stroke;
+            atOnce(b, bvh, s, w, stroke);
+            std::printf("  %s, the laying's plane off by %d steps:\n", level == &m.hardBase ? "the base's mask" : "the level's own", off);
+            const bool eight = roundingInFineSteps(*level, bvh, s, w, a, b, 8), four = roundingInFineSteps(*level, bvh, s, w, a, b, 4);
+            MicroStroke::tryPlaneOff = 0.0f;
+            CHECK(eight == (off == 0));
+            CHECK(four == (off == 0));
+        }
 }
 
 // A 'no' from lay(): the dabs one by one from the same stroke, so today's heights to the bit, with one undo for all of it. At the first dab, in the middle, at

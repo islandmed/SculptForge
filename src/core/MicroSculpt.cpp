@@ -962,6 +962,7 @@ struct LayKernel {
         normal = areaNormal, middle = plane = areaCenter;
         if (type == BrushType::Clay) plane = PlaneKernel::clayPlaneAt(areaCenter, areaNormal, center, sign, r * 0.05f * s, gain), gain *= clayPull(s);
         if (type == BrushType::Trim) plane = areaCenter - areaNormal * (sign * r * 0.02f * s);
+        plane += areaNormal * MicroStroke::tryPlaneOff;
     }
     // `free`: what a mask lets it move, 0..1.
     float add(const glm::vec3& p, const glm::vec3& nn, float free) const {

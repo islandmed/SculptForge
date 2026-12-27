@@ -415,6 +415,7 @@ public:
         float worst = 0.0f; // in base edges; a ray only one of the two meets counts 1e9
     };
     LayProof* layProof = nullptr;
+    static inline float tryPlaneOff = 0.0f; // (tests only) lay()'s planes set off along their normals by this much: a fault made on purpose
     int layLooks = 0; // how often it had to look for the triangles
     float layEnough = 2000.0f; // grid points under the smallest dab that steady its plane, at least (where the level has them)
     std::vector<LayDab> layPlaced; // its dabs where they touched, each after the ones before it (as many as it got; radius 0: none)
