@@ -48,7 +48,7 @@ void ScreenSculpt::clear() {
     dabs_ = 0;
     laid_.clear();
     run_.down = run_.waits = false, run_.way = 0.0, run_.box = {};
-    ground_.reset();
+    ground_.reset(), planned_ = false;
     changed_ = {};
     before_.clear(), shown_.clear(), kept_.clear(), notes_.clear();
 }
@@ -83,7 +83,8 @@ bool ScreenSculpt::begin(const View& v, std::span<const float> depth) {
 void ScreenSculpt::beginOn(const ScreenSculpt& b) {
     clear();
     v_ = b.v_, back_ = b.back_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_;
-    if (b.ground_) ground_ = std::make_unique<Ground>(*b.ground_), ground_->first = ground_->pos, ground_->notes.clear();
+    ground_ = b.ground_, planned_ = b.planned_;
+    if (ground_) ground_->first.clear(), ground_->notes.clear();
     const std::span<const float> moved = b.moved();
     const size_t n = b.z_.size();
     z0_.resize(n), z_.resize(n), before_.resize(n), shown_.resize(n), moved_.resize(n);
@@ -210,15 +211,17 @@ bool ScreenSculpt::settle(float& ax, float& ay, float r) const {
 bool ScreenSculpt::grounded(const Dab& d) const {
     constexpr size_t kLeast = 1500; // (fewer, and the plane is up to 2 px off)
     if (!ground_) return false;
-    if (ground_->each == 1) return true;
+    const Ground& g = *ground_;
+    if (g.thin == 1) return true;
     float x = d.x, y = d.y;
     const float r = std::max(d.radius, 1.0f);
     if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(r) || !settle(x, y, r)) return true; // (no dab there)
     const float at = z_[size_t(int(y)) * size_t(v_.width) + size_t(int(x))], reach = r * (ortho_ ? 1.0f : d0_ * std::exp(-at / f_)) / f_;
     const glm::vec3 center = inMesh(x, y, at);
+    if (g.each == 1 && glm::distance(center, g.denseAt) + reach <= g.denseRadius) return true;
     size_t in = 0;
-    for (size_t i = 0; i < ground_->pos.size() && in < kLeast; ++i) {
-        const glm::vec3 o = ground_->pos[i] - center;
+    for (size_t i = 0; i < g.pos.size() && in < kLeast; ++i) {
+        const glm::vec3 o = g.pos[i] - center;
         in += glm::dot(o, o) < reach * reach;
     }
     return in >= kLeast;
@@ -294,6 +297,8 @@ bool ScreenSculpt::dab(const Dab& asked) {
         l.mesh = {PlaneKernel::forDab(d.brush, p, n, inMesh(d.x + mx / sum, d.y + my / sum, sz / sum)), d.share, rule, glm::normalize(turn[1])};
         if (ground_) {
             if (!planeOn(*ground_, l.mesh, !run_.showing)) return false; // (never the picture's instead: which one it is would hang on where the points happen to lie)
+            if (!laid_.empty()) // (from where it touched before to where it touches now, not to where the picture shows it)
+                if (const glm::vec3 way = l.mesh.kernel.center - laid_.back().mesh.kernel.center; glm::length(way) > 1e-12f) l.mesh.kernel.strokeDir = glm::normalize(way);
             if (rule) rule->onPlane(l.mesh, ground_->sample());
             // ... and that plane in the picture, for the formulas there.
             const glm::vec3 m = glm::normalize(v_.view * glm::vec4(l.mesh.kernel.areaNormal, 0.0f)), mid = toPicture(l.mesh.kernel.areaCenter);
@@ -316,6 +321,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
     laid_.push_back(l);
     if (ground_ && !run_.showing) { // (what is only shown hasn't happened)
         if (rule && rule->remembers && ground_->notes.empty()) ground_->notes.assign(ground_->pos.size(), 0.0f);
+        if ((rule || clay) && ground_->first.empty()) ground_->first = ground_->pos;
         moveGround(*ground_, l.mesh);
     }
     if (clay && kept_.empty()) kept_.assign(z_.size(), 1.0f);
