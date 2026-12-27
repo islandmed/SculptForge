@@ -345,7 +345,7 @@ bool ScreenSculpt::grounded(const Dab& d) const {
 
 bool ScreenSculpt::dab(const Dab& asked) {
     told_ = asked.touch;
-    if (!run_.showing) asked_.push_back(asked), asked_.back().touch = nullptr;
+    if (!run_.showing) asked_.push_back(asked), asked_.back().touch.reset(); // (done again it finds its place anew)
     auto since = std::chrono::steady_clock::now();
     const auto lap = [&](int part) {
         const auto now = std::chrono::steady_clock::now();
