@@ -556,7 +556,8 @@ void ScreenSculpt::askAtReach(const Weight& of, size_t points) {
     if (!ground_) return;
     ground_->asked = std::make_shared<Asked>();
     ground_->asked->of = of;
-    ground_->asked->by = std::vector<std::atomic<uint8_t>>(points);
+    ground_->asked->by.reset(static_cast<uint8_t*>(std::calloc(std::max<size_t>(points, 1), 1)));
+    if (!ground_->asked->by) throw std::bad_alloc();
     if (ground_->weights.empty()) ground_->weights.assign(ground_->who.size(), 1.0f);
 }
 
@@ -574,12 +575,12 @@ void ScreenSculpt::Ground::ask(std::span<const uint32_t> in, const glm::vec3& at
         for (size_t n = b; n < e; ++n) {
             const size_t i = in[n];
             if (!(within(i) || (twice && !twin.empty() && twin[i] != i && within(twin[i])))) continue;
-            std::atomic<uint8_t>& kept = asked->by[who[i]];
-            uint8_t answer = kept.load(std::memory_order_relaxed);
+            uint8_t& kept = asked->by[who[i]]; // (a list names a point once)
+            uint8_t answer = kept;
             if (answer == 0) {
                 if (!asked->of || weights[i] < 0.0f) continue;
                 answer = asked->of(who[i]) < 0.0f ? 2 : 1;
-                kept.store(answer, std::memory_order_relaxed);
+                kept = answer;
             }
             if (answer == 2) weights[i] = PictureWeights::kNotThere, some.store(true, std::memory_order_relaxed);
         }

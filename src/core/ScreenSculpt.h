@@ -18,7 +18,7 @@
 #include <glm/glm.hpp>
 
 #include <array>
-#include <atomic>
+#include <cstdlib>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -341,8 +341,9 @@ private:
     bool settle(float& x, float& y, float r, const std::vector<float>* on = nullptr) const; // to the nearest place within r pixels that shows the surface (`on`: in that picture). False: none
     // Points of the mesh that go along with the dabs.
     struct Asked { // Press::atReach and its answers, the stroke's, by the point's number
-        Weight of;                             // empty: not asked any more
-        std::vector<std::atomic<uint8_t>> by; // 0: not yet, 1: there, 2: not
+        Weight of; // empty: not asked any more
+        // 0: not yet, 1: there, 2: not. calloc's: pages are made as they are met, so the press pays nothing for a long list. One ask() at a time.
+        std::unique_ptr<uint8_t[], void (*)(void*)> by{nullptr, &std::free};
     };
     void askAtReach(const Weight& of, size_t points);
     struct Ground {
