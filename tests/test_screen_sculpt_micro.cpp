@@ -21,7 +21,9 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <mutex>
@@ -53,11 +55,14 @@ struct Look { // a view and its picture's size
 };
 
 // A base triangle's fine points, all of them.
-void finePoints(const Mesh& m, uint32_t t, std::vector<glm::vec3>& out) {
+// `detail`: the mesh whose normals the heights stand on, when not m itself.
+void finePoints(const Mesh& m, uint32_t t, std::vector<glm::vec3>& out, const Mesh* detail = nullptr) {
     const MicroMesh& mm = *m.micro;
     const uint32_t n = mm.n;
     MicroTriangle T;
     T.set(m, t, n);
+    MicroTriangle D;
+    if (detail) D.set(*detail, t, n);
     const int16_t* d = mm.tileDisp(t);
     out.resize(mm.samples);
     uint32_t k = 0;
@@ -65,6 +70,7 @@ void finePoints(const Mesh& m, uint32_t t, std::vector<glm::vec3>& out) {
         for (uint32_t i = 0; i + j <= n; ++i, ++k) {
             glm::vec3 s, nn;
             T.eval(i, j, s, nn);
+            if (glm::vec3 unused; detail) D.eval(i, j, unused, nn);
             out[k] = s + nn * (float(d[k]) * mm.step);
         }
 }
@@ -78,13 +84,14 @@ template <class Fn> void eachFine(uint32_t n, Fn&& fn) {
 }
 
 // The view's depth buffer, every fine triangle by hand.
-std::vector<float> depthOf(const Mesh& m, const Look& look) {
+std::vector<float> depthOf(const Mesh& m, const Look& look, const Mesh* detail = nullptr, std::vector<uint32_t>* face = nullptr) { // face: the base triangle a pixel shows
     const int w = look.v.width, h = look.v.height;
-    std::vector<float> depth(size_t(w) * size_t(h), 1.0f);
+    // (depth and triangle in one word: the nearest wins, whichever thread draws it)
+    std::vector<uint64_t> word(size_t(w) * size_t(h), uint64_t(std::bit_cast<uint32_t>(1.0f)) << 32 | 0xffffffffu);
     poolFor(m.triangleCount(), [&](size_t from, size_t to) {
         std::vector<glm::vec3> p;
         for (size_t t = from; t < to; ++t) {
-            finePoints(m, uint32_t(t), p);
+            finePoints(m, uint32_t(t), p, detail);
             bool before = true;
             for (glm::vec3& q : p) {
                 before = before && glm::dot(q - look.eye, look.forward) > 1e-4f;
@@ -103,13 +110,20 @@ std::vector<float> depthOf(const Mesh& m, const Look& look) {
                         const float u = ((B.x - px) * (C.y - py) - (B.y - py) * (C.x - px)) / area, v = ((C.x - px) * (A.y - py) - (C.y - py) * (A.x - px)) / area;
                         if (u < 0.0f || v < 0.0f || u + v > 1.0f) continue;
                         const float z = u * A.z + v * B.z + (1.0f - u - v) * C.z;
-                        AtomicRef<float> at(depth[size_t(y) * size_t(w) + size_t(x)]);
-                        float old = at.load(std::memory_order_relaxed);
-                        while (z < old && !at.compare_exchange_weak(old, z, std::memory_order_relaxed)) {}
+                        const uint64_t mine = uint64_t(std::bit_cast<uint32_t>(std::max(z, 0.0f))) << 32 | uint32_t(t);
+                        AtomicRef<uint64_t> at(word[size_t(y) * size_t(w) + size_t(x)]);
+                        uint64_t old = at.load(std::memory_order_relaxed);
+                        while (mine < old && !at.compare_exchange_weak(old, mine, std::memory_order_relaxed)) {}
                     }
             });
         }
     }, 1024);
+    std::vector<float> depth(word.size());
+    if (face) face->resize(word.size());
+    for (size_t i = 0; i < word.size(); ++i) {
+        depth[i] = std::bit_cast<float>(uint32_t(word[i] >> 32));
+        if (face) (*face)[i] = uint32_t(word[i]);
+    }
     return depth;
 }
 
@@ -287,21 +301,41 @@ double heightOf(const Mesh& flat, const Mesh& was, const Mesh& is, const Look& l
     return n ? sum / double(n) : 0.0;
 }
 
+// Whether two base triangles are the same piece of surface: within three rings of each other. (Heights go up to about one base edge, so
+// detail that turns shifts by two edges at the most.)
+bool sameSurface(const Mesh& m, uint32_t from, uint32_t to) {
+    std::vector<uint32_t> seen{from};
+    for (size_t ring = 0, begin = 0; ring < 3; ++ring) {
+        const size_t end = seen.size();
+        for (; begin < end; ++begin)
+            for (int k = 0; k < 3; ++k)
+                for (uint32_t t : m.vertexTriangles(m.triangles[seen[begin]][k]))
+                    if (std::find(seen.begin(), seen.end(), t) == seen.end()) seen.push_back(t);
+    }
+    return std::find(seen.begin(), seen.end(), to) != seen.end();
+}
+
 struct Lift { // the mesh against the picture, in pixels of depth
-    double p99 = 0, most = 0;
-    size_t pixels = 0, far = 0; // far: more than 3 pixels off
+    double p99 = 0, most = 0; // p99 of all pixels; the largest where the same surface is shown as before
+    size_t pixels = 0, far = 0; // far: more than 3 pixels off, on the same surface
+    size_t other = 0;           // ... and where another surface has come in front (or gone)
 };
-Lift lift(const Look& look, const std::vector<float>& before, const Stroked& s, const std::vector<float>& after) {
+// `was`, `is`: the base triangles shown before and after; without them every pixel counts as the same surface.
+Lift lift(const Look& look, const std::vector<float>& before, const Stroked& s, const std::vector<float>& after, const Mesh* m = nullptr, const std::vector<uint32_t>* was = nullptr,
+          const std::vector<uint32_t>* is = nullptr) {
     std::vector<float> off;
-    for (size_t i = 0; i < before.size(); ++i)
-        if (s.moved[i] != 0.0f && before[i] < 1.0f && after[i] < 1.0f)
-            off.push_back(std::abs(s.perDepth * std::log(look.distance(after[i]) / look.distance(before[i])) + s.moved[i]));
     Lift l;
+    for (size_t i = 0; i < before.size(); ++i)
+        if (s.moved[i] != 0.0f && before[i] < 1.0f && after[i] < 1.0f) {
+            const float d = std::abs(s.perDepth * std::log(look.distance(after[i]) / look.distance(before[i])) + s.moved[i]);
+            off.push_back(d);
+            if (d > 3.0f && m && !sameSurface(*m, (*was)[i], (*is)[i])) ++l.other;
+            else l.most = std::max(l.most, double(d)), l.far += d > 3.0f;
+        }
     l.pixels = off.size();
     if (off.empty()) return l;
     std::sort(off.begin(), off.end());
-    l.p99 = off[off.size() * 99 / 100], l.most = off.back();
-    l.far = size_t(off.end() - std::upper_bound(off.begin(), off.end(), 3.0f));
+    l.p99 = off[off.size() * 99 / 100];
     return l;
 }
 
@@ -335,6 +369,7 @@ struct Scene {
     Mesh plain, rough; // without heights, and with some up to one base edge high
     Look look;
     std::vector<float> depth[2];
+    std::vector<uint32_t> face; // depth[1]'s
     Path path;
     float outline = 0.0f; // Rim: where it is, in pixels across
     float edge = 0.0f;    // the base's, in pixels at the stroke
@@ -367,7 +402,7 @@ Scene makeScene(Shape shape, int resolution, int level, int size) {
     microNoise(s.rough, edge, 0.25f / edge);
     mutableMicro(s.rough).ensureTopology(s.rough), mutableMicro(m).ensureTopology(m);
     s.look.set(n * 3.0f, glm::vec3(0.0f), up, 0.5f, size, size, 0.1f, 10.0f);
-    s.depth[0] = depthOf(m, s.look), s.depth[1] = depthOf(s.rough, s.look);
+    s.depth[0] = depthOf(m, s.look), s.depth[1] = depthOf(s.rough, s.look, nullptr, &s.face);
     s.path.from = glm::vec2(s.look.pixel(side * -0.3f + up * -0.04f)), s.path.to = glm::vec2(s.look.pixel(side * 0.3f + up * -0.04f));
     if (shape == Shape::Rim) { // along the outline; how far inside it: see one()
         CHECK(std::abs(s.path.to.y - s.path.from.y) < 1.0f && s.path.to.x > s.path.from.x);
@@ -407,10 +442,11 @@ int one(const Scene& s, float edges, float strength, int strokes, const char* fo
         F = onPicture(flat, s.plain, s.look, s.depth[0], path, r, strength, strokes);
         hf = heightOf(s.plain, s.plain, flat, s.look, path, r, s.depth[0]), afterF = depthOf(flat, s.look);
     }
+    std::vector<uint32_t> faceB;
     Mesh b = s.rough;
     const Stroked B = onPicture(b, s.rough, s.look, s.depth[1], path, r, strength, strokes);
-    rb = compare(s.rough, b), hb = heightOf(s.plain, s.rough, b, s.look, path, r, s.depth[0]), afterB = depthOf(b, s.look);
-    const Lift lb = lift(s.look, s.depth[1], B, afterB), lf = lift(s.look, s.depth[0], F, afterF);
+    rb = compare(s.rough, b), hb = heightOf(s.plain, s.rough, b, s.look, path, r, s.depth[0]), afterB = depthOf(b, s.look, nullptr, &faceB);
+    const Lift lb = lift(s.look, s.depth[1], B, afterB, &s.rough, &s.face, &faceB), lf = lift(s.look, s.depth[0], F, afterF);
     const size_t open = openEdges(b);
     std::string miss;
     if (!B.exact) miss += " HEIGHTS/UNDO";
@@ -421,10 +457,43 @@ int one(const Scene& s, float edges, float strength, int strokes, const char* fo
     if (!(std::abs(hb / hf - 1.0) <= 0.08)) miss += " height";
     if (lb.p99 > 1.0) miss += " lift-p99";
     if (lb.most > 3.0) miss += " lift-max";
-    std::printf("  %-8s r %3.0f edges (%5.1f px) I %2.0f x%-2d | edge p99 A %.3f B %.3f max A %.2f B %.2f | turned %% A %.4f B %.4f | high px A %.2f B %.2f plain %.2f (%+.1f %%) | lift p99 %.2f max %.1f (%zu of %zu px over 3), "
+    if (double(lb.other) > 0.0001 * double(lb.pixels)) miss += " lift-other";
+    std::printf("  %-8s r %3.0f edges (%5.1f px) I %2.0f x%-2d | edge p99 A %.3f B %.3f max A %.2f B %.2f | turned %% A %.4f B %.4f | high px A %.2f B %.2f plain %.2f (%+.1f %%) | lift p99 %.2f max %.1f (%zu of %zu px over 3, %zu where another surface shows), "
                 "plain %.2f %.1f (%zu) | %s\n",
                 shape.c_str(), double(edges), double(r), double(strength * 100.0f), strokes, ra.p99, rb.p99, ra.longest, rb.longest, ra.turned * 100, rb.turned * 100, ha, hb, hf, (hb / hf - 1) * 100, lb.p99,
-                lb.most, lb.far, lb.pixels, lf.p99, lf.most, lf.far, miss.empty() ? "ok" : ("MISS" + miss).c_str());
+                lb.most, lb.far, lb.pixels, lb.other, lf.p99, lf.most, lf.far, miss.empty() ? "ok" : ("MISS" + miss).c_str());
+    if (std::getenv("SF_SCREEN_MICRO_SPLIT")) { // which part has the misses: the brush on the picture (the plain base has them too), or the detail that turns with the base
+        Mesh a = s.plain, flat = s.plain;
+        onMesh(a, s.look, path, r, strength, strokes), onPicture(flat, s.plain, s.look, s.depth[0], path, r, strength, strokes);
+        const Result pa = compare(s.plain, a), pb = compare(s.plain, flat);
+        const auto off = [&](const Mesh& after, const Mesh* detail, const Stroked& S, const std::vector<float>& before, const std::vector<uint32_t>& was) {
+            std::vector<uint32_t> is;
+            const std::vector<float> z = depthOf(after, s.look, detail, &is);
+            return lift(s.look, before, S, z, &s.rough, &was, &is);
+        };
+        const Lift still = off(b, &s.rough, B, s.depth[1], s.face);
+        std::printf("    split: plain base edge p99 A %.3f B %.3f max A %.2f B %.2f turned %% A %.4f B %.4f high A %.2f | detail not turned: lift p99 %.2f max %.1f (%zu, other %zu)\n", pa.p99, pb.p99, pa.longest, pb.longest,
+                    pa.turned * 100, pb.turned * 100, heightOf(s.plain, s.plain, a, s.look, path, r, s.depth[0]), still.p99, still.most, still.far, still.other);
+        if (strokes > 1) { // from which stroke on: all on the one standing picture, and each on a picture drawn from the mesh it finds
+            for (const int k : {1, 2, 3, 5, 10}) {
+                Mesh m = s.rough;
+                const Stroked S = onPicture(m, s.rough, s.look, s.depth[1], path, r, strength, k);
+                const Lift l = off(m, nullptr, S, s.depth[1], s.face);
+                std::printf("    standing picture, %2d strokes: p99 %.2f max %.1f (%zu of %zu, other %zu)\n", k, l.p99, l.most, l.far, l.pixels, l.other);
+            }
+            Mesh m = s.rough;
+            for (int k = 1; k <= strokes; ++k) {
+                const Mesh was = m;
+                std::vector<uint32_t> face;
+                const std::vector<float> before = depthOf(was, s.look, nullptr, &face);
+                const Stroked S = onPicture(m, was, s.look, before, k % 2 ? path : Path{path.to, path.from}, r, strength, 1);
+                if (k > 3 && k != 5 && k != 10) continue;
+                const Lift t = off(m, nullptr, S, before, face), u = off(m, &was, S, before, face);
+                std::printf("    fresh picture, stroke %2d alone: p99 %.2f max %.1f (%zu of %zu, other %zu) | detail not turned: p99 %.2f max %.1f (%zu, other %zu)\n", k, t.p99, t.most, t.far, t.pixels, t.other, u.p99, u.most,
+                            u.far, u.other);
+            }
+        }
+    }
     std::fflush(stdout);
     if (folder) {
         const glm::vec2 lo = glm::min(path.from, path.to) - r * 1.3f - 8.0f, hi = glm::max(path.from, path.to) + r * 1.3f + 8.0f;
@@ -552,7 +621,7 @@ TEST(screen_sculpt_on_a_real_micro_level) {
         const float away = whole.distance(seen[size_t(far.y) * 1920 + size_t(far.x)]);
         const glm::vec3 on = whole.eye + ray * (away / glm::dot(ray, whole.forward));
         const auto run = [&](const Look& look, int x, int y, const char* name, std::initializer_list<glm::vec3> cases) { // edges, Intensity, strokes
-            s.look = look, s.depth[0] = depthOf(s.plain, look), s.depth[1] = depthOf(s.rough, look);
+            s.look = look, s.depth[0] = depthOf(s.plain, look), s.depth[1] = depthOf(s.rough, look, nullptr, &s.face);
             const float z = look.distance(s.depth[1][size_t(y) * size_t(look.v.width) + size_t(x)]);
             s.edge = edge * look.f / z, s.name = std::string(kShapes[int(shape)]) + name;
             for (const glm::vec3& c : cases) {
