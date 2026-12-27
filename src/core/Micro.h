@@ -390,7 +390,7 @@ public:
     };
     static bool layTakes(BrushType type);
     bool lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs);
-    double layFindMs = 0, layPlaneMs = 0, layPointsMs = 0, layStitchMs = 0; // the last lay()'s parts
+    double layFindMs = 0, layCoverMs = 0, laySaveMs = 0, layPlaneMs = 0, layPointsMs = 0, layStitchMs = 0; // the last lay()'s parts
     std::vector<glm::vec3> layCenters; // where its dabs touched, each after the ones before it (as many as it got)
     // Move: captures the points within the dab (with each mirror's signs), then moves them along their normals.
     // Widens now when the range is within two of the last dab's additions of full (App: at the start of a frame's

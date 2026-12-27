@@ -994,17 +994,25 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
 
     // 1. Each dab's triangles, as dab() finds them; wider by what the dabs before it can have raised or lowered there.
     std::vector<std::vector<uint32_t>> reached(D);
-    for (size_t k = 0; k < D; ++k) {
+    std::vector<float> wides(D, 0.0f);
+    const auto find = [&](size_t k) {
         const LayKernel& d = kernels[k];
-        if (!(d.r > 0.0f) || !std::isfinite(d.r) || !std::isfinite(glm::dot(d.center, d.center))) continue;
+        if (!(d.r > 0.0f) || !std::isfinite(d.r) || !std::isfinite(glm::dot(d.center, d.center))) return;
         float grown = 0.0f;
         for (size_t j = 0; j < k; ++j)
             if (glm::distance(kernels[j].center, d.center) < 1.5f * (kernels[j].r + d.r)) grown += 0.06f * kernels[j].r * kernels[j].s * kernels[j].share;
-        const float wide = d.r + 2.0f * std::min(grown, d.r); // (the surface and the dab on it; Clay and the others stop at their planes)
+        const float wide = wides[k] = d.r + 2.0f * std::min(grown, d.r); // (the surface and the dab on it; Clay and the others stop at their planes)
         microQueryTriangles(m, bvh, d.center, wide, reached[k]);
         std::erase_if(reached[k], [&](uint32_t t) { return m.triangleHidden(t) || !triangleNear(m, mm, t, d.center, wide); });
-        if (reached[k].size() > 1) dropCoveredTriangles(m, bvh, dabs[k].viewDir, wide, reached[k]);
-    }
+    };
+    poolFor(D, [&](size_t b, size_t e) {
+        for (size_t k = b; k < e; ++k) find(k);
+    }, 1, 2);
+    layFindMs = lapMs(clock);
+    // (One after the other: where shells lie under the brush each thread that asks keeps a number per vertex of the whole mesh.)
+    for (size_t k = 0; k < D; ++k)
+        if (reached[k].size() > 1) dropCoveredTriangles(m, bvh, dabs[k].viewDir, wides[k], reached[k]);
+    layCoverMs = lapMs(clock);
     if (++dabEpoch_ == 0) {
         std::fill(dabStamp_.begin(), dabStamp_.end(), 0);
         std::fill(stitchStamp_.begin(), stitchStamp_.end(), 0);
@@ -1029,7 +1037,7 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
             for (uint32_t c : reached[k]) which[at[c]++] = uint32_t(k);
     }
     touch(mm, cand_);
-    layFindMs = lapMs(clock);
+    laySaveMs = lapMs(clock);
 
     // 2. The dabs' planes, from a sample of the grid points that goes through the dabs with them: as many under the smallest dab as steady its plane.
     float least = 1e30f;

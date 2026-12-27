@@ -10,6 +10,7 @@
 #include "core/Micro.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -56,14 +57,16 @@ Way wayOf(const Stroke& s, float edge) { // over the front, straight at the surf
     return w;
 }
 
-std::unique_ptr<MicroUndo> byDabs(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, bool everyPoint = false) {
+std::unique_ptr<MicroUndo> byDabs(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, bool everyPoint = false, double* ms = nullptr) {
     MicroStroke stroke;
     if (everyPoint) stroke.adaptive = false; // (today a wide brush is worked out on every second, fourth.. point, its change spread over those between)
     stroke.begin(m);
     for (size_t k = 0; k < w.eyes.size(); ++k) {
         RayHit hit;
         if (!microRaycast(m, bvh, w.eyes[k], w.rays[k], hit)) continue;
+        const auto t0 = std::chrono::steady_clock::now();
         stroke.dab(m, bvh, s.type, hit.position, w.rays[k], s.edges * m.micro->baseEdge, s.strength, s.invert, 0.0f, glm::vec3(0.0f, 1.0f, 0.0f), false, 0.0f);
+        if (ms) *ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     }
     return stroke.end(m);
 }
@@ -159,7 +162,8 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what) {
     const float edge = was.micro->baseEdge, r = s.edges * edge;
     const Way w = wayOf(s, edge);
     Mesh a = was, b = was;
-    const auto ua = byDabs(a, bvh, s, w);
+    double today = 0.0;
+    const auto ua = byDabs(a, bvh, s, w, false, &today);
     MicroStroke stroke;
     const auto ub = atOnce(b, bvh, s, w, stroke);
     CHECK(ua && ub);
@@ -214,9 +218,9 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what) {
     if (far) miss += " FAR";
     if (outside) miss += " OUTSIDE";
     if (!exact) miss += " UNDO";
-    std::printf("  %-8s %-9s r %4.1f edges I %3.0f x%-2d%s | high A %.3f B %.3f edges (%+.1f %%) | off p99 %.2f %% most %.1f %% of it (%zu points) | p99 %.1f steps, far %zu, outside %zu | step %.0fx | find %.1f planes %.1f points %.1f stitch %.1f ms | %s\n", what, brushName(s.type),
+    std::printf("  %-8s %-9s r %4.1f edges I %3.0f x%-2d%s | high A %.3f B %.3f edges (%+.1f %%) | off p99 %.2f %% most %.1f %% of it (%zu points) | p99 %.1f steps, far %zu, outside %zu | step %.0fx | today %.1f ms, laid %.1f: find %.1f shells %.1f save %.1f planes %.1f points %.1f stitch %.1f | %s\n", what, brushName(s.type),
                 double(s.edges), double(s.strength * 100.0f), s.times, s.invert ? " carved" : "", double(highA / edge), double(highB / edge), double((highB / highA - 1.0f) * 100.0f), double(p99 / highA * 100.0f), double(most / highA * 100.0f),
-                off.size(), double(p99 / mb.step), far, outside, double(div), stroke.layFindMs, stroke.layPlaneMs, stroke.layPointsMs, stroke.layStitchMs, miss.empty() ? "ok" : ("MISS" + miss).c_str());
+                off.size(), double(p99 / mb.step), far, outside, double(div), today, stroke.layFindMs + stroke.layCoverMs + stroke.laySaveMs + stroke.layPlaneMs + stroke.layPointsMs + stroke.layStitchMs, stroke.layFindMs, stroke.layCoverMs, stroke.laySaveMs, stroke.layPlaneMs, stroke.layPointsMs, stroke.layStitchMs, miss.empty() ? "ok" : ("MISS" + miss).c_str());
     if (!miss.empty()) { // which of the differences is it?
         Mesh rays = was, centers = was, every = was;
         oneByOne(rays, bvh, s, w, nullptr);
