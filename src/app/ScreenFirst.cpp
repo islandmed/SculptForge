@@ -345,6 +345,9 @@ void App::screenFirstLay(PictureStroke& p) {
     doc_.sculptor.moveVertices(doc_.mesh, doc_.bvh, points, moves);
     SDL_Log("picture stroke: %zu dabs (%.2f ms each, shown in between %.1f ms in all, at most %.1f ms in a frame) on %zu points in %.1f ms: laid %.1f (%s), moved with normals and tree %.1f", p.pic.dabs(),
             p.pic.dabs() ? p.dabMs / double(p.pic.dabs()) : 0.0, p.shownMs, p.worstMs, points.size(), msSince(t0), laid, p.pic.layLog().c_str(), msSince(t0) - laid);
+    const double *whole = p.pic.dabParts(false), *shown = p.pic.dabParts(true);
+    SDL_Log("picture stroke: its dabs, ms in all: whole ones: place %.1f, plane %.1f, points %.1f, picture %.1f; shown ones: place %.1f, plane %.1f, picture %.1f", whole[0], whole[1], whole[2], whole[3],
+            shown[0], shown[1], shown[3]);
     p.laid = true;
 }
 

@@ -7,6 +7,7 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <utility>
@@ -51,6 +52,7 @@ void ScreenSculpt::clear() {
     run_.down = run_.waits = false, run_.way = 0.0, run_.box = {};
     ground_.reset(), planned_ = false, scarce_ = 0, steady_.reset();
     changed_ = {};
+    for (auto& of : dabParts_) std::fill_n(of, 4, 0.0);
     before_.clear(), shown_.clear(), kept_.clear(), notes_.clear();
 }
 
@@ -331,6 +333,12 @@ bool ScreenSculpt::grounded(const Dab& d) const {
 }
 
 bool ScreenSculpt::dab(const Dab& asked) {
+    auto since = std::chrono::steady_clock::now();
+    const auto lap = [&](int part) {
+        const auto now = std::chrono::steady_clock::now();
+        dabParts_[run_.showing][part] += std::chrono::duration<double, std::milli>(now - since).count();
+        since = now;
+    };
     Dab d = asked;
     const int w = v_.width, h = v_.height;
     const float r = std::max(d.radius, 1.0f);
@@ -402,6 +410,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
         const glm::vec3 n = glm::normalize(turn * glm::vec3(-lean, 1.0f - glm::dot(lean, ray)));
         l.mesh = {PlaneKernel::forDab(d.brush, p, n, inMesh(d.x + mx / sum, d.y + my / sum, sz / sum)), d.share, rule, glm::normalize(turn[1])};
         l.mesh.ray = ortho_ ? p.viewDir : glm::normalize(p.center - glm::vec3(back_[3]));
+        lap(0);
         if (ground_) {
             // Too few of them: the picture's plane for now, and the mesh's for the whole stroke at lay(). None in the mesh either: no dab, as on the mesh.
             constexpr size_t kFew = 50;
@@ -438,6 +447,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
     l.pull = clayPull(strength) * (up > 1e-6f ? standoff / up : 1.0f) * d.share;
 
     laid_.push_back(l);
+    lap(1);
     if (ground_ && !run_.showing) { // (what is only shown hasn't happened)
         if (rule && rule->remembers && ground_->notes.empty()) ground_->notes.assign(ground_->pos.size(), 0.0f);
         if ((rule || clay) && ground_->first.empty()) ground_->first = ground_->pos;
@@ -445,6 +455,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
         ground_->past.push_back(l.mesh);
         if (d.rule) ground_->held.push_back(d.rule);
     }
+    lap(2);
     if (clay && kept_.empty()) kept_.assign(z_.size(), 1.0f);
     // Another brush: its own formula at the place each pixel shows, and as far toward the eye as brings the surface out by the same (as push / facing).
     const bool other = !clay && !standard;
@@ -502,6 +513,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
             }
         }
     }, 16);
+    lap(3);
     changed_.add(box);
     ++dabs_;
     return true;
