@@ -985,6 +985,7 @@ private:
     std::vector<glm::vec3> grabCenters_;
     float grabScale_ = 1.0f, grabFocal_ = 0.0f;
     bool grabSmooth_ = false;
+    bool grabPlain_ = false; // ... and everything inside the reach moves (Connected only leaves other shells)
     glm::vec3 grabTotal_{0.0f};
     bool grabCaptured_ = false;
     void captureGrab(Mesh& mesh);
