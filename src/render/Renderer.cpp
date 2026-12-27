@@ -4660,6 +4660,20 @@ bool Renderer::pictureTakesParts(bool xray) const {
     return active == 1 && !xray;
 }
 
+bool Renderer::readPicture(std::vector<uint8_t>& rgba, int& w, int& h) const {
+    if (!pictureHeld_ || !viewResolveFbo_) return false;
+    w = pictureRect_.z, h = pictureRect_.w;
+    const size_t row = size_t(w) * 4;
+    std::vector<uint8_t> up(row * size_t(h));
+    gl::BindFramebuffer(GL_FRAMEBUFFER, viewResolveFbo_);
+    gl::PixelStorei(GL_PACK_ALIGNMENT, 1);
+    gl::ReadPixels(pictureRect_.x, pictureRect_.y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, up.data());
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    rgba.resize(up.size());
+    for (int y = 0; y < h; ++y) std::copy_n(up.data() + size_t(y) * row, row, rgba.data() + size_t(h - 1 - y) * row);
+    return true;
+}
+
 bool Renderer::activeDepth(std::vector<float>& depth) {
     const DrawItem* item = nullptr;
     const MeshSlot* s = nullptr;

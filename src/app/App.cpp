@@ -928,6 +928,10 @@ int App::runUiTest(int w, int h, int fps) {
         }
         ++frames;
         const std::string shot = demo_->takeShotRequest();
+        if (Image picture; !shot.empty() && testPicture_ && renderer_.readPicture(picture.rgba, picture.width, picture.height)) { // (the shot itself draws the scene)
+            std::string error;
+            picture.savePng(shot.substr(0, shot.rfind('.')) + "-picture.png", error);
+        }
         if (shot.empty() && !video) continue;
         if (!renderer_.beginCapture(w, h, err)) {
             SDL_Log("%s", err.c_str());
