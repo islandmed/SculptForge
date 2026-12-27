@@ -360,12 +360,19 @@ TEST(screen_sculpt_a_stroke_done_again_at_the_outline_is_the_one_that_waited_whi
             draw(waited, c.b, c.back);
             Mesh redone = before, truth = before;
             Ball::lay(anew, redone);
-            Ball::lay(waited, truth);
-            if (way == 2) CHECK(waited.scarce() > 0 && anew.scarce() > 0);
+            Ball::lay(final, truth);
+            // (a dab with too few points for its plane: the stroke is done again before it is laid, waited or not)
+            ScreenSculpt settled;
+            CHECK(waited.doubted() == (way == 2));
+            if (way == 2) {
+                CHECK(waited.scarce() > 0 && anew.scarce() > 0);
+                CHECK(waited.again(settled, before, points, Ball::by(before, now), picker()) == ScreenSculpt::Again::Done);
+            }
+            const ScreenSculpt& final = way == 2 ? settled : waited;
             off[way] = farthest(redone, truth) / farthest(before, truth);
             if (!mesh) continue;
             // Both alike isn't enough: the first dab lies where today's ray, by the view's matrices alone, meets the mesh; every one within a brush of the pen.
-            const auto laid = waited.onMesh(nullptr, nullptr);
+            const auto laid = final.onMesh(nullptr, nullptr);
             CHECK(laid.size() == 6);
             const glm::dmat4 inv = glm::inverse(glm::dmat4(v.proj) * glm::dmat4(v.view));
             glm::vec3 hitAt(0.0f);
