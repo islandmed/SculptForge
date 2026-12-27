@@ -26,6 +26,7 @@ public:
     size_t bytes() const; // of the points it keeps
     // What has moved, by the points' numbers. -> points left alone because their way was no number
     size_t hand(std::vector<uint32_t>& points, std::vector<glm::vec3>& moves) const;
+    size_t deep() const; // points a Clay dab found far below its plane, so they kept that place (Point::from; tests)
     void clear();
 
 private:

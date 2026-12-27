@@ -159,7 +159,7 @@ TEST(screen_sculpt_lower_shell_stays_past_60000_points) { stroke("dense", 600, f
 
 namespace {
 
-// artist-qa's case (faults/LIST.md no. 4): a ball of radius 1 with a closed strap over its front, 0.02 above it and 0.02 thick, one Part.
+// A ball of radius 1 with a closed strap over its front, 0.02 above it and 0.02 thick, one Part.
 Mesh strapOverBall(size_t& skin) {
     Mesh m;
     const auto at = [](float r, float lon, float lat) { return r * glm::vec3(std::cos(lat) * std::sin(lon), std::sin(lat), std::cos(lat) * std::cos(lon)); };

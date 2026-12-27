@@ -16,35 +16,7 @@ click "Standard##brush.standard"
 wait 0.3
 remember mesh_state_hash none
 
-# With waiting: one stroke, two, three.
-env SF_MOVE_LAY_MS 1500
-view_drag 0.39 0.56 0.43 0.53 0.2
-expect_value picture_strokes_waiting == 1
-env SF_MOVE_LAY_MS 0
-wait_value strokes_waiting == 0 60
-wait_idle 30
-wait 0.3
-expect_value undo_steps == 1
-remember mesh_state_hash h1
-run undo
-wait 0.3
-expect_value undo_steps == 0
-expect_value mesh_state_hash == $none
-env SF_MOVE_LAY_MS 1500
-view_drag 0.39 0.56 0.43 0.53 0.2
-view_drag 0.41 0.50 0.46 0.55 0.2
-expect_value picture_strokes_waiting == 2
-env SF_MOVE_LAY_MS 0
-wait_value strokes_waiting == 0 60
-wait_idle 30
-wait 0.3
-expect_value undo_steps == 2
-remember mesh_state_hash h2
-run undo
-run undo
-wait 0.3
-expect_value undo_steps == 0
-expect_value mesh_state_hash == $none
+# With waiting: three strokes; with two and with one of them, by the history. (undo_waiting_strokes_order.sfui lays two alone.)
 env SF_MOVE_LAY_MS 1500
 view_drag 0.39 0.56 0.43 0.53 0.2
 view_drag 0.41 0.50 0.46 0.55 0.2
@@ -57,7 +29,11 @@ wait 0.3
 expect_value undo_steps == 3
 remember mesh_state_hash h3
 run undo
+wait 0.3
+remember mesh_state_hash h2
 run undo
+wait 0.3
+remember mesh_state_hash h1
 run undo
 wait 0.3
 expect_value undo_steps == 0

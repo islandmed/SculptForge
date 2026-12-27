@@ -55,10 +55,22 @@ CoveredShells::CoveredShells(const CoveredShells& of, std::shared_ptr<const std:
     pixelsWanted_ = of.pixelsWanted_, back_ = of.back_;
 }
 
+void CoveredShells::count(Count c) const {
+    static std::atomic<uint32_t> threads{0};
+    thread_local const uint32_t mine = threads.fetch_add(1, std::memory_order_relaxed) % 64u;
+    tallies_[mine].of[c].fetch_add(1, std::memory_order_relaxed);
+}
+
+size_t CoveredShells::counted(Count c) const {
+    size_t all = 0;
+    for (const Tally& t : tallies_) all += t.of[c].load(std::memory_order_relaxed);
+    return all;
+}
+
 std::string CoveredShells::counts() const {
     char text[200];
-    std::snprintf(text, sizeof(text), "%u shells, %zu points asked: %zu away, %zu not behind the picture, %zu by their own ray, %zu covered, %zu pixels asked", shells_ ? shells_->count : 0u, asked_.load(), away_.load(),
-                  open_.load(), rays_.load(), found_.load(), pixels_.load());
+    std::snprintf(text, sizeof(text), "%u shells, %zu points asked: %zu away, %zu not behind the picture, %zu by their own ray, %zu covered, %zu pixels asked", shells_ ? shells_->count : 0u, counted(Asked), counted(Away),
+                  counted(Open), counted(Rays), counted(Found), counted(Pixels));
     return text;
 }
 
@@ -73,7 +85,7 @@ CoveredShells::Front CoveredShells::front(int px, int py) const {
     std::atomic<uint64_t>& kept = store_.get()[size_t(py) * size_t(v_.width) + size_t(px)];
     uint64_t word = kept.load(std::memory_order_relaxed);
     if (word == 0) { // (two threads at once find the same)
-        pixels_.fetch_add(1, std::memory_order_relaxed);
+        count(Pixels);
         const float nx = (float(px) + 0.5f) / float(v_.width) * 2.0f - 1.0f, ny = (float(py) + 0.5f) / float(v_.height) * 2.0f - 1.0f;
         const glm::vec4 a = back_ * glm::vec4(nx, ny, -1.0f, 1.0f), b = back_ * glm::vec4(nx, ny, 1.0f, 1.0f);
         const glm::vec3 from = glm::vec3(a) / a.w, way = glm::normalize(glm::vec3(b) / b.w - from);
@@ -105,11 +117,11 @@ bool CoveredShells::coveredAtPixel(float px, float py, float z, uint32_t own) co
 bool CoveredShells::operator()(uint32_t i) const {
     if (!ok_ || i >= shells_->id.size()) return false;
     const std::vector<uint32_t>& shell = shells_->id;
-    asked_.fetch_add(1, std::memory_order_relaxed);
+    count(Asked);
     const glm::vec3 x = mesh_.positions[i];
     const glm::vec3 toward = ortho_ ? axis_ : glm::normalize(eye_ - x);
     if (!(glm::dot(mesh_.normals[i], toward) > kFacing)) {
-        away_.fetch_add(1, std::memory_order_relaxed);
+        count(Away);
         return false;
     }
     // The picture first: what isn't behind it isn't covered. Outside the view it says nothing.
@@ -119,21 +131,21 @@ bool CoveredShells::operator()(uint32_t i) const {
         if (px >= 0.0f && py >= 0.0f && px < float(v_.width) && py < float(v_.height)) {
             const float s = (*depth_)[size_t(py) * size_t(v_.width) + size_t(px)];
             if (s >= 1.0f || !(-in.z > along(v_.proj, s) + lift_)) {
-                open_.fetch_add(1, std::memory_order_relaxed);
+                count(Open);
                 return false;
             }
         }
     }
     if (clip.w > 0.0f && coveredAtPixel((clip.x / clip.w * 0.5f + 0.5f) * float(v_.width), (clip.y / clip.w * 0.5f + 0.5f) * float(v_.height), -in.z, (*shells_).id[i])) {
-        found_.fetch_add(1, std::memory_order_relaxed);
+        count(Found);
         return true;
     }
-    rays_.fetch_add(1, std::memory_order_relaxed);
+    count(Rays);
     RayHit hit;
     if (!bvh_.raycast(mesh_, x + toward * lift_, toward, hit)) return false;
     const uint32_t other = shell[mesh_.triangles[hit.triangle].x];
     if (other == ~0u || shell[i] == ~0u || other == shell[i]) return false; // (its own surface: a fold stays)
-    found_.fetch_add(1, std::memory_order_relaxed);
+    count(Found);
     return true;
 }
 
@@ -153,7 +165,7 @@ size_t dropCoveredShells(const Mesh& mesh, const ScreenSculpt& pic, const Covere
     const bool stand = pic.stand();
     const auto reachOf = [stand](const ScreenSculpt::OnMesh& d) { return stand ? d.reach() + kBeside * d.kernel.r : d.reach() * kBeyond; };
     const DabCells cells(dabs, reachOf); // (a long stroke has hundreds of dabs, a model millions of points)
-    std::atomic<size_t> found{0};
+    const size_t before = covered.found();
     weights.take(mesh, [&](uint32_t i) {
         const glm::vec3 x = mesh.positions[i];
         size_t cell = 0;
@@ -162,11 +174,9 @@ size_t dropCoveredShells(const Mesh& mesh, const ScreenSculpt& pic, const Covere
             const float reach = reachOf(dabs[k]);
             return glm::dot(o, o) < reach * reach;
         });
-        if (!near || (stopped && stopped()) || !covered(i)) return 1.0f;
-        found.fetch_add(1, std::memory_order_relaxed);
-        return PictureWeights::kCovered;
+        return near && !(stopped && stopped()) && covered(i) ? PictureWeights::kCovered : 1.0f;
     }, true);
-    return found.load();
+    return covered.found() - before;
 }
 
 } // namespace sf

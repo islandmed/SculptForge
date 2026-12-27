@@ -88,6 +88,7 @@ void cuts(const Ball& ball, const Way& way) {
     std::vector<glm::vec3> moves;
     pic.lay(mesh, scratch, points, moves);
     CHECK(points.size() > 1000);
+    const size_t deep = pic.keptDeep();
     float most = 0.0f;
     for (const glm::vec3& m : moves) most = std::max(most, glm::length(m));
     const std::vector<ScreenSculpt::OnMesh> all = pic.onMesh(nullptr, nullptr);
@@ -105,8 +106,10 @@ void cuts(const Ball& ball, const Way& way) {
             CHECK(ahead.dabs() == until);
             std::vector<uint32_t> p;
             std::vector<glm::vec3> m;
-            if (rest) pic.lay(mesh, scratch, p, m, &ahead);
-            else CHECK(ahead.hand(p, m) == 0);
+            if (rest) {
+                pic.lay(mesh, scratch, p, m, &ahead);
+                CHECK(pic.keptDeep() == deep);
+            } else CHECK(ahead.hand(p, m) == 0);
             unlike += !same(p, m), kept = std::max(kept, ahead.bytes());
         }
     std::printf("  %s: %zu points, up to %.3f of the radius; %zu ways of cutting unlike; %.1f MB kept\n", way.name, points.size(), double(most / all[0].kernel.r), unlike, double(kept) * 1e-6);

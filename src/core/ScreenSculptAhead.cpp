@@ -98,6 +98,12 @@ size_t LayAhead::bytes() const {
     return all;
 }
 
+size_t LayAhead::deep() const {
+    size_t n = 0;
+    for (const Page& p : pages_) n += size_t(std::count_if(p.more.begin(), p.more.end(), [](const More& m) { return !std::isnan(m.from.x); }));
+    return n;
+}
+
 size_t LayAhead::hand(std::vector<uint32_t>& points, std::vector<glm::vec3>& moves) const {
     points.clear(), moves.clear();
     if (!way_.mesh) return 0;

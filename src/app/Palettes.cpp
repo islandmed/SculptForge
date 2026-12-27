@@ -548,7 +548,7 @@ bool App::subpalette(const char* id, const char* englishTitle) {
             isOpen = true;
         }
         flashSubpalette_ = id;
-        flashSubpaletteStart_ = ImGui::GetTime();
+        flashSubpaletteStart_ = ui::FlashClock();
         revealSection_ = id;
         showMeSection_.clear();
     }
@@ -649,8 +649,9 @@ bool App::subpalette(const char* id, const char* englishTitle) {
                 dl->AddCircleFilled(ImVec2(p.x + (2.0f + 3.0f * float(c)) * s, p.y + h * 0.5f + (float(r) - 1.0f) * 3.5f * s), 0.8f * s, gc, 6);
     }
     if (flashSubpalette_ == id) { // the quick tour's "Show me" (QuickTour.cpp): scrolled into view and flashed
-        const double t = ImGui::GetTime() - flashSubpaletteStart_;
-        if (t < 0.1) ImGui::SetScrollHereY(0.1f);
+        const double t = ui::FlashClock() - flashSubpaletteStart_;
+        if (flashSubpaletteScrolled_ != flashSubpaletteStart_) flashSubpaletteScrolled_ = flashSubpaletteStart_, flashSubpaletteScrolls_ = 0;
+        if (flashSubpaletteScrolls_ < 3) ImGui::SetScrollHereY(0.1f), ++flashSubpaletteScrolls_;
         if (t < 1.5)
             dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), theme::u32(theme::accent, float(0.5 * (1.0 - t / 1.5))),
                               theme::rounding(2.0f * s));

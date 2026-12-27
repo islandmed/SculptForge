@@ -511,6 +511,7 @@ void App::screenFirstLay(PictureStroke& p) {
     pictureScratch_.stopped = stopped;
     pic.lay(doc_.mesh, pictureScratch_, points, moves);
     pictureScratch_.stopped = {};
+    pictureKeptDeep_ = pic.keptDeep();
     int open = PictureStroke::Open;
     if (!p.turn.compare_exchange_strong(open, PictureStroke::Moves)) return; // (taken back: nothing has changed)
     // The points for the strokes to come, before this one moves the mesh. (Beside covered faces every stroke is done again: there they aren't missed.)

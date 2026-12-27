@@ -879,18 +879,20 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     points.clear();
     moves.clear();
     layLog_.clear();
-    beyond_ = 0;
+    beyond_ = keptDeep_ = 0;
     if (laid_.empty()) return;
     const std::vector<glm::vec3>& positions = mesh.positions;
     LayWay way(mesh, scratch, twice_ ? &copy_ : nullptr);
     const auto t0 = std::chrono::steady_clock::now();
     std::vector<OnMesh> dabs = onMesh(nullptr, nullptr);
     way.reads(dabs);
+    const bool clay = std::any_of(dabs.begin(), dabs.end(), [](const OnMesh& d) { return !d.rule && d.kernel.type == BrushType::Clay; });
     if (ahead && planned() && ahead->dabs() > 0 && ahead->dabs() <= dabs.size()) { // (settled: the dabs it has been given are these, to the bit)
         const size_t before = ahead->dabs();
         ahead->add(dabs);
         const auto t1 = std::chrono::steady_clock::now();
         beyond_ = ahead->hand(points, moves);
+        if (clay) keptDeep_ = ahead->deep();
         const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
         char text[192];
         std::snprintf(text, sizeof text, "%zu dabs, %zu of them ahead, the rest %.1f, handed out %.1f", dabs.size(), before, ms(t0, t1), ms(t1, std::chrono::steady_clock::now()));
@@ -920,7 +922,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     struct Part {
         std::vector<uint32_t> points;
         std::vector<glm::vec3> moves;
-        size_t beyond = 0;
+        size_t beyond = 0, deep = 0;
     };
     std::vector<Part> parts((reached.size() + kPart - 1) / kPart);
     poolFor(reached.size(), [&](size_t from, size_t to) {
@@ -930,6 +932,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
             Point at = way.point(reached[i]);
             const glm::vec3 p = at.x;
             way.go(cells, dabs, at);
+            out.deep += clay && !std::isnan(at.from.x);
             const glm::vec3 move = at.x - p;
             if (move == glm::vec3(0.0f)) continue;
             if (!std::isfinite(move.x + move.y + move.z)) {
@@ -942,7 +945,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     }, kPart);
     if (scratch.stopped && scratch.stopped()) return;
     size_t total = 0;
-    for (const Part& p : parts) total += p.points.size(), beyond_ += p.beyond;
+    for (const Part& p : parts) total += p.points.size(), beyond_ += p.beyond, keptDeep_ += p.deep;
     points.reserve(total);
     moves.reserve(total);
     for (Part& p : parts) {
