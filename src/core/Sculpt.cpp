@@ -2082,8 +2082,14 @@ bool Sculptor::autoMaskDab(const Mesh& mesh, const DabParams& p, bool facing) {
 // of the region answer there), else null.
 const std::vector<uint32_t>* Sculptor::coverShells(const Mesh& mesh) {
     if (dynTopo_.active() || draft_) return nullptr;
-    const ShellMap& sh = shellsOf(mesh);
+    const Shells& sh = *shellsOf(mesh);
     return sh.count > 1 ? &sh.id : nullptr;
+}
+
+std::shared_ptr<const Shells> Sculptor::pressShells(const Mesh& mesh) {
+    if (dynTopo_.active()) return nullptr;
+    const std::shared_ptr<const Shells>& sh = shellsOf(mesh);
+    return sh->count > 1 ? sh : nullptr;
 }
 
 void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p) {

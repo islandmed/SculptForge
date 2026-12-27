@@ -85,6 +85,7 @@
 #include "core/Stroke.h"
 #include "core/RollStroke.h"
 #include "core/ScreenSculpt.h"
+#include "core/ScreenSculptCover.h"
 #include "core/StrokePath.h"
 #include "core/SurfaceCursor.h"
 #include "core/Controller.h"
@@ -699,6 +700,7 @@ private:
     // undo step. The picture has them all; the next stroke goes on from it (screenFirstPress), and never waits for the mesh.
     struct PictureStroke {
         ScreenSculpt pic;
+        std::shared_ptr<const CoveredShells> covered; // faces of another shell it must leave alone (null: one shell)
         std::string label;
         bool begun = false, laid = false; // its undo record is open; it is on the mesh
         double dabMs = 0.0, shownMs = 0.0; // its whole dabs; what its frames showed of the next one
@@ -725,6 +727,8 @@ private:
     double pictureAgainWorst_ = 0.0;
     int pictureAgainFrames_ = 0;
     void screenFirstAgainFrame();
+    PictureWeights pictureWeights_; // what the stroke being laid may move
+    ScreenSculpt::View pictureView_; // of the picture as it was read
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
     uint64_t pictureNumber_ = 0;
     void screenFirstWaiting();
