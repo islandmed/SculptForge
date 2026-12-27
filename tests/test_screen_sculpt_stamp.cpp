@@ -90,7 +90,7 @@ struct Stamp { // where on the view (pixels, y up), how big and how strong
 };
 
 // The brush on the mesh, as App::dabAt and App::dragDotTo lay it: where the ray meets the surface, and beside an outline the nearest place in reach.
-bool onMesh(const Scene& s, Mesh& m, BVH& tree, Sculptor& sc, const Stamp& d) {
+bool onMesh(const Scene& s, Mesh& m, BVH& tree, Sculptor& sc, const Stamp& d, glm::vec3* touched = nullptr) {
     const glm::mat4 back = glm::inverse(s.v.view);
     glm::vec3 center(0.0f), dir(0.0f);
     const auto cast = [&](float x, float y, RayHit& h) {
@@ -103,6 +103,7 @@ bool onMesh(const Scene& s, Mesh& m, BVH& tree, Sculptor& sc, const Stamp& d) {
     RayHit hit;
     if (!pickNearCursor(d.at.x, d.at.y, d.r, cast, hit)) return false;
     DabParams p;
+    if (touched) *touched = center;
     p.center = center, p.viewDir = dir, p.radius = d.r / s.px * -(s.v.view * glm::vec4(center, 1.0f)).z, p.strength = d.strength;
     sc.dab(m, tree, BrushType::Standard, p, Symmetry{false, false, false});
     return true;
@@ -118,16 +119,18 @@ enum class Kind { Spray, Drag, Slide };
 
 struct Result {
     float high = 0, wide = 0, apart = 0;
+    float itself = 0; // Spray: the brush on the mesh against itself, its pen half a pixel over: as far apart as nobody can promise better
     size_t turned = 0, turnedToday = 0, touched = 0;
 };
 
 Result compare(Kind kind, float folds, float tilt, float strength, int strokes) {
     Scene s = scene(folds, tilt);
-    Mesh today = s.mesh;
+    Mesh today = s.mesh, over = s.mesh;
     const Mesh was = s.mesh;
-    BVH ourTree, todayTree;
-    ourTree.build(s.mesh), todayTree.build(today);
-    Sculptor our, by;
+    BVH ourTree, todayTree, overTree;
+    ourTree.build(s.mesh), todayTree.build(today), overTree.build(over);
+    Sculptor our, by, beside;
+    std::string far;
     ScreenSculpt::Scratch scratch;
     const float r = kRadius * s.px / 3.0f;
     const auto pen = [&](float t) { return s.seen(s.side * t + s.up * 0.02f); };
@@ -138,11 +141,19 @@ Result compare(Kind kind, float folds, float tilt, float strength, int strokes) 
         CHECK(by.beginStroke(today, "Sculpt"));
         if (kind == Kind::Spray) {
             Spray one(uint32_t(k + 1)), other(uint32_t(k + 1)); // (the same chance for both)
+            CHECK(beside.beginStroke(over, "Sculpt"));
             for (float t = -0.3f; t <= 0.3f; t += kRadius * 0.15f) {
                 pic.dab(ScreenSculpt::sprayed(onPicture({pen(t), r, strength}), one.next(r, 1.0f), 1.0f));
                 const SprayDab d = other.next(r, 1.0f);
-                onMesh(s, today, todayTree, by, {pen(t) + glm::vec2(d.offset.x, -d.offset.y), r * d.scale, strength * d.strength});
+                const Stamp at{pen(t) + glm::vec2(d.offset.x, -d.offset.y), r * d.scale, strength * d.strength};
+                glm::vec3 touched(1e9f);
+                onMesh(s, today, todayTree, by, at, &touched);
+                onMesh(s, over, overTree, beside, {at.at + 0.5f, at.r, at.strength});
+                const ScreenSculpt::OnMesh laid = pic.onMesh(nullptr, nullptr).back();
+                if (const float gap = glm::distance(laid.kernel.center, touched) / laid.kernel.r; gap > 0.1f)
+                    far += " " + std::to_string(pic.dabs()) + ":" + std::to_string(gap) + (glm::distance(s.seen(laid.kernel.center), at.at) > 0.8f ? " (beside the outline)" : "");
             }
+            beside.endStroke();
         } else {
             for (int i = 1; i <= 8; ++i) { // the pen moves, the stamp with it
                 const Stamp at = kind == Kind::Drag ? Stamp{pen(0.0f), 1.4f * r * float(i) / 8.0f, strength} : Stamp{pen(-0.2f + 0.04f * float(i)), r, strength};
@@ -171,6 +182,7 @@ Result compare(Kind kind, float folds, float tilt, float strength, int strokes) 
     for (size_t i = 0; i < was.positions.size(); ++i) {
         area += way(s.mesh, i) > 0.5f * topToday, areaToday += way(today, i) > 0.5f * topToday;
         out.apart = std::max(out.apart, glm::distance(s.mesh.positions[i], today.positions[i]) / topToday);
+        if (kind == Kind::Spray) out.itself = std::max(out.itself, glm::distance(over.positions[i], today.positions[i]) / topToday);
     }
     out.high = top / topToday, out.wide = area / std::max(areaToday, 1.0f);
     for (const glm::uvec3& t : was.triangles) {
@@ -180,9 +192,10 @@ Result compare(Kind kind, float folds, float tilt, float strength, int strokes) 
         out.touched += today.positions[t.x] != was.positions[t.x] || today.positions[t.y] != was.positions[t.y] || today.positions[t.z] != was.positions[t.z];
     }
     static const char* const kKinds[] = {"spray", "drag stamp", "slide stamp"};
-    std::printf("  %-11s %-7s %2.0f deg %3.0f %2d strokes: height %.3f, area %.3f, apart %.3f | turned %zu (%zu) of %zu | %.3f radii | %s\n", kKinds[int(kind)],
-                folds == kRim ? "rim" : folds < 0 ? "level" : "leaning", double(tilt), double(strength * 100.0f), strokes, double(out.high), double(out.wide), double(out.apart),
+    std::printf("  %-11s %-7s %2.0f deg %3.0f %2d strokes: height %.3f, area %.3f, apart %.3f (%.3f) | turned %zu (%zu) of %zu | %.3f radii | %s\n", kKinds[int(kind)],
+                folds == kRim ? "rim" : folds < 0 ? "level" : "leaning", double(tilt), double(strength * 100.0f), strokes, double(out.high), double(out.wide), double(out.apart), double(out.itself),
                 out.turned, out.turnedToday, out.touched, double(topToday / kRadius), log.c_str());
+    if (!far.empty()) std::printf("      dabs elsewhere (radii):%s\n", far.c_str());
     std::fflush(stdout);
     return out;
 }
