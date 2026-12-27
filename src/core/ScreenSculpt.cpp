@@ -488,7 +488,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
             if (on < kFew && !(asked ? asking_.level == 0 : allThere(l.mesh.kernel.center, l.mesh.kernel.r, r))) {
                 l.mesh = seen;
                 if (told_) l.mesh.kernel.center = touched; // (only the plane is the picture's: a place asked of the mesh stays, here and at the lay)
-                if (!run_.showing) ++scarce_;
+                if (!run_.showing) ++scarce_, doubt(); // (its plane leads the dabs after it, and another picture of the same mesh has another)
             } else if (on == 0) {
                 return false;
             }
