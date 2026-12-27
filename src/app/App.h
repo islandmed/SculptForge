@@ -704,14 +704,18 @@ private:
         Uint64 lift = 0;
         uint64_t number = 0;
     };
-    std::unique_ptr<PictureStroke> picture_; // the one being painted
-    std::deque<std::unique_ptr<PictureStroke>> pictureStrokes_;
-    std::unique_ptr<PictureStroke> pictureSpare_; // (its memory, for the next)
+    std::shared_ptr<PictureStroke> picture_; // the one being painted
+    std::deque<std::shared_ptr<PictureStroke>> pictureStrokes_;
+    // On the mesh (an undo step, the next stroke may begin), not on the graphics card yet: afterLiftBusy(). A turned view draws these over what the card has,
+    // as it does pictureStrokes_. All in both lists come from ONE picture: a new one is read only when both are empty (screenFirstShow, afterLiftFinish).
+    std::deque<std::shared_ptr<PictureStroke>> pictureOnMesh_;
+    void screenFirstOnCard() { pictureOnMesh_.clear(); } // in the call that gives the card all of them
+    std::shared_ptr<PictureStroke> pictureSpare_; // (its memory, for the next, once nobody else holds it)
     ScreenSculpt::Scratch pictureScratch_;
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
     uint64_t pictureNumber_ = 0;
     void screenFirstWaiting();
-    std::unique_ptr<PictureStroke> newPictureStroke();
+    std::shared_ptr<PictureStroke> newPictureStroke();
     bool screenFirstPress(float x, float y, Uint8 button); // a press while they are being laid: true when it needn't wait
     bool screenFirstPressNow(float x, float y, Uint8 button);
     bool screenFirstRelease();                // the pen lifts. False: there was no such stroke
@@ -730,8 +734,10 @@ private:
     void drawPictureStrokesChip();
     std::string pictureWhy_; // why the last stroke on a heavy model went today's way; empty: it did not
     float pictureWay_ = 0.0f;
-    std::unique_ptr<PictureStroke> pictureRest_; // the last one, on the mesh, its picture still standing (screenFirstDone)
-    Uint64 pictureRestEnd_ = 0;
+    std::shared_ptr<PictureStroke> pictureRest_; // the last one, on the mesh, its picture still standing (screenFirstDone)
+    bool pictureRestNew_ = false; // since this frame
+    bool afterLiftBusy() const;   // work for the laid stroke that is still spread over the next frames: the scene is drawn after it
+    void afterLiftFinish();       // ... all of it now: a new picture is wanted
     size_t pictureRestUndo_ = 0;
     bool viewShotAsked_ = false; // (a script's view_shot: the next frame to SF_PICTURE_SHOTS)
     Uint64 pressAt_ = 0; // (SF_STROKE_LOG: a press whose first dab has not been placed)
