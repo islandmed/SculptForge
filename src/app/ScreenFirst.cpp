@@ -28,10 +28,6 @@ double msSince(Uint64 t0) { return double(SDL_GetTicksNS() - t0) * 1e-6; }
 
 } // namespace
 
-// Clay on the picture leaves another height drawn slowly than drawn fast on a finely folded model: until that is cured Clay strokes are the
-// mesh's (SF_PICTURE_CLAY=1: tests).
-constexpr bool kClayOnPicture = false;
-
 // Points from which strokes are worked out on the picture.
 size_t heavyFrom() {
     static const size_t least = [] { // (SF_SCREEN_FIRST_VERTICES: tests with a smaller mesh)
@@ -62,10 +58,6 @@ void App::setPictureStrokes(bool on) {
 }
 
 const char* App::screenFirstRefusal() {
-    static const bool clay = [] {
-        const char* v = std::getenv("SF_PICTURE_CLAY");
-        return v && *v ? *v == '1' : kClayOnPicture;
-    }();
     // A graphics card in software draws a frame slower than the brush works.
     static const bool software = [] {
         for (const char* test : {"SF_SCREEN_FIRST", "SF_PICTURE_SOFTWARE"}) // (tests on a computer without a graphics card)
@@ -80,7 +72,7 @@ const char* App::screenFirstRefusal() {
     if (mesh.vertexCount() < heavyFrom()) return "a light model";
     if (software || renderer_.pictureFailed()) return "this graphics card";
     if (!strokeSculpt_ || strokePaint_ || strokeMask_ || strokeFaceGroup_) return "painting and masking";
-    if (strokeRecipe() || !(strokeBrush_ == BrushType::Standard || (clay && strokeBrush_ == BrushType::Clay))) return "this brush";
+    if (strokeRecipe() || !(strokeBrush_ == BrushType::Standard || strokeBrush_ == BrushType::Clay)) return "this brush";
     if (strokeType_ != StrokeType::Dots && strokeType_ != StrokeType::LazyMouse) return "this stroke type";
     if (!doc_.brushAlpha.empty() || (alphaPool_ && !alphaPool_->empty()) || rollStroke_ || doc_.stencil.active()) return "an alpha or a stencil";
     if (!accumulate_ || autoMask_.any() || uiPrefs_.connectedOnly || uiPrefs_.viewFalloff || uiPrefs_.contactFacing || uiPrefs_.visibleOnly) return "a brush option";
