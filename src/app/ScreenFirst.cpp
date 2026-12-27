@@ -4,6 +4,7 @@
 // Strokes on the picture (core/ScreenSculpt.h). On a heavy mesh a stroke moves the picture under the pen, and is laid on the mesh once, when
 // the pen lifts, through the stroke's normal undo record. Strokes it doesn't take are drawn as always; the log and the button on the view say why.
 #include "app/App.h"
+#include "core/FrameSpans.h"
 #include "app/AsyncStroke.h"
 #include "app/I18n.h"
 #include "app/Theme.h"
@@ -264,6 +265,7 @@ std::unique_ptr<App::PictureStroke> App::newPictureStroke() {
 }
 
 bool App::screenFirstRelease() {
+    SF_SPAN("picture: release");
     drainStrokeDabs(0.0);
     if (screenFirst_ != ScreenFirst::Painting) return false;
     screenFirstShow();
@@ -293,6 +295,7 @@ void App::screenFirstLay(PictureStroke& p) {
 }
 
 void App::screenFirstStart() {
+    SF_SPAN("picture: start laying");
     PictureStroke& p = *pictureStrokes_.front();
     if (!p.begun) p.begun = doc_.sculptor.beginStroke(doc_.mesh, p.label, doc_.activeLayer);
     if (!solver_) solver_ = std::make_unique<StrokeSolver>(*this);
@@ -308,6 +311,7 @@ void App::screenFirstPump() {
 }
 
 void App::screenFirstDone() {
+    SF_SPAN("picture: done");
     const bool waits = firstDabPending_; // (the next stroke's pen, down but not pressing yet)
     finishStrokeNow();
     firstDabPending_ = waits;
@@ -335,6 +339,7 @@ void App::screenFirstDone() {
 }
 
 void App::screenFirstRestOver() {
+    SF_SPAN("picture: rest over");
     if (!pictureRest_) return;
     pictureSpare_ = std::move(pictureRest_);
     renderer_.dropPicture();
@@ -342,6 +347,7 @@ void App::screenFirstRestOver() {
 }
 
 bool App::screenFirstFlush() {
+    SF_SPAN("picture: flush");
     if (asyncStroke_ && !pictureStrokes_.empty()) solverWait();
     if (screenFirst_ != ScreenFirst::Off) screenFirstRelease();
     if (pictureStrokes_.empty()) return false;
@@ -463,6 +469,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
 }
 
 bool App::screenFirstPress(float x, float y, Uint8 button) {
+    SF_SPAN("picture: press");
     if (pictureStrokes_.empty() && !pictureRest_) return false;
     const bool taken = screenFirstPressNow(x, y, button);
     static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;

@@ -10,6 +10,7 @@
 // thread reads or writes them then (syncScene and the pollers wait, and every path that edits the document
 // ends the stroke first, which waits for the solver).
 #include "app/AsyncStroke.h"
+#include "core/FrameSpans.h"
 
 #include "core/Micro.h"
 #include "core/HardwareProfile.h"
@@ -414,12 +415,14 @@ std::string App::drainStatus() const {
 }
 
 void App::solverWait() {
+    SF_SPAN("wait for the solver");
     if (!solver_) return;
     solver_->wait();
     if (solver_->done) commitSolverBatch();
 }
 
 void App::commitSolverBatch() {
+    SF_SPAN("commit batch");
     StrokeSolver& s = *solver_;
     s.done = false;
     // (a batch came through: whatever held the solver up is over, and the next save waits for the stroke's rest as any save does. Without this a
@@ -539,6 +542,7 @@ void App::startStrokeEndWork() {
 }
 
 void App::pumpStroke() {
+    SF_SPAN("pump stroke");
     if (!asyncStroke_) return;
     if (!pictureStrokes_.empty()) {
         if (screenFirst_ == ScreenFirst::Painting) drainStrokeDabs(kBackgroundBatchSeconds); // (the next stroke, while the last ones are laid)
@@ -655,6 +659,7 @@ void App::commitLiveMove() {
 }
 
 void App::finishStrokeNow() {
+    SF_SPAN("finish stroke");
     const auto endStart = std::chrono::steady_clock::now();
     struct EndWork { // (the bench's release_end_ms: this too is the stroke's end work)
         App& app;
@@ -664,10 +669,10 @@ void App::finishStrokeNow() {
     commitLiveMove();
     if (solver_) solver_->finalize = false;
     if (asyncStroke_ && (doc_.sculptor.normalsPending() || doc_.sculptor.draftPending())) ++strokeEndLeftovers_;
-    doc_.sculptor.flushDraft(doc_.mesh, doc_.bvh); // (a draft stroke ended here rather than on the solver thread)
+    { SF_SPAN("flush draft"); doc_.sculptor.flushDraft(doc_.mesh, doc_.bvh); } // (a draft stroke ended here rather than on the solver thread)
     if (asyncStroke_ && doc_.mesh.dirtyBegin < doc_.mesh.dirtyEnd) ++strokeEndRepacks_;
     renderer_.setDraftNormals(0);
-    if (asyncStroke_) renderer_.refineStrokeBounds(doc_.meshKey(doc_.activePart), displayedMesh()); // (the quick ones)
+    if (SF_SPAN("refine bounds"); asyncStroke_) renderer_.refineStrokeBounds(doc_.meshKey(doc_.activePart), displayedMesh()); // (the quick ones)
     strokeFinishing_ = false;
     asyncStroke_ = false;
     renderer_.setGhost(0, GhostStroke());
@@ -689,20 +694,22 @@ void App::finishStrokeNow() {
     if (const size_t bad = doc_.sculptor.nonFiniteDabs) // (gh#229: the dabs were dropped, the mesh is as it was)
         SDL_Log("stroke: %zu dabs of %s dropped: the brush computed a non-finite offset, or its layer's weight was 0 (pressure %.3f)", bad,
                 brushLabel(strokeBrush_), double(strokePressure()));
+    framespans::Span ending("end stroke: undo record");
     UndoRecord r = doc_.sculptor.endStroke();
+    ending.end();
     if (!doc_.sculptor.droppedSetsNote.empty()) toastInViewport(doc_.sculptor.droppedSetsNote, 5.0); // (also the status line)
     if (traceStroke) tracePerfStroke(r.label);
     finishPaintStroke(r);
     if (const size_t fixed = doc_.sculptor.lastFixedStrokes())
         status_ = fixed == 1 ? "1 editable stroke under this one is now fixed in place"
                              : std::to_string(fixed) + " editable strokes under this one are now fixed in place";
-    strokeEndedForRemesh(r); // Tool > Remesh > Remesh after each stroke (#121): stretched enough to remesh?
+    { SF_SPAN("stretch check"); strokeEndedForRemesh(r); } // Tool > Remesh > Remesh after each stroke (#121): stretched enough to remesh?
     if (!r.empty()) {
         // A stroke that wrote no face group leaves the answer to 'more than one group?' as it was, so the frame it ends in does not read
         // every triangle's group again (PanelParts.cpp keys it on the undo step: 28M entries on a 28M-triangle Part of one group).
         // (Not a stroke that edited triangles: it can take a group's last one away and end on the same count.)
         const bool groupsKept = r.facegroups.empty() && !r.topology && splitGroupsKey_ == splitGroupsKeyNow();
-        doc_.undo.push(std::move(r));
+        { SF_SPAN("undo push"); doc_.undo.push(std::move(r)); }
         if (groupsKept) splitGroupsKey_ = splitGroupsKeyNow();
         doc_.modified = true;
         updateTitle();

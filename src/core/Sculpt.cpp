@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Sculpt.h"
+#include "core/FrameSpans.h"
 #include "core/QuickRemesh.h"
 #include "core/Skeleton.h"
 #include "core/SelectionSets.h"
@@ -818,6 +819,7 @@ void Sculptor::clearRecorded() {
 }
 
 bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
+    SF_SPAN("begin stroke");
     if (layer >= static_cast<int>(mesh.layers.size())) layer = -1;
     if (!mesh.layerTakesOffsets(layer)) return false;
     clearRecorded(); // a stroke that never ended
@@ -1562,7 +1564,7 @@ UndoRecord Sculptor::endStroke() {
     std::vector<uint32_t>().swap(pinchDabStamp_), std::vector<float>().swap(pinchTaper_);
     clayStart_ = StartStore();
     std::vector<uint32_t>().swap(capStamp_), std::vector<glm::vec3>().swap(capStart_), std::vector<float>().swap(capMax_);
-    clearRecorded();
+    { SF_SPAN("clear the recorded marks"); clearRecorded(); }
     active_ = false;
     grabVerts_.clear();
     grabAll_.clear();

@@ -7,6 +7,7 @@
 // Layers, Geometry, Remesh, Masking, Face groups, Visibility, Export and
 // Display sub-palettes.
 #include "app/App.h"
+#include "core/FrameSpans.h"
 #include "app/StoreBilling.h"
 #include "render/CameraViews.h"
 #include "app/NativeDialog.h"
@@ -967,6 +968,7 @@ const App::SizeBounds& App::sizeBounds() {
     for (size_t i = 0; i < doc_.parts.size(); ++i)
         if (!doc_.parts[i].visible) key ^= 0xC2B2AE3D27D4EB4Full * (i + 1);
     if (key == sizeBounds_.key) return sizeBounds_;
+    SF_SPAN("size line: box of all points");
     sizeBounds_.key = key, sizeBounds_.part = doc_.mesh.bounds();
     ++sizeWalks_;
     return sizeBounds_;

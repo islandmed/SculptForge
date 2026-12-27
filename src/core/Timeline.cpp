@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Timeline.h"
+#include "core/FrameSpans.h"
 
 #include "core/Commands.h"
 #include "core/Document.h"
@@ -228,6 +229,7 @@ void Timeline::captureFrom(Node& n, const UndoRecord& r, Mesh& mesh) {
         bool inside = true;
     };
     constexpr size_t kBlock = size_t(1) << 14;
+    framespans::Span box("timeline: box of the changed points");
     std::vector<Part> parts((idx.size() + kBlock - 1) / kBlock);
     const size_t vertices = mesh.vertexCount();
     poolFor(idx.size(), [&](size_t b, size_t e) {
@@ -251,7 +253,9 @@ void Timeline::captureFrom(Node& n, const UndoRecord& r, Mesh& mesh) {
     }
     n.center = (lo + hi) * 0.5f;
     n.radius = glm::length(hi - lo) * 0.5f;
+    box.end();
     if (fastShape(r) && mesh.layers.empty()) {
+        SF_SPAN("timeline: copy of the changed points");
         gather(mesh.positions, idx, n.other);
         n.fast = true;
     }
@@ -314,6 +318,7 @@ void Timeline::undoDroppedOldest() {
 void Timeline::undoCleared() { reset(); }
 
 void Timeline::sync(Document& doc) {
+    SF_SPAN("timeline sync");
     stack_ = &doc.undo;
     if (doc.undo.listener.get() != this) return;
     // The stack and the tree should always agree; if something replaced the stack's steps behind our back,
@@ -359,6 +364,7 @@ void Timeline::maybeCheckpoint(const Mesh& mesh) {
     if (cursor_ > 0 && !nodes_[id].fast) return; // a checkpoint helps runs of fast steps
     const size_t bytes = mesh.vertexCount() * sizeof(glm::vec3);
     if (bytes > checkpointBudget) return;
+    SF_SPAN("timeline: checkpoint, all points");
     std::vector<glm::vec3> copy(mesh.vertexCount());
     poolFor(copy.size(), [&](size_t b, size_t e) { std::memcpy(&copy[b], &mesh.positions[b], (e - b) * sizeof(glm::vec3)); },
             1 << 18);

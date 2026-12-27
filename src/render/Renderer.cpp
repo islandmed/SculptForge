@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "render/Renderer.h"
+#include "core/FrameSpans.h"
 #include "render/MicroRenderer.h"
 
 #include "core/LitMaterial.h"
@@ -3174,6 +3175,7 @@ void Renderer::buildLines(MeshSlot& s, const Mesh& mesh) {
 // The motion proxies of the clusters that changed since they were built (all of them at first), each in its
 // own part of the proxy buffer.
 void Renderer::buildProxies(MeshSlot& s, const Mesh& mesh) {
+    SF_SPAN("motion proxies");
     const size_t nc = s.order.clusters().size();
     s.proxyStale.resize(nc, 1);
     s.proxyCount.resize(nc, 0);
@@ -5431,8 +5433,12 @@ void Renderer::markCoarseDirty(MeshSlot& s, uint32_t c) {
 // After a stroke: the points of the cells the edited clusters' vertices are in, and up the levels
 // (updateCoarseLevels), sent up whole (a few MB).
 void Renderer::updateCoarse(MeshSlot& s, const Mesh& mesh) {
+    SF_SPAN("coarse levels");
     const auto start = std::chrono::steady_clock::now();
+    framespans::Span worked("coarse: worked out");
     const std::vector<uint32_t> changed = updateCoarseLevels(*s.coarse, mesh, s.order, s.coarsePending);
+    worked.end();
+    SF_SPAN("coarse: sent");
     gl::BindVertexArray(s.coarseVao);
     if (!changed.empty()) uploadCoarsePoints(s), uploadCoarseAttributes(s);
     gl::BindVertexArray(0);
@@ -6098,6 +6104,7 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
 }
 
 void Renderer::commitStrokeUpload(StrokeUpload& up) {
+    SF_SPAN("hand over the upload");
     if (!up.ready) return;
     up.ready = false;
     MeshSlot* found = nullptr;
@@ -6106,6 +6113,7 @@ void Renderer::commitStrokeUpload(StrokeUpload& up) {
     if (!found) return;
     MeshSlot& s = *found;
     if (up.regrid) s.grid = up.grid; // (with every vertex, packed on it)
+    framespans::Span sending(up.staged ? "send: GPU copies from staging" : "send: from main memory");
     if (!up.ranges.empty() && up.staged && up.stagingIndex >= 0) { // (packed into a staging buffer: the GPU copies)
         Staging& st = persist_[up.stagingIndex];
         gl::BindBuffer(GL_COPY_READ_BUFFER, st.buffer);
@@ -6124,6 +6132,8 @@ void Renderer::commitStrokeUpload(StrokeUpload& up) {
                               GLsizeiptr(size_t(r.end - r.begin) * sizeof(PackedVertex)), up.data.data() + r.offset);
         gl::BindBuffer(GL_ARRAY_BUFFER, 0);
     }
+    sending.end();
+    SF_SPAN("cluster boxes and marks");
     if (!up.movedClusters.empty()) {
         s.bounds.resize(s.order.clusters().size());
         s.proxyStale.resize(s.bounds.size(), 1);
