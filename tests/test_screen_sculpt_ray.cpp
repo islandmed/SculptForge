@@ -20,7 +20,7 @@ namespace {
 // One stroke along the top of the ring. Every `every` dabs, rays round the pen and beside it: MeshRay against every point through every dab.
 // `back`: the dabs go to and fro over one place this wide (radians), 0: straight on. `side`: rays each way from the pen's.
 void against(const Mesh& start, const char* name, BrushType type, float radius, int dabs, float back, int every, int side,
-             const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}, bool invert = false) {
+             const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}, bool invert = false, bool boxes = false) {
     BVH tree;
     tree.build(start);
     MeshRay ray;
@@ -82,9 +82,35 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
     std::fflush(stdout);
     CHECK(differ == 0);
     CHECK(over == 0);
+    if (boxes) {
+        const size_t out = ray.outside();
+        std::printf("    ... %zu corners outside their boxes\n", out);
+        CHECK(out == 0);
+    }
 }
 
 } // namespace
+
+// Clay's long stroke, raised and carved: its boxes remember round where kept places are. On folds, and across a wall (a step up, where points lie far below a dab's plane).
+TEST(mesh_ray_is_the_ray_on_clays_long_strokes) {
+    const Mesh ring = makeTorus(640, 2.0f);
+    Mesh folded = ring, walled = ring;
+    for (size_t v = 0; v < ring.vertexCount(); ++v) {
+        const glm::vec3 x = ring.positions[v];
+        const float at = std::atan2(x.z, x.x);
+        folded.positions[v] += ring.normals[v] * (0.06f * std::sin(40.0f * at));
+        walled.positions[v] += ring.normals[v] * (0.2f * std::clamp((at + 0.38f) * 100.0f, 0.0f, 1.0f));
+    }
+    folded.recomputeAllNormals();
+    walled.recomputeAllNormals();
+    for (const bool invert : {false, true})
+        for (const float radius : {0.02f, 0.12f, 0.25f}) {
+            std::printf("%s: ", invert ? "carved" : "raised");
+            against(folded, "folds", BrushType::Clay, radius, 600, 2.0f * radius, 50, 3, {}, {}, invert, true);
+            std::printf("%s: ", invert ? "carved" : "raised");
+            against(walled, "wall", BrushType::Clay, radius, 600, 2.0f * radius, 50, 3, {}, {}, invert, true);
+        }
+}
 
 TEST(mesh_ray_is_the_ray_at_the_dabbed_mesh) {
     const Mesh ring = makeTorus(640, 2.0f);
