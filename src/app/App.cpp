@@ -4062,7 +4062,7 @@ void App::strokeTo(float x, float y) {
         // (the queued work: the tier's stroke_backlog_ms, SF_TIER_STROKE_BACKLOG_MS; more for a large brush)
         const double backlogSeconds = strokeBacklogSecondsFor(radiusPx_, currentTierConfig().budgets.strokeBacklogMs / 1000.0);
         if (!rolling && screenFirst_ == ScreenFirst::Off) // (a thinned tile leaves a gap in the strip: Roll keeps every one)
-            dabQueue_.thin(strokeBacklogLimit(dabSeconds_, fixedLimit, backlogSeconds, kStrokeBacklogMinDabs, floorSeconds));
+            dabsThinned_ += dabQueue_.thin(strokeBacklogLimit(dabSeconds_, fixedLimit, backlogSeconds, kStrokeBacklogMinDabs, floorSeconds));
     } else {
         drainStrokeDabs(0.0); // scripts, UI tests and recordings place every dab at once, as before
     }
