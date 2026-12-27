@@ -1,0 +1,23 @@
+# At rest the frames end: the picture is there once, and nothing more is asked for.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+camera 0 0
+key f
+wait_idle 30
+brush_size 14
+wait 1
+mouse_move 0.44 0.44
+wait 3
+expect_value picture_ahead_taken == 1
+remember picture_ahead_asked asked
+wait 1
+expect_value picture_ahead_asked == $asked
+# (another view: another rest)
+camera 30 0
+wait_idle 30
+mouse_move 0.45 0.45
+wait 3
+expect_value picture_ahead_taken == 2
+remember picture_ahead_asked again
+wait 1
+expect_value picture_ahead_asked == $again

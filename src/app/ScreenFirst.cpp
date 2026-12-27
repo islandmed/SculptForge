@@ -355,6 +355,8 @@ void App::screenFirstShow() {
         if (now.stays()) {
             redrawIn(0.0);
         } else {
+            const glm::ivec2 drawn = renderer_.pictureFrames();
+            SDL_Log("picture stroke: drawn in %d frames, %d of them whole", drawn.x, drawn.y);
             SDL_Log("picture stroke: the scene again after %d frames of the picture, %d strokes on it (%s)", now.frames, now.strokes, !now.sameMesh ? "the mesh is another" : !now.sameView ? "the view is another" : now.strokes >= PictureRest::kStrokes ? "strokes enough" : now.frames >= PictureRest::kMost ? "long enough" : "nothing left to do");
             screenFirstRestOver();
         }

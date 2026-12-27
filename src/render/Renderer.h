@@ -375,6 +375,9 @@ public:
     // the same `depth` then finds it done, if what the last frame showed is still the same; else it does it all itself, as ever.
     bool pictureAhead(const Camera& camera, uint64_t scene, double now, std::vector<float>& depth);
     bool pictureWasAhead() const { return wasAhead_; }
+    size_t pictureAheadAsked() const { return aheadAsked_; } // frames pictureAhead() wanted, since the start (tests: they end)
+    size_t pictureAheadTaken() const { return aheadTaken_; }
+    glm::ivec2 pictureFrames() { return {picture_.surface().frames(), picture_.surface().wholeFrames()}; } // drawn from the last picture; with nothing kept
     // The frame as drawn can be one: beside other Parts not with X-Ray, a see-through cutter or an active Part of glass.
     bool pictureTakesParts(bool xray) const;
     void setPictureMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho) {
@@ -839,9 +842,20 @@ private:
     std::shared_ptr<const FrameShown> aheadOf_, seen_; // seen_: the last frame's, the same since seenAt_
     double seenAt_ = 0.0;
     std::array<double, 3> aheadMs_{};
-    size_t aheadTaken_ = 0;
+    size_t aheadTaken_ = 0, aheadAsked_ = 0;
+    // One rest: the same model from the same place. Something that is sent to the card in every frame would never let a picture be, and frames be asked for without end.
+    struct Rest {
+        uint64_t scene = 0;
+        glm::mat4 view{1.0f}, proj{1.0f};
+        double since = 0.0; // when frames began to be asked for
+        bool asking = false, given = false;
+        int taken = 0;
+        bool operator==(const Rest& o) const { return scene == o.scene && view == o.view && proj == o.proj; } // (where it is, not what came of it)
+    } rest_;
+    bool stepAhead(const Camera& camera, uint64_t scene, double now, std::vector<float>& depth);
     bool finishAhead(const Camera& camera); // from Taken to Asked
     bool takeAhead(const Camera& camera, uint64_t scene, std::vector<float>& depth);
+    bool steady_ = false; // the last frame was as the one before
     bool wasAhead_ = false, viewSpoiled_ = false; // viewSpoiled_: the view's target was drawn into since the last frame
     bool pictureWanted_ = false, pictureHeld_ = false;
     ScreenSculpt::Waiting waiting_;

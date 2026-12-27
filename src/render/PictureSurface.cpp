@@ -505,7 +505,7 @@ void setView(GLuint prog, const PictureSurface::Held& h) {
 } // namespace
 
 bool PictureSurface::begin(const Held& held) {
-    moved_[0] = moved_[1] = drawn_[0] = drawn_[1] = fresh_[0] = fresh_[1] = kept_[0] = kept_[1] = begun_[0] = begun_[1] = {}, shown_ = around_ = 0, whole_ = true;
+    moved_[0] = moved_[1] = drawn_[0] = drawn_[1] = fresh_[0] = fresh_[1] = kept_[0] = kept_[1] = begun_[0] = begun_[1] = {}, shown_ = around_ = 0, whole_ = true, frames_ = wholes_ = 0;
     if (failed_ || held.rect.z <= 1 || held.rect.w <= 1) return false;
     const int w = held.rect.z, h = held.rect.w;
     if (!programs() || !make(place_, GL_RGBA32F, w, h) || !make(normal_, kRgba16F, w, h) || !make(began_, GL_RGBA32F, w, h)) {
@@ -721,6 +721,7 @@ bool PictureSurface::draw(GLuint target, const Look& look, bool unlit) {
         }
     }
     fresh_[0] = fresh_[1] = {}, kept_[0] = drawn_[0], kept_[1] = drawn_[1];
+    ++frames_, wholes_ += whole_;
     whole_ = false, lastUnlit_ = unlit, lastStep_ = step, last_ = look;
     gl::Disable(GL_DEPTH_TEST);
     gl::BindFramebuffer(GL_FRAMEBUFFER, target);

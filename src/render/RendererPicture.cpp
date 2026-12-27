@@ -88,9 +88,11 @@ struct Renderer::FrameShown {
 };
 
 Renderer::FrameShown Renderer::frameShown(uint64_t scene) const {
+    static const bool restless = [] { const char* v = std::getenv("SF_PICTURE_AHEAD"); return v && std::string_view(v) == "restless"; }(); // (for the test: as if every frame sent something)
+    static uint64_t each = 0;
     return {scene, pictureFrom_, pictureWindow_, pictureSource_, pictureTo_, pictureRect_, pictureSurround_, pictureScale_, frameView_, frameProj_, pictureLook_, pictureSettings_, drawList_,
             {lastDrawn_, lastCoarseClusters_}, {previewOnly_, stillWanted_, proxyUsed_, occlusionDrawn_, floorGridDrawn_, !ghost_.dabs.empty()},
-            {gl::textureUploads(), gl::bufferUploads()}};
+            {gl::textureUploads() + (restless ? ++each : 0), gl::bufferUploads()}};
 }
 
 bool Renderer::finishAhead(const Camera& camera) {
@@ -103,6 +105,26 @@ bool Renderer::finishAhead(const Camera& camera) {
 }
 
 bool Renderer::pictureAhead(const Camera& camera, uint64_t scene, double now, std::vector<float>& depth) {
+    Rest here{scene, camera.view(), camera.projection()};
+    if (!(here == rest_)) rest_ = here;
+    if (rest_.given) return true; // (what is there already can still be taken)
+    if (!rest_.asking) rest_.since = now;
+    const bool done = stepAhead(camera, scene, now, depth);
+    // A second of a still view without two frames alike; or three seconds at whatever step (a frame may well take a second by itself: alike, its next step is the picture).
+    const double asked = now - rest_.since;
+    const bool never = !done && (asked > 3.0 || (asked > 1.0 && ahead_ == Ahead::None && !steady_));
+    if (never || rest_.taken >= 3) {
+        rest_.given = true, rest_.asking = false;
+        SDL_Log("picture stroke: no picture is taken at rest here until something changes: %s after %.1f s (sent since the start: %llu to textures, %llu to buffers)", never ? "none can be had" : "it was taken three times", asked, static_cast<unsigned long long>(gl::textureUploads()),
+                static_cast<unsigned long long>(gl::bufferUploads()));
+        return true;
+    }
+    rest_.asking = !done;
+    aheadAsked_ += !done;
+    return done;
+}
+
+bool Renderer::stepAhead(const Camera& camera, uint64_t scene, double now, std::vector<float>& depth) {
     static const bool off = [] { const char* v = std::getenv("SF_PICTURE_AHEAD"); return v && *v == '0'; }();
     if (off || pictureHeld_ || scene == 0 || pictureFrom_.z == 0 || camera.view() != frameView_ || camera.projection() != frameProj_ || !ghost_.dabs.empty()) return true;
     const FrameShown shown = frameShown(scene);
@@ -112,14 +134,21 @@ bool Renderer::pictureAhead(const Camera& camera, uint64_t scene, double now, st
     const auto lap = [&](size_t step, auto&& work) {
         if (timed) gl::Finish();
         const Uint64 t0 = SDL_GetTicksNS();
+        const std::array<uint64_t, 2> sent = {gl::textureUploads(), gl::bufferUploads()};
         const bool ok = work();
+        if (const std::array<uint64_t, 2> own = {gl::textureUploads() - sent[0], gl::bufferUploads() - sent[1]}; own[0] + own[1]) { // (what the step itself sent is no change)
+            FrameShown of = *aheadOf_;
+            of.uploads[0] += own[0], of.uploads[1] += own[1];
+            aheadOf_ = std::make_shared<const FrameShown>(std::move(of));
+        }
         if (timed) gl::Finish();
         aheadMs_[step] = double(SDL_GetTicksNS() - t0) * 1e-6;
         return ok;
     };
     if (ahead_ == Ahead::None) {
         // Not while anything changes: only once it has been the same for a moment.
-        if (!seen_ || !shown.same(*seen_)) seen_ = std::make_shared<const FrameShown>(shown), seenAt_ = now;
+        steady_ = seen_ && shown.same(*seen_);
+        if (!steady_) seen_ = std::make_shared<const FrameShown>(shown), seenAt_ = now;
         if (now - seenAt_ < 0.15 || viewSpoiled_) return false;
         aheadOf_ = seen_;
         const bool taken = viewFbo_ && pictureFrom_ == glm::ivec3(viewW_, viewH_, viewSamples_) && pictureLook_.material.drawable() &&
@@ -130,7 +159,7 @@ bool Renderer::pictureAhead(const Camera& camera, uint64_t scene, double now, st
     if (ahead_ == Ahead::Taken) return ahead_ = lap(1, [&] { return finishAhead(camera); }) ? Ahead::Asked : Ahead::No, ahead_ == Ahead::No;
     if (!lap(2, [&] { return picture_.read(depth, false); })) return false;
     ahead_ = Ahead::Ready;
-    ++aheadTaken_;
+    ++aheadTaken_, ++rest_.taken;
     SDL_Log("picture stroke: number %zu taken at rest: the view and the model's facts %.1f ms, the other Parts %.1f, the depths fetched %.1f%s", aheadTaken_, aheadMs_[0], aheadMs_[1], aheadMs_[2],
             timed ? "" : " (without the card's share)");
     return true;

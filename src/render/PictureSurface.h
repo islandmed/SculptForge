@@ -69,6 +69,8 @@ public:
     // For the test: what draw() drew (colour with alpha 0 where nothing is, depth), within these boxes only.
     GLuint drawn() const { return out_.fbo; }
     const Box* drawnBoxes() const { return drawn_; }
+    int frames() const { return frames_; } // drawn since begin()
+    int wholeFrames() const { return wholes_; } // those of them with nothing kept from the one before
 
 private:
     struct Texture { GLuint id = 0, fbo = 0; int w = 0, h = 0, each = 0; }; // each: bytes a pixel
@@ -88,6 +90,7 @@ private:
     Box fresh_[2], kept_[2], begun_[2]; // kept_: what was drawn_ the last time; begun_: where the begun dab showed the last time (it is gone again by the next)
     int around_ = 0;          // the farthest any point is from its pixel, and one
     bool whole_ = true, lastUnlit_ = false;
+    int frames_ = 0, wholes_ = 0;
     float lastStep_ = 0.0f;
     Look last_;
     bool failed_ = false;
