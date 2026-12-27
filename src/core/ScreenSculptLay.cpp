@@ -268,15 +268,32 @@ std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch
     // Even among the points in reach, by their numbers alone, so it leans no way: as many as give the dab that reaches the fewest its share.
     const std::vector<uint32_t>& reached = scratch->reached;
     Ground g;
+    // With an image each point brings its twin, chosen by the lower number of the two: the sums of both sides have the same terms in the same order.
+    const Twins* const twins = twice_ && scratch->twins && scratch->twins->fits(*mesh, copy_) ? scratch->twins : nullptr;
     const auto take = [&](size_t one) {
         std::vector<std::vector<uint32_t>> parts((reached.size() + kPart - 1) / kPart);
         poolFor(reached.size(), [&](size_t b, size_t e) {
             for (size_t i = b; i < e; ++i)
-                if (scattered(reached[i], one)) parts[b / kPart].push_back(reached[i]);
+                if (const uint32_t v = twins ? std::min(reached[i], twins->at(*mesh, reached[i])) : reached[i]; scattered(v, one)) parts[b / kPart].push_back(v);
         }, kPart);
         g.pos.clear(), g.nrm.clear(), g.who.clear();
-        for (const auto& part : parts)
-            for (uint32_t v : part) g.pos.push_back(mesh->positions[v]), g.nrm.push_back(mesh->normals[v]), g.who.push_back(v);
+        const auto put = [&](uint32_t v) { g.pos.push_back(mesh->positions[v]), g.nrm.push_back(mesh->normals[v]), g.who.push_back(v); };
+        if (!twins) {
+            for (const auto& part : parts)
+                for (uint32_t v : part) put(v);
+            return;
+        }
+        std::vector<uint32_t> lower; // (both of a pair have named it)
+        for (const auto& part : parts) lower.insert(lower.end(), part.begin(), part.end());
+        std::sort(lower.begin(), lower.end());
+        lower.erase(std::unique(lower.begin(), lower.end()), lower.end());
+        g.twin.clear();
+        for (uint32_t v : lower) {
+            const uint32_t t = twins->at(*mesh, v), at = uint32_t(g.who.size());
+            put(v);
+            if (t == v) g.twin.push_back(at);
+            else put(t), g.twin.push_back(at + 1), g.twin.push_back(at);
+        }
     };
     const size_t thin = std::max<size_t>(1, reached.size() / (4 * kSample));
     take(thin);
@@ -284,7 +301,7 @@ std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch
     poolFor(dabs.size(), [&](size_t b, size_t e) {
         for (size_t k = b; k < e; ++k) {
             for (const glm::vec3& x : g.pos) count[k] += glm::distance(x, dabs[k].kernel.center) < dabs[k].reach();
-            if (!twice_ || scarce_ == 0) continue;
+            if (!twice_ || !(planned_ || twins)) continue;
             size_t there = 0; // (the image's plane needs its own)
             const glm::vec3 middle = copy_.point(dabs[k].kernel.center);
             for (const glm::vec3& x : g.pos) there += glm::distance(x, middle) < dabs[k].reach();
@@ -296,7 +313,7 @@ std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch
     g.thin = std::max<size_t>({1, fewest / kSample, reached.size() / kSamples});
     take(g.thin);
     const auto any = [&](auto is) { return std::any_of(dabs.begin(), dabs.end(), is); };
-    g.twice = twice_, g.copy = copy_, g.sides = twice_ && scarce_ > 0; // (nobody looks for twins here: a mirrored model may come out unlike itself in the last bits)
+    g.twice = twice_, g.copy = copy_, g.sides = twice_ && (planned_ || twins);
     if (any([](const OnMesh& d) { return d.rule || d.kernel.type == BrushType::Clay; })) g.first = g.pos;
     if (any([](const OnMesh& d) { return d.rule && d.rule->remembers; })) g.notes.assign(g.pos.size(), 0.0f);
     const auto function = [&](std::span<const float> all) { return all.size() == mesh->vertexCount() ? Weight([all](uint32_t v) { return all[v]; }) : Weight(); };
@@ -348,7 +365,7 @@ uint32_t chosen(uint64_t i, uint32_t level, size_t n) {
 } // namespace
 
 void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const Weight& weight, bool edges, const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown,
-                          const BVH* bvh, const Weight& imageWeight) {
+                          const Twins* twins, const Weight& imageWeight) {
     constexpr size_t kAim = 1500, kDense = size_t(1) << 20; // under the brush (up to twice as many and a margin); of the denser ones, at most
     ground_.reset(), planned_ = false;
     if (mesh.vertexCount() == 0 || mesh.normals.size() != mesh.vertexCount()) return;
@@ -366,7 +383,7 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
     poolFor(rows, [&](size_t from, size_t to) {
         for (size_t i = from; i < to; ++i) put(i, chosen(i, level, n));
     }, 1 << 14);
-    g->twice = twice_, g->copy = copy_, g->sides = twice_ && bvh;
+    g->twice = twice_, g->copy = copy_, g->sides = twice_;
     ground_ = g, planned_ = true;
     if (brush && !grounded(*brush)) {
         // One of fewer: of all that the view shows and what a brush at its edge reaches beside it. More than a million: round the brush, as far out as that
@@ -446,26 +463,16 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
         g->dense = dense;
         size(kept);
     }
-    if (g->sides) {
+    if (twice_ && twins && twins->fits(mesh, copy_)) {
         // Each point with its twin. Of two twins only the one with the lower number brings the pair along, so every point of the model is as likely to be here as
         // any other among its like, twin or none.
         const size_t had = g->who.size();
-        glm::vec3 lo(1.0e30f), hi(-1.0e30f);
-        for (uint32_t v : g->who) lo = glm::min(lo, mesh.positions[v]), hi = glm::max(hi, mesh.positions[v]);
-        const float close = 2.0e-6f * glm::length(hi - lo); // (a turned mirror's rounding)
-        std::vector<uint32_t> found(had, kNoPoint);
-        poolFor(had, [&](size_t from, size_t to) {
-            for (size_t i = from; i < to; ++i) {
-                const uint32_t v = g->who[i], t = bvh->nearestVertex(mesh, copy_.point(mesh.positions[v]), close);
-                if (t != kNoPoint && t != v && bvh->nearestVertex(mesh, copy_.point(mesh.positions[t]), close) == v) found[i] = t;
-            }
-        }, 256);
         std::vector<uint32_t> who;
         who.reserve(had + had / 8), g->twin.reserve(had + had / 8);
         size_t dense = 0;
         for (size_t i = 0; i < had; ++i) {
-            const uint32_t v = g->who[i], t = found[i], at = uint32_t(who.size());
-            if (t == kNoPoint) who.push_back(v), g->twin.push_back(at);
+            const uint32_t v = g->who[i], t = twins->at(mesh, v), at = uint32_t(who.size());
+            if (t == v) who.push_back(v), g->twin.push_back(at);
             else if (v < t) who.push_back(v), who.push_back(t), g->twin.push_back(at + 1), g->twin.push_back(at);
             if (i + 1 == g->dense) dense = who.size();
         }
@@ -701,6 +708,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     char text[192];
     std::snprintf(text, sizeof text, "%zu dabs as %zu, %zu points in reach %.1f, planes %.1f, moves %.1f", laid_.size(), dabs.size(), reached.size(), ms(t0, t1), ms(t1, t2), ms(t2, t3));
     layLog_ = text;
+    if (needsTwins() && !(scratch.twins && scratch.twins->fits(mesh, copy_))) layLog_ += ", WRONG: no list of twins";
     if (scarce_) layLog_ += ", " + std::to_string(scarce_) + " dabs had too few points: planes from the mesh";
     if (beyond_) layLog_ += ", WRONG: " + std::to_string(beyond_) + " points with no number for a way";
 }

@@ -8,8 +8,11 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <cstring>
+#include <utility>
 
 namespace sf {
 
@@ -81,9 +84,81 @@ bool ScreenSculpt::mirror(const SymCopy& copy) {
     if (ground_) {
         Ground& g = *ground_;
         if (g.sides && g.copy.m == copy.m && g.copy.offset == copy.offset) g.twice = true, g.listRadius = 0.0f;
-        else ground_.reset(), planned_ = false; // (its points know no twins, and the image's side may have few)
+        else ground_.reset(), planned_ = false; // (the image's side may have few)
     }
     return twice_ = true;
+}
+
+std::shared_ptr<const ScreenSculpt::Twins> ScreenSculpt::twins(const Mesh& mesh, const SymCopy& copy) {
+    const size_t n = mesh.vertexCount();
+    auto out = std::make_shared<Twins>();
+    out->copy = copy, out->of.resize(n);
+    poolFor(n, [&](size_t from, size_t to) {
+        for (size_t v = from; v < to; ++v) out->of[v] = uint32_t(v);
+    }, 1 << 16);
+    // Two twins have the same pair of places; the lower one of the pair, coordinate by coordinate, is where they meet: sorted into parts by it, each part alone.
+    struct Place {
+        glm::vec3 low;
+        bool image; // the point itself is at the other one
+    };
+    const auto before = [](const glm::vec3& a, const glm::vec3& b) { return a.x != b.x ? a.x < b.x : a.y != b.y ? a.y < b.y : a.z < b.z; };
+    const auto placeOf = [&](size_t v, Place& at) { // false: on the plane, of no triangle, or its image's image is beside it
+        const glm::vec3 p = mesh.positions[v] + 0.0f, q = copy.point(p) + 0.0f; // (no -0)
+        if (p == q || !(copy.point(q) == p)) return false;
+        const auto ring = mesh.neighbors(uint32_t(v));
+        if (ring.begin() == ring.end()) return false;
+        at.image = before(q, p), at.low = at.image ? q : p;
+        return true;
+    };
+    constexpr uint32_t kParts = 512, kNone = 0xFFFF;
+    const size_t piece = std::max<size_t>(1 << 14, n / 64 + 1), pieces = (n + piece - 1) / piece;
+    std::vector<uint16_t> part(n);
+    std::vector<std::array<uint32_t, kParts>> at(pieces);
+    poolFor(n, [&](size_t from, size_t to) {
+        auto& count = at[from / piece];
+        count.fill(0);
+        for (size_t v = from; v < to; ++v) {
+            Place p;
+            part[v] = kNone;
+            if (!placeOf(v, p)) continue;
+            uint32_t b[3];
+            std::memcpy(b, &p.low, sizeof b);
+            const uint64_t h = ((b[0] * 0x9E3779B97F4A7C15ull ^ b[1]) * 0xC2B2AE3D27D4EB4Full ^ b[2]) * 0x9E3779B97F4A7C15ull;
+            ++count[part[v] = uint16_t(h >> 55)];
+        }
+    }, piece);
+    std::array<uint32_t, kParts + 1> first{};
+    uint32_t all = 0;
+    for (uint32_t k = 0; k < kParts; ++k) {
+        first[k] = all;
+        for (auto& count : at) all += std::exchange(count[k], all);
+    }
+    first[kParts] = all;
+    std::vector<uint32_t> list(all);
+    poolFor(n, [&](size_t from, size_t to) {
+        auto& next = at[from / piece];
+        for (size_t v = from; v < to; ++v)
+            if (part[v] != kNone) list[next[part[v]]++] = uint32_t(v);
+    }, piece);
+    poolFor(kParts, [&](size_t from, size_t to) {
+        std::vector<std::pair<Place, uint32_t>> in;
+        for (size_t k = from; k < to; ++k) {
+            in.clear();
+            for (uint32_t i = first[k]; i < first[k + 1]; ++i) placeOf(list[i], in.emplace_back(Place{}, list[i]).first);
+            std::sort(in.begin(), in.end(), [&](const auto& a, const auto& b) {
+                return a.first.low != b.first.low ? before(a.first.low, b.first.low) : a.first.image != b.first.image ? b.first.image : a.second < b.second;
+            });
+            for (size_t i = 0; i < in.size();) { // (several at one place: the first with the first)
+                size_t image = i;
+                while (image < in.size() && in[image].first.low == in[i].first.low && !in[image].first.image) ++image;
+                size_t end = image;
+                while (end < in.size() && in[end].first.low == in[i].first.low) ++end;
+                for (size_t a = i, b = image; a < image && b < end; ++a, ++b) out->of[in[a].second] = in[b].second, out->of[in[b].second] = in[a].second;
+                i = end;
+            }
+        }
+    }, 4);
+    return out;
 }
 
 std::vector<ScreenSculpt::Stroke> ScreenSculpt::strokes() const {
@@ -317,6 +392,7 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
             l.mesh.alone = l.mesh.uneven = false; // (the pen's plane for both, until then)
         }
         if (scarce && !only) ++scarce_;
+        if (twice_ && !only && ground_->twin.empty()) unpaired_ = true;
         if (!laid_.empty())
             if (const glm::vec3 way = k.center - laid_.back().mesh.kernel.center; glm::length(way) > 1e-12f) k.strokeDir = glm::normalize(way);
         if (l.mesh.rule) l.mesh.rule->onPlane(l.mesh, ground_->sample());

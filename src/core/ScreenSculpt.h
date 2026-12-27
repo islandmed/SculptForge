@@ -10,7 +10,6 @@
 // long as one pixel is wide at any distance, and the brush is round in (x, y, z).
 #pragma once
 
-#include "core/BVH.h"
 #include "core/Mesh.h"
 #include "core/SculptKernel.h"
 #include "core/Precision.h"
@@ -48,6 +47,19 @@ public:
         std::shared_ptr<const Rule> rule; // a brush made of data (a recipe): in place of the brush's formula, held until the stroke is gone. Null: ruleOf(brush)
         bool invert = false;
     };
+    // Each point of a mesh and the one at its mirror image, by their numbers: the same through all that both sides are given alike. Made once, away from the pen (a
+    // good fraction of a second for millions of points): for a new model or symmetry, for changed triangles, and after an undo or redo.
+    struct Twins {
+        std::vector<uint32_t> of; // itself: none
+        SymCopy copy;
+        bool fits(const Mesh& mesh, const SymCopy& c) const { return of.size() == mesh.vertexCount() && copy.m == c.m && copy.pivot == c.pivot && copy.offset == c.offset; }
+        // v's twin, if the two lie at each other's image now, to the bit; else v.
+        uint32_t at(const Mesh& mesh, uint32_t v) const {
+            const uint32_t t = of[v];
+            return t != v && mesh.positions[t] == copy.point(mesh.positions[v]) && mesh.positions[v] == copy.point(mesh.positions[t]) ? t : v;
+        }
+    };
+    static std::shared_ptr<const Twins> twins(const Mesh& mesh, const SymCopy& copy);
     struct Scratch { // kept between strokes, so its memory is
         std::vector<uint32_t> reached; // the points in reach of the stroke
         bool apart = false;            // (tests: every dab by itself, however close)
@@ -57,6 +69,7 @@ public:
         // With a mirror image: the same for what the image does to a point, where that isn't as for the dabs themselves (a face covered from one side only);
         // empty: as `weights`. The images' planes know these.
         std::span<const float> imageWeights;
+        const Twins* twins = nullptr; // with a mirror image: the mesh's. A stroke that needs them (needsTwins()) has to wait for them.
     };
     struct Rect {
         int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
@@ -81,17 +94,18 @@ public:
     // `brush`: more of them in all the view shows (or, where those are too many, round this place), if it needs them for its plane. `weight`: of a point, by its
     // number, what Scratch::weights has for it at lay(); asked on all threads, for these points and the ones beside them only; empty: 1. `edges`: for a rule
     // that asks for them. `shown`: where a point is drawn and its normal, if not where it lies.
-    // With an image each side has a plane of its own, from its own points, as many on both sides (`imageWeight` as Scratch::imageWeights). `bvh`, the mesh's, finds
-    // each point's twin on the other side: the two go along together, so where the model is its own mirror image the two planes are one, to the bit. Without: the
-    // image takes the pen's plane.
+    // With an image each side has a plane of its own, from its own points, as many on both sides (`imageWeight` as Scratch::imageWeights). `twins`, the mesh's:
+    // two of them go along together, so where the model is its own mirror image the two planes are one, to the bit. Not there yet: don't wait for them here. The
+    // picture goes by what planes there are, and lay() makes the stroke's anew, with the twins (needsTwins()).
     using Weight = std::function<float(uint32_t)>;
     void ground(const Mesh& mesh, size_t each, const Dab* brush = nullptr, const Weight& weight = {}, bool edges = false,
-                const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown = {}, const BVH* bvh = nullptr, const Weight& imageWeight = {});
+                const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown = {}, const Twins* twins = nullptr, const Weight& imageWeight = {});
     bool grounded(const Dab& d) const; // enough of them under this brush for its plane (and its image's), or all there are there
     size_t groundPoints() const { return ground_ ? ground_->pos.size() : 0; }
     size_t groundBytes() const;
     size_t scarce() const { return scarce_; } // dabs of this stroke with too few of those points for a plane though the mesh has more there: lay() then takes
                                               // the planes of the whole stroke from the mesh
+    bool needsTwins() const { return twice_ && planned_ && !planned(); } // lay() makes the planes, both sides', and wants Scratch::twins for it
     bool shows(float x, float y) const; // the surface, at this pixel
     // Lays one dab: where the pen is, or, off the surface but the brush still over it, at the nearest place it shows. False: nothing there.
     bool dab(const Dab& d);
@@ -295,7 +309,8 @@ private:
     std::shared_ptr<Ground> ground_; // goes on from stroke to stroke; one that is finished doesn't look at it again
     bool planned_ = false;           // the dabs have their planes from it: for good, unless
     size_t scarce_ = 0;
-    bool planned() const { return planned_ && scarce_ == 0; }
+    bool unpaired_ = false;          // with an image, and the points had no twins
+    bool planned() const { return planned_ && scarce_ == 0 && !unpaired_; }
     std::shared_ptr<const Sheet> sheetUnder(float x, float y, float r, float at, bool clay) const;
 
     View v_;

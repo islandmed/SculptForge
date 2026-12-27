@@ -49,7 +49,7 @@ void ScreenSculpt::clear() {
     dabs_ = 0;
     laid_.clear();
     run_.down = run_.waits = false, run_.way = 0.0, run_.box = {};
-    ground_.reset(), planned_ = false, scarce_ = 0, steady_.reset();
+    ground_.reset(), planned_ = false, scarce_ = 0, unpaired_ = false, steady_.reset();
     changed_ = {};
     roams_ = twice_ = false, aside_ = 0.0f, handed_ = 0, reached_[0] = reached_[1] = {}, grid_.reset(), earlier_.clear(), takes_.reset();
     before_.clear(), shown_.clear(), kept_.clear(), notes_.clear();
@@ -349,7 +349,7 @@ bool ScreenSculpt::grounded(const Dab& d) const {
         return in;
     };
     if (under(center) < kLeast) return false;
-    if (!g.twice || !g.sides) return true;
+    if (!g.twice) return true;
     const size_t there = under(g.copy.point(center));
     return there >= kLeast || (there == 0 && covered(center, reach, r)); // (as many there as here would be, and none: the model has nothing on that side)
 }
