@@ -827,6 +827,42 @@ TEST(screen_sculpt_points_read_before_the_press_are_of_these_micro_heights) {
     CHECK(sameDabs(strokeWith(h, copy, &taken), other));
 }
 
+// ... and by a small brush, which writes heights alone, by its undo and its redo: each between the reading and the press.
+TEST(screen_sculpt_points_read_before_a_micro_stroke_or_its_undo_are_read_again) {
+    const Hills h;
+    Document doc = makeDoc(Mesh(h.mesh));
+    std::string err;
+    CHECK(microDivide(doc.mesh, 2, err));
+    doc.mesh.clearDirty();
+    const glm::vec3 pen = strokeWith(h, doc.mesh, nullptr).front().kernel.center;
+    const auto between = [&](const char* what, auto&& change) {
+        Taken taken;
+        taken.start(doc.mesh, 32);
+        while (!taken.take(doc.mesh, 1000)) CHECK(taken.holds(doc.mesh, 32));
+        const std::vector<glm::vec3> base = doc.mesh.positions;
+        const std::vector<int16_t> heights = doc.mesh.micro->disp.toVector();
+        const uint64_t stamp = doc.mesh.changeStamp;
+        change();
+        CHECK(doc.mesh.positions == base && doc.mesh.micro->disp.toVector() != heights);
+        const bool silent = doc.mesh.changeStamp == stamp && !doc.mesh.dirty(), holds = taken.holds(doc.mesh, 32);
+        std::printf("  %s: the base's marks %s, the points read before %s\n", what, silent ? "say nothing" : "tell", holds ? "STILL HOLD" : "are read again");
+        CHECK(!holds);
+        CHECK(sameDabs(strokeWith(h, doc.mesh, &taken), strokeWith(h, doc.mesh, nullptr)));
+        doc.mesh.clearDirty();
+    };
+    between("a stroke", [&] {
+        Symmetry none;
+        none.x = false;
+        DabParams p;
+        p.center = pen, p.radius = 0.03f, p.strength = 0.8f, p.viewDir = -h.n;
+        CHECK(doc.sculptor.beginStroke(doc.mesh, "Standard"));
+        for (int i = 0; i < 4; ++i) doc.sculptor.dab(doc.mesh, doc.bvh, BrushType::Standard, p, none);
+        doc.undo.push(doc.sculptor.endStroke());
+    });
+    between("its undo", [&] { CHECK(doc.undo.undo(doc.mesh, doc.bvh)); });
+    between("its redo", [&] { CHECK(doc.undo.redo(doc.mesh, doc.bvh)); });
+}
+
 TEST(screen_sculpt_strokes_on_one_picture_are_counted) {
     const Hills h;
     ScreenSculpt a, b, c;
