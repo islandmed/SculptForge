@@ -10,6 +10,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 
@@ -19,7 +20,7 @@ namespace {
 
 constexpr int kWide = 640, kHigh = 512;
 
-void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert) {
+void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, bool scribble = false) {
     const Mesh m = makeQuadSphere(200, 2.0f);
     ScreenSculpt::View v;
     v.view = glm::lookAt(glm::vec3(0.4f, 0.3f, 4.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
@@ -44,16 +45,24 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert) {
         const float r = 70.0f - 20.0f * float(k);
         if (k == 0) CHECK(pics[0].begin(v, depth));
         else pics[k].beginOn(pics[k - 1]);
-        for (int i = 0; i <= 90; ++i) {
-            const float t = float(i) / 90.0f;
+        const int steps = scribble ? 400 : 90; // (a scribble: eleven times across the ball without a lift)
+        for (int i = 0; i <= steps; ++i) {
+            const float t = float(i) / float(steps), to = std::abs(std::remainder(11.0f * t, 2.0f));
             ScreenSculpt::Dab d;
             d.x = kWide * (0.35f + 0.55f * t), d.y = kHigh * (0.35f + 0.15f * float(k) + 0.1f * t), d.radius = r, d.strength = 0.5f, d.focal = focal, d.share = 0.35f;
+            if (scribble) d.x = kWide * (0.35f + 0.3f * to), d.y = kHigh * (0.25f + 0.5f * t);
             d.brush = brush, d.invert = invert;
             pics[k].dab(d);
         }
     }
     const std::vector<const ScreenSculpt*> all{&pics[0], &pics[1]};
+    const auto t0 = std::chrono::steady_clock::now();
     const ScreenSculpt::Waiting w = ScreenSculpt::waiting(all);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    double listed = 0.0, full = 0.0; // dabs a cell names
+    for (size_t c = 3, cells = size_t(w.data[1].x) * size_t(w.data[1].y) * size_t(w.data[1].z); c < cells + 3; ++c)
+        if (const float n = w.data[size_t(w.data[1].w) + c - 3].y; n > 0.0f) listed += double(n), full += 1.0;
+    std::printf("  %.2f ms, %.0f dabs in all, %.1f a cell\n", ms, double((w.data[1].w - 3.0f) / 5.0f), listed / std::max(full, 1.0));
     CHECK(!w.data.empty() && ScreenSculpt::waiting({}).data.empty());
     std::vector<std::vector<ScreenSculpt::OnMesh>> dabs;
     for (const ScreenSculpt& p : pics) dabs.push_back(p.onMesh(nullptr, nullptr));
@@ -73,7 +82,7 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert) {
     float worst = 0.0f, top = 0.0f, hidden = 0.0f;
     double tilt = 0.0, turned = 0.0;
     size_t count = 0;
-    for (size_t k = 0; k < 3 * m.positions.size(); ++k) { // (the ball, and two shells inside it, inverted outside: a wall far beyond a dab's plane)
+    for (size_t k = 0; k < (scribble ? 1 : 3) * m.positions.size(); ++k) { // (the ball, and two shells inside it, inverted outside: a wall far beyond a dab's plane)
         const size_t i = k % m.positions.size();
         const glm::vec3 from = m.positions[i] * (1.0f + (invert ? 0.11f : -0.11f) * float(k / m.positions.size())), normal = m.normals[i], to = laid(from);
         glm::vec3 p = from, n = normal;
@@ -98,8 +107,8 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert) {
     CHECK(top > 1.0f);
     CHECK(worst < 0.02f);
     CHECK(tilt < 0.1 * turned + 0.004);
-    if (brush == BrushType::Clay) CHECK(deep > 1000);
-    if (brush == BrushType::Standard) CHECK(hidden > 2.0f);
+    if (brush == BrushType::Clay && !scribble) CHECK(deep > 1000);
+    if (brush == BrushType::Standard && !scribble) CHECK(hidden > 2.0f);
 }
 
 } // namespace
@@ -111,4 +120,6 @@ TEST(screen_sculpt_waiting_strokes_move_the_mesh_by_their_dabs) {
         waitingIsTheDabs(b, false, 0.4f, true);
     }
     waitingIsTheDabs(BrushType::Standard, true, 0.0f, false);
+    waitingIsTheDabs(BrushType::Standard, false, 0.0f, false, true);
+    waitingIsTheDabs(BrushType::Clay, false, 0.0f, false, true);
 }
