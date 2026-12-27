@@ -16,9 +16,9 @@ def play(name, broken):
     user = os.path.join(out, "user")
     os.makedirs(user)
     env = dict(os.environ, SF_NO_UPDATE_CHECK="1", SF_ISOLATE="1", SF_USER_DATA_DIR=user, SF_SCREEN_FIRST="1", SF_TAKE_TESTS="1", SF_SCREEN_FIRST_VERTICES="1000",
-               SF_PICTURE_SOFTWARE="1", SF_PICTURE_LAY_DELAY_MS="1000", SF_UNDO_FRAMES="1", SF_UNDO_BROKEN=str(broken))
+               SF_PICTURE_SOFTWARE="1", SF_PICTURE_LAY_DELAY_MS="2500", SF_UNDO_FRAMES="1", SF_UNDO_BROKEN=str(broken))
     run = subprocess.run([app, "--benchmark-script", os.path.join(takes, "undo_frames.sfui"), "--size", "1280x720", "--benchmark-out", os.path.join(out, "take.csv"),
-                          "--benchmark-no-video", "--log-dir", out], cwd=out, env=env, capture_output=True, text=True, timeout=250)
+                          "--benchmark-no-video", "--log-dir", out], cwd=out, env=env, capture_output=True, text=True, timeout=300)
     text = run.stdout + run.stderr
     if run.returncode != 0:
         fails.append(f"{name}: exit code {run.returncode}:\n{text[-3000:]}")

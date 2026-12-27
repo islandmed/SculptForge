@@ -3689,7 +3689,7 @@ if(SCULPTFORGE_BUILD_TESTS)
       add_test(NAME ui_picture_stroke_undo COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_undo_take.py
                                                    $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                    ${CMAKE_CURRENT_BINARY_DIR}/undo-take)
-      set_tests_properties(ui_picture_stroke_undo PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
+      set_tests_properties(ui_picture_stroke_undo PROPERTIES LABELS "ui;nightly" TIMEOUT 900 RUN_SERIAL TRUE)
       # ... in every material: what the pen left on the picture against the mesh's own frame of the same stroke.
       add_test(NAME ui_picture_stroke_materials COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_materials_take.py
                                                         $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/materials-take)

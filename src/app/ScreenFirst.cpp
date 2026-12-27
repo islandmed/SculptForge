@@ -628,6 +628,7 @@ void App::undoFrameDrawn(int fbW, int fbH, int samples) {
     static const bool wanted = std::getenv("SF_UNDO_FRAMES") != nullptr;
     if (!wanted) return;
     UndoFrames& u = undoFrames_;
+    if (!u.on && pictureStrokes_.empty()) return; // (reading a frame back costs one)
     const Renderer::Viewport v = canvasViewport(fbW, fbH);
     const int x = v.w > 0 ? v.x : 0, y = v.w > 0 ? v.y : 0, w = v.w > 0 ? v.w : fbW, h = v.h > 0 ? v.h : fbH;
     UndoFrames::Frame f;
