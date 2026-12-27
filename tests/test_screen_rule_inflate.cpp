@@ -99,9 +99,9 @@ struct Setup {
     }
 };
 
-// One stroke on the picture, laid on `m`. `close`: the dabs, of the brush's usual spacing.
+// One stroke on the picture, laid on `m`. `close`: the dabs, of the brush's usual spacing (1: whole dabs where today's brush has them).
 void picture(const Setup& s, const Case& c, ScreenSculpt& pic, Mesh& m, BVH& tree, Sculptor& sc, ScreenSculpt::Scratch& scratch, float close) {
-    for (float t = -0.3f; t <= 0.3f; t += kRadius * 0.15f * close) {
+    for (float t = -0.3f + kRadius * 0.06f; t <= 0.3f; t += kRadius * 0.15f * close) {
         const glm::vec2 at = s.pen(t);
         ScreenSculpt::Dab d;
         d.x = at.x, d.y = at.y, d.radius = kRadius * s.px / 3.0f, d.strength = c.strength, d.share = close, d.brush = BrushType::Inflate;
@@ -146,7 +146,7 @@ void compare(const char* name, const Case& c) {
     for (int k = 0; k < c.strokes; ++k) {
         ScreenSculpt pic; // (a fresh picture for every stroke, as the app takes one)
         CHECK(pic.begin(s.view, depthOf(ours, s.view)));
-        picture(s, c, pic, ours, ourTree, our, scratch, 0.2f);
+        picture(s, c, pic, ours, ourTree, our, scratch, 1.0f);
         today(s, c, theirs, theirTree, by);
     }
     const Mesh& was = s.mesh;
@@ -223,7 +223,7 @@ TEST(screen_rule_inflate_does_not_depend_on_the_dab_spacing) {
         ScreenSculpt::Scratch scratch;
         ScreenSculpt pic;
         CHECK(pic.begin(s.view, depthOf(m, s.view)));
-        picture(s, c, pic, m, tree, sc, scratch, k == 0 ? 0.2f : 0.04f);
+        picture(s, c, pic, m, tree, sc, scratch, k == 0 ? 1.0f : 0.2f);
         laid[k] = std::move(m.positions);
     }
     float high = 0.0f, apart = 0.0f;
