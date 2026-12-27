@@ -305,3 +305,37 @@ wait 0.3
 expect_value picture_strokes_before == 1
 expect_value undo_steps == 2
 expect_value moved_exact == 0
+key ctrl+z
+wait_value stroke_draining == 0 30
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait_real 1
+wait 0.3
+key ctrl+z
+wait_value stroke_draining == 0 30
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait_real 1
+wait 0.3
+
+# The view turned and the brush made bigger after the held stroke, before it is laid: it is laid as it was drawn.
+click "Inflate##brush.inflate"
+brush_size 60
+wait 0.2
+view_drag 0.39 0.46 0.43 0.50 0.4
+expect_value stroke_draining == 1
+click "Standard##brush.standard"
+brush_size 20
+wait 0.1
+view_drag 0.39 0.56 0.45 0.53 0.4
+expect_value stroke_draining == 1
+camera 50 20
+brush_size 70
+wait_value stroke_draining == 0 30
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait_real 1
+wait 0.3
+expect_value picture_strokes_before == 1
+expect_value undo_steps == 2
+expect_value moved_exact == 0

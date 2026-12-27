@@ -4094,7 +4094,11 @@ void App::cutWaitingSamples() {
         for (size_t i = from; i < strokeScratch_.size(); ++i) strokeScratch_[i].keep = s.keep;
     }
     waitingSamples_.clear();
-    for (const PathDab& d : strokeScratch_) dabQueue_.push(d); // (not queueDab: like the press before them they go by the view and the brush there are when they are placed)
+    // The mesh takes it: from here on its dabs wait for the solver thread, the press too, and go by the view and the brush of now. (A held stroke is
+    // replayed whole: right after it the view and the brush are what they were changed to meanwhile.)
+    if (asyncStroke_ && !dabQueue_.empty())
+        queuedViews_.emplace_back(dabQueue_.taken() + 1, std::make_shared<QueuedView>(QueuedView{partCamera(), canvasRect(), dabSettings()}));
+    for (const PathDab& d : strokeScratch_) dabQueue_.push(d);
 }
 
 void App::drainStrokeDabs(double budgetSeconds) {
