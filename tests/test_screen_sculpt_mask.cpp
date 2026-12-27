@@ -8,6 +8,7 @@
 #include "core/BVH.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
+#include "core/ScreenSculptWeights.h"
 #include "core/Sculpt.h"
 #include "core/Undo.h"
 
@@ -125,6 +126,9 @@ UndoRecord onPicture(const Scene& s, Mesh& m, BVH& tree, Sculptor& sc, const Cas
     }
     std::vector<uint32_t> points;
     std::vector<glm::vec3> moves;
+    PictureWeights weights;
+    weights.begin(m);
+    scratch.weights = weights.list();
     pic.lay(m, scratch, points, moves);
     CHECK(pic.beyond() == 0);
     CHECK(!points.empty());
@@ -267,4 +271,39 @@ TEST(screen_sculpt_writes_the_active_layer) {
         r.positions.swapWith(layered.layers[size_t(layer)].delta);
         CHECK(layered.layers[size_t(layer)].delta == was.layers[size_t(layer)].delta);
     }
+}
+
+// What the brush on the mesh does with points that may not move: a masked one counts in the dab's plane, a hidden one doesn't. Seen on one dab whose far
+// half rises to a ramp in one mesh and not in the other: where that half is hidden the near half moves the same to the bit, where it is masked it doesn't.
+TEST(screen_sculpt_hidden_points_are_not_in_the_plane_masked_ones_are) {
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay})
+        for (const Over over : {Over::Hidden, Over::Hard}) {
+            std::vector<glm::vec3> way[2];
+            const Case c{.over = over, .brush = brush};
+            size_t near = 0;
+            float top = 0.0f, apart = 0.0f;
+            for (int k = 0; k < 2; ++k) {
+                Scene s = sceneOf(Ground::Level, 0.0f);
+                for (glm::vec3& p : s.mesh.positions)
+                    if (k == 1) p += s.n * std::max(0.0f, glm::dot(p, s.side) - 0.1f * kRadius);
+                s.mesh.recomputeAllNormals();
+                cover(s, over);
+                const Mesh was = s.mesh;
+                BVH tree;
+                tree.build(s.mesh);
+                Sculptor sc;
+                CHECK(sc.beginStroke(s.mesh, "Sculpt"));
+                DabParams p;
+                p.center = s.side * (-0.05f * kRadius), p.viewDir = -s.n, p.radius = kRadius, p.strength = 0.5f;
+                sc.dab(s.mesh, tree, c.brush, p, Symmetry{false, false, false});
+                sc.endStroke();
+                way[k].assign(was.vertexCount(), glm::vec3(0.0f));
+                for (uint32_t v = 0; v < was.vertexCount(); ++v)
+                    if (glm::dot(was.positions[v], s.side) < 0.0f) way[k][v] = s.mesh.positions[v] - was.positions[v];
+            }
+            for (size_t v = 0; v < way[0].size(); ++v) near += way[0][v] != glm::vec3(0.0f), top = std::max(top, glm::length(way[0][v])), apart = std::max(apart, glm::distance(way[0][v], way[1][v]));
+            std::printf("  %s, the far half %s: %zu points moved, %.5f at most, %.6f apart for a ramp there\n", brushName(brush), over == Over::Hidden ? "hidden" : "masked", near, double(top), double(apart));
+            CHECK(near > 100);
+            CHECK((apart == 0.0f) == (over == Over::Hidden));
+        }
 }
