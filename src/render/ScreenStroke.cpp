@@ -362,19 +362,26 @@ void main() {
 
 void ScreenPicture::release() {
     surface_.release();
-    byDabs_ = false;
+    forget();
     if (prog_) gl::DeleteProgram(prog_);
     if (vao_) gl::DeleteVertexArrays(1, &vao_);
-    if (fbo_) gl::DeleteFramebuffers(1, &fbo_);
-    if (factsFbo_) gl::DeleteFramebuffers(1, &factsFbo_), factsFbo_ = 0;
-    if (aloneFbo_) gl::DeleteFramebuffers(1, &aloneFbo_), aloneFbo_ = 0;
-    if (behindFbo_) gl::DeleteFramebuffers(1, &behindFbo_), behindFbo_ = 0;
-    factsW_ = factsH_ = aloneW_ = aloneH_ = behindW_ = behindH_ = 0, hasFacts_ = byItself_ = hasBehind_ = false;
+    prog_ = vao_ = 0;
+}
+
+void ScreenPicture::forget() {
+    surface_.forget();
+    for (GLuint* f : {&fbo_, &factsFbo_, &aloneFbo_, &behindFbo_})
+        if (*f) gl::DeleteFramebuffers(1, f), *f = 0;
     for (GLuint* t : {&color_, &depth_, &moved_, &facts_, &tint_, &alone_, &behind_, &behindDepth_})
         if (*t) gl::DeleteTextures(1, t), *t = 0;
-    prog_ = vao_ = fbo_ = 0;
-    w_ = h_ = 0;
-    rect_ = glm::ivec4(0);
+    factsW_ = factsH_ = aloneW_ = aloneH_ = behindW_ = behindH_ = w_ = h_ = 0;
+    byDabs_ = hasFacts_ = byItself_ = hasBehind_ = movedReady_ = false;
+    movedFor_ = glm::ivec2(0), rect_ = glm::ivec4(0);
+}
+
+size_t ScreenPicture::bytes() const {
+    const auto of = [](int w, int h, size_t each) { return size_t(w) * size_t(h) * each; };
+    return of(w_, h_, 4 + 4) + of(movedFor_.x, movedFor_.y, 4) + of(factsW_, factsH_, 8 + 8) + of(aloneW_, aloneH_, 4) + of(behindW_, behindH_, 4 + 4) + surface_.bytes();
 }
 
 bool ScreenPicture::hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth,
@@ -426,12 +433,7 @@ bool ScreenPicture::hold(GLuint drawFbo, GLuint resolveFbo, int width, int heigh
         w_ = width, h_ = height;
     }
     byDabs_ = byItself_ = hasBehind_ = false;
-    // Nothing has moved yet.
-    std::vector<float> zero(size_t(rect.z) * size_t(rect.w), 0.0f);
-    if (!moved_ || rect_.z != rect.z || rect_.w != rect.w) texture(moved_, GLint(kR32F), rect.z, rect.w, kRed, GL_FLOAT);
-    gl::BindTexture(GL_TEXTURE_2D, moved_);
-    gl::TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, rect.z, rect.w, kRed, GL_FLOAT, zero.data());
-    gl::BindTexture(GL_TEXTURE_2D, 0);
+    movedReady_ = false;
     rect_ = rect;
     painted_ = glm::ivec4(0);
     gl::Disable(GL_SCISSOR_TEST);
@@ -565,9 +567,32 @@ bool ScreenPicture::holdBehind(GLuint drawFbo, GLuint resolveFbo) {
     return hasBehind_ = gl::GetError() == GL_NO_ERROR;
 }
 
+void ScreenPicture::nothingMoved() {
+    if (movedReady_ || rect_.z <= 0 || rect_.w <= 0) return;
+    const std::vector<float> zero(size_t(rect_.z) * size_t(rect_.w), 0.0f);
+    gl::ActiveTexture(GL_TEXTURE0);
+    if (!moved_) gl::GenTextures(1, &moved_);
+    gl::BindTexture(GL_TEXTURE_2D, moved_);
+    gl::PixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    if (movedFor_ != glm::ivec2(rect_.z, rect_.w)) {
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(kR32F), rect_.z, rect_.w, 0, kRed, GL_FLOAT, zero.data());
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GLint(GL_CLAMP_TO_EDGE));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GLint(GL_CLAMP_TO_EDGE));
+        movedFor_ = glm::ivec2(rect_.z, rect_.w);
+    } else {
+        gl::TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, rect_.z, rect_.w, kRed, GL_FLOAT, zero.data());
+    }
+    gl::BindTexture(GL_TEXTURE_2D, 0);
+    movedReady_ = true;
+}
+
 void ScreenPicture::setMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho) {
     f_ = pixelsPerDepth, ortho_ = ortho;
-    if (!moved_ || x0 >= x1 || y0 >= y1) return;
+    if (x0 >= x1 || y0 >= y1) return;
+    nothingMoved();
+    if (!moved_) return;
     gl::ActiveTexture(GL_TEXTURE0);
     gl::BindTexture(GL_TEXTURE_2D, moved_);
     gl::PixelStorei(GL_UNPACK_ALIGNMENT, 4);
@@ -616,6 +641,7 @@ bool ScreenPicture::draw(GLuint target, const glm::mat4& proj, const PictureSurf
     const int x0 = std::max(painted_.x - 3, 0), y0 = std::max(painted_.y - 3, 0), x1 = std::min(painted_.z + 3, rect_.z), y1 = std::min(painted_.w + 3, rect_.w);
     gl::Scissor(rect_.x + x0, rect_.y + y0, x1 - x0, y1 - y0);
     gl::Disable(GL_DEPTH_TEST);
+    nothingMoved();
     bind(prog_, proj, look.material.litsphere, look.material.lightRot);
     gl::BindVertexArray(vao_);
     gl::DrawArrays(GL_TRIANGLES, 0, 3);

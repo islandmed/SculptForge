@@ -328,6 +328,11 @@ void bindTexture(int unit, GLuint id) {
 void PictureSurface::release() {
     for (GLuint* p : {&start_, &dab_, &draw_, &copy_})
         if (*p) gl::DeleteProgram(*p), *p = 0;
+    if (vao_) gl::DeleteVertexArrays(1, &vao_), vao_ = 0;
+    forget();
+}
+
+void PictureSurface::forget() {
     for (Texture* t : {&place_, &normal_, &began_, &toPlace_, &toNormal_, &out_}) {
         if (t->id) gl::DeleteTextures(1, &t->id);
         if (t->fbo) gl::DeleteFramebuffers(1, &t->fbo);
@@ -336,8 +341,14 @@ void PictureSurface::release() {
     for (GLuint* f : {&moveFbo_, &scratchFbo_})
         if (*f) gl::DeleteFramebuffers(1, f), *f = 0;
     if (outDepth_) gl::DeleteTextures(1, &outDepth_), outDepth_ = 0;
-    if (vao_) gl::DeleteVertexArrays(1, &vao_), vao_ = 0;
     held_ = {}, moved_[0] = moved_[1] = drawn_[0] = drawn_[1] = {}, shown_ = 0;
+}
+
+size_t PictureSurface::bytes() const {
+    size_t all = 0;
+    for (const Texture* t : {&place_, &normal_, &began_, &toPlace_, &toNormal_, &out_})
+        if (t->id) all += size_t(t->w) * size_t(t->h) * size_t(t->each + (t == &out_ ? 4 : 0)); // (with its depth)
+    return all;
 }
 
 bool PictureSurface::make(Texture& t, GLenum format, int w, int h) {
@@ -350,7 +361,7 @@ bool PictureSurface::make(Texture& t, GLenum format, int w, int h) {
     gl::BindTexture(GL_TEXTURE_2D, 0);
     gl::BindFramebuffer(GL_FRAMEBUFFER, t.fbo);
     gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.id, 0);
-    t.w = w, t.h = h;
+    t.w = w, t.h = h, t.each = format == GL_RGBA32F ? 16 : format == kRgba16F ? 8 : 4;
     return gl::CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
 }
 

@@ -746,6 +746,8 @@ private:
     ScreenSculpt::Taken pictureTaken_;
     bool pictureTakenAll_ = false;
     void screenFirstRestOver();
+    void screenFirstForget(); // once a frame: no picture for a while, or the new engine off, and its memory is given back
+    double pictureGoneAt_ = 0.0;
     void setPictureStrokes(bool on);
     void drawPictureStrokesChip();
     std::string pictureWhy_; // why the last stroke on a heavy model went today's way; empty: it did not

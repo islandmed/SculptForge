@@ -50,6 +50,8 @@ private:
 class ScreenPicture {
 public:
     void release();
+    void forget();        // no picture is wanted for now: its textures, not the programs; hold() makes them anew
+    size_t bytes() const; // what those hold on the card, at 4 bytes a pixel of depth
     bool failed() const { return failed_; }
     // Keeps the view of `drawFbo` (its depth) and `resolveFbo` (its colour), and reads the depths of `rect` (x, y, w, h).
     // `facts`, if any, draws the Part under the brush into the bound target (the mesh shader's FACTS); the depths are its own then.
@@ -76,6 +78,9 @@ public:
 
 private:
     void bind(GLuint prog, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot);
+    void nothingMoved(); // moved_ for this picture, unless it is there: only setMoved() and its drawing need it
+    glm::ivec2 movedFor_{0};
+    bool movedReady_ = false;
     GLuint prog_ = 0, vao_ = 0, fbo_ = 0, color_ = 0, depth_ = 0, moved_ = 0;
     bool drawFacts(const std::function<bool()>& draw);
     GLuint factsFbo_ = 0, facts_ = 0, tint_ = 0; // what each pixel of the held picture is

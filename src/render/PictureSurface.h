@@ -41,6 +41,8 @@ public:
     };
     float step = 5.6568542f; // core/ScreenSculptMirror.cpp: kStep times the diagonal
     void release();
+    void forget();        // its textures alone, the programs stay: the next begin() makes them anew
+    size_t bytes() const; // what those hold on the card
     bool failed() const { return failed_; }
     bool begin(const Held& held);
     bool warm() { return failed_ || programs(); } // its programs, before the first press needs them
@@ -64,7 +66,7 @@ public:
     const Box* drawnBoxes() const { return drawn_; }
 
 private:
-    struct Texture { GLuint id = 0, fbo = 0; int w = 0, h = 0; };
+    struct Texture { GLuint id = 0, fbo = 0; int w = 0, h = 0, each = 0; }; // each: bytes a pixel
     bool make(Texture& t, GLenum format, int w, int h);
     bool programs();
     void lay(const News& news, int around);

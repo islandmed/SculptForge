@@ -216,6 +216,20 @@ void App::screenFirstGround() {
             double(picture_->pic.groundMs()[0]), double(picture_->pic.groundMs()[1]), double(picture_->pic.groundMs()[2]), double(picture_->pic.groundMs()[3]));
 }
 
+void App::screenFirstForget() {
+    static const double keep = [] { const char* v = std::getenv("SF_PICTURE_KEEP_S"); return v && *v ? std::max(std::atof(v), 0.0) : 20.0; }(); // (tests: less)
+    if (screenFirst_ != ScreenFirst::Off || picture_ || pictureRest_ || !pictureStrokes_.empty() || !pictureOnMesh_.empty() || renderer_.pictureStands() || renderer_.pictureBytes() == 0) {
+        pictureGoneAt_ = 0.0;
+        return;
+    }
+    const double now = double(SDL_GetTicksNS()) * 1e-9;
+    if (pictureGoneAt_ == 0.0) pictureGoneAt_ = now;
+    if (const double left = pictureGoneAt_ + keep - now; left > 0.0 && screenFirstOn()) return redrawIn(left + 0.01);
+    SDL_Log("picture stroke: no picture for %.0f s, %.0f MB of the card's memory given back", now - pictureGoneAt_, double(renderer_.pictureBytes()) * 1e-6);
+    renderer_.forgetPicture();
+    pictureSpare_.reset(), screenDepth_ = {}, pictureGoneAt_ = 0.0;
+}
+
 void App::screenFirstGather() {
     const Mesh& mesh = doc_.mesh;
     if (!screenFirstOn() || mesh.vertexCount() < heavyFrom()) {
@@ -263,6 +277,7 @@ bool App::screenFirstDab(float x, float y, float pressure) {
 
 void App::screenFirstShow() {
     screenFirstGather();
+    screenFirstForget();
     if (pictureRest_) {
         const Mesh& mesh = doc_.mesh;
         PictureRest now;
