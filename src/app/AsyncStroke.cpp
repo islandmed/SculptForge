@@ -481,7 +481,7 @@ void App::commitSolverBatch() {
         renderer_.spreadOver = [this] { afterLiftOver(); };
         const bool spread = s.finalize && !pictureStrokes_.empty() && pictureStrokes_.front()->laid &&
                             renderer_.spreadStrokeUpload(s.upload, freeCardMemoryMB());
-        if (!spread) renderer_.spreadFinish(), renderer_.commitStrokeUpload(s.upload);
+        if (!spread) renderer_.spreadFinish("the next upload"), renderer_.commitStrokeUpload(s.upload);
         s.uploadReady = false;
         static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
         if (log) SDL_Log("commit: at %.3f s, %.1f ms", double(SDL_GetTicksNS()) * 1e-9, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());

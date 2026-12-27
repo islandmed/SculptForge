@@ -748,6 +748,7 @@ private:
     void afterLiftOver();
     size_t coarseUnderPen_ = 0; // tests: frames that made coarse levels while the pen was down on a picture
     uint64_t freeCardMemoryMB() const; // 0: the driver doesn't say, or it is the computer's own memory
+    int afterLiftAtOnce_ = 0;     // tests: scenes drawn in the frame of a swap, though nothing asked for it
     void afterLiftFinish();       // ... all of it now: a new picture is wanted
     size_t pictureRestUndo_ = 0;
     uint64_t pictureRestMesh_ = 0; // Mesh::changeStamp
@@ -758,13 +759,17 @@ private:
             float scale;
             bool proxy, sent; // sent: the stroke is on the mesh and on its way (else still being laid)
             int w, h, samples;
+            bool coarse; // drawn in its coarse levels, as for a moment after every turn
             std::vector<uint8_t> rgba;
         };
         std::vector<Frame> frames;
         int quiet = 0, comparedSent = 0;
         int bare = 0; // the same turn without a stroke: 1 asked for (a script's after_lift_bare_turn), 2 under way
         glm::mat4 bareFrom{1.0f};
-        std::vector<long long> excused[2]; // edge pixels excused in the worst frame of each turn: with a stroke, without
+        std::vector<Frame> kept; // the coarse ones of the last turn with a stroke: against the finished model's coarse levels, at the same turn once more
+        int coarseCompared = 0, empty = 0; // empty: turns with a stroke of which nothing was compared, or no coarse frame the second time
+        long long coarseOff = 0;
+        std::vector<std::pair<glm::mat4, long long>> excused[2]; // the view and edge pixels excused in the worst frame of each turn: with a stroke, without
         long long missing = 0; // frames, the turning ones too, in which a stroke the card lacks was not drawn over the model
         long long off = 0, changed = 0; // changed: pixels that differ at all from one frame to the next before the swap, same view
     } afterLiftFrames_;
@@ -3383,6 +3388,9 @@ private:
     bool memberInvitesLink_ = false; // the last sign-in found no access or a pending invitation: offer the invitations page
     int autosaveMinutes_ = 5; // 0 = off
     float autosaveTimer_ = 0.0f;
+    static constexpr float kAutosaveLate = 10.0f; // s it may wait for strokes on their way
+    float autosaveLate_ = 0.0f;                   // tests: how late the last one was, and whether strokes were on their way
+    bool autosaveAmid_ = false;
     uint64_t autosaveRevision_ = ~uint64_t(0);
     bool autosaveWritten_ = false;
     std::string windowTitle_;

@@ -15,6 +15,7 @@
 #include "render/GL.h"
 
 #include <cstring>
+#include <tuple>
 #include <SDL3/SDL.h>
 #include <imgui.h>
 
@@ -258,19 +259,21 @@ bool App::screenFirstDab(float x, float y, float pressure) {
 
 void App::screenFirstShow() {
     screenFirstGather();
+    const bool landing = afterLiftBusy(); // (also in the frame of the swap: the card copies the whole stroke there, and the scene drawn behind it made 34 ms of 25)
     afterLiftStep();
     if (pictureRest_) {
         const Mesh& mesh = doc_.mesh;
         PictureRest now;
         now.sameMesh = doc_.undo.undoCount() == pictureRestUndo_ && mesh.changeStamp == pictureRestMesh_ && !mesh.dirty();
         now.sameView = renderer_.pictureStands() && partCamera().view() == screenFirstCamera_.view() && partCamera().projection() == screenFirstCamera_.projection();
-        now.busy = afterLiftBusy() || !pictureOnMesh_.empty();
+        now.busy = landing || afterLiftBusy() || !pictureOnMesh_.empty();
         now.owed = renderer_.coarsePendingClusters() > 0;
         now.syncMs = syncMs_, now.strokes = pictureRest_->pic.strokesOn(), now.frames = pictureRestFrames_++;
         if (now.stays()) {
             redrawIn(0.0);
         } else {
             SDL_Log("picture stroke: the scene again after %d frames of the picture, %d strokes on it (%s)", now.frames, now.strokes, !now.sameMesh ? "the mesh is another" : !now.sameView ? "the view is another" : now.strokes >= PictureRest::kStrokes ? "strokes enough" : now.frames >= PictureRest::kMost ? "long enough" : "nothing left to do");
+            afterLiftAtOnce_ += landing && !afterLiftBusy() && now.sameMesh && now.sameView;
             screenFirstRestOver();
         }
     }
@@ -452,7 +455,7 @@ void App::screenFirstDone() {
 bool App::afterLiftBusy() const { return renderer_.spreading(); }
 
 void App::afterLiftFinish() {
-    renderer_.spreadFinish();
+    renderer_.spreadFinish("a new picture or a shortcut");
     screenFirstOnCard();
 }
 
@@ -474,8 +477,8 @@ void App::afterLiftWatch() {
     if (waits && !a.bare && !renderer_.pictureStands()) a.missing += pictureWaiting_.size() != pictureOnMesh_.size() + pictureStrokes_.size();
     if (waits && ((!a.bare && (renderer_.pictureStands() || partCamera().view() == screenFirstCamera_.view())) || a.frames.size() >= 200)) return;
     a.quiet = waits || renderer_.coarsePendingClusters() > 0 ? 0 : a.quiet + 1;
-    if (!waits && a.quiet < 20) return;
-    AfterLiftFrames::Frame f{partCamera().view(), partCamera().projection(), renderSettings_.resolutionScale, renderSettings_.motionProxy, afterLiftBusy(), 0, 0, perf_.samplesUsed, {}};
+    if (!waits && (a.quiet < 20 || renderSettings_.stillSeconds < 0.5)) return; // (at rest: every triangle again, not the coarse levels)
+    AfterLiftFrames::Frame f{partCamera().view(), partCamera().projection(), renderSettings_.resolutionScale, renderSettings_.motionProxy, afterLiftBusy(), 0, 0, perf_.samplesUsed, renderer_.coarseDrawnClusters() > 0, {}};
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(window_, &w, &h);
     const Renderer::Viewport v = canvasViewport(w, h);
@@ -487,7 +490,7 @@ void App::afterLiftWatch() {
     int compared = 0, sent = 0, most = 0, turning = 0, coarser = 0, pairs = 0;
     long long worst = 0, changed = 0, excused = 0, outline = 0;
     const auto same = [](const AfterLiftFrames::Frame& p, const AfterLiftFrames::Frame& q) {
-        return p.view == q.view && p.projection == q.projection && p.scale == q.scale && p.proxy == q.proxy && p.samples == q.samples && p.w == q.w && p.h == q.h;
+        return p.view == q.view && p.projection == q.projection && p.scale == q.scale && p.proxy == q.proxy && p.samples == q.samples && p.coarse == q.coarse && p.w == q.w && p.h == q.h;
     };
     // Before the swap the card's points are the old ones and the stroke is drawn over them: the same picture to the bit, as long as the view stands.
     for (size_t k = 1; k < a.frames.size(); ++k)
@@ -497,17 +500,15 @@ void App::afterLiftWatch() {
             for (size_t i = 0; i < q.rgba.size(); i += 4) n += std::memcmp(&p.rgba[i], &q.rgba[i], 3) != 0;
             changed = std::max(changed, n);
         }
-    const AfterLiftFrames::Frame* worstFrame = nullptr;
-    for (const AfterLiftFrames::Frame& g : a.frames) { // (a frame while the view still moved is of another view, or drawn coarser: not compared, counted)
-        if (g.view != f.view || g.projection != f.projection) { ++turning; continue; }
-        if (g.w != f.w || g.h != f.h) { ++turning; continue; }
-        coarser += !same(g, f);
-        ++compared, sent += g.sent;
+    // Pixels of g apart from the picture f, edge pixels excused, those apart near an edge, the largest difference away from edges.
+    const auto apart = [](const AfterLiftFrames::Frame& g, const AfterLiftFrames::Frame& f) {
         long long off = 0, let = 0, near = 0;
+        int far = 0;
         for (size_t i = 0; i < f.rgba.size(); i += 4) {
             int d = 0;
             for (size_t c = 0; c < 3; ++c) d = std::max(d, std::abs(int(f.rgba[i + c]) - int(g.rgba[i + c])));
-            // An edge is drawn with fewer samples for a few frames after a turn: there within what the finished picture has beside it; anywhere else 3 of 255.
+            // For a moment after every turn the model is drawn in coarse levels, its outline a little elsewhere: an edge may be what the finished picture has
+            // beside it (the same turn without a stroke says how many pixels that is); anywhere else 3 of 255.
             const int x = int(i / 4) % f.w, y = int(i / 4) / f.w;
             int lo[3] = {255, 255, 255}, hi[3] = {0, 0, 0}, out = 0;
             if (d > 3)
@@ -532,9 +533,19 @@ void App::afterLiftWatch() {
                         break;
                     }
                 }
-            most = std::max(most, d);
+            far = std::max(far, d);
             off += d > 3;
         }
+        return std::tuple(off, let, near, far);
+    };
+    const AfterLiftFrames::Frame* worstFrame = nullptr;
+    for (const AfterLiftFrames::Frame& g : a.frames) { // (a frame while the view still moved is of another view, or drawn coarser: not compared, counted)
+        if (g.view != f.view || g.projection != f.projection) { ++turning; continue; }
+        if (g.w != f.w || g.h != f.h) { ++turning; continue; }
+        coarser += !same(g, f);
+        ++compared, sent += g.sent;
+        const auto [off, let, near, far] = apart(g, f);
+        most = std::max(most, far);
         if (!worstFrame || off > worst) worstFrame = &g;
         worst = std::max(worst, off), excused = std::max(excused, let), outline = std::max(outline, near);
     }
@@ -550,11 +561,30 @@ void App::afterLiftWatch() {
         }
         ++n;
     }
-    SDL_Log("after the lift, turned view: %d pairs of frames before the swap, at most %lld pixels changed; %d while the view turned (no finished one to compare), %d with another number of samples than the finished one, %lld frames without a stroke the card lacks", pairs, changed, turning, coarser, a.missing);
+    SDL_Log("after the lift, turned view: %d pairs of frames before the swap, at most %lld pixels changed; %d while the view turned (no finished one to compare), %d drawn coarser than the finished one, %lld frames without a stroke the card lacks", pairs, changed, turning, coarser, a.missing);
     a.changed = std::max(a.changed, changed);
     SDL_Log("after the lift, turned view: %d frames against the finished one (%d while the stroke was on its way), %d of another view, at most %lld pixels off, the most %d of 255 (edges apart)", compared, sent,
             int(a.frames.size()) - compared, worst, most);
-    a.excused[a.bare ? 1 : 0].push_back(excused);
+    if (!a.bare) {
+        a.kept.clear();
+        for (const AfterLiftFrames::Frame& g : a.frames)
+            if (g.coarse && g.view == f.view && g.projection == f.projection) a.kept.push_back(g);
+        a.empty += sent == 0 || a.kept.empty();
+    } else if (!a.kept.empty() && a.kept[0].view == f.view && a.kept[0].projection == f.projection) {
+        const auto done = std::find_if(a.frames.begin(), a.frames.end(), [&](const AfterLiftFrames::Frame& g) { return same(g, a.kept[0]); });
+        long long worstOff = 0, worstLet = 0;
+        int furthest = 0, n = 0;
+        for (const AfterLiftFrames::Frame& g : a.kept)
+            if (done != a.frames.end() && same(g, *done)) {
+                const auto [off, let, near, far] = apart(g, *done);
+                ++n, worstOff = std::max(worstOff, off), worstLet = std::max(worstLet, let), furthest = std::max(furthest, far);
+            }
+        SDL_Log("after the lift, turned view: %d coarse frames against the finished model's coarse levels: at most %lld pixels off, the most %d of 255, %lld edge pixels excused", n, worstOff, furthest, worstLet);
+        a.empty += n == 0;
+        a.coarseCompared += n, a.coarseOff = std::max(a.coarseOff, worstOff);
+        a.kept.clear();
+    }
+    a.excused[a.bare ? 1 : 0].emplace_back(f.view, excused);
     SDL_Log("after the lift, turned view%s: at most %lld edge pixels excused in a frame; of those off, %lld at the outline", a.bare ? ", no stroke" : "", excused, outline);
     a.bare = 0;
     a.comparedSent += sent;

@@ -312,6 +312,8 @@ void App::pollStillRender() {
         }
     }
     if (ui.state != StillRenderUi::State::Running) return;
+    // A stroke on its way to the card, share by share (App::afterLiftStep draws the frames): the image would begin without it, and nothing would tell later.
+    if (afterLiftBusy()) return;
     // The scene changed under the picture (a stroke, an undo, a Part shown): start the image again.
     const uint64_t key = sceneKeyOf(doc_);
     if (key != ui.sceneKey) {
@@ -461,6 +463,11 @@ double App::stillRenderTestValue(const std::string& name) {
     StillRenderUi& ui = *stillRender_;
     if (name == "still_state") return double(int(ui.state));
     if (name == "still_done") return double(ui.image.done());
+    if (name == "still_sum") { // of its pixels: the same still twice has the same
+        uint32_t h = 2166136261u;
+        for (const auto& v : ui.pixels) h = (h ^ uint32_t(std::lround(double(v) * 255.0))) * 16777619u;
+        return double(h);
+    }
     if (name == "still_total") return double(ui.run.samples);
     if (name == "still_window") return ui.open ? 1.0 : 0.0;
     if (name == "still_width") return double(ui.run.width);
