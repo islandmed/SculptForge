@@ -52,7 +52,7 @@ jobs:
   build:
     name: T0 build
     runs-on: ubuntu-24.04
-    timeout-minutes: 26 # measured max 17 (a cold release batch) + 50%
+    timeout-minutes: 45 # 12-27 engine builds (main's cache 46 % hits): build 16-23 min, the build step up to 25; 26 cut 4 runs
     continue-on-error: true # the verdict is the summary and t0-result: a red T0 (or a broken runner) emails nobody
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
