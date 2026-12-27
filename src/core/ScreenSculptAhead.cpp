@@ -18,6 +18,13 @@ void LayAhead::clear() {
     seen_.reset();
 }
 
+void LayAhead::unshow() {
+    shows_ = false, beside_ = {};
+    std::shared_ptr<const Seen> last;
+    std::lock_guard lock(handing_);
+    last.swap(seen_);
+}
+
 std::shared_ptr<const LayAhead::Seen> LayAhead::seen() const {
     std::lock_guard lock(handing_);
     return seen_;

@@ -722,6 +722,7 @@ private:
         uint64_t number = 0;
         ScreenSculpt::Press press; // what ScreenSculpt::ground() got at its press, or would have on a new picture
         PicturePickFrom from;      // ... and what its dabs are picked with
+        std::shared_ptr<PicturePick> pick; // while the pen is down, on a mesh that stands still
         std::shared_ptr<PicturePoints> points; // one for all strokes on a picture
         // Undo takes a stroke back as long as it has not moved the mesh: the thread that lays it says Moves first, the one that takes it back says Dropped,
         // and whoever comes second leaves it to the other.

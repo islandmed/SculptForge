@@ -51,6 +51,7 @@ public:
     void add(const std::vector<ScreenSculpt::OnMesh>& dabs, const std::function<bool()>& stop = {});
     // begun with `shows`: what each add() has left, all of it at once; before the first and after clear(): null. Any thread.
     std::shared_ptr<const Seen> seen() const;
+    void unshow(); // nobody reads any more: add() makes no more of it, and no page is copied for it
     size_t dabs() const { return dabs_; }
     size_t bytes() const; // of the points it keeps
     // What has moved, by the points' numbers. -> points left alone because their way was no number

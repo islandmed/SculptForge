@@ -13,6 +13,7 @@
 
 #include "core/Image.h"
 #include "core/MemoryGuard.h"
+#include "core/ScreenSculptRayBoxes.h"
 #include "core/ThreadPool.h"
 #include "render/GL.h"
 
@@ -244,7 +245,7 @@ void App::screenFirstGround() {
     // (A new picture: nothing is being laid, so the mesh can be asked, until this stroke's own laying begins.)
     picture_->from = screenFirstPickFrom(picture_->pic);
     if (quiet)
-        picture_->pic.pickWith(std::make_shared<PicturePick>(picture_->from, doc_.mesh, doc_.bvh, picture_->press.weight, picture_->press.atReach));
+        picture_->pic.pickWith(picture_->pick = std::make_shared<PicturePick>(picture_->from, doc_.mesh, doc_.bvh, picture_->press.weight, picture_->press.atReach));
     else
         picture_->pic.doubt();
     picture_->pic.ground(doc_.mesh, picture_->press, &pictureTaken_);
@@ -267,6 +268,8 @@ void App::screenFirstAhead() {
     if (!pictureAhead_) pictureAhead_ = std::make_unique<LayAheadWorker>(asked > 0 ? asked : LayAheadWorker::threadsFor(ThreadPool::shared().threads()));
     LayAheadWorker::Stroke s;
     s.held = picture_, s.mesh = &doc_.mesh;
+    s.shows = true; // (the pen's ray and the planes' normals start from it: PicturePick::ahead)
+    s.beside = [maker = std::make_shared<RayBoxesMaker>(doc_.mesh, doc_.bvh)](const LayAhead::Seen* before, const LayAhead::Seen& now) { return maker->make(before, now); };
     if (!pictureAhead_->begin(std::move(s))) SDL_Log("picture stroke: not laid ahead, another one still is");
 }
 
@@ -326,6 +329,7 @@ bool App::screenFirstDab(float x, float y, float pressure) {
     d.share = glm::distance(glm::vec2(x, y), lastDabScreen_) / dabSpacingPx(st.radiusPx, 0.15f); // (ScreenSculpt::pen: the way since the last call; at the press whatever)
     lastDabScreen_ = glm::vec2(x, y);
     const Uint64 t0 = SDL_GetTicksNS();
+    if (pictureAhead_ && picture_->pick) picture_->pick->ahead(pictureAhead_->seen(picture_.get()));
     const bool hit = picture_->pic.pen(d);
     if (pictureAhead_) {
         const PictureStroke* p = picture_.get();
@@ -404,7 +408,7 @@ std::shared_ptr<App::PictureStroke> App::newPictureStroke() {
     std::shared_ptr<PictureStroke> p = pictureSpare_ && pictureSpare_.use_count() == 1 ? std::move(pictureSpare_) : std::make_shared<PictureStroke>();
     pictureSpare_.reset();
     p->label = brushLabel(strokeBrush_);
-    p->begun = p->laid = false;
+    p->begun = p->laid = false, p->pick.reset();
     p->turn = PictureStroke::Open, p->after.reset();
     p->dabMs = p->shownMs = p->frameMs = p->worstMs = 0.0, p->lift = 0;
     p->number = ++pictureNumber_;
@@ -435,7 +439,7 @@ bool App::screenFirstRelease() {
     drainStrokeDabs(0.0);
     if (screenFirst_ != ScreenFirst::Painting) return false;
     picture_->pic.lift(); // (every end of a stroke comes through here: the dab it had only begun goes off the picture)
-    picture_->pic.pickWith(nullptr); // (the mesh was only lent while the pen was down: whatever ended the stroke may change it now)
+    picture_->pick.reset(), picture_->pic.pickWith(nullptr); // (the mesh was only lent while the pen was down: whatever ended the stroke may change it now)
     screenFirstShow();
     if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) { // the picture as the pen left it, beside the mesh's next frame
         screenFirstShot(to, 1);

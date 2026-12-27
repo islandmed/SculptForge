@@ -70,7 +70,10 @@ LayAhead* LayAheadWorker::take(const void* held) {
     if (!job_ || job_->s.held.get() != held) return nullptr;
     job_->taken = true;
     still_.wait(lock, [&] { return !job_->reading; });
-    if (!job_->stop && job_->begun && job_->store.dabs() > 0) return &job_->store;
+    if (!job_->stop && job_->begun && job_->store.dabs() > 0) {
+        job_->store.unshow();
+        return &job_->store;
+    }
     leave();
     return nullptr;
 }

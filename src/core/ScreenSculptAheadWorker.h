@@ -45,7 +45,7 @@ public:
     std::shared_ptr<const LayAhead::Seen> seen(const void* held) const;
     // It won't be laid from here: back as soon as the mesh isn't read any more, within a page or so (in its first moments: once the whole mesh is looked over). Another stroke's name: nothing.
     void drop(const void* held);
-    // To lay it (ScreenSculpt::lay's `ahead`): the dabs laid by now, after the batch in hand; the rest is lay()'s. Null: nothing here. rest() when done.
+    // To lay it (ScreenSculpt::lay's `ahead`), once nobody asks seen() any more: the dabs laid by now, after the batch in hand; the rest is lay()'s. Null: nothing here. rest() when done.
     LayAhead* take(const void* held);
     void rest(const void* held);
     struct Figures {

@@ -4,10 +4,13 @@
 // A stroke's dabs laid beside the mesh while the pen draws (ScreenSculptAhead): wherever the stroke is cut, the same points and the same moves as laid at once, to the bit.
 #include "TestHarness.h"
 
+#include "app/PicturePick.h"
+#include "core/BVH.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptAhead.h"
 #include "core/ScreenSculptAheadWorker.h"
+#include "core/ScreenSculptRayBoxes.h"
 #include "core/ScreenSculptWeights.h"
 #include "core/Sculpt.h"
 #include "core/ThreadPool.h"
@@ -305,6 +308,79 @@ TEST(screen_sculpt_a_thread_beside_the_pen_lays_ahead) {
     worker.feed(s.get(), s->all);
     for (int i = 0; i < 5000 && !worker.figures().over; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     CHECK(worker.figures().over && worker.take(s.get()) == nullptr);
+}
+
+// A pen that asks the mesh, its ray and its planes' normals starting from what the thread has laid by then: each dab as without, to the bit, whenever the thread gets there.
+TEST(screen_sculpt_a_pen_reads_what_the_thread_has_laid) {
+    const Ball ball;
+    BVH tree;
+    tree.build(ball.mesh);
+    tree.addVertexOwners(ball.mesh);
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    const glm::mat4 back = glm::inverse(ball.v.view);
+    Camera& c = from.pick.camera;
+    c.setOrientation(glm::normalize(glm::quat_cast(glm::mat3(back))));
+    c.distance = glm::length(glm::vec3(back[3])), c.fovY = 2.0f * std::atan(1.3f / 4.0f), c.aspect = 1.0f, c.target = glm::vec3(0.0f);
+    struct Drawn {
+        std::vector<ScreenSculpt::OnMesh> dabs;
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> moves;
+        size_t read = 0; // dabs that started from laid ones
+    };
+    LayAheadWorker worker(2);
+    const auto draw = [&](BrushType brush, bool with, int wait) {
+        Drawn out;
+        const auto pick = std::make_shared<PicturePick>(from, ball.mesh, tree);
+        ScreenSculpt pic;
+        CHECK(pic.begin(ball.v, ball.depth));
+        pic.ground(ball.mesh, 1);
+        pic.pickWith(pick);
+        const auto held = std::make_shared<int>(0);
+        if (with) {
+            LayAheadWorker::Stroke w;
+            w.held = held, w.mesh = &ball.mesh, w.shows = true;
+            w.beside = [maker = std::make_shared<RayBoxesMaker>(ball.mesh, tree)](const LayAhead::Seen* before, const LayAhead::Seen& now) { return maker->make(before, now); };
+            CHECK(worker.begin(std::move(w)));
+        }
+        ScreenSculpt::Dab d;
+        d.radius = 60.0f, d.strength = 0.5f, d.brush = brush, d.share = 1.0f;
+        for (int i = 0; i < 150; ++i) {
+            const float t = float(i) / 149.0f;
+            d.x = kSize * (0.5f + 0.17f * std::sin(9.0f * t)), d.y = kSize * (0.4f + 0.2f * t);
+            if (with) {
+                const auto seen = worker.seen(held.get());
+                out.read += seen && seen->dabs > 0;
+                pick->ahead(seen);
+            }
+            CHECK(pic.dab(d));
+            if (with) worker.feed(held.get(), pic.settled(worker.fed(held.get())));
+            if (with && wait) std::this_thread::sleep_for(std::chrono::microseconds(wait));
+        }
+        CHECK(pic.stand());
+        out.dabs = pic.onMesh(nullptr, nullptr);
+        pick->ahead(nullptr), pic.pickWith(nullptr);
+        ScreenSculpt::Scratch scratch;
+        pic.lay(ball.mesh, scratch, out.points, out.moves, with ? worker.take(held.get()) : nullptr);
+        if (with) worker.rest(held.get());
+        return out;
+    };
+    const auto bits = [](const glm::vec3& a, const glm::vec3& b) { return std::memcmp(&a, &b, sizeof a) == 0; };
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        const Drawn plain = draw(brush, false, 0);
+        CHECK(plain.points.size() > 1000);
+        for (const int wait : {0, 300, 4000}) {
+            const Drawn read = draw(brush, true, wait);
+            size_t unlike = read.dabs.size() != plain.dabs.size();
+            for (size_t i = 0; i < std::min(read.dabs.size(), plain.dabs.size()); ++i) {
+                const PlaneKernel &a = read.dabs[i].kernel, &b = plain.dabs[i].kernel;
+                unlike += !bits(a.center, b.center) || !bits(a.areaNormal, b.areaNormal) || !bits(a.areaCenter, b.areaCenter) || a.r != b.r;
+            }
+            std::printf("  %s, %d us between dabs: %zu of 150 dabs read what was laid, %zu unlike\n", brush == BrushType::Clay ? "Clay" : "Standard", wait, read.read, unlike);
+            CHECK(unlike == 0 && read.points == plain.points && read.moves == plain.moves);
+            CHECK(wait < 4000 || read.read > 75);
+        }
+    }
 }
 
 // A thread with a pool of its own leaves the shared one to the frame.
