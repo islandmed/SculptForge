@@ -15,6 +15,7 @@
 #include "core/Primitives.h"
 #include "core/Project.h"
 #include "core/ScreenSculpt.h"
+#include "core/ScreenSculptRay.h"
 #include "core/Sculpt.h"
 #include "core/Stroke.h"
 #include "core/ThreadPool.h"
@@ -25,6 +26,7 @@
 #include <algorithm>
 #include <atomic>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <mutex>
@@ -681,6 +683,168 @@ int small(int what) {
 }
 
 // The mesh a big brush leaves: edges, turned triangles and height as from the brush on the mesh, the heights bit for bit, no holes, undo and redo exact.
+// The pen's place asked of the level (MeshRay), with the brush on the mesh's own search beside an outline, so that only the ray is another (as app/PicturePick.h).
+class LookPick : public ScreenSculpt::Picker {
+public:
+    LookPick(const Look& look, const Mesh& mesh, const BVH& tree) : look_(look), mesh_(mesh), tree_(tree) { ray_.begin(mesh, tree); }
+    bool holds() const override { return true; }
+    bool pick(const ScreenSculpt::Dab& d, bool, ScreenSculpt::Picked& out) override {
+        RayHit hit;
+        if (!pickNearCursor(d.x, d.y, d.radius, [&](float x, float y, RayHit& h) { return ray_.cast(look_.eye, look_.ray(x, y), h); }, hit)) return false;
+        out.at = hit.position, out.radius = d.radius * glm::dot(hit.position - look_.eye, look_.forward) / look_.f;
+        return true;
+    }
+    void laid(const ScreenSculpt::OnMesh& dab) override { ray_.add(dab); }
+    void within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) const override { tree_.queryVertices(mesh_, centre, radius, points); }
+    float moved(const glm::vec3& centre, float radius) const override { return ray_.moved(centre, radius); }
+    Stands point(uint32_t v) override {
+        const MeshRay::At& at = ray_.at(v);
+        return {at.x, at.normal, at.lean, at.weight};
+    }
+    void ask(std::span<const uint32_t> points) override { ray_.ask(points); }
+    bool weighs() const override { return false; }
+
+private:
+    const Look& look_;
+    const Mesh& mesh_;
+    const BVH& tree_;
+    MeshRay ray_;
+};
+
+void groundFor(ScreenSculpt& pic, const Scene& s, const ScreenSculpt::Dab& d) {
+    size_t each = 1;
+    while (s.rough.vertexCount() / each > (size_t(1) << 20)) each *= 2;
+    pic.ground(s.rough, each, &d);
+}
+
+// One stroke's places, from the picture and asked of the level, each laid by the brush on the mesh with planes of its own: so only where the dabs stand differs.
+void places(const Scene& s, float edges, float strength) {
+    const float r = edges * s.edge;
+    BVH tree;
+    tree.build(s.rough);
+    using Stood = std::vector<std::pair<glm::vec3, float>>;
+    const auto stroke = [&](const Stood* at, Stood* kept) { // at: null, picked as the brush on the mesh does
+        Mesh m = s.rough;
+        BVH bvh;
+        bvh.build(m);
+        Sculptor sc;
+        CHECK(sc.beginStroke(m, "Sculpt"));
+        const float spacing = r * 0.15f, length = glm::distance(s.path.from, s.path.to);
+        for (size_t k = 0; at ? k < at->size() : float(k) * spacing <= length; ++k) {
+            DabParams d;
+            if (at) d.center = (*at)[k].first, d.radius = (*at)[k].second;
+            else {
+                const glm::vec2 p = glm::mix(s.path.from, s.path.to, float(k) * spacing / length);
+                RayHit hit;
+                if (!pickNearCursor(p.x, p.y, r, [&](float x, float y, RayHit& h) { return microRaycast(m, bvh, s.look.eye, s.look.ray(x, y), h); }, hit)) continue;
+                d.center = hit.position, d.radius = r * glm::dot(hit.position - s.look.eye, s.look.forward) / s.look.f;
+            }
+            if (kept) kept->emplace_back(d.center, d.radius);
+            d.viewDir = s.look.forward, d.eye = s.look.eye, d.hasEye = true, d.pickDir = d.center - s.look.eye, d.strength = strength;
+            sc.dab(m, bvh, BrushType::Standard, d, Symmetry{false, false, false});
+        }
+        sc.endStroke();
+        return m;
+    };
+    const auto show = [&](const char* name, const Mesh& m) {
+        const Result c = compare(s.rough, m);
+        std::printf("  PLACES %-26s | edge p99 %.3f max %.2f turned %% %.6f of %zu\n", name, c.p99, c.longest, c.turned * 100, size_t(c.triangles));
+        std::fflush(stdout);
+    };
+    std::printf("  %-8s r %3.0f edges I %2.0f x1, a pixel is %.2f base edges\n", s.name.c_str(), double(edges), double(strength * 100.0f), 1.0 / double(s.edge));
+    Stood today;
+    const Mesh real = stroke(nullptr, &today);
+    show("today", real);
+    CHECK(sameBits(stroke(&today, nullptr), real)); // (the control: today's places given back are today's stroke)
+    for (const bool asks : {false, true}) {
+        ScreenSculpt pic;
+        CHECK(pic.begin(s.look.v, s.depth[1]));
+        if (asks) pic.pickWith(std::make_shared<LookPick>(s.look, s.rough, tree));
+        ScreenSculpt::Dab d;
+        d.x = s.path.from.x, d.y = s.path.from.y, d.radius = r, d.strength = strength;
+        groundFor(pic, s, d);
+        const float spacing = r * 0.15f, length = glm::distance(s.path.from, s.path.to);
+        for (int k = 0; float(k) * spacing <= length; ++k) {
+            const glm::vec2 p = glm::mix(s.path.from, s.path.to, float(k) * spacing / length);
+            d.x = p.x, d.y = p.y;
+            pic.dab(d);
+        }
+        Stood ours;
+        for (const ScreenSculpt::OnMesh& one : pic.onMesh(nullptr, nullptr)) ours.emplace_back(one.kernel.center, one.kernel.r);
+        std::printf("    %s: %zu dabs, today %zu, doubted %d, let go %d\n", asks ? "asked of the level" : "from the picture", ours.size(), today.size(), int(pic.doubted()), int(pic.letGo()));
+        CHECK(ours.size() == today.size());
+        for (size_t k = 0; k < std::min(ours.size(), today.size()); ++k) {
+            const glm::vec3 way = ours[k].first - today[k].first, sight = glm::normalize(today[k].first - s.look.eye);
+            const float deep = glm::dot(way, sight), edge = s.rough.micro->baseEdge;
+            std::printf("      dab %2zu: off by %.2f edges (%.4f r), %+.2f in depth, %.2f sideways; radius %+.3f %%\n", k + 1, double(glm::length(way) / edge), double(glm::length(way) / today[k].second), double(deep / edge),
+                        double(glm::length(way - sight * deep) / edge), double(ours[k].second / today[k].second - 1.0f) * 100.0);
+        }
+        show(asks ? "asked of the level" : "from the picture", stroke(&ours, nullptr));
+    }
+}
+
+// 200 dabs to and fro over one radius: which are refused beside the brush on the mesh, and what the stroke costs if it has to be done again.
+void onePlace(const Scene& s, float edges, float strength) {
+    const float r = edges * s.edge, step = 0.15f * r;
+    const glm::vec2 middle = (s.path.from + s.path.to) * 0.5f, half = glm::normalize(s.path.to - s.path.from) * (0.5f * r), from = middle - half;
+    const int once = int(r / step) + 1;
+    BVH tree;
+    tree.build(s.rough);
+    const auto ms = [](std::chrono::steady_clock::time_point t0) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); };
+    for (const bool asks : {false, true}) {
+        ScreenSculpt pic;
+        CHECK(pic.begin(s.look.v, s.depth[1]));
+        if (asks) pic.pickWith(std::make_shared<LookPick>(s.look, s.rough, tree));
+        ScreenSculpt::Dab d;
+        d.x = from.x, d.y = from.y, d.radius = r, d.strength = strength;
+        groundFor(pic, s, d);
+        Mesh today = s.rough;
+        BVH bvh;
+        bvh.build(today);
+        Sculptor sc;
+        CHECK(sc.beginStroke(today, "Sculpt"));
+        int count[2][2] = {}, first = 0, doubted = 0;
+        double pen = 0.0;
+        for (int k = 0; k < 200; ++k) {
+            const int lap = k / once, in = k % once;
+            const glm::vec2 p = from + 2.0f * half * (float(lap % 2 ? once - 1 - in : in) * step / r);
+            d.x = p.x, d.y = p.y;
+            const auto t0 = std::chrono::steady_clock::now();
+            const bool on = pic.dab(d);
+            pen += ms(t0);
+            if (pic.doubted() && !doubted) doubted = k + 1;
+            RayHit hit;
+            const bool onToday = pickNearCursor(p.x, p.y, r, [&](float x, float y, RayHit& h) { return microRaycast(today, bvh, s.look.eye, s.look.ray(x, y), h); }, hit);
+            if (onToday) {
+                DabParams q;
+                q.center = hit.position, q.viewDir = s.look.forward, q.eye = s.look.eye, q.hasEye = true, q.pickDir = hit.position - s.look.eye;
+                q.radius = r * glm::dot(hit.position - s.look.eye, s.look.forward) / s.look.f, q.strength = strength;
+                sc.dab(today, bvh, BrushType::Standard, q, Symmetry{false, false, false});
+            }
+            ++count[!on][!onToday];
+            if (on != onToday && !first) first = k + 1;
+        }
+        sc.endStroke();
+        std::printf("  %-8s r %3.0f edges I %3.0f, 200 dabs on one place, %s: both lay %d, only we %d, only today %d, neither %d; first one apart: dab %d | doubted from dab %d on | the pen's dabs %.1f ms in all\n", s.name.c_str(), double(edges),
+                    double(strength * 100.0f), asks ? "asked of the level" : "from the picture", count[0][0], count[0][1], count[1][0], count[1][1], first, doubted, pen);
+        if (doubted) {
+            ScreenSculpt anew;
+            size_t each = 1;
+            while (s.rough.vertexCount() / each > (size_t(1) << 20)) each *= 2;
+            const auto t0 = std::chrono::steady_clock::now();
+            const ScreenSculpt::Again how = pic.again(anew, s.rough, ScreenSculpt::Press{each, d, {}, false, {}, {}, {}, {}, {}}, [&](const glm::vec3& o, const glm::vec3& way, glm::vec3& at) {
+                RayHit hit;
+                if (!surfaceRaycast(s.rough, tree, o, way, hit)) return false;
+                at = hit.position;
+                return true;
+            }, std::make_shared<LookPick>(s.look, s.rough, tree));
+            std::printf("      done again: %s, %zu dabs, %.1f ms, doubted once more %d\n", how == ScreenSculpt::Again::Done ? "yes" : "NO", anew.dabs(), ms(t0), int(anew.doubted()));
+        }
+        std::fflush(stdout);
+        if (asks) CHECK(count[1][0] == 0 && count[0][1] == 0);
+    }
+}
+
 TEST(screen_sculpt_on_a_micro_level_moves_the_base_as_the_brush_does) {
     if (std::getenv("SF_SCREEN_MICRO") || std::getenv("SF_SCREEN_MICRO_LIFT")) return;
     CHECK(small(kShapeMissed) == 0);
@@ -813,6 +977,8 @@ TEST(screen_sculpt_on_a_real_micro_level) {
                     if (part == "carried" && c.z == 1.0f) carried(s, c.x, c.y);
                     if (part == "pieces" && c.z > 1.0f) pieces(s, c.x, c.y, int(c.z));
                     if (part == "controls") controls(s, c.x, c.y, int(c.z));
+                    if (part == "places" && c.z == 1.0f && c.x > 300.0f && shape != Shape::Folds) places(s, c.x, c.y);
+                    if (part == "oneplace" && c.z == 1.0f && c.x == 40.0f && shape == Shape::Rim) onePlace(s, c.x, 0.5f), onePlace(s, c.x, 1.0f);
                     continue;
                 }
                 missed += one(s, c.x, c.y, int(c.z), folder) != 0, ++all;
