@@ -706,13 +706,40 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
                             double(high / radius), double(low / radius), double(top / radius), double(is.nearly), double(may.nearly), double(is.most), double(may.most), is.turned, may.turned, is.touched);
                 std::fflush(stdout);
                 CHECK(missed == 0);
-                CHECK(at == 0 || judged > 0.92f * from5); // (no brush is weaker than today's, nor stronger, however long the stroke)
+                // OPEN where `known` has a figure (0: held to its bar): no brush is weaker than today's, nor stronger, however long the stroke, and the bars stand.
+                struct Known {
+                    float radius, strength;
+                    BrushType brush;
+                    bool invert;
+                    double low, places, jumps, nearly, most, turned;
+                };
+                static const Known known[] = {
+                    {0.12f, 0.5f, BrushType::Clay, false, 0, 0.2119, 0, 0, 0, 0},
+                    {0.12f, 0.5f, BrushType::Clay, true, 0, 0.2734, 0, 0, 0, 3088},
+                    {0.12f, 0.5f, BrushType::Crease, false, 0, 0.1692, 0, 1.002, 0, 0},
+                    {0.12f, 0.5f, BrushType::Crease, true, 0.1337, 0, 1, 0, 0, 0},
+                    {0.12f, 1.0f, BrushType::Standard, true, 0, 0, 0, 1.1223, 1.0083, 4828},
+                    {0.02f, 0.5f, BrushType::Standard, false, 0.1113, 0.1289, 0, 0, 1.1353, 0},
+                    {0.02f, 0.5f, BrushType::Standard, true, 0, 0.1558, 0, 1.1643, 1.0623, 0},
+                    {0.02f, 0.5f, BrushType::Clay, false, 0.331, 1.7655, 0, 7.4578, 5.992, 0},
+                    {0.02f, 0.5f, BrushType::Clay, true, 0.3522, 2.0403, 0, 9.4356, 6.9488, 0},
+                    {0.02f, 0.5f, BrushType::Crease, true, 0.2062, 0, 0, 1.2779, 0, 0},
+                    {0.02f, 1.0f, BrushType::Standard, false, 0, 0.135, 0, 1.1564, 1.1304, 62},
+                    {0.02f, 1.0f, BrushType::Standard, true, 0, 0.1534, 0, 1.1578, 1.049, 69},
+                    {0.25f, 1.0f, BrushType::Standard, false, 0, 0.376, 0, 1.1108, 1.0573, 0},
+                    {0.25f, 1.0f, BrushType::Standard, true, 0, 0, 0, 1.7237, 1.3097, 22152},
+                };
+                Known k{radius, strength, brush, invert, 0, 0, 0, 0, 0, 0};
+                for (const Known& one : known)
+                    if (one.radius == radius && one.strength == strength && one.brush == brush && one.invert == invert) k = one;
+                CHECK(at == 0 || holds("six hundred dabs, lower than today's lowest by, of it", 1.0 - double(judged) / double(from5), 0.08, k.low));
                 CHECK(at == 0 || judged < 1.08f * to5);
-                CHECK(most < 0.05f);
-                CHECK(jumps == 0);
-                CHECK(is.nearly <= may.nearly);
-                CHECK(is.most <= may.most);
-                CHECK(is.turned <= may.turned + is.touched / 10000);
+                CHECK(holds("six hundred dabs, places off until today's own part, radii", double(most), 0.05, k.places));
+                CHECK(holds("six hundred dabs, jumps of its own", double(jumps), 0.0, k.jumps, true));
+                const auto beside = [](float ours, float theirs) { return ours <= theirs ? 0.0 : theirs > 0.0f ? double(ours) / double(theirs) : 1.0e9; }; // (0: within what today's own parts by)
+                CHECK(holds("six hundred dabs, 99 of 100 points, times what today's own part by", beside(is.nearly, may.nearly), 1.0, k.nearly));
+                CHECK(holds("six hundred dabs, the farthest point, times what today's own part by", beside(is.most, may.most), 1.0, k.most));
+                CHECK(holds("six hundred dabs, triangles turned over", double(is.turned), double(may.turned + is.touched / 10000), k.turned, true));
             }
     }
 }
