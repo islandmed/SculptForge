@@ -1,0 +1,58 @@
+# cold
+# A stroke the solver thread laid brings the timeline's copy of its points with it (and the size readout's box): the main thread copies none,
+# in the frame after the pen lifted. Then the history works on those copies: four undos, four redos, a jump, and the figure is the model's.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+expect_value background_dabs == 1
+camera 0 0
+key f
+wait_idle 30
+brush_size 60
+click "Tool##palette.tool"
+wait 0.3
+snapshot
+stroke 0.40 0.40 0.50 0.42 0.3
+wait_idle 30
+wait 0.3
+expect_value timeline_steps == 1
+expect_value timeline_captures == 0
+remember size_walks w0
+stroke 0.50 0.42 0.60 0.40 0.3
+stroke 0.60 0.45 0.50 0.47 0.3
+stroke 0.50 0.50 0.40 0.48 0.3
+wait_idle 30
+wait 0.3
+expect_value timeline_steps == 4
+expect_value timeline_captures == 0
+expect_value size_walks == $w0+3
+shot four
+run timeline_seek index=1
+run timeline_seek index=4
+key ctrl+z
+key ctrl+z
+key ctrl+z
+key ctrl+z
+wait_idle 30
+expect_value timeline_cursor == 0
+expect_value timeline_captures == 0
+expect_value moved_exact == 0
+
+# On a layer: no copy is needed there, the box comes with the stroke.
+run layer_add name=Test
+stroke 0.40 0.40 0.50 0.42 0.3
+wait_idle 30
+wait 0.3
+expect_value timeline_captures == 0
+
+# A save asked for while the stroke is still being laid: the stroke, its step and the copy are all there after it, or none would be.
+stroke 0.50 0.50 0.60 0.52 0.3 hold
+release
+run save_project path=stroke_end.sfproj
+wait_idle 30
+wait 0.3
+expect_value timeline_captures == 0
+expect_value timeline_cursor == 3  # (the layer, its two strokes)
+key ctrl+z
+wait_idle 30
+expect_value timeline_captures == 0

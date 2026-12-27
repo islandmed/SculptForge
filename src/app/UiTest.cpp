@@ -2052,6 +2052,10 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "level_switches") return double(app_.sdivSwitches_); // subdiv_level runs from the Level slider
     if (name == "undo_steps") return double(app_.doc_.undo.undoCount());
     if (name == "groups_scanned") return double(app_.groupsScanned_); // (face groups read for the Parts panel's Split groups since the start)
+    if (name == "timeline_captures") { // steps whose points the main thread copied itself (the solver thread's copy not taken)
+        const Timeline* t = Timeline::of(app_.doc_.undo);
+        return t ? double(t->capturedHere()) : -1.0;
+    }
     if (name == "size_walks") return double(app_.sizeWalks_); // (times the size readouts measured a Part or the scene)
     if (name == "noise_preview") return app_.noise_.shown ? 1.0 : 0.0; // the Noise window's preview stands in for the Part
     // GPU slots of the active Part whose cavity bits differ from their vertex's first slot (Renderer::cavityCopyMismatches; -1 while

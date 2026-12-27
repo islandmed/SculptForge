@@ -5,6 +5,7 @@
 #pragma once
 
 #include "app/App.h"
+#include "core/Timeline.h"
 
 #include <atomic>
 #include <condition_variable>
@@ -42,6 +43,11 @@ struct App::StrokeSolver {
     bool grab = false;            // a finalize batch's Move drag the graphics card drew (App::LiveMove): the whole move, first
     int grabWaitMs = 0; // (tests: SF_MOVE_LAY_MS, the lay takes that much longer, so the next input comes while it runs)
     glm::vec3 grabDelta{0.0f};
+    // For the main thread to take over at the stroke's end (App::takeStrokeEnd), so that no frame after the lift reads every changed point:
+    bool forTimeline = false, allPoints = false; // (set by start(): the history wants them)
+    Timeline::Prepared timeline;
+    AABB partBox; // the size readout's, as Mesh::bounds() gives it; `boxStroke` is the stroke it was measured after (0: none)
+    uint64_t boxStroke = 0;
     bool finalize = false;        // before the batch and after it: Sculptor::flushDraft (a stroke's end)
     bool catchUp = false;         // after the batch (no dabs were waiting): Sculptor::catchUpNormals, this many leaves
     size_t catchUpLeaves = 16384; // (about 150,000 vertices: a few ms)
