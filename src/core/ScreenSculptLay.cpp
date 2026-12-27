@@ -458,11 +458,15 @@ glm::vec3 ScreenSculpt::meanPlace(Ground& g, const OnMesh& d, bool keep) {
         return 1.0f - (glm::dot(o, o) - along * along) / (kBeside * kBeside * k.r * k.r);
     };
     std::vector<uint32_t> under;
-    for (uint32_t i : near) {
-        float along;
-        if (!(beside(g.pos[i], along) > 0.0f) || std::abs(along) > 2.0f * kOff * k.r || gone(i)) continue;
-        under.push_back(i);
-        if (!any || std::abs(along) < std::abs(at)) at = along, any = true;
+    // The pen touches what faces it: with a thin Part's far wall in, the two sides cancel. Only grazing points there: those; none (inside, through a hole): all.
+    for (const float least : {0.2f, 0.0f, -2.0f}) {
+        for (uint32_t i : near) {
+            float along;
+            if (!(beside(g.pos[i], along) > 0.0f) || std::abs(along) > 2.0f * kOff * k.r || gone(i) || glm::dot(g.nrm[i], -d.ray) < least) continue;
+            under.push_back(i);
+            if (!any || std::abs(along) < std::abs(at)) at = along, any = true;
+        }
+        if (any) break;
     }
     glm::vec3 middle(0.0f), normal(0.0f);
     float all = 0.0f, out = 0.0f, tilted = 0.0f;
