@@ -178,6 +178,7 @@ public:
     float height() const { return float(v_.height); } // pixels
     size_t pixels() const { return z_.size(); }
     size_t dabs() const { return dabs_; }
+    size_t keptDeep() const { return keptDeep_; } // lay(): points a Clay dab found far below its plane, so they kept that place (Point::from; tests)
     size_t beyond() const { return beyond_; } // lay(): points it left alone because their way was no number; must be 0
     const std::string& layLog() const { return layLog_; } // what lay() spent its time on
 
@@ -484,7 +485,7 @@ private:
     std::vector<float> z0_, z_, moved_;
     std::vector<float> kept_, notes_; // notes_: Point::note of each pixel
     std::vector<float> before_, shown_; // on another stroke's picture: moved before this one, and in all
-    size_t dabs_ = 0, beyond_ = 0;
+    size_t dabs_ = 0, beyond_ = 0, keptDeep_ = 0;
     std::vector<Laid> laid_; // the stroke's dabs as the picture took them
     std::vector<Dab> asked_; // the whole ones as they were asked for, those that found nothing too
     std::vector<glm::vec4> others_; // what the dabs of the strokes before on this picture reach, in the mesh's space

@@ -1139,6 +1139,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "picture_strokes") return app_.screenFirstOn() ? 1.0 : 0.0; // the new strokes are on
     if (name == "picture_strokes_before") return app_.pictureWhy_.empty() ? 0.0 : 1.0; // the last stroke on a heavy model went the way it did before
     if (name == "picture_strokes_laid") return double(app_.pictureLaid_); // painted on the picture and on the mesh now, since the start
+    if (name == "clay_deep_picture") return double(app_.pictureKeptDeep_); // points of the last stroke laid that Clay found far below its plane and weighs by where: a stroke of the picture
+    if (name == "clay_deep_mesh") return double(app_.doc_.sculptor.clayKeptDeep()); // the same, of the brush on the mesh
     if (name == "dabs_thinned") return double(app_.dabsThinned_); // dabs the brush on the mesh left out to keep up with the pointer, since the start
     if (name == "picture_strokes_waiting") return double(app_.pictureStrokes_.size());
     if (name == "picture_card_bytes") return double(app_.renderer_.pictureBytes()); // what pictures hold on the graphics card
@@ -5343,13 +5345,14 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         break;
     }
     case StepVerb::DragPath: {
-        // Points first, then the optional words: "keep" and "S=seconds".
+        // Points first, then the optional words: "keep", "S=seconds", and "view": window fractions, not the model's outline.
         std::vector<glm::vec2> uv;
-        bool keep = false;
+        bool keep = false, view = false;
         float seconds = 0.6f;
         std::vector<float> nums;
         for (size_t i = 1; i < w.size(); ++i) {
             if (w[i] == "keep") keep = true;
+            else if (w[i] == "view") view = true;
             else if (w[i].rfind("S=", 0) == 0) seconds = std::strtof(w[i].c_str() + 2, nullptr);
             else nums.push_back(std::strtof(w[i].c_str(), nullptr));
         }
@@ -5359,7 +5362,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         }
         for (size_t i = 0; i + 1 < nums.size(); i += 2) uv.push_back({nums[i], nums[i + 1]});
         auto points = std::make_shared<std::vector<ImVec2>>();
-        steps_.push_back([this, uv, points](float t) {
+        steps_.push_back([this, uv, points, view](float t) {
             // The model's on-screen bounds, without onModel's walk onto the surface: points may be on the background.
             const AABB b = app_.doc_.partBounds(app_.doc_.activePart);
             ImVec2 lo(1e9f, 1e9f), hi(-1e9f, -1e9f);
@@ -5368,6 +5371,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                                                    (i & 4) ? b.max.z : b.min.z));
                 lo = ImVec2(std::min(lo.x, p.x), std::min(lo.y, p.y));
                 hi = ImVec2(std::max(hi.x, p.x), std::max(hi.y, p.y));
+            }
+            if (view) {
+                int ww = 0, wh = 0;
+                SDL_GetWindowSize(app_.window_, &ww, &wh);
+                lo = ImVec2(0.0f, 0.0f), hi = ImVec2(float(ww), float(wh));
             }
             points->clear();
             for (const glm::vec2& q : uv) points->push_back(ImVec2(lo.x + (hi.x - lo.x) * q.x, lo.y + (hi.y - lo.y) * q.y));

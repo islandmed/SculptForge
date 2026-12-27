@@ -505,6 +505,7 @@ void App::screenFirstLay(PictureStroke& p) {
         SDL_Log("picture stroke: covered faces at the lay in %.1f ms: %s", msSince(asked), covered->counts().c_str());
     }
     pic.lay(doc_.mesh, pictureScratch_, points, moves);
+    pictureKeptDeep_ = pic.keptDeep();
     const double laid = msSince(t0);
     doc_.sculptor.moveVertices(doc_.mesh, doc_.bvh, points, moves);
     SDL_Log("picture stroke: %zu dabs (%.2f ms each, shown in between %.1f ms in all, at most %.1f ms in a frame) on %zu points in %.1f ms: laid %.1f (%s), moved with normals and tree %.1f", pic.dabs(),
