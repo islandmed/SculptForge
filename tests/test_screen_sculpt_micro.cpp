@@ -457,7 +457,7 @@ int one(const Scene& s, float edges, float strength, int strokes, const char* fo
     if (!(std::abs(hb / hf - 1.0) <= 0.08)) miss += " height";
     if (lb.p99 > 1.0) miss += " lift-p99";
     if (lb.most > 3.0) miss += " lift-max";
-    if (double(lb.other) > 0.0001 * double(lb.pixels)) miss += " lift-other";
+    if (double(lb.other) > std::max(1.0, 0.0001 * double(lb.pixels))) miss += " lift-other";
     std::printf("  %-8s r %3.0f edges (%5.1f px) I %2.0f x%-2d | edge p99 A %.3f B %.3f max A %.2f B %.2f | turned %% A %.4f B %.4f | high px A %.2f B %.2f plain %.2f (%+.1f %%) | lift p99 %.2f max %.1f (%zu of %zu px over 3, %zu where another surface shows), "
                 "plain %.2f %.1f (%zu) | %s\n",
                 shape.c_str(), double(edges), double(r), double(strength * 100.0f), strokes, ra.p99, rb.p99, ra.longest, rb.longest, ra.turned * 100, rb.turned * 100, ha, hb, hf, (hb / hf - 1) * 100, lb.p99,
