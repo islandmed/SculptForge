@@ -39,7 +39,8 @@ struct Around {
     glm::vec3 lo{0.0f}, hi{0.0f};
     uint32_t done = 0; // dabs it has room for
     bool met = false;
-    bool kept = false; // a Clay dab met it while it could hold a point far below its plane: such a point keeps that place (Point::from)
+    // Round every place a point of it may have kept (Point::from): where the box was at each Clay dab that could find a point far below its plane. Empty: none.
+    glm::vec3 fromLo{std::numeric_limits<float>::max()}, fromHi{-std::numeric_limits<float>::max()};
 };
 
 // No point goes farther by this dab.
@@ -64,7 +65,7 @@ bool meets(const glm::vec3& centre, float radius, const glm::vec3& lo, const glm
 // The box (lo, hi) taken along by this dab, so that it still holds every point that was in it: each brush's formula (PlaneKernel::offsetWith), with the
 // falloff between what the box's farthest and nearest point get. So the box goes with the dab, and grows only by how differently its points can go.
 // `held`: a point may be held back (a mask, a covered shell), so none need move.
-void carry(const ScreenSculpt::OnMesh& d, bool held, bool& kept, glm::vec3& lo, glm::vec3& hi) {
+void carry(const ScreenSculpt::OnMesh& d, bool held, glm::vec3& fromLo, glm::vec3& fromHi, glm::vec3& lo, glm::vec3& hi) {
     const PlaneKernel& k = d.kernel;
     const float reach = d.reach();
     glm::vec3 mid = 0.5f * (lo + hi), half = 0.5f * (hi - lo);
@@ -83,13 +84,16 @@ void carry(const ScreenSculpt::OnMesh& d, bool held, bool& kept, glm::vec3& lo, 
         least = at - by, most = at + by;
     };
     bool none = held; // the box may hold a point that stays
-    if (k.type == BrushType::Clay) { // (far below its plane Clay measures a point by a place it kept: how near that is isn't known)
+    if (k.type == BrushType::Clay) { // (far below its plane Clay measures a point between where it is and a place it kept)
         float over, least, most;
         const glm::vec3 plane = k.clayPlane(over);
         height(plane, least, most);
         // (deep now, or in a box that could hold a point some dab found deep: it may have kept that place, wherever it has been brought since)
-        kept = kept || std::max(std::abs(least), std::abs(most)) > 0.5f * PlaneKernel::kStartDeep * k.r;
-        if (kept) nearest = 0.0f, none = true;
+        if (std::max(std::abs(least), std::abs(most)) > 0.5f * PlaneKernel::kStartDeep * k.r) fromLo = glm::min(fromLo, lo), fromHi = glm::max(fromHi, hi);
+        if (fromLo.x <= fromHi.x) { // (so it is measured from somewhere in a box round both)
+            const glm::vec3 a = glm::min(lo, fromLo), b = glm::max(hi, fromHi);
+            nearest = glm::length(k.center - glm::clamp(k.center, a, b)), far = glm::length(glm::max(glm::abs(k.center - a), glm::abs(k.center - b)));
+        }
     }
     const float greatest = std::min(1.0f, brushFalloff(nearest, k.r, k.focal) * 1.001f);
     const float fewest = none ? 0.0f : std::max(0.0f, brushFalloff(far, k.r, k.focal) * 0.999f - 1e-6f);
@@ -279,7 +283,7 @@ struct MeshRay::State {
                 continue;
             }
             for (; k < end; ++k)
-                if (meets(dabs[k].kernel.center, dabs[k].reach(), c.lo, c.hi)) carry(dabs[k], bool(weight) || bool(atReach), c.kept, c.lo, c.hi);
+                if (meets(dabs[k].kernel.center, dabs[k].reach(), c.lo, c.hi)) carry(dabs[k], bool(weight) || bool(atReach), c.fromLo, c.fromHi, c.lo, c.hi);
         }
         c.done = uint32_t(dabs.size());
         return c;
@@ -342,7 +346,8 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
             const Around &a = s.nodes[left], &b = s.nodes[left + 1];
             const glm::vec3 lo = glm::min(a.lo, b.lo), hi = glm::max(a.hi, b.hi);
             Around& c = s.nodes[n & ~kBoth];
-            c.lo = lo, c.hi = hi, c.kept = c.kept || a.kept || b.kept;
+            c.lo = lo, c.hi = hi;
+            c.fromLo = glm::min(c.fromLo, glm::min(a.fromLo, b.fromLo)), c.fromHi = glm::max(c.fromHi, glm::max(a.fromHi, b.fromHi));
             continue;
         }
         const Around& c = s.box(n);
