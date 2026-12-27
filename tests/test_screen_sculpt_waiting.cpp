@@ -42,12 +42,13 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, boo
         }
     // Two strokes on across the ball's rim (off the ball a dab takes the nearest place it shows).
     std::vector<ScreenSculpt> pics(2);
+    const auto twins = mirrored ? ScreenSculpt::twins(m, copy) : nullptr; // (without them lay() makes the planes anew, and the mesh isn't where the picture was)
     for (size_t k = 0; k < pics.size(); ++k) {
         const float r = 70.0f - 20.0f * float(k);
         if (k == 0) {
             CHECK(pics[0].begin(v, depth));
             if (mirrored) CHECK(pics[0].mirror(copy));
-            pics[0].ground(m, 1);
+            pics[0].ground(m, 1, nullptr, {}, false, {}, twins.get());
         } else {
             pics[k].beginOn(pics[k - 1]);
             if (mirrored) CHECK(pics[k].mirror(copy));
@@ -116,6 +117,7 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, boo
     Mesh done = m;
     ScreenSculpt::Scratch scratch;
     for (ScreenSculpt& pic : pics) {
+        CHECK(!pic.needsTwins());
         std::vector<uint32_t> points;
         std::vector<glm::vec3> moves;
         pic.lay(done, scratch, points, moves);
