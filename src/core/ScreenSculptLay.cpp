@@ -531,6 +531,57 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
     groundMs_[3] = spent();
 }
 
+ScreenSculpt::Points ScreenSculpt::pointsNow(const Mesh& mesh, const Press& press) const {
+    Points out;
+    if (twice_) return out;
+    ScreenSculpt at; // (the picture this stroke began with: only to find where the brush is)
+    at.v_ = v_, at.back_ = back_, at.ortho_ = ortho_, at.f_ = f_, at.d0_ = d0_, at.z_ = z0_;
+    at.ground(mesh, press);
+    out.ground_ = std::move(at.ground_), out.strokes_ = strokesOn_ - 1;
+    return out;
+}
+
+bool ScreenSculpt::through(Points& points, int number) const {
+    if (!points || number != points.strokes_ + 1) return false;
+    Ground& g = *points.ground_;
+    const std::vector<OnMesh> dabs = onMesh(nullptr, nullptr);
+    std::vector<float> kexp;
+    glm::vec3 lo(std::numeric_limits<float>::max()), hi(-lo);
+    for (const OnMesh& d : dabs) {
+        lo = glm::min(lo, d.kernel.center - d.reach()), hi = glm::max(hi, d.kernel.center + d.reach());
+        kexp.push_back(std::exp2(2.0f * std::clamp(d.kernel.focal, -1.0f, 1.0f)));
+    }
+    // (A point no dab has moved yet stands where it did: outside the box it never moves. Each by itself through all of them, as moveGround() has it dab by dab.)
+    poolFor(g.pos.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            const glm::vec3 from = g.pos[i];
+            if (glm::any(glm::lessThan(from, lo)) || glm::any(glm::greaterThan(from, hi))) continue;
+            const glm::vec3 lean = g.leans.empty() ? glm::vec3(0.0f) : g.leans[i];
+            Point p{from, from, g.nrm[i], g.weights.empty() ? 1.0f : g.weights[i], g.who[i], 0.0f};
+            for (size_t k = 0; k < dabs.size(); ++k) dabs[k].carry(p, kexp[k], lean);
+            g.pos[i] = p.x, g.nrm[i] = p.normal;
+        }
+    }, 1 << 14);
+    points.strokes_ = number;
+    return true;
+}
+
+bool ScreenSculpt::goOnWith(Points& points, const Dab& brush) {
+    if (!points || !ground_ || twice_ || points.strokes_ + 1 != strokesOn_ || !laid_.empty()) return false;
+    const std::shared_ptr<Ground> had = std::exchange(ground_, points.ground_);
+    if (!grounded(brush)) {
+        ground_ = had;
+        return false;
+    }
+    // (The picture they are looked up in and all the dabs since are the old ones', which no other stroke looks at from here on.)
+    Ground& g = *ground_;
+    g.seen = std::move(had->seen), g.past = std::move(had->past), g.images = std::move(had->images), g.held = std::move(had->held), g.strokes = std::move(had->strokes);
+    g.first.clear(), g.notes.clear(), g.listRadius = 0.0f;
+    points = {};
+    planned_ = true, doubted_ = false;
+    return true;
+}
+
 bool ScreenSculpt::gather(const glm::vec3& center, float reach) {
     Asking& a = asking_;
     if (!a.mesh || !picker_ || !(toldRadius_ > 0.0f)) return false;

@@ -1002,3 +1002,98 @@ TEST(screen_sculpt_a_small_brush_asks_for_its_points_as_it_comes_near_them) {
             CHECK(!next.doubted());
         }
 }
+
+// The points a small brush's press left out, taken by the thread that lays, before it lays the first stroke: they go through that one and the one that waits behind it,
+// and the third stroke has its planes from them as from the mesh with both on it.
+TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes_wait) {
+    const Mesh start = [] {
+        Mesh m = makePlane(1200, 2.0f);
+        const glm::vec3 n = m.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0), side = glm::normalize(glm::cross(up, n));
+        for (glm::vec3& p : m.positions) p += n * (0.03f * std::sin(23.0f * glm::dot(p, side)) * std::cos(19.0f * glm::dot(p, up)));
+        m.recomputeAllNormals();
+        return m;
+    }();
+    const glm::vec3 n = makePlane(2, 2.0f).normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(n * 3.0f, glm::vec3(0.0f), up), v.proj = glm::perspective(0.6f, 1.0f, 0.1f, 10.0f), v.width = v.height = kSize;
+    const PicturePickFrom from = pickFrom(v, 3.0f, 0.6f);
+    const auto castOn = [](const Mesh& mesh, const BVH& tree) {
+        return [&mesh, &tree](const glm::vec3& o, const glm::vec3& way, glm::vec3& at) {
+            RayHit hit;
+            if (!tree.raycast(mesh, o, way, hit)) return false;
+            at = hit.position;
+            return true;
+        };
+    };
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease}) {
+        Mesh mesh = start;
+        BVH tree;
+        tree.build(mesh);
+        const auto stroke = [&](ScreenSculpt& pic, float y, const std::vector<glm::vec3>* told = nullptr) {
+            for (int i = 0; i < 20; ++i) {
+                ScreenSculpt::Dab d;
+                d.brush = brush, d.radius = 9.0f, d.strength = 0.7f, d.share = 1.0f, d.x = 190.0f + 2.0f * float(i), d.y = y;
+                if (told) d.touch = &(*told)[size_t(i)];
+                CHECK(pic.dab(d));
+            }
+        };
+        ScreenSculpt::Press press;
+        press.each = 64;
+        ScreenSculpt::Dab at;
+        at.brush = brush, at.radius = 9.0f, at.x = 190.0f, at.y = 200.0f;
+        press.brush = at;
+        ScreenSculpt one, two, three;
+        CHECK(one.begin(v, ScreenSculpt::castDepth(v, {0, 0, kSize, kSize}, castOn(mesh, tree))));
+        one.pickWith(std::make_shared<PicturePick>(from, mesh, tree));
+        one.ground(mesh, press);
+        CHECK(one.thinned());
+        stroke(one, 200.0f);
+        one.pickWith(nullptr);
+        two.beginOn(one); // (at once: nothing taken yet)
+        CHECK(two.doubted());
+        stroke(two, 203.0f);
+        ScreenSculpt::Points ready = one.pointsNow(mesh, press);
+        CHECK(ready && ready.strokes() == 0);
+        CHECK(!two.through(ready, 2)); // (not before the first)
+        CHECK(one.through(ready, 1) && ready.strokes() == 1);
+        ScreenSculpt early;
+        early.beginOn(one);
+        ScreenSculpt::Dab tiny = at;
+        tiny.x = 60.0f, tiny.radius = 1.0f;
+        CHECK(!early.goOnWith(ready, tiny) || early.grounded(tiny)); // (never too few)
+        if (!ready) ready = one.pointsNow(mesh, press), one.through(ready, 1);
+        three.beginOn(two);
+        CHECK(!three.goOnWith(ready, at) && ready); // (the second is missing)
+        CHECK(two.through(ready, 2));
+        CHECK(three.goOnWith(ready, at) && !ready);
+        CHECK(!three.doubted() && !three.thinned());
+        lay(one, mesh), lay(two, mesh);
+        tree = BVH();
+        tree.build(mesh);
+        // The third against one begun on the mesh with both laid, its points taken there; both told the same places.
+        ScreenSculpt sure;
+        CHECK(sure.begin(v, ScreenSculpt::castDepth(v, {0, 0, kSize, kSize}, castOn(mesh, tree))));
+        sure.ground(mesh, press);
+        std::vector<glm::vec3> told;
+        const glm::mat4 back = glm::inverse(v.proj * v.view);
+        const glm::vec3 eye(glm::inverse(v.view)[3]);
+        for (int i = 0; i < 20; ++i) {
+            const glm::vec4 q = back * glm::vec4((190.0f + 2.0f * float(i)) / kSize * 2.0f - 1.0f, 201.0f / kSize * 2.0f - 1.0f, 1.0f, 1.0f);
+            RayHit hit;
+            CHECK(tree.raycast(mesh, eye, glm::normalize(glm::vec3(q) / q.w - eye), hit));
+            told.push_back(hit.position);
+        }
+        stroke(three, 201.0f, &told), stroke(sure, 201.0f, &told);
+        const auto a = three.onMesh(nullptr, nullptr), b = sure.onMesh(nullptr, nullptr);
+        CHECK(a.size() == 20 && b.size() == 20);
+        float plane = 0.0f, turned = 0.0f;
+        for (size_t i = 0; i < std::min(a.size(), b.size()); ++i) {
+            plane = std::max(plane, glm::distance(a[i].kernel.areaCenter, b[i].kernel.areaCenter) / b[i].kernel.r);
+            turned = std::max(turned, glm::distance(a[i].kernel.areaNormal, b[i].kernel.areaNormal));
+        }
+        std::printf("  the third stroke (%s), its points taken before the first was laid: planes %.5f radii and %.5f off those of the laid mesh at most\n", brushName(brush), double(plane), double(turned));
+        CHECK(plane < 0.01f);
+        CHECK(turned < 0.02f);
+        CHECK(three.scarce() == 0);
+    }
+}

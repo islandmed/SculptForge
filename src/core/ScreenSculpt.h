@@ -318,6 +318,26 @@ public:
     // The stroke stands on less than the mesh knows (a press that couldn't ask it): whatever crosses() says, it is done again before it is laid.
     void doubt() { doubted_ = true; }
     bool doubted() const { return doubted_; }
+private:
+    struct Ground;
+public:
+    // The points of a standing picture whose first stroke asked the mesh for its own: taken once by the thread that lays, for the presses to come. One owner at a
+    // time: made, sent through the strokes in order, then given whole to a stroke that begins.
+    class Points {
+    public:
+        explicit operator bool() const { return ground_ != nullptr; }
+        int strokes() const { return strokes_; } // how many of the picture's strokes they have been through
+    private:
+        friend class ScreenSculpt;
+        std::shared_ptr<Ground> ground_;
+        int strokes_ = 0;
+    };
+    // The mesh with the strokes before this one on it. Looks at nothing that a stroke begun on this one changes. Empty: with an image (its twins aren't here).
+    Points pointsNow(const Mesh& mesh, const Press& press) const;
+    // On through this stroke's dabs; `number`: its place on the picture (one done again counts from 1 itself). False: not the next one.
+    bool through(Points& points, int number) const;
+    // After beginOn(), before the first dab: these instead of the few it has. False, and nothing changed: not up to this stroke, or too few for `brush`.
+    bool goOnWith(Points& points, const Dab& brush);
     bool thinned() const { return ground_ && ground_->few; } // too few points for the brush of the press: a stroke begun on it is doubted
     bool asks() const { return asking_.mesh != nullptr; } // the points of its planes are asked as the pen comes near them
     bool crosses() const; // on the view, something the strokes before it moved lies where its dabs look or reach, seen or not: else they hold as they are

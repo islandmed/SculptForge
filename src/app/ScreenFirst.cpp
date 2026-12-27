@@ -220,6 +220,7 @@ void App::screenFirstGround() {
     const bool quiet = pictureStrokes_.empty() && !(solver_ && solver_->busy()) && !doc_.mesh.dirty() && doc_.mesh.changeStamp != 0;
     // Covered faces of another shell are out of the dabs' planes here and of their moves at the lay (ScreenSculptCover.h).
     picture_->covered.reset();
+    picture_->points = std::make_shared<PictureStroke::Points>();
     if (const std::shared_ptr<const Shells> shells = doc_.sculptor.pressShells(doc_.mesh)) {
         const auto depth = std::make_shared<const std::vector<float>>(screenDepth_);
         const ScreenSculpt::Dab& at = *picture_->press.brush;
@@ -445,6 +446,23 @@ void App::screenFirstLay(PictureStroke& p) {
                 redone ? "done again on the mesh" : keep ? "kept, as set" : crosses ? "kept, nothing found on the mesh" : "kept, it touches nothing the others moved", ms, double(by.most), by.over, by.oneOnly, pictureRedone_, pictureSeconds_);
     }
     ScreenSculpt& pic = redone ? pictureAgain_ : p.pic;
+    // The points for the strokes to come, before this one moves the mesh. (Beside covered faces every stroke is done again: there they aren't missed.)
+    if (p.points && p.pic.thinned() && !p.covered) {
+        const Uint64 t1 = SDL_GetTicksNS();
+        ScreenSculpt::Points ready;
+        bool make = false;
+        {
+            const std::lock_guard<std::mutex> lock(p.points->mutex);
+            make = !std::exchange(p.points->made, true);
+            ready = std::exchange(p.points->ready, {});
+        }
+        if (make) ready = p.pic.pointsNow(doc_.mesh, p.press);
+        if (pic.through(ready, p.pic.strokesOn())) {
+            SDL_Log("picture stroke: number %d %s the points for the next ones in %.1f ms", p.pic.strokesOn(), make ? "takes" : "moves", msSince(t1));
+            const std::lock_guard<std::mutex> lock(p.points->mutex);
+            p.points->ready = std::move(ready);
+        }
+    }
     pictureScratch_.weights = {};
     if (covered) {
         const Uint64 asked = SDL_GetTicksNS();
@@ -639,6 +657,25 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     picture_->pic.beginOn(last);
     picture_->from = screenFirstPickFrom(picture_->pic); // (for when it is done again: the mesh is being moved now)
     picture_->press = before.press, picture_->press.brush = press; // (one model, one picture: all the rest is the same)
+    picture_->points = before.points;
+    if (picture_->points && last.thinned()) {
+        const Uint64 t1 = SDL_GetTicksNS();
+        ScreenSculpt::Points ready;
+        {
+            const std::lock_guard<std::mutex> lock(picture_->points->mutex);
+            ready = std::exchange(picture_->points->ready, {});
+        }
+        if (ready) { // (on through those not laid since: they still wait, oldest first)
+            for (const auto& s : pictureStrokes_)
+                if (s->pic.strokesOn() > ready.strokes()) s->pic.through(ready, s->pic.strokesOn());
+            const bool taken = picture_->pic.goOnWith(ready, press);
+            SDL_Log("picture stroke: number %d %s the points taken since the first, in %.1f ms", picture_->pic.strokesOn(), taken ? "goes on with" : "does without", msSince(t1));
+            if (!taken) { // (another place or a smaller brush: the next one may want them)
+                const std::lock_guard<std::mutex> lock(picture_->points->mutex);
+                picture_->points->ready = std::move(ready);
+            }
+        }
+    }
     picture_->covered = before.covered;
     screenFirst_ = ScreenFirst::Painting;
     drag_ = Drag::Stroke;
