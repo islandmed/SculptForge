@@ -137,7 +137,8 @@ void App::StrokeSolver::loop() {
         if (finalize && (picture || grab) && grabWaitMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(grabWaitMs));
         if (finalize && picture) app.screenFirstLay(*picture), picture = nullptr; // (a stroke on the picture: ScreenFirst.cpp)
         if (finalize && grab) {
-            app.doc_.sculptor.grab(app.doc_.mesh, app.doc_.bvh, grabDelta);
+            if (grabElastic) app.doc_.sculptor.layElastic(app.doc_.mesh, app.doc_.bvh, grabPath, grabHow, kelvinSymmetry);
+            else app.doc_.sculptor.grab(app.doc_.mesh, app.doc_.bvh, grabDelta);
         }
         if (!kelvinSteps.empty() || kelvinFar) { // a Kelvinlet stroke's moves (PanelKelvinlet.cpp)
             const auto t0 = std::chrono::steady_clock::now();
@@ -548,6 +549,8 @@ void App::startStrokeEndWork() {
     s.finalize = true;
     s.grab = liveMove_.active && !liveMove_.laid; // (the card draws the drag until its points are there; a move the mesh has already is not laid again)
     s.grabDelta = liveMove_.delta;
+    s.grabElastic = liveMove_.elastic;
+    if (liveMove_.elastic) s.grabPath = liveMove_.path, s.grabHow = liveMove_.how, s.kelvinSymmetry = liveMove_.symmetry;
     const char* wait = std::getenv("SF_MOVE_LAY_MS");
     s.grabWaitMs = wait && *wait ? std::max(0, std::atoi(wait)) : 0;
     s.catchUp = false;
@@ -571,7 +574,7 @@ void App::pumpStroke() {
         if (screenFirst_ == ScreenFirst::Painting) drainStrokeDabs(kBackgroundBatchSeconds); // (the next stroke, while the last ones are laid)
         return screenFirstPump();
     }
-    if (kelvinStrokeBrush()) return; // (Kelvinlet strokes hand their moves over in kelvinCatchUp)
+    if (kelvinStrokeBrush() && !kelvinOnCard_) return; // (Kelvinlet strokes hand their moves over in kelvinCatchUp)
     if (!solver_) solver_ = std::make_unique<StrokeSolver>(*this);
     if (solver_->busy()) return;
     if (solver_->done) commitSolverBatch();
@@ -689,11 +692,37 @@ void App::liveMoveBegin(const DabParams& p) {
 // The pen lifts: the whole move goes onto the mesh on the solver thread (pumpStroke), and the card draws the drag as the pen left it until
 // the mesh has it. (On the main thread it was a freeze: the region's points, their normals and tree, and the upload.)
 bool App::liveMoveRelease() {
-    if (!liveMove_.active || liveMove_.laid || !interactiveStrokes_ || glm::dot(liveMove_.delta, liveMove_.delta) <= 0.0f) return false;
+    if (!liveMove_.active || liveMove_.laid || !interactiveStrokes_ || !liveMove_.moves()) return false;
     asyncStroke_ = strokeFinishing_ = true;
     strokeEndWorkMs_ = 0.0;
     strokeFinalizeCount_ = 0;
     liveMove_.lift = SDL_GetTicksNS();
+    return true;
+}
+
+bool App::liveElasticBegin() {
+    Sculptor& sc = doc_.sculptor;
+    const Mesh& mesh = doc_.mesh;
+    // (Options that hold some of the surface still, and a mask, need each point's weight on the card: the steps, until it has them.)
+    if (!liveMoveEnabled() || &displayedMesh() != &doc_.mesh || mesh.topologyDirty || !mesh.changedTriangles.empty() || !mesh.mask.empty() || mesh.hasHidden() || frontFacesOnly_ ||
+        uiPrefs_.connectedOnly || uiPrefs_.surfaceDistance || !sc.laysElastic(mesh))
+        return false;
+    KelvinletStep how;
+    how.center = kelvinCenter_;
+    how.radius = kelvinRadius_;
+    how.viewDir = partCamera().forward();
+    how.axis = -partCamera().forward();
+    const KelvinletKind kind = strokeBrush_ == BrushType::KelvinGrab ? KelvinletKind::Grab : strokeBrush_ == BrushType::KelvinTwist ? KelvinletKind::Twist : KelvinletKind::Scale;
+    LiveMove live;
+    live.path.begin(kind, kelvinCenter_, kelvinRadius_, how.axis, sc.kelvinlet);
+    live.mirrors = sc.elasticCopies(mesh, doc_.bvh, symmetry_, kelvinCenter_, kelvinRadius_);
+    if (!renderer_.setElastic(doc_.meshKey(doc_.activePart), live.path, live.mirrors, true)) return false;
+    live.active = live.elastic = true;
+    live.center = kelvinCenter_;
+    live.radius = kelvinRadius_;
+    live.how = how;
+    live.symmetry = symmetry_;
+    liveMove_ = std::move(live);
     return true;
 }
 
@@ -714,7 +743,8 @@ void App::commitLiveMove() {
     if (!liveMove_.active || liveMove_.laid) return; // (laid: the solver thread has moved the mesh; the drag goes off with liveMoveLanded)
     liveMove_.active = false;
     // One grab with the whole move: the weights are the grab's own, so this is the sum of the per-frame grabs.
-    if (glm::dot(liveMove_.delta, liveMove_.delta) > 0.0f) doc_.sculptor.grab(doc_.mesh, doc_.bvh, liveMove_.delta);
+    if (liveMove_.elastic) doc_.sculptor.layElastic(doc_.mesh, doc_.bvh, liveMove_.path, liveMove_.how, liveMove_.symmetry);
+    else if (liveMove_.moves()) doc_.sculptor.grab(doc_.mesh, doc_.bvh, liveMove_.delta);
     renderer_.setGhost(0, GhostStroke());
 }
 
@@ -894,7 +924,18 @@ void App::buildGhost() {
         g.kind = GhostKind::Move;
         g.focal = focalShift_;
         g.weights = true;
-        for (uint32_t c = 0; c < liveMove_.copies.size(); ++c) {
+        if (liveMove_.elastic) { // (its pieces are the renderer's; the dab only says that there is a drag)
+            if (!renderer_.setElastic(id, liveMove_.path, liveMove_.mirrors, false)) { // (the Part's layout has changed, or a card with no room for so many pieces: laid now, and in steps from here)
+                SDL_Log("elastic: off the graphics card after %zu pieces", liveMove_.path.wholePieces());
+                if (!liveMove_.laid && drag_ == Drag::Stroke) commitLiveMove(), kelvinOnCard_ = false, syncScene();
+                else renderer_.setGhost(id, GhostStroke());
+                return;
+            }
+            GhostDab d;
+            d.center = d.areaCenter = liveMove_.center;
+            d.radius = liveMove_.radius;
+            g.dabs.push_back(d);
+        } else for (uint32_t c = 0; c < liveMove_.copies.size(); ++c) {
             GhostDab d;
             d.center = liveMove_.center;
             d.radius = liveMove_.radius;

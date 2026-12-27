@@ -63,6 +63,7 @@
 #include "core/PanelStrips.h"
 #include <future>
 #include "core/Drape.h"
+#include "core/ElasticPath.h"
 #include "core/Garment.h"
 #include "core/DiscordPresence.h"
 #include "core/Face.h"
@@ -831,11 +832,19 @@ private:
         glm::vec3 center{0.0f}, delta{0.0f};
         float radius = 0.0f, scale = 0.0f;
         std::vector<glm::mat3> copies; // the drag's matrix for each symmetry copy (core/GrabField.h)
+        // An elastic brush (Elastic Grab, Twist, Scale): a list of pieces instead of one vector (core/ElasticPath.h).
+        bool elastic = false;
+        ElasticPath path;
+        std::vector<SymCopy> mirrors;
+        KelvinletStep how; // the press: centre, radius, view
+        Symmetry symmetry;
+        bool moves() const { return elastic ? !path.pieces().empty() : glm::dot(delta, delta) > 0.0f; }
         Uint64 lift = 0; // the pen has lifted (SDL_GetTicksNS): the move is being laid on the mesh
     } liveMove_;
     static bool liveMoveEnabled();
     GrabField grabField_;                 // (the press's weights, kept for their memory)
     void liveMoveBegin(const DabParams& p); // the grab begun goes to the graphics card; what it can't hold moves the mesh as it goes
+    bool liveElasticBegin(); // the same for an elastic brush, from kelvinBegin; false: its steps move the mesh as they come
     bool liveMoveRelease(); // the pen lifts: the solver thread lays the move; false: nothing to lay, or no loop to wait in
     void commitLiveMove();
     void liveMoveLanded(); // the card holds the moved points: drawn without the drag from here on (then buildGhost, if this frame had one)
@@ -1809,6 +1818,7 @@ private:
     glm::vec3 kelvinTarget_{0.0f}; // KelvinGrab: where the cursor wants the grabbed point
     float kelvinPending_ = 0.0f;   // Twist / Scale: the turn or scale still to apply
     float kelvinAmount_ = 1.0f;
+    bool kelvinOnCard_ = false;         // this stroke is drawn by the card and laid when the pen lifts (LiveMove::elastic): no steps
     bool kelvinMaskHinted_ = false;     // this stroke's "nothing near a mask" hint was shown
     bool kelvinMovedThisFrame_ = false; // kelvinTo moved it since the last kelvinCatchUp
     static void SDLCALL onVdmChosen(void* userdata, const char* const* files, int filter);

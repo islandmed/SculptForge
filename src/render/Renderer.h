@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "core/ElasticPath.h"
 #include "core/EnvironmentMath.h"
 #include "core/LitSphere.h"
 #include "core/Mesh.h"
 #include "core/PartGlass.h"
 #include "core/Reference.h"
 #include "core/Splats.h"
+#include "core/Symmetry.h"
 #include "core/UploadOrder.h"
 #include "render/LiveShade.h"
 #include "render/BufferUpload.h"
@@ -359,6 +361,8 @@ public:
     // The weights of the Move drag to come on Part `id` (core/GrabField.h), once at the press: a ghost with `weights` draws from them.
     // False: this GPU can't hold them, or the Part isn't drawn as it is now yet.
     bool setGrab(uint32_t id, const GrabField& field);
+    // The same for an elastic brush's drag (core/ElasticPath.h): at the press, then whenever it has gone on. `copies`: the symmetry's.
+    bool setElastic(uint32_t id, const ElasticPath& path, std::span<const SymCopy> copies, bool press);
     // Research (render/ScreenStroke.h, SF_SCREEN_STROKE=1): the same pending dabs applied to the drawn view instead
     // of the geometry (Lit Sphere views through drawView only); an empty stroke turns it off.
     void setScreenStroke(const GhostStroke& stroke) { screenStroke_ = stroke; }
@@ -812,6 +816,9 @@ private:
     ScreenSculpt::Waiting waiting_;
     uint32_t waitId_ = 0;
     GLuint waitBuffer_ = 0, waitTexture_ = 0;
+    GLuint elasticBuffer_ = 0, elasticTexture_ = 0; // (setElastic: the pieces)
+    size_t elasticSeen_ = 0;                        // whole pieces whose clusters are marked
+    float elasticWay_ = 0.0f, elasticMost_ = 0.0f;  // their pulls or amounts summed; how far a point may have gone
     bool waitsFor(uint32_t id) const { return !waiting_.data.empty() && id == waitId_; }
     void bindWaiting(uint32_t id, GLint on);
     ClusterBounds drawnBounds(const MeshSlot& s, uint32_t cluster, const ClusterBounds& b) const;

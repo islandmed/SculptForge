@@ -795,7 +795,7 @@ void Sculptor::kelvinletStep(Mesh& mesh, BVH& bvh, BrushType type, const Kelvinl
 // did, by the weight it had at the press, and is put there from where it stood. `how`: the press (centre, radius, options). False: not here (a Micro
 // level, dynamic topology, a locked layer), nothing is changed; kelvinletStep then.
 bool Sculptor::layElastic(Mesh& mesh, BVH& bvh, const ElasticPath& path, const KelvinletStep& how, Symmetry sym) {
-    if (!active_ || dynTopo_.active() || (micro_.active() && microMesh_ == &mesh) || !mesh.layerTakesOffsets(layer_)) return false;
+    if (!laysElastic(mesh)) return false;
     const std::vector<ElasticPiece> pieces = path.pieces();
     if (pieces.empty()) return true;
     auto clock = std::chrono::steady_clock::now();

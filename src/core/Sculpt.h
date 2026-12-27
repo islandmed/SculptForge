@@ -482,6 +482,13 @@ public:
     KelvinletSettings kelvinlet;
     void kelvinletStep(Mesh& mesh, BVH& bvh, BrushType type, const KelvinletStep& step, Symmetry sym);
     // A whole drag of Elastic Grab / Twist / Scale in one pass, when the pen lifts (the graphics card drew it). False: not here, take the steps.
+    bool laysElastic(const Mesh& mesh) const { // (whether it is here)
+        return active_ && !dynTopo_.active() && !(micro_.active() && microMesh_ == &mesh) && mesh.layerTakesOffsets(layer_);
+    }
+    std::vector<SymCopy> elasticCopies(const Mesh& mesh, const BVH& bvh, Symmetry sym, const glm::vec3& center, float radius) { // (its mirrors)
+        resolveBind(mesh, bvh, sym, center, radius);
+        return copies(sym);
+    }
     bool layElastic(Mesh& mesh, BVH& bvh, const ElasticPath& path, const KelvinletStep& how, Symmetry sym);
     // Detail Clone: a stroke that never moved has its one stamp waiting (for a direction): this presses it.
     // Call before endStroke() (harmless for every other brush).

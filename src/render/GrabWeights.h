@@ -28,6 +28,10 @@ public:
     // A field that is a formula: nothing to send, only which clusters (their bounds) it reaches.
     void setFormula(const GrabField& field, const UploadOrder& order, std::span<const ClusterBounds> bounds);
     bool formula() const { return formula_; }
+    // An elastic drag: no weights to send either, and it reaches more clusters as it goes on.
+    void setElastic(const UploadOrder& order);
+    void reachElastic(std::span<const ClusterBounds> bounds, std::span<const glm::vec3> centers, float cut);
+    bool elastic() const { return elastic_; }
     void drop() { on_ = false; }
     void release();
     // Whether it was made for this layout, and the clusters it moves or turns.
@@ -40,7 +44,7 @@ public:
 private:
     GLuint codes_ = 0, words_ = 0;
     size_t slots_ = 0, capacity_ = 0;
-    bool on_ = false, formula_ = false;
+    bool on_ = false, formula_ = false, elastic_ = false;
     std::vector<uint8_t> touched_; // per cluster
     std::vector<uint32_t> staging_;
     BufferUpload upload_;

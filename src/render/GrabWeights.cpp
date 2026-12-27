@@ -22,7 +22,7 @@ bool refuse() { // (tests: SF_MOVE_REFUSE=1, a card without room)
 } // namespace
 
 bool GrabWeights::set(const GrabField& field, const UploadOrder& order) {
-    on_ = formula_ = false;
+    on_ = formula_ = elastic_ = false;
     const size_t entries = field.words.size() / 2, rows = (entries + kRow - 1) / kRow;
     GLint maxSize = 0;
     gl::GetIntegerv(GL_MAX_TEXTURE_SIZE, &maxSize);
@@ -110,6 +110,22 @@ void GrabWeights::setFormula(const GrabField& field, const UploadOrder& order, s
         for (const glm::vec3& at : field.centers)
             if (bounds[c].radius >= 0.0f && glm::distance(bounds[c].center, at) < bounds[c].radius + field.radius) touched_[c] = 1;
     on_ = formula_ = true;
+    elastic_ = false;
+}
+
+void GrabWeights::setElastic(const UploadOrder& order) {
+    slots_ = order.size();
+    touched_.assign(order.clusters().size(), 0);
+    on_ = formula_ = elastic_ = true;
+}
+
+void GrabWeights::reachElastic(std::span<const ClusterBounds> bounds, std::span<const glm::vec3> centers, float cut) {
+    if (centers.empty()) return;
+    poolFor(std::min(touched_.size(), bounds.size()), [&](size_t b, size_t e) {
+        for (size_t c = b; c < e; ++c)
+            for (size_t i = 0; i < centers.size() && !touched_[c]; ++i)
+                if (bounds[c].radius >= 0.0f && glm::distance(bounds[c].center, centers[i]) < bounds[c].radius + cut) touched_[c] = 1;
+    }, 4096);
 }
 
 void GrabWeights::bind() const {

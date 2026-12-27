@@ -71,6 +71,64 @@ void waitedMove(inout vec3 at, inout vec3 normal) {
 }
 )";
 
+// A drag of Elastic Grab / Twist / Scale (core/ElasticPath.h): each point goes through the list of pieces from where it stood at the press and
+// carries what they do to the surface there, which turns its normal. The rule is elasticStep, line by line: keep the two in step.
+// uElastic (Renderer::setElastic): pieces, copies, the cutoff, the kind | the scales, beta | their weights, the norm | each copy's axis |
+// per piece and copy two: the centre, the amount | the pull.
+const char* kElasticSH = R"(
+uniform samplerBuffer uElastic;
+void elasticMove(inout vec3 x, inout vec3 n) {
+    vec4 how = texelFetch(uElastic, 0), eps = texelFetch(uElastic, 1), w = texelFetch(uElastic, 2);
+    int pieces = int(how.x), copies = int(how.y), kind = int(how.w);
+    float cut = how.z, beta = eps.w;
+    vec3 e2 = eps.xyz * eps.xyz;
+    mat3 F = mat3(1.0);
+    bool moved = false;
+    for (int i = 0; i < pieces * copies; ++i) {
+        vec4 at = texelFetch(uElastic, 3 + copies + 2 * i);
+        vec3 r = x - at.xyz;
+        float r2 = dot(r, r);
+        if (r2 >= cut * cut) continue;
+        float len = sqrt(r2), t = clamp((len - 0.7 * cut) / (0.3 * cut), 0.0, 1.0), W = 1.0 - t * t * (3.0 - 2.0 * t);
+        float dW = t > 0.0 && t < 1.0 ? -6.0 * t * (1.0 - t) / (0.3 * cut) * 0.5 / len : 0.0;
+        vec3 inv = inversesqrt(vec3(r2) + e2), inv3 = inv * inv * inv, inv5 = inv3 * inv * inv, u;
+        mat3 G;
+        if (kind == 0) {
+            float A = w.w * dot(w.xyz, (1.0 - beta) * inv + 0.5 * e2 * inv3), B = w.w * dot(w.xyz, beta * inv3);
+            float dA = w.w * dot(w.xyz, -0.5 * (1.0 - beta) * inv3 - 0.75 * e2 * inv5), dB = w.w * dot(w.xyz, -1.5 * beta * inv5);
+            vec3 d = texelFetch(uElastic, 4 + copies + 2 * i).xyz;
+            float rd = dot(r, d), a = A * W, b = B * W;
+            u = d * a + r * (b * rd);
+            G = outerProduct(d * (2.0 * (dA * W + A * dW)) + r * (2.0 * (dB * W + B * dW) * rd), r) + outerProduct(r * b, d) + mat3(b * rd);
+        } else {
+            float T = w.w * dot(w.xyz, inv3 + 1.5 * e2 * inv5), dT = w.w * dot(w.xyz, -1.5 * inv5 - 3.75 * e2 * inv5 * inv * inv), h = at.w;
+            if (kind == 1) {
+                vec3 axis = texelFetch(uElastic, 3 + i % copies).xyz;
+                float theta = h * T, c = cos(theta), s = sin(theta);
+                vec3 turned = r * c + cross(axis, r) * s + axis * (dot(axis, r) * (1.0 - c));
+                u = (turned - r) * W;
+                mat3 R = mat3(c) + mat3(0.0, axis.z, -axis.y, -axis.z, 0.0, axis.x, axis.y, -axis.x, 0.0) * s + outerProduct(axis, axis) * (1.0 - c);
+                G = (R - mat3(1.0)) * W + outerProduct(cross(axis, turned) * (2.0 * W * h * dT) + (turned - r) * (2.0 * dW), r);
+            } else {
+                float grown = exp(h * T);
+                vec3 m = inversesqrt(vec3(r2 * grown) + e2), m3 = m * m * m, m5 = m3 * m * m;
+                float Tm = w.w * dot(w.xyz, m3 + 1.5 * e2 * m5), dTm = w.w * dot(w.xyz, -1.5 * m5 - 3.75 * e2 * m5 * m * m);
+                float f = exp(h * Tm), dMid = grown * (1.0 + r2 * h * dT);
+                u = r * ((f - 1.0) * W);
+                G = mat3((f - 1.0) * W) + outerProduct(r * (2.0 * (f * h * dTm * dMid * W + (f - 1.0) * dW)), r);
+            }
+        }
+        x += u;
+        F += G * F;
+        moved = true;
+    }
+    if (!moved) return;
+    vec3 m = cross(F[1], F[2]) * n.x + cross(F[2], F[0]) * n.y + cross(F[0], F[1]) * n.z;
+    float size = length(m);
+    if (size > 1e-12) n = m / size;
+}
+)";
+
 // Mesh vertices are PackedVertex (render/Clusters.h): the position on the slot's grid (21 bits per axis in two
 // words), an octahedral normal and the (companded) curvature in a third. Decoded here exactly as Clusters.cpp does.
 // Compiled per feature set: PAINT (vertex paint colour and mask attributes), PRIM (per-triangle data: the first
@@ -313,7 +371,8 @@ void main() {
     // writes every vertex's outputs to memory and reads them back).
     if (uWaiting) waitedMove(world, normal);
     ghostStart = world;
-    if (uGhostWeights == 2) grabFormula(world, normal, uGrabHow);
+    if (uGhostWeights == 3) elasticMove(world, normal);
+    else if (uGhostWeights == 2) grabFormula(world, normal, uGrabHow);
     else if (uGhostWeights != 0) grabMove(world, normal);
     else for (int k = 0; k < uGhostGroups; ++k) {
         if (distance(uGhostKind.x == 10 ? ghostStart : world, uGhostBound[k].xyz) >= uGhostBound[k].w) continue;
@@ -1315,7 +1374,8 @@ void main() {
     uvec3 q = uvec3(aPos.x & 0x1FFFFFu, (aPos.x >> 21) | ((aPos.y & 0x3FFu) << 11), (aPos.y >> 10) & 0x1FFFFFu);
     vec3 world = uGridOrigin + vec3(q) * uGridStep, normal = decodeNormal(aNormal);
     if (uWaiting) waitedMove(world, normal);
-    if (uGrab[0].x > 1.5) grabFormula(world, normal, uGrabHow);
+    if (uGrab[0].x > 2.5) elasticMove(world, normal);
+    else if (uGrab[0].x > 1.5) grabFormula(world, normal, uGrabHow);
     else if (uGrab[0].x > 0.5) grabMove(world, normal);
     vec4 p = uView * vec4(world, 1.0);
     bool ortho = uProj[3][3] > 0.5;
@@ -1662,6 +1722,7 @@ constexpr GLenum kTexture6 = 0x84C6; // kTexture6 (its tangents)
 constexpr GLenum kRgb = 0x1907, kRgb8 = 0x8051; // GL_RGB, GL_RGB8
 // PBR view: ORM 8, emissive 9, environment 10, BRDF table 11.
 constexpr GLenum kTexture13 = 0x84CD, kTexture14 = 0x84CE, kTexture15 = 0x84CF; // (glass: the back faces' depth, the scene colour and depth; a micro level's program: 6, 7, 5)
+constexpr GLint kElasticUnit = 18; // (an elastic drag's pieces, kElasticSH; 17: GrabWeights::kUnit)
 constexpr GLint kWaitUnit = 16; // (the strokes that wait for the mesh, kWaitSH: past every other sampler, of either program)
 constexpr GLenum kTexture8 = 0x84C8, kTexture9 = 0x84C9, kTexture10 = 0x84CA, kTexture11 = 0x84CB;
 constexpr GLenum kRgba16f = 0x881A, kRgb16f = 0x881B, kRg16f = 0x822F, kRg = 0x8227, kRepeat = 0x2901, kMaxLevel = 0x813D;
@@ -1807,7 +1868,7 @@ bool Renderer::init(std::string& error) {
             error = programError_;
             return false;
         }
-    const std::string wireVS = std::string("#version 330 core\n") + kDabSH + kWaitSH + kWireVS;
+    const std::string wireVS = std::string("#version 330 core\n") + kDabSH + kWaitSH + kElasticSH + kWireVS;
     wireProgram_ = link(wireVS.c_str(), kWireFS, error);
     if (!wireProgram_) return false;
     // (the ES 3.0 tier has no geometry shader: edge lists draw without the sub-pixel fade)
@@ -1906,7 +1967,7 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     };
     if (p.failed) return simpler(); // (not every frame again)
     const std::string prefix = "#version 330 core\n" + meshProgramDefines(features);
-    const std::string vs = prefix + ((features & kMicro) ? microVertexShaderSource() : ((features & kGhost) ? std::string(kDabSH) + kWaitSH : std::string()) + std::string(kMeshVS)), fs = prefix + kMeshFS,
+    const std::string vs = prefix + ((features & kMicro) ? microVertexShaderSource() : ((features & kGhost) ? std::string(kDabSH) + kWaitSH + kElasticSH : std::string()) + std::string(kMeshVS)), fs = prefix + kMeshFS,
                       gs = prefix + kMeshGS;
     p.id = link(vs.c_str(), fs.c_str(), programError_, nullptr, (features & kTextured) ? gs.c_str() : nullptr);
     if (!p.id) {
@@ -1997,6 +2058,7 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     gl::Uniform1i(at("uTangents"), 6);
     gl::Uniform1i(at("uClusterPrims"), 7);
     gl::Uniform1i(at("uWait"), kWaitUnit);
+    gl::Uniform1i(at("uElastic"), kElasticUnit);
     gl::Uniform1i(at("uOrmTex"), 8);
     gl::Uniform1i(at("uEmissiveTex"), 9);
     // A micro level's buffer textures take units 8-15 (render/MicroRenderer.cpp, MicroFocus.cpp): two samplers of
@@ -2355,6 +2417,9 @@ void Renderer::shutdown() {
     if (waitTexture_) gl::DeleteTextures(1, &waitTexture_);
     if (waitBuffer_) gl::DeleteBuffers(1, &waitBuffer_);
     waitTexture_ = waitBuffer_ = 0;
+    if (elasticTexture_) gl::DeleteTextures(1, &elasticTexture_);
+    if (elasticBuffer_) gl::DeleteBuffers(1, &elasticBuffer_);
+    elasticTexture_ = elasticBuffer_ = 0;
     gl::DeleteBuffers(1, &dummyUintBufferData_);
     gl::DeleteTextures(1, &dummyUintBufferTexture_);
     gl::DeleteTextures(1, &dummyUv2D_);
@@ -5367,6 +5432,7 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
             gl::Uniform4fv(gl::GetUniformLocation(prog, "uGrab"), 1, glm::value_ptr(kGrabOff));
             const auto at = [&](const char* name) { return gl::GetUniformLocation(prog, name); };
             gl::Uniform1i(at("uWait"), kWaitUnit);
+            gl::Uniform1i(at("uElastic"), kElasticUnit);
             bindWaiting(slot.id, at("uWaiting"));
             return prog;
         };
@@ -5380,10 +5446,10 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
                 return grab_.reaches(c);
             });
             drawClusters(s, drawClusters_, mode, part, -1);
-            std::vector<glm::vec4> grab{glm::vec4(grab_.formula() ? 2.0f : 1.0f, ghost_.dabs[0].radius, 0.0f, 0.0f)};
+            std::vector<glm::vec4> grab{glm::vec4(grab_.elastic() ? 3.0f : grab_.formula() ? 2.0f : 1.0f, ghost_.dabs[0].radius, 0.0f, 0.0f)};
             for (const GhostDab& d : ghost_.dabs) grab.push_back(glm::vec4(d.normal, 0.0f));
             const GLint at = gl::GetUniformLocation(prog, "uGrab");
-            if (grab_.formula()) {
+            if (grab_.formula() && !grab_.elastic()) {
                 gl::Uniform4fv(gl::GetUniformLocation(prog, "uGrabHow"), 1, glm::value_ptr(grabHow_));
                 gl::Uniform4fv(gl::GetUniformLocation(prog, "uGrabAt"), GLsizei(grabAt_.size()), glm::value_ptr(grabAt_[0]));
             }
@@ -6348,6 +6414,57 @@ bool Renderer::setGrab(uint32_t id, const GrabField& field) {
     return false;
 }
 
+bool Renderer::setElastic(uint32_t id, const ElasticPath& path, std::span<const SymCopy> copies, bool press) {
+    const auto off = [&] {
+        grab_.drop();
+        grabId_ = 0;
+        return false;
+    };
+    const MeshSlot* slot = nullptr;
+    for (const MeshSlot& s : slots_)
+        if (s.id == id && !s.fresh && !s.micro && !s.outOfMemory && s.patches.empty()) slot = &s;
+    if (!slot || copies.empty()) return off();
+    if (press) {
+        grab_.setElastic(slot->order);
+        elasticSeen_ = 0;
+        elasticWay_ = 0.0f;
+        grabId_ = id;
+    } else if (grabId_ != id || !grab_.elastic() || !grab_.fits(slot->order)) return false;
+    const std::vector<ElasticPiece> pieces = path.pieces();
+    const KelvinletKernel& k = path.kernel();
+    std::vector<glm::vec4> data{glm::vec4(float(pieces.size()), float(copies.size()), path.cut(), float(int(k.kind))), glm::vec4(k.eps[0], k.eps[1], k.eps[2], k.beta),
+                                glm::vec4(k.w[0], k.w[1], k.w[2], k.norm)};
+    for (const SymCopy& m : copies) data.push_back(glm::vec4(m.dir(path.axis()) * m.handedness(), 0.0f));
+    std::vector<glm::vec3> centers;
+    for (size_t i = 0; i < pieces.size(); ++i)
+        for (const SymCopy& m : copies) {
+            const glm::vec3 at = m.point(pieces[i].center);
+            data.push_back(glm::vec4(at, pieces[i].amount));
+            data.push_back(glm::vec4(m.dir(pieces[i].delta), 0.0f));
+            if (i >= elasticSeen_) centers.push_back(at);
+        }
+    if (const GLint most = gl::maxTextureBufferTexels(); most < 0 || data.size() > size_t(most)) return off();
+    grab_.reachElastic(slot->bounds, centers, path.cut());
+    // No point goes farther than this. Grab: at most each piece's pull per copy. Twist: a point stays at its distance. Scale: the flow is |amount| * distance at most.
+    for (size_t i = std::min(elasticSeen_, path.wholePieces()); i < path.wholePieces(); ++i) elasticWay_ += k.kind == KelvinletKind::Grab ? glm::length(pieces[i].delta) : std::abs(pieces[i].amount);
+    float way = elasticWay_;
+    if (pieces.size() > path.wholePieces()) way += k.kind == KelvinletKind::Grab ? glm::length(pieces.back().delta) : std::abs(pieces.back().amount);
+    way *= float(copies.size());
+    elasticMost_ = k.kind == KelvinletKind::Grab ? way * 1.001f : k.kind == KelvinletKind::Twist ? std::min(way * 1.001f, 2.0f * float(copies.size())) * path.cut() : (std::exp(std::min(way, 20.0f)) - 1.0f) * path.cut();
+    elasticSeen_ = path.wholePieces();
+    if (!elasticBuffer_) {
+        gl::GenBuffers(1, &elasticBuffer_);
+        gl::GenTextures(1, &elasticTexture_);
+    }
+    gl::BindBuffer(GL_TEXTURE_BUFFER, elasticBuffer_);
+    gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(data.size() * sizeof(glm::vec4)), data.data(), GL_DYNAMIC_DRAW);
+    gl::BindTexture(GL_TEXTURE_BUFFER, elasticTexture_);
+    gl::TexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, elasticBuffer_);
+    gl::BindTexture(GL_TEXTURE_BUFFER, 0);
+    gl::BindBuffer(GL_TEXTURE_BUFFER, 0);
+    return true;
+}
+
 void Renderer::setWaiting(uint32_t id, const ScreenSculpt::Waiting& w) {
     waitId_ = id;
     waiting_ = w;
@@ -6374,6 +6491,8 @@ void Renderer::bindWaiting(uint32_t id, GLint on) {
     const bool waits = waitsFor(id);
     gl::ActiveTexture(GL_TEXTURE0 + GLenum(kWaitUnit));
     gl::BindTexture(GL_TEXTURE_BUFFER, waits ? waitTexture_ : dummyUvBufferTexture_);
+    gl::ActiveTexture(GL_TEXTURE0 + GLenum(kElasticUnit)); // (the same programs read an elastic drag's pieces)
+    gl::BindTexture(GL_TEXTURE_BUFFER, elasticTexture_ ? elasticTexture_ : dummyUvBufferTexture_);
     gl::ActiveTexture(GL_TEXTURE0);
     gl::Uniform1i(on, waits ? 1 : 0);
 }
@@ -6385,6 +6504,7 @@ ClusterBounds Renderer::drawnBounds(const MeshSlot& s, uint32_t cluster, const C
         ClusterBounds out = b;
         float most = 0.0f;
         for (const GhostDab& d : ghost_.dabs) most = std::max(most, glm::length(d.normal));
+        if (grab_.elastic()) most = elasticMost_;
         out.radius += most * 1.001f;
         out.coneAngle = -1.0f;
         return out;
@@ -6436,8 +6556,8 @@ void Renderer::setGhostUniforms(const MeshProgram& p) {
     gl::Uniform2i(p.ghostKind, GLint(ghost_.kind), ghost_.invert ? 1 : 0);
     gl::Uniform1f(p.ghostFocal, ghost_.focal);
     const bool weights = ghost_.weights && grabId_ == ghostId_;
-    gl::Uniform1i(p.ghostWeights, !weights ? 0 : grab_.formula() ? 2 : 1);
-    if (weights && grab_.formula()) {
+    gl::Uniform1i(p.ghostWeights, !weights ? 0 : grab_.elastic() ? 3 : grab_.formula() ? 2 : 1);
+    if (weights && grab_.formula() && !grab_.elastic()) {
         gl::Uniform4fv(p.grabHow, 1, glm::value_ptr(grabHow_));
         gl::Uniform4fv(p.ghostA, GLsizei(grabAt_.size()), glm::value_ptr(grabAt_[0])); // (each copy's own centre)
     }

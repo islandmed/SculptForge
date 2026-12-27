@@ -5,6 +5,7 @@
 #pragma once
 
 #include "app/App.h"
+#include "core/ElasticPath.h"
 #include "core/Timeline.h"
 
 #include <atomic>
@@ -43,6 +44,9 @@ struct App::StrokeSolver {
     bool grab = false;            // a finalize batch's Move drag the graphics card drew (App::LiveMove): the whole move, first
     int grabWaitMs = 0; // (tests: SF_MOVE_LAY_MS, the lay of a Move or of a stroke on the picture takes that much longer, so the next input comes while it runs)
     glm::vec3 grabDelta{0.0f};
+    bool grabElastic = false; // ... or an elastic brush's, by its path (App::LiveMove::elastic)
+    ElasticPath grabPath;
+    KelvinletStep grabHow;
     // For the main thread to take over at the stroke's end (App::takeStrokeEnd), so that no frame after the lift reads every changed point:
     bool forTimeline = false, allPoints = false; // (set by start(): the history wants them)
     Timeline::Prepared timeline;
