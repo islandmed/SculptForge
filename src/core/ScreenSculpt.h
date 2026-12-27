@@ -60,9 +60,21 @@ public:
     bool begin(const View& v, std::span<const float> depth);
     // The next stroke, on the picture as `before` has left it (which it may be laying on the mesh meanwhile).
     void beginOn(const ScreenSculpt& before);
+    // After begin(): one of `each` points of the mesh (rounded down to a power of two), all over it, goes along with this stroke's dabs and those of the strokes
+    // begun on this picture. Each dab has its plane from them as the pen draws, and lay() takes those very dabs: the same ones however late it comes.
+    // `brush`: more of them round this place, if it needs them for its plane. `weights` as in Scratch, the same list lay() gets. `edges`: for a rule that asks
+    // for them. On a Micro level the points are the base's, each where it is shown.
+    void ground(const Mesh& mesh, size_t each, const Dab* brush = nullptr, std::span<const float> weights = {}, bool edges = false);
+    bool grounded(const Dab& d) const; // enough of them under this brush for its plane, or all there are there
+    size_t groundPoints() const { return ground_ ? ground_->pos.size() : 0; }
     bool shows(float x, float y) const; // the surface, at this pixel
     // Lays one dab: where the pen is, or, off the surface but the brush still over it, at the nearest place it shows. False: nothing there.
     bool dab(const Dab& d);
+    // The pen has come here. Dab::share: the way since the last call, 1 = the brush's usual spacing (at the press: whatever). Dabs are laid where that way
+    // makes a whole one, at one place however fast the pen is or how often it reports; what it has gone since shows on the picture, from takeChanged() on, as
+    // that share of the next dab, and counts for nothing else. False: no surface under the brush.
+    bool pen(const Dab& d);
+    void lift(); // the pen is up: the share it had begun goes, as the brush on the mesh lays none there
     // How far each pixel has moved toward the eye since begin(), all the strokes since then together, in pixels of depth.
     std::span<const float> moved() const { return shown_.empty() ? moved_ : shown_; }
     // Clay only (else empty): how much of each pixel's depth below Clay's plane this stroke's dabs have left, 1 = untouched. What lies
@@ -108,13 +120,15 @@ public:
         virtual ~Rule() = default;
         // As OnMesh::offset, for a point within reach; the kernel has the plane, the stroke's direction, strength and sign.
         virtual glm::vec3 offset(const OnMesh& d, const Point& p) const = 0;
-        // Before a dab goes onto the mesh: its plane is known now. `points`: an even sample of those in reach of the stroke, one of `each`, where they are and
-        // their normals as the dabs before left them. Writes d.own (0 on the picture).
+        bool edges = false; // onPlane() wants Sample::edges
+        // Before a dab is laid: its plane is known now. `points`: a sample of the mesh's, where they are and their normals as the dabs before left them. Writes d.own (0 on a picture without ground()). The mesh itself may be changing meanwhile: there is nothing else to read.
         struct Sample {
-            const Mesh& mesh;
             std::span<const uint32_t> points;
             std::span<const glm::vec3> places, normals;
-            size_t each;
+            std::span<const float> weights; // Scratch::weights of each; empty: all 1
+            std::span<const float> edges;   // each point's shortest edge when the sample was taken; empty unless `edges`
+            size_t dense, one, other;
+            size_t stands(size_t i) const { return i < dense ? one : other; } // for how many points of the mesh this one is there
         };
         virtual void onPlane(OnMesh&, const Sample&) const {}
     };
@@ -160,6 +174,29 @@ private:
         float plane(float dx, float dy) const { return base + sx * dx + sy * dy; }
     };
     glm::vec3 inMesh(float x, float y, float z) const; // a place of the picture at a depth
+    glm::vec3 toPicture(const glm::vec3& p) const; // pixels and depth
+    bool settle(float& x, float& y, float r) const; // to the nearest place within r pixels that shows the surface. False: none
+    // Points of the mesh that go along with the dabs.
+    struct Ground {
+        std::vector<glm::vec3> pos, nrm, first, leans; // first: before the stroke (empty: nobody asked yet); leans: how fast the weights grow there
+        std::vector<uint32_t> who;                     // their numbers
+        std::vector<float> weights, notes, edges;
+        size_t dense = 0, each = 1, thin = 1; // the first `dense` of them are one of `each`, all in a ball round the brush; the others one of `thin`
+        glm::vec3 denseAt{0.0f};
+        float denseRadius = 0.0f;
+        // Those within `radius` of a place, in their order, and some around them: the same list for the dabs that follow (points outside it stand still
+        // meanwhile). Not `keep`: a dab only shown, which leaves the list alone.
+        const std::vector<uint32_t>& near(const glm::vec3& at, float radius, bool keep);
+        std::vector<uint32_t> list, once;
+        glm::vec3 listAt{0.0f};
+        float listRadius = 0.0f; // 0: none yet
+        void know(const Mesh& mesh, std::span<const float> weights, bool edges); // of the points in `who`
+        Rule::Sample sample() const { return {who, pos, nrm, weights, edges, dense, each, thin}; }
+    };
+    static bool planeOn(Ground& g, OnMesh& d, bool keep = true); // the dab's plane and the place the pen touches. False: none of the points there, d stays as it is
+    static void moveGround(Ground& g, const OnMesh& d);
+    std::shared_ptr<Ground> ground_; // goes on from stroke to stroke; one that is finished doesn't look at it again
+    bool planned_ = false;           // the dabs have their planes from it: for good
     std::shared_ptr<const Sheet> sheetUnder(float x, float y, float r, float at, bool clay) const;
 
     View v_;
@@ -171,6 +208,15 @@ private:
     std::vector<float> before_, shown_; // on another stroke's picture: moved before this one, and in all
     size_t dabs_ = 0, beyond_ = 0;
     std::vector<Laid> laid_; // the stroke's dabs as the picture took them
+    void unshow(); // the share of the next dab off the picture again
+    struct Running {
+        bool down = false, showing = false;
+        bool waits = false; // `next` is to be shown
+        Dab last, next;     // where the pen was; the share of a dab it has begun
+        double way = 0.0;  // since the last whole dab
+        Rect box;          // of the share shown, and what was there before it:
+        std::vector<float> z, moved, shown, kept, notes;
+    } run_;
     std::string layLog_;
     Rect changed_;
 };

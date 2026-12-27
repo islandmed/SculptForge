@@ -1,0 +1,6 @@
+---
+fixed: On heavy models the window hesitates less right after you lift the pen: the timeline and the size readout no longer read the model again in that moment.
+---
+- core/Timeline: prepare() (the thread that laid the stroke) and takePrepared() (with the step's push, whole or not at all; else sync() as before).
+- The size readout's box is Mesh::bounds() as before, worked out by the same thread. SF_STROKE_LOG says why a stroke's copy was not taken.
+- core/FrameSpans.h: SF_FRAME_SPANS=ms names the parts of a slow frame (SF_FRAME_LOG).

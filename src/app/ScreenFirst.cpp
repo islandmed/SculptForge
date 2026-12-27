@@ -4,6 +4,7 @@
 // Strokes on the picture (core/ScreenSculpt.h). On a heavy mesh a stroke moves the picture under the pen, and is laid on the mesh once, when
 // the pen lifts, through the stroke's normal undo record. Strokes it doesn't take are drawn as always; the log and the button on the view say why.
 #include "app/App.h"
+#include "core/FrameSpans.h"
 #include "app/AsyncStroke.h"
 #include "app/I18n.h"
 #include "app/Theme.h"
@@ -166,6 +167,7 @@ bool App::screenFirstReady(bool last) {
     if (fresh && renderer_.holdPicture(partCamera(), screenDepth_, v.width, v.height, v.view, v.proj)) {
         const double read = msSince(t0);
         if (picture_->pic.begin(v, screenDepth_)) {
+            screenFirstGround();
             screenFirst_ = ScreenFirst::Painting;
             screenFirstCamera_ = partCamera();
             if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 0);
@@ -183,6 +185,26 @@ bool App::screenFirstReady(bool last) {
     return true;
 }
 
+// The brush at a place of the window, for the picture. As small as the pen can make it, near enough: its points must do for that too.
+ScreenSculpt::Dab App::screenFirstBrush(const ScreenSculpt& pic, float x, float y) {
+    const DabSettings st = dabSettings();
+    const CanvasRect c = canvasRect();
+    const float scale = c.h > 0.0f ? pic.height() / c.h : 1.0f;
+    ScreenSculpt::Dab d;
+    d.x = (x - c.x) * scale, d.y = (c.h - (y - c.y)) * scale, d.radius = st.radiusPx * scale * (st.pressureSize ? 0.3f : 1.0f), d.brush = st.brush;
+    return d;
+}
+
+// The points of the mesh that go along with the strokes on this picture: about a million, and as many again round a brush too small for those.
+void App::screenFirstGround() {
+    const Uint64 t0 = SDL_GetTicksNS();
+    const ScreenSculpt::Dab d = screenFirstBrush(picture_->pic, lastX_, lastY_);
+    size_t each = 1;
+    while (doc_.mesh.vertexCount() / each > (size_t(1) << 20)) each *= 2;
+    picture_->pic.ground(doc_.mesh, each, &d);
+    SDL_Log("picture stroke: %zu points of the model go along, taken in %.1f ms", picture_->pic.groundPoints(), msSince(t0));
+}
+
 bool App::screenFirstDab(float x, float y, float pressure) {
     const DabSettings st = dabSettings();
     if (pressure < 0.0f) pressure = strokePressure();
@@ -197,29 +219,12 @@ bool App::screenFirstDab(float x, float y, float pressure) {
     d.focal = st.focal;
     d.brush = st.brush;
     d.invert = st.invert;
-    // Dabs lie closer here than on the mesh: each does the part of a whole dab that its way is of the usual spacing.
-    if (picture_->pic.dabs() > 0)
-        if (const float way = glm::distance(glm::vec2(x, y), lastDabScreen_); way > 0.01f) d.share = std::clamp(way / dabSpacingPx(st.radiusPx, 0.15f), 0.004f, 1.0f);
+    d.share = glm::distance(glm::vec2(x, y), lastDabScreen_) / dabSpacingPx(st.radiusPx, 0.15f); // (ScreenSculpt::pen: the way since the last call; at the press whatever)
     lastDabScreen_ = glm::vec2(x, y);
     const Uint64 t0 = SDL_GetTicksNS();
-    const bool hit = picture_->pic.dab(d);
+    const bool hit = picture_->pic.pen(d);
     picture_->dabMs += msSince(t0);
     return hit;
-}
-
-// A dab costs little on the picture and each takes its share, so they lie closer than on the mesh; and closer still under a slow pen, one about
-// every 8 ms: at a fixed step the picture would stand and wait until a slow pen has covered it (a big brush's 6 pixels: 70 ms).
-float App::screenFirstSpacing(float x, float y, float usual) {
-    const Uint64 now = pointerEventNs_ ? pointerEventNs_ : SDL_GetTicksNS();
-    const float way = glm::distance(glm::vec2(x, y), glm::vec2(lastX_, lastY_));
-    if (picture_->pic.dabs() <= 1 || pictureSampleNs_ == 0) pictureSpeed_ = pictureWay_ = 0.0f, pictureSampleNs_ = now;
-    pictureWay_ += way; // (samples of one instant count together)
-    if (now > pictureSampleNs_) {
-        const float ms = float(double(now - pictureSampleNs_) * 1e-6), speed = std::exchange(pictureWay_, 0.0f) / std::max(ms, 0.5f);
-        pictureSpeed_ += (speed - pictureSpeed_) * std::min(ms / 16.0f, 1.0f); // (over about a frame's time: single samples jump)
-        pictureSampleNs_ = now;
-    }
-    return std::clamp(pictureSpeed_ * 8.0f, 1.0f, std::max(usual * 0.2f, 1.0f));
 }
 
 void App::screenFirstShow() {
@@ -287,8 +292,10 @@ void App::screenFirstWaiting() {
 }
 
 bool App::screenFirstRelease() {
+    SF_SPAN("picture: release");
     drainStrokeDabs(0.0);
     if (screenFirst_ != ScreenFirst::Painting) return false;
+    picture_->pic.lift(); // (every end of a stroke comes through here: the dab it had only begun goes off the picture)
     screenFirstShow();
     if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) { // the picture as the pen left it, beside the mesh's next frame
         screenFirstShot(to, 1);
@@ -316,6 +323,7 @@ void App::screenFirstLay(PictureStroke& p) {
 }
 
 void App::screenFirstStart() {
+    SF_SPAN("picture: start laying");
     PictureStroke& p = *pictureStrokes_.front();
     if (!p.begun) p.begun = doc_.sculptor.beginStroke(doc_.mesh, p.label, doc_.activeLayer);
     if (!solver_) solver_ = std::make_unique<StrokeSolver>(*this);
@@ -331,6 +339,7 @@ void App::screenFirstPump() {
 }
 
 void App::screenFirstDone() {
+    SF_SPAN("picture: done");
     const bool waits = firstDabPending_; // (the next stroke's pen, down but not pressing yet)
     finishStrokeNow();
     firstDabPending_ = waits;
@@ -362,6 +371,7 @@ bool App::afterLiftBusy() const { return false; }
 void App::afterLiftFinish() {}
 
 void App::screenFirstRestOver() {
+    SF_SPAN("picture: rest over");
     if (!pictureRest_) return;
     pictureSpare_ = std::move(pictureRest_);
     renderer_.dropPicture();
@@ -369,6 +379,7 @@ void App::screenFirstRestOver() {
 }
 
 bool App::screenFirstFlush() {
+    SF_SPAN("picture: flush");
     if (asyncStroke_ && !pictureStrokes_.empty()) solverWait();
     if (screenFirst_ != ScreenFirst::Off) screenFirstRelease();
     if (pictureStrokes_.empty()) return false;
@@ -452,6 +463,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     rollStroke_ = alphaOptions_.roll;
     strokeInvert_ = invertToggle_ != alt; // (before the question below: carving isn't one of these)
     if (screenFirstRefusal()) return false;
+    if (!last.grounded(screenFirstBrush(last, x, y))) return false; // (a brush made much smaller: once those strokes are laid, a new picture and more points)
     down();
     straight_ = {};
     strokeAlongNormal_ = strokeAltSmooth_ = precisionActive_ = false;
@@ -490,6 +502,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
 }
 
 bool App::screenFirstPress(float x, float y, Uint8 button) {
+    SF_SPAN("picture: press");
     if (pictureStrokes_.empty() && !pictureRest_) return false;
     const bool taken = screenFirstPressNow(x, y, button);
     static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;

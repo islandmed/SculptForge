@@ -726,14 +726,12 @@ private:
     bool screenFirstFlush();                  // all of them, now. False: there were none
     void screenFirstShot(const char* prefix, int which); // SF_PICTURE_SHOTS=prefix
     int screenFirstShots_ = 0;
-    float screenFirstSpacing(float x, float y, float usual);
-    Uint64 pictureSampleNs_ = 0; // the pointer's last sample on the picture, and its speed (window points a millisecond)
-    float pictureSpeed_ = 0.0f;
+    ScreenSculpt::Dab screenFirstBrush(const ScreenSculpt& pic, float x, float y);
+    void screenFirstGround();
     void screenFirstRestOver();
     void setPictureStrokes(bool on);
     void drawPictureStrokesChip();
     std::string pictureWhy_; // why the last stroke on a heavy model went today's way; empty: it did not
-    float pictureWay_ = 0.0f;
     std::shared_ptr<PictureStroke> pictureRest_; // the last one, on the mesh, its picture still standing (screenFirstDone)
     bool pictureRestNew_ = false; // since this frame
     bool afterLiftBusy() const;   // work for the laid stroke that is still spread over the next frames: the scene is drawn after it
@@ -768,6 +766,7 @@ private:
     void pumpStroke();                 // per frame: commit what the solver finished, start its next batch
     void commitSolverBatch();
     void finishStrokeNow();            // the rest of endStroke: undo step, timings
+    void takeStrokeEnd();              // ... and what the solver thread worked out for the timeline and the size readout
     void buildGhost();                 // per frame: the dabs not yet on the GPU, for the renderer's preview
     bool pickWith(const DabView& view, float x, float y, RayHit& hit) const;
     // Where a screen ray meets the surface as the last dabs placed describe it (the ghost's estimate).
@@ -4330,6 +4329,7 @@ public:
         AABB part, visible;
         uint64_t visibleKey = ~uint64_t(0); // `visible` is of this key (worked out only once asked for)
     } sizeBounds_;
+    uint64_t sizeKey() const;
     const SizeBounds& sizeBounds();       // its `part`; for `visible` ask visibleSizeBounds()
     const AABB& visibleSizeBounds();
     int sizeWalks_ = 0; // boxes measured for it so far (--ui-test size_walks)

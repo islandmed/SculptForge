@@ -223,7 +223,8 @@ bool sameHeights(const Mesh& a, const Mesh& b) {
            std::memcmp(a.micro->disp.data(), b.micro->disp.data(), a.micro->disp.size() * sizeof(int16_t)) == 0;
 }
 
-Stroked onPicture(Mesh& m, const Mesh& was, const Look& look, const std::vector<float>& depth, const Path& path, float radius, float strength, int strokes, int pieces = 1) {
+// `sampled`: whole dabs with their planes from points that go along, as the app has them; else a pen that lays a fifth of a dab at a time, planes at lay().
+Stroked onPicture(Mesh& m, const Mesh& was, const Look& look, const std::vector<float>& depth, const Path& path, float radius, float strength, int strokes, int pieces = 1, bool sampled = true) {
     Stroked out;
     BVH bvh;
     bvh.build(m);
@@ -231,11 +232,20 @@ Stroked onPicture(Mesh& m, const Mesh& was, const Look& look, const std::vector<
     UndoStack undo;
     ScreenSculpt::Scratch scratch;
     ScreenSculpt pics[2];
-    const float step = 0.2f, spacing = radius * 0.15f * step, length = glm::distance(path.from, path.to);
+    const float step = sampled ? 1.0f : 0.2f, spacing = radius * 0.15f * step, length = glm::distance(path.from, path.to);
     strokes *= pieces; // (`pieces`: each stroke is laid in so many parts, its normals new after each)
     for (int k = 0; k < strokes; ++k) {
         ScreenSculpt& pic = pics[k % 2];
-        if (k == 0) CHECK(pic.begin(look.v, depth));
+        if (k == 0) {
+            CHECK(pic.begin(look.v, depth));
+            if (sampled) {
+                size_t each = 1; // (as the app: about a million of the mesh's points, more of them round the brush)
+                while (m.vertexCount() / each > (size_t(1) << 20)) each *= 2;
+                ScreenSculpt::Dab d;
+                d.x = path.from.x, d.y = path.from.y, d.radius = radius;
+                pic.ground(m, each, &d);
+            }
+        }
         else pic.beginOn(pics[(k + 1) % 2]);
         const int all = int(length / spacing) + 1, from = all * (k % pieces) / pieces, to = all * (k % pieces + 1) / pieces;
         for (int i = from; i < to; ++i) {
@@ -691,24 +701,26 @@ TEST(screen_sculpt_on_a_micro_level_invariants_on_a_sphere) {
     const float a = 0.3f, pixels = look.f / 2.0f; // (a unit where the sphere is nearest)
     const Path path{glm::vec2(look.pixel(glm::vec3(-a, 0.0f, std::sqrt(1.0f - a * a)))), glm::vec2(look.pixel(glm::vec3(a, 0.0f, std::sqrt(1.0f - a * a))))};
     for (const float edges : {20.0f, 40.0f}) {
-        Mesh m = was;
-        const Stroked s = onPicture(m, was, look, depth, path, edges * edge * pixels, 0.5f, 3);
-        std::vector<glm::vec3> centers;
-        for (int k = 0; k <= 200; ++k) {
-            const float x = glm::mix(-a, a, float(k) / 200.0f);
-            centers.push_back(glm::vec3(x, 0.0f, std::sqrt(1.0f - x * x)));
+        for (const bool sampled : {true, false}) {
+            Mesh m = was;
+            const Stroked s = onPicture(m, was, look, depth, path, edges * edge * pixels, 0.5f, 3, 1, sampled);
+            std::vector<glm::vec3> centers;
+            for (int k = 0; k <= 200; ++k) {
+                const float x = glm::mix(-a, a, float(k) / 200.0f);
+                centers.push_back(glm::vec3(x, 0.0f, std::sqrt(1.0f - x * x)));
+            }
+            const geom::EdgeReport e = geom::edgeOutliers(m, was.positions, centers, edges * edge, edge);
+            const float rise = geom::maxRise(was.positions, m, was.normals), sink = geom::maxSink(was.positions, m, was.normals);
+            std::printf("  sphere r %2.0f edges x3, planes %s: rises %.2f edges, sinks %.4f; at the brush's edge %d spikes of %d (worst %.3f), inside %.3f; turned %zu, against their neighbours %zu\n", double(edges), sampled ? "as the pen draws" : "at the end", double(rise / edge),
+                        double(sink / edge), e.spikes, e.ring, double(e.worst), double(e.interior), geom::flippedFaces(was.positions, m), geom::invertedFaces(was.positions, m));
+            CHECK(s.exact);
+            CHECK(rise > edge);
+            CHECK(sink < 0.001f * edge);
+            CHECK(e.ring > 500 && e.spikes == 0);
+            CHECK(geom::nonFinite(m) == 0);
+            CHECK(geom::flippedFaces(was.positions, m) == 0);
+            CHECK(geom::invertedFaces(was.positions, m) == 0);
         }
-        const geom::EdgeReport e = geom::edgeOutliers(m, was.positions, centers, edges * edge, edge);
-        const float rise = geom::maxRise(was.positions, m, was.normals), sink = geom::maxSink(was.positions, m, was.normals);
-        std::printf("  sphere r %2.0f edges x3: rises %.2f edges, sinks %.4f; at the brush's edge %d spikes of %d (worst %.3f), inside %.3f; turned %zu, against their neighbours %zu\n", double(edges), double(rise / edge),
-                    double(sink / edge), e.spikes, e.ring, double(e.worst), double(e.interior), geom::flippedFaces(was.positions, m), geom::invertedFaces(was.positions, m));
-        CHECK(s.exact);
-        CHECK(rise > edge);
-        CHECK(sink < 0.001f * edge);
-        CHECK(e.ring > 500 && e.spikes == 0);
-        CHECK(geom::nonFinite(m) == 0);
-        CHECK(geom::flippedFaces(was.positions, m) == 0);
-        CHECK(geom::invertedFaces(was.positions, m) == 0);
     }
 }
 

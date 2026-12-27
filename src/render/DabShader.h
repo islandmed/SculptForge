@@ -6,8 +6,11 @@
 // tests/test_screen_sculpt_waiting.cpp holds that against the brush itself.
 #pragma once
 
+#include "core/SculptKernel.h"
+
 namespace sf {
 
+static_assert(PlaneKernel::kStartDeep == 0.6f, "written out below: change both");
 inline const char* kDabSH = R"(
 vec3 waitCarry(vec3 t, vec3 N, vec3 S, vec3 q, float gf, float push, float pull, float steeper, float pinch, float f) {
     float up = dot(N, t);

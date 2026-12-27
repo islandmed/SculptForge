@@ -1,5 +1,6 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "core/FrameSpans.h"
 #include "app/Demo.h"
 
 #include <utility>
@@ -468,6 +469,7 @@ ImVec2 Demo::project(const glm::vec3& p) const {
 }
 
 ImVec2 Demo::onModel(float u, float v) const {
+    SF_SPAN("take: script looks for a place on the model");
     const AABB b = app_.doc_.partBounds(app_.doc_.activePart); // (where it is: a moved linked copy, #94)
     ImVec2 lo(1e9f, 1e9f), hi(-1e9f, -1e9f);
     for (int i = 0; i < 8; ++i) {

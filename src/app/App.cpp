@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <csignal>
 #include "core/MemoryGuard.h"
+#include "core/FrameSpans.h"
 #include "core/Units.h"
 #include "app/MacCtrlClick.h"
 #include "core/CutterPresets.h"
@@ -1505,6 +1506,8 @@ int App::run() {
             ++wakeUps;
         }
         phases = 0;
+        framespans::frame.clear();
+        framespans::depth = 0;
         mark();
         while (SDL_PollEvent(&e)) onEvent(e);
         if (lifecycleRun()) draw = true; // back in front (Android: AppLifecycle.cpp)
@@ -1522,7 +1525,7 @@ int App::run() {
 #endif
         if (python_) python_->tickTimers(); // a script's due timers (what they change shows through frameKey)
         flushPenMotion(); // the batch's last pen motion, which waited for its pressure (Tablet.cpp)
-        if (take_) takeBeforeFrame(); // a take's input since the last frame, at the wall clock's pace
+        if (take_) { SF_SPAN("take: scripted input"); takeBeforeFrame(); } // a take's input since the last frame, at the wall clock's pace
         if (options_.measureKeyNav && t0 - started >= kMeasureSettle && !backgroundBusy())
             if (const int r = measureKeyNavStep(draw); r >= 0) return r; // (Input.cpp)
         mark();
@@ -1719,6 +1722,7 @@ int App::run() {
         float dt = float(double(now - lastTicks) * 1e-9);
         lastTicks = now;
         if (!solverBusy()) { // (the solver thread owns the document's mesh until the stroke's end)
+            SF_SPAN("polls while no stroke is laid");
             processPendingFiles();
             animateLayers(dt);
             // A members-only store build with its gate closed: nothing from outside (bridges, watch folders, the phone, AI live
@@ -1749,7 +1753,7 @@ int App::run() {
             pollSculptable();
             pollCurveReapply(); // (a curve's stroke following its moved point: PanelTube.cpp)
         }
-        tickProject(dt); // the title and autosave, asleep or not
+        { SF_SPAN("autosave tick"); tickProject(dt); } // the title and autosave, asleep or not
         const double t = seconds();
         if (const uint64_t key = frameKey(); key != lastKey) { // a job finished, the Blender bridge sent a model...
             lastKey = key;
@@ -1951,6 +1955,8 @@ int App::run() {
                 SDL_Log("frame %.1f ms: events %.1f, dabs %.1f, UI %.1f, ghost + sync %.1f, draw %.1f, UI draw + swap %.1f",
                         phase[6] - phase[0], phase[1] - phase[0], phase[2] - phase[1], phase[3] - phase[2], phase[4] - phase[3],
                         phase[5] - phase[4], phase[6] - phase[5]);
+                for (const framespans::Entry& e : framespans::frame)
+                    if (e.ms >= framespans::kLeast) SDL_Log("span %*s%s %.1f", 2 * e.depth, "", e.name, e.ms);
                 if (focus)
                     SDL_Log("frame micro: promote %.1f, coarse %.1f, records %.1f, shade coarse %.1f, pages %.1f, shade pages %.1f, "
                             "whole %.1f ms; %zu tiles waiting for shading%s",
@@ -2403,6 +2409,7 @@ bool App::saveForBackground() {
 }
 
 void App::handleEvent(const SDL_Event& event) {
+    SF_SPAN("event");
 #ifdef SF_IOS
     windowVisibilityEvent(event);
     fitViewToWindow(); // (the keyboard, a return from the app switcher, a turn: SDL may leave its view at a swapped size)
@@ -2819,6 +2826,7 @@ BrushType App::activeBrush() const {
 }
 
 void App::onMouseDown(float x, float y, Uint8 button) {
+    SF_SPAN("mouse down");
     if (pressAt_ == 0 && button == SDL_BUTTON_LEFT) pressAt_ = SDL_GetTicksNS();
     if (screenFirstPress(x, y, button)) return; // (strokes on the picture still being laid: ScreenFirst.cpp)
     if (holdingPointer_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
@@ -3410,6 +3418,7 @@ float App::rollSweep(float x, float y, float dx, float dy) const {
 }
 
 void App::onMouseUp() {
+    SF_SPAN("mouse up");
     if (holdingPointer_) {
         heldPointer_.push_back(heldNow(HeldPointer::Up, mouseX_, mouseY_));
         return;
@@ -4008,7 +4017,7 @@ void App::strokeTo(float x, float y) {
     // Roll: a mark every tile (the alpha's length), each pair of marks one tile (core/RollStroke.h).
     const bool rolling = rollStroke_ && rollTiler_.active();
     float spacing = rolling ? rollTilePx(radiusPx_) : dabSpacingPx(radiusPx_, recipe ? recipe->spacing : 0.15f); // (tiny brushes: closer)
-    if (screenFirst_ == ScreenFirst::Painting) spacing = screenFirstSpacing(x, y, spacing);
+    if (screenFirst_ == ScreenFirst::Painting) spacing = std::max(spacing * 0.2f, 1.0f); // (the picture shows the way to the next dab: ScreenSculpt::pen)
     const float p0 = lastStrokePressure_, p1 = strokePressure();
     strokeScratch_.clear();
     // (a Shift line stays straight: no curve through its corner)
@@ -4055,6 +4064,7 @@ void App::notePressDab() {
 }
 
 void App::drainStrokeDabs(double budgetSeconds) {
+    SF_SPAN("place waiting dabs");
     if (dabQueue_.empty()) return;
     const bool waited = screenFirst_ == ScreenFirst::Waiting;
     if (!screenFirstReady(budgetSeconds <= 0.0)) return;
@@ -4842,6 +4852,7 @@ Mesh& App::displayedMesh() {
 }
 
 void App::syncScene() {
+    SF_SPAN("sync scene");
     if (viewStamps_.empty()) {
         renderer_.setReferences(doc_.references); // View > Reference images (ReferenceImages.cpp; not the mesh: always)
     } else { // + View > Frozen views (the canvas edge's stack, laid out for this frame's canvas)
@@ -5068,6 +5079,7 @@ void App::updateTitle() {
 // ---------------------------------------------------------------------------
 
 void App::drawUi() {
+    SF_SPAN("draw UI");
     ui::SetTouchLayout(touchLayout());
     ui::HoldClosingTap(); // (touch: the tap that closes a menu does only that)
     // A press in the window a context menu or combo list came from, which ImGui left open: closed once the frame is drawn (#210).
@@ -5083,7 +5095,7 @@ void App::drawUi() {
     drawForgeNotesOverlay(); // a client's markup over the model, in beauty shots too (PanelForgeNotes.cpp)
     if (hideUi_) return; // demos: clean beauty shots
     // Draw order (ui-spec §12): shells, Library, floating windows, then pop-ups and help.
-    drawShell();
+    { SF_SPAN("shell"); drawShell(); }
     drawPreview2027(); // the 2027 preview's Tool Shelf and Stroke Dock (Ui2027.cpp); nothing while it is off
     drawLibraryBrowserUi(); // thumbnails, the Library over the canvas, pickers, size / strength pop-ups
     drawQuickMenu();  // Space (Input.cpp)
@@ -5101,7 +5113,7 @@ void App::drawUi() {
         drawGarments();    // Tool > Garments > Pattern (PanelGarments.cpp)
         drawNoiseWindow(); // Tool > Reshape > Noise > Make Noise (PanelNoise.cpp)
         drawDisplaceWindow(); // Tool > Reshape > Displacement Map (PanelDisplace.cpp)
-        drawTimelineUi();  // the Sculpt Timeline strip, timelapse, proof mode HUD (PanelTimeline.cpp, ProofMode.cpp)
+        { SF_SPAN("timeline UI"); drawTimelineUi(); } // the Sculpt Timeline strip, timelapse, proof mode HUD (PanelTimeline.cpp, ProofMode.cpp)
         drawEdges(); // after the strips (the History strip's buttons stay over the top edge: Shell.cpp)
     }
     pollAlphaFile();
