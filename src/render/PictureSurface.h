@@ -39,6 +39,7 @@ public:
         std::span<const std::array<glm::vec4, 5>> showing; // none or one, with its image: the begun share of the next dab, over all the dabs; the next News replaces it
         Box over[2];        // ... and its pixels, as `boxes`
     };
+    bool everything = false; // (the test: all of it drawn anew each time, not what has changed alone)
     float step = 5.6568542f; // core/ScreenSculptMirror.cpp: kStep times the diagonal
     void release();
     void forget();        // its textures alone, the programs stay: the next begin() makes them anew
@@ -52,6 +53,7 @@ public:
         PictureMaterial material;
         bool pixelColour = false;  // the colour from Held::tint (paint, a texture, face groups), else the material's
         bool pixelSurface = false; // roughness and metal from Held::facts (a texture's), else the material's
+        bool operator==(const Look&) const = default;
         bool plain() const { return material.kind == PictureMaterial::Kind::LitSphere && material.lights == 0 && material.lightLevels.y == 0.0f; } // the ratio of two lookups is all there is to it
         bool needsPixels() const { return !plain() && (pixelColour || pixelSurface); }
     };
@@ -77,6 +79,12 @@ private:
     std::array<std::array<glm::vec4, 5>, 2> show_{};
     int shown_ = 0;
     Box drawn_[2];
+    // draw() keeps what it drew: anew only what changed since, or all of it where the look did.
+    Box fresh_[2], begun_[2]; // begun_: where the begun dab showed the last time (it is gone again by the next)
+    int around_ = 0;          // the farthest any point is from its pixel, and one
+    bool whole_ = true, lastUnlit_ = false;
+    float lastStep_ = 0.0f;
+    Look last_;
     bool failed_ = false;
 };
 

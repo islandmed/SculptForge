@@ -387,7 +387,7 @@ void PictureSurface::forget() {
     for (GLuint* f : {&moveFbo_, &scratchFbo_})
         if (*f) gl::DeleteFramebuffers(1, f), *f = 0;
     if (outDepth_) gl::DeleteTextures(1, &outDepth_), outDepth_ = 0;
-    held_ = {}, moved_[0] = moved_[1] = drawn_[0] = drawn_[1] = {}, shown_ = 0;
+    held_ = {}, moved_[0] = moved_[1] = drawn_[0] = drawn_[1] = fresh_[0] = fresh_[1] = begun_[0] = begun_[1] = {}, shown_ = around_ = 0, whole_ = true;
 }
 
 size_t PictureSurface::bytes() const {
@@ -464,7 +464,7 @@ void setView(GLuint prog, const PictureSurface::Held& h) {
 } // namespace
 
 bool PictureSurface::begin(const Held& held) {
-    moved_[0] = moved_[1] = drawn_[0] = drawn_[1] = {}, shown_ = 0;
+    moved_[0] = moved_[1] = drawn_[0] = drawn_[1] = fresh_[0] = fresh_[1] = begun_[0] = begun_[1] = {}, shown_ = around_ = 0, whole_ = true;
     if (failed_ || held.rect.z <= 1 || held.rect.w <= 1) return false;
     const int w = held.rect.z, h = held.rect.w;
     if (!programs() || !make(place_, GL_RGBA32F, w, h) || !make(normal_, kRgba16F, w, h) || !make(began_, GL_RGBA32F, w, h)) {
@@ -501,6 +501,7 @@ bool PictureSurface::begin(const Held& held) {
 
 void PictureSurface::stroke() {
     shown_ = 0;
+    for (int k = 0; k < 2; ++k) fresh_[k] = both(fresh_[k], begun_[k]), begun_[k] = {};
     if (failed_ || !held_.depth) return;
     gl::Disable(GL_SCISSOR_TEST);
     for (const Box& b : moved_)
@@ -513,7 +514,12 @@ void PictureSurface::dabs(const News& news) {
     const int around = int(std::ceil(std::max(news.aside, 0.0f))) + 1;
     shown_ = int(std::min(news.showing.size(), show_.size()));
     std::copy_n(news.showing.begin(), shown_, show_.begin());
-    for (int k = 0; k < 2; ++k) drawn_[k] = shown_ && (k == 0 || news.twice) ? wider(news.over[k], around, place_.w, place_.h) : Box{};
+    around_ = std::max(around_, around);
+    for (int k = 0; k < 2; ++k) {
+        drawn_[k] = shown_ && (k == 0 || news.twice) ? wider(news.over[k], around, place_.w, place_.h) : Box{};
+        fresh_[k] = both(fresh_[k], both(begun_[k], drawn_[k]));
+        begun_[k] = drawn_[k];
+    }
     if (!news.dabs.empty()) lay(news, around);
     if (meet(moved_[0], moved_[1])) moved_[0] = both(moved_[0], moved_[1]), moved_[1] = {};
     // What is drawn: where anything has moved, and the begun dab this once (the held picture is under it all, so the last one leaves no edge).
@@ -583,6 +589,7 @@ void PictureSurface::lay(const News& news, int around) {
     gl::BindVertexArray(0);
     gl::UseProgram(0);
     gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    for (int k = 0; k < 2; ++k) fresh_[k] = both(fresh_[k], wider(boxes[k], around, place_.w, place_.h));
     for (int k = 0; k < 2; ++k) moved_[k] = both(moved_[k], wider(boxes[k], around, place_.w, place_.h)); // (each side its own piece: between a pen and an image far away lies nothing to draw)
 }
 
@@ -603,6 +610,7 @@ bool PictureSurface::draw(GLuint target, const Look& look, bool unlit) {
             gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
             return failed_ = true, false;
         }
+        whole_ = true;
     }
     if (drawn_[0].empty() && drawn_[1].empty()) return true; // (the caller shows the held picture)
     gl::BindFramebuffer(GL_FRAMEBUFFER, out_.fbo);
@@ -645,19 +653,30 @@ bool PictureSurface::draw(GLuint target, const Look& look, bool unlit) {
     gl::BindVertexArray(vao_);
     const auto scissor = [&](const Box& m) { gl::Scissor(held_.rect.x + m.x0, held_.rect.y + m.y0, m.x1 - m.x0, m.y1 - m.y0); };
     const GLint cells = at("uCells"), points = at("uPoints");
-    for (const Box& m : drawn_) {
-        const int cw = std::min(m.x1, place_.w - 1) - m.x0, ch = std::min(m.y1, place_.h - 1) - m.y0;
-        if (m.empty() || cw <= 0 || ch <= 0) continue;
-        scissor(m);
-        gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        gl::Uniform3i(cells, m.x0, m.y0, cw);
-        gl::Uniform1i(points, 0);
-        gl::DrawArrays(GL_TRIANGLES, 0, GLsizei(cw) * GLsizei(ch) * 6);
-        gl::Uniform1i(points, 1);
-        if (!gl::es30Tier()) gl::Enable(kProgramPointSize);
-        gl::DrawArrays(GL_POINTS, 0, GLsizei(cw) * GLsizei(ch));
-        if (!gl::es30Tier()) gl::Disable(kProgramPointSize);
+    if (everything || unlit != lastUnlit_ || step != lastStep_ || !(look == last_)) whole_ = true;
+    if (whole_) fresh_[0] = {0, 0, place_.w, place_.h}, fresh_[1] = {};
+    if (meet(fresh_[0], fresh_[1])) fresh_[0] = both(fresh_[0], fresh_[1]), fresh_[1] = {}; // (the second would wipe out what the first drew)
+    for (const Box& f : fresh_) {
+        if (f.empty()) continue;
+        scissor(f);
+        gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); // (also where nothing is drawn any more)
+        const Box from = wider(f, around_ + 2, place_.w, place_.h); // whatever can land in it
+        for (const Box& m : drawn_) {
+            const Box c = {std::max(m.x0, from.x0), std::max(m.y0, from.y0), std::min(m.x1, from.x1), std::min(m.y1, from.y1)}, in = {std::max(m.x0, f.x0), std::max(m.y0, f.y0), std::min(m.x1, f.x1), std::min(m.y1, f.y1)};
+            const int cw = std::min(c.x1, place_.w - 1) - c.x0, ch = std::min(c.y1, place_.h - 1) - c.y0;
+            if (m.empty() || in.empty() || cw <= 0 || ch <= 0) continue;
+            scissor(in);
+            gl::Uniform3i(cells, c.x0, c.y0, cw);
+            gl::Uniform1i(points, 0);
+            gl::DrawArrays(GL_TRIANGLES, 0, GLsizei(cw) * GLsizei(ch) * 6);
+            gl::Uniform1i(points, 1);
+            if (!gl::es30Tier()) gl::Enable(kProgramPointSize);
+            gl::DrawArrays(GL_POINTS, 0, GLsizei(cw) * GLsizei(ch));
+            if (!gl::es30Tier()) gl::Disable(kProgramPointSize);
+        }
     }
+    fresh_[0] = fresh_[1] = {};
+    whole_ = false, lastUnlit_ = unlit, lastStep_ = step, last_ = look;
     gl::Disable(GL_DEPTH_TEST);
     gl::BindFramebuffer(GL_FRAMEBUFFER, target);
     gl::Viewport(0, 0, w, h);
