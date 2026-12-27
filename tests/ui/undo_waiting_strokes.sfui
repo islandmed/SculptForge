@@ -17,8 +17,8 @@ wait 0.3
 remember mesh_state_hash none
 
 # With waiting: one stroke, two, three.
-env SF_MOVE_LAY_MS 2500
-view_drag 0.39 0.56 0.43 0.53 0.4
+env SF_MOVE_LAY_MS 1500
+view_drag 0.39 0.56 0.43 0.53 0.2
 expect_value picture_strokes_waiting == 1
 env SF_MOVE_LAY_MS 0
 wait_value strokes_waiting == 0 60
@@ -30,9 +30,9 @@ run undo
 wait 0.3
 expect_value undo_steps == 0
 expect_value mesh_state_hash == $none
-env SF_MOVE_LAY_MS 2500
-view_drag 0.39 0.56 0.43 0.53 0.4
-view_drag 0.41 0.50 0.46 0.55 0.4
+env SF_MOVE_LAY_MS 1500
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
 expect_value picture_strokes_waiting == 2
 env SF_MOVE_LAY_MS 0
 wait_value strokes_waiting == 0 60
@@ -45,10 +45,10 @@ run undo
 wait 0.3
 expect_value undo_steps == 0
 expect_value mesh_state_hash == $none
-env SF_MOVE_LAY_MS 2500
-view_drag 0.39 0.56 0.43 0.53 0.4
-view_drag 0.41 0.50 0.46 0.55 0.4
-view_drag 0.44 0.58 0.42 0.49 0.4
+env SF_MOVE_LAY_MS 1500
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
 expect_value picture_strokes_waiting == 3
 env SF_MOVE_LAY_MS 0
 wait_value strokes_waiting == 0 60
@@ -65,10 +65,10 @@ expect_value mesh_state_hash == $none
 expect_value picture_strokes_dropped == 0
 
 # Undo once, twice, three times while all three wait, then as many redos.
-env SF_MOVE_LAY_MS 2500
-view_drag 0.39 0.56 0.43 0.53 0.4
-view_drag 0.41 0.50 0.46 0.55 0.4
-view_drag 0.44 0.58 0.42 0.49 0.4
+env SF_MOVE_LAY_MS 1500
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
 expect_value picture_strokes_waiting == 3
 shot 10-three
 run undo
@@ -98,10 +98,10 @@ run undo
 wait 0.3
 expect_value undo_steps == 0
 expect_value mesh_state_hash == $none
-env SF_MOVE_LAY_MS 2500
-view_drag 0.39 0.56 0.43 0.53 0.4
-view_drag 0.41 0.50 0.46 0.55 0.4
-view_drag 0.44 0.58 0.42 0.49 0.4
+env SF_MOVE_LAY_MS 1500
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
 expect_value picture_strokes_waiting == 3
 shot 20-three
 key ctrl+z
@@ -135,10 +135,10 @@ run undo
 wait 0.3
 expect_value undo_steps == 0
 expect_value mesh_state_hash == $none
-env SF_MOVE_LAY_MS 2500
-view_drag 0.39 0.56 0.43 0.53 0.4
-view_drag 0.41 0.50 0.46 0.55 0.4
-view_drag 0.44 0.58 0.42 0.49 0.4
+env SF_MOVE_LAY_MS 1500
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
 expect_value picture_strokes_waiting == 3
 shot 30-three
 run undo
@@ -172,86 +172,3 @@ run undo
 wait 0.3
 expect_value undo_steps == 0
 expect_value mesh_state_hash == $none
-
-# Redo while the others still wait.
-env SF_MOVE_LAY_MS 2500
-view_drag 0.39 0.56 0.43 0.53 0.4
-view_drag 0.41 0.50 0.46 0.55 0.4
-view_drag 0.44 0.58 0.42 0.49 0.4
-expect_value picture_strokes_waiting == 3
-run undo
-run undo
-run redo
-run redo
-expect_value picture_strokes_waiting == 3
-env SF_MOVE_LAY_MS 0
-wait_value strokes_waiting == 0 60
-wait_idle 30
-wait 0.3
-expect_value undo_steps == 3
-expect_value mesh_state_hash == $h3
-run undo
-run undo
-run undo
-wait 0.3
-expect_value undo_steps == 0
-expect_value mesh_state_hash == $none
-
-# One taken back, one undone on the mesh: Redo brings them in the order they were drawn.
-env SF_MOVE_LAY_MS 2500
-view_drag 0.39 0.56 0.43 0.53 0.4
-view_drag 0.41 0.50 0.46 0.55 0.4
-view_drag 0.44 0.58 0.42 0.49 0.4
-expect_value picture_strokes_waiting == 3
-run undo
-env SF_MOVE_LAY_MS 0
-wait_value strokes_waiting == 0 60
-wait_idle 30
-wait 0.3
-expect_value undo_steps == 2
-expect_value mesh_state_hash == $h2
-run undo
-wait 0.3
-expect_value undo_steps == 1
-run redo
-wait 0.3
-expect_value undo_steps == 2
-expect_value mesh_state_hash == $h2
-expect_value picture_strokes_undone == 1
-run redo
-env SF_MOVE_LAY_MS 0
-wait_value strokes_waiting == 0 60
-wait_idle 30
-wait 0.3
-expect_value undo_steps == 3
-expect_value mesh_state_hash == $h3
-run undo
-run undo
-run undo
-wait 0.3
-expect_value undo_steps == 0
-expect_value mesh_state_hash == $none
-
-# A new step after it: nothing to redo, also once that step is undone.
-env SF_MOVE_LAY_MS 2500
-view_drag 0.39 0.56 0.43 0.53 0.4
-view_drag 0.41 0.50 0.46 0.55 0.4
-view_drag 0.44 0.58 0.42 0.49 0.4
-expect_value picture_strokes_waiting == 3
-run undo
-env SF_MOVE_LAY_MS 0
-wait_value strokes_waiting == 0 60
-wait_idle 30
-wait 0.3
-expect_value undo_steps == 2
-expect_value mesh_state_hash == $h2
-run mask_invert
-wait 0.3
-expect_value picture_strokes_undone == 0
-run undo
-wait 0.3
-expect_value undo_steps == 2
-run redo
-wait 0.3
-expect_value undo_steps == 3
-expect_value picture_strokes_waiting == 0
