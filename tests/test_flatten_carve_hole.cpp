@@ -3,6 +3,7 @@
 //
 // Flatten carving pushes away from its plane. Scrubbed long over one place of flat ground, every hair of it grew into a hole; now it stays flat
 // (SculptKernel.h, carveHeight). Each dab is picked on the mesh as the dabs before left it, as the app picks it (DabPick.h).
+#include "GeomInvariants.h"
 #include "TestHarness.h"
 
 #include "app/DabPick.h"
@@ -157,4 +158,17 @@ TEST(flatten_carve_still_works_on_bumps_and_a_ball) {
     scrub(worked, BrushType::Flatten, true, 0.5f, 14, glm::vec3(0.0f, 0.0f, 1.0f), glm::vec3(0.0f, 0.0f, 1.0f), [](int) {});
     std::printf("  ball, 14 dabs: farthest %.4f r\n", double(farthest(worked, ball) / kRadius));
     CHECK(farthest(worked, ball) > 0.01f * kRadius);
+}
+
+// The promise on a dense curved mesh: the dead zone tears nothing. Carved on the 1.3M ball no triangle turns over or folds, and nothing moves
+// away from the brush.
+TEST(flatten_carve_invariant_no_fold_and_nothing_outside_on_a_dense_ball) {
+    Mesh m = geom::denseSphereFixture().mesh;
+    const std::vector<glm::vec3> before = m.positions;
+    scrub(m, BrushType::Flatten, true, 0.5f, 14, glm::vec3(0.0f, 0.0f, 1.0f), glm::vec3(0.0f, 0.0f, 1.0f), [](int) {});
+    CHECK(geom::maxMove(before, m) > 0.0f);
+    CHECK(geom::nonFinite(m) == 0);
+    CHECK(geom::flippedFaces(before, m) == 0);
+    CHECK(geom::foldedFaces(before, m) == 0);
+    CHECK(geom::maxMoveOutside(before, m, {glm::vec3(0.0f, 0.0f, 1.0f)}, 2.5f * kRadius) == 0.0f);
 }
