@@ -85,6 +85,8 @@ public:
     // From the view's depth buffer (width x height, bottom row first, 1 = nothing). False: nothing to paint on.
     // `takes`: beside it, how much of a dab the surface at each pixel takes, 255 all, 0 masked; empty: all of it everywhere. For strokes that roam() only.
     bool begin(const View& v, std::span<const float> depth, std::span<const uint8_t> takes = {});
+    bool beganOn(const View& v) const { return v.width == v_.width && v.height == v_.height && v.view == v_.view && v.proj == v_.proj; }
+    bool sameStart(const ScreenSculpt& o) const { return beganOn(o.v_) && ortho_ == o.ortho_ && f_ == o.f_ && d0_ == o.d0_ && z0_ == o.z0_ && z_ == o.z_ && moved_ == o.moved_; } // (tests)
     // The next stroke, on the picture as `before` has left it (which it may be laying on the mesh meanwhile).
     void beginOn(const ScreenSculpt& before);
     // The stroke goes by the brush's own formula in the picture too, as on the mesh: its points leave their pixels. The card draws them, from takeNews();

@@ -168,6 +168,7 @@ bool Renderer::stepAhead(const Camera& camera, uint64_t scene, double now, std::
 bool Renderer::takeAhead(const Camera& camera, uint64_t scene, std::vector<float>& depth) {
     if (ahead_ < Ahead::Taken || pictureFrom_.z == 0 || camera.view() != frameView_ || camera.projection() != frameProj_ || !frameShown(scene).same(*aheadOf_)) return false;
     if (ahead_ == Ahead::Taken && !finishAhead(camera)) return false;
+    aheadGiven_ = ahead_ == Ahead::Ready ? aheadTaken_ : 0;
     if (ahead_ != Ahead::Ready && !picture_.read(depth, true)) return false;
     ahead_ = Ahead::None;
     if (depth.size() != size_t(pictureRect_.z) * size_t(pictureRect_.w)) return false;

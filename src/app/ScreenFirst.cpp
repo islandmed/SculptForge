@@ -166,8 +166,13 @@ bool App::screenFirstReady(bool last) {
     static const bool card = [] { const char* s = std::getenv("SF_PICTURE_CARD"); return !s || *s != '0'; }();
     if (fresh && screenFirstHold(v, card)) {
         const double read = msSince(t0);
-        if (picture_->pic.begin(v, screenDepth_)) {
+        const size_t given = renderer_.pictureAheadGiven(), on = std::exchange(picture_->ahead, 0);
+        const bool begun = given != 0 && on == given && picture_->pic.beganOn(v);
+        if (begun) screenFirstCheck(v);
+        if (begun || picture_->pic.begin(v, screenDepth_)) {
+            const double deep = msSince(t0) - read;
             pictureByCard_ = card && renderer_.pictureByDabs(v.view, v.proj);
+            const double ready = msSince(t0) - read - deep;
             if (pictureByCard_ || !renderer_.pictureOnlyByDabs()) { // (else the stroke would not show: the mesh takes it)
                 if (pictureByCard_) picture_->pic.roam();
                 screenFirstGround();
@@ -183,6 +188,7 @@ bool App::screenFirstReady(bool last) {
                     SDL_Log("picture stroke: the mesh cast beside the picture drawn: %.4f px of depth at most, %zu of %zu pixels over 1 px, %zu shown in one only, %.1f ms", double(by.most), by.over, by.pixels, by.oneOnly, ms);
                 }
                 SDL_Log("picture stroke: %d x %d picture read in %.1f ms%s, ready in %.1f ms, moved by the %s", v.width, v.height, read, renderer_.pictureWasAhead() ? " (taken ahead)" : "", msSince(t0), pictureByCard_ ? "card" : "processor");
+                SDL_Log("picture stroke: beside the picture read: its depths %.1f ms%s, the card made ready %.1f, the points %.1f", deep, begun ? " (begun ahead)" : "", ready, msSince(t0) - read - deep - ready);
                 return true;
             }
         }
@@ -267,7 +273,27 @@ void App::screenFirstNear() {
     // And the picture itself, while the view rests: its depths are what a press waits for longest.
     const Mesh& mesh = doc_.mesh;
     const bool fresh = !mesh.topologyDirty && mesh.dirtyBegin >= mesh.dirtyEnd && !perf_.proxyNow && !perf_.movingNow;
-    if (fresh && !renderer_.pictureAhead(camera_, screenFirstShown(), now, screenDepth_)) redrawIn(0.0);
+    if (!fresh) return;
+    if (!renderer_.pictureAhead(camera_, screenFirstShown(), now, screenDepth_)) return redrawIn(0.0);
+    // Its depths are there: a stroke begins on them now, in a frame of its own, and the press finds that done.
+    ScreenSculpt::View v;
+    const size_t number = renderer_.pictureAheadReady(v.width, v.height);
+    if (number == 0 || pictureSpare_.use_count() != 1 || pictureSpare_->ahead == number) return; // (use_count: 0 while there is none)
+    if (std::exchange(pictureBegins_, number) != number) return redrawIn(0.0);
+    const Camera here = partCamera(); // (as screenFirstHold)
+    v.view = here.view(), v.proj = here.projection();
+    const Uint64 t1 = SDL_GetTicksNS();
+    pictureSpare_->ahead = pictureSpare_->pic.begin(v, screenDepth_) ? number : 0;
+    if (pictureSpare_->ahead) SDL_Log("picture stroke: number %zu taken at rest has its depths begun in %.1f ms", number, msSince(t1));
+}
+
+// SF_PICTURE_AHEAD=check: begun now, is it the same?
+void App::screenFirstCheck(const ScreenSculpt::View& v) {
+    static const bool check = [] { const char* e = std::getenv("SF_PICTURE_AHEAD"); return e && std::string_view(e) == "check"; }();
+    if (!check) return;
+    ScreenSculpt now;
+    now.begin(v, screenDepth_);
+    SDL_Log("picture stroke: its depths begun ahead beside begun now: %s", now.sameStart(picture_->pic) ? "alike to the bit" : "NOT THE SAME");
 }
 
 // The model as the frames show it, beside the view: 0 while it is changing.
@@ -409,7 +435,7 @@ std::shared_ptr<App::PictureStroke> App::newPictureStroke() {
     std::shared_ptr<PictureStroke> p = pictureSpare_ && pictureSpare_.use_count() == 1 ? std::move(pictureSpare_) : std::make_shared<PictureStroke>();
     pictureSpare_.reset();
     p->label = brushLabel(strokeBrush_);
-    p->begun = p->laid = false;
+    p->begun = p->laid = false; // (p->ahead: its picture may be this press's)
     p->dabMs = p->shownMs = p->frameMs = p->worstMs = 0.0, p->lift = 0;
     p->number = ++pictureNumber_;
     return p;
@@ -692,6 +718,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     lazyMouse_.reset(glm::vec2(x, y));
     const Uint64 t0 = SDL_GetTicksNS();
     picture_ = newPictureStroke();
+    picture_->ahead = 0; // (what it had begun on is gone)
     picture_->pic.beginOn(last);
     picture_->press = before.press, picture_->press.brush = press; // (one model, one picture: all the rest is the same)
     if (pictureByCard_) picture_->pic.roam(), renderer_.pictureNextStroke();

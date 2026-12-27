@@ -66,6 +66,8 @@ if part == "ahead":
     log, _ = play("ahead", "quick_ahead", SF_PICTURE_AHEAD="check")
     want("ahead", log, "(taken ahead)", 3)
     want("ahead", log, "taken now: the same to the bit", 3)
+    want("ahead", log, "(begun ahead)", 3)
+    want("ahead", log, "begun now: alike to the bit", 3)
     want("ahead", log, "NOT THE SAME", 0)
     log, _ = play("rest", "quick_ahead_rest")
     want("rest", log, "taken at rest: the view and the model's facts", 2)

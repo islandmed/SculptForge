@@ -377,6 +377,9 @@ public:
     bool pictureWasAhead() const { return wasAhead_; }
     size_t pictureAheadAsked() const { return aheadAsked_; } // frames pictureAhead() wanted, since the start (tests: they end)
     size_t pictureAheadTaken() const { return aheadTaken_; }
+    // The number of the picture whose depths are in `depth` since a rest, and how large it is: 0 while there is none. pictureAheadGiven(): the one the last holdPicture took, 0: read anew.
+    size_t pictureAheadReady(int& w, int& h) const { return w = pictureRect_.z, h = pictureRect_.w, ahead_ == Ahead::Ready ? aheadTaken_ : 0; }
+    size_t pictureAheadGiven() const { return wasAhead_ ? aheadGiven_ : 0; }
     glm::ivec2 pictureFrames() { return {picture_.surface().frames(), picture_.surface().wholeFrames()}; } // drawn from the last picture; with nothing kept
     // The frame as drawn can be one: beside other Parts not with X-Ray, a see-through cutter or an active Part of glass.
     bool pictureTakesParts(bool xray) const;
@@ -842,7 +845,7 @@ private:
     std::shared_ptr<const FrameShown> aheadOf_, seen_; // seen_: the last frame's, the same since seenAt_
     double seenAt_ = 0.0;
     std::array<double, 3> aheadMs_{};
-    size_t aheadTaken_ = 0, aheadAsked_ = 0;
+    size_t aheadTaken_ = 0, aheadAsked_ = 0, aheadGiven_ = 0;
     // One rest: the same model from the same place. Something that is sent to the card in every frame would never let a picture be, and frames be asked for without end.
     struct Rest {
         uint64_t scene = 0;

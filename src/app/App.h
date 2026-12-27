@@ -704,6 +704,7 @@ private:
         double frameMs = 0.0, worstMs = 0.0; // both together since the last frame; in the frame with the most
         Uint64 lift = 0;
         uint64_t number = 0;
+        size_t ahead = 0; // `pic` has begun on this picture, taken at rest (Renderer::pictureAheadReady); 0: on none
         ScreenSculpt::Press press; // what ScreenSculpt::ground() got at its press, or would have on a new picture
     };
     std::shared_ptr<PictureStroke> picture_; // the one being painted
@@ -730,6 +731,7 @@ private:
     size_t pictureLaid_ = 0; // strokes of the picture that are on the mesh, since the start (tests)
     void screenFirstWaiting();
     std::shared_ptr<PictureStroke> newPictureStroke();
+    void screenFirstCheck(const ScreenSculpt::View& v);
     bool screenFirstPress(float x, float y, Uint8 button); // a press while they are being laid: true when it needn't wait
     bool screenFirstPressNow(float x, float y, Uint8 button);
     bool screenFirstRelease();                // the pen lifts. False: there was no such stroke
@@ -747,6 +749,7 @@ private:
     void screenFirstGather();        // its points, a part each frame while nothing else goes on, so the press needn't read them
     ScreenSculpt::Taken pictureTaken_;
     bool pictureTakenAll_ = false;
+    size_t pictureBegins_ = 0; // the picture taken at rest that a stroke begins on in the next frame (screenFirstNear)
     void screenFirstRestOver();
     void screenFirstForget(); // once a frame: no picture for a while, or the new engine off, and its memory is given back
     double pictureGoneAt_ = 0.0;
