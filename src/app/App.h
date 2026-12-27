@@ -841,6 +841,8 @@ private:
     bool quickTourOffersInTests_ = false; // UI tests: the offer only after the script's quick_tour_offers
     std::string flashSubpalette_; // a Tool sub-palette "Show me" opened: scrolled to and flashed (Palettes.cpp)
     double flashSubpaletteStart_ = 0.0;
+    double flashSubpaletteScrolled_ = -1.0; // the flash being scrolled to (its start), and in how many draws so far
+    int flashSubpaletteScrolls_ = 0;
     // The one big-mesh tip (BigMeshTip.h): the first scene over ~20M triangles; shown once, never again (project.json).
     bool bigMeshTipDone_ = false;
     bool bigMeshTipOpen_ = false;
