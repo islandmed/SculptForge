@@ -9,11 +9,13 @@
 
 namespace sf {
 
+// (Not ambientOcclusion and shadows: the app turns them off by itself while a stroke runs. Nor floorHeight: it follows the model.)
 bool Renderer::sameLook(const RenderSettings& a, const RenderSettings& b) {
     const auto of = [](const RenderSettings& s) {
         return std::tie(s.baseColor, s.showVertexPaint, s.colorTintsMaterial, s.materialTint, s.showTexture, s.showMask, s.maskDarkness, s.maskColorCustom, s.maskColor, s.showFaceGroups,
                         s.litsphere, s.unlit, s.flatShading, s.shading, s.environment, s.environmentRotation, s.environmentFixedToView, s.exposure, s.toneMap, s.pbrRoughness, s.pbrMetallic, s.pbrCavity,
-                        s.lightYaw, s.lightPitch, s.lightIntensity, s.lightAmbient, s.xray);
+                        s.lightYaw, s.lightPitch, s.lightIntensity, s.lightAmbient, s.xray, s.wireframe, s.backfaceCulling, s.floorGrid, s.gradientBackground, s.backgroundColor,
+                        s.gradientCentre, s.gradientEdge, s.environmentBackground, s.backgroundBlur, s.occlusionInLitSphere, s.aoStrength, s.aoSoftness, s.shadowSoftness, s.shadowStrength);
     };
     const auto light = [](const ViewLight& l) { return std::tie(l.yaw, l.pitch, l.color, l.intensity); };
     return of(a) == of(b) && std::equal(a.lights.begin(), a.lights.end(), b.lights.begin(), b.lights.end(), [&](const ViewLight& x, const ViewLight& y) { return light(x) == light(y); });

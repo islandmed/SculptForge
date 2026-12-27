@@ -830,7 +830,7 @@ private:
     glm::ivec3 pictureFrom_{0}; // the last whole view drawn into viewFbo_: width, height, samples (0: none)
     PictureSurface::Look pictureLook_; // the material it was drawn with
     PictureSurface::Look pictureLook(const RenderSettings& settings) const;
-    static bool sameLook(const RenderSettings& a, const RenderSettings& b); // nothing that changes a surface's colour differs
+    static bool sameLook(const RenderSettings& a, const RenderSettings& b); // nothing the picture shows as it was at the press differs
     RenderSettings pictureSettings_; // the last whole view's
     bool factsPass_ = false;
     int factsWarmed_ = -1;
