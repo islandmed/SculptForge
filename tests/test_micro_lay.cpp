@@ -171,6 +171,38 @@ struct Apart {
     bool within() const { return same && p99 <= 10.0 && p99Edges <= 0.0025 && farthest <= 10.0 && farthestEdges <= 0.0025; }
 };
 
+// Control (d), for a miss 'outside' the others don't explain: the same stroke on the same heights with a step 8 times finer, by today's dabs and laid. If what
+// sets them apart is the rounding, dab by dab, and nothing the dabs carry on (Flatten's plane), it goes with the step: anywhere at most a quarter of what it was,
+// 4 normal steps at the most. Then each point that today's dabs leave and the laying moves counts against today's finer stroke: 10 normal steps and 0.0025
+// base edges. No limit by the number of dabs: that would hide a fault in a long stroke.
+bool roundingInFineSteps(const Mesh& was, const BVH& bvh, const Stroke& s, const Way& w, const Mesh& today, const Mesh& laid) {
+    constexpr int kFiner = 8;
+    if (was.micro->focus || int(was.micro->rangeMax) * kFiner > 32767) return std::printf("      (d) not possible here\n"), false;
+    Mesh start = was;
+    MicroMesh& mm = mutableMicro(start);
+    mm.step /= float(kFiner), mm.rangeMax = uint16_t(mm.rangeMax * kFiner);
+    for (int16_t& h : mm.disp) h = int16_t(h * kFiner);
+    for (uint16_t& r : mm.triRange) r = uint16_t(r * kFiner);
+    Mesh a = start, b = start;
+    MicroStroke stroke;
+    byDabs(a, bvh, s, w), atOnce(b, bvh, s, w, stroke);
+    const float step = was.micro->step;
+    if (a.micro->step != mm.step || b.micro->step != mm.step || today.micro->step != step || laid.micro->step != step) return std::printf("      (d) the range widened: not comparable\n"), false;
+    float now = 0.0f, fine = 0.0f, far = 0.0f;
+    size_t outside = 0;
+    for (size_t i = 0; i < was.micro->disp.size(); ++i) {
+        const int h0 = was.micro->disp[i], ha = today.micro->disp[i], hb = laid.micro->disp[i];
+        now = std::max(now, float(std::abs(ha - hb))), fine = std::max(fine, float(std::abs(int(a.micro->disp[i]) - int(b.micro->disp[i]))) / float(kFiner));
+        if (ha == h0 && std::abs(hb - h0) > 1) ++outside, far = std::max(far, std::abs(float(hb) - float(a.micro->disp[i]) / float(kFiner)));
+    }
+    const float most = std::min(std::round(now / 4.0f), 4.0f), farEdges = far * step / was.micro->baseEdge;
+    const bool rounding = fine <= most, near = far <= 10.0f && farEdges <= 0.0025f;
+    std::printf("      (d) with a step 8 times finer: today's and the laying %.2f normal steps apart at most (now %.0f, may be %.0f): %s; the %zu points outside at most %.2f steps = %.5f edges from today's finer: %s\n", double(fine), double(now), double(most),
+                rounding ? "ROUNDING" : "NOT ROUNDING ALONE", outside, double(far), double(farEdges), near ? "within" : "TOO FAR");
+    if (rounding && near) std::printf("      accounted for: rounding, dab by dab, shown in finer steps\n");
+    return rounding && near;
+}
+
 // Two strokes on `was`, point by point: how far apart, and what the first leaves as it was and the second moves.
 Apart against(const char* what, const Mesh& was, const Mesh& a, const Mesh& b, float high) {
     const MicroMesh &mw = *was.micro, &ma = *a.micro, &mb = *b.micro;
@@ -349,6 +381,7 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
             std::printf("      accounted for: %s\n", rounding ? "rounding, dab by dab" : coarser ? "today's coarser points" : "outside only, by rounding");
             miss.clear();
         }
+        if (miss == " OUTSIDE" && roundingInFineSteps(was, bvh, s, w, a, b)) miss.clear();
     }
     std::fflush(stdout);
     return miss.empty() ? 0 : 1;
