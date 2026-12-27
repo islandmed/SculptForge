@@ -2195,6 +2195,7 @@ void Renderer::shutdown() {
     pictureHeld_ = false;
     occlusion_.release();
     stillRelease();
+    spreadOver = nullptr;
     if (spreading()) spreadEnd("the graphics go");
     for (auto& s : slots_) freeSlot(s);
     for (Staging& st : persist_) {
@@ -4463,6 +4464,10 @@ GLuint Renderer::paintTexture(uint32_t id) const {
 bool Renderer::renderToImage(const Camera& camera, int width, int height, const RenderSettings& settings,
                              std::vector<uint8_t>& rgba, std::string& error) {
     spreadFinish(); // (a picture of the mesh as it is)
+    if (const MeshSlot* s = slotOf(spread_.up.id); s && s->fresh && spread_.pace.why() == AfterLift::Why::Refused) { // (its points wait for a full sync)
+        error = "The graphics card had no room for the last stroke";
+        return false;
+    }
     GLuint fbo[2] = {}, rb[3] = {};
     gl::GenFramebuffers(2, fbo);
     gl::GenRenderbuffers(3, rb);
@@ -4948,6 +4953,7 @@ void Renderer::drawReferences(bool behind, const glm::mat4& view, const glm::mat
 
 void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, const RenderSettings& settings,
                     const Viewport& viewport) {
+    drawnTwice_ += waitingOnMesh_ > 0 && !spreading();
     if (!settings.motionProxy) lodBudget_ = triangleBudget(settings); // (sync builds coarse levels of meshes over it)
     // SF_FRAME_LOG=ms (App.cpp): a draw slower than that says where its time went (lit spheres, environment, Parts).
     static const double drawLogMs = std::getenv("SF_FRAME_LOG") ? std::atof(std::getenv("SF_FRAME_LOG")) : -1.0;
@@ -6179,7 +6185,8 @@ void Renderer::setGhost(uint32_t id, const GhostStroke& ghost) {
     ghost_.dabs.assign(ghost.dabs.begin(), ghost.dabs.begin() + std::ptrdiff_t(std::min(ghost.dabs.size(), GhostStroke::kMaxDabs)));
 }
 
-void Renderer::setWaiting(uint32_t id, const ScreenSculpt::Waiting& w) {
+void Renderer::setWaiting(uint32_t id, const ScreenSculpt::Waiting& w, size_t onMesh) {
+    waitingOnMesh_ = onMesh;
     waitId_ = id;
     waiting_ = w;
     if (w.data.empty()) return;
@@ -6564,7 +6571,7 @@ bool Renderer::spreadShare(size_t vertices) {
     Spread& sp = spread_;
     const double t0 = steadyMs();
     const size_t n = std::min(vertices, sp.up.packed - sp.made);
-    while (gl::GetError() != GL_NO_ERROR) {}
+    cardRefused(); // (older errors, not these calls'; bounded: a lost card may never stop answering with one)
     Spread::Share share{0, sp.made, n};
     gl::GenBuffers(1, &share.buffer);
     gl::BindBuffer(GL_COPY_WRITE_BUFFER, share.buffer);
@@ -6586,7 +6593,7 @@ bool Renderer::spreadSwap() {
     SF_SPAN("spread: the swap");
     Spread& sp = spread_;
     MeshSlot& s = *slotOf(sp.up.id);
-    while (gl::GetError() != GL_NO_ERROR) {}
+    cardRefused(); // (older errors, not these calls'; bounded: a lost card may never stop answering with one)
     gl::BindBuffer(GL_COPY_WRITE_BUFFER, s.vertexBuffer);
     size_t k = 0;
     for (const StrokeUpload::Range& r : sp.up.ranges) // (in the order they were packed in, as the shares are)
@@ -6623,6 +6630,7 @@ void Renderer::spreadEnd(const char* how) {
     sp.made = 0;
     ++sp.landings;
     sp.pace.end();
+    if (spreadOver) spreadOver();
 }
 
 void Renderer::spreadStep(bool calm) { spreadSteps(calm, false); }
@@ -6646,7 +6654,7 @@ void Renderer::spreadSteps(bool calm, bool asked) {
             break;
         case AfterLift::Do::AllAtOnce: {
             for (Spread::Share& b : sp.shares) gl::DeleteBuffers(1, &b.buffer), b.buffer = 0; // (they may be what took the room)
-            while (gl::GetError() != GL_NO_ERROR) {}
+            cardRefused(); // (older errors, not these calls'; bounded: a lost card may never stop answering with one)
             sp.up.ready = true;
             commitStrokeUpload(sp.up);
             if (!cardRefused() && !(sp.refuseGo && sp.refused)) return asked ? spreadEnd("finished early, something else came") : (++sp.inOneGo, spreadEnd("the rest in one go"));
@@ -6687,7 +6695,7 @@ long long Renderer::pointsOff(uint32_t id, const Mesh& mesh) {
         if (v >= mesh.vertexCount()) continue;
         PackedVertex is{};
         packVertex(s->grid, mesh.positions[v], mesh.normals[v], 0.0f, is);
-        off += is.pos[0] != slots[i].pos[0] || is.pos[1] != slots[i].pos[1];
+        off += is.pos[0] != slots[i].pos[0] || is.pos[1] != slots[i].pos[1] || ((is.normal ^ slots[i].normal) & 0x003FFFFFu); // (the cavity bits: cavityCopyMismatches)
     }
     return off;
 }

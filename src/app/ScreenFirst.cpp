@@ -323,7 +323,7 @@ void App::screenFirstWaiting() {
             for (const auto& p : *list) strokes.push_back(&p->pic);
     const Uint64 t0 = SDL_GetTicksNS();
     const ScreenSculpt::Waiting w = ScreenSculpt::waiting(strokes);
-    renderer_.setWaiting(doc_.activePartInfo().id, w);
+    renderer_.setWaiting(doc_.activePartInfo().id, w, now.empty() ? 0 : pictureOnMesh_.size());
     if (!now.empty()) SDL_Log("picture stroke: the view turned with %zu not on the card yet, handed to the card in %.1f ms (%zu KB)", now.size(), msSince(t0), w.data.size() * 16 / 1024);
     pictureWaiting_ = std::move(now);
 }
@@ -419,6 +419,13 @@ void App::afterLiftFinish() {
     screenFirstOnCard();
 }
 
+// The card has the stroke (Renderer::spreadOver), whoever finished it: a sync, a still, the swap. In a turned view it is among those drawn over what
+// the card has (screenFirstWaiting): out of them in the same moment, or the next picture shows it twice.
+void App::afterLiftOver() {
+    screenFirstOnCard();
+    if (!pictureWaiting_.empty()) screenFirstWaiting();
+}
+
 // Once a frame, before the scene is synced (screenFirstShow).
 void App::afterLiftStep() {
     if (renderer_.spreading()) {
@@ -428,7 +435,6 @@ void App::afterLiftStep() {
         renderer_.spreadStep(still && !picture_ && drag_ == Drag::None);
         redrawIn(0.0);
     }
-    if (!renderer_.spreading() && !pictureOnMesh_.empty()) screenFirstOnCard(); // (also when a sync or a still finished it)
 }
 
 void App::screenFirstRestOver() {

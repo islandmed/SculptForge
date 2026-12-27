@@ -374,7 +374,9 @@ public:
     }
     bool pictureFailed() const { return picture_.failed(); } // this graphics driver can't: for good
     // The strokes Part `id` does not have yet: every view but the picture's own draws it with its points moved by them.
-    void setWaiting(uint32_t id, const ScreenSculpt::Waiting& w);
+    // onMesh: how many of them are on the mesh already, and on their way to the card (spreadStrokeUpload).
+    void setWaiting(uint32_t id, const ScreenSculpt::Waiting& w, size_t onMesh = 0);
+    size_t drawnTwice() const { return drawnTwice_; } // tests: pictures drawn with a stroke both in the points and over them
     bool pictureStands() const { return pictureHeld_; }
     // The last drawView applied the screen stroke.
     bool screenStrokeDrawn() const { return screenStrokeDrawn_; }
@@ -439,6 +441,7 @@ public:
     // Once a frame, before the scene is synced. calm: no pen down, no view turning.
     void spreadStep(bool calm);
     void spreadFinish(); // all of it now
+    std::function<void()> spreadOver; // called in the moment the card has the stroke, or nothing is on its way any more: before anything is drawn
     const char* spreadLog() const { return spread_.said.c_str(); } // the last landing in words (SF_STROKE_LOG, tests)
     int spreadCount(int what) const { return what == 0 ? spread_.landings : what == 1 ? spread_.inOneGo : spread_.fullSyncs; } // tests
     // Tests: GPU slots of the Part whose position isn't the mesh's (half a stroke, an old one); -1 while it is drawn another way.
@@ -642,6 +645,7 @@ private:
         uint32_t of = 0;     // ... and its Part
         std::string said;
     } spread_;
+    size_t waitingOnMesh_ = 0, drawnTwice_ = 0;
     bool persistentUpload_ = false; // setPersistentUpload
     bool persistentUpload() const;  // the preference, SF_PERSISTENT_UPLOAD=0 / 1 overrides; needs GL_ARB_buffer_storage
     int captureW_ = 0, captureH_ = 0;

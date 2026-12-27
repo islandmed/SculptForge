@@ -467,6 +467,7 @@ void App::commitSolverBatch() {
     if (s.uploadReady) {
         const auto t0 = std::chrono::steady_clock::now();
         // A stroke laid from its picture: over the next frames, the picture stands. Everything else at once.
+        renderer_.spreadOver = [this] { afterLiftOver(); };
         const bool spread = s.finalize && !pictureStrokes_.empty() && pictureStrokes_.front()->laid && renderer_.pictureStands() &&
                             renderer_.spreadStrokeUpload(s.upload, freeCardMemoryMB());
         if (!spread) renderer_.spreadFinish(), renderer_.commitStrokeUpload(s.upload);

@@ -22,6 +22,15 @@ wait_value after_lift_busy == 1 6
 orbit 30 6
 wait_value after_lift_busy == 0 6
 wait_value after_lift_points_off == 0 6
+# the view turned, and then the mesh changes while it is on its way (the stroke is drawn over what the card has until then: once, never twice)
+wait_idle 30
+stroke 0.40 0.45 0.60 0.47 0.3
+wait_value after_lift_busy == 1 6
+orbit 4 1
+key ctrl+z
+wait_value after_lift_busy == 0 6
+wait_value after_lift_points_off == 0 6
+wait_value after_lift_twice < 1 2
 # the next stroke comes, and one more
 wait_idle 30
 stroke 0.40 0.45 0.60 0.47 0.3
