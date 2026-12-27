@@ -768,6 +768,7 @@ private:
     void pumpStroke();                 // per frame: commit what the solver finished, start its next batch
     void commitSolverBatch();
     void finishStrokeNow();            // the rest of endStroke: undo step, timings
+    void takeStrokeEnd();              // ... and what the solver thread worked out for the timeline and the size readout
     void buildGhost();                 // per frame: the dabs not yet on the GPU, for the renderer's preview
     bool pickWith(const DabView& view, float x, float y, RayHit& hit) const;
     // Where a screen ray meets the surface as the last dabs placed describe it (the ghost's estimate).
@@ -4330,6 +4331,7 @@ public:
         AABB part, visible;
         uint64_t visibleKey = ~uint64_t(0); // `visible` is of this key (worked out only once asked for)
     } sizeBounds_;
+    uint64_t sizeKey() const;
     const SizeBounds& sizeBounds();       // its `part`; for `visible` ask visibleSizeBounds()
     const AABB& visibleSizeBounds();
     int sizeWalks_ = 0; // boxes measured for it so far (--ui-test size_walks)

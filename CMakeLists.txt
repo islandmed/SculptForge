@@ -2559,6 +2559,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     # (the brush search's list in steps of 0.2 ms, about a hundred frames: the stroke begins before it is ready)
     set_tests_properties(ui_stroke_before_brush_list PROPERTIES
                          ENVIRONMENT "SF_BRUSH_LIST_MS=0.2;SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=25;SF_STROKE_BACKLOG=0")
+    set_tests_properties(ui_timeline_stroke_end PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1")
     set_tests_properties(ui_undo_first_stroke PROPERTIES
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
     set_tests_properties(ui_async_stroke_press_waits PROPERTIES
