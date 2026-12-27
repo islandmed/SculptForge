@@ -356,6 +356,7 @@ add_library(sculptforge_core STATIC
   src/core/Tangents.cpp
   third_party/mikktspace/mikktspace.c
   src/core/Vdm.cpp
+  src/core/GrabField.cpp
   src/core/Kelvinlet.cpp
   src/core/Cloth.cpp
   src/core/ClothBrush.cpp
@@ -947,6 +948,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/render/ScreenStroke.cpp
     src/render/PictureSurface.cpp
     src/render/PictureShade.cpp
+    src/render/GrabWeights.cpp
     src/render/Occlusion.cpp
     src/render/GlassBackdrop.cpp
     src/render/Renderer.cpp
@@ -2302,6 +2304,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     # (the same with the picture moved by the processor, as where the card can't)
     sculptforge_ui_test(engine_parts_processor engine_parts)
     set_tests_properties(ui_engine_parts_processor PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_CARD=0;SF_STROKE_BACKLOG=0")
+    set_tests_properties(ui_move_and_picture ui_picture_and_move PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
     sculptforge_ui_test(switch_2027_upgrade_1440 switch_2027_upgrade --size 1440x900)
     sculptforge_ui_test(switch_2027_upgrade_2880 switch_2027_upgrade --size 2880x1800)
     sculptforge_ui_test(parts_solo_chip_switch_1440 parts_solo_chip_switch --size 1440x900) # the Solo chip clears the 2027 switch note
@@ -2585,6 +2588,8 @@ if(SCULPTFORGE_BUILD_TESTS)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
     set_tests_properties(ui_async_stroke_press_waits PROPERTIES
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
+    set_tests_properties(ui_held_picture_steps PROPERTIES # (any model counts as heavy)
+                         ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40;SF_STROKE_BACKLOG=0;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
     set_tests_properties(ui_async_stroke_press_pen ui_async_stroke_press_alt ui_async_stroke_press_ctrl PROPERTIES # (slow enough that the pen / key is up first)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100;SF_STROKE_BACKLOG=0") # (the reference unthinned, as the replay is)
     set_tests_properties(ui_held_press_view ui_held_press_brush ui_stroke_end_view ui_mode_switch_keeps_stroke ui_waiting_stroke_switches PROPERTIES # (the reference unthinned; 80 to 130 dabs, 2 to 4 s of waiting dabs)
@@ -2663,12 +2668,12 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The render matrix (tests/render_matrix, docs/testing-flow.md): the model is drawn in every shading mode on every mesh path,
     # the over-the-GPU-limit ones included. Label t0: it is in the T0 set whenever the app or its renderer changes.
     sculptforge_ui_test(render_matrix ../render_matrix/matrix)
-    set_tests_properties(ui_render_matrix PROPERTIES LABELS "ui;t0" TIMEOUT 180)
+    set_tests_properties(ui_render_matrix PROPERTIES LABELS "ui;t0" TIMEOUT 180 RUN_SERIAL TRUE) # 12-27: beside two core shards 180 s was not enough (47 s alone)
     # The same cells on the OpenGL ES 3.0 tier (iPad; gl::es30Tier, src/render/GL.cpp): buffer textures as 2D stand-ins, base
     # vertex by attribute offsets, on whatever driver CI has. Its own process (the tier is chosen when GL loads, so never warm).
     add_test(NAME ui_render_matrix_es30 COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/render_matrix/matrix.sfui
              --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/render_matrix_es30)
-    set_tests_properties(ui_render_matrix_es30 PROPERTIES LABELS "ui;t0" TIMEOUT 180 ENVIRONMENT "SF_GLES_LEVEL=300")
+    set_tests_properties(ui_render_matrix_es30 PROPERTIES LABELS "ui;t0" TIMEOUT 180 RUN_SERIAL TRUE ENVIRONMENT "SF_GLES_LEVEL=300")
     # Nightly, on the PC's real GPU: the benchmark scenes (a plain mesh and a micro level) drawn in every shading mode, failing when the
     # model is not in the picture (SF_BENCH_RENDER_CHECK, src/app/Bench.cpp). The same cells as the matrix, at size.
     add_test(NAME render_check_gpu COMMAND sculptforge --bench --bench-view --bench-sizes 1 --bench-no-project

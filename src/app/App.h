@@ -607,6 +607,15 @@ private:
     double fusedDabs_ = 64.0; // how many dabs a fused batch takes (AsyncStroke.cpp: sized to kFusedBatchSeconds)
     double lastDabsQueued_ = 0.0; // when pumpStroke last handed the solver dabs (catch-up waits for a pause)
     std::vector<PathDab> strokeScratch_, rollScratch_;
+    // The pen's way while it isn't known yet who takes the stroke, the picture or the mesh (ScreenFirst::Waiting): they want other steps, so it is
+    // cut into dabs once that is known. Each as it was when it came; the press itself waits before them in dabQueue_.
+    struct WaitingSample {
+        float x, y, p0, p1, spacing; // (spacing: whole dabs)
+        bool curved, keep;
+    };
+    std::vector<WaitingSample> waitingSamples_;
+    float pictureSpacing(float whole) const; // the steps on the picture, which shows the way to the next dab too (ScreenSculpt::pen)
+    void cutWaitingSamples();
     std::vector<glm::vec2>* strokeProbe_ = nullptr; // --measure-stroke: where each dab went (screen)
     std::vector<float>* strokeRadiusProbe_ = nullptr; // ... and its brush radius (px)
     std::vector<uint8_t>* strokeHitProbe_ = nullptr; // ... and whether it reached the surface (Help > Benchmark: 0 = off the model)
@@ -875,18 +884,20 @@ private:
     glm::vec2 grabScreen_{0.0f}, grabScreenOffset_{0.0f};
     bool grabStroke() const;     // a Move / Tendril / KelvinGrab stroke under way
     void regrabAfterViewMove();  // the view moved mid-grab: the grabbed point stays put (grabScreenOffset_)
-    // Live Move (Preferences > Performance, experimental; docs/design/perf-moonshots.md): a Move drag on a plain mesh
-    // isn't applied frame by frame; the GPU draws it (render/Ghost.h, GhostKind::Move) from the grab's start, and
-    // the whole move is applied once when the stroke ends (finishStrokeNow): one grab instead of one a frame.
+    // Live Move: a Move drag isn't applied frame by frame; the graphics card draws it from the mesh at the press, the grab's own weights
+    // (core/GrabField.h) and one vector, and the whole move goes onto the mesh once, on the solver thread, when the pen lifts. The card
+    // draws the drag until the mesh has it.
     struct LiveMove {
         bool active = false;
         glm::vec3 center{0.0f}, delta{0.0f};
         float radius = 0.0f, scale = 0.0f;
+        std::vector<glm::mat3> copies; // the drag's matrix for each symmetry copy (core/GrabField.h)
+        Uint64 lift = 0; // the pen has lifted (SDL_GetTicksNS): the move is being laid on the mesh
     } liveMove_;
-    // The Live Move preference, or a dense mesh whose grab moves `region` vertices or more (and SF_LIVE_MOVE).
-    bool liveMoveEnabled(size_t region = SIZE_MAX) const;
-    static constexpr size_t kLiveMoveAutoVertices = 1'000'000; // (about 2M triangles)
-    static constexpr size_t kLiveMoveAutoRegion = 100'000;     // (smaller grabs: the CPU Move keeps up, and draws less)
+    static bool liveMoveEnabled();
+    GrabField grabField_;                 // (the press's weights, kept for their memory)
+    void liveMoveBegin(const DabParams& p); // the grab begun goes to the graphics card; what it can't hold moves the mesh as it goes
+    bool liveMoveRelease(); // the pen lifts: the solver thread lays the move; false: nothing to lay, or no loop to wait in
     void commitLiveMove();
     bool grabPending_ = false; // Move: positions moved, normals and BVH not yet (queueGrab / flushGrab, once a frame)
     std::vector<glm::vec3> grabQueued_; // Move in the app's loop: the pointer's moves since the last frame, not yet applied
