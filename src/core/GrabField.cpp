@@ -7,6 +7,8 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <cmath>
 
 namespace sf {
@@ -152,29 +154,54 @@ bool Sculptor::grabField(const Mesh& mesh, GrabField& out) {
         return !out.verts.empty();
     }
     // Copies that overlap: each vertex's entries side by side, in the copies' order.
-    grabNearBits_.insertParallel(runs.size(), 1, [&](size_t b, size_t e, IndexBits& set) {
-        for (size_t c = b; c < e; ++c)
-            for (uint32_t v : runs[c].verts) set.insertLocal(v);
-    });
+    for (const Run& r : runs)
+        grabNearBits_.insertParallel(r.verts.size(), 4096, [&](size_t b, size_t e, IndexBits& set) {
+            for (size_t i = b; i < e; ++i) set.insertLocal(r.verts[i]);
+        });
     grabNearBits_.take(out.verts);
     out.words.resize(total * 2);
-    std::vector<size_t> at(runs.size(), 0);
-    size_t next = 0;
-    for (uint32_t v : out.verts) {
-        const size_t first = next;
+    // By blocks of the vertices: how many entries each has, then where each block's begin, then the entries.
+    constexpr size_t kBlock = 4096;
+    const size_t nu = out.verts.size(), blocks = (nu + kBlock - 1) / kBlock;
+    std::vector<uint32_t> entries(nu, 0);
+    std::vector<size_t> first(blocks + 1, 0);
+    const auto each = [&](size_t b, size_t e, const auto& fn) { // fn(copy, its entry, the vertex's place in out.verts), copy after copy
         for (size_t c = 0; c < runs.size(); ++c) {
-            Run& r = runs[c];
-            if (at[c] >= r.verts.size() || r.verts[at[c]] != v) continue;
-            out.words[next * 2] = r.words[at[c] * 2];
-            out.words[next * 2 + 1] = r.words[at[c] * 2 + 1];
-            ++at[c], ++next;
+            const std::vector<uint32_t>& list = runs[c].verts;
+            size_t slot = b;
+            for (size_t i = size_t(std::lower_bound(list.begin(), list.end(), out.verts[b]) - list.begin()); i < list.size() && list[i] <= out.verts[e - 1]; ++i) {
+                while (out.verts[slot] < list[i]) ++slot;
+                fn(c, i, slot);
+            }
         }
-        if (next - first > GrabField::kMaxEntries) {
-            out.clear();
-            return false;
-        }
-        out.code[v] = uint32_t(first) << GrabField::kCountBits | uint32_t(next - first);
+    };
+    std::atomic<bool> tooMany{false};
+    poolFor(nu, [&](size_t b, size_t e) {
+        size_t n = 0;
+        each(b, e, [&](size_t, size_t, size_t slot) { ++entries[slot], ++n; });
+        for (size_t i = b; i < e; ++i)
+            if (entries[i] > GrabField::kMaxEntries) tooMany.store(true, std::memory_order_relaxed);
+        first[b / kBlock + 1] = n;
+    }, kBlock);
+    if (tooMany.load()) {
+        out.clear();
+        return false;
     }
+    for (size_t k = 0; k < blocks; ++k) first[k + 1] += first[k];
+    poolFor(nu, [&](size_t b, size_t e) {
+        size_t next = first[b / kBlock];
+        std::array<size_t, kBlock> at;
+        for (size_t i = b; i < e; ++i) {
+            out.code[out.verts[i]] = uint32_t(next) << GrabField::kCountBits | entries[i];
+            at[i - b] = next;
+            next += entries[i];
+        }
+        each(b, e, [&](size_t c, size_t i, size_t slot) {
+            const size_t to = at[slot - b]++;
+            out.words[to * 2] = runs[c].words[i * 2];
+            out.words[to * 2 + 1] = runs[c].words[i * 2 + 1];
+        });
+    }, kBlock);
     return !out.verts.empty();
 }
 

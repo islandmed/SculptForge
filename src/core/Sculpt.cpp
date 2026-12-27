@@ -4184,38 +4184,44 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
         grabLeaves_.insert(grabLeaves_.end(), leaves.begin(), leaves.end());
     }
     // Every vertex and leaf the mirrors move, once each (each mirror's list is sorted already).
-    grabAll_ = grabVerts_;
-    for (size_t i = 1; i < grabMirrors_.size(); ++i)
-        std::inplace_merge(grabAll_.begin(), grabAll_.begin() + std::ptrdiff_t(grabMirrors_[i - 1].first),
-                           grabAll_.begin() + std::ptrdiff_t(grabMirrors_[i].first));
-    grabAll_.erase(std::unique(grabAll_.begin(), grabAll_.end()), grabAll_.end());
+    if (grabMirrors_.size() == 1) grabAll_ = grabVerts_;
+    else {
+        if (grabNearBits_.capacity() < mesh.vertexCount()) grabNearBits_.resize(mesh.vertexCount());
+        grabNearBits_.insertParallel(grabVerts_.size(), 4096, [&](size_t b, size_t e, IndexBits& set) {
+            for (size_t i = b; i < e; ++i) set.insertLocal(grabVerts_[i]);
+        });
+        grabNearBits_.take(grabAll_);
+    }
     if (grabMirrors_.size() > 1 && grabAll_.size() < grabVerts_.size()) {
         // Copies whose brushes overlap: a vertex in two takes both pulls, so the point under the brush (also in the mirror's
         // reach) followed the drag by 0.79 to 2.0 times. Each copy keeps w^5 / sum(w^4) of its weight: the nearer copy wins, on a
         // plane (or an axis) the copies share it, and a vertex only one copy reaches keeps all (a mirror out of reach changes
         // nothing). Symmetric: the mirror's vertices combine the same copies the same way. (Ghost.cpp ghostMove, Renderer.cpp.)
-        // Each copy's run is sorted, so its slots in grabAll_ are one walk along it.
+        // Each copy's run is sorted, so its slots in grabAll_ are one walk along it: by blocks of grabAll_, copy after copy in each.
         // (in double: a weight of 1e-10 (Auto-masking's Curve 4 on a vertex turned from the view) has a fourth power under a float's
         // smallest, 0 / 0 made NaN weights, and the next grab's front field never ended: a freeze that ate the memory)
         std::vector<double> sum(grabAll_.size(), 0.0);
-        const auto walk = [&](auto&& each) {
-            size_t begin = 0;
-            for (const auto& run : grabMirrors_) {
-                size_t slot = 0;
-                for (size_t i = begin; i < run.first; ++i) {
-                    while (grabAll_[slot] < grabVerts_[i]) ++slot;
-                    each(i, slot);
+        poolFor(grabAll_.size(), [&](size_t b, size_t e) {
+            const auto walk = [&](auto&& each) {
+                auto begin = grabVerts_.begin();
+                for (const auto& run : grabMirrors_) {
+                    const auto end = grabVerts_.begin() + std::ptrdiff_t(run.first);
+                    size_t slot = b;
+                    for (auto it = std::lower_bound(begin, end, grabAll_[b]); it != end && *it <= grabAll_[e - 1]; ++it) {
+                        while (grabAll_[slot] < *it) ++slot;
+                        each(size_t(it - grabVerts_.begin()), slot);
+                    }
+                    begin = end;
                 }
-                begin = run.first;
-            }
-        };
-        walk([&](size_t i, size_t slot) {
-            const double w2 = double(grabWeights_[i]) * double(grabWeights_[i]);
-            sum[slot] += w2 * w2;
-        });
-        walk([&](size_t i, size_t slot) {
-            const double w2 = double(grabWeights_[i]) * double(grabWeights_[i]);
-            grabWeights_[i] = sum[slot] > 0.0 ? float(double(grabWeights_[i]) * w2 * w2 / sum[slot]) : 0.0f;
+            };
+            walk([&](size_t i, size_t slot) {
+                const double w2 = double(grabWeights_[i]) * double(grabWeights_[i]);
+                sum[slot] += w2 * w2;
+            });
+            walk([&](size_t i, size_t slot) {
+                const double w2 = double(grabWeights_[i]) * double(grabWeights_[i]);
+                grabWeights_[i] = sum[slot] > 0.0 ? float(double(grabWeights_[i]) * w2 * w2 / sum[slot]) : 0.0f;
+            });
         });
     }
     if (grabMirrors_.size() > 1) {
