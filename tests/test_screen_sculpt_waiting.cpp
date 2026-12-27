@@ -22,7 +22,8 @@ constexpr int kWide = 640, kHigh = 512;
 
 void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, bool scribble = false, bool mirrored = false, bool late = false) {
     const SymCopy copy{glm::mat3(glm::vec3(-1.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f))};
-    const Mesh m = makeQuadSphere(200, 2.0f);
+    Mesh m = makeQuadSphere(200, 2.0f);
+    m.clearDirty(); // (as with the renderer: a list of twins holds for no mesh whose triangles are still marked)
     ScreenSculpt::View v;
     v.view = glm::lookAt(glm::vec3(0.4f, 0.3f, 4.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
     const float half = 1.3f, aspect = float(kWide) / float(kHigh);
@@ -48,7 +49,7 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, boo
         if (k == 0) {
             CHECK(pics[0].begin(v, depth));
             if (mirrored) CHECK(pics[0].mirror(copy));
-            pics[0].ground(m, 1, nullptr, {}, false, {}, late ? nullptr : twins.get());
+            pics[0].ground(m, 1, nullptr, {}, false, {}, nullptr, late ? nullptr : twins.get());
         } else {
             pics[k].beginOn(pics[k - 1]);
             if (mirrored) CHECK(pics[k].mirror(copy));
