@@ -18,7 +18,9 @@ public:
     ~MeshRay();
     // `start`: the mesh as it is before the stroke, `tree` its own; both borrowed and left alone until end(). `weight`: of a point by its number, as ground()
     // gets it; empty: 1. One thread uses one MeshRay.
-    void begin(const Mesh& start, const BVH& tree, const ScreenSculpt::Weight& weight = {});
+    // `atReach` (ScreenSculpt::Press): below 0, the point isn't there for the stroke. Either is asked once a point, when a dab first matters to it; the
+    // neighbours only for `weight`.
+    void begin(const Mesh& start, const BVH& tree, const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {});
     // Each whole dab once, in the order laid; an image's dab is an add of its own right after. A dab that is only shown is not added.
     void add(const ScreenSculpt::OnMesh& dab);
     // The first of the mesh from `from` along `way` (length 1, the mesh's space) as the added dabs leave it, as BVH::raycast has it (hidden triangles skipped;
@@ -28,6 +30,8 @@ public:
     struct At {
         glm::vec3 x{0.0f}, normal{0.0f, 0.0f, 1.0f};
         float note = 0.0f;
+        float weight = 1.0f;    // below 0: not there
+        glm::vec3 lean{0.0f};   // how fast the weights grow there
     };
     const At& at(uint32_t v); // good until end()
     // A point that is now within `radius` of `centre` started no farther than radius + moved() from it.

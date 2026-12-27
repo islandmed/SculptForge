@@ -453,7 +453,7 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
         while (dense > 0 && float(fewest << (level - dense)) < aim) --dense;
         if (picker_ && !shown && !twice_ && picker_->holds()) { // (what a dab needs is asked when its turn comes: gather())
             asking_ = {};
-            asking_.mesh = &mesh, asking_.weight = weight, asking_.edges = edges, asking_.level = dense;
+            asking_.mesh = &mesh, asking_.edges = edges, asking_.level = dense;
             g->few = true;
         } else {
         int ring = 2; // (at least two radii)
@@ -543,16 +543,22 @@ bool ScreenSculpt::gather(const glm::vec3& center, float reach) {
     }
     Ground& g = a.near;
     g.who.clear(), g.pos.clear(), g.nrm.clear(), g.listRadius = 0.0f;
+    const bool weighs = picker_->weighs();
+    std::vector<float> weights = std::move(g.weights);
+    std::vector<glm::vec3> leans = std::move(g.leans);
+    weights.clear(), leans.clear();
     for (const uint32_t v : a.around) {
         const glm::vec3 from = a.mesh->positions[v] - center;
         if (!(glm::dot(from, from) < wide * wide)) continue;
-        glm::vec3 x, normal;
-        picker_->point(v, x, normal);
-        const glm::vec3 o = x - center;
-        if (glm::dot(o, o) < reach * reach) g.who.push_back(v), g.pos.push_back(x), g.nrm.push_back(normal);
+        const Picker::Stands p = picker_->point(v);
+        const glm::vec3 o = p.x - center;
+        if (!(glm::dot(o, o) < reach * reach)) continue;
+        g.who.push_back(v), g.pos.push_back(p.x), g.nrm.push_back(p.normal);
+        if (weighs) weights.push_back(p.weight), leans.push_back(p.lean);
     }
     g.dense = g.who.size(), g.each = g.thin = size_t(1) << a.level;
-    g.know(*a.mesh, a.weight, a.edges);
+    g.know(*a.mesh, {}, a.edges);
+    g.weights = std::move(weights), g.leans = std::move(leans);
     return true;
 }
 

@@ -24,7 +24,7 @@ struct PicturePickFrom {
 class PicturePick : public ScreenSculpt::Picker {
 public:
     // `mesh` and `tree` as they are before the stroke: borrowed. Nobody may change them while this lives; if somebody does, holds() says so before they are looked at (of a mesh that had no marks waiting: lend no other).
-    PicturePick(const PicturePickFrom& from, const Mesh& mesh, const BVH& tree, const ScreenSculpt::Weight& weight = {}) : from_(from), mesh_(&mesh), tree_(&tree), was_(now()) { ray_.begin(mesh, tree, weight); }
+    PicturePick(const PicturePickFrom& from, const Mesh& mesh, const BVH& tree, const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}) : from_(from), mesh_(&mesh), tree_(&tree), was_(now()), weighs_(weight || atReach) { ray_.begin(mesh, tree, weight, atReach); }
     bool holds() const override { return now() == was_; }
     bool pick(const ScreenSculpt::Dab& d, bool shown, ScreenSculpt::Picked& out) override {
         DabPickFrom f = from_.pick;
@@ -41,10 +41,11 @@ public:
     void laid(const ScreenSculpt::OnMesh& dab) override { ray_.add(dab); }
     void within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) const override { tree_->queryVertices(*mesh_, centre, radius, points); }
     float moved(const glm::vec3& centre, float radius) const override { return ray_.moved(centre, radius); }
-    void point(uint32_t v, glm::vec3& x, glm::vec3& normal) override {
+    Stands point(uint32_t v) override {
         const MeshRay::At& at = ray_.at(v);
-        x = at.x, normal = at.normal;
+        return {at.x, at.normal, at.lean, at.weight};
     }
+    bool weighs() const override { return weighs_; }
 
 private:
     // Its places in memory and its marks, and the tree's: whoever changes a mesh moves one of them.
@@ -57,6 +58,7 @@ private:
     const Mesh* mesh_;
     const BVH* tree_;
     Marks was_;
+    bool weighs_;
     MeshRay ray_;
 };
 

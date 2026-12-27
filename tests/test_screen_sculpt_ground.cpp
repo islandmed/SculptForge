@@ -957,9 +957,11 @@ TEST(screen_sculpt_a_small_brush_asks_for_its_points_as_it_comes_near_them) {
         for (const bool mask : {false, true}) {
             ScreenSculpt::Dab d;
             d.brush = brush, d.radius = 9.0f, d.strength = 0.7f, d.share = 1.0f, d.x = 120.0f, d.y = 200.0f;
+            std::vector<uint8_t> count(mesh.vertexCount(), 0);
+            const ScreenSculpt::Weight atReach = [&](uint32_t i) { return ++count[i], 1.0f; };
             ScreenSculpt asks, all;
             CHECK(asks.begin(v, depth) && all.begin(v, depth));
-            asks.pickWith(std::make_shared<PicturePick>(from, mesh, tree, mask ? masked : ScreenSculpt::Weight()));
+            asks.pickWith(std::make_shared<PicturePick>(from, mesh, tree, mask ? masked : ScreenSculpt::Weight(), atReach));
             asks.ground(mesh, 64, &d, mask ? masked : ScreenSculpt::Weight());
             all.ground(mesh, 64, &d, mask ? masked : ScreenSculpt::Weight());
             all.pickWith(std::make_shared<PicturePick>(from, mesh, tree, mask ? masked : ScreenSculpt::Weight()));
@@ -970,6 +972,7 @@ TEST(screen_sculpt_a_small_brush_asks_for_its_points_as_it_comes_near_them) {
                 d.x = 120.0f + 3.0f * float(way < 20 ? way : 40 - way);
                 CHECK(asks.dab(d) == all.dab(d));
             }
+            CHECK(*std::max_element(count.begin(), count.end()) == 1); // (each point once a stroke, by the ray and the planes together, and never for a neighbour's sake)
             const auto a = asks.onMesh(nullptr, nullptr), b = all.onMesh(nullptr, nullptr);
             CHECK(a.size() == 90 && b.size() == a.size());
             size_t other = 0;

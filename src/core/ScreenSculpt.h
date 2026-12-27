@@ -291,7 +291,12 @@ public:
         // the ball now may have come from outside it; and a point as the dabs so far leave it.
         virtual void within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) const = 0;
         virtual float moved(const glm::vec3& centre, float radius) const = 0;
-        virtual void point(uint32_t v, glm::vec3& x, glm::vec3& normal) = 0;
+        struct Stands {
+            glm::vec3 x{0.0f}, normal{0.0f}, lean{0.0f}; // lean: how fast the weights grow there
+            float weight = 1.0f;                         // below 0: not there. Asked once a point and stroke
+        };
+        virtual Stands point(uint32_t v) = 0;
+        virtual bool weighs() const = 0; // some point's weight may be another than 1
     };
     bool picks() const { return picker_ != nullptr; }
     void pickWith(std::shared_ptr<Picker> picker) { picker_ = std::move(picker); } // after begin(); null: what it borrows is another's from here on
@@ -400,7 +405,6 @@ private:
     // A small brush with a picker: its points are asked of the mesh as the pen comes near, one of each row of 2^level, instead of a million at the press.
     struct Asking {
         const Mesh* mesh = nullptr; // null: not that way
-        Weight weight;
         uint32_t level = 0;
         bool edges = false;
         std::vector<uint32_t> around; // the rows' own within `radius` of `at`, as the stroke found them
