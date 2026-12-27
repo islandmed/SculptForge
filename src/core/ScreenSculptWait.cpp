@@ -75,17 +75,9 @@ ScreenSculpt::Waiting ScreenSculpt::waiting(std::span<const ScreenSculpt* const>
         least = std::min(least, k.r);
         out.lo = glm::min(out.lo, k.center - k.r), out.hi = glm::max(out.hi, k.center + k.r);
     }
-    // The farthest any point goes: what one dab's neighbours do to it, all together. Pulls and pinches end at their plane, or their middle.
-    for (size_t i = 0; i < dabs.size(); ++i) {
-        glm::vec3 sum(0.0f);
-        float most = 0.0f;
-        for (size_t j = 0; j < dabs.size(); ++j) {
-            const PlaneKernel &a = dabs[i].kernel, &b = dabs[j].kernel;
-            if (glm::distance(a.center, b.center) < a.r + b.r) sum += far[j], most = std::max({most, b.r, far[j].y});
-        }
-        out.most = std::max(out.most, sum.x + std::min(sum.y, 2.0f * most) + std::min(sum.z, most));
-    }
-    // Which dabs a point may meet, by the cell it starts in: those that reach the cell once it has gone as far as it can.
+    // Which dabs a point may meet, by the cell it starts in. The dabs come one after the other: one counts when it reaches the cell widened by all that those
+    // before it can have done to a point from there, each with its falloff at the nearest such a point can be. (One bound for the whole stroke put
+    // nearly every dab of a long one in every cell.) Pulls and pinches end at their plane, or their middle.
     const glm::vec3 size = out.hi - out.lo;
     const float cell = std::max(0.5f * least, std::max({size.x, size.y, size.z}) / float(kMostCells) * 1.0001f);
     const glm::ivec3 n = glm::max(glm::ivec3(glm::ceil(size / cell)), glm::ivec3(1));
@@ -98,14 +90,19 @@ ScreenSculpt::Waiting ScreenSculpt::waiting(std::span<const ScreenSculpt* const>
             for (int x = 0; x < n.x; ++x) {
                 const glm::vec3 a = out.lo + glm::vec3(x, y, z) * cell, b = a + cell;
                 const size_t first = list.size();
-                bool any = false; // (a cell no dab reaches: nothing in it starts to move)
+                glm::vec3 sum(0.0f);
+                float most = 0.0f, goes = 0.0f;
                 for (size_t i = 0; i < dabs.size(); ++i) {
                     const PlaneKernel& k = dabs[i].kernel;
-                    const float d = glm::distance(glm::clamp(k.center, a, b), k.center);
-                    any |= d < k.r;
-                    if (d < k.r + out.most) list.push_back(uint32_t(i));
+                    const glm::vec3 o = glm::clamp(k.center, a, b) - k.center;
+                    const float d2 = glm::dot(o, o), reach = k.r + goes;
+                    if (!(d2 < reach * reach)) continue;
+                    list.push_back(uint32_t(i));
+                    const float f = brushFalloff(std::max(std::sqrt(d2) - goes, 0.0f), k.r, k.focal), pulled = far[i].y * (k.type == BrushType::Trim ? std::sqrt(f) : f);
+                    sum += glm::vec3(far[i].x * f, pulled, far[i].z * f), most = std::max({most, k.r, pulled});
+                    goes = sum.x + std::min(sum.y, 2.0f * most) + std::min(sum.z, most);
                 }
-                if (!any) list.resize(first);
+                out.most = std::max(out.most, goes);
                 data[at++] = {float(first), float(list.size() - first), 0.0f, 0.0f};
             }
     const size_t from = data.size();
