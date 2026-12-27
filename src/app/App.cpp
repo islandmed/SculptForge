@@ -1841,7 +1841,9 @@ int App::run() {
         renderer_.setProxyPrebuild(perf_.proxyPrebuild);
         stepBrushList(); // the brush search's owner list, 4 ms a frame while nothing else runs (core/BVH.h)
         updateFocusDetail(); // a streamed micro level: promote what the camera and brush need, before the upload
+        const auto sceneStart = std::chrono::steady_clock::now();
         syncScene();
+        syncMs_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - sceneStart).count();
         mark();
         notePerformanceFrame(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - syncStart).count());
         splitSync(); // Split view: fixed lenses hold, aspects follow the panes (before the view is compared for motion)
@@ -3913,7 +3915,6 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
 // it flips the moment the key goes down or up. Not for the strokes where Alt means something else once begun: the mask
 // and Face group strokes (they Unmask / Take Back from the start), and the along-normal grabs.
 bool App::strokeInvertLive() const {
-    if (screenFirst_ != ScreenFirst::Off) return strokeInvert_; // (a stroke on the picture keeps the direction it began with: carving isn't one of those)
     if (drag_ != Drag::Stroke || strokeMask_ || strokeFaceGroup_ || strokeAlongNormal_ || alongNormalBrush(strokeBrush_))
         return strokeInvert_;
     return invertToggle_ != (((inputMods() & SDL_KMOD_ALT) != 0) || (erasing() && eraserAction() == PenAction::Invert));

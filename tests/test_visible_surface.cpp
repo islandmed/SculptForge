@@ -195,7 +195,7 @@ TEST(visible_surface_depth_map_keeps_the_rays_set) {
         std::printf("  %-15s %7zu points, %7zu seen, %5.1f %% of those by the map alone; %.1f ms with rays, %.1f with the map\n", w.name, all.size(), rays.size(),
                     100.0 * double(clear) / double(std::max<size_t>(rays.size(), 1)), rayMs, mapMs);
         CHECK(map == rays);
-        CHECK(!rays.empty() && rays.size() < all.size());
+        CHECK(rays.size() < all.size() && (rays.empty() == (std::string(w.name) == "from inside")));
         if (std::string(w.name) != "from inside") CHECK(built && clear * 10 > rays.size() * 8); // (or it saves nothing)
     }
     visibleMapFrom = was;

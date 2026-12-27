@@ -402,7 +402,7 @@ bool dabKeepsVisibleOnly(const DabParams& p) {
     return p.visibleOnly || (p.viewFalloff && p.autoMask && p.autoMask->channel[AutoMask::Backface].on);
 }
 
-size_t visibleMapFrom = 65536;
+size_t visibleMapFrom = 262144; // (the map itself costs some 15 ms: a ray each is quicker for fewer)
 
 void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const DabParams& p, float radius, std::vector<uint32_t>& verts) {
     const float len = glm::length(p.viewDir);

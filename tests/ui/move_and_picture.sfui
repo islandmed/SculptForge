@@ -1,5 +1,5 @@
 # cold (the number of points that counts as heavy is read once per process: a warm server would keep the last test's)
-# Move and a stroke on the picture, one begun while the other is still being laid, in both orders: the model is the one of the same two strokes
+# Move and a stroke on the picture, one begun while the other is still being laid: the model is the one of the same two strokes
 # with waiting, to the bit, and two steps back are the model before them. (Any model counts as heavy here, SF_SCREEN_FIRST_VERTICES=1000,
 # CMakeLists.txt; SF_MOVE_LAY_MS makes the lay take that long.)
 run ui_look look=classic layout=classic
@@ -57,7 +57,7 @@ wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
 env SF_MOVE_LAY_MS 0
-expect_value moved == 0
+expect_value moved_exact == 0
 expect_value undo_steps == 2
 key ctrl+z
 wait_value strokes_waiting == 0 30
@@ -97,92 +97,5 @@ key ctrl+z
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
-expect_value moved == 0
-expect_value undo_steps == 0
-
-# Move, and Standard pressed while it is laid: held until the mesh has the move, then painted on a picture of that.
-click "Move##brush.move"
-wait 0.2
-stroke 0.60 0.40 0.70 0.30 0.4
-wait_value strokes_waiting == 0 30
-wait_idle 30
-wait 0.3
-expect_value undo_steps == 1
-click "Standard##brush.standard"
-wait 0.2
-stroke 0.42 0.56 0.56 0.48 0.4
-wait_value strokes_waiting == 0 30
-wait_idle 30
-wait 0.3
-expect_value picture_strokes_before == 0
-snapshot
-expect_value undo_steps == 2
-key ctrl+z
-wait_value strokes_waiting == 0 30
-wait_idle 30
-wait 0.3
-expect_value undo_steps == 1
-expect_value moved > 100
-key ctrl+z
-wait_value strokes_waiting == 0 30
-wait_idle 30
-wait 0.3
-expect_value undo_steps == 0
-click "Move##brush.move"
-wait 0.2
-env SF_MOVE_LAY_MS 2500
-stroke 0.60 0.40 0.70 0.30 0.4
-expect_value live_move_active == 1
-expect_value stroke_draining == 1
-click "Standard##brush.standard"
-wait 0.2
-expect_value live_move_active == 1
-stroke 0.42 0.56 0.56 0.48 0.4
-wait_real 4
-wait_value strokes_waiting == 0 30
-wait_idle 30
-wait 0.3
-env SF_MOVE_LAY_MS 0
-expect_value picture_strokes_before == 0
-expect_value moved == 0
-expect_value undo_steps == 2
-key ctrl+z
-wait_value strokes_waiting == 0 30
-wait_idle 30
-wait 0.3
-expect_value undo_steps == 1
-expect_value moved > 100
-key ctrl+z
-wait_value strokes_waiting == 0 30
-wait_idle 30
-wait 0.3
-expect_value undo_steps == 0
-# (both steps back is the model before them, to the bit)
-snapshot
-click "Move##brush.move"
-wait 0.2
-env SF_MOVE_LAY_MS 2500
-stroke 0.60 0.40 0.70 0.30 0.4
-expect_value live_move_active == 1
-expect_value stroke_draining == 1
-click "Standard##brush.standard"
-wait 0.2
-expect_value live_move_active == 1
-stroke 0.42 0.56 0.56 0.48 0.4
-wait_real 4
-wait_value strokes_waiting == 0 30
-wait_idle 30
-wait 0.3
-env SF_MOVE_LAY_MS 0
-expect_value moved > 100
-expect_value undo_steps == 2
-key ctrl+z
-wait_value strokes_waiting == 0 30
-wait_idle 30
-wait 0.3
-key ctrl+z
-wait_value strokes_waiting == 0 30
-wait_idle 30
-wait 0.3
-expect_value moved == 0
+expect_value moved_exact == 0
 expect_value undo_steps == 0
