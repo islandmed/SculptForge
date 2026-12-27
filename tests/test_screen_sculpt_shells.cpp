@@ -432,3 +432,32 @@ TEST(screen_sculpt_covered_press_on_a_busy_mesh_asks_nothing) {
     CHECK(apart < 0.1f * most);
     CHECK(moved == 0);
 }
+
+// One ray a pixel answers as a ray a point does, for every point, with a picture and without one; and most of the covered ones cast none.
+TEST(screen_sculpt_covered_one_ray_a_pixel_answers_as_one_a_point) {
+    size_t skin = 0;
+    const Mesh mesh = strapOverBall(skin);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 4.2f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    v.proj = glm::perspective(0.55f, 1.0f, 0.1f, 10.0f);
+    v.width = v.height = kSize;
+    BVH tree;
+    tree.build(mesh);
+    const std::shared_ptr<const Shells> shell = shellsIn(mesh);
+    const auto depth = std::make_shared<const std::vector<float>>(depthOf(mesh, v));
+    const float brush = brushInMesh(v, *depth, 0.5f * kSize, 0.5f * kSize, 60.0f);
+    for (const bool picture : {true, false}) {
+        const std::shared_ptr<const std::vector<float>> d = picture ? depth : nullptr;
+        const CoveredShells each(mesh, tree, v, d, shell, brush, false), pixel(mesh, tree, v, d, shell, brush);
+        size_t differ = 0, covered = 0;
+        for (uint32_t i = 0; i < mesh.positions.size(); ++i) {
+            const bool is = each(i);
+            covered += is;
+            differ += is != pixel(i);
+        }
+        std::printf("  %s: %zu covered, %zu answers differ\n    a ray a point:  %s\n    a ray a pixel:  %s\n", picture ? "picture" : "no picture", covered, differ, each.counts().c_str(),
+                    pixel.counts().c_str());
+        CHECK(covered > 1000);
+        CHECK(differ == 0);
+    }
+}
