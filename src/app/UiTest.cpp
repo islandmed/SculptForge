@@ -3674,6 +3674,12 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(std::count(app_.gizmo_.gpu.begin(), app_.gizmo_.gpu.end(), uint8_t(1)));
     if (name == "render_patches") return double(app_.renderer_.patchCount(app_.doc_.parts[size_t(app_.doc_.activePart)].id));
     if (name == "after_lift_points_off") return double(app_.renderer_.pointsOff(app_.doc_.meshKey(app_.doc_.activePart), app_.displayedMesh()));
+    if (name == "coarse_off") return double(app_.renderer_.coarseOff(app_.doc_.meshKey(app_.doc_.activePart), app_.displayedMesh())); // -1: none, or some owed
+    if (name == "coarse_made_on_main") return double(app_.renderer_.coarseMadeOnMain());
+    if (name == "coarse_made_beside") return double(app_.renderer_.coarseMadeBeside());
+    if (name == "coarse_new_grid") return double(app_.renderer_.coarseNewGrid());
+    if (name == "coarse_given_up") return double(app_.renderer_.coarseGivenUp());
+    if (name == "coarse_under_pen") return double(app_.coarseUnderPen_); // frames with the pen down that made levels
     if (name == "after_lift_twice") return double(app_.renderer_.drawnTwice());
     if (name == "after_lift_busy") return app_.afterLiftBusy() ? 1.0 : 0.0;
     if (name == "after_lift_landings") return double(app_.renderer_.spreadCount(0)); // strokes whose way to the card was spread, ended however it did

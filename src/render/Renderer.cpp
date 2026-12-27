@@ -3997,6 +3997,7 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
     else if (ranged) ++s.editSerial;
     if (full) {
         s.proxyAllocated = false; // sized for the old mesh
+        if (spreading() && spread_.up.id == s.id) spreadEnd("the Part is laid out anew"); // (its levels are being made)
         s.coarse.reset(), s.coarseTried = false, s.coarseDirty.clear(), s.coarsePending.clear();
         s.proxyCount.clear();
         // (closedOriented also accepts unwelded seams, the same point twice, which the layout's check doesn't.)
@@ -4062,7 +4063,8 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
     }
     if (coarseLod_ && !s.remeshing && !s.coarseTried && !s.outOfMemory && s.drawnTriangles > (lodBudget_ ? lodBudget_ : triangleBudget(RenderSettings())))
         buildCoarse(s, mesh);
-    if (s.coarse && !s.coarsePending.empty() && !s.coarseEdited && !stroking_) updateCoarse(s, mesh); // (the stroke is over)
+    if (s.coarse && !s.coarsePending.empty() && !s.coarseEdited && !stroking_ && !coarseHold_ && !(spreading() && spread_.up.id == s.id))
+        updateCoarse(s, mesh); // (the stroke is over)
     s.coarseEdited = false;
     if (s.coarse) syncCoarseGroups(s, mesh);
     if (syncLog) proxyMs = lapMs(lap);
@@ -5727,6 +5729,7 @@ void Renderer::markCoarseDirty(MeshSlot& s, uint32_t c) {
 // (updateCoarseLevels), sent up whole (a few MB).
 void Renderer::updateCoarse(MeshSlot& s, const Mesh& mesh) {
     SF_SPAN("coarse levels");
+    ++coarseMadeOnMain_;
     const auto start = std::chrono::steady_clock::now();
     framespans::Span worked("coarse: worked out");
     const std::vector<uint32_t> changed = updateCoarseLevels(*s.coarse, mesh, s.order, s.coarsePending);
@@ -6278,6 +6281,8 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
     out.bounds.clear();
     out.exactClusters.clear();
     out.exactBounds.clear();
+    out.coarseClusters.clear();
+    out.coarseCells.clear();
     out.regrid = false;
     out.packMs = out.boundsMs = 0.0;
     const auto clock = std::chrono::steady_clock::now();
@@ -6562,7 +6567,78 @@ bool Renderer::spreadStrokeUpload(StrokeUpload& up, uint64_t freeVideoMB) {
     up.ready = false;
     spread_.made = 0, spread_.big = spread_.refused = 0, spread_.longest = 0.0;
     spread_.began = steadyMs();
-    spread_.pace.begin(spread_.up.packed, AfterLift::Levels::None, spread_.began);
+    Spread& sp = spread_;
+    sp.levelsDone = false, sp.cellsSent = 0;
+    const bool levels = s->coarse && !sp.up.coarseCells.empty();
+    if (levels) {
+        sp.stop = std::getenv("SF_SPREAD_GIVE_UP") != nullptr; // (tests: every stroke's levels given up, as when the next stroke waits)
+        CoarseLevels* L = s->coarse.get();
+        const PositionGrid grid = sp.up.regrid ? sp.up.grid : s->grid; // (what the swap sets)
+        sp.levels = std::async(std::launch::async, [&sp, L, grid] {
+            if (!updateCoarseAbove(*L, sp.up.coarseCells, &sp.stop)) return false;
+            SF_SPAN("coarse: packed");
+            sp.packed.resize(L->positions.size());
+            poolFor(sp.packed.size(), [&](size_t i0, size_t i1) {
+                if (sp.stop.load(std::memory_order_relaxed)) return;
+                for (size_t i = i0; i < i1; ++i) packVertex(grid, L->positions[i], L->normals[i], 0.0f, sp.packed[i]);
+            });
+            return !sp.stop.load(std::memory_order_relaxed);
+        });
+    }
+    sp.pace.begin(sp.up.packed, levels ? AfterLift::Levels::Running : AfterLift::Levels::None, sp.began);
+    return true;
+}
+
+void Renderer::coarseBaseInto(uint32_t id, const Mesh& mesh, StrokeUpload& up) {
+    MeshSlot* s = static_cast<MeshSlot*>(up.slot);
+    if (!s || s->id != id || !up.ready || up.movedClusters.empty() || !s->coarse || s->coarseJob.valid() || s->remeshing || !spread_.pace.spreads()) return;
+    // (With colours or a mask on the cells, clusters owed from before may owe those too: then the quiet sync does all.)
+    const bool attributes = !s->coarse->colors.empty() || !s->coarse->mask.empty();
+    if (!coarseAttributesMatch(*s->coarse, mesh) || (attributes && !s->coarsePending.empty())) return;
+    up.coarseClusters = up.movedClusters;
+    up.coarseClusters.insert(up.coarseClusters.end(), s->coarsePending.begin(), s->coarsePending.end());
+    std::sort(up.coarseClusters.begin(), up.coarseClusters.end());
+    up.coarseClusters.erase(std::unique(up.coarseClusters.begin(), up.coarseClusters.end()), up.coarseClusters.end());
+    up.coarseCells = updateCoarseBase(*s->coarse, mesh, s->order, up.coarseClusters, false);
+}
+
+void Renderer::spreadLevels() {
+    Spread& sp = spread_;
+    if (!sp.levels.valid() || sp.levels.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    sp.levelsDone = sp.levels.get();
+    if (sp.levelsDone) sp.pace.add(sp.packed.size());
+    sp.pace.levels(sp.levelsDone ? AfterLift::Levels::Done : AfterLift::Levels::GivenUp);
+}
+
+void Renderer::spreadLevelsDrop() {
+    Spread& sp = spread_;
+    if (sp.levels.valid()) {
+        SF_SPAN("coarse: waits for the levels to stop");
+        sp.stop = true;
+        sp.levels.get();
+    }
+    if (sp.cells) gl::DeleteBuffers(1, &sp.cells), sp.cells = 0;
+    std::vector<PackedVertex>().swap(sp.packed);
+    sp.levelsDone = false, sp.cellsSent = 0;
+}
+
+bool Renderer::spreadCells(size_t vertices) {
+    SF_SPAN("spread: a share of the levels");
+    Spread& sp = spread_;
+    const double t0 = steadyMs();
+    const size_t n = std::min(vertices, sp.packed.size() - sp.cellsSent);
+    cardRefused(); // (older errors, not these calls')
+    const bool first = !sp.cells;
+    if (first) gl::GenBuffers(1, &sp.cells);
+    gl::BindBuffer(GL_COPY_WRITE_BUFFER, sp.cells);
+    if (first) gl::BufferData(GL_COPY_WRITE_BUFFER, GLsizeiptr(sp.packed.size() * sizeof(PackedVertex)), nullptr, GL_STATIC_DRAW);
+    gl::BufferSubData(GL_COPY_WRITE_BUFFER, GLintptr(sp.cellsSent * sizeof(PackedVertex)), GLsizeiptr(n * sizeof(PackedVertex)), sp.packed.data() + sp.cellsSent);
+    gl::BindBuffer(GL_COPY_WRITE_BUFFER, 0);
+    if (cardRefused()) return false;
+    sp.cellsSent += n;
+    const double ms = steadyMs() - t0;
+    sp.longest = std::max(sp.longest, ms);
+    sp.pace.sent(n, ms);
     return true;
 }
 
@@ -6570,6 +6646,7 @@ bool Renderer::spreadShare(size_t vertices) {
     SF_SPAN("spread: a share");
     Spread& sp = spread_;
     const double t0 = steadyMs();
+    if (sp.made >= sp.up.packed) return spreadCells(vertices);
     const size_t n = std::min(vertices, sp.up.packed - sp.made);
     cardRefused(); // (older errors, not these calls'; bounded: a lost card may never stop answering with one)
     Spread::Share share{0, sp.made, n};
@@ -6610,18 +6687,39 @@ bool Renderer::spreadSwap() {
     gl::BindBuffer(GL_COPY_WRITE_BUFFER, 0);
     if (cardRefused() || sp.refuseAt == -1) return false;
     if (sp.up.regrid) s.grid = sp.up.grid;
-    applyStrokeBounds(s, sp.up);
+    const bool wasEdited = s.coarseEdited;
+    applyStrokeBounds(s, sp.up); // (marks the clusters it moved: their levels are owed)
+    if (sp.levelsDone && s.coarse && sp.cells && sp.cellsSent == sp.packed.size()) { // ... but these came with it
+        gl::BindVertexArray(s.coarseVao);
+        gl::BindBuffer(GL_ARRAY_BUFFER, sp.cells);
+        gl::VertexAttribIPointer(0, 2, GL_UNSIGNED_INT, sizeof(PackedVertex), nullptr);
+        gl::VertexAttribIPointer(1, 1, GL_UNSIGNED_INT, sizeof(PackedVertex), reinterpret_cast<const void*>(2 * sizeof(uint32_t)));
+        gl::BindVertexArray(0);
+        gl::BindBuffer(GL_ARRAY_BUFFER, 0);
+        std::swap(s.coarseVertices, sp.cells); // (the old one goes with the shares)
+        for (const uint32_t c : sp.up.coarseClusters)
+            if (c < s.coarseDirty.size()) s.coarseDirty[c] = 0;
+        std::erase_if(s.coarsePending, [&](uint32_t c) { return !s.coarseDirty[c]; });
+        s.coarseEdited = wasEdited;
+        ++coarseMadeBeside_;
+        coarseNewGrid_ += sp.up.regrid;
+    } else if (!sp.up.coarseCells.empty()) {
+        ++coarseGivenUp_;
+    }
     return true;
 }
 
 void Renderer::spreadEnd(const char* how) {
     Spread& sp = spread_;
+    const char* levels = !sp.up.coarseCells.empty() ? (sp.levelsDone && sp.cellsSent == sp.packed.size() ? ", levels with it" : ", levels owed") : "";
+    const size_t cells = sp.packed.size();
+    spreadLevelsDrop();
     for (Spread::Share& b : sp.shares) gl::DeleteBuffers(1, &b.buffer);
     static constexpr const char* kWhy[] = {"", ", no shares for this model from now on: refused", ", no shares for this model from now on: two slow ones in one landing",
                                            ", no shares for this model from now on: a slow one in two landings running"};
     char line[320];
-    std::snprintf(line, sizeof line, "landing: %s after %.0f ms, %zu shares (%d big), %d refused, longest share %.1f ms, %.1f MB%s", how, steadyMs() - sp.began,
-                  sp.shares.size(), sp.big, sp.refused, sp.longest, double(sp.up.bytes()) * 1e-6, kWhy[int(sp.pace.why())]);
+    std::snprintf(line, sizeof line, "landing: %s after %.0f ms, %zu shares (%d big), %d refused, longest share %.1f ms, %.1f MB%s (%.1f MB)%s%s", how, steadyMs() - sp.began,
+                  sp.shares.size(), sp.big, sp.refused, sp.longest, double(sp.up.bytes()) * 1e-6, levels, *levels ? double(cells * sizeof(PackedVertex)) * 1e-6 : 0.0, sp.up.regrid ? ", new grid" : "", kWhy[int(sp.pace.why())]);
     sp.said = line;
     static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
     if (log || !sp.pace.spreads()) SDL_Log("%s", line);
@@ -6640,6 +6738,7 @@ void Renderer::spreadSteps(bool calm, bool asked) {
     if (!sp.pace.busy()) return;
     if (!slotOf(sp.up.id)) return spreadEnd("the Part is gone");
     while (sp.pace.busy()) { // (again in this frame only after a refusal: nothing is drawn with half a stroke in it)
+        spreadLevels();
         switch (sp.pace.next(steadyMs(), calm)) {
         case AfterLift::Do::Share:
             if (spreadShare(shareVertices(false))) return;
@@ -6653,6 +6752,7 @@ void Renderer::spreadSteps(bool calm, bool asked) {
             if (spreadSwap()) return spreadEnd("swapped");
             break;
         case AfterLift::Do::AllAtOnce: {
+            spreadLevelsDrop(); // (the clusters count as edited then: a quiet sync makes their levels)
             for (Spread::Share& b : sp.shares) gl::DeleteBuffers(1, &b.buffer), b.buffer = 0; // (they may be what took the room)
             cardRefused(); // (older errors, not these calls'; bounded: a lost card may never stop answering with one)
             sp.up.ready = true;
@@ -6681,6 +6781,37 @@ void Renderer::spreadFinish() {
 }
 
 void Renderer::setDraftNormals(uint32_t id) { draftId_ = id; }
+
+long long Renderer::coarseOff(uint32_t id, const Mesh& mesh) {
+    const MeshSlot* s = slotOf(id);
+    if (!s || !s->coarse || !s->coarsePending.empty() || (spreading() && spread_.up.id == id)) return -1;
+    CoarseLevels anew = *s->coarse;
+    std::vector<uint32_t> all(s->order.clusters().size());
+    for (uint32_t c = 0; c < all.size(); ++c) all[c] = c;
+    updateCoarseLevels(anew, mesh, s->order, all);
+    std::vector<PackedVertex> card(anew.positions.size());
+    gl::BindBuffer(GL_ARRAY_BUFFER, s->coarseVertices);
+    gl::GetBufferSubData(GL_ARRAY_BUFFER, 0, GLsizeiptr(card.size() * sizeof(PackedVertex)), card.data());
+    gl::BindBuffer(GL_ARRAY_BUFFER, 0);
+    // (The first build adds its points up in blocks, an update one by one: the last digit differs. The card holds what is held here, to the bit.)
+    glm::vec3 lo(std::numeric_limits<float>::max()), hi(-lo);
+    for (const glm::vec3& p : anew.positions) lo = glm::min(lo, p), hi = glm::max(hi, p);
+    const float allowed = 1e-6f * glm::distance(lo, hi);
+    float most = 0.0f, mostTurned = 0.0f; // (a turn: half a step of the normal the card holds)
+    size_t worst = 0;
+    long long off = 0;
+    for (size_t i = 0; i < card.size(); ++i) {
+        PackedVertex is{};
+        packVertex(s->grid, s->coarse->positions[i], s->coarse->normals[i], 0.0f, is);
+        const float moved = glm::distance(anew.positions[i], s->coarse->positions[i]), turned = glm::distance(anew.normals[i], s->coarse->normals[i]);
+        most = std::max(most, moved);
+        if (turned > mostTurned) mostTurned = turned, worst = i;
+        off += !(moved <= allowed) || !(turned <= 5e-4f) || is.pos[0] != card[i].pos[0] || is.pos[1] != card[i].pos[1] || is.normal != card[i].normal;
+    }
+    if (std::getenv("SF_COARSE_LOG"))
+        SDL_Log("coarse levels against levels made anew: %lld of %zu off, at most %.3g moved (allowed %.3g), %.3g turned (a cell of %u points)", off, card.size(), double(most), double(allowed), double(mostTurned), anew.weight.empty() ? 0u : unsigned(anew.weight[worst]));
+    return off;
+}
 
 long long Renderer::pointsOff(uint32_t id, const Mesh& mesh) {
     const MeshSlot* s = slotOf(id);

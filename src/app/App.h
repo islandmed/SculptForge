@@ -746,6 +746,7 @@ private:
     bool afterLiftBusy() const;   // work for the laid stroke that is still spread over the next frames: the scene is drawn after it
     void afterLiftStep();
     void afterLiftOver();
+    size_t coarseUnderPen_ = 0; // tests: frames that made coarse levels while the pen was down on a picture
     uint64_t freeCardMemoryMB() const; // 0: the driver doesn't say, or it is the computer's own memory
     void afterLiftFinish();       // ... all of it now: a new picture is wanted
     size_t pictureRestUndo_ = 0;

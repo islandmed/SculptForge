@@ -21,6 +21,7 @@
 #include "render/ScreenStroke.h"
 #include "render/StillRender.h"
 
+#include <atomic>
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
@@ -413,6 +414,7 @@ public:
         bool exact = false;                            // refineStrokeBoundsInto: exact bounds to set
         std::vector<uint32_t> exactClusters;
         std::vector<ClusterBounds> exactBounds;
+        std::vector<uint32_t> coarseClusters, coarseCells; // coarseBaseInto: the clusters whose cells of level 0 are new, and those cells
         size_t bytes() const { return packed * sizeof(PackedVertex); }
         size_t packed = 0; // vertices packed (in data, or the staging buffer)
         // Persistent upload (SF_PERSISTENT_UPLOAD=1, a research prototype): bindStrokeUpload lends a persistently
@@ -437,7 +439,11 @@ public:
     // got slow, Fast Upload), commitStrokeUpload then. Takes `up`'s lists and leaves it the empty ones of the stroke before.
     bool spreadStrokeUpload(StrokeUpload& up, uint64_t freeVideoMB);
     bool spreading() const { return spread_.pace.busy(); }
-    void spreadHurry() { spread_.pace.hurry(); }
+    // Big shares from now on. giveWay: the next stroke waits to be laid; levels still being made are given up (they go along with the next ones).
+    void spreadHurry(bool giveWay) {
+        spread_.pace.hurry();
+        if (giveWay) spread_.stop = true;
+    }
     // Once a frame, before the scene is synced. calm: no pen down, no view turning.
     void spreadStep(bool calm);
     void spreadFinish(); // all of it now
@@ -459,6 +465,19 @@ public:
     // refineStrokeBounds on the solver thread at a stroke's end, after prepareStrokeUpload: the exact bounds go
     // into `up` and commitStrokeUpload sets them.
     void refineStrokeBoundsInto(uint32_t id, const Mesh& mesh, StrokeUpload& up);
+    // After it, on the same thread, for a stroke that goes up in shares: level 0 of the coarse levels from the mesh. The levels above and their way
+    // to the card follow beside whatever comes next (spreadStrokeUpload), and are swapped in with the points. Where that doesn't come about the clusters
+    // count as edited, as ever, and a quiet sync makes their levels.
+    void coarseBaseInto(uint32_t id, const Mesh& mesh, StrokeUpload& up);
+    // The pen is down: sync makes no coarse levels (they stay owed), a press would wait for them.
+    void setCoarseHold(bool on) { coarseHold_ = on; }
+    size_t coarseMadeOnMain() const { return coarseMadeOnMain_; } // tests: updates of the levels on this thread
+    size_t coarseMadeBeside() const { return coarseMadeBeside_; } // ... and beside it, swapped in with their stroke
+    size_t coarseNewGrid() const { return coarseNewGrid_; }       // ... those of a stroke that brought a new grid
+    size_t coarseGivenUp() const { return coarseGivenUp_; }       // strokes swapped in without theirs
+    // Tests: cells whose point isn't what the mesh gives now (but for rounding), or whose point on the card isn't the one held here; -1 no levels, or
+    // some still owed.
+    long long coarseOff(uint32_t id, const Mesh& mesh);
 
     // Bytes of GPU buffers and textures the mesh slots hold.
     size_t gpuBytes() const;
@@ -644,7 +663,16 @@ private:
         uint64_t layout = 0; // the slot's layoutSerial the pace's memory of slow shares belongs to
         uint32_t of = 0;     // ... and its Part
         std::string said;
+        // The levels above the first, made and packed on a thread of their own from up.coarseCells; then in shares into `cells`.
+        std::future<bool> levels;
+        std::atomic<bool> stop{false};
+        std::vector<PackedVertex> packed;
+        GLuint cells = 0;
+        size_t cellsSent = 0;
+        bool levelsDone = false;
     } spread_;
+    bool coarseHold_ = false;
+    size_t coarseMadeOnMain_ = 0, coarseMadeBeside_ = 0, coarseNewGrid_ = 0, coarseGivenUp_ = 0;
     size_t waitingOnMesh_ = 0, drawnTwice_ = 0;
     bool persistentUpload_ = false; // setPersistentUpload
     bool persistentUpload() const;  // the preference, SF_PERSISTENT_UPLOAD=0 / 1 overrides; needs GL_ARB_buffer_storage
@@ -825,6 +853,9 @@ private:
     bool spreadSwap();
     void spreadSteps(bool calm, bool asked); // asked: spreadFinish
     void spreadEnd(const char* how);
+    void spreadLevels();     // looks whether they are made
+    void spreadLevelsDrop(); // stops them and waits
+    bool spreadCells(size_t vertices);
     void applyStrokeBounds(MeshSlot& s, StrokeUpload& up);
     size_t lodBudget_ = 0; // the last still draw's triangle budget: sync builds the coarse levels of meshes over it
     void buildCoarse(MeshSlot& s, const Mesh& mesh);

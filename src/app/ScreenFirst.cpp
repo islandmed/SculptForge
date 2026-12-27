@@ -461,10 +461,11 @@ void App::afterLiftOver() {
 
 // Once a frame, before the scene is synced (screenFirstShow).
 void App::afterLiftStep() {
+    renderer_.setCoarseHold(picture_ != nullptr || drag_ == Drag::Stroke);
     if (renderer_.spreading()) {
         const bool still = renderer_.pictureStands() && partCamera().view() == screenFirstCamera_.view() && partCamera().projection() == screenFirstCamera_.projection();
         // The last stroke this picture may carry is laid, or the next one waits for the thread: big shares.
-        if (!pictureStrokes_.empty() || (pictureRest_ && pictureRest_->pic.strokesOn() >= PictureRest::kStrokes)) renderer_.spreadHurry();
+        if (!pictureStrokes_.empty() || (pictureRest_ && pictureRest_->pic.strokesOn() >= PictureRest::kStrokes)) renderer_.spreadHurry(!pictureStrokes_.empty());
         renderer_.spreadStep(still && !picture_ && drag_ == Drag::None);
         redrawIn(0.0);
     }

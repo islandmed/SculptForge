@@ -1836,7 +1836,9 @@ int App::run() {
         stepBrushList(); // the brush search's owner list, 4 ms a frame while nothing else runs (core/BVH.h)
         updateFocusDetail(); // a streamed micro level: promote what the camera and brush need, before the upload
         const auto sceneStart = std::chrono::steady_clock::now();
+        const size_t levelsBefore = renderer_.coarseMadeOnMain();
         syncScene();
+        coarseUnderPen_ += picture_ && renderer_.coarseMadeOnMain() != levelsBefore;
         syncMs_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - sceneStart).count();
         mark();
         notePerformanceFrame(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - syncStart).count());

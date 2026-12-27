@@ -50,6 +50,8 @@ public:
         if (failed_) off_ = true, why_ = Why::Refused;
         failed_ = true;
     }
+    // The levels are made and packed: they go the same way, before the swap.
+    void add(size_t bytes) { total_ += bytes; }
     void hurry() { hurry_ = true; } // the last stroke this picture may carry is laid and nothing waits
     bool busy() const { return busy_; }
 

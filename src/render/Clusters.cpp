@@ -561,7 +561,7 @@ std::vector<uint32_t> updateCoarseLevels(CoarseLevels& L, const Mesh& mesh, cons
     return changed;
 }
 
-std::vector<uint32_t> updateCoarseBase(CoarseLevels& L, const Mesh& mesh, const UploadOrder& order, const std::vector<uint32_t>& dirty) {
+std::vector<uint32_t> updateCoarseBase(CoarseLevels& L, const Mesh& mesh, const UploadOrder& order, const std::vector<uint32_t>& dirty, bool attributes) {
     const size_t nv = mesh.vertexCount();
     if (L.levels.empty() || dirty.empty() || L.vertexCell.size() != nv) return {};
     framespans::Span first("coarse: level 0, from the mesh");
@@ -600,7 +600,7 @@ std::vector<uint32_t> updateCoarseBase(CoarseLevels& L, const Mesh& mesh, const 
     }, 1024);
     first.end();
     SF_SPAN("coarse: colours and mask");
-    coarseAttributes(L, mesh, cells);
+    if (attributes) coarseAttributes(L, mesh, cells);
     return cells;
 }
 
