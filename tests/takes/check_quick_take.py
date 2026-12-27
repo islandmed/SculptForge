@@ -30,7 +30,9 @@ def play(name, take, **more):
     fails.extend(f"{name}: {line}" for line in text.splitlines() if line.startswith("FAIL"))
     if run.returncode != 0:
         fails.append(f"{name}: exit code {run.returncode}:\n{text[-3000:]}")
-    return "".join(open(f, errors="replace").read() for f in glob.glob(os.path.join(out, "*.log"))), out
+    log = "".join(open(f, errors="replace").read() for f in glob.glob(os.path.join(out, "*.log")))
+    fails.extend(f"{name}: {line}" for line in log.splitlines() if "WRONG:" in line)  # (what the app itself calls wrong is red in every play)
+    return log, out
 
 
 def want(name, log, text, times):
@@ -125,7 +127,6 @@ def turned(name, strokes, still, parts=False):
     open(script, "w").write("\n".join(lines) + "\n")
     log, out = play(name, script[:-5], SF_PICTURE_LAY_DELAY_MS="3000", **({} if still else {"SF_STILL_FRAMES": "40"}))  # (the press surely among them)
     want(name, log, "the turned view's drawing with", 1)
-    want(name, log, "WRONG: the mesh was asked", 0)  # (the laying is held back: the solver thread has it)
     want(name, log, "the next one, on the turned drawing", 1)
     want(name, log, "number 1 on its picture, done again on the mesh", 1)
     want(name, log, "press: waits for", 0 if still else 1)
