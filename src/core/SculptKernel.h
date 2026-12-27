@@ -86,6 +86,16 @@ struct PlaneKernel {
     }
     glm::vec3 clayPlane(float& k) const { return clayPlaneAt(areaCenter, areaNormal, center, sign, r * 0.05f * s, k); }
 
+    // Clay weighs a point far below its plane by where it stood when the stroke began: where a wall leans away from the area normal, each dab's pull would
+    // bring it nearer and the next one pull it further, a runaway that leaves ribs. How much by that place: 0 up to kStartDeep radii below, 1 from 0.25 more.
+    static constexpr float kStartDeep = 0.6f;
+    float byStart(const glm::vec3& start) const {
+        if (type != BrushType::Clay) return 0.0f;
+        float k;
+        const float t = std::clamp((std::abs(glm::dot(start - clayPlane(k), areaNormal)) / r - kStartDeep) * 4.0f, 0.0f, 1.0f);
+        return t * t * (3.0f - 2.0f * t);
+    }
+
     // The offset of a point x with falloff f there.
     glm::vec3 offsetWith(const glm::vec3& x, float f) const {
         glm::vec3 d(0.0f);

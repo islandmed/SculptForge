@@ -47,7 +47,7 @@ void ScreenSculpt::clear() {
     dabs_ = 0;
     laid_.clear();
     changed_ = {};
-    before_.clear(), shown_.clear(), kept_.clear();
+    before_.clear(), shown_.clear(), kept_.clear(), notes_.clear();
 }
 
 bool ScreenSculpt::begin(const View& v, std::span<const float> depth) {
@@ -199,9 +199,10 @@ bool ScreenSculpt::dab(const Dab& asked) {
         if (!shows(d.x, d.y)) return false;
     }
     const float at = z_[size_t(int(d.y)) * size_t(w) + size_t(int(d.x))];
-    const bool clay = d.brush == BrushType::Clay, standard = d.brush == BrushType::Standard;
+    const Rule* rule = d.rule ? d.rule.get() : ruleOf(d.brush);
+    const bool clay = !rule && d.brush == BrushType::Clay, standard = !rule && d.brush == BrushType::Standard;
     Laid l;
-    l.brush = d.brush, l.x = d.x, l.y = d.y, l.r = r, l.at = at, l.invR = 1.0f / r, l.focal = d.focal, l.share = d.share;
+    l.held = d.rule, l.brush = d.brush, l.x = d.x, l.y = d.y, l.r = r, l.at = at, l.invR = 1.0f / r, l.focal = d.focal, l.share = d.share;
     // Standard is a plain ball, as on the mesh: all that lies in it moves, whichever sheet it is on. (Kept to the sheet under the pen, its hold
     // on what lies behind a rim changed from cell to cell: stairs on the mesh.) Clay fills up to a plane and needs to know which sheet.
     if (clay) l.sheet = sheetUnder(d.x, d.y, r, at, true);
@@ -267,7 +268,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
         p.strength = strength, p.invert = d.invert, p.focal = d.focal;
         p.strokeDelta = laid_.empty() ? glm::vec3(0.0f) : p.center - laid_.back().mesh.kernel.center;
         const glm::vec3 n = glm::normalize(turn * glm::vec3(-lean, 1.0f - glm::dot(lean, ray)));
-        l.mesh = {PlaneKernel::forDab(d.brush, p, n, inMesh(d.x + mx / sum, d.y + my / sum, sz / sum)), d.share, ruleOf(d.brush), glm::normalize(turn[1])};
+        l.mesh = {PlaneKernel::forDab(d.brush, p, n, inMesh(d.x + mx / sum, d.y + my / sum, sz / sum)), d.share, rule, glm::normalize(turn[1])};
     }
 
     laid_.push_back(l);
@@ -276,11 +277,21 @@ bool ScreenSculpt::dab(const Dab& asked) {
     const bool other = !clay && !standard;
     const glm::vec3 eye(back_[3]), sight = l.mesh.kernel.viewDir, out = l.mesh.kernel.areaNormal;
     const float across = 1.0f / std::max(-glm::dot(sight, out), kLeastFacing);
+    const bool leans = l.mesh.rule && l.mesh.rule->normals;
+    if (l.mesh.rule && l.mesh.rule->remembers && notes_.empty()) notes_.assign(z_.size(), 0.0f);
     const auto otherAdd = [&](int x, int y, float z, float z0) {
         const float px = float(x) + 0.5f, py = float(y) + 0.5f;
         const glm::vec3 at3 = inMesh(px, py, z);
+        float* note = notes_.empty() ? nullptr : &notes_[size_t(y) * size_t(w) + size_t(x)];
+        Point p{at3, inMesh(px, py, z0), out, 1.0f, kNoPoint, note ? *note : 0.0f};
+        if (leans) { // (as it was before the stroke: the rows beside this one are being moved)
+            const auto first = [&](int i, int j) { return z0_[size_t(std::clamp(j, 0, h - 1)) * size_t(w) + size_t(std::clamp(i, 0, w - 1))]; };
+            const glm::vec3 n = glm::mat3(back_) * glm::vec3(-slope(first(x - 1, y), z0, first(x + 1, y), 4.0f), -slope(first(x, y - 1), z0, first(x, y + 1), 4.0f), 1.0f);
+            if (const float len = glm::length(n); len > 0.0f) p.normal = n / len;
+        }
         glm::vec3 by;
-        if (!l.mesh.offset(at3, inMesh(px, py, z0), by)) return 0.0f;
+        if (!l.mesh.offset(p, by)) return 0.0f;
+        if (note) *note = p.note;
         const float way = glm::dot(by, out) * across;
         return ortho_ ? way * f_ : -f_ * std::log(std::max(1.0f - way / glm::distance(at3, eye), 0.01f));
     };

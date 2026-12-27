@@ -553,7 +553,6 @@ public:
     bool dragSlide = dragSlideDefault();
     // Dabs whose drag moved the vertices with the clay after all (slideBack could not put them all back; the tests count them).
     size_t dragSlideFallbacks = 0;
-    static constexpr float kStartDeep = 0.6f; // (Clay's start-position weights: the height below the plane, in radii, where they begin)
     static constexpr size_t kAdaptiveMinVertices = 150'000;
     static constexpr size_t kAreaSamples = 65'536; // (a fused batch's plane: SculptBatch.cpp; a single dab's takes every vertex)
     // Whether adaptive dabs moved leaves whose exact normals are still to come, and catching up with up to
@@ -650,7 +649,7 @@ private:
     // stroke's laps over one line don't keep squeezing the walls: the sideways pull is bounded against that start (Sculpt.cpp, kPinchReach).
     std::vector<uint32_t> pinchStamp_;
     std::vector<glm::vec3> pinchStart_;
-    // A Clay stroke's start positions (see kStartDeep): kept only for the vertices a dab found far below its plane, in a hash
+    // A Clay stroke's start positions (see PlaneKernel::byStart): kept only for the vertices a dab found far below its plane, in a hash
     // (16 bytes a slot, at most half of kMaxSlots: 8 MB) with a bit a vertex in front of it, so a stroke on a rough mesh holds a few MB, never
     // 16 bytes for the whole mesh. A vertex is in it from the dab that first found it deep; the others weigh by where they are.
     struct StartStore {
