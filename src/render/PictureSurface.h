@@ -53,6 +53,7 @@ public:
     void dabs(const News& news);
     struct Look { // the material the picture is shaded anew with
         PictureMaterial material;
+        uint64_t contents = 0;     // gl::textureUploads(): a texture keeps its number when what is in it changes
         bool pixelColour = false;  // the colour from Held::tint (paint, a texture, face groups), else the material's
         bool pixelSurface = false; // roughness and metal from Held::facts (a texture's), else the material's
         bool operator==(const Look&) const = default;

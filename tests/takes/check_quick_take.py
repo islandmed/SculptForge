@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # ui_picture_stroke_quick: plays quick_stroke.sfui twice (without and with SF_STROKE_LOG) and quick_parts.sfui in the app's own loop.
 #   check_quick_take.py APP TAKES_DIR OUT_DIR
-import glob, os, shutil, subprocess, sys
+import glob, os, shutil, struct, subprocess, sys, zlib
 
 app, takes, root = sys.argv[1], sys.argv[2], sys.argv[3]
 shutil.rmtree(root, ignore_errors=True)
@@ -44,6 +44,19 @@ log, _ = play("ahead", "quick_ahead", SF_PICTURE_AHEAD="check")
 want("ahead", log, "(taken ahead)", 3)
 want("ahead", log, "taken now: the same to the bit", 3)
 want("ahead", log, "NOT THE SAME", 0)
+for name, top in (("ball-a", (230, 120, 60)), ("ball-b", (60, 150, 230))): # two Lit Spheres of one name
+    rows = b"".join(b"\0" + bytes(int(c * (63 - y) / 63) for x in range(64) for c in top) for y in range(64))
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    os.makedirs(os.path.join(root, name))
+    with open(os.path.join(root, name, "Ball.png"), "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 64, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+log, _ = play("changes", "quick_ahead_changes", SF_PICTURE_AHEAD="check")
+want("changes", log, "NOT THE SAME", 0)
+if "taken now: the same to the bit" not in log:
+    fails.append("changes: no picture was taken ahead at all")
+log, _ = play("blind", "quick_ahead_changes", SF_PICTURE_AHEAD="blind") # (without the count of uploads the same check must see an old picture)
+if "NOT THE SAME" not in log:
+    fails.append("blind: the check doesn't see a Lit Sphere's contents changed")
 log, out = play("parts", "quick_parts", SF_PICTURE_FAIL="2")
 want("parts", log, "moved by the processor", 1)
 want("parts", log, "no picture to paint on, the mesh takes this stroke", 1)

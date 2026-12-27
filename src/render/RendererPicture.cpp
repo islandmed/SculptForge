@@ -73,10 +73,14 @@ struct Renderer::FrameShown {
     std::vector<DrawItem> items;
     std::array<size_t, 2> drawn{};
     std::array<bool, 6> how{};
+    std::array<uint64_t, 2> uploads{};
     bool same(const FrameShown& o) const {
         const auto of = [](const FrameShown& f) {
             return std::tie(f.scene, f.from, f.window, f.source, f.to, f.rect, f.surround, f.scale, f.view, f.proj, f.look, f.settings.ambientOcclusion, f.settings.shadows, f.settings.floorHeight, f.drawn, f.how);
         };
+        // (SF_PICTURE_AHEAD=blind, for the test: as if nothing said that a texture has other contents; the check must see it.)
+        static const bool blind = [] { const char* v = std::getenv("SF_PICTURE_AHEAD"); return v && std::string_view(v) == "blind"; }();
+        if (uploads != o.uploads && !blind) return false;
         const auto item = [](const DrawItem& i) { return std::tie(i.id, i.active, i.flat, i.litsphere, i.moved, i.model, i.glass, i.ghost); };
         return scene != 0 && from.z != 0 && of(*this) == of(o) && Renderer::sameLook(settings, o.settings) &&
                std::equal(items.begin(), items.end(), o.items.begin(), o.items.end(), [&](const DrawItem& a, const DrawItem& b) { return item(a) == item(b); });
@@ -85,7 +89,8 @@ struct Renderer::FrameShown {
 
 Renderer::FrameShown Renderer::frameShown(uint64_t scene) const {
     return {scene, pictureFrom_, pictureWindow_, pictureSource_, pictureTo_, pictureRect_, pictureSurround_, pictureScale_, frameView_, frameProj_, pictureLook_, pictureSettings_, drawList_,
-            {lastDrawn_, lastCoarseClusters_}, {previewOnly_, stillWanted_, proxyUsed_, occlusionDrawn_, floorGridDrawn_, !ghost_.dabs.empty()}};
+            {lastDrawn_, lastCoarseClusters_}, {previewOnly_, stillWanted_, proxyUsed_, occlusionDrawn_, floorGridDrawn_, !ghost_.dabs.empty()},
+            {gl::textureUploads(), gl::bufferUploads()}};
 }
 
 bool Renderer::finishAhead(const Camera& camera) {
@@ -103,19 +108,31 @@ bool Renderer::pictureAhead(const Camera& camera, uint64_t scene, double now, st
     const FrameShown shown = frameShown(scene);
     if (ahead_ != Ahead::None && !shown.same(*aheadOf_)) ahead_ = Ahead::None;
     if (ahead_ == Ahead::No || ahead_ == Ahead::Ready) return true;
+    static const bool timed = std::getenv("SF_STROKE_LOG") != nullptr; // (with the card's share: it is waited for)
+    const auto lap = [&](size_t step, auto&& work) {
+        if (timed) gl::Finish();
+        const Uint64 t0 = SDL_GetTicksNS();
+        const bool ok = work();
+        if (timed) gl::Finish();
+        aheadMs_[step] = double(SDL_GetTicksNS() - t0) * 1e-6;
+        return ok;
+    };
     if (ahead_ == Ahead::None) {
         // Not while anything changes: only once it has been the same for a moment.
         if (!seen_ || !shown.same(*seen_)) seen_ = std::make_shared<const FrameShown>(shown), seenAt_ = now;
         if (now - seenAt_ < 0.15 || viewSpoiled_) return false;
         aheadOf_ = seen_;
         const bool taken = viewFbo_ && pictureFrom_ == glm::ivec3(viewW_, viewH_, viewSamples_) && pictureLook_.material.drawable() &&
-                           picture_.take(viewFbo_, viewResolveFbo_, viewW_, viewH_, pictureRect_, [this] { return drawFacts(); }) && picture_.hasFacts();
+                           lap(0, [&] { return picture_.take(viewFbo_, viewResolveFbo_, viewW_, viewH_, pictureRect_, [this] { return drawFacts(); }); }) && picture_.hasFacts();
         ahead_ = taken ? Ahead::Taken : Ahead::No;
         return !taken;
     }
-    if (ahead_ == Ahead::Taken) return ahead_ = finishAhead(camera) ? Ahead::Asked : Ahead::No, ahead_ == Ahead::No;
-    if (!picture_.read(depth, false)) return false;
+    if (ahead_ == Ahead::Taken) return ahead_ = lap(1, [&] { return finishAhead(camera); }) ? Ahead::Asked : Ahead::No, ahead_ == Ahead::No;
+    if (!lap(2, [&] { return picture_.read(depth, false); })) return false;
     ahead_ = Ahead::Ready;
+    ++aheadTaken_;
+    SDL_Log("picture stroke: number %zu taken at rest: the view and the model's facts %.1f ms, the other Parts %.1f, the depths fetched %.1f%s", aheadTaken_, aheadMs_[0], aheadMs_[1], aheadMs_[2],
+            timed ? "" : " (without the card's share)");
     return true;
 }
 
@@ -126,7 +143,7 @@ bool Renderer::takeAhead(const Camera& camera, uint64_t scene, std::vector<float
     ahead_ = Ahead::None;
     if (depth.size() != size_t(pictureRect_.z) * size_t(pictureRect_.w)) return false;
     // SF_PICTURE_AHEAD=check: the same work done now, as without it, and compared to the byte.
-    static const bool check = [] { const char* v = std::getenv("SF_PICTURE_AHEAD"); return v && std::string_view(v) == "check"; }();
+    static const bool check = [] { const char* v = std::getenv("SF_PICTURE_AHEAD"); return v && (std::string_view(v) == "check" || std::string_view(v) == "blind"); }();
     if (!check) return true;
     if (viewSpoiled_) return SDL_Log("picture stroke: the picture taken ahead is not checked, no frame since"), true;
     const auto before = picture_.all();

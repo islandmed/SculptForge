@@ -4869,6 +4869,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     // A picture that stands (holdPicture) is shown instead of the scene. In a split view it has both panes: the other one
     // stays as it was until the picture is dropped.
     if (pictureHeld_) {
+        pictureLook_.contents = gl::textureUploads(); // (the drawing kept from the last frame is shaded with what was in them then)
         if (viewport.secondary) {
             if (scale < 0.999f && paneFbo_ && paneAt_ == glm::ivec4(viewport.x, viewport.y, viewport.w, viewport.h)) {
                 gl::BindFramebuffer(GL_FRAMEBUFFER, 0);

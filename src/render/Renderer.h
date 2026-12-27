@@ -838,6 +838,8 @@ private:
     Ahead ahead_ = Ahead::None;
     std::shared_ptr<const FrameShown> aheadOf_, seen_; // seen_: the last frame's, the same since seenAt_
     double seenAt_ = 0.0;
+    std::array<double, 3> aheadMs_{};
+    size_t aheadTaken_ = 0;
     bool finishAhead(const Camera& camera); // from Taken to Asked
     bool takeAhead(const Camera& camera, uint64_t scene, std::vector<float>& depth);
     bool wasAhead_ = false, viewSpoiled_ = false; // viewSpoiled_: the view's target was drawn into since the last frame

@@ -282,6 +282,11 @@ bool testTinyGpu(); // a test lowered the limit to 256 texels or less: no 2D-tex
 // rate on Mesa/Apple, 11-17). setTestCopyUploads: 1/0 forces it (`gl_limits copies=`, tests only), -1 the driver's.
 bool copyUploads();
 void setTestCopyUploads(int copies);
+// How often something was sent to a texture (and its mipmaps made), and to a buffer, since the start: what was drawn before and what would be drawn now can only
+// be alike while both stand still. Every call counts that brings contents, whoever makes it; storage asked for without any does not. (Not seen: what is written
+// into a persistent mapping, BufferStorage: the strokes on the mesh, which the mesh's own stamp tells.)
+uint64_t textureUploads();
+uint64_t bufferUploads();
 // Can this context still draw offscreen (a 4x4 framebuffer completes, no GL error)? false once the GPU dropped the device
 // (Mesa's OpenGL over D3D12: "D3D12: Removing Device"). Clears pending GL errors first.
 bool contextHealthy();
