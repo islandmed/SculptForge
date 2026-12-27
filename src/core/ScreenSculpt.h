@@ -45,6 +45,7 @@ public:
         BrushType brush = BrushType::Standard;
         std::shared_ptr<const Rule> rule; // a brush made of data (a recipe): in place of the brush's formula, held until the stroke is gone. Null: ruleOf(brush)
         bool invert = false;
+        const glm::vec3* touch = nullptr; // where it touches the model, where that is known already (tests), as long as dab() runs
     };
     struct Scratch { // kept between strokes, so its memory is
         std::vector<uint32_t> reached; // the points in reach of the stroke
@@ -133,6 +134,9 @@ public:
         glm::vec3 up{0.0f, 1.0f, 0.0f}; // the screen's (DabParams::alphaUp): how a tip that isn't round lies
         float reach() const;
         glm::vec4 own{0.0f};              // for the rule: what it found out about this dab in onPlane()
+        // Where its centre came from (logs and tests): a pixel of the first picture carried through the dabs since, the mean of the points round the line of sight,
+        // or nothing but the picture.
+        enum class From : uint8_t { Picture, Pixel, Mean } from = From::Picture;
         glm::vec3 ray{0.0f, 0.0f, -1.0f}; // the pen's line of sight there (kernel.viewDir is the camera's, as on the mesh)
         bool offset(const Point& p, glm::vec3& by) const; // its move of p, its share and p's weight taken. False: outside the dab, or p is held
         // p goes through it, its normal too if wanted. `leans`: how p's weight grows from point to point: a mask's edge leaves a slope.
@@ -242,6 +246,7 @@ private:
     std::shared_ptr<Ground> ground_; // goes on from stroke to stroke; one that is finished doesn't look at it again
     float groundMs_[4] = {};
     double dabParts_[2][4] = {};
+    const glm::vec3* told_ = nullptr; // Dab::touch
     int strokesOn_ = 1;
     bool planned_ = false;           // the dabs have their planes from it: for good, unless
     size_t scarce_ = 0;

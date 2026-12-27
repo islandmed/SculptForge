@@ -359,6 +359,9 @@ void App::screenFirstLay(PictureStroke& p) {
     const double *whole = p.pic.dabParts(false), *shown = p.pic.dabParts(true);
     SDL_Log("picture stroke: its dabs, ms in all: whole ones: place %.1f, plane %.1f, points %.1f, picture %.1f; shown ones: place %.1f, plane %.1f, picture %.1f", whole[0], whole[1], whole[2], whole[3],
             shown[0], shown[1], shown[3]);
+    std::string from; // one letter a dab, in order
+    for (const ScreenSculpt::OnMesh& d : p.pic.onMesh(nullptr, nullptr)) from += "-pm"[size_t(d.from)];
+    SDL_Log("picture stroke: its dabs' places, p from a pixel, m from the points' mean, - from the picture alone: %s", from.c_str());
     p.laid = true;
 }
 

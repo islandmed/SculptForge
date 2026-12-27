@@ -267,6 +267,12 @@ glm::vec3 ScreenSculpt::steady(PickSmoother& s, const glm::vec3& at, float radiu
 
 bool ScreenSculpt::place(float& x, float& y, float r, glm::vec3& at, bool& known) const {
     known = false;
+    if (told_) {
+        at = *told_, known = true;
+        const glm::vec4 c = v_.proj * v_.view * glm::vec4(at, 1.0f);
+        x = (c.x / c.w * 0.5f + 0.5f) * float(v_.width), y = (c.y / c.w * 0.5f + 0.5f) * float(v_.height);
+        return settle(x, y, r);
+    }
     if (!ground_ || ground_->masked) return settle(x, y, r);
     // (Beside the first picture's outline the search begins at its nearest place.)
     glm::vec2 start(x, y);
@@ -288,7 +294,9 @@ bool ScreenSculpt::place(float& x, float& y, float r, glm::vec3& at, bool& known
         float x = 0.0f, y = 0.0f;
         glm::vec3 at{0.0f};
     } found;
-    const bool any = pickNearCursor(x, y, r, [&](float px, float py, Found& f) {
+    // (It looks round in a fixed order and takes the first it finds: y down, as in the window, or that is another place.)
+    const bool any = pickNearCursor(x, -y, r, [&](float px, float down, Found& f) {
+        const float py = -down;
         glm::vec3 p;
         if (!touches(px, py, r, p, near)) return false;
         f = {px, py, p};
@@ -334,6 +342,7 @@ bool ScreenSculpt::grounded(const Dab& d) const {
 }
 
 bool ScreenSculpt::dab(const Dab& asked) {
+    told_ = asked.touch;
     auto since = std::chrono::steady_clock::now();
     const auto lap = [&](int part) {
         const auto now = std::chrono::steady_clock::now();
@@ -415,6 +424,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
         if (ground_) {
             // Too few of them: the picture's plane for now, and the mesh's for the whole stroke at lay(). None in the mesh either: no dab, as on the mesh.
             constexpr size_t kFew = 50;
+            l.mesh.from = known ? OnMesh::From::Pixel : OnMesh::From::Mean;
             const OnMesh seen = l.mesh;
             if (!known) touched = meanPlace(*ground_, l.mesh, !run_.showing);
             PickSmoother shown = steady_; // (a dab only shown reads it and doesn't feed it)
