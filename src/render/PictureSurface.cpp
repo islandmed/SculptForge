@@ -222,20 +222,30 @@ void main() {
 }
 )";
 
+const char* kValuesSH = R"(
+#define PICTURE_VALUES
+uniform sampler2D uTint;
+uniform bool uPixelColour, uPixelSurface;
+void pictureValues(ivec2 p, inout vec3 colour, inout float rough, inout float metal, inout float curvature) {
+    if (!uKnown) return;
+    vec4 tint = texelFetch(uTint, uRect.xy + p, 0);
+    curvature = tint.a;
+    if (uPixelColour) colour = tint.rgb;
+    if (uPixelSurface) {
+        uint w = texelFetch(uFacts, uRect.xy + p, 0).w;
+        rough = float(w & 255u) / 255.0;
+        metal = float(w >> 8) / 255.0;
+    }
+}
+)";
+
 const char* kDrawFS = R"(
-uniform sampler2D uColor, uLitSphereTex;
-uniform mat3 uToView, uLightRot;
+uniform sampler2D uColor;
+uniform mat3 uToView;
 uniform vec2 uProjScale;
 uniform bool uUnlit;
 in vec2 vFrom;
 out vec4 fragColor;
-vec3 lit(vec3 n, vec3 v) {
-    vec3 bx = normalize(vec3(v.z, 0.0, -v.x));
-    vec3 by = cross(v, bx);
-    vec3 ln = transpose(uLightRot) * n;
-    vec2 uv = vec2(dot(bx, ln), dot(by, ln)) * 0.495 + 0.5;
-    return pow(texture(uLitSphereTex, uv).rgb, vec3(2.2));
-}
 void main() {
     ivec2 p = clamp(ivec2(floor(vFrom + 0.5)), ivec2(0), uRect.zw - 1);
     vec4 c = texelFetch(uColor, uRect.xy + p, 0);
@@ -248,8 +258,7 @@ void main() {
     shownAt(p, here, n);
     vec2 a = (gl_FragCoord.xy - vec2(uRect.xy)) / vec2(uRect.zw) * 2.0 - 1.0, b = (vec2(p) + 0.5) / vec2(uRect.zw) * 2.0 - 1.0;
     vec3 v = uOrtho ? vec3(0.0, 0.0, 1.0) : normalize(vec3(-a / uProjScale, 1.0)), v0 = uOrtho ? v : normalize(vec3(-b / uProjScale, 1.0)); // the mesh shader's viewRay
-    vec3 ratio = lit(normalize(uToView * n), v) / max(lit(normalize(uToView * first), v0), vec3(1e-3));
-    fragColor = vec4(pow(pow(c.rgb, vec3(2.2)) * ratio, vec3(1.0 / 2.2)), 1.0);
+    fragColor = vec4(reshaded(c.rgb, p, normalize(uToView * first), v0, normalize(uToView * n), v), 1.0);
 }
 )";
 
@@ -327,7 +336,7 @@ bool PictureSurface::programs() {
     const std::string head = "#version 330 core\n", fs = head + kPointSH;
     start_ = link(kFullVS, fs + kNormalSH + kStartFS);
     dab_ = link(kFullVS, head + kDabSH + kHeldSH + kDabFS);
-    draw_ = link(fs + kDabSH + kHeldSH + kShownSH + kDrawVS, fs + kNormalSH + kDabSH + kHeldSH + kShownSH + kDrawFS);
+    draw_ = link(fs + kDabSH + kHeldSH + kShownSH + kDrawVS, fs + kNormalSH + kDabSH + kHeldSH + kShownSH + kValuesSH + kPictureShadeSH + kDrawFS);
     copy_ = link(kFullVS, kCopyFS);
     if (!start_ || !dab_ || !draw_ || !copy_) return false;
     gl::GenVertexArrays(1, &vao_);
@@ -497,8 +506,8 @@ void PictureSurface::lay(const News& news, int around) {
     for (int k = 0; k < 2; ++k) moved_[k] = both(moved_[k], wider(boxes[k], around, place_.w, place_.h)); // (each side its own piece: between a pen and an image far away lies nothing to draw)
 }
 
-bool PictureSurface::draw(GLuint target, GLuint litsphere, const glm::mat3& lightRot, bool unlit) {
-    if (failed_ || !held_.depth || !litsphere) return false;
+bool PictureSurface::draw(GLuint target, const Look& look, bool unlit) {
+    if (failed_ || !held_.depth || !(unlit || look.material.drawable())) return false;
     const int w = held_.width, h = held_.height;
     if (!out_.id || out_.w != w || out_.h != h) {
         if (!make(out_, GL_RGBA8, w, h)) return failed_ = true, false;
@@ -530,18 +539,20 @@ bool PictureSurface::draw(GLuint target, GLuint litsphere, const glm::mat3& ligh
     gl::Uniform1i(at("uPlace"), 1);
     gl::Uniform1i(at("uNormal"), 2);
     gl::Uniform1i(at("uColor"), 3);
-    gl::Uniform1i(at("uLitSphereTex"), 4);
     gl::Uniform1i(at("uUnlit"), unlit ? 1 : 0);
+    gl::Uniform1i(at("uTint"), 7);
+    gl::Uniform1i(at("uPixelColour"), look.pixelColour ? 1 : 0);
+    gl::Uniform1i(at("uPixelSurface"), look.pixelSurface ? 1 : 0);
+    setPictureShade(draw_, look.material, {4, 8, 9});
     gl::Uniform1i(at("uBegan"), 5);
     gl::Uniform1i(at("uShown"), shown_);
     gl::Uniform1f(at("uStep"), step);
     gl::Uniform4fv(at("uShow"), 10, glm::value_ptr(show_[0][0]));
     gl::Uniform1i(at("uWeights"), held_.weights ? 1 : 0);
     gl::UniformMatrix3fv(at("uToView"), 1, GL_FALSE, glm::value_ptr(glm::mat3(held_.view)));
-    gl::UniformMatrix3fv(at("uLightRot"), 1, GL_FALSE, glm::value_ptr(lightRot));
     gl::Uniform2f(at("uProjScale"), held_.proj[0][0], held_.proj[1][1]);
     bindTexture(5, began_.id);
-    bindTexture(4, litsphere);
+    bindTexture(7, held_.tint);
     bindTexture(3, held_.color);
     bindTexture(2, normal_.id);
     bindTexture(1, place_.id);

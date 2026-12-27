@@ -7,6 +7,7 @@
 #pragma once
 
 #include "render/GL.h"
+#include "render/PictureShade.h"
 
 #include <glm/glm.hpp>
 
@@ -44,7 +45,17 @@ public:
     bool warm() { return failed_ || programs(); } // its programs, before the first press needs them
     void stroke(); // the next stroke begins, on what the ones before have left
     void dabs(const News& news);
-    bool draw(GLuint target, GLuint litsphere, const glm::mat3& lightRot, bool unlit = false);
+    struct Look { // the material the picture is shaded anew with
+        PictureMaterial material;
+        bool pixelColour = false;  // the colour from Held::tint (paint, a texture, face groups), else the material's
+        bool pixelSurface = false; // roughness and metal from Held::facts (a texture's), else the material's
+    };
+    bool draw(GLuint target, const Look& look, bool unlit = false); // `unlit`: the held colours as they are
+    bool draw(GLuint target, GLuint litsphere, const glm::mat3& lightRot, bool unlit = false) { // (a Lit Sphere, no light added)
+        Look look;
+        look.material.litsphere = litsphere, look.material.lightRot = lightRot;
+        return draw(target, look, unlit);
+    }
     // For the test: what draw() drew (colour with alpha 0 where nothing is, depth), within these boxes only.
     GLuint drawn() const { return out_.fbo; }
     const Box* drawnBoxes() const { return drawn_; }

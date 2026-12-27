@@ -4795,11 +4795,11 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
         if (pictureWindow_ == glm::ivec4(width, height, pane, settings.unlit) && pictureScale_ == scale && camera.view() == pictureView_ &&
             camera.projection() == pictureProj_ && viewResolveFbo_ && glm::ivec2(viewW_, viewH_) == glm::ivec2(pictureFrom_) &&
             picture_.draw(viewResolveFbo_, pictureProj_, litsphereTexture(pictureLitSphere_), pictureLight_, settings.unlit)) {
-            if (pictureSurround_.a > 0.0f) { // the window around a view drawn smaller, as the scaled view leaves it
+            if (pictureSurround_.w > 0.0f) { // the window around a view drawn smaller, as the scaled view leaves it
                 gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
                 gl::Disable(GL_SCISSOR_TEST);
                 gl::Viewport(0, 0, width, height);
-                gl::ClearColor(pictureSurround_.r, pictureSurround_.g, pictureSurround_.b, 1.0f);
+                gl::ClearColor(pictureSurround_.x, pictureSurround_.y, pictureSurround_.z, 1.0f);
                 gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
             }
             gl::BindFramebuffer(GL_READ_FRAMEBUFFER, viewResolveFbo_);

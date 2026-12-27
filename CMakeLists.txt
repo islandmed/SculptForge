@@ -941,6 +941,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/render/GL.cpp
     src/render/ScreenStroke.cpp
     src/render/PictureSurface.cpp
+    src/render/PictureShade.cpp
     src/render/Occlusion.cpp
     src/render/GlassBackdrop.cpp
     src/render/Renderer.cpp
@@ -1444,6 +1445,13 @@ if(SCULPTFORGE_BUILD_TESTS)
     if(NOT SF_STAMP_DEV)
       set_tests_properties(build_stamp_version PROPERTIES FAIL_REGULAR_EXPRESSION " dev ")
     endif()
+  endif()
+  if(SCULPTFORGE_BUILD_APP AND UNIX AND NOT APPLE) # the held picture's colours when its normals turn, for every material, on a graphics context without a window
+    add_executable(picture_shade tests/tools/picture_shade.cpp src/render/PictureShade.cpp src/render/GL.cpp)
+    target_include_directories(picture_shade PRIVATE src)
+    target_link_libraries(picture_shade PRIVATE sculptforge_core SDL3::SDL3)
+    add_test(NAME picture_shade COMMAND picture_shade)
+    set_tests_properties(picture_shade PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
   endif()
   if(SCULPTFORGE_BUILD_APP) # the start-up splash by each of its three ways onto the window (surface, renderer, software), on SDL's dummy driver
     add_test(NAME splash_paths COMMAND sculptforge --splash-selftest)
