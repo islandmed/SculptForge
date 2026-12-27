@@ -2,6 +2,7 @@
 #include "TestHarness.h"
 #include "core/BVH.h"
 #include "core/Primitives.h"
+#include "core/ScreenSculptLeans.h"
 #include "core/ScreenSculptRay.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -9,6 +10,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 using namespace sf;
@@ -116,4 +118,35 @@ TEST(mesh_ray_is_the_ray_at_the_dabbed_mesh) {
         }
     }
 
+}
+
+// A plane's point as at() carries it against the same point through every dab, to the bit: past a dab's reach a mask's edge still turns a normal.
+TEST(mesh_ray_points_are_carried_to_the_bit_at_a_masks_edge) {
+    const Mesh start = makeTorus(640, 2.0f);
+    BVH tree;
+    tree.build(start);
+    const ScreenSculpt::Weight soft = [&](uint32_t v) { return 0.5f + 0.45f * std::sin(60.0f * std::atan2(start.positions[v].z, start.positions[v].x)); };
+    MeshRay ray;
+    ray.begin(start, tree, soft);
+    std::vector<ScreenSculpt::OnMesh> dabs;
+    for (int k = 0; k < 48; ++k) { // sixteen at one place: a block's ball is just their reach
+        const size_t v = size_t(k / 16) * start.vertexCount() / 7;
+        DabParams p;
+        p.center = start.positions[v], p.viewDir = -start.normals[v], p.radius = 0.5f, p.strength = 1.0f;
+        ScreenSculpt::OnMesh d;
+        d.kernel = PlaneKernel::forDab(BrushType::Clay, p, start.normals[v], start.positions[v]);
+        dabs.push_back(d);
+        ray.add(d);
+    }
+    size_t differ = 0, turned = 0;
+    for (uint32_t v = 0; v < uint32_t(start.vertexCount()); ++v) {
+        ScreenSculpt::Point p{start.positions[v], start.positions[v], start.normals[v], soft(v), v, 0.0f};
+        const glm::vec3 lean = weightLeans(start, soft, v);
+        for (const ScreenSculpt::OnMesh& d : dabs) d.carry(p, 1.0f, lean);
+        const MeshRay::At& at = ray.at(v);
+        differ += std::memcmp(&at.x, &p.x, sizeof p.x) != 0 || std::memcmp(&at.normal, &p.normal, sizeof p.normal) != 0;
+        turned += p.normal != start.normals[v] && p.x == start.positions[v];
+    }
+    std::printf("at(): %zu points, %zu differ, %zu turned without moving\n", start.vertexCount(), differ, turned);
+    CHECK(differ == 0);
 }
