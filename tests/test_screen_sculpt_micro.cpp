@@ -5,6 +5,7 @@
 // the mesh, which moves the same base for a dab this wide: no height changes, nothing opens, folds over or stretches more than under that
 // brush, detail doesn't change how high a stroke stands, and the mesh stands where the picture showed it.
 // SF_SCREEN_MICRO=<folder>: every shape, width, Intensity and count on a heavy base, with pictures. SF_SCREEN_MICRO_FILE=<.sfproj>: a real model.
+#include "GeomInvariants.h"
 #include "TestHarness.h"
 
 #include "core/AtomicRef.h"
@@ -673,6 +674,42 @@ int small(int what) {
 TEST(screen_sculpt_on_a_micro_level_moves_the_base_as_the_brush_does) {
     if (std::getenv("SF_SCREEN_MICRO") || std::getenv("SF_SCREEN_MICRO_LIFT")) return;
     CHECK(small(kShapeMissed) == 0);
+}
+
+// What a raising stroke laid on a Micro level promises on a round form: the base only rises, no spike or stair at the brush's edge, no face turned over.
+TEST(screen_sculpt_on_a_micro_level_invariants_on_a_sphere) {
+    if (std::getenv("SF_SCREEN_MICRO") || std::getenv("SF_SCREEN_MICRO_LIFT")) return;
+    Mesh was = makeIcosphere(7);
+    std::string error;
+    CHECK(microDivide(was, 1, error));
+    const float edge = was.micro->baseEdge;
+    microNoise(was, edge, 0.25f / edge);
+    mutableMicro(was).ensureTopology(was);
+    Look look;
+    look.set(glm::vec3(0.0f, 0.0f, 3.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f), 0.8f, 512, 512, 0.1f, 10.0f);
+    const std::vector<float> depth = depthOf(was, look);
+    const float a = 0.3f, pixels = look.f / 2.0f; // (a unit where the sphere is nearest)
+    const Path path{glm::vec2(look.pixel(glm::vec3(-a, 0.0f, std::sqrt(1.0f - a * a)))), glm::vec2(look.pixel(glm::vec3(a, 0.0f, std::sqrt(1.0f - a * a))))};
+    for (const float edges : {20.0f, 40.0f}) {
+        Mesh m = was;
+        const Stroked s = onPicture(m, was, look, depth, path, edges * edge * pixels, 0.5f, 3);
+        std::vector<glm::vec3> centers;
+        for (int k = 0; k <= 200; ++k) {
+            const float x = glm::mix(-a, a, float(k) / 200.0f);
+            centers.push_back(glm::vec3(x, 0.0f, std::sqrt(1.0f - x * x)));
+        }
+        const geom::EdgeReport e = geom::edgeOutliers(m, was.positions, centers, edges * edge, edge);
+        const float rise = geom::maxRise(was.positions, m, was.normals), sink = geom::maxSink(was.positions, m, was.normals);
+        std::printf("  sphere r %2.0f edges x3: rises %.2f edges, sinks %.4f; at the brush's edge %d spikes of %d (worst %.3f), inside %.3f; turned %zu, against their neighbours %zu\n", double(edges), double(rise / edge),
+                    double(sink / edge), e.spikes, e.ring, double(e.worst), double(e.interior), geom::flippedFaces(was.positions, m), geom::invertedFaces(was.positions, m));
+        CHECK(s.exact);
+        CHECK(rise > edge);
+        CHECK(sink < 0.001f * edge);
+        CHECK(e.ring > 500 && e.spikes == 0);
+        CHECK(geom::nonFinite(m) == 0);
+        CHECK(geom::flippedFaces(was.positions, m) == 0);
+        CHECK(geom::invertedFaces(was.positions, m) == 0);
+    }
 }
 
 // OPEN: what the picture showed when the pen lifts against that mesh (p99 1 px, 3 px at most, another surface at 0.01 % of the pixels). It misses: the picture
