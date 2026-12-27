@@ -487,9 +487,9 @@ glm::vec3 ScreenSculpt::meanPlace(Ground& g, const OnMesh& d, bool keep) {
 size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* touched) {
     struct Sums {
         glm::dvec3 normal{0.0}, center{0.0};
-        // The two sides by themselves, those that face the eye and those that face away: their normals, places and weights (ahead: along the line of sight).
-        glm::dvec3 facing{0.0}, away{0.0};
-        double facingAt = 0.0, facingWeight = 0.0, awayAt = 0.0, awayWeight = 0.0;
+        // The two sides by themselves, those that face the eye and those that face away: their normals, places (from the centre) and weights.
+        glm::dvec3 facing{0.0}, away{0.0}, facingAt{0.0}, awayAt{0.0};
+        double facingWeight = 0.0, awayWeight = 0.0;
         double weight = 0.0;
         size_t points = 0;
     };
@@ -510,9 +510,9 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
             if (!(far < k.r * k.r) || gone(i)) continue;
             const float w = brushFalloff(std::sqrt(far), k.r, k.focal) * stands(i);
             s.normal += glm::dvec3(g.nrm[i] * w), s.center += glm::dvec3(g.pos[i] * w), s.weight += double(w), ++s.points;
-            const float to = glm::dot(g.nrm[i], -d.ray), ahead = glm::dot(g.pos[i] - center, -d.ray);
-            if (to > 0.0f) s.facing += glm::dvec3(g.nrm[i] * w), s.facingAt += double(ahead * w), s.facingWeight += double(w);
-            else if (to < 0.0f) s.away += glm::dvec3(g.nrm[i] * w), s.awayAt += double(ahead * w), s.awayWeight += double(w);
+            const float to = glm::dot(g.nrm[i], -d.ray);
+            if (to > 0.0f) s.facing += glm::dvec3(g.nrm[i] * w), s.facingAt += glm::dvec3(o * w), s.facingWeight += double(w);
+            else if (to < 0.0f) s.away += glm::dvec3(g.nrm[i] * w), s.awayAt += glm::dvec3(o * w), s.awayWeight += double(w);
         }
         parts[b / kBlock] = s;
     }, kBlock);
@@ -526,7 +526,7 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
     k.center = center;
     // A thin Part has both walls in the brush and their normals cancel: what is left points outward only by a hair, less than the noise of thinned
     // points. There the side is the facing points'. Only there: the walls of a groove cancel too and are no sheet's. A sheet has each side of one mind,
-    // the two against each other, and the far one behind the near one along the line of sight (a groove's overhang lies in front of its floor).
+    // the two against each other, and the far one behind the near one, along the facing side's normal (a groove's overhang lies in front of its floor).
     // Every bar is a ramp, so no dab flips.
     const double held = glm::length(all.normal) / all.weight, seen = glm::length(all.facing), unseen = glm::length(all.away);
     if (held < 0.35 && seen > 0.0 && unseen > 0.0) {
@@ -535,7 +535,7 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
             return t * t * (3.0 - 2.0 * t);
         };
         const glm::dvec3 front = all.facing / seen;
-        const double behind = all.facingAt / all.facingWeight - all.awayAt / all.awayWeight;
+        const double behind = glm::dot(all.facingAt / all.facingWeight - all.awayAt / all.awayWeight, front);
         const double sheet = ramp(0.5, 0.6, seen / all.facingWeight) * ramp(0.5, 0.6, unseen / all.awayWeight) * ramp(0.75, 0.85, -glm::dot(front, all.away / unseen)) *
                              ramp(0.0, 0.01 * double(k.r), behind);
         if (const double take = (1.0 - ramp(0.25, 0.35, held)) * sheet; take > 0.0) {
