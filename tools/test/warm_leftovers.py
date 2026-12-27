@@ -18,6 +18,10 @@ PAIRS = [  # each script, window size
     (("alpha_library", "1440x900"), ("alpha_library", "1440x900")),  # a second app in one process runs at all
     (("alpha_search_focus", "1440x900"), ("alpha_library", "1440x900")),  # the Alpha lists' search box
     (("alpha_search_focus", "1440x900"), ("picker_choice_closes", "1668x2388")),
+    # Search help's Show me: its flash pulled the Tool tray back to one button in every script after it.
+    (("help_search_shots", "1440x900"), ("levels_freeze", "1440x900")),
+    (("help_search_shots", "1440x900"), ("levels_rebuild", "1440x900")),
+    (("help_search_shots", "1440x900"), ("geometry_groups", "1440x900")),
 ]
 
 

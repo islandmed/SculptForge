@@ -3275,13 +3275,13 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "startup_splash_open") return app_.splash_ ? 1.0 : 0.0;
     if (name == "main_window_hidden") return app_.mainWindowHidden_ ? 1.0 : 0.0;
     if (name == "backface_culling") return app_.renderSettings_.backfaceCulling ? 1.0 : 0.0;
-    if (name == "panel_scroll_y" || name == "panel_scroll_max") { // the first panel window's body (panel_drag_bar)
+    if (name == "panel_scroll_y" || name == "panel_scroll_max" || name == "panel_scroll_short") { // the first panel window's body (panel_drag_bar)
         for (App::PanelWindow& p : app_.panelWindows_) {
             if (!p.ctx) continue;
             ImGuiContext* main = ImGui::GetCurrentContext();
             ImGui::SetCurrentContext(p.ctx);
             ImGuiWindow* win = ImGui::FindWindowByName("##panelbody");
-            const double v = !win ? -1.0 : name == "panel_scroll_y" ? double(win->Scroll.y) : double(win->ScrollMax.y);
+            const double v = !win ? -1.0 : name == "panel_scroll_y" ? double(win->Scroll.y) : name == "panel_scroll_max" ? double(win->ScrollMax.y) : double(win->ScrollMax.y - win->Scroll.y);
             ImGui::SetCurrentContext(main);
             return v;
         }
