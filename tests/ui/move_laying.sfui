@@ -103,7 +103,20 @@ expect_value moved == 0
 # The view turned while it is laid: the picture keeps the pull, the mesh gets the same move.
 run new_sphere subdivisions=6
 camera 0 0
+wait_idle 30
 snapshot
+stroke 0.60 0.40 0.70 0.30 0.4
+wait_real 1
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved_sum > 0
+remember moved_sum still
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved == 0
 stroke 0.60 0.40 0.70 0.30 0.4 hold
 wait 0.2
 release
@@ -116,8 +129,8 @@ wait_real 1
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
-expect_value moved_sum > $one*0.99999
-expect_value moved_sum < $one*1.00001
+expect_value moved_sum > $still*0.99999
+expect_value moved_sum < $still*1.00001
 shot move_laid_turned
 
 # On a layer: the base stays, its weight at 0 shows the model without the move, asked for while the move is laid.
@@ -129,6 +142,18 @@ click "Layers/+ Add"
 expect_value layers == 1
 wait_idle 30
 snapshot
+stroke 0.60 0.40 0.70 0.30 0.4
+wait_real 1
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved_sum > 0
+remember moved_sum onLayer
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved == 0
 stroke 0.60 0.40 0.70 0.30 0.4 hold
 wait 0.2
 expect_value live_move_active == 1
@@ -144,8 +169,8 @@ click_item_twice "Layers/##weight" 144 0 0 0.5
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
-expect_value moved_sum > $one*0.9999
-expect_value moved_sum < $one*1.0001
+expect_value moved_sum > $onLayer*0.9999
+expect_value moved_sum < $onLayer*1.0001
 key ctrl+z
 wait_value strokes_waiting == 0 30
 wait_idle 30
