@@ -359,6 +359,16 @@ TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) {
                     size_t meshRay = 0, stillOver = 0, stills = 0;
                     const bool print = stroke == 1 || stroke == 10;
                     std::vector<double> casts;
+                    // The same with 1, 3 and 4 rings: what a ring more is worth. And the lay's own code beside the level, dab for dab.
+                    constexpr int kRings[3] = {1, 3, 4};
+                    MeshRay other[3];
+                    Beside others[3];
+                    for (MeshRay& o : other) o.begin(start, tree);
+                    std::vector<uint32_t> every(start.vertexCount());
+                    std::iota(every.begin(), every.end(), 0u);
+                    Ride ride(start, {}, every);
+                    float laid = 0.0f;
+                    int laidFrom = 0;
                     for (int k = 0; k <= 43; ++k) {
                         const float at = -0.4f + 0.15f * radius * float(k);
                         const glm::vec3 way = glm::normalize(glm::vec3(0.1f, -1.0f, 0.15f)), from = glm::vec3(0.7f * std::cos(at), 0.0f, 0.7f * std::sin(at)) - way * 3.0f;
@@ -373,6 +383,8 @@ TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) {
                             const Brute brute(bent, from, way, 2.2f * radius);
                             for (const glm::vec3& o : eyes) {
                                 ours.add(ray, brute, o, way, radius);
+                                for (int i = 0; i < 3; ++i) MeshRay::tryRings = kRings[i], others[i].add(other[i], brute, o, way, radius);
+                                MeshRay::tryRings = 2;
                                 RayHit x;
                                 glm::vec3 y;
                                 const bool there = surfaceRaycast(bent, bentTree, o, way, x), truly = brute.cast(o, y);
@@ -389,28 +401,26 @@ TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) {
                         ScreenSculpt::OnMesh d;
                         d.kernel = PlaneKernel::forDab(type, p, a.normal, a.position);
                         ray.add(d), boxes.add(d);
+                        for (MeshRay& o : other) o.add(d);
                         if (k == 0)
                             for (size_t i = 0; i < eyes.size(); ++i) {
                                 RayHit x;
                                 if (hit[i] && glm::distance(was[i].position, d.kernel.center) > 1.15f * d.reach()) ++stills, stillOver += !ray.cast(eyes[i], way, x) || glm::distance(x.position, was[i].position) > 0.01f * radius;
                             }
                         dabbed(bent, shown, d);
+                        ride.through(std::span(&d, 1));
+                        for (size_t s = 0; s < ride.who.size(); ++s) laid = std::max(laid, glm::distance(ride.feet[s], bent.positions[ride.who[s]]));
+                        if (laid > 1e-4f * radius && !laidFrom) laidFrom = k + 1;
                         bentTree.refitAll(bent);
                     }
                     if (!print) continue;
-                    // What the ray went by, laid in one: to the bit what the dabs one by one left.
-                    std::vector<uint32_t> every(start.vertexCount());
-                    std::iota(every.begin(), every.end(), 0u);
-                    Ride ride(start, {}, every);
-                    ride.through(ray.dabs());
-                    float laid = 0.0f;
-                    for (size_t s = 0; s < ride.who.size(); ++s) laid = std::max(laid, glm::distance(ride.feet[s], bent.positions[ride.who[s]]));
                     const size_t out = boxes.outside();
                     std::sort(casts.begin(), casts.end());
                     std::printf("  brush %d radius %.2f (%.0f base edges), waves of %.1f edges, %.2f high, stroke %d: %zu rays, hit or miss differs on %zu, over .01 r on %zu (of both, %zu where it is sheer), p99 %.4f r, worst %.4f | the mesh's own ray: %zu | still over on %zu of %zu"
-                                " | laid in one %.5f r off at most; %zu corners outside; pen's cast median %.3f ms, 95th %.3f\n",
+                                " | with 1 ring %zu, 3 rings %zu, 4 rings %zu | the lay %.5f r off at most (over 1e-4 from dab %d); %zu corners outside; pen's cast median %.3f ms, 95th %.3f; %u nodes, %u leaves opened, %u points a dab\n",
                                 int(type), double(radius), double(radius / edge), double(wave / edge), double(high / edge), stroke, ours.rays, ours.differ, ours.over, ours.sheer, ours.at(0.99), ours.at(1.0), meshRay, stillOver, stills,
-                                double(laid / radius), out, casts[casts.size() / 2], casts[casts.size() * 95 / 100]);
+                                others[0].differ + others[0].over, others[1].differ + others[1].over, others[2].differ + others[2].over, double(laid / radius), laidFrom, out,
+                                casts[casts.size() / 2], casts[casts.size() * 95 / 100], ray.work().x, ray.work().y, ray.work().z);
                     std::fflush(stdout);
                     CHECK(stills > 0);
                     CHECK(stillOver == 0);

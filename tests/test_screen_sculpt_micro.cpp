@@ -691,7 +691,9 @@ public:
     bool holds() const override { return true; }
     bool pick(const ScreenSculpt::Dab& d, bool, ScreenSculpt::Picked& out) override {
         RayHit hit;
+        const auto t0 = std::chrono::steady_clock::now();
         straight.push_back(ray_.cast(look_.eye, look_.ray(d.x, d.y), hit));
+        casts.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
         if (!pickNearCursor(d.x, d.y, d.radius, [&](float x, float y, RayHit& h) { return ray_.cast(look_.eye, look_.ray(x, y), h); }, hit)) return false;
         out.at = hit.position, out.radius = d.radius * glm::dot(hit.position - look_.eye, look_.forward) / look_.f;
         return true;
@@ -705,6 +707,7 @@ public:
     }
     void ask(std::span<const uint32_t> points) override { ray_.ask(points); }
     bool weighs() const override { return false; }
+    std::vector<double> casts; // ms of each pen's own line
     std::vector<char> straight; // each dab: the pen's own line of sight met something (else a place beside it was looked for)
 
 private:
@@ -815,7 +818,8 @@ void onePlace(const Scene& s, float edges, float strength) {
     for (const bool asks : {false, true}) {
         ScreenSculpt pic;
         CHECK(pic.begin(s.look.v, s.depth[1]));
-        if (asks) pic.pickWith(std::make_shared<LookPick>(s.look, s.rough, tree));
+        const auto picker = std::make_shared<LookPick>(s.look, s.rough, tree);
+        if (asks) pic.pickWith(picker);
         ScreenSculpt::Dab d;
         d.x = from.x, d.y = from.y, d.radius = r, d.strength = strength;
         groundFor(pic, s, d);
@@ -848,6 +852,12 @@ void onePlace(const Scene& s, float edges, float strength) {
         sc.endStroke();
         std::printf("  %-8s r %3.0f edges I %3.0f, 200 dabs on one place, %s: both lay %d, only we %d, only today %d, neither %d; first one apart: dab %d | doubted from dab %d on | the pen's dabs %.1f ms in all\n", s.name.c_str(), double(edges),
                     double(strength * 100.0f), asks ? "asked of the level" : "from the picture", count[0][0], count[0][1], count[1][0], count[1][1], first, doubted, pen);
+        if (!picker->casts.empty()) {
+            std::vector<double>& c = picker->casts;
+            const double one = c[0], at43 = c[42];
+            std::sort(c.begin(), c.end());
+            std::printf("      the pen's own line: first %.2f ms, dab 43 %.2f, median %.2f, 95th %.2f, most %.2f\n", one, at43, c[c.size() / 2], c[c.size() * 95 / 100], c.back());
+        }
         if (doubted) {
             ScreenSculpt anew;
             size_t each = 1;
