@@ -202,9 +202,9 @@ ScreenSculpt::Dab App::screenFirstBrush(const ScreenSculpt& pic, float x, float 
 // The points of the mesh that go along with the strokes on this picture: about a million, and as many again round a brush too small for those.
 void App::screenFirstGround() {
     const Uint64 t0 = SDL_GetTicksNS();
-    const ScreenSculpt::Dab d = picture_->press = screenFirstBrush(picture_->pic, lastX_, lastY_);
-    const size_t before = pictureTaken_.holds(doc_.mesh, groundEach(doc_.mesh)) ? pictureTaken_.who.size() : 0;
-    picture_->pic.ground(doc_.mesh, groundEach(doc_.mesh), &d, {}, false, {}, &pictureTaken_);
+    picture_->press = {groundEach(doc_.mesh), screenFirstBrush(picture_->pic, lastX_, lastY_), {}, false, {}};
+    const size_t before = pictureTaken_.holds(doc_.mesh, picture_->press.each) ? pictureTaken_.who.size() : 0;
+    picture_->pic.ground(doc_.mesh, picture_->press, &pictureTaken_);
     pictureTakenAll_ = false;
     SDL_Log("picture stroke: %zu points of the model go along, taken in %.1f ms (%zu read before the press; by %.1f ms all over, %.1f denser ones, %.1f of no triangle, %.1f end)", picture_->pic.groundPoints(), msSince(t0), before,
             double(picture_->pic.groundMs()[0]), double(picture_->pic.groundMs()[1]), double(picture_->pic.groundMs()[2]), double(picture_->pic.groundMs()[3]));
@@ -388,7 +388,7 @@ void App::screenFirstLay(PictureStroke& p) {
         const bool crosses = p.pic.crosses();
         if (crosses && !keep) {
             pictureAgainRuns_ = AgainRuns::Now;
-            redone = p.pic.again(pictureAgain_, doc_.mesh, groundEach(doc_.mesh), p.press, screenFirstCast());
+            redone = p.pic.again(pictureAgain_, doc_.mesh, p.press, screenFirstCast());
             pictureAgainRuns_ = AgainRuns::Over;
         }
         pictureRedone_ += redone;
@@ -581,7 +581,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     const Uint64 t0 = SDL_GetTicksNS();
     picture_ = newPictureStroke();
     picture_->pic.beginOn(last);
-    picture_->press = press;
+    picture_->press = before.press, picture_->press.brush = press; // (one model, one picture: all the rest is the same)
     screenFirst_ = ScreenFirst::Painting;
     drag_ = Drag::Stroke;
     const Uint64 lift = before.lift;

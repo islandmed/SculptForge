@@ -704,7 +704,7 @@ private:
         double frameMs = 0.0, worstMs = 0.0; // both together since the last frame; in the frame with the most
         Uint64 lift = 0;
         uint64_t number = 0;
-        ScreenSculpt::Dab press; // the brush at its press, as ScreenSculpt::ground() has it
+        ScreenSculpt::Press press; // what ScreenSculpt::ground() got at its press, or would have on a new picture
     };
     std::shared_ptr<PictureStroke> picture_; // the one being painted
     std::deque<std::shared_ptr<PictureStroke>> pictureStrokes_;

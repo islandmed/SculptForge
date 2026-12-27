@@ -83,6 +83,17 @@ public:
         bool take(const Mesh& mesh, size_t rows); // that many more, if they hold. True: that was all
         bool holds(const Mesh& mesh, size_t each) const;
     };
+    // All of that in one, for a stroke that keeps it: again() takes the same, so what one of them learns the other can't be without.
+    // It lives until the stroke is laid, on another thread: it OWNS what it holds. A function here captures by value or by shared_ptr, never what the press had on
+    // its stack or what the mesh may move meanwhile; a list goes in as a shared_ptr.
+    struct Press {
+        size_t each = 1;
+        std::optional<Dab> brush;
+        Weight weight;
+        bool edges = false;
+        std::function<void(uint32_t, glm::vec3&, glm::vec3&)> shown;
+    };
+    void ground(const Mesh& mesh, const Press& press, Taken* taken = nullptr) { ground(mesh, press.each, press.brush ? &*press.brush : nullptr, press.weight, press.edges, press.shown, taken); }
     void ground(const Mesh& mesh, size_t each, const Dab* brush = nullptr, const Weight& weight = {}, bool edges = false,
                 const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown = {}, Taken* taken = nullptr); // `taken`: used up
     bool grounded(const Dab& d) const; // enough of them under this brush for its plane, or all there are there
@@ -189,8 +200,8 @@ public:
     // of the brush beside it. Once those strokes are on the mesh it is done again, all of it, as from a new picture (ScreenSculptAgain.cpp).
     using Cast = std::function<bool(const glm::vec3& from, const glm::vec3& way, glm::vec3& at)>; // the first of the mesh along a line of sight. Asked on all threads
     bool crosses() const; // on the view, something the strokes before it moved lies where its dabs look or reach, seen or not: else they hold as they are
-    // This stroke anew, into `to`: `mesh` has the ones before it by now, `first` is what ground() got at its press. False: it finds nothing there.
-    bool again(ScreenSculpt& to, const Mesh& mesh, size_t each, const Dab& first, const Cast& cast) const;
+    // This stroke anew, into `to`: `mesh` has the ones before it by now, `press` is what ground() would have got had it waited. False: it finds nothing there.
+    bool again(ScreenSculpt& to, const Mesh& mesh, const Press& press, const Cast& cast) const;
     static std::vector<float> castDepth(const View& v, const Rect& box, const Cast& cast); // the view's depth buffer within `box`, elsewhere nothing
     struct Apart {
         float most = 0.0f; // in depth, in pixels
