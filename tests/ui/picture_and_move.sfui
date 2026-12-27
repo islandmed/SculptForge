@@ -59,9 +59,7 @@ wait_idle 30
 wait 0.3
 env SF_MOVE_LAY_MS 0
 expect_value picture_strokes_before == 0
-# (nothing over 1e-6, not the same bits: a held stroke is replayed in whole dabs, a live one in fifths of a dab, so the places of the same six dabs
-# differ by rounding, 1.2e-7 at most when measured. The stroke's, not the Move's. moved_exact once a held stroke keeps the pen's samples.)
-expect_value moved == 0
+expect_value moved_exact == 0
 expect_value undo_steps == 2
 key ctrl+z
 wait_value strokes_waiting == 0 30
