@@ -244,21 +244,44 @@ uniform sampler2D uColor;
 uniform mat3 uToView;
 uniform vec2 uProjScale;
 uniform bool uUnlit;
+uniform bool uOthers; // other Parts are shown: uBehind, uBehindDepth is the view without this surface
+uniform sampler2D uBehind, uBehindDepth;
 in vec2 vFrom;
 out vec4 fragColor;
 void main() {
     ivec2 p = clamp(ivec2(floor(vFrom + 0.5)), ivec2(0), uRect.zw - 1);
     vec4 c = texelFetch(uColor, uRect.xy + p, 0);
-    if (uUnlit) {
-        fragColor = vec4(c.rgb, 1.0);
-        return;
-    }
     vec4 here;
     vec3 n, first = firstNormal(p);
     shownAt(p, here, n);
+    bool covered = false; // at the press another Part was in front here: the held colour is that one's
+    if (uOthers) {
+        covered = texelFetch(uBehindDepth, uRect.xy + p, 0).r < depthAt(p);
+        // Before it moves a point stays in front or behind as it was held (its own depth and the others' are not of the same spot in the pixel).
+        vec3 began = pointAt(p);
+        bool still = distance(here.xyz, began) < 0.02 * uPixel * (uOrtho ? 1.0 : distance(uEye, began));
+        vec4 q = uSee * vec4(here.xyz, 1.0); // (not gl_FragCoord.z: a point alone is drawn behind everything)
+        ivec2 at = ivec2(gl_FragCoord.xy);
+        float other = texelFetch(uBehindDepth, at, 0).r;
+        if (still ? covered : q.z / q.w * 0.5 + 0.5 > other) { // behind another Part: that one, from the held picture where it was in front already
+            fragColor = vec4((other < texelFetch(uDepth, at, 0).r ? texelFetch(uColor, at, 0) : texelFetch(uBehind, at, 0)).rgb, 1.0);
+            return;
+        }
+    }
+    vec3 colour = uShadeColour;
+    float rough = uMaterial.x, metal = uMaterial.y, curvature = 0.0;
+    if (covered) { // (nobody has seen it: lit from what it is; a covered pixel's facts are the surface's own)
+        pictureValues(p, colour, rough, metal, curvature);
+        colour = texelFetch(uTint, uRect.xy + p, 0).rgb;
+    }
+    if (uUnlit) {
+        fragColor = vec4(covered ? pow(colour, vec3(1.0 / 2.2)) : c.rgb, 1.0);
+        return;
+    }
     vec2 a = (gl_FragCoord.xy - vec2(uRect.xy)) / vec2(uRect.zw) * 2.0 - 1.0, b = (vec2(p) + 0.5) / vec2(uRect.zw) * 2.0 - 1.0;
     vec3 v = uOrtho ? vec3(0.0, 0.0, 1.0) : normalize(vec3(-a / uProjScale, 1.0)), v0 = uOrtho ? v : normalize(vec3(-b / uProjScale, 1.0)); // the mesh shader's viewRay
-    fragColor = vec4(reshaded(c.rgb, p, normalize(uToView * first), v0, normalize(uToView * n), v), 1.0);
+    if (covered) fragColor = vec4(pow(shaded(colour, rough, metal, curvature, normalize(uToView * n), v), vec3(1.0 / 2.2)), 1.0);
+    else fragColor = vec4(reshaded(c.rgb, p, normalize(uToView * first), v0, normalize(uToView * n), v), 1.0);
 }
 )";
 
@@ -544,6 +567,11 @@ bool PictureSurface::draw(GLuint target, const Look& look, bool unlit) {
     gl::Uniform1i(at("uPixelColour"), look.pixelColour ? 1 : 0);
     gl::Uniform1i(at("uPixelSurface"), look.pixelSurface ? 1 : 0);
     setPictureShade(draw_, look.material, {4, 8, 9});
+    gl::Uniform1i(at("uOthers"), held_.behindDepth && held_.facts ? 1 : 0);
+    gl::Uniform1i(at("uBehind"), 10);
+    gl::Uniform1i(at("uBehindDepth"), 11);
+    bindTexture(10, held_.behind);
+    bindTexture(11, held_.behindDepth);
     gl::Uniform1i(at("uBegan"), 5);
     gl::Uniform1i(at("uShown"), shown_);
     gl::Uniform1f(at("uStep"), step);

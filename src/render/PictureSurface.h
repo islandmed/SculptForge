@@ -24,6 +24,7 @@ public:
         glm::ivec4 rect{0};
         glm::mat4 view{1.0f}, proj{1.0f}; // from the mesh's own space
         GLuint facts = 0, tint = 0; // what each pixel is (the mesh shader's FACTS), or none: the normals from the depths then, nothing masked
+        GLuint behind = 0, behindDepth = 0; // the view without this surface, where other Parts are shown: it goes behind them where it is farther (with `facts`), or none
         bool weights = false;       // some of it is masked
     };
     struct Box { // pixels of the picture, y up
