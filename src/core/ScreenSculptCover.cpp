@@ -61,7 +61,7 @@ std::string CoveredShells::counts() const {
 
 void CoveredShells::layBegins() const {
     static_assert(sizeof(std::atomic<uint64_t>) == sizeof(uint64_t));
-    if (!ok_ || !pixelsWanted_ || store_) return;
+    if (!ok_ || !pixelsWanted_) return;
     // (calloc's pages: made as they are met)
     store_.reset(static_cast<std::atomic<uint64_t>*>(std::calloc(size_t(v_.width) * size_t(v_.height), sizeof(uint64_t))), std::free);
 }

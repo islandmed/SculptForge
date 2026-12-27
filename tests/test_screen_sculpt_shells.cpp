@@ -462,3 +462,30 @@ TEST(screen_sculpt_covered_one_ray_a_pixel_answers_as_one_a_point) {
         CHECK(differ == 0);
     }
 }
+
+// A second lay on the same object, the mesh moved between: nothing a pixel's ray met before may answer.
+TEST(screen_sculpt_covered_one_ray_a_pixel_forgets_the_lay_before) {
+    size_t skin = 0;
+    Mesh mesh = strapOverBall(skin);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 4.2f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    v.proj = glm::perspective(0.55f, 1.0f, 0.1f, 10.0f);
+    v.width = v.height = kSize;
+    BVH tree;
+    tree.build(mesh);
+    const std::shared_ptr<const Shells> shell = shellsIn(mesh);
+    const auto depth = std::make_shared<const std::vector<float>>(depthOf(mesh, v));
+    const float brush = brushInMesh(v, *depth, 0.5f * kSize, 0.5f * kSize, 60.0f);
+    const CoveredShells kept(mesh, tree, v, nullptr, shell, brush);
+    kept.layBegins();
+    for (uint32_t i = 0; i < mesh.positions.size(); ++i) kept(i);
+    for (uint32_t i = 0; i < mesh.positions.size(); ++i)
+        if (shell->id[i] != shell->id[0]) mesh.positions[i].x += 0.4f;
+    tree.build(mesh);
+    const CoveredShells each(mesh, tree, v, nullptr, shell, brush, false);
+    kept.layBegins();
+    size_t differ = 0;
+    for (uint32_t i = 0; i < mesh.positions.size(); ++i) differ += each(i) != kept(i);
+    std::printf("  after the move: %zu answers differ\n", differ);
+    CHECK(differ == 0);
+}

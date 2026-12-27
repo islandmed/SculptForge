@@ -496,6 +496,8 @@ void App::screenFirstLay(PictureStroke& p) {
         if (did != PicturePoints::Did::Nothing) SDL_Log("picture stroke: number %d %s the points for the next ones in %.1f ms", p.pic.strokesOn(), did == PicturePoints::Did::Took ? "takes" : "moves", msSince(t1));
     }
     pictureScratch_.weights = {};
+    // The lay asks an object of its own (done again, it has one): what it keeps a pixel is this mesh's, and p.covered is the next stroke's and the pen's too.
+    if (covered && !redone) covered = std::make_shared<const CoveredShells>(*covered, covered->depth());
     if (covered) {
         const Uint64 asked = SDL_GetTicksNS();
         pictureWeights_.begin(doc_.mesh);

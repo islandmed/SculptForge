@@ -35,8 +35,10 @@ public:
     // The same test on the mesh as it has become, with `depth` null: no picture to ask first, every facing point casts its ray.
     CoveredShells(const CoveredShells& of, std::shared_ptr<const std::vector<float>> depth);
     bool operator()(uint32_t point) const;
-    // From here on the pixels' rays answer where they can. Once, before the lay's asking begins; no point may be being asked meanwhile.
+    // From here on the pixels' rays answer where they can, none of them kept from before: what a pixel's ray met is only good until the mesh moves. Before a lay's
+    // asking, on an object that lay alone asks: never one a press or the next stroke shares.
     void layBegins() const;
+    const std::shared_ptr<const std::vector<float>>& depth() const { return depth_; }
     std::string counts() const; // shells, and of the points asked so far: facing away, not behind the picture, own rays cast, covered; pixels asked
 
 private:
