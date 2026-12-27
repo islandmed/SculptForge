@@ -258,7 +258,7 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
         if (done) {
             if (barButton("##phone2027.done", tr("Done"), ImVec2(brushW, rowH), true, s) && drawTool->run) drawTool->run();
         } else if (barButton("Brush##bar2027.brush", "", ImVec2(brushW, rowH), p27_.barTray == 1, s))
-            p27_.barTray = p27_.barTray == 1 ? 0 : 1;
+            phone2027() ? void(p27_.barPhoneTools = true) : void(p27_.barTray = p27_.barTray == 1 ? 0 : 1);
         if (!done) {
             const float th = rowH - 8.0f * s;
             if (ImTextureID tex = brushThumbnail(int(brush_)))
@@ -283,7 +283,8 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
         std::snprintf(word, sizeof word, "%s 100", tr(heldIntensityName().c_str()));
         p27_.barShortStrength = ImGui::CalcTextSize(word).x > slider - 8.0f * s;
         ImGui::SetNextItemWidth(slider);
-        drawSizeSlider("##bar2027.size", "Bar", "Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10 percent. Drag, or Ctrl+click to type.", false);
+        if (phone2027()) drawPhoneValue("##bar2027.size", slider, rowH, true);
+        else drawSizeSlider("##bar2027.size", "Bar", "Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10 percent. Drag, or Ctrl+click to type.", false);
         // Under a finger the slider hides its own number: while it drags, the value stands above it.
         auto bubble = [&](float left, const std::string& text) {
             ++p27_.barBubbles;
@@ -304,7 +305,8 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
         x += slider + gap;
         ImGui::SetCursorScreenPos(ImVec2(x, y));
         ImGui::SetNextItemWidth(slider);
-        drawZIntensitySlider("##bar2027.strength");
+        if (phone2027()) drawPhoneValue("##bar2027.strength", slider, rowH, false);
+        else drawZIntensitySlider("##bar2027.strength");
         p27_.barShortSize = p27_.barShortStrength = false;
         if (touchLayout() && ImGui::IsItemActive()) {
             char value[96];

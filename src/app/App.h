@@ -2994,12 +2994,18 @@ private:
     float fingerScale(); // uiScale_, never under its value at 100 %: a phone's rows stay a finger tall
     std::vector<std::string> phoneSearchStart();
     void setPhoneSymmetry(bool on);
+    bool phoneSymmetryOn() const;
+    void drawPhoneValue(const char* id, float width, float height, bool size); // Size / Intensity on a phone's bar
+    float phoneValueStart_ = 0.0f;
     bool phoneSubList_ = false; // a sub-list (combo, sub-menu) covers the sheet's page
     bool phonePointerAway_ = false; // a page changed: the pointer leaves the screen once the finger is up
     float drawPhoneRow(const char* key, const char* icon, const char* title, const char* line, float width);
     std::vector<std::string> phoneMenuPages_;        // the sheet's pages, first to showing; empty: closed
     std::string phoneMenuShown_;
     bool phoneMenuAsk_ = false;
+    int phoneStripPress_ = 0; // 1 File, 2 Save: pressed while the sheet was open
+    int phoneSheetFrame_ = -10; // the last frame the sheet was drawn
+    bool stripTap(int button, const struct ImRect& at, float s);
     int phoneMenuLevel_ = 0;                         // the sheet's place among the open pop-ups
     int phoneSymmetry_ = 0;                          // the axes the Symmetry row switched off
     bool phone2027() const;                         // the preview on a phone (Ui2027Phone.cpp): no shelves, the pill, two sheets
@@ -3049,6 +3055,7 @@ private:
         int barTray = 0;          // the bar's open tray: 0 none, 1 Brush, 2 More
         bool barKeepOpen = false; // "Keep open": a stroke or a tap outside leaves it
         bool barPhoneMore = false; // a phone: the bar's More asks for the phone's More sheet
+        bool barPhoneTools = false; // ... and its brush button for the Tools sheet
         float barTrayH = 0.0f;    // the tray's height as last drawn (it stands on the bar)
         int barTrayShown = 0, barTrayFrames = 0; // the tray (and its height) last asked for, and the frames asked for it to settle
         int barTrayAsked = 0;                    // ... in all (tests: a tray left open stops asking)

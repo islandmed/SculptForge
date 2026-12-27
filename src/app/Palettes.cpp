@@ -1504,8 +1504,10 @@ void App::drawPalette_Tool() {
                          "Units; STL exports write it in millimetres.",
                          "Tool");
         }
-        actionRow(*this, {"file.open", "file.save", "file.import", "file.export"});
-        drawExportFormats();
+        if (phoneMenuPages_.empty()) { // (in the phone's sheet File and Save are at the top: here they read as if for the Part)
+            actionRow(*this, {"file.open", "file.save", "file.import", "file.export"});
+            drawExportFormats();
+        }
         ImGui::Dummy(ImVec2(0, 2.0f * s));
     }
     // By what you do (fix/ip-palettes): make the Parts, shape them (levels, remesh, reshape, cut, layers), mask and

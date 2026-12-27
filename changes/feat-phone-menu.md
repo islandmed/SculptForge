@@ -6,6 +6,7 @@ changed: Phones (2027 layout): the top bar is now File, the project's name and s
   button that opens a full-height sheet; Android's Back goes up one level in it. Settings rows show what they are set to,
   lists open as pages instead of pop-up boxes, and Search has tall rows and a Close button.
 testers:
+  - Phone: Symmetry on the right-hand column; drag Size and Intensity on the bar; tap each for the big slider; the brush button opens all brushes.
   - Android or iPhone, 2027 layout: Menu, open each row and go back with "< Menu", the Back gesture and "Back to sculpting"; a
     swipe that starts on a row opens nothing.
   - Same: paint a stroke; the top says "Not saved yet"; tap Save; it says "Saved".

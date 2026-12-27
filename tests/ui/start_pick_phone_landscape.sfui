@@ -29,7 +29,7 @@ expect_value start_bar == 0            # (the card was the one question: nothing
 expect_value p27_clear_why == 0
 # Undo and Tools are there while the notes are up (the pill is back once they are closed).
 expect "Undo##edit.undo"
-expect "##phone2027.tools_btn"
+expect "Brush##bar2027.brush"              # (the brush button is the door to Tools)
 shot 02_picked_2027
 restart
 wait 0.6

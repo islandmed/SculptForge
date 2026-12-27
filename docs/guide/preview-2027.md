@@ -66,9 +66,9 @@ The tool row and the view buttons sit at the top of the right panel; close the p
 On a phone (a touch screen whose short side is under 520 points), upright or sideways, the model comes first: there are no shelves, rails or edge lines.
 
 - Along the top: **File**, the project's name with **Saved** or **Not saved yet**, and **Save**.
-- The **bar** is along the bottom: tap **Brush** for the brushes, **Menu** for everything else.
-- **Tools**, above the bar, opens a sheet with the brush families, **Mask**, the brushes of the family and the **Library**.
-- **Undo**, **Redo**, **Frame** and **View** sit above the bar on the other side. **View** has **Move / Zoom / Rotate** for a pen, and the view switches.
+- The **bar** is along the bottom: the brush button opens **Tools**, **Menu** everything else. Drag **Size** or **Intensity** sideways to change it from where it is; tap one for a big slider with **-** and **+**.
+- **Tools** has the brush families, **Mask**, the brushes of the family and the **Library**.
+- **Undo**, **Redo**, **Symmetry**, **Frame** and **View** sit above the bar on the other side. **View** has **Move / Zoom / Rotate** for a pen, and the view switches.
 - **File** opens a sheet like the Menu's: **Open**, **New**, **Recent**, **Save As**, **Export**, **Import** and **More**. Autosave is in **Menu > Settings > Saving**.
 - **Menu** fills the screen with: **Symmetry**, **Parts and mesh**, **Brush and tools**, **Stroke**, **Alpha**, **Draw & Tablet**, **Paint**, **View**, **Material and light**, **Settings**, **Help** and **More**. **Search** finds anything by name.
 - **Brush and tools** has Move, Scale, Rotate, material, all symmetry axes, **Dynamic**, the **Tool** panel, **History** and **Back to my layout**. **More** holds **Workspaces** and the rest of the menus.

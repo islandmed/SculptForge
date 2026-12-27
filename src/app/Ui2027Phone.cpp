@@ -108,13 +108,13 @@ void App::drawPhone2027(const CanvasRect& canvas) {
     // share its line with the Tools pill takes Tools in as its first button.
     float cellW = 52.0f * s;
     const bool axisHere = axis.w > 0.0f && (axis.x + axis.w * 0.5f > canvas.x + canvas.w * 0.5f) != mirrored;
-    const float columnH = 4.0f * cellH + 3.0f * cg + 2.0f * cg;
+    const float columnH = 5.0f * cellH + 4.0f * cg + 2.0f * cg;
     const float ceiling = std::max({canvas.y + 56.0f * s, axisHere ? axis.y + axis.h + gap : 0.0f, mirrored ? 0.0f : back.y + back.h + gap});
     const bool brief = canvas.h < 600.0f * s; // a short view: Undo, Redo, Frame and View share the thumb row with Tools
     const bool column = showPill && !brief && pill.y - gap - columnH >= ceiling;
-    const bool thumbRow = !showPill || brief || (!column && pill.w < toolsW + gap + 4.0f * cellW + 5.0f * cg);
+    const bool thumbRow = !showPill || brief || (!column && pill.w < 5.0f * cellW + 6.0f * cg);
     const bool square = showPill && !column && !thumbRow && canvas.w > canvas.h && pill.y - gap - (2.0f * cellH + 3.0f * cg) >= canvas.y + 40.0f * s;
-    const int rowCells = 5;
+    const int rowCells = showPill ? 5 : 6; // (Undo, Redo, Symmetry, Frame, View, and Tools when the bar is away)
     CanvasRect rail{};
     if (thumbRow) {
         const float y = showPill ? pill.y - gap - thumbH : bottom - thumbH;
@@ -131,7 +131,7 @@ void App::drawPhone2027(const CanvasRect& canvas) {
         const float w = float(rowCells) * cellW + float(rowCells + 1) * cg;
         if (cellW >= 36.0f * s && y >= canvas.y) rail = {mirrored ? lo : hi - w, y, w, thumbH};
     } else {
-        const float w = column ? cellW + 2.0f * cg : square ? 2.0f * cellW + 3.0f * cg : 4.0f * cellW + 5.0f * cg;
+        const float w = column ? cellW + 2.0f * cg : square ? 3.0f * cellW + 4.0f * cg : 5.0f * cellW + 6.0f * cg;
         const float h = column ? columnH : square ? 2.0f * cellH + 3.0f * cg : thumbH;
         rail = {mirrored ? pill.x : pill.x + pill.w - w, pill.y - gap - h, w, h};
     }
@@ -147,10 +147,12 @@ void App::drawPhone2027(const CanvasRect& canvas) {
         drawBar2027({left, canvas.y, right - left, bottom + 12.0f * s - canvas.y}, dockOut);
         openMore = p27_.barPhoneMore;
         p27_.barPhoneMore = false;
+        openTools = p27_.barPhoneTools;
+        p27_.barPhoneTools = false;
     }
     // ---- Tools, on the thumb's side -----------------------------------------------------------------------------------------
-    if (!thumbRow) tools = {mirrored ? pill.x + pill.w - toolsW : pill.x, pill.y - gap - rowH, toolsW, rowH};
-    if (!thumbRow) {
+    if (!thumbRow && !showPill) tools = {mirrored ? pill.x + pill.w - toolsW : pill.x, pill.y - gap - rowH, toolsW, rowH};
+    if (!thumbRow && !showPill) { // (with the bar up its brush button opens Tools: no second door)
         ImGui::SetNextWindowPos(ImVec2(tools.x, tools.y));
         ImGui::SetNextWindowSize(ImVec2(tools.w, tools.h));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
@@ -176,31 +178,43 @@ void App::drawPhone2027(const CanvasRect& canvas) {
             ImDrawList* dl = ImGui::GetWindowDrawList();
             ui2027::glass(dl, ImVec2(rail.x, rail.y), ImVec2(rail.x + rail.w, rail.y + rail.h), 12.0f * s, s, uiPrefs_.preview2027Solid, uiPrefs_.preview2027Light, glassBlurTexture());
             const ImVec2 cell(cellW, cellH);
-            auto tile = [&](const char* id, const char* icon, const char* label) {
+            auto tile = [&](const char* id, const char* icon, const char* label, bool on = false) {
                 ImGui::InvisibleButton(id, cell);
                 const bool hv = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
                 const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
                 dl->AddRectFilled(a, b, theme::u32(act ? theme::buttonPressed : hv ? theme::buttonHover : theme::button), 6.0f * s);
+                if (on) dl->AddRectFilled(a, b, theme::u32(theme::accent, 0.3f), 6.0f * s), dl->AddRect(a, b, theme::u32(theme::accent), 6.0f * s, 0, 1.5f * s);
                 ImFont* small = fontSmall_ ? fontSmall_ : ImGui::GetFont();
                 ImFont* icons = fontIcons_ ? fontIcons_ : ImGui::GetFont();
                 const ImVec2 is = icons->CalcTextSizeA(icons->FontSize, FLT_MAX, 0.0f, icon);
-                const ImVec2 ts = small->CalcTextSizeA(small->FontSize, FLT_MAX, 0.0f, label);
+                const float full = small->CalcTextSizeA(small->FontSize, FLT_MAX, 0.0f, label).x;
+                const float px = small->FontSize * std::min(1.0f, (cell.x - 2.0f * s) / std::max(full, 1.0f)); // ("Symmetrie": whole)
+                const ImVec2 ts = small->CalcTextSizeA(px, FLT_MAX, 0.0f, label);
                 dl->AddText(icons, icons->FontSize, ImVec2((a.x + b.x - is.x) * 0.5f, a.y + 8.0f * s), theme::u32(theme::text), icon);
-                dl->AddText(small, small->FontSize, ImVec2((a.x + b.x - ts.x) * 0.5f, b.y - small->FontSize - 5.0f * s), theme::u32(theme::text), label);
+                dl->AddText(small, px, ImVec2((a.x + b.x - ts.x) * 0.5f, b.y - px - 5.0f * s), theme::u32(theme::text), label);
+                ImGui::LogText("%s", label);
                 return ImGui::IsItemDeactivated() && hv;
             };
-            if (thumbRow) {
+            if (thumbRow && !showPill) {
                 const ImVec2 at = ImGui::GetCursorScreenPos();
                 tools = {at.x, at.y, cell.x, cell.y};
                 if (tile("##phone2027.tools_btn", ICON_LC_BRUSH, tr("Tools"))) openTools = true;
                 ImGui::SameLine();
             }
             int cellAt = 0;
-            for (const char* id : {"edit.undo", "edit.redo", "view.frame"}) {
-                ui::ActionButton(*this, id, cell, ui::Look::Tile);
-                if (!column && !(square && cellAt == 1)) ImGui::SameLine(); // (the square: two and two)
+            const auto next = [&] {
+                if (!column && !(square && cellAt == 2)) ImGui::SameLine(); // (the square: three and two)
                 ++cellAt;
+            };
+            for (const char* id : {"edit.undo", "edit.redo"}) {
+                ui::ActionButton(*this, id, cell, ui::Look::Tile);
+                next();
             }
+            const bool mirrorOn = phoneSymmetryOn();
+            if (tile("##phone2027.symmetry", ICON_LC_FLIP_HORIZONTAL, tr("Symmetry"), mirrorOn)) setPhoneSymmetry(!mirrorOn);
+            next();
+            ui::ActionButton(*this, "view.frame", cell, ui::Look::Tile);
+            next();
             if (tile("##phone2027.view_btn", ICON_LC_EYE, tr("View"))) openView = true;
         }
         ImGui::End();

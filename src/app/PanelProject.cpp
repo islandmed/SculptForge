@@ -1366,7 +1366,8 @@ void App::drawSaveNameSheet() {
     ImGui::SetNextWindowPos(ImVec2(safe.x + (safe.w - w) * 0.5f, std::max(safe.y, shell_.title.y + shell_.title.h) + 12.0f * s));
     ImGui::SetNextWindowSize(ImVec2(w, 0.0f));
     (void)vp;
-    if (!ImGui::BeginPopupModal(kId, nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize)) {
+    const ImGuiWindowFlags bare = phone2027() ? ImGuiWindowFlags_NoTitleBar : 0; // (a phone: its name in the sheet, no dark bar)
+    if (!ImGui::BeginPopupModal(kId, nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize | bare)) {
         if (!ImGui::IsPopupOpen(kId)) answerSaveNameSheet(false); // (closed some other way: as Cancel)
         return;
     }
@@ -1375,6 +1376,12 @@ void App::drawSaveNameSheet() {
         ~SheetScope() { Demo::popScope(); }
     } const scope;
     const float rowH = std::max(ImGui::GetFrameHeight(), ui::kTouchRowPitch * s * (ui::TouchLayout() ? 1.0f : 0.6f));
+    if (phone2027()) {
+        if (fontBold_) ImGui::PushFont(fontBold_);
+        ImGui::TextUnformatted(tr("Save As..."));
+        if (fontBold_) ImGui::PopFont();
+        ImGui::Spacing();
+    }
     ImGui::TextUnformatted(tr("Name"));
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
     const float paste = ui::PasteButtonWidth("Paste##savename.paste");
@@ -1382,11 +1389,11 @@ void App::drawSaveNameSheet() {
     if (phone2027()) // the name box: a finger tall
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, std::max(0.0f, (rowH - ImGui::GetFontSize()) * 0.5f)));
     const bool enter = ImGui::InputText("##savename.name", saveNameBuf_, sizeof saveNameBuf_, ImGuiInputTextFlags_EnterReturnsTrue);
-    if (phone2027()) ImGui::PopStyleVar();
     if (paste > 0.0f) {
         ImGui::SameLine();
         ui::PasteButton("Paste##savename.paste", saveNameBuf_, sizeof saveNameBuf_);
     }
+    if (phone2027()) ImGui::PopStyleVar(); // (Paste is as tall as the box)
     const std::string file = saveNameFile(saveNameBuf_, saveName_->extension);
     if (file != saveNameChecked_) { // (the folder is looked at once per name typed, not every frame)
         saveNameChecked_ = file;

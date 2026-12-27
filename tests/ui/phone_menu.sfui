@@ -259,3 +259,47 @@ wait 0.3
 touch_tap "##pm.look"
 wait 0.6
 shot 17_look
+
+# The rail has Symmetry; Size drags from where it is and a tap opens a big slider.
+android_back
+wait 0.4
+android_back
+wait 0.4
+android_back
+wait 0.4
+expect_value pm_depth == 0
+remember symmetry_x sym1
+touch_tap "##phone2027.symmetry"
+wait 0.4
+expect_value symmetry_x != $sym1
+touch_tap "##phone2027.symmetry"
+wait 0.4
+expect_value symmetry_x == $sym1
+remember draw_size r0
+touch_tap "##bar2027.size"
+wait 0.5
+expect_value draw_size == $r0
+shot 18_size_big
+touch_tap "+##phone.value.more"
+wait 0.4
+expect_value draw_size > $r0
+touch_tap "Done##phone.value.done"
+wait 0.4
+expect_value "item_h:##bar2027.size" >= 144
+touch_tap "Brush##bar2027.brush"
+wait 0.6
+shot 19_ball_tools
+android_back
+wait 0.4
+expect_not "##phone2027.tools_btn"
+
+# With the Menu open, File and Save act on the first tap.
+touch_tap "##phone2027.more_btn"
+wait 0.5
+touch_tap "##phone.file"
+wait 0.6
+expect_value pm_depth == 1
+expect "##pm.open"
+touch_tap "##phone.save"
+wait 0.6
+expect_value pm_depth == 0

@@ -179,6 +179,13 @@ bool App::phoneMenuUp() {
     return true;
 }
 
+// A tap on a strip button that began while the sheet was open: true as the finger lifts, if it stayed put and on the button.
+bool App::stripTap(int button, const ImRect& at, float s) {
+    const ImGuiIO& io = ImGui::GetIO();
+    if (ImGui::IsMouseClicked(0) && ImGui::GetFrameCount() - phoneSheetFrame_ <= 2 && at.Contains(io.MousePos)) phoneStripPress_ = button;
+    return phoneStripPress_ == button && ImGui::IsMouseReleased(0) && at.Contains(io.MousePos) && io.MouseDragMaxDistanceSqr[0] < 100.0f * s * s;
+}
+
 void App::drawPhoneStrip(const ShellGeometry& shell) {
     const float s = fingerScale(); // (Compact makes text smaller, never a row under a finger)
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -198,11 +205,19 @@ void App::drawPhoneStrip(const ShellGeometry& shell) {
         openPhoneMenu("file");
     barSpans_.push_back({left, left + fileW});
 
+    // With the sheet open the press on the strip only closes it, and the button under it never sees it: the tap is read here.
+    const ImGuiIO& io = ImGui::GetIO();
+    const bool fileTap = stripTap(1, ImRect(left, y, left + fileW, y + bh), s);
+    if (fileTap) openPhoneMenu("file");
+
     const bool dirty = unsaved();
     const float saveW = std::max(84.0f * s, labelledWidth(ICON_LC_SAVE, tr("Save"), bold, s));
     ImGui::SetCursorScreenPos(ImVec2(right - saveW, y));
+    const bool saveTap = stripTap(2, ImRect(right - saveW, y, right, y + bh), s);
+    if (!io.MouseDown[0]) phoneStripPress_ = 0;
     if (labelled("##phone.save", ICON_LC_SAVE, tr("Save"), ImVec2(saveW, bh), dirty ? theme::u32(theme::accent, 0.22f) : theme::u32(theme::button),
-                 theme::u32(theme::text), s, bold)) {
+                 theme::u32(theme::text), s, bold) ||
+        saveTap) {
         if (const Action* a = actions_.find("file.save"); a && a->run) {
             actions_.touch(a->id);
             a->run();
@@ -267,6 +282,7 @@ void App::drawPhoneMenu() {
     phoneMenuLevel_ = GImGui->BeginPopupStack.Size - 1;
     ImGuiWindow* sheet = ImGui::GetCurrentWindow();
     p27_.sheet = 4;
+    phoneSheetFrame_ = ImGui::GetFrameCount();
     p27_.sheetRect = {sheet->Pos.x, sheet->Pos.y, sheet->Size.x, sheet->Size.y};
     const std::string page = phoneMenuPages_.back();
     if (page != phoneMenuShown_) {
@@ -386,12 +402,17 @@ void App::drawPhoneMenu() {
             if (page == "help") ImGui::TextDisabled("%s", ("SculptForge " + appShownVersion().text()).c_str()); // (the strip has no version)
             const PaletteDef* def = findPalette(palette);
             if (def) {
-                const ui::TouchRows rows(ui::kTouchRowPitch * s);
+                // Parts and mesh is buttons and its own rows, all a finger tall already: no extra air between them. (A list that
+                // covers it still gets the finger's row pitch.)
+                const bool dense = page == "parts" && !phoneSubList_;
+                const ui::TouchRows rows(dense ? 0.0f : ui::kTouchRowPitch * s);
+                if (dense) ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f * s, 8.0f * s));
                 Demo::pushScope(def->name);
                 if (def->scope) Demo::pushScope(def->scope);
                 drawPaletteBody(palette);
                 if (def->scope) Demo::popScope();
                 Demo::popScope();
+                if (dense) ImGui::PopStyleVar();
             }
         }
         ImGui::PopItemWidth();
@@ -541,7 +562,7 @@ float App::drawPhoneRow(const char* key, const char* icon, const char* title, co
     if (line) dl->AddText(small, small->FontSize, ImVec2(a.x + iconW, ty + th), theme::u32(theme::textDim), line, nullptr, textW);
     if (toggle) {
         const float tw = 52.0f * s, tall = 30.0f * s;
-        const ImVec2 p(b.x - tw - 4.0f * s, std::floor((a.y + b.y - tall) * 0.5f));
+        const ImVec2 p(b.x - tw - 10.0f * s, std::floor((a.y + b.y - tall) * 0.5f));
         dl->AddRectFilled(p, ImVec2(p.x + tw, p.y + tall), theme::u32(on ? theme::accent : theme::frameHover), tall * 0.5f);
         dl->AddCircleFilled(ImVec2(p.x + (on ? tw - tall * 0.5f : tall * 0.5f), p.y + tall * 0.5f), tall * 0.5f - 3.0f * s, IM_COL32_WHITE);
     } else if (!rowAction(key)) { // (a row that acts at once has no arrow)
@@ -617,6 +638,92 @@ void App::setPhoneSymmetry(bool on) {
             x->run();
         }
     }
+}
+
+bool App::phoneSymmetryOn() const {
+    for (const char* id : kSymmetryActions)
+        if (const Action* x = actions_.find(id); x && x->checked && x->checked()) return true;
+    return false;
+}
+
+// Size or Intensity on the bar: a sideways drag moves from the value there is (it never jumps), a tap opens a big slider with - and +.
+void App::drawPhoneValue(const char* id, float width, float height, bool size) {
+    const float s = fingerScale();
+    float& value = size ? radiusPx_ : heldIntensity();
+    const std::string name = size ? std::string() : std::string(tr(heldIntensityName().c_str()));
+    const auto words = [&] {
+        if (size) { // (drawSizeLabel is a slider's format: the number goes in here)
+            char px[96];
+            std::snprintf(px, sizeof px, drawSizeLabel(false).c_str(), double(radiusPx_));
+            return std::string(px);
+        }
+        char buf[96];
+        std::snprintf(buf, sizeof buf, "%s %.0f", name.c_str(), double(value * 100.0f));
+        return std::string(buf);
+    };
+    const auto ring = [&] { // where the new size shows: the middle of the view
+        const CanvasRect c = canvasRect();
+        sizeSliderRingAt_ = ImVec2(c.x + c.w * 0.5f, c.y + c.h * 0.5f);
+        sizeSliderHeld_ = true;
+        sizeSliderRingUntil_ = ImGui::GetTime() + 0.5;
+    };
+    ImGui::InvisibleButton(id, ImVec2(width, height));
+    const ImGuiIO& io = ImGui::GetIO();
+    const float slop = 8.0f * s;
+    if (ImGui::IsItemActivated()) phoneValueStart_ = value;
+    if (ImGui::IsItemActive() && io.MouseDragMaxDistanceSqr[0] >= slop * slop) {
+        const float dx = io.MousePos.x - io.MouseClickedPos[0].x;
+        if (size) { // 100 dp doubles or halves it
+            value = std::clamp(phoneValueStart_ * std::pow(2.0f, dx / (100.0f * s)), float(kMinDrawSizePx), float(kMaxDrawSizePx));
+            ring();
+        } else // 220 dp is the whole range
+            value = std::clamp(phoneValueStart_ + dx / (220.0f * s), 0.01f, 1.0f);
+    }
+    const std::string popup = std::string(id) + ".big";
+    if (ImGui::IsItemDeactivated() && ImGui::IsItemHovered() && io.MouseDragMaxDistanceSqr[0] < slop * slop) ImGui::OpenPopup(popup.c_str());
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float part = size ? std::log(value / float(kMinDrawSizePx)) / std::log(float(kMaxDrawSizePx) / float(kMinDrawSizePx)) : value;
+    dl->AddRectFilled(a, b, theme::u32(theme::frame), 6.0f * s);
+    dl->AddRectFilled(a, ImVec2(a.x + width * std::clamp(part, 0.0f, 1.0f), b.y), theme::u32(theme::accent, 0.22f), 6.0f * s);
+    const std::string text = words();
+    const ImVec2 ts = ImGui::CalcTextSize(text.c_str());
+    const float px = ImGui::GetFontSize() * std::min(1.0f, (width - 6.0f * s) / std::max(ts.x, 1.0f));
+    dl->AddText(ImGui::GetFont(), px, ImVec2(std::floor((a.x + b.x - ts.x * px / ImGui::GetFontSize()) * 0.5f), std::floor((a.y + b.y - px) * 0.5f)),
+                theme::u32(theme::textBright), text.c_str());
+    ImGui::LogText("%s", text.c_str());
+
+    const float w = std::min(io.DisplaySize.x - 16.0f * s, 480.0f * s);
+    ImGui::SetNextWindowPos(ImVec2((io.DisplaySize.x - w) * 0.5f, a.y - 14.0f * s), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+    ImGui::SetNextWindowSize(ImVec2(w, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f * s, 12.0f * s));
+    if (ImGui::BeginPopup(popup.c_str(), ImGuiWindowFlags_NoMove)) {
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f * s, 8.0f * s));
+        ImGui::TextUnformatted(words().c_str());
+        const ImVec2 step(56.0f * s, 56.0f * s);
+        if (ImGui::Button("-##phone.value.less", step)) {
+            value = size ? std::max(value / 1.1f, float(kMinDrawSizePx)) : std::max(value - 0.05f, 0.01f);
+            if (size) ring();
+        }
+        ImGui::SameLine();
+        float shown = size ? value : value * 100.0f;
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, std::max(0.0f, (step.y - ImGui::GetFontSize()) * 0.5f)));
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - step.x - ImGui::GetStyle().ItemSpacing.x);
+        if (ImGui::SliderFloat("##phone.value.slider", &shown, size ? float(kMinDrawSizePx) : 1.0f, size ? float(kMaxDrawSizePx) : 100.0f, "%.0f",
+                               (size ? ImGuiSliderFlags_Logarithmic : 0) | ImGuiSliderFlags_AlwaysClamp))
+            value = size ? shown : shown / 100.0f;
+        if (size && ImGui::IsItemActive()) ring();
+        ImGui::PopStyleVar();
+        ImGui::SameLine();
+        if (ImGui::Button("+##phone.value.more", step)) {
+            value = size ? std::min(value * 1.1f, float(kMaxDrawSizePx)) : std::min(value + 0.05f, 1.0f);
+            if (size) ring();
+        }
+        if (ImGui::Button((std::string(tr("Done")) + "##phone.value.done").c_str(), ImVec2(-FLT_MIN, 48.0f * s))) ImGui::CloseCurrentPopup();
+        ImGui::PopStyleVar();
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar();
 }
 
 float App::fingerScale() { return std::max(uiScale_, uiScale_ * 100.0f / float(std::max(1, menuSizePct()))); }
