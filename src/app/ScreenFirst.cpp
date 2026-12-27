@@ -341,6 +341,10 @@ void App::screenFirstCheck(const ScreenSculpt::View& v) {
 
 // The model as the frames show it, beside the view: 0 while it is changing.
 uint64_t App::screenFirstShown() const {
+    if (!pictureStrokes_.empty()) { // (the solver thread has the mesh till the last of them is laid: whoever asks then has to do without)
+        SDL_Log("picture stroke: WRONG: the mesh was asked for a picture taken at rest while strokes are being laid");
+        return 0;
+    }
     if (doc_.mesh.dirty() || doc_.mesh.changeStamp == 0) return 0;
     uint64_t h = screenFirstScene();
     const auto add = [&](uint64_t v) { h = (h ^ v) * 1099511628211ull; };

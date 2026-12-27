@@ -125,6 +125,7 @@ def turned(name, strokes, still, parts=False):
     open(script, "w").write("\n".join(lines) + "\n")
     log, out = play(name, script[:-5], SF_PICTURE_LAY_DELAY_MS="3000", **({} if still else {"SF_STILL_FRAMES": "40"}))  # (the press surely among them)
     want(name, log, "the turned view's drawing with", 1)
+    want(name, log, "WRONG: the mesh was asked", 0)  # (the laying is held back: the solver thread has it)
     want(name, log, "the next one, on the turned drawing", 1)
     want(name, log, "number 1 on its picture, done again on the mesh", 1)
     want(name, log, "press: waits for", 0 if still else 1)
