@@ -24,9 +24,10 @@ name: T0
 # is the run summary and the artifact t0-result, so a red T0 emails nobody.
 # On main (every push) it only builds, and saves the compiler cache ccache-t0-linux.<commit> every T0 starts from. A t0/release/**
 # run (a release batch's T0, repeated all day) also saves ccache-t0rel-linux.<commit> when its build missed > 10% (caches are per
-# branch: a t0/ ref reads its own and main's, so the next T0 of that ref starts from its own, then main's).
+# branch: a t0/ ref reads its own and main's, so the next T0 of that ref starts from its own, then main's). The joint engine head's
+# ref, t0/feat/engine-one, saves the same way (12-27: main's cache gives it 46 % hits).
 # Locked down (tools/release/check_workflows.py): pushes to main and t0/** (not t0/full/**) only, contents: read, no secrets, pinned
-# actions, no shell tracing; caches are saved from main and t0/release/** only, other t0/ runs only restore them.
+# actions, no shell tracing; caches are saved from main, t0/release/** and t0/feat/engine-one only, other t0/ runs only restore them.
 
 on:
   push:
@@ -122,8 +123,8 @@ jobs:
           overwrite: true # a rerun replaces the first attempt's: by name a download could get that one
           path: t0-result
           retention-days: 7
-      - name: Compiler cache (save; a t0/release/** run that missed > 10%)
-        if: ${{ !cancelled() && startsWith(github.ref, 'refs/heads/t0/release/') && steps.plan.outputs.ccache_save == 'true' }}
+      - name: Compiler cache (save; a t0/release/** or engine head run that missed > 10%)
+        if: ${{ !cancelled() && (startsWith(github.ref, 'refs/heads/t0/release/') || github.ref == 'refs/heads/t0/feat/engine-one') && steps.plan.outputs.ccache_save == 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
