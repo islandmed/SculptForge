@@ -104,8 +104,21 @@ TEST(flatten_carved_and_scrubbed_long_leaves_flat_ground_flat) {
     for (const float degrees : {17.0f, 31.0f}) staysFlat(BrushType::Flatten, true, 1e-4f, degrees, 0.5f);
 }
 
-TEST(flatten_carve_beside_trim_scrubbed_long_leaves_flat_ground_flat) {
-    for (const bool invert : {false, true}) staysFlat(BrushType::Trim, invert, 1e-4f, 0.0f, 0.5f);
+// Trim goes on down under a long scrub, but not by growing hairs: its plane stands .01 r (at Intensity 50) under the surface by design, so each
+// pass cuts that much deeper, on perfectly flat ground as on ground with noise. The dead zone is not for it.
+TEST(flatten_carve_beside_trim_cuts_by_its_own_plane_not_by_hairs) {
+    for (const bool invert : {false, true}) {
+        float deep[2] = {0.0f, 0.0f};
+        for (int k = 0; k < 2; ++k) {
+            const Mesh start = ground(k ? 1e-4f : 0.0f, 0.0f);
+            Mesh m = start;
+            scrub(m, BrushType::Trim, invert, 0.5f, 600, glm::vec3(0.0f), makePlane(1, 2.0f).normals[0], [](int) {});
+            deep[k] = farthest(m, start) / kRadius;
+        }
+        std::printf("  Trim%s I 50, 600 dabs: farthest %.4f r on exactly flat ground, %.4f r with noise\n", invert ? " carved" : "", double(deep[0]), double(deep[1]));
+        CHECK(deep[0] > 0.5f);
+        CHECK(std::abs(deep[1] - deep[0]) < 0.25f * deep[0]);
+    }
 }
 
 // The dead zone is a hair: nothing within .002 r of the plane, all of the height from .006 r, a ramp between (no ring), its slope what the normals take.
