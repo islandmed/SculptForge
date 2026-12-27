@@ -4646,6 +4646,20 @@ bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int&
     return pictureHeld_ = true;
 }
 
+void Renderer::addPictureDabs(const ScreenSculpt::News& news) {
+    std::vector<std::array<glm::vec4, 5>> dabs(news.dabs.size()), showing(news.showing.size());
+    for (size_t i = 0; i < dabs.size(); ++i)
+        if (!ScreenSculpt::packed(news.dabs[i], dabs[i])) return; // (a formula of its own: the app doesn't bring those here)
+    for (size_t i = 0; i < showing.size(); ++i)
+        if (!ScreenSculpt::packed(news.showing[i], showing[i])) return;
+    PictureSurface::News n;
+    n.dabs = dabs, n.showing = showing, n.twice = news.twice, n.aside = news.aside;
+    n.copy = news.copy.m, n.copyBy = news.copy.pivot + news.copy.offset - news.copy.m * news.copy.pivot;
+    const auto box = [](const ScreenSculpt::Rect& r) { return PictureSurface::Box{r.x0, r.y0, r.x1, r.y1}; };
+    for (int k = 0; k < 2; ++k) n.boxes[k] = box(news.points[k]), n.over[k] = box(news.over[k]);
+    picture_.surface().dabs(n);
+}
+
 int Renderer::drawView(const Camera& camera, int width, int height, const RenderSettings& settings, const Viewport& viewport,
                        int samples) {
     occlusionDrawn_ = false;

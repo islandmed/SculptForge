@@ -712,6 +712,7 @@ private:
     void screenFirstOnCard() { pictureOnMesh_.clear(); } // in the call that gives the card all of them
     std::shared_ptr<PictureStroke> pictureSpare_; // (its memory, for the next, once nobody else holds it)
     ScreenSculpt::Scratch pictureScratch_;
+    bool pictureByCard_ = false; // the picture that stands is moved by the card (Renderer::pictureByDabs)
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
     uint64_t pictureNumber_ = 0;
     void screenFirstWaiting();

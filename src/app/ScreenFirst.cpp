@@ -153,11 +153,15 @@ bool App::screenFirstReady(bool last) {
     if (fresh && renderer_.holdPicture(partCamera(), screenDepth_, v.width, v.height, v.view, v.proj)) {
         const double read = msSince(t0);
         if (picture_->pic.begin(v, screenDepth_)) {
+            // The card moves the picture by the dabs (SF_PICTURE_CARD=0: the processor, pixel by pixel, as before).
+            static const bool card = [] { const char* s = std::getenv("SF_PICTURE_CARD"); return !s || *s != '0'; }();
+            pictureByCard_ = card && renderer_.pictureByDabs();
+            if (pictureByCard_) picture_->pic.roam();
             screenFirstGround();
             screenFirst_ = ScreenFirst::Painting;
             screenFirstCamera_ = partCamera();
             if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 0);
-            SDL_Log("picture stroke: %d x %d picture read in %.1f ms, ready in %.1f ms", v.width, v.height, read, msSince(t0));
+            SDL_Log("picture stroke: %d x %d picture read in %.1f ms, ready in %.1f ms, moved by the %s", v.width, v.height, read, msSince(t0), pictureByCard_ ? "card" : "processor");
             return true;
         }
     }
@@ -224,6 +228,10 @@ void App::screenFirstShow() {
         camera_ = screenFirstCamera_;
         if (screenFirstRelease()) drag_ = Drag::None;
         camera_ = now;
+        return;
+    }
+    if (pictureByCard_) {
+        renderer_.addPictureDabs(picture_->pic.takeNews());
         return;
     }
     const ScreenSculpt::Rect r = picture_->pic.takeChanged();
@@ -474,6 +482,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     const Uint64 t0 = SDL_GetTicksNS();
     picture_ = newPictureStroke();
     picture_->pic.beginOn(last);
+    if (pictureByCard_) picture_->pic.roam(), renderer_.pictureNextStroke();
     screenFirst_ = ScreenFirst::Painting;
     drag_ = Drag::Stroke;
     const Uint64 lift = before.lift;

@@ -358,6 +358,8 @@ void main() {
 } // namespace
 
 void ScreenPicture::release() {
+    surface_.release();
+    byDabs_ = false;
     if (prog_) gl::DeleteProgram(prog_);
     if (vao_) gl::DeleteVertexArrays(1, &vao_);
     if (fbo_) gl::DeleteFramebuffers(1, &fbo_);
@@ -414,6 +416,7 @@ bool ScreenPicture::hold(GLuint drawFbo, GLuint resolveFbo, int width, int heigh
         }
         w_ = width, h_ = height;
     }
+    byDabs_ = false;
     // Nothing has moved yet.
     std::vector<float> zero(size_t(rect.z) * size_t(rect.w), 0.0f);
     if (!moved_ || rect_.z != rect.z || rect_.w != rect.w) texture(moved_, GLint(kR32F), rect.z, rect.w, kRed, GL_FLOAT);
@@ -434,6 +437,12 @@ bool ScreenPicture::hold(GLuint drawFbo, GLuint resolveFbo, int width, int heigh
     gl::ReadPixels(rect.x, rect.y, rect.z, rect.w, kDepthComponent, GL_FLOAT, depth.data());
     gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
     return gl::GetError() == GL_NO_ERROR;
+}
+
+bool ScreenPicture::byDabs(const glm::mat4& view, const glm::mat4& proj) {
+    PictureSurface::Held h;
+    h.color = color_, h.depth = depth_, h.width = w_, h.height = h_, h.rect = rect_, h.view = view, h.proj = proj;
+    return byDabs_ = fbo_ && surface_.begin(h);
 }
 
 void ScreenPicture::setMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho) {
@@ -476,6 +485,7 @@ bool ScreenPicture::draw(GLuint target, const glm::mat4& proj, GLuint litsphere,
     gl::BindFramebuffer(GL_READ_FRAMEBUFFER, fbo_);
     gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, target);
     gl::BlitFramebuffer(0, 0, w_, h_, 0, 0, w_, h_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    if (byDabs_) return surface_.draw(target, litsphere, lightRot);
     if (painted_.x >= painted_.z) return true;
     gl::BindFramebuffer(GL_FRAMEBUFFER, target);
     gl::Viewport(0, 0, w_, h_);

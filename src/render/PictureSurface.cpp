@@ -1,0 +1,533 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "render/PictureSurface.h"
+
+#include "render/DabShader.h"
+
+#include <glm/gtc/type_ptr.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <utility>
+
+namespace sf {
+
+namespace {
+
+constexpr int kMostDabs = 16; // a pass
+
+const char* kFullVS = R"(#version 330 core
+void main() {
+    vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+)";
+
+// The held picture's points: shared by the start and the drawing.
+const char* kPointSH = R"(
+uniform sampler2D uDepth;
+uniform mat4 uBack;  // from the picture's clip space to the mesh's
+uniform ivec4 uRect; // the picture within the target
+float depthAt(ivec2 p) { return texelFetch(uDepth, uRect.xy + clamp(p, ivec2(0), uRect.zw - 1), 0).r; }
+vec3 pointAt(ivec2 p) {
+    p = clamp(p, ivec2(0), uRect.zw - 1);
+    vec4 q = uBack * vec4((vec2(p) + 0.5) / vec2(uRect.zw) * 2.0 - 1.0, depthAt(p) * 2.0 - 1.0, 1.0);
+    return q.xyz / q.w;
+}
+)";
+
+const char* kNormalSH = R"(
+uniform mat4 uSee;     // the mesh to the picture's clip space
+uniform vec3 uEye;     // in the mesh's space: where the eye is, or (flat view) the way to it
+uniform bool uOrtho;
+uniform float uPixel;  // a pixel's width there: at distance 1, or (flat view) anywhere
+// The surface's normal at a pixel, from the depths over baselines of 1 to 3, each pair left out across a jump in depth.
+vec3 normalAt(ivec2 p) {
+    vec3 P = pointAt(p), to = uOrtho ? uEye : normalize(uEye - P), sum = vec3(0.0);
+    float jump = uPixel * (uOrtho ? 1.0 : distance(uEye, P)) * 10.0;
+    for (int k = 1; k <= 3; ++k) {
+        vec3 l = pointAt(p - ivec2(k, 0)), r = pointAt(p + ivec2(k, 0)), d = pointAt(p - ivec2(0, k)), u = pointAt(p + ivec2(0, k));
+        float most = jump * float(k);
+        if (abs(dot(l - P, to)) > most) l = P;
+        if (abs(dot(r - P, to)) > most) r = P;
+        if (abs(dot(d - P, to)) > most) d = P;
+        if (abs(dot(u - P, to)) > most) u = P;
+        sum += cross(r - l, u - d);
+    }
+    float len = length(sum);
+    if (!(len > 0.0)) return to;
+    sum /= len;
+    return dot(sum, to) < 0.0 ? -sum : sum;
+}
+)";
+
+const char* kStartFS = R"(
+layout(location = 0) out vec4 oPlace;  // in the mesh's space; w: how much a dab moves it (0: nothing there)
+layout(location = 1) out vec4 oNormal;
+void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    if (depthAt(p) >= 1.0) {
+        oPlace = vec4(0.0);
+        oNormal = vec4(0.0);
+        return;
+    }
+    oPlace = vec4(pointAt(p), 1.0);
+    oNormal = vec4(normalAt(p), 0.0);
+}
+)";
+
+// One dab on a picture point: its own move, and with an image what the dab does where the point's image lies, turned back (SymCopy); both from where the
+// point lay before the dab. Needs kDabSH.
+const char* kTwiceSH = R"(
+uniform bool uTwice;
+uniform mat3 uCopy;
+uniform vec3 uCopyBy;
+bool dabTwice(inout vec3 at, inout vec3 t1, inout vec3 t2, vec3 from, vec3 f1, vec3 f2, vec4 a, vec4 b, vec4 c, vec4 d, vec4 e) {
+    vec3 there = uCopy * at + uCopyBy, i1 = uCopy * t1, i2 = uCopy * t2, there0 = there, i10 = i1, i20 = i2;
+    bool moved = dabMove(at, t1, t2, from, f1, f2, a, b, c, d, e);
+    if (uTwice && dabMove(there, i1, i2, uCopy * from + uCopyBy, uCopy * f1, uCopy * f2, a, b, c, d, e)) {
+        at += uCopy * (there - there0);
+        t1 += uCopy * (i1 - i10);
+        t2 += uCopy * (i2 - i20);
+        moved = true;
+    }
+    return moved;
+}
+void across(vec3 n, out vec3 t1, out vec3 t2) {
+    t1 = normalize(abs(n.x) < 0.9 ? cross(n, vec3(1.0, 0.0, 0.0)) : cross(n, vec3(0.0, 1.0, 0.0)));
+    t2 = cross(n, t1);
+}
+)";
+
+// A pixel's point and normal with the begun dab over them, which is never kept.
+const char* kShownSH = R"(
+uniform sampler2D uPlace, uNormal, uBegan;
+uniform bool uShows;
+uniform vec4 uShow[5];
+void shownAt(ivec2 p, out vec4 place, out vec3 n) {
+    place = texelFetch(uPlace, p, 0);
+    n = texelFetch(uNormal, p, 0).xyz;
+    if (!uShows || place.w <= 0.0) return;
+    vec3 at = place.xyz, t1, t2;
+    across(n, t1, t2);
+    if (!dabTwice(at, t1, t2, texelFetch(uBegan, p, 0).xyz, t1, t2, uShow[0], uShow[1], uShow[2], uShow[3], uShow[4])) return;
+    place.xyz = at;
+    vec3 now = cross(t1, t2);
+    float len = length(now);
+    if (len > 1e-10) n = now / len;
+}
+)";
+
+const char* kDabFS = R"(
+uniform sampler2D uPlace, uNormal, uBegan; // uBegan: the places as this stroke began
+uniform ivec2 uFrom; // the box's corner
+uniform int uCount;
+uniform vec4 uDabs[80]; // five a dab
+uniform ivec4 uSkip;    // x0, y0, x1, y1: the other box, which has had its turn
+layout(location = 0) out vec4 oPlace;
+layout(location = 1) out vec4 oNormal;
+void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy) + uFrom;
+    oPlace = texelFetch(uPlace, p, 0);
+    oNormal = texelFetch(uNormal, p, 0);
+    if (oPlace.w <= 0.0 || (all(greaterThanEqual(p, uSkip.xy)) && all(lessThan(p, uSkip.zw)))) return;
+    vec3 at = oPlace.xyz, t1, t2;
+    across(oNormal.xyz, t1, t2);
+    vec3 from = texelFetch(uBegan, p, 0).xyz, f1 = t1, f2 = t2; // (the directions as this frame began, not the stroke: only for Clay far below its plane)
+    bool moved = false;
+    for (int k = 0; k < uCount; ++k)
+        if (dabTwice(at, t1, t2, from, f1, f2, uDabs[5 * k], uDabs[5 * k + 1], uDabs[5 * k + 2], uDabs[5 * k + 3], uDabs[5 * k + 4])) moved = true;
+    if (!moved) return;
+    oPlace.xyz = at;
+    vec3 now = cross(t1, t2);
+    float len = length(now);
+    if (len > 1e-10) oNormal.xyz = now / len;
+}
+)";
+
+// Two triangles between four pixels' points, or (uPoints) each point alone, for one beside a step in depth.
+const char* kDrawVS = R"(
+uniform mat4 uSee;
+uniform vec3 uEye;
+uniform bool uOrtho, uPoints;
+uniform float uPixel;
+uniform ivec3 uCells; // the first cell, cells a row
+out vec2 vFrom;       // the pixel its point came from
+void main() {
+    int cell = uPoints ? gl_VertexID : gl_VertexID / 6, corner = uPoints ? 0 : gl_VertexID - cell * 6;
+    ivec2 at = uCells.xy + ivec2(cell % uCells.z, cell / uCells.z);
+    ivec2 p = at + (corner == 0 ? ivec2(0, 0) : corner == 1 || corner == 3 ? ivec2(1, 0) : corner == 2 || corner == 5 ? ivec2(0, 1) : ivec2(1, 1));
+    vFrom = vec2(p);
+    vec4 here;
+    vec3 n;
+    shownAt(p, here, n);
+    bool drawn = here.w > 0.0;
+    if (drawn && !uPoints) { // (nobody has seen what lies between the two sides of a step that was there at the press: core/ScreenSculptMirror.cpp, kStep times the diagonal)
+        float near = 1e30, far = -1e30;
+        for (int k = 0; k < 3; ++k) {
+            ivec2 q = at + (corner < 3 ? (k == 0 ? ivec2(0, 0) : k == 1 ? ivec2(1, 0) : ivec2(0, 1)) : (k == 0 ? ivec2(1, 0) : k == 1 ? ivec2(1, 1) : ivec2(0, 1)));
+            if (depthAt(q) >= 1.0) drawn = false;
+            vec3 P = pointAt(q);
+            float d = uOrtho ? -dot(P, uEye) : log(distance(P, uEye));
+            near = min(near, d);
+            far = max(far, d);
+        }
+        if (far - near > uPixel * 17.0) drawn = false;
+    }
+    gl_Position = drawn ? uSee * vec4(here.xyz, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+    if (uPoints && drawn) gl_Position.z = mix(gl_Position.w, gl_Position.z, 2e-4); // (behind every triangle: a point is drawn at its pixel's middle, on a steep side it would stand in front)
+    gl_PointSize = 1.0;
+}
+)";
+
+const char* kDrawFS = R"(
+uniform sampler2D uColor, uLitSphereTex;
+uniform mat3 uToView, uLightRot;
+uniform vec2 uProjScale;
+in vec2 vFrom;
+out vec4 fragColor;
+vec3 lit(vec3 n, vec3 v) {
+    vec3 bx = normalize(vec3(v.z, 0.0, -v.x));
+    vec3 by = cross(v, bx);
+    vec3 ln = transpose(uLightRot) * n;
+    vec2 uv = vec2(dot(bx, ln), dot(by, ln)) * 0.495 + 0.5;
+    return pow(texture(uLitSphereTex, uv).rgb, vec3(2.2));
+}
+void main() {
+    ivec2 p = clamp(ivec2(floor(vFrom + 0.5)), ivec2(0), uRect.zw - 1);
+    vec4 c = texelFetch(uColor, uRect.xy + p, 0);
+    vec4 here;
+    vec3 n, first = normalAt(p);
+    shownAt(p, here, n);
+    vec2 a = (gl_FragCoord.xy - vec2(uRect.xy)) / vec2(uRect.zw) * 2.0 - 1.0, b = (vec2(p) + 0.5) / vec2(uRect.zw) * 2.0 - 1.0;
+    vec3 v = uOrtho ? vec3(0.0, 0.0, 1.0) : normalize(vec3(-a / uProjScale, 1.0)), v0 = uOrtho ? v : normalize(vec3(-b / uProjScale, 1.0)); // the mesh shader's viewRay
+    vec3 ratio = lit(normalize(uToView * n), v) / max(lit(normalize(uToView * first), v0), vec3(1e-3));
+    fragColor = vec4(pow(pow(c.rgb, vec3(2.2)) * ratio, vec3(1.0 / 2.2)), 1.0);
+}
+)";
+
+constexpr GLenum kRgba16F = 0x881A, kHalfFloat = 0x140B, kDepth24 = 0x81A6, kColor1 = GL_COLOR_ATTACHMENT0 + 1, kProgramPointSize = 0x8642;
+
+// Onto what the target shows: where nothing is known (a pixel the surface has left) that stays.
+const char* kCopyFS = R"(#version 330 core
+uniform sampler2D uColor;
+out vec4 fragColor;
+void main() {
+    fragColor = texelFetch(uColor, ivec2(gl_FragCoord.xy), 0);
+    if (fragColor.a < 0.5) discard;
+}
+)";
+
+GLuint link(const std::string& vs, const std::string& fs) {
+    const auto compile = [](GLenum type, const std::string& text) {
+        const GLuint s = gl::CreateShader(type);
+        const char* src = text.c_str();
+        gl::ShaderSource(s, 1, &src, nullptr);
+        gl::CompileShader(s);
+        return s;
+    };
+    const GLuint v = compile(GL_VERTEX_SHADER, vs), f = compile(GL_FRAGMENT_SHADER, fs), p = gl::CreateProgram();
+    gl::AttachShader(p, v);
+    gl::AttachShader(p, f);
+    gl::LinkProgram(p);
+    GLint ok = 0;
+    gl::GetProgramiv(p, GL_LINK_STATUS, &ok);
+    gl::DeleteShader(v);
+    gl::DeleteShader(f);
+    if (ok) return p;
+    gl::DeleteProgram(p);
+    return 0;
+}
+
+void bindTexture(int unit, GLuint id) {
+    gl::ActiveTexture(GL_TEXTURE0 + GLenum(unit));
+    gl::BindTexture(GL_TEXTURE_2D, id);
+}
+
+} // namespace
+
+void PictureSurface::release() {
+    for (GLuint* p : {&start_, &dab_, &draw_, &copy_})
+        if (*p) gl::DeleteProgram(*p), *p = 0;
+    for (Texture* t : {&place_, &normal_, &began_, &toPlace_, &toNormal_, &out_}) {
+        if (t->id) gl::DeleteTextures(1, &t->id);
+        if (t->fbo) gl::DeleteFramebuffers(1, &t->fbo);
+        *t = {};
+    }
+    for (GLuint* f : {&moveFbo_, &scratchFbo_})
+        if (*f) gl::DeleteFramebuffers(1, f), *f = 0;
+    if (outDepth_) gl::DeleteTextures(1, &outDepth_), outDepth_ = 0;
+    if (vao_) gl::DeleteVertexArrays(1, &vao_), vao_ = 0;
+    held_ = {}, moved_[0] = moved_[1] = drawn_[0] = drawn_[1] = {}, shows_ = false;
+}
+
+bool PictureSurface::make(Texture& t, GLenum format, int w, int h) {
+    if (t.id && t.w == w && t.h == h) return true;
+    if (!t.id) gl::GenTextures(1, &t.id), gl::GenFramebuffers(1, &t.fbo);
+    gl::BindTexture(GL_TEXTURE_2D, t.id);
+    gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(format), w, h, 0, GL_RGBA, format == GL_RGBA32F ? GL_FLOAT : format == kRgba16F ? kHalfFloat : GL_UNSIGNED_BYTE, nullptr);
+    gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_NEAREST));
+    gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_NEAREST));
+    gl::BindTexture(GL_TEXTURE_2D, 0);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, t.fbo);
+    gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.id, 0);
+    t.w = w, t.h = h;
+    return gl::CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+}
+
+bool PictureSurface::programs() {
+    if (draw_) return true;
+    const std::string head = "#version 330 core\n", fs = head + kPointSH;
+    start_ = link(kFullVS, fs + kNormalSH + kStartFS);
+    dab_ = link(kFullVS, head + kDabSH + kTwiceSH + kDabFS);
+    draw_ = link(fs + kDabSH + kTwiceSH + kShownSH + kDrawVS, fs + kNormalSH + kDabSH + kTwiceSH + kShownSH + kDrawFS);
+    copy_ = link(kFullVS, kCopyFS);
+    if (!start_ || !dab_ || !draw_ || !copy_) return false;
+    gl::GenVertexArrays(1, &vao_);
+    return true;
+}
+
+namespace {
+
+void copyBox(GLuint from, GLuint to, const PictureSurface::Box& b) {
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, from);
+    gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, to);
+    gl::BlitFramebuffer(b.x0, b.y0, b.x1, b.y1, b.x0, b.y0, b.x1, b.y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+}
+
+// `b` with `more` pixels around it, within w x h; and two boxes as one.
+PictureSurface::Box wider(const PictureSurface::Box& b, int more, int w, int h) {
+    if (b.empty()) return {};
+    return {std::max(b.x0 - more, 0), std::max(b.y0 - more, 0), std::min(b.x1 + more, w), std::min(b.y1 + more, h)};
+}
+PictureSurface::Box both(const PictureSurface::Box& a, const PictureSurface::Box& b) {
+    if (a.empty() || b.empty()) return a.empty() ? b : a;
+    return {std::min(a.x0, b.x0), std::min(a.y0, b.y0), std::max(a.x1, b.x1), std::max(a.y1, b.y1)};
+}
+bool meet(const PictureSurface::Box& a, const PictureSurface::Box& b) { return !a.empty() && !b.empty() && a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1; }
+
+void setCopy(GLuint prog, bool twice, const glm::mat3& copy, const glm::vec3& by) {
+    gl::Uniform1i(gl::GetUniformLocation(prog, "uTwice"), twice ? 1 : 0);
+    gl::UniformMatrix3fv(gl::GetUniformLocation(prog, "uCopy"), 1, GL_FALSE, glm::value_ptr(copy));
+    gl::Uniform3fv(gl::GetUniformLocation(prog, "uCopyBy"), 1, glm::value_ptr(by));
+}
+
+// What kPointSH and kNormalSH read.
+void setView(GLuint prog, const PictureSurface::Held& h) {
+    const auto at = [&](const char* name) { return gl::GetUniformLocation(prog, name); };
+    const glm::mat4 see = h.proj * h.view, back = glm::inverse(see), eye = glm::inverse(h.view);
+    const bool ortho = h.proj[3][3] == 1.0f;
+    gl::Uniform1i(at("uDepth"), 0);
+    gl::Uniform4i(at("uRect"), h.rect.x, h.rect.y, h.rect.z, h.rect.w);
+    gl::UniformMatrix4fv(at("uBack"), 1, GL_FALSE, glm::value_ptr(back));
+    gl::UniformMatrix4fv(at("uSee"), 1, GL_FALSE, glm::value_ptr(see));
+    gl::Uniform3fv(at("uEye"), 1, glm::value_ptr(ortho ? glm::normalize(glm::vec3(eye[2])) : glm::vec3(eye[3])));
+    gl::Uniform1i(at("uOrtho"), ortho ? 1 : 0);
+    gl::Uniform1f(at("uPixel"), 2.0f / (h.proj[1][1] * float(h.rect.w)) * (ortho ? glm::length(glm::vec3(eye[2])) : 1.0f));
+    bindTexture(0, h.depth);
+}
+
+} // namespace
+
+bool PictureSurface::begin(const Held& held) {
+    moved_[0] = moved_[1] = drawn_[0] = drawn_[1] = {}, shows_ = false;
+    if (failed_ || held.rect.z <= 1 || held.rect.w <= 1) return false;
+    const int w = held.rect.z, h = held.rect.w;
+    if (!programs() || !make(place_, GL_RGBA32F, w, h) || !make(normal_, kRgba16F, w, h) || !make(began_, GL_RGBA32F, w, h)) {
+        gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+        failed_ = true;
+        return false;
+    }
+    held_ = held;
+    if (!moveFbo_) gl::GenFramebuffers(1, &moveFbo_);
+    const GLenum both[2] = {GL_COLOR_ATTACHMENT0, kColor1};
+    gl::BindFramebuffer(GL_FRAMEBUFFER, moveFbo_);
+    gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, place_.id, 0);
+    gl::FramebufferTexture2D(GL_FRAMEBUFFER, kColor1, GL_TEXTURE_2D, normal_.id, 0);
+    gl::DrawBuffers(2, both);
+    if (gl::CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+        failed_ = true;
+        return false;
+    }
+    gl::Disable(GL_SCISSOR_TEST);
+    gl::Disable(GL_DEPTH_TEST);
+    gl::Disable(GL_BLEND);
+    gl::Viewport(0, 0, w, h);
+    gl::UseProgram(start_);
+    setView(start_, held_);
+    gl::BindVertexArray(vao_);
+    gl::DrawArrays(GL_TRIANGLES, 0, 3);
+    gl::BindVertexArray(0);
+    gl::UseProgram(0);
+    copyBox(place_.fbo, began_.fbo, {0, 0, w, h});
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    return gl::GetError() == GL_NO_ERROR;
+}
+
+void PictureSurface::stroke() {
+    shows_ = false;
+    if (failed_ || !held_.depth) return;
+    gl::Disable(GL_SCISSOR_TEST);
+    for (const Box& b : moved_)
+        if (!b.empty()) copyBox(place_.fbo, began_.fbo, b);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void PictureSurface::dabs(const News& news) {
+    if (failed_ || !held_.depth) return;
+    const int around = int(std::ceil(std::max(news.aside, 0.0f))) + 1;
+    shows_ = !news.showing.empty(), twice_ = news.twice, image_ = news.copy, imageBy_ = news.copyBy;
+    if (shows_) show_ = news.showing[0];
+    for (int k = 0; k < 2; ++k) drawn_[k] = shows_ && (k == 0 || news.twice) ? wider(news.over[k], around, place_.w, place_.h) : Box{};
+    if (!news.dabs.empty()) lay(news, around);
+    if (meet(moved_[0], moved_[1])) moved_[0] = both(moved_[0], moved_[1]), moved_[1] = {};
+    // What is drawn: where anything has moved, and the begun dab this once (the held picture is under it all, so the last one leaves no edge).
+    for (int k = 0; k < 2; ++k) drawn_[k] = both(moved_[k], drawn_[k]);
+    if (meet(drawn_[0], drawn_[1])) drawn_[0] = both(drawn_[0], drawn_[1]), drawn_[1] = {};
+}
+
+void PictureSurface::lay(const News& news, int around) {
+    Box boxes[2];
+    int w = 0, h = 0;
+    for (int k = 0; k < (news.twice ? 2 : 1); ++k) {
+        const Box& b = news.boxes[k];
+        boxes[k] = {std::max(b.x0, 0), std::max(b.y0, 0), std::min(b.x1, place_.w), std::min(b.y1, place_.h)};
+        if (boxes[k].empty()) boxes[k] = {};
+        w = std::max(w, boxes[k].x1 - boxes[k].x0), h = std::max(h, boxes[k].y1 - boxes[k].y0);
+    }
+    if (w <= 0 || h <= 0) return;
+    if (toPlace_.w < w || toPlace_.h < h) {
+        const int sw = std::max(toPlace_.w, (w + 127) & ~127), sh = std::max(toPlace_.h, (h + 127) & ~127); // (grown in steps: a brush seldom changes)
+        if (!make(toPlace_, GL_RGBA32F, sw, sh) || !make(toNormal_, kRgba16F, sw, sh)) {
+            gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+            failed_ = true;
+            return;
+        }
+        if (!scratchFbo_) gl::GenFramebuffers(1, &scratchFbo_);
+        const GLenum both[2] = {GL_COLOR_ATTACHMENT0, kColor1};
+        gl::BindFramebuffer(GL_FRAMEBUFFER, scratchFbo_);
+        gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, toPlace_.id, 0);
+        gl::FramebufferTexture2D(GL_FRAMEBUFFER, kColor1, GL_TEXTURE_2D, toNormal_.id, 0);
+        gl::DrawBuffers(2, both);
+    }
+    gl::Disable(GL_SCISSOR_TEST);
+    gl::Disable(GL_DEPTH_TEST);
+    gl::Disable(GL_BLEND);
+    gl::UseProgram(dab_);
+    const auto at = [&](const char* name) { return gl::GetUniformLocation(dab_, name); };
+    gl::Uniform1i(at("uPlace"), 0);
+    gl::Uniform1i(at("uNormal"), 1);
+    gl::Uniform1i(at("uBegan"), 2);
+    setCopy(dab_, news.twice, news.copy, news.copyBy);
+    const GLint from = at("uFrom"), skip = at("uSkip"), count = at("uCount"), five = at("uDabs");
+    gl::BindVertexArray(vao_);
+    for (size_t first = 0; first < news.dabs.size(); first += size_t(kMostDabs)) {
+        const size_t n = std::min(news.dabs.size() - first, size_t(kMostDabs));
+        gl::Uniform1i(count, GLint(n));
+        gl::Uniform4fv(five, GLsizei(n * 5), glm::value_ptr(news.dabs[first][0]));
+        for (int k = 0; k < 2; ++k) {
+            const Box &b = boxes[k], other = k == 1 ? boxes[0] : Box{};
+            if (b.empty()) continue;
+            const int bw = b.x1 - b.x0, bh = b.y1 - b.y0;
+            gl::Uniform2i(from, b.x0, b.y0);
+            gl::Uniform4i(skip, other.x0, other.y0, other.x1, other.y1);
+            bindTexture(2, began_.id);
+            bindTexture(1, normal_.id);
+            bindTexture(0, place_.id);
+            gl::BindFramebuffer(GL_FRAMEBUFFER, scratchFbo_);
+            gl::Viewport(0, 0, bw, bh);
+            gl::DrawArrays(GL_TRIANGLES, 0, 3);
+            for (const auto& [out, in] : {std::pair{&toPlace_, &place_}, std::pair{&toNormal_, &normal_}}) {
+                gl::BindFramebuffer(GL_READ_FRAMEBUFFER, out->fbo);
+                gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, in->fbo);
+                gl::BlitFramebuffer(0, 0, bw, bh, b.x0, b.y0, b.x1, b.y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            }
+        }
+    }
+    gl::BindVertexArray(0);
+    gl::UseProgram(0);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    for (int k = 0; k < 2; ++k) moved_[k] = both(moved_[k], wider(boxes[k], around, place_.w, place_.h)); // (each side its own piece: between a pen and an image far away lies nothing to draw)
+}
+
+bool PictureSurface::draw(GLuint target, GLuint litsphere, const glm::mat3& lightRot) {
+    if (failed_ || !held_.depth || !litsphere) return false;
+    const int w = held_.width, h = held_.height;
+    if (!out_.id || out_.w != w || out_.h != h) {
+        if (!make(out_, GL_RGBA8, w, h)) return failed_ = true, false;
+        if (!outDepth_) gl::GenTextures(1, &outDepth_);
+        gl::BindTexture(GL_TEXTURE_2D, outDepth_);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(kDepth24), w, h, 0, 0x1902, GL_UNSIGNED_INT, nullptr);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_NEAREST));
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        gl::BindFramebuffer(GL_FRAMEBUFFER, out_.fbo);
+        gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, outDepth_, 0);
+        if (gl::CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+            return failed_ = true, false;
+        }
+    }
+    if (drawn_[0].empty() && drawn_[1].empty()) return true; // (the caller shows the held picture)
+    gl::BindFramebuffer(GL_FRAMEBUFFER, out_.fbo);
+    gl::Viewport(held_.rect.x, held_.rect.y, held_.rect.z, held_.rect.w);
+    gl::Enable(GL_SCISSOR_TEST);
+    gl::DepthMask(GL_TRUE);
+    gl::ClearColor(0.0f, 0.0f, 0.0f, 0.0f); // (alpha 0: nothing known here, the target keeps what it shows)
+    gl::Enable(GL_DEPTH_TEST);
+    gl::Disable(GL_BLEND);
+    gl::Disable(GL_CULL_FACE);
+    gl::UseProgram(draw_);
+    setView(draw_, held_);
+    const auto at = [&](const char* name) { return gl::GetUniformLocation(draw_, name); };
+    gl::Uniform1i(at("uPlace"), 1);
+    gl::Uniform1i(at("uNormal"), 2);
+    gl::Uniform1i(at("uColor"), 3);
+    gl::Uniform1i(at("uLitSphereTex"), 4);
+    gl::Uniform1i(at("uBegan"), 5);
+    gl::Uniform1i(at("uShows"), shows_ ? 1 : 0);
+    gl::Uniform4fv(at("uShow"), 5, glm::value_ptr(show_[0]));
+    setCopy(draw_, twice_, image_, imageBy_);
+    gl::UniformMatrix3fv(at("uToView"), 1, GL_FALSE, glm::value_ptr(glm::mat3(held_.view)));
+    gl::UniformMatrix3fv(at("uLightRot"), 1, GL_FALSE, glm::value_ptr(lightRot));
+    gl::Uniform2f(at("uProjScale"), held_.proj[0][0], held_.proj[1][1]);
+    bindTexture(5, began_.id);
+    bindTexture(4, litsphere);
+    bindTexture(3, held_.color);
+    bindTexture(2, normal_.id);
+    bindTexture(1, place_.id);
+    bindTexture(0, held_.depth);
+    gl::BindVertexArray(vao_);
+    const auto scissor = [&](const Box& m) { gl::Scissor(held_.rect.x + m.x0, held_.rect.y + m.y0, m.x1 - m.x0, m.y1 - m.y0); };
+    const GLint cells = at("uCells"), points = at("uPoints");
+    for (const Box& m : drawn_) {
+        const int cw = std::min(m.x1, place_.w - 1) - m.x0, ch = std::min(m.y1, place_.h - 1) - m.y0;
+        if (m.empty() || cw <= 0 || ch <= 0) continue;
+        scissor(m);
+        gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        gl::Uniform3i(cells, m.x0, m.y0, cw);
+        gl::Uniform1i(points, 0);
+        gl::DrawArrays(GL_TRIANGLES, 0, GLsizei(cw) * GLsizei(ch) * 6);
+        gl::Uniform1i(points, 1);
+        if (!gl::es30Tier()) gl::Enable(kProgramPointSize);
+        gl::DrawArrays(GL_POINTS, 0, GLsizei(cw) * GLsizei(ch));
+        if (!gl::es30Tier()) gl::Disable(kProgramPointSize);
+    }
+    gl::Disable(GL_DEPTH_TEST);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, target);
+    gl::Viewport(0, 0, w, h);
+    gl::UseProgram(copy_);
+    gl::Uniform1i(gl::GetUniformLocation(copy_, "uColor"), 0);
+    bindTexture(0, out_.id);
+    for (const Box& m : drawn_)
+        if (!m.empty()) scissor(m), gl::DrawArrays(GL_TRIANGLES, 0, 3);
+    gl::BindVertexArray(0);
+    gl::UseProgram(0);
+    gl::Disable(GL_SCISSOR_TEST);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    return true;
+}
+
+} // namespace sf

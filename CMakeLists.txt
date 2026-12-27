@@ -940,6 +940,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/ScreenFirst.cpp
     src/render/GL.cpp
     src/render/ScreenStroke.cpp
+    src/render/PictureSurface.cpp
     src/render/Occlusion.cpp
     src/render/GlassBackdrop.cpp
     src/render/Renderer.cpp

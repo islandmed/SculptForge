@@ -12,6 +12,7 @@
 // shading only; anything else draws the geometry preview as before.
 #pragma once
 
+#include "render/PictureSurface.h"
 #include "render/GL.h"
 #include "render/Ghost.h"
 
@@ -54,6 +55,9 @@ public:
     // `moved`: rect.w x rect.h values, bottom row first; only x0..x1, y0..y1 changed since the last call.
     void setMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho);
     bool draw(GLuint target, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot);
+    // From here on the card moves the picture by the strokes' dabs (surface()), not by setMoved(). After hold(); false: this card can't.
+    bool byDabs(const glm::mat4& view, const glm::mat4& proj);
+    PictureSurface& surface() { return surface_; }
 
 private:
     void bind(GLuint prog, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot);
@@ -62,7 +66,8 @@ private:
     glm::ivec4 rect_{0};
     glm::ivec4 painted_{0}; // x0, y0, x1, y1 within rect_
     float f_ = 1.0f;
-    bool ortho_ = false, failed_ = false;
+    bool ortho_ = false, failed_ = false, byDabs_ = false;
+    PictureSurface surface_;
 };
 
 } // namespace sf

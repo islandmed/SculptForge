@@ -366,6 +366,10 @@ public:
     void setPictureMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho) {
         picture_.setMoved(moved, x0, y0, x1, y1, pixelsPerDepth, ortho);
     }
+    // ... or moved on the card by the dabs themselves (render/PictureSurface.h): right after holdPicture; false: this card can't, setPictureMoved it is.
+    bool pictureByDabs() { return pictureHeld_ && picture_.byDabs(pictureView_, pictureProj_); }
+    void pictureNextStroke() { picture_.surface().stroke(); }
+    void addPictureDabs(const ScreenSculpt::News& news);
     // (While it stood the scene was not drawn: its depth is from before the strokes, and no next picture may be made from it.)
     void dropPicture() {
         if (pictureHeld_) pictureFrom_ = glm::ivec3(0);

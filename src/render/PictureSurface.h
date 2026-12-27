@@ -1,0 +1,66 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The picture under the pen as a surface on the graphics card: every pixel of the held view stands for the point of the model it showed. Each
+// new dab moves those points once, within its box (render/DabShader.h), so a frame costs its new dabs and not the stroke. draw() shows
+// the points as a surface at their new places, coloured from the held picture. Needs float render targets: begin() is false without.
+#pragma once
+
+#include "render/GL.h"
+
+#include <glm/glm.hpp>
+
+#include <array>
+#include <span>
+
+namespace sf {
+
+class PictureSurface {
+public:
+    struct Held { // what the surface starts from (ScreenPicture's, kept by it)
+        GLuint color = 0, depth = 0;  // the target's size, `rect` of it (x, y, w, h) is the picture
+        int width = 0, height = 0;
+        glm::ivec4 rect{0};
+        glm::mat4 view{1.0f}, proj{1.0f}; // from the mesh's own space
+    };
+    struct Box { // pixels of the picture, y up
+        int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+        bool empty() const { return x0 >= x1 || y0 >= y1; }
+    };
+    struct News { // what a frame adds
+        std::span<const std::array<glm::vec4, 5>> dabs; // ScreenSculpt::packed, in order
+        Box boxes[2];       // the pixels whose points they can reach, and (twice) those their images can; they may overlap
+        bool twice = false; // each dab also moves a point by copy * (its move of copy * point + copyBy), from the same place
+        glm::mat3 copy{1.0f};
+        glm::vec3 copyBy{0.0f};
+        float aside = 0.0f; // the farthest any point has gone across the picture, pixels
+        std::span<const std::array<glm::vec4, 5>> showing; // none or one: the begun share of the next dab, over all the dabs; the next News replaces it
+        Box over[2];        // ... and its pixels, as `boxes`
+    };
+    void release();
+    bool failed() const { return failed_; }
+    bool begin(const Held& held);
+    void stroke(); // the next stroke begins, on what the ones before have left
+    void dabs(const News& news);
+    bool draw(GLuint target, GLuint litsphere, const glm::mat3& lightRot);
+    // For the test: what draw() drew (colour with alpha 0 where nothing is, depth), within these boxes only.
+    GLuint drawn() const { return out_.fbo; }
+    const Box* drawnBoxes() const { return drawn_; }
+
+private:
+    struct Texture { GLuint id = 0, fbo = 0; int w = 0, h = 0; };
+    bool make(Texture& t, GLenum format, int w, int h);
+    bool programs();
+    void lay(const News& news, int around);
+    GLuint start_ = 0, dab_ = 0, draw_ = 0, copy_ = 0, vao_ = 0, moveFbo_ = 0, scratchFbo_ = 0, outDepth_ = 0;
+    Texture place_, normal_, began_, toPlace_, toNormal_, out_; // began_: the places as this stroke began. Of the picture's size; the scratch pair as large as a box has been
+    Held held_;
+    Box moved_[2]; // where the surface isn't the held picture any more: the pen's side, its image's
+    std::array<glm::vec4, 5> show_{};
+    glm::mat3 image_{1.0f};
+    glm::vec3 imageBy_{0.0f};
+    Box drawn_[2];
+    bool twice_ = false, shows_ = false, failed_ = false;
+};
+
+} // namespace sf

@@ -10,3 +10,5 @@ changed: We've changed the sculpting engine, and we'd like you to test it. On he
 - As soon as a stroke is on the mesh and nothing is left to do for it, the scene is drawn anew, in a frame of its own (it stood for 0.8 s before): strokes that went on from an old picture drifted from the mesh, a third too low at a rim.
 - ScreenSculpt::Rule: a brush with a formula of its own is one file, named in ruleOf(); the picture and the mesh both take it from there.
 - On purpose not as before: Clay weighs a point far below its plane (over 0.6 of the radius: the foot of a wall) by its place at the stroke's start, for a dab of any size. The brush on the mesh drops that for a very big dab (its store's budget, the adaptive path); here the place is at hand.
+- render/PictureSurface: the graphics card keeps the picture's points and normals and moves them by the dabs of a stroke (Standard and Clay); the processor keeps only what the pen needs (ScreenSculpt::roam, takeNews). SF_PICTURE_CARD=0: the processor moves the picture, as before.
+- Strokes that wait for the mesh: each cell names only the dabs that can reach it.
