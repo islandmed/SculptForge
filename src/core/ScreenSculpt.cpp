@@ -49,7 +49,7 @@ void ScreenSculpt::clear() {
     dabs_ = 0;
     laid_.clear();
     run_.down = run_.waits = false, run_.way = 0.0, run_.box = {};
-    ground_.reset(), planned_ = false, scarce_ = 0;
+    ground_.reset(), planned_ = false, scarce_ = 0, steady_.reset();
     changed_ = {};
     before_.clear(), shown_.clear(), kept_.clear(), notes_.clear();
 }
@@ -256,6 +256,12 @@ bool ScreenSculpt::touches(float x, float y, float r, glm::vec3& at, const glm::
     return true;
 }
 
+glm::vec3 ScreenSculpt::steady(PickSmoother& s, const glm::vec3& at, float radius) const {
+    const glm::vec3 eye(back_[3]), way = ortho_ ? -glm::normalize(glm::vec3(back_[2])) : glm::normalize(at - eye);
+    const float far = glm::dot(at - eye, way);
+    return at + way * (s.filter(far, 0.5f * radius) - far);
+}
+
 bool ScreenSculpt::place(float& x, float& y, float r, glm::vec3& at, bool& known) const {
     known = false;
     if (!ground_ || ground_->masked) return settle(x, y, r);
@@ -331,7 +337,8 @@ bool ScreenSculpt::dab(const Dab& asked) {
     if (!std::isfinite(d.x) || !std::isfinite(d.y) || !std::isfinite(d.strength) || !std::isfinite(r)) return false;
     glm::vec3 touched;
     bool known = false;
-    if (!place(d.x, d.y, r, touched, known)) return false;
+    const float full = std::isfinite(d.full) ? std::max(d.full, r) : r;
+    if (!place(d.x, d.y, full, touched, known)) return false;
     const float at = z_[size_t(int(d.y)) * size_t(w) + size_t(int(d.x))];
     const Rule* rule = d.rule ? d.rule.get() : ruleOf(d.brush);
     const bool clay = !rule && d.brush == BrushType::Clay, standard = !rule && d.brush == BrushType::Standard;
@@ -388,17 +395,21 @@ bool ScreenSculpt::dab(const Dab& asked) {
         const glm::mat3 turn(back_);
         DabParams p;
         p.center = inMesh(d.x, d.y, l.at);
-        p.viewDir = glm::normalize(ortho_ ? -turn[2] : p.center - glm::vec3(back_[3]));
+        p.viewDir = -glm::normalize(turn[2]);
         p.radius = r * (ortho_ ? 1.0f : d0_ * std::exp(-l.at / f_)) / f_;
         p.strength = strength, p.invert = d.invert, p.focal = d.focal;
         p.strokeDelta = laid_.empty() ? glm::vec3(0.0f) : p.center - laid_.back().mesh.kernel.center;
         const glm::vec3 n = glm::normalize(turn * glm::vec3(-lean, 1.0f - glm::dot(lean, ray)));
         l.mesh = {PlaneKernel::forDab(d.brush, p, n, inMesh(d.x + mx / sum, d.y + my / sum, sz / sum)), d.share, rule, glm::normalize(turn[1])};
+        l.mesh.ray = ortho_ ? p.viewDir : glm::normalize(p.center - glm::vec3(back_[3]));
         if (ground_) {
             // Too few of them: the picture's plane for now, and the mesh's for the whole stroke at lay(). None in the mesh either: no dab, as on the mesh.
             constexpr size_t kFew = 50;
             const OnMesh seen = l.mesh;
-            const size_t on = planeOn(*ground_, l.mesh, !run_.showing, known ? &touched : nullptr);
+            if (!known) touched = meanPlace(*ground_, l.mesh, !run_.showing);
+            PickSmoother shown = steady_; // (a dab only shown reads it and doesn't feed it)
+            touched = steady(run_.showing ? shown : steady_, touched, p.radius * full / r);
+            const size_t on = planeOn(*ground_, l.mesh, !run_.showing, &touched);
             if (on < kFew && !allThere(l.mesh.kernel.center, l.mesh.kernel.r, r)) {
                 l.mesh = seen;
                 if (!run_.showing) ++scarce_;
@@ -437,7 +448,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
     if (clay && kept_.empty()) kept_.assign(z_.size(), 1.0f);
     // Another brush: its own formula at the place each pixel shows, and as far toward the eye as brings the surface out by the same (as push / facing).
     const bool other = !clay && !standard;
-    const glm::vec3 eye(back_[3]), sight = l.mesh.kernel.viewDir, out = l.mesh.kernel.areaNormal;
+    const glm::vec3 eye(back_[3]), sight = l.mesh.ray, out = l.mesh.kernel.areaNormal;
     const float across = 1.0f / std::max(-glm::dot(sight, out), kLeastFacing);
     const bool leans = l.mesh.rule && l.mesh.rule->normals;
     if (l.mesh.rule && l.mesh.rule->remembers && notes_.empty()) notes_.assign(z_.size(), 0.0f);

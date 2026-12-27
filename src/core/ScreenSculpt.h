@@ -12,6 +12,7 @@
 
 #include "core/Mesh.h"
 #include "core/SculptKernel.h"
+#include "core/Precision.h"
 
 #include <glm/glm.hpp>
 
@@ -37,6 +38,7 @@ public:
     struct Dab {
         float x = 0.0f, y = 0.0f; // pixels, y up
         float radius = 1.0f;      // pixels
+        float full = 0.0f;        // the brush's Size, before the pen's pressure on it, where that is more: how far it looks for the surface beside the model
         float strength = 0.5f;    // Intensity times pressure, 0..1
         float focal = 0.0f;       // Falloff
         float share = 1.0f;       // of a whole dab, where dabs lie closer than the brush's usual spacing
@@ -113,6 +115,7 @@ public:
         glm::vec3 up{0.0f, 1.0f, 0.0f}; // the screen's (DabParams::alphaUp): how a tip that isn't round lies
         float reach() const;
         glm::vec4 own{0.0f};              // for the rule: what it found out about this dab in onPlane()
+        glm::vec3 ray{0.0f, 0.0f, -1.0f}; // the pen's line of sight there (kernel.viewDir is the camera's, as on the mesh)
         bool offset(const Point& p, glm::vec3& by) const; // its move of p, its share and p's weight taken. False: outside the dab, or p is held
         // p goes through it, its normal too if wanted. `leans`: how p's weight grows from point to point: a mask's edge leaves a slope.
         bool take(Point& p, bool normals, const glm::vec3& leans = glm::vec3(0.0f)) const;
@@ -207,6 +210,9 @@ private:
     };
     // `touched`: that place, where it is known.
     static size_t planeOn(Ground& g, OnMesh& d, bool keep = true, const glm::vec3* touched = nullptr); // the dab's plane and the place the pen touches, from how many points. 0: d stays as it is
+    static glm::vec3 meanPlace(Ground& g, const OnMesh& d, bool keep); // the place the pen touches, from the points round its line of sight
+    // A place on that line, its distance filtered from dab to dab as the brush on the mesh has it (PickSmoother): else each dab's depth follows the pore it hits.
+    glm::vec3 steady(PickSmoother& s, const glm::vec3& at, float radius) const;
     // Where the pen at x, y touches the surface as the dabs have left it: the place of the first picture that they carry there. False: not found.
     // `start`: a place of the first picture to look from where it shows nothing at x, y.
     bool touches(float x, float y, float r, glm::vec3& at, const glm::vec2* start = nullptr) const;
@@ -230,6 +236,7 @@ private:
     std::vector<float> before_, shown_; // on another stroke's picture: moved before this one, and in all
     size_t dabs_ = 0, beyond_ = 0;
     std::vector<Laid> laid_; // the stroke's dabs as the picture took them
+    PickSmoother steady_;    // fed once by each whole dab
     void unshow(); // the share of the next dab off the picture again
     struct Running {
         bool down = false, showing = false;

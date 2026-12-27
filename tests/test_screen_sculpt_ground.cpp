@@ -5,6 +5,7 @@
 #include "TestHarness.h"
 
 #include "core/BVH.h"
+#include "core/Precision.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
 #include "core/Sculpt.h"
@@ -29,10 +30,10 @@ struct Hills { // waves on a plane, seen a little from the side
     glm::vec3 n = mesh.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0), side = glm::normalize(glm::cross(up, n));
     ScreenSculpt::View v;
     std::vector<float> depth;
-    float high;
-    float height(float a, float b) const { return high * std::sin(9.0f * a) * std::cos(7.0f * b); }
+    float high, pores;
+    float height(float a, float b) const { return high * std::sin(9.0f * a) * std::cos(7.0f * b) + pores * std::sin(157.0f * a) * std::cos(131.0f * b); }
     glm::vec3 at(float a, float b) const { return side * a + up * b + n * height(a, b); }
-    explicit Hills(float high = 0.04f) : high(high) {
+    explicit Hills(float high = 0.04f, float pores = 0.0f) : high(high), pores(pores) {
         for (glm::vec3& p : mesh.positions) p = at(glm::dot(p, side), glm::dot(p, up));
         mesh.recomputeAllNormals();
         v.view = glm::lookAt(n * 3.0f + side * 0.8f, glm::vec3(0.0f), up);
@@ -463,4 +464,51 @@ TEST(screen_sculpt_beside_the_model_a_dab_goes_where_the_mesh_has_its_outline_no
         CHECK(sum / double(many) < 1.0);
         CHECK(most < 4.0f);
     }
+}
+
+TEST(screen_sculpt_on_pores_the_dabs_keep_the_depth_todays_filter_gives) {
+    const Hills h(0.04f, 0.002f); // (pores a hundredth of the brush deep, some 8 points wide)
+    ScreenSculpt pic;
+    CHECK(pic.begin(h.v, h.depth));
+    pic.ground(h.mesh, 4);
+    BVH bvh;
+    bvh.build(h.mesh);
+    const glm::vec3 eye(glm::inverse(h.v.view)[3]);
+    const glm::mat4 back = glm::inverse(h.v.proj * h.v.view);
+    PickSmoother today;
+    std::vector<float> filtered, raw;
+    for (int i = 0; i <= 20; ++i) {
+        ScreenSculpt::Dab d = h.dab(BrushType::Standard, -0.3f + 0.03f * float(i), 0.0f);
+        d.strength = 0.0f;
+        CHECK(pic.dab(d));
+        const glm::vec4 q = back * glm::vec4(d.x / kSize * 2.0f - 1.0f, d.y / kSize * 2.0f - 1.0f, 1.0f, 1.0f);
+        RayHit hit;
+        CHECK(bvh.raycast(h.mesh, eye, glm::normalize(glm::vec3(q) / q.w - eye), hit));
+        raw.push_back(hit.t), filtered.push_back(today.filter(hit.t, 0.5f * kRadius));
+    }
+    const auto dabs = pic.onMesh(nullptr, nullptr);
+    CHECK(dabs.size() == filtered.size());
+    float off = 0.0f, pore = 0.0f;
+    for (size_t i = 0; i < dabs.size() && i < filtered.size(); ++i) {
+        off = std::max(off, std::abs(glm::distance(eye, dabs[i].kernel.center) - filtered[i]) / kRadius);
+        pore = std::max(pore, std::abs(raw[i] - filtered[i]) / kRadius);
+    }
+    std::printf("  on pores: %.4f radii off today's filtered depth at most; unfiltered it is %.4f\n", double(off), double(pore));
+    CHECK(pore > 0.004f); // (else the test says nothing)
+    CHECK(off < 0.5f * pore);
+}
+
+TEST(screen_sculpt_a_light_pen_beside_the_model_looks_as_far_as_the_whole_brush) {
+    const Hills h;
+    std::vector<float> depth = h.depth;
+    for (int y = 0; y < kSize; ++y)
+        for (int x = 0; x < 200; ++x) depth[size_t(y) * kSize + size_t(x)] = 1.0f;
+    ScreenSculpt pic;
+    CHECK(pic.begin(h.v, depth));
+    pic.ground(h.mesh, 2);
+    ScreenSculpt::Dab d;
+    d.x = 180.0f, d.y = 200.0f, d.radius = 6.0f;
+    CHECK(!pic.dab(d));
+    d.full = 60.0f;
+    CHECK(pic.dab(d));
 }

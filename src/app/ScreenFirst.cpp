@@ -201,6 +201,7 @@ bool App::screenFirstDab(float x, float y, float pressure) {
     d.x = (x - c.x) * scale;
     d.y = (c.h - (y - c.y)) * scale;
     d.radius = st.radiusPx * scale * (st.pressureSize ? std::max(pressure, 0.05f) : 1.0f);
+    d.full = st.radiusPx * scale;
     d.strength = st.strength * (st.pressureStrength ? pressure : 1.0f);
     d.focal = st.focal;
     d.brush = st.brush;
