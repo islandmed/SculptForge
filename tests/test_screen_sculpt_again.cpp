@@ -4,6 +4,7 @@
 // ScreenSculpt::again(): a stroke begun on the picture of others, before they are on the mesh, comes out as if the pen had waited for them.
 #include "TestHarness.h"
 
+#include "app/PicturePick.h"
 #include "core/BVH.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
@@ -14,6 +15,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
+#include <memory>
 #include <vector>
 
 using namespace sf;
@@ -260,4 +263,138 @@ TEST(screen_sculpt_a_stroke_that_would_lack_its_mask_is_not_done_again) {
     tree.build(ball.mesh);
     ScreenSculpt anew;
     CHECK(pics[1].again(anew, ball.mesh, press, Ball::by(ball.mesh, tree)) == ScreenSculpt::Again::Wrong);
+}
+
+// The two read the surface from two pictures: the one that waited from the one drawn, the one done again from rays. They show the same mesh, but not from the same place in each
+// pixel. Begun at the model's outline, where a part of a pixel is much depth, both must still put their dabs in one place.
+TEST(screen_sculpt_a_stroke_done_again_at_the_outline_is_the_one_that_waited_whichever_place_in_the_pixel_its_picture_shows) {
+    constexpr int kSide = 900;
+    Mesh ring = makeTorus(640, 2.0f);
+    ring.recomputeAllNormals();
+    {
+        const std::vector<glm::vec3> n = ring.normals;
+        for (size_t i = 0; i < ring.positions.size(); ++i) { // (folds)
+            const glm::vec3 p = ring.positions[i];
+            ring.positions[i] += n[i] * (0.025f * std::sin(14.0f * p.x + 3.0f * p.y) * std::cos(11.0f * p.z - 4.0f * p.x));
+        }
+    }
+    ring.recomputeAllNormals();
+    BVH tree;
+    tree.build(ring);
+    struct Case {
+        float turn, lean;
+        glm::vec2 a, along, b, back; // the first stroke, ending at the outline; the second, begun there
+        BrushType brush;
+        bool in;
+    };
+    // From the pictures the first two come out the same, the others 13 to 61 % of the height apart.
+    const Case cases[] = {
+        {0x1.068a74p-3f, 0x1.44251cp-2f, {0x1.5202e8p+9f, 0x1.93fd1p+8f}, {0x1.e663dep+3f, -0x1.348bcap+3f}, {0x1.77aefp+9f, 0x1.643184p+8f}, {-0x1.59365p+2f, 0x1.1a1ec4p+4f}, BrushType::Clay, false},
+        {0x1.846p+2f, 0x1.7ea2b4p-2f, {0x1.910c24p+8f, 0x1.1545dcp+9f}, {-0x1.ca666ep+3f, 0x1.5cc6e4p+3f}, {0x1.55df3cp+8f, 0x1.2bc8fp+9f}, {0x1.f00fd8p+1f, -0x1.206f7cp+4f}, BrushType::Clay, true},
+        {0x1.ce18cp+0f, 0x1.7254bp-1f, {0x1.5ee152p+9f, 0x1.4e9d94p+8f}, {0x1.e8b482p+3f, 0x1.30ddb8p+3f}, {0x1.86c3c6p+9f, 0x1.8060ap+8f}, {-0x1.23ac8cp+4f, 0x1.62bdccp+1f}, BrushType::Clay, false},
+        {0x1.3af256p+1f, 0x1.39c3b8p+0f, {0x1.270d18p+9f, 0x1.bf17ecp+7f}, {-0x1.c852aep+2f, -0x1.087128p+4f}, {0x1.165fecp+9f, 0x1.2477bcp+7f}, {0x1.09062ep+4f, 0x1.033f2p+3f}, BrushType::Clay, true},
+        {0x1.7b514cp+2f, 0x1.5d9fdp-1f, {0x1.54c99cp+7f, 0x1.b469f2p+8f}, {-0x1.15d968p+3f, -0x1.f88e18p+3f}, {0x1.faca78p+6f, 0x1.651098p+8f}, {-0x1.e10f68p+1f, 0x1.20d51p+4f}, BrushType::Clay, false},
+        {0x1.ae1f6p+0f, 0x1.a71b26p-1f, {0x1.48723p+8f, 0x1.0d5328p+8f}, {-0x1.dc7f8ap+0f, -0x1.1e74c2p+4f}, {0x1.3ee528p+8f, 0x1.62ea3cp+7f}, {0x1.ac4484p+3f, 0x1.95e3ep+3f}, BrushType::Clay, false},
+        {0x1.a26cbp+1f, 0x1.222004p+0f, {0x1.0ed734p+9f, 0x1.38296ep+9f}, {-0x1.168928p+2f, -0x1.17747cp+4f}, {0x1.035a64p+9f, 0x1.0a0f6p+9f}, {0x1.e0ed18p+3f, 0x1.55dcd2p+3f}, BrushType::Standard, false},
+        {0x1.46ef2ap+2f, 0x1.2d2df2p-1f, {0x1.62c274p+9f, 0x1.51134ap+8f}, {0x1.90a368p+3f, 0x1.9dd77cp+3f}, {0x1.843b1p+9f, 0x1.963948p+8f}, {-0x1.1db46p+0f, -0x1.267c0cp+4f}, BrushType::Standard, false},
+        {0x1.be562cp+1f, 0x1.829716p-1f, {0x1.ca1de6p+7f, 0x1.6c645ap+8f}, {-0x1.438806p+3f, -0x1.dc8dc2p+3f}, {0x1.65871p+7f, 0x1.224f2cp+8f}, {0x1.1cab44p+4f, 0x1.35ee44p+2f}, BrushType::Clay, false},
+        {0x1.98cce2p+0f, 0x1.ce7f74p-1f, {0x1.88ca52p+7f, 0x1.782a9p+8f}, {-0x1.7015e8p+2f, -0x1.10e72ep+4f}, {0x1.4c6424p+7f, 0x1.1e9ae2p+8f}, {0x1.fb03dep+3f, 0x1.2dd216p+3f}, BrushType::Clay, false},
+    };
+    ScreenSculpt::View v;
+    v.width = v.height = kSide;
+    PicturePickFrom from; // (the canvas is the picture)
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSide), float(kSide));
+    Camera& cam = from.pick.camera;
+    cam.distance = 6.0f, cam.fovY = 0.45f;
+    const glm::vec2 aside(-0.125f, -0.375f);
+    size_t number = 0, over = 0;
+    for (const Case& c : cases) {
+        const glm::vec3 eye = 6.0f * glm::vec3(std::cos(c.turn) * std::cos(c.lean), std::sin(c.lean), std::sin(c.turn) * std::cos(c.lean));
+        cam.yaw = 1.57079633f - c.turn, cam.pitch = c.lean;
+        if (glm::distance(cam.position(), eye) > 0.01f) cam.pitch = -c.lean;
+        CHECK(glm::distance(cam.position(), eye) < 1e-4f);
+        v.view = cam.view(), v.proj = cam.projection();
+        ScreenSculpt::Dab d;
+        d.radius = 120.0f, d.strength = 0.5f, d.brush = c.brush, d.invert = c.in, d.share = 1.0f;
+        const auto draw = [&](ScreenSculpt& pic, glm::vec2 at, glm::vec2 step) {
+            for (int i = 0; i < 6; ++i) {
+                d.x = at.x + step.x * float(i), d.y = at.y + step.y * float(i);
+                pic.pen(d);
+                pic.takeChanged();
+            }
+            pic.lift();
+        };
+        const auto press = [&](glm::vec2 at) {
+            ScreenSculpt::Dab p = d;
+            p.x = at.x, p.y = at.y;
+            return p;
+        };
+        const ScreenSculpt::Rect all{0, 0, kSide, kSide};
+        ScreenSculpt first;
+        CHECK(first.begin(v, ScreenSculpt::castDepth(v, all, Ball::by(ring, tree))));
+        const ScreenSculpt::Dab p = press(c.a), q = press(c.b);
+        first.ground(ring, 1, &p);
+        draw(first, c.a, c.along);
+        ScreenSculpt second;
+        second.beginOn(first);
+        draw(second, c.b, c.back);
+        Mesh before = ring;
+        Ball::lay(first, before);
+        BVH now;
+        now.build(before);
+        // The depths of a view whose pixels' middles lie where `aside` says, told as those of this one.
+        ScreenSculpt::View beside = v;
+        beside.proj = glm::translate(glm::mat4(1.0f), glm::vec3(-2.0f * aside / float(kSide), 0.0f)) * v.proj;
+        const std::vector<float> drawn = ScreenSculpt::castDepth(beside, all, Ball::by(before, now));
+        float off[2];
+        for (const bool mesh : {false, true}) { // the dabs' places from the pictures; from the mesh
+            const auto picker = [&] { return mesh ? std::make_shared<PicturePick>(from, before, now) : nullptr; };
+            ScreenSculpt anew, waited;
+            CHECK(second.again(anew, before, {1, q, {}, false, {}, {}, {}}, Ball::by(before, now), picker()) == ScreenSculpt::Again::Done);
+            CHECK(waited.begin(v, drawn));
+            waited.pickWith(picker());
+            waited.ground(before, 1, &q);
+            draw(waited, c.b, c.back);
+            Mesh redone = before, truth = before;
+            Ball::lay(anew, redone);
+            Ball::lay(waited, truth);
+            off[mesh] = farthest(redone, truth) / farthest(before, truth);
+        }
+        std::printf("  at the outline, case %zu, %s%s: %.1f %% of the height apart with the places from the pictures, %.2f %% from the mesh\n", ++number, brushName(c.brush), c.in ? " carved" : "", double(100.0f * off[0]), double(100.0f * off[1]));
+        CHECK(off[1] <= 0.05f);
+        over += off[0] > 0.05f;
+    }
+    CHECK(over > 0); // (or this test shows nothing)
+}
+
+// The mesh is only lent to a stroke under the pen. If it changes all the same, an undo or another model in its place, the stroke never looks at it again and goes on
+// from its picture.
+TEST(screen_sculpt_a_stroke_lets_go_of_a_mesh_that_changes_under_the_pen) {
+    const Ball ball;
+    for (const bool other : {false, true}) {
+        Mesh mesh = ball.mesh;
+        BVH tree;
+        tree.build(mesh);
+        PicturePickFrom from;
+        from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+        from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
+        ScreenSculpt pic;
+        CHECK(pic.begin(ball.v, ball.cast(mesh)));
+        ScreenSculpt::Dab d;
+        d.radius = 40.0f, d.strength = 0.5f, d.share = 1.0f, d.x = kSize * 0.5f - 40.0f, d.y = kSize * 0.5f;
+        pic.ground(mesh, 4, &d);
+        pic.pickWith(std::make_shared<PicturePick>(from, mesh, tree));
+        CHECK(pic.dab(d));
+        CHECK(pic.picks());
+        if (other) {
+            mesh = makeIcosphere(3);
+        } else {
+            mesh.positions[0] *= 1.01f;
+            mesh.markDirty(0);
+        }
+        d.x += 12.0f;
+        CHECK(pic.dab(d));
+        CHECK(!pic.picks());
+        CHECK(pic.dabs() == 2);
+    }
 }

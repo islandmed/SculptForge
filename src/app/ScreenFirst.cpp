@@ -199,12 +199,26 @@ ScreenSculpt::Dab App::screenFirstBrush(const ScreenSculpt& pic, float x, float 
     return d;
 }
 
+// The view, the canvas and the brush the dabs of a stroke on this picture are picked with, as dabAt has them.
+PicturePickFrom App::screenFirstPickFrom(const ScreenSculpt& pic) const {
+    const DabSettings st = dabSettings();
+    const CanvasRect c = canvasRect();
+    PicturePickFrom f;
+    f.pick.camera = partCamera(), f.pick.canvas = glm::vec4(c.x, c.y, c.w, c.h), f.pick.worldRadius = st.worldRadius, f.pick.culling = st.backfaceCulling;
+    f.scale = c.h > 0.0f ? pic.height() / c.h : 1.0f;
+    f.filter = pickSmoother_, f.filter.reset();
+    return f;
+}
+
 // The points of the mesh that go along with the strokes on this picture: about a million, and as many again round a brush too small for those.
 void App::screenFirstGround() {
     const Uint64 t0 = SDL_GetTicksNS();
     picture_->press = {groundEach(doc_.mesh), screenFirstBrush(picture_->pic, lastX_, lastY_), {}, false, {}, {}, {}};
     const size_t before = pictureTaken_.holds(doc_.mesh, picture_->press.each) ? pictureTaken_.who.size() : 0;
     picture_->pic.ground(doc_.mesh, picture_->press, &pictureTaken_);
+    // (A new picture: nothing is being laid, so the mesh can be asked, until this stroke's own laying begins.)
+    picture_->from = screenFirstPickFrom(picture_->pic);
+    if (pictureStrokes_.empty() && !(solver_ && solver_->busy())) picture_->pic.pickWith(std::make_shared<PicturePick>(picture_->from, doc_.mesh, doc_.bvh, picture_->press.weight));
     pictureTakenAll_ = false;
     SDL_Log("picture stroke: %zu points of the model go along, taken in %.1f ms (%zu read before the press; by %.1f ms all over, %.1f denser ones, %.1f of no triangle, %.1f end)", picture_->pic.groundPoints(), msSince(t0), before,
             double(picture_->pic.groundMs()[0]), double(picture_->pic.groundMs()[1]), double(picture_->pic.groundMs()[2]), double(picture_->pic.groundMs()[3]));
@@ -340,6 +354,7 @@ bool App::screenFirstRelease() {
     drainStrokeDabs(0.0);
     if (screenFirst_ != ScreenFirst::Painting) return false;
     picture_->pic.lift(); // (every end of a stroke comes through here: the dab it had only begun goes off the picture)
+    picture_->pic.pickWith(nullptr); // (the mesh was only lent while the pen was down: whatever ended the stroke may change it now)
     screenFirstShow();
     if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) { // the picture as the pen left it, beside the mesh's next frame
         screenFirstShot(to, 1);
@@ -355,10 +370,10 @@ bool App::screenFirstRelease() {
 }
 
 // The mesh along a line of sight, for ScreenSculpt::again. On the thread that has the mesh, and its helpers.
-ScreenSculpt::Cast App::screenFirstCast() const {
-    return [this](const glm::vec3& from, const glm::vec3& way, glm::vec3& at) {
+ScreenSculpt::Cast App::screenFirstCast(bool frontOnly) const {
+    return [this, frontOnly](const glm::vec3& from, const glm::vec3& way, glm::vec3& at) {
         RayHit hit;
-        if (!doc_.bvh.raycast(doc_.mesh, from, way, hit)) return false;
+        if (!doc_.bvh.raycast(doc_.mesh, from, way, hit, frontOnly)) return false;
         at = hit.position;
         return true;
     };
@@ -388,7 +403,8 @@ void App::screenFirstLay(PictureStroke& p) {
         const bool crosses = p.pic.crosses();
         if (crosses && !keep) {
             pictureAgainRuns_ = AgainRuns::Now;
-            const ScreenSculpt::Again how = p.pic.again(pictureAgain_, doc_.mesh, p.press, screenFirstCast());
+            const ScreenSculpt::Again how = p.pic.again(pictureAgain_, doc_.mesh, p.press, screenFirstCast(p.from.pick.culling), std::make_shared<PicturePick>(p.from, doc_.mesh, doc_.bvh, p.press.weight));
+            pictureAgain_.pickWith(nullptr); // (the mesh is about to move)
             redone = how == ScreenSculpt::Again::Done;
             if (how == ScreenSculpt::Again::Wrong) SDL_Log("picture stroke: WRONG: done again it would lack its image, its mask or the brush's own formula; laid as it was drawn");
             pictureAgainRuns_ = AgainRuns::Over;
@@ -583,6 +599,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     const Uint64 t0 = SDL_GetTicksNS();
     picture_ = newPictureStroke();
     picture_->pic.beginOn(last);
+    picture_->from = screenFirstPickFrom(picture_->pic); // (for when it is done again: the mesh is being moved now)
     picture_->press = before.press, picture_->press.brush = press; // (one model, one picture: all the rest is the same)
     screenFirst_ = ScreenFirst::Painting;
     drag_ = Drag::Stroke;

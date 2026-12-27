@@ -67,11 +67,11 @@ bool ScreenSculpt::crosses() const {
     return false;
 }
 
-ScreenSculpt::Again ScreenSculpt::again(ScreenSculpt& to, const Mesh& mesh, const Press& press, const Cast& cast) const {
+ScreenSculpt::Again ScreenSculpt::again(ScreenSculpt& to, const Mesh& mesh, const Press& press, const Cast& cast, std::shared_ptr<Picker> picker) const {
     Rect box = press.brush ? around(*press.brush) : Rect{};
     for (const Dab& d : asked_) box.add(around(d));
     if (asked_.empty() || !to.begin(v_, castDepth(v_, box, cast))) return Again::Nothing;
-    to.cast_ = box;
+    to.cast_ = box, to.picker_ = std::move(picker);
     if (roams_) to.roam();
     if (twice_ && !to.mirror(copy_)) return Again::Wrong;
     if (ground_) to.ground(mesh, press);

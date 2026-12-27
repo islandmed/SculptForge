@@ -55,6 +55,7 @@ void ScreenSculpt::clear() {
     for (auto& of : dabParts_) std::fill_n(of, 4, 0.0);
     roams_ = twice_ = false, aside_ = 0.0f, handed_ = 0, reached_[0] = reached_[1] = {}, grid_.reset(), earlier_.clear(), takes_.reset();
     before_.clear(), shown_.clear(), kept_.clear(), notes_.clear();
+    picker_.reset();
 }
 
 bool ScreenSculpt::begin(const View& v, std::span<const float> depth, std::span<const uint8_t> takes) {
@@ -370,8 +371,17 @@ bool ScreenSculpt::grounded(const Dab& d) const {
     return there >= kLeast || (there == 0 && covered(center, reach, r)); // (as many there as here would be, and none: the model has nothing on that side)
 }
 
+bool ScreenSculpt::askPicker(const Dab& asked, bool shown) {
+    told_ = asked.touch, toldRadius_ = 0.0f;
+    if (picker_ && !picker_->holds()) picker_.reset(); // (the rest of the stroke from the picture)
+    if (!picker_ || told_ || twice_) return true;
+    Picked got;
+    if (!picker_->pick(asked, shown, got)) return false;
+    told_ = got.at, toldRadius_ = got.radius;
+    return true;
+}
+
 bool ScreenSculpt::dab(const Dab& asked) {
-    told_ = asked.touch;
     if (!run_.showing) asked_.push_back(asked), asked_.back().touch.reset(); // (done again it finds its place anew)
     auto since = std::chrono::steady_clock::now();
     const auto lap = [&](int part) {
@@ -384,6 +394,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
     const float r = std::max(d.radius, 1.0f);
     if (!std::isfinite(d.x) || !std::isfinite(d.y) || !std::isfinite(d.strength) || !std::isfinite(r)) return false;
     if (roams_) return roamingDab(d);
+    if (!askPicker(asked, run_.showing)) return false;
     glm::vec3 touched;
     bool known = false;
     const float full = std::isfinite(d.full) ? std::max(d.full, r) : r;
@@ -445,7 +456,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
         DabParams p;
         p.center = inMesh(d.x, d.y, l.at);
         p.viewDir = -glm::normalize(turn[2]);
-        p.radius = r * (ortho_ ? 1.0f : d0_ * std::exp(-l.at / f_)) / f_;
+        p.radius = toldRadius_ > 0.0f ? toldRadius_ : r * (ortho_ ? 1.0f : d0_ * std::exp(-l.at / f_)) / f_;
         p.strength = strength, p.invert = d.invert, p.focal = d.focal;
         p.strokeDelta = laid_.empty() ? glm::vec3(0.0f) : p.center - laid_.back().mesh.kernel.center;
         const glm::vec3 n = glm::normalize(turn * glm::vec3(-lean, 1.0f - glm::dot(lean, ray)));
@@ -458,7 +469,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
             const OnMesh seen = l.mesh;
             if (!known) touched = meanPlace(*ground_, l.mesh, !run_.showing);
             PickSmoother shown = steady_; // (a dab only shown reads it and doesn't feed it)
-            touched = steady(run_.showing ? shown : steady_, touched, p.radius * full / r);
+            if (!(toldRadius_ > 0.0f)) touched = steady(run_.showing ? shown : steady_, touched, p.radius * full / r); // (else the picker has)
             const size_t on = planeOn(*ground_, l.mesh, !run_.showing, &touched);
             if (on < kFew && !allThere(l.mesh.kernel.center, l.mesh.kernel.r, r)) {
                 l.mesh = seen;
@@ -489,6 +500,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
 
     laid_.push_back(l);
     lap(1);
+    if (picker_ && !run_.showing) picker_->laid(l.mesh);
     if (ground_ && !run_.showing) { // (what is only shown hasn't happened)
         if (rule && rule->remembers && ground_->notes.empty()) ground_->notes.assign(ground_->pos.size(), 0.0f);
         if ((rule || clay) && ground_->first.empty()) ground_->first = ground_->pos;

@@ -7,6 +7,7 @@
 #include "ai/BrushAssistant.h"
 #include "ai/Consent.h"
 #include "ai/HttpWorkers.h"
+#include "app/PicturePick.h"
 #include "app/Actions.h"
 #include "app/AssetLibrary.h"
 #include "app/AxisGizmo.h"
@@ -705,6 +706,7 @@ private:
         Uint64 lift = 0;
         uint64_t number = 0;
         ScreenSculpt::Press press; // what ScreenSculpt::ground() got at its press, or would have on a new picture
+        PicturePickFrom from;      // ... and what its dabs are picked with
     };
     std::shared_ptr<PictureStroke> picture_; // the one being painted
     std::deque<std::shared_ptr<PictureStroke>> pictureStrokes_;
@@ -730,7 +732,8 @@ private:
     bool screenFirstPress(float x, float y, Uint8 button); // a press while they are being laid: true when it needn't wait
     bool screenFirstPressNow(float x, float y, Uint8 button);
     bool screenFirstRelease();                // the pen lifts. False: there was no such stroke
-    ScreenSculpt::Cast screenFirstCast() const;
+    ScreenSculpt::Cast screenFirstCast(bool frontOnly = false) const;
+    PicturePickFrom screenFirstPickFrom(const ScreenSculpt& pic) const;
     void screenFirstLay(PictureStroke& p);    // onto the mesh (the solver thread's, or here)
     void screenFirstStart();                  // the next one to the solver thread
     void screenFirstPump();                   // once a frame

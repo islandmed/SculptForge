@@ -611,9 +611,17 @@ glm::vec3 ScreenSculpt::meanPlace(Ground& g, const OnMesh& d, bool keep) {
 
 size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* touched, size_t* there) {
     struct Sums {
-        glm::dvec3 normal{0.0}, center{0.0}, facing{0.0}; // (facing: the normals of the points that face the eye)
+        glm::dvec3 normal{0.0}, center{0.0};
+        // The two sides by themselves, those that face the eye and those that face away: their normals, places (from the centre) and weights.
+        glm::dvec3 facing{0.0}, away{0.0}, facingAt{0.0}, awayAt{0.0};
+        double facingWeight = 0.0, awayWeight = 0.0;
         double weight = 0.0;
         size_t points = 0;
+        Sums& operator+=(const Sums& o) {
+            normal += o.normal, center += o.center, facing += o.facing, away += o.away, facingAt += o.facingAt, awayAt += o.awayAt;
+            facingWeight += o.facingWeight, awayWeight += o.awayWeight, weight += o.weight, points += o.points;
+            return *this;
+        }
     };
     constexpr size_t kBlock = 1 << 13;
     PlaneKernel& k = d.kernel;
@@ -634,7 +642,9 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
             if (!(far < k.r * k.r)) return;
             const float w = brushFalloff(std::sqrt(far), k.r, k.focal) * stands(i);
             to.normal += glm::dvec3(n * w), to.center += glm::dvec3(x * w), to.weight += double(w), ++to.points;
-            if (glm::dot(n, -d.ray) > 0.0f) to.facing += glm::dvec3(n * w); // (the image's are mirrored here: the same as facing the mirrored eye there)
+            const float eye = glm::dot(n, -d.ray); // (the image's are mirrored here: the same as facing the mirrored eye there)
+            if (eye > 0.0f) to.facing += glm::dvec3(n * w), to.facingAt += glm::dvec3(o * w), to.facingWeight += double(w);
+            else if (eye < 0.0f) to.away += glm::dvec3(n * w), to.awayAt += glm::dvec3(o * w), to.awayWeight += double(w);
         };
         for (size_t n = b; n < e; ++n) {
             const uint32_t i = near[n];
@@ -650,23 +660,31 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
     }, kBlock);
     Sums all, image;
     for (const Both& s : parts) {
-        all.normal += s.own.normal, all.center += s.own.center, all.facing += s.own.facing, all.weight += s.own.weight, all.points += s.own.points;
-        image.normal += s.image.normal, image.center += s.image.center, image.facing += s.image.facing, image.weight += s.image.weight, image.points += s.image.points;
+        all += s.own, image += s.image;
     }
     if (there) *there = image.points;
     if (!(all.weight > 0.0)) return 0;
     k.center = center;
     // A thin Part has both walls in the brush and their normals cancel: what is left points outward only by a hair, less than the noise of thinned
-    // points. There the side is the facing points'. Held normals (a mean longer than 0.35) go in as they are.
-    constexpr double kCancels = 0.25, kHeld = 0.35;
-    const auto side = [](Sums& of) {
+    // points. There the side is the facing points'. Only there: the walls of a groove cancel too and are no sheet's. A sheet has each side of one mind,
+    // the two against each other, and the far one behind the near one, along the facing side's normal (a groove's overhang lies in front of its floor).
+    // Every bar is a ramp, so no dab flips.
+    const auto side = [&](Sums& of) {
         if (!(of.weight > 0.0)) return;
-        const double held = glm::length(of.normal) / of.weight, seen = glm::length(of.facing);
-        if (!(held < kHeld && seen > 0.0)) return;
-        const double t = std::clamp((held - kCancels) / (kHeld - kCancels), 0.0, 1.0);
-        const glm::dvec3 whole = held > 0.0 ? glm::normalize(of.normal) : of.facing / seen;
-        const glm::dvec3 mixed = glm::mix(of.facing / seen, whole, t * t * (3.0 - 2.0 * t));
-        if (glm::length(mixed) > 1e-6) of.normal = mixed;
+        const double held = glm::length(of.normal) / of.weight, seen = glm::length(of.facing), unseen = glm::length(of.away);
+        if (!(held < 0.35 && seen > 0.0 && unseen > 0.0)) return;
+        const auto ramp = [](double from, double to, double x) {
+            const double t = std::clamp((x - from) / (to - from), 0.0, 1.0);
+            return t * t * (3.0 - 2.0 * t);
+        };
+        const glm::dvec3 front = of.facing / seen;
+        const double behind = glm::dot(of.facingAt / of.facingWeight - of.awayAt / of.awayWeight, front);
+        const double sheet = ramp(0.5, 0.6, seen / of.facingWeight) * ramp(0.5, 0.6, unseen / of.awayWeight) * ramp(0.75, 0.85, -glm::dot(front, of.away / unseen)) *
+                             ramp(0.0, 0.01 * double(k.r), behind);
+        if (const double take = (1.0 - ramp(0.25, 0.35, held)) * sheet; take > 0.0) {
+            const glm::dvec3 mixed = glm::mix(held > 0.0 ? glm::normalize(of.normal) : front, front, take);
+            if (glm::length(mixed) > 1e-6) of.normal = mixed;
+        }
     };
     side(all), side(image);
     PlaneKernel::frameFromSums(all.normal, all.center, all.weight, k.viewDir, k.areaNormal, k.areaCenter);

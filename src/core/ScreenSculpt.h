@@ -275,6 +275,22 @@ public:
     static void waitedMove(const Waiting& w, glm::vec3& at, glm::vec3& normal); // the shader's rule on the CPU
     void clear();
 
+    // The pen's place from the mesh itself, as the brush on the mesh gets it: asked when a dab's turn comes, with the dabs before it told (app/PicturePick.h). Without
+    // one, or with an image of its own, the picture and its points say where: pixels off beside an outline.
+    struct Picked {
+        glm::vec3 at{0.0f};
+        float radius = 0.0f; // in the mesh's space, the pen's pressure in it
+    };
+    class Picker {
+    public:
+        virtual ~Picker() = default;
+        virtual bool holds() const = 0; // what it borrowed is as it was: asked before each pick, and it is let go of for good if not
+        virtual bool pick(const Dab& asked, bool shown, Picked& out) = 0; // `shown`: only shown until the next, nothing may be kept of it. False: no dab
+        virtual void laid(const OnMesh& dab) = 0;                         // a whole dab, once, in order
+    };
+    bool picks() const { return picker_ != nullptr; }
+    void pickWith(std::shared_ptr<Picker> picker) { picker_ = std::move(picker); } // after begin(); null: what it borrows is another's from here on
+
     // A stroke begun on others' picture finds its places where that picture has them: nearly where the mesh will, and at an outline they have moved up to a tenth
     // of the brush beside it. Once those strokes are on the mesh it is done again, all of it, as from a new picture (ScreenSculptAgain.cpp).
     using Cast = std::function<bool(const glm::vec3& from, const glm::vec3& way, glm::vec3& at)>; // the first of the mesh along a line of sight. Asked on all threads
@@ -282,7 +298,7 @@ public:
     // This stroke anew, into `to`: `mesh` has the ones before it by now, `press` is what ground() would have got had it waited. It roams and has an image if this
     // one does. Nothing: it finds no surface there; Wrong: `to` lacks something this one has. After either, keep this one.
     enum class Again : uint8_t { Done, Nothing, Wrong };
-    Again again(ScreenSculpt& to, const Mesh& mesh, const Press& press, const Cast& cast) const;
+    Again again(ScreenSculpt& to, const Mesh& mesh, const Press& press, const Cast& cast, std::shared_ptr<Picker> picker = nullptr) const;
     static std::vector<float> castDepth(const View& v, const Rect& box, const Cast& cast); // the view's depth buffer within `box`, elsewhere nothing
     struct Apart {
         float most = 0.0f; // in depth, in pixels
@@ -364,7 +380,10 @@ private:
     std::shared_ptr<Ground> ground_; // goes on from stroke to stroke; one that is finished doesn't look at it again
     float groundMs_[4] = {};
     double dabParts_[2][4] = {};
-    std::optional<glm::vec3> told_; // Dab::touch
+    std::optional<glm::vec3> told_; // Dab::touch, or the picker's
+    float toldRadius_ = 0.0f;       // the picker's; 0: from the picture
+    std::shared_ptr<Picker> picker_;
+    bool askPicker(const Dab& asked, bool shown); // false: no dab there
     int strokesOn_ = 1;
     bool planned_ = false;           // the dabs have their planes from it: for good, unless
     size_t scarce_ = 0;
