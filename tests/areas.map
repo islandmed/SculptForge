@@ -163,6 +163,7 @@ ui_litsphere_manage         sculpt
 ui_live_move                sculpt
 ui_move_laying              sculpt
 ui_move_and_picture         sculpt
+ui_picture_and_move         sculpt
 ui_looks                    sculpt
 ui_mask_*                   sculpt
 ui_masking_panel            sculpt
