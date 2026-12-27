@@ -108,6 +108,12 @@ struct Beside {
     }
 };
 
+// What the lay's own code has made of the level so far: all of the mesh's points were given to it, in order.
+void takeLaid(Mesh& m, const Ride& ride) {
+    for (size_t i = 0; i < ride.who.size(); ++i) m.positions[ride.who[i]] = ride.feet[i];
+    m.recomputeAllNormals();
+}
+
 // One stroke along the top of the ring. Every `every` dabs, rays round the pen and beside it: MeshRay against every point through every dab.
 // `back`: the dabs go to and fro over one place this wide (radians), 0: straight on. `side`: rays each way from the pen's.
 void against(const Mesh& start, const char* name, BrushType type, float radius, int dabs, float back, int every, int side,
@@ -117,8 +123,8 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
     MeshRay ray;
     ray.begin(start, tree, weight, atReach);
     const Shown shown(start);
-    Mesh bent = start;
-    Beside beside; // (on a Micro level)
+    Mesh bent = start, asLaid = start; // (on a Micro level the ray is judged by what the lay makes of it; how far that is from every dab on the level itself is the lay's matter)
+    Beside beside;                     // (there)
     // There, dab by dab: how many rays are off, and the points the lay takes along beside the level's own.
     std::vector<double> casts;
     std::optional<Ride> ride;
@@ -150,7 +156,11 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
         if (check) {
             if (stale && !shown.micro) bentTree.refitAll(bent), stale = false;
             std::optional<Brute> brute;
-            if (shown.micro) brute.emplace(bent, from, way, 2.2f * radius);
+            if (shown.micro) {
+                CHECK(ride.has_value()); // (no test holds a level's points back)
+                takeLaid(asLaid, *ride);
+                brute.emplace(asLaid, from, way, 2.2f * radius);
+            }
             for (int i = -side; i <= side; ++i)
                 for (int j = -side; j <= side; ++j) {
                     const glm::vec3 o = from + glm::vec3(1.35f * radius * float(i) / float(side), 0.0f, 1.35f * radius * float(j) / float(side));
@@ -350,7 +360,7 @@ Mesh rippled(int segments, float high, float wave) {
 
 } // namespace
 
-// On a Micro level the ray meets the heights where a stroke laid so far would leave them: against every fine triangle of a level really taken through the dabs. `mesh`: how
+// On a Micro level the ray meets the heights where a stroke laid so far leaves them: against every fine triangle of what the lay's own code makes of the level. `mesh`: how
 // often the mesh's own ray is as far off there (it gives up where a line misses the bare base). `still`: the same line before and after the first dab, where that dab didn't
 // reach. Ten strokes: each a ray of its own on what the last one left. Then the stroke is laid in one, and the last ray meets that.
 TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) {
@@ -381,6 +391,7 @@ TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) {
                     std::vector<uint32_t> every(start.vertexCount());
                     std::iota(every.begin(), every.end(), 0u);
                     Ride ride(start, {}, every);
+                    Mesh asLaid = start;
                     float laid = 0.0f;
                     int laidFrom = 0;
                     for (int k = 0; k <= 43; ++k) {
@@ -394,12 +405,14 @@ TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) {
                         const bool met = ray.cast(from, way, a);
                         casts.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
                         if (print && (k < 3 || k % 6 == 0 || k == 43)) {
-                            const Brute brute(bent, from, way, 2.2f * radius);
+                            takeLaid(asLaid, ride);
+                            bentTree.refitAll(asLaid);
+                            const Brute brute(asLaid, from, way, 2.2f * radius);
                             for (const glm::vec3& o : eyes) {
                                 ours.add(ray, brute, o, way, radius);
                                 RayHit x;
                                 glm::vec3 y;
-                                const bool there = surfaceRaycast(bent, bentTree, o, way, x), truly = brute.cast(o, y);
+                                const bool there = surfaceRaycast(asLaid, bentTree, o, way, x), truly = brute.cast(o, y);
                                 meshRay += there != truly || (truly && glm::distance(x.position, y) > 0.01f * radius);
                             }
                         }
@@ -422,7 +435,6 @@ TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) {
                         ride.through(std::span(&d, 1));
                         for (size_t s = 0; s < ride.who.size(); ++s) laid = std::max(laid, glm::distance(ride.feet[s], bent.positions[ride.who[s]]));
                         if (laid > 1e-4f * radius && !laidFrom) laidFrom = k + 1;
-                        bentTree.refitAll(bent);
                     }
                     if (!print) continue;
                     const size_t out = boxes.outside();
