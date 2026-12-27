@@ -17,11 +17,12 @@ namespace {
 
 // One stroke along the top of the ring. Every `every` dabs, rays round the pen and beside it: MeshRay against every point through every dab.
 // `back`: the dabs go to and fro over one place this wide (radians), 0: straight on. `side`: rays each way from the pen's.
-void against(const Mesh& start, const char* name, BrushType type, float radius, int dabs, float back, int every, int side) {
+void against(const Mesh& start, const char* name, BrushType type, float radius, int dabs, float back, int every, int side,
+             const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}) {
     BVH tree;
     tree.build(start);
     MeshRay ray;
-    ray.begin(start, tree);
+    ray.begin(start, tree, weight, atReach);
     Mesh bent = start;
     BVH bentTree;
     bentTree.build(bent);
@@ -65,6 +66,8 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
         for (size_t v = 0; v < bent.vertexCount(); ++v) {
             ScreenSculpt::Point q;
             q.x = bent.positions[v], q.from = start.positions[v];
+            if (weight) q.weight = weight(uint32_t(v));
+            if (atReach && q.weight >= 0.0f && atReach(uint32_t(v)) < 0.0f) q.weight = -1.0f; // (not there: it stays where it was)
             if (d.take(q, false)) bent.positions[v] = q.x;
         }
         stale = true;
@@ -94,4 +97,23 @@ TEST(mesh_ray_is_the_ray_at_the_dabbed_mesh) {
     folded.recomputeAllNormals();
     for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Crease, BrushType::Pinch})
         for (const float radius : {0.08f, 0.25f}) against(folded, "folds", type, radius, 100, 0.0f, 10, 3);
+    // Points held back: by a soft mask, by a hard one, and points that aren't there (a covered shell). Stripes across the stroke, some dabs wide.
+    for (const Mesh* mesh : {&ring, static_cast<const Mesh*>(&folded)}) {
+        const auto along = [mesh](uint32_t v) { return std::atan2(mesh->positions[v].z, mesh->positions[v].x); };
+        const ScreenSculpt::Weight soft = [along](uint32_t v) { return 0.5f + 0.5f * std::sin(25.0f * along(v)); };
+        const ScreenSculpt::Weight hard = [along](uint32_t v) { return std::sin(25.0f * along(v)) > 0.0f ? 1.0f : 0.0f; };
+        const ScreenSculpt::Weight covered = [along](uint32_t v) { return std::sin(17.0f * along(v)) > 0.3f ? -1.0f : 1.0f; };
+        const char* name = mesh == &ring ? "ring" : "folds";
+        for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Crease}) {
+            std::printf("soft mask: ");
+            against(*mesh, name, type, 0.25f, 60, 0.0f, 10, 3, soft);
+            std::printf("hard mask: ");
+            against(*mesh, name, type, 0.25f, 60, 0.0f, 10, 3, hard);
+            std::printf("covered: ");
+            against(*mesh, name, type, 0.25f, 60, 0.0f, 10, 3, {}, covered);
+            std::printf("soft mask and covered, to and fro: ");
+            against(*mesh, name, type, 0.08f, 600, 0.16f, 100, 3, soft, covered);
+        }
+    }
+
 }
