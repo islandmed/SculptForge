@@ -304,6 +304,7 @@ void microFrontSearch(bool open) {
     Mesh ball = makeIcosphere(2, 1.0f);
     for (glm::uvec3& t : ball.triangles) std::swap(t.y, t.z); // (inside out: the near side looks away from the eye)
     if (open) std::erase_if(ball.triangles, [&](const glm::uvec3& t) { return ball.positions[t.x].y + ball.positions[t.y].y + ball.positions[t.z].y < 0.0f; });
+    ball.rebuildTopology(); // (else its lists still name the triangles just taken away, and microDivide reads past the end of those left)
     ball.recomputeAllNormals();
     Document doc = test::makeDoc(ball);
     std::string err;
