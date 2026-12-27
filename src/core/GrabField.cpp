@@ -96,9 +96,51 @@ bool Sculptor::grabField(const Mesh& mesh, GrabField& out) {
         std::vector<uint32_t> words;
     };
     std::vector<Run> runs(grabMirrors_.size());
+    // A big grab shaped by its falloff alone: the slope is the falloff's own derivative across the surface, a point's own data instead of
+    // all its faces' (the faces were two thirds of a big grab's press). Falloff under 0 is steep at the rim without end, a mask or hidden
+    // faces shape the weights too, and on a small grab a face is big against the falloff: those take the faces.
+    constexpr size_t kSmoothFrom = 16384;
+    const bool smooth = grabSmooth_ && grabFocal_ >= 0.0f && mesh.mask.empty() && !mesh.hasHidden() && grabCenters_.size() == grabMirrors_.size() &&
+                        grabVerts_.size() / grabMirrors_.size() >= kSmoothFrom;
+    const float power = std::exp2(2.0f * std::clamp(grabFocal_, -1.0f, 1.0f));
     size_t begin = 0;
     for (size_t c = 0; c < grabMirrors_.size(); ++c) {
         const size_t end = grabMirrors_[c].first, n = end - begin;
+        // (no slope: false, another copy has a share of this point)
+        const auto falloffSlope = [&](uint32_t v, float weight, glm::vec3& slope) {
+            const glm::vec3 o = mesh.positions[v] - grabCenters_[c];
+            const float dist = glm::length(o);
+            if (std::abs(brushFalloff(dist, grabRadius_, grabFocal_) * grabScale_ - weight) > 1e-6f) return false;
+            const float u = std::clamp(1.0f - dist / grabRadius_, 0.0f, 1.0f);
+            slope = glm::vec3(0.0f);
+            if (!(u > 0.0f) || !(dist > 0.0f)) return true;
+            const float t = power == 1.0f ? u : std::pow(u, power);
+            const glm::vec3 g = o * (-6.0f * t * (1.0f - t) * (power * t / u) * grabScale_ / dist); // (times the radius)
+            slope = g - mesh.normals[v] * glm::dot(g, mesh.normals[v]);
+            return true;
+        };
+        // Falloff alone, over the whole copy: its list is the points themselves (a point outside the rim turns by nothing one could see).
+        if (smooth) {
+            std::atomic<bool> shared{false};
+            Run& run = runs[c];
+            run.words.resize(n * 2);
+            poolFor(n, [&](size_t b, size_t e) {
+                if (shared.load(std::memory_order_relaxed)) return;
+                for (size_t i = b; i < e; ++i) {
+                    GrabEntry entry;
+                    entry.weight = grabWeights_[begin + i];
+                    entry.copy = uint32_t(c);
+                    if (!falloffSlope(grabVerts_[begin + i], entry.weight, entry.slope)) return shared.store(true, std::memory_order_relaxed);
+                    packGrabEntry(entry, &run.words[i * 2]);
+                }
+            });
+            if (!shared.load()) {
+                run.verts.assign(grabVerts_.begin() + std::ptrdiff_t(begin), grabVerts_.begin() + std::ptrdiff_t(end));
+                out.copies.push_back(grabMirrors_[c].second);
+                begin = end;
+                continue;
+            }
+        }
         poolFor(n, [&](size_t b, size_t e) {
             for (size_t i = begin + b; i < begin + e; ++i) grabWeightAt_[grabVerts_[i]] = grabWeights_[i] * vertexInfluence(mesh, grabVerts_[i]);
         });
@@ -116,6 +158,11 @@ bool Sculptor::grabField(const Mesh& mesh, GrabField& out) {
         poolFor(run.verts.size(), [&](size_t b, size_t e) {
             for (size_t i = b; i < e; ++i) {
                 const uint32_t v = run.verts[i];
+                if (GrabEntry entry; smooth && grabWeightAt_[v] > 0.0f && falloffSlope(v, grabWeightAt_[v], entry.slope)) {
+                    entry.weight = grabWeightAt_[v], entry.copy = uint32_t(c);
+                    packGrabEntry(entry, &run.words[i * 2]);
+                    continue;
+                }
                 // The slope over the faces around, each by its area, as the normal is summed (Mesh::updateNormals).
                 glm::vec3 sum(0.0f);
                 float area = 0.0f;

@@ -967,6 +967,11 @@ private:
     float grabFrontKeep_ = 1.0f; // what Front faces only left of the weight of the surface at the grab point (beginGrab)
     bool grabFrontHeld_ = false; // Front faces only holds some of the grab's surface (beginGrab)
     float grabRadius_ = 0.0f;
+    // The falloff each mirror's weights come from, for their slopes (grabField); `grabSmooth_`: nothing else shapes them (no option that
+    // cuts or eases the region), so where a weight is the falloff's own its slope is too.
+    std::vector<glm::vec3> grabCenters_;
+    float grabScale_ = 1.0f, grabFocal_ = 0.0f;
+    bool grabSmooth_ = false;
     glm::vec3 grabTotal_{0.0f};
     bool grabCaptured_ = false;
     void captureGrab(Mesh& mesh);

@@ -4074,6 +4074,10 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
     grabFrontHeld_ = false;
     grabRadius_ = p.radius;
     grabTotal_ = glm::vec3(0.0f);
+    grabCenters_.clear();
+    grabScale_ = std::clamp(p.strength * 2.0f, 0.0f, 1.0f);
+    grabFocal_ = p.focal;
+    grabSmooth_ = !p.surfaceDistance && !p.viewFalloff && !p.visibleOnly && !p.frontFacesOnly && !p.autoMask;
     if (!active_) return;
     if (mesh.micro) inkMesh_ = &mesh;
     // A micro level (core/Micro.h): Move deforms the base cage below it (dual scale: the detail is relative to the
@@ -4177,6 +4181,7 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
                 }
         }, kGrabBlock);
         grabMirrors_.push_back({grabVerts_.size(), m.m});
+        grabCenters_.push_back(c);
         const std::span<const uint32_t> leaves = bvh.queriedLeaves();
         grabLeaves_.insert(grabLeaves_.end(), leaves.begin(), leaves.end());
     }
