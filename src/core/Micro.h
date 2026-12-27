@@ -381,7 +381,8 @@ public:
     // dab, for Adaptive Detail tiles' depth (core/MicroTiles.h); 0 = unknown, the radius alone decides)
     // A whole stroke at once, the way dab() would have left it dab by dab: each grid point takes all the dabs that reach it in order, along its base
     // normal, and is rounded once. The dabs' centres lie on the surface as the stroke found it; each is where its ray (viewDir) meets what the dabs before it leave. The stroke's only change
-    // (undo as after dabs). False, and nothing done: not a brush for this (layTakes), Adaptive Detail tiles, the stroke has dabs already, or a ray so flat that its dab slid out of reach.
+    // (undo as after dabs). False, and nothing done: not a brush for this (layTakes), Adaptive Detail tiles, the stroke has dabs already, or a dab that left even the widest look. Then the
+    // caller lays the dabs one by one (app/MicroLay.h).
     struct LayDab {
         glm::vec3 center{0.0f}, viewDir{0.0f, 0.0f, -1.0f};
         float radius = 0.0f, strength = 0.0f, focal = 0.0f;
@@ -396,6 +397,7 @@ public:
     using LayPlace = std::function<bool(size_t k, const LayCast& cast, LayDab& dab)>;
     bool lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs, const LayPlace& place = {});
     double layFindMs = 0, layCoverMs = 0, laySaveMs = 0, layPlaneMs = 0, layAskMs = 0 /* of the planes: where the pen touches */, layPointsMs = 0, layStitchMs = 0; // the last lay()'s parts
+    size_t layLeaveAt = ~size_t(0); // (tests: this dab counts as fallen outside what was looked for, each time)
     int layLooks = 0; // how often it had to look for the triangles
     float layEnough = 2000.0f; // grid points under the smallest dab that steady its plane, at least (where the level has them)
     std::vector<LayDab> layPlaced; // its dabs where they touched, each after the ones before it (as many as it got; radius 0: none)

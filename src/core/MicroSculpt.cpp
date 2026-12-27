@@ -1241,6 +1241,7 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
             put.radius = 0.0f;
             continue;
         }
+        if (k == layLeaveAt) return Laid::Left;
         if (place || k > 0) {
             // (cut into detail, or a flat slant: it went past what was looked for)
             if (std::none_of(balls.begin(), balls.end(), [&](const glm::vec4& b) { return glm::distance(glm::vec3(b), d.center) + d.r <= b.w * 1.001f; })) return Laid::Left;

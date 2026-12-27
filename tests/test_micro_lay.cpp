@@ -7,6 +7,7 @@
 #include "TestHarness.h"
 
 #include "app/DabPick.h"
+#include "app/MicroLay.h"
 #include "core/Benchmark.h"
 #include "core/Document.h"
 #include "core/FocusDetail.h"
@@ -121,26 +122,17 @@ std::unique_ptr<MicroUndo> byDabs(Mesh& m, const BVH& bvh, const Stroke& s, cons
     return stroke.end(m);
 }
 
+LayDab likeOf(const Stroke& s) {
+    LayDab d;
+    d.strength = s.strength, d.invert = s.invert;
+    return d;
+}
+
 std::unique_ptr<MicroUndo> atOnce(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, MicroStroke& stroke, Took* ms = nullptr) {
-    std::vector<LayDab> dabs;
-    const auto t0 = std::chrono::steady_clock::now();
-    for (const DabPickFrom& f : w) { // (all on the surface as it is before the stroke: where to look)
-        DabParams p;
-        const auto cast = [&](const glm::vec3& eye, const glm::vec3& ray, bool frontOnly, RayHit& hit) { return penAt(m, bvh, eye, ray, frontOnly, hit); };
-        dabs.push_back(pickDabAgain(f, cast, nullptr, p) ? dabOf(s, p) : LayDab{});
-    }
-    if (ms) ms->picks = since(t0);
     stroke.begin(m);
-    PickSmoother smoother;
-    const auto t1 = std::chrono::steady_clock::now();
-    CHECK(stroke.lay(m, bvh, s.type, dabs, [&](size_t k, const MicroStroke::LayCast& cast, LayDab& d) {
-        DabParams p;
-        if (k == 0) smoother.reset();
-        if (!pickDabAgain(w[k], cast, &smoother, p)) return false;
-        d = dabOf(s, p);
-        return true;
-    }));
-    if (ms) ms->work = since(t1);
+    MicroLayTook took;
+    CHECK(layMicroStroke(stroke, m, bvh, s.type, w, likeOf(s), [&](const glm::vec3& eye, const glm::vec3& ray, bool frontOnly, RayHit& hit) { return penAt(m, bvh, eye, ray, frontOnly, hit); }, &took));
+    if (ms) ms->picks = took.looked, ms->work = took.worked;
     return stroke.end(m);
 }
 
@@ -418,6 +410,9 @@ TEST(micro_lay_seen_at_a_slant) {
                 for (int k = 0; k < s.times; ++k)
                     for (int i = 0; i <= count; ++i) w.push_back(pen(cam, pixelOf(cam, on(-half + step * float(k % 2 ? count - i : i))), px));
                 missed += one(was, bvh, s, turned < 40.0f ? "at 30" : turned < 50.0f ? "at 45" : "at 60", &w), ++all;
+                if (type != BrushType::Clay || edges < 2.0f) continue;
+                s.invert = true, s.times = 1, w.resize(size_t(count) + 1); // (cut into detail: the widest shifts under the pen)
+                missed += one(was, bvh, s, turned < 40.0f ? "at 30" : turned < 50.0f ? "at 45" : "at 60", &w), ++all;
             }
     std::printf("  %d of %d missed\n", missed, all);
     CHECK(missed == 0);
@@ -463,6 +458,69 @@ TEST(micro_lay_at_other_strengths_carved_and_under_soft_masks) {
     for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Flatten}) run(hardBase, type, 4.0f, 0.5f, 5, false, "heldbase"), run(hardOwn, type, 4.0f, 0.5f, 5, false, "heldown");
     std::printf("  %d of %d missed\n", missed, all);
     CHECK(missed == 0);
+}
+
+// A 'no' from lay(): the dabs one by one from the same stroke, so today's heights to the bit, with one undo for all of it. At the first dab, in the middle, at
+// the last; on tiles that stream in too.
+TEST(micro_lay_that_says_no_leaves_the_dabs_one_by_one) {
+    const auto check = [](const char* what, const auto& fresh, const BVH& bvh, const Stroke& s) {
+        const Way w = wayOf(s, fresh().micro->baseEdge);
+        const auto full = [](Mesh& m) {
+            if (m.micro->focus) m.micro->focus->ensureAllFull(*m.micro, false);
+        };
+        Mesh was = fresh(), today = fresh();
+        full(was);
+        const auto undoToday = byDabs(today, bvh, s, w);
+        full(today);
+        CHECK(!sameHeights(today, was));
+        for (const size_t at : {size_t(0), w.size() / 2, w.size() - 1}) {
+            Mesh m = fresh();
+            MicroStroke stroke;
+            stroke.layLeaveAt = at;
+            stroke.begin(m);
+            const bool atOnce = layMicroStroke(stroke, m, bvh, s.type, w, likeOf(s), [&](const glm::vec3& eye, const glm::vec3& ray, bool frontOnly, RayHit& hit) { return penAt(m, bvh, eye, ray, frontOnly, hit); });
+            auto undo = stroke.end(m);
+            full(m);
+            const bool same = sameHeights(m, today) && sameBase(m, was);
+            CHECK(!atOnce && stroke.layLooks == 3);
+            CHECK(same);
+            CHECK(undo != nullptr);
+            if (!undo) continue;
+            undo->swapWith(m);
+            full(m);
+            const bool back = sameHeights(m, was) && sameBase(m, was);
+            undo->swapWith(m);
+            full(m);
+            const bool again = sameHeights(m, today);
+            CHECK(back);
+            CHECK(again);
+            std::printf("  %-8s %-9s r %4.1f%s, no at dab %zu of %zu after %d looks: %s, one undo %s, redo %s\n", what, brushName(s.type), double(s.edges), s.invert ? " carved" : "", at + 1, w.size(), stroke.layLooks,
+                        same ? "today's to the bit" : "ANOTHER STROKE", back ? "exact" : "WRONG", again ? "exact" : "WRONG");
+        }
+    };
+    std::vector<Stroke> strokes(4);
+    strokes[1].type = strokes[2].type = BrushType::Clay, strokes[2].invert = true, strokes[2].edges = 12.0f, strokes[3].type = BrushType::Flatten, strokes[3].edges = 1.5f;
+    const Mesh rough = roughSphere(6, 3, 0.5f);
+    BVH bvh;
+    bvh.build(rough);
+    for (const Stroke& s : strokes) check("detail", [&] { return rough; }, bvh, s);
+    const auto dir = std::filesystem::temp_directory_path() / "sf-micro-lay-no-test";
+    std::filesystem::create_directories(dir);
+    const std::string path = (dir / "streamed.sfdetail").string();
+    std::string error;
+    CHECK(focusWriteSyntheticHead(path, 20000, 4, error));
+    const auto fresh = [&] {
+        Mesh m;
+        std::string why;
+        CHECK(FocusDetail::open(path, m, why) != nullptr);
+        return m;
+    };
+    const Mesh first = fresh();
+    CHECK(first.micro && first.micro->focus);
+    if (!first.micro || !first.micro->focus) return;
+    BVH tree;
+    tree.build(first);
+    for (const Stroke& s : strokes) check("streamed", fresh, tree, s);
 }
 
 // What the planes' sample costs in shape: 2000 points under the dab against 3000, the largest difference anywhere.
