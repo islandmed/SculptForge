@@ -1,14 +1,12 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Strokes on the picture that wait for the mesh (core/ScreenSculptWait.cpp): what a turned view moves the mesh's points by until they are
-// laid is what laying them does, on the side the picture never showed too. Anything else is a jump, or a hole, when the mesh arrives.
+// Strokes on the picture that wait for the mesh (core/ScreenSculptWait.cpp): what a turned view moves the mesh's points by is the strokes' own
+// dabs, one after the other, for every brush the picture takes, on the side it never showed too. Anything else is a jump, or a hole, when the mesh arrives.
 #include "TestHarness.h"
 
-#include "core/BVH.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
-#include "core/Sculpt.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -21,14 +19,13 @@ namespace {
 
 constexpr int kWide = 640, kHigh = 512;
 
-void waitingIsLaying(bool ortho, float focal, bool border) {
-    Mesh m = makeQuadSphere(260, 2.0f);
+void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert) {
+    const Mesh m = makeQuadSphere(200, 2.0f);
     ScreenSculpt::View v;
     v.view = glm::lookAt(glm::vec3(0.4f, 0.3f, 4.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-    const float half = border ? 0.8f : 1.3f, aspect = float(kWide) / float(kHigh); // (border: the ball is cut off by the picture's edge)
+    const float half = 1.3f, aspect = float(kWide) / float(kHigh);
     v.proj = ortho ? glm::ortho(-half * aspect, half * aspect, -half, half, 0.1f, 10.0f) : glm::perspective(2.0f * std::atan(half / 4.0f), aspect, 0.1f, 10.0f);
     v.width = kWide, v.height = kHigh;
-    const float radius = glm::length(m.positions[0]);
     std::vector<float> depth(size_t(kWide) * kHigh, 1.0f);
     const glm::mat4 back = glm::inverse(v.proj * v.view);
     for (int y = 0; y < kHigh; ++y)
@@ -36,75 +33,82 @@ void waitingIsLaying(bool ortho, float focal, bool border) {
             const glm::vec2 ndc((float(x) + 0.5f) / kWide * 2.0f - 1.0f, (float(y) + 0.5f) / kHigh * 2.0f - 1.0f);
             const glm::vec4 a = back * glm::vec4(ndc, -1.0f, 1.0f), b = back * glm::vec4(ndc, 1.0f, 1.0f);
             const glm::vec3 o = glm::vec3(a) / a.w, d = glm::normalize(glm::vec3(b) / b.w - o);
-            const float od = glm::dot(o, d), q = od * od - glm::dot(o, o) + radius * radius;
+            const float od = glm::dot(o, d), q = od * od - glm::dot(o, o) + 1.0f;
             if (q < 0.0f) continue;
             const glm::vec4 c = v.proj * v.view * glm::vec4(o + d * (-od - std::sqrt(q)), 1.0f);
             depth[size_t(y) * kWide + size_t(x)] = c.z / c.w * 0.5f + 0.5f;
         }
-    // Three strokes on across the ball's rim, where what turns into view was never seen (off the ball a dab takes the nearest place it shows).
-    std::vector<ScreenSculpt> pics(3);
+    // Two strokes on across the ball's rim (off the ball a dab takes the nearest place it shows).
+    std::vector<ScreenSculpt> pics(2);
     for (size_t k = 0; k < pics.size(); ++k) {
-        const float r = 70.0f - 15.0f * float(k);
-        if (k == 0) CHECK(pics[0].begin(v, depth, r));
-        else pics[k].beginOn(pics[k - 1], r);
+        const float r = 70.0f - 20.0f * float(k);
+        if (k == 0) CHECK(pics[0].begin(v, depth));
+        else pics[k].beginOn(pics[k - 1]);
         for (int i = 0; i <= 90; ++i) {
             const float t = float(i) / 90.0f;
             ScreenSculpt::Dab d;
-            d.x = kWide * (0.35f + 0.55f * t), d.y = kHigh * (0.35f + 0.12f * float(k) + 0.1f * t), d.radius = r, d.strength = 0.5f, d.focal = focal, d.share = 0.35f;
+            d.x = kWide * (0.35f + 0.55f * t), d.y = kHigh * (0.35f + 0.15f * float(k) + 0.1f * t), d.radius = r, d.strength = 0.5f, d.focal = focal, d.share = 0.35f;
+            d.brush = brush, d.invert = invert;
             pics[k].dab(d);
         }
     }
-    const std::vector<const ScreenSculpt*> all{&pics[0], &pics[1], &pics[2]};
-    const ScreenSculpt::Waiting three = ScreenSculpt::waiting(all), last = ScreenSculpt::waiting(std::span(all).subspan(1));
-    CHECK(!three.data.empty() && ScreenSculpt::waiting({}).data.empty());
-    const std::vector<glm::vec3> was = m.positions, wasNormal = m.normals;
-    std::vector<glm::vec3> between, betweenNormal;
-    BVH bvh;
-    bvh.build(m);
-    Sculptor sc;
-    ScreenSculpt::Scratch scratch;
-    for (size_t k = 0; k < pics.size(); ++k) {
-        std::vector<uint32_t> points;
-        std::vector<glm::vec3> moves;
-        pics[k].lay(m, scratch, points, moves);
-        CHECK(sc.beginStroke(m, "Sculpt"));
-        sc.moveVertices(m, bvh, points, moves);
-        sc.endStroke();
-        if (k == 0) between = m.positions, betweenNormal = m.normals;
-    }
+    const std::vector<const ScreenSculpt*> all{&pics[0], &pics[1]};
+    const ScreenSculpt::Waiting w = ScreenSculpt::waiting(all);
+    CHECK(!w.data.empty() && ScreenSculpt::waiting({}).data.empty());
+    std::vector<std::vector<ScreenSculpt::OnMesh>> dabs;
+    for (const ScreenSculpt& p : pics) dabs.push_back(p.onMesh(nullptr, nullptr));
+    size_t deep = 0; // dabs that weighed a point by where it began (PlaneKernel::byStart)
+    const auto laid = [&](const glm::vec3& x) {
+        ScreenSculpt::Point p;
+        p.x = x;
+        for (const auto& stroke : dabs) {
+            p.from = p.x;
+            for (const ScreenSculpt::OnMesh& d : stroke)
+                if (glm::vec3 by; d.offset(p, by)) deep += d.kernel.byStart(p.from) > 0.0f && by != glm::vec3(0.0f), p.x += by;
+        }
+        return p.x;
+    };
     const float px = v.proj[1][1] * 0.5f * kHigh / (ortho ? 1.0f : 3.0f); // pixels per unit, about
     const glm::vec3 eye(glm::inverse(v.view)[3]);
-    const auto compare = [&](const ScreenSculpt::Waiting& w, const std::vector<glm::vec3>& from, const std::vector<glm::vec3>& normals, const char* what) {
-        float worst = 0.0f, top = 0.0f, hidden = 0.0f;
-        double tilt = 0.0, tiltBefore = 0.0;
-        size_t count = 0;
-        for (size_t i = 0; i < from.size(); ++i) {
-            glm::vec3 p = from[i], n = normals[i];
-            ScreenSculpt::waitedMove(w, p, n);
-            const float way = glm::distance(m.positions[i], from[i]) * px;
-            worst = std::max(worst, glm::distance(p, m.positions[i]) * px), top = std::max(top, way);
-            if (way > 1.0f) {
-                if (!ortho && glm::dot(normals[i], eye - from[i]) < 0.0f) hidden = std::max(hidden, way);
-                tilt += double(glm::length(n - m.normals[i])), tiltBefore += double(glm::length(normals[i] - m.normals[i])), ++count;
-            }
-        }
-        tilt /= double(std::max<size_t>(count, 1)), tiltBefore /= double(std::max<size_t>(count, 1));
-        std::printf("  %s%s, focal %.1f, %s: up to %.1f px (out of sight %.1f), at most %.4f px from the mesh, normals %.4f off (unmoved %.4f), %zu KB\n", ortho ? "flat view" : "perspective",
-                    border ? ", at the border" : "", double(focal), what, double(top), double(hidden), double(worst), tilt, tiltBefore, w.data.size() / 64);
-        CHECK(top > 8.0f);
-        CHECK(ortho || border || hidden > 2.0f); // (at the border the rim is outside the picture)
-        CHECK(worst < 0.05f);
-        CHECK(tilt < 0.1 * tiltBefore + 0.004);
-    };
-    compare(three, was, wasNormal, "three strokes");
-    compare(last, between, betweenNormal, "the last two"); // (the first is on the mesh already)
+    float worst = 0.0f, top = 0.0f, hidden = 0.0f;
+    double tilt = 0.0, turned = 0.0;
+    size_t count = 0;
+    for (size_t k = 0; k < 3 * m.positions.size(); ++k) { // (the ball, and two shells inside it, inverted outside: a wall far beyond a dab's plane)
+        const size_t i = k % m.positions.size();
+        const glm::vec3 from = m.positions[i] * (1.0f + (invert ? 0.11f : -0.11f) * float(k / m.positions.size())), normal = m.normals[i], to = laid(from);
+        glm::vec3 p = from, n = normal;
+        ScreenSculpt::waitedMove(w, p, n);
+        const float way = glm::distance(to, from);
+        CHECK(way <= w.most);
+        worst = std::max(worst, glm::distance(p, to) * px), top = std::max(top, way * px);
+        if (way * px <= 1.0f) continue;
+        if (glm::dot(normal, ortho ? glm::vec3(glm::inverse(v.view)[2]) : eye - from) < 0.0f) hidden = std::max(hidden, way * px);
+        if (i % 7) continue;
+        const glm::vec3 a = glm::normalize(std::abs(normal.x) < 0.9f ? glm::cross(normal, glm::vec3(1.0f, 0.0f, 0.0f)) : glm::cross(normal, glm::vec3(0.0f, 1.0f, 0.0f)));
+        const glm::vec3 b = glm::cross(normal, a);
+        const float e = 1e-3f;
+        const glm::vec3 across = glm::cross(laid(from + a * e) - laid(from - a * e), laid(from + b * e) - laid(from - b * e));
+        if (glm::length(across) < 1e-9f) continue; // (folded flat)
+        const glm::vec3 want = glm::normalize(across);
+        tilt += double(glm::length(n - want)), turned += double(glm::length(normal - want)), ++count;
+    }
+    tilt /= double(std::max<size_t>(count, 1)), turned /= double(std::max<size_t>(count, 1));
+    std::printf("  brush %d%s%s, focal %.1f: up to %.1f px (out of sight %.1f), at most %.4f px from the dabs, normals %.4f off (unmoved %.4f), bound %.0f px, %zu KB, %zu by where they began\n", int(brush),
+                invert ? " inverted" : "", ortho ? ", flat view" : "", double(focal), double(top), double(hidden), double(worst), tilt, turned, double(w.most * px), w.data.size() / 64, deep);
+    CHECK(top > 1.0f);
+    CHECK(worst < 0.02f);
+    CHECK(tilt < 0.1 * turned + 0.004);
+    if (brush == BrushType::Clay) CHECK(deep > 1000);
+    if (brush == BrushType::Standard) CHECK(hidden > 2.0f);
 }
 
 } // namespace
 
-TEST(screen_sculpt_waiting_strokes_move_the_mesh_as_laying_them) {
-    waitingIsLaying(false, 0.0f, false);
-    waitingIsLaying(true, 0.0f, false);
-    waitingIsLaying(false, 0.4f, false);
-    waitingIsLaying(false, 0.0f, true);
+TEST(screen_sculpt_waiting_strokes_move_the_mesh_by_their_dabs) {
+    for (BrushType b : {BrushType::Standard, BrushType::Clay, BrushType::Flatten, BrushType::Trim, BrushType::Crease, BrushType::Pinch, BrushType::SharpCrease}) {
+        CHECK(ScreenSculpt::takes(b));
+        waitingIsTheDabs(b, false, 0.0f, false);
+        waitingIsTheDabs(b, false, 0.4f, true);
+    }
+    waitingIsTheDabs(BrushType::Standard, true, 0.0f, false);
 }

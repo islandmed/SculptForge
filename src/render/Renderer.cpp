@@ -1,5 +1,6 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "render/DabShader.h"
 #include "render/Renderer.h"
 #include "render/MicroRenderer.h"
 
@@ -43,68 +44,29 @@ namespace {
 const char* kWaitSH = R"(
 uniform bool uWaiting;
 uniform samplerBuffer uWait;
-uniform mat4 uWaitView, uWaitProj, uWaitBack;
-float waitItem(int from, int i) { return texelFetch(uWait, from + (i >> 2))[i & 3]; }
-vec3 waitSpline(float t) {
-    float a = 0.5 * (1.0 - t) * (1.0 - t), b = 0.5 * t * t;
-    return vec3(a, 1.0 - a - b, b);
-}
-float waitEdge(int from, vec2 u, ivec2 n) {
-    ivec2 c = min(ivec2(u), n - 1);
-    vec3 a = waitSpline(u.x - float(c.x)), b = waitSpline(u.y - float(c.y));
-    float sum = 0.0;
-    for (int y = 0; y < 3; ++y)
-        for (int x = 0; x < 3; ++x) sum += a[x] * b[y] * waitItem(from, clamp(c.y + y - 1, 0, n.y - 1) * n.x + clamp(c.x + x - 1, 0, n.x - 1));
-    return sum;
-}
 void waitedMove(inout vec3 at, inout vec3 normal) {
-    vec4 h0 = texelFetch(uWait, 0), h1 = texelFetch(uWait, 1), h2 = texelFetch(uWait, 2);
-    bool ortho = h2.w > 0.5;
-    vec3 P = (uWaitView * vec4(at, 1.0)).xyz;
-    vec4 c = uWaitProj * vec4(P, 1.0);
-    if (!(c.w > 0.0)) return;
-    vec2 q = (c.xy / c.w + 1.0) * 0.5 * h1.xy;
-    if (!(q.x >= 0.0 && q.y >= 0.0 && q.x < h1.x && q.y < h1.y)) return;
-    vec4 tile = texelFetch(uWait, int(h0.w) + int(q.y / h0.z) * int(h0.x) + int(q.x / h0.z));
-    int count = int(tile.y);
+    vec4 h0 = texelFetch(uWait, 0), h1 = texelFetch(uWait, 1);
+    vec3 c = (at - h0.xyz) / h0.w;
+    if (!(c.x >= 0.0 && c.y >= 0.0 && c.z >= 0.0 && c.x < h1.x && c.y < h1.y && c.z < h1.z)) return;
+    ivec3 i = ivec3(c);
+    vec4 cell = texelFetch(uWait, int(h1.w) + (i.z * int(h1.y) + i.y) * int(h1.x) + i.x);
+    int count = int(cell.y), list = int(texelFetch(uWait, 2).x);
     if (count == 0) return;
-    float f = h1.z, z = ortho ? (P.z + h1.w) * f : -f * log(c.w / h1.w), z0 = z, start = z, stroke = -1.0;
-    vec3 g = vec3(0.0); // how the way changes with the place
+    // The normal goes along as two directions on the surface, each carried by the moves.
+    vec3 t1 = normalize(abs(normal.x) < 0.9 ? cross(normal, vec3(1.0, 0.0, 0.0)) : cross(normal, vec3(0.0, 1.0, 0.0))), t2 = cross(normal, t1);
+    vec3 from = at, f1 = t1, f2 = t2;
+    float stroke = -1.0;
+    bool moved = false;
     for (int k = 0; k < count; ++k) {
-        int dab = 3 + 2 * int(waitItem(int(h2.x), int(tile.x) + k));
-        vec4 a = texelFetch(uWait, dab);
-        vec4 b = texelFetch(uWait, dab + 1);
-        if (b.w != stroke) stroke = b.w, start = z;
-        vec3 away = vec3(q - a.xy, z - a.z);
-        float far = dot(away, away);
-        if (!(far < a.w * a.w)) continue;
-        float len = sqrt(far), u = 1.0 - len / a.w;
-        if (!(u > 0.0)) continue;
-        float e = b.y == 0.0 ? 1.0 : exp2(2.0 * clamp(b.y, -1.0, 1.0)), t = e == 1.0 ? u : pow(u, e);
-        float add = b.x * t * t * (3.0 - 2.0 * t), slope = -b.x * 6.0 * t * (1.0 - t) * (e * t / u) / (a.w * max(len, 1e-3));
-        if (b.z >= 0.0) { // (near the picture's border)
-            float most = waitEdge(int(b.z), q / 8.0, ivec2(h2.yz)), moved = z - start, used = clamp((add < 0.0 ? -moved : moved) / most, 0.0, 1.0), less = 1.0 - used * used;
-            add = clamp(moved + add * less, -most, most) - moved;
-            slope *= less;
-        }
-        g += slope * (away + away.z * g);
-        z += add;
+        int item = int(cell.x) + k, dab = 3 + 5 * int(texelFetch(uWait, list + (item >> 2))[item & 3]);
+        vec4 e = texelFetch(uWait, dab + 4);
+        float number = floor(e.y / 8.0); // the stroke's
+        e.y -= 8.0 * number;
+        if (number != stroke) stroke = number, from = at, f1 = t1, f2 = t2;
+        if (dabMove(at, t1, t2, from, f1, f2, texelFetch(uWait, dab), texelFetch(uWait, dab + 1), texelFetch(uWait, dab + 2), texelFetch(uWait, dab + 3), e)) moved = true;
     }
-    float way = z - z0;
-    if (way == 0.0) return;
-    vec3 n = mat3(uWaitView) * normal;
-    float fx = 0.5 * h1.x * uWaitProj[0][0], fy = 0.5 * h1.y * uWaitProj[1][1];
-    if (ortho) {
-        vec3 G = vec3(g.x * fx, g.y * fy, g.z * f) / f;
-        n -= G * (n.z / max(1.0 + G.z, 0.05));
-        at += uWaitBack[2].xyz * (way / f);
-    } else {
-        float D = -P.z;
-        vec3 G = vec3(g.x * fx, g.y * fy, (g.x * fx * P.x + g.y * fy * P.y) / D + g.z * f) / (D * f);
-        n += G * (dot(P, n) / max(1.0 - dot(P, G), 0.05));
-        at += (at - uWaitBack[3].xyz) * (exp(-way / f) - 1.0);
-    }
-    normal = normalize(mat3(uWaitBack) * n);
+    vec3 now = cross(t1, t2);
+    if (moved && dot(now, now) > 1e-20) normal = normalize(now);
 }
 )";
 
@@ -1724,7 +1686,7 @@ bool Renderer::init(std::string& error) {
             error = programError_;
             return false;
         }
-    const std::string wireVS = std::string("#version 330 core\n") + kWaitSH + kWireVS;
+    const std::string wireVS = std::string("#version 330 core\n") + kDabSH + kWaitSH + kWireVS;
     wireProgram_ = link(wireVS.c_str(), kWireFS, error);
     if (!wireProgram_) return false;
     // (the ES 3.0 tier has no geometry shader: edge lists draw without the sub-pixel fade)
@@ -1823,7 +1785,7 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     };
     if (p.failed) return simpler(); // (not every frame again)
     const std::string prefix = "#version 330 core\n" + meshProgramDefines(features);
-    const std::string vs = prefix + ((features & kMicro) ? microVertexShaderSource() : ((features & kGhost) ? kWaitSH : "") + std::string(kMeshVS)), fs = prefix + kMeshFS,
+    const std::string vs = prefix + ((features & kMicro) ? microVertexShaderSource() : ((features & kGhost) ? std::string(kDabSH) + kWaitSH : std::string()) + std::string(kMeshVS)), fs = prefix + kMeshFS,
                       gs = prefix + kMeshGS;
     p.id = link(vs.c_str(), fs.c_str(), programError_, nullptr, (features & kTextured) ? gs.c_str() : nullptr);
     if (!p.id) {
@@ -1885,9 +1847,6 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     p.ghostKind = at("uGhostKind");
     p.ghostFocal = at("uGhostFocal");
     p.waiting = at("uWaiting");
-    p.waitView = at("uWaitView");
-    p.waitProj = at("uWaitProj");
-    p.waitBack = at("uWaitBack");
     p.hasOrm = at("uHasOrm");
     p.hasEmissive = at("uHasEmissive");
     p.envLevels = at("uEnvLevels");
@@ -5279,7 +5238,7 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
             gl::Uniform2f(gl::GetUniformLocation(prog, "uViewportPx"), float(fbWidth), float(fbHeight));
             const auto at = [&](const char* name) { return gl::GetUniformLocation(prog, name); };
             gl::Uniform1i(at("uWait"), kWaitUnit);
-            bindWaiting(slot.id, at("uWaiting"), at("uWaitView"), at("uWaitProj"), at("uWaitBack"));
+            bindWaiting(slot.id, at("uWaiting"));
             return prog;
         };
         gl::Enable(GL_BLEND);
@@ -5990,7 +5949,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
     if (features & kGlass) setGlassUniforms(*p, s);
     if (p->waiting >= 0) {
         gl::Uniform1i(p->ghostGroups, 0);
-        bindWaiting(s.id, p->waiting, p->waitView, p->waitProj, p->waitBack);
+        bindWaiting(s.id, p->waiting);
     }
     gl::Uniform1i(p->twoSided, 1);
     gl::Uniform1i(p->checker, checker ? 1 : 0);
@@ -6210,6 +6169,11 @@ void Renderer::setWaiting(uint32_t id, const ScreenSculpt::Waiting& w) {
     waitId_ = id;
     waiting_ = w;
     if (w.data.empty()) return;
+    if (const GLint most = gl::maxTextureBufferTexels(); most < 0 || w.data.size() > size_t(most)) { // (cut off, the shader would read noughts for dabs)
+        SDL_Log("picture stroke: %zu numbers for the strokes that wait, the card reads %d: they show once they are on the mesh", w.data.size(), most);
+        waiting_ = {};
+        return;
+    }
     if (!waitBuffer_) {
         gl::GenBuffers(1, &waitBuffer_);
         gl::GenTextures(1, &waitTexture_);
@@ -6223,32 +6187,20 @@ void Renderer::setWaiting(uint32_t id, const ScreenSculpt::Waiting& w) {
 }
 
 // (Off, the unit still holds a buffer: a driver may refuse a draw with an empty one.)
-void Renderer::bindWaiting(uint32_t id, GLint on, GLint view, GLint proj, GLint back) {
+void Renderer::bindWaiting(uint32_t id, GLint on) {
     const bool waits = waitsFor(id);
     gl::ActiveTexture(GL_TEXTURE0 + GLenum(kWaitUnit));
     gl::BindTexture(GL_TEXTURE_BUFFER, waits ? waitTexture_ : dummyUvBufferTexture_);
     gl::ActiveTexture(GL_TEXTURE0);
     gl::Uniform1i(on, waits ? 1 : 0);
-    if (!waits) return;
-    gl::UniformMatrix4fv(view, 1, GL_FALSE, glm::value_ptr(waiting_.view));
-    gl::UniformMatrix4fv(proj, 1, GL_FALSE, glm::value_ptr(waiting_.proj));
-    gl::UniformMatrix4fv(back, 1, GL_FALSE, glm::value_ptr(glm::inverse(waiting_.view)));
 }
 
 // Where a cluster is drawn while something moves its points on the card: culled by where it stood, it would leave a hole.
 ClusterBounds Renderer::drawnBounds(const MeshSlot& s, const ClusterBounds& b) const {
     if (!waitsFor(s.id) || b.radius < 0.0f) return b;
-    const glm::vec4 c = waiting_.proj * (waiting_.view * glm::vec4(b.center, 1.0f));
-    const glm::vec4& size = waiting_.data[1]; // width, height, pixels a unit of depth (perspective: at distance 1), -
-    const bool ortho = waiting_.proj[3][3] == 1.0f;
-    const float nearest = c.w - (ortho ? 0.0f : b.radius);
+    if (glm::distance(glm::clamp(b.center, waiting_.lo, waiting_.hi), b.center) >= b.radius) return b;
     ClusterBounds out = b;
-    if (nearest > 0.0f) {
-        const float r = b.radius * size.z / nearest + 2.0f, x = (c.x / c.w + 1.0f) * 0.5f * size.x, y = (c.y / c.w + 1.0f) * 0.5f * size.y;
-        const ScreenSculpt::Rect& q = waiting_.box;
-        if (x + r < float(q.x0) || x - r > float(q.x1) || y + r < float(q.y0) || y - r > float(q.y1)) return b;
-    }
-    out.radius += waiting_.most * 1.5f * (ortho ? 1.0f : c.w + b.radius) / size.z;
+    out.radius += waiting_.most;
     out.coneAngle = -1.0f; // (its triangles lean another way now: never culled as facing away)
     return out;
 }
