@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/ScreenSculptCover.h"
 
+#include "core/ScreenSculptCells.h"
+
 #include "core/Sculpt.h"
 
 #include <algorithm>
@@ -150,18 +152,14 @@ size_t dropCoveredShells(const Mesh& mesh, const ScreenSculpt& pic, const Covere
     if (dabs.empty()) return 0;
     const bool stand = pic.stand();
     const auto reachOf = [stand](const ScreenSculpt::OnMesh& d) { return stand ? d.reach() + kBeside * d.kernel.r : d.reach() * kBeyond; };
-    glm::vec3 from(1e30f), to(-1e30f);
-    for (const ScreenSculpt::OnMesh& d : dabs) {
-        const float reach = reachOf(d);
-        from = glm::min(from, d.kernel.center - reach), to = glm::max(to, d.kernel.center + reach);
-    }
+    const DabCells cells(dabs, reachOf); // (a long stroke has hundreds of dabs, a model millions of points)
     std::atomic<size_t> found{0};
     weights.take(mesh, [&](uint32_t i) {
         const glm::vec3 x = mesh.positions[i];
-        if (!(x.x >= from.x && x.y >= from.y && x.z >= from.z && x.x <= to.x && x.y <= to.y && x.z <= to.z)) return 1.0f;
-        const bool near = std::any_of(dabs.begin(), dabs.end(), [&](const ScreenSculpt::OnMesh& d) {
-            const glm::vec3 o = x - d.kernel.center;
-            const float reach = reachOf(d);
+        size_t cell = 0;
+        const bool near = cells.start(x, cell) && cells.any(cell, [&](uint32_t k) {
+            const glm::vec3 o = x - dabs[k].kernel.center;
+            const float reach = reachOf(dabs[k]);
             return glm::dot(o, o) < reach * reach;
         });
         if (!near || !covered(i)) return 1.0f;

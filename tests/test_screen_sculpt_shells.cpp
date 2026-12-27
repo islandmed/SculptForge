@@ -508,11 +508,14 @@ TEST(screen_sculpt_covered_asks_only_where_the_dabs_reach) {
     PictureWeights all;
     all.begin(start);
     all.take(start, [&](uint32_t i) { return covered(i) ? PictureWeights::kCovered : 1.0f; }, true);
+    for (const int many : {23, 600}) // (600: to and fro)
     for (const bool settled : {true, false}) {
         ScreenSculpt pic;
         CHECK(pic.begin(v, *depth));
         if (settled) pic.ground(start, 1, nullptr, [&](uint32_t i) { return covered(i) ? PictureWeights::kCovered : 1.0f; });
-        for (float x = -0.3f; x <= 0.3f; x += 0.18f * 0.15f) {
+        for (int i = 0; i < many; ++i) {
+            const int at = i % 44;
+            const float x = -0.3f + 0.18f * 0.15f * float(at <= 22 ? at : 44 - at);
             const glm::vec4 q = v.proj * v.view * glm::vec4(x, 0.0f, 1.04f, 1.0f);
             const glm::vec2 p = (glm::vec2(q) / q.w * 0.5f + 0.5f) * float(kSize);
             ScreenSculpt::Dab d;
@@ -522,17 +525,26 @@ TEST(screen_sculpt_covered_asks_only_where_the_dabs_reach) {
         CHECK(pic.stand() == settled);
         // Covered points by how far they lie from the nearest dab, of its reach.
         size_t edge = 0, inside = 0, beside = 0;
+        const std::vector<ScreenSculpt::OnMesh> dabs = pic.onMesh(nullptr, nullptr);
+        std::vector<uint8_t> asks(start.positions.size(), 0); // each covered point against every dab
         for (uint32_t i = 0; i < start.positions.size(); ++i) {
             if (!(all.list()[i] < 0.0f)) continue;
             float far = 1e30f;
-            for (const ScreenSculpt::OnMesh& d : pic.onMesh(nullptr, nullptr)) far = std::min(far, glm::distance(start.positions[i], d.kernel.center) / d.reach());
+            for (const ScreenSculpt::OnMesh& d : dabs) {
+                const glm::vec3 o = start.positions[i] - d.kernel.center;
+                const float reach = settled ? d.reach() + 0.02f * d.kernel.r : d.reach() * 1.25f;
+                asks[i] |= glm::dot(o, o) < reach * reach, far = std::min(far, glm::length(o) / d.reach());
+            }
             edge += far > 0.95f && far < 0.999f, inside += far < 0.999f, beside += far < 1.249f;
         }
         CHECK(edge > 0); // (or a reach taken too short would not show)
         PictureWeights weights;
         weights.begin(start);
         const size_t found = dropCoveredShells(start, pic, covered, weights);
-        std::printf("  places %s: %zu covered points marked; %zu within the dabs' reach, %zu within a quarter more\n", settled ? "settled" : "found by the lay", found, inside, beside);
+        std::printf("  %zu dabs, places %s: %zu covered points marked; %zu within the dabs' reach, %zu within a quarter more\n", dabs.size(), settled ? "settled" : "found by the lay", found, inside, beside);
+        size_t unlike = 0;
+        for (uint32_t i = 0; i < start.positions.size(); ++i) unlike += (weights.list()[i] < 0.0f) != (asks[i] != 0);
+        CHECK(unlike == 0);
         CHECK(found >= inside);
         CHECK(settled ? found < beside : found >= beside);
         std::vector<uint32_t> points[2];
