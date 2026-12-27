@@ -852,6 +852,21 @@ private:
     uint64_t fullUploads_ = 0;
     StillRate stillRate_; // the measured GPU time per triangle
     bool fullTry_ = false;
+    bool viewPass_ = false; // draw() draws the view itself
+    bool aside_ = false;    // ... something else (Aside)
+    // Around a draw() that isn't the view's (a thumbnail, the silhouette): what the view's last frame drew stays told.
+    struct Aside {
+        Renderer& r;
+        const size_t drawn = r.lastDrawn_, coarse = r.lastCoarseClusters_;
+        const bool preview = r.previewOnly_, still = r.stillWanted_, proxy = r.proxyUsed_, before = r.aside_;
+        explicit Aside(Renderer& renderer) : r(renderer) { r.aside_ = true; }
+        Aside(const Aside&) = delete;
+        Aside& operator=(const Aside&) = delete;
+        ~Aside() {
+            r.lastDrawn_ = drawn, r.lastCoarseClusters_ = coarse;
+            r.previewOnly_ = preview, r.stillWanted_ = still, r.proxyUsed_ = proxy, r.aside_ = before;
+        }
+    };
     double previewMs_ = 0.0, previewLimitMs_ = 100.0; // what stayed on its preview in the last frame: its estimate in full
     uint64_t previewTriangles_ = 0;
     double triangleRateM_ = 0.0;    // calibrated, million triangles a second (0 = unknown)

@@ -4737,8 +4737,9 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
     lastDrawn_ = 0;
     lastCoarseClusters_ = 0;
     previewOnly_ = stillWanted_ = false;
-    if (!thumbnailPass_) {
-        const bool wanted = !settings.motionProxy && !settings.stroking && !settings.fullDetail &&
+    viewPass_ = !aside_ && !settings.fullDetail; // (a thumbnail or an offline frame says nothing of the view)
+    if (viewPass_) {
+        const bool wanted = !settings.motionProxy && !settings.stroking &&
                             stillRate_.tryWanted(previewMs_, previewLimitMs_, previewTriangles_);
         // (not under a hand: the pen that comes down in a slow frame waits for it)
         fullTry_ = wanted && std::min(settings.stillSeconds, settings.idleSeconds) >= StillRate::kFullTryDelay;
@@ -5701,13 +5702,13 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
         switch (coarseDraw(f)) {
         case CoarseDraw::Full: coarse = false; break;
         case CoarseDraw::Preview:
-            if (fullTry_ && !thumbnailPass_) {
+            if (fullTry_ && viewPass_) {
                 coarse = false;
                 SDL_Log("Full detail tried at rest: %zu triangles, estimated %.0f ms", inView, f.fullFrameMs);
                 break;
             }
             previewOnly_ = true;
-            if (!thumbnailPass_) {
+            if (viewPass_) {
                 previewMs_ += f.fullFrameMs;
                 previewTriangles_ += inView;
                 previewLimitMs_ = f.stillFrameMs;
@@ -6292,6 +6293,7 @@ bool Renderer::renderMeshThumbnail(Mesh& mesh, const Camera& camera, int size, c
     std::vector<DrawItem> scene;
     scene.swap(drawList_);
     drawList_.push_back({kThumbnailSlot, true});
+    const Aside aside(*this);
     thumbnailPass_ = true;
     const bool ok = renderToImage(camera, size, size, settings, rgba, error);
     thumbnailPass_ = false;
@@ -6341,11 +6343,10 @@ bool Renderer::renderPartThumbnail(uint32_t id, float yaw, float pitch, int size
     std::vector<DrawItem> scene;
     scene.swap(drawList_);
     drawList_.push_back({id, false, flat, litsphere}); // (not active: no ghost, draft or mask on it; its own material)
-    const bool proxyUsed = proxyUsed_;
+    const Aside aside(*this); // (what the view drew decides which proxies sync keeps current)
     thumbnailPass_ = true;
     const bool ok = renderToImage(camera, size, size, thumb, rgba, error);
     thumbnailPass_ = false;
-    proxyUsed_ = proxyUsed; // (what the view drew decides which proxies sync keeps current)
     drawList_.swap(scene);
 
     gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo));
@@ -6396,11 +6397,10 @@ bool Renderer::renderSilhouette(const Camera& camera, int width, int height, con
     sil.motionProxy = triangles >= kProxyTriangles;
     std::vector<DrawItem> scene = drawList_; // (every visible Part, none active: no ghost, draft or mask)
     for (DrawItem& item : drawList_) item.active = false;
-    const bool proxyUsed = proxyUsed_;
+    const Aside aside(*this); // (what the view drew decides which proxies sync keeps current)
     thumbnailPass_ = true; // (transparent background, no grid; the picture's alpha is the coverage)
     const bool ok = renderToImage(camera, width, height, sil, rgba, error);
     thumbnailPass_ = false;
-    proxyUsed_ = proxyUsed;
     drawList_.swap(scene);
 
     gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo));
