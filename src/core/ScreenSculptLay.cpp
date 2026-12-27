@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // A finished stroke on the picture, written onto the mesh: which points it moves and how far (ScreenSculpt::lay).
+#include "core/ScreenSculptWeights.h"
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptLeans.h"
 
@@ -568,7 +569,10 @@ bool ScreenSculpt::gather(const glm::vec3& center, float reach) {
 }
 
 const std::vector<uint32_t>& ScreenSculpt::Ground::near(const glm::vec3& at, float radius, bool keep) {
-    if (listRadius > 0.0f && glm::distance(at, listAt) + radius <= listRadius) return list;
+    if (listRadius > 0.0f && glm::distance(at, listAt) + radius <= listRadius) {
+        ask(list, at, radius);
+        return list;
+    }
     const float wide = keep ? 2.0f * radius : radius;
     std::vector<std::vector<uint32_t>> parts((pos.size() + kPart - 1) / kPart);
     poolFor(pos.size(), [&](size_t b, size_t e) {
@@ -587,7 +591,69 @@ const std::vector<uint32_t>& ScreenSculpt::Ground::near(const glm::vec3& at, flo
     out.clear();
     for (const auto& p : parts) out.insert(out.end(), p.begin(), p.end());
     if (keep) listAt = at, listRadius = wide * 0.9999f; // (a hair within what was asked, for the rounding)
+    ask(out, at, radius);
     return out;
+}
+
+void ScreenSculpt::askAtReach(const Weight& of, const Weight& ofImage, size_t points) {
+    if (!ground_) return;
+    Ground& g = *ground_;
+    g.asked = std::make_shared<Asked>();
+    if (g.weights.empty()) g.weights.assign(g.who.size(), 1.0f);
+    if (g.twice && g.others.empty()) g.others = g.weights; // (a list of its own from here on: what the pen's eye doesn't see is not hidden from the image's)
+    const auto open = [&](Asked::Answers& by) {
+        by.reset(static_cast<uint8_t*>(std::calloc(std::max<size_t>(points, 1), 1)));
+        if (!by) throw std::bad_alloc();
+    };
+    if (of) g.asked->of = of, open(g.asked->by);
+    if (g.twice && ofImage) g.asked->ofImage = ofImage, open(g.asked->byImage);
+}
+
+ScreenSculpt::Weight ScreenSculpt::askedOnce(Weight of, size_t points) {
+    const std::shared_ptr<uint8_t> kept(static_cast<uint8_t*>(std::calloc(std::max<size_t>(points, 1), 1)), std::free); // (0: not asked yet)
+    if (!kept) throw std::bad_alloc();
+    return [of = std::move(of), kept](uint32_t v) {
+        uint8_t& a = kept.get()[v];
+        if (a == 0) a = of(v) < 0.0f ? 2 : 1;
+        return a == 2 ? PictureWeights::kNotThere : 1.0f;
+    };
+}
+
+void ScreenSculpt::Ground::ask(std::span<const uint32_t> in, const glm::vec3& at, float radius) {
+    if (!asked) return;
+    const auto near = [&](const glm::vec3& p) {
+        const glm::vec3 o = p - at;
+        return glm::dot(o, o) < radius * radius;
+    };
+    // The kept answers first; then the points nobody has asked yet, all together: each asks a ray (some 10 us), so on all threads.
+    struct New {
+        uint32_t i;
+        bool image;
+    };
+    std::vector<std::vector<New>> parts((in.size() + kPart - 1) / kPart);
+    poolFor(in.size(), [&](size_t b, size_t e) {
+        const auto side = [&](size_t i, bool image, const Weight& of, const Asked::Answers& by, float& weight) {
+            if (!by || weight < 0.0f) return;
+            const uint8_t kept = by[who[i]];
+            if (kept == 2) weight = PictureWeights::kNotThere;
+            else if (kept == 0 && of) parts[b / kPart].push_back({uint32_t(i), image});
+        };
+        for (size_t n = b; n < e; ++n) {
+            const size_t i = in[n];
+            if (near(pos[i])) side(i, false, asked->of, asked->by, weights[i]);
+            if (twice && near(copy.point(pos[i]))) side(i, true, asked->ofImage, asked->byImage, others[i]);
+        }
+    }, kPart);
+    std::vector<New> todo;
+    for (const auto& p : parts) todo.insert(todo.end(), p.begin(), p.end());
+    poolFor(todo.size(), [&](size_t b, size_t e) {
+        for (size_t n = b; n < e; ++n) {
+            const auto [i, image] = todo[n]; // (a list names a point once, so no two threads write one byte)
+            const bool there = !((image ? asked->ofImage : asked->of)(who[i]) < 0.0f);
+            (image ? asked->byImage : asked->by)[who[i]] = there ? 1 : 2;
+            if (!there) (image ? others[i] : weights[i]) = PictureWeights::kNotThere;
+        }
+    }, 16);
 }
 
 glm::vec3 ScreenSculpt::meanPlace(Ground& g, const OnMesh& d, bool keep) {
