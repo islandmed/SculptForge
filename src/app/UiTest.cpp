@@ -8620,7 +8620,9 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
         if (take_) { // a benchmark take: only what a person does in real time
             const std::string& verb = words[0];
             static const std::set<std::string> skipped = {"shot", "snapshot", "remember", "remember_items", "print", "dump_shortcuts", "dump_ui", "audit_pins", "sweep_ids"};
-            if (skipped.count(verb) || verb.rfind("expect", 0) == 0) {
+            const bool checks = verb == "remember" || verb == "expect_value";
+            static const bool tests = std::getenv("SF_TAKE_TESTS") != nullptr; // (a test's take: only the app's own loop paints on the picture, and it is checked there)
+            if (!(tests && checks) && (skipped.count(verb) || verb.rfind("expect", 0) == 0)) {
                 SDL_Log("%s:%d: '%s' skipped (a take checks and shoots nothing)", scriptName_.c_str(), n, verb.c_str());
                 continue;
             }
@@ -8632,7 +8634,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
                 "pen_enter", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "click_item_twice", "wheel", "trackpad_scroll", "trackpad_pinch", "mouse_move", "mouse_by", "click_here",
                 "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "finger_nav", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag", "set_left_handed"};
-            if (!allowed.count(verb)) {
+            if (!checks && !allowed.count(verb)) {
                 error = scriptName_ + ":" + std::to_string(n) + ": '" + verb +
                         "' can't be used in a benchmark take (only input, the camera and waits play in real time)";
                 return false;

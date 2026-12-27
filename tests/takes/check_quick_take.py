@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # ui_picture_stroke_quick: plays quick_stroke.sfui twice (without and with SF_STROKE_LOG) and quick_parts.sfui in the app's own loop.
-# ui_picture_stroke_ahead (AHEAD): the takes of a picture taken while the pen rests, before the press.
-#   check_quick_take.py APP TAKES_DIR OUT_DIR [AHEAD]
-import glob, os, shutil, struct, subprocess, sys, zlib
+# ui_picture_stroke_ahead: the takes of a picture taken while the pen rests, before the press; ui_picture_stroke_ahead_changes: it is thrown away
+# as soon as anything it shows has changed, with the control that must see an old one.
+#   check_quick_take.py APP TAKES_DIR OUT_DIR [ahead|changes]
+import glob, os, shutil, struct, subprocess, sys, time, zlib
 
 app, takes, root = sys.argv[1], sys.argv[2], sys.argv[3]
-ahead = len(sys.argv) > 4
+part = sys.argv[4] if len(sys.argv) > 4 else "quick"
 shutil.rmtree(root, ignore_errors=True)
 fails = []
 
@@ -18,9 +19,11 @@ def play(name, take, **more):
                SF_SCREEN_FIRST_VERTICES="1000", SF_PICTURE_SOFTWARE="1")
     env.pop("SF_STROKE_LOG", None)
     env.update(more)
+    began = time.monotonic()
     run = subprocess.run([app, "--benchmark-script", os.path.join(takes, take + ".sfui"), "--size", "1280x720", "--benchmark-out",
                           os.path.join(out, "take.csv"), "--benchmark-no-video", "--log-dir", out], cwd=out, env=env,
                          capture_output=True, text=True, timeout=180)
+    print(f"{name}: {time.monotonic() - began:.0f} s", flush=True)
     text = run.stdout + run.stderr
     fails.extend(f"{name}: {line}" for line in text.splitlines() if line.startswith("FAIL"))
     if run.returncode != 0:
@@ -39,7 +42,7 @@ def done():
     sys.exit(1 if fails else 0)
 
 
-for name, more, times in () if ahead else (("quick", {}, 0), ("quick-log", {"SF_STROKE_LOG": "1"}, 1)):
+for name, more, times in () if part != "quick" else (("quick", {}, 0), ("quick-log", {"SF_STROKE_LOG": "1"}, 1)):
     log, _ = play(name, "quick_stroke", SF_PICTURE_LAY_DELAY_MS="1500", SF_PICTURE_KEEP_S="3", **more)
     want(name, log, "number 2 on its picture, done again on the mesh", 1)
     want(name, log, "px of depth from what was shown", times)
@@ -48,7 +51,7 @@ for name, more, times in () if ahead else (("quick", {}, 0), ("quick-log", {"SF_
     between = log.split("of the card's memory given back")
     if len(between) < 2 or "the pen is near" not in between[1]:
         fails.append(f"{name}: the memory was not taken again as the pen came near, before the press")
-if not ahead:
+if part == "quick":
     log, out = play("parts", "quick_parts", SF_PICTURE_FAIL="2")
     want("parts", log, "moved by the processor", 1)
     want("parts", log, "no picture to paint on, the mesh takes this stroke", 1)
@@ -59,14 +62,19 @@ if not ahead:
     elif open(exports[0], "rb").read() == open(exports[1], "rb").read():
         fails.append("parts: the stroke moved nothing")
     done()
-log, _ = play("ahead", "quick_ahead", SF_PICTURE_AHEAD="check")
-want("ahead", log, "(taken ahead)", 3)
-want("ahead", log, "taken now: the same to the bit", 3)
-want("ahead", log, "NOT THE SAME", 0)
-log, _ = play("rest", "quick_ahead_rest")
-want("rest", log, "no picture is taken at rest here", 0)
-log, _ = play("restless", "quick_ahead_restless", SF_PICTURE_AHEAD="restless")
-want("restless", log, "no picture is taken at rest here", 2)
+if part == "ahead":
+    log, _ = play("ahead", "quick_ahead", SF_PICTURE_AHEAD="check")
+    want("ahead", log, "(taken ahead)", 3)
+    want("ahead", log, "taken now: the same to the bit", 3)
+    want("ahead", log, "NOT THE SAME", 0)
+    log, _ = play("rest", "quick_ahead_rest")
+    want("rest", log, "taken at rest: the view and the model's facts", 2)
+    want("rest", log, "skipped (a take checks", 0)
+    want("rest", log, "no picture is taken at rest here", 0)
+    log, _ = play("restless", "quick_ahead_restless", SF_PICTURE_AHEAD="restless")
+    want("restless", log, "no picture is taken at rest here", 2)
+    want("restless", log, "skipped (a take checks", 0)
+    done()
 for name, top in (("ball-a", (230, 120, 60)), ("ball-b", (60, 150, 230))): # two Lit Spheres of one name
     rows = b"".join(b"\0" + bytes(int(c * (63 - y) / 63) for x in range(64) for c in top) for y in range(64))
     chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
