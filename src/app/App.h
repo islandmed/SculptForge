@@ -737,12 +737,12 @@ private:
     void drawPictureStrokesChip();
     std::string pictureWhy_; // why the last stroke on a heavy model went today's way; empty: it did not
     std::shared_ptr<PictureStroke> pictureRest_; // the last one, on the mesh, its picture still standing (screenFirstDone)
-    bool pictureRestNew_ = false; // since this frame
     int pictureRestFrames_ = 0;   // it stood for since
     double syncMs_ = 0.0;         // the last frame's syncScene()
     bool afterLiftBusy() const;   // work for the laid stroke that is still spread over the next frames: the scene is drawn after it
     void afterLiftFinish();       // ... all of it now: a new picture is wanted
     size_t pictureRestUndo_ = 0;
+    uint64_t pictureRestMesh_ = 0; // Mesh::changeStamp
     bool viewShotAsked_ = false; // (a script's view_shot: the next frame to SF_PICTURE_SHOTS)
     Uint64 pressAt_ = 0; // (SF_STROKE_LOG: a press whose first dab has not been placed)
     void notePressDab();

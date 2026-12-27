@@ -4,6 +4,7 @@
 // Strokes on the picture (core/ScreenSculpt.h). On a heavy mesh a stroke moves the picture under the pen, and is laid on the mesh once, when
 // the pen lifts, through the stroke's normal undo record. Strokes it doesn't take are drawn as always; the log and the button on the view say why.
 #include "app/App.h"
+#include "app/PictureRest.h"
 #include "core/FrameSpans.h"
 #include "app/AsyncStroke.h"
 #include "app/I18n.h"
@@ -248,12 +249,21 @@ bool App::screenFirstDab(float x, float y, float pressure) {
 
 void App::screenFirstShow() {
     screenFirstGather();
-    if (pictureRest_ && (doc_.undo.undoCount() != pictureRestUndo_ || doc_.mesh.topologyDirty || doc_.mesh.dirtyBegin < doc_.mesh.dirtyEnd || !renderer_.pictureStands())) screenFirstRestOver();
-    else if (pictureRest_ && std::exchange(pictureRestNew_, false)) redrawIn(0.0); // (this frame has the stroke's end work already)
-    else if (pictureRest_ && (afterLiftBusy() || !pictureOnMesh_.empty())) redrawIn(0.0);
-    // The frame after it works out the coarse levels (130 ms for a big stroke), the one after that some more: the redraw in one of its own, once that is through.
-    else if (pictureRest_ && pictureRestFrames_++ < 12 && (pictureRestFrames_ == 1 || syncMs_ > 8.0)) redrawIn(0.0);
-    else screenFirstRestOver();
+    if (pictureRest_) {
+        const Mesh& mesh = doc_.mesh;
+        PictureRest now;
+        now.sameMesh = doc_.undo.undoCount() == pictureRestUndo_ && mesh.changeStamp == pictureRestMesh_ && !mesh.dirty();
+        now.sameView = renderer_.pictureStands() && partCamera().view() == screenFirstCamera_.view() && partCamera().projection() == screenFirstCamera_.projection();
+        now.busy = afterLiftBusy() || !pictureOnMesh_.empty();
+        now.owed = renderer_.coarsePendingClusters() > 0;
+        now.syncMs = syncMs_, now.frames = pictureRestFrames_++;
+        if (now.stays()) {
+            redrawIn(0.0);
+        } else {
+            SDL_Log("picture stroke: the scene again after %d frames of the picture (%s)", now.frames, !now.sameMesh ? "the mesh is another" : !now.sameView ? "the view is another" : now.frames >= PictureRest::kMost ? "long enough" : "nothing left to do");
+            screenFirstRestOver();
+        }
+    }
     if (screenFirst_ != ScreenFirst::Painting) return;
     if (partCamera().view() != screenFirstCamera_.view() || partCamera().projection() != screenFirstCamera_.projection()) { // (the view moved under the pen: the stroke ends there)
         const Camera now = camera_;
@@ -391,7 +401,8 @@ void App::screenFirstDone() {
     // Until then it stands, and a stroke that begins now goes on from it. Anything else ends it (screenFirstRestOver).
     if (drainNextFrame_ || !renderer_.pictureStands() || std::getenv("SF_PICTURE_SHOTS")) return renderer_.dropPicture();
     pictureRest_ = std::exchange(pictureSpare_, nullptr);
-    pictureRestNew_ = true, pictureRestFrames_ = 0;
+    pictureRestFrames_ = 0;
+    pictureRestMesh_ = doc_.mesh.changeStamp;
     pictureRestUndo_ = doc_.undo.undoCount();
     redrawIn(0.0);
 }
