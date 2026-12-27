@@ -48,7 +48,7 @@ wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
 expect_value undo_steps == 2
-expect_value moved == 0
+expect_value moved_exact == 0
 key ctrl+z
 wait_value strokes_waiting == 0 30
 wait_idle 30
@@ -70,7 +70,7 @@ wait_real 1
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
-expect_value moved == 0
+expect_value moved_exact == 0
 expect_value undo_steps == 0
 key ctrl+shift+z
 wait_value strokes_waiting == 0 30
@@ -82,7 +82,7 @@ key ctrl+z
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
-expect_value moved == 0
+expect_value moved_exact == 0
 
 # Save while it is laid: the file has the move.
 stroke 0.60 0.40 0.70 0.30 0.4 hold
@@ -98,7 +98,7 @@ expect_value moved_sum > $one*0.99999
 snapshot
 run open_project path=move_laying.sfproj
 wait_idle 30
-expect_value moved == 0
+expect_value moved_exact == 0
 
 # The view turned while it is laid: the picture keeps the pull, the mesh gets the same move.
 run new_sphere subdivisions=6
@@ -116,7 +116,7 @@ key ctrl+z
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
-expect_value moved == 0
+expect_value moved_exact == 0
 stroke 0.60 0.40 0.70 0.30 0.4 hold
 wait 0.2
 release
@@ -153,7 +153,7 @@ key ctrl+z
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
-expect_value moved == 0
+expect_value moved_exact == 0
 stroke 0.60 0.40 0.70 0.30 0.4 hold
 wait 0.2
 expect_value live_move_active == 1
@@ -165,7 +165,7 @@ wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
 expect_value moved_max < 0.0001
-click_item_twice "Layers/##weight" 144 0 0 0.5
+drag_item "Layers/##weight" 400 0
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
