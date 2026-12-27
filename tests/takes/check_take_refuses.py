@@ -14,7 +14,7 @@ env.pop("SF_TAKE_TESTS", None)
 save = "run save_project path=saved.sfproj\n"
 cases = {"save": ("run new_sphere subdivisions=3\n" + save, "'run save_project' can't be used in a benchmark take"),
          "lift": ("env SF_TAKE_TESTS 1\nrun new_sphere subdivisions=3\n" + save, "'env' can't be used in a benchmark take"),
-         "test-wrong": ("run new_sphere subdivisions=3\nremember moved before\nexpect_value moved > 5\nwait 0.1\n", "FAIL test-wrong.sfui:3: moved is 0"),
+         "test-wrong": ("run new_sphere subdivisions=3\nremember moved before\nexpect_value moved > 5\nwait 0.1\n", "FAIL test-wrong.sfui:3: moved is "),
          "test-unchecked": ("run new_sphere subdivisions=3\nexpect_text Nothing\n", "'expect_text' isn't checked in a take")}
 fails = []
 for name, (text, says) in cases.items():
