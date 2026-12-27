@@ -382,6 +382,7 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
         PickSmoother shown = steady_; // (a dab only shown reads it and doesn't feed it)
         if (!(toldRadius_ > 0.0f)) where = steady(only ? shown : steady_, where, p.radius * full / r); // (else the picker has)
         const bool asked = gather(where, std::max(l.mesh.reach(), 1.5f * k.r));
+        if (!asked) upright(l.mesh, where, !only);
         const size_t on = planeOn(asked ? asking_.near : *ground_, l.mesh, !asked && !only, &where, &there);
         const bool all = asked ? asking_.level == 0 : allThere(k.center, k.r, r);
         bool scarce = on < kFew && !all;

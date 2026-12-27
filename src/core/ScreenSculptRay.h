@@ -27,7 +27,8 @@ public:
     // The first of the mesh from `from` along `way` (length 1, the mesh's space) as the added dabs leave it, as BVH::raycast has it (hidden triangles skipped;
     // `frontOnly`: those that look away too). False: none. No dab added yet: BVH::raycast itself.
     bool cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, bool frontOnly = false);
-    // Point v as the added dabs leave it, moved as ground() moves its own (to the bit, its normal too): for a plane's sample asked as the brush comes near.
+    // Point v as the added dabs leave it, moved as lay() moves it (to the bit), its normal from its triangles as they are then: for a plane's sample asked as
+    // the brush comes near.
     struct At {
         glm::vec3 x{0.0f}, normal{0.0f, 0.0f, 1.0f};
         float note = 0.0f;

@@ -474,6 +474,9 @@ private:
         Ground near; // of the dab in hand
     } asking_;
     bool gather(const glm::vec3& center, float reach); // asking_.near for a dab there. False: not that way
+    // The ground's points under a dab get the normals their triangles have now, as the brush on the mesh makes them anew after each dab: carried along with the
+    // dabs they drift, and each plane made from them leads the next. Only a stroke begun on the mesh itself can ask (the picker knows no other stroke's dabs).
+    void upright(const OnMesh& d, const glm::vec3& at, bool keep);
     bool doubted_ = false;
     bool unpaired_ = false;          // with an image, and the points had no twins
     bool planned() const { return planned_ && scarce_ == 0 && !unpaired_; }

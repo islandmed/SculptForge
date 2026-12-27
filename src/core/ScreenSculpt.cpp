@@ -489,6 +489,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
             PickSmoother shown = steady_; // (a dab only shown reads it and doesn't feed it)
             if (!(toldRadius_ > 0.0f)) touched = steady(run_.showing ? shown : steady_, touched, p.radius * full / r); // (else the picker has)
             const bool asked = gather(touched, std::max(l.mesh.reach(), 1.5f * l.mesh.kernel.r));
+            if (!asked) upright(l.mesh, touched, !run_.showing);
             const size_t on = planeOn(asked ? asking_.near : *ground_, l.mesh, !asked && !run_.showing, &touched);
             if (on < kFew && !(asked ? asking_.level == 0 : allThere(l.mesh.kernel.center, l.mesh.kernel.r, r))) {
                 l.mesh = seen;
