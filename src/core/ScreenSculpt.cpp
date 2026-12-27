@@ -122,6 +122,11 @@ bool ScreenSculpt::shows(float x, float y) const {
     return surfaceIn({int(x), int(y), int(x) + 1, int(y) + 1})[0] > kBackground;
 }
 
+bool ScreenSculpt::unseen(float x, float y) const {
+    if (!roams_ || !(x >= 0.0f && y >= 0.0f && x < float(v_.width) && y < float(v_.height))) return false;
+    return z0_[size_t(int(y)) * size_t(v_.width) + size_t(int(x))] > kBackground && !shows(x, y);
+}
+
 glm::vec3 ScreenSculpt::inMesh(float x, float y, float z) const {
     const float nx = 2.0f * x / float(v_.width) - 1.0f, ny = 2.0f * y / float(v_.height) - 1.0f;
     const float far = ortho_ ? d0_ - z / f_ : d0_ * std::exp(-z / f_); // along the view's axis

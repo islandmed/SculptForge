@@ -156,6 +156,8 @@ public:
                                               // the planes of the whole stroke from the mesh
     bool needsTwins() const { return twice_ && planned_ && !planned(); } // lay() makes the planes, both sides', and wants Scratch::twins for it
     bool shows(float x, float y) const; // the surface, at this pixel, as the dabs have left it: raised past the outline, or gone where it was carved in
+    // It was there at this pixel when the picture was drawn, and the dabs have moved it away: what lay behind it, which nobody has seen, may be there now or not. Only the mesh knows.
+    bool unseen(float x, float y) const;
     // Lays one dab: where the pen is, or, off the surface but the brush still over it, at the nearest place it shows. False: nothing there.
     bool dab(const Dab& d);
     // The pen has come here. Dab::share: the way since the last call, 1 = the brush's usual spacing (at the press: whatever). Dabs are laid where that way
