@@ -28,9 +28,10 @@ struct Hills { // waves on a plane, seen a little from the side
     glm::vec3 n = mesh.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0), side = glm::normalize(glm::cross(up, n));
     ScreenSculpt::View v;
     std::vector<float> depth;
-    float height(float a, float b) const { return 0.04f * std::sin(9.0f * a) * std::cos(7.0f * b); }
+    float high;
+    float height(float a, float b) const { return high * std::sin(9.0f * a) * std::cos(7.0f * b); }
     glm::vec3 at(float a, float b) const { return side * a + up * b + n * height(a, b); }
-    Hills() {
+    explicit Hills(float high = 0.04f) : high(high) {
         for (glm::vec3& p : mesh.positions) p = at(glm::dot(p, side), glm::dot(p, up));
         mesh.recomputeAllNormals();
         v.view = glm::lookAt(n * 3.0f + side * 0.8f, glm::vec3(0.0f), up);
@@ -352,4 +353,45 @@ TEST(screen_sculpt_coarse_ground_on_a_heavy_model_takes_little_memory) {
     CHECK(first < fine.vertexCount() / 2);
     CHECK(pics.back().groundPoints() == first);
     CHECK(pics.back().groundBytes() < 80'000'000);
+}
+
+TEST(screen_sculpt_the_pen_touches_the_surface_the_dabs_have_left) {
+    const Hills h(0.09f); // (up to 39 degrees)
+    for (const bool held : {false, true}) // (some points a hair held back: the place is worked out from the points)
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease}) {
+        Mesh laid = h.mesh;
+        std::vector<ScreenSculpt> pics(10);
+        CHECK(pics[0].begin(h.v, h.depth));
+        pics[0].ground(h.mesh, 8, nullptr, held ? ScreenSculpt::Weight([](uint32_t) { return 0.99999f; }) : ScreenSculpt::Weight());
+        double sum = 0.0;
+        float most = 0.0f;
+        size_t many = 0;
+        for (size_t k = 0; k < pics.size(); ++k) {
+            if (k) pics[k].beginOn(pics[k - 1]);
+            if (k) { // the first dab of this stroke, anywhere along it, against the ray on the mesh with the strokes before
+                BVH bvh;
+                bvh.build(laid);
+                for (int i = 0; i <= 20; i += 2) {
+                    ScreenSculpt one;
+                    one.beginOn(pics[k - 1]);
+                    const ScreenSculpt::Dab d = h.dab(brush, -0.3f + 0.03f * float(i), 0.0f);
+                    ScreenSculpt::Dab only = d;
+                    only.strength = 0.0f; // (moves nothing: the points are shared)
+                    if (!one.dab(only)) continue;
+                    const glm::vec3 at = one.onMesh(nullptr, nullptr).front().kernel.center, eye(glm::inverse(h.v.view)[3]);
+                    RayHit hit;
+                    const glm::vec3 way = glm::normalize(at - eye);
+                    if (!bvh.raycast(laid, eye, way, hit)) continue;
+                    const float off = std::abs(glm::distance(eye, at) - hit.t) / kRadius;
+                    sum += off, most = std::max(most, off), ++many;
+                }
+            }
+            h.stroke(pics[k], brush, 0.0f);
+            lay(pics[k], laid);
+        }
+        CHECK(many > 50);
+        std::printf("  where the pen touches, %s%s, ten strokes: %.4f radii off the mesh's, %.4f at most\n", brushName(brush), held ? " (points only)" : "", sum / double(many), double(most));
+        CHECK(sum / double(many) < (held ? 0.01 : 0.004));
+        CHECK(most < (held ? 0.1f : 0.03f));
+    }
 }

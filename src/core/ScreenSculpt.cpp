@@ -84,7 +84,7 @@ void ScreenSculpt::beginOn(const ScreenSculpt& b) {
     clear();
     v_ = b.v_, back_ = b.back_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_;
     ground_ = b.ground_, planned_ = b.planned_;
-    if (ground_) ground_->first.clear(), ground_->notes.clear();
+    if (ground_) ground_->first.clear(), ground_->notes.clear(), ground_->strokes.push_back(ground_->past.size());
     const std::span<const float> moved = b.moved();
     const size_t n = b.z_.size();
     z0_.resize(n), z_.resize(n), before_.resize(n), shown_.resize(n), moved_.resize(n);
@@ -208,6 +208,41 @@ bool ScreenSculpt::settle(float& ax, float& ay, float r) const {
     return shows(ax, ay);
 }
 
+bool ScreenSculpt::touches(float x, float y, float r, glm::vec3& at) const {
+    const Ground& g = *ground_;
+    const int w = v_.width, h = v_.height;
+    if (g.masked || g.seen.size() != z_.size() || !shows(x, y)) return false;
+    const auto seen = [&](int i, int j) { return g.seen[size_t(std::clamp(j, 0, h - 1)) * size_t(w) + size_t(std::clamp(i, 0, w - 1))]; };
+    glm::vec2 from(x, y), best(0.0f);
+    float off = std::numeric_limits<float>::max(), depth = 0.0f;
+    for (int k = 0; k < 12 && off > 0.02f; ++k) {
+        if (!(from.x >= 0.0f && from.y >= 0.0f && from.x < float(w) && from.y < float(h))) break;
+        const int px = int(from.x), py = int(from.y);
+        const float z0 = seen(px, py);
+        if (!(z0 > kBackground)) break;
+        const float jump = 4.0f;
+        const float sx = slope(seen(px - 1, py), z0, seen(px + 1, py), jump), sy = slope(seen(px, py - 1), z0, seen(px, py + 1), jump);
+        Point p;
+        p.x = p.from = inMesh(from.x, from.y, z0 + sx * (from.x - float(px) - 0.5f) + sy * (from.y - float(py) - 0.5f));
+        if (const glm::vec3 n = glm::mat3(back_) * glm::vec3(-sx, -sy, 1.0f); glm::length(n) > 0.0f) p.normal = glm::normalize(n);
+        size_t next = 0;
+        for (size_t i = 0; i < g.past.size(); ++i) {
+            while (next < g.strokes.size() && g.strokes[next] <= i) p.from = p.x, p.note = 0.0f, ++next;
+            const OnMesh& d = g.past[i];
+            d.take(p, d.rule && d.rule->normals);
+        }
+        const glm::vec3 now = toPicture(p.x);
+        const glm::vec2 beside(now.x - x, now.y - y);
+        if (const float far = glm::length(beside); far < off) off = far, depth = now.z, best = from;
+        else from = best; // (it went past: half as far)
+        from -= beside * (k < 4 ? 1.0f : 0.5f);
+    }
+    // (Behind what the picture shows by more than a drift: another sheet. A quarter of a pixel beside: not found.)
+    if (!(off < 0.25f) || std::abs(depth - z_[size_t(int(y)) * size_t(w) + size_t(int(x))]) > 0.5f * r) return false;
+    at = inMesh(x, y, depth);
+    return true;
+}
+
 bool ScreenSculpt::allThere(const glm::vec3& center, float reach, float pixels) const {
     const Ground& g = *ground_;
     if (g.thin == 1) return true;
@@ -220,7 +255,7 @@ size_t ScreenSculpt::groundBytes() const {
     if (!ground_) return 0;
     const Ground& g = *ground_;
     const auto of = [](const auto& v) { return v.capacity() * sizeof(v[0]); };
-    return of(g.pos) + of(g.nrm) + of(g.first) + of(g.leans) + of(g.who) + of(g.weights) + of(g.notes) + of(g.edges) + of(g.list) + of(g.once);
+    return of(g.pos) + of(g.nrm) + of(g.first) + of(g.leans) + of(g.who) + of(g.weights) + of(g.notes) + of(g.edges) + of(g.list) + of(g.once) + of(g.seen) + of(g.past);
 }
 
 bool ScreenSculpt::grounded(const Dab& d) const {
@@ -314,7 +349,9 @@ bool ScreenSculpt::dab(const Dab& asked) {
             // Too few of them: the picture's plane for now, and the mesh's for the whole stroke at lay(). None in the mesh either: no dab, as on the mesh.
             constexpr size_t kFew = 50;
             const OnMesh seen = l.mesh;
-            const size_t on = planeOn(*ground_, l.mesh, !run_.showing);
+            glm::vec3 touched;
+            const bool known = touches(d.x, d.y, r, touched);
+            const size_t on = planeOn(*ground_, l.mesh, !run_.showing, known ? &touched : nullptr);
             if (on < kFew && !allThere(l.mesh.kernel.center, l.mesh.kernel.r, r)) {
                 l.mesh = seen;
                 if (!run_.showing) ++scarce_;
@@ -347,6 +384,8 @@ bool ScreenSculpt::dab(const Dab& asked) {
         if (rule && rule->remembers && ground_->notes.empty()) ground_->notes.assign(ground_->pos.size(), 0.0f);
         if ((rule || clay) && ground_->first.empty()) ground_->first = ground_->pos;
         moveGround(*ground_, l.mesh);
+        ground_->past.push_back(l.mesh);
+        if (d.rule) ground_->held.push_back(d.rule);
     }
     if (clay && kept_.empty()) kept_.assign(z_.size(), 1.0f);
     // Another brush: its own formula at the place each pixel shows, and as far toward the eye as brings the surface out by the same (as push / facing).

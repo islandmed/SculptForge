@@ -341,6 +341,8 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
         }, 1 << 14);
     }
     g->know(mesh, weight, edges);
+    g->masked = std::any_of(g->weights.begin(), g->weights.end(), [](float w) { return w >= 0.0f && w < 1.0f; });
+    g->seen = z_;
 }
 
 const std::vector<uint32_t>& ScreenSculpt::Ground::near(const glm::vec3& at, float radius, bool keep) {
@@ -361,7 +363,7 @@ const std::vector<uint32_t>& ScreenSculpt::Ground::near(const glm::vec3& at, flo
     return out;
 }
 
-size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep) {
+size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* touched) {
     struct Sums {
         glm::dvec3 normal{0.0}, center{0.0};
         double weight = 0.0;
@@ -372,9 +374,10 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep) {
     const float more = float(g.thin) / float(g.each);
     const auto stands = [&](size_t i) { return i < g.dense ? 1.0f : more; };
     const auto gone = [&](size_t i) { return !g.weights.empty() && g.weights[i] < 0.0f; };
+    if (touched) k.center = *touched;
     glm::vec3 center = k.center;
     const std::vector<uint32_t>& near = g.near(k.center, std::max(d.reach(), (1.0f + kOff) * k.r), keep);
-    {
+    if (!touched) {
         // Where the pen touches: the surface as the dabs before left it, on the pen's line of sight, near where the picture shows it. (A picture that
         // stands for several strokes moves away from the mesh little by little: there points go along the line of sight, here out of the surface.)
         constexpr float kBeside = 0.1f, kSheet = 0.2f; // radii
@@ -393,15 +396,23 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep) {
             if (!any || std::abs(along) < std::abs(at)) at = along, any = true;
         }
         glm::vec3 middle(0.0f), normal(0.0f);
-        float all = 0.0f;
+        float all = 0.0f, out = 0.0f, tilted = 0.0f;
         for (uint32_t i : under) {
             float along;
             const float w = beside(g.pos[i], along) * stands(i);
-            if (std::abs(along - at) < kSheet * k.r) middle += g.pos[i] * w, normal += g.nrm[i] * w, all += w;
+            if (std::abs(along - at) < kSheet * k.r) {
+                middle += g.pos[i] * w, normal += g.nrm[i] * w, all += w;
+                if (const float to = glm::dot(g.nrm[i], k.viewDir); std::abs(to) >= 0.2f) out += w * glm::dot(g.pos[i] - k.center, g.nrm[i]) / to, tilted += w;
+            }
         }
         if (const float len = glm::length(normal); all > 0.0f && len > 0.0f)
             if (const float across = glm::dot(normal / len, k.viewDir); std::abs(across) > 0.2f)
-                center += k.viewDir * std::clamp(glm::dot(middle / all - k.center, normal / len) / across, -kOff * k.r, kOff * k.r);
+{
+                // The points' mean lies inside a curve; where their own planes meet the line of sight, outside it by as much: halfway.
+                float to = glm::dot(middle / all - k.center, normal / len) / across;
+                if (tilted > 0.0f) to = 0.5f * (to + out / tilted);
+                center += k.viewDir * std::clamp(to, -kOff * k.r, kOff * k.r);
+            }
     }
     std::vector<Sums> parts((near.size() + kBlock - 1) / kBlock);
     poolFor(near.size(), [&](size_t b, size_t e) {

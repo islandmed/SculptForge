@@ -196,10 +196,19 @@ private:
         std::vector<uint32_t> list, once;
         glm::vec3 listAt{0.0f};
         float listRadius = 0.0f; // 0: none yet
+        // The picture as it was when they were taken: each pixel an exact place on the mesh. And every whole dab laid since, all strokes.
+        std::vector<float> seen;
+        std::vector<OnMesh> past;
+        std::vector<std::shared_ptr<const Rule>> held; // (theirs, where a dab brought its own)
+        std::vector<size_t> strokes;                   // where in `past` each stroke after the first begins
+        bool masked = false;                           // some points are held back: which pixels are isn't known
         void know(const Mesh& mesh, const Weight& weight, bool edges); // of the points in `who`
         Rule::Sample sample() const { return {who, pos, nrm, weights, edges, dense, each, thin}; }
     };
-    static size_t planeOn(Ground& g, OnMesh& d, bool keep = true); // the dab's plane and the place the pen touches, from how many points. 0: d stays as it is
+    // `touched`: that place, where it is known.
+    static size_t planeOn(Ground& g, OnMesh& d, bool keep = true, const glm::vec3* touched = nullptr); // the dab's plane and the place the pen touches, from how many points. 0: d stays as it is
+    // Where the pen at x, y touches the surface as the dabs have left it: the place of the first picture that they carry there. False: not found.
+    bool touches(float x, float y, float r, glm::vec3& at) const;
     bool allThere(const glm::vec3& center, float reach, float pixels) const; // every point of the mesh within reach goes along
     static void moveGround(Ground& g, const OnMesh& d);
     std::shared_ptr<Ground> ground_; // goes on from stroke to stroke; one that is finished doesn't look at it again
