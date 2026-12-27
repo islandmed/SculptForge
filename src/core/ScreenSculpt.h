@@ -296,10 +296,11 @@ public:
             float weight = 1.0f;                         // below 0: not there. Asked once a point and stroke
         };
         virtual Stands point(uint32_t v) = 0;
+        virtual void ask(std::span<const uint32_t> points) = 0; // these are next: what holds them back, on all threads
         virtual bool weighs() const = 0; // some point's weight may be another than 1
     };
     bool picks() const { return picker_ != nullptr; }
-    void pickWith(std::shared_ptr<Picker> picker) { picker_ = std::move(picker); } // after begin(); null: what it borrows is another's from here on
+    void pickWith(std::shared_ptr<Picker> picker) { picker_ = std::move(picker), asking_ = {}; } // after begin(); null: what it borrows is another's from here on
 
     // A stroke begun on others' picture finds its places where that picture has them: nearly where the mesh will, and at an outline they have moved up to a tenth
     // of the brush beside it. Once those strokes are on the mesh it is done again, all of it, as from a new picture (ScreenSculptAgain.cpp).
@@ -307,6 +308,7 @@ public:
     // The stroke stands on less than the mesh knows (a press that couldn't ask it): whatever crosses() says, it is done again before it is laid.
     void doubt() { doubted_ = true; }
     bool doubted() const { return doubted_; }
+    bool thinned() const { return ground_ && ground_->few; } // too few points for the brush of the press: a stroke begun on it is doubted
     bool asks() const { return asking_.mesh != nullptr; } // the points of its planes are asked as the pen comes near them
     bool crosses() const; // on the view, something the strokes before it moved lies where its dabs look or reach, seen or not: else they hold as they are
     // This stroke anew, into `to`: `mesh` has the ones before it by now, `press` is what ground() would have got had it waited. It roams and has an image if this

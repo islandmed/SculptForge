@@ -12,6 +12,7 @@
 #include "core/ScreenSculpt.h"
 #include "core/Sculpt.h"
 #include "core/Stroke.h"
+#include "core/ThreadPool.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -959,7 +960,10 @@ TEST(screen_sculpt_a_small_brush_asks_for_its_points_as_it_comes_near_them) {
             d.brush = brush, d.radius = 9.0f, d.strength = 0.7f, d.share = 1.0f, d.x = 120.0f, d.y = 200.0f;
             std::vector<uint8_t> count(mesh.vertexCount(), 0);
             const ScreenSculpt::Weight atReach = [&](uint32_t i) { return ++count[i], 1.0f; };
-            ScreenSculpt asks, all;
+            ScreenSculpt asks, all, alone; // alone: as `asks`, on one thread
+            CHECK(alone.begin(v, depth));
+            alone.pickWith(std::make_shared<PicturePick>(from, mesh, tree, mask ? masked : ScreenSculpt::Weight(), [](uint32_t) { return 1.0f; }));
+            alone.ground(mesh, 64, &d, mask ? masked : ScreenSculpt::Weight());
             CHECK(asks.begin(v, depth) && all.begin(v, depth));
             asks.pickWith(std::make_shared<PicturePick>(from, mesh, tree, mask ? masked : ScreenSculpt::Weight(), atReach));
             asks.ground(mesh, 64, &d, mask ? masked : ScreenSculpt::Weight());
@@ -971,10 +975,16 @@ TEST(screen_sculpt_a_small_brush_asks_for_its_points_as_it_comes_near_them) {
                 const int way = i % 40;
                 d.x = 120.0f + 3.0f * float(way < 20 ? way : 40 - way);
                 CHECK(asks.dab(d) == all.dab(d));
+                ThreadPool::shared().setSerial(true);
+                CHECK(alone.dab(d));
+                ThreadPool::shared().setSerial(false);
             }
             CHECK(*std::max_element(count.begin(), count.end()) == 1); // (each point once a stroke, by the ray and the planes together, and never for a neighbour's sake)
             const auto a = asks.onMesh(nullptr, nullptr), b = all.onMesh(nullptr, nullptr);
             CHECK(a.size() == 90 && b.size() == a.size());
+            const auto c = alone.onMesh(nullptr, nullptr);
+            CHECK(c.size() == a.size());
+            for (size_t i = 0; i < std::min(a.size(), c.size()); ++i) CHECK(a[i].kernel.center == c[i].kernel.center && a[i].kernel.areaNormal == c[i].kernel.areaNormal && a[i].kernel.areaCenter == c[i].kernel.areaCenter);
             size_t other = 0;
             float off = 0.0f;
             for (size_t i = 0; i < std::min(a.size(), b.size()); ++i) {

@@ -4,6 +4,7 @@
 
 #include "core/RayTriangle.h"
 #include "core/ScreenSculptLeans.h"
+#include "core/ThreadPool.h"
 
 #include <algorithm>
 #include <array>
@@ -233,6 +234,19 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
     const float len = glm::length(n);
     hit.normal = len > 0.0f ? n / len : -way;
     return true;
+}
+
+void MeshRay::ask(std::span<const uint32_t> points) {
+    State& s = *s_;
+    if (!s.weight && !s.atReach) return;
+    std::vector<uint32_t> open;
+    for (const uint32_t v : points) { // (the pages are made here: no thread makes one)
+        const State::Held& h = paged(s.held, v);
+        if (!h.met || (s.weight && !h.leans)) open.push_back(v);
+    }
+    poolFor(open.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) s.weightOf(open[i]), s.leanOf(open[i]);
+    }, s.atReach ? 32 : 1024); // (a covered point's answer is a ray)
 }
 
 const MeshRay::At& MeshRay::at(uint32_t v) {

@@ -578,7 +578,8 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     strokeInvert_ = invertToggle_ != alt;
     if (screenFirstRefusal()) return false;
     const ScreenSculpt::Dab press = screenFirstBrush(last, x, y);
-    if (!last.grounded(press)) return false; // (a brush made much smaller: once those strokes are laid, a new picture and more points)
+    if (!last.thinned() && !last.grounded(press)) return false; // (thinned: that stroke is done again whatever its points)
+    // (a brush made much smaller: once those strokes are laid, a new picture and more points)
     down();
     straight_ = {};
     strokeAlongNormal_ = strokeAltSmooth_ = precisionActive_ = false;

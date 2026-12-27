@@ -45,6 +45,7 @@ public:
         const MeshRay::At& at = ray_.at(v);
         return {at.x, at.normal, at.lean, at.weight};
     }
+    void ask(std::span<const uint32_t> points) override { ray_.ask(points); }
     bool weighs() const override { return weighs_; }
 
 private:
