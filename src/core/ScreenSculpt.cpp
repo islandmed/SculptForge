@@ -48,7 +48,7 @@ void ScreenSculpt::Rect::add(const Rect& o) {
 
 void ScreenSculpt::clear() {
     dabs_ = 0, strokesOn_ = 1;
-    laid_.clear();
+    laid_.clear(), asked_.clear(), others_.clear();
     run_.down = run_.waits = false, run_.way = 0.0, run_.box = {};
     ground_.reset(), planned_ = false, scarce_ = 0, steady_.reset();
     changed_ = {};
@@ -88,6 +88,8 @@ void ScreenSculpt::beginOn(const ScreenSculpt& b) {
     v_ = b.v_, back_ = b.back_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_;
     ground_ = b.ground_, planned_ = b.planned_;
     strokesOn_ = b.strokesOn_ + 1;
+    others_ = b.others_;
+    for (const Laid& l : b.laid_) others_.emplace_back(l.mesh.kernel.center, l.mesh.reach());
     if (ground_) ground_->first.clear(), ground_->notes.clear(), ground_->strokes.push_back(ground_->past.size());
     const std::span<const float> moved = b.moved();
     const size_t n = b.z_.size();
@@ -343,6 +345,7 @@ bool ScreenSculpt::grounded(const Dab& d) const {
 
 bool ScreenSculpt::dab(const Dab& asked) {
     told_ = asked.touch;
+    if (!run_.showing) asked_.push_back(asked), asked_.back().touch = nullptr;
     auto since = std::chrono::steady_clock::now();
     const auto lap = [&](int part) {
         const auto now = std::chrono::steady_clock::now();
