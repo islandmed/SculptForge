@@ -134,8 +134,10 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what) {
         const float d0 = float(mw.disp[i]) * mw.step, da = float(ma.disp[i]) * ma.step - d0, db = float(mb.disp[i]) * mb.step - d0;
         highA = std::max(highA, std::abs(da)), highB = std::max(highB, std::abs(db));
         if (std::abs(da) > 1.5f * ma.step || std::abs(db) > 1.5f * mb.step) off.push_back(std::abs(da - db));
-        if (std::abs(db) > 1.5f * mb.step) continue;
-        outside += mb.disp[i] != int16_t(int(mw.disp[i]) / int(div + 0.5f)) && std::abs(db) > mb.step; // (moved less than a step and a half, yet not by the rounding)
+        // What the dabs leave as it is the laying leaves too, but for a step of rounding at the brush's edge. (In whole steps: as lengths, one step more
+        // on a height isn't one step.)
+        const int still = int(mw.disp[i]) / int(div + 0.5f);
+        outside += ma.step == mb.step && int(ma.disp[i]) == still && std::abs(int(mb.disp[i]) - still) > 1;
     }
     // Triangles no dab comes near hold the very bytes (unless the range was widened: all of them were divided, the same way).
     size_t far = 0;
@@ -166,11 +168,12 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what) {
     if (!(p99 <= 0.05f * highA)) miss += " p99";
     if (open) miss += " CRACKS";
     if (!base) miss += " BASE";
-    if (far || outside) miss += " OUTSIDE";
+    if (far) miss += " FAR";
+    if (outside) miss += " OUTSIDE";
     if (!exact) miss += " UNDO";
-    std::printf("  %-8s %-9s r %4.1f edges I %3.0f x%-2d%s | high A %.3f B %.3f edges (%+.1f %%) | off p99 %.2f %% most %.1f %% of it (%zu points) | step %.0fx | find %.1f planes %.1f points %.1f stitch %.1f ms | %s\n", what, brushName(s.type),
+    std::printf("  %-8s %-9s r %4.1f edges I %3.0f x%-2d%s | high A %.3f B %.3f edges (%+.1f %%) | off p99 %.2f %% most %.1f %% of it (%zu points) | p99 %.1f steps, far %zu, outside %zu | step %.0fx | find %.1f planes %.1f points %.1f stitch %.1f ms | %s\n", what, brushName(s.type),
                 double(s.edges), double(s.strength * 100.0f), s.times, s.invert ? " carved" : "", double(highA / edge), double(highB / edge), double((highB / highA - 1.0f) * 100.0f), double(p99 / highA * 100.0f), double(most / highA * 100.0f),
-                off.size(), double(div), stroke.layFindMs, stroke.layPlaneMs, stroke.layPointsMs, stroke.layStitchMs, miss.empty() ? "ok" : ("MISS" + miss).c_str());
+                off.size(), double(p99 / mb.step), far, outside, double(div), stroke.layFindMs, stroke.layPlaneMs, stroke.layPointsMs, stroke.layStitchMs, miss.empty() ? "ok" : ("MISS" + miss).c_str());
     std::fflush(stdout);
     return miss.empty() ? 0 : 1;
 }
