@@ -6,6 +6,7 @@
 #include "TestHarness.h"
 
 #include "core/Document.h"
+#include "core/Sculpt.h"
 #include "core/Multires.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
@@ -156,4 +157,50 @@ TEST(screen_sculpt_levels_a_stroke_on_a_middle_level_reaches_the_top) {
     s.level(2);
     const float above = rise(top, s.d.mesh.positions, s.n);
     CHECK(above > 0.85f * there && above < 1.15f * there);
+}
+
+namespace {
+
+// Ripples of the top level's own, far finer than the middle level's points can hold.
+void ripple(Levels& s) {
+    for (glm::vec3& p : s.d.mesh.positions) p += s.n * (0.004f * std::sin(p.x * 150.0f) * std::sin(p.y * 150.0f));
+    s.d.mesh.recomputeAllNormals();
+    s.d.bvh.refitAll(s.d.mesh);
+}
+
+// The top level after the middle level's points are simply set to `middle`.
+std::vector<glm::vec3> topFor(const std::vector<glm::vec3>& middle, bool detail) {
+    Levels s;
+    if (detail) ripple(s);
+    s.level(1);
+    s.d.mesh.positions = middle;
+    s.d.mesh.recomputeAllNormals();
+    s.d.bvh.refitAll(s.d.mesh);
+    s.level(2);
+    return s.d.mesh.positions;
+}
+
+} // namespace
+
+TEST(screen_sculpt_levels_detail_rides_along_as_after_todays_brush) {
+    Levels laid;
+    ripple(laid);
+    laid.level(1);
+    lay(laid);
+    const std::vector<glm::vec3> ours = laid.d.mesh.positions;
+    laid.level(2);
+    CHECK(laid.d.mesh.positions == topFor(ours, true)); // (to the bit)
+    CHECK(farthest(laid.d.mesh.positions, topFor(ours, false)) > 0.002f); // (the detail is still there)
+
+    Levels brush;
+    ripple(brush);
+    brush.level(1);
+    CHECK(brush.d.sculptor.beginStroke(brush.d.mesh, "Sculpt"));
+    DabParams p;
+    p.center = glm::vec3(0.0f), p.viewDir = -brush.n, p.radius = 0.2f, p.strength = 0.5f;
+    brush.d.sculptor.dab(brush.d.mesh, brush.d.bvh, BrushType::Standard, p, Symmetry{false, false, false});
+    brush.d.undo.push(brush.d.sculptor.endStroke());
+    const std::vector<glm::vec3> theirs = brush.d.mesh.positions;
+    brush.level(2);
+    CHECK(brush.d.mesh.positions == topFor(theirs, true));
 }

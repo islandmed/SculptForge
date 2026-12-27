@@ -3660,6 +3660,11 @@ if(SCULPTFORGE_BUILD_TESTS)
                                                     $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                     ${CMAKE_CURRENT_BINARY_DIR}/views-take)
       set_tests_properties(ui_picture_stroke_views PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
+      # Level steps and a save pressed while a stroke on the picture is still being laid (only the app's own loop paints there).
+      add_test(NAME ui_picture_stroke_levels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_levels_take.py
+                                                     $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/levels_stroke.sfui
+                                                     ${CMAKE_CURRENT_BINARY_DIR}/levels-take)
+      set_tests_properties(ui_picture_stroke_levels PROPERTIES LABELS ui TIMEOUT 300 RUN_SERIAL TRUE)
       add_test(NAME bench_pack_run COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_pack_run.py $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/bench-pack-run)
       set_tests_properties(bench_pack_run PROPERTIES LABELS ui TIMEOUT 900 RUN_SERIAL TRUE)
       add_test(NAME bench_scene_names COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_scene_names.py $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/bench-scene-names)

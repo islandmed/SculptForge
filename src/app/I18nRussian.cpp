@@ -10033,7 +10033,7 @@ constexpr Entry kRussian[] = {
     {"symmetry", "симметрия"},
     {"layers", "слои"},
     {"a mask", "маска"},
-    {"levels, hidden faces or Dynamic", "уровни, скрытые грани или динамическая топология"},
+    {"Micro, hidden faces or Dynamic", "Micro, скрытые грани или динамическая топология"},
     {"more than one Part", "больше одной Части"},
     {"a Part that was moved", "перемещённая Часть"},
     {"this view or material", "этот вид или материал"},

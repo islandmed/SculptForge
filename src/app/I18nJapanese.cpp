@@ -10069,7 +10069,7 @@ constexpr Entry kJapanese[] = {
     {"symmetry", "対称"},
     {"layers", "レイヤー"},
     {"a mask", "マスク"},
-    {"levels, hidden faces or Dynamic", "レベル、非表示の面、またはダイナミック"},
+    {"Micro, hidden faces or Dynamic", "Micro、非表示の面、またはダイナミック"},
     {"more than one Part", "複数のパーツ"},
     {"a Part that was moved", "移動したパーツ"},
     {"this view or material", "このビューまたはマテリアル"},

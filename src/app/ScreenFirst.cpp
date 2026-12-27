@@ -89,7 +89,7 @@ const char* App::screenFirstRefusal(bool anyBrush) {
     if (Sculptor::copies(symmetry_).size() != 1) return "symmetry";
     if (!mesh.layers.empty()) return "layers";
     if (mesh.hasMask()) return "a mask";
-    if (mesh.micro || mesh.multires || mesh.hasHidden() || doc_.sculptor.dyntopo.enabled) return "levels, hidden faces or Dynamic";
+    if (mesh.micro || mesh.hasHidden() || doc_.sculptor.dyntopo.enabled) return "Micro, hidden faces or Dynamic";
     if (doc_.sculptor.partBlend) return "more than one Part"; // (Blend across Parts, set for Smooth only)
     if (const char* why = screenFirstPlaceRefusal()) return why; // (ScreenFirstParts.cpp)
     if (renderSettings_.litsphere < 0 || renderSettings_.pbr()) return "this view or material";

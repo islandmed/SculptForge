@@ -10158,7 +10158,7 @@ constexpr Entry kGerman[] = {
     {"symmetry", "Symmetrie"},
     {"layers", "Ebenen"},
     {"a mask", "eine Maske"},
-    {"levels, hidden faces or Dynamic", "Stufen, ausgeblendete Flächen oder Dynamisch"},
+    {"Micro, hidden faces or Dynamic", "Mikro, ausgeblendete Flächen oder Dynamisch"},
     {"more than one Part", "mehr als ein Teil"},
     {"a Part that was moved", "ein verschobenes Teil"},
     {"this view or material", "diese Ansicht oder dieses Material"},

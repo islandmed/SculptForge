@@ -6540,7 +6540,7 @@ constexpr Entry kPortuguese[] = {
     {"symmetry", "simetria"},
     {"layers", "camadas"},
     {"a mask", "uma máscara"},
-    {"levels, hidden faces or Dynamic", "níveis, faces ocultas ou Dinâmico"},
+    {"Micro, hidden faces or Dynamic", "Micro, faces ocultas ou Dinâmico"},
     {"more than one Part", "mais de uma Peça"},
     {"a Part that was moved", "uma Peça movida"},
     {"this view or material", "esta vista ou este material"},

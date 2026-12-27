@@ -9188,7 +9188,7 @@ constexpr Entry kKorean[] = {
     {"symmetry", "대칭"},
     {"layers", "레이어"},
     {"a mask", "마스크"},
-    {"levels, hidden faces or Dynamic", "레벨, 숨긴 면 또는 다이내믹"},
+    {"Micro, hidden faces or Dynamic", "마이크로, 숨긴 면 또는 다이내믹"},
     {"more than one Part", "두 개 이상의 파트"},
     {"a Part that was moved", "이동한 파트"},
     {"this view or material", "이 뷰 또는 재질"},

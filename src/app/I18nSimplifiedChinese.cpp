@@ -8851,7 +8851,7 @@ constexpr Entry kSimplifiedChinese[] = {
     {"symmetry", "对称"},
     {"layers", "图层"},
     {"a mask", "遮罩"},
-    {"levels, hidden faces or Dynamic", "级别、隐藏的面或动态"},
+    {"Micro, hidden faces or Dynamic", "微细分、隐藏的面或动态"},
     {"more than one Part", "多个部件"},
     {"a Part that was moved", "移动过的部件"},
     {"this view or material", "此视图或材质"},

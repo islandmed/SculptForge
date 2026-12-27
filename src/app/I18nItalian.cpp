@@ -6540,7 +6540,7 @@ constexpr Entry kItalian[] = {
     {"symmetry", "simmetria"},
     {"layers", "livelli"},
     {"a mask", "una maschera"},
-    {"levels, hidden faces or Dynamic", "suddivisioni, facce nascoste o Dinamico"},
+    {"Micro, hidden faces or Dynamic", "Micro, facce nascoste o Dinamico"},
     {"more than one Part", "più di una Parte"},
     {"a Part that was moved", "una Parte spostata"},
     {"this view or material", "questa vista o questo materiale"},

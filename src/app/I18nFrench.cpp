@@ -10279,7 +10279,7 @@ constexpr Entry kFrench[] = {
     {"symmetry", "symétrie"},
     {"layers", "calques"},
     {"a mask", "un masque"},
-    {"levels, hidden faces or Dynamic", "niveaux, faces masquées ou Dynamique"},
+    {"Micro, hidden faces or Dynamic", "Micro, faces masquées ou Dynamique"},
     {"more than one Part", "plus d'une Pièce"},
     {"a Part that was moved", "une Pièce déplacée"},
     {"this view or material", "cette vue ou ce matériau"},
