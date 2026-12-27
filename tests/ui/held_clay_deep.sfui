@@ -1,7 +1,7 @@
 # cold
 # A Clay stroke that had to wait for the one before it is the stroke drawn without waiting, to the bit, also where it goes to and fro until points lie far
 # below its plane: those keep the place where a dab first found them so, and are weighed by it from then on (ScreenSculpt::Point::from, PlaneKernel::byStart).
-# clay_deep_*: how many such points there were, or this would test nothing. (CMakeLists.txt: the environment of held_picture_steps, and why.)
+# clay_deep_*: how many such points there were, or this would test nothing (58 of the picture's at 2880x1800, where the brush covers the least). (CMakeLists.txt: the environment of held_picture_steps, and why.)
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=6
 key x
@@ -40,7 +40,7 @@ wait_real 1
 wait 0.3
 expect_value picture_strokes_before == 0
 expect_value undo_steps == 2
-expect_value clay_deep_picture > 100
+expect_value clay_deep_picture > 20
 remember clay_deep_picture deep
 snapshot
 key ctrl+z
@@ -116,7 +116,7 @@ wait_idle 30
 wait_real 1
 wait 0.3
 expect_value undo_steps == 2
-expect_value clay_deep_mesh > 100
+expect_value clay_deep_mesh > 20
 remember clay_deep_mesh deep
 snapshot
 key ctrl+z
