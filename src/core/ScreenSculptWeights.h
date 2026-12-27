@@ -15,7 +15,9 @@ namespace sf {
 
 class PictureWeights {
 public:
-    static constexpr float kNotThere = -1.0f; // neither moved nor counted in a dab's plane (0 is held, and counted)
+    static constexpr float kNotThere = -1.0f; // hidden: neither moved nor counted in a dab's plane (0 is held, and counted). It stays while its neighbours move,
+                                              // so they lean as at a mask's edge (weightLeans), as the brush on the mesh finds them.
+    static constexpr float kCovered = -2.0f;  // by another shell: neither moved nor counted, and it says nothing about its neighbours either.
 
     // 1 - mask; kNotThere for a hidden point, which the brush on the mesh doesn't gather either (brushVertices). For one point: what the few that go
     // along with the picture are asked at the press (ScreenSculpt::ground), so that they and the list agree.
@@ -32,7 +34,7 @@ public:
                 float& w = list_[v];
                 if (w < 0.0f || (w == 0.0f && !alsoHeld)) continue;
                 const float by = of(uint32_t(v));
-                w = by < 0.0f ? kNotThere : w * by;
+                w = by < 0.0f ? by : w * by;
             }
         }, 1 << 14);
     }

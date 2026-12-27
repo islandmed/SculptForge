@@ -113,7 +113,7 @@ size_t dropCoveredShells(const Mesh& mesh, const ScreenSculpt& pic, const Covere
         });
         if (!near || !covered(i)) return 1.0f;
         found.fetch_add(1, std::memory_order_relaxed);
-        return PictureWeights::kNotThere;
+        return PictureWeights::kCovered;
     }, true);
     return found.load();
 }

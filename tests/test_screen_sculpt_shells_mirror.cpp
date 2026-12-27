@@ -9,6 +9,7 @@
 #include "core/Parts.h"
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptCover.h"
+#include "core/ScreenSculptLeans.h"
 #include "core/Sculpt.h"
 #include "core/Symmetry.h"
 
@@ -92,8 +93,8 @@ std::vector<glm::vec3> run(const char* name, const Mesh& start, bool symmetric, 
     const CoveredShells own(ours, tree, v, depth, shell, kRadius), image(ours, tree, viewOfImage(v, copy), nullptr, shell, kRadius);
     ScreenSculpt::Press press;
     std::atomic<size_t> asked{0}, askedThere{0};
-    (near ? press.atReach : press.weight) = [&](uint32_t i) { return ++asked, own(i) ? PictureWeights::kNotThere : 1.0f; };
-    (near ? press.imageAtReach : press.imageWeight) = [&](uint32_t i) { return ++askedThere, image(i) ? PictureWeights::kNotThere : 1.0f; };
+    (near ? press.atReach : press.weight) = [&](uint32_t i) { return ++asked, own(i) ? PictureWeights::kCovered : 1.0f; };
+    (near ? press.imageAtReach : press.imageWeight) = [&](uint32_t i) { return ++askedThere, image(i) ? PictureWeights::kCovered : 1.0f; };
     press.twins = ScreenSculpt::twins(ours, copy);
     ScreenSculpt pic;
     CHECK(pic.begin(v, *depth) && pic.mirror(copy));
@@ -151,17 +152,14 @@ std::vector<glm::vec3> run(const char* name, const Mesh& start, bool symmetric, 
     return ours.positions;
 }
 
-// Asked early or late, the stroke is the same one (but for the edge of what is covered, where the points asked at the press also lean as at a mask's).
-// `held`: for a case that isn't at that bar yet, what it was when that was found.
-constexpr float kBar = 0.001f; // radii
-void both(const char* name, const Mesh& start, bool symmetric, float held = kBar) {
+// Asked early or late, the stroke is the same one to the bit.
+void both(const char* name, const Mesh& start, bool symmetric) {
     const std::vector<glm::vec3> a = run(name, start, symmetric, false), b = run(name, start, symmetric, true);
     float most = 0.0f;
     size_t unlike = 0;
     for (size_t i = 0; i < a.size(); ++i) most = std::max(most, glm::distance(a[i], b[i])), unlike += a[i] != b[i];
     std::printf("    asked at the press or when near: %zu points not the same to the bit, %.6f radii at most\n", unlike, double(most / kRadius));
-    if (held > kBar && !(most < kBar * kRadius)) std::printf("  OPEN: %s: %.6f radii apart, not at its bar %.3f; only held to %.4f\n", name, double(most / kRadius), double(kBar), double(held));
-    CHECK(most < held * kRadius);
+    CHECK(unlike == 0);
 }
 
 } // namespace
@@ -174,5 +172,21 @@ TEST(screen_sculpt_mirrored_stroke_leaves_skin_alone_that_a_shell_covers_on_its_
 TEST(screen_sculpt_mirrored_stroke_beside_two_lids_leaves_both_sides_alike) {
     // The pen goes along the lids' edge: part of the skin in the brush is covered, on both sides alike.
     const Mesh skin = sheet(-190, -120, 190, 120, 0.0f), left = sheet(-150, -100, -86, 100, kLid), right = sheet(86, -100, 150, 100, kLid);
-    both("a lid on each", mergeMeshes({&skin, &left, &right}), true, 0.0021f); // (OPEN: symmetry isn't on the picture yet, and may not be before this is at the bar)
+    both("a lid on each", mergeMeshes({&skin, &left, &right}), true);
+}
+
+TEST(screen_sculpt_a_hidden_neighbour_leaves_a_lean_and_a_covered_one_none) {
+    // A hidden point stays while its neighbours move, and today's brush makes their normals from that step; a covered one is only not to be moved.
+    Mesh m = sheet(-20, -20, 20, 20, 0.0f);
+    const uint32_t v = uint32_t(std::min_element(m.positions.begin(), m.positions.end(), [](const glm::vec3& a, const glm::vec3& b) { return glm::dot(a, a) < glm::dot(b, b); }) - m.positions.begin());
+    const float x = m.positions[v].x;
+    const auto lean = [&](float beyond) { return weightLeans(m, [&](uint32_t i) { return m.positions[i].x > x ? beyond : 1.0f; }, v); };
+    const glm::vec3 held = lean(0.0f), hidden = lean(PictureWeights::kNotThere), covered = lean(PictureWeights::kCovered);
+    CHECK(held.x < 0.0f && hidden == held);
+    CHECK(covered == glm::vec3(0.0f));
+    // Through the list that the lay goes by, each keeps its mark, and the first one stays.
+    PictureWeights list;
+    list.begin(m);
+    list.take(m, [&](uint32_t i) { return i == v ? PictureWeights::kCovered : 1.0f; });
+    CHECK(list.list()[v] == PictureWeights::kCovered);
 }
