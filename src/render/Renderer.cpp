@@ -6973,7 +6973,7 @@ bool Renderer::spreadStrokeUpload(StrokeUpload& up, uint64_t freeVideoMB) {
     spread_.made = 0, spread_.big = spread_.refused = 0, spread_.longest = 0.0;
     spread_.began = steadyMs();
     Spread& sp = spread_;
-    sp.levelsDone = false, sp.cellsSent = 0;
+    sp.levelsDone = false, sp.cellsSent = 0, sp.handedOver = true;
     const bool levels = s->coarse && !sp.up.coarseCells.empty();
     if (levels) {
         sp.stop = std::getenv("SF_SPREAD_GIVE_UP") != nullptr; // (tests: every stroke's levels given up, as when the next stroke waits)
@@ -7145,6 +7145,10 @@ void Renderer::spreadEnd(const char* how) {
 
 void Renderer::spreadStep(bool calm, bool drawing) {
     spread_.drawing = drawing;
+    if (spread_.handedOver) { // (this frame took the stroke over and moves the coarse levels' points: with a share on top it was 35 ms once in 87 landings of a 28M model)
+        spread_.handedOver = false;
+        return;
+    }
     spreadSteps(calm, nullptr);
 }
 
