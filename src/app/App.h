@@ -826,6 +826,7 @@ private:
     void liveMoveBegin(const DabParams& p); // the grab begun goes to the graphics card; what it can't hold moves the mesh as it goes
     bool liveMoveRelease(); // the pen lifts: the solver thread lays the move; false: nothing to lay, or no loop to wait in
     void commitLiveMove();
+    void liveMoveLanded();
     bool grabPending_ = false; // Move: positions moved, normals and BVH not yet (queueGrab / flushGrab, once a frame)
     std::vector<glm::vec3> grabQueued_; // Move in the app's loop: the pointer's moves since the last frame, not yet applied
     void queueGrab(const glm::vec3& delta);

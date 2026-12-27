@@ -477,11 +477,7 @@ void App::commitSolverBatch() {
     } else {
         syncScene(); // (the regular sync: a new grid, or a mesh the two-part upload doesn't handle)
     }
-    if (std::exchange(s.grab, false)) { // (the mesh the card holds has the move now: this frame draws it without the preview)
-        if (static const bool log = std::getenv("SF_STROKE_LOG") != nullptr; log)
-            SDL_Log("move: on the mesh %.1f ms after the pen lifted", double(SDL_GetTicksNS() - liveMove_.lift) * 1e-6);
-        liveMove_ = {};
-    }
+    if (std::exchange(s.grab, false)) liveMoveLanded();
     if (strokeProbe_) strokeProbe_->insert(strokeProbe_->end(), s.probe.begin(), s.probe.end());
     if (strokeRadiusProbe_) strokeRadiusProbe_->insert(strokeRadiusProbe_->end(), s.radiusProbe.begin(), s.radiusProbe.end());
     if (strokeHitProbe_) strokeHitProbe_->insert(strokeHitProbe_->end(), s.hitProbe.begin(), s.hitProbe.end());
@@ -696,6 +692,14 @@ bool App::liveMoveRelease() {
     strokeFinalizeCount_ = 0;
     liveMove_.lift = SDL_GetTicksNS();
     return true;
+}
+
+// The points the card holds have the move from this frame on: it draws them without the drag.
+void App::liveMoveLanded() {
+    if (!liveMove_.active) return;
+    if (static const bool log = std::getenv("SF_STROKE_LOG") != nullptr; log)
+        SDL_Log("move: on the mesh %.1f ms after the pen lifted", double(SDL_GetTicksNS() - liveMove_.lift) * 1e-6);
+    liveMove_ = {};
 }
 
 void App::commitLiveMove() {
