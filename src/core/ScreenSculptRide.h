@@ -27,7 +27,6 @@ struct Ride {
     const Mesh& mesh;
     std::span<const float> weights;
     std::vector<uint32_t> who; // the points in reach and those beside them, by number: a place in this list is a slot
-    static inline bool tryKeep = true; // (measuring only) Clay's memory: today's brush has none on a Micro level
     std::vector<glm::vec3> from;          // Point::from, for the brushes that keep one
     std::vector<glm::vec3> feet, normals; // (a normal is the one its last dab asked at: refresh() makes them all new)
     std::vector<float> heights, notes;
@@ -150,7 +149,7 @@ private:
                 turned_[a] = normalOf(s);
                 const glm::vec3 x = feet[s] + turned_[a] * heights[s];
                 ScreenSculpt::Point at{x, from.empty() ? ScreenSculpt::Point{}.from : from[s], turned_[a], weights.empty() ? 1.0f : weights[v], v, notes.empty() ? 0.0f : notes[s]};
-                if (!from.empty() && tryKeep && glm::distance(x, d.kernel.center) < d.reach()) d.remember(at), from[s] = at.from;
+                if (!from.empty() && glm::distance(x, d.kernel.center) < d.reach()) d.remember(at), from[s] = at.from;
                 glm::vec3 by(0.0f);
                 ends_[a] = d.offset(at, by) ? feet[s] + by : feet[s];
                 if (!notes.empty()) notes[s] = at.note;

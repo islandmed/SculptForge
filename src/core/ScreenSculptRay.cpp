@@ -385,7 +385,7 @@ struct MeshRay::State {
             const glm::vec3 o = q.x - d.kernel.center;
             if (!(glm::dot(o, o) < d.reach() * d.reach())) continue;
             q.weight = weightOf(p.who[i]);
-            if (tryKeep) d.remember(q);
+            d.remember(q);
             glm::vec3 by(0.0f);
             if (d.offset(q, by)) p.ends[i] += by;
             p.from[i] = q.from, p.note[i] = q.note;
@@ -398,7 +398,7 @@ struct MeshRay::State {
             p.ends[i] = p.x[i];
             if (!(glm::dot(o, o) < wide * wide)) continue;
             q.weight = weightOf(p.who[i]);
-            if (tryKeep) d.remember(q);
+            d.remember(q);
             at.take(d, q, leanOf(p.who[i]));
             p.ends[i] = at.foot, p.normal[i] = q.normal, p.from[i] = q.from, p.note[i] = q.note;
         }

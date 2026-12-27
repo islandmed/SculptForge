@@ -6,6 +6,7 @@
 // brush, detail doesn't change how high a stroke stands, and the mesh stands where the picture showed it.
 // SF_SCREEN_MICRO=<folder>: every shape, width, Intensity and count on a heavy base, with pictures. SF_SCREEN_MICRO_FILE=<.sfproj>: a real model.
 #include "GeomInvariants.h"
+#include "ScreenSculptLevel.h"
 #include "TestHarness.h"
 
 #include "core/AtomicRef.h"
@@ -856,6 +857,86 @@ void asked(const Scene& s, float edges, float strength, int strokes) {
     show("asked, laid by us", m);
 }
 
+// Clay on the level, ours altogether (places asked, planes and laying our own) with its memory and without, beside today's brush there, which has none.
+// How high: the mean way toward the eye under the middle, and the farthest any base point went.
+void clay(const Scene& s, float edges, float strength) {
+    const float r = edges * s.edge;
+    const glm::vec2 mid = 0.5f * (s.path.from + s.path.to), way = glm::normalize(s.path.to - s.path.from);
+    struct Kind {
+        const char* name;
+        int strokes, dabs;
+        float half; // the dabs go to and fro over this many radii to each side
+    };
+    for (const Kind& kind : {Kind{"one stroke", 1, 17, 1.2f}, Kind{"ten strokes", 10, 17, 1.2f}, Kind{"200 dabs", 1, 200, 0.6f}, Kind{"600 dabs", 1, 600, 0.6f}})
+        for (const bool invert : {false, true}) {
+            const auto placeOf = [&](int stroke, int k) {
+                const float wide = 2.0f * kind.half, gone = std::fmod(0.15f * float(k), 2.0f * wide), at = (gone < wide ? gone : 2.0f * wide - gone) - kind.half;
+                return mid + way * (r * (stroke % 2 ? -at : at));
+            };
+            double high[3] = {}, far[3] = {};
+            int none[3] = {};
+            for (int which = 0; which < 3; ++which) { // today's; with the memory; without
+                Mesh m = s.rough;
+                BVH bvh;
+                bvh.build(m);
+                Sculptor sc;
+                for (int stroke = 0; stroke < kind.strokes; ++stroke) {
+                    if (which == 0) {
+                        CHECK(sc.beginStroke(m, "Sculpt"));
+                        for (int k = 0; k < kind.dabs; ++k) {
+                            const glm::vec2 p = placeOf(stroke, k);
+                            RayHit hit;
+                            if (!pickNearCursor(p.x, p.y, r, [&](float x, float y, RayHit& h) { return microRaycast(m, bvh, s.look.eye, s.look.ray(x, y), h); }, hit)) {
+                                ++none[which];
+                                continue;
+                            }
+                            DabParams d;
+                            d.center = hit.position, d.viewDir = s.look.forward, d.eye = s.look.eye, d.hasEye = true, d.pickDir = hit.position - s.look.eye;
+                            d.radius = r * glm::dot(hit.position - s.look.eye, s.look.forward) / s.look.f, d.strength = strength, d.invert = invert;
+                            sc.dab(m, bvh, BrushType::Clay, d, Symmetry{false, false, false});
+                        }
+                        sc.endStroke();
+                        continue;
+                    }
+                    ScreenSculpt::OnMesh::tryKeep = which == 1;
+                    BVH tree;
+                    tree.build(m);
+                    const std::vector<float> depth = depthOf(m, s.look);
+                    ScreenSculpt pic;
+                    CHECK(pic.begin(s.look.v, depth));
+                    pic.pickWith(std::make_shared<LookPick>(s.look, m, tree));
+                    ScreenSculpt::Dab d;
+                    const glm::vec2 first = placeOf(stroke, 0);
+                    d.brush = BrushType::Clay, d.invert = invert, d.x = first.x, d.y = first.y, d.radius = r, d.strength = strength;
+                    size_t each = 1;
+                    while (m.vertexCount() / each > (size_t(1) << 20)) each *= 2;
+                    pic.ground(m, each, &d);
+                    for (int k = 0; k < kind.dabs; ++k) {
+                        const glm::vec2 p = placeOf(stroke, k);
+                        d.x = p.x, d.y = p.y;
+                        none[which] += !pic.dab(d);
+                    }
+                    CHECK(!pic.letGo());
+                    ScreenSculpt::Scratch scratch;
+                    std::vector<uint32_t> points;
+                    std::vector<glm::vec3> moves;
+                    pic.lay(m, scratch, points, moves);
+                    CHECK(sc.beginStroke(m, "Sculpt"));
+                    sc.layMoves(m, bvh, points, moves);
+                    sc.endStroke();
+                }
+                ScreenSculpt::OnMesh::tryKeep = true;
+                high[which] = heightOf(s.plain, s.rough, m, s.look, {mid - way * r, mid + way * r}, r, s.depth[1]) / double(r);
+                for (size_t v = 0; v < m.vertexCount(); ++v) far[which] = std::max(far[which], double(glm::distance(m.positions[v], s.rough.positions[v])));
+                far[which] /= double(edges * s.rough.micro->baseEdge);
+            }
+            const auto off = [](double ours, double todays) { return (ours / todays - 1.0) * 100.0; };
+            std::printf("  CLAY %-6s r %3.0f edges I %2.0f %s %-11s | middle, r: today's %.4f, memory %.4f (%+.1f %%), none %.4f (%+.1f %%) | farthest, r: %.4f, %.4f (%+.1f %%), %.4f (%+.1f %%) | dabs that met nothing %d %d %d\n", s.name.c_str(), double(edges),
+                        double(strength * 100.0f), invert ? "carved" : "raised", kind.name, high[0], high[1], off(high[1], high[0]), high[2], off(high[2], high[0]), far[0], far[1], off(far[1], far[0]), far[2], off(far[2], far[0]), none[0], none[1], none[2]);
+            std::fflush(stdout);
+        }
+}
+
 // 200 dabs to and fro over one radius: which are refused beside the brush on the mesh, and what the stroke costs if it has to be done again.
 void onePlace(const Scene& s, float edges, float strength) {
     const float r = edges * s.edge, step = 0.15f * r;
@@ -1115,6 +1196,7 @@ TEST(screen_sculpt_on_a_real_micro_level) {
                     if (part == "controls") controls(s, c.x, c.y, int(c.z));
                     if (part == "places" && c.z == 1.0f && c.x > 300.0f && shape != Shape::Folds) places(s, c.x, c.y);
                     if (part == "asked" && c.x < 300.0f) asked(s, c.x, c.y, int(c.z));
+                    if (part == "clay" && c.z == 1.0f && c.x == 40.0f && shape != Shape::Rim) clay(s, c.x, c.y);
                     if (part == "oneplace" && c.z == 1.0f && c.x == 40.0f && shape == Shape::Rim) onePlace(s, c.x, 0.5f), onePlace(s, c.x, 1.0f);
                     continue;
                 }
@@ -1129,4 +1211,189 @@ TEST(screen_sculpt_on_a_real_micro_level) {
         run(close, 960, 540, "+", {{16.0f, 0.5f, 1.0f}, {20.0f, 0.5f, 1.0f}, {40.0f, 0.5f, 1.0f}, {40.0f, 0.25f, 10.0f}, {120.0f, 0.5f, 1.0f}});
     }
     std::printf("  %d of %d missed\n", missed, all);
+}
+
+namespace {
+
+// Clay's dab where a line straight down meets the level, with the plane Sculptor::microBaseKernel takes there.
+bool clayDab(const Mesh& m, const BVH& tree, const glm::vec3& from, float radius, bool invert, DabParams& p, ScreenSculpt::OnMesh& d) {
+    const glm::vec3 way(0.0f, -1.0f, 0.0f);
+    RayHit hit;
+    if (!microRaycast(m, tree, from, way, hit)) return false;
+    p.center = hit.position, p.viewDir = way, p.radius = radius, p.strength = 0.5f, p.invert = invert, p.strokeDelta = glm::vec3(0.0f, 0.0f, 1.0f);
+    glm::dvec3 n(0.0), c(0.0);
+    double w = 0.0;
+    for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+        glm::vec3 normal;
+        const glm::vec3 x = microShownCorner(m, v, &normal);
+        const float far = glm::distance(x, p.center);
+        if (!(far < radius)) continue;
+        const double f = brushFalloff(far, radius, p.focal);
+        n += glm::dvec3(normal) * f, c += glm::dvec3(x) * f, w += f;
+    }
+    if (!(w > 0.0)) return false;
+    d.kernel = PlaneKernel::forDab(BrushType::Clay, p, glm::vec3(glm::normalize(n)), glm::vec3(c / w));
+    return true;
+}
+
+struct ClaySide {
+    Mesh mesh;
+    BVH tree;
+    std::vector<glm::vec3> keeps;
+    explicit ClaySide(const Mesh& level) : mesh(level) { tree.build(mesh), begin(); }
+    void begin() { keeps.assign(mesh.vertexCount(), ScreenSculpt::Point{}.from); } // (a stroke's memory is its own)
+    void take(const ScreenSculpt::OnMesh& d, bool keep) {
+        ScreenSculpt::OnMesh::tryKeep = keep;
+        dabbed(mesh, keeps, d);
+        ScreenSculpt::OnMesh::tryKeep = true;
+        tree.refitAll(mesh);
+    }
+};
+
+float skinAt(const glm::vec3& p, float edge) { // three waves across one another, some three base edges long, half as high
+    const float k = 6.2831853f / (3.0f * edge);
+    return 0.5f * edge * (std::sin(k * p.x) + std::sin(k * (0.5f * p.x + 0.87f * p.z)) + std::sin(k * (0.5f * p.x - 0.87f * p.z)));
+}
+
+} // namespace
+
+// Clay on open ground of a Micro level, against today's brush there (it weighs a point by where it is, however deep: on a level it keeps no place). With the memory a
+// plain mesh's Clay has and without: fed today's own dabs, and finding places and planes on the level as its own dabs leave it, by nothing of the ray's.
+// SF_CLAY_GROUND: all of it (minutes); else one stroke and 200 dabs on folds.
+TEST(screen_sculpt_clay_on_a_levels_open_ground_is_as_high_as_todays) {
+    const bool all = std::getenv("SF_CLAY_GROUND") != nullptr;
+    const float radius = 0.2f, edge = 0.01f;
+    struct Kind {
+        const char* name;
+        int strokes, dabs;
+        float half;
+    };
+    const std::vector<Kind> kinds = all ? std::vector<Kind>{{"one stroke", 1, 17, 1.2f}, {"ten strokes", 10, 17, 1.2f}, {"200 dabs", 1, 200, 0.6f}, {"600 dabs", 1, 600, 0.6f}} : std::vector<Kind>{{"one stroke", 1, 17, 1.2f}, {"200 dabs", 1, 200, 0.6f}};
+    for (const int ground : {0, 1, 2}) {
+        if (!all && ground != 1) continue;
+        Mesh level = makePlane(200, 2.0f);
+        if (ground == 0) raised(level, 0.01f * radius, [](const glm::vec3&) { return 0.0f; });
+        if (ground == 1) raised(level, 0.3f * radius, [&](const glm::vec3& p) { return 0.3f * radius * std::sin(6.2831853f * p.z / radius); });
+        if (ground == 2) raised(level, 1.5f * edge, [&](const glm::vec3& p) { return skinAt(p, edge); });
+        CHECK(radius >= Sculptor::kMicroBaseSpan * level.micro->baseEdge);
+        for (const Kind& kind : kinds)
+            for (const bool invert : {false, true}) {
+                if (!all && invert) continue;
+                ClaySide sides[5] = {ClaySide(level), ClaySide(level), ClaySide(level), ClaySide(level), ClaySide(level)}; // today's; its dabs with the memory, without; own dabs with, without
+                Sculptor sc;
+                int missed = 0;
+                for (int stroke = 0; stroke < kind.strokes; ++stroke) {
+                    CHECK(sc.beginStroke(sides[0].mesh, "Sculpt"));
+                    for (ClaySide& s : sides) s.begin();
+                    for (int k = 0; k < kind.dabs; ++k) {
+                        const float wide = 2.0f * kind.half, gone = std::fmod(0.15f * float(k), 2.0f * wide), at = ((gone < wide ? gone : 2.0f * wide - gone) - kind.half) * (stroke % 2 ? -1.0f : 1.0f);
+                        const glm::vec3 from(0.003f, 3.0f, 0.004f + at * radius);
+                        DabParams p, unused;
+                        ScreenSculpt::OnMesh todays, own;
+                        if (!clayDab(sides[0].mesh, sides[0].tree, from, radius, invert, p, todays)) {
+                            ++missed;
+                            continue;
+                        }
+                        sc.dab(sides[0].mesh, sides[0].tree, BrushType::Clay, p, Symmetry{false, false, false});
+                        for (int i = 1; i < 5; ++i) {
+                            if (i > 2 && !clayDab(sides[i].mesh, sides[i].tree, from, radius, invert, unused, own)) {
+                                ++missed;
+                                continue;
+                            }
+                            sides[i].take(i > 2 ? own : todays, i % 2 == 1);
+                        }
+                    }
+                    sc.endStroke();
+                }
+                double high[5] = {}, far[5] = {}, off[5] = {};
+                for (int i = 0; i < 5; ++i) {
+                    size_t n = 0;
+                    for (size_t v = 0; v < level.vertexCount(); ++v) {
+                        const glm::vec3 was = level.positions[v], is = sides[i].mesh.positions[v];
+                        if (glm::length(glm::vec2(was.x, was.z)) < 0.15f * radius) high[i] += double(is.y - was.y), ++n;
+                        far[i] = std::max(far[i], double(glm::distance(is, was) / radius)), off[i] = std::max(off[i], double(glm::distance(is, sides[0].mesh.positions[v]) / radius));
+                    }
+                    high[i] /= double(n) * double(radius);
+                }
+                const auto by = [](double ours, double todays) { return (ours / todays - 1.0) * 100.0; };
+                std::printf("  CLAY %-5s %s %-11s | middle, r: today's %.4f, memory %.4f (%+.1f %%), none %.4f (%+.1f %%) | farthest, r: %.4f, %.4f (%+.1f %%), %.4f (%+.1f %%) | on today's dabs, off by: memory %.5f, none %.6f | %d missed\n",
+                            ground == 0 ? "flat" : ground == 1 ? "folds" : "skin", invert ? "carved" : "raised", kind.name, high[0], high[3], by(high[3], high[0]), high[4], by(high[4], high[0]), far[0], far[3], by(far[3], far[0]), far[4], by(far[4], far[0]),
+                            off[1], off[2], missed);
+                std::fflush(stdout);
+                CHECK(missed == 0);
+                CHECK(std::abs(high[0]) > 0.0);
+                CHECK(off[2] < 1e-3); // (the control: today's dabs, a point weighed by where it is, are today's stroke)
+                CHECK(std::abs(by(high[3], high[0])) < 8.0 && std::abs(by(far[3], far[0])) < 8.0); // (no weaker than today's, nor stronger)
+            }
+    }
+}
+
+// Clay along a band whose walls lean out over the ground: at the foot and along the lip, 200 dabs to and fro. SF_CLAY_WALL=<folder>: pictures of it as it was, today's
+// brush, ours with the memory, ours without. They are for the eye; what is held here is that the runaway a wall can bring is told in figures too.
+TEST(screen_sculpt_clay_at_a_levels_steep_wall_in_pictures) {
+    const char* folder = std::getenv("SF_CLAY_WALL");
+    if (!folder) return;
+    const float radius = 0.2f, edge = 0.01f, high = 0.3f, lean = 0.17f; // (a wall one and a half radii high, ten degrees out)
+    Mesh level = makePlane(200, 2.0f);
+    // x is the way along the band's outline: ground, wall, top, wall, ground; the corners rounded.
+    const auto outline = [&](float s) {
+        const float side = s < 0.0f ? -1.0f : 1.0f, a = std::abs(s);
+        const glm::vec2 lip(0.2f, high), foot(0.2f - high * std::tan(lean), 0.0f);
+        const float wall = glm::distance(lip, foot);
+        const glm::vec2 at = a < 0.2f ? glm::vec2(a, high) : a < 0.2f + wall ? glm::mix(lip, foot, (a - 0.2f) / wall) : glm::vec2(foot.x + (a - 0.2f - wall), 0.0f);
+        return glm::vec2(side * at.x, at.y);
+    };
+    for (glm::vec3& p : level.positions) {
+        glm::vec2 sum(0.0f);
+        for (int i = -8; i <= 8; ++i) sum += outline(p.x + 0.004f * float(i)) / 17.0f;
+        p.x = sum.x, p.y = sum.y;
+    }
+    level.recomputeAllNormals();
+    raised(level, 1.5f * edge, [&](const glm::vec3& p) { return 0.4f * skinAt(p, edge); });
+    CHECK(radius >= Sculptor::kMicroBaseSpan * level.micro->baseEdge);
+    Look look;
+    look.set(glm::vec3(1.5f, 1.1f, 1.3f), glm::vec3(0.2f, 0.1f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f), 0.55f, 900, 700, 0.1f, 10.0f);
+    const std::vector<float> was = depthOf(level, look);
+    for (const bool lip : {false, true})
+        for (const bool invert : {false, true}) {
+            ClaySide sides[3] = {ClaySide(level), ClaySide(level), ClaySide(level)}; // today's; with the memory; without
+            Sculptor sc;
+            CHECK(sc.beginStroke(sides[0].mesh, "Sculpt"));
+            int missed = 0;
+            for (int k = 0; k < 200; ++k) {
+                const float gone = std::fmod(0.15f * float(k), 4.0f), at = (gone < 2.0f ? gone : 4.0f - gone) - 1.0f;
+                const glm::vec3 from(lip ? 0.2f - 0.25f * radius : 0.2f + 0.35f * radius, 3.0f, 0.004f + at * radius);
+                for (int i = 0; i < 3; ++i) {
+                    DabParams p;
+                    ScreenSculpt::OnMesh d;
+                    if (!clayDab(sides[i].mesh, sides[i].tree, from, radius, invert, p, d)) ++missed;
+                    else if (i == 0) sc.dab(sides[0].mesh, sides[0].tree, BrushType::Clay, p, Symmetry{false, false, false});
+                    else sides[i].take(d, i == 1);
+                }
+            }
+            sc.endStroke();
+            const glm::ivec4 box(0, 0, look.v.width, look.v.height);
+            Image img;
+            img.width = 4 * box.z + 12, img.height = box.w;
+            img.rgba.assign(size_t(img.width) * size_t(img.height) * 4, 255);
+            light(img, 0, look, was, nullptr, 1.0f, box);
+            std::printf("  CLAY wall, %s %s:", lip ? "lip" : "foot", invert ? "carved" : "raised");
+            const char* names[3] = {"today's", "memory", "none"};
+            for (int i = 0; i < 3; ++i) {
+                const Mesh& m = sides[i].mesh;
+                light(img, i + 1, look, depthOf(m, look), nullptr, 1.0f, box);
+                float far = 0.0f;
+                size_t turned = 0;
+                for (size_t v = 0; v < m.vertexCount(); ++v) far = std::max(far, glm::distance(m.positions[v], level.positions[v]));
+                for (size_t t = 0; t < m.triangleCount(); ++t) {
+                    const auto normal = [&](const Mesh& of) { return glm::cross(of.positions[of.triangles[t].y] - of.positions[of.triangles[t].x], of.positions[of.triangles[t].z] - of.positions[of.triangles[t].x]); };
+                    turned += glm::dot(normal(m), normal(level)) < 0.0f;
+                }
+                std::printf(" %s farthest %.3f r, %zu base triangles turned;", names[i], double(far / radius), turned);
+            }
+            std::printf(" %d missed\n", missed);
+            std::fflush(stdout);
+            std::string error;
+            CHECK(img.savePng(std::string(folder) + "/clay-wall-" + (lip ? "lip" : "foot") + (invert ? "-carved" : "-raised") + ".png", error));
+        }
 }

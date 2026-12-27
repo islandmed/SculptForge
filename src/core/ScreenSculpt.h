@@ -228,6 +228,7 @@ public:
         // Before a dab moves a point: Point::from, set if the dab (or its image's) finds it far below its plane and it keeps no place yet. take() and carry()
         // do it; whoever keeps points between dabs keeps `from` with them.
         void remember(Point& p, const Image* image = nullptr) const;
+        static inline bool tryKeep = true; // (measuring only) Clay's memory. Today's brush has none on a Micro level
         // p goes through it, its normal too if wanted. `leans`: how p's weight grows from point to point: a mask's edge leaves a slope.
         bool take(Point& p, bool normals, const glm::vec3& leans = glm::vec3(0.0f), const Image* image = nullptr) const;
         // The same with its normal, the quick way where the brush has one; `kexp` = 2^(2 focal).

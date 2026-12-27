@@ -153,7 +153,7 @@ void ScreenSculpt::OnMesh::remember(Point& p, const Image* image) const {
         p.from = p.x;
         return;
     }
-    if (kernel.type != BrushType::Clay) return;
+    if (kernel.type != BrushType::Clay || !tryKeep) return;
     const auto deep = [](const PlaneKernel& k, const glm::vec3& x) { return k.reaches(x) && k.byStart(x) > 0.0f; };
     if (deep(kernel, p.x)) {
         p.from = p.x;
