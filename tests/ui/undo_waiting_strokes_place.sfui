@@ -64,7 +64,7 @@ run new_sphere subdivisions=6
 wait_idle 30
 wait 0.3
 expect_value picture_strokes_undone == 0
-run redo
+run_fails redo
 wait 0.3
 expect_value picture_strokes_waiting == 0
 
