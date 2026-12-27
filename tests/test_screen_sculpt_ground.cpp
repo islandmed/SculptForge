@@ -1103,16 +1103,14 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
         CHECK(!shared.press(two, at, std::vector<const ScreenSculpt*>{&one}) && two.doubted()); // (nothing there: as it was)
         CHECK(shared.laying(one, one, mesh, press) == PicturePoints::Did::Took && shared.strokes() == 1);
         lay(one, mesh); // (two waits)
-        // A press far off with a tiny brush sends them on through the second and finds them too few: they stay, for the next; and the second's laying, which they are
-        // past already, neither moves them again nor loses them.
+        // A stroke that can't use them (it goes on from the first one's picture, without the second) sends them on through the second all the same: they stay, for the
+        // next; and the second's laying, which they are past already, neither moves them again nor loses them. (On a mesh this small they are enough for any brush.)
         const std::vector<const ScreenSculpt*> waiting{&one, &two};
-        ScreenSculpt::Dab tiny = at;
-        tiny.x = 60.0f, tiny.radius = 1.0f;
         {
             ScreenSculpt none;
-            none.beginOn(two);
+            none.beginOn(one);
             if (grid) none.roam();
-            CHECK(!shared.press(none, tiny, waiting));
+            CHECK(!shared.press(none, at, waiting));
             CHECK(none.doubted() && none.thinned());
             CHECK(shared.strokes() == 2);
         }
