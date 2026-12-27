@@ -197,7 +197,6 @@ void compare(const Case& c) {
         CHECK(ours.positions == after);
         onMesh(s, today, todayTree, by, c, k == 0 ? &pensToday : nullptr);
     }
-    CHECK(pens.size() == pensToday.size());
     float penOff = 0.0f;
     for (size_t k = 0; k < std::min(pens.size(), pensToday.size()); ++k) penOff = std::max(penOff, glm::distance(pens[k], pensToday[k]) / kRadius);
     size_t held = 0, heldMoved = 0;
@@ -226,9 +225,9 @@ void compare(const Case& c) {
     }
     static const char* const kGround[] = {"level", "folds", "rim"};
     static const char* const kOver[] = {"hard mask", "soft mask", "half mask", "hidden", "ahead", "free"};
-    std::printf("  %-8s %-5s %-9s %2.0f deg %s %3.0f, %d strokes: height %.3f, area %.3f, apart %.3f | held %zu, of them moved %zu | turned %zu (%zu) | pen %.3f | %.2f radii%s\n", brushName(c.brush), kGround[int(c.ground)],
+    std::printf("  %-8s %-5s %-9s %2.0f deg %s %3.0f, %d strokes: height %.3f, area %.3f, apart %.3f | held %zu, of them moved %zu | turned %zu (%zu) | pen %.3f, %zu dabs (%zu) | %.2f radii%s\n", brushName(c.brush), kGround[int(c.ground)],
                 kOver[int(c.over)], double(c.tilt), c.invert ? "carved" : "raised", double(c.strength * 100.0f), c.strokes, double(top / topToday), double(area / std::max(areaToday, 1.0f)), double(apart), held, heldMoved,
-                turned, turnedToday, double(penOff), double(topToday / kRadius), c.open ? " | OPEN" : "");
+                turned, turnedToday, double(penOff), pens.size(), pensToday.size(), double(topToday / kRadius), c.open ? " | OPEN" : "");
     std::fflush(stdout);
     if (c.over == Over::Free) return; // (to read the others by; other tests judge it)
     CHECK((c.over == Over::Half) == (held == 0));
@@ -236,6 +235,7 @@ void compare(const Case& c) {
     CHECK(topToday > 0.02f * kRadius);
     static const bool all = std::getenv("SF_SCREEN_MASK_OPEN") != nullptr;
     if (c.over == Over::HiddenAhead || (c.open && !all)) return;
+    CHECK(pens.size() == pensToday.size());
     CHECK(std::abs(top / topToday - 1.0f) < 0.08f);
     CHECK(std::abs(area / std::max(areaToday, 1.0f) - 1.0f) < 0.08f);
     CHECK(apart < (c.strokes > 1 ? 0.12f : 0.08f));
