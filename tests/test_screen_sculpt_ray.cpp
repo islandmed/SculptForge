@@ -68,7 +68,8 @@ TEST(mesh_ray_is_the_ray_at_the_dabbed_mesh) {
             }
             std::printf("brush %d radius %.2f: %zu rays, hit or miss differs on %zu, depth over 1e-4 r on %zu, worst %.5f r; pen's cast %.3f ms a dab\n", int(type), radius,
                         rays, differ, over, worst, ms / 43.0);
+            CHECK(differ == 0);
+            CHECK(over == 0);
         }
     }
-    CHECK(false); // (read the output)
 }
