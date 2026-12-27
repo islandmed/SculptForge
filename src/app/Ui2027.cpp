@@ -1527,14 +1527,13 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
             // opened (or after a while). Never over an open shelf (artist-qa 12-20).
             if (touch && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending() &&
                 !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) { // (drawn on top of everything: not while anything is up)
-                static double hintSince = 0.0;
                 const double now = ImGui::GetTime();
-                if (hintSince <= 0.0) hintSince = now;
-                if (now - hintSince > 20.0) {
+                if (p27HintSince_ <= 0.0) p27HintSince_ = now;
+                if (now - p27HintSince_ > 20.0) {
                     layout_.handleHintSeen = true;
                     noteLayoutChanged();
                 } else {
-                    redrawIn(20.0 - (now - hintSince) + 0.05);
+                    redrawIn(20.0 - (now - p27HintSince_) + 0.05);
                     const char* text = tr("Tap to show the tools");
                     const float pad = 8.0f * s;
                     const ImVec2 ts = ImGui::CalcTextSize(text);

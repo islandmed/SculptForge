@@ -520,6 +520,8 @@ private:
         float startTile = 64.0f; // the Library's thumbnails and rows then
         int startRows = 2;
     } edgeDrag_;
+    // When each "Tap to show the tools" bubble began, in this app's ImGui time (a second app in one process counts anew).
+    double handleHintSince_ = 0.0, sculptHintAt_ = 0.0, p27HintSince_ = 0.0;
     bool handleHintDrawn_ = false; // the first-time "Tap to show the tools" bubble was drawn this frame (the UI test reads it)
     double grabberCueUntil_ = 0.0; // the one-time cue after the first fold: that line stays wide until then
     int edgeCue_ = -1;             // ...the line it is
@@ -744,6 +746,7 @@ private:
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
     uint64_t pictureNumber_ = 0;
     size_t dabsThinned_ = 0; // dabs left out because the stroke fell behind the pointer (DabQueue::thin), since the start (tests)
+    size_t pictureKeptDeep_ = 0; // points of the last one laid that a Clay dab found far below its plane (tests)
     size_t pictureLaid_ = 0; // strokes of the picture that are on the mesh, since the start (tests)
     void screenFirstWaiting();
     std::shared_ptr<PictureStroke> newPictureStroke();
@@ -955,6 +958,8 @@ private:
     bool quickTourOffersInTests_ = false; // UI tests: the offer only after the script's quick_tour_offers
     std::string flashSubpalette_; // a Tool sub-palette "Show me" opened: scrolled to and flashed (Palettes.cpp)
     double flashSubpaletteStart_ = 0.0;
+    double flashSubpaletteScrolled_ = -1.0; // the flash being scrolled to (its start), and in how many draws so far
+    int flashSubpaletteScrolls_ = 0;
     // The one big-mesh tip (BigMeshTip.h): the first scene over ~20M triangles; shown once, never again (project.json).
     bool bigMeshTipDone_ = false;
     bool bigMeshTipOpen_ = false;
