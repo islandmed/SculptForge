@@ -6,6 +6,8 @@
 #include "TestHarness.h"
 
 #include "core/BVH.h"
+#include "core/Primitives.h"
+#include "core/Stroke.h"
 #include "core/ScreenSculpt.h"
 #include "core/Sculpt.h"
 
@@ -214,3 +216,144 @@ TEST(screen_sculpt_thin_sheet_on_a_steep_flank) {
     for (const bool carve : {false, true})
         for (const size_t each : {size_t(0), size_t(8)}) run({0.02f, carve, false, 1, each, 0.12f});
 }
+
+namespace {
+
+// A round bar along x, its top at z = 0.
+Mesh roundBar(float radius) {
+    constexpr uint32_t along = 201;
+    const uint32_t round = std::max(48u, uint32_t(6.2831853f * radius / 0.005f));
+    Mesh m;
+    for (uint32_t j = 0; j < round; ++j) {
+        const float a = 6.2831853f * float(j) / float(round);
+        for (uint32_t i = 0; i < along; ++i) m.positions.push_back({float(i) / (along - 1) - 0.5f, radius * std::sin(a), radius * (std::cos(a) - 1.0f)});
+    }
+    for (uint32_t j = 0; j < round; ++j)
+        for (uint32_t i = 0; i + 1 < along; ++i) {
+            const uint32_t a = j * along + i, b = (j + 1) % round * along + i;
+            m.triangles.push_back({a, b + 1, a + 1}), m.triangles.push_back({a, b, b + 1});
+        }
+    m.rebuildTopology();
+    m.recomputeAllNormals();
+    return m;
+}
+
+// A bar thinner than the brush has two halves whose normals cancel: a stroke along its top goes the way asked.
+void bar(float thick, bool carve, size_t each) { // thick: the bar's radius, of the brush's
+    const Mesh start = roundBar(thick * kRadius);
+    const glm::vec3 eye(0.0f, 0.0f, 3.0f);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(eye, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 10.0f);
+    v.width = v.height = kSize;
+    const float r = kRadius * (v.proj[1][1] * 0.5f * kSize) / 3.0f;
+    Mesh ours = start;
+    ScreenSculpt pic;
+    ScreenSculpt::Scratch scratch;
+    CHECK(pic.begin(v, depthOf(ours, v)));
+    if (each) pic.ground(ours, each);
+    for (float t = -0.06f; t <= 0.06f; t += kRadius * 0.15f) {
+        const glm::vec4 q = v.proj * v.view * glm::vec4(t, 0.0f, 0.0f, 1.0f);
+        const glm::vec2 at = (glm::vec2(q) / q.w * 0.5f + 0.5f) * float(kSize);
+        ScreenSculpt::Dab d;
+        d.x = at.x, d.y = at.y, d.radius = r, d.strength = 0.5f, d.invert = carve;
+        pic.dab(d);
+    }
+    std::vector<uint32_t> points;
+    std::vector<glm::vec3> moves;
+    pic.lay(ours, scratch, points, moves);
+    float out = 0.0f, in = 0.0f;
+    for (const glm::vec3& m : moves) out = std::max(out, m.z), in = std::min(in, m.z);
+    std::printf("  bar %.1f r %-6s each %zu: toward the eye %.4f, away %.4f\n", double(thick), carve ? "carved" : "raised", each, double(out), double(in));
+    const float way = carve ? -in : out, against = carve ? out : -in;
+    CHECK(way > 0.005f);
+    CHECK(way > 4.0f * against);
+}
+
+// The rows' leaning folds, Standard carved at full strength, ten strokes in one place: the groove's walls overhang and lie in one brush, and their normals
+// cancel like a thin sheet's. They are no sheet: the stroke stays by today's brush.
+void folds() {
+    constexpr float kBrush = 67.0f;
+    Mesh start = makePlane(500, 2.0f);
+    const glm::vec3 n = start.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(0, 0, -1) : glm::vec3(0, 1, 0), side = glm::normalize(glm::cross(up, n));
+    for (glm::vec3& p : start.positions) {
+        const float a = glm::dot(p, side), b = glm::dot(p, up);
+        const float fold = std::sin(a * 28.0f + 0.6f * std::sin(b * 5.0f));
+        p += n * (0.05f * fold) + side * (0.05f * std::cos(a * 28.0f) * fold);
+    }
+    start.recomputeAllNormals();
+    const glm::vec3 eye = n * 3.0f, forward = -n;
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(eye, glm::vec3(0.0f), up);
+    v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 20.0f);
+    v.width = v.height = kSize;
+    const glm::mat4 back = glm::inverse(v.proj * v.view);
+    const float step = dabSpacingPx(kBrush, 0.15f);
+    Mesh today = start, ours = start;
+    BVH tree;
+    tree.build(today);
+    Sculptor sc;
+    for (int stroke = 0; stroke < 10; ++stroke) {
+        CHECK(sc.beginStroke(today, "Sculpt"));
+        glm::vec3 last(0.0f);
+        bool started = false;
+        for (float x = 176.0f; x <= 336.0f; x += step) {
+            const glm::vec4 far = back * glm::vec4(2.0f * x / float(kSize) - 1.0f, 0.0f, 1.0f, 1.0f);
+            RayHit hit;
+            if (!tree.raycast(today, eye, glm::normalize(glm::vec3(far) / far.w - eye), hit)) continue;
+            DabParams p;
+            p.center = hit.position, p.viewDir = forward, p.eye = eye, p.invert = true, p.strength = 1.0f;
+            p.radius = kBrush * 2.0f * glm::dot(hit.position - eye, forward) / (v.proj[1][1] * float(kSize));
+            p.strokeDelta = started ? hit.position - last : glm::vec3(0.0f);
+            last = hit.position, started = true;
+            sc.dab(today, tree, BrushType::Standard, p, Symmetry{false, false, false});
+        }
+        sc.endStroke();
+
+        ScreenSculpt pic;
+        ScreenSculpt::Scratch scratch;
+        CHECK(pic.begin(v, depthOf(ours, v)));
+        ScreenSculpt::Dab press;
+        press.x = 176.0f, press.y = 256.0f, press.radius = kBrush;
+        pic.ground(ours, 32, &press);
+        for (float x = 176.0f; x <= 336.0f; x += step) {
+            ScreenSculpt::Dab d;
+            d.x = x, d.y = 256.0f, d.radius = kBrush, d.strength = 1.0f, d.invert = true;
+            pic.dab(d);
+        }
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> moves;
+        pic.lay(ours, scratch, points, moves);
+        for (size_t i = 0; i < points.size(); ++i) ours.positions[points[i]] += moves[i];
+        ours.recomputeAllNormals();
+    }
+    const float px = 3.0f * 2.0f * std::tan(0.25f) / float(kSize);
+    std::vector<float> apart;
+    float most = 0.0f;
+    for (size_t i = 0; i < start.positions.size(); ++i) {
+        if (today.positions[i] == start.positions[i] && ours.positions[i] == start.positions[i]) continue;
+        apart.push_back(glm::distance(today.positions[i], ours.positions[i]) / px);
+        most = std::max(most, apart.back());
+    }
+    std::sort(apart.begin(), apart.end());
+    const float p99 = apart.empty() ? 0.0f : apart[apart.size() * 99 / 100];
+    const auto turned = [&](const Mesh& m) {
+        size_t count = 0;
+        for (const glm::uvec3& t : start.triangles)
+            count += glm::dot(glm::cross(start.positions[t.y] - start.positions[t.x], start.positions[t.z] - start.positions[t.x]),
+                              glm::cross(m.positions[t.y] - m.positions[t.x], m.positions[t.z] - m.positions[t.x])) < 0.0f;
+        return count;
+    };
+    std::printf("  folds: apart from today's brush at most %.2f px, p99 %.2f px; turned: today %zu, laid %zu\n", double(most), double(p99), turned(today), turned(ours));
+    CHECK(most < 20.0f);
+    CHECK(p99 < 12.0f);
+}
+
+} // namespace
+
+TEST(screen_sculpt_round_bar_goes_the_way_asked) {
+    for (const float thick : {0.1f, 0.3f, 0.6f})
+        for (const bool carve : {false, true})
+            for (const size_t each : {size_t(0), size_t(8)}) bar(thick, carve, each);
+}
+TEST(screen_sculpt_carved_folds_stay_by_the_brush_on_the_mesh) { folds(); }
