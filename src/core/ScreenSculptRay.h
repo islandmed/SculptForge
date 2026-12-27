@@ -25,9 +25,9 @@ public:
     void begin(const Mesh& start, const BVH& tree, const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {});
     // Each whole dab once, in the order laid; an image's dab is an add of its own right after. A dab that is only shown is not added.
     void add(const ScreenSculpt::OnMesh& dab);
-    // What has been laid beside the mesh of the dabs added so far (LayAhead), and the boxes made from just that: the points and boxes start from there and go
-    // through the dabs after it alone. Any time between two questions; nothing changes but the time. Both nullptr: from the mesh as before.
-    void laid(std::shared_ptr<const LayAhead::Seen> seen, std::shared_ptr<const RayBoxes> boxes);
+    // What has been laid beside the mesh of the dabs added so far (LayAhead, with a RayBoxesMaker beside it): the points and boxes start from there
+    // and go through the dabs after it alone. Any time between two questions; nothing changes but the time. nullptr: from the mesh as before.
+    void laid(std::shared_ptr<const LayAhead::Seen> seen);
     // The first of the mesh from `from` along `way` (length 1, the mesh's space) as the added dabs leave it, as BVH::raycast has it (hidden triangles skipped;
     // `frontOnly`: those that look away too). False: none. No dab added yet: BVH::raycast itself.
     bool cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, bool frontOnly = false);

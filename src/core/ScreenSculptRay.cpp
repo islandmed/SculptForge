@@ -195,7 +195,7 @@ struct MeshRay::State {
     std::vector<uint32_t> stack;
     std::vector<Ball> balls; // one per full block
     std::shared_ptr<const LayAhead::Seen> seen; // the points after its first dabs
-    std::shared_ptr<const RayBoxes> boxes;      // ... and the boxes round them
+    const RayBoxes* boxes = nullptr;            // ... and the boxes round them, kept with it
     size_t from = 0;                            // how many dabs those are
 
     // `one`(dab) for the dabs from `k` on that can reach x as it is by then; x is `one`'s to move. The others cannot move it, so every bit is as if all were asked.
@@ -320,12 +320,12 @@ void MeshRay::add(const ScreenSculpt::OnMesh& dab) {
     }
 }
 
-void MeshRay::laid(std::shared_ptr<const LayAhead::Seen> seen, std::shared_ptr<const RayBoxes> boxes) {
-    if (!s_) return;
+void MeshRay::laid(std::shared_ptr<const LayAhead::Seen> seen) {
+    if (!s_ || seen == s_->seen) return;
     State& s = *s_;
-    const size_t dabs = seen ? seen->dabs : 0;
-    if (dabs > s.dabs.size() || (seen && (seen->pages.size() * LayAhead::kPage < s.start->vertexCount() || !boxes || boxes->dabs() != dabs))) return; // (not this stroke's)
-    s.seen = std::move(seen), s.boxes = std::move(boxes), s.from = dabs;
+    const RayBoxes* boxes = seen ? static_cast<const RayBoxes*>(seen->beside.get()) : nullptr;
+    if (seen && (seen->mesh != s.start || !boxes || boxes->dabs() != seen->dabs || seen->dabs > s.dabs.size())) return; // (not this stroke's)
+    s.from = seen ? seen->dabs : 0, s.boxes = boxes, s.seen = std::move(seen);
     s.nodes.clear(); // (each from its new box; the points stay, those behind it take their place from it when next asked for)
 }
 

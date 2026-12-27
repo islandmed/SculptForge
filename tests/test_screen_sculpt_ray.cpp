@@ -99,10 +99,9 @@ void fromTheStore(const Mesh& start, const char* name, BrushType type, float rad
     with.begin(start, tree), without.begin(start, tree);
     LayAhead ahead;
     const ScreenSculpt::Scratch none;
-    ahead.begin(start, none);
     RayBoxesMaker maker(start, tree);
+    ahead.begin(start, none, nullptr, true, [&](const LayAhead::Seen* before, const LayAhead::Seen& now) { return maker.make(before, now); });
     std::shared_ptr<const LayAhead::Seen> seen;
-    std::shared_ptr<const RayBoxes> boxes;
     std::vector<ScreenSculpt::OnMesh> all;
     size_t rays = 0, differ = 0, points = 0, off = 0, out = 0, taken = 0;
     double msWith = 0.0, msWithout = 0.0, msMake = 0.0;
@@ -110,7 +109,7 @@ void fromTheStore(const Mesh& start, const char* name, BrushType type, float rad
     for (int k = 0; k < dabs; ++k) {
         const float back = 2.0f * radius, gone = back - std::abs(std::fmod(0.15f * radius * float(k), 2.0f * back) - back), at = -0.4f + gone;
         const glm::vec3 way = glm::normalize(glm::vec3(0.1f, -1.0f, 0.15f)), from = glm::vec3(std::cos(at), 0.0f, std::sin(at)) - way * 3.0f;
-        if (seen && (k - late) % cut == 0) with.laid(seen, boxes), ++taken;
+        if (seen && (k - late) % cut == 0) with.laid(seen), ++taken;
         RayHit a, b;
         auto t0 = std::chrono::steady_clock::now();
         const bool hit = with.cast(from, way, a);
@@ -135,7 +134,7 @@ void fromTheStore(const Mesh& start, const char* name, BrushType type, float rad
         with.add(d), without.add(d), all.push_back(d);
         if (int(all.size()) % cut == 0) {
             t0 = std::chrono::steady_clock::now();
-            ahead.add(all), seen = ahead.seen(), boxes = maker.make(boxes, *seen);
+            ahead.add(all), seen = ahead.seen();
             msMake += ms(t0);
         }
     }
@@ -148,10 +147,10 @@ void fromTheStore(const Mesh& start, const char* name, BrushType type, float rad
     MeshRay again;
     again.begin(start, tree);
     for (const ScreenSculpt::OnMesh& d : all) again.add(d);
-    again.laid(seen, boxes);
+    again.laid(seen);
     out = again.outside();
     std::printf("%s brush %d %s radius %.2f, %d dabs, store every %d, %d late: %zu rays, %zu not alike to the bit; %zu points, %zu not; %zu corners outside; pen's cast %.3f ms a dab (%.3f without), a store %.1f ms, boxes %.1f MB\n", name, int(type),
-                invert ? "carved" : "raised", double(radius), dabs, cut, late, rays, differ, points, off, out, msWith / dabs, msWithout / dabs, msMake / std::max(1, dabs / cut), double(boxes->bytes()) / 1e6);
+                invert ? "carved" : "raised", double(radius), dabs, cut, late, rays, differ, points, off, out, msWith / dabs, msWithout / dabs, msMake / std::max(1, dabs / cut), double(static_cast<const RayBoxes*>(seen->beside.get())->bytes()) / 1e6);
     std::fflush(stdout);
     CHECK(differ == 0);
     CHECK(off == 0);

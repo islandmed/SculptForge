@@ -45,7 +45,8 @@ uint32_t RayBoxesMaker::bunchOf(uint32_t leaf) const {
     return n;
 }
 
-std::shared_ptr<const RayBoxes> RayBoxesMaker::make(const std::shared_ptr<const RayBoxes>& before, const LayAhead::Seen& now) {
+std::shared_ptr<const RayBoxes> RayBoxesMaker::make(const LayAhead::Seen* last, const LayAhead::Seen& now) {
+    const RayBoxes* before = last ? static_cast<const RayBoxes*>(last->beside.get()) : nullptr;
     const size_t old = before ? before->dabs_ : 0;
     auto made = std::make_shared<RayBoxes>();
     if (before) made->parts_ = before->parts_;
