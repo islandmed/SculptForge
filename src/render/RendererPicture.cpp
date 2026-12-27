@@ -4,7 +4,12 @@
 // The material the held picture is shaded anew with (render/PictureShade.h): what drawSlot gave the mesh shader for the Part under the brush.
 #include "render/Renderer.h"
 
+#include <SDL3/SDL.h>
+
 #include <algorithm>
+#include <cstdlib>
+#include <cstring>
+#include <string_view>
 #include <tuple>
 
 namespace sf {
@@ -54,6 +59,95 @@ PictureSurface::Look Renderer::pictureLook(const RenderSettings& settings) const
     look.pixelColour = (settings.showVertexPaint && (colours || (textured && settings.showTexture))) || settings.showFaceGroups || (s && (s->overlayColors || (s->overlay && s->overlay->checker)));
     look.pixelSurface = textured && settings.showVertexPaint && settings.showTexture && s->ormTexture;
     return look;
+}
+
+struct Renderer::FrameShown {
+    uint64_t scene = 0;
+    glm::ivec3 from{0};
+    glm::ivec4 window{0}, source{0}, to{0}, rect{0};
+    glm::vec4 surround{0.0f};
+    float scale = 1.0f;
+    glm::mat4 view{1.0f}, proj{1.0f};
+    PictureSurface::Look look;
+    RenderSettings settings;
+    std::vector<DrawItem> items;
+    std::array<size_t, 2> drawn{};
+    std::array<bool, 6> how{};
+    bool same(const FrameShown& o) const {
+        const auto of = [](const FrameShown& f) {
+            return std::tie(f.scene, f.from, f.window, f.source, f.to, f.rect, f.surround, f.scale, f.view, f.proj, f.look, f.settings.ambientOcclusion, f.settings.shadows, f.settings.floorHeight, f.drawn, f.how);
+        };
+        const auto item = [](const DrawItem& i) { return std::tie(i.id, i.active, i.flat, i.litsphere, i.moved, i.model, i.glass, i.ghost); };
+        return scene != 0 && from.z != 0 && of(*this) == of(o) && Renderer::sameLook(settings, o.settings) &&
+               std::equal(items.begin(), items.end(), o.items.begin(), o.items.end(), [&](const DrawItem& a, const DrawItem& b) { return item(a) == item(b); });
+    }
+};
+
+Renderer::FrameShown Renderer::frameShown(uint64_t scene) const {
+    return {scene, pictureFrom_, pictureWindow_, pictureSource_, pictureTo_, pictureRect_, pictureSurround_, pictureScale_, frameView_, frameProj_, pictureLook_, pictureSettings_, drawList_,
+            {lastDrawn_, lastCoarseClusters_}, {previewOnly_, stillWanted_, proxyUsed_, occlusionDrawn_, floorGridDrawn_, !ghost_.dabs.empty()}};
+}
+
+bool Renderer::finishAhead(const Camera& camera) {
+    if (drawList_.size() > 1) {
+        viewSpoiled_ = true;
+        if (!drawBehind(camera)) return false;
+    }
+    picture_.ask();
+    return true;
+}
+
+bool Renderer::pictureAhead(const Camera& camera, uint64_t scene, double now, std::vector<float>& depth) {
+    static const bool off = [] { const char* v = std::getenv("SF_PICTURE_AHEAD"); return v && *v == '0'; }();
+    if (off || pictureHeld_ || scene == 0 || pictureFrom_.z == 0 || camera.view() != frameView_ || camera.projection() != frameProj_ || !ghost_.dabs.empty()) return true;
+    const FrameShown shown = frameShown(scene);
+    if (ahead_ != Ahead::None && !shown.same(*aheadOf_)) ahead_ = Ahead::None;
+    if (ahead_ == Ahead::No || ahead_ == Ahead::Ready) return true;
+    if (ahead_ == Ahead::None) {
+        // Not while anything changes: only once it has been the same for a moment.
+        if (!seen_ || !shown.same(*seen_)) seen_ = std::make_shared<const FrameShown>(shown), seenAt_ = now;
+        if (now - seenAt_ < 0.15 || viewSpoiled_) return false;
+        aheadOf_ = seen_;
+        const bool taken = viewFbo_ && pictureFrom_ == glm::ivec3(viewW_, viewH_, viewSamples_) && pictureLook_.material.drawable() &&
+                           picture_.take(viewFbo_, viewResolveFbo_, viewW_, viewH_, pictureRect_, [this] { return drawFacts(); }) && picture_.hasFacts();
+        ahead_ = taken ? Ahead::Taken : Ahead::No;
+        return !taken;
+    }
+    if (ahead_ == Ahead::Taken) return ahead_ = finishAhead(camera) ? Ahead::Asked : Ahead::No, ahead_ == Ahead::No;
+    if (!picture_.read(depth, false)) return false;
+    ahead_ = Ahead::Ready;
+    return true;
+}
+
+bool Renderer::takeAhead(const Camera& camera, uint64_t scene, std::vector<float>& depth) {
+    if (ahead_ < Ahead::Taken || pictureFrom_.z == 0 || camera.view() != frameView_ || camera.projection() != frameProj_ || !frameShown(scene).same(*aheadOf_)) return false;
+    if (ahead_ == Ahead::Taken && !finishAhead(camera)) return false;
+    if (ahead_ != Ahead::Ready && !picture_.read(depth, true)) return false;
+    ahead_ = Ahead::None;
+    if (depth.size() != size_t(pictureRect_.z) * size_t(pictureRect_.w)) return false;
+    // SF_PICTURE_AHEAD=check: the same work done now, as without it, and compared to the byte.
+    static const bool check = [] { const char* v = std::getenv("SF_PICTURE_AHEAD"); return v && std::string_view(v) == "check"; }();
+    if (!check) return true;
+    if (viewSpoiled_) return SDL_Log("picture stroke: the picture taken ahead is not checked, no frame since"), true;
+    const auto before = picture_.all();
+    std::vector<float> now;
+    if (!picture_.hold(viewFbo_, viewResolveFbo_, viewW_, viewH_, pictureRect_, now, [this] { return drawFacts(); }) || (drawList_.size() > 1 && !drawBehind(camera)))
+        return SDL_Log("picture stroke: the picture taken ahead is not checked, none to be had now"), false;
+    const auto after = picture_.all();
+    size_t depths = 0, others = 0;
+    for (size_t i = 0; i < now.size(); ++i) depths += now[i] != depth[i];
+    std::array<size_t, 5> apart{};
+    const std::array<size_t, 5> each = {4, 8, 16, 4, 4};
+    for (size_t k = 0; k < apart.size(); ++k) {
+        if (before[k].size() != after[k].size()) { apart[k] = now.size(); }
+        else
+            for (size_t i = 0; i < before[k].size(); i += each[k])
+                if ((k != 1 && k != 2) || now[i / each[k]] < 1.0f) apart[k] += std::memcmp(&before[k][i], &after[k][i], each[k]) != 0; // (facts are of the surface alone)
+        others += apart[k];
+    }
+    SDL_Log("picture stroke: the picture taken ahead beside one taken now: %s, %zu pixels: depth %zu, colour %zu, facts %zu, tint %zu, behind %zu, its depth %zu not the same", depths + others ? "NOT THE SAME" : "the same to the bit",
+            now.size(), depths, apart[0], apart[1], apart[2], apart[3], apart[4]);
+    return true;
 }
 
 } // namespace sf

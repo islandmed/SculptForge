@@ -4672,9 +4672,15 @@ void Renderer::applyOcclusion(GLuint drawFbo, GLuint resolveFbo, int width, int 
 }
 
 bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool facts,
-                           std::vector<uint8_t>* takes) {
-    pictureHeld_ = false;
+                           std::vector<uint8_t>* takes, uint64_t scene) {
+    pictureHeld_ = wasAhead_ = false;
     if (takes) takes->clear();
+    if (facts && !takes && takeAhead(camera, scene, depth)) {
+        w = pictureRect_.z, h = pictureRect_.w, view = pictureView_ = frameView_, proj = pictureProj_ = frameProj_;
+        return pictureHeld_ = wasAhead_ = true;
+    }
+    ahead_ = Ahead::None;
+    if (viewSpoiled_) return false; // (the next frame's)
     if (pictureFrom_.z == 0 || !viewFbo_ || pictureFrom_ != glm::ivec3(viewW_, viewH_, viewSamples_) || camera.view() != frameView_ ||
         camera.projection() != frameProj_ || !pictureLook_.material.drawable())
         return false;
@@ -4910,6 +4916,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
         pictureLook_ = pictureLook(settings);
         pictureSettings_ = settings, pictureViewport_ = as;
         pictureRect_ = glm::ivec4(frameViewport_);
+        viewSpoiled_ = false;
     };
     if (scale < 0.999f && !directView_ && !scaleFailed_ && pane) {
         // Split view: the pane drawn smaller in its own corner of the frame-size target (the same target every pane

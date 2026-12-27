@@ -132,6 +132,7 @@ constexpr GLbitfield GL_COLOR_BUFFER_BIT = 0x4000;
     X(void, DepthMask, GLboolean)                                                            \
     X(void, ColorMask, GLboolean, GLboolean, GLboolean, GLboolean)                           \
     X(void, DrawBuffers, GLsizei, const GLenum*)                                             \
+    X(void, ReadBuffer, GLenum)                                                              \
     X(void, ClearBufferuiv, GLenum, GLint, const GLuint*)                                    \
     X(void, ClearBufferfv, GLenum, GLint, const GLfloat*)                                    \
     X(void, BlendFunc, GLenum, GLenum)                                                       \

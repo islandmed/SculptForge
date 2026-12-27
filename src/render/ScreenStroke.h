@@ -18,6 +18,7 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <functional>
 #include <vector>
 
@@ -60,6 +61,12 @@ public:
     // `takes`: how much of a dab each pixel takes, 255 all, 0 masked; laid out as `depth`, empty without `facts`.
     bool hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth, const std::function<bool()>& facts = {},
               std::vector<uint8_t>* takes = nullptr);
+    // hold() in two: take() is the card's work alone, and the depths come by themselves: ask() sends for them, read() has them (false: not there yet, unless
+    // it is to wait). Nothing but holdBehind() may come between.
+    bool take(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, const std::function<bool()>& facts);
+    void ask();
+    bool read(std::vector<float>& depth, bool wait);
+    std::array<std::vector<uint8_t>, 5> all() const; // for the check: colour, facts, tint, what is behind and its depth
     // After hold(), where other Parts are in the view: the active Part's depth, drawn alone into `drawFbo`, is what moves from now on, and `depth` is its. What
     // hold() kept stays in front where it is nearer.
     bool holdAlone(GLuint drawFbo, std::vector<float>& depth);
@@ -103,6 +110,9 @@ private:
     glm::ivec4 painted_{0}; // x0, y0, x1, y1 within rect_
     float f_ = 1.0f;
     bool ortho_ = false, failed_ = false, byDabs_ = false;
+    GLuint asked_ = 0; // the depths on their way
+    size_t askedBytes_ = 0;
+    GLsync there_ = nullptr;
     PictureSurface surface_;
 };
 

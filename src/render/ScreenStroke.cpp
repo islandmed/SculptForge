@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "render/ScreenStroke.h"
 
+#include <cstring>
 #include <glm/gtc/type_ptr.hpp>
 
 #include <SDL3/SDL_log.h>
@@ -370,6 +371,9 @@ void ScreenPicture::release() {
 
 void ScreenPicture::forget() {
     surface_.forget();
+    if (there_) gl::DeleteSync(there_), there_ = nullptr;
+    if (asked_) gl::DeleteBuffers(1, &asked_), asked_ = 0;
+    askedBytes_ = 0;
     for (GLuint* f : {&fbo_, &factsFbo_, &aloneFbo_, &behindFbo_})
         if (*f) gl::DeleteFramebuffers(1, f), *f = 0;
     for (GLuint* t : {&color_, &depth_, &moved_, &facts_, &tint_, &alone_, &behind_, &behindDepth_})
@@ -381,8 +385,10 @@ void ScreenPicture::forget() {
 
 size_t ScreenPicture::bytes() const {
     const auto of = [](int w, int h, size_t each) { return size_t(w) * size_t(h) * each; };
-    return of(w_, h_, 4 + 4) + of(movedFor_.x, movedFor_.y, 4) + of(factsW_, factsH_, 8 + 8) + of(aloneW_, aloneH_, 4) + of(behindW_, behindH_, 4 + 4) + surface_.bytes();
+    return askedBytes_ + of(w_, h_, 4 + 4) + of(movedFor_.x, movedFor_.y, 4) + of(factsW_, factsH_, 8 + 8) + of(aloneW_, aloneH_, 4) + of(behindW_, behindH_, 4 + 4) + surface_.bytes();
 }
+
+constexpr GLenum kPackBuffer = 0x88EB; // GL_PIXEL_PACK_BUFFER
 
 bool ScreenPicture::makeProgram() {
     if (prog_) return true;
@@ -501,9 +507,7 @@ bool ScreenPicture::atHand(int width, int height, const glm::ivec2& picture, boo
     return surface_.atHand({w_, h_}, picture);
 }
 
-bool ScreenPicture::hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth,
-                         const std::function<bool()>& facts, std::vector<uint8_t>* takes) {
-    if (takes) takes->clear();
+bool ScreenPicture::take(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, const std::function<bool()>& facts) {
     static const bool never = [] { const char* v = std::getenv("SF_PICTURE_FAIL"); return v && *v == '1'; }(); // (tests: a driver that can't)
     if (never) failed_ = true;
     if (failed_) return false;
@@ -531,6 +535,62 @@ bool ScreenPicture::hold(GLuint drawFbo, GLuint resolveFbo, int width, int heigh
         gl::Disable(GL_SCISSOR_TEST);
         gl::BlitFramebuffer(0, 0, width, height, 0, 0, width, height, kDepthBit, GL_NEAREST);
     }
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    return true;
+}
+
+void ScreenPicture::ask() {
+    askedBytes_ = size_t(rect_.z) * size_t(rect_.w) * sizeof(float);
+    if (there_) gl::DeleteSync(there_), there_ = nullptr;
+    if (!asked_) gl::GenBuffers(1, &asked_);
+    gl::BindBuffer(kPackBuffer, asked_);
+    gl::BufferData(kPackBuffer, GLsizeiptr(askedBytes_), nullptr, 0x88E1 /* GL_STREAM_READ */);
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, fbo_);
+    gl::PixelStorei(GL_PACK_ALIGNMENT, 4);
+    gl::ReadPixels(rect_.x, rect_.y, rect_.z, rect_.w, kDepthComponent, GL_FLOAT, nullptr);
+    gl::BindBuffer(kPackBuffer, 0);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    there_ = gl::FenceSync(0x9117 /* GL_SYNC_GPU_COMMANDS_COMPLETE */, 0);
+}
+
+bool ScreenPicture::read(std::vector<float>& depth, bool wait) {
+    if (!there_) return false;
+    const GLenum state = gl::ClientWaitSync(there_, 1 /* GL_SYNC_FLUSH_COMMANDS_BIT */, wait ? 2000000000u : 0u);
+    if (state == 0x911B /* GL_TIMEOUT_EXPIRED */ && !wait) return false;
+    gl::DeleteSync(there_), there_ = nullptr;
+    gl::BindBuffer(kPackBuffer, asked_);
+    const void* from = gl::MapBufferRange(kPackBuffer, 0, GLsizeiptr(askedBytes_), 1 /* GL_MAP_READ_BIT */);
+    if (from) {
+        depth.resize(askedBytes_ / sizeof(float));
+        std::memcpy(depth.data(), from, askedBytes_);
+        gl::UnmapBuffer(kPackBuffer);
+    }
+    gl::BindBuffer(kPackBuffer, 0);
+    return from != nullptr;
+}
+
+std::array<std::vector<uint8_t>, 5> ScreenPicture::all() const {
+    std::array<std::vector<uint8_t>, 5> out;
+    const size_t n = size_t(rect_.z) * size_t(rect_.w);
+    const auto get = [&](std::vector<uint8_t>& to, GLuint fbo, GLenum attachment, size_t each, GLenum format, GLenum type) {
+        to.resize(n * each);
+        gl::BindFramebuffer(GL_READ_FRAMEBUFFER, fbo);
+        if (attachment) gl::ReadBuffer(attachment);
+        gl::ReadPixels(rect_.x, rect_.y, rect_.z, rect_.w, format, type, to.data());
+        if (attachment) gl::ReadBuffer(GL_COLOR_ATTACHMENT0);
+    };
+    gl::PixelStorei(GL_PACK_ALIGNMENT, 4);
+    get(out[0], fbo_, GL_COLOR_ATTACHMENT0, 4, GL_RGBA, GL_UNSIGNED_BYTE);
+    if (hasFacts_) get(out[1], factsFbo_, GL_COLOR_ATTACHMENT0, 8, kRgbaInteger, 0x1403), get(out[2], factsFbo_, GL_COLOR_ATTACHMENT0 + 1, 16, GL_RGBA, GL_FLOAT);
+    if (hasBehind_) get(out[3], behindFbo_, GL_COLOR_ATTACHMENT0, 4, GL_RGBA, GL_UNSIGNED_BYTE), get(out[4], behindFbo_, 0, 4, kDepthComponent, GL_FLOAT);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    return out;
+}
+
+bool ScreenPicture::hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth,
+                         const std::function<bool()>& facts, std::vector<uint8_t>* takes) {
+    if (takes) takes->clear();
+    if (!take(drawFbo, resolveFbo, width, height, rect, facts)) return false;
     gl::BindFramebuffer(GL_READ_FRAMEBUFFER, fbo_);
     depth.resize(size_t(rect.z) * size_t(rect.w));
     gl::PixelStorei(GL_PACK_ALIGNMENT, 4);

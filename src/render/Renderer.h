@@ -370,7 +370,11 @@ public:
     // takes: 255 all, 0 masked, laid out as `depth`; empty: all of it everywhere.
     void setPictureWanted(bool on) { pictureWanted_ = on; }
     bool holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool facts = false,
-                     std::vector<uint8_t>* takes = nullptr);
+                     std::vector<uint8_t>* takes = nullptr, uint64_t scene = 0);
+    // The same work done while the view rests, a step each call: true: nothing more to do for now. holdPicture with `facts`, the same `scene` (0: not known) and
+    // the same `depth` then finds it done, if what the last frame showed is still the same; else it does it all itself, as ever.
+    bool pictureAhead(const Camera& camera, uint64_t scene, double now, std::vector<float>& depth);
+    bool pictureWasAhead() const { return wasAhead_; }
     // The frame as drawn can be one: beside other Parts not with X-Ray, a see-through cutter or an active Part of glass.
     bool pictureTakesParts(bool xray) const;
     void setPictureMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho) {
@@ -397,7 +401,7 @@ public:
         pixels = {pictureRect_.z, pictureRect_.w};
         return pictureHeld_ || pictureFrom_.z == 0 || picture_.atHand(pictureFrom_.x, pictureFrom_.y, pixels, drawList_.size() > 1);
     }
-    void forgetPicture() { if (!pictureHeld_) picture_.forget(); } // ... given back; the next one takes it anew
+    void forgetPicture() { if (!pictureHeld_) picture_.forget(), ahead_ = Ahead::None; } // ... given back; the next one takes it anew
     // The held picture needs pictureByDabs: setPictureMoved can't shade its material, or knows nothing of the Parts in front (the view's depth is the active one's by now).
     bool pictureOnlyByDabs() const { return (!pictureLook_.plain() && !pictureSettings_.unlit) || (drawList_.size() > 1 && picture_.hasFacts()); }
     bool readPicture(std::vector<uint8_t>& rgba, int& w, int& h) const; // as the last drawView showed it, top row first (tests)
@@ -827,6 +831,16 @@ private:
     GhostStroke screenStroke_;
     ScreenStroke screenPass_;
     ScreenPicture picture_;
+    // What a frame showed, as far as a picture made from it depends on it.
+    struct FrameShown;
+    FrameShown frameShown(uint64_t scene) const;
+    enum class Ahead : uint8_t { None, No, Taken, Asked, Ready }; // No: not of this frame
+    Ahead ahead_ = Ahead::None;
+    std::shared_ptr<const FrameShown> aheadOf_, seen_; // seen_: the last frame's, the same since seenAt_
+    double seenAt_ = 0.0;
+    bool finishAhead(const Camera& camera); // from Taken to Asked
+    bool takeAhead(const Camera& camera, uint64_t scene, std::vector<float>& depth);
+    bool wasAhead_ = false, viewSpoiled_ = false; // viewSpoiled_: the view's target was drawn into since the last frame
     bool pictureWanted_ = false, pictureHeld_ = false;
     ScreenSculpt::Waiting waiting_;
     uint32_t waitId_ = 0;

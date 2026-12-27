@@ -750,6 +750,7 @@ private:
     void screenFirstForget(); // once a frame: no picture for a while, or the new engine off, and its memory is given back
     double pictureGoneAt_ = 0.0;
     void screenFirstNear(); // once a frame: the pen has come over the view with nothing to do yet, and what the next picture wants is taken, a piece a frame
+    uint64_t screenFirstShown() const;
     void screenFirstAway(); // the window is minimised or hidden: given back now
     glm::vec2 pictureNear_{-1.0f};
     double pictureNearAt_ = 0.0; // the pointer last moved over the view

@@ -180,7 +180,7 @@ bool App::screenFirstReady(bool last) {
                     const ScreenSculpt::Apart by = picture_->pic.apart(cast);
                     SDL_Log("picture stroke: the mesh cast beside the picture drawn: %.4f px of depth at most, %zu of %zu pixels over 1 px, %zu shown in one only, %.1f ms", double(by.most), by.over, by.pixels, by.oneOnly, ms);
                 }
-                SDL_Log("picture stroke: %d x %d picture read in %.1f ms, ready in %.1f ms, moved by the %s", v.width, v.height, read, msSince(t0), pictureByCard_ ? "card" : "processor");
+                SDL_Log("picture stroke: %d x %d picture read in %.1f ms%s, ready in %.1f ms, moved by the %s", v.width, v.height, read, renderer_.pictureWasAhead() ? " (taken ahead)" : "", msSince(t0), pictureByCard_ ? "card" : "processor");
                 return true;
             }
         }
@@ -223,13 +223,18 @@ void App::screenFirstAway() {
     pictureSpare_.reset(), screenDepth_ = {}, pictureGoneAt_ = 0.0;
 }
 
+// Seconds without a picture until its memory is given back (tests: less).
+static double pictureKeep() {
+    static const double keep = [] { const char* v = std::getenv("SF_PICTURE_KEEP_S"); return v && *v ? std::max(std::atof(v), 0.0) : 20.0; }();
+    return keep;
+}
+
 void App::screenFirstNear() {
     const glm::vec2 at(mouseX_, mouseY_);
-    if (at == pictureNear_ && pictureNearFrames_ == 0) return; // (it lies still, and nothing is half taken)
     const double now = double(SDL_GetTicksNS()) * 1e-9;
     if (at != pictureNear_ && canvasRect().contains(at.x, at.y) && !ImGui::GetIO().WantCaptureMouse) pictureNearAt_ = now, pictureNearFrames_ = std::max(pictureNearFrames_, 1);
     pictureNear_ = at;
-    if (pictureNearFrames_ == 0) return;
+    if (pictureNearAt_ == 0.0 || now - pictureNearAt_ > pictureKeep()) return; // (long still, or elsewhere)
     // When a stroke could be a picture's: the same rests as for its points (screenFirstGather), and a brush it takes.
     if (!screenFirstOn() || doc_.mesh.vertexCount() < heavyFrom() || screenFirst_ != ScreenFirst::Off || picture_ || pictureRest_ || !pictureStrokes_.empty() || !pictureOnMesh_.empty() ||
         renderer_.pictureStands() || drag_ != Drag::None || strokeDraining() || paintMode_ || (solver_ && solver_->busy()) || screenFirstRefusal(true) ||
@@ -255,10 +260,24 @@ void App::screenFirstNear() {
     if (pictureNearFrames_ > 1)
         SDL_Log("picture stroke: the pen is near, %.0f MB of the card's memory taken in %d frames, at most %.1f ms of one", double(renderer_.pictureBytes()) * 1e-6, pictureNearFrames_ - 1, pictureNearWorst_);
     pictureNearFrames_ = 0, pictureNearWorst_ = 0.0;
+    // And the picture itself, while the view rests: its depths are what a press waits for longest.
+    const Mesh& mesh = doc_.mesh;
+    const bool fresh = !mesh.topologyDirty && mesh.dirtyBegin >= mesh.dirtyEnd && !perf_.proxyNow && !perf_.movingNow;
+    if (fresh && !renderer_.pictureAhead(camera_, screenFirstShown(), now, screenDepth_)) redrawIn(0.0);
+}
+
+// The model as the frames show it, beside the view: 0 while it is changing.
+uint64_t App::screenFirstShown() const {
+    if (doc_.mesh.dirty() || doc_.mesh.changeStamp == 0) return 0;
+    uint64_t h = screenFirstScene();
+    const auto add = [&](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
+    add(uint64_t(doc_.undo.undoCount())), add(doc_.mesh.changeStamp), add(doc_.mesh.vertexCount());
+    for (const Part& p : doc_.parts) add(p.data ? p.data->mesh.changeStamp : 0);
+    return h ? h : 1;
 }
 
 void App::screenFirstForget() {
-    static const double keep = [] { const char* v = std::getenv("SF_PICTURE_KEEP_S"); return v && *v ? std::max(std::atof(v), 0.0) : 20.0; }(); // (tests: less)
+    const double keep = pictureKeep();
     if (screenFirst_ != ScreenFirst::Off || picture_ || pictureRest_ || !pictureStrokes_.empty() || !pictureOnMesh_.empty() || renderer_.pictureStands() || renderer_.pictureBytes() == 0) {
         pictureGoneAt_ = 0.0;
         return;

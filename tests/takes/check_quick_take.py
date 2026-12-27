@@ -40,6 +40,10 @@ for name, more, times in (("quick", {}, 0), ("quick-log", {"SF_STROKE_LOG": "1"}
     between = log.split("of the card's memory given back")
     if len(between) < 2 or "the pen is near" not in between[1]:
         fails.append(f"{name}: the memory was not taken again as the pen came near, before the press")
+log, _ = play("ahead", "quick_ahead", SF_PICTURE_AHEAD="check")
+want("ahead", log, "(taken ahead)", 3)
+want("ahead", log, "taken now: the same to the bit", 3)
+want("ahead", log, "NOT THE SAME", 0)
 log, out = play("parts", "quick_parts", SF_PICTURE_FAIL="2")
 want("parts", log, "moved by the processor", 1)
 want("parts", log, "no picture to paint on, the mesh takes this stroke", 1)

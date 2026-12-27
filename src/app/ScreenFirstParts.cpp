@@ -34,7 +34,7 @@ const char* App::screenFirstPlaceRefusal() {
 }
 
 bool App::screenFirstHold(ScreenSculpt::View& v, bool card) {
-    if (!renderer_.holdPicture(camera_, screenDepth_, v.width, v.height, v.view, v.proj, card)) return false;
+    if (!renderer_.holdPicture(camera_, screenDepth_, v.width, v.height, v.view, v.proj, card, nullptr, screenFirstShown())) return false;
     const Camera here = partCamera(); // (the same rays and the same depths: only the unit of length is the Part's)
     v.view = here.view(), v.proj = here.projection();
     return true;
