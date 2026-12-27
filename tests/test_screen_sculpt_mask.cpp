@@ -10,6 +10,7 @@
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptWeights.h"
 #include "core/Sculpt.h"
+#include "core/Stroke.h"
 #include "core/Undo.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -53,7 +54,7 @@ std::vector<float> depthOf(const Mesh& m, const ScreenSculpt::View& v) { // ever
 }
 
 enum class Ground { Level, Folds, Rim };
-enum class Over { Hard, Soft, Half, Hidden }; // a mask that ends in a step, one that fades over a radius, one of a half everywhere, hidden faces
+enum class Over { Hard, Soft, Half, Hidden, Free }; // a mask that ends in a step, one that fades over a radius, one of a half everywhere, hidden faces, nothing
 
 struct Case {
     Ground ground = Ground::Level;
@@ -96,6 +97,7 @@ Scene sceneOf(Ground ground, float tilt) {
 // The far half of the stroke's way, from its middle on.
 void cover(Scene& s, Over over) {
     Mesh& m = s.mesh;
+    if (over == Over::Free) return;
     if (over == Over::Hidden) {
         m.hidden.assign(m.triangleCount(), 0);
         for (uint32_t t = 0; t < m.triangleCount(); ++t) m.hidden[t] = glm::dot(m.positions[m.triangles[t].x], s.side) > 0.0f;
@@ -143,12 +145,19 @@ void onMesh(const Scene& s, Mesh& m, BVH& tree, Sculptor& sc, const Case& c) {
     int i = 0;
     for (float t = -0.3f; t <= 0.3f; t += kRadius * 0.03f, ++i) {
         if (i % 5 != 2) continue; // (a fifth of a dab each on the picture: a whole one here, at their middle)
-        const glm::vec2 at = penAt(s, t) / float(kSize) * 2.0f - 1.0f;
-        const glm::vec3 ray = glm::normalize(glm::vec3(back * glm::vec4(at.x / s.view.proj[0][0], at.y / s.view.proj[1][1], -1.0f, 0.0f)));
+        // (over the hidden half the pen is off the surface: there the app takes the nearest place within the brush, as the picture does)
+        glm::vec3 ray(0.0f);
+        const auto castAt = [&](float x, float y, RayHit& h) {
+            const glm::vec2 at = glm::vec2(x, y) / float(kSize) * 2.0f - 1.0f;
+            ray = glm::normalize(glm::vec3(back * glm::vec4(at.x / s.view.proj[0][0], at.y / s.view.proj[1][1], -1.0f, 0.0f)));
+            return tree.raycast(m, s.eye, ray, h);
+        };
+        const glm::vec2 at = penAt(s, t);
         RayHit hit;
-        if (!tree.raycast(m, s.eye, ray, hit)) continue;
+        if (!pickNearCursor(at.x, at.y, kRadius * s.px / 3.0f, castAt, hit)) continue;
+        ray = glm::normalize(hit.position - s.eye);
         DabParams p;
-        p.center = s.eye + ray * hit.t, p.viewDir = ray, p.radius = kRadius / 3.0f * -(s.view.view * glm::vec4(p.center, 1.0f)).z, p.strength = c.strength, p.invert = c.invert;
+        p.center = hit.position, p.viewDir = ray, p.radius = kRadius / 3.0f * -(s.view.view * glm::vec4(p.center, 1.0f)).z, p.strength = c.strength, p.invert = c.invert;
         sc.dab(m, tree, c.brush, p, Symmetry{false, false, false});
     }
     sc.endStroke();
@@ -195,11 +204,12 @@ void compare(const Case& c) {
         turned += glm::dot(normal(was), normal(ours)) < 0.0f, turnedToday += glm::dot(normal(was), normal(today)) < 0.0f;
     }
     static const char* const kGround[] = {"level", "folds", "rim"};
-    static const char* const kOver[] = {"hard mask", "soft mask", "half mask", "hidden"};
+    static const char* const kOver[] = {"hard mask", "soft mask", "half mask", "hidden", "free"};
     std::printf("  %-8s %-5s %-9s %2.0f deg %s %3.0f, %d strokes: height %.3f, area %.3f, apart %.3f | held %zu, of them moved %zu | turned %zu (%zu) | %.2f radii\n", brushName(c.brush), kGround[int(c.ground)],
                 kOver[int(c.over)], double(c.tilt), c.invert ? "carved" : "raised", double(c.strength * 100.0f), c.strokes, double(top / topToday), double(area / std::max(areaToday, 1.0f)), double(apart), held, heldMoved,
                 turned, turnedToday, double(topToday / kRadius));
     std::fflush(stdout);
+    if (c.over == Over::Free) return; // (to read the others by; other tests judge it)
     CHECK((c.over == Over::Half) == (held == 0));
     CHECK(heldMoved == 0);
     CHECK(topToday > 0.02f * kRadius);
@@ -222,7 +232,7 @@ TEST(screen_sculpt_standard_keeps_to_the_mask) {
 
 // Clay goes toward a plane: a half masked point must take half of every dab, not half of the way in all.
 TEST(screen_sculpt_clay_keeps_to_the_mask) {
-    for (const Over over : {Over::Hard, Over::Soft, Over::Half}) everyGround(over, BrushType::Clay);
+    for (const Over over : {Over::Free, Over::Hard, Over::Soft, Over::Half}) everyGround(over, BrushType::Clay);
 }
 
 TEST(screen_sculpt_keeps_hidden_faces_where_they_are) {
@@ -230,6 +240,7 @@ TEST(screen_sculpt_keeps_hidden_faces_where_they_are) {
 }
 
 TEST(screen_sculpt_mask_light_strong_carved_and_ten_times) {
+    compare({.ground = Ground::Folds, .over = Over::Free, .tilt = 45.0f, .strokes = 10});
     for (const Over over : {Over::Soft, Over::Hidden}) {
         for (const float strength : {0.25f, 1.0f})
             for (const bool invert : {false, true}) compare({.ground = Ground::Folds, .over = over, .tilt = 45.0f, .strength = strength, .invert = invert});
