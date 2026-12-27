@@ -254,6 +254,8 @@ vec3 rayAt(vec2 at) {
     vec2 a = at / vec2(uRect.zw) * 2.0 - 1.0;
     return uOrtho ? vec3(0.0, 0.0, 1.0) : normalize(vec3(-a / uProjScale, 1.0));
 }
+// Pixel q's held colour c in the light of here and now (unlit: as it is).
+vec3 litAnew(vec3 c, ivec2 q, vec3 n, vec3 v) { return uUnlit ? c : reshaded(c, q, normalize(uToView * firstNormal(q)), rayAt(vec2(q) + 0.5), n, v); }
 float farAt(ivec2 q) { vec3 P = pointAt(q); return uOrtho ? -dot(P, uEye) : log(distance(P, uEye)); }
 // Between the pixels: the held colour of the four around where this spot came from, each lit anew by itself (its colour and material are its own). The nearest alone
 // had an edge of paint a pixel off while it moved. Only where they differ: elsewhere, and on whatever has not moved, the nearest as it is.
@@ -280,13 +282,13 @@ bool between(ivec2 p, vec3 c, vec3 n, vec3 v, out vec3 mixed) {
     }
     if (differ < 0.03) return false;
     float here = farAt(p), all = (1.0 - off.x) * (1.0 - off.y);
-    mixed = all * reshaded(c, p, normalize(uToView * firstNormal(p)), rayAt(vec2(p) + 0.5), n, v);
+    mixed = all * litAnew(c, p, n, v);
     for (int k = 0; k < 3; ++k) {
         if (w[k] <= 0.0) continue;
         float depth = depthAt(q[k]);
         // (another surface, or another Part in front of it at the press: that colour isn't this one's)
         if (depth >= 1.0 || abs(farAt(q[k]) - here) > uPixel * uStep || (uOthers && texelFetch(uBehindDepth, uRect.xy + q[k], 0).r < depth)) continue;
-        mixed += w[k] * reshaded(colours[k], q[k], normalize(uToView * firstNormal(q[k])), rayAt(vec2(q[k]) + 0.5), n, v);
+        mixed += w[k] * litAnew(colours[k], q[k], n, v);
         all += w[k];
     }
     mixed /= all;
@@ -296,7 +298,7 @@ void main() {
     ivec2 p = clamp(ivec2(floor(vFrom + 0.5)), ivec2(0), uRect.zw - 1);
     vec4 c = texelFetch(uColor, uRect.xy + p, 0);
     vec4 here;
-    vec3 n, first = firstNormal(p);
+    vec3 n;
     shownAt(p, here, n);
     bool covered = false; // at the press another Part was in front here: the held colour is that one's
     if (uOthers) {
@@ -318,14 +320,14 @@ void main() {
         pictureValues(p, colour, rough, metal, curvature);
         colour = texelFetch(uTint, uRect.xy + p, 0).rgb;
     }
-    if (uUnlit) {
-        fragColor = vec4(covered ? pow(colour, vec3(1.0 / 2.2)) : c.rgb, 1.0);
+    vec3 v = rayAt(gl_FragCoord.xy - vec2(uRect.xy)), between4;
+    if (uUnlit && covered) {
+        fragColor = vec4(pow(colour, vec3(1.0 / 2.2)), 1.0);
         return;
     }
-    vec3 v = rayAt(gl_FragCoord.xy - vec2(uRect.xy)), v0 = rayAt(vec2(p) + 0.5), between4;
     if (covered) fragColor = vec4(pow(shaded(colour, rough, metal, curvature, normalize(uToView * n), v), vec3(1.0 / 2.2)), 1.0);
     else if (between(p, c.rgb, normalize(uToView * n), v, between4)) fragColor = vec4(between4, 1.0);
-    else fragColor = vec4(reshaded(c.rgb, p, normalize(uToView * first), v0, normalize(uToView * n), v), 1.0);
+    else fragColor = vec4(litAnew(c.rgb, p, normalize(uToView * n), v), 1.0);
 }
 )";
 
