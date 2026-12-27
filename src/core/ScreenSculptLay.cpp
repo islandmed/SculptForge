@@ -100,7 +100,12 @@ bool ScreenSculpt::OnMesh::offset(const Point& p, glm::vec3& by) const {
     }
     float away = std::sqrt(far);
     if (const float t = kernel.byStart(p.from); t > 0.0f) away = glm::length(o + (p.from - p.x) * t);
-    by = away < kernel.r ? kernel.offsetWith(p.x, brushFalloff(away, kernel.r, kernel.focal)) * (share * p.weight) : glm::vec3(0.0f);
+    glm::vec3 at = p.x; // (where its height is taken; its distance from the dab is the point's own)
+    if (farBehind > 0.0f && kernel.type == BrushType::Clay) { // (a ramp on how far it faces away: at a rim neighbours don't jump apart)
+        const float t = std::clamp(-glm::dot(p.normal, kernel.areaNormal) / 0.3f, 0.0f, 1.0f);
+        at += kernel.areaNormal * (farBehind * t * t * (3.0f - 2.0f * t));
+    }
+    by = away < kernel.r ? kernel.offsetWith(at, brushFalloff(away, kernel.r, kernel.focal)) * (share * p.weight) : glm::vec3(0.0f);
     return true;
 }
 
@@ -531,6 +536,7 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
     // .27 to .30 (Lucy), where today's plane is right.
     const double held = glm::length(all.normal) / all.weight, seen = glm::length(all.facing), unseen = glm::length(all.away);
     d.side = {float(held), 0.0f, 0.0f};
+    d.farBehind = d.sheet = 0.0f;
     if (seen > 0.0 && unseen > 0.0) {
         const auto ramp = [](double from, double to, double x) {
             const double t = std::clamp((x - from) / (to - from), 0.0, 1.0);
@@ -542,6 +548,8 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
                              ramp(0.0, 0.01 * double(k.r), behind);
         const double take = (1.0 - ramp(0.1, 0.2, held)) * sheet;
         d.side = {float(held), float(behind / double(k.r)), float(take)};
+        d.sheet = float(sheet);
+        d.farBehind = float(take * std::max(behind, 0.0));
         if (take > 0.0) {
             const glm::dvec3 mixed = glm::mix(held > 0.0 ? glm::normalize(all.normal) : front, front, take);
             if (glm::length(mixed) > 1e-6) all.normal = mixed;
@@ -562,7 +570,7 @@ void ScreenSculpt::moveGround(Ground& g, const OnMesh& d) {
             const float weight = g.weights.empty() ? 1.0f : g.weights[i];
             const glm::vec3 lean = g.leans.empty() ? glm::vec3(0.0f) : g.leans[i];
             if (!(weight > 0.0f) && lean == glm::vec3(0.0f)) continue; // (a held point beside a free one: its normal turns)
-            if (d.rule || (byStart && k.byStart(g.first[i]) > 0.0f)) {
+            if (d.rule || (byStart && k.byStart(g.first[i]) > 0.0f) || (d.farBehind > 0.0f && k.type == BrushType::Clay)) { // (by offset(), the one place)
                 Point p{g.pos[i], g.first.empty() ? g.pos[i] : g.first[i], g.nrm[i], weight, g.who[i], g.notes.empty() ? 0.0f : g.notes[i]};
                 d.take(p, true, lean);
                 g.pos[i] = p.x, g.nrm[i] = p.normal;
