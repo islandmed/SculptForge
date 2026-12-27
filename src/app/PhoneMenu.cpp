@@ -368,6 +368,10 @@ void App::drawPhoneMenu() {
                 if (ImGui::MenuItem(tr("Save Visible Parts As..."))) saveVisiblePartsAs();
                 drawFileWatchItem();
                 drawFileOtherItems();
+#ifndef SF_IOS // (Apple's rule: an app never quits itself)
+                if (const Action* a = actions_.find("file.quit"); a && ImGui::MenuItem((std::string(trAction(a->id, a->label)) + "##file.quit").c_str()) && a->run)
+                    a->run();
+#endif
             }
             Demo::popScope();
         } else if (page == "input" || page == "textsize" || page == "look" || page == "language" || page == "saving" || page == "speed") {

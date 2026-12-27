@@ -1,0 +1,154 @@
+# Nothing a phone could reach before the new menus is lost: every door is opened, every section open, and each label of
+# phone_reach.txt must be drawn somewhere ("label  # why" rows there are the ones that have no door now, and why).
+run new_sphere subdivisions=3
+window_size 1080 6000
+touch_display 1080 6000 300
+ui_scale auto
+safe_area 0 100 0 60
+run ui_2027 on=true light=false
+wait_idle 20
+wait 0.8
+reach_start
+wait 0.8
+# The bar, the brush sheet, the view list.
+touch_tap "Brush##bar2027.brush"
+wait 0.6
+android_back
+wait 0.4
+touch_tap "##phone2027.view_btn"
+wait 0.6
+android_back
+wait 0.4
+# The Menu and each of its pages.
+touch_tap "##phone2027.more_btn"
+wait 0.6
+touch_tap "##pm.parts"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.tools"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.stroke"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.alpha"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.draw"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.paint"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.view"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.material"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.help"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.settings"
+wait 0.8
+touch_tap "##pm.input"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.textsize"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.look"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.language"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.saving"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.speed"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.allsettings"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.more"
+wait 0.8
+touch_tap "##pm.bench"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.edit"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.brush"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.transform"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.script"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.generate"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.splats"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.mypanel"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.done"
+wait 0.4
+# The File sheet.
+touch_tap "##phone.file"
+wait 0.6
+touch_tap "##pm.new"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.recent"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.export"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.filemore"
+wait 0.8
+touch_tap "##pm.back"
+wait 0.4
+touch_tap "##pm.done"
+wait 0.4
+touch_tap "##phone.save"
+wait 0.8
+android_back
+wait 0.4
+reach_check reach_new.txt phone_reach.txt

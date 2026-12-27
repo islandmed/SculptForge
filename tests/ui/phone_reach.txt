@@ -1,0 +1,3160 @@
+# Every labelled control a phone reached before the new menus (origin/main, 12-26): collected by the UI tests from the bar,
+# the brush and view sheets, the old top strip and every menu with all sections open. ui_phone_reach fails when one has no
+# door. A row with "  # why" had a door then and has none under that label now.
+##Text
+##alpha_angle
+##alpha_angle_jitter
+##alpha_position_jitter
+##alpha_scale_jitter
+##alpha_tile_x
+##alpha_tile_y
+##alphafilter
+##autosave
+##bakeaa
+##bakefolder
+##bakefront
+##bakepad
+##bakerear
+##bar2027.insert_capsule
+##bar2027.insert_cone
+##bar2027.insert_cube
+##bar2027.insert_cylinder
+##bar2027.insert_pipe
+##bar2027.insert_quadsphere
+##bar2027.insert_sphere
+##bar2027.insert_torus
+##bar2027.size
+##bar2027.strength
+##boolean Sphere
+##brushfilter
+##cavitythreshold
+##clonespacing
+##clothgravity
+##clothreach
+##clothsoft
+##clothsteps
+##count
+##curve
+##cutter_depth
+##cutter_size
+##decimate
+##deform_size_x
+##deform_size_y
+##deform_size_z
+##depth
+##distance
+##down
+##drapescale
+##drapewind
+##drawsize
+##dyntopo_detail_palette
+##dyntopo_smooth_remesh
+##edgeangle
+##edgecrease
+##extract_smooth
+##extract_thick
+##eye Sphere
+##faceamount
+##focallength
+##focalshift
+##foldstrength
+##foldwidth
+##gizmo_fade_to_cam
+##gizmo_line_cam
+##gizmo_opacity_cam
+##gizmo_size_cam
+##group_border_iterations
+##group_border_strength
+##help_opacity
+##helpsearch.help
+##hkseq.ai.live_disconnect
+##hkseq.bake.again_suggested
+##hkseq.bake.cancel
+##hkseq.bake.choose_folder
+##hkseq.bake.open_folder
+##hkseq.bake.preview
+##hkseq.bake.run
+##hkseq.brush.capture_view
+##hkseq.brush.clay
+##hkseq.brush.clayblock
+##hkseq.brush.cloth
+##hkseq.brush.crease
+##hkseq.brush.ctrl_reset
+##hkseq.brush.detailclone
+##hkseq.brush.facegroup
+##hkseq.brush.flatten
+##hkseq.brush.fold_guides
+##hkseq.brush.inflate
+##hkseq.brush.insert_capsule
+##hkseq.brush.insert_cone
+##hkseq.brush.insert_cube
+##hkseq.brush.insert_cylinder
+##hkseq.brush.insert_pipe
+##hkseq.brush.insert_quadsphere
+##hkseq.brush.insert_sphere
+##hkseq.brush.insert_torus
+##hkseq.brush.kelvingrab
+##hkseq.brush.kelvinscale
+##hkseq.brush.kelvinsnake
+##hkseq.brush.kelvintwist
+##hkseq.brush.layer
+##hkseq.brush.morph
+##hkseq.brush.move
+##hkseq.brush.nudge
+##hkseq.brush.paste
+##hkseq.brush.pen_size_global
+##hkseq.brush.pen_size_off
+##hkseq.brush.pen_size_on
+##hkseq.brush.pen_strength_global
+##hkseq.brush.pen_strength_off
+##hkseq.brush.pen_strength_on
+##hkseq.brush.pinch
+##hkseq.brush.qremesh_guides
+##hkseq.brush.reset_settings
+##hkseq.brush.save_settings
+##hkseq.brush.share_size
+##hkseq.brush.sharpcrease
+##hkseq.brush.shift_reset
+##hkseq.brush.size_down
+##hkseq.brush.size_down_fine
+##hkseq.brush.size_up
+##hkseq.brush.size_up_fine
+##hkseq.brush.smooth
+##hkseq.brush.smoothpeaks
+##hkseq.brush.standard
+##hkseq.brush.tendril
+##hkseq.brush.trim
+##hkseq.brush.vdm
+##hkseq.brush.world_size
+##hkseq.brushset.save
+##hkseq.cloth.fold_guides_clear
+##hkseq.cloth.fold_guides_delete_last
+##hkseq.color.eyedropper
+##hkseq.color.fill
+##hkseq.color.pick
+##hkseq.color.switch
+##hkseq.config.back_to_layout
+##hkseq.config.customize
+##hkseq.config.load
+##hkseq.config.reset_layout
+##hkseq.config.restore_custom
+##hkseq.config.restore_standard
+##hkseq.config.save
+##hkseq.config.save_layout
+##hkseq.config.store
+##hkseq.config.undo_reset
+##hkseq.cursor.hide_ring_stroking
+##hkseq.cursor.normal_line
+##hkseq.cut.add
+##hkseq.cut.away
+##hkseq.cut.circle
+##hkseq.cut.clip
+##hkseq.cut.in
+##hkseq.cut.lasso
+##hkseq.cut.line
+##hkseq.cut.polyline
+##hkseq.cut.rect
+##hkseq.cut.split
+##hkseq.deformation.balloon
+##hkseq.deformation.mirror
+##hkseq.deformation.mirror_this
+##hkseq.deformation.mirror_visible
+##hkseq.deformation.mirror_x
+##hkseq.deformation.mirror_y
+##hkseq.deformation.mirror_z
+##hkseq.deformation.polish
+##hkseq.deformation.relax
+##hkseq.deformation.smooth
+##hkseq.deformation.stack_apply
+##hkseq.deformation.stack_apply_selected
+##hkseq.deformation.stack_remove
+##hkseq.deformation.stack_repeat
+##hkseq.deformation.stack_reset
+##hkseq.deformation.stack_x
+##hkseq.deformation.stack_y
+##hkseq.deformation.stack_z
+##hkseq.draw.accumulate
+##hkseq.draw.blend_parts
+##hkseq.draw.connected_only
+##hkseq.draw.contact_facing
+##hkseq.draw.dynamic
+##hkseq.draw.dynamic_freeze
+##hkseq.draw.front_faces
+##hkseq.draw.lower
+##hkseq.draw.new_texture
+##hkseq.draw.paint
+##hkseq.draw.paint_texture
+##hkseq.draw.paint_vertex
+##hkseq.draw.pressure_size
+##hkseq.draw.pressure_strength
+##hkseq.draw.raise
+##hkseq.draw.rgb
+##hkseq.draw.sculpt
+##hkseq.draw.surface_distance
+##hkseq.draw.view_falloff
+##hkseq.draw.visible_surface
+##hkseq.edit.redo
+##hkseq.edit.undo
+##hkseq.face.generate
+##hkseq.face.landmarks
+##hkseq.face.landmarks_auto
+##hkseq.face.landmarks_clear
+##hkseq.face.take_bake
+##hkseq.face.take_clear
+##hkseq.face.take_load
+##hkseq.face.take_play
+##hkseq.facegroup.group_masked
+##hkseq.facegroup.new_each_stroke
+##hkseq.facegroup.pick
+##hkseq.facegroup.smooth_borders
+##hkseq.facegroup.uv_groups
+##hkseq.file.artcraft_folder
+##hkseq.file.artcraft_send_folder
+##hkseq.file.capture_phone
+##hkseq.file.export
+##hkseq.file.export_fbx
+##hkseq.file.export_fbx_plain
+##hkseq.file.export_forge_notes
+##hkseq.file.export_glb
+##hkseq.file.export_lods
+##hkseq.file.export_obj
+##hkseq.file.export_stl
+##hkseq.file.export_turntable
+##hkseq.file.export_usd
+##hkseq.file.forge_deck
+##hkseq.file.import
+##hkseq.file.import_forge_notes
+##hkseq.file.max_folder
+##hkseq.file.maya_folder
+##hkseq.file.new_plane
+##hkseq.file.new_sphere
+##hkseq.file.new_starter
+##hkseq.file.open
+##hkseq.file.open_artcraft
+##hkseq.file.quicksave
+##hkseq.file.quit
+##hkseq.file.receive_blender
+##hkseq.file.receive_max
+##hkseq.file.receive_maya
+##hkseq.file.recover_ai_replaced
+##hkseq.file.render_with
+##hkseq.file.save
+##hkseq.file.save_as
+##hkseq.file.save_splats
+##hkseq.file.save_visible_parts
+##hkseq.file.send_artcraft
+##hkseq.file.send_blender
+##hkseq.file.send_max
+##hkseq.file.send_maya
+##hkseq.file.send_unreal
+##hkseq.file.stop_watch_usd
+##hkseq.file.watch_usd
+##hkseq.forge_notes.play
+##hkseq.forgesphere.branch
+##hkseq.forgesphere.delete_selected
+##hkseq.forgesphere.draw
+##hkseq.forgesphere.insert_selected
+##hkseq.forgesphere.make_mesh
+##hkseq.forgesphere.move
+##hkseq.forgesphere.new
+##hkseq.forgesphere.place_child
+##hkseq.forgesphere.pose
+##hkseq.forgesphere.preview
+##hkseq.forgesphere.scale
+##hkseq.forgesphere.set_root
+##hkseq.forgesphere.snap
+##hkseq.garment.add_rect
+##hkseq.garment.delete
+##hkseq.garment.duplicate
+##hkseq.garment.export_dxf
+##hkseq.garment.export_svg
+##hkseq.garment.frame
+##hkseq.garment.import_svg
+##hkseq.garment.mirror
+##hkseq.garment.mirror_copy
+##hkseq.garment.new_tshirt
+##hkseq.garment.print
+##hkseq.garment.print_pdf
+##hkseq.garment.print_svg
+##hkseq.garment.redo
+##hkseq.garment.sew
+##hkseq.garment.templates
+##hkseq.garment.undo
+##hkseq.geometry.close_holes
+##hkseq.geometry.del_higher
+##hkseq.geometry.del_lower
+##hkseq.geometry.delete_masked
+##hkseq.geometry.divide
+##hkseq.geometry.edges_angle
+##hkseq.geometry.edges_clear
+##hkseq.geometry.edges_crease
+##hkseq.geometry.edges_curve
+##hkseq.geometry.edges_grow
+##hkseq.geometry.edges_invert
+##hkseq.geometry.edges_mode
+##hkseq.geometry.edges_open
+##hkseq.geometry.edges_shrink
+##hkseq.geometry.edges_uncrease
+##hkseq.geometry.freeze
+##hkseq.geometry.higher_res
+##hkseq.geometry.keep_texture
+##hkseq.geometry.lower_res
+##hkseq.geometry.mesh_check
+##hkseq.geometry.micro_bake
+##hkseq.geometry.micro_delete
+##hkseq.geometry.micro_divide
+##hkseq.geometry.micro_export
+##hkseq.geometry.micro_noise
+##hkseq.geometry.mirror_weld
+##hkseq.geometry.mirror_weld_both
+##hkseq.geometry.mirror_weld_last
+##hkseq.geometry.mirror_weld_neg
+##hkseq.geometry.mirror_weld_pos
+##hkseq.geometry.mirror_weld_x
+##hkseq.geometry.mirror_weld_y
+##hkseq.geometry.mirror_weld_z
+##hkseq.geometry.qremesh
+##hkseq.geometry.qremesh_guides_clear
+##hkseq.geometry.qremesh_guides_delete_last
+##hkseq.geometry.quick_remesh
+##hkseq.geometry.quick_remesh_drag
+##hkseq.geometry.reconstruct
+##hkseq.geometry.remesh
+##hkseq.geometry.smt
+##hkseq.geometry.subdivide
+##hkseq.geometry.to_splats
+##hkseq.geometry.unfreeze
+##hkseq.gizmo.all
+##hkseq.gizmo.arrows_outside
+##hkseq.gizmo.center_origin
+##hkseq.gizmo.drop_floor
+##hkseq.gizmo.duplicate
+##hkseq.gizmo.folder
+##hkseq.gizmo.orient_surface
+##hkseq.gizmo.orient_world
+##hkseq.gizmo.pivot_border
+##hkseq.gizmo.pivot_masked
+##hkseq.gizmo.pivot_mass
+##hkseq.gizmo.pivot_unmasked
+##hkseq.gizmo.reset_orient
+##hkseq.gizmo.reset_pivot
+##hkseq.gizmo.snap_pivot
+##hkseq.gizmo.use_mask
+##hkseq.head.apply
+##hkseq.head.new
+##hkseq.head.random
+##hkseq.head.reset_expression
+##hkseq.head.reset_face
+##hkseq.head.shape_again
+##hkseq.help.about
+##hkseq.help.benchmark
+##hkseq.help.check_updates
+##hkseq.help.connect_ai
+##hkseq.help.controls
+##hkseq.help.discord
+##hkseq.help.feedback
+##hkseq.help.first_sculpt
+##hkseq.help.guide
+##hkseq.help.log
+##hkseq.help.log_copy
+##hkseq.help.perf_trace
+##hkseq.help.quick_tour
+##hkseq.help.report
+##hkseq.help.search
+##hkseq.help.support
+##hkseq.help.website
+##hkseq.help.welcome
+##hkseq.help.whats_new
+##hkseq.input.air_strokes
+##hkseq.input.emulate_3_button
+##hkseq.input.emulate_numpad
+##hkseq.input.import_blender
+##hkseq.input.right_click_menu
+##hkseq.input.space_camera
+##hkseq.input.style_blender
+##hkseq.input.style_classic
+##hkseq.input.style_maya
+##hkseq.input.style_sculptforge
+##hkseq.input.surface_cursor
+##hkseq.input.toggle_air_strokes
+##hkseq.insert.new_part
+##hkseq.insert.pivot_base
+##hkseq.insert.pivot_centre
+##hkseq.insert.pivot_click
+##hkseq.macro.editor
+##hkseq.macro.record
+##hkseq.mannequin.bird
+##hkseq.mannequin.body_female
+##hkseq.mannequin.body_male
+##hkseq.mannequin.body_neutral
+##hkseq.mannequin.hand
+##hkseq.mannequin.head
+##hkseq.mannequin.library
+##hkseq.mannequin.quadruped
+##hkseq.mask.all
+##hkseq.mask.brush
+##hkseq.mask.circle
+##hkseq.mask.clear
+##hkseq.mask.invert
+##hkseq.mask.lasso
+##hkseq.mask.pen
+##hkseq.mask.polyline
+##hkseq.mask.rect
+##hkseq.material.flat
+##hkseq.material.smooth
+##hkseq.pack.install
+##hkseq.pack.library
+##hkseq.pack.new
+##hkseq.paint.line_gradient
+##hkseq.panel.detach_controls
+##hkseq.panel.detach_guide
+##hkseq.panel.reset
+##hkseq.part.duplicate
+##hkseq.part.duplicate_linked
+##hkseq.part.extract
+##hkseq.part.extract_accept
+##hkseq.part.extract_double
+##hkseq.part.extract_triangle_border
+##hkseq.part.extract_triangle_corners
+##hkseq.part.figure_pose
+##hkseq.part.figure_pose_apply
+##hkseq.part.figure_pose_cancel
+##hkseq.part.glass_diamond
+##hkseq.part.glass_glass
+##hkseq.part.glass_off
+##hkseq.part.glass_water
+##hkseq.part.make_boolean_mesh
+##hkseq.part.make_unique
+##hkseq.part.material_scene
+##hkseq.part.material_scene_all
+##hkseq.part.panel_make
+##hkseq.part.panel_new_part
+##hkseq.part.panel_src_border
+##hkseq.part.panel_src_group
+##hkseq.part.panel_src_mask
+##hkseq.part.project_all
+##hkseq.part.sculpt_under_cursor
+##hkseq.part.shading_default
+##hkseq.part.shading_flat
+##hkseq.part.shading_smooth
+##hkseq.part.solidify
+##hkseq.part.solidify_both
+##hkseq.part.solo
+##hkseq.part.split_hidden
+##hkseq.part.split_masked
+##hkseq.part.split_unmasked
+##hkseq.perf.aa_1
+##hkseq.perf.aa_2
+##hkseq.perf.aa_4
+##hkseq.perf.aa_8
+##hkseq.perf.background_preview
+##hkseq.perf.draft_strokes
+##hkseq.perf.fast_navigation
+##hkseq.perf.fast_upload
+##hkseq.perf.glass_refraction
+##hkseq.perf.governor
+##hkseq.perf.keep_strokes_editable
+##hkseq.perf.live_move
+##hkseq.perf.multithreading
+##hkseq.perf.open_tier
+##hkseq.perf.predictive_strokes
+##hkseq.perf.recalibrate
+##hkseq.perf.res_100
+##hkseq.perf.res_50
+##hkseq.perf.res_75
+##hkseq.phone.record_face
+##hkseq.polygon.edges
+##hkseq.polygon.faces
+##hkseq.polygon.group
+##hkseq.polygon.grow
+##hkseq.polygon.invert
+##hkseq.polygon.loop
+##hkseq.polygon.mode
+##hkseq.polygon.op.bevel
+##hkseq.polygon.op.collapse
+##hkseq.polygon.op.delete
+##hkseq.polygon.op.dissolve
+##hkseq.polygon.op.edge_loop
+##hkseq.polygon.op.extrude
+##hkseq.polygon.op.flip
+##hkseq.polygon.op.inset
+##hkseq.polygon.op.merge
+##hkseq.polygon.op.span
+##hkseq.polygon.points
+##hkseq.polygon.ring
+##hkseq.polygon.select_all
+##hkseq.polygon.select_none
+##hkseq.polygon.shrink
+##hkseq.pose.save
+##hkseq.prefs.ai_features
+##hkseq.prefs.ai_live
+##hkseq.prefs.two_key_shortcuts
+##hkseq.radial.menu1
+##hkseq.radial.menu2
+##hkseq.radial.menu3
+##hkseq.radial.menu4
+##hkseq.radial.menu5
+##hkseq.radial.menu6
+##hkseq.radial.menu7
+##hkseq.radial.menu8
+##hkseq.reference.add
+##hkseq.reference.adjust
+##hkseq.reference.mode_behind
+##hkseq.reference.mode_scene
+##hkseq.reference.pair
+##hkseq.reference.plane_front
+##hkseq.reference.plane_side
+##hkseq.reference.plane_top
+##hkseq.reference.show_all
+##hkseq.render.aspect_16x9
+##hkseq.render.aspect_1x1
+##hkseq.render.aspect_4x3
+##hkseq.render.aspect_9x16
+##hkseq.render.aspect_view
+##hkseq.render.choose_blender
+##hkseq.render.choose_editor
+##hkseq.render.choose_folder
+##hkseq.render.choose_helper
+##hkseq.render.clear_editor
+##hkseq.render.eevee_still
+##hkseq.render.eevee_turntable
+##hkseq.render.format_jpg
+##hkseq.render.format_png
+##hkseq.render.open_editor
+##hkseq.render.save_as
+##hkseq.render.save_image
+##hkseq.render.show_folder
+##hkseq.render.start
+##hkseq.render.still
+##hkseq.render.still_save_exr
+##hkseq.render.still_save_png
+##hkseq.render.still_stop
+##hkseq.render.still_turntable
+##hkseq.render.stop
+##hkseq.render.use_eevee
+##hkseq.render.use_found
+##hkseq.render.use_found_blender
+##hkseq.render.use_hydra
+##hkseq.script.clear_console
+##hkseq.script.copy_console
+##hkseq.script.copy_console_selection
+##hkseq.script.copy_session
+##hkseq.script.run_file
+##hkseq.select.circle
+##hkseq.select.lasso
+##hkseq.select.rect
+##hkseq.splats.make_sculptable
+##hkseq.splats.sculptable_crop
+##hkseq.splats.sculptable_finish
+##hkseq.splats.sculptable_place
+##hkseq.splats.train_cancel
+##hkseq.splats.train_choose_brush
+##hkseq.splats.train_choose_colmap
+##hkseq.splats.train_folder
+##hkseq.splats.train_stop
+##hkseq.splats.train_video
+##hkseq.stencil.adjust
+##hkseq.stencil.load
+##hkseq.stencil.show
+##hkseq.stroke.continuous
+##hkseq.stroke.lazy
+##hkseq.stroke.popup
+##hkseq.stroke.roll
+##hkseq.stroke.roll_width
+##hkseq.stroke.steady_catch_up
+##hkseq.stroke.type.dots
+##hkseq.stroke.type.drag_stamp
+##hkseq.stroke.type.lazy
+##hkseq.stroke.type.slide_stamp
+##hkseq.stroke.type.spray
+##hkseq.texture.auto_uv
+##hkseq.texture.delete
+##hkseq.texture.export
+##hkseq.texture.export_maps
+##hkseq.texture.from_vertexpaint
+##hkseq.texture.ignore_vertex_color
+##hkseq.texture.import
+##hkseq.texture.new
+##hkseq.texture.show_uvs
+##hkseq.texture.to_vertexpaint
+##hkseq.timeline.timelapse
+##hkseq.tool.draw
+##hkseq.tool.gizmo_all
+##hkseq.tool.move
+##hkseq.tool.rotate
+##hkseq.tool.scale
+##hkseq.transform.radial_axis_x
+##hkseq.transform.radial_axis_y
+##hkseq.transform.radial_axis_z
+##hkseq.transform.reset_local_axes
+##hkseq.transform.set_local_axes
+##hkseq.transform.symmetry_local
+##hkseq.transform.symmetry_radial
+##hkseq.transform.symmetry_x
+##hkseq.transform.symmetry_y
+##hkseq.transform.symmetry_z
+##hkseq.tube.auto_handles
+##hkseq.tube.bake
+##hkseq.tube.bake_quads
+##hkseq.tube.caps_flat
+##hkseq.tube.caps_round
+##hkseq.tube.curve
+##hkseq.tube.cut
+##hkseq.tube.delete_point
+##hkseq.tube.depth_fixed
+##hkseq.tube.depth_pivot
+##hkseq.tube.depth_surface
+##hkseq.tube.draw
+##hkseq.tube.edit_curve
+##hkseq.tube.edit_curve_done
+##hkseq.tube.fit
+##hkseq.tube.from_curve
+##hkseq.tube.insert_point
+##hkseq.tube.keep_snapped
+##hkseq.tube.line_smooth
+##hkseq.tube.line_straight
+##hkseq.tube.lock_view
+##hkseq.tube.merge
+##hkseq.tube.new_part
+##hkseq.tube.next_line
+##hkseq.tube.profile_braid
+##hkseq.tube.profile_ribbon
+##hkseq.tube.profile_rope
+##hkseq.tube.profile_round
+##hkseq.tube.profile_sleeve
+##hkseq.tube.profile_square
+##hkseq.tube.profile_star
+##hkseq.tube.profile_triangle
+##hkseq.tube.push_curve
+##hkseq.tube.push_normal
+##hkseq.tube.push_screen
+##hkseq.tube.ring
+##hkseq.tube.select_all
+##hkseq.tube.select_grow
+##hkseq.tube.select_shrink
+##hkseq.tube.sharp
+##hkseq.tube.simplify
+##hkseq.tube.snap
+##hkseq.tube.snap_points
+##hkseq.tube.style_freehand
+##hkseq.tube.style_points
+##hkseq.tube.subtract
+##hkseq.ui.bench.export
+##hkseq.ui.bench.import
+##hkseq.ui.bench.new
+##hkseq.ui.bench.paint
+##hkseq.ui.bench.pose
+##hkseq.ui.bench.render
+##hkseq.ui.bench.reset
+##hkseq.ui.bench.sculpt
+##hkseq.ui.bench.tabs
+##hkseq.ui.bench.topology
+##hkseq.ui.brush_gallery
+##hkseq.ui.brush_lab
+##hkseq.ui.command_palette
+##hkseq.ui.console
+##hkseq.ui.focal_popup
+##hkseq.ui.focus_mode
+##hkseq.ui.focus_mode_off
+##hkseq.ui.garments
+##hkseq.ui.generate3d
+##hkseq.ui.layout.classic
+##hkseq.ui.layout.sculptforge
+##hkseq.ui.library
+##hkseq.ui.look.blueprint
+##hkseq.ui.look.classic
+##hkseq.ui.look.forge
+##hkseq.ui.look.phosphor
+##hkseq.ui.menu_size
+##hkseq.ui.menus
+##hkseq.ui.my_panel
+##hkseq.ui.palette.alpha
+##hkseq.ui.palette.brush
+##hkseq.ui.palette.color
+##hkseq.ui.palette.draw
+##hkseq.ui.palette.edit
+##hkseq.ui.palette.file
+##hkseq.ui.palette.generate
+##hkseq.ui.palette.help
+##hkseq.ui.palette.material
+##hkseq.ui.palette.mypanel
+##hkseq.ui.palette.preferences
+##hkseq.ui.palette.render
+##hkseq.ui.palette.script
+##hkseq.ui.palette.splats
+##hkseq.ui.palette.stroke
+##hkseq.ui.palette.tool
+##hkseq.ui.palette.transform
+##hkseq.ui.picker.alpha
+##hkseq.ui.picker.brush
+##hkseq.ui.picker.material
+##hkseq.ui.picker.stroke
+##hkseq.ui.preset.1
+##hkseq.ui.preset.2
+##hkseq.ui.preset.3
+##hkseq.ui.quickmenu
+##hkseq.ui.rgb_popup
+##hkseq.ui.shelf.bottom
+##hkseq.ui.shelf.left
+##hkseq.ui.shelf.right
+##hkseq.ui.shelf.top
+##hkseq.ui.size_popup
+##hkseq.ui.strength_popup
+##hkseq.ui.toggle_shelves
+##hkseq.ui.tray.left
+##hkseq.ui.tray.right
+##hkseq.ui.uv_editor
+##hkseq.uv.density_match
+##hkseq.uv.density_pack
+##hkseq.uv.density_pick
+##hkseq.uv.density_set
+##hkseq.uv.flip_u
+##hkseq.uv.flip_v
+##hkseq.uv.frame
+##hkseq.uv.mode_edge
+##hkseq.uv.mode_face
+##hkseq.uv.mode_island
+##hkseq.uv.mode_vertex
+##hkseq.uv.pack
+##hkseq.uv.pin
+##hkseq.uv.rotate_90
+##hkseq.uv.seam_angle
+##hkseq.uv.seam_clear
+##hkseq.uv.seam_clear_all
+##hkseq.uv.seam_facegroups
+##hkseq.uv.seam_islands
+##hkseq.uv.seam_mark
+##hkseq.uv.split
+##hkseq.uv.straighten
+##hkseq.uv.tool_seams
+##hkseq.uv.tool_select
+##hkseq.uv.trim
+##hkseq.uv.unpin
+##hkseq.uv.unwrap
+##hkseq.uv.unwrap_all
+##hkseq.uv.weld
+##hkseq.vdm.create
+##hkseq.vdm.export
+##hkseq.vdm.load
+##hkseq.vdm.new_plane
+##hkseq.view.back
+##hkseq.view.background_flat
+##hkseq.view.background_gradient
+##hkseq.view.bottom
+##hkseq.view.centre_pointer
+##hkseq.view.clean
+##hkseq.view.corner_axes
+##hkseq.view.corner_off
+##hkseq.view.corner_top_left
+##hkseq.view.corner_top_right
+##hkseq.view.corner_widget
+##hkseq.view.cursor_surface
+##hkseq.view.facegroups
+##hkseq.view.figure_anvil
+##hkseq.view.figure_from_file
+##hkseq.view.figure_from_part
+##hkseq.view.figure_head
+##hkseq.view.figure_model
+##hkseq.view.figure_planar
+##hkseq.view.figure_show
+##hkseq.view.figure_skull
+##hkseq.view.flat_shading
+##hkseq.view.floor_grid
+##hkseq.view.floor_grid_fixed
+##hkseq.view.fly
+##hkseq.view.frame
+##hkseq.view.frame_last_stroke
+##hkseq.view.frame_scene
+##hkseq.view.frame_selected
+##hkseq.view.front
+##hkseq.view.fullscreen
+##hkseq.view.gizmo_large
+##hkseq.view.gizmo_medium
+##hkseq.view.gizmo_small
+##hkseq.view.hold_orbit
+##hkseq.view.hold_pan
+##hkseq.view.hold_zoom
+##hkseq.view.left
+##hkseq.view.mask
+##hkseq.view.mesh
+##hkseq.view.micro
+##hkseq.view.opposite
+##hkseq.view.orbit_down
+##hkseq.view.orbit_left
+##hkseq.view.orbit_lock_free
+##hkseq.view.orbit_lock_x
+##hkseq.view.orbit_lock_y
+##hkseq.view.orbit_lock_z
+##hkseq.view.orbit_right
+##hkseq.view.orbit_up
+##hkseq.view.ortho
+##hkseq.view.pan_down
+##hkseq.view.pan_left
+##hkseq.view.pan_right
+##hkseq.view.pan_up
+##hkseq.view.pbr_toggle
+##hkseq.view.recall_1
+##hkseq.view.recall_2
+##hkseq.view.recall_3
+##hkseq.view.recall_4
+##hkseq.view.recall_5
+##hkseq.view.recall_6
+##hkseq.view.recall_7
+##hkseq.view.recall_8
+##hkseq.view.recall_9
+##hkseq.view.reset
+##hkseq.view.restore_view
+##hkseq.view.right
+##hkseq.view.save_view
+##hkseq.view.shading_lit_sphere
+##hkseq.view.shading_pbr
+##hkseq.view.silhouette
+##hkseq.view.splats
+##hkseq.view.split
+##hkseq.view.split_below
+##hkseq.view.split_beside
+##hkseq.view.split_first_free
+##hkseq.view.split_first_front
+##hkseq.view.split_first_right
+##hkseq.view.split_first_top
+##hkseq.view.split_off
+##hkseq.view.split_second_free
+##hkseq.view.split_second_front
+##hkseq.view.split_second_right
+##hkseq.view.split_second_top
+##hkseq.view.split_swap
+##hkseq.view.stamp
+##hkseq.view.stamp_clear
+##hkseq.view.symmetry_line
+##hkseq.view.texture
+##hkseq.view.three_quarter
+##hkseq.view.timeline
+##hkseq.view.timeline_bottom
+##hkseq.view.timeline_compact
+##hkseq.view.timeline_top
+##hkseq.view.top
+##hkseq.view.turbo
+##hkseq.view.turntable
+##hkseq.view.unlit
+##hkseq.view.vertexpaint
+##hkseq.view.wire
+##hkseq.view.wireframe
+##hkseq.view.xray
+##hkseq.view.zoom_in
+##hkseq.view.zoom_out
+##hkseq.visibility.delete_hidden
+##hkseq.visibility.grow_groups
+##hkseq.visibility.grow_ring
+##hkseq.visibility.hide_group
+##hkseq.visibility.hide_loop
+##hkseq.visibility.isolate_group
+##hkseq.visibility.show_all
+##hkseq.visibility.show_loop
+##hkseq.visibility.shrink_groups
+##hkseq.visibility.shrink_ring
+##hotkeys_filter
+##input.key_nav_speed
+##input.mouse_orbit_speed
+##input.two_key_window
+##inset
+##kelvinsharp
+##kelvinsquash
+##leftdivider
+##level
+##levels.info
+##lightambient
+##lightintensity
+##lightpad
+##look.outline_opacity
+##mask_darkness
+##maskblurgrowth
+##maskborderrings
+##maskcolortol
+##maskdarkness
+##maskfacingangle
+##maskgroup
+##maskname
+##maskpasses
+##maskstrength
+##matfilter
+##member_key.prefs
+##menu_size
+##micro
+##newlayer
+##opacity
+##p27.back_btn
+##paintdown
+##paintup
+##panel_bevel
+##panel_depth
+##panel_gap
+##panel_segments
+##panel_smooth
+##part.tris
+##pblur
+##pdist
+##pgangle
+##phone2027.alpha
+##phone2027.brush0
+##phone2027.brush1
+##phone2027.brush2
+##phone2027.brush3
+##phone2027.family0
+##phone2027.family1
+##phone2027.family2
+##phone2027.family3
+##phone2027.family4
+##phone2027.family5
+##phone2027.family6
+##phone2027.history
+##phone2027.library
+##phone2027.mask
+##phone2027.material
+##phone2027.more_btn
+##phone2027.more_curve
+##phone2027.more_falloff
+##phone2027.stroke
+##phone2027.toolpanel
+##phone2027.tools_close
+##phone2027.view.facegroups
+##phone2027.view.flat_shading
+##phone2027.view.floor_grid
+##phone2027.view.micro
+##phone2027.view.ortho
+##phone2027.view.splats
+##phone2027.view.turntable
+##phone2027.view.vertexpaint
+##phone2027.view.wire
+##phone2027.view_btn
+##pose_triangles
+##position
+##precision_intensity
+##profile
+##qadaptive
+##qcurves
+##qtarget
+##radial.name
+##radial.remove
+##radialcount
+##rgbintensity
+##rightdivider
+##scattercount
+##scatteroffset
+##scatterscalemax
+##scatterscalemin
+##scatterseed
+##scattersize
+##scatterspacing
+##scattertilt
+##scatterturn
+##segments
+##setname
+##shade Sphere
+##solidify_thick
+##spacemouse.dead_zone
+##spacemouse.speed
+##still_lights
+##still_samples
+##still_shadows
+##strength
+##tablet_full
+##tablet_gamma
+##tablet_max
+##tablet_min
+##tablet_test
+##tablet_threshold
+##tablet_view_speed
+##thickness
+##tooltip_delay
+##tubepressure
+##tubesize
+##tubesmooth
+##tubespacing
+##tubesubdiv
+##tubetaper0
+##tubetaper1
+##twist
+##ui_scale
+##up
+##vdmname
+##vdmplane
+##vdmscale
+##vdmsize
+##viewname
+##voxres
+##weld_distance
+##width
++ to -##geometry.mirror_weld_pos
+,##hk.ui.library
+- to +##geometry.mirror_weld_neg
+-##hk.ai.live_disconnect
+-##hk.bake.again_suggested
+-##hk.bake.cancel
+-##hk.bake.choose_folder
+-##hk.bake.open_folder
+-##hk.bake.preview
+-##hk.bake.run
+-##hk.brush.cloth
+-##hk.brush.ctrl_reset
+-##hk.brush.detailclone
+-##hk.brush.facegroup
+-##hk.brush.fold_guides
+-##hk.brush.insert_capsule
+-##hk.brush.insert_cone
+-##hk.brush.insert_cube
+-##hk.brush.insert_cylinder
+-##hk.brush.insert_pipe
+-##hk.brush.insert_quadsphere
+-##hk.brush.insert_sphere
+-##hk.brush.insert_torus
+-##hk.brush.kelvingrab
+-##hk.brush.kelvinscale
+-##hk.brush.kelvinsnake
+-##hk.brush.kelvintwist
+-##hk.brush.layer
+-##hk.brush.morph
+-##hk.brush.nudge
+-##hk.brush.pen_size_global
+-##hk.brush.pen_size_off
+-##hk.brush.pen_size_on
+-##hk.brush.pen_strength_global
+-##hk.brush.pen_strength_off
+-##hk.brush.pen_strength_on
+-##hk.brush.qremesh_guides
+-##hk.brush.reset_settings
+-##hk.brush.save_settings
+-##hk.brush.share_size
+-##hk.brush.shift_reset
+-##hk.brush.smoothpeaks
+-##hk.brush.tendril
+-##hk.brush.trim
+-##hk.brush.vdm
+-##hk.brush.world_size
+-##hk.brushset.save
+-##hk.cloth.fold_guides_clear
+-##hk.cloth.fold_guides_delete_last
+-##hk.color.eyedropper
+-##hk.color.fill
+-##hk.config.back_to_layout
+-##hk.config.customize
+-##hk.config.reset_layout
+-##hk.config.restore_custom
+-##hk.config.restore_standard
+-##hk.config.save_layout
+-##hk.config.store
+-##hk.config.undo_reset
+-##hk.cursor.hide_ring_stroking
+-##hk.cursor.normal_line
+-##hk.cut.add
+-##hk.cut.away
+-##hk.cut.circle
+-##hk.cut.clip
+-##hk.cut.in
+-##hk.cut.lasso
+-##hk.cut.line
+-##hk.cut.polyline
+-##hk.cut.rect
+-##hk.cut.split
+-##hk.deformation.balloon
+-##hk.deformation.mirror
+-##hk.deformation.mirror_this
+-##hk.deformation.mirror_visible
+-##hk.deformation.mirror_x
+-##hk.deformation.mirror_y
+-##hk.deformation.mirror_z
+-##hk.deformation.polish
+-##hk.deformation.relax
+-##hk.deformation.smooth
+-##hk.deformation.stack_apply
+-##hk.deformation.stack_apply_selected
+-##hk.deformation.stack_remove
+-##hk.deformation.stack_repeat
+-##hk.deformation.stack_reset
+-##hk.deformation.stack_x
+-##hk.deformation.stack_y
+-##hk.deformation.stack_z
+-##hk.draw.accumulate
+-##hk.draw.blend_parts
+-##hk.draw.connected_only
+-##hk.draw.contact_facing
+-##hk.draw.dynamic
+-##hk.draw.dynamic_freeze
+-##hk.draw.front_faces
+-##hk.draw.lower
+-##hk.draw.new_texture
+-##hk.draw.paint_texture
+-##hk.draw.paint_vertex
+-##hk.draw.pressure_size
+-##hk.draw.pressure_strength
+-##hk.draw.raise
+-##hk.draw.rgb
+-##hk.draw.sculpt
+-##hk.draw.surface_distance
+-##hk.draw.view_falloff
+-##hk.draw.visible_surface
+-##hk.face.generate
+-##hk.face.landmarks
+-##hk.face.landmarks_auto
+-##hk.face.landmarks_clear
+-##hk.face.take_bake
+-##hk.face.take_clear
+-##hk.face.take_load
+-##hk.face.take_play
+-##hk.facegroup.new_each_stroke
+-##hk.facegroup.pick
+-##hk.facegroup.smooth_borders
+-##hk.facegroup.uv_groups
+-##hk.file.artcraft_folder
+-##hk.file.artcraft_send_folder
+-##hk.file.capture_phone
+-##hk.file.export
+-##hk.file.export_fbx
+-##hk.file.export_fbx_plain
+-##hk.file.export_forge_notes
+-##hk.file.export_lods
+-##hk.file.export_obj
+-##hk.file.export_stl
+-##hk.file.export_turntable
+-##hk.file.export_usd
+-##hk.file.forge_deck
+-##hk.file.import
+-##hk.file.import_forge_notes
+-##hk.file.max_folder
+-##hk.file.maya_folder
+-##hk.file.new_plane
+-##hk.file.new_starter
+-##hk.file.open_artcraft
+-##hk.file.quicksave
+-##hk.file.receive_blender
+-##hk.file.receive_max
+-##hk.file.receive_maya
+-##hk.file.recover_ai_replaced
+-##hk.file.render_with
+-##hk.file.save_splats
+-##hk.file.save_visible_parts
+-##hk.file.send_artcraft
+-##hk.file.send_blender
+-##hk.file.send_max
+-##hk.file.send_maya
+-##hk.file.stop_watch_usd
+-##hk.file.watch_usd
+-##hk.forge_notes.play
+-##hk.forgesphere.branch
+-##hk.forgesphere.delete_selected
+-##hk.forgesphere.draw
+-##hk.forgesphere.insert_selected
+-##hk.forgesphere.make_mesh
+-##hk.forgesphere.move
+-##hk.forgesphere.new
+-##hk.forgesphere.place_child
+-##hk.forgesphere.pose
+-##hk.forgesphere.scale
+-##hk.forgesphere.set_root
+-##hk.forgesphere.snap
+-##hk.garment.add_rect
+-##hk.garment.delete
+-##hk.garment.duplicate
+-##hk.garment.export_dxf
+-##hk.garment.export_svg
+-##hk.garment.frame
+-##hk.garment.import_svg
+-##hk.garment.mirror
+-##hk.garment.mirror_copy
+-##hk.garment.new_tshirt
+-##hk.garment.print
+-##hk.garment.print_pdf
+-##hk.garment.print_svg
+-##hk.garment.redo
+-##hk.garment.sew
+-##hk.garment.templates
+-##hk.garment.undo
+-##hk.geometry.close_holes
+-##hk.geometry.del_higher
+-##hk.geometry.del_lower
+-##hk.geometry.delete_masked
+-##hk.geometry.edges_angle
+-##hk.geometry.edges_clear
+-##hk.geometry.edges_crease
+-##hk.geometry.edges_curve
+-##hk.geometry.edges_grow
+-##hk.geometry.edges_invert
+-##hk.geometry.edges_mode
+-##hk.geometry.edges_open
+-##hk.geometry.edges_shrink
+-##hk.geometry.edges_uncrease
+-##hk.geometry.freeze
+-##hk.geometry.keep_texture
+-##hk.geometry.mesh_check
+-##hk.geometry.micro_bake
+-##hk.geometry.micro_delete
+-##hk.geometry.micro_divide
+-##hk.geometry.micro_export
+-##hk.geometry.micro_noise
+-##hk.geometry.mirror_weld
+-##hk.geometry.mirror_weld_both
+-##hk.geometry.mirror_weld_last
+-##hk.geometry.mirror_weld_neg
+-##hk.geometry.mirror_weld_pos
+-##hk.geometry.mirror_weld_x
+-##hk.geometry.mirror_weld_y
+-##hk.geometry.mirror_weld_z
+-##hk.geometry.qremesh
+-##hk.geometry.qremesh_guides_clear
+-##hk.geometry.qremesh_guides_delete_last
+-##hk.geometry.reconstruct
+-##hk.geometry.remesh
+-##hk.geometry.smt
+-##hk.geometry.subdivide
+-##hk.geometry.to_splats
+-##hk.geometry.unfreeze
+-##hk.gizmo.all
+-##hk.gizmo.arrows_outside
+-##hk.gizmo.center_origin
+-##hk.gizmo.drop_floor
+-##hk.gizmo.duplicate
+-##hk.gizmo.folder
+-##hk.gizmo.orient_surface
+-##hk.gizmo.orient_world
+-##hk.gizmo.pivot_border
+-##hk.gizmo.pivot_masked
+-##hk.gizmo.pivot_mass
+-##hk.gizmo.pivot_unmasked
+-##hk.gizmo.reset_orient
+-##hk.gizmo.reset_pivot
+-##hk.gizmo.snap_pivot
+-##hk.gizmo.use_mask
+-##hk.head.apply
+-##hk.head.new
+-##hk.head.random
+-##hk.head.reset_expression
+-##hk.head.reset_face
+-##hk.head.shape_again
+-##hk.help.about
+-##hk.help.benchmark
+-##hk.help.check_updates
+-##hk.help.connect_ai
+-##hk.help.discord
+-##hk.help.feedback
+-##hk.help.first_sculpt
+-##hk.help.log
+-##hk.help.log_copy
+-##hk.help.perf_trace
+-##hk.help.quick_tour
+-##hk.help.report
+-##hk.help.support
+-##hk.help.website
+-##hk.help.welcome
+-##hk.help.whats_new
+-##hk.input.air_strokes
+-##hk.input.emulate_3_button
+-##hk.input.emulate_numpad
+-##hk.input.import_blender
+-##hk.input.right_click_menu
+-##hk.input.space_camera
+-##hk.input.style_blender
+-##hk.input.style_classic
+-##hk.input.style_maya
+-##hk.input.style_sculptforge
+-##hk.input.surface_cursor
+-##hk.insert.new_part
+-##hk.insert.pivot_base
+-##hk.insert.pivot_centre
+-##hk.insert.pivot_click
+-##hk.macro.editor
+-##hk.macro.record
+-##hk.mannequin.bird
+-##hk.mannequin.body_female
+-##hk.mannequin.body_male
+-##hk.mannequin.body_neutral
+-##hk.mannequin.hand
+-##hk.mannequin.head
+-##hk.mannequin.library
+-##hk.mannequin.quadruped
+-##hk.mask.brush
+-##hk.mask.circle
+-##hk.mask.lasso
+-##hk.mask.pen
+-##hk.mask.polyline
+-##hk.mask.rect
+-##hk.material.flat
+-##hk.material.smooth
+-##hk.pack.install
+-##hk.pack.library
+-##hk.pack.new
+-##hk.paint.line_gradient
+-##hk.panel.detach_controls
+-##hk.panel.detach_guide
+-##hk.panel.reset
+-##hk.part.duplicate_linked
+-##hk.part.extract
+-##hk.part.extract_accept
+-##hk.part.extract_double
+-##hk.part.extract_triangle_border
+-##hk.part.extract_triangle_corners
+-##hk.part.figure_pose
+-##hk.part.figure_pose_apply
+-##hk.part.figure_pose_cancel
+-##hk.part.glass_diamond
+-##hk.part.glass_glass
+-##hk.part.glass_off
+-##hk.part.glass_water
+-##hk.part.make_boolean_mesh
+-##hk.part.make_unique
+-##hk.part.material_scene
+-##hk.part.material_scene_all
+-##hk.part.panel_make
+-##hk.part.panel_new_part
+-##hk.part.panel_src_border
+-##hk.part.panel_src_group
+-##hk.part.panel_src_mask
+-##hk.part.project_all
+-##hk.part.shading_default
+-##hk.part.shading_flat
+-##hk.part.shading_smooth
+-##hk.part.solidify
+-##hk.part.solidify_both
+-##hk.part.split_hidden
+-##hk.part.split_masked
+-##hk.part.split_unmasked
+-##hk.perf.aa_1
+-##hk.perf.aa_2
+-##hk.perf.aa_4
+-##hk.perf.aa_8
+-##hk.perf.background_preview
+-##hk.perf.draft_strokes
+-##hk.perf.fast_navigation
+-##hk.perf.fast_upload
+-##hk.perf.glass_refraction
+-##hk.perf.governor
+-##hk.perf.keep_strokes_editable
+-##hk.perf.live_move
+-##hk.perf.multithreading
+-##hk.perf.open_tier
+-##hk.perf.predictive_strokes
+-##hk.perf.recalibrate
+-##hk.perf.res_100
+-##hk.perf.res_50
+-##hk.perf.res_75
+-##hk.phone.record_face
+-##hk.polygon.edges
+-##hk.polygon.faces
+-##hk.polygon.group
+-##hk.polygon.grow
+-##hk.polygon.invert
+-##hk.polygon.loop
+-##hk.polygon.mode
+-##hk.polygon.op.bevel
+-##hk.polygon.op.collapse
+-##hk.polygon.op.delete
+-##hk.polygon.op.dissolve
+-##hk.polygon.op.edge_loop
+-##hk.polygon.op.extrude
+-##hk.polygon.op.flip
+-##hk.polygon.op.inset
+-##hk.polygon.op.merge
+-##hk.polygon.op.span
+-##hk.polygon.points
+-##hk.polygon.ring
+-##hk.polygon.select_all
+-##hk.polygon.select_none
+-##hk.polygon.shrink
+-##hk.pose.save
+-##hk.prefs.ai_features
+-##hk.prefs.ai_live
+-##hk.prefs.two_key_shortcuts
+-##hk.radial.menu4
+-##hk.radial.menu5
+-##hk.radial.menu6
+-##hk.radial.menu7
+-##hk.radial.menu8
+-##hk.reference.add
+-##hk.reference.adjust
+-##hk.reference.mode_behind
+-##hk.reference.mode_scene
+-##hk.reference.pair
+-##hk.reference.plane_front
+-##hk.reference.plane_side
+-##hk.reference.plane_top
+-##hk.reference.show_all
+-##hk.render.aspect_16x9
+-##hk.render.aspect_1x1
+-##hk.render.aspect_4x3
+-##hk.render.aspect_9x16
+-##hk.render.aspect_view
+-##hk.render.choose_blender
+-##hk.render.choose_editor
+-##hk.render.choose_folder
+-##hk.render.choose_helper
+-##hk.render.clear_editor
+-##hk.render.eevee_still
+-##hk.render.eevee_turntable
+-##hk.render.format_jpg
+-##hk.render.format_png
+-##hk.render.open_editor
+-##hk.render.save_as
+-##hk.render.save_image
+-##hk.render.show_folder
+-##hk.render.start
+-##hk.render.still
+-##hk.render.still_save_exr
+-##hk.render.still_save_png
+-##hk.render.still_stop
+-##hk.render.still_turntable
+-##hk.render.stop
+-##hk.render.use_eevee
+-##hk.render.use_found
+-##hk.render.use_found_blender
+-##hk.render.use_hydra
+-##hk.script.clear_console
+-##hk.script.copy_console
+-##hk.script.copy_console_selection
+-##hk.script.copy_session
+-##hk.script.run_file
+-##hk.select.circle
+-##hk.select.lasso
+-##hk.select.rect
+-##hk.splats.make_sculptable
+-##hk.splats.sculptable_crop
+-##hk.splats.sculptable_finish
+-##hk.splats.sculptable_place
+-##hk.splats.train_cancel
+-##hk.splats.train_choose_brush
+-##hk.splats.train_choose_colmap
+-##hk.splats.train_folder
+-##hk.splats.train_stop
+-##hk.splats.train_video
+-##hk.stencil.adjust
+-##hk.stencil.load
+-##hk.stencil.show
+-##hk.stroke.continuous
+-##hk.stroke.roll
+-##hk.stroke.roll_width
+-##hk.stroke.steady_catch_up
+-##hk.stroke.type.dots
+-##hk.stroke.type.drag_stamp
+-##hk.stroke.type.lazy
+-##hk.stroke.type.slide_stamp
+-##hk.stroke.type.spray
+-##hk.texture.auto_uv
+-##hk.texture.delete
+-##hk.texture.export
+-##hk.texture.export_maps
+-##hk.texture.from_vertexpaint
+-##hk.texture.ignore_vertex_color
+-##hk.texture.import
+-##hk.texture.new
+-##hk.texture.show_uvs
+-##hk.texture.to_vertexpaint
+-##hk.timeline.timelapse
+-##hk.transform.radial_axis_x
+-##hk.transform.radial_axis_y
+-##hk.transform.radial_axis_z
+-##hk.transform.reset_local_axes
+-##hk.transform.set_local_axes
+-##hk.transform.symmetry_local
+-##hk.transform.symmetry_radial
+-##hk.transform.symmetry_y
+-##hk.transform.symmetry_z
+-##hk.tube.auto_handles
+-##hk.tube.bake
+-##hk.tube.bake_quads
+-##hk.tube.caps_flat
+-##hk.tube.caps_round
+-##hk.tube.curve
+-##hk.tube.cut
+-##hk.tube.delete_point
+-##hk.tube.depth_fixed
+-##hk.tube.depth_pivot
+-##hk.tube.depth_surface
+-##hk.tube.draw
+-##hk.tube.edit_curve
+-##hk.tube.edit_curve_done
+-##hk.tube.fit
+-##hk.tube.from_curve
+-##hk.tube.insert_point
+-##hk.tube.keep_snapped
+-##hk.tube.line_smooth
+-##hk.tube.line_straight
+-##hk.tube.lock_view
+-##hk.tube.merge
+-##hk.tube.new_part
+-##hk.tube.next_line
+-##hk.tube.profile_braid
+-##hk.tube.profile_ribbon
+-##hk.tube.profile_rope
+-##hk.tube.profile_round
+-##hk.tube.profile_sleeve
+-##hk.tube.profile_square
+-##hk.tube.profile_star
+-##hk.tube.profile_triangle
+-##hk.tube.push_curve
+-##hk.tube.push_normal
+-##hk.tube.push_screen
+-##hk.tube.ring
+-##hk.tube.select_all
+-##hk.tube.select_grow
+-##hk.tube.select_shrink
+-##hk.tube.simplify
+-##hk.tube.snap
+-##hk.tube.snap_points
+-##hk.tube.style_freehand
+-##hk.tube.style_points
+-##hk.tube.subtract
+-##hk.ui.bench.export
+-##hk.ui.bench.import
+-##hk.ui.bench.new
+-##hk.ui.bench.reset
+-##hk.ui.bench.tabs
+-##hk.ui.brush_gallery
+-##hk.ui.brush_lab
+-##hk.ui.focus_mode_off
+-##hk.ui.garments
+-##hk.ui.generate3d
+-##hk.ui.layout.classic
+-##hk.ui.layout.sculptforge
+-##hk.ui.look.blueprint
+-##hk.ui.look.classic
+-##hk.ui.look.forge
+-##hk.ui.look.phosphor
+-##hk.ui.menu_size
+-##hk.ui.menus
+-##hk.ui.palette.alpha
+-##hk.ui.palette.brush
+-##hk.ui.palette.color
+-##hk.ui.palette.draw
+-##hk.ui.palette.edit
+-##hk.ui.palette.file
+-##hk.ui.palette.generate
+-##hk.ui.palette.help
+-##hk.ui.palette.material
+-##hk.ui.palette.mypanel
+-##hk.ui.palette.render
+-##hk.ui.palette.script
+-##hk.ui.palette.splats
+-##hk.ui.palette.stroke
+-##hk.ui.palette.tool
+-##hk.ui.palette.transform
+-##hk.ui.picker.alpha
+-##hk.ui.picker.stroke
+-##hk.ui.preset.1
+-##hk.ui.preset.2
+-##hk.ui.preset.3
+-##hk.ui.rgb_popup
+-##hk.ui.shelf.bottom
+-##hk.ui.shelf.left
+-##hk.ui.shelf.right
+-##hk.ui.shelf.top
+-##hk.ui.tray.left
+-##hk.ui.tray.right
+-##hk.uv.density_match
+-##hk.uv.density_pack
+-##hk.uv.density_pick
+-##hk.uv.density_set
+-##hk.uv.flip_u
+-##hk.uv.flip_v
+-##hk.uv.frame
+-##hk.uv.mode_edge
+-##hk.uv.mode_face
+-##hk.uv.mode_island
+-##hk.uv.mode_vertex
+-##hk.uv.pack
+-##hk.uv.pin
+-##hk.uv.rotate_90
+-##hk.uv.seam_angle
+-##hk.uv.seam_clear
+-##hk.uv.seam_clear_all
+-##hk.uv.seam_facegroups
+-##hk.uv.seam_islands
+-##hk.uv.seam_mark
+-##hk.uv.split
+-##hk.uv.straighten
+-##hk.uv.tool_seams
+-##hk.uv.tool_select
+-##hk.uv.trim
+-##hk.uv.unpin
+-##hk.uv.unwrap
+-##hk.uv.unwrap_all
+-##hk.uv.weld
+-##hk.vdm.create
+-##hk.vdm.export
+-##hk.vdm.load
+-##hk.vdm.new_plane
+-##hk.view.background_flat
+-##hk.view.background_gradient
+-##hk.view.centre_pointer
+-##hk.view.corner_axes
+-##hk.view.corner_off
+-##hk.view.corner_top_left
+-##hk.view.corner_top_right
+-##hk.view.corner_widget
+-##hk.view.cursor_surface
+-##hk.view.facegroups
+-##hk.view.figure_anvil
+-##hk.view.figure_from_file
+-##hk.view.figure_from_part
+-##hk.view.figure_head
+-##hk.view.figure_model
+-##hk.view.figure_planar
+-##hk.view.figure_show
+-##hk.view.figure_skull
+-##hk.view.flat_shading
+-##hk.view.floor_grid
+-##hk.view.floor_grid_fixed
+-##hk.view.frame_last_stroke
+-##hk.view.frame_scene
+-##hk.view.gizmo_large
+-##hk.view.gizmo_medium
+-##hk.view.gizmo_small
+-##hk.view.hold_orbit
+-##hk.view.hold_pan
+-##hk.view.hold_zoom
+-##hk.view.mesh
+-##hk.view.micro
+-##hk.view.pbr_toggle
+-##hk.view.recall_1
+-##hk.view.recall_2
+-##hk.view.recall_3
+-##hk.view.recall_4
+-##hk.view.recall_5
+-##hk.view.recall_6
+-##hk.view.recall_7
+-##hk.view.recall_8
+-##hk.view.recall_9
+-##hk.view.reset
+-##hk.view.shading_lit_sphere
+-##hk.view.shading_pbr
+-##hk.view.silhouette
+-##hk.view.splats
+-##hk.view.split_below
+-##hk.view.split_beside
+-##hk.view.split_first_free
+-##hk.view.split_first_front
+-##hk.view.split_first_right
+-##hk.view.split_first_top
+-##hk.view.split_off
+-##hk.view.split_second_free
+-##hk.view.split_second_front
+-##hk.view.split_second_right
+-##hk.view.split_second_top
+-##hk.view.split_swap
+-##hk.view.stamp
+-##hk.view.stamp_clear
+-##hk.view.symmetry_line
+-##hk.view.texture
+-##hk.view.three_quarter
+-##hk.view.timeline
+-##hk.view.timeline_bottom
+-##hk.view.timeline_compact
+-##hk.view.timeline_top
+-##hk.view.turntable
+-##hk.view.vertexpaint
+-##hk.view.wire
+-##hk.view.xray
+-##hk.visibility.grow_groups
+-##hk.visibility.hide_group
+-##hk.visibility.isolate_group
+-##hk.visibility.show_all
+-##hk.visibility.shrink_groups
+...##boolean options
+0##hk.brush.clayblock
+1   Standard###radial.slot
+1##hk.brush.standard
+1##lbrows
+1##ui.preset.1
+100%##perf.res_100
+135##focal4
+16:9##render.aspect_16x9
+1:1##render.aspect_1x1
+2   Clay Block###radial.slot
+2##hk.brush.clay
+2##lbrows
+2##ui.preset.2
+2027##start.look.1
+24##focal0
+3   Move###radial.slot
+3##hk.brush.smooth
+3##lbrows
+3##ui.preset.3
+3-Tone Toon##mat
+3/4 view##view.three_quarter
+35##focal1
+4   Sharp Crease###radial.slot
+4##hk.brush.move
+4##lbrows
+4-Tone Toon##mat
+4:3##render.aspect_4x3
+5   Inflate###radial.slot
+5##hk.brush.inflate
+50##focal2
+50%##perf.res_50
+6   Pinch###radial.slot
+6##hk.brush.crease
+7   Flatten###radial.slot
+7##hk.brush.flatten
+75%##perf.res_75
+8   Tendril###radial.slot
+8##hk.brush.pinch
+85##focal3
+9##hk.brush.sharpcrease
+9:16##render.aspect_9x16
+A Part off the symmetry plane##hints.symmetry_off_plane
+A##hk.forgesphere.preview
+AA 2x##perf.aa_2
+AA 4x##perf.aa_4
+AA 8x##perf.aa_8
+AA Off##perf.aa_1
+AI Brush##ui.brush_lab
+AI brush provider##generate.ai
+AI services & privacy##prefs.ai
+AI##preferences.ai
+About SculptForge##help.about
+Accumulate##draw.accumulate
+Add Level##geometry.divide
+Add Micro##geometry.micro_divide
+Add images...##reference.add
+Add##cut.add
+Add##draw.raise
+Aged Skin##alpha0
+All##mask
+All##polygon.select_all
+All##tool.gizmo_all
+Allow##prefs.send
+Alt##navmod.orbit
+Alt##navmod.pan
+Alt##navmod.zoom
+Alt+L##hk.view.unlit
+Alt+Q##hk.part.sculpt_under_cursor
+Alt+S##hk.part.solo
+Alt+Shift+F##hk.view.orbit_lock_free
+Alt+Shift+X##hk.view.orbit_lock_x
+Alt+Shift+Y##hk.view.orbit_lock_y
+Alt+Shift+Z##hk.view.orbit_lock_z
+Alt+U##hk.ui.uv_editor
+Amber Gel##mat
+Anchor##alpha0
+Anvil##view.figure_anvil
+Apply Displacement Map...##displace_open
+Apply Selected##deformation.stack_apply_selected
+Apply##deformation.stack_apply
+Arc Waves##alpha0
+Armour Lames##alpha0
+Array##p27g.array
+Arrow Scales##alpha0
+Arrow##alpha0
+Arrow##viewport_cursor
+As new Part##part.panel_new_part
+Auto Landmarks##face.landmarks_auto
+Auto UV##texture.auto_uv
+Auto-masking##brush.auto_masking
+Automatic##ui_scale_auto
+Autosave##preferences.autosave
+Away##cut.away
+Axes gizmo##panels2027.axes
+Axes##view.corner_axes
+B 5##chip
+B##hk.ui.picker.brush
+Back faces##automask.backface
+Back to my layout##config.back_to_layout
+Back view##view.back
+Backface culling##display
+Backlit##mat
+Bake##bake.run
+Bake##tool.bake
+Bark##alpha0
+Basalt Columns##alpha0
+Base##row
+Basket Weave##alpha0
+Bead Chain##Brush packs98
+Bead Chain##brush59
+Bead Row##alpha0
+Bead and Reel##alpha0
+Beaded Flower##alpha0
+Bell##alpha0
+Below##view.split_below
+Bench tabs##hints.benches
+Bench tabs##ui.bench.tabs
+Bench: Paint##ui.bench.paint
+Bench: Pose##ui.bench.pose
+Bench: Render##ui.bench.render
+Bench: Sculpt##ui.bench.sculpt
+Bench: Topology##ui.bench.topology
+Benchmark (proof mode)##help.benchmark
+Beside##view.split_beside
+Bevel Scrape##Brush packs59
+Bevel Scrape##brush20
+Bevel##polygon.op.bevel
+Billow##alpha0
+Bite Marks##alpha0
+Black Chrome##mat
+Black Gloss##mat
+Blanket Stitch##alpha0
+Blemishes##alpha0
+Blend across Parts##draw.blend_parts
+Blend##boolean
+Blender##input.style_blender
+Block Former##Brush packs46
+Block Former##brush7
+Block Tread##alpha0
+Blue Clay##mat
+Blue Glaze##mat
+Blue Velvet##mat
+Blueprint##look.blueprint
+Blur##mask
+Board Gap##Brush packs117
+Board Gap##brush78
+Bolt Field##alpha0
+Bolt Head##Brush packs62
+Bolt Head##brush23
+Bolt##alpha0
+Boolean##p27g.boolean
+Border##part.extract_triangle_border
+Both Sides##part.extract_double
+Both sides (average)##geometry.mirror_weld_both
+Bottom shelf##ui.shelf.bottom
+Bottom view##view.bottom
+Bottom##view.timeline_bottom
+Braid##tube.profile_braid
+Bronze##mat
+Brown Skin##mat
+Brush##bar2027.brush
+Brushed Metal##alpha0
+Burlap##alpha0
+Burst##alpha0
+By Group##polygon.group
+By border##mask
+By cavity##mask
+By colour##mask
+By face group##mask
+By facing##mask
+By peaks##mask
+By role##look.popup_colors
+C 13##chip
+C##hk.color.pick
+Cable Knit##alpha0
+Calf Leather##alpha0
+Calm layout##experimental.preview2027_calm
+Candle##mat
+Canvas Weave##alpha0
+Capsule##Insert31
+Capture from phone##file.capture_phone
+Capture from view##brush.capture_view
+Cavity##automask.cavity
+Celadon##mat
+Cell Borders##alpha0
+Cell Bumps##alpha0
+Cell Points##alpha0
+Centre inside##hidefaces
+Centred##part.solidify_both
+Chain Links##alpha0
+Chain Mail##alpha0
+Charcoal##mat
+Check Split##Brush packs113
+Check Split##brush74
+Check for updates##help.check_updates
+Check##mesh_check
+Checker Plate##alpha0
+Chevron Tread##alpha0
+Chips##alpha0
+Choose Blender...##render.choose_blender
+Choose Editor...##render.choose_editor
+Choose Folder...##render.choose_folder
+Choose Helper...##render.choose_helper
+Choose OBJ...##view.figure_from_file
+Choose image...##generate
+Chrome##mat
+Circle Mask##mask.circle
+Circle##tube.profile_round
+Circuit Chips##alpha0
+Circuit Traces##alpha0
+Classic sculpting keys##input.style_classic
+Classic##layout.classic
+Classic##look.classic
+Classic##start.look.0
+Claw Marks##alpha0
+Clay Block##Built-in9
+Clay Drag##Brush packs54
+Clay Drag##brush15
+Clay Slab##Custom44
+Clay Slab##brush5
+Clay Strip##Brush packs48
+Clay Strip##brush9
+Clay##Built-in1
+Clay##mat
+Clean view##view.clean
+Clear all##view.stamp_clear
+Clear console##script.clear_console
+Clear##cloth.fold_guides_clear
+Clear##geometry.qremesh_guides_clear
+Clear##mask
+Clear##radial.clear
+Clip##cut.clip
+Cloth Drape##Brush packs85
+Cloth Drape##brush46
+Cloth settings...##brush
+Cloth settings...##drape
+Cloth##Built-in21
+Cloth##brush.cloth_options
+Cloth##tool.cloth
+Clouds##alpha0
+Coarse##voxpreset.coarse
+Cobbles##Brush packs95
+Cobbles##brush56
+Cobblestone##alpha0
+Collapse##polygon.op.collapse
+Collide with other Parts##drape
+Command palette##ui.command_palette
+Community brushes##ui.brush_gallery
+Compact timeline##view.timeline_compact
+Compact##menu_size.compact
+Compass Rose##alpha0
+Cone##Insert29
+Connect an AI tool...##help.connect_ai
+Connected only##draw.connected_only
+Connected surface##automask.topological
+Console##ui.console
+Contact facing##draw.contact_facing
+Continuous##stroke.continuous
+Controls##help.controls
+Cool Toon##mat
+Copper##mat
+Copy log to clipboard##help.log_copy
+Copy path##audit
+Copy session as script##script.copy_session
+Coral Polyps##alpha0
+Corduroy##alpha0
+Corners##part.extract_triangle_corners
+Crack##vdm8
+Cracks##alpha0
+Craters##alpha0
+Crazed Glaze##alpha0
+Crease Line##Brush packs71
+Crease Line##brush32
+Crease##Built-in5
+Crease##geometry.edges_crease
+Creased Leather##alpha0
+Create VDM##vdm.create
+Creature bones##Insert35
+Crescent##alpha0
+Crisp Flatten##Brush packs58
+Crisp Flatten##brush19
+Crocodile Scutes##alpha0
+Cross Screw##alpha0
+Cross Seam##alpha0
+Crosshair##viewport_cursor
+Crow's Feet##Brush packs69
+Crow's Feet##alpha0
+Crow's Feet##brush30
+Crown##alpha0
+Crystal Facets##alpha0
+Ctrl##navmod.orbit
+Ctrl##navmod.pan
+Ctrl##navmod.zoom
+Ctrl+,##hk.ui.palette.preferences
+Ctrl+1##hk.ui.bench.sculpt
+Ctrl+2##hk.ui.bench.paint
+Ctrl+3##hk.ui.bench.pose
+Ctrl+4##hk.ui.bench.topology
+Ctrl+5##hk.ui.bench.render
+Ctrl+A##hk.mask.all
+Ctrl+Alt+C##hk.brush.capture_view
+Ctrl+Alt+Numpad 0##hk.view.save_view
+Ctrl+Alt+Shift+E##hk.visibility.show_loop
+Ctrl+Alt+T##hk.view.turbo
+Ctrl+D##hk.geometry.divide
+Ctrl+E##hk.file.export_glb
+Ctrl+H##hk.view.mask
+Ctrl+I##hk.mask.invert
+Ctrl+L##hk.config.load
+Ctrl+N##hk.file.new_sphere
+Ctrl+Numpad 1##hk.view.back
+Ctrl+Numpad 2##hk.view.pan_down
+Ctrl+Numpad 3##hk.view.left
+Ctrl+Numpad 4##hk.view.pan_left
+Ctrl+Numpad 6##hk.view.pan_right
+Ctrl+Numpad 7##hk.view.bottom
+Ctrl+Numpad 8##hk.view.pan_up
+Ctrl+O##hk.file.open
+Ctrl+Q##hk.file.quit
+Ctrl+S##hk.file.save
+Ctrl+Shift+/##hk.help.search
+Ctrl+Shift+A##hk.mask.clear
+Ctrl+Shift+Alt+I##hk.config.save
+Ctrl+Shift+D##hk.part.duplicate
+Ctrl+Shift+E##hk.visibility.hide_loop
+Ctrl+Shift+F##hk.view.fly
+Ctrl+Shift+H##hk.visibility.delete_hidden
+Ctrl+Shift+S##hk.file.save_as
+Ctrl+Shift+Z / Ctrl+Y##hk.edit.redo
+Ctrl+U##hk.file.send_unreal
+Ctrl+V##hk.brush.paste
+Ctrl+W##hk.facegroup.group_masked
+Ctrl+Z##hk.edit.undo
+Ctrl+[##hk.visibility.shrink_ring
+Ctrl+] / Ctrl+Shift+X##hk.visibility.grow_ring
+Cube##Insert27
+Cursor follows surface##input.surface_cursor
+Cursor##preferences.cursor
+Curve from Edges##geometry.edges_curve
+Curve##tube.curve
+Curved Strapwork##alpha0
+Custom colours##look.custom
+Cut Circle##cut.circle
+Cut Lasso##cut.lasso
+Cut Line##cut.line
+Cut Polyline##cut.polyline
+Cut Rectangle##cut.rect
+Cut##tool.cut
+Cylinder##Insert28
+D 8##chip
+D##hk.geometry.higher_res
+Deep Fissure##Brush packs89
+Deep Fissure##brush50
+Deep Folds##alpha0
+Deep Pores##Brush packs68
+Deep Pores##brush29
+Deep Skin##mat
+Delete Last##cloth.fold_guides_delete_last
+Delete Last##geometry.qremesh_guides_delete_last
+Delete Morph Target##morph
+Delete Texture##texture.delete
+Delete##lpdelete
+Delete##paint
+Delete##polygon.op.delete
+Denim##alpha0
+Dense Greeble##alpha0
+Dents##Brush packs91
+Dents##brush52
+Depth of field##still
+Deselect All##geometry.edges_clear
+DetailClone##Built-in19
+Deutsch##language.de
+Diamond Knurl##alpha0
+Diamond Quilt##alpha0
+Diamond##alpha0
+Diamond##part.glass_diamond
+Digit 0##alpha0
+Digit 1##alpha0
+Digit 2##alpha0
+Digit 3##alpha0
+Digit 4##alpha0
+Digit 5##alpha0
+Digit 6##alpha0
+Digit 7##alpha0
+Digit 8##alpha0
+Digit 9##alpha0
+Dinosaur Hide##Brush packs120
+Dinosaur Hide##alpha0
+Dinosaur Hide##brush81
+Display##preferences.display
+Dissolve##polygon.op.dissolve
+Dominant axis##spacemouse.dominant
+Dot Grid##alpha0
+Dot Texture##Brush packs107
+Dot Texture##brush68
+Dots##stroke
+Double Ring##alpha0
+Drag Stamp##stroke
+Dragon Scales##Custom41
+Dragon Scales##alpha0
+Dragon Scales##brush2
+Dragon Shields##alpha0
+Drape##tool.drape
+Draw Tube##tube.draw
+Draw##tool.draw
+Dry Cracks##Brush packs88
+Dry Cracks##brush49
+Duplicate##paint
+Dynamic##draw.dynamic
+E 8##chip
+E##hk.tool.scale
+Ear Curl##vdm1
+Ears and fins##Insert37
+Edge Chips##Brush packs90
+Edge Chips##brush51
+Edge Definer##Brush packs55
+Edge Definer##brush16
+Edge Glow##mat
+Edge Wear##Custom45
+Edge Wear##brush6
+Edge loop##polygon.op.edge_loop
+Edges mode##geometry.edges_mode
+Edges##polygon.edges
+Elastic Tendril##Built-in18
+Elbow Skin##alpha0
+Elephant Hide##Brush packs118
+Elephant Hide##alpha0
+Elephant Hide##brush79
+Enable AI features##prefs.ai
+Enable Python scripts##prefs.python
+End Rings##Brush packs115
+End Rings##alpha0
+End Rings##brush76
+English##language.en
+Engrave##Brush packs101
+Engrave##brush62
+Eroded Stone##Brush packs93
+Eroded Stone##brush54
+Erosion Channels##alpha0
+Español##language.es
+Experimental##preferences.experimental
+Export EXR...##vdm.export
+Export FBX for Unreal...##file.export_fbx
+Export FBX...##file.export_fbx_plain
+Export Forge Notes...##file.export_forge_notes
+Export GLB...##file.export_glb
+Export LOD Chain...##file.export_lods
+Export OBJ...##file.export_obj
+Export STL...##file.export_stl
+Export Texture...##texture.export
+Export USD / USDZ...##file.export_usd
+Export layout file...##config.save
+Export##tool.export
+Export...##radial.export
+Extract##p27g.extract
+Extrude##polygon.op.extrude
+Eye Corner Fine##alpha0
+Eye##alpha0
+Eyedropper##color.eyedropper
+Eyes##Insert36
+F 9##chip
+F##hk.view.frame
+F1##hk.help.controls
+F11##hk.view.fullscreen
+F3 / Ctrl+Shift+P##hk.ui.command_palette
+F4##hk.ui.my_panel
+Fabric Weave##alpha0
+Face Group borders##maskborder
+Face Group##Built-in24
+Face Group##brush.facegroup
+Face Groups##tool.facegroups
+Face group##automask.face_group
+Face group##part.panel_src_group
+Face landmark steps##hints.face_landmarks
+Faces##polygon.faces
+Facial Shapes##tool.face
+Fade while dragging##gizmo_fade_cam
+Fair Skin##mat
+Felt##alpha0
+Filigree Border##alpha0
+Filigree Line##Brush packs100
+Filigree Line##brush61
+Filigree Medallion##alpha0
+Fill Holes##geometry.close_holes
+Fill light##lights.add_fill
+Fine Cord##alpha0
+Fine Noise##alpha0
+Fine Pores##Brush packs67
+Fine Pores##brush28
+Fine Skin Web##alpha0
+Fine Speckle##alpha0
+Fine detail##brushcurve
+Fine##voxpreset.fine
+Fingers navigate, pen sculpts##input.touch_finger_nav
+Firm Round##alpha0
+Firm##brushcurve
+Firm##tablet_curve
+Fish Scales##alpha0
+Five Point Star##alpha0
+Fix all##mesh_fix
+Fixed##tube.depth_fixed
+Fixes & suggestions##help.feedback
+Flame##alpha0
+Flat Braid##alpha0
+Flat Colour##view.background_flat
+Flat Plane##Brush packs57
+Flat Plane##brush18
+Flat Rivet##alpha0
+Flat Shards##alpha0
+Flat##material.flat
+Flat##part.shading_flat
+Flat##tube.caps_flat
+Flatten##Built-in6
+Flatten##paint
+Flesh Pinch##Brush packs76
+Flesh Pinch##brush37
+Flip X##vdm
+Flip Y##vdm
+Flip Z##vdm
+Flip##polygon.op.flip
+Floor grid at Y=0##display
+Floor grid at Y=0##render
+Floor grid##display
+Floor grid##render
+Flowing Hair##alpha0
+Fold Guides##brush.fold_guides
+Fold Ridge##Brush packs77
+Fold Ridge##brush38
+Fold Valley##Brush packs78
+Fold Valley##brush39
+Follow stroke direction##alpha.follow_stroke
+Follow the surface##scatter_align
+Forehead Lines##alpha0
+Forge Deck (prototype)##experimental.forge_deck
+Forge Spheres##tool.forgespheres
+Forge Terminal##look.forge
+Form Reader##mat
+Form Smoother##Brush packs53
+Form Smoother##brush14
+Four-finger tap toggles fullscreen##input.touch_tap_fullscreen
+Fractured Rock##alpha0
+Frame##view.frame
+Français##language.fr
+Freckle Bumps##alpha0
+Free##view.orbit_lock_free
+Freehand##tube.style_freehand
+Freeze Levels##geometry.freeze
+From Visible##selsets
+Front + side...##reference.pair
+Front faces only##maskpen
+Front view##view.front
+Front##draw.front_faces
+Fullscreen##view.fullscreen
+Fur Clumps##alpha0
+Furrowed Bark##alpha0
+G 3##chip
+G##hk.stroke.popup
+Garments##tool.garments
+Garter Knit##alpha0
+Gear Wheel##alpha0
+Gecko Granules##alpha0
+Gem Setting##Brush packs106
+Gem Setting##brush67
+Generate 3D##ui.generate3d
+Generate Facial Shapes##face.generate
+Geometry##tool.geometry
+Get a free token##ai/huggingface
+Giant Hide Plates##alpha0
+Glass##part.glass_glass
+Gold##mat
+Goosebumps##alpha0
+Gradient##view.background_gradient
+Grain Cracks##Brush packs112
+Grain Cracks##alpha0
+Grain Cracks##brush73
+Granite Grain##alpha0
+Grass Blades##alpha0
+Gravel##alpha0
+Green Gel##mat
+Grey##mat
+Grid Studs##Brush packs65
+Grid Studs##brush26
+Group by UVs##facegroup.uv_groups
+Groups##display
+Groups##setch
+Grow by groups##visibility.grow_groups
+Grow visible##visibility.grow_ring
+Grow##geometry.edges_grow
+Grow##mask
+Grow##polygon.grow
+Grub Segments##alpha0
+Guilloche Band##alpha0
+Gunmetal##mat
+H 4##chip
+Hair Strands##alpha0
+Half Sphere##alpha0
+Hammered Metal##alpha0
+Hand Skin##alpha0
+Hard Cut##Brush packs66
+Hard Cut##brush27
+Hard Round##alpha0
+Hard Square##alpha0
+Hard-surface bits##Insert38
+Head##view.figure_head
+Healed Scar##alpha0
+Heart##alpha0
+Heavy Chain##alpha0
+Heavy Mail##alpha0
+Hem Edge##Brush packs84
+Hem Edge##brush45
+Hex Armour##Brush packs63
+Hex Armour##brush24
+Hex Bolt Head##alpha0
+Hex Plates##alpha0
+Hex Studs##alpha0
+Hex Tiles##alpha0
+Hexagon##alpha0
+Hidden##part_split
+Hidden##view.corner_off
+Hide Folds##Brush packs119
+Hide Folds##alpha0
+Hide Folds##brush80
+Hide edge loop##visibility.hide_loop
+Hide ring while stroking##cursor.hide_ring_stroking
+Higher Level##geometry.higher_res
+Hints##preferences.hints
+History##panels2027.history
+Hold Space and drag to move the camera##input.space_camera
+Hold during strokes##spacemouse.hold
+Honey##mat
+Honeycomb##alpha0
+Horn Knobs##alpha0
+Horn##vdm0
+Hotkeys##preferences.hotkeys
+How to turn, zoom and undo##hints.first_moves
+Hull Plating##alpha0
+I 1##chip
+I'm already a member##prefs.member_verify
+I've sculpted before##start.experience.1
+Ice##mat
+Ignore fingers while the pen is near##tablet_palm
+Impact Hole##alpha0
+Import Blender keymap...##input.import_blender
+Import Forge Notes...##file.import_forge_notes
+Import SVG##garment.import_svg
+Import Texture...##texture.import
+Import layout file...##config.load
+Import...##radial.import
+In##cut.in
+Inflate##Built-in4
+Ink Sketch##mat
+Ink Toon##mat
+Input##preferences.input
+Insert set...##Insert34
+Inset##polygon.op.inset
+Install Pack...##pack.install
+Interface size...##edit.ui_size
+Interface##preferences.interface
+Invert (Alt)##draw.invert
+Invert twist##input.invert_twist
+Invert zoom##input.invert_zoom
+Invert##geometry.edges_invert
+Invert##mask
+Invert##polygon.invert
+Iridescent##mat
+Italiano##language.it
+Ivy Cover##alpha0
+J##hk.radial.menu3
+JPG##render.format_jpg
+Jade##mat
+Join the Discord...##help.discord
+K 5##chip
+Keep Face Groups##remesh
+Keep Masked##decimate
+Keep Masked##qremesh
+Keep Masked##remesh
+Keep apart##scatter_keep
+Keep original##part_split
+KelvinGrab##Built-in15
+KelvinScale##Built-in17
+KelvinTwist##Built-in16
+Kelvinlet & Capture##brush.kelvinlet
+Key Border##alpha0
+Key light##lights.add_key
+Knit##alpha0
+Knitted Wool##Brush packs83
+Knitted Wool##brush44
+Knot Lattice##alpha0
+Knot##Brush packs114
+Knot##alpha0
+Knot##brush75
+Knotted Net##alpha0
+Knotty Pine##alpha0
+L 3##chip
+L##hk.stroke.lazy
+Large##menu_size.large
+Large##view.gizmo_large
+Lasso Mask##mask.lasso
+Last stroke##geometry.mirror_weld_last
+Lava##mat
+Layer##Built-in12
+Layered Feathers##alpha0
+Layered Rosette##alpha0
+Layers##color.layers
+Layers##tool.layers
+Lazy Stroke##stroke
+Leaf Litter##alpha0
+Leaf Vine##alpha0
+Leather Grain##alpha0
+Leather Hide##Brush packs74
+Leather Hide##brush35
+Left shelf##ui.shelf.left
+Left view##view.left
+Let AI tools control this window##prefs.ai_live
+Level Out##Brush packs51
+Level Out##brush12
+Library##preferences.library
+Library##ui.library
+Lichen##alpha0
+Lie flat##scatter_flat
+Light (Daylight Atelier)##experimental.preview2027_light
+Light##sr50
+Lightning##alpha0
+Line Gradient##paint.line_gradient
+Linear Cone##alpha0
+Linear##brushcurve
+Linear##tablet_curve
+Linked Duplicate##part.duplicate_linked
+Lit Sphere##view.shading_lit_sphere
+Lizard Keeled##alpha0
+Lizard Pebbles##alpha0
+Lizard##mat
+Load Take...##face.take_load
+Load VDM...##vdm.load
+Local##transform.symmetry_local
+Lock camera##view.lock_camera
+Lock rotation to turntable##spacemouse.turntable
+Loop##polygon.loop
+Loose Skin##alpha0
+Louvres##alpha0
+Lower Level##geometry.lower_res
+M 3##chip
+M##hk.ui.picker.material
+Make Noise...##noise_open
+Make Shell##part.extract
+Make Symmetric##geometry.mirror_weld
+Make Unique##part.make_unique
+Make panel##part.panel_make
+Marble Warp##alpha0
+Mask Pen##mask.pen
+Mask border##part.panel_src_border
+Mask by options##mask
+Mask##display
+Mask##part.panel_src_mask
+Mask##setch
+Masked only##weld_masked_only
+Masked##part_split
+Masking##tool.masking
+Match view brightness##still
+Maya##input.style_maya
+Medium##view.gizmo_medium
+Medium##voxpreset.medium
+Merge down##paint
+Merge##polygon.op.merge
+Merge##tube.merge
+Merge##weld_points
+Mirror##deformation.mirror
+Model##view.figure_model
+Morph##Built-in20
+Morph##tool.morph
+Moss Clumps##alpha0
+Mouse mode (relative)##tablet_mouse_mode
+Move##Built-in3
+Move##phone.move
+Move##tool.move
+Mud Cracks##alpha0
+Multithreading##perf.mt
+Muscle Fibre##Brush packs75
+Muscle Fibre##brush36
+N 4##chip
+N##hk.geometry.quick_remesh_drag
+Navigation defaults##nav.defaults
+Navigation##preferences.navigation
+Neck Rings##alpha0
+Needle Point##alpha0
+Neon Glow##mat
+New Bench##ui.bench.new
+New Forge Sphere##forgesphere.new
+New Parametric Head##head.new
+New Part##tube.new_part
+New Plane##file.new_plane
+New Sphere##file.new_sphere
+New Texture##draw.new_texture
+New Texture##texture.new
+New VDM Plane##vdm.new_plane
+New to sculpting##start.experience.0
+Night##mat
+Noise##alpha0
+None##polygon.select_none
+Normal##menu_size.normal
+Normals##mat
+Nose Pores Dense##Brush packs129
+Nose Pores Dense##alpha0
+Nose Pores Dense##brush90
+Nose Pores Furrowed##Brush packs130
+Nose Pores Furrowed##alpha0
+Nose Pores Furrowed##brush91
+Nose Pores Open##Brush packs128
+Nose Pores Open##alpha0
+Nose Pores Open##brush89
+Nostril##vdm3
+Nudge##Built-in13
+Numpad .##hk.view.frame_selected
+Numpad 0##hk.view.restore_view
+Numpad 1##hk.view.front
+Numpad 2##hk.view.orbit_down
+Numpad 3##hk.view.right
+Numpad 4##hk.view.orbit_left
+Numpad 5##hk.view.ortho
+Numpad 6##hk.view.orbit_right
+Numpad 7##hk.view.top
+Numpad 8##hk.view.orbit_up
+Numpad 9##hk.view.opposite
+Numpad Minus##hk.view.zoom_out
+Numpad Plus##hk.view.zoom_in
+O / I##hk.ui.focal_popup
+O 1##chip
+Off##brush.pen_size_off
+Off##brush.pen_strength_off
+Off##look.outlines
+Off##part.glass_off
+Off##view.split_off
+Oily Metal##mat
+Old Bronze##mat
+Olive Skin##mat
+Olive##mat
+On##brush.pen_size_on
+On##brush.pen_strength_on
+On##look.outlines
+Only the masked area##scatter_masked
+Opal##mat
+Open Edges##geometry.edges_open
+Open Remesh##qremesh_link
+Open Scripts folder##prefs.python
+Open log folder##help.log
+Orange Peel##alpha0
+Orbit around the pointer##input.orbit_at_pointer
+Orientation##view.corner_widget
+Output Folder...##bake.choose_folder
+Overlap Scales##Brush packs122
+Overlap Scales##alpha0
+Overlap Scales##brush83
+Overlock Stitch##alpha0
+P 11##chip
+P##hk.draw.paint
+PBR##view.shading_pbr
+PNG##render.format_png
+Padded Diamonds##alpha0
+Padded Quilt##Brush packs87
+Padded Quilt##brush48
+Paint Layers##tool.paint_layers
+Paint##Built-in23
+Paint##draw.paint
+Pale Skin##mat
+Palette Knife##Custom40
+Palette Knife##brush1
+Pallid##mat
+Pan X##spacemouse.invert0
+Pan Y##spacemouse.invert2
+Panel Bricks##alpha0
+Panel Grid##alpha0
+Panel Groove##Brush packs56
+Panel Groove##brush17
+Panel strips##p27g.strips
+Parametric Head##tool.param_head
+Parts too##face
+Parts##tool.part
+Paste brush##brush.paste
+Pattern##ui.garments
+Paw Print##alpha0
+Pearl##mat
+Pebble Leather##alpha0
+Pebble Scales##Brush packs123
+Pebble Scales##alpha0
+Pebble Scales##brush84
+Perforated Sheet##alpha0
+Performance##preferences.performance
+Phosphor##look.phosphor
+Photos Folder...##splats.train_folder
+Pinch##Built-in7
+Pipe##Insert32
+Pivot##tube.depth_pivot
+Place Landmarks##face.landmarks
+Plain Weave##alpha0
+Plain##look.popup_colors
+Planar head##view.figure_planar
+Plane Cutter##Brush packs49
+Plane Cutter##brush10
+Plank Seams##Brush packs116
+Plank Seams##alpha0
+Plank Seams##brush77
+Plated Bark##alpha0
+Plus##alpha0
+Pockmarks##alpha0
+Points##polygon.points
+Points##tube.style_points
+Polygon mode##polygon.mode
+Polygon##tool.polygon
+Polyline Mask##mask.polyline
+Porcelain##mat
+Pores Clustered##Brush packs126
+Pores Clustered##alpha0
+Pores Clustered##brush87
+Pores Deep##alpha0
+Pores Fine##Brush packs125
+Pores Fine##alpha0
+Pores Fine##brush86
+Pores Medium##alpha0
+Pores Open##alpha0
+Pores Patchy##alpha0
+Pores Stretched##Brush packs127
+Pores Stretched##alpha0
+Pores Stretched##brush88
+Pores Tiny##alpha0
+Pores##alpha0
+Português (Brasil)##language.pt-BR
+Pressure > Size##draw.pressure_size
+Pressure > Strength##draw.pressure_strength
+Preview (early builds)##prefs.update_preview
+Preview##boolean
+Preview##deform_stack_preview
+Previewing an LOD##hints.lod_preview
+Print##garment.print
+Procedural Wood Cathedral##alpha0
+Procedural Wood Straight##alpha0
+Procedural Wood Weathered##alpha0
+Project Detail##part.project_all
+Project##p27g.project
+Puckered Scar##alpha0
+Pyramid##alpha0
+Python Smooth##alpha0
+Q 1##chip
+Q##hk.tool.draw
+Quad Remesh Guides##Built-in25
+Quad Remesh Guides##brush.qremesh_guides
+Quad Remesh##geometry.qremesh
+Quad Sphere##Insert33
+Quick Remesh##remesh.quick
+Quick tour##help.quick_tour
+Quit##file.quit
+R 8##chip
+R##hk.tool.rotate
+R##transform.symmetry_radial
+Raised Band##Brush packs103
+Raised Band##brush64
+Raised Grain##Brush packs109
+Raised Grain##brush70
+Raised Plate##Brush packs60
+Raised Plate##brush21
+Raised Rim##alpha0
+Rebuild Lower Levels##geometry.reconstruct
+Record a performance trace##help.perf_trace
+Rectangle Mask##mask.rect
+Red Earth##mat
+Red Gloss##mat
+Red Velvet##mat
+Red Wax##mat
+Redo##edit.redo
+Remesh after each stroke##remesh.after_stroke
+Remesh##tool.remesh
+Remove Above##geometry.del_higher
+Remove Below##geometry.del_lower
+Remove Hidden##visibility.delete_hidden
+Remove##deformation.stack_remove
+Rename##lprename
+Render Still##render.still
+Render bridge##preferences.render_bridge
+Render with... (preview)##file.render_with
+Repeat##deformation.stack_repeat
+Report a problem##help.report
+Reptile Scales##Brush packs73
+Reptile Scales##brush34
+Reset Brush to Default##brush.reset_settings
+Reset gizmo look##gizmo_look_reset_cam
+Reset layout and shortcuts##config.restore_standard
+Reset panel windows##panel.reset
+Reset panels and shelves##config.reset_layout
+Reset this Bench##ui.bench.reset
+Reset to the look before##lpreset
+Reset##deformation.stack_reset
+Reset##light
+Reset##mask_colour
+Reset##menu_size.reset
+Reshape##tool.deformation
+Restore default menus##radial.defaults
+Restore my saved layout##config.restore_custom
+Rgb##draw.rgb
+Rib Knit##alpha0
+Ribbed Cloth##alpha0
+Ribbed Scales##alpha0
+Ribbon##tube.profile_ribbon
+Ridged Noise##alpha0
+Ridged Oak Bark##alpha0
+Right click opens the Quick Menu##input.right_click_menu
+Right shelf##ui.shelf.right
+Right view##view.right
+Rim light##lights.add_rim
+Ring round model##tube.ring
+Ring##polygon.ring
+Ripple Rings##alpha0
+River Pebbles##alpha0
+Rivet Field##alpha0
+Rivet Head##alpha0
+Rivet Ring##alpha0
+Rivet Row##Brush packs61
+Rivet Row##brush22
+Rivet Strip##alpha0
+Rivet##vdm4
+Rivets##alpha0
+Rock Layers##Brush packs94
+Rock Layers##brush55
+Rock Ledge##vdm9
+Rock Strata##alpha0
+Roll Stitch##Brush packs81
+Roll Stitch##brush42
+Roll stroke##stroke.roll
+Roll##spacemouse.invert4
+Rope Twist##Brush packs99
+Rope Twist##alpha0
+Rope Twist##brush60
+Rope##tube.profile_rope
+Rosette Eight##alpha0
+Rotate##phone.rotate
+Rotate##tool.rotate
+Rough Rock##alpha0
+Round Grille##alpha0
+Round##alpha0
+Rounded Square##alpha0
+Rounded##tube.caps_round
+Run script file...##script.run_file
+Running Stitch##alpha0
+S 20##chip
+S##hk.ui.size_popup
+Sand Ripples##alpha0
+Sandstone##mat
+Satin Steel##mat
+Save Bench as file...##ui.bench.export
+Save Brush Settings##brush.save_settings
+Save Render##render.save_image
+Save Splats...##file.save_splats
+Save View##view.save_view
+Save as...##lpsave
+Save my layout##config.save_layout
+Save##brushsetsave
+Saving & Layouts##preferences.config
+Scale Mail##Brush packs105
+Scale Mail##brush66
+Scale##tool.scale
+Scales##alpha0
+Scales##vdm2
+Scallop Shell##alpha0
+Scatter##scatter_run
+Scatter##tool.scatter
+Scene material##part.material_scene
+Scene##material.target_scene
+Scene##part.shading_default
+Scratches##Brush packs92
+Scratches##alpha0
+Scratches##brush53
+Screencast keys##draw.screencast_keys
+Screwed Panels##alpha0
+Scripts##preferences.scripts
+Scroll Border##alpha0
+Scroll Curls##alpha0
+Scroll Relief##Brush packs104
+Scroll Relief##brush65
+Sculpt##bench.chip
+Sculpt##draw.sculpt
+Sculpt##mat
+SculptForge##input.style_sculptforge
+SculptForge##layout.sculptforge
+Scute Plates##Brush packs124
+Scute Plates##alpha0
+Scute Plates##brush85
+Seam Stitch##Brush packs80
+Seam Stitch##brush41
+Search help##help.search
+Seed Stitch##alpha0
+Select Circle##select.circle
+Select Lasso##select.lasso
+Select Rectangle##select.rect
+Select by Angle##geometry.edges_angle
+Selection Sets##tool.selection_sets
+Send to Unreal##file.send_unreal
+Separate Parts##scatter_separate
+Set Stones##alpha0
+Shape##setch
+Share size and intensity across brushes##brush.share_size
+Sharp Crease##Built-in8
+Sharp Rock##alpha0
+Sharpen##mask
+Shield##alpha0
+Shift##navmod.orbit
+Shift##navmod.pan
+Shift##navmod.zoom
+Shift+D##hk.geometry.lower_res
+Shift+F##hk.view.wireframe
+Shift+F1##hk.help.guide
+Shift+F11##hk.view.clean
+Shift+K##hk.tube.sharp
+Shift+L##hk.input.toggle_air_strokes
+Shift+R##hk.geometry.quick_remesh
+Shift+Tab##hk.ui.focus_mode
+Shift+V##hk.view.split
+Shift+W##hk.tool.gizmo_all
+Shift+[##hk.brush.size_down_fine
+Shift+]##hk.brush.size_up_fine
+Shingles##alpha0
+Short Fur##alpha0
+Show Face Groups##render
+Show SculptForge on Discord##prefs.discord
+Show UVs##texture.show_uvs
+Show all hints again##hints.reset
+Show all##visibility.show_all
+Show brush normal line##cursor.normal_line
+Show edge loop##visibility.show_loop
+Show hints in the viewport##hints.show
+Show symmetry line##render
+Show symmetry line##view.symmetry_line
+Shrink by groups##visibility.shrink_groups
+Shrink visible##visibility.shrink_ring
+Shrink##geometry.edges_shrink
+Shrink##mask
+Shrink##polygon.shrink
+Sign in with GitHub##member.sign_in
+Silhouette view##view.silhouette
+Simplify##sr100
+Simulate##drape
+Single Feather##alpha0
+Single Leaf##alpha0
+Skin Crosshatch##Brush packs131
+Skin Crosshatch##alpha0
+Skin Crosshatch##brush92
+Skin Fine Lines##Brush packs132
+Skin Fine Lines##alpha0
+Skin Fine Lines##brush93
+Skin Fold##Brush packs70
+Skin Fold##brush31
+Skin Fold##vdm6
+Skin Folds##alpha0
+Skin Micro Grain##Brush packs133
+Skin Micro Grain##alpha0
+Skin Micro Grain##brush94
+Skin Pores##Custom43
+Skin Pores##brush4
+Skin Toon##mat
+Skin##mat
+Skull Icon##alpha0
+Skull##view.figure_skull
+Slate Layers##alpha0
+Sleeve##tube.profile_sleeve
+Slender Keels##alpha0
+Slide Stamp##stroke
+Small##view.gizmo_small
+Smooth Peaks##Built-in22
+Smooth face group borders only##smooth_group_borders
+Smooth group borders##facegroup.smooth_borders
+Smooth keeps volume##smooth_keep_volume
+Smooth only##sr0
+Smooth##Built-in2
+Smooth##geometry.smt
+Smooth##material.smooth
+Smooth##part.shading_smooth
+Smooth##tube.line_smooth
+Snake Belly##alpha0
+Snake Diamonds##alpha0
+Snake Scales##alpha0
+Snake Skin##Brush packs121
+Snake Skin##brush82
+Snap to surfaces##tube.snap
+Snowflake##alpha0
+Socket Screw##alpha0
+Soft Bar##alpha0
+Soft Clay##Brush packs47
+Soft Clay##brush8
+Soft Clay##mat
+Soft Rolls##alpha0
+Soft##brushcurve
+Soft##maskborder
+Soft##tablet_curve
+Solid panels##experimental.preview2027_solid
+Solidify##p27g.solidify
+Solidify##part.solidify
+Solo##part.solo
+Sort: A-Z##alphasort
+Sort: A-Z##brushsort
+Sort: A-Z##materialsort
+Space##hk.ui.quickmenu
+Span##polygon.op.span
+Sphere##Insert26
+Spiked Hide##alpha0
+Spin##spacemouse.invert5
+Spiral##alpha0
+Splinters##Brush packs110
+Splinters##alpha0
+Splinters##brush71
+Split##cut.split
+Sponge##alpha0
+Spray##stroke
+Square Grille##alpha0
+Square Mesh##alpha0
+Square Quilt##alpha0
+Square##alpha0
+Square##tube.profile_square
+Stable##prefs.update_stable
+Stamp view##view.stamp
+Standard##Built-in0
+Star Screw##alpha0
+Star and Cross Tile##alpha0
+Star##tube.profile_star
+Start strokes off the model##input.air_strokes
+Steady Stroke##steady
+Stitch Strip##alpha0
+Stitched Scar##alpha0
+Stitches##alpha0
+Stitches##vdm5
+Stockinette Knit##alpha0
+Stone Carve##Custom42
+Stone Carve##brush3
+Stone Fissures##alpha0
+Stop when the cap stops reporting##spacemouse.release_timeout
+Store Morph Target##morph
+Store##selsets
+Store##stm
+Stored Masks##tool.stored_masks
+Straight Grain##alpha0
+Straight Knurl##alpha0
+Straight##tube.line_straight
+Streaks##alpha0
+Strokes start off the model##hints.air_strokes
+Stubble Follicles##alpha0
+Stud Row##Brush packs102
+Stud Row##brush63
+Studio##mat
+Sub##draw.lower
+Subdivide (removes levels)##geometry.subdivide
+Subtle##look.outlines
+Subtract##tube.subtract
+Suede##alpha0
+Sun##alpha0
+Sunburst##alpha0
+Support SculptForge...##help.support
+Support##preferences.support
+Surface distance##draw.surface_distance
+Surface##tube.depth_surface
+Swap Y/Z##vdm
+Swell##Brush packs52
+Swell##brush13
+Swirls##alpha0
+Switch##morph
+System Default##render.clear_editor
+T 3##chip
+T###radial.key
+T##hk.radial.menu1
+T-Shirt##garment.new_tshirt
+Tab##hk.ui.toggle_shelves
+Tablet##preferences.tablet
+Tan Skin##mat
+Tapered Slash##alpha0
+Tech Plates##alpha0
+Templates##garment.templates
+Tendril##Built-in10
+Tension Crease##Brush packs79
+Tension Crease##brush40
+Terraces##alpha0
+Texture > Vertex Paint##texture.to_vertexpaint
+Texture Image##tool.texture
+Thin Cut##alpha0
+Thin Ring##alpha0
+This Part##deformation.mirror_this
+This Part##material.target_part
+Thorn Field##alpha0
+Three Strand Braid##alpha0
+Three fingers left/right: Intensity##input.touch_drag_intensity
+Three fingers up/down: Size##input.touch_drag_size
+Three-finger tap redoes##input.touch_tap_redo
+Tight fit##scatter_tight
+Tilt##spacemouse.invert3
+Titanium##mat
+Toad Knobs##alpha0
+Tools##experimental.preview2027_shelf
+Tools##splattrain
+Top Light##mat
+Top left##view.corner_top_left
+Top of viewport##view.timeline_top
+Top right##view.corner_top_right
+Top shelf##ui.shelf.top
+Top view##view.top
+Tortoise Domes##alpha0
+Torus##Insert30
+Touching##hidefaces
+Triangle##alpha0
+Triangle##tube.profile_triangle
+Trim##Built-in11
+Troubleshooting details##tablet_diag
+Try a test head##splats
+Tube##tool.tube
+Tulle##alpha0
+Turbulence##alpha0
+Turned Metal##alpha0
+Turntable video...##file.export_turntable
+Turntable...##render.still_turntable
+Turtle Shell##alpha0
+Twill##alpha0
+Twin Needle Stitch##alpha0
+Two-finger tap undoes##input.touch_tap_undo
+Two-key shortcuts##input.two_key_shortcuts
+U##hk.ui.strength_popup
+UV Editor##ui.uv_editor
+UVs##setch
+Uncrease##geometry.edges_uncrease
+Undo last reset##config.undo_reset
+Undo##edit.undo
+Unfreeze Levels##geometry.unfreeze
+Uniform##deform_size_uniform
+Unlit##unlit
+Unmasked##part_split
+Updates##preferences.updates
+Use Found##render.use_found
+Use Found##render.use_found_blender
+Use SpaceMouse##spacemouse.enabled
+Use active Part##view.figure_from_part
+Use controller buttons##controller.enabled
+Use global##brush.pen_size_global
+Use global##brush.pen_strength_global
+Use key##member_key.use.prefs
+User Guide##help.guide
+V 4##chip
+V##hk.color.switch
+VDM##Built-in14
+VDM##brush.vdm
+Vector Displacement##brush.vdm
+Vein##Brush packs72
+Vein##brush33
+Velvet Nap##alpha0
+Vent Slots##Brush packs64
+Vent Slots##alpha0
+Vent Slots##brush25
+Vertex Paint > Texture##texture.from_vertexpaint
+Vertex Paint##setch
+Very fine##voxpreset.veryfine
+Video...##splats.train_video
+View Figure##draw.view_figure
+View Figure##panels2027.figure
+View angle##automask.view_angle
+View falloff##draw.view_falloff
+View##render.aspect_view
+Viewport Look##tool.display
+Viper Keels##alpha0
+Visibility##setch
+Visibility##tool.visibility
+Visible Parts##deformation.mirror_visible
+Visible surface only##draw.visible_surface
+Volume Fill##Brush packs50
+Volume Fill##brush11
+Voxel Remesh##geometry.remesh
+W 7##chip
+W##hk.tool.move
+Warts##alpha0
+Watch USD file...##file.watch_usd
+Water Ripples##alpha0
+Water##part.glass_water
+Wavy Grain##alpha0
+Weathered Grain##alpha0
+Weathered Lines##alpha0
+Weathered Planks##Brush packs108
+Weathered Planks##brush69
+Website & documentation##help.website
+Weld Bead##alpha0
+Wet Skin##mat
+What's New##help.whats_new
+Wheel zooms toward the pointer##input.wheel_to_pointer
+White##mat
+Wide Ring##alpha0
+Wind Dunes##alpha0
+Wire##view.wire
+Wireframe##display
+With Lit Sphere shading##occlitprefs
+Wood Chaff##Brush packs111
+Wood Chaff##brush72
+Wood Grain##Brush packs96
+Wood Grain##brush57
+World Size##brush.world_size
+Worn Edges##Brush packs97
+Worn Edges##brush58
+Woven Cloth##Brush packs82
+Woven Cloth##brush43
+Wrinkle Bunch##Brush packs86
+Wrinkle Bunch##brush47
+Wrinkle Line##vdm7
+Wrinkle##Custom39
+Wrinkle##brush0
+Wrinkles Fine##alpha0
+Wrinkles##alpha0
+X axis##transform.radial_axis_x
+X##deformation.mirror_x
+X##geometry.mirror_weld_x
+X##hk.transform.symmetry_x
+X##mirror_copy_X
+X##transform.symmetry_x
+X##view.orbit_lock_x
+X-Ray##render
+Y (turntable)##view.orbit_lock_y
+Y axis##transform.radial_axis_y
+Y##deformation.mirror_y
+Y##geometry.mirror_weld_y
+Y##hk.radial.menu2
+Y##mirror_copy_Y
+Y##transform.symmetry_y
+Your first sculpt (10 min)##help.first_sculpt
+Z axis##transform.radial_axis_z
+Z##deformation.mirror_z
+Z##geometry.mirror_weld_z
+Z##mirror_copy_Z
+Z##transform.symmetry_z
+Z##view.orbit_lock_z
+Zigzag Stitch##alpha0
+Zip Teeth##alpha0
+Zoom##phone.zoom
+Zoom##spacemouse.invert1
+[##hk.brush.size_down
+]##hk.brush.size_up
+`##hk.ui.console
+cm##file_units.cm
+cm##units.cm
+in##file_units.in
+in##units.in
+m##file_units.m
+m##units.m
+mm##file_units.mm
+mm##units.mm
+Русский##language.ru
+日本語##language.ja
+简体中文##language.zh-CN
+繁體中文##language.zh-TW
+한국어##language.ko
+##radial.down
+##radial.up
+  Troubleshooting##pressure_help
+  Copy device report##spacemouse.report
+###part_folder_new
+  Load image...##stencil.load
+ New layer##color
+###radial.add_menu
+  SpaceMouse defaults##spacemouse.defaults
+  Documents/SculptForge (default)##libfolder
+  Use alpha##stencil.use_alpha
+# --- gone under that label ---
+##bar2027.keep  # Keep the brush tray open: the sheet closes on a pick
+##close  # the old drop-down's close: every page has Back and Back to sculpting
+##dock2027.brush0  # the brush tray's tiles: the same brushes and the Library are in the Tools sheet
+##dock2027.brush1  # the brush tray's tiles: the same brushes and the Library are in the Tools sheet
+##dock2027.brush2  # the brush tray's tiles: the same brushes and the Library are in the Tools sheet
+##dock2027.brush3  # the brush tray's tiles: the same brushes and the Library are in the Tools sheet
+##dock2027.library  # the brush tray's tiles: the same brushes and the Library are in the Tools sheet
+##menu.more  # the old menus and their section tabs: each is a page of the Menu or of File now
+##phone2027.more_close  # Back to sculpting closes every sheet
+##phone2027.tools_btn  # the bar's brush button opens Tools
+##search  # the old strip's search icon: Search is at the top of every page
+##title  # the old top strip's logo and drag handle
+##totray  # moves a panel into a side tray: a phone-size window has no room for trays
+Alpha##section.alpha  # the old menus and their section tabs: each is a page of the Menu or of File now
+Brush##section.brush  # the old menus and their section tabs: each is a page of the Menu or of File now
+Draw & Tablet##section.draw  # the old menus and their section tabs: each is a page of the Menu or of File now
+Edit##menu.edit  # the old menus and their section tabs: each is a page of the Menu or of File now
+Edit##section.edit  # the old menus and their section tabs: each is a page of the Menu or of File now
+Enable Asserts  # not a control: ImGui's own ID warning, seen only in the collecting run
+Export##file.export  # Export is a row of the File sheet
+File##menu.file  # the old menus and their section tabs: each is a page of the Menu or of File now
+File##section.file  # the old menus and their section tabs: each is a page of the Menu or of File now
+Gaussian Splats##section.splats  # the old menus and their section tabs: each is a page of the Menu or of File now
+Generate 3D##section.generate  # the old menus and their section tabs: each is a page of the Menu or of File now
+Help##menu.help  # the old menus and their section tabs: each is a page of the Menu or of File now
+Import##file.import  # Import is a row of the File sheet
+Materials##section.material  # the old menus and their section tabs: each is a page of the Menu or of File now
+Mesh##menu.mesh  # the old menus and their section tabs: each is a page of the Menu or of File now
+My Panel##section.mypanel  # the old menus and their section tabs: each is a page of the Menu or of File now
+New from Starter Mesh  # New is a row of the File sheet, the starter meshes on its page
+Open Recent  # Recent is a row of the File sheet
+Open...##file.open  # Open is a row of the File sheet
+Paint##menu.paint  # the old menus and their section tabs: each is a page of the Menu or of File now
+Parts & Geometry##section.tool  # the old menus and their section tabs: each is a page of the Menu or of File now
+Preferences##section.preferences  # the old menus and their section tabs: each is a page of the Menu or of File now
+Render##menu.render  # the old menus and their section tabs: each is a page of the Menu or of File now
+Save  # Save is in the top strip
+Save As...  # Save As is a row of the File sheet
+Save##file.save  # Save is in the top strip
+Script##section.script  # the old menus and their section tabs: each is a page of the Menu or of File now
+Sculpt##menu.sculpt  # the old menus and their section tabs: each is a page of the Menu or of File now
+Stroke##section.stroke  # the old menus and their section tabs: each is a page of the Menu or of File now
+Symmetry & Gizmo##section.transform  # the old menus and their section tabs: each is a page of the Menu or of File now
+View##menu.view  # the old menus and their section tabs: each is a page of the Menu or of File now

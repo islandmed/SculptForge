@@ -110,6 +110,7 @@ void NoteItem(ImGuiContext* ctx, ImGuiID id, const ImVec2& min, const ImVec2& ma
 void NoteItemLabel(ImGuiID id, const char* label) {
     if (g_auditLabel) g_auditLabel(id, label);
     ItemNotes& n = itemNotes();
+    if (n.reach && label && *label) n.reach->insert(label);
     if ((n.checkIds || n.keepLabels) && label) n.idLabel[id] = n.lastLabel = label;
     for (auto it = n.seen.rbegin(); it != n.seen.rend(); ++it)
         if (it->id == id) {

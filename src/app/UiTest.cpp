@@ -3951,7 +3951,7 @@ enum class StepVerb { None,
     PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppDestroyed, AutosaveMinutes, AppTick, AppFinish, AppAskQuit, DabHang, SaveThen, EndStrokeAsPanel, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart, RestartBrushes,
     RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal, WatchLayout, MyPanelResize, ResizeWindow, MyPanelFill,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
-    Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
+    Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, Reach, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
     PenStroke, PenDragItem, PenTap, ClickItemTwice, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, PenDistance, SdlPenMouse, PenLost,
     PenStream, MouseSteps, ShellMotion, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, TrackpadZoom, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
     SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
@@ -4082,6 +4082,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"wait_value", StepVerb::WaitValue},
         {"expect_guide", StepVerb::ExpectGuide},
         {"dump_shortcuts", StepVerb::DumpShortcuts},
+        {"reach_start", StepVerb::Reach}, {"reach_check", StepVerb::Reach},
         {"dump_ui", StepVerb::DumpUi},
         {"audit_pins", StepVerb::AuditPins},
         {"sweep_ids", StepVerb::SweepIds},
@@ -7028,6 +7029,49 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                     bad += "\n  not draggable: " + g;
             // (A listed control that is no gap any more is no failure: some are drawn only at some window sizes.)
             if (!bad.empty()) fail(line, "controls that can't go on a shelf or My Panel:" + bad);
+            return true;
+        });
+        break;
+    }
+    case StepVerb::Reach: {
+        // reach_start: every section open, and from here every label drawn is kept.
+        // reach_check OUT [LIST]: writes them to OUT (with the shots); every row of LIST (beside the script; "label  # why" rows
+        // are excused, "#" lines are comments) must be among them.
+        if (verb == "reach_start") {
+            steps_.push_back([this](float) {
+                static std::set<std::string> drawn;
+                drawn.clear();
+                ui::itemNotes().reach = &drawn;
+                app_.pinAuditOpenAll_ = true;
+                return true;
+            });
+            break;
+        }
+        if (!need(1)) return false;
+        const std::string out = w[1], list = w.size() > 2 ? w[2] : std::string();
+        steps_.push_back([this, line, out, list](float) {
+            const std::set<std::string>* drawn = ui::itemNotes().reach;
+            if (!drawn) {
+                fail(line, "reach_start came first?");
+                return true;
+            }
+            const std::filesystem::path dir(std::u8string(shotDir_.begin(), shotDir_.end()));
+            std::filesystem::create_directories(dir);
+            std::ofstream f(dir / out, std::ios::binary);
+            for (const std::string& s : *drawn) f << s << "\n";
+            app_.pinAuditOpenAll_ = false;
+            if (list.empty()) return true;
+            std::filesystem::path file(std::u8string(list.begin(), list.end()));
+            if (file.is_relative()) file = std::filesystem::path(std::u8string(scriptDir_.begin(), scriptDir_.end())) / file;
+            std::ifstream in(file, std::ios::binary);
+            if (!in) fail(line, "can't read " + file.string());
+            std::string missing;
+            for (std::string row; std::getline(in, row);) {
+                while (!row.empty() && row.back() == '\r') row.pop_back();
+                if (row.empty() || row.rfind("# ", 0) == 0 || row.find("  # ") != std::string::npos) continue;
+                if (!drawn->count(row)) missing += "\n  no door to: " + row;
+            }
+            if (!missing.empty()) fail(line, "a phone reached these before and can't now:" + missing);
             return true;
         });
         break;

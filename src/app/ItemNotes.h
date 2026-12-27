@@ -8,6 +8,7 @@
 // Nothing here may change ImGui's state: tools/ci/check_test_hook.py and tests/test_hooks_off.cpp keep it so.
 #pragma once
 
+#include <set>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -39,6 +40,7 @@ struct ItemNotes {
     ImGuiContext* idCtx = nullptr;              // (the frame the ids below belong to)
     int idFrame = -1;
     std::unordered_map<ImGuiID, int> idCount;   // this frame: how many items had each id
+    std::set<std::string>* reach = nullptr; // UI tests (reach_start): every label drawn since
     bool keepLabels = false;                    // idLabel is filled (checkIds, or the phone menu naming a sub-list)
     std::string lastLabel;                      // the label given last
     std::unordered_map<ImGuiID, std::string> idLabel; // the label each id was given last
