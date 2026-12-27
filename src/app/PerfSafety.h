@@ -22,6 +22,8 @@
 // The numbers below give 9.7, 14.8; 0.72, 1.08, 2.43; 4.0: never under what was measured (tests/test_perf_safety.cpp holds them to it).
 #pragma once
 
+#include "core/HardwareProfile.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdio>
@@ -45,6 +47,7 @@ struct PerfMachine {
     size_t microTriangles = 0;  // of those: the ones of micro levels, ...
     size_t microBase = 0;       // ... the base triangles under them,
     size_t microPoints = 0;     // and the fine points they are stored as (MicroMesh::samples a base triangle)
+    size_t microMaskPoints = 0; // of those: the ones with a stored mask (MicroMesh::mask)
     size_t totalRamBytes = 0;
     size_t freeRamBytes = 0;    // available now
     bool unifiedMemory = false; // the GPU's buffers live in the same memory
@@ -56,11 +59,23 @@ inline constexpr size_t kPerfGpuBytesPerTriangle = 16;   // the GPU's copy (coun
 inline constexpr size_t kPerfMicroBytesPerBase = 240;       // a base triangle under a micro level: the mesh, the level's tables, the GPU's
 inline constexpr size_t kPerfMicroBytesPerPoint = 6;        // a fine point: its height and its shading
 inline constexpr size_t kPerfMicroBytesPerPointShared = 10; // ... where the GPU's buffers lie in the same memory
+inline constexpr size_t kPerfMicroMaskBytesPerPoint = 1;    // ... its mask, where the level has one (in the app's memory only)
 inline constexpr size_t kPerfMicroFixedBytes = 500'000'000; // whatever the level's size: the app itself
 inline constexpr size_t kPerfMicroFixedBytesShared = 900'000'000; // ... with the window's pictures in the same memory
 inline constexpr size_t kPerfFloorTotalBytes = size_t(8) << 30; // under 8 GB the settings stay off whatever the mesh
 inline constexpr double kPerfMaxShareOfFree = 0.6;       // the scene and the settings may take this much of what is free
 inline constexpr double kPerfMaxShareOfTotal = 0.5;      // ... and this much of all memory
+
+// Built-in graphics (Intel, AMD) use the computer's memory just as an Apple chip does.
+inline bool perfSharesMemory(GpuKind kind) { return kind == GpuKind::Unified || kind == GpuKind::Integrated; }
+
+// One Part's Micro level: `samples` fine points on each of its `base` triangles.
+inline void perfAddMicro(PerfMachine& m, size_t base, size_t triangles, size_t samples, bool masked) {
+    m.microTriangles += triangles;
+    m.microBase += base;
+    m.microPoints += base * samples;
+    if (masked) m.microMaskPoints += base * samples;
+}
 
 // Bytes the scene needs with the wanted settings on, the benchmark's headroom excluded.
 inline size_t perfWorkingSetBytes(const PerfMachine& m, const PerfFlags& f) {
@@ -69,7 +84,8 @@ inline size_t perfWorkingSetBytes(const PerfMachine& m, const PerfFlags& f) {
     if (m.unifiedMemory) bytes += plain * double(kPerfGpuBytesPerTriangle);
     if (m.microPoints)
         bytes += double(m.unifiedMemory ? kPerfMicroFixedBytesShared : kPerfMicroFixedBytes) + double(m.microBase) * double(kPerfMicroBytesPerBase) +
-                 double(m.microPoints) * double(m.unifiedMemory ? kPerfMicroBytesPerPointShared : kPerfMicroBytesPerPoint);
+                 double(m.microPoints) * double(m.unifiedMemory ? kPerfMicroBytesPerPointShared : kPerfMicroBytesPerPoint) +
+                 double(m.microMaskPoints) * double(kPerfMicroMaskBytesPerPoint);
     const double base = bytes;
     if (f.keepStrokesEditable) bytes += base * 0.40; // the replay's working set (App::keepStrokesEditable's guard, in numbers)
     if (f.backgroundPreview) bytes += base * 0.10;   // the preview's own copy of what the dabs touch

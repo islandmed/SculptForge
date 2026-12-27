@@ -61,14 +61,11 @@ PerfMachine App::perfMachine() const {
     PerfMachine m;
     m.sceneTriangles = sceneTrianglesWithMicro();
     for (int i = 0; i < doc_.partCount(); ++i)
-        if (const Mesh& part = doc_.partMesh(i); doc_.parts[size_t(i)].visible && part.micro) {
-            m.microTriangles += microTriangleCount(part);
-            m.microBase += part.triangleCount();
-            m.microPoints += part.triangleCount() * size_t(part.micro->samples);
-        }
+        if (const Mesh& part = doc_.partMesh(i); doc_.parts[size_t(i)].visible && part.micro)
+            perfAddMicro(m, part.triangleCount(), microTriangleCount(part), size_t(part.micro->samples), part.micro->hasMask());
     m.totalRamBytes = totalMemoryBytes();
     m.freeRamBytes = availableMemoryBytesCached();
-    m.unifiedMemory = hwProfile_ && hwProfile_->profile.hardware.gpuKind == GpuKind::Unified;
+    m.unifiedMemory = hwProfile_ && perfSharesMemory(hwProfile_->profile.hardware.gpuKind);
     m.bufferStorage = gl::BufferStorage != nullptr;
     return m;
 }

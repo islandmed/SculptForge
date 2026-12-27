@@ -93,6 +93,26 @@ TEST(perf_safety_background_preview_on_a_billion_is_not_300_gb) {
     CHECK(half.reasons[0].find("only 12 GB of this computer's 24 GB may be used") != std::string::npos);
 }
 
+TEST(perf_safety_built_in_graphics_share_the_memory) {
+    CHECK(perfSharesMemory(GpuKind::Unified));
+    CHECK(perfSharesMemory(GpuKind::Integrated));
+    CHECK(!perfSharesMemory(GpuKind::Discrete));
+    CHECK(!perfSharesMemory(GpuKind::Software));
+}
+
+TEST(perf_safety_a_micro_mask_is_a_byte_a_fine_point) {
+    PerfMachine free, masked;
+    perfAddMicro(free, 28'023'200, size_t(28'023'200) << 6, 45, false);
+    perfAddMicro(masked, 28'023'200, size_t(28'023'200) << 6, 45, true);
+    free.sceneTriangles = masked.sceneTriangles = free.microTriangles;
+    CHECK(perfWorkingSetBytes(masked, PerfFlags{}) - perfWorkingSetBytes(free, PerfFlags{}) == size_t(28'023'200) * 45);
+    // A second Part without a mask adds none.
+    const size_t before = masked.microMaskPoints;
+    perfAddMicro(masked, 1'000'000, 16'000'000, 15, false);
+    CHECK(masked.microMaskPoints == before);
+    CHECK(masked.microPoints == size_t(28'023'200) * 45 + 15'000'000);
+}
+
 TEST(perf_safety_a_plain_part_beside_a_micro_one_still_counts) {
     PerfMachine m = micro(1'000'000, 15, 2, false, 32, 24);
     const size_t alone = perfWorkingSetBytes(m, PerfFlags{});
