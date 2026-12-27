@@ -37,7 +37,7 @@ inline bool isPlaneKernelBrush(BrushType t) {
 // Flatten carving pushes away from its plane, so every hair on it grows (flat ground scrubbed long became a hole). So it pushes nothing within
 // kCarveNone of the plane (of the radius), in full from kCarveFull on, a smoothstep between. Returns the height it pushes by for a point `h`
 // over the plane; `slope`: how that changes with h.
-constexpr float kCarveNone = 0.002f, kCarveFull = 0.006f;
+constexpr float kCarveNone = 0.0015f, kCarveFull = 0.0045f;
 inline float carveHeight(float h, float r, float* slope = nullptr) {
     const float wide = (kCarveFull - kCarveNone) * r, x = std::clamp((std::abs(h) - kCarveNone * r) / wide, 0.0f, 1.0f);
     const float part = x * x * (3.0f - 2.0f * x);

@@ -121,18 +121,19 @@ TEST(flatten_carve_beside_trim_cuts_by_its_own_plane_not_by_hairs) {
     }
 }
 
-// The dead zone is a hair: nothing within .002 r of the plane, all of the height from .006 r, a ramp between (no ring), its slope what the normals take.
+// The dead zone is a hair: nothing within kCarveNone r of the plane, all of the height from kCarveFull r, a ramp between (no ring), its slope what the normals take.
 TEST(flatten_carve_dead_zone_is_a_smooth_hair) {
     const float r = 0.2f;
     float slope = -1.0f;
-    CHECK(carveHeight(0.0019f * r, r, &slope) == 0.0f);
+    CHECK(carveHeight(0.95f * kCarveNone * r, r, &slope) == 0.0f);
     CHECK(slope == 0.0f);
-    CHECK(carveHeight(0.0061f * r, r, &slope) == 0.0061f * r);
+    const float out = 1.02f * kCarveFull * r;
+    CHECK(carveHeight(out, r, &slope) == out);
     CHECK(slope == 1.0f);
-    CHECK(carveHeight(-0.0061f * r, r) == -0.0061f * r);
+    CHECK(carveHeight(-out, r) == -out);
     float before = 0.0f;
     for (int i = 0; i <= 80; ++i) {
-        const float h = 1e-4f * float(i) * r, step = 1e-6f * r;
+        const float h = 1.3f * kCarveFull * float(i) / 80.0f * r, step = 1e-6f * r;
         const float y = carveHeight(h, r, &slope);
         CHECK(y >= before);
         CHECK(std::abs((carveHeight(h + step, r) - carveHeight(h - step, r)) / (2.0f * step) - slope) < 0.05f);
