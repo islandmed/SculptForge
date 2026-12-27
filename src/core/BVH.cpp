@@ -358,6 +358,34 @@ void BVH::recomputeLeaf(const Mesh& mesh, Node& n) {
     for (uint32_t i = n.first; i < n.first + n.count; ++i) triLeaf_[triIndices_[i]] = static_cast<uint32_t>(&n - nodes_.data());
 }
 
+bool BVH::blocked(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& dir, uint32_t& by, float most) const {
+    if (nodes_.empty()) return false;
+    const bool skipHidden = mesh.hasHidden();
+    const RaySlabs slabs(origin, dir);
+    const float dirLength = glm::length(dir);
+    thread_local std::vector<uint32_t> stack; // (as raycast)
+    stack.clear();
+    stack.push_back(0);
+    while (!stack.empty()) {
+        const Node& n = nodes_[stack.back()];
+        stack.pop_back();
+        if (!slabs.meets(n.box.min, n.box.max, most)) continue;
+        if (n.count > 0) {
+            const RayRounding off(origin, dirLength, n.box.min, n.box.max);
+            for (uint32_t i = n.first; i < n.first + n.count; ++i) {
+                if (triIndices_[i] >= mesh.triangles.size() || (skipHidden && mesh.triangleHidden(triIndices_[i]))) continue;
+                const auto& t = mesh.triangles[triIndices_[i]];
+                RayTriangleHit at;
+                if (rayTriangle(origin, dir, off, mesh.positions[t.x], mesh.positions[t.y], mesh.positions[t.z], at) && at.t > 0.0f) return by = triIndices_[i], true;
+            }
+        } else if (n.first != kNoLeaf) {
+            stack.push_back(n.first);
+            stack.push_back(n.first + 1);
+        }
+    }
+    return false;
+}
+
 bool BVH::raycast(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit, bool frontOnly) const {
     if (nodes_.empty()) return false;
     const bool skipHidden = mesh.hasHidden();

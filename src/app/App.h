@@ -877,7 +877,32 @@ private:
     } liveMove_;
     static bool liveMoveEnabled();
     GrabField grabField_;                 // (the press's weights, kept for their memory)
-    void liveMoveBegin(const DabParams& p); // the grab begun goes to the graphics card; what it can't hold moves the mesh as it goes
+    void moveBegun(const DabParams& p, double ms); // the grab's set is there (worked out in `ms`): what it says of Front faces only
+    bool liveMoveWeights(); // the grab begun, as the graphics card wants it (grabField_); on any thread that has the mesh
+    void liveMoveBegin(const DabParams& p); // ... goes to the card; what it can't hold moves the mesh as it goes
+    // Visible surface only: which points a big brush sees takes up to seconds. The solver thread works that out, so nothing stands still
+    // meanwhile; the pen's way adds up here, and the model takes all of it as soon as the set is there. A pen that lifts sooner loses
+    // nothing (the move is laid as any other), what is asked meanwhile waits behind it, and Undo or Esc drops it.
+    struct MoveSet {
+        bool waiting = false; // the solver thread has it
+        bool dropped = false; // Undo or Esc took the move back; until the next press (the pen may still be down)
+        DabParams params;     // (the thread's own, with its own auto-masking: the brush can be changed meanwhile)
+        AutoMask autoMask;
+        Symmetry symmetry;
+        glm::vec3 delta{0.0f}; // the pen's way so far
+        std::atomic<bool> stop{false};
+        std::atomic<bool> held{false}; // (tests: SF_MOVE_SET_HOLD=1, it isn't there until that is taken away, or something can't go on without it)
+        bool onCard = false, ready = false; // (the card may draw it; the thread has made its weights)
+        double ms = 0.0;
+        Uint64 since = 0;
+    } moveSet_;
+    bool moveSetShown_ = false;    // (the arc is on screen)
+    double liveMoveWeightsMs_ = 0.0;
+    bool moveSetBegin(const DabParams& p); // false: worked out here and now, as ever
+    static bool moveSetHeld();
+    void moveSetReady();                   // (commitSolverBatch)
+    void moveSetDrop();
+    void drawMoveSetCursor(); // a turning arc at the pointer while it is worked out
     bool liveMoveRelease(); // the pen lifts: the solver thread lays the move; false: nothing to lay, or no loop to wait in
     void commitLiveMove();
     void liveMoveLanded(); // the card holds the moved points: drawn without the drag from here on (then buildGhost, if this frame had one)

@@ -28,6 +28,8 @@ public:
     // Nearest hit along the ray; hidden triangles (Mesh::hidden) are skipped, and with `frontOnly` (Backface culling, #68) those that look away from the
     // eye: they are passed over inside the search, so a face just behind one, or at the same distance, is not.
     bool raycast(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit, bool frontOnly = false) const;
+    // Whether raycast would hit anything, without looking for the nearest: the first face found, `by`. `most`: nothing lies farther along the ray than that (the caller knows).
+    bool blocked(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& dir, uint32_t& by, float most = std::numeric_limits<float>::max()) const;
     // Appends every vertex within `radius` of `center` to `out` (cleared first), in increasing index order.
     // Ignores visibility; brushes use sf::brushVertices, which filters hidden ones.
     void queryVertices(const Mesh& mesh, const glm::vec3& center, float radius, std::vector<uint32_t>& out) const;

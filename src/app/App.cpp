@@ -3656,6 +3656,7 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
     keyDown_ = key; // a radial menu's key holds it open until this key is let go (RadialMenu.cpp)
     actions_.setSequenceWindow(uiPrefs_.twoKeyWindow);
     actions_.setTwoKeyShortcuts(uiPrefs_.twoKeyShortcuts);
+    if (key == SDLK_ESCAPE && drainQueue_.empty() && moveSet_.waiting && !moveSet_.dropped) return moveSetDrop();
     if (key == SDLK_ESCAPE && !drainQueue_.empty()) { // Esc drops the commands waiting for the stroke
         const bool save = saveQueued();
         drainQueue_.clear();
@@ -3872,22 +3873,15 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
         p.autoMask = autoMask_.any() ? &autoMask_ : nullptr;
         grabPending_ = false;
         grabQueued_.clear();
+        liveMove_ = {};
+        moveSet_.waiting = moveSet_.dropped = false;
+        grabLast_ = hit.position;
+        beginAlongNormal(hit, p.radius); // (it reads the mesh: before the solver thread has it)
+        if (moveSetBegin(p)) return;
         const Uint64 pressAt = SDL_GetTicksNS();
         doc_.sculptor.beginGrab(doc_.mesh, doc_.bvh, p, symmetry_);
-        if (static const bool log = std::getenv("SF_STROKE_LOG") != nullptr; log)
-            SDL_Log("move: press, the region's weights %.1f ms", double(SDL_GetTicksNS() - pressAt) * 1e-6);
-        frontHeldToasted_ = false;
-        // Front faces only holds what faces away still, and that can be the surface round the grabbed point (a slit's wall): say
-        // so once per brush a session, not while the setting is off, so a grab that won't follow the pen is not a mystery.
-        if (p.frontFacesOnly && doc_.sculptor.grabFrontKeep() < 0.6f && !frontHeldHinted_.test(size_t(strokeBrush_))) {
-            frontHeldHinted_.set(size_t(strokeBrush_));
-            frontHeldToasted_ = true;
-            toastInViewport(tr("Front faces only is holding part of this surface still. Turn it off to pull it fully."), 5.0); // (also the status; its bar shows the first words only)
-        }
-        liveMove_ = {};
-        if (liveMoveEnabled()) liveMoveBegin(p);
-        grabLast_ = hit.position;
-        beginAlongNormal(hit, p.radius);
+        moveBegun(p, double(SDL_GetTicksNS() - pressAt) * 1e-6);
+        if (liveMoveEnabled() && &displayedMesh() == &doc_.mesh && liveMoveWeights()) liveMoveBegin(p);
         return;
     }
     if (kelvinStrokeBrush()) { // KelvinGrab / Twist / Scale (PanelKelvinlet.cpp)
@@ -3963,7 +3957,9 @@ void App::strokeTo(float x, float y) {
     const BrushRecipe* recipe = strokeRecipe();
     if (strokeBrush_ == BrushType::Move && !recipe && strokeSculpt_ && strokeAlongNormal_) {
         const glm::vec3 p = alongNormalTarget(x, y);
-        if (liveMove_.active) liveMove_.delta += p - grabLast_;
+        if (moveSet_.dropped) {} // (taken back: the pen pulls nothing until it lifts)
+        else if (moveSet_.waiting) moveSet_.delta += p - grabLast_;
+        else if (liveMove_.active) liveMove_.delta += p - grabLast_;
         else queueGrab(p - grabLast_);
         grabLast_ = p;
         return;
@@ -3976,7 +3972,9 @@ void App::strokeTo(float x, float y) {
         if (std::abs(denom) < 1e-6f) return;
         float t = glm::dot(grabLast_ - origin, n) / denom; // (the plane through the grabbed point, facing the view)
         glm::vec3 p = origin + dir * t;
-        if (liveMove_.active) liveMove_.delta += p - grabLast_;
+        if (moveSet_.dropped) {}
+        else if (moveSet_.waiting) moveSet_.delta += p - grabLast_;
+        else if (liveMove_.active) liveMove_.delta += p - grabLast_;
         else queueGrab(p - grabLast_);
         grabLast_ = p;
         return;
@@ -4422,7 +4420,11 @@ void App::runCommand(const std::string& name, const Args& args) {
     // A Push along curve drag holds vertex indices of the Part and shows a preview on it: a command (a key, the AI link)
     // that lands mid-drag drops the drag first, so it never remeshes, switches or saves under it.
     if (tubeDrag_.pushing) tubeCancel();
-    if (interactiveCommand_ > 0 && macros_.runDepth == 0 && commandSource_.empty() && (strokeDraining() || !drainQueue_.empty())) {
+    if (interactiveCommand_ > 0 && macros_.runDepth == 0 && commandSource_.empty() && (strokeDraining() || !drainQueue_.empty() || moveSet_.waiting)) {
+        if (name == "undo" && drainQueue_.empty() && moveSet_.waiting && !moveSet_.dropped) { // (nothing of it is on the mesh: dropped, not laid and taken back)
+            lastCommandOk_ = true;
+            return moveSetDrop();
+        }
         drainQueue_.emplace_back(name, args);
         status_ = drainStatus();
         lastCommandOk_ = true;
@@ -5255,6 +5257,7 @@ void App::drawUi() {
         (drag_ == Drag::Stroke || !overViewNavigator(mouse.x, mouse.y)) && // (nor over the corner axes: a click there navigates)
         drag_ != Drag::Eyedropper) // (the loupe is the cursor then)
         drawBrushCursor(), brushRingDrawn_ = true;
+    drawMoveSetCursor();
     drawEyedropperLoupe();
     drawSizeSliderRing(); // a Size slider dragging (Precision.cpp)
     drawSelectionOverlay();

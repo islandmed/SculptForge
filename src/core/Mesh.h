@@ -403,6 +403,7 @@ public:
         if (implicit_) return implicitTriangles(v);
         return {vtList_.data() + vtOffsets_[v], vtList_.data() + (vtEnds_.empty() ? vtOffsets_[v + 1] : vtEnds_[v])};
     }
+    bool hasAdjacency() const { return implicit_ || (!positions.empty() && vtOffsets_.size() >= positions.size()); }
     // The vertices sharing a polygon edge with `v`: neighbors() less the far ends of the quad diagonals at `v`
     // (each quad is stored as two triangles; its diagonal is no edge of the polygon). Smoothing averages this ring:
     // with the diagonals, a vertex on one end of a quad's diagonal and not the other is pulled along it, which

@@ -11,7 +11,9 @@
 #include "TestHarness.h"
 
 #include "core/StarterMeshes.h"
+#include "core/VisibleDepth.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 
@@ -151,4 +153,154 @@ TEST(visible_surface_only_move_grab_leaves_the_hidden_inside_alone) {
         else CHECK(m.hidden > 20); // (the control)
         CHECK(m.visible > 200);
     }
+}
+
+// A ray for each point, nothing remembered: what keepVisibleSurface has to give, to the point.
+void keepByRays(const Mesh& mesh, const BVH& bvh, const DabParams& p, std::vector<uint32_t>& verts) {
+    std::erase_if(verts, [&](uint32_t v) {
+        const glm::vec3 way = p.eye - mesh.positions[v];
+        return !visibleAlong(mesh, bvh, v, p.hasEye ? way / glm::length(way) : -p.viewDir / glm::length(p.viewDir), p.radius);
+    });
+}
+
+TEST(visible_surface_last_blocker_keeps_the_rays_set_where_most_is_covered) {
+    // Points that the face over the point before covers too get no ray of their own. A folded floor under a wavy lid with holes: most of the floor
+    // is covered, its folds cover each other, and every hole and rim is a silhouette. Point for point the set of a ray each, with and without the map.
+    constexpr int kFloor = 420, kLid = 260;
+    Mesh m;
+    const auto sheet = [&](int n, float half, auto&& height, auto&& open) {
+        const uint32_t first = uint32_t(m.positions.size());
+        for (int y = 0; y <= n; ++y)
+            for (int x = 0; x <= n; ++x) {
+                const float u = (2.0f * float(x) / float(n) - 1.0f) * half, v = (2.0f * float(y) / float(n) - 1.0f) * half;
+                m.positions.emplace_back(u, v, height(u, v));
+            }
+        for (int y = 0; y < n; ++y)
+            for (int x = 0; x < n; ++x) {
+                if (open(x, y)) continue;
+                const uint32_t a = first + uint32_t(y * (n + 1) + x), b = a + 1, c = a + uint32_t(n) + 1, d = c + 1;
+                m.triangles.emplace_back(a, b, d);
+                m.triangles.emplace_back(a, d, c);
+            }
+    };
+    sheet(kFloor, 1.0f, [](float u, float v) { return 0.06f * std::sin(37.0f * u + 3.0f * v); }, [](int, int) { return false; });
+    const size_t floor = m.positions.size();
+    sheet(kLid, 1.3f, [](float u, float v) { return 0.35f + 0.03f * std::sin(9.0f * u) * std::cos(11.0f * v); },
+          [](int x, int y) { return x % 65 < 9 && y % 52 < 8; });
+    m.rebuildTopology();
+    m.recomputeAllNormals();
+    BVH bvh;
+    bvh.build(m);
+    std::vector<uint32_t> all;
+    brushVertices(m, bvh, glm::vec3(0.0f), 1.2f, all);
+    std::erase_if(all, [&](uint32_t v) { return v >= floor; });
+    const size_t was = visibleMapFrom;
+    for (const glm::vec3 eye : {glm::vec3(0.0f, 0.0f, 4.0f), glm::vec3(2.5f, 0.6f, 3.0f), glm::vec3(3.5f, -1.0f, 1.2f)})
+        for (const bool perspective : {true, false}) {
+            DabParams p;
+            p.center = glm::vec3(0.0f), p.radius = 1.2f;
+            p.eye = eye, p.hasEye = perspective;
+            p.viewDir = glm::normalize(-eye);
+            std::vector<uint32_t> rays = all;
+            const auto ms = [](auto since) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - since).count(); };
+            auto t = std::chrono::steady_clock::now();
+            keepByRays(m, bvh, p, rays);
+            const double rayMs = ms(t); // (on one core)
+            size_t towards = 0; // (what faces well away needs no ray either way)
+            for (uint32_t v : all) towards += glm::dot(m.normals[v], glm::normalize(eye - (perspective ? m.positions[v] : glm::vec3(0.0f)))) > 0.0f;
+            for (const size_t from : {~size_t(0), size_t(1)}) {
+                std::vector<uint32_t> kept = all;
+                visibleMapFrom = from;
+                t = std::chrono::steady_clock::now();
+                keepVisibleSurface(m, bvh, p, p.radius, kept);
+                const double keptMs = ms(t);
+                const size_t cast = visibleRaysCast.load();
+                std::printf("  eye %.1f %.1f %.1f %-11s %s: %zu points, %zu facing it, %zu seen, %zu rays (%zu covered, %zu clear), %.1f ms (a ray each, one core: %.0f)\n", eye.x, eye.y, eye.z, perspective ? "perspective" : "parallel",
+                            from == 1 ? "map   " : "no map", all.size(), towards, rays.size(), cast, visibleRaysMet.load(), cast - visibleRaysMet.load(), keptMs, rayMs);
+                CHECK(kept == rays);
+                CHECK(rays.size() > 500 && rays.size() * 4 < all.size()); // (most is covered, not all)
+            }
+        }
+    // Hidden faces cover nothing: half of the lid hidden, the points under it are seen, the rest as before.
+    m.hidden.assign(m.triangles.size(), 0);
+    for (size_t t = 0; t < m.triangles.size(); ++t) m.hidden[t] = m.triangles[t].x >= floor && m.positions[m.triangles[t].x].x < 0.0f;
+    for (const bool perspective : {true, false}) {
+        DabParams p;
+        p.center = glm::vec3(0.0f), p.radius = 1.2f;
+        p.eye = glm::vec3(2.5f, 0.6f, 3.0f), p.hasEye = perspective;
+        p.viewDir = glm::normalize(-p.eye);
+        std::vector<uint32_t> rays = all, kept = all;
+        keepByRays(m, bvh, p, rays);
+        visibleMapFrom = 1;
+        keepVisibleSurface(m, bvh, p, p.radius, kept);
+        std::printf("  half the lid hidden: %zu of %zu points seen\n", rays.size(), all.size());
+        CHECK(kept == rays);
+        CHECK(rays.size() * 8 > all.size()); // (with the whole lid it is one in 45 to 67)
+    }
+    // Far from the origin the floats are coarse, and just over the lid it fills the view: still the rays' set.
+    m.hidden.clear();
+    const glm::vec3 far(700.0f, -300.0f, 500.0f);
+    for (glm::vec3& x : m.positions) x += far;
+    bvh.build(m);
+    for (const glm::vec3 eye : {glm::vec3(2.5f, 0.6f, 3.0f), glm::vec3(0.1f, 0.05f, 0.45f)})
+        for (const bool perspective : {true, false}) {
+            DabParams p;
+            p.center = far, p.radius = 1.2f;
+            p.eye = far + eye, p.hasEye = perspective;
+            p.viewDir = eye.z < 1.0f ? glm::vec3(0.0f, 0.0f, -1.0f) : glm::normalize(-eye);
+            std::vector<uint32_t> rays = all, kept = all;
+            keepByRays(m, bvh, p, rays);
+            visibleMapFrom = 1;
+            keepVisibleSurface(m, bvh, p, p.radius, kept);
+            std::printf("  far from the origin, %s: %zu of %zu points seen, %zu rays\n", perspective ? "perspective" : "parallel", rays.size(), all.size(),
+                        visibleRaysCast.load());
+            CHECK(kept == rays);
+            CHECK(!rays.empty() && rays.size() < all.size());
+        }
+    visibleMapFrom = was;
+}
+
+TEST(visible_surface_depth_map_keeps_the_rays_set) {
+    // Big brushes look at a map of the nearest surface first and cast rays only where it can't say (core/VisibleDepth.h): point for point the
+    // set of a ray each, on a face with its folds and openings, near and far cameras, in parallel, from the side, and through the model.
+    Head h = loadHead();
+    const float height = h.height();
+    const glm::vec3 mid = 0.5f * (h.lo + h.hi), front(mid.x, mid.y, h.hi.z);
+    struct View {
+        const char* name;
+        glm::vec3 eye;
+        bool perspective;
+        float radius;
+    };
+    const size_t was = visibleMapFrom;
+    for (const View& w : {View{"from the front", h.eye(), true, 0.5f}, View{"in parallel", h.eye(), false, 0.5f}, View{"close", front + glm::vec3(0.1f, 0.05f, 0.5f) * height, true, 0.3f},
+                          View{"from below", mid + glm::vec3(0.4f, -2.0f, 1.0f) * height, true, 0.6f}, View{"from the side", mid + glm::vec3(3.0f, 0.2f, 0.4f) * height, true, 0.2f},
+                          View{"from inside", mid, true, 0.4f}}) {
+        DabParams p;
+        p.center = front;
+        p.radius = w.radius * height;
+        p.eye = w.eye, p.hasEye = w.perspective;
+        p.viewDir = glm::normalize(front - w.eye);
+        std::vector<uint32_t> all, rays, map;
+        brushVertices(h.d.mesh, h.d.bvh, p.center, p.radius, all);
+        rays = map = all;
+        auto t = std::chrono::steady_clock::now();
+        keepByRays(h.d.mesh, h.d.bvh, p, rays);
+        const double rayMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+        visibleMapFrom = 1;
+        t = std::chrono::steady_clock::now();
+        keepVisibleSurface(h.d.mesh, h.d.bvh, p, p.radius, map);
+        const double mapMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+        VisibleDepth depth;
+        size_t clear = 0;
+        const bool built = depth.build(h.d.mesh, all, p.viewDir, p.hasEye ? &p.eye : nullptr);
+        if (built)
+            for (uint32_t v : rays) clear += depth.surelyClear(h.d.mesh.positions[v], 0.03f * p.radius);
+        std::printf("  %-15s %7zu points, %7zu seen, %5.1f %% of those by the map alone; %.1f ms with rays, %.1f with the map\n", w.name, all.size(), rays.size(),
+                    100.0 * double(clear) / double(std::max<size_t>(rays.size(), 1)), rayMs, mapMs);
+        CHECK(map == rays);
+        CHECK(rays.size() < all.size() && (rays.empty() == (std::string(w.name) == "from inside")));
+        if (std::string(w.name) != "from inside") CHECK(built && clear * 10 > rays.size() * 8); // (or it saves nothing)
+    }
+    visibleMapFrom = was;
 }

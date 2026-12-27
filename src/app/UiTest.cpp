@@ -1232,6 +1232,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "perf_rollback_note_open") return app_.perfRollbackNoteOpen_ ? 1.0 : 0.0;
     if (name == "perf_guard_off") return app_.perfGuardOff_.any() ? 1.0 : 0.0;             // on in the settings, off for now
     if (name == "live_move_active") return app_.liveMove_.active ? 1.0 : 0.0; // (a Move drag drawn by the GPU)
+    if (name == "move_set_waiting") return app_.moveSet_.waiting ? 1.0 : 0.0; // (Visible surface only: which points it sees is still being worked out)
+    if (name == "move_set_cursor") return app_.moveSetShown_ ? 1.0 : 0.0;     // (... and the pointer shows it)
     if (name == "live_move_laid") return app_.liveMove_.active && app_.liveMove_.laid ? 1.0 : 0.0; // (... and the mesh has it already: its points are on their way to the card)
     if (name == "live_move_formula") return app_.liveMove_.active && app_.grabField_.formula ? 1.0 : 0.0; // (... from the falloff's formula, no list of weights)
     if (name == "live_move_pull") return glm::length(app_.liveMove_.delta); // (how far it is pulled in the picture; the mesh has it once the pen lifts)

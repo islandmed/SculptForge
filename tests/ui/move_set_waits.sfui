@@ -1,0 +1,214 @@
+# Move with Visible surface only: which points it sees is worked out on the stroke thread, seconds of it on a big brush over a dense model. Until that
+# is there the model holds still, the pointer shows that it works, the window goes on, and nothing the pen did is lost. (SF_MOVE_SET_HOLD=1: it is not
+# there before the script lets go, however slow the machine.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+camera 0 0
+click "Move##brush.move"
+brush_size 90
+action draw.visible_surface
+expect_value visible_surface_only == 1
+
+# The two strokes with nothing in their way: what each case below must come to, to the bit.
+snapshot
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 1
+expect_value moved > 100
+snapshot
+
+# The pen still down: nothing moves yet, the pointer says why; once it is there the model has the whole way so far.
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 0
+env SF_MOVE_SET_HOLD 1
+expect_value longest_frame_ms >= 0
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+wait_real 0.5
+expect_value move_set_waiting == 1
+expect_value move_set_cursor == 1
+expect_value live_move_active == 0
+expect_value longest_frame_ms < 450
+shot move_set_working
+env SF_MOVE_SET_HOLD 0
+wait_value move_set_waiting == 0 30
+wait 0.1
+expect_value move_set_cursor == 0
+expect_value live_move_active == 1
+expect_value live_move_pull > 0
+shot move_set_there
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 1
+expect_value moved_exact == 0
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+
+# The pen lifts first: the same move, one step, one undo.
+env SF_MOVE_SET_HOLD 1
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+wait 0.3
+expect_value move_set_waiting == 1
+expect_value stroke_draining == 1
+expect_value undo_steps == 0
+env SF_MOVE_SET_HOLD 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 1
+expect_value moved_exact == 0
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 0
+snapshot
+
+# Undo before it is there: the move is gone, no step is left, and the next one is as good as the first.
+env SF_MOVE_SET_HOLD 1
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+expect_value move_set_waiting == 1
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value move_set_waiting == 0
+expect_value moved_exact == 0
+expect_value undo_steps == 0
+
+# Esc the same, after the lift and with the pen still down (which then pulls nothing until it lifts).
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+expect_value move_set_waiting == 1
+key esc
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+expect_value undo_steps == 0
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+expect_value move_set_waiting == 1
+key esc
+wait_value move_set_waiting == 0 30
+wait 0.2
+expect_value live_move_active == 0
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+expect_value undo_steps == 0
+
+# The next press before the first one's is there: it waits behind it, both come, each its step.
+env SF_MOVE_SET_HOLD 0
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+stroke 0.40 0.60 0.30 0.70 0.4
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 2
+snapshot
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 0
+env SF_MOVE_SET_HOLD 1
+expect_value longest_frame_ms >= 0
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+expect_value move_set_waiting == 1
+stroke 0.40 0.60 0.30 0.70 0.4
+wait 0.3
+expect_value move_set_waiting == 1
+expect_value undo_steps == 0
+expect_value longest_frame_ms < 450
+env SF_MOVE_SET_HOLD 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 2
+expect_value moved_exact == 0
+
+# ... and an Undo behind that press takes the second one back, not the first.
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+snapshot
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 0
+env SF_MOVE_SET_HOLD 1
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+stroke 0.40 0.60 0.30 0.70 0.4
+key ctrl+z
+expect_value move_set_waiting == 1
+env SF_MOVE_SET_HOLD 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 1
+expect_value moved_exact == 0
+
+# A click that pulls nothing leaves no step.
+env SF_MOVE_SET_HOLD 1
+stroke 0.52 0.40 0.52 0.40 0.1
+env SF_MOVE_SET_HOLD 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 1
+expect_value moved_exact == 0
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+
+# Saved before it is there: the file has the move.
+env SF_MOVE_SET_HOLD 1
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+expect_value move_set_waiting == 1
+run save_project path=move_set_waits.sfproj
+env SF_MOVE_SET_HOLD 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+run open_project path=move_set_waits.sfproj
+wait_idle 30
+expect_value moved_exact == 0
