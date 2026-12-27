@@ -5,6 +5,7 @@
 #pragma once
 
 #include "app/App.h"
+#include "core/Timeline.h"
 
 #include <atomic>
 #include <condition_variable>
@@ -39,6 +40,11 @@ struct App::StrokeSolver {
     uint32_t uploadId = 0;        // the active Part's renderer slot
     bool prepare = true;          // pack the upload on the thread
     App::PictureStroke* picture = nullptr; // a finalize batch's stroke on the picture, to lay first
+    // For the main thread to take over at the stroke's end (App::takeStrokeEnd), so that no frame after the lift reads every changed point:
+    bool forTimeline = false, allPoints = false; // (set by start(): the history wants them)
+    Timeline::Prepared timeline;
+    AABB partBox; // the size readout's, as Mesh::bounds() gives it; `boxStroke` is the stroke it was measured after (0: none)
+    uint64_t boxStroke = 0;
     bool finalize = false;        // before the batch and after it: Sculptor::flushDraft (a stroke's end)
     bool catchUp = false;         // after the batch (no dabs were waiting): Sculptor::catchUpNormals, this many leaves
     size_t catchUpLeaves = 16384; // (about 150,000 vertices: a few ms)
