@@ -26,7 +26,8 @@ struct Shells; // core/Sculpt.h
 // `depth` and `v` are those of pic.begin(): a point that is not behind what they show casts no ray. `shells`: the mesh's, shared and never copied (Sculptor::pressShells).
 // `brush`: its radius in the mesh's units. The mesh and `bvh` must stand still while it is asked (any thread). One eye: a mirrored copy of the stroke asks with its own.
 // ONE RAY A PIXEL: what lies in front at a pixel (its shell and depth) is asked once and kept. Another shell there, nearer than the point, and the same shell
-// all around the pixel with no step in depth: covered. Anything else: the point's own ray. `pixels` false: every point its own ray (to measure against).
+// all around the pixel with no step in depth: covered. Anything else: the point's own ray. AT THE LAY ONLY (layBegins): at the press and under the pen points
+// hardly share a pixel, so each asks its own ray. `pixels` false: never the pixels (to measure against).
 class CoveredShells {
 public:
     CoveredShells(const Mesh& mesh, const BVH& bvh, const ScreenSculpt::View& v, std::shared_ptr<const std::vector<float>> depth,
@@ -34,6 +35,8 @@ public:
     // The same test on the mesh as it has become, with `depth` null: no picture to ask first, every facing point casts its ray.
     CoveredShells(const CoveredShells& of, std::shared_ptr<const std::vector<float>> depth);
     bool operator()(uint32_t point) const;
+    // From here on the pixels' rays answer where they can. Once, before the lay's asking begins; no point may be being asked meanwhile.
+    void layBegins() const;
     std::string counts() const; // shells, and of the points asked so far: facing away, not behind the picture, own rays cast, covered; pixels asked
 
 private:
@@ -49,7 +52,8 @@ private:
     std::shared_ptr<const std::vector<float>> depth_;
     std::shared_ptr<const Shells> shells_;
     mutable std::atomic<size_t> asked_{0}, away_{0}, open_{0}, rays_{0}, found_{0}, pixels_{0};
-    std::shared_ptr<std::atomic<uint64_t>> store_; // one a pixel, 0: not asked yet; null: no store
+    mutable std::shared_ptr<std::atomic<uint64_t>> store_; // one a pixel, 0: not asked yet; null: not the lay yet, or no store
+    bool pixelsWanted_ = true;
     glm::mat4 back_{1.0f};
     glm::vec3 eye_{0.0f}, axis_{0.0f, 0.0f, 1.0f};
     float lift_ = 0.0f;

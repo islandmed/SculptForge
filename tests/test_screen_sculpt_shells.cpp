@@ -449,6 +449,7 @@ TEST(screen_sculpt_covered_one_ray_a_pixel_answers_as_one_a_point) {
     for (const bool picture : {true, false}) {
         const std::shared_ptr<const std::vector<float>> d = picture ? depth : nullptr;
         const CoveredShells each(mesh, tree, v, d, shell, brush, false), pixel(mesh, tree, v, d, shell, brush);
+        each.layBegins(), pixel.layBegins(); // (the first makes no store)
         size_t differ = 0, covered = 0;
         for (uint32_t i = 0; i < mesh.positions.size(); ++i) {
             const bool is = each(i);

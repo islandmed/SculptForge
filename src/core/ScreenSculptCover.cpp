@@ -43,21 +43,13 @@ CoveredShells::CoveredShells(const Mesh& mesh, const BVH& bvh, const ScreenSculp
     eye_ = glm::vec3(back[3]), axis_ = glm::normalize(glm::vec3(back[2])); // (axis: toward an orthographic eye)
     ok_ = shells_ && shells_->id.size() == mesh.positions.size() && mesh.normals.size() == mesh.positions.size() && v.width > 0 && v.height > 0 &&
           (!depth_ || depth_->size() >= size_t(v.width) * size_t(v.height));
-    if (pixels && ok_) {
-        static_assert(sizeof(std::atomic<uint64_t>) == sizeof(uint64_t));
-        // (calloc's pages: made as they are met, so the press pays nothing for a large view)
-        store_.reset(static_cast<std::atomic<uint64_t>*>(std::calloc(size_t(v.width) * size_t(v.height), sizeof(uint64_t))), std::free);
-        back_ = glm::inverse(v.proj * v.view);
-    }
+    pixelsWanted_ = pixels, back_ = glm::inverse(v.proj * v.view);
 }
 
 CoveredShells::CoveredShells(const CoveredShells& of, std::shared_ptr<const std::vector<float>> depth)
     : mesh_(of.mesh_), bvh_(of.bvh_), v_(of.v_), depth_(std::move(depth)), shells_(of.shells_), eye_(of.eye_), axis_(of.axis_), lift_(of.lift_), ortho_(of.ortho_),
       ok_(of.ok_ && shells_->id.size() == of.mesh_.positions.size() && of.mesh_.normals.size() == of.mesh_.positions.size()) {
-    if (of.store_ && ok_) { // (its own: the mesh has moved since)
-        store_.reset(static_cast<std::atomic<uint64_t>*>(std::calloc(size_t(v_.width) * size_t(v_.height), sizeof(uint64_t))), std::free);
-        back_ = of.back_;
-    }
+    pixelsWanted_ = of.pixelsWanted_, back_ = of.back_;
 }
 
 std::string CoveredShells::counts() const {
@@ -65,6 +57,13 @@ std::string CoveredShells::counts() const {
     std::snprintf(text, sizeof(text), "%u shells, %zu points asked: %zu away, %zu not behind the picture, %zu by their own ray, %zu covered, %zu pixels asked", shells_ ? shells_->count : 0u, asked_.load(), away_.load(),
                   open_.load(), rays_.load(), found_.load(), pixels_.load());
     return text;
+}
+
+void CoveredShells::layBegins() const {
+    static_assert(sizeof(std::atomic<uint64_t>) == sizeof(uint64_t));
+    if (!ok_ || !pixelsWanted_ || store_) return;
+    // (calloc's pages: made as they are met)
+    store_.reset(static_cast<std::atomic<uint64_t>*>(std::calloc(size_t(v_.width) * size_t(v_.height), sizeof(uint64_t))), std::free);
 }
 
 CoveredShells::Front CoveredShells::front(int px, int py) const {
@@ -143,6 +142,7 @@ ScreenSculpt::View viewOfImage(ScreenSculpt::View v, const SymCopy& copy) {
 }
 
 size_t dropCoveredShells(const Mesh& mesh, const ScreenSculpt& pic, const CoveredShells& covered, PictureWeights& weights, const SymCopy* image) {
+    covered.layBegins();
     std::vector<ScreenSculpt::OnMesh> dabs = pic.onMesh(nullptr, nullptr);
     if (image)
         for (ScreenSculpt::OnMesh& d : dabs) d.kernel.center = image->point(d.kernel.center);
