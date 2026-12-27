@@ -64,7 +64,7 @@ void App::setPictureStrokes(bool on) {
     status_ = on ? "New engine on" : "New engine off: strokes work as before";
 }
 
-const char* App::screenFirstRefusal() {
+const char* App::screenFirstRefusal(bool anyBrush) {
     // A graphics card in software draws a frame slower than the brush works.
     static const bool software = [] {
         for (const char* test : {"SF_SCREEN_FIRST", "SF_PICTURE_SOFTWARE"}) // (tests on a computer without a graphics card)
@@ -78,11 +78,13 @@ const char* App::screenFirstRefusal() {
     const Mesh& mesh = doc_.mesh;
     if (mesh.vertexCount() < heavyFrom()) return "a light model";
     if (software || renderer_.pictureFailed()) return "this graphics card";
-    if (!strokeSculpt_ || strokePaint_ || strokeMask_ || strokeFaceGroup_) return "painting and masking";
-    if (strokeRecipe() || !(strokeBrush_ == BrushType::Standard || strokeBrush_ == BrushType::Clay)) return "this brush";
-    if (strokeType_ != StrokeType::Dots && strokeType_ != StrokeType::LazyMouse) return "this stroke type";
-    if (!doc_.brushAlpha.empty() || (alphaPool_ && !alphaPool_->empty()) || rollStroke_ || doc_.stencil.active()) return "an alpha or a stencil";
-    if (!accumulate_ || autoMask_.any() || uiPrefs_.connectedOnly || uiPrefs_.viewFalloff || uiPrefs_.contactFacing || uiPrefs_.visibleOnly) return "a brush option";
+    if (!anyBrush) {
+        if (!strokeSculpt_ || strokePaint_ || strokeMask_ || strokeFaceGroup_) return "painting and masking";
+        if (strokeRecipe() || !(strokeBrush_ == BrushType::Standard || strokeBrush_ == BrushType::Clay)) return "this brush";
+        if (strokeType_ != StrokeType::Dots && strokeType_ != StrokeType::LazyMouse) return "this stroke type";
+        if (!doc_.brushAlpha.empty() || (alphaPool_ && !alphaPool_->empty()) || rollStroke_ || doc_.stencil.active()) return "an alpha or a stencil";
+        if (!accumulate_ || autoMask_.any() || uiPrefs_.connectedOnly || uiPrefs_.viewFalloff || uiPrefs_.contactFacing || uiPrefs_.visibleOnly) return "a brush option";
+    }
     if (Sculptor::copies(symmetry_).size() != 1) return "symmetry";
     if (!mesh.layers.empty()) return "layers";
     if (mesh.hasMask()) return "a mask";
@@ -212,7 +214,8 @@ void App::screenFirstGather() {
         pictureTaken_ = {}, pictureTakenAll_ = false;
         if (mesh.dirty() || mesh.changeStamp == 0 || mesh.normals.size() != mesh.vertexCount()) return; // (not with the renderer yet)
     }
-    if (pictureTakenAll_ || screenFirstRefusal()) return; // (the next stroke as things are set now, not the last one's)
+    // (Whatever the brush: what a stroke is made of is set at its press, so after a Smooth it is still the Smooth's.)
+    if (pictureTakenAll_ || paintMode_ || screenFirstRefusal(true)) return;
     if (pictureTaken_.each == 0) pictureTaken_.start(mesh, groundEach(mesh));
     pictureTakenAll_ = pictureTaken_.take(mesh, size_t(1) << 17); // (some 2 ms)
     if (!pictureTakenAll_) redrawIn(0.0);
