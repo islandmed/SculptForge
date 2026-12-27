@@ -4084,6 +4084,7 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
     grabScale_ = std::clamp(p.strength * 2.0f, 0.0f, 1.0f);
     grabFocal_ = p.focal;
     grabSmooth_ = !p.surfaceDistance && !p.viewFalloff && !p.visibleOnly && !p.frontFacesOnly && !p.autoMask;
+    grabPlain_ = grabSmooth_ && !p.connectedOnly;
     if (!active_) return;
     if (mesh.micro) inkMesh_ = &mesh;
     // A micro level (core/Micro.h): Move deforms the base cage below it (dual scale: the detail is relative to the

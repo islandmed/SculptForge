@@ -9,9 +9,11 @@
 #include "core/GrabField.h"
 #include "core/UploadOrder.h"
 #include "render/BufferUpload.h"
+#include "render/Clusters.h"
 #include "render/GL.h"
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 namespace sf {
@@ -23,6 +25,9 @@ public:
 
     // Sends `field` for a mesh laid out by `order`. False: this GPU can't hold it.
     bool set(const GrabField& field, const UploadOrder& order);
+    // A field that is a formula: nothing to send, only which clusters (their bounds) it reaches.
+    void setFormula(const GrabField& field, const UploadOrder& order, std::span<const ClusterBounds> bounds);
+    bool formula() const { return formula_; }
     void drop() { on_ = false; }
     void release();
     // Whether it was made for this layout, and the clusters it moves or turns.
@@ -35,7 +40,7 @@ public:
 private:
     GLuint codes_ = 0, words_ = 0;
     size_t slots_ = 0, capacity_ = 0;
-    bool on_ = false;
+    bool on_ = false, formula_ = false;
     std::vector<uint8_t> touched_; // per cluster
     std::vector<uint32_t> staging_;
     BufferUpload upload_;
