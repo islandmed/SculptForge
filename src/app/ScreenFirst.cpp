@@ -65,6 +65,8 @@ void App::setPictureStrokes(bool on) {
     status_ = on ? "New engine on" : "New engine off: strokes work as before";
 }
 
+bool App::screenFirstTakes(BrushType b) { return b == BrushType::Standard || b == BrushType::Clay; }
+
 const char* App::screenFirstRefusal(bool anyBrush) {
     // A graphics card in software draws a frame slower than the brush works.
     static const bool software = [] {
@@ -81,7 +83,7 @@ const char* App::screenFirstRefusal(bool anyBrush) {
     if (software || renderer_.pictureFailed()) return "this graphics card";
     if (!anyBrush) {
         if (!strokeSculpt_ || strokePaint_ || strokeMask_ || strokeFaceGroup_) return "painting and masking";
-        if (strokeRecipe() || !(strokeBrush_ == BrushType::Standard || strokeBrush_ == BrushType::Clay)) return "this brush";
+        if (strokeRecipe() || !screenFirstTakes(strokeBrush_)) return "this brush";
         if (strokeType_ != StrokeType::Dots && strokeType_ != StrokeType::LazyMouse) return "this stroke type";
         if (!doc_.brushAlpha.empty() || (alphaPool_ && !alphaPool_->empty()) || rollStroke_ || doc_.stencil.active()) return "an alpha or a stencil";
         if (!accumulate_ || autoMask_.any() || uiPrefs_.connectedOnly || uiPrefs_.viewFalloff || uiPrefs_.contactFacing || uiPrefs_.visibleOnly) return "a brush option";
@@ -233,11 +235,13 @@ void App::screenFirstNear() {
     // When a stroke could be a picture's: the same rests as for its points (screenFirstGather), and a brush it takes.
     if (!screenFirstOn() || doc_.mesh.vertexCount() < heavyFrom() || screenFirst_ != ScreenFirst::Off || picture_ || pictureRest_ || !pictureStrokes_.empty() || !pictureOnMesh_.empty() ||
         renderer_.pictureStands() || drag_ != Drag::None || strokeDraining() || paintMode_ || (solver_ && solver_->busy()) || screenFirstRefusal(true) ||
-        !(activeBrush() == BrushType::Standard || activeBrush() == BrushType::Clay)) {
-        pictureNearFrames_ = 0, pictureNearWorst_ = 0.0;
+        !screenFirstTakes(activeBrush())) {
+        pictureNearFrames_ = 0, pictureNearWorst_ = pictureNearFrame_ = 0.0, pictureNearLast_ = 0;
         return;
     }
     const Uint64 t0 = SDL_GetTicksNS();
+    if (pictureNearLast_) pictureNearFrame_ = std::max(pictureNearFrame_, double(t0 - pictureNearLast_) * 1e-6); // (the card's share of a piece is in the frame after it)
+    pictureNearLast_ = 0;
     glm::ivec2 pixels{0};
     bool all = renderer_.pictureAtHand(pixels);
     if (all && pixels.x > 0 && pixels.y > 0) { // (then the processor's side of it)
@@ -249,12 +253,12 @@ void App::screenFirstNear() {
         }
     }
     if (!all) {
-        ++pictureNearFrames_, pictureNearWorst_ = std::max(pictureNearWorst_, msSince(t0));
+        ++pictureNearFrames_, pictureNearWorst_ = std::max(pictureNearWorst_, msSince(t0)), pictureNearLast_ = t0;
         return redrawIn(0.0);
     }
     if (pictureNearFrames_ > 1)
-        SDL_Log("picture stroke: the pen is near, %.0f MB of the card's memory taken in %d frames, at most %.1f ms of one", double(renderer_.pictureBytes()) * 1e-6, pictureNearFrames_ - 1, pictureNearWorst_);
-    pictureNearFrames_ = 0, pictureNearWorst_ = 0.0;
+        SDL_Log("picture stroke: the pen is near, %.0f MB of the card's memory taken in %d frames, the longest %.1f ms, its own piece at most %.1f ms", double(renderer_.pictureBytes()) * 1e-6, pictureNearFrames_ - 1, pictureNearFrame_, pictureNearWorst_);
+    pictureNearFrames_ = 0, pictureNearWorst_ = pictureNearFrame_ = 0.0;
 }
 
 void App::screenFirstForget() {

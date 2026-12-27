@@ -743,6 +743,7 @@ private:
     int screenFirstShots_ = 0;
     ScreenSculpt::Dab screenFirstBrush(const ScreenSculpt& pic, float x, float y);
     void screenFirstGround();
+    static bool screenFirstTakes(BrushType b); // the picture has this brush: the one place that says so
     void screenFirstGather();        // its points, a part each frame while nothing else goes on, so the press needn't read them
     ScreenSculpt::Taken pictureTaken_;
     bool pictureTakenAll_ = false;
@@ -754,7 +755,8 @@ private:
     glm::vec2 pictureNear_{-1.0f};
     double pictureNearAt_ = 0.0; // the pointer last moved over the view
     int pictureNearFrames_ = 0;
-    double pictureNearWorst_ = 0.0;
+    double pictureNearWorst_ = 0.0, pictureNearFrame_ = 0.0; // ms: of one piece, and from one of these frames to the next, the longest
+    Uint64 pictureNearLast_ = 0;
     void setPictureStrokes(bool on);
     void drawPictureStrokesChip();
     std::string pictureWhy_; // why the last stroke on a heavy model went today's way; empty: it did not
