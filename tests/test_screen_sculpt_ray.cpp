@@ -127,6 +127,20 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
     const Shown shown(start);
     Mesh bent = start;
     Beside beside; // (on a Micro level)
+    // There: the same with 1, 3 and 4 rings, dab by dab (a corner hangs on its neighbours' normals at every dab before: more dabs may want more rings), and the
+    // points the lay takes along, all with their own normals.
+    constexpr int kRings[3] = {1, 3, 4};
+    MeshRay other[3];
+    Beside others[3];
+    std::optional<Ride> ride;
+    std::string perDab;
+    float laid = 0.0f;
+    if (shown.micro) {
+        for (MeshRay& o : other) o.begin(start, tree, weight, atReach);
+        std::vector<uint32_t> every1(start.vertexCount());
+        std::iota(every1.begin(), every1.end(), 0u);
+        if (!weight && !atReach) ride.emplace(start, std::vector<float>{}, every1);
+    }
     BVH bentTree;
     bentTree.build(bent);
     size_t rays = 0, differ = 0, over = 0;
@@ -143,6 +157,8 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
         const bool hitA = ray.cast(from, way, a);
         ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         const bool check = (k % every == 0 || k + 1 == dabs);
+        const auto off = [](const Beside& b) { return b.differ + b.over; };
+        const size_t before[4] = {off(others[0]), off(beside), off(others[1]), off(others[2])};
         if (check) {
             if (stale && !shown.micro) bentTree.refitAll(bent), stale = false;
             std::optional<Brute> brute;
@@ -153,6 +169,8 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
                     ++rays;
                     if (brute) {
                         beside.add(ray, *brute, o, way, radius);
+                        for (int n = 0; n < 3; ++n) MeshRay::tryRings = kRings[n], others[n].add(other[n], *brute, o, way, radius);
+                        MeshRay::tryRings = 2;
                         continue;
                     }
                     RayHit x, y;
@@ -164,6 +182,11 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
                     }
                 }
         }
+        if (check && shown.micro) {
+            char at[96];
+            std::snprintf(at, sizeof at, " | after %d: %zu %zu %zu %zu", k, off(others[0]) - before[0], off(beside) - before[1], off(others[1]) - before[2], off(others[2]) - before[3]);
+            perDab += at;
+        }
         if (!hitA) continue;
         // (the dab lands where the ray hit: its place needn't be checked here to be a fair dab)
         ScreenSculpt::OnMesh d;
@@ -174,7 +197,12 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
         d.kernel = PlaneKernel::forDab(type, p, a.normal, a.position);
         ray.add(d);
         if (shown.micro) {
+            for (MeshRay& o : other) o.add(d);
             dabbed(bent, shown, d, weight);
+            if (ride) {
+                ride->through(std::span(&d, 1));
+                for (size_t i = 0; i < ride->who.size(); ++i) laid = std::max(laid, glm::distance(ride->feet[i], bent.positions[ride->who[i]]));
+            }
             continue;
         }
         for (size_t v = 0; v < bent.vertexCount(); ++v) {
@@ -189,6 +217,7 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
     if (shown.micro) {
         std::printf("%s brush %d radius %.2f, %d dabs: %zu rays, against every fine triangle: hit or miss differs on %zu, over .01 r on %zu (of both, %zu where it is sheer), p99 %.5f r, worst %.5f r; pen's cast %.3f ms a dab\n", name, int(type), double(radius),
                     dabs, rays, beside.differ, beside.over, beside.sheer, beside.at(0.99), beside.at(1.0), ms / double(dabs));
+        std::printf("    rays off with 1, 2, 3, 4 rings%s\n    the lay's own points %.6f r off at most%s; %u leaves opened, %u points taken through a dab\n", perDab.c_str(), double(laid / radius), ride ? "" : " (not asked)", ray.work().y, ray.work().z);
         std::fflush(stdout);
         CHECK(beside.differ + beside.over == 0);
         return;
@@ -417,7 +446,7 @@ TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) {
                     const size_t out = boxes.outside();
                     std::sort(casts.begin(), casts.end());
                     std::printf("  brush %d radius %.2f (%.0f base edges), waves of %.1f edges, %.2f high, stroke %d: %zu rays, hit or miss differs on %zu, over .01 r on %zu (of both, %zu where it is sheer), p99 %.4f r, worst %.4f | the mesh's own ray: %zu | still over on %zu of %zu"
-                                " | with 1 ring %zu, 3 rings %zu, 4 rings %zu | the lay %.5f r off at most (over 1e-4 from dab %d); %zu corners outside; pen's cast median %.3f ms, 95th %.3f; %u nodes, %u leaves opened, %u points a dab\n",
+                                " | rays off with 1 ring %zu, 3 rings %zu, 4 rings %zu | the lay %.5f r off at most (over 1e-4 from dab %d); %zu corners outside; pen's cast median %.3f ms, 95th %.3f; %u nodes, %u leaves opened, %u points taken through a dab\n",
                                 int(type), double(radius), double(radius / edge), double(wave / edge), double(high / edge), stroke, ours.rays, ours.differ, ours.over, ours.sheer, ours.at(0.99), ours.at(1.0), meshRay, stillOver, stills,
                                 others[0].differ + others[0].over, others[1].differ + others[1].over, others[2].differ + others[2].over, double(laid / radius), laidFrom, out,
                                 casts[casts.size() / 2], casts[casts.size() * 95 / 100], ray.work().x, ray.work().y, ray.work().z);

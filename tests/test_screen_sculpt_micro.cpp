@@ -807,6 +807,55 @@ void places(const Scene& s, float edges, float strength) {
     }
 }
 
+// Whole strokes with asked places, ours altogether, each begun on a picture drawn from the mesh it finds (as one that waited is done again when it is laid).
+void asked(const Scene& s, float edges, float strength, int strokes) {
+    const float r = edges * s.edge, spacing = r * 0.15f, length = glm::distance(s.path.from, s.path.to);
+    const auto show = [&](const char* name, const Mesh& m) {
+        const Result c = compare(s.rough, m);
+        std::printf("  ASKED %-8s r %3.0f edges I %2.0f x%-2d | %-20s | edge p99 %.3f max %.2f turned %% %.6f of %zu\n", s.name.c_str(), double(edges), double(strength * 100.0f), strokes, name, c.p99, c.longest, c.turned * 100,
+                    size_t(c.triangles));
+        std::fflush(stdout);
+    };
+    Mesh today = s.rough;
+    onMesh(today, s.look, s.path, r, strength, strokes);
+    show("today", today);
+    Mesh m = s.rough;
+    BVH bvh;
+    bvh.build(m);
+    Sculptor sc;
+    ScreenSculpt::Scratch scratch;
+    for (int k = 0; k < strokes; ++k) {
+        BVH tree; // (the picker's own: the stroke before has moved the mesh)
+        tree.build(m);
+        const std::vector<float> depth = depthOf(m, s.look);
+        ScreenSculpt pic;
+        CHECK(pic.begin(s.look.v, depth));
+        const auto picker = std::make_shared<LookPick>(s.look, m, tree);
+        pic.pickWith(picker);
+        ScreenSculpt::Dab d;
+        const glm::vec2 first = k % 2 ? s.path.to : s.path.from;
+        d.x = first.x, d.y = first.y, d.radius = r, d.strength = strength;
+        size_t each = 1;
+        while (m.vertexCount() / each > (size_t(1) << 20)) each *= 2;
+        pic.ground(m, each, &d);
+        for (int i = 0; float(i) * spacing <= length; ++i) {
+            const float at = float(i) * spacing;
+            const glm::vec2 p = glm::mix(s.path.from, s.path.to, (k % 2 ? length - at : at) / length);
+            d.x = p.x, d.y = p.y;
+            pic.dab(d);
+        }
+        CHECK(!pic.letGo());
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> moves;
+        pic.lay(m, scratch, points, moves);
+        CHECK(!points.empty());
+        CHECK(sc.beginStroke(m, "Sculpt"));
+        sc.layMoves(m, bvh, points, moves);
+        sc.endStroke();
+    }
+    show("asked, laid by us", m);
+}
+
 // 200 dabs to and fro over one radius: which are refused beside the brush on the mesh, and what the stroke costs if it has to be done again.
 void onePlace(const Scene& s, float edges, float strength) {
     const float r = edges * s.edge, step = 0.15f * r;
@@ -1065,6 +1114,7 @@ TEST(screen_sculpt_on_a_real_micro_level) {
                     if (part == "pieces" && c.z > 1.0f) pieces(s, c.x, c.y, int(c.z));
                     if (part == "controls") controls(s, c.x, c.y, int(c.z));
                     if (part == "places" && c.z == 1.0f && c.x > 300.0f && shape != Shape::Folds) places(s, c.x, c.y);
+                    if (part == "asked" && c.x < 300.0f) asked(s, c.x, c.y, int(c.z));
                     if (part == "oneplace" && c.z == 1.0f && c.x == 40.0f && shape == Shape::Rim) onePlace(s, c.x, 0.5f), onePlace(s, c.x, 1.0f);
                     continue;
                 }
