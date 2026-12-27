@@ -850,7 +850,7 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
             const glm::dvec3 mixed = glm::mix(held > 0.0 ? glm::normalize(of.normal) : front, front, take);
             if (glm::length(mixed) > 1e-6) of.normal = mixed;
             // And the plane's place from the facing side by as much: between the two walls, Clay would find the near one hardly below it.
-            // Clay only, whose far points have a plane of their own: Flatten and Trim would pull the far wall all the way through to it.
+            // For the brushes whose far points have a plane of their own (sheetShifts): Trim would pull the far wall all the way through to it.
             if (sheetShifts(k.type))
                 of.center = glm::mix(of.center / of.weight, glm::dvec3(center) + of.facingAt / of.facingWeight, take) * of.weight;
         }

@@ -498,3 +498,91 @@ TEST(screen_sculpt_flatten_on_a_thin_sheet_thickness) {
         CHECK(least > 0.17f); // (within 10 points of today's brush on the mesh, which leaves 27 % here)
     }
 }
+
+namespace {
+
+struct SheetCell {
+    float least = 1.0f; // the thinnest place, of the thickness at the start
+    size_t turned = 0;  // triangles of either wall looking the other way than at the start
+};
+
+// `strokes` times the same short stroke in the middle of a sheet `thick`, by ours (each laid before the next) or by today's brush on the mesh.
+SheetCell onSheet(BrushType brush, float thick, bool invert, int strokes, bool todays, bool* untouched = nullptr) {
+    const glm::vec3 eye(0.0f, 0.0f, 3.0f);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(eye, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 10.0f);
+    v.width = v.height = kSize;
+    const float r = kRadius * (v.proj[1][1] * 0.5f * kSize) / 3.0f;
+    const Mesh start = sheet(thick);
+    Mesh m = start;
+    for (int s = 0; s < strokes; ++s) {
+        if (todays) {
+            BVH tree;
+            tree.build(m);
+            Sculptor sc;
+            CHECK(sc.beginStroke(m, "Sculpt"));
+            for (float t = -0.06f; t <= 0.06f; t += kRadius * 0.15f) {
+                const glm::vec3 way = glm::normalize(glm::vec3(t, 0.0f, 0.0f) - eye);
+                RayHit hit;
+                if (!tree.raycast(m, eye, way, hit)) continue;
+                DabParams p;
+                p.center = hit.position, p.viewDir = way, p.eye = eye, p.radius = kRadius, p.strength = 0.5f, p.invert = invert;
+                sc.dab(m, tree, brush, p, Symmetry{false, false, false});
+            }
+            sc.endStroke();
+        } else {
+            ScreenSculpt pic;
+            ScreenSculpt::Scratch scratch;
+            CHECK(pic.begin(v, depthOf(m, v)));
+            pic.ground(m, 1);
+            for (float t = -0.06f; t <= 0.06f; t += kRadius * 0.15f) {
+                const glm::vec4 q = v.proj * v.view * glm::vec4(t, 0.0f, 0.0f, 1.0f);
+                const glm::vec2 at = (glm::vec2(q) / q.w * 0.5f + 0.5f) * float(kSize);
+                ScreenSculpt::Dab d;
+                d.x = at.x, d.y = at.y, d.radius = r, d.strength = 0.5f, d.invert = invert, d.brush = brush;
+                pic.dab(d);
+            }
+            if (untouched)
+                for (const ScreenSculpt::OnMesh& d : pic.onMesh(nullptr, nullptr)) *untouched = *untouched && d.farBehind == 0.0f && d.side.z == 0.0f;
+            std::vector<uint32_t> points;
+            std::vector<glm::vec3> moves;
+            pic.lay(m, scratch, points, moves);
+            for (size_t k = 0; k < points.size(); ++k) m.positions[points[k]] += moves[k];
+            m.recomputeAllNormals();
+        }
+    }
+    SheetCell out;
+    const size_t front = size_t(kRow) * kRow;
+    for (size_t i = 0; i < front; ++i) out.least = std::min(out.least, (m.positions[i].z - m.positions[i + front].z) / thick);
+    for (const glm::uvec3& t : start.triangles) {
+        const auto normal = [&t](const Mesh& of) { return glm::cross(of.positions[t.y] - of.positions[t.x], of.positions[t.z] - of.positions[t.x]); };
+        out.turned += glm::dot(normal(start), normal(m)) < 0.0f;
+    }
+    return out;
+}
+
+} // namespace
+
+TEST(screen_sculpt_flatten_on_thin_sheets_is_no_thinner_than_todays) {
+    for (const float of : {0.05f, 0.1f, 0.2f})
+        for (const bool invert : {false, true})
+            for (const int strokes : {1, 10}) {
+                const SheetCell ours = onSheet(BrushType::Flatten, of * kRadius, invert, strokes, false), today = onSheet(BrushType::Flatten, of * kRadius, invert, strokes, true);
+                std::printf("  SHEET Flatten %.2f r %s, %2d stroke(s): thinnest %.0f %% (today's %.0f %%), turned %zu (%zu)\n", double(of), invert ? "Invert" : "plain ", strokes,
+                            double(ours.least * 100.0f), double(today.least * 100.0f), ours.turned, today.turned);
+                CHECK(ours.least > today.least - 0.1f);
+                CHECK(ours.turned <= today.turned);
+            }
+    const SheetCell ours = onSheet(BrushType::Trim, 0.1f * kRadius, false, 1, false), today = onSheet(BrushType::Trim, 0.1f * kRadius, false, 1, true);
+    std::printf("  SHEET Trim 0.10 r plain, 1 stroke: thinnest %.0f %% (today's %.0f %%), turned %zu (%zu)\n", double(ours.least * 100.0f), double(today.least * 100.0f), ours.turned, today.turned);
+}
+
+// On a thick body the thin sheets' rule takes nothing, and all it changes is behind that: Flatten is to the bit what it was.
+TEST(screen_sculpt_flatten_on_a_thick_body_is_as_before) {
+    for (const bool invert : {false, true}) {
+        bool untouched = true;
+        onSheet(BrushType::Flatten, 2.0f * kRadius, invert, 1, false, &untouched);
+        CHECK(untouched);
+    }
+}
