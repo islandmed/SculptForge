@@ -181,7 +181,7 @@ private:
     };
     glm::vec3 inMesh(float x, float y, float z) const; // a place of the picture at a depth
     glm::vec3 toPicture(const glm::vec3& p) const; // pixels and depth
-    bool settle(float& x, float& y, float r) const; // to the nearest place within r pixels that shows the surface. False: none
+    bool settle(float& x, float& y, float r, const std::vector<float>* on = nullptr) const; // to the nearest place within r pixels that shows the surface (`on`: in that picture). False: none
     // Points of the mesh that go along with the dabs.
     struct Ground {
         std::vector<glm::vec3> pos, nrm, first, leans; // first: before the stroke (empty: nobody asked yet); leans: how fast the weights grow there
@@ -208,7 +208,11 @@ private:
     // `touched`: that place, where it is known.
     static size_t planeOn(Ground& g, OnMesh& d, bool keep = true, const glm::vec3* touched = nullptr); // the dab's plane and the place the pen touches, from how many points. 0: d stays as it is
     // Where the pen at x, y touches the surface as the dabs have left it: the place of the first picture that they carry there. False: not found.
-    bool touches(float x, float y, float r, glm::vec3& at) const;
+    // `start`: a place of the first picture to look from where it shows nothing at x, y.
+    bool touches(float x, float y, float r, glm::vec3& at, const glm::vec2* start = nullptr) const;
+    // Where a dab at x, y goes: there, or, beside the model, where the brush on the mesh finds its outline (pickNearCursor), as the dabs have left it. x, y: the
+    // place on the picture then. `known`: `at` is where it touches. False: nothing within r.
+    bool place(float& x, float& y, float r, glm::vec3& at, bool& known) const;
     bool allThere(const glm::vec3& center, float reach, float pixels) const; // every point of the mesh within reach goes along
     static void moveGround(Ground& g, const OnMesh& d);
     std::shared_ptr<Ground> ground_; // goes on from stroke to stroke; one that is finished doesn't look at it again

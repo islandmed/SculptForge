@@ -8,6 +8,7 @@
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
 #include "core/Sculpt.h"
+#include "core/Stroke.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -393,5 +394,73 @@ TEST(screen_sculpt_the_pen_touches_the_surface_the_dabs_have_left) {
         std::printf("  where the pen touches, %s%s, ten strokes: %.4f radii off the mesh's, %.4f at most\n", brushName(brush), held ? " (points only)" : "", sum / double(many), double(most));
         CHECK(sum / double(many) < (held ? 0.01 : 0.004));
         CHECK(most < (held ? 0.1f : 0.03f));
+    }
+}
+
+TEST(screen_sculpt_beside_the_model_a_dab_goes_where_the_mesh_has_its_outline_now) {
+    Mesh ball = makeIcosphere(7); // (164000 points)
+    ball.recomputeAllNormals();
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 6.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f)), v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 20.0f), v.width = v.height = kSize;
+    const glm::vec3 eye(0.0f, 0.0f, 6.0f);
+    const glm::mat4 see = v.proj * v.view, back = glm::inverse(see);
+    const auto cast = [&](const Mesh& m, const BVH& bvh, float x, float y, RayHit& hit) {
+        const glm::vec4 q = back * glm::vec4(x / kSize * 2.0f - 1.0f, y / kSize * 2.0f - 1.0f, 1.0f, 1.0f);
+        return bvh.raycast(m, eye, glm::normalize(glm::vec3(q) / q.w - eye), hit);
+    };
+    BVH bvh;
+    bvh.build(ball);
+    std::vector<float> depth(size_t(kSize) * kSize, 1.0f);
+    for (int y = 0; y < kSize; ++y)
+        for (int x = 0; x < kSize; ++x)
+            if (RayHit hit; cast(ball, bvh, float(x) + 0.5f, float(y) + 0.5f, hit)) {
+                const glm::vec4 q = see * glm::vec4(hit.position, 1.0f);
+                depth[size_t(y) * kSize + size_t(x)] = q.z / q.w * 0.5f + 0.5f;
+            }
+    int rim = kSize / 2;
+    while (rim + 1 < kSize && depth[size_t(kSize / 2) * kSize + size_t(rim + 1)] < 1.0f) ++rim;
+    for (const bool in : {false, true}) {
+        Mesh laid = ball;
+        std::vector<ScreenSculpt> pics(8);
+        CHECK(pics[0].begin(v, depth));
+        pics[0].ground(ball, 4);
+        ScreenSculpt::Dab d;
+        d.radius = 40.0f, d.strength = 0.8f, d.brush = BrushType::Standard, d.invert = in;
+        double sum = 0.0;
+        float most = 0.0f, gone = 0.0f;
+        size_t many = 0;
+        for (size_t k = 0; k < pics.size(); ++k) {
+            if (k) {
+                pics[k].beginOn(pics[k - 1]);
+                BVH now;
+                now.build(laid);
+                RayHit edge;
+                float x = float(rim) - 60.0f;
+                while (cast(laid, now, x, kSize * 0.5f, edge)) x += 0.25f;
+                gone = x - float(rim) - 1.0f; // how far the outline has gone
+                for (int i = 0; i <= 10; ++i) {
+                    ScreenSculpt one;
+                    one.beginOn(pics[k - 1]);
+                    ScreenSculpt::Dab only = d;
+                    only.x = float(rim) - 20.0f + 5.0f * float(i), only.y = kSize * 0.5f + 0.3f, only.strength = 0.0f;
+                    RayHit hit;
+                    const bool today = pickNearCursor(only.x, only.y, only.radius, [&](float px, float py, RayHit& h) { return cast(laid, now, px, py, h); }, hit), mine = one.dab(only);
+                    CHECK(today == mine);
+                    if (!today || !mine) continue;
+                    const glm::vec4 a = see * glm::vec4(hit.position, 1.0f), b = see * glm::vec4(one.onMesh(nullptr, nullptr).front().kernel.center, 1.0f);
+                    const float off = glm::length(glm::vec2(a) / a.w - glm::vec2(b) / b.w) * 0.5f * kSize;
+                    sum += off, most = std::max(most, off), ++many;
+                }
+            }
+            for (int i = 0; i <= 8; ++i) {
+                d.x = float(rim) - 40.0f + 6.0f * float(i), d.y = kSize * 0.5f + 0.3f;
+                CHECK(pics[k].dab(d));
+            }
+            lay(pics[k], laid);
+        }
+        std::printf("  beside the model, %s: the outline has gone %.1f px; dabs %.2f px off the mesh's, %.2f at most (%zu)\n", in ? "carved" : "raised", double(gone), sum / double(many), double(most), many);
+        CHECK(many > 50);
+        CHECK(sum / double(many) < 1.0);
+        CHECK(most < 4.0f);
     }
 }
