@@ -80,7 +80,7 @@ private:
     int shown_ = 0;
     Box drawn_[2];
     // draw() keeps what it drew: anew only what changed since, or all of it where the look did.
-    Box fresh_[2], begun_[2]; // begun_: where the begun dab showed the last time (it is gone again by the next)
+    Box fresh_[2], kept_[2], begun_[2]; // kept_: what was drawn_ the last time; begun_: where the begun dab showed the last time (it is gone again by the next)
     int around_ = 0;          // the farthest any point is from its pixel, and one
     bool whole_ = true, lastUnlit_ = false;
     float lastStep_ = 0.0f;
