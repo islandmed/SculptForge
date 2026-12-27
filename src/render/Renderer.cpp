@@ -4723,6 +4723,8 @@ bool Renderer::drawFacts() {
     gl::Enable(GL_DEPTH_TEST);
     gl::DepthFunc(GL_LEQUAL);
     drawAlpha_ = 1.0f;
+    const Aside aside(*this);
+    viewPass_ = false; // (its own pass, not through draw())
     factsPass_ = true;
     drawItem(*s, *item, pictureSettings_);
     factsPass_ = false;
@@ -4780,8 +4782,8 @@ void Renderer::keepPaneForPicture(const Viewport& pane, const Viewport& small) {
 bool Renderer::drawBehind(const Camera& camera) {
     const std::vector<DrawItem> scene = drawList_;
     std::erase_if(drawList_, [](const DrawItem& i) { return i.active; });
-    const size_t drawn = lastDrawn_, coarse = lastCoarseClusters_;
-    const bool preview = previewOnly_, still = stillWanted_, proxy = proxyUsed_, moved = cameraMoved_, grid = floorGridDrawn_, occluded = occlusionDrawn_;
+    const Aside aside(*this);
+    const bool moved = cameraMoved_, grid = floorGridDrawn_, occluded = occlusionDrawn_;
     gl::BindFramebuffer(GL_FRAMEBUFFER, viewFbo_);
     draw(camera, viewW_, viewH_, pictureSettings_, pictureViewport_);
     gl::Disable(GL_SCISSOR_TEST);
@@ -4790,7 +4792,7 @@ bool Renderer::drawBehind(const Camera& camera) {
     gl::BlitFramebuffer(0, 0, viewW_, viewH_, 0, 0, viewW_, viewH_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     if (occlusionWanted(pictureSettings_)) applyOcclusion(viewFbo_, viewResolveFbo_, viewW_, viewH_);
     drawList_ = scene;
-    lastDrawn_ = drawn, lastCoarseClusters_ = coarse, previewOnly_ = preview, stillWanted_ = still, proxyUsed_ = proxy, cameraMoved_ = moved;
+    cameraMoved_ = moved;
     floorGridDrawn_ = grid, occlusionDrawn_ = occluded;
     return picture_.holdBehind(viewFbo_, viewResolveFbo_);
 }
@@ -5304,9 +5306,11 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
     lastDrawn_ = 0;
     lastCoarseClusters_ = 0;
     previewOnly_ = stillWanted_ = false;
-    if (!thumbnailPass_) {
+    viewPass_ = !aside_ && !settings.fullDetail; // (a thumbnail or an offline frame says nothing of the view)
+    if (viewPass_) {
+        viewCoarse_ = false;
         StillRate& rate = previewWaits_ && waitRate_.any > 0.0 ? waitRate_ : stillRate_;
-        const bool wanted = !settings.motionProxy && !settings.stroking && !settings.fullDetail &&
+        const bool wanted = !settings.motionProxy && !settings.stroking &&
                             rate.tryWanted(previewMs_, previewLimitMs_, previewTriangles_);
         // (not under a hand: the pen that comes down in a slow frame waits for it)
         fullTry_ = wanted && std::min(settings.stillSeconds, settings.idleSeconds) >= StillRate::kFullTryDelay;
@@ -6307,13 +6311,13 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
         switch (coarseDraw(f)) {
         case CoarseDraw::Full: coarse = false; break;
         case CoarseDraw::Preview:
-            if (fullTry_ && !thumbnailPass_) {
+            if (fullTry_ && viewPass_) {
                 coarse = false;
                 SDL_Log("Full detail tried at rest: %zu triangles, estimated %.0f ms", inView, f.fullFrameMs);
                 break;
             }
             previewOnly_ = true;
-            if (!thumbnailPass_) {
+            if (viewPass_) {
                 previewMs_ += f.fullFrameMs;
                 previewTriangles_ += inView;
                 previewWaits_ = previewWaits_ || waits;
@@ -6334,6 +6338,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
         cull(s, frameCull_, settings.motionProxy && coarseAllowed && !perTriangle);
     }
     lastCoarseClusters_ += coarseClusters_.size();
+    if (viewPass_ && !coarseClusters_.empty()) viewCoarse_ = true;
     // The back faces left in clusters along the silhouette: the GPU skips them too when they can't show.
     if (cullBackfaces_ || xrayCull_) gl::Enable(GL_CULL_FACE);
     if (xrayCull_) gl::CullFace(xrayCull_);
@@ -6959,6 +6964,7 @@ bool Renderer::renderMeshThumbnail(Mesh& mesh, const Camera& camera, int size, c
     std::vector<DrawItem> scene;
     scene.swap(drawList_);
     drawList_.push_back({kThumbnailSlot, true});
+    const Aside aside(*this);
     thumbnailPass_ = true;
     const bool ok = renderToImage(camera, size, size, settings, rgba, error);
     thumbnailPass_ = false;
@@ -7008,11 +7014,10 @@ bool Renderer::renderPartThumbnail(uint32_t id, float yaw, float pitch, int size
     std::vector<DrawItem> scene;
     scene.swap(drawList_);
     drawList_.push_back({id, false, flat, litsphere}); // (not active: no ghost, draft or mask on it; its own material)
-    const bool proxyUsed = proxyUsed_;
+    const Aside aside(*this); // (what the view drew decides which proxies sync keeps current)
     thumbnailPass_ = true;
     const bool ok = renderToImage(camera, size, size, thumb, rgba, error);
     thumbnailPass_ = false;
-    proxyUsed_ = proxyUsed; // (what the view drew decides which proxies sync keeps current)
     drawList_.swap(scene);
 
     gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo));
@@ -7063,11 +7068,10 @@ bool Renderer::renderSilhouette(const Camera& camera, int width, int height, con
     sil.motionProxy = triangles >= kProxyTriangles;
     std::vector<DrawItem> scene = drawList_; // (every visible Part, none active: no ghost, draft or mask)
     for (DrawItem& item : drawList_) item.active = false;
-    const bool proxyUsed = proxyUsed_;
+    const Aside aside(*this); // (what the view drew decides which proxies sync keeps current)
     thumbnailPass_ = true; // (transparent background, no grid; the picture's alpha is the coverage)
     const bool ok = renderToImage(camera, width, height, sil, rgba, error);
     thumbnailPass_ = false;
-    proxyUsed_ = proxyUsed;
     drawList_.swap(scene);
 
     gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo));

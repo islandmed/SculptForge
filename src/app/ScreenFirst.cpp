@@ -356,7 +356,7 @@ uint64_t App::screenFirstShown() const {
     uint64_t h = screenFirstScene();
     const auto add = [&](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
     add(uint64_t(doc_.undo.undoCount())), add(doc_.mesh.changeStamp), add(doc_.mesh.vertexCount());
-    add(renderer_.coarseDrawnClusters() > 0); // (taken of the coarse view, it isn't the picture of the full one that followed)
+    add(renderer_.viewCoarse()); // (taken of the coarse view, it isn't the picture of the full one that followed)
     for (const Part& p : doc_.parts) add(p.data ? p.data->mesh.changeStamp : 0);
     return h ? h : 1;
 }
