@@ -1179,6 +1179,17 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
             turned = std::max(turned, glm::distance(a[i].kernel.areaNormal, b[i].kernel.areaNormal));
         }
         std::printf("  the third stroke (%s%s), its points taken before the first was laid: planes %.5f radii and %.5f off those of the laid mesh at most\n", brushName(brush), grid ? ", on the grid" : "", double(plane), double(turned));
+        // What that does: to the picture while the pen is down (the stroke laid as it was shown), and to the mesh, for which a stroke across waiting ones is done again.
+        CHECK(three.crosses());
+        ScreenSculpt again;
+        CHECK(three.again(again, mesh, press, castOn(mesh, tree)) == ScreenSculpt::Again::Done);
+        Mesh shown = mesh, done = mesh, waited = mesh;
+        lay(three, shown), lay(again, done), lay(sure, waited);
+        const float high = apart(waited, mesh), r = b.empty() ? 1.0f : b[0].kernel.r;
+        std::printf("  %s%s: %.4f radii high; as shown %.5f radii off the one that waited (%.2f px at a 240 px brush), as laid %.7f\n", brushName(brush), grid ? ", on the grid" : "", double(high / r),
+                    double(apart(shown, waited) / r), double(240.0f * apart(shown, waited) / r), double(apart(done, waited) / r));
+        CHECK(high > 0.0f);
+        CHECK(apart(done, waited) == 0.0f);
         CHECK(plane < 0.01f);
         CHECK(turned < 0.02f);
         CHECK(three.scarce() == 0);
