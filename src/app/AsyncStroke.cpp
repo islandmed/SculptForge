@@ -466,7 +466,10 @@ void App::commitSolverBatch() {
     }
     if (s.uploadReady) {
         const auto t0 = std::chrono::steady_clock::now();
-        renderer_.commitStrokeUpload(s.upload);
+        // A stroke laid from its picture: over the next frames, the picture stands. Everything else at once.
+        const bool spread = s.finalize && !pictureStrokes_.empty() && pictureStrokes_.front()->laid && renderer_.pictureStands() &&
+                            renderer_.spreadStrokeUpload(s.upload, freeCardMemoryMB());
+        if (!spread) renderer_.spreadFinish(), renderer_.commitStrokeUpload(s.upload);
         s.uploadReady = false;
         static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
         if (log) SDL_Log("commit: at %.3f s, %.1f ms", double(SDL_GetTicksNS()) * 1e-9, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());

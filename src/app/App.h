@@ -740,6 +740,8 @@ private:
     int pictureRestFrames_ = 0;   // it stood for since
     double syncMs_ = 0.0;         // the last frame's syncScene()
     bool afterLiftBusy() const;   // work for the laid stroke that is still spread over the next frames: the scene is drawn after it
+    void afterLiftStep();
+    uint64_t freeCardMemoryMB() const; // 0: the driver doesn't say, or it is the computer's own memory
     void afterLiftFinish();       // ... all of it now: a new picture is wanted
     size_t pictureRestUndo_ = 0;
     uint64_t pictureRestMesh_ = 0; // Mesh::changeStamp

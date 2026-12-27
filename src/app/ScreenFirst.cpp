@@ -249,6 +249,7 @@ bool App::screenFirstDab(float x, float y, float pressure) {
 
 void App::screenFirstShow() {
     screenFirstGather();
+    afterLiftStep();
     if (pictureRest_) {
         const Mesh& mesh = doc_.mesh;
         PictureRest now;
@@ -374,7 +375,8 @@ void App::screenFirstPump() {
     if (solver_ && solver_->busy()) return;
     if (solver_ && solver_->done) commitSolverBatch();
     if (pictureStrokes_.front()->laid) screenFirstDone();
-    if (!pictureStrokes_.empty()) screenFirstStart();
+    // (The next one waits until the card has this one: a second list of packed points beside the first would be up to 400 MB more.)
+    if (!pictureStrokes_.empty() && !afterLiftBusy()) screenFirstStart();
 }
 
 void App::screenFirstDone() {
@@ -399,7 +401,7 @@ void App::screenFirstDone() {
     // The scene is drawn anew as soon as nothing is left to do for the stroke, in a frame of its own: the slowest there is on a heavy mesh. The
     // picture goes along the line of sight, the mesh out of the surface: strokes that went on from an old one drifted, a third too low at a rim.
     // Until then it stands, and a stroke that begins now goes on from it. Anything else ends it (screenFirstRestOver).
-    if (drainNextFrame_ || !renderer_.pictureStands() || std::getenv("SF_PICTURE_SHOTS")) return renderer_.dropPicture();
+    if (drainNextFrame_ || !renderer_.pictureStands() || std::getenv("SF_PICTURE_SHOTS")) return afterLiftFinish(), renderer_.dropPicture();
     pictureRest_ = std::exchange(pictureSpare_, nullptr);
     pictureRestFrames_ = 0;
     pictureRestMesh_ = doc_.mesh.changeStamp;
@@ -407,8 +409,24 @@ void App::screenFirstDone() {
     redrawIn(0.0);
 }
 
-bool App::afterLiftBusy() const { return false; }
-void App::afterLiftFinish() {}
+bool App::afterLiftBusy() const { return renderer_.spreading(); }
+
+void App::afterLiftFinish() {
+    renderer_.spreadFinish();
+    screenFirstOnCard();
+}
+
+// Once a frame, before the scene is synced (screenFirstShow).
+void App::afterLiftStep() {
+    if (renderer_.spreading()) {
+        const bool still = renderer_.pictureStands() && partCamera().view() == screenFirstCamera_.view() && partCamera().projection() == screenFirstCamera_.projection();
+        // The last stroke this picture may carry is laid, or the next one waits for the thread: big shares.
+        if (!pictureStrokes_.empty() || (pictureRest_ && pictureRest_->pic.strokesOn() >= PictureRest::kStrokes)) renderer_.spreadHurry();
+        renderer_.spreadStep(still && !picture_ && drag_ == Drag::None);
+        redrawIn(0.0);
+    }
+    if (!renderer_.spreading() && !pictureOnMesh_.empty()) screenFirstOnCard(); // (also when a sync or a still finished it)
+}
 
 void App::screenFirstRestOver() {
     SF_SPAN("picture: rest over");

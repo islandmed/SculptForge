@@ -3638,6 +3638,24 @@ if(SCULPTFORGE_BUILD_TESTS)
                                             $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/sphere.sfui
                                             ${CMAKE_CURRENT_BINARY_DIR}/bench-take --min-seconds 5)
       set_tests_properties(bench_take_sphere PROPERTIES LABELS ui TIMEOUT 240 RUN_SERIAL TRUE)
+    endif()
+    # A painted stroke's way to the graphics card in shares (render/AfterLift.h), in the app's own frame loop: only there is the view drawn, and so a
+    # picture to paint on. Once for each step at which the card may refuse (SF_SPREAD_REFUSE), and with something else happening in the middle.
+    function(sculptforge_after_lift_take name script share refuse)
+      add_test(NAME ui_after_lift_${name} COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/${script}.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/after-lift-${name}.csv --size 1280x720)
+      set_tests_properties(ui_after_lift_${name} PROPERTIES LABELS ui TIMEOUT 240 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST_VERTICES=1000;SF_SPREAD_SHARE_KB=${share};SF_SPREAD_REFUSE=${refuse}")
+    endfunction()
+    sculptforge_after_lift_take(plain after_lift_spread 64 "-2")
+    sculptforge_after_lift_take(first after_lift_spread 64 "0")
+    sculptforge_after_lift_take(later after_lift_spread 64 "2")
+    sculptforge_after_lift_take(swap after_lift_spread 64 "-1")
+    sculptforge_after_lift_take(first_go after_lift_spread 64 "0 go")
+    sculptforge_after_lift_take(later_go after_lift_spread 64 "2 go")
+    sculptforge_after_lift_take(swap_go after_lift_spread 64 "-1 go")
+    sculptforge_after_lift_take(middle after_lift_middle 1 "-2")
+    if(Python3_Interpreter_FOUND)
       add_test(NAME bench_pack_run COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_pack_run.py $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/bench-pack-run)
       set_tests_properties(bench_pack_run PROPERTIES LABELS ui TIMEOUT 900 RUN_SERIAL TRUE)
       add_test(NAME bench_scene_names COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_scene_names.py $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/bench-scene-names)

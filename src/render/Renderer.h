@@ -9,6 +9,7 @@
 #include "core/Reference.h"
 #include "core/Splats.h"
 #include "core/UploadOrder.h"
+#include "render/AfterLift.h"
 #include "render/LiveShade.h"
 #include "render/BufferUpload.h"
 #include "render/Camera.h"
@@ -429,6 +430,19 @@ public:
     void bindStrokeUpload(uint32_t id, StrokeUpload& up);
     void setPersistentUpload(bool on) { persistentUpload_ = on; } // Fast Upload (Preferences > Performance, experimental)
     void commitStrokeUpload(StrokeUpload& up);
+    // The same over several frames, while a picture of the stroke stands (render/AfterLift.h): shares of the packed points go into buffers of their own;
+    // what is drawn doesn't change until one frame copies all of them, on the card, and sets the bounds. false: not this one (no room, a card that
+    // got slow, Fast Upload), commitStrokeUpload then. Takes `up`'s lists and leaves it the empty ones of the stroke before.
+    bool spreadStrokeUpload(StrokeUpload& up, uint64_t freeVideoMB);
+    bool spreading() const { return spread_.pace.busy(); }
+    void spreadHurry() { spread_.pace.hurry(); }
+    // Once a frame, before the scene is synced. calm: no pen down, no view turning.
+    void spreadStep(bool calm);
+    void spreadFinish(); // all of it now
+    const char* spreadLog() const { return spread_.said.c_str(); } // the last landing in words (SF_STROKE_LOG, tests)
+    int spreadCount(int what) const { return what == 0 ? spread_.landings : what == 1 ? spread_.inOneGo : spread_.fullSyncs; } // tests
+    // Tests: GPU slots of the Part whose position isn't the mesh's (half a stroke, an old one); -1 while it is drawn another way.
+    long long pointsOff(uint32_t id, const Mesh& mesh);
     // The stroke uploads gave the clusters they moved quick culling bounds (around their vertices' boxes, which
     // packing finds anyway, without the normal cone, so they are never culled as facing away); at the stroke's
     // end this works out the exact ones (GL thread, the mesh no longer changing).
@@ -612,6 +626,22 @@ private:
         GLsync fence = nullptr;
     } persist_[2];
     int stagingNext_ = 0;
+    struct Spread { // spreadStrokeUpload
+        AfterLift pace;
+        StrokeUpload up;
+        struct Share {
+            GLuint buffer = 0;
+            size_t first = 0, count = 0; // vertices of up.data
+        };
+        std::vector<Share> shares;
+        size_t made = 0; // vertices of up.data in shares
+        int big = 0, refused = 0, refuseAt = -2, landings = 0, inOneGo = 0, fullSyncs = 0; // (the last three: since the start)
+        bool refuseGo = false;
+        double began = 0.0, longest = 0.0;
+        uint64_t layout = 0; // the slot's layoutSerial the pace's memory of slow shares belongs to
+        uint32_t of = 0;     // ... and its Part
+        std::string said;
+    } spread_;
     bool persistentUpload_ = false; // setPersistentUpload
     bool persistentUpload() const;  // the preference, SF_PERSISTENT_UPLOAD=0 / 1 overrides; needs GL_ARB_buffer_storage
     int captureW_ = 0, captureH_ = 0;
@@ -786,6 +816,12 @@ private:
     const bool coarseLod_ = !(std::getenv("SF_COARSE_LOD") && std::string(std::getenv("SF_COARSE_LOD")) == "0");
     void markCoarseDirty(MeshSlot& s, uint32_t c);
     void updateCoarse(MeshSlot& s, const Mesh& mesh);
+    MeshSlot* slotOf(uint32_t id);
+    bool spreadShare(size_t vertices);
+    bool spreadSwap();
+    void spreadSteps(bool calm, bool asked); // asked: spreadFinish
+    void spreadEnd(const char* how);
+    void applyStrokeBounds(MeshSlot& s, StrokeUpload& up);
     size_t lodBudget_ = 0; // the last still draw's triangle budget: sync builds the coarse levels of meshes over it
     void buildCoarse(MeshSlot& s, const Mesh& mesh);
     void installCoarse(MeshSlot& s, std::unique_ptr<CoarseLevels> levels, double buildMs);

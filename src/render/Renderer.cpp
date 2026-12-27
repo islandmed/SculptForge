@@ -2195,6 +2195,7 @@ void Renderer::shutdown() {
     pictureHeld_ = false;
     occlusion_.release();
     stillRelease();
+    if (spreading()) spreadEnd("the graphics go");
     for (auto& s : slots_) freeSlot(s);
     for (Staging& st : persist_) {
         if (st.fence) gl::DeleteSync(st.fence);
@@ -2586,6 +2587,7 @@ void Renderer::syncScene(const std::vector<SceneMesh>& scene) {
             ++it;
             continue;
         }
+        if (spreading() && spread_.up.id == it->id) spreadEnd("the Part is gone"); // (its number may come again)
         freeSlot(*it);
         it = slots_.erase(it);
     }
@@ -3897,6 +3899,11 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
     // Dynamic topology changes topology a little at a time: patches (notePatches) instead of a full upload,
     // until there are too many of them.
     const bool patched = !s.patches.empty() || !mesh.changedTriangles.empty();
+    // What is still on its way to this Part (spreadStrokeUpload) goes first: it is older than what this sync sends. Not into a layout about to go.
+    if (spreading() && spread_.up.id == s.id) {
+        if (s.fresh || mesh.topologyDirty) spreadEnd("the Part is laid out anew");
+        else if (mesh.dirty()) spreadFinish();
+    }
     // A stroke that remeshes (dynamic topology: only it fills changedTriangles) is under way on this mesh.
     if (!stroking_) s.remeshing = false;
     else if (!mesh.changedTriangles.empty()) s.remeshing = true;
@@ -4455,6 +4462,7 @@ GLuint Renderer::paintTexture(uint32_t id) const {
 
 bool Renderer::renderToImage(const Camera& camera, int width, int height, const RenderSettings& settings,
                              std::vector<uint8_t>& rgba, std::string& error) {
+    spreadFinish(); // (a picture of the mesh as it is)
     GLuint fbo[2] = {}, rb[3] = {};
     gl::GenFramebuffers(2, fbo);
     gl::GenRenderbuffers(3, rb);
@@ -6471,6 +6479,10 @@ void Renderer::commitStrokeUpload(StrokeUpload& up) {
         for (const StrokeUpload::Range& r : up.ranges) sent += r.end - r.begin;
         SDL_Log("hand over: %zu calls, %.1f MB of %.1f packed, first call %.1f ms, longest %.1f", up.ranges.size(), double(sent * sizeof(PackedVertex)) * 1e-6, double(up.bytes()) * 1e-6, firstCall, longestCall);
     }
+    applyStrokeBounds(s, up);
+}
+
+void Renderer::applyStrokeBounds(MeshSlot& s, StrokeUpload& up) {
     SF_SPAN("cluster boxes and marks");
     if (!up.movedClusters.empty()) {
         s.bounds.resize(s.order.clusters().size());
@@ -6503,7 +6515,182 @@ void Renderer::commitStrokeUpload(StrokeUpload& up) {
     }
 }
 
+namespace {
+double steadyMs() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+bool cardRefused() { // (reads every error waiting: the calls before this one have none of their own by now)
+    bool refused = false;
+    for (int i = 0; i < 16; ++i) {
+        const GLenum e = gl::GetError();
+        if (e == GL_NO_ERROR) break;
+        refused = true;
+    }
+    return refused;
+}
+size_t shareVertices(bool big) { // (SF_SPREAD_SHARE_KB: tests, a small mesh in many shares)
+    static const size_t bytes = [] {
+        const char* v = std::getenv("SF_SPREAD_SHARE_KB");
+        return v && std::atoll(v) > 0 ? size_t(std::atoll(v)) << 10 : size_t(64) << 20;
+    }();
+    return bytes / sizeof(PackedVertex) * (big ? 3 : 1);
+}
+} // namespace
+
+Renderer::MeshSlot* Renderer::slotOf(uint32_t id) {
+    for (MeshSlot& s : slots_)
+        if (s.id == id) return &s;
+    return nullptr;
+}
+
+bool Renderer::spreadStrokeUpload(StrokeUpload& up, uint64_t freeVideoMB) {
+    spreadFinish();
+    const MeshSlot* s = slotOf(up.id);
+    if (!s || !up.ready || up.staged || up.ranges.empty()) return false;
+    if (spread_.of != up.id || spread_.layout != s->layoutSerial) spread_.pace.laidOutAnew(), spread_.of = up.id, spread_.layout = s->layoutSerial;
+    if (!spread_.pace.spreads() || (freeVideoMB && (uint64_t(up.bytes()) >> 20) * 2 > freeVideoMB)) return false;
+    std::swap(spread_.up, up);
+    if (const char* v = std::getenv("SF_SPREAD_REFUSE")) { // tests: "2" the card refuses the third share, "-1" the swap, "2 go" the rest in one go too
+        spread_.refuseAt = std::atoi(v);
+        spread_.refuseGo = std::strstr(v, "go") != nullptr;
+    }
+    up.ready = false;
+    spread_.made = 0, spread_.big = spread_.refused = 0, spread_.longest = 0.0;
+    spread_.began = steadyMs();
+    spread_.pace.begin(spread_.up.packed, AfterLift::Levels::None, spread_.began);
+    return true;
+}
+
+bool Renderer::spreadShare(size_t vertices) {
+    SF_SPAN("spread: a share");
+    Spread& sp = spread_;
+    const double t0 = steadyMs();
+    const size_t n = std::min(vertices, sp.up.packed - sp.made);
+    while (gl::GetError() != GL_NO_ERROR) {}
+    Spread::Share share{0, sp.made, n};
+    gl::GenBuffers(1, &share.buffer);
+    gl::BindBuffer(GL_COPY_WRITE_BUFFER, share.buffer);
+    gl::BufferData(GL_COPY_WRITE_BUFFER, GLsizeiptr(n * sizeof(PackedVertex)), sp.up.data.data() + sp.made, GL_STATIC_DRAW);
+    gl::BindBuffer(GL_COPY_WRITE_BUFFER, 0);
+    if (cardRefused() || sp.refuseAt == int(sp.shares.size())) {
+        gl::DeleteBuffers(1, &share.buffer);
+        return false;
+    }
+    sp.shares.push_back(share);
+    sp.made += n;
+    const double ms = steadyMs() - t0;
+    sp.longest = std::max(sp.longest, ms);
+    sp.pace.sent(n, ms);
+    return true;
+}
+
+bool Renderer::spreadSwap() {
+    SF_SPAN("spread: the swap");
+    Spread& sp = spread_;
+    MeshSlot& s = *slotOf(sp.up.id);
+    while (gl::GetError() != GL_NO_ERROR) {}
+    gl::BindBuffer(GL_COPY_WRITE_BUFFER, s.vertexBuffer);
+    size_t k = 0;
+    for (const StrokeUpload::Range& r : sp.up.ranges) // (in the order they were packed in, as the shares are)
+        for (size_t at = r.offset, end = r.offset + (r.end - r.begin); at < end;) {
+            while (at >= sp.shares[k].first + sp.shares[k].count) ++k;
+            const Spread::Share& from = sp.shares[k];
+            const size_t n = std::min(end, from.first + from.count) - at;
+            gl::BindBuffer(GL_COPY_READ_BUFFER, from.buffer);
+            gl::CopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, GLintptr((at - from.first) * sizeof(PackedVertex)),
+                                  GLintptr((r.begin + (at - r.offset)) * sizeof(PackedVertex)), GLsizeiptr(n * sizeof(PackedVertex)));
+            at += n;
+        }
+    gl::BindBuffer(GL_COPY_READ_BUFFER, 0);
+    gl::BindBuffer(GL_COPY_WRITE_BUFFER, 0);
+    if (cardRefused() || sp.refuseAt == -1) return false;
+    if (sp.up.regrid) s.grid = sp.up.grid;
+    applyStrokeBounds(s, sp.up);
+    return true;
+}
+
+void Renderer::spreadEnd(const char* how) {
+    Spread& sp = spread_;
+    for (Spread::Share& b : sp.shares) gl::DeleteBuffers(1, &b.buffer);
+    static constexpr const char* kWhy[] = {"", ", no shares for this model from now on: refused", ", no shares for this model from now on: two slow ones in one landing",
+                                           ", no shares for this model from now on: a slow one in two landings running"};
+    char line[320];
+    std::snprintf(line, sizeof line, "landing: %s after %.0f ms, %zu shares (%d big), %d refused, longest share %.1f ms, %.1f MB%s", how, steadyMs() - sp.began,
+                  sp.shares.size(), sp.big, sp.refused, sp.longest, double(sp.up.bytes()) * 1e-6, kWhy[int(sp.pace.why())]);
+    sp.said = line;
+    static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
+    if (log || !sp.pace.spreads()) SDL_Log("%s", line);
+    sp.shares.clear();
+    sp.up.ready = false;
+    sp.made = 0;
+    ++sp.landings;
+    sp.pace.end();
+}
+
+void Renderer::spreadStep(bool calm) { spreadSteps(calm, false); }
+
+void Renderer::spreadSteps(bool calm, bool asked) {
+    Spread& sp = spread_;
+    if (!sp.pace.busy()) return;
+    if (!slotOf(sp.up.id)) return spreadEnd("the Part is gone");
+    while (sp.pace.busy()) { // (again in this frame only after a refusal: nothing is drawn with half a stroke in it)
+        switch (sp.pace.next(steadyMs(), calm)) {
+        case AfterLift::Do::Share:
+            if (spreadShare(shareVertices(false))) return;
+            break;
+        case AfterLift::Do::BigShare:
+            ++sp.big;
+            if (spreadShare(shareVertices(true))) return;
+            --sp.big;
+            break;
+        case AfterLift::Do::Swap:
+            if (spreadSwap()) return spreadEnd("swapped");
+            break;
+        case AfterLift::Do::AllAtOnce: {
+            for (Spread::Share& b : sp.shares) gl::DeleteBuffers(1, &b.buffer), b.buffer = 0; // (they may be what took the room)
+            while (gl::GetError() != GL_NO_ERROR) {}
+            sp.up.ready = true;
+            commitStrokeUpload(sp.up);
+            if (!cardRefused() && !(sp.refuseGo && sp.refused)) return asked ? spreadEnd("finished early, something else came") : (++sp.inOneGo, spreadEnd("the rest in one go"));
+            break;
+        }
+        case AfterLift::Do::FullSync:
+            slotOf(sp.up.id)->fresh = true; // (the next sync, in this frame, sends the whole Part)
+            sp.layout = slotOf(sp.up.id)->layoutSerial + 1; // (that sync counts as a new layout and isn't one: the model stays without shares)
+            ++sp.fullSyncs;
+            return spreadEnd("a full sync");
+        default: return;
+        }
+        ++sp.refused;
+        sp.pace.failed();
+    }
+}
+
+void Renderer::spreadFinish() {
+    Spread& sp = spread_;
+    if (!sp.pace.busy()) return;
+    if (!slotOf(sp.up.id)) return spreadEnd("the Part is gone");
+    sp.pace.failed(); // (its next step is the rest in one go)
+    spreadSteps(true, true);
+}
+
 void Renderer::setDraftNormals(uint32_t id) { draftId_ = id; }
+
+long long Renderer::pointsOff(uint32_t id, const Mesh& mesh) {
+    const MeshSlot* s = slotOf(id);
+    if (!s || s->micro || s->fresh || !s->patches.empty() || !s->vertexBuffer) return -1;
+    std::vector<PackedVertex> slots(s->order.size());
+    gl::BindBuffer(GL_ARRAY_BUFFER, s->vertexBuffer);
+    gl::GetBufferSubData(GL_ARRAY_BUFFER, 0, GLsizeiptr(slots.size() * sizeof(PackedVertex)), slots.data());
+    gl::BindBuffer(GL_ARRAY_BUFFER, 0);
+    long long off = 0;
+    for (size_t i = 0; i < slots.size(); ++i) {
+        const uint32_t v = s->order.fromGpu()[i];
+        if (v >= mesh.vertexCount()) continue;
+        PackedVertex is{};
+        packVertex(s->grid, mesh.positions[v], mesh.normals[v], 0.0f, is);
+        off += is.pos[0] != slots[i].pos[0] || is.pos[1] != slots[i].pos[1];
+    }
+    return off;
+}
 
 long long Renderer::cavityCopyMismatches(uint32_t id, const Mesh& mesh) {
     MeshSlot* found = nullptr;
@@ -6540,6 +6727,7 @@ bool Renderer::persistentUpload() const {
 }
 
 void Renderer::bindStrokeUpload(uint32_t id, StrokeUpload& up) {
+    spreadFinish(); // (the thread packs on the grid the last stroke left, which may be on its way)
     up.slot = nullptr;
     for (MeshSlot& s : slots_)
         if (s.id == id) up.slot = &s;
