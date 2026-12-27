@@ -30,7 +30,11 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
     tree.build(start);
     MeshRay ray;
     ray.begin(start, tree, weight, atReach);
+    // (on a Micro level the ray's corners begin where it shows them: so do these, and the heights between are left out here as there)
+    const Shown shown(start);
     Mesh bent = start;
+    bent.micro.reset();
+    for (uint32_t v = 0; v < bent.vertexCount(); ++v) bent.positions[v] = shown(v);
     BVH bentTree;
     bentTree.build(bent);
     size_t rays = 0, differ = 0, over = 0;
@@ -46,7 +50,7 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
         const auto t0 = std::chrono::steady_clock::now();
         const bool hitA = ray.cast(from, way, a);
         ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-        const bool check = k % every == 0 || k + 1 == dabs;
+        const bool check = (k % every == 0 || k + 1 == dabs) && !(shown.micro && k == 0); // (before the first dab it is the level's own ray, with every height)
         if (check) {
             if (stale) bentTree.refitAll(bent), stale = false;
             for (int i = -side; i <= side; ++i)
@@ -73,7 +77,7 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
         ray.add(d);
         for (size_t v = 0; v < bent.vertexCount(); ++v) {
             ScreenSculpt::Point q;
-            q.x = bent.positions[v], q.from = start.positions[v];
+            q.x = bent.positions[v], q.from = shown(uint32_t(v));
             if (weight) q.weight = weight(uint32_t(v));
             if (atReach && q.weight >= 0.0f && atReach(uint32_t(v)) < 0.0f) q.weight = -1.0f; // (not there: it stays where it was)
             if (d.take(q, false)) bent.positions[v] = q.x;
@@ -330,6 +334,21 @@ TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) {
                     for (uint32_t v = 0; v < start.vertexCount(); v += 997) CHECK(none.at(v).x == start.positions[v]);
                 }
             }
+        }
+}
+
+// The judge of the ray's boxes on a level: many rays over ripples .3 radii high, none may meet another place than every corner through every dab. (A box that
+// left a height out would lose a triangle without a word.)
+TEST(mesh_ray_on_a_micro_level_loses_no_triangle) {
+    for (const float radius : {0.12f, 0.25f})
+        for (const float wave : {2.0f, 1.0f, 0.25f}) {
+            const Mesh level = rippled(640, 0.3f * radius, wave * radius);
+            for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Crease, BrushType::Pinch}) {
+                std::printf("ripples of %.2f r: ", double(wave));
+                against(level, "level", type, radius, 43, 0.0f, 6, 12);
+            }
+            std::printf("ripples of %.2f r, to and fro: ", double(wave));
+            against(level, "level", BrushType::Clay, radius, 200, 2.0f * radius, 40, 12);
         }
 }
 
