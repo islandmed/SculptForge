@@ -27,7 +27,7 @@ struct Inflate : ScreenSculpt::Rule {
         std::vector<uint32_t> under;
         for (size_t i = 0; i < s.points.size(); ++i)
             if (glm::distance(s.places[i], d.kernel.center) < d.kernel.r) under.push_back(s.points[i]);
-        d.own.x = inflatePacked(s.mesh, under, s.each) ? 1.0f : 0.0f;
+        d.own.x = inflatePacked(under.size(), s.each, [&](size_t i) { return shortestEdge(s.mesh, under[i]); }) ? 1.0f : 0.0f;
     }
 };
 

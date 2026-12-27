@@ -1904,27 +1904,33 @@ static float typicalEdge(const Mesh& mesh, std::span<const uint32_t> verts) {
     std::nth_element(shortest.begin(), q, shortest.end());
     return *q;
 }
-// 1 where v's shortest edge is at least 90% of `typical`, 0 at 65%.
-static float unpackedShare(const Mesh& mesh, uint32_t v, float typical) {
-    if (typical <= 0.0f) return 1.0f;
-    float shortest = std::numeric_limits<float>::max();
-    for (uint32_t u : mesh.polygonNeighbors(v)) shortest = std::min(shortest, glm::distance(mesh.positions[u], mesh.positions[v]));
-    return std::clamp((shortest / typical - 0.65f) / 0.25f, 0.0f, 1.0f);
+float shortestEdge(const Mesh& mesh, uint32_t v) {
+    float s = std::numeric_limits<float>::max();
+    for (uint32_t u : mesh.polygonNeighbors(v)) s = std::min(s, glm::distance(mesh.positions[u], mesh.positions[v]));
+    return s;
 }
 
-bool inflatePacked(const Mesh& mesh, std::span<const uint32_t> verts, size_t each) {
-    const float typical = typicalEdge(mesh, verts);
+bool inflatePacked(size_t count, size_t each, const std::function<float(size_t)>& edge) {
+    // The unpacked edge length, as typicalEdge takes it.
+    std::vector<float> some;
+    for (size_t i = 0; i < count; i += std::max<size_t>(1, count / 64))
+        if (const float e = edge(i); e < std::numeric_limits<float>::max()) some.push_back(e);
+    if (some.empty()) return false;
+    const auto q = some.begin() + std::ptrdiff_t(some.size() * 3 / 4);
+    std::nth_element(some.begin(), q, some.end());
+    const float typical = *q;
+    if (!(typical > 0.0f)) return false;
     // (an even sample of at most 4096 vertices: a packed cluster of 0.2% of a big dab still shows in it)
-    const size_t stride = std::max<size_t>(1, verts.size() / 4096), sampled = (verts.size() + stride - 1) / stride;
+    const size_t stride = std::max<size_t>(1, count / 4096), sampled = (count + stride - 1) / stride;
     std::atomic<size_t> bad{0};
     poolFor(sampled, [&](size_t b, size_t e) {
         size_t n = 0;
         for (size_t i = b; i < e; ++i)
-            if (unpackedShare(mesh, verts[i * stride], typical) < 0.1f) ++n;
+            if (std::clamp((edge(i * stride) / typical - 0.65f) / 0.25f, 0.0f, 1.0f) < 0.1f) ++n; // (packed: under 2/3 of it)
         bad.fetch_add(n, std::memory_order_relaxed);
     }, 512);
     // (from one of every `each`, one odd vertex must not stand for `each` of them)
-    return bad.load() * stride * each >= std::max<size_t>(32, verts.size() * each / 500) && (each <= 1 || bad.load() >= 4);
+    return bad.load() * stride * each >= std::max<size_t>(32, count * each / 500) && (each <= 1 || bad.load() >= 4);
 }
 
 // Smooth moves a vertex part of the way to its neighbours' mean, which smooths a shape in proportion to the square of the edge
@@ -2323,7 +2329,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     }
 
     // Inflate swells along each vertex's own normal, unless the dab reaches a groove or a packed grid (see inflatePacked).
-    const bool inflateAlongNormals = type != BrushType::Inflate || !inflatePacked(mesh, verts_);
+    const bool inflateAlongNormals = type != BrushType::Inflate || !inflatePacked(verts_.size(), 1, [&](size_t i) { return shortestEdge(mesh, verts_[i]); });
     std::vector<glm::vec3> trimNormals;
     if (trimSheet) {
         trimNormals.resize(verts_.size());

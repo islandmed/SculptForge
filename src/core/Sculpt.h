@@ -73,9 +73,11 @@ inline bool brushAccumulates(BrushType t) {
 // The brush's stored name: the key projects, brush files, hotkeys ("brush.sharpcrease") and scripts (stroke
 // brush=SharpCrease) use. brushFromName also reads the names older versions wrote (core/LegacyNames.h).
 const char* brushName(BrushType type);
-// Whether a dab over `verts` reaches a packed grid (a groove's line, as Crease leaves it): Inflate then moves all of it
-// along one normal. `verts`: one of every `each` of the dab's vertices.
-bool inflatePacked(const Mesh& mesh, std::span<const uint32_t> verts, size_t each = 1);
+// The shortest polygon edge at `v` (the largest float where it has none).
+float shortestEdge(const Mesh& mesh, uint32_t v);
+// Whether a dab reaches a packed grid (a groove's line, as Crease leaves it): Inflate then moves all of it along one
+// normal. edge(i), i < count: shortestEdge of the dab's vertices, or of one of every `each` of them.
+bool inflatePacked(size_t count, size_t each, const std::function<float(size_t)>& edge);
 // The name the interface shows ("Sharp Crease" for SharpCrease).
 const char* brushLabel(BrushType type);
 // The brush a name means: its stored name or its label (any case, spaces ignored). False when none.
