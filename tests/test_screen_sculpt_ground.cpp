@@ -512,3 +512,37 @@ TEST(screen_sculpt_a_light_pen_beside_the_model_looks_as_far_as_the_whole_brush)
     d.full = 60.0f;
     CHECK(pic.dab(d));
 }
+
+TEST(screen_sculpt_a_small_brush_on_a_big_mesh_has_enough_points_all_over_the_view) {
+    // 2.25 million points in the view, 14000 of them under the brush: one of 8 is enough (280000, well under the million where they stay round the press).
+    const Mesh mesh = makePlane(1500, 2.0f);
+    const glm::vec3 n = mesh.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(n * 3.0f, glm::vec3(0.0f), up), v.proj = glm::perspective(0.8f, 1.0f, 0.1f, 10.0f), v.width = v.height = kSize;
+    const glm::vec4 c = v.proj * glm::vec4(0.0f, 0.0f, -3.0f, 1.0f);
+    const std::vector<float> depth(size_t(kSize) * kSize, c.z / c.w * 0.5f + 0.5f);
+    const auto at = [&](float along) { // from one side of the view to the other
+        ScreenSculpt::Dab d;
+        d.x = 60.0f + 280.0f * along, d.y = 200.0f, d.radius = 14.0f, d.strength = 0.6f, d.brush = BrushType::Clay;
+        return d;
+    };
+    ScreenSculpt some, all;
+    CHECK(some.begin(v, depth) && all.begin(v, depth));
+    const ScreenSculpt::Dab press = at(0.0f);
+    some.ground(mesh, 512);
+    CHECK(!some.grounded(press));
+    some.ground(mesh, 512, &press);
+    all.ground(mesh, 1);
+    CHECK(some.groundPoints() < all.groundPoints() * 3 / 4);
+    for (int i = 0; i <= 40; ++i) {
+        const ScreenSculpt::Dab d = at(float(i) / 40.0f);
+        CHECK(some.grounded(d));
+        CHECK(some.dab(d) && all.dab(d));
+    }
+    CHECK(some.scarce() == 0);
+    Mesh a = mesh, b = mesh;
+    lay(some, a), lay(all, b);
+    const float off = apart(a, b) / apart(b, mesh);
+    std::printf("  a small brush across a big mesh: %zu of %zu points, %.4f of the height off all of them\n", some.groundPoints(), all.groundPoints(), double(off));
+    CHECK(off < 0.03f);
+}

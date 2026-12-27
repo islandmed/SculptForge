@@ -700,7 +700,8 @@ private:
         ScreenSculpt pic;
         std::string label;
         bool begun = false, laid = false; // its undo record is open; it is on the mesh
-        double dabMs = 0.0;
+        double dabMs = 0.0, shownMs = 0.0; // its whole dabs; what its frames showed of the next one
+        double frameMs = 0.0, worstMs = 0.0; // both together since the last frame; in the frame with the most
         Uint64 lift = 0;
         uint64_t number = 0;
     };

@@ -210,7 +210,8 @@ bool App::screenFirstDab(float x, float y, float pressure) {
     lastDabScreen_ = glm::vec2(x, y);
     const Uint64 t0 = SDL_GetTicksNS();
     const bool hit = picture_->pic.pen(d);
-    picture_->dabMs += msSince(t0);
+    const double ms = msSince(t0);
+    picture_->dabMs += ms, picture_->frameMs += ms;
     return hit;
 }
 
@@ -227,7 +228,11 @@ void App::screenFirstShow() {
         camera_ = now;
         return;
     }
+    const Uint64 t0 = SDL_GetTicksNS();
     const ScreenSculpt::Rect r = picture_->pic.takeChanged();
+    const double ms = msSince(t0);
+    picture_->shownMs += ms;
+    picture_->worstMs = std::max(picture_->worstMs, std::exchange(picture_->frameMs, 0.0) + ms);
     renderer_.setPictureMoved(picture_->pic.moved().data(), r.x0, r.y0, r.x1, r.y1, picture_->pic.pixelsPerDepth(), picture_->pic.orthographic());
 }
 
@@ -255,7 +260,7 @@ std::shared_ptr<App::PictureStroke> App::newPictureStroke() {
     pictureSpare_.reset();
     p->label = brushLabel(strokeBrush_);
     p->begun = p->laid = false;
-    p->dabMs = 0.0, p->lift = 0;
+    p->dabMs = p->shownMs = p->frameMs = p->worstMs = 0.0, p->lift = 0;
     p->number = ++pictureNumber_;
     return p;
 }
@@ -304,8 +309,8 @@ void App::screenFirstLay(PictureStroke& p) {
     p.pic.lay(doc_.mesh, pictureScratch_, points, moves);
     const double laid = msSince(t0);
     doc_.sculptor.moveVertices(doc_.mesh, doc_.bvh, points, moves);
-    SDL_Log("picture stroke: %zu dabs (%.2f ms each) on %zu points in %.1f ms: laid %.1f (%s), moved with normals and tree %.1f", p.pic.dabs(),
-            p.pic.dabs() ? p.dabMs / double(p.pic.dabs()) : 0.0, points.size(), msSince(t0), laid, p.pic.layLog().c_str(), msSince(t0) - laid);
+    SDL_Log("picture stroke: %zu dabs (%.2f ms each, shown in between %.1f ms in all, at most %.1f ms in a frame) on %zu points in %.1f ms: laid %.1f (%s), moved with normals and tree %.1f", p.pic.dabs(),
+            p.pic.dabs() ? p.dabMs / double(p.pic.dabs()) : 0.0, p.shownMs, p.worstMs, points.size(), msSince(t0), laid, p.pic.layLog().c_str(), msSince(t0) - laid);
     p.laid = true;
 }
 
