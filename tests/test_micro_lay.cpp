@@ -315,14 +315,20 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
         outside += ma.step == mb.step && int(ma.disp[i]) == still && std::abs(int(mb.disp[i]) - still) > 1;
     }
     // Triangles no dab comes near hold the very bytes (unless the range was widened: all of them were divided, the same way).
-    size_t far = 0;
+    // Near by each triangle's own size: a real model's are many times the mean where it is smooth. And today's dabs by the same count.
+    size_t far = 0, farToday = 0;
     for (uint32_t t = 0; t < was.triangleCount(); ++t) {
         const glm::uvec3 tr = was.triangles[t];
         const glm::vec3 c = (was.positions[tr.x] + was.positions[tr.y] + was.positions[tr.z]) / 3.0f;
         float near = 1e30f;
         for (const glm::vec3& p : centers) near = std::min(near, glm::distance(p, c));
-        if (near < 1.2f * widest + 2.0f * edge + highB) continue;
-        for (uint32_t k = 0; k < mw.samples; ++k) far += mb.disp[size_t(t) * mw.samples + k] != int16_t(int(mw.disp[size_t(t) * mw.samples + k]) / int(div + 0.5f));
+        const float span = std::max({glm::distance(c, was.positions[tr.x]), glm::distance(c, was.positions[tr.y]), glm::distance(c, was.positions[tr.z])}), stands = float(mw.triRange[t]) * mw.step;
+        if (near < 1.2f * widest + span + stands + std::max(highA, highB)) continue;
+        for (uint32_t k = 0; k < mw.samples; ++k) {
+            const int before = mw.disp[size_t(t) * mw.samples + k];
+            far += mb.disp[size_t(t) * mw.samples + k] != int16_t(before / int(div + 0.5f));
+            farToday += ma.disp[size_t(t) * mw.samples + k] != int16_t(before / int(ma.step / mw.step + 0.5f));
+        }
     }
     std::sort(off.begin(), off.end());
     const float p99 = off.empty() ? 0.0f : off[off.size() * 99 / 100], most = off.empty() ? 0.0f : off.back();
@@ -348,9 +354,9 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
     if (far) miss += " FAR";
     if (outside) miss += " OUTSIDE";
     if (!exact) miss += " UNDO";
-    std::printf("  %-8s %-9s r %4.1f edges I %3.0f x%-2d%s | high A %.3f B %.3f edges (%+.1f %%) | off p99 %.2f %% most %.1f %% of it (%zu points) | p99 %.1f steps, far %zu, outside %zu | step %.0fx | picks %.1f and %.1f | today %.1f ms, laid %.1f: find %.1f shells %.1f save %.1f planes %.1f points %.1f stitch %.1f (asking %.1f of the planes, looked %d) | %s\n", what, brushName(s.type),
+    std::printf("  %-8s %-9s r %4.1f edges I %3.0f x%-2d%s | high A %.3f B %.3f edges (%+.1f %%) | off p99 %.2f %% most %.1f %% of it (%zu points) | p99 %.1f steps, far %zu (today's %zu), outside %zu | step %.0fx | picks %.1f and %.1f | today %.1f ms, laid %.1f: find %.1f shells %.1f save %.1f planes %.1f points %.1f stitch %.1f (asking %.1f of the planes, looked %d) | %s\n", what, brushName(s.type),
                 double(s.edges), double(s.strength * 100.0f), s.times, s.invert ? s.pen ? " carved, pen" : " carved" : s.pen ? " pen" : "", double(highA / edge), double(highB / edge), double((highB / highA - 1.0f) * 100.0f), double(p99 / highA * 100.0f), double(most / highA * 100.0f),
-                off.size(), double(p99 / mb.step), far, outside, double(div), today.picks, laid.picks, today.work, laid.work, stroke.layFindMs, stroke.layCoverMs, stroke.laySaveMs, stroke.layPlaneMs, stroke.layPointsMs, stroke.layStitchMs, stroke.layAskMs, stroke.layLooks, miss.empty() ? "ok" : ("MISS" + miss).c_str());
+                off.size(), double(p99 / mb.step), far, farToday, outside, double(div), today.picks, laid.picks, today.work, laid.work, stroke.layFindMs, stroke.layCoverMs, stroke.laySaveMs, stroke.layPlaneMs, stroke.layPointsMs, stroke.layStitchMs, stroke.layAskMs, stroke.layLooks, miss.empty() ? "ok" : ("MISS" + miss).c_str());
     if (!miss.empty()) { // which of the differences is it?
         Mesh rays = was, centers = was, every = was;
         oneByOne(rays, bvh, s, w, nullptr);
