@@ -1835,7 +1835,9 @@ int App::run() {
         renderer_.setProxyPrebuild(perf_.proxyPrebuild);
         stepBrushList(); // the brush search's owner list, 4 ms a frame while nothing else runs (core/BVH.h)
         updateFocusDetail(); // a streamed micro level: promote what the camera and brush need, before the upload
+        const auto sceneStart = std::chrono::steady_clock::now();
         syncScene();
+        syncMs_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - sceneStart).count();
         mark();
         notePerformanceFrame(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - syncStart).count());
         splitSync(); // Split view: fixed lenses hold, aspects follow the panes (before the view is compared for motion)

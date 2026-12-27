@@ -613,6 +613,10 @@ void Mesh::markDirtyRange(uint32_t begin, uint32_t end) {
 }
 
 void Mesh::clearDirty() {
+    if (dirty()) {
+        static std::atomic<uint64_t> last{0};
+        changeStamp = ++last;
+    }
     dropDirtyCurvature();
     if (dirtyBegin < dirtyEnd) {
         constexpr size_t kWords = kDirtyBlock / 64;

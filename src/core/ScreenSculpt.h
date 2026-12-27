@@ -45,6 +45,7 @@ public:
         BrushType brush = BrushType::Standard;
         std::shared_ptr<const Rule> rule; // a brush made of data (a recipe): in place of the brush's formula, held until the stroke is gone. Null: ruleOf(brush)
         bool invert = false;
+        const glm::vec3* touch = nullptr; // where it touches the model, where that is known already (tests), as long as dab() runs
     };
     struct Scratch { // kept between strokes, so its memory is
         std::vector<uint32_t> reached; // the points in reach of the stroke
@@ -69,10 +70,28 @@ public:
     // number, what Scratch::weights has for it at lay(); asked on all threads, for these points and the ones beside them only; empty: 1. `edges`: for a rule
     // that asks for them. `shown`: where a point is drawn and its normal, if not where it lies.
     using Weight = std::function<float(uint32_t)>;
+    // Those of them all over the mesh, read before the press, a part at a time while nothing else is done (on a heavy mesh they take longer than a press may).
+    // They hold for the mesh as it stood (Mesh::changeStamp): if it has changed, ground() reads them all again; what is missing it reads itself.
+    struct Taken {
+        std::vector<uint32_t> who;
+        std::vector<glm::vec3> pos, nrm;
+        size_t each = 0, points = 0;
+        uint64_t stamp = 0;  // of which mesh
+        bool parted = false; // some of them are of no triangle
+        void start(const Mesh& mesh, size_t each);
+        bool take(const Mesh& mesh, size_t rows); // that many more, if they hold. True: that was all
+        bool holds(const Mesh& mesh, size_t each) const;
+    };
     void ground(const Mesh& mesh, size_t each, const Dab* brush = nullptr, const Weight& weight = {}, bool edges = false,
-                const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown = {});
+                const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown = {}, Taken* taken = nullptr); // `taken`: used up
     bool grounded(const Dab& d) const; // enough of them under this brush for its plane, or all there are there
     size_t groundPoints() const { return ground_ ? ground_->pos.size() : 0; }
+    // What ground() took, in ms since it began: the points all over, the denser ones, those of no triangle, the end.
+    const float* groundMs() const { return groundMs_; }
+    int strokesOn() const { return strokesOn_; } // on one drawn picture, with this one (beginOn)
+    // What the dabs of this stroke took so far, in ms: finding the pen's place, the plane from the points, moving the points, the picture. The whole ones; those
+    // only shown.
+    const double* dabParts(bool shown) const { return dabParts_[shown]; }
     size_t groundBytes() const;
     size_t scarce() const { return scarce_; } // dabs of this stroke with too few of those points for a plane though the mesh has more there: lay() then takes
                                               // the planes of the whole stroke from the mesh
@@ -115,6 +134,9 @@ public:
         glm::vec3 up{0.0f, 1.0f, 0.0f}; // the screen's (DabParams::alphaUp): how a tip that isn't round lies
         float reach() const;
         glm::vec4 own{0.0f};              // for the rule: what it found out about this dab in onPlane()
+        // Where its centre came from (logs and tests): a pixel of the first picture carried through the dabs since, the mean of the points round the line of sight,
+        // or nothing but the picture.
+        enum class From : uint8_t { Picture, Pixel, Mean } from = From::Picture;
         glm::vec3 ray{0.0f, 0.0f, -1.0f}; // the pen's line of sight there (kernel.viewDir is the camera's, as on the mesh)
         bool offset(const Point& p, glm::vec3& by) const; // its move of p, its share and p's weight taken. False: outside the dab, or p is held
         // p goes through it, its normal too if wanted. `leans`: how p's weight grows from point to point: a mask's edge leaves a slope.
@@ -222,6 +244,10 @@ private:
     bool allThere(const glm::vec3& center, float reach, float pixels) const; // every point of the mesh within reach goes along
     static void moveGround(Ground& g, const OnMesh& d);
     std::shared_ptr<Ground> ground_; // goes on from stroke to stroke; one that is finished doesn't look at it again
+    float groundMs_[4] = {};
+    double dabParts_[2][4] = {};
+    const glm::vec3* told_ = nullptr; // Dab::touch
+    int strokesOn_ = 1;
     bool planned_ = false;           // the dabs have their planes from it: for good, unless
     size_t scarce_ = 0;
     bool planned() const { return planned_ && scarce_ == 0; }

@@ -483,6 +483,11 @@ public:
     // Marks the vertices [begin, end).
     void markDirtyRange(uint32_t begin, uint32_t end);
     void clearDirty();
+    // Marks are waiting: something has changed since clearDirty().
+    bool dirty() const { return topologyDirty || dirtyBegin < dirtyEnd || !changedTriangles.empty(); }
+    // Changes with every clearDirty() that had marks to clear, and no two meshes ever get the same one: a mesh that isn't dirty() and has the stamp another
+    // one had is that one unchanged, or a copy. (Undo's revision counts for each Part from nothing, and not what a preview moved and put back.) 0: none yet.
+    uint64_t changeStamp = 0;
     void markAllDirty() {
         if (positions.empty()) return;
         markDirtyRange(0, static_cast<uint32_t>(positions.size()));
