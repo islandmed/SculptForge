@@ -155,6 +155,8 @@ public:
     size_t scarce() const { return scarce_; } // dabs of this stroke with too few of those points for a plane though the mesh has more there: lay() then takes
                                               // the planes of the whole stroke from the mesh
     bool needsTwins() const { return twice_ && planned_ && !planned(); } // lay() makes the planes, both sides', and wants Scratch::twins for it
+    // lay() takes the dabs where they stand: what lies outside every one of them now, none of them reaches. False: it finds their places on the mesh, up to kOff aside.
+    bool stand() const { return planned(); }
     bool shows(float x, float y) const; // the surface, at this pixel, as the dabs have left it: raised past the outline, or gone where it was carved in
     // It was there at this pixel when the picture was drawn, and the dabs have moved it away: what lay behind it, which nobody has seen, may be there now or not. Only the mesh knows.
     bool unseen(float x, float y) const;

@@ -17,6 +17,7 @@ namespace {
 constexpr float kFacing = 0.1f; // (cosine; these two as Sculpt.cpp's kCoveredFacing and kVisibleLift)
 constexpr float kLift = 0.03f;  // radii: the hair a ray starts above its point
 constexpr float kBeyond = 1.25f; // of a dab's reach: its place on the mesh may differ this much from the picture's (ScreenSculptLay's kOff)
+constexpr float kBeside = 0.02f; // radii more than its reach where its place is settled (ScreenSculptRay's balls have the same)
 
 // Along the view's axis, what a depth buffer's value stands for.
 float along(const glm::mat4& proj, float s) {
@@ -147,9 +148,11 @@ size_t dropCoveredShells(const Mesh& mesh, const ScreenSculpt& pic, const Covere
     if (image)
         for (ScreenSculpt::OnMesh& d : dabs) d.kernel.center = image->point(d.kernel.center);
     if (dabs.empty()) return 0;
+    const bool stand = pic.stand();
+    const auto reachOf = [stand](const ScreenSculpt::OnMesh& d) { return stand ? d.reach() + kBeside * d.kernel.r : d.reach() * kBeyond; };
     glm::vec3 from(1e30f), to(-1e30f);
     for (const ScreenSculpt::OnMesh& d : dabs) {
-        const float reach = d.reach() * kBeyond;
+        const float reach = reachOf(d);
         from = glm::min(from, d.kernel.center - reach), to = glm::max(to, d.kernel.center + reach);
     }
     std::atomic<size_t> found{0};
@@ -158,7 +161,7 @@ size_t dropCoveredShells(const Mesh& mesh, const ScreenSculpt& pic, const Covere
         if (!(x.x >= from.x && x.y >= from.y && x.z >= from.z && x.x <= to.x && x.y <= to.y && x.z <= to.z)) return 1.0f;
         const bool near = std::any_of(dabs.begin(), dabs.end(), [&](const ScreenSculpt::OnMesh& d) {
             const glm::vec3 o = x - d.kernel.center;
-            const float reach = d.reach() * kBeyond;
+            const float reach = reachOf(d);
             return glm::dot(o, o) < reach * reach;
         });
         if (!near || !covered(i)) return 1.0f;
