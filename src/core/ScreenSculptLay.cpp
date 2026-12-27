@@ -668,11 +668,14 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
     // A thin Part has both walls in the brush and their normals cancel: what is left points outward only by a hair, less than the noise of thinned
     // points. There the side is the facing points'. Only there: the walls of a groove cancel too and are no sheet's. A sheet has each side of one mind,
     // the two against each other, and the far one behind the near one, along the facing side's normal (a groove's overhang lies in front of its floor).
-    // Every bar is a ramp, so no dab flips.
-    const auto side = [&](Sums& of) {
-        if (!(of.weight > 0.0)) return;
+    // Every bar is a ramp, so no dab flips. 'Held' ramps from .1 to .2: thinned points toss the side only under about .1 (noise of some .03), and real folds hold
+    // .27 to .30 (Lucy), where today's plane is right.
+    const auto side = [&](Sums& of) { // -> OnMesh::side
+        glm::vec3 found(1.0f, 0.0f, 0.0f);
+        if (!(of.weight > 0.0)) return found;
         const double held = glm::length(of.normal) / of.weight, seen = glm::length(of.facing), unseen = glm::length(of.away);
-        if (!(held < 0.35 && seen > 0.0 && unseen > 0.0)) return;
+        found.x = float(held);
+        if (!(seen > 0.0 && unseen > 0.0)) return found;
         const auto ramp = [](double from, double to, double x) {
             const double t = std::clamp((x - from) / (to - from), 0.0, 1.0);
             return t * t * (3.0 - 2.0 * t);
@@ -681,12 +684,15 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
         const double behind = glm::dot(of.facingAt / of.facingWeight - of.awayAt / of.awayWeight, front);
         const double sheet = ramp(0.5, 0.6, seen / of.facingWeight) * ramp(0.5, 0.6, unseen / of.awayWeight) * ramp(0.75, 0.85, -glm::dot(front, of.away / unseen)) *
                              ramp(0.0, 0.01 * double(k.r), behind);
-        if (const double take = (1.0 - ramp(0.25, 0.35, held)) * sheet; take > 0.0) {
+        const double take = (1.0 - ramp(0.1, 0.2, held)) * sheet;
+        found = {float(held), float(behind / double(k.r)), float(take)};
+        if (take > 0.0) {
             const glm::dvec3 mixed = glm::mix(held > 0.0 ? glm::normalize(of.normal) : front, front, take);
             if (glm::length(mixed) > 1e-6) of.normal = mixed;
         }
+        return found;
     };
-    side(all), side(image);
+    d.side = side(all), side(image);
     PlaneKernel::frameFromSums(all.normal, all.center, all.weight, k.viewDir, k.areaNormal, k.areaCenter);
     if (sides) {
         d.alone = !(image.weight > 0.0);
