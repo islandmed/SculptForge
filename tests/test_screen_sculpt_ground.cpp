@@ -6,6 +6,7 @@
 
 #include "core/BVH.h"
 #include "core/Document.h"
+#include "core/Micro.h"
 #include "core/Precision.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
@@ -784,6 +785,46 @@ TEST(screen_sculpt_points_read_during_a_preview_are_read_again) {
     mesh.clearDirty();
     CHECK(!taken.holds(mesh, 32)); // nor after it
     CHECK(sameDabs(strokeWith(h, mesh, &taken), want));
+}
+
+// A Micro level: the points are read where they are shown, and its heights change with no move of the base, so nothing else would tell. (The picture under the
+// strokes is the one of the hills as they were: only which points go along is asked here.)
+TEST(screen_sculpt_points_read_before_the_press_are_of_these_micro_heights) {
+    const Hills h;
+    Mesh mesh = h.mesh;
+    mesh.clearDirty();
+    const auto base = strokeWith(h, mesh, nullptr);
+    std::string err;
+    CHECK(microDivide(mesh, 2, err));
+    microNoise(mesh, 0.01f, 9.0f, 1);
+    mesh.clearDirty();
+    const auto want = strokeWith(h, mesh, nullptr);
+    CHECK(!sameDabs(want, base)); // (where they are shown, not on the base)
+    const auto read = [&](const Mesh& m) {
+        Taken t;
+        t.start(m, 32);
+        while (!t.take(m, 1000)) CHECK(t.holds(m, 32));
+        return t;
+    };
+    Taken all = read(mesh);
+    CHECK(sameDabs(strokeWith(h, mesh, &all), want));
+    // Two copies of the Part, each with one change of its own.
+    Mesh copy = mesh;
+    Taken taken = read(mesh);
+    CHECK(taken.holds(copy, 32)); // (still the same heights)
+    microNoise(mesh, 0.01f, 9.0f, 2);
+    Taken half;
+    half.start(mesh, 32);
+    CHECK(!half.take(mesh, 1000));
+    microNoise(copy, 0.01f, 9.0f, 3);
+    CHECK(copy.changeStamp == mesh.changeStamp && !copy.dirty() && !mesh.dirty()); // (the base says nothing of it)
+    CHECK(!taken.holds(mesh, 32) && !taken.holds(copy, 32));
+    CHECK(half.holds(mesh, 32) && !half.holds(copy, 32));
+    CHECK(!half.take(copy, 1000) && half.who.size() == 1000); // (none of the other's heights beside them)
+    const auto other = strokeWith(h, copy, nullptr);
+    CHECK(!sameDabs(other, strokeWith(h, mesh, nullptr)));
+    CHECK(sameDabs(strokeWith(h, copy, &half), other));
+    CHECK(sameDabs(strokeWith(h, copy, &taken), other));
 }
 
 TEST(screen_sculpt_strokes_on_one_picture_are_counted) {

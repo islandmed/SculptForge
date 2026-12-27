@@ -433,6 +433,8 @@ public:
     // (the caller weighed in the mask), recorded for undo and written to the stroke's layer; then their normals
     // and the BVH.
     void moveVertices(Mesh& mesh, BVH& bvh, std::span<const uint32_t> verts, std::span<const glm::vec3> d);
+    // A whole stroke's moves at once (core/ScreenSculpt.h). On a Micro level they are its base's, and the stroke counts as a big brush's does.
+    void layMoves(Mesh& mesh, BVH& bvh, std::span<const uint32_t> verts, std::span<const glm::vec3> d);
 
     SculptTimings timings;
     // Clay and Clay Block weigh a vertex by where the stroke first found it (Sculpt.cpp, dabSingle); off = by where it is now (the test compares).

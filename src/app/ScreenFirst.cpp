@@ -12,6 +12,7 @@
 #include "app/Ui.h"
 
 #include "core/Image.h"
+#include "core/Micro.h"
 #include "render/GL.h"
 
 #include <SDL3/SDL.h>
@@ -260,7 +261,7 @@ void App::screenFirstShow() {
     if (pictureRest_) {
         const Mesh& mesh = doc_.mesh;
         PictureRest now;
-        now.sameMesh = doc_.undo.undoCount() == pictureRestUndo_ && mesh.changeStamp == pictureRestMesh_ && !mesh.dirty();
+        now.sameMesh = doc_.undo.undoCount() == pictureRestUndo_ && mesh.changeStamp == pictureRestMesh_ && (mesh.micro ? mesh.micro->revision : 0) == pictureRestHeights_ && !mesh.dirty();
         now.sameView = renderer_.pictureStands() && partCamera().view() == screenFirstCamera_.view() && partCamera().projection() == screenFirstCamera_.projection();
         now.busy = afterLiftBusy() || !pictureOnMesh_.empty();
         now.owed = renderer_.coarsePendingClusters() > 0;
@@ -439,6 +440,7 @@ void App::screenFirstDone() {
     pictureRest_ = std::exchange(pictureSpare_, nullptr);
     pictureRestFrames_ = 0;
     pictureRestMesh_ = doc_.mesh.changeStamp;
+    pictureRestHeights_ = doc_.mesh.micro ? doc_.mesh.micro->revision : 0;
     pictureRestUndo_ = doc_.undo.undoCount();
     redrawIn(0.0);
 }

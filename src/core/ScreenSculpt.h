@@ -18,7 +18,6 @@
 
 #include <array>
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <string>
 #include <span>
@@ -68,15 +67,16 @@ public:
     // begun on this picture. Each dab has its plane from them as the pen draws, and lay() takes those very dabs: the same ones however late it comes.
     // `brush`: more of them in all the view shows (or, where those are too many, round this place), if it needs them for its plane. `weight`: of a point, by its
     // number, what Scratch::weights has for it at lay(); asked on all threads, for these points and the ones beside them only; empty: 1. `edges`: for a rule
-    // that asks for them. `shown`: where a point is drawn and its normal, if not where it lies.
+    // that asks for them. `shown`: where a point is drawn and its normal, if not where it lies. On a Micro level the points are the base's, each where it is shown.
     using Weight = std::function<float(uint32_t)>;
     // Those of them all over the mesh, read before the press, a part at a time while nothing else is done (on a heavy mesh they take longer than a press may).
-    // They hold for the mesh as it stood (Mesh::changeStamp): if it has changed, ground() reads them all again; what is missing it reads itself.
+    // They hold for the mesh as it stood (Mesh::changeStamp, and a Micro level's heights by their own number): if it has changed, ground() reads them all again; what is missing it reads itself.
     struct Taken {
         std::vector<uint32_t> who;
         std::vector<glm::vec3> pos, nrm;
         size_t each = 0, points = 0;
         uint64_t stamp = 0;  // of which mesh
+        uint64_t heights = 0; // and of which heights on it (MicroMesh::revision; 0: no Micro level)
         bool parted = false; // some of them are of no triangle
         void start(const Mesh& mesh, size_t each);
         bool take(const Mesh& mesh, size_t rows); // that many more, if they hold. True: that was all
@@ -170,6 +170,7 @@ public:
     // hidden ones too, goes along with the dabs and gives each its plane and the place the pen touches. Without: as the picture shows them (up to 7 % off in height).
     std::vector<OnMesh> onMesh(const Mesh* mesh, Scratch* scratch) const;
     // The points the stroke moves and by how much; `mesh` is as it was at begin(), with the strokes before this one on it.
+    // On a Micro level these are the base's points, each taken where it is shown; the heights ride along.
     void lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>& points, std::vector<glm::vec3>& moves);
     // Finished strokes that are not on the mesh yet, one after the other, for a shader that moves the mesh's points as lay() will
     // (ScreenSculptWait.cpp). Empty: nothing to show before the mesh has it.
