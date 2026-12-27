@@ -1,20 +1,17 @@
 #!/usr/bin/env python3
 # ui_picture_stroke_views: plays the two views takes in the app's own loop (the only one that paints on the picture).
 #   check_views_take.py APP TAKES_DIR OUT_DIR
-import glob, json, os, shutil, subprocess, sys
+import glob, os, shutil, subprocess, sys
 
 app, takes, root = sys.argv[1], sys.argv[2], sys.argv[3]
 shutil.rmtree(root, ignore_errors=True)
 fails = []
 
 
-def play(take, tags, prefs):
+def play(take, tags):
     out = os.path.join(root, take)
     user = os.path.join(out, "user")
     os.makedirs(user)
-    if prefs:
-        with open(os.path.join(user, "ui.json"), "w") as f:
-            json.dump(prefs, f)
     env = dict(os.environ, SF_NO_UPDATE_CHECK="1", SF_ISOLATE="1", SF_USER_DATA_DIR=user, SF_SCREEN_FIRST="1", SF_TAKE_TESTS="1",
                SF_SCREEN_FIRST_VERTICES="1000", SF_PICTURE_SOFTWARE="1")
     run = subprocess.run([app, "--benchmark-script", os.path.join(takes, take + ".sfui"), "--size", "1280x720", "--benchmark-out",
@@ -44,10 +41,10 @@ def play(take, tags, prefs):
     return read
 
 
-full = play("views_stroke", ["lit", "unlit", "split"], None)
+full = play("views_stroke", ["lit", "unlit", "split"])
 if full("lit-after") != full("unlit-after"):
     fails.append("the unlit stroke left another mesh than the lit one")
-play("views_stroke_half", ["half", "halfsplit"], {"viewResolution": 50})
+play("views_stroke_half", ["half", "halfsplit"])
 for f in fails:
     print("FAIL", f)
 sys.exit(1 if fails else 0)

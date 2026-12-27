@@ -2,6 +2,9 @@
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=6
 run save_project path=start.sfproj
+# (set here: the first launch's hardware profile, a second or so in, sets the preference itself)
+wait 3
+run view_resolution percent=50
 wait_value view_resolution == 50 5
 run open path=start.sfproj
 camera 0 0
