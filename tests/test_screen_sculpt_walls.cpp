@@ -504,17 +504,26 @@ namespace {
 struct SheetCell {
     float least = 1.0f; // the thinnest place, of the thickness at the start
     size_t turned = 0;  // triangles of either wall looking the other way than at the start
+    float left = 0.0f;  // of a bump on the front wall: how high it still stands, of its height
+    float pushed = 0.0f; // the farthest a point of the back wall went away from the front one, of the brush's radius
 };
 
 // `strokes` times the same short stroke in the middle of a sheet `thick`, by ours (each laid before the next) or by today's brush on the mesh.
-SheetCell onSheet(BrushType brush, float thick, bool invert, int strokes, bool todays, bool* untouched = nullptr) {
+SheetCell onSheet(BrushType brush, float thick, bool invert, int strokes, bool todays, bool* untouched = nullptr, float bump = 0.0f) {
     const glm::vec3 eye(0.0f, 0.0f, 3.0f);
     ScreenSculpt::View v;
     v.view = glm::lookAt(eye, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
     v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 10.0f);
     v.width = v.height = kSize;
     const float r = kRadius * (v.proj[1][1] * 0.5f * kSize) / 3.0f;
-    const Mesh start = sheet(thick);
+    Mesh start = sheet(thick);
+    if (bump > 0.0f) { // a round bump in the middle of the front wall, half the brush across
+        for (size_t i = 0; i < size_t(kRow) * kRow; ++i) {
+            const float d = glm::length(glm::vec2(start.positions[i])) / (0.5f * kRadius);
+            if (d < 1.0f) start.positions[i].z += bump * std::pow(std::cos(1.5707963f * d), 2.0f);
+        }
+        start.recomputeAllNormals();
+    }
     Mesh m = start;
     for (int s = 0; s < strokes; ++s) {
         if (todays) {
@@ -554,7 +563,13 @@ SheetCell onSheet(BrushType brush, float thick, bool invert, int strokes, bool t
     }
     SheetCell out;
     const size_t front = size_t(kRow) * kRow;
-    for (size_t i = 0; i < front; ++i) out.least = std::min(out.least, (m.positions[i].z - m.positions[i + front].z) / thick);
+    float top = -1e9f;
+    for (size_t i = 0; i < front; ++i) {
+        out.least = std::min(out.least, (m.positions[i].z - m.positions[i + front].z) / thick);
+        out.pushed = std::max(out.pushed, (start.positions[i + front].z - m.positions[i + front].z) / kRadius);
+        if (bump > 0.0f && glm::length(glm::vec2(start.positions[i])) < 0.5f * kRadius) top = std::max(top, m.positions[i].z - (start.positions[0].z));
+    }
+    if (bump > 0.0f) out.left = top / bump;
     for (const glm::uvec3& t : start.triangles) {
         const auto normal = [&t](const Mesh& of) { return glm::cross(of.positions[t.y] - of.positions[t.x], of.positions[t.z] - of.positions[t.x]); };
         out.turned += glm::dot(normal(start), normal(m)) < 0.0f;
@@ -585,4 +600,17 @@ TEST(screen_sculpt_flatten_on_a_thick_body_is_as_before) {
         onSheet(BrushType::Flatten, 2.0f * kRadius, invert, 1, false, &untouched);
         CHECK(untouched);
     }
+}
+
+// A bump on a thin sheet is still levelled, about as far as today's brush levels it, and the back wall isn't pushed out to make room.
+TEST(screen_sculpt_flatten_levels_a_bump_on_a_thin_sheet_as_todays) {
+    for (const float of : {0.1f, 0.2f, 2.0f}) // (the last: a thick body)
+        for (const int strokes : {1, 10}) {
+            const float bump = 0.05f * kRadius;
+            const SheetCell ours = onSheet(BrushType::Flatten, of * kRadius, false, strokes, false, nullptr, bump), today = onSheet(BrushType::Flatten, of * kRadius, false, strokes, true, nullptr, bump);
+            std::printf("  BUMP Flatten %.2f r, %2d stroke(s): left %.0f %% (today's %.0f %%), back wall pushed %.4f r (%.4f), turned %zu (%zu)\n", double(of), strokes, double(ours.left * 100.0f),
+                        double(today.left * 100.0f), double(ours.pushed), double(today.pushed), ours.turned, today.turned);
+            CHECK(ours.left < today.left + 0.1f);
+            CHECK(ours.pushed < today.pushed + 1e-4f);
+        }
 }
