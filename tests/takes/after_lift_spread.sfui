@@ -47,3 +47,5 @@ wait_idle 30
 wait 0.6
 wait_value after_lift_busy == 0 10
 wait_value after_lift_points_off == 0 10
+# the swap and the scene drawn anew are two frames
+wait_value after_lift_at_once < 1 1

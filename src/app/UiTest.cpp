@@ -649,6 +649,12 @@ namespace sf {
 
 namespace {
 
+// SF_TAKE_CHECKS: a take that is a test (ui_after_lift_*), not a benchmark: it may open panels, start a still and let the autosave tick.
+bool takeChecks() {
+    static const bool on = std::getenv("SF_TAKE_CHECKS") != nullptr;
+    return on;
+}
+
 // Whether a history holds a step that edits something: not one that only added, renamed or deleted a Part (a test asks "was
 // anything sculpted", and building the scene with part_append is not that).
 bool hasEditStep(const UndoStack& s) {
@@ -1284,6 +1290,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "voxel_triangle_estimate") return double(app_.voxelEstimate().triangles);
     if (name == "voxel_highres_confirm") return app_.voxelHighResConfirm_.open && !app_.voxelHighResConfirm_.swap ? 1.0 : 0.0;
     if (name == "voxel_swap_confirm") return app_.voxelHighResConfirm_.open && app_.voxelHighResConfirm_.swap ? 1.0 : 0.0;
+    if (name == "autosave_late") return double(app_.autosaveLate_);
+    if (name == "autosave_amid") return app_.autosaveAmid_ ? 1.0 : 0.0;
     if (name == "autosave_written") return app_.autosaveWritten_ ? 1.0 : 0.0;
     if (name == "quick_remesh") return app_.quickRemeshOn() ? 1.0 : 0.0;
     if (name == "remesh_after_stroke") return app_.uiPrefs_.remeshAfterStroke ? 1.0 : 0.0;
@@ -2801,6 +2809,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "member_card_saves") return double(app_.supportCardPrefs_.saves);
     if (name == "member_card_milestones") return double(app_.supportCardPrefs_.milestonesShown);
     if (name == "member_signed_in") return app_.memberSignedIn() ? 1.0 : 0.0;
+    if (name == "part_thumbnails_stale") return app_.partThumbSchedule_.stale() ? 1.0 : 0.0;
     if (name == "part_thumbnails") { // Part panel thumbnails rendered (#43)
         double n = 0.0;
         for (const auto& [id, tex] : app_.partThumbs_) n += tex ? 1.0 : 0.0;
@@ -3719,16 +3728,27 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "after_lift_bare_turns") return double(app_.afterLiftFrames_.excused[1].size());
     if (name == "after_lift_edges_beyond") { // how many more edge pixels a turn with a stroke excuses than the same one without, a tenth and 20 allowed
         const auto& e = app_.afterLiftFrames_.excused;
-        if (e[0].empty() || e[1].size() < e[0].size()) return -1.0;
+        if (e[0].empty()) return -1.0;
         double most = 0.0;
-        for (size_t k = 0; k < e[0].size(); ++k) most = std::max(most, double(e[0][k]) - 1.1 * double(e[1][k]) - 20.0);
+        for (const auto& [view, excused] : e[0]) { // (the bare turn that ended in the same view)
+            const auto bare = std::find_if(e[1].begin(), e[1].end(), [&v = view](const auto& b) { return b.first == v; });
+            if (bare == e[1].end()) return -1.0;
+            most = std::max(most, double(excused) - 1.1 * double(bare->second) - 20.0);
+        }
         return most;
     }
+    if (name == "after_lift_turns") return double(app_.afterLiftFrames_.excused[0].size());
+    if (name == "after_lift_turns_empty") return double(app_.afterLiftFrames_.empty);
+    if (name == "after_lift_coarse_frames") return double(app_.afterLiftFrames_.coarseCompared);
+    if (name == "after_lift_coarse_off") return double(app_.afterLiftFrames_.coarseOff);
     if (name == "after_lift_frames_off") return double(app_.afterLiftFrames_.off);
     if (name == "after_lift_twice") return double(app_.renderer_.drawnTwice());
     if (name == "after_lift_busy") return app_.afterLiftBusy() ? 1.0 : 0.0;
     if (name == "after_lift_landings") return double(app_.renderer_.spreadCount(0)); // strokes whose way to the card was spread, ended however it did
     if (name == "after_lift_one_go") return double(app_.renderer_.spreadCount(1));
+    if (name == "after_lift_at_once") return double(app_.afterLiftAtOnce_);
+    if (name == "after_lift_early") return double(app_.renderer_.spreadCount(3)); // something wanted the mesh whole meanwhile: the rest in one go
+    if (name == "after_lift_lasted") return double(app_.renderer_.spreadCount(4)); // ms, the last one
     if (name == "after_lift_full_syncs") return double(app_.renderer_.spreadCount(2));
     if (name == "coarse_pending") return double(app_.renderer_.coarsePendingClusters()); // edited, levels not updated yet
     if (name == "panel_drag_scrolls") return double(ui::DragScrolls()); // #100: drags that scrolled a panel
@@ -6414,8 +6434,9 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 "new_sphere", "new_plane", "new_head", "new_bench_sphere", "new_starter_mesh", "ui_look", "subdivide",
                 "subdiv_divide", "subdiv_level", "dyntopo", "set_color", "set_material", "set_shading", "viewport_shading",
                 "mask_clear", "mask_rect", "part_select", "part_visibility", "transform", "layer_set_weight", "undo", "redo", "ui_2027"};
+            static const std::set<std::string> checks = {"saved_view", "silhouette", "still_render"}; // (SF_TAKE_CHECKS)
             for (const auto& st : statements)
-                if (!setup.count(st.command)) {
+                if (!setup.count(st.command) && !(takeChecks() && checks.count(st.command))) {
                     error = "'run " + st.command + "' can't be used in a benchmark take (only the scene's set-up commands)";
                     return false;
                 }
@@ -8663,7 +8684,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
         if (take_) { // a benchmark take: only what a person does in real time
             const std::string& verb = words[0];
             static const std::set<std::string> skipped = {"shot", "snapshot", "remember", "remember_items", "print", "dump_shortcuts", "dump_ui", "audit_pins", "sweep_ids"};
-            if (skipped.count(verb) || verb.rfind("expect", 0) == 0) {
+            if ((skipped.count(verb) && !(verb == "remember" && takeChecks())) || verb.rfind("expect", 0) == 0) {
                 SDL_Log("%s:%d: '%s' skipped (a take checks and shoots nothing)", scriptName_.c_str(), n, verb.c_str());
                 continue;
             }
@@ -8675,7 +8696,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
                 "pen_enter", "pen_press", "pen_sample", "pen_lift", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "click_item_twice", "wheel", "trackpad_scroll", "trackpad_pinch", "mouse_move", "mouse_by", "click_here",
                 "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "finger_nav", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag", "set_left_handed"};
-            if (!allowed.count(verb)) {
+            if (!allowed.count(verb) && !(verb == "remember" && takeChecks())) {
                 error = scriptName_ + ":" + std::to_string(n) + ": '" + verb +
                         "' can't be used in a benchmark take (only input, the camera and waits play in real time)";
                 return false;

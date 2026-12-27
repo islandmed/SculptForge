@@ -3995,7 +3995,7 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
     // What is still on its way to this Part (spreadStrokeUpload) goes first: it is older than what this sync sends. Not into a layout about to go.
     if (spreading() && spread_.up.id == s.id) {
         if (s.fresh || mesh.topologyDirty) spreadEnd("the Part is laid out anew");
-        else if (mesh.dirty()) spreadFinish();
+        else if (mesh.dirty()) spreadFinish("an edit of the mesh");
     }
     // A stroke that remeshes (dynamic topology: only it fills changedTriangles) is under way on this mesh.
     if (!stroking_) s.remeshing = false;
@@ -4557,8 +4557,10 @@ GLuint Renderer::paintTexture(uint32_t id) const {
 
 bool Renderer::renderToImage(const Camera& camera, int width, int height, const RenderSettings& settings,
                              std::vector<uint8_t>& rgba, std::string& error) {
-    spreadFinish(); // (a picture of the mesh as it is)
-    if (const MeshSlot* s = slotOf(spread_.up.id); s && s->fresh && spread_.pace.why() == AfterLift::Why::Refused) { // (its points wait for a full sync)
+    // A picture of the mesh as it is: what is on its way goes first, all of it. Only where that Part is in the picture (a brush's own little one goes on).
+    const bool shown = std::any_of(drawList_.begin(), drawList_.end(), [&](const DrawItem& item) { return item.id == spread_.up.id; });
+    if (shown) spreadFinish("a picture of the mesh");
+    if (const MeshSlot* s = shown ? slotOf(spread_.up.id) : nullptr; s && s->fresh && spread_.pace.why() == AfterLift::Why::Refused) { // (its points wait for a full sync)
         error = "The graphics card had no room for the last stroke";
         return false;
     }
@@ -4750,7 +4752,9 @@ bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int&
         camera.projection() != frameProj_ || !pictureLook_.material.drawable())
         return false;
     const glm::ivec4 rect = pictureRect_;
+    cardNote("before the picture");
     if (!picture_.hold(viewFbo_, viewResolveFbo_, viewW_, viewH_, rect, depth, facts ? std::function<bool()>([this] { return drawFacts(); }) : nullptr, activeMasked() ? takes : nullptr)) return false;
+    cardNote("with the picture");
     if (drawList_.size() > 1 && !(picture_.hasFacts() ? drawBehind(camera) : activeDepth(depth))) { // (the card knows what is behind the active Part, the processor only what is in front)
         pictureFrom_ = glm::ivec3(0); // (the view's depth is no longer the whole scene's)
         return false;
@@ -6874,6 +6878,7 @@ void Renderer::commitStrokeUpload(StrokeUpload& up) {
 }
 
 void Renderer::applyStrokeBounds(MeshSlot& s, StrokeUpload& up) {
+    ++s.strokesIn;
     SF_SPAN("cluster boxes and marks");
     if (!up.movedClusters.empty()) {
         s.bounds.resize(s.order.clusters().size());
@@ -6936,8 +6941,25 @@ Renderer::MeshSlot* Renderer::slotOf(uint32_t id) {
     return nullptr;
 }
 
+// SF_CARD_LOG=1: what the card has left (NVIDIA says it) and what of ours is on it, at the moments that take or give back.
+void Renderer::cardNote(const char* when) {
+    static const bool on = std::getenv("SF_CARD_LOG") != nullptr;
+    if (!on) return;
+    GLint kb = 0;
+    gl::GetIntegerv(0x9049 /* GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX */, &kb);
+    cardRefused(); // (another maker's driver doesn't know the question)
+    size_t pieces = 0, staging = 0;
+    for (const Spread::Share& b : spread_.shares) pieces += b.buffer ? b.count * sizeof(PackedVertex) : 0;
+    for (const Staging& st : persist_) staging += st.cap * sizeof(PackedVertex);
+    const MeshSlot* s = slotOf(spread_.up.id);
+    const size_t level = s && s->coarse ? s->coarse->positions.size() * sizeof(PackedVertex) : 0;
+    const auto mb = [](size_t b) { return double(b) * 1e-6; };
+    SDL_Log("card: %d MB left %s; model %.0f, pieces %.0f, levels %.0f and new ones %.0f, staging %.0f, view %d x %d, %d samples", kb / 1024, when, mb(gpuBytes()), mb(pieces), mb(level),
+            mb(spread_.cells ? spread_.packed.size() * sizeof(PackedVertex) : 0), mb(staging), viewW_, viewH_, viewSamples_);
+}
+
 bool Renderer::spreadStrokeUpload(StrokeUpload& up, uint64_t freeVideoMB) {
-    spreadFinish();
+    spreadFinish("the next stroke");
     const MeshSlot* s = slotOf(up.id);
     if (!s || !up.ready || up.staged || up.ranges.empty()) return false;
     if (spread_.of != up.id || spread_.layout != s->layoutSerial) spread_.pace.laidOutAnew(), spread_.of = up.id, spread_.layout = s->layoutSerial;
@@ -6968,6 +6990,8 @@ bool Renderer::spreadStrokeUpload(StrokeUpload& up, uint64_t freeVideoMB) {
             return !sp.stop.load(std::memory_order_relaxed);
         });
     }
+    if (const char* v = std::getenv("SF_SPREAD_LAST_MS")) sp.pace.lastAfter(std::atof(v));
+    cardNote("before the pieces");
     sp.pace.begin(sp.up.packed, levels ? AfterLift::Levels::Running : AfterLift::Levels::None, sp.began);
     return true;
 }
@@ -7054,6 +7078,7 @@ bool Renderer::spreadShare(size_t vertices) {
 
 bool Renderer::spreadSwap() {
     SF_SPAN("spread: the swap");
+    cardNote("with all pieces");
     Spread& sp = spread_;
     MeshSlot& s = *slotOf(sp.up.id);
     cardRefused(); // (older errors, not these calls'; bounded: a lost card may never stop answering with one)
@@ -7112,17 +7137,18 @@ void Renderer::spreadEnd(const char* how) {
     sp.shares.clear();
     sp.up.ready = false;
     sp.made = 0;
-    ++sp.landings;
+    cardNote("after the landing");
+    ++sp.landings, sp.lasted = steadyMs() - sp.began;
     sp.pace.end();
     if (spreadOver) spreadOver();
 }
 
 void Renderer::spreadStep(bool calm, bool drawing) {
     spread_.drawing = drawing;
-    spreadSteps(calm, false);
+    spreadSteps(calm, nullptr);
 }
 
-void Renderer::spreadSteps(bool calm, bool asked) {
+void Renderer::spreadSteps(bool calm, const char* asked) {
     Spread& sp = spread_;
     if (!sp.pace.busy()) return;
     if (!slotOf(sp.up.id)) return spreadEnd("the Part is gone");
@@ -7146,7 +7172,7 @@ void Renderer::spreadSteps(bool calm, bool asked) {
             cardRefused(); // (older errors, not these calls'; bounded: a lost card may never stop answering with one)
             sp.up.ready = true;
             commitStrokeUpload(sp.up);
-            if (!cardRefused() && !(sp.refuseGo && sp.refused)) return asked ? spreadEnd("finished early, something else came") : (++sp.inOneGo, spreadEnd("the rest in one go"));
+            if (!cardRefused() && !(sp.refuseGo && sp.refused)) return asked ? (++sp.early, spreadEnd((std::string("finished early for ") + asked).c_str())) : (++sp.inOneGo, spreadEnd("the rest in one go"));
             break;
         }
         case AfterLift::Do::FullSync:
@@ -7161,12 +7187,12 @@ void Renderer::spreadSteps(bool calm, bool asked) {
     }
 }
 
-void Renderer::spreadFinish() {
+void Renderer::spreadFinish(const char* why) {
     Spread& sp = spread_;
     if (!sp.pace.busy()) return;
     if (!slotOf(sp.up.id)) return spreadEnd("the Part is gone");
     sp.pace.failed(); // (its next step is the rest in one go)
-    spreadSteps(true, true);
+    spreadSteps(true, why);
 }
 
 void Renderer::setDraftNormals(uint32_t id) { draftId_ = id; }
@@ -7255,7 +7281,7 @@ bool Renderer::persistentUpload() const {
 }
 
 void Renderer::bindStrokeUpload(uint32_t id, StrokeUpload& up) {
-    spreadFinish(); // (the thread packs on the grid the last stroke left, which may be on its way)
+    spreadFinish("the next stroke"); // (the thread packs on the grid the last stroke left, which may be on its way)
     up.slot = nullptr;
     for (MeshSlot& s : slots_)
         if (s.id == id) up.slot = &s;
@@ -7441,6 +7467,7 @@ uint64_t Renderer::shapeRevision() const {
             if (s.id == item.id) {
                 mix(s.fullUploads);
                 mix(s.vertexSyncs);
+                mix(s.strokesIn);
                 mix(uint64_t(s.drawnTriangles));
             }
     }

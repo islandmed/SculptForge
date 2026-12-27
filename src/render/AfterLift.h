@@ -52,6 +52,7 @@ public:
     }
     // The levels are made and packed: they go the same way, before the swap.
     void add(size_t bytes) { total_ += bytes; }
+    void lastAfter(double ms) { last_ = ms; } // tests: a software renderer needs longer than kLast for a single frame
     void hurry() { hurry_ = true; } // the last stroke this picture may carry is laid and nothing waits
     bool busy() const { return busy_; }
 
@@ -62,7 +63,7 @@ public:
         if (failed_) return Do::AllAtOnce;
         if (sent_ >= total_ && levels_ != Levels::Running) return Do::Swap;
         const double t = nowMs - began_;
-        if (t >= kLast && calm) return Do::AllAtOnce;
+        if (t >= last_ && calm) return Do::AllAtOnce;
         if (sent_ >= total_) return Do::Wait;
         return hurry_ || t >= kHurry ? Do::BigShare : Do::Share;
     }
@@ -70,7 +71,7 @@ public:
 private:
     size_t total_ = 0, sent_ = 0;
     Levels levels_ = Levels::None;
-    double began_ = 0.0;
+    double began_ = 0.0, last_ = kLast;
     bool busy_ = false, hurry_ = false, failed_ = false, off_ = false;
     // Of the model, from landing to landing:
     int slow_ = 0;

@@ -475,10 +475,10 @@ public:
     // drawing: the scene is drawn in these frames too (no picture stands), beside smaller shares.
     void spreadStep(bool calm, bool drawing);
     bool levelsBeingMade() const { return spread_.levels.valid() && spread_.levels.wait_for(std::chrono::seconds(0)) != std::future_status::ready; }
-    void spreadFinish(); // all of it now
+    void spreadFinish(const char* why); // all of it now; why: for the log
     std::function<void()> spreadOver; // called in the moment the card has the stroke, or nothing is on its way any more: before anything is drawn
     const char* spreadLog() const { return spread_.said.c_str(); } // the last landing in words (SF_STROKE_LOG, tests)
-    int spreadCount(int what) const { return what == 0 ? spread_.landings : what == 1 ? spread_.inOneGo : spread_.fullSyncs; } // tests
+    int spreadCount(int what) const { return what == 0 ? spread_.landings : what == 1 ? spread_.inOneGo : what == 2 ? spread_.fullSyncs : what == 3 ? spread_.early : int(spread_.lasted); } // tests
     // Tests: GPU slots of the Part whose position isn't the mesh's (half a stroke, an old one); -1 while it is drawn another way.
     long long pointsOff(uint32_t id, const Mesh& mesh);
     // The stroke uploads gave the clusters they moved quick culling bounds (around their vertices' boxes, which
@@ -687,9 +687,9 @@ private:
         };
         std::vector<Share> shares;
         size_t made = 0; // vertices of up.data in shares
-        int big = 0, refused = 0, refuseAt = -2, landings = 0, inOneGo = 0, fullSyncs = 0; // (the last three: since the start)
+        int big = 0, refused = 0, refuseAt = -2, landings = 0, inOneGo = 0, fullSyncs = 0, early = 0; // (the last four: since the start)
         bool refuseGo = false;
-        double began = 0.0, longest = 0.0;
+        double began = 0.0, longest = 0.0, lasted = 0.0;
         uint64_t layout = 0; // the slot's layoutSerial the pace's memory of slow shares belongs to
         uint32_t of = 0;     // ... and its Part
         std::string said;
@@ -732,6 +732,7 @@ private:
         uint32_t id = 0;
         uint64_t fullUploads = 0; // (tests)
         uint64_t packedSlots = 0; // (tests) vertex slots packed for sending by sync()
+        uint64_t strokesIn = 0;   // uploads of strokes, which no sync sees (shapeRevision)
         uint64_t vertexSyncs = 0; // (tests) syncs that found vertices to send (the mesh marked dirty)
         bool remeshing = false;   // a stroke that changes this mesh's topology runs (dynamic topology)
         GLuint vao = 0, lineVao = 0;
@@ -882,8 +883,9 @@ private:
     MeshSlot* slotOf(uint32_t id);
     bool spreadShare(size_t vertices);
     bool spreadSwap();
-    void spreadSteps(bool calm, bool asked); // asked: spreadFinish
+    void spreadSteps(bool calm, const char* asked); // asked: spreadFinish and its reason
     void spreadEnd(const char* how);
+    void cardNote(const char* when);
     void spreadLevels();     // looks whether they are made
     void spreadLevelsDrop(); // stops them and waits
     bool spreadCells(size_t vertices);
