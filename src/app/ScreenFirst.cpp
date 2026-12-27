@@ -86,7 +86,6 @@ const char* App::screenFirstRefusal() {
     if (!strokeSculpt_ || strokePaint_ || strokeMask_ || strokeFaceGroup_) return "painting and masking";
     if (strokeRecipe() || !(strokeBrush_ == BrushType::Standard || (clay && strokeBrush_ == BrushType::Clay))) return "this brush";
     if (std::round(strokeStrength() * 100.0f) > std::round(kStrongest * 100.0f)) return "strong stroke"; // (as the slider shows it; at full pressure: a pen only lowers it)
-    if (strokeInvert_) return "carving"; // (on folds it goes deeper than the brush on the mesh does: today's way until that is cured)
     if (strokeType_ != StrokeType::Dots && strokeType_ != StrokeType::LazyMouse) return "this stroke type";
     if (!doc_.brushAlpha.empty() || (alphaPool_ && !alphaPool_->empty()) || rollStroke_ || doc_.stencil.active()) return "an alpha or a stencil";
     if (!accumulate_ || autoMask_.any() || uiPrefs_.connectedOnly || uiPrefs_.viewFalloff || uiPrefs_.contactFacing || uiPrefs_.visibleOnly) return "a brush option";
@@ -461,7 +460,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     strokeColourSmooth_ = false;
     strokeSculpt_ = !(strokePaint_ && paintMode_);
     rollStroke_ = alphaOptions_.roll;
-    strokeInvert_ = invertToggle_ != alt; // (before the question below: carving isn't one of these)
+    strokeInvert_ = invertToggle_ != alt;
     if (screenFirstRefusal()) return false;
     if (!last.grounded(screenFirstBrush(last, x, y))) return false; // (a brush made much smaller: once those strokes are laid, a new picture and more points)
     down();
