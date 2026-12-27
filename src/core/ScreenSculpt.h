@@ -72,6 +72,16 @@ public:
         std::vector<uint32_t> slot; // per point: its place among a stroke's nodes
     };
     void lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>& points, std::vector<glm::vec3>& moves);
+    // Finished strokes that are not on the mesh yet, one after the other, for a shader that moves the mesh's points as lay() will
+    // (ScreenSculptWait.cpp). Empty: nothing to show before the mesh has it.
+    struct Waiting {
+        std::vector<glm::vec4> data;
+        glm::mat4 view{1.0f}, proj{1.0f};
+        Rect box;          // the pixels they reach
+        float most = 0.0f; // the farthest any of it moves, pixels
+    };
+    static Waiting waiting(std::span<const ScreenSculpt* const> strokes);
+    static void waitedMove(const Waiting& w, glm::vec3& at, glm::vec3& normal); // the shader's rule on the CPU
     void clear();
 
 private:

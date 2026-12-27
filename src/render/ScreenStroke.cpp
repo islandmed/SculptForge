@@ -355,94 +355,10 @@ void main() {
 }
 )";
 
-// One quad per 2 x 2 pixels of what moved, none across a step in depth.
-const char* kTurnedVS = R"(#version 330 core
-uniform sampler2D uDepth, uMoved;
-uniform mat4 uInvProj, uTurn, uToProj;
-uniform vec4 uViewport;
-uniform float uF;
-uniform bool uOrtho;
-uniform vec4 uBox; // x, y, quads across
-flat out ivec2 vPixel;
-out float vMoved;
-out vec3 vNormal, vFirst, vAt;
-ivec2 inside(ivec2 p) { return clamp(p, ivec2(uViewport.xy), ivec2(uViewport.xy + uViewport.zw) - 1); }
-float movedAt(ivec2 p) { return texelFetch(uMoved, inside(p) - ivec2(uViewport.xy), 0).r; }
-vec3 viewPos(ivec2 p) {
-    p = inside(p);
-    vec2 ndc = (vec2(p) + 0.5 - uViewport.xy) / uViewport.zw * 2.0 - 1.0;
-    vec4 q = uInvProj * vec4(ndc, texelFetch(uDepth, p, 0).r * 2.0 - 1.0, 1.0);
-    return q.xyz / q.w;
-}
-vec3 movedPos(ivec2 p) {
-    vec3 P = viewPos(p);
-    float m = movedAt(p);
-    return uOrtho ? P + vec3(0.0, 0.0, m / uF) : P * exp(-m / uF);
-}
-vec3 toEye(vec3 n, vec3 P) { return dot(n, uOrtho ? vec3(0.0, 0.0, -1.0) : P) > 0.0 ? -n : n; }
-void main() {
-    const ivec2 kCorner[6] = ivec2[6](ivec2(0, 0), ivec2(2, 0), ivec2(2, 2), ivec2(0, 0), ivec2(2, 2), ivec2(0, 2));
-    int quad = gl_VertexID / 6;
-    int across = int(uBox.z);
-    ivec2 at = ivec2(uViewport.xy) + ivec2(uBox.xy) + 2 * ivec2(quad % across, quad / across);
-    gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // (outside)
-    vPixel = at;
-    vMoved = 0.0, vNormal = vFirst = vec3(0.0, 0.0, 1.0), vAt = vec3(0.0);
-    float lo = 1.0, any = 0.0;
-    vec2 z = vec2(1e30, -1e30);
-    for (int k = 0; k < 4; ++k) {
-        ivec2 c = inside(at + 2 * ivec2(k & 1, k >> 1));
-        if (texelFetch(uDepth, c, 0).r >= 1.0) return;
-        float d = movedPos(c).z;
-        z = vec2(min(z.x, d), max(z.y, d));
-        any = max(any, abs(movedAt(c)));
-    }
-    if (any < 0.25 || z.y - z.x > (uOrtho ? 1.0 / uF : abs(z.y) / uF) * 24.0) return;
-    ivec2 p = inside(at + kCorner[gl_VertexID % 6]);
-    vec3 P = movedPos(p);
-    vec3 n = cross(movedPos(p + ivec2(2, 0)) - movedPos(p - ivec2(2, 0)), movedPos(p + ivec2(0, 2)) - movedPos(p - ivec2(0, 2)));
-    vec3 f = cross(viewPos(p + ivec2(2, 0)) - viewPos(p - ivec2(2, 0)), viewPos(p + ivec2(0, 2)) - viewPos(p - ivec2(0, 2)));
-    vFirst = normalize(toEye(f, P));
-    vNormal = mat3(uTurn) * normalize(toEye(n, P));
-    vMoved = movedAt(p);
-    vec4 q = uTurn * vec4(P, 1.0);
-    vAt = q.xyz;
-    gl_Position = uToProj * q;
-}
-)";
-const char* kTurnedFS = R"(#version 330 core
-uniform sampler2D uColor, uLitSphereTex;
-uniform mat3 uLightRot;
-uniform vec4 uViewport;
-uniform vec2 uProjScale;
-uniform bool uOrtho;
-flat in ivec2 vPixel;
-in float vMoved;
-in vec3 vNormal, vFirst, vAt;
-out vec4 fragColor;
-vec3 lit(vec3 n, vec3 v) {
-    vec3 bx = normalize(vec3(v.z, 0.0, -v.x));
-    vec3 by = cross(v, bx);
-    vec3 ln = transpose(uLightRot) * n;
-    vec2 uv = vec2(dot(bx, ln), dot(by, ln)) * 0.495 + 0.5;
-    return pow(texture(uLitSphereTex, uv).rgb, vec3(2.2));
-}
-void main() {
-    if (abs(vMoved) < 0.25) discard; // the mesh shows it
-    vec2 ndc = (vec2(vPixel) + 0.5 - uViewport.xy) / uViewport.zw * 2.0 - 1.0;
-    vec3 v0 = uOrtho ? vec3(0.0, 0.0, 1.0) : normalize(vec3(-ndc / uProjScale, 1.0));
-    vec3 v = uOrtho ? vec3(0.0, 0.0, 1.0) : normalize(-vAt), n = normalize(vNormal);
-    if (dot(n, v) <= 0.0) discard; // turned away: nothing is known of its back
-    vec3 ratio = lit(n, v) / max(lit(normalize(vFirst), v0), vec3(1e-3));
-    fragColor = vec4(pow(pow(texelFetch(uColor, vPixel, 0).rgb, vec3(2.2)) * clamp(ratio, 0.0, 8.0), vec3(1.0 / 2.2)), 1.0);
-}
-)";
-
 } // namespace
 
 void ScreenPicture::release() {
-    for (GLuint* p : {&prog_, &turned_})
-        if (*p) gl::DeleteProgram(*p), *p = 0;
+    if (prog_) gl::DeleteProgram(prog_);
     if (vao_) gl::DeleteVertexArrays(1, &vao_);
     if (fbo_) gl::DeleteFramebuffers(1, &fbo_);
     for (GLuint* t : {&color_, &depth_, &moved_})
@@ -474,8 +390,6 @@ bool ScreenPicture::hold(GLuint drawFbo, GLuint resolveFbo, int width, int heigh
         };
         prog_ = link(kVS, kPictureFS);
         if (!prog_) return failed_ = true, false;
-        turned_ = link(kTurnedVS, kTurnedFS); // (without it a turned view shows a stroke once the mesh has it)
-        if (!turned_) SDL_Log("picture stroke: no turned view on this graphics driver");
         gl::GenVertexArrays(1, &vao_);
     }
     const auto texture = [](GLuint& t, GLint format, int w, int h, GLenum from, GLenum type) {
@@ -576,25 +490,6 @@ bool ScreenPicture::draw(GLuint target, const glm::mat4& proj, GLuint litsphere,
     gl::BindVertexArray(0);
     gl::UseProgram(0);
     gl::Disable(GL_SCISSOR_TEST);
-    return true;
-}
-
-bool ScreenPicture::drawTurned(const glm::mat4& proj, const glm::mat4& turn, const glm::mat4& toProj, GLuint litsphere, const glm::mat3& lightRot) {
-    if (!fbo_ || !turned_ || !litsphere || painted_.x >= painted_.z || painted_.y >= painted_.w) return false;
-    const int across = (painted_.z - painted_.x + 1) / 2, down = (painted_.w - painted_.y + 1) / 2;
-    gl::Enable(GL_DEPTH_TEST);
-    gl::DepthFunc(GL_LEQUAL);
-    gl::DepthMask(GL_TRUE);
-    gl::Disable(GL_CULL_FACE);
-    gl::Disable(GL_BLEND);
-    bind(turned_, proj, litsphere, lightRot);
-    gl::UniformMatrix4fv(gl::GetUniformLocation(turned_, "uTurn"), 1, GL_FALSE, glm::value_ptr(turn));
-    gl::UniformMatrix4fv(gl::GetUniformLocation(turned_, "uToProj"), 1, GL_FALSE, glm::value_ptr(toProj));
-    gl::Uniform4fv(gl::GetUniformLocation(turned_, "uBox"), 1, glm::value_ptr(glm::vec4(float(painted_.x), float(painted_.y), float(across), 0.0f)));
-    gl::BindVertexArray(vao_);
-    gl::DrawArrays(GL_TRIANGLES, 0, across * down * 6);
-    gl::BindVertexArray(0);
-    gl::UseProgram(0);
     return true;
 }
 

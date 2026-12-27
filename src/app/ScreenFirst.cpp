@@ -260,7 +260,24 @@ std::unique_ptr<App::PictureStroke> App::newPictureStroke() {
     p->label = brushLabel(strokeBrush_);
     p->begun = p->laid = false;
     p->dabMs = 0.0, p->lift = 0;
+    p->number = ++pictureNumber_;
     return p;
+}
+
+// Before each frame: what the mesh on the card does not have yet. The picture shows its own view; any other moves the mesh by these.
+void App::screenFirstWaiting() {
+    std::vector<uint64_t> now;
+    if (!renderer_.pictureStands() || partCamera().view() != screenFirstCamera_.view() || partCamera().projection() != screenFirstCamera_.projection())
+        for (const auto& p : pictureStrokes_) now.push_back(p->number);
+    if (now == pictureWaiting_) return;
+    std::vector<const ScreenSculpt*> strokes;
+    if (!now.empty())
+        for (const auto& p : pictureStrokes_) strokes.push_back(&p->pic);
+    const Uint64 t0 = SDL_GetTicksNS();
+    const ScreenSculpt::Waiting w = ScreenSculpt::waiting(strokes);
+    renderer_.setWaiting(doc_.activePartInfo().id, w);
+    if (!now.empty()) SDL_Log("picture stroke: the view turned with %zu not on the mesh yet, handed to the card in %.1f ms (%zu KB)", now.size(), msSince(t0), w.data.size() * 16 / 1024);
+    pictureWaiting_ = std::move(now);
 }
 
 bool App::screenFirstRelease() {
