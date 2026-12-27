@@ -137,6 +137,61 @@ turned("turned-three", cross + [(25, 0.46, 0.42, 0.52, 0.52)], still=True)
 # (with the second Part the view is drawn from twice as far: the ball's middle is at .381, .542 of the window then, its radius 120 px, the Cover's lower edge at .54)
 turned("turned-parts", [(0, 0.35, 0.60, 0.41, 0.66), (25, 0.35, 0.66, 0.41, 0.60)], still=True, parts=True)
 
+def carved(name, behind):
+    """A stroke carves the outline in by some 9 px, and the pen comes down in the middle of that strip before the stroke is laid. Only a new frame can say what is there:
+    another ball of the same Part (a stroke, as if waited for), or nothing (the view turns, and no stroke is made)."""
+    view = ["camera 0 0", "look 0 0 0", "camera_distance 4", "wait_idle 30", "wait 1"]
+    lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "run part_rename to=Body index=0"]
+    if behind:  # (it comes beside the first, 1.42 to the right: ten times bigger, then straight behind)
+        lines += ["run part_append type=sphere name=Behind", "run transform scale=10,10,10 pivot=origin", "run transform translate=-14.2,0,-6",
+                  "run part_select name=Body", "run part_merge_down", "wait_idle 30"]
+    begin = ["run open path=start.sfproj", "wait_idle 30"] + view + ["brush_size 120", 'drag_item "##strength" 2000 0', "wait_value z_intensity == 100 2", "wait 1"]
+    lines += ["run save_project path=start.sfproj"] + begin
+    done = ["wait_value picture_strokes_waiting == 0 60", "wait_value stroke_draining == 0 60", "wait_idle 30", "wait_value picture_strokes_before == 0 1"]
+    export = lambda what: ["run export_ply path=" + what + ".ply", "wait_idle 30"]
+    undo = ["key ctrl+z", "wait_idle 30"]
+    carve = ["hold alt", "view_drag 0.594 0.50 0.594 0.57 0.4", "hold none"]
+    press = ["view_drag 0.596 0.556 0.66 0.556 0.6"]  # (x 763 of 1280: the outline was at 767 there and is at 758)
+    lines += export("before") + carve + ["wait_value picture_strokes_waiting == 1 1"] + press
+    if not behind:
+        lines += ["wait_value camera_yaw != 0 1", "wait_value picture_strokes_waiting == 1 1"]  # (turned, and the stroke still waits: nobody waited for it)
+    lines += done
+    strokes = 2 if behind else 1
+    for i in range(strokes, 0, -1):
+        lines += export(f"quick{i}") + undo
+    lines += export("undone") + begin + carve + done + export("waited1") + press + done + export("waited2")
+    script = os.path.join(root, name + ".sfui")
+    open(script, "w").write("\n".join(lines) + "\n")
+    log, out = play(name, script[:-5], SF_PICTURE_LAY_DELAY_MS="3000")
+    want(name, log, "carved away there, what was behind it is not in the picture", 1)
+    want(name, log, "the next one, on the turned drawing", 1 if behind else 0)
+    want(name, log, "on the mesh and with the renderer", 2 * strokes)
+    names = ["before", "undone", "waited1", "waited2"] + [f"quick{i + 1}" for i in range(strokes)]
+    if not all(os.path.exists(os.path.join(out, n + ".ply")) for n in names):
+        fails.append(f"{name}: an export is missing")
+        return
+    mesh = {n: points(os.path.join(out, n + ".ply")) for n in names}
+    if apart(mesh["undone"], mesh["before"]) != 0:
+        fails.append(f"{name}: undo doesn't give the mesh back")
+    if not apart(mesh["quick1"], mesh["before"]) > 0:
+        fails.append(f"{name}: the carving stroke moved nothing")
+    if apart(mesh["quick1"], mesh["waited1"]) != 0:
+        fails.append(f"{name}: the carving stroke is not the one that waited")
+    high = apart(mesh["waited2"], mesh["waited1"])
+    if behind:
+        off = apart(mesh["quick2"], mesh["waited2"])
+        print(f"{name}: the stroke in the strip moves up to {high:.6f}; quick against waited {off:.6f}")
+        if not high > 0:
+            fails.append(f"{name}: the stroke in the strip moved nothing, even waited for")
+        if off > 0.01 * high:
+            fails.append(f"{name}: the stroke in the strip is not the one that waited: {off:.6f} apart, it moves {high:.6f}")
+    elif high != 0:
+        fails.append(f"{name}: waited for, the press in the strip made a stroke: this play has the pen on the model")
+
+
+carved("carved-outline", behind=False)
+carved("carved-outline-behind", behind=True)
+
 # The view moves while the pen is down: the stroke ends there, as one undo step that gives the mesh back, and the next one is as ever.
 lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "camera 0 0", "key f", "wait_idle 30", "brush_size 30", "wait 1"]
 laid = ["wait_value picture_strokes_waiting == 0 60", "wait_value stroke_draining == 0 60", "wait_idle 30"]
