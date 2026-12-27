@@ -150,12 +150,12 @@ bool App::screenFirstReady(bool last) {
     const Uint64 t0 = SDL_GetTicksNS();
     ScreenSculpt::View v;
     const bool fresh = !doc_.mesh.topologyDirty && doc_.mesh.dirtyBegin >= doc_.mesh.dirtyEnd && !perf_.proxyNow;
-    if (fresh && renderer_.holdPicture(partCamera(), screenDepth_, v.width, v.height, v.view, v.proj)) {
+    // The card moves the picture by the dabs (SF_PICTURE_CARD=0: the processor, pixel by pixel, as before).
+    static const bool card = [] { const char* s = std::getenv("SF_PICTURE_CARD"); return !s || *s != '0'; }();
+    if (fresh && renderer_.holdPicture(partCamera(), screenDepth_, v.width, v.height, v.view, v.proj, card)) {
         const double read = msSince(t0);
         if (picture_->pic.begin(v, screenDepth_)) {
-            // The card moves the picture by the dabs (SF_PICTURE_CARD=0: the processor, pixel by pixel, as before).
-            static const bool card = [] { const char* s = std::getenv("SF_PICTURE_CARD"); return !s || *s != '0'; }();
-            pictureByCard_ = card && renderer_.pictureByDabs();
+            pictureByCard_ = card && renderer_.pictureByDabs(v.view, v.proj);
             if (pictureByCard_) picture_->pic.roam();
             screenFirstGround();
             screenFirst_ = ScreenFirst::Painting;

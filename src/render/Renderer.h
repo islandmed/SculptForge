@@ -247,11 +247,13 @@ public:
     static void keepPrograms(bool keep);
     // The variant meshProgram builds for `features` (the bits it can't use dropped) and that variant's #define lines: every key
     // is listed in tests/data/mesh_variants.txt, which tools/dev/check_gles_shaders.py links stage by stage.
+    static constexpr int kVariants = 1024; // the keys lie below
     static int meshProgramKey(int features) {
         if (!(features & kMicro) && (features & (kTextured | kNormalMap))) features |= kTextured | kPrim;
         // (micro levels: no per-vertex paint, per-triangle data or predictive preview)
-        if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | kGlass | ((features & kFocus) ? kFocus : kTiles);
-        return features & 511;
+        if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | kGlass | kFacts | ((features & kFocus) ? kFocus : kTiles);
+        if (features & kFacts) features &= (features & kTextured) ? ~kGlass : ~(kGlass | kPbr); // (no light in it: PBR only where textures say how rough)
+        return features & (kVariants - 1);
     }
     static std::string meshProgramDefines(int features) {
         features = meshProgramKey(features);
@@ -269,6 +271,7 @@ public:
         if ((features & kGhost) && !(features & kMicro)) d += "#define GHOST\n";
         if (features & kPbr) d += "#define PBR\n";
         if (features & kGlass) d += "#define GLASS\n";
+        if (features & kFacts) d += "#define FACTS\n";
         return d;
     }
     // The next simpler mesh shader variant (the same feature bits meshProgram takes) for a driver that rejects one:
@@ -362,12 +365,13 @@ public:
     // read from; holdPicture keeps the last frame (false: not of this view, or not possible) and reads its depths, w x h of
     // them; from then on drawView shows that picture, moved as setPictureMoved says, instead of the scene, until dropPicture.
     void setPictureWanted(bool on) { pictureWanted_ = on; }
-    bool holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj);
+    bool holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool facts = false);
     void setPictureMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho) {
         picture_.setMoved(moved, x0, y0, x1, y1, pixelsPerDepth, ortho);
     }
     // ... or moved on the card by the dabs themselves (render/PictureSurface.h): right after holdPicture; false: this card can't, setPictureMoved it is.
-    bool pictureByDabs() { return pictureHeld_ && picture_.byDabs(pictureView_, pictureProj_); }
+    // `view`, `proj`: those the stroke's ScreenSculpt has (App::partCamera's, a pair: never one of them with another's).
+    bool pictureByDabs(const glm::mat4& view, const glm::mat4& proj);
     void pictureNextStroke() { picture_.surface().stroke(); }
     void addPictureDabs(const ScreenSculpt::News& news);
     // (While it stood the scene was not drawn: its depth is from before the strokes, and no next picture may be made from it.)
@@ -528,7 +532,7 @@ public:
     // The stroke-only programs (predictive preview, draft normals) compiled so far: drawSlot warms them before a stroke.
     int strokePrograms() const {
         int n = 0;
-        for (int f = 0; f < 512; ++f) n += programs_[f].id && (f & (kGhost | kFlat)) ? 1 : 0;
+        for (int f = 0; f < kVariants; ++f) n += programs_[f].id && (f & (kGhost | kFlat)) ? 1 : 0;
         return n;
     }
     // At rest (still 150 ms, no stroke) an over-budget mesh draws in full detail when one full frame fits the still-frame
@@ -815,6 +819,9 @@ private:
     glm::ivec3 pictureFrom_{0}; // the last whole view drawn into viewFbo_: width, height, samples (0: none)
     int pictureLitSphere_ = -1;
     glm::mat3 pictureLight_{1.0f};
+    RenderSettings pictureSettings_; // the last whole view's
+    bool factsPass_ = false;
+    bool drawFacts();
     glm::ivec4 pictureRect_{0}; // the view's place in it (frameViewport_ is the last draw's of any kind: a thumbnail's too)
     // View shadows and AO (render/Occlusion.h): the pass, and what draw() worked out for it this frame.
     OcclusionPass occlusion_;
@@ -933,11 +940,12 @@ private:
         GLint waiting = -1;
     };
     static constexpr int kPaint = 1, kPrim = 2, kTextured = 4, kNormalMap = 8, kFlat = 16, kMicro = 32, kGhost = 64,
-                         kPbr = 128, kGlass = 256; // kGlass: the see-through Parts' shading (their own pass)
+                         kPbr = 128, kGlass = 256, // kGlass: the see-through Parts' shading (their own pass)
+                         kFacts = 512; // what each pixel is instead of its light (drawFacts)
     static constexpr int kFocus = kPaint; // with kMicro: a streamed level (render/MicroFocus.h; micro programs never paint)
     static constexpr int kWide = kGhost;  // with kMicro: the per-slot tables are 2D textures (past the GPU's buffer-texture limit: TexelStore.h)
     static constexpr int kTiles = kPrim;  // with kMicro: Adaptive Detail tile pages (render/MicroTilePages.h; only while a Part has some)
-    MeshProgram programs_[512];
+    MeshProgram programs_[kVariants];
     void drawMicro(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings);
     std::string programError_;
     const MeshProgram* meshProgram(int features);

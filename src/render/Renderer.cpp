@@ -754,7 +754,18 @@ uniform vec3 uLightCol[4];    // its linear colour times its intensity
 vec3 gShadeN = vec3(0.0, 0.0, 1.0); // (main sets it: the normal the pixel is shaded with)
 uniform int uTwoSided;        // 1: back faces shade with the normal turned; 0: the coarse levels and motion proxy, whose
                               // folds face backwards on the outside of the surface: turned only where it points away
+#ifdef FACTS
+layout(location = 0) out uvec4 oFacts; // the normal (view space, octahedral, 16 bits each), mask 0..255 with flags above it (256: micro levels, 512: a back face), roughness + 256 * metal
+layout(location = 1) out vec4 oTint;   // what the light falls on: its colour (linear), curvature
+vec4 fragColor;
+uvec2 factNormal(vec3 n) {
+    n /= abs(n.x) + abs(n.y) + abs(n.z);
+    vec2 e = n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+    return uvec2(round(clamp(e * 0.5 + 0.5, 0.0, 1.0) * 65535.0));
+}
+#else
 out vec4 fragColor;
+#endif
 // Masked areas: a cool dark tint that keeps the form readable (darkest at 1). The vertex mask is eased so its
 // edge is a soft band rather than a hard, stepped one along the triangles.
 vec3 maskTint(vec3 c, float m) {
@@ -1079,6 +1090,25 @@ void main() {
     if (!gl_FrontFacing && (uTwoSided == 1 || dot(n, viewRay()) < 0.0)) n = -n;
 #endif
     gShadeN = n;
+#ifdef FACTS // (what the pixel is, before the light: render/PictureSurface.h)
+    {
+        vec2 rm = vec2(1.0, 0.0);
+#ifdef PBR
+        rm = uMaterial;
+#ifdef TEXTURED
+        if (uHasOrm == 1) rm = texture(uOrmTex, vUv).gb;
+#endif
+#endif
+        uvec2 m = uvec2(round(clamp(rm, 0.0, 1.0) * 255.0));
+        uint flags = gl_FrontFacing ? 0u : 512u;
+#ifdef MICRO
+        flags |= 256u;
+#endif
+        oFacts = uvec4(factNormal(n), uint(round(clamp(V_MASK, 0.0, 1.0) * 255.0)) | flags, m.x | (m.y << 8));
+        oTint = vec4(albedo, curvature);
+        return;
+    }
+#endif
     if (uUnlit == 1) { // the base colour alone: vertex paint, texture or face groups, plus the mask tint
         vec3 c = albedo;
         if (uShowMask == 1) c = maskTint(c, V_MASK);
@@ -4635,15 +4665,53 @@ void Renderer::applyOcclusion(GLuint drawFbo, GLuint resolveFbo, int width, int 
     gl::Viewport(int(frameViewport_.x), int(frameViewport_.y), int(frameViewport_.z), int(frameViewport_.w)); // (as draw() left it)
 }
 
-bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj) {
+bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool facts) {
     pictureHeld_ = false;
     if (pictureFrom_.z == 0 || !viewFbo_ || pictureFrom_ != glm::ivec3(viewW_, viewH_, viewSamples_) || camera.view() != frameView_ ||
         camera.projection() != frameProj_ || pictureLitSphere_ < 0)
         return false;
     const glm::ivec4 rect = pictureRect_;
-    if (!picture_.hold(viewFbo_, viewResolveFbo_, viewW_, viewH_, rect, depth)) return false;
+    if (!picture_.hold(viewFbo_, viewResolveFbo_, viewW_, viewH_, rect, depth, facts ? std::function<bool()>([this] { return drawFacts(); }) : nullptr)) return false;
     w = rect.z, h = rect.w, view = pictureView_ = frameView_, proj = pictureProj_ = frameProj_;
     return pictureHeld_ = true;
+}
+
+bool Renderer::pictureByDabs(const glm::mat4& view, const glm::mat4& proj) {
+    bool masked = false;
+    for (const DrawItem& i : drawList_)
+        for (const MeshSlot& s : slots_) masked = masked || (i.active && s.id == i.id && s.hasMask);
+    return pictureHeld_ && picture_.byDabs(view, proj, masked);
+}
+
+// The Part under the brush once more, one sample a pixel, into the target ScreenPicture::hold has bound: what each pixel is, before the light.
+bool Renderer::drawFacts() {
+    const DrawItem* item = nullptr;
+    const MeshSlot* s = nullptr;
+    for (const DrawItem& i : drawList_)
+        if (i.active) item = &i;
+    for (const MeshSlot& m : slots_)
+        if (item && m.id == item->id) s = &m;
+    if (!s || s->drawnTriangles == 0 || item->glassDraw || !meshProgram(kFacts) || programs_[kFacts].failed) return false;
+    const size_t drawn = lastDrawn_;
+    const glm::vec4 viewport = frameViewport_;
+    const bool preview = previewOnly_, still = stillWanted_;
+    frameViewport_ = glm::vec4(pictureRect_);
+    gl::Viewport(pictureRect_.x, pictureRect_.y, pictureRect_.z, pictureRect_.w);
+    gl::Enable(GL_DEPTH_TEST);
+    gl::DepthFunc(GL_LEQUAL);
+    drawAlpha_ = 1.0f;
+    factsPass_ = true;
+    drawItem(*s, *item, pictureSettings_);
+    factsPass_ = false;
+    gl::UseProgram(0);
+    gl::ActiveTexture(kTexture2);
+    gl::BindTexture(GL_TEXTURE_2D, 0);
+    gl::ActiveTexture(GL_TEXTURE0);
+    gl::BindVertexArray(0);
+    gl::Disable(GL_DEPTH_TEST);
+    frameViewport_ = viewport;
+    lastDrawn_ = drawn, previewOnly_ = preview, stillWanted_ = still;
+    return true;
 }
 
 void Renderer::addPictureDabs(const ScreenSculpt::News& news) {
@@ -4788,6 +4856,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     if (pictureWanted_ && !pane && !settings.pbr() && !settings.unlit) {
         pictureFrom_ = glm::ivec3(width, height, viewSamples_);
         pictureLitSphere_ = activeLitSphere;
+        pictureSettings_ = settings;
         pictureRect_ = glm::ivec4(frameViewport_);
         pictureLight_ = lightRotation(settings.lightYaw, settings.lightPitch);
     }
@@ -5746,7 +5815,7 @@ void Renderer::updateCoarse(MeshSlot& s, const Mesh& mesh) {
 void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings) {
     const MeshProgram* p = meshProgram(kMicro | (flat ? kFlat : 0) | (settings.pbr() && envTexture_ ? kPbr : 0) |
                                        (s.micro && s.micro->focus() ? kFocus : 0) | (s.micro && s.micro->tilePagesOn() ? kTiles : 0) | (s.micro && s.micro->wide() ? kWide : 0) |
-                                       (glassPass_ == 1 ? kGlass : 0));
+                                       (glassPass_ == 1 ? kGlass : 0) | (factsPass_ ? kFacts : 0));
     if (!p) return;
     const int material = litsphereOf(litsphere, settings); // this Part's Lit Sphere (its own or the view's)
     gl::ActiveTexture(kTexture2);
@@ -5913,7 +5982,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
     const bool ghost = active && s.id == ghostId_ && !ghost_.empty() && !settings.motionProxy && !textured && !normalMapped;
     const int features = (s.hasColors || s.hasMask ? kPaint : 0) | (groups == 1 || groups == 3 ? kPrim : 0) |
                          (textured ? kTextured : 0) | (normalMapped ? kNormalMap : 0) | (flat ? kFlat : 0) | (pbr ? kPbr : 0) |
-                         (glassPass_ == 1 ? kGlass : 0) | (waitsFor(s.id) ? kGhost : 0); // (strokes on their way to it move its points)
+                         (glassPass_ == 1 ? kGlass : 0) | (waitsFor(s.id) ? kGhost : 0) | (factsPass_ ? kFacts : 0); // (strokes on their way to it move its points)
     const MeshProgram* p = meshProgram(features);
     if (!p) return;
     const auto bind = [&](const MeshProgram* p) {
@@ -6045,7 +6114,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
     // the main draw (same depth: it paints over it), and that cluster's vertices go up once as a stroke upload does.
     // SF_NO_STROKE_WARM=1 leaves it out (to compare); SF_FRAME_LOG says what it cost.
     static const bool noWarm = std::getenv("SF_NO_STROKE_WARM") != nullptr;
-    if (active && !noWarm && !waitsFor(s.id) && !thumbnailPass_ && !settings.fullDetail && !textured && !normalMapped && drawAlpha_ >= 1.0f && !xrayCull_ && !drawClusters_.empty() &&
+    if (active && !noWarm && !factsPass_ && !waitsFor(s.id) && !thumbnailPass_ && !settings.fullDetail && !textured && !normalMapped && drawAlpha_ >= 1.0f && !xrayCull_ && !drawClusters_.empty() &&
         s.strokeWarmed != features && s.strokeWarmFrames++ >= 1) {
         s.strokeWarmed = features;
         const auto warmStart = std::chrono::steady_clock::now();

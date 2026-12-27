@@ -18,6 +18,7 @@
 
 #include <glm/glm.hpp>
 
+#include <functional>
 #include <vector>
 
 namespace sf {
@@ -51,17 +52,23 @@ public:
     void release();
     bool failed() const { return failed_; }
     // Keeps the view of `drawFbo` (its depth) and `resolveFbo` (its colour), and reads the depths of `rect` (x, y, w, h).
-    bool hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth);
+    // `facts`, if any, draws the Part under the brush into the bound target (the mesh shader's FACTS); the depths are its own then.
+    bool hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth, const std::function<bool()>& facts = {});
     // `moved`: rect.w x rect.h values, bottom row first; only x0..x1, y0..y1 changed since the last call.
     void setMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho);
     bool draw(GLuint target, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot);
     // From here on the card moves the picture by the strokes' dabs (surface()), not by setMoved(). After hold(); false: this card can't.
-    bool byDabs(const glm::mat4& view, const glm::mat4& proj);
+    // `view`, `proj`: a pair, from the mesh's own space, `view` without a scale. `weights`: part of the mesh is masked.
+    bool byDabs(const glm::mat4& view, const glm::mat4& proj, bool weights);
     PictureSurface& surface() { return surface_; }
 
 private:
     void bind(GLuint prog, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot);
     GLuint prog_ = 0, vao_ = 0, fbo_ = 0, color_ = 0, depth_ = 0, moved_ = 0;
+    bool drawFacts(const std::function<bool()>& draw);
+    GLuint factsFbo_ = 0, facts_ = 0, tint_ = 0; // what each pixel of the held picture is
+    int factsW_ = 0, factsH_ = 0;
+    bool hasFacts_ = false;
     int w_ = 0, h_ = 0;
     glm::ivec4 rect_{0};
     glm::ivec4 painted_{0}; // x0, y0, x1, y1 within rect_

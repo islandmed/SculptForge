@@ -60,10 +60,23 @@ vec3 normalAt(ivec2 p) {
     sum /= len;
     return dot(sum, to) < 0.0 ? -sum : sum;
 }
+// The normal the model was drawn with at the press, where the view was drawn for it (Renderer::drawFacts); else the depths'.
+uniform bool uKnown;
+uniform highp usampler2D uFacts;
+uniform mat3 uFromView; // turns a direction of the view into the mesh's
+vec3 firstNormal(ivec2 p) {
+    if (!uKnown) return normalAt(p);
+    vec2 e = vec2(texelFetch(uFacts, uRect.xy + clamp(p, ivec2(0), uRect.zw - 1), 0).xy) / 65535.0 * 2.0 - 1.0;
+    vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+    float t = max(-n.z, 0.0);
+    n.x += n.x >= 0.0 ? -t : t;
+    n.y += n.y >= 0.0 ? -t : t;
+    return normalize(uFromView * n);
+}
 )";
 
 const char* kStartFS = R"(
-layout(location = 0) out vec4 oPlace;  // in the mesh's space; w: how much a dab moves it (0: nothing there)
+layout(location = 0) out vec4 oPlace;  // in the mesh's space; w: 0 where nothing is, else 1 + how much a dab moves it (1: all, 0: masked)
 layout(location = 1) out vec4 oNormal;
 void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
@@ -72,19 +85,20 @@ void main() {
         oNormal = vec4(0.0);
         return;
     }
-    oPlace = vec4(pointAt(p), 1.0);
-    oNormal = vec4(normalAt(p), 0.0);
+    oPlace = vec4(pointAt(p), uKnown ? 2.0 - float(texelFetch(uFacts, uRect.xy + p, 0).z & 255u) / 255.0 : 2.0);
+    oNormal = vec4(firstNormal(p), 0.0);
 }
 )";
 
 // One dab on a picture point: its own move, and with an image what the dab does where the point's image lies, turned back (SymCopy); both from where the
 // point lay before the dab. Needs kDabSH.
 const char* kTwiceSH = R"(
-uniform bool uTwice;
+uniform bool uTwice, uWeights; // uWeights: some points take less than a whole dab (a mask)
 uniform mat3 uCopy;
 uniform vec3 uCopyBy;
-bool dabTwice(inout vec3 at, inout vec3 t1, inout vec3 t2, vec3 from, vec3 f1, vec3 f2, vec4 a, vec4 b, vec4 c, vec4 d, vec4 e) {
-    vec3 there = uCopy * at + uCopyBy, i1 = uCopy * t1, i2 = uCopy * t2, there0 = there, i10 = i1, i20 = i2;
+// `weight`: how much of the dab the point takes, `lean`: how that grows along the surface (core/ScreenSculptLay.cpp, weightLeans).
+bool dabTwice(inout vec3 at, inout vec3 t1, inout vec3 t2, float weight, vec3 lean, vec3 from, vec3 f1, vec3 f2, vec4 a, vec4 b, vec4 c, vec4 d, vec4 e) {
+    vec3 x = at, a1 = t1, a2 = t2, there = uCopy * at + uCopyBy, i1 = uCopy * t1, i2 = uCopy * t2, there0 = there, i10 = i1, i20 = i2;
     bool moved = dabMove(at, t1, t2, from, f1, f2, a, b, c, d, e);
     if (uTwice && dabMove(there, i1, i2, uCopy * from + uCopyBy, uCopy * f1, uCopy * f2, a, b, c, d, e)) {
         at += uCopy * (there - there0);
@@ -92,7 +106,34 @@ bool dabTwice(inout vec3 at, inout vec3 t1, inout vec3 t2, vec3 from, vec3 f1, v
         t2 += uCopy * (i2 - i20);
         moved = true;
     }
+    if (moved && uWeights) {
+        vec3 by = at - x;
+        at = x + by * weight;
+        t1 = a1 + (t1 - a1) * weight + by * dot(lean, a1);
+        t2 = a2 + (t2 - a2) * weight + by * dot(lean, a2);
+    }
     return moved;
+}
+// The steepest plane through the weights around a pixel, as the points lay when the stroke began.
+vec3 leanAt(sampler2D began, ivec2 p, vec3 t1, vec3 t2) {
+    if (!uWeights) return vec3(0.0);
+    vec4 here = texelFetch(began, p, 0);
+    float aa = 0.0, ab = 0.0, bb = 0.0, ga = 0.0, gb = 0.0;
+    bool any = false;
+    for (int k = 0; k < 4; ++k) {
+        vec4 q = texelFetch(began, clamp(p + (k == 0 ? ivec2(1, 0) : k == 1 ? ivec2(-1, 0) : k == 2 ? ivec2(0, 1) : ivec2(0, -1)), ivec2(0), textureSize(began, 0) - 1), 0);
+        if (q.w <= 0.0) continue;
+        float a = dot(q.xyz - here.xyz, t1), b = dot(q.xyz - here.xyz, t2), dw = q.w - here.w;
+        aa += a * a;
+        ab += a * b;
+        bb += b * b;
+        ga += a * dw;
+        gb += b * dw;
+        any = any || dw != 0.0;
+    }
+    float det = aa * bb - ab * ab;
+    if (!any || !(det > 1e-4 * aa * bb)) return vec3(0.0);
+    return t1 * ((ga * bb - gb * ab) / det) + t2 * ((gb * aa - ga * ab) / det);
 }
 void across(vec3 n, out vec3 t1, out vec3 t2) {
     t1 = normalize(abs(n.x) < 0.9 ? cross(n, vec3(1.0, 0.0, 0.0)) : cross(n, vec3(0.0, 1.0, 0.0)));
@@ -108,10 +149,10 @@ uniform vec4 uShow[5];
 void shownAt(ivec2 p, out vec4 place, out vec3 n) {
     place = texelFetch(uPlace, p, 0);
     n = texelFetch(uNormal, p, 0).xyz;
-    if (!uShows || place.w <= 0.0) return;
+    if (!uShows || place.w <= 1.0) return;
     vec3 at = place.xyz, t1, t2;
     across(n, t1, t2);
-    if (!dabTwice(at, t1, t2, texelFetch(uBegan, p, 0).xyz, t1, t2, uShow[0], uShow[1], uShow[2], uShow[3], uShow[4])) return;
+    if (!dabTwice(at, t1, t2, place.w - 1.0, leanAt(uBegan, p, t1, t2), texelFetch(uBegan, p, 0).xyz, t1, t2, uShow[0], uShow[1], uShow[2], uShow[3], uShow[4])) return;
     place.xyz = at;
     vec3 now = cross(t1, t2);
     float len = length(now);
@@ -131,13 +172,14 @@ void main() {
     ivec2 p = ivec2(gl_FragCoord.xy) + uFrom;
     oPlace = texelFetch(uPlace, p, 0);
     oNormal = texelFetch(uNormal, p, 0);
-    if (oPlace.w <= 0.0 || (all(greaterThanEqual(p, uSkip.xy)) && all(lessThan(p, uSkip.zw)))) return;
+    if (oPlace.w <= 1.0 || (all(greaterThanEqual(p, uSkip.xy)) && all(lessThan(p, uSkip.zw)))) return;
     vec3 at = oPlace.xyz, t1, t2;
     across(oNormal.xyz, t1, t2);
     vec3 from = texelFetch(uBegan, p, 0).xyz, f1 = t1, f2 = t2; // (the directions as this frame began, not the stroke: only for Clay far below its plane)
+    vec3 lean = leanAt(uBegan, p, t1, t2);
     bool moved = false;
     for (int k = 0; k < uCount; ++k)
-        if (dabTwice(at, t1, t2, from, f1, f2, uDabs[5 * k], uDabs[5 * k + 1], uDabs[5 * k + 2], uDabs[5 * k + 3], uDabs[5 * k + 4])) moved = true;
+        if (dabTwice(at, t1, t2, oPlace.w - 1.0, lean, from, f1, f2, uDabs[5 * k], uDabs[5 * k + 1], uDabs[5 * k + 2], uDabs[5 * k + 3], uDabs[5 * k + 4])) moved = true;
     if (!moved) return;
     oPlace.xyz = at;
     vec3 now = cross(t1, t2);
@@ -198,7 +240,7 @@ void main() {
     ivec2 p = clamp(ivec2(floor(vFrom + 0.5)), ivec2(0), uRect.zw - 1);
     vec4 c = texelFetch(uColor, uRect.xy + p, 0);
     vec4 here;
-    vec3 n, first = normalAt(p);
+    vec3 n, first = firstNormal(p);
     shownAt(p, here, n);
     vec2 a = (gl_FragCoord.xy - vec2(uRect.xy)) / vec2(uRect.zw) * 2.0 - 1.0, b = (vec2(p) + 0.5) / vec2(uRect.zw) * 2.0 - 1.0;
     vec3 v = uOrtho ? vec3(0.0, 0.0, 1.0) : normalize(vec3(-a / uProjScale, 1.0)), v0 = uOrtho ? v : normalize(vec3(-b / uProjScale, 1.0)); // the mesh shader's viewRay
@@ -325,6 +367,10 @@ void setView(GLuint prog, const PictureSurface::Held& h) {
     gl::Uniform3fv(at("uEye"), 1, glm::value_ptr(ortho ? glm::normalize(glm::vec3(eye[2])) : glm::vec3(eye[3])));
     gl::Uniform1i(at("uOrtho"), ortho ? 1 : 0);
     gl::Uniform1f(at("uPixel"), 2.0f / (h.proj[1][1] * float(h.rect.w)) * (ortho ? glm::length(glm::vec3(eye[2])) : 1.0f));
+    gl::Uniform1i(at("uKnown"), h.facts ? 1 : 0);
+    gl::Uniform1i(at("uFacts"), 6);
+    gl::UniformMatrix3fv(at("uFromView"), 1, GL_FALSE, glm::value_ptr(glm::transpose(glm::mat3(h.view)))); // (a view only turns and moves)
+    bindTexture(6, h.facts);
     bindTexture(0, h.depth);
 }
 
@@ -421,6 +467,7 @@ void PictureSurface::lay(const News& news, int around) {
     gl::Uniform1i(at("uNormal"), 1);
     gl::Uniform1i(at("uBegan"), 2);
     setCopy(dab_, news.twice, news.copy, news.copyBy);
+    gl::Uniform1i(at("uWeights"), held_.weights ? 1 : 0);
     const GLint from = at("uFrom"), skip = at("uSkip"), count = at("uCount"), five = at("uDabs");
     gl::BindVertexArray(vao_);
     for (size_t first = 0; first < news.dabs.size(); first += size_t(kMostDabs)) {
@@ -490,6 +537,7 @@ bool PictureSurface::draw(GLuint target, GLuint litsphere, const glm::mat3& ligh
     gl::Uniform1i(at("uShows"), shows_ ? 1 : 0);
     gl::Uniform4fv(at("uShow"), 5, glm::value_ptr(show_[0]));
     setCopy(draw_, twice_, image_, imageBy_);
+    gl::Uniform1i(at("uWeights"), held_.weights ? 1 : 0);
     gl::UniformMatrix3fv(at("uToView"), 1, GL_FALSE, glm::value_ptr(glm::mat3(held_.view)));
     gl::UniformMatrix3fv(at("uLightRot"), 1, GL_FALSE, glm::value_ptr(lightRot));
     gl::Uniform2f(at("uProjScale"), held_.proj[0][0], held_.proj[1][1]);
