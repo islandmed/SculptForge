@@ -306,6 +306,7 @@ test_environment            render
 test_lighting_preset        render
 test_still_render           render
 test_ghost                  render
+test_elastic_path           sculpt
 test_grab_field             sculpt
 test_surface_walk           sculpt
 test_render_clusters        render

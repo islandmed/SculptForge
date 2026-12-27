@@ -351,6 +351,7 @@ add_library(sculptforge_core STATIC
   src/core/Tangents.cpp
   third_party/mikktspace/mikktspace.c
   src/core/Vdm.cpp
+  src/core/ElasticPath.cpp
   src/core/GrabField.cpp
   src/core/Kelvinlet.cpp
   src/core/Cloth.cpp

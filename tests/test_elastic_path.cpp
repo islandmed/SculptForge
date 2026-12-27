@@ -1,0 +1,196 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// An elastic drag as one list of steps (core/ElasticPath.h): its derivative turns the normals as the moved surface does, the list does not
+// depend on the frame rate, and its shape is the brush's own: as near to it as two frame rates of the brush are to each other.
+#include "TestHarness.h"
+
+#include "core/Commands.h"
+#include "core/ElasticPath.h"
+#include "core/Primitives.h"
+#include "core/Sculpt.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <functional>
+#include <string>
+#include <vector>
+
+using namespace sf;
+
+namespace {
+constexpr float kRadius = 0.4f;
+const glm::vec3 kPress(0.0f, 0.0f, 1.0f), kView(0.0f, 0.0f, -1.0f);
+
+struct Drag {
+    const char* name;
+    BrushType type;
+    KelvinletKind kind;
+    float seconds;
+    std::function<glm::vec3(float)> grab;  // where the pen is, t 0..1 (Grab)
+    std::function<float(float)> amount;    // how far it has turned or swelled (the others)
+};
+std::vector<Drag> drags() {
+    const auto none = [](float) { return 0.0f; };
+    const auto still = [](float) { return kPress; };
+    return {
+        {"Grab, 1 radius straight", BrushType::KelvinGrab, KelvinletKind::Grab, 0.4f, [](float t) { return kPress + glm::vec3(0.0f, kRadius * t, 0.0f); }, none},
+        {"Grab, 3 radii straight", BrushType::KelvinGrab, KelvinletKind::Grab, 0.6f, [](float t) { return kPress + glm::vec3(0.0f, 3.0f * kRadius * t, 0.0f); }, none},
+        {"Grab, a hook of 2 radii", BrushType::KelvinGrab, KelvinletKind::Grab, 0.6f,
+         [](float t) { return kPress + kRadius * glm::vec3(1.0f - std::cos(3.1416f * t), std::sin(3.1416f * t), 0.0f) * glm::vec3(0.65f, 1.2f, 0.0f); }, none},
+        {"Grab, there and back", BrushType::KelvinGrab, KelvinletKind::Grab, 0.7f, [](float t) { return kPress + glm::vec3(1.2f * kRadius * std::sin(3.1416f * 0.95f * t), 0.0f, 0.0f); }, none},
+        {"Twist, 100 degrees", BrushType::KelvinTwist, KelvinletKind::Twist, 0.6f, still, [](float t) { return 1.75f * t; }},
+        {"Twist, there and half back", BrushType::KelvinTwist, KelvinletKind::Twist, 0.7f, still, [](float t) { return 1.5f * std::sin(2.6f * t); }},
+        {"Scale, swell", BrushType::KelvinScale, KelvinletKind::Scale, 0.6f, still, [](float t) { return 0.6f * t; }},
+        {"Scale, pinch", BrushType::KelvinScale, KelvinletKind::Scale, 0.6f, still, [](float t) { return -0.9f * t; }},
+    };
+}
+std::vector<float> frames(float seconds, int fps) {
+    std::vector<float> t;
+    const int n = std::max(1, int(std::lround(seconds * float(fps))));
+    for (int i = 1; i <= n; ++i) t.push_back(float(i) / float(n));
+    return t;
+}
+// The brush as the app drives it, a bounded move a frame (App::kelvinNextStep).
+std::vector<glm::vec3> framed(const Drag& d, const Mesh& start, int fps) {
+    Document doc = makeDoc(start);
+    doc.sculptor.beginStroke(doc.mesh, "Elastic");
+    KelvinletStep step;
+    step.radius = kRadius, step.viewDir = kView, step.axis = -kView;
+    glm::vec3 last = kPress, target = kPress;
+    float pending = 0.0f, had = 0.0f;
+    const float most = d.kind == KelvinletKind::Twist ? 0.3f : 0.2f;
+    const auto once = [&] {
+        if (d.kind == KelvinletKind::Grab) {
+            glm::vec3 delta = target - last;
+            const float len = glm::length(delta);
+            if (len < 1e-7f * kRadius) return false;
+            if (len > kRadius) delta *= kRadius / len;
+            step.center = last, step.delta = step.travel = delta;
+            step.substeps = std::clamp(int(std::ceil(glm::length(delta) / (0.4f * kRadius))), 1, 3);
+            last += delta;
+        } else {
+            if (std::abs(pending) < 1e-6f) return false;
+            const float now = std::clamp(pending, -most, most);
+            pending -= now;
+            step.center = kPress;
+            (d.kind == KelvinletKind::Twist ? step.angle : step.logScale) = now;
+        }
+        doc.sculptor.kelvinletStep(doc.mesh, doc.bvh, d.type, step, Symmetry{false, false, false});
+        return true;
+    };
+    for (float t : frames(d.seconds, fps)) {
+        target = d.grab(t);
+        pending += d.amount(t) - had, had = d.amount(t);
+        once();
+    }
+    while (once()) {}
+    doc.sculptor.flushKelvinletFar(doc.mesh, doc.bvh, true);
+    doc.sculptor.endStroke();
+    return doc.mesh.positions;
+}
+ElasticPath path(const Drag& d, int fps) {
+    ElasticPath p;
+    p.begin(d.kind, kPress, kRadius, -kView, KelvinletSettings{});
+    float had = 0.0f;
+    for (float t : frames(d.seconds, fps)) {
+        if (d.kind == KelvinletKind::Grab) p.dragTo(d.grab(t), 1.0f);
+        else p.turnBy(d.amount(t) - had), had = d.amount(t);
+    }
+    return p;
+}
+glm::vec3 along(const ElasticPath& p, glm::vec3 x, glm::mat3* way = nullptr) {
+    for (const ElasticPiece& piece : p.pieces()) elasticStep(p.kernel(), p.cut(), p.axis(), piece, 1.0f, glm::vec3(0.0f), x, way);
+    return x;
+}
+float farthest(const std::vector<glm::vec3>& a, const std::vector<glm::vec3>& b) {
+    float worst = 0.0f;
+    for (size_t i = 0; i < a.size(); ++i) worst = std::max(worst, glm::distance(a[i], b[i]));
+    return worst;
+}
+} // namespace
+
+TEST(elastic_path_pieces_follow_the_pens_way) {
+    ElasticPath p;
+    p.begin(KelvinletKind::Grab, kPress, kRadius, -kView, KelvinletSettings{});
+    p.dragTo(kPress + glm::vec3(0.35f * kRadius, 0.0f, 0.0f), 0.5f);
+    std::vector<ElasticPiece> s = p.pieces();
+    CHECK(p.wholePieces() == 3 && s.size() == 4);
+    glm::vec3 sum(0.0f);
+    for (const ElasticPiece& e : s) sum += e.delta;
+    CHECK(glm::distance(sum, glm::vec3(0.175f * kRadius, 0.0f, 0.0f)) < 1e-6f); // (half the way, at half the intensity)
+    p.dragTo(kPress, 0.5f);
+    sum = glm::vec3(0.0f);
+    for (const ElasticPiece& e : p.pieces()) sum += e.delta;
+    CHECK(glm::length(sum) < 1e-6f);
+    p.begin(KelvinletKind::Twist, kPress, kRadius, -kView, KelvinletSettings{});
+    p.turnBy(0.25f), p.turnBy(-0.3f);
+    float turn = 0.0f;
+    for (const ElasticPiece& e : p.pieces()) turn += e.amount;
+    CHECK(std::abs(turn + 0.05f) < 1e-6f);
+}
+
+TEST(elastic_path_derivative_is_the_moves) {
+    // The derivative a point carries against the same way run from points a hair beside it, with a weight that has a slope.
+    const glm::vec3 slope(0.9f, -0.4f, 0.3f);
+    for (const Drag& d : drags()) {
+        const ElasticPath p = path(d, 60);
+        float worst = 0.0f;
+        for (int i = 0; i < 200; ++i) {
+            const float a = 0.7f * float(i), r = kRadius * (0.02f + 0.0048f * float(i));
+            const glm::vec3 start = kPress + r * glm::vec3(std::cos(a), std::sin(a), -0.3f * std::sin(0.31f * float(i)));
+            const auto run = [&](const glm::vec3& at, glm::mat3* way) {
+                glm::vec3 x = at;
+                const float w = 0.6f + glm::dot(slope, at - start);
+                for (const ElasticPiece& piece : p.pieces()) elasticStep(p.kernel(), p.cut(), p.axis(), piece, w, slope, x, way);
+                return x;
+            };
+            glm::mat3 way(1.0f);
+            run(start, &way);
+            const float h = 2e-3f * kRadius;
+            for (int c = 0; c < 3; ++c) {
+                glm::vec3 e(0.0f);
+                e[c] = h;
+                const glm::vec3 fd = (run(start + e, nullptr) - run(start - e, nullptr)) / (2.0f * h);
+                worst = std::max(worst, glm::distance(fd, way[c]) / std::max(1.0f, glm::length(way[c])));
+            }
+        }
+        std::printf("  %-28s %3zu pieces, derivative off by at most %.1e\n", d.name, p.pieces().size(), worst);
+        CHECK(worst < 2e-2f);
+    }
+}
+
+TEST(elastic_path_is_the_brush_at_any_frame_rate) {
+    const Mesh start = makeIcosphere(6);
+    std::printf("  %-28s | the brush, 30 / 60 / 144 frames apart | the list to the brush at 60 | the list, 30 to 144 | height, brush and list (radii)\n", "drag");
+    for (const Drag& d : drags()) {
+        const std::array<std::vector<glm::vec3>, 3> today = {framed(d, start, 30), framed(d, start, 60), framed(d, start, 144)};
+        const float spread = std::max({farthest(today[0], today[1]), farthest(today[1], today[2]), farthest(today[0], today[2])});
+        std::array<std::vector<glm::vec3>, 2> list;
+        std::vector<glm::mat3> way(start.positions.size(), glm::mat3(1.0f));
+        for (size_t i = 0; i < 2; ++i) {
+            const ElasticPath p = path(d, i ? 144 : 30);
+            list[i] = start.positions;
+            for (size_t v = 0; v < list[i].size(); ++v) list[i][v] = along(p, start.positions[v], i ? &way[v] : nullptr);
+        }
+        const float off = farthest(list[1], today[1]), own = farthest(list[0], list[1]);
+        std::printf("  %-28s | %10.4f %27s | %10.4f %16s | %10.4f %8s | %.3f %.3f\n", d.name, spread / kRadius, "", off / kRadius, "", own / kRadius, "",
+                    farthest(today[1], start.positions) / kRadius, farthest(list[1], start.positions) / kRadius);
+        // (a floor of 2 % of the radius, under a pixel or two: where frame rates agree by chance, as in a straight turn)
+        CHECK(off <= std::max(1.25f * spread, 0.02f * kRadius));
+        CHECK(own <= std::max(0.5f * spread, 0.01f * kRadius));
+        // The shading the card gives it is the moved mesh's.
+        Mesh laid = start;
+        laid.positions = list[1];
+        laid.recomputeAllNormals();
+        std::vector<float> degrees;
+        for (size_t v = 0; v < way.size(); ++v)
+            if (list[1][v] != start.positions[v])
+                degrees.push_back(glm::degrees(std::acos(std::clamp(glm::dot(elasticNormal(way[v], start.normals[v]), laid.normals[v]), -1.0f, 1.0f))));
+        std::sort(degrees.begin(), degrees.end());
+        const float p99 = degrees[(degrees.size() - 1) * 99 / 100];
+        std::printf("  %-28s   shading off the laid mesh by p99 %.2f degrees, worst %.2f\n", "", p99, degrees.back());
+        CHECK(p99 < 3.0f);
+    }
+}
