@@ -203,6 +203,21 @@ std::string microText(const Mesh& m) {
     return buf;
 }
 
+glm::vec3 microShownCorner(const Mesh& m, uint32_t v, glm::vec3* normal) {
+    const MicroMesh& mm = *m.micro;
+    const glm::vec3 nn = m.normals[v];
+    const float len = glm::length(nn);
+    const glm::vec3 un = len > 1e-20f ? nn / len : glm::vec3(0.0f, 0.0f, 1.0f);
+    if (normal) *normal = un;
+    const IndexRing ring = m.vertexTriangles(v);
+    if (ring.empty()) return m.positions[v];
+    const uint32_t t = ring[0], n = mm.n;
+    const glm::uvec3 tr = m.triangles[t];
+    const int k = tr.x == v ? 0 : tr.y == v ? 1 : 2;
+    const int16_t d = mm.disp[size_t(t) * mm.samples + (k == 0 ? 0 : k == 1 ? MicroMesh::index(n, 0, n) : MicroMesh::index(0, n, n))];
+    return m.positions[v] + un * (float(d) * mm.step);
+}
+
 bool microMatches(const Mesh& m) {
     return m.micro && m.micro->baseTriangles == m.triangleCount() && m.micro->baseVertices == m.vertexCount();
 }

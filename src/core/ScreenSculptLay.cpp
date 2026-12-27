@@ -4,6 +4,7 @@
 // A finished stroke on the picture, written onto the mesh: which points it moves and how far (ScreenSculpt::lay).
 #include "core/ScreenSculpt.h"
 
+#include "core/Micro.h"
 #include "core/ThreadPool.h"
 
 #include <algorithm>
@@ -20,6 +21,9 @@ constexpr size_t kSample = 4096;   // points a dab's plane is taken from, about
 constexpr size_t kSamples = 1 << 18; // ... all of a stroke's, at most
 constexpr size_t kPart = 1 << 14;
 constexpr float kOff = 0.25f;      // radii the surface under the pen may lie before or behind what the picture shows
+
+// Where the picture shows a point: on a Micro level the base's points stand at their heights.
+inline glm::vec3 shownAt(const Mesh& m, uint32_t v) { return m.micro ? microShownCorner(m, v) : m.positions[v]; }
 
 using OnMesh = ScreenSculpt::OnMesh;
 
@@ -202,7 +206,7 @@ std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch
         }, kPart);
         pos.clear(), nrm.clear(), who.clear();
         for (const auto& part : parts)
-            for (uint32_t v : part) pos.push_back(mesh->positions[v]), nrm.push_back(mesh->normals[v]), who.push_back(v);
+            for (uint32_t v : part) pos.push_back(shownAt(*mesh, v)), nrm.push_back(mesh->normals[v]), who.push_back(v);
     };
     const size_t thin = std::max<size_t>(1, reached.size() / (4 * kSample));
     take(thin);
@@ -320,7 +324,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
         poolFor(positions.size(), [&](size_t from, size_t to) {
             size_t cell = 0;
             for (size_t i = from; i < to; ++i)
-                if (wide.start(positions[i], cell) && !(weights.size() && weights[i] < 0.0f)) parts[from / kPart].push_back(uint32_t(i));
+                if (wide.start(shownAt(mesh, uint32_t(i)), cell) && !(weights.size() && weights[i] < 0.0f)) parts[from / kPart].push_back(uint32_t(i));
         }, kPart);
         size_t total = 0;
         for (const auto& p : parts) total += p.size();
@@ -343,7 +347,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     poolFor(reached.size(), [&](size_t from, size_t to) {
         Part& out = parts[from / kPart];
         for (size_t i = from; i < to; ++i) {
-            const glm::vec3 p = positions[reached[i]];
+            const glm::vec3 p = shownAt(mesh, reached[i]);
             size_t cell = cells.index(cells.cell3(p));
             Point at{p, p, along ? mesh.normals[reached[i]] : glm::vec3(0.0f, 0.0f, 1.0f), weights.empty() ? 1.0f : weights[reached[i]], reached[i], 0.0f};
             if (!(at.weight > 0.0f)) continue;
