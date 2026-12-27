@@ -20,7 +20,7 @@ namespace {
 
 constexpr int kWide = 640, kHigh = 512;
 
-void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, bool scribble = false, bool mirrored = false) {
+void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, bool scribble = false, bool mirrored = false, bool late = false) {
     const SymCopy copy{glm::mat3(glm::vec3(-1.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f))};
     const Mesh m = makeQuadSphere(200, 2.0f);
     ScreenSculpt::View v;
@@ -48,7 +48,7 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, boo
         if (k == 0) {
             CHECK(pics[0].begin(v, depth));
             if (mirrored) CHECK(pics[0].mirror(copy));
-            pics[0].ground(m, 1, nullptr, {}, false, {}, twins.get());
+            pics[0].ground(m, 1, nullptr, {}, false, {}, late ? nullptr : twins.get());
         } else {
             pics[k].beginOn(pics[k - 1]);
             if (mirrored) CHECK(pics[k].mirror(copy));
@@ -116,8 +116,9 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, boo
     // ... and where the mesh itself is once they are laid.
     Mesh done = m;
     ScreenSculpt::Scratch scratch;
+    scratch.twins = twins.get();
     for (ScreenSculpt& pic : pics) {
-        CHECK(!pic.needsTwins());
+        CHECK(pic.needsTwins() == late);
         std::vector<uint32_t> points;
         std::vector<glm::vec3> moves;
         pic.lay(done, scratch, points, moves);
@@ -130,8 +131,8 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, boo
         ScreenSculpt::waitedMove(w, p, n);
         jump = std::max(jump, glm::distance(p, done.positions[i]) * px);
     }
-    std::printf("    at most %.4f px from the laid mesh\n", double(jump));
-    CHECK(jump < 0.05f);
+    std::printf("    at most %.4f px from the laid mesh%s\n", double(jump), late ? " (KNOWN: the list of twins came after the press)" : "");
+    CHECK(jump < (late ? 3.0f : 0.05f));
     CHECK(top > 1.0f);
     CHECK(worst < 0.02f);
     CHECK(tilt < 0.1 * turned + 0.004);
@@ -224,4 +225,9 @@ TEST(screen_sculpt_waiting_strokes_move_the_mesh_by_their_dabs) {
     for (BrushType b : {BrushType::Standard, BrushType::Clay, BrushType::Trim, BrushType::SharpCrease}) waitingIsTheDabs(b, false, 0.0f, false, false, true);
     waitingIsTheDabs(BrushType::Clay, true, 0.0f, false, false, true);
     waitingIsTheDabs(BrushType::Clay, false, 0.0f, false, true, true);
+}
+
+// KNOWN: pressed before the mesh's list of twins was there, a mirrored stroke gets its planes anew when it is laid, so the mesh ends a little beside the picture.
+TEST(screen_sculpt_a_mirrored_stroke_begun_before_its_twins_lands_near_its_picture) {
+    for (BrushType b : {BrushType::Standard, BrushType::Clay, BrushType::Trim, BrushType::SharpCrease}) waitingIsTheDabs(b, false, 0.0f, false, false, true, true);
 }
