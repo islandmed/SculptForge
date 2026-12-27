@@ -228,9 +228,10 @@ TEST(screen_sculpt_a_press_past_the_old_outline_finds_what_was_raised_there) {
         first.ground(m, 1);
         const float mid = 0.5f * kHigh, beside = edge + 6.0f, within = edge - 6.0f;
         CHECK(!first.shows(beside, mid) && first.shows(within, mid)); // (no dab yet)
-        for (int i = 0; i < 12; ++i) {
+        // (A dab is a ball in space: 8 px inside the outline the surface is 56 px nearer than the outline, and the brush must reach that far.)
+        for (int i = 0; i < 24; ++i) {
             ScreenSculpt::Dab d;
-            d.x = edge - 12.0f, d.y = mid + float(i) - 6.0f, d.radius = 60.0f, d.strength = 0.8f, d.share = 0.35f, d.brush = BrushType::Standard, d.invert = carved;
+            d.x = edge - 8.0f, d.y = mid + 0.5f * float(i) - 6.0f, d.radius = 110.0f, d.strength = 0.8f, d.share = 0.35f, d.brush = BrushType::Standard, d.invert = carved;
             CHECK(first.dab(d));
         }
         // Where the mesh has its outline with that stroke on it.
