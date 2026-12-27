@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # ui_picture_stroke_quick: plays quick_stroke.sfui twice (without and with SF_STROKE_LOG) and quick_parts.sfui in the app's own loop.
-# ui_picture_stroke_turned ("turned"): presses after the view turned while strokes wait. ui_picture_stroke_outline ("outline"): the view moves under the pen, and a press
+# ui_picture_stroke_turned, ui_picture_stroke_turned_more ("turned", "turned_more": three strokes, and a second Part): presses after the view turned while
+# strokes wait. ui_picture_stroke_outline ("outline"): the view moves under the pen, and a press
 # where a waiting stroke has carved the outline in.
 # ui_picture_stroke_ahead ("ahead"): the takes of a picture taken while the pen rests, before the press; ui_picture_stroke_ahead_changes ("changes"): it is thrown away
 # as soon as anything it shows has changed, with the control that must see an old one.
-#   check_quick_take.py APP TAKES_DIR OUT_DIR [turned | outline | ahead | changes]
+#   check_quick_take.py APP TAKES_DIR OUT_DIR [turned | turned_more | outline | ahead | changes]
 import glob, os, shutil, struct, subprocess, sys, time, zlib
 
 app, takes, root = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -234,6 +235,7 @@ def changes():
         fails.append("blind: the check doesn't see a Lit Sphere's contents changed")
 
 
+cross = [(0, 0.44, 0.44, 0.56, 0.50), (25, 0.44, 0.50, 0.56, 0.44)]  # the same two strokes for both turned parts
 if part == "quick":
     quick()
 elif part == "ahead":
@@ -241,9 +243,9 @@ elif part == "ahead":
 elif part == "changes":
     changes()
 elif part == "turned":
-    cross = [(0, 0.44, 0.44, 0.56, 0.50), (25, 0.44, 0.50, 0.56, 0.44)]
     turned("turned", cross, still=True)
     turned("turned-at-once", cross, still=False)
+elif part == "turned_more":
     turned("turned-three", cross + [(25, 0.46, 0.42, 0.52, 0.52)], still=True)
     # (with the second Part the view is drawn from twice as far: the ball's middle is at .381, .542 of the window then, its radius 120 px, the Cover's lower edge at .54)
     turned("turned-parts", [(0, 0.35, 0.60, 0.41, 0.66), (25, 0.35, 0.66, 0.41, 0.60)], still=True, parts=True)
