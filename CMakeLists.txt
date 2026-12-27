@@ -168,7 +168,11 @@ add_library(sculptforge_core STATIC
   src/core/ScreenSculpt.cpp
   src/core/ScreenSculptAgain.cpp
   src/core/ScreenSculptLay.cpp
+  src/core/ScreenSculptRay.cpp
   src/core/ScreenSculptWait.cpp
+  src/core/ScreenSculptMirror.cpp
+  src/core/ScreenSculptWeights.cpp
+  src/core/ScreenSculptCover.cpp
   src/core/Dyntopo.cpp
   src/core/DyntopoCommands.cpp
   src/core/Undo.cpp
@@ -941,13 +945,17 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/RadialMenu.cpp
     src/app/StrokePopup.cpp
     src/app/ScreenFirst.cpp
+    src/app/ScreenFirstParts.cpp
     src/render/GL.cpp
     src/render/ScreenStroke.cpp
+    src/render/PictureSurface.cpp
+    src/render/PictureShade.cpp
     src/render/GrabWeights.cpp
     src/render/Occlusion.cpp
     src/render/GlassBackdrop.cpp
     src/render/Renderer.cpp
     src/render/RendererStill.cpp
+    src/render/RendererPicture.cpp
     src/render/StillImage.cpp
     src/render/UvView.cpp
     src/render/MicroFocus.cpp
@@ -1447,6 +1455,13 @@ if(SCULPTFORGE_BUILD_TESTS)
     if(NOT SF_STAMP_DEV)
       set_tests_properties(build_stamp_version PROPERTIES FAIL_REGULAR_EXPRESSION " dev ")
     endif()
+  endif()
+  if(SCULPTFORGE_BUILD_APP AND UNIX AND NOT APPLE) # the held picture's colours when its normals turn, for every material, on a graphics context without a window
+    add_executable(picture_shade tests/tools/picture_shade.cpp src/render/PictureShade.cpp src/render/GL.cpp)
+    target_include_directories(picture_shade PRIVATE src)
+    target_link_libraries(picture_shade PRIVATE sculptforge_core SDL3::SDL3)
+    add_test(NAME picture_shade COMMAND picture_shade)
+    set_tests_properties(picture_shade PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
   endif()
   if(SCULPTFORGE_BUILD_APP) # the start-up splash by each of its three ways onto the window (surface, renderer, software), on SDL's dummy driver
     add_test(NAME splash_paths COMMAND sculptforge --splash-selftest)
@@ -2286,6 +2301,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(new_engine_button new_engine_button --size 1280x720)
     sculptforge_ui_test(new_engine_button_1440 new_engine_button --size 1440x900)
     set_tests_properties(ui_new_engine_button ui_new_engine_button_1440 PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
+    # (SF_STROKE_BACKLOG=0: every dab of the stroke as before is laid; on a slow computer it leaves out some at its start, 2 to 7 on GitHub, and was a third lower there)
+    set_tests_properties(ui_engine_parts ui_engine_one_part PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0")
+    # (the same with the picture moved by the processor, as where the card can't)
+    sculptforge_ui_test(engine_parts_processor engine_parts)
+    set_tests_properties(ui_engine_parts_processor PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_CARD=0;SF_STROKE_BACKLOG=0")
     set_tests_properties(ui_move_and_picture ui_picture_and_move PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
     sculptforge_ui_test(switch_2027_upgrade_1440 switch_2027_upgrade --size 1440x900)
     sculptforge_ui_test(switch_2027_upgrade_2880 switch_2027_upgrade --size 2880x1800)
@@ -3644,6 +3664,30 @@ if(SCULPTFORGE_BUILD_TESTS)
                                             $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/sphere.sfui
                                             ${CMAKE_CURRENT_BINARY_DIR}/bench-take --min-seconds 5)
       set_tests_properties(bench_take_sphere PROPERTIES LABELS ui TIMEOUT 240 RUN_SERIAL TRUE)
+      # A take that would save a file is refused, and can't lift that itself.
+      add_test(NAME bench_take_refuses_files COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_take_refuses.py
+                                                     $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/take-refuses)
+      set_tests_properties(bench_take_refuses_files PROPERTIES LABELS ui TIMEOUT 240 RUN_SERIAL TRUE)
+      # Strokes on the picture in the unlit view, a split view and at another view resolution (only the app's own loop paints there).
+      add_test(NAME ui_picture_stroke_views COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_views_take.py
+                                                    $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
+                                                    ${CMAKE_CURRENT_BINARY_DIR}/views-take)
+      set_tests_properties(ui_picture_stroke_views PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
+      # Level steps and a save pressed while a stroke on the picture is still being laid (only the app's own loop paints there).
+      add_test(NAME ui_picture_stroke_levels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_levels_take.py
+                                                     $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/levels_stroke.sfui
+                                                     ${CMAKE_CURRENT_BINARY_DIR}/levels-take)
+      set_tests_properties(ui_picture_stroke_levels PROPERTIES LABELS ui TIMEOUT 300 RUN_SERIAL TRUE)
+      # A quick second stroke is done again without the measuring that holds up the mesh; a card that can't move the picture by the dabs leaves a stroke
+      # beside another Part to the mesh.
+      add_test(NAME ui_picture_stroke_quick COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
+                                                    $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
+                                                    ${CMAKE_CURRENT_BINARY_DIR}/quick-take)
+      set_tests_properties(ui_picture_stroke_quick PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
+      # ... in every material: what the pen left on the picture against the mesh's own frame of the same stroke.
+      add_test(NAME ui_picture_stroke_materials COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_materials_take.py
+                                                        $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/materials-take)
+      set_tests_properties(ui_picture_stroke_materials PROPERTIES LABELS ui TIMEOUT 900 RUN_SERIAL TRUE)
       add_test(NAME bench_pack_run COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_pack_run.py $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/bench-pack-run)
       set_tests_properties(bench_pack_run PROPERTIES LABELS ui TIMEOUT 900 RUN_SERIAL TRUE)
       add_test(NAME bench_scene_names COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_scene_names.py $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/bench-scene-names)

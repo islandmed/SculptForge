@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <thread>
 #include <cmath>
 #include <cstdlib>
 #include <utility>
@@ -135,7 +136,15 @@ void App::StrokeSolver::loop() {
         }
         app.dabView_ = nullptr;
         if (finalize && (picture || grab) && grabWaitMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(grabWaitMs));
-        if (finalize && picture) app.screenFirstLay(*picture), picture = nullptr; // (a stroke on the picture: ScreenFirst.cpp)
+        if (finalize && picture) { // a stroke on the picture: ScreenFirst.cpp
+            // (tests: SF_PICTURE_LAY_DELAY_MS holds the laying, so it is still under way when the next input comes)
+            static const int delayMs = [] {
+                const char* v = std::getenv("SF_PICTURE_LAY_DELAY_MS");
+                return v && *v ? std::max(0, std::atoi(v)) : 0;
+            }();
+            if (delayMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
+            app.screenFirstLay(*picture), picture = nullptr;
+        }
         if (finalize && grab) {
             if (grabElastic) app.doc_.sculptor.layElastic(app.doc_.mesh, app.doc_.bvh, grabPath, grabHow, kelvinSymmetry);
             else app.doc_.sculptor.grab(app.doc_.mesh, app.doc_.bvh, grabDelta);

@@ -12,11 +12,13 @@
 // shading only; anything else draws the geometry preview as before.
 #pragma once
 
+#include "render/PictureSurface.h"
 #include "render/GL.h"
 #include "render/Ghost.h"
 
 #include <glm/glm.hpp>
 
+#include <functional>
 #include <vector>
 
 namespace sf {
@@ -48,21 +50,54 @@ private:
 class ScreenPicture {
 public:
     void release();
+    void forget();        // no picture is wanted for now: its textures, not the programs; hold() makes them anew
+    size_t bytes() const; // what those hold on the card, at 4 bytes a pixel of depth
     bool failed() const { return failed_; }
     // Keeps the view of `drawFbo` (its depth) and `resolveFbo` (its colour), and reads the depths of `rect` (x, y, w, h).
-    bool hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth);
+    // `facts`, if any, draws the Part under the brush into the bound target (the mesh shader's FACTS); the depths are its own then.
+    // `takes`: how much of a dab each pixel takes, 255 all, 0 masked; laid out as `depth`, empty without `facts`.
+    bool hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth, const std::function<bool()>& facts = {},
+              std::vector<uint8_t>* takes = nullptr);
+    // After hold(), where other Parts are in the view: the active Part's depth, drawn alone into `drawFbo`, is what moves from now on, and `depth` is its. What
+    // hold() kept stays in front where it is nearer.
+    bool holdAlone(GLuint drawFbo, std::vector<float>& depth);
+    // The same for the card, whose hold() came with `facts`: the view without the active Part, just drawn into `drawFbo` and resolved into `resolveFbo`,
+    // its colour and its depth. The surface goes behind it where it is farther.
+    bool holdBehind(GLuint drawFbo, GLuint resolveFbo);
+    bool hasFacts() const { return hasFacts_; }
+    bool hasBehind() const { return hasBehind_; }
     // `moved`: rect.w x rect.h values, bottom row first; only x0..x1, y0..y1 changed since the last call.
     void setMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho);
-    bool draw(GLuint target, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot);
+    // False too: a material that only the card's picture has (byDabs), or that needs what the pixels are and they aren't known.
+    bool draw(GLuint target, const glm::mat4& proj, const PictureSurface::Look& look, bool unlit);
+    bool knowsPixels() const { return hasFacts_; }
+    // From here on the card moves the picture by the strokes' dabs (surface()), not by setMoved(). After hold(); false: this card can't.
+    // `view`, `proj`: a pair, from the mesh's own space, `view` without a scale. `weights`: part of the mesh is masked.
+    bool byDabs(const glm::mat4& view, const glm::mat4& proj, bool weights);
+    PictureSurface& surface() { return surface_; }
 
 private:
     void bind(GLuint prog, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot);
+    void nothingMoved(); // moved_ for this picture, unless it is there: only setMoved() and its drawing need it
+    glm::ivec2 movedFor_{0};
+    bool movedReady_ = false;
     GLuint prog_ = 0, vao_ = 0, fbo_ = 0, color_ = 0, depth_ = 0, moved_ = 0;
+    bool drawFacts(const std::function<bool()>& draw);
+    GLuint factsFbo_ = 0, facts_ = 0, tint_ = 0; // what each pixel of the held picture is
+    int factsW_ = 0, factsH_ = 0;
+    bool hasFacts_ = false;
+    GLuint aloneFbo_ = 0, alone_ = 0;
+    int aloneW_ = 0, aloneH_ = 0;
+    bool byItself_ = false; // alone_ is this picture's
+    GLuint behindFbo_ = 0, behind_ = 0, behindDepth_ = 0; // the view without the active Part
+    int behindW_ = 0, behindH_ = 0;
+    bool hasBehind_ = false; // ... is this picture's
     int w_ = 0, h_ = 0;
     glm::ivec4 rect_{0};
     glm::ivec4 painted_{0}; // x0, y0, x1, y1 within rect_
     float f_ = 1.0f;
-    bool ortho_ = false, failed_ = false;
+    bool ortho_ = false, failed_ = false, byDabs_ = false;
+    PictureSurface surface_;
 };
 
 } // namespace sf

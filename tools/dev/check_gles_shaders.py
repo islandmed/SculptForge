@@ -68,6 +68,10 @@ PROGRAMS = {
     "UV view mesh": ("UvView.cpp", [("vert", "kMeshVS"), ("frag", "kMeshFS")]),
     "screen stroke": ("ScreenStroke.cpp", [("vert", "kVS"), ("frag", "kFS")]),
     "screen stroke, on the picture": ("ScreenStroke.cpp", [("vert", "kVS"), ("frag", "kPictureFS")]),
+    "picture's surface, start": ("PictureSurface.cpp", [("vert", "kFullVS"), ("frag", "kPointSH+kNormalSH+kStartFS")]),
+    "picture's surface, dabs": ("PictureSurface.cpp", [("vert", "kFullVS"), ("frag", "kDabSH+kHeldSH+kDabFS")]),
+    "picture's surface": ("PictureSurface.cpp", [("vert", "kPointSH+kDabSH+kHeldSH+kShownSH+kDrawVS"), ("frag", "kPointSH+kNormalSH+kDabSH+kHeldSH+kShownSH+kValuesSH+kPictureShadeSH+kDrawFS")]),
+    "picture's surface, onto the view": ("PictureSurface.cpp", [("vert", "kFullVS"), ("frag", "kCopyFS")]),
 }
 # shaders outside src/render that are desktop-only today (the Android build leaves them out), so not checked
 SKIPPED = {"src/app/Calibration.cpp", "src/app/OptimisticBench.cpp"}
@@ -230,6 +234,19 @@ def self_test():
     return 0 if ok else 1
 
 
+# The mesh shader's functions that the held picture's shading (src/render/PictureShade.h) has a copy of
+SAME_SHADING = ("addedLights", "envSample", "shIrradiance", "toneMapped", "directLights", "pbrShade")
+PICTURE_SHADE_MAIN = """out vec4 fragColor;
+void main() { vec3 n = normalize(gl_FragCoord.xyz); fragColor = vec4(reshaded(vec3(0.5), ivec2(gl_FragCoord.xy), n, vec3(0.0, 0.0, 1.0), n.zxy, vec3(0.0, 0.0, 1.0)), 1.0); }
+"""
+
+
+def function(text, name):
+    """The text of a GLSL function that ends with a brace in the first column."""
+    m = re.search(rf"^\w+ {name}\(.*?^}}$", text, re.M | re.S)
+    return m.group(0) if m else ""
+
+
 MOST = []  # (textures read, program, stage) of each program's fullest stage
 
 
@@ -272,6 +289,7 @@ def main():
         return 1
     files = {p.name: constants(p) for p in (ROOT / "src/render").glob("*.cpp")}
     files["DabShader.h"] = constants(ROOT / "src/render/DabShader.h")
+    files["PictureShade.h"] = constants(ROOT / "src/render/PictureShade.h")
     errors = []
     # a shader constant this check doesn't know
     known = {(f, c) for f, parts, *_ in PROGRAMS.values() for _, expr in parts for c in expr.split("+")}
@@ -286,7 +304,7 @@ def main():
         stages = []
         for stage, expr in parts:
             try:
-                body = "".join((files["DabShader.h"] if c == "kDabSH" else files[fname])[c] for c in expr.split("+"))
+                body = "".join((files["DabShader.h"] if c == "kDabSH" else files["PictureShade.h"] if c == "kPictureShadeSH" else files[fname])[c] for c in expr.split("+"))
             except KeyError as e:
                 errors.append(f"{name}: no constant {e} in src/render/{fname}")
                 break
@@ -294,6 +312,15 @@ def main():
         else:
             jobs.append((name, stages))
     renderer = files["Renderer.cpp"]
+    shade = files["PictureShade.h"]["kPictureShadeSH"]
+    for values in ([], ["PICTURE_VALUES"]):
+        body = "#version 330 core\n#ifdef PICTURE_VALUES\nvoid pictureValues(ivec2 p, inout vec3 c, inout float r, inout float m, inout float k) { r += float(p.x); }\n#endif\n" + shade + PICTURE_SHADE_MAIN
+        full = "#version 330 core\nvoid main() { gl_Position = vec4(float(gl_VertexID)); }\n"
+        jobs.append((f"picture's materials {' '.join(values)}", [("vert", es_source(full, []), desktop_source(full, [])), ("frag", es_source(body, values), desktop_source(body, values))]))
+    for name in SAME_SHADING:
+        ours, theirs = function(shade, name), function(renderer["kMeshFS"], name)
+        if not ours or ours != theirs:
+            errors.append(f"{name}() in src/render/PictureShade.h is not the mesh shader's (Renderer.cpp, kMeshFS): keep them the same, word for word")
     micro = files["MicroRenderer.cpp"]["kMicroVS"]
     for key, defs in mesh_variants():
         # (micro programs: the micro vertex shader and the mesh fragment shader under MICRO; the geometry shader with TEXTURED)

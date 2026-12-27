@@ -1,0 +1,139 @@
+# cold (the number of points that counts as heavy is read once per process)
+# Strokes on the picture with several Parts and on Parts that were moved, turned, scaled or mirrored (CMakeLists.txt: SF_SCREEN_FIRST_VERTICES=1000).
+# Each is really painted there (picture_strokes_laid), leaves what the same stroke leaves the way it was before, touches no other Part, and undo brings
+# every point back.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+run part_rename to=Body index=0
+run part_append type=sphere name=Cover
+run transform scale=0.3,0.3,0.3 pivot=origin
+run transform translate=-0.4,0.1,1.0
+remember mesh_state_hash cover
+run part_select name=Body
+camera 0 0
+key f
+key x
+wait 0.2
+expect_value symmetry_x == 0
+wait_idle
+interactive_strokes picture
+brush_size 40
+wait 0.3
+expect_value picture_strokes == 1
+
+# The same stroke without the Part in front, the way it was before, and under the Part in front: that one adds nothing to what the new engine does alone.
+run part_visibility name=Cover visible=0
+wait 0.2
+remember mesh_state_hash before
+expect_value mesh_mark == 0
+stroke 0.30 0.45 0.75 0.45 0.4
+wait_value picture_strokes_laid == 1
+expect_value picture_strokes_before == 0
+expect_value mesh_moved > 1
+remember mesh_moved high1
+expect_value mesh_mark == 0
+run undo
+expect_value mesh_state_hash == $before
+run part_visibility name=Cover visible=1
+run part_select name=Body
+wait 0.3
+stroke 0.30 0.45 0.55 0.45 0.4 hold
+shot 01-under-a-part
+release
+wait_value picture_strokes_laid == 2
+expect_value picture_strokes_before == 0
+run undo
+expect_value mesh_state_hash == $before
+stroke 0.30 0.45 0.75 0.45 0.4
+wait_value picture_strokes_laid == 3
+expect_value picture_strokes_before == 0
+expect_value mesh_moved < $high1*0.01
+shot 02-out-again
+run undo
+expect_value mesh_state_hash == $before
+run part_select name=Cover
+expect_value mesh_state_hash == $cover
+run part_select name=Body
+click "New engine: on"
+wait 0.2
+stroke 0.30 0.45 0.75 0.45 0.4
+wait_idle
+expect_value picture_strokes_laid == 3
+expect_value mesh_moved < $high1*0.15
+run undo
+click "New engine: off"
+wait 0.2
+
+# a linked copy, moved, turned and scaled as a whole
+run part_duplicate_linked name=Body offset=2.6,0,0
+run part_rename to=Copy
+run transform scale=1.6,1.6,1.6
+run transform rotate=20,50,10
+key f
+wait 0.3
+remember mesh_state_hash before2
+expect_value mesh_mark == 0
+stroke 0.35 0.40 0.60 0.55 0.4
+wait_value picture_strokes_laid == 4
+expect_value picture_strokes_before == 0
+expect_value mesh_moved > 1
+remember mesh_moved high2
+shot 03-moved-turned-scaled
+expect_value mesh_mark == 0
+run undo
+expect_value mesh_state_hash == $before2
+click "New engine: on"
+wait 0.2
+stroke 0.35 0.40 0.60 0.55 0.4
+wait_idle
+expect_value picture_strokes_laid == 4
+expect_value mesh_moved < $high2*0.15
+run undo
+click "New engine: off"
+wait 0.2
+
+# a mirror copy (of the one that was turned)
+run part_mirror_copy name=Copy axis=x about=world
+run part_rename to=Mirror
+wait 0.2
+key f
+wait 0.3
+remember mesh_state_hash before3
+expect_value mesh_mark == 0
+stroke 0.30 0.60 0.55 0.70 0.4
+wait_value picture_strokes_laid == 5
+expect_value picture_strokes_before == 0
+expect_value mesh_moved > 1
+remember mesh_moved high3
+expect_value mesh_mark == 0
+run undo
+expect_value mesh_state_hash == $before3
+click "New engine: on"
+wait 0.2
+stroke 0.30 0.60 0.55 0.70 0.4
+wait_idle
+expect_value mesh_moved < $high3*0.15
+run undo
+click "New engine: off"
+wait 0.2
+
+# two strokes in a row, then another Part picked at once: the next stroke is that Part's, and the first Part keeps its two
+run part_select name=Body
+key f
+wait 0.3
+stroke 0.30 0.35 0.45 0.35 0.3
+stroke 0.30 0.65 0.45 0.65 0.3
+run part_select name=Cover
+wait_value picture_strokes_laid == 7
+run part_select name=Body
+remember mesh_state_hash two
+run part_select name=Cover
+expect_value mesh_state_hash == $cover
+key f
+wait 0.3
+stroke 0.40 0.40 0.60 0.60 0.3
+wait_value picture_strokes_laid == 8
+expect_value mesh_state_hash != $cover
+run part_select name=Body
+expect_value mesh_state_hash == $two
+expect_value dabs_thinned == 0
