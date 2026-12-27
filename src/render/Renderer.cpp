@@ -4738,10 +4738,11 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
     lastCoarseClusters_ = 0;
     previewOnly_ = stillWanted_ = false;
     if (!thumbnailPass_) {
-        const bool wanted = gpuMsPerTriangle_ > 0.0 && !settings.fullDetail &&
-                            fullTryWanted({settings.motionProxy, settings.stroking, previewMs_, previewLimitMs_, previewTriangles_, triedTriangles_});
-        fullTry_ = wanted && settings.stillSeconds >= kFullTryDelay;
-        if (fullTry_) triedTriangles_ = previewTriangles_;
+        const bool wanted = !settings.motionProxy && !settings.stroking && !settings.fullDetail &&
+                            stillRate_.tryWanted(previewMs_, previewLimitMs_, previewTriangles_);
+        // (not under a hand: the pen that comes down in a slow frame waits for it)
+        fullTry_ = wanted && std::min(settings.stillSeconds, settings.idleSeconds) >= StillRate::kFullTryDelay;
+        if (fullTry_) stillRate_.tried = previewTriangles_;
         stillWanted_ = wanted && !fullTry_; // (the frames go on until it is due)
         previewMs_ = 0.0;
         previewTriangles_ = 0;
@@ -5340,16 +5341,8 @@ void Renderer::uploadCoarseAttributes(MeshSlot& s) {
     gl::BindBuffer(GL_ARRAY_BUFFER, s.coarseVertices); // (the points' attributes are set up against it)
 }
 
-void Renderer::noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs, bool full) {
-    if (full) { // (a view of another size starts afresh: the average would take many full frames to come down)
-        const uint64_t apart = drawnTriangles > fullMsTriangles_ ? drawnTriangles - fullMsTriangles_ : fullMsTriangles_ - drawnTriangles;
-        const double before = apart * 4 > fullMsTriangles_ ? 0.0 : fullMsPerTriangle_;
-        if (const double now = nextGpuMsPerTriangle(before, gpuMs, cpuBeforeDrawMs, drawnTriangles); now > 0.0) {
-            fullMsPerTriangle_ = now;
-            fullMsTriangles_ = drawnTriangles;
-        }
-    }
-    gpuMsPerTriangle_ = nextGpuMsPerTriangle(gpuMsPerTriangle_, gpuMs, cpuBeforeDrawMs, drawnTriangles);
+void Renderer::noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs, bool full, bool wasTry) {
+    stillRate_.note(gpuMs, cpuBeforeDrawMs, drawnTriangles, full, wasTry, previewLimitMs_);
 }
 
 size_t Renderer::coarsePendingClusters() const {
@@ -5683,7 +5676,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
     // At rest the real detail, if one full frame fits the still-frame budget (a single slow frame is fine).
     if (static const bool log = std::getenv("SF_COARSE_LOG") != nullptr; log && coarse)
         std::fprintf(stderr, "coarse lod: still %.2f s, moving %d, stroking %d, pending %zu, per triangle %.3g ms\n", settings.stillSeconds,
-                     int(settings.motionProxy), int(settings.stroking), s.coarsePending.size(), gpuMsPerTriangle_);
+                     int(settings.motionProxy), int(settings.stroking), s.coarsePending.size(), stillRate_.rate());
     if (coarse && s.coarsePending.empty()) { // (a stroke with the view still decides as at rest: coarseDraw, gh#184)
         CoarseFrame f;
         f.moving = settings.motionProxy;
@@ -5691,7 +5684,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
         f.stillSeconds = settings.stillSeconds;
         if (const char* e = std::getenv("SF_STILL_FRAME_MS"); e && std::atof(e) > 0.0) f.stillFrameMs = std::atof(e); // (tests)
         // (no frame measured yet: the calibrated rate, else the budget as half a 60 Hz frame's worth of triangles)
-        const double measured = fullFrameRate(gpuMsPerTriangle_, fullMsPerTriangle_);
+        const double measured = stillRate_.rate();
         const double perTriangle = measured > 0.0 ? measured
                                    : triangleRateM_ > 0.0 ? 1e-3 / triangleRateM_
                                                           : (1000.0 / 60.0 * 0.5) / double(std::max<size_t>(budget, 1));

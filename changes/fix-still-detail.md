@@ -5,4 +5,4 @@ testers:
   - Any OS, a model over 20M triangles: open it, turn the view, let go. Within about a second the finest detail is there.
     On a slow graphics card one short hitch, then "Preview detail" in the info line as before.
 ---
-The estimate divided a whole frame's time, fixed costs included, by a coarse level's few triangles (Clusters.h: fullTryWanted).
+The estimate divided a whole frame's time, fixed costs included, by a coarse level's few triangles (Clusters.h: StillRate).
