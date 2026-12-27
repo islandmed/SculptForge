@@ -91,7 +91,7 @@ TEST(screen_sculpt_a_stroke_begun_before_the_last_is_laid_comes_out_as_if_it_had
             const auto press = [&](const Way& w) {
                 ScreenSculpt::Dab p = d;
                 p.x = w.a.x, p.y = w.a.y;
-                return p;
+                return ScreenSculpt::Press{4, p, {}, false, {}};
             };
             // Each once the one before is on the mesh.
             Mesh waited = ball.mesh;
@@ -99,8 +99,7 @@ TEST(screen_sculpt_a_stroke_begun_before_the_last_is_laid_comes_out_as_if_it_had
             for (const Way& w : ways) {
                 ScreenSculpt pic;
                 CHECK(pic.begin(ball.v, ball.cast(waited)));
-                const ScreenSculpt::Dab p = press(w);
-                pic.ground(waited, 4, &p);
+                pic.ground(waited, press(w));
                 ball.draw(pic, d, w.a, w.b);
                 CHECK(!pic.crosses()); // (the first on its picture)
                 const Mesh before = waited;
@@ -110,8 +109,7 @@ TEST(screen_sculpt_a_stroke_begun_before_the_last_is_laid_comes_out_as_if_it_had
             // All three before the first is laid.
             std::vector<ScreenSculpt> pics(3);
             CHECK(pics[0].begin(ball.v, ball.cast(ball.mesh)));
-            const ScreenSculpt::Dab first = press(ways[0]);
-            pics[0].ground(ball.mesh, 4, &first);
+            pics[0].ground(ball.mesh, press(ways[0]));
             for (size_t k = 0; k < 3; ++k) {
                 if (k) pics[k].beginOn(pics[k - 1]);
                 ball.draw(pics[k], d, ways[k].a, ways[k].b);
@@ -128,7 +126,7 @@ TEST(screen_sculpt_a_stroke_begun_before_the_last_is_laid_comes_out_as_if_it_had
                 CHECK(pics[k].crosses());
                 BVH tree;
                 tree.build(redone);
-                CHECK(pics[k].again(anew, redone, 4, press(ways[k]), Ball::by(redone, tree)));
+                CHECK(pics[k].again(anew, redone, press(ways[k]), Ball::by(redone, tree)));
                 jump = std::max(jump, pics[k].apart(anew).most);
                 Ball::lay(anew, redone);
             }

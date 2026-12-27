@@ -63,11 +63,11 @@ bool ScreenSculpt::crosses() const {
     return false;
 }
 
-bool ScreenSculpt::again(ScreenSculpt& to, const Mesh& mesh, size_t each, const Dab& first, const Cast& cast) const {
-    Rect box = around(first);
+bool ScreenSculpt::again(ScreenSculpt& to, const Mesh& mesh, const Press& press, const Cast& cast) const {
+    Rect box = press.brush ? around(*press.brush) : Rect{};
     for (const Dab& d : asked_) box.add(around(d));
     if (asked_.empty() || !to.begin(v_, castDepth(v_, box, cast))) return false;
-    if (ground_) to.ground(mesh, each, &first);
+    if (ground_) to.ground(mesh, press);
     for (const Dab& d : asked_) to.dab(d);
     return to.dabs() > 0;
 }

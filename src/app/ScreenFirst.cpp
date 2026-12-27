@@ -203,9 +203,9 @@ ScreenSculpt::Dab App::screenFirstBrush(const ScreenSculpt& pic, float x, float 
 // The points of the mesh that go along with the strokes on this picture: about a million, and as many again round a brush too small for those.
 void App::screenFirstGround() {
     const Uint64 t0 = SDL_GetTicksNS();
-    const ScreenSculpt::Dab d = picture_->press = screenFirstBrush(picture_->pic, lastX_, lastY_);
-    const size_t before = pictureTaken_.holds(doc_.mesh, groundEach(doc_.mesh)) ? pictureTaken_.who.size() : 0;
-    picture_->pic.ground(doc_.mesh, groundEach(doc_.mesh), &d, {}, false, {}, &pictureTaken_);
+    picture_->press = {groundEach(doc_.mesh), screenFirstBrush(picture_->pic, lastX_, lastY_), {}, false, {}};
+    const size_t before = pictureTaken_.holds(doc_.mesh, picture_->press.each) ? pictureTaken_.who.size() : 0;
+    picture_->pic.ground(doc_.mesh, picture_->press, &pictureTaken_);
     pictureTakenAll_ = false;
     SDL_Log("picture stroke: %zu points of the model go along, taken in %.1f ms (%zu read before the press; by %.1f ms all over, %.1f denser ones, %.1f of no triangle, %.1f end)", picture_->pic.groundPoints(), msSince(t0), before,
             double(picture_->pic.groundMs()[0]), double(picture_->pic.groundMs()[1]), double(picture_->pic.groundMs()[2]), double(picture_->pic.groundMs()[3]));
@@ -365,6 +365,18 @@ ScreenSculpt::Cast App::screenFirstCast() const {
     };
 }
 
+// Once a frame, before the picture is shown.
+void App::screenFirstAgainFrame() {
+    const Uint64 last = pictureFrameAt_;
+    pictureFrameAt_ = screenFirst_ == ScreenFirst::Painting ? SDL_GetTicksNS() : 0;
+    AgainRuns runs = pictureAgainRuns_;
+    if (runs == AgainRuns::No) return;
+    if (last && pictureFrameAt_) ++pictureAgainFrames_, pictureAgainWorst_ = std::max(pictureAgainWorst_, double(pictureFrameAt_ - last) * 1e-6);
+    if (runs != AgainRuns::Over || !pictureAgainRuns_.compare_exchange_strong(runs, AgainRuns::No)) return;
+    if (pictureAgainFrames_) SDL_Log("picture stroke: while one was done again the pen was down in %d frames, the longest %.1f ms", pictureAgainFrames_, pictureAgainWorst_);
+    pictureAgainFrames_ = 0, pictureAgainWorst_ = 0.0;
+}
+
 void App::screenFirstLay(PictureStroke& p) {
     const Uint64 t0 = SDL_GetTicksNS();
     std::vector<uint32_t> points;
@@ -375,7 +387,11 @@ void App::screenFirstLay(PictureStroke& p) {
     if (p.pic.strokesOn() > 1) {
         ++pictureSeconds_;
         const bool crosses = p.pic.crosses();
-        if (crosses && !keep) redone = p.pic.again(pictureAgain_, doc_.mesh, groundEach(doc_.mesh), p.press, screenFirstCast());
+        if (crosses && !keep) {
+            pictureAgainRuns_ = AgainRuns::Now;
+            redone = p.pic.again(pictureAgain_, doc_.mesh, p.press, screenFirstCast());
+            pictureAgainRuns_ = AgainRuns::Over;
+        }
         pictureRedone_ += redone;
         const double ms = msSince(t0);
         const ScreenSculpt::Apart by = redone ? p.pic.apart(pictureAgain_) : ScreenSculpt::Apart{};
@@ -567,7 +583,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     const Uint64 t0 = SDL_GetTicksNS();
     picture_ = newPictureStroke();
     picture_->pic.beginOn(last);
-    picture_->press = press;
+    picture_->press = before.press, picture_->press.brush = press; // (one model, one picture: all the rest is the same)
     screenFirst_ = ScreenFirst::Painting;
     drag_ = Drag::Stroke;
     const Uint64 lift = before.lift;
