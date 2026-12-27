@@ -226,9 +226,9 @@ void App::screenFirstGround() {
         const float brush = brushInMesh(pictureView_, *depth, at.x, at.y, at.radius);
         picture_->covered = std::make_shared<const CoveredShells>(doc_.mesh, doc_.bvh, pictureView_, depth, shells, brush);
         // (a mask and hidden faces join here: PictureWeights::of)
-        const ScreenSculpt::Weight hidden = ScreenSculpt::askedOnce([c = picture_->covered](uint32_t v) { return (*c)(v) ? PictureWeights::kNotThere : 1.0f; }, doc_.mesh.vertexCount());
-        // Point by point as the brush comes to them, where the mesh stands still till the lift; else all of them now.
-        (quiet ? picture_->press.atReach : picture_->press.weight) = hidden;
+        // Point by point as the brush comes to them, where the mesh stands still till the lift. Else nothing is asked: that stroke is done again, and asks then.
+        if (quiet)
+            picture_->press.atReach = ScreenSculpt::askedOnce([c = picture_->covered](uint32_t v) { return (*c)(v) ? PictureWeights::kNotThere : 1.0f; }, doc_.mesh.vertexCount());
     }
     // (A new picture: nothing is being laid, so the mesh can be asked, until this stroke's own laying begins.)
     picture_->from = screenFirstPickFrom(picture_->pic);

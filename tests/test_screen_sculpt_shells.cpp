@@ -13,6 +13,7 @@
 #include "core/Sculpt.h"
 #include "core/Undo.h"
 
+#include <atomic>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <cmath>
@@ -358,5 +359,76 @@ TEST(screen_sculpt_skin_under_a_strap_stays_when_done_again) {
     size_t moved = 0;
     for (size_t i = 0; i < skin; ++i) moved += ours.positions[i] != start.positions[i];
     std::printf("  done again: skin points moved %zu\n", moved);
+    CHECK(moved == 0);
+}
+
+// A press while the mesh isn't quiet asks nothing about covered faces; the stroke is done again at the lay, asks then, and lands as the quiet one.
+TEST(screen_sculpt_covered_press_on_a_busy_mesh_asks_nothing) {
+    size_t skin = 0;
+    const Mesh start = strapOverBall(skin);
+    ScreenSculpt::View v;
+    const glm::vec3 eye(0.0f, 0.0f, 4.2f);
+    v.view = glm::lookAt(eye, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    v.proj = glm::perspective(0.55f, 1.0f, 0.1f, 10.0f);
+    v.width = v.height = kSize;
+    const float r = 0.18f * (v.proj[1][1] * 0.5f * kSize) / 3.16f;
+    const std::shared_ptr<const Shells> shell = shellsIn(start);
+    std::vector<glm::vec3> ends[2];
+    for (const bool busy : {false, true}) {
+        Mesh ours = start;
+        BVH tree;
+        tree.build(ours);
+        const auto depth = std::make_shared<const std::vector<float>>(depthOf(ours, v));
+        const auto hidden = std::make_shared<const CoveredShells>(ours, tree, v, depth, shell, brushInMesh(v, *depth, 0.5f * kSize, 0.5f * kSize, r));
+        std::atomic<size_t> asked{0};
+        const auto weightOf = [&](std::shared_ptr<const CoveredShells> c) {
+            return ScreenSculpt::Weight([c, &asked](uint32_t i) { return ++asked, (*c)(i) ? PictureWeights::kNotThere : 1.0f; });
+        };
+        ScreenSculpt::Dab press;
+        press.x = press.y = 0.5f * kSize, press.radius = r;
+        ScreenSculpt pic;
+        CHECK(pic.begin(v, *depth));
+        if (busy) pic.doubt();
+        pic.ground(ours, ScreenSculpt::Press{1, press, {}, false, {}, {}, {}, busy ? ScreenSculpt::Weight() : weightOf(hidden), {}});
+        for (float x = -0.3f; x <= 0.3f; x += 0.18f * 0.15f) {
+            const glm::vec4 q = v.proj * v.view * glm::vec4(x, 0.0f, 1.04f, 1.0f);
+            const glm::vec2 p = (glm::vec2(q) / q.w * 0.5f + 0.5f) * float(kSize);
+            ScreenSculpt::Dab d;
+            d.x = p.x, d.y = p.y, d.radius = r, d.strength = 0.5f;
+            pic.dab(d);
+        }
+        CHECK((asked == 0) == busy);
+        ScreenSculpt done;
+        std::shared_ptr<const CoveredShells> covered = hidden;
+        if (busy) {
+            covered = std::make_shared<const CoveredShells>(*hidden, nullptr);
+            const ScreenSculpt::Cast cast = [&](const glm::vec3& from, const glm::vec3& way, glm::vec3& at) {
+                RayHit hit;
+                if (!tree.raycast(ours, from, way, hit)) return false;
+                at = hit.position;
+                return true;
+            };
+            CHECK(pic.again(done, ours, ScreenSculpt::Press{1, press, {}, false, {}, {}, {}, weightOf(covered), {}}, cast) == ScreenSculpt::Again::Done);
+        }
+        ScreenSculpt& laid = busy ? done : pic;
+        PictureWeights weights;
+        weights.begin(ours);
+        CHECK(dropCoveredShells(ours, laid, *covered, weights) > 0);
+        ScreenSculpt::Scratch scratch;
+        scratch.weights = weights.list();
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> moves;
+        laid.lay(ours, scratch, points, moves);
+        for (size_t i = 0; i < points.size(); ++i) ours.positions[points[i]] += moves[i];
+        ends[busy] = ours.positions;
+    }
+    float most = 0.0f, apart = 0.0f;
+    size_t moved = 0;
+    for (size_t i = 0; i < start.positions.size(); ++i) {
+        most = std::max(most, glm::distance(ends[0][i], start.positions[i])), apart = std::max(apart, glm::distance(ends[0][i], ends[1][i]));
+        if (i < skin) moved += ends[1][i] != start.positions[i];
+    }
+    std::printf("  busy press: strap moved %.4f, busy and quiet %.4f apart, skin points moved %zu\n", double(most), double(apart), moved);
+    CHECK(apart < 0.1f * most);
     CHECK(moved == 0);
 }
