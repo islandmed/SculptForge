@@ -694,6 +694,12 @@ private:
     bool screenFirstReady(bool last); // false: the dabs wait for the next frame's picture (`last`: they can't)
     bool screenFirstDab(float x, float y, float pressure);
     void screenFirstShow(); // this frame's dabs to the view
+    void screenFirstStampTo(float x, float y); // Drag Stamp and Slide Stamp (ScreenFirstStamp.cpp)
+    void screenFirstStampDab(float x, float y, float pressure);
+    void screenFirstStampAt(float x, float y, float pressure);
+    bool screenFirstStampPress(float x, float y);
+    void screenFirstStampLast();
+    bool stampQueued_ = false; // the waiting dab is a stamp's
     // A stroke whose pen has lifted waits here for the solver thread, which lays them on the mesh one after the other, each its own
     // undo step. The picture has them all; the next stroke goes on from it (screenFirstPress), and never waits for the mesh.
     struct PictureStroke {

@@ -167,6 +167,7 @@ add_library(sculptforge_core STATIC
   src/core/SculptBatch.cpp
   src/core/ScreenSculpt.cpp
   src/core/ScreenSculptLay.cpp
+  src/core/ScreenSculptStamp.cpp
   src/core/Dyntopo.cpp
   src/core/DyntopoCommands.cpp
   src/core/Undo.cpp
@@ -936,6 +937,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/RadialMenu.cpp
     src/app/StrokePopup.cpp
     src/app/ScreenFirst.cpp
+    src/app/ScreenFirstStamp.cpp
     src/render/GL.cpp
     src/render/ScreenStroke.cpp
     src/render/Occlusion.cpp

@@ -12,6 +12,7 @@
 
 #include "core/Mesh.h"
 #include "core/SculptKernel.h"
+#include "core/Stroke.h"
 
 #include <glm/glm.hpp>
 
@@ -42,6 +43,8 @@ public:
         std::shared_ptr<const Rule> rule; // a brush made of data (a recipe): in place of the brush's formula, held until the stroke is gone. Null: ruleOf(brush)
         bool invert = false;
     };
+    // One dab of a Spray (window points: y down, `scale` of them a pixel): a whole one, beside the path, smaller and weaker by chance.
+    static Dab sprayed(Dab d, const SprayDab& s, float scale);
     struct Scratch { // kept between strokes, so its memory is
         std::vector<uint32_t> reached; // the points in reach of the stroke
         bool apart = false;            // (tests: every dab by itself, however close)
@@ -62,6 +65,7 @@ public:
     bool shows(float x, float y) const; // the surface, at this pixel
     // Lays one dab: where the pen is, or, off the surface but the brush still over it, at the nearest place it shows. False: nothing there.
     bool dab(const Dab& d);
+    void takeBack(); // this stroke's dabs, all of them: a stamp is laid anew with every move of the pen (ScreenSculptStamp.cpp)
     // How far each pixel has moved toward the eye since begin(), all the strokes since then together, in pixels of depth.
     std::span<const float> moved() const { return shown_.empty() ? moved_ : shown_; }
     // Clay only (else empty): how much of each pixel's depth below Clay's plane this stroke's dabs have left, 1 = untouched. What lies
