@@ -388,6 +388,8 @@ public:
     // The strokes Part `id` does not have yet: every view but the picture's own draws it with its points moved by them.
     void setWaiting(uint32_t id, const ScreenSculpt::Waiting& w);
     bool pictureStands() const { return pictureHeld_; }
+    // The held picture's material needs pictureByDabs: setPictureMoved can't shade it.
+    bool pictureOnlyByDabs() const { return !pictureLook_.plain() && !pictureSettings_.unlit; }
     // The last drawView applied the screen stroke.
     bool screenStrokeDrawn() const { return screenStrokeDrawn_; }
     // View shadows and AO (render/Occlusion.h): the last view frame had them; false once the driver can't.
@@ -823,8 +825,9 @@ private:
     ClusterBounds drawnBounds(const MeshSlot& s, const ClusterBounds& b) const;
     glm::mat4 pictureView_{1.0f}, pictureProj_{1.0f}; // the held one's
     glm::ivec3 pictureFrom_{0}; // the last whole view drawn into viewFbo_: width, height, samples (0: none)
-    int pictureLitSphere_ = -1;
-    glm::mat3 pictureLight_{1.0f};
+    PictureSurface::Look pictureLook_; // the material it was drawn with
+    PictureSurface::Look pictureLook(const RenderSettings& settings) const;
+    static bool sameLook(const RenderSettings& a, const RenderSettings& b); // nothing that changes a surface's colour differs
     RenderSettings pictureSettings_; // the last whole view's
     bool factsPass_ = false;
     int factsWarmed_ = -1;

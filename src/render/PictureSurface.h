@@ -49,6 +49,8 @@ public:
         PictureMaterial material;
         bool pixelColour = false;  // the colour from Held::tint (paint, a texture, face groups), else the material's
         bool pixelSurface = false; // roughness and metal from Held::facts (a texture's), else the material's
+        bool plain() const { return material.kind == PictureMaterial::Kind::LitSphere && material.lights == 0 && material.lightLevels.y == 0.0f; } // the ratio of two lookups is all there is to it
+        bool needsPixels() const { return !plain() && (pixelColour || pixelSurface); }
     };
     bool draw(GLuint target, const Look& look, bool unlit = false); // `unlit`: the held colours as they are
     bool draw(GLuint target, GLuint litsphere, const glm::mat3& lightRot, bool unlit = false) { // (a Lit Sphere, no light added)

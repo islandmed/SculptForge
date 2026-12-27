@@ -82,7 +82,7 @@ const char* App::screenFirstRefusal() {
     if (mesh.micro || mesh.multires || mesh.hasHidden() || doc_.sculptor.dyntopo.enabled) return "levels, hidden faces or Dynamic";
     if (doc_.sculptor.partBlend || doc_.partCount() != 1) return "more than one Part";
     if (doc_.activePartInfo().transform != glm::mat4(1.0f) || &displayedMesh() != &doc_.mesh) return "a Part that was moved";
-    if (renderSettings_.litsphere < 0 || renderSettings_.pbr()) return "this view or material";
+    if (renderSettings_.xray || doc_.activePartInfo().glass.transmission > 0.0f) return "a see-through Part";
     return nullptr;
 }
 
@@ -156,13 +156,15 @@ bool App::screenFirstReady(bool last) {
         const double read = msSince(t0);
         if (picture_->pic.begin(v, screenDepth_)) {
             pictureByCard_ = card && renderer_.pictureByDabs(v.view, v.proj);
-            if (pictureByCard_) picture_->pic.roam();
-            screenFirstGround();
-            screenFirst_ = ScreenFirst::Painting;
-            screenFirstCamera_ = partCamera();
-            if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 0);
-            SDL_Log("picture stroke: %d x %d picture read in %.1f ms, ready in %.1f ms, moved by the %s", v.width, v.height, read, msSince(t0), pictureByCard_ ? "card" : "processor");
-            return true;
+            if (pictureByCard_ || !renderer_.pictureOnlyByDabs()) { // (else the stroke would not show: the mesh takes it)
+                if (pictureByCard_) picture_->pic.roam();
+                screenFirstGround();
+                screenFirst_ = ScreenFirst::Painting;
+                screenFirstCamera_ = partCamera();
+                if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 0);
+                SDL_Log("picture stroke: %d x %d picture read in %.1f ms, ready in %.1f ms, moved by the %s", v.width, v.height, read, msSince(t0), pictureByCard_ ? "card" : "processor");
+                return true;
+            }
         }
     }
     if (!last && !renderer_.pictureFailed() && ++screenFirstWaits_ < 5) return false;

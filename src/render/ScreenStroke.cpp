@@ -529,13 +529,13 @@ void ScreenPicture::bind(GLuint prog, const glm::mat4& proj, GLuint litsphere, c
     }
 }
 
-bool ScreenPicture::draw(GLuint target, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot, bool unlit) {
-    if (!fbo_ || !prog_ || !litsphere) return false;
+bool ScreenPicture::draw(GLuint target, const glm::mat4& proj, const PictureSurface::Look& look, bool unlit) {
+    if (!fbo_ || !prog_ || !look.material.drawable() || (!unlit && !(look.plain() || (byDabs_ && (hasFacts_ || !look.needsPixels()))))) return false;
     gl::Disable(GL_SCISSOR_TEST);
     gl::BindFramebuffer(GL_READ_FRAMEBUFFER, fbo_);
     gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, target);
     gl::BlitFramebuffer(0, 0, w_, h_, 0, 0, w_, h_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-    if (byDabs_) return surface_.draw(target, litsphere, lightRot, unlit);
+    if (byDabs_) return surface_.draw(target, look, unlit);
     // (unlit: nothing is shaded anew, and here only the shading follows the dabs: the held colour as it is)
     if (unlit || painted_.x >= painted_.z) return true;
     gl::BindFramebuffer(GL_FRAMEBUFFER, target);
@@ -545,7 +545,7 @@ bool ScreenPicture::draw(GLuint target, const glm::mat4& proj, GLuint litsphere,
     const int x0 = std::max(painted_.x - 3, 0), y0 = std::max(painted_.y - 3, 0), x1 = std::min(painted_.z + 3, rect_.z), y1 = std::min(painted_.w + 3, rect_.w);
     gl::Scissor(rect_.x + x0, rect_.y + y0, x1 - x0, y1 - y0);
     gl::Disable(GL_DEPTH_TEST);
-    bind(prog_, proj, litsphere, lightRot);
+    bind(prog_, proj, look.material.litsphere, look.material.lightRot);
     gl::BindVertexArray(vao_);
     gl::DrawArrays(GL_TRIANGLES, 0, 3);
     gl::BindVertexArray(0);
