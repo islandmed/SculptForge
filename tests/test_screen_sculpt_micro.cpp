@@ -16,6 +16,7 @@
 #include "core/Project.h"
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptRay.h"
+#include "core/ScreenSculptRide.h"
 #include "core/Sculpt.h"
 #include "core/Stroke.h"
 #include "core/ThreadPool.h"
@@ -787,6 +788,19 @@ void places(const Scene& s, float edges, float strength) {
                         (std::string(" | the pen's own line meets: the bare base ") + (bare[k] ? "yes" : "no") + ", today's level " + (straight[k] ? "yes" : "no") + ", our ray " + (picker->straight[k] ? "yes" : "no")).c_str());
         }
         show(asks ? "asked of the level" : "from the picture", stroke(&ours, nullptr));
+        ScreenSculpt::Scratch scratch;
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> moves;
+        pic.lay(s.rough, scratch, points, moves);
+        Mesh m = s.rough;
+        BVH bvh;
+        bvh.build(m);
+        Sculptor sc;
+        CHECK(sc.beginStroke(m, "Sculpt"));
+        sc.layMoves(m, bvh, points, moves);
+        sc.endStroke();
+        show(asks ? "asked, laid by us" : "picture, laid by us", m); // (places, planes and the laying all ours)
+        std::printf("    %s\n", pic.layLog().c_str());
     }
 }
 
@@ -855,6 +869,62 @@ void onePlace(const Scene& s, float edges, float strength) {
 TEST(screen_sculpt_on_a_micro_level_moves_the_base_as_the_brush_does) {
     if (std::getenv("SF_SCREEN_MICRO") || std::getenv("SF_SCREEN_MICRO_LIFT")) return;
     CHECK(small(kShapeMissed) == 0);
+}
+
+// A stroke laid again gives the same bits: the normals are made new by the dab's number in the stroke, not by how many threads there are or what was laid before.
+// A point held wholly stays where it is.
+TEST(screen_sculpt_on_a_micro_level_laid_again_gives_the_same_bits) {
+    if (std::getenv("SF_SCREEN_MICRO") || std::getenv("SF_SCREEN_MICRO_LIFT")) return;
+    const Scene s = makeScene(Shape::Folds, 400, 2, 512);
+    const auto draw = [&](ScreenSculpt& pic, float edges, int dabs) {
+        CHECK(pic.begin(s.look.v, s.depth[1]));
+        ScreenSculpt::Dab d;
+        d.x = s.path.from.x, d.y = s.path.from.y, d.radius = edges * s.edge, d.strength = 0.5f;
+        pic.ground(s.rough, 1, &d);
+        const glm::vec2 way = glm::normalize(s.path.to - s.path.from);
+        for (int k = 0; k < dabs; ++k) {
+            const glm::vec2 p = s.path.from + way * (0.15f * d.radius * float(k));
+            d.x = p.x, d.y = p.y;
+            pic.dab(d);
+        }
+    };
+    struct Moves {
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> by;
+        bool operator==(const Moves&) const = default;
+    };
+    ScreenSculpt other;
+    draw(other, 30.0f, 7);
+    std::vector<float> held(s.rough.vertexCount());
+    for (size_t v = 0; v < held.size(); ++v) held[v] = float(v % 1000) < 500.0f ? 0.0f : float(v % 1000 - 500) / 499.0f;
+    for (const int dabs : {1, 4, 5, 13})
+        for (const bool mask : {false, true}) {
+            ScreenSculpt pic;
+            draw(pic, 20.0f, dabs);
+            const auto lay = [&](ScreenSculpt& what, ScreenSculpt::Scratch& scratch) {
+                Moves out;
+                if (mask) scratch.weights = held;
+                what.lay(s.rough, scratch, out.points, out.by);
+                CHECK(what.beyond() == 0);
+                return out;
+            };
+            ScreenSculpt::Scratch fresh, used;
+            const Moves first = lay(pic, fresh);
+            CHECK(first.points.size() > 500);
+            lay(other, used);
+            CHECK(lay(pic, used) == first);
+            ThreadPool::shared().setSerial(true);
+            const Moves alone = lay(pic, used);
+            ThreadPool::shared().setSerial(false);
+            CHECK(alone == first);
+            const std::vector<ScreenSculpt::OnMesh> dabbed = pic.onMesh(&s.rough, &used); // (a normal is made when a dab is about to ask for it: the same as all of them before every dab)
+            const std::span<const float> weights = mask ? std::span<const float>(held) : std::span<const float>();
+            Ride some(s.rough, weights, used.reached), every(s.rough, weights, used.reached);
+            some.through(dabbed), every.through(dabbed, true);
+            CHECK(some.feet == every.feet);
+            if (mask)
+                for (uint32_t v : first.points) CHECK(held[v] > 0.0f);
+        }
 }
 
 // What a raising stroke laid on a Micro level promises on a round form: the base only rises, no spike or stair at the brush's edge, no face turned over.

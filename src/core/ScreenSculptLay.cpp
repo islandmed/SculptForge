@@ -5,6 +5,7 @@
 #include "core/ScreenSculptWeights.h"
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptLeans.h"
+#include "core/ScreenSculptRide.h"
 
 #include "core/Micro.h"
 #include "core/ShownPoint.h"
@@ -946,8 +947,20 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
         std::vector<glm::vec3> moves;
         size_t beyond = 0;
     };
-    std::vector<Part> parts((reached.size() + kPart - 1) / kPart);
-    poolFor(reached.size(), [&](size_t from, size_t to) {
+    std::vector<Part> parts;
+    const bool rides = shownAt.micro && !twice_; // (a mirrored stroke on a Micro level: its points still go by their own slopes. The app refuses it)
+    if (rides) {
+        Ride ride(mesh, weights, reached);
+        ride.through(dabs);
+        beyond_ = ride.beyond;
+        parts.resize((ride.who.size() + kPart - 1) / kPart);
+        poolFor(ride.who.size(), [&](size_t from, size_t to) {
+            Part& out = parts[from / kPart];
+            for (size_t s = from; s < to; ++s)
+                if (const glm::vec3 move = ride.feet[s] - positions[ride.who[s]]; move != glm::vec3(0.0f)) out.points.push_back(ride.who[s]), out.moves.push_back(move);
+        }, kPart);
+    } else parts.resize((reached.size() + kPart - 1) / kPart);
+    if (!rides) poolFor(reached.size(), [&](size_t from, size_t to) {
         Part& out = parts[from / kPart];
         for (size_t i = from; i < to; ++i) {
             const glm::vec3 p = shownAt(reached[i]);

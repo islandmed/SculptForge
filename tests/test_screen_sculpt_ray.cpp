@@ -6,7 +6,10 @@
 #include "core/Primitives.h"
 #include "core/ScreenSculptLeans.h"
 #include "core/ScreenSculptRay.h"
+#include "core/ScreenSculptRide.h"
 #include "core/ShownPoint.h"
+#include "core/RayTriangle.h"
+#include "core/ThreadPool.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -15,12 +18,103 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <numeric>
+#include <optional>
 #include <string>
 #include <vector>
 
 using namespace sf;
 
 namespace {
+
+// The yardstick on a Micro level: every fine triangle near a bundle of lines (all within `wide` of the first one's, all one way), each asked of each line. No tree, no
+// bound, and nothing it gives up on.
+class Brute {
+public:
+    Brute(const Mesh& m, const glm::vec3& from, const glm::vec3& way, float wide) : way_(way) {
+        const uint32_t n = m.micro->n;
+        std::vector<std::vector<glm::vec3>> parts((m.triangleCount() + 4095) / 4096);
+        poolFor(m.triangleCount(), [&](size_t b, size_t e) {
+            std::vector<glm::vec3> p(m.micro->samples);
+            for (size_t t = b; t < e; ++t) {
+                bool near = false;
+                for (uint32_t j = 0, k = 0; j <= n; ++j)
+                    for (uint32_t i = 0; i + j <= n; ++i, ++k) {
+                        p[k] = microPoint(m, uint32_t(t), i, j);
+                        near = near || glm::length(glm::cross(p[k] - from, way)) < wide;
+                    }
+                if (!near) continue;
+                const auto at = [&](uint32_t i, uint32_t j) { return p[MicroMesh::index(i, j, n)]; };
+                auto& out = parts[b / 4096];
+                for (uint32_t j = 0; j < n; ++j)
+                    for (uint32_t i = 0; i + j < n; ++i) {
+                        out.insert(out.end(), {at(i, j), at(i + 1, j), at(i, j + 1)});
+                        if (i + j + 1 < n) out.insert(out.end(), {at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)});
+                    }
+            }
+        }, 4096);
+        for (const auto& p : parts) corners_.insert(corners_.end(), p.begin(), p.end());
+    }
+    bool cast(const glm::vec3& from, glm::vec3& at) const {
+        std::vector<float> best((corners_.size() / 3 + 8191) / 8192, 1e30f);
+        poolFor(corners_.size() / 3, [&](size_t b, size_t e) {
+            for (size_t t = b; t < e; ++t) {
+                RayTriangleHit hit;
+                if (rayTriangle(from, way_, corners_[3 * t], corners_[3 * t + 1], corners_[3 * t + 2], hit) && hit.t > 0.0f) best[b / 8192] = std::min(best[b / 8192], hit.t);
+            }
+        }, 8192);
+        const float t = best.empty() ? 1e30f : *std::min_element(best.begin(), best.end());
+        at = from + way_ * t;
+        return t < 1e30f;
+    }
+
+private:
+    std::vector<glm::vec3> corners_;
+    glm::vec3 way_;
+};
+
+// A dab on the level itself: each base point asked where it is seen, then the base's normals as the mesh makes them.
+void dabbed(Mesh& m, const Shown& began, const ScreenSculpt::OnMesh& d, const ScreenSculpt::Weight& weight = {}) {
+    const Shown now(m);
+    std::vector<glm::vec3> moves(m.vertexCount(), glm::vec3(0.0f));
+    for (uint32_t v = 0; v < m.vertexCount(); ++v) d.offset(ScreenSculpt::Point{now(v), began(v), m.normals[v], weight ? weight(v) : 1.0f, v, 0.0f}, moves[v]);
+    for (uint32_t v = 0; v < m.vertexCount(); ++v) m.positions[v] += moves[v];
+    m.recomputeAllNormals();
+}
+
+// A ray's answers beside the yardstick's, in the brush's radii.
+struct Beside {
+    size_t rays = 0, differ = 0, over = 0, sheer = 0; // sheer: of those apart, the surface a hundredth of the radius beside the line is as far off
+    std::vector<double> all;
+    void add(MeshRay& ray, const Brute& brute, const glm::vec3& o, const glm::vec3& way, float radius) {
+        RayHit x;
+        glm::vec3 y;
+        const bool there = ray.cast(o, way, x), truly = brute.cast(o, y);
+        ++rays;
+        if (!there && !truly) return;
+        const double e = there && truly ? double(glm::distance(x.position, y)) / double(radius) : 0.0;
+        if (there && truly) all.push_back(e);
+        if (there == truly && !(e > 0.01)) return;
+        there == truly ? ++over : ++differ;
+        glm::vec3 a, b;
+        PlaneKernel::tangents(way, a, b);
+        float least = 1e30f, most = -1e30f;
+        bool none = !truly;
+        for (const glm::vec3& side : {a, b, -a, -b}) {
+            glm::vec3 z;
+            if (brute.cast(o + side * (0.01f * radius), z)) least = std::min(least, glm::dot(z - o, way)), most = std::max(most, glm::dot(z - o, way));
+            else none = true;
+        }
+        if (truly) least = std::min(least, glm::dot(y - o, way)), most = std::max(most, glm::dot(y - o, way));
+        if (!there) sheer += none;
+        else if (const float t = glm::dot(x.position - o, way); most > -1e30f) sheer += t >= least - 0.01f * radius && t <= most + 0.01f * radius;
+    }
+    double at(double share) {
+        if (all.empty()) return 0.0;
+        std::sort(all.begin(), all.end());
+        return all[std::min(all.size() - 1, size_t(double(all.size()) * share))];
+    }
+};
 
 // One stroke along the top of the ring. Every `every` dabs, rays round the pen and beside it: MeshRay against every point through every dab.
 // `back`: the dabs go to and fro over one place this wide (radians), 0: straight on. `side`: rays each way from the pen's.
@@ -30,11 +124,9 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
     tree.build(start);
     MeshRay ray;
     ray.begin(start, tree, weight, atReach);
-    // (on a Micro level the ray's corners begin where it shows them: so do these, and the heights between are left out here as there)
     const Shown shown(start);
     Mesh bent = start;
-    bent.micro.reset();
-    for (uint32_t v = 0; v < bent.vertexCount(); ++v) bent.positions[v] = shown(v);
+    Beside beside; // (on a Micro level)
     BVH bentTree;
     bentTree.build(bent);
     size_t rays = 0, differ = 0, over = 0;
@@ -50,15 +142,21 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
         const auto t0 = std::chrono::steady_clock::now();
         const bool hitA = ray.cast(from, way, a);
         ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-        const bool check = (k % every == 0 || k + 1 == dabs) && !(shown.micro && k == 0); // (before the first dab it is the level's own ray, with every height)
+        const bool check = (k % every == 0 || k + 1 == dabs);
         if (check) {
-            if (stale) bentTree.refitAll(bent), stale = false;
+            if (stale && !shown.micro) bentTree.refitAll(bent), stale = false;
+            std::optional<Brute> brute;
+            if (shown.micro) brute.emplace(bent, from, way, 2.2f * radius);
             for (int i = -side; i <= side; ++i)
                 for (int j = -side; j <= side; ++j) {
                     const glm::vec3 o = from + glm::vec3(1.35f * radius * float(i) / float(side), 0.0f, 1.35f * radius * float(j) / float(side));
+                    ++rays;
+                    if (brute) {
+                        beside.add(ray, *brute, o, way, radius);
+                        continue;
+                    }
                     RayHit x, y;
                     const bool there = ray.cast(o, way, x), truly = bentTree.raycast(bent, o, way, y);
-                    ++rays;
                     if (there != truly) ++differ;
                     else if (there) {
                         const double e = std::abs(x.t - y.t) / radius;
@@ -75,6 +173,10 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
         p.invert = invert;
         d.kernel = PlaneKernel::forDab(type, p, a.normal, a.position);
         ray.add(d);
+        if (shown.micro) {
+            dabbed(bent, shown, d, weight);
+            continue;
+        }
         for (size_t v = 0; v < bent.vertexCount(); ++v) {
             ScreenSculpt::Point q;
             q.x = bent.positions[v], q.from = shown(uint32_t(v));
@@ -83,6 +185,13 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
             if (d.take(q, false)) bent.positions[v] = q.x;
         }
         stale = true;
+    }
+    if (shown.micro) {
+        std::printf("%s brush %d radius %.2f, %d dabs: %zu rays, against every fine triangle: hit or miss differs on %zu, over .01 r on %zu (of both, %zu where it is sheer), p99 %.5f r, worst %.5f r; pen's cast %.3f ms a dab\n", name, int(type), double(radius),
+                    dabs, rays, beside.differ, beside.over, beside.sheer, beside.at(0.99), beside.at(1.0), ms / double(dabs));
+        std::fflush(stdout);
+        CHECK(beside.differ + beside.over == 0);
+        return;
     }
     std::printf("%s brush %d radius %.2f, %d dabs: %zu rays, hit or miss differs on %zu, depth over 1e-4 r on %zu, worst %.5f r; pen's cast %.3f ms a dab\n", name, int(type), radius, dabs, rays,
                 differ, over, worst, ms / double(dabs));
@@ -224,27 +333,15 @@ Mesh rippled(int segments, float high, float wave) {
 
 } // namespace
 
-// On a Micro level the ray meets the surface where it is shown: against surfaceRaycast on the same level really taken through the dabs, its base's normals made
-// new after each. What is off is told apart: `turn` = the ray's corners against the corners shown by then (a height turns with its normal, the ray's corner keeps
-// the way it had), `between` = those corners against every height (what stands between them isn't in the ray), `jump` = the same line of sight before and after
-// the first dab where that dab didn't reach (before it the ray is the level's own). Ten strokes: each a ray of its own on what the last one left.
+// On a Micro level the ray meets the heights where a stroke laid so far would leave them: against every fine triangle of a level really taken through the dabs. `mesh`: how
+// often the mesh's own ray is as far off there (it gives up where a line misses the bare base). `still`: the same line before and after the first dab, where that dab didn't
+// reach. Ten strokes: each a ray of its own on what the last one left. Then the stroke is laid in one, and the last ray meets that.
 TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) {
-    struct Off {
-        std::vector<double> all;
-        size_t over = 0;
-        void add(double e) { all.push_back(e), over += e > 0.01; }
-        double at(double share) {
-            if (all.empty()) return 0.0;
-            std::sort(all.begin(), all.end());
-            return all[std::min(all.size() - 1, size_t(double(all.size()) * share))];
-        }
-    };
     for (const float radius : {0.12f, 0.25f})
         for (const int kind : {0, 1, 2, 3}) { // waves of 2 radii, 1, a quarter, all .3 radii high; and of 3 base edges, half as high
             const float edge = 6.2831853f * 0.7f / 640.0f, wave = kind == 0 ? 2.0f * radius : kind == 1 ? radius : kind == 2 ? 0.25f * radius : 3.0f * edge, high = kind == 3 ? 0.5f * wave : 0.3f * radius;
             for (const BrushType type : {BrushType::Standard, BrushType::Clay}) {
                 Mesh bent = rippled(640, high, wave);
-                mutableMicro(bent).bulgeMax += radius; // (the check's own ray finds its triangles by this bound: made for the surface before the dabs)
                 BVH bentTree;
                 bentTree.build(bent);
                 for (int stroke = 1; stroke <= (kind < 2 ? 10 : 1); ++stroke) {
@@ -254,46 +351,35 @@ TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) {
                     BVH tree;
                     tree.build(start);
                     MeshRay ray, boxes;
-                    const auto t0 = std::chrono::steady_clock::now();
                     ray.begin(start, tree);
-                    const double press = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
                     boxes.begin(start, tree);
                     if (stroke == 1) CHECK(boxes.outside() == 0);
                     boxes.begin(start, tree);
-                    Off ours, turn, between, jump;
-                    size_t rays = 0, differ = 0, only = 0, first = 0, plain = 0;
+                    Beside ours;
+                    size_t meshRay = 0, stillOver = 0, stills = 0;
                     const bool print = stroke == 1 || stroke == 10;
-                    for (int k = 0; k < 43; ++k) {
+                    std::vector<double> casts;
+                    for (int k = 0; k <= 43; ++k) {
                         const float at = -0.4f + 0.15f * radius * float(k);
                         const glm::vec3 way = glm::normalize(glm::vec3(0.1f, -1.0f, 0.15f)), from = glm::vec3(0.7f * std::cos(at), 0.0f, 0.7f * std::sin(at)) - way * 3.0f;
                         std::vector<glm::vec3> eyes;
                         for (int i = -3; i <= 3; ++i)
                             for (int j = -3; j <= 3; ++j) eyes.push_back(from + glm::vec3(0.45f * radius * float(i), 0.0f, 0.45f * radius * float(j)));
-                        const auto apart = [&](const RayHit& a, const RayHit& b) { return double(glm::distance(a.position, b.position)) / double(radius); };
-                        if (print && (k < 3 || k % 6 == 0)) {
-                            Mesh corners = bent; // the triangles alone, each corner where it is shown by now
-                            const Shown now(bent);
-                            for (uint32_t v = 0; v < bent.vertexCount(); ++v) corners.positions[v] = now(v);
-                            corners.micro.reset();
-                            BVH cornerTree;
-                            cornerTree.build(corners);
+                        RayHit a;
+                        const auto t0 = std::chrono::steady_clock::now();
+                        const bool met = ray.cast(from, way, a);
+                        casts.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+                        if (print && (k < 3 || k % 6 == 0 || k == 43)) {
+                            const Brute brute(bent, from, way, 2.2f * radius);
                             for (const glm::vec3& o : eyes) {
-                                RayHit x, y, z, c;
-                                const bool there = ray.cast(o, way, x), truly = surfaceRaycast(bent, bentTree, o, way, y);
-                                ++rays;
-                                if (there != truly) {
-                                    ++differ, only += there;
-                                    continue;
-                                }
-                                if (!there) continue;
-                                ours.add(apart(x, y));
-                                if (k == 0) first += apart(x, y) != 0.0;
-                                if (bentTree.raycast(bent, o, way, z)) plain += apart(z, y) > 0.01;
-                                if (k > 0 && cornerTree.raycast(corners, o, way, c)) turn.add(apart(x, c)), between.add(apart(c, y));
+                                ours.add(ray, brute, o, way, radius);
+                                RayHit x;
+                                glm::vec3 y;
+                                const bool there = surfaceRaycast(bent, bentTree, o, way, x), truly = brute.cast(o, y);
+                                meshRay += there != truly || (truly && glm::distance(x.position, y) > 0.01f * radius);
                             }
                         }
-                        RayHit a;
-                        if (!ray.cast(from, way, a)) continue;
+                        if (!met || k == 43) continue;
                         std::vector<RayHit> was(eyes.size());
                         std::vector<char> hit(eyes.size(), 0);
                         if (k == 0)
@@ -306,28 +392,31 @@ TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) {
                         if (k == 0)
                             for (size_t i = 0; i < eyes.size(); ++i) {
                                 RayHit x;
-                                if (hit[i] && glm::distance(was[i].position, d.kernel.center) > 1.15f * d.reach() && ray.cast(eyes[i], way, x)) jump.add(apart(x, was[i]));
+                                if (hit[i] && glm::distance(was[i].position, d.kernel.center) > 1.15f * d.reach()) ++stills, stillOver += !ray.cast(eyes[i], way, x) || glm::distance(x.position, was[i].position) > 0.01f * radius;
                             }
-                        const Shown now(bent);
-                        std::vector<glm::vec3> moves(bent.vertexCount(), glm::vec3(0.0f));
-                        for (uint32_t v = 0; v < bent.vertexCount(); ++v) d.offset(ScreenSculpt::Point{now(v), shown(v), bent.normals[v], 1.0f, v, 0.0f}, moves[v]);
-                        for (uint32_t v = 0; v < bent.vertexCount(); ++v) bent.positions[v] += moves[v];
-                        bent.recomputeAllNormals();
+                        dabbed(bent, shown, d);
                         bentTree.refitAll(bent);
                     }
                     if (!print) continue;
+                    // What the ray went by, laid in one: to the bit what the dabs one by one left.
+                    std::vector<uint32_t> every(start.vertexCount());
+                    std::iota(every.begin(), every.end(), 0u);
+                    Ride ride(start, {}, every);
+                    ride.through(ray.dabs());
+                    float laid = 0.0f;
+                    for (size_t s = 0; s < ride.who.size(); ++s) laid = std::max(laid, glm::distance(ride.feet[s], bent.positions[ride.who[s]]));
                     const size_t out = boxes.outside();
-                    std::printf("  brush %d radius %.2f (%.0f base edges), waves of %.1f edges, %.2f high, stroke %d: %zu rays, hit or miss differs on %zu (only the ray hits: %zu), over .01 r on %zu (the bare base: %zu), p99 %.4f r, worst %.4f\n"
-                                "      turn over on %zu, p99 %.4f, worst %.4f | between over on %zu, p99 %.4f, worst %.4f | jump after the first dab over on %zu of %zu, worst %.4f | before it %zu off; %zu corners outside; begin() %.2f ms\n",
-                                int(type), double(radius), double(radius / edge), double(wave / edge), double(high / edge), stroke, rays, differ, only, ours.over, plain, ours.at(0.99), ours.at(1.0),
-                                turn.over, turn.at(0.99), turn.at(1.0), between.over, between.at(0.99), between.at(1.0), jump.over, jump.all.size(), jump.at(1.0), first, out, press);
+                    std::sort(casts.begin(), casts.end());
+                    std::printf("  brush %d radius %.2f (%.0f base edges), waves of %.1f edges, %.2f high, stroke %d: %zu rays, hit or miss differs on %zu, over .01 r on %zu (of both, %zu where it is sheer), p99 %.4f r, worst %.4f | the mesh's own ray: %zu | still over on %zu of %zu"
+                                " | laid in one %.5f r off at most; %zu corners outside; pen's cast median %.3f ms, 95th %.3f\n",
+                                int(type), double(radius), double(radius / edge), double(wave / edge), double(high / edge), stroke, ours.rays, ours.differ, ours.over, ours.sheer, ours.at(0.99), ours.at(1.0), meshRay, stillOver, stills,
+                                double(laid / radius), out, casts[casts.size() / 2], casts[casts.size() * 95 / 100]);
                     std::fflush(stdout);
-                    CHECK(jump.all.size() > 0 && turn.all.size() > 0);
-                    CHECK(first == 0);
+                    CHECK(stills > 0);
+                    CHECK(stillOver == 0);
                     CHECK(out == 0);
-                    CHECK(differ == 0);
-                    CHECK(ours.over == 0);
-                    CHECK(jump.over == 0);
+                    CHECK(laid < 1e-4f * radius);
+                    CHECK(ours.differ + ours.over == 0);
                     // at() is the planes' and stays the base's point, as before.
                     MeshRay none;
                     none.begin(start, tree);
@@ -337,7 +426,7 @@ TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) {
         }
 }
 
-// The judge of the ray's boxes on a level: many rays over ripples .3 radii high, none may meet another place than every corner through every dab. (A box that
+// The judge of the ray's boxes on a level: many rays over ripples .3 radii high, none may meet another place than all the fine triangles have it. (A box that
 // left a height out would lose a triangle without a word.)
 TEST(mesh_ray_on_a_micro_level_loses_no_triangle) {
     for (const float radius : {0.12f, 0.25f})
