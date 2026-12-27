@@ -32,7 +32,7 @@ def want(name, log, text, times):
 
 
 for name, more, times in (("quick", {}, 0), ("quick-log", {"SF_STROKE_LOG": "1"}, 1)):
-    log, _ = play(name, "quick_stroke", SF_PICTURE_LAY_DELAY_MS="1500", SF_PICTURE_KEEP_S="1", **more)
+    log, _ = play(name, "quick_stroke", SF_PICTURE_LAY_DELAY_MS="1500", SF_PICTURE_KEEP_S="3", **more)
     want(name, log, "number 2 on its picture, done again on the mesh", 1)
     want(name, log, "px of depth from what was shown", times)
     want(name, log, "moved by the card", 2)
