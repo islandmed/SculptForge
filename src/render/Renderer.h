@@ -364,12 +364,15 @@ public:
     void setScreenStroke(const GhostStroke& stroke) { screenStroke_ = stroke; }
     // A stroke on the picture (core/ScreenSculpt.h, SF_SCREEN_FIRST=1): setPictureWanted draws the view in a target it can be
     // read from; holdPicture keeps the last frame (false: not of this view, or not possible) and reads its depths, w x h of
-    // them; from then on drawView shows that picture, moved as setPictureMoved says, instead of the scene, until dropPicture.
+    // them (with other Parts in the view: the active one's alone, also where they cover it); from then on drawView shows that picture, moved as
+    // setPictureMoved says, instead of the scene, until dropPicture. The other Parts stay in front where they are nearer.
     // `facts`: what each pixel is comes along, for the card (drawFacts), and into `takes`, where the Part has a mask, how much of a dab each
     // takes: 255 all, 0 masked, laid out as `depth`; empty: all of it everywhere.
     void setPictureWanted(bool on) { pictureWanted_ = on; }
     bool holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool facts = false,
                      std::vector<uint8_t>* takes = nullptr);
+    // The frame as drawn can be one: beside other Parts not with X-Ray, a see-through cutter or an active Part of glass.
+    bool pictureTakesParts(bool xray) const;
     void setPictureMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho) {
         picture_.setMoved(moved, x0, y0, x1, y1, pixelsPerDepth, ortho);
     }
@@ -832,6 +835,8 @@ private:
     bool factsPass_ = false;
     int factsWarmed_ = -1;
     bool drawFacts();
+    bool drawBehind(const Camera& camera); // for holdPicture where other Parts are shown: the view without the active one
+    Viewport pictureViewport_; // the held view's, as draw() had it
     bool activeMasked() const;
     // ... the window it was drawn for (width, height, a split pane, unlit) and its resolution scale; what of the target
     // goes where in the window, and the colour around it (alpha 0: the target holds that too).
@@ -840,6 +845,7 @@ private:
     glm::vec4 pictureSurround_{0.0f};
     GLuint paneFbo_ = 0, paneTex_ = 0; // the other pane of a scaled split view, at its size in the window (paneAt_)
     glm::ivec4 paneAt_{0};
+    bool activeDepth(std::vector<float>& depth); // for holdPicture where other Parts are shown: the active one's depths, drawn by itself
     glm::ivec4 pictureRect_{0}; // the view's place in it (frameViewport_ is the last draw's of any kind: a thumbnail's too)
     // View shadows and AO (render/Occlusion.h): the pass, and what draw() worked out for it this frame.
     OcclusionPass occlusion_;

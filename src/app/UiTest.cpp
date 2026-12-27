@@ -1117,6 +1117,7 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "picture_strokes") return app_.screenFirstOn() ? 1.0 : 0.0; // the new strokes are on
     if (name == "picture_strokes_before") return app_.pictureWhy_.empty() ? 0.0 : 1.0; // the last stroke on a heavy model went the way it did before
+    if (name == "picture_strokes_laid") return double(app_.pictureLaid_); // painted on the picture and on the mesh now, since the start
     if (name == "picture_strokes_waiting") return double(app_.pictureStrokes_.size());
     if (name == "view_shot") return app_.viewShotAsked_ = true, 1.0; // (SF_PICTURE_SHOTS)
     if (name == "mesh_state_hash") { // positions + normals, every bit (the whole of it in the log: a double holds 53 bits)
@@ -7170,10 +7171,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         break;
     }
-    case StepVerb::InteractiveStrokes: { // interactive_strokes on|off: strokes run as in the window (queued dabs; the stroke thread on big meshes)
+    case StepVerb::InteractiveStrokes: { // interactive_strokes on|off|picture: strokes run as in the window (queued dabs; the stroke thread on big meshes; picture: New Engine's too)
         if (!need(1)) return false;
         const bool on = w[1] != "off";
-        run([this, on] { app_.interactiveStrokes_ = on; });
+        const bool picture = w[1] == "picture";
+        run([this, on, picture] { app_.interactiveStrokes_ = on, app_.testPicture_ = picture; });
         break;
     }
     case StepVerb::MarkView: { // mark_view [other]: remember the view as the GPU holds it now, for view_vs_mark (other: view_nearer_mark)

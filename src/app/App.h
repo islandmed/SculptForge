@@ -689,7 +689,7 @@ private:
     // Strokes on the picture (ScreenFirst.cpp; SF_SCREEN_FIRST=1, tests only).
     enum class ScreenFirst { Off, Waiting, Painting };
     bool screenFirstOn() const;
-    const char* screenFirstRefusal(); // why the running stroke can't be one (null: it can)
+    const char* screenFirstRefusal(bool anyBrush = false); // why the running stroke can't be one (null: it can)
     void screenFirstBegin();
     bool screenFirstReady(bool last); // false: the dabs wait for the next frame's picture (`last`: they can't)
     bool screenFirstDab(float x, float y, float pressure);
@@ -700,9 +700,11 @@ private:
         ScreenSculpt pic;
         std::string label;
         bool begun = false, laid = false; // its undo record is open; it is on the mesh
-        double dabMs = 0.0;
+        double dabMs = 0.0, shownMs = 0.0; // its whole dabs; what its frames showed of the next one
+        double frameMs = 0.0, worstMs = 0.0; // both together since the last frame; in the frame with the most
         Uint64 lift = 0;
         uint64_t number = 0;
+        ScreenSculpt::Dab press; // the brush at its press, as ScreenSculpt::ground() has it
     };
     std::shared_ptr<PictureStroke> picture_; // the one being painted
     std::deque<std::shared_ptr<PictureStroke>> pictureStrokes_;
@@ -713,13 +715,17 @@ private:
     std::shared_ptr<PictureStroke> pictureSpare_; // (its memory, for the next, once nobody else holds it)
     ScreenSculpt::Scratch pictureScratch_;
     bool pictureByCard_ = false; // the picture that stands is moved by the card (Renderer::pictureByDabs)
+    ScreenSculpt pictureAgain_; // a stroke begun on others' picture, done again where it is laid (ScreenSculpt::again); that thread's
+    size_t pictureSeconds_ = 0, pictureRedone_ = 0; // how many there were; how many of them were
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
     uint64_t pictureNumber_ = 0;
+    size_t pictureLaid_ = 0; // strokes of the picture that are on the mesh, since the start (tests)
     void screenFirstWaiting();
     std::shared_ptr<PictureStroke> newPictureStroke();
     bool screenFirstPress(float x, float y, Uint8 button); // a press while they are being laid: true when it needn't wait
     bool screenFirstPressNow(float x, float y, Uint8 button);
     bool screenFirstRelease();                // the pen lifts. False: there was no such stroke
+    ScreenSculpt::Cast screenFirstCast() const;
     void screenFirstLay(PictureStroke& p);    // onto the mesh (the solver thread's, or here)
     void screenFirstStart();                  // the next one to the solver thread
     void screenFirstPump();                   // once a frame
@@ -729,15 +735,20 @@ private:
     int screenFirstShots_ = 0;
     ScreenSculpt::Dab screenFirstBrush(const ScreenSculpt& pic, float x, float y);
     void screenFirstGround();
+    void screenFirstGather();        // its points, a part each frame while nothing else goes on, so the press needn't read them
+    ScreenSculpt::Taken pictureTaken_;
+    bool pictureTakenAll_ = false;
     void screenFirstRestOver();
     void setPictureStrokes(bool on);
     void drawPictureStrokesChip();
     std::string pictureWhy_; // why the last stroke on a heavy model went today's way; empty: it did not
     std::shared_ptr<PictureStroke> pictureRest_; // the last one, on the mesh, its picture still standing (screenFirstDone)
-    bool pictureRestNew_ = false; // since this frame
+    int pictureRestFrames_ = 0;   // it stood for since
+    double syncMs_ = 0.0;         // the last frame's syncScene()
     bool afterLiftBusy() const;   // work for the laid stroke that is still spread over the next frames: the scene is drawn after it
     void afterLiftFinish();       // ... all of it now: a new picture is wanted
     size_t pictureRestUndo_ = 0;
+    uint64_t pictureRestMesh_ = 0; // Mesh::changeStamp
     bool viewShotAsked_ = false; // (a script's view_shot: the next frame to SF_PICTURE_SHOTS)
     Uint64 pressAt_ = 0; // (SF_STROKE_LOG: a press whose first dab has not been placed)
     void notePressDab();
@@ -746,6 +757,16 @@ private:
     int screenFirstWaits_ = 0;
     std::vector<float> screenDepth_;
     Camera screenFirstCamera_;
+    // The Part under the strokes (ScreenFirstParts.cpp): its place, and what else the picture shows.
+    glm::mat4 screenFirstPlace_{1.0f};
+    uint32_t screenFirstPart_ = 0;
+    uint64_t pictureRestScene_ = 0;
+    const char* screenFirstPlaceRefusal();
+    bool screenFirstHold(ScreenSculpt::View& v, bool card); // the last frame as the picture, seen from the active Part's own space
+    bool screenFirstSameView() const;            // the camera and the Part's place are the picture's
+    float screenFirstPixelsPerDepth(const ScreenSculpt& pic) const; // pixels for one unit of the scene (the Part may be scaled)
+    uint64_t screenFirstScene() const;           // changes with any Part's place, look, visibility or mesh
+    bool testPicture_ = false;                   // (`interactive_strokes picture`: the tests' own loop draws the view, so strokes find a picture)
     bool strokeFinishing_ = false;     // released: the solver places the last dabs, the UI carries on
     int strokeClosingDabs_ = 0;        // dabs the last closing round placed (--ui-test stroke_closing_dabs)
     int strokeEndLeftovers_ = 0;       // strokes of the solver thread that left normals to the main thread at their end (stroke_end_leftovers)

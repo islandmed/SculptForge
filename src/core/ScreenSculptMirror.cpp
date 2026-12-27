@@ -8,8 +8,11 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <cstring>
+#include <utility>
 
 namespace sf {
 
@@ -44,6 +47,7 @@ struct ScreenSculpt::Grid {
         glm::vec3 now{0.0f};             // in the picture, its pixel's number and depth
         glm::vec3 n{0.0f};               // the surface's direction there, now
         float note = 0.0f;               // Point::note
+        float takes = 1.0f;              // of a dab (begin())
         float area = 0.0f;               // how much of it the point stands for, at the start
         uint8_t state = 0;               // 0: not looked at, 1: on its own pixel, 2: moved
     };
@@ -76,13 +80,85 @@ bool ScreenSculpt::mirror(const SymCopy& copy) {
     for (int i = 0; i < 3; ++i)
         if (glm::length(back[i]) > 1.0e-4f) return false;
     if (copy.offset != glm::vec3(0.0f) || copy.handedness() > 0.0f) return false;
-    copy_ = copy;
+    copy_ = copy, imageOf_.reset();
     if (ground_) {
         Ground& g = *ground_;
         if (g.sides && g.copy.m == copy.m && g.copy.offset == copy.offset) g.twice = true, g.listRadius = 0.0f;
-        else ground_.reset(), planned_ = false; // (its points know no twins, and the image's side may have few)
+        else ground_.reset(), planned_ = false; // (the image's side may have few)
     }
     return twice_ = true;
+}
+
+std::shared_ptr<const ScreenSculpt::Twins> ScreenSculpt::twins(const Mesh& mesh, const SymCopy& copy) {
+    const size_t n = mesh.vertexCount();
+    auto out = std::make_shared<Twins>();
+    out->copy = copy, out->stamp = mesh.trianglesDirty() ? 0 : mesh.triangleStamp, out->of.resize(n);
+    poolFor(n, [&](size_t from, size_t to) {
+        for (size_t v = from; v < to; ++v) out->of[v] = uint32_t(v);
+    }, 1 << 16);
+    // Two twins have the same pair of places; the lower one of the pair, coordinate by coordinate, is where they meet: sorted into parts by it, each part alone.
+    struct Place {
+        glm::vec3 low;
+        bool image; // the point itself is at the other one
+    };
+    const auto before = [](const glm::vec3& a, const glm::vec3& b) { return a.x != b.x ? a.x < b.x : a.y != b.y ? a.y < b.y : a.z < b.z; };
+    const auto placeOf = [&](size_t v, Place& at) { // false: on the plane, of no triangle, or its image's image is beside it
+        const glm::vec3 p = mesh.positions[v] + 0.0f, q = copy.point(p) + 0.0f; // (no -0)
+        if (p == q || !(copy.point(q) == p)) return false;
+        const auto ring = mesh.neighbors(uint32_t(v));
+        if (ring.begin() == ring.end()) return false;
+        at.image = before(q, p), at.low = at.image ? q : p;
+        return true;
+    };
+    constexpr uint32_t kParts = 512, kNone = 0xFFFF;
+    const size_t piece = std::max<size_t>(1 << 14, n / 64 + 1), pieces = (n + piece - 1) / piece;
+    std::vector<uint16_t> part(n);
+    std::vector<std::array<uint32_t, kParts>> at(pieces);
+    poolFor(n, [&](size_t from, size_t to) {
+        auto& count = at[from / piece];
+        count.fill(0);
+        for (size_t v = from; v < to; ++v) {
+            Place p;
+            part[v] = kNone;
+            if (!placeOf(v, p)) continue;
+            uint32_t b[3];
+            std::memcpy(b, &p.low, sizeof b);
+            const uint64_t h = ((b[0] * 0x9E3779B97F4A7C15ull ^ b[1]) * 0xC2B2AE3D27D4EB4Full ^ b[2]) * 0x9E3779B97F4A7C15ull;
+            ++count[part[v] = uint16_t(h >> 55)];
+        }
+    }, piece);
+    std::array<uint32_t, kParts + 1> first{};
+    uint32_t all = 0;
+    for (uint32_t k = 0; k < kParts; ++k) {
+        first[k] = all;
+        for (auto& count : at) all += std::exchange(count[k], all);
+    }
+    first[kParts] = all;
+    std::vector<uint32_t> list(all);
+    poolFor(n, [&](size_t from, size_t to) {
+        auto& next = at[from / piece];
+        for (size_t v = from; v < to; ++v)
+            if (part[v] != kNone) list[next[part[v]]++] = uint32_t(v);
+    }, piece);
+    poolFor(kParts, [&](size_t from, size_t to) {
+        std::vector<std::pair<Place, uint32_t>> in;
+        for (size_t k = from; k < to; ++k) {
+            in.clear();
+            for (uint32_t i = first[k]; i < first[k + 1]; ++i) placeOf(list[i], in.emplace_back(Place{}, list[i]).first);
+            std::sort(in.begin(), in.end(), [&](const auto& a, const auto& b) {
+                return a.first.low != b.first.low ? before(a.first.low, b.first.low) : a.first.image != b.first.image ? b.first.image : a.second < b.second;
+            });
+            for (size_t i = 0; i < in.size();) { // (several at one place: the first with the first)
+                size_t image = i;
+                while (image < in.size() && in[image].first.low == in[i].first.low && !in[image].first.image) ++image;
+                size_t end = image;
+                while (end < in.size() && in[end].first.low == in[i].first.low) ++end;
+                for (size_t a = i, b = image; a < image && b < end; ++a, ++b) out->of[in[a].second] = in[b].second, out->of[in[b].second] = in[a].second;
+                i = end;
+            }
+        }
+    }, 4);
+    return out;
 }
 
 std::vector<ScreenSculpt::Stroke> ScreenSculpt::strokes() const {
@@ -106,7 +182,7 @@ glm::vec3 ScreenSculpt::seenAt(const glm::vec3& p) const {
 }
 
 // The blocks of a part of the picture, each point of them known: where it was and where the strokes before this one have left it.
-void ScreenSculpt::know(const Rect& r) {
+void ScreenSculpt::know(const Rect& r) const {
     Grid& g = *grid_;
     const int w = v_.width, h = v_.height, s = g.step;
     for (int ty = r.y0 / kTile; ty * kTile < r.y1; ++ty)
@@ -119,6 +195,7 @@ void ScreenSculpt::know(const Rect& r) {
         p.now = {float(x), float(y), start(x, y)};
         p.state = 1;
         if (p.now.z <= kBackground) return;
+        p.takes = takesAt(x, y);
         p.at = inMesh(float(x) + 0.5f, float(y) + 0.5f, p.now.z);
         const float c = p.now.z, gx = slope(x > 0 ? start(x - 1, y) : kBackground, c, x + 1 < w ? start(x + 1, y) : kBackground),
                     gy = slope(y > 0 ? start(x, y - 1) : kBackground, c, y + 1 < h ? start(x, y + 1) : kBackground);
@@ -126,8 +203,8 @@ void ScreenSculpt::know(const Rect& r) {
                                          inMesh(float(x) + 0.5f, float(y) + 1.0f, c + 0.5f * gy) - inMesh(float(x) + 0.5f, float(y), c - 0.5f * gy));
         p.area = glm::length(one), p.n = p.area > 0.0f ? one * (handed / p.area) : glm::vec3(0.0f, 0.0f, 1.0f), p.area *= stands;
         for (const Stroke& st : earlier_) {
-            Point q{p.at, p.at, p.n};
-            const OnMesh::Image image{&st.copy};
+            Point q{p.at, p.at, p.n, p.takes};
+            const OnMesh::Image image{&st.copy, p.takes};
             for (const OnMesh& d : st.dabs)
                 if (d.carry(q, std::exp2(2.0f * std::clamp(d.kernel.focal, -1.0f, 1.0f)), glm::vec3(0.0f), st.twice ? &image : nullptr)) p.state = 2;
             p.at = q.x, p.n = q.normal;
@@ -267,33 +344,43 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
         surfaceAt(int(d.x), int(d.y), 1, 1, around_);
         return around_[4] > kBackground;
     };
+    const float full = std::isfinite(d.full) ? std::max(d.full, r) : r;
+    glm::vec3 where(0.0f); // the pen touches
+    bool known = false;
+    if (ground_ && !ground_->masked && !place(d.x, d.y, full, where, known)) return false;
     if (!look()) { // (sliding over an outline: as pickNearCursor does on the mesh)
-        const float z = nearestShown(d.x, d.y, r);
+        const float z = known ? toPicture(where).z : nearestShown(d.x, d.y, full);
         if (z <= kBackground) return false;
-        if (!look()) around_[4] = z;
+        if (known || !look()) around_.assign(9, kBackground), around_[4] = z;
     }
     // (the pen is beside its pixel's middle)
     const float at = around_[4] + slope(around_[3], around_[4], around_[5]) * (d.x - std::floor(d.x) - 0.5f) + slope(around_[1], around_[4], around_[7]) * (d.y - std::floor(d.y) - 0.5f);
     const glm::mat3 turn(back_);
     DabParams p;
     p.center = inMesh(d.x, d.y, at);
-    p.viewDir = glm::normalize(ortho_ ? -turn[2] : p.center - glm::vec3(back_[3]));
+    p.viewDir = -glm::normalize(turn[2]);
+    const glm::vec3 ray = ortho_ ? p.viewDir : glm::normalize(p.center - glm::vec3(back_[3]));
     p.radius = r * (ortho_ ? 1.0f : d0_ * std::exp(-at / f_)) / f_;
     p.strength = std::clamp(d.strength, 0.0f, 1.0f), p.invert = d.invert, p.focal = d.focal;
     p.strokeDelta = laid_.empty() ? glm::vec3(0.0f) : p.center - laid_.back().mesh.kernel.center;
     Laid l;
     l.held = d.rule, l.brush = d.brush, l.x = d.x, l.y = d.y, l.r = r, l.at = at, l.invR = 1.0f / r, l.focal = d.focal, l.share = d.share, l.sign = d.invert ? -1.0f : 1.0f;
     l.mesh = {PlaneKernel::forDab(d.brush, p, -p.viewDir, p.center), d.share, d.rule ? d.rule.get() : ruleOf(d.brush), glm::normalize(turn[1])};
+    l.mesh.ray = ray;
     PlaneKernel& k = l.mesh.kernel;
     const auto fromGrid = [&] {
-        k.center = touched(p.center, p.radius, p.viewDir);
+        k.center = touched(p.center, p.radius, ray);
         return planeIn(k.center, p.radius, d.focal, p.viewDir, k.areaNormal, k.areaCenter);
     };
     if (ground_) {
         // As dab() does: too few points, on either side, and the whole stroke has its planes from the mesh at lay(); the picture's until then.
+        l.mesh.from = known ? OnMesh::From::Pixel : OnMesh::From::Mean;
         const OnMesh seen = l.mesh;
         size_t there = 0;
-        const size_t on = planeOn(*ground_, l.mesh, !only, &there);
+        if (!known) where = meanPlace(*ground_, l.mesh, !only);
+        PickSmoother shown = steady_; // (a dab only shown reads it and doesn't feed it)
+        where = steady(only ? shown : steady_, where, p.radius * full / r);
+        const size_t on = planeOn(*ground_, l.mesh, !only, &where, &there);
         const bool all = allThere(k.center, k.r, r);
         bool scarce = on < kFew && !all;
         if (scarce) {
@@ -306,6 +393,7 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
             l.mesh.alone = l.mesh.uneven = false; // (the pen's plane for both, until then)
         }
         if (scarce && !only) ++scarce_;
+        if (twice_ && !only && ground_->twin.empty()) unpaired_ = true;
         if (!laid_.empty())
             if (const glm::vec3 way = k.center - laid_.back().mesh.kernel.center; glm::length(way) > 1e-12f) k.strokeDir = glm::normalize(way);
         if (l.mesh.rule) l.mesh.rule->onPlane(l.mesh, ground_->sample());
@@ -320,6 +408,9 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
         if (l.mesh.rule && l.mesh.rule->remembers && ground_->notes.empty()) ground_->notes.assign(ground_->pos.size(), 0.0f);
         if ((l.mesh.rule || d.brush == BrushType::Clay) && ground_->first.empty()) ground_->first = ground_->pos;
         moveGround(*ground_, l.mesh);
+        if (twice_ && !imageOf_) imageOf_ = std::make_shared<const SymCopy>(copy_);
+        ground_->past.push_back(l.mesh), ground_->images.push_back(twice_ ? imageOf_ : nullptr);
+        if (d.rule) ground_->held.push_back(d.rule);
     }
     laid_.push_back(l);
     const auto t1 = std::chrono::steady_clock::now();
@@ -333,19 +424,19 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
 float ScreenSculpt::asideWith(const OnMesh& d) const {
     Grid& g = *grid_;
     const int w = v_.width, h = v_.height, s = g.step;
-    const OnMesh::Image image{&copy_};
     float all = 0.0f;
     for (int k = 0; k < (twice_ ? 2 : 1); ++k) {
         const Rect r = ballBox(k ? copy_.point(d.kernel.center) : d.kernel.center, d.reach());
         if (r.empty()) continue;
-        const_cast<ScreenSculpt*>(this)->know(r);
+        know(r);
         std::vector<float> rows(size_t(r.y1 - r.y0), 0.0f);
         poolFor(rows.size(), [&](size_t from, size_t to) {
             for (size_t row = from; row < to; ++row) {
                 const int by = r.y0 + int(row);
                 const auto look = [&](const Grid::Point& p, int x, int y) {
                     glm::vec3 move;
-                    if (p.now.z <= kBackground || !d.offset({p.at, p.start, p.n, 1.0f, kNoPoint, p.note}, twice_ ? &image : nullptr, move)) return;
+                    const OnMesh::Image image{&copy_, p.takes}; // (a point is held for the image as for the dab)
+                    if (p.now.z <= kBackground || !d.offset({p.at, p.start, p.n, p.takes, kNoPoint, p.note}, twice_ ? &image : nullptr, move)) return;
                     const glm::vec3 now = seenAt(p.at + move) - glm::vec3(0.5f, 0.5f, 0.0f);
                     rows[row] = std::max(rows[row], std::max(std::abs(now.x - float(x)), std::abs(now.y - float(y))));
                 };
@@ -368,7 +459,6 @@ void ScreenSculpt::moveGrid(const OnMesh& d) {
     Grid& g = *grid_;
     const int w = v_.width, h = v_.height, s = g.step;
     const float kexp = std::exp2(2.0f * std::clamp(d.kernel.focal, -1.0f, 1.0f));
-    const OnMesh::Image image{&copy_};
     const Rect own = ballBox(d.kernel.center, d.reach()), other = twice_ ? ballBox(copy_.point(d.kernel.center), d.reach()) : Rect{};
     for (int k = 0; k < 2; ++k)
         if (const Rect& r = k ? other : own; !r.empty()) reached_[k].add({r.x0 * s, r.y0 * s, std::min(r.x1 * s, w), std::min(r.y1 * s, h)});
@@ -385,7 +475,8 @@ void ScreenSculpt::moveGrid(const OnMesh& d) {
                 Row& out = rows[row];
                 const auto move = [&](Grid::Point& p, int x, int y) {
                     if (p.now.z <= kBackground) return;
-                    Point q{p.at, p.start, p.n, 1.0f, kNoPoint, p.note};
+                    Point q{p.at, p.start, p.n, p.takes, kNoPoint, p.note};
+                    const OnMesh::Image image{&copy_, p.takes};
                     if (!d.carry(q, kexp, glm::vec3(0.0f), twice_ ? &image : nullptr)) return;
                     const glm::vec3 was = p.now;
                     p.at = q.x, p.n = q.normal, p.note = q.note, p.state = 2;
@@ -418,7 +509,7 @@ void ScreenSculpt::moveGrid(const OnMesh& d) {
 }
 
 // The picture as the grid has it now, at the pixels (cx + i * step, cy + j * step), i and j from -count to count.
-void ScreenSculpt::surfaceAt(int cx, int cy, int step, int count, std::vector<float>& out) {
+void ScreenSculpt::surfaceAt(int cx, int cy, int step, int count, std::vector<float>& out) const {
     Grid& g = *grid_;
     const int w = v_.width, h = v_.height, s = g.step, n = 2 * count + 1, x0 = cx - count * step, y0 = cy - count * step;
     out.assign(size_t(n) * size_t(n), kBackground);
@@ -524,7 +615,7 @@ void ScreenSculpt::surfaceAt(int cx, int cy, int step, int count, std::vector<fl
 }
 
 // The nearest place to (x, y) the surface shows, within r pixels; its depth, or kBackground.
-float ScreenSculpt::nearestShown(float& x, float& y, float r) {
+float ScreenSculpt::nearestShown(float& x, float& y, float r) const {
     Grid& g = *grid_;
     const int w = v_.width, h = v_.height, s = g.step;
     const float reach = r + aside_ + 1.0f;

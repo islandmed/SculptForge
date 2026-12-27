@@ -166,6 +166,7 @@ add_library(sculptforge_core STATIC
   src/core/ModifierBrush.cpp
   src/core/SculptBatch.cpp
   src/core/ScreenSculpt.cpp
+  src/core/ScreenSculptAgain.cpp
   src/core/ScreenSculptLay.cpp
   src/core/ScreenSculptWait.cpp
   src/core/ScreenSculptMirror.cpp
@@ -938,6 +939,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/RadialMenu.cpp
     src/app/StrokePopup.cpp
     src/app/ScreenFirst.cpp
+    src/app/ScreenFirstParts.cpp
     src/render/GL.cpp
     src/render/ScreenStroke.cpp
     src/render/PictureSurface.cpp
@@ -2292,6 +2294,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(new_engine_button new_engine_button --size 1280x720)
     sculptforge_ui_test(new_engine_button_1440 new_engine_button --size 1440x900)
     set_tests_properties(ui_new_engine_button ui_new_engine_button_1440 PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
+    set_tests_properties(ui_engine_parts PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
     sculptforge_ui_test(switch_2027_upgrade_1440 switch_2027_upgrade --size 1440x900)
     sculptforge_ui_test(switch_2027_upgrade_2880 switch_2027_upgrade --size 2880x1800)
     sculptforge_ui_test(parts_solo_chip_switch_1440 parts_solo_chip_switch --size 1440x900) # the Solo chip clears the 2027 switch note
@@ -3649,6 +3652,10 @@ if(SCULPTFORGE_BUILD_TESTS)
                                             $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/sphere.sfui
                                             ${CMAKE_CURRENT_BINARY_DIR}/bench-take --min-seconds 5)
       set_tests_properties(bench_take_sphere PROPERTIES LABELS ui TIMEOUT 240 RUN_SERIAL TRUE)
+      # A take that would save a file is refused, and can't lift that itself.
+      add_test(NAME bench_take_refuses_files COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_take_refuses.py
+                                                     $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/take-refuses)
+      set_tests_properties(bench_take_refuses_files PROPERTIES LABELS ui TIMEOUT 240 RUN_SERIAL TRUE)
       # Strokes on the picture in the unlit view, a split view and at another view resolution (only the app's own loop paints there).
       add_test(NAME ui_picture_stroke_views COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_views_take.py
                                                     $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes

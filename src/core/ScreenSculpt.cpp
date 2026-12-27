@@ -3,9 +3,11 @@
 #include "core/ScreenSculpt.h"
 
 #include "core/Sculpt.h"
+#include "core/Stroke.h"
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <utility>
@@ -45,16 +47,17 @@ void ScreenSculpt::Rect::add(const Rect& o) {
 }
 
 void ScreenSculpt::clear() {
-    dabs_ = 0;
-    laid_.clear();
+    dabs_ = 0, strokesOn_ = 1;
+    laid_.clear(), asked_.clear(), others_.clear();
     run_.down = run_.waits = false, run_.way = 0.0, run_.box = {};
-    ground_.reset(), planned_ = false, scarce_ = 0;
+    ground_.reset(), planned_ = false, scarce_ = 0, unpaired_ = false, steady_.reset();
     changed_ = {};
-    roams_ = twice_ = false, aside_ = 0.0f, handed_ = 0, reached_[0] = reached_[1] = {}, grid_.reset(), earlier_.clear();
+    for (auto& of : dabParts_) std::fill_n(of, 4, 0.0);
+    roams_ = twice_ = false, aside_ = 0.0f, handed_ = 0, reached_[0] = reached_[1] = {}, grid_.reset(), earlier_.clear(), takes_.reset();
     before_.clear(), shown_.clear(), kept_.clear(), notes_.clear();
 }
 
-bool ScreenSculpt::begin(const View& v, std::span<const float> depth) {
+bool ScreenSculpt::begin(const View& v, std::span<const float> depth, std::span<const uint8_t> takes) {
     clear();
     const size_t n = size_t(std::max(v.width, 0)) * size_t(std::max(v.height, 0));
     if (n == 0 || depth.size() < n) return false;
@@ -77,6 +80,7 @@ bool ScreenSculpt::begin(const View& v, std::span<const float> depth) {
         }
     }, 1 << 14);
     z_ = z0_;
+    if (takes.size() == n) takes_ = std::make_shared<const std::vector<uint8_t>>(takes.begin(), takes.end());
     moved_.assign(n, 0.0f);
     return true;
 }
@@ -85,10 +89,13 @@ void ScreenSculpt::beginOn(const ScreenSculpt& b) {
     clear();
     v_ = b.v_, back_ = b.back_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_;
     ground_ = b.ground_, planned_ = b.planned_;
-    if (ground_) ground_->first.clear(), ground_->notes.clear(), ground_->twice = false, ground_->listRadius = 0.0f; // (mirror() again, if this one has an image)
+    strokesOn_ = b.strokesOn_ + 1;
+    others_ = b.others_;
+    for (const Laid& l : b.laid_) others_.emplace_back(l.mesh.kernel.center, l.mesh.reach());
+    if (ground_) ground_->first.clear(), ground_->notes.clear(), ground_->strokes.push_back(ground_->past.size()), ground_->twice = false, ground_->listRadius = 0.0f; // (mirror() again, if this one has an image)
     if (b.roams_) { // (the grid is laid anew, for this stroke's brush: the first picture and all the dabs since say where everything is)
         z0_ = z_ = b.z0_, moved_.assign(z0_.size(), 0.0f);
-        earlier_ = b.strokes(), aside_ = b.aside_;
+        earlier_ = b.strokes(), aside_ = b.aside_, takes_ = b.takes_;
         return;
     }
     const std::span<const float> moved = b.moved();
@@ -197,8 +204,10 @@ glm::vec3 ScreenSculpt::toPicture(const glm::vec3& p) const {
     return {(c.x * inv + 1.0f) * 0.5f * float(v_.width), (c.y * inv + 1.0f) * 0.5f * float(v_.height), ortho_ ? (d0_ - far) * f_ : -f_ * std::log(far / d0_)};
 }
 
-bool ScreenSculpt::settle(float& ax, float& ay, float r) const {
-    if (shows(ax, ay)) return true; // (else sliding over an outline: as pickNearCursor does on the mesh)
+bool ScreenSculpt::settle(float& ax, float& ay, float r, const std::vector<float>* on) const {
+    const std::vector<float>& z = on && on->size() == z_.size() ? *on : z_;
+    const auto there = [&](float x, float y) { return x >= 0.0f && y >= 0.0f && x < float(v_.width) && y < float(v_.height) && z[size_t(int(y)) * size_t(v_.width) + size_t(int(x))] > kBackground; };
+    if (there(ax, ay)) return true; // (else sliding over an outline: as pickNearCursor does on the mesh)
     const int w = v_.width, h = v_.height;
     const float fromX = ax, fromY = ay;
     float best = r * r;
@@ -208,10 +217,112 @@ bool ScreenSculpt::settle(float& ax, float& ay, float r) const {
         if (dy * dy >= best) continue;
         for (int x = x0; x < x1; ++x) {
             const float dx = float(x) + 0.5f - fromX, far = dx * dx + dy * dy;
-            if (far < best && z_[size_t(y) * size_t(w) + size_t(x)] > kBackground) best = far, ax = float(x) + 0.5f, ay = float(y) + 0.5f;
+            if (far < best && z[size_t(y) * size_t(w) + size_t(x)] > kBackground) best = far, ax = float(x) + 0.5f, ay = float(y) + 0.5f;
         }
     }
-    return shows(ax, ay);
+    return there(ax, ay);
+}
+
+bool ScreenSculpt::touches(float x, float y, float r, glm::vec3& at, const glm::vec2* start) const {
+    const Ground& g = *ground_;
+    const int w = v_.width, h = v_.height;
+    if (g.masked || g.seen.size() != z_.size() || !(x >= 0.0f && y >= 0.0f && x < float(w) && y < float(h))) return false;
+    const auto seen = [&](int i, int j) { return g.seen[size_t(std::clamp(j, 0, h - 1)) * size_t(w) + size_t(std::clamp(i, 0, w - 1))]; };
+    glm::vec2 from(x, y), best(0.0f);
+    if (!(seen(int(x), int(y)) > kBackground)) { // (beside the first picture's outline)
+        if (!start) return false;
+        from = *start;
+    }
+    float off = std::numeric_limits<float>::max(), depth = 0.0f;
+    for (int k = 0; k < 16 && off > 0.02f; ++k) {
+        const int px = int(std::floor(from.x)), py = int(std::floor(from.y));
+        const float z0 = px >= 0 && py >= 0 && px < w && py < h ? seen(px, py) : kBackground;
+        if (!(z0 > kBackground)) { // (over the outline: half as far)
+            from = 0.5f * (from + best);
+            continue;
+        }
+        const float jump = 4.0f;
+        const float sx = slope(seen(px - 1, py), z0, seen(px + 1, py), jump), sy = slope(seen(px, py - 1), z0, seen(px, py + 1), jump);
+        Point p;
+        p.x = p.from = inMesh(from.x, from.y, z0 + sx * (from.x - float(px) - 0.5f) + sy * (from.y - float(py) - 0.5f));
+        if (const glm::vec3 n = glm::mat3(back_) * glm::vec3(-sx, -sy, 1.0f); glm::length(n) > 0.0f) p.normal = glm::normalize(n);
+        size_t next = 0;
+        for (size_t i = 0; i < g.past.size(); ++i) {
+            while (next < g.strokes.size() && g.strokes[next] <= i) p.from = p.x, p.note = 0.0f, ++next;
+            const OnMesh& d = g.past[i];
+            const OnMesh::Image image{g.images[i].get()};
+            d.take(p, d.rule && d.rule->normals, glm::vec3(0.0f), image.copy ? &image : nullptr);
+        }
+        const glm::vec3 now = toPicture(p.x);
+        const glm::vec2 beside(now.x - x, now.y - y);
+        if (const float far = glm::length(beside); far < off) {
+            off = far, depth = now.z, best = from;
+            from -= beside;
+        } else {
+            from = 0.5f * (from + best); // (it went past: half as far)
+        }
+    }
+    // (Behind what the picture shows by more than a drift: another sheet. A quarter of a pixel beside: not found.)
+    if (!(off < 0.25f)) return false;
+    if (const float z = depthNow(x, y); z > kBackground && std::abs(depth - z) > 0.5f * r) return false;
+    at = inMesh(x, y, depth);
+    return true;
+}
+
+glm::vec3 ScreenSculpt::steady(PickSmoother& s, const glm::vec3& at, float radius) const {
+    const glm::vec3 eye(back_[3]), way = ortho_ ? -glm::normalize(glm::vec3(back_[2])) : glm::normalize(at - eye);
+    const float far = glm::dot(at - eye, way);
+    return at + way * (s.filter(far, 0.5f * radius) - far);
+}
+
+bool ScreenSculpt::place(float& x, float& y, float r, glm::vec3& at, bool& known) const {
+    known = false;
+    if (told_) {
+        at = *told_, known = true;
+        const glm::vec4 c = v_.proj * v_.view * glm::vec4(at, 1.0f);
+        x = (c.x / c.w * 0.5f + 0.5f) * float(v_.width), y = (c.y / c.w * 0.5f + 0.5f) * float(v_.height);
+        return roams_ || settle(x, y, r);
+    }
+    if (!ground_ || ground_->masked) return settle(x, y, r);
+    // (Beside the first picture's outline the search begins at its nearest place.)
+    glm::vec2 start(x, y);
+    const glm::vec2* const near = settle(start.x, start.y, r, &ground_->seen) ? &start : nullptr;
+    if (touches(x, y, r, at, near)) {
+        known = true;
+        return roams_ || settle(x, y, r);
+    }
+    if (const float z = depthNow(x, y); z > kBackground) { // it came from where the picture couldn't see, or the outline has gone in: are there points on the line of sight?
+        const glm::vec3 c = inMesh(x, y, z), way = glm::normalize(ortho_ ? -glm::vec3(back_[2]) : c - glm::vec3(back_[3]));
+        const float reach = r * (ortho_ ? 1.0f : glm::distance(c, glm::vec3(back_[3]))) / f_;
+        for (uint32_t i : ground_->near(c, reach, false)) {
+            const glm::vec3 o = ground_->pos[i] - c;
+            const float along = glm::dot(o, way);
+            if (glm::dot(o, o) - along * along < 0.01f * reach * reach && std::abs(along) < 0.5f * reach) return true;
+        }
+    }
+    struct Found {
+        float x = 0.0f, y = 0.0f;
+        glm::vec3 at{0.0f};
+    } found;
+    // (It looks round in a fixed order and takes the first it finds: y down, as in the window, or that is another place.)
+    const bool any = pickNearCursor(x, -y, r, [&](float px, float down, Found& f) {
+        const float py = -down;
+        glm::vec3 p;
+        if (!touches(px, py, r, p, near)) return false;
+        f = {px, py, p};
+        return true;
+    }, found);
+    if (!any) return false;
+    x = found.x, y = found.y, at = found.at, known = true;
+    return roams_ || settle(x, y, r); // (the picture's own outline stands where it stood)
+}
+
+float ScreenSculpt::depthNow(float x, float y) const {
+    if (!(x >= 0.0f && y >= 0.0f && x < float(v_.width) && y < float(v_.height))) return kBackground;
+    if (!roams_) return z_[size_t(int(y)) * size_t(v_.width) + size_t(int(x))];
+    std::vector<float> one;
+    surfaceAt(int(x), int(y), 1, 0, one);
+    return one[0];
 }
 
 bool ScreenSculpt::allThere(const glm::vec3& center, float reach, float pixels) const {
@@ -228,7 +339,7 @@ size_t ScreenSculpt::groundBytes() const {
     if (!ground_) return 0;
     const Ground& g = *ground_;
     const auto of = [](const auto& v) { return v.capacity() * sizeof(v[0]); };
-    return of(g.pos) + of(g.nrm) + of(g.first) + of(g.leans) + of(g.who) + of(g.weights) + of(g.notes) + of(g.edges) + of(g.list) + of(g.once) + of(g.twin) + of(g.others) + of(g.otherLeans);
+    return of(g.pos) + of(g.nrm) + of(g.first) + of(g.leans) + of(g.who) + of(g.weights) + of(g.notes) + of(g.edges) + of(g.list) + of(g.once) + of(g.seen) + of(g.past) + of(g.images) + of(g.twin) + of(g.others) + of(g.otherLeans);
 }
 
 bool ScreenSculpt::grounded(const Dab& d) const {
@@ -251,18 +362,29 @@ bool ScreenSculpt::grounded(const Dab& d) const {
         return in;
     };
     if (under(center) < kLeast) return false;
-    if (!g.twice || !g.sides) return true;
+    if (!g.twice) return true;
     const size_t there = under(g.copy.point(center));
     return there >= kLeast || (there == 0 && covered(center, reach, r)); // (as many there as here would be, and none: the model has nothing on that side)
 }
 
 bool ScreenSculpt::dab(const Dab& asked) {
+    told_ = asked.touch;
+    if (!run_.showing) asked_.push_back(asked), asked_.back().touch = nullptr;
+    auto since = std::chrono::steady_clock::now();
+    const auto lap = [&](int part) {
+        const auto now = std::chrono::steady_clock::now();
+        dabParts_[run_.showing][part] += std::chrono::duration<double, std::milli>(now - since).count();
+        since = now;
+    };
     Dab d = asked;
     const int w = v_.width, h = v_.height;
     const float r = std::max(d.radius, 1.0f);
     if (!std::isfinite(d.x) || !std::isfinite(d.y) || !std::isfinite(d.strength) || !std::isfinite(r)) return false;
     if (roams_) return roamingDab(d);
-    if (!settle(d.x, d.y, r)) return false;
+    glm::vec3 touched;
+    bool known = false;
+    const float full = std::isfinite(d.full) ? std::max(d.full, r) : r;
+    if (!place(d.x, d.y, full, touched, known)) return false;
     const float at = z_[size_t(int(d.y)) * size_t(w) + size_t(int(d.x))];
     const Rule* rule = d.rule ? d.rule.get() : ruleOf(d.brush);
     const bool clay = !rule && d.brush == BrushType::Clay, standard = !rule && d.brush == BrushType::Standard;
@@ -319,16 +441,22 @@ bool ScreenSculpt::dab(const Dab& asked) {
         const glm::mat3 turn(back_);
         DabParams p;
         p.center = inMesh(d.x, d.y, l.at);
-        p.viewDir = glm::normalize(ortho_ ? -turn[2] : p.center - glm::vec3(back_[3]));
+        p.viewDir = -glm::normalize(turn[2]);
         p.radius = r * (ortho_ ? 1.0f : d0_ * std::exp(-l.at / f_)) / f_;
         p.strength = strength, p.invert = d.invert, p.focal = d.focal;
         p.strokeDelta = laid_.empty() ? glm::vec3(0.0f) : p.center - laid_.back().mesh.kernel.center;
         const glm::vec3 n = glm::normalize(turn * glm::vec3(-lean, 1.0f - glm::dot(lean, ray)));
         l.mesh = {PlaneKernel::forDab(d.brush, p, n, inMesh(d.x + mx / sum, d.y + my / sum, sz / sum)), d.share, rule, glm::normalize(turn[1])};
+        l.mesh.ray = ortho_ ? p.viewDir : glm::normalize(p.center - glm::vec3(back_[3]));
+        lap(0);
         if (ground_) {
             // Too few of them: the picture's plane for now, and the mesh's for the whole stroke at lay(). None in the mesh either: no dab, as on the mesh.
+            l.mesh.from = known ? OnMesh::From::Pixel : OnMesh::From::Mean;
             const OnMesh seen = l.mesh;
-            const size_t on = planeOn(*ground_, l.mesh, !run_.showing);
+            if (!known) touched = meanPlace(*ground_, l.mesh, !run_.showing);
+            PickSmoother shown = steady_; // (a dab only shown reads it and doesn't feed it)
+            touched = steady(run_.showing ? shown : steady_, touched, p.radius * full / r);
+            const size_t on = planeOn(*ground_, l.mesh, !run_.showing, &touched);
             if (on < kFew && !allThere(l.mesh.kernel.center, l.mesh.kernel.r, r)) {
                 l.mesh = seen;
                 if (!run_.showing) ++scarce_;
@@ -357,15 +485,19 @@ bool ScreenSculpt::dab(const Dab& asked) {
     l.pull = clayPull(strength) * (up > 1e-6f ? standoff / up : 1.0f) * d.share;
 
     laid_.push_back(l);
+    lap(1);
     if (ground_ && !run_.showing) { // (what is only shown hasn't happened)
         if (rule && rule->remembers && ground_->notes.empty()) ground_->notes.assign(ground_->pos.size(), 0.0f);
         if ((rule || clay) && ground_->first.empty()) ground_->first = ground_->pos;
         moveGround(*ground_, l.mesh);
+        ground_->past.push_back(l.mesh), ground_->images.emplace_back();
+        if (d.rule) ground_->held.push_back(d.rule);
     }
+    lap(2);
     if (clay && kept_.empty()) kept_.assign(z_.size(), 1.0f);
     // Another brush: its own formula at the place each pixel shows, and as far toward the eye as brings the surface out by the same (as push / facing).
     const bool other = !clay && !standard;
-    const glm::vec3 eye(back_[3]), sight = l.mesh.kernel.viewDir, out = l.mesh.kernel.areaNormal;
+    const glm::vec3 eye(back_[3]), sight = l.mesh.ray, out = l.mesh.kernel.areaNormal;
     const float across = 1.0f / std::max(-glm::dot(sight, out), kLeastFacing);
     const bool leans = l.mesh.rule && l.mesh.rule->normals;
     if (l.mesh.rule && l.mesh.rule->remembers && notes_.empty()) notes_.assign(z_.size(), 0.0f);
@@ -419,6 +551,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
             }
         }
     }, 16);
+    lap(3);
     changed_.add(box);
     ++dabs_;
     return true;

@@ -56,6 +56,14 @@ public:
     // `takes`: how much of a dab each pixel takes, 255 all, 0 masked; laid out as `depth`, empty without `facts`.
     bool hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth, const std::function<bool()>& facts = {},
               std::vector<uint8_t>* takes = nullptr);
+    // After hold(), where other Parts are in the view: the active Part's depth, drawn alone into `drawFbo`, is what moves from now on, and `depth` is its. What
+    // hold() kept stays in front where it is nearer.
+    bool holdAlone(GLuint drawFbo, std::vector<float>& depth);
+    // The same for the card, whose hold() came with `facts`: the view without the active Part, just drawn into `drawFbo` and resolved into `resolveFbo`,
+    // its colour and its depth. The surface goes behind it where it is farther.
+    bool holdBehind(GLuint drawFbo, GLuint resolveFbo);
+    bool hasFacts() const { return hasFacts_; }
+    bool hasBehind() const { return hasBehind_; }
     // `moved`: rect.w x rect.h values, bottom row first; only x0..x1, y0..y1 changed since the last call.
     void setMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho);
     // False too: a material that only the card's picture has (byDabs), or that needs what the pixels are and they aren't known.
@@ -73,6 +81,12 @@ private:
     GLuint factsFbo_ = 0, facts_ = 0, tint_ = 0; // what each pixel of the held picture is
     int factsW_ = 0, factsH_ = 0;
     bool hasFacts_ = false;
+    GLuint aloneFbo_ = 0, alone_ = 0;
+    int aloneW_ = 0, aloneH_ = 0;
+    bool byItself_ = false; // alone_ is this picture's
+    GLuint behindFbo_ = 0, behind_ = 0, behindDepth_ = 0; // the view without the active Part
+    int behindW_ = 0, behindH_ = 0;
+    bool hasBehind_ = false; // ... is this picture's
     int w_ = 0, h_ = 0;
     glm::ivec4 rect_{0};
     glm::ivec4 painted_{0}; // x0, y0, x1, y1 within rect_

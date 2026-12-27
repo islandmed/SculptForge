@@ -7,6 +7,7 @@
 #include "core/ScreenSculpt.h"
 
 #include "core/Sculpt.h"
+#include "core/ThreadPool.h"
 
 #include <algorithm>
 #include <cmath>
@@ -98,12 +99,17 @@ ScreenSculpt::Waiting ScreenSculpt::waiting(std::span<const ScreenSculpt* const>
     const glm::vec3 size = out.hi - out.lo;
     const float cell = std::max(0.5f * least, std::max({size.x, size.y, size.z}) / float(kMostCells) * 1.0001f);
     const glm::ivec3 n = glm::max(glm::ivec3(glm::ceil(size / cell)), glm::ivec3(1));
-    std::vector<uint32_t> list;
     const size_t cells = data.size();
     data.resize(cells + size_t(n.x) * size_t(n.y) * size_t(n.z));
-    size_t at = cells;
-    for (int z = 0; z < n.z; ++z)
-        for (int y = 0; y < n.y; ++y)
+    struct Row { // of cells: what they name, one after the other
+        std::vector<uint32_t> list;
+        float most = 0.0f;
+    };
+    std::vector<Row> rows(size_t(n.y) * size_t(n.z));
+    poolFor(rows.size(), [&](size_t begin, size_t end) {
+        for (size_t row = begin; row < end; ++row) {
+            const int y = int(row % size_t(n.y)), z = int(row / size_t(n.y));
+            std::vector<uint32_t>& list = rows[row].list;
             for (int x = 0; x < n.x; ++x) {
                 const glm::vec3 a = out.lo + glm::vec3(x, y, z) * cell, b = a + cell;
                 const size_t first = list.size();
@@ -118,22 +124,32 @@ ScreenSculpt::Waiting ScreenSculpt::waiting(std::span<const ScreenSculpt* const>
                     const float f = brushFalloff(std::max(std::sqrt(d2) - goes, 0.0f), r, dabs[i].focal), share = std::abs(five[4].w);
                     const float pull = five[2].w * share, pinch = five[3].w, before = goes;
                     const glm::vec3 N(five[1]), foot = center - N * glm::dot(center - glm::vec3(five[2]), N); // on the plane, under the dab's middle
-                    // (toward its end by no more than the whole way: between here and there; else all of it on top)
+                    const bool image = std::fmod(five[4].y, kNextStroke) >= kImage;
+                    // (toward its end by no more than the whole way: between here and there; else, and for an image, whose move comes on top of its dab's, all of it)
                     const auto by = [&](float way, float part, const glm::vec3& end) {
                         const float sum = goes + way;
-                        goes = part >= 0.0f && part <= 1.0f ? std::min(sum, std::max(goes, farthest(end) + r)) : sum;
+                        goes = !image && part >= 0.0f && part <= 1.0f ? std::min(sum, std::max(goes, farthest(end) + r)) : sum;
                     };
                     if (pull != 0.0f && pinch != 0.0f) goes += far[i].y * f + far[i].z * f; // (no brush has both)
                     else if (pull != 0.0f) by(far[i].y * (five[4].w < 0.0f ? std::sqrt(f) : f), pull, foot); // (Trim)
                     else if (pinch != 0.0f) by(far[i].z * f, pinch, center);
                     goes = std::max(goes, before) + far[i].x * f;
                 }
-                out.most = std::max(out.most, goes);
-                data[at++] = {float(first), float(list.size() - first), 0.0f, 0.0f};
+                rows[row].most = std::max(rows[row].most, goes);
+                data[cells + row * size_t(n.x) + size_t(x)] = {float(first), float(list.size() - first), 0.0f, 0.0f}; // (within its row, for now)
             }
+        }
+    }, 1);
     const size_t from = data.size();
-    data.resize(from + (list.size() + 3) / 4, glm::vec4(0.0f));
-    for (size_t i = 0; i < list.size(); ++i) data[from + i / 4][int(i % 4)] = float(list[i]);
+    size_t named = 0;
+    for (size_t row = 0; row < rows.size(); ++row) {
+        for (int x = 0; x < n.x; ++x) data[cells + row * size_t(n.x) + size_t(x)].x += float(named);
+        named += rows[row].list.size(), out.most = std::max(out.most, rows[row].most);
+    }
+    data.resize(from + (named + 3) / 4, glm::vec4(0.0f));
+    size_t at = 0;
+    for (const Row& row : rows)
+        for (uint32_t i : row.list) data[from + at / 4][int(at % 4)] = float(i), ++at;
     data[0] = {out.lo, cell};
     data[1] = {glm::vec3(n), float(cells)};
     data[2] = {float(from), 0.0f, 0.0f, 0.0f};

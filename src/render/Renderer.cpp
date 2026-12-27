@@ -4680,11 +4680,16 @@ bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int&
         return false;
     const glm::ivec4 rect = pictureRect_;
     if (!picture_.hold(viewFbo_, viewResolveFbo_, viewW_, viewH_, rect, depth, facts ? std::function<bool()>([this] { return drawFacts(); }) : nullptr, activeMasked() ? takes : nullptr)) return false;
+    if (drawList_.size() > 1 && !(picture_.hasFacts() ? drawBehind(camera) : activeDepth(depth))) { // (the card knows what is behind the active Part, the processor only what is in front)
+        pictureFrom_ = glm::ivec3(0); // (the view's depth is no longer the whole scene's)
+        return false;
+    }
     w = rect.z, h = rect.w, view = pictureView_ = frameView_, proj = pictureProj_ = frameProj_;
     return pictureHeld_ = true;
 }
 
 bool Renderer::pictureByDabs(const glm::mat4& view, const glm::mat4& proj) {
+    if (drawList_.size() > 1 && !picture_.hasBehind()) return false;
     return pictureHeld_ && (picture_.knowsPixels() || pictureSettings_.unlit || !pictureLook_.needsPixels()) && picture_.byDabs(view, proj, activeMasked());
 }
 
@@ -4764,6 +4769,73 @@ void Renderer::keepPaneForPicture(const Viewport& pane, const Viewport& small) {
     gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
+// The view as it was drawn, without the Part under the brush: what comes to light where that sinks behind another Part. In the view's own target,
+// whose picture is kept already.
+bool Renderer::drawBehind(const Camera& camera) {
+    const std::vector<DrawItem> scene = drawList_;
+    std::erase_if(drawList_, [](const DrawItem& i) { return i.active; });
+    const size_t drawn = lastDrawn_, coarse = lastCoarseClusters_;
+    const bool preview = previewOnly_, still = stillWanted_, proxy = proxyUsed_, moved = cameraMoved_, grid = floorGridDrawn_, occluded = occlusionDrawn_;
+    gl::BindFramebuffer(GL_FRAMEBUFFER, viewFbo_);
+    draw(camera, viewW_, viewH_, pictureSettings_, pictureViewport_);
+    gl::Disable(GL_SCISSOR_TEST);
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, viewFbo_); // (the whole target: samples resolve only at one size and place)
+    gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, viewResolveFbo_);
+    gl::BlitFramebuffer(0, 0, viewW_, viewH_, 0, 0, viewW_, viewH_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    if (occlusionWanted(pictureSettings_)) applyOcclusion(viewFbo_, viewResolveFbo_, viewW_, viewH_);
+    drawList_ = scene;
+    lastDrawn_ = drawn, lastCoarseClusters_ = coarse, previewOnly_ = preview, stillWanted_ = still, proxyUsed_ = proxy, cameraMoved_ = moved;
+    floorGridDrawn_ = grid, occlusionDrawn_ = occluded;
+    return picture_.holdBehind(viewFbo_, viewResolveFbo_);
+}
+
+bool Renderer::pictureTakesParts(bool xray) const {
+    if (drawList_.size() < 2) return true;
+    int active = 0;
+    for (const DrawItem& item : drawList_) {
+        if (item.ghost > 0.0f || (item.active && item.glass.active())) return false;
+        active += item.active;
+    }
+    return active == 1 && !xray;
+}
+
+bool Renderer::activeDepth(std::vector<float>& depth) {
+    const DrawItem* item = nullptr;
+    const MeshSlot* s = nullptr;
+    for (const DrawItem& i : drawList_)
+        if (i.active) item = &i;
+    for (const MeshSlot& m : slots_)
+        if (item && m.id == item->id) s = &m;
+    if (!s || s->drawnTriangles == 0 || item->glassDraw) return false;
+    // Into the view's own target, whose picture is already kept: the same samples and matrices, so the same triangles give the same depths.
+    const size_t drawn = lastDrawn_;
+    const glm::vec4 viewport = frameViewport_;
+    frameViewport_ = glm::vec4(pictureRect_);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, viewFbo_);
+    gl::Disable(GL_SCISSOR_TEST);
+    gl::Disable(GL_BLEND);
+    gl::Viewport(pictureRect_.x, pictureRect_.y, pictureRect_.z, pictureRect_.w);
+    gl::DepthMask(GL_TRUE);
+    gl::Clear(GL_DEPTH_BUFFER_BIT);
+    gl::ColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    gl::Enable(GL_DEPTH_TEST);
+    gl::DepthFunc(GL_LEQUAL);
+    gl::ActiveTexture(kTexture2);
+    gl::BindTexture(GL_TEXTURE_2D, litsphereTexture(pictureSettings_.litsphere));
+    gl::ActiveTexture(GL_TEXTURE0);
+    drawAlpha_ = 1.0f;
+    drawItem(*s, *item, pictureSettings_);
+    gl::UseProgram(0);
+    gl::ActiveTexture(kTexture2);
+    gl::BindTexture(GL_TEXTURE_2D, 0);
+    gl::ActiveTexture(GL_TEXTURE0);
+    gl::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    gl::Disable(GL_DEPTH_TEST);
+    frameViewport_ = viewport;
+    lastDrawn_ = drawn;
+    return picture_.holdAlone(viewFbo_, depth);
+}
+
 int Renderer::drawView(const Camera& camera, int width, int height, const RenderSettings& settings, const Viewport& viewport,
                        int samples) {
     occlusionDrawn_ = false;
@@ -4815,14 +4887,14 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     }
     pictureFrom_ = glm::ivec3(0);
     // The view target as this frame left it, for holdPicture: what of it goes where in the window.
-    const auto keepForPicture = [&](int w, int h, const glm::ivec4& source, const glm::ivec4& to, const glm::vec4& surround) {
+    const auto keepForPicture = [&](int w, int h, const glm::ivec4& source, const glm::ivec4& to, const glm::vec4& surround, const Viewport& as) {
         if (!pictureWanted_ || viewport.secondary) return;
         pictureFrom_ = glm::ivec3(w, h, viewSamples_);
         pictureWindow_ = glm::ivec4(width, height, pane, settings.unlit);
         pictureScale_ = scale;
         pictureSource_ = source, pictureTo_ = to, pictureSurround_ = surround;
         pictureLook_ = pictureLook(settings);
-        pictureSettings_ = settings;
+        pictureSettings_ = settings, pictureViewport_ = as;
         pictureRect_ = glm::ivec4(frameViewport_);
     };
     if (scale < 0.999f && !directView_ && !scaleFailed_ && pane) {
@@ -4843,7 +4915,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
                                 small.y + small.h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
             applyOcclusion(viewFbo_, viewResolveFbo_, width, height);
             keepForPicture(width, height, glm::ivec4(small.x, small.y, small.w, small.h), glm::ivec4(viewport.x, viewport.y, viewport.w, viewport.h),
-                           glm::vec4(0.0f));
+                           glm::vec4(0.0f), small);
             if (viewport.secondary && pictureWanted_) keepPaneForPicture(viewport, small);
             gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
             gl::Disable(GL_SCISSOR_TEST);
@@ -4884,7 +4956,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
             applyOcclusion(viewFbo_, viewResolveFbo_, sw, sh);
             keepForPicture(sw, sh, inset ? glm::ivec4(small.x, small.y, small.w, small.h) : glm::ivec4(0, 0, sw, sh),
                            inset ? glm::ivec4(viewport.x, viewport.y, viewport.w, viewport.h) : glm::ivec4(0, 0, width, height),
-                           inset ? glm::vec4(viewport.surround, 1.0f) : glm::vec4(0.0f));
+                           inset ? glm::vec4(viewport.surround, 1.0f) : glm::vec4(0.0f), small);
             gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
             gl::Disable(GL_SCISSOR_TEST);
             gl::Viewport(0, 0, width, height);
@@ -4933,7 +5005,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
                             viewport.x + viewport.w, viewport.y + viewport.h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     else gl::BlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     if (occlusion) applyOcclusion(viewFbo_, viewResolveFbo_, width, height);
-    keepForPicture(width, height, glm::ivec4(0, 0, width, height), glm::ivec4(0, 0, width, height), glm::vec4(0.0f));
+    keepForPicture(width, height, glm::ivec4(0, 0, width, height), glm::ivec4(0, 0, width, height), glm::vec4(0.0f), viewport);
     if (screen)
         screenStrokeDrawn_ = screenPass_.apply(screenStroke_, viewFbo_, viewResolveFbo_, width, height, frameView_, frameProj_,
                                                frameViewport_, litsphereTexture(activeLitSphere),
