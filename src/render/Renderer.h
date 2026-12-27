@@ -428,6 +428,10 @@ public:
     size_t gpuBytes() const;
     // Micro grid points whose shading still waits for a frame's budget (MicroRenderer::pendingShading, all slots).
     size_t microPendingShading() const;
+    size_t microLiveClusters() const;             // tests: clusters drawn live while their shading waits (MicroRenderer::deferShading)
+    std::vector<uint32_t> readMicroShading() const; // tests: the first micro level's shading as the GPU holds it
+    size_t microPagesShaded() const; // (tests: Focus Detail tiles with their full grid and its shading in)
+    size_t microFocusShadingOff(const Mesh& mesh); // (tests: a streamed level's, 0 = all of it as made afresh)
     size_t microSideCount(bool shaded, int side) const; // (tests: MicroRenderer's SF_MICRO_COUNT_SIDES counts; side 0 x >= 0, 1 x < 0)
     size_t microPendingCoarse() const; // (MicroRenderer::pendingCoarse, all slots)
     size_t microWidenDeferrals() const; // (MicroRenderer::widenDeferrals, all slots)

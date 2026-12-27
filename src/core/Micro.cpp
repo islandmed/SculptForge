@@ -65,6 +65,7 @@ void MicroMesh::clearDirty() {
     std::fill(dirtyBits.begin(), dirtyBits.end(), 0);
     allDirty = false;
     maskDirty = false;
+    maskUndone = false;
     rescaled = false;
     resendLater = false;
     shadeNow = false;
@@ -996,6 +997,35 @@ private:
 
 } // namespace
 
+uint32_t microCornerShade(const Mesh& m, const MicroMesh& mm, uint32_t v) {
+    const uint32_t n = mm.n;
+    const glm::vec3 p = m.positions[v], nv = m.normals[v];
+    glm::vec3 sum(0.0f);
+    float ds = 0.0f, count = 0.0f, d = 0.0f;
+    for (uint32_t t : m.vertexTriangles(v)) {
+        const glm::uvec3 tri = m.triangles[t];
+        const int c = tri.x == v ? 0 : tri.y == v ? 1 : 2;
+        const int16_t* g = mm.disp.data() + size_t(t) * mm.samples;
+        auto at = [&](int e, uint32_t k) {
+            uint32_t i, j;
+            MicroMesh::edgePoint(e, k, n, i, j);
+            return float(g[MicroMesh::index(i, j, n)]);
+        };
+        d = at(c, 0);
+        const float a = at(c, 1), b = at((c + 2) % 3, n - 1);
+        // (a step along each side on the Phong surface, MicroTriangle::eval's, whose tangent plane at the corner is the vertex normal's)
+        auto side = [&](uint32_t to, float h) {
+            const glm::vec3 e = m.positions[to] - p;
+            return (e - nv * (0.75f * glm::dot(e, nv))) / float(n) + nv * ((h - d) * mm.step);
+        };
+        sum += glm::cross(side(tri[(c + 1) % 3], a), side(tri[(c + 2) % 3], b));
+        ds += a + b, count += 2.0f;
+    }
+    const float off = count > 0.0f ? ds / count - d : 0.0f;
+    const float s = (off >= 0.0f ? 1.0f : -1.0f) * std::sqrt(std::abs(off)) * 127.0f;
+    return (encodeShade(sum, 0.0f, 0) & 0xFFFFu) | uint32_t(std::clamp(s + 32768.5f, 0.0f, 65535.0f)) << 16;
+}
+
 void MicroShader::shade(const Mesh& m, std::span<const uint32_t> dirty, bool all, std::vector<uint32_t>& written,
                         const std::function<uint32_t*(uint32_t tri)>& out, const Prepare& prepare, bool grow,
                         std::vector<uint32_t>* outer) {
@@ -1261,6 +1291,12 @@ void MicroUndo::swapWith(Mesh& m) {
         }
         mm.maskDirty = true;
     } else if (!mask.empty() && mm.hasMask()) {
+        std::atomic<bool> differs{false}; // (a level with a mask keeps it in every step, changed or not)
+        poolFor(tris.size(), [&](size_t b, size_t e) {
+            for (size_t i = b; i < e && !differs.load(std::memory_order_relaxed); ++i)
+                if (std::memcmp(mask.data() + i * S, mm.mask.data() + size_t(tris[i]) * S, S) != 0) differs = true;
+        }, 64);
+        if (differs) mm.maskUndone = true;
         poolFor(tris.size(), [&](size_t b, size_t e) {
             for (size_t i = b; i < e; ++i)
                 std::swap_ranges(mask.begin() + std::ptrdiff_t(i * S), mask.begin() + std::ptrdiff_t((i + 1) * S),

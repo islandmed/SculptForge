@@ -1,0 +1,83 @@
+# Undo, redo and Move of more than a frame can shade, on a streamed Micro level (Focus Detail): micro_shade_live.sfui covers levels in
+# memory. The clusters that wait are drawn live, never with the old stroke's shading, and end exactly as shaded afresh.
+# cold: SF_FOCUS_DETAIL and SF_SHADE_LIVE are set here, and a warm server doesn't keep them between scripts.
+run ui_look look=classic layout=classic
+env SF_FOCUS_DETAIL 1
+run new_sphere subdivisions=6
+run micro_divide level=4
+env SF_FOCUS_DETAIL 0
+wait_idle 120
+camera 0 0
+key f
+wait_idle 30
+click "Clay##brush.clay"
+brush_size 120
+stroke 0.15 0.30 0.85 0.70 0.8
+stroke 0.15 0.70 0.85 0.30 0.8
+wait_idle 60
+wait_value micro_pending_coarse == 0 120
+
+# Held in the waiting state (2: nothing catches up), from afar
+env SF_SHADE_LIVE 2
+key ctrl+z
+expect_value micro_live_clusters > 0
+expect_value view_stale < 0.12
+key ctrl+z
+expect_value micro_live_clusters > 0
+expect_value view_stale < 0.12
+key ctrl+shift+z
+key ctrl+shift+z
+env SF_SHADE_LIVE 1
+wait_value micro_live_clusters == 0 120
+wait_value micro_pending_coarse == 0 120
+expect_value micro_shading_off == 0
+
+# Close up, where the tiles have their full grids
+run micro_noise amplitude=0.0006 scale=300
+wait_idle 60
+click "Standard##brush.standard"
+brush_size 160
+stroke 0.30 0.45 0.60 0.55 0.8
+wait_idle 60
+# (in steps: one long turn of the wheel goes through the surface)
+wheel 0.45 0.50 8
+wait_idle 60
+wait 1.5
+wheel 0.45 0.50 2
+wait_idle 60
+wait 2
+# (a picture draws finer than the view does here, and brings the full grids in)
+shot focus-pages
+wait_idle 60
+wait 1
+expect_value micro_pages_shaded > 0
+expect_value micro_shading_off == 0
+env SF_SHADE_LIVE 2
+key ctrl+z
+expect_value micro_live_clusters > 0
+shot focus-live-near
+mark_view
+env SF_SHADE_LIVE 1
+wait_value micro_live_clusters == 0 120
+wait_idle 60
+wait_value micro_pending_coarse == 0 120
+wait 1
+shot focus-done-near
+expect_value view_vs_mark < 0.3
+expect_value micro_pages_shaded > 0
+expect_value micro_shading_off == 0
+
+# Undo, a stroke in between, undo again, and a Move with its undo, while patches wait
+key ctrl+shift+z
+stroke 0.30 0.45 0.60 0.55 0.8
+key ctrl+z
+key ctrl+z
+click "Move##brush.move"
+brush_size 300
+stroke 0.35 0.55 0.60 0.40 1.0
+key ctrl+z
+orbit 60 20
+wait_value micro_live_clusters == 0 120
+wait_idle 60
+wait_value micro_pending_coarse == 0 120
+expect_value micro_shading_off == 0
