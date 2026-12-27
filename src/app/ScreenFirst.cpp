@@ -256,7 +256,8 @@ void App::screenFirstGround() {
 }
 
 void App::screenFirstForget() {
-    if (!pictureUndone_.empty() && pictureUndone_.back()->after && pictureUndone_.back()->forgotten != doc_.undo.forgotten())
+    if (const int part = pictureUndone_.empty() || !pictureUndone_.back()->after ? -2 : doc_.partIndex(pictureUndone_.back()->part);
+        part == -1 || (part >= 0 && pictureUndone_.back()->forgotten != doc_.partUndo(part).forgotten()))
         pictureUndone_.clear(); // (no way leads back to them)
     static const double keep = [] { const char* v = std::getenv("SF_PICTURE_KEEP_S"); return v && *v ? std::max(std::atof(v), 0.0) : 20.0; }(); // (tests: less)
     if (screenFirst_ != ScreenFirst::Off || picture_ || pictureRest_ || !pictureStrokes_.empty() || !pictureOnMesh_.empty() || renderer_.pictureStands() || renderer_.pictureBytes() == 0) {
@@ -582,7 +583,7 @@ void App::screenFirstUndoneAfter() {
     if (pictureUndone_.empty() || pictureUndone_.back()->after) return;
     PictureStroke& p = *pictureUndone_.back();
     p.after = doc_.undo.topSeq(), p.forgotten = doc_.undo.forgotten();
-    p.part = doc_.activePartInfo().id, p.triangles = doc_.mesh.triangleStamp;
+    p.part = doc_.activePartInfo().id;
 }
 
 bool App::screenFirstUndo() {
@@ -594,8 +595,9 @@ bool App::screenFirstUndo() {
     int open = PictureStroke::Open;
     if (!p->turn.compare_exchange_strong(open, PictureStroke::Dropped)) return false; // (it moves the mesh: it gets there, and is undone as any step)
     if (pictureStrokes_.size() == 1 && solver_) { // the thread may have it in hand: it looks up often, and is out in a moment
-        solverWait();
-        if (solver_->done) commitSolverBatch();
+        solver_->wait();
+        if (p->begun) solver_->done = solver_->finalize = false; // (nothing to hand over)
+        else if (solver_->done) commitSolverBatch();
     }
     pictureStrokes_.pop_back(), ++pictureDropped_;
     p->points.reset(); // (the others' go on without it)
@@ -619,7 +621,7 @@ bool App::screenFirstCanRedo() const {
     if (pictureUndone_.empty() || picture_) return false;
     const PictureStroke& p = *pictureUndone_.back();
     if (!pictureStrokes_.empty()) return !p.after; // (it was drawn after these)
-    return p.after && *p.after == doc_.undo.topSeq() && p.forgotten == doc_.undo.forgotten() && p.part == doc_.activePartInfo().id && p.triangles == doc_.mesh.triangleStamp;
+    return p.after && *p.after == doc_.undo.topSeq() && p.forgotten == doc_.undo.forgotten() && p.part == doc_.activePartInfo().id; // (the same place in the same history: the same mesh, also after a remesh undone and redone)
 }
 
 bool App::screenFirstRedo() {

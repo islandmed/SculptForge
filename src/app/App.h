@@ -724,9 +724,10 @@ private:
         // and whoever comes second leaves it to the other.
         enum Turn : int { Open, Moves, Dropped };
         std::atomic<int> turn{Open};
-        // Once dropped, the place in the history it is redone from: after this step, of this Part and these triangles. Null `after`: after the strokes still waiting.
+        // Once dropped, the place in the history it is redone from: after this step of this Part. Null `after`: after the strokes still waiting.
         std::optional<uint64_t> after;
-        uint64_t part = 0, triangles = 0, forgotten = 0;
+        uint64_t forgotten = 0;
+        uint32_t part = 0;
     };
     std::shared_ptr<PictureStroke> picture_; // the one being painted
     std::deque<std::shared_ptr<PictureStroke>> pictureStrokes_;

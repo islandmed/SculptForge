@@ -133,3 +133,59 @@ run redo
 wait 0.3
 expect_value undo_steps == 3
 expect_value picture_strokes_waiting == 0
+
+# A step that changes the triangles, a stroke after it taken back, that step undone and redone: the stroke is still there to redo.
+run undo
+run undo
+run undo
+run subdivide
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 1
+view_drag 0.39 0.56 0.43 0.53 0.2
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+remember mesh_state_hash onfine
+run undo
+wait 0.3
+env SF_MOVE_LAY_MS 1500
+view_drag 0.39 0.56 0.43 0.53 0.2
+expect_value picture_strokes_waiting == 1
+run undo
+expect_value picture_strokes_undone == 1
+env SF_MOVE_LAY_MS 0
+expect_value undo_steps == 1
+run undo
+wait_idle 30
+wait 0.3
+expect_value picture_strokes_undone == 1
+run redo
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 1
+run redo
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value picture_strokes_undone == 0
+expect_value undo_steps == 2
+expect_value mesh_state_hash == $onfine
+
+# A new scene after an undo: nothing to redo, its memory back.
+run undo
+wait 0.3
+env SF_MOVE_LAY_MS 1500
+view_drag 0.39 0.56 0.43 0.53 0.2
+run undo
+expect_value picture_strokes_undone == 1
+env SF_MOVE_LAY_MS 0
+run new_sphere subdivisions=6
+wait_idle 30
+wait 0.3
+expect_value picture_strokes_undone == 0
+run redo
+wait 0.3
+expect_value picture_strokes_waiting == 0
