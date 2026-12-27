@@ -5,6 +5,7 @@
 #include "TestHarness.h"
 
 #include "core/BVH.h"
+#include "core/Micro.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
 
@@ -22,10 +23,10 @@ namespace {
 constexpr int kSize = 400;
 
 struct Ball {
-    Mesh mesh = makeIcosphere(7); // (164000 points)
+    Mesh mesh; // (icosphere 7: 164000 points)
     ScreenSculpt::View v;
     int rim = 0; // the last pixel of the middle row that shows it
-    Ball() {
+    explicit Ball(int fine = 7) : mesh(makeIcosphere(fine)) {
         mesh.recomputeAllNormals();
         v.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 6.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f)), v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 20.0f), v.width = v.height = kSize;
         const std::vector<float> depth = cast(mesh);
@@ -35,7 +36,7 @@ struct Ball {
     static ScreenSculpt::Cast by(const Mesh& m, const BVH& tree) {
         return [&](const glm::vec3& from, const glm::vec3& way, glm::vec3& at) {
             RayHit hit;
-            if (!tree.raycast(m, from, way, hit)) return false;
+            if (!surfaceRaycast(m, tree, from, way, hit)) return false; // (as the app)
             at = hit.position;
             return true;
         };
@@ -137,6 +138,59 @@ TEST(screen_sculpt_a_stroke_begun_before_the_last_is_laid_comes_out_as_if_it_had
             worstKept = std::max(worstKept, was);
         }
     CHECK(worstKept > 0.05f); // (or this test shows nothing)
+}
+
+// The same on a Micro level: it is done again from the surface as shown, its heights and all. From the base alone (a ray that knows no heights) it comes out elsewhere.
+TEST(screen_sculpt_a_stroke_done_again_on_a_micro_level_sees_its_heights) {
+    Ball ball(5);
+    std::string err;
+    CHECK(microDivide(ball.mesh, 2, err));
+    microNoise(ball.mesh, 0.03f, 4.0f, 1);
+    const float mid = kSize * 0.5f;
+    ScreenSculpt::Dab d;
+    d.radius = 60.0f, d.strength = 0.8f, d.brush = BrushType::Clay;
+    const glm::vec2 ways[2][2] = {{{mid - 50.0f, mid - 10.0f}, {mid + 50.0f, mid + 10.0f}}, {{mid + 10.0f, mid - 50.0f}, {mid - 10.0f, mid + 50.0f}}};
+    const auto press = [&](int k) {
+        ScreenSculpt::Dab p = d;
+        p.x = ways[k][0].x, p.y = ways[k][0].y;
+        return p;
+    };
+    Mesh waited = ball.mesh;
+    for (int k = 0; k < 2; ++k) {
+        ScreenSculpt pic;
+        CHECK(pic.begin(ball.v, ball.cast(waited)));
+        const ScreenSculpt::Dab p = press(k);
+        pic.ground(waited, 1, &p);
+        ball.draw(pic, d, ways[k][0], ways[k][1]);
+        Ball::lay(pic, waited);
+    }
+    std::vector<ScreenSculpt> pics(2);
+    CHECK(pics[0].begin(ball.v, ball.cast(ball.mesh)));
+    const ScreenSculpt::Dab first = press(0);
+    pics[0].ground(ball.mesh, 1, &first);
+    ball.draw(pics[0], d, ways[0][0], ways[0][1]);
+    pics[1].beginOn(pics[0]);
+    ball.draw(pics[1], d, ways[1][0], ways[1][1]);
+    Mesh redone = ball.mesh;
+    Ball::lay(pics[0], redone);
+    const float height = farthest(ball.mesh, redone);
+    CHECK(pics[1].crosses());
+    BVH tree;
+    tree.build(redone);
+    Mesh blind = redone;
+    ScreenSculpt anew, low;
+    CHECK(pics[1].again(anew, redone, 1, press(1), Ball::by(redone, tree)));
+    CHECK(pics[1].again(low, blind, 1, press(1), [&](const glm::vec3& from, const glm::vec3& way, glm::vec3& at) {
+        RayHit hit;
+        if (!tree.raycast(blind, from, way, hit)) return false;
+        at = hit.position;
+        return true;
+    }));
+    Ball::lay(anew, redone), Ball::lay(low, blind);
+    const float off = farthest(waited, redone) / height, without = farthest(waited, blind) / height;
+    std::printf("  done again on a Micro level: %.5f of the height off the one that waited, %.4f from the base alone\n", double(off), double(without));
+    CHECK(off < 1e-3f);
+    CHECK(without > 0.01f); // (or this test shows nothing)
 }
 
 TEST(screen_sculpt_a_stroke_that_touches_nothing_of_the_ones_before_is_kept) {

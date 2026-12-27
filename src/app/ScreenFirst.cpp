@@ -359,7 +359,7 @@ bool App::screenFirstRelease() {
 ScreenSculpt::Cast App::screenFirstCast() const {
     return [this](const glm::vec3& from, const glm::vec3& way, glm::vec3& at) {
         RayHit hit;
-        if (!doc_.bvh.raycast(doc_.mesh, from, way, hit)) return false;
+        if (!surfaceRaycast(doc_.mesh, doc_.bvh, from, way, hit)) return false; // (a Micro level where it is shown)
         at = hit.position;
         return true;
     };
