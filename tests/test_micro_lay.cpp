@@ -36,6 +36,8 @@ struct Stroke {
     float edges = 4.0f, strength = 0.5f; // the brush's radius in base edges
     int times = 1;                       // to and fro
     bool invert = false;
+    bool pen = false; // its pressure goes from 0.2 to 1 and back on the way
+    float strengthAt(size_t k, size_t count) const { return pen ? strength * (1.0f - 0.8f * std::abs(2.0f * float(k) / float(std::max<size_t>(count, 2) - 1) - 1.0f)) : strength; }
 };
 
 // A sphere with some detail: heights up to `rough` base edges.
@@ -93,9 +95,9 @@ bool penAt(Mesh& m, const BVH& bvh, const glm::vec3& eye, const glm::vec3& ray, 
 
 double since(const std::chrono::steady_clock::time_point& t) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(); }
 
-LayDab dabOf(const Stroke& s, const DabParams& p) {
+LayDab dabOf(const Stroke& s, const DabParams& p, float strength) {
     LayDab d;
-    d.center = p.center, d.viewDir = p.viewDir, d.radius = p.radius, d.strength = s.strength, d.invert = s.invert;
+    d.center = p.center, d.viewDir = p.viewDir, d.radius = p.radius, d.strength = strength, d.invert = s.invert;
     return d;
 }
 
@@ -109,29 +111,29 @@ std::unique_ptr<MicroUndo> byDabs(Mesh& m, const BVH& bvh, const Stroke& s, cons
     if (everyPoint) stroke.adaptive = false; // (today a wide brush is worked out on every second, fourth.. point, its change spread over those between)
     stroke.begin(m);
     const auto cast = [&](const glm::vec3& eye, const glm::vec3& ray, bool frontOnly, RayHit& hit) { return penAt(m, bvh, eye, ray, frontOnly, hit); };
-    for (const DabPickFrom& f : w) {
+    for (size_t k = 0; k < w.size(); ++k) {
         DabParams p;
         const auto t0 = std::chrono::steady_clock::now();
-        const bool on = pickDabAgain(f, cast, &smoother, p);
+        const bool on = pickDabAgain(w[k], cast, &smoother, p);
         if (ms) ms->picks += since(t0);
         if (!on) continue;
         const auto t1 = std::chrono::steady_clock::now();
-        stroke.dab(m, bvh, s.type, p.center, p.viewDir, p.radius, s.strength, s.invert, 0.0f, glm::vec3(0.0f, 1.0f, 0.0f), false, 0.0f);
+        stroke.dab(m, bvh, s.type, p.center, p.viewDir, p.radius, s.strengthAt(k, w.size()), s.invert, 0.0f, glm::vec3(0.0f, 1.0f, 0.0f), false, 0.0f);
         if (ms) ms->work += since(t1);
     }
     return stroke.end(m);
 }
 
-LayDab likeOf(const Stroke& s) {
-    LayDab d;
-    d.strength = s.strength, d.invert = s.invert;
-    return d;
+std::vector<MicroPenDab> penOf(const Stroke& s, const Way& w) {
+    std::vector<MicroPenDab> out;
+    for (size_t k = 0; k < w.size(); ++k) out.push_back({w[k], s.strengthAt(k, w.size())});
+    return out;
 }
 
 std::unique_ptr<MicroUndo> atOnce(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, MicroStroke& stroke, Took* ms = nullptr) {
     stroke.begin(m);
     MicroLayTook took;
-    CHECK(layMicroStroke(stroke, m, bvh, s.type, w, likeOf(s), [&](const glm::vec3& eye, const glm::vec3& ray, bool frontOnly, RayHit& hit) { return penAt(m, bvh, eye, ray, frontOnly, hit); }, &took));
+    CHECK(layMicroStroke(stroke, m, bvh, s.type, penOf(s, w), 0.0f, s.invert, [&](const glm::vec3& eye, const glm::vec3& ray, bool frontOnly, RayHit& hit) { return penAt(m, bvh, eye, ray, frontOnly, hit); }, &took));
     if (ms) ms->picks = took.looked, ms->work = took.worked;
     return stroke.end(m);
 }
@@ -149,7 +151,7 @@ void oneByOne(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, const std:
             DabParams p;
             const auto cast = [&](const glm::vec3& eye, const glm::vec3& ray, bool frontOnly, RayHit& hit) { return penAt(m, bvh, eye, ray, frontOnly, hit); };
             if (!pickDabAgain(w[k], cast, &smoother, p)) continue;
-            d = dabOf(s, p);
+            d = dabOf(s, p, s.strengthAt(k, w.size()));
         }
         if (!(d.radius > 0.0f)) continue;
         MicroStroke stroke;
@@ -307,7 +309,7 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
     if (outside) miss += " OUTSIDE";
     if (!exact) miss += " UNDO";
     std::printf("  %-8s %-9s r %4.1f edges I %3.0f x%-2d%s | high A %.3f B %.3f edges (%+.1f %%) | off p99 %.2f %% most %.1f %% of it (%zu points) | p99 %.1f steps, far %zu, outside %zu | step %.0fx | picks %.1f and %.1f | today %.1f ms, laid %.1f: find %.1f shells %.1f save %.1f planes %.1f points %.1f stitch %.1f (asking %.1f of the planes, looked %d) | %s\n", what, brushName(s.type),
-                double(s.edges), double(s.strength * 100.0f), s.times, s.invert ? " carved" : "", double(highA / edge), double(highB / edge), double((highB / highA - 1.0f) * 100.0f), double(p99 / highA * 100.0f), double(most / highA * 100.0f),
+                double(s.edges), double(s.strength * 100.0f), s.times, s.invert ? s.pen ? " carved, pen" : " carved" : s.pen ? " pen" : "", double(highA / edge), double(highB / edge), double((highB / highA - 1.0f) * 100.0f), double(p99 / highA * 100.0f), double(most / highA * 100.0f),
                 off.size(), double(p99 / mb.step), far, outside, double(div), today.picks, laid.picks, today.work, laid.work, stroke.layFindMs, stroke.layCoverMs, stroke.laySaveMs, stroke.layPlaneMs, stroke.layPointsMs, stroke.layStitchMs, stroke.layAskMs, stroke.layLooks, miss.empty() ? "ok" : ("MISS" + miss).c_str());
     if (!miss.empty()) { // which of the differences is it?
         Mesh rays = was, centers = was, every = was;
@@ -434,6 +436,17 @@ TEST(micro_lay_at_other_strengths_carved_and_under_soft_masks) {
             for (const float strength : {0.25f, 1.0f}) run(was, type, edges, strength, 1, false, "detail");
     for (const float edges : {1.5f, 4.0f, 12.0f})
         for (const int times : {1, 5}) run(was, BrushType::Clay, edges, 0.5f, times, true, "detail");
+    for (const int kind : {0, 1, 2}) // the pen presses harder and lets go again
+        for (const float edges : {1.5f, 4.0f, 12.0f}) {
+            Stroke s;
+            s.type = kind ? BrushType::Clay : BrushType::Standard, s.invert = kind == 2, s.edges = edges, s.strength = 1.0f, s.pen = true;
+            missed += one(was, bvh, s, "detail"), ++all;
+            Mesh a = was, b = was; // (it tells: not the stroke of one strength)
+            Stroke even = s;
+            even.pen = false;
+            byDabs(a, bvh, s, wayOf(s, was.micro->baseEdge)), byDabs(b, bvh, even, wayOf(s, was.micro->baseEdge));
+            CHECK(!sameHeights(a, b));
+        }
     Mesh soft = was, own = was;
     soft.mask.resize(soft.vertexCount());
     for (uint32_t v = 0; v < soft.vertexCount(); ++v) soft.mask[v] = 0.5f + 0.5f * std::sin(9.0f * soft.positions[v].x);
@@ -478,7 +491,7 @@ TEST(micro_lay_that_says_no_leaves_the_dabs_one_by_one) {
             MicroStroke stroke;
             stroke.layLeaveAt = at;
             stroke.begin(m);
-            const bool atOnce = layMicroStroke(stroke, m, bvh, s.type, w, likeOf(s), [&](const glm::vec3& eye, const glm::vec3& ray, bool frontOnly, RayHit& hit) { return penAt(m, bvh, eye, ray, frontOnly, hit); });
+            const bool atOnce = layMicroStroke(stroke, m, bvh, s.type, penOf(s, w), 0.0f, s.invert, [&](const glm::vec3& eye, const glm::vec3& ray, bool frontOnly, RayHit& hit) { return penAt(m, bvh, eye, ray, frontOnly, hit); });
             auto undo = stroke.end(m);
             full(m);
             const bool same = sameHeights(m, today) && sameBase(m, was);
@@ -494,11 +507,12 @@ TEST(micro_lay_that_says_no_leaves_the_dabs_one_by_one) {
             const bool again = sameHeights(m, today);
             CHECK(back);
             CHECK(again);
-            std::printf("  %-8s %-9s r %4.1f%s, no at dab %zu of %zu after %d looks: %s, one undo %s, redo %s\n", what, brushName(s.type), double(s.edges), s.invert ? " carved" : "", at + 1, w.size(), stroke.layLooks,
+            std::printf("  %-8s %-9s r %4.1f%s, no at dab %zu of %zu after %d looks: %s, one undo %s, redo %s\n", what, brushName(s.type), double(s.edges), s.invert ? " carved" : s.pen ? " pen" : "", at + 1, w.size(), stroke.layLooks,
                         same ? "today's to the bit" : "ANOTHER STROKE", back ? "exact" : "WRONG", again ? "exact" : "WRONG");
         }
     };
-    std::vector<Stroke> strokes(4);
+    std::vector<Stroke> strokes(5);
+    strokes[4].type = BrushType::Clay, strokes[4].strength = 1.0f, strokes[4].pen = true;
     strokes[1].type = strokes[2].type = BrushType::Clay, strokes[2].invert = true, strokes[2].edges = 12.0f, strokes[3].type = BrushType::Flatten, strokes[3].edges = 1.5f;
     const Mesh rough = roughSphere(6, 3, 0.5f);
     BVH bvh;
