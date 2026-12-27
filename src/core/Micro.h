@@ -379,6 +379,18 @@ public:
     // (texture: a brush recipe's surface pattern, 0..1 at a surface point, times the tip; #120. strokeDir: where the
     // stroke is heading, for Sharp Crease's pull across it; 0 = none. pxPerUnit: screen pixels per world unit at the
     // dab, for Adaptive Detail tiles' depth (core/MicroTiles.h); 0 = unknown, the radius alone decides)
+    // A whole stroke at once, the way dab() would have left it dab by dab: each grid point takes all the dabs that reach it in order, along its base
+    // normal, and is rounded once. The dabs' centres lie on the surface as the stroke found it; the surface carries them along. The stroke's only change
+    // (undo as after dabs). False, and nothing done: not a brush for this (layTakes), Adaptive Detail tiles, or the stroke has dabs already.
+    struct LayDab {
+        glm::vec3 center{0.0f}, viewDir{0.0f, 0.0f, -1.0f};
+        float radius = 0.0f, strength = 0.0f, focal = 0.0f;
+        float share = 1.0f; // of a whole dab
+        bool invert = false;
+    };
+    static bool layTakes(BrushType type);
+    bool lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs);
+    double layFindMs = 0, layPlaneMs = 0, layPointsMs = 0, layStitchMs = 0; // the last lay()'s parts
     // Move: captures the points within the dab (with each mirror's signs), then moves them along their normals.
     // Widens now when the range is within two of the last dab's additions of full (App: at the start of a frame's
     // dabs, so the widen's frame holds nothing else, #184). True when it widened.

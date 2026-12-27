@@ -941,6 +941,244 @@ void MicroStroke::dab(Mesh& m, const BVH& bvh, BrushType type, const glm::vec3& 
                      dabKernelMs, dabStitchMs);
 }
 
+bool MicroStroke::layTakes(BrushType type) {
+    return type == BrushType::Standard || type == BrushType::Inflate || type == BrushType::Clay || type == BrushType::Flatten || type == BrushType::Trim;
+}
+
+namespace {
+
+// What one dab adds to a grid point's height: dab()'s formulas, for a round tip.
+struct LayKernel {
+    BrushType type;
+    glm::vec3 center, normal{0.0f}, middle{0.0f}, plane{0.0f}; // plane: a point of the one it fills up to or cuts down to
+    float r, r2, s, sign, focal, share, gain = 1.0f;
+    bool invert;
+    LayKernel(BrushType t, const MicroStroke::LayDab& d)
+        : type(t), center(d.center), r(d.radius), r2(d.radius * d.radius), s(std::clamp(d.strength, 0.0f, 1.0f)), sign(d.invert ? -1.0f : 1.0f), focal(d.focal),
+          share(d.share), invert(d.invert) {}
+    void settle(const glm::vec3& areaNormal, const glm::vec3& areaCenter) {
+        normal = areaNormal, middle = plane = areaCenter;
+        if (type == BrushType::Clay) plane = PlaneKernel::clayPlaneAt(areaCenter, areaNormal, center, sign, r * 0.05f * s, gain), gain *= clayPull(s);
+        if (type == BrushType::Trim) plane = areaCenter - areaNormal * (sign * r * 0.02f * s);
+    }
+    // `free`: what a mask lets it move, 0..1.
+    float add(const glm::vec3& p, const glm::vec3& nn, float free) const {
+        const glm::vec3 o = p - center;
+        const float far = glm::dot(o, o);
+        if (!(far < r2)) return 0.0f;
+        const float f = brushFalloff(std::sqrt(far), r, focal) * free;
+        if (f <= 0.0f) return 0.0f;
+        if (type == BrushType::Standard) return share * sign * s * r * 0.06f * f * glm::dot(normal, nn);
+        if (type == BrushType::Inflate) return share * sign * s * r * 0.05f * f;
+        const float toward = glm::dot(nn, normal), h = glm::dot(p - plane, normal), cap = r * 0.25f * f;
+        if (!(toward > 0.1f)) return 0.0f; // (edge-on to the plane: it can't get there along its normal)
+        float by = 0.0f;
+        if (type == BrushType::Flatten) by = -h * s * f * (invert ? -0.5f : 1.0f);
+        else if (type == BrushType::Clay) by = sign * h < 0.0f ? -h * f * gain : 0.0f;
+        else by = sign * h > 0.0f ? -h * std::min(1.0f, std::sqrt(f) * trimGain(s)) : 0.0f;
+        return share * std::clamp(by / std::max(toward, 0.3f), -cap, cap);
+    }
+};
+
+} // namespace
+
+bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs) {
+    if (!active_ || !m.micro || !layTakes(type) || m.micro->tiles || !tiles_.empty()) return false;
+    auto clock = std::chrono::steady_clock::now();
+    MicroMesh& mm = *m.micro;
+    const uint32_t n = mm.n, S = mm.samples;
+    const size_t D = dabs.size();
+    std::vector<LayKernel> kernels;
+    kernels.reserve(D);
+    for (const LayDab& d : dabs) kernels.emplace_back(type, d);
+
+    // 1. Each dab's triangles, as dab() finds them; wider by what the dabs before it can have raised or lowered there.
+    std::vector<std::vector<uint32_t>> reached(D);
+    for (size_t k = 0; k < D; ++k) {
+        const LayKernel& d = kernels[k];
+        if (!(d.r > 0.0f) || !std::isfinite(d.r) || !std::isfinite(glm::dot(d.center, d.center))) continue;
+        float grown = 0.0f;
+        for (size_t j = 0; j < k; ++j)
+            if (glm::distance(kernels[j].center, d.center) < 1.5f * (kernels[j].r + d.r)) grown += 0.06f * kernels[j].r * kernels[j].s * kernels[j].share;
+        const float wide = d.r + 2.0f * std::min(grown, d.r); // (the surface and the dab on it; Clay and the others stop at their planes)
+        microQueryTriangles(m, bvh, d.center, wide, reached[k]);
+        std::erase_if(reached[k], [&](uint32_t t) { return m.triangleHidden(t) || !triangleNear(m, mm, t, d.center, wide); });
+        if (reached[k].size() > 1) dropCoveredTriangles(m, bvh, dabs[k].viewDir, wide, reached[k]);
+    }
+    if (++dabEpoch_ == 0) {
+        std::fill(dabStamp_.begin(), dabStamp_.end(), 0);
+        std::fill(stitchStamp_.begin(), stitchStamp_.end(), 0);
+        std::fill(vertStamp_.begin(), vertStamp_.end(), 0);
+        dabEpoch_ = 1;
+    }
+    cand_.clear();
+    for (const auto& r : reached)
+        for (uint32_t t : r)
+            if (dabStamp_[t] != dabEpoch_) dabStamp_[t] = dabEpoch_, cand_.push_back(t);
+    if (cand_.empty()) return true;
+    std::sort(cand_.begin(), cand_.end());
+    const size_t C = cand_.size();
+    std::vector<uint32_t> first(C + 1, 0), which; // each triangle's dabs, in order
+    for (auto& r : reached)
+        for (uint32_t& t : r) t = uint32_t(std::lower_bound(cand_.begin(), cand_.end(), t) - cand_.begin()), ++first[t + 1]; // (from here on: its place in cand_)
+    for (size_t c = 0; c < C; ++c) first[c + 1] += first[c];
+    which.resize(first[C]);
+    {
+        std::vector<uint32_t> at(first.begin(), first.end() - 1);
+        for (size_t k = 0; k < D; ++k)
+            for (uint32_t c : reached[k]) which[at[c]++] = uint32_t(k);
+    }
+    touch(mm, cand_);
+    layFindMs = lapMs(clock);
+
+    // 2. The dabs' planes, from a sample of the grid points that goes through the dabs with them: as many under the smallest dab as steady its plane.
+    float least = 1e30f;
+    for (const LayKernel& d : kernels)
+        if (d.r > 0.0f) least = std::min(least, d.r);
+    uint32_t apart = n >= 4 ? 2 : 1;
+    const auto covers = [&](uint32_t st) { const float e = baseEdge_ / float(n) * float(st); return 3.14159265f * least * least / (0.866f * e * e); };
+    while (apart * 2 <= n && covers(apart * 2) >= 3000.0f) apart *= 2;
+    lastPlaneStride = apart;
+    struct Sampled {
+        glm::vec3 at, normal;
+        float start, now, free;
+    };
+    const uint32_t cs = n / apart, per = (cs + 1) * (cs + 2) / 2;
+    std::vector<Sampled> sample(C * per);
+    const auto freedom = [&](uint32_t t, std::vector<float>& base) { // (what the masks let a grid point move; null: all of it)
+        const bool some = baseFreedom(m, t, n, base);
+        if (!mm.hasMask()) return some ? base.data() : nullptr;
+        if (!some) base.assign(S, 1.0f);
+        const uint8_t* mk = mm.mask.data() + size_t(t) * S;
+        for (uint32_t i = 0; i < S; ++i) base[i] *= 1.0f - float(mk[i]) / 255.0f;
+        return base.data();
+    };
+    poolFor(C, [&](size_t b, size_t e) {
+        std::vector<float> base;
+        MicroTriangle T;
+        for (size_t c = b; c < e; ++c) {
+            const uint32_t t = cand_[c];
+            T.set(m, t, n);
+            const int16_t* g = mm.disp.data() + size_t(t) * S;
+            const float* free = freedom(t, base);
+            Sampled* q = &sample[c * per];
+            for (uint32_t j = 0; j <= n; j += apart)
+                for (uint32_t i = 0; i + j <= n; i += apart, ++q) {
+                    const uint32_t idx = MicroMesh::index(i, j, n);
+                    T.eval(i, j, q->at, q->normal);
+                    q->start = q->now = float(g[idx]) * mm.step, q->free = free ? free[idx] : 1.0f;
+                }
+        }
+    }, 64, 2);
+    struct Sum {
+        glm::dvec3 nrm{0.0}, ctr{0.0}, by{0.0};
+        double w = 0.0, near = 0.0;
+        void add(const Sum& o) { nrm += o.nrm, ctr += o.ctr, by += o.by, w += o.w, near += o.near; }
+    };
+    std::vector<Sum> sums;
+    const float gap = baseEdge_ / float(n) * float(apart);
+    for (size_t k = 0; k < D; ++k) {
+        LayKernel& d = kernels[k];
+        const std::vector<uint32_t>& tris = reached[k];
+        if (tris.empty()) continue;
+        constexpr size_t kBlock = 32;
+        const auto over = [&](auto&& each) {
+            sums.assign((tris.size() + kBlock - 1) / kBlock, Sum{});
+            poolFor(tris.size(), [&](size_t b, size_t e) {
+                Sum s;
+                for (size_t i = b; i < e; ++i)
+                    for (Sampled *q = &sample[size_t(tris[i]) * per], *end = q + per; q < end; ++q) each(*q, s);
+                sums[b / kBlock] = s;
+            }, kBlock, 2);
+            Sum all;
+            for (const Sum& s : sums) all.add(s);
+            return all;
+        };
+        // Where the pen touches now: the surface it was put on has gone this far since the stroke began.
+        const float close = std::max(0.25f * d.r, 1.5f * gap);
+        const Sum carried = over([&](const Sampled& q, Sum& s) {
+            const float far = glm::distance(q.at + q.normal * q.start, d.center);
+            if (far < close) s.by += glm::dvec3(q.normal * ((q.now - q.start) * (1.0f - far / close))), s.near += 1.0f - far / close;
+        });
+        if (carried.near > 0.0) d.center += glm::vec3(carried.by / carried.near);
+        const Sum area = over([&](const Sampled& q, Sum& s) {
+            const glm::vec3 p = q.at + q.normal * q.now, o = p - d.center;
+            const float far = glm::dot(o, o);
+            if (far >= d.r2) return;
+            const float w = brushFalloff(std::sqrt(far), d.r, d.focal);
+            s.nrm += glm::dvec3(q.normal * w), s.ctr += glm::dvec3(p * w), s.w += w;
+        });
+        glm::vec3 normal = -dabs[k].viewDir, middle = d.center;
+        if (area.w > 0.0) {
+            middle = glm::vec3(area.ctr / area.w);
+            const double len = glm::length(area.nrm);
+            if (len > 1e-12) normal = glm::vec3(area.nrm / len);
+        }
+        d.settle(normal, middle);
+        over([&](Sampled& q, Sum&) { q.now += d.add(q.at + q.normal * q.now, q.normal, q.free); });
+    }
+    float need = 0.0f;
+    for (const Sampled& q : sample) need = std::max(need, std::abs(q.now));
+    std::vector<Sampled>().swap(sample);
+    layPlaneMs = lapMs(clock);
+
+    // 3. Every grid point through its dabs. The range is made wide enough first (it costs precision, so no more than the sample asks for); a point
+    // between the sample's that still passes it says how far, and all of them are written again from the stroke's start.
+    changed_.assign(C, 0);
+    std::vector<float> past((C + 7) / 8, 0.0f);
+    std::vector<uint64_t> visited((C + 7) / 8, 0);
+    for (int tries = 0; tries < 4; ++tries) {
+        widen(mm, need * (tries ? 1.1f : 1.02f));
+        std::fill(past.begin(), past.end(), 0.0f);
+        const float step = mm.step, invStep = 1.0f / step;
+        poolFor(C, [&](size_t b, size_t e) {
+            thread_local std::vector<float> base;
+            MicroTriangle T;
+            float most = 0.0f;
+            uint64_t count = 0;
+            for (size_t c = b; c < e; ++c) {
+                const uint32_t t = cand_[c];
+                T.set(m, t, n);
+                int16_t* g = mm.disp.data() + size_t(t) * S;
+                const int16_t* old = oldDisp_.data() + size_t(tileOf_[t] - 1) * S;
+                const float* free = freedom(t, base);
+                int range = 0;
+                bool any = false;
+                for (uint32_t j = 0, idx = 0; j <= n; ++j)
+                    for (uint32_t i = 0; i + j <= n; ++i, ++idx) {
+                        g[idx] = old[idx];
+                        if (!free || free[idx] > 0.0f) {
+                            glm::vec3 at, nn;
+                            T.eval(i, j, at, nn);
+                            const float from = float(old[idx]) * step;
+                            float h = from;
+                            for (uint32_t w = first[c]; w < first[c + 1]; ++w) h += kernels[which[w]].add(at + nn * h, nn, free ? free[idx] : 1.0f);
+                            if (h != from) {
+                                if (std::abs(h * invStep) > 32767.0f) most = std::max(most, std::abs(h));
+                                g[idx] = quantizeUnits(h * invStep), any = true;
+                            }
+                        }
+                        range = std::max(range, std::abs(int(g[idx])));
+                    }
+                count += S;
+                changed_[c] = any;
+                if (any) mm.triRange[t] = uint16_t(std::max(range, int(mm.triRange[t])));
+            }
+            past[b / 8] = most, visited[b / 8] = count;
+        }, 8, 2);
+        const float most = *std::max_element(past.begin(), past.end());
+        if (most == 0.0f) break;
+        need = most;
+    }
+    for (uint64_t c : visited) points += c;
+    layPointsMs = lapMs(clock);
+
+    // 4. The shared points.
+    stitch(m, mm, cand_, changed_.data());
+    layStitchMs = lapMs(clock);
+    return true;
+}
+
 bool MicroStroke::dabTiles(Mesh& m, BrushType type, const glm::vec3& center, float r, float s, bool invert, float focal,
                            const glm::vec3& areaNormal, const glm::vec3& areaCenter, const glm::vec3& right, const glm::vec3& up,
                            const BrushAlpha* alpha, const std::function<float(const glm::vec3&)>& texture, int depth,
