@@ -176,6 +176,12 @@ bool scattered(uint32_t v, size_t one) { return one <= 1 || (uint64_t(v) * 0x9E3
 
 } // namespace
 
+std::vector<ScreenSculpt::OnMesh> ScreenSculpt::settled(size_t from) const {
+    std::vector<OnMesh> dabs;
+    for (size_t i = from; planned() && i < laid_.size(); ++i) dabs.push_back(laid_[i].mesh);
+    return dabs;
+}
+
 std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch* scratch) const {
     // A slow pen lays many small shares of a dab close together: they are taken as one.
     std::vector<OnMesh> dabs;

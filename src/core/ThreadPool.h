@@ -90,6 +90,21 @@ struct PoolInline {
     }
 };
 
+// While one is alive, poolFor on this thread uses `pool` instead of the shared one: work beside the pen for which a frame's own must never have to go inline.
+struct PoolInstead {
+    explicit PoolInstead(ThreadPool& pool) : was_(current()) { current() = &pool; }
+    ~PoolInstead() { current() = was_; }
+    PoolInstead(const PoolInstead&) = delete;
+    PoolInstead& operator=(const PoolInstead&) = delete;
+    static ThreadPool*& current() {
+        thread_local ThreadPool* p = nullptr;
+        return p;
+    }
+
+private:
+    ThreadPool* was_;
+};
+
 // While one is alive, the calling thread runs at a lower priority than the frame's (a stroke's undo packing after the
 // release, #184: at the same priority it slowed the next frames' pool work up to 5x on the floor tier); the old
 // priority comes back after (std::async may run on a pooled thread). Best effort: nothing if the system refuses.
@@ -117,7 +132,7 @@ void poolFor(size_t n, F&& fn, size_t block = 4096, size_t minBlocks = 4) {
         return;
     }
     const std::function<void(size_t)> job = [&](size_t b) { fn(b * block, std::min(n, (b + 1) * block)); };
-    ThreadPool::shared().run(blocks, job);
+    (PoolInstead::current() ? *PoolInstead::current() : ThreadPool::shared()).run(blocks, job);
 }
 
 } // namespace sf

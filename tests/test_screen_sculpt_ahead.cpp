@@ -7,14 +7,17 @@
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptAhead.h"
+#include "core/ScreenSculptAheadWorker.h"
 #include "core/ScreenSculptWeights.h"
 #include "core/Sculpt.h"
+#include "core/ThreadPool.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
 #include <atomic>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -239,6 +242,71 @@ TEST(screen_sculpt_what_is_laid_ahead_can_be_read_meanwhile) {
             way.held = mirrored, way.mirrored = mirrored;
             views(ball, way);
         }
+}
+
+TEST(screen_sculpt_a_thread_beside_the_pen_lays_ahead) {
+    const Ball ball;
+    LayAheadWorker worker(2);
+    size_t ahead = 0;
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay})
+        for (const bool slow : {false, true}) { // a hand quicker than the thread, and one it keeps up with
+            const auto s = std::make_shared<Stroke>(ball, Way{"", brush});
+            CHECK(s->pic.settled(0).size() == s->all.size());
+            LayAheadWorker::Stroke w;
+            w.held = s, w.mesh = &s->mesh, w.scratch = s->scratch, w.shows = true;
+            CHECK(worker.begin(w) && !worker.begin(w));
+            for (size_t k = 0; k < s->all.size(); ++k) {
+                worker.feed(s.get(), {s->all[k]});
+                worker.feed(&ball, {s->all[k]}); // (somebody else's: nothing)
+                CHECK(worker.fed(s.get()) == k + 1);
+                if (const auto seen = worker.seen(s.get())) CHECK(seen->dabs <= k + 1 && seen->mesh == &s->mesh);
+                if (slow) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+            if (slow)
+                for (int i = 0; i < 5000 && !(worker.seen(s.get()) && worker.seen(s.get())->dabs == s->all.size()); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            LayAhead* laid = worker.take(s.get());
+            CHECK(!slow || (laid && laid->dabs() == s->all.size()));
+            ahead += laid ? laid->dabs() : 0;
+            std::vector<uint32_t> p;
+            std::vector<glm::vec3> m;
+            s->pic.lay(s->mesh, s->scratch, p, m, laid);
+            CHECK(p == s->points && m == s->moves);
+            worker.rest(s.get());
+            CHECK(worker.take(s.get()) == nullptr && worker.seen(s.get()) == nullptr && worker.fed(s.get()) == 0);
+        }
+    CHECK(ahead >= 240);
+    // Dropped in the middle of it: the mesh is free again at once, and the next stroke may begin.
+    const auto s = std::make_shared<Stroke>(ball, Way{"", BrushType::Clay});
+    LayAheadWorker::Stroke w;
+    w.held = s, w.mesh = &s->mesh, w.scratch = s->scratch;
+    double longest = 0.0;
+    for (int i = 0; i < 20; ++i) {
+        CHECK(worker.begin(w));
+        worker.feed(s.get(), s->all);
+        std::this_thread::sleep_for(std::chrono::milliseconds(i));
+        const auto t0 = std::chrono::steady_clock::now();
+        worker.drop(s.get());
+        longest = std::max(longest, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    }
+    std::printf("  %zu dabs of 480 ahead; dropped: back in at most %.2f ms\n", ahead, longest);
+    // Too much of it: laid without.
+    w.limit = 1000;
+    CHECK(worker.begin(w));
+    worker.feed(s.get(), s->all);
+    for (int i = 0; i < 5000 && !worker.figures().over; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    CHECK(worker.figures().over && worker.take(s.get()) == nullptr);
+}
+
+// A thread with a pool of its own leaves the shared one to the frame.
+TEST(pool_instead_of_the_shared_one) {
+    ThreadPool own(2);
+    std::thread([&] {
+        const PoolInstead instead(own);
+        std::atomic<size_t> n{0}, shared{0};
+        poolFor(64, [&](size_t from, size_t to) { n += to - from, shared += ThreadPool::shared().busy(); }, 1);
+        CHECK(n == 64 && shared == 0);
+    }).join();
+    CHECK(PoolInstead::current() == nullptr);
 }
 
 TEST(screen_sculpt_laid_ahead_is_laid_at_once) {

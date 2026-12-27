@@ -1,0 +1,79 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// LayAhead on a thread beside the pen's, with a small pool of its own. One stroke at a time.
+#pragma once
+
+#include "core/ScreenSculptAhead.h"
+
+#include <atomic>
+#include <condition_variable>
+#include <cstddef>
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+namespace sf {
+
+class ThreadPool;
+
+class LayAheadWorker {
+public:
+    // Threads it may take on a computer whose frames use `frame` of them: 1, from 6 on 2.
+    static int threadsFor(int frame) { return frame >= 6 ? 2 : 1; }
+
+    explicit LayAheadWorker(int threads);
+    ~LayAheadWorker();
+    LayAheadWorker(const LayAheadWorker&) = delete;
+    LayAheadWorker& operator=(const LayAheadWorker&) = delete;
+
+    struct Stroke {
+        std::shared_ptr<const void> held; // kept as long as anything of the stroke is read here (its dabs' rules); also its name for drop() and take()
+        const Mesh* mesh = nullptr;       // stands still until drop() or take() is back
+        ScreenSculpt::Scratch scratch;    // its weights, whole: nobody asks for more of them later
+        const SymCopy* image = nullptr;   // lives as long as `held`
+        size_t limit = size_t(512) << 20; // bytes of points; over it the stroke is laid without this
+        bool shows = false;
+        LayAhead::Beside beside;
+    };
+    // A stroke begins. False: another one is still in hand.
+    bool begin(Stroke s);
+    size_t fed(const void* held) const; // its dabs handed in so far
+    void feed(const void* held, const std::vector<ScreenSculpt::OnMesh>& more); // the next ones, in order
+    std::shared_ptr<const LayAhead::Seen> seen(const void* held) const;
+    // It won't be laid from here: back as soon as the mesh isn't read any more, within a page or so (in its first moments: once the whole mesh is looked over). Another stroke's name: nothing.
+    void drop(const void* held);
+    // To lay it (ScreenSculpt::lay's `ahead`): the dabs laid by now, after the batch in hand; the rest is lay()'s. Null: nothing here. rest() when done.
+    LayAhead* take(const void* held);
+    void rest(const void* held);
+    struct Figures {
+        size_t batches = 0, dabs = 0, bytes = 0; // the most it held
+        double ms = 0.0, longest = 0.0;          // laying; one batch
+        bool over = false;                       // the limit
+    };
+    Figures figures() const; // of the last stroke
+
+private:
+    struct Job {
+        Stroke s;
+        LayAhead store;
+        std::vector<ScreenSculpt::OnMesh> dabs;
+        std::atomic<bool> stop{false};
+        bool begun = false, reading = false, taken = false; // guarded by mutex_, as `dabs`
+    };
+    static constexpr size_t kBatch = 16; // dabs at most: a reader's news and take()'s wait
+    void loop(int threads);
+    void leave(); // job_ to the thread, which gives its memory back (mutex_ held)
+
+    mutable std::mutex mutex_;
+    std::condition_variable work_, still_;
+    std::shared_ptr<Job> job_;
+    std::deque<std::shared_ptr<Job>> gone_;
+    Figures figures_;
+    bool end_ = false;
+    std::thread thread_;
+};
+
+} // namespace sf

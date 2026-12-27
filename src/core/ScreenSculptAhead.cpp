@@ -49,7 +49,8 @@ void LayAhead::begin(const Mesh& mesh, const ScreenSculpt::Scratch& scratch, con
     }, 64);
 }
 
-void LayAhead::add(const std::vector<ScreenSculpt::OnMesh>& all) {
+void LayAhead::add(const std::vector<ScreenSculpt::OnMesh>& all, const std::atomic<bool>* stop) {
+    const auto stopped = [stop] { return stop && stop->load(std::memory_order_relaxed); };
     if (!way_.mesh || all.size() <= dabs_) return;
     const std::vector<ScreenSculpt::OnMesh> dabs(all.begin() + std::ptrdiff_t(dabs_), all.end());
     dabs_ = all.size();
@@ -85,9 +86,9 @@ void LayAhead::add(const std::vector<ScreenSculpt::OnMesh>& all) {
     for (size_t i = 0; i < is.size(); ++i)
         if (is[i]) near.push_back(uint32_t(i));
     poolFor(near.size(), [&](size_t b, size_t e) {
-        for (size_t i = b; i < e; ++i) lay(pages_[near[i]], near[i], cells, dabs, keeps);
+        for (size_t i = b; i < e && !stopped(); ++i) lay(pages_[near[i]], near[i], cells, dabs, keeps);
     }, 1);
-    if (!shows_) return;
+    if (!shows_ || stopped()) return;
     auto now = std::make_shared<Seen>();
     now->mesh = way_.mesh, now->dabs = dabs_;
     now->pages.assign(pages_.begin(), pages_.end());
