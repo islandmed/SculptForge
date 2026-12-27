@@ -5,6 +5,7 @@
 #include "TestHarness.h"
 
 #include "core/BVH.h"
+#include "core/Document.h"
 #include "core/Precision.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
@@ -604,37 +605,92 @@ TEST(screen_sculpt_points_a_cut_hole_left_behind_stay_where_they_are) {
     }
 }
 
+namespace {
+
+using Taken = ScreenSculpt::Taken;
+
+std::vector<ScreenSculpt::OnMesh> strokeWith(const Hills& h, const Mesh& mesh, Taken* taken) {
+    ScreenSculpt pic;
+    CHECK(pic.begin(h.v, h.depth));
+    const ScreenSculpt::Dab d = h.dab(BrushType::Clay, 0.0f, 0.0f);
+    pic.ground(mesh, 32, &d, {}, false, {}, taken);
+    h.stroke(pic, BrushType::Clay, 0.0f);
+    return pic.onMesh(nullptr, nullptr);
+}
+
+bool sameDabs(const std::vector<ScreenSculpt::OnMesh>& a, const std::vector<ScreenSculpt::OnMesh>& b) {
+    bool all = a.size() == b.size() && !a.empty();
+    for (size_t i = 0; all && i < a.size(); ++i)
+        all = a[i].kernel.center == b[i].kernel.center && a[i].kernel.areaNormal == b[i].kernel.areaNormal && a[i].kernel.areaCenter == b[i].kernel.areaCenter;
+    return all;
+}
+
+// A dent of radius r at `at`, sent to the renderer.
+void dent(Mesh& mesh, const glm::vec3& at, float r) {
+    for (uint32_t v = 0; v < mesh.vertexCount(); ++v)
+        if (glm::distance(mesh.positions[v], at) < r) mesh.positions[v] += mesh.normals[v] * (0.3f * r), mesh.markDirty(v);
+    mesh.clearDirty();
+}
+
+} // namespace
+
 TEST(screen_sculpt_points_read_before_the_press_are_the_same_or_read_again) {
     const Hills h;
-    const auto strokeOn = [&](const Mesh& mesh, ScreenSculpt::Taken* taken) {
-        ScreenSculpt pic;
-        CHECK(pic.begin(h.v, h.depth));
-        const ScreenSculpt::Dab d = h.dab(BrushType::Clay, 0.0f, 0.0f);
-        pic.ground(mesh, 32, &d, {}, false, {}, taken);
-        h.stroke(pic, BrushType::Clay, 0.0f);
-        return pic.onMesh(nullptr, nullptr);
-    };
-    const auto same = [](const std::vector<ScreenSculpt::OnMesh>& a, const std::vector<ScreenSculpt::OnMesh>& b) {
-        bool all = a.size() == b.size() && !a.empty();
-        for (size_t i = 0; all && i < a.size(); ++i)
-            all = a[i].kernel.center == b[i].kernel.center && a[i].kernel.areaNormal == b[i].kernel.areaNormal && a[i].kernel.areaCenter == b[i].kernel.areaCenter;
-        return all;
-    };
-    const auto want = strokeOn(h.mesh, nullptr);
-    ScreenSculpt::Taken taken;
-    taken.start(h.mesh, 32);
-    CHECK(!taken.take(h.mesh, 1000));
+    Mesh mesh = h.mesh;
+    Taken none;
+    none.start(mesh, 32);
+    CHECK(!none.holds(mesh, 32)); // (marks waiting: it may be anything)
+    mesh.clearDirty();
+    const auto want = strokeWith(h, mesh, nullptr);
+    Taken taken;
+    taken.start(mesh, 32);
+    CHECK(!taken.take(mesh, 1000));
     CHECK(taken.who.size() == 1000);
-    ScreenSculpt::Taken part = taken;
-    CHECK(same(strokeOn(h.mesh, &part), want)); // (begun only: the rest at the press)
+    Taken part = taken;
+    CHECK(sameDabs(strokeWith(h, mesh, &part), want)); // (begun only: the rest at the press)
     CHECK(part.each == 0);
-    while (!taken.take(h.mesh, 1000)) {}
-    const ScreenSculpt::Taken all = taken;
-    CHECK(same(strokeOn(h.mesh, &taken), want));
-    // The mesh has moved since: they don't hold, nor for another number of points.
-    Mesh moved = h.mesh;
-    for (glm::vec3& p : moved.positions) p += h.n * 0.01f;
-    CHECK(all.holds(h.mesh, 32) && !all.holds(moved, 32) && !all.holds(h.mesh, 16));
-    ScreenSculpt::Taken old = all;
-    CHECK(same(strokeOn(moved, &old), strokeOn(moved, nullptr)));
+    while (!taken.take(mesh, 1000)) CHECK(taken.holds(mesh, 32));
+    CHECK(taken.holds(mesh, 32) && !taken.holds(mesh, 16));
+    CHECK(sameDabs(strokeWith(h, mesh, &taken), want));
+}
+
+// Two copies of a Part, one small stroke on each at different places: as many points, as many undo steps, and all but a few points the same.
+TEST(screen_sculpt_points_read_before_the_press_are_of_this_part) {
+    const Hills h;
+    Document doc;
+    doc.mesh = h.mesh;
+    doc.mesh.clearDirty();
+    const int second = doc.addPart(Mesh(doc.mesh), "copy", false);
+    const glm::vec3 pen = strokeWith(h, doc.mesh, nullptr).front().kernel.center;
+    dent(doc.mesh, pen, 0.03f);
+    Taken taken;
+    taken.start(doc.mesh, 32);
+    while (!taken.take(doc.mesh, 1000)) CHECK(taken.holds(doc.mesh, 32));
+    doc.selectPart(second);
+    dent(doc.mesh, pen + glm::vec3(0.5f, 0.0f, 0.0f), 0.03f);
+    CHECK(doc.mesh.vertexCount() == taken.points);
+    CHECK(!taken.holds(doc.mesh, 32));
+    const auto want = strokeWith(h, doc.mesh, nullptr);
+    CHECK(sameDabs(strokeWith(h, doc.mesh, &taken), want));
+}
+
+// A preview moves the model between two parts of the reading and is taken back, with no undo step: what was read meanwhile doesn't stay.
+TEST(screen_sculpt_points_read_during_a_preview_are_read_again) {
+    const Hills h;
+    Mesh mesh = h.mesh;
+    mesh.clearDirty();
+    const auto before = mesh.positions;
+    const auto want = strokeWith(h, mesh, nullptr);
+    dent(mesh, want.front().kernel.center, 0.2f);
+    Taken taken;
+    taken.start(mesh, 32);
+    CHECK(!taken.take(mesh, 2000));
+    mesh.positions = before;
+    CHECK(taken.holds(mesh, 32)); // (a move nobody marked: nothing on the screen would show it either)
+    mesh.markAllDirty();
+    CHECK(!taken.holds(mesh, 32)); // not sent to the renderer yet,
+    CHECK(!taken.take(mesh, 1000) && taken.who.size() == 2000);
+    mesh.clearDirty();
+    CHECK(!taken.holds(mesh, 32)); // nor after it
+    CHECK(sameDabs(strokeWith(h, mesh, &taken), want));
 }

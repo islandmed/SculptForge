@@ -7,6 +7,7 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -284,30 +285,32 @@ uint32_t levelOf(size_t each) {
 void ScreenSculpt::Taken::start(const Mesh& mesh, size_t every) {
     const uint32_t level = levelOf(every);
     who.clear(), pos.clear(), nrm.clear();
-    each = size_t(1) << level, points = mesh.vertexCount();
+    each = size_t(1) << level, points = mesh.vertexCount(), stamp = mesh.dirty() ? 0 : mesh.changeStamp, parted = false;
     const size_t rows = (points + each - 1) >> level;
     who.reserve(rows), pos.reserve(rows), nrm.reserve(rows);
 }
 
 bool ScreenSculpt::Taken::take(const Mesh& mesh, size_t more) {
-    if (each == 0 || mesh.vertexCount() != points || mesh.normals.size() != points) return false;
+    if (!holds(mesh, each)) return false;
     const uint32_t level = levelOf(each);
     const size_t rows = (points + each - 1) >> level, from = who.size(), to = std::min(rows, from + more);
     who.resize(to), pos.resize(to), nrm.resize(to);
+    std::atomic<bool> some{false};
     poolFor(to - from, [&](size_t b, size_t e) {
+        bool any = false;
         for (size_t i = from + b; i < from + e; ++i) {
             const uint32_t v = chosen(i, level, points);
             who[i] = v, pos[i] = mesh.positions[v], nrm[i] = mesh.normals[v];
+            any = any || loose(mesh, v);
         }
+        if (any) some = true;
     }, 1 << 14);
+    parted = parted || some;
     return to == rows;
 }
 
 bool ScreenSculpt::Taken::holds(const Mesh& mesh, size_t every) const {
-    if (each != size_t(1) << levelOf(every) || points != mesh.vertexCount() || mesh.normals.size() != points) return false;
-    for (size_t i = 0; i < who.size(); i += 61)
-        if (pos[i] != mesh.positions[who[i]] || nrm[i] != mesh.normals[who[i]]) return false;
-    return true;
+    return stamp != 0 && stamp == mesh.changeStamp && !mesh.dirty() && each == size_t(1) << levelOf(every) && points == mesh.vertexCount() && mesh.normals.size() == points;
 }
 
 void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const Weight& weight, bool edges, const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown, Taken* taken) {
@@ -323,8 +326,12 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
     };
     const auto size = [&](size_t to) { g->who.resize(to), g->pos.resize(to), g->nrm.resize(to); };
     g->each = g->thin = size_t(1) << level;
+    const auto t0 = std::chrono::steady_clock::now();
+    const auto spent = [&] { return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count(); };
+    bool whole = false; // none of the thin ones is of no triangle: looked at already
     if (taken && !shown && taken->holds(mesh, each)) {
         taken->take(mesh, rows);
+        whole = !taken->parted;
         g->who = std::move(taken->who), g->pos = std::move(taken->pos), g->nrm = std::move(taken->nrm);
     } else {
         size(rows);
@@ -334,6 +341,7 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
     }
     if (taken) *taken = {};
     ground_ = g, planned_ = true;
+    groundMs_[0] = spent();
     if (brush && !grounded(*brush)) {
         // One of fewer: of all that the view shows and what a brush at its edge reaches beside it. More than a million: round the brush, as far out as that
         // gives. Elsewhere those there are. (Coarse ground: all of them, however few.)
@@ -392,8 +400,10 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
             for (size_t i = from; i < to; ++i) put(i, list[i]);
         }, 1 << 14);
     }
-    std::vector<uint8_t> parted((g->who.size() + kPart - 1) / kPart, 0);
-    poolFor(g->who.size(), [&](size_t from, size_t to) {
+    groundMs_[1] = spent();
+    const size_t look = whole ? g->dense : g->who.size();
+    std::vector<uint8_t> parted((look + kPart - 1) / kPart, 0);
+    poolFor(look, [&](size_t from, size_t to) {
         for (size_t i = from; i < to && !parted[from / kPart]; ++i) parted[from / kPart] = loose(mesh, g->who[i]);
     }, kPart);
     if (std::any_of(parted.begin(), parted.end(), [](uint8_t p) { return p != 0; })) {
@@ -405,9 +415,11 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
         g->dense = dense;
         size(kept);
     }
+    groundMs_[2] = spent();
     g->know(mesh, weight, edges);
     g->masked = std::any_of(g->weights.begin(), g->weights.end(), [](float w) { return w >= 0.0f && w < 1.0f; });
     g->seen = z_;
+    groundMs_[3] = spent();
 }
 
 const std::vector<uint32_t>& ScreenSculpt::Ground::near(const glm::vec3& at, float radius, bool keep) {

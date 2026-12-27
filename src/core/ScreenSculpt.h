@@ -70,19 +70,23 @@ public:
     // that asks for them. `shown`: where a point is drawn and its normal, if not where it lies.
     using Weight = std::function<float(uint32_t)>;
     // Those of them all over the mesh, read before the press, a part at a time while nothing else is done (on a heavy mesh they take longer than a press may).
-    // They hold for the mesh as it stood: ground() looks at some and reads them all again if it has changed; what is missing it reads itself.
+    // They hold for the mesh as it stood (Mesh::changeStamp): if it has changed, ground() reads them all again; what is missing it reads itself.
     struct Taken {
         std::vector<uint32_t> who;
         std::vector<glm::vec3> pos, nrm;
-        size_t each = 0, points = 0; // of which mesh
+        size_t each = 0, points = 0;
+        uint64_t stamp = 0;  // of which mesh
+        bool parted = false; // some of them are of no triangle
         void start(const Mesh& mesh, size_t each);
-        bool take(const Mesh& mesh, size_t rows); // that many more. True: that was all
+        bool take(const Mesh& mesh, size_t rows); // that many more, if they hold. True: that was all
         bool holds(const Mesh& mesh, size_t each) const;
     };
     void ground(const Mesh& mesh, size_t each, const Dab* brush = nullptr, const Weight& weight = {}, bool edges = false,
                 const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown = {}, Taken* taken = nullptr); // `taken`: used up
     bool grounded(const Dab& d) const; // enough of them under this brush for its plane, or all there are there
     size_t groundPoints() const { return ground_ ? ground_->pos.size() : 0; }
+    // What ground() took, in ms since it began: the points all over, the denser ones, those of no triangle, the end.
+    const float* groundMs() const { return groundMs_; }
     size_t groundBytes() const;
     size_t scarce() const { return scarce_; } // dabs of this stroke with too few of those points for a plane though the mesh has more there: lay() then takes
                                               // the planes of the whole stroke from the mesh
@@ -232,6 +236,7 @@ private:
     bool allThere(const glm::vec3& center, float reach, float pixels) const; // every point of the mesh within reach goes along
     static void moveGround(Ground& g, const OnMesh& d);
     std::shared_ptr<Ground> ground_; // goes on from stroke to stroke; one that is finished doesn't look at it again
+    float groundMs_[4] = {};
     bool planned_ = false;           // the dabs have their planes from it: for good, unless
     size_t scarce_ = 0;
     bool planned() const { return planned_ && scarce_ == 0; }

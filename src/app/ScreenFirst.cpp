@@ -192,11 +192,11 @@ ScreenSculpt::Dab App::screenFirstBrush(const ScreenSculpt& pic, float x, float 
 void App::screenFirstGround() {
     const Uint64 t0 = SDL_GetTicksNS();
     const ScreenSculpt::Dab d = screenFirstBrush(picture_->pic, lastX_, lastY_);
-    const size_t before = pictureTakenAt_ == doc_.undo.revision() ? pictureTaken_.who.size() : 0;
-    if (before == 0) pictureTaken_ = {};
+    const size_t before = pictureTaken_.holds(doc_.mesh, groundEach(doc_.mesh)) ? pictureTaken_.who.size() : 0;
     picture_->pic.ground(doc_.mesh, groundEach(doc_.mesh), &d, {}, false, {}, &pictureTaken_);
     pictureTakenAll_ = false;
-    SDL_Log("picture stroke: %zu points of the model go along, taken in %.1f ms (%zu of them read before the press)", picture_->pic.groundPoints(), msSince(t0), before);
+    SDL_Log("picture stroke: %zu points of the model go along, taken in %.1f ms (%zu read before the press; by %.1f ms all over, %.1f denser ones, %.1f of no triangle, %.1f end)", picture_->pic.groundPoints(), msSince(t0), before,
+            double(picture_->pic.groundMs()[0]), double(picture_->pic.groundMs()[1]), double(picture_->pic.groundMs()[2]), double(picture_->pic.groundMs()[3]));
 }
 
 void App::screenFirstGather() {
@@ -206,14 +206,14 @@ void App::screenFirstGather() {
         pictureTakenAll_ = false;
         return;
     }
-    if (screenFirst_ != ScreenFirst::Off || picture_ || !pictureStrokes_.empty() || drag_ != Drag::None || strokeDraining() || doc_.sculptor.strokeActive() || !pictureWhy_.empty() ||
-        (solver_ && solver_->busy()) || mesh.topologyDirty || mesh.dirtyBegin < mesh.dirtyEnd || mesh.normals.size() != mesh.vertexCount())
-        return;
-    if (pictureTaken_.each == 0 || pictureTakenAt_ != doc_.undo.revision() || pictureTaken_.points != mesh.vertexCount()) {
-        pictureTaken_.start(mesh, groundEach(mesh));
-        pictureTakenAt_ = doc_.undo.revision(), pictureTakenAll_ = false;
+    // (While strokes are laid the mesh is the solver thread's: not even a look at its marks.)
+    if (screenFirst_ != ScreenFirst::Off || picture_ || !pictureStrokes_.empty() || (solver_ && solver_->busy()) || drag_ != Drag::None || strokeDraining() || doc_.sculptor.strokeActive()) return;
+    if (!pictureTaken_.holds(mesh, groundEach(mesh))) {
+        pictureTaken_ = {}, pictureTakenAll_ = false;
+        if (mesh.dirty() || mesh.changeStamp == 0 || mesh.normals.size() != mesh.vertexCount()) return; // (not with the renderer yet)
     }
-    if (pictureTakenAll_) return;
+    if (pictureTakenAll_ || screenFirstRefusal()) return; // (the next stroke as things are set now, not the last one's)
+    if (pictureTaken_.each == 0) pictureTaken_.start(mesh, groundEach(mesh));
     pictureTakenAll_ = pictureTaken_.take(mesh, size_t(1) << 17); // (some 2 ms)
     if (!pictureTakenAll_) redrawIn(0.0);
 }
