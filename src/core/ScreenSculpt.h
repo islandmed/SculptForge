@@ -277,6 +277,8 @@ public:
     static Waiting waiting(std::span<const ScreenSculpt* const> strokes);
     static void waitedMove(const Waiting& w, glm::vec3& at, glm::vec3& normal); // the shader's rule on the CPU
     void clear();
+    // Room for a picture of so many pixels, before there is one: a part of it each call, true once all of it is there. Not while this one is a picture.
+    bool reserve(size_t pixels);
 
     // A stroke begun on others' picture finds its places where that picture has them: nearly where the mesh will, and at an outline they have moved up to a tenth
     // of the brush beside it. Once those strokes are on the mesh it is done again, all of it, as from a new picture (ScreenSculptAgain.cpp).

@@ -306,6 +306,8 @@ bool App::palmMouseEvent(const SDL_Event& e) {
 }
 
 bool App::touchMouseEvent(const SDL_Event& e) {
+    if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) lastInputFinger_ = e.button.which == SDL_TOUCH_MOUSEID;
+    if (e.type == SDL_EVENT_MOUSE_MOTION) lastInputFinger_ = e.motion.which == SDL_TOUCH_MOUSEID;
     switch (e.type) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         if (e.button.which != SDL_TOUCH_MOUSEID || e.button.button != SDL_BUTTON_LEFT) return false;

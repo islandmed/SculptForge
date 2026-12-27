@@ -37,6 +37,9 @@ for name, more, times in (("quick", {}, 0), ("quick-log", {"SF_STROKE_LOG": "1"}
     want(name, log, "px of depth from what was shown", times)
     want(name, log, "moved by the card", 2)
     want(name, log, "of the card's memory given back", 2)
+    between = log.split("of the card's memory given back")
+    if len(between) < 2 or "the pen is near" not in between[1]:
+        fails.append(f"{name}: the memory was not taken again as the pen came near, before the press")
 log, out = play("parts", "quick_parts", SF_PICTURE_FAIL="2")
 want("parts", log, "moved by the processor", 1)
 want("parts", log, "no picture to paint on, the mesh takes this stroke", 1)

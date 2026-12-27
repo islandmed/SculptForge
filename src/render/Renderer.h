@@ -392,6 +392,11 @@ public:
     void setWaiting(uint32_t id, const ScreenSculpt::Waiting& w);
     bool pictureStands() const { return pictureHeld_; }
     size_t pictureBytes() const { return picture_.bytes(); } // what pictures hold on the card, one standing or not
+    // ... taken before there is one, a piece each call (a few ms at most): true once the next holdPicture finds all it wants. `pixels`: the picture's own size.
+    bool pictureAtHand(glm::ivec2& pixels) {
+        pixels = {pictureRect_.z, pictureRect_.w};
+        return pictureHeld_ || pictureFrom_.z == 0 || picture_.atHand(pictureFrom_.x, pictureFrom_.y, pixels, drawList_.size() > 1);
+    }
     void forgetPicture() { if (!pictureHeld_) picture_.forget(); } // ... given back; the next one takes it anew
     // The held picture needs pictureByDabs: setPictureMoved can't shade its material, or knows nothing of the Parts in front (the view's depth is the active one's by now).
     bool pictureOnlyByDabs() const { return (!pictureLook_.plain() && !pictureSettings_.unlit) || (drawList_.size() > 1 && picture_.hasFacts()); }

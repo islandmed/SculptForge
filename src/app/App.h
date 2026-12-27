@@ -749,6 +749,12 @@ private:
     void screenFirstRestOver();
     void screenFirstForget(); // once a frame: no picture for a while, or the new engine off, and its memory is given back
     double pictureGoneAt_ = 0.0;
+    void screenFirstNear(); // once a frame: the pen has come over the view with nothing to do yet, and what the next picture wants is taken, a piece a frame
+    void screenFirstAway(); // the window is minimised or hidden: given back now
+    glm::vec2 pictureNear_{-1.0f};
+    double pictureNearAt_ = 0.0; // the pointer last moved over the view
+    int pictureNearFrames_ = 0;
+    double pictureNearWorst_ = 0.0;
     void setPictureStrokes(bool on);
     void drawPictureStrokesChip();
     std::string pictureWhy_; // why the last stroke on a heavy model went today's way; empty: it did not
@@ -824,6 +830,7 @@ private:
     glm::vec2 predictedPointer() const; // where the pen will be when this frame shows (the cursor, the head)
     static uint64_t meshStateHash(const Mesh& mesh); // --measure-stroke SF_MEASURE_VERIFY=1
     bool verifyStroke(uint64_t before, const std::vector<glm::vec2>& dabs, const std::vector<float>& radii);
+    bool lastInputFinger_ = false; // ... from a finger: it comes with its press, never before it
     bool lastInputPen_ = false; // the last mouse event came from a pen (SDL_PEN_MOUSEID)
     bool penSeen_ = false;
     BrushType strokeBrush_ = BrushType::Standard;

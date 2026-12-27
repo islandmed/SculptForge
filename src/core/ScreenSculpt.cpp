@@ -46,6 +46,12 @@ void ScreenSculpt::Rect::add(const Rect& o) {
     x0 = std::min(x0, o.x0), y0 = std::min(y0, o.y0), x1 = std::max(x1, o.x1), y1 = std::max(y1, o.y1);
 }
 
+bool ScreenSculpt::reserve(size_t pixels) {
+    for (std::vector<float>* v : {&z0_, &z_, &moved_})
+        if (v->size() < pixels) return v->assign(pixels, 0.0f), false; // (written to: memory only asked for is taken at the first write)
+    return true;
+}
+
 void ScreenSculpt::clear() {
     dabs_ = 0, strokesOn_ = 1;
     laid_.clear(), asked_.clear(), others_.clear(), cast_ = {};

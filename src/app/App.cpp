@@ -2577,6 +2577,10 @@ void App::dispatchEvent(const SDL_Event& event) {
         windowFocused_ = true;
         syncModifiersFromOs(); // (keys let go while another window had focus)
         break;
+    case SDL_EVENT_WINDOW_MINIMIZED:
+    case SDL_EVENT_WINDOW_HIDDEN:
+        if (window_ && e.window.windowID == SDL_GetWindowID(window_)) screenFirstAway();
+        break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         windowFocused_ = false;
         syncModifiersFromOs(); // (SDL lets go of every key itself when no window has focus; this covers a handover)

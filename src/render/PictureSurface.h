@@ -43,6 +43,7 @@ public:
     Anew anew = Anew::Changed;
     float step = 5.6568542f; // core/ScreenSculptMirror.cpp: kStep times the diagonal
     void release();
+    bool atHand(const glm::ivec2& view, const glm::ivec2& picture); // a program or a texture that begin(), dabs() and draw() will want, one each call; true: all there
     void forget();        // its textures alone, the programs stay: the next begin() makes them anew
     size_t bytes() const; // what those hold on the card
     bool failed() const { return failed_; }
@@ -72,6 +73,8 @@ private:
     struct Texture { GLuint id = 0, fbo = 0; int w = 0, h = 0, each = 0; }; // each: bytes a pixel
     bool make(Texture& t, GLenum format, int w, int h);
     bool programs();
+    bool nextProgram(); // false: it doesn't link
+    bool makeOut(int w, int h);
     void lay(const News& news, int around);
     GLuint start_ = 0, dab_ = 0, draw_ = 0, copy_ = 0, vao_ = 0, moveFbo_ = 0, scratchFbo_ = 0, outDepth_ = 0;
     Texture place_, normal_, began_, toPlace_, toNormal_, out_; // began_: the places as this stroke began. Of the picture's size; the scratch pair as large as a box has been

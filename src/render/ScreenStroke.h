@@ -52,6 +52,8 @@ public:
     void release();
     void forget();        // no picture is wanted for now: its textures, not the programs; hold() makes them anew
     size_t bytes() const; // what those hold on the card, at 4 bytes a pixel of depth
+    // The same, taken before there is a picture: one texture or program each call, so no frame waits for all; true: all there, or not to be had.
+    bool atHand(int width, int height, const glm::ivec2& picture, bool behind);
     bool failed() const { return failed_; }
     // Keeps the view of `drawFbo` (its depth) and `resolveFbo` (its colour), and reads the depths of `rect` (x, y, w, h).
     // `facts`, if any, draws the Part under the brush into the bound target (the mesh shader's FACTS); the depths are its own then.
@@ -83,6 +85,10 @@ private:
     bool movedReady_ = false;
     GLuint prog_ = 0, vao_ = 0, fbo_ = 0, color_ = 0, depth_ = 0, moved_ = 0;
     bool drawFacts(const std::function<bool()>& draw);
+    bool makeProgram();
+    bool makeOwn(int width, int height); // each: true, its framebuffer bound, or incomplete
+    bool makeFacts();
+    bool makeBehind();
     GLuint factsFbo_ = 0, facts_ = 0, tint_ = 0; // what each pixel of the held picture is
     int factsW_ = 0, factsH_ = 0;
     bool hasFacts_ = false;

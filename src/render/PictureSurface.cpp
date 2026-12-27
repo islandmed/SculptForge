@@ -411,16 +411,57 @@ bool PictureSurface::make(Texture& t, GLenum format, int w, int h) {
     return gl::CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
 }
 
-bool PictureSurface::programs() {
-    if (draw_) return true;
+bool PictureSurface::nextProgram() {
     const std::string head = "#version 330 core\n", fs = head + kPointSH;
-    start_ = link(kFullVS, fs + kNormalSH + kStartFS);
-    dab_ = link(kFullVS, head + kDabSH + kHeldSH + kDabFS);
-    draw_ = link(fs + kDabSH + kHeldSH + kShownSH + kDrawVS, fs + kNormalSH + kDabSH + kHeldSH + kShownSH + kValuesSH + kPictureShadeSH + kDrawFS);
-    copy_ = link(kFullVS, kCopyFS);
-    if (!start_ || !dab_ || !draw_ || !copy_) return false;
-    gl::GenVertexArrays(1, &vao_);
+    if (!start_) return (start_ = link(kFullVS, fs + kNormalSH + kStartFS)) != 0;
+    if (!dab_) return (dab_ = link(kFullVS, head + kDabSH + kHeldSH + kDabFS)) != 0;
+    if (!draw_) return (draw_ = link(fs + kDabSH + kHeldSH + kShownSH + kDrawVS, fs + kNormalSH + kDabSH + kHeldSH + kShownSH + kValuesSH + kPictureShadeSH + kDrawFS)) != 0;
+    if (!copy_) return (copy_ = link(kFullVS, kCopyFS)) != 0;
+    if (!vao_) gl::GenVertexArrays(1, &vao_);
     return true;
+}
+
+bool PictureSurface::programs() {
+    while (!vao_)
+        if (!nextProgram()) return false;
+    return true;
+}
+
+bool PictureSurface::makeOut(int w, int h) {
+    if (!make(out_, GL_RGBA8, w, h)) return false;
+    if (!outDepth_) gl::GenTextures(1, &outDepth_);
+    gl::BindTexture(GL_TEXTURE_2D, outDepth_);
+    gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(kDepth24), w, h, 0, 0x1902, GL_UNSIGNED_INT, nullptr);
+    gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_NEAREST));
+    gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_NEAREST));
+    gl::BindTexture(GL_TEXTURE_2D, 0);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, out_.fbo);
+    gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, outDepth_, 0);
+    whole_ = true;
+    return gl::CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+}
+
+bool PictureSurface::atHand(const glm::ivec2& view, const glm::ivec2& picture) {
+    if (failed_ || picture.x <= 1 || picture.y <= 1) return true;
+    if (!vao_) return failed_ = !nextProgram();
+    const auto cleared = [](GLbitfield what) { // (a driver takes the memory at the first use, not at the asking)
+        gl::Disable(GL_SCISSOR_TEST);
+        gl::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        gl::DepthMask(GL_TRUE);
+        gl::ClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+        gl::Clear(what);
+        gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    };
+    for (const auto& [t, format] : {std::pair{&place_, GLenum(GL_RGBA32F)}, std::pair{&normal_, kRgba16F}, std::pair{&began_, GLenum(GL_RGBA32F)}}) {
+        if (t->id && t->w == picture.x && t->h == picture.y) continue;
+        failed_ = !make(*t, format, picture.x, picture.y);
+        cleared(GL_COLOR_BUFFER_BIT);
+        return failed_;
+    }
+    if (out_.id && out_.w == view.x && out_.h == view.y) return true;
+    failed_ = !makeOut(view.x, view.y);
+    cleared(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    return failed_;
 }
 
 namespace {
@@ -597,20 +638,10 @@ bool PictureSurface::draw(GLuint target, const Look& look, bool unlit) {
     if (failed_ || !held_.depth || !(unlit || look.material.drawable())) return false;
     const int w = held_.width, h = held_.height;
     if (!out_.id || out_.w != w || out_.h != h) {
-        if (!make(out_, GL_RGBA8, w, h)) return failed_ = true, false;
-        if (!outDepth_) gl::GenTextures(1, &outDepth_);
-        gl::BindTexture(GL_TEXTURE_2D, outDepth_);
-        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(kDepth24), w, h, 0, 0x1902, GL_UNSIGNED_INT, nullptr);
-        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_NEAREST));
-        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_NEAREST));
-        gl::BindTexture(GL_TEXTURE_2D, 0);
-        gl::BindFramebuffer(GL_FRAMEBUFFER, out_.fbo);
-        gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, outDepth_, 0);
-        if (gl::CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        if (!makeOut(w, h)) {
             gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
             return failed_ = true, false;
         }
-        whole_ = true;
     }
     if (drawn_[0].empty() && drawn_[1].empty()) return true; // (the caller shows the held picture)
     gl::BindFramebuffer(GL_FRAMEBUFFER, out_.fbo);

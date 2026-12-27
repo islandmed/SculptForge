@@ -216,6 +216,47 @@ void App::screenFirstGround() {
             double(picture_->pic.groundMs()[0]), double(picture_->pic.groundMs()[1]), double(picture_->pic.groundMs()[2]), double(picture_->pic.groundMs()[3]));
 }
 
+void App::screenFirstAway() {
+    if (screenFirst_ != ScreenFirst::Off || picture_ || pictureRest_ || !pictureStrokes_.empty() || !pictureOnMesh_.empty() || renderer_.pictureStands() || renderer_.pictureBytes() == 0) return;
+    SDL_Log("picture stroke: the window is away, %.0f MB of the card's memory given back", double(renderer_.pictureBytes()) * 1e-6);
+    renderer_.forgetPicture();
+    pictureSpare_.reset(), screenDepth_ = {}, pictureGoneAt_ = 0.0;
+}
+
+void App::screenFirstNear() {
+    const glm::vec2 at(mouseX_, mouseY_);
+    if (at == pictureNear_ && pictureNearFrames_ == 0) return; // (it lies still, and nothing is half taken)
+    const double now = double(SDL_GetTicksNS()) * 1e-9;
+    if (at != pictureNear_ && canvasRect().contains(at.x, at.y) && !ImGui::GetIO().WantCaptureMouse) pictureNearAt_ = now, pictureNearFrames_ = std::max(pictureNearFrames_, 1);
+    pictureNear_ = at;
+    if (pictureNearFrames_ == 0) return;
+    // When a stroke could be a picture's: the same rests as for its points (screenFirstGather), and a brush it takes.
+    if (!screenFirstOn() || doc_.mesh.vertexCount() < heavyFrom() || screenFirst_ != ScreenFirst::Off || picture_ || pictureRest_ || !pictureStrokes_.empty() || !pictureOnMesh_.empty() ||
+        renderer_.pictureStands() || drag_ != Drag::None || strokeDraining() || paintMode_ || (solver_ && solver_->busy()) || screenFirstRefusal(true) ||
+        !(activeBrush() == BrushType::Standard || activeBrush() == BrushType::Clay)) {
+        pictureNearFrames_ = 0, pictureNearWorst_ = 0.0;
+        return;
+    }
+    const Uint64 t0 = SDL_GetTicksNS();
+    glm::ivec2 pixels{0};
+    bool all = renderer_.pictureAtHand(pixels);
+    if (all && pixels.x > 0 && pixels.y > 0) { // (then the processor's side of it)
+        const size_t n = size_t(pixels.x) * size_t(pixels.y);
+        if (screenDepth_.size() < n) screenDepth_.assign(n, 1.0f), all = false;
+        else {
+            if (!pictureSpare_) pictureSpare_ = std::make_shared<PictureStroke>();
+            all = pictureSpare_->pic.reserve(n);
+        }
+    }
+    if (!all) {
+        ++pictureNearFrames_, pictureNearWorst_ = std::max(pictureNearWorst_, msSince(t0));
+        return redrawIn(0.0);
+    }
+    if (pictureNearFrames_ > 1)
+        SDL_Log("picture stroke: the pen is near, %.0f MB of the card's memory taken in %d frames, at most %.1f ms of one", double(renderer_.pictureBytes()) * 1e-6, pictureNearFrames_ - 1, pictureNearWorst_);
+    pictureNearFrames_ = 0, pictureNearWorst_ = 0.0;
+}
+
 void App::screenFirstForget() {
     static const double keep = [] { const char* v = std::getenv("SF_PICTURE_KEEP_S"); return v && *v ? std::max(std::atof(v), 0.0) : 20.0; }(); // (tests: less)
     if (screenFirst_ != ScreenFirst::Off || picture_ || pictureRest_ || !pictureStrokes_.empty() || !pictureOnMesh_.empty() || renderer_.pictureStands() || renderer_.pictureBytes() == 0) {
@@ -224,7 +265,8 @@ void App::screenFirstForget() {
     }
     const double now = double(SDL_GetTicksNS()) * 1e-9;
     if (pictureGoneAt_ == 0.0) pictureGoneAt_ = now;
-    if (const double left = pictureGoneAt_ + keep - now; left > 0.0 && screenFirstOn()) return redrawIn(left + 0.01);
+    if (lastInputFinger_ && screenFirstOn()) return; // (nothing says that a finger is coming: kept while the window is there)
+    if (const double left = std::max(pictureGoneAt_, pictureNearAt_) + keep - now; left > 0.0 && screenFirstOn()) return redrawIn(left + 0.01);
     SDL_Log("picture stroke: no picture for %.0f s, %.0f MB of the card's memory given back", now - pictureGoneAt_, double(renderer_.pictureBytes()) * 1e-6);
     renderer_.forgetPicture();
     pictureSpare_.reset(), screenDepth_ = {}, pictureGoneAt_ = 0.0;
@@ -277,6 +319,7 @@ bool App::screenFirstDab(float x, float y, float pressure) {
 
 void App::screenFirstShow() {
     screenFirstGather();
+    screenFirstNear();
     screenFirstForget();
     if (pictureRest_) {
         const Mesh& mesh = doc_.mesh;
