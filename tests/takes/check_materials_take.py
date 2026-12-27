@@ -7,6 +7,7 @@ import glob, os, shutil, struct, subprocess, sys, zlib
 
 app, root = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 LIT = ["set_material name=Sculpt", "lights remove=all", "light ambient=0", "viewport_shading mode=lit_sphere"]
+PAINT = ["mask_rect x0=-1 x1=0 y0=-1 y1=1", "paint_fill color=20c040", "mask_clear"]  # half the ball green: the border runs through the stroke
 MATERIALS = [
     ("lit", LIT),
     ("lit_lights", LIT + ["light ambient=0.3", "lights add=key", "lights add=rim"]),
@@ -15,6 +16,9 @@ MATERIALS = [
     ("pbr", LIT + ["viewport_shading mode=pbr roughness=0.45 metallic=0"]),
     ("pbr_metal", LIT + ["viewport_shading mode=pbr roughness=0.2 metallic=1 tone_map=agx"]),
     ("pbr_lights", LIT + ["viewport_shading mode=pbr roughness=0.6 metallic=0 tone_map=reinhard", "lights add=key"]),
+    ("lit_painted", LIT + PAINT),
+    ("studio_painted", LIT + ["set_material name=studio"] + PAINT),
+    ("pbr_painted", LIT + ["viewport_shading mode=pbr roughness=0.45 metallic=0"] + PAINT),
 ]
 
 
@@ -100,14 +104,14 @@ def main():
         path = os.path.join(root, name + ".ply")
         return open(path, "rb").read() if os.path.exists(path) else b""
 
-    plain, first = None, read("lit-after")
+    plain = None
     for k, (name, _) in enumerate(MATERIALS):
         before, after, undone = read(name + "-before"), read(name + "-after"), read(name + "-undone")
         if not before or not after or before == after:
             fails.append(f"{name}: no export, or the stroke moved nothing")
         if undone != before:
             fails.append(f"{name}: undo is not exact")
-        if after != first:
+        if after != read("lit_painted-after" if "painted" in name else "lit-after"):  # (the paint is in the file)
             fails.append(f"{name}: another mesh than under the Lit Sphere")
         try:
             share, pixels, change = off(os.path.join(root, f"shot-{k}"))
@@ -117,7 +121,7 @@ def main():
         print(f"MATERIAL {name:14s} wrong {100 * share:5.1f} % of the change, {pixels} pixels, changed by {change:.1f} of 255")
         if plain is None:
             plain = share
-        if pixels < 500 or share > 1.5 * plain + 0.02:
+        if pixels < 500 or share > min(1.5 * plain + 0.02, 0.15):
             fails.append(f"{name}: the picture is off by {100 * share:.1f} % of the change (a plain Lit Sphere: {100 * plain:.1f} %), {pixels} pixels")
     for f in fails:
         print("FAIL", f)
