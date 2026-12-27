@@ -364,6 +364,18 @@ ScreenSculpt::Cast App::screenFirstCast() const {
     };
 }
 
+// Once a frame, before the picture is shown.
+void App::screenFirstAgainFrame() {
+    const Uint64 last = pictureFrameAt_;
+    pictureFrameAt_ = screenFirst_ == ScreenFirst::Painting ? SDL_GetTicksNS() : 0;
+    AgainRuns runs = pictureAgainRuns_;
+    if (runs == AgainRuns::No) return;
+    if (last && pictureFrameAt_) ++pictureAgainFrames_, pictureAgainWorst_ = std::max(pictureAgainWorst_, double(pictureFrameAt_ - last) * 1e-6);
+    if (runs != AgainRuns::Over || !pictureAgainRuns_.compare_exchange_strong(runs, AgainRuns::No)) return;
+    if (pictureAgainFrames_) SDL_Log("picture stroke: while one was done again the pen was down in %d frames, the longest %.1f ms", pictureAgainFrames_, pictureAgainWorst_);
+    pictureAgainFrames_ = 0, pictureAgainWorst_ = 0.0;
+}
+
 void App::screenFirstLay(PictureStroke& p) {
     const Uint64 t0 = SDL_GetTicksNS();
     std::vector<uint32_t> points;
@@ -374,7 +386,11 @@ void App::screenFirstLay(PictureStroke& p) {
     if (p.pic.strokesOn() > 1) {
         ++pictureSeconds_;
         const bool crosses = p.pic.crosses();
-        if (crosses && !keep) redone = p.pic.again(pictureAgain_, doc_.mesh, groundEach(doc_.mesh), p.press, screenFirstCast());
+        if (crosses && !keep) {
+            pictureAgainRuns_ = AgainRuns::Now;
+            redone = p.pic.again(pictureAgain_, doc_.mesh, groundEach(doc_.mesh), p.press, screenFirstCast());
+            pictureAgainRuns_ = AgainRuns::Over;
+        }
         pictureRedone_ += redone;
         const double ms = msSince(t0);
         const ScreenSculpt::Apart by = redone ? p.pic.apart(pictureAgain_) : ScreenSculpt::Apart{};
