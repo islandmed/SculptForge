@@ -23,15 +23,6 @@ constexpr float kOff = 0.25f;      // radii the surface under the pen may lie be
 
 using OnMesh = ScreenSculpt::OnMesh;
 
-// The offset a dab gives a point, 0 outside it.
-inline bool offset(const OnMesh& d, const glm::vec3& x, glm::vec3& by) {
-    const glm::vec3 o = x - d.kernel.center;
-    const float far = glm::dot(o, o);
-    if (!(far < d.kernel.r * d.kernel.r)) return false;
-    by = d.kernel.offsetWith(x, brushFalloff(std::sqrt(far), d.kernel.r, d.kernel.focal)) * d.share;
-    return true;
-}
-
 // Which dabs reach a place: cells over the stroke's box, each with its dabs in order.
 struct Cells {
     glm::vec3 from{0.0f}, to{0.0f};
@@ -43,7 +34,7 @@ struct Cells {
         from = glm::vec3(1e30f), to = glm::vec3(-1e30f);
         float widest = 0.0f;
         for (const OnMesh& d : dabs) {
-            const float reach = d.kernel.r * wider;
+            const float reach = d.reach() * wider;
             from = glm::min(from, d.kernel.center - reach), to = glm::max(to, d.kernel.center + reach);
             widest = std::max(widest, reach);
         }
@@ -54,7 +45,7 @@ struct Cells {
         std::vector<std::vector<uint32_t>> in(size_t(n.x) * size_t(n.y) * size_t(n.z));
         for (size_t k = 0; k < dabs.size(); ++k) {
             const PlaneKernel& d = dabs[k].kernel;
-            const float reach = d.r * wider;
+            const float reach = dabs[k].reach() * wider;
             const glm::ivec3 a = cell3(d.center - reach), b = cell3(d.center + reach);
             for (int z = a.z; z <= b.z; ++z)
                 for (int y = a.y; y <= b.y; ++y)
@@ -79,6 +70,30 @@ struct Cells {
 
 } // namespace
 
+const ScreenSculpt::Rule* ScreenSculpt::ruleOf(BrushType brush) {
+    switch (brush) {
+    // (a brush with a formula of its own: case BrushType::X: return its Rule)
+    default: return nullptr;
+    }
+}
+
+bool ScreenSculpt::takes(BrushType brush) {
+    switch (brush) {
+    case BrushType::Standard: case BrushType::Clay: case BrushType::Flatten: case BrushType::Trim: case BrushType::Crease: case BrushType::Pinch: case BrushType::SharpCrease: return true;
+    default: return ruleOf(brush) != nullptr;
+    }
+}
+
+float ScreenSculpt::OnMesh::reach() const { return rule ? kernel.r * rule->reach : kernel.r; }
+
+bool ScreenSculpt::OnMesh::offset(const glm::vec3& x, const glm::vec3& from, glm::vec3& by) const {
+    const glm::vec3 o = x - kernel.center;
+    const float far = glm::dot(o, o), most = reach();
+    if (!(far < most * most)) return false;
+    by = rule ? rule->offset(*this, x, from) : kernel.offsetWith(x, brushFalloff(std::sqrt(far), kernel.r, kernel.focal)) * share;
+    return true;
+}
+
 std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch* scratch) const {
     // A slow pen lays many small shares of a dab close together: they are taken as one.
     std::vector<OnMesh> dabs;
@@ -86,7 +101,7 @@ std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch
         const OnMesh& a = laid_[i].mesh;
         size_t end = i + 1;
         float share = a.share;
-        if (!laid_[i].clay) // (Clay fills up to a plane: its dabs don't add up)
+        if (laid_[i].brush == BrushType::Standard && !(scratch && scratch->apart)) // (the others go toward a plane or a height: their dabs don't add up)
             for (; end < laid_.size(); ++end) {
                 const OnMesh& b = laid_[end].mesh;
                 const glm::vec3 way = b.kernel.center - a.kernel.center;
@@ -115,7 +130,7 @@ std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch
     // Even among the points in reach, by their numbers alone, so it leans no way: as many as give the dab that reaches the fewest its share.
     const std::vector<uint32_t>& reached = scratch->reached;
     const auto scattered = [](uint32_t v, size_t one) { return one <= 1 || (uint64_t(v) * 0x9E3779B97F4A7C15ull >> 32) % one == 0; };
-    std::vector<glm::vec3> pos, nrm;
+    std::vector<glm::vec3> pos, nrm, first; // first: before the stroke
     const auto take = [&](size_t one) {
         std::vector<std::vector<uint32_t>> parts((reached.size() + kPart - 1) / kPart);
         poolFor(reached.size(), [&](size_t b, size_t e) {
@@ -131,11 +146,12 @@ std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch
     std::vector<size_t> count(dabs.size(), 0);
     poolFor(dabs.size(), [&](size_t b, size_t e) {
         for (size_t k = b; k < e; ++k)
-            for (const glm::vec3& x : pos) count[k] += dabs[k].kernel.reaches(x);
+            for (const glm::vec3& x : pos) count[k] += glm::distance(x, dabs[k].kernel.center) < dabs[k].reach();
     }, 8);
     size_t fewest = reached.size();
     for (size_t c : count) fewest = std::min(fewest, std::max<size_t>(c, 1) * thin);
     take(std::max<size_t>({1, fewest / kSample, reached.size() / kSamples}));
+    if (dabs.front().rule) first = pos;
 
     // Dab after dab on the sample: the plane as the dabs before left it, then the dab.
     struct Sums {
@@ -193,12 +209,24 @@ std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch
         const float kexp = std::exp2(2.0f * std::clamp(k.focal, -1.0f, 1.0f));
         poolFor(pos.size(), [&](size_t b, size_t e) {
             for (size_t i = b; i < e; ++i) {
-                if (!k.reaches(pos[i])) continue;
-                PlaneKernel part = k;
                 glm::vec3 by, t1, t2;
+                if (d.rule) {
+                    if (!d.offset(pos[i], first[i], by)) continue;
+                    PlaneKernel::tangents(nrm[i], t1, t2);
+                    const float step = 0.01f * k.r;
+                    const auto carried = [&](const glm::vec3& t) { // (the move a little further on, against the move here)
+                        glm::vec3 there;
+                        if (!d.offset(pos[i] + t * step, first[i] + t * step, there)) there = glm::vec3(0.0f);
+                        return t + (there - by) / step;
+                    };
+                    nrm[i] = PlaneKernel::carriedNormal(carried(t1), carried(t2), nrm[i]);
+                    pos[i] += by;
+                    continue;
+                }
+                if (!k.reaches(pos[i])) continue;
                 PlaneKernel::tangents(nrm[i], t1, t2);
                 const glm::vec3 a = t1, c = t2;
-                if (!part.offsetAndCarry(pos[i], kexp, by, t1, t2)) continue;
+                if (!k.offsetAndCarry(pos[i], kexp, by, t1, t2)) continue;
                 nrm[i] = PlaneKernel::carriedNormal(a + (t1 - a) * d.share, c + (t2 - c) * d.share, nrm[i]); // (a share of the dab: of its slope too)
                 pos[i] += by * d.share;
             }
@@ -250,7 +278,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
             glm::vec3 x = p, by;
             for (uint32_t a = cells.first[cell]; a < cells.first[cell + 1]; ++a) {
                 const uint32_t k = cells.at[a];
-                if (!offset(dabs[k], x, by)) continue;
+                if (!dabs[k].offset(x, p, by)) continue;
                 x += by;
                 if (const size_t now = cells.index(cells.cell3(x)); now != cell) { // (it wandered: the dabs after this one that reach the next cell)
                     cell = now;
@@ -271,7 +299,10 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     for (const Part& p : parts) total += p.points.size(), beyond_ += p.beyond;
     points.reserve(total);
     moves.reserve(total);
-    for (const Part& p : parts) points.insert(points.end(), p.points.begin(), p.points.end()), moves.insert(moves.end(), p.moves.begin(), p.moves.end());
+    for (Part& p : parts) {
+        points.insert(points.end(), p.points.begin(), p.points.end()), moves.insert(moves.end(), p.moves.begin(), p.moves.end());
+        p = {}; // (its memory at once: on a heavy mesh the two together are hundreds of megabytes)
+    }
     const auto t3 = std::chrono::steady_clock::now();
     const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
     char text[192];

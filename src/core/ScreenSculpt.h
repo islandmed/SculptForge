@@ -37,10 +37,12 @@ public:
         float strength = 0.5f;    // Intensity times pressure, 0..1
         float focal = 0.0f;       // Falloff
         float share = 1.0f;       // of a whole dab, where dabs lie closer than the brush's usual spacing
-        bool clay = false, invert = false;
+        BrushType brush = BrushType::Standard;
+        bool invert = false;
     };
     struct Scratch { // kept between strokes, so its memory is
         std::vector<uint32_t> reached; // the points in reach of the stroke
+        bool apart = false;            // (tests: every dab by itself, however close)
     };
     struct Rect {
         int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
@@ -48,17 +50,16 @@ public:
         void add(const Rect& o);
     };
 
-    // From the view's depth buffer (width x height, bottom row first, 1 = nothing), for a brush of `radius` pixels. False:
-    // nothing to paint on.
-    bool begin(const View& v, std::span<const float> depth, float radius, bool clay = false);
+    // From the view's depth buffer (width x height, bottom row first, 1 = nothing). False: nothing to paint on.
+    bool begin(const View& v, std::span<const float> depth);
     // The next stroke, on the picture as `before` has left it (which it may be laying on the mesh meanwhile).
-    void beginOn(const ScreenSculpt& before, float radius, bool clay = false);
+    void beginOn(const ScreenSculpt& before);
     bool shows(float x, float y) const; // the surface, at this pixel
     // Lays one dab: where the pen is, or, off the surface but the brush still over it, at the nearest place it shows. False: nothing there.
     bool dab(const Dab& d);
     // How far each pixel has moved toward the eye since begin(), all the strokes since then together, in pixels of depth.
     std::span<const float> moved() const { return shown_.empty() ? moved_ : shown_; }
-    // Clay only (empty for Standard): how much of each pixel's depth below Clay's plane this stroke's dabs have left, 1 = untouched. What lies
+    // Clay only (else empty): how much of each pixel's depth below Clay's plane this stroke's dabs have left, 1 = untouched. What lies
     // hidden under the pixel is drawn to the plane by the same share.
     std::span<const float> kept() const { return kept_; }
     Rect takeChanged(); // the pixels moved since the last call
@@ -71,10 +72,25 @@ public:
     const std::string& layLog() const { return layLog_; } // what lay() spent its time on
 
     // A dab in the mesh's space. A point x takes them in order: x += share * kernel.offsetWith(x, falloff there). All there is to know about a stroke.
+    struct Rule;
     struct OnMesh {
         PlaneKernel kernel;
         float share = 1.0f;
+        const Rule* rule = nullptr; // a brush PlaneKernel has no formula for
+        glm::vec3 up{0.0f, 1.0f, 0.0f}; // the screen's (DabParams::alphaUp): how a tip that isn't round lies
+        float reach() const;
+        // Its move of a point at `x` that lay at `from` before the stroke, its share taken. False: outside the dab.
+        bool offset(const glm::vec3& x, const glm::vec3& from, glm::vec3& by) const;
     };
+    // A brush with a formula of its own: one of these in a file of its own, named in ruleOf(). The picture and the mesh both take it from here.
+    struct Rule {
+        float reach = 1.0f; // how far it goes, of the radius
+        virtual ~Rule() = default;
+        // As OnMesh::offset, for a point within reach; the kernel has the plane, the stroke's direction, strength and sign.
+        virtual glm::vec3 offset(const OnMesh& d, const glm::vec3& x, const glm::vec3& from) const = 0;
+    };
+    static const Rule* ruleOf(BrushType brush); // null: PlaneKernel's formula, or none (takes())
+    static bool takes(BrushType brush);         // brushes with a formula here
     // The stroke's dabs, close ones taken together. With the mesh and the points in reach (lay's), as the brush on the mesh has them: a sample of the points,
     // hidden ones too, goes along with the dabs and gives each its plane and the place the pen touches. Without: as the picture shows them (up to 7 % off in height).
     std::vector<OnMesh> onMesh(const Mesh* mesh, Scratch* scratch) const;
@@ -91,7 +107,7 @@ private:
         float share(float dx, float dy, float z) const;
     };
     struct Laid {
-        bool clay = false;
+        BrushType brush = BrushType::Standard;
         float x = 0, y = 0, r = 1, at = 0, invR = 1, focal = 0;
         float push = 0;                              // Standard
         float sign = 1, base = 0, sx = 0, sy = 0, pull = 0, deepest = 0; // Clay: the plane it fills up to, how much of the gap, and of how deep a one

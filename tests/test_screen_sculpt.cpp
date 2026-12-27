@@ -68,12 +68,12 @@ constexpr float kRadius = 0.2f, kHalfWay = 0.4f;
 UndoRecord onPicture(Scene& s, Mesh& m, BVH& bvh, Sculptor& sc, bool clay, int passes, float step = 0.2f) { // step: of the brush's usual spacing
     ScreenSculpt pic;
     const float r = kRadius * s.pixelsPerUnit();
-    CHECK(pic.begin(s.v, s.depth, r));
+    CHECK(pic.begin(s.v, s.depth));
     for (int pass = 0; pass < passes; ++pass)
         for (float t = -kHalfWay; t <= kHalfWay; t += kRadius * 0.15f * step) {
             const glm::vec2 at = s.pixel(s.n * glm::dot(s.on, s.n) + s.up * (pass % 2 ? -t : t));
             ScreenSculpt::Dab d;
-            d.x = at.x, d.y = at.y, d.radius = r, d.strength = 0.5f, d.share = step, d.clay = clay;
+            d.x = at.x, d.y = at.y, d.radius = r, d.strength = 0.5f, d.share = step, d.brush = clay ? BrushType::Clay : BrushType::Standard;
             CHECK(pic.dab(d));
         }
     std::vector<uint32_t> points;
@@ -216,8 +216,8 @@ void tenStrokesOverLeaningFolds(float strength, float beside) {
     std::vector<ScreenSculpt> pics(10);
     const float r = kRadius * s.pixelsPerUnit();
     for (size_t k = 0; k < pics.size(); ++k) {
-        if (k == 0) CHECK(pics[0].begin(s.v, s.depth, r));
-        else pics[k].beginOn(pics[k - 1], r);
+        if (k == 0) CHECK(pics[0].begin(s.v, s.depth));
+        else pics[k].beginOn(pics[k - 1]);
         for (float t = -0.3f; t <= 0.3f; t += kRadius * 0.03f) {
             const glm::vec2 at = s.pixel(s.n * glm::dot(s.on, s.n) + s.side * t + s.up * (beside * (float(k) - 4.0f) - 0.04f));
             ScreenSculpt::Dab d;
@@ -302,7 +302,7 @@ TEST(screen_sculpt_leaves_no_cliff_at_the_border_of_the_view) {
     const std::vector<glm::vec3> was = m.positions;
     ScreenSculpt pic;
     const float r = kRadius * s.pixelsPerUnit();
-    CHECK(pic.begin(s.v, s.depth, r));
+    CHECK(pic.begin(s.v, s.depth));
     bool any = false;
     for (float t = 0.3f; t <= 0.7f; t += 0.01f) {
         ScreenSculpt::Dab d;
@@ -330,7 +330,7 @@ TEST(screen_sculpt_leaves_no_pixel_grid_on_the_mesh) {
     const std::vector<glm::vec3> was = m.positions;
     ScreenSculpt pic;
     const float r = kRadius * s.pixelsPerUnit();
-    CHECK(pic.begin(s.v, s.depth, r));
+    CHECK(pic.begin(s.v, s.depth));
     ScreenSculpt::Dab d;
     d.x = d.y = 0.5f * float(kSize), d.radius = r, d.strength = 1.0f, d.share = 1.0f;
     CHECK(pic.dab(d));

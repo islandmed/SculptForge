@@ -7,3 +7,5 @@ changed: We've changed the sculpting engine, and we'd like you to test it. On he
 - A pre-release keeps its own settings and autosave folder ("SculptForge Beta") beside the stable app's.
 - Performance > New Engine is the same switch.
 - Every point within the brush, seen or not, takes the stroke's dabs in the mesh's own space with the brush's own formula (ScreenSculpt::onMesh, PlaneKernel::offsetWith). Each dab's plane and the place the pen touches come from a sample of the mesh that goes along with the dabs.
+- As soon as a stroke is on the mesh and nothing is left to do for it, the scene is drawn anew, in a frame of its own (it stood for 0.8 s before): strokes that went on from an old picture drifted from the mesh, a third too low at a rim.
+- ScreenSculpt::Rule: a brush with a formula of its own is one file, named in ruleOf(); the picture and the mesh both take it from there.

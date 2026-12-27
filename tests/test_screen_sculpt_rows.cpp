@@ -69,8 +69,8 @@ void strokesOverFolds(float lean, float roughest) {
     ScreenSculpt::Scratch scratch;
     std::vector<ScreenSculpt> pics(9);
     for (size_t k = 0; k < pics.size(); ++k) {
-        if (k == 0) CHECK(pics[0].begin(v, depth, kRadius * px));
-        else pics[k].beginOn(pics[k - 1], kRadius * px);
+        if (k == 0) CHECK(pics[0].begin(v, depth));
+        else pics[k].beginOn(pics[k - 1]);
         for (float t = -0.3f; t <= 0.3f; t += kRadius * 0.03f) {
             const glm::vec4 c = v.proj * v.view * glm::vec4(up * t + side * (0.02f * float(k) - 0.08f), 1.0f);
             ScreenSculpt::Dab d;
@@ -162,11 +162,11 @@ void strokesBehindARim(const char* name, const BehindRim& o) {
         };
         const float all = 0.6f * float(o.passes);
         ScreenSculpt pic;
-        CHECK(pic.begin(v, depth, kRadius * px, o.clay));
+        CHECK(pic.begin(v, depth));
         for (int k = 0; float(k) * spacing * o.close <= all; ++k) {
             const glm::vec4 c = v.proj * v.view * glm::vec4(pen(float(k) * spacing * o.close), 1.0f);
             ScreenSculpt::Dab d;
-            d.x = (c.x / c.w * 0.5f + 0.5f) * kSize, d.y = (c.y / c.w * 0.5f + 0.5f) * kSize, d.radius = kRadius * px, d.strength = 0.8f, d.share = o.close, d.clay = o.clay, d.invert = o.invert;
+            d.x = (c.x / c.w * 0.5f + 0.5f) * kSize, d.y = (c.y / c.w * 0.5f + 0.5f) * kSize, d.radius = kRadius * px, d.strength = 0.8f, d.share = o.close, d.brush = o.clay ? BrushType::Clay : BrushType::Standard, d.invert = o.invert;
             pic.dab(d);
         }
         Mesh brushed = m;
@@ -224,7 +224,7 @@ TEST(screen_sculpt_close_dabs_together_leave_the_same_shape) {
     v.width = v.height = kSize;
     const float px = v.proj[1][1] * 0.5f * kSize;
     ScreenSculpt pic;
-    CHECK(pic.begin(v, depthOf(m, v), kRadius * px));
+    CHECK(pic.begin(v, depthOf(m, v)));
     for (int k = 0; k <= 200; ++k) {
         ScreenSculpt::Dab d;
         d.x = 0.35f * kSize + 0.3f * kSize * float(k) / 200.0f, d.y = 0.5f * kSize + 20.0f * std::sin(float(k) * 0.05f), d.radius = kRadius * px, d.strength = 0.3f + 0.4f * float(k) / 200.0f, d.share = 0.04f;
@@ -247,5 +247,41 @@ TEST(screen_sculpt_close_dabs_together_leave_the_same_shape) {
     }
     std::printf("  close dabs: %.2f px high, the mesh at most %.3f px from the picture; %s\n", double(top), double(apart), pic.layLog().c_str());
     CHECK(top > 5.0f);
+    CHECK(apart < 0.01f * top);
+}
+
+// ... and on wavy ground, seen from the side: laid together against each by itself.
+TEST(screen_sculpt_close_dabs_together_leave_the_same_shape_on_waves) {
+    Mesh m = makePlane(600, 2.0f);
+    const glm::vec3 n = m.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0), side = glm::normalize(glm::cross(up, n));
+    for (glm::vec3& p : m.positions) p += n * (0.04f * std::sin(glm::dot(p, side) * 14.0f) * std::cos(glm::dot(p, up) * 9.0f));
+    m.recomputeAllNormals();
+    ScreenSculpt::View v;
+    v.view = glm::lookAt((n + up * 0.6f) * 2.6f, glm::vec3(0.0f), up);
+    v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 10.0f);
+    v.width = v.height = kSize;
+    const float px = v.proj[1][1] * 0.5f * kSize / 3.0f;
+    ScreenSculpt pic;
+    CHECK(pic.begin(v, depthOf(m, v)));
+    for (int k = 0; k <= 200; ++k) {
+        ScreenSculpt::Dab d;
+        d.x = 0.35f * kSize + 0.3f * kSize * float(k) / 200.0f, d.y = 0.5f * kSize + 20.0f * std::sin(float(k) * 0.05f), d.radius = kRadius * px, d.strength = 0.3f + 0.4f * float(k) / 200.0f, d.share = 0.04f;
+        CHECK(pic.dab(d));
+    }
+    std::vector<glm::vec3> way[2];
+    float top = 0.0f, apart = 0.0f;
+    for (int k = 0; k < 2; ++k) {
+        ScreenSculpt::Scratch scratch;
+        scratch.apart = k == 1;
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> moves;
+        pic.lay(m, scratch, points, moves);
+        std::printf("  waves, %s: %s\n", k ? "apart" : "together", pic.layLog().c_str());
+        way[k].assign(m.vertexCount(), glm::vec3(0.0f));
+        for (size_t i = 0; i < points.size(); ++i) way[k][points[i]] = moves[i];
+    }
+    for (size_t i = 0; i < way[0].size(); ++i) top = std::max(top, glm::length(way[1][i])), apart = std::max(apart, glm::distance(way[0][i], way[1][i]));
+    std::printf("  waves: %.4f high, %.6f apart\n", double(top), double(apart));
+    CHECK(top > 0.05f * kRadius);
     CHECK(apart < 0.01f * top);
 }

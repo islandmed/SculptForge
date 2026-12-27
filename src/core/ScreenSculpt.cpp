@@ -50,7 +50,7 @@ void ScreenSculpt::clear() {
     before_.clear(), shown_.clear(), kept_.clear();
 }
 
-bool ScreenSculpt::begin(const View& v, std::span<const float> depth, float radius, bool clay) {
+bool ScreenSculpt::begin(const View& v, std::span<const float> depth) {
     clear();
     const size_t n = size_t(std::max(v.width, 0)) * size_t(std::max(v.height, 0));
     if (n == 0 || depth.size() < n) return false;
@@ -77,7 +77,7 @@ bool ScreenSculpt::begin(const View& v, std::span<const float> depth, float radi
     return true;
 }
 
-void ScreenSculpt::beginOn(const ScreenSculpt& b, float radius, bool clay) {
+void ScreenSculpt::beginOn(const ScreenSculpt& b) {
     clear();
     v_ = b.v_, back_ = b.back_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_;
     const std::span<const float> moved = b.moved();
@@ -108,7 +108,7 @@ float ScreenSculpt::Laid::add(float dx, float dy, float z) const {
     if (!(t > 0.0f)) return 0.0f;
     const float f = focal == 0.0f ? t * t * (3.0f - 2.0f * t) : brushFalloff(1.0f - t, 1.0f, focal);
     float d;
-    if (clay) {
+    if (brush == BrushType::Clay) {
         const float gap = std::min(sign * (plane(dx, dy) - z), deepest);
         if (gap <= 0.0f) return 0.0f;
         d = sign * gap * std::min(f * pull, 1.0f);
@@ -199,14 +199,15 @@ bool ScreenSculpt::dab(const Dab& asked) {
         if (!shows(d.x, d.y)) return false;
     }
     const float at = z_[size_t(int(d.y)) * size_t(w) + size_t(int(d.x))];
+    const bool clay = d.brush == BrushType::Clay, standard = d.brush == BrushType::Standard;
     Laid l;
-    l.clay = d.clay, l.x = d.x, l.y = d.y, l.r = r, l.at = at, l.invR = 1.0f / r, l.focal = d.focal, l.share = d.share;
+    l.brush = d.brush, l.x = d.x, l.y = d.y, l.r = r, l.at = at, l.invR = 1.0f / r, l.focal = d.focal, l.share = d.share;
     // Standard is a plain ball, as on the mesh: all that lies in it moves, whichever sheet it is on. (Kept to the sheet under the pen, its hold
     // on what lies behind a rim changed from cell to cell: stairs on the mesh.) Clay fills up to a plane and needs to know which sheet.
-    if (d.clay) l.sheet = sheetUnder(d.x, d.y, r, at, true);
+    if (clay) l.sheet = sheetUnder(d.x, d.y, r, at, true);
     // The mean surface under the brush: how far it leans from the line of sight, and for Clay its height.
-    // (Clay weighs all of it by the brush's falloff, as on the mesh; Standard needs only the direction.)
-    const float reach = d.clay ? r : r * 0.5f, inv = 1.0f / (reach * reach);
+    // (Standard needs only the direction; the others weigh all of it by the brush's falloff, as on the mesh.)
+    const float reach = standard ? r * 0.5f : r, inv = 1.0f / (reach * reach);
     const int step = std::max(1, int(reach / 12.0f)), count = int(reach / float(step)), cx = int(d.x), cy = int(d.y);
     const auto get = [&](int x, int y) { return z_[size_t(std::clamp(y, 0, h - 1)) * size_t(w) + size_t(std::clamp(x, 0, w - 1))]; };
     float sum = 0.0f, sz = 0.0f, gx = 0.0f, gy = 0.0f, mx = 0.0f, my = 0.0f;
@@ -217,7 +218,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
             if (px < 0 || py < 0 || px >= w || py >= h) continue;
             const float dx = float(px) + 0.5f - d.x, dy = float(py) + 0.5f - d.y, c = get(px, py); // (from the pen's exact place, not its pixel's)
             const float far = (dx * dx + dy * dy + (c - at) * (c - at)) * inv;
-            float weight = d.clay ? (far < 1.0f ? brushFalloff(std::sqrt(far), 1.0f, d.focal) : 0.0f) : 1.0f - far;
+            float weight = standard ? 1.0f - far : far < 1.0f ? brushFalloff(std::sqrt(far), 1.0f, d.focal) : 0.0f;
             if (!(weight > 0.0f)) continue;
             if (l.sheet) weight *= l.sheet->share(dx, dy, c);
             const float jump = 4.0f * float(step);
@@ -230,7 +231,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
     if (!(sum > 0.0f)) return false;
     l.sx = gx / sum, l.sy = gy / sum;
     glm::vec2 lean(l.sx, l.sy);
-    if (!d.clay) {
+    if (!clay) {
         // The slopes leave the jumps in depth out, and of folds that lean the picture shows one side only: level ground under them would count as
         // a steep hillside, each dab lifting it up to 1 / kLeastFacing too far. The plane through the same pixels knows the jumps: the flatter one.
         const float ax = mx / sum, ay = my / sum, az = sz / sum - at;
@@ -247,7 +248,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
     l.push = l.sign * strength * r * 0.06f / facing * d.share; // (as the Standard brush: PlaneKernel::offsetWith)
     // Clay (clayPlaneAt): a plane a little above the mean, never below the surface under the pen; the higher that is, the less
     // the dab pulls, so that it lifts its middle on a round form by what it does on a flat one.
-    if (d.clay) l.at += l.sx * (d.x - std::floor(d.x) - 0.5f) + l.sy * (d.y - std::floor(d.y) - 0.5f); // (the pen is beside its pixel's middle: a ring per dab on a steep side)
+    if (clay) l.at += l.sx * (d.x - std::floor(d.x) - 0.5f) + l.sy * (d.y - std::floor(d.y) - 0.5f); // (the pen is beside its pixel's middle: a ring per dab on a steep side)
     const float standoff = r * 0.05f * strength / facing, z0 = (sz - l.sx * mx - l.sy * my) / sum;
     const float up = std::max(standoff, l.sign * (l.at - z0));
     l.base = z0 + l.sign * up;
@@ -266,26 +267,39 @@ bool ScreenSculpt::dab(const Dab& asked) {
         p.strength = strength, p.invert = d.invert, p.focal = d.focal;
         p.strokeDelta = laid_.empty() ? glm::vec3(0.0f) : p.center - laid_.back().mesh.kernel.center;
         const glm::vec3 n = glm::normalize(turn * glm::vec3(-lean, 1.0f - glm::dot(lean, ray)));
-        l.mesh = {PlaneKernel::forDab(d.clay ? BrushType::Clay : BrushType::Standard, p, n, inMesh(d.x + mx / sum, d.y + my / sum, sz / sum)), d.share};
+        l.mesh = {PlaneKernel::forDab(d.brush, p, n, inMesh(d.x + mx / sum, d.y + my / sum, sz / sum)), d.share, ruleOf(d.brush), glm::normalize(turn[1])};
     }
 
     laid_.push_back(l);
-    if (d.clay && kept_.empty()) kept_.assign(z_.size(), 1.0f);
-    Rect box{std::max(0, int(std::floor(d.x - r))), std::max(0, int(std::floor(d.y - r))), std::min(w, int(std::ceil(d.x + r)) + 1),
-             std::min(h, int(std::ceil(d.y + r)) + 1)};
+    if (clay && kept_.empty()) kept_.assign(z_.size(), 1.0f);
+    // Another brush: its own formula at the place each pixel shows, and as far toward the eye as brings the surface out by the same (as push / facing).
+    const bool other = !clay && !standard;
+    const glm::vec3 eye(back_[3]), sight = l.mesh.kernel.viewDir, out = l.mesh.kernel.areaNormal;
+    const float across = 1.0f / std::max(-glm::dot(sight, out), kLeastFacing);
+    const auto otherAdd = [&](int x, int y, float z, float z0) {
+        const float px = float(x) + 0.5f, py = float(y) + 0.5f;
+        const glm::vec3 at3 = inMesh(px, py, z);
+        glm::vec3 by;
+        if (!l.mesh.offset(at3, inMesh(px, py, z0), by)) return 0.0f;
+        const float way = glm::dot(by, out) * across;
+        return ortho_ ? way * f_ : -f_ * std::log(std::max(1.0f - way / glm::distance(at3, eye), 0.01f));
+    };
+    const float wide = other && l.mesh.rule ? r * l.mesh.rule->reach : r; // pixels
+    Rect box{std::max(0, int(std::floor(d.x - wide))), std::max(0, int(std::floor(d.y - wide))), std::min(w, int(std::ceil(d.x + wide)) + 1),
+             std::min(h, int(std::ceil(d.y + wide)) + 1)};
     poolFor(size_t(box.y1 - box.y0), [&](size_t from, size_t to) {
         for (int y = box.y0 + int(from); y < box.y0 + int(to); ++y) {
-            const float dy = float(y) + 0.5f - d.y, half = std::sqrt(std::max(0.0f, r * r - dy * dy));
+            const float dy = float(y) + 0.5f - d.y, half = std::sqrt(std::max(0.0f, wide * wide - dy * dy));
             const int a = std::max(box.x0, int(std::floor(d.x - half))), b = std::min(box.x1, int(std::ceil(d.x + half)) + 1);
             float* z = &z_[size_t(y) * size_t(w)];
             const float* z0r = &z0_[size_t(y) * size_t(w)];
             float* m = &moved_[size_t(y) * size_t(w)];
             float* all = shown_.empty() ? nullptr : &shown_[size_t(y) * size_t(w)];
             const float* was = shown_.empty() ? nullptr : &before_[size_t(y) * size_t(w)];
-            float* kept = d.clay ? &kept_[size_t(y) * size_t(w)] : nullptr;
+            float* kept = clay ? &kept_[size_t(y) * size_t(w)] : nullptr;
             for (int x = a; x < b; ++x) {
                 if (z[x] <= kBackground) continue;
-                float add = l.add(float(x) + 0.5f - d.x, dy, z[x]);
+                const float add = other ? otherAdd(x, y, z[x], z0r[x]) : l.add(float(x) + 0.5f - d.x, dy, z[x]);
                 if (add == 0.0f) continue;
                 if (kept)
                     if (const float gap = l.plane(float(x) + 0.5f - d.x, dy) - z[x]; gap * add > 0.0f) kept[x] *= 1.0f - std::min(add / gap, 1.0f);

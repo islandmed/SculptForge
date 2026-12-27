@@ -53,7 +53,9 @@ struct Case {
     float folds = 0.0f; // how far they lean over; below 0: level ground; kRim: a brow over a throat, the stroke 0.35 radii inside its rim
     float tilt = 0.0f;  // degrees between the view and the ground
     float strength = 0.5f;
-    bool invert = false, clay = false;
+    bool invert = false;
+    BrushType brush = BrushType::Standard;
+    bool fresh = false; // a new picture for every stroke
     int strokes = 10;
 };
 
@@ -109,18 +111,18 @@ Result compare(const Case& c) {
                 if (!tree.raycast(m, eye, ray, hit)) continue;
                 DabParams p;
                 p.center = eye + ray * hit.t, p.viewDir = ray, p.radius = r / px * -(v.view * glm::vec4(p.center, 1.0f)).z, p.strength = c.strength, p.invert = c.invert;
-                sc.dab(m, tree, c.clay ? BrushType::Clay : BrushType::Standard, p, Symmetry{false, false, false});
+                sc.dab(m, tree, c.brush, p, Symmetry{false, false, false});
             }
             sc.endStroke();
     };
     for (size_t k = 0; k < pics.size(); ++k) {
         ScreenSculpt& pic = pics[k];
-        if (k == 0) CHECK(pic.begin(v, depthOf(was, v), r, c.clay));
-        else pic.beginOn(pics[k - 1], r, c.clay);
+        if (k == 0 || c.fresh) CHECK(pic.begin(v, depthOf(ours, v)));
+        else pic.beginOn(pics[k - 1]);
         for (float t = -0.3f; t <= 0.3f; t += kRadius * 0.03f) {
             const glm::vec2 at = pen(t);
             ScreenSculpt::Dab d;
-            d.x = at.x, d.y = at.y, d.radius = r, d.strength = c.strength, d.share = 0.2f, d.invert = c.invert, d.clay = c.clay;
+            d.x = at.x, d.y = at.y, d.radius = r, d.strength = c.strength, d.share = 0.2f, d.invert = c.invert, d.brush = c.brush;
             pic.dab(d);
         }
         std::vector<uint32_t> points;
@@ -133,7 +135,13 @@ Result compare(const Case& c) {
 
         onMesh(today, todayTree, by);
     }
-    const auto way = [&](const Mesh& m, uint32_t i) { return glm::dot(m.positions[i] - was.positions[i], n) * (c.invert ? -1.0f : 1.0f); };
+    // (out of the ground or into it, whichever way the brush on the mesh goes farther)
+    float up_ = 0.0f, in = 0.0f;
+    for (uint32_t i = 0; i < was.positions.size(); ++i) {
+        const float d = glm::dot(today.positions[i] - was.positions[i], n);
+        up_ = std::max(up_, d), in = std::max(in, -d);
+    }
+    const auto way = [&](const Mesh& m, uint32_t i) { return glm::dot(m.positions[i] - was.positions[i], n) * (in > up_ ? -1.0f : 1.0f); };
     Result out;
     float top = 0.0f, topToday = 0.0f, area = 0.0f, areaToday = 0.0f;
     for (uint32_t i = 0; i < was.positions.size(); ++i) top = std::max(top, way(ours, i)), topToday = std::max(topToday, way(today, i));
@@ -161,8 +169,8 @@ Result compare(const Case& c) {
         }
         out.turned += glm::dot(before, normal(ours)) < 0.0f, out.turnedToday += glm::dot(before, normal(today)) < 0.0f;
     }
-    std::printf("  %-7s %2.0f deg %s %3.0f %2d strokes: height %.3f, area %.3f, apart %.3f | torn %.4f (%.4f) | edge %.2f (%.2f) | turned %zu (%zu) | %.2f radii | %s\n",
-                c.folds == kRim ? "rim" : c.folds < 0 ? "level" : c.folds == 0 ? "folds" : "leaning", double(c.tilt), c.invert ? "carved" : "raised", double(c.strength * 100.0f), c.strokes, double(out.high), double(out.wide), double(out.apart), double(out.torn), double(out.tornToday), double(out.longer), double(out.longerToday), out.turned, out.turnedToday, double(topToday / kRadius),
+    std::printf("  %-12s %-7s %2.0f deg %s %3.0f %2d %s strokes: height %.3f, area %.3f, apart %.3f | torn %.4f (%.4f) | edge %.2f (%.2f) | turned %zu (%zu) | %.2f radii | %s\n",
+                brushName(c.brush), c.folds == kRim ? "rim" : c.folds < 0 ? "level" : c.folds == 0 ? "folds" : "leaning", double(c.tilt), c.invert ? "carved" : "raised", double(c.strength * 100.0f), c.strokes, c.fresh ? "fresh" : "stand", double(out.high), double(out.wide), double(out.apart), double(out.torn), double(out.tornToday), double(out.longer), double(out.longerToday), out.turned, out.turnedToday, double(topToday / kRadius),
                 pics.back().layLog().c_str());
     std::fflush(stdout);
     return out;
@@ -193,4 +201,14 @@ TEST(screen_sculpt_ten_strokes_in_one_place_are_the_brush_on_the_mesh) {
         CHECK(std::abs(r.wide - 1.0f) < 0.08f);
         CHECK(r.apart < 0.12f);
     }
+}
+
+// Clay too; each stroke on a new picture, as the app does it once the last one is on the mesh.
+TEST(screen_sculpt_clay_is_the_brush_on_the_mesh) {
+    for (const bool invert : {false, true})
+        for (const int strokes : {1, 10}) {
+            const Result r = compare({.folds = 0.05f, .tilt = 45.0f, .invert = invert, .brush = BrushType::Clay, .fresh = true, .strokes = strokes});
+            CHECK(std::abs(r.high - 1.0f) < 0.08f);
+            CHECK(std::abs(r.wide - 1.0f) < 0.08f);
+        }
 }
