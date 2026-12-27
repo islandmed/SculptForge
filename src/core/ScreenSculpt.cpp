@@ -7,6 +7,7 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -325,11 +326,16 @@ bool ScreenSculpt::grounded(const Dab& d) const {
     const float at = z_[size_t(int(y)) * size_t(v_.width) + size_t(int(x))], reach = r * (ortho_ ? 1.0f : d0_ * std::exp(-at / f_)) / f_;
     const glm::vec3 center = inMesh(x, y, at);
     if (allThere(center, reach, r)) return true;
-    size_t in = 0;
-    for (size_t i = 0; i < g.pos.size() && in < kLeast; ++i) {
-        const glm::vec3 o = g.pos[i] - center;
-        in += glm::dot(o, o) < reach * reach;
-    }
+    std::atomic<size_t> in{0};
+    poolFor(g.pos.size(), [&](size_t from, size_t to) {
+        if (in.load(std::memory_order_relaxed) >= kLeast) return;
+        size_t here = 0;
+        for (size_t i = from; i < to; ++i) {
+            const glm::vec3 o = g.pos[i] - center;
+            here += glm::dot(o, o) < reach * reach;
+        }
+        in += here;
+    }, 1 << 14);
     return in >= kLeast;
 }
 

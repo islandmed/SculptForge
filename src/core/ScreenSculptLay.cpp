@@ -7,11 +7,13 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <mutex>
 
 namespace sf {
 
@@ -365,11 +367,19 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
             return c.w > 0.0f && std::abs(c.x) <= c.w * edge.x && std::abs(c.y) <= c.w * edge.y;
         };
         size_t inView = 0;
-        for (const glm::vec3& p : g->pos) {
-            inView += seen(p);
-            const float far = glm::distance(p, middle) / reach;
-            ++within[size_t(far < 1.0f ? 0 : std::min(int(2.0f * std::log2(far)) + 1, kRings))];
-        }
+        std::mutex adding;
+        poolFor(rows, [&](size_t from, size_t to) {
+            size_t shows = 0;
+            std::array<size_t, size_t(kRings) + 1> in{};
+            for (size_t i = from; i < to; ++i) {
+                shows += seen(g->pos[i]);
+                const float far = glm::distance(g->pos[i], middle) / reach;
+                ++in[size_t(far < 1.0f ? 0 : std::min(int(2.0f * std::log2(far)) + 1, kRings))];
+            }
+            const std::lock_guard<std::mutex> lock(adding);
+            inView += shows;
+            for (size_t i = 0; i < in.size(); ++i) within[i] += in[i];
+        }, 1 << 14);
         piece(1);
         uint32_t dense = level;
         // (Counted from few: as many more as that may be off by, or grounded() says no to what was just taken.)
@@ -396,13 +406,26 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
             }
         }, kPart);
         piece(2);
+        // One after the other, as they were walked.
         std::vector<uint32_t> list;
-        for (const auto& p : parts) list.insert(list.end(), p.begin(), p.end());
+        const auto add = [&](const std::vector<std::vector<uint32_t>>& lists) {
+            std::vector<size_t> at(lists.size() + 1, list.size());
+            for (size_t i = 0; i < lists.size(); ++i) at[i + 1] = at[i] + lists[i].size();
+            list.resize(at.back());
+            poolFor(lists.size(), [&](size_t from, size_t to) {
+                for (size_t i = from; i < to; ++i) std::copy(lists[i].begin(), lists[i].end(), list.begin() + ptrdiff_t(at[i]));
+            }, 1);
+        };
+        add(parts);
         piece(3);
         g->denseBeside = all ? beside : 0.0f;
         g->dense = list.size(), g->each = size_t(1) << dense, g->denseAt = middle, g->denseRadius = wide;
-        for (size_t i = 0; i < rows; ++i)
-            if (!inside(g->pos[i])) list.push_back(g->who[i]);
+        parts.assign((rows + kPart - 1) / kPart, {});
+        poolFor(rows, [&](size_t from, size_t to) {
+            for (size_t i = from; i < to; ++i)
+                if (!inside(g->pos[i])) parts[from / kPart].push_back(g->who[i]);
+        }, kPart);
+        add(parts);
         piece(4);
         size(list.size());
         piece(5);
