@@ -305,6 +305,7 @@ test_environment            render
 test_lighting_preset        render
 test_still_render           render
 test_ghost                  render
+test_grab_field             sculpt
 test_render_clusters        render
 test_video_drivers          render
 test_space_camera           render

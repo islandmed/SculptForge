@@ -4088,28 +4088,51 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
             int64_t group = -1; // (the press is the grab's only dab)
             applyAutoMask(mesh, *p.autoMask, c, view, verts_, weights_, connected_, group, autoMaskStroke_);
         }
-        for (size_t i = 0; i < verts_.size(); ++i) {
-            const uint32_t v = verts_[i];
-            float k = p.autoMask ? weights_[i] : 1.0f;
-            float heldShare = 0.0f; // (the share of this vertex's weight the option takes away)
-            if (p.frontFacesOnly) {
-                const auto it = front.find(v);
-                if (it != front.end()) {
-                    const float held = std::min(1.0f, it->second / frontScale);
-                    heldShare = k * (1.0f - held);
-                    k *= held;
+        // Each vertex's weight (0: it stays), then the ones that move, in order.
+        constexpr size_t kGrabBlock = 4096;
+        const size_t n = verts_.size(), blocks = (n + kGrabBlock - 1) / kGrabBlock;
+        std::vector<float> weight(n, 0.0f);
+        std::vector<size_t> count(blocks + 1, 0);
+        std::atomic<bool> frontHeld{false};
+        poolFor(n, [&](size_t b, size_t e) {
+            size_t moves = 0;
+            for (size_t i = b; i < e; ++i) {
+                const uint32_t v = verts_[i];
+                float k = p.autoMask ? weights_[i] : 1.0f;
+                float heldShare = 0.0f; // (the share of this vertex's weight the option takes away)
+                if (p.frontFacesOnly) {
+                    const auto it = front.find(v);
+                    if (it != front.end()) {
+                        const float held = std::min(1.0f, it->second / frontScale);
+                        heldShare = k * (1.0f - held);
+                        k *= held;
+                    }
                 }
+                if (!(k > 0.0f) && !(heldShare > 0.0f)) continue;
+                const float dist = p.surfaceDistance ? grabSurface_[i] : brushDistance(mesh.positions[v], c, view, p.viewFalloff);
+                const float reach = brushFalloff(dist, p.radius, p.focal) * std::clamp(p.strength * 2.0f, 0.0f, 1.0f);
+                if (heldShare * reach > 0.1f) frontHeld.store(true, std::memory_order_relaxed); // (a real share of the pull is held: not a vertex at the brush's rim)
+                if (!(k > 0.0f)) continue;
+                const float w = reach * k;
+                if (!(w > 0.0f)) continue;
+                weight[i] = w;
+                ++moves;
             }
-            if (!(k > 0.0f) && !(heldShare > 0.0f)) continue;
-            const float dist = p.surfaceDistance ? grabSurface_[i] : brushDistance(mesh.positions[v], c, view, p.viewFalloff);
-            const float reach = brushFalloff(dist, p.radius, p.focal) * std::clamp(p.strength * 2.0f, 0.0f, 1.0f);
-            if (heldShare * reach > 0.1f) grabFrontHeld_ = true; // (a real share of the pull is held: not a vertex at the brush's rim)
-            if (!(k > 0.0f)) continue;
-            float w = reach * k;
-            if (!(w > 0.0f)) continue;
-            grabVerts_.push_back(v);
-            grabWeights_.push_back(w);
-        }
+            count[b / kGrabBlock + 1] = moves;
+        }, kGrabBlock);
+        if (frontHeld.load()) grabFrontHeld_ = true;
+        for (size_t b = 0; b < blocks; ++b) count[b + 1] += count[b];
+        const size_t base = grabVerts_.size();
+        grabVerts_.resize(base + count[blocks]);
+        grabWeights_.resize(base + count[blocks]);
+        poolFor(n, [&](size_t b, size_t e) {
+            size_t at = base + count[b / kGrabBlock];
+            for (size_t i = b; i < e; ++i)
+                if (weight[i] > 0.0f) {
+                    grabVerts_[at] = verts_[i];
+                    grabWeights_[at++] = weight[i];
+                }
+        }, kGrabBlock);
         grabMirrors_.push_back({grabVerts_.size(), m.m});
         const std::span<const uint32_t> leaves = bvh.queriedLeaves();
         grabLeaves_.insert(grabLeaves_.end(), leaves.begin(), leaves.end());
@@ -4242,15 +4265,18 @@ void Sculptor::captureGrab(Mesh& mesh) {
     grabFirst_.assign(n, 1);
     std::vector<uint64_t> seen;
     if (grabMirrors_.size() > 1) seen.assign((mesh.vertexCount() + 63) / 64, 0);
-    for (size_t i = 0; i < n; ++i) {
-        const uint32_t v = grabVerts_[i];
-        if (!seen.empty()) {
+    if (!seen.empty())
+        for (size_t i = 0; i < n; ++i) { // (in order: the first copy that has the vertex)
+            const uint32_t v = grabVerts_[i];
             grabFirst_[i] = !((seen[v >> 6] >> (v & 63)) & 1);
             seen[v >> 6] |= uint64_t(1) << (v & 63);
         }
-        grabStart_[i] = mesh.positions[v];
-        if (!grabStartTarget_.empty()) grabStartTarget_[i] = target[v];
-    }
+    poolFor(n, [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            grabStart_[i] = mesh.positions[grabVerts_[i]];
+            if (!grabStartTarget_.empty()) grabStartTarget_[i] = target[grabVerts_[i]];
+        }
+    });
 }
 
 void Sculptor::grabMoves(Mesh& mesh, std::span<const glm::vec3> deltas) {

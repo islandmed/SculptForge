@@ -1,0 +1,162 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// A Move drag on the graphics card (core/GrabField.h): what it draws from the mesh at the press, the weights and one vector is the mesh
+// the pen leaves behind, with every option of Move, in position and in shading.
+#include "TestHarness.h"
+
+#include "core/AutoMask.h"
+#include "core/Commands.h"
+#include "core/GrabField.h"
+#include "core/Primitives.h"
+#include "core/Sculpt.h"
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <string>
+#include <vector>
+
+using namespace sf;
+
+namespace {
+// A sphere with folds: a wavy, partly overhanging surface.
+Mesh folded(int level) {
+    Mesh m = makeIcosphere(level);
+    for (glm::vec3& p : m.positions) p *= 1.0f + 0.06f * std::sin(9.0f * p.x + 2.0f) * std::sin(8.0f * p.y) + 0.04f * std::sin(11.0f * p.z);
+    m.recomputeAllNormals();
+    return m;
+}
+// A second, smaller sphere inside the first: only what is joined to it, or seen, may move.
+void twoSheets(Mesh& m) {
+    const uint32_t n = uint32_t(m.positions.size());
+    const std::vector<glm::uvec3> t = m.triangles;
+    for (uint32_t v = 0; v < n; ++v) m.positions.push_back(m.positions[v] * 0.85f);
+    for (const glm::uvec3& q : t) m.triangles.push_back(q + glm::uvec3(n));
+    m.rebuildTopology();
+    m.recomputeAllNormals();
+}
+struct Case {
+    const char* name;
+    std::function<void(DabParams&, Symmetry&, Mesh&)> set;
+};
+} // namespace
+
+TEST(grab_field_entries_survive_packing) {
+    for (const GrabEntry& e : {GrabEntry{0.37f, 5, {1.5f, -0.2f, 0.7f}}, GrabEntry{1.0f, 63, {-0.01f, -0.02f, -2.0f}}, GrabEntry{0.0f, 0, {0, 0, 0}}, GrabEntry{1e-3f, 1, {0, -300.0f, 0}}}) {
+        uint32_t w[2];
+        packGrabEntry(e, w);
+        const GrabEntry b = unpackGrabEntry(w[0], w[1]);
+        CHECK(std::abs(b.weight - e.weight) < 1e-6f);
+        CHECK(b.copy == e.copy);
+        CHECK(glm::length(b.slope - e.slope) <= 2e-3f * glm::length(e.slope));
+    }
+}
+
+TEST(grab_field_draws_the_laid_mesh_with_every_option) {
+    AutoMask mask;
+    mask.channel[AutoMask::ViewAngle].on = true;
+    const std::vector<Case> cases = {
+        {"plain", [](DabParams&, Symmetry&, Mesh&) {}},
+        {"Focal Shift", [](DabParams& p, Symmetry&, Mesh&) { p.focal = 0.5f; }},
+        {"mirror on the line", [](DabParams& p, Symmetry& s, Mesh& m) {
+             s.x = true;
+             p.center = m.positions[0];
+             for (const glm::vec3& q : m.positions)
+                 if (q.z > 0.0f && std::abs(q.x) + std::abs(q.y - 0.2f) < std::abs(p.center.x) + std::abs(p.center.y - 0.2f) + (p.center.z > 0.0f ? 0.0f : 9.0f)) p.center = q;
+         }},
+        {"mirror X Y Z", [](DabParams&, Symmetry& s, Mesh&) { s.x = s.y = s.z = true; }},
+        {"radial 12", [](DabParams&, Symmetry& s, Mesh&) { s.radialEnabled = true, s.radial = 12, s.radialAxis = 2; }},
+        {"Connected only", [](DabParams& p, Symmetry&, Mesh& m) { p.connectedOnly = true, twoSheets(m); }},
+        {"View falloff", [](DabParams& p, Symmetry&, Mesh&) { p.viewFalloff = true; }},
+        {"Surface distance", [](DabParams& p, Symmetry&, Mesh&) { p.surfaceDistance = true; }},
+        {"Front faces only", [](DabParams& p, Symmetry&, Mesh&) { p.frontFacesOnly = true, p.radius = 0.9f; }},
+        {"Visible only", [](DabParams& p, Symmetry&, Mesh& m) { p.visibleOnly = true, p.hasEye = true, p.eye = p.center * 4.0f, twoSheets(m); }},
+        {"Auto-masking", [&](DabParams& p, Symmetry&, Mesh&) { p.autoMask = &mask; }},
+        {"mask", [](DabParams&, Symmetry&, Mesh& m) {
+             m.mask.resize(m.positions.size());
+             for (size_t i = 0; i < m.mask.size(); ++i) m.mask[i] = glm::smoothstep(-0.2f, 0.3f, m.positions[i].x);
+         }},
+        {"mask, hard edge", [](DabParams&, Symmetry&, Mesh& m) {
+             m.mask.resize(m.positions.size());
+             for (size_t i = 0; i < m.mask.size(); ++i) m.mask[i] = m.positions[i].x > 0.1f ? 1.0f : 0.0f;
+         }},
+        {"mask, mirror and View falloff", [](DabParams& p, Symmetry& s, Mesh& m) {
+             s.x = true, p.viewFalloff = true;
+             m.mask.resize(m.positions.size());
+             for (size_t i = 0; i < m.mask.size(); ++i) m.mask[i] = glm::smoothstep(0.0f, 0.4f, m.positions[i].y);
+         }},
+    };
+    const Mesh start = folded(6);
+    std::printf("  %-30s %8s %10s %10s | shading, degrees off the laid mesh: p99, worst; (left as at the press: p99)\n", "option", "points", "entries", "position");
+    size_t plain = 0;
+    for (const Case& c : cases) {
+        for (float pull : {0.3f, 1.0f}) {
+            Mesh mesh = start;
+            DabParams p;
+            p.center = glm::normalize(glm::vec3(0.35f, 0.25f, 1.0f));
+            p.radius = 0.5f;
+            p.strength = 0.5f;
+            Symmetry sym;
+            c.set(p, sym, mesh);
+            float nearest = 1e9f;
+            glm::vec3 at = p.center;
+            for (const glm::vec3& q : mesh.positions)
+                if (const float d = glm::distance(q, p.center); d < nearest) nearest = d, at = q;
+            p.center = at;
+            p.viewDir = -glm::normalize(p.center);
+            Document d = makeDoc(mesh);
+            const std::vector<glm::vec3> before = d.mesh.positions, normals = d.mesh.normals;
+            d.sculptor.beginStroke(d.mesh, "Move");
+            d.sculptor.beginGrab(d.mesh, d.bvh, p, sym);
+            GrabField f;
+            const bool ok = d.sculptor.grabField(d.mesh, f);
+            CHECK(ok);
+            if (!ok) continue;
+            const glm::vec3 delta = glm::normalize(p.center + glm::vec3(0.2f, 0.5f, 0.0f)) * (pull * p.radius);
+            d.sculptor.grab(d.mesh, d.bvh, delta);
+            d.sculptor.endStroke();
+            // (each option must bite here, or its row says nothing)
+            if (std::string(c.name) == "plain") plain = f.words.size();
+            else if (p.connectedOnly || p.visibleOnly) CHECK(*std::max_element(f.verts.begin(), f.verts.end()) < before.size() / 2);
+            else if (std::string(c.name) != "Focal Shift") CHECK(f.words.size() != plain);
+            float worst = 0.0f;
+            std::vector<float> off, stale;
+            size_t left = 0;
+            for (uint32_t v = 0; v < before.size(); ++v) {
+                worst = std::max(worst, glm::distance(grabFieldPosition(f, v, before[v], delta), d.mesh.positions[v]));
+                if (f.code[v] == 0) {
+                    left += before[v] != d.mesh.positions[v] || glm::dot(normals[v], d.mesh.normals[v]) < 0.99999f;
+                    continue;
+                }
+                const auto degrees = [&](const glm::vec3& n) { return glm::degrees(std::acos(std::clamp(glm::dot(n, d.mesh.normals[v]), -1.0f, 1.0f))); };
+                off.push_back(degrees(grabFieldNormal(f, v, normals[v], delta)));
+                stale.push_back(degrees(normals[v]));
+            }
+            std::sort(off.begin(), off.end());
+            std::sort(stale.begin(), stale.end());
+            const auto p99 = [](const std::vector<float>& a) { return a[size_t(double(a.size() - 1) * 0.99)]; };
+            std::printf("  %-26s %.1f %8zu %10zu %10.1e | %6.2f %6.2f (%.1f)\n", c.name, pull, f.verts.size(), f.words.size() / 2, worst / p.radius, p99(off), off.back(), p99(stale));
+            CHECK(worst < 1e-5f * p.radius);
+            CHECK(left == 0); // every point the drag moves or turns is on the card's list
+            CHECK(p99(off) < 0.25f * p99(stale) + 0.5f);
+        }
+    }
+}
+
+TEST(grab_field_is_empty_again_for_the_next_grab) {
+    Document d = makeDoc(folded(4));
+    GrabField f;
+    DabParams p;
+    p.radius = 0.4f, p.strength = 0.5f;
+    for (const glm::vec3 c : {glm::vec3(0, 0, 1), glm::vec3(0, 1, 0)}) {
+        p.center = c;
+        d.sculptor.beginStroke(d.mesh, "Move");
+        d.sculptor.beginGrab(d.mesh, d.bvh, p, Symmetry{});
+        CHECK(d.sculptor.grabField(d.mesh, f));
+        d.sculptor.endStroke();
+        size_t set = 0;
+        for (uint32_t code : f.code) set += code != 0;
+        CHECK(set == f.verts.size());
+    }
+}

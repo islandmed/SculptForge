@@ -349,6 +349,7 @@ add_library(sculptforge_core STATIC
   src/core/Tangents.cpp
   third_party/mikktspace/mikktspace.c
   src/core/Vdm.cpp
+  src/core/GrabField.cpp
   src/core/Kelvinlet.cpp
   src/core/Cloth.cpp
   src/core/ClothBrush.cpp
@@ -937,6 +938,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/ScreenFirst.cpp
     src/render/GL.cpp
     src/render/ScreenStroke.cpp
+    src/render/GrabWeights.cpp
     src/render/Occlusion.cpp
     src/render/GlassBackdrop.cpp
     src/render/Renderer.cpp

@@ -1505,7 +1505,6 @@ constexpr Entry kFrench[] = {
      "qu'ils touchent ; de même pour un trait recouvert par 20 autres. Désactivé quand la mémoire est "
      "faible. Expérimental : un testeur signale que les résultats de Move peuvent revenir en arrière "
      "quand c'est activé ; nous vérifions."},
-    {"Live Move (Experimental)", "Live Move (expérimental)"},
     {"Background Preview (Experimental)", "Aperçu en arrière-plan (expérimental)"},
     {"Fast Upload (Experimental)", "Chargement rapide (expérimental)"},
     {"%d threads", "%d threads"},

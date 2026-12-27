@@ -39,6 +39,8 @@ struct App::StrokeSolver {
     uint32_t uploadId = 0;        // the active Part's renderer slot
     bool prepare = true;          // pack the upload on the thread
     App::PictureStroke* picture = nullptr; // a finalize batch's stroke on the picture, to lay first
+    bool grab = false;            // a finalize batch's Move drag the graphics card drew (App::LiveMove): the whole move, first
+    glm::vec3 grabDelta{0.0f};
     bool finalize = false;        // before the batch and after it: Sculptor::flushDraft (a stroke's end)
     bool catchUp = false;         // after the batch (no dabs were waiting): Sculptor::catchUpNormals, this many leaves
     size_t catchUpLeaves = 16384; // (about 150,000 vertices: a few ms)

@@ -10,6 +10,7 @@
 #include "core/Splats.h"
 #include "core/UploadOrder.h"
 #include "render/BufferUpload.h"
+#include "render/GrabWeights.h"
 #include "render/Camera.h"
 #include "render/Clusters.h"
 #include "render/GL.h"
@@ -353,6 +354,9 @@ public:
     // --- Strokes on heavy meshes (app/AsyncStroke.cpp) ---
     // The predictive stroke preview (render/Ghost.h) drawn on Part `id`; an empty stroke turns it off.
     void setGhost(uint32_t id, const GhostStroke& ghost);
+    // The weights of the Move drag to come on Part `id` (core/GrabField.h), once at the press: a ghost with `weights` draws from them.
+    // False: this GPU can't hold them, or the Part isn't drawn as it is now yet.
+    bool setGrab(uint32_t id, const GrabField& field);
     // Research (render/ScreenStroke.h, SF_SCREEN_STROKE=1): the same pending dabs applied to the drawn view instead
     // of the geometry (Lit Sphere views through drawView only); an empty stroke turns it off.
     void setScreenStroke(const GhostStroke& stroke) { screenStroke_ = stroke; }
@@ -788,6 +792,8 @@ private:
     // The ghost (setGhost), drawn on the slot ghostId_.
     GhostStroke ghost_;
     uint32_t ghostId_ = 0;
+    GrabWeights grab_; // (setGrab, for the Part grabId_)
+    uint32_t grabId_ = 0;
     struct MeshProgram;
     void setGhostUniforms(const MeshProgram& p);
     GhostStroke screenStroke_;
@@ -912,7 +918,7 @@ private:
         // glass pass's back-face depth and scene colour (13 and 14; a micro level's program has them on 6 and 7).
         GLenum envUnit = 0x84CA, brdfUnit = 0x84CB; // GL_TEXTURE10, GL_TEXTURE11
         GLenum backDepthUnit = 0x84CD, sceneUnit = 0x84CE, sceneDepthUnit = 0x84CF; // GL_TEXTURE13, 14, 15 (a micro level's: 6, 7, 5)
-        GLint ghostGroups = -1, ghostRange = -1, ghostEdge = -1, ghostA = -1, ghostB = -1, ghostC = -1, ghostD = -1, ghostBound = -1, ghostKind = -1, ghostFocal = -1;
+        GLint ghostGroups = -1, ghostRange = -1, ghostEdge = -1, ghostA = -1, ghostB = -1, ghostC = -1, ghostD = -1, ghostBound = -1, ghostKind = -1, ghostFocal = -1, ghostWeights = -1;
     };
     static constexpr int kPaint = 1, kPrim = 2, kTextured = 4, kNormalMap = 8, kFlat = 16, kMicro = 32, kGhost = 64,
                          kPbr = 128, kGlass = 256; // kGlass: the see-through Parts' shading (their own pass)

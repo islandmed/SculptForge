@@ -92,6 +92,27 @@ uniform ivec2 uGhostRange[8]; // [first, end) of each run
 uniform ivec2 uGhostKind;    // kernel (sf::GhostKind), inverted
 uniform float uGhostFocal;
 uniform float uGhostEdge;    // the mesh's edge length under the brush (the cavity term's scale)
+// A Move drag from the grab's own weights (core/GrabField.h, render/GrabWeights.h; in step with unpackGrabEntry, grabFieldNormal).
+layout(location = 5) in uint aGrab;
+uniform highp usampler2D uGrabWords;
+uniform int uGhostWeights;
+void grabMove(inout vec3 x, inout vec3 n) {
+    uint count = aGrab & 63u, first = aGrab >> 6;
+    if (count == 0u) return;
+    mat3 F = mat3(1.0); // what the drag does to the surface here; a normal goes through its cofactors
+    for (uint i = first; i < first + count; ++i) {
+        uvec2 e = texelFetch(uGrabWords, ivec2(int(i & 4095u), int(i >> 12)), 0).rg;
+        vec3 d = uGhostB[int((e.x >> 20) & 255u)].xyz;
+        x += d * (float(e.x & 0xFFFFFu) / 1048575.0);
+        uint size = (e.x >> 28) | ((e.y >> 22) << 4);
+        if (size == 0u) continue;
+        vec3 slope = decodeNormal(e.y) * (exp2(-10.0 + float(size - 1u) * (20.0 / 16382.0)) / uGhostA[0].w);
+        F += outerProduct(d, slope);
+    }
+    vec3 m = cross(F[1], F[2]) * n.x + cross(F[2], F[0]) * n.y + cross(F[0], F[1]) * n.z;
+    float len = length(m);
+    if (len > 1e-12) n = m / len;
+}
 vec3 ghostStart;             // the vertex as uploaded (Live Move measures its falloff there)
 // The falloff and its first two derivatives in the distance (brushFalloff with Falloff).
 vec3 ghostFalloff(float d, float r) {
@@ -221,7 +242,8 @@ void main() {
     // The moved position, normal and cavity term (one evaluation per vertex, no extra varyings: a tiled GPU
     // writes every vertex's outputs to memory and reads them back).
     ghostStart = world;
-    for (int k = 0; k < uGhostGroups; ++k) {
+    if (uGhostWeights != 0) grabMove(world, normal);
+    else for (int k = 0; k < uGhostGroups; ++k) {
         if (distance(uGhostKind.x == 10 ? ghostStart : world, uGhostBound[k].xyz) >= uGhostBound[k].w) continue;
         vec3 g = vec3(0.0);
         float lap = 0.0;
@@ -951,11 +973,33 @@ vec3 decodeNormal(uint a) {
     n.y += n.y >= 0.0 ? -t : t;
     return normalize(n);
 }
+// A Move drag drawn from the grab's weights (kMeshVS grabMove: in step with it).
+layout(location = 5) in uint aGrab;
+uniform highp usampler2D uGrabWords;
+uniform vec4 uGrab[65]; // [0]: 1 when it is on, the radius; then each copy's drag
+void grabMove(inout vec3 x, inout vec3 n) {
+    uint count = aGrab & 63u, first = aGrab >> 6;
+    if (count == 0u) return;
+    mat3 F = mat3(1.0);
+    for (uint i = first; i < first + count; ++i) {
+        uvec2 e = texelFetch(uGrabWords, ivec2(int(i & 4095u), int(i >> 12)), 0).rg;
+        vec3 d = uGrab[1 + int((e.x >> 20) & 255u)].xyz;
+        x += d * (float(e.x & 0xFFFFFu) / 1048575.0);
+        uint size = (e.x >> 28) | ((e.y >> 22) << 4);
+        if (size == 0u) continue;
+        F += outerProduct(d, decodeNormal(e.y) * (exp2(-10.0 + float(size - 1u) * (20.0 / 16382.0)) / uGrab[0].y));
+    }
+    vec3 m = cross(F[1], F[2]) * n.x + cross(F[2], F[0]) * n.y + cross(F[0], F[1]) * n.z;
+    float len = length(m);
+    if (len > 1e-12) n = m / len;
+}
 void main() {
     uvec3 q = uvec3(aPos.x & 0x1FFFFFu, (aPos.x >> 21) | ((aPos.y & 0x3FFu) << 11), (aPos.y >> 10) & 0x1FFFFFu);
-    vec4 p = uView * vec4(uGridOrigin + vec3(q) * uGridStep, 1.0);
+    vec3 world = uGridOrigin + vec3(q) * uGridStep, normal = decodeNormal(aNormal);
+    if (uGrab[0].x > 0.5) grabMove(world, normal);
+    vec4 p = uView * vec4(world, 1.0);
     bool ortho = uProj[3][3] > 0.5;
-    vec3 n = mat3(uView) * decodeNormal(aNormal);
+    vec3 n = mat3(uView) * normal;
     vec3 v = ortho ? vec3(0.0, 0.0, 1.0) : normalize(-p.xyz);
     float facing = dot(n, v);
     float c = abs(facing);
@@ -1601,6 +1645,8 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     p.ghostBound = at("uGhostBound");
     p.ghostKind = at("uGhostKind");
     p.ghostFocal = at("uGhostFocal");
+    p.ghostWeights = at("uGhostWeights");
+    gl::Uniform1i(at("uGrabWords"), GrabWeights::kUnit);
     p.hasOrm = at("uHasOrm");
     p.hasEmissive = at("uHasEmissive");
     p.envLevels = at("uEnvLevels");
@@ -1911,6 +1957,7 @@ size_t Renderer::gpuBytes() const {
 
 void Renderer::shutdown() {
     screenPass_.release();
+    grab_.release();
     picture_.release();
     pictureHeld_ = false;
     occlusion_.release();
@@ -4953,6 +5000,7 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
     if (settings.wireframe) { // the active Part only
         // Two programs: edge lists fade their sub-pixel edges (kWireLineGS); triangle outlines draw as before.
         glm::mat4 wireView = view; // the item's (view * model for a moved linked copy)
+        static const glm::vec4 kGrabOff(0.0f, 1.0f, 0.0f, 0.0f);
         auto use = [&](GLuint prog, const MeshSlot& slot) {
             gl::UseProgram(prog);
             gl::UniformMatrix4fv(gl::GetUniformLocation(prog, "uView"), 1, GL_FALSE, glm::value_ptr(wireView));
@@ -4960,7 +5008,28 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
             gl::Uniform3fv(gl::GetUniformLocation(prog, "uGridOrigin"), 1, glm::value_ptr(slot.grid.origin));
             gl::Uniform1f(gl::GetUniformLocation(prog, "uGridStep"), slot.grid.step);
             gl::Uniform2f(gl::GetUniformLocation(prog, "uViewportPx"), float(fbWidth), float(fbHeight));
+            gl::Uniform1i(gl::GetUniformLocation(prog, "uGrabWords"), GrabWeights::kUnit);
+            gl::Uniform4fv(gl::GetUniformLocation(prog, "uGrab"), 1, glm::value_ptr(kGrabOff));
             return prog;
+        };
+        // The clusters a Move drag moves (setGrab), with the drag; the rest as they are.
+        const auto drawWire = [&](const MeshSlot& s, GLuint prog, GLenum mode, DrawPart part) {
+            if (s.id != ghostId_ || s.id != grabId_ || ghost_.empty() || !ghost_.weights || !grab_.fits(s.order))
+                return drawClusters(s, drawClusters_, mode, part, -1);
+            std::vector<uint32_t> moved;
+            std::erase_if(drawClusters_, [&](uint32_t c) {
+                if (grab_.reaches(c)) moved.push_back(c);
+                return grab_.reaches(c);
+            });
+            drawClusters(s, drawClusters_, mode, part, -1);
+            std::vector<glm::vec4> grab{glm::vec4(1.0f, ghost_.dabs[0].radius, 0.0f, 0.0f)};
+            for (const GhostDab& d : ghost_.dabs) grab.push_back(glm::vec4(d.normal, 0.0f));
+            const GLint at = gl::GetUniformLocation(prog, "uGrab");
+            gl::Uniform4fv(at, GLsizei(grab.size()), glm::value_ptr(grab[0]));
+            grab_.bind();
+            drawClusters(s, moved, mode, part, -1);
+            grab_.unbind();
+            gl::Uniform4fv(at, 1, glm::value_ptr(kGrabOff));
         };
         gl::Enable(GL_BLEND);
         gl::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -4982,14 +5051,16 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
                 if (!lines) gl::PolygonMode(GL_FRONT_AND_BACK, GL_FILL);
             }
             if (s->linesValid) {
-                gl::Uniform1f(gl::GetUniformLocation(use(wireLineProgram_, *s), "uAlpha"), 0.5775f); // 1 - (1 - 0.35)^2
+                const GLuint prog = use(wireLineProgram_, *s);
+                gl::Uniform1f(gl::GetUniformLocation(prog, "uAlpha"), 0.5775f); // 1 - (1 - 0.35)^2
                 gl::BindVertexArray(s->lineVao);
-                drawClusters(*s, drawClusters_, GL_LINES, DrawPart::Lines, -1);
+                drawWire(*s, prog, GL_LINES, DrawPart::Lines);
             } else { // edges not built (a mesh not synced for the wireframe): outline the triangles
-                gl::Uniform1f(gl::GetUniformLocation(use(wireProgram_, *s), "uAlpha"), 0.35f);
+                const GLuint prog = use(wireProgram_, *s);
+                gl::Uniform1f(gl::GetUniformLocation(prog, "uAlpha"), 0.35f);
                 gl::PolygonMode(GL_FRONT_AND_BACK, GL_LINE);
                 gl::BindVertexArray(s->vao);
-                drawClusters(*s, drawClusters_, GL_TRIANGLES, DrawPart::Triangles, -1);
+                drawWire(*s, prog, GL_TRIANGLES, DrawPart::Triangles);
                 gl::PolygonMode(GL_FRONT_AND_BACK, GL_FILL);
             }
             frameCull_ = frameCull;
@@ -5611,7 +5682,11 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
                        : active && settings.showFaceGroups && !s.overlayColors ? (s.hasGroups ? 1 : 2)
                                                                                : 0;
     // (Not through the textured program's geometry shader: those meshes are sculpted without the preview.)
-    const bool ghost = active && s.id == ghostId_ && !ghost_.empty() && !settings.motionProxy && !textured && !normalMapped;
+    // A Move drag is the mesh the pen left until the mesh has it: drawn whatever the Part shows, while
+    // the view turns, and in every copy of the Part (they share its mesh).
+    const bool liveMove = s.id == ghostId_ && !ghost_.empty() && ghost_.kind == GhostKind::Move;
+    const bool grabbed = liveMove && ghost_.weights && s.id == grabId_ && grab_.fits(s.order);
+    const bool ghost = liveMove || (active && s.id == ghostId_ && !ghost_.empty() && !settings.motionProxy && !textured && !normalMapped);
     const int features = (s.hasColors || s.hasMask ? kPaint : 0) | (groups == 1 || groups == 3 ? kPrim : 0) |
                          (textured ? kTextured : 0) | (normalMapped ? kNormalMap : 0) | (flat ? kFlat : 0) | (pbr ? kPbr : 0) |
                          (glassPass_ == 1 ? kGlass : 0);
@@ -5698,7 +5773,6 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
     // would leave seams, and squeeze the rest to the coarsest level.)
     // A Live Move drag (GhostKind::Move) draws in full: it edits nothing until the pen lifts, and only full clusters go
     // through the GHOST program (coarse, a dense mesh showed no drag at all; a mix of the two leaves seams).
-    const bool liveMove = active && s.id == ghostId_ && !ghost_.empty() && ghost_.kind == GhostKind::Move;
     bool coarse = coarseLod_ && coarseAllowed && s.coarse && s.coarse->clusters.size() == s.drawCount.size() &&
                   s.coarsePending.empty() && !settings.fullDetail && !liveMove && (settings.motionProxy || s.drawnTriangles > budget);
     // At rest the real detail, if one full frame fits the still-frame budget (a single slow frame is fine).
@@ -5730,7 +5804,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
         cullCoarse(s, frameCull_, budget, settings.motionProxy && !perTriangle);
     } else {
         coarseClusters_.clear();
-        cull(s, frameCull_, settings.motionProxy && coarseAllowed && !perTriangle);
+        cull(s, frameCull_, settings.motionProxy && coarseAllowed && !perTriangle && !liveMove);
     }
     lastCoarseClusters_ += coarseClusters_.size();
     // The back faces left in clusters along the silhouette: the GPU skips them too when they can't show.
@@ -5783,7 +5857,8 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
         for (uint32_t c : drawClusters_) {
             const ClusterBounds& b = s.bounds[c];
             bool reached = false;
-            if (ghost) {
+            if (grabbed) reached = grab_.reaches(c);
+            else if (ghost) {
                 reached = b.radius < 0.0f;
                 for (size_t i = 0; i < ghost_.dabs.size() && !reached; ++i)
                     reached = glm::distance(b.center, ghost_.dabs[i].center) < b.radius + ghost_.dabs[i].radius * 1.05f;
@@ -5813,7 +5888,9 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
         if (const MeshProgram* pg = meshProgram(features | ((k & 1) ? kGhost : 0) | ((k & 2) ? kFlat : 0))) {
             bind(pg);
             if (k & 1) setGhostUniforms(*pg);
-            drawClusters(s, extraClusters_[k], GL_TRIANGLES, DrawPart::Triangles, -1);
+            if ((k & 1) && grabbed) grab_.bind();
+            drawClusters(s, extraClusters_[k], GL_TRIANGLES, DrawPart::Triangles, perTriangle ? pg->primBase : -1);
+            if ((k & 1) && grabbed) grab_.unbind();
             bind(p);
         }
     }
@@ -5879,7 +5956,19 @@ void Renderer::setGhost(uint32_t id, const GhostStroke& ghost) {
     ghost_.invert = ghost.invert;
     ghost_.focal = ghost.focal;
     ghost_.edge = ghost.edge;
+    ghost_.weights = ghost.weights;
     ghost_.dabs.assign(ghost.dabs.begin(), ghost.dabs.begin() + std::ptrdiff_t(std::min(ghost.dabs.size(), GhostStroke::kMaxDabs)));
+}
+
+bool Renderer::setGrab(uint32_t id, const GrabField& field) {
+    grab_.drop();
+    grabId_ = 0;
+    for (const MeshSlot& s : slots_)
+        if (s.id == id && !s.fresh && !s.micro && !s.outOfMemory && s.patches.empty() && s.vertexCapacity == field.code.size() && grab_.set(field, s.order)) {
+            grabId_ = id;
+            return true;
+        }
+    return false;
 }
 
 void Renderer::setGhostUniforms(const MeshProgram& p) {
@@ -5920,6 +6009,7 @@ void Renderer::setGhostUniforms(const MeshProgram& p) {
     gl::Uniform4fv(p.ghostD, GLsizei(n), glm::value_ptr(u[0]));
     gl::Uniform2i(p.ghostKind, GLint(ghost_.kind), ghost_.invert ? 1 : 0);
     gl::Uniform1f(p.ghostFocal, ghost_.focal);
+    gl::Uniform1i(p.ghostWeights, ghost_.weights && grabId_ == ghostId_ ? 1 : 0);
     gl::Uniform1f(p.ghostEdge, ghost_.edge);
 }
 

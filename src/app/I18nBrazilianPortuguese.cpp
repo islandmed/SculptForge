@@ -1234,7 +1234,6 @@ constexpr Entry kPortuguese[] = {
     {"Draft Strokes", "Traços de rascunho"},
     {"Keep Strokes Editable (Experimental)", "Manter traços editáveis (experimental)"},
     {"On a micro level, every stroke keeps the dabs it was made of, so it can be moved, changed or taken out later and the strokes over it follow exactly. Each stroke sculpts and undoes exactly as before. Strokes that move the base (big Standard, Clay and Inflate brushes, Move on the base) or use the Stencil fix the strokes they reach in place; so does a stroke once 20 others sit on it. Off when memory is low. Experimental: a tester reports Move results can snap back with it on; we're checking.", "Em nível micro, cada traço guarda os toques de que foi feito, então pode ser movido, alterado ou removido depois e os traços sobre ele o acompanham exatamente. Cada traço esculpe e desfaz exatamente como antes. Traços que movem a base (pincéis Standard, Clay e Inflate grandes, Move sobre a base) ou usam o Stencil fixam no lugar os traços que alcançam; o mesmo vale para um traço quando há 20 sobre ele. Desativado quando a memória está baixa. Experimental: um testador relata que os resultados do Move podem voltar atrás com isto ativado; estamos verificando."},
-    {"Live Move (Experimental)", "Live Move (experimental)"},
     {"Background Preview (Experimental)", "Pré-visualização em segundo plano (experimental)"},
     {"Fast Upload (Experimental)", "Envio rápido (experimental)"},
     {"%d threads", "%d threads"},

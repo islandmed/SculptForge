@@ -51,6 +51,7 @@ struct GhostStroke {
     // Grouped by mirror, each group in the order the solver will place its dabs (the solver does every mirror of
     // a dab before the next dab; the order only matters where mirrored dabs overlap, on the symmetry plane).
     std::vector<GhostDab> dabs;
+    bool weights = false; // Move: drawn from the grab's own weights (Renderer::setGrab); one dab a copy, its `normal` the copy's drag
     static constexpr size_t kMaxDabs = 64, kMaxMirrors = 8; // the shader's uniform arrays
     bool empty() const { return kind == GhostKind::None || dabs.empty(); }
 };

@@ -802,18 +802,20 @@ private:
     glm::vec2 grabScreen_{0.0f}, grabScreenOffset_{0.0f};
     bool grabStroke() const;     // a Move / Tendril / KelvinGrab stroke under way
     void regrabAfterViewMove();  // the view moved mid-grab: the grabbed point stays put (grabScreenOffset_)
-    // Live Move (Preferences > Performance, experimental; docs/design/perf-moonshots.md): a Move drag on a plain mesh
-    // isn't applied frame by frame; the GPU draws it (render/Ghost.h, GhostKind::Move) from the grab's start, and
-    // the whole move is applied once when the stroke ends (finishStrokeNow): one grab instead of one a frame.
+    // Live Move: a Move drag isn't applied frame by frame; the graphics card draws it from the mesh at the press, the grab's own weights
+    // (core/GrabField.h) and one vector, and the whole move goes onto the mesh once, on the solver thread, when the pen lifts. The card
+    // draws the drag until the mesh has it.
     struct LiveMove {
         bool active = false;
         glm::vec3 center{0.0f}, delta{0.0f};
         float radius = 0.0f, scale = 0.0f;
+        std::vector<glm::mat3> copies; // the drag's matrix for each symmetry copy (core/GrabField.h)
+        Uint64 lift = 0; // the pen has lifted (SDL_GetTicksNS): the move is being laid on the mesh
     } liveMove_;
-    // The Live Move preference, or a dense mesh whose grab moves `region` vertices or more (and SF_LIVE_MOVE).
-    bool liveMoveEnabled(size_t region = SIZE_MAX) const;
-    static constexpr size_t kLiveMoveAutoVertices = 1'000'000; // (about 2M triangles)
-    static constexpr size_t kLiveMoveAutoRegion = 100'000;     // (smaller grabs: the CPU Move keeps up, and draws less)
+    static bool liveMoveEnabled();
+    GrabField grabField_;                 // (the press's weights, kept for their memory)
+    void liveMoveBegin(const DabParams& p); // the grab begun goes to the graphics card; what it can't hold moves the mesh as it goes
+    bool liveMoveRelease(); // the pen lifts: the solver thread lays the move; false: nothing to lay, or no loop to wait in
     void commitLiveMove();
     bool grabPending_ = false; // Move: positions moved, normals and BVH not yet (queueGrab / flushGrab, once a frame)
     std::vector<glm::vec3> grabQueued_; // Move in the app's loop: the pointer's moves since the last frame, not yet applied
