@@ -705,3 +705,91 @@ TEST(screen_sculpt_strokes_on_one_picture_are_counted) {
     CHECK(c.begin(h.v, h.depth)); // a new picture
     CHECK(c.strokesOn() == 1);
 }
+
+// One stroke along the outline at the highest Intensity, each dab beside the one of the brush on the mesh, which casts its ray on what its own dabs left. Carved, the
+// outline goes in under the pen, and what lay behind it, which the picture never showed, comes into view.
+TEST(screen_sculpt_along_the_outline_each_dab_goes_where_the_mesh_has_it) {
+    Mesh ball = makeIcosphere(7);
+    ball.recomputeAllNormals();
+    ScreenSculpt::View v;
+    const glm::vec3 eye(0.0f, 0.0f, 6.0f);
+    v.view = glm::lookAt(eye, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f)), v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 20.0f), v.width = v.height = kSize;
+    const glm::mat4 see = v.proj * v.view, back = glm::inverse(see);
+    const auto wayTo = [&](float x, float y) {
+        const glm::vec4 q = back * glm::vec4(x / kSize * 2.0f - 1.0f, y / kSize * 2.0f - 1.0f, 1.0f, 1.0f);
+        return glm::normalize(glm::vec3(q) / q.w - eye);
+    };
+    BVH first;
+    first.build(ball);
+    std::vector<float> depth(size_t(kSize) * kSize, 1.0f);
+    for (int y = 0; y < kSize; ++y)
+        for (int x = 0; x < kSize; ++x)
+            if (RayHit hit; first.raycast(ball, eye, wayTo(float(x) + 0.5f, float(y) + 0.5f), hit)) {
+                const glm::vec4 q = see * glm::vec4(hit.position, 1.0f);
+                depth[size_t(y) * kSize + size_t(x)] = q.z / q.w * 0.5f + 0.5f;
+            }
+    int rim = kSize / 2;
+    while (rim + 1 < kSize && depth[size_t(kSize / 2) * kSize + size_t(rim + 1)] < 1.0f) ++rim;
+    const float round = float(rim) + 1.0f - kSize * 0.5f, r = 40.0f;
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay})
+        for (const bool in : {false, true})
+            for (const float inside : {0.0f, 0.35f}) { // radii from the outline
+                ScreenSculpt pic;
+                CHECK(pic.begin(v, depth));
+                pic.ground(ball, 32);
+                Mesh today = ball;
+                BVH tree;
+                tree.build(today);
+                Sculptor by;
+                CHECK(by.beginStroke(today, "Sculpt"));
+                PickSmoother steady;
+                std::vector<glm::vec3> places;
+                std::vector<float> sizes;
+                std::string how; // today: r the ray met the mesh, n the nearest place beside it
+                for (int i = -10; i <= 10; ++i) {
+                    ScreenSculpt::Dab d;
+                    d.y = kSize * 0.5f + 0.3f + 6.0f * float(i), d.x = kSize * 0.5f + std::sqrt(round * round - 36.0f * float(i * i)) - inside * r;
+                    d.radius = r, d.strength = 1.0f, d.brush = brush, d.invert = in;
+                    CHECK(pic.dab(d));
+                    glm::vec3 way(0.0f);
+                    size_t casts = 0;
+                    RayHit hit;
+                    const bool any = pickNearCursor(d.x, d.y, r, [&](float x, float y, RayHit& h) { return ++casts, way = wayTo(x, y), tree.raycast(today, eye, way, h); }, hit);
+                    CHECK(any);
+                    if (!any) continue;
+                    how += casts == 1 ? 'r' : 'n';
+                    way = glm::normalize(hit.position - eye);
+                    const float size = r / (v.proj[1][1] * 0.5f * kSize), far = steady.filter(hit.t, 0.5f * size * hit.t);
+                    DabParams p;
+                    p.center = eye + way * far, p.viewDir = glm::vec3(0.0f, 0.0f, -1.0f), p.radius = size * -(v.view * glm::vec4(p.center, 1.0f)).z, p.strength = 1.0f, p.invert = in;
+                    places.push_back(p.center), sizes.push_back(p.radius);
+                    by.dab(today, tree, brush, p, Symmetry{false, false, false});
+                }
+                by.endStroke();
+                const std::vector<ScreenSculpt::OnMesh> mine = pic.onMesh(nullptr, nullptr);
+                CHECK(mine.size() == places.size());
+                if (mine.size() != places.size()) continue;
+                Mesh laid = ball;
+                lay(pic, laid);
+                float high = 0.0f, highToday = 0.0f, apart = 0.0f, most = 0.0f;
+                for (size_t i = 0; i < laid.positions.size(); ++i) {
+                    high = std::max(high, glm::distance(laid.positions[i], ball.positions[i])), highToday = std::max(highToday, glm::distance(today.positions[i], ball.positions[i]));
+                    apart = std::max(apart, glm::distance(laid.positions[i], today.positions[i]));
+                }
+                std::printf("  along the outline, %s %s, %.2f radii inside: height %.3f of the mesh's, %.3f of it apart at most\n   today %s\n   here  ", brushName(brush), in ? "carved" : "raised", double(inside), double(high / highToday), double(apart / highToday), how.c_str());
+                double sum = 0.0;
+                std::string list;
+                for (size_t i = 0; i < mine.size(); ++i) {
+                    const glm::vec3 by_ = mine[i].kernel.center - places[i];
+                    const float off = glm::length(by_) / sizes[i];
+                    sum += off, most = std::max(most, off);
+                    std::printf("%c", "-pm"[size_t(mine[i].from)]);
+                    char text[64];
+                    std::snprintf(text, sizeof text, " %.3f(%+.3f)", double(off), double(glm::dot(by_, glm::normalize(places[i] - eye)) / sizes[i]));
+                    list += text;
+                }
+                std::printf("\n   off, radii (of it, farther from the eye):%s\n   mean %.4f, most %.4f\n", list.c_str(), sum / double(mine.size()), double(most));
+                CHECK(sum / double(mine.size()) < 0.01);
+                CHECK(most < 0.05f);
+            }
+}
