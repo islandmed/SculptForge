@@ -658,12 +658,13 @@ bool PictureSurface::draw(GLuint target, const Look& look, bool unlit) {
     std::array<Box, 10> parts{fresh_[0], fresh_[1]};
     size_t count = 2;
     if (whole_) parts[0] = {0, 0, place_.w, place_.h}, count = 1;
-    else for (int k = 0; k < 2; ++k) { // and what drawn_ has come to take in beside: strips round what it was
+    else for (int k = 0; k < 2; ++k) { // and where drawn_ has another edge: strips round what is the same
         const Box &m = drawn_[k], &was = kept_[k];
         if (m.empty()) continue;
-        // (Two pixels into what it was, where it goes on: the cells at its old edge had not been drawn.)
-        const Box in = {std::max(m.x0, was.x0 + (m.x0 < was.x0 ? 2 : 0)), std::max(m.y0, was.y0 + (m.y0 < was.y0 ? 2 : 0)), std::min(m.x1, was.x1 - (m.x1 > was.x1 ? 2 : 0)),
-                        std::min(m.y1, was.y1 - (m.y1 > was.y1 ? 2 : 0))};
+        // Every edge that has moved, out or in, two pixels deep: the cells just beyond the old one had not been drawn, those just beyond the new one are not any more.
+        const auto low = [](int now, int then) { return now == then ? now : std::max(now, then) + 2; };
+        const auto high = [](int now, int then) { return now == then ? now : std::min(now, then) - 2; };
+        const Box in = {low(m.x0, was.x0), low(m.y0, was.y0), high(m.x1, was.x1), high(m.y1, was.y1)};
         if (was.empty() || in.empty()) { parts[count++] = m; continue; }
         for (const Box& strip : {Box{m.x0, m.y0, m.x1, in.y0}, Box{m.x0, in.y1, m.x1, m.y1}, Box{m.x0, in.y0, in.x0, in.y1}, Box{in.x1, in.y0, m.x1, in.y1}})
             if (!strip.empty()) parts[count++] = strip;
