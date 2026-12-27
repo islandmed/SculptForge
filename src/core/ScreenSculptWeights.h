@@ -17,7 +17,10 @@ class PictureWeights {
 public:
     static constexpr float kNotThere = -1.0f; // neither moved nor counted in a dab's plane (0 is held, and counted)
 
-    // 1 - mask for each point; kNotThere for a hidden one, which the brush on the mesh doesn't gather either (brushVertices).
+    // 1 - mask; kNotThere for a hidden point, which the brush on the mesh doesn't gather either (brushVertices). For one point: what the few that go
+    // along with the picture are asked at the press (ScreenSculpt::ground), so that they and the list agree.
+    static float of(const Mesh& mesh, uint32_t v) { return mesh.hasHidden() && mesh.vertexHidden(v) ? kNotThere : 1.0f - mesh.maskAt(v); }
+    // ... and for all of them.
     void begin(const Mesh& mesh);
 
     // Takes of(v), 0..1 or below 0 for not there, into every point's weight: they multiply, not there wins. `of` runs on all threads, and

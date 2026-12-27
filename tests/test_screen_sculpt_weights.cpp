@@ -23,6 +23,7 @@ TEST(screen_sculpt_weights_from_mask_and_hidden_faces) {
     w.begin(m);
     CHECK(w.list().size() == m.vertexCount());
     CHECK(w.list()[7] == 0.75f && w.list()[8] == 0.0f && w.list()[100] < 0.0f && w.list()[0] == 1.0f);
+    for (uint32_t v = 0; v < m.vertexCount(); ++v) CHECK(w.list()[v] == PictureWeights::of(m, v));
     for (uint32_t n : m.neighbors(100)) CHECK(w.list()[n] == 1.0f); // (at the border: a face beside it shows)
 
     w.take(m, [](uint32_t v) { return v == 0 ? -1.0f : 0.5f; });
