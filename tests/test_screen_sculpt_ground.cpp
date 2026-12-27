@@ -30,9 +30,13 @@ constexpr float kRadius = 0.2f;
 
 // OPEN: in a narrow groove, and where the model's outline has moved, the pen's place on the picture is not yet where the brush on the mesh has it. Until it is, those
 // cases may not get worse than they are (`today`, and a twentieth for another machine's rounding). With SF_OPEN_BARS set they are held to their bars, which stand.
-double openBar(double bar, double today) {
+// This function goes when they are met; it is not for a release.
+bool holds(const char* what, double is, double bar, double today, bool last = false) {
     static const bool bars = std::getenv("SF_OPEN_BARS") != nullptr;
-    return bars ? bar : std::max(bar, 1.05 * today);
+    const auto within = [&](double to) { return last ? is <= to : is < to; };
+    if (within(bar)) return true;
+    std::printf("  OPEN: %s %.4f, not at its bar %.4f; %s %.4f\n", what, is, bar, bars ? "today it was" : "only held to today's figure", today);
+    return !bars && within(1.05 * today);
 }
 
 struct Hills { // waves on a plane, seen a little from the side
@@ -405,8 +409,8 @@ TEST(screen_sculpt_the_pen_touches_the_surface_the_dabs_have_left) {
         CHECK(many > 50);
         std::printf("  where the pen touches, %s%s, ten strokes: %.4f radii off the mesh's, %.4f at most\n", brushName(brush), held ? " (points only)" : "", sum / double(many), double(most));
         const bool crease = brush == BrushType::Crease, standard = brush == BrushType::Standard; // OPEN, both
-        CHECK(sum / double(many) < openBar(held ? 0.01 : 0.004, crease ? (held ? 0.2139 : 0.1665) : standard ? (held ? 0.0104 : 0.0070) : 0.0));
-        CHECK(double(most) < openBar(held ? 0.1 : 0.03, crease ? (held ? 1.5092 : 1.3640) : standard ? (held ? 0.1064 : 0.1684) : 0.0));
+        CHECK(holds("where the pen touches, mean, radii", sum / double(many), held ? 0.01 : 0.004, crease ? (held ? 0.2139 : 0.1665) : standard ? (held ? 0.0104 : 0.0070) : 0.0));
+        CHECK(holds("where the pen touches, most, radii", double(most), held ? 0.1 : 0.03, crease ? (held ? 1.5092 : 1.3640) : standard ? (held ? 0.1064 : 0.1684) : 0.0));
     }
 }
 
@@ -473,9 +477,9 @@ TEST(screen_sculpt_beside_the_model_a_dab_goes_where_the_mesh_has_its_outline_no
         }
         std::printf("  beside the model, %s: the outline has gone %.1f px; dabs %.2f px off the mesh's, %.2f at most (%zu; %zu on one side only)\n", in ? "carved" : "raised", double(gone), sum / double(many), double(most), many, oneSided);
         CHECK(many > 50);
-        CHECK(double(oneSided) <= openBar(0.0, in ? 7.0 : 0.0)); // OPEN, all three
-        CHECK(sum / double(many) < openBar(1.0, in ? 9.20 : 1.15));
-        CHECK(double(most) < openBar(4.0, in ? 37.06 : 9.16));
+        CHECK(holds("beside the model, dabs on one side only", double(oneSided), 0.0, in ? 7.0 : 0.0, true)); // OPEN, all three
+        CHECK(holds("beside the model, mean, pixels", sum / double(many), 1.0, in ? 9.20 : 1.15));
+        CHECK(holds("beside the model, most, pixels", double(most), 4.0, in ? 37.06 : 9.16));
     }
 }
 
@@ -802,7 +806,7 @@ TEST(screen_sculpt_along_the_outline_each_dab_goes_where_the_mesh_has_it) {
                 }
                 std::printf("\n   off, radii (of it, farther from the eye):%s\n   mean %.4f, most %.4f\n", list.c_str(), sum / double(mine.size()), double(most));
                 const bool on = inside == 0.0f, clay = brush == BrushType::Clay; // OPEN on the outline itself
-                CHECK(sum / double(mine.size()) < openBar(0.01, !on ? 0.0 : clay ? (in ? 0.4592 : 0.0188) : in ? 0.4179 : 0.2331));
-                CHECK(double(most) < openBar(0.05, !on ? 0.0 : clay ? (in ? 1.2500 : 0.0353) : in ? 0.8867 : 0.5663));
+                CHECK(holds("along the outline, mean, radii", sum / double(mine.size()), 0.01, !on ? 0.0 : clay ? (in ? 0.4592 : 0.0188) : in ? 0.4179 : 0.2331));
+                CHECK(holds("along the outline, most, radii", double(most), 0.05, !on ? 0.0 : clay ? (in ? 1.2500 : 0.0353) : in ? 0.8867 : 0.5663));
             }
 }
