@@ -397,6 +397,7 @@ void App::screenFirstWaiting() {
     if (!renderer_.pictureStands() || !screenFirstSameView())
         for (const auto* list : {&pictureOnMesh_, &pictureStrokes_}) // oldest first
             for (const auto& p : *list) now.push_back(p->number);
+    if (undoBroken() == 2) now.clear();
     if (now == pictureWaiting_) return;
     std::vector<const ScreenSculpt*> strokes;
     if (!now.empty())
@@ -602,8 +603,9 @@ bool App::screenFirstUndo() {
     pictureStrokes_.pop_back(), ++pictureDropped_;
     p->points.reset(); // (the others' go on without it)
     pictureUndone_.push_back(p);
+    undoFrames_.frames.clear(), undoFrames_.on = true, ++undoFrames_.round; // (tests)
     // The picture has it: the mesh is shown, moved by those still waiting (screenFirstWaiting).
-    renderer_.dropPicture();
+    if (undoBroken() != 1) renderer_.dropPicture();
     if (pictureStrokes_.empty()) {
         if (p->begun) finishStrokeNow(); // (its record is empty: no step)
         pictureAgain_ = {}; // (nobody waits: its memory back)
@@ -615,6 +617,64 @@ bool App::screenFirstUndo() {
     pictureDropMs_ = msSince(t0);
     SDL_Log("picture stroke: number %d taken back before it was on the mesh, %.1f ms after its lift, in %.1f ms, %zu still waiting", p->pic.strokesOn(), msSince(p->lift), pictureDropMs_, pictureStrokes_.size());
     return true;
+}
+
+int App::undoBroken() {
+    static const int which = [] { const char* v = std::getenv("SF_UNDO_BROKEN"); return v ? std::atoi(v) : 0; }();
+    return which;
+}
+
+void App::undoFrameDrawn(int fbW, int fbH, int samples) {
+    static const bool wanted = std::getenv("SF_UNDO_FRAMES") != nullptr;
+    if (!wanted) return;
+    UndoFrames& u = undoFrames_;
+    if (!u.on && pictureStrokes_.empty()) return; // (reading a frame back costs one)
+    const Renderer::Viewport v = canvasViewport(fbW, fbH);
+    const int x = v.w > 0 ? v.x : 0, y = v.w > 0 ? v.y : 0, w = v.w > 0 ? v.w : fbW, h = v.h > 0 ? v.h : fbH;
+    UndoFrames::Frame f;
+    if (!u.on) f.rgba = std::move(u.now.rgba); // (its memory)
+    f.rgba.resize(size_t(w) * size_t(h) * 4);
+    gl::ReadPixels(x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, f.rgba.data());
+    f.view = 1469598103934665603ull;
+    const auto mix = [&f](const void* p, size_t n) { for (size_t i = 0; i < n; ++i) f.view = (f.view ^ static_cast<const uint8_t*>(p)[i]) * 1099511628211ull; };
+    const glm::mat4 look = camera_.view();
+    const int how[] = {w, h, samples, int(renderSettings_.motionProxy)}; // (a frame of the turning view is drawn coarser)
+    mix(&look, sizeof look), mix(how, sizeof how), mix(&renderSettings_.resolutionScale, sizeof(float));
+    f.waits = !pictureStrokes_.empty();
+    u.w = w, u.h = h;
+    if (!u.on) return void(u.now = std::move(f));
+    if (!u.frames.empty() && u.frames.back().view == f.view && u.frames.back().waits == f.waits && u.frames.back().rgba == f.rgba) ++u.frames.back().times;
+    else u.frames.push_back(std::move(f));
+}
+
+double App::undoFramesOver() {
+    UndoFrames& u = undoFrames_;
+    if (!u.on || u.frames.empty()) return -1.0;
+    u.on = false;
+    const UndoFrames::Frame& last = u.frames.back();
+    const auto off = [&](const UndoFrames::Frame& f, int& most) { // the pixels over 8 of 255 in a channel, and the most
+        size_t n = 0;
+        for (size_t i = 0; i + 3 < f.rgba.size() && f.rgba.size() == last.rgba.size(); i += 4) {
+            const int d = std::max({std::abs(f.rgba[i] - last.rgba[i]), std::abs(f.rgba[i + 1] - last.rgba[i + 1]), std::abs(f.rgba[i + 2] - last.rgba[i + 2])});
+            n += d > 8, most = std::max(most, d);
+        }
+        return n;
+    };
+    size_t drawn = 0, compared = 0, waiting = 0, worst = 0;
+    int most = 0, before = 0;
+    for (const UndoFrames::Frame& f : u.frames) {
+        drawn += f.times;
+        if (f.view != last.view) continue;
+        const size_t times = f.times - (&f == &last); // (the last one itself; those before it that are the same to the bit count)
+        compared += times, waiting += f.waits ? times : 0;
+        const size_t n = off(f, most);
+        if (n > worst || (n && std::getenv("SF_STROKE_LOG"))) SDL_Log("undo frames %d: a frame with %zu pixels off, %s", u.round, n, f.waits ? "strokes waiting" : "none waiting");
+        worst = std::max(worst, n);
+    }
+    const size_t gone = u.now.view == last.view ? off(u.now, before) : 0;
+    SDL_Log("undo frames %d: %zu drawn, %zu compared with the last, %zu of them while strokes waited: %zu pixels over 8 at the worst, %d the most; the frame before the undo %zu pixels, %d", u.round, drawn,
+            compared, waiting, worst, most, gone, before);
+    return double(worst);
 }
 
 bool App::screenFirstCanRedo() const {
