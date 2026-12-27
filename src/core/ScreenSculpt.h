@@ -3,14 +3,15 @@
 //
 // A stroke worked out on the picture (test only, SF_SCREEN_FIRST=1). While the pen is down the dabs move the depths of
 // what the view shows, so a dab costs the brush's pixels and not the mesh; when the pen lifts, the same dabs are laid
-// once on the mesh's points. The two follow one rule, so the shape on the mesh is the shape that was shown.
+// once on the mesh's points, there with the brush's own formula (PlaneKernel) and in the mesh's own space.
 //
-// Everything moves along its own line of sight and so stays on its pixel. Depths are kept in pixels: for a perspective
+// In the picture everything moves along its own line of sight and so stays on its pixel. Depths are kept in pixels: for a perspective
 // view z = -F ln(d / d0), F the focal length in pixels, d the distance along the view's axis. One unit of z is then as
 // long as one pixel is wide at any distance, and the brush is round in (x, y, z).
 #pragma once
 
 #include "core/Mesh.h"
+#include "core/SculptKernel.h"
 
 #include <glm/glm.hpp>
 
@@ -38,6 +39,9 @@ public:
         float share = 1.0f;       // of a whole dab, where dabs lie closer than the brush's usual spacing
         bool clay = false, invert = false;
     };
+    struct Scratch { // kept between strokes, so its memory is
+        std::vector<uint32_t> reached; // the points in reach of the stroke
+    };
     struct Rect {
         int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
         bool empty() const { return x0 >= x1 || y0 >= y1; }
@@ -63,14 +67,19 @@ public:
     float height() const { return float(v_.height); } // pixels
     size_t pixels() const { return z_.size(); }
     size_t dabs() const { return dabs_; }
-    size_t beyond() const { return beyond_; } // lay(): points it had to hold back to what the picture moved; must be 0
+    size_t beyond() const { return beyond_; } // lay(): points it left alone because their way was no number; must be 0
     const std::string& layLog() const { return layLog_; } // what lay() spent its time on
 
-    // The points the stroke moves and by how much; `mesh` is as it was at begin(), with the strokes before this one on it. What the picture did not show follows its
-    // neighbours along the surface, so nothing tears. On a Micro level these are the base's points, each taken where it is shown; the heights ride along.
-    struct Scratch { // kept between strokes: as large as the mesh
-        std::vector<uint32_t> slot; // per point: its place among a stroke's nodes
+    // A dab in the mesh's space. A point x takes them in order: x += share * kernel.offsetWith(x, falloff there). All there is to know about a stroke.
+    struct OnMesh {
+        PlaneKernel kernel;
+        float share = 1.0f;
     };
+    // The stroke's dabs, close ones taken together. With the mesh and the points in reach (lay's), as the brush on the mesh has them: a sample of the points,
+    // hidden ones too, goes along with the dabs and gives each its plane and the place the pen touches. Without: as the picture shows them (up to 7 % off in height).
+    std::vector<OnMesh> onMesh(const Mesh* mesh, Scratch* scratch) const;
+    // The points the stroke moves and by how much; `mesh` is as it was at begin(), with the strokes before this one on it.
+    // On a Micro level these are the base's points, each taken where it is shown; the heights ride along.
     void lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>& points, std::vector<glm::vec3>& moves);
     void clear();
 
@@ -88,35 +97,16 @@ private:
         float push = 0;                              // Standard
         float sign = 1, base = 0, sx = 0, sy = 0, pull = 0, deepest = 0; // Clay: the plane it fills up to, how much of the gap, and of how deep a one
         std::shared_ptr<const Sheet> sheet;
-        bool held = false; // an edge is near enough to hold it back
         float share = 1, ox = 0, oy = 0; // of a whole dab; from the sheet's middle to this one's
+        OnMesh mesh; // the same dab on the mesh, its plane as the picture shows it
         float add(float dx, float dy, float z) const;
         float plane(float dx, float dy) const { return base + sx * dx + sy * dy; }
     };
-    // How far a stroke may move each place (8 pixel cells): as far as the view's border is away. Beyond it nothing moves.
-    struct Edges {
-        int nx = 0, ny = 0;
-        std::vector<float> most; // empty: no edges
-        float at(float x, float y) const;
-    };
-    void findEdges(float radius);
-    struct Node { // a point in the stroke's box, and how far it moves (NaN: not shown, not known yet)
-        uint32_t point = 0;
-        float way = 0.0f;
-    };
-    // The stroke's dabs for lay(): a slow pen lays many small shares of one close together, and those are taken as one. `at` lists, per
-    // tile of the picture, the ones that reach it.
-    struct Together {
-        std::vector<Laid> dabs;
-        std::vector<uint32_t> first, at;
-        int nx = 0;
-    };
-    Together together() const;
-    float wayAt(const Together& t, float x, float y, float z) const; // the dabs, one after the other, on a point at this place of the picture and this depth
-    void follow(const Mesh& mesh, std::vector<uint32_t>& slot, std::vector<Node>& nodes);
+    glm::vec3 inMesh(float x, float y, float z) const; // a place of the picture at a depth
     std::shared_ptr<const Sheet> sheetUnder(float x, float y, float r, float at, bool clay) const;
 
     View v_;
+    glm::mat4 back_{1.0f}; // from the view to the mesh
     bool ortho_ = false;
     float f_ = 1.0f, d0_ = 1.0f;
     std::vector<float> z0_, z_, moved_;
@@ -124,11 +114,8 @@ private:
     std::vector<float> before_, shown_; // on another stroke's picture: moved before this one, and in all
     size_t dabs_ = 0, beyond_ = 0;
     std::vector<Laid> laid_; // the stroke's dabs as the picture took them
-    float widest_ = 0.0f; // the largest radius of this stroke's dabs, in pixels
     std::string layLog_;
-    Rect painted_; // all the stroke moved
     Rect changed_;
-    Edges edges_;
 };
 
 } // namespace sf

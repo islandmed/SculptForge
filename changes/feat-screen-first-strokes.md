@@ -6,4 +6,4 @@ changed: We've changed the sculpting engine, and we'd like you to test it. On he
 - No picture to be had, or graphics in software: the stroke runs as it always has, on the solver thread. A session that ended without closing after using them starts with them off, and the button says so.
 - A pre-release keeps its own settings and autosave folder ("SculptForge Beta") beside the stable app's.
 - Performance > New Engine is the same switch.
-- Every point within the brush takes the stroke's dabs at its own place and depth (ScreenSculpt::wayAt), seen or not. The distance along the surface isn't in it yet.
+- Every point within the brush, seen or not, takes the stroke's dabs in the mesh's own space with the brush's own formula (ScreenSculpt::onMesh, PlaneKernel::offsetWith). Each dab's plane and the place the pen touches come from a sample of the mesh that goes along with the dabs.

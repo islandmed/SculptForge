@@ -295,8 +295,8 @@ TEST(screen_sculpt_strokes_in_a_row_go_as_far_as_the_brush_on_the_mesh) {
     tenStrokesOverLeaningFolds(0.5f, 0.04f);
 }
 
-// A stroke that runs along the border of the view: what lies beyond it stays, so the stroke must fade out before it, not end in a cliff.
-TEST(screen_sculpt_fades_out_at_the_border_of_the_view) {
+// A stroke that runs along the border of the view: what lies beyond it moves as under the brush on the mesh, so there is no cliff at the border.
+TEST(screen_sculpt_leaves_no_cliff_at_the_border_of_the_view) {
     Scene s(0.0f, false, 800);
     Mesh& m = s.mesh;
     const std::vector<glm::vec3> was = m.positions;
@@ -320,7 +320,7 @@ TEST(screen_sculpt_fades_out_at_the_border_of_the_view) {
     for (const glm::uvec3& t : m.triangles)
         for (int k = 0; k < 3; ++k) step = std::max(step, std::abs(way[t[k]] - way[t[(k + 1) % 3]]));
     std::printf("  %.4f radii high, the longest step between neighbours %.4f\n", double(most / kRadius), double(step / kRadius));
-    CHECK(step < 0.1f * kRadius); // (0.07: it falls over a fifth of the radius, as at a fold; cut off at the border it would be 0.2)
+    CHECK(step < 0.01f * kRadius); // (0.005; cut off at the border it would be 0.2)
 }
 
 // The mesh must not show the pixels the stroke was drawn on: along a flank the way from point to point changes evenly.

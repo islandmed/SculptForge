@@ -4,276 +4,284 @@
 // A finished stroke on the picture, written onto the mesh: which points it moves and how far (ScreenSculpt::lay).
 #include "core/ScreenSculpt.h"
 
-#include "core/AtomicRef.h"
 #include "core/Micro.h"
 #include "core/ThreadPool.h"
 
 #include <algorithm>
-#include <atomic>
-#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
-#include <limits>
 
 namespace sf {
 
 namespace {
 
-constexpr float kFollow = 1.6f;   // what isn't shown follows its neighbours: this many pixels along the surface, one less
-constexpr uint32_t kNone = 0xffffffffu;
-constexpr float kNothing = 1.0e30f;
+constexpr float kTogether = 0.3f;  // dabs are taken as one up to this share of a whole one
+constexpr size_t kSample = 4096;   // points a dab's plane is taken from, about
+constexpr size_t kSamples = 1 << 18; // ... all of a stroke's, at most
+constexpr size_t kPart = 1 << 14;
+constexpr float kOff = 0.25f;      // radii the surface under the pen may lie before or behind what the picture shows
+
+using OnMesh = ScreenSculpt::OnMesh;
 
 // Where the picture shows a point: on a Micro level the base's points stand at their heights.
-glm::vec3 shownAt(const Mesh& m, uint32_t v) { return m.micro ? microShownCorner(m, v) : m.positions[v]; }
+inline glm::vec3 shownAt(const Mesh& m, uint32_t v) { return m.micro ? microShownCorner(m, v) : m.positions[v]; }
+
+// The offset a dab gives a point, 0 outside it.
+inline bool offset(const OnMesh& d, const glm::vec3& x, glm::vec3& by) {
+    const glm::vec3 o = x - d.kernel.center;
+    const float far = glm::dot(o, o);
+    if (!(far < d.kernel.r * d.kernel.r)) return false;
+    by = d.kernel.offsetWith(x, brushFalloff(std::sqrt(far), d.kernel.r, d.kernel.focal)) * d.share;
+    return true;
+}
+
+// Which dabs reach a place: cells over the stroke's box, each with its dabs in order.
+struct Cells {
+    glm::vec3 from{0.0f}, to{0.0f};
+    float inv = 1.0f;
+    glm::ivec3 n{1};
+    std::vector<uint32_t> first, at;
+
+    Cells(const std::vector<OnMesh>& dabs, float wider) { // wider: of a dab's radius
+        from = glm::vec3(1e30f), to = glm::vec3(-1e30f);
+        float widest = 0.0f;
+        for (const OnMesh& d : dabs) {
+            const float reach = d.kernel.r * wider;
+            from = glm::min(from, d.kernel.center - reach), to = glm::max(to, d.kernel.center + reach);
+            widest = std::max(widest, reach);
+        }
+        const glm::vec3 box = to - from;
+        const float cell = std::max({widest / 3.0f, std::max({box.x, box.y, box.z}) / 48.0f, 1e-20f});
+        inv = 1.0f / cell;
+        n = glm::ivec3(box * inv) + 1;
+        std::vector<std::vector<uint32_t>> in(size_t(n.x) * size_t(n.y) * size_t(n.z));
+        for (size_t k = 0; k < dabs.size(); ++k) {
+            const PlaneKernel& d = dabs[k].kernel;
+            const float reach = d.r * wider;
+            const glm::ivec3 a = cell3(d.center - reach), b = cell3(d.center + reach);
+            for (int z = a.z; z <= b.z; ++z)
+                for (int y = a.y; y <= b.y; ++y)
+                    for (int x = a.x; x <= b.x; ++x) {
+                        const glm::vec3 c = from + glm::vec3(x, y, z) * cell, gap = d.center - glm::clamp(d.center, c, c + cell);
+                        if (glm::dot(gap, gap) < reach * reach * 1.001f) in[index({x, y, z})].push_back(uint32_t(k)); // (a hair more: the cells' borders are rounded)
+                    }
+        }
+        first.reserve(in.size() + 1);
+        first.push_back(0);
+        for (const auto& list : in) at.insert(at.end(), list.begin(), list.end()), first.push_back(uint32_t(at.size()));
+    }
+    glm::ivec3 cell3(const glm::vec3& p) const { return glm::clamp(glm::ivec3((p - from) * inv), glm::ivec3(0), n - 1); }
+    size_t index(const glm::ivec3& c) const { return (size_t(c.z) * size_t(n.y) + size_t(c.y)) * size_t(n.x) + size_t(c.x); }
+    // The cell of a point, or none where no dab reaches at first (only what a dab reaches moves, so then none ever does).
+    bool start(const glm::vec3& p, size_t& cell) const {
+        if (!(p.x >= from.x && p.y >= from.y && p.z >= from.z && p.x <= to.x && p.y <= to.y && p.z <= to.z)) return false;
+        cell = index(cell3(p));
+        return first[cell] < first[cell + 1];
+    }
+};
 
 } // namespace
 
+std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch* scratch) const {
+    // A slow pen lays many small shares of a dab close together: they are taken as one.
+    std::vector<OnMesh> dabs;
+    for (size_t i = 0; i < laid_.size();) {
+        const OnMesh& a = laid_[i].mesh;
+        size_t end = i + 1;
+        float share = a.share;
+        if (!laid_[i].clay) // (Clay fills up to a plane: its dabs don't add up)
+            for (; end < laid_.size(); ++end) {
+                const OnMesh& b = laid_[end].mesh;
+                const glm::vec3 way = b.kernel.center - a.kernel.center;
+                if (b.kernel.type != a.kernel.type || b.kernel.invert != a.kernel.invert || b.kernel.focal != a.kernel.focal || share + b.share > kTogether ||
+                    std::abs(b.kernel.r - a.kernel.r) > 0.05f * a.kernel.r || glm::dot(way, way) > 0.01f * a.kernel.r * a.kernel.r)
+                    break;
+                share += b.share;
+            }
+        OnMesh one = a;
+        if (end - i > 1) {
+            float r = 0.0f, push = 0.0f, all = 0.0f;
+            glm::vec3 center(0.0f), normal(0.0f), area(0.0f);
+            for (size_t k = i; k < end; ++k) {
+                const OnMesh& b = laid_[k].mesh;
+                center += b.kernel.center * b.share, normal += b.kernel.areaNormal * b.share, area += b.kernel.areaCenter * b.share;
+                r += b.kernel.r * b.share, push += b.kernel.s * b.share, all += b.share;
+            }
+            one.kernel.center = center / all, one.kernel.areaCenter = area / all, one.kernel.r = r / all, one.kernel.s = push / all, one.share = all;
+            if (const float len = glm::length(normal); len > 1e-12f) one.kernel.areaNormal = normal / len;
+        }
+        dabs.push_back(one);
+        i = end;
+    }
+    if (!mesh || !scratch || dabs.empty() || mesh->normals.size() != mesh->vertexCount()) return dabs;
+
+    // Even among the points in reach, by their numbers alone, so it leans no way: as many as give the dab that reaches the fewest its share.
+    const std::vector<uint32_t>& reached = scratch->reached;
+    const auto scattered = [](uint32_t v, size_t one) { return one <= 1 || (uint64_t(v) * 0x9E3779B97F4A7C15ull >> 32) % one == 0; };
+    std::vector<glm::vec3> pos, nrm;
+    const auto take = [&](size_t one) {
+        std::vector<std::vector<uint32_t>> parts((reached.size() + kPart - 1) / kPart);
+        poolFor(reached.size(), [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i)
+                if (scattered(reached[i], one)) parts[b / kPart].push_back(reached[i]);
+        }, kPart);
+        pos.clear(), nrm.clear();
+        for (const auto& part : parts)
+            for (uint32_t v : part) pos.push_back(shownAt(*mesh, v)), nrm.push_back(mesh->normals[v]);
+    };
+    const size_t thin = std::max<size_t>(1, reached.size() / (4 * kSample));
+    take(thin);
+    std::vector<size_t> count(dabs.size(), 0);
+    poolFor(dabs.size(), [&](size_t b, size_t e) {
+        for (size_t k = b; k < e; ++k)
+            for (const glm::vec3& x : pos) count[k] += dabs[k].kernel.reaches(x);
+    }, 8);
+    size_t fewest = reached.size();
+    for (size_t c : count) fewest = std::min(fewest, std::max<size_t>(c, 1) * thin);
+    take(std::max<size_t>({1, fewest / kSample, reached.size() / kSamples}));
+
+    // Dab after dab on the sample: the plane as the dabs before left it, then the dab.
+    struct Sums {
+        glm::dvec3 normal{0.0}, center{0.0};
+        double weight = 0.0;
+    };
+    constexpr size_t kBlock = 1 << 13;
+    std::vector<uint32_t> under;
+    std::vector<Sums> parts((pos.size() + kBlock - 1) / kBlock);
+    for (OnMesh& d : dabs) {
+        PlaneKernel& k = d.kernel;
+        {
+            // Where the pen touches: the surface as the dabs before left it, on the pen's line of sight, near where the picture shows it. (A picture that
+            // stands for several strokes moves away from the mesh little by little: there points go along the line of sight, here out of the surface.)
+            constexpr float kBeside = 0.1f, kSheet = 0.2f; // radii
+            float at = kOff * k.r;
+            bool any = false;
+            const auto beside = [&](const glm::vec3& x, float& along) { // 0: not there
+                const glm::vec3 o = x - k.center;
+                along = glm::dot(o, k.viewDir);
+                return 1.0f - (glm::dot(o, o) - along * along) / (kBeside * kBeside * k.r * k.r);
+            };
+            under.clear();
+            for (size_t i = 0; i < pos.size(); ++i) {
+                float along;
+                if (!(beside(pos[i], along) > 0.0f) || std::abs(along) > 2.0f * kOff * k.r) continue;
+                under.push_back(uint32_t(i));
+                if (!any || std::abs(along) < std::abs(at)) at = along, any = true;
+            }
+            glm::vec3 middle(0.0f), normal(0.0f);
+            float all = 0.0f;
+            for (uint32_t i : under) {
+                float along;
+                const float w = beside(pos[i], along);
+                if (std::abs(along - at) < kSheet * k.r) middle += pos[i] * w, normal += nrm[i] * w, all += w;
+            }
+            if (const float len = glm::length(normal); all > 0.0f && len > 0.0f)
+                if (const float across = glm::dot(normal / len, k.viewDir); std::abs(across) > 0.2f)
+                    k.center += k.viewDir * std::clamp(glm::dot(middle / all - k.center, normal / len) / across, -kOff * k.r, kOff * k.r);
+        }
+        poolFor(pos.size(), [&](size_t b, size_t e) {
+            Sums& s = parts[b / kBlock] = {};
+            for (size_t i = b; i < e; ++i) {
+                const glm::vec3 o = pos[i] - k.center;
+                const float far = glm::dot(o, o);
+                if (!(far < k.r * k.r)) continue;
+                const float w = brushFalloff(std::sqrt(far), k.r, k.focal);
+                s.normal += glm::dvec3(nrm[i] * w), s.center += glm::dvec3(pos[i] * w), s.weight += double(w);
+            }
+        }, kBlock);
+        Sums all;
+        for (const Sums& s : parts) all.normal += s.normal, all.center += s.center, all.weight += s.weight;
+        if (!(all.weight > 0.0)) continue; // (nothing of the sample there: what the picture showed)
+        PlaneKernel::frameFromSums(all.normal, all.center, all.weight, k.viewDir, k.areaNormal, k.areaCenter);
+        const float kexp = std::exp2(2.0f * std::clamp(k.focal, -1.0f, 1.0f));
+        poolFor(pos.size(), [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) {
+                if (!k.reaches(pos[i])) continue;
+                PlaneKernel part = k;
+                glm::vec3 by, t1, t2;
+                PlaneKernel::tangents(nrm[i], t1, t2);
+                const glm::vec3 a = t1, c = t2;
+                if (!part.offsetAndCarry(pos[i], kexp, by, t1, t2)) continue;
+                nrm[i] = PlaneKernel::carriedNormal(a + (t1 - a) * d.share, c + (t2 - c) * d.share, nrm[i]); // (a share of the dab: of its slope too)
+                pos[i] += by * d.share;
+            }
+        }, kBlock);
+    }
+    return dabs;
+}
+
 void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>& points, std::vector<glm::vec3>& moves) {
-    const std::vector<glm::vec3>& positions = mesh.positions;
     points.clear();
     moves.clear();
     layLog_.clear();
-    if (painted_.empty()) return;
+    beyond_ = 0;
+    if (laid_.empty()) return;
+    const size_t all = mesh.vertexCount();
     const auto t0 = std::chrono::steady_clock::now();
-    const int w = v_.width, h = v_.height;
-    const glm::mat4 vp = v_.proj * v_.view;
-    const glm::mat4 back = glm::inverse(v_.view);
-    const glm::vec3 eye(back[3]);
-    // (ortho: one pixel of depth toward the viewer, in the mesh's own units)
-    const glm::vec3 toward = glm::vec3(back[2]) / f_;
-    const float hw = 0.5f * float(w), hh = 0.5f * float(h);
-    // Where a point can move at all: a hidden one takes at most the longest way, less a pixel in kFollow along the surface, so it lies
-    // within `reach` of something that moved, in depth too. Per cell of the picture: the deepest that is (as the distance to the
-    // eye: a point farther than it stays where it is). It leaves out the far side of the model.
-    float longest = 0.0f;
-    constexpr int kCell = 8;
-    const int cw = (w + kCell - 1) / kCell, ch = (h + kCell - 1) / kCell;
-    std::vector<float> deep(size_t(cw) * size_t(ch), kNothing);
-    for (int y = painted_.y0; y < painted_.y1; ++y)
-        for (int x = painted_.x0; x < painted_.x1; ++x) {
-            const size_t at = size_t(y) * size_t(w) + size_t(x);
-            if (moved_[at] == 0.0f) continue;
-            longest = std::max(longest, std::abs(moved_[at]));
-            float& d = deep[size_t(y / kCell) * size_t(cw) + size_t(x / kCell)];
-            d = std::min(d, z0_[at]);
-        }
-    if (longest == 0.0f) return;
-    // (Both together: carving sinks the brush's middle with the surface, and its ball reaches as much deeper.)
-    const float reach = (widest_ + longest * kFollow) * 1.1f + 4.0f;
+    std::vector<OnMesh> dabs = onMesh(nullptr, nullptr);
+    const Cells wide(dabs, 1.0f + kOff);
+    // What a dab can reach at all. (The brush is a ball around what it touches, seen or not, inside the view or beyond it: as on the mesh.)
     {
-        const int cells = int(std::ceil(reach / float(kCell))) + 1;
-        std::vector<float> across(deep.size());
-        const auto least = [&](const std::vector<float>& from, std::vector<float>& to, int n, int step, int lines, int next) {
-            for (int l = 0; l < lines; ++l)
-                for (int i = 0; i < n; ++i) {
-                    float m = kNothing;
-                    for (int k = std::max(i - cells, 0); k <= std::min(i + cells, n - 1); ++k) m = std::min(m, from[size_t(l) * size_t(next) + size_t(k) * size_t(step)]);
-                    to[size_t(l) * size_t(next) + size_t(i) * size_t(step)] = m;
-                }
-        };
-        least(deep, across, cw, 1, ch, cw);
-        least(across, deep, ch, cw, cw, 1);
-        for (float& d : deep) {
-            if (d == kNothing) d = -kNothing;
-            else d = ortho_ ? d0_ - (d - reach) / f_ : d0_ * std::exp(-(d - reach) / f_);
-        }
+        std::vector<std::vector<uint32_t>> parts((all + kPart - 1) / kPart);
+        poolFor(all, [&](size_t from, size_t to) {
+            size_t cell = 0;
+            for (size_t i = from; i < to; ++i)
+                if (wide.start(shownAt(mesh, uint32_t(i)), cell)) parts[from / kPart].push_back(uint32_t(i));
+        }, kPart);
+        size_t total = 0;
+        for (const auto& p : parts) total += p.size();
+        scratch.reached.clear();
+        scratch.reached.reserve(total);
+        for (const auto& p : parts) scratch.reached.insert(scratch.reached.end(), p.begin(), p.end());
     }
-    const glm::vec4 away(-v_.view[0][2], -v_.view[1][2], -v_.view[2][2], -v_.view[3][2]);
-    constexpr size_t kPart = 1 << 14;
-    const Together dabs = together();
-    std::vector<std::vector<Node>> parts((positions.size() + kPart - 1) / kPart);
-    poolFor(positions.size(), [&](size_t from, size_t to) {
-        std::vector<Node>& out = parts[from / kPart];
+    const std::vector<uint32_t>& reached = scratch.reached;
+    const auto t1 = std::chrono::steady_clock::now();
+    dabs = onMesh(&mesh, &scratch);
+    const Cells cells(dabs, 1.0f);
+    const auto t2 = std::chrono::steady_clock::now();
+    struct Part {
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> moves;
+        size_t beyond = 0;
+    };
+    std::vector<Part> parts((reached.size() + kPart - 1) / kPart);
+    poolFor(reached.size(), [&](size_t from, size_t to) {
+        Part& out = parts[from / kPart];
         for (size_t i = from; i < to; ++i) {
-            const glm::vec3 p = shownAt(mesh, uint32_t(i));
-            const glm::vec4 c = vp * glm::vec4(p, 1.0f);
-            if (!(c.w > 0.0f)) continue;
-            const float x = (c.x / c.w + 1.0f) * hw, y = (c.y / c.w + 1.0f) * hh;
-            if (!(x >= 0.0f && y >= 0.0f && x < float(w) && y < float(h))) continue;
-            if (glm::dot(away, glm::vec4(p, 1.0f)) > deep[size_t(int(y) / kCell) * size_t(cw) + size_t(int(x) / kCell)]) continue;
-            // The stroke's dabs on the point itself, seen or not: the brush is a ball around what it touches, as on the mesh. (Asking the
-            // pixels who is seen draws a line in whole pixels between points that move and points that stay: teeth at every rim.)
-            const float z = ortho_ ? ((v_.view * glm::vec4(p, 1.0f)).z + d0_) * f_ : -f_ * std::log(c.w / d0_);
-            if (const float way = wayAt(dabs, x, y, z); way != 0.0f) out.push_back({uint32_t(i), way}); // (one that stays needs no place: see follow)
+            const glm::vec3 p = shownAt(mesh, reached[i]);
+            size_t cell = cells.index(cells.cell3(p));
+            glm::vec3 x = p, by;
+            for (uint32_t a = cells.first[cell]; a < cells.first[cell + 1]; ++a) {
+                const uint32_t k = cells.at[a];
+                if (!offset(dabs[k], x, by)) continue;
+                x += by;
+                if (const size_t now = cells.index(cells.cell3(x)); now != cell) { // (it wandered: the dabs after this one that reach the next cell)
+                    cell = now;
+                    a = uint32_t(std::upper_bound(cells.at.begin() + cells.first[cell], cells.at.begin() + cells.first[cell + 1], k) - cells.at.begin()) - 1;
+                }
+            }
+            const glm::vec3 move = x - p;
+            if (move == glm::vec3(0.0f)) continue;
+            if (!std::isfinite(move.x + move.y + move.z)) {
+                ++out.beyond;
+                continue;
+            }
+            out.points.push_back(reached[i]);
+            out.moves.push_back(move);
         }
     }, kPart);
-    std::vector<Node> nodes;
     size_t total = 0;
-    for (const auto& p : parts) total += p.size();
-    for (const auto& p : parts) // (a seen point's way is its own: it can be a little longer than any pixel's)
-        for (const Node& n : p)
-            if (std::isfinite(n.way)) longest = std::max(longest, std::abs(n.way));
-    nodes.reserve(total);
-    for (auto& p : parts) {
-        nodes.insert(nodes.end(), p.begin(), p.end());
-        std::vector<Node>().swap(p);
-    }
-    const auto t1 = std::chrono::steady_clock::now();
-    follow(mesh, scratch.slot, nodes);
-    const auto t2 = std::chrono::steady_clock::now();
-    char text[256];
-    std::snprintf(text, sizeof text, "%zu dabs as %zu, %zu points under it %.1f, hidden ones %.1f%s", laid_.size(), dabs.dabs.size(), total, std::chrono::duration<double, std::milli>(t1 - t0).count(),
-                  std::chrono::duration<double, std::milli>(t2 - t1).count(), layLog_.c_str());
-    layLog_ = text;
+    for (const Part& p : parts) total += p.points.size(), beyond_ += p.beyond;
     points.reserve(total);
     moves.reserve(total);
-    size_t beyond = 0;
-    for (Node& n : nodes)
-        if (n.way != 0.0f) {
-            // No hidden point moves farther than the seen ones did. (None ever should: it is counted, and the log says so.)
-            if (!(std::abs(n.way) <= longest * 1.001f)) {
-                ++beyond;
-                n.way = std::isfinite(n.way) ? std::clamp(n.way, -longest, longest) : 0.0f;
-                if (n.way == 0.0f) continue;
-            }
-            points.push_back(n.point);
-            moves.push_back(ortho_ ? toward * n.way : (shownAt(mesh, n.point) - eye) * std::expm1(-n.way / f_));
-        }
-    beyond_ = beyond;
-    if (beyond) layLog_ += ", WRONG: " + std::to_string(beyond) + " points beyond the picture";
-}
-
-// The ways of the nodes not shown. Each lies between two bounds that start at its shown neighbours and change by one pixel
-// in kFollow along the surface: `low` falls from what moved, `high` rises from what did not. Where a wall is too short for
-// both, the way goes evenly from one end to the other.
-void ScreenSculpt::follow(const Mesh& mesh, std::vector<uint32_t>& slot, std::vector<Node>& nodes) {
-    double sum = 0.0;
-    size_t unknown = 0;
-    for (const Node& n : nodes)
-        if (std::isnan(n.way)) ++unknown;
-        else sum += double(n.way);
-    if (unknown == 0) return;
-    const float sign = sum < 0.0 ? -1.0f : 1.0f; // (one stroke raises or carves: the bounds are for the side it moves most)
-    if (slot.size() != mesh.vertexCount()) slot.assign(mesh.vertexCount(), kNone);
-    poolFor(nodes.size(), [&](size_t b, size_t e) {
-        for (size_t k = b; k < e; ++k) slot[nodes[k].point] = uint32_t(k);
-    }, 1 << 14);
-    // (the stroke's own scale is enough: a pixel's width where the point is)
-    const glm::vec4 depth(v_.view[0][2], v_.view[1][2], v_.view[2][2], v_.view[3][2]);
-    const auto length = [&](uint32_t a, uint32_t b) {
-        const glm::vec3 p = shownAt(mesh, a);
-        const float far = -glm::dot(depth, glm::vec4(p, 1.0f));
-        return glm::distance(p, shownAt(mesh, b)) * (ortho_ ? f_ : f_ / std::max(far, 1e-9f));
-    };
-    const auto beside = [&](uint32_t i, auto&& visit) {
-        for (uint32_t j : mesh.neighbors(i)) visit(j);
-    };
-    const float inf = std::numeric_limits<float>::infinity();
-    struct Bound {
-        float v, way, from; // the bound, the way where it starts, pixels from there
-    };
-    struct Start {
-        uint32_t node;
-        Bound low, high;
-    };
-    const auto t0 = std::chrono::steady_clock::now();
-    std::vector<std::vector<Start>> starts((nodes.size() + 4095) / 4096);
-    poolFor(nodes.size(), [&](size_t b, size_t e) {
-        for (size_t k = b; k < e; ++k) {
-            if (!std::isnan(nodes[k].way)) continue;
-            Start s{uint32_t(k), {-inf, 0.0f, 0.0f}, {inf, 0.0f, 0.0f}};
-            beside(nodes[k].point, [&](uint32_t j) {
-                const uint32_t q = slot[j];
-                const float way = q == kNone ? 0.0f : nodes[q].way * sign; // (one without a place stays: shown and not moved, or out of reach)
-                if (std::isnan(way)) return;
-                const float len = length(nodes[k].point, j);
-                if (way - len / kFollow > s.low.v) s.low = {way - len / kFollow, way, len};
-                if (way + len / kFollow < s.high.v) s.high = {way + len / kFollow, way, len};
-            });
-            if (s.low.v > 0.0f || s.high.v < inf) starts[b / 4096].push_back(s);
-        }
-    }, 4096);
-    const auto t1 = std::chrono::steady_clock::now();
-    // A bound and the way where it starts, in one word that sorts by the bound: many threads can keep the best.
-    std::vector<uint64_t> low(nodes.size(), 0), high(nodes.size(), 0);
-    const auto word = [](float v, float way) { return uint64_t(std::bit_cast<uint32_t>(std::max(v, 0.0f))) << 32 | std::bit_cast<uint32_t>(way); };
-    const auto bound = [](uint64_t w) { return std::bit_cast<float>(uint32_t(w >> 32)); };
-    const auto wayOf = [](uint64_t w) { return std::bit_cast<float>(uint32_t(w)); };
-    const auto better = [](uint64_t& at, uint64_t w) {
-        AtomicRef<uint64_t> a(at);
-        uint64_t old = a.load(std::memory_order_relaxed);
-        while (old < w)
-            if (a.compare_exchange_weak(old, w, std::memory_order_relaxed)) return true;
-        return false;
-    };
-    // Outwards from the best bounds, a band of kBand pixels at a time, each until nothing in it changes.
-    constexpr float kBand = 8.0f, kTop = 65536.0f; // (`high` is kept as kTop less the bound: the best is again the largest)
-    // (Which thread gets there first doesn't matter: each point ends at the best word any way leads to it.)
-    size_t settled = 0, rounds = 0;
-    std::vector<uint8_t> waits(nodes.size(), 0); // in a list already
-    const auto spread = [&](std::vector<uint32_t> line, std::vector<uint64_t>& of, auto&& allowed) {
-        std::vector<uint32_t> now, later;
-        std::vector<std::vector<uint32_t>> out;
-        for (uint32_t k : line) waits[k] = 1;
-        while (!line.empty()) {
-            float top = 0.0f;
-            for (uint32_t k : line) top = std::max(top, bound(of[k]));
-            const float floor = top - kBand;
-            now.clear(), later.clear();
-            for (uint32_t k : line) (bound(of[k]) >= floor ? now : later).push_back(k);
-            while (!now.empty()) {
-                settled += now.size(), ++rounds;
-                constexpr size_t kBlock = 256;
-                out.resize((now.size() + kBlock - 1) / kBlock);
-                poolFor(now.size(), [&](size_t b, size_t e) {
-                    std::vector<uint32_t>& found = out[b / kBlock];
-                    found.clear();
-                    for (size_t i = b; i < e; ++i) {
-                        const uint32_t k = now[i];
-                        AtomicRef<uint8_t>(waits[k]).exchange(0); // (before the bound is read: a better one from here on lists it again)
-                        std::atomic_thread_fence(std::memory_order_acquire);
-                        const uint64_t at = AtomicRef<uint64_t>(of[k]).load();
-                        beside(nodes[k].point, [&](uint32_t j) {
-                            const uint32_t q = slot[j];
-                            if (q == kNone || !std::isnan(nodes[q].way)) return;
-                            const float next = bound(at) - length(nodes[k].point, j) / kFollow;
-                            if (!(next > 0.0f) || !allowed(q, next, wayOf(at)) || !better(of[q], word(next, wayOf(at)))) return;
-                            std::atomic_thread_fence(std::memory_order_release);
-                            if (!AtomicRef<uint8_t>(waits[q]).exchange(1)) found.push_back(q);
-                        });
-                    }
-                }, kBlock);
-                now.clear();
-                for (const auto& f : out)
-                    for (uint32_t k : f) (bound(of[k]) >= floor ? now : later).push_back(k);
-            }
-            line.swap(later);
-        }
-    };
-    std::vector<uint32_t> line;
-    for (const auto& part : starts)
-        for (const Start& s : part)
-            if (s.low.v > 0.0f) low[s.node] = word(s.low.v, s.low.way), line.push_back(s.node);
-    spread(line, low, [](uint32_t, float, float) { return true; });
-    line.clear();
-    for (const auto& part : starts)
-        for (const Start& s : part)
-            if (low[s.node] != 0 && s.high.v < inf) high[s.node] = word(kTop - s.high.v, s.high.way), line.push_back(s.node);
-    spread(line, high, [&](uint32_t q, float next, float) { return low[q] != 0 && kTop - next < wayOf(low[q]); });
-    const auto t2 = std::chrono::steady_clock::now();
-    char text[128];
-    std::snprintf(text, sizeof text, ": %zu hidden, starts %.1f, %zu reached in %.1f, %zu rounds", unknown, std::chrono::duration<double, std::milli>(t1 - t0).count(), settled,
-                  std::chrono::duration<double, std::milli>(t2 - t1).count(), rounds);
+    for (const Part& p : parts) points.insert(points.end(), p.points.begin(), p.points.end()), moves.insert(moves.end(), p.moves.begin(), p.moves.end());
+    const auto t3 = std::chrono::steady_clock::now();
+    const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+    char text[192];
+    std::snprintf(text, sizeof text, "%zu dabs as %zu, %zu points in reach %.1f, planes %.1f, moves %.1f", laid_.size(), dabs.size(), reached.size(), ms(t0, t1), ms(t1, t2), ms(t2, t3));
     layLog_ = text;
-    poolFor(nodes.size(), [&](size_t b, size_t e) {
-        for (size_t k = b; k < e; ++k) {
-            slot[nodes[k].point] = kNone;
-            if (!std::isnan(nodes[k].way)) continue;
-            float way = low[k] ? bound(low[k]) : 0.0f;
-            if (way > 0.0f && high[k]) {
-                // (how far each bound has come is the difference to the way it started from)
-                const float up = kTop - bound(high[k]), a = wayOf(low[k]), b2 = wayOf(high[k]);
-                if (way > up) {
-                    // (`up` is rounded to 1/128 pixel: never past either end, and where both are there, half way)
-                    const float fromA = std::max(a - way, 0.0f), fromB = std::max(up - b2, 0.0f), both = fromA + fromB;
-                    way = both > 0.02f ? (a * fromB + b2 * fromA) / both : 0.5f * (a + b2);
-                    way = std::clamp(way, std::min(a, b2), std::max(a, b2));
-                }
-            }
-            nodes[k].way = way * sign;
-        }
-    }, 1 << 14);
+    if (beyond_) layLog_ += ", WRONG: " + std::to_string(beyond_) + " points with no number for a way";
 }
 
 } // namespace sf
