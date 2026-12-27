@@ -560,6 +560,7 @@ public:
         for (int f = 0; f < kVariants; ++f) n += (f & kMicro) && (f & kLive) && programs_[f].warm ? 1 : 0;
         return n;
     }
+    bool liveProgramWantsFrame() const { return liveProgramWanted_; } // one is still to be made, once the view rests
     // At rest (still 150 ms, no stroke) an over-budget mesh draws in full detail when one full frame fits the still-frame
     // budget (100 ms, from the measured GPU time per triangle); else it stays coarse (coarsePreviewOnly: the info line
     // says so). coarseStillWanted: the last frame drew coarse and full detail follows once the view has been still long
@@ -798,7 +799,6 @@ private:
         // The stroke-only programs (GHOST, draft FLAT) warmed for these features (drawSlot; -1: not yet), and
         // the frames drawn while waiting (the open's first frame isn't made slower).
         mutable int strokeWarmed = -1, strokeWarmFrames = 0;
-        mutable int microFrames = 0; // drawn at rest with its level (drawMicro)
     };
     MeshSlot& slot(uint32_t id); // created on first use
     static void freeSlot(MeshSlot& s);
@@ -999,6 +999,7 @@ private:
     // pixel of every micro level cost 1.7 times as much.
     static constexpr int kLive = kNormalMap;
     MeshProgram programs_[kVariants];
+    bool liveProgramWanted_ = false, liveProgramMade_ = false; // in the last frame (drawMicro)
     void drawMicro(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings);
     std::string programError_;
     const MeshProgram* meshProgram(int features);

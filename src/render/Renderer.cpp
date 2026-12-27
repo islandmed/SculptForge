@@ -5239,6 +5239,7 @@ void Renderer::drawReferences(bool behind, const glm::mat4& view, const glm::mat
 
 void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, const RenderSettings& settings,
                     const Viewport& viewport) {
+    if (!thumbnailPass_) liveProgramWanted_ = liveProgramMade_ = false; // (drawMicro)
     if (!settings.motionProxy) lodBudget_ = triangleBudget(settings); // (sync builds coarse levels of meshes over it)
     // SF_FRAME_LOG=ms (App.cpp): a draw slower than that says where its time went (lit spheres, environment, Parts).
     static const double drawLogMs = std::getenv("SF_FRAME_LOG") ? std::atof(std::getenv("SF_FRAME_LOG")) : -1.0;
@@ -6072,11 +6073,13 @@ void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, int litspher
                          (glassPass_ == 1 ? kGlass : 0) | (factsPass_ ? kFacts : 0);
     const MeshProgram* p = meshProgram(features);
     if (!p) return;
-    // Clusters whose shading waits draw with a program of their own. It is made ready on a frame at rest, by a draw that shows nothing (some drivers
-    // finish a program at its first draw): the first big undo must not wait for it.
+    // Clusters whose shading waits draw with a program of their own. It is made ready at rest, by a draw that shows nothing (some drivers finish a program
+    // at its first draw): the first big undo must not wait for it. That frame is a long one (260 ms on Mesa with an M1 Pro): never while the view moves
+    // or a stroke runs, one program a frame, and the app draws on until it had it (liveProgramWantsFrame).
     const bool lives = s.micro->liveClusters() > 0;
     MeshProgram& own = programs_[meshProgramKey(features | kLive)];
-    const bool warms = !lives && !own.warm && !own.failed && !factsPass_ && !thumbnailPass_ && !settings.motionProxy && s.microFrames++ >= 1;
+    const bool wanted = !lives && !own.warm && !own.failed && !factsPass_ && !thumbnailPass_ && !settings.fullDetail;
+    const bool warms = wanted && !liveProgramMade_ && !settings.motionProxy && !settings.stroking && settings.stillSeconds >= 0.15;
     const auto warmStart = std::chrono::steady_clock::now();
     const MeshProgram* live = lives || warms ? meshProgram(features | kLive) : nullptr;
     if (live == p) live = nullptr; // (the driver won't have it: the stored shading, late)
@@ -6127,7 +6130,8 @@ void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, int litspher
         gl::CullFace(xrayCull_);
     }
     const_cast<MeshSlot&>(s).microDrawn = s.micro->draw(p->id, live ? live->id : 0, frameCull_, frameProj_, frameViewport_, budget, target);
-    if (live && s.microDrawn) own.warm = true;
+    if (live && s.microDrawn) own.warm = true, liveProgramMade_ |= warms;
+    if (wanted && !own.warm && !own.failed && s.microDrawn) liveProgramWanted_ = true;
     if (static const bool log = std::getenv("SF_FRAME_LOG") != nullptr; log && live && warms)
         SDL_Log("program for shading that waits made ready in %.1f ms (features 0x%x)", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - warmStart).count(), unsigned(features));
     if (xrayCull_) gl::CullFace(GL_BACK);
