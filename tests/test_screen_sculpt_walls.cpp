@@ -161,8 +161,8 @@ void run(const Case& c) {
         std::vector<glm::vec3> moves;
         pic.lay(ours, scratch, points, moves);
         if (stroke == 0 || stroke + 1 == c.strokes) say(leastHeld(pic, ours, scratch));
-        if (c.carve && c.strokes == 1) { // does 'taken' fall as the carved sheet bends?
-            std::printf("    taken/sheet per dab:");
+        if (c.carve) { // does 'taken' fall as the carved sheet bends?
+            std::printf("    stroke %d taken/sheet per dab:", stroke + 1);
             for (const ScreenSculpt::OnMesh& d : pic.onMesh(&ours, &scratch)) std::printf(" %.2f/%.2f", double(d.side.z), double(d.sheet));
             std::printf("\n");
         }
