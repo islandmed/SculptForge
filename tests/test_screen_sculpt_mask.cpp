@@ -283,7 +283,7 @@ TEST(screen_sculpt_mask_light_strong_carved_and_ten_times) {
     for (const Over over : {Over::Soft, Over::Hidden}) {
         for (const float strength : {0.25f, 1.0f})
             for (const bool invert : {false, true}) compare({.ground = Ground::Folds, .over = over, .tilt = 45.0f, .strength = strength, .invert = invert});
-        compare({.ground = Ground::Folds, .over = over, .tilt = 45.0f, .strokes = 10, .open = over == Over::Soft}); // (400 turned triangles, today 396)
+        compare({.ground = Ground::Folds, .over = over, .tilt = 45.0f, .strokes = 10});
     }
 }
 
