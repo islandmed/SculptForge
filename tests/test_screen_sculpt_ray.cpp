@@ -185,3 +185,24 @@ TEST(mesh_ray_boxes_hold_every_corner) {
             CHECK(out == 0);
         }
 }
+
+// Clay built up on one place at full Intensity: points it brought up from deep below its plane are still measured by where they began.
+TEST(mesh_ray_boxes_hold_every_corner_of_clay_on_one_place) {
+    const Mesh start = makeTorus(192, 2.0f);
+    BVH tree;
+    tree.build(start);
+    for (const bool invert : {false, true})
+        for (const float radius : {0.2f, 0.45f, 0.8f}) {
+            MeshRay ray;
+            ray.begin(start, tree);
+            DabParams p;
+            p.center = start.positions[777], p.viewDir = -start.normals[777], p.radius = radius, p.strength = 1.0f, p.invert = invert;
+            p.strokeDelta = glm::vec3(0.0f, 0.0f, 1.0f);
+            ScreenSculpt::OnMesh d;
+            d.kernel = PlaneKernel::forDab(BrushType::Clay, p, start.normals[777], start.positions[777]);
+            for (int k = 0; k < 200; ++k) ray.add(d);
+            const size_t out = ray.outside();
+            std::printf("boxes: clay on one place%s, radius %.2f: %zu corners outside\n", invert ? " inverted" : "", radius, out);
+            CHECK(out == 0);
+        }
+}

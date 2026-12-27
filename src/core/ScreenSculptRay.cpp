@@ -63,7 +63,7 @@ bool meets(const glm::vec3& centre, float radius, const glm::vec3& lo, const glm
 // The box (lo, hi) taken along by this dab, so that it still holds every point that was in it: each brush's formula (PlaneKernel::offsetWith), with the
 // falloff between what the box's farthest and nearest point get. So the box goes with the dab, and grows only by how differently its points can go.
 // `held`: a point may be held back (a mask, a covered shell), so none need move.
-void carry(const ScreenSculpt::OnMesh& d, bool held, glm::vec3& lo, glm::vec3& hi) {
+void carry(const ScreenSculpt::OnMesh& d, bool held, const AABB& began, glm::vec3& lo, glm::vec3& hi) {
     const PlaneKernel& k = d.kernel;
     const float reach = d.reach();
     glm::vec3 mid = 0.5f * (lo + hi), half = 0.5f * (hi - lo);
@@ -84,8 +84,11 @@ void carry(const ScreenSculpt::OnMesh& d, bool held, glm::vec3& lo, glm::vec3& h
     bool none = held; // the box may hold a point that stays
     if (k.type == BrushType::Clay) { // (far below its plane Clay measures a point by where it began: how near that is isn't known)
         float over, least, most;
-        height(k.clayPlane(over), least, most);
-        if (std::max(std::abs(least), std::abs(most)) > 0.5f * PlaneKernel::kStartDeep * k.r) nearest = 0.0f, none = true;
+        const glm::vec3 plane = k.clayPlane(over);
+        height(plane, least, most);
+        // (deep by where they are, or by where they began: earlier dabs may have brought them near since. The tree's box is the start's.)
+        const float there = glm::dot(0.5f * (began.min + began.max) - plane, n), about = glm::dot(0.5f * (began.max - began.min), glm::abs(n));
+        if (std::max({std::abs(least), std::abs(most), std::abs(there) + about}) > 0.5f * PlaneKernel::kStartDeep * k.r) nearest = 0.0f, none = true;
     }
     const float greatest = std::min(1.0f, brushFalloff(nearest, k.r, k.focal) * 1.001f);
     const float fewest = none ? 0.0f : std::max(0.0f, brushFalloff(far, k.r, k.focal) * 0.999f - 1e-6f);
@@ -254,7 +257,7 @@ struct MeshRay::State {
                 continue;
             }
             for (; k < end; ++k)
-                if (meets(dabs[k].kernel.center, dabs[k].reach(), c.lo, c.hi)) carry(dabs[k], bool(weight) || bool(atReach), c.lo, c.hi);
+                if (meets(dabs[k].kernel.center, dabs[k].reach(), c.lo, c.hi)) carry(dabs[k], bool(weight) || bool(atReach), tree->nodeBox(n), c.lo, c.hi);
         }
         c.done = uint32_t(dabs.size());
         return c;
