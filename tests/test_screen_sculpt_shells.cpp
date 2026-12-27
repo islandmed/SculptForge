@@ -114,7 +114,7 @@ void stroke(const char* name, int resolution, bool grounded) {
     const std::shared_ptr<const Shells> shell = shellsIn(ours);
     CHECK(shell->count == 2);
     const CoveredShells hidden(ours, ourTree, v, depth, shell, brushInMesh(v, *depth, 0.5f * kSize, 0.5f * kSize, r));
-    if (grounded) pic.ground(ours, 1, nullptr, [&](uint32_t i) { return hidden(i) ? PictureWeights::kNotThere : 1.0f; });
+    if (grounded) pic.ground(ours, 1, nullptr, [&](uint32_t i) { return hidden(i) ? PictureWeights::kCovered : 1.0f; });
     for (float t = -0.06f; t <= 0.06f; t += kRadius * 0.15f) { // (whole dabs at today's spacing)
         const glm::vec4 q = v.proj * v.view * glm::vec4(side * t, 1.0f);
         const glm::vec2 at = (glm::vec2(q) / q.w * 0.5f + 0.5f) * float(kSize);
@@ -228,7 +228,7 @@ std::vector<glm::vec3> underStrap(bool grounded, bool near = false) {
         ScreenSculpt::Scratch scratch;
         CHECK(pic.begin(v, *depth));
         const CoveredShells hidden(ours, tree, v, depth, shell, brushInMesh(v, *depth, 0.5f * kSize, 0.5f * kSize, r));
-        const ScreenSculpt::Weight gone = [&](uint32_t i) { return hidden(i) ? PictureWeights::kNotThere : 1.0f; };
+        const ScreenSculpt::Weight gone = [&](uint32_t i) { return hidden(i) ? PictureWeights::kCovered : 1.0f; };
         if (near) pic.ground(ours, ScreenSculpt::Press{1, {}, {}, false, {}, {}, {}, gone});
         else if (grounded) pic.ground(ours, 1, nullptr, gone);
         for (float x = -0.3f; x <= 0.3f; x += 0.18f * 0.15f) { // (whole dabs)
@@ -310,7 +310,7 @@ TEST(screen_sculpt_skin_under_a_strap_stays_when_done_again) {
     const auto depth = std::make_shared<const std::vector<float>>(depthOf(ours, v));
     const auto hidden = std::make_shared<const CoveredShells>(ours, tree, v, depth, shell, brushInMesh(v, *depth, 0.5f * kSize, 0.5f * kSize, r));
     const auto weightOf = [](std::shared_ptr<const CoveredShells> c) {
-        return ScreenSculpt::Weight([c](uint32_t i) { return (*c)(i) ? PictureWeights::kNotThere : 1.0f; });
+        return ScreenSculpt::Weight([c](uint32_t i) { return (*c)(i) ? PictureWeights::kCovered : 1.0f; });
     };
     ScreenSculpt::Dab press;
     const auto dabs = [&](ScreenSculpt& pic, float y) {
@@ -382,7 +382,7 @@ TEST(screen_sculpt_covered_press_on_a_busy_mesh_asks_nothing) {
         const auto hidden = std::make_shared<const CoveredShells>(ours, tree, v, depth, shell, brushInMesh(v, *depth, 0.5f * kSize, 0.5f * kSize, r));
         std::atomic<size_t> asked{0};
         const auto weightOf = [&](std::shared_ptr<const CoveredShells> c) {
-            return ScreenSculpt::Weight([c, &asked](uint32_t i) { return ++asked, (*c)(i) ? PictureWeights::kNotThere : 1.0f; });
+            return ScreenSculpt::Weight([c, &asked](uint32_t i) { return ++asked, (*c)(i) ? PictureWeights::kCovered : 1.0f; });
         };
         ScreenSculpt::Dab press;
         press.x = press.y = 0.5f * kSize, press.radius = r;

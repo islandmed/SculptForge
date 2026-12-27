@@ -168,7 +168,11 @@ bool ScreenSculpt::OnMesh::take(Point& p, bool normals, const glm::vec3& leans, 
             const glm::vec3 there = t + (of(q, image) - by) / step + more * glm::dot(leans, t);
             return other ? there + moreOther * glm::dot(image->leans, t) : there;
         };
-        p.normal = PlaneKernel::carriedNormal(carried(t1), carried(t2), p.normal);
+        const glm::vec3 a = carried(t1), b = carried(t2);
+        // (A point the dab doesn't reach, with no move beside it either: nothing is written. Sent through carriedNormal() a normal is made of unit length
+        // again and loses its last bits, so a point would depend on which far dabs it was offered.)
+        if (!in && a == t1 && b == t2) return false;
+        p.normal = PlaneKernel::carriedNormal(a, b, p.normal);
     }
     p.x += by;
     return in;
@@ -701,7 +705,7 @@ ScreenSculpt::Weight ScreenSculpt::askedOnce(Weight of, size_t points) {
     return [of = std::move(of), kept](uint32_t v) {
         uint8_t& a = kept.get()[v];
         if (a == 0) a = of(v) < 0.0f ? 2 : 1;
-        return a == 2 ? PictureWeights::kNotThere : 1.0f;
+        return a == 2 ? PictureWeights::kCovered : 1.0f;
     };
 }
 
@@ -721,7 +725,7 @@ void ScreenSculpt::Ground::ask(std::span<const uint32_t> in, const glm::vec3& at
         const auto side = [&](size_t i, bool image, const Weight& of, const Asked::Answers& by, float& weight) {
             if (!by || weight < 0.0f) return;
             const uint8_t kept = by[who[i]];
-            if (kept == 2) weight = PictureWeights::kNotThere;
+            if (kept == 2) weight = PictureWeights::kCovered;
             else if (kept == 0 && of) parts[b / kPart].push_back({uint32_t(i), image});
         };
         for (size_t n = b; n < e; ++n) {
@@ -737,7 +741,7 @@ void ScreenSculpt::Ground::ask(std::span<const uint32_t> in, const glm::vec3& at
             const auto [i, image] = todo[n]; // (a list names a point once, so no two threads write one byte)
             const bool there = !((image ? asked->ofImage : asked->of)(who[i]) < 0.0f);
             (image ? asked->byImage : asked->by)[who[i]] = there ? 1 : 2;
-            if (!there) (image ? others[i] : weights[i]) = PictureWeights::kNotThere;
+            if (!there) (image ? others[i] : weights[i]) = PictureWeights::kCovered;
         }
     }, 16);
 }
