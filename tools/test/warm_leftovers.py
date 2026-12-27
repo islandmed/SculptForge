@@ -22,6 +22,8 @@ PAIRS = [  # each script, window size
     (("help_search_shots", "1440x900"), ("levels_freeze", "1440x900")),
     (("help_search_shots", "1440x900"), ("levels_rebuild", "1440x900")),
     (("help_search_shots", "1440x900"), ("geometry_groups", "1440x900")),
+    # The touch hints' own clocks: the next script saw the second bubble at once and never noted it as said.
+    (("sculpt_hint_phone", "1080x2400"), ("sculpt_hint_phone", "1080x2400")),
 ]
 
 

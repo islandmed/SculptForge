@@ -5378,7 +5378,14 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                     return true;
                 }
                 d->x = (bar.Min.x + bar.Max.x) * 0.5f;
-                d->y0 = bar.Min.y + 12.0f; // on the grab, which starts at the top
+                // On the grab, wherever the body is scrolled to (a press beside it on the track only pages once).
+                ImGuiContext* main = ImGui::GetCurrentContext();
+                ImGui::SetCurrentContext(p->ctx);
+                const ImGuiWindow* win = ImGui::FindWindowByName("##panelbody");
+                const float shown = win->InnerRect.GetHeight(), far = std::max(win->ScrollMax.y, 1.0f);
+                const float grab = std::max(bar.GetHeight() * shown / (shown + far), ImGui::GetStyle().GrabMinSize);
+                d->y0 = bar.Min.y + (bar.GetHeight() - grab) * (win->Scroll.y / far) + std::min(12.0f, grab * 0.5f);
+                ImGui::SetCurrentContext(main);
                 d->y1 = bar.Max.y - 4.0f;
                 send(pen ? SDL_EVENT_PEN_MOTION : SDL_EVENT_MOUSE_MOTION, d->x, d->y0); // (the pointer arrives first, as a hand's does)
                 app_.drawPanelWindows(true);
