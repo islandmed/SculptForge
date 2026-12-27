@@ -1823,6 +1823,7 @@ int App::run() {
         mark();
 
         buildGhost(); // the dabs not on the GPU yet, drawn as a preview (predictive strokes)
+        screenFirstAgainFrame();
         screenFirstShow();
         // dense textured meshes: ready the area under the hovering Paint brush (PanelPbr.cpp); not while the solver
         // thread owns the mesh
