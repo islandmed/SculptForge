@@ -143,7 +143,7 @@ public:
     size_t scarce() const { return scarce_; } // dabs of this stroke with too few of those points for a plane though the mesh has more there: lay() then takes
                                               // the planes of the whole stroke from the mesh
     bool needsTwins() const { return twice_ && planned_ && !planned(); } // lay() makes the planes, both sides', and wants Scratch::twins for it
-    bool shows(float x, float y) const; // the surface, at this pixel
+    bool shows(float x, float y) const; // the surface, at this pixel, as the dabs have left it: raised past the outline, or gone where it was carved in
     // Lays one dab: where the pen is, or, off the surface but the brush still over it, at the nearest place it shows. False: nothing there.
     bool dab(const Dab& d);
     // The pen has come here. Dab::share: the way since the last call, 1 = the brush's usual spacing (at the press: whatever). Dabs are laid where that way

@@ -3666,6 +3666,12 @@ if(SCULPTFORGE_BUILD_TESTS)
                                                      $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/levels_stroke.sfui
                                                      ${CMAKE_CURRENT_BINARY_DIR}/levels-take)
       set_tests_properties(ui_picture_stroke_levels PROPERTIES LABELS ui TIMEOUT 300 RUN_SERIAL TRUE)
+      # A quick second stroke is done again without the measuring that holds up the mesh; a card that can't move the picture by the dabs leaves a stroke
+      # beside another Part to the mesh.
+      add_test(NAME ui_picture_stroke_quick COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
+                                                    $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
+                                                    ${CMAKE_CURRENT_BINARY_DIR}/quick-take)
+      set_tests_properties(ui_picture_stroke_quick PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
       # ... in every material: what the pen left on the picture against the mesh's own frame of the same stroke.
       add_test(NAME ui_picture_stroke_materials COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_materials_take.py
                                                         $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/materials-take)

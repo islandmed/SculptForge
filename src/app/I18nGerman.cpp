@@ -10160,6 +10160,7 @@ constexpr Entry kGerman[] = {
     {"a mask", "eine Maske"},
     {"Micro, hidden faces or Dynamic", "Mikro, ausgeblendete Flächen oder Dynamisch"},
     {"more than one Part", "mehr als ein Teil"},
+    {"a see-through Part", "ein durchsichtiges Teil"},
     {"a Part that was moved", "ein verschobenes Teil"},
     {"this view or material", "diese Ansicht oder dieses Material"},
     {"the view was not ready", "die Ansicht war nicht bereit"},

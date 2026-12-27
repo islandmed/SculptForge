@@ -206,6 +206,56 @@ void shortListsAreEnough(BrushType brush, int strokes, bool mirrored) {
 
 } // namespace
 
+// Whether a press lands on the model is asked of the picture as the strokes have left it, not as it began: the app turns the camera beside it.
+TEST(screen_sculpt_a_press_past_the_old_outline_finds_what_was_raised_there) {
+    for (const bool carved : {false, true}) {
+        Mesh m = makeQuadSphere(200, 2.0f);
+        m.clearDirty();
+        ScreenSculpt::View v;
+        const float half = 1.3f, aspect = float(kWide) / float(kHigh);
+        v.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 4.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f)), v.proj = glm::ortho(-half * aspect, half * aspect, -half, half, 0.1f, 10.0f);
+        v.width = kWide, v.height = kHigh;
+        const float px = 2.0f * half / float(kHigh), edge = 0.5f * kWide + 1.0f / px; // (the ball's outline on the line through its middle)
+        std::vector<float> depth(size_t(kWide) * kHigh, 1.0f);
+        for (int y = 0; y < kHigh; ++y)
+            for (int x = 0; x < kWide; ++x) {
+                const float a = (float(x) + 0.5f - 0.5f * kWide) * px, b = (float(y) + 0.5f - 0.5f * kHigh) * px, q = 1.0f - a * a - b * b;
+                if (q > 0.0f) depth[size_t(y) * kWide + size_t(x)] = (v.proj * v.view * glm::vec4(a, b, std::sqrt(q), 1.0f)).z * 0.5f + 0.5f;
+            }
+        ScreenSculpt first, next;
+        CHECK(first.begin(v, depth));
+        first.roam();
+        first.ground(m, 1);
+        const float mid = 0.5f * kHigh, beside = edge + 6.0f, within = edge - 6.0f;
+        CHECK(!first.shows(beside, mid) && first.shows(within, mid)); // (no dab yet)
+        for (int i = 0; i < 12; ++i) {
+            ScreenSculpt::Dab d;
+            d.x = edge - 12.0f, d.y = mid + float(i) - 6.0f, d.radius = 60.0f, d.strength = 0.8f, d.share = 0.35f, d.brush = BrushType::Standard, d.invert = carved;
+            CHECK(first.dab(d));
+        }
+        // Where the mesh has its outline with that stroke on it.
+        ScreenSculpt::Scratch scratch;
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> moves;
+        Mesh laid = m;
+        first.lay(laid, scratch, points, moves);
+        for (size_t i = 0; i < points.size(); ++i) laid.positions[points[i]] += moves[i];
+        float out = 0.0f;
+        for (const glm::vec3& p : laid.positions)
+            if (std::abs(p.y) < 2.0f * px) out = std::max(out, 0.5f * kWide + p.x / px);
+        std::printf("  %s: the outline %.1f px %s\n", carved ? "carved" : "raised", double(std::abs(out - edge)), out > edge ? "out" : "in");
+        CHECK(carved ? out < edge - 9.0f : out > edge + 9.0f);
+        CHECK(first.shows(beside, mid) == !carved && first.shows(within, mid) == !carved);
+        CHECK(!first.shows(out + 3.0f, mid) && first.shows(out - 3.0f, mid));
+        CHECK(!first.shows(-1.0f, mid) && !first.shows(float(kWide), mid));
+        // The next stroke, before a dab of its own: it has no points yet, and shows the same.
+        next.beginOn(first);
+        next.roam();
+        CHECK(next.shows(beside, mid) == !carved && next.shows(within, mid) == !carved);
+        CHECK(!next.shows(out + 3.0f, mid) && next.shows(out - 3.0f, mid));
+    }
+}
+
 TEST(screen_sculpt_waiting_short_lists_leave_nothing_out) {
     for (BrushType b : {BrushType::Standard, BrushType::Clay, BrushType::Flatten, BrushType::Trim, BrushType::Crease, BrushType::Pinch, BrushType::SharpCrease}) shortListsAreEnough(b, 10, false);
     shortListsAreEnough(BrushType::Clay, 20, false);

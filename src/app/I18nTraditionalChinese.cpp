@@ -8852,6 +8852,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"a mask", "遮罩"},
     {"Micro, hidden faces or Dynamic", "微細分、隱藏的面或動態"},
     {"more than one Part", "多個部件"},
+    {"a see-through Part", "透明的部件"},
     {"a Part that was moved", "移動過的部件"},
     {"this view or material", "此視圖或材質"},
     {"the view was not ready", "視圖尚未就緒"},

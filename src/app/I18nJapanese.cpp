@@ -10071,6 +10071,7 @@ constexpr Entry kJapanese[] = {
     {"a mask", "マスク"},
     {"Micro, hidden faces or Dynamic", "Micro、非表示の面、またはダイナミック"},
     {"more than one Part", "複数のパーツ"},
+    {"a see-through Part", "透けて見えるパーツ"},
     {"a Part that was moved", "移動したパーツ"},
     {"this view or material", "このビューまたはマテリアル"},
     {"the view was not ready", "ビューの準備ができていませんでした"},

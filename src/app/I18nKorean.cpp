@@ -9190,6 +9190,7 @@ constexpr Entry kKorean[] = {
     {"a mask", "마스크"},
     {"Micro, hidden faces or Dynamic", "마이크로, 숨긴 면 또는 다이내믹"},
     {"more than one Part", "두 개 이상의 파트"},
+    {"a see-through Part", "비쳐 보이는 파트"},
     {"a Part that was moved", "이동한 파트"},
     {"this view or material", "이 뷰 또는 재질"},
     {"the view was not ready", "뷰가 준비되지 않았습니다"},

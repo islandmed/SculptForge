@@ -10281,6 +10281,7 @@ constexpr Entry kFrench[] = {
     {"a mask", "un masque"},
     {"Micro, hidden faces or Dynamic", "Micro, faces masquées ou Dynamique"},
     {"more than one Part", "plus d'une Pièce"},
+    {"a see-through Part", "une Pièce transparente"},
     {"a Part that was moved", "une Pièce déplacée"},
     {"this view or material", "cette vue ou ce matériau"},
     {"the view was not ready", "la vue n'était pas prête"},

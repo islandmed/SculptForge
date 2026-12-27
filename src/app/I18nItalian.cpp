@@ -6542,6 +6542,7 @@ constexpr Entry kItalian[] = {
     {"a mask", "una maschera"},
     {"Micro, hidden faces or Dynamic", "Micro, facce nascoste o Dinamico"},
     {"more than one Part", "più di una Parte"},
+    {"a see-through Part", "una Parte trasparente"},
     {"a Part that was moved", "una Parte spostata"},
     {"this view or material", "questa vista o questo materiale"},
     {"the view was not ready", "la vista non era pronta"},

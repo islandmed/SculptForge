@@ -410,9 +410,17 @@ void App::screenFirstLay(PictureStroke& p) {
         }
         pictureRedone_ += redone;
         const double ms = msSince(t0);
-        const ScreenSculpt::Apart by = redone ? p.pic.apart(pictureAgain_) : ScreenSculpt::Apart{};
-        SDL_Log("picture stroke: number %d on its picture, %s, in %.1f ms: %.2f px of depth from what was shown at most, %zu pixels over 1 px, %zu shown in one only (%zu of %zu such strokes so far)", p.pic.strokesOn(),
-                redone ? "done again on the mesh" : keep ? "kept, as set" : crosses ? "kept, nothing found on the mesh" : "kept, it touches nothing the others moved", ms, double(by.most), by.over, by.oneOnly, pictureRedone_, pictureSeconds_);
+        // (How far from what was shown is only for whoever measures: it lays the whole picture's points anew, and the mesh waits for it.)
+        static const bool measure = std::getenv("SF_STROKE_LOG") != nullptr;
+        std::string far;
+        if (redone && measure) {
+            const ScreenSculpt::Apart by = p.pic.apart(pictureAgain_);
+            char text[160];
+            std::snprintf(text, sizeof text, ": %.2f px of depth from what was shown at most, %zu pixels over 1 px, %zu shown in one only", double(by.most), by.over, by.oneOnly);
+            far = text;
+        }
+        SDL_Log("picture stroke: number %d on its picture, %s, in %.1f ms%s (%zu of %zu such strokes so far)", p.pic.strokesOn(),
+                redone ? "done again on the mesh" : keep ? "kept, as set" : crosses ? "kept, nothing found on the mesh" : "kept, it touches nothing the others moved", ms, far.c_str(), pictureRedone_, pictureSeconds_);
     }
     ScreenSculpt& pic = redone ? pictureAgain_ : p.pic;
     pic.lay(doc_.mesh, pictureScratch_, points, moves);

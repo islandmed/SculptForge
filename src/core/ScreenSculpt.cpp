@@ -110,7 +110,11 @@ void ScreenSculpt::beginOn(const ScreenSculpt& b) {
 }
 
 bool ScreenSculpt::shows(float x, float y) const {
-    return x >= 0.0f && y >= 0.0f && x < float(v_.width) && y < float(v_.height) && z_[size_t(int(y)) * size_t(v_.width) + size_t(int(x))] > kBackground;
+    if (!(x >= 0.0f && y >= 0.0f && x < float(v_.width) && y < float(v_.height))) return false;
+    if (!roams_ || grid_) return depthNow(x, y) > kBackground;
+    // (No dab of this one has found anything: as the strokes before it left the picture.)
+    if (earlier_.empty()) return z_[size_t(int(y)) * size_t(v_.width) + size_t(int(x))] > kBackground;
+    return surfaceIn({int(x), int(y), int(x) + 1, int(y) + 1})[0] > kBackground;
 }
 
 glm::vec3 ScreenSculpt::inMesh(float x, float y, float z) const {

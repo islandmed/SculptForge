@@ -391,8 +391,8 @@ public:
     // The strokes Part `id` does not have yet: every view but the picture's own draws it with its points moved by them.
     void setWaiting(uint32_t id, const ScreenSculpt::Waiting& w);
     bool pictureStands() const { return pictureHeld_; }
-    // The held picture's material needs pictureByDabs: setPictureMoved can't shade it.
-    bool pictureOnlyByDabs() const { return !pictureLook_.plain() && !pictureSettings_.unlit; }
+    // The held picture needs pictureByDabs: setPictureMoved can't shade its material, or knows nothing of the Parts in front (the view's depth is the active one's by now).
+    bool pictureOnlyByDabs() const { return (!pictureLook_.plain() && !pictureSettings_.unlit) || (drawList_.size() > 1 && picture_.hasFacts()); }
     // The last drawView applied the screen stroke.
     bool screenStrokeDrawn() const { return screenStrokeDrawn_; }
     // View shadows and AO (render/Occlusion.h): the last view frame had them; false once the driver can't.
