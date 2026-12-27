@@ -809,7 +809,8 @@ void MicroStroke::dab(Mesh& m, const BVH& bvh, BrushType type, const glm::vec3& 
                     }
                     case BrushType::Flatten: {
                         if (!reachesPlane) break;
-                        const float h = glm::dot(p - areaCenter, areaNormal);
+                        float h = glm::dot(p - areaCenter, areaNormal);
+                        if (invert) h = carveHeight(h, r); // (core/SculptKernel.h)
                         delta = std::clamp(-h * s * f * (invert ? -0.5f : 1.0f) / facing, -planeCap, planeCap);
                         break;
                     }
@@ -1050,7 +1051,8 @@ bool MicroStroke::dabTiles(Mesh& m, BrushType type, const glm::vec3& center, flo
                     case BrushType::Inflate: delta = sign * s * r * 0.05f * f; break;
                     case BrushType::Flatten: {
                         if (!reachesPlane) break;
-                        const float h = glm::dot(pt - areaCenter, areaNormal);
+                        float h = glm::dot(pt - areaCenter, areaNormal);
+                        if (invert) h = carveHeight(h, r);
                         delta = std::clamp(-h * s * f * (invert ? -0.5f : 1.0f) / facing, -planeCap, planeCap);
                         break;
                     }

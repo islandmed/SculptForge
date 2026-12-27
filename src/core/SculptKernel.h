@@ -34,6 +34,17 @@ inline bool isPlaneKernelBrush(BrushType t) {
            t == BrushType::Pinch || t == BrushType::SharpCrease || t == BrushType::Trim;
 }
 
+// Flatten carving pushes away from its plane, so every hair on it grows (flat ground scrubbed long became a hole). So it pushes nothing within
+// kCarveNone of the plane (of the radius), in full from kCarveFull on, a smoothstep between. Returns the height it pushes by for a point `h`
+// over the plane; `slope`: how that changes with h.
+constexpr float kCarveNone = 0.002f, kCarveFull = 0.006f;
+inline float carveHeight(float h, float r, float* slope = nullptr) {
+    const float wide = (kCarveFull - kCarveNone) * r, x = std::clamp((std::abs(h) - kCarveNone * r) / wide, 0.0f, 1.0f);
+    const float part = x * x * (3.0f - 2.0f * x);
+    if (slope) *slope = part + std::abs(h) * 6.0f * x * (1.0f - x) / wide;
+    return h * part;
+}
+
 struct PlaneKernel {
     BrushType type = BrushType::Standard;
     glm::vec3 center{0.0f}, viewDir{0.0f, 0.0f, -1.0f};
@@ -94,7 +105,8 @@ struct PlaneKernel {
             d = areaNormal * (sign * s * r * 0.06f * f);
             break;
         case BrushType::Flatten: {
-            const float h = glm::dot(x - areaCenter, areaNormal);
+            float h = glm::dot(x - areaCenter, areaNormal);
+            if (invert) h = carveHeight(h, r);
             d = -areaNormal * (h * s * f * (invert ? -0.5f : 1.0f));
             break;
         }
@@ -174,8 +186,9 @@ struct PlaneKernel {
             case BrushType::Standard:
                 return areaNormal * (sign * s * r * 0.06f * gf);
             case BrushType::Flatten: {
-                const float h = glm::dot(x - areaCenter, areaNormal);
-                return -areaNormal * (s * (invert ? -0.5f : 1.0f) * (f * glm::dot(areaNormal, tv) + h * gf));
+                float h = glm::dot(x - areaCenter, areaNormal), slope = 1.0f;
+                if (invert) h = carveHeight(h, r, &slope);
+                return -areaNormal * (s * (invert ? -0.5f : 1.0f) * (f * slope * glm::dot(areaNormal, tv) + h * gf));
             }
             case BrushType::Clay: {
                 float k;
