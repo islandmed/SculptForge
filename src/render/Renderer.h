@@ -826,6 +826,7 @@ private:
     glm::mat3 pictureLight_{1.0f};
     RenderSettings pictureSettings_; // the last whole view's
     bool factsPass_ = false;
+    int factsWarmed_ = -1;
     bool drawFacts();
     bool activeMasked() const;
     glm::ivec4 pictureRect_{0}; // the view's place in it (frameViewport_ is the last draw's of any kind: a thumbnail's too)

@@ -93,7 +93,8 @@ ScreenSculpt::Waiting ScreenSculpt::waiting(std::span<const ScreenSculpt* const>
     }
     // Which dabs a point may meet, by the cell it starts in. The dabs come one after the other: one counts when it reaches the cell widened by all that those
     // before it can have done to a point from there, each with its falloff at the nearest such a point can be. (One bound for the whole stroke put
-    // nearly every dab of a long one in every cell.) Pulls and pinches end at their plane, or their middle.
+    // nearly every dab of a long one in every cell.) A pull or a pinch goes part of the way to its plane or its middle, never past it, so what comes before it
+    // and that place bound where a point is: no sum, which ten strokes of Clay in one spot, each on a higher plane, would outgrow.
     const glm::vec3 size = out.hi - out.lo;
     const float cell = std::max(0.5f * least, std::max({size.x, size.y, size.z}) / float(kMostCells) * 1.0001f);
     const glm::ivec3 n = glm::max(glm::ivec3(glm::ceil(size / cell)), glm::ivec3(1));
@@ -106,16 +107,26 @@ ScreenSculpt::Waiting ScreenSculpt::waiting(std::span<const ScreenSculpt* const>
             for (int x = 0; x < n.x; ++x) {
                 const glm::vec3 a = out.lo + glm::vec3(x, y, z) * cell, b = a + cell;
                 const size_t first = list.size();
-                glm::vec3 sum(0.0f);
-                float most = 0.0f, goes = 0.0f;
+                float goes = 0.0f; // the farthest a point from this cell can be from where it began
+                const auto farthest = [&](const glm::vec3& p) { return glm::length(glm::max(glm::abs(p - a), glm::abs(p - b))); }; // from a place to the cell
                 for (size_t i = 0; i < dabs.size(); ++i) {
                     const glm::vec3 center(dabs[i].five[0]), o = glm::clamp(center, a, b) - center;
                     const float r = dabs[i].five[0].w, d2 = glm::dot(o, o), reach = r + goes;
                     if (!(d2 < reach * reach)) continue;
                     list.push_back(uint32_t(i));
-                    const float f = brushFalloff(std::max(std::sqrt(d2) - goes, 0.0f), r, dabs[i].focal), pulled = far[i].y * (dabs[i].five[4].w < 0.0f ? std::sqrt(f) : f); // (Trim)
-                    sum += glm::vec3(far[i].x * f, pulled, far[i].z * f), most = std::max({most, r, pulled});
-                    goes = sum.x + std::min(sum.y, 2.0f * most) + std::min(sum.z, most);
+                    const auto& five = dabs[i].five;
+                    const float f = brushFalloff(std::max(std::sqrt(d2) - goes, 0.0f), r, dabs[i].focal), share = std::abs(five[4].w);
+                    const float pull = five[2].w * share, pinch = five[3].w, before = goes;
+                    const glm::vec3 N(five[1]), foot = center - N * glm::dot(center - glm::vec3(five[2]), N); // on the plane, under the dab's middle
+                    // (toward its end by no more than the whole way: between here and there; else all of it on top)
+                    const auto by = [&](float way, float part, const glm::vec3& end) {
+                        const float sum = goes + way;
+                        goes = part >= 0.0f && part <= 1.0f ? std::min(sum, std::max(goes, farthest(end) + r)) : sum;
+                    };
+                    if (pull != 0.0f && pinch != 0.0f) goes += far[i].y * f + far[i].z * f; // (no brush has both)
+                    else if (pull != 0.0f) by(far[i].y * (five[4].w < 0.0f ? std::sqrt(f) : f), pull, foot); // (Trim)
+                    else if (pinch != 0.0f) by(far[i].z * f, pinch, center);
+                    goes = std::max(goes, before) + far[i].x * f;
                 }
                 out.most = std::max(out.most, goes);
                 data[at++] = {float(first), float(list.size() - first), 0.0f, 0.0f};

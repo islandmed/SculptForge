@@ -6097,6 +6097,14 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
                               !s.coarse->groups.empty() && p->coarseGroups >= 0;
     const bool coarseAllowed = (!perTriangle || coarseGroups) && !(active && settings.wireframe);
     if (waits && !factsPass_) waitDrawn_ = true;
+    if (pictureWanted_ && active && !factsPass_ && !thumbnailPass_ && factsWarmed_ != features) { // (built at the first press, they made it a frame of a quarter second)
+        factsWarmed_ = features;
+        const auto start = std::chrono::steady_clock::now();
+        meshProgram(features | kFacts);
+        picture_.surface().warm();
+        SDL_Log("picture stroke: programs ready in %.1f ms", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+        gl::UseProgram(p->id);
+    }
     const size_t budget = !coarseLod_ ? 0 : waits && settings.motionProxy ? waitingBudget(triangleBudget(settings)) : triangleBudget(settings);
     // (While a stroke's edits wait for their levels, all of it in full: edited clusters in full beside coarse ones
     // would leave seams, and squeeze the rest to the coarsest level.)

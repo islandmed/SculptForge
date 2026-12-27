@@ -188,13 +188,17 @@ const char* kDrawVS = R"(
 uniform mat4 uSee;
 uniform vec3 uEye;
 uniform bool uOrtho, uPoints;
-uniform float uPixel;
+uniform float uPixel, uStep; // uStep: pixels of depth between neighbours that aren't one surface any more
 uniform ivec3 uCells; // the first cell, cells a row
 out vec2 vFrom;       // the pixel its point came from
 void main() {
     int cell = uPoints ? gl_VertexID : gl_VertexID / 6, corner = uPoints ? 0 : gl_VertexID - cell * 6;
     ivec2 at = uCells.xy + ivec2(cell % uCells.z, cell / uCells.z);
-    ivec2 p = at + (corner == 0 ? ivec2(0, 0) : corner == 1 || corner == 3 ? ivec2(1, 0) : corner == 2 || corner == 5 ? ivec2(0, 1) : ivec2(1, 1));
+    // The first triangle: corners 0, 1, 2; the second: 1, 3, 2 (0: here, 1: beside, 2: above, 3: both). Where 1 or 2 shows nothing the other two: 0, 3, 2 and 0, 1, 3.
+    ivec3 three = corner < 3 ? ivec3(0, 1, 2) : ivec3(1, 3, 2);
+    if (!uPoints && (depthAt(at + ivec2(1, 0)) >= 1.0 || depthAt(at + ivec2(0, 1)) >= 1.0)) three = corner < 3 ? ivec3(0, 3, 2) : ivec3(0, 1, 3);
+    int which = uPoints ? 0 : three[corner % 3];
+    ivec2 p = at + ivec2(which & 1, which >> 1);
     vFrom = vec2(p);
     vec4 here;
     vec3 n;
@@ -203,14 +207,14 @@ void main() {
     if (drawn && !uPoints) { // (nobody has seen what lies between the two sides of a step that was there at the press: core/ScreenSculptMirror.cpp, kStep times the diagonal)
         float near = 1e30, far = -1e30;
         for (int k = 0; k < 3; ++k) {
-            ivec2 q = at + (corner < 3 ? (k == 0 ? ivec2(0, 0) : k == 1 ? ivec2(1, 0) : ivec2(0, 1)) : (k == 0 ? ivec2(1, 0) : k == 1 ? ivec2(1, 1) : ivec2(0, 1)));
+            ivec2 q = at + ivec2(three[k] & 1, three[k] >> 1);
             if (depthAt(q) >= 1.0) drawn = false;
             vec3 P = pointAt(q);
             float d = uOrtho ? -dot(P, uEye) : log(distance(P, uEye));
             near = min(near, d);
             far = max(far, d);
         }
-        if (far - near > uPixel * 17.0) drawn = false;
+        if (far - near > uPixel * uStep) drawn = false;
     }
     gl_Position = drawn ? uSee * vec4(here.xyz, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
     if (uPoints && drawn) gl_Position.z = mix(gl_Position.w, gl_Position.z, 2e-4); // (behind every triangle: a point is drawn at its pixel's middle, on a steep side it would stand in front)
@@ -524,6 +528,7 @@ bool PictureSurface::draw(GLuint target, GLuint litsphere, const glm::mat3& ligh
     gl::Uniform1i(at("uLitSphereTex"), 4);
     gl::Uniform1i(at("uBegan"), 5);
     gl::Uniform1i(at("uShown"), shown_);
+    gl::Uniform1f(at("uStep"), step);
     gl::Uniform4fv(at("uShow"), 10, glm::value_ptr(show_[0][0]));
     gl::Uniform1i(at("uWeights"), held_.weights ? 1 : 0);
     gl::UniformMatrix3fv(at("uToView"), 1, GL_FALSE, glm::value_ptr(glm::mat3(held_.view)));

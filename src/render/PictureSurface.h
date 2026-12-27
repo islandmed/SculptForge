@@ -37,9 +37,11 @@ public:
         std::span<const std::array<glm::vec4, 5>> showing; // none or one, with its image: the begun share of the next dab, over all the dabs; the next News replaces it
         Box over[2];        // ... and its pixels, as `boxes`
     };
+    float step = 5.6568542f; // core/ScreenSculptMirror.cpp: kStep times the diagonal
     void release();
     bool failed() const { return failed_; }
     bool begin(const Held& held);
+    bool warm() { return failed_ || programs(); } // its programs, before the first press needs them
     void stroke(); // the next stroke begins, on what the ones before have left
     void dabs(const News& news);
     bool draw(GLuint target, GLuint litsphere, const glm::mat3& lightRot);

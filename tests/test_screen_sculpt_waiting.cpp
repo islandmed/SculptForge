@@ -137,7 +137,76 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, boo
     if (brush == BrushType::Standard && !scribble) CHECK(hidden > 2.0f);
 }
 
+// The same strokes with every dab in every cell: what the short lists leave out must not matter.
+ScreenSculpt::Waiting whole(const ScreenSculpt::Waiting& w) {
+    ScreenSculpt::Waiting all = w;
+    const size_t cells = size_t(w.data[1].w), dabs = (cells - 3) / 5, n = size_t(w.data[1].x) * size_t(w.data[1].y) * size_t(w.data[1].z);
+    all.data.resize(cells + n + (dabs + 3) / 4);
+    for (size_t c = 0; c < n; ++c) all.data[cells + c] = {0.0f, float(dabs), 0.0f, 0.0f};
+    for (size_t i = 0; i < dabs; ++i) all.data[cells + n + i / 4][int(i % 4)] = float(i);
+    all.data[2].x = float(cells + n);
+    return all;
+}
+
+// `strokes` strokes at full Intensity over one spot, one on the other: each on the plane the last one left.
+void shortListsAreEnough(BrushType brush, int strokes, bool mirrored) {
+    const SymCopy copy{glm::mat3(glm::vec3(-1.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f))};
+    const Mesh m = makeQuadSphere(120, 2.0f);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 4.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    v.proj = glm::perspective(0.62f, float(kWide) / float(kHigh), 0.1f, 10.0f), v.width = kWide, v.height = kHigh;
+    std::vector<float> depth(size_t(kWide) * kHigh, 1.0f);
+    const glm::mat4 back = glm::inverse(v.proj * v.view);
+    for (int y = 0; y < kHigh; ++y)
+        for (int x = 0; x < kWide; ++x) {
+            const glm::vec4 b = back * glm::vec4((float(x) + 0.5f) / kWide * 2.0f - 1.0f, (float(y) + 0.5f) / kHigh * 2.0f - 1.0f, 1.0f, 1.0f);
+            const glm::vec3 o(0.0f, 0.0f, 4.0f), d = glm::normalize(glm::vec3(b) / b.w - o);
+            const float od = glm::dot(o, d), q = od * od - glm::dot(o, o) + 1.0f;
+            if (q < 0.0f) continue;
+            const glm::vec4 c = v.proj * v.view * glm::vec4(o + d * (-od - std::sqrt(q)), 1.0f);
+            depth[size_t(y) * kWide + size_t(x)] = c.z / c.w * 0.5f + 0.5f;
+        }
+    std::vector<ScreenSculpt> pics(static_cast<size_t>(strokes));
+    for (size_t k = 0; k < pics.size(); ++k) {
+        if (k == 0) CHECK(pics[0].begin(v, depth));
+        else pics[k].beginOn(pics[k - 1]);
+        if (mirrored) CHECK(pics[k].mirror(copy));
+        else pics[k].roam();
+        if (k == 0) pics[0].ground(m, 1);
+        for (int i = 0; i < 30; ++i) {
+            ScreenSculpt::Dab d;
+            d.x = kWide * 0.45f + float(i % 10), d.y = kHigh * 0.5f + float(i % 3), d.radius = 40.0f, d.strength = 1.0f, d.share = 0.5f, d.brush = brush;
+            pics[k].dab(d);
+        }
+    }
+    std::vector<const ScreenSculpt*> all;
+    for (const ScreenSculpt& p : pics) all.push_back(&p);
+    const ScreenSculpt::Waiting w = ScreenSculpt::waiting(all), full = whole(w);
+    CHECK(!w.data.empty());
+    size_t moved = 0;
+    float top = 0.0f;
+    for (size_t k = 0; k < 3 * m.positions.size(); ++k) { // (the ball, and shells off it, which the dabs reach on their way)
+        const size_t i = k % m.positions.size();
+        const glm::vec3 from = m.positions[i] * (1.0f + 0.06f * float(k / m.positions.size()));
+        glm::vec3 a = from, an = m.normals[i], b = from, bn = m.normals[i];
+        ScreenSculpt::waitedMove(w, a, an), ScreenSculpt::waitedMove(full, b, bn);
+        CHECK(a == b && an == bn);
+        CHECK(glm::distance(b, from) <= w.most);
+        moved += b != from, top = std::max(top, glm::distance(b, from));
+    }
+    const float radius = 40.0f * 3.0f / (v.proj[1][1] * 0.5f * kHigh);
+    std::printf("  brush %d, %d strokes in one spot%s: up to %.2f radii, bound %.2f\n", int(brush), strokes, mirrored ? ", mirrored" : "", double(top / radius), double(w.most / radius));
+    CHECK(moved > 100);
+    if (brush == BrushType::Clay && strokes >= 10) CHECK(top > 1.0f * radius);
+}
+
 } // namespace
+
+TEST(screen_sculpt_waiting_short_lists_leave_nothing_out) {
+    for (BrushType b : {BrushType::Standard, BrushType::Clay, BrushType::Flatten, BrushType::Trim, BrushType::Crease, BrushType::Pinch, BrushType::SharpCrease}) shortListsAreEnough(b, 10, false);
+    shortListsAreEnough(BrushType::Clay, 20, false);
+    shortListsAreEnough(BrushType::Clay, 10, true);
+}
 
 TEST(screen_sculpt_waiting_strokes_move_the_mesh_by_their_dabs) {
     for (BrushType b : {BrushType::Standard, BrushType::Clay, BrushType::Flatten, BrushType::Trim, BrushType::Crease, BrushType::Pinch, BrushType::SharpCrease}) {
