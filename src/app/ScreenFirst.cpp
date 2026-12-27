@@ -202,7 +202,7 @@ ScreenSculpt::Dab App::screenFirstBrush(const ScreenSculpt& pic, float x, float 
 // The points of the mesh that go along with the strokes on this picture: about a million, and as many again round a brush too small for those.
 void App::screenFirstGround() {
     const Uint64 t0 = SDL_GetTicksNS();
-    picture_->press = {groundEach(doc_.mesh), screenFirstBrush(picture_->pic, lastX_, lastY_), {}, false, {}};
+    picture_->press = {groundEach(doc_.mesh), screenFirstBrush(picture_->pic, lastX_, lastY_), {}, false, {}, {}, {}};
     const size_t before = pictureTaken_.holds(doc_.mesh, picture_->press.each) ? pictureTaken_.who.size() : 0;
     picture_->pic.ground(doc_.mesh, picture_->press, &pictureTaken_);
     pictureTakenAll_ = false;
@@ -388,7 +388,9 @@ void App::screenFirstLay(PictureStroke& p) {
         const bool crosses = p.pic.crosses();
         if (crosses && !keep) {
             pictureAgainRuns_ = AgainRuns::Now;
-            redone = p.pic.again(pictureAgain_, doc_.mesh, p.press, screenFirstCast());
+            const ScreenSculpt::Again how = p.pic.again(pictureAgain_, doc_.mesh, p.press, screenFirstCast());
+            redone = how == ScreenSculpt::Again::Done;
+            if (how == ScreenSculpt::Again::Wrong) SDL_Log("picture stroke: WRONG: done again it would lack its image, its mask or the brush's own formula; laid as it was drawn");
             pictureAgainRuns_ = AgainRuns::Over;
         }
         pictureRedone_ += redone;

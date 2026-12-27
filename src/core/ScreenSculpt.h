@@ -124,8 +124,10 @@ public:
         Weight weight;
         bool edges = false;
         std::function<void(uint32_t, glm::vec3&, glm::vec3&)> shown;
+        std::shared_ptr<const Twins> twins;
+        Weight imageWeight;
     };
-    void ground(const Mesh& mesh, const Press& press, Taken* taken = nullptr) { ground(mesh, press.each, press.brush ? &*press.brush : nullptr, press.weight, press.edges, press.shown, taken); }
+    void ground(const Mesh& mesh, const Press& press, Taken* taken = nullptr) { ground(mesh, press.each, press.brush ? &*press.brush : nullptr, press.weight, press.edges, press.shown, taken, press.twins.get(), press.imageWeight); }
     void ground(const Mesh& mesh, size_t each, const Dab* brush = nullptr, const Weight& weight = {}, bool edges = false,
                 const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown = {}, Taken* taken = nullptr, // `taken`: used up
                 const Twins* twins = nullptr, const Weight& imageWeight = {});
@@ -277,14 +279,16 @@ public:
     // of the brush beside it. Once those strokes are on the mesh it is done again, all of it, as from a new picture (ScreenSculptAgain.cpp).
     using Cast = std::function<bool(const glm::vec3& from, const glm::vec3& way, glm::vec3& at)>; // the first of the mesh along a line of sight. Asked on all threads
     bool crosses() const; // on the view, something the strokes before it moved lies where its dabs look or reach, seen or not: else they hold as they are
-    // This stroke anew, into `to`: `mesh` has the ones before it by now, `press` is what ground() would have got had it waited. False: it finds nothing there.
-    bool again(ScreenSculpt& to, const Mesh& mesh, const Press& press, const Cast& cast) const;
+    // This stroke anew, into `to`: `mesh` has the ones before it by now, `press` is what ground() would have got had it waited. It roams and has an image if this
+    // one does. Nothing: it finds no surface there; Wrong: `to` lacks something this one has. After either, keep this one.
+    enum class Again : uint8_t { Done, Nothing, Wrong };
+    Again again(ScreenSculpt& to, const Mesh& mesh, const Press& press, const Cast& cast) const;
     static std::vector<float> castDepth(const View& v, const Rect& box, const Cast& cast); // the view's depth buffer within `box`, elsewhere nothing
     struct Apart {
         float most = 0.0f; // in depth, in pixels
         size_t over = 0, oneOnly = 0, pixels = 0; // pixels more than one apart; that show the surface in one only; that show it at all
     };
-    Apart apart(const ScreenSculpt& o) const; // two pictures of one view, as they are now
+    Apart apart(const ScreenSculpt& o) const; // two pictures of one view, as they are now; of one that again() has made, the part it looked at
 
 private:
     // What hangs together with the place under the pen: a dab over an overlap moves the sheet the pen is on, not both.
@@ -380,6 +384,8 @@ private:
     std::vector<Dab> asked_; // the whole ones as they were asked for, those that found nothing too
     std::vector<glm::vec4> others_; // what the dabs of the strokes before on this picture reach, in the mesh's space
     Rect around(const Dab& d) const;
+    Rect cast_; // again(): all of the view it asked the mesh about
+    std::vector<float> surfaceIn(const Rect& box) const; // the depths shown there, row by row
     PickSmoother steady_;    // fed once by each whole dab
     void unshow(); // the share of the next dab off the picture again
     struct Running {

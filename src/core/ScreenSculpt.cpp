@@ -48,7 +48,7 @@ void ScreenSculpt::Rect::add(const Rect& o) {
 
 void ScreenSculpt::clear() {
     dabs_ = 0, strokesOn_ = 1;
-    laid_.clear(), asked_.clear(), others_.clear();
+    laid_.clear(), asked_.clear(), others_.clear(), cast_ = {};
     run_.down = run_.waits = false, run_.way = 0.0, run_.box = {};
     ground_.reset(), planned_ = false, scarce_ = 0, unpaired_ = false, steady_.reset();
     changed_ = {};
@@ -91,7 +91,10 @@ void ScreenSculpt::beginOn(const ScreenSculpt& b) {
     ground_ = b.ground_, planned_ = b.planned_;
     strokesOn_ = b.strokesOn_ + 1;
     others_ = b.others_;
-    for (const Laid& l : b.laid_) others_.emplace_back(l.mesh.kernel.center, l.mesh.reach());
+    for (const Laid& l : b.laid_) {
+        others_.emplace_back(l.mesh.kernel.center, l.mesh.reach());
+        if (b.twice_) others_.emplace_back(b.copy_.point(l.mesh.kernel.center), l.mesh.reach());
+    }
     if (ground_) ground_->first.clear(), ground_->notes.clear(), ground_->strokes.push_back(ground_->past.size()), ground_->twice = false, ground_->listRadius = 0.0f; // (mirror() again, if this one has an image)
     if (b.roams_) { // (the grid is laid anew, for this stroke's brush: the first picture and all the dabs since say where everything is)
         z0_ = z_ = b.z0_, moved_.assign(z0_.size(), 0.0f);
