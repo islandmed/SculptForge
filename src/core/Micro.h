@@ -410,6 +410,11 @@ public:
         const char* by;
     };
     std::vector<LayRay>* layRays = nullptr;
+    struct LayProof { // (tests: at every dab its rays, and some that skim an outline, against every face the triangles found have as the dabs before left them)
+        size_t dabs = 0, rays = 0, skim = 0, met = 0, differ = 0;
+        float worst = 0.0f; // in base edges; a ray only one of the two meets counts 1e9
+    };
+    LayProof* layProof = nullptr;
     int layLooks = 0; // how often it had to look for the triangles
     float layEnough = 2000.0f; // grid points under the smallest dab that steady its plane, at least (where the level has them)
     std::vector<LayDab> layPlaced; // its dabs where they touched, each after the ones before it (as many as it got; radius 0: none)

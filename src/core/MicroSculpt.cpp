@@ -1153,6 +1153,8 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
             }
         return between[c] = most * mm.step + mm.bulgeMax * 0.25f + baseEdge_ / float(cs) * 0.25f; // (the rest as Box::pad)
     };
+    // The dabs bend the surface between the sample's points as well: each by its greatest move times (a cell's edge / its radius) squared, over the triangles it reached.
+    std::vector<float> bent(C, 0.0f);
     struct Cell {
         float enter;
         uint32_t c, i, j;
@@ -1174,8 +1176,8 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
         cells.clear();
         for (size_t c = 0; c < C; ++c) {
             float enter;
-            if (!through(boxes[c].lo, boxes[c].hi, boxes[c].pad, enter)) continue;
-            const float pad = offFaces(c);
+            if (!through(boxes[c].lo, boxes[c].hi, boxes[c].pad + bent[c], enter)) continue;
+            const float pad = offFaces(c) + bent[c];
             const Sampled* q = &sample[c * per];
             const auto pos = [&](uint32_t i, uint32_t j) {
                 const Sampled& a = q[MicroMesh::index(i, j, cs)];
@@ -1219,8 +1221,12 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
             };
             for (uint32_t y = 0; y < apart; ++y)
                 for (uint32_t x = 0; x + y < apart; ++x) {
-                    face(point(x, y), point(x + 1, y), point(x, y + 1));
-                    if (x + y + 1 < apart) face(point(x + 1, y), point(x + 1, y + 1), point(x, y + 1));
+                    // (each face's corners in microRaycast's order: the same sums, the same bits)
+                    if (cell.upper) face(point(x, y + 1), point(x, y), point(x + 1, y));
+                    else face(point(x, y), point(x + 1, y), point(x, y + 1));
+                    if (x + y + 1 >= apart) continue;
+                    if (cell.upper) face(point(x + 1, y + 1), point(x, y + 1), point(x + 1, y));
+                    else face(point(x + 1, y), point(x + 1, y + 1), point(x, y + 1));
                 }
         }
         if (best == std::numeric_limits<float>::max()) return false;
@@ -1232,6 +1238,7 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
     // heights stand beyond its outline, and one that meets the base but no height takes the point under it.
     float known = -1.0f; // how far along the dab's first ray the surface was when its place was looked for: nothing of the rest stands before that
     size_t asked = 0;
+    std::vector<LayRay> asks; // (layProof)
     const char* answer = "nothing";
     if (layRays) layRays->clear();
     const auto look = [&](const glm::vec3& origin, const glm::vec3& dir, bool frontOnly, RayHit& hit) {
@@ -1276,8 +1283,85 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
     };
     const LayCast cast = [&](const glm::vec3& origin, const glm::vec3& dir, bool frontOnly, RayHit& hit) {
         const bool on = look(origin, dir, frontOnly, hit);
+        if (layProof) asks.push_back({asked, origin, glm::normalize(dir), frontOnly, 0.0f, 0, ""});
         if (layRays) layRays->push_back({asked, origin, glm::normalize(dir), frontOnly, on ? hit.t : -1.0f, on ? hit.triangle : ~0u, answer});
         return on;
+    };
+    // layProof: every grid point of every triangle found, taken through the dabs as they come, and every face asked.
+    std::vector<glm::vec3> flat, up, all;
+    std::vector<float> stands, frees;
+    if (layProof) {
+        flat.resize(C * S), up.resize(C * S), all.resize(C * S), stands.resize(C * S), frees.resize(C * S, 1.0f);
+        for (size_t c = 0; c < C; ++c) {
+            MicroTriangle T;
+            T.set(m, cand_[c], n);
+            const float* free = freedom(cand_[c], let);
+            for (uint32_t j = 0; j <= n; ++j)
+                for (uint32_t i = 0; i + j <= n; ++i) {
+                    const uint32_t idx = MicroMesh::index(i, j, n);
+                    const size_t x = c * S + idx;
+                    T.eval(i, j, flat[x], up[x]);
+                    stands[x] = float(mm.disp[size_t(cand_[c]) * S + idx]) * mm.step, all[x] = flat[x] + up[x] * stands[x];
+                    if (free) frees[x] = free[idx];
+                }
+        }
+    }
+    const auto prove = [&](size_t k) {
+        ++layProof->dabs;
+        const auto eachFace = [&](size_t c, auto&& each) {
+            for (uint32_t j = 0; j < n; ++j)
+                for (uint32_t i = 0; i + j < n; ++i) {
+                    const glm::vec3 &p1 = all[c * S + MicroMesh::index(i + 1, j, n)], &p2 = all[c * S + MicroMesh::index(i, j + 1, n)];
+                    each(all[c * S + MicroMesh::index(i, j, n)], p1, p2);
+                    if (i + j + 1 < n) each(p1, all[c * S + MicroMesh::index(i + 1, j + 1, n)], p2);
+                }
+        };
+        if (asks.empty()) return;
+        // Beside the pen's own: rays from its eye past edges where one face looks at it and the next doesn't, a little to either side.
+        const LayRay pen = asks.front();
+        std::vector<glm::vec3> ridges;
+        for (size_t c = 0; c < C; ++c) {
+            glm::vec3 last(0.0f);
+            int before = 0;
+            eachFace(c, [&](const glm::vec3& a, const glm::vec3& b, const glm::vec3& d) {
+                const glm::vec3 middle = (a + b + d) / 3.0f;
+                const int now = looksAway(a, b, d, middle - pen.from) ? 1 : 2;
+                if (before && now != before) ridges.push_back((last + b) * 0.5f);
+                last = b, before = now;
+            });
+        }
+        std::vector<std::pair<glm::vec3, glm::vec3>> around(C); // (all its points: a ray that misses it meets none of its faces)
+        for (size_t c = 0; c < C; ++c) {
+            glm::vec3 lo(1e30f), hi(-1e30f);
+            for (size_t x = c * S; x < (c + 1) * S; ++x) lo = glm::min(lo, all[x]), hi = glm::max(hi, all[x]);
+            around[c] = {lo - 1e-3f * baseEdge_, hi + 1e-3f * baseEdge_};
+        }
+        const size_t pens = asks.size();
+        for (size_t i = 0; i < 16 && !ridges.empty(); ++i) {
+            const glm::vec3 at = ridges[(k * 7919 + i * (ridges.size() / 16 + 1)) % ridges.size()], off(float(int(i % 3) - 1), float(int(i / 3 % 3) - 1), float(int(i / 9 % 3) - 1));
+            asks.push_back({k, pen.from, glm::normalize(at + off * (0.004f * baseEdge_) - pen.from), i % 4 == 3, 0.0f, 0, ""});
+        }
+        layProof->skim += asks.size() - pens;
+        for (const LayRay& ray : asks) {
+            RayHit hit;
+            const float got = meet(ray.from, ray.way, ray.front, hit) ? hit.t : -1.0f;
+            float want = std::numeric_limits<float>::max();
+            const glm::vec3 inv = 1.0f / glm::vec3(std::abs(ray.way.x) > 1e-20f ? ray.way.x : 1e-20f, std::abs(ray.way.y) > 1e-20f ? ray.way.y : 1e-20f, std::abs(ray.way.z) > 1e-20f ? ray.way.z : 1e-20f);
+            const auto beside = [&](size_t c) {
+                const glm::vec3 t0 = (around[c].first - ray.from) * inv, t1 = (around[c].second - ray.from) * inv, tn = glm::min(t0, t1), tf = glm::max(t0, t1);
+                return std::max({tn.x, tn.y, tn.z, 0.0f}) > std::min({tf.x, tf.y, tf.z});
+            };
+            for (size_t c = 0; c < C; ++c)
+                if (!m.triangleHidden(cand_[c]) && !beside(c))
+                    eachFace(c, [&](const glm::vec3& a, const glm::vec3& b, const glm::vec3& d) {
+                        RayTriangleHit at;
+                        if (rayTriangle(ray.from, ray.way, a, b, d, at) && at.t > 0.0f && at.t < want && !(ray.front && looksAway(a, b, d, ray.way))) want = at.t;
+                    });
+            if (want == std::numeric_limits<float>::max()) want = -1.0f;
+            ++layProof->rays, layProof->met += want >= 0.0f;
+            if (want != got) ++layProof->differ, layProof->worst = std::max(layProof->worst, want < 0.0f || got < 0.0f ? 1e9f : std::abs(want - got) / baseEdge_);
+        }
+        asks.clear();
     };
     layPlaced.assign(dabs.begin(), dabs.end());
     layAskMs = 0.0;
@@ -1306,6 +1390,7 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
             if (meet(put.center - glm::normalize(put.viewDir) * back, put.viewDir, false, hit)) d.center = put.center = hit.position;
         }
         layAskMs += lapMs(turn);
+        if (layProof) prove(k);
         if (!(d.r > 0.0f) || !std::isfinite(d.r) || !std::isfinite(glm::dot(d.center, d.center))) {
             put.radius = 0.0f;
             continue;
@@ -1354,18 +1439,25 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
             if (len > 1e-12) normal = glm::vec3(area.nrm / len);
         }
         d.settle(normal, middle);
+        std::vector<float> moved(tris.size(), 0.0f);
         poolFor(tris.size(), [&](size_t b, size_t e) {
             for (size_t i = b; i < e; ++i) {
                 glm::vec3 lo(1e30f), hi(-1e30f);
                 for (Sampled *q = &sample[size_t(tris[i]) * per], *end = q + per; q < end; ++q) {
-                    q->now += d.add(q->at + q->normal * q->now, q->normal, q->free);
+                    const float by = d.add(q->at + q->normal * q->now, q->normal, q->free);
+                    q->now += by, moved[i] = std::max(moved[i], std::abs(by));
                     const glm::vec3 p = q->at + q->normal * q->now;
                     lo = glm::min(lo, p), hi = glm::max(hi, p);
                 }
                 boxes[tris[i]].lo = lo, boxes[tris[i]].hi = hi;
             }
         }, kBlock, 2);
-        for (uint32_t c : tris) by[c].push_back(uint32_t(k));
+        const float cell = baseEdge_ / float(cs) / d.r, bend = *std::max_element(moved.begin(), moved.end()) * cell * cell;
+        for (uint32_t c : tris) by[c].push_back(uint32_t(k)), bent[c] += bend;
+        if (layProof)
+            for (uint32_t c : tris)
+                for (size_t x = c * size_t(S), end = x + S; x < end; ++x)
+                    if (frees[x] > 0.0f) stands[x] += d.add(flat[x] + up[x] * stands[x], up[x], frees[x]), all[x] = flat[x] + up[x] * stands[x];
     }
     float need = 0.0f;
     for (const Sampled& q : sample) need = std::max(need, std::abs(q.now));

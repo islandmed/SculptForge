@@ -465,6 +465,41 @@ TEST(micro_lay_at_an_outline) {
     CHECK(missed == 0);
 }
 
+// A dab's place is the first face of the grid its ray meets, as the dabs before it left it: at every dab, the pen's own rays and rays that skim an outline, against
+// every face there is. (The laying looks through a thinned sample for the cells a ray can pass; one it left out would be a dab in the wrong place.)
+TEST(micro_lay_its_rays_meet_what_every_face_says) {
+    const Mesh was = roughSphere(6, 3, 0.5f);
+    BVH bvh;
+    bvh.build(was);
+    const Camera cam = front();
+    const float away = std::asin(1.0f / cam.distance);
+    const glm::vec3 rim(std::cos(away), 0.0f, std::sin(away));
+    for (const float edges : {1.5f, 4.0f, 12.0f})
+        for (const bool carve : {false, true})
+            for (const int dabs : {43, 200}) {
+                Stroke s;
+                s.type = BrushType::Clay, s.invert = carve, s.edges = edges, s.strength = dabs == 200 ? 1.0f : 0.5f;
+                const float px = edges * was.micro->baseEdge / cam.worldPerPixel(rim, kHigh);
+                const glm::vec2 at = pixelOf(cam, rim);
+                Way w;
+                for (int k = 0; k < dabs; ++k) { // from two radii inside the outline to one beyond, and back
+                    const int lap = k / 20, in = k % 20;
+                    w.push_back(pen(cam, at + glm::vec2((-2.0f + 0.15f * float(lap % 2 ? 19 - in : in)) * px, 0.0f), px));
+                }
+                Mesh m = was;
+                MicroStroke stroke;
+                MicroStroke::LayProof proof;
+                stroke.layProof = &proof;
+                (void)atOnce(m, bvh, s, w, stroke);
+                std::printf("  Clay r %4.1f edges%s, %3d dabs: %zu rays, %zu of them skim, %zu meet a face, %zu DIFFER, worst %.5f edges, every %u-th point sampled, looked %d\n", double(edges), carve ? " carved" : " raised", dabs, proof.rays, proof.skim,
+                            proof.met, proof.differ, double(proof.worst), stroke.lastPlaneStride, stroke.layLooks);
+                CHECK(proof.dabs >= size_t(dabs));
+                CHECK(proof.skim > size_t(dabs));
+                CHECK(proof.met * 4 > proof.rays);
+                CHECK(proof.differ == 0);
+            }
+}
+
 // Seen at a slant, all rays the same way: what a dab raises meets the next one's ray beside its old place.
 TEST(micro_lay_seen_at_a_slant) {
     int missed = 0, all = 0;
