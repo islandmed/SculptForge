@@ -14,6 +14,7 @@
 #include "core/MicroTiles.h"
 #include "core/FocusDetail.h"
 #include "core/MicroHistory.h"
+#include "core/RayTriangle.h"
 
 #include "core/BVH.h"
 #include "core/BrushAlpha.h"
@@ -27,6 +28,7 @@
 #include <atomic>
 #include <chrono>
 #include <thread>
+#include <tuple>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -1130,71 +1132,99 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
     };
     std::vector<Sum> sums;
     // Where the pen touches when a dab's turn comes: its ray, against the surface as the dabs before have left it. (Seen at a slant the raised surface meets the
-    // ray beside the old place, not above it.) First the sample's own triangles, then the grid's where that was hit.
+    // ray beside the old place, not above it.)
     std::vector<std::vector<uint32_t>> by(C); // each triangle's dabs so far, in order
+    // A ray that skims an outline meets a ridge between the sample's points, or passes over one of its faces: so the grid's own faces are asked, in the sample's
+    // cells the ray can go through, the nearest first.
+    std::vector<float> between(C, -1.0f); // how far a triangle's grid points stand off the sample's faces, once it is asked for
+    const auto offFaces = [&](size_t c) {
+        if (between[c] >= 0.0f) return between[c];
+        const int16_t* g = mm.disp.data() + size_t(cand_[c]) * S;
+        float most = 0.0f;
+        const auto at = [&](uint32_t i, uint32_t j) { return float(g[MicroMesh::index(i * apart, j * apart, n)]); };
+        for (uint32_t j = 0; j <= n; ++j)
+            for (uint32_t i = 0; i + j <= n; ++i) {
+                const uint32_t ci = i / apart, cj = j / apart;
+                const float x = float(i % apart) / float(apart), y = float(j % apart) / float(apart);
+                if (x == 0.0f && y == 0.0f) continue;
+                const float face = x + y <= 1.0f ? at(ci, cj) * (1.0f - x - y) + at(ci + 1, cj) * x + at(ci, cj + 1) * y
+                                                 : at(ci + 1, cj + 1) * (x + y - 1.0f) + at(ci, cj + 1) * (1.0f - x) + at(ci + 1, cj) * (1.0f - y);
+                most = std::max(most, std::abs(float(g[MicroMesh::index(i, j, n)]) - face));
+            }
+        return between[c] = most * mm.step + mm.bulgeMax * 0.25f + baseEdge_ / float(cs) * 0.25f; // (the rest as Box::pad)
+    };
+    struct Cell {
+        float enter;
+        uint32_t c, i, j;
+        bool upper;
+    };
+    std::vector<Cell> cells;
+    std::vector<glm::vec3> grid(size_t(apart + 1) * (apart + 1));
+    std::vector<float> let;
     const auto meet = [&](const glm::vec3& from, const glm::vec3& dir, bool frontOnly, RayHit& hit) {
         const float len = glm::length(dir);
         if (!(len > 1e-9f)) return false;
         const glm::vec3 way = dir / len;
-        glm::vec3 face(0.0f);
-        const auto crosses = [&](const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, float& t, float& x, float& y) { // (the plane; x, y: how far towards b and c)
-            const glm::vec3 e1 = b - a, e2 = c - a, h = glm::cross(way, e2);
-            const float det = glm::dot(e1, h);
-            if (std::abs(det) < 1e-24f || (frontOnly && det < 0.0f)) return false;
-            const glm::vec3 o = from - a, q = glm::cross(o, e1);
-            x = glm::dot(o, h) / det, y = glm::dot(way, q) / det, t = glm::dot(e2, q) / det;
-            face = glm::cross(e1, e2);
-            return std::isfinite(x + y + t);
-        };
         const glm::vec3 inv(1.0f / (std::abs(way.x) > 1e-20f ? way.x : 1e-20f), 1.0f / (std::abs(way.y) > 1e-20f ? way.y : 1e-20f), 1.0f / (std::abs(way.z) > 1e-20f ? way.z : 1e-20f));
-        float best = std::numeric_limits<float>::max(), u = 0.0f, v = 0.0f;
-        size_t in = C;
+        const auto through = [&](const glm::vec3& lo, const glm::vec3& hi, float pad, float& enter) {
+            const glm::vec3 t0 = (lo - pad - from) * inv, t1 = (hi + pad - from) * inv, tn = glm::min(t0, t1), tf = glm::max(t0, t1);
+            enter = std::max({tn.x, tn.y, tn.z, 0.0f});
+            return enter <= std::min({tf.x, tf.y, tf.z});
+        };
+        cells.clear();
         for (size_t c = 0; c < C; ++c) {
-            const Box& box = boxes[c];
-            const glm::vec3 t0 = (box.lo - from) * inv, t1 = (box.hi - from) * inv, tn = glm::min(t0, t1), tf = glm::max(t0, t1);
-            const float enter = std::max({tn.x, tn.y, tn.z}), leave = std::min({tf.x, tf.y, tf.z}), slack = 1e-4f * baseEdge_;
-            if (enter > leave + slack || enter > best || leave < 0.0f) continue;
+            float enter;
+            if (!through(boxes[c].lo, boxes[c].hi, boxes[c].pad, enter)) continue;
+            const float pad = offFaces(c);
             const Sampled* q = &sample[c * per];
             const auto pos = [&](uint32_t i, uint32_t j) {
                 const Sampled& a = q[MicroMesh::index(i, j, cs)];
                 return a.at + a.normal * a.now;
             };
             for (uint32_t j = 0; j < cs; ++j)
-                for (uint32_t i = 0; i + j < cs; ++i)
+                for (uint32_t i = 0; i + j < cs; ++i) {
+                    const glm::vec3 b1 = pos(i + 1, j), b2 = pos(i, j + 1);
                     for (int upper = 0; upper < (i + j + 1 < cs ? 2 : 1); ++upper) {
-                        float t, x, y;
-                        if (!crosses(upper ? pos(i + 1, j + 1) : pos(i, j), upper ? pos(i, j + 1) : pos(i + 1, j), upper ? pos(i + 1, j) : pos(i, j + 1), t, x, y)) continue;
-                        if (x < -1e-4f || y < -1e-4f || x + y > 1.0002f || t >= best || t < 0.0f) continue;
-                        best = t, in = c, hit.normal = face, u = (upper ? float(i + 1) - x : float(i) + x) * float(apart), v = (upper ? float(j + 1) - y : float(j) + y) * float(apart);
+                        const glm::vec3 a = upper ? pos(i + 1, j + 1) : pos(i, j);
+                        if (through(glm::min(a, glm::min(b1, b2)), glm::max(a, glm::max(b1, b2)), pad, enter)) cells.push_back({enter, uint32_t(c), i, j, upper != 0});
                     }
+                }
         }
-        if (in == C) return false;
-        thread_local std::vector<float> base;
-        const uint32_t tri = cand_[in];
+        std::sort(cells.begin(), cells.end(), [](const Cell& a, const Cell& b) { return std::tie(a.enter, a.c, a.j, a.i, a.upper) < std::tie(b.enter, b.c, b.j, b.i, b.upper); });
+        float best = std::numeric_limits<float>::max();
         MicroTriangle T;
-        T.set(m, tri, n);
-        const int16_t* g = mm.disp.data() + size_t(tri) * S;
-        const float* free = freedom(tri, base);
-        const auto grid = [&](uint32_t i, uint32_t j) {
-            glm::vec3 p, nn;
-            T.eval(i, j, p, nn);
-            const uint32_t idx = MicroMesh::index(i, j, n);
-            float h = float(g[idx]) * mm.step;
-            if (!free || free[idx] > 0.0f)
-                for (uint32_t w : by[in]) h += kernels[w].add(p + nn * h, nn, free ? free[idx] : 1.0f);
-            return p + nn * h;
-        };
-        for (int tries = 0; tries < 8; ++tries) {
-            u = std::clamp(u, 0.0f, float(n)), v = std::clamp(v, 0.0f, float(n) - u);
-            uint32_t i = std::min(uint32_t(u), n - 1), j = std::min(uint32_t(v), n - 1 - i);
-            const bool upper = i + j + 2 <= n && (u - float(i)) + (v - float(j)) > 1.0f;
-            float t, x, y;
-            if (!crosses(upper ? grid(i + 1, j + 1) : grid(i, j), upper ? grid(i, j + 1) : grid(i + 1, j), upper ? grid(i + 1, j) : grid(i, j + 1), t, x, y)) break;
-            if (std::abs(t - best) > least) break; // (edge-on: the sample's place stands)
-            best = t, hit.normal = face, u = upper ? float(i + 1) - x : float(i) + x, v = upper ? float(j + 1) - y : float(j) + y;
-            if (x >= -1e-3f && y >= -1e-3f && x + y <= 1.001f) break;
+        const float* free = nullptr;
+        size_t in = C;
+        for (const Cell& cell : cells) {
+            if (cell.enter > best) break;
+            const uint32_t tri = cand_[cell.c];
+            if (m.triangleHidden(tri)) continue;
+            if (in != cell.c) in = cell.c, T.set(m, tri, n), free = freedom(tri, let);
+            const int16_t* g = mm.disp.data() + size_t(tri) * S;
+            const auto point = [&](uint32_t x, uint32_t y) -> glm::vec3& { return grid[size_t(y) * (apart + 1) + x]; }; // (an upper cell: from its far corner back)
+            for (uint32_t y = 0; y <= apart; ++y)
+                for (uint32_t x = 0; x + y <= apart; ++x) {
+                    const uint32_t i = cell.upper ? (cell.i + 1) * apart - x : cell.i * apart + x, j = cell.upper ? (cell.j + 1) * apart - y : cell.j * apart + y, idx = MicroMesh::index(i, j, n);
+                    glm::vec3 p, nn;
+                    T.eval(i, j, p, nn);
+                    float h = float(g[idx]) * mm.step;
+                    if (!free || free[idx] > 0.0f)
+                        for (uint32_t w : by[in]) h += kernels[w].add(p + nn * h, nn, free ? free[idx] : 1.0f);
+                    point(x, y) = p + nn * h;
+                }
+            const auto face = [&](const glm::vec3& a, const glm::vec3& b, const glm::vec3& c) {
+                RayTriangleHit at;
+                if (!rayTriangle(from, way, a, b, c, at) || !(at.t > 0.0f && at.t < best) || (frontOnly && looksAway(a, b, c, way))) return;
+                best = at.t, hit.triangle = tri, hit.normal = glm::cross(b - a, c - a);
+            };
+            for (uint32_t y = 0; y < apart; ++y)
+                for (uint32_t x = 0; x + y < apart; ++x) {
+                    face(point(x, y), point(x + 1, y), point(x, y + 1));
+                    if (x + y + 1 < apart) face(point(x + 1, y), point(x + 1, y + 1), point(x, y + 1));
+                }
         }
-        hit.t = best, hit.triangle = tri, hit.position = from + way * best;
+        if (best == std::numeric_limits<float>::max()) return false;
+        hit.t = best, hit.position = from + way * best;
         if (const float l = glm::length(hit.normal); l > 0.0f) hit.normal /= l;
         return true;
     };
