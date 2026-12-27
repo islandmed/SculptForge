@@ -546,3 +546,60 @@ TEST(screen_sculpt_a_small_brush_on_a_big_mesh_has_enough_points_all_over_the_vi
     std::printf("  a small brush across a big mesh: %zu of %zu points, %.4f of the height off all of them\n", some.groundPoints(), all.groundPoints(), double(off));
     CHECK(off < 0.03f);
 }
+
+TEST(screen_sculpt_points_of_no_triangle_stay_and_count_for_nothing) {
+    const Hills h;
+    Mesh loose = h.mesh; // the same, with points of no triangle on it and a little above it, under the stroke
+    const size_t from = loose.positions.size();
+    for (int i = 0; i < 4000; ++i) loose.positions.push_back(h.at(-0.3f + 0.6f * float(i % 200) / 200.0f, 0.1f * float(i / 200) / 20.0f) + h.n * 0.03f);
+    loose.rebuildTopology();
+    loose.recomputeAllNormals();
+    for (const bool points : {true, false}) { // (planes as the pen draws, and at the lay)
+        ScreenSculpt a, b;
+        CHECK(a.begin(h.v, h.depth) && b.begin(h.v, h.depth));
+        if (points) {
+            a.ground(h.mesh, 1), b.ground(loose, 1);
+            CHECK(a.groundPoints() == b.groundPoints());
+        }
+        h.stroke(a, BrushType::Clay, 0.0f), h.stroke(b, BrushType::Clay, 0.0f);
+        ScreenSculpt::Scratch scratch;
+        std::vector<uint32_t> moved, movedLoose;
+        std::vector<glm::vec3> by, byLoose;
+        a.lay(h.mesh, scratch, moved, by);
+        b.lay(loose, scratch, movedLoose, byLoose);
+        CHECK(!moved.empty());
+        CHECK(moved == movedLoose);
+        CHECK(by == byLoose);
+        for (uint32_t v : movedLoose) CHECK(v < from);
+    }
+}
+
+TEST(screen_sculpt_points_a_cut_hole_left_behind_stay_where_they_are) {
+    const Hills h;
+    Mesh cut = h.mesh;
+    const glm::vec3 middle = h.at(0.0f, 0.08f); // (beside the stroke, within its reach)
+    std::erase_if(cut.triangles, [&](const glm::uvec3& t) { return glm::distance(cut.positions[t.x], middle) < 0.04f; });
+    CHECK(cut.triangles.size() < h.mesh.triangles.size());
+    cut.rebuildTopology();
+    cut.recomputeAllNormals();
+    std::vector<char> used(cut.positions.size(), 0);
+    for (const glm::uvec3& t : cut.triangles) used[t.x] = used[t.y] = used[t.z] = 1;
+    size_t left = 0;
+    for (size_t i = 0; i < used.size(); ++i) left += !used[i];
+    CHECK(left > 100);
+    for (const bool points : {true, false}) {
+        ScreenSculpt pic;
+        CHECK(pic.begin(h.v, h.depth));
+        if (points) {
+            pic.ground(cut, 1);
+            CHECK(pic.groundPoints() == cut.positions.size() - left);
+        }
+        h.stroke(pic, BrushType::Standard, 0.0f);
+        ScreenSculpt::Scratch scratch;
+        std::vector<uint32_t> moved;
+        std::vector<glm::vec3> by;
+        pic.lay(cut, scratch, moved, by);
+        CHECK(!moved.empty());
+        for (uint32_t v : moved) CHECK(used[v]);
+    }
+}
