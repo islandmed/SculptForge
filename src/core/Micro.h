@@ -384,7 +384,7 @@ public:
     // dab, for Adaptive Detail tiles' depth (core/MicroTiles.h); 0 = unknown, the radius alone decides)
     // A whole stroke at once, the way dab() would have left it dab by dab: each grid point takes all the dabs that reach it in order, along its base
     // normal, and is rounded once. The dabs' centres lie on the surface as the stroke found it; each is where its ray (viewDir) meets what the dabs before it leave. The stroke's only change
-    // (undo as after dabs). False, and nothing done: not a brush for this (layTakes), Adaptive Detail tiles, the stroke has dabs already, or a dab that left even the widest look. Then the
+    // (undo as after dabs). False, and nothing done: not a brush for this (layTakes), Adaptive Detail tiles, the stroke has dabs already, or a dab that went more than a radius past where all of them were to lie. Then the
     // caller lays the dabs one by one (app/MicroLay.h).
     struct LayDab {
         glm::vec3 center{0.0f}, viewDir{0.0f, 0.0f, -1.0f};
@@ -416,7 +416,7 @@ public:
     };
     LayProof* layProof = nullptr;
     static inline float tryPlaneOff = 0.0f; // (tests only) lay()'s planes set off along their normals by this much: a fault made on purpose
-    int layLooks = 0; // how often it had to look for the triangles
+    int layLooks = 0; // how often it looked for triangles: once, and once more round each dab that went past those
     float layEnough = 2000.0f; // grid points under the smallest dab that steady its plane, at least (where the level has them)
     std::vector<LayDab> layPlaced; // its dabs where they touched, each after the ones before it (as many as it got; radius 0: none)
     // Move: captures the points within the dab (with each mirror's signs), then moves them along their normals.
@@ -449,9 +449,9 @@ public:
     glm::vec3 facingNormal{0.0f};
     float facingAngle = 180.0f;
     uint32_t lastStride = 1; // the stride the last dab used
-    // lay() with room for `more` times what the dabs before one usually shift the surface under it. Left: a dab fell outside that, nothing is written.
+    // lay()'s work. Left: a dab went too far past where all of them were to lie, nothing is written.
     enum class Laid { Done, Left, Not };
-    Laid layWithin(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs, const LayPlace& place, float more);
+    Laid layWithin(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs, const LayPlace& place);
     uint32_t lastPlaneStride = 1; // ... and its brush plane
     // Timings of the last dabs (ms): finding the triangles + saving undo tiles, the kernel, stitching.
     double findMs = 0, kernelMs = 0, stitchMs = 0;

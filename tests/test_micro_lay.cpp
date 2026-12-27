@@ -515,6 +515,7 @@ TEST(micro_lay_its_rays_meet_what_every_face_says) {
     const Camera cam = front();
     const float away = std::asin(1.0f / cam.distance);
     const glm::vec3 rim(std::cos(away), 0.0f, std::sin(away));
+    int grew = 0; // strokes laid whole that went past where they were looked for
     for (const float edges : {1.5f, 4.0f, 12.0f})
         for (const bool carve : {false, true})
             for (const int dabs : {43, 200}) {
@@ -542,7 +543,9 @@ TEST(micro_lay_its_rays_meet_what_every_face_says) {
                 CHECK(proof.skim > proof.dabs);
                 CHECK(proof.met * 4 > proof.rays);
                 CHECK(proof.differ == 0);
+                grew += laid && stroke.layLooks > 1;
             }
+    CHECK(grew > 0);
 }
 
 // Seen at a slant, all rays the same way: what a dab raises meets the next one's ray beside its old place.
@@ -658,7 +661,7 @@ TEST(micro_lay_that_says_no_leaves_the_dabs_one_by_one) {
             auto undo = stroke.end(m);
             full(m);
             const bool same = sameHeights(m, today) && sameBase(m, was);
-            CHECK(!atOnce && stroke.layLooks == 3);
+            CHECK(!atOnce && stroke.layLooks == 1);
             CHECK(same);
             CHECK(undo != nullptr);
             if (!undo) continue;

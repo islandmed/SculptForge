@@ -985,7 +985,7 @@ struct LayKernel {
 
 } // namespace
 
-MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs, const LayPlace& place, float more) {
+MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs, const LayPlace& place) {
     auto clock = std::chrono::steady_clock::now();
     MicroMesh& mm = *m.micro;
     const uint32_t n = mm.n, S = mm.samples;
@@ -997,6 +997,7 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
     // 1. The triangles the stroke can reach: as dab() finds them, wider by what the dabs before can have raised or lowered there. A dab whose ball lies in
     // another's asks nothing (from the last on: those reach the furthest).
     std::vector<glm::vec4> balls;
+    const bool raises = type != BrushType::Flatten && type != BrushType::Trim; // (those go to a plane: by the detail's height, however many dabs)
     {
         std::vector<float> wides(D, 0.0f);
         poolFor(D, [&](size_t b, size_t e) {
@@ -1005,9 +1006,9 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
                 if (!(d.r > 0.0f) || !std::isfinite(d.r) || !std::isfinite(glm::dot(d.center, d.center))) continue;
                 float grown = 0.0f;
                 for (size_t j = 0; j < k; ++j)
-                    if (glm::distance(kernels[j].center, d.center) < 1.5f * (kernels[j].r + d.r)) grown += 0.06f * kernels[j].r * kernels[j].s * kernels[j].share;
+                    if (raises && glm::distance(kernels[j].center, d.center) < 1.5f * (kernels[j].r + d.r)) grown += 0.06f * kernels[j].r * kernels[j].s * kernels[j].share;
                 if (k > 0) grown += 0.05f * d.r; // (some room from the start: the pick's filter lags, and what goes to a plane moves by the detail's height)
-                wides[k] = d.r + 2.0f * std::min(grown * more, d.r); // (the surface and the dab on it)
+                wides[k] = d.r + 2.0f * std::min(grown, d.r); // (the surface and the dab on it)
             }
         }, 16, 4);
         for (size_t k = D; k-- > 0;) {
@@ -1040,34 +1041,36 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
     layFindMs = lapMs(clock);
     // Shells under the one the brush is on (dropCoveredTriangles): every corner is asked once a stroke, and only a dab that reaches one with something before it
     // has its own triangles sorted out.
-    std::vector<uint8_t> behind(cand_.size(), 0); // triangles with such a corner
-    {
+    std::vector<glm::vec3> ways;
+    float lowest = 1e30f; // (the ray that starts lowest meets all the others meet)
+    for (size_t k = 0; k < D; ++k) {
+        if (!(kernels[k].r > 0.0f)) continue;
+        lowest = std::min(lowest, kernels[k].r);
+        if (std::find(ways.begin(), ways.end(), dabs[k].viewDir) == ways.end()) ways.push_back(dabs[k].viewDir);
+    }
+    const auto hiding = [&](const std::vector<uint32_t>& tris) { // which of them have such a corner
+        std::vector<uint8_t> out(tris.size(), 0);
         std::vector<uint32_t> corners;
-        corners.reserve(cand_.size() * 3);
-        for (uint32_t t : cand_)
+        corners.reserve(tris.size() * 3);
+        for (uint32_t t : tris)
             for (int i = 0; i < 3; ++i) corners.push_back(m.triangles[t][i]);
         std::sort(corners.begin(), corners.end());
         corners.erase(std::unique(corners.begin(), corners.end()), corners.end());
-        float least = 1e30f;
-        std::vector<glm::vec3> ways;
-        for (size_t k = 0; k < D; ++k) {
-            if (!(kernels[k].r > 0.0f)) continue;
-            least = std::min(least, kernels[k].r); // (the ray that starts lowest meets all the others meet)
-            if (std::find(ways.begin(), ways.end(), dabs[k].viewDir) == ways.end()) ways.push_back(dabs[k].viewDir);
-        }
         std::vector<uint8_t> all(corners.size(), 0), one;
         if (ways.size() > 8) std::fill(all.begin(), all.end(), uint8_t(1)); // (a view that turns under the stroke: each dab asks for itself)
         else
             for (const glm::vec3& way : ways) {
-                coveredFront(m, bvh, way, least, corners, one);
+                coveredFront(m, bvh, way, lowest, corners, one);
                 for (size_t i = 0; i < all.size(); ++i) all[i] |= one[i];
             }
         if (std::find(all.begin(), all.end(), uint8_t(1)) != all.end())
-            poolFor(cand_.size(), [&](size_t b, size_t e) {
+            poolFor(tris.size(), [&](size_t b, size_t e) {
                 for (size_t c = b; c < e; ++c)
-                    for (int i = 0; i < 3; ++i) behind[c] |= all[size_t(std::lower_bound(corners.begin(), corners.end(), m.triangles[cand_[c]][i]) - corners.begin())];
+                    for (int i = 0; i < 3; ++i) out[c] |= all[size_t(std::lower_bound(corners.begin(), corners.end(), m.triangles[tris[c]][i]) - corners.begin())];
             }, 512);
-    }
+        return out;
+    };
+    std::vector<uint8_t> behind = hiding(cand_);
     layCoverMs = lapMs(clock);
     if (mm.focus) mm.focus->ensureFull(mm, cand_, false); // (the sample reads them; what the dabs reach is marked as changed below)
 
@@ -1083,7 +1086,7 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
         glm::vec3 at, normal;
         float now, free;
     };
-    const size_t C = cand_.size();
+    size_t C = cand_.size(); // (it grows where a dab goes past what was looked for)
     const uint32_t cs = n / apart, per = (cs + 1) * (cs + 2) / 2;
     struct Box { // where a triangle's grid points are, as far as the sample tells, and `pad` for those between
         glm::vec3 lo, hi;
@@ -1103,28 +1106,29 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
         for (uint32_t i = 0; i < S; ++i) base[i] *= 1.0f - float(mk[i]) / 255.0f;
         return base.data();
     };
+    const auto asFound = [&](size_t c, std::vector<float>& base) { // a triangle's sample and box as the stroke found it
+        MicroTriangle T;
+        const uint32_t t = cand_[c];
+        T.set(m, t, n);
+        const int16_t* g = mm.disp.data() + size_t(t) * S;
+        const float* free = freedom(t, base);
+        Sampled* q = &sample[c * per];
+        glm::vec3 lo(1e30f), hi(-1e30f);
+        float low = 1e30f, high = -1e30f;
+        for (uint32_t j = 0; j <= n; j += apart)
+            for (uint32_t i = 0; i + j <= n; i += apart, ++q) {
+                const uint32_t idx = MicroMesh::index(i, j, n);
+                T.eval(i, j, q->at, q->normal);
+                q->now = float(g[idx]) * mm.step, q->free = free ? free[idx] : 1.0f;
+                const glm::vec3 p = q->at + q->normal * q->now;
+                lo = glm::min(lo, p), hi = glm::max(hi, p), low = std::min(low, q->now), high = std::max(high, q->now);
+            }
+        const auto [least16, most16] = std::minmax_element(g, g + S);
+        boxes[c] = {lo, hi, std::max({low - float(*least16) * mm.step, float(*most16) * mm.step - high, 0.0f}) + mm.bulgeMax * 0.25f + baseEdge_ / float(cs) * 0.25f};
+    };
     poolFor(C, [&](size_t b, size_t e) {
         std::vector<float> base;
-        MicroTriangle T;
-        for (size_t c = b; c < e; ++c) {
-            const uint32_t t = cand_[c];
-            T.set(m, t, n);
-            const int16_t* g = mm.disp.data() + size_t(t) * S;
-            const float* free = freedom(t, base);
-            Sampled* q = &sample[c * per];
-            glm::vec3 lo(1e30f), hi(-1e30f);
-            float low = 1e30f, high = -1e30f;
-            for (uint32_t j = 0; j <= n; j += apart)
-                for (uint32_t i = 0; i + j <= n; i += apart, ++q) {
-                    const uint32_t idx = MicroMesh::index(i, j, n);
-                    T.eval(i, j, q->at, q->normal);
-                    q->now = float(g[idx]) * mm.step, q->free = free ? free[idx] : 1.0f;
-                    const glm::vec3 p = q->at + q->normal * q->now;
-                    lo = glm::min(lo, p), hi = glm::max(hi, p), low = std::min(low, q->now), high = std::max(high, q->now);
-                }
-            const auto [least16, most16] = std::minmax_element(g, g + S);
-            boxes[c] = {lo, hi, std::max({low - float(*least16) * mm.step, float(*most16) * mm.step - high, 0.0f}) + mm.bulgeMax * 0.25f + baseEdge_ / float(cs) * 0.25f};
-        }
+        for (size_t c = b; c < e; ++c) asFound(c, base);
     }, 64, 2);
     struct Sum {
         glm::dvec3 nrm{0.0}, ctr{0.0};
@@ -1309,21 +1313,22 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
     // layProof: every grid point of every triangle found, taken through the dabs as they come, and every face asked.
     std::vector<glm::vec3> flat, up, all;
     std::vector<float> stands, frees;
+    const auto proofOf = [&](size_t c) {
+        MicroTriangle T;
+        T.set(m, cand_[c], n);
+        const float* free = freedom(cand_[c], let);
+        for (uint32_t j = 0; j <= n; ++j)
+            for (uint32_t i = 0; i + j <= n; ++i) {
+                const uint32_t idx = MicroMesh::index(i, j, n);
+                const size_t x = c * S + idx;
+                T.eval(i, j, flat[x], up[x]);
+                stands[x] = float(mm.disp[size_t(cand_[c]) * S + idx]) * mm.step, all[x] = flat[x] + up[x] * stands[x];
+                frees[x] = free ? free[idx] : 1.0f;
+            }
+    };
     if (layProof) {
         flat.resize(C * S), up.resize(C * S), all.resize(C * S), stands.resize(C * S), frees.resize(C * S, 1.0f);
-        for (size_t c = 0; c < C; ++c) {
-            MicroTriangle T;
-            T.set(m, cand_[c], n);
-            const float* free = freedom(cand_[c], let);
-            for (uint32_t j = 0; j <= n; ++j)
-                for (uint32_t i = 0; i + j <= n; ++i) {
-                    const uint32_t idx = MicroMesh::index(i, j, n);
-                    const size_t x = c * S + idx;
-                    T.eval(i, j, flat[x], up[x]);
-                    stands[x] = float(mm.disp[size_t(cand_[c]) * S + idx]) * mm.step, all[x] = flat[x] + up[x] * stands[x];
-                    if (free) frees[x] = free[idx];
-                }
-        }
+        for (size_t c = 0; c < C; ++c) proofOf(c);
     }
     const auto prove = [&](size_t k) {
         ++layProof->dabs;
@@ -1383,6 +1388,43 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
         }
         asks.clear();
     };
+    // A dab that goes past what was looked for (cut into detail, a flat slant, an outline): the triangles round it are added. No dab before has reached one of them
+    // (each lay wholly within what was looked for by then), so they stand as the stroke found them, and all that was asked and laid so far stays right.
+    const auto grow = [&](const glm::vec3& at, float wide) {
+        ++layLooks;
+        balls.push_back(glm::vec4(at, wide));
+        std::vector<uint32_t> more;
+        microQueryTriangles(m, bvh, at, wide, more);
+        std::erase_if(more, [&](uint32_t t) { return dabStamp_[t] == dabEpoch_ || m.triangleHidden(t) || !triangleNear(m, mm, t, at, wide); });
+        std::sort(more.begin(), more.end());
+        more.erase(std::unique(more.begin(), more.end()), more.end());
+        if (more.empty()) return;
+        for (uint32_t t : more) dabStamp_[t] = dabEpoch_;
+        if (mm.focus) mm.focus->ensureFull(mm, more, false);
+        const std::vector<uint8_t> hidden = hiding(more);
+        const size_t was = C, now = C + more.size();
+        std::vector<uint32_t> cand(now);
+        std::vector<uint32_t> from(now); // the place each had; from `was` on: of `more`
+        for (size_t c = 0, a = 0, b = 0; c < now; ++c) {
+            const bool old = b == more.size() || (a < was && cand_[a] < more[b]);
+            cand[c] = old ? cand_[a] : more[b], from[c] = uint32_t(old ? a++ : was + b++);
+        }
+        const auto carried = [&](auto& list, size_t each, auto none) {
+            std::remove_reference_t<decltype(list)> out(now * each, none);
+            for (size_t c = 0; c < now; ++c)
+                if (from[c] < was) std::move(list.begin() + std::ptrdiff_t(from[c] * each), list.begin() + std::ptrdiff_t((from[c] + 1) * each), out.begin() + std::ptrdiff_t(c * each));
+            list.swap(out);
+        };
+        carried(boxes, 1, Box{}), carried(sample, per, Sampled{}), carried(by, 1, std::vector<uint32_t>{}), carried(between, 1, -1.0f), carried(bent, 1, 0.0f), carried(keptAt, perTriangle, ~0u), carried(behind, 1, uint8_t(0));
+        if (layProof) carried(flat, S, glm::vec3(0.0f)), carried(up, S, glm::vec3(0.0f)), carried(all, S, glm::vec3(0.0f)), carried(stands, S, 0.0f), carried(frees, S, 1.0f);
+        cand_.swap(cand), C = now;
+        std::vector<float> base;
+        for (size_t c = 0; c < C; ++c) {
+            if (from[c] < was) continue;
+            behind[c] = hidden[from[c] - was], asFound(c, base);
+            if (layProof) proofOf(c);
+        }
+    };
     layPlaced.assign(dabs.begin(), dabs.end());
     layAskMs = 0.0;
     std::vector<uint32_t> tris, named; // a dab's triangles, by their places in cand_: those that stand in its ball when its turn comes
@@ -1417,8 +1459,11 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
         }
         if (k == layLeaveAt) return Laid::Left;
         if (place || k > 0) {
-            // (cut into detail, or a flat slant: it went past what was looked for)
-            if (std::none_of(balls.begin(), balls.end(), [&](const glm::vec4& b) { return glm::distance(glm::vec3(b), d.center) + d.r <= b.w * 1.001f; })) return Laid::Left;
+            if (std::none_of(balls.begin(), balls.end(), [&](const glm::vec4& b) { return glm::distance(glm::vec3(b), d.center) + d.r <= b.w * 1.001f; })) {
+                // (more than a radius to each side of where all of them were to lie: the caller lays them one by one)
+                if (std::none_of(dabs.begin(), dabs.end(), [&](const LayDab& o) { return o.radius > 0.0f && glm::distance(o.center, d.center) + d.r <= 3.0f * o.radius * 1.001f; })) return Laid::Left;
+                grow(d.center, 1.5f * d.r);
+            }
         }
         bool sort = false;
         for (size_t c = 0; c < C; ++c)
@@ -1498,6 +1543,17 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
 
     // 3. Every grid point through its dabs. The range is made wide enough first (it costs precision, so no more than the sample asks for); a point
     // between the sample's that still passes it says how far, and all of them are written again from the stroke's start.
+    // A brush much wider than the points lie apart is worked out on every second, fourth.. one, its change spread over those between, as dab() does.
+    uint32_t stride = 1;
+    {
+        float smallest = 1e30f;
+        for (const LayKernel& d : kernels)
+            if (d.r > 0.0f && std::isfinite(d.r)) smallest = std::min(smallest, d.r);
+        const float fine = baseEdge_ / float(n);
+        if (adaptive && fine > 0.0f && smallest < 1e30f)
+            while (stride < n && fine * float(stride * 2) <= smallest / float(kBrushSamples)) stride *= 2;
+    }
+    lastStride = stride;
     changed_.assign(L, 0);
     std::vector<float> past((L + 7) / 8, 0.0f);
     std::vector<uint64_t> visited((L + 7) / 8, 0);
@@ -1506,7 +1562,7 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
         std::fill(past.begin(), past.end(), 0.0f);
         const float step = mm.step, invStep = 1.0f / step;
         poolFor(L, [&](size_t b, size_t e) {
-            thread_local std::vector<float> base;
+            thread_local std::vector<float> base, coarse;
             MicroTriangle T;
             float most = 0.0f;
             uint64_t count = 0;
@@ -1518,23 +1574,50 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
                 const float* free = freedom(t, base);
                 int range = 0;
                 bool any = false;
-                for (uint32_t j = 0, idx = 0; j <= n; ++j)
-                    for (uint32_t i = 0; i + j <= n; ++i, ++idx) {
-                        g[idx] = old[idx];
-                        if (!free || free[idx] > 0.0f) {
-                            glm::vec3 at, nn;
-                            T.eval(i, j, at, nn);
-                            const float from = float(old[idx]) * step;
-                            float h = from;
-                            for (uint32_t w = first[c]; w < first[c + 1]; ++w) h += kernels[which[w]].add(at + nn * h, nn, free ? free[idx] : 1.0f);
-                            if (h != from) {
-                                if (std::abs(h * invStep) > 32767.0f) most = std::max(most, std::abs(h));
-                                g[idx] = quantizeUnits(h * invStep), any = true;
+                if (stride > 1) {
+                    std::copy(old, old + S, g);
+                    const uint32_t cm = n / stride;
+                    coarse.assign(size_t(cm + 1) * (cm + 2) / 2, 0.0f);
+                    for (uint32_t j = 0, at = 0; j <= cm; ++j)
+                        for (uint32_t i = 0; i + j <= cm; ++i, ++at) {
+                            const uint32_t idx = MicroMesh::index(i * stride, j * stride, n);
+                            const float let = free ? free[idx] : 1.0f;
+                            glm::vec3 p, nn;
+                            T.eval(i * stride, j * stride, p, nn);
+                            float h = float(old[idx]) * step;
+                            for (uint32_t w = first[c]; w < first[c + 1]; ++w) { // (what a mask lets go is each point's own, below)
+                                const float by = kernels[which[w]].add(p + nn * h, nn, 1.0f);
+                                coarse[at] += by, h += by * let;
                             }
                         }
-                        range = std::max(range, std::abs(int(g[idx])));
-                    }
-                count += S;
+                    interpolateCoarse(coarse.data(), n, stride, [&](uint32_t idx, float by) {
+                        if (free) by *= free[idx];
+                        if (by == 0.0f) return;
+                        const float units = float(old[idx]) + by * invStep;
+                        if (std::abs(units) > 32767.0f) most = std::max(most, std::abs(units) * step);
+                        g[idx] = quantizeUnits(units), any = true;
+                    });
+                    for (uint32_t k = 0; k < S; ++k) range = std::max(range, std::abs(int(g[k])));
+                    count += coarse.size();
+                } else {
+                    for (uint32_t j = 0, idx = 0; j <= n; ++j)
+                        for (uint32_t i = 0; i + j <= n; ++i, ++idx) {
+                            g[idx] = old[idx];
+                            if (!free || free[idx] > 0.0f) {
+                                glm::vec3 at, nn;
+                                T.eval(i, j, at, nn);
+                                const float from = float(old[idx]) * step;
+                                float h = from;
+                                for (uint32_t w = first[c]; w < first[c + 1]; ++w) h += kernels[which[w]].add(at + nn * h, nn, free ? free[idx] : 1.0f);
+                                if (h != from) {
+                                    if (std::abs(h * invStep) > 32767.0f) most = std::max(most, std::abs(h));
+                                    g[idx] = quantizeUnits(h * invStep), any = true;
+                                }
+                            }
+                            range = std::max(range, std::abs(int(g[idx])));
+                        }
+                }
+                if (stride == 1) count += S;
                 changed_[c] = any;
                 if (any) mm.triRange[t] = uint16_t(std::max(range, int(mm.triRange[t])));
             }
@@ -1555,12 +1638,8 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
 
 bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs, const LayPlace& place) {
     if (!active_ || !m.micro || !layTakes(type) || m.micro->tiles || !tiles_.empty()) return false;
-    layLooks = 0;
-    for (const float more : {1.0f, 4.0f, 1e6f}) { // (the last: as far as a radius to each side)
-        ++layLooks;
-        if (layWithin(m, bvh, type, dabs, place, more) == Laid::Done) return true;
-    }
-    return false; // the dabs one by one
+    layLooks = 1;
+    return layWithin(m, bvh, type, dabs, place) == Laid::Done; // (else the dabs one by one)
 }
 
 bool MicroStroke::dabTiles(Mesh& m, BrushType type, const glm::vec3& center, float r, float s, bool invert, float focal,
