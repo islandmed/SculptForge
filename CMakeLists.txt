@@ -170,6 +170,7 @@ add_library(sculptforge_core STATIC
   src/core/ScreenSculptAhead.cpp
   src/core/ScreenSculptLay.cpp
   src/core/ScreenSculptRay.cpp
+  src/core/ScreenSculptRayBoxes.cpp
   src/core/ScreenSculptWait.cpp
   src/core/ScreenSculptMirror.cpp
   src/core/ScreenSculptWeights.cpp

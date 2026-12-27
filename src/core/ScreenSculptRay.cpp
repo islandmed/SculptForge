@@ -39,6 +39,7 @@ struct Around {
     glm::vec3 lo{0.0f}, hi{0.0f};
     uint32_t done = 0; // dabs it has room for
     bool met = false;
+    bool bunch = false; // looked at as one leaf (RayBoxes)
     // Round every place a point of it may have kept (Point::from): where the box was at each Clay dab that could find a point far below its plane. Empty: none.
     glm::vec3 fromLo{std::numeric_limits<float>::max()}, fromHi{-std::numeric_limits<float>::max()};
 };
@@ -193,6 +194,9 @@ struct MeshRay::State {
     std::vector<std::unique_ptr<std::array<Ground, kPage>>> ground;
     std::vector<uint32_t> stack;
     std::vector<Ball> balls; // one per full block
+    std::shared_ptr<const LayAhead::Seen> seen; // the points after its first dabs
+    std::shared_ptr<const RayBoxes> boxes;      // ... and the boxes round them
+    size_t from = 0;                            // how many dabs those are
 
     // `one`(dab) for the dabs from `k` on that can reach x as it is by then; x is `one`'s to move. The others cannot move it, so every bit is as if all were asked.
     template <class One> void through(const glm::vec3& x, size_t k, One&& one) const {
@@ -235,6 +239,7 @@ struct MeshRay::State {
         if (c.done == dabs.size()) return c;
         ScreenSculpt::Point p;
         p.x = c.x, p.from = c.from, p.normal = c.normal, p.index = v, p.note = c.note;
+        if (c.done < from) seen->at(v, p), c.done = uint32_t(from); // (not there: none of those dabs has come near, it is as it was)
         bool asked = carries; // (as good as every corner a ray looks at lies outside most dabs: nothing asked for those)
         if (asked) p.weight = weightOf(v);
         through(p.x, c.done, [&](const ScreenSculpt::OnMesh& d) {
@@ -272,8 +277,9 @@ struct MeshRay::State {
     Around& box(uint32_t n) {
         Around& c = nodes[n];
         if (!c.met) {
-            const AABB& b = tree->nodeBox(n);
-            c.met = true, c.lo = b.min, c.hi = b.max;
+            c.met = true, c.done = uint32_t(from);
+            if (const RayBoxes::Box* b = boxes ? boxes->of(n) : nullptr) c.lo = b->lo, c.hi = b->hi, c.fromLo = b->fromLo, c.fromHi = b->fromHi, c.bunch = b->bunch;
+            else c.lo = tree->nodeBox(n).min, c.hi = tree->nodeBox(n).max;
         }
         size_t k = c.done;
         while (k < dabs.size()) {
@@ -314,6 +320,15 @@ void MeshRay::add(const ScreenSculpt::OnMesh& dab) {
     }
 }
 
+void MeshRay::laid(std::shared_ptr<const LayAhead::Seen> seen, std::shared_ptr<const RayBoxes> boxes) {
+    if (!s_) return;
+    State& s = *s_;
+    const size_t dabs = seen ? seen->dabs : 0;
+    if (dabs > s.dabs.size() || (seen && (seen->pages.size() * LayAhead::kPage < s.start->vertexCount() || !boxes || boxes->dabs() != dabs))) return; // (not this stroke's)
+    s.seen = std::move(seen), s.boxes = std::move(boxes), s.from = dabs;
+    s.nodes.clear(); // (each from its new box; the points stay, those behind it take their place from it when next asked for)
+}
+
 bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, bool frontOnly) {
     if (!s_) return false;
     State& s = *s_;
@@ -352,7 +367,7 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
         }
         const Around& c = s.box(n);
         if (!slabs.meets(c.lo, c.hi, reach)) continue;
-        if (s.tree->isInner(n)) {
+        if (!c.bunch && s.tree->isInner(n)) {
             // The nearer child last, so it is looked at first and what lies behind a hit need not be: the answer is the same either way.
             const uint32_t left = s.tree->leftChild(n);
             const AABB &a = s.tree->nodeBox(left), &b = s.tree->nodeBox(left + 1);
@@ -362,18 +377,17 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
             s.stack.push_back(left + (leftNearer ? 0 : 1));
             continue;
         }
-        const auto ids = s.tree->leafTriangles(n);
-        if (ids.empty()) continue;
         glm::vec3 lo(std::numeric_limits<float>::max()), hi(-std::numeric_limits<float>::max());
-        for (const uint32_t id : ids) {
-            if (id >= mesh.triangles.size()) continue;
+        trianglesUnder(*s.tree, n, [&](uint32_t id) {
+            if (id >= mesh.triangles.size()) return;
             const auto& t = mesh.triangles[id];
             for (const uint32_t v : {t.x, t.y, t.z}) {
                 const glm::vec3 x = s.corner(v).x;
                 lo = glm::min(lo, x), hi = glm::max(hi, x);
             }
             meet(id);
-        }
+        });
+        if (lo.x > hi.x) continue; // (no triangle in it)
         Around& leaf = s.nodes[n];
         leaf.lo = lo, leaf.hi = hi;
     }
@@ -437,16 +451,16 @@ size_t MeshRay::outside() {
     const std::function<void(uint32_t)> down = [&](uint32_t n) {
         const Around& c = s.box(n);
         over.emplace_back(c.lo, c.hi);
-        if (s.tree->isInner(n)) down(s.tree->leftChild(n)), down(s.tree->leftChild(n) + 1);
+        if (!c.bunch && s.tree->isInner(n)) down(s.tree->leftChild(n)), down(s.tree->leftChild(n) + 1);
         else
-            for (const uint32_t id : s.tree->leafTriangles(n)) {
-                if (id >= mesh.triangles.size()) continue;
+            trianglesUnder(*s.tree, n, [&](uint32_t id) {
+                if (id >= mesh.triangles.size()) return;
                 const auto& t = mesh.triangles[id];
                 for (const uint32_t v : {t.x, t.y, t.z}) {
                     const glm::vec3 x = s.corner(v).x;
                     for (const auto& [lo, hi] : over) out += glm::any(glm::lessThan(x, lo)) || glm::any(glm::greaterThan(x, hi));
                 }
-            }
+            });
         over.pop_back();
     };
     if (s.tree->nodeCount() > 0) down(0);
