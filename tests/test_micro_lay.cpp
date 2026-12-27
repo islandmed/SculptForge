@@ -56,8 +56,9 @@ Way wayOf(const Stroke& s, float edge) { // over the front, straight at the surf
     return w;
 }
 
-std::unique_ptr<MicroUndo> byDabs(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w) {
+std::unique_ptr<MicroUndo> byDabs(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, bool everyPoint = false) {
     MicroStroke stroke;
+    if (everyPoint) stroke.adaptive = false; // (today a wide brush is worked out on every second, fourth.. point, its change spread over those between)
     stroke.begin(m);
     for (size_t k = 0; k < w.eyes.size(); ++k) {
         RayHit hit;
@@ -81,18 +82,46 @@ std::unique_ptr<MicroUndo> atOnce(Mesh& m, const BVH& bvh, const Stroke& s, cons
     return stroke.end(m);
 }
 
-// The laying's own dabs, but each written before the next, as dab() does: a move of less than half a step is lost every time.
-void oneByOne(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w) {
+// The laying's own dabs, but each written before the next, as dab() does: a move of less than half a step is lost every time. `centers`: where the laying had
+// them; none: where the pen meets the surface as it is by then.
+void oneByOne(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, const std::vector<glm::vec3>* centers) {
+    size_t used = 0;
     for (size_t k = 0; k < w.eyes.size(); ++k) {
         RayHit hit;
-        if (!microRaycast(m, bvh, w.eyes[k], w.rays[k], hit)) continue;
         LayDab d;
-        d.center = hit.position, d.viewDir = w.rays[k], d.radius = s.edges * m.micro->baseEdge, d.strength = s.strength, d.invert = s.invert;
+        if (centers) {
+            if (used == centers->size()) break;
+            d.center = (*centers)[used++];
+        } else {
+            if (!microRaycast(m, bvh, w.eyes[k], w.rays[k], hit)) continue;
+            d.center = hit.position;
+        }
+        d.viewDir = w.rays[k], d.radius = s.edges * m.micro->baseEdge, d.strength = s.strength, d.invert = s.invert;
         MicroStroke stroke;
         stroke.begin(m);
         CHECK(stroke.lay(m, bvh, s.type, std::span<const LayDab>(&d, 1)));
         (void)stroke.end(m);
     }
+}
+
+// Two strokes on `was`, point by point: how far apart, and what the first leaves as it was and the second moves.
+void against(const char* what, const Mesh& was, const Mesh& a, const Mesh& b, float high) {
+    const MicroMesh &mw = *was.micro, &ma = *a.micro, &mb = *b.micro;
+    if (ma.step != mb.step) return void(std::printf("      %-58s another step: not comparable\n", what));
+    std::vector<float> off;
+    size_t outside = 0;
+    int farthest = 0;
+    const int div = int(ma.step / mw.step + 0.5f);
+    for (size_t i = 0; i < mw.disp.size(); ++i) {
+        const int still = int(mw.disp[i]) / div, da = int(ma.disp[i]) - still, db = int(mb.disp[i]) - still;
+        if (std::abs(da) > 1 || std::abs(db) > 1) off.push_back(float(std::abs(da - db)));
+        if (da == 0 && std::abs(db) > 1) ++outside, farthest = std::max(farthest, std::abs(db));
+    }
+    if (off.empty()) return void(std::printf("      %-58s nothing moved\n", what));
+    std::sort(off.begin(), off.end());
+    const double p99 = off[off.size() * 99 / 100], edge = double(was.micro->baseEdge);
+    std::printf("      %-58s p99 %.2f %% = %.0f steps = %.5f edges, most %.0f steps = %.5f edges | outside %zu, by %d steps = %.5f edges at most\n", what, p99 * double(ma.step) / double(high) * 100.0, p99, p99 * double(ma.step) / edge,
+                double(off.back()), double(off.back()) * double(ma.step) / edge, outside, farthest, double(farthest) * double(ma.step) / edge);
 }
 
 // Grid points two triangles share that don't hold the same height.
@@ -188,20 +217,16 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what) {
     std::printf("  %-8s %-9s r %4.1f edges I %3.0f x%-2d%s | high A %.3f B %.3f edges (%+.1f %%) | off p99 %.2f %% most %.1f %% of it (%zu points) | p99 %.1f steps, far %zu, outside %zu | step %.0fx | find %.1f planes %.1f points %.1f stitch %.1f ms | %s\n", what, brushName(s.type),
                 double(s.edges), double(s.strength * 100.0f), s.times, s.invert ? " carved" : "", double(highA / edge), double(highB / edge), double((highB / highA - 1.0f) * 100.0f), double(p99 / highA * 100.0f), double(most / highA * 100.0f),
                 off.size(), double(p99 / mb.step), far, outside, double(div), stroke.layFindMs, stroke.layPlaneMs, stroke.layPointsMs, stroke.layStitchMs, miss.empty() ? "ok" : ("MISS" + miss).c_str());
-    if (!miss.empty()) { // (rounding dab by dab, or another surface?)
-        Mesh c = was;
-        oneByOne(c, bvh, s, w);
-        const MicroMesh& mc = *c.micro;
-        std::vector<float> steps;
-        size_t moved = 0;
-        for (size_t i = 0; i < N && mc.step == ma.step; ++i) {
-            const int still = int(mw.disp[i]) / int(mc.step / mw.step + 0.5f), da = int(ma.disp[i]) - still, dc = int(mc.disp[i]) - still;
-            if (std::abs(da) > 1 || std::abs(dc) > 1) steps.push_back(float(std::abs(da - dc)));
-            moved += da == 0 && std::abs(dc) > 1;
-        }
-        std::sort(steps.begin(), steps.end());
-        if (steps.empty()) std::printf("      one by one: not comparable\n");
-        else std::printf("      the laying's dabs one by one: off p99 %.2f %% of the height, %.0f steps, most %.0f; outside %zu\n", double(steps[steps.size() * 99 / 100] * ma.step / highA * 100.0f), double(steps[steps.size() * 99 / 100]), double(steps.back()), moved);
+    if (!miss.empty()) { // which of the differences is it?
+        Mesh rays = was, centers = was, every = was;
+        oneByOne(rays, bvh, s, w, nullptr);
+        oneByOne(centers, bvh, s, w, &stroke.layCenters);
+        (void)byDabs(every, bvh, s, w, true);
+        against("the laying against today's", was, a, b, highA);
+        against("(a) its dabs one by one, the pen cast anew, against today's", was, a, rays, highA);
+        against("(b) its dabs one by one where it had them, against today's", was, a, centers, highA);
+        against("(c) the laying against today's worked out at every point", was, every, b, highA);
+        against("    today's itself: every point against as it is", was, a, every, highA);
     }
     std::fflush(stdout);
     return miss.empty() ? 0 : 1;

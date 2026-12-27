@@ -1130,6 +1130,8 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
     float need = 0.0f;
     for (const Sampled& q : sample) need = std::max(need, std::abs(q.now));
     std::vector<Sampled>().swap(sample);
+    layCenters.clear();
+    for (const LayKernel& d : kernels) layCenters.push_back(d.center);
     layPlaneMs = lapMs(clock);
 
     // 3. Every grid point through its dabs. The range is made wide enough first (it costs precision, so no more than the sample asks for); a point
