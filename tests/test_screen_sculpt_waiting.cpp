@@ -73,9 +73,9 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert) {
     float worst = 0.0f, top = 0.0f, hidden = 0.0f;
     double tilt = 0.0, turned = 0.0;
     size_t count = 0;
-    for (size_t k = 0; k < 3 * m.positions.size(); ++k) { // (the ball, and two shells inside it: a wall far below a dab's plane)
+    for (size_t k = 0; k < 3 * m.positions.size(); ++k) { // (the ball, and two shells inside it, inverted outside: a wall far beyond a dab's plane)
         const size_t i = k % m.positions.size();
-        const glm::vec3 from = m.positions[i] * (1.0f - 0.11f * float(k / m.positions.size())), normal = m.normals[i], to = laid(from);
+        const glm::vec3 from = m.positions[i] * (1.0f + (invert ? 0.11f : -0.11f) * float(k / m.positions.size())), normal = m.normals[i], to = laid(from);
         glm::vec3 p = from, n = normal;
         ScreenSculpt::waitedMove(w, p, n);
         const float way = glm::distance(to, from);
