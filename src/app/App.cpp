@@ -514,6 +514,9 @@ void App::shutdown() {
         }
     } joinWorkers{*this};
     closeSplash(); // (before SDL_Quit)
+    // The callback into this app goes with it (initLibraryBrowser): the next app of a warm test server saves a project
+    // before it registers its own, and would call into this one, deleted.
+    setProjectThumbnailProvider({});
     if (!initialised_) { // init stopped early (no window or no OpenGL): nothing but SDL to take down
         if (sharedWindow_) return; // --ui-serve: the server's window, context and SDL stay
         if (glContext_) SDL_GL_DestroyContext(glContext_);
