@@ -1143,9 +1143,33 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
             CHECK(tree.raycast(mesh, eye, glm::normalize(glm::vec3(q) / q.w - eye), hit));
             told.push_back(hit.position);
         }
-        stroke(three, 201.0f, &told), stroke(sure, 201.0f, &told);
+        // And against one whose points went the same way each by itself, straight from the start through every dab of both: is it the taking and sending on that is off, or
+        // is a normal carried along by the dabs another than the one worked out anew from the laid triangles?
+        Mesh carried = start;
+        for (uint32_t i = 0; i < uint32_t(start.positions.size()); ++i) {
+            ScreenSculpt::Point p{start.positions[i], start.positions[i], start.normals[i], 1.0f, i, 0.0f};
+            for (const ScreenSculpt* s : {&one, &two})
+                for (const ScreenSculpt::OnMesh& d : s->onMesh(nullptr, nullptr)) d.carry(p, 1.0f, glm::vec3(0.0f));
+            carried.positions[i] = p.x, carried.normals[i] = p.normal;
+        }
+        float place = 0.0f, normal = 0.0f;
+        for (size_t i = 0; i < start.positions.size(); ++i)
+            place = std::max(place, glm::distance(carried.positions[i], mesh.positions[i])), normal = std::max(normal, glm::distance(carried.normals[i], mesh.normals[i]));
+        ScreenSculpt alongside;
+        CHECK(alongside.begin(v, ScreenSculpt::castDepth(v, {0, 0, kSize, kSize}, castOn(mesh, tree))));
+        if (grid) alongside.roam();
+        alongside.ground(carried, press);
+        stroke(three, 201.0f, &told), stroke(sure, 201.0f, &told), stroke(alongside, 201.0f, &told);
         const auto a = three.onMesh(nullptr, nullptr), b = sure.onMesh(nullptr, nullptr);
         CHECK(a.size() == 20 && b.size() == 20);
+        const auto c = alongside.onMesh(nullptr, nullptr);
+        CHECK(c.size() == a.size());
+        float ways = 0.0f;
+        for (size_t i = 0; i < std::min(a.size(), c.size()); ++i)
+            ways = std::max({ways, glm::distance(a[i].kernel.areaCenter, c[i].kernel.areaCenter) / c[i].kernel.r, glm::distance(a[i].kernel.areaNormal, c[i].kernel.areaNormal)});
+        std::printf("  %s%s: the points sent on and those carried one by one: planes %.7f apart; carried and laid: points %.7f, normals %.5f apart at most\n", brushName(brush), grid ? ", on the grid" : "",
+                    double(ways), double(place), double(normal));
+        CHECK(ways < 1e-4f);
         float plane = 0.0f, turned = 0.0f;
         for (size_t i = 0; i < std::min(a.size(), b.size()); ++i) {
             plane = std::max(plane, glm::distance(a[i].kernel.areaCenter, b[i].kernel.areaCenter) / b[i].kernel.r);
