@@ -41,7 +41,7 @@ void waitingIsLaying(bool ortho, float focal, bool border) {
             const glm::vec4 c = v.proj * v.view * glm::vec4(o + d * (-od - std::sqrt(q)), 1.0f);
             depth[size_t(y) * kWide + size_t(x)] = c.z / c.w * 0.5f + 0.5f;
         }
-    // Three strokes, one over the ball's rim, where what turns into view was never seen.
+    // Three strokes on across the ball's rim, where what turns into view was never seen (off the ball a dab takes the nearest place it shows).
     std::vector<ScreenSculpt> pics(3);
     for (size_t k = 0; k < pics.size(); ++k) {
         const float r = 70.0f - 15.0f * float(k);
@@ -50,7 +50,7 @@ void waitingIsLaying(bool ortho, float focal, bool border) {
         for (int i = 0; i <= 90; ++i) {
             const float t = float(i) / 90.0f;
             ScreenSculpt::Dab d;
-            d.x = kWide * (0.35f + 0.42f * t), d.y = kHigh * (0.35f + 0.12f * float(k) + 0.1f * t), d.radius = r, d.strength = 0.5f, d.focal = focal, d.share = 0.35f;
+            d.x = kWide * (0.35f + 0.55f * t), d.y = kHigh * (0.35f + 0.12f * float(k) + 0.1f * t), d.radius = r, d.strength = 0.5f, d.focal = focal, d.share = 0.35f;
             pics[k].dab(d);
         }
     }
@@ -92,7 +92,7 @@ void waitingIsLaying(bool ortho, float focal, bool border) {
         std::printf("  %s%s, focal %.1f, %s: up to %.1f px (out of sight %.1f), at most %.4f px from the mesh, normals %.4f off (unmoved %.4f), %zu KB\n", ortho ? "flat view" : "perspective",
                     border ? ", at the border" : "", double(focal), what, double(top), double(hidden), double(worst), tilt, tiltBefore, w.data.size() / 64);
         CHECK(top > 8.0f);
-        CHECK(ortho || hidden > 2.0f);
+        CHECK(ortho || border || hidden > 2.0f); // (at the border the rim is outside the picture)
         CHECK(worst < 0.05f);
         CHECK(tilt < 0.1 * tiltBefore + 0.004);
     };
