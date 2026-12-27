@@ -206,6 +206,7 @@ TEST(screen_sculpt_waiting_short_lists_leave_nothing_out) {
     for (BrushType b : {BrushType::Standard, BrushType::Clay, BrushType::Flatten, BrushType::Trim, BrushType::Crease, BrushType::Pinch, BrushType::SharpCrease}) shortListsAreEnough(b, 10, false);
     shortListsAreEnough(BrushType::Clay, 20, false);
     shortListsAreEnough(BrushType::Clay, 10, true);
+    shortListsAreEnough(BrushType::Clay, 20, true); // (an image moves on top of its own dab, so its share is a sum: twenty strokes don't outgrow that either)
 }
 
 TEST(screen_sculpt_waiting_strokes_move_the_mesh_by_their_dabs) {
