@@ -109,7 +109,7 @@ void LayAheadWorker::loop(int threads) {
         bool over = false;
         try {
             if (begins) job->store.begin(*job->s.mesh, job->s.scratch, job->s.image, job->s.shows, job->s.beside);
-            else job->store.add(dabs, &job->stop);
+            else job->store.add(dabs, [&job] { return job->stop.load(std::memory_order_relaxed); });
         } catch (const std::bad_alloc&) {
             over = true;
         }

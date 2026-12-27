@@ -49,8 +49,8 @@ void LayAhead::begin(const Mesh& mesh, const ScreenSculpt::Scratch& scratch, con
     }, 64);
 }
 
-void LayAhead::add(const std::vector<ScreenSculpt::OnMesh>& all, const std::atomic<bool>* stop) {
-    const auto stopped = [stop] { return stop && stop->load(std::memory_order_relaxed); };
+void LayAhead::add(const std::vector<ScreenSculpt::OnMesh>& all, const std::function<bool()>& stop) {
+    const auto stopped = [&stop] { return stop && stop(); };
     if (!way_.mesh || all.size() <= dabs_) return;
     const std::vector<ScreenSculpt::OnMesh> dabs(all.begin() + std::ptrdiff_t(dabs_), all.end());
     dabs_ = all.size();

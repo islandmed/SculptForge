@@ -895,7 +895,8 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     const bool clay = std::any_of(dabs.begin(), dabs.end(), [](const OnMesh& d) { return !d.rule && d.kernel.type == BrushType::Clay; });
     if (ahead && planned() && ahead->dabs() > 0 && ahead->dabs() <= dabs.size()) { // (settled: the dabs it has been given are these, to the bit)
         const size_t before = ahead->dabs();
-        ahead->add(dabs);
+        ahead->add(dabs, scratch.stopped);
+        if (scratch.stopped && scratch.stopped()) return;
         const auto t1 = std::chrono::steady_clock::now();
         beyond_ = ahead->hand(points, moves);
         if (clay) keptDeep_ = ahead->deep();

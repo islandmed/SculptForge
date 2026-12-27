@@ -84,6 +84,7 @@
 #include "core/StrokePopup.h"
 #include "core/Stroke.h"
 #include "core/RollStroke.h"
+#include "core/ScreenSculptAheadWorker.h"
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptPoints.h"
 #include "core/ScreenSculptCover.h"
@@ -769,6 +770,10 @@ private:
     int pictureAgainFrames_ = 0;
     void screenFirstAgainFrame();
     PictureWeights pictureWeights_; // what the stroke being laid may move
+    // A stroke on a mesh that stands still till its lift is laid beside it while the pen draws; the rest at the lift (screenFirstLay). Off: SF_PICTURE_AHEAD=0.
+    std::unique_ptr<LayAheadWorker> pictureAhead_;
+    void screenFirstAhead();                             // picture_ has begun
+    void screenFirstAheadDrop(const PictureStroke* p) { if (pictureAhead_ && p) pictureAhead_->drop(p); } // the mesh is free of it
     ScreenSculpt::View pictureView_; // of the picture as it was read
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
     uint64_t pictureNumber_ = 0;

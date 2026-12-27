@@ -9,7 +9,6 @@
 
 #include <glm/glm.hpp>
 
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -48,8 +47,8 @@ public:
     // For a stroke whose dabs' places are settled as they are drawn (ScreenSculpt::stand()). The mesh, the weights and the image must stay as they are until hand().
     void begin(const Mesh& mesh, const ScreenSculpt::Scratch& scratch, const SymCopy* image = nullptr, bool shows = false, Beside beside = {});
     // The stroke's dabs so far: those it hasn't had yet are laid, in order.
-    // `stop` set meanwhile: out within a page, and what it holds is good for clear() only.
-    void add(const std::vector<ScreenSculpt::OnMesh>& dabs, const std::atomic<bool>* stop = nullptr);
+    // `stop` says so meanwhile: out within a page, and what it holds is good for clear() only.
+    void add(const std::vector<ScreenSculpt::OnMesh>& dabs, const std::function<bool()>& stop = {});
     // begun with `shows`: what each add() has left, all of it at once; before the first and after clear(): null. Any thread.
     std::shared_ptr<const Seen> seen() const;
     size_t dabs() const { return dabs_; }
