@@ -516,6 +516,7 @@ void App::shutdown() {
     } joinWorkers{*this};
     closeSplash(); // (before SDL_Quit)
     if (!initialised_) { // init stopped early (no window or no OpenGL): nothing but SDL to take down
+        setProjectThumbnailProvider({}); // (as below)
         if (sharedWindow_) return; // --ui-serve: the server's window, context and SDL stay
         if (glContext_) SDL_GL_DestroyContext(glContext_);
         if (window_) SDL_DestroyWindow(window_);
@@ -533,6 +534,9 @@ void App::shutdown() {
     settleStrokes(); // (a save asked during a stroke's end still happens, with the strokes before it)
     flushBrushEdits(); // (before the solver's join: a dab that never ends stays there until the exit watchdog)
     solver_.reset(); // (its thread uses the renderer)
+    // The callback into this app goes with it (initLibraryBrowser), after the last save above (it has its picture): the
+    // next app of a warm test server saves a project before it registers its own, and would call into this one, deleted.
+    setProjectThumbnailProvider({});
     if (blenderInitialised_) writeBridgeHeartbeat(blenderExchangeRoot(), true); // the add-on starts a new one
 
     spaceMouseClose();
