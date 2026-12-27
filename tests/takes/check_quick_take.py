@@ -177,7 +177,9 @@ def carved(name, behind):
     script = os.path.join(root, name + ".sfui")
     open(script, "w").write("\n".join(lines) + "\n")
     log, out = play(name, script[:-5], SF_PICTURE_LAY_DELAY_MS="3000")
-    want(name, log, "carved away there, what was behind it is not in the picture", 1)
+    reason = "carved away there, what was behind it is not in the picture"
+    want(name, log, "being laid: " + reason, 1)  # (the press waits for a frame ...)
+    want(name, log, "to its first dab: " + reason, 1 if behind else 0)  # (... and is a stroke only where that frame shows something)
     want(name, log, "the next one, on the turned drawing", 1 if behind else 0)
     want(name, log, "on the mesh and with the renderer", 2 * strokes)
     names = ["before", "undone", "waited1", "waited2"] + [f"quick{i + 1}" for i in range(strokes)]
