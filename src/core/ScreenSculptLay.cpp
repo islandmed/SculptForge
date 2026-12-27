@@ -47,8 +47,9 @@ bool ScreenSculpt::takes(BrushType brush) {
 }
 
 // Clay and Flatten pull to a plane from both sides of it: on a thin sheet they would bring both walls onto one, so there they take a far wall's height from
-// farBehind further forward. (Trim cuts one side only and needs no shift.)
-static bool sheetShifts(BrushType t) { return t == BrushType::Clay || t == BrushType::Flatten; }
+// farBehind further forward. Trim cuts one side only: plain it takes what stands over its plane, which a far wall never does, and needs no shift; inverted it lifts
+// what lies under, which a far wall always does, and needs it.
+static bool sheetShifts(const PlaneKernel& k) { return k.type == BrushType::Clay || k.type == BrushType::Flatten || (k.type == BrushType::Trim && k.sign < 0.0f); }
 
 float ScreenSculpt::OnMesh::reach() const { return rule ? kernel.r * rule->reach : kernel.r; }
 
@@ -73,7 +74,7 @@ bool ScreenSculpt::OnMesh::offset(const Point& p, glm::vec3& by) const {
     glm::vec3 at = p.x; // (where its height is taken; its distance from the dab is the point's own)
     // Which points count as the far side, by which way they face. The rim's side points (at right angles) go with the wall that moves away from them: raising, a
     // hard switch at right angles; carving, they are the far side's already, with a ramp from .3 down to 0. Measured at a .1 r sheet's edge, after the figures.
-    if (farBehind > 0.0f && sheetShifts(kernel.type)) {
+    if (farBehind > 0.0f && sheetShifts(kernel)) {
         const float d = glm::dot(p.normal, kernel.areaNormal);
         const float t = kernel.sign < 0.0f ? std::clamp((0.3f - d) / 0.3f, 0.0f, 1.0f) : d < 0.0f ? 1.0f : 0.0f;
         at += kernel.areaNormal * (farBehind * t * t * (3.0f - 2.0f * t));
@@ -159,7 +160,7 @@ bool ScreenSculpt::OnMesh::carry(Point& p, float kexp, const glm::vec3& leans, c
     if (others && uneven) there = kernel, there.areaNormal = otherNormal, there.areaCenter = otherCenter;
     const PlaneKernel& far = uneven ? there : kernel;
     remember(p, image);
-    if (rule || (sheetShifts(kernel.type) && (farBehind > 0.0f || (others && uneven && otherFarBehind > 0.0f))) || (kernel.type == BrushType::Clay && ((mine && kernel.byStart(p.from) > 0.0f) || (others && far.byStart(image->copy->point(p.from)) > 0.0f))))
+    if (rule || (sheetShifts(kernel) && (farBehind > 0.0f || (others && uneven && otherFarBehind > 0.0f))) || (kernel.type == BrushType::Clay && ((mine && kernel.byStart(p.from) > 0.0f) || (others && far.byStart(image->copy->point(p.from)) > 0.0f))))
         return take(p, true, leans, image);
     glm::vec3 a, c, by(0.0f), d1(0.0f), d2(0.0f);
     bool in = false;
@@ -851,7 +852,7 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
             if (glm::length(mixed) > 1e-6) of.normal = mixed;
             // And the plane's place from the facing side by as much: between the two walls, Clay would find the near one hardly below it.
             // Trim too: it cuts one side only, so it shifts nothing for the far wall, but its plane's place from both walls would cut the near one down to between them.
-            if (sheetShifts(k.type) || k.type == BrushType::Trim)
+            if (k.type == BrushType::Clay || k.type == BrushType::Flatten || k.type == BrushType::Trim)
                 of.center = glm::mix(of.center / of.weight, glm::dvec3(center) + of.facingAt / of.facingWeight, take) * of.weight;
         }
         return found;

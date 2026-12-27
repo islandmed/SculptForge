@@ -248,7 +248,7 @@ TEST(mesh_ray_boxes_hold_every_corner_of_clay_on_a_thin_sheet) {
     start.recomputeAllNormals();
     BVH tree;
     tree.build(start);
-    for (const BrushType type : {BrushType::Clay, BrushType::Flatten})
+    for (const BrushType type : {BrushType::Clay, BrushType::Flatten, BrushType::Trim})
     for (const bool invert : {false, true}) {
         MeshRay ray;
         ray.begin(start, tree);

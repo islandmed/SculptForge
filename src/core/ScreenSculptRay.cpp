@@ -134,9 +134,12 @@ void carry(const ScreenSculpt::OnMesh& d, bool held, bool& kept, glm::vec3& lo, 
     case BrushType::Trim: {
         const glm::vec3 plane = k.areaCenter - n * (k.sign * k.r * 0.02f * s);
         height(plane, least, most);
+        const float behind = k.sign < 0.0f ? d.farBehind : 0.0f; // (a thin sheet's far wall, inverted: its height is taken from farBehind further forward)
+        most += behind;
         const bool every = k.sign > 0.0f ? least > 0.0f : most < 0.0f, any = k.sign > 0.0f ? most > 0.0f : least < 0.0f;
         const float low = std::min(1.0f, std::sqrt(fewest) * trimGain(s)), high = std::min(1.0f, std::sqrt(greatest) * trimGain(s));
         if (any) pull(along, plane, every ? low * share : 0.0f, high * share);
+        if (any && behind > 0.0f) push(n * -behind, 0.0f, high * share);
         break;
     }
     case BrushType::Crease:
