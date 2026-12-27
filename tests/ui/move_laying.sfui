@@ -218,7 +218,7 @@ wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
 expect_value moved_max < 0.0001
-click_item_twice "Layers/##weight" 144 0 0 0.5
+drag_item "Layers/##weight" 400 0
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
