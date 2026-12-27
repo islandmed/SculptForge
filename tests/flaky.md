@@ -30,3 +30,4 @@ deletes it; remove its lines once fixed.
 | 2026-12-19 | ui_picker_choice_closes_2880 | PC (WSL, RTX 3060) | 61b432810 |
 | 2026-12-19 | ui_still_render_2880 | PC (WSL, RTX 3060) | 61b432810 |
 | 2026-12-19 | ui_nav_bindings_2880 | PC (WSL, RTX 3060) | 61b432810 |
+| 2026-12-26 | ui_levels_confirm (line 12: the second of two quick clicks on Rebuild Lower Levels did not count; a second time = look for the cause) | CI Linux (T0 tests 7), run 52054652489 | 0fc1ef722 |
