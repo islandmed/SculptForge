@@ -440,3 +440,40 @@ TEST(screen_sculpt_clay_on_a_thin_sheet_is_as_on_a_body_and_keeps_its_thickness)
             CHECK(most < 1.1f);
         }
 }
+
+// Flatten on the same sheet, one stroke: what is left of its thickness under the brush. (The Clay rule does not reach it.)
+TEST(screen_sculpt_flatten_on_a_thin_sheet_thickness) {
+    const glm::vec3 eye(0.0f, 0.0f, 3.0f);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(eye, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 10.0f);
+    v.width = v.height = kSize;
+    const float r = kRadius * (v.proj[1][1] * 0.5f * kSize) / 3.0f, thick = 0.1f * kRadius;
+    const size_t front = size_t(kRow) * kRow;
+    for (const size_t each : {size_t(1), size_t(8)}) {
+        const Mesh start = sheet(thick);
+        Mesh ours = start;
+        ScreenSculpt pic;
+        ScreenSculpt::Scratch scratch;
+        CHECK(pic.begin(v, depthOf(ours, v)));
+        pic.ground(ours, each);
+        for (float t = -0.06f; t <= 0.06f; t += kRadius * 0.15f) {
+            const glm::vec4 q = v.proj * v.view * glm::vec4(t, 0.0f, 0.0f, 1.0f);
+            const glm::vec2 at = (glm::vec2(q) / q.w * 0.5f + 0.5f) * float(kSize);
+            ScreenSculpt::Dab d;
+            d.x = at.x, d.y = at.y, d.radius = r, d.strength = 0.5f, d.brush = BrushType::Flatten;
+            pic.dab(d);
+        }
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> moves;
+        pic.lay(ours, scratch, points, moves);
+        for (size_t k = 0; k < points.size(); ++k) ours.positions[points[k]] += moves[k];
+        float least = 1.0f, most = 1.0f;
+        for (size_t i = 0; i < front; ++i) {
+            const float now = (ours.positions[i].z - ours.positions[i + front].z) / thick;
+            least = std::min(least, now), most = std::max(most, now);
+        }
+        std::printf("  Flatten each %zu: the sheet's thickness %.0f..%.0f %%\n", each, double(least * 100.0f), double(most * 100.0f));
+        CHECK(least > 0.0f);
+    }
+}
