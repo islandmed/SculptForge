@@ -28,7 +28,7 @@ wait 0.2
 stroke 0.30 0.45 0.75 0.45 0.4
 wait_idle
 expect_value picture_strokes_laid == 1
-remember dabs_thinned left_out
+expect_value dabs_thinned == 0
 expect_value mesh_moved > 1
 shot 02-as-before
 run undo

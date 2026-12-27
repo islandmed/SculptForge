@@ -136,3 +136,4 @@ wait_value picture_strokes_laid == 8
 expect_value mesh_state_hash != $cover
 run part_select name=Body
 expect_value mesh_state_hash == $two
+expect_value dabs_thinned == 0
