@@ -1866,6 +1866,7 @@ int App::run() {
         renderer_.setPictureWanted(screenFirstOn());
         screenFirstWaiting();
         drawSceneViews(fbW, fbH, samples); // the view, or both panes of a split view (SplitView.cpp)
+        undoFrameDrawn(fbW, fbH, samples);
         if (std::exchange(viewShotAsked_, false))
             if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 6);
         // (SF_PICTURE_SHOTS: the mesh once it has stood still for a while, then once more when the view has turned)

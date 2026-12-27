@@ -741,6 +741,17 @@ private:
     bool screenFirstRedo();                   // ... and comes back
     bool screenFirstCanRedo() const;
     void screenFirstUndoneAfter();            // no stroke waits: the next to redo comes after the last step
+    // Tests (SF_UNDO_FRAMES=1): every frame from such an undo on, compared at the end with the last one (undo_frames_over in UiTest.cpp).
+    struct UndoFrames {
+        struct Frame { std::vector<uint8_t> rgba; uint64_t view = 0; size_t times = 1; bool waits = false; };
+        std::vector<Frame> frames; // the same frame again: times
+        Frame now; // the last one drawn, undo or not
+        int w = 0, h = 0, round = 0;
+        bool on = false;
+    } undoFrames_;
+    void undoFrameDrawn(int fbW, int fbH, int samples);
+    double undoFramesOver(); // the pixels the worst frame has wrong
+    static int undoBroken(); // tests: 1, the picture stays when a stroke is taken back; 2, the strokes still waiting aren't drawn (SF_UNDO_BROKEN)
     size_t pictureDropped_ = 0; // strokes Undo took back that way, since the start (tests)
     double pictureDropMs_ = 0.0; // how long the last one took it (tests)
     std::shared_ptr<PictureStroke> pictureSpare_; // (its memory, for the next, once nobody else holds it)
