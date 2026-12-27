@@ -67,7 +67,13 @@ template <class T> T& paged(std::vector<std::unique_ptr<std::array<T, kPage>>>& 
 struct MeshRay::State {
     const Mesh* start = nullptr;
     const BVH* tree = nullptr;
-    ScreenSculpt::Weight weight;
+    ScreenSculpt::Weight weight, atReach;
+    struct Held { // what holds a point back: asked once a stroke, the ray's corners and the planes' points alike
+        float weight = 1.0f;
+        glm::vec3 lean{0.0f};
+        bool met = false, leans = false;
+    };
+    std::vector<std::unique_ptr<std::array<Held, kPage>>> held;
     std::vector<ScreenSculpt::OnMesh> dabs;
     bool carries = false;                 // a rule reads normals
     float least = std::numeric_limits<float>::max(); // the smallest dab's reach
@@ -81,6 +87,23 @@ struct MeshRay::State {
     std::vector<std::unique_ptr<std::array<Ground, kPage>>> ground;
     std::vector<uint32_t> stack;
 
+    float weightOf(uint32_t v) {
+        if (!weight && !atReach) return 1.0f;
+        Held& h = paged(held, v);
+        if (!h.met) {
+            h.met = true;
+            if (weight) h.weight = weight(v);
+            if (atReach && h.weight >= 0.0f && atReach(v) < 0.0f) h.weight = -1.0f;
+        }
+        return h.weight;
+    }
+    glm::vec3 leanOf(uint32_t v) {
+        if (!weight) return glm::vec3(0.0f);
+        Held& h = paged(held, v);
+        if (!h.leans) h.leans = true, h.lean = weightLeans(*start, weight, v);
+        return h.lean;
+    }
+
     const Corner& corner(uint32_t v) {
         Corner& c = paged(pages, v);
         if (!c.met) {
@@ -90,9 +113,17 @@ struct MeshRay::State {
         if (c.done == dabs.size()) return c;
         ScreenSculpt::Point p;
         p.x = c.x, p.from = start->positions[v], p.normal = c.normal, p.index = v, p.note = c.note;
-        if (weight) p.weight = weight(v);
-        if (p.weight > 0.0f)
-            for (size_t k = c.done; k < dabs.size(); ++k) dabs[k].take(p, carries);
+        size_t k = c.done;
+        if (!carries) // (as good as every corner a ray looks at lies outside most dabs: nothing asked for those)
+            for (; k < dabs.size(); ++k) {
+                const glm::vec3 o = p.x - dabs[k].kernel.center;
+                if (glm::dot(o, o) < dabs[k].reach() * dabs[k].reach()) break;
+            }
+        if (k < dabs.size()) {
+            p.weight = weightOf(v);
+            if (p.weight > 0.0f)
+                for (; k < dabs.size(); ++k) dabs[k].take(p, carries);
+        }
         c.x = p.x, c.normal = p.normal, c.note = p.note, c.done = uint32_t(dabs.size());
         return c;
     }
@@ -139,18 +170,19 @@ struct MeshRay::State {
             c.lo -= margin, c.hi += margin, c.done = uint32_t(dabs.size());
         }
         lo = c.lo, hi = c.hi;
-        if (weight) lo = glm::min(lo, b.min), hi = glm::max(hi, b.max); // (a held point stays, its neighbour goes)
+        if (weight || atReach) lo = glm::min(lo, b.min), hi = glm::max(hi, b.max); // (a held point stays, its neighbour goes)
     }
 };
 
 MeshRay::MeshRay() = default;
 MeshRay::~MeshRay() = default;
 
-void MeshRay::begin(const Mesh& start, const BVH& tree, const ScreenSculpt::Weight& weight) {
+void MeshRay::begin(const Mesh& start, const BVH& tree, const ScreenSculpt::Weight& weight, const ScreenSculpt::Weight& atReach) {
     s_ = std::make_unique<State>();
-    s_->start = &start, s_->tree = &tree, s_->weight = weight;
+    s_->start = &start, s_->tree = &tree, s_->weight = weight, s_->atReach = atReach;
     s_->pages.resize(start.vertexCount() / kPage + 1);
     s_->ground.resize(start.vertexCount() / kPage + 1);
+    if (weight || atReach) s_->held.resize(start.vertexCount() / kPage + 1);
 }
 
 void MeshRay::add(const ScreenSculpt::OnMesh& dab) {
@@ -210,15 +242,14 @@ const MeshRay::At& MeshRay::at(uint32_t v) {
     if (!g.met) {
         g.met = true, g.at.x = mesh.positions[v];
         if (mesh.normals.size() == mesh.positions.size()) g.at.normal = mesh.normals[v];
+        g.at.weight = s.weightOf(v), g.at.lean = s.leanOf(v);
     }
     if (g.done == s.dabs.size()) return g.at;
-    const float weight = s.weight ? s.weight(v) : 1.0f;
-    const glm::vec3 lean = s.weight ? weightLeans(mesh, s.weight, v) : glm::vec3(0.0f);
     for (; g.done < s.dabs.size(); ++g.done) {
         const ScreenSculpt::OnMesh& d = s.dabs[g.done];
-        ScreenSculpt::Point p{g.at.x, mesh.positions[v], g.at.normal, weight, v, g.at.note};
-        d.carry(p, std::exp2(2.0f * std::clamp(d.kernel.focal, -1.0f, 1.0f)), lean);
-        g.at = {p.x, p.normal, p.note};
+        ScreenSculpt::Point p{g.at.x, mesh.positions[v], g.at.normal, g.at.weight, v, g.at.note};
+        d.carry(p, std::exp2(2.0f * std::clamp(d.kernel.focal, -1.0f, 1.0f)), g.at.lean);
+        g.at.x = p.x, g.at.normal = p.normal, g.at.note = p.note;
     }
     return g.at;
 }

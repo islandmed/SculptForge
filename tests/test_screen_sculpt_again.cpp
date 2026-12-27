@@ -8,6 +8,7 @@
 #include "core/BVH.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
+#include "core/Stroke.h"
 #include "core/Symmetry.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -359,6 +360,27 @@ TEST(screen_sculpt_a_stroke_done_again_at_the_outline_is_the_one_that_waited_whi
             Ball::lay(anew, redone);
             Ball::lay(waited, truth);
             off[mesh] = farthest(redone, truth) / farthest(before, truth);
+            if (!mesh) continue;
+            // Both alike isn't enough: the first dab lies where today's ray, by the view's matrices alone, meets the mesh; every one within a brush of the pen.
+            const auto laid = waited.onMesh(nullptr, nullptr);
+            CHECK(laid.size() == 6);
+            const glm::dmat4 inv = glm::inverse(glm::dmat4(v.proj) * glm::dmat4(v.view));
+            glm::vec3 hitAt(0.0f);
+            CHECK(pickNearCursor(c.b.x, -c.b.y, d.radius, [&](float px, float down, glm::vec3& out) {
+                const glm::dvec2 at(double(px) / kSide * 2.0 - 1.0, double(-down) / kSide * 2.0 - 1.0);
+                const glm::dvec4 e = inv * glm::dvec4(at, -1.0, 1.0), g = inv * glm::dvec4(at, 1.0, 1.0);
+                const glm::dvec3 near = glm::dvec3(e) / e.w;
+                RayHit hit;
+                if (!now.raycast(before, glm::vec3(near), glm::vec3(glm::normalize(glm::dvec3(g) / g.w - near)), hit)) return false;
+                out = hit.position;
+                return true;
+            }, hitAt));
+            CHECK(!laid.empty() && glm::distance(laid[0].kernel.center, hitAt) < 0.01f * laid[0].kernel.r);
+            for (size_t i = 0; i < laid.size(); ++i) {
+                const glm::vec4 q4 = v.proj * v.view * glm::vec4(laid[i].kernel.center, 1.0f);
+                const glm::vec2 at = (glm::vec2(q4) / q4.w * 0.5f + 0.5f) * float(kSide);
+                CHECK(glm::distance(at, c.b + c.back * float(i)) < 1.05f * d.radius);
+            }
         }
         std::printf("  at the outline, case %zu, %s%s: %.1f %% of the height apart with the places from the pictures, %.2f %% from the mesh\n", ++number, brushName(c.brush), c.in ? " carved" : "", double(100.0f * off[0]), double(100.0f * off[1]));
         CHECK(off[1] <= 0.05f);
@@ -371,8 +393,10 @@ TEST(screen_sculpt_a_stroke_done_again_at_the_outline_is_the_one_that_waited_whi
 // from its picture.
 TEST(screen_sculpt_a_stroke_lets_go_of_a_mesh_that_changes_under_the_pen) {
     const Ball ball;
-    for (const bool other : {false, true}) {
+    enum class How { Undo, Other, Tree }; // a point put back, another model in its place, and the same model with its tree built anew: node numbers mean other nodes
+    for (const How how : {How::Undo, How::Other, How::Tree}) {
         Mesh mesh = ball.mesh;
+        mesh.clearDirty(); // (as after a frame)
         BVH tree;
         tree.build(mesh);
         PicturePickFrom from;
@@ -386,7 +410,9 @@ TEST(screen_sculpt_a_stroke_lets_go_of_a_mesh_that_changes_under_the_pen) {
         pic.pickWith(std::make_shared<PicturePick>(from, mesh, tree));
         CHECK(pic.dab(d));
         CHECK(pic.picks());
-        if (other) {
+        if (how == How::Tree) {
+            tree.build(mesh);
+        } else if (how == How::Other) {
             mesh = makeIcosphere(3);
         } else {
             mesh.positions[0] *= 1.01f;
@@ -395,6 +421,7 @@ TEST(screen_sculpt_a_stroke_lets_go_of_a_mesh_that_changes_under_the_pen) {
         d.x += 12.0f;
         CHECK(pic.dab(d));
         CHECK(!pic.picks());
+        CHECK(pic.doubted()); // (done again before it is laid)
         CHECK(pic.dabs() == 2);
     }
 }
