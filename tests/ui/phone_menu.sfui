@@ -14,6 +14,7 @@ expect_value pm_depth == 0
 expect_text "Not saved yet"
 expect_value "item_h:##phone.file" >= 144
 expect_value "item_h:##phone.save" >= 144
+expect_value "item_h:##phone2027.more_btn" >= 144
 expect_not "##menu.more"
 expect_not "##search"
 shot 01_sculpt
@@ -24,6 +25,8 @@ wait 0.6
 expect_value pm_depth == 1
 expect_value "item_h:##pm.symmetry" >= 144
 expect_value "item_h:##pm.more" >= 144
+expect_value "item_h:##pm.tools" >= 144
+expect_value "item_h:##pm.draw" >= 144
 expect_value "item_h:##pm.done" >= 144
 expect_value "item_h:##pm.search" >= 144
 shot 02_menu
@@ -123,8 +126,6 @@ expect_value command_palette_open == 0
 # "Back to sculpting" closes from any depth.
 touch_tap "##phone2027.more_btn"
 wait 0.4
-touch_tap "##pm.more"
-wait 0.4
 touch_tap "##pm.tools"
 wait 0.4
 shot 05_tools
@@ -179,6 +180,7 @@ save_name_sheet saved
 touch_tap "##phone.save"
 wait 0.5
 expect_value save_name_open == 1
+shot 07a_save_as
 type "##savename.name" Bust study
 touch_tap "Save##savename.save"
 wait 0.5

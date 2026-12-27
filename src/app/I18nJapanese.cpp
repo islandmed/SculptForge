@@ -10084,6 +10084,10 @@ constexpr Entry kJapanese[] = {
     // The phone's Settings page (PhoneMenu.cpp).
     {"On this device", "この端末内"},
     {"Choose", "選択"},
+    // The phone's Settings page (PhoneMenu.cpp).
+    {"How the brush follows your finger", "ブラシが指を追う方法"},
+    {"Stamps and textures for the brush", "ブラシ用のスタンプとテクスチャ"},
+    {"Strength, add or subtract, pressure", "強さ、盛る・削る、筆圧"},
 };
 
 } // namespace

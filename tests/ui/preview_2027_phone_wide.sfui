@@ -72,8 +72,6 @@ touch_tap "##phone2027.more_btn"
 wait 0.4
 touch_drag_at 0.5 0.6 0.5 0.3     # (sideways the Menu scrolls: header and way back stay)
 wait 0.4
-touch_tap "##pm.more"
-wait 0.4
 touch_tap "##pm.tools"
 wait 0.6
 expect_value p27_sheet == 4
@@ -94,8 +92,6 @@ expect_not "##phone2027.done"
 touch_tap "##phone2027.more_btn"
 wait 0.4
 touch_drag_at 0.5 0.6 0.5 0.3     # (sideways the Menu scrolls: header and way back stay)
-wait 0.4
-touch_tap "##pm.more"
 wait 0.4
 touch_tap "##pm.tools"
 wait 0.4
@@ -134,8 +130,6 @@ touch_tap "##phone2027.more_btn"
 wait 0.4
 touch_drag_at 0.5 0.6 0.5 0.3     # (sideways the Menu scrolls: header and way back stay)
 wait 0.4
-touch_tap "##pm.more"
-wait 0.4
 touch_tap "##pm.tools"
 wait 0.4
 touch_tap "##phone2027.toolpanel"
@@ -147,8 +141,6 @@ shot 07_tool_panel
 touch_tap "##phone2027.more_btn"
 wait 0.4
 touch_drag_at 0.5 0.6 0.5 0.3     # (sideways the Menu scrolls: header and way back stay)
-wait 0.4
-touch_tap "##pm.more"
 wait 0.4
 touch_tap "##pm.tools"
 wait 0.4

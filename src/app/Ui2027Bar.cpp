@@ -193,7 +193,7 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     const bool narrow = touchLayout() && !phone2027() && canvas.w < 600.0f * s;
     const float margin = (narrow ? 8.0f : 12.0f) * s, pad = (low ? 4.0f : 6.0f) * s;
     float gap = 8.0f * s;
-    const float rowH = std::max(44.0f * s, ImGui::GetFrameHeight());
+    const float rowH = std::max(phone2027() ? 48.0f * fingerScale() : 44.0f * s, ImGui::GetFrameHeight()); // (a phone: 48 dp)
     // (a very small phone gives up the side margins before anything, and is never wider than the view)
     const float inner = std::min(canvas.w - 2.0f * pad, std::max(300.0f * s, std::min(canvas.w - 2.0f * margin, (low ? 540.0f : 720.0f) * s) - 2.0f * pad));
     const float w = inner + 2.0f * pad, h = rowH + 2.0f * pad;
@@ -231,8 +231,8 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     float sliderRoom = inner - brushW - moreW - 3.0f * gap - (space ? showW + gap : 0.0f);
     if (sliderRoom < 2.0f * sliderMin) { // narrower than any of that: every part its least
         gap = 4.0f * s;
-        brushW = done ? ImGui::CalcTextSize(tr("Done")).x + 12.0f * s : 44.0f * s;
-        moreW = std::max(44.0f * s, ImGui::CalcTextSize(tr("More")).x + 12.0f * s);
+        brushW = done ? ImGui::CalcTextSize(tr("Done")).x + 12.0f * s : (phone2027() ? 48.0f : 44.0f) * s;
+        moreW = std::max((phone2027() ? 48.0f : 44.0f) * s, ImGui::CalcTextSize(tr("More")).x + 12.0f * s);
         sliderMin = 44.0f * s;
         sliderRoom = inner - brushW - moreW - 3.0f * gap - (space ? showW + gap : 0.0f);
     }

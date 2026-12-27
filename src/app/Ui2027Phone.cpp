@@ -77,7 +77,7 @@ bool App::phone2027() const { return kPhoneLayout2027 && calm2027() && touchLayo
 
 void App::drawPhone2027(const CanvasRect& canvas) {
     const float s = uiScale_;
-    const float margin = 8.0f * s, pad = 8.0f * s, gap = 8.0f * s, rowH = 44.0f * s;
+    const float margin = 8.0f * s, pad = 8.0f * s, gap = 8.0f * s, rowH = 48.0f * fingerScale();
     const ImGuiIO& io = ImGui::GetIO();
     // The room: the view, clear of the camera cut-out and the system's gesture margins.
     const SafeInsets in = safeInsets(), g = gestureInsets();

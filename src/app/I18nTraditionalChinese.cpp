@@ -8865,6 +8865,10 @@ constexpr Entry kTraditionalChinese[] = {
     // The phone's Settings page (PhoneMenu.cpp).
     {"On this device", "在本裝置上"},
     {"Choose", "選擇"},
+    // The phone's Settings page (PhoneMenu.cpp).
+    {"How the brush follows your finger", "筆刷如何跟隨手指"},
+    {"Stamps and textures for the brush", "筆刷的印章和紋理"},
+    {"Strength, add or subtract, pressure", "強度、增減、壓力"},
 };
 
 } // namespace

@@ -81,6 +81,10 @@ struct Row {
 constexpr Row kMenuRows[] = {
     {"symmetry", ICON_LC_FLIP_HORIZONTAL, "Symmetry", "Left and right move together"},
     {"parts", ICON_LC_BOX, "Parts and mesh", "Add a part, more detail, remesh"},
+    {"tools", ICON_LC_BRUSH, "Brush and tools", "Move, rotate, falloff, history, my layout"},
+    {"stroke", ICON_LC_SPLINE, "Stroke", "How the brush follows your finger"},
+    {"alpha", ICON_LC_IMAGE, "Alpha", "Stamps and textures for the brush"},
+    {"draw", ICON_LC_PEN_TOOL, "Draw & Tablet", "Strength, add or subtract, pressure"},
     {"paint", ICON_LC_PALETTE, "Paint", "Colors and textures"},
     {"view", ICON_LC_EYE, "View", "Wireframe, grid, flat shading"},
     {"material", ICON_LC_SUN, "Material and light", "Clay, metal, skin"},
@@ -122,13 +126,9 @@ const char* rowAction(std::string_view key) {
 
 // What More holds. A key that names a palette opens it.
 constexpr Row kMoreRows[] = {
-    {"tools", ICON_LC_BRUSH, "Brush and tools", "Move, rotate, falloff, history, my layout"},
     {"bench", ICON_LC_LAYOUT_GRID, "Workspaces", nullptr},
     {"edit", ICON_LC_PENCIL, "Edit", nullptr},
     {"brush", ICON_LC_BRUSH, "Brush", nullptr},
-    {"draw", ICON_LC_PEN_TOOL, "Draw & Tablet", nullptr},
-    {"stroke", ICON_LC_SPLINE, "Stroke", nullptr},
-    {"alpha", ICON_LC_IMAGE, "Alpha", nullptr},
     {"transform", ICON_LC_MOVE_3D, "Symmetry & Gizmo", nullptr},
     {"script", ICON_LC_SQUARE_TERMINAL, "Scripts", nullptr},
     {"generate", ICON_LC_SPARKLES, "Generate 3D", nullptr},
@@ -188,7 +188,7 @@ void App::drawPhoneStrip(const ShellGeometry& shell) {
     ImFont* small = fontSmall_ ? fontSmall_ : ImGui::GetFont();
     const SafeInsets in = safeInsets();
     const float left = std::max(o.x, in.l) + pad, right = std::min(o.x + w, ImGui::GetIO().DisplaySize.x - in.r) - pad;
-    const float bh = std::min(h - 8.0f * s, 52.0f * s), y = std::floor(o.y + (h - bh) * 0.5f);
+    const float bh = std::min(h - 4.0f * s, 48.0f * s), y = std::floor(o.y + (h - bh) * 0.5f);
     dl->AddLine(ImVec2(o.x, o.y + h - 1.0f), ImVec2(o.x + w, o.y + h - 1.0f), theme::u32(theme::border));
     barSpans_.clear(); // (UI tests check that nothing overlaps)
 
@@ -249,7 +249,7 @@ void App::drawPhoneMenu() {
         phoneMenuAsk_ = false;
     }
     if (phoneMenuPages_.empty()) return;
-    const float s = fingerScale(), pad = 12.0f * s;
+    const float s = fingerScale(), pad = 8.0f * s;
     const ImGuiIO& io = ImGui::GetIO();
     const SafeInsets in = safeInsets(), g = gestureInsets();
     const float left = std::max(in.l, g.l), right = io.DisplaySize.x - std::max(in.r, g.r);
@@ -282,7 +282,7 @@ void App::drawPhoneMenu() {
     ImFont* bold = fontBold_ ? fontBold_ : ImGui::GetFont();
     const float inner = sheet->Size.x - 2.0f * pad;
     const bool sideways = io.DisplaySize.x > io.DisplaySize.y; // the way back goes into the header: more rows show
-    const float headerH = 68.0f * s, footerH = sideways ? 0.0f : 80.0f * s;
+    const float headerH = 52.0f * s, footerH = sideways ? 0.0f : 56.0f * s;
     const ImVec2 origin = ImGui::GetCursorStartPos(); // (scrolled with the content)
     ImRect doneRect, backRect;                        // where "Back to sculpting" and a sub-list's "< page" were drawn
 
@@ -410,7 +410,7 @@ void App::drawPhoneMenu() {
     if (ImGui::BeginChild("##pm.header", ImVec2(inner, headerH), ImGuiChildFlags_AlwaysUseWindowPadding, fixed)) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec2 a = ImGui::GetWindowPos();
-        const float bh = 52.0f * s, by = a.y + std::floor((headerH - bh) * 0.5f);
+        const float bh = 48.0f * s, by = a.y + std::floor((headerH - bh) * 0.5f);
         float tx = a.x + 4.0f * s;
         if (phoneSubList_) { // a sub-list covers the page: "< page" closes it (the press outside it does), and no more
             const Row* here = findRow(page);
@@ -483,10 +483,10 @@ void App::drawPhoneMenu() {
     if (!sideways) ImGui::SetCursorPos(ImVec2(origin.x, scroll + sheet->Size.y - footerH));
     if (!sideways && ImGui::BeginChild("##pm.footer", ImVec2(inner, footerH), ImGuiChildFlags_AlwaysUseWindowPadding, fixed)) {
         const ImVec2 a = ImGui::GetWindowPos();
-        ImGui::SetCursorScreenPos(ImVec2(a.x, a.y + 10.0f * s));
+        ImGui::SetCursorScreenPos(ImVec2(a.x, a.y + 4.0f * s));
         const ImVec2 q = ImGui::GetCursorScreenPos();
-            doneRect = ImRect(q.x, q.y, q.x + inner, q.y + 60.0f * s);
-        if (labelled("##pm.done", ICON_LC_BRUSH, tr("Back to sculpting"), ImVec2(inner, 60.0f * s), theme::u32(theme::accent),
+            doneRect = ImRect(q.x, q.y, q.x + inner, q.y + 48.0f * s);
+        if (labelled("##pm.done", ICON_LC_BRUSH, tr("Back to sculpting"), ImVec2(inner, 48.0f * s), theme::u32(theme::accent),
                      theme::u32(theme::textOnAccent), s, bold)) {
             phoneMenuPages_.clear();
             ImGui::CloseCurrentPopup();
@@ -524,11 +524,11 @@ float App::drawPhoneRow(const char* key, const char* icon, const char* title, co
     if (symmetry)
         for (const char* id : kSymmetryActions)
             if (const Action* a = actions_.find(id); a && a->checked && a->checked()) on = true;
-    const float iconW = 48.0f * s, endW = toggle ? 64.0f * s : 28.0f * s;
+    const float iconW = 42.0f * s, endW = toggle ? 64.0f * s : 28.0f * s;
     const float textW = std::max(1.0f, width - iconW - endW);
     const float th = bold->CalcTextSizeA(bold->FontSize, FLT_MAX, textW, title).y;
-    const float lh = line ? small->CalcTextSizeA(small->FontSize, FLT_MAX, textW, line).y + 2.0f * s : 0.0f;
-    const float h = std::max(62.0f * s, std::ceil(th + lh + 16.0f * s));
+    const float lh = line ? small->CalcTextSizeA(small->FontSize, FLT_MAX, textW, line).y : 0.0f;
+    const float h = std::max(48.0f * s, std::ceil(th + lh + 8.0f * s)); // (compact: 11-12 rows upright, none under a finger)
     ImGui::InvisibleButton((std::string("##pm.") + key).c_str(), ImVec2(width, h));
     const bool act = ImGui::IsItemActive();
     const bool tapped = stillTap(s);
@@ -538,7 +538,7 @@ float App::drawPhoneRow(const char* key, const char* icon, const char* title, co
     dl->AddText(ImVec2(a.x + 12.0f * s, std::floor((a.y + b.y - ImGui::GetFontSize()) * 0.5f)), theme::u32(theme::accent), icon);
     const float ty = std::floor((a.y + b.y - th - lh) * 0.5f);
     dl->AddText(bold, bold->FontSize, ImVec2(a.x + iconW, ty), theme::u32(theme::textBright), title, nullptr, textW);
-    if (line) dl->AddText(small, small->FontSize, ImVec2(a.x + iconW, ty + th + 2.0f * s), theme::u32(theme::textDim), line, nullptr, textW);
+    if (line) dl->AddText(small, small->FontSize, ImVec2(a.x + iconW, ty + th), theme::u32(theme::textDim), line, nullptr, textW);
     if (toggle) {
         const float tw = 52.0f * s, tall = 30.0f * s;
         const ImVec2 p(b.x - tw - 4.0f * s, std::floor((a.y + b.y - tall) * 0.5f));

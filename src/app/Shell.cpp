@@ -2529,7 +2529,7 @@ ShellMetrics App::shellMetrics() const {
         m.bottomInset = homeIndicatorInset();
         m.overlaySides = touchLayout();
         if (touchLayout() && bench2027Base()) m.titleH = std::max(m.titleH, 52.0f); // (the Bench pill is the only Bench switcher on touch: a 44 pt target inside the bar)
-        if (phone2027()) m.titleH = std::max(m.titleH, 64.0f); // (File and Save, 52 dp)
+        if (phone2027()) m.titleH = std::max(m.titleH, 52.0f); // (File and Save, 48 dp)
         if (libraryBrowser_.open() && !cleanView_) m.libraryH = LibraryBrowser::height(layout_, uiScale_); // (overlaid side shelves start below it)
         if (touchLayout() && !shell_.narrow) m.rightDividerW = shell::kTouchDividerW; // (a narrow window: the handle floats over the canvas, drawTrayHandle)
         if (calm2027() && !phone2027() && gap <= 0.0f) { // the tool row and the view rail are the right panel's header

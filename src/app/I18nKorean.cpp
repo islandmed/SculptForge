@@ -9203,6 +9203,10 @@ constexpr Entry kKorean[] = {
     // The phone's Settings page (PhoneMenu.cpp).
     {"On this device", "이 기기에"},
     {"Choose", "선택"},
+    // The phone's Settings page (PhoneMenu.cpp).
+    {"How the brush follows your finger", "브러시가 손가락을 따라가는 방식"},
+    {"Stamps and textures for the brush", "브러시용 스탬프와 텍스처"},
+    {"Strength, add or subtract, pressure", "세기, 더하기와 빼기, 필압"},
 };
 
 } // namespace

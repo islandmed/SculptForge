@@ -10048,6 +10048,10 @@ constexpr Entry kRussian[] = {
     // The phone's Settings page (PhoneMenu.cpp).
     {"On this device", "На этом устройстве"},
     {"Choose", "Выбор"},
+    // The phone's Settings page (PhoneMenu.cpp).
+    {"How the brush follows your finger", "Как кисть следует за пальцем"},
+    {"Stamps and textures for the brush", "Штампы и текстуры для кисти"},
+    {"Strength, add or subtract, pressure", "Сила, добавить или убрать, нажим"},
 };
 
 } // namespace

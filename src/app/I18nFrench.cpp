@@ -10293,6 +10293,10 @@ constexpr Entry kFrench[] = {
     // The phone's Settings page (PhoneMenu.cpp).
     {"On this device", "Sur cet appareil"},
     {"Choose", "Choisir"},
+    // The phone's Settings page (PhoneMenu.cpp).
+    {"How the brush follows your finger", "Comment la brosse suit le doigt"},
+    {"Stamps and textures for the brush", "Tampons et textures pour la brosse"},
+    {"Strength, add or subtract, pressure", "Force, ajouter ou retirer, pression"},
 };
 
 } // namespace
