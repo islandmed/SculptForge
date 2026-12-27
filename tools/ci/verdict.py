@@ -10,6 +10,9 @@
       already ended the run), each SHARD_DIR a test job's (shard.json, ctest.log, failed.txt, output.txt, times.tsv);
       writes OUT/{result.json,summary.md,output.txt,failed.txt,times.tsv,ui-fails/} (+ ui-shots/, shots.txt: SF_T0_SHOTS). A shard that left nothing writes
       no result at all (the caller reruns the failed jobs once, as for any runner that died).
+  tools/ci/verdict.py report LOG OUT [RED_TEST...]
+      from one test job's whole log: OUT/report.json {"fails": every failed case of every RED_TEST with its FAILED file:line,
+      "flaky": the tests that passed only on their retry}. output.txt is a tail and can lose a whole bundle; this is not cut.
   tools/ci/verdict.py ccache OUT HITS MISSES CACHE_KIB CLEANUPS MAXSIZE
       writes OUT/extra.json: the compiler cache's hit rate, size and cleanups (evictions) of this build
   tools/ci/verdict.py --self-test
@@ -29,12 +32,84 @@ build job's start: the queue before it is not in it).
 """
 import json
 import os
+import re
 import shutil
 import sys
 import time
 
 
-def finish(out, result, stage, regex, build_s, test_s, total_s, base, failed, tier, tests_run=0, shards=1, extra=(), full=False, fields=None):
+HEADER = re.compile(r"^\s*\d+/\d+ Test\s+#\d+: (\S+) \.*\s*(.*)$")
+RUNNER_ROOT = re.compile(r"(?:/home/runner/work|/__w)/[^/]+/[^/]+/")
+
+
+def failed_cases_of(log, red):
+    """{red test: {case or message: [where, ...]}} from a job's whole log (the first run and the retry, each test's output
+    under its own result line). A unit bundle's "FAILED file:line" lines belong to the [FAIL] case that ends them; a case
+    that started and never ended (a crash, a time limit) is named too; a UI script says "FAIL file:line: why"."""
+    found = {n: {} for n in red}
+    ended = {}  # the first bad status of each red test, seconds included: a time limit prints no case at all
+    name, how, where, running = None, "", [], ""
+
+    def add(key, lines):
+        have = found[name].setdefault(key, [])
+        have += [x for x in dict.fromkeys(lines) if x not in have]
+
+    def close():
+        nonlocal running, where
+        if name in found and running:
+            add(f"[CRASH] {running} (started, no result: {how})", where)
+        elif name in found:  # (a test that prints FAILED lines and no case: a plain program)
+            for w in where:
+                add(w, [])
+        running, where = "", []
+
+    for line in log.splitlines():
+        h = HEADER.match(line)
+        if h or re.match(r"^\s+Start\s+\d+: ", line) or re.match(r"== \d+ run, |rerunning \d+ ", line):
+            close()
+            name, how = (h[1], re.sub(r"\s*[\d.]+ sec$", "", " ".join(h[2].split()))) if h else (None, "")
+            if name in found and not how.startswith("Passed"):
+                ended.setdefault(name, " ".join(h[2].split()))
+            continue
+        if name not in found:
+            continue
+        t = RUNNER_ROOT.sub("", line.strip())
+        if t.startswith("[ RUN] "):
+            close()
+            running = t[7:]
+        elif t.startswith("[ OK ] "):
+            running, where = "", []
+        elif t.startswith("[FAIL] "):
+            add(re.sub(r" \(\d+ ms\)$", "", t), where)
+            running, where = "", []
+        elif t.startswith(("FAILED ", "EXCEPTION: ")):
+            where.append(t)
+        elif t.startswith("FAIL "):
+            add(t[:300], [])
+    close()
+    for n, cases in found.items():
+        if not cases:  # say what ctest said, and what the runner's run alone said after a hang
+            alone = re.search(rf"over budget under load only: {re.escape(n)} (.+?) \(not counted\)", log)
+            cases[f"{ended.get(n, 'no result line')}, no failed case in its output (see the job's log)"
+                  + (f"; alone: {alone[1]}" if alone else "")] = []
+    return found
+
+
+def report(log, out, red):
+    lines = []
+    for name, cases in failed_cases_of(log, red).items():
+        for case, where in cases.items():
+            lines.append(f"{name}: {case}")
+            lines += [f"    {w[:300]}" for w in where[:5]]
+            if len(where) > 5:
+                lines.append(f"    (+{len(where) - 5} more FAILED lines)")
+    r = {"fails": lines, "flaky": re.findall(r"^flaky: (.+)$", log, re.M)}
+    os.makedirs(out, exist_ok=True)
+    json.dump(r, open(f"{out}/report.json", "w"))
+    return r
+
+
+def finish(out, result, stage, regex, build_s, test_s, total_s, base, failed, tier, tests_run=0, shards=1, extra=(), full=False, fields=None, fails=(), flaky=()):
     os.makedirs(out, exist_ok=True)
     r = {"result": result, "stage": stage, "sha": os.environ.get("GITHUB_SHA", ""), "base": base, "regex": regex,
          "failed": failed.split(), "build_s": int(build_s), "test_s": int(test_s), "total_s": int(total_s), "tier": tier,
@@ -43,20 +118,27 @@ def finish(out, result, stage, regex, build_s, test_s, total_s, base, failed, ti
     r.update(ex.get("fields") or {})
     r.update(fields or {})
     r["full"] = full is True  # (never from a file)
+    r["flaky"], r["fails"] = list(flaky), list(fails)
     json.dump(r, open(f"{out}/result.json", "w"), indent=1)
     # (a push-tier green is the per-push smoke, never the READY verdict: its title says so; a notes-tier green says what it did not run)
-    lines = [f"## T0 {result}" + ("" if result == "green" else f" ({stage})") + (" (push tier: not a READY verdict)" if tier == "push" else " (filter tier: a targeted test run, not a READY verdict)" if tier == "filter" else " (guide tier: the guide build and its tests: a READY basis only for a guide-only delta)" if tier == "guide" else "")
+    lines = [f"## T0 {result.upper()} `{r['sha'][:8]}`" + ("" if result == "green" else f" ({stage})") + (" (push tier: not a READY verdict)" if tier == "push" else " (filter tier: a targeted test run, not a READY verdict)" if tier == "filter" else " (guide tier: the guide build and its tests: a READY basis only for a guide-only delta)" if tier == "guide" else "")
              + (" (notes tier: no build, no tests)" if tier == "notes" else ""), "",
              f"- commit `{r['sha'][:8]}`, base `{base[:8]}`; build {build_s} s, tests {test_s} s, {total_s} s in all",
              f"- tests: `{regex or 'none'}`" + (f", {tests_run} run in {shards} runner(s)" if tests_run else "")]
     if r["failed"]:
         lines += ["- failed: " + " ".join(f"`{n}`" for n in r["failed"])]
+    lines += [f"- passed only on retry: {x}" for x in r["flaky"]]
     lines += list(ex.get("lines") or []) + list(extra)
+    if r["fails"]:
+        lines += ["", "### every failed case", "", "```", *r["fails"], "```"]
     for name, title in (("failed.txt", "LastTestsFailed + FAILED lines"), ("output.txt", "output on failure (last 300 lines)")):
         p = f"{out}/{name}"
         if os.path.exists(p) and os.path.getsize(p):
             lines += ["", f"### {title}", "", "```", open(p, errors="replace").read()[-60000:].rstrip(), "```"]
     open(f"{out}/summary.md", "w").write("\n".join(lines) + "\n")
+    if os.environ.get("GITHUB_ACTIONS"):  # (every job ends "success": the verdict stands on the run's page as an annotation)
+        kind = "notice" if result == "green" else "error"
+        print(f"::{kind} title=T0 {result.upper()} {r['sha'][:8]}::" + (" ".join(r["failed"]) or "no failed test")[:1000])
     return r
 
 
@@ -132,13 +214,16 @@ def merge(out, plan_dir, shard_dirs):
               f"{' or the store job' if plan.get('store') and st is None else ''}: no verdict")
         return 0
     failed, notes, out_txt, failed_txt, times, rows, ran = [], [], [], [], [], [], 0
-    shots = []
+    shots, fails, flaky = [], [], []
     ui = f"{out}/ui-fails"
     for k in range(n):
         d, s = shards[k]
         failed += s.get("failed", [])
         ran += s.get("ran", 0)
         rows.append((k, s.get("tests", 0), s.get("test_s", 0), s.get("result", "red")))
+        rep = read_json(f"{d}/report.json") or {}
+        fails += rep.get("fails", [])
+        flaky += rep.get("flaky", [])
         if s.get("result") != "green":
             for name, acc in (("output.txt", out_txt), ("failed.txt", failed_txt)):
                 t = read_text(f"{d}/{name}").strip()
@@ -180,7 +265,7 @@ def merge(out, plan_dir, shard_dirs):
     green = not failed and all(r == "green" for *_, r in rows)
     finish(out, "green" if green else "red", "test" if green else stage, plan.get("regex", ""), plan.get("build_s", 0),
            max([s.get("test_s", 0) for _, s in shards.values()] or [0]), elapsed, plan.get("base", ""), " ".join(failed),
-           plan.get("tier", "ready"), ran, n, extra, full=plan.get("full") is True and green,
+           plan.get("tier", "ready"), ran, n, extra, full=plan.get("full") is True and green, fails=fails, flaky=flaky,
            fields={**(plan.get("fields") or {}), **({"jobs": plan["jobs"]} if plan.get("jobs") else {})})
     if plan.get("lines"):  # (the compiler cache line: after the run's own lines, before the tables)
         t = read_text(f"{out}/summary.md")
@@ -193,6 +278,7 @@ def self_test():
     import tempfile
     with tempfile.TemporaryDirectory() as d:
         os.environ["GITHUB_SHA"] = "a" * 40
+        os.environ.pop("GITHUB_ACTIONS", None)  # (the made-up verdicts below must not annotate the real run)
         pl, o = f"{d}/plan", f"{d}/out"
         os.makedirs(pl)
         json.dump({"n": 2, "regex": "x", "build_s": 5, "base": "b" * 40, "tier": "ready", "started": time.time() - 90}, open(f"{pl}/plan.json", "w"))
@@ -301,8 +387,48 @@ def self_test():
         json.dump({"early": True, "started": time.time()}, open(f"{nd}/plan.json", "w"))
         merge(f"{d}/o3", nd, [])
         assert json.load(open(f"{d}/o3/result.json"))["notes_only"] is True
+        self_test_report(f"{d}/rep")
     print("verdict.py self-test ok")
     return 0
+
+
+def self_test_report(d):
+    """Two red unit bundles and one flaky test in ONE job (run 52082164721 showed one bundle's output of two)."""
+    root = "/home/runner/work/SculptForge/SculptForge/"
+    log = "\n".join([
+        "        Start  10: bundle_a", " 1/3 Test  #10: bundle_a .......***Failed  206.57 sec",
+        "[ RUN] quiet", f"  FAILED {root}tests/x.cpp:1: not of a red case", "[ OK ] quiet (1 ms)",
+        "[ RUN] pen", "== groove", f"  FAILED {root}tests/a.cpp:397: most < 0.1f", f"  FAILED {root}tests/a.cpp:397: most < 0.1f", "[FAIL] pen (4659 ms)",
+        *["noise"] * 500,
+        "        Start  18: bundle_b", " 2/3 Test  #18: bundle_b .......***Exception: SegFault  2.00 sec",
+        "[ RUN] clay", "  EXCEPTION: bad_alloc", "[FAIL] clay (5 ms)", "[ RUN] crasher",
+        " 3/3 Test  #20: ui_shaky .......***Failed    3.00 sec", "FAIL m.sfui:6: x", "",
+        "rerunning 3 failed test(s) once", " 1/2 Test  #10: bundle_a .......***Failed  111.15 sec",
+        "[ RUN] pen", f"  FAILED {root}tests/a.cpp:397: most < 0.1f", "[FAIL] pen (3786 ms)",
+        "flaky: ui_shaky passed after retry (m.sfui:6: x)",
+        "== 3 run, 0 cached, 2 failed, 1 flaky", "FAILED: bundle_a", "FAILED: bundle_b"])
+    r = report(log, f"{d}/s0", ["bundle_a", "bundle_b"])
+    assert r["fails"] == ["bundle_a: [FAIL] pen", "    FAILED tests/a.cpp:397: most < 0.1f", "bundle_b: [FAIL] clay",
+                          "    EXCEPTION: bad_alloc", "bundle_b: [CRASH] crasher (started, no result: ***Exception: SegFault)"], r
+    assert r["flaky"] == ["ui_shaky passed after retry (m.sfui:6: x)"], r
+    assert report(log, f"{d}/s1", ["gone"])["fails"] == ["gone: no result line, no failed case in its output (see the job's log)"]
+    hung = ("13/232 Test #1316: ui_matrix ....***Timeout 180.02 sec\n\n== 232 run, 0 cached, 1 failed\n"
+            "2/3 Test #1316: ui_matrix ....   Passed   46.63 sec\n"
+            "::warning::over budget under load only: ui_matrix 180.0 s in the run, 46.6 s alone (not counted)\n")
+    assert report(hung, f"{d}/s1", ["ui_matrix"])["fails"] == [
+        "ui_matrix: ***Timeout 180.02 sec, no failed case in its output (see the job's log); alone: 180.0 s in the run, 46.6 s alone"]
+    plain = " 1/1 Test  #26: shade ....***Failed    5.60 sec\nturned: 213\n  FAILED tone map 0\n"
+    assert report(plain, f"{d}/s1", ["shade"])["fails"] == ["shade: FAILED tone map 0"]
+    os.makedirs(f"{d}/plan")
+    json.dump({"n": 1, "regex": "x", "started": time.time()}, open(f"{d}/plan/plan.json", "w"))
+    report(log, f"{d}/s0", ["bundle_a", "bundle_b"])
+    for result, failed in (("red", ["bundle_a", "bundle_b"]), ("green", [])):
+        json.dump({"shard": 0, "result": result, "failed": failed, "ran": 3, "tests": 3, "test_s": 9}, open(f"{d}/s0/shard.json", "w"))
+        merge(f"{d}/out", f"{d}/plan", [f"{d}/s0"])
+        text = read_text(f"{d}/out/summary.md")
+        assert text.startswith(f"## T0 {result.upper()} `aaaaaaaa`"), text
+        assert "- passed only on retry: ui_shaky" in text and "bundle_b: [FAIL] clay" in text and "tests/a.cpp:397" in text, text
+        assert read_json(f"{d}/out/result.json")["flaky"] == r["flaky"]
 
 
 def main(argv):
@@ -310,6 +436,9 @@ def main(argv):
         return self_test()
     if argv[:1] == ["finish"] and len(argv) >= 11:
         finish(*argv[1:])
+        return 0
+    if argv[:1] == ["report"] and len(argv) >= 3:
+        report(read_text(argv[1]), argv[2], argv[3:])
         return 0
     if argv[:1] == ["ccache"] and len(argv) >= 6:
         ccache_extra(argv[1], int(argv[2]), int(argv[3]), int(argv[4]), int(argv[5]), argv[6] if len(argv) > 6 else "")
