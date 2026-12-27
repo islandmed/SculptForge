@@ -154,6 +154,12 @@ glm::vec3 weightLeans(const Mesh& mesh, std::span<const float> weights, uint32_t
     return t1 * ((ga * bb - gb * ab) / det) + t2 * ((gb * aa - ga * ab) / det);
 }
 
+// A point of no triangle: no brush reaches it on the mesh (its tree has the triangles' points only), and nobody sees it.
+bool loose(const Mesh& mesh, uint32_t v) {
+    const auto ring = mesh.neighbors(v);
+    return ring.begin() == ring.end();
+}
+
 // One of `one` points, by its number alone, so it leans no way.
 bool scattered(uint32_t v, size_t one) { return one <= 1 || (uint64_t(v) * 0x9E3779B97F4A7C15ull >> 32) % one == 0; }
 
@@ -326,6 +332,19 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, std::
             for (size_t i = from; i < to; ++i) put(i, all[i]);
         }, 1 << 14);
     }
+    std::vector<uint8_t> parted((g->who.size() + kPart - 1) / kPart, 0);
+    poolFor(g->who.size(), [&](size_t from, size_t to) {
+        for (size_t i = from; i < to && !parted[from / kPart]; ++i) parted[from / kPart] = loose(mesh, g->who[i]);
+    }, kPart);
+    if (std::any_of(parted.begin(), parted.end(), [](uint8_t p) { return p != 0; })) {
+        size_t kept = 0, dense = 0;
+        for (size_t i = 0; i < g->who.size(); ++i) {
+            if (!loose(mesh, g->who[i])) g->who[kept] = g->who[i], g->pos[kept] = g->pos[i], g->nrm[kept] = g->nrm[i], ++kept;
+            if (i + 1 == g->dense) dense = kept;
+        }
+        g->dense = dense;
+        size(kept);
+    }
     g->know(mesh, weights, edges);
 }
 
@@ -456,7 +475,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
         poolFor(positions.size(), [&](size_t from, size_t to) {
             size_t cell = 0;
             for (size_t i = from; i < to; ++i)
-                if (wide.start(positions[i], cell) && !(weights.size() && weights[i] < 0.0f)) parts[from / kPart].push_back(uint32_t(i));
+                if (wide.start(positions[i], cell) && !(weights.size() && weights[i] < 0.0f) && !loose(mesh, uint32_t(i))) parts[from / kPart].push_back(uint32_t(i));
         }, kPart);
         size_t total = 0;
         for (const auto& p : parts) total += p.size();
