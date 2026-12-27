@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 # ui_picture_stroke_quick: plays quick_stroke.sfui twice (without and with SF_STROKE_LOG) and quick_parts.sfui in the app's own loop.
-#   check_quick_take.py APP TAKES_DIR OUT_DIR
+# ui_picture_stroke_ahead (AHEAD): the takes of a picture taken while the pen rests, before the press.
+#   check_quick_take.py APP TAKES_DIR OUT_DIR [AHEAD]
 import glob, os, shutil, struct, subprocess, sys, zlib
 
 app, takes, root = sys.argv[1], sys.argv[2], sys.argv[3]
+ahead = len(sys.argv) > 4
 shutil.rmtree(root, ignore_errors=True)
 fails = []
 
@@ -31,7 +33,13 @@ def want(name, log, text, times):
         fails.append(f"{name}: '{text}' {log.count(text)} times in the log, {times} wanted")
 
 
-for name, more, times in (("quick", {}, 0), ("quick-log", {"SF_STROKE_LOG": "1"}, 1)):
+def done():
+    for f in fails:
+        print("FAIL", f)
+    sys.exit(1 if fails else 0)
+
+
+for name, more, times in () if ahead else (("quick", {}, 0), ("quick-log", {"SF_STROKE_LOG": "1"}, 1)):
     log, _ = play(name, "quick_stroke", SF_PICTURE_LAY_DELAY_MS="1500", SF_PICTURE_KEEP_S="3", **more)
     want(name, log, "number 2 on its picture, done again on the mesh", 1)
     want(name, log, "px of depth from what was shown", times)
@@ -40,6 +48,17 @@ for name, more, times in (("quick", {}, 0), ("quick-log", {"SF_STROKE_LOG": "1"}
     between = log.split("of the card's memory given back")
     if len(between) < 2 or "the pen is near" not in between[1]:
         fails.append(f"{name}: the memory was not taken again as the pen came near, before the press")
+if not ahead:
+    log, out = play("parts", "quick_parts", SF_PICTURE_FAIL="2")
+    want("parts", log, "moved by the processor", 1)
+    want("parts", log, "no picture to paint on, the mesh takes this stroke", 1)
+    want("parts", log, "not this one", 0)
+    exports = [os.path.join(out, f) for f in ("parts-before.ply", "parts-after.ply")]
+    if not all(os.path.exists(f) and os.path.getsize(f) for f in exports):
+        fails.append("parts: an export is missing")
+    elif open(exports[0], "rb").read() == open(exports[1], "rb").read():
+        fails.append("parts: the stroke moved nothing")
+    done()
 log, _ = play("ahead", "quick_ahead", SF_PICTURE_AHEAD="check")
 want("ahead", log, "(taken ahead)", 3)
 want("ahead", log, "taken now: the same to the bit", 3)
@@ -61,15 +80,4 @@ if "taken now: the same to the bit" not in log:
 log, _ = play("blind", "quick_ahead_changes", SF_PICTURE_AHEAD="blind") # (without the count of uploads the same check must see an old picture)
 if "NOT THE SAME" not in log:
     fails.append("blind: the check doesn't see a Lit Sphere's contents changed")
-log, out = play("parts", "quick_parts", SF_PICTURE_FAIL="2")
-want("parts", log, "moved by the processor", 1)
-want("parts", log, "no picture to paint on, the mesh takes this stroke", 1)
-want("parts", log, "not this one", 0)
-exports = [os.path.join(out, f) for f in ("parts-before.ply", "parts-after.ply")]
-if not all(os.path.exists(f) and os.path.getsize(f) for f in exports):
-    fails.append("parts: an export is missing")
-elif open(exports[0], "rb").read() == open(exports[1], "rb").read():
-    fails.append("parts: the stroke moved nothing")
-for f in fails:
-    print("FAIL", f)
-sys.exit(1 if fails else 0)
+done()
