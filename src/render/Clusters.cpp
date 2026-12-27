@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "render/Clusters.h"
+#include "core/FrameSpans.h"
 #include "core/AtomicRef.h"
 
 #include "core/ThreadPool.h"
@@ -558,6 +559,7 @@ std::vector<uint32_t> updateCoarseLevels(CoarseLevels& L, const Mesh& mesh, cons
     std::vector<uint32_t> changed;
     const size_t nv = mesh.vertexCount();
     if (L.levels.empty() || dirty.empty() || L.vertexCell.size() != nv) return changed;
+    framespans::Span first("coarse: level 0, from the mesh");
     const auto fromGpu = order.fromGpu();
     const uint32_t base0 = L.levels[0].base;
     // The level-0 cells of the dirty clusters' vertices (the build's cells: membership doesn't change).
@@ -591,8 +593,10 @@ std::vector<uint32_t> updateCoarseLevels(CoarseLevels& L, const Mesh& mesh, cons
             if (l > 1e-12f) L.normals[cells[i]] = nsum / l;
         }
     }, 1024);
+    first.end();
     changed = cells;
-    coarseAttributes(L, mesh, cells);
+    { SF_SPAN("coarse: colours and mask"); coarseAttributes(L, mesh, cells); }
+    SF_SPAN("coarse: the levels above");
     for (size_t level = 1; level < L.levels.size() && !cells.empty(); ++level) {
         std::vector<uint32_t> up;
         up.reserve(cells.size());
