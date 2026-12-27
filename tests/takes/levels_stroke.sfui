@@ -76,6 +76,9 @@ drag_frames 0.44 0.44 0.56 0.50 8 held-first
 wait_value picture_strokes_waiting == 1 1
 key shift+d
 wait_value subdiv_level == 3 1
+wait_value subdiv_level == 2 60
+wait_value stroke_draining == 0 60
+wait_idle 30
 drag_frames 0.44 0.56 0.56 0.52 8 held-second
 wait_value picture_strokes_waiting == 0 60
 wait_value stroke_draining == 0 60
@@ -188,6 +191,8 @@ brush_size 14
 drag_frames 0.44 0.44 0.56 0.50 8 sheld-first
 wait_value picture_strokes_waiting == 1 1
 key ctrl+s
+wait_value stroke_draining == 0 60
+wait_idle 30
 drag_frames 0.44 0.56 0.56 0.52 8 sheld-second
 wait_value picture_strokes_waiting == 0 60
 wait_value stroke_draining == 0 60

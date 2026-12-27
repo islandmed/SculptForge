@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # ui_picture_stroke_levels: plays tests/takes/levels_stroke.sfui in the app's own loop and compares what it exported.
+# Not covered: a second stroke drawn and lifted before the waiting step has run goes to the mesh (the held press's replay).
 #   check_levels_take.py APP TAKE OUT_DIR
 import glob, os, shutil, subprocess, sys
 
