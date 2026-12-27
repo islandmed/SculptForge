@@ -234,6 +234,19 @@ def self_test():
     return 0 if ok else 1
 
 
+# The mesh shader's functions that the held picture's shading (src/render/PictureShade.h) has a copy of
+SAME_SHADING = ("addedLights", "envSample", "shIrradiance", "toneMapped", "directLights", "pbrShade")
+PICTURE_SHADE_MAIN = """out vec4 fragColor;
+void main() { vec3 n = normalize(gl_FragCoord.xyz); fragColor = vec4(reshaded(vec3(0.5), ivec2(gl_FragCoord.xy), n, vec3(0.0, 0.0, 1.0), n.zxy, vec3(0.0, 0.0, 1.0)), 1.0); }
+"""
+
+
+def function(text, name):
+    """The text of a GLSL function that ends with a brace in the first column."""
+    m = re.search(rf"^\w+ {name}\(.*?^}}$", text, re.M | re.S)
+    return m.group(0) if m else ""
+
+
 MOST = []  # (textures read, program, stage) of each program's fullest stage
 
 
@@ -298,6 +311,15 @@ def main():
         else:
             jobs.append((name, stages))
     renderer = files["Renderer.cpp"]
+    shade = constants(ROOT / "src/render/PictureShade.h")["kPictureShadeSH"]
+    for values in ([], ["PICTURE_VALUES"]):
+        body = "#version 330 core\n#ifdef PICTURE_VALUES\nvoid pictureValues(ivec2 p, inout vec3 c, inout float r, inout float m) { r += float(p.x); }\n#endif\n" + shade + PICTURE_SHADE_MAIN
+        full = "#version 330 core\nvoid main() { gl_Position = vec4(float(gl_VertexID)); }\n"
+        jobs.append((f"picture's materials {' '.join(values)}", [("vert", es_source(full, []), desktop_source(full, [])), ("frag", es_source(body, values), desktop_source(body, values))]))
+    for name in SAME_SHADING:
+        ours, theirs = function(shade, name), function(renderer["kMeshFS"], name)
+        if not ours or ours != theirs:
+            errors.append(f"{name}() in src/render/PictureShade.h is not the mesh shader's (Renderer.cpp, kMeshFS): keep them the same, word for word")
     micro = files["MicroRenderer.cpp"]["kMicroVS"]
     for key, defs in mesh_variants():
         # (micro programs: the micro vertex shader and the mesh fragment shader under MICRO; the geometry shader with TEXTURED)
