@@ -1,0 +1,127 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// ScreenSculpt::pen(): the dabs are the way's, not the pen's speed or how often it reports; between them the picture goes on smoothly.
+#include "TestHarness.h"
+
+#include "core/ScreenSculpt.h"
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <cmath>
+#include <cstdio>
+#include <vector>
+
+using namespace sf;
+
+namespace {
+
+constexpr int kSize = 320;
+constexpr float kR = 50.0f, kSpacing = kR * 0.15f; // pixels
+
+ScreenSculpt::View view() {
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 3.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    v.proj = glm::perspective(0.6f, 1.0f, 0.1f, 10.0f);
+    v.width = v.height = kSize;
+    return v;
+}
+
+std::vector<float> waves(const ScreenSculpt::View& v) {
+    std::vector<float> depth(size_t(kSize) * kSize);
+    for (int y = 0; y < kSize; ++y)
+        for (int x = 0; x < kSize; ++x) {
+            const glm::vec4 c = v.proj * v.view * glm::vec4(0.0f, 0.0f, 0.06f * std::sin(float(x) * 0.09f) * std::cos(float(y) * 0.07f), 1.0f);
+            depth[size_t(y) * kSize + size_t(x)] = c.z / c.w * 0.5f + 0.5f;
+        }
+    return depth;
+}
+
+struct Play {
+    ScreenSculpt pic;
+    float jump = 0.0f; // the most a pixel goes from one report of the pen to the next
+    size_t reports = 0;
+    std::vector<float> before;
+};
+
+// A straight stroke of 19.4 spacings; the pen reports where `at` says, from 0 to 1.
+template <class F> Play play(BrushType brush, int reports, F at) {
+    Play p;
+    const ScreenSculpt::View v = view();
+    CHECK(p.pic.begin(v, waves(v)));
+    const glm::vec2 a(80.0f, 120.0f), b = a + glm::normalize(glm::vec2(3.0f, 1.0f)) * (19.4f * kSpacing);
+    glm::vec2 last = a;
+    for (int i = 0; i <= reports; ++i) {
+        const glm::vec2 x = glm::mix(a, b, float(at(double(i) / reports)));
+        ScreenSculpt::Dab d;
+        d.x = x.x, d.y = x.y, d.radius = kR, d.strength = 0.5f, d.brush = brush, d.share = glm::distance(x, last) / kSpacing;
+        last = x;
+        CHECK(p.pic.pen(d));
+        const std::span<const float> now = p.pic.moved();
+        if (i > 1)
+            for (size_t k = 0; k < now.size(); ++k) p.jump = std::max(p.jump, std::abs(now[k] - p.before[k]));
+        p.before.assign(now.begin(), now.end());
+        ++p.reports;
+    }
+    p.pic.lift();
+    return p;
+}
+
+} // namespace
+
+TEST(screen_sculpt_the_pens_speed_makes_no_other_dabs) {
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Flatten, BrushType::Crease}) {
+        const Play quick = play(brush, 9, [](double t) { return t; });
+        const Play slow = play(brush, 700, [](double t) { return t; });
+        const Play uneven = play(brush, 160, [](double t) { return t * t * (3.0 - 2.0 * t); });
+        float most = 0.0f;
+        for (float m : quick.pic.moved()) most = std::max(most, std::abs(m));
+        CHECK(quick.pic.dabs() == 20); // (one at the press, one a spacing; the last 0.4 of one makes none)
+        for (const Play* other : {&slow, &uneven}) {
+            CHECK(other->pic.dabs() == 20);
+            const auto a = quick.pic.onMesh(nullptr, nullptr), b = other->pic.onMesh(nullptr, nullptr);
+            CHECK(a.size() == b.size());
+            float apart = 0.0f, picture = 0.0f;
+            for (size_t i = 0; i < std::min(a.size(), b.size()); ++i) {
+                apart = std::max(apart, glm::distance(a[i].kernel.center, b[i].kernel.center) / a[i].kernel.r);
+                CHECK(a[i].share == 1.0f);
+            }
+            for (size_t i = 0; i < quick.pic.moved().size(); ++i) picture = std::max(picture, std::abs(quick.pic.moved()[i] - other->pic.moved()[i]));
+            std::printf("  %s, %zu reports against %zu: dabs at most %.6f radii apart, the picture %.5f of %.3f px\n", brushName(brush), other->reports, quick.reports, double(apart), double(picture), double(most));
+            CHECK(apart < 1e-3f);
+            CHECK(picture < 0.01f * most);
+        }
+        // Seven hundred reports for twenty dabs: no report shows as much as a whole one at once.
+        const Play one = play(brush, 1, [](double) { return 0.0; });
+        float dab = 0.0f;
+        for (float m : one.pic.moved()) dab = std::max(dab, std::abs(m));
+        std::printf("  %s: a report moves a pixel %.4f px at most, a dab %.4f\n", brushName(brush), double(slow.jump), double(dab));
+        CHECK(slow.jump < 0.25f * dab);
+    }
+}
+
+TEST(screen_sculpt_a_begun_dab_leaves_nothing_when_the_pen_lifts) {
+    const ScreenSculpt::View v = view();
+    const std::vector<float> depth = waves(v);
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        ScreenSculpt a, b;
+        CHECK(a.begin(v, depth));
+        CHECK(b.begin(v, depth));
+        ScreenSculpt::Dab d;
+        d.x = 150.0f, d.y = 160.0f, d.radius = kR, d.strength = 0.5f, d.brush = brush;
+        CHECK(a.pen(d));
+        CHECK(b.pen(d));
+        d.x += 0.6f * kSpacing, d.share = 0.6f;
+        CHECK(b.pen(d));
+        CHECK(!std::equal(a.moved().begin(), a.moved().end(), b.moved().begin()));
+        b.lift();
+        CHECK(std::equal(a.moved().begin(), a.moved().end(), b.moved().begin()));
+        CHECK(std::equal(a.kept().begin(), a.kept().end(), b.kept().begin(), b.kept().end()));
+        CHECK(b.dabs() == 1);
+        CHECK(b.onMesh(nullptr, nullptr).size() == 1);
+        ScreenSculpt next; // (and the next stroke, on that picture, begins with a whole dab again)
+        next.beginOn(b);
+        CHECK(next.pen(d));
+        CHECK(next.dabs() == 1);
+    }
+}

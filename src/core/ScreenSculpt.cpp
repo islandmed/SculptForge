@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 namespace sf {
 
@@ -46,6 +47,7 @@ void ScreenSculpt::Rect::add(const Rect& o) {
 void ScreenSculpt::clear() {
     dabs_ = 0;
     laid_.clear();
+    run_.down = false, run_.way = 0.0, run_.box = {};
     changed_ = {};
     before_.clear(), shown_.clear(), kept_.clear(), notes_.clear();
 }
@@ -180,24 +182,29 @@ float ScreenSculpt::Sheet::share(float dx, float dy, float z) const {
     return all > 0.0f ? sum / all : 1.0f;
 }
 
+bool ScreenSculpt::settle(float& ax, float& ay, float r) const {
+    if (shows(ax, ay)) return true; // (else sliding over an outline: as pickNearCursor does on the mesh)
+    const int w = v_.width, h = v_.height;
+    const float fromX = ax, fromY = ay;
+    float best = r * r;
+    const int x0 = std::max(0, int(ax - r)), y0 = std::max(0, int(ay - r)), x1 = std::min(w, int(ax + r) + 1), y1 = std::min(h, int(ay + r) + 1);
+    for (int y = y0; y < y1; ++y) {
+        const float dy = float(y) + 0.5f - fromY;
+        if (dy * dy >= best) continue;
+        for (int x = x0; x < x1; ++x) {
+            const float dx = float(x) + 0.5f - fromX, far = dx * dx + dy * dy;
+            if (far < best && z_[size_t(y) * size_t(w) + size_t(x)] > kBackground) best = far, ax = float(x) + 0.5f, ay = float(y) + 0.5f;
+        }
+    }
+    return shows(ax, ay);
+}
+
 bool ScreenSculpt::dab(const Dab& asked) {
     Dab d = asked;
     const int w = v_.width, h = v_.height;
     const float r = std::max(d.radius, 1.0f);
     if (!std::isfinite(d.x) || !std::isfinite(d.y) || !std::isfinite(d.strength) || !std::isfinite(r)) return false;
-    if (!shows(d.x, d.y)) { // (sliding over an outline: as pickNearCursor does on the mesh)
-        float best = r * r;
-        const int x0 = std::max(0, int(d.x - r)), y0 = std::max(0, int(d.y - r)), x1 = std::min(w, int(d.x + r) + 1), y1 = std::min(h, int(d.y + r) + 1);
-        for (int y = y0; y < y1; ++y) {
-            const float dy = float(y) + 0.5f - asked.y;
-            if (dy * dy >= best) continue;
-            for (int x = x0; x < x1; ++x) {
-                const float dx = float(x) + 0.5f - asked.x, far = dx * dx + dy * dy;
-                if (far < best && z_[size_t(y) * size_t(w) + size_t(x)] > kBackground) best = far, d.x = float(x) + 0.5f, d.y = float(y) + 0.5f;
-            }
-        }
-        if (!shows(d.x, d.y)) return false;
-    }
+    if (!settle(d.x, d.y, r)) return false;
     const float at = z_[size_t(int(d.y)) * size_t(w) + size_t(int(d.x))];
     const Rule* rule = d.rule ? d.rule.get() : ruleOf(d.brush);
     const bool clay = !rule && d.brush == BrushType::Clay, standard = !rule && d.brush == BrushType::Standard;
@@ -298,6 +305,15 @@ bool ScreenSculpt::dab(const Dab& asked) {
     const float wide = other && l.mesh.rule ? r * l.mesh.rule->reach : r; // pixels
     Rect box{std::max(0, int(std::floor(d.x - wide))), std::max(0, int(std::floor(d.y - wide))), std::min(w, int(std::ceil(d.x + wide)) + 1),
              std::min(h, int(std::ceil(d.y + wide)) + 1)};
+    if (run_.showing) {
+        run_.box = box;
+        const auto keep = [&](const std::vector<float>& from, std::vector<float>& to) {
+            to.clear();
+            if (from.empty() || box.empty()) return;
+            for (int y = box.y0; y < box.y1; ++y) to.insert(to.end(), from.begin() + ptrdiff_t(y) * w + box.x0, from.begin() + ptrdiff_t(y) * w + box.x1);
+        };
+        keep(z_, run_.z), keep(moved_, run_.moved), keep(shown_, run_.shown), keep(kept_, run_.kept), keep(notes_, run_.notes);
+    }
     poolFor(size_t(box.y1 - box.y0), [&](size_t from, size_t to) {
         for (int y = box.y0 + int(from); y < box.y0 + int(to); ++y) {
             const float dy = float(y) + 0.5f - d.y, half = std::sqrt(std::max(0.0f, wide * wide - dy * dy));
@@ -323,6 +339,56 @@ bool ScreenSculpt::dab(const Dab& asked) {
     changed_.add(box);
     ++dabs_;
     return true;
+}
+
+void ScreenSculpt::unshow() {
+    const Rect box = std::exchange(run_.box, Rect{});
+    if (box.empty()) return;
+    const size_t w = size_t(v_.width), n = size_t(box.x1 - box.x0);
+    const auto back = [&](std::vector<float>& to, const std::vector<float>& from) {
+        for (size_t y = 0; y * n < from.size(); ++y) std::copy_n(from.begin() + ptrdiff_t(y * n), n, to.begin() + ptrdiff_t((size_t(box.y0) + y) * w + size_t(box.x0)));
+    };
+    back(z_, run_.z), back(moved_, run_.moved), back(shown_, run_.shown), back(kept_, run_.kept), back(notes_, run_.notes);
+    changed_.add(box);
+}
+
+bool ScreenSculpt::pen(const Dab& to) {
+    constexpr double kHair = 1e-3; // (five fifths are one)
+    unshow();
+    bool any = false;
+    const double way = std::isfinite(to.share) ? std::clamp(double(to.share), 0.0, 64.0) : 0.0;
+    const auto whole = [&](float t) {
+        Dab d = to;
+        d.x = glm::mix(run_.last.x, to.x, t), d.y = glm::mix(run_.last.y, to.y, t);
+        d.radius = glm::mix(run_.last.radius, to.radius, t), d.strength = glm::mix(run_.last.strength, to.strength, t);
+        d.share = 1.0f;
+        any = dab(d) || any;
+    };
+    if (!run_.down) {
+        run_.down = true, run_.last = to, run_.way = 0.0;
+        whole(1.0f);
+    } else {
+        double next = 1.0 - run_.way; // on this piece of the way
+        for (; way >= next - kHair && way > 0.0; next += 1.0) whole(float(std::clamp(next / way, 0.0, 1.0)));
+        run_.way = std::max(way - (next - 1.0), 0.0);
+        run_.last = to;
+    }
+    if (run_.way > kHair) {
+        Dab d = to;
+        d.share = float(std::min(run_.way, 1.0));
+        run_.showing = true;
+        if (dab(d)) laid_.pop_back(), --dabs_, any = true;
+        run_.showing = false;
+    } else if (!any && std::isfinite(to.x) && std::isfinite(to.y) && std::isfinite(to.radius)) { // (a pen that rests on the surface is still on it)
+        float x = to.x, y = to.y;
+        any = settle(x, y, std::max(to.radius, 1.0f));
+    }
+    return any;
+}
+
+void ScreenSculpt::lift() {
+    unshow();
+    run_.down = false, run_.way = 0.0;
 }
 
 ScreenSculpt::Rect ScreenSculpt::takeChanged() {

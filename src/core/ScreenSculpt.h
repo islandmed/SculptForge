@@ -62,6 +62,11 @@ public:
     bool shows(float x, float y) const; // the surface, at this pixel
     // Lays one dab: where the pen is, or, off the surface but the brush still over it, at the nearest place it shows. False: nothing there.
     bool dab(const Dab& d);
+    // The pen has come here. Dab::share: the way since the last call, 1 = the brush's usual spacing (at the press: whatever). Dabs are laid where that way
+    // makes a whole one, at one place however fast the pen is or how often it reports; what it has gone since shows on the picture as that share of the
+    // next dab, and counts for nothing else. False: no surface under the brush.
+    bool pen(const Dab& d);
+    void lift(); // the pen is up: the share it had begun goes, as the brush on the mesh lays none there
     // How far each pixel has moved toward the eye since begin(), all the strokes since then together, in pixels of depth.
     std::span<const float> moved() const { return shown_.empty() ? moved_ : shown_; }
     // Clay only (else empty): how much of each pixel's depth below Clay's plane this stroke's dabs have left, 1 = untouched. What lies
@@ -147,6 +152,7 @@ private:
         float plane(float dx, float dy) const { return base + sx * dx + sy * dy; }
     };
     glm::vec3 inMesh(float x, float y, float z) const; // a place of the picture at a depth
+    bool settle(float& x, float& y, float r) const; // to the nearest place within r pixels that shows the surface. False: none
     std::shared_ptr<const Sheet> sheetUnder(float x, float y, float r, float at, bool clay) const;
 
     View v_;
@@ -158,6 +164,14 @@ private:
     std::vector<float> before_, shown_; // on another stroke's picture: moved before this one, and in all
     size_t dabs_ = 0, beyond_ = 0;
     std::vector<Laid> laid_; // the stroke's dabs as the picture took them
+    void unshow(); // the share of the next dab off the picture again
+    struct Running {
+        bool down = false, showing = false;
+        Dab last;          // where the pen was
+        double way = 0.0;  // since the last whole dab
+        Rect box;          // of the share shown, and what was there before it:
+        std::vector<float> z, moved, shown, kept, notes;
+    } run_;
     std::string layLog_;
     Rect changed_;
 };
