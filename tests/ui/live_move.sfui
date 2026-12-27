@@ -38,6 +38,19 @@ expect_value moved_max < $plainMax*1.001
 key ctrl+z
 expect_value moved == 0
 
+# A card without room for the weights: the mesh moves with the pen, as it always did.
+env SF_MOVE_REFUSE 1
+stroke 0.86 0.5 0.98 0.38 0.6 hold
+wait 0.3
+expect_value live_move_active == 0
+expect_value moved > 0
+release
+expect_value moved_sum > $plain*0.999
+expect_value moved_sum < $plain*1.001
+key ctrl+z
+expect_value moved == 0
+env SF_MOVE_REFUSE 0
+
 # A big grab is drawn from the falloff's formula (SF_MOVE_FORMULA_FROM: this small one too): the picture and the mesh as before.
 env SF_MOVE_FORMULA_FROM 1
 stroke 0.86 0.5 0.98 0.38 0.6 hold

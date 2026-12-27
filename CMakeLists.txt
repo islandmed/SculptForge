@@ -352,6 +352,7 @@ add_library(sculptforge_core STATIC
   third_party/mikktspace/mikktspace.c
   src/core/Vdm.cpp
   src/core/GrabField.cpp
+  src/core/VisibleDepth.cpp
   src/core/Kelvinlet.cpp
   src/core/Cloth.cpp
   src/core/ClothBrush.cpp

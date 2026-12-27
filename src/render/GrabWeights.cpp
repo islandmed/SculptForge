@@ -5,13 +5,20 @@
 #include "core/AtomicRef.h"
 #include "core/ThreadPool.h"
 
+#include <SDL3/SDL_log.h>
+
 #include <algorithm>
+#include <cstdlib>
 
 namespace sf {
 
 namespace {
 constexpr size_t kRow = 4096;
 constexpr GLenum kRG32UI = 0x823C, kRGInteger = 0x8228;
+bool refuse() { // (tests: SF_MOVE_REFUSE=1, a card without room)
+    const char* v = std::getenv("SF_MOVE_REFUSE");
+    return v && *v == '1';
+}
 } // namespace
 
 bool GrabWeights::set(const GrabField& field, const UploadOrder& order) {
@@ -63,6 +70,7 @@ bool GrabWeights::set(const GrabField& field, const UploadOrder& order) {
                 staging_[r.at + i] = v < field.code.size() ? field.code[v] : 0u;
             }
         }, 16384);
+    for (int i = 0; i < 16 && gl::GetError() != GL_NO_ERROR; ++i) {} // (what somebody else left; bounded: a lost context says it for ever)
     if (!codes_) gl::GenBuffers(1, &codes_);
     if (capacity_ != slots_) {
         gl::BindBuffer(GL_ARRAY_BUFFER, codes_);
@@ -86,6 +94,11 @@ bool GrabWeights::set(const GrabField& field, const UploadOrder& order) {
     for (GLenum f : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) gl::TexParameteri(GL_TEXTURE_2D, f, GLint(GL_NEAREST));
     for (GLenum w : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) gl::TexParameteri(GL_TEXTURE_2D, w, GLint(GL_CLAMP_TO_EDGE));
     gl::BindTexture(GL_TEXTURE_2D, 0);
+    if (const GLenum e = gl::GetError(); e != GL_NO_ERROR || refuse()) { // (no room: up to 130 MB on 28 million triangles; the mesh moves with the pen instead)
+        SDL_Log("move: the graphics card refused the weights (0x%x), %zu MB", unsigned(e), (slots_ * sizeof(uint32_t) + rows * kRow * 8) >> 20);
+        release();
+        return false;
+    }
     on_ = true;
     return true;
 }
