@@ -8622,6 +8622,10 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
             static const std::set<std::string> skipped = {"shot", "snapshot", "remember", "remember_items", "print", "dump_shortcuts", "dump_ui", "audit_pins", "sweep_ids"};
             const bool checks = verb == "remember" || verb == "expect_value";
             static const bool tests = std::getenv("SF_TAKE_TESTS") != nullptr; // (a test's take: only the app's own loop paints on the picture, and it is checked there)
+            if (tests && !checks && (verb.rfind("expect", 0) == 0 || verb.rfind("remember", 0) == 0)) { // (never a check that says nothing)
+                error = scriptName_ + ":" + std::to_string(n) + ": '" + verb + "' isn't checked in a take: only expect_value and remember are";
+                return false;
+            }
             if (!(tests && checks) && (skipped.count(verb) || verb.rfind("expect", 0) == 0)) {
                 SDL_Log("%s:%d: '%s' skipped (a take checks and shoots nothing)", scriptName_.c_str(), n, verb.c_str());
                 continue;
