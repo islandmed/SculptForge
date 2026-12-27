@@ -394,7 +394,7 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
             scarce = true;
             l.mesh.alone = l.mesh.uneven = false; // (the pen's plane for both, until then)
         }
-        if (scarce && !only) ++scarce_;
+        if (scarce && !only) ++scarce_, doubt();
         if (twice_ && !only && ground_->twin.empty()) unpaired_ = true;
         if (!laid_.empty())
             if (const glm::vec3 way = k.center - laid_.back().mesh.kernel.center; glm::length(way) > 1e-12f) k.strokeDir = glm::normalize(way);

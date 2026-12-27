@@ -122,6 +122,11 @@ bool ScreenSculpt::shows(float x, float y) const {
     return surfaceIn({int(x), int(y), int(x) + 1, int(y) + 1})[0] > kBackground;
 }
 
+bool ScreenSculpt::unseen(float x, float y) const {
+    if (!roams_ || !(x >= 0.0f && y >= 0.0f && x < float(v_.width) && y < float(v_.height))) return false;
+    return z0_[size_t(int(y)) * size_t(v_.width) + size_t(int(x))] > kBackground && !shows(x, y);
+}
+
 glm::vec3 ScreenSculpt::inMesh(float x, float y, float z) const {
     const float nx = 2.0f * x / float(v_.width) - 1.0f, ny = 2.0f * y / float(v_.height) - 1.0f;
     const float far = ortho_ ? d0_ - z / f_ : d0_ * std::exp(-z / f_); // along the view's axis
@@ -488,7 +493,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
             if (on < kFew && !(asked ? asking_.level == 0 : allThere(l.mesh.kernel.center, l.mesh.kernel.r, r))) {
                 l.mesh = seen;
                 if (told_) l.mesh.kernel.center = touched; // (only the plane is the picture's: a place asked of the mesh stays, here and at the lay)
-                if (!run_.showing) ++scarce_;
+                if (!run_.showing) ++scarce_, doubt(); // (its plane leads the dabs after it, and another picture of the same mesh has another)
             } else if (on == 0) {
                 return false;
             }

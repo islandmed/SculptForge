@@ -704,6 +704,12 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     if (!last.shows((x - c.x) * scale, (c.h - (y - c.y)) * scale)) {
         if (turned) renderer_.dropPicture(), pictureSpare_ = std::move(turned);
         if (uiPrefs_.airStrokes || rest) return waits("beside the model");
+        if (!turned && last.unseen((x - c.x) * scale, (c.h - (y - c.y)) * scale)) { // (a carved outline: the model or beside it? One whole frame says, as when the view was turned)
+            if (full || uiPrefs_.remeshAfterStroke) return waits(full ? "too many strokes wait" : "a remesh after each stroke");
+            if (const char* why = setBrush()) return waits(why);
+            if (!replayingHeld_) renderer_.dropPicture(), pictureFrame_ = PictureFrame::Asked, cancelCameraMove(), redrawIn(0.0);
+            return waits("carved away there, what was behind it is not in the picture");
+        }
         down();
         drag_ = alt ? Drag::Pan : Drag::Orbit; // (dragging on empty space navigates)
         panFromAlt_ = alt;

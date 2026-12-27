@@ -241,19 +241,38 @@ TEST(screen_sculpt_a_press_past_the_old_outline_finds_what_was_raised_there) {
         Mesh laid = m;
         first.lay(laid, scratch, points, moves);
         for (size_t i = 0; i < points.size(); ++i) laid.positions[points[i]] += moves[i];
-        float out = 0.0f;
-        for (const glm::vec3& p : laid.positions)
-            if (std::abs(p.y) < 2.0f * px) out = std::max(out, 0.5f * kWide + p.x / px);
+        float out = 0.0f, known = 0.0f; // known: of the points the picture saw at the press. A carved outline is made of those that lay behind it
+        for (size_t i = 0; i < laid.positions.size(); ++i) {
+            if (!(std::abs(laid.positions[i].y) < 2.0f * px)) continue;
+            const float at = 0.5f * kWide + laid.positions[i].x / px;
+            out = std::max(out, at);
+            if (m.positions[i].z > 0.0f) known = std::max(known, at);
+        }
+        // Along the line through the middle: never the model where there is none, nor nothing where it is. What the picture can't know it says, and only between
+        // where the points it saw have come to (5.4 px: they end up to 3.4 px short of the mesh's, at a grid's cell) and the old outline.
+        const auto right = [&](const ScreenSculpt& s) {
+            size_t wrong = 0, open = 0;
+            for (float x = edge - 80.0f; x < edge + 40.0f; x += 1.0f) {
+                const bool shows = s.shows(x, mid), unseen = s.unseen(x, mid);
+                open += unseen;
+                wrong += shows && unseen;
+                wrong += x > out + 3.0f && shows;
+                wrong += x < out - 3.0f && !shows && !unseen;
+                wrong += unseen && (!carved || x < known - 5.4f || x > edge + 1.0f);
+            }
+            std::printf("  %.0f px it can't know, %zu wrong\n", double(open), wrong);
+            return wrong == 0 && (open > 0) == carved;
+        };
         std::printf("  %s: the outline %.1f px %s\n", carved ? "carved" : "raised", double(std::abs(out - edge)), out > edge ? "out" : "in");
         CHECK(carved ? out < edge - 9.0f : out > edge + 9.0f);
         CHECK(first.shows(beside, mid) == !carved && first.shows(within, mid) == !carved);
-        CHECK(!first.shows(out + 3.0f, mid) && first.shows(out - 3.0f, mid));
+        CHECK(right(first));
         CHECK(!first.shows(-1.0f, mid) && !first.shows(float(kWide), mid));
         // The next stroke, before a dab of its own: it has no points yet, and shows the same.
         next.beginOn(first);
         next.roam();
         CHECK(next.shows(beside, mid) == !carved && next.shows(within, mid) == !carved);
-        CHECK(!next.shows(out + 3.0f, mid) && next.shows(out - 3.0f, mid));
+        CHECK(right(next));
     }
 }
 

@@ -119,6 +119,7 @@ jobs:
         if: ${{ !cancelled() && steps.plan.outputs.final == 'true' }}
         with:
           name: t0-result
+          overwrite: true # a rerun replaces the first attempt's: by name a download could get that one
           path: t0-result
           retention-days: 7
       - name: Compiler cache (save; a t0/release/** run that missed > 10%)
@@ -138,6 +139,7 @@ jobs:
         if: ${{ steps.plan.outputs.early == 'false' && steps.plan.outputs.final != 'true' }}
         with:
           name: t0-tree
+          overwrite: true # a rerun replaces the first attempt's: by name a download could get that one
           path: t0-tree.tar.zst
           retention-days: 1
           compression-level: 0 # already zstd
@@ -145,6 +147,7 @@ jobs:
         if: always() && github.ref != 'refs/heads/main'
         with:
           name: t0-plan
+          overwrite: true # a rerun replaces the first attempt's: by name a download could get that one
           path: t0-plan
           retention-days: 7
 
@@ -190,6 +193,7 @@ jobs:
         if: always()
         with:
           name: t0-shard-${{ matrix.shard }}
+          overwrite: true # a rerun replaces the first attempt's: by name a download could get that one
           path: t0-shard
           retention-days: 7
 
@@ -230,6 +234,7 @@ jobs:
         if: always()
         with:
           name: t0-iwyu
+          overwrite: true # a rerun replaces the first attempt's: by name a download could get that one
           path: t0-iwyu
           retention-days: 7
 
@@ -269,6 +274,7 @@ jobs:
         if: always()
         with:
           name: t0-store
+          overwrite: true # a rerun replaces the first attempt's: by name a download could get that one
           path: t0-store
           retention-days: 7
 
@@ -286,19 +292,21 @@ jobs:
         with:
           pattern: t0-[psi]* # t0-plan, t0-shard-N, t0-iwyu, t0-store (not the build)
           path: parts
-      - name: Verdict (never fails; the verdict is the summary and t0-result)
+      - name: Verdict (red tests do not fail it; the verdict is the summary and t0-result)
         run: |
           # retro 113: a `pattern` that matches ONE artifact (the build job ended the run red, so only t0-plan exists) is unpacked
           # into parts/ itself; give it its folder so verdict.py finds plan.json + result.json (verdict.py also copes).
           if [ -f parts/plan.json ] && [ ! -d parts/t0-plan ]; then
             mkdir parts/t0-plan && find parts -maxdepth 1 -type f -exec mv {} parts/t0-plan/ \;
           fi
-          bash tools/ci/t0.sh --verdict t0-result parts/t0-plan parts/t0-shard-* parts/t0-iwyu parts/t0-store
+          rc=0; bash tools/ci/t0.sh --verdict t0-result parts/t0-plan parts/t0-shard-* parts/t0-iwyu parts/t0-store || rc=$?
           [ -f t0-result/summary.md ] && cat t0-result/summary.md >> "$GITHUB_STEP_SUMMARY"
           ls -l t0-result
+          exit $rc # non-zero only when nothing was tested (no plan, a job's result missing, 0 tests): this job shows failed
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: t0-result
+          overwrite: true # a rerun replaces the first attempt's: by name a download could get that one
           path: t0-result
           retention-days: 7
