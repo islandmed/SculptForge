@@ -8,6 +8,7 @@
 
 #include "app/DabPick.h"
 #include "core/ScreenSculpt.h"
+#include "core/ScreenSculptAhead.h"
 #include "core/ScreenSculptRay.h"
 
 #include <tuple>
@@ -39,6 +40,8 @@ public:
         return true;
     }
     void laid(const ScreenSculpt::OnMesh& dab) override { ray_.add(dab); }
+    // What has been laid beside the mesh of the dabs so far (MeshRay::laid): between two dabs, any time.
+    void ahead(std::shared_ptr<const LayAhead::Seen> seen) { ray_.laid(std::move(seen)); }
     void within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) const override { tree_->queryVertices(*mesh_, centre, radius, points); }
     float moved(const glm::vec3& centre, float radius) const override { return ray_.moved(centre, radius); }
     Stands point(uint32_t v) override {

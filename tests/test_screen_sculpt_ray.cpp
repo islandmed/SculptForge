@@ -3,7 +3,9 @@
 #include "core/BVH.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculptLeans.h"
+#include "core/ScreenSculptAhead.h"
 #include "core/ScreenSculptRay.h"
+#include "core/ScreenSculptRayBoxes.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -20,7 +22,7 @@ namespace {
 // One stroke along the top of the ring. Every `every` dabs, rays round the pen and beside it: MeshRay against every point through every dab.
 // `back`: the dabs go to and fro over one place this wide (radians), 0: straight on. `side`: rays each way from the pen's.
 void against(const Mesh& start, const char* name, BrushType type, float radius, int dabs, float back, int every, int side,
-             const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}, bool invert = false) {
+             const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}, bool invert = false, bool boxes = false) {
     BVH tree;
     tree.build(start);
     MeshRay ray;
@@ -82,9 +84,118 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
     std::fflush(stdout);
     CHECK(differ == 0);
     CHECK(over == 0);
+    if (boxes) {
+        const size_t out = ray.outside();
+        std::printf("    ... %zu corners outside their boxes\n", out);
+        CHECK(out == 0);
+    }
+}
+
+// The same from what is laid beside the mesh, taken anew every `cut` dabs and handed over `late` dabs after: every question is answered as without it, to the bit.
+void fromTheStore(const Mesh& start, const char* name, BrushType type, float radius, int dabs, bool invert, int cut, int late) {
+    BVH tree;
+    tree.build(start);
+    MeshRay with, without;
+    with.begin(start, tree), without.begin(start, tree);
+    LayAhead ahead;
+    const ScreenSculpt::Scratch none;
+    RayBoxesMaker maker(start, tree);
+    ahead.begin(start, none, nullptr, true, [&](const LayAhead::Seen* before, const LayAhead::Seen& now) { return maker.make(before, now); });
+    std::shared_ptr<const LayAhead::Seen> seen;
+    std::vector<ScreenSculpt::OnMesh> all;
+    size_t rays = 0, differ = 0, points = 0, off = 0, out = 0, taken = 0;
+    double msWith = 0.0, msWithout = 0.0, msMake = 0.0;
+    const auto ms = [](auto t0) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); };
+    for (int k = 0; k < dabs; ++k) {
+        const float back = 2.0f * radius, gone = back - std::abs(std::fmod(0.15f * radius * float(k), 2.0f * back) - back), at = -0.4f + gone;
+        const glm::vec3 way = glm::normalize(glm::vec3(0.1f, -1.0f, 0.15f)), from = glm::vec3(std::cos(at), 0.0f, std::sin(at)) - way * 3.0f;
+        if (seen && (k - late) % cut == 0) with.laid(seen), ++taken;
+        RayHit a, b;
+        auto t0 = std::chrono::steady_clock::now();
+        const bool hit = with.cast(from, way, a);
+        msWith += ms(t0), t0 = std::chrono::steady_clock::now();
+        const bool truly = without.cast(from, way, b);
+        msWithout += ms(t0);
+        const auto same = [&](bool x, bool y, const RayHit& p, const RayHit& q) { ++rays, differ += x != y || (x && (p.t != q.t || p.triangle != q.triangle || p.normal != q.normal)); };
+        same(hit, truly, a, b);
+        if (k % 10 == 0)
+            for (int i = -2; i <= 2; ++i)
+                for (int j = -2; j <= 2; ++j) {
+                    RayHit x, y;
+                    const glm::vec3 o = from + glm::vec3(0.6f * radius * float(i), 0.0f, 0.6f * radius * float(j));
+                    const bool one = with.cast(o, way, x), two = without.cast(o, way, y);
+                    same(one, two, x, y);
+                }
+        if (!hit) continue;
+        ScreenSculpt::OnMesh d;
+        DabParams p;
+        p.center = a.position, p.viewDir = way, p.radius = radius, p.strength = 1.0f, p.strokeDelta = glm::vec3(0.0f, 0.0f, 1.0f), p.invert = invert;
+        d.kernel = PlaneKernel::forDab(type, p, a.normal, a.position);
+        with.add(d), without.add(d), all.push_back(d);
+        if (int(all.size()) % cut == 0) {
+            t0 = std::chrono::steady_clock::now();
+            ahead.add(all), seen = ahead.seen();
+            msMake += ms(t0);
+        }
+    }
+    CHECK(taken > 0);
+    // The plane's points, normals too, and boxes made without a ray having looked into them.
+    for (uint32_t v = 0; v < start.vertexCount(); v += 7) {
+        const MeshRay::At &x = with.at(v), &y = without.at(v);
+        ++points, off += x.x != y.x || x.normal != y.normal || x.note != y.note;
+    }
+    MeshRay again;
+    again.begin(start, tree);
+    for (const ScreenSculpt::OnMesh& d : all) again.add(d);
+    again.laid(seen);
+    out = again.outside();
+    std::printf("%s brush %d %s radius %.2f, %d dabs, store every %d, %d late: %zu rays, %zu not alike to the bit; %zu points, %zu not; %zu corners outside; pen's cast %.3f ms a dab (%.3f without), a store %.1f ms, boxes %.1f MB\n", name, int(type),
+                invert ? "carved" : "raised", double(radius), dabs, cut, late, rays, differ, points, off, out, msWith / dabs, msWithout / dabs, msMake / std::max(1, dabs / cut), double(static_cast<const RayBoxes*>(seen->beside.get())->bytes()) / 1e6);
+    std::fflush(stdout);
+    CHECK(differ == 0);
+    CHECK(off == 0);
+    CHECK(out == 0);
 }
 
 } // namespace
+
+TEST(mesh_ray_from_what_is_laid_beside_the_mesh_is_the_same_to_the_bit) {
+    const Mesh ring = makeTorus(400, 2.0f);
+    Mesh walled = ring;
+    for (size_t v = 0; v < ring.vertexCount(); ++v) {
+        const glm::vec3 x = ring.positions[v];
+        walled.positions[v] += ring.normals[v] * (0.2f * std::clamp((std::atan2(x.z, x.x) + 0.38f) * 100.0f, 0.0f, 1.0f));
+    }
+    walled.recomputeAllNormals();
+    for (const BrushType type : {BrushType::Clay, BrushType::Standard, BrushType::Crease})
+        for (const bool invert : {false, true})
+            for (const int cut : {1, 7, 16, 40})
+                for (const float radius : {0.05f, 0.25f}) {
+                    if (cut == 1 && radius > 0.1f && type != BrushType::Clay) continue; // (time)
+                    fromTheStore(walled, "wall", type, radius, cut == 1 ? 60 : 200, invert, cut, cut == 1 ? 0 : cut / 3);
+                }
+}
+
+// Clay's long stroke, raised and carved: its boxes remember round where kept places are. On folds, and across a wall (a step up, where points lie far below a dab's plane).
+TEST(mesh_ray_is_the_ray_on_clays_long_strokes) {
+    const Mesh ring = makeTorus(640, 2.0f);
+    Mesh folded = ring, walled = ring;
+    for (size_t v = 0; v < ring.vertexCount(); ++v) {
+        const glm::vec3 x = ring.positions[v];
+        const float at = std::atan2(x.z, x.x);
+        folded.positions[v] += ring.normals[v] * (0.06f * std::sin(40.0f * at));
+        walled.positions[v] += ring.normals[v] * (0.2f * std::clamp((at + 0.38f) * 100.0f, 0.0f, 1.0f));
+    }
+    folded.recomputeAllNormals();
+    walled.recomputeAllNormals();
+    for (const bool invert : {false, true})
+        for (const float radius : {0.02f, 0.12f, 0.25f}) {
+            std::printf("%s: ", invert ? "carved" : "raised");
+            against(folded, "folds", BrushType::Clay, radius, 600, 2.0f * radius, 50, 3, {}, {}, invert, true);
+            std::printf("%s: ", invert ? "carved" : "raised");
+            against(walled, "wall", BrushType::Clay, radius, 600, 2.0f * radius, 50, 3, {}, {}, invert, true);
+        }
+}
 
 TEST(mesh_ray_is_the_ray_at_the_dabbed_mesh) {
     const Mesh ring = makeTorus(640, 2.0f);

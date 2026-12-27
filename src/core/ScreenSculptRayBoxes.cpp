@@ -1,0 +1,154 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "core/ScreenSculptRayBoxes.h"
+
+#include "core/ThreadPool.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace sf {
+
+const RayBoxes::Box* RayBoxes::of(uint32_t node) const {
+    const size_t p = node / kPart;
+    if (p >= parts_.size() || !parts_[p]) return nullptr;
+    const Part& part = *parts_[p];
+    const uint16_t in = uint16_t(node % kPart);
+    const auto at = std::lower_bound(part.which.begin(), part.which.end(), in);
+    return at != part.which.end() && *at == in ? &part.box[size_t(at - part.which.begin())] : nullptr;
+}
+
+size_t RayBoxes::bytes() const {
+    size_t all = parts_.capacity() * sizeof(parts_[0]);
+    for (const auto& p : parts_)
+        if (p) all += sizeof(Part) + p->which.capacity() * sizeof(uint16_t) + p->box.capacity() * sizeof(Box);
+    return all;
+}
+
+size_t RayBoxesMaker::under(uint32_t node, size_t atMost) const {
+    if (!tree_.isInner(node)) return tree_.leafTriangles(node).size();
+    const uint32_t left = tree_.leftChild(node);
+    const size_t one = under(left, atMost);
+    return one > atMost ? one : one + under(left + 1, atMost - one);
+}
+
+uint32_t RayBoxesMaker::bunchOf(uint32_t leaf) const {
+    uint32_t n = leaf;
+    size_t in = tree_.leafTriangles(leaf).size();
+    while (n != 0) {
+        const uint32_t up = tree_.parentOf(n), left = tree_.leftChild(up), other = n == left ? left + 1 : left;
+        if (in > RayBoxes::kBunch) break;
+        in += under(other, RayBoxes::kBunch - in);
+        if (in > RayBoxes::kBunch) break;
+        n = up;
+    }
+    return n;
+}
+
+std::shared_ptr<const RayBoxes> RayBoxesMaker::make(const LayAhead::Seen* last, const LayAhead::Seen& now) {
+    const RayBoxes* before = last ? static_cast<const RayBoxes*>(last->beside.get()) : nullptr;
+    const size_t old = before ? before->dabs_ : 0;
+    auto made = std::make_shared<RayBoxes>();
+    if (before) made->parts_ = before->parts_;
+    made->parts_.resize((tree_.nodeCount() + RayBoxes::kPart - 1) / RayBoxes::kPart);
+    made->dabs_ = now.dabs;
+    if (tree_.nodeCount() == 0) return made;
+    bunches_.resize(now.pages.size());
+    std::vector<uint32_t> pages;
+    for (size_t i = 0; i < now.pages.size(); ++i)
+        if (now.pages[i] && (!before || now.pages[i]->at > old)) pages.push_back(uint32_t(i));
+    poolFor(pages.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            std::vector<uint32_t>& in = bunches_[pages[i]];
+            if (!in.empty()) continue;
+            std::vector<uint32_t> leaves;
+            const size_t from = size_t(pages[i]) * LayAhead::kPage, to = std::min(from + LayAhead::kPage, mesh_.vertexCount());
+            for (size_t v = from; v < to; ++v)
+                for (const uint32_t t : mesh_.vertexTriangles(uint32_t(v)))
+                    if (const uint32_t leaf = tree_.leafOf(t); leaf < tree_.nodeCount()) leaves.push_back(leaf);
+            std::sort(leaves.begin(), leaves.end());
+            leaves.erase(std::unique(leaves.begin(), leaves.end()), leaves.end());
+            for (const uint32_t leaf : leaves) in.push_back(bunchOf(leaf));
+            std::sort(in.begin(), in.end());
+            in.erase(std::unique(in.begin(), in.end()), in.end());
+            in.shrink_to_fit();
+        }
+    }, 1);
+    std::vector<uint32_t> nodes;
+    for (const uint32_t p : pages) nodes.insert(nodes.end(), bunches_[p].begin(), bunches_[p].end());
+    std::sort(nodes.begin(), nodes.end());
+    nodes.erase(std::unique(nodes.begin(), nodes.end()), nodes.end());
+    const size_t bunches = nodes.size();
+    std::vector<RayBoxes::Box> boxes(bunches);
+    poolFor(bunches, [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            RayBoxes::Box& box = boxes[i];
+            box.bunch = true;
+            trianglesUnder(tree_, nodes[i], [&](uint32_t id) {
+                if (id >= mesh_.triangles.size()) return;
+                const auto& t = mesh_.triangles[id];
+                for (const uint32_t v : {t.x, t.y, t.z}) {
+                    ScreenSculpt::Point p;
+                    p.x = mesh_.positions[v];
+                    now.at(v, p);
+                    box.lo = glm::min(box.lo, p.x), box.hi = glm::max(box.hi, p.x);
+                    if (!std::isnan(p.from.x)) box.fromLo = glm::min(box.fromLo, p.from), box.fromHi = glm::max(box.fromHi, p.from);
+                }
+            });
+        }
+    }, 64);
+    // What is above them, each after both its children (a child has the larger number).
+    std::vector<uint32_t> above;
+    for (std::vector<uint32_t> row = nodes; !row.empty();) {
+        std::vector<uint32_t> up;
+        for (const uint32_t n : row)
+            if (n != 0) up.push_back(tree_.parentOf(n));
+        std::sort(up.begin(), up.end());
+        up.erase(std::unique(up.begin(), up.end()), up.end());
+        above.insert(above.end(), up.begin(), up.end());
+        row.swap(up);
+    }
+    std::sort(above.begin(), above.end());
+    above.erase(std::unique(above.begin(), above.end()), above.end());
+    std::vector<RayBoxes::Box> over(above.size());
+    const auto known = [&](uint32_t n) -> RayBoxes::Box {
+        if (const auto a = std::lower_bound(above.begin(), above.end(), n); a != above.end() && *a == n) return over[size_t(a - above.begin())];
+        if (const auto a = std::lower_bound(nodes.begin(), nodes.end(), n); a != nodes.end() && *a == n) return boxes[size_t(a - nodes.begin())];
+        if (before)
+            if (const RayBoxes::Box* was = before->of(n)) return *was;
+        RayBoxes::Box own;
+        own.lo = tree_.nodeBox(n).min, own.hi = tree_.nodeBox(n).max;
+        return own;
+    };
+    for (size_t i = above.size(); i-- > 0;) {
+        const RayBoxes::Box a = known(tree_.leftChild(above[i])), b = known(tree_.leftChild(above[i]) + 1);
+        over[i] = {glm::min(a.lo, b.lo), glm::max(a.hi, b.hi), glm::min(a.fromLo, b.fromLo), glm::max(a.fromHi, b.fromHi), false};
+    }
+    // Into the parts: those with a new box are new ones, the rest stay shared.
+    std::vector<std::pair<uint32_t, const RayBoxes::Box*>> all;
+    all.reserve(nodes.size() + above.size());
+    for (size_t i = 0; i < bunches; ++i) all.emplace_back(nodes[i], &boxes[i]);
+    for (size_t i = 0; i < above.size(); ++i) all.emplace_back(above[i], &over[i]);
+    std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    for (size_t i = 0; i < all.size();) {
+        const size_t p = all[i].first / RayBoxes::kPart;
+        const RayBoxes::Part* was = made->parts_[p].get();
+        auto part = std::make_shared<RayBoxes::Part>();
+        size_t k = 0;
+        const auto old_ = [&](uint32_t before_) { // the ones it had that come before this one
+            for (; was && k < was->which.size() && was->which[k] < before_; ++k) part->which.push_back(was->which[k]), part->box.push_back(was->box[k]);
+        };
+        for (; i < all.size() && all[i].first / RayBoxes::kPart == p; ++i) {
+            const uint16_t in = uint16_t(all[i].first % RayBoxes::kPart);
+            old_(in);
+            if (was && k < was->which.size() && was->which[k] == in) ++k;
+            part->which.push_back(in), part->box.push_back(*all[i].second);
+        }
+        old_(RayBoxes::kPart);
+        part->which.shrink_to_fit(), part->box.shrink_to_fit();
+        made->parts_[p] = std::move(part);
+    }
+    return made;
+}
+
+} // namespace sf
