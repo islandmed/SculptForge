@@ -369,3 +369,60 @@ TEST(picture_pick_lets_go_of_a_level_whose_heights_changed) {
     m.micro.reset(); // the level gone
     CHECK(!again.holds());
 }
+
+// Clay built up on one place at full Intensity: points it brought up from deep below its plane are still measured by where they began.
+TEST(mesh_ray_boxes_hold_every_corner_of_clay_on_one_place) {
+    const Mesh start = makeTorus(192, 2.0f);
+    BVH tree;
+    tree.build(start);
+    for (const bool invert : {false, true})
+        for (const float radius : {0.2f, 0.45f, 0.8f}) {
+            MeshRay ray;
+            ray.begin(start, tree);
+            DabParams p;
+            p.center = start.positions[777], p.viewDir = -start.normals[777], p.radius = radius, p.strength = 1.0f, p.invert = invert;
+            p.strokeDelta = glm::vec3(0.0f, 0.0f, 1.0f);
+            ScreenSculpt::OnMesh d;
+            d.kernel = PlaneKernel::forDab(BrushType::Clay, p, start.normals[777], start.positions[777]);
+            for (int k = 0; k < 200; ++k) ray.add(d);
+            const size_t out = ray.outside();
+            std::printf("boxes: clay on one place%s, radius %.2f: %zu corners outside\n", invert ? " inverted" : "", radius, out);
+            CHECK(out == 0);
+        }
+}
+
+// The same on a Micro level with ripples .3 radii high: its points begin where they are shown, so what a box began with has to hold those. Every corner stays in its
+// boxes, and no ray may meet another place.
+TEST(mesh_ray_clay_built_up_on_a_micro_level) {
+    for (const float radius : {0.12f, 0.25f})
+        for (const float wave : {1.0f, 0.25f}) {
+            const Mesh level = rippled(640, 0.3f * radius, wave * radius);
+            const Shown shown(level);
+            BVH tree;
+            tree.build(level);
+            for (const bool invert : {false, true}) {
+                MeshRay ray;
+                ray.begin(level, tree);
+                for (int k = 0; k < 200; ++k) {
+                    const float at = -0.4f + 0.05f * radius * float(k % 20);
+                    const glm::vec3 way(0.0f, -1.0f, 0.0f), from(0.7f * std::cos(at), 3.0f, 0.7f * std::sin(at));
+                    RayHit hit;
+                    if (!ray.cast(from, way, hit)) continue;
+                    DabParams p;
+                    p.center = hit.position, p.viewDir = way, p.radius = radius, p.strength = 1.0f, p.invert = invert, p.strokeDelta = glm::vec3(0.0f, 0.0f, 1.0f);
+                    ScreenSculpt::OnMesh d;
+                    d.kernel = PlaneKernel::forDab(BrushType::Clay, p, hit.normal, hit.position);
+                    ray.add(d);
+                }
+                MeshRay fresh; // (outside() wants boxes no ray has drawn in: the same dabs on a ray that cast none)
+                fresh.begin(level, tree);
+                for (const ScreenSculpt::OnMesh& d : ray.dabs()) fresh.add(d);
+                const size_t out = fresh.outside();
+                std::printf("boxes: clay on one place%s of a level, radius %.2f, waves of %.2f r: %zu dabs, %zu corners outside\n", invert ? " inverted" : "", double(radius), double(wave), ray.dabs().size(), out);
+                CHECK(ray.dabs().size() > 150);
+                CHECK(out == 0);
+                std::printf("ripples of %.2f r, clay on one place: ", double(wave));
+                against(level, "level", BrushType::Clay, radius, 200, 0.6f * radius, 40, 12, {}, {}, invert);
+            }
+        }
+}

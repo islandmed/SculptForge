@@ -44,6 +44,7 @@ public:
     // (tests) How often a corner, moved by the added dabs, lies outside its node's box or one above it, each box as the dabs alone widened it. Call it
     // before any cast(), which takes boxes from the corners.
     size_t outside();
+    const std::vector<ScreenSculpt::OnMesh>& dabs() const; // (tests) those added, after begin()
     bool ready() const; // between begin() and end()
     void end();
 

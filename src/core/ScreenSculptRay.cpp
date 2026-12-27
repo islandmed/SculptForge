@@ -3,6 +3,7 @@
 #include "core/ScreenSculptRay.h"
 
 #include "core/RayTriangle.h"
+#include "core/Sculpt.h"
 #include "core/ScreenSculptLeans.h"
 #include "core/ShownPoint.h"
 #include "core/ThreadPool.h"
@@ -61,77 +62,100 @@ bool meets(const glm::vec3& centre, float radius, const glm::vec3& lo, const glm
     return glm::dot(off, off) < radius * radius;
 }
 
-// The box (lo, hi) widened so that it holds wherever this dab can move a point that is in it: each brush's formula (PlaneKernel::offsetWith) with its
-// falloff and the point's weight anywhere from 0 to 1. A move along the dab's normal widens the box that way only, and a pull onto its plane no farther
-// than to the plane, however many dabs pull.
-void widen(const ScreenSculpt::OnMesh& d, glm::vec3& lo, glm::vec3& hi) {
+// The box (lo, hi) taken along by this dab, so that it still holds every point that was in it: each brush's formula (PlaneKernel::offsetWith), with the
+// falloff between what the box's farthest and nearest point get. So the box goes with the dab, and grows only by how differently its points can go.
+// `held`: a point may be held back (a mask, a covered shell), so none need move.
+void carry(const ScreenSculpt::OnMesh& d, bool held, const AABB& began, glm::vec3& lo, glm::vec3& hi) {
     const PlaneKernel& k = d.kernel;
     const float reach = d.reach();
-    glm::vec3 down(0.0f), up(0.0f);
-    const auto to = [&](const glm::vec3& a, const glm::vec3& b) { down += glm::min(glm::min(a, b), glm::vec3(0.0f)), up += glm::max(glm::max(a, b), glm::vec3(0.0f)); };
-    const glm::vec3 n = k.areaNormal, mid = 0.5f * (lo + hi), half = 0.5f * (hi - lo);
+    glm::vec3 mid = 0.5f * (lo + hi), half = 0.5f * (hi - lo);
+    const glm::vec3 farthest = glm::max(glm::abs(lo), glm::abs(hi));
+    const float spare = 1e-6f * (std::max({farthest.x, farthest.y, farthest.z}) + reach); // (a point's way and the box's are summed in another order)
+    if (d.rule) { // nothing is known of a rule but that it reaches no farther than it reaches
+        lo -= glm::vec3(reach + spare), hi += glm::vec3(reach + spare);
+        return;
+    }
+    const glm::vec3 n = k.areaNormal;
     const float share = d.share, s = k.s;
+    float nearest = glm::length(k.center - glm::clamp(k.center, lo, hi)), far = glm::length(glm::max(glm::abs(k.center - lo), glm::abs(k.center - hi)));
     // the height over a plane through p, anywhere in the box
     const auto height = [&](const glm::vec3& p, float& least, float& most) {
-        const float at = glm::dot(mid - p, n), by = glm::dot(half, glm::abs(n)), far = reach + glm::length(k.center - p);
-        least = std::clamp(at - by, -far, far), most = std::clamp(at + by, -far, far);
+        const float at = glm::dot(mid - p, n), by = glm::dot(half, glm::abs(n)) + spare;
+        least = at - by, most = at + by;
     };
-    // the way from the box to the dab's middle line, times anything from t0 to t1
-    const auto in = [&](float t0, float t1, const glm::vec3& along) {
-        const glm::vec3 flat = PlaneKernel::flat(k.center - mid, n);
-        glm::vec3 by(0.0f);
-        for (int j = 0; j < 3; ++j) {
-            glm::vec3 axis(0.0f);
-            axis[j] = half[j];
-            glm::vec3 turned = PlaneKernel::flat(axis, n);
-            turned -= along * glm::dot(turned, along);
-            by += glm::abs(turned);
-        }
-        const glm::vec3 middle = flat - along * glm::dot(flat, along);
-        const glm::vec3 a = glm::clamp(middle - by, -reach, reach), b = glm::clamp(middle + by, -reach, reach);
-        // (a factor below 0 turns the ends about: all four products)
-        to(glm::min(glm::min(a * t0, a * t1), glm::min(b * t0, b * t1)), glm::max(glm::max(a * t0, a * t1), glm::max(b * t0, b * t1)));
+    bool none = held; // the box may hold a point that stays
+    if (k.type == BrushType::Clay) { // (far below its plane Clay measures a point by where it began: how near that is isn't known)
+        float over, least, most;
+        const glm::vec3 plane = k.clayPlane(over);
+        height(plane, least, most);
+        // (deep by where they are, or by where they began: earlier dabs may have brought them near since. The tree's box is the start's.)
+        const float there = glm::dot(0.5f * (began.min + began.max) - plane, n), about = glm::dot(0.5f * (began.max - began.min), glm::abs(n));
+        if (std::max({std::abs(least), std::abs(most), std::abs(there) + about}) > 0.5f * PlaneKernel::kStartDeep * k.r) nearest = 0.0f, none = true;
+    }
+    const float greatest = std::min(1.0f, brushFalloff(nearest, k.r, k.focal) * 1.001f);
+    const float fewest = none ? 0.0f : std::max(0.0f, brushFalloff(far, k.r, k.focal) * 0.999f - 1e-6f);
+    // every point of the box goes toward `M` of the way to `to`, by a part between t0 and t1 of that way
+    const auto pull = [&](const glm::mat3& M, const glm::vec3& to, float t0, float t1) {
+        const float t = 0.5f * (t0 + t1), by = 0.5f * std::abs(t1 - t0);
+        const glm::vec3 way = M * (to - mid);
+        const glm::mat3 left = glm::mat3(1.0f) - M * t;
+        const glm::mat3 wide(glm::abs(M[0]), glm::abs(M[1]), glm::abs(M[2])), stays(glm::abs(left[0]), glm::abs(left[1]), glm::abs(left[2]));
+        half = stays * half + (glm::abs(way) + wide * half) * by;
+        mid += way * t;
     };
+    // every point of the box moves by v times anything from t0 to t1
+    const auto push = [&](const glm::vec3& v, float t0, float t1) {
+        mid += v * (0.5f * (t0 + t1)), half += glm::abs(v) * (0.5f * std::abs(t1 - t0));
+    };
+    const glm::mat3 along = glm::outerProduct(n, n), across = glm::mat3(1.0f) - along;
     float least = 0.0f, most = 0.0f;
-    switch (d.rule ? BrushType::Move : k.type) {
+    switch (k.type) {
     case BrushType::Standard:
-        to(glm::vec3(0.0f), n * (k.sign * s * k.r * 0.06f * share));
+        push(n * (k.sign * s * k.r * 0.06f * share), fewest, greatest);
         break;
     case BrushType::Clay: {
         float over;
-        height(k.clayPlane(over), least, most);
-        const float u = k.sign > 0.0f ? -std::min(least, 0.0f) : -std::max(most, 0.0f);
-        to(glm::vec3(0.0f), n * (u * clayPull(s) * over * share));
+        const glm::vec3 plane = k.clayPlane(over);
+        height(plane, least, most);
+        const float all = clayPull(s) * over * share;
+        const bool every = k.sign > 0.0f ? most < 0.0f : least > 0.0f; // (the whole box is on the side that is filled)
+        const bool any = k.sign > 0.0f ? least < 0.0f : most > 0.0f;
+        if (any) pull(along, plane, every ? fewest * all : 0.0f, greatest * all);
         break;
     }
-    case BrushType::Flatten:
-        height(k.areaCenter, least, most);
-        to(-n * (least * s * (k.invert ? -0.5f : 1.0f) * share), -n * (most * s * (k.invert ? -0.5f : 1.0f) * share));
+    case BrushType::Flatten: {
+        const float all = s * (k.invert ? -0.5f : 1.0f) * share;
+        pull(along, k.areaCenter, fewest * all, greatest * all);
         break;
-    case BrushType::Trim:
-        height(k.areaCenter - n * (k.sign * k.r * 0.02f * s), least, most);
-        to(glm::vec3(0.0f), -n * ((k.sign > 0.0f ? std::max(most, 0.0f) : std::min(least, 0.0f)) * share));
+    }
+    case BrushType::Trim: {
+        const glm::vec3 plane = k.areaCenter - n * (k.sign * k.r * 0.02f * s);
+        height(plane, least, most);
+        const bool every = k.sign > 0.0f ? least > 0.0f : most < 0.0f, any = k.sign > 0.0f ? most > 0.0f : least < 0.0f;
+        const float low = std::min(1.0f, std::sqrt(fewest) * trimGain(s)), high = std::min(1.0f, std::sqrt(greatest) * trimGain(s));
+        if (any) pull(along, plane, every ? low * share : 0.0f, high * share);
         break;
+    }
     case BrushType::Crease:
-        to(glm::vec3(0.0f), n * (-k.sign * s * k.r * 0.05f * share));
-        in(0.0f, 0.25f * s * share, glm::vec3(0.0f));
+        pull(across, k.center, 0.25f * s * fewest * share, 0.25f * s * greatest * share);
+        push(n * (-k.sign * s * k.r * 0.05f * share), fewest * fewest, greatest * greatest);
         break;
     case BrushType::Pinch:
-        in(std::min(0.0f, k.sign * 0.2f * s * share), std::max(0.0f, k.sign * 0.2f * s * share), glm::vec3(0.0f));
+        pull(across, k.center, k.sign * 0.2f * s * fewest * share, k.sign * 0.2f * s * greatest * share);
         break;
-    case BrushType::SharpCrease:
-        to(glm::vec3(0.0f), n * (-k.sign * s * k.r * 0.08f * share));
-        in(0.0f, 0.3f * s * share, k.strokeDir);
-        break;
-    default: // a rule: nothing is known but that it reaches no farther than it reaches
-        down = glm::vec3(-reach), up = glm::vec3(reach);
+    case BrushType::SharpCrease: {
+        const glm::mat3 aside = (glm::mat3(1.0f) - glm::outerProduct(k.strokeDir, k.strokeDir)) * across;
+        pull(aside, k.center, 0.3f * s * fewest * share, 0.3f * s * greatest * share);
+        push(n * (-k.sign * s * k.r * 0.08f * share), fewest * fewest * fewest * fewest, greatest * greatest * greatest * greatest);
         break;
     }
-    const glm::vec3 farthest = glm::max(glm::abs(lo), glm::abs(hi));
-    const float spare = 1e-6f * (std::max({farthest.x, farthest.y, farthest.z}) + reach); // (a point's way and the box's are summed in another order: their last bits)
-    lo += down * 1.001f - spare, hi += up * 1.001f + spare;
+    default:
+        half += glm::vec3(reach);
+        break;
+    }
+    half += glm::vec3(spare);
+    lo = mid - half, hi = mid + half;
 }
-
 // A page of the start mesh's points, made as one of them is met.
 template <class T> T& paged(std::vector<std::unique_ptr<std::array<T, kPage>>>& pages, uint32_t v) {
     auto& page = pages[v / kPage];
@@ -221,18 +245,26 @@ struct MeshRay::State {
         return c;
     }
 
+    // Node n's box as the stroke began: round the points where they are shown. (The tree's boxes hold the base's points; a Micro level's heights stand off them.)
+    AABB began(uint32_t n) const {
+        AABB b = tree->nodeBox(n);
+        if (shown->micro) {
+            const float room = microNodeRoom(*start, *tree, n) * 1.001f;
+            b.min -= room, b.max += room;
+        }
+        return b;
+    }
+
     // Node n's box with room for every dab added.
     Around& box(uint32_t n) {
         Around& c = nodes[n];
         if (!c.met) {
-            const AABB& b = tree->nodeBox(n);
+            const AABB b = began(n);
             c.met = true, c.lo = b.min, c.hi = b.max;
-            if (shown->micro) { // (the tree's boxes hold the base's points)
-                const float room = microNodeRoom(*start, *tree, n) * 1.001f;
-                c.lo -= room, c.hi += room;
-            }
         }
         size_t k = c.done;
+        if (k == dabs.size()) return c;
+        const AABB first = began(n);
         while (k < dabs.size()) {
             const size_t at = k / kBlock, end = std::min((at + 1) * kBlock, dabs.size());
             if (at < balls.size() && !meets(balls[at].center, balls[at].radius, c.lo, c.hi)) {
@@ -240,7 +272,7 @@ struct MeshRay::State {
                 continue;
             }
             for (; k < end; ++k)
-                if (meets(dabs[k].kernel.center, dabs[k].reach(), c.lo, c.hi)) widen(dabs[k], c.lo, c.hi);
+                if (meets(dabs[k].kernel.center, dabs[k].reach(), c.lo, c.hi)) carry(dabs[k], bool(weight) || bool(atReach), first, c.lo, c.hi);
         }
         c.done = uint32_t(dabs.size());
         return c;
@@ -408,6 +440,8 @@ size_t MeshRay::outside() {
     if (s.tree->nodeCount() > 0) down(0);
     return out;
 }
+
+const std::vector<ScreenSculpt::OnMesh>& MeshRay::dabs() const { return s_->dabs; }
 
 bool MeshRay::ready() const { return s_ != nullptr; }
 void MeshRay::end() { s_.reset(); }
