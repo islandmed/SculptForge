@@ -101,8 +101,13 @@ bool ScreenSculpt::OnMesh::offset(const Point& p, glm::vec3& by) const {
     float away = std::sqrt(far);
     if (const float t = kernel.byStart(p.from); t > 0.0f) away = glm::length(o + (p.from - p.x) * t);
     glm::vec3 at = p.x; // (where its height is taken; its distance from the dab is the point's own)
-    // (a hard switch on which way it faces: measured against ramps at a sheet's edge, where they squashed the walls together)
-    if (farBehind > 0.0f && kernel.type == BrushType::Clay && glm::dot(p.normal, kernel.areaNormal) < 0.0f) at += kernel.areaNormal * farBehind;
+    // Which points count as the far side, by which way they face. The rim's side points (at right angles) go with the wall that moves away from them: raising, a
+    // hard switch at right angles; carving, they are the far side's already, with a ramp from .3 down to 0. Measured at a .1 r sheet's edge, after the figures.
+    if (farBehind > 0.0f && kernel.type == BrushType::Clay) {
+        const float d = glm::dot(p.normal, kernel.areaNormal);
+        const float t = kernel.sign < 0.0f ? std::clamp((0.3f - d) / 0.3f, 0.0f, 1.0f) : d < 0.0f ? 1.0f : 0.0f;
+        at += kernel.areaNormal * (farBehind * t * t * (3.0f - 2.0f * t));
+    }
     by = away < kernel.r ? kernel.offsetWith(at, brushFalloff(away, kernel.r, kernel.focal)) * (share * p.weight) : glm::vec3(0.0f);
     return true;
 }
