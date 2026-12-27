@@ -203,13 +203,13 @@ void ScreenSculpt::know(const Rect& r) const {
                                          inMesh(float(x) + 0.5f, float(y) + 1.0f, c + 0.5f * gy) - inMesh(float(x) + 0.5f, float(y), c - 0.5f * gy));
         p.area = glm::length(one), p.n = p.area > 0.0f ? one * (handed / p.area) : glm::vec3(0.0f, 0.0f, 1.0f), p.area *= stands;
         for (const Stroke& st : earlier_) {
-            Point q{p.at, p.at, p.n, p.takes};
+            Point q{p.at, Point{}.from, p.n, p.takes};
             const OnMesh::Image image{&st.copy, p.takes};
             for (const OnMesh& d : st.dabs)
                 if (d.carry(q, std::exp2(2.0f * std::clamp(d.kernel.focal, -1.0f, 1.0f)), glm::vec3(0.0f), st.twice ? &image : nullptr)) p.state = 2;
             p.at = q.x, p.n = q.normal;
         }
-        p.start = p.at;
+        p.start = Point{}.from; // (Clay's memory: none yet in this stroke)
         if (p.state == 2) p.now = seenAt(p.at) - glm::vec3(0.5f, 0.5f, 0.0f);
     };
     // Whether a block's pixels can't be taken for one even surface with its neighbours.
@@ -408,7 +408,7 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
     }
     if (ground_) {
         if (l.mesh.rule && l.mesh.rule->remembers && ground_->notes.empty()) ground_->notes.assign(ground_->pos.size(), 0.0f);
-        if ((l.mesh.rule || d.brush == BrushType::Clay) && ground_->first.empty()) ground_->first = ground_->pos;
+        if ((l.mesh.rule || d.brush == BrushType::Clay) && ground_->first.empty()) ground_->first.assign(ground_->pos.size(), Point{}.from);
         moveGround(*ground_, l.mesh);
         if (twice_ && !imageOf_) imageOf_ = std::make_shared<const SymCopy>(copy_);
         ground_->past.push_back(l.mesh), ground_->images.push_back(twice_ ? imageOf_ : nullptr);
@@ -480,7 +480,9 @@ void ScreenSculpt::moveGrid(const OnMesh& d) {
                     if (p.now.z <= kBackground) return;
                     Point q{p.at, p.start, p.n, p.takes, kNoPoint, p.note};
                     const OnMesh::Image image{&copy_, p.takes};
-                    if (!d.carry(q, kexp, glm::vec3(0.0f), twice_ ? &image : nullptr)) return;
+                    const bool carried = d.carry(q, kexp, glm::vec3(0.0f), twice_ ? &image : nullptr);
+                    p.start = q.from;
+                    if (!carried) return;
                     const glm::vec3 was = p.now;
                     p.at = q.x, p.n = q.normal, p.note = q.note, p.state = 2;
                     p.now = seenAt(p.at) - glm::vec3(0.5f, 0.5f, 0.0f);

@@ -27,6 +27,8 @@ struct Ride {
     const Mesh& mesh;
     std::span<const float> weights;
     std::vector<uint32_t> who; // the points in reach and those beside them, by number: a place in this list is a slot
+    static inline bool tryKeep = true; // (measuring only) Clay's memory: today's brush has none on a Micro level
+    std::vector<glm::vec3> from;          // Point::from, for the brushes that keep one
     std::vector<glm::vec3> feet, normals; // (a normal is the one its last dab asked at: refresh() makes them all new)
     std::vector<float> heights, notes;
     size_t beyond = 0;
@@ -66,6 +68,7 @@ struct Ride {
 
     void through(std::span<const OnMesh> dabs, bool all = false) { // all: (tests) every normal anew before each dab, not only those it asks for
         if (std::any_of(dabs.begin(), dabs.end(), [](const OnMesh& d) { return d.rule && d.rule->remembers; })) notes.assign(who.size(), 0.0f);
+        if (from.empty() && std::any_of(dabs.begin(), dabs.end(), [](const OnMesh& d) { return d.rule || d.kernel.type == BrushType::Clay; })) from.assign(who.size(), ScreenSculpt::Point{}.from);
         for (const OnMesh& d : dabs) {
             if (all) refresh();
             lay(d);
@@ -141,13 +144,13 @@ private:
         });
         const size_t n = active_.size();
         ends_.resize(n), turned_.resize(n);
-        const bool starts = d.rule || d.kernel.type == BrushType::Clay; // (who asks where a point stood as the stroke began)
         poolFor(n, [&](size_t b, size_t e) {
             for (size_t a = b; a < e; ++a) {
                 const uint32_t s = active_[a], v = who[s];
                 turned_[a] = normalOf(s);
                 const glm::vec3 x = feet[s] + turned_[a] * heights[s];
-                ScreenSculpt::Point at{x, starts ? microShownCorner(mesh, v) : x, turned_[a], weights.empty() ? 1.0f : weights[v], v, notes.empty() ? 0.0f : notes[s]};
+                ScreenSculpt::Point at{x, from.empty() ? ScreenSculpt::Point{}.from : from[s], turned_[a], weights.empty() ? 1.0f : weights[v], v, notes.empty() ? 0.0f : notes[s]};
+                if (!from.empty() && tryKeep && glm::distance(x, d.kernel.center) < d.reach()) d.remember(at), from[s] = at.from;
                 glm::vec3 by(0.0f);
                 ends_[a] = d.offset(at, by) ? feet[s] + by : feet[s];
                 if (!notes.empty()) notes[s] = at.note;

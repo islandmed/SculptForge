@@ -46,6 +46,7 @@ public:
     size_t outside();
     const std::vector<ScreenSculpt::OnMesh>& dabs() const; // (tests) those added, after begin()
     glm::uvec3 work() const;                              // (tests) tree nodes it has a box for; on a Micro level leaves opened, points taken through a dab
+    static inline bool tryKeep = true;                    // (measuring only) Clay's memory on a Micro level: today's brush has none there
     static inline int tryRings = 2;                       // (measuring only) rings round an opened leaf whose normals are made anew before each dab
     bool ready() const; // between begin() and end()
     void end();
