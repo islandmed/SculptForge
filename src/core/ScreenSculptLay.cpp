@@ -47,7 +47,7 @@ bool ScreenSculpt::takes(BrushType brush) {
 }
 
 // Clay and Flatten pull to a plane from both sides of it: on a thin sheet they would bring both walls onto one, so there they take a far wall's height from
-// farBehind further forward. (Trim cuts one side only and is left as it is.)
+// farBehind further forward. (Trim cuts one side only and needs no shift.)
 static bool sheetShifts(BrushType t) { return t == BrushType::Clay || t == BrushType::Flatten; }
 
 float ScreenSculpt::OnMesh::reach() const { return rule ? kernel.r * rule->reach : kernel.r; }
@@ -850,8 +850,8 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
             const glm::dvec3 mixed = glm::mix(held > 0.0 ? glm::normalize(of.normal) : front, front, take);
             if (glm::length(mixed) > 1e-6) of.normal = mixed;
             // And the plane's place from the facing side by as much: between the two walls, Clay would find the near one hardly below it.
-            // For the brushes whose far points have a plane of their own (sheetShifts): Trim would pull the far wall all the way through to it.
-            if (sheetShifts(k.type))
+            // Trim too: it cuts one side only, so it shifts nothing for the far wall, but its plane's place from both walls would cut the near one down to between them.
+            if (sheetShifts(k.type) || k.type == BrushType::Trim)
                 of.center = glm::mix(of.center / of.weight, glm::dvec3(center) + of.facingAt / of.facingWeight, take) * of.weight;
         }
         return found;

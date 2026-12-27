@@ -614,3 +614,14 @@ TEST(screen_sculpt_flatten_levels_a_bump_on_a_thin_sheet_as_todays) {
             CHECK(ours.pushed < today.pushed + 1e-4f);
         }
 }
+
+// Trim on a thin sheet: its plane's place is the facing side's, so it doesn't cut the sheet down to between its walls.
+TEST(screen_sculpt_trim_on_thin_sheets_is_no_thinner_than_todays) {
+    for (const float of : {0.05f, 0.1f, 0.2f})
+        for (const int strokes : {1, 10}) {
+            const SheetCell ours = onSheet(BrushType::Trim, of * kRadius, false, strokes, false), today = onSheet(BrushType::Trim, of * kRadius, false, strokes, true);
+            std::printf("  SHEET Trim %.2f r, %2d stroke(s): thinnest %.0f %% (today's %.0f %%), turned %zu (%zu)\n", double(of), strokes, double(ours.least * 100.0f), double(today.least * 100.0f),
+                        ours.turned, today.turned);
+            CHECK(ours.least > today.least - 0.1f);
+        }
+}
