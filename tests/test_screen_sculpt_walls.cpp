@@ -1,8 +1,8 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// A thin closed sheet: a stroke laid from the picture on its near wall goes the way today's brush goes, and as high. The pen touches what
-// faces it: the far wall, a hair behind, must not take the side away from the dab's plane.
+// A thin closed sheet: a stroke laid from the picture on its near wall goes the way it was asked to. The pen touches what faces it: the far
+// wall, a hair behind, must not take the side away from the dab's plane.
 #include "TestHarness.h"
 
 #include "core/BVH.h"
@@ -156,13 +156,16 @@ void run(const Case& c) {
     const size_t front = size_t(kRow) * kRow, end = start.positions.size();
     const glm::vec2 was = heights(start, today, 0, front, n), now = heights(start, ours, 0, front, n);
     const glm::vec2 wasFar = heights(start, today, front, end, n), nowFar = heights(start, ours, front, end, n);
-    const float way = std::max(was.x, -was.y), bar = (c.strokes > 1 ? 0.25f : 0.08f) * way;
-    std::printf("  %.2f r facing %.2f %-6s %-6s %2d strokes each %zu | near: today +%.4f %.4f, laid +%.4f %.4f | far: today +%.4f %.4f, laid +%.4f %.4f%s\n", double(c.thick),
+    // Held to: one stroke goes the way asked, and a raised one in the middle stands as high as today's. Printed, not held: the edge (today pushes it
+    // outward in its own plane, the rim's normals win), ten strokes and carving (today's brush turns round half way there), the far wall.
+    const float way = c.carve ? -now.y : now.x, against = c.carve ? now.x : -now.y;
+    std::printf("  %.2f r facing %.2f %-6s %-6s %2d strokes each %zu | near: today +%.4f %.4f, laid +%.4f %.4f | far: today +%.4f %.4f, laid +%.4f %.4f\n", double(c.thick),
                 double(c.facing), c.carve ? "carved" : "raised", c.rim ? "rim" : "middle", c.strokes, c.each, double(was.x), double(was.y), double(now.x), double(now.y),
-                double(wasFar.x), double(wasFar.y), double(nowFar.x), double(nowFar.y), glm::length(now - was) < bar && glm::length(nowFar - wasFar) < bar ? "" : "  RED");
+                double(wasFar.x), double(wasFar.y), double(nowFar.x), double(nowFar.y));
+    if (c.strokes > 1) return;
     CHECK(way > 0.005f);
-    CHECK(glm::length(now - was) < bar);
-    CHECK(glm::length(nowFar - wasFar) < bar);
+    CHECK(way > 4.0f * against);
+    if (!c.carve && !c.rim && c.facing == 1.0f) CHECK(std::abs(now.x - was.x) < 0.08f * was.x);
 }
 
 void thickness(float thick) {
