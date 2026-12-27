@@ -28,6 +28,8 @@
 #                     sculptforge/sculptforge-insiders, announced in #members (see "Betas" below and docs/releasing.md)
 #   scripts/release.sh X.Y.Z-beta.N --on-branch --yes  the same beta from the branch beta/X.Y.Z-beta.N instead of main (docs/releasing.md
 #                     "A beta from a branch"): the bump is committed there, the tag carries it, main is never touched
+#   scripts/release.sh X.Y.Z-beta.N --on-branch --public --yes  a beta for everybody: a pre-release in the public repository
+#                     (never `latest`, no feed); its words are packaging/public-beta-notes.md (docs/releasing.md "A public beta")
 #   HIGHLIGHTS=file   the update feed's 3-5 highlight lines (1-5 for a point release X.Y.Z, Z>0), one per line (default: the version's highlight: lines in
 #                     What's New and the note fragments, tools/release/assemble_notes.py X.Y.Z --highlights)
 #   (the home page's What's New area is written by tools/guide/build_site.py from docs/guide/whats-new.md: the
@@ -115,7 +117,7 @@ BASE=${BASH_REMATCH[1]} PRE=${BASH_REMATCH[3]} # 0.11.0-beta.1: BASE 0.11.0, PRE
 [ -z "$PRE" ] || STEPS=(bump check ci tag release status)
 RELEASE_REPO=$REPO; [ -z "$PRE" ] || RELEASE_REPO=$INSIDERS_REPO # where release.yml publishes this version
 shift
-FROM=bump ONLY= STAGED= MODE=promote MODE_FLAG= HOTFIX= HOT_TAG= HOT_SHAS=() ONBRANCH=
+FROM=bump ONLY= STAGED= MODE=promote MODE_FLAG= HOTFIX= HOT_TAG= HOT_SHAS=() ONBRANCH= PUBLIC=
 while [ $# -gt 0 ]; do
     case $1 in
         --from) FROM=$2; shift 2 ;;
@@ -123,6 +125,7 @@ while [ $# -gt 0 ]; do
         --yes) YES=1; shift ;;
         --staged) STAGED=1; shift ;;
         --on-branch) ONBRANCH=1; shift ;;
+        --public) PUBLIC=1; shift ;;
         --stage) [ $MODE = promote ] || { echo "--stage and --rebuild exclude each other"; exit 2; }; MODE=stage MODE_FLAG=" --stage" STAGED=1 STEPS=(bump stage); shift ;;
         --hotfix) HOTFIX=1; shift
             if [[ ${1:-} =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then HOT_TAG=$1; shift; fi
@@ -137,6 +140,12 @@ if [ -n "$ONBRANCH" ]; then
     [ -n "$PRE" ] || { echo "--on-branch is for a beta (X.Y.Z-beta.N): a stable release is main's"; exit 2; }
     [ $MODE = promote ] && [ -z "$HOTFIX$STAGED" ] || { echo "--on-branch goes with none of --stage, --staged, --rebuild, --hotfix"; exit 2; }
     MODE=rebuild MODE_FLAG=" --on-branch"
+fi
+# --public: that beta is a pre-release in the public repository instead of the members' one. release.yml decides by the tagged commit's
+# packaging/public-beta-notes.md, so the flag and the file must agree (public_agrees): neither alone publishes anything in public.
+if [ -n "$PUBLIC" ]; then
+    [ -n "$ONBRANCH" ] || { echo "--public goes with --on-branch (a public beta is tagged on its own branch)"; exit 2; }
+    RELEASE_REPO=$REPO MODE_FLAG+=" --public"
 fi
 # --hotfix: the same release from a branch of the last tag (hotfix/X.Y.Z), never a beta, never --rebuild, a patch bump only.
 if [ -n "$HOTFIX" ]; then
@@ -324,6 +333,21 @@ on_beta_branch() {
         die "$V is not newer than the stable $last: the app would offer members $last instead" "take a higher version"
     git merge-base --is-ancestor "$last" HEAD || die "beta/$V does not contain the last stable release $last" "git merge $last"
 }
+# public_agrees: --public and the notes file of this very version, both or neither.
+public_agrees() {
+    local first
+    first=$(git show HEAD:packaging/public-beta-notes.md 2>/dev/null | head -1 || true)
+    if [ -n "$PUBLIC" ]; then
+        [ "$first" = "<!-- public beta $V -->" ] || die "packaging/public-beta-notes.md is not this beta's (its first line must be: <!-- public beta $V -->)" "write the notes the owner has approved below that line, commit them on beta/$V"
+        [ -n "$(git show HEAD:packaging/public-beta-notes.md | tail -n +2 | tr -d '[:space:]')" ] || die "packaging/public-beta-notes.md has no text" "write the notes the owner has approved, commit"
+        # These words may change after the matrix (paperwork_only.py), so they are read here: placeholders, and the trademark check.
+        ! git show HEAD:packaging/public-beta-notes.md | grep -nE '\b(TODO|TBD|FIXME|XXX|OWNER)\b|\{\{' >"$work/notes-left" ||
+            die "packaging/public-beta-notes.md still has a placeholder: $(head -1 "$work/notes-left")" "finish the notes, commit"
+        python3 tools/check_marks.py >"$work/marks" 2>&1 || die "tools/check_marks.py: $(head -3 "$work/marks" | cut -c1-200 | paste -sd'|')" "reword it (docs/legal/trademarks.md), commit"
+    else
+        [ "$first" != "<!-- public beta $V -->" ] || die "packaging/public-beta-notes.md makes $V a PUBLIC beta, but --public is missing" "run it with --on-branch --public, or remove that file from beta/$V for a members' beta"
+    fi
+}
 # branch_ci SHA: the full matrix of ci.yml passed on SHA's tree, or on a commit before it on this branch that SHA differs from only by
 # release paperwork (the bump, or the merge of a stable tag whose code the branch had already). Prints "<commit> <run>".
 branch_ci() {
@@ -354,8 +378,8 @@ push_main() {
     gitp push -q origin HEAD:main || die "push to main refused" "git pull --rebase origin main, check the result, run again"
 }
 # min_assets: the fewest assets a finished release has. A stable release has about 46; a beta 28 (no store or package
-# extras; 0.12.14-beta.1 stopped at the stable floor of 30, so its APKs went on by hand).
-min_assets() { if [ -n "$PRE" ]; then echo 26; else echo 30; fi; }
+# extras; 0.12.14-beta.1 stopped at the stable floor of 30, so its APKs went on by hand); a public beta 8: six files, sums, signature.
+min_assets() { if [ -n "${PUBLIC:-}" ]; then echo 8; elif [ -n "$PRE" ]; then echo 26; else echo 30; fi; }
 release_ready() {
     gh release view "$T" -R "$RELEASE_REPO" --json assets -q '.assets[].name' > "$work/assets" 2>/dev/null ||
         die "no GitHub release $T yet" "run the earlier steps: $(resume tag)"
@@ -722,7 +746,7 @@ preflight() {
     # level, where every workflow on every branch (staging's packages included) could read it.
     if [ "$mode" != bump ]; then
         local env=release
-        [ -z "$PRE" ] || env=$MEMBER_ENV
+        [ -z "$PRE" ] || [ -n "$PUBLIC" ] || env=$MEMBER_ENV
         gh secret list -R "$REPO" >"$work/secrets" 2>/dev/null || die "can't list the repository's secrets" "gh auth status (the owner's account)"
         ! grep -q '^UPDATE_SIGNING_KEY\b' "$work/secrets" ||
             die "UPDATE_SIGNING_KEY is a repository secret: any workflow on any branch could read it" \
@@ -730,6 +754,11 @@ preflight() {
         gh secret list --env "$env" -R "$REPO" 2>/dev/null | grep '^UPDATE_SIGNING_KEY\b' >/dev/null ||
             die "the $env environment has no UPDATE_SIGNING_KEY: release.yml couldn't sign SHA256SUMS.txt" \
                 "the owner sets it (the PEM from Drive \"SculptForge keys\"): gh secret set UPDATE_SIGNING_KEY --env $env -R $REPO < key.pem"
+    fi
+    [ -z "$PRE" ] || [ "$mode" = bump ] || public_agrees
+    if [ -n "$PUBLIC" ]; then # a beta for everybody: this repository, environment release (checked above); nothing of the site, no packages
+        ok "What's New $BASE is ready; $V becomes a public pre-release in $REPO (no feed, site, store or package step)"
+        return
     fi
     if [ -n "$PRE" ]; then # a beta: members only, through the private repository; nothing of the site, no packages
         gh secret list --env member-release -R "$REPO" 2>/dev/null | grep '^INSIDERS_REPO_TOKEN\b' >/dev/null ||
@@ -1327,12 +1356,13 @@ step_tag() {
         local pt=${SF_PRIVATE_TREE:-$HOME/Work/.sf/private-tree.sh} why
         [ -x "$pt" ] || die "$pt is missing or not executable: a branch's whole history can't be tagged unchecked" "restore it (cto)"
         why=$("$pt" . "$sha" "beta/$V" 2>&1) || die "the private check refuses ${sha:0:8}: $why" "nothing private goes into a public tag (cto)"
+        public_agrees
     elif [ $MODE = promote ]; then # the tag goes on exactly the staged commit, which main is
         git fetch -q origin main
         [ "$sha" = "$(git rev-parse origin/main)" ] || die "HEAD ${sha:0:8} is not origin/main $(git rev-parse --short origin/main)" "git switch main && git merge --ff-only origin/main; if main moved past the staged commit, stage again: $(stage_fix)"
         staged_run "$sha" >/dev/null || die "${sha:0:8} has no promotable Packages run: $(tail -1 "$work/staged.err")" "$(stage_fix)"
     fi
-    confirm "Tag $T at $(git log -1 --format='%h %s' "$sha") and push it? This publishes SculptForge $V${PRE:+ for members, in $INSIDERS_REPO}." ||
+    confirm "Tag $T at $(git log -1 --format='%h %s' "$sha") and push it? This publishes SculptForge $V$([ -z "$PRE" ] || { [ -n "$PUBLIC" ] && echo " for EVERYBODY, as a pre-release in $REPO" || echo " for members, in $INSIDERS_REPO"; })." ||
         die "not confirmed" "run again and answer y (or YES=1) once the owner has said ship it for $V"
     [ "$(go_last)" = "$sha" ] || go_use "$sha" tagged || die "input's go for $V could not be used up (above)" "fix it, then $(resume tag)"
     git rev-parse -q --verify "refs/tags/$T" >/dev/null || git tag "$T" "$sha"
@@ -2254,6 +2284,12 @@ step_status() {
     if [ -s "$work/apk-missing" ]; then
         red "   ANDROID APKs MISSING on $INSIDERS_REPO $T: $(tr '\n' ';' < "$work/apk-missing")"
         red "             fix: $(resume release)"
+    fi
+    if [ -n "$PUBLIC" ]; then
+        echo "   Beta:     https://github.com/$REPO/releases/tag/$T (public pre-release; latest, feed, site, stores and package managers untouched)"
+        echo "   Android:  the tag starts android.yml like every tag; nothing of it is published (cancel the run if it isn't wanted)"
+        echo "   Posts:    none is sent by a workflow; the owner sees the words first"
+        return
     fi
     if [ -n "$PRE" ]; then
         echo "   Beta:     https://github.com/$INSIDERS_REPO/releases/tag/$T (members only; nothing public)"

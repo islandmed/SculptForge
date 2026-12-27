@@ -447,6 +447,17 @@ scripts/release.sh 0.17.0-beta.1 --on-branch --yes                           # b
 - Input's go (`batch-go/0.17.0-beta.1`) is asked for as for every tag, and `~/Work/.sf/private-tree.sh` must exist and pass the commit (the tag publishes the branch's whole history).
 - To keep the preview for the next stable release, its branch lands on main the normal way; the beta's bump commit never does.
 
+### A public beta
+
+`scripts/release.sh X.Y.Z-beta.N --on-branch --public --yes`: a beta from a branch, for everybody. Its page is a pre-release of this repository,
+never `latest`; feed, site, stores, package managers and Discord stay as they are, so stable users are offered nothing.
+- The tagged commit carries `packaging/public-beta-notes.md`: the first line is exactly `<!-- public beta X.Y.Z-beta.N -->`, the rest is the
+  release text, approved by the owner. Flag and file must agree; a file that names another version leaves the tag a members' beta.
+- Only files that sit beside the stable app go out: the portable .zip, the .dmg, two AppImages, two .tar.gz, and the signed checksums.
+- To save the build from the tag, push the bumped commit to `staging` (packages) and dispatch ci.yml there with full=true: the tag then
+  publishes those very packages. A later change of the notes file alone needs neither again. The .dmg is ad-hoc signed, as every beta's.
+- Taking it back: `gh release edit vX.Y.Z-beta.N --draft=true` hides the page.
+
 **Promoting** is the normal stable release of `0.11.0`. Its bump clears `SCULPTFORGE_PRERELEASE`, so it is a new commit
 after the beta's. Step `site` removes any older `channels.preview` entry (from the public betas before 0.11.1). In the
 app, Preview never offers anything older than stable. The beta's tag doesn't get in the way: stable releases take

@@ -1148,7 +1148,7 @@ bool BrushAlpha::fromFile(const std::string& path, std::string name, bool invert
             int cnt = 0;
             for (int yy = y * k; yy < std::min(h, (y + 1) * k); ++yy)
                 for (int xx = x * k; xx < std::min(w, (x + 1) * k); ++xx, ++cnt) sum += grey[size_t(yy) * size_t(w) + size_t(xx)];
-            const float l = std::clamp(sum / float(std::max(cnt, 1)), 0.0f, 1.0f);
+            const float mean = sum / float(std::max(cnt, 1)), l = mean > 0.0f ? std::min(mean, 1.0f) : 0.0f;
             a.values[size_t(y) * size_t(a.width) + size_t(x)] = invert ? 1.0f - l : l;
         }
     a.path = path;

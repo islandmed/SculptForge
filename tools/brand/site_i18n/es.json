@@ -1842,5 +1842,11 @@
  "Solo stays on": "Solo sigue activo",
  "Big strokes keep their shape": "Los trazos grandes conservan su forma",
  "Strokes stay put": "Los trazos se quedan en su sitio",
- "Layer with Symmetry": "Layer con Simetría"
+ "Layer with Symmetry": "Layer con Simetría",
+ "Undo of big strokes is quicker on dense models, and a stroke stays whole when you move a layer's weight right after it": "Deshacer trazos grandes es más rápido en modelos densos, y un trazo queda entero cuando mueves el peso de una capa justo después",
+ "Quicker undo of big strokes, Strokes stay whole, Wacom Intuos Pro on Linux <1>new in {v}</1>": "Deshacer trazos grandes, más rápido, Los trazos quedan enteros, Wacom Intuos Pro en Linux <1>nuevo en {v}</1>",
+ "Quicker undo of big strokes": "Deshacer trazos grandes, más rápido",
+ "Strokes stay whole": "Los trazos quedan enteros",
+ "Wacom Intuos Pro on Linux": "Wacom Intuos Pro en Linux",
+ "Esc says what it cancelled": "Esc dice lo que ha cancelado"
 }

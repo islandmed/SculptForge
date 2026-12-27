@@ -1,0 +1,100 @@
+# Undo, redo and Move of more shading than a frame can hold (13 s frozen at 450M fine triangles, 21 s at 1.8 billion, 12-26): what waits
+# is drawn "live", its normals worked out on the graphics card from the base and the heights as they are now, and shaded over the
+# next frames. Never the old stroke's shading on screen (gh#184), whatever comes in between, and at the end every bit as sent up whole.
+# (SF_SHADE_LIVE 1: always, however small; SF_SHADE_BUDGET_POINTS: a few clusters a frame, so the wait outlasts these steps.)
+# cold: SF_SHADE_LIVE and SF_FOCUS_DETAIL are set here, and a warm server doesn't keep them between scripts.
+run ui_look look=classic layout=classic
+env SF_FOCUS_DETAIL 0
+env SF_SHADE_LIVE 1
+run new_sphere subdivisions=6
+run micro_divide level=3
+wait_idle 120
+camera 0 0
+key f
+wait_idle 30
+
+# A stroke that moves the base (a wide brush on a dense base), one of heights, and both undone while the first still waits.
+click "Standard##brush.standard"
+brush_size 160
+stroke 0.30 0.45 0.60 0.55 0.8
+wait_value micro_pending_shading == 0 30
+brush_size 30
+stroke 0.30 0.60 0.60 0.40 0.8
+wait_value micro_pending_shading == 0 30
+shot before
+env SF_SHADE_BUDGET_POINTS 40000
+key ctrl+z
+expect_value micro_live_clusters > 0
+shot live-1
+expect_value view_stale < 0.12
+key ctrl+shift+z
+key ctrl+z
+key ctrl+z
+expect_value micro_live_clusters > 0
+shot live-2
+expect_value view_stale < 0.12
+
+# Undo, turn the view, a stroke and a redo on top while patches wait: at the end every bit is right.
+key ctrl+shift+z
+camera 40 10
+key ctrl+z
+expect_value micro_live_clusters > 0
+stroke 0.40 0.45 0.55 0.55 0.4
+key ctrl+z
+wait 0.1
+env SF_SHADE_BUDGET_POINTS 4000000
+wait_value micro_pending_shading == 0 30
+expect_value micro_live_clusters == 0
+expect_value micro_shading_off == 0
+
+# Held in the waiting state (SF_SHADE_LIVE 2: nothing catches up): from afar and close up it looks as the finished shading does, on the
+# base's edges and corners too (a triangle's own heights alone showed them as facets), with fine detail on the surface.
+run micro_noise amplitude=0.002 scale=40
+wait_value micro_pending_shading == 0 30
+click "Standard##brush.standard"
+brush_size 160
+stroke 0.30 0.45 0.60 0.55 0.8
+wait_value micro_pending_shading == 0 30
+env SF_SHADE_LIVE 2
+key ctrl+z
+expect_value micro_live_clusters > 0
+expect_value view_stale < 0.12
+key ctrl+shift+z
+wheel 0.45 0.50 8
+wait 0.5
+expect_value micro_live_clusters > 0
+shot live-near
+expect_value view_stale < 0.3
+
+# Saved while patches wait: the file holds the undone shape, and a picture made meanwhile shows it.
+camera 0 0
+key f
+wait 0.5
+key ctrl+z
+remember micro_heights_hash heights
+remember position_sum shape
+expect_value micro_live_clusters > 0
+run save_project path=sf_ui_micro_live.sfproj
+run save_render path=sf_ui_micro_live.png size=256 aspect=1:1
+expect_value micro_live_clusters > 0
+env SF_SHADE_LIVE 1
+wait_value micro_pending_shading == 0 30
+expect_value micro_shading_off == 0
+key ctrl+shift+z
+run open_project path=sf_ui_micro_live.sfproj
+wait_idle 60
+expect_value micro_heights_hash == $heights
+expect_value position_sum == $shape
+
+# A mask put back by undo is not lit live: it shows at once.
+key ctrl+shift+z
+wait_value micro_pending_shading == 0 30
+hold ctrl
+stroke 0.40 0.45 0.55 0.55 0.4
+hold none
+wait_value micro_pending_shading == 0 30
+key ctrl+z
+expect_value micro_live_clusters == 0
+expect_value view_stale < 0.02
+wait_idle 30
+expect_value micro_shading_off == 0

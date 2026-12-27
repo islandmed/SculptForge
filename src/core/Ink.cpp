@@ -460,24 +460,28 @@ namespace {
 
 class MicroInk final : public InkSurface {
 public:
-    explicit MicroInk(Mesh& m) : mesh_(m), mm_(*m.micro) {
+    MicroInk(Mesh& m, size_t maxCells) : mesh_(m), mm_(*m.micro) {
         // a uniform grid over the base triangles' boxes (grown by the Phong bulge and the largest displacement)
         const size_t nt = mm_.baseTriangles;
         AABB all;
         boxes_.resize(nt);
         const float grow = mm_.bulgeMax + float(mm_.rangeMax) * mm_.step;
+        const auto finite = [](const glm::vec3& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); };
         for (uint32_t t = 0; t < nt; ++t) {
             AABB b;
-            for (int c = 0; c < 3; ++c) b.expand(mesh_.positions[mesh_.triangles[t][c]]);
+            bool whole = true;
+            for (int c = 0; c < 3; ++c) {
+                const glm::vec3& p = mesh_.positions[mesh_.triangles[t][c]];
+                whole = whole && finite(p);
+                b.expand(p);
+            }
             b.min -= glm::vec3(grow), b.max += glm::vec3(grow);
+            if (!whole || !finite(b.min) || !finite(b.max)) continue; // its box stays empty: in no cell, meets nothing
             boxes_[t] = b, all.expand(b.min), all.expand(b.max);
         }
-        origin_ = all.min;
-        cell_ = std::max(mm_.baseEdge * 4.0f, 1e-6f);
-        const glm::vec3 ext = (all.max - all.min) / cell_;
-        dim_ = glm::ivec3(glm::max(glm::ceil(ext), glm::vec3(1.0f)));
-        cells_.resize(size_t(dim_.x) * dim_.y * dim_.z);
-        for (uint32_t t = 0; t < nt; ++t) forCells(boxes_[t], [&](size_t c) { cells_[c].push_back(t); });
+        buildGrid(all, maxCells ? maxCells : std::clamp(nt * 4, size_t(1) << 24, size_t(1) << 30));
+        for (uint32_t t = 0; t < nt; ++t)
+            if (boxes_[t].valid()) forCells(boxes_[t], [&](size_t c) { cells_[c].push_back(t); });
         base_.resize(nt);
     }
     size_t tileCount() const override { return mm_.baseTriangles; }
@@ -524,6 +528,26 @@ public:
     }
 
 private:
+    // Cells of four base edges, grown until there are at most as many as the cap: the larger of 16M (~400 MB of empty
+    // cells) and four per base triangle. An evenly divided closed surface needs about 0.0008 * nt^1.5, under four per
+    // triangle up to 25M of them, so ordinary parts keep the grid they had. A coarser grid only costs time: tilesIn
+    // tests every box it finds.
+    void buildGrid(const AABB& all, size_t maxCells) {
+        const float edge = mm_.baseEdge * 4.0f;
+        const glm::vec3 size = all.max - all.min;
+        cells_.assign(1, {}); // one cell: nothing to measure a grid by
+        if (!all.valid() || !std::isfinite(edge) || !std::isfinite(size.x + size.y + size.z)) return;
+        float cell = std::max(edge, 1e-6f);
+        glm::vec3 across;
+        for (;; cell *= 1.5f) {
+            across = glm::max(glm::ceil(size / cell), glm::vec3(1.0f));
+            if (double(across.x) * double(across.y) * double(across.z) <= double(maxCells)) break;
+        }
+        origin_ = all.min, cell_ = cell, dim_ = glm::ivec3(across);
+        const size_t count = size_t(dim_.x) * size_t(dim_.y) * size_t(dim_.z);
+        cells_.resize(count);
+        if (cells_.size() != count) dim_ = glm::ivec3(1), cells_.assign(1, {});
+    }
     static bool overlaps(const AABB& a, const AABB& b) {
         return a.min.x <= b.max.x && b.min.x <= a.max.x && a.min.y <= b.max.y && b.min.y <= a.max.y && a.min.z <= b.max.z &&
                b.min.z <= a.max.z;
@@ -611,9 +635,9 @@ glm::vec3 sheetNormal(const InkSheet& s, std::span<const float> h, uint32_t x, u
 
 } // namespace
 
-std::unique_ptr<InkSurface> inkMicroSurface(Mesh& mesh) {
+std::unique_ptr<InkSurface> inkMicroSurface(Mesh& mesh, size_t maxCells) {
     if (!mesh.micro) return nullptr;
-    return std::make_unique<MicroInk>(mesh);
+    return std::make_unique<MicroInk>(mesh, maxCells);
 }
 
 std::unique_ptr<InkSurface> inkSheetSurface(const InkSheet& sheet, std::vector<float>& heights) {

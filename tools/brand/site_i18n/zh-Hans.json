@@ -1842,5 +1842,11 @@
  "Solo stays on": "单独显示保持开启",
  "Big strokes keep their shape": "大笔触保持形状",
  "Strokes stay put": "笔触留在原位",
- "Layer with Symmetry": "对称下的 Layer"
+ "Layer with Symmetry": "对称下的 Layer",
+ "Undo of big strokes is quicker on dense models, and a stroke stays whole when you move a layer's weight right after it": "在高密度模型上撤销大笔触更快，紧接着调整图层权重时笔触也保持完整",
+ "Quicker undo of big strokes, Strokes stay whole, Wacom Intuos Pro on Linux <1>new in {v}</1>": "撤销大笔触更快，笔触保持完整，Linux 上的 Wacom Intuos Pro <1>{v} 新增</1>",
+ "Quicker undo of big strokes": "撤销大笔触更快",
+ "Strokes stay whole": "笔触保持完整",
+ "Wacom Intuos Pro on Linux": "Linux 上的 Wacom Intuos Pro",
+ "Esc says what it cancelled": "Esc 会说明取消了什么"
 }

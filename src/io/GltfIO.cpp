@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "io/GltfIO.h"
+#include "core/LoadedValues.h"
 
 #include "core/Json.h"
 #include "io/TextureExport.h"
@@ -1296,12 +1297,17 @@ bool readGltf(const std::string& path, bool split, std::vector<MeshObject>& out,
 bool loadGltf(const std::string& path, Mesh& out, std::string& error, SplatCloud* splatsOut) {
     std::vector<MeshObject> objects;
     if (!readGltf(path, false, objects, error, splatsOut)) return false;
+    for (MeshObject& o : objects) repairMesh(o.mesh);
+    if (splatsOut) repairSplats(*splatsOut);
     out = objects.empty() ? Mesh() : std::move(objects.front().mesh);
     return true;
 }
 
 bool loadGltf(const std::string& path, std::vector<MeshObject>& out, std::string& error, SplatCloud* splatsOut) {
-    return readGltf(path, true, out, error, splatsOut);
+    if (!readGltf(path, true, out, error, splatsOut)) return false;
+    for (MeshObject& o : out) repairMesh(o.mesh);
+    if (splatsOut) repairSplats(*splatsOut);
+    return true;
 }
 
 } // namespace sf

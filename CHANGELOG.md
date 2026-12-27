@@ -6,6 +6,43 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.26] - 2026-12-26
+
+### Changed
+- **Membership screen, first sign-in:** a device the membership service refuses is now told to sign in again in a
+  minute, and with a new code to sign in right there; the line no longer names Check again or Replace code, which that
+  screen doesn't have. In every language.
+- Each dab of a big brush on a dense mesh takes less work: the search tree under the brush is brought up to date from
+  each corner once instead of three times a triangle. The list the brush search prepares while the app is idle holds
+  what this needs; the two together take about 175 MB at 28 million triangles, and where memory is short the app does
+  without. The result of each dab is the same.
+- **Big brushes on very dense meshes** need less time for each dab. From about 1 million triangles up, the app
+  prepares a list for the brush search in short steps while it is idle, for the active Part only and never with
+  Dynamic topology on; until it is ready the brush searches as before. The list takes about 175 MB at 28 million
+  triangles, and where memory is short the app does without. The result of each dab is the same either way.
+- Still open on very heavy models (around 28 million triangles): the stroke can lag behind the pen, and quick strokes
+  drawn one right after another can get fewer dabs than in 0.16.25. If you see that, draw a little slower: slower
+  strokes get more dabs.
+- The Sculpt Timeline notes a big stroke's points in one pass on all processor cores, instead of two passes on one.
+
+### Fixed
+- Some projects with damaged numbers in them open again instead of showing an empty view or closing the app: what
+  can't be read goes back to the base shape, and a message says so. Keep a copy of the file before you save. Spikes
+  that an earlier stroke left in a model stay.
+- Switching **Backface culling** while the last dabs of a stroke are still being worked out no longer changes those
+  dabs: it counts for the ones after it.
+- On Linux with Wayland, strokes could go missing with pens that go on reporting a hover distance while they touch,
+  such as the Wacom Intuos Pro. They should now all start. Checked with simulated pen events; we haven't tried this
+  version with a real pen, so please tell us how it goes (#280, thanks @sashokbg).
+- With Backface culling on, the pen no longer passes over a face that lies just behind one turned away from you.
+- On models of more than two million points, moving a layer's weight or a face shape, or pressing Play on a layer,
+  right after a stroke no longer disturbs the stroke.
+- On a very dense model, undo and redo of a stroke that moved a large part of it are quicker: the picking tree was
+  brought up to date on one processor core, now on all of them.
+- On a very dense model, undo of a stroke that moved a large part of it is quicker for a second reason: the shading of
+  the hollows was worked out several times over, now once.
+- Esc while a stroke is still being finished keeps saying what it cancelled.
+
 ## [0.16.25] - 2026-12-24
 
 ### Added
@@ -14,13 +51,9 @@ All notable changes to SculptForge are listed here. The format follows
   chet9999 on Discord.
 
 ### Changed
-- Build checks: a full platform run no longer loses green tests to a slow picture upload, and its longest part is
-  shorter. Nothing changes in the app.
 - Fast Big Brushes is gone. It could change the shape of strokes with a big brush, above all fast ones. If you had it
   on, big brushes on very dense models are slower now.
 - In Polygon mode, turning the gizmo off (Q) stays in the mode; Esc, the button or a brush leaves it.
-- Member sign-in service: the settings file says what the live service runs (yearly members keep the app: on), so the
-  next deploy can't turn it off by accident. Nothing changes in the app.
 - **Membership screen, signed in:** when the regular check of a stored member code gets no answer, the screen now says
   why in one line (no connection, too many tries, the service couldn't answer, or the service didn't accept this
   device with the code) with **Check again** (one try, then a minute's wait). A refusal that stays points to a new
@@ -29,7 +62,6 @@ All notable changes to SculptForge are listed here. The format follows
   wait.
 - **Clay with a big brush on dense models is faster**: it needs less time for every dab.
 - The first brush dab after opening a very dense model starts sooner.
-- Internal: one long built-in UI test of a waiting stroke is now two shorter ones. Nothing changes in use.
 
 ### Fixed
 - Apple silicon and other ARM machines: brushes now round their numbers the way they do on a PC.
@@ -37,7 +69,8 @@ All notable changes to SculptForge are listed here. The format follows
   on one half of the model only. They are gone, and the two halves come out alike. With Dynamic on, with several axes
   at once or with radial symmetry nothing changes yet. Where the two bands meet on the middle line a valley stays, as
   Layer never stacks its height: hardly any with the pen right beside the line; with the pen half a brush radius away,
-  the middle is about half as high as the band.
+  the middle is about half as high as the band. On steep forms such as a nose, the bands can come out up to a fifth
+  lower close beside the middle line, the same on both halves.
 - A stroke no longer gets lost when you switch on Polygon mode, Move, Edges or Quad Remesh Guides while a heavy model
   is still working on the stroke before it.
 - The brush, picking and everything else that looks along a ray could **slip through the surface** between two faces
@@ -54,19 +87,19 @@ All notable changes to SculptForge are listed here. The format follows
 - On heavy models, a stroke still being finished stays where you drew it when you zoom, turn the view or change the
   brush size right after lifting the pen. The next stroke, drawn while the last one finishes, does too, and it keeps
   the brush you drew it with.
-- On a very dense model the view comes back sooner after a stroke, an undo or a mask: the size line in Tool measured
-  the whole model twice after every change, on one processor core. Now it measures it once, on all of them.
+- On a very dense model the view comes back sooner after a stroke or an undo: the size line in Tool measured the whole
+  model twice after every change, on one processor core. Now it measures it once, on all of them.
 - Framing a very dense model (key F) no longer holds the view up: the ball it is fitted to is measured on all
   processor cores.
-- Masking, clearing a mask and undoing one no longer holds the view up on a very dense model: every point of it was
+- **Clearing a mask** and undoing one holds the view up much less on a very dense model: every point of it was
   prepared for the graphics card again, though a mask moves none.
 - On a very dense model the view comes back sooner when a big stroke ends: the last dabs' shading was worked out while
   the view waited, and those points were prepared for the graphics card twice.
 - On a very dense model a stroke begins and ends a little sooner: the Parts panel no longer reads every triangle's
   face group again after a stroke that changed none, and the pen's touch no longer measures the model when there is
   nothing it could be hidden inside.
-- On a very dense model the view comes back sooner after a stroke, an undo or a mask. The symmetry line and its note
-  also follow a change of the mirror axes at once.
+- On a very dense model the view comes back sooner after a stroke or an undo. The symmetry line and its note also
+  follow a change of the mirror axes at once.
 
 ## [0.16.24] - 2026-12-24
 

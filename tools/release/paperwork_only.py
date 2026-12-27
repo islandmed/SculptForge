@@ -31,6 +31,7 @@ LINES = {
     "packaging/rez/package.py": r'version = "[0-9.]+"',
     "packaging/linux/org.sculptforge.SculptForge.metainfo.xml": r'\s*<release version="[0-9.]+" date="[0-9-]+"/>',
     "CHANGELOG.md": None,
+    "packaging/public-beta-notes.md": None,  # a public beta's release text (release.yml job publish-beta): in no package, read by no test
     # step bump pins the What's New test to the new version (tools/release/pin_whats_new_test.py: the pinned guide version,
     # its comment and the expected "Version X" / tagline texts); step check runs that test on the bumped tree. Without
     # this line every real bump failed this check and CI waited for a second full run (0.12.0's bump edits it).

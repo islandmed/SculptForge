@@ -10,6 +10,7 @@
 ^\.github/workflows/(pages|download-stats)\.yml$
 ^packaging/arch/
 ^packaging/winget/
+^packaging/public-beta-notes\.md$
 ^tools/publish/
 ^scripts/release\.sh$
 ^docs/releasing\.md$

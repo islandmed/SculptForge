@@ -9,8 +9,7 @@
 
 SculptForge is built to sculpt tens of millions of polygons. Brushes, normal updates and the picking structure
 run on every core of your processor, a stroke sends the graphics card only the part of the mesh it changed, and
-undo stores only the vertices a stroke touched, so it stays quick however big the model is. This chapter
-explains what to expect, the settings in **Edit > Preferences > Performance**, and how to get the most out of a big
+undo stores only the vertices a stroke touched. This chapter explains what to expect, the settings in **Edit > Preferences > Performance**, and how to get the most out of a big
 sculpt.
 
 What we're building next, and how each piece works: [Performance: what we're building](https://sculptforge.app/performance/).
@@ -169,8 +168,8 @@ setting is also in the <kbd>F3</kbd> command palette (type "antialiasing", "fast
   culling** (#68, off by default) skips the back faces of any mesh, open or closed, from any view: an open scan
   seen from behind then draws almost nothing (8M triangles: 3.1 ms down to 0.7 ms a frame), and you see through its
   openings. Brushes then work only on the faces drawn.
-- **Undo** keeps only what each stroke changed, so a stroke on a 33 million triangle mesh undoes in a few tens of
-  milliseconds, and the history holds many such strokes within its 1 GB.
+- **Undo** keeps only what each stroke changed. Small strokes undo quickly; on a mesh of tens of millions of triangles,
+  undoing a big stroke can take around a second. The history holds many strokes within its 1 GB.
 
 ## Dynamic topology
 
