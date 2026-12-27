@@ -24,6 +24,8 @@ namespace {
 
 constexpr Entry kTraditionalChinese[] = {
     // --- Palettes (the palette bar) and their sub-palettes ---
+    {"Parts of this file were damaged and were repaired: some points may be back on the base shape. Keep a copy of the file before you save.",
+     "此檔案的部分內容已損壞並已修復：部分點可能已回到基礎形狀。儲存前請先保留一份檔案副本。"},
     {"Reading the mesh", "正在讀取網格"},
     {"Cutting into islands", "正在切分為 UV 島"},
     {"Growing islands", "正在擴展 UV 島"},

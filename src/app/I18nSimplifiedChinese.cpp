@@ -26,6 +26,8 @@ namespace {
 
 constexpr Entry kSimplifiedChinese[] = {
     // --- Palettes (the palette bar) and their sub-palettes ---
+    {"Parts of this file were damaged and were repaired: some points may be back on the base shape. Keep a copy of the file before you save.",
+     "此文件的部分内容已损坏并已修复：部分点可能已回到基础形状。保存前请先保留一份文件副本。"},
     {"Reading the mesh", "正在读取网格"},
     {"Cutting into islands", "正在切分为 UV 岛"},
     {"Growing islands", "正在扩展 UV 岛"},

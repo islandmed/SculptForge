@@ -122,14 +122,17 @@ struct TriSetup {
         const glm::i64vec2 a = p[(i + 1) % 3], b = p[(i + 2) % 3];
         return (b.x - a.x) * (Y - a.y) - (b.y - a.y) * (X - a.x);
     }
+    // A texel coordinate as an int, well inside its range so the gutter can be added.
+    static int texel(float v) { return v > -1.0e9f ? (v < 1.0e9f ? int(v) : 1000000000) : -1000000000; }
+
     // Texel range covering the corners, grown by `pad` texels and clipped to [0, w) x [0, h).
     void bounds(int w, int h, int pad, int& x0, int& y0, int& x1, int& y1) const {
         const float minX = std::min({t[0].x, t[1].x, t[2].x}), maxX = std::max({t[0].x, t[1].x, t[2].x});
         const float minY = std::min({t[0].y, t[1].y, t[2].y}), maxY = std::max({t[0].y, t[1].y, t[2].y});
-        x0 = std::max(0, int(std::floor(minX - 0.5f)) - pad);
-        y0 = std::max(0, int(std::floor(minY - 0.5f)) - pad);
-        x1 = std::min(w - 1, int(std::ceil(maxX - 0.5f)) + pad);
-        y1 = std::min(h - 1, int(std::ceil(maxY - 0.5f)) + pad);
+        x0 = std::max(0, texel(std::floor(minX - 0.5f)) - pad);
+        y0 = std::max(0, texel(std::floor(minY - 0.5f)) - pad);
+        x1 = std::min(w - 1, texel(std::ceil(maxX - 0.5f)) + pad);
+        y1 = std::min(h - 1, texel(std::ceil(maxY - 0.5f)) + pad);
     }
 };
 
@@ -981,10 +984,10 @@ std::shared_ptr<const UvTileIndex> buildUvIndex(const Mesh& m, int width, int he
                 o[0] = 1, o[1] = 0, o[2] = 0, o[3] = 0;
                 continue;
             }
-            o[0] = uint8_t(std::clamp(int(std::floor(minX)) / kTextureTile, 0, tx1max));
-            o[1] = uint8_t(std::clamp(int(std::floor(minY)) / kTextureTile, 0, ty1max));
-            o[2] = uint8_t(std::clamp(int(std::ceil(maxX)) / kTextureTile, 0, tx1max));
-            o[3] = uint8_t(std::clamp(int(std::ceil(maxY)) / kTextureTile, 0, ty1max));
+            o[0] = uint8_t(std::clamp(TriSetup::texel(std::floor(minX)) / kTextureTile, 0, tx1max));
+            o[1] = uint8_t(std::clamp(TriSetup::texel(std::floor(minY)) / kTextureTile, 0, ty1max));
+            o[2] = uint8_t(std::clamp(TriSetup::texel(std::ceil(maxX)) / kTextureTile, 0, tx1max));
+            o[3] = uint8_t(std::clamp(TriSetup::texel(std::ceil(maxY)) / kTextureTile, 0, ty1max));
         }
     }, 65536);
     // Bins in triangle order, on every core: each block of triangles counts its tiles, a prefix over (tile,
@@ -1220,10 +1223,10 @@ std::unique_ptr<TexelMapTile> buildTexelMap(const Mesh& m, const PaintTexture& t
         // The texel box (as TriSetup::bounds) from the UVs alone: most triangles are skipped without a setup.
         const glm::vec2 a = m.uvs[size_t(tri) * 3], bb = m.uvs[size_t(tri) * 3 + 1], cc = m.uvs[size_t(tri) * 3 + 2];
         const float fw = float(t.width), fh = float(t.height);
-        const int bx0 = int(std::floor(std::min({a.x, bb.x, cc.x}) * fw - 0.5f)) - kTextureGutter;
-        const int by0 = int(std::floor(std::min({a.y, bb.y, cc.y}) * fh - 0.5f)) - kTextureGutter;
-        const int bx1 = int(std::ceil(std::max({a.x, bb.x, cc.x}) * fw - 0.5f)) + kTextureGutter;
-        const int by1 = int(std::ceil(std::max({a.y, bb.y, cc.y}) * fh - 0.5f)) + kTextureGutter;
+        const int bx0 = TriSetup::texel(std::floor(std::min({a.x, bb.x, cc.x}) * fw - 0.5f)) - kTextureGutter;
+        const int by0 = TriSetup::texel(std::floor(std::min({a.y, bb.y, cc.y}) * fh - 0.5f)) - kTextureGutter;
+        const int bx1 = TriSetup::texel(std::ceil(std::max({a.x, bb.x, cc.x}) * fw - 0.5f)) + kTextureGutter;
+        const int by1 = TriSetup::texel(std::ceil(std::max({a.y, bb.y, cc.y}) * fh - 0.5f)) + kTextureGutter;
         if (!uncovered(bx0, by0, bx1, by1)) continue;
         const TriSetup s(a, bb, cc, t.width, t.height);
         if (!s.valid) continue;
@@ -1267,8 +1270,8 @@ bool sphereTiles(const Mesh& m, uint32_t tri, int w, int h, const glm::vec3& cen
         if (k < 0.0f) return false;
         const float hx = std::sqrt(k * myy / mdet), hy = std::sqrt(k * mxx / mdet);
         const glm::vec2 c = su.t[0] + glm::vec2(dx, dy);
-        x0 = int(std::floor(c.x - hx)) - kTextureGutter - 1, x1 = int(std::ceil(c.x + hx)) + kTextureGutter + 1;
-        y0 = int(std::floor(c.y - hy)) - kTextureGutter - 1, y1 = int(std::ceil(c.y + hy)) + kTextureGutter + 1;
+        x0 = TriSetup::texel(std::floor(c.x - hx)) - kTextureGutter - 1, x1 = TriSetup::texel(std::ceil(c.x + hx)) + kTextureGutter + 1;
+        y0 = TriSetup::texel(std::floor(c.y - hy)) - kTextureGutter - 1, y1 = TriSetup::texel(std::ceil(c.y + hy)) + kTextureGutter + 1;
     }
     int bx0, by0, bx1, by1;
     su.bounds(w, h, kTextureGutter, bx0, by0, bx1, by1);
@@ -1638,10 +1641,10 @@ size_t TexturePainter::dab(Mesh& mesh, const BVH& bvh, const DabParams& p, const
                 if (k < 0.0f) continue;
                 const float hx = std::sqrt(k * myy / mdet), hy = std::sqrt(k * mxx / mdet);
                 const glm::vec2 c = su.t[0] + glm::vec2(dx, dy);
-                d.x0 = int(std::floor(c.x - hx)) - kTextureGutter - 1;
-                d.x1 = int(std::ceil(c.x + hx)) + kTextureGutter + 1;
-                d.y0 = int(std::floor(c.y - hy)) - kTextureGutter - 1;
-                d.y1 = int(std::ceil(c.y + hy)) + kTextureGutter + 1;
+                d.x0 = TriSetup::texel(std::floor(c.x - hx)) - kTextureGutter - 1;
+                d.x1 = TriSetup::texel(std::ceil(c.x + hx)) + kTextureGutter + 1;
+                d.y0 = TriSetup::texel(std::floor(c.y - hy)) - kTextureGutter - 1;
+                d.y1 = TriSetup::texel(std::ceil(c.y + hy)) + kTextureGutter + 1;
             }
             // The triangle's own texel box (with the gutter) limits it too.
             int bx0, by0, bx1, by1;
@@ -1889,8 +1892,8 @@ static std::shared_ptr<SmoothWindow> buildSmoothWindow(const Mesh& mesh, const S
             const float len = glm::length(bd.e), inv = 1.0f / (len * len);
             const glm::vec2 lo = glm::min(bd.a, bd.a + bd.e) - glm::vec2(float(ki) + 1.0f),
                             hi = glm::max(bd.a, bd.a + bd.e) + glm::vec2(float(ki) + 1.0f);
-            const int bx0 = std::max(int(std::floor(lo.x)), lx0 + rx0), by0 = std::max(int(std::floor(lo.y)), ly0 + ry0),
-                      bx1 = std::min(int(std::ceil(hi.x)), lx0 + rx1), by1 = std::min(int(std::ceil(hi.y)), ly0 + ry1);
+            const int bx0 = std::max(TriSetup::texel(std::floor(lo.x)), lx0 + rx0), by0 = std::max(TriSetup::texel(std::floor(lo.y)), ly0 + ry0),
+                      bx1 = std::min(TriSetup::texel(std::ceil(hi.x)), lx0 + rx1), by1 = std::min(TriSetup::texel(std::ceil(hi.y)), ly0 + ry1);
             for (int y = by0; y <= by1; ++y)
                 for (int x = bx0; x <= bx1; ++x) {
                     if (x < 0 || y < 0 || x >= w || y >= h) continue;
@@ -1903,7 +1906,7 @@ static std::shared_ptr<SmoothWindow> buildSmoothWindow(const Mesh& mesh, const S
                     if (d >= nearest[li]) continue; // the nearest border edge claims the texel
                     nearest[li] = d;
                     const glm::vec2 q = bd.pa + bd.pe * t + bd.nIn * (d * bd.scale);
-                    si.src[li] = std::clamp(int(std::floor(q.y)), 0, h - 1) * w + std::clamp(int(std::floor(q.x)), 0, w - 1);
+                    si.src[li] = std::clamp(TriSetup::texel(std::floor(q.y)), 0, h - 1) * w + std::clamp(TriSetup::texel(std::floor(q.x)), 0, w - 1);
                     if (!frameId && si.frames.size() < 65535) frameId = uint16_t(si.frames.size()), si.frames.push_back(bd.toThis);
                     si.frame[li] = frameId;
                     have[li] = 1;

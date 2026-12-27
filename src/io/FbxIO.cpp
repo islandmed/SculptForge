@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "io/FbxIO.h"
+#include "core/LoadedValues.h"
 
 #include "core/HardwareProfile.h"
 #include "core/Units.h"
@@ -753,12 +754,15 @@ uint64_t fbxLoadMemoryLimit(uint64_t fileBytes) {
 bool loadFbx(const std::string& path, Mesh& out, std::string& error, FbxLoadStats* stats) {
     std::vector<MeshObject> objects;
     if (!readFbx(path, false, objects, error, stats)) return false;
+    repairMesh(objects.front().mesh);
     out = std::move(objects.front().mesh);
     return true;
 }
 
 bool loadFbx(const std::string& path, std::vector<MeshObject>& out, std::string& error) {
-    return readFbx(path, true, out, error);
+    if (!readFbx(path, true, out, error)) return false;
+    for (MeshObject& o : out) repairMesh(o.mesh);
+    return true;
 }
 
 } // namespace sf

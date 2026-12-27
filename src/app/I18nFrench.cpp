@@ -308,6 +308,8 @@ constexpr Entry kFrench[] = {
     {"Customize: Ctrl+Alt+drag to move or remove items", "Personnaliser: Ctrl+Alt+glisser pour déplacer ou supprimer des éléments"},
     {"Customize off", "Personnalisation désactivée"},
     {"Standard layout and shortcuts restored", "Disposition standard et raccourcis restaurés"},
+    {"Parts of this file were damaged and were repaired: some points may be back on the base shape. Keep a copy of the file before you save.",
+     "Des parties de ce fichier étaient endommagées et ont été réparées : certains points sont peut-être revenus sur la forme de base. Gardez une copie du fichier avant d'enregistrer."},
     {"Saved layout restored", "Disposition enregistrée restaurée"},
     {"No saved layout yet - Save Layout first", "Pas encore de disposition enregistrée - Enregistrez d'abord la disposition"},
     {"Layout saved", "Disposition enregistrée"},
