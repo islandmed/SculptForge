@@ -206,3 +206,40 @@ TEST(mesh_ray_boxes_hold_every_corner_of_clay_on_one_place) {
             CHECK(out == 0);
         }
 }
+
+// Clay on a .1 r sheet, whose far wall takes its height from farBehind further forward: it goes farther than the plane alone says, and the boxes must go along.
+TEST(mesh_ray_boxes_hold_every_corner_of_clay_on_a_thin_sheet) {
+    constexpr uint32_t n = 101;
+    constexpr float kR = 0.2f, kThick = 0.1f * kR;
+    Mesh start;
+    for (const float z : {0.0f, -kThick})
+        for (uint32_t j = 0; j < n; ++j)
+            for (uint32_t i = 0; i < n; ++i) start.positions.push_back({float(i) / (n - 1) - 0.5f, float(j) / (n - 1) - 0.5f, z});
+    for (uint32_t j = 0; j + 1 < n; ++j)
+        for (uint32_t i = 0; i + 1 < n; ++i) {
+            const uint32_t q = j * n + i, f = q + n * n;
+            start.triangles.push_back({q, q + 1, q + 1 + n}), start.triangles.push_back({q, q + 1 + n, q + n});
+            start.triangles.push_back({f, f + 1 + n, f + 1}), start.triangles.push_back({f, f + n, f + 1 + n});
+        }
+    start.rebuildTopology();
+    start.recomputeAllNormals();
+    BVH tree;
+    tree.build(start);
+    for (const bool invert : {false, true}) {
+        MeshRay ray;
+        ray.begin(start, tree);
+        for (int k = 0; k < 200; ++k) {
+            const glm::vec3 at(-0.1f + 0.001f * float(k), 0.0f, 0.0f), up(0.0f, 0.0f, 1.0f);
+            DabParams p;
+            p.center = at, p.viewDir = -up, p.radius = kR, p.strength = 1.0f, p.invert = invert;
+            p.strokeDelta = glm::vec3(1.0f, 0.0f, 0.0f);
+            ScreenSculpt::OnMesh d;
+            d.kernel = PlaneKernel::forDab(BrushType::Clay, p, up, at);
+            d.farBehind = kThick;
+            ray.add(d);
+        }
+        const size_t out = ray.outside();
+        std::printf("boxes: clay on a thin sheet%s: %zu corners outside\n", invert ? " inverted" : "", out);
+        CHECK(out == 0);
+    }
+}

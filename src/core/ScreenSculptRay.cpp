@@ -115,10 +115,13 @@ void carry(const ScreenSculpt::OnMesh& d, bool held, const AABB& began, glm::vec
         float over;
         const glm::vec3 plane = k.clayPlane(over);
         height(plane, least, most);
+        // (on a thin sheet a far point's height is taken from farBehind further forward: it goes by that much more, away)
+        most += d.farBehind;
         const float all = clayPull(s) * over * share;
         const bool every = k.sign > 0.0f ? most < 0.0f : least > 0.0f; // (the whole box is on the side that is filled)
         const bool any = k.sign > 0.0f ? least < 0.0f : most > 0.0f;
         if (any) pull(along, plane, every ? fewest * all : 0.0f, greatest * all);
+        if (any && d.farBehind > 0.0f) push(n * -d.farBehind, 0.0f, greatest * all);
         break;
     }
     case BrushType::Flatten: {
