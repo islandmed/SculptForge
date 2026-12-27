@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <string>
 
 using namespace sf;
@@ -161,9 +162,9 @@ TEST(screen_sculpt_levels_a_stroke_on_a_middle_level_reaches_the_top) {
 
 namespace {
 
-// Ripples of the top level's own, far finer than the middle level's points can hold.
+// Ripples of the top level's own, too fine for the middle level's points to hold all of them.
 void ripple(Levels& s) {
-    for (glm::vec3& p : s.d.mesh.positions) p += s.n * (0.004f * std::sin(p.x * 150.0f) * std::sin(p.y * 150.0f));
+    for (glm::vec3& p : s.d.mesh.positions) p += s.n * (0.004f * std::sin(p.x * 150.0f) * std::sin(p.z * 150.0f));
     s.d.mesh.recomputeAllNormals();
     s.d.bvh.refitAll(s.d.mesh);
 }
@@ -184,13 +185,31 @@ std::vector<glm::vec3> topFor(const std::vector<glm::vec3>& middle, bool detail)
 
 TEST(screen_sculpt_levels_detail_rides_along_as_after_todays_brush) {
     Levels laid;
+    const std::vector<glm::vec3> flat = laid.d.mesh.positions;
     ripple(laid);
+    const std::vector<glm::vec3> rippled = laid.d.mesh.positions;
+    CHECK(farthest(flat, rippled) > 0.002f); // (there are ripples to carry)
     laid.level(1);
+    const std::vector<glm::vec3> before = laid.d.mesh.positions;
     lay(laid);
     const std::vector<glm::vec3> ours = laid.d.mesh.positions;
     laid.level(2);
     CHECK(laid.d.mesh.positions == topFor(ours, true)); // (to the bit)
-    CHECK(farthest(laid.d.mesh.positions, topFor(ours, false)) > 0.002f); // (the detail is still there)
+    // The detail under the stroke (the points it lifted) is as large after it as before: what the middle level doesn't
+    // hold, measured from the plain subdivision of that level.
+    const std::vector<glm::vec3> flatWas = topFor(before, false), flatIs = topFor(ours, false);
+    float was = 0.0f, is = 0.0f;
+    size_t under = 0;
+    for (size_t i = 0; i < flatIs.size(); ++i) {
+        if (glm::distance(flatIs[i], flatWas[i]) <= 0.001f) continue;
+        ++under;
+        was = std::max(was, glm::distance(rippled[i], flatWas[i]));
+        is = std::max(is, glm::distance(laid.d.mesh.positions[i], flatIs[i]));
+    }
+    std::printf("  detail under the stroke: %.5f before, %.5f after, on %zu points\n", was, is, under);
+    CHECK(under > 20);
+    CHECK(was > 0.0002f);
+    CHECK(is > 0.8f * was && is < 1.25f * was);
 
     Levels brush;
     ripple(brush);
