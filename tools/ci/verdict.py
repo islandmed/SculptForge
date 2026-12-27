@@ -47,6 +47,7 @@ def failed_cases_of(log, red):
     under its own result line). A unit bundle's "FAILED file:line" lines belong to the [FAIL] case that ends them; a case
     that started and never ended (a crash, a time limit) is named too; a UI script says "FAIL file:line: why"."""
     found = {n: {} for n in red}
+    ended = {}  # the first bad status of each red test, seconds included: a time limit prints no case at all
     name, how, where, running = None, "", [], ""
 
     def add(key, lines):
@@ -67,6 +68,8 @@ def failed_cases_of(log, red):
         if h or re.match(r"^\s+Start\s+\d+: ", line) or re.match(r"== \d+ run, |rerunning \d+ ", line):
             close()
             name, how = (h[1], re.sub(r"\s*[\d.]+ sec$", "", " ".join(h[2].split()))) if h else (None, "")
+            if name in found and not how.startswith("Passed"):
+                ended.setdefault(name, " ".join(h[2].split()))
             continue
         if name not in found:
             continue
@@ -84,14 +87,17 @@ def failed_cases_of(log, red):
         elif t.startswith("FAIL "):
             add(t[:300], [])
     close()
+    for n, cases in found.items():
+        if not cases:  # say what ctest said, and what the runner's run alone said after a hang
+            alone = re.search(rf"over budget under load only: {re.escape(n)} (.+?) \(not counted\)", log)
+            cases[f"{ended.get(n, 'no result line')}, no failed case in its output (see the job's log)"
+                  + (f"; alone: {alone[1]}" if alone else "")] = []
     return found
 
 
 def report(log, out, red):
     lines = []
     for name, cases in failed_cases_of(log, red).items():
-        if not cases:
-            lines.append(f"{name}: no failed case in its output (see the job's log)")
         for case, where in cases.items():
             lines.append(f"{name}: {case}")
             lines += [f"    {w[:300]}" for w in where[:5]]
@@ -405,7 +411,12 @@ def self_test_report(d):
     assert r["fails"] == ["bundle_a: [FAIL] pen", "    FAILED tests/a.cpp:397: most < 0.1f", "bundle_b: [FAIL] clay",
                           "    EXCEPTION: bad_alloc", "bundle_b: [CRASH] crasher (started, no result: ***Exception: SegFault)"], r
     assert r["flaky"] == ["ui_shaky passed after retry (m.sfui:6: x)"], r
-    assert report(log, f"{d}/s1", ["gone"])["fails"] == ["gone: no failed case in its output (see the job's log)"]
+    assert report(log, f"{d}/s1", ["gone"])["fails"] == ["gone: no result line, no failed case in its output (see the job's log)"]
+    hung = ("13/232 Test #1316: ui_matrix ....***Timeout 180.02 sec\n\n== 232 run, 0 cached, 1 failed\n"
+            "2/3 Test #1316: ui_matrix ....   Passed   46.63 sec\n"
+            "::warning::over budget under load only: ui_matrix 180.0 s in the run, 46.6 s alone (not counted)\n")
+    assert report(hung, f"{d}/s1", ["ui_matrix"])["fails"] == [
+        "ui_matrix: ***Timeout 180.02 sec, no failed case in its output (see the job's log); alone: 180.0 s in the run, 46.6 s alone"]
     plain = " 1/1 Test  #26: shade ....***Failed    5.60 sec\nturned: 213\n  FAILED tone map 0\n"
     assert report(plain, f"{d}/s1", ["shade"])["fails"] == ["shade: FAILED tone map 0"]
     os.makedirs(f"{d}/plan")
