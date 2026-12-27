@@ -553,6 +553,18 @@ CoarseDraw coarseDraw(const CoarseFrame& f) {
     return f.stillSeconds >= kStillDelay ? CoarseDraw::Full : CoarseDraw::UntilStill;
 }
 
+bool fullTryWanted(const FullTry& f) {
+    if (f.moving || f.stroking || f.triangles == 0) return false;
+    if (f.guessMs <= f.stillFrameMs || f.guessMs >= kFullTryLimit * f.stillFrameMs) return false;
+    const uint64_t apart = f.triangles > f.tried ? f.triangles - f.tried : f.tried - f.triangles;
+    return f.tried == 0 || apart * 4 > f.tried;
+}
+
+double fullFrameRate(double anyFrame, double fullFrame) {
+    if (!(fullFrame > 0.0)) return anyFrame;
+    return anyFrame > 0.0 ? std::min(anyFrame, fullFrame) : fullFrame;
+}
+
 std::vector<uint32_t> updateCoarseLevels(CoarseLevels& L, const Mesh& mesh, const UploadOrder& order,
                                          const std::vector<uint32_t>& dirty) {
     std::vector<uint32_t> changed;

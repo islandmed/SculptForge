@@ -265,7 +265,8 @@ void App::hardwareProfileFrameEnd() {
     hw.lastCpuMs = sample.cpuMs;
     bool changed = false;
     if (hw.timer.available()) {
-        hw.pending.push_back({frame, sample, hw.drawStartMs >= 0.0 ? hw.drawStartMs - hw.frameStartMs : sample.cpuMs});
+        hw.pending.push_back({frame, sample, hw.drawStartMs >= 0.0 ? hw.drawStartMs - hw.frameStartMs : sample.cpuMs, renderer_.drewFull() && !sample.moving});
+        if (renderer_.triedFullFrame()) gl::Finish(); // (one frame: its own time decides what the next one draws, with no flicker between)
         uint64_t doneFrame = 0;
         double gpuMs = 0.0;
         while (hw.timer.poll(doneFrame, gpuMs)) {
@@ -273,10 +274,11 @@ void App::hardwareProfileFrameEnd() {
             if (!hw.pending.empty() && hw.pending.front().frame == doneFrame) {
                 FrameSample s = hw.pending.front().sample;
                 const double cpuBeforeDrawMs = hw.pending.front().cpuBeforeDrawMs;
+                const bool full = hw.pending.front().full;
                 hw.pending.pop_front();
                 s.gpuMs = gpuMs;
                 hw.lastGpuMs = gpuMs;
-                renderer_.noteGpuFrame(gpuMs, s.drawnTriangles, cpuBeforeDrawMs);
+                renderer_.noteGpuFrame(gpuMs, s.drawnTriangles, cpuBeforeDrawMs, full);
                 if (proof_ && proofGpuMs_.size() < 4096) proofGpuMs_.push_back(gpuMs);
                 changed = hw.governor.addFrame(s) || changed;
             }

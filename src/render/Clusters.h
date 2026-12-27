@@ -166,6 +166,21 @@ struct CoarseFrame {
 };
 CoarseDraw coarseDraw(const CoarseFrame& f);
 
+// The rate for the estimate above is measured on whole frames, so what doesn't grow with the triangles (shadows,
+// occlusion, the picture's size) counts as theirs: 6.5 ms over a coarse level's 1.8M triangles read as 100 ms for 28M,
+// and coarse frames never measured the full mesh to correct it. So a view that rests on "Preview detail" for
+// kFullTryDelay seconds draws ONE full frame and measures it, if the estimate is under kFullTryLimit times the budget (a
+// really slow GPU pays one slow frame), and not again until the view's triangles change by a quarter.
+constexpr double kFullTryDelay = 1.0, kFullTryLimit = 6.0;
+struct FullTry {
+    bool moving = false, stroking = false;
+    double guessMs = 0.0, stillFrameMs = 100.0; // the estimate for the view in full, and the budget it is over
+    uint64_t triangles = 0, tried = 0;          // the view's in full; the view's when one was last tried (0 = never)
+};
+bool fullTryWanted(const FullTry& f); // one is due once the view has been still kFullTryDelay seconds
+// The rate to estimate a full frame by: both are too high by their fixed costs, so the lower one (0 = not measured).
+double fullFrameRate(double anyFrame, double fullFrame);
+
 // The measured GPU time per drawn triangle (ms; 0 = none yet), a moving average of whole-frame timer queries, after
 // one more frame: `gpuMs` for `triangles`, of which `cpuBeforeDrawMs` the CPU spent before the 3D view's first draw
 // (the UI, an action, the upload: the GPU waits through it inside the query). Frames too small to say, and samples

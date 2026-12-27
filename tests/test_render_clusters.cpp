@@ -813,6 +813,46 @@ TEST(coarse_still_frame_estimate_survives_a_slow_frame) {
     CHECK(nextGpuMsPerTriangle(0.0, 6.0, 0.5, top) > 0.0);
 }
 
+TEST(a_resting_preview_tries_one_full_frame) {
+    // 28M triangles, 1.8M at the coarse level, 6 ms a frame whatever is drawn. By the coarse frames' rate the full mesh
+    // takes over 100 ms on both GPUs; only a full frame tells them apart.
+    const uint64_t whole = 28000000, coarse = 1800000;
+    for (const double ms : {1e-6, 4e-6}) {
+        double any = 0.0, full = 0.0;
+        uint64_t tried = 0;
+        int tries = 0;
+        CoarseDraw last = CoarseDraw::Preview;
+        for (int rest = 0; rest < 20; ++rest) {
+            for (int i = 0; i < 5; ++i) any = nextGpuMsPerTriangle(any, 6.0 + ms * double(coarse), 0.0, coarse);
+            CoarseFrame f;
+            f.stillSeconds = 2.0;
+            f.fullFrameMs = double(whole) * fullFrameRate(any, full);
+            last = coarseDraw(f);
+            if (rest == 0) CHECK(last == CoarseDraw::Preview); // (as every rest was before)
+            if (last == CoarseDraw::Preview && fullTryWanted({false, false, f.fullFrameMs, f.stillFrameMs, whole, tried})) {
+                ++tries;
+                tried = whole;
+                full = nextGpuMsPerTriangle(0.0, 6.0 + ms * double(whole), 0.0, whole);
+            }
+        }
+        CHECK(tries == 1);
+        CHECK(last == (ms < 2e-6 ? CoarseDraw::Full : CoarseDraw::Preview));
+    }
+    const FullTry due{false, false, 200.0, 100.0, whole, 0};
+    CHECK(fullTryWanted(due));
+    FullTry f = due;
+    f.moving = true;
+    CHECK(!fullTryWanted(f));
+    f = due, f.stroking = true;
+    CHECK(!fullTryWanted(f));
+    f = due, f.guessMs = 600.0; // six times the budget: a slow GPU isn't asked
+    CHECK(!fullTryWanted(f));
+    f = due, f.tried = whole - whole / 6; // the same view, near enough
+    CHECK(!fullTryWanted(f));
+    f = due, f.tried = whole / 2;
+    CHECK(fullTryWanted(f));
+}
+
 TEST(coarse_levels_not_drawn_for_a_stroke_with_the_view_still) {
     // gh#184 (a 10.34M-triangle head, Sharp Crease): creases beside the brush faded out and back in as each stroke
     // began. Every frame from the pen going down to the stroke's first upload drew the whole mesh coarse; on a mesh
