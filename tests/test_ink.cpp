@@ -6,6 +6,7 @@
 #include "core/Micro.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <random>
 #include <vector>
 
@@ -177,4 +178,55 @@ TEST(ink_on_a_micro_level_is_removable) {
     CHECK(mm.disp.toVector() != before);
     layer.remove(id);
     CHECK(mm.disp.toVector() == before); // the sculpt under the ink is untouched
+}
+
+TEST(ink_micro_grid_stays_small) {
+    Mesh m;
+    const float e = 1e-7f;
+    for (const glm::vec3 at : {glm::vec3(0.0f), glm::vec3(4.0f, 2.0f, 2.0f)}) {
+        const uint32_t v = uint32_t(m.positions.size());
+        m.positions.insert(m.positions.end(), {at, at + glm::vec3(e, 0.0f, 0.0f), at + glm::vec3(0.0f, e, 0.0f)});
+        m.triangles.push_back({v, v + 1, v + 2});
+    }
+    m.rebuildTopology();
+    m.recomputeAllNormals();
+    Document doc = makeDoc(std::move(m));
+    std::string err;
+    CHECK(microDivide(doc.mesh, 1, err));
+    AABB all;
+    all.expand(glm::vec3(-1.0f)), all.expand(glm::vec3(5.0f));
+    std::vector<uint32_t> tiles;
+    {
+        const auto surf = inkMicroSurface(doc.mesh, 4096);
+        surf->tilesIn(all, tiles);
+        CHECK((tiles == std::vector<uint32_t>{0, 1}));
+    }
+    doc.mesh.positions[3].x = std::numeric_limits<float>::quiet_NaN();
+    const auto surf = inkMicroSurface(doc.mesh, 4096);
+    tiles.clear();
+    surf->tilesIn(all, tiles);
+    CHECK((tiles == std::vector<uint32_t>{0}));
+}
+
+TEST(ink_micro_grid_finds_the_same_tiles) {
+    // An ordinary part: the tiles found are exactly those whose grown corner box meets the asked box.
+    Document doc = makeDoc(makeBenchSphere(2000));
+    std::string err;
+    CHECK(microDivide(doc.mesh, 1, err));
+    const MicroMesh& mm = *doc.mesh.micro;
+    const auto surf = inkMicroSurface(doc.mesh);
+    const float grow = mm.bulgeMax + float(mm.rangeMax) * mm.step;
+    for (size_t v = 0; v < doc.mesh.positions.size(); v += 97) {
+        AABB ask;
+        ask.expand(doc.mesh.positions[v] - glm::vec3(0.05f)), ask.expand(doc.mesh.positions[v] + glm::vec3(0.05f));
+        std::vector<uint32_t> found, expected;
+        surf->tilesIn(ask, found);
+        for (uint32_t t = 0; t < mm.baseTriangles; ++t) {
+            AABB b;
+            for (int c = 0; c < 3; ++c) b.expand(doc.mesh.positions[doc.mesh.triangles[t][c]]);
+            if (glm::all(glm::lessThanEqual(b.min - grow, ask.max)) && glm::all(glm::lessThanEqual(ask.min, b.max + grow)))
+                expected.push_back(t);
+        }
+        CHECK(found == expected);
+    }
 }

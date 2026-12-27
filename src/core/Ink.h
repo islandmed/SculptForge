@@ -108,7 +108,8 @@ private:
 
 // Forge Ink on a Micro level: tiles = base triangles, samples = their grid points, the relief added to the
 // displacement the sculpt had when the tile was first inked (kept, so strokes stay editable on top of it).
-std::unique_ptr<InkSurface> inkMicroSurface(Mesh& mesh);
+// `maxCells`: the most cells its search grid may have (0: 16M, or four per base triangle when that is more).
+std::unique_ptr<InkSurface> inkMicroSurface(Mesh& mesh, size_t maxCells = 0);
 
 // A flat sheet: a grid of cols x rows points spaced `spacing` from `origin` along x and y, relief along z,
 // tiles of tile x tile cells. Its mesh (one vertex per point) is built by inkSheetMesh and updated in place.

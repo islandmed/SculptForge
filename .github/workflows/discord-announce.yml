@@ -237,6 +237,8 @@ jobs:
               m = re.fullmatch(r"v(\d+\.\d+\.\d+)(?:-(beta|rc)\.(\d+))?", tag)
               if not m or pre != bool(m[2]):
                   print(f"{tag} is not vX.Y.Z, or a pre-release that is not vX.Y.Z-beta.N/-rc.N; nothing to post."); sys.exit(0)
+              if pre:  # (owner 12-25: a public beta's words are seen by the owner first; post it with a dispatch and an announcement file)
+                  print(f"{tag} is a pre-release: not posted by itself."); sys.exit(0)
               version, highlights = tag[1:], []
               label = f"{m[1]} {'Beta' if m[2] == 'beta' else 'RC'} {m[3]}" if pre else f"v{version}"
               deadline = time.time() + 60 * float(env("FEED_WAIT_MINUTES", "45"))
