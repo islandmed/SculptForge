@@ -488,7 +488,9 @@ TEST(screen_sculpt_the_pen_touches_the_surface_the_dabs_have_left) {
         all.print("radii");
         const bool crease = brush == BrushType::Crease, standard = brush == BrushType::Standard; // OPEN, all but Clay from the points only
         CHECK(holds("where the pen touches, mean where today's is steady, radii", all.sure / double(std::max<size_t>(all.steady, 1)), held ? 0.01 : 0.003, crease ? (held ? 0.0667 : 0.0443) : standard ? (held ? 0.0120 : 0.0104) : held ? 0.0 : 0.0033));
-        CHECK(holds("where the pen touches, beyond today's own spread", double(all.beyond), 0.0, crease ? 19.0 : 0.0, true));
+        // (Crease: 18 and 19 before the thin sheets' rule asked for a real sheet, 20 and 21 since: in a groove ten strokes deep, where today's own place is unsteady at half
+        // of them. The mean where it is steady came nearer with it.)
+        CHECK(holds("where the pen touches, beyond today's own spread", double(all.beyond), 0.0, crease ? 21.0 : 0.0, true));
         CHECK(holds("where the pen touches, found by one only", double(all.wrong), 0.0, 0.0, true));
     }
 }
