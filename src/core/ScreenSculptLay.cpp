@@ -553,6 +553,8 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
         if (take > 0.0) {
             const glm::dvec3 mixed = glm::mix(held > 0.0 ? glm::normalize(all.normal) : front, front, take);
             if (glm::length(mixed) > 1e-6) all.normal = mixed;
+            // And the plane's place from the facing side by as much: between the two walls, Clay would find the near one hardly below it.
+            all.center = glm::mix(all.center / all.weight, glm::dvec3(center) + all.facingAt / all.facingWeight, take) * all.weight;
         }
     }
     PlaneKernel::frameFromSums(all.normal, all.center, all.weight, k.viewDir, k.areaNormal, k.areaCenter);
