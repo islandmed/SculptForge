@@ -342,6 +342,8 @@ if [ "$tier" = filter ] && [ "$(sed -n 3p .t0-filter 2>/dev/null)" = shots ]; th
   fi
   cat "$out/shots.txt"
 fi
+# Every failed case of every red test, and what passed only on a retry, from the whole log (output.txt above is a tail).
+python3 -I tools/ci/verdict.py report "$out/ctest.log" "$out" $failed || echo "T0: no report.json (verdict.py report failed)"
 python3 -I -c 'import json,sys; k,res,failed,ran,tests,s=sys.argv[1:7]; json.dump({"shard": int(k), "result": res, "failed": failed.split(), "ran": int(ran or 0), "tests": int(tests), "test_s": int(s)}, open(sys.argv[7] + "/shard.json", "w"))' \
   "$k" "$result" "$failed" "${ran:-0}" "$ntests" "$test_s" "$out"
 echo "T0 test job $k: $result${failed:+: $failed} ($ran run, $test_s s)"
