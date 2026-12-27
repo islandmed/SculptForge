@@ -343,7 +343,7 @@
 //   snapshot                 remember the active mesh's vertices (for the moved* values)
 //   interactive_strokes on|off   strokes as the window runs them: dabs queued and placed per frame, on the stroke thread for big
 //                            meshes (SF_BACKGROUND_DABS=1 forces it; set before the app starts, they are read once); off by default
-//                            (a UI test otherwise places a stroke's dabs at once). Values: stroke_async, stroke_draining, background_dabs
+//                            (a UI test otherwise places a stroke's dabs at once). Values: stroke_async, stroke_draining, background_dabs, commands_waiting
 //   remember VALUE NAME      keep VALUE's current value as $NAME
 //                            (a kept name reads back as a value: expect_value NAME < N)
 //   remember_min VALUE NAME  keep the lower of VALUE's current value and $NAME (if kept): the best of several runs, for a time that a
@@ -3543,6 +3543,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "stroke_end_leftovers") return double(app_.strokeEndLeftovers_);
     if (name == "stroke_end_repacks") return double(app_.strokeEndRepacks_);
     if (name == "stroke_draining") return app_.strokeDraining() || app_.solverBusy() ? 1.0 : 0.0;
+    if (name == "commands_waiting") return double(app_.drainQueue_.size()); // what was asked for while a stroke is being laid: an undo, the next press
     if (name == "background_dabs") return app_.backgroundDabs() ? 1.0 : 0.0;
     if (name == "render_tier") return double(int(currentTierConfig().tier)); // 0 Software, 1 Laptop, 2 Workstation (the render profile)
     if (name == "view_budget") { // the triangles a frame may draw before a mesh goes coarse (render/Clusters.h viewTriangleBudget)
