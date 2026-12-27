@@ -1071,12 +1071,28 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
         }
     }, 64, 2);
     struct Sum {
-        glm::dvec3 nrm{0.0}, ctr{0.0}, by{0.0};
-        double w = 0.0, near = 0.0;
-        void add(const Sum& o) { nrm += o.nrm, ctr += o.ctr, by += o.by, w += o.w, near += o.near; }
+        glm::dvec3 nrm{0.0}, ctr{0.0};
+        double w = 0.0;
+        void add(const Sum& o) { nrm += o.nrm, ctr += o.ctr, w += o.w; }
     };
     std::vector<Sum> sums;
-    const float gap = baseEdge_ / float(n) * float(apart);
+    // Where the pen touches when a dab's turn comes: the point it was put on, taken through the dabs before it as any point is. (That very point: Clay's plane
+    // goes by its height, and between a pore and the skin round it a dab tells apart, so the mean of their moves is nobody's.)
+    struct Touched {
+        glm::vec3 normal{0.0f};
+        float free = 0.0f;
+    };
+    std::vector<Touched> touched(D);
+    poolFor(D, [&](size_t b, size_t e) {
+        for (size_t k = b; k < e; ++k) {
+            float best = 1e30f;
+            for (uint32_t c : reached[k])
+                for (const Sampled *q = &sample[size_t(c) * per], *end = q + per; q < end; ++q) {
+                    const glm::vec3 o = q->at + q->normal * q->start - kernels[k].center;
+                    if (const float far = glm::dot(o, o); far < best) best = far, touched[k] = {q->normal, q->free};
+                }
+        }
+    }, 1, 2);
     for (size_t k = 0; k < D; ++k) {
         LayKernel& d = kernels[k];
         const std::vector<uint32_t>& tris = reached[k];
@@ -1094,13 +1110,6 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
             for (const Sum& s : sums) all.add(s);
             return all;
         };
-        // Where the pen touches now: the surface it was put on has gone this far since the stroke began.
-        const float close = std::max(0.25f * d.r, 1.5f * gap);
-        const Sum carried = over([&](const Sampled& q, Sum& s) {
-            const float far = glm::distance(q.at + q.normal * q.start, d.center);
-            if (far < close) s.by += glm::dvec3(q.normal * ((q.now - q.start) * (1.0f - far / close))), s.near += 1.0f - far / close;
-        });
-        if (carried.near > 0.0) d.center += glm::vec3(carried.by / carried.near);
         const Sum area = over([&](const Sampled& q, Sum& s) {
             const glm::vec3 p = q.at + q.normal * q.now, o = p - d.center;
             const float far = glm::dot(o, o);
@@ -1116,6 +1125,7 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
         }
         d.settle(normal, middle);
         over([&](Sampled& q, Sum&) { q.now += d.add(q.at + q.normal * q.now, q.normal, q.free); });
+        for (size_t j = k + 1; j < D; ++j) kernels[j].center += touched[j].normal * d.add(kernels[j].center, touched[j].normal, touched[j].free);
     }
     float need = 0.0f;
     for (const Sampled& q : sample) need = std::max(need, std::abs(q.now));

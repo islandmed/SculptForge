@@ -81,6 +81,20 @@ std::unique_ptr<MicroUndo> atOnce(Mesh& m, const BVH& bvh, const Stroke& s, cons
     return stroke.end(m);
 }
 
+// The laying's own dabs, but each written before the next, as dab() does: a move of less than half a step is lost every time.
+void oneByOne(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w) {
+    for (size_t k = 0; k < w.eyes.size(); ++k) {
+        RayHit hit;
+        if (!microRaycast(m, bvh, w.eyes[k], w.rays[k], hit)) continue;
+        LayDab d;
+        d.center = hit.position, d.viewDir = w.rays[k], d.radius = s.edges * m.micro->baseEdge, d.strength = s.strength, d.invert = s.invert;
+        MicroStroke stroke;
+        stroke.begin(m);
+        CHECK(stroke.lay(m, bvh, s.type, std::span<const LayDab>(&d, 1)));
+        (void)stroke.end(m);
+    }
+}
+
 // Grid points two triangles share that don't hold the same height.
 size_t cracks(const Mesh& m) {
     const MicroMesh& mm = *m.micro;
@@ -174,6 +188,21 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what) {
     std::printf("  %-8s %-9s r %4.1f edges I %3.0f x%-2d%s | high A %.3f B %.3f edges (%+.1f %%) | off p99 %.2f %% most %.1f %% of it (%zu points) | p99 %.1f steps, far %zu, outside %zu | step %.0fx | find %.1f planes %.1f points %.1f stitch %.1f ms | %s\n", what, brushName(s.type),
                 double(s.edges), double(s.strength * 100.0f), s.times, s.invert ? " carved" : "", double(highA / edge), double(highB / edge), double((highB / highA - 1.0f) * 100.0f), double(p99 / highA * 100.0f), double(most / highA * 100.0f),
                 off.size(), double(p99 / mb.step), far, outside, double(div), stroke.layFindMs, stroke.layPlaneMs, stroke.layPointsMs, stroke.layStitchMs, miss.empty() ? "ok" : ("MISS" + miss).c_str());
+    if (!miss.empty()) { // (rounding dab by dab, or another surface?)
+        Mesh c = was;
+        oneByOne(c, bvh, s, w);
+        const MicroMesh& mc = *c.micro;
+        std::vector<float> steps;
+        size_t moved = 0;
+        for (size_t i = 0; i < N && mc.step == ma.step; ++i) {
+            const int still = int(mw.disp[i]) / int(mc.step / mw.step + 0.5f), da = int(ma.disp[i]) - still, dc = int(mc.disp[i]) - still;
+            if (std::abs(da) > 1 || std::abs(dc) > 1) steps.push_back(float(std::abs(da - dc)));
+            moved += da == 0 && std::abs(dc) > 1;
+        }
+        std::sort(steps.begin(), steps.end());
+        if (steps.empty()) std::printf("      one by one: not comparable\n");
+        else std::printf("      the laying's dabs one by one: off p99 %.2f %% of the height, %.0f steps, most %.0f; outside %zu\n", double(steps[steps.size() * 99 / 100] * ma.step / highA * 100.0f), double(steps[steps.size() * 99 / 100]), double(steps.back()), moved);
+    }
     std::fflush(stdout);
     return miss.empty() ? 0 : 1;
 }
