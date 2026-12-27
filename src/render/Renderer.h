@@ -817,7 +817,7 @@ private:
     ScreenSculpt::Waiting waiting_;
     uint32_t waitId_ = 0;
     GLuint waitBuffer_ = 0, waitTexture_ = 0;
-    bool waitsFor(uint32_t id) const { return !waiting_.data.empty() && id == waitId_; }
+    bool waitsFor(uint32_t id) const { return !waitHidden_ && !waiting_.data.empty() && id == waitId_; }
     void bindWaiting(uint32_t id, GLint on);
     ClusterBounds drawnBounds(const MeshSlot& s, const ClusterBounds& b) const;
     glm::mat4 pictureView_{1.0f}, pictureProj_{1.0f}; // the held one's
@@ -902,6 +902,8 @@ private:
     // its own (waitingBudget). Not known yet: taken as slow, a coarse frame or two instead of a long one.
     double waitMsPerTriangle_ = 0.0;
     bool waitDrawn_ = false; // the last frame drew such points
+    int waitSlow_ = 0;           // frames in a row over 100 ms that did
+    bool waitHidden_ = false;    // this frame leaves the strokes out
     size_t waitingBudget(size_t budget) const;
     double triangleRateM_ = 0.0;    // calibrated, million triangles a second (0 = unknown)
     std::vector<uint8_t> coarseLevel_;

@@ -1032,7 +1032,8 @@ vec3 pbrShade(vec3 albedo, vec3 n, vec3 v, float rough, float metal, float ao, f
     return ((diffuse * ao + spec * specOcc + direct) * cavity + emissive) * exp2(uExposure);
 }
 #endif
-void main() {
+)" // (split here: check_literals.py)
+R"(void main() {
 #ifdef MICRO
     microFetch();
 #endif
@@ -5749,6 +5750,7 @@ void Renderer::uploadCoarseAttributes(MeshSlot& s) {
 void Renderer::noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs, bool waiting) {
     if (waiting) {
         const double ms = gpuMs - std::max(cpuBeforeDrawMs, 0.0);
+        waitSlow_ = ms > 100.0 ? waitSlow_ + 1 : 0;
         if (drawnTriangles >= 200000 && ms > 0.0) {
             const double now = ms / double(drawnTriangles);
             waitMsPerTriangle_ = waitMsPerTriangle_ > 0.0 ? std::clamp(now, waitMsPerTriangle_ * 0.7, waitMsPerTriangle_ * 4.0) : now; // (sooner up than down)
@@ -5980,6 +5982,9 @@ bool parseViewLightRole(const std::string& text, ViewLight::Role& out) {
 }
 
 void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings) {
+    // (three frames over 100 ms even from the coarse levels: the surface as the mesh has it, whole, until the view rests or the strokes change)
+    waitHidden_ = settings.motionProxy && waitSlow_ >= 3;
+    const bool waits = waitsFor(s.id);
     if (s.micro) {
         drawMicro(s, active, flat, litsphere, settings);
         return;
@@ -6091,7 +6096,6 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
     const bool coarseGroups = (features & kPrim) && !(features & (kTextured | kNormalMap)) && groups == 1 && s.coarseGroupsOn && s.coarse &&
                               !s.coarse->groups.empty() && p->coarseGroups >= 0;
     const bool coarseAllowed = (!perTriangle || coarseGroups) && !(active && settings.wireframe);
-    const bool waits = waitsFor(s.id);
     if (waits && !factsPass_) waitDrawn_ = true;
     const size_t budget = !coarseLod_ ? 0 : waits && settings.motionProxy ? waitingBudget(triangleBudget(settings)) : triangleBudget(settings);
     // (While a stroke's edits wait for their levels, all of it in full: edited clusters in full beside coarse ones
@@ -6112,7 +6116,8 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
         f.stillSeconds = settings.stillSeconds;
         if (const char* e = std::getenv("SF_STILL_FRAME_MS"); e && std::atof(e) > 0.0) f.stillFrameMs = std::atof(e); // (tests)
         // (no frame measured yet: the calibrated rate, else the budget as half a 60 Hz frame's worth of triangles)
-        const double perTriangle = gpuMsPerTriangle_ > 0.0 ? gpuMsPerTriangle_
+        const double perTriangle = waits && waitMsPerTriangle_ > 0.0 ? waitMsPerTriangle_
+                                   : gpuMsPerTriangle_ > 0.0 ? gpuMsPerTriangle_
                                    : triangleRateM_ > 0.0 ? 1e-3 / triangleRateM_
                                                           : (1000.0 / 60.0 * 0.5) / double(std::max<size_t>(budget, 1));
         f.fullFrameMs = double(s.drawnTriangles) * perTriangle;
@@ -6283,7 +6288,7 @@ void Renderer::setGhost(uint32_t id, const GhostStroke& ghost) {
 }
 
 void Renderer::setWaiting(uint32_t id, const ScreenSculpt::Waiting& w) {
-    waitId_ = id;
+    waitId_ = id, waitSlow_ = 0;
     waiting_ = w;
     if (w.data.empty()) return;
     if (const GLint most = gl::maxTextureBufferTexels(); most < 0 || w.data.size() > size_t(most)) { // (cut off, the shader would read noughts for dabs)
