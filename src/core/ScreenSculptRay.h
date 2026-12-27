@@ -26,6 +26,7 @@ public:
     void add(const ScreenSculpt::OnMesh& dab);
     // The first of the mesh from `from` along `way` (length 1, the mesh's space) as the added dabs leave it, as BVH::raycast has it (hidden triangles skipped;
     // `frontOnly`: those that look away too). False: none. No dab added yet: BVH::raycast itself.
+    // On a Micro level: surfaceRaycast before the first dab; from then on the base's triangles with each corner where it is shown (Shown), not the heights between.
     bool cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, bool frontOnly = false);
     // Point v as the added dabs leave it, moved as ground() moves its own (to the bit, its normal too): for a plane's sample asked as the brush comes near.
     struct At {

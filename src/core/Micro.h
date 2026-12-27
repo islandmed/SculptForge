@@ -306,6 +306,9 @@ bool microExportDisplacement(const Mesh& m, const std::string& path, int size, b
                              float& scaleOut, std::string& error);
 // Adds procedural detail (value noise of `frequency` cycles per unit, `amplitude` world units) over the whole
 // micro surface, for demos and benchmarks.
+// How far a height can stand from the base anywhere under this node of `bvh`, for whoever walks the tree itself: ready() once before, while nothing changes the level.
+void microNodeRoomReady(const Mesh& m, const BVH& bvh);
+float microNodeRoom(const Mesh& m, const BVH& bvh, uint32_t node);
 void microNoise(Mesh& m, float amplitude, float frequency, uint32_t seed = 1);
 
 // Ray against the micro surface: the base triangle hit (BVH) and its neighbourhood within the displacement range,

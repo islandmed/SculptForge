@@ -722,6 +722,18 @@ void syncReach(const Mesh& m, const BVH& bvh) {
 
 } // namespace
 
+void microNodeRoomReady(const Mesh& m, const BVH& bvh) {
+    std::lock_guard<std::mutex> hold(m.micro->reach.lock);
+    syncReach(m, bvh);
+}
+
+float microNodeRoom(const Mesh& m, const BVH& bvh, uint32_t node) {
+    const MicroMesh& mm = *m.micro;
+    std::lock_guard<std::mutex> hold(mm.reach.lock);
+    const MicroMesh::Reach& r = mm.reach; // (made for another tree meanwhile: the most there is anywhere)
+    return r.bvh == &bvh && r.step == mm.step && node < r.pad.size() ? r.pad[node] : float(mm.rangeMax) * mm.step;
+}
+
 void microQueryTriangles(const Mesh& m, const BVH& bvh, const glm::vec3& center, float radius, std::vector<uint32_t>& out) {
     const MicroMesh& mm = *m.micro;
     std::lock_guard<std::mutex> hold(mm.reach.lock);

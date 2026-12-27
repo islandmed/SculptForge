@@ -7,6 +7,7 @@
 #include "core/ScreenSculptLeans.h"
 
 #include "core/Micro.h"
+#include "core/ShownPoint.h"
 #include "core/ThreadPool.h"
 
 #include <algorithm>
@@ -27,15 +28,6 @@ constexpr size_t kSample = 4096;   // points a dab's plane is taken from, about
 constexpr size_t kSamples = 1 << 18; // ... all of a stroke's, at most
 constexpr size_t kPart = 1 << 14;
 constexpr float kOff = 0.25f;      // radii the surface under the pen may lie before or behind what the picture shows
-
-// Where the picture shows a point: on a Micro level the base's points stand at their heights.
-// (A level that doesn't fit the mesh counts for nothing, as for surfaceRaycast: asked once, not per point.)
-struct Shown {
-    const Mesh& mesh;
-    bool micro;
-    explicit Shown(const Mesh& m) : mesh(m), micro(microMatches(m) && m.normals.size() == m.vertexCount()) {}
-    glm::vec3 operator()(uint32_t v) const { return micro ? microShownCorner(mesh, v) : mesh.positions[v]; }
-};
 
 using OnMesh = ScreenSculpt::OnMesh;
 

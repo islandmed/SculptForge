@@ -4,12 +4,14 @@
 
 #include "core/RayTriangle.h"
 #include "core/ScreenSculptLeans.h"
+#include "core/ShownPoint.h"
 #include "core/ThreadPool.h"
 
 #include <algorithm>
 #include <functional>
 #include <array>
 #include <limits>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -142,6 +144,7 @@ template <class T> T& paged(std::vector<std::unique_ptr<std::array<T, kPage>>>& 
 struct MeshRay::State {
     const Mesh* start = nullptr;
     const BVH* tree = nullptr;
+    std::optional<Shown> shown; // the ray's corners stand there, now and as the stroke began: as lay() has them. at()'s don't (yet)
     ScreenSculpt::Weight weight, atReach;
     struct Held { // what holds a point back: asked once a stroke, the ray's corners and the planes' points alike
         float weight = 1.0f;
@@ -198,12 +201,12 @@ struct MeshRay::State {
     const Corner& corner(uint32_t v) {
         Corner& c = paged(pages, v);
         if (!c.met) {
-            c.met = true, c.x = start->positions[v];
+            c.met = true, c.x = (*shown)(v);
             if (start->normals.size() == start->positions.size()) c.normal = start->normals[v];
         }
         if (c.done == dabs.size()) return c;
         ScreenSculpt::Point p;
-        p.x = c.x, p.from = start->positions[v], p.normal = c.normal, p.index = v, p.note = c.note;
+        p.x = c.x, p.from = (*shown)(v), p.normal = c.normal, p.index = v, p.note = c.note;
         bool asked = carries; // (as good as every corner a ray looks at lies outside most dabs: nothing asked for those)
         if (asked) p.weight = weightOf(v);
         through(p.x, c.done, [&](const ScreenSculpt::OnMesh& d) {
@@ -224,6 +227,10 @@ struct MeshRay::State {
         if (!c.met) {
             const AABB& b = tree->nodeBox(n);
             c.met = true, c.lo = b.min, c.hi = b.max;
+            if (shown->micro) { // (the tree's boxes hold the base's points)
+                const float room = microNodeRoom(*start, *tree, n) * 1.001f;
+                c.lo -= room, c.hi += room;
+            }
         }
         size_t k = c.done;
         while (k < dabs.size()) {
@@ -246,6 +253,8 @@ MeshRay::~MeshRay() = default;
 void MeshRay::begin(const Mesh& start, const BVH& tree, const ScreenSculpt::Weight& weight, const ScreenSculpt::Weight& atReach) {
     s_ = std::make_unique<State>();
     s_->start = &start, s_->tree = &tree, s_->weight = weight, s_->atReach = atReach;
+    s_->shown.emplace(start);
+    if (s_->shown->micro) microNodeRoomReady(start, tree);
     s_->pages.resize(start.vertexCount() / kPage + 1);
     s_->ground.resize(start.vertexCount() / kPage + 1);
     if (weight || atReach) s_->held.resize(start.vertexCount() / kPage + 1);
@@ -268,7 +277,7 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
     if (!s_) return false;
     State& s = *s_;
     const Mesh& mesh = *s.start;
-    if (s.dabs.empty()) return s.tree->raycast(mesh, from, way, hit, frontOnly);
+    if (s.dabs.empty()) return surfaceRaycast(mesh, *s.tree, from, way, hit, frontOnly);
     if (s.tree->nodeCount() == 0) return false;
     const bool skipHidden = mesh.hasHidden();
     const RaySlabs slabs(from, way);
