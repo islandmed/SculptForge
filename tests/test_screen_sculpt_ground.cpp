@@ -1146,10 +1146,13 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
         // And against one whose points went the same way each by itself, straight from the start through every dab of both: is it the taking and sending on that is off, or
         // is a normal carried along by the dabs another than the one worked out anew from the laid triangles?
         Mesh carried = start;
+        const std::vector<ScreenSculpt::OnMesh> both[] = {one.onMesh(nullptr, nullptr), two.onMesh(nullptr, nullptr)};
         for (uint32_t i = 0; i < uint32_t(start.positions.size()); ++i) {
             ScreenSculpt::Point p{start.positions[i], start.positions[i], start.normals[i], 1.0f, i, 0.0f};
-            for (const ScreenSculpt* s : {&one, &two})
-                for (const ScreenSculpt::OnMesh& d : s->onMesh(nullptr, nullptr)) d.carry(p, 1.0f, glm::vec3(0.0f));
+            for (const auto& dabs : both) {
+                p.from = p.x; // (before that stroke)
+                for (const ScreenSculpt::OnMesh& d : dabs) d.carry(p, 1.0f, glm::vec3(0.0f));
+            }
             carried.positions[i] = p.x, carried.normals[i] = p.normal;
         }
         float place = 0.0f, normal = 0.0f;
