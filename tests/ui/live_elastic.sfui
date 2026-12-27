@@ -8,6 +8,15 @@ click "Brush##palette.brush"
 click "Brush/##totray"
 wait 0.3
 click "Kelvinlet & Capture##brush.kelvinlet"
+# (some relief first: on a bare ball a twist would not show)
+click "Standard##brush.standard"
+brush_size 40
+stroke 0.52 0.25 0.85 0.45 0.4
+stroke 0.60 0.70 0.80 0.35 0.4
+stroke 0.52 0.60 0.75 0.60 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
 brush_size 110
 wait_idle 30
 
@@ -33,33 +42,33 @@ expect_value live_move_active == 1
 expect_value live_move_pieces >= 2
 expect_value moved_exact == 0
 shot live_elastic_grab_dragging
-remember luma@0.70,0.36 grab_a
-remember luma@0.76,0.32 grab_b
-remember luma@0.60,0.50 grab_c
-remember luma@0.66,0.44 grab_d
+remember luma@0.33,0.44 grab_a
+remember luma@0.36,0.48 grab_b
+remember luma@0.41,0.42 grab_c
+remember luma@0.46,0.60 grab_d
 release
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
 expect_value live_move_active == 0
-expect_value undo_steps == 1
+expect_value undo_steps == 4
 expect_value moved_sum > $grab*0.93
 expect_value moved_sum < $grab*1.07
 shot live_elastic_grab
-expect_value luma@0.70,0.36 > $grab_a-6
-expect_value luma@0.70,0.36 < $grab_a+6
-expect_value luma@0.76,0.32 > $grab_b-6
-expect_value luma@0.76,0.32 < $grab_b+6
-expect_value luma@0.60,0.50 > $grab_c-6
-expect_value luma@0.60,0.50 < $grab_c+6
-expect_value luma@0.66,0.44 > $grab_d-6
-expect_value luma@0.66,0.44 < $grab_d+6
+expect_value luma@0.33,0.44 > $grab_a-6
+expect_value luma@0.33,0.44 < $grab_a+6
+expect_value luma@0.36,0.48 > $grab_b-6
+expect_value luma@0.36,0.48 < $grab_b+6
+expect_value luma@0.41,0.42 > $grab_c-6
+expect_value luma@0.41,0.42 < $grab_c+6
+expect_value luma@0.46,0.60 > $grab_d-6
+expect_value luma@0.46,0.60 < $grab_d+6
 key ctrl+z
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
 expect_value moved_exact == 0
-expect_value undo_steps == 0
+expect_value undo_steps == 3
 
 # twist: in steps, then on the card.
 click "KelvinTwist##Built-in16"
@@ -83,33 +92,33 @@ expect_value live_move_active == 1
 expect_value live_move_pieces >= 2
 expect_value moved_exact == 0
 shot live_elastic_twist_dragging
-remember luma@0.70,0.36 twist_a
-remember luma@0.76,0.32 twist_b
-remember luma@0.60,0.50 twist_c
-remember luma@0.66,0.44 twist_d
+remember luma@0.33,0.44 twist_a
+remember luma@0.36,0.48 twist_b
+remember luma@0.41,0.42 twist_c
+remember luma@0.46,0.60 twist_d
 release
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
 expect_value live_move_active == 0
-expect_value undo_steps == 1
+expect_value undo_steps == 4
 expect_value moved_sum > $twist*0.93
 expect_value moved_sum < $twist*1.07
 shot live_elastic_twist
-expect_value luma@0.70,0.36 > $twist_a-6
-expect_value luma@0.70,0.36 < $twist_a+6
-expect_value luma@0.76,0.32 > $twist_b-6
-expect_value luma@0.76,0.32 < $twist_b+6
-expect_value luma@0.60,0.50 > $twist_c-6
-expect_value luma@0.60,0.50 < $twist_c+6
-expect_value luma@0.66,0.44 > $twist_d-6
-expect_value luma@0.66,0.44 < $twist_d+6
+expect_value luma@0.33,0.44 > $twist_a-6
+expect_value luma@0.33,0.44 < $twist_a+6
+expect_value luma@0.36,0.48 > $twist_b-6
+expect_value luma@0.36,0.48 < $twist_b+6
+expect_value luma@0.41,0.42 > $twist_c-6
+expect_value luma@0.41,0.42 < $twist_c+6
+expect_value luma@0.46,0.60 > $twist_d-6
+expect_value luma@0.46,0.60 < $twist_d+6
 key ctrl+z
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
 expect_value moved_exact == 0
-expect_value undo_steps == 0
+expect_value undo_steps == 3
 
 # scale: in steps, then on the card.
 click "KelvinScale##Built-in17"
@@ -133,45 +142,66 @@ expect_value live_move_active == 1
 expect_value live_move_pieces >= 2
 expect_value moved_exact == 0
 shot live_elastic_scale_dragging
-remember luma@0.70,0.36 scale_a
-remember luma@0.76,0.32 scale_b
-remember luma@0.60,0.50 scale_c
-remember luma@0.66,0.44 scale_d
+remember luma@0.33,0.44 scale_a
+remember luma@0.36,0.48 scale_b
+remember luma@0.41,0.42 scale_c
+remember luma@0.46,0.60 scale_d
 release
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
 expect_value live_move_active == 0
-expect_value undo_steps == 1
+expect_value undo_steps == 4
 expect_value moved_sum > $scale*0.93
 expect_value moved_sum < $scale*1.07
 shot live_elastic_scale
-expect_value luma@0.70,0.36 > $scale_a-6
-expect_value luma@0.70,0.36 < $scale_a+6
-expect_value luma@0.76,0.32 > $scale_b-6
-expect_value luma@0.76,0.32 < $scale_b+6
-expect_value luma@0.60,0.50 > $scale_c-6
-expect_value luma@0.60,0.50 < $scale_c+6
-expect_value luma@0.66,0.44 > $scale_d-6
-expect_value luma@0.66,0.44 < $scale_d+6
+expect_value luma@0.33,0.44 > $scale_a-6
+expect_value luma@0.33,0.44 < $scale_a+6
+expect_value luma@0.36,0.48 > $scale_b-6
+expect_value luma@0.36,0.48 < $scale_b+6
+expect_value luma@0.41,0.42 > $scale_c-6
+expect_value luma@0.41,0.42 < $scale_c+6
+expect_value luma@0.46,0.60 > $scale_d-6
+expect_value luma@0.46,0.60 < $scale_d+6
 key ctrl+z
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
 expect_value moved_exact == 0
-expect_value undo_steps == 0
+expect_value undo_steps == 3
 
-# The next stroke, and undo, while one is still being laid: as if they had waited.
+# The wireframe's lines go with the drag too.
 click "KelvinGrab##brush.kelvingrab"
-stroke 0.62 0.42 0.76 0.32 0.4
+key shift+f
+expect_value wireframe == 1
+stroke 0.62 0.42 0.76 0.32 0.5 hold
+wait 0.3
+expect_value live_move_active == 1
+shot live_elastic_wire_dragging
+release
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
-stroke 0.40 0.60 0.30 0.70 0.4
+shot live_elastic_wire
+key ctrl+z
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
-expect_value undo_steps == 2
+expect_value moved_exact == 0
+key shift+f
+
+# The next stroke, and undo, while one is still being laid: as if they had waited. (view_drag, places in the window: `stroke` counts from the
+# model's outline on the screen, which the first pull moves once it is on the mesh.)
+click "KelvinGrab##brush.kelvingrab"
+view_drag 0.44 0.44 0.49 0.40 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+view_drag 0.42 0.60 0.38 0.65 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 5
 snapshot
 key ctrl+z
 wait_value strokes_waiting == 0 30
@@ -181,16 +211,16 @@ key ctrl+z
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
-expect_value undo_steps == 0
+expect_value undo_steps == 3
 env SF_MOVE_LAY_MS 700
-stroke 0.62 0.42 0.76 0.32 0.4
+view_drag 0.44 0.44 0.49 0.40 0.4
 expect_value stroke_draining == 1
-stroke 0.40 0.60 0.30 0.70 0.4
+view_drag 0.42 0.60 0.38 0.65 0.4
 wait_real 2
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
-expect_value undo_steps == 2
+expect_value undo_steps == 5
 expect_value moved_exact == 0
 key ctrl+z
 wait_value strokes_waiting == 0 30
@@ -201,7 +231,7 @@ wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
 snapshot
-stroke 0.62 0.42 0.76 0.32 0.4
+view_drag 0.44 0.44 0.49 0.40 0.4
 expect_value stroke_draining == 1
 key ctrl+z
 wait_real 1
@@ -209,5 +239,5 @@ wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
 expect_value moved_exact == 0
-expect_value undo_steps == 0
+expect_value undo_steps == 3
 env SF_MOVE_LAY_MS 0
