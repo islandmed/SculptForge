@@ -495,6 +495,6 @@ TEST(screen_sculpt_flatten_on_a_thin_sheet_thickness) {
             low = std::min(low, now), high = std::max(high, now);
         }
         std::printf("  Flatten today's brush on the mesh: the sheet's thickness %.0f..%.0f %%\n", double(low * 100.0f), double(high * 100.0f));
-        CHECK(least > 0.07f); // (no thinner than before the thin sheets' rule, which left 8 % here)
+        CHECK(least > 0.17f); // (within 10 points of today's brush on the mesh, which leaves 27 % here)
     }
 }

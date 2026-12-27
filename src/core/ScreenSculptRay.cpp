@@ -128,6 +128,7 @@ void carry(const ScreenSculpt::OnMesh& d, bool held, bool& kept, glm::vec3& lo, 
     case BrushType::Flatten: {
         const float all = s * (k.invert ? -0.5f : 1.0f) * share;
         pull(along, k.areaCenter, fewest * all, greatest * all);
+        if (d.farBehind > 0.0f) push(n * (-d.farBehind * all), 0.0f, greatest); // (a thin sheet's far wall: its height is taken from farBehind further forward)
         break;
     }
     case BrushType::Trim: {

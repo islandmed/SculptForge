@@ -248,6 +248,7 @@ TEST(mesh_ray_boxes_hold_every_corner_of_clay_on_a_thin_sheet) {
     start.recomputeAllNormals();
     BVH tree;
     tree.build(start);
+    for (const BrushType type : {BrushType::Clay, BrushType::Flatten})
     for (const bool invert : {false, true}) {
         MeshRay ray;
         ray.begin(start, tree);
@@ -257,12 +258,12 @@ TEST(mesh_ray_boxes_hold_every_corner_of_clay_on_a_thin_sheet) {
             p.center = at, p.viewDir = -up, p.radius = kR, p.strength = 1.0f, p.invert = invert;
             p.strokeDelta = glm::vec3(1.0f, 0.0f, 0.0f);
             ScreenSculpt::OnMesh d;
-            d.kernel = PlaneKernel::forDab(BrushType::Clay, p, up, at);
+            d.kernel = PlaneKernel::forDab(type, p, up, at);
             d.farBehind = kThick;
             ray.add(d);
         }
         const size_t out = ray.outside();
-        std::printf("boxes: clay on a thin sheet%s: %zu corners outside\n", invert ? " inverted" : "", out);
+        std::printf("boxes: brush %d on a thin sheet%s: %zu corners outside\n", int(type), invert ? " inverted" : "", out);
         CHECK(out == 0);
     }
 }
