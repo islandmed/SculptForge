@@ -546,3 +546,60 @@ TEST(screen_sculpt_a_stroke_begun_on_a_turned_drawing_without_points_is_the_one_
         CHECK(farthest(a, b) == 0.0f);
     }
 }
+
+// A Micro level's heights change between two dabs (another stroke laid, tiles put out): the picker lets go, the stroke is doubted, and done again on the level as
+// it is by then it is the one that waited. If they change once more under the stroke done again, that one is doubted too: whoever lays it can see it.
+TEST(screen_sculpt_a_stroke_whose_levels_heights_change_under_it_is_the_one_that_waited) {
+    constexpr int kSide = 400;
+    Ball ball;
+    std::string error;
+    CHECK(microDivide(ball.mesh, 2, error));
+    microNoise(ball.mesh, 0.01f, 12.0f);
+    BVH tree;
+    tree.build(ball.mesh);
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSide), float(kSide));
+    Camera& cam = from.pick.camera;
+    cam.distance = 6.0f, cam.fovY = 0.5f;
+    ScreenSculpt::View v;
+    v.view = cam.view(), v.proj = cam.projection(), v.width = v.height = kSide;
+    const ScreenSculpt::Rect all{0, 0, kSide, kSide};
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        ScreenSculpt::Dab d;
+        d.brush = brush, d.radius = 40.0f, d.strength = 0.6f, d.share = 1.0f, d.y = 205.0f;
+        const auto draw = [&](ScreenSculpt& pic, int begin, int end) {
+            for (int i = begin; i < end; ++i) {
+                d.x = 150.0f + 6.0f * float(i);
+                CHECK(pic.dab(d));
+            }
+        };
+        const ScreenSculpt::Press press{1, d, {}, false, {}, {}, {}};
+        Mesh level = ball.mesh;
+        const auto raise = [&] { microNoise(level, 0.02f, 9.0f, 7); };
+        ScreenSculpt pic;
+        CHECK(pic.begin(v, ScreenSculpt::castDepth(v, all, Ball::by(level, tree))));
+        pic.pickWith(std::make_shared<PicturePick>(from, level, tree));
+        pic.ground(level, press);
+        draw(pic, 0, 6);
+        CHECK(pic.picks() && !pic.doubted());
+        raise();
+        draw(pic, 6, 12);
+        CHECK(!pic.picks() && pic.doubted());
+        ScreenSculpt anew, waited;
+        CHECK(pic.again(anew, level, press, Ball::by(level, tree), std::make_shared<PicturePick>(from, level, tree)) == ScreenSculpt::Again::Done);
+        CHECK(anew.picks() && !anew.doubted());
+        CHECK(waited.begin(v, ScreenSculpt::castDepth(v, all, Ball::by(level, tree))));
+        waited.pickWith(std::make_shared<PicturePick>(from, level, tree));
+        waited.ground(level, press);
+        draw(waited, 0, 12);
+        Mesh a = level, b = level;
+        Ball::lay(anew, a), Ball::lay(waited, b);
+        CHECK(farthest(level, b) > 0.0f);
+        CHECK(farthest(a, b) == 0.0f);
+        const auto late = std::make_shared<PicturePick>(from, level, tree);
+        raise();
+        ScreenSculpt third;
+        CHECK(pic.again(third, level, press, Ball::by(level, tree), late) == ScreenSculpt::Again::Done);
+        CHECK(!third.picks() && third.doubted());
+    }
+}
