@@ -58,7 +58,7 @@ std::vector<float> depthOf(const Mesh& m, const ScreenSculpt::View& v) { // ever
 
 enum class Ground { Level, Folds, Rim };
 // A mask that ends in a step, one that fades over a radius, one of a half everywhere; faces hidden beside the stroke, or where it goes; nothing.
-enum class Over { Hard, Soft, Half, Hidden, HiddenAhead, Free, Beside };
+enum class Over { Hard, Soft, Half, Hidden, HiddenAhead, Free, Beside, BesideSoft };
 
 struct Case {
     Ground ground = Ground::Level;
@@ -68,6 +68,7 @@ struct Case {
     bool invert = false;
     BrushType brush = BrushType::Standard;
     int strokes = 1;
+    size_t each = 1; // our planes from one point of so many, as on a heavy model
     // Over the bar still: printed as OPEN, and judged with SF_SCREEN_MASK_OPEN=1 only. What is held, and Undo, always are.
     bool open = false;
     // Today's brush without its covered test on the model's own triangles: once the stroke has turned some over beside hidden faces, that test takes the
@@ -119,8 +120,11 @@ void cover(Scene& s, Over over) {
         return;
     }
     std::vector<float>& mask = m.ensureMask();
-    if (over == Over::Beside) { // (along the pen's way, where Hidden begins)
-        for (uint32_t v = 0; v < m.vertexCount(); ++v) mask[v] = glm::dot(m.positions[v], s.up) > 0.02f + 0.3f * kRadius ? 1.0f : 0.0f;
+    if (over == Over::Beside || over == Over::BesideSoft) { // (along the pen's way, where Hidden begins)
+        for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+            const float a = glm::dot(m.positions[v], s.up) - (0.02f + 0.3f * kRadius), t = std::clamp(a / kRadius + 0.5f, 0.0f, 1.0f);
+            mask[v] = over == Over::Beside ? (a > 0.0f ? 1.0f : 0.0f) : t * t * (3.0f - 2.0f * t);
+        }
         return;
     }
     for (uint32_t v = 0; v < m.vertexCount(); ++v) {
@@ -157,7 +161,7 @@ UndoRecord onPicture(const Scene& s, Mesh& m, BVH& tree, Sculptor& sc, const Cas
     CHECK(pic.begin(s.view, depthOf(m, s.view)));
     const ScreenSculpt::Weight weight = [&m](uint32_t v) { return PictureWeights::of(m, v); }; // (as App::screenFirstGround)
     pic.pickWith(std::make_shared<PicturePick>(pickFrom(s), m, tree, weight));
-    pic.ground(m, 1, nullptr, weight);
+    pic.ground(m, c.each, nullptr, weight);
     for (float t = -0.3f; t <= 0.3f; t += kRadius * 0.15f) { // (whole dabs, where the brush on the mesh has its own)
         const glm::vec2 at = penAt(s, t);
         ScreenSculpt::Dab d;
@@ -255,10 +259,10 @@ void compare(const Case& c) {
         turned += glm::dot(normal(was), normal(ours)) < 0.0f, turnedToday += glm::dot(normal(was), normal(today)) < 0.0f;
     }
     static const char* const kGround[] = {"level", "folds", "rim"};
-    static const char* const kOver[] = {"hard mask", "soft mask", "half mask", "hidden", "ahead", "free", "mask along"};
-    std::printf("  %-8s %-5s %-9s %2.0f deg %s %3.0f, %d strokes: height %.3f, area %.3f, apart %.3f | held %zu, of them moved %zu | turned %zu (%zu) | pen %.3f, %zu dabs (%zu) | %.2f radii%s%s\n", brushName(c.brush), kGround[int(c.ground)],
+    static const char* const kOver[] = {"hard mask", "soft mask", "half mask", "hidden", "ahead", "free", "mask along", "soft along"};
+    std::printf("  %-8s %-5s %-9s %2.0f deg %s %3.0f, %d strokes: height %.3f, area %.3f, apart %.3f | held %zu, of them moved %zu | turned %zu (%zu) | pen %.3f, %zu dabs (%zu) | %.2f radii%s%s%s\n", brushName(c.brush), kGround[int(c.ground)],
                 kOver[int(c.over)], double(c.tilt), c.invert ? "carved" : "raised", double(c.strength * 100.0f), c.strokes, double(top / topToday), double(area / std::max(areaToday, 1.0f)), double(apart), held, heldMoved,
-                turned, turnedToday, double(penOff), pens.size(), pensToday.size(), double(topToday / kRadius), c.secondShell ? " | today without its covered test" : "", c.open ? " | OPEN" : c.shown ? " | shown only" : "");
+                turned, turnedToday, double(penOff), pens.size(), pensToday.size(), double(topToday / kRadius), c.each > 1 ? " | thinned" : "", c.secondShell ? " | today without its covered test" : "", c.open ? " | OPEN" : c.shown ? " | shown only" : "");
     std::fflush(stdout);
     if (c.over == Over::Free) return; // (to read the others by; other tests judge it)
     CHECK((c.over == Over::Half) == (held == 0));
@@ -273,21 +277,31 @@ void compare(const Case& c) {
     CHECK(turned <= turnedToday + (c.secondShell ? 0 : touched / 10000)); // (single triangles don't decide: one in ten thousand of those the stroke touches)
 }
 
+void cell(Ground ground, Over over, float tilt, BrushType brush = BrushType::Standard, size_t each = 1) {
+    // (Clay beside what is held isn't let onto the picture yet, App::screenFirstRefusal; Standard at the rim: 814 turned triangles, today 803)
+    const bool open = brush == BrushType::Clay || (over == Over::Hidden && ground == Ground::Rim && tilt > 0.0f);
+    const bool ownTest = brush == BrushType::Standard && over == Over::Hidden && ground == Ground::Rim && tilt == 0.0f; // (0.153 apart, without it 0.011)
+    compare({.ground = ground, .over = over, .tilt = tilt, .brush = brush, .each = each, .open = open, .shown = ownTest});
+    if (ownTest) compare({.ground = ground, .over = over, .tilt = tilt, .brush = brush, .each = each, .secondShell = true});
+}
+
 void everyGround(Over over, BrushType brush) {
     for (const Ground ground : {Ground::Level, Ground::Folds, Ground::Rim})
-        for (const float tilt : {0.0f, 45.0f}) {
-            // (Clay beside what is held isn't let onto the picture yet, App::screenFirstRefusal; Standard at the rim: 816 turned triangles, today 802)
-            const bool open = brush == BrushType::Clay || (over == Over::Hidden && ground == Ground::Rim && tilt > 0.0f);
-            const bool ownTest = brush == BrushType::Standard && over == Over::Hidden && ground == Ground::Rim && tilt == 0.0f; // (0.153 apart, without it 0.011)
-            compare({.ground = ground, .over = over, .tilt = tilt, .brush = brush, .open = open, .shown = ownTest});
-            if (ownTest) compare({.ground = ground, .over = over, .tilt = tilt, .brush = brush, .secondShell = true});
-        }
+        for (const float tilt : {0.0f, 45.0f}) cell(ground, over, tilt, brush);
 }
 
 } // namespace
 
 TEST(screen_sculpt_standard_keeps_to_the_mask) {
     for (const Over over : {Over::Hard, Over::Soft, Over::Half, Over::Beside}) everyGround(over, BrushType::Standard);
+}
+
+// At the edge of what is held the surface is torn into a steep step, and the points on it turn their normals with it: a plane made there must have them as the
+// triangles have them. (Carried along with the weight's slope they were 40 degrees off after a stroke, the plane 4 to 5: 0.119 apart along a mask.)
+TEST(screen_sculpt_edges_of_what_is_held_at_the_rim) {
+    for (const size_t each : {size_t(1), size_t(4)})
+        for (const Over over : {Over::Hard, Over::Soft, Over::Beside, Over::BesideSoft, Over::Hidden})
+            for (const float tilt : {0.0f, 45.0f}) cell(Ground::Rim, over, tilt, BrushType::Standard, each);
 }
 
 // Clay goes toward a plane: a half masked point must take half of every dab, not half of the way in all.
