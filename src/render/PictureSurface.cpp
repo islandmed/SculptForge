@@ -90,29 +90,20 @@ void main() {
 }
 )";
 
-// One dab on a picture point: its own move, and with an image what the dab does where the point's image lies, turned back (SymCopy); both from where the
-// point lay before the dab. Needs kDabSH.
-const char* kTwiceSH = R"(
-uniform bool uTwice, uWeights; // uWeights: some points take less than a whole dab (a mask)
-uniform mat3 uCopy;
-uniform vec3 uCopyBy;
-// `weight`: how much of the dab the point takes, `lean`: how that grows along the surface (core/ScreenSculptLay.cpp, weightLeans).
-bool dabTwice(inout vec3 at, inout vec3 t1, inout vec3 t2, float weight, vec3 lean, vec3 from, vec3 f1, vec3 f2, vec4 a, vec4 b, vec4 c, vec4 d, vec4 e) {
-    vec3 x = at, a1 = t1, a2 = t2, there = uCopy * at + uCopyBy, i1 = uCopy * t1, i2 = uCopy * t2, there0 = there, i10 = i1, i20 = i2;
-    bool moved = dabMove(at, t1, t2, from, f1, f2, a, b, c, d, e);
-    if (uTwice && dabMove(there, i1, i2, uCopy * from + uCopyBy, uCopy * f1, uCopy * f2, a, b, c, d, e)) {
-        at += uCopy * (there - there0);
-        t1 += uCopy * (i1 - i10);
-        t2 += uCopy * (i2 - i20);
-        moved = true;
-    }
-    if (moved && uWeights) {
-        vec3 by = at - x;
-        at = x + by * weight;
-        t1 = a1 + (t1 - a1) * weight + by * dot(lean, a1);
-        t2 = a2 + (t2 - a2) * weight + by * dot(lean, a2);
-    }
-    return moved;
+// One dab of a row on a picture point (dabNext) that may take less than all of it. `weight`: how much, `lean`: how that grows along the surface
+// (core/ScreenSculptLay.cpp, weightLeans). Needs kDabSH.
+const char* kHeldSH = R"(
+uniform bool uWeights; // some points take less than a whole dab (a mask)
+bool dabHeld(inout vec3 at, inout vec3 t1, inout vec3 t2, inout vec3 was, inout vec3 w1, inout vec3 w2, bool after, float weight, vec3 lean, vec3 from, vec3 f1, vec3 f2,
+             vec4 a, vec4 b, vec4 c, vec4 d, vec4 e) {
+    if (!uWeights) return dabNext(at, t1, t2, was, w1, w2, after, from, f1, f2, a, b, c, d, e);
+    vec3 x = at, a1 = t1, a2 = t2;
+    if (!dabNext(at, t1, t2, was, w1, w2, after, from, f1, f2, a, b, c, d, e)) return false;
+    vec3 by = at - x;
+    at = x + by * weight;
+    t1 = a1 + (t1 - a1) * weight + by * dot(lean, w1);
+    t2 = a2 + (t2 - a2) * weight + by * dot(lean, w2);
+    return true;
 }
 // The steepest plane through the weights around a pixel, as the points lay when the stroke began.
 vec3 leanAt(sampler2D began, ivec2 p, vec3 t1, vec3 t2) {
@@ -144,15 +135,19 @@ void across(vec3 n, out vec3 t1, out vec3 t2) {
 // A pixel's point and normal with the begun dab over them, which is never kept.
 const char* kShownSH = R"(
 uniform sampler2D uPlace, uNormal, uBegan;
-uniform bool uShows;
-uniform vec4 uShow[5];
+uniform int uShown;    // it, and its image
+uniform vec4 uShow[10];
 void shownAt(ivec2 p, out vec4 place, out vec3 n) {
     place = texelFetch(uPlace, p, 0);
     n = texelFetch(uNormal, p, 0).xyz;
-    if (!uShows || place.w <= 1.0) return;
+    if (uShown == 0 || place.w <= 1.0) return;
     vec3 at = place.xyz, t1, t2;
     across(n, t1, t2);
-    if (!dabTwice(at, t1, t2, place.w - 1.0, leanAt(uBegan, p, t1, t2), texelFetch(uBegan, p, 0).xyz, t1, t2, uShow[0], uShow[1], uShow[2], uShow[3], uShow[4])) return;
+    vec3 from = texelFetch(uBegan, p, 0).xyz, lean = leanAt(uBegan, p, t1, t2), f1 = t1, f2 = t2, was, w1, w2;
+    bool moved = false;
+    for (int k = 0; k < uShown; ++k)
+        if (dabHeld(at, t1, t2, was, w1, w2, k > 0, place.w - 1.0, lean, from, f1, f2, uShow[5 * k], uShow[5 * k + 1], uShow[5 * k + 2], uShow[5 * k + 3], uShow[5 * k + 4])) moved = true;
+    if (!moved) return;
     place.xyz = at;
     vec3 now = cross(t1, t2);
     float len = length(now);
@@ -176,10 +171,10 @@ void main() {
     vec3 at = oPlace.xyz, t1, t2;
     across(oNormal.xyz, t1, t2);
     vec3 from = texelFetch(uBegan, p, 0).xyz, f1 = t1, f2 = t2; // (the directions as this frame began, not the stroke: only for Clay far below its plane)
-    vec3 lean = leanAt(uBegan, p, t1, t2);
+    vec3 lean = leanAt(uBegan, p, t1, t2), was, w1, w2;
     bool moved = false;
     for (int k = 0; k < uCount; ++k)
-        if (dabTwice(at, t1, t2, oPlace.w - 1.0, lean, from, f1, f2, uDabs[5 * k], uDabs[5 * k + 1], uDabs[5 * k + 2], uDabs[5 * k + 3], uDabs[5 * k + 4])) moved = true;
+        if (dabHeld(at, t1, t2, was, w1, w2, k > 0, oPlace.w - 1.0, lean, from, f1, f2, uDabs[5 * k], uDabs[5 * k + 1], uDabs[5 * k + 2], uDabs[5 * k + 3], uDabs[5 * k + 4])) moved = true;
     if (!moved) return;
     oPlace.xyz = at;
     vec3 now = cross(t1, t2);
@@ -301,7 +296,7 @@ void PictureSurface::release() {
         if (*f) gl::DeleteFramebuffers(1, f), *f = 0;
     if (outDepth_) gl::DeleteTextures(1, &outDepth_), outDepth_ = 0;
     if (vao_) gl::DeleteVertexArrays(1, &vao_), vao_ = 0;
-    held_ = {}, moved_[0] = moved_[1] = drawn_[0] = drawn_[1] = {}, shows_ = false;
+    held_ = {}, moved_[0] = moved_[1] = drawn_[0] = drawn_[1] = {}, shown_ = 0;
 }
 
 bool PictureSurface::make(Texture& t, GLenum format, int w, int h) {
@@ -322,8 +317,8 @@ bool PictureSurface::programs() {
     if (draw_) return true;
     const std::string head = "#version 330 core\n", fs = head + kPointSH;
     start_ = link(kFullVS, fs + kNormalSH + kStartFS);
-    dab_ = link(kFullVS, head + kDabSH + kTwiceSH + kDabFS);
-    draw_ = link(fs + kDabSH + kTwiceSH + kShownSH + kDrawVS, fs + kNormalSH + kDabSH + kTwiceSH + kShownSH + kDrawFS);
+    dab_ = link(kFullVS, head + kDabSH + kHeldSH + kDabFS);
+    draw_ = link(fs + kDabSH + kHeldSH + kShownSH + kDrawVS, fs + kNormalSH + kDabSH + kHeldSH + kShownSH + kDrawFS);
     copy_ = link(kFullVS, kCopyFS);
     if (!start_ || !dab_ || !draw_ || !copy_) return false;
     gl::GenVertexArrays(1, &vao_);
@@ -349,12 +344,6 @@ PictureSurface::Box both(const PictureSurface::Box& a, const PictureSurface::Box
 }
 bool meet(const PictureSurface::Box& a, const PictureSurface::Box& b) { return !a.empty() && !b.empty() && a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1; }
 
-void setCopy(GLuint prog, bool twice, const glm::mat3& copy, const glm::vec3& by) {
-    gl::Uniform1i(gl::GetUniformLocation(prog, "uTwice"), twice ? 1 : 0);
-    gl::UniformMatrix3fv(gl::GetUniformLocation(prog, "uCopy"), 1, GL_FALSE, glm::value_ptr(copy));
-    gl::Uniform3fv(gl::GetUniformLocation(prog, "uCopyBy"), 1, glm::value_ptr(by));
-}
-
 // What kPointSH and kNormalSH read.
 void setView(GLuint prog, const PictureSurface::Held& h) {
     const auto at = [&](const char* name) { return gl::GetUniformLocation(prog, name); };
@@ -377,7 +366,7 @@ void setView(GLuint prog, const PictureSurface::Held& h) {
 } // namespace
 
 bool PictureSurface::begin(const Held& held) {
-    moved_[0] = moved_[1] = drawn_[0] = drawn_[1] = {}, shows_ = false;
+    moved_[0] = moved_[1] = drawn_[0] = drawn_[1] = {}, shown_ = 0;
     if (failed_ || held.rect.z <= 1 || held.rect.w <= 1) return false;
     const int w = held.rect.z, h = held.rect.w;
     if (!programs() || !make(place_, GL_RGBA32F, w, h) || !make(normal_, kRgba16F, w, h) || !make(began_, GL_RGBA32F, w, h)) {
@@ -413,7 +402,7 @@ bool PictureSurface::begin(const Held& held) {
 }
 
 void PictureSurface::stroke() {
-    shows_ = false;
+    shown_ = 0;
     if (failed_ || !held_.depth) return;
     gl::Disable(GL_SCISSOR_TEST);
     for (const Box& b : moved_)
@@ -424,9 +413,9 @@ void PictureSurface::stroke() {
 void PictureSurface::dabs(const News& news) {
     if (failed_ || !held_.depth) return;
     const int around = int(std::ceil(std::max(news.aside, 0.0f))) + 1;
-    shows_ = !news.showing.empty(), twice_ = news.twice, image_ = news.copy, imageBy_ = news.copyBy;
-    if (shows_) show_ = news.showing[0];
-    for (int k = 0; k < 2; ++k) drawn_[k] = shows_ && (k == 0 || news.twice) ? wider(news.over[k], around, place_.w, place_.h) : Box{};
+    shown_ = int(std::min(news.showing.size(), show_.size()));
+    std::copy_n(news.showing.begin(), shown_, show_.begin());
+    for (int k = 0; k < 2; ++k) drawn_[k] = shown_ && (k == 0 || news.twice) ? wider(news.over[k], around, place_.w, place_.h) : Box{};
     if (!news.dabs.empty()) lay(news, around);
     if (meet(moved_[0], moved_[1])) moved_[0] = both(moved_[0], moved_[1]), moved_[1] = {};
     // What is drawn: where anything has moved, and the begun dab this once (the held picture is under it all, so the last one leaves no edge).
@@ -466,12 +455,12 @@ void PictureSurface::lay(const News& news, int around) {
     gl::Uniform1i(at("uPlace"), 0);
     gl::Uniform1i(at("uNormal"), 1);
     gl::Uniform1i(at("uBegan"), 2);
-    setCopy(dab_, news.twice, news.copy, news.copyBy);
     gl::Uniform1i(at("uWeights"), held_.weights ? 1 : 0);
     const GLint from = at("uFrom"), skip = at("uSkip"), count = at("uCount"), five = at("uDabs");
     gl::BindVertexArray(vao_);
-    for (size_t first = 0; first < news.dabs.size(); first += size_t(kMostDabs)) {
-        const size_t n = std::min(news.dabs.size() - first, size_t(kMostDabs));
+    for (size_t first = 0, n = 0; first < news.dabs.size(); first += n) {
+        n = std::min(news.dabs.size() - first, size_t(kMostDabs));
+        if (first + n < news.dabs.size() && news.dabs[first + n][4].y >= 8.0f) --n; // (a dab and its image in one pass)
         gl::Uniform1i(count, GLint(n));
         gl::Uniform4fv(five, GLsizei(n * 5), glm::value_ptr(news.dabs[first][0]));
         for (int k = 0; k < 2; ++k) {
@@ -534,9 +523,8 @@ bool PictureSurface::draw(GLuint target, GLuint litsphere, const glm::mat3& ligh
     gl::Uniform1i(at("uColor"), 3);
     gl::Uniform1i(at("uLitSphereTex"), 4);
     gl::Uniform1i(at("uBegan"), 5);
-    gl::Uniform1i(at("uShows"), shows_ ? 1 : 0);
-    gl::Uniform4fv(at("uShow"), 5, glm::value_ptr(show_[0]));
-    setCopy(draw_, twice_, image_, imageBy_);
+    gl::Uniform1i(at("uShown"), shown_);
+    gl::Uniform4fv(at("uShow"), 10, glm::value_ptr(show_[0][0]));
     gl::Uniform1i(at("uWeights"), held_.weights ? 1 : 0);
     gl::UniformMatrix3fv(at("uToView"), 1, GL_FALSE, glm::value_ptr(glm::mat3(held_.view)));
     gl::UniformMatrix3fv(at("uLightRot"), 1, GL_FALSE, glm::value_ptr(lightRot));

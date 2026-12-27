@@ -13,3 +13,4 @@ changed: We've changed the sculpting engine, and we'd like you to test it. On he
 - render/PictureSurface: the graphics card keeps the picture's points and normals and moves them by the dabs of a stroke (Standard and Clay); the processor keeps only what the pen needs (ScreenSculpt::roam, takeNews). SF_PICTURE_CARD=0: the processor moves the picture, as before.
 - Strokes that wait for the mesh: each cell names only the dabs that can reach it.
 - At the press the Part under the brush is drawn once more, one sample a pixel (mesh shader variant FACTS): normal, mask, roughness, metal and colour of every pixel, for the card only. Masked pixels take their share of a dab, with the mask's slope in their normals, as on the mesh.
+- A dab's mirror image goes to the shaders as a dab of its own on the other side (ScreenSculpt::packed), so strokes with a mirror image that wait for the mesh show in a turned view as well.

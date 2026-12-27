@@ -364,8 +364,11 @@ public:
     // A stroke on the picture (core/ScreenSculpt.h, SF_SCREEN_FIRST=1): setPictureWanted draws the view in a target it can be
     // read from; holdPicture keeps the last frame (false: not of this view, or not possible) and reads its depths, w x h of
     // them; from then on drawView shows that picture, moved as setPictureMoved says, instead of the scene, until dropPicture.
+    // `facts`: what each pixel is comes along, for the card (drawFacts), and into `takes`, where the Part has a mask, how much of a dab each
+    // takes: 255 all, 0 masked, laid out as `depth`; empty: all of it everywhere.
     void setPictureWanted(bool on) { pictureWanted_ = on; }
-    bool holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool facts = false);
+    bool holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool facts = false,
+                     std::vector<uint8_t>* takes = nullptr);
     void setPictureMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho) {
         picture_.setMoved(moved, x0, y0, x1, y1, pixelsPerDepth, ortho);
     }
@@ -822,6 +825,7 @@ private:
     RenderSettings pictureSettings_; // the last whole view's
     bool factsPass_ = false;
     bool drawFacts();
+    bool activeMasked() const;
     glm::ivec4 pictureRect_{0}; // the view's place in it (frameViewport_ is the last draw's of any kind: a thumbnail's too)
     // View shadows and AO (render/Occlusion.h): the pass, and what draw() worked out for it this frame.
     OcclusionPass occlusion_;

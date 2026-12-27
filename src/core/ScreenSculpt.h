@@ -211,8 +211,11 @@ public:
         glm::vec3 lo{0.0f}, hi{0.0f}; // what the dabs reach, in the mesh's space
         float most = 0.0f;            // no point goes farther
     };
-    // A dab as the five numbers the shaders take (render/DabShader.h). False: a brush whose formula they don't have.
-    static bool packed(const OnMesh& dab, std::array<glm::vec4, 5>& out);
+    // A dab as the five numbers the shaders take (render/DabShader.h). False: a brush whose formula they don't have. With `copy` the dab's mirror
+    // image, which is a dab too, on the other side (the formula knows no left and right); kImage in the last one's y says so: it goes from where its
+    // dab went from, not on top of it.
+    static constexpr float kImage = 8.0f, kNextStroke = 16.0f; // on the power there: 1, 2 or 4
+    static bool packed(const OnMesh& dab, std::array<glm::vec4, 5>& out, const SymCopy* copy = nullptr);
     static Waiting waiting(std::span<const ScreenSculpt* const> strokes);
     static void waitedMove(const Waiting& w, glm::vec3& at, glm::vec3& normal); // the shader's rule on the CPU
     void clear();

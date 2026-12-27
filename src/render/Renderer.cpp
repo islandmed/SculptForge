@@ -55,16 +55,19 @@ void waitedMove(inout vec3 at, inout vec3 normal) {
     if (count == 0) return;
     // The normal goes along as two directions on the surface, each carried by the moves.
     vec3 t1 = normalize(abs(normal.x) < 0.9 ? cross(normal, vec3(1.0, 0.0, 0.0)) : cross(normal, vec3(0.0, 1.0, 0.0))), t2 = cross(normal, t1);
-    vec3 from = at, f1 = t1, f2 = t2;
+    vec3 from = at, f1 = t1, f2 = t2, was = at, w1 = t1, w2 = t2;
     float stroke = -1.0;
+    int last = -2;
     bool moved = false;
     for (int k = 0; k < count; ++k) {
-        int item = int(cell.x) + k, dab = 3 + 5 * int(texelFetch(uWait, list + (item >> 2))[item & 3]);
+        int item = int(cell.x) + k, here = int(texelFetch(uWait, list + (item >> 2))[item & 3]), dab = 3 + 5 * here;
         vec4 e = texelFetch(uWait, dab + 4);
-        float number = floor(e.y / 8.0); // the stroke's
-        e.y -= 8.0 * number;
+        float number = floor(e.y / 16.0); // the stroke's
+        e.y -= 16.0 * number;
         if (number != stroke) stroke = number, from = at, f1 = t1, f2 = t2;
-        if (dabMove(at, t1, t2, from, f1, f2, texelFetch(uWait, dab), texelFetch(uWait, dab + 1), texelFetch(uWait, dab + 2), texelFetch(uWait, dab + 3), e)) moved = true;
+        bool after = last == here - 1; // (its own dab may not reach this cell)
+        last = here;
+        if (dabNext(at, t1, t2, was, w1, w2, after, from, f1, f2, texelFetch(uWait, dab), texelFetch(uWait, dab + 1), texelFetch(uWait, dab + 2), texelFetch(uWait, dab + 3), e)) moved = true;
     }
     vec3 now = cross(t1, t2);
     if (moved && dot(now, now) > 1e-20) normal = normalize(now);
@@ -4665,22 +4668,28 @@ void Renderer::applyOcclusion(GLuint drawFbo, GLuint resolveFbo, int width, int 
     gl::Viewport(int(frameViewport_.x), int(frameViewport_.y), int(frameViewport_.z), int(frameViewport_.w)); // (as draw() left it)
 }
 
-bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool facts) {
+bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool facts,
+                           std::vector<uint8_t>* takes) {
     pictureHeld_ = false;
+    if (takes) takes->clear();
     if (pictureFrom_.z == 0 || !viewFbo_ || pictureFrom_ != glm::ivec3(viewW_, viewH_, viewSamples_) || camera.view() != frameView_ ||
         camera.projection() != frameProj_ || pictureLitSphere_ < 0)
         return false;
     const glm::ivec4 rect = pictureRect_;
-    if (!picture_.hold(viewFbo_, viewResolveFbo_, viewW_, viewH_, rect, depth, facts ? std::function<bool()>([this] { return drawFacts(); }) : nullptr)) return false;
+    if (!picture_.hold(viewFbo_, viewResolveFbo_, viewW_, viewH_, rect, depth, facts ? std::function<bool()>([this] { return drawFacts(); }) : nullptr, activeMasked() ? takes : nullptr)) return false;
     w = rect.z, h = rect.w, view = pictureView_ = frameView_, proj = pictureProj_ = frameProj_;
     return pictureHeld_ = true;
 }
 
 bool Renderer::pictureByDabs(const glm::mat4& view, const glm::mat4& proj) {
-    bool masked = false;
+    return pictureHeld_ && picture_.byDabs(view, proj, activeMasked());
+}
+
+bool Renderer::activeMasked() const {
     for (const DrawItem& i : drawList_)
-        for (const MeshSlot& s : slots_) masked = masked || (i.active && s.id == i.id && s.hasMask);
-    return pictureHeld_ && picture_.byDabs(view, proj, masked);
+        for (const MeshSlot& s : slots_)
+            if (i.active && s.id == i.id && s.hasMask) return true;
+    return false;
 }
 
 // The Part under the brush once more, one sample a pixel, into the target ScreenPicture::hold has bound: what each pixel is, before the light.
@@ -4715,14 +4724,18 @@ bool Renderer::drawFacts() {
 }
 
 void Renderer::addPictureDabs(const ScreenSculpt::News& news) {
-    std::vector<std::array<glm::vec4, 5>> dabs(news.dabs.size()), showing(news.showing.size());
-    for (size_t i = 0; i < dabs.size(); ++i)
-        if (!ScreenSculpt::packed(news.dabs[i], dabs[i])) return; // (a formula of its own: the app doesn't bring those here)
-    for (size_t i = 0; i < showing.size(); ++i)
-        if (!ScreenSculpt::packed(news.showing[i], showing[i])) return;
+    std::vector<std::array<glm::vec4, 5>> dabs, showing;
+    const auto pack = [&](const std::vector<ScreenSculpt::OnMesh>& from, std::vector<std::array<glm::vec4, 5>>& to) { // each with its image behind it
+        for (const ScreenSculpt::OnMesh& d : from)
+            for (const SymCopy* copy : {static_cast<const SymCopy*>(nullptr), &news.copy}) {
+                if (copy && (!news.twice || d.alone)) continue;
+                if (!ScreenSculpt::packed(d, to.emplace_back(), copy)) return false;
+            }
+        return true;
+    };
+    if (!pack(news.dabs, dabs) || !pack(news.showing, showing)) return; // (a formula of its own: the app doesn't bring those here)
     PictureSurface::News n;
     n.dabs = dabs, n.showing = showing, n.twice = news.twice, n.aside = news.aside;
-    n.copy = news.copy.m, n.copyBy = news.copy.pivot + news.copy.offset - news.copy.m * news.copy.pivot;
     const auto box = [](const ScreenSculpt::Rect& r) { return PictureSurface::Box{r.x0, r.y0, r.x1, r.y1}; };
     for (int k = 0; k < 2; ++k) n.boxes[k] = box(news.points[k]), n.over[k] = box(news.over[k]);
     picture_.surface().dabs(n);

@@ -69,8 +69,8 @@ PROGRAMS = {
     "screen stroke": ("ScreenStroke.cpp", [("vert", "kVS"), ("frag", "kFS")]),
     "screen stroke, on the picture": ("ScreenStroke.cpp", [("vert", "kVS"), ("frag", "kPictureFS")]),
     "picture's surface, start": ("PictureSurface.cpp", [("vert", "kFullVS"), ("frag", "kPointSH+kNormalSH+kStartFS")]),
-    "picture's surface, dabs": ("PictureSurface.cpp", [("vert", "kFullVS"), ("frag", "kDabSH+kTwiceSH+kDabFS")]),
-    "picture's surface": ("PictureSurface.cpp", [("vert", "kPointSH+kDabSH+kTwiceSH+kShownSH+kDrawVS"), ("frag", "kPointSH+kNormalSH+kDabSH+kTwiceSH+kShownSH+kDrawFS")]),
+    "picture's surface, dabs": ("PictureSurface.cpp", [("vert", "kFullVS"), ("frag", "kDabSH+kHeldSH+kDabFS")]),
+    "picture's surface": ("PictureSurface.cpp", [("vert", "kPointSH+kDabSH+kHeldSH+kShownSH+kDrawVS"), ("frag", "kPointSH+kNormalSH+kDabSH+kHeldSH+kShownSH+kDrawFS")]),
     "picture's surface, onto the view": ("PictureSurface.cpp", [("vert", "kFullVS"), ("frag", "kCopyFS")]),
 }
 # shaders outside src/render that are desktop-only today (the Android build leaves them out), so not checked

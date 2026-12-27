@@ -20,7 +20,8 @@ namespace {
 
 constexpr int kWide = 640, kHigh = 512;
 
-void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, bool scribble = false) {
+void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, bool scribble = false, bool mirrored = false) {
+    const SymCopy copy{glm::mat3(glm::vec3(-1.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f))};
     const Mesh m = makeQuadSphere(200, 2.0f);
     ScreenSculpt::View v;
     v.view = glm::lookAt(glm::vec3(0.4f, 0.3f, 4.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
@@ -45,9 +46,11 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, boo
         const float r = 70.0f - 20.0f * float(k);
         if (k == 0) {
             CHECK(pics[0].begin(v, depth));
+            if (mirrored) CHECK(pics[0].mirror(copy));
             pics[0].ground(m, 1);
         } else {
             pics[k].beginOn(pics[k - 1]);
+            if (mirrored) CHECK(pics[k].mirror(copy));
         }
         const int steps = scribble ? 400 : 90; // (a scribble: eleven times across the ball without a lift)
         for (int i = 0; i <= steps; ++i) {
@@ -70,6 +73,7 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, boo
     CHECK(!w.data.empty() && ScreenSculpt::waiting({}).data.empty());
     std::vector<std::vector<ScreenSculpt::OnMesh>> dabs;
     for (const ScreenSculpt& p : pics) dabs.push_back(p.onMesh(nullptr, nullptr));
+    const ScreenSculpt::OnMesh::Image image{&copy};
     size_t deep = 0; // dabs that weighed a point by where it began (PlaneKernel::byStart)
     const auto laid = [&](const glm::vec3& x) {
         ScreenSculpt::Point p;
@@ -77,7 +81,7 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, boo
         for (const auto& stroke : dabs) {
             p.from = p.x;
             for (const ScreenSculpt::OnMesh& d : stroke)
-                if (glm::vec3 by; d.offset(p, by)) deep += d.kernel.byStart(p.from) > 0.0f && by != glm::vec3(0.0f), p.x += by;
+                if (glm::vec3 by; d.offset(p, mirrored ? &image : nullptr, by)) deep += d.kernel.byStart(p.from) > 0.0f && by != glm::vec3(0.0f), p.x += by;
         }
         return p.x;
     };
@@ -107,7 +111,7 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, boo
     }
     tilt /= double(std::max<size_t>(count, 1)), turned /= double(std::max<size_t>(count, 1));
     std::printf("  brush %d%s%s, focal %.1f: up to %.1f px (out of sight %.1f), at most %.4f px from the dabs, normals %.4f off (unmoved %.4f), bound %.0f px, %zu KB, %zu by where they began\n", int(brush),
-                invert ? " inverted" : "", ortho ? ", flat view" : "", double(focal), double(top), double(hidden), double(worst), tilt, turned, double(w.most * px), w.data.size() / 64, deep);
+                invert ? " inverted" : "", ortho ? ", flat view" : mirrored ? ", mirrored" : "", double(focal), double(top), double(hidden), double(worst), tilt, turned, double(w.most * px), w.data.size() / 64, deep);
     // ... and where the mesh itself is once they are laid.
     Mesh done = m;
     ScreenSculpt::Scratch scratch;
@@ -144,4 +148,8 @@ TEST(screen_sculpt_waiting_strokes_move_the_mesh_by_their_dabs) {
     waitingIsTheDabs(BrushType::Standard, true, 0.0f, false);
     waitingIsTheDabs(BrushType::Standard, false, 0.0f, false, true);
     waitingIsTheDabs(BrushType::Clay, false, 0.0f, false, true);
+    // With a mirror image: strokes that begin on one side and cross the plane, where a dab and its image reach the same points.
+    for (BrushType b : {BrushType::Standard, BrushType::Clay, BrushType::Trim, BrushType::SharpCrease}) waitingIsTheDabs(b, false, 0.0f, false, false, true);
+    waitingIsTheDabs(BrushType::Clay, true, 0.0f, false, false, true);
+    waitingIsTheDabs(BrushType::Clay, false, 0.0f, false, true, true);
 }

@@ -374,7 +374,8 @@ void ScreenPicture::release() {
 }
 
 bool ScreenPicture::hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth,
-                         const std::function<bool()>& facts) {
+                         const std::function<bool()>& facts, std::vector<uint8_t>* takes) {
+    if (takes) takes->clear();
     static const bool never = [] { const char* v = std::getenv("SF_PICTURE_FAIL"); return v && *v == '1'; }(); // (tests: a driver that can't)
     if (never) failed_ = true;
     if (failed_) return false;
@@ -446,6 +447,13 @@ bool ScreenPicture::hold(GLuint drawFbo, GLuint resolveFbo, int width, int heigh
     depth.resize(size_t(rect.z) * size_t(rect.w));
     gl::PixelStorei(GL_PACK_ALIGNMENT, 4);
     gl::ReadPixels(rect.x, rect.y, rect.z, rect.w, kDepthComponent, GL_FLOAT, depth.data());
+    if (takes && hasFacts_) {
+        std::vector<uint16_t> four(depth.size() * 4);
+        gl::BindFramebuffer(GL_READ_FRAMEBUFFER, factsFbo_);
+        gl::ReadPixels(rect.x, rect.y, rect.z, rect.w, kRgbaInteger, 0x1403, four.data());
+        takes->resize(depth.size());
+        for (size_t i = 0; i < takes->size(); ++i) (*takes)[i] = uint8_t(255 - (four[4 * i + 2] & 255));
+    }
     gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
     return gl::GetError() == GL_NO_ERROR;
 }

@@ -30,13 +30,11 @@ public:
         bool empty() const { return x0 >= x1 || y0 >= y1; }
     };
     struct News { // what a frame adds
-        std::span<const std::array<glm::vec4, 5>> dabs; // ScreenSculpt::packed, in order
+        std::span<const std::array<glm::vec4, 5>> dabs; // ScreenSculpt::packed, in order, each followed by its image if it has one
         Box boxes[2];       // the pixels whose points they can reach, and (twice) those their images can; they may overlap
-        bool twice = false; // each dab also moves a point by copy * (its move of copy * point + copyBy), from the same place
-        glm::mat3 copy{1.0f};
-        glm::vec3 copyBy{0.0f};
+        bool twice = false; // there are images
         float aside = 0.0f; // the farthest any point has gone across the picture, pixels
-        std::span<const std::array<glm::vec4, 5>> showing; // none or one: the begun share of the next dab, over all the dabs; the next News replaces it
+        std::span<const std::array<glm::vec4, 5>> showing; // none or one, with its image: the begun share of the next dab, over all the dabs; the next News replaces it
         Box over[2];        // ... and its pixels, as `boxes`
     };
     void release();
@@ -58,11 +56,10 @@ private:
     Texture place_, normal_, began_, toPlace_, toNormal_, out_; // began_: the places as this stroke began. Of the picture's size; the scratch pair as large as a box has been
     Held held_;
     Box moved_[2]; // where the surface isn't the held picture any more: the pen's side, its image's
-    std::array<glm::vec4, 5> show_{};
-    glm::mat3 image_{1.0f};
-    glm::vec3 imageBy_{0.0f};
+    std::array<std::array<glm::vec4, 5>, 2> show_{};
+    int shown_ = 0;
     Box drawn_[2];
-    bool twice_ = false, shows_ = false, failed_ = false;
+    bool failed_ = false;
 };
 
 } // namespace sf

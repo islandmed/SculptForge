@@ -20,8 +20,15 @@ constexpr int kMostCells = 24;        // along each side
 
 } // namespace
 
-bool ScreenSculpt::packed(const OnMesh& dab, std::array<glm::vec4, 5>& out) {
+bool ScreenSculpt::packed(const OnMesh& dab, std::array<glm::vec4, 5>& out, const SymCopy* copy) {
     if (dab.rule) return false;
+    if (copy) {
+        if (!packed(dab.uneven ? dab.other() : dab, out)) return false;
+        for (int i : {0, 2}) out[size_t(i)] = glm::vec4(copy->inversePoint(glm::vec3(out[size_t(i)])), out[size_t(i)].w);
+        for (int i : {1, 3}) out[size_t(i)] = glm::vec4(copy->inverseDir(glm::vec3(out[size_t(i)])), out[size_t(i)].w);
+        out[4].y += kImage;
+        return true;
+    }
     const PlaneKernel& k = dab.kernel;
     const float share = dab.share;
     float push = 0.0f, power = 1.0f, pull = 0.0f, side = 0.0f, trim = 0.0f, pinch = 0.0f;
@@ -46,13 +53,25 @@ bool ScreenSculpt::packed(const OnMesh& dab, std::array<glm::vec4, 5>& out) {
 }
 
 ScreenSculpt::Waiting ScreenSculpt::waiting(std::span<const ScreenSculpt* const> strokes) {
-    std::vector<OnMesh> dabs;
-    std::vector<float> number; // of each dab's stroke
+    struct One {
+        std::array<glm::vec4, 5> five;
+        float focal;
+    };
+    std::vector<One> dabs; // each followed by its image, if it has one
+    float number = 0.0f;   // the stroke's
     for (const ScreenSculpt* s : strokes) {
         const std::vector<OnMesh> one = s->onMesh(nullptr, nullptr);
         // (a brush with a formula of its own, which the shader doesn't have: that stroke shows once the mesh has it)
-        if (std::none_of(one.begin(), one.end(), [](const OnMesh& d) { return d.rule != nullptr; })) dabs.insert(dabs.end(), one.begin(), one.end());
-        number.resize(dabs.size(), number.empty() ? 0.0f : number.back() + 1.0f);
+        if (std::any_of(one.begin(), one.end(), [](const OnMesh& d) { return d.rule != nullptr; })) continue;
+        for (const OnMesh& d : one)
+            for (const SymCopy* copy : {static_cast<const SymCopy*>(nullptr), &s->copy_}) {
+                if (copy && (!s->twice_ || d.alone)) continue;
+                One o{{}, d.kernel.focal};
+                if (!packed(d, o.five, copy)) return {};
+                o.five[4].y += kNextStroke * number;
+                dabs.push_back(o);
+            }
+        number += 1.0f;
     }
     Waiting out;
     if (dabs.empty()) return out;
@@ -64,16 +83,13 @@ ScreenSculpt::Waiting ScreenSculpt::waiting(std::span<const ScreenSculpt* const>
     float least = 1e30f;
     out.lo = glm::vec3(1e30f), out.hi = glm::vec3(-1e30f);
     for (size_t i = 0; i < dabs.size(); ++i) {
-        const PlaneKernel& k = dabs[i].kernel;
-        const float share = dabs[i].share;
-        std::array<glm::vec4, 5> five;
-        if (!packed(dabs[i], five)) return Waiting{};
-        five[4].y += 8.0f * number[i];
+        const auto& five = dabs[i].five;
         data.insert(data.end(), five.begin(), five.end());
-        const float push = std::abs(five[1].w), pull = std::abs(five[2].w) * share, pinch = std::abs(five[3].w); // (their share taken)
-        far[i] = glm::vec3(push, pull * (k.r + glm::distance(glm::vec3(five[2]), k.center)), pinch * k.r);
-        least = std::min(least, k.r);
-        out.lo = glm::min(out.lo, k.center - k.r), out.hi = glm::max(out.hi, k.center + k.r);
+        const glm::vec3 center(five[0]);
+        const float r = five[0].w, push = std::abs(five[1].w), pull = std::abs(five[2].w * five[4].w), pinch = std::abs(five[3].w); // (their share taken)
+        far[i] = glm::vec3(push, pull * (r + glm::distance(glm::vec3(five[2]), center)), pinch * r);
+        least = std::min(least, r);
+        out.lo = glm::min(out.lo, center - r), out.hi = glm::max(out.hi, center + r);
     }
     // Which dabs a point may meet, by the cell it starts in. The dabs come one after the other: one counts when it reaches the cell widened by all that those
     // before it can have done to a point from there, each with its falloff at the nearest such a point can be. (One bound for the whole stroke put
@@ -93,13 +109,12 @@ ScreenSculpt::Waiting ScreenSculpt::waiting(std::span<const ScreenSculpt* const>
                 glm::vec3 sum(0.0f);
                 float most = 0.0f, goes = 0.0f;
                 for (size_t i = 0; i < dabs.size(); ++i) {
-                    const PlaneKernel& k = dabs[i].kernel;
-                    const glm::vec3 o = glm::clamp(k.center, a, b) - k.center;
-                    const float d2 = glm::dot(o, o), reach = k.r + goes;
+                    const glm::vec3 center(dabs[i].five[0]), o = glm::clamp(center, a, b) - center;
+                    const float r = dabs[i].five[0].w, d2 = glm::dot(o, o), reach = r + goes;
                     if (!(d2 < reach * reach)) continue;
                     list.push_back(uint32_t(i));
-                    const float f = brushFalloff(std::max(std::sqrt(d2) - goes, 0.0f), k.r, k.focal), pulled = far[i].y * (k.type == BrushType::Trim ? std::sqrt(f) : f);
-                    sum += glm::vec3(far[i].x * f, pulled, far[i].z * f), most = std::max({most, k.r, pulled});
+                    const float f = brushFalloff(std::max(std::sqrt(d2) - goes, 0.0f), r, dabs[i].focal), pulled = far[i].y * (dabs[i].five[4].w < 0.0f ? std::sqrt(f) : f); // (Trim)
+                    sum += glm::vec3(far[i].x * f, pulled, far[i].z * f), most = std::max({most, r, pulled});
                     goes = sum.x + std::min(sum.y, 2.0f * most) + std::min(sum.z, most);
                 }
                 out.most = std::max(out.most, goes);
@@ -127,20 +142,26 @@ void ScreenSculpt::waitedMove(const Waiting& w, glm::vec3& at, glm::vec3& normal
     glm::vec3 t1 = glm::normalize(std::abs(normal.x) < 0.9f ? glm::cross(normal, glm::vec3(1.0f, 0.0f, 0.0f)) : glm::cross(normal, glm::vec3(0.0f, 1.0f, 0.0f)));
     glm::vec3 t2 = glm::cross(normal, t1);
     glm::vec3 from = at, f1 = t1, f2 = t2; // as the stroke began
+    glm::vec3 was = at, w1 = t1, w2 = t2; // before the pen's dab: its image goes from there too
     float stroke = -1.0f;
+    int last = -2;
     bool moved = false;
     for (int k = 0; k < int(cell.y); ++k) {
-        const int item = int(cell.x) + k, dab = kDabs + kTexels * int(data[size_t(int(data[2].x) + item / 4)][item % 4]);
+        const int item = int(cell.x) + k, number = int(data[size_t(int(data[2].x) + item / 4)][item % 4]), dab = kDabs + kTexels * number;
         const glm::vec4 a = data[size_t(dab)];
         glm::vec4 e = data[size_t(dab) + 4];
-        const float now = std::floor(e.y / 8.0f);
-        e.y -= 8.0f * now;
+        const float now = std::floor(e.y / kNextStroke);
+        e.y -= kNextStroke * now;
         if (now != stroke) stroke = now, from = at, f1 = t1, f2 = t2;
-        const glm::vec3 o = at - glm::vec3(a);
+        const bool pair = e.y >= kImage && last == number - 1; // (its own dab may not reach this cell)
+        if (e.y >= kImage) e.y -= kImage;
+        if (!pair) was = at, w1 = t1, w2 = t2;
+        last = number;
+        const glm::vec3 o = was - glm::vec3(a);
         float far = glm::dot(o, o);
         if (!(far < a.w * a.w)) continue;
         const glm::vec4 b = data[size_t(dab) + 1], p = data[size_t(dab) + 2], s = data[size_t(dab) + 3];
-        const glm::vec3 N(b), S(s), back = from - at;
+        const glm::vec3 N(b), S(s), back = from - was;
         glm::vec3 away = o, byRise(0.0f);
         float by = 0.0f;
         if (p.w != 0.0f && e.w > 0.0f && e.z != 0.0f) { // (Clay, far below its plane: PlaneKernel::byStart)
@@ -155,7 +176,7 @@ void ScreenSculpt::waitedMove(const Waiting& w, glm::vec3& at, glm::vec3& normal
         const float g = e.x == 1.0f ? u : std::pow(u, e.x), f = g * g * (3.0f - 2.0f * g);
         const float falls = (dist > 1e-6f * a.w ? -6.0f * g * (1.0f - g) * (e.x * g / u) / (a.w * dist) : 0.0f); // the falloff's, along `away`
         const float share = std::abs(e.w), rise = e.y == 1.0f ? 1.0f : e.y == 2.0f ? f : f * f * f; // f^power = rise * f
-        float h = glm::dot(at - glm::vec3(p), N), pull = 0.0f, steeper = 0.0f; // the share of the way to the plane, and by the falloff
+        float h = glm::dot(was - glm::vec3(p), N), pull = 0.0f, steeper = 0.0f; // the share of the way to the plane, and by the falloff
         if (p.w != 0.0f && !(e.z * h < 0.0f)) {
             if (e.w > 0.0f) pull = p.w * f, steeper = p.w;
             else if (const float root = std::sqrt(f); root * p.w < 1.0f) pull = root * p.w, steeper = root > 1e-6f ? 0.5f * p.w / root : 0.0f;
@@ -164,13 +185,13 @@ void ScreenSculpt::waitedMove(const Waiting& w, glm::vec3& at, glm::vec3& normal
         }
         glm::vec3 q = -o + N * glm::dot(o, N);
         q -= S * glm::dot(q, S);
-        const auto carry = [&](glm::vec3& t, const glm::vec3& t0) {
+        const auto carry = [&](glm::vec3& to, const glm::vec3& t, const glm::vec3& t0) {
             const float gf = falls * glm::dot(away, by == 0.0f ? t : t * (1.0f - by) + t0 * by + back * glm::dot(byRise, t0)), up = glm::dot(N, t);
             glm::vec3 flat = t - N * up;
             flat -= S * glm::dot(flat, S);
-            t += N * (b.w * e.y * rise * gf - pull * up - h * steeper * gf) + (q * gf - flat * f) * s.w;
+            to += N * (b.w * e.y * rise * gf - pull * up - h * steeper * gf) + (q * gf - flat * f) * s.w;
         };
-        carry(t1, f1), carry(t2, f2);
+        carry(t1, w1, f1), carry(t2, w2, f2);
         at += N * (b.w * rise * f - h * pull) + q * (s.w * f);
         moved = true;
     }
