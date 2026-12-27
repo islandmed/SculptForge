@@ -50,8 +50,8 @@ def mesh_variants():
 # every program: name -> (file, [(stage, constant or constant + constant)...], defines)
 # stage is vert, frag or geom; "A+B" is the text of A followed by B.
 PROGRAMS = {
-    "wire": ("Renderer.cpp", [("vert", "kWireVS"), ("frag", "kWireFS")]),
-    "wire lines": ("Renderer.cpp", [("vert", "kWireVS"), ("geom", "kWireLineGS"), ("frag", "kWireLineFS")]),
+    "wire": ("Renderer.cpp", [("vert", "kWaitSH+kWireVS"), ("frag", "kWireFS")]),
+    "wire lines": ("Renderer.cpp", [("vert", "kWaitSH+kWireVS"), ("geom", "kWireLineGS"), ("frag", "kWireLineFS")]),
     "vertex id probe": ("Renderer.cpp", [("vert", "kVertexIdVS"), ("frag", "kVertexIdFS")]),
     "background": ("Renderer.cpp", [("vert", "kBgVS"), ("frag", "kBgFS")]),
     "reference image": ("Renderer.cpp", [("vert", "kReferenceVS"), ("frag", "kReferenceFS")]),
@@ -68,7 +68,6 @@ PROGRAMS = {
     "UV view mesh": ("UvView.cpp", [("vert", "kMeshVS"), ("frag", "kMeshFS")]),
     "screen stroke": ("ScreenStroke.cpp", [("vert", "kVS"), ("frag", "kFS")]),
     "screen stroke, on the picture": ("ScreenStroke.cpp", [("vert", "kVS"), ("frag", "kPictureFS")]),
-    "screen stroke, view turned": ("ScreenStroke.cpp", [("vert", "kTurnedVS"), ("frag", "kTurnedFS")]),
 }
 # shaders outside src/render that are desktop-only today (the Android build leaves them out), so not checked
 SKIPPED = {"src/app/Calibration.cpp", "src/app/OptimisticBench.cpp"}
@@ -261,7 +260,7 @@ def main():
     micro = files["MicroRenderer.cpp"]["kMicroVS"]
     for key, defs in mesh_variants():
         # (micro programs: the micro vertex shader and the mesh fragment shader under MICRO; the geometry shader with TEXTURED)
-        parts = [("vert", micro if "MICRO" in defs else renderer["kMeshVS"]), ("frag", renderer["kMeshFS"])]
+        parts = [("vert", micro if "MICRO" in defs else (renderer["kWaitSH"] if "GHOST" in defs else "") + renderer["kMeshVS"]), ("frag", renderer["kMeshFS"])]
         if "TEXTURED" in defs:
             parts.insert(1, ("geom", renderer["kMeshGS"]))
         jobs.append((f"mesh variant {key} ({' '.join(defs) or 'plain'})",
