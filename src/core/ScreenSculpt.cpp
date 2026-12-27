@@ -50,6 +50,7 @@ void ScreenSculpt::clear() {
     run_.down = run_.waits = false, run_.way = 0.0, run_.box = {};
     ground_.reset(), planned_ = false, scarce_ = 0;
     changed_ = {};
+    roams_ = twice_ = false, aside_ = 0.0f, handed_ = 0, reached_[0] = reached_[1] = {}, grid_.reset(), earlier_.clear();
     before_.clear(), shown_.clear(), kept_.clear(), notes_.clear();
 }
 
@@ -84,7 +85,12 @@ void ScreenSculpt::beginOn(const ScreenSculpt& b) {
     clear();
     v_ = b.v_, back_ = b.back_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_;
     ground_ = b.ground_, planned_ = b.planned_;
-    if (ground_) ground_->first.clear(), ground_->notes.clear();
+    if (ground_) ground_->first.clear(), ground_->notes.clear(), ground_->twice = false, ground_->listRadius = 0.0f; // (mirror() again, if this one has an image)
+    if (b.roams_) { // (the grid is laid anew, for this stroke's brush: the first picture and all the dabs since say where everything is)
+        z0_ = z_ = b.z0_, moved_.assign(z0_.size(), 0.0f);
+        earlier_ = b.strokes(), aside_ = b.aside_;
+        return;
+    }
     const std::span<const float> moved = b.moved();
     const size_t n = b.z_.size();
     z0_.resize(n), z_.resize(n), before_.resize(n), shown_.resize(n), moved_.resize(n);
@@ -209,9 +215,11 @@ bool ScreenSculpt::settle(float& ax, float& ay, float r) const {
 }
 
 bool ScreenSculpt::allThere(const glm::vec3& center, float reach, float pixels) const {
+    return ground_->thin == 1 || (ground_->each == 1 && covered(center, reach, pixels));
+}
+
+bool ScreenSculpt::covered(const glm::vec3& center, float reach, float pixels) const {
     const Ground& g = *ground_;
-    if (g.thin == 1) return true;
-    if (g.each != 1) return false;
     if (!(g.denseBeside > 0.0f)) return glm::distance(center, g.denseAt) + reach <= g.denseRadius;
     return 1.5f * pixels <= g.denseBeside && (ortho_ || 3.0f * reach < -(v_.view * glm::vec4(center, 1.0f)).z); // (what is nearer than its middle shows wider)
 }
@@ -220,7 +228,7 @@ size_t ScreenSculpt::groundBytes() const {
     if (!ground_) return 0;
     const Ground& g = *ground_;
     const auto of = [](const auto& v) { return v.capacity() * sizeof(v[0]); };
-    return of(g.pos) + of(g.nrm) + of(g.first) + of(g.leans) + of(g.who) + of(g.weights) + of(g.notes) + of(g.edges) + of(g.list) + of(g.once);
+    return of(g.pos) + of(g.nrm) + of(g.first) + of(g.leans) + of(g.who) + of(g.weights) + of(g.notes) + of(g.edges) + of(g.list) + of(g.once) + of(g.twin) + of(g.others) + of(g.otherLeans);
 }
 
 bool ScreenSculpt::grounded(const Dab& d) const {
@@ -234,12 +242,18 @@ bool ScreenSculpt::grounded(const Dab& d) const {
     const float at = z_[size_t(int(y)) * size_t(v_.width) + size_t(int(x))], reach = r * (ortho_ ? 1.0f : d0_ * std::exp(-at / f_)) / f_;
     const glm::vec3 center = inMesh(x, y, at);
     if (allThere(center, reach, r)) return true;
-    size_t in = 0;
-    for (size_t i = 0; i < g.pos.size() && in < kLeast; ++i) {
-        const glm::vec3 o = g.pos[i] - center;
-        in += glm::dot(o, o) < reach * reach;
-    }
-    return in >= kLeast;
+    const auto under = [&](const glm::vec3& middle) {
+        size_t in = 0;
+        for (size_t i = 0; i < g.pos.size() && in < kLeast; ++i) {
+            const glm::vec3 o = g.pos[i] - middle;
+            in += glm::dot(o, o) < reach * reach;
+        }
+        return in;
+    };
+    if (under(center) < kLeast) return false;
+    if (!g.twice || !g.sides) return true;
+    const size_t there = under(g.copy.point(center));
+    return there >= kLeast || (there == 0 && covered(center, reach, r)); // (as many there as here would be, and none: the model has nothing on that side)
 }
 
 bool ScreenSculpt::dab(const Dab& asked) {
@@ -247,6 +261,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
     const int w = v_.width, h = v_.height;
     const float r = std::max(d.radius, 1.0f);
     if (!std::isfinite(d.x) || !std::isfinite(d.y) || !std::isfinite(d.strength) || !std::isfinite(r)) return false;
+    if (roams_) return roamingDab(d);
     if (!settle(d.x, d.y, r)) return false;
     const float at = z_[size_t(int(d.y)) * size_t(w) + size_t(int(d.x))];
     const Rule* rule = d.rule ? d.rule.get() : ruleOf(d.brush);
@@ -312,7 +327,6 @@ bool ScreenSculpt::dab(const Dab& asked) {
         l.mesh = {PlaneKernel::forDab(d.brush, p, n, inMesh(d.x + mx / sum, d.y + my / sum, sz / sum)), d.share, rule, glm::normalize(turn[1])};
         if (ground_) {
             // Too few of them: the picture's plane for now, and the mesh's for the whole stroke at lay(). None in the mesh either: no dab, as on the mesh.
-            constexpr size_t kFew = 50;
             const OnMesh seen = l.mesh;
             const size_t on = planeOn(*ground_, l.mesh, !run_.showing);
             if (on < kFew && !allThere(l.mesh.kernel.center, l.mesh.kernel.r, r)) {
@@ -459,7 +473,7 @@ void ScreenSculpt::lift() {
 }
 
 ScreenSculpt::Rect ScreenSculpt::takeChanged() {
-    if (std::exchange(run_.waits, false)) { // (once a frame, however often the pen reports)
+    if (!roams_ && std::exchange(run_.waits, false)) { // (once a frame, however often the pen reports)
         run_.showing = true;
         if (dab(run_.next)) laid_.pop_back(), --dabs_;
         run_.showing = false;
@@ -467,6 +481,25 @@ ScreenSculpt::Rect ScreenSculpt::takeChanged() {
     const Rect r = changed_;
     changed_ = {};
     return r;
+}
+
+ScreenSculpt::News ScreenSculpt::takeNews() {
+    News n;
+    for (; handed_ < laid_.size(); ++handed_) {
+        n.dabs.push_back(laid_[handed_].mesh);
+        if (laid_[handed_].held) n.held.push_back(laid_[handed_].held);
+    }
+    n.twice = twice_, n.copy = copy_, n.aside = aside_;
+    for (int k = 0; k < 2; ++k) n.points[k] = reached_[k], reached_[k] = {};
+    if (Laid l; roams_ && run_.waits && roamingDab(run_.next, &l)) {
+        n.showing.push_back(l.mesh);
+        if (l.held) n.held.push_back(l.held);
+        n.aside = std::max(n.aside, asideWith(l.mesh));
+        for (int k = 0; k < (twice_ ? 2 : 1); ++k)
+            if (const Rect r = ballBox(k ? copy_.point(l.mesh.kernel.center) : l.mesh.kernel.center, l.mesh.reach()); !r.empty())
+                n.over[k] = {r.x0 * stepOfGrid(), r.y0 * stepOfGrid(), std::min(r.x1 * stepOfGrid(), v_.width), std::min(r.y1 * stepOfGrid(), v_.height)};
+    }
+    return n;
 }
 
 } // namespace sf
