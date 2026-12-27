@@ -904,6 +904,7 @@ int App::runUiTest(int w, int h, int fps) {
         if (tracing) tracePhase[3] = double(SDL_GetTicksNS()) * 1e-6;
         updateMouseCursor();
         buildGhost(); // (the stroke preview, as run() draws it)
+        if (pictureFrames_) screenFirstShow();
 
         prewarmTexturePaint(); // dense textured meshes: ready the area under the hovering Paint brush (PanelPbr.cpp)
         const auto syncStart = std::chrono::steady_clock::now();
@@ -911,9 +912,14 @@ int App::runUiTest(int w, int h, int fps) {
         updateFocusDetail(); // (a streamed micro level: promote what the camera and brush need, before the upload)
         syncScene();
         notePerformanceFrame(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - syncStart).count());
-        viewSamples(); // keeps Fast Navigation's view of the camera current (UI tests read view_samples)
+        const int samples = viewSamples(); // keeps Fast Navigation's view of the camera current (UI tests read view_samples)
         noteStillness();
         applyViewEffects();
+        if (pictureFrames_) { // (`picture_frames on`: the picture a stroke is painted on is the frame before's, as in run())
+            renderer_.setPictureWanted(screenFirstOn());
+            screenFirstWaiting();
+            drawSceneViews(w, h, samples);
+        }
         hardwareProfileFrameEnd();
         if (tracing) {
             tracePhase[4] = tracePhase[5] = tracePhase[6] = double(SDL_GetTicksNS()) * 1e-6;

@@ -609,6 +609,7 @@ private:
     std::vector<uint8_t>* strokeHitProbe_ = nullptr; // ... and whether it reached the surface (Help > Benchmark: 0 = off the model)
     bool slowTextureHint_ = false;    // a 16K stroke cost over 100 ms a dab: Tool > Texture Image says what helps (once per session)
     double dabSeconds_ = 0.0;         // what a dab of this stroke costs (running average), for the backlog limit
+    bool pictureFrames_ = false; // tests: `picture_frames on`, the tests' loop draws the 3D view each frame as run() does, so strokes are painted on the picture
     bool interactiveStrokes_ = false; // App::run(): budgeted dabs and curved long gaps; other loops dab at once
     void drainStrokeDabs(double budgetSeconds); // places queued dabs; budget <= 0: all of them
 
