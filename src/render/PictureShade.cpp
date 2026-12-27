@@ -11,7 +11,7 @@ namespace sf {
 
 bool setPictureShade(GLuint prog, const PictureMaterial& m, const PictureShadeUnits& units) {
     const bool pbr = m.kind == PictureMaterial::Kind::Pbr, lit = m.kind == PictureMaterial::Kind::LitSphere;
-    if ((lit && !m.litsphere) || (pbr && (!m.environment || !m.brdf))) return false;
+    if (!m.drawable()) return false;
     const auto at = [&](const char* name) { return gl::GetUniformLocation(prog, name); };
     const auto list = [&](const char* name) { // (an array's place: by its first element; some drivers want the bare name)
         const GLint first = at((std::string(name) + "[0]").c_str());
@@ -36,6 +36,7 @@ bool setPictureShade(GLuint prog, const PictureMaterial& m, const PictureShadeUn
     };
     if (pbr) {
         gl::Uniform2f(at("uMaterial"), m.rough, m.metal);
+        gl::Uniform1f(at("uPbrCavity"), m.cavity);
         gl::Uniform1f(at("uEnvLevels"), m.environmentLevels);
         gl::Uniform1f(at("uExposure"), m.exposure);
         gl::Uniform1i(at("uToneMap"), m.toneMap);

@@ -1,18 +1,18 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The colour of a place on the held picture when its normal turns: every material of the view (Renderer.cpp, kMeshFS), for the strokes that
+// The colour of a place on the held picture when its normal turns: every lit material of the view (Renderer.cpp, kMeshFS), for the strokes that
 // move the picture and not the mesh. addedLights .. pbrShade are the mesh shader's own, word for word (tools/dev/check_gles_shaders.py compares
 // them); studio lighting and the Lit Sphere are its main().
 //
 //   vec3 reshaded(vec3 held, ivec2 pixel, vec3 n0, vec3 v0, vec3 n1, vec3 v1)
 //
 // held: what the picture shows (display values), pixel: where it was taken from; n0, v0: the normal (view space, unit) and viewRay() there at
-// the press, n1, v1: now. What the shader can't work out from the normal (creases, shadows, the mask's tint) stays in as the share of
+// the press, n1, v1: now. What the shader can't work out from the normal (shadows, the mask's tint, a glow) stays in as the share of
 // the light it was at the press. With the turned normal the same as the first the picture stays as it is.
 //
 // The surface's colour, roughness and metal are one for the whole Part, unless the shader is built with PICTURE_VALUES defined and, before this block,
-//   void pictureValues(ivec2 pixel, inout vec3 colour, inout float rough, inout float metal);
+//   void pictureValues(ivec2 pixel, inout vec3 colour, inout float rough, inout float metal, inout float curvature);
 #pragma once
 
 #include "render/GL.h"
@@ -24,7 +24,7 @@
 namespace sf {
 
 struct PictureMaterial {
-    enum class Kind : uint8_t { LitSphere, Studio, Pbr, Unlit };
+    enum class Kind : uint8_t { LitSphere, Studio, Pbr };
     Kind kind = Kind::LitSphere;
     GLuint litsphere = 0;
     glm::mat3 lightRot{1.0f};            // lightRotation()
@@ -34,10 +34,12 @@ struct PictureMaterial {
     std::array<glm::vec3, 4> lightDirs{}, lightColours{};
     // PBR
     GLuint environment = 0, brdf = 0;
+    float cavity = 0.0f; // RenderSettings::pbrCavity; felt where the shader knows the curvature
     float rough = 0.45f, metal = 0.0f, environmentLevels = 0.0f, exposure = 0.0f;
     int toneMap = 0;
     std::array<glm::vec3, 9> sh{};
     glm::mat3 viewToEnvironment{1.0f};
+    bool drawable() const { return kind == Kind::Studio || (kind == Kind::Pbr ? environment && brdf : litsphere != 0); } // its textures are there
 };
 struct PictureShadeUnits { int litsphere = 0, environment = 0, brdf = 0; }; // texture units of the caller's that are free: three different ones
 // Sets the block's uniforms in `prog`, which is the one in use, and binds its textures. False: the material can't be drawn (its texture is missing).
@@ -60,7 +62,7 @@ uniform float uEnvLevels;
 uniform float uExposure;
 uniform int uToneMap;
 uniform vec2 uMaterial;
-const float uPbrCavity = 0.0;  // (the creases stay in the picture)
+uniform float uPbrCavity;
 vec3 addedLights(vec3 n, vec3 v, vec3 albedo, float shine) {
     vec3 sum = vec3(0.0);
     for (int i = 0; i < uLightCount; ++i) {
@@ -146,7 +148,7 @@ vec3 litSphere(vec3 n, vec3 v) {
     vec2 uv = vec2(dot(bx, ln), dot(by, ln)) * 0.495 + 0.5;
     return pow(texture(uLitSphereTex, uv).rgb, vec3(2.2));
 }
-vec3 studio(vec3 albedo, vec3 n, vec3 v) {
+vec3 studio(vec3 albedo, vec3 n, vec3 v, float curvature) {
     vec3 key = uLightRot * normalize(vec3(0.45, 0.65, 0.6));
     vec3 fill = uLightRot * normalize(vec3(-0.7, -0.1, 0.4));
     float diff = max((dot(n, key) + 0.25) / 1.25, 0.0);
@@ -155,30 +157,34 @@ vec3 studio(vec3 albedo, vec3 n, vec3 v) {
     float spec = pow(max(dot(n, normalize(key + v)), 0.0), 40.0) * 0.18;
     float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.3;
     float facing = smoothstep(-0.2, 0.6, dot(n, v));
-    vec3 c = albedo * (0.12 * hemi + 0.95 * diff * diff + fillL * vec3(0.7, 0.8, 1.0)) * mix(0.7, 1.0, facing);
-    c += vec3(spec) + rim * vec3(0.8, 0.85, 1.0);
+    float crease = smoothstep(0.0, 0.16, curvature);
+    float ridge = smoothstep(0.0, 0.2, -curvature);
+    float cavity = 1.0 - 0.62 * crease;
+    vec3 c = albedo * (0.12 * hemi + 0.95 * diff * diff + fillL * vec3(0.7, 0.8, 1.0)) * mix(0.7, 1.0, facing) * cavity;
+    c *= mix(vec3(1.0), vec3(0.72, 0.55, 0.5), crease * 0.7);
+    c += albedo * ridge * 0.3 * diff;
+    c += vec3(spec) * (1.0 - crease) + rim * vec3(0.8, 0.85, 1.0);
     c = c * uLightLevels.x + albedo * uLightLevels.y * 0.6;
-    if (uLightCount > 0) c += addedLights(n, v, albedo, 40.0);
+    if (uLightCount > 0) c += addedLights(n, v, albedo, 40.0) * cavity;
     return c;
 }
-vec3 shaded(vec3 colour, float rough, float metal, vec3 n, vec3 v) { // linear, as the frame's buffer cuts it off
-    if (uShadeKind == 1) return clamp(studio(colour, n, v), 0.0, 1.0);
-    if (uShadeKind == 2) return toneMapped(pbrShade(colour, n, v, rough, metal, 1.0, 0.0, vec3(0.0)));
+vec3 shaded(vec3 colour, float rough, float metal, float curvature, vec3 n, vec3 v) { // linear, as the frame's buffer cuts it off
+    if (uShadeKind == 1) return clamp(studio(colour, n, v, curvature), 0.0, 1.0);
+    if (uShadeKind == 2) return toneMapped(pbrShade(colour, n, v, rough, metal, 1.0, curvature, vec3(0.0)));
     vec3 c = (litSphere(n, v) * uLightLevels.x + uLightLevels.y * 0.6) * colour;
     if (uLightCount > 0) c += addedLights(n, v, colour, 40.0);
     return clamp(c, 0.0, 1.0);
 }
 vec3 reshaded(vec3 held, ivec2 pixel, vec3 n0, vec3 v0, vec3 n1, vec3 v1) {
-    if (uShadeKind == 3) return held; // (unlit: no light on it)
     vec3 ratio;
     if (uShadeKind == 0 && uLightCount == 0 && uLightLevels.y == 0.0) ratio = litSphere(n1, v1) / max(litSphere(n0, v0), vec3(1e-3)); // (whatever its colour is)
     else {
         vec3 colour = uShadeColour;
-        float rough = uMaterial.x, metal = uMaterial.y;
+        float rough = uMaterial.x, metal = uMaterial.y, curvature = 0.0;
 #ifdef PICTURE_VALUES
-        pictureValues(pixel, colour, rough, metal);
+        pictureValues(pixel, colour, rough, metal, curvature);
 #endif
-        ratio = shaded(colour, rough, metal, n1, v1) / max(shaded(colour, rough, metal, n0, v0), vec3(1e-3));
+        ratio = shaded(colour, rough, metal, curvature, n1, v1) / max(shaded(colour, rough, metal, curvature, n0, v0), vec3(1e-3));
     }
     return pow(pow(held, vec3(2.2)) * ratio, vec3(1.0 / 2.2));
 }

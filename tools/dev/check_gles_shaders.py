@@ -70,7 +70,7 @@ PROGRAMS = {
     "screen stroke, on the picture": ("ScreenStroke.cpp", [("vert", "kVS"), ("frag", "kPictureFS")]),
     "picture's surface, start": ("PictureSurface.cpp", [("vert", "kFullVS"), ("frag", "kPointSH+kNormalSH+kStartFS")]),
     "picture's surface, dabs": ("PictureSurface.cpp", [("vert", "kFullVS"), ("frag", "kDabSH+kHeldSH+kDabFS")]),
-    "picture's surface": ("PictureSurface.cpp", [("vert", "kPointSH+kDabSH+kHeldSH+kShownSH+kDrawVS"), ("frag", "kPointSH+kNormalSH+kDabSH+kHeldSH+kShownSH+kDrawFS")]),
+    "picture's surface": ("PictureSurface.cpp", [("vert", "kPointSH+kDabSH+kHeldSH+kShownSH+kDrawVS"), ("frag", "kPointSH+kNormalSH+kDabSH+kHeldSH+kShownSH+kValuesSH+kPictureShadeSH+kDrawFS")]),
     "picture's surface, onto the view": ("PictureSurface.cpp", [("vert", "kFullVS"), ("frag", "kCopyFS")]),
 }
 # shaders outside src/render that are desktop-only today (the Android build leaves them out), so not checked
@@ -289,6 +289,7 @@ def main():
         return 1
     files = {p.name: constants(p) for p in (ROOT / "src/render").glob("*.cpp")}
     files["DabShader.h"] = constants(ROOT / "src/render/DabShader.h")
+    files["PictureShade.h"] = constants(ROOT / "src/render/PictureShade.h")
     errors = []
     # a shader constant this check doesn't know
     known = {(f, c) for f, parts, *_ in PROGRAMS.values() for _, expr in parts for c in expr.split("+")}
@@ -303,7 +304,7 @@ def main():
         stages = []
         for stage, expr in parts:
             try:
-                body = "".join((files["DabShader.h"] if c == "kDabSH" else files[fname])[c] for c in expr.split("+"))
+                body = "".join((files["DabShader.h"] if c == "kDabSH" else files["PictureShade.h"] if c == "kPictureShadeSH" else files[fname])[c] for c in expr.split("+"))
             except KeyError as e:
                 errors.append(f"{name}: no constant {e} in src/render/{fname}")
                 break
@@ -311,9 +312,9 @@ def main():
         else:
             jobs.append((name, stages))
     renderer = files["Renderer.cpp"]
-    shade = constants(ROOT / "src/render/PictureShade.h")["kPictureShadeSH"]
+    shade = files["PictureShade.h"]["kPictureShadeSH"]
     for values in ([], ["PICTURE_VALUES"]):
-        body = "#version 330 core\n#ifdef PICTURE_VALUES\nvoid pictureValues(ivec2 p, inout vec3 c, inout float r, inout float m) { r += float(p.x); }\n#endif\n" + shade + PICTURE_SHADE_MAIN
+        body = "#version 330 core\n#ifdef PICTURE_VALUES\nvoid pictureValues(ivec2 p, inout vec3 c, inout float r, inout float m, inout float k) { r += float(p.x); }\n#endif\n" + shade + PICTURE_SHADE_MAIN
         full = "#version 330 core\nvoid main() { gl_Position = vec4(float(gl_VertexID)); }\n"
         jobs.append((f"picture's materials {' '.join(values)}", [("vert", es_source(full, []), desktop_source(full, [])), ("frag", es_source(body, values), desktop_source(body, values))]))
     for name in SAME_SHADING:

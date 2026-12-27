@@ -3,7 +3,7 @@
 //
 // The held picture's colours when its normals turn (render/PictureShade.h), 256 x 256 pairs of normals a material:
 //   plain Lit Sphere: the same bytes as the ratio of the two lookups gave before there was a block for it;
-//   every material: what the picture shows after the turn against the material itself there; not turned: the picture as it was; unlit: the same bytes.
+//   every material: what the picture shows after the turn against the material itself there; not turned: the picture as it was.
 // That the block's formulas are the mesh shader's is tools/dev/check_gles_shaders.py's work.
 #include "render/PictureShade.h"
 
@@ -63,8 +63,8 @@ vec3 lit(vec3 n, vec3 v) {
 // 0: any picture, turned; 1: the material's own picture (eight bits), turned; 2: the material there; 3: its own picture as it was
 const char* kNow = R"(
     vec3 held = vec3(dice(8), dice(9), dice(10));
-    if (uWhat != 0) held = floor(pow(shaded(uShadeColour, uMaterial.x, uMaterial.y, n0, v0), vec3(1.0 / 2.2)) * 255.0 + 0.5) / 255.0;
-    if (uWhat == 2) fragColor = vec4(pow(shaded(uShadeColour, uMaterial.x, uMaterial.y, n1, v1), vec3(1.0 / 2.2)), 1.0);
+    if (uWhat != 0) held = floor(pow(shaded(uShadeColour, uMaterial.x, uMaterial.y, 0.0, n0, v0), vec3(1.0 / 2.2)) * 255.0 + 0.5) / 255.0;
+    if (uWhat == 2) fragColor = vec4(pow(shaded(uShadeColour, uMaterial.x, uMaterial.y, 0.0, n1, v1), vec3(1.0 / 2.2)), 1.0);
     else if (uWhat == 3) fragColor = vec4(held, 1.0);
     else fragColor = vec4(reshaded(held, ivec2(gl_FragCoord.xy), n0, v0, n1, v1), 1.0);
 }
@@ -176,9 +176,6 @@ int run() {
         std::printf("%-34s off by (of 255) p99 %d, worst %d; not turned: %d; the turn itself: up to %d\n", name.c_str(), off[off.size() * 99 / 100], off.back(), still, moved);
         check(off[off.size() * 99 / 100] <= 3 && still <= 1 && moved > 20, name.c_str());
     }
-    m.kind = PictureMaterial::Kind::Unlit;
-    const std::vector<uint8_t> flat = drawn(now, m, 0, 0.6f), was = drawn(now, m, 0, 0.0f);
-    check(!flat.empty() && flat == was, "unlit");
     PictureMaterial none;
     check(drawn(now, none, 0, 0.0f).empty(), "a Lit Sphere without its picture is refused");
     check(gl::GetError() == GL_NO_ERROR, "a GL error");
