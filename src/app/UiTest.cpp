@@ -491,6 +491,8 @@
 //   touch_hold "label" [S [DX [DY]]]  one finger rests still on an item for S seconds (0.8), slides DX DY px if given, and lifts: a long press (ui::TouchPin: the
 //                            menu to add it to My Panel or a shelf opens as it lifts). pen_hold is the same with the pen
 //   touch_drag_at X0 Y0 X1 Y1  one finger lands at window fractions and swipes to the others over 0.4 s (scrolls a window)
+//   touch_wobble "label" DP [up|down|left|right [BACK]]   a tap that wobbles: one finger lands on an item, moves in a small curve whose farthest
+//                            point is DP dp from where it landed, and lifts there (BACK 1, the default) or back on the way (0: where it landed)
 //   touch_tap_welcome_x [DX DY]  a tap on the welcome window's title-bar X (DX DY px off its middle: a finger's 44 px area reaches 20 px each way)
 //   finger_nav on|off|auto   Preferences > Input > Fingers navigate, pen sculpts (auto: on once a pen has been seen; resets that)
 //   android_back             Android's Back button (SDLK_AC_BACK) down and up
@@ -3940,7 +3942,7 @@ void Demo::testKey(int line, const std::string& combo, int phase, int repeats) {
 // Step verb -> its case in parseStep's switch. (A 147-link else-if chain reached MSVC's block-nesting limit, C1061;
 // a table + switch has no depth, and a new step is a name here, an enumerator and a case.)
 enum class StepVerb { None,
-    SafeArea, AndroidBack, TouchDragAt, TouchTap, TouchHold,
+    SafeArea, AndroidBack, TouchDragAt, TouchWobble, TouchTap, TouchHold,
     Click, JumpClick, TierCard, Hover, HoverModel, Type, TypeHere, Key, KeyDown, Hold, Stroke, ViewDrag, DragFrames, AxisClick,
     AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, PopupLogFile, ExpectPopupLog, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint, ClickJoint,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
@@ -3960,6 +3962,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"safe_area", StepVerb::SafeArea},
         {"android_back", StepVerb::AndroidBack},
         {"touch_drag_at", StepVerb::TouchDragAt},
+        {"touch_wobble", StepVerb::TouchWobble},
         {"touch_tap", StepVerb::TouchTap}, {"touch_tap_at", StepVerb::TouchTap}, {"touch_tap_welcome_x", StepVerb::TouchTap},
         {"touch_hold", StepVerb::TouchHold}, {"pen_hold", StepVerb::TouchHold}, {"touch_slide", StepVerb::TouchHold}, {"pen_slide", StepVerb::TouchHold},
         {"click", StepVerb::Click}, {"double_click", StepVerb::Click}, {"right_click", StepVerb::Click},
@@ -4187,6 +4190,54 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 e.key.down = down;
                 app_.handleEvent(e);
             }
+        });
+        wait(0.2f);
+        return true;
+    }
+    case StepVerb::TouchWobble: {
+        if (!need(2)) return false;
+        const std::string label = w[1], dir = w.size() > 3 ? w[3] : "up";
+        const float dp = num(2, 6.0f), back = num(4, 1.0f);
+        const float heading = dir == "down" ? 90.0f : dir == "left" ? 180.0f : dir == "right" ? 0.0f : -90.0f; // (y grows downwards)
+        auto at = std::make_shared<ImVec2>();
+        auto finger = [this](SDL_EventType type, ImVec2 p) {
+            const ImVec2 screen = ImGui::GetIO().DisplaySize;
+            SDL_Event e{};
+            e.type = type;
+            e.tfinger.touchID = App::kUiTestTouchScreen;
+            e.tfinger.fingerID = 1;
+            e.tfinger.x = p.x / screen.x;
+            e.tfinger.y = p.y / screen.y;
+            e.tfinger.pressure = type == SDL_EVENT_FINGER_UP ? 0.0f : 1.0f;
+            e.tfinger.windowID = SDL_GetWindowID(app_.window_);
+            app_.handleEvent(e);
+        };
+        steps_.push_back([this, line, label, at, finger](float t) {
+            bool visible = false;
+            if (!findItem(label, *at, &visible) || !visible) {
+                if (t > 3.0f) fail(line, notFound(label));
+                return t > 3.0f;
+            }
+            mouseMotion(at->x, at->y, SDL_TOUCH_MOUSEID);
+            mouseButton(true, SDL_BUTTON_LEFT, SDL_TOUCH_MOUSEID);
+            finger(SDL_EVENT_FINGER_DOWN, *at);
+            return true;
+        });
+        steps_.push_back([this, at, finger, dp, back, heading](float t) {
+            const float k = std::min(t / 0.25f, 1.0f); // out in the first 60 %, then back to BACK of it, turning by 60 degrees on the way
+            const float r = dp * app_.uiScale_ * (k < 0.6f ? k / 0.6f : 1.0f + (back - 1.0f) * (k - 0.6f) / 0.4f);
+            const float a = (heading - 30.0f + 60.0f * k) * 3.14159265f / 180.0f;
+            const ImVec2 p(at->x + r * std::cos(a), at->y + r * std::sin(a));
+            mouseMotion(p.x, p.y, SDL_TOUCH_MOUSEID);
+            finger(SDL_EVENT_FINGER_MOTION, p);
+            if (k < 1.0f) return false;
+            *at = p;
+            return true;
+        });
+        steps_.push_back([this, at, finger](float) {
+            mouseButton(false, SDL_BUTTON_LEFT, SDL_TOUCH_MOUSEID);
+            finger(SDL_EVENT_FINGER_UP, *at);
+            return true;
         });
         wait(0.2f);
         return true;
@@ -8547,7 +8598,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
                 "drag_item", "drag_to", "drag_item_to", "drag_shelf_items", "drag_path", "release", "orbit", "camera", "camera_target", "zoom", "camera_distance", "brush_size", "facegroup_pick", "reset_sliders", "look",
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
                 "pen_enter", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "click_item_twice", "wheel", "trackpad_scroll", "trackpad_pinch", "mouse_move", "mouse_by", "click_here",
-                "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "finger_nav", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag", "set_left_handed"};
+                "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_wobble", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "finger_nav", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag", "set_left_handed"};
             if (!allowed.count(verb)) {
                 error = scriptName_ + ":" + std::to_string(n) + ": '" + verb +
                         "' can't be used in a benchmark take (only input, the camera and waits play in real time)";

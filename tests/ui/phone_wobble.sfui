@@ -1,0 +1,461 @@
+# A finger is never still: a tap that wobbles by less than 8 dp is still a tap, on every kind of control of a phone; 12 dp and more is a
+# swipe and acts on nothing, also when the finger comes back to where it landed. CMake: --size 1080x2404 (360 dp, 300 %).
+run new_sphere subdivisions=4
+touch_display 1080 2404 300
+ui_scale auto
+safe_area 0 145 0 60
+wait 0.6
+run ui_2027 on=true light=false
+wait_idle 30
+wait 0.6
+expect_value p27_phone == 1
+
+# A row of the Menu
+
+touch_tap "##phone2027.more_btn"
+wait 0.4
+expect_value pm_depth == 1
+touch_wobble "##pm.paint" 3 up 1
+wait 0.4
+expect_value pm_depth == 2
+touch_tap "##pm.done"
+wait 0.4
+expect_value pm_depth == 0
+touch_tap "##phone2027.more_btn"
+wait 0.4
+expect_value pm_depth == 1
+touch_wobble "##pm.paint" 6 down 1
+wait 0.4
+expect_value pm_depth == 2
+touch_tap "##pm.done"
+wait 0.4
+expect_value pm_depth == 0
+touch_tap "##phone2027.more_btn"
+wait 0.4
+expect_value pm_depth == 1
+touch_wobble "##pm.paint" 7 right 1
+wait 0.4
+expect_value pm_depth == 2
+touch_tap "##pm.done"
+wait 0.4
+expect_value pm_depth == 0
+touch_tap "##phone2027.more_btn"
+wait 0.4
+expect_value pm_depth == 1
+touch_wobble "##pm.paint" 7 up 0
+wait 0.4
+expect_value pm_depth == 2
+touch_tap "##pm.done"
+wait 0.4
+expect_value pm_depth == 0
+touch_tap "##phone2027.more_btn"
+wait 0.4
+expect_value pm_depth == 1
+touch_wobble "##pm.paint" 12 up 1
+wait 0.4
+expect_value pm_depth == 1
+touch_wobble "##pm.paint" 12 down 0
+wait 0.4
+expect_value pm_depth == 1
+touch_wobble "##pm.paint" 14 left 1
+wait 0.4
+expect_value pm_depth == 1
+touch_wobble "##pm.paint" 40 up 1
+wait 0.4
+expect_value pm_depth == 1
+touch_wobble "##pm.paint" 40 down 0
+wait 0.4
+expect_value pm_depth == 1
+touch_tap "##pm.done"
+wait 0.4
+expect_value pm_depth == 0
+
+# A switch
+touch_tap "##phone2027.more_btn"
+wait 0.4
+expect_value pm_depth == 1
+remember symmetry_x v
+touch_wobble "##pm.symmetry" 3 up 1
+wait 0.4
+expect_value symmetry_x != $v
+remember symmetry_x v
+touch_wobble "##pm.symmetry" 6 down 1
+wait 0.4
+expect_value symmetry_x != $v
+remember symmetry_x v
+touch_wobble "##pm.symmetry" 7 right 1
+wait 0.4
+expect_value symmetry_x != $v
+remember symmetry_x v
+touch_wobble "##pm.symmetry" 7 up 0
+wait 0.4
+expect_value symmetry_x != $v
+remember symmetry_x v
+touch_wobble "##pm.symmetry" 12 up 1
+wait 0.4
+expect_value symmetry_x == $v
+remember symmetry_x v
+touch_wobble "##pm.symmetry" 12 down 0
+wait 0.4
+expect_value symmetry_x == $v
+remember symmetry_x v
+touch_wobble "##pm.symmetry" 14 left 1
+wait 0.4
+expect_value symmetry_x == $v
+remember symmetry_x v
+touch_wobble "##pm.symmetry" 40 up 1
+wait 0.4
+expect_value symmetry_x == $v
+remember symmetry_x v
+touch_wobble "##pm.symmetry" 40 down 0
+wait 0.4
+expect_value symmetry_x == $v
+touch_tap "##pm.done"
+wait 0.4
+expect_value pm_depth == 0
+
+# A check box on a page
+touch_tap "##phone2027.more_btn"
+wait 0.4
+expect_value pm_depth == 1
+touch_tap "##pm.view"
+wait 0.4
+remember wireframe v
+touch_wobble "Wireframe" 3 up 1
+wait 0.4
+expect_value wireframe != $v
+remember wireframe v
+touch_wobble "Wireframe" 6 down 1
+wait 0.4
+expect_value wireframe != $v
+remember wireframe v
+touch_wobble "Wireframe" 7 right 1
+wait 0.4
+expect_value wireframe != $v
+remember wireframe v
+touch_wobble "Wireframe" 7 up 0
+wait 0.4
+expect_value wireframe != $v
+remember wireframe v
+touch_wobble "Wireframe" 12 up 1
+wait 0.4
+expect_value wireframe == $v
+remember wireframe v
+touch_wobble "Wireframe" 12 down 0
+wait 0.4
+expect_value wireframe == $v
+remember wireframe v
+touch_wobble "Wireframe" 14 left 1
+wait 0.4
+expect_value wireframe == $v
+remember wireframe v
+touch_wobble "Wireframe" 40 up 1
+wait 0.4
+expect_value wireframe == $v
+remember wireframe v
+touch_wobble "Wireframe" 40 down 0
+wait 0.4
+expect_value wireframe == $v
+touch_tap "##pm.done"
+wait 0.4
+expect_value pm_depth == 0
+
+# A section header (More settings)
+touch_tap "##phone2027.more_btn"
+wait 0.4
+expect_value pm_depth == 1
+touch_tap "##pm.settings"
+wait 0.4
+expect_value pm_depth == 2
+touch_tap "##pm.allsettings"
+wait 0.4
+remember sections_open v
+touch_wobble "Interface##preferences.interface" 3 up 1
+wait 0.4
+expect_value sections_open != $v
+remember sections_open v
+touch_wobble "Interface##preferences.interface" 6 down 1
+wait 0.4
+expect_value sections_open != $v
+remember sections_open v
+touch_wobble "Interface##preferences.interface" 7 right 1
+wait 0.4
+expect_value sections_open != $v
+remember sections_open v
+touch_wobble "Interface##preferences.interface" 7 up 0
+wait 0.4
+expect_value sections_open != $v
+remember sections_open v
+touch_wobble "Interface##preferences.interface" 12 up 1
+wait 0.4
+expect_value sections_open == $v
+remember sections_open v
+touch_wobble "Interface##preferences.interface" 12 down 0
+wait 0.4
+expect_value sections_open == $v
+remember sections_open v
+touch_wobble "Interface##preferences.interface" 14 left 1
+wait 0.4
+expect_value sections_open == $v
+remember sections_open v
+touch_wobble "Interface##preferences.interface" 40 up 1
+wait 0.4
+expect_value sections_open == $v
+remember sections_open v
+touch_wobble "Interface##preferences.interface" 40 down 0
+wait 0.4
+expect_value sections_open == $v
+touch_tap "##pm.done"
+wait 0.4
+expect_value pm_depth == 0
+
+# A plain row of a list (File > New): the last taps, a new plane has 32768 triangles
+touch_tap "##phone.file"
+wait 0.4
+touch_tap "##pm.new"
+wait 0.4
+remember triangles t0
+touch_wobble "New Plane##file.new_plane" 12 up 1
+wait 0.4
+expect_value triangles == $t0
+expect_value pm_depth == 2
+touch_wobble "New Plane##file.new_plane" 12 down 0
+wait 0.4
+expect_value triangles == $t0
+expect_value pm_depth == 2
+touch_wobble "New Plane##file.new_plane" 14 left 1
+wait 0.4
+expect_value triangles == $t0
+expect_value pm_depth == 2
+touch_wobble "New Plane##file.new_plane" 40 up 1
+wait 0.4
+expect_value triangles == $t0
+expect_value pm_depth == 2
+touch_wobble "New Plane##file.new_plane" 40 down 0
+wait 0.4
+expect_value triangles == $t0
+expect_value pm_depth == 2
+touch_tap "##pm.done"
+wait 0.4
+expect_value pm_depth == 0
+run new_sphere subdivisions=4
+wait_idle 20
+touch_tap "##phone.file"
+wait 0.4
+touch_tap "##pm.new"
+wait 0.4
+touch_wobble "New Plane##file.new_plane" 3 up 1
+wait_idle 20
+wait 0.4
+expect_value triangles == 32768
+run new_sphere subdivisions=4
+wait_idle 20
+touch_tap "##phone.file"
+wait 0.4
+touch_tap "##pm.new"
+wait 0.4
+touch_wobble "New Plane##file.new_plane" 6 down 1
+wait_idle 20
+wait 0.4
+expect_value triangles == 32768
+run new_sphere subdivisions=4
+wait_idle 20
+touch_tap "##phone.file"
+wait 0.4
+touch_tap "##pm.new"
+wait 0.4
+touch_wobble "New Plane##file.new_plane" 7 right 1
+wait_idle 20
+wait 0.4
+expect_value triangles == 32768
+run new_sphere subdivisions=4
+wait_idle 20
+touch_tap "##phone.file"
+wait 0.4
+touch_tap "##pm.new"
+wait 0.4
+touch_wobble "New Plane##file.new_plane" 7 up 0
+wait_idle 20
+wait 0.4
+expect_value triangles == 32768
+
+# Search: its rows and its Close
+touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_tap "##pm.search"
+wait 0.6
+expect_value command_palette_open == 1
+remember symmetry_x v
+touch_wobble "Symmetry##pal.phone.symmetry" 3 up 1
+wait 0.5
+expect_value command_palette_open == 0
+expect_value symmetry_x != $v
+touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_tap "##pm.search"
+wait 0.6
+expect_value command_palette_open == 1
+remember symmetry_x v
+touch_wobble "Symmetry##pal.phone.symmetry" 6 down 1
+wait 0.5
+expect_value command_palette_open == 0
+expect_value symmetry_x != $v
+touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_tap "##pm.search"
+wait 0.6
+expect_value command_palette_open == 1
+remember symmetry_x v
+touch_wobble "Symmetry##pal.phone.symmetry" 7 right 1
+wait 0.5
+expect_value command_palette_open == 0
+expect_value symmetry_x != $v
+touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_tap "##pm.search"
+wait 0.6
+expect_value command_palette_open == 1
+remember symmetry_x v
+touch_wobble "Symmetry##pal.phone.symmetry" 7 up 0
+wait 0.5
+expect_value command_palette_open == 0
+expect_value symmetry_x != $v
+touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_tap "##pm.search"
+wait 0.6
+expect_value command_palette_open == 1
+remember symmetry_x v
+touch_wobble "Symmetry##pal.phone.symmetry" 12 up 1
+wait 0.5
+expect_value command_palette_open == 1
+expect_value symmetry_x == $v
+remember symmetry_x v
+touch_wobble "Symmetry##pal.phone.symmetry" 12 down 0
+wait 0.5
+expect_value command_palette_open == 1
+expect_value symmetry_x == $v
+remember symmetry_x v
+touch_wobble "Symmetry##pal.phone.symmetry" 14 left 1
+wait 0.5
+expect_value command_palette_open == 1
+expect_value symmetry_x == $v
+remember symmetry_x v
+touch_wobble "Symmetry##pal.phone.symmetry" 40 down 0
+wait 0.5
+expect_value command_palette_open == 1
+expect_value symmetry_x == $v
+remember symmetry_x v
+touch_wobble "Symmetry##pal.phone.symmetry" 40 up 1
+wait 0.5
+expect_value command_palette_open == 1
+expect_value symmetry_x == $v
+touch_wobble "Close##pal.close" 7 up 1
+wait 0.5
+expect_value command_palette_open == 0
+
+
+# File and Save in the strip while the Menu is open: a wobbling tap acts at once, a swipe does not
+save_name_sheet saved
+touch_tap "##phone2027.more_btn"
+wait 0.4
+expect_value pm_depth == 1
+expect "##pm.symmetry"
+touch_wobble "##phone.file" 3 up
+wait 0.6
+expect_value pm_depth == 1
+expect "##pm.open"
+touch_tap "##pm.done"
+wait 0.4
+touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_wobble "##phone.save" 3 up
+wait 0.6
+expect_value save_name_open == 1
+android_back
+wait 0.4
+expect_value save_name_open == 0
+touch_tap "##phone2027.more_btn"
+wait 0.4
+expect_value pm_depth == 1
+expect "##pm.symmetry"
+touch_wobble "##phone.file" 6 down
+wait 0.6
+expect_value pm_depth == 1
+expect "##pm.open"
+touch_tap "##pm.done"
+wait 0.4
+touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_wobble "##phone.save" 6 down
+wait 0.6
+expect_value save_name_open == 1
+android_back
+wait 0.4
+expect_value save_name_open == 0
+touch_tap "##phone2027.more_btn"
+wait 0.4
+expect_value pm_depth == 1
+expect "##pm.symmetry"
+touch_wobble "##phone.file" 7 right
+wait 0.6
+expect_value pm_depth == 1
+expect "##pm.open"
+touch_tap "##pm.done"
+wait 0.4
+touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_wobble "##phone.save" 7 right
+wait 0.6
+expect_value save_name_open == 1
+android_back
+wait 0.4
+expect_value save_name_open == 0
+touch_tap "##phone2027.more_btn"
+wait 0.4
+expect_value pm_depth == 1
+expect "##pm.symmetry"
+touch_wobble "##phone.file" 7 up 0
+wait 0.6
+expect_value pm_depth == 1
+expect "##pm.open"
+touch_tap "##pm.done"
+wait 0.4
+touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_wobble "##phone.save" 7 up 0
+wait 0.6
+expect_value save_name_open == 1
+android_back
+wait 0.4
+expect_value save_name_open == 0
+touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_wobble "##phone.save" 12 down
+wait 0.6
+expect_value save_name_open == 0
+touch_wobble "##phone.file" 12 down
+wait 0.6
+expect_not "##pm.open"
+android_back
+wait 0.4
+touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_wobble "##phone.save" 14 left
+wait 0.6
+expect_value save_name_open == 0
+touch_wobble "##phone.file" 14 left
+wait 0.6
+expect_not "##pm.open"
+android_back
+wait 0.4
+touch_tap "##phone2027.more_btn"
+wait 0.4
+touch_wobble "##phone.save" 40 down 0
+wait 0.6
+expect_value save_name_open == 0
+touch_wobble "##phone.file" 40 down 0
+wait 0.6
+expect_not "##pm.open"
+android_back
+wait 0.4
