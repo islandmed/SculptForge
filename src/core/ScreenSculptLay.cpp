@@ -168,7 +168,11 @@ bool ScreenSculpt::OnMesh::take(Point& p, bool normals, const glm::vec3& leans, 
             const glm::vec3 there = t + (of(q, image) - by) / step + more * glm::dot(leans, t);
             return other ? there + moreOther * glm::dot(image->leans, t) : there;
         };
-        p.normal = PlaneKernel::carriedNormal(carried(t1), carried(t2), p.normal);
+        const glm::vec3 a = carried(t1), b = carried(t2);
+        // (A point the dab doesn't reach, with no move beside it either: nothing is written. Sent through carriedNormal() a normal is made of unit length
+        // again and loses its last bits, so a point would depend on which far dabs it was offered.)
+        if (!in && a == t1 && b == t2) return false;
+        p.normal = PlaneKernel::carriedNormal(a, b, p.normal);
     }
     p.x += by;
     return in;
