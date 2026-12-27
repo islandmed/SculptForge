@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <utility>
 
 namespace sf {
 
@@ -218,18 +219,16 @@ void Timeline::undoPushed(UndoRecord& pushed, std::deque<UndoRecord>& discardedR
     enforceBudgets();
 }
 
-void Timeline::captureFrom(Node& n, const UndoRecord& r, Mesh& mesh) {
-    n.captured = true;
-    const auto& idx = r.positions.indices;
-    if (idx.empty()) return;
-    // The bounds of the stroke after it, and whether every index is a vertex: one pass, a box per fixed block, joined in block order (the
-    // same to the bit as point after point). This runs in the frame after every stroke, over all it moved.
+namespace {
+// The box round the points `idx`, and whether every index is a vertex: one pass, a box per fixed block, joined in block order (the same to
+// the bit as point after point, on any number of threads).
+bool changedBox(const std::vector<uint32_t>& idx, const Mesh& mesh, glm::vec3& center, float& radius) {
     struct Part {
         glm::vec3 lo{1e30f}, hi{-1e30f};
         bool inside = true;
     };
     constexpr size_t kBlock = size_t(1) << 14;
-    framespans::Span box("timeline: box of the changed points");
+    SF_SPAN("timeline: box of the changed points");
     std::vector<Part> parts((idx.size() + kBlock - 1) / kBlock);
     const size_t vertices = mesh.vertexCount();
     poolFor(idx.size(), [&](size_t b, size_t e) {
@@ -247,18 +246,78 @@ void Timeline::captureFrom(Node& n, const UndoRecord& r, Mesh& mesh) {
     }, kBlock);
     glm::vec3 lo(1e30f), hi(-1e30f);
     for (const Part& part : parts) {
-        if (!part.inside) return;
+        if (!part.inside) return false;
         lo = glm::min(lo, part.lo);
         hi = glm::max(hi, part.hi);
     }
-    n.center = (lo + hi) * 0.5f;
-    n.radius = glm::length(hi - lo) * 0.5f;
-    box.end();
+    center = (lo + hi) * 0.5f;
+    radius = glm::length(hi - lo) * 0.5f;
+    return true;
+}
+
+std::vector<glm::vec3> allPoints(const Mesh& mesh) {
+    SF_SPAN("timeline: checkpoint, all points");
+    std::vector<glm::vec3> copy(mesh.vertexCount());
+    poolFor(copy.size(), [&](size_t b, size_t e) { std::memcpy(&copy[b], &mesh.positions[b], (e - b) * sizeof(glm::vec3)); }, 1 << 18);
+    return copy;
+}
+} // namespace
+
+void Timeline::captureFrom(Node& n, const UndoRecord& r, Mesh& mesh) {
+    n.captured = true;
+    const auto& idx = r.positions.indices;
+    if (idx.empty()) return;
+    ++capturedHere_;
+    if (!changedBox(idx, mesh, n.center, n.radius)) return;
     if (fastShape(r) && mesh.layers.empty()) {
         SF_SPAN("timeline: copy of the changed points");
         gather(mesh.positions, idx, n.other);
         n.fast = true;
     }
+}
+
+void Timeline::prepare(const std::vector<uint32_t>& changed, const Mesh& mesh, uint64_t stroke, bool wantAll, Prepared& out) {
+    out = Prepared();
+    if (changed.empty()) return;
+    out.stroke = stroke;
+    out.list = changed.data();
+    out.count = changed.size();
+    out.vertices = mesh.vertexCount();
+    out.inside = changedBox(changed, mesh, out.center, out.radius);
+    if (out.inside && mesh.layers.empty()) {
+        gather(mesh.positions, changed, out.other);
+        out.copied = true;
+        if (wantAll) out.all = allPoints(mesh);
+    }
+    out.ready = true;
+}
+
+bool Timeline::checkpointNext(const Mesh& mesh) const {
+    return (cursor_ + 1) % std::max<size_t>(checkpointEvery, 1) == 0 && mesh.layers.empty() &&
+           mesh.vertexCount() * sizeof(glm::vec3) <= checkpointBudget;
+}
+
+const char* Timeline::takePrepared(Prepared& given, uint64_t stroke, const Mesh& mesh) {
+    Prepared p = std::exchange(given, Prepared());
+    if (!p.ready) return "none made";
+    if (p.stroke != stroke) return "another stroke's";
+    if (cursor_ == 0 || cursor_ >= path_.size() || !stack_ || cursor_ != stack_->undo_.size()) return "no step";
+    const UndoRecord& r = stack_->undo_.back();
+    Node& n = nodes_[path_[cursor_]];
+    if (n.captured) return "has it already";
+    if (r.positions.indices.data() != p.list || r.positions.indices.size() != p.count) return "another list";
+    if (mesh.vertexCount() != p.vertices) return "other points";
+    const bool fast = fastShape(r) && mesh.layers.empty() && p.inside;
+    if (fast && !p.copied) return "no copy";
+    n.captured = true;
+    if (!p.inside) return nullptr; // (as captureFrom: no box, not fast)
+    n.center = p.center;
+    n.radius = p.radius;
+    if (!fast) return nullptr;
+    n.other = std::move(p.other);
+    n.fast = true;
+    if (!p.all.empty()) maybeCheckpoint(mesh, &p.all); // (still due? the oldest step may have been dropped meanwhile)
+    return nullptr;
 }
 
 void Timeline::capture(Mesh& mesh) {
@@ -356,7 +415,7 @@ size_t Timeline::extraBytes() const {
     return b;
 }
 
-void Timeline::maybeCheckpoint(const Mesh& mesh) {
+void Timeline::maybeCheckpoint(const Mesh& mesh, std::vector<glm::vec3>* ready) {
     const uint32_t id = path_[cursor_];
     if (checkpoints_.count(id) || cursor_ % std::max<size_t>(checkpointEvery, 1) != 0 || !mesh.layers.empty() ||
         mesh.vertexCount() == 0)
@@ -364,11 +423,7 @@ void Timeline::maybeCheckpoint(const Mesh& mesh) {
     if (cursor_ > 0 && !nodes_[id].fast) return; // a checkpoint helps runs of fast steps
     const size_t bytes = mesh.vertexCount() * sizeof(glm::vec3);
     if (bytes > checkpointBudget) return;
-    SF_SPAN("timeline: checkpoint, all points");
-    std::vector<glm::vec3> copy(mesh.vertexCount());
-    poolFor(copy.size(), [&](size_t b, size_t e) { std::memcpy(&copy[b], &mesh.positions[b], (e - b) * sizeof(glm::vec3)); },
-            1 << 18);
-    checkpoints_[id] = std::move(copy);
+    checkpoints_[id] = ready ? std::move(*ready) : allPoints(mesh);
     enforceBudgets();
 }
 

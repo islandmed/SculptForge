@@ -66,6 +66,11 @@ int currentCpu() { // (SF_STROKE_LOG: a hybrid CPU's efficiency cores take the s
 } // namespace
 
 void App::StrokeSolver::start() {
+    const Timeline* t = finalize ? Timeline::of(app.doc_.undo) : nullptr;
+    forTimeline = t != nullptr;
+    allPoints = t && t->checkpointNext(app.doc_.mesh);
+    timeline = Timeline::Prepared();
+    boxStroke = 0;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         pending_ = true;
@@ -148,6 +153,12 @@ void App::StrokeSolver::loop() {
         const auto prepStart = std::chrono::steady_clock::now();
         uploadReady = prepare && app.renderer_.prepareStrokeUpload(uploadId, app.doc_.mesh, upload, app.doc_.sculptor.strokeCurvature());
         if (finalize && uploadReady) app.renderer_.refineStrokeBoundsInto(uploadId, app.doc_.mesh, upload);
+        if (finalize) { // (nothing moves a point after this: finishStrokeNow looks)
+            const Sculptor& sc = app.doc_.sculptor;
+            if (forTimeline) Timeline::prepare(sc.strokePositions(), app.doc_.mesh, sc.strokeId(), allPoints, timeline);
+            partBox = app.doc_.mesh.bounds();
+            boxStroke = sc.strokeId();
+        }
         prepSeconds = finalize ? 0.0 : std::chrono::duration<double>(std::chrono::steady_clock::now() - prepStart).count();
         if (finalize) endWorkSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - prepStart).count();
         static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
@@ -658,6 +669,26 @@ void App::commitLiveMove() {
     renderer_.setGhost(0, GhostStroke());
 }
 
+// The stroke's step has just been pushed: it takes the points and boxes the solver thread worked out, whole and in this call, or none of them
+// (then the next frame works them out here, as it always did; why not is one line in the log).
+void App::takeStrokeEnd() {
+    if (!solver_) return;
+    StrokeSolver& s = *solver_;
+    const uint64_t stroke = doc_.sculptor.strokeId();
+    const bool same = doc_.mesh.dirtyBegin >= doc_.mesh.dirtyEnd && !doc_.mesh.topologyDirty; // (no point marked since they were packed)
+    const char* why = nullptr;
+    if (Timeline* t = Timeline::of(doc_.undo)) why = same ? t->takePrepared(s.timeline, stroke, doc_.mesh) : "the mesh changed after it";
+    if (same && s.boxStroke == stroke) {
+        sizeBounds_.key = sizeKey();
+        sizeBounds_.part = s.partBox;
+        ++sizeWalks_;
+    }
+    s.timeline = Timeline::Prepared();
+    s.boxStroke = 0;
+    static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
+    if (why && log) SDL_Log("stroke end: the timeline's copy is made on the main thread: %s", why);
+}
+
 void App::finishStrokeNow() {
     SF_SPAN("finish stroke");
     const auto endStart = std::chrono::steady_clock::now();
@@ -710,6 +741,7 @@ void App::finishStrokeNow() {
         // (Not a stroke that edited triangles: it can take a group's last one away and end on the same count.)
         const bool groupsKept = r.facegroups.empty() && !r.topology && splitGroupsKey_ == splitGroupsKeyNow();
         { SF_SPAN("undo push"); doc_.undo.push(std::move(r)); }
+        takeStrokeEnd();
         if (groupsKept) splitGroupsKey_ = splitGroupsKeyNow();
         doc_.modified = true;
         updateTitle();
