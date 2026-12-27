@@ -58,7 +58,7 @@ public:
               std::vector<uint8_t>* takes = nullptr);
     // `moved`: rect.w x rect.h values, bottom row first; only x0..x1, y0..y1 changed since the last call.
     void setMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho);
-    bool draw(GLuint target, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot);
+    bool draw(GLuint target, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot, bool unlit);
     // From here on the card moves the picture by the strokes' dabs (surface()), not by setMoved(). After hold(); false: this card can't.
     // `view`, `proj`: a pair, from the mesh's own space, `view` without a scale. `weights`: part of the mesh is masked.
     bool byDabs(const glm::mat4& view, const glm::mat4& proj, bool weights);

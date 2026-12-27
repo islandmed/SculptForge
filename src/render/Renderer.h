@@ -828,6 +828,11 @@ private:
     bool factsPass_ = false;
     bool drawFacts();
     bool activeMasked() const;
+    // ... the window it was drawn for (width, height, a split pane, unlit) and its resolution scale; what of the target
+    // goes where in the window, and the colour around it (alpha 0: the target holds that too).
+    glm::ivec4 pictureWindow_{0}, pictureSource_{0}, pictureTo_{0};
+    float pictureScale_ = 1.0f;
+    glm::vec4 pictureSurround_{0.0f};
     glm::ivec4 pictureRect_{0}; // the view's place in it (frameViewport_ is the last draw's of any kind: a thumbnail's too)
     // View shadows and AO (render/Occlusion.h): the pass, and what draw() worked out for it this frame.
     OcclusionPass occlusion_;

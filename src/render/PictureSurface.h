@@ -42,7 +42,7 @@ public:
     bool begin(const Held& held);
     void stroke(); // the next stroke begins, on what the ones before have left
     void dabs(const News& news);
-    bool draw(GLuint target, GLuint litsphere, const glm::mat3& lightRot);
+    bool draw(GLuint target, GLuint litsphere, const glm::mat3& lightRot, bool unlit = false);
     // For the test: what draw() drew (colour with alpha 0 where nothing is, depth), within these boxes only.
     GLuint drawn() const { return out_.fbo; }
     const Box* drawnBoxes() const { return drawn_; }

@@ -529,14 +529,15 @@ void ScreenPicture::bind(GLuint prog, const glm::mat4& proj, GLuint litsphere, c
     }
 }
 
-bool ScreenPicture::draw(GLuint target, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot) {
+bool ScreenPicture::draw(GLuint target, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot, bool unlit) {
     if (!fbo_ || !prog_ || !litsphere) return false;
     gl::Disable(GL_SCISSOR_TEST);
     gl::BindFramebuffer(GL_READ_FRAMEBUFFER, fbo_);
     gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, target);
     gl::BlitFramebuffer(0, 0, w_, h_, 0, 0, w_, h_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-    if (byDabs_) return surface_.draw(target, litsphere, lightRot);
-    if (painted_.x >= painted_.z) return true;
+    if (byDabs_) return surface_.draw(target, litsphere, lightRot, unlit);
+    // (unlit: nothing is shaded anew, and here only the shading follows the dabs: the held colour as it is)
+    if (unlit || painted_.x >= painted_.z) return true;
     gl::BindFramebuffer(GL_FRAMEBUFFER, target);
     gl::Viewport(0, 0, w_, h_);
     gl::Enable(GL_SCISSOR_TEST);
