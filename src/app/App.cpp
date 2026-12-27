@@ -912,6 +912,13 @@ int App::runUiTest(int w, int h, int fps) {
         syncScene();
         notePerformanceFrame(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - syncStart).count());
         viewSamples(); // keeps Fast Navigation's view of the camera current (UI tests read view_samples)
+        if (testPicture_) { // (`interactive_strokes picture`: as run() does)
+            screenFirstShow();
+            renderer_.setPictureWanted(screenFirstOn());
+            screenFirstWaiting();
+            applyViewEffects();
+            drawSceneViews(w, h, 1);
+        }
         noteStillness();
         applyViewEffects();
         hardwareProfileFrameEnd();
@@ -1856,7 +1863,7 @@ int App::run() {
             if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 6);
         // (SF_PICTURE_SHOTS: the mesh once it has stood still for a while, then once more when the view has turned)
         if (screenFirstShots_ > 0 && screenFirst_ == ScreenFirst::Off) {
-            const bool same = partCamera().view() == screenFirstCamera_.view();
+            const bool same = camera_.view() == screenFirstCamera_.view();
             if (screenFirstShots_ < 100 && same && ++screenFirstShots_ == 40) screenFirstShot(std::getenv("SF_PICTURE_SHOTS"), 2), screenFirstShots_ = 100;
             else if (screenFirstShots_ >= 100 && !same && ++screenFirstShots_ == 140) screenFirstShot(std::getenv("SF_PICTURE_SHOTS"), 3), screenFirstShots_ = 0;
             else if (screenFirstShots_ < 50 && !same && !pictureStrokes_.empty()) screenFirstShot(std::getenv("SF_PICTURE_SHOTS"), 4), screenFirstShots_ = 50; // (turned before the mesh has the strokes)

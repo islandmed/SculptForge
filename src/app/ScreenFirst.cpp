@@ -94,8 +94,8 @@ const char* App::screenFirstRefusal() {
     if (!mesh.layers.empty()) return "layers";
     if (mesh.hasMask()) return "a mask";
     if (mesh.micro || mesh.multires || mesh.hasHidden() || doc_.sculptor.dyntopo.enabled) return "levels, hidden faces or Dynamic";
-    if (doc_.sculptor.partBlend || doc_.partCount() != 1) return "more than one Part";
-    if (doc_.activePartInfo().transform != glm::mat4(1.0f) || &displayedMesh() != &doc_.mesh) return "a Part that was moved";
+    if (doc_.sculptor.partBlend) return "more than one Part"; // (Blend across Parts, set for Smooth only)
+    if (const char* why = screenFirstPlaceRefusal()) return why; // (ScreenFirstParts.cpp)
     if (uiPrefs_.splitView || uiPrefs_.viewResolution != 100 || renderSettings_.litsphere < 0 || renderSettings_.pbr() || renderSettings_.unlit) return "this view or material";
     return nullptr;
 }
@@ -164,12 +164,12 @@ bool App::screenFirstReady(bool last) {
     const Uint64 t0 = SDL_GetTicksNS();
     ScreenSculpt::View v;
     const bool fresh = !doc_.mesh.topologyDirty && doc_.mesh.dirtyBegin >= doc_.mesh.dirtyEnd && !perf_.proxyNow;
-    if (fresh && renderer_.holdPicture(partCamera(), screenDepth_, v.width, v.height, v.view, v.proj)) {
+    if (fresh && screenFirstHold(v)) {
         const double read = msSince(t0);
         if (picture_->pic.begin(v, screenDepth_)) {
             screenFirstGround();
             screenFirst_ = ScreenFirst::Painting;
-            screenFirstCamera_ = partCamera();
+            screenFirstCamera_ = camera_, screenFirstPlace_ = doc_.activePartInfo().transform, screenFirstPart_ = doc_.activePartInfo().id;
             if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 0);
             SDL_Log("picture stroke: %d x %d picture read in %.1f ms, ready in %.1f ms", v.width, v.height, read, msSince(t0));
             return true;
@@ -228,12 +228,12 @@ bool App::screenFirstDab(float x, float y, float pressure) {
 }
 
 void App::screenFirstShow() {
-    if (pictureRest_ && (doc_.undo.undoCount() != pictureRestUndo_ || doc_.mesh.topologyDirty || doc_.mesh.dirtyBegin < doc_.mesh.dirtyEnd || !renderer_.pictureStands())) screenFirstRestOver();
+    if (pictureRest_ && (doc_.undo.undoCount() != pictureRestUndo_ || screenFirstScene() != pictureRestScene_ || doc_.mesh.topologyDirty || doc_.mesh.dirtyBegin < doc_.mesh.dirtyEnd || !renderer_.pictureStands())) screenFirstRestOver();
     else if (pictureRest_ && std::exchange(pictureRestNew_, false)) redrawIn(0.0); // (this frame has the stroke's end work already)
     else if (pictureRest_ && (afterLiftBusy() || !pictureOnMesh_.empty())) redrawIn(0.0);
     else screenFirstRestOver();
     if (screenFirst_ != ScreenFirst::Painting) return;
-    if (partCamera().view() != screenFirstCamera_.view() || partCamera().projection() != screenFirstCamera_.projection()) { // (the view moved under the pen: the stroke ends there)
+    if (!screenFirstSameView()) { // (the view moved under the pen: the stroke ends there)
         const Camera now = camera_;
         camera_ = screenFirstCamera_;
         if (screenFirstRelease()) drag_ = Drag::None;
@@ -241,7 +241,7 @@ void App::screenFirstShow() {
         return;
     }
     const ScreenSculpt::Rect r = picture_->pic.takeChanged();
-    renderer_.setPictureMoved(picture_->pic.moved().data(), r.x0, r.y0, r.x1, r.y1, picture_->pic.pixelsPerDepth(), picture_->pic.orthographic());
+    renderer_.setPictureMoved(picture_->pic.moved().data(), r.x0, r.y0, r.x1, r.y1, screenFirstPixelsPerDepth(picture_->pic), picture_->pic.orthographic());
 }
 
 void App::screenFirstShot(const char* prefix, int which) { // 0 before, 1 as the pen left it, 2 the mesh, 3 turned
@@ -276,7 +276,7 @@ std::shared_ptr<App::PictureStroke> App::newPictureStroke() {
 // Before each frame: what the mesh on the card does not have yet. The picture shows its own view; any other moves the mesh by these.
 void App::screenFirstWaiting() {
     std::vector<uint64_t> now;
-    if (!renderer_.pictureStands() || partCamera().view() != screenFirstCamera_.view() || partCamera().projection() != screenFirstCamera_.projection())
+    if (!renderer_.pictureStands() || !screenFirstSameView())
         for (const auto* list : {&pictureOnMesh_, &pictureStrokes_}) // oldest first
             for (const auto& p : *list) now.push_back(p->number);
     if (now == pictureWaiting_) return;
@@ -286,7 +286,7 @@ void App::screenFirstWaiting() {
             for (const auto& p : *list) strokes.push_back(&p->pic);
     const Uint64 t0 = SDL_GetTicksNS();
     const ScreenSculpt::Waiting w = ScreenSculpt::waiting(strokes);
-    renderer_.setWaiting(doc_.activePartInfo().id, w);
+    renderer_.setWaiting(doc_.meshKey(doc_.activePart), w); // (the mesh on the card: a linked copy shares it)
     if (!now.empty()) SDL_Log("picture stroke: the view turned with %zu not on the card yet, handed to the card in %.1f ms (%zu KB)", now.size(), msSince(t0), w.data.size() * 16 / 1024);
     pictureWaiting_ = std::move(now);
 }
@@ -344,7 +344,7 @@ void App::screenFirstDone() {
     finishStrokeNow();
     firstDabPending_ = waits;
     std::shared_ptr<PictureStroke> p = std::move(pictureStrokes_.front());
-    pictureStrokes_.pop_front();
+    pictureStrokes_.pop_front(), ++pictureLaid_;
     if (afterLiftBusy()) pictureOnMesh_.push_back(p);
     SDL_Log("picture stroke: on the mesh and with the renderer %.1f ms after the lift, %zu more waiting, undo steps %zu", msSince(p->lift), pictureStrokes_.size(), doc_.undo.undoCount());
     pictureSpare_ = std::move(p); // (cleared by its next begin)
@@ -363,7 +363,7 @@ void App::screenFirstDone() {
     if (drainNextFrame_ || !renderer_.pictureStands() || std::getenv("SF_PICTURE_SHOTS")) return renderer_.dropPicture();
     pictureRest_ = std::exchange(pictureSpare_, nullptr);
     pictureRestNew_ = true;
-    pictureRestUndo_ = doc_.undo.undoCount();
+    pictureRestUndo_ = doc_.undo.undoCount(), pictureRestScene_ = screenFirstScene();
     redrawIn(0.0);
 }
 
@@ -436,8 +436,8 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
         return true;
     }
     if (cornerGizmoMouseDown(x, y)) return true;
-    const Camera& cam = partCamera();
-    if (cam.view() != screenFirstCamera_.view() || cam.projection() != screenFirstCamera_.projection() || !renderer_.pictureStands()) return false;
+    if (!screenFirstSameView() || !renderer_.pictureStands() || (rest && screenFirstScene() != pictureRestScene_)) return false;
+    if (doc_.partCount() > 1 && (alt || mouseClicks_ >= 3 || (uiPrefs_.blendParts && doc_.sculptor.dyntopo.enabled))) return false; // (a click may pick another Part, a stroke may merge them)
     const CanvasRect c = canvasRect();
     const PictureStroke& before = rest ? *pictureRest_ : *pictureStrokes_.back();
     const ScreenSculpt& last = before.pic;

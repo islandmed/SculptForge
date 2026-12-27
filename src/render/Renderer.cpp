@@ -4642,8 +4642,59 @@ bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int&
         return false;
     const glm::ivec4 rect = pictureRect_;
     if (!picture_.hold(viewFbo_, viewResolveFbo_, viewW_, viewH_, rect, depth)) return false;
+    if (drawList_.size() > 1 && !activeDepth(depth)) {
+        pictureFrom_ = glm::ivec3(0); // (the view's depth is no longer the whole scene's)
+        return false;
+    }
     w = rect.z, h = rect.w, view = pictureView_ = frameView_, proj = pictureProj_ = frameProj_;
     return pictureHeld_ = true;
+}
+
+bool Renderer::pictureTakesParts(bool xray) const {
+    if (drawList_.size() < 2) return true;
+    int active = 0;
+    for (const DrawItem& item : drawList_) {
+        if (item.ghost > 0.0f || (item.active && item.glass.active())) return false;
+        active += item.active;
+    }
+    return active == 1 && !xray;
+}
+
+bool Renderer::activeDepth(std::vector<float>& depth) {
+    const DrawItem* item = nullptr;
+    const MeshSlot* s = nullptr;
+    for (const DrawItem& i : drawList_)
+        if (i.active) item = &i;
+    for (const MeshSlot& m : slots_)
+        if (item && m.id == item->id) s = &m;
+    if (!s || s->drawnTriangles == 0 || item->glassDraw) return false;
+    // Into the view's own target, whose picture is already kept: the same samples and matrices, so the same triangles give the same depths.
+    const size_t drawn = lastDrawn_;
+    const glm::vec4 viewport = frameViewport_;
+    frameViewport_ = glm::vec4(pictureRect_);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, viewFbo_);
+    gl::Disable(GL_SCISSOR_TEST);
+    gl::Disable(GL_BLEND);
+    gl::Viewport(pictureRect_.x, pictureRect_.y, pictureRect_.z, pictureRect_.w);
+    gl::DepthMask(GL_TRUE);
+    gl::Clear(GL_DEPTH_BUFFER_BIT);
+    gl::ColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    gl::Enable(GL_DEPTH_TEST);
+    gl::DepthFunc(GL_LEQUAL);
+    gl::ActiveTexture(kTexture2);
+    gl::BindTexture(GL_TEXTURE_2D, litsphereTexture(pictureSettings_.litsphere));
+    gl::ActiveTexture(GL_TEXTURE0);
+    drawAlpha_ = 1.0f;
+    drawItem(*s, *item, pictureSettings_);
+    gl::UseProgram(0);
+    gl::ActiveTexture(kTexture2);
+    gl::BindTexture(GL_TEXTURE_2D, 0);
+    gl::ActiveTexture(GL_TEXTURE0);
+    gl::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    gl::Disable(GL_DEPTH_TEST);
+    frameViewport_ = viewport;
+    lastDrawn_ = drawn;
+    return picture_.holdAlone(viewFbo_, depth);
 }
 
 int Renderer::drawView(const Camera& camera, int width, int height, const RenderSettings& settings, const Viewport& viewport,
@@ -4774,6 +4825,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     if (pictureWanted_ && !pane && !settings.pbr() && !settings.unlit) {
         pictureFrom_ = glm::ivec3(width, height, viewSamples_);
         pictureLitSphere_ = activeLitSphere;
+        pictureSettings_ = settings;
         pictureRect_ = glm::ivec4(frameViewport_);
         pictureLight_ = lightRotation(settings.lightYaw, settings.lightPitch);
     }

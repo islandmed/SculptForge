@@ -51,6 +51,9 @@ public:
     bool failed() const { return failed_; }
     // Keeps the view of `drawFbo` (its depth) and `resolveFbo` (its colour), and reads the depths of `rect` (x, y, w, h).
     bool hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth);
+    // After hold(), where other Parts are in the view: the active Part's depth, drawn alone into `drawFbo`, is what moves from now on, and `depth` is its. What
+    // hold() kept stays in front where it is nearer.
+    bool holdAlone(GLuint drawFbo, std::vector<float>& depth);
     // `moved`: rect.w x rect.h values, bottom row first; only x0..x1, y0..y1 changed since the last call.
     void setMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho);
     bool draw(GLuint target, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot);
@@ -58,6 +61,9 @@ public:
 private:
     void bind(GLuint prog, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot);
     GLuint prog_ = 0, vao_ = 0, fbo_ = 0, color_ = 0, depth_ = 0, moved_ = 0;
+    GLuint aloneFbo_ = 0, alone_ = 0;
+    int aloneW_ = 0, aloneH_ = 0;
+    bool byItself_ = false; // alone_ is this picture's
     int w_ = 0, h_ = 0;
     glm::ivec4 rect_{0};
     glm::ivec4 painted_{0}; // x0, y0, x1, y1 within rect_

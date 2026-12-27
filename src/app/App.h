@@ -714,6 +714,7 @@ private:
     ScreenSculpt::Scratch pictureScratch_;
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
     uint64_t pictureNumber_ = 0;
+    size_t pictureLaid_ = 0; // strokes of the picture that are on the mesh, since the start (tests)
     void screenFirstWaiting();
     std::shared_ptr<PictureStroke> newPictureStroke();
     bool screenFirstPress(float x, float y, Uint8 button); // a press while they are being laid: true when it needn't wait
@@ -745,6 +746,16 @@ private:
     int screenFirstWaits_ = 0;
     std::vector<float> screenDepth_;
     Camera screenFirstCamera_;
+    // The Part under the strokes (ScreenFirstParts.cpp): its place, and what else the picture shows.
+    glm::mat4 screenFirstPlace_{1.0f};
+    uint32_t screenFirstPart_ = 0;
+    uint64_t pictureRestScene_ = 0;
+    const char* screenFirstPlaceRefusal();
+    bool screenFirstHold(ScreenSculpt::View& v); // the last frame as the picture, seen from the active Part's own space
+    bool screenFirstSameView() const;            // the camera and the Part's place are the picture's
+    float screenFirstPixelsPerDepth(const ScreenSculpt& pic) const; // pixels for one unit of the scene (the Part may be scaled)
+    uint64_t screenFirstScene() const;           // changes with any Part's place, look, visibility or mesh
+    bool testPicture_ = false;                   // (`interactive_strokes picture`: the tests' own loop draws the view, so strokes find a picture)
     bool strokeFinishing_ = false;     // released: the solver places the last dabs, the UI carries on
     int strokeClosingDabs_ = 0;        // dabs the last closing round placed (--ui-test stroke_closing_dabs)
     int strokeEndLeftovers_ = 0;       // strokes of the solver thread that left normals to the main thread at their end (stroke_end_leftovers)
