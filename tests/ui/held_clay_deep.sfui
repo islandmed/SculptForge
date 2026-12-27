@@ -61,6 +61,8 @@ expect_value undo_steps == 0
 click "Inflate##brush.inflate"
 brush_size 24
 wait 0.2
+# (its end is held until the Clay is drawn, however quick the runner)
+env SF_MOVE_LAY_MS 8000
 view_drag 0.32 0.44 0.46 0.50 0.1
 expect_value stroke_draining == 1
 click "Clay##brush.clay"
@@ -69,6 +71,7 @@ wait 0.1
 expect_value stroke_draining == 1
 drag_path 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 view S=0.8
 expect_value stroke_draining == 1
+env SF_MOVE_LAY_MS 0
 wait_value stroke_draining == 0 30
 wait_value strokes_waiting == 0 30
 wait_idle 30
@@ -140,6 +143,8 @@ expect_value picture_strokes == 1
 click "Inflate##brush.inflate"
 brush_size 24
 wait 0.2
+# (its end is held until the Clay is drawn, however quick the runner)
+env SF_MOVE_LAY_MS 8000
 view_drag 0.32 0.44 0.46 0.50 0.1
 expect_value stroke_draining == 1
 click "Clay##brush.clay"
@@ -148,6 +153,7 @@ wait 0.1
 expect_value stroke_draining == 1
 drag_path 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 view S=0.8
 expect_value stroke_draining == 1
+env SF_MOVE_LAY_MS 0
 camera 25 0
 brush_size 60
 wait_value stroke_draining == 0 30

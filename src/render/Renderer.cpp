@@ -157,6 +157,43 @@ void grabMove(inout vec3 x, inout vec3 n) {
     float len = length(m);
     if (len > 1e-12) n = m / len;
 }
+uniform vec4 uGrabHow;
+#define GRAB_AT(i) uGhostA[i].xyz
+#define GRAB_BY(i) uGhostB[i].xyz
+// Such a drag from the falloff's formula: a big grab that nothing else shapes (core/GrabField.h grabFormula: in step with it). GRAB_AT(i):
+// copy i's centre; GRAB_BY(i): its drag; how: the copies, the radius, the falloff's exponent, the grab's strength.
+vec4 grabFalloff(vec3 o, vec4 how) {
+    float d = length(o), u = clamp(1.0 - d / how.y, 0.0, 1.0);
+    if (u <= 0.0) return vec4(0.0);
+    float t = how.z == 1.0 ? u : pow(u, how.z);
+    return vec4(d > 0.0 ? o * (-6.0 * t * (1.0 - t) * (how.z * t / u) / (d * how.y)) : vec3(0.0), t * t * (3.0 - 2.0 * t));
+}
+void grabFormula(inout vec3 x, inout vec3 n, vec4 how) {
+    int copies = int(how.x);
+    vec3 start = x;
+    float most = 0.0, sum = 0.0;
+    for (int i = 0; i < copies; ++i) most = max(most, grabFalloff(start - GRAB_AT(i), how).w);
+    if (most <= 0.0) return;
+    vec3 rise = vec3(0.0);
+    for (int i = 0; i < copies; ++i) {
+        vec4 f = grabFalloff(start - GRAB_AT(i), how);
+        float q = f.w / most;
+        sum += q * q * q * q;
+        rise += f.xyz * (q * q * q);
+    }
+    mat3 F = mat3(1.0);
+    for (int i = 0; i < copies; ++i) {
+        vec4 f = grabFalloff(start - GRAB_AT(i), how);
+        if (f.w <= 0.0) continue;
+        float q = f.w / most, share = q * q * q * q / sum;
+        vec3 g = (f.xyz * 5.0 - rise * (4.0 * f.w / (most * sum))) * (how.w * share);
+        x += GRAB_BY(i) * (how.w * f.w * share);
+        F += outerProduct(GRAB_BY(i), g - n * dot(g, n));
+    }
+    vec3 m = cross(F[1], F[2]) * n.x + cross(F[2], F[0]) * n.y + cross(F[0], F[1]) * n.z;
+    float len = length(m);
+    if (len > 1e-12) n = m / len;
+}
 vec3 ghostStart;             // the vertex as uploaded (Live Move measures its falloff there)
 // The falloff and its first two derivatives in the distance (brushFalloff with Falloff).
 vec3 ghostFalloff(float d, float r) {
@@ -287,7 +324,8 @@ void main() {
     // writes every vertex's outputs to memory and reads them back).
     if (uWaiting) waitedMove(world, normal);
     ghostStart = world;
-    if (uGhostWeights != 0) grabMove(world, normal);
+    if (uGhostWeights == 2) grabFormula(world, normal, uGrabHow);
+    else if (uGhostWeights != 0) grabMove(world, normal);
     else for (int k = 0; k < uGhostGroups; ++k) {
         if (distance(uGhostKind.x == 10 ? ghostStart : world, uGhostBound[k].xyz) >= uGhostBound[k].w) continue;
         vec3 g = vec3(0.0);
@@ -1277,11 +1315,50 @@ void grabMove(inout vec3 x, inout vec3 n) {
     float len = length(m);
     if (len > 1e-12) n = m / len;
 }
+uniform vec4 uGrabHow;
+uniform vec4 uGrabAt[64];
+#define GRAB_AT(i) uGrabAt[i].xyz
+#define GRAB_BY(i) uGrab[1 + (i)].xyz
+// Such a drag from the falloff's formula: a big grab that nothing else shapes (core/GrabField.h grabFormula: in step with it). GRAB_AT(i):
+// copy i's centre; GRAB_BY(i): its drag; how: the copies, the radius, the falloff's exponent, the grab's strength.
+vec4 grabFalloff(vec3 o, vec4 how) {
+    float d = length(o), u = clamp(1.0 - d / how.y, 0.0, 1.0);
+    if (u <= 0.0) return vec4(0.0);
+    float t = how.z == 1.0 ? u : pow(u, how.z);
+    return vec4(d > 0.0 ? o * (-6.0 * t * (1.0 - t) * (how.z * t / u) / (d * how.y)) : vec3(0.0), t * t * (3.0 - 2.0 * t));
+}
+void grabFormula(inout vec3 x, inout vec3 n, vec4 how) {
+    int copies = int(how.x);
+    vec3 start = x;
+    float most = 0.0, sum = 0.0;
+    for (int i = 0; i < copies; ++i) most = max(most, grabFalloff(start - GRAB_AT(i), how).w);
+    if (most <= 0.0) return;
+    vec3 rise = vec3(0.0);
+    for (int i = 0; i < copies; ++i) {
+        vec4 f = grabFalloff(start - GRAB_AT(i), how);
+        float q = f.w / most;
+        sum += q * q * q * q;
+        rise += f.xyz * (q * q * q);
+    }
+    mat3 F = mat3(1.0);
+    for (int i = 0; i < copies; ++i) {
+        vec4 f = grabFalloff(start - GRAB_AT(i), how);
+        if (f.w <= 0.0) continue;
+        float q = f.w / most, share = q * q * q * q / sum;
+        vec3 g = (f.xyz * 5.0 - rise * (4.0 * f.w / (most * sum))) * (how.w * share);
+        x += GRAB_BY(i) * (how.w * f.w * share);
+        F += outerProduct(GRAB_BY(i), g - n * dot(g, n));
+    }
+    vec3 m = cross(F[1], F[2]) * n.x + cross(F[2], F[0]) * n.y + cross(F[0], F[1]) * n.z;
+    float len = length(m);
+    if (len > 1e-12) n = m / len;
+}
 void main() {
     uvec3 q = uvec3(aPos.x & 0x1FFFFFu, (aPos.x >> 21) | ((aPos.y & 0x3FFu) << 11), (aPos.y >> 10) & 0x1FFFFFu);
     vec3 world = uGridOrigin + vec3(q) * uGridStep, normal = decodeNormal(aNormal);
     if (uWaiting) waitedMove(world, normal);
-    if (uGrab[0].x > 0.5) grabMove(world, normal);
+    if (uGrab[0].x > 1.5) grabFormula(world, normal, uGrabHow);
+    else if (uGrab[0].x > 0.5) grabMove(world, normal);
     vec4 p = uView * vec4(world, 1.0);
     bool ortho = uProj[3][3] > 0.5;
     vec3 n = mat3(uView) * normal;
@@ -1933,6 +2010,7 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     p.ghostKind = at("uGhostKind");
     p.ghostFocal = at("uGhostFocal");
     p.ghostWeights = at("uGhostWeights");
+    p.grabHow = at("uGrabHow");
     gl::Uniform1i(at("uGrabWords"), GrabWeights::kUnit);
     p.waiting = at("uWaiting");
     p.hasOrm = at("uHasOrm");
@@ -5553,9 +5631,13 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
                 return grab_.reaches(c);
             });
             drawClusters(s, drawClusters_, mode, part, -1);
-            std::vector<glm::vec4> grab{glm::vec4(1.0f, ghost_.dabs[0].radius, 0.0f, 0.0f)};
+            std::vector<glm::vec4> grab{glm::vec4(grab_.formula() ? 2.0f : 1.0f, ghost_.dabs[0].radius, 0.0f, 0.0f)};
             for (const GhostDab& d : ghost_.dabs) grab.push_back(glm::vec4(d.normal, 0.0f));
             const GLint at = gl::GetUniformLocation(prog, "uGrab");
+            if (grab_.formula()) {
+                gl::Uniform4fv(gl::GetUniformLocation(prog, "uGrabHow"), 1, glm::value_ptr(grabHow_));
+                gl::Uniform4fv(gl::GetUniformLocation(prog, "uGrabAt"), GLsizei(grabAt_.size()), glm::value_ptr(grabAt_[0]));
+            }
             gl::Uniform4fv(at, GLsizei(grab.size()), glm::value_ptr(grab[0]));
             grab_.bind();
             drawClusters(s, moved, mode, part, -1);
@@ -6531,7 +6613,13 @@ bool Renderer::setGrab(uint32_t id, const GrabField& field) {
     grab_.drop();
     grabId_ = 0;
     for (const MeshSlot& s : slots_)
-        if (s.id == id && !s.fresh && !s.micro && !s.outOfMemory && s.patches.empty() && s.vertexCapacity == field.code.size() && grab_.set(field, s.order)) {
+        if (s.id == id && !s.fresh && !s.micro && !s.outOfMemory && s.patches.empty()) {
+            if (field.formula) {
+                grab_.setFormula(field, s.order, s.bounds);
+                grabHow_ = glm::vec4(float(field.centers.size()), field.radius, field.power, field.scale);
+                grabAt_.clear();
+                for (const glm::vec3& c : field.centers) grabAt_.push_back(glm::vec4(c, field.radius));
+            } else if (s.vertexCapacity != field.code.size() || !grab_.set(field, s.order)) return false;
             grabId_ = id;
             return true;
         }
@@ -6625,7 +6713,12 @@ void Renderer::setGhostUniforms(const MeshProgram& p) {
     gl::Uniform4fv(p.ghostD, GLsizei(n), glm::value_ptr(u[0]));
     gl::Uniform2i(p.ghostKind, GLint(ghost_.kind), ghost_.invert ? 1 : 0);
     gl::Uniform1f(p.ghostFocal, ghost_.focal);
-    gl::Uniform1i(p.ghostWeights, ghost_.weights && grabId_ == ghostId_ ? 1 : 0);
+    const bool weights = ghost_.weights && grabId_ == ghostId_;
+    gl::Uniform1i(p.ghostWeights, !weights ? 0 : grab_.formula() ? 2 : 1);
+    if (weights && grab_.formula()) {
+        gl::Uniform4fv(p.grabHow, 1, glm::value_ptr(grabHow_));
+        gl::Uniform4fv(p.ghostA, GLsizei(grabAt_.size()), glm::value_ptr(grabAt_[0])); // (each copy's own centre)
+    }
     gl::Uniform1f(p.ghostEdge, ghost_.edge);
 }
 
