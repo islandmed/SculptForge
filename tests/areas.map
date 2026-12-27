@@ -161,6 +161,9 @@ ui_library*                 ui
 ui_line_gradient            sculpt
 ui_litsphere_manage         sculpt
 ui_live_move                sculpt
+ui_move_laying              sculpt
+ui_move_and_picture         sculpt
+ui_picture_and_move         sculpt
 ui_looks                    sculpt
 ui_mask_*                   sculpt
 ui_masking_panel            sculpt
@@ -305,6 +308,8 @@ test_environment            render
 test_lighting_preset        render
 test_still_render           render
 test_ghost                  render
+test_grab_field             sculpt
+test_surface_walk           sculpt
 test_render_clusters        render
 test_video_drivers          render
 test_space_camera           render

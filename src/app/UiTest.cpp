@@ -1233,6 +1233,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "perf_rollback_note_open") return app_.perfRollbackNoteOpen_ ? 1.0 : 0.0;
     if (name == "perf_guard_off") return app_.perfGuardOff_.any() ? 1.0 : 0.0;             // on in the settings, off for now
     if (name == "live_move_active") return app_.liveMove_.active ? 1.0 : 0.0; // (a Move drag drawn by the GPU)
+    if (name == "live_move_pull") return glm::length(app_.liveMove_.delta); // (how far it is pulled in the picture; the mesh has it once the pen lifts)
     if (name == "last_stroke_dabs") return double(app_.perf_.lastStroke.dabs);
     if (name == "texture_size") return hasTexture(m) ? double(m.texture->width) : 0.0;
     if (name == "paint_texture") return paintsTexture(m) ? 1.0 : 0.0;

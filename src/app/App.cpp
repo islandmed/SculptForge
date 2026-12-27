@@ -3540,6 +3540,7 @@ void App::onMouseUp() {
     if (drag_ == Drag::SizeScrub) status_ = drawSizeStatus();
     if (drag_ == Drag::Stroke && maskClickPending_) maskClickRelease(); // Ctrl+click: blur / sharpen the mask
     else if (drag_ == Drag::Stroke && screenFirst_ != ScreenFirst::Off && interactiveStrokes_ && screenFirstRelease()) {
+    } else if (drag_ == Drag::Stroke && liveMoveRelease()) {
     } else if (drag_ == Drag::Stroke && asyncStroke_) {
         // Predictive strokes: letting go doesn't wait for the dabs still to place; the solver carries on and
         // pumpStroke ends the stroke once they are on screen (anything that needs the document first ends it).
@@ -3875,7 +3876,10 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
         p.autoMask = autoMask_.any() ? &autoMask_ : nullptr;
         grabPending_ = false;
         grabQueued_.clear();
+        const Uint64 pressAt = SDL_GetTicksNS();
         doc_.sculptor.beginGrab(doc_.mesh, doc_.bvh, p, symmetry_);
+        if (static const bool log = std::getenv("SF_STROKE_LOG") != nullptr; log)
+            SDL_Log("move: press, the region's weights %.1f ms", double(SDL_GetTicksNS() - pressAt) * 1e-6);
         frontHeldToasted_ = false;
         // Front faces only holds what faces away still, and that can be the surface round the grabbed point (a slit's wall): say
         // so once per brush a session, not while the setting is off, so a grab that won't follow the pen is not a mystery.
@@ -3885,10 +3889,7 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
             toastInViewport(tr("Front faces only is holding part of this surface still. Turn it off to pull it fully."), 5.0); // (also the status; its bar shows the first words only)
         }
         liveMove_ = {};
-        if (liveMoveEnabled(doc_.sculptor.grabVertices()) && !p.connectedOnly && !p.viewFalloff && !p.surfaceDistance && !p.frontFacesOnly && !p.visibleOnly && !p.autoMask && !doc_.mesh.micro && !doc_.mesh.hasMask() &&
-            !doc_.mesh.hasHidden() && doc_.mesh.layers.empty() && !doc_.sculptor.dyntopo.enabled &&
-            &displayedMesh() == &doc_.mesh && !symmetry_.bind && Sculptor::copies(symmetry_).size() <= GhostStroke::kMaxMirrors) // (radial: the preview draws 8)
-            liveMove_ = {true, p.center, glm::vec3(0.0f), p.radius, std::clamp(p.strength * 2.0f, 0.0f, 1.0f)};
+        if (liveMoveEnabled()) liveMoveBegin(p);
         grabLast_ = hit.position;
         beginAlongNormal(hit, p.radius);
         return;
@@ -4038,8 +4039,16 @@ void App::strokeTo(float x, float y) {
     // Roll: a mark every tile (the alpha's length), each pair of marks one tile (core/RollStroke.h).
     const bool rolling = rollStroke_ && rollTiler_.active();
     float spacing = rolling ? rollTilePx(radiusPx_) : dabSpacingPx(radiusPx_, recipe ? recipe->spacing : 0.15f); // (tiny brushes: closer)
-    if (screenFirst_ == ScreenFirst::Painting) spacing = std::max(spacing * 0.2f, 1.0f); // (the picture shows the way to the next dab: ScreenSculpt::pen)
     const float p0 = lastStrokePressure_, p1 = strokePressure();
+    if (screenFirst_ == ScreenFirst::Waiting) { // (the picture or the mesh, and their steps differ: cut in drainStrokeDabs)
+        waitingSamples_.push_back({x, y, p0, p1, spacing, interactiveStrokes_ && !straight_.active, dabQueue_.keeping()});
+        lastX_ = x;
+        lastY_ = y;
+        lastStrokePressure_ = p1;
+        if (!interactiveStrokes_) drainStrokeDabs(0.0);
+        return;
+    }
+    if (screenFirst_ == ScreenFirst::Painting) spacing = pictureSpacing(spacing);
     strokeScratch_.clear();
     // (a Shift line stays straight: no curve through its corner)
     strokePath_.addSample(x, y, p0, p1, spacing, interactiveStrokes_ && !straight_.active, strokeScratch_);
@@ -4085,11 +4094,29 @@ void App::notePressDab() {
     pressAt_ = 0, pictureWaited_ = nullptr;
 }
 
+float App::pictureSpacing(float whole) const { return std::max(whole * 0.2f, 1.0f); }
+
+void App::cutWaitingSamples() {
+    strokeScratch_.clear();
+    for (const WaitingSample& s : waitingSamples_) {
+        const size_t from = strokeScratch_.size();
+        strokePath_.addSample(s.x, s.y, s.p0, s.p1, screenFirst_ == ScreenFirst::Painting ? pictureSpacing(s.spacing) : s.spacing, s.curved, strokeScratch_);
+        for (size_t i = from; i < strokeScratch_.size(); ++i) strokeScratch_[i].keep = s.keep;
+    }
+    waitingSamples_.clear();
+    // The mesh takes it: from here on its dabs wait for the solver thread, the press too, and go by the view and the brush of now. (A held stroke is
+    // replayed whole: right after it the view and the brush are what they were changed to meanwhile.)
+    if (asyncStroke_ && !dabQueue_.empty())
+        queuedViews_.emplace_back(dabQueue_.taken() + 1, std::make_shared<QueuedView>(QueuedView{partCamera(), canvasRect(), dabSettings()}));
+    for (const PathDab& d : strokeScratch_) dabQueue_.push(d);
+}
+
 void App::drainStrokeDabs(double budgetSeconds) {
     SF_SPAN("place waiting dabs");
     if (dabQueue_.empty()) return;
     const bool waited = screenFirst_ == ScreenFirst::Waiting;
     if (!screenFirstReady(budgetSeconds <= 0.0)) return;
+    if (waited) cutWaitingSamples();
     if (waited && asyncStroke_) return; // (no picture to be had: the solver thread places them, as any stroke's)
     if (screenFirst_ == ScreenFirst::Painting) { // (nothing below: the solver thread may own the mesh)
         while (!dabQueue_.empty()) dabAt(dabQueue_.pop());

@@ -26,12 +26,13 @@ TEST(move_front_faces_clean_sphere_weights_are_the_own_facing_invariant) {
     std::vector<uint32_t> region;
     ConnectedScratch scratch;
     brushRegion(m, d.bvh, c, view, 1.3f, false, false, region, scratch);
-    const auto keep = grabFrontField(m, region, view, kGrabFrontReach * 1.3f);
+    std::vector<float> keep;
+    grabFrontField(m, region, view, kGrabFrontReach * 1.3f, keep);
     size_t lifted = 0, away = 0, awayKept = 0;
-    for (uint32_t v : region) {
+    for (size_t i = 0; i < region.size(); ++i) {
+        const uint32_t v = region[i];
         const float own = grabFrontWeight(-glm::dot(m.normals[v], view));
-        const auto it = keep.find(v);
-        const float got = it == keep.end() ? 1.0f : it->second;
+        const float got = keep[i];
         lifted += got > own + 1e-6f;
         if (-glm::dot(m.normals[v], view) <= 0.0f) ++away, awayKept += got != 0.0f;
     }
