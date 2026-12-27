@@ -131,6 +131,7 @@ void App::drawPictureStrokesChip() {
 
 void App::screenFirstBegin() {
     screenFirst_ = ScreenFirst::Off;
+    waitingSamples_.clear();
     picture_.reset();
     if (!screenFirstOn()) return;
     screenFirstRestOver();

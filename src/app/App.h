@@ -607,6 +607,15 @@ private:
     double fusedDabs_ = 64.0; // how many dabs a fused batch takes (AsyncStroke.cpp: sized to kFusedBatchSeconds)
     double lastDabsQueued_ = 0.0; // when pumpStroke last handed the solver dabs (catch-up waits for a pause)
     std::vector<PathDab> strokeScratch_, rollScratch_;
+    // The pen's way while it isn't known yet who takes the stroke, the picture or the mesh (ScreenFirst::Waiting): they want other steps, so it is
+    // cut into dabs once that is known. Each as it was when it came; the press itself waits before them in dabQueue_.
+    struct WaitingSample {
+        float x, y, p0, p1, spacing; // (spacing: whole dabs)
+        bool curved, keep;
+    };
+    std::vector<WaitingSample> waitingSamples_;
+    float pictureSpacing(float whole) const; // the steps on the picture, which shows the way to the next dab too (ScreenSculpt::pen)
+    void cutWaitingSamples();
     std::vector<glm::vec2>* strokeProbe_ = nullptr; // --measure-stroke: where each dab went (screen)
     std::vector<float>* strokeRadiusProbe_ = nullptr; // ... and its brush radius (px)
     std::vector<uint8_t>* strokeHitProbe_ = nullptr; // ... and whether it reached the surface (Help > Benchmark: 0 = off the model)

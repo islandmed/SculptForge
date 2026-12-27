@@ -4030,8 +4030,16 @@ void App::strokeTo(float x, float y) {
     // Roll: a mark every tile (the alpha's length), each pair of marks one tile (core/RollStroke.h).
     const bool rolling = rollStroke_ && rollTiler_.active();
     float spacing = rolling ? rollTilePx(radiusPx_) : dabSpacingPx(radiusPx_, recipe ? recipe->spacing : 0.15f); // (tiny brushes: closer)
-    if (screenFirst_ == ScreenFirst::Painting) spacing = std::max(spacing * 0.2f, 1.0f); // (the picture shows the way to the next dab: ScreenSculpt::pen)
     const float p0 = lastStrokePressure_, p1 = strokePressure();
+    if (screenFirst_ == ScreenFirst::Waiting) { // (the picture or the mesh, and their steps differ: cut in drainStrokeDabs)
+        waitingSamples_.push_back({x, y, p0, p1, spacing, interactiveStrokes_ && !straight_.active, dabQueue_.keeping()});
+        lastX_ = x;
+        lastY_ = y;
+        lastStrokePressure_ = p1;
+        if (!interactiveStrokes_) drainStrokeDabs(0.0);
+        return;
+    }
+    if (screenFirst_ == ScreenFirst::Painting) spacing = pictureSpacing(spacing);
     strokeScratch_.clear();
     // (a Shift line stays straight: no curve through its corner)
     strokePath_.addSample(x, y, p0, p1, spacing, interactiveStrokes_ && !straight_.active, strokeScratch_);
@@ -4076,11 +4084,25 @@ void App::notePressDab() {
     pressAt_ = 0;
 }
 
+float App::pictureSpacing(float whole) const { return std::max(whole * 0.2f, 1.0f); }
+
+void App::cutWaitingSamples() {
+    strokeScratch_.clear();
+    for (const WaitingSample& s : waitingSamples_) {
+        const size_t from = strokeScratch_.size();
+        strokePath_.addSample(s.x, s.y, s.p0, s.p1, screenFirst_ == ScreenFirst::Painting ? pictureSpacing(s.spacing) : s.spacing, s.curved, strokeScratch_);
+        for (size_t i = from; i < strokeScratch_.size(); ++i) strokeScratch_[i].keep = s.keep;
+    }
+    waitingSamples_.clear();
+    for (const PathDab& d : strokeScratch_) dabQueue_.push(d); // (not queueDab: like the press before them they go by the view and the brush there are when they are placed)
+}
+
 void App::drainStrokeDabs(double budgetSeconds) {
     SF_SPAN("place waiting dabs");
     if (dabQueue_.empty()) return;
     const bool waited = screenFirst_ == ScreenFirst::Waiting;
     if (!screenFirstReady(budgetSeconds <= 0.0)) return;
+    if (waited) cutWaitingSamples();
     if (waited && asyncStroke_) return; // (no picture to be had: the solver thread places them, as any stroke's)
     if (screenFirst_ == ScreenFirst::Painting) { // (nothing below: the solver thread may own the mesh)
         while (!dabQueue_.empty()) dabAt(dabQueue_.pop());
