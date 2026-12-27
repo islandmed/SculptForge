@@ -1003,7 +1003,9 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
                 float grown = 0.0f;
                 for (size_t j = 0; j < k; ++j)
                     if (glm::distance(kernels[j].center, d.center) < 1.5f * (kernels[j].r + d.r)) grown += 0.06f * kernels[j].r * kernels[j].s * kernels[j].share;
-                wides[k] = d.r + 2.0f * std::min(grown * more, d.r); // (the surface and the dab on it; Clay and the others stop at their planes)
+                // (what goes to a plane moves by the detail's height, not by the dab's: some room from the start)
+                if (k > 0 && type != BrushType::Standard && type != BrushType::Inflate) grown += 0.05f * d.r;
+                wides[k] = d.r + 2.0f * std::min(grown * more, d.r); // (the surface and the dab on it)
             }
         }, 16, 4);
         for (size_t k = D; k-- > 0;) {
