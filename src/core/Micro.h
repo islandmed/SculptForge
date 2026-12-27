@@ -389,9 +389,15 @@ public:
         bool invert = false;
     };
     static bool layTakes(BrushType type);
-    bool lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs);
+    // Asks the surface as the dabs before the one in hand leave it: the first face along the ray (frontOnly: that looks at the eye). As surfaceRaycast.
+    using LayCast = std::function<bool(const glm::vec3& origin, const glm::vec3& dir, bool frontOnly, RayHit& hit)>;
+    // Called once for each dab, in order, when its turn comes: where the pen puts it by then and how large (pickDabAgain, with the stroke's own smoother).
+    // `dabs` then only say where to look. False: the pen is off the model there, no dab.
+    using LayPlace = std::function<bool(size_t k, const LayCast& cast, LayDab& dab)>;
+    bool lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs, const LayPlace& place = {});
     double layFindMs = 0, layCoverMs = 0, laySaveMs = 0, layPlaneMs = 0, layPointsMs = 0, layStitchMs = 0; // the last lay()'s parts
-    std::vector<glm::vec3> layCenters; // where its dabs touched, each after the ones before it (as many as it got)
+    float layEnough = 2000.0f; // grid points under the smallest dab that steady its plane, at least (where the level has them)
+    std::vector<LayDab> layPlaced; // its dabs where they touched, each after the ones before it (as many as it got; radius 0: none)
     // Move: captures the points within the dab (with each mirror's signs), then moves them along their normals.
     // Widens now when the range is within two of the last dab's additions of full (App: at the start of a frame's
     // dabs, so the widen's frame holds nothing else, #184). True when it widened.

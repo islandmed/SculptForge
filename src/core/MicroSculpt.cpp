@@ -982,7 +982,7 @@ struct LayKernel {
 
 } // namespace
 
-bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs) {
+bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs, const LayPlace& place) {
     if (!active_ || !m.micro || !layTakes(type) || m.micro->tiles || !tiles_.empty()) return false;
     auto clock = std::chrono::steady_clock::now();
     MicroMesh& mm = *m.micro;
@@ -1074,7 +1074,7 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
         if (d.r > 0.0f) least = std::min(least, d.r);
     uint32_t apart = n >= 4 ? 2 : 1;
     const auto covers = [&](uint32_t st) { const float e = baseEdge_ / float(n) * float(st); return 3.14159265f * least * least / (0.866f * e * e); };
-    while (apart * 2 <= n && covers(apart * 2) >= 2000.0f) apart *= 2;
+    while (apart * 2 <= n && covers(apart * 2) >= layEnough) apart *= 2;
     lastPlaneStride = apart;
     struct Sampled {
         glm::vec3 at, normal;
@@ -1132,27 +1132,28 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
     // Where the pen touches when a dab's turn comes: its ray, against the surface as the dabs before have left it. (Seen at a slant the raised surface meets the
     // ray beside the old place, not above it.) First the sample's own triangles, then the grid's where that was hit.
     std::vector<std::vector<uint32_t>> by(C); // each triangle's dabs so far, in order
-    const auto meet = [&](size_t k, glm::vec3& at) {
-        const glm::vec3 from = dabs[k].center;
-        const float len = glm::length(dabs[k].viewDir);
+    const auto meet = [&](const glm::vec3& from, const glm::vec3& dir, bool frontOnly, RayHit& hit) {
+        const float len = glm::length(dir);
         if (!(len > 1e-9f)) return false;
-        const glm::vec3 way = dabs[k].viewDir / len;
+        const glm::vec3 way = dir / len;
+        glm::vec3 face(0.0f);
         const auto crosses = [&](const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, float& t, float& x, float& y) { // (the plane; x, y: how far towards b and c)
             const glm::vec3 e1 = b - a, e2 = c - a, h = glm::cross(way, e2);
             const float det = glm::dot(e1, h);
-            if (std::abs(det) < 1e-24f) return false;
+            if (std::abs(det) < 1e-24f || (frontOnly && det < 0.0f)) return false;
             const glm::vec3 o = from - a, q = glm::cross(o, e1);
             x = glm::dot(o, h) / det, y = glm::dot(way, q) / det, t = glm::dot(e2, q) / det;
+            face = glm::cross(e1, e2);
             return std::isfinite(x + y + t);
         };
         const glm::vec3 inv(1.0f / (std::abs(way.x) > 1e-20f ? way.x : 1e-20f), 1.0f / (std::abs(way.y) > 1e-20f ? way.y : 1e-20f), 1.0f / (std::abs(way.z) > 1e-20f ? way.z : 1e-20f));
         float best = std::numeric_limits<float>::max(), u = 0.0f, v = 0.0f;
-        size_t hit = C;
+        size_t in = C;
         for (size_t c = 0; c < C; ++c) {
             const Box& box = boxes[c];
             const glm::vec3 t0 = (box.lo - from) * inv, t1 = (box.hi - from) * inv, tn = glm::min(t0, t1), tf = glm::max(t0, t1);
             const float enter = std::max({tn.x, tn.y, tn.z}), leave = std::min({tf.x, tf.y, tf.z}), slack = 1e-4f * baseEdge_;
-            if (enter > leave + slack || enter > best) continue;
+            if (enter > leave + slack || enter > best || leave < 0.0f) continue;
             const Sampled* q = &sample[c * per];
             const auto pos = [&](uint32_t i, uint32_t j) {
                 const Sampled& a = q[MicroMesh::index(i, j, cs)];
@@ -1163,13 +1164,13 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
                     for (int upper = 0; upper < (i + j + 1 < cs ? 2 : 1); ++upper) {
                         float t, x, y;
                         if (!crosses(upper ? pos(i + 1, j + 1) : pos(i, j), upper ? pos(i, j + 1) : pos(i + 1, j), upper ? pos(i + 1, j) : pos(i, j + 1), t, x, y)) continue;
-                        if (x < -1e-4f || y < -1e-4f || x + y > 1.0002f || t >= best) continue;
-                        best = t, hit = c, u = (upper ? float(i + 1) - x : float(i) + x) * float(apart), v = (upper ? float(j + 1) - y : float(j) + y) * float(apart);
+                        if (x < -1e-4f || y < -1e-4f || x + y > 1.0002f || t >= best || t < 0.0f) continue;
+                        best = t, in = c, hit.normal = face, u = (upper ? float(i + 1) - x : float(i) + x) * float(apart), v = (upper ? float(j + 1) - y : float(j) + y) * float(apart);
                     }
         }
-        if (hit == C) return false;
+        if (in == C) return false;
         thread_local std::vector<float> base;
-        const uint32_t tri = cand_[hit];
+        const uint32_t tri = cand_[in];
         MicroTriangle T;
         T.set(m, tri, n);
         const int16_t* g = mm.disp.data() + size_t(tri) * S;
@@ -1180,7 +1181,7 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
             const uint32_t idx = MicroMesh::index(i, j, n);
             float h = float(g[idx]) * mm.step;
             if (!free || free[idx] > 0.0f)
-                for (uint32_t w : by[hit]) h += kernels[w].add(p + nn * h, nn, free ? free[idx] : 1.0f);
+                for (uint32_t w : by[in]) h += kernels[w].add(p + nn * h, nn, free ? free[idx] : 1.0f);
             return p + nn * h;
         };
         for (int tries = 0; tries < 8; ++tries) {
@@ -1190,19 +1191,55 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
             float t, x, y;
             if (!crosses(upper ? grid(i + 1, j + 1) : grid(i, j), upper ? grid(i, j + 1) : grid(i + 1, j), upper ? grid(i + 1, j) : grid(i, j + 1), t, x, y)) break;
             if (std::abs(t - best) > least) break; // (edge-on: the sample's place stands)
-            best = t, u = upper ? float(i + 1) - x : float(i) + x, v = upper ? float(j + 1) - y : float(j) + y;
+            best = t, hit.normal = face, u = upper ? float(i + 1) - x : float(i) + x, v = upper ? float(j + 1) - y : float(j) + y;
             if (x >= -1e-3f && y >= -1e-3f && x + y <= 1.001f) break;
         }
-        at = from + way * best;
+        hit.t = best, hit.triangle = tri, hit.position = from + way * best;
+        if (const float l = glm::length(hit.normal); l > 0.0f) hit.normal /= l;
         return true;
     };
+    // The same with all the stroke has not looked for, which is as it was. The first ray of a dab is the one its place was looked for with: what it meets here
+    // has nothing of the rest before it.
+    size_t asked = 0;
+    const LayCast cast = [&](const glm::vec3& origin, const glm::vec3& dir, bool frontOnly, RayHit& hit) {
+        RayHit near, other;
+        const bool met = meet(origin, dir, frontOnly, near);
+        if (met) hit = near;
+        if (met && asked++ == 0) return true;
+        ++asked;
+        const glm::vec3 way = glm::normalize(dir);
+        glm::vec3 from = origin;
+        for (int tries = 0; tries < 8 && microRaycast(m, bvh, from, way, other, frontOnly); ++tries) {
+            const float t = glm::dot(other.position - origin, way);
+            if (met && t > near.t) break;
+            if (!std::binary_search(cand_.begin(), cand_.end(), other.triangle)) {
+                hit = other, hit.t = t;
+                return true;
+            }
+            from = other.position + way * (1e-3f * baseEdge_); // (one of the stroke's own: it isn't there any more)
+        }
+        return met;
+    };
+    layPlaced.assign(dabs.begin(), dabs.end());
     std::vector<uint32_t> tris, named; // a dab's triangles, by their places in cand_: those that stand in its ball when its turn comes
     for (size_t k = 0; k < D; ++k) {
         LayKernel& d = kernels[k];
         tris.clear();
-        if (!(d.r > 0.0f) || !std::isfinite(d.r) || !std::isfinite(glm::dot(d.center, d.center))) continue;
-        if (k > 0) {
-            meet(k, d.center);
+        LayDab& put = layPlaced[k];
+        asked = 0;
+        if (place) {
+            if (!place(k, cast, put)) put.radius = 0.0f;
+            d = LayKernel(type, put);
+        } else if (RayHit hit; k > 0 && d.r > 0.0f && glm::length(put.viewDir) > 1e-9f) {
+            float back = 0.0f;
+            for (const glm::vec4& b : balls) back = std::max(back, b.w);
+            if (meet(put.center - glm::normalize(put.viewDir) * back, put.viewDir, false, hit)) d.center = put.center = hit.position;
+        }
+        if (!(d.r > 0.0f) || !std::isfinite(d.r) || !std::isfinite(glm::dot(d.center, d.center))) {
+            put.radius = 0.0f;
+            continue;
+        }
+        if (place || k > 0) {
             // (a slant so flat that it went past what was looked for: the dabs one by one, nothing is written yet)
             if (std::none_of(balls.begin(), balls.end(), [&](const glm::vec4& b) { return glm::distance(glm::vec3(b), d.center) + d.r <= b.w * 1.001f; })) return false;
         }
@@ -1261,8 +1298,6 @@ bool MicroStroke::lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const L
     float need = 0.0f;
     for (const Sampled& q : sample) need = std::max(need, std::abs(q.now));
     std::vector<Sampled>().swap(sample);
-    layCenters.clear();
-    for (const LayKernel& d : kernels) layCenters.push_back(d.center);
     layPlaneMs = lapMs(clock);
     std::vector<uint32_t> first, which; // each triangle's dabs, in order; from here on only triangles that have one
     {

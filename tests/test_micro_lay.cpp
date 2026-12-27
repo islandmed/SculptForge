@@ -6,6 +6,7 @@
 #include "GeomInvariants.h"
 #include "TestHarness.h"
 
+#include "app/DabPick.h"
 #include "core/Benchmark.h"
 #include "core/Document.h"
 #include "core/FocusDetail.h"
@@ -47,74 +48,117 @@ Mesh roughSphere(int subdivisions, int level, float rough) {
     return m;
 }
 
-struct Way {
-    std::vector<glm::vec3> eyes, rays;
-};
+// The pen as the app has it: a camera, a canvas, a place on it for each dab and the brush's size in pixels (pickDabAgain: the ring search beside an outline, the
+// radius from the hit, the hit's distance through the stroke's smoother).
+using Way = std::vector<DabPickFrom>;
+constexpr float kWide = 1200.0f, kHigh = 900.0f;
+
+glm::vec2 pixelOf(const Camera& cam, const glm::vec3& p) {
+    const glm::vec3 d = p - cam.position(), right = cam.rotate(glm::vec3(1.0f, 0.0f, 0.0f)), up = cam.rotate(glm::vec3(0.0f, 1.0f, 0.0f));
+    const float t = std::tan(cam.fovY * 0.5f) * glm::dot(d, cam.forward());
+    return {(glm::dot(d, right) / (t * cam.aspect) + 1.0f) * 0.5f * kWide, (1.0f - glm::dot(d, up) / t) * 0.5f * kHigh};
+}
+Camera front() { // on the unit ball
+    Camera cam;
+    cam.distance = 4.0f, cam.aspect = kWide / kHigh;
+    return cam;
+}
+DabPickFrom pen(const Camera& cam, const glm::vec2& at, float radiusPx) {
+    DabPickFrom f;
+    f.camera = cam, f.canvas = {0.0f, 0.0f, kWide, kHigh}, f.x = at.x, f.y = at.y, f.radiusPx = radiusPx;
+    return f;
+}
 Way wayOf(const Stroke& s, float edge) { // over the front, straight at the surface; dabs 0.15 radii apart
     Way w;
-    const float r = s.edges * edge, half = std::max(1.5f * r, 0.12f), step = 0.15f * r;
+    const Camera cam = front();
+    const float r = s.edges * edge, half = std::max(1.5f * r, 0.12f), step = 0.15f * r, px = r / cam.worldPerPixel(glm::vec3(0.0f, 0.0f, 1.0f), kHigh);
     const int count = int(2.0f * half / step);
     for (int k = 0; k < s.times; ++k)
         for (int i = 0; i <= count; ++i) {
             const float a = -half + step * float(k % 2 ? count - i : i);
-            const glm::vec3 out = glm::normalize(glm::vec3(std::sin(a), 0.3f * std::sin(a), std::cos(a)));
-            w.eyes.push_back(out * 3.0f), w.rays.push_back(-out);
+            w.push_back(pen(cam, pixelOf(cam, glm::normalize(glm::vec3(std::sin(a), 0.3f * std::sin(a), std::cos(a)))), px));
         }
     return w;
 }
 
 // Where the pen meets the level. On a streamed one the tile under it is made full first, as the app has done by the time the pen is there.
-bool penAt(Mesh& m, const BVH& bvh, const glm::vec3& eye, const glm::vec3& ray, RayHit& hit) {
-    if (!microRaycast(m, bvh, eye, ray, hit)) return false;
+bool penAt(Mesh& m, const BVH& bvh, const glm::vec3& eye, const glm::vec3& ray, bool frontOnly, RayHit& hit) {
+    if (!microRaycast(m, bvh, eye, ray, hit, frontOnly)) return false;
     if (!m.micro->focus) return true;
     const uint32_t under = hit.triangle;
     m.micro->focus->ensureFull(*m.micro, std::span<const uint32_t>(&under, 1), false);
-    return microRaycast(m, bvh, eye, ray, hit);
+    return microRaycast(m, bvh, eye, ray, hit, frontOnly);
 }
 
-std::unique_ptr<MicroUndo> byDabs(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, bool everyPoint = false, double* ms = nullptr) {
+double since(const std::chrono::steady_clock::time_point& t) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(); }
+
+LayDab dabOf(const Stroke& s, const DabParams& p) {
+    LayDab d;
+    d.center = p.center, d.viewDir = p.viewDir, d.radius = p.radius, d.strength = s.strength, d.invert = s.invert;
+    return d;
+}
+
+struct Took { // ms: the dabs or lay() alone, and the places asked for before it
+    double work = 0.0, picks = 0.0;
+};
+
+std::unique_ptr<MicroUndo> byDabs(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, bool everyPoint = false, Took* ms = nullptr) {
     MicroStroke stroke;
+    PickSmoother smoother;
     if (everyPoint) stroke.adaptive = false; // (today a wide brush is worked out on every second, fourth.. point, its change spread over those between)
     stroke.begin(m);
-    for (size_t k = 0; k < w.eyes.size(); ++k) {
-        RayHit hit;
-        if (!penAt(m, bvh, w.eyes[k], w.rays[k], hit)) continue;
+    const auto cast = [&](const glm::vec3& eye, const glm::vec3& ray, bool frontOnly, RayHit& hit) { return penAt(m, bvh, eye, ray, frontOnly, hit); };
+    for (const DabPickFrom& f : w) {
+        DabParams p;
         const auto t0 = std::chrono::steady_clock::now();
-        stroke.dab(m, bvh, s.type, hit.position, w.rays[k], s.edges * m.micro->baseEdge, s.strength, s.invert, 0.0f, glm::vec3(0.0f, 1.0f, 0.0f), false, 0.0f);
-        if (ms) *ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        const bool on = pickDabAgain(f, cast, &smoother, p);
+        if (ms) ms->picks += since(t0);
+        if (!on) continue;
+        const auto t1 = std::chrono::steady_clock::now();
+        stroke.dab(m, bvh, s.type, p.center, p.viewDir, p.radius, s.strength, s.invert, 0.0f, glm::vec3(0.0f, 1.0f, 0.0f), false, 0.0f);
+        if (ms) ms->work += since(t1);
     }
     return stroke.end(m);
 }
 
-std::unique_ptr<MicroUndo> atOnce(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, MicroStroke& stroke) {
+std::unique_ptr<MicroUndo> atOnce(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, MicroStroke& stroke, Took* ms = nullptr) {
     std::vector<LayDab> dabs;
-    for (size_t k = 0; k < w.eyes.size(); ++k) { // (all on the surface as it is before the stroke)
-        RayHit hit;
-        if (!penAt(m, bvh, w.eyes[k], w.rays[k], hit)) continue;
-        LayDab d;
-        d.center = hit.position, d.viewDir = w.rays[k], d.radius = s.edges * m.micro->baseEdge, d.strength = s.strength, d.invert = s.invert;
-        dabs.push_back(d);
+    const auto t0 = std::chrono::steady_clock::now();
+    for (const DabPickFrom& f : w) { // (all on the surface as it is before the stroke: where to look)
+        DabParams p;
+        const auto cast = [&](const glm::vec3& eye, const glm::vec3& ray, bool frontOnly, RayHit& hit) { return penAt(m, bvh, eye, ray, frontOnly, hit); };
+        dabs.push_back(pickDabAgain(f, cast, nullptr, p) ? dabOf(s, p) : LayDab{});
     }
+    if (ms) ms->picks = since(t0);
     stroke.begin(m);
-    CHECK(stroke.lay(m, bvh, s.type, dabs));
+    PickSmoother smoother;
+    const auto t1 = std::chrono::steady_clock::now();
+    CHECK(stroke.lay(m, bvh, s.type, dabs, [&](size_t k, const MicroStroke::LayCast& cast, LayDab& d) {
+        DabParams p;
+        if (!pickDabAgain(w[k], cast, &smoother, p)) return false;
+        d = dabOf(s, p);
+        return true;
+    }));
+    if (ms) ms->work = since(t1);
     return stroke.end(m);
 }
 
-// The laying's own dabs, but each written before the next, as dab() does: a move of less than half a step is lost every time. `centers`: where the laying had
-// them; none: where the pen meets the surface as it is by then.
-void oneByOne(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, const std::vector<glm::vec3>* centers) {
-    size_t used = 0;
-    for (size_t k = 0; k < w.eyes.size(); ++k) {
-        RayHit hit;
+// The laying's own dabs, but each written before the next, as dab() does: a move of less than half a step is lost every time. `placed`: where the laying had
+// them; none: where the pen puts them on the surface as it is by then.
+void oneByOne(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, const std::vector<LayDab>* placed) {
+    PickSmoother smoother;
+    for (size_t k = 0; k < w.size(); ++k) {
         LayDab d;
-        if (centers) {
-            if (used == centers->size()) break;
-            d.center = (*centers)[used++];
+        if (placed) {
+            if (k == placed->size()) break;
+            d = (*placed)[k];
         } else {
-            if (!penAt(m, bvh, w.eyes[k], w.rays[k], hit)) continue;
-            d.center = hit.position;
+            DabParams p;
+            const auto cast = [&](const glm::vec3& eye, const glm::vec3& ray, bool frontOnly, RayHit& hit) { return penAt(m, bvh, eye, ray, frontOnly, hit); };
+            if (!pickDabAgain(w[k], cast, &smoother, p)) continue;
+            d = dabOf(s, p);
         }
-        d.viewDir = w.rays[k], d.radius = s.edges * m.micro->baseEdge, d.strength = s.strength, d.invert = s.invert;
+        if (!(d.radius > 0.0f)) continue;
         MicroStroke stroke;
         stroke.begin(m);
         CHECK(stroke.lay(m, bvh, s.type, std::span<const LayDab>(&d, 1)));
@@ -191,10 +235,10 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
     const float edge = was.micro->baseEdge, r = s.edges * edge;
     const Way w = way ? *way : wayOf(s, edge);
     Mesh a = fresh ? fresh() : was, b = fresh ? fresh() : was;
-    double today = 0.0;
+    Took today, laid;
     const auto ua = byDabs(a, bvh, s, w, false, &today);
     MicroStroke stroke;
-    const auto ub = atOnce(b, bvh, s, w, stroke);
+    const auto ub = atOnce(b, bvh, s, w, stroke, &laid);
     CHECK(ua && ub);
     if (!ua || !ub) return 1;
     const auto full = [](Mesh& m) { // (to compare: what is still coarse is no brush's doing)
@@ -223,8 +267,9 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
     CHECK(slipped == 0);
     const float div = mb.step / mw.step; // (a widened range: the heights in a coarser step, rounded towards 0)
     std::vector<glm::vec3> centers;
-    for (size_t k = 0; k < w.eyes.size(); ++k)
-        if (RayHit hit; microRaycast(was, bvh, w.eyes[k], w.rays[k], hit)) centers.push_back(hit.position);
+    float widest = r;
+    for (const LayDab& d : stroke.layPlaced)
+        if (d.radius > 0.0f) centers.push_back(d.center), widest = std::max(widest, d.radius);
     for (size_t i = 0; i < N; ++i) {
         const float d0 = float(mw.disp[i]) * mw.step, da = float(ma.disp[i]) * ma.step - d0, db = float(mb.disp[i]) * mb.step - d0;
         highA = std::max(highA, std::abs(da)), highB = std::max(highB, std::abs(db));
@@ -241,7 +286,7 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
         const glm::vec3 c = (was.positions[tr.x] + was.positions[tr.y] + was.positions[tr.z]) / 3.0f;
         float near = 1e30f;
         for (const glm::vec3& p : centers) near = std::min(near, glm::distance(p, c));
-        if (near < 1.2f * r + 2.0f * edge + highB) continue;
+        if (near < 1.2f * widest + 2.0f * edge + highB) continue;
         for (uint32_t k = 0; k < mw.samples; ++k) far += mb.disp[size_t(t) * mw.samples + k] != int16_t(int(mw.disp[size_t(t) * mw.samples + k]) / int(div + 0.5f));
     }
     std::sort(off.begin(), off.end());
@@ -268,13 +313,13 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
     if (far) miss += " FAR";
     if (outside) miss += " OUTSIDE";
     if (!exact) miss += " UNDO";
-    std::printf("  %-8s %-9s r %4.1f edges I %3.0f x%-2d%s | high A %.3f B %.3f edges (%+.1f %%) | off p99 %.2f %% most %.1f %% of it (%zu points) | p99 %.1f steps, far %zu, outside %zu | step %.0fx | today %.1f ms, laid %.1f: find %.1f shells %.1f save %.1f planes %.1f points %.1f stitch %.1f | %s\n", what, brushName(s.type),
+    std::printf("  %-8s %-9s r %4.1f edges I %3.0f x%-2d%s | high A %.3f B %.3f edges (%+.1f %%) | off p99 %.2f %% most %.1f %% of it (%zu points) | p99 %.1f steps, far %zu, outside %zu | step %.0fx | picks %.1f and %.1f | today %.1f ms, laid %.1f: find %.1f shells %.1f save %.1f planes %.1f points %.1f stitch %.1f | %s\n", what, brushName(s.type),
                 double(s.edges), double(s.strength * 100.0f), s.times, s.invert ? " carved" : "", double(highA / edge), double(highB / edge), double((highB / highA - 1.0f) * 100.0f), double(p99 / highA * 100.0f), double(most / highA * 100.0f),
-                off.size(), double(p99 / mb.step), far, outside, double(div), today, stroke.layFindMs + stroke.layCoverMs + stroke.laySaveMs + stroke.layPlaneMs + stroke.layPointsMs + stroke.layStitchMs, stroke.layFindMs, stroke.layCoverMs, stroke.laySaveMs, stroke.layPlaneMs, stroke.layPointsMs, stroke.layStitchMs, miss.empty() ? "ok" : ("MISS" + miss).c_str());
+                off.size(), double(p99 / mb.step), far, outside, double(div), today.picks, laid.picks, today.work, laid.work, stroke.layFindMs, stroke.layCoverMs, stroke.laySaveMs, stroke.layPlaneMs, stroke.layPointsMs, stroke.layStitchMs, miss.empty() ? "ok" : ("MISS" + miss).c_str());
     if (!miss.empty()) { // which of the differences is it?
         Mesh rays = was, centers = was, every = was;
         oneByOne(rays, bvh, s, w, nullptr);
-        oneByOne(centers, bvh, s, w, &stroke.layCenters);
+        oneByOne(centers, bvh, s, w, &stroke.layPlaced);
         (void)byDabs(every, bvh, s, w, true);
         const Apart asIs = against("the laying against today's", was, a, b, highA);
         against("(a) its dabs one by one, the pen cast anew, against today's", was, a, rays, highA);
@@ -322,6 +367,36 @@ TEST(micro_lay_leaves_what_the_dabs_leave) {
 }
 
 // What a mask holds isn't moved by a bit, and a stroke of dabs or of nothing before it is refused or empty.
+// Begun beside the outline, the brush's circle over it, and drawn out over it and back.
+TEST(micro_lay_at_an_outline) {
+    int missed = 0, all = 0;
+    const Mesh was = roughSphere(6, 3, 0.5f);
+    BVH bvh;
+    bvh.build(was);
+    const Camera cam = front();
+    const float away = std::asin(1.0f / cam.distance); // (the ball's outline: where the eye's rays just touch it)
+    const glm::vec3 rim(std::cos(away), 0.0f, std::sin(away));
+    for (const bool begun : {true, false})
+        for (const int kind : {0, 1, 2, 3})
+            for (const float edges : {1.5f, 4.0f, 12.0f}) {
+                Stroke s;
+                s.type = kind < 2 ? BrushType::Clay : kind == 2 ? BrushType::Standard : BrushType::Flatten;
+                s.invert = kind == 0, s.edges = edges;
+                Way w;
+                const float px = edges * was.micro->baseEdge / cam.worldPerPixel(rim, kHigh);
+                const glm::vec2 at = pixelOf(cam, rim);
+                const auto go = [&](float from, float to) { // (in radii beyond the outline)
+                    const int count = int(std::abs(to - from) / 0.15f);
+                    for (int i = 0; i <= count; ++i) w.push_back(pen(cam, at + glm::vec2((from + (to > from ? 0.15f : -0.15f) * float(i)) * px, 0.0f), px));
+                };
+                if (begun) go(0.8f, -2.2f);
+                else go(-2.0f, 1.3f), go(1.3f, -2.0f);
+                missed += one(was, bvh, s, begun ? "from rim" : "over rim", &w), ++all;
+            }
+    std::printf("  %d of %d missed\n", missed, all);
+    CHECK(missed == 0);
+}
+
 // Seen at a slant, all rays the same way: what a dab raises meets the next one's ray beside its old place.
 TEST(micro_lay_seen_at_a_slant) {
     int missed = 0, all = 0;
@@ -334,10 +409,13 @@ TEST(micro_lay_seen_at_a_slant) {
                 Stroke s;
                 s.type = type, s.edges = edges, s.times = 2;
                 Way w;
+                const Camera cam = front();
                 const float r = edges * was.micro->baseEdge, x = std::sin(turned * 0.01745329f), half = std::max(1.5f * r, 0.12f), step = 0.15f * r;
+                const auto on = [&](float y) { return glm::vec3(x, y, std::sqrt(std::max(1.0f - x * x - y * y, 0.0f))); };
+                const float px = r / cam.worldPerPixel(on(0.0f), kHigh);
                 const int count = int(2.0f * half / step);
                 for (int k = 0; k < s.times; ++k)
-                    for (int i = 0; i <= count; ++i) w.eyes.push_back(glm::vec3(x, -half + step * float(k % 2 ? count - i : i), 3.0f)), w.rays.push_back(glm::vec3(0.0f, 0.0f, -1.0f));
+                    for (int i = 0; i <= count; ++i) w.push_back(pen(cam, pixelOf(cam, on(-half + step * float(k % 2 ? count - i : i))), px));
                 missed += one(was, bvh, s, turned < 40.0f ? "at 30" : turned < 50.0f ? "at 45" : "at 60", &w), ++all;
             }
     std::printf("  %d of %d missed\n", missed, all);
@@ -384,6 +462,35 @@ TEST(micro_lay_at_other_strengths_carved_and_under_soft_masks) {
     for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Flatten}) run(hardBase, type, 4.0f, 0.5f, 5, false, "heldbase"), run(hardOwn, type, 4.0f, 0.5f, 5, false, "heldown");
     std::printf("  %d of %d missed\n", missed, all);
     CHECK(missed == 0);
+}
+
+// What the planes' sample costs in shape: 2000 points under the dab against 3000, the largest difference anywhere.
+TEST(micro_lay_planes_from_fewer_points) {
+    const Mesh was = roughSphere(6, 3, 0.5f);
+    BVH bvh;
+    bvh.build(was);
+    double worst = 0.0;
+    for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Flatten, BrushType::Trim})
+        for (const float edges : {4.0f, 12.0f})
+            for (const int times : {1, 5}) {
+                Stroke s;
+                s.type = type, s.edges = edges, s.times = times;
+                const Way w = wayOf(s, was.micro->baseEdge);
+                Mesh a = was, b = was;
+                MicroStroke few, more;
+                more.layEnough = 3000.0f;
+                (void)atOnce(a, bvh, s, w, few), (void)atOnce(b, bvh, s, w, more);
+                float high = 0.0f, off = 0.0f;
+                for (size_t i = 0; i < was.micro->disp.size(); ++i) {
+                    const float h0 = float(was.micro->disp[i]) * was.micro->step, ha = float(a.micro->disp[i]) * a.micro->step, hb = float(b.micro->disp[i]) * b.micro->step;
+                    high = std::max(high, std::abs(hb - h0)), off = std::max(off, std::abs(ha - hb));
+                }
+                const double share = 100.0 * double(off / std::max(high, 1e-12f));
+                worst = std::max(worst, share);
+                std::printf("  brush %d r %4.1f edges x%d: every %u. and every %u. point, at most %.5f edges apart, %.2f %% of the height\n", int(type), double(edges), times, few.lastPlaneStride,
+                            more.lastPlaneStride, double(off / was.micro->baseEdge), share);
+            }
+    CHECK(worst < 5.0);
 }
 
 TEST(micro_lay_on_streamed_tiles) {
@@ -485,10 +592,15 @@ TEST(micro_lay_on_a_real_model) {
                     Stroke s;
                     s.type = type, s.edges = edges, s.times = times;
                     Way w;
+                    RayHit on;
+                    CHECK(microRaycast(was, bvh, eyeOver(places[k]), ray, on));
+                    Camera cam; // (a base edge 8 pixels wide)
+                    cam.aspect = kWide / kHigh, cam.target = on.position, cam.distance = edge * kHigh / (16.0f * std::tan(cam.fovY * 0.5f));
+                    cam.setOrientation(glm::quat_cast(glm::mat3(glm::cross(ray, up), up, -ray)));
                     const float r = edges * edge, half = 1.5f * r, step = 0.15f * r;
                     const int count = int(2.0f * half / step);
                     for (int j = 0; j < times; ++j)
-                        for (int i = 0; i <= count; ++i) w.eyes.push_back(eyeOver(places[k] + side * (-half + step * float(j % 2 ? count - i : i)))), w.rays.push_back(ray);
+                        for (int i = 0; i <= count; ++i) w.push_back(pen(cam, pixelOf(cam, on.position + side * (-half + step * float(j % 2 ? count - i : i))), r / cam.worldPerPixel(on.position, kHigh)));
                     missed += one(was, bvh, s, k ? "rough" : "skin", &w), ++all;
                 }
     }
