@@ -37,6 +37,13 @@ size_t heavyFrom() {
     return least;
 }
 
+// One of how many points of the mesh goes along with a stroke: about a million in all.
+static size_t groundEach(const Mesh& mesh) {
+    size_t each = 1;
+    while (mesh.vertexCount() / each > (size_t(1) << 20)) each *= 2;
+    return each;
+}
+
 bool App::screenFirstOn() const {
 #if defined(SF_IOS) || defined(__ANDROID__)
     return false;
@@ -185,10 +192,30 @@ ScreenSculpt::Dab App::screenFirstBrush(const ScreenSculpt& pic, float x, float 
 void App::screenFirstGround() {
     const Uint64 t0 = SDL_GetTicksNS();
     const ScreenSculpt::Dab d = screenFirstBrush(picture_->pic, lastX_, lastY_);
-    size_t each = 1;
-    while (doc_.mesh.vertexCount() / each > (size_t(1) << 20)) each *= 2;
-    picture_->pic.ground(doc_.mesh, each, &d);
-    SDL_Log("picture stroke: %zu points of the model go along, taken in %.1f ms", picture_->pic.groundPoints(), msSince(t0));
+    const size_t before = pictureTakenAt_ == doc_.undo.revision() ? pictureTaken_.who.size() : 0;
+    if (before == 0) pictureTaken_ = {};
+    picture_->pic.ground(doc_.mesh, groundEach(doc_.mesh), &d, {}, false, {}, &pictureTaken_);
+    pictureTakenAll_ = false;
+    SDL_Log("picture stroke: %zu points of the model go along, taken in %.1f ms (%zu of them read before the press)", picture_->pic.groundPoints(), msSince(t0), before);
+}
+
+void App::screenFirstGather() {
+    const Mesh& mesh = doc_.mesh;
+    if (!screenFirstOn() || mesh.vertexCount() < heavyFrom()) {
+        if (pictureTaken_.each) pictureTaken_ = {};
+        pictureTakenAll_ = false;
+        return;
+    }
+    if (screenFirst_ != ScreenFirst::Off || picture_ || !pictureStrokes_.empty() || drag_ != Drag::None || strokeDraining() || doc_.sculptor.strokeActive() || !pictureWhy_.empty() ||
+        (solver_ && solver_->busy()) || mesh.topologyDirty || mesh.dirtyBegin < mesh.dirtyEnd || mesh.normals.size() != mesh.vertexCount())
+        return;
+    if (pictureTaken_.each == 0 || pictureTakenAt_ != doc_.undo.revision() || pictureTaken_.points != mesh.vertexCount()) {
+        pictureTaken_.start(mesh, groundEach(mesh));
+        pictureTakenAt_ = doc_.undo.revision(), pictureTakenAll_ = false;
+    }
+    if (pictureTakenAll_) return;
+    pictureTakenAll_ = pictureTaken_.take(mesh, size_t(1) << 17); // (some 2 ms)
+    if (!pictureTakenAll_) redrawIn(0.0);
 }
 
 bool App::screenFirstDab(float x, float y, float pressure) {
@@ -216,6 +243,7 @@ bool App::screenFirstDab(float x, float y, float pressure) {
 }
 
 void App::screenFirstShow() {
+    screenFirstGather();
     if (pictureRest_ && (doc_.undo.undoCount() != pictureRestUndo_ || doc_.mesh.topologyDirty || doc_.mesh.dirtyBegin < doc_.mesh.dirtyEnd || !renderer_.pictureStands())) screenFirstRestOver();
     else if (pictureRest_ && std::exchange(pictureRestNew_, false)) redrawIn(0.0); // (this frame has the stroke's end work already)
     else if (pictureRest_ && (afterLiftBusy() || !pictureOnMesh_.empty())) redrawIn(0.0);

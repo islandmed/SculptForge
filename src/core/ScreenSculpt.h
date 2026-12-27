@@ -69,8 +69,18 @@ public:
     // number, what Scratch::weights has for it at lay(); asked on all threads, for these points and the ones beside them only; empty: 1. `edges`: for a rule
     // that asks for them. `shown`: where a point is drawn and its normal, if not where it lies.
     using Weight = std::function<float(uint32_t)>;
+    // Those of them all over the mesh, read before the press, a part at a time while nothing else is done (on a heavy mesh they take longer than a press may).
+    // They hold for the mesh as it stood: ground() looks at some and reads them all again if it has changed; what is missing it reads itself.
+    struct Taken {
+        std::vector<uint32_t> who;
+        std::vector<glm::vec3> pos, nrm;
+        size_t each = 0, points = 0; // of which mesh
+        void start(const Mesh& mesh, size_t each);
+        bool take(const Mesh& mesh, size_t rows); // that many more. True: that was all
+        bool holds(const Mesh& mesh, size_t each) const;
+    };
     void ground(const Mesh& mesh, size_t each, const Dab* brush = nullptr, const Weight& weight = {}, bool edges = false,
-                const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown = {});
+                const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown = {}, Taken* taken = nullptr); // `taken`: used up
     bool grounded(const Dab& d) const; // enough of them under this brush for its plane, or all there are there
     size_t groundPoints() const { return ground_ ? ground_->pos.size() : 0; }
     size_t groundBytes() const;

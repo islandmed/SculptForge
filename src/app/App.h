@@ -729,6 +729,10 @@ private:
     int screenFirstShots_ = 0;
     ScreenSculpt::Dab screenFirstBrush(const ScreenSculpt& pic, float x, float y);
     void screenFirstGround();
+    void screenFirstGather();        // its points, a part each frame while nothing else goes on, so the press needn't read them
+    ScreenSculpt::Taken pictureTaken_;
+    uint64_t pictureTakenAt_ = 0;    // the undo history as they were begun
+    bool pictureTakenAll_ = false;
     void screenFirstRestOver();
     void setPictureStrokes(bool on);
     void drawPictureStrokesChip();

@@ -603,3 +603,38 @@ TEST(screen_sculpt_points_a_cut_hole_left_behind_stay_where_they_are) {
         for (uint32_t v : moved) CHECK(used[v]);
     }
 }
+
+TEST(screen_sculpt_points_read_before_the_press_are_the_same_or_read_again) {
+    const Hills h;
+    const auto strokeOn = [&](const Mesh& mesh, ScreenSculpt::Taken* taken) {
+        ScreenSculpt pic;
+        CHECK(pic.begin(h.v, h.depth));
+        const ScreenSculpt::Dab d = h.dab(BrushType::Clay, 0.0f, 0.0f);
+        pic.ground(mesh, 32, &d, {}, false, {}, taken);
+        h.stroke(pic, BrushType::Clay, 0.0f);
+        return pic.onMesh(nullptr, nullptr);
+    };
+    const auto same = [](const std::vector<ScreenSculpt::OnMesh>& a, const std::vector<ScreenSculpt::OnMesh>& b) {
+        bool all = a.size() == b.size() && !a.empty();
+        for (size_t i = 0; all && i < a.size(); ++i)
+            all = a[i].kernel.center == b[i].kernel.center && a[i].kernel.areaNormal == b[i].kernel.areaNormal && a[i].kernel.areaCenter == b[i].kernel.areaCenter;
+        return all;
+    };
+    const auto want = strokeOn(h.mesh, nullptr);
+    ScreenSculpt::Taken taken;
+    taken.start(h.mesh, 32);
+    CHECK(!taken.take(h.mesh, 1000));
+    CHECK(taken.who.size() == 1000);
+    ScreenSculpt::Taken part = taken;
+    CHECK(same(strokeOn(h.mesh, &part), want)); // (begun only: the rest at the press)
+    CHECK(part.each == 0);
+    while (!taken.take(h.mesh, 1000)) {}
+    const ScreenSculpt::Taken all = taken;
+    CHECK(same(strokeOn(h.mesh, &taken), want));
+    // The mesh has moved since: they don't hold, nor for another number of points.
+    Mesh moved = h.mesh;
+    for (glm::vec3& p : moved.positions) p += h.n * 0.01f;
+    CHECK(all.holds(h.mesh, 32) && !all.holds(moved, 32) && !all.holds(h.mesh, 16));
+    ScreenSculpt::Taken old = all;
+    CHECK(same(strokeOn(moved, &old), strokeOn(moved, nullptr)));
+}
