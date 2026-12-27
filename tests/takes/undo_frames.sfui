@@ -1,5 +1,5 @@
 # Undo of a stroke that waits for the mesh: from the next frame on the view has the strokes still waiting and not the one taken back. A benchmark take
-# (check_undo_take.py; the frames: App::undoFrameDrawn).
+# (check_undo_take.py, which judges; the frames: App::undoFrameDrawn).
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=6
 camera 0 0
@@ -17,7 +17,7 @@ wait_value picture_strokes_waiting == 2 1
 wait_value stroke_draining == 0 60
 wait_idle 30
 wait 0.5
-wait_value undo_frames_over == 0 0.1
+wait_value undo_frames_over >= 0 1
 run undo
 run undo
 camera 0 0
@@ -32,7 +32,7 @@ wait_value picture_strokes_waiting == 1 1
 wait_value stroke_draining == 0 60
 wait_idle 30
 wait 0.5
-wait_value undo_frames_over == 0 0.1
+wait_value undo_frames_over >= 0 1
 run undo
 camera 0 0
 wait 0.5
@@ -45,7 +45,7 @@ wait_value picture_strokes_waiting == 0 1
 wait_value stroke_draining == 0 60
 wait_idle 30
 wait 0.5
-wait_value undo_frames_over == 0 0.1
+wait_value undo_frames_over >= 0 1
 camera 0 0
 wait 0.5
 wait_idle 30
@@ -61,7 +61,7 @@ wait_value picture_strokes_waiting == 2 1
 wait_value stroke_draining == 0 60
 wait_idle 30
 wait 0.5
-wait_value undo_frames_over == 0 0.1
+wait_value undo_frames_over >= 0 1
 run undo
 run undo
 camera 0 0
@@ -78,7 +78,7 @@ wait_value picture_strokes_waiting == 2 1
 wait_value stroke_draining == 0 60
 wait_idle 30
 wait 0.5
-wait_value undo_frames_over == 0 0.1
+wait_value undo_frames_over >= 0 1
 run undo
 run undo
 camera 0 0

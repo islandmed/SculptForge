@@ -664,8 +664,9 @@ double App::undoFramesOver() {
     int most = 0, before = 0;
     for (const UndoFrames::Frame& f : u.frames) {
         drawn += f.times;
-        if (f.view != last.view || &f == &last) continue;
-        compared += f.times, waiting += f.waits ? f.times : 0;
+        if (f.view != last.view) continue;
+        const size_t times = f.times - (&f == &last); // (the last one itself; those before it that are the same to the bit count)
+        compared += times, waiting += f.waits ? times : 0;
         const size_t n = off(f, most);
         if (n > worst || (n && std::getenv("SF_STROKE_LOG"))) SDL_Log("undo frames %d: a frame with %zu pixels off, %s", u.round, n, f.waits ? "strokes waiting" : "none waiting");
         worst = std::max(worst, n);
