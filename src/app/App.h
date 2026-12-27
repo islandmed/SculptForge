@@ -739,6 +739,9 @@ private:
     const char* pictureWaited_ = nullptr;    // the press on hold: why it waits, and since when (the log)
     Uint64 pictureWaitedFrom_ = 0;
     bool replayingHeld_ = false; // replayHeldPointer: its presses came earlier
+    enum class PictureFrame : uint8_t { No, Asked, Drawn }; // the whole frame of a turned view a held press waits for
+    PictureFrame pictureFrame_ = PictureFrame::No;
+    void screenFirstHeld();
     uint64_t pictureNumber_ = 0;
     size_t dabsThinned_ = 0; // dabs left out because the stroke fell behind the pointer (DabQueue::thin), since the start (tests)
     size_t pictureLaid_ = 0; // strokes of the picture that are on the mesh, since the start (tests)

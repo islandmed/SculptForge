@@ -202,7 +202,9 @@ int App::viewSamples() {
     } else if (perf_.framesStill < 1000) {
         ++perf_.framesStill;
     }
-    const bool moving = drag_ == Drag::Orbit || drag_ == Drag::Pan || drag_ == Drag::Zoom || perf_.framesStill < 8;
+    static const int still = [] { const char* v = std::getenv("SF_STILL_FRAMES"); return v && *v ? std::clamp(std::atoi(v), 1, 900) : 8; }(); // (tests: more)
+    if (pictureFrame_ == PictureFrame::Asked) perf_.framesStill = std::max(perf_.framesStill, still); // (a press waits for this frame, and paints on it)
+    const bool moving = drag_ == Drag::Orbit || drag_ == Drag::Pan || drag_ == Drag::Zoom || perf_.framesStill < still;
     size_t triangles = 0;
     for (int i = 0; i < doc_.partCount(); ++i)
         if (doc_.parts[size_t(i)].visible) // (an array's copies are drawn in full too: core/PartArray.h)

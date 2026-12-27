@@ -863,6 +863,7 @@ int App::runUiTest(int w, int h, int fps) {
         touchTick(); // a finger's press that waited for a second finger long enough goes through
         if (interactiveStrokes_) { // (`interactive_strokes on`: what run() does each frame for a stroke's queued dabs)
             flushGrab();
+            screenFirstHeld();
             if (drainNextFrame_ || queueLeftBehind()) {
                 drainNextFrame_ = false;
                 runDrainQueue();
@@ -918,6 +919,7 @@ int App::runUiTest(int w, int h, int fps) {
             screenFirstWaiting();
             applyViewEffects();
             drawSceneViews(w, h, 1);
+            if (pictureFrame_ == PictureFrame::Asked) pictureFrame_ = PictureFrame::Drawn;
         }
         noteStillness();
         applyViewEffects();
@@ -1721,6 +1723,7 @@ int App::run() {
         flushGrab(); // Move: the pointer's moves since the last frame, as one
         flushGizmoDrag(); // a Gizmo drag: where the pointer is now
         flushForgeSphereDrag(); // a Forge Sphere drag: the same
+        screenFirstHeld();
         if (drainNextFrame_ || queueLeftBehind()) { // (the stroke ended last frame: what waited for it runs now, its own frame)
             drainNextFrame_ = false;
             runDrainQueue();
@@ -1866,6 +1869,7 @@ int App::run() {
         renderer_.setPictureWanted(screenFirstOn());
         screenFirstWaiting();
         drawSceneViews(fbW, fbH, samples); // the view, or both panes of a split view (SplitView.cpp)
+        if (pictureFrame_ == PictureFrame::Asked) pictureFrame_ = PictureFrame::Drawn, redrawIn(0.0);
         if (std::exchange(viewShotAsked_, false))
             if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 6);
         // (SF_PICTURE_SHOTS: the mesh once it has stood still for a while, then once more when the view has turned)

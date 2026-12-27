@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# ui_picture_stroke_quick: plays quick_stroke.sfui twice (without and with SF_STROKE_LOG), quick_parts.sfui and quick_turned.sfui in the app's own loop.
+# ui_picture_stroke_quick: plays quick_stroke.sfui twice (without and with SF_STROKE_LOG), quick_parts.sfui and the turned ones below in the app's own loop.
 #   check_quick_take.py APP TAKES_DIR OUT_DIR
 import glob, os, shutil, struct, subprocess, sys
 
@@ -18,7 +18,7 @@ def play(name, take, **more):
     env.update(more)
     run = subprocess.run([app, "--benchmark-script", os.path.join(takes, take + ".sfui"), "--size", "1280x720", "--benchmark-out",
                           os.path.join(out, "take.csv"), "--benchmark-no-video", "--log-dir", out], cwd=out, env=env,
-                         capture_output=True, text=True, timeout=180)
+                         capture_output=True, text=True, timeout=300)
     text = run.stdout + run.stderr
     fails.extend(f"{name}: {line}" for line in text.splitlines() if line.startswith("FAIL"))
     if run.returncode != 0:
@@ -70,26 +70,71 @@ def apart(a, b):
     return max(max(abs(p - q) for p, q in zip(u, v)) for u, v in zip(a, b)) if len(a) == len(b) else float("inf")
 
 
-log, out = play("turned", "quick_turned", SF_PICTURE_LAY_DELAY_MS="1500")
-want("turned", log, "the turned view's drawing with 1 strokes in it", 1)
-want("turned", log, "the next one, on the turned drawing", 1)
-want("turned", log, "number 1 on its picture, done again on the mesh", 1)
-want("turned", log, "press: waits for", 0)
-want("turned", log, "on the mesh and with the renderer", 4)
-names = ("before", "quick", "quick-one", "quick-undone", "waited-one", "waited")
-if not all(os.path.exists(os.path.join(out, n + ".ply")) for n in names):
-    fails.append("turned: an export is missing")
-else:
+# Strokes pressed on a turned view while those before are still being laid begin on the drawing of that view, and leave the mesh the same ones do that wait.
+def turned(name, strokes, still, parts=False):
+    """strokes: (yaw, x0, y0, x1, y1). still: the turned view stands before the press; else the press comes at once and gets one whole frame."""
+    lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "run part_rename to=Body index=0", "camera 0 0", "key f", "wait_idle 30"]
+    if parts:
+        lines += ["run part_append type=sphere name=Cover", "run transform scale=0.3,0.3,0.3 pivot=origin", "run transform translate=0.1,0.1,1.0",
+                  "run part_select name=Body", "wait_idle 30"]
+    begin = ["run open path=start.sfproj", "camera 0 0", "wait_idle 30", "brush_size 30", "wait 1"]
+    lines += ["run save_project path=start.sfproj"] + begin
+    done = ["wait_value picture_strokes_waiting == 0 60", "wait_value stroke_draining == 0 60", "wait_idle 30", "wait_value picture_strokes_before == 0 1"]
+
+    def export(what):
+        return ["run export_ply path=" + what + ".ply", "wait_idle 30"]
+
+    def stroke(i):
+        return "drag_frames " + " ".join(f"{v:.2f}" for v in strokes[i][1:]) + f" 8 {name}-{i + 1}"
+
+    lines += export("before")
+    for i, s in enumerate(strokes):
+        if i:
+            lines.append(f"wait_value picture_strokes_waiting == {i} 1")
+            if s[0] != strokes[i - 1][0]:
+                lines += [f"camera {s[0]} 0"] + (["wait 0.3"] if still else [])
+        lines.append(stroke(i))
+    lines += done
+    for i in range(len(strokes), 0, -1):
+        lines += export(f"quick{i}") + ["key ctrl+z", "wait_idle 30"]
+    lines += export("undone")
+    for again in ("waited", "waited-again"):
+        lines += begin
+        for i, s in enumerate(strokes):
+            if i and s[0] != strokes[i - 1][0]:
+                lines += [f"camera {s[0]} 0", "wait 1", "wait_idle 30"]
+            lines += [stroke(i)] + done + export(f"{again}{i + 1}")
+    script = os.path.join(root, name + ".sfui")
+    open(script, "w").write("\n".join(lines) + "\n")
+    log, out = play(name, script[:-5], SF_PICTURE_LAY_DELAY_MS="3000", **({} if still else {"SF_STILL_FRAMES": "40"}))  # (the press surely among them)
+    want(name, log, "the turned view's drawing with", 1)
+    want(name, log, "the next one, on the turned drawing", 1)
+    want(name, log, "number 1 on its picture, done again on the mesh", 1)
+    want(name, log, "press: waits for", 0 if still else 1)
+    want(name, log, "to its first dab: one whole frame of the turned view", 0 if still else 1)
+    want(name, log, "on the mesh and with the renderer", 3 * len(strokes))
+    names = ["before", "undone"] + [f"{k}{i + 1}" for k in ("quick", "waited", "waited-again") for i in range(len(strokes))]
+    if not all(os.path.exists(os.path.join(out, n + ".ply")) for n in names):
+        fails.append(f"{name}: an export is missing")
+        return
     mesh = {n: points(os.path.join(out, n + ".ply")) for n in names}
-    high = apart(mesh["waited"], mesh["waited-one"])
-    print(f"turned: the second stroke moves up to {high:.6f}; quick against waited {apart(mesh['quick'], mesh['waited']):.6f}, "
-          f"the first ones {apart(mesh['quick-one'], mesh['waited-one']):.6f}, undone {apart(mesh['quick-undone'], mesh['before']):.6f}")
-    if not high > 0 or apart(mesh["quick"], mesh["quick-one"]) == 0:
-        fails.append("turned: a second stroke moved nothing")
-    if apart(mesh["quick-undone"], mesh["before"]) != 0:
-        fails.append("turned: two undos don't give the mesh back")
-    if apart(mesh["quick"], mesh["waited"]) > 0.02 * high:  # (the waited one's picture is the card's, the other's is cast on the mesh)
-        fails.append("turned: the quick stroke is not the one that waited")
+    if apart(mesh["undone"], mesh["before"]) != 0:
+        fails.append(f"{name}: as many undos as strokes don't give the mesh back")
+    for i in range(1, len(strokes) + 1):
+        high = apart(mesh[f"waited{i}"], mesh[f"waited{i - 1}" if i > 1 else "before"])
+        off, own = apart(mesh[f"quick{i}"], mesh[f"waited{i}"]), apart(mesh[f"waited{i}"], mesh[f"waited-again{i}"])
+        print(f"{name}: stroke {i} moves up to {high:.6f}; quick against waited {off:.6f}, the waited one against itself {own:.6f}")
+        if not high > 0:
+            fails.append(f"{name}: stroke {i} moved nothing")
+        if off > (0 if i == 1 else 0.01 * high):  # (the first is the same stroke from the same view)
+            fails.append(f"{name}: stroke {i} is not the one that waited: {off:.6f} apart, it moves {high:.6f}")
+
+
+cross = [(0, 0.44, 0.44, 0.56, 0.50), (25, 0.44, 0.50, 0.56, 0.44)]
+turned("turned", cross, still=True)
+turned("turned-at-once", cross, still=False)
+turned("turned-three", cross + [(25, 0.46, 0.42, 0.52, 0.52)], still=True)
+turned("turned-parts", [(0, 0.44, 0.66, 0.56, 0.70), (25, 0.44, 0.70, 0.56, 0.66)], still=True, parts=True)
 for f in fails:
     print("FAIL", f)
 sys.exit(1 if fails else 0)

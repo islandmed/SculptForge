@@ -380,6 +380,7 @@ void App::replayHeldPointer() {
     // The whole held stroke arrives at once: thinning its backlog would drop most of what was drawn.
     dabQueue_.keep(true);
     replayingHeld_ = true;
+    pictureFrame_ = PictureFrame::No;
     std::optional<PressBrush> picked; // the brush as it is now, where a press had another one
     std::optional<PressTool> switched; // and the mode switched on meanwhile, while a press from before it is replayed
     const auto switchBack = [&] {

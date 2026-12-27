@@ -599,11 +599,19 @@ std::shared_ptr<App::PictureStroke> App::screenFirstTurned() {
     std::vector<uint64_t> all;
     for (const auto* list : {&pictureOnMesh_, &pictureStrokes_})
         for (const auto& p : *list) all.push_back(p->number);
-    if (all != pictureWaiting_) return none("the turned view is not drawn yet");
-    if (perf_.proxyNow || !pictureWaitingWhole_ || !renderer_.showsWaiting(doc_.meshKey(doc_.activePart))) return none("the turned view is drawn without those strokes");
+    // While the view moves, and for some frames after, it is drawn coarser and with fewer pixels: the press ends that, the very next frame is a whole one, and the
+    // press, held with the pen's way since, begins on it (screenFirstHeld). Once: a frame that doesn't do either leaves it to the usual wait.
+    const auto frame = [&](const char* why) {
+        if (!replayingHeld_) pictureFrame_ = PictureFrame::Asked, cancelCameraMove(), redrawIn(0.0);
+        return none(why);
+    };
+    if (all != pictureWaiting_) return frame("the turned view is not drawn yet");
+    if (perf_.movingNow) return frame("one whole frame of the turned view");
+    if (!pictureWaitingWhole_) return none("the turned view is drawn without those strokes");
+    if (!renderer_.showsWaiting(doc_.meshKey(doc_.activePart))) return frame("the last frame left those strokes out");
     const Uint64 t0 = SDL_GetTicksNS();
     ScreenSculpt::View v;
-    if (!screenFirstHold(v, true)) return none("no picture of the turned view");
+    if (!screenFirstHold(v, true)) return frame("no picture of the turned view");
     const double read = msSince(t0);
     std::shared_ptr<PictureStroke> p = newPictureStroke();
     if (!p->pic.begin(v, screenDepth_) || !renderer_.pictureByDabs(v.view, v.proj)) {
@@ -768,14 +776,22 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     return true;
 }
 
+// Before anything is laid or put on the mesh: the frame a held press asked for is drawn.
+void App::screenFirstHeld() {
+    if (pictureFrame_ != PictureFrame::Drawn) return;
+    pictureFrame_ = PictureFrame::No;
+    if (!pictureStrokes_.empty() && drainQueue_.size() == 1 && drainQueue_.front().first == kHeldPress) runDrainQueue(); // (more than the press waits: in its order, then)
+}
+
 bool App::screenFirstPress(float x, float y, Uint8 button) {
     SF_SPAN("picture: press");
     if (!replayingHeld_) pictureWaited_ = nullptr;
     if (pictureStrokes_.empty() && !pictureRest_) return false;
     pictureWaitWhy_ = "?";
     const bool taken = screenFirstPressNow(x, y, button);
-    if (!taken && !pictureStrokes_.empty() && !pictureWaited_) {
-        pictureWaited_ = pictureWaitWhy_, pictureWaitedFrom_ = SDL_GetTicksNS();
+    if (!taken && !pictureStrokes_.empty()) {
+        if (!pictureWaited_) pictureWaitedFrom_ = SDL_GetTicksNS();
+        pictureWaited_ = pictureWaitWhy_; // (held once more: the last reason, and all of the time)
         SDL_Log("press: waits for %zu strokes being laid: %s", pictureStrokes_.size(), pictureWaited_);
     }
     static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
