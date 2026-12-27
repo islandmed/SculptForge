@@ -17,6 +17,12 @@ namespace {
 
 constexpr float kCarried = 0.35f; // a box is carried by its points where its half diagonal is under this much of the smallest dab; else padded
 constexpr size_t kPage = 256;
+constexpr size_t kBlock = 16; // dabs, in the order laid, under one ball: a point outside it passes them all
+
+struct Ball {
+    glm::vec3 center{0.0f};
+    float radius = 0.0f; // of everything its dabs reach
+};
 
 // A point of the start mesh, as far as it has been taken.
 struct Corner {
@@ -87,6 +93,22 @@ struct MeshRay::State {
     };
     std::vector<std::unique_ptr<std::array<Ground, kPage>>> ground;
     std::vector<uint32_t> stack;
+    std::vector<Ball> balls; // one per full block
+
+    // `one`(dab) for the dabs from `k` on that can reach x as it is by then; x is `one`'s to move. The others cannot move it, so every bit is as if all were asked.
+    template <class One> void through(const glm::vec3& x, size_t k, One&& one) const {
+        while (k < dabs.size()) {
+            const size_t b = k / kBlock, end = std::min((b + 1) * kBlock, dabs.size());
+            if (b < balls.size()) {
+                const glm::vec3 o = x - balls[b].center;
+                if (glm::dot(o, o) >= balls[b].radius * balls[b].radius) {
+                    k = end;
+                    continue;
+                }
+            }
+            for (; k < end; ++k) one(dabs[k]);
+        }
+    }
 
     float weightOf(uint32_t v) {
         if (!weight && !atReach) return 1.0f;
@@ -114,17 +136,16 @@ struct MeshRay::State {
         if (c.done == dabs.size()) return c;
         ScreenSculpt::Point p;
         p.x = c.x, p.from = start->positions[v], p.normal = c.normal, p.index = v, p.note = c.note;
-        size_t k = c.done;
-        if (!carries) // (as good as every corner a ray looks at lies outside most dabs: nothing asked for those)
-            for (; k < dabs.size(); ++k) {
-                const glm::vec3 o = p.x - dabs[k].kernel.center;
-                if (glm::dot(o, o) < dabs[k].reach() * dabs[k].reach()) break;
+        bool asked = carries; // (as good as every corner a ray looks at lies outside most dabs: nothing asked for those)
+        if (asked) p.weight = weightOf(v);
+        through(p.x, c.done, [&](const ScreenSculpt::OnMesh& d) {
+            if (!asked) {
+                const glm::vec3 o = p.x - d.kernel.center;
+                if (!(glm::dot(o, o) < d.reach() * d.reach())) return;
+                asked = true, p.weight = weightOf(v);
             }
-        if (k < dabs.size()) {
-            p.weight = weightOf(v);
-            if (p.weight > 0.0f)
-                for (; k < dabs.size(); ++k) dabs[k].take(p, carries);
-        }
+            if (p.weight > 0.0f) d.take(p, carries);
+        });
         c.x = p.x, c.normal = p.normal, c.note = p.note, c.done = uint32_t(dabs.size());
         return c;
     }
@@ -157,7 +178,7 @@ struct MeshRay::State {
                 ScreenSculpt::Point p;
                 p.x = c.at[i], p.normal = normal;
                 p.from = i < 8 ? glm::vec3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z) : 0.5f * (b.min + b.max);
-                for (size_t k = c.done; k < dabs.size(); ++k) dabs[k].take(p, false);
+                through(p.x, c.done, [&](const ScreenSculpt::OnMesh& d) { d.take(p, false); });
                 c.at[i] = p.x;
             }
             const glm::vec3 middle = c.at[8] - 0.5f * (b.min + b.max);
@@ -191,6 +212,12 @@ void MeshRay::add(const ScreenSculpt::OnMesh& dab) {
     s_->dabs.push_back(dab);
     s_->least = std::min(s_->least, dab.reach());
     s_->carries = s_->carries || (dab.rule && dab.rule->normals);
+    if (const std::vector<ScreenSculpt::OnMesh>& all = s_->dabs; all.size() % kBlock == 0) {
+        Ball ball;
+        for (size_t k = all.size() - kBlock; k < all.size(); ++k) ball.center += all[k].kernel.center / float(kBlock);
+        for (size_t k = all.size() - kBlock; k < all.size(); ++k) ball.radius = std::max(ball.radius, 1.0001f * (glm::distance(ball.center, all[k].kernel.center) + all[k].reach()));
+        s_->balls.push_back(ball);
+    }
 }
 
 bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, bool frontOnly) {
@@ -213,8 +240,12 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
         s.box(n, lo, hi);
         if (!slabs.meets(lo, hi, reach)) continue;
         if (s.tree->isInner(n)) {
-            s.stack.push_back(s.tree->leftChild(n));
-            s.stack.push_back(s.tree->leftChild(n) + 1);
+            // The nearer child last, so it is looked at first and what lies behind a hit need not be: the answer is the same either way.
+            const uint32_t left = s.tree->leftChild(n);
+            const AABB &a = s.tree->nodeBox(left), &b = s.tree->nodeBox(left + 1);
+            const bool leftNearer = glm::dot((a.min + a.max) - (b.min + b.max), way) < 0.0f;
+            s.stack.push_back(left + (leftNearer ? 1 : 0));
+            s.stack.push_back(left + (leftNearer ? 0 : 1));
             continue;
         }
         for (const uint32_t id : s.tree->leafTriangles(n)) {
@@ -259,12 +290,9 @@ const MeshRay::At& MeshRay::at(uint32_t v) {
         g.at.weight = s.weightOf(v), g.at.lean = s.leanOf(v);
     }
     if (g.done == s.dabs.size()) return g.at;
-    for (; g.done < s.dabs.size(); ++g.done) {
-        const ScreenSculpt::OnMesh& d = s.dabs[g.done];
-        ScreenSculpt::Point p{g.at.x, mesh.positions[v], g.at.normal, g.at.weight, v, g.at.note};
-        d.carry(p, std::exp2(2.0f * std::clamp(d.kernel.focal, -1.0f, 1.0f)), g.at.lean);
-        g.at.x = p.x, g.at.normal = p.normal, g.at.note = p.note;
-    }
+    ScreenSculpt::Point p{g.at.x, mesh.positions[v], g.at.normal, g.at.weight, v, g.at.note};
+    s.through(p.x, g.done, [&](const ScreenSculpt::OnMesh& d) { d.carry(p, std::exp2(2.0f * std::clamp(d.kernel.focal, -1.0f, 1.0f)), g.at.lean); });
+    g.at.x = p.x, g.at.normal = p.normal, g.at.note = p.note, g.done = uint32_t(s.dabs.size());
     return g.at;
 }
 
