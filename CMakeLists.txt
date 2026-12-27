@@ -169,6 +169,7 @@ add_library(sculptforge_core STATIC
   src/core/ScreenSculptAgain.cpp
   src/core/ScreenSculptLay.cpp
   src/core/ScreenSculptWait.cpp
+  src/core/ScreenSculptMirror.cpp
   src/core/Dyntopo.cpp
   src/core/DyntopoCommands.cpp
   src/core/Undo.cpp
