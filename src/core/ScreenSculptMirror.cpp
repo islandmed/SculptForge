@@ -338,6 +338,7 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
     Dab d = asked;
     const float r = std::max(d.radius, 1.0f);
     const auto t0 = std::chrono::steady_clock::now();
+    if (!askPicker(asked, only != nullptr)) return false;
     layGrid(r);
     const auto look = [&] {
         if (!(d.x >= 0.0f && d.y >= 0.0f && d.x < float(v_.width) && d.y < float(v_.height))) return false;
@@ -347,7 +348,7 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
     const float full = std::isfinite(d.full) ? std::max(d.full, r) : r;
     glm::vec3 where(0.0f); // the pen touches
     bool known = false;
-    if (ground_ && !ground_->masked && !place(d.x, d.y, full, where, known)) return false;
+    if (ground_ && (told_ || !ground_->masked) && !place(d.x, d.y, full, where, known)) return false;
     if (!look()) { // (sliding over an outline: as pickNearCursor does on the mesh)
         const float z = known ? toPicture(where).z : nearestShown(d.x, d.y, full);
         if (z <= kBackground) return false;
@@ -360,7 +361,7 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
     p.center = inMesh(d.x, d.y, at);
     p.viewDir = -glm::normalize(turn[2]);
     const glm::vec3 ray = ortho_ ? p.viewDir : glm::normalize(p.center - glm::vec3(back_[3]));
-    p.radius = r * (ortho_ ? 1.0f : d0_ * std::exp(-at / f_)) / f_;
+    p.radius = toldRadius_ > 0.0f ? toldRadius_ : r * (ortho_ ? 1.0f : d0_ * std::exp(-at / f_)) / f_;
     p.strength = std::clamp(d.strength, 0.0f, 1.0f), p.invert = d.invert, p.focal = d.focal;
     p.strokeDelta = laid_.empty() ? glm::vec3(0.0f) : p.center - laid_.back().mesh.kernel.center;
     Laid l;
@@ -369,19 +370,20 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
     l.mesh.ray = ray;
     PlaneKernel& k = l.mesh.kernel;
     const auto fromGrid = [&] {
-        k.center = touched(p.center, p.radius, ray);
+        k.center = ground_ && told_ ? where : touched(p.center, p.radius, ray); // (a place asked of the mesh stays: only the plane is the grid's)
         return planeIn(k.center, p.radius, d.focal, p.viewDir, k.areaNormal, k.areaCenter);
     };
     if (ground_) {
         // As dab() does: too few points, on either side, and the whole stroke has its planes from the mesh at lay(); the picture's until then.
-        l.mesh.from = known ? OnMesh::From::Pixel : OnMesh::From::Mean;
+        l.mesh.from = told_ ? OnMesh::From::Asked : known ? OnMesh::From::Pixel : OnMesh::From::Mean;
         const OnMesh seen = l.mesh;
         size_t there = 0;
         if (!known) where = meanPlace(*ground_, l.mesh, !only);
         PickSmoother shown = steady_; // (a dab only shown reads it and doesn't feed it)
-        where = steady(only ? shown : steady_, where, p.radius * full / r);
-        const size_t on = planeOn(*ground_, l.mesh, !only, &where, &there);
-        const bool all = allThere(k.center, k.r, r);
+        if (!(toldRadius_ > 0.0f)) where = steady(only ? shown : steady_, where, p.radius * full / r); // (else the picker has)
+        const bool asked = gather(where, std::max(l.mesh.reach(), 1.5f * k.r));
+        const size_t on = planeOn(asked ? asking_.near : *ground_, l.mesh, !asked && !only, &where, &there);
+        const bool all = asked ? asking_.level == 0 : allThere(k.center, k.r, r);
         bool scarce = on < kFew && !all;
         if (scarce) {
             l.mesh = seen;
@@ -396,7 +398,7 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
         if (twice_ && !only && ground_->twin.empty()) unpaired_ = true;
         if (!laid_.empty())
             if (const glm::vec3 way = k.center - laid_.back().mesh.kernel.center; glm::length(way) > 1e-12f) k.strokeDir = glm::normalize(way);
-        if (l.mesh.rule) l.mesh.rule->onPlane(l.mesh, ground_->sample());
+        if (l.mesh.rule) l.mesh.rule->onPlane(l.mesh, asked ? asking_.near.sample() : ground_->sample());
     } else if (!fromGrid()) {
         return false;
     }
@@ -413,6 +415,7 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
         if (d.rule) ground_->held.push_back(d.rule);
     }
     laid_.push_back(l);
+    if (picker_) picker_->laid(l.mesh);
     const auto t1 = std::chrono::steady_clock::now();
     moveGrid(laid_.back().mesh);
     ++dabs_;

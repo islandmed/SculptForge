@@ -168,6 +168,7 @@ bool App::screenFirstReady(bool last) {
             pictureByCard_ = card && renderer_.pictureByDabs(v.view, v.proj);
             if (pictureByCard_ || !renderer_.pictureOnlyByDabs()) { // (else the stroke would not show: the mesh takes it)
                 if (pictureByCard_) picture_->pic.roam();
+                pictureView_ = v;
                 screenFirstGround();
                 screenFirst_ = ScreenFirst::Painting;
                 screenFirstCamera_ = camera_, screenFirstPlace_ = doc_.activePartInfo().transform, screenFirstPart_ = doc_.activePartInfo().id;
@@ -205,11 +206,43 @@ ScreenSculpt::Dab App::screenFirstBrush(const ScreenSculpt& pic, float x, float 
     return d;
 }
 
+// The view, the canvas and the brush the dabs of a stroke on this picture are picked with, as dabAt has them.
+PicturePickFrom App::screenFirstPickFrom(const ScreenSculpt& pic) const {
+    const DabSettings st = dabSettings();
+    const CanvasRect c = canvasRect();
+    PicturePickFrom f;
+    f.pick.camera = partCamera(), f.pick.canvas = glm::vec4(c.x, c.y, c.w, c.h), f.pick.worldRadius = st.worldRadius, f.pick.culling = st.backfaceCulling;
+    f.scale = c.h > 0.0f ? pic.height() / c.h : 1.0f;
+    f.filter = pickSmoother_, f.filter.reset();
+    return f;
+}
+
 // The points of the mesh that go along with the strokes on this picture: about a million, and as many again round a brush too small for those.
 void App::screenFirstGround() {
     const Uint64 t0 = SDL_GetTicksNS();
-    picture_->press = {groundEach(doc_.mesh), screenFirstBrush(picture_->pic, lastX_, lastY_), {}, false, {}, {}, {}};
+    picture_->press = {groundEach(doc_.mesh), screenFirstBrush(picture_->pic, lastX_, lastY_), {}, false, {}, {}, {}, {}, {}};
     const size_t before = pictureTaken_.holds(doc_.mesh, picture_->press.each) ? pictureTaken_.who.size() : 0;
+    // Not one with marks still waiting for the renderer: a change under the pen couldn't be told from them. That stroke is done again instead.
+    const bool quiet = pictureStrokes_.empty() && !(solver_ && solver_->busy()) && !doc_.mesh.dirty() && doc_.mesh.changeStamp != 0;
+    // Covered faces of another shell are out of the dabs' planes here and of their moves at the lay (ScreenSculptCover.h).
+    picture_->covered.reset();
+    picture_->points = std::make_shared<PicturePoints>();
+    if (const std::shared_ptr<const Shells> shells = doc_.sculptor.pressShells(doc_.mesh)) {
+        const auto depth = std::make_shared<const std::vector<float>>(screenDepth_);
+        const ScreenSculpt::Dab& at = *picture_->press.brush;
+        const float brush = brushInMesh(pictureView_, *depth, at.x, at.y, at.radius);
+        picture_->covered = std::make_shared<const CoveredShells>(doc_.mesh, doc_.bvh, pictureView_, depth, shells, brush);
+        // (a mask and hidden faces join here: PictureWeights::of)
+        // Point by point as the brush comes to them, where the mesh stands still till the lift. Else nothing is asked: that stroke is done again, and asks then.
+        if (quiet)
+            picture_->press.atReach = ScreenSculpt::askedOnce([c = picture_->covered](uint32_t v) { return (*c)(v) ? PictureWeights::kNotThere : 1.0f; }, doc_.mesh.vertexCount());
+    }
+    // (A new picture: nothing is being laid, so the mesh can be asked, until this stroke's own laying begins.)
+    picture_->from = screenFirstPickFrom(picture_->pic);
+    if (quiet)
+        picture_->pic.pickWith(std::make_shared<PicturePick>(picture_->from, doc_.mesh, doc_.bvh, picture_->press.weight, picture_->press.atReach));
+    else
+        picture_->pic.doubt();
     picture_->pic.ground(doc_.mesh, picture_->press, &pictureTaken_);
     pictureTakenAll_ = false;
     SDL_Log("picture stroke: %zu points of the model go along, taken in %.1f ms (%zu read before the press; by %.1f ms all over, %.1f denser ones, %.1f of no triangle, %.1f end)", picture_->pic.groundPoints(), msSince(t0), before,
@@ -370,6 +403,7 @@ bool App::screenFirstRelease() {
     drainStrokeDabs(0.0);
     if (screenFirst_ != ScreenFirst::Painting) return false;
     picture_->pic.lift(); // (every end of a stroke comes through here: the dab it had only begun goes off the picture)
+    picture_->pic.pickWith(nullptr); // (the mesh was only lent while the pen was down: whatever ended the stroke may change it now)
     screenFirstShow();
     if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) { // the picture as the pen left it, beside the mesh's next frame
         screenFirstShot(to, 1);
@@ -385,10 +419,10 @@ bool App::screenFirstRelease() {
 }
 
 // The mesh along a line of sight, for ScreenSculpt::again. On the thread that has the mesh, and its helpers.
-ScreenSculpt::Cast App::screenFirstCast() const {
-    return [this](const glm::vec3& from, const glm::vec3& way, glm::vec3& at) {
+ScreenSculpt::Cast App::screenFirstCast(bool frontOnly) const {
+    return [this, frontOnly](const glm::vec3& from, const glm::vec3& way, glm::vec3& at) {
         RayHit hit;
-        if (!doc_.bvh.raycast(doc_.mesh, from, way, hit)) return false;
+        if (!doc_.bvh.raycast(doc_.mesh, from, way, hit, frontOnly)) return false;
         at = hit.position;
         return true;
     };
@@ -413,14 +447,26 @@ void App::screenFirstLay(PictureStroke& p) {
     // Begun while the strokes before it were not on the mesh: they are now, so what they changed for it is taken from there.
     static const bool keep = [] { const char* v = std::getenv("SF_PICTURE_AGAIN"); return v && *v == '0'; }(); // (to measure what it would be without)
     bool redone = false;
-    if (p.pic.strokesOn() > 1) {
+    std::shared_ptr<const CoveredShells> covered = p.covered;
+    if (p.pic.strokesOn() > 1 || p.pic.doubted()) {
         ++pictureSeconds_;
-        const bool crosses = p.pic.crosses();
+        const bool crosses = p.pic.crosses() || p.pic.doubted();
         if (crosses && !keep) {
             pictureAgainRuns_ = AgainRuns::Now;
-            const ScreenSculpt::Again how = p.pic.again(pictureAgain_, doc_.mesh, p.press, screenFirstCast());
+            // The second time leaves the covered faces out too, asked of the mesh as it is now: by rays, its picture from the mesh covers only its box.
+            ScreenSculpt::Press press = p.press;
+            std::shared_ptr<const CoveredShells> now;
+            if (p.covered) {
+                now = std::make_shared<const CoveredShells>(*p.covered, nullptr);
+                press.weight = {};
+                press.atReach = ScreenSculpt::askedOnce([now](uint32_t v) { return (*now)(v) ? PictureWeights::kNotThere : 1.0f; }, doc_.mesh.vertexCount());
+            }
+            const ScreenSculpt::Again how = p.pic.again(pictureAgain_, doc_.mesh, press, screenFirstCast(p.from.pick.culling),
+                                                        std::make_shared<PicturePick>(p.from, doc_.mesh, doc_.bvh, press.weight, press.atReach));
+            pictureAgain_.pickWith(nullptr); // (the mesh is about to move)
             redone = how == ScreenSculpt::Again::Done;
             if (how == ScreenSculpt::Again::Wrong) SDL_Log("picture stroke: WRONG: done again it would lack its image, its mask or the brush's own formula; laid as it was drawn");
+            if (redone) covered = now;
             pictureAgainRuns_ = AgainRuns::Over;
         }
         pictureRedone_ += redone;
@@ -438,6 +484,20 @@ void App::screenFirstLay(PictureStroke& p) {
                 redone ? "done again on the mesh" : keep ? "kept, as set" : crosses ? "kept, nothing found on the mesh" : "kept, it touches nothing the others moved", ms, far.c_str(), pictureRedone_, pictureSeconds_);
     }
     ScreenSculpt& pic = redone ? pictureAgain_ : p.pic;
+    // The points for the strokes to come, before this one moves the mesh. (Beside covered faces every stroke is done again: there they aren't missed.)
+    if (p.points && !p.covered) {
+        const Uint64 t1 = SDL_GetTicksNS();
+        const PicturePoints::Did did = p.points->laying(p.pic, pic, doc_.mesh, p.press);
+        if (did != PicturePoints::Did::Nothing) SDL_Log("picture stroke: number %d %s the points for the next ones in %.1f ms", p.pic.strokesOn(), did == PicturePoints::Did::Took ? "takes" : "moves", msSince(t1));
+    }
+    pictureScratch_.weights = {};
+    if (covered) {
+        const Uint64 asked = SDL_GetTicksNS();
+        pictureWeights_.begin(doc_.mesh);
+        dropCoveredShells(doc_.mesh, pic, *covered, pictureWeights_);
+        pictureScratch_.weights = pictureWeights_.list();
+        SDL_Log("picture stroke: covered faces at the lay in %.1f ms: %s", msSince(asked), covered->counts().c_str());
+    }
     pic.lay(doc_.mesh, pictureScratch_, points, moves);
     const double laid = msSince(t0);
     doc_.sculptor.moveVertices(doc_.mesh, doc_.bvh, points, moves);
@@ -447,8 +507,8 @@ void App::screenFirstLay(PictureStroke& p) {
     SDL_Log("picture stroke: its dabs, ms in all: whole ones: place %.1f, plane %.1f, points %.1f, picture %.1f; shown ones: place %.1f, plane %.1f, picture %.1f", whole[0], whole[1], whole[2], whole[3],
             shown[0], shown[1], shown[3]);
     std::string from; // one letter a dab, in order
-    for (const ScreenSculpt::OnMesh& d : pic.onMesh(nullptr, nullptr)) from += "-pm"[size_t(d.from)];
-    SDL_Log("picture stroke: its dabs' places, p from a pixel, m from the points' mean, - from the picture alone: %s", from.c_str());
+    for (const ScreenSculpt::OnMesh& d : pic.onMesh(nullptr, nullptr)) from += "-pma"[size_t(d.from)];
+    SDL_Log("picture stroke: its dabs' places, p from a pixel, m from the points' mean, a asked of the mesh, - from the picture alone: %s", from.c_str());
     p.laid = true;
 }
 
@@ -596,7 +656,8 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     strokeInvert_ = invertToggle_ != alt;
     if (screenFirstRefusal()) return false;
     const ScreenSculpt::Dab press = screenFirstBrush(last, x, y);
-    if (!last.grounded(press)) return false; // (a brush made much smaller: once those strokes are laid, a new picture and more points)
+    if (!last.thinned() && !last.grounded(press)) return false; // (thinned: that stroke is done again whatever its points)
+    // (a brush made much smaller: once those strokes are laid, a new picture and more points)
     down();
     straight_ = {};
     strokeAlongNormal_ = strokeAltSmooth_ = precisionActive_ = false;
@@ -621,8 +682,18 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     const Uint64 t0 = SDL_GetTicksNS();
     picture_ = newPictureStroke();
     picture_->pic.beginOn(last);
+    picture_->from = screenFirstPickFrom(picture_->pic); // (for when it is done again: the mesh is being moved now)
     picture_->press = before.press, picture_->press.brush = press; // (one model, one picture: all the rest is the same)
     if (pictureByCard_) picture_->pic.roam(), renderer_.pictureNextStroke();
+    picture_->points = before.points;
+    if (picture_->points && last.thinned()) {
+        const Uint64 t1 = SDL_GetTicksNS();
+        std::vector<const ScreenSculpt*> waiting;
+        for (const auto& s : pictureStrokes_) waiting.push_back(&s->pic);
+        const bool taken = picture_->points->press(picture_->pic, press, waiting);
+        SDL_Log("picture stroke: number %d %s the points taken since the first, %zu strokes waiting, in %.1f ms", picture_->pic.strokesOn(), taken ? "goes on with" : "does without", waiting.size(), msSince(t1));
+    }
+    picture_->covered = before.covered;
     screenFirst_ = ScreenFirst::Painting;
     drag_ = Drag::Stroke;
     const Uint64 lift = before.lift;

@@ -1,0 +1,60 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Covered faces of another shell (skin under a strap), for a stroke laid from the picture: what the brush on the mesh drops dab by dab
+// (Sculpt.cpp dropCoveredFront), found once per stroke. The view stands still during such a stroke.
+#pragma once
+
+#include "core/BVH.h"
+#include "core/ScreenSculpt.h"
+#include "core/ScreenSculptWeights.h"
+
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+#include <span>
+#include <vector>
+
+namespace sf {
+
+struct Shells; // core/Sculpt.h
+
+// The test for ONE point: it faces the eye and another shell of the model lies between it and the eye. The same object answers for
+// ScreenSculpt::ground() at the press and for the list at lay(), so a dab's plane and its moves leave out the same points.
+// `depth` and `v` are those of pic.begin(): a point that is not behind what they show casts no ray. `shells`: the mesh's, shared and never copied (Sculptor::pressShells).
+// `brush`: its radius in the mesh's units. The mesh and `bvh` must stand still while it is asked (any thread). One eye: a mirrored copy of the stroke asks with its own.
+class CoveredShells {
+public:
+    CoveredShells(const Mesh& mesh, const BVH& bvh, const ScreenSculpt::View& v, std::shared_ptr<const std::vector<float>> depth,
+                  std::shared_ptr<const Shells> shells, float brush);
+    // The same test on the mesh as it has become, with `depth` null: no picture to ask first, every facing point casts its ray.
+    CoveredShells(const CoveredShells& of, std::shared_ptr<const std::vector<float>> depth);
+    bool operator()(uint32_t point) const;
+    std::string counts() const; // shells, and of the points asked so far: facing away, not behind the picture, rays cast, covered
+
+private:
+    const Mesh& mesh_;
+    const BVH& bvh_;
+    ScreenSculpt::View v_;
+    std::shared_ptr<const std::vector<float>> depth_;
+    std::shared_ptr<const Shells> shells_;
+    mutable std::atomic<size_t> asked_{0}, away_{0}, open_{0}, rays_{0}, found_{0};
+    glm::vec3 eye_{0.0f}, axis_{0.0f, 0.0f, 1.0f};
+    float lift_ = 0.0f;
+    bool ortho_ = false, ok_ = false;
+};
+
+// The radius in the mesh's units of a brush of `pixels` at pixel (x, y) of the picture (y up), from the surface it shows there, or where it
+// shows none there, from the nearest thing shown.
+float brushInMesh(const ScreenSculpt::View& v, std::span<const float> depth, float x, float y, float pixels);
+
+// The view as a stroke's mirror image has it, for CoveredShells of its own (`depth` null: no picture shows what that eye sees).
+ScreenSculpt::View viewOfImage(ScreenSculpt::View v, const SymCopy& copy);
+
+// Takes into `weights`, as "not there", every point in the stroke's reach that `covered` says so of, held (masked) ones too. -> how many.
+// `image`: in reach of the stroke's mirror image instead, for Scratch::imageWeights (a list of its own, begun with the same mask).
+size_t dropCoveredShells(const Mesh& mesh, const ScreenSculpt& pic, const CoveredShells& covered, PictureWeights& weights, const SymCopy* image = nullptr);
+
+} // namespace sf
