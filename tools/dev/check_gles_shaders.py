@@ -50,8 +50,8 @@ def mesh_variants():
 # every program: name -> (file, [(stage, constant or constant + constant)...], defines)
 # stage is vert, frag or geom; "A+B" is the text of A followed by B.
 PROGRAMS = {
-    "wire": ("Renderer.cpp", [("vert", "kWaitSH+kWireVS"), ("frag", "kWireFS")]),
-    "wire lines": ("Renderer.cpp", [("vert", "kWaitSH+kWireVS"), ("geom", "kWireLineGS"), ("frag", "kWireLineFS")]),
+    "wire": ("Renderer.cpp", [("vert", "kDabSH+kWaitSH+kWireVS"), ("frag", "kWireFS")]),
+    "wire lines": ("Renderer.cpp", [("vert", "kDabSH+kWaitSH+kWireVS"), ("geom", "kWireLineGS"), ("frag", "kWireLineFS")]),
     "vertex id probe": ("Renderer.cpp", [("vert", "kVertexIdVS"), ("frag", "kVertexIdFS")]),
     "background": ("Renderer.cpp", [("vert", "kBgVS"), ("frag", "kBgFS")]),
     "reference image": ("Renderer.cpp", [("vert", "kReferenceVS"), ("frag", "kReferenceFS")]),
@@ -271,6 +271,7 @@ def main():
         print("src/render/GL.cpp: the GLES shader header changed; update ES_HEADER in tools/dev/check_gles_shaders.py")
         return 1
     files = {p.name: constants(p) for p in (ROOT / "src/render").glob("*.cpp")}
+    files["DabShader.h"] = constants(ROOT / "src/render/DabShader.h")
     errors = []
     # a shader constant this check doesn't know
     known = {(f, c) for f, parts, *_ in PROGRAMS.values() for _, expr in parts for c in expr.split("+")}
@@ -285,7 +286,7 @@ def main():
         stages = []
         for stage, expr in parts:
             try:
-                body = "".join(files[fname][c] for c in expr.split("+"))
+                body = "".join((files["DabShader.h"] if c == "kDabSH" else files[fname])[c] for c in expr.split("+"))
             except KeyError as e:
                 errors.append(f"{name}: no constant {e} in src/render/{fname}")
                 break
@@ -296,7 +297,7 @@ def main():
     micro = files["MicroRenderer.cpp"]["kMicroVS"]
     for key, defs in mesh_variants():
         # (micro programs: the micro vertex shader and the mesh fragment shader under MICRO; the geometry shader with TEXTURED)
-        parts = [("vert", micro if "MICRO" in defs else (renderer["kWaitSH"] if "GHOST" in defs else "") + renderer["kMeshVS"]), ("frag", renderer["kMeshFS"])]
+        parts = [("vert", micro if "MICRO" in defs else (files["DabShader.h"]["kDabSH"] + renderer["kWaitSH"] if "GHOST" in defs else "") + renderer["kMeshVS"]), ("frag", renderer["kMeshFS"])]
         if "TEXTURED" in defs:
             parts.insert(1, ("geom", renderer["kMeshGS"]))
         jobs.append((f"mesh variant {key} ({' '.join(defs) or 'plain'})",
