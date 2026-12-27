@@ -162,11 +162,11 @@ TEST(grab_field_big_grab_turns_as_the_laid_mesh) {
     struct Big {
         const char* name;
         float focal;
-        bool connected, mirror, formula;
+        bool connected, mirror;
     };
     const Mesh start = folded(7);
-    for (const Big& c : {Big{"plain", 0.0f, false, false, true}, Big{"Falloff 0.5", 0.5f, false, false, true}, Big{"Falloff -0.5", -0.5f, false, false, false},
-                         Big{"Connected only", 0.0f, true, false, true}, Big{"mirror, overlapping", 0.0f, false, true, false}}) {
+    for (const Big& c : {Big{"plain", 0.0f, false, false}, Big{"Falloff 0.5", 0.5f, false, false}, Big{"Falloff -0.5", -0.5f, false, false},
+                         Big{"Connected only", 0.0f, true, false}, Big{"mirror, overlapping", 0.0f, false, true}}) {
         Mesh mesh = start;
         if (c.connected) twoSheets(mesh);
         DabParams p;
@@ -185,7 +185,8 @@ TEST(grab_field_big_grab_turns_as_the_laid_mesh) {
         d.sculptor.beginGrab(d.mesh, d.bvh, p, Symmetry{c.mirror, false, false});
         GrabField f;
         CHECK(d.sculptor.grabField(d.mesh, f));
-        CHECK((f.verts.size() == d.sculptor.grabVertices()) == c.formula); // (the faces' way also lists the points round the rim)
+        CHECK(f.verts.size() > d.sculptor.grabVertices()); // (and the points round the rim, which turn)
+        CHECK(std::is_sorted(f.verts.begin(), f.verts.end()));
         const glm::vec3 delta = glm::normalize(p.center + glm::vec3(0.2f, 0.5f, 0.0f)) * 0.7f;
         d.sculptor.grab(d.mesh, d.bvh, delta);
         d.sculptor.endStroke();

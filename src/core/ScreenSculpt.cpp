@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 namespace sf {
 
@@ -46,6 +47,8 @@ void ScreenSculpt::Rect::add(const Rect& o) {
 void ScreenSculpt::clear() {
     dabs_ = 0;
     laid_.clear();
+    run_.down = run_.waits = false, run_.way = 0.0, run_.box = {};
+    ground_.reset(), planned_ = false;
     changed_ = {};
     before_.clear(), shown_.clear(), kept_.clear(), notes_.clear();
 }
@@ -80,6 +83,8 @@ bool ScreenSculpt::begin(const View& v, std::span<const float> depth) {
 void ScreenSculpt::beginOn(const ScreenSculpt& b) {
     clear();
     v_ = b.v_, back_ = b.back_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_;
+    ground_ = b.ground_, planned_ = b.planned_;
+    if (ground_) ground_->first.clear(), ground_->notes.clear();
     const std::span<const float> moved = b.moved();
     const size_t n = b.z_.size();
     z0_.resize(n), z_.resize(n), before_.resize(n), shown_.resize(n), moved_.resize(n);
@@ -180,24 +185,54 @@ float ScreenSculpt::Sheet::share(float dx, float dy, float z) const {
     return all > 0.0f ? sum / all : 1.0f;
 }
 
+glm::vec3 ScreenSculpt::toPicture(const glm::vec3& p) const {
+    const glm::vec4 seen = v_.view * glm::vec4(p, 1.0f), c = v_.proj * seen;
+    const float far = std::max(-seen.z, 1e-6f * d0_), inv = 1.0f / (ortho_ ? c.w : far);
+    return {(c.x * inv + 1.0f) * 0.5f * float(v_.width), (c.y * inv + 1.0f) * 0.5f * float(v_.height), ortho_ ? (d0_ - far) * f_ : -f_ * std::log(far / d0_)};
+}
+
+bool ScreenSculpt::settle(float& ax, float& ay, float r) const {
+    if (shows(ax, ay)) return true; // (else sliding over an outline: as pickNearCursor does on the mesh)
+    const int w = v_.width, h = v_.height;
+    const float fromX = ax, fromY = ay;
+    float best = r * r;
+    const int x0 = std::max(0, int(ax - r)), y0 = std::max(0, int(ay - r)), x1 = std::min(w, int(ax + r) + 1), y1 = std::min(h, int(ay + r) + 1);
+    for (int y = y0; y < y1; ++y) {
+        const float dy = float(y) + 0.5f - fromY;
+        if (dy * dy >= best) continue;
+        for (int x = x0; x < x1; ++x) {
+            const float dx = float(x) + 0.5f - fromX, far = dx * dx + dy * dy;
+            if (far < best && z_[size_t(y) * size_t(w) + size_t(x)] > kBackground) best = far, ax = float(x) + 0.5f, ay = float(y) + 0.5f;
+        }
+    }
+    return shows(ax, ay);
+}
+
+bool ScreenSculpt::grounded(const Dab& d) const {
+    constexpr size_t kLeast = 1500; // (fewer, and the plane is up to 2 px off)
+    if (!ground_) return false;
+    const Ground& g = *ground_;
+    if (g.thin == 1) return true;
+    float x = d.x, y = d.y;
+    const float r = std::max(d.radius, 1.0f);
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(r) || !settle(x, y, r)) return true; // (no dab there)
+    const float at = z_[size_t(int(y)) * size_t(v_.width) + size_t(int(x))], reach = r * (ortho_ ? 1.0f : d0_ * std::exp(-at / f_)) / f_;
+    const glm::vec3 center = inMesh(x, y, at);
+    if (g.each == 1 && glm::distance(center, g.denseAt) + reach <= g.denseRadius) return true;
+    size_t in = 0;
+    for (size_t i = 0; i < g.pos.size() && in < kLeast; ++i) {
+        const glm::vec3 o = g.pos[i] - center;
+        in += glm::dot(o, o) < reach * reach;
+    }
+    return in >= kLeast;
+}
+
 bool ScreenSculpt::dab(const Dab& asked) {
     Dab d = asked;
     const int w = v_.width, h = v_.height;
     const float r = std::max(d.radius, 1.0f);
     if (!std::isfinite(d.x) || !std::isfinite(d.y) || !std::isfinite(d.strength) || !std::isfinite(r)) return false;
-    if (!shows(d.x, d.y)) { // (sliding over an outline: as pickNearCursor does on the mesh)
-        float best = r * r;
-        const int x0 = std::max(0, int(d.x - r)), y0 = std::max(0, int(d.y - r)), x1 = std::min(w, int(d.x + r) + 1), y1 = std::min(h, int(d.y + r) + 1);
-        for (int y = y0; y < y1; ++y) {
-            const float dy = float(y) + 0.5f - asked.y;
-            if (dy * dy >= best) continue;
-            for (int x = x0; x < x1; ++x) {
-                const float dx = float(x) + 0.5f - asked.x, far = dx * dx + dy * dy;
-                if (far < best && z_[size_t(y) * size_t(w) + size_t(x)] > kBackground) best = far, d.x = float(x) + 0.5f, d.y = float(y) + 0.5f;
-            }
-        }
-        if (!shows(d.x, d.y)) return false;
-    }
+    if (!settle(d.x, d.y, r)) return false;
     const float at = z_[size_t(int(d.y)) * size_t(w) + size_t(int(d.x))];
     const Rule* rule = d.rule ? d.rule.get() : ruleOf(d.brush);
     const bool clay = !rule && d.brush == BrushType::Clay, standard = !rule && d.brush == BrushType::Standard;
@@ -243,19 +278,10 @@ bool ScreenSculpt::dab(const Dab& asked) {
             if (px * px + py * py < glm::dot(lean, lean)) lean = {px, py};
         }
     }
-    const float facing = std::max(1.0f / std::sqrt(1.0f + glm::dot(lean, lean)), kLeastFacing);
     const float strength = std::clamp(d.strength, 0.0f, 1.0f);
     l.sign = d.invert ? -1.0f : 1.0f;
-    l.push = l.sign * strength * r * 0.06f / facing * d.share; // (as the Standard brush: PlaneKernel::offsetWith)
-    // Clay (clayPlaneAt): a plane a little above the mean, never below the surface under the pen; the higher that is, the less
-    // the dab pulls, so that it lifts its middle on a round form by what it does on a flat one.
     if (clay) l.at += l.sx * (d.x - std::floor(d.x) - 0.5f) + l.sy * (d.y - std::floor(d.y) - 0.5f); // (the pen is beside its pixel's middle: a ring per dab on a steep side)
-    const float standoff = r * 0.05f * strength / facing, z0 = (sz - l.sx * mx - l.sy * my) / sum;
-    const float up = std::max(standoff, l.sign * (l.at - z0));
-    l.base = z0 + l.sign * up;
-    l.deepest = 0.35f * r;
-    l.pull = clayPull(strength) * (up > 1e-6f ? standoff / up : 1.0f) * d.share;
-
+    float z0 = (sz - l.sx * mx - l.sy * my) / sum;
     {
         // The same dab for the mesh. (Going toward the eye a point keeps its pixel, and beside the middle of a perspective view that way isn't
         // square to the picture: the ray leans by `ray`.)
@@ -269,9 +295,35 @@ bool ScreenSculpt::dab(const Dab& asked) {
         p.strokeDelta = laid_.empty() ? glm::vec3(0.0f) : p.center - laid_.back().mesh.kernel.center;
         const glm::vec3 n = glm::normalize(turn * glm::vec3(-lean, 1.0f - glm::dot(lean, ray)));
         l.mesh = {PlaneKernel::forDab(d.brush, p, n, inMesh(d.x + mx / sum, d.y + my / sum, sz / sum)), d.share, rule, glm::normalize(turn[1])};
+        if (ground_) {
+            if (!planeOn(*ground_, l.mesh, !run_.showing)) return false; // (never the picture's instead: which one it is would hang on where the points happen to lie)
+            if (!laid_.empty()) // (from where it touched before to where it touches now, not to where the picture shows it)
+                if (const glm::vec3 way = l.mesh.kernel.center - laid_.back().mesh.kernel.center; glm::length(way) > 1e-12f) l.mesh.kernel.strokeDir = glm::normalize(way);
+            if (rule) rule->onPlane(l.mesh, ground_->sample());
+            // ... and that plane in the picture, for the formulas there.
+            const glm::vec3 m = glm::normalize(v_.view * glm::vec4(l.mesh.kernel.areaNormal, 0.0f)), mid = toPicture(l.mesh.kernel.areaCenter);
+            lean = -glm::vec2(m) / std::max(m.z - glm::dot(glm::vec2(m), ray), kLeastFacing);
+            l.sx = lean.x, l.sy = lean.y;
+            z0 = mid.z - l.sx * (mid.x - d.x) - l.sy * (mid.y - d.y);
+            if (clay) l.at = toPicture(l.mesh.kernel.center).z;
+        }
     }
+    const float facing = std::max(1.0f / std::sqrt(1.0f + glm::dot(lean, lean)), kLeastFacing);
+    l.push = l.sign * strength * r * 0.06f / facing * d.share; // (as the Standard brush: PlaneKernel::offsetWith)
+    // Clay (clayPlaneAt): a plane a little above the mean, never below the surface under the pen; the higher that is, the less
+    // the dab pulls, so that it lifts its middle on a round form by what it does on a flat one.
+    const float standoff = r * 0.05f * strength / facing;
+    const float up = std::max(standoff, l.sign * (l.at - z0));
+    l.base = z0 + l.sign * up;
+    l.deepest = 0.35f * r;
+    l.pull = clayPull(strength) * (up > 1e-6f ? standoff / up : 1.0f) * d.share;
 
     laid_.push_back(l);
+    if (ground_ && !run_.showing) { // (what is only shown hasn't happened)
+        if (rule && rule->remembers && ground_->notes.empty()) ground_->notes.assign(ground_->pos.size(), 0.0f);
+        if ((rule || clay) && ground_->first.empty()) ground_->first = ground_->pos;
+        moveGround(*ground_, l.mesh);
+    }
     if (clay && kept_.empty()) kept_.assign(z_.size(), 1.0f);
     // Another brush: its own formula at the place each pixel shows, and as far toward the eye as brings the surface out by the same (as push / facing).
     const bool other = !clay && !standard;
@@ -298,6 +350,15 @@ bool ScreenSculpt::dab(const Dab& asked) {
     const float wide = other && l.mesh.rule ? r * l.mesh.rule->reach : r; // pixels
     Rect box{std::max(0, int(std::floor(d.x - wide))), std::max(0, int(std::floor(d.y - wide))), std::min(w, int(std::ceil(d.x + wide)) + 1),
              std::min(h, int(std::ceil(d.y + wide)) + 1)};
+    if (run_.showing) {
+        run_.box = box;
+        const auto keep = [&](const std::vector<float>& from, std::vector<float>& to) {
+            to.clear();
+            if (from.empty() || box.empty()) return;
+            for (int y = box.y0; y < box.y1; ++y) to.insert(to.end(), from.begin() + ptrdiff_t(y) * w + box.x0, from.begin() + ptrdiff_t(y) * w + box.x1);
+        };
+        keep(z_, run_.z), keep(moved_, run_.moved), keep(shown_, run_.shown), keep(kept_, run_.kept), keep(notes_, run_.notes);
+    }
     poolFor(size_t(box.y1 - box.y0), [&](size_t from, size_t to) {
         for (int y = box.y0 + int(from); y < box.y0 + int(to); ++y) {
             const float dy = float(y) + 0.5f - d.y, half = std::sqrt(std::max(0.0f, wide * wide - dy * dy));
@@ -325,7 +386,60 @@ bool ScreenSculpt::dab(const Dab& asked) {
     return true;
 }
 
+void ScreenSculpt::unshow() {
+    const Rect box = std::exchange(run_.box, Rect{});
+    if (box.empty()) return;
+    const size_t w = size_t(v_.width), n = size_t(box.x1 - box.x0);
+    const auto back = [&](std::vector<float>& to, const std::vector<float>& from) {
+        for (size_t y = 0; y * n < from.size(); ++y) std::copy_n(from.begin() + ptrdiff_t(y * n), n, to.begin() + ptrdiff_t((size_t(box.y0) + y) * w + size_t(box.x0)));
+    };
+    back(z_, run_.z), back(moved_, run_.moved), back(shown_, run_.shown), back(kept_, run_.kept), back(notes_, run_.notes);
+    changed_.add(box);
+}
+
+bool ScreenSculpt::pen(const Dab& to) {
+    constexpr double kHair = 1e-3; // (five fifths are one)
+    unshow();
+    run_.waits = false;
+    bool any = false;
+    const double way = std::isfinite(to.share) ? std::clamp(double(to.share), 0.0, 64.0) : 0.0;
+    const auto whole = [&](float t) {
+        Dab d = to;
+        d.x = glm::mix(run_.last.x, to.x, t), d.y = glm::mix(run_.last.y, to.y, t);
+        d.radius = glm::mix(run_.last.radius, to.radius, t), d.strength = glm::mix(run_.last.strength, to.strength, t);
+        d.share = 1.0f;
+        any = dab(d) || any;
+    };
+    if (!run_.down) {
+        run_.down = true, run_.last = to, run_.way = 0.0;
+        whole(1.0f);
+    } else {
+        double next = 1.0 - run_.way; // on this piece of the way
+        for (; way >= next - kHair && way > 0.0; next += 1.0) whole(float(std::clamp(next / way, 0.0, 1.0)));
+        run_.way = std::max(way - (next - 1.0), 0.0);
+        run_.last = to;
+    }
+    if (run_.way > kHair) {
+        run_.next = to, run_.next.share = float(std::min(run_.way, 1.0)), run_.waits = true;
+    }
+    if (!any && std::isfinite(to.x) && std::isfinite(to.y) && std::isfinite(to.radius)) { // (no whole dab yet)
+        float x = to.x, y = to.y;
+        any = settle(x, y, std::max(to.radius, 1.0f));
+    }
+    return any;
+}
+
+void ScreenSculpt::lift() {
+    unshow();
+    run_.down = run_.waits = false, run_.way = 0.0;
+}
+
 ScreenSculpt::Rect ScreenSculpt::takeChanged() {
+    if (std::exchange(run_.waits, false)) { // (once a frame, however often the pen reports)
+        run_.showing = true;
+        if (dab(run_.next)) laid_.pop_back(), --dabs_;
+        run_.showing = false;
+    }
     const Rect r = changed_;
     changed_ = {};
     return r;
