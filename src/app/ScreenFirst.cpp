@@ -92,7 +92,7 @@ const char* App::screenFirstRefusal(bool anyBrush) {
     if (mesh.micro || mesh.hasHidden() || doc_.sculptor.dyntopo.enabled) return "Micro, hidden faces or Dynamic";
     if (doc_.sculptor.partBlend) return "more than one Part"; // (Blend across Parts, set for Smooth only)
     if (const char* why = screenFirstPlaceRefusal()) return why; // (ScreenFirstParts.cpp)
-    if (renderSettings_.litsphere < 0 || renderSettings_.pbr()) return "this view or material";
+    if (renderSettings_.xray || doc_.activePartInfo().glass.active()) return "a see-through Part";
     return nullptr;
 }
 
@@ -166,21 +166,23 @@ bool App::screenFirstReady(bool last) {
         const double read = msSince(t0);
         if (picture_->pic.begin(v, screenDepth_)) {
             pictureByCard_ = card && renderer_.pictureByDabs(v.view, v.proj);
-            if (pictureByCard_) picture_->pic.roam();
-            screenFirstGround();
-            screenFirst_ = ScreenFirst::Painting;
-            screenFirstCamera_ = camera_, screenFirstPlace_ = doc_.activePartInfo().transform, screenFirstPart_ = doc_.activePartInfo().id;
-            if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 0);
-            if (std::getenv("SF_PICTURE_CAST")) { // (is the mesh, asked pixel by pixel, where the card drew it?)
-                const Uint64 t1 = SDL_GetTicksNS();
-                ScreenSculpt cast;
-                cast.begin(v, ScreenSculpt::castDepth(v, {0, 0, v.width, v.height}, screenFirstCast()));
-                const double ms = msSince(t1);
-                const ScreenSculpt::Apart by = picture_->pic.apart(cast);
-                SDL_Log("picture stroke: the mesh cast beside the picture drawn: %.4f px of depth at most, %zu of %zu pixels over 1 px, %zu shown in one only, %.1f ms", double(by.most), by.over, by.pixels, by.oneOnly, ms);
+            if (pictureByCard_ || !renderer_.pictureOnlyByDabs()) { // (else the stroke would not show: the mesh takes it)
+                if (pictureByCard_) picture_->pic.roam();
+                screenFirstGround();
+                screenFirst_ = ScreenFirst::Painting;
+                screenFirstCamera_ = camera_, screenFirstPlace_ = doc_.activePartInfo().transform, screenFirstPart_ = doc_.activePartInfo().id;
+                if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 0);
+                if (std::getenv("SF_PICTURE_CAST")) { // (is the mesh, asked pixel by pixel, where the card drew it?)
+                    const Uint64 t1 = SDL_GetTicksNS();
+                    ScreenSculpt cast;
+                    cast.begin(v, ScreenSculpt::castDepth(v, {0, 0, v.width, v.height}, screenFirstCast()));
+                    const double ms = msSince(t1);
+                    const ScreenSculpt::Apart by = picture_->pic.apart(cast);
+                    SDL_Log("picture stroke: the mesh cast beside the picture drawn: %.4f px of depth at most, %zu of %zu pixels over 1 px, %zu shown in one only, %.1f ms", double(by.most), by.over, by.pixels, by.oneOnly, ms);
+                }
+                SDL_Log("picture stroke: %d x %d picture read in %.1f ms, ready in %.1f ms, moved by the %s", v.width, v.height, read, msSince(t0), pictureByCard_ ? "card" : "processor");
+                return true;
             }
-            SDL_Log("picture stroke: %d x %d picture read in %.1f ms, ready in %.1f ms, moved by the %s", v.width, v.height, read, msSince(t0), pictureByCard_ ? "card" : "processor");
-            return true;
         }
     }
     if (!last && !renderer_.pictureFailed() && ++screenFirstWaits_ < 5) return false;

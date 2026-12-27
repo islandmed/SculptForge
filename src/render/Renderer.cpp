@@ -4676,7 +4676,7 @@ bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int&
     pictureHeld_ = false;
     if (takes) takes->clear();
     if (pictureFrom_.z == 0 || !viewFbo_ || pictureFrom_ != glm::ivec3(viewW_, viewH_, viewSamples_) || camera.view() != frameView_ ||
-        camera.projection() != frameProj_ || pictureLitSphere_ < 0)
+        camera.projection() != frameProj_ || !pictureLook_.material.drawable())
         return false;
     const glm::ivec4 rect = pictureRect_;
     if (!picture_.hold(viewFbo_, viewResolveFbo_, viewW_, viewH_, rect, depth, facts ? std::function<bool()>([this] { return drawFacts(); }) : nullptr, activeMasked() ? takes : nullptr)) return false;
@@ -4690,7 +4690,7 @@ bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int&
 
 bool Renderer::pictureByDabs(const glm::mat4& view, const glm::mat4& proj) {
     if (drawList_.size() > 1 && !picture_.hasBehind()) return false;
-    return pictureHeld_ && picture_.byDabs(view, proj, activeMasked());
+    return pictureHeld_ && (picture_.knowsPixels() || pictureSettings_.unlit || !pictureLook_.needsPixels()) && picture_.byDabs(view, proj, activeMasked());
 }
 
 bool Renderer::activeMasked() const {
@@ -4865,8 +4865,8 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
             return samples;
         }
         if (pictureWindow_ == glm::ivec4(width, height, pane, settings.unlit) && pictureScale_ == scale && camera.view() == pictureView_ &&
-            camera.projection() == pictureProj_ && viewResolveFbo_ && glm::ivec2(viewW_, viewH_) == glm::ivec2(pictureFrom_) &&
-            picture_.draw(viewResolveFbo_, pictureProj_, litsphereTexture(pictureLitSphere_), pictureLight_, settings.unlit)) {
+            camera.projection() == pictureProj_ && viewResolveFbo_ && glm::ivec2(viewW_, viewH_) == glm::ivec2(pictureFrom_) && sameLook(pictureSettings_, settings) &&
+            picture_.draw(viewResolveFbo_, pictureProj_, pictureLook_, settings.unlit)) {
             if (pictureSurround_.w > 0.0f) { // the window around a view drawn smaller, as the scaled view leaves it
                 gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
                 gl::Disable(GL_SCISSOR_TEST);
@@ -4888,15 +4888,14 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     pictureFrom_ = glm::ivec3(0);
     // The view target as this frame left it, for holdPicture: what of it goes where in the window.
     const auto keepForPicture = [&](int w, int h, const glm::ivec4& source, const glm::ivec4& to, const glm::vec4& surround, const Viewport& as) {
-        if (!pictureWanted_ || viewport.secondary || settings.pbr()) return;
+        if (!pictureWanted_ || viewport.secondary) return;
         pictureFrom_ = glm::ivec3(w, h, viewSamples_);
         pictureWindow_ = glm::ivec4(width, height, pane, settings.unlit);
         pictureScale_ = scale;
         pictureSource_ = source, pictureTo_ = to, pictureSurround_ = surround;
-        pictureLitSphere_ = litsphereOf(activeLitSphere_, settings);
+        pictureLook_ = pictureLook(settings);
         pictureSettings_ = settings, pictureViewport_ = as;
         pictureRect_ = glm::ivec4(frameViewport_);
-        pictureLight_ = lightRotation(settings.lightYaw, settings.lightPitch);
     };
     if (scale < 0.999f && !directView_ && !scaleFailed_ && pane) {
         // Split view: the pane drawn smaller in its own corner of the frame-size target (the same target every pane
