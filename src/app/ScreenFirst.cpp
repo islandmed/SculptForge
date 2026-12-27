@@ -85,11 +85,11 @@ const char* App::screenFirstRefusal(bool anyBrush) {
         if (strokeType_ != StrokeType::Dots && strokeType_ != StrokeType::LazyMouse) return "this stroke type";
         if (!doc_.brushAlpha.empty() || (alphaPool_ && !alphaPool_->empty()) || rollStroke_ || doc_.stencil.active()) return "an alpha or a stencil";
         if (!accumulate_ || autoMask_.any() || uiPrefs_.connectedOnly || uiPrefs_.viewFalloff || uiPrefs_.contactFacing || uiPrefs_.visibleOnly) return "a brush option";
+        if (strokeBrush_ != BrushType::Standard && (mesh.hasMask() || mesh.hasHidden() || !mesh.layers.empty())) return "Clay over a mask, hidden faces or a layer";
     }
     if (Sculptor::copies(symmetry_).size() != 1) return "symmetry";
-    if (!mesh.layers.empty()) return "layers";
-    if (mesh.hasMask()) return "a mask";
-    if (mesh.micro || mesh.multires || mesh.hasHidden() || doc_.sculptor.dyntopo.enabled) return "levels, hidden faces or Dynamic";
+    if (!mesh.layerTakesOffsets(doc_.activeLayer)) return "layers"; // (its weight is 0: the usual way says so)
+    if (mesh.micro || mesh.multires || doc_.sculptor.dyntopo.enabled) return "levels or Dynamic";
     if (doc_.sculptor.partBlend || doc_.partCount() != 1) return "more than one Part";
     if (doc_.activePartInfo().transform != glm::mat4(1.0f) || &displayedMesh() != &doc_.mesh) return "a Part that was moved";
     if (uiPrefs_.splitView || uiPrefs_.viewResolution != 100 || renderSettings_.litsphere < 0 || renderSettings_.pbr() || renderSettings_.unlit) return "this view or material";
@@ -159,7 +159,7 @@ bool App::screenFirstReady(bool last) {
     // The picture must show the mesh as it is now, from here: else the next frame's.
     const Uint64 t0 = SDL_GetTicksNS();
     ScreenSculpt::View v;
-    const bool fresh = !doc_.mesh.topologyDirty && doc_.mesh.dirtyBegin >= doc_.mesh.dirtyEnd && !perf_.proxyNow;
+    const bool fresh = !doc_.mesh.topologyDirty && !doc_.mesh.facesDirty && doc_.mesh.dirtyBegin >= doc_.mesh.dirtyEnd && !perf_.proxyNow;
     if (fresh && renderer_.holdPicture(partCamera(), screenDepth_, v.width, v.height, v.view, v.proj)) {
         const double read = msSince(t0);
         if (picture_->pic.begin(v, screenDepth_)) {
@@ -204,7 +204,7 @@ void App::screenFirstGround() {
     const Uint64 t0 = SDL_GetTicksNS();
     const ScreenSculpt::Dab d = picture_->press = screenFirstBrush(picture_->pic, lastX_, lastY_);
     const size_t before = pictureTaken_.holds(doc_.mesh, groundEach(doc_.mesh)) ? pictureTaken_.who.size() : 0;
-    picture_->pic.ground(doc_.mesh, groundEach(doc_.mesh), &d, {}, false, {}, &pictureTaken_);
+    picture_->pic.ground(doc_.mesh, groundEach(doc_.mesh), &d, screenFirstWeight(), false, {}, &pictureTaken_);
     pictureTakenAll_ = false;
     SDL_Log("picture stroke: %zu points of the model go along, taken in %.1f ms (%zu read before the press; by %.1f ms all over, %.1f denser ones, %.1f of no triangle, %.1f end)", picture_->pic.groundPoints(), msSince(t0), before,
             double(picture_->pic.groundMs()[0]), double(picture_->pic.groundMs()[1]), double(picture_->pic.groundMs()[2]), double(picture_->pic.groundMs()[3]));
@@ -260,7 +260,7 @@ void App::screenFirstShow() {
     if (pictureRest_) {
         const Mesh& mesh = doc_.mesh;
         PictureRest now;
-        now.sameMesh = doc_.undo.undoCount() == pictureRestUndo_ && mesh.changeStamp == pictureRestMesh_ && !mesh.dirty();
+        now.sameMesh = doc_.undo.undoCount() == pictureRestUndo_ && mesh.changeStamp == pictureRestMesh_ && !mesh.dirty() && !mesh.facesDirty; // (hiding faces marks no point)
         now.sameView = renderer_.pictureStands() && partCamera().view() == screenFirstCamera_.view() && partCamera().projection() == screenFirstCamera_.projection();
         now.busy = afterLiftBusy() || !pictureOnMesh_.empty();
         now.owed = renderer_.coarsePendingClusters() > 0;
@@ -354,6 +354,13 @@ bool App::screenFirstRelease() {
     return true;
 }
 
+// What a mask holds and what is hidden, asked for single points: the same as the list for lay() says. Empty: nothing.
+ScreenSculpt::Weight App::screenFirstWeight() const {
+    const Mesh& mesh = doc_.mesh;
+    if (!mesh.hasMask() && !mesh.hasHidden()) return {};
+    return [&mesh](uint32_t v) { return PictureWeights::of(mesh, v); };
+}
+
 // The mesh along a line of sight, for ScreenSculpt::again. On the thread that has the mesh, and its helpers.
 ScreenSculpt::Cast App::screenFirstCast() const {
     return [this](const glm::vec3& from, const glm::vec3& way, glm::vec3& at) {
@@ -374,7 +381,7 @@ void App::screenFirstLay(PictureStroke& p) {
     if (p.pic.strokesOn() > 1) {
         ++pictureSeconds_;
         const bool crosses = p.pic.crosses();
-        if (crosses && !keep) redone = p.pic.again(pictureAgain_, doc_.mesh, groundEach(doc_.mesh), p.press, screenFirstCast());
+        if (crosses && !keep) redone = p.pic.again(pictureAgain_, doc_.mesh, groundEach(doc_.mesh), p.press, screenFirstCast(), screenFirstWeight());
         pictureRedone_ += redone;
         const double ms = msSince(t0);
         const ScreenSculpt::Apart by = redone ? p.pic.apart(pictureAgain_) : ScreenSculpt::Apart{};
@@ -382,6 +389,8 @@ void App::screenFirstLay(PictureStroke& p) {
                 redone ? "done again on the mesh" : keep ? "kept, as set" : crosses ? "kept, nothing found on the mesh" : "kept, it touches nothing the others moved", ms, double(by.most), by.over, by.oneOnly, pictureRedone_, pictureSeconds_);
     }
     ScreenSculpt& pic = redone ? pictureAgain_ : p.pic;
+    pictureWeights_.begin(doc_.mesh);
+    pictureScratch_.weights = pictureWeights_.list();
     pic.lay(doc_.mesh, pictureScratch_, points, moves);
     const double laid = msSince(t0);
     doc_.sculptor.moveVertices(doc_.mesh, doc_.bvh, points, moves);

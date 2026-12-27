@@ -188,8 +188,8 @@ public:
     // of the brush beside it. Once those strokes are on the mesh it is done again, all of it, as from a new picture (ScreenSculptAgain.cpp).
     using Cast = std::function<bool(const glm::vec3& from, const glm::vec3& way, glm::vec3& at)>; // the first of the mesh along a line of sight. Asked on all threads
     bool crosses() const; // on the view, something the strokes before it moved lies where its dabs look or reach, seen or not: else they hold as they are
-    // This stroke anew, into `to`: `mesh` has the ones before it by now, `first` is what ground() got at its press. False: it finds nothing there.
-    bool again(ScreenSculpt& to, const Mesh& mesh, size_t each, const Dab& first, const Cast& cast) const;
+    // This stroke anew, into `to`: `mesh` has the ones before it by now, `first` and `weight` are what ground() got at its press. False: it finds nothing there.
+    bool again(ScreenSculpt& to, const Mesh& mesh, size_t each, const Dab& first, const Cast& cast, const Weight& weight = {}) const;
     static std::vector<float> castDepth(const View& v, const Rect& box, const Cast& cast); // the view's depth buffer within `box`, elsewhere nothing
     struct Apart {
         float most = 0.0f; // in depth, in pixels

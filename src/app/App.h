@@ -84,6 +84,7 @@
 #include "core/Stroke.h"
 #include "core/RollStroke.h"
 #include "core/ScreenSculpt.h"
+#include "core/ScreenSculptWeights.h"
 #include "core/StrokePath.h"
 #include "core/SurfaceCursor.h"
 #include "core/Controller.h"
@@ -716,6 +717,7 @@ private:
     ScreenSculpt::Scratch pictureScratch_;
     ScreenSculpt pictureAgain_; // a stroke begun on others' picture, done again where it is laid (ScreenSculpt::again); that thread's
     size_t pictureSeconds_ = 0, pictureRedone_ = 0; // how many there were; how many of them were
+    PictureWeights pictureWeights_; // what the stroke being laid may move
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
     uint64_t pictureNumber_ = 0;
     void screenFirstWaiting();
@@ -724,6 +726,7 @@ private:
     bool screenFirstPressNow(float x, float y, Uint8 button);
     bool screenFirstRelease();                // the pen lifts. False: there was no such stroke
     ScreenSculpt::Cast screenFirstCast() const;
+    ScreenSculpt::Weight screenFirstWeight() const;
     void screenFirstLay(PictureStroke& p);    // onto the mesh (the solver thread's, or here)
     void screenFirstStart();                  // the next one to the solver thread
     void screenFirstPump();                   // once a frame
@@ -802,6 +805,7 @@ private:
     glm::vec2 predictedPointer() const; // where the pen will be when this frame shows (the cursor, the head)
     static uint64_t meshStateHash(const Mesh& mesh); // --measure-stroke SF_MEASURE_VERIFY=1
     bool verifyStroke(uint64_t before, const std::vector<glm::vec2>& dabs, const std::vector<float>& radii);
+    bool verifyHeld(uint64_t before, const std::vector<glm::vec3>& from); // a stroke on the picture beside a mask or hidden faces (ScreenFirstHeld.cpp)
     bool lastInputPen_ = false; // the last mouse event came from a pen (SDL_PEN_MOUSEID)
     bool penSeen_ = false;
     BrushType strokeBrush_ = BrushType::Standard;
