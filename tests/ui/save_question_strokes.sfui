@@ -13,10 +13,13 @@ run save_project path=waits.sfproj
 expect_value unsaved == 0
 
 # A model's first stroke, not done yet, is unsaved work: closing asks (it closed without a word).
+# Every stroke this script counts on finding unfinished hangs (dab_hang) until it has been looked at: at some speeds it was done first.
+dab_hang 1
 stroke 0.25 0.30 0.35 0.45 0.4 hold
 wait 0.1
 release
 expect_value stroke_draining == 1
+dab_hang off
 app_ask_quit
 wait 0.2
 expect_value quitting == 0
@@ -28,11 +31,14 @@ expect_value quitting == 0
 # Save in that question: the file has the strokes, then the window would close.
 run save_project path=waits.sfproj
 snapshot
+dab_hang 1
 stroke 0.60 0.55 0.75 0.70 0.3 hold
 wait 0.1
 release
 expect_value stroke_draining == 1
-stroke 0.35 0.60 0.45 0.70 0.3
+view_drag 0.40 0.60 0.45 0.68 0.2 # (the second press, while the first stroke still hangs)
+expect_value stroke_draining == 1
+dab_hang off
 app_ask_quit
 wait 0.2
 click "Save##unsaved"
@@ -120,10 +126,12 @@ expect_value unsaved == 1
 # The other order: the Save ends first and the press comes after. The app is already closing then, so it does not ask about that
 # stroke (the real app reads no more input; only this script keeps it alive).
 run save_project path=waits.sfproj
+dab_hang 1
 stroke 0.25 0.30 0.35 0.45 0.4 hold
 wait 0.1
 release
 expect_value stroke_draining == 1
+dab_hang off
 save_then quit
 wait_value strokes_waiting == 0 30
 wait_idle 30
