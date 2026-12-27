@@ -400,7 +400,7 @@ void App::screenFirstLay(PictureStroke& p) {
     bool redone = false;
     if (p.pic.strokesOn() > 1) {
         ++pictureSeconds_;
-        const bool crosses = p.pic.crosses();
+        const bool crosses = p.pic.crosses() || p.pic.doubted();
         if (crosses && !keep) {
             pictureAgainRuns_ = AgainRuns::Now;
             const ScreenSculpt::Again how = p.pic.again(pictureAgain_, doc_.mesh, p.press, screenFirstCast(p.from.pick.culling), std::make_shared<PicturePick>(p.from, doc_.mesh, doc_.bvh, p.press.weight));
