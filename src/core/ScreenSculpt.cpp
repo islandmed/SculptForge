@@ -28,19 +28,8 @@ float ease(float v, float a, float b) {
     return t * t * (3.0f - 2.0f * t);
 }
 
-constexpr int kCell = 8;          // the edges' cells, pixels
-constexpr int kTile = 32;         // pixels: the tiles lay() finds its dabs by
-constexpr float kTogether = 0.3f; // dabs are taken as one up to this share of a whole one
-constexpr float kAtEdge = 4.0f;   // pixels a stroke may move the edge itself
-
 void spline(float t, float (&w)[3]) { // t: 0..1 across the middle one
     w[0] = 0.5f * (1.0f - t) * (1.0f - t), w[2] = 0.5f * t * t, w[1] = 1.0f - w[0] - w[2];
-}
-
-// What a dab may still add where the stroke has moved by `moved` out of `most`: less and less, never a stop that shows.
-float held(float add, float moved, float most) {
-    const float used = std::clamp((add < 0.0f ? -moved : moved) / most, 0.0f, 1.0f);
-    return std::clamp(moved + add * (1.0f - used * used), -most, most) - moved;
 }
 
 } // namespace
@@ -56,17 +45,16 @@ void ScreenSculpt::Rect::add(const Rect& o) {
 
 void ScreenSculpt::clear() {
     dabs_ = 0;
-    widest_ = 0.0f;
     laid_.clear();
-    changed_ = painted_ = {};
+    changed_ = {};
     before_.clear(), shown_.clear(), kept_.clear();
 }
 
-bool ScreenSculpt::begin(const View& v, std::span<const float> depth, float radius, bool clay) {
+bool ScreenSculpt::begin(const View& v, std::span<const float> depth) {
     clear();
     const size_t n = size_t(std::max(v.width, 0)) * size_t(std::max(v.height, 0));
     if (n == 0 || depth.size() < n) return false;
-    v_ = v;
+    v_ = v, back_ = glm::inverse(v.view);
     ortho_ = v.proj[3][3] == 1.0f;
     f_ = v.proj[1][1] * 0.5f * float(v.height);
     if (!(f_ > 0.0f)) return false;
@@ -86,82 +74,30 @@ bool ScreenSculpt::begin(const View& v, std::span<const float> depth, float radi
     }, 1 << 14);
     z_ = z0_;
     moved_.assign(n, 0.0f);
-    findEdges(std::max(radius, 1.0f));
     return true;
 }
 
-void ScreenSculpt::beginOn(const ScreenSculpt& b, float radius, bool clay) {
+void ScreenSculpt::beginOn(const ScreenSculpt& b) {
     clear();
-    v_ = b.v_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_;
+    v_ = b.v_, back_ = b.back_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_;
     const std::span<const float> moved = b.moved();
     const size_t n = b.z_.size();
     z0_.resize(n), z_.resize(n), before_.resize(n), shown_.resize(n), moved_.resize(n);
     poolFor(n, [&](size_t from, size_t to) {
         for (size_t i = from; i < to; ++i) z0_[i] = z_[i] = b.z_[i], before_[i] = shown_[i] = moved[i], moved_[i] = 0.0f;
     }, 1 << 16);
-    findEdges(std::max(radius, 1.0f));
 }
 
 bool ScreenSculpt::shows(float x, float y) const {
     return x >= 0.0f && y >= 0.0f && x < float(v_.width) && y < float(v_.height) && z_[size_t(int(y)) * size_t(v_.width) + size_t(int(x))] > kBackground;
 }
 
-void ScreenSculpt::findEdges(float radius) {
-    const int w = v_.width, h = v_.height, nx = (w + kCell - 1) / kCell, ny = (h + kCell - 1) / kCell;
-    edges_ = {nx, ny, std::vector<float>(size_t(nx) * size_t(ny))};
-    // Only the picture's border holds a stroke back: what lies beyond it stays where it is, so the stroke fades out before it. A step in depth
-    // doesn't: the points behind it take the dabs at their own place and depth (wayAt), so nothing tears, and a stroke held back there would
-    // leave a dent where two folds meet, deeper with each pass.
-    constexpr float inf = std::numeric_limits<float>::infinity();
-    std::vector<float>& far = edges_.most;
-    poolFor(far.size(), [&](size_t from, size_t to) {
-        for (size_t k = from; k < to; ++k) {
-            const int x0 = int(k) % nx * kCell, y0 = int(k) / nx * kCell, x1 = std::min(x0 + kCell, w), y1 = std::min(y0 + kCell, h);
-            bool border = false;
-            for (int y = y0; y < y1 && !border; ++y)
-                for (int x = x0; x < x1 && !border; ++x)
-                    border = (x == 0 || y == 0 || x == w - 1 || y == h - 1) && z0_[size_t(y) * size_t(w) + size_t(x)] > kBackground;
-            far[k] = border ? 0.0f : inf;
-        }
-    }, 256);
-    if (std::all_of(far.begin(), far.end(), [&](float f) { return f == inf; })) {
-        far.clear();
-        return;
-    }
-    const float a = float(kCell), b = a * 1.41421356f;
-    const auto reach = [&](int x, int y, int ox, int oy, float d) {
-        if (x + ox < 0 || y + oy < 0 || x + ox >= nx || y + oy >= ny) return;
-        float& f = far[size_t(y * nx + x)];
-        f = std::min(f, far[size_t((y + oy) * nx + x + ox)] + d);
-    };
-    for (int y = 0; y < ny; ++y)
-        for (int x = 0; x < nx; ++x) reach(x, y, -1, 0, a), reach(x, y, 0, -1, a), reach(x, y, -1, -1, b), reach(x, y, 1, -1, b);
-    for (int y = ny - 1; y >= 0; --y)
-        for (int x = nx - 1; x >= 0; --x) reach(x, y, 1, 0, a), reach(x, y, 0, 1, a), reach(x, y, 1, 1, b), reach(x, y, -1, 1, b);
-    for (float& f : far) f = kAtEdge + std::clamp(f - a, 0.0f, 4.0f * radius); // (an edge may lie anywhere in its cell)
-    for (int round = 0; round < 2; ++round) {
-        const std::vector<float> from = far;
-        const auto line = [&](int x, int y) {
-            const float* row = &from[size_t(std::clamp(y, 0, ny - 1) * nx)];
-            return row[std::max(x - 1, 0)] + 2.0f * row[x] + row[std::min(x + 1, nx - 1)];
-        };
-        for (int y = 0; y < ny; ++y)
-            for (int x = 0; x < nx; ++x) far[size_t(y * nx + x)] = (line(x, y - 1) + 2.0f * line(x, y) + line(x, y + 1)) / 16.0f;
-    }
-}
-
-// (Both fields are kept in cells of about 8 pixels, and what a stroke leaves follows them: read with straight lines from cell to cell, the
-// cells show on the mesh as patches. A quadratic spline over nine of them has no kinks.)
-float ScreenSculpt::Edges::at(float x, float y) const {
-    const float u = std::clamp(x / float(kCell), 0.0f, float(nx)), v = std::clamp(y / float(kCell), 0.0f, float(ny));
-    const int i = std::min(int(u), nx - 1), j = std::min(int(v), ny - 1);
-    float a[3], b[3], sum = 0.0f;
-    spline(u - float(i), a), spline(v - float(j), b);
-    for (int q = 0; q < 3; ++q) {
-        const float* row = &most[size_t(std::clamp(j + q - 1, 0, ny - 1) * nx)];
-        sum += b[q] * (a[0] * row[std::max(i - 1, 0)] + a[1] * row[i] + a[2] * row[std::min(i + 1, nx - 1)]);
-    }
-    return sum;
+glm::vec3 ScreenSculpt::inMesh(float x, float y, float z) const {
+    const float nx = 2.0f * x / float(v_.width) - 1.0f, ny = 2.0f * y / float(v_.height) - 1.0f;
+    const float far = ortho_ ? d0_ - z / f_ : d0_ * std::exp(-z / f_); // along the view's axis
+    const glm::vec3 p = ortho_ ? glm::vec3((nx - v_.proj[3][0]) / v_.proj[0][0], (ny - v_.proj[3][1]) / v_.proj[1][1], -far)
+                               : glm::vec3((nx + v_.proj[2][0]) / v_.proj[0][0] * far, (ny + v_.proj[2][1]) / v_.proj[1][1] * far, -far);
+    return glm::vec3(back_ * glm::vec4(p, 1.0f));
 }
 
 float ScreenSculpt::Laid::add(float dx, float dy, float z) const {
@@ -172,7 +108,7 @@ float ScreenSculpt::Laid::add(float dx, float dy, float z) const {
     if (!(t > 0.0f)) return 0.0f;
     const float f = focal == 0.0f ? t * t * (3.0f - 2.0f * t) : brushFalloff(1.0f - t, 1.0f, focal);
     float d;
-    if (clay) {
+    if (brush == BrushType::Clay) {
         const float gap = std::min(sign * (plane(dx, dy) - z), deepest);
         if (gap <= 0.0f) return 0.0f;
         d = sign * gap * std::min(f * pull, 1.0f);
@@ -263,14 +199,15 @@ bool ScreenSculpt::dab(const Dab& asked) {
         if (!shows(d.x, d.y)) return false;
     }
     const float at = z_[size_t(int(d.y)) * size_t(w) + size_t(int(d.x))];
+    const bool clay = d.brush == BrushType::Clay, standard = d.brush == BrushType::Standard;
     Laid l;
-    l.clay = d.clay, l.x = d.x, l.y = d.y, l.r = r, l.at = at, l.invR = 1.0f / r, l.focal = d.focal, l.share = d.share;
+    l.brush = d.brush, l.x = d.x, l.y = d.y, l.r = r, l.at = at, l.invR = 1.0f / r, l.focal = d.focal, l.share = d.share;
     // Standard is a plain ball, as on the mesh: all that lies in it moves, whichever sheet it is on. (Kept to the sheet under the pen, its hold
     // on what lies behind a rim changed from cell to cell: stairs on the mesh.) Clay fills up to a plane and needs to know which sheet.
-    if (d.clay) l.sheet = sheetUnder(d.x, d.y, r, at, true);
+    if (clay) l.sheet = sheetUnder(d.x, d.y, r, at, true);
     // The mean surface under the brush: how far it leans from the line of sight, and for Clay its height.
-    // (Clay weighs all of it by the brush's falloff, as on the mesh; Standard needs only the direction.)
-    const float reach = d.clay ? r : r * 0.5f, inv = 1.0f / (reach * reach);
+    // (Standard needs only the direction; the others weigh all of it by the brush's falloff, as on the mesh.)
+    const float reach = standard ? r * 0.5f : r, inv = 1.0f / (reach * reach);
     const int step = std::max(1, int(reach / 12.0f)), count = int(reach / float(step)), cx = int(d.x), cy = int(d.y);
     const auto get = [&](int x, int y) { return z_[size_t(std::clamp(y, 0, h - 1)) * size_t(w) + size_t(std::clamp(x, 0, w - 1))]; };
     float sum = 0.0f, sz = 0.0f, gx = 0.0f, gy = 0.0f, mx = 0.0f, my = 0.0f;
@@ -281,7 +218,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
             if (px < 0 || py < 0 || px >= w || py >= h) continue;
             const float dx = float(px) + 0.5f - d.x, dy = float(py) + 0.5f - d.y, c = get(px, py); // (from the pen's exact place, not its pixel's)
             const float far = (dx * dx + dy * dy + (c - at) * (c - at)) * inv;
-            float weight = d.clay ? (far < 1.0f ? brushFalloff(std::sqrt(far), 1.0f, d.focal) : 0.0f) : 1.0f - far;
+            float weight = standard ? 1.0f - far : far < 1.0f ? brushFalloff(std::sqrt(far), 1.0f, d.focal) : 0.0f;
             if (!(weight > 0.0f)) continue;
             if (l.sheet) weight *= l.sheet->share(dx, dy, c);
             const float jump = 4.0f * float(step);
@@ -293,8 +230,8 @@ bool ScreenSculpt::dab(const Dab& asked) {
         }
     if (!(sum > 0.0f)) return false;
     l.sx = gx / sum, l.sy = gy / sum;
-    float lean = l.sx * l.sx + l.sy * l.sy;
-    if (!d.clay) {
+    glm::vec2 lean(l.sx, l.sy);
+    if (!clay) {
         // The slopes leave the jumps in depth out, and of folds that lean the picture shows one side only: level ground under them would count as
         // a steep hillside, each dab lifting it up to 1 / kLeastFacing too far. The plane through the same pixels knows the jumps: the flatter one.
         const float ax = mx / sum, ay = my / sum, az = sz / sum - at;
@@ -302,44 +239,68 @@ bool ScreenSculpt::dab(const Dab& asked) {
         const float det = cxx * cyy - cxy * cxy;
         if (det > 1e-3f * cxx * cyy && det > 0.0f) {
             const float px = (cxz * cyy - cyz * cxy) / det, py = (cyz * cxx - cxz * cxy) / det;
-            lean = std::min(lean, px * px + py * py);
+            if (px * px + py * py < glm::dot(lean, lean)) lean = {px, py};
         }
     }
-    const float facing = std::max(1.0f / std::sqrt(1.0f + lean), kLeastFacing);
+    const float facing = std::max(1.0f / std::sqrt(1.0f + glm::dot(lean, lean)), kLeastFacing);
     const float strength = std::clamp(d.strength, 0.0f, 1.0f);
     l.sign = d.invert ? -1.0f : 1.0f;
     l.push = l.sign * strength * r * 0.06f / facing * d.share; // (as the Standard brush: PlaneKernel::offsetWith)
     // Clay (clayPlaneAt): a plane a little above the mean, never below the surface under the pen; the higher that is, the less
     // the dab pulls, so that it lifts its middle on a round form by what it does on a flat one.
-    if (d.clay) l.at += l.sx * (d.x - std::floor(d.x) - 0.5f) + l.sy * (d.y - std::floor(d.y) - 0.5f); // (the pen is beside its pixel's middle: a ring per dab on a steep side)
+    if (clay) l.at += l.sx * (d.x - std::floor(d.x) - 0.5f) + l.sy * (d.y - std::floor(d.y) - 0.5f); // (the pen is beside its pixel's middle: a ring per dab on a steep side)
     const float standoff = r * 0.05f * strength / facing, z0 = (sz - l.sx * mx - l.sy * my) / sum;
     const float up = std::max(standoff, l.sign * (l.at - z0));
     l.base = z0 + l.sign * up;
     l.deepest = 0.35f * r;
     l.pull = clayPull(strength) * (up > 1e-6f ? standoff / up : 1.0f) * d.share;
 
-    // (No stroke moves anything by more than its radius.)
-    l.held = !edges_.most.empty() && edges_.at(d.x, d.y) <= r + r * 1.1f + 2.0f * float(kCell);
+    {
+        // The same dab for the mesh. (Going toward the eye a point keeps its pixel, and beside the middle of a perspective view that way isn't
+        // square to the picture: the ray leans by `ray`.)
+        const glm::vec2 ray = ortho_ ? glm::vec2(0.0f) : glm::vec2((2.0f * d.x / float(w) - 1.0f + v_.proj[2][0]) / v_.proj[0][0], (2.0f * d.y / float(h) - 1.0f + v_.proj[2][1]) / v_.proj[1][1]);
+        const glm::mat3 turn(back_);
+        DabParams p;
+        p.center = inMesh(d.x, d.y, l.at);
+        p.viewDir = glm::normalize(ortho_ ? -turn[2] : p.center - glm::vec3(back_[3]));
+        p.radius = r * (ortho_ ? 1.0f : d0_ * std::exp(-l.at / f_)) / f_;
+        p.strength = strength, p.invert = d.invert, p.focal = d.focal;
+        p.strokeDelta = laid_.empty() ? glm::vec3(0.0f) : p.center - laid_.back().mesh.kernel.center;
+        const glm::vec3 n = glm::normalize(turn * glm::vec3(-lean, 1.0f - glm::dot(lean, ray)));
+        l.mesh = {PlaneKernel::forDab(d.brush, p, n, inMesh(d.x + mx / sum, d.y + my / sum, sz / sum)), d.share, ruleOf(d.brush), glm::normalize(turn[1])};
+    }
 
     laid_.push_back(l);
-    if (d.clay && kept_.empty()) kept_.assign(z_.size(), 1.0f);
-    Rect box{std::max(0, int(std::floor(d.x - r))), std::max(0, int(std::floor(d.y - r))), std::min(w, int(std::ceil(d.x + r)) + 1),
-             std::min(h, int(std::ceil(d.y + r)) + 1)};
+    if (clay && kept_.empty()) kept_.assign(z_.size(), 1.0f);
+    // Another brush: its own formula at the place each pixel shows, and as far toward the eye as brings the surface out by the same (as push / facing).
+    const bool other = !clay && !standard;
+    const glm::vec3 eye(back_[3]), sight = l.mesh.kernel.viewDir, out = l.mesh.kernel.areaNormal;
+    const float across = 1.0f / std::max(-glm::dot(sight, out), kLeastFacing);
+    const auto otherAdd = [&](int x, int y, float z, float z0) {
+        const float px = float(x) + 0.5f, py = float(y) + 0.5f;
+        const glm::vec3 at3 = inMesh(px, py, z);
+        glm::vec3 by;
+        if (!l.mesh.offset(at3, inMesh(px, py, z0), by)) return 0.0f;
+        const float way = glm::dot(by, out) * across;
+        return ortho_ ? way * f_ : -f_ * std::log(std::max(1.0f - way / glm::distance(at3, eye), 0.01f));
+    };
+    const float wide = other && l.mesh.rule ? r * l.mesh.rule->reach : r; // pixels
+    Rect box{std::max(0, int(std::floor(d.x - wide))), std::max(0, int(std::floor(d.y - wide))), std::min(w, int(std::ceil(d.x + wide)) + 1),
+             std::min(h, int(std::ceil(d.y + wide)) + 1)};
     poolFor(size_t(box.y1 - box.y0), [&](size_t from, size_t to) {
         for (int y = box.y0 + int(from); y < box.y0 + int(to); ++y) {
-            const float dy = float(y) + 0.5f - d.y, half = std::sqrt(std::max(0.0f, r * r - dy * dy));
+            const float dy = float(y) + 0.5f - d.y, half = std::sqrt(std::max(0.0f, wide * wide - dy * dy));
             const int a = std::max(box.x0, int(std::floor(d.x - half))), b = std::min(box.x1, int(std::ceil(d.x + half)) + 1);
             float* z = &z_[size_t(y) * size_t(w)];
             const float* z0r = &z0_[size_t(y) * size_t(w)];
             float* m = &moved_[size_t(y) * size_t(w)];
             float* all = shown_.empty() ? nullptr : &shown_[size_t(y) * size_t(w)];
             const float* was = shown_.empty() ? nullptr : &before_[size_t(y) * size_t(w)];
-            float* kept = d.clay ? &kept_[size_t(y) * size_t(w)] : nullptr;
+            float* kept = clay ? &kept_[size_t(y) * size_t(w)] : nullptr;
             for (int x = a; x < b; ++x) {
                 if (z[x] <= kBackground) continue;
-                float add = l.add(float(x) + 0.5f - d.x, dy, z[x]);
+                const float add = other ? otherAdd(x, y, z[x], z0r[x]) : l.add(float(x) + 0.5f - d.x, dy, z[x]);
                 if (add == 0.0f) continue;
-                if (l.held) add = held(add, z[x] - z0r[x], edges_.at(float(x) + 0.5f, float(y) + 0.5f));
                 if (kept)
                     if (const float gap = l.plane(float(x) + 0.5f - d.x, dy) - z[x]; gap * add > 0.0f) kept[x] *= 1.0f - std::min(add / gap, 1.0f);
                 z[x] += add;
@@ -349,70 +310,8 @@ bool ScreenSculpt::dab(const Dab& asked) {
         }
     }, 16);
     changed_.add(box);
-    painted_.add(box);
     ++dabs_;
-    widest_ = std::max(widest_, r);
     return true;
-}
-
-ScreenSculpt::Together ScreenSculpt::together() const {
-    Together t;
-    for (size_t i = 0; i < laid_.size();) {
-        const Laid& a = laid_[i];
-        size_t end = i + 1;
-        float share = a.share;
-        if (!a.clay) // (Clay fills up to a plane: its dabs don't add up)
-            for (; end < laid_.size(); ++end) {
-                const Laid& b = laid_[end];
-                const float dx = b.x - a.x, dy = b.y - a.y;
-                if (b.clay || b.sign != a.sign || b.focal != a.focal || share + b.share > kTogether || std::abs(b.r - a.r) > 0.05f * a.r || dx * dx + dy * dy > 0.01f * a.r * a.r) break;
-                share += b.share;
-            }
-        Laid l = laid_[i + (end - i) / 2]; // (its sheet stands for all of them)
-        if (end - i > 1) {
-            float x = 0, y = 0, r = 0, at = 0, push = 0;
-            for (size_t k = i; k < end; ++k) {
-                const Laid& b = laid_[k];
-                x += b.x * b.push, y += b.y * b.push, r += b.r * b.push, at += b.at * b.push, push += b.push;
-                l.held |= b.held;
-            }
-            if (push != 0.0f) x /= push, y /= push, r /= push, at /= push, l.ox = x - l.x, l.oy = y - l.y, l.x = x, l.y = y, l.r = r, l.invR = 1.0f / r, l.at = at;
-            l.push = push, l.share = share;
-        }
-        t.dabs.push_back(std::move(l));
-        i = end;
-    }
-    t.nx = (v_.width + kTile - 1) / kTile;
-    const int ny = (v_.height + kTile - 1) / kTile;
-    t.first.push_back(0);
-    for (int j = 0; j < ny; ++j)
-        for (int i = 0; i < t.nx; ++i) {
-            for (size_t k = 0; k < t.dabs.size(); ++k) {
-                const Laid& l = t.dabs[k];
-                const float dx = l.x - std::clamp(l.x, float(i * kTile), float((i + 1) * kTile)), dy = l.y - std::clamp(l.y, float(j * kTile), float((j + 1) * kTile));
-                if (dx * dx + dy * dy < l.r * l.r) t.at.push_back(uint32_t(k));
-            }
-            t.first.push_back(uint32_t(t.at.size()));
-        }
-    return t;
-}
-
-// As dab() moves a pixel, dab after dab, but at the point's own place and depth: read from the pixels instead, their grid shows on the mesh.
-float ScreenSculpt::wayAt(const Together& t, float x, float y, float z) const {
-    const float z0 = z;
-    float most = -1.0f;
-    const size_t tile = size_t(int(y) / kTile) * size_t(t.nx) + size_t(int(x) / kTile);
-    for (uint32_t k = t.first[tile]; k < t.first[tile + 1]; ++k) {
-        const Laid& l = t.dabs[t.at[k]];
-        float add = l.add(x - l.x, y - l.y, z);
-        if (add == 0.0f) continue;
-        if (l.held) {
-            if (most < 0.0f) most = edges_.at(x, y);
-            add = held(add, z - z0, most);
-        }
-        z += add;
-    }
-    return z - z0;
 }
 
 ScreenSculpt::Rect ScreenSculpt::takeChanged() {

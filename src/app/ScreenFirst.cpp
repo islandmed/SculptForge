@@ -145,6 +145,7 @@ void App::screenFirstBegin() {
         return;
     }
     pictureWhy_.clear();
+    afterLiftFinish();
     if (!uiPrefs_.pictureTrial) { // on disk before the first one: a crash must find it there
         uiPrefs_.pictureTrial = true;
         std::string err;
@@ -165,7 +166,7 @@ bool App::screenFirstReady(bool last) {
     const bool fresh = !doc_.mesh.topologyDirty && doc_.mesh.dirtyBegin >= doc_.mesh.dirtyEnd && !perf_.proxyNow;
     if (fresh && renderer_.holdPicture(partCamera(), screenDepth_, v.width, v.height, v.view, v.proj)) {
         const double read = msSince(t0);
-        if (picture_->pic.begin(v, screenDepth_, radiusPx_ * float(v.height) / std::max(canvasRect().h, 1.0f), strokeBrush_ == BrushType::Clay)) {
+        if (picture_->pic.begin(v, screenDepth_)) {
             screenFirst_ = ScreenFirst::Painting;
             screenFirstCamera_ = partCamera();
             if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 0);
@@ -195,7 +196,7 @@ bool App::screenFirstDab(float x, float y, float pressure) {
     d.radius = st.radiusPx * scale * (st.pressureSize ? std::max(pressure, 0.05f) : 1.0f);
     d.strength = std::min(st.strength, kStrongest) * (st.pressureStrength ? pressure : 1.0f); // (turned up in mid-stroke: up to the limit)
     d.focal = st.focal;
-    d.clay = st.brush == BrushType::Clay;
+    d.brush = st.brush;
     d.invert = st.invert;
     // Dabs lie closer here than on the mesh: each does the part of a whole dab that its way is of the usual spacing.
     if (picture_->pic.dabs() > 0)
@@ -223,8 +224,10 @@ float App::screenFirstSpacing(float x, float y, float usual) {
 }
 
 void App::screenFirstShow() {
-    if (pictureRest_ && (SDL_GetTicksNS() >= pictureRestEnd_ || doc_.undo.undoCount() != pictureRestUndo_ || doc_.mesh.topologyDirty || doc_.mesh.dirtyBegin < doc_.mesh.dirtyEnd || !renderer_.pictureStands()))
-        screenFirstRestOver();
+    if (pictureRest_ && (doc_.undo.undoCount() != pictureRestUndo_ || doc_.mesh.topologyDirty || doc_.mesh.dirtyBegin < doc_.mesh.dirtyEnd || !renderer_.pictureStands())) screenFirstRestOver();
+    else if (pictureRest_ && std::exchange(pictureRestNew_, false)) redrawIn(0.0); // (this frame has the stroke's end work already)
+    else if (pictureRest_ && (afterLiftBusy() || !pictureOnMesh_.empty())) redrawIn(0.0);
+    else screenFirstRestOver();
     if (screenFirst_ != ScreenFirst::Painting) return;
     if (partCamera().view() != screenFirstCamera_.view() || partCamera().projection() != screenFirstCamera_.projection()) { // (the view moved under the pen: the stroke ends there)
         const Camera now = camera_;
@@ -256,8 +259,9 @@ void App::screenFirstShot(const char* prefix, int which) { // 0 before, 1 as the
     img.savePng(std::string(prefix) + "-" + std::to_string(n) + kNames[which], error);
 }
 
-std::unique_ptr<App::PictureStroke> App::newPictureStroke() {
-    std::unique_ptr<PictureStroke> p = pictureSpare_ ? std::move(pictureSpare_) : std::make_unique<PictureStroke>();
+std::shared_ptr<App::PictureStroke> App::newPictureStroke() {
+    std::shared_ptr<PictureStroke> p = pictureSpare_ && pictureSpare_.use_count() == 1 ? std::move(pictureSpare_) : std::make_shared<PictureStroke>();
+    pictureSpare_.reset();
     p->label = brushLabel(strokeBrush_);
     p->begun = p->laid = false;
     p->dabMs = 0.0, p->lift = 0;
@@ -315,8 +319,9 @@ void App::screenFirstDone() {
     const bool waits = firstDabPending_; // (the next stroke's pen, down but not pressing yet)
     finishStrokeNow();
     firstDabPending_ = waits;
-    std::unique_ptr<PictureStroke> p = std::move(pictureStrokes_.front());
+    std::shared_ptr<PictureStroke> p = std::move(pictureStrokes_.front());
     pictureStrokes_.pop_front();
+    if (afterLiftBusy()) pictureOnMesh_.push_back(p);
     SDL_Log("picture stroke: on the mesh and with the renderer %.1f ms after the lift, %zu more waiting, undo steps %zu", msSince(p->lift), pictureStrokes_.size(), doc_.undo.undoCount());
     pictureSpare_ = std::move(p); // (cleared by its next begin)
     if (!pictureStrokes_.empty()) {
@@ -328,15 +333,18 @@ void App::screenFirstDone() {
         return;
     }
     drainNextFrame_ = !drainQueue_.empty(); // what a shortcut asked for meanwhile, in order, next frame
-    // The picture stands a little longer (it shows what the mesh now has): the next stroke begins on it, and the whole scene's redraw, the
-    // slowest frame there is on a heavy mesh, falls into a pause. Anything but the next stroke ends it (screenFirstRestOver).
-    constexpr double kRest = 0.8; // seconds
+    // The scene is drawn anew as soon as nothing is left to do for the stroke, in a frame of its own: the slowest there is on a heavy mesh. The
+    // picture goes along the line of sight, the mesh out of the surface: strokes that went on from an old one drifted, a third too low at a rim.
+    // Until then it stands, and a stroke that begins now goes on from it. Anything else ends it (screenFirstRestOver).
     if (drainNextFrame_ || !renderer_.pictureStands() || std::getenv("SF_PICTURE_SHOTS")) return renderer_.dropPicture();
     pictureRest_ = std::exchange(pictureSpare_, nullptr);
-    pictureRestEnd_ = SDL_GetTicksNS() + Uint64(kRest * 1e9);
+    pictureRestNew_ = true;
     pictureRestUndo_ = doc_.undo.undoCount();
-    redrawIn(kRest);
+    redrawIn(0.0);
 }
+
+bool App::afterLiftBusy() const { return false; }
+void App::afterLiftFinish() {}
 
 void App::screenFirstRestOver() {
     SF_SPAN("picture: rest over");
@@ -420,7 +428,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     }
     // Strokes waiting: each keeps its picture, up to six values a pixel; no more than half a gigabyte of them.
     const size_t most = std::clamp<size_t>((size_t(512) << 20) / std::max<size_t>(last.pixels() * 24, 1), 2, 12);
-    if (pictureStrokes_.size() >= most || uiPrefs_.remeshAfterStroke) return false;
+    if (pictureStrokes_.size() + pictureOnMesh_.size() >= most || uiPrefs_.remeshAfterStroke) return false;
     syncBrushSettings(); // (a brush picked since the last frame: with its own size)
     // What beginStroke sets for a stroke that can be one of these, without the mesh.
     strokeBrush_ = activeBrush();
@@ -454,7 +462,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     lazyMouse_.reset(glm::vec2(x, y));
     const Uint64 t0 = SDL_GetTicksNS();
     picture_ = newPictureStroke();
-    picture_->pic.beginOn(last, radiusPx_ * scale, strokeBrush_ == BrushType::Clay);
+    picture_->pic.beginOn(last);
     screenFirst_ = ScreenFirst::Painting;
     drag_ = Drag::Stroke;
     const Uint64 lift = before.lift;
