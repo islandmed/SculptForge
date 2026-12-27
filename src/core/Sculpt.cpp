@@ -900,7 +900,6 @@ bool Sculptor::microBaseDab(const Mesh& mesh, BrushType type, const DabParams& p
 void Sculptor::microBaseKernel(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Symmetry sym) {
     auto clock = std::chrono::steady_clock::now();
     const MicroMesh& mm = *mesh.micro;
-    const uint32_t n = mm.n, S = mm.samples;
     const float r = p.radius, r2 = r * r;
     const float s = std::clamp(p.strength * std::clamp(p.pressure, 0.0f, 1.0f), 0.0f, 1.0f);
     const float sign = p.invert ? -1.0f : 1.0f;
@@ -915,16 +914,9 @@ void Sculptor::microBaseKernel(Mesh& mesh, BVH& bvh, BrushType type, const DabPa
         poolFor(nv, [&](size_t b, size_t e) {
             for (size_t i = b; i < e; ++i) {
                 const uint32_t v = baseVerts_[i];
-                const IndexRing ring = mesh.vertexTriangles(v);
-                if (ring.empty()) continue;
-                const uint32_t t = ring[0];
-                const glm::uvec3 tr = mesh.triangles[t];
-                const int k = tr.x == v ? 0 : tr.y == v ? 1 : 2;
-                const int16_t d = mm.disp[size_t(t) * S + (k == 0 ? 0 : k == 1 ? MicroMesh::index(n, 0, n) : MicroMesh::index(0, n, n))];
-                const glm::vec3 nn = mesh.normals[v];
-                const float len = glm::length(nn);
-                const glm::vec3 un = len > 1e-20f ? nn / len : glm::vec3(0.0f, 0.0f, 1.0f);
-                const glm::vec3 q = mesh.positions[v] + un * (float(d) * mm.step);
+                if (mesh.vertexTriangles(v).empty()) continue;
+                glm::vec3 un;
+                const glm::vec3 q = microShownCorner(mesh, v, &un);
                 const float d2 = glm::dot(q - c, q - c);
                 baseCorner_[i] = q, baseNormal_[i] = un;
                 if (d2 < r2) baseFall_[i] = brushFalloff(std::sqrt(d2), r, p.focal);
@@ -1301,6 +1293,11 @@ void Sculptor::moveVertices(Mesh& mesh, BVH& bvh, std::span<const uint32_t> vert
     mesh.updateNormals(verts);
     if (verts.size() * 4 > mesh.vertexCount()) bvh.refitAll(mesh);
     else bvh.refit(mesh, verts);
+}
+
+void Sculptor::layMoves(Mesh& mesh, BVH& bvh, std::span<const uint32_t> verts, std::span<const glm::vec3> d) {
+    if (active_ && !verts.empty() && microReady(mesh)) microBase_ = 1; // (the base moves, as under a big dab: the end of the stroke looks after the level)
+    moveVertices(mesh, bvh, verts, d);
 }
 
 bool Sculptor::kelvinNearMask(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, float radius) {

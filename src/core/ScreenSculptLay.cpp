@@ -5,6 +5,7 @@
 #include "core/ScreenSculpt.h"
 
 #include "core/AtomicRef.h"
+#include "core/Micro.h"
 #include "core/ThreadPool.h"
 
 #include <algorithm>
@@ -22,6 +23,9 @@ namespace {
 constexpr float kFollow = 1.6f;   // what isn't shown follows its neighbours: this many pixels along the surface, one less
 constexpr uint32_t kNone = 0xffffffffu;
 constexpr float kNothing = 1.0e30f;
+
+// Where the picture shows a point: on a Micro level the base's points stand at their heights.
+glm::vec3 shownAt(const Mesh& m, uint32_t v) { return m.micro ? microShownCorner(m, v) : m.positions[v]; }
 
 } // namespace
 
@@ -82,7 +86,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     poolFor(positions.size(), [&](size_t from, size_t to) {
         std::vector<Node>& out = parts[from / kPart];
         for (size_t i = from; i < to; ++i) {
-            const glm::vec3& p = positions[i];
+            const glm::vec3 p = shownAt(mesh, uint32_t(i));
             const glm::vec4 c = vp * glm::vec4(p, 1.0f);
             if (!(c.w > 0.0f)) continue;
             const float x = (c.x / c.w + 1.0f) * hw, y = (c.y / c.w + 1.0f) * hh;
@@ -124,7 +128,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
                 if (n.way == 0.0f) continue;
             }
             points.push_back(n.point);
-            moves.push_back(ortho_ ? toward * n.way : (positions[n.point] - eye) * std::expm1(-n.way / f_));
+            moves.push_back(ortho_ ? toward * n.way : (shownAt(mesh, n.point) - eye) * std::expm1(-n.way / f_));
         }
     beyond_ = beyond;
     if (beyond) layLog_ += ", WRONG: " + std::to_string(beyond) + " points beyond the picture";
@@ -145,12 +149,12 @@ void ScreenSculpt::follow(const Mesh& mesh, std::vector<uint32_t>& slot, std::ve
     poolFor(nodes.size(), [&](size_t b, size_t e) {
         for (size_t k = b; k < e; ++k) slot[nodes[k].point] = uint32_t(k);
     }, 1 << 14);
-    const std::vector<glm::vec3>& P = mesh.positions;
     // (the stroke's own scale is enough: a pixel's width where the point is)
     const glm::vec4 depth(v_.view[0][2], v_.view[1][2], v_.view[2][2], v_.view[3][2]);
     const auto length = [&](uint32_t a, uint32_t b) {
-        const float far = -glm::dot(depth, glm::vec4(P[a], 1.0f));
-        return glm::distance(P[a], P[b]) * (ortho_ ? f_ : f_ / std::max(far, 1e-9f));
+        const glm::vec3 p = shownAt(mesh, a);
+        const float far = -glm::dot(depth, glm::vec4(p, 1.0f));
+        return glm::distance(p, shownAt(mesh, b)) * (ortho_ ? f_ : f_ / std::max(far, 1e-9f));
     };
     const auto beside = [&](uint32_t i, auto&& visit) {
         for (uint32_t j : mesh.neighbors(i)) visit(j);

@@ -246,6 +246,9 @@ size_t microMaxTriangles();
 // The level that brings the mesh closest to `targetTriangles` micro triangles (1..kMaxLevel).
 int microLevelFor(const Mesh& m, size_t targetTriangles);
 
+// Where base point v is shown: moved along its normal by the height at its corner of the grid. (What a brush that moves the base measures from.)
+// `normal`: that normal, unit length.
+glm::vec3 microShownCorner(const Mesh& m, uint32_t v, glm::vec3* normal = nullptr);
 // The micro surface point at grid point (i, j) of base triangle t (reads the stored displacement).
 glm::vec3 microPoint(const Mesh& m, uint32_t tri, uint32_t i, uint32_t j);
 // What the renderer draws at grid point (i, j) of `level` on base triangle t (render/MicroRenderer.cpp posAt; the

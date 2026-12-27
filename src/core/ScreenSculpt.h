@@ -67,7 +67,7 @@ public:
     const std::string& layLog() const { return layLog_; } // what lay() spent its time on
 
     // The points the stroke moves and by how much; `mesh` is as it was at begin(), with the strokes before this one on it. What the picture did not show follows its
-    // neighbours along the surface, so nothing tears.
+    // neighbours along the surface, so nothing tears. On a Micro level these are the base's points, each taken where it is shown; the heights ride along.
     struct Scratch { // kept between strokes: as large as the mesh
         std::vector<uint32_t> slot; // per point: its place among a stroke's nodes
     };
