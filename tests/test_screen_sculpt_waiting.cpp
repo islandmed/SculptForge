@@ -42,8 +42,12 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert) {
     std::vector<ScreenSculpt> pics(2);
     for (size_t k = 0; k < pics.size(); ++k) {
         const float r = 70.0f - 20.0f * float(k);
-        if (k == 0) CHECK(pics[0].begin(v, depth));
-        else pics[k].beginOn(pics[k - 1]);
+        if (k == 0) {
+            CHECK(pics[0].begin(v, depth));
+            pics[0].ground(m, 1);
+        } else {
+            pics[k].beginOn(pics[k - 1]);
+        }
         for (int i = 0; i <= 90; ++i) {
             const float t = float(i) / 90.0f;
             ScreenSculpt::Dab d;
@@ -95,6 +99,24 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert) {
     tilt /= double(std::max<size_t>(count, 1)), turned /= double(std::max<size_t>(count, 1));
     std::printf("  brush %d%s%s, focal %.1f: up to %.1f px (out of sight %.1f), at most %.4f px from the dabs, normals %.4f off (unmoved %.4f), bound %.0f px, %zu KB, %zu by where they began\n", int(brush),
                 invert ? " inverted" : "", ortho ? ", flat view" : "", double(focal), double(top), double(hidden), double(worst), tilt, turned, double(w.most * px), w.data.size() / 64, deep);
+    // ... and where the mesh itself is once they are laid.
+    Mesh done = m;
+    ScreenSculpt::Scratch scratch;
+    for (ScreenSculpt& pic : pics) {
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> moves;
+        pic.lay(done, scratch, points, moves);
+        for (size_t i = 0; i < points.size(); ++i) done.positions[points[i]] += moves[i];
+        done.recomputeAllNormals();
+    }
+    float jump = 0.0f;
+    for (size_t i = 0; i < m.positions.size(); ++i) {
+        glm::vec3 p = m.positions[i], n = m.normals[i];
+        ScreenSculpt::waitedMove(w, p, n);
+        jump = std::max(jump, glm::distance(p, done.positions[i]) * px);
+    }
+    std::printf("    at most %.4f px from the laid mesh\n", double(jump));
+    CHECK(jump < 0.05f);
     CHECK(top > 1.0f);
     CHECK(worst < 0.02f);
     CHECK(tilt < 0.1 * turned + 0.004);
