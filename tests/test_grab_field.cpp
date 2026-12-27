@@ -142,7 +142,7 @@ TEST(grab_field_draws_the_laid_mesh_with_every_option) {
                     continue;
                 }
                 const auto degrees = [&](const glm::vec3& n) { return glm::degrees(std::acos(std::clamp(glm::dot(n, d.mesh.normals[v]), -1.0f, 1.0f))); };
-                off.push_back(degrees(grabFieldNormal(f, v, normals[v], delta)));
+                off.push_back(degrees(grabFieldNormal(f, v, before[v], normals[v], delta)));
                 stale.push_back(degrees(normals[v]));
             }
             std::sort(off.begin(), off.end());
@@ -200,7 +200,7 @@ TEST(grab_field_big_grab_turns_as_the_laid_mesh) {
                 left += before[v] != d.mesh.positions[v] || degrees(normals[v]) > 0.3f;
                 continue;
             }
-            off.push_back(degrees(grabFieldNormal(f, v, normals[v], delta)));
+            off.push_back(degrees(grabFieldNormal(f, v, before[v], normals[v], delta)));
             stale.push_back(degrees(normals[v]));
         }
         std::sort(off.begin(), off.end());
@@ -210,6 +210,61 @@ TEST(grab_field_big_grab_turns_as_the_laid_mesh) {
         CHECK(worst < 1e-5f * p.radius);
         CHECK(left == 0);
         CHECK(off[at] < 0.1f * stale[at] + 0.5f);
+    }
+}
+
+TEST(grab_field_formula_is_the_laid_mesh) {
+    // A big grab that only its falloff shapes is drawn from the formula, no list: the laid mesh again, overlapping copies too.
+    struct Big {
+        const char* name;
+        float focal;
+        int copies; // 0: none, 1: X, 2: X Y Z, 3: radial 12
+    };
+    const Mesh start = folded(7);
+    for (const Big& c : {Big{"plain", 0.0f, 0}, Big{"Falloff 0.5", 0.5f, 0}, Big{"mirror X, overlapping", 0.0f, 1}, Big{"mirror X Y Z", 0.3f, 2}, Big{"radial 12", 0.0f, 3}}) {
+        DabParams p;
+        const glm::vec3 aim = glm::normalize(glm::vec3(0.35f, 0.25f, 1.0f));
+        float nearest = 1e9f;
+        for (const glm::vec3& q : start.positions)
+            if (const float d = glm::distance(q, aim); d < nearest) nearest = d, p.center = q;
+        p.viewDir = -aim;
+        p.radius = 0.9f;
+        p.strength = 0.4f;
+        p.focal = c.focal;
+        Symmetry sym{c.copies == 1 || c.copies == 2, c.copies == 2, c.copies == 2};
+        if (c.copies == 3) sym.radialEnabled = true, sym.radial = 12, sym.radialAxis = 2;
+        Document d = makeDoc(start);
+        const std::vector<glm::vec3> before = d.mesh.positions, normals = d.mesh.normals;
+        d.sculptor.beginStroke(d.mesh, "Move");
+        d.sculptor.beginGrab(d.mesh, d.bvh, p, sym);
+        GrabField f;
+        f.formulaFrom = 1;
+        CHECK(d.sculptor.grabField(d.mesh, f));
+        CHECK(f.formula && f.words.empty());
+        const glm::vec3 delta = glm::normalize(p.center + glm::vec3(0.2f, 0.5f, 0.0f)) * 0.5f;
+        d.sculptor.grab(d.mesh, d.bvh, delta);
+        d.sculptor.endStroke();
+        float worst = 0.0f;
+        std::vector<float> off, stale;
+        for (uint32_t v = 0; v < before.size(); ++v) {
+            worst = std::max(worst, glm::distance(grabFieldPosition(f, v, before[v], delta), d.mesh.positions[v]));
+            const auto degrees = [&](const glm::vec3& n) { return glm::degrees(std::acos(std::clamp(glm::dot(n, d.mesh.normals[v]), -1.0f, 1.0f))); };
+            off.push_back(degrees(grabFieldNormal(f, v, before[v], normals[v], delta)));
+            if (before[v] != d.mesh.positions[v]) stale.push_back(degrees(normals[v]));
+        }
+        std::sort(off.begin(), off.end());
+        std::sort(stale.begin(), stale.end());
+        const float p99 = off[(off.size() - 1) * 99 / 100], was = stale[(stale.size() - 1) * 99 / 100];
+        std::printf("  %-22s position %.1e of the radius, shading off by p99 %.2f, worst %.2f degrees (left as at the press: %.1f)\n", c.name, worst / p.radius, p99, off.back(), was);
+        CHECK(worst < 1e-5f * p.radius);
+        CHECK(p99 < 0.1f * was + 0.5f);
+        // The next grab with an option has its list again, and no formula.
+        p.connectedOnly = true;
+        d.sculptor.beginStroke(d.mesh, "Move");
+        d.sculptor.beginGrab(d.mesh, d.bvh, p, sym);
+        CHECK(d.sculptor.grabField(d.mesh, f));
+        CHECK(!f.formula && !f.words.empty());
+        d.sculptor.endStroke();
     }
 }
 

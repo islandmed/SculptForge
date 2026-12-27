@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 namespace sf {
@@ -29,6 +30,15 @@ struct GrabField {
     std::vector<uint32_t> verts;   // the vertices with a code, ascending
     float radius = 0.0f;
 
+    // A big grab shaped by its falloff alone needs no list: `formula`, and a point's weights come from where it stands (grabFormula): each
+    // copy's falloff round its centre, copies that overlap sharing as Sculptor::beginGrab has them share. `code`, `words`, `verts` stay empty.
+    // (Only on big grabs: the points just past the rim turn a hair with their neighbours, which the formula leaves out: under 0.1 degrees there.)
+    static constexpr size_t kFormulaFrom = 262144; // points a copy
+    size_t formulaFrom = kFormulaFrom;             // (tests: smaller)
+    bool formula = false;
+    std::vector<glm::vec3> centers;
+    float scale = 1.0f, power = 1.0f; // the grab's strength; the falloff's exponent (brushFalloff's focal)
+
     void clear(); // (keeps `code` all zero and allocated)
 };
 
@@ -40,8 +50,11 @@ struct GrabEntry {
 void packGrabEntry(const GrabEntry& e, uint32_t out[2]);
 GrabEntry unpackGrabEntry(uint32_t a, uint32_t b);
 
-// Where the card draws a vertex at x with normal n once the drag is `delta` (the shader's arithmetic).
+// The formula's weights at x: fn(copy, weight, its gradient times the radius).
+void grabFormula(const GrabField& f, const glm::vec3& x, const std::function<void(uint32_t, float, const glm::vec3&)>& fn);
+
+// Where the card draws a vertex at x (at the press) with normal n once the drag is `delta` (the shader's arithmetic).
 glm::vec3 grabFieldPosition(const GrabField& f, uint32_t v, const glm::vec3& x, const glm::vec3& delta);
-glm::vec3 grabFieldNormal(const GrabField& f, uint32_t v, const glm::vec3& n, const glm::vec3& delta);
+glm::vec3 grabFieldNormal(const GrabField& f, uint32_t v, const glm::vec3& x, const glm::vec3& n, const glm::vec3& delta);
 
 } // namespace sf
