@@ -171,7 +171,7 @@ void App::openPerformancePrefs() {
                    open.end());
     if (std::find(open.begin(), open.end(), "preferences.performance") == open.end()) open.push_back("preferences.performance");
     flashSubpalette_ = "preferences.performance";
-    flashSubpaletteStart_ = ImGui::GetTime();
+    flashSubpaletteStart_ = ui::FlashClock();
     if (const Action* a = actions_.find("ui.palette.preferences"); a && a->run) a->run();
 }
 
