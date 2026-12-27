@@ -7,13 +7,19 @@
 #include "TestHarness.h"
 
 #include "core/Benchmark.h"
+#include "core/Document.h"
+#include "core/FocusDetail.h"
 #include "core/Micro.h"
+#include "core/Project.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -57,13 +63,22 @@ Way wayOf(const Stroke& s, float edge) { // over the front, straight at the surf
     return w;
 }
 
+// Where the pen meets the level. On a streamed one the tile under it is made full first, as the app has done by the time the pen is there.
+bool penAt(Mesh& m, const BVH& bvh, const glm::vec3& eye, const glm::vec3& ray, RayHit& hit) {
+    if (!microRaycast(m, bvh, eye, ray, hit)) return false;
+    if (!m.micro->focus) return true;
+    const uint32_t under = hit.triangle;
+    m.micro->focus->ensureFull(*m.micro, std::span<const uint32_t>(&under, 1), false);
+    return microRaycast(m, bvh, eye, ray, hit);
+}
+
 std::unique_ptr<MicroUndo> byDabs(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, bool everyPoint = false, double* ms = nullptr) {
     MicroStroke stroke;
     if (everyPoint) stroke.adaptive = false; // (today a wide brush is worked out on every second, fourth.. point, its change spread over those between)
     stroke.begin(m);
     for (size_t k = 0; k < w.eyes.size(); ++k) {
         RayHit hit;
-        if (!microRaycast(m, bvh, w.eyes[k], w.rays[k], hit)) continue;
+        if (!penAt(m, bvh, w.eyes[k], w.rays[k], hit)) continue;
         const auto t0 = std::chrono::steady_clock::now();
         stroke.dab(m, bvh, s.type, hit.position, w.rays[k], s.edges * m.micro->baseEdge, s.strength, s.invert, 0.0f, glm::vec3(0.0f, 1.0f, 0.0f), false, 0.0f);
         if (ms) *ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -75,7 +90,7 @@ std::unique_ptr<MicroUndo> atOnce(Mesh& m, const BVH& bvh, const Stroke& s, cons
     std::vector<LayDab> dabs;
     for (size_t k = 0; k < w.eyes.size(); ++k) { // (all on the surface as it is before the stroke)
         RayHit hit;
-        if (!microRaycast(m, bvh, w.eyes[k], w.rays[k], hit)) continue;
+        if (!penAt(m, bvh, w.eyes[k], w.rays[k], hit)) continue;
         LayDab d;
         d.center = hit.position, d.viewDir = w.rays[k], d.radius = s.edges * m.micro->baseEdge, d.strength = s.strength, d.invert = s.invert;
         dabs.push_back(d);
@@ -96,7 +111,7 @@ void oneByOne(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, const std:
             if (used == centers->size()) break;
             d.center = (*centers)[used++];
         } else {
-            if (!microRaycast(m, bvh, w.eyes[k], w.rays[k], hit)) continue;
+            if (!penAt(m, bvh, w.eyes[k], w.rays[k], hit)) continue;
             d.center = hit.position;
         }
         d.viewDir = w.rays[k], d.radius = s.edges * m.micro->baseEdge, d.strength = s.strength, d.invert = s.invert;
@@ -171,16 +186,21 @@ bool sameBase(const Mesh& a, const Mesh& b) {
 }
 
 // How many of cto's terms a stroke misses.
-int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what) {
+// `way`: the pen's, instead of over the ball's front. `fresh`: makes the level anew for each (a streamed one: a copy would stand alone, all its tiles full).
+int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, const Way* way = nullptr, const std::function<Mesh()>& fresh = {}) {
     const float edge = was.micro->baseEdge, r = s.edges * edge;
-    const Way w = wayOf(s, edge);
-    Mesh a = was, b = was;
+    const Way w = way ? *way : wayOf(s, edge);
+    Mesh a = fresh ? fresh() : was, b = fresh ? fresh() : was;
     double today = 0.0;
     const auto ua = byDabs(a, bvh, s, w, false, &today);
     MicroStroke stroke;
     const auto ub = atOnce(b, bvh, s, w, stroke);
     CHECK(ua && ub);
     if (!ua || !ub) return 1;
+    const auto full = [](Mesh& m) { // (to compare: what is still coarse is no brush's doing)
+        if (m.micro->focus) m.micro->focus->ensureAllFull(*m.micro, false);
+    };
+    full(a), full(b);
     const MicroMesh &mw = *was.micro, &ma = *a.micro, &mb = *b.micro;
     const size_t N = mw.disp.size();
     float highA = 0.0f, highB = 0.0f;
@@ -215,6 +235,7 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what) {
     const bool base = sameBase(b, was);
     const Mesh after = b;
     ub->swapWith(b);
+    full(b);
     bool exact = div > 1.0f || sameHeights(b, was); // (after a widen the stroke's undo gives the heights in the new step: as after dabs)
     if (div > 1.0f) {
         Mesh back = a;
@@ -222,6 +243,7 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what) {
         exact = ma.step == mb.step ? sameHeights(back, b) : true;
     }
     ub->swapWith(b);
+    full(b);
     exact = exact && sameHeights(b, after);
     std::string miss;
     if (!(std::abs(highB / highA - 1.0f) <= 0.08f)) miss += " height";
@@ -282,6 +304,152 @@ TEST(micro_lay_leaves_what_the_dabs_leave) {
 }
 
 // What a mask holds isn't moved by a bit, and a stroke of dabs or of nothing before it is refused or empty.
+// Other strengths, Clay carved, masks that let a point move in part (the base's and the level's own, each fading across the stroke).
+TEST(micro_lay_at_other_strengths_carved_and_under_soft_masks) {
+    int missed = 0, all = 0;
+    const Mesh was = roughSphere(6, 3, 0.5f);
+    BVH bvh;
+    bvh.build(was);
+    const auto run = [&](const Mesh& m, BrushType type, float edges, float strength, int times, bool invert, const char* what) {
+        Stroke s;
+        s.type = type, s.edges = edges, s.strength = strength, s.times = times, s.invert = invert;
+        missed += one(m, bvh, s, what), ++all;
+    };
+    for (const BrushType type : {BrushType::Standard, BrushType::Inflate, BrushType::Clay, BrushType::Flatten, BrushType::Trim})
+        for (const float edges : {1.5f, 12.0f})
+            for (const float strength : {0.25f, 1.0f}) run(was, type, edges, strength, 1, false, "detail");
+    for (const float edges : {1.5f, 4.0f, 12.0f})
+        for (const int times : {1, 5}) run(was, BrushType::Clay, edges, 0.5f, times, true, "detail");
+    Mesh soft = was, own = was;
+    soft.mask.resize(soft.vertexCount());
+    for (uint32_t v = 0; v < soft.vertexCount(); ++v) soft.mask[v] = 0.5f + 0.5f * std::sin(9.0f * soft.positions[v].x);
+    MicroMesh& mm = mutableMicro(own);
+    mm.mask.assign(mm.disp.size(), 0);
+    for (uint32_t t = 0; t < own.triangleCount(); ++t) {
+        MicroTriangle T;
+        T.set(own, t, mm.n);
+        for (uint32_t j = 0; j <= mm.n; ++j)
+            for (uint32_t i = 0; i + j <= mm.n; ++i) {
+                glm::vec3 p, n;
+                T.eval(i, j, p, n);
+                mm.mask[size_t(t) * mm.samples + MicroMesh::index(i, j, mm.n)] = uint8_t(std::lround(127.5f + 127.5f * std::sin(9.0f * p.x)));
+            }
+    }
+    for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Flatten})
+        for (const int times : {1, 5}) run(soft, type, 4.0f, 0.5f, times, false, "softbase"), run(own, type, 4.0f, 0.5f, times, false, "softown");
+    std::printf("  %d of %d missed\n", missed, all);
+    CHECK(missed == 0);
+}
+
+TEST(micro_lay_on_streamed_tiles) {
+    const auto dir = std::filesystem::temp_directory_path() / "sf-micro-lay-test";
+    std::filesystem::create_directories(dir);
+    const std::string path = (dir / "streamed.sfdetail").string();
+    std::string error;
+    CHECK(focusWriteSyntheticHead(path, 20000, 3, error));
+    const auto fresh = [&] {
+        Mesh m;
+        std::string why;
+        CHECK(FocusDetail::open(path, m, why) != nullptr);
+        CHECK(m.micro && m.micro->focus);
+        return m;
+    };
+    Mesh was = fresh();
+    was.micro->focus->ensureAllFull(*was.micro, false);
+    const Mesh alone = was; // (its own copy, for the strokes that go one by one)
+    BVH bvh;
+    bvh.build(was);
+    int missed = 0, all = 0;
+    for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Flatten})
+        for (const float edges : {1.5f, 4.0f, 12.0f}) {
+            Stroke s;
+            s.type = type, s.edges = edges, s.times = 2;
+            missed += one(alone, bvh, s, "streamed", nullptr, fresh), ++all;
+        }
+    std::printf("  %d of %d missed\n", missed, all);
+    CHECK(missed == 0);
+}
+
+// A real model: SF_MICRO_LAY_FILE, a project with a Micro level. Seen from its thin side, the smoothest and the roughest place, strokes across each.
+TEST(micro_lay_on_a_real_model) {
+    const char* file = std::getenv("SF_MICRO_LAY_FILE");
+    if (!file || !*file) return;
+    Mesh was;
+    {
+        Document doc;
+        std::string error;
+        if (!loadProject(file, doc, error) || !doc.mesh.micro) {
+            std::printf("  can't open %s: %s\n", file, error.c_str());
+            CHECK(false);
+            return;
+        }
+        was = std::move(doc.mesh);
+    }
+    mutableMicro(was).ensureTopology(was);
+    BVH bvh;
+    bvh.build(was);
+    glm::vec3 lo(1e30f), hi(-1e30f);
+    for (const glm::vec3& p : was.positions) lo = glm::min(lo, p), hi = glm::max(hi, p);
+    const glm::vec3 size = hi - lo;
+    int tall = 0, thin = 0;
+    for (int k = 1; k < 3; ++k) tall = size[k] > size[tall] ? k : tall, thin = size[k] < size[thin] ? k : thin;
+    const int wide = 3 - tall - thin;
+    const float edge = was.micro->baseEdge, round = 14.0f * edge;
+    glm::vec3 ray(0.0f), side(0.0f), up(0.0f);
+    ray[thin] = -1.0f, side[wide] = up[tall] = 1.0f;
+    std::printf("  %zu base points, Micro %d, heights up to %.2f base edges\n", was.vertexCount(), was.micro->level, double(float(was.micro->rangeMax) * was.micro->step / edge));
+    const auto eyeOver = [&](const glm::vec3& p) {
+        glm::vec3 e = p;
+        e[thin] = hi[thin] + 0.1f * size[thin];
+        return e;
+    };
+    // How uneven the surface is round a place: the spread of its distance along the ray, in base edges; -1: it isn't all there (an outline, a gap in depth).
+    const auto uneven = [&](const glm::vec3& at) {
+        RayHit mid;
+        if (!microRaycast(was, bvh, eyeOver(at), ray, mid)) return -1.0f;
+        float sum = 0.0f, before = 0.0f;
+        for (int k = 0; k <= 48; ++k) {
+            const float a = 6.2831853f * float(k) / 16.0f, r = round * float(1 + k / 17) / 3.0f;
+            RayHit h;
+            if (!microRaycast(was, bvh, eyeOver(at + side * (std::cos(a) * r) + up * (std::sin(a) * r)), ray, h)) return -1.0f;
+            const float off = (h.position[thin] - mid.position[thin]) / edge;
+            if (std::abs(off) > 14.0f) return -1.0f;
+            sum += std::abs(off - before), before = off;
+        }
+        return sum / 49.0f;
+    };
+    glm::vec3 places[2]{};
+    float best[2] = {1e30f, -1.0f};
+    for (int y = 1; y < 90; ++y)
+        for (int x = 1; x < 60; ++x) {
+            glm::vec3 p = lo;
+            p[wide] += size[wide] * float(x) / 60.0f, p[tall] += size[tall] * float(y) / 90.0f;
+            const float u = uneven(p);
+            if (u < 0.0f) continue;
+            if (u < best[0]) best[0] = u, places[0] = p;
+            if (u > best[1]) best[1] = u, places[1] = p;
+        }
+    CHECK(best[1] > 0.0f);
+    int missed = 0, all = 0;
+    for (int k = 0; k < 2; ++k) {
+        std::printf("  %s: uneven by %.3f base edges\n", k ? "roughest" : "smoothest", double(best[k]));
+        for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Flatten})
+            for (const float edges : {1.5f, 4.0f, 12.0f})
+                for (const int times : {1, 5}) {
+                    Stroke s;
+                    s.type = type, s.edges = edges, s.times = times;
+                    Way w;
+                    const float r = edges * edge, half = 1.5f * r, step = 0.15f * r;
+                    const int count = int(2.0f * half / step);
+                    for (int j = 0; j < times; ++j)
+                        for (int i = 0; i <= count; ++i) w.eyes.push_back(eyeOver(places[k] + side * (-half + step * float(j % 2 ? count - i : i)))), w.rays.push_back(ray);
+                    missed += one(was, bvh, s, k ? "rough" : "skin", &w), ++all;
+                }
+    }
+    std::printf("  %d of %d missed\n", missed, all);
+    CHECK(missed == 0);
+}
+
 TEST(micro_lay_keeps_masks_and_refuses_what_it_cannot) {
     Mesh was = roughSphere(5, 3, 0.5f);
     was.mask.assign(was.vertexCount(), 0.0f);
