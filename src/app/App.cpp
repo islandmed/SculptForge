@@ -2841,7 +2841,7 @@ BrushType App::activeBrush() const {
 
 void App::onMouseDown(float x, float y, Uint8 button) {
     SF_SPAN("mouse down");
-    if (pressAt_ == 0 && button == SDL_BUTTON_LEFT) pressAt_ = SDL_GetTicksNS();
+    if (!replayingHeld_) pressAt_ = button == SDL_BUTTON_LEFT ? SDL_GetTicksNS() : 0; // (a held press: from when it came. One that turned the view placed no dab)
     if (screenFirstPress(x, y, button)) return; // (strokes on the picture still being laid: ScreenFirst.cpp)
     if (holdingPointer_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
         if (!holdingPointer_) drainQueue_.emplace_back(kHeldPress, Args{});
@@ -4073,7 +4073,8 @@ void App::strokeTo(float x, float y) {
 void App::notePressDab() {
     static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
     if (log && pressAt_) SDL_Log("press: first dab placed after %.1f ms", double(SDL_GetTicksNS() - pressAt_) * 1e-6);
-    pressAt_ = 0;
+    if (pictureWaited_) SDL_Log("press: waited %.1f ms to its first dab: %s", double(SDL_GetTicksNS() - pictureWaitedFrom_) * 1e-6, pictureWaited_);
+    pressAt_ = 0, pictureWaited_ = nullptr;
 }
 
 void App::drainStrokeDabs(double budgetSeconds) {

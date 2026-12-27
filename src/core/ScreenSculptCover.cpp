@@ -47,6 +47,8 @@ CoveredShells::CoveredShells(const CoveredShells& of, std::shared_ptr<const std:
     : mesh_(of.mesh_), bvh_(of.bvh_), v_(of.v_), depth_(std::move(depth)), shells_(of.shells_), eye_(of.eye_), axis_(of.axis_), lift_(of.lift_), ortho_(of.ortho_),
       ok_(of.ok_ && shells_->id.size() == of.mesh_.positions.size() && of.mesh_.normals.size() == of.mesh_.positions.size()) {}
 
+CoveredShells::CoveredShells(const CoveredShells& of, const ScreenSculpt::View& v, float brush) : CoveredShells(of.mesh_, of.bvh_, v, nullptr, of.shells_, brush) {}
+
 std::string CoveredShells::counts() const {
     char text[200];
     std::snprintf(text, sizeof(text), "%u shells, %zu points asked: %zu away, %zu not behind the picture, %zu rays, %zu covered", shells_ ? shells_->count : 0u, asked_.load(), away_.load(),
