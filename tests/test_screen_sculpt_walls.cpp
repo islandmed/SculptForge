@@ -474,6 +474,27 @@ TEST(screen_sculpt_flatten_on_a_thin_sheet_thickness) {
             least = std::min(least, now), most = std::max(most, now);
         }
         std::printf("  Flatten each %zu: the sheet's thickness %.0f..%.0f %%\n", each, double(least * 100.0f), double(most * 100.0f));
+        // Today's brush on the mesh, the same dabs at the same places.
+        Mesh todays = start;
+        BVH tree;
+        tree.build(todays);
+        Sculptor sc;
+        CHECK(sc.beginStroke(todays, "Sculpt"));
+        for (float at = -0.06f; at <= 0.06f; at += kRadius * 0.15f) {
+            const glm::vec3 way = glm::normalize(glm::vec3(at, 0.0f, 0.0f) - eye);
+            RayHit hit;
+            CHECK(tree.raycast(todays, eye, way, hit));
+            DabParams p;
+            p.center = hit.position, p.viewDir = way, p.eye = eye, p.radius = kRadius, p.strength = 0.5f;
+            sc.dab(todays, tree, BrushType::Flatten, p, Symmetry{false, false, false});
+        }
+        sc.endStroke();
+        float low = 1.0f, high = 1.0f;
+        for (size_t i = 0; i < front; ++i) {
+            const float now = (todays.positions[i].z - todays.positions[i + front].z) / thick;
+            low = std::min(low, now), high = std::max(high, now);
+        }
+        std::printf("  Flatten today's brush on the mesh: the sheet's thickness %.0f..%.0f %%\n", double(low * 100.0f), double(high * 100.0f));
         CHECK(least > 0.07f); // (no thinner than before the thin sheets' rule, which left 8 % here)
     }
 }
