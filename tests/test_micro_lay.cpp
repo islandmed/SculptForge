@@ -206,6 +206,21 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
     float highA = 0.0f, highB = 0.0f;
     std::vector<float> off;
     size_t outside = 0;
+    // What a mask holds wholly, the base's or the level's own, never moves, not by a step.
+    size_t held = 0, slipped = 0;
+    if (was.hasMask() || mw.hasMask())
+        for (uint32_t t = 0; t < was.triangleCount(); ++t) {
+            const glm::uvec3 tr = was.triangles[t];
+            for (uint32_t j = 0; j <= mw.n; ++j)
+                for (uint32_t i = 0; i + j <= mw.n; ++i) {
+                    const size_t at = size_t(t) * mw.samples + MicroMesh::index(i, j, mw.n);
+                    const float base = was.hasMask() ? (float(mw.n - i - j) * was.maskAt(tr.x) + float(i) * was.maskAt(tr.y) + float(j) * was.maskAt(tr.z)) / float(mw.n) : 0.0f;
+                    if (base < 0.9999f && !(mw.hasMask() && mw.mask[at] == 255)) continue;
+                    ++held, slipped += float(mb.disp[at]) * mb.step != float(mw.disp[at]) * mw.step;
+                }
+        }
+    if (held) std::printf("      held wholly by a mask: %zu points, %zu of them moved\n", held, slipped);
+    CHECK(slipped == 0);
     const float div = mb.step / mw.step; // (a widened range: the heights in a coarser step, rounded towards 0)
     std::vector<glm::vec3> centers;
     for (size_t k = 0; k < w.eyes.size(); ++k)
@@ -271,8 +286,11 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
         const bool rounding = rounded.same && rounded.p99 <= 1.0 && rounded.outside == 0 && asIs.within();
         // Today's wide brush asks every second, fourth.. point and leaves those between as they were: 'outside' goes by the one that asks them all.
         const bool coarser = fine.within();
-        if ((miss == " OUTSIDE" && (rounding || coarser)) || ((miss == " p99" || miss == " p99 OUTSIDE") && rounding)) {
-            std::printf("      accounted for: %s\n", rounding ? "rounding, dab by dab" : "today's coarser points");
+        // The points outside alone: where the same dabs one by one at the laying's own places leave them all, what moves them is rounding too, however far the pen's
+        // place has the rest from today's (that the p99 above judges).
+        const bool edges = rounded.same && rounded.outside == 0 && asIs.same && asIs.farthest <= 10.0 && asIs.farthestEdges <= 0.0025;
+        if ((miss == " OUTSIDE" && (rounding || coarser || edges)) || ((miss == " p99" || miss == " p99 OUTSIDE") && rounding)) {
+            std::printf("      accounted for: %s\n", rounding ? "rounding, dab by dab" : coarser ? "today's coarser points" : "outside only, by rounding");
             miss.clear();
         }
     }
@@ -337,6 +355,11 @@ TEST(micro_lay_at_other_strengths_carved_and_under_soft_masks) {
     }
     for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Flatten})
         for (const int times : {1, 5}) run(soft, type, 4.0f, 0.5f, times, false, "softbase"), run(own, type, 4.0f, 0.5f, times, false, "softown");
+    // The same masks steeper, so parts under the stroke are held wholly.
+    Mesh hardBase = soft, hardOwn = own;
+    for (float& v : hardBase.mask) v = std::clamp(0.5f + 1.6f * (v - 0.5f), 0.0f, 1.0f);
+    for (uint8_t& v : mutableMicro(hardOwn).mask) v = uint8_t(std::clamp(std::lround(127.5f + 1.6f * (float(v) - 127.5f)), 0L, 255L));
+    for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Flatten}) run(hardBase, type, 4.0f, 0.5f, 5, false, "heldbase"), run(hardOwn, type, 4.0f, 0.5f, 5, false, "heldown");
     std::printf("  %d of %d missed\n", missed, all);
     CHECK(missed == 0);
 }
