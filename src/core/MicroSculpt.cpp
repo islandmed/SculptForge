@@ -1161,7 +1161,14 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
         bool upper;
     };
     std::vector<Cell> cells;
-    std::vector<glm::vec3> grid(size_t(apart + 1) * (apart + 1));
+    // A cell a ray has asked for keeps its grid points: the next ray there takes them through the dabs since, not through all of them again.
+    struct GridPoint {
+        glm::vec3 at, normal, now;
+        float height, free;
+    };
+    const size_t across = apart + 1, room = across * across, perTriangle = size_t(cs) * cs * 2;
+    std::vector<uint32_t> keptAt(C * perTriangle, ~0u), keptDabs; // by cell: its place in `kept`; by place: how many of its triangle's dabs it has been through
+    std::vector<GridPoint> kept;
     std::vector<float> let;
     const auto meet = [&](const glm::vec3& from, const glm::vec3& dir, bool frontOnly, RayHit& hit) {
         const float len = glm::length(dir);
@@ -1194,26 +1201,37 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
         }
         std::sort(cells.begin(), cells.end(), [](const Cell& a, const Cell& b) { return std::tie(a.enter, a.c, a.j, a.i, a.upper) < std::tie(b.enter, b.c, b.j, b.i, b.upper); });
         float best = std::numeric_limits<float>::max();
-        MicroTriangle T;
-        const float* free = nullptr;
-        size_t in = C;
         for (const Cell& cell : cells) {
             if (cell.enter > best) break;
             const uint32_t tri = cand_[cell.c];
             if (m.triangleHidden(tri)) continue;
-            if (in != cell.c) in = cell.c, T.set(m, tri, n), free = freedom(tri, let);
-            const int16_t* g = mm.disp.data() + size_t(tri) * S;
-            const auto point = [&](uint32_t x, uint32_t y) -> glm::vec3& { return grid[size_t(y) * (apart + 1) + x]; }; // (an upper cell: from its far corner back)
-            for (uint32_t y = 0; y <= apart; ++y)
-                for (uint32_t x = 0; x + y <= apart; ++x) {
+            const auto each = [&](GridPoint* grid, auto&& what) {
+                for (uint32_t y = 0; y <= apart; ++y)
+                    for (uint32_t x = 0; x + y <= apart; ++x) what(grid[size_t(y) * across + x], x, y);
+            };
+            uint32_t& place = keptAt[cell.c * perTriangle + (size_t(cell.j) * cs + cell.i) * 2 + size_t(cell.upper)];
+            if (place == ~0u) {
+                place = uint32_t(keptDabs.size()), keptDabs.push_back(0), kept.resize(kept.size() + room);
+                MicroTriangle T;
+                T.set(m, tri, n);
+                const float* free = freedom(tri, let);
+                const int16_t* g = mm.disp.data() + size_t(tri) * S;
+                each(&kept[place * room], [&](GridPoint& p, uint32_t x, uint32_t y) { // (an upper cell: from its far corner back)
                     const uint32_t i = cell.upper ? (cell.i + 1) * apart - x : cell.i * apart + x, j = cell.upper ? (cell.j + 1) * apart - y : cell.j * apart + y, idx = MicroMesh::index(i, j, n);
-                    glm::vec3 p, nn;
-                    T.eval(i, j, p, nn);
-                    float h = float(g[idx]) * mm.step;
-                    if (!free || free[idx] > 0.0f)
-                        for (uint32_t w : by[in]) h += kernels[w].add(p + nn * h, nn, free ? free[idx] : 1.0f);
-                    point(x, y) = p + nn * h;
-                }
+                    T.eval(i, j, p.at, p.normal);
+                    p.height = float(g[idx]) * mm.step, p.free = free ? free[idx] : 1.0f, p.now = p.at + p.normal * p.height;
+                });
+            }
+            GridPoint* grid = &kept[place * room];
+            if (const std::vector<uint32_t>& laid = by[cell.c]; keptDabs[place] < laid.size()) {
+                each(grid, [&](GridPoint& p, uint32_t, uint32_t) {
+                    if (!(p.free > 0.0f)) return;
+                    for (size_t w = keptDabs[place]; w < laid.size(); ++w) p.height += kernels[laid[w]].add(p.at + p.normal * p.height, p.normal, p.free);
+                    p.now = p.at + p.normal * p.height;
+                });
+                keptDabs[place] = uint32_t(laid.size());
+            }
+            const auto point = [&](uint32_t x, uint32_t y) -> const glm::vec3& { return grid[size_t(y) * across + x].now; };
             const auto face = [&](const glm::vec3& a, const glm::vec3& b, const glm::vec3& c) {
                 RayTriangleHit at;
                 if (!rayTriangle(from, way, a, b, c, at) || !(at.t > 0.0f && at.t < best) || (frontOnly && looksAway(a, b, c, way))) return;
