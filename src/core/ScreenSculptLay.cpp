@@ -342,7 +342,12 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
     if (taken) *taken = {};
     ground_ = g, planned_ = true;
     groundMs_[0] = spent();
-    if (brush && !grounded(*brush)) {
+    std::fill(std::begin(denserMs_), std::end(denserMs_), 0.0f);
+    float before = groundMs_[0];
+    const auto piece = [&](int i) { denserMs_[i] = spent() - before, before += denserMs_[i]; };
+    const bool enough = !brush || grounded(*brush);
+    piece(0);
+    if (!enough) {
         // One of fewer: of all that the view shows and what a brush at its edge reaches beside it. More than a million: round the brush, as far out as that
         // gives. Elsewhere those there are. (Coarse ground: all of them, however few.)
         float x = brush->x, y = brush->y;
@@ -365,6 +370,7 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
             const float far = glm::distance(p, middle) / reach;
             ++within[size_t(far < 1.0f ? 0 : std::min(int(2.0f * std::log2(far)) + 1, kRings))];
         }
+        piece(1);
         uint32_t dense = level;
         // (Counted from few: as many more as that may be off by, or grounded() says no to what was just taken.)
         const float aim = std::max(2000.0f, float(kAim) * (1.0f + 3.0f / std::sqrt(float(std::max<size_t>(within[0], 1)))));
@@ -389,16 +395,21 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
                 if (inside(p)) parts[from / kPart].push_back(v);
             }
         }, kPart);
+        piece(2);
         std::vector<uint32_t> list;
         for (const auto& p : parts) list.insert(list.end(), p.begin(), p.end());
+        piece(3);
         g->denseBeside = all ? beside : 0.0f;
         g->dense = list.size(), g->each = size_t(1) << dense, g->denseAt = middle, g->denseRadius = wide;
         for (size_t i = 0; i < rows; ++i)
             if (!inside(g->pos[i])) list.push_back(g->who[i]);
+        piece(4);
         size(list.size());
+        piece(5);
         poolFor(list.size(), [&](size_t from, size_t to) {
             for (size_t i = from; i < to; ++i) put(i, list[i]);
         }, 1 << 14);
+        piece(6);
     }
     groundMs_[1] = spent();
     const size_t look = whole ? g->dense : g->who.size();

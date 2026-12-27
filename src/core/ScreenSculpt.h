@@ -87,6 +87,8 @@ public:
     size_t groundPoints() const { return ground_ ? ground_->pos.size() : 0; }
     // What ground() took, in ms since it began: the points all over, the denser ones, those of no triangle, the end.
     const float* groundMs() const { return groundMs_; }
+    // The denser ones by piece, each on its own: whether the thin ones are enough, counting them, the walk, the list, those outside it, the room, filled.
+    const float* denserMs() const { return denserMs_; }
     int strokesOn() const { return strokesOn_; } // on one drawn picture, with this one (beginOn)
     // What the dabs of this stroke took so far, in ms: finding the pen's place, the plane from the points, moving the points, the picture. The whole ones; those
     // only shown.
@@ -240,7 +242,7 @@ private:
     bool allThere(const glm::vec3& center, float reach, float pixels) const; // every point of the mesh within reach goes along
     static void moveGround(Ground& g, const OnMesh& d);
     std::shared_ptr<Ground> ground_; // goes on from stroke to stroke; one that is finished doesn't look at it again
-    float groundMs_[4] = {};
+    float groundMs_[4] = {}, denserMs_[7] = {};
     double dabParts_[2][4] = {};
     int strokesOn_ = 1;
     bool planned_ = false;           // the dabs have their planes from it: for good, unless
