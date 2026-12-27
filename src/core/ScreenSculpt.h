@@ -184,6 +184,19 @@ public:
     static void waitedMove(const Waiting& w, glm::vec3& at, glm::vec3& normal); // the shader's rule on the CPU
     void clear();
 
+    // A stroke begun on others' picture finds its places where that picture has them: nearly where the mesh will, and at an outline they have moved up to a tenth
+    // of the brush beside it. Once those strokes are on the mesh it is done again, all of it, as from a new picture (ScreenSculptAgain.cpp).
+    using Cast = std::function<bool(const glm::vec3& from, const glm::vec3& way, glm::vec3& at)>; // the first of the mesh along a line of sight. Asked on all threads
+    bool crosses() const; // on the view, something the strokes before it moved lies where its dabs look or reach, seen or not: else they hold as they are
+    // This stroke anew, into `to`: `mesh` has the ones before it by now, `first` is what ground() got at its press. False: it finds nothing there.
+    bool again(ScreenSculpt& to, const Mesh& mesh, size_t each, const Dab& first, const Cast& cast) const;
+    static std::vector<float> castDepth(const View& v, const Rect& box, const Cast& cast); // the view's depth buffer within `box`, elsewhere nothing
+    struct Apart {
+        float most = 0.0f; // in depth, in pixels
+        size_t over = 0, oneOnly = 0, pixels = 0; // pixels more than one apart; that show the surface in one only; that show it at all
+    };
+    Apart apart(const ScreenSculpt& o) const; // two pictures of one view, as they are now
+
 private:
     // What hangs together with the place under the pen: a dab over an overlap moves the sheet the pen is on, not both.
     struct Sheet {
@@ -262,6 +275,9 @@ private:
     std::vector<float> before_, shown_; // on another stroke's picture: moved before this one, and in all
     size_t dabs_ = 0, beyond_ = 0;
     std::vector<Laid> laid_; // the stroke's dabs as the picture took them
+    std::vector<Dab> asked_; // the whole ones as they were asked for, those that found nothing too
+    std::vector<glm::vec4> others_; // what the dabs of the strokes before on this picture reach, in the mesh's space
+    Rect around(const Dab& d) const;
     PickSmoother steady_;    // fed once by each whole dab
     void unshow(); // the share of the next dab off the picture again
     struct Running {
