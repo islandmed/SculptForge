@@ -205,7 +205,7 @@ public:
         glm::vec3 otherNormal{0.0f}, otherCenter{0.0f};
         OnMesh other() const { // the dab with that plane
             OnMesh d = *this;
-            d.kernel.areaNormal = otherNormal, d.kernel.areaCenter = otherCenter;
+            d.kernel.areaNormal = otherNormal, d.kernel.areaCenter = otherCenter, d.farBehind = otherFarBehind;
             return d;
         }
         float reach() const;
@@ -231,6 +231,11 @@ public:
         bool take(Point& p, bool normals, const glm::vec3& leans = glm::vec3(0.0f), const Image* image = nullptr) const;
         // The same with its normal, the quick way where the brush has one; `kexp` = 2^(2 focal).
         bool carry(Point& p, float kexp, const glm::vec3& leans = glm::vec3(0.0f), const Image* image = nullptr) const;
+        // On a sheet, how far behind the near wall the far one lies, by as much as the plane took the facing side's: Clay, which pulls to a plane, would
+        // bring both walls onto one; it takes a far point's height from that much further forward. 0 on a thick body.
+        float farBehind = 0.0f;
+        float sheet = 0.0f; // (tests: how much of a sheet the two sides make, whatever 'held' says)
+        float otherFarBehind = 0.0f; // (the image's, on its own plane)
     };
     // A brush with a formula of its own: one of these in a file of its own, named in ruleOf(), or brought by the dab (a recipe, an alpha: each dab its own). The
     // picture and the mesh both take it from here. Its dabs are never taken together. The plane is the round falloff's within the radius, whatever `reach`.

@@ -128,7 +128,15 @@ bool ScreenSculpt::OnMesh::offset(const Point& p, glm::vec3& by) const {
     }
     float away = std::sqrt(far);
     if (const float t = kernel.byStart(p.from); t > 0.0f) away = glm::length(o + (p.from - p.x) * t);
-    by = away < kernel.r ? kernel.offsetWith(p.x, brushFalloff(away, kernel.r, kernel.focal)) * (share * p.weight) : glm::vec3(0.0f);
+    glm::vec3 at = p.x; // (where its height is taken; its distance from the dab is the point's own)
+    // Which points count as the far side, by which way they face. The rim's side points (at right angles) go with the wall that moves away from them: raising, a
+    // hard switch at right angles; carving, they are the far side's already, with a ramp from .3 down to 0. Measured at a .1 r sheet's edge, after the figures.
+    if (farBehind > 0.0f && kernel.type == BrushType::Clay) {
+        const float d = glm::dot(p.normal, kernel.areaNormal);
+        const float t = kernel.sign < 0.0f ? std::clamp((0.3f - d) / 0.3f, 0.0f, 1.0f) : d < 0.0f ? 1.0f : 0.0f;
+        at += kernel.areaNormal * (farBehind * t * t * (3.0f - 2.0f * t));
+    }
+    by = away < kernel.r ? kernel.offsetWith(at, brushFalloff(away, kernel.r, kernel.focal)) * (share * p.weight) : glm::vec3(0.0f);
     return true;
 }
 
@@ -209,7 +217,7 @@ bool ScreenSculpt::OnMesh::carry(Point& p, float kexp, const glm::vec3& leans, c
     if (others && uneven) there = kernel, there.areaNormal = otherNormal, there.areaCenter = otherCenter;
     const PlaneKernel& far = uneven ? there : kernel;
     remember(p, image);
-    if (rule || (kernel.type == BrushType::Clay && ((mine && kernel.byStart(p.from) > 0.0f) || (others && far.byStart(image->copy->point(p.from)) > 0.0f))))
+    if (rule || (kernel.type == BrushType::Clay && (farBehind > 0.0f || (others && uneven && otherFarBehind > 0.0f))) || (kernel.type == BrushType::Clay && ((mine && kernel.byStart(p.from) > 0.0f) || (others && far.byStart(image->copy->point(p.from)) > 0.0f))))
         return take(p, true, leans, image);
     glm::vec3 a, c, by(0.0f), d1(0.0f), d2(0.0f);
     bool in = false;
@@ -876,8 +884,10 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
     // the two against each other, and the far one behind the near one, along the facing side's normal (a groove's overhang lies in front of its floor).
     // Every bar is a ramp, so no dab flips. 'Held' ramps from .1 to .2: thinned points toss the side only under about .1 (noise of some .03), and real folds hold
     // .27 to .30 (Lucy), where today's plane is right.
-    const auto side = [&](Sums& of) { // -> OnMesh::side
+    const auto side = [&](Sums& of, float& far, float* sheetOut) { // -> OnMesh::side
         glm::vec3 found(1.0f, 0.0f, 0.0f);
+        far = 0.0f;
+        if (sheetOut) *sheetOut = 0.0f;
         if (!(of.weight > 0.0)) return found;
         const double held = glm::length(of.normal) / of.weight, seen = glm::length(of.facing), unseen = glm::length(of.away);
         found.x = float(held);
@@ -892,13 +902,19 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
                              ramp(0.0, 0.01 * double(k.r), behind);
         const double take = (1.0 - ramp(0.1, 0.2, held)) * sheet;
         found = {float(held), float(behind / double(k.r)), float(take)};
+        if (sheetOut) *sheetOut = float(sheet);
+        far = float(take * std::max(behind, 0.0));
         if (take > 0.0) {
             const glm::dvec3 mixed = glm::mix(held > 0.0 ? glm::normalize(of.normal) : front, front, take);
             if (glm::length(mixed) > 1e-6) of.normal = mixed;
+            // And the plane's place from the facing side by as much: between the two walls, Clay would find the near one hardly below it.
+            // Clay only, whose far points have a plane of their own: Flatten and Trim would pull the far wall all the way through to it.
+            if (k.type == BrushType::Clay)
+                of.center = glm::mix(of.center / of.weight, glm::dvec3(center) + of.facingAt / of.facingWeight, take) * of.weight;
         }
         return found;
     };
-    d.side = side(all), side(image);
+    d.side = side(all, d.farBehind, &d.sheet), side(image, d.otherFarBehind, nullptr);
     PlaneKernel::frameFromSums(all.normal, all.center, all.weight, k.viewDir, k.areaNormal, k.areaCenter);
     if (sides) {
         d.alone = !(image.weight > 0.0);
