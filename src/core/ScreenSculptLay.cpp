@@ -7,6 +7,7 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -362,16 +363,52 @@ uint32_t chosen(uint64_t i, uint32_t level, size_t n) {
     return uint32_t(v < n ? v : i << level); // (the last row isn't full)
 }
 
+uint32_t levelOf(size_t each) {
+    uint32_t level = 0;
+    while (level < 31 && (size_t(2) << level) <= each) ++level;
+    return level;
+}
+
 } // namespace
 
+void ScreenSculpt::Taken::start(const Mesh& mesh, size_t every) {
+    const uint32_t level = levelOf(every);
+    who.clear(), pos.clear(), nrm.clear();
+    each = size_t(1) << level, points = mesh.vertexCount(), stamp = mesh.dirty() ? 0 : mesh.changeStamp, parted = false;
+    const size_t rows = (points + each - 1) >> level;
+    who.reserve(rows), pos.reserve(rows), nrm.reserve(rows);
+}
+
+bool ScreenSculpt::Taken::take(const Mesh& mesh, size_t more) {
+    if (!holds(mesh, each)) return false;
+    const uint32_t level = levelOf(each);
+    const size_t rows = (points + each - 1) >> level, from = who.size(), to = std::min(rows, from + more);
+    who.resize(to), pos.resize(to), nrm.resize(to);
+    std::atomic<bool> some{false};
+    poolFor(to - from, [&](size_t b, size_t e) {
+        bool any = false;
+        for (size_t i = from + b; i < from + e; ++i) {
+            const uint32_t v = chosen(i, level, points);
+            who[i] = v, pos[i] = mesh.positions[v], nrm[i] = mesh.normals[v];
+            any = any || loose(mesh, v);
+        }
+        if (any) some = true;
+    }, 1 << 14);
+    parted = parted || some;
+    return to == rows;
+}
+
+bool ScreenSculpt::Taken::holds(const Mesh& mesh, size_t every) const {
+    return stamp != 0 && stamp == mesh.changeStamp && !mesh.dirty() && each == size_t(1) << levelOf(every) && points == mesh.vertexCount() && mesh.normals.size() == points;
+}
+
 void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const Weight& weight, bool edges, const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown,
-                          const Twins* twins, const Weight& imageWeight) {
+                          Taken* taken, const Twins* twins, const Weight& imageWeight) {
     constexpr size_t kAim = 1500, kDense = size_t(1) << 20; // under the brush (up to twice as many and a margin); of the denser ones, at most
     ground_.reset(), planned_ = false;
     if (mesh.vertexCount() == 0 || mesh.normals.size() != mesh.vertexCount()) return;
     auto g = std::make_shared<Ground>();
-    uint32_t level = 0;
-    while (level < 31 && (size_t(2) << level) <= each) ++level;
+    const uint32_t level = levelOf(each);
     const size_t n = mesh.vertexCount(), rows = (n + (size_t(1) << level) - 1) >> level;
     const auto put = [&](size_t i, uint32_t v) {
         g->who[i] = v, g->pos[i] = mesh.positions[v], g->nrm[i] = mesh.normals[v];
@@ -379,12 +416,23 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
     };
     const auto size = [&](size_t to) { g->who.resize(to), g->pos.resize(to), g->nrm.resize(to); };
     g->each = g->thin = size_t(1) << level;
-    size(rows);
-    poolFor(rows, [&](size_t from, size_t to) {
-        for (size_t i = from; i < to; ++i) put(i, chosen(i, level, n));
-    }, 1 << 14);
+    const auto t0 = std::chrono::steady_clock::now();
+    const auto spent = [&] { return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count(); };
+    bool whole = false; // none of the thin ones is of no triangle: looked at already
+    if (taken && !shown && taken->holds(mesh, each)) {
+        taken->take(mesh, rows);
+        whole = !taken->parted;
+        g->who = std::move(taken->who), g->pos = std::move(taken->pos), g->nrm = std::move(taken->nrm);
+    } else {
+        size(rows);
+        poolFor(rows, [&](size_t from, size_t to) {
+            for (size_t i = from; i < to; ++i) put(i, chosen(i, level, n));
+        }, 1 << 14);
+    }
+    if (taken) *taken = {};
     g->twice = twice_, g->copy = copy_, g->sides = twice_;
     ground_ = g, planned_ = true;
+    groundMs_[0] = spent();
     if (brush && !grounded(*brush)) {
         // One of fewer: of all that the view shows and what a brush at its edge reaches beside it. More than a million: round the brush, as far out as that
         // gives. Elsewhere those there are. (Coarse ground: all of them, however few.)
@@ -431,12 +479,14 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
             return glm::dot(o, o) < wide * wide;
         };
         const auto inside = [&](const glm::vec3& p) { return all ? here(seen, p) : here(close, p); };
-        std::vector<std::vector<uint32_t>> parts((n + kPart - 1) / kPart);
-        poolFor(n, [&](size_t from, size_t to) {
-            for (size_t v = from; v < to; ++v) {
+        const size_t denser = (n + (size_t(1) << dense) - 1) >> dense;
+        std::vector<std::vector<uint32_t>> parts((denser + kPart - 1) / kPart);
+        poolFor(denser, [&](size_t from, size_t to) {
+            for (size_t i = from; i < to; ++i) {
+                const uint32_t v = chosen(i, dense, n);
                 glm::vec3 p = mesh.positions[v], normal;
-                if (shown) shown(uint32_t(v), p, normal);
-                if (inside(p) && (dense == 0 || chosen(v >> dense, dense, n) == v)) parts[from / kPart].push_back(uint32_t(v));
+                if (shown) shown(v, p, normal);
+                if (inside(p)) parts[from / kPart].push_back(v);
             }
         }, kPart);
         std::vector<uint32_t> list;
@@ -450,8 +500,10 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
             for (size_t i = from; i < to; ++i) put(i, list[i]);
         }, 1 << 14);
     }
-    std::vector<uint8_t> parted((g->who.size() + kPart - 1) / kPart, 0);
-    poolFor(g->who.size(), [&](size_t from, size_t to) {
+    groundMs_[1] = spent();
+    const size_t look = whole ? g->dense : g->who.size();
+    std::vector<uint8_t> parted((look + kPart - 1) / kPart, 0);
+    poolFor(look, [&](size_t from, size_t to) {
         for (size_t i = from; i < to && !parted[from / kPart]; ++i) parted[from / kPart] = loose(mesh, g->who[i]);
     }, kPart);
     if (std::any_of(parted.begin(), parted.end(), [](uint8_t p) { return p != 0; })) {
@@ -463,6 +515,7 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
         g->dense = dense;
         size(kept);
     }
+    groundMs_[2] = spent();
     if (twice_ && twins && twins->fits(mesh, copy_)) {
         // Each point with its twin. Of two twins only the one with the lower number brings the pair along, so every point of the model is as likely to be here as
         // any other among its like, twin or none.
@@ -486,6 +539,7 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
     const auto held = [](const std::vector<float>& all) { return std::any_of(all.begin(), all.end(), [](float w) { return w >= 0.0f && w < 1.0f; }); };
     g->masked = held(g->weights) || held(g->others);
     g->seen = z_;
+    groundMs_[3] = spent();
 }
 
 const std::vector<uint32_t>& ScreenSculpt::Ground::near(const glm::vec3& at, float radius, bool keep) {
@@ -529,11 +583,15 @@ glm::vec3 ScreenSculpt::meanPlace(Ground& g, const OnMesh& d, bool keep) {
         return 1.0f - (glm::dot(o, o) - along * along) / (kBeside * kBeside * k.r * k.r);
     };
     std::vector<uint32_t> under;
-    for (uint32_t i : near) {
-        float along;
-        if (!(beside(g.pos[i], along) > 0.0f) || std::abs(along) > 2.0f * kOff * k.r || gone(i)) continue;
-        under.push_back(i);
-        if (!any || std::abs(along) < std::abs(at)) at = along, any = true;
+    // The pen touches what faces it: with a thin Part's far wall in, the two sides cancel. Only grazing points there: those; none (inside, through a hole): all.
+    for (const float least : {0.2f, 0.0f, -2.0f}) {
+        for (uint32_t i : near) {
+            float along;
+            if (!(beside(g.pos[i], along) > 0.0f) || std::abs(along) > 2.0f * kOff * k.r || gone(i) || glm::dot(g.nrm[i], -d.ray) < least) continue;
+            under.push_back(i);
+            if (!any || std::abs(along) < std::abs(at)) at = along, any = true;
+        }
+        if (any) break;
     }
     glm::vec3 middle(0.0f), normal(0.0f);
     float all = 0.0f, out = 0.0f, tilted = 0.0f;
@@ -557,7 +615,7 @@ glm::vec3 ScreenSculpt::meanPlace(Ground& g, const OnMesh& d, bool keep) {
 
 size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* touched, size_t* there) {
     struct Sums {
-        glm::dvec3 normal{0.0}, center{0.0};
+        glm::dvec3 normal{0.0}, center{0.0}, facing{0.0}; // (facing: the normals of the points that face the eye)
         double weight = 0.0;
         size_t points = 0;
     };
@@ -580,6 +638,7 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
             if (!(far < k.r * k.r)) return;
             const float w = brushFalloff(std::sqrt(far), k.r, k.focal) * stands(i);
             to.normal += glm::dvec3(n * w), to.center += glm::dvec3(x * w), to.weight += double(w), ++to.points;
+            if (glm::dot(n, -d.ray) > 0.0f) to.facing += glm::dvec3(n * w); // (the image's are mirrored here: the same as facing the mirrored eye there)
         };
         for (size_t n = b; n < e; ++n) {
             const uint32_t i = near[n];
@@ -595,12 +654,25 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
     }, kBlock);
     Sums all, image;
     for (const Both& s : parts) {
-        all.normal += s.own.normal, all.center += s.own.center, all.weight += s.own.weight, all.points += s.own.points;
-        image.normal += s.image.normal, image.center += s.image.center, image.weight += s.image.weight, image.points += s.image.points;
+        all.normal += s.own.normal, all.center += s.own.center, all.facing += s.own.facing, all.weight += s.own.weight, all.points += s.own.points;
+        image.normal += s.image.normal, image.center += s.image.center, image.facing += s.image.facing, image.weight += s.image.weight, image.points += s.image.points;
     }
     if (there) *there = image.points;
     if (!(all.weight > 0.0)) return 0;
     k.center = center;
+    // A thin Part has both walls in the brush and their normals cancel: what is left points outward only by a hair, less than the noise of thinned
+    // points. There the side is the facing points'. Held normals (a mean longer than 0.35) go in as they are.
+    constexpr double kCancels = 0.25, kHeld = 0.35;
+    const auto side = [](Sums& of) {
+        if (!(of.weight > 0.0)) return;
+        const double held = glm::length(of.normal) / of.weight, seen = glm::length(of.facing);
+        if (!(held < kHeld && seen > 0.0)) return;
+        const double t = std::clamp((held - kCancels) / (kHeld - kCancels), 0.0, 1.0);
+        const glm::dvec3 whole = held > 0.0 ? glm::normalize(of.normal) : of.facing / seen;
+        const glm::dvec3 mixed = glm::mix(of.facing / seen, whole, t * t * (3.0 - 2.0 * t));
+        if (glm::length(mixed) > 1e-6) of.normal = mixed;
+    };
+    side(all), side(image);
     PlaneKernel::frameFromSums(all.normal, all.center, all.weight, k.viewDir, k.areaNormal, k.areaCenter);
     if (sides) {
         d.alone = !(image.weight > 0.0);

@@ -92,7 +92,7 @@ bool ScreenSculpt::mirror(const SymCopy& copy) {
 std::shared_ptr<const ScreenSculpt::Twins> ScreenSculpt::twins(const Mesh& mesh, const SymCopy& copy) {
     const size_t n = mesh.vertexCount();
     auto out = std::make_shared<Twins>();
-    out->copy = copy, out->of.resize(n);
+    out->copy = copy, out->stamp = mesh.trianglesDirty() ? 0 : mesh.triangleStamp, out->of.resize(n);
     poolFor(n, [&](size_t from, size_t to) {
         for (size_t v = from; v < to; ++v) out->of[v] = uint32_t(v);
     }, 1 << 16);
@@ -374,6 +374,7 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
     };
     if (ground_) {
         // As dab() does: too few points, on either side, and the whole stroke has its planes from the mesh at lay(); the picture's until then.
+        l.mesh.from = known ? OnMesh::From::Pixel : OnMesh::From::Mean;
         const OnMesh seen = l.mesh;
         size_t there = 0;
         if (!known) where = meanPlace(*ground_, l.mesh, !only);
