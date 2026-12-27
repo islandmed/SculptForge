@@ -8,6 +8,7 @@
 #include "core/BVH.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
+#include "core/Stroke.h"
 #include "core/Symmetry.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -359,6 +360,27 @@ TEST(screen_sculpt_a_stroke_done_again_at_the_outline_is_the_one_that_waited_whi
             Ball::lay(anew, redone);
             Ball::lay(waited, truth);
             off[mesh] = farthest(redone, truth) / farthest(before, truth);
+            if (!mesh) continue;
+            // Both alike isn't enough: the first dab lies where today's ray, by the view's matrices alone, meets the mesh; every one within a brush of the pen.
+            const auto laid = waited.onMesh(nullptr, nullptr);
+            CHECK(laid.size() == 6);
+            const glm::dmat4 inv = glm::inverse(glm::dmat4(v.proj) * glm::dmat4(v.view));
+            glm::vec3 hitAt(0.0f);
+            CHECK(pickNearCursor(c.b.x, -c.b.y, d.radius, [&](float px, float down, glm::vec3& out) {
+                const glm::dvec2 at(double(px) / kSide * 2.0 - 1.0, double(-down) / kSide * 2.0 - 1.0);
+                const glm::dvec4 e = inv * glm::dvec4(at, -1.0, 1.0), g = inv * glm::dvec4(at, 1.0, 1.0);
+                const glm::dvec3 near = glm::dvec3(e) / e.w;
+                RayHit hit;
+                if (!now.raycast(before, glm::vec3(near), glm::vec3(glm::normalize(glm::dvec3(g) / g.w - near)), hit)) return false;
+                out = hit.position;
+                return true;
+            }, hitAt));
+            CHECK(!laid.empty() && glm::distance(laid[0].kernel.center, hitAt) < 0.01f * laid[0].kernel.r);
+            for (size_t i = 0; i < laid.size(); ++i) {
+                const glm::vec4 q4 = v.proj * v.view * glm::vec4(laid[i].kernel.center, 1.0f);
+                const glm::vec2 at = (glm::vec2(q4) / q4.w * 0.5f + 0.5f) * float(kSide);
+                CHECK(glm::distance(at, c.b + c.back * float(i)) < 1.05f * d.radius);
+            }
         }
         std::printf("  at the outline, case %zu, %s%s: %.1f %% of the height apart with the places from the pictures, %.2f %% from the mesh\n", ++number, brushName(c.brush), c.in ? " carved" : "", double(100.0f * off[0]), double(100.0f * off[1]));
         CHECK(off[1] <= 0.05f);
