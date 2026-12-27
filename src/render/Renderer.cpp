@@ -5746,8 +5746,21 @@ void Renderer::uploadCoarseAttributes(MeshSlot& s) {
     gl::BindBuffer(GL_ARRAY_BUFFER, s.coarseVertices); // (the points' attributes are set up against it)
 }
 
-void Renderer::noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs) {
+void Renderer::noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs, bool waiting) {
+    if (waiting) {
+        const double ms = gpuMs - std::max(cpuBeforeDrawMs, 0.0);
+        if (drawnTriangles >= 200000 && ms > 0.0) {
+            const double now = ms / double(drawnTriangles);
+            waitMsPerTriangle_ = waitMsPerTriangle_ > 0.0 ? std::clamp(now, waitMsPerTriangle_ * 0.7, waitMsPerTriangle_ * 4.0) : now; // (sooner up than down)
+        }
+        return;
+    }
     gpuMsPerTriangle_ = nextGpuMsPerTriangle(gpuMsPerTriangle_, gpuMs, cpuBeforeDrawMs, drawnTriangles);
+}
+
+size_t Renderer::waitingBudget(size_t budget) const {
+    constexpr double kFrameMs = 25.0; // with the rest of a frame under 33
+    return std::min(budget, waitMsPerTriangle_ > 0.0 ? size_t(kFrameMs / waitMsPerTriangle_) : std::max<size_t>(budget / 16, 500000));
 }
 
 size_t Renderer::coarsePendingClusters() const {
@@ -6078,7 +6091,9 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
     const bool coarseGroups = (features & kPrim) && !(features & (kTextured | kNormalMap)) && groups == 1 && s.coarseGroupsOn && s.coarse &&
                               !s.coarse->groups.empty() && p->coarseGroups >= 0;
     const bool coarseAllowed = (!perTriangle || coarseGroups) && !(active && settings.wireframe);
-    const size_t budget = coarseLod_ ? triangleBudget(settings) : 0;
+    const bool waits = waitsFor(s.id);
+    if (waits && !factsPass_) waitDrawn_ = true;
+    const size_t budget = !coarseLod_ ? 0 : waits && settings.motionProxy ? waitingBudget(triangleBudget(settings)) : triangleBudget(settings);
     // (While a stroke's edits wait for their levels, all of it in full: edited clusters in full beside coarse ones
     // would leave seams, and squeeze the rest to the coarsest level.)
     // A Live Move drag (GhostKind::Move) draws in full: it edits nothing until the pen lifts, and only full clusters go

@@ -27,6 +27,7 @@
 #include <list>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace sf {
@@ -546,7 +547,8 @@ public:
     bool coarseStillWanted() const { return stillWanted_; }
     // The frame governor's GPU timer: the whole frame's GPU time, the CPU's before the 3D view drew (render/Clusters.h:
     // nextGpuMsPerTriangle)
-    void noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs = 0.0);
+    void noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs = 0.0, bool waiting = false);
+    bool drewWaiting() { return std::exchange(waitDrawn_, false); } // since the last call: points of strokes that wait for the mesh (goes to noteGpuFrame)
     void setTriangleRate(double millionsPerSecond) { triangleRateM_ = millionsPerSecond; } // (calibration; 0 = unknown)
     void setStroking(bool on) { stroking_ = on; } // a stroke runs: sync leaves the edited clusters' levels until it ends
     // The last syncScene left motion proxies to build (a few milliseconds of them a frame; the rest draw in full).
@@ -896,6 +898,11 @@ private:
     bool previewOnly_ = false, stillWanted_ = false, stroking_ = false;
     uint64_t fullUploads_ = 0;
     double gpuMsPerTriangle_ = 0.0; // measured (moving average), 0 = not yet
+    // The same while strokes wait for the mesh and its points go through their dabs first: many times as much, so a turning view gets a budget of
+    // its own (waitingBudget). Not known yet: taken as slow, a coarse frame or two instead of a long one.
+    double waitMsPerTriangle_ = 0.0;
+    bool waitDrawn_ = false; // the last frame drew such points
+    size_t waitingBudget(size_t budget) const;
     double triangleRateM_ = 0.0;    // calibrated, million triangles a second (0 = unknown)
     std::vector<uint8_t> coarseLevel_;
     // `litsphere`: the mesh's own (SceneMesh::litsphere), kLitSphereScene = settings.litsphere.
