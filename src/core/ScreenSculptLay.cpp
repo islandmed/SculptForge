@@ -9,11 +9,13 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <mutex>
 
 namespace sf {
 
@@ -306,7 +308,7 @@ std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch
     // Dab after dab on the sample: the plane as the dabs before left it, then the dab.
     for (size_t i = 0; i < dabs.size(); ++i) {
         OnMesh& d = dabs[i];
-        const glm::vec3 at = steady(steadier, meanPlace(g, d, true), d.kernel.r);
+        const glm::vec3 at = d.from == OnMesh::From::Asked ? d.kernel.center : steady(steadier, meanPlace(g, d, true), d.kernel.r); // (asked of the mesh: that is the place)
         const bool on = planeOn(g, d, true, &at) > 0; // (nothing of the sample there: what the picture showed)
         if (i > 0)
             if (const glm::vec3 way = d.kernel.center - dabs[i - 1].kernel.center; glm::length(way) > 1e-12f) d.kernel.strokeDir = glm::normalize(way);
@@ -416,7 +418,12 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
     g->twice = twice_, g->copy = copy_, g->sides = twice_;
     ground_ = g, planned_ = true;
     groundMs_[0] = spent();
-    if (brush && !grounded(*brush)) {
+    std::fill(std::begin(denserMs_), std::end(denserMs_), 0.0f);
+    float before = groundMs_[0];
+    const auto piece = [&](int i) { denserMs_[i] = spent() - before, before += denserMs_[i]; };
+    const bool enough = !brush || grounded(*brush);
+    piece(0);
+    if (!enough) {
         // One of fewer: of all that the view shows and what a brush at its edge reaches beside it. More than a million: round the brush, as far out as that
         // gives. Elsewhere those there are. (Coarse ground: all of them, however few.)
         float x = brush->x, y = brush->y;
@@ -437,16 +444,26 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
         };
         const auto here = [&](const auto& is, const glm::vec3& p) { return is(p) || (twice_ && is(copy_.point(p))); }; // (a point and its twin: both or none)
         size_t inView = 0;
-        for (const glm::vec3& p : g->pos) {
-            inView += here(seen, p);
-            float far = glm::distance(p, middle) / reach;
-            under[0] += far < 1.0f;
-            if (twice_) {
-                const float there = glm::distance(copy_.point(p), middle) / reach;
-                under[1] += there < 1.0f, far = std::min(far, there);
+        std::mutex adding;
+        poolFor(g->pos.size(), [&](size_t from, size_t to) {
+            size_t shows = 0, below[2] = {0, 0};
+            std::array<size_t, size_t(kRings) + 1> in{};
+            for (size_t i = from; i < to; ++i) {
+                const glm::vec3& p = g->pos[i];
+                shows += here(seen, p);
+                float far = glm::distance(p, middle) / reach;
+                below[0] += far < 1.0f;
+                if (twice_) {
+                    const float there = glm::distance(copy_.point(p), middle) / reach;
+                    below[1] += there < 1.0f, far = std::min(far, there);
+                }
+                ++in[size_t(far < 1.0f ? 0 : std::min(int(2.0f * std::log2(far)) + 1, kRings))];
             }
-            ++within[size_t(far < 1.0f ? 0 : std::min(int(2.0f * std::log2(far)) + 1, kRings))];
-        }
+            const std::lock_guard<std::mutex> lock(adding);
+            inView += shows, under[0] += below[0], under[1] += below[1];
+            for (size_t i = 0; i < in.size(); ++i) within[i] += in[i];
+        }, 1 << 14);
+        piece(1);
         uint32_t dense = level;
         const size_t fewest = under[1] > 0 ? std::min(under[0], under[1]) : under[0]; // (none by the image: most likely the model has nothing there)
         // (Counted from few: as many more as that may be off by, or grounded() says no to what was just taken.)
@@ -477,16 +494,34 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
                 if (inside(p)) parts[from / kPart].push_back(v);
             }
         }, kPart);
+        piece(2);
+        // One after the other, as they were walked.
         std::vector<uint32_t> list;
-        for (const auto& p : parts) list.insert(list.end(), p.begin(), p.end());
+        const auto add = [&](const std::vector<std::vector<uint32_t>>& lists) {
+            std::vector<size_t> at(lists.size() + 1, list.size());
+            for (size_t i = 0; i < lists.size(); ++i) at[i + 1] = at[i] + lists[i].size();
+            list.resize(at.back());
+            poolFor(lists.size(), [&](size_t from, size_t to) {
+                for (size_t i = from; i < to; ++i) std::copy(lists[i].begin(), lists[i].end(), list.begin() + ptrdiff_t(at[i]));
+            }, 1);
+        };
+        add(parts);
+        piece(3);
         g->denseBeside = all ? beside : 0.0f;
         g->dense = list.size(), g->each = size_t(1) << dense, g->denseAt = middle, g->denseRadius = wide;
-        for (size_t i = 0; i < rows; ++i)
-            if (!inside(g->pos[i])) list.push_back(g->who[i]);
+        parts.assign((rows + kPart - 1) / kPart, {});
+        poolFor(rows, [&](size_t from, size_t to) {
+            for (size_t i = from; i < to; ++i)
+                if (!inside(g->pos[i])) parts[from / kPart].push_back(g->who[i]);
+        }, kPart);
+        add(parts);
+        piece(4);
         size(list.size());
+        piece(5);
         poolFor(list.size(), [&](size_t from, size_t to) {
             for (size_t i = from; i < to; ++i) put(i, list[i]);
         }, 1 << 14);
+        piece(6);
         }
     }
     groundMs_[1] = spent();
@@ -529,6 +564,57 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
     g->masked = held(g->weights) || held(g->others);
     g->seen = z_;
     groundMs_[3] = spent();
+}
+
+ScreenSculpt::Points ScreenSculpt::pointsNow(const Mesh& mesh, const Press& press) const {
+    Points out;
+    if (twice_) return out;
+    ScreenSculpt at; // (the picture this stroke began with: only to find where the brush is)
+    at.v_ = v_, at.back_ = back_, at.ortho_ = ortho_, at.f_ = f_, at.d0_ = d0_, at.z_ = z0_;
+    at.ground(mesh, press);
+    out.ground_ = std::move(at.ground_), out.strokes_ = strokesOn_ - 1;
+    return out;
+}
+
+bool ScreenSculpt::through(Points& points, int number) const {
+    if (!points || number != points.strokes_ + 1) return false;
+    Ground& g = *points.ground_;
+    const std::vector<OnMesh> dabs = onMesh(nullptr, nullptr);
+    std::vector<float> kexp;
+    glm::vec3 lo(std::numeric_limits<float>::max()), hi(-lo);
+    for (const OnMesh& d : dabs) {
+        lo = glm::min(lo, d.kernel.center - d.reach()), hi = glm::max(hi, d.kernel.center + d.reach());
+        kexp.push_back(std::exp2(2.0f * std::clamp(d.kernel.focal, -1.0f, 1.0f)));
+    }
+    // (A point no dab has moved yet stands where it did: outside the box it never moves. Each by itself through all of them, as moveGround() has it dab by dab.)
+    poolFor(g.pos.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            const glm::vec3 from = g.pos[i];
+            if (glm::any(glm::lessThan(from, lo)) || glm::any(glm::greaterThan(from, hi))) continue;
+            const glm::vec3 lean = g.leans.empty() ? glm::vec3(0.0f) : g.leans[i];
+            Point p{from, from, g.nrm[i], g.weights.empty() ? 1.0f : g.weights[i], g.who[i], 0.0f};
+            for (size_t k = 0; k < dabs.size(); ++k) dabs[k].carry(p, kexp[k], lean);
+            g.pos[i] = p.x, g.nrm[i] = p.normal;
+        }
+    }, 1 << 14);
+    points.strokes_ = number;
+    return true;
+}
+
+bool ScreenSculpt::goOnWith(Points& points, const Dab& brush) {
+    if (!points || !ground_ || twice_ || points.strokes_ + 1 != strokesOn_ || !laid_.empty()) return false;
+    const std::shared_ptr<Ground> had = std::exchange(ground_, points.ground_);
+    if (!grounded(brush)) {
+        ground_ = had;
+        return false;
+    }
+    // (The picture they are looked up in and all the dabs since are the old ones', which no other stroke looks at from here on.)
+    Ground& g = *ground_;
+    g.seen = std::move(had->seen), g.past = std::move(had->past), g.images = std::move(had->images), g.held = std::move(had->held), g.strokes = std::move(had->strokes);
+    g.first.clear(), g.notes.clear(), g.listRadius = 0.0f;
+    points = {};
+    planned_ = true, doubted_ = false;
+    return true;
 }
 
 bool ScreenSculpt::gather(const glm::vec3& center, float reach) {
@@ -759,11 +845,14 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
     // A thin Part has both walls in the brush and their normals cancel: what is left points outward only by a hair, less than the noise of thinned
     // points. There the side is the facing points'. Only there: the walls of a groove cancel too and are no sheet's. A sheet has each side of one mind,
     // the two against each other, and the far one behind the near one, along the facing side's normal (a groove's overhang lies in front of its floor).
-    // Every bar is a ramp, so no dab flips.
-    const auto side = [&](Sums& of) {
-        if (!(of.weight > 0.0)) return;
+    // Every bar is a ramp, so no dab flips. 'Held' ramps from .1 to .2: thinned points toss the side only under about .1 (noise of some .03), and real folds hold
+    // .27 to .30 (Lucy), where today's plane is right.
+    const auto side = [&](Sums& of) { // -> OnMesh::side
+        glm::vec3 found(1.0f, 0.0f, 0.0f);
+        if (!(of.weight > 0.0)) return found;
         const double held = glm::length(of.normal) / of.weight, seen = glm::length(of.facing), unseen = glm::length(of.away);
-        if (!(held < 0.35 && seen > 0.0 && unseen > 0.0)) return;
+        found.x = float(held);
+        if (!(seen > 0.0 && unseen > 0.0)) return found;
         const auto ramp = [](double from, double to, double x) {
             const double t = std::clamp((x - from) / (to - from), 0.0, 1.0);
             return t * t * (3.0 - 2.0 * t);
@@ -772,12 +861,15 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
         const double behind = glm::dot(of.facingAt / of.facingWeight - of.awayAt / of.awayWeight, front);
         const double sheet = ramp(0.5, 0.6, seen / of.facingWeight) * ramp(0.5, 0.6, unseen / of.awayWeight) * ramp(0.75, 0.85, -glm::dot(front, of.away / unseen)) *
                              ramp(0.0, 0.01 * double(k.r), behind);
-        if (const double take = (1.0 - ramp(0.25, 0.35, held)) * sheet; take > 0.0) {
+        const double take = (1.0 - ramp(0.1, 0.2, held)) * sheet;
+        found = {float(held), float(behind / double(k.r)), float(take)};
+        if (take > 0.0) {
             const glm::dvec3 mixed = glm::mix(held > 0.0 ? glm::normalize(of.normal) : front, front, take);
             if (glm::length(mixed) > 1e-6) of.normal = mixed;
         }
+        return found;
     };
-    side(all), side(image);
+    d.side = side(all), side(image);
     PlaneKernel::frameFromSums(all.normal, all.center, all.weight, k.viewDir, k.areaNormal, k.areaCenter);
     if (sides) {
         d.alone = !(image.weight > 0.0);

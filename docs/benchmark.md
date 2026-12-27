@@ -227,7 +227,9 @@ play in real time or that reach outside it are handled when it loads: `shot`, `s
 `dump_shortcuts` and every `expect*` are skipped with a warning; `run` with anything but a scene set-up command,
 `env`, `drop`, `choose_file`, `answer_dialog`, `restart`, the phone and AI client steps and the rest are refused
 and the take doesn't start (exit code 1). Settings are isolated as for any benchmark. Exit code 0 when the take
-played through and the video and CSV were written.
+played through and the video and CSV were written. The one exception is for the project's own tests: with the
+environment variable `SF_TAKE_TESTS` set, `run` takes any command, those that read and write files too; a take
+can't set it itself.
 
 `ctest -R bench_take_sphere` plays `tests/takes/sphere.sfui` and checks the CSV (a row per frame, the strokes'
 lag, frame times adding up to the wall clock within 5%, at least the script's length) and, with ffprobe, that the

@@ -7,6 +7,7 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -114,7 +115,16 @@ void ScreenSculpt::beginOn(const ScreenSculpt& b) {
 }
 
 bool ScreenSculpt::shows(float x, float y) const {
-    return x >= 0.0f && y >= 0.0f && x < float(v_.width) && y < float(v_.height) && z_[size_t(int(y)) * size_t(v_.width) + size_t(int(x))] > kBackground;
+    if (!(x >= 0.0f && y >= 0.0f && x < float(v_.width) && y < float(v_.height))) return false;
+    if (!roams_ || grid_) return depthNow(x, y) > kBackground;
+    // (No dab of this one has found anything: as the strokes before it left the picture.)
+    if (earlier_.empty()) return z_[size_t(int(y)) * size_t(v_.width) + size_t(int(x))] > kBackground;
+    return surfaceIn({int(x), int(y), int(x) + 1, int(y) + 1})[0] > kBackground;
+}
+
+bool ScreenSculpt::unseen(float x, float y) const {
+    if (!roams_ || !(x >= 0.0f && y >= 0.0f && x < float(v_.width) && y < float(v_.height))) return false;
+    return z0_[size_t(int(y)) * size_t(v_.width) + size_t(int(x))] > kBackground && !shows(x, y);
 }
 
 glm::vec3 ScreenSculpt::inMesh(float x, float y, float z) const {
@@ -361,12 +371,17 @@ bool ScreenSculpt::grounded(const Dab& d) const {
     const glm::vec3 center = inMesh(x, y, at);
     if (allThere(center, reach, r)) return true;
     const auto under = [&](const glm::vec3& middle) {
-        size_t in = 0;
-        for (size_t i = 0; i < g.pos.size() && in < kLeast; ++i) {
-            const glm::vec3 o = g.pos[i] - middle;
-            in += glm::dot(o, o) < reach * reach;
-        }
-        return in;
+        std::atomic<size_t> in{0}; // (up to a million of them: on all cores, and no further than it takes)
+        poolFor(g.pos.size(), [&](size_t from, size_t to) {
+            if (in.load(std::memory_order_relaxed) >= kLeast) return;
+            size_t near = 0;
+            for (size_t i = from; i < to; ++i) {
+                const glm::vec3 o = g.pos[i] - middle;
+                near += glm::dot(o, o) < reach * reach;
+            }
+            in += near;
+        }, 1 << 14);
+        return in.load();
     };
     if (under(center) < kLeast) return false;
     if (!g.twice) return true;
@@ -468,7 +483,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
         lap(0);
         if (ground_) {
             // Too few of them: the picture's plane for now, and the mesh's for the whole stroke at lay(). None in the mesh either: no dab, as on the mesh.
-            l.mesh.from = known ? OnMesh::From::Pixel : OnMesh::From::Mean;
+            l.mesh.from = told_ ? OnMesh::From::Asked : known ? OnMesh::From::Pixel : OnMesh::From::Mean;
             const OnMesh seen = l.mesh;
             if (!known) touched = meanPlace(*ground_, l.mesh, !run_.showing);
             PickSmoother shown = steady_; // (a dab only shown reads it and doesn't feed it)
@@ -477,7 +492,8 @@ bool ScreenSculpt::dab(const Dab& asked) {
             const size_t on = planeOn(asked ? asking_.near : *ground_, l.mesh, !asked && !run_.showing, &touched);
             if (on < kFew && !(asked ? asking_.level == 0 : allThere(l.mesh.kernel.center, l.mesh.kernel.r, r))) {
                 l.mesh = seen;
-                if (!run_.showing) ++scarce_;
+                if (told_) l.mesh.kernel.center = touched; // (only the plane is the picture's: a place asked of the mesh stays, here and at the lay)
+                if (!run_.showing) ++scarce_, doubt(); // (its plane leads the dabs after it, and another picture of the same mesh has another)
             } else if (on == 0) {
                 return false;
             }

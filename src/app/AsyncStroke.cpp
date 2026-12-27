@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <thread>
 #include <cmath>
 #include <cstdlib>
 #include <utility>
@@ -134,7 +135,15 @@ void App::StrokeSolver::loop() {
             spent += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         }
         app.dabView_ = nullptr;
-        if (finalize && picture) app.screenFirstLay(*picture), picture = nullptr; // (a stroke on the picture: ScreenFirst.cpp)
+        if (finalize && picture) { // a stroke on the picture: ScreenFirst.cpp
+            // (tests: SF_PICTURE_LAY_DELAY_MS holds the laying, so it is still under way when the next input comes)
+            static const int delayMs = [] {
+                const char* v = std::getenv("SF_PICTURE_LAY_DELAY_MS");
+                return v && *v ? std::max(0, std::atoi(v)) : 0;
+            }();
+            if (delayMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
+            app.screenFirstLay(*picture), picture = nullptr;
+        }
         if (!kelvinSteps.empty() || kelvinFar) { // a Kelvinlet stroke's moves (PanelKelvinlet.cpp)
             const auto t0 = std::chrono::steady_clock::now();
             for (const KelvinletStep& step : kelvinSteps)

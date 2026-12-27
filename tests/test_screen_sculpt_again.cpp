@@ -347,22 +347,32 @@ TEST(screen_sculpt_a_stroke_done_again_at_the_outline_is_the_one_that_waited_whi
         ScreenSculpt::View beside = v;
         beside.proj = glm::translate(glm::mat4(1.0f), glm::vec3(-2.0f * aside / float(kSide), 0.0f)) * v.proj;
         const std::vector<float> drawn = ScreenSculpt::castDepth(beside, all, Ball::by(before, now));
-        float off[2];
-        for (const bool mesh : {false, true}) { // the dabs' places from the pictures; from the mesh
+        float off[3];
+        for (const int way : {0, 1, 2}) { // the dabs' places from the pictures; from the mesh; from the mesh, and too few points for any plane
+            const bool mesh = way > 0;
+            const ScreenSculpt::Press points = way == 2 ? ScreenSculpt::Press{size_t(1) << 14, std::nullopt, {}, false, {}, {}, {}} : ScreenSculpt::Press{1, q, {}, false, {}, {}, {}};
             const auto picker = [&] { return mesh ? std::make_shared<PicturePick>(from, before, now) : nullptr; };
             ScreenSculpt anew, waited;
-            CHECK(second.again(anew, before, {1, q, {}, false, {}, {}, {}}, Ball::by(before, now), picker()) == ScreenSculpt::Again::Done);
+            CHECK(second.again(anew, before, points, Ball::by(before, now), picker()) == ScreenSculpt::Again::Done);
             CHECK(waited.begin(v, drawn));
             waited.pickWith(picker());
-            waited.ground(before, 1, &q);
+            waited.ground(before, points);
             draw(waited, c.b, c.back);
             Mesh redone = before, truth = before;
             Ball::lay(anew, redone);
-            Ball::lay(waited, truth);
-            off[mesh] = farthest(redone, truth) / farthest(before, truth);
+            // (a dab with too few points for its plane: the stroke is done again before it is laid, waited or not)
+            ScreenSculpt settled;
+            CHECK(waited.doubted() == (way == 2));
+            if (way == 2) {
+                CHECK(waited.scarce() > 0 && anew.scarce() > 0);
+                CHECK(waited.again(settled, before, points, Ball::by(before, now), picker()) == ScreenSculpt::Again::Done);
+            }
+            ScreenSculpt& final = way == 2 ? settled : waited;
+            Ball::lay(final, truth);
+            off[way] = farthest(redone, truth) / farthest(before, truth);
             if (!mesh) continue;
             // Both alike isn't enough: the first dab lies where today's ray, by the view's matrices alone, meets the mesh; every one within a brush of the pen.
-            const auto laid = waited.onMesh(nullptr, nullptr);
+            const auto laid = final.onMesh(nullptr, nullptr);
             CHECK(laid.size() == 6);
             const glm::dmat4 inv = glm::inverse(glm::dmat4(v.proj) * glm::dmat4(v.view));
             glm::vec3 hitAt(0.0f);
@@ -382,8 +392,9 @@ TEST(screen_sculpt_a_stroke_done_again_at_the_outline_is_the_one_that_waited_whi
                 CHECK(glm::distance(at, c.b + c.back * float(i)) < 1.05f * d.radius);
             }
         }
-        std::printf("  at the outline, case %zu, %s%s: %.1f %% of the height apart with the places from the pictures, %.2f %% from the mesh\n", ++number, brushName(c.brush), c.in ? " carved" : "", double(100.0f * off[0]), double(100.0f * off[1]));
+        std::printf("  at the outline, case %zu, %s%s: %.1f %% of the height apart with the places from the pictures, %.2f %% from the mesh, %.2f %% from it with too few points\n", ++number, brushName(c.brush), c.in ? " carved" : "", double(100.0f * off[0]), double(100.0f * off[1]), double(100.0f * off[2]));
         CHECK(off[1] <= 0.05f);
+        CHECK(off[2] <= 0.05f);
         over += off[0] > 0.05f;
     }
     CHECK(over > 0); // (or this test shows nothing)
@@ -423,5 +434,63 @@ TEST(screen_sculpt_a_stroke_lets_go_of_a_mesh_that_changes_under_the_pen) {
         CHECK(!pic.picks());
         CHECK(pic.doubted()); // (done again before it is laid)
         CHECK(pic.dabs() == 2);
+    }
+}
+
+// The view is turned while a stroke is still being laid, and the next begins on the drawing of the turned view: no points, no mesh to ask. It is doubted, and done
+// again it is the stroke that waited, whatever the drawing was like.
+TEST(screen_sculpt_a_stroke_begun_on_a_turned_drawing_without_points_is_the_one_that_waited) {
+    constexpr int kSide = 400;
+    const Ball ball;
+    BVH tree;
+    tree.build(ball.mesh);
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSide), float(kSide));
+    Camera& cam = from.pick.camera;
+    cam.distance = 6.0f, cam.fovY = 0.5f;
+    const auto view = [&](float yaw) {
+        cam.yaw = yaw;
+        ScreenSculpt::View v;
+        v.view = cam.view(), v.proj = cam.projection(), v.width = v.height = kSide;
+        return v;
+    };
+    const ScreenSculpt::Rect all{0, 0, kSide, kSide};
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        ScreenSculpt::Dab d;
+        d.brush = brush, d.radius = 40.0f, d.strength = 0.6f, d.share = 1.0f, d.y = 205.0f;
+        const auto draw = [&](ScreenSculpt& pic, float x) {
+            for (int i = 0; i < 12; ++i) {
+                d.x = x + 6.0f * float(i);
+                CHECK(pic.dab(d));
+            }
+        };
+        const ScreenSculpt::View one = view(0.3f);
+        ScreenSculpt first;
+        CHECK(first.begin(one, ScreenSculpt::castDepth(one, all, Ball::by(ball.mesh, tree))));
+        first.ground(ball.mesh, 1);
+        draw(first, 160.0f);
+        const ScreenSculpt::View turned = view(0.7f);
+        // (The drawing: the old mesh in the new view, the waiting stroke missing from it: worse than any the card makes.)
+        ScreenSculpt second;
+        CHECK(second.begin(turned, ScreenSculpt::castDepth(turned, all, Ball::by(ball.mesh, tree))));
+        second.doubt();
+        draw(second, 150.0f);
+        Mesh laid = ball.mesh;
+        Ball::lay(first, laid);
+        BVH now;
+        now.build(laid);
+        d.x = 150.0f;
+        const ScreenSculpt::Press press{1, d, {}, false, {}, {}, {}};
+        ScreenSculpt anew, waited;
+        CHECK(second.again(anew, laid, press, Ball::by(laid, now), std::make_shared<PicturePick>(from, laid, now)) == ScreenSculpt::Again::Done);
+        CHECK(anew.groundPoints() > 0);
+        CHECK(waited.begin(turned, ScreenSculpt::castDepth(turned, all, Ball::by(laid, now))));
+        waited.pickWith(std::make_shared<PicturePick>(from, laid, now));
+        waited.ground(laid, press);
+        draw(waited, 150.0f);
+        Mesh a = laid, b = laid;
+        Ball::lay(anew, a), Ball::lay(waited, b);
+        CHECK(farthest(laid, b) > 0.0f);
+        CHECK(farthest(a, b) == 0.0f);
     }
 }

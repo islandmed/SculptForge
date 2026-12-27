@@ -912,6 +912,13 @@ int App::runUiTest(int w, int h, int fps) {
         syncScene();
         notePerformanceFrame(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - syncStart).count());
         viewSamples(); // keeps Fast Navigation's view of the camera current (UI tests read view_samples)
+        if (testPicture_) { // (`interactive_strokes picture`: as run() does)
+            screenFirstShow();
+            renderer_.setPictureWanted(screenFirstOn());
+            screenFirstWaiting();
+            applyViewEffects();
+            drawSceneViews(w, h, 1);
+        }
         noteStillness();
         applyViewEffects();
         hardwareProfileFrameEnd();
@@ -921,6 +928,10 @@ int App::runUiTest(int w, int h, int fps) {
         }
         ++frames;
         const std::string shot = demo_->takeShotRequest();
+        if (Image picture; !shot.empty() && testPicture_ && renderer_.readPicture(picture.rgba, picture.width, picture.height)) { // (the shot itself draws the scene)
+            std::string error;
+            picture.savePng(shot.substr(0, shot.rfind('.')) + "-picture.png", error);
+        }
         if (shot.empty() && !video) continue;
         if (!renderer_.beginCapture(w, h, err)) {
             SDL_Log("%s", err.c_str());
@@ -1863,7 +1874,7 @@ int App::run() {
             if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 6);
         // (SF_PICTURE_SHOTS: the mesh once it has stood still for a while, then once more when the view has turned)
         if (screenFirstShots_ > 0 && screenFirst_ == ScreenFirst::Off) {
-            const bool same = partCamera().view() == screenFirstCamera_.view();
+            const bool same = camera_.view() == screenFirstCamera_.view();
             if (screenFirstShots_ < 100 && same && ++screenFirstShots_ == 40) screenFirstShot(std::getenv("SF_PICTURE_SHOTS"), 2), screenFirstShots_ = 100;
             else if (screenFirstShots_ >= 100 && !same && ++screenFirstShots_ == 140) screenFirstShot(std::getenv("SF_PICTURE_SHOTS"), 3), screenFirstShots_ = 0;
             else if (screenFirstShots_ < 50 && !same && !pictureStrokes_.empty()) screenFirstShot(std::getenv("SF_PICTURE_SHOTS"), 4), screenFirstShots_ = 50; // (turned before the mesh has the strokes)
@@ -4057,7 +4068,7 @@ void App::strokeTo(float x, float y) {
         // (the queued work: the tier's stroke_backlog_ms, SF_TIER_STROKE_BACKLOG_MS; more for a large brush)
         const double backlogSeconds = strokeBacklogSecondsFor(radiusPx_, currentTierConfig().budgets.strokeBacklogMs / 1000.0);
         if (!rolling && screenFirst_ == ScreenFirst::Off) // (a thinned tile leaves a gap in the strip: Roll keeps every one)
-            dabQueue_.thin(strokeBacklogLimit(dabSeconds_, fixedLimit, backlogSeconds, kStrokeBacklogMinDabs, floorSeconds));
+            dabsThinned_ += dabQueue_.thin(strokeBacklogLimit(dabSeconds_, fixedLimit, backlogSeconds, kStrokeBacklogMinDabs, floorSeconds));
     } else {
         drainStrokeDabs(0.0); // scripts, UI tests and recordings place every dab at once, as before
     }

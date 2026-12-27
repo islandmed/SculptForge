@@ -74,7 +74,7 @@ ScreenSculpt::Again ScreenSculpt::again(ScreenSculpt& to, const Mesh& mesh, cons
     to.cast_ = box, to.picker_ = std::move(picker);
     if (roams_) to.roam();
     if (twice_ && !to.mirror(copy_)) return Again::Wrong;
-    if (ground_) to.ground(mesh, press);
+    if (ground_ || doubted_) to.ground(mesh, press); // (doubted: it may have begun where the mesh could give it no points)
     if (to.roams_ != roams_ || to.twice_ != twice_ || (takes_ && !to.takes_)) return Again::Wrong; // (half a stroke lost must never go unsaid)
     for (const Dab& d : asked_) to.dab(d);
     return to.dabs() > 0 ? Again::Done : Again::Nothing;

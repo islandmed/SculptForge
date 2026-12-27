@@ -10,6 +10,7 @@
 #include "core/Precision.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
+#include "core/ScreenSculptPoints.h"
 #include "core/Sculpt.h"
 #include "core/Stroke.h"
 #include "core/ThreadPool.h"
@@ -18,6 +19,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -516,7 +518,9 @@ TEST(screen_sculpt_the_pen_touches_the_surface_the_dabs_have_left) {
         // OPEN from the 4th on, all but Clay from the points only.
         const bool crease = brush == BrushType::Crease, standard = brush == BrushType::Standard;
         CHECK(holds("from the 4th stroke on, mean where today's is steady, radii", after, held ? 0.01 : 0.003, crease ? (held ? 0.1144 : 0.0766) : standard ? (held ? 0.0152 : 0.0133) : held ? 0.0 : 0.0042));
-        CHECK(holds("from the 4th stroke on, beyond today's own spread", double(later.beyond), 0.0, crease ? 21.0 : 0.0, true)); // (18 and 19 before the thin sheets' rule asked for a real sheet)
+        // (Crease: 18 and 19 before the thin sheets' rule asked for a real sheet, 20 and 21 since: in a groove ten strokes deep, where today's own place is unsteady at half
+        // of them. The mean where it is steady came nearer with it.)
+        CHECK(holds("from the 4th stroke on, beyond today's own spread", double(later.beyond), 0.0, crease ? 21.0 : 0.0, true));
         CHECK(later.wrong == 0);
     }
 }
@@ -673,6 +677,43 @@ TEST(screen_sculpt_a_small_brush_on_a_big_mesh_has_enough_points_all_over_the_vi
     const float off = apart(a, b) / apart(b, mesh);
     std::printf("  a small brush across a big mesh: %zu of %zu points, %.4f of the height off all of them\n", some.groundPoints(), all.groundPoints(), double(off));
     CHECK(off < 0.03f);
+}
+
+TEST(screen_sculpt_a_small_brushs_points_are_the_same_on_one_core_and_on_all) {
+    // Which ones, in which order: the sums over them round the same way then, and a stroke has the same bits on every machine.
+    struct Holds final : ScreenSculpt::Rule {
+        mutable std::vector<uint32_t> points;
+        mutable std::vector<glm::vec3> places;
+        glm::vec3 offset(const ScreenSculpt::OnMesh&, const ScreenSculpt::Point&) const override { return glm::vec3(0.0f); }
+        void onPlane(ScreenSculpt::OnMesh&, const Sample& s) const override { points.assign(s.points.begin(), s.points.end()), places.assign(s.places.begin(), s.places.end()); }
+    };
+    const Mesh mesh = makePlane(1500, 2.0f);
+    const glm::vec3 n = mesh.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(n * 3.0f, glm::vec3(0.0f), up), v.proj = glm::perspective(0.8f, 1.0f, 0.1f, 10.0f), v.width = v.height = kSize;
+    const glm::vec4 c = v.proj * glm::vec4(0.0f, 0.0f, -3.0f, 1.0f);
+    const std::vector<float> depth(size_t(kSize) * kSize, c.z / c.w * 0.5f + 0.5f);
+    for (const float radius : {14.0f, 5.0f, 1.5f}) { // (all in the view; the last one: a ball round the pen)
+        const auto of = [&](Holds& held) {
+            ScreenSculpt pic;
+            CHECK(pic.begin(v, depth));
+            ScreenSculpt::Dab d;
+            d.x = 150.0f, d.y = 180.0f, d.radius = radius, d.strength = 0.6f, d.brush = BrushType::Clay;
+            pic.ground(mesh, 8, &d);
+            d.rule = std::shared_ptr<const ScreenSculpt::Rule>(&held, [](const ScreenSculpt::Rule*) {});
+            CHECK(pic.dab(d));
+        };
+        Holds one, all;
+        of(all);
+        {
+            const PoolInline here;
+            of(one);
+        }
+        CHECK(!one.points.empty() && one.points == all.points && one.places == all.places);
+        uint64_t sum = 1469598103934665603ull;
+        for (uint32_t p : all.points) sum = (sum ^ p) * 1099511628211ull;
+        std::printf("  a brush of %.1f px: %zu points, their order %016llx\n", double(radius), all.points.size(), static_cast<unsigned long long>(sum));
+    }
 }
 
 TEST(screen_sculpt_points_of_no_triangle_stay_and_count_for_nothing) {
@@ -919,7 +960,7 @@ TEST(screen_sculpt_along_the_outline_each_dab_goes_where_the_mesh_has_it) {
                     sum += off, most = std::max(most, off);
                     const float stray = spreads[i] / sizes[i];
                     unsure += stray >= 0.05f, beyond += off > stray + 0.05f;
-                    std::printf("%c", "-pm"[size_t(mine[i].from)]);
+                    std::printf("%c", "-pma"[size_t(mine[i].from)]);
                     char text[64];
                     std::snprintf(text, sizeof text, " %.3f(%+.3f)", double(off), double(glm::dot(by_, glm::normalize(places[i] - eye)) / sizes[i]));
                     list += text;
@@ -955,7 +996,8 @@ TEST(screen_sculpt_a_small_brush_asks_for_its_points_as_it_comes_near_them) {
     });
     const ScreenSculpt::Weight masked = [&](uint32_t i) { return mesh.positions[i][0] + mesh.positions[i][1] + mesh.positions[i][2] > 0.1f ? 0.4f : 1.0f; };
     for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease, BrushType::Flatten})
-        for (const bool mask : {false, true}) {
+        for (const bool mask : {false, true})
+        for (const bool grid : {false, true}) { // (as the card draws them: the picture's points on a grid)
             ScreenSculpt::Dab d;
             d.brush = brush, d.radius = 9.0f, d.strength = 0.7f, d.share = 1.0f, d.x = 120.0f, d.y = 200.0f;
             std::vector<uint8_t> count(mesh.vertexCount(), 0);
@@ -965,6 +1007,7 @@ TEST(screen_sculpt_a_small_brush_asks_for_its_points_as_it_comes_near_them) {
             alone.pickWith(std::make_shared<PicturePick>(from, mesh, tree, mask ? masked : ScreenSculpt::Weight(), [](uint32_t) { return 1.0f; }));
             alone.ground(mesh, 64, &d, mask ? masked : ScreenSculpt::Weight());
             CHECK(asks.begin(v, depth) && all.begin(v, depth));
+            if (grid) asks.roam(), all.roam(), alone.roam();
             asks.pickWith(std::make_shared<PicturePick>(from, mesh, tree, mask ? masked : ScreenSculpt::Weight(), atReach));
             asks.ground(mesh, 64, &d, mask ? masked : ScreenSculpt::Weight());
             all.ground(mesh, 64, &d, mask ? masked : ScreenSculpt::Weight());
@@ -992,7 +1035,7 @@ TEST(screen_sculpt_a_small_brush_asks_for_its_points_as_it_comes_near_them) {
                 other += !(p.center == q.center && p.r == q.r && p.areaNormal == q.areaNormal && p.areaCenter == q.areaCenter);
                 off = std::max({off, glm::distance(p.center, q.center) / q.r, glm::distance(p.areaNormal, q.areaNormal), glm::distance(p.areaCenter, q.areaCenter) / q.r});
             }
-            std::printf("  a small %s brush%s: %zu points at the press, %zu with all; %zu of %zu dabs not the same bits, %.7f at most\n", brushName(brush), mask ? ", masked" : "", asks.groundPoints(), all.groundPoints(), other, a.size(), double(off));
+            std::printf("  a small %s brush%s%s: %zu points at the press, %zu with all; %zu of %zu dabs not the same bits, %.7f at most\n", brushName(brush), mask ? ", masked" : "", grid ? ", on the grid" : "", asks.groundPoints(), all.groundPoints(), other, a.size(), double(off));
             CHECK(other == 0);
             CHECK(asks.scarce() == 0 && all.scarce() == 0);
             ScreenSculpt next; // (a stroke on this picture has neither the points nor the mesh: it is done again before it is laid)
@@ -1000,5 +1043,169 @@ TEST(screen_sculpt_a_small_brush_asks_for_its_points_as_it_comes_near_them) {
             CHECK(next.doubted());
             next.beginOn(all);
             CHECK(!next.doubted());
+        }
+}
+
+// The points a small brush's press left out, taken by the thread that lays, before it lays the first stroke: they go through that one and the one that waits behind it,
+// and the third stroke has its planes from them as from the mesh with both on it.
+TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes_wait) {
+    const Mesh start = [] {
+        Mesh m = makePlane(1200, 2.0f);
+        const glm::vec3 n = m.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0), side = glm::normalize(glm::cross(up, n));
+        for (glm::vec3& p : m.positions) p += n * (0.03f * std::sin(23.0f * glm::dot(p, side)) * std::cos(19.0f * glm::dot(p, up)));
+        m.recomputeAllNormals();
+        return m;
+    }();
+    const glm::vec3 n = makePlane(2, 2.0f).normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(n * 3.0f, glm::vec3(0.0f), up), v.proj = glm::perspective(0.6f, 1.0f, 0.1f, 10.0f), v.width = v.height = kSize;
+    const PicturePickFrom from = pickFrom(v, 3.0f, 0.6f);
+    const auto castOn = [](const Mesh& mesh, const BVH& tree) {
+        return [&mesh, &tree](const glm::vec3& o, const glm::vec3& way, glm::vec3& at) {
+            RayHit hit;
+            if (!tree.raycast(mesh, o, way, hit)) return false;
+            at = hit.position;
+            return true;
+        };
+    };
+    for (const bool grid : {false, true})
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease}) {
+        Mesh mesh = start;
+        BVH tree;
+        tree.build(mesh);
+        const auto stroke = [&](ScreenSculpt& pic, float y, const std::vector<glm::vec3>* told = nullptr) {
+            for (int i = 0; i < 20; ++i) {
+                ScreenSculpt::Dab d;
+                d.brush = brush, d.radius = 9.0f, d.strength = 0.7f, d.share = 1.0f, d.x = 190.0f + 2.0f * float(i), d.y = y;
+                if (told) d.touch = (*told)[size_t(i)];
+                CHECK(pic.dab(d));
+            }
+        };
+        ScreenSculpt::Press press;
+        press.each = 64;
+        ScreenSculpt::Dab at;
+        at.brush = brush, at.radius = 9.0f, at.x = 190.0f, at.y = 200.0f;
+        press.brush = at;
+        ScreenSculpt one, two, three;
+        CHECK(one.begin(v, ScreenSculpt::castDepth(v, {0, 0, kSize, kSize}, castOn(mesh, tree))));
+        if (grid) one.roam();
+        one.pickWith(std::make_shared<PicturePick>(from, mesh, tree));
+        one.ground(mesh, press);
+        CHECK(one.thinned());
+        stroke(one, 200.0f);
+        one.pickWith(nullptr);
+        two.beginOn(one); // (at once: nothing taken yet)
+        if (grid) two.roam();
+        CHECK(two.doubted());
+        stroke(two, 203.0f);
+        PicturePoints shared;
+        CHECK(shared.strokes() == -1);
+        CHECK(!shared.press(two, at, std::vector<const ScreenSculpt*>{&one}) && two.doubted()); // (nothing there: as it was)
+        CHECK(shared.laying(one, one, mesh, press) == PicturePoints::Did::Took && shared.strokes() == 1);
+        lay(one, mesh); // (two waits)
+        // A stroke that can't use them (it goes on from the first one's picture, without the second) sends them on through the second all the same: they stay, for the
+        // next; and the second's laying, which they are past already, neither moves them again nor loses them. (On a mesh this small they are enough for any brush.)
+        const std::vector<const ScreenSculpt*> waiting{&one, &two};
+        {
+            ScreenSculpt none;
+            none.beginOn(one);
+            if (grid) none.roam();
+            CHECK(!shared.press(none, at, waiting));
+            CHECK(none.doubted() && none.thinned());
+            CHECK(shared.strokes() == 2);
+        }
+        CHECK(shared.laying(two, two, mesh, press) == PicturePoints::Did::Nothing);
+        CHECK(shared.strokes() == 2);
+        lay(two, mesh);
+        three.beginOn(two);
+        if (grid) three.roam();
+        {
+            const PoolInline alone; // (the pool is laying)
+            const auto t0 = std::chrono::steady_clock::now();
+            CHECK(shared.press(three, at, waiting));
+            std::printf("  taken at the press in %.1f ms on one thread\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+        }
+        CHECK(shared.strokes() == -1);
+        CHECK(!three.doubted() && !three.thinned());
+        tree = BVH();
+        tree.build(mesh);
+        // The third against one begun on the mesh with both laid, its points taken there; both told the same places.
+        ScreenSculpt sure;
+        CHECK(sure.begin(v, ScreenSculpt::castDepth(v, {0, 0, kSize, kSize}, castOn(mesh, tree))));
+        if (grid) sure.roam();
+        sure.ground(mesh, press);
+        std::vector<glm::vec3> told;
+        const glm::mat4 back = glm::inverse(v.proj * v.view);
+        const glm::vec3 eye(glm::inverse(v.view)[3]);
+        for (int i = 0; i < 20; ++i) {
+            const glm::vec4 q = back * glm::vec4((190.0f + 2.0f * float(i)) / kSize * 2.0f - 1.0f, 201.0f / kSize * 2.0f - 1.0f, 1.0f, 1.0f);
+            RayHit hit;
+            CHECK(tree.raycast(mesh, eye, glm::normalize(glm::vec3(q) / q.w - eye), hit));
+            told.push_back(hit.position);
+        }
+        stroke(three, 201.0f, &told), stroke(sure, 201.0f, &told);
+        const auto a = three.onMesh(nullptr, nullptr), b = sure.onMesh(nullptr, nullptr);
+        CHECK(a.size() == 20 && b.size() == 20);
+        float plane = 0.0f, turned = 0.0f;
+        for (size_t i = 0; i < std::min(a.size(), b.size()); ++i) {
+            plane = std::max(plane, glm::distance(a[i].kernel.areaCenter, b[i].kernel.areaCenter) / b[i].kernel.r);
+            turned = std::max(turned, glm::distance(a[i].kernel.areaNormal, b[i].kernel.areaNormal));
+        }
+        std::printf("  the third stroke (%s%s), its points taken before the first was laid: planes %.5f radii and %.5f off those of the laid mesh at most\n", brushName(brush), grid ? ", on the grid" : "", double(plane), double(turned));
+        CHECK(plane < 0.01f);
+        CHECK(turned < 0.02f);
+        CHECK(three.scarce() == 0);
+    }
+}
+
+// A dab over a stretched place finds too few of the points that go along, and the stroke has its planes from the mesh at the lay. The places asked of the mesh stay,
+// that dab's and all the others'.
+TEST(screen_sculpt_places_asked_of_the_mesh_stay_where_a_dab_has_too_few_points) {
+    Mesh mesh = makePlane(400, 2.0f);
+    const glm::vec3 n = mesh.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
+    for (glm::vec3& p : mesh.positions) { // (a steep hill in the middle)
+        const float far = glm::distance(p, n * glm::dot(p, n));
+        p += n * (0.6f * std::exp(-far * far / 0.03f));
+    }
+    mesh.recomputeAllNormals();
+    BVH tree;
+    tree.build(mesh);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(n * 3.0f, glm::vec3(0.0f), up), v.proj = glm::perspective(0.6f, 1.0f, 0.1f, 10.0f), v.width = v.height = kSize;
+    const PicturePickFrom from = pickFrom(v, 3.0f, 0.6f);
+    const std::vector<float> depth = ScreenSculpt::castDepth(v, {0, 0, kSize, kSize}, [&](const glm::vec3& o, const glm::vec3& way, glm::vec3& at) {
+        RayHit hit;
+        if (!tree.raycast(mesh, o, way, hit)) return false;
+        at = hit.position;
+        return true;
+    });
+    for (const bool roams : {false, true})
+        for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+            ScreenSculpt few, every;
+            for (ScreenSculpt* pic : {&few, &every}) {
+                CHECK(pic->begin(v, depth));
+                if (roams) pic->roam();
+                pic->ground(mesh, pic == &few ? 64 : 1);
+                pic->pickWith(std::make_shared<PicturePick>(from, mesh, tree));
+                for (int i = 0; i <= 20; ++i) {
+                    ScreenSculpt::Dab d;
+                    d.brush = brush, d.radius = 42.0f, d.strength = 0.0f, d.x = 80.0f + 12.0f * float(i), d.y = 203.0f; // (it moves nothing: both see the same model all along)
+                    CHECK(pic->dab(d));
+                }
+            }
+            CHECK(few.scarce() > 0 && few.scarce() < 21);
+            CHECK(every.scarce() == 0);
+            ScreenSculpt::Scratch scratch;
+            std::vector<uint32_t> points;
+            std::vector<glm::vec3> moves;
+            few.lay(mesh, scratch, points, moves); // (what it reaches)
+            CHECK(!scratch.reached.empty());
+            const auto drawn = few.onMesh(nullptr, nullptr), laid = few.onMesh(&mesh, &scratch), sure = every.onMesh(nullptr, nullptr);
+            CHECK(drawn.size() == 21 && laid.size() == 21 && sure.size() == 21);
+            for (size_t i = 0; i < std::min({drawn.size(), laid.size(), sure.size()}); ++i) {
+                CHECK(drawn[i].kernel.center == sure[i].kernel.center && drawn[i].kernel.r == sure[i].kernel.r);
+                CHECK(laid[i].kernel.center == sure[i].kernel.center && laid[i].kernel.r == sure[i].kernel.r);
+            }
+            std::printf("  %s%s: %zu of 21 dabs had too few points\n", brushName(brush), roams ? ", on the grid" : "", few.scarce());
         }
 }
