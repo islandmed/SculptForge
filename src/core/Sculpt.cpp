@@ -513,6 +513,20 @@ size_t dropCoveredFront(const Mesh& mesh, const BVH& bvh, const DabParams& p, fl
     return dropped;
 }
 
+void coveredFront(const Mesh& mesh, const BVH& bvh, const glm::vec3& viewDir, float radius, std::span<const uint32_t> verts, std::vector<uint8_t>& out) {
+    out.assign(verts.size(), 0);
+    const float len = glm::length(viewDir);
+    if (len < 1e-9f || mesh.normals.size() != mesh.vertexCount()) return;
+    const glm::vec3 toward = -viewDir / len;
+    poolFor(verts.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) { // (as dropCoveredFront asks)
+            const uint32_t v = verts[i];
+            RayHit hit;
+            out[i] = glm::dot(mesh.normals[v], toward) > kCoveredFacing && bvh.raycast(mesh, mesh.positions[v] + toward * (kVisibleLift * radius), toward, hit);
+        }
+    }, 128, 2);
+}
+
 size_t dropCoveredTriangles(const Mesh& mesh, const BVH& bvh, const glm::vec3& viewDir, float radius, std::vector<uint32_t>& tris) {
     if (tris.size() < 2) return 0;
     static thread_local std::vector<uint32_t> cornersStore;

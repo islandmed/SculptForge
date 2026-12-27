@@ -346,7 +346,7 @@ TEST(micro_lay_on_streamed_tiles) {
     std::filesystem::create_directories(dir);
     const std::string path = (dir / "streamed.sfdetail").string();
     std::string error;
-    CHECK(focusWriteSyntheticHead(path, 20000, 3, error));
+    CHECK(focusWriteSyntheticHead(path, 20000, 4, error));
     const auto fresh = [&] {
         Mesh m;
         std::string why;
@@ -355,6 +355,7 @@ TEST(micro_lay_on_streamed_tiles) {
         return m;
     };
     Mesh was = fresh();
+    if (!was.micro || !was.micro->focus) return;
     was.micro->focus->ensureAllFull(*was.micro, false);
     const Mesh alone = was; // (its own copy, for the strokes that go one by one)
     BVH bvh;

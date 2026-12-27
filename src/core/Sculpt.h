@@ -261,6 +261,8 @@ size_t dropCoveredFront(const Mesh& mesh, const BVH& bvh, const DabParams& p, fl
                         const std::vector<uint32_t>* shell = nullptr);
 // The same for base triangles (a micro level's dab): a triangle with two or more corners covered leaves `tris`.
 size_t dropCoveredTriangles(const Mesh& mesh, const BVH& bvh, const glm::vec3& viewDir, float radius, std::vector<uint32_t>& tris);
+// Which of `verts` face the viewer with something of the mesh in between (1; else 0), asked of every one. No such corner: dropCoveredTriangles drops nothing.
+void coveredFront(const Mesh& mesh, const BVH& bvh, const glm::vec3& viewDir, float radius, std::span<const uint32_t> verts, std::vector<uint8_t>& out);
 // Along the normal (from the discussions: Move, Tendril, Elastic Tendril and Elastic Grab with Alt): the
 // falloff-weighted average normal of the visible surface within `radius` of `center`, unit length (zero when
 // there is no surface there).
