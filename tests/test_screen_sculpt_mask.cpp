@@ -58,7 +58,7 @@ std::vector<float> depthOf(const Mesh& m, const ScreenSculpt::View& v) { // ever
 
 enum class Ground { Level, Folds, Rim };
 // A mask that ends in a step, one that fades over a radius, one of a half everywhere; faces hidden beside the stroke, or where it goes; nothing.
-enum class Over { Hard, Soft, Half, Hidden, HiddenAhead, Free };
+enum class Over { Hard, Soft, Half, Hidden, HiddenAhead, Free, Beside };
 
 struct Case {
     Ground ground = Ground::Level;
@@ -114,6 +114,10 @@ void cover(Scene& s, Over over) {
         return;
     }
     std::vector<float>& mask = m.ensureMask();
+    if (over == Over::Beside) { // (along the pen's way, where Hidden begins)
+        for (uint32_t v = 0; v < m.vertexCount(); ++v) mask[v] = glm::dot(m.positions[v], s.up) > 0.02f + 0.3f * kRadius ? 1.0f : 0.0f;
+        return;
+    }
     for (uint32_t v = 0; v < m.vertexCount(); ++v) {
         const float a = glm::dot(m.positions[v], s.side), t = std::clamp(a / kRadius + 0.5f, 0.0f, 1.0f);
         mask[v] = over == Over::Half ? 0.5f : over == Over::Hard ? (a > 0.0f ? 1.0f : 0.0f) : t * t * (3.0f - 2.0f * t);
@@ -234,7 +238,7 @@ void compare(const Case& c) {
         turned += glm::dot(normal(was), normal(ours)) < 0.0f, turnedToday += glm::dot(normal(was), normal(today)) < 0.0f;
     }
     static const char* const kGround[] = {"level", "folds", "rim"};
-    static const char* const kOver[] = {"hard mask", "soft mask", "half mask", "hidden", "ahead", "free"};
+    static const char* const kOver[] = {"hard mask", "soft mask", "half mask", "hidden", "ahead", "free", "mask along"};
     std::printf("  %-8s %-5s %-9s %2.0f deg %s %3.0f, %d strokes: height %.3f, area %.3f, apart %.3f | held %zu, of them moved %zu | turned %zu (%zu) | pen %.3f, %zu dabs (%zu) | %.2f radii%s\n", brushName(c.brush), kGround[int(c.ground)],
                 kOver[int(c.over)], double(c.tilt), c.invert ? "carved" : "raised", double(c.strength * 100.0f), c.strokes, double(top / topToday), double(area / std::max(areaToday, 1.0f)), double(apart), held, heldMoved,
                 turned, turnedToday, double(penOff), pens.size(), pensToday.size(), double(topToday / kRadius), c.open ? " | OPEN" : "");
@@ -264,7 +268,7 @@ void everyGround(Over over, BrushType brush) {
 } // namespace
 
 TEST(screen_sculpt_standard_keeps_to_the_mask) {
-    for (const Over over : {Over::Hard, Over::Soft, Over::Half}) everyGround(over, BrushType::Standard);
+    for (const Over over : {Over::Hard, Over::Soft, Over::Half, Over::Beside}) everyGround(over, BrushType::Standard);
 }
 
 // Clay goes toward a plane: a half masked point must take half of every dab, not half of the way in all.
