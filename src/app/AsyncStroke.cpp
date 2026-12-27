@@ -135,14 +135,17 @@ void App::StrokeSolver::loop() {
             spent += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         }
         app.dabView_ = nullptr;
-        if (finalize && (picture || grab) && grabWaitMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(grabWaitMs));
+        const auto hold = [&](int most) { // (tests; not for a stroke Undo took back)
+            for (int ms = 0; ms < most && !(picture && picture->turn.load() == App::PictureStroke::Dropped); ms += 5) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        };
+        if (finalize && (picture || grab)) hold(grabWaitMs);
         if (finalize && picture) { // a stroke on the picture: ScreenFirst.cpp
             // (tests: SF_PICTURE_LAY_DELAY_MS holds the laying, so it is still under way when the next input comes)
             static const int delayMs = [] {
                 const char* v = std::getenv("SF_PICTURE_LAY_DELAY_MS");
                 return v && *v ? std::max(0, std::atoi(v)) : 0;
             }();
-            if (delayMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
+            hold(delayMs);
             app.screenFirstLay(*picture), picture = nullptr;
         }
         if (finalize && grab) {

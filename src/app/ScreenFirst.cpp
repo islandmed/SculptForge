@@ -256,6 +256,8 @@ void App::screenFirstGround() {
 }
 
 void App::screenFirstForget() {
+    if (!pictureUndone_.empty() && pictureUndone_.back()->after && pictureUndone_.back()->forgotten != doc_.undo.forgotten())
+        pictureUndone_.clear(); // (no way leads back to them)
     static const double keep = [] { const char* v = std::getenv("SF_PICTURE_KEEP_S"); return v && *v ? std::max(std::atof(v), 0.0) : 20.0; }(); // (tests: less)
     if (screenFirst_ != ScreenFirst::Off || picture_ || pictureRest_ || !pictureStrokes_.empty() || !pictureOnMesh_.empty() || renderer_.pictureStands() || renderer_.pictureBytes() == 0) {
         pictureGoneAt_ = 0.0;
@@ -377,10 +379,12 @@ void App::screenFirstShot(const char* prefix, int which) { // 0 before, 1 as the
 }
 
 std::shared_ptr<App::PictureStroke> App::newPictureStroke() {
+    pictureUndone_.clear(); // (a new stroke: as any new step)
     std::shared_ptr<PictureStroke> p = pictureSpare_ && pictureSpare_.use_count() == 1 ? std::move(pictureSpare_) : std::make_shared<PictureStroke>();
     pictureSpare_.reset();
     p->label = brushLabel(strokeBrush_);
     p->begun = p->laid = false;
+    p->turn = PictureStroke::Open, p->after.reset();
     p->dabMs = p->shownMs = p->frameMs = p->worstMs = 0.0, p->lift = 0;
     p->number = ++pictureNumber_;
     return p;
@@ -450,6 +454,7 @@ void App::screenFirstLay(PictureStroke& p) {
     const Uint64 t0 = SDL_GetTicksNS();
     std::vector<uint32_t> points;
     std::vector<glm::vec3> moves;
+    const std::function<bool()> stopped = [&p] { return p.turn.load(std::memory_order_relaxed) == PictureStroke::Dropped; };
     // Begun while the strokes before it were not on the mesh: they are now, so what they changed for it is taken from there.
     static const bool keep = [] { const char* v = std::getenv("SF_PICTURE_AGAIN"); return v && *v == '0'; }(); // (to measure what it would be without)
     bool redone = false;
@@ -468,12 +473,13 @@ void App::screenFirstLay(PictureStroke& p) {
                 press.atReach = ScreenSculpt::askedOnce([now](uint32_t v) { return (*now)(v) ? PictureWeights::kCovered : 1.0f; }, doc_.mesh.vertexCount());
             }
             const ScreenSculpt::Again how = p.pic.again(pictureAgain_, doc_.mesh, press, screenFirstCast(p.from.pick.culling),
-                                                        std::make_shared<PicturePick>(p.from, doc_.mesh, doc_.bvh, press.weight, press.atReach));
+                                                        std::make_shared<PicturePick>(p.from, doc_.mesh, doc_.bvh, press.weight, press.atReach), stopped);
             pictureAgain_.pickWith(nullptr); // (the mesh is about to move)
             redone = how == ScreenSculpt::Again::Done;
             if (how == ScreenSculpt::Again::Wrong) SDL_Log("picture stroke: WRONG: done again it would lack its image, its mask or the brush's own formula; laid as it was drawn");
             if (redone) covered = now;
             pictureAgainRuns_ = AgainRuns::Over;
+            if (stopped()) return;
         }
         pictureRedone_ += redone;
         const double ms = msSince(t0);
@@ -490,23 +496,27 @@ void App::screenFirstLay(PictureStroke& p) {
                 redone ? "done again on the mesh" : keep ? "kept, as set" : crosses ? "kept, nothing found on the mesh" : "kept, it touches nothing the others moved", ms, far.c_str(), pictureRedone_, pictureSeconds_);
     }
     ScreenSculpt& pic = redone ? pictureAgain_ : p.pic;
-    // The points for the strokes to come, before this one moves the mesh. (Beside covered faces every stroke is done again: there they aren't missed.)
-    if (p.points && !p.covered) {
-        const Uint64 t1 = SDL_GetTicksNS();
-        const PicturePoints::Did did = p.points->laying(p.pic, pic, doc_.mesh, p.press);
-        if (did != PicturePoints::Did::Nothing) SDL_Log("picture stroke: number %d %s the points for the next ones in %.1f ms", p.pic.strokesOn(), did == PicturePoints::Did::Took ? "takes" : "moves", msSince(t1));
-    }
     pictureScratch_.weights = {};
     // The lay asks an object of its own (done again, it has one): what it keeps a pixel is this mesh's, and p.covered is the next stroke's and the pen's too.
     if (covered && !redone) covered = std::make_shared<const CoveredShells>(*covered, covered->depth());
     if (covered) {
         const Uint64 asked = SDL_GetTicksNS();
         pictureWeights_.begin(doc_.mesh);
-        dropCoveredShells(doc_.mesh, pic, *covered, pictureWeights_);
+        dropCoveredShells(doc_.mesh, pic, *covered, pictureWeights_, nullptr, stopped);
         pictureScratch_.weights = pictureWeights_.list();
         SDL_Log("picture stroke: covered faces at the lay in %.1f ms: %s", msSince(asked), covered->counts().c_str());
     }
+    pictureScratch_.stopped = stopped;
     pic.lay(doc_.mesh, pictureScratch_, points, moves);
+    pictureScratch_.stopped = {};
+    int open = PictureStroke::Open;
+    if (!p.turn.compare_exchange_strong(open, PictureStroke::Moves)) return; // (taken back: nothing has changed)
+    // The points for the strokes to come, before this one moves the mesh. (Beside covered faces every stroke is done again: there they aren't missed.)
+    if (p.points && !p.covered) {
+        const Uint64 t1 = SDL_GetTicksNS();
+        const PicturePoints::Did did = p.points->laying(p.pic, pic, doc_.mesh, p.press);
+        if (did != PicturePoints::Did::Nothing) SDL_Log("picture stroke: number %d %s the points for the next ones in %.1f ms", p.pic.strokesOn(), did == PicturePoints::Did::Took ? "takes" : "moves", msSince(t1));
+    }
     const double laid = msSince(t0);
     doc_.sculptor.moveVertices(doc_.mesh, doc_.bvh, points, moves);
     SDL_Log("picture stroke: %zu dabs (%.2f ms each, shown in between %.1f ms in all, at most %.1f ms in a frame) on %zu points in %.1f ms: laid %.1f (%s), moved with normals and tree %.1f", pic.dabs(),
@@ -551,6 +561,7 @@ void App::screenFirstDone() {
         return;
     }
     if (!picture_ && pictureAgain_.pixels()) pictureAgain_ = {}; // (nobody waits: its memory back)
+    screenFirstUndoneAfter();
     if (picture_) { // the one being painted is next: its undo record from here on, as any stroke's
         if (!picture_->begun) picture_->begun = doc_.sculptor.beginStroke(doc_.mesh, picture_->label, doc_.activeLayer);
         return;
@@ -565,6 +576,65 @@ void App::screenFirstDone() {
     pictureRestMesh_ = doc_.mesh.changeStamp;
     pictureRestUndo_ = doc_.undo.undoCount(), pictureRestScene_ = screenFirstScene();
     redrawIn(0.0);
+}
+
+void App::screenFirstUndoneAfter() {
+    if (pictureUndone_.empty() || pictureUndone_.back()->after) return;
+    PictureStroke& p = *pictureUndone_.back();
+    p.after = doc_.undo.topSeq(), p.forgotten = doc_.undo.forgotten();
+    p.part = doc_.activePartInfo().id, p.triangles = doc_.mesh.triangleStamp;
+}
+
+bool App::screenFirstUndo() {
+    if (pictureStrokes_.empty() || picture_ || drag_ == Drag::Stroke || holdingPointer_ || !drainQueue_.empty() || polyMode_ || liveMove_.active || macros_.runDepth > 0 ||
+        macros_.recorder.active())
+        return false;
+    const Uint64 t0 = SDL_GetTicksNS();
+    const std::shared_ptr<PictureStroke> p = pictureStrokes_.back();
+    int open = PictureStroke::Open;
+    if (!p->turn.compare_exchange_strong(open, PictureStroke::Dropped)) return false; // (it moves the mesh: it gets there, and is undone as any step)
+    if (pictureStrokes_.size() == 1 && solver_) { // the thread may have it in hand: it looks up often, and is out in a moment
+        solverWait();
+        if (solver_->done) commitSolverBatch();
+    }
+    pictureStrokes_.pop_back(), ++pictureDropped_;
+    p->points.reset(); // (the others' go on without it)
+    pictureUndone_.push_back(p);
+    // The picture has it: the mesh is shown, moved by those still waiting (screenFirstWaiting).
+    renderer_.dropPicture();
+    if (pictureStrokes_.empty()) {
+        if (p->begun) finishStrokeNow(); // (its record is empty: no step)
+        pictureAgain_ = {}; // (nobody waits: its memory back)
+        strokeFinishing_ = asyncStroke_ = false;
+        screenFirstUndoneAfter();
+    }
+    p->begun = false;
+    redrawIn(0.0);
+    pictureDropMs_ = msSince(t0);
+    SDL_Log("picture stroke: number %d taken back before it was on the mesh, %.1f ms after its lift, in %.1f ms, %zu still waiting", p->pic.strokesOn(), msSince(p->lift), pictureDropMs_, pictureStrokes_.size());
+    return true;
+}
+
+bool App::screenFirstCanRedo() const {
+    if (pictureUndone_.empty() || picture_) return false;
+    const PictureStroke& p = *pictureUndone_.back();
+    if (!pictureStrokes_.empty()) return !p.after; // (it was drawn after these)
+    return p.after && *p.after == doc_.undo.topSeq() && p.forgotten == doc_.undo.forgotten() && p.part == doc_.activePartInfo().id && p.triangles == doc_.mesh.triangleStamp;
+}
+
+bool App::screenFirstRedo() {
+    if (!screenFirstCanRedo() || drag_ == Drag::Stroke || holdingPointer_ || !drainQueue_.empty() || polyMode_ || macros_.runDepth > 0 || macros_.recorder.active()) return false;
+    if (pictureStrokes_.empty() && (doc_.sculptor.strokeActive() || strokeDraining() || solverBusy())) return false;
+    screenFirstRestOver();
+    std::shared_ptr<PictureStroke> p = std::move(pictureUndone_.back());
+    pictureUndone_.pop_back();
+    p->turn = PictureStroke::Open, p->after.reset(), p->begun = p->laid = false;
+    p->lift = SDL_GetTicksNS();
+    SDL_Log("picture stroke: number %d comes back, %zu before it still waiting", p->pic.strokesOn(), pictureStrokes_.size());
+    pictureStrokes_.push_back(std::move(p));
+    asyncStroke_ = strokeFinishing_ = true;
+    redrawIn(0.0);
+    return true;
 }
 
 bool App::afterLiftBusy() const { return false; }

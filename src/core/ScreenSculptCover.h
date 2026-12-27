@@ -11,6 +11,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -71,6 +72,7 @@ ScreenSculpt::View viewOfImage(ScreenSculpt::View v, const SymCopy& copy);
 
 // Takes into `weights`, as "not there", every point in the stroke's reach that `covered` says so of, held (masked) ones too. -> how many.
 // `image`: in reach of the stroke's mirror image instead, for Scratch::imageWeights (a list of its own, begun with the same mask).
-size_t dropCoveredShells(const Mesh& mesh, const ScreenSculpt& pic, const CoveredShells& covered, PictureWeights& weights, const SymCopy* image = nullptr);
+size_t dropCoveredShells(const Mesh& mesh, const ScreenSculpt& pic, const CoveredShells& covered, PictureWeights& weights, const SymCopy* image = nullptr,
+                         const std::function<bool()>& stopped = {}); // `stopped`: as ScreenSculpt::Scratch::stopped; the rest isn't asked then
 
 } // namespace sf

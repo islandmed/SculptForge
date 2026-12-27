@@ -926,6 +926,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     poolFor(reached.size(), [&](size_t from, size_t to) {
         Part& out = parts[from / kPart];
         for (size_t i = from; i < to; ++i) {
+            if (i % 256 == 0 && scratch.stopped && scratch.stopped()) return;
             Point at = way.point(reached[i]);
             const glm::vec3 p = at.x;
             way.go(cells, dabs, at);
@@ -939,6 +940,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
             out.moves.push_back(move);
         }
     }, kPart);
+    if (scratch.stopped && scratch.stopped()) return;
     size_t total = 0;
     for (const Part& p : parts) total += p.points.size(), beyond_ += p.beyond;
     points.reserve(total);

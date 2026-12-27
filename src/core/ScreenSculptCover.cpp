@@ -144,7 +144,7 @@ ScreenSculpt::View viewOfImage(ScreenSculpt::View v, const SymCopy& copy) {
     return v;
 }
 
-size_t dropCoveredShells(const Mesh& mesh, const ScreenSculpt& pic, const CoveredShells& covered, PictureWeights& weights, const SymCopy* image) {
+size_t dropCoveredShells(const Mesh& mesh, const ScreenSculpt& pic, const CoveredShells& covered, PictureWeights& weights, const SymCopy* image, const std::function<bool()>& stopped) {
     covered.layBegins();
     std::vector<ScreenSculpt::OnMesh> dabs = pic.onMesh(nullptr, nullptr);
     if (image)
@@ -162,7 +162,7 @@ size_t dropCoveredShells(const Mesh& mesh, const ScreenSculpt& pic, const Covere
             const float reach = reachOf(dabs[k]);
             return glm::dot(o, o) < reach * reach;
         });
-        if (!near || !covered(i)) return 1.0f;
+        if (!near || (stopped && stopped()) || !covered(i)) return 1.0f;
         found.fetch_add(1, std::memory_order_relaxed);
         return PictureWeights::kCovered;
     }, true);

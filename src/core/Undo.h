@@ -332,6 +332,7 @@ public:
     // Forgets what was undone (and a Sculpt Timeline's side branches). For a change the history does not record (a Parametric slider reshaping the figure):
     // redoing across it would write old positions onto the new shape.
     void dropRedo();
+    uint64_t forgotten() const { return forgotten_; } // how often what there was to redo was given up: by a new step, clear() or dropRedo()
     // Bumped by every push, undo and redo (unsaved-changes tracking).
     uint64_t revision() const { return revision_; }
     // revision() without the pushes, undos and redos of microOnly() steps: changes when the base mesh may have (#184: a
@@ -361,6 +362,7 @@ public:
 private:
     static void apply(UndoRecord& r, Mesh& mesh, BVH& bvh);
     void enforceBudget();
+    uint64_t forgotten_ = 0;
 
     std::deque<UndoRecord> undo_, redo_;
     uint64_t revision_ = 0, microRevisions_ = 0, retainedBase_ = 0;

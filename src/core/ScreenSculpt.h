@@ -79,6 +79,7 @@ public:
         // empty: as `weights`. The images' planes know these.
         std::span<const float> imageWeights;
         const Twins* twins = nullptr; // with a mirror image: the mesh's. A stroke that needs them (needsTwins()) has to wait for them.
+        std::function<bool()> stopped; // nobody wants the stroke any more: lay() ends soon after, with nothing (any thread asks, often)
     };
     struct Rect {
         int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
@@ -365,7 +366,7 @@ public:
     // This stroke anew, into `to`: `mesh` has the ones before it by now, `press` is what ground() would have got had it waited. It roams and has an image if this
     // one does. Nothing: it finds no surface there; Wrong: `to` lacks something this one has. After either, keep this one.
     enum class Again : uint8_t { Done, Nothing, Wrong };
-    Again again(ScreenSculpt& to, const Mesh& mesh, const Press& press, const Cast& cast, std::shared_ptr<Picker> picker = nullptr) const;
+    Again again(ScreenSculpt& to, const Mesh& mesh, const Press& press, const Cast& cast, std::shared_ptr<Picker> picker = nullptr, const std::function<bool()>& stopped = {}) const;
     static std::vector<float> castDepth(const View& v, const Rect& box, const Cast& cast); // the view's depth buffer within `box`, elsewhere nothing
     struct Apart {
         float most = 0.0f; // in depth, in pixels

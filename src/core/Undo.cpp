@@ -180,6 +180,7 @@ void UndoStack::push(UndoRecord record) {
     if (listener) listener->undoPushed(undo_.back(), redo_);
     redo_.clear();
     ++revision_;
+    ++forgotten_;
     enforceBudget();
 }
 
@@ -345,6 +346,7 @@ bool UndoStack::redo(Mesh& mesh, BVH& bvh) {
 }
 
 void UndoStack::dropRedo() {
+    ++forgotten_;
     if (listener) listener->redoDropped(redo_); // (also with nothing to redo: a timeline keeps side branches)
     if (redo_.empty()) return;
     redo_.clear();
@@ -352,6 +354,7 @@ void UndoStack::dropRedo() {
 }
 
 void UndoStack::clear() {
+    ++forgotten_;
     undo_.clear();
     redo_.clear();
     retainedBase_ = 0;

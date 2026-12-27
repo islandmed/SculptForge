@@ -720,6 +720,13 @@ private:
         ScreenSculpt::Press press; // what ScreenSculpt::ground() got at its press, or would have on a new picture
         PicturePickFrom from;      // ... and what its dabs are picked with
         std::shared_ptr<PicturePoints> points; // one for all strokes on a picture
+        // Undo takes a stroke back as long as it has not moved the mesh: the thread that lays it says Moves first, the one that takes it back says Dropped,
+        // and whoever comes second leaves it to the other.
+        enum Turn : int { Open, Moves, Dropped };
+        std::atomic<int> turn{Open};
+        // Once dropped, the place in the history it is redone from: after this step, of this Part and these triangles. Null `after`: after the strokes still waiting.
+        std::optional<uint64_t> after;
+        uint64_t part = 0, triangles = 0, forgotten = 0;
     };
     std::shared_ptr<PictureStroke> picture_; // the one being painted
     std::deque<std::shared_ptr<PictureStroke>> pictureStrokes_;
@@ -727,6 +734,14 @@ private:
     // as it does pictureStrokes_. All in both lists come from ONE picture: a new one is read only when both are empty (screenFirstShow, afterLiftFinish).
     std::deque<std::shared_ptr<PictureStroke>> pictureOnMesh_;
     void screenFirstOnCard() { pictureOnMesh_.clear(); } // in the call that gives the card all of them
+    // Taken back by Undo before they were on the mesh, the next to redo last: steps newer than any the history has to redo. Redo lays them again from their dabs.
+    std::vector<std::shared_ptr<PictureStroke>> pictureUndone_;
+    bool screenFirstUndo();                   // the newest stroke not on the mesh yet goes. False: there is none, or it moves the mesh already
+    bool screenFirstRedo();                   // ... and comes back
+    bool screenFirstCanRedo() const;
+    void screenFirstUndoneAfter();            // no stroke waits: the next to redo comes after the last step
+    size_t pictureDropped_ = 0; // strokes Undo took back that way, since the start (tests)
+    double pictureDropMs_ = 0.0; // how long the last one took it (tests)
     std::shared_ptr<PictureStroke> pictureSpare_; // (its memory, for the next, once nobody else holds it)
     ScreenSculpt::Scratch pictureScratch_;
     bool pictureByCard_ = false; // the picture that stands is moved by the card (Renderer::pictureByDabs)
@@ -4765,7 +4780,7 @@ private:
     bool undoAvailable() const { return doc_.undo.canUndo() || strokeDraining() || (polyMode_ && polySelHistory_.canUndo(doc_)); }
     // (an undo that waits for the stroke counts: a redo pressed right after it waits behind it)
     bool undoWaits() const { return std::any_of(drainQueue_.begin(), drainQueue_.end(), [](const auto& q) { return q.first == "undo"; }); }
-    bool redoAvailable() const { return doc_.canRedo() || undoWaits() || (polyMode_ && polySelHistory_.canRedo(doc_)); }
+    bool redoAvailable() const { return doc_.canRedo() || screenFirstCanRedo() || undoWaits() || (polyMode_ && polySelHistory_.canRedo(doc_)); }
 public:
     bool solverStuck() const { return solverStuck_; }
     void runInteractive(const std::function<void()>& run) { // a menu item: as a shortcut (drainQueue_)
