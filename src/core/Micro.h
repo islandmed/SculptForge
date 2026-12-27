@@ -401,6 +401,15 @@ public:
     bool lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs, const LayPlace& place = {});
     double layFindMs = 0, layCoverMs = 0, laySaveMs = 0, layPlaneMs = 0, layAskMs = 0 /* of the planes: where the pen touches */, layPointsMs = 0, layStitchMs = 0; // the last lay()'s parts
     size_t layLeaveAt = ~size_t(0); // (tests: this dab counts as fallen outside what was looked for, each time)
+    struct LayRay { // (tests: every ray asked for a dab's place, and what answered: the stroke's own triangles, the rest, the point under the base, nothing)
+        size_t dab;
+        glm::vec3 from, way;
+        bool front;
+        float t;
+        uint32_t triangle;
+        const char* by;
+    };
+    std::vector<LayRay>* layRays = nullptr;
     int layLooks = 0; // how often it had to look for the triangles
     float layEnough = 2000.0f; // grid points under the smallest dab that steady its plane, at least (where the level has them)
     std::vector<LayDab> layPlaced; // its dabs where they touched, each after the ones before it (as many as it got; radius 0: none)

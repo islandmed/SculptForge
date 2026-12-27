@@ -105,13 +105,20 @@ struct Took { // ms: the dabs or lay() alone, and the places asked for before it
     double work = 0.0, picks = 0.0;
 };
 
-std::unique_ptr<MicroUndo> byDabs(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, bool everyPoint = false, Took* ms = nullptr, std::vector<LayDab>* placed = nullptr) {
+std::unique_ptr<MicroUndo> byDabs(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, bool everyPoint = false, Took* ms = nullptr, std::vector<LayDab>* placed = nullptr, std::vector<MicroStroke::LayRay>* rays = nullptr) {
     MicroStroke stroke;
     PickSmoother smoother;
     if (everyPoint) stroke.adaptive = false; // (today a wide brush is worked out on every second, fourth.. point, its change spread over those between)
     stroke.begin(m);
-    const auto cast = [&](const glm::vec3& eye, const glm::vec3& ray, bool frontOnly, RayHit& hit) { return penAt(m, bvh, eye, ray, frontOnly, hit); };
+    size_t dab = 0;
+    const auto cast = [&](const glm::vec3& eye, const glm::vec3& ray, bool frontOnly, RayHit& hit) {
+        const bool on = penAt(m, bvh, eye, ray, frontOnly, hit);
+        const glm::vec3 way = glm::normalize(ray);
+        if (rays) rays->push_back({dab, eye, way, frontOnly, on ? glm::dot(hit.position - eye, way) : -1.0f, on ? hit.triangle : ~0u, on ? "met" : "nothing"});
+        return on;
+    };
     for (size_t k = 0; k < w.size(); ++k) {
+        dab = k;
         DabParams p;
         const auto t0 = std::chrono::steady_clock::now();
         const bool on = pickDabAgain(w[k], cast, &smoother, p);
@@ -350,18 +357,35 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
         oneByOne(centers, bvh, s, w, &stroke.layPlaced);
         (void)byDabs(every, bvh, s, w, true);
         std::vector<LayDab> places;
+        std::vector<MicroStroke::LayRay> raysA, raysB;
+        size_t first = w.size();
         Mesh once = was;
         full(once);
-        (void)byDabs(once, bvh, s, w, false, nullptr, &places);
+        (void)byDabs(once, bvh, s, w, false, nullptr, &places, &raysA);
         size_t apart = 0, alone = 0;
         for (size_t k = 0; k < std::min(places.size(), stroke.layPlaced.size()); ++k) {
             const LayDab &p = places[k], &q = stroke.layPlaced[k];
             const bool one = (p.radius > 0.0f) != (q.radius > 0.0f);
             const float gap = one || !(p.radius > 0.0f) ? 0.0f : glm::distance(p.center, q.center) / p.radius;
             alone += one, apart += gap > 0.02f;
+            if (one || gap > 0.02f) first = std::min(first, k);
             if ((one || gap > 0.02f) && alone + apart <= 3)
                 std::printf("      dab %zu of %zu: %s, %.3f radii apart, of it along the sight %.3f\n", k + 1, w.size(), one ? p.radius > 0.0f ? "TODAY'S ALONE" : "THE LAYING'S ALONE" : "both", double(gap),
                             one ? 0.0 : double(glm::dot(q.center - p.center, p.viewDir) / p.radius));
+        }
+        if (first < w.size()) { // (its rays on both sides, how far in base edges from today's place)
+            Mesh again = was;
+            MicroStroke other;
+            other.layRays = &raysB;
+            (void)atOnce(again, bvh, s, w, other);
+            const glm::vec3 to = places[first].center;
+            for (const auto* rays : {&raysA, &raysB}) {
+                int shown = 0;
+                for (const MicroStroke::LayRay& ray : *rays)
+                    if (ray.dab == first && shown++ < 40)
+                        std::printf("        %s ray %2d%s passes %.4f edges beside today's place, %s, triangle %d, %.4f edges along from it\n", rays == &raysA ? "today " : "laying", shown, ray.front ? " (front)" : "",
+                                    double(glm::length(glm::cross(to - ray.from, ray.way)) / edge), ray.by, int(ray.triangle), ray.t < 0.0f ? 0.0 : double((ray.t - glm::dot(to - ray.from, ray.way)) / edge));
+            }
         }
         std::printf("      places: %zu dabs over 0.02 radii apart, %zu found by one alone, of %zu\n", apart, alone, w.size());
         const Apart asIs = against("the laying against today's", was, a, b, highA);

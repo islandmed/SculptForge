@@ -1201,21 +1201,27 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
     // The same with all the stroke has not looked for, which is as it was, by microRaycast's rules: a ray that misses the base finds nothing, however high the
     // heights stand beyond its outline, and one that meets the base but no height takes the point under it.
     float known = -1.0f; // how far along the dab's first ray the surface was when its place was looked for: nothing of the rest stands before that
-    const LayCast cast = [&](const glm::vec3& origin, const glm::vec3& dir, bool frontOnly, RayHit& hit) {
+    size_t asked = 0;
+    const char* answer = "nothing";
+    if (layRays) layRays->clear();
+    const auto look = [&](const glm::vec3& origin, const glm::vec3& dir, bool frontOnly, RayHit& hit) {
         const float before = std::exchange(known, -1.0f);
         RayHit base, near, other;
         const bool front = bvh.raycast(m, origin, dir, base, frontOnly);
+        answer = "off the base";
         if (!front && !(frontOnly && bvh.raycast(m, origin, dir, base))) return false;
+        answer = "nothing";
         const bool met = meet(origin, dir, frontOnly, near);
-        if (met) hit = near;
+        if (met) hit = near, answer = "own";
         if (met && near.t <= before) return true;
         const glm::vec3 way = glm::normalize(dir);
         if (microRaycast(m, bvh, origin, dir, other, frontOnly, cand_) && !(met && near.t < glm::dot(other.position - origin, way))) {
-            hit = other, hit.t = glm::dot(other.position - origin, way);
+            hit = other, hit.t = glm::dot(other.position - origin, way), answer = "the rest";
             return true;
         }
         if (met) return true;
         if (!front) return false;
+        answer = "under the base";
         hit = base;
         const auto own = std::lower_bound(cand_.begin(), cand_.end(), base.triangle);
         if (own == cand_.end() || *own != base.triangle) {
@@ -1238,6 +1244,11 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
         hit.t = glm::dot(hit.position - origin, way);
         return !(frontOnly && glm::dot(hit.normal, dir) > 0.0f);
     };
+    const LayCast cast = [&](const glm::vec3& origin, const glm::vec3& dir, bool frontOnly, RayHit& hit) {
+        const bool on = look(origin, dir, frontOnly, hit);
+        if (layRays) layRays->push_back({asked, origin, glm::normalize(dir), frontOnly, on ? hit.t : -1.0f, on ? hit.triangle : ~0u, answer});
+        return on;
+    };
     layPlaced.assign(dabs.begin(), dabs.end());
     layAskMs = 0.0;
     std::vector<uint32_t> tris, named; // a dab's triangles, by their places in cand_: those that stand in its ball when its turn comes
@@ -1245,7 +1256,7 @@ MicroStroke::Laid MicroStroke::layWithin(Mesh& m, const BVH& bvh, BrushType type
         LayKernel& d = kernels[k];
         tris.clear();
         LayDab& put = layPlaced[k];
-        known = -1.0f;
+        known = -1.0f, asked = k;
         bool fresh = true;
         auto turn = std::chrono::steady_clock::now();
         if (place) {
