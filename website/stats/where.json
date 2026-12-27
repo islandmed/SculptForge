@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-27T01:37:01Z",
+ "updated": "2026-12-27T10:37:02Z",
  "note": "Aggregate counts only: by country, referrer domain, campaign tag and platform. No IPs, no per-person data.",
  "visitors": {
   "since_30d": "2026-11-28",
@@ -8,77 +8,77 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 3007
+     "visits": 3045
     },
     {
      "name": "Japan",
-     "visits": 910
+     "visits": 929
     },
     {
      "name": "Brazil",
-     "visits": 866
+     "visits": 868
     },
     {
      "name": "Canada",
-     "visits": 845
+     "visits": 854
     },
     {
      "name": "Germany",
-     "visits": 844
+     "visits": 849
     },
     {
      "name": "France",
-     "visits": 803
+     "visits": 804
     },
     {
      "name": "United Kingdom",
-     "visits": 790
+     "visits": 792
     },
     {
      "name": "Italy",
-     "visits": 708
+     "visits": 709
     },
     {
      "name": "India",
-     "visits": 624
+     "visits": 629
     },
     {
      "name": "Spain",
-     "visits": 387
+     "visits": 388
     },
     {
      "name": "Indonesia",
-     "visits": 360
+     "visits": 364
     },
     {
      "name": "South Korea",
-     "visits": 350
+     "visits": 357
     },
     {
      "name": "Australia",
-     "visits": 314
+     "visits": 326
     },
     {
      "name": "Poland",
-     "visits": 281
+     "visits": 282
     },
     {
      "name": "Greece",
-     "visits": 259
+     "visits": 264
     }
    ],
    "referrers": [
     {
      "name": "Google",
-     "visits": 4382
+     "visits": 4429
     },
     {
      "name": "youtube.com",
-     "visits": 1026
+     "visits": 1040
     },
     {
      "name": "bing.com",
-     "visits": 515
+     "visits": 519
     },
     {
      "name": "chatgpt.com",
@@ -86,11 +86,11 @@
     },
     {
      "name": "duckduckgo.com",
-     "visits": 217
+     "visits": 223
     },
     {
      "name": "App",
-     "visits": 117
+     "visits": 118
     },
     {
      "name": "github.com",
@@ -102,7 +102,7 @@
     },
     {
      "name": "site",
-     "visits": 62
+     "visits": 65
     },
     {
      "name": "teams.public.onecdn.static.microsoft",
@@ -117,11 +117,11 @@
      "visits": 42
     },
     {
-     "name": "Yandex",
-     "visits": 36
+     "name": "t.co",
+     "visits": 37
     },
     {
-     "name": "t.co",
+     "name": "Yandex",
      "visits": 36
     },
     {
@@ -136,7 +136,7 @@
     },
     {
      "name": "home-strip",
-     "visits": 31
+     "visits": 32
     },
     {
      "name": "bio",
@@ -148,7 +148,7 @@
     },
     {
      "name": "app-launch-b",
-     "visits": 17
+     "visits": 18
     },
     {
      "name": "app-launch-c",
@@ -167,12 +167,12 @@
      "visits": 9
     },
     {
-     "name": "update-banner",
+     "name": "creator-jaronmitchell",
      "visits": 8
     },
     {
-     "name": "creator-jaronmitchell",
-     "visits": 7
+     "name": "update-banner",
+     "visits": 8
     },
     {
      "name": "creators-300",
@@ -191,27 +191,27 @@
      "visits": 3
     }
    ],
-   "direct": 3296,
+   "direct": 3320,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 2013
+     "clicks": 2037
     },
     {
      "name": "macOS",
-     "clicks": 321
+     "clicks": 324
     },
     {
      "name": "Releases page",
-     "clicks": 214
+     "clicks": 215
     },
     {
      "name": "Linux",
-     "clicks": 197
+     "clicks": 199
     },
     {
      "name": "Bridge plug-in",
-     "clicks": 102
+     "clicks": 104
     }
    ]
   },
@@ -219,81 +219,81 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 9871
+     "visits": 9909
     },
     {
      "name": "Japan",
-     "visits": 3558
+     "visits": 3577
     },
     {
      "name": "Brazil",
-     "visits": 3175
+     "visits": 3177
     },
     {
      "name": "Germany",
-     "visits": 2854
+     "visits": 2859
     },
     {
      "name": "Canada",
-     "visits": 2656
+     "visits": 2665
     },
     {
      "name": "France",
-     "visits": 2488
+     "visits": 2489
     },
     {
      "name": "United Kingdom",
-     "visits": 2467
+     "visits": 2469
     },
     {
      "name": "India",
-     "visits": 2355
+     "visits": 2360
     },
     {
      "name": "Italy",
-     "visits": 2253
+     "visits": 2254
     },
     {
      "name": "South Korea",
-     "visits": 1703
+     "visits": 1710
     },
     {
      "name": "Spain",
-     "visits": 1673
+     "visits": 1674
     },
     {
      "name": "Indonesia",
-     "visits": 1286
+     "visits": 1290
     },
     {
      "name": "Poland",
-     "visits": 1024
+     "visits": 1025
     },
     {
      "name": "Vietnam",
-     "visits": 983
+     "visits": 986
     },
     {
      "name": "Mexico",
-     "visits": 966
+     "visits": 970
     }
    ],
    "referrers": [
     {
      "name": "Google",
-     "visits": 15293
+     "visits": 15340
     },
     {
      "name": "youtube.com",
-     "visits": 9723
+     "visits": 9737
     },
     {
      "name": "bing.com",
-     "visits": 1593
+     "visits": 1597
     },
     {
      "name": "duckduckgo.com",
-     "visits": 741
+     "visits": 747
     },
     {
      "name": "chatgpt.com",
@@ -321,7 +321,7 @@
     },
     {
      "name": "App",
-     "visits": 209
+     "visits": 210
     },
     {
      "name": "Yahoo",
@@ -363,7 +363,7 @@
     },
     {
      "name": "home-strip",
-     "visits": 31
+     "visits": 32
     },
     {
      "name": "x-boost",
@@ -378,12 +378,12 @@
      "visits": 18
     },
     {
-     "name": "support-card",
+     "name": "app-launch-b",
      "visits": 18
     },
     {
-     "name": "app-launch-b",
-     "visits": 17
+     "name": "support-card",
+     "visits": 18
     },
     {
      "name": "app-launch-c",
@@ -398,31 +398,31 @@
      "visits": 8
     },
     {
-     "name": "update-banner",
+     "name": "creator-jaronmitchell",
      "visits": 8
     }
    ],
-   "direct": 10842,
+   "direct": 10866,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 8077
+     "clicks": 8101
     },
     {
      "name": "Bridge plug-in",
-     "clicks": 1293
+     "clicks": 1295
     },
     {
      "name": "macOS",
-     "clicks": 1259
-    },
-    {
-     "name": "Releases page",
-     "clicks": 852
+     "clicks": 1262
     },
     {
      "name": "Linux",
-     "clicks": 851
+     "clicks": 853
+    },
+    {
+     "name": "Releases page",
+     "clicks": 853
     },
     {
      "name": "Other",
