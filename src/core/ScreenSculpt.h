@@ -87,6 +87,7 @@ public:
     size_t groundPoints() const { return ground_ ? ground_->pos.size() : 0; }
     // What ground() took, in ms since it began: the points all over, the denser ones, those of no triangle, the end.
     const float* groundMs() const { return groundMs_; }
+    int strokesOn() const { return strokesOn_; } // on one drawn picture, with this one (beginOn)
     // What the dabs of this stroke took so far, in ms: finding the pen's place, the plane from the points, moving the points, the picture. The whole ones; those
     // only shown.
     const double* dabParts(bool shown) const { return dabParts_[shown]; }
@@ -241,6 +242,7 @@ private:
     std::shared_ptr<Ground> ground_; // goes on from stroke to stroke; one that is finished doesn't look at it again
     float groundMs_[4] = {};
     double dabParts_[2][4] = {};
+    int strokesOn_ = 1;
     bool planned_ = false;           // the dabs have their planes from it: for good, unless
     size_t scarce_ = 0;
     bool planned() const { return planned_ && scarce_ == 0; }

@@ -47,7 +47,7 @@ void ScreenSculpt::Rect::add(const Rect& o) {
 }
 
 void ScreenSculpt::clear() {
-    dabs_ = 0;
+    dabs_ = 0, strokesOn_ = 1;
     laid_.clear();
     run_.down = run_.waits = false, run_.way = 0.0, run_.box = {};
     ground_.reset(), planned_ = false, scarce_ = 0, steady_.reset();
@@ -87,6 +87,7 @@ void ScreenSculpt::beginOn(const ScreenSculpt& b) {
     clear();
     v_ = b.v_, back_ = b.back_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_;
     ground_ = b.ground_, planned_ = b.planned_;
+    strokesOn_ = b.strokesOn_ + 1;
     if (ground_) ground_->first.clear(), ground_->notes.clear(), ground_->strokes.push_back(ground_->past.size());
     const std::span<const float> moved = b.moved();
     const size_t n = b.z_.size();

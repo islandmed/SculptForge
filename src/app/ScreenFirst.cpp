@@ -256,11 +256,11 @@ void App::screenFirstShow() {
         now.sameView = renderer_.pictureStands() && partCamera().view() == screenFirstCamera_.view() && partCamera().projection() == screenFirstCamera_.projection();
         now.busy = afterLiftBusy() || !pictureOnMesh_.empty();
         now.owed = renderer_.coarsePendingClusters() > 0;
-        now.syncMs = syncMs_, now.frames = pictureRestFrames_++;
+        now.syncMs = syncMs_, now.strokes = pictureRest_->pic.strokesOn(), now.frames = pictureRestFrames_++;
         if (now.stays()) {
             redrawIn(0.0);
         } else {
-            SDL_Log("picture stroke: the scene again after %d frames of the picture (%s)", now.frames, !now.sameMesh ? "the mesh is another" : !now.sameView ? "the view is another" : now.frames >= PictureRest::kMost ? "long enough" : "nothing left to do");
+            SDL_Log("picture stroke: the scene again after %d frames of the picture, %d strokes on it (%s)", now.frames, now.strokes, !now.sameMesh ? "the mesh is another" : !now.sameView ? "the view is another" : now.strokes >= PictureRest::kStrokes ? "strokes enough" : now.frames >= PictureRest::kMost ? "long enough" : "nothing left to do");
             screenFirstRestOver();
         }
     }

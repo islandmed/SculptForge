@@ -694,3 +694,14 @@ TEST(screen_sculpt_points_read_during_a_preview_are_read_again) {
     CHECK(!taken.holds(mesh, 32)); // nor after it
     CHECK(sameDabs(strokeWith(h, mesh, &taken), want));
 }
+
+TEST(screen_sculpt_strokes_on_one_picture_are_counted) {
+    const Hills h;
+    ScreenSculpt a, b, c;
+    CHECK(a.begin(h.v, h.depth));
+    CHECK(a.strokesOn() == 1);
+    b.beginOn(a), c.beginOn(b);
+    CHECK(b.strokesOn() == 2 && c.strokesOn() == 3);
+    CHECK(c.begin(h.v, h.depth)); // a new picture
+    CHECK(c.strokesOn() == 1);
+}

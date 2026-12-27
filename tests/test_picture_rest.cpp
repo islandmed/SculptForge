@@ -39,3 +39,16 @@ TEST(picture_rest_never_waits_for_levels_that_do_not_come) {
     r.busy = true; // (work that is under way and says when it is through)
     CHECK(r.stays());
 }
+
+TEST(picture_rest_three_strokes_on_one_picture_are_enough) {
+    for (int frames = 0; frames < 3; ++frames) {
+        PictureRest r;
+        r.owed = true, r.syncMs = 130.0, r.frames = frames;
+        r.strokes = 2;
+        CHECK(r.stays());
+        r.strokes = 3;
+        CHECK(!r.stays()); // whatever else this frame has to do,
+        r.busy = true;
+        CHECK(r.stays()); // but not before the card has the stroke: the scene would show the model without it
+    }
+}
