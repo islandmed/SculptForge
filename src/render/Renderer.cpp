@@ -5343,6 +5343,9 @@ void Renderer::uploadCoarseAttributes(MeshSlot& s) {
 
 void Renderer::noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs, bool full, bool wasTry) {
     stillRate_.note(gpuMs, cpuBeforeDrawMs, drawnTriangles, full, wasTry, previewLimitMs_);
+    if (static const bool log = std::getenv("SF_COARSE_LOG") != nullptr; log)
+        std::fprintf(stderr, "coarse lod: a frame took %.2f ms, %.2f of the CPU's before it, %llu triangles%s%s: %.3g ms each, full %.3g\n", gpuMs, cpuBeforeDrawMs,
+                     static_cast<unsigned long long>(drawnTriangles), full ? ", full" : "", wasTry ? ", the try" : "", stillRate_.any, stillRate_.full);
 }
 
 size_t Renderer::coarsePendingClusters() const {
