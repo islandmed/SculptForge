@@ -103,6 +103,21 @@ bool Sculptor::grabField(const Mesh& mesh, GrabField& out) {
     const bool smooth = grabSmooth_ && grabFocal_ >= 0.0f && mesh.mask.empty() && !mesh.hasHidden() && grabCenters_.size() == grabMirrors_.size() &&
                         grabVerts_.size() / grabMirrors_.size() >= kSmoothFrom;
     const float power = std::exp2(2.0f * std::clamp(grabFocal_, -1.0f, 1.0f));
+    // The slope over the faces around, each by its area, as the normal is summed (Mesh::updateNormals); times the radius.
+    const auto facesSlope = [&](uint32_t v, const auto& weightOf) {
+        glm::vec3 sum(0.0f);
+        float area = 0.0f;
+        for (uint32_t ti : mesh.vertexTriangles(v)) {
+            const glm::uvec3& t = mesh.triangles[ti];
+            const glm::vec3 &p0 = mesh.positions[t.x], &p1 = mesh.positions[t.y], &p2 = mesh.positions[t.z];
+            const glm::vec3 fn = glm::cross(p1 - p0, p2 - p0);
+            const float len = glm::length(fn);
+            if (!(len > 1e-20f)) continue;
+            sum += glm::cross(fn / len, (p2 - p1) * weightOf(t.x) + (p0 - p2) * weightOf(t.y) + (p1 - p0) * weightOf(t.z));
+            area += len;
+        }
+        return area > 0.0f ? sum * (grabRadius_ / area) : glm::vec3(0.0f);
+    };
     size_t begin = 0;
     for (size_t c = 0; c < grabMirrors_.size(); ++c) {
         const size_t end = grabMirrors_[c].first, n = end - begin;
@@ -119,27 +134,55 @@ bool Sculptor::grabField(const Mesh& mesh, GrabField& out) {
             slope = g - mesh.normals[v] * glm::dot(g, mesh.normals[v]);
             return true;
         };
-        // Falloff alone, over the whole copy: its list is the points themselves (a point outside the rim turns by nothing one could see).
+        // Falloff alone, over the whole copy: the points themselves and the ones just past the rim, which stay but turn (their slope over the
+        // faces around, whose weights are the formula's too).
         if (smooth) {
+            constexpr float kRim = 0.06f; // (an edge of a grab this big is far shorter, in radii)
+            const auto weightAt = [&](uint32_t v) { return brushFalloff(glm::distance(mesh.positions[v], grabCenters_[c]), grabRadius_, grabFocal_) * grabScale_; };
+            grabNearBits_.insertParallel(n, 4096, [&](size_t b, size_t e, IndexBits& set) {
+                for (size_t i = begin + b; i < begin + e; ++i) {
+                    const uint32_t v = grabVerts_[i];
+                    if (glm::distance(mesh.positions[v], grabCenters_[c]) < (1.0f - kRim) * grabRadius_) continue;
+                    for (uint32_t u : mesh.neighbors(v))
+                        if (!(weightAt(u) > 0.0f)) set.insertLocal(u);
+                }
+            });
+            std::vector<uint32_t> ring;
+            grabNearBits_.take(ring);
             std::atomic<bool> shared{false};
             Run& run = runs[c];
-            run.words.resize(n * 2);
-            poolFor(n, [&](size_t b, size_t e) {
+            run.verts.resize(n + ring.size());
+            run.words.resize(run.verts.size() * 2);
+            const uint32_t* const points = grabVerts_.data() + begin;
+            poolFor(n, [&](size_t b, size_t e) { // (in order: each point after the ring's lower ones)
                 if (shared.load(std::memory_order_relaxed)) return;
+                size_t before = size_t(std::lower_bound(ring.begin(), ring.end(), points[b]) - ring.begin());
                 for (size_t i = b; i < e; ++i) {
+                    while (before < ring.size() && ring[before] < points[i]) ++before;
                     GrabEntry entry;
                     entry.weight = grabWeights_[begin + i];
                     entry.copy = uint32_t(c);
-                    if (!falloffSlope(grabVerts_[begin + i], entry.weight, entry.slope)) return shared.store(true, std::memory_order_relaxed);
-                    packGrabEntry(entry, &run.words[i * 2]);
+                    if (!falloffSlope(points[i], entry.weight, entry.slope)) return shared.store(true, std::memory_order_relaxed);
+                    run.verts[i + before] = points[i];
+                    packGrabEntry(entry, &run.words[(i + before) * 2]);
                 }
             });
             if (!shared.load()) {
-                run.verts.assign(grabVerts_.begin() + std::ptrdiff_t(begin), grabVerts_.begin() + std::ptrdiff_t(end));
+                poolFor(ring.size(), [&](size_t b, size_t e) {
+                    for (size_t i = b; i < e; ++i) {
+                        const size_t at = i + size_t(std::lower_bound(points, points + n, ring[i]) - points);
+                        GrabEntry entry;
+                        entry.copy = uint32_t(c);
+                        entry.slope = facesSlope(ring[i], weightAt);
+                        run.verts[at] = ring[i];
+                        packGrabEntry(entry, &run.words[at * 2]);
+                    }
+                }, 256);
                 out.copies.push_back(grabMirrors_[c].second);
                 begin = end;
                 continue;
             }
+            run.verts.clear(); // (another copy has a share: point by point, below)
         }
         poolFor(n, [&](size_t b, size_t e) {
             for (size_t i = begin + b; i < begin + e; ++i) grabWeightAt_[grabVerts_[i]] = grabWeights_[i] * vertexInfluence(mesh, grabVerts_[i]);
@@ -163,23 +206,10 @@ bool Sculptor::grabField(const Mesh& mesh, GrabField& out) {
                     packGrabEntry(entry, &run.words[i * 2]);
                     continue;
                 }
-                // The slope over the faces around, each by its area, as the normal is summed (Mesh::updateNormals).
-                glm::vec3 sum(0.0f);
-                float area = 0.0f;
-                for (uint32_t ti : mesh.vertexTriangles(v)) {
-                    const glm::uvec3& t = mesh.triangles[ti];
-                    const glm::vec3 &p0 = mesh.positions[t.x], &p1 = mesh.positions[t.y], &p2 = mesh.positions[t.z];
-                    const glm::vec3 fn = glm::cross(p1 - p0, p2 - p0);
-                    const float len = glm::length(fn);
-                    if (!(len > 1e-20f)) continue;
-                    const glm::vec3 edges = (p2 - p1) * grabWeightAt_[t.x] + (p0 - p2) * grabWeightAt_[t.y] + (p1 - p0) * grabWeightAt_[t.z];
-                    sum += glm::cross(fn / len, edges);
-                    area += len;
-                }
                 GrabEntry entry;
                 entry.weight = grabWeightAt_[v];
                 entry.copy = uint32_t(c);
-                if (area > 0.0f) entry.slope = sum * (grabRadius_ / area);
+                entry.slope = facesSlope(v, [&](uint32_t u) { return grabWeightAt_[u]; });
                 packGrabEntry(entry, &run.words[i * 2]);
             }
         });
