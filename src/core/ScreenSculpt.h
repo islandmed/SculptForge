@@ -138,6 +138,7 @@ public:
         // or nothing but the picture.
         enum class From : uint8_t { Picture, Pixel, Mean } from = From::Picture;
         glm::vec3 ray{0.0f, 0.0f, -1.0f}; // the pen's line of sight there (kernel.viewDir is the camera's, as on the mesh)
+        glm::vec3 side{1.0f, 0.0f, 0.0f}; // (tests: how far the normals under it hold together, how far behind the far side lies in radii, how far the plane took the facing side's)
         bool offset(const Point& p, glm::vec3& by) const; // its move of p, its share and p's weight taken. False: outside the dab, or p is held
         // p goes through it, its normal too if wanted. `leans`: how p's weight grows from point to point: a mask's edge leaves a slope.
         bool take(Point& p, bool normals, const glm::vec3& leans = glm::vec3(0.0f)) const;

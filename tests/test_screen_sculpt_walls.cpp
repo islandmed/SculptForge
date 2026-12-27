@@ -110,6 +110,14 @@ struct Case {
     float facing = 1.0f; // of the near wall toward the eye (small: a steep flank)
 };
 
+// The dab of a stroke whose normals held together least, and what the sheet rule did there.
+glm::vec3 leastHeld(const ScreenSculpt& pic, const Mesh& m, ScreenSculpt::Scratch& scratch, glm::vec3 least = {2.0f, 0.0f, 0.0f}) {
+    for (const ScreenSculpt::OnMesh& d : pic.onMesh(&m, &scratch))
+        if (d.side.x < least.x) least = d.side;
+    return least;
+}
+void say(const glm::vec3& least) { std::printf("    held least %.3f: behind %.3f r, taken %.2f\n", double(least.x), double(least.y), double(least.z)); }
+
 void run(const Case& c) {
     // Turned about x, so that the near wall's normal keeps only `facing` of the way to the eye.
     const float turn = std::acos(c.facing);
@@ -152,6 +160,7 @@ void run(const Case& c) {
         std::vector<uint32_t> points;
         std::vector<glm::vec3> moves;
         pic.lay(ours, scratch, points, moves);
+        if (stroke == 0 || stroke + 1 == c.strokes) say(leastHeld(pic, ours, scratch));
         for (size_t k = 0; k < points.size(); ++k) ours.positions[points[k]] += moves[k];
         ours.recomputeAllNormals();
     }
@@ -263,6 +272,7 @@ void bar(float thick, bool carve, size_t each) { // thick: the bar's radius, of 
     std::vector<uint32_t> points;
     std::vector<glm::vec3> moves;
     pic.lay(ours, scratch, points, moves);
+    say(leastHeld(pic, ours, scratch));
     float out = 0.0f, in = 0.0f;
     for (const glm::vec3& m : moves) out = std::max(out, m.z), in = std::min(in, m.z);
     std::printf("  bar %.1f r %-6s each %zu: toward the eye %.4f, away %.4f\n", double(thick), carve ? "carved" : "raised", each, double(out), double(in));
@@ -322,6 +332,7 @@ void folds() {
     };
     const Mesh today = byToday({0.0f, 0.0f});
     Mesh ours = start;
+    glm::vec3 least(2.0f, 0.0f, 0.0f);
     for (int stroke = 0; stroke < 10; ++stroke) {
         ScreenSculpt pic;
         ScreenSculpt::Scratch scratch;
@@ -337,9 +348,11 @@ void folds() {
         std::vector<uint32_t> points;
         std::vector<glm::vec3> moves;
         pic.lay(ours, scratch, points, moves);
+        least = leastHeld(pic, ours, scratch, least);
         for (size_t i = 0; i < points.size(); ++i) ours.positions[points[i]] += moves[i];
         ours.recomputeAllNormals();
     }
+    say(least);
     const auto against = [&](const Mesh& m) { // {most, p99} from today's, in pixels, over what either moved
         std::vector<float> apart;
         for (size_t i = 0; i < start.positions.size(); ++i)
