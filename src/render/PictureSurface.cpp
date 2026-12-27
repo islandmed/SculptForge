@@ -653,25 +653,27 @@ bool PictureSurface::draw(GLuint target, const Look& look, bool unlit) {
     gl::BindVertexArray(vao_);
     const auto scissor = [&](const Box& m) { gl::Scissor(held_.rect.x + m.x0, held_.rect.y + m.y0, m.x1 - m.x0, m.y1 - m.y0); };
     const GLint cells = at("uCells"), points = at("uPoints");
-    if (everything || unlit != lastUnlit_ || step != lastStep_ || !(look == last_)) whole_ = true;
+    if (anew == Anew::Everything || unlit != lastUnlit_ || step != lastStep_ || !(look == last_)) whole_ = true;
     if (kept_[1].empty() != drawn_[1].empty()) whole_ = true; // (the two sides have met, or an image has come)
-    std::array<Box, 10> anew{fresh_[0], fresh_[1]};
+    std::array<Box, 10> parts{fresh_[0], fresh_[1]};
     size_t count = 2;
-    if (whole_) anew[0] = {0, 0, place_.w, place_.h}, count = 1;
+    if (whole_) parts[0] = {0, 0, place_.w, place_.h}, count = 1;
     else for (int k = 0; k < 2; ++k) { // and what drawn_ has come to take in beside: strips round what it was
         const Box &m = drawn_[k], &was = kept_[k];
-        const Box in = {std::max(m.x0, was.x0), std::max(m.y0, was.y0), std::min(m.x1, was.x1), std::min(m.y1, was.y1)};
         if (m.empty()) continue;
-        if (was.empty() || in.empty()) { anew[count++] = m; continue; }
+        // (Two pixels into what it was, where it goes on: the cells at its old edge had not been drawn.)
+        const Box in = {std::max(m.x0, was.x0 + (m.x0 < was.x0 ? 2 : 0)), std::max(m.y0, was.y0 + (m.y0 < was.y0 ? 2 : 0)), std::min(m.x1, was.x1 - (m.x1 > was.x1 ? 2 : 0)),
+                        std::min(m.y1, was.y1 - (m.y1 > was.y1 ? 2 : 0))};
+        if (was.empty() || in.empty()) { parts[count++] = m; continue; }
         for (const Box& strip : {Box{m.x0, m.y0, m.x1, in.y0}, Box{m.x0, in.y1, m.x1, m.y1}, Box{m.x0, in.y0, in.x0, in.y1}, Box{in.x1, in.y0, m.x1, in.y1}})
-            if (!strip.empty()) anew[count++] = strip;
+            if (!strip.empty()) parts[count++] = strip;
     }
     for (size_t i = 0; i < count; ++i) // (all wiped before any is drawn: they may overlap; also where nothing is drawn any more)
-        if (!anew[i].empty()) scissor(anew[i]), gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        if (!parts[i].empty()) scissor(parts[i]), gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     for (size_t i = 0; i < count; ++i) {
-        const Box& f = anew[i];
+        const Box& f = parts[i];
         if (f.empty()) continue;
-        const Box from = wider(f, around_ + 2, place_.w, place_.h); // whatever can land in it
+        const Box from = wider(f, anew == Anew::NoWay ? 0 : around_ + 2, place_.w, place_.h); // whatever can land in it
         for (const Box& m : drawn_) {
             const Box c = {std::max(m.x0, from.x0), std::max(m.y0, from.y0), std::min(m.x1, from.x1), std::min(m.y1, from.y1)}, in = {std::max(m.x0, f.x0), std::max(m.y0, f.y0), std::min(m.x1, f.x1), std::min(m.y1, f.y1)};
             const int cw = std::min(c.x1, place_.w - 1) - c.x0, ch = std::min(c.y1, place_.h - 1) - c.y0;

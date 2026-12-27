@@ -39,7 +39,8 @@ public:
         std::span<const std::array<glm::vec4, 5>> showing; // none or one, with its image: the begun share of the next dab, over all the dabs; the next News replaces it
         Box over[2];        // ... and its pixels, as `boxes`
     };
-    bool everything = false; // (the test: all of it drawn anew each time, not what has changed alone)
+    enum class Anew : uint8_t { Changed, Everything, NoWay }; // (the test: all of it each time; NoWay: wrong on purpose, as if no point left its pixel)
+    Anew anew = Anew::Changed;
     float step = 5.6568542f; // core/ScreenSculptMirror.cpp: kStep times the diagonal
     void release();
     void forget();        // its textures alone, the programs stay: the next begin() makes them anew
