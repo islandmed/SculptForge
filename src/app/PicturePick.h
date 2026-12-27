@@ -48,7 +48,8 @@ public:
         const MeshRay::At& at = ray_.at(v);
         return {at.x, at.normal, at.lean, at.weight};
     }
-    void ask(std::span<const uint32_t> points) override { ray_.ask(points); }
+    glm::vec3 place(uint32_t v) override { return ray_.place(v); }
+    void ask(std::span<const uint32_t> points, const glm::vec3& centre, float radius) override { ray_.ask(points, centre, radius); }
     bool weighs() const override { return weighs_; }
 
 private:

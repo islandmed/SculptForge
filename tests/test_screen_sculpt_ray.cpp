@@ -138,7 +138,7 @@ void fromTheStore(const Mesh& start, const char* name, BrushType type, float rad
             tree.queryVertices(start, d.kernel.center, 1.5f * radius, near);
             std::sort(near.begin(), near.end());
             near.erase(std::unique(near.begin(), near.end()), near.end());
-            with.ask(near);
+            with.ask(near, d.kernel.center, radius); // (the half outside the brush: where they are alone)
             for (const uint32_t v : near) {
                 const MeshRay::At &x = with.at(v), &y = without.at(v);
                 ++points, off += x.x != y.x || x.normal != y.normal || x.note != y.note;

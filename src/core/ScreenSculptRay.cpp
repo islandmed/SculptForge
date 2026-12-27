@@ -401,7 +401,7 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
     return true;
 }
 
-void MeshRay::ask(std::span<const uint32_t> points) {
+void MeshRay::ask(std::span<const uint32_t> points, const glm::vec3& centre, float radius) {
     State& s = *s_;
     const bool holds = s.weight || s.atReach;
     std::vector<uint32_t>& open = s.open; // (the pages are made here: no thread makes one)
@@ -417,21 +417,31 @@ void MeshRay::ask(std::span<const uint32_t> points) {
     }
     const uint32_t all = uint32_t(s.dabs.size());
     if (all == 0) return;
-    // The corners of their triangles, each once, then the points: each writes its own place alone, so how they are shared out changes no bit.
-    std::vector<uint32_t>& corners = s.corners;
-    open.clear(), corners.clear();
+    // Where they are; then, of those in the ball, the corners of their triangles, each once, and the normals. Each writes its own place alone, so how they are
+    // shared out changes no bit.
+    open.clear();
     for (const uint32_t v : points)
         if (paged(s.ground, v).done != all) open.push_back(v);
-    if (s.start->hasRings())
-        for (const uint32_t v : open)
-            for (const uint32_t t : s.start->vertexTriangles(v))
-                for (int k = 0; k < 3; ++k) {
-                    const uint32_t at = s.start->triangles[t][k];
-                    Corner& corner = paged(s.pages, at);
-                    if (corner.done == all || corner.listed == all) continue;
-                    corner.listed = all, corners.push_back(at);
-                    if (holds) paged(s.held, at);
-                }
+    poolFor(open.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) place(open[i]);
+    }, 1024);
+    if (!s.start->hasRings()) return;
+    std::vector<uint32_t>& corners = s.corners;
+    open.clear(), corners.clear();
+    for (const uint32_t v : points) {
+        const State::Ground& g = paged(s.ground, v);
+        const glm::vec3 o = (g.met ? g.at.x : s.start->positions[v]) - centre;
+        if (g.upright == all || !(glm::dot(o, o) < radius * radius)) continue;
+        open.push_back(v);
+        for (const uint32_t t : s.start->vertexTriangles(v))
+            for (int k = 0; k < 3; ++k) {
+                const uint32_t at = s.start->triangles[t][k];
+                Corner& corner = paged(s.pages, at);
+                if (corner.done == all || corner.listed == all) continue;
+                corner.listed = all, corners.push_back(at);
+                if (holds) paged(s.held, at);
+            }
+    }
     poolFor(corners.size(), [&](size_t b, size_t e) {
         for (size_t i = b; i < e; ++i) s.corner(corners[i]);
     }, s.atReach ? 64 : 512);
@@ -440,7 +450,7 @@ void MeshRay::ask(std::span<const uint32_t> points) {
     }, 256);
 }
 
-const MeshRay::At& MeshRay::at(uint32_t v) {
+const glm::vec3& MeshRay::place(uint32_t v) {
     State& s = *s_;
     const Mesh& mesh = *s.start;
     State::Ground& g = paged(s.ground, v);
@@ -449,11 +459,18 @@ const MeshRay::At& MeshRay::at(uint32_t v) {
         if (mesh.normals.size() == mesh.positions.size()) g.at.normal = g.carried = mesh.normals[v];
         g.at.weight = s.weightOf(v), g.at.lean = s.leanOf(v);
     }
-    if (g.done == s.dabs.size()) return g.at;
+    if (g.done == s.dabs.size()) return g.at.x;
     ScreenSculpt::Point p{g.at.x, g.from, g.carried, g.at.weight, v, g.at.note};
     s.through(p.x, g.done, [&](const ScreenSculpt::OnMesh& d) { d.carry(p, std::exp2(2.0f * std::clamp(d.kernel.focal, -1.0f, 1.0f)), g.at.lean); });
     g.from = p.from, g.at.x = p.x, g.carried = p.normal, g.at.note = p.note, g.done = uint32_t(s.dabs.size());
-    if (mesh.hasRings()) s.upright(v, g);
+    return g.at.x;
+}
+
+const MeshRay::At& MeshRay::at(uint32_t v) {
+    State& s = *s_;
+    place(v);
+    State::Ground& g = paged(s.ground, v);
+    if (s.start->hasRings()) s.upright(v, g);
     else g.at.normal = g.carried; // (nobody has built its rings)
     return g.at;
 }

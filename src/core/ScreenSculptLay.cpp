@@ -602,11 +602,11 @@ bool ScreenSculpt::gather(const glm::vec3& center, float reach) {
         const glm::vec3 from = a.mesh->positions[v] - center;
         if (glm::dot(from, from) < wide * wide) next.push_back(v);
     }
-    picker_->ask(next);
+    picker_->ask(next, center, reach);
     for (const uint32_t v : next) {
+        const glm::vec3 o = picker_->place(v) - center;
+        if (!(glm::dot(o, o) < reach * reach)) continue; // (its normal is asked only here: with many dabs on, most of these lie outside)
         const Picker::Stands p = picker_->point(v);
-        const glm::vec3 o = p.x - center;
-        if (!(glm::dot(o, o) < reach * reach)) continue;
         g.who.push_back(v), g.pos.push_back(p.x), g.nrm.push_back(p.normal);
         if (weighs) weights.push_back(p.weight), leans.push_back(p.lean);
     }
@@ -627,7 +627,7 @@ void ScreenSculpt::upright(const OnMesh& d, const glm::vec3& at, bool keep) {
     std::vector<uint32_t> points, numbers;
     for (const uint32_t i : g.near(at, reach, keep))
         if (within(g.pos[i]) || (g.twice && within(g.copy.point(g.pos[i])))) points.push_back(i), numbers.push_back(g.who[i]);
-    picker_->ask(numbers);
+    picker_->ask(numbers, at, std::numeric_limits<float>::max());
     for (const uint32_t i : points) g.nrm[i] = picker_->point(g.who[i]).normal;
 }
 

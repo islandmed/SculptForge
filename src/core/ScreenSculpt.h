@@ -329,7 +329,9 @@ public:
             float weight = 1.0f;                         // below 0: not there. Asked once a point and stroke
         };
         virtual Stands point(uint32_t v) = 0;
-        virtual void ask(std::span<const uint32_t> points) = 0; // these are next, each once: made ready on all threads
+        virtual glm::vec3 place(uint32_t v) = 0; // its x alone
+        // These are next, each once: made ready on all threads, their normals only where they are within `radius` of `centre` now.
+        virtual void ask(std::span<const uint32_t> points, const glm::vec3& centre, float radius) = 0;
         virtual bool weighs() const = 0; // some point's weight may be another than 1
     };
     bool picks() const { return picker_ != nullptr; }
