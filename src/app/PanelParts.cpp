@@ -937,7 +937,7 @@ void App::drawPartsContents() {
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
                 ImGui::SetTooltip(tr("Mirror copy across the %s plane"), axisText);
             ui::PinControl((std::string("Mirror copy ") + axisText).c_str());
-            ImGui::SameLine();
+            if (a < 2 || phoneMenuPages_.empty()) ImGui::SameLine(); // (the phone's sheet: "about" below, its words whole)
         }
         ImGui::EndDisabled();
         ImGui::SetNextItemWidth(-1);
@@ -1000,7 +1000,7 @@ void App::drawPartsContents() {
     }
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
         ImGui::SetTooltip("%s", tr("New folder with the active Part (drag Parts onto a folder to add them)"));
-    ImGui::SameLine();
+    if (phoneMenuPages_.empty()) ImGui::SameLine(); // (the phone's sheet: two rows, "Unhide all" whole)
     // Solo and X-Ray side by side (#80), then Unhide all.
     // Solo and X-Ray as wide as their words (never clipped, at any UI scale); Unhide all takes the rest.
     const float pad = 2.0f * style.FramePadding.x + 4.0f * uiScale_;

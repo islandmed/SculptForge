@@ -58,16 +58,12 @@ bool phoneButton(const char* id, const char* label, ImVec2 size, bool on, float 
 }
 
 // A sheet's first row: its name, and Close on the far side (a tap, or a drag down).
-void sheetHeader(const char* title, const char* closeId, float inner, ImFont* bold, float s) {
+void sheetHeader(const char* title, float inner, ImFont* bold, float s) {
     const ImVec2 at = ImGui::GetCursorScreenPos();
     const float h = 44.0f * s;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImFont* font = bold ? bold : ImGui::GetFont();
     dl->AddText(font, font->FontSize, ImVec2(at.x + 4.0f * s, at.y + (h - font->FontSize) * 0.5f), theme::u32(theme::text), title);
-    const float w = std::max(96.0f * s, ImGui::CalcTextSize(tr("Close")).x + 44.0f * s);
-    ImGui::SetCursorScreenPos(ImVec2(at.x + inner - w, at.y));
-    if (ui2027::handle(closeId, ImVec2(w, h), tr("Close"), 3, ImVec2(0, 1), s, true)) ImGui::CloseCurrentPopup();
-    ImGui::SetCursorScreenPos(ImVec2(at.x, at.y));
     ImGui::Dummy(ImVec2(inner, h));
 }
 
@@ -299,7 +295,7 @@ void App::drawPhoneToolsSheet2027(float inner) {
     const float s = uiScale_;
     const float g4 = 4.0f * s;
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    sheetHeader(tr("Tools"), "##phone2027.tools_close", inner, fontBold_, s);
+    sheetHeader(tr("Tools"), inner, fontBold_, s);
     const bool inFamily = doc_.activeBrush < 0 && !paintMode_ && !guidesMode_ && !faceGroupMode_ && !maskBrushActive();
     const Family current = ui2027::familyOf(brush_);
     ImFont* small = fontSmall_ ? fontSmall_ : ImGui::GetFont();
@@ -371,6 +367,18 @@ void App::drawPhoneToolsSheet2027(float inner) {
         if (const Action* a = actions_.find("ui.library"); a && a->run) a->run();
         ImGui::CloseCurrentPopup();
     }
+    // The one way back, as in the Menu: the same words and colour, at the thumb.
+    if (ImGui::InvisibleButton("##phone2027.tools_close", ImVec2(inner, 48.0f * fingerScale()))) ImGui::CloseCurrentPopup();
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    dl->AddRectFilled(a, b, theme::u32(ImGui::IsItemActive() ? theme::buttonPressed : theme::accent), 12.0f * s);
+    ImFont* strong = fontBold_ ? fontBold_ : ImGui::GetFont();
+    const char* words = tr("Back to sculpting");
+    const float iconW = ImGui::CalcTextSize(ICON_LC_BRUSH).x + 8.0f * s;
+    const ImVec2 ws = strong->CalcTextSizeA(strong->FontSize, FLT_MAX, 0.0f, words);
+    const float x = std::floor((a.x + b.x - iconW - ws.x) * 0.5f);
+    dl->AddText(ImVec2(x, std::floor((a.y + b.y - ImGui::GetFontSize()) * 0.5f)), theme::u32(theme::textOnAccent), ICON_LC_BRUSH);
+    dl->AddText(strong, strong->FontSize, ImVec2(x + iconW, std::floor((a.y + b.y - ws.y) * 0.5f)), theme::u32(theme::textOnAccent), words);
+    ImGui::LogText("%s", words);
 }
 
 // Everything else a thumb wants: the transform tools, the brush look, symmetry, dynamic topology, the Tool panel and History.

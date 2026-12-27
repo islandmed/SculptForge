@@ -234,6 +234,7 @@ sf_imgui_widgets_patch("#include \"imgui_internal.h\"\n"
 "#include \"imgui_internal.h\"
 // SculptForge (cmake/Dependencies.cmake): every item's label goes to the always-on item notes (src/app/ItemNotes.h), then to the test hook.
 extern void (*g_SfItemLabel)(ImGuiID, const char*);
+extern float g_SfCheckSide, g_SfCheckSlop; // the phone menu's small check boxes (defined in imgui.cpp)
 #undef IMGUI_TEST_ENGINE_ITEM_INFO
 #ifdef IMGUI_ENABLE_TEST_ENGINE
 #define IMGUI_TEST_ENGINE_ITEM_INFO(_ID,_LABEL,_FLAGS)      do { if (g_SfItemLabel) g_SfItemLabel(_ID, _LABEL); if (g.TestEngineHookItems) ImGuiTestEngineHook_ItemInfo(&g, _ID, _LABEL, _FLAGS); } while (0)
@@ -244,6 +245,49 @@ extern void (*g_SfItemLabel)(ImGuiID, const char*);
 // and a reset the app chose is written into p_data here (the hook returns true: the value changed).
 extern bool (*g_SfValueItem)(ImGuiID, int, void*, const void*, const void*, bool);
 ")
+sf_imgui_widgets_patch("    ItemSize(total_bb, style.FramePadding.y);
+    const bool is_visible = ItemAdd(total_bb, id);
+    const bool is_multi_select"
+"    ItemSize(total_bb, style.FramePadding.y);
+    ImRect sf_hit = total_bb;
+    if (g_SfCheckSide > 0.0f)
+    {
+        sf_hit.Max.x = ImMax(sf_hit.Max.x, window->WorkRect.Max.x); // (SculptForge: the row is the tap area; what follows on it wins)
+        g.NextItemData.ItemFlags |= ImGuiItemFlags_AllowOverlap;
+    }
+    const bool is_visible = ItemAdd(sf_hit, id);
+    const bool is_multi_select")
+sf_imgui_widgets_patch("    bool pressed = ButtonBehavior(total_bb, id, &hovered, &held);
+
+    // Range-Selection/Multi-selection support (footer)
+    if (is_multi_select)
+        MultiSelectItemFooter(id, &checked, &pressed);
+    else if (pressed)
+        checked = !checked;"
+"    bool pressed = ButtonBehavior(sf_hit, id, &hovered, &held);
+    if (pressed && g_SfCheckSide > 0.0f && g.IO.MouseDragMaxDistanceSqr[0] >= g_SfCheckSlop * g_SfCheckSlop)
+        pressed = false;
+
+    // Range-Selection/Multi-selection support (footer)
+    if (is_multi_select)
+        MultiSelectItemFooter(id, &checked, &pressed);
+    else if (pressed)
+        checked = !checked;")
+sf_imgui_widgets_patch("    const ImRect check_bb(pos, pos + ImVec2(square_sz, square_sz));
+    const bool mixed_value"
+"    const float sf_side = g_SfCheckSide > 0.0f ? g_SfCheckSide : square_sz;
+    const ImRect check_bb(pos + ImVec2(0.0f, (square_sz - sf_side) * 0.5f), pos + ImVec2(sf_side, (square_sz + sf_side) * 0.5f));
+    const bool mixed_value")
+sf_imgui_widgets_patch("            const float pad = ImMax(1.0f, IM_TRUNC(square_sz / 6.0f));
+            RenderCheckMark(window->DrawList, check_bb.Min + ImVec2(pad, pad), check_col, square_sz - pad * 2.0f);"
+"            const float pad = ImMax(1.0f, IM_TRUNC(sf_side / 6.0f));
+            RenderCheckMark(window->DrawList, check_bb.Min + ImVec2(pad, pad), check_col, sf_side - pad * 2.0f);")
+sf_imgui_widgets_patch("    const ImVec2 label_pos = ImVec2(check_bb.Max.x + style.ItemInnerSpacing.x, check_bb.Min.y + style.FramePadding.y);
+    if (g.LogEnabled)
+        LogRenderedText(&label_pos, mixed_value"
+"    const ImVec2 label_pos = ImVec2(g_SfCheckSide > 0.0f ? pos.x + sf_side * 1.5f : check_bb.Max.x + style.ItemInnerSpacing.x, pos.y + style.FramePadding.y);
+    if (g.LogEnabled)
+        LogRenderedText(&label_pos, mixed_value")
 sf_imgui_widgets_patch("    const bool value_changed = SliderBehavior(frame_bb, id, data_type, p_data, p_min, p_max, format, flags, &grab_bb);
 "
 "    const bool sf_reset = g_SfValueItem && g_SfValueItem(id, data_type, p_data, p_min, p_max, hovered); // (SculptForge: Reset to default)
@@ -346,6 +390,8 @@ sf_imgui_core_patch("bool ImGui::Begin(const char* name, bool* p_open, ImGuiWind
 {"
 "// SculptForge: the phone menu puts a pop-up where a page belongs (src/app/PhoneMenu.cpp).
 void (*g_SfPopupBegin)(ImGuiWindowFlags) = NULL;
+// ... and there a check box is drawn small (its row stays the tap area) and a finger that slid does not flip it. 0: as ever.
+float g_SfCheckSide = 0.0f, g_SfCheckSlop = 0.0f;
 
 bool ImGui::Begin(const char* name, bool* p_open, ImGuiWindowFlags flags)
 {")

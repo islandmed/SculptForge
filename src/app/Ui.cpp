@@ -29,6 +29,8 @@
 #include <utility>
 #include <vector>
 
+extern float g_SfCheckSide; // cmake/Dependencies.cmake (the phone menu's small check boxes)
+
 namespace sf::ui {
 
 std::string AiProvenanceText(const AiProvenance& ai) {
@@ -894,8 +896,9 @@ bool Checkbox(const char* label, bool* v) {
         Demo::noteClippedLabel(tr(label));
     if (!*v) {
         const ImVec2 a = ImGui::GetItemRectMin();
-        const float sz = ImGui::GetFrameHeight();
-        ImGui::GetWindowDrawList()->AddRect(a, ImVec2(a.x + sz, a.y + sz), theme::u32(theme::checkBorder),
+        const float row = ImGui::GetFrameHeight(), sz = ::g_SfCheckSide > 0.0f ? ::g_SfCheckSide : row; // (the phone menu draws it small)
+        const ImVec2 box(a.x, a.y + (row - sz) * 0.5f);
+        ImGui::GetWindowDrawList()->AddRect(box, ImVec2(box.x + sz, box.y + sz), theme::u32(theme::checkBorder),
                                             ImGui::GetStyle().FrameRounding, 0, std::max(1.0f, std::floor(uiScale())));
     }
     return changed;

@@ -24,6 +24,7 @@
 #include <cstdio>
 #include <string>
 
+extern float g_SfCheckSide, g_SfCheckSlop;
 extern void (*g_SfPopupBegin)(ImGuiWindowFlags); // cmake/Dependencies.cmake's patch of imgui.cpp (global, as ImGui's)
 
 namespace sf {
@@ -303,6 +304,8 @@ void App::drawPhoneMenu() {
     ImRect doneRect, backRect;                        // where "Back to sculpting" and a sub-list's "< page" were drawn
 
     g_SfPopupBegin = placeSubList;
+    g_SfCheckSide = 24.0f * s;
+    g_SfCheckSlop = 10.0f * s;
     gPageRoom = {true, ImVec2(sheet->Pos.x, sheet->Pos.y + headerH), ImVec2(sheet->Size.x, sheet->Size.y - headerH - footerH),
                  phoneSubList_ ? gPageRoom.opener : 0};
     ui::itemNotes().keepLabels = true; // (a sub-list is named after the control that opened it)
@@ -311,8 +314,7 @@ void App::drawPhoneMenu() {
     ImGuiWindow* win = ImGui::GetCurrentWindow();
     const float contentMax = win->ContentRegionRect.Max.x, workMax = win->WorkRect.Max.x;
     win->ContentRegionRect.Max.x = win->WorkRect.Max.x = sheet->Pos.x + pad + inner; // (right-aligned things too)
-    ImGui::SetCursorPos(ImVec2(0.0f, headerH));
-    ImGui::Indent(pad); // (not a group: SameLine(x) in the palettes counts from a group's start)
+    ImGui::SetCursorPos(ImVec2(pad, headerH)); // (no Indent or group: the window's padding is the margin, both sides)
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, 8.0f * s)); // (sub-lists keep off the edges too)
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, // sliders, buttons, fields: 48 dp
                                                            std::max(0.0f, (48.0f * s - ImGui::GetFontSize()) * 0.5f)));
@@ -369,7 +371,9 @@ void App::drawPhoneMenu() {
             }
             Demo::popScope();
         } else if (page == "input" || page == "textsize" || page == "look" || page == "language" || page == "saving" || page == "speed") {
-            const ui::TouchRows rows(ui::kTouchRowPitch * s);
+            const bool dense = page != "language" && !phoneSubList_; // (controls a finger tall each: rows touch, as the Menu's)
+            const ui::TouchRows rows(dense ? 0.0f : ui::kTouchRowPitch * s);
+            if (dense) ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f * s, 2.0f * s));
             const tray::Style style;
             Demo::pushScope("Preferences");
             if (page == "input") {
@@ -395,6 +399,7 @@ void App::drawPhoneMenu() {
                 drawPerformanceSection();
             }
             Demo::popScope();
+            if (dense) ImGui::PopStyleVar();
         } else if (page == "bench") {
             drawBenchChip(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y, 52.0f * s);
             ImGui::Dummy(ImVec2(inner, 52.0f * s));
@@ -404,9 +409,11 @@ void App::drawPhoneMenu() {
             if (def) {
                 // Parts and mesh is buttons and its own rows, all a finger tall already: no extra air between them. (A list that
                 // covers it still gets the finger's row pitch.)
-                const bool dense = page == "parts" && !phoneSubList_;
+                const bool framed = page == "parts" || page == "paint" || page == "view" || page == "material" || page == "draw" || page == "stroke" ||
+                                    page == "alpha" || page == "transform" || page == "allsettings";
+                const bool dense = framed && !phoneSubList_;
                 const ui::TouchRows rows(dense ? 0.0f : ui::kTouchRowPitch * s);
-                if (dense) ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f * s, 8.0f * s));
+                if (dense) ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f * s, 2.0f * s));
                 Demo::pushScope(def->name);
                 if (def->scope) Demo::pushScope(def->scope);
                 drawPaletteBody(palette);
@@ -418,7 +425,6 @@ void App::drawPhoneMenu() {
         ImGui::PopItemWidth();
     }
     ImGui::PopStyleVar(2);
-    ImGui::Unindent(pad);
     win->ContentRegionRect.Max.x = contentMax;
     win->WorkRect.Max.x = workMax;
     ImGui::Dummy(ImVec2(inner, footerH));
@@ -471,9 +477,15 @@ void App::drawPhoneMenu() {
             longest = std::max(longest, bold->CalcTextSizeA(size, FLT_MAX, 0.0f, w, e).x);
             w = *e ? e + 1 : e;
         }
-        // A title never breaks inside a word: Search keeps the magnifier alone first, then the letters get smaller.
+        // A title never breaks inside a word: the letters get a little smaller first, then Search keeps its magnifier alone.
         const char* searchWord = tr("Search");
-        if (longest > roomFor(searchW) || bold->CalcTextSizeA(size, FLT_MAX, roomFor(searchW), title).y > size * 2.5f) {
+        const float smallest = bold->FontSize;
+        if (longest > roomFor(searchW) && longest * smallest / size <= roomFor(searchW)) {
+            const float fit = size * roomFor(searchW) / longest;
+            longest = roomFor(searchW);
+            size = fit;
+        }
+        if (longest > roomFor(searchW) + 0.5f || bold->CalcTextSizeA(size, FLT_MAX, roomFor(searchW), title).y > size * 2.5f) {
             searchW = 56.0f * s;
             searchWord = "";
         }
@@ -526,6 +538,7 @@ void App::drawPhoneMenu() {
         }
     }
     gPageRoom.on = false;
+    g_SfCheckSide = 0.0f;
     ui::itemNotes().keepLabels = false;
     const bool subList = GImGui->OpenPopupStack.Size > phoneMenuLevel_ + 1;
     if (subList != phoneSubList_) phonePointerAway_ = true;
@@ -556,13 +569,13 @@ float App::drawPhoneRow(const char* key, const char* icon, const char* title, co
     const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (act) dl->AddRectFilled(a, b, theme::u32(theme::buttonPressed, 0.6f), 8.0f * s);
-    dl->AddText(ImVec2(a.x + 12.0f * s, std::floor((a.y + b.y - ImGui::GetFontSize()) * 0.5f)), theme::u32(theme::accent), icon);
+    dl->AddText(ImVec2(a.x + 8.0f * s, std::floor((a.y + b.y - ImGui::GetFontSize()) * 0.5f)), theme::u32(theme::accent), icon);
     const float ty = std::floor((a.y + b.y - th - lh) * 0.5f);
     dl->AddText(bold, bold->FontSize, ImVec2(a.x + iconW, ty), theme::u32(theme::textBright), title, nullptr, textW);
     if (line) dl->AddText(small, small->FontSize, ImVec2(a.x + iconW, ty + th), theme::u32(theme::textDim), line, nullptr, textW);
     if (toggle) {
         const float tw = 52.0f * s, tall = 30.0f * s;
-        const ImVec2 p(b.x - tw - 10.0f * s, std::floor((a.y + b.y - tall) * 0.5f));
+        const ImVec2 p(b.x - tw - 8.0f * s, std::floor((a.y + b.y - tall) * 0.5f));
         dl->AddRectFilled(p, ImVec2(p.x + tw, p.y + tall), theme::u32(on ? theme::accent : theme::frameHover), tall * 0.5f);
         dl->AddCircleFilled(ImVec2(p.x + (on ? tw - tall * 0.5f : tall * 0.5f), p.y + tall * 0.5f), tall * 0.5f - 3.0f * s, IM_COL32_WHITE);
     } else if (!rowAction(key)) { // (a row that acts at once has no arrow)

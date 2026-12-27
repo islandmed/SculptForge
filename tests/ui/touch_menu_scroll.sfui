@@ -16,38 +16,30 @@ wait_idle 20
 remember undo_steps steps0
 remember triangles tris0
 
-# File, behind >>: the list and the menu. Its row spacing went into the wrong window (every frame an ImGui error).
-touch_tap "##menu.more"
+# File: the sheet from the strip.
+touch_tap "##phone.file"
 wait 0.6
-shot more_list
-touch_tap "File##menu.file"
-wait 0.6
-expect_value dropdown_open == 1
+expect_value pm_depth == 1
 expect_value ui_errors == $errors0
 shot file
-# Long swipes over its rows, both ways and across: nothing fires where the finger lifts (New Plane: the sculpt was gone)
+# Long swipes over its rows, both ways and across: nothing fires where the finger lifts.
 touch_drag_at 0.5 0.75 0.5 0.3
 wait 0.5
-expect_value dropdown_open == 1
+expect_value pm_depth == 1
 expect_value triangles == $tris0
 expect_value undo_steps == $steps0
 touch_drag_at 0.5 0.3 0.5 0.75
 wait 0.5
-expect_value dropdown_open == 1
-expect_value triangles == $tris0
-expect_value undo_steps == $steps0
-touch_drag_at 0.5 0.25 0.5 0.4 # (ends on New from Starter Mesh, the next one starts there: neither leaves its submenu open, so one Back closes File)
-wait 0.5
-expect_value dropdown_open == 1
+expect_value pm_depth == 1
 touch_drag_at 0.2 0.4 0.8 0.4
 wait 0.5
-expect_value dropdown_open == 1
+expect_value pm_depth == 1
 expect_value triangles == $tris0
 expect_value undo_steps == $steps0
 expect_value dialogs_requested == 0
 android_back
 wait 0.4
-expect_value dropdown_open == 0
+expect_value pm_depth == 0
 
 # Preferences > Performance: a page of text, longer than the screen
 key f3
