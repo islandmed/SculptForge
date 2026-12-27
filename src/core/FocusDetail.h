@@ -103,6 +103,7 @@ public:
     // `budgetMs`, demotes the least recently wanted while over budgetBytes.
     void update(Mesh& m, const FocusView& view, const FocusBrush& brush, double budgetMs = 4.0);
     // Makes tiles `tris` full now (brushes, undo); `edit` marks them dirty. Thread-safe.
+    // A Hold doesn't keep this out: while another reads the heights under one, nobody else may call it (undo and brushes wait for the solver thread today).
     void ensureFull(MicroMesh& mm, std::span<const uint32_t> tris, bool edit);
     // While one lives no frame's update() moves a tile in or out: for whoever reads heights over a while (a stroke on the picture laid or done again) and must
     // find them as they were. It waits for an update under way; what wanted to go waits for it, so the budget may be over that long. ensureFull() still works, for
