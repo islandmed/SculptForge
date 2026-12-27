@@ -1835,7 +1835,9 @@ int App::run() {
         renderer_.setProxyPrebuild(perf_.proxyPrebuild);
         stepBrushList(); // the brush search's owner list, 4 ms a frame while nothing else runs (core/BVH.h)
         updateFocusDetail(); // a streamed micro level: promote what the camera and brush need, before the upload
+        const auto sceneStart = std::chrono::steady_clock::now();
         syncScene();
+        syncMs_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - sceneStart).count();
         mark();
         notePerformanceFrame(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - syncStart).count());
         splitSync(); // Split view: fixed lenses hold, aspects follow the panes (before the view is compared for motion)
@@ -3906,7 +3908,6 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
 // it flips the moment the key goes down or up. Not for the strokes where Alt means something else once begun: the mask
 // and Face group strokes (they Unmask / Take Back from the start), and the along-normal grabs.
 bool App::strokeInvertLive() const {
-    if (screenFirst_ != ScreenFirst::Off) return strokeInvert_; // (a stroke on the picture keeps the direction it began with: carving isn't one of those)
     if (drag_ != Drag::Stroke || strokeMask_ || strokeFaceGroup_ || strokeAlongNormal_ || alongNormalBrush(strokeBrush_))
         return strokeInvert_;
     return invertToggle_ != (((inputMods() & SDL_KMOD_ALT) != 0) || (erasing() && eraserAction() == PenAction::Invert));
@@ -4017,7 +4018,7 @@ void App::strokeTo(float x, float y) {
     // Roll: a mark every tile (the alpha's length), each pair of marks one tile (core/RollStroke.h).
     const bool rolling = rollStroke_ && rollTiler_.active();
     float spacing = rolling ? rollTilePx(radiusPx_) : dabSpacingPx(radiusPx_, recipe ? recipe->spacing : 0.15f); // (tiny brushes: closer)
-    if (screenFirst_ == ScreenFirst::Painting) spacing = screenFirstSpacing(x, y, spacing);
+    if (screenFirst_ == ScreenFirst::Painting) spacing = std::max(spacing * 0.2f, 1.0f); // (the picture shows the way to the next dab: ScreenSculpt::pen)
     const float p0 = lastStrokePressure_, p1 = strokePressure();
     strokeScratch_.clear();
     // (a Shift line stays straight: no curve through its corner)

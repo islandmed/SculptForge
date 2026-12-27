@@ -1,5 +1,6 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "render/DabShader.h"
 #include "render/Renderer.h"
 #include "core/FrameSpans.h"
 #include "render/MicroRenderer.h"
@@ -44,12 +45,6 @@ namespace {
 const char* kWaitSH = R"(
 uniform bool uWaiting;
 uniform samplerBuffer uWait;
-vec3 waitCarry(vec3 t, vec3 N, vec3 S, vec3 q, vec3 grad, float push, float pull, float steeper, float pinch, float f) {
-    float gf = dot(grad, t), up = dot(N, t);
-    vec3 level = t - N * up;
-    level -= S * dot(level, S);
-    return t + N * (push * gf - pull * up - steeper * gf) + (q * gf - level * f) * pinch;
-}
 void waitedMove(inout vec3 at, inout vec3 normal) {
     vec4 h0 = texelFetch(uWait, 0), h1 = texelFetch(uWait, 1);
     vec3 c = (at - h0.xyz) / h0.w;
@@ -60,35 +55,16 @@ void waitedMove(inout vec3 at, inout vec3 normal) {
     if (count == 0) return;
     // The normal goes along as two directions on the surface, each carried by the moves.
     vec3 t1 = normalize(abs(normal.x) < 0.9 ? cross(normal, vec3(1.0, 0.0, 0.0)) : cross(normal, vec3(0.0, 1.0, 0.0))), t2 = cross(normal, t1);
+    vec3 from = at, f1 = t1, f2 = t2;
+    float stroke = -1.0;
     bool moved = false;
     for (int k = 0; k < count; ++k) {
         int item = int(cell.x) + k, dab = 3 + 5 * int(texelFetch(uWait, list + (item >> 2))[item & 3]);
-        vec4 a = texelFetch(uWait, dab);
-        vec3 o = at - a.xyz;
-        float far = dot(o, o);
-        if (!(far < a.w * a.w)) continue;
-        vec4 b = texelFetch(uWait, dab + 1), p = texelFetch(uWait, dab + 2), s = texelFetch(uWait, dab + 3), e = texelFetch(uWait, dab + 4);
-        float dist = sqrt(far), u = 1.0 - dist / a.w;
-        if (!(u > 0.0)) continue;
-        float g = e.x == 1.0 ? u : pow(u, e.x), f = g * g * (3.0 - 2.0 * g);
-        vec3 grad = o * (dist > 1e-6 * a.w ? -6.0 * g * (1.0 - g) * (e.x * g / u) / (a.w * dist) : 0.0); // the falloff's
-        vec3 N = b.xyz, S = s.xyz;
-        float share = abs(e.w), rise = e.y == 1.0 ? 1.0 : e.y == 2.0 ? f : f * f * f; // f^power = rise * f
-        float h = dot(at - p.xyz, N), pull = 0.0, steeper = 0.0; // the share of the way to the plane, and by the falloff
-        if (p.w != 0.0 && !(e.z * h < 0.0)) {
-            float root = sqrt(f);
-            if (e.w > 0.0) pull = p.w * f, steeper = p.w;
-            else if (root * p.w < 1.0) pull = root * p.w, steeper = root > 1e-6 ? 0.5 * p.w / root : 0.0;
-            else pull = 1.0;
-            pull *= share;
-            steeper *= share;
-        }
-        vec3 q = N * dot(o, N) - o;
-        q -= S * dot(q, S);
-        t1 = waitCarry(t1, N, S, q, grad, b.w * e.y * rise, pull, h * steeper, s.w, f);
-        t2 = waitCarry(t2, N, S, q, grad, b.w * e.y * rise, pull, h * steeper, s.w, f);
-        at += N * (b.w * rise * f - h * pull) + q * (s.w * f);
-        moved = true;
+        vec4 e = texelFetch(uWait, dab + 4);
+        float number = floor(e.y / 8.0); // the stroke's
+        e.y -= 8.0 * number;
+        if (number != stroke) stroke = number, from = at, f1 = t1, f2 = t2;
+        if (dabMove(at, t1, t2, from, f1, f2, texelFetch(uWait, dab), texelFetch(uWait, dab + 1), texelFetch(uWait, dab + 2), texelFetch(uWait, dab + 3), e)) moved = true;
     }
     vec3 now = cross(t1, t2);
     if (moved && dot(now, now) > 1e-20) normal = normalize(now);
@@ -1711,7 +1687,7 @@ bool Renderer::init(std::string& error) {
             error = programError_;
             return false;
         }
-    const std::string wireVS = std::string("#version 330 core\n") + kWaitSH + kWireVS;
+    const std::string wireVS = std::string("#version 330 core\n") + kDabSH + kWaitSH + kWireVS;
     wireProgram_ = link(wireVS.c_str(), kWireFS, error);
     if (!wireProgram_) return false;
     // (the ES 3.0 tier has no geometry shader: edge lists draw without the sub-pixel fade)
@@ -1810,7 +1786,7 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     };
     if (p.failed) return simpler(); // (not every frame again)
     const std::string prefix = "#version 330 core\n" + meshProgramDefines(features);
-    const std::string vs = prefix + ((features & kMicro) ? microVertexShaderSource() : ((features & kGhost) ? kWaitSH : "") + std::string(kMeshVS)), fs = prefix + kMeshFS,
+    const std::string vs = prefix + ((features & kMicro) ? microVertexShaderSource() : ((features & kGhost) ? std::string(kDabSH) + kWaitSH : std::string()) + std::string(kMeshVS)), fs = prefix + kMeshFS,
                       gs = prefix + kMeshGS;
     p.id = link(vs.c_str(), fs.c_str(), programError_, nullptr, (features & kTextured) ? gs.c_str() : nullptr);
     if (!p.id) {
@@ -6199,6 +6175,11 @@ void Renderer::setWaiting(uint32_t id, const ScreenSculpt::Waiting& w) {
     waitId_ = id;
     waiting_ = w;
     if (w.data.empty()) return;
+    if (const GLint most = gl::maxTextureBufferTexels(); most < 0 || w.data.size() > size_t(most)) { // (cut off, the shader would read noughts for dabs)
+        SDL_Log("picture stroke: %zu numbers for the strokes that wait, the card reads %d: they show once they are on the mesh", w.data.size(), most);
+        waiting_ = {};
+        return;
+    }
     if (!waitBuffer_) {
         gl::GenBuffers(1, &waitBuffer_);
         gl::GenTextures(1, &waitTexture_);

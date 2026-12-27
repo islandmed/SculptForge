@@ -42,8 +42,12 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert) {
     std::vector<ScreenSculpt> pics(2);
     for (size_t k = 0; k < pics.size(); ++k) {
         const float r = 70.0f - 20.0f * float(k);
-        if (k == 0) CHECK(pics[0].begin(v, depth));
-        else pics[k].beginOn(pics[k - 1]);
+        if (k == 0) {
+            CHECK(pics[0].begin(v, depth));
+            pics[0].ground(m, 1);
+        } else {
+            pics[k].beginOn(pics[k - 1]);
+        }
         for (int i = 0; i <= 90; ++i) {
             const float t = float(i) / 90.0f;
             ScreenSculpt::Dab d;
@@ -55,22 +59,27 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert) {
     const std::vector<const ScreenSculpt*> all{&pics[0], &pics[1]};
     const ScreenSculpt::Waiting w = ScreenSculpt::waiting(all);
     CHECK(!w.data.empty() && ScreenSculpt::waiting({}).data.empty());
-    std::vector<ScreenSculpt::OnMesh> dabs;
-    for (const ScreenSculpt& p : pics)
-        for (const ScreenSculpt::OnMesh& d : p.onMesh(nullptr, nullptr)) dabs.push_back(d);
-    const auto laid = [&](glm::vec3 x) {
-        const glm::vec3 from = x;
-        for (const ScreenSculpt::OnMesh& d : dabs)
-            if (glm::vec3 by; d.offset(x, from, by)) x += by;
-        return x;
+    std::vector<std::vector<ScreenSculpt::OnMesh>> dabs;
+    for (const ScreenSculpt& p : pics) dabs.push_back(p.onMesh(nullptr, nullptr));
+    size_t deep = 0; // dabs that weighed a point by where it began (PlaneKernel::byStart)
+    const auto laid = [&](const glm::vec3& x) {
+        ScreenSculpt::Point p;
+        p.x = x;
+        for (const auto& stroke : dabs) {
+            p.from = p.x;
+            for (const ScreenSculpt::OnMesh& d : stroke)
+                if (glm::vec3 by; d.offset(p, by)) deep += d.kernel.byStart(p.from) > 0.0f && by != glm::vec3(0.0f), p.x += by;
+        }
+        return p.x;
     };
     const float px = v.proj[1][1] * 0.5f * kHigh / (ortho ? 1.0f : 3.0f); // pixels per unit, about
     const glm::vec3 eye(glm::inverse(v.view)[3]);
     float worst = 0.0f, top = 0.0f, hidden = 0.0f;
     double tilt = 0.0, turned = 0.0;
     size_t count = 0;
-    for (size_t i = 0; i < m.positions.size(); ++i) {
-        const glm::vec3 from = m.positions[i], normal = m.normals[i], to = laid(from);
+    for (size_t k = 0; k < 3 * m.positions.size(); ++k) { // (the ball, and two shells inside it, inverted outside: a wall far beyond a dab's plane)
+        const size_t i = k % m.positions.size();
+        const glm::vec3 from = m.positions[i] * (1.0f + (invert ? 0.11f : -0.11f) * float(k / m.positions.size())), normal = m.normals[i], to = laid(from);
         glm::vec3 p = from, n = normal;
         ScreenSculpt::waitedMove(w, p, n);
         const float way = glm::distance(to, from);
@@ -88,11 +97,30 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert) {
         tilt += double(glm::length(n - want)), turned += double(glm::length(normal - want)), ++count;
     }
     tilt /= double(std::max<size_t>(count, 1)), turned /= double(std::max<size_t>(count, 1));
-    std::printf("  brush %d%s%s, focal %.1f: up to %.1f px (out of sight %.1f), at most %.4f px from the dabs, normals %.4f off (unmoved %.4f), bound %.0f px, %zu KB\n", int(brush),
-                invert ? " inverted" : "", ortho ? ", flat view" : "", double(focal), double(top), double(hidden), double(worst), tilt, turned, double(w.most * px), w.data.size() / 64);
+    std::printf("  brush %d%s%s, focal %.1f: up to %.1f px (out of sight %.1f), at most %.4f px from the dabs, normals %.4f off (unmoved %.4f), bound %.0f px, %zu KB, %zu by where they began\n", int(brush),
+                invert ? " inverted" : "", ortho ? ", flat view" : "", double(focal), double(top), double(hidden), double(worst), tilt, turned, double(w.most * px), w.data.size() / 64, deep);
+    // ... and where the mesh itself is once they are laid.
+    Mesh done = m;
+    ScreenSculpt::Scratch scratch;
+    for (ScreenSculpt& pic : pics) {
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> moves;
+        pic.lay(done, scratch, points, moves);
+        for (size_t i = 0; i < points.size(); ++i) done.positions[points[i]] += moves[i];
+        done.recomputeAllNormals();
+    }
+    float jump = 0.0f;
+    for (size_t i = 0; i < m.positions.size(); ++i) {
+        glm::vec3 p = m.positions[i], n = m.normals[i];
+        ScreenSculpt::waitedMove(w, p, n);
+        jump = std::max(jump, glm::distance(p, done.positions[i]) * px);
+    }
+    std::printf("    at most %.4f px from the laid mesh\n", double(jump));
+    CHECK(jump < 0.05f);
     CHECK(top > 1.0f);
     CHECK(worst < 0.02f);
     CHECK(tilt < 0.1 * turned + 0.004);
+    if (brush == BrushType::Clay) CHECK(deep > 1000);
     if (brush == BrushType::Standard) CHECK(hidden > 2.0f);
 }
 

@@ -20,12 +20,39 @@ constexpr int kMostCells = 24;        // along each side
 
 } // namespace
 
+bool ScreenSculpt::packed(const OnMesh& dab, std::array<glm::vec4, 5>& out) {
+    if (dab.rule) return false;
+    const PlaneKernel& k = dab.kernel;
+    const float share = dab.share;
+    float push = 0.0f, power = 1.0f, pull = 0.0f, side = 0.0f, trim = 0.0f, pinch = 0.0f;
+    glm::vec3 plane = k.areaCenter, along(0.0f);
+    switch (k.type) { // PlaneKernel::offsetWith, taken apart
+    case BrushType::Standard: push = k.sign * k.s * k.r * 0.06f; break;
+    case BrushType::Flatten: pull = k.s * (k.invert ? -0.5f : 1.0f); break;
+    case BrushType::Clay: {
+        float less;
+        plane = k.clayPlane(less), pull = clayPull(k.s) * less, side = -k.sign;
+        break;
+    }
+    case BrushType::Crease: push = -k.sign * k.s * k.r * 0.05f, power = 2.0f, pinch = 0.25f * k.s; break;
+    case BrushType::Pinch: pinch = k.sign * 0.2f * k.s; break;
+    case BrushType::SharpCrease: push = -k.sign * k.s * k.r * 0.08f, power = 4.0f, pinch = 0.3f * k.s, along = k.strokeDir; break;
+    case BrushType::Trim: plane = k.areaCenter - k.areaNormal * (k.sign * k.r * 0.02f * k.s), pull = trimGain(k.s), side = k.sign, trim = 1.0f; break;
+    default: return false;
+    }
+    out = {glm::vec4(k.center, k.r), glm::vec4(k.areaNormal, push * share), glm::vec4(plane, pull), glm::vec4(along, pinch * share),
+           glm::vec4(k.focal != 0.0f ? std::exp2(2.0f * std::clamp(k.focal, -1.0f, 1.0f)) : 1.0f, power, side, trim > 0.0f ? -share : share)};
+    return true;
+}
+
 ScreenSculpt::Waiting ScreenSculpt::waiting(std::span<const ScreenSculpt* const> strokes) {
     std::vector<OnMesh> dabs;
+    std::vector<float> number; // of each dab's stroke
     for (const ScreenSculpt* s : strokes) {
         const std::vector<OnMesh> one = s->onMesh(nullptr, nullptr);
         // (a brush with a formula of its own, which the shader doesn't have: that stroke shows once the mesh has it)
         if (std::none_of(one.begin(), one.end(), [](const OnMesh& d) { return d.rule != nullptr; })) dabs.insert(dabs.end(), one.begin(), one.end());
+        number.resize(dabs.size(), number.empty() ? 0.0f : number.back() + 1.0f);
     }
     Waiting out;
     if (dabs.empty()) return out;
@@ -39,28 +66,12 @@ ScreenSculpt::Waiting ScreenSculpt::waiting(std::span<const ScreenSculpt* const>
     for (size_t i = 0; i < dabs.size(); ++i) {
         const PlaneKernel& k = dabs[i].kernel;
         const float share = dabs[i].share;
-        float push = 0.0f, power = 1.0f, pull = 0.0f, side = 0.0f, trim = 0.0f, pinch = 0.0f;
-        glm::vec3 plane = k.areaCenter, along(0.0f);
-        switch (k.type) { // PlaneKernel::offsetWith, taken apart
-        case BrushType::Standard: push = k.sign * k.s * k.r * 0.06f; break;
-        case BrushType::Flatten: pull = k.s * (k.invert ? -0.5f : 1.0f); break;
-        case BrushType::Clay: {
-            float less;
-            plane = k.clayPlane(less), pull = clayPull(k.s) * less, side = -k.sign;
-            break;
-        }
-        case BrushType::Crease: push = -k.sign * k.s * k.r * 0.05f, power = 2.0f, pinch = 0.25f * k.s; break;
-        case BrushType::Pinch: pinch = k.sign * 0.2f * k.s; break;
-        case BrushType::SharpCrease: push = -k.sign * k.s * k.r * 0.08f, power = 4.0f, pinch = 0.3f * k.s, along = k.strokeDir; break;
-        case BrushType::Trim: plane = k.areaCenter - k.areaNormal * (k.sign * k.r * 0.02f * k.s), pull = trimGain(k.s), side = k.sign, trim = 1.0f; break;
-        default: out.data.clear(); return out;
-        }
-        data.emplace_back(k.center, k.r);
-        data.emplace_back(k.areaNormal, push * share);
-        data.emplace_back(plane, pull);
-        data.emplace_back(along, pinch * share);
-        data.emplace_back(k.focal != 0.0f ? std::exp2(2.0f * std::clamp(k.focal, -1.0f, 1.0f)) : 1.0f, power, side, trim > 0.0f ? -share : share);
-        far[i] = glm::vec3(std::abs(push), std::abs(pull) * (k.r + glm::distance(plane, k.center)), std::abs(pinch) * k.r) * share;
+        std::array<glm::vec4, 5> five;
+        if (!packed(dabs[i], five)) return Waiting{};
+        five[4].y += 8.0f * number[i];
+        data.insert(data.end(), five.begin(), five.end());
+        const float push = std::abs(five[1].w), pull = std::abs(five[2].w) * share, pinch = std::abs(five[3].w); // (their share taken)
+        far[i] = glm::vec3(push, pull * (k.r + glm::distance(glm::vec3(five[2]), k.center)), pinch * k.r);
         least = std::min(least, k.r);
         out.lo = glm::min(out.lo, k.center - k.r), out.hi = glm::max(out.hi, k.center + k.r);
     }
@@ -118,19 +129,34 @@ void ScreenSculpt::waitedMove(const Waiting& w, glm::vec3& at, glm::vec3& normal
     // The normal goes along as two directions on the surface, each carried by the moves.
     glm::vec3 t1 = glm::normalize(std::abs(normal.x) < 0.9f ? glm::cross(normal, glm::vec3(1.0f, 0.0f, 0.0f)) : glm::cross(normal, glm::vec3(0.0f, 1.0f, 0.0f)));
     glm::vec3 t2 = glm::cross(normal, t1);
+    glm::vec3 from = at, f1 = t1, f2 = t2; // as the stroke began
+    float stroke = -1.0f;
     bool moved = false;
     for (int k = 0; k < int(cell.y); ++k) {
         const int item = int(cell.x) + k, dab = kDabs + kTexels * int(data[size_t(int(data[2].x) + item / 4)][item % 4]);
         const glm::vec4 a = data[size_t(dab)];
+        glm::vec4 e = data[size_t(dab) + 4];
+        const float now = std::floor(e.y / 8.0f);
+        e.y -= 8.0f * now;
+        if (now != stroke) stroke = now, from = at, f1 = t1, f2 = t2;
         const glm::vec3 o = at - glm::vec3(a);
-        const float far = glm::dot(o, o);
+        float far = glm::dot(o, o);
         if (!(far < a.w * a.w)) continue;
-        const glm::vec4 b = data[size_t(dab) + 1], p = data[size_t(dab) + 2], s = data[size_t(dab) + 3], e = data[size_t(dab) + 4];
+        const glm::vec4 b = data[size_t(dab) + 1], p = data[size_t(dab) + 2], s = data[size_t(dab) + 3];
+        const glm::vec3 N(b), S(s), back = from - at;
+        glm::vec3 away = o, byRise(0.0f);
+        float by = 0.0f;
+        if (p.w != 0.0f && e.w > 0.0f && e.z != 0.0f) { // (Clay, far below its plane: PlaneKernel::byStart)
+            const float deep = glm::dot(from - glm::vec3(p), N), x = std::clamp((std::abs(deep) / a.w - PlaneKernel::kStartDeep) * 4.0f, 0.0f, 1.0f);
+            by = x * x * (3.0f - 2.0f * x);
+            byRise = N * (24.0f * x * (1.0f - x) / a.w * (deep < 0.0f ? -1.0f : 1.0f));
+            away = o + back * by;
+            far = glm::dot(away, away);
+        }
         const float dist = std::sqrt(far), u = 1.0f - dist / a.w;
         if (!(u > 0.0f)) continue;
         const float g = e.x == 1.0f ? u : std::pow(u, e.x), f = g * g * (3.0f - 2.0f * g);
-        const glm::vec3 grad = o * (dist > 1e-6f * a.w ? -6.0f * g * (1.0f - g) * (e.x * g / u) / (a.w * dist) : 0.0f); // the falloff's
-        const glm::vec3 N(b), S(s);
+        const float falls = (dist > 1e-6f * a.w ? -6.0f * g * (1.0f - g) * (e.x * g / u) / (a.w * dist) : 0.0f); // the falloff's, along `away`
         const float share = std::abs(e.w), rise = e.y == 1.0f ? 1.0f : e.y == 2.0f ? f : f * f * f; // f^power = rise * f
         float h = glm::dot(at - glm::vec3(p), N), pull = 0.0f, steeper = 0.0f; // the share of the way to the plane, and by the falloff
         if (p.w != 0.0f && !(e.z * h < 0.0f)) {
@@ -141,13 +167,13 @@ void ScreenSculpt::waitedMove(const Waiting& w, glm::vec3& at, glm::vec3& normal
         }
         glm::vec3 q = -o + N * glm::dot(o, N);
         q -= S * glm::dot(q, S);
-        const auto carry = [&](glm::vec3& t) {
-            const float gf = glm::dot(grad, t), up = glm::dot(N, t);
+        const auto carry = [&](glm::vec3& t, const glm::vec3& t0) {
+            const float gf = falls * glm::dot(away, by == 0.0f ? t : t * (1.0f - by) + t0 * by + back * glm::dot(byRise, t0)), up = glm::dot(N, t);
             glm::vec3 flat = t - N * up;
             flat -= S * glm::dot(flat, S);
             t += N * (b.w * e.y * rise * gf - pull * up - h * steeper * gf) + (q * gf - flat * f) * s.w;
         };
-        carry(t1), carry(t2);
+        carry(t1, f1), carry(t2, f2);
         at += N * (b.w * rise * f - h * pull) + q * (s.w * f);
         moved = true;
     }

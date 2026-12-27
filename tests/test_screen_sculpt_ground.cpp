@@ -1,0 +1,707 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// ScreenSculpt::ground(): points of the mesh go along with the dabs and give each its plane as the pen draws; lay() takes those very dabs, whenever it comes.
+#include "TestHarness.h"
+
+#include "core/BVH.h"
+#include "core/Document.h"
+#include "core/Precision.h"
+#include "core/Primitives.h"
+#include "core/ScreenSculpt.h"
+#include "core/Sculpt.h"
+#include "core/Stroke.h"
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <atomic>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+using namespace sf;
+
+namespace {
+
+constexpr int kSize = 400;
+constexpr float kRadius = 0.2f;
+
+struct Hills { // waves on a plane, seen a little from the side
+    Mesh mesh = makePlane(400, 2.0f);
+    glm::vec3 n = mesh.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0), side = glm::normalize(glm::cross(up, n));
+    ScreenSculpt::View v;
+    std::vector<float> depth;
+    float high, pores;
+    float height(float a, float b) const { return high * std::sin(9.0f * a) * std::cos(7.0f * b) + pores * std::sin(157.0f * a) * std::cos(131.0f * b); }
+    glm::vec3 at(float a, float b) const { return side * a + up * b + n * height(a, b); }
+    explicit Hills(float high = 0.04f, float pores = 0.0f) : high(high), pores(pores) {
+        for (glm::vec3& p : mesh.positions) p = at(glm::dot(p, side), glm::dot(p, up));
+        mesh.recomputeAllNormals();
+        v.view = glm::lookAt(n * 3.0f + side * 0.8f, glm::vec3(0.0f), up);
+        v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 10.0f);
+        v.width = v.height = kSize;
+        // Each pixel's ray against the waves.
+        const glm::mat4 back = glm::inverse(v.proj * v.view);
+        depth.assign(size_t(kSize) * kSize, 1.0f);
+        for (int y = 0; y < kSize; ++y)
+            for (int x = 0; x < kSize; ++x) {
+                const glm::vec2 c((float(x) + 0.5f) / kSize * 2.0f - 1.0f, (float(y) + 0.5f) / kSize * 2.0f - 1.0f);
+                glm::vec4 a = back * glm::vec4(c, -1.0f, 1.0f), b = back * glm::vec4(c, 1.0f, 1.0f);
+                const glm::vec3 from = glm::vec3(a) / a.w, way = glm::vec3(b) / b.w - from;
+                float t = -glm::dot(from, n) / glm::dot(way, n);
+                for (int k = 0; k < 20; ++k) {
+                    const glm::vec3 p = from + way * t;
+                    t += (height(glm::dot(p, side), glm::dot(p, up)) - glm::dot(p, n)) / glm::dot(way, n);
+                }
+                const glm::vec4 q = v.proj * v.view * glm::vec4(from + way * t, 1.0f);
+                depth[size_t(y) * kSize + size_t(x)] = q.z / q.w * 0.5f + 0.5f;
+            }
+    }
+    ScreenSculpt::Dab dab(BrushType brush, float t, float across) const {
+        const glm::vec4 seen = v.view * glm::vec4(at(t, across), 1.0f), c = v.proj * seen;
+        ScreenSculpt::Dab d;
+        d.x = (c.x / c.w * 0.5f + 0.5f) * kSize, d.y = (c.y / c.w * 0.5f + 0.5f) * kSize, d.radius = kRadius * v.proj[1][1] * 0.5f * kSize / -seen.z, d.strength = 0.6f, d.brush = brush;
+        return d;
+    }
+    void stroke(ScreenSculpt& pic, BrushType brush, float across) const {
+        for (int i = 0; i <= 20; ++i) CHECK(pic.dab(dab(brush, -0.3f + 0.03f * float(i), across)));
+    }
+};
+
+void lay(ScreenSculpt& pic, Mesh& m) {
+    ScreenSculpt::Scratch scratch;
+    std::vector<uint32_t> points;
+    std::vector<glm::vec3> moves;
+    pic.lay(m, scratch, points, moves);
+    CHECK(pic.beyond() == 0);
+    CHECK(!points.empty());
+    for (size_t i = 0; i < points.size(); ++i) m.positions[points[i]] += moves[i];
+    m.recomputeAllNormals();
+}
+
+float apart(const Mesh& a, const Mesh& b) {
+    float most = 0.0f;
+    for (size_t i = 0; i < a.positions.size(); ++i) most = std::max(most, glm::distance(a.positions[i], b.positions[i]));
+    return most;
+}
+
+} // namespace
+
+TEST(screen_sculpt_the_dabs_are_the_same_however_late_they_are_laid) {
+    const Hills h;
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Flatten, BrushType::Crease}) {
+        ScreenSculpt one, two;
+        CHECK(one.begin(h.v, h.depth));
+        one.ground(h.mesh, 2);
+        CHECK(one.grounded(h.dab(brush, 0.0f, 0.0f)));
+        h.stroke(one, brush, 0.0f);
+        two.beginOn(one);
+        h.stroke(two, brush, 0.06f);
+        // The first laid before the second begins to be, or both at the end: to the bit.
+        Mesh a = h.mesh, b = h.mesh;
+        lay(one, a);
+        const auto before = two.onMesh(nullptr, nullptr);
+        lay(two, a);
+        ScreenSculpt::Scratch scratch;
+        const auto after = two.onMesh(&a, &scratch);
+        CHECK(before.size() == 21 && after.size() == 21);
+        for (size_t i = 0; i < before.size() && i < after.size(); ++i) {
+            CHECK(before[i].kernel.center == after[i].kernel.center);
+            CHECK(before[i].kernel.areaNormal == after[i].kernel.areaNormal);
+            CHECK(before[i].kernel.areaCenter == after[i].kernel.areaCenter);
+        }
+        lay(one, b), lay(two, b);
+        CHECK(std::memcmp(a.positions.data(), b.positions.data(), a.positions.size() * sizeof(glm::vec3)) == 0);
+    }
+}
+
+TEST(screen_sculpt_with_points_of_the_mesh_two_strokes_are_those_of_the_brush_on_it) {
+    const Hills h;
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Flatten, BrushType::Crease}) {
+        Mesh today = h.mesh;
+        const glm::vec3 eye(glm::inverse(h.v.view)[3]);
+        for (const float across : {0.0f, 0.06f}) {
+            BVH tree;
+            tree.build(today);
+            Sculptor by;
+            CHECK(by.beginStroke(today, "Sculpt"));
+            glm::vec3 last(0.0f);
+            for (int i = 0; i <= 20; ++i) {
+                const glm::vec3 aim = h.at(-0.3f + 0.03f * float(i), across);
+                RayHit hit;
+                CHECK(tree.raycast(today, eye, glm::normalize(aim - eye), hit));
+                DabParams p;
+                p.center = hit.position, p.viewDir = glm::normalize(aim - eye), p.radius = kRadius, p.strength = 0.6f;
+                p.strokeDelta = i ? hit.position - last : glm::vec3(0.0f), last = hit.position;
+                by.dab(today, tree, brush, p, Symmetry{false, false, false});
+            }
+            by.endStroke();
+        }
+        const float height = apart(today, h.mesh);
+        for (const size_t each : {size_t(0), size_t(1), size_t(8)}) { // (0: without them)
+            ScreenSculpt one, two;
+            CHECK(one.begin(h.v, h.depth));
+            if (each) one.ground(h.mesh, each);
+            h.stroke(one, brush, 0.0f);
+            two.beginOn(one);
+            h.stroke(two, brush, 0.06f);
+            Mesh m = h.mesh;
+            lay(one, m), lay(two, m);
+            const float off = apart(m, today) / height;
+            std::printf("  with points, %s, one of %zu: %.4f of the height off the brush on the mesh\n", brushName(brush), each, double(off));
+            CHECK(off < 0.1f);
+        }
+    }
+}
+
+TEST(screen_sculpt_a_dab_only_shown_moves_no_points_and_has_the_plane_it_will_have) {
+    const Hills h;
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        ScreenSculpt quick, slow, almost, whole;
+        for (ScreenSculpt* p : {&quick, &slow, &almost, &whole}) {
+            CHECK(p->begin(h.v, h.depth));
+            p->ground(h.mesh, 4);
+        }
+        const auto draw = [&](ScreenSculpt& pic, int reports) {
+            for (int i = 0; i <= reports; ++i) {
+                ScreenSculpt::Dab d = h.dab(brush, 0.0f, 0.0f);
+                d.x += 60.0f * float(i) / float(reports), d.share = 8.0f / float(reports);
+                CHECK(pic.pen(d));
+                pic.takeChanged();
+            }
+            pic.lift();
+        };
+        draw(quick, 4), draw(slow, 400);
+        const auto a = quick.onMesh(nullptr, nullptr), b = slow.onMesh(nullptr, nullptr);
+        CHECK(a.size() == 9 && b.size() == 9);
+        for (size_t i = 0; i < a.size() && i < b.size(); ++i) {
+            CHECK(glm::distance(a[i].kernel.center, b[i].kernel.center) < 1e-3f * kRadius);
+            CHECK(glm::dot(a[i].kernel.areaNormal, b[i].kernel.areaNormal) > 0.99999f);
+        }
+        // The share that is all but a dab, and the dab it becomes.
+        ScreenSculpt::Dab d = h.dab(brush, 0.0f, 0.0f);
+        CHECK(almost.pen(d));
+        CHECK(whole.pen(d));
+        d.x += 7.5f, d.share = 0.99f;
+        CHECK(almost.pen(d));
+        almost.takeChanged();
+        d.share = 1.0f;
+        CHECK(whole.pen(d));
+        CHECK(almost.dabs() == 1 && whole.dabs() == 2);
+        float jump = 0.0f, most = 0.0f;
+        for (size_t i = 0; i < whole.moved().size(); ++i)
+            jump = std::max(jump, std::abs(whole.moved()[i] - almost.moved()[i])), most = std::max(most, std::abs(whole.moved()[i]));
+        std::printf("  only shown, %s: %.4f px as it becomes a dab, of %.3f\n", brushName(brush), double(jump), double(most));
+        CHECK(jump < 0.03f * most);
+    }
+}
+
+TEST(screen_sculpt_a_rule_reads_the_points_not_the_mesh) {
+    struct Looks final : ScreenSculpt::Rule {
+        mutable size_t calls = 0;
+        mutable bool good = true;
+        float edge = 0.0f;
+        glm::vec3 offset(const ScreenSculpt::OnMesh& d, const ScreenSculpt::Point& p) const override {
+            const float t = 1.0f - glm::distance(p.x, d.kernel.center) / d.kernel.r;
+            return d.kernel.areaNormal * (std::max(t, 0.0f) * d.own.x * d.share);
+        }
+        void onPlane(ScreenSculpt::OnMesh& d, const Sample& s) const override {
+            ++calls;
+            good = good && s.stands(0) == 4 && !s.points.empty() && s.places.size() == s.points.size() && s.normals.size() == s.points.size() && s.weights.empty() && s.edges.size() == s.points.size();
+            for (float e : s.edges) good = good && e > 0.3f * edge && e < 1.5f * edge;
+            d.own.x = 0.1f * d.kernel.r;
+        }
+    };
+    const Hills h;
+    const auto rule = std::make_shared<Looks>();
+    rule->edges = true, rule->edge = 2.0f / 400.0f;
+    ScreenSculpt pic;
+    CHECK(pic.begin(h.v, h.depth));
+    pic.ground(h.mesh, 7, nullptr, {}, true); // (rounded down: one of four)
+    ScreenSculpt::Dab d = h.dab(BrushType::Standard, 0.0f, 0.0f);
+    d.rule = rule;
+    CHECK(pic.dab(d));
+    CHECK(rule->calls == 1);
+    CHECK(rule->good);
+    Mesh m = h.mesh;
+    lay(pic, m);
+    CHECK(rule->calls == 1); // (not again as it is laid)
+    const float off = apart(m, h.mesh);
+    CHECK(off > 0.08f * kRadius && off < 0.11f * kRadius);
+}
+
+TEST(screen_sculpt_a_small_brush_asks_for_more_points) {
+    const Hills h;
+    ScreenSculpt pic;
+    CHECK(pic.begin(h.v, h.depth));
+    ScreenSculpt::Dab d = h.dab(BrushType::Clay, 0.0f, 0.0f);
+    CHECK(!pic.grounded(d)); // (none taken)
+    size_t each = 1024;
+    for (pic.ground(h.mesh, each); !pic.grounded(d); pic.ground(h.mesh, each)) each /= 2;
+    CHECK(each >= 1 && each < 64); // (5000 points lie under it)
+    d.radius *= 0.1f;
+    CHECK(each == 1 || !pic.grounded(d));
+    pic.ground(h.mesh, 1);
+    CHECK(pic.grounded(d)); // (there are no more)
+}
+
+TEST(screen_sculpt_a_small_brush_gets_its_points_round_the_pen_and_the_strokes_share_them) {
+    const Hills h;
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        ScreenSculpt all, some, next;
+        CHECK(all.begin(h.v, h.depth));
+        CHECK(some.begin(h.v, h.depth));
+        const ScreenSculpt::Dab d = h.dab(brush, 0.0f, 0.0f);
+        all.ground(h.mesh, 1);
+        some.ground(h.mesh, 512);
+        CHECK(!some.grounded(d));
+        some.ground(h.mesh, 512, &d);
+        CHECK(some.grounded(d));
+        CHECK(some.groundPoints() <= all.groundPoints());
+        h.stroke(all, brush, 0.0f), h.stroke(some, brush, 0.0f);
+        Mesh a = h.mesh, b = h.mesh;
+        lay(all, a), lay(some, b);
+        const float off = apart(a, b) / apart(a, h.mesh);
+        std::printf("  points round the pen, %s: %zu of %zu, %.4f of the height off all of them\n", brushName(brush), some.groundPoints(), all.groundPoints(), double(off));
+        CHECK(off < 0.02f);
+        // A finished stroke has all it needs in its dabs: the next one takes the points on.
+        const auto was = some.onMesh(nullptr, nullptr);
+        next.beginOn(some);
+        CHECK(next.groundPoints() == some.groundPoints());
+        h.stroke(next, brush, 0.06f);
+        const auto is = some.onMesh(nullptr, nullptr);
+        CHECK(was.size() == is.size());
+        for (size_t i = 0; i < was.size() && i < is.size(); ++i) CHECK(was[i].kernel.center == is[i].kernel.center && was[i].kernel.areaCenter == is[i].kernel.areaCenter);
+    }
+}
+
+TEST(screen_sculpt_a_strokes_direction_is_the_way_between_the_places_it_touched) {
+    const Hills h;
+    ScreenSculpt pic;
+    CHECK(pic.begin(h.v, h.depth));
+    pic.ground(h.mesh, 2);
+    h.stroke(pic, BrushType::SharpCrease, 0.0f);
+    const auto dabs = pic.onMesh(nullptr, nullptr);
+    CHECK(dabs.size() == 21);
+    for (size_t i = 1; i < dabs.size(); ++i) CHECK(glm::dot(dabs[i].kernel.strokeDir, glm::normalize(dabs[i].kernel.center - dabs[i - 1].kernel.center)) > 0.9999f);
+}
+
+TEST(screen_sculpt_a_dab_without_enough_of_the_points_has_its_plane_from_the_mesh) {
+    const Hills h;
+    ScreenSculpt few, today;
+    CHECK(few.begin(h.v, h.depth) && today.begin(h.v, h.depth));
+    few.ground(h.mesh, 4096); // (160000 points: 39 of them)
+    h.stroke(few, BrushType::Standard, 0.0f), h.stroke(today, BrushType::Standard, 0.0f);
+    CHECK(few.dabs() == today.dabs());
+    CHECK(few.scarce() > 0);
+    Mesh a = h.mesh, b = h.mesh;
+    lay(few, a), lay(today, b);
+    const float off = apart(a, b) / apart(b, h.mesh);
+    std::printf("  %zu dabs without enough points: %.4f of the height off today's\n", few.scarce(), double(off));
+    CHECK(off < 0.02f);
+    ScreenSculpt next; // (the next one asks for itself)
+    next.beginOn(few);
+    CHECK(next.scarce() == 0);
+}
+
+TEST(screen_sculpt_what_holds_a_point_back_is_asked_of_the_points_that_go_along) {
+    const Hills h;
+    std::vector<float> list(h.mesh.vertexCount());
+    for (size_t i = 0; i < list.size(); ++i) list[i] = glm::dot(h.mesh.positions[i], h.up) > 0.05f ? -1.0f : glm::dot(h.mesh.positions[i], h.side) > 0.1f ? 0.0f : 1.0f;
+    ScreenSculpt pic;
+    CHECK(pic.begin(h.v, h.depth));
+    const ScreenSculpt::Dab d = h.dab(BrushType::Clay, 0.0f, 0.0f);
+    std::atomic<size_t> asked{0};
+    pic.ground(h.mesh, 64, &d, [&](uint32_t v) { return ++asked, list[v]; });
+    CHECK(asked.load() > 0);
+    h.stroke(pic, BrushType::Clay, 0.0f);
+    ScreenSculpt::Scratch scratch;
+    scratch.weights = list;
+    std::vector<uint32_t> points;
+    std::vector<glm::vec3> moves;
+    pic.lay(h.mesh, scratch, points, moves);
+    CHECK(!points.empty());
+    for (uint32_t v : points) CHECK(list[v] > 0.0f);
+}
+
+TEST(screen_sculpt_coarse_ground_on_a_heavy_model_takes_little_memory) {
+    // A fine plane and, in the same mesh, large triangles beside it under the pen.
+    Mesh fine = makePlane(1500, 2.0f); // (2.25 million points)
+    const glm::vec3 n = fine.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0), side = glm::normalize(glm::cross(up, n));
+    const uint32_t from = uint32_t(fine.positions.size());
+    const Mesh coarse = makePlane(40, 2.0f);
+    for (const glm::vec3& p : coarse.positions) fine.positions.push_back(p + side * 2.5f);
+    for (const glm::uvec3& t : coarse.triangles) fine.triangles.push_back(t + from);
+    fine.rebuildTopology();
+    fine.recomputeAllNormals();
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(n * 3.0f + side * 2.5f, side * 2.5f, up), v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 10.0f), v.width = v.height = kSize;
+    const glm::vec4 c = v.proj * glm::vec4(0.0f, 0.0f, -3.0f, 1.0f);
+    const std::vector<float> depth(size_t(kSize) * kSize, c.z / c.w * 0.5f + 0.5f);
+    std::vector<ScreenSculpt> pics(8);
+    ScreenSculpt::Dab d;
+    d.x = d.y = kSize * 0.5f, d.radius = 40.0f, d.strength = 0.5f, d.brush = BrushType::Standard;
+    CHECK(pics[0].begin(v, depth));
+    pics[0].ground(fine, 4, &d);
+    const size_t first = pics[0].groundPoints();
+    for (size_t k = 0; k < pics.size(); ++k) {
+        if (k) pics[k].beginOn(pics[k - 1]);
+        for (int i = 0; i < 6; ++i) {
+            d.x = 180.0f + 8.0f * float(i);
+            CHECK(pics[k].dab(d));
+        }
+        CHECK(pics[k].scarce() == 0); // (few points, and all there are)
+    }
+    std::printf("  coarse ground: %zu points of %zu go along, %.1f MB, shared by %zu strokes\n", first, fine.vertexCount(), double(pics.back().groundBytes()) / 1e6, pics.size());
+    CHECK(first < fine.vertexCount() / 2);
+    CHECK(pics.back().groundPoints() == first);
+    CHECK(pics.back().groundBytes() < 80'000'000);
+}
+
+TEST(screen_sculpt_the_pen_touches_the_surface_the_dabs_have_left) {
+    const Hills h(0.09f); // (up to 39 degrees)
+    for (const bool held : {false, true}) // (some points a hair held back: the place is worked out from the points)
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease}) {
+        Mesh laid = h.mesh;
+        std::vector<ScreenSculpt> pics(10);
+        CHECK(pics[0].begin(h.v, h.depth));
+        pics[0].ground(h.mesh, 8, nullptr, held ? ScreenSculpt::Weight([](uint32_t) { return 0.99999f; }) : ScreenSculpt::Weight());
+        double sum = 0.0;
+        float most = 0.0f;
+        size_t many = 0;
+        for (size_t k = 0; k < pics.size(); ++k) {
+            if (k) pics[k].beginOn(pics[k - 1]);
+            if (k) { // the first dab of this stroke, anywhere along it, against the ray on the mesh with the strokes before
+                BVH bvh;
+                bvh.build(laid);
+                for (int i = 0; i <= 20; i += 2) {
+                    ScreenSculpt one;
+                    one.beginOn(pics[k - 1]);
+                    const ScreenSculpt::Dab d = h.dab(brush, -0.3f + 0.03f * float(i), 0.0f);
+                    ScreenSculpt::Dab only = d;
+                    only.strength = 0.0f; // (moves nothing: the points are shared)
+                    if (!one.dab(only)) continue;
+                    const glm::vec3 at = one.onMesh(nullptr, nullptr).front().kernel.center, eye(glm::inverse(h.v.view)[3]);
+                    RayHit hit;
+                    const glm::vec3 way = glm::normalize(at - eye);
+                    if (!bvh.raycast(laid, eye, way, hit)) continue;
+                    const float off = std::abs(glm::distance(eye, at) - hit.t) / kRadius;
+                    sum += off, most = std::max(most, off), ++many;
+                }
+            }
+            h.stroke(pics[k], brush, 0.0f);
+            lay(pics[k], laid);
+        }
+        CHECK(many > 50);
+        std::printf("  where the pen touches, %s%s, ten strokes: %.4f radii off the mesh's, %.4f at most\n", brushName(brush), held ? " (points only)" : "", sum / double(many), double(most));
+        CHECK(sum / double(many) < (held ? 0.01 : 0.004));
+        CHECK(most < (held ? 0.1f : 0.03f));
+    }
+}
+
+TEST(screen_sculpt_beside_the_model_a_dab_goes_where_the_mesh_has_its_outline_now) {
+    Mesh ball = makeIcosphere(7); // (164000 points)
+    ball.recomputeAllNormals();
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 6.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f)), v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 20.0f), v.width = v.height = kSize;
+    const glm::vec3 eye(0.0f, 0.0f, 6.0f);
+    const glm::mat4 see = v.proj * v.view, back = glm::inverse(see);
+    const auto cast = [&](const Mesh& m, const BVH& bvh, float x, float y, RayHit& hit) {
+        const glm::vec4 q = back * glm::vec4(x / kSize * 2.0f - 1.0f, y / kSize * 2.0f - 1.0f, 1.0f, 1.0f);
+        return bvh.raycast(m, eye, glm::normalize(glm::vec3(q) / q.w - eye), hit);
+    };
+    BVH bvh;
+    bvh.build(ball);
+    std::vector<float> depth(size_t(kSize) * kSize, 1.0f);
+    for (int y = 0; y < kSize; ++y)
+        for (int x = 0; x < kSize; ++x)
+            if (RayHit hit; cast(ball, bvh, float(x) + 0.5f, float(y) + 0.5f, hit)) {
+                const glm::vec4 q = see * glm::vec4(hit.position, 1.0f);
+                depth[size_t(y) * kSize + size_t(x)] = q.z / q.w * 0.5f + 0.5f;
+            }
+    int rim = kSize / 2;
+    while (rim + 1 < kSize && depth[size_t(kSize / 2) * kSize + size_t(rim + 1)] < 1.0f) ++rim;
+    for (const bool in : {false, true}) {
+        Mesh laid = ball;
+        std::vector<ScreenSculpt> pics(8);
+        CHECK(pics[0].begin(v, depth));
+        pics[0].ground(ball, 4);
+        ScreenSculpt::Dab d;
+        d.radius = 40.0f, d.strength = 0.8f, d.brush = BrushType::Standard, d.invert = in;
+        double sum = 0.0;
+        float most = 0.0f, gone = 0.0f;
+        size_t many = 0;
+        for (size_t k = 0; k < pics.size(); ++k) {
+            if (k) {
+                pics[k].beginOn(pics[k - 1]);
+                BVH now;
+                now.build(laid);
+                RayHit edge;
+                float x = float(rim) - 60.0f;
+                while (cast(laid, now, x, kSize * 0.5f, edge)) x += 0.25f;
+                gone = x - float(rim) - 1.0f; // how far the outline has gone
+                for (int i = 0; i <= 10; ++i) {
+                    ScreenSculpt one;
+                    one.beginOn(pics[k - 1]);
+                    ScreenSculpt::Dab only = d;
+                    only.x = float(rim) - 20.0f + 5.0f * float(i), only.y = kSize * 0.5f + 0.3f, only.strength = 0.0f;
+                    RayHit hit;
+                    const bool today = pickNearCursor(only.x, only.y, only.radius, [&](float px, float py, RayHit& h) { return cast(laid, now, px, py, h); }, hit), mine = one.dab(only);
+                    CHECK(today == mine);
+                    if (!today || !mine) continue;
+                    const glm::vec4 a = see * glm::vec4(hit.position, 1.0f), b = see * glm::vec4(one.onMesh(nullptr, nullptr).front().kernel.center, 1.0f);
+                    const float off = glm::length(glm::vec2(a) / a.w - glm::vec2(b) / b.w) * 0.5f * kSize;
+                    sum += off, most = std::max(most, off), ++many;
+                }
+            }
+            for (int i = 0; i <= 8; ++i) {
+                d.x = float(rim) - 40.0f + 6.0f * float(i), d.y = kSize * 0.5f + 0.3f;
+                CHECK(pics[k].dab(d));
+            }
+            lay(pics[k], laid);
+        }
+        std::printf("  beside the model, %s: the outline has gone %.1f px; dabs %.2f px off the mesh's, %.2f at most (%zu)\n", in ? "carved" : "raised", double(gone), sum / double(many), double(most), many);
+        CHECK(many > 50);
+        CHECK(sum / double(many) < 1.0);
+        CHECK(most < 4.0f);
+    }
+}
+
+TEST(screen_sculpt_on_pores_the_dabs_keep_the_depth_todays_filter_gives) {
+    const Hills h(0.04f, 0.002f); // (pores a hundredth of the brush deep, some 8 points wide)
+    ScreenSculpt pic;
+    CHECK(pic.begin(h.v, h.depth));
+    pic.ground(h.mesh, 4);
+    BVH bvh;
+    bvh.build(h.mesh);
+    const glm::vec3 eye(glm::inverse(h.v.view)[3]);
+    const glm::mat4 back = glm::inverse(h.v.proj * h.v.view);
+    PickSmoother today;
+    std::vector<float> filtered, raw;
+    for (int i = 0; i <= 20; ++i) {
+        ScreenSculpt::Dab d = h.dab(BrushType::Standard, -0.3f + 0.03f * float(i), 0.0f);
+        d.strength = 0.0f;
+        CHECK(pic.dab(d));
+        const glm::vec4 q = back * glm::vec4(d.x / kSize * 2.0f - 1.0f, d.y / kSize * 2.0f - 1.0f, 1.0f, 1.0f);
+        RayHit hit;
+        CHECK(bvh.raycast(h.mesh, eye, glm::normalize(glm::vec3(q) / q.w - eye), hit));
+        raw.push_back(hit.t), filtered.push_back(today.filter(hit.t, 0.5f * kRadius));
+    }
+    const auto dabs = pic.onMesh(nullptr, nullptr);
+    CHECK(dabs.size() == filtered.size());
+    float off = 0.0f, pore = 0.0f;
+    for (size_t i = 0; i < dabs.size() && i < filtered.size(); ++i) {
+        off = std::max(off, std::abs(glm::distance(eye, dabs[i].kernel.center) - filtered[i]) / kRadius);
+        pore = std::max(pore, std::abs(raw[i] - filtered[i]) / kRadius);
+    }
+    std::printf("  on pores: %.4f radii off today's filtered depth at most; unfiltered it is %.4f\n", double(off), double(pore));
+    CHECK(pore > 0.004f); // (else the test says nothing)
+    CHECK(off < 0.5f * pore);
+}
+
+TEST(screen_sculpt_a_light_pen_beside_the_model_looks_as_far_as_the_whole_brush) {
+    const Hills h;
+    std::vector<float> depth = h.depth;
+    for (int y = 0; y < kSize; ++y)
+        for (int x = 0; x < 200; ++x) depth[size_t(y) * kSize + size_t(x)] = 1.0f;
+    ScreenSculpt pic;
+    CHECK(pic.begin(h.v, depth));
+    pic.ground(h.mesh, 2);
+    ScreenSculpt::Dab d;
+    d.x = 180.0f, d.y = 200.0f, d.radius = 6.0f;
+    CHECK(!pic.dab(d));
+    d.full = 60.0f;
+    CHECK(pic.dab(d));
+}
+
+TEST(screen_sculpt_a_small_brush_on_a_big_mesh_has_enough_points_all_over_the_view) {
+    // 2.25 million points in the view, 14000 of them under the brush: one of 8 is enough (280000, well under the million where they stay round the press).
+    const Mesh mesh = makePlane(1500, 2.0f);
+    const glm::vec3 n = mesh.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(n * 3.0f, glm::vec3(0.0f), up), v.proj = glm::perspective(0.8f, 1.0f, 0.1f, 10.0f), v.width = v.height = kSize;
+    const glm::vec4 c = v.proj * glm::vec4(0.0f, 0.0f, -3.0f, 1.0f);
+    const std::vector<float> depth(size_t(kSize) * kSize, c.z / c.w * 0.5f + 0.5f);
+    const auto at = [&](float along) { // from one side of the view to the other
+        ScreenSculpt::Dab d;
+        d.x = 60.0f + 280.0f * along, d.y = 200.0f, d.radius = 14.0f, d.strength = 0.6f, d.brush = BrushType::Clay;
+        return d;
+    };
+    ScreenSculpt some, all;
+    CHECK(some.begin(v, depth) && all.begin(v, depth));
+    const ScreenSculpt::Dab press = at(0.0f);
+    some.ground(mesh, 512);
+    CHECK(!some.grounded(press));
+    some.ground(mesh, 512, &press);
+    all.ground(mesh, 1);
+    CHECK(some.groundPoints() < all.groundPoints() * 3 / 4);
+    for (int i = 0; i <= 40; ++i) {
+        const ScreenSculpt::Dab d = at(float(i) / 40.0f);
+        CHECK(some.grounded(d));
+        CHECK(some.dab(d) && all.dab(d));
+    }
+    CHECK(some.scarce() == 0);
+    Mesh a = mesh, b = mesh;
+    lay(some, a), lay(all, b);
+    const float off = apart(a, b) / apart(b, mesh);
+    std::printf("  a small brush across a big mesh: %zu of %zu points, %.4f of the height off all of them\n", some.groundPoints(), all.groundPoints(), double(off));
+    CHECK(off < 0.03f);
+}
+
+TEST(screen_sculpt_points_of_no_triangle_stay_and_count_for_nothing) {
+    const Hills h;
+    Mesh loose = h.mesh; // the same, with points of no triangle on it and a little above it, under the stroke
+    const size_t from = loose.positions.size();
+    for (int i = 0; i < 4000; ++i) loose.positions.push_back(h.at(-0.3f + 0.6f * float(i % 200) / 200.0f, 0.1f * float(i / 200) / 20.0f) + h.n * 0.03f);
+    loose.rebuildTopology();
+    loose.recomputeAllNormals();
+    for (const bool points : {true, false}) { // (planes as the pen draws, and at the lay)
+        ScreenSculpt a, b;
+        CHECK(a.begin(h.v, h.depth) && b.begin(h.v, h.depth));
+        if (points) {
+            a.ground(h.mesh, 1), b.ground(loose, 1);
+            CHECK(a.groundPoints() == b.groundPoints());
+        }
+        h.stroke(a, BrushType::Clay, 0.0f), h.stroke(b, BrushType::Clay, 0.0f);
+        ScreenSculpt::Scratch scratch;
+        std::vector<uint32_t> moved, movedLoose;
+        std::vector<glm::vec3> by, byLoose;
+        a.lay(h.mesh, scratch, moved, by);
+        b.lay(loose, scratch, movedLoose, byLoose);
+        CHECK(!moved.empty());
+        CHECK(moved == movedLoose);
+        CHECK(by == byLoose);
+        for (uint32_t v : movedLoose) CHECK(v < from);
+    }
+}
+
+TEST(screen_sculpt_points_a_cut_hole_left_behind_stay_where_they_are) {
+    const Hills h;
+    Mesh cut = h.mesh;
+    const glm::vec3 middle = h.at(0.0f, 0.08f); // (beside the stroke, within its reach)
+    std::erase_if(cut.triangles, [&](const glm::uvec3& t) { return glm::distance(cut.positions[t.x], middle) < 0.04f; });
+    CHECK(cut.triangles.size() < h.mesh.triangles.size());
+    cut.rebuildTopology();
+    cut.recomputeAllNormals();
+    std::vector<char> used(cut.positions.size(), 0);
+    for (const glm::uvec3& t : cut.triangles) used[t.x] = used[t.y] = used[t.z] = 1;
+    size_t left = 0;
+    for (size_t i = 0; i < used.size(); ++i) left += !used[i];
+    CHECK(left > 100);
+    for (const bool points : {true, false}) {
+        ScreenSculpt pic;
+        CHECK(pic.begin(h.v, h.depth));
+        if (points) {
+            pic.ground(cut, 1);
+            CHECK(pic.groundPoints() == cut.positions.size() - left);
+        }
+        h.stroke(pic, BrushType::Standard, 0.0f);
+        ScreenSculpt::Scratch scratch;
+        std::vector<uint32_t> moved;
+        std::vector<glm::vec3> by;
+        pic.lay(cut, scratch, moved, by);
+        CHECK(!moved.empty());
+        for (uint32_t v : moved) CHECK(used[v]);
+    }
+}
+
+namespace {
+
+using Taken = ScreenSculpt::Taken;
+
+std::vector<ScreenSculpt::OnMesh> strokeWith(const Hills& h, const Mesh& mesh, Taken* taken) {
+    ScreenSculpt pic;
+    CHECK(pic.begin(h.v, h.depth));
+    const ScreenSculpt::Dab d = h.dab(BrushType::Clay, 0.0f, 0.0f);
+    pic.ground(mesh, 32, &d, {}, false, {}, taken);
+    h.stroke(pic, BrushType::Clay, 0.0f);
+    return pic.onMesh(nullptr, nullptr);
+}
+
+bool sameDabs(const std::vector<ScreenSculpt::OnMesh>& a, const std::vector<ScreenSculpt::OnMesh>& b) {
+    bool all = a.size() == b.size() && !a.empty();
+    for (size_t i = 0; all && i < a.size(); ++i)
+        all = a[i].kernel.center == b[i].kernel.center && a[i].kernel.areaNormal == b[i].kernel.areaNormal && a[i].kernel.areaCenter == b[i].kernel.areaCenter;
+    return all;
+}
+
+// A dent of radius r at `at`, sent to the renderer.
+void dent(Mesh& mesh, const glm::vec3& at, float r) {
+    for (uint32_t v = 0; v < mesh.vertexCount(); ++v)
+        if (glm::distance(mesh.positions[v], at) < r) mesh.positions[v] += mesh.normals[v] * (0.3f * r), mesh.markDirty(v);
+    mesh.clearDirty();
+}
+
+} // namespace
+
+TEST(screen_sculpt_points_read_before_the_press_are_the_same_or_read_again) {
+    const Hills h;
+    Mesh mesh = h.mesh;
+    Taken none;
+    none.start(mesh, 32);
+    CHECK(!none.holds(mesh, 32)); // (marks waiting: it may be anything)
+    mesh.clearDirty();
+    const auto want = strokeWith(h, mesh, nullptr);
+    Taken taken;
+    taken.start(mesh, 32);
+    CHECK(!taken.take(mesh, 1000));
+    CHECK(taken.who.size() == 1000);
+    Taken part = taken;
+    CHECK(sameDabs(strokeWith(h, mesh, &part), want)); // (begun only: the rest at the press)
+    CHECK(part.each == 0);
+    while (!taken.take(mesh, 1000)) CHECK(taken.holds(mesh, 32));
+    CHECK(taken.holds(mesh, 32) && !taken.holds(mesh, 16));
+    CHECK(sameDabs(strokeWith(h, mesh, &taken), want));
+}
+
+// Two copies of a Part, one small stroke on each at different places: as many points, as many undo steps, and all but a few points the same.
+TEST(screen_sculpt_points_read_before_the_press_are_of_this_part) {
+    const Hills h;
+    Document doc;
+    doc.mesh = h.mesh;
+    doc.mesh.clearDirty();
+    const int second = doc.addPart(Mesh(doc.mesh), "copy", false);
+    const glm::vec3 pen = strokeWith(h, doc.mesh, nullptr).front().kernel.center;
+    dent(doc.mesh, pen, 0.03f);
+    Taken taken;
+    taken.start(doc.mesh, 32);
+    while (!taken.take(doc.mesh, 1000)) CHECK(taken.holds(doc.mesh, 32));
+    doc.selectPart(second);
+    dent(doc.mesh, pen + glm::vec3(0.5f, 0.0f, 0.0f), 0.03f);
+    CHECK(doc.mesh.vertexCount() == taken.points);
+    CHECK(!taken.holds(doc.mesh, 32));
+    const auto want = strokeWith(h, doc.mesh, nullptr);
+    CHECK(sameDabs(strokeWith(h, doc.mesh, &taken), want));
+}
+
+// A preview moves the model between two parts of the reading and is taken back, with no undo step: what was read meanwhile doesn't stay.
+TEST(screen_sculpt_points_read_during_a_preview_are_read_again) {
+    const Hills h;
+    Mesh mesh = h.mesh;
+    mesh.clearDirty();
+    const auto before = mesh.positions;
+    const auto want = strokeWith(h, mesh, nullptr);
+    dent(mesh, want.front().kernel.center, 0.2f);
+    Taken taken;
+    taken.start(mesh, 32);
+    CHECK(!taken.take(mesh, 2000));
+    mesh.positions = before;
+    CHECK(taken.holds(mesh, 32)); // (a move nobody marked: nothing on the screen would show it either)
+    mesh.markAllDirty();
+    CHECK(!taken.holds(mesh, 32)); // not sent to the renderer yet,
+    CHECK(!taken.take(mesh, 1000) && taken.who.size() == 2000);
+    mesh.clearDirty();
+    CHECK(!taken.holds(mesh, 32)); // nor after it
+    CHECK(sameDabs(strokeWith(h, mesh, &taken), want));
+}
+
+TEST(screen_sculpt_strokes_on_one_picture_are_counted) {
+    const Hills h;
+    ScreenSculpt a, b, c;
+    CHECK(a.begin(h.v, h.depth));
+    CHECK(a.strokesOn() == 1);
+    b.beginOn(a), c.beginOn(b);
+    CHECK(b.strokesOn() == 2 && c.strokesOn() == 3);
+    CHECK(c.begin(h.v, h.depth)); // a new picture
+    CHECK(c.strokesOn() == 1);
+}
