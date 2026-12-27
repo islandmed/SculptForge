@@ -2236,7 +2236,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     if (startWeights) {
         float kk;
         const glm::vec3 planeAt = plane.clayPlane(kk);
-        const float deepAt = kStartDeep * p.radius;
+        const float deepAt = PlaneKernel::kStartDeep * p.radius;
         // The deep vertices of the dab (those the stroke has kept not counted when `all` is off), gathered in parallel.
         const auto gather = [&](bool all) {
             std::vector<uint32_t> found;
@@ -2329,10 +2329,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         glm::vec3 xw = x; // (where the falloff weighs it)
         glm::vec3 st;
         if (startWeights && clayStart_.find(v, st)) {
-            float kk;
-            const float deep = std::abs(glm::dot(st - plane.clayPlane(kk), areaNormal)) / r;
-            const float t = std::clamp((deep - kStartDeep) * 4.0f, 0.0f, 1.0f);
-            if (t > 0.0f) xw = x + (st - x) * (t * t * (3.0f - 2.0f * t));
+            if (const float t = plane.byStart(st); t > 0.0f) xw = x + (st - x) * t;
         }
         const glm::vec3 o = xw - p.center;
         float f = useAlpha ? p.alpha->stamp(glm::dot(o, right) / (r * alphaWidth), glm::dot(o, up) / r, p.focal, alphaSpacing)
