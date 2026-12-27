@@ -328,6 +328,8 @@ public:
     // The stroke stands on less than the mesh knows (a press that couldn't ask it, a dab with too few points for its plane): whatever crosses() says, it is done again before it is laid.
     void doubt() { doubted_ = true; }
     bool doubted() const { return doubted_; }
+    // What the picker borrowed changed under this stroke, and it let go: the dabs after that have the picture's places. (doubted() too, but that has other reasons.)
+    bool letGo() const { return letGo_; }
 private:
     struct Ground;
 public:
@@ -466,7 +468,7 @@ private:
         Ground near; // of the dab in hand
     } asking_;
     bool gather(const glm::vec3& center, float reach); // asking_.near for a dab there. False: not that way
-    bool doubted_ = false;
+    bool doubted_ = false, letGo_ = false;
     bool unpaired_ = false;          // with an image, and the points had no twins
     bool planned() const { return planned_ && scarce_ == 0 && !unpaired_; }
     std::shared_ptr<const Sheet> sheetUnder(float x, float y, float r, float at, bool clay) const;

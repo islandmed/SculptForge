@@ -104,6 +104,19 @@ public:
     void update(Mesh& m, const FocusView& view, const FocusBrush& brush, double budgetMs = 4.0);
     // Makes tiles `tris` full now (brushes, undo); `edit` marks them dirty. Thread-safe.
     void ensureFull(MicroMesh& mm, std::span<const uint32_t> tris, bool edit);
+    // While one lives no frame's update() moves a tile in or out: for whoever reads heights over a while (a stroke on the picture laid or done again) and must
+    // find them as they were. It waits for an update under way; what wanted to go waits for it, so the budget may be over that long. ensureFull() still works, for
+    // the holder itself, before it lends the level. Several at once are fine. None: nothing is held.
+    class Hold {
+    public:
+        explicit Hold(std::shared_ptr<FocusDetail> of) : of_(std::move(of)) { if (of_) of_->hold(1); }
+        ~Hold() { if (of_) of_->hold(-1); }
+        Hold(const Hold&) = delete;
+        Hold& operator=(const Hold&) = delete;
+
+    private:
+        std::shared_ptr<FocusDetail> of_;
+    };
     // Writes the changed tiles to the file (appended), a new directory and header (a compact copy instead when the
     // garbage would pass half the file). Returns false with `error`.
     bool save(const Mesh& m, std::string& error);
@@ -130,6 +143,8 @@ public:
 
 private:
     FocusDetail() = default;
+    void hold(int by);
+    int held_ = 0; // (under mutex_)
     enum : uint8_t { kCoarse = 0, kFull = 1, kDirty = 2 };
     struct Entry {
         uint64_t offset = 0;

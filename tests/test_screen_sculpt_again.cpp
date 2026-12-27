@@ -6,12 +6,16 @@
 
 #include "app/PicturePick.h"
 #include "core/BVH.h"
+#include "core/FocusDetail.h"
 #include "core/Micro.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
 #include "core/Stroke.h"
 #include "core/Symmetry.h"
 
+#include <thread>
+#include <filesystem>
+#include <atomic>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
@@ -584,10 +588,10 @@ TEST(screen_sculpt_a_stroke_whose_levels_heights_change_under_it_is_the_one_that
         CHECK(pic.picks() && !pic.doubted());
         raise();
         draw(pic, 6, 12);
-        CHECK(!pic.picks() && pic.doubted());
+        CHECK(!pic.picks() && pic.doubted() && pic.letGo());
         ScreenSculpt anew, waited;
         CHECK(pic.again(anew, level, press, Ball::by(level, tree), std::make_shared<PicturePick>(from, level, tree)) == ScreenSculpt::Again::Done);
-        CHECK(anew.picks() && !anew.doubted());
+        CHECK(anew.picks() && !anew.letGo());
         CHECK(waited.begin(v, ScreenSculpt::castDepth(v, all, Ball::by(level, tree))));
         waited.pickWith(std::make_shared<PicturePick>(from, level, tree));
         waited.ground(level, press);
@@ -600,6 +604,82 @@ TEST(screen_sculpt_a_stroke_whose_levels_heights_change_under_it_is_the_one_that
         raise();
         ScreenSculpt third;
         CHECK(pic.again(third, level, press, Ball::by(level, tree), late) == ScreenSculpt::Again::Done);
-        CHECK(!third.picks() && third.doubted());
+        CHECK(!third.picks() && third.letGo());
+    }
+}
+
+// A streamed level while a stroke is done again and laid: another thread asks for its tiles to go all the time. Held, none goes, and the stroke is to the bit the
+// one of a level that is there in full; let go of, they go.
+TEST(screen_sculpt_no_tile_goes_while_a_stroke_is_done_again_or_laid) {
+    constexpr int kSide = 400;
+    const auto dir = std::filesystem::temp_directory_path() / "sf-picture-tiles-test";
+    std::filesystem::create_directories(dir);
+    const std::string path = (dir / "head.sfdetail").string();
+    std::string error;
+    CHECK(focusWriteSyntheticHead(path, 40000, 3, error));
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        Mesh whole, streamed;
+        const auto all = FocusDetail::open(path, whole, error), some = FocusDetail::open(path, streamed, error);
+        CHECK(all && some);
+        if (!all || !some) return;
+        all->ensureAllFull(*whole.micro, false);
+        BVH tree;
+        tree.build(whole);
+        PicturePickFrom from;
+        from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSide), float(kSide));
+        Camera& cam = from.pick.camera;
+        cam.distance = 6.0f, cam.fovY = 0.5f;
+        ScreenSculpt::View v;
+        v.view = cam.view(), v.proj = cam.projection(), v.width = v.height = kSide;
+        const ScreenSculpt::Rect box{0, 0, kSide, kSide};
+        ScreenSculpt::Dab d;
+        d.brush = brush, d.radius = 40.0f, d.strength = 0.6f, d.share = 1.0f, d.y = 205.0f;
+        const ScreenSculpt::Press press{1, d, {}, false, {}, {}, {}};
+        const auto shown = [&](ScreenSculpt& pic, const Mesh& m) {
+            CHECK(pic.begin(v, ScreenSculpt::castDepth(v, box, Ball::by(m, tree))));
+            pic.pickWith(std::make_shared<PicturePick>(from, m, tree));
+            pic.ground(m, press);
+            for (int i = 0; i < 12; ++i) {
+                d.x = 150.0f + 6.0f * float(i);
+                CHECK(pic.dab(d));
+            }
+        };
+        ScreenSculpt a, b, a2, b2;
+        shown(a, whole), shown(b, streamed); // (drawn on the coarse tiles: that is what may differ)
+        CHECK(a.again(a2, whole, press, Ball::by(whole, tree), std::make_shared<PicturePick>(from, whole, tree)) == ScreenSculpt::Again::Done);
+        Mesh laid = whole;
+        Ball::lay(a2, laid);
+        std::vector<glm::vec4> under;
+        for (const ScreenSculpt::OnMesh& o : b.onMesh(nullptr, nullptr)) under.emplace_back(o.kernel.center, 1.5f * o.reach());
+        some->budgetBytes = 0;
+        std::atomic<bool> stop{false};
+        std::atomic<int> asked{0};
+        size_t full = 0;
+        std::thread frames;
+        ScreenSculpt::Scratch scratch;
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> moves;
+        {
+            const FocusDetail::Hold still(some);
+            microFullNear(streamed, tree, under);
+            full = some->stats().fullTiles;
+            CHECK(full > 0);
+            frames = std::thread([&] {
+                while (!stop) some->update(streamed, FocusView{}, FocusBrush{}, 1000.0), ++asked;
+            });
+            while (asked < 20) std::this_thread::yield(); // (without the hold they are gone after eight)
+            CHECK(b.again(b2, streamed, press, Ball::by(streamed, tree), std::make_shared<PicturePick>(from, streamed, tree)) == ScreenSculpt::Again::Done);
+            CHECK(b2.picks() && !b2.letGo());
+            b2.lay(streamed, scratch, points, moves);
+            CHECK(some->stats().fullTiles == full && some->stats().demoted == 0);
+            stop = true;
+            frames.join();
+        }
+        CHECK(!points.empty());
+        for (int i = 0; i < 20; ++i) some->update(streamed, FocusView{}, FocusBrush{}, 1000.0);
+        CHECK(some->stats().fullTiles == 0);
+        for (size_t i = 0; i < points.size(); ++i) streamed.positions[points[i]] += moves[i];
+        CHECK(farthest(whole, laid) > 0.0f);
+        CHECK(farthest(laid, streamed) == 0.0f);
     }
 }

@@ -803,6 +803,13 @@ void FocusDetail::ensureFull(MicroMesh& mm, std::span<const uint32_t> tris, bool
                      need.size(), tris.size(), busy ? "busy" : "free");
 }
 
+void FocusDetail::hold(int by) {
+    brushWaiting_.fetch_add(1, std::memory_order_acq_rel); // (as ensureFull(): update() stops between batches and lets this in)
+    std::unique_lock<std::mutex> lock(mutex_);
+    brushWaiting_.fetch_sub(1, std::memory_order_acq_rel);
+    held_ += by;
+}
+
 void FocusDetail::ensureAllFull(MicroMesh& mm, bool edit) {
     std::lock_guard<std::mutex> lock(mutex_);
     std::vector<uint32_t> need;
@@ -872,6 +879,10 @@ void FocusDetail::update(Mesh& m, const FocusView& view, const FocusBrush& brush
     }
     if (!lock.owns_lock()) lock.lock();
     const double lockWait = msSince(t0);
+    if (held_ > 0) { // (a stroke reads the heights: the next frames go on)
+        lastMs_.store(msSince(t0), std::memory_order_relaxed);
+        return;
+    }
     gaveWay_ = 0;
     double promoteMs = 0.0, demoteMs = 0.0;
     size_t promotedNow = 0, parkedNow = 0;

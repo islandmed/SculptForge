@@ -51,7 +51,7 @@ void ScreenSculpt::clear() {
     dabs_ = 0, strokesOn_ = 1;
     laid_.clear(), asked_.clear(), others_.clear(), cast_ = {};
     run_.down = run_.waits = false, run_.way = 0.0, run_.box = {};
-    ground_.reset(), planned_ = false, scarce_ = 0, unpaired_ = false, doubted_ = false, steady_.reset();
+    ground_.reset(), planned_ = false, scarce_ = 0, unpaired_ = false, doubted_ = letGo_ = false, steady_.reset();
     changed_ = {};
     for (auto& of : dabParts_) std::fill_n(of, 4, 0.0);
     roams_ = twice_ = false, aside_ = 0.0f, handed_ = 0, reached_[0] = reached_[1] = {}, grid_.reset(), earlier_.clear(), takes_.reset();
@@ -391,7 +391,7 @@ bool ScreenSculpt::grounded(const Dab& d) const {
 
 bool ScreenSculpt::askPicker(const Dab& asked, bool shown) {
     told_ = asked.touch, toldRadius_ = 0.0f;
-    if (picker_ && !picker_->holds()) picker_.reset(), asking_ = {}, doubt(); // (the rest of the stroke from the picture)
+    if (picker_ && !picker_->holds()) picker_.reset(), asking_ = {}, letGo_ = true, doubt(); // (the rest of the stroke from the picture)
     if (!picker_ || told_ || twice_) return true;
     Picked got;
     if (!picker_->pick(asked, shown, got)) return false;

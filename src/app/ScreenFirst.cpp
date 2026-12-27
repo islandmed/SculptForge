@@ -5,6 +5,7 @@
 // the pen lifts, through the stroke's normal undo record. Strokes it doesn't take are drawn as always; the log and the button on the view say why.
 #include "app/App.h"
 #include "app/PictureRest.h"
+#include "core/FocusDetail.h"
 #include "core/FrameSpans.h"
 #include "app/AsyncStroke.h"
 #include "app/I18n.h"
@@ -448,6 +449,14 @@ void App::screenFirstAgainFrame() {
 
 void App::screenFirstLay(PictureStroke& p) {
     const Uint64 t0 = SDL_GetTicksNS();
+    // A streamed level stands still until this is over, by whatever way; before that, what lies under the stroke is there in full: the pen's first ray and the
+    // picture for a stroke done again read every height (the points themselves only their own, which a coarse tile has too).
+    const FocusDetail::Hold still(doc_.mesh.micro ? doc_.mesh.micro->focus : nullptr);
+    if (p.pic.strokesOn() > 1 || p.pic.doubted()) {
+        std::vector<glm::vec4> under;
+        for (const ScreenSculpt::OnMesh& d : p.pic.onMesh(nullptr, nullptr)) under.emplace_back(d.kernel.center, 1.5f * d.reach()); // (half a radius more: asked of the mesh a dab may stand elsewhere)
+        microFullNear(doc_.mesh, doc_.bvh, under);
+    }
     std::vector<uint32_t> points;
     std::vector<glm::vec3> moves;
     // Begun while the strokes before it were not on the mesh: they are now, so what they changed for it is taken from there.
@@ -470,6 +479,7 @@ void App::screenFirstLay(PictureStroke& p) {
             const ScreenSculpt::Again how = p.pic.again(pictureAgain_, doc_.mesh, press, screenFirstCast(p.from.pick.culling),
                                                         std::make_shared<PicturePick>(p.from, doc_.mesh, doc_.bvh, press.weight, press.atReach));
             pictureAgain_.pickWith(nullptr); // (the mesh is about to move)
+            if (pictureAgain_.letGo()) SDL_Log("picture stroke: WRONG: the mesh changed while the stroke was done again on it");
             redone = how == ScreenSculpt::Again::Done;
             if (how == ScreenSculpt::Again::Wrong) SDL_Log("picture stroke: WRONG: done again it would lack its image, its mask or the brush's own formula; laid as it was drawn");
             if (redone) covered = now;

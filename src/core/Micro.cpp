@@ -727,6 +727,18 @@ void microNodeRoomReady(const Mesh& m, const BVH& bvh) {
     syncReach(m, bvh);
 }
 
+void microFullNear(Mesh& m, const BVH& bvh, std::span<const glm::vec4> balls) {
+    if (!m.micro || !m.micro->focus || !microMatches(m)) return;
+    std::vector<uint32_t> tiles, near;
+    for (const glm::vec4& b : balls) {
+        microQueryTriangles(m, bvh, glm::vec3(b), b.w, near);
+        tiles.insert(tiles.end(), near.begin(), near.end());
+    }
+    std::sort(tiles.begin(), tiles.end());
+    tiles.erase(std::unique(tiles.begin(), tiles.end()), tiles.end());
+    m.micro->focus->ensureFull(*m.micro, tiles, false);
+}
+
 float microNodeRoom(const Mesh& m, const BVH& bvh, uint32_t node) {
     const MicroMesh& mm = *m.micro;
     std::lock_guard<std::mutex> hold(mm.reach.lock);
