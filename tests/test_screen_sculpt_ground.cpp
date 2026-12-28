@@ -1299,7 +1299,7 @@ TEST(screen_sculpt_a_small_brush_asks_for_its_points_as_it_comes_near_them) {
             if (grid) asks.roam(), all.roam(), alone.roam();
             asks.pickWith(std::make_shared<PicturePick>(from, mesh, tree, mask ? masked : ScreenSculpt::Weight(), atReach));
             asks.ground(mesh, 64, &d, mask ? masked : ScreenSculpt::Weight());
-            all.ground(mesh, 64, &d, mask ? masked : ScreenSculpt::Weight());
+            all.ground(mesh, 1, nullptr, mask ? masked : ScreenSculpt::Weight()); // (every point goes along: the same sets of them are found in either)
             all.pickWith(std::make_shared<PicturePick>(from, mesh, tree, mask ? masked : ScreenSculpt::Weight()));
             CHECK(asks.asks() && !all.asks());
             CHECK(asks.groundPoints() * 4 < all.groundPoints());
@@ -1333,6 +1333,60 @@ TEST(screen_sculpt_a_small_brush_asks_for_its_points_as_it_comes_near_them) {
             next.beginOn(all);
             CHECK(!next.doubted());
         }
+}
+
+// Full strength to and fro on one place: a ridge so steep and stretched that a dab there finds but a few of the points it began with. It takes denser ones, and the
+// stroke is laid with the planes it was shown with (they were all thrown away for others, from some 4000 points of the mesh). And a plane from some of the points
+// is the plane from all of them, or nearly.
+TEST(screen_sculpt_a_dab_that_finds_few_points_takes_denser_ones_and_is_laid_as_shown) {
+    const Mesh mesh = makePlane(800, 2.0f);
+    BVH tree;
+    tree.build(mesh);
+    const glm::vec3 n = mesh.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(n * 3.0f, glm::vec3(0.0f), up), v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 10.0f), v.width = v.height = kSize;
+    const PicturePickFrom from = pickFrom(v, 3.0f, 0.5f);
+    const std::vector<float> depth = laidDepth(mesh, v);
+    const float r = 0.25f * v.proj[1][1] * 0.5f * kSize / 3.0f;
+    const size_t enough = ScreenSculpt::kEnough;
+    for (const size_t each : {size_t(16), size_t(1024)}) { // (some go along; hardly any do)
+        std::vector<ScreenSculpt::OnMesh> got[2];
+        for (const bool every : {false, true}) {
+            ScreenSculpt::kEnough = every ? mesh.vertexCount() : enough;
+            ScreenSculpt pic;
+            CHECK(pic.begin(v, depth));
+            pic.roam(), pic.pickWith(std::make_shared<PicturePick>(from, mesh, tree));
+            ScreenSculpt::Dab d;
+            d.radius = r, d.strength = 1.0f, d.brush = BrushType::Standard, d.y = 0.5f * kSize;
+            const int dabs = every ? 40 : 400;
+            for (int i = 0; i < dabs; ++i) {
+                const float gone = std::fmod(0.15f * float(i), 4.0f);
+                d.x = 0.5f * kSize + r * ((gone < 2.0f ? gone : 4.0f - gone) - 1.0f);
+                if (i == 0) pic.ground(mesh, each, &d);
+                CHECK(pic.dab(d));
+            }
+            CHECK(pic.scarce() == 0);
+            got[every] = pic.onMesh(nullptr, nullptr);
+            if (every) continue;
+            ScreenSculpt::Scratch scratch;
+            std::vector<uint32_t> points;
+            std::vector<glm::vec3> moves;
+            pic.lay(mesh, scratch, points, moves);
+            const std::vector<ScreenSculpt::OnMesh> laid = pic.onMesh(&mesh, &scratch);
+            CHECK(laid.size() == got[0].size());
+            size_t other = 0;
+            for (size_t i = 0; i < std::min(laid.size(), got[0].size()); ++i) {
+                const PlaneKernel &a = laid[i].kernel, &b = got[0][i].kernel;
+                other += !(a.center == b.center && a.areaNormal == b.areaNormal && a.areaCenter == b.areaCenter && a.r == b.r);
+            }
+            CHECK(other == 0);
+        }
+        ScreenSculpt::kEnough = enough;
+        float turned = 0.0f;
+        for (size_t i = 0; i < got[1].size(); ++i) turned = std::max(turned, glm::degrees(std::acos(std::min(1.0f, glm::dot(got[0][i].kernel.areaNormal, got[1][i].kernel.areaNormal)))));
+        std::printf("  one of %zu along: the plane from some 16000 points at most %.3f degrees off the one from all, the first %zu dabs\n", each, double(turned), got[1].size());
+        CHECK(turned < 0.5f);
+    }
 }
 
 // The points a small brush's press left out, taken by the thread that lays, before it lays the first stroke: they go through that one and the one that waits behind it,

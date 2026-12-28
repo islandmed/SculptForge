@@ -377,14 +377,12 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
         // As dab() does: too few points, on either side, and the whole stroke has its planes from the mesh at lay(); the picture's until then.
         l.mesh.from = told_ ? OnMesh::From::Asked : known ? OnMesh::From::Pixel : OnMesh::From::Mean;
         const OnMesh seen = l.mesh;
-        size_t there = 0;
         if (!known) where = meanPlace(*ground_, l.mesh, !only);
         PickSmoother shown = steady_; // (a dab only shown reads it and doesn't feed it)
         if (!(toldRadius_ > 0.0f)) where = steady(only ? shown : steady_, where, p.radius * full / r); // (else the picker has)
-        const bool asked = gather(where, std::max(l.mesh.reach(), 1.5f * k.r));
-        if (!asked) upright(l.mesh, where, !only);
-        const size_t on = planeOn(asked ? asking_.near : *ground_, l.mesh, !asked && !only, &where, &there);
-        const bool all = asked ? asking_.level == 0 : allThere(k.center, k.r, r);
+        const Under under = planeUnder(l.mesh, where, r, only != nullptr);
+        const size_t on = under.on, there = under.there;
+        const bool all = under.all;
         bool scarce = on < kFew && !all;
         if (scarce) {
             l.mesh = seen;
@@ -399,7 +397,7 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
         if (twice_ && !only && ground_->twin.empty()) unpaired_ = true;
         if (!laid_.empty())
             if (const glm::vec3 way = k.center - laid_.back().mesh.kernel.center; glm::length(way) > 1e-12f) k.strokeDir = glm::normalize(way);
-        if (l.mesh.rule) l.mesh.rule->onPlane(l.mesh, asked ? asking_.near.sample() : ground_->sample());
+        if (l.mesh.rule) l.mesh.rule->onPlane(l.mesh, sampleUnder(l.mesh, where, under, only != nullptr));
     } else if (!fromGrid()) {
         return false;
     }
