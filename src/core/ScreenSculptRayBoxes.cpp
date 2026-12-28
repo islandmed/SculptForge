@@ -83,7 +83,7 @@ std::shared_ptr<const RayBoxes> RayBoxesMaker::make(const LayAhead::Seen* last, 
     poolFor(bunches, [&](size_t b, size_t e) {
         for (size_t i = b; i < e; ++i) {
             RayBoxes::Box& box = boxes[i];
-            box.bunch = true;
+            box.bunch = box.allKept = true;
             trianglesUnder(tree_, nodes[i], [&](uint32_t id) {
                 if (id >= mesh_.triangles.size()) return;
                 const auto& t = mesh_.triangles[id];
@@ -92,7 +92,8 @@ std::shared_ptr<const RayBoxes> RayBoxesMaker::make(const LayAhead::Seen* last, 
                     p.x = mesh_.positions[v];
                     now.at(v, p);
                     box.lo = glm::min(box.lo, p.x), box.hi = glm::max(box.hi, p.x);
-                    if (!std::isnan(p.from.x)) box.fromLo = glm::min(box.fromLo, p.from), box.fromHi = glm::max(box.fromHi, p.from);
+                    if (std::isnan(p.from.x)) box.allKept = false;
+                    else box.fromLo = glm::min(box.fromLo, p.from), box.fromHi = glm::max(box.fromHi, p.from);
                 }
             });
         }
@@ -122,7 +123,7 @@ std::shared_ptr<const RayBoxes> RayBoxesMaker::make(const LayAhead::Seen* last, 
     };
     for (size_t i = above.size(); i-- > 0;) {
         const RayBoxes::Box a = known(tree_.leftChild(above[i])), b = known(tree_.leftChild(above[i]) + 1);
-        over[i] = {glm::min(a.lo, b.lo), glm::max(a.hi, b.hi), glm::min(a.fromLo, b.fromLo), glm::max(a.fromHi, b.fromHi), false};
+        over[i] = {glm::min(a.lo, b.lo), glm::max(a.hi, b.hi), glm::min(a.fromLo, b.fromLo), glm::max(a.fromHi, b.fromHi), false, a.allKept && b.allKept};
     }
     // Into the parts: those with a new box are new ones, the rest stay shared.
     std::vector<std::pair<uint32_t, const RayBoxes::Box*>> all;
