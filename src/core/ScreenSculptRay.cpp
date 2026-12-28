@@ -11,9 +11,11 @@
 #include <thread>
 #include <mutex>
 #include <atomic>
+#include <cstddef>
 #include <cstdlib>
 #include <algorithm>
 #include <functional>
+#include <memory>
 #include <array>
 #include <limits>
 #include <unordered_map>
@@ -291,15 +293,19 @@ struct MeshRay::State {
             uint32_t v = 0;
             Corner corner;
         };
-        std::vector<Of> ring;
-        std::vector<uint16_t> threes;
-        // The same for the brushes without a rule, whose corners are a place and little else: the places side by side, so that a point is two lines of memory
-        // and not seven; `froms` only once Clay has kept a place of one of them.
-        std::vector<glm::vec3> places, froms;
-        std::vector<uint32_t> corners;
-        uint32_t leanDone = 0; // dabs these have been through
+        std::unique_ptr<Of[]> ring;
+        // The same for the brushes without a rule, whose corners are a place and little else: all of it in one piece, so that a point is two or three lines of
+        // memory; `froms` only once Clay has kept a place of one of them.
+        std::unique_ptr<std::byte[]> piece; // the corners' places, their numbers, the threes
+        std::unique_ptr<glm::vec3[]> froms;
+        uint32_t n = 0, sides = 0; // corners; three for each triangle
+        uint32_t leanDone = 0;     // dabs the places have been through
+        glm::vec3* places() const { return reinterpret_cast<glm::vec3*>(piece.get()); }
+        uint32_t* corners() const { return reinterpret_cast<uint32_t*>(piece.get() + n * sizeof(glm::vec3)); }
+        uint16_t* threes() const { return reinterpret_cast<uint16_t*>(piece.get() + n * (sizeof(glm::vec3) + sizeof(uint32_t))); }
     };
     Met<Ground> ground;
+    std::atomic<size_t> pieces{0}; // bytes of what they hold beside themselves
     std::vector<uint32_t> stack;
     std::vector<uint32_t> entered, joined; // cast()'s: leaves whose corners are still to be brought up, nodes to take from their children then
     std::vector<std::pair<uint32_t, Corner*>> due;
@@ -385,35 +391,36 @@ struct MeshRay::State {
 
     // The corners' places on through the dabs since: as go() moves them, to the bit, where no dab has a rule.
     void lean(Ground& g) {
-        const size_t all = dabs.size(), n = g.corners.size();
-        if (g.places.empty()) {
-            g.places.resize(n);
-            for (size_t i = 0; i < n; ++i) g.places[i] = start->positions[g.corners[i]];
-        }
+        const size_t all = dabs.size(), n = g.n;
         if (g.leanDone == all) return;
+        glm::vec3* const places = g.places();
+        const uint32_t* const corners = g.corners();
         for (size_t i = 0; i < n; ++i) {
             ScreenSculpt::Point p;
-            p.x = g.places[i];
-            if (!g.froms.empty()) p.from = g.froms[i];
+            p.x = places[i];
+            if (g.froms) p.from = g.froms[i];
             size_t k = g.leanDone;
             if (k < from) {
-                p.index = g.corners[i];
+                p.index = corners[i];
                 seen->at(p.index, p), k = from;
             }
             bool asked = false;
             through(p.x, k, [&](const ScreenSculpt::OnMesh& d) {
                 if (!comesTo(d, p.x)) return;
                 if (!asked) {
-                    asked = true, p.index = g.corners[i], p.weight = weightOf(p.index);
+                    asked = true, p.index = corners[i], p.weight = weightOf(p.index);
                     if (sheets && start->normals.size() == start->positions.size()) p.normal = start->normals[p.index]; // (only a thin Part's far side is told by it)
                 }
                 if (p.weight > 0.0f) took(d, p, false);
             });
             if (!std::isnan(p.from.x)) {
-                if (g.froms.empty()) g.froms.assign(n, ScreenSculpt::Point{}.from);
+                if (!g.froms) {
+                    g.froms = std::make_unique<glm::vec3[]>(n), pieces.fetch_add(n * sizeof(glm::vec3), std::memory_order_relaxed);
+                    std::fill_n(g.froms.get(), n, ScreenSculpt::Point{}.from);
+                }
                 g.froms[i] = p.from;
             }
-            if (p.x != g.places[i]) g.turned = g.turned || p.x != start->positions[g.corners[i]], g.places[i] = p.x;
+            if (p.x != places[i]) g.turned = g.turned || p.x != start->positions[corners[i]], places[i] = p.x;
         }
         g.leanDone = uint32_t(all);
     }
@@ -424,31 +431,45 @@ struct MeshRay::State {
         const size_t all = dabs.size();
         if (g.upright == all) return;
         g.upright = uint32_t(all);
-        if (g.threes.empty())
+        if (!g.piece) {
+            thread_local std::vector<uint32_t> corners;
+            thread_local std::vector<uint16_t> threes;
+            corners.clear(), threes.clear();
             for (const uint32_t t : start->vertexTriangles(v))
                 for (int k = 0; k < 3; ++k) {
                     const uint32_t c = start->triangles[t][k];
-                    const auto had = std::find(g.corners.begin(), g.corners.end(), c);
-                    g.threes.push_back(uint16_t(had - g.corners.begin()));
-                    if (had == g.corners.end()) g.corners.push_back(c);
+                    const auto had = std::find(corners.begin(), corners.end(), c);
+                    threes.push_back(uint16_t(had - corners.begin()));
+                    if (had == corners.end()) corners.push_back(c);
                 }
+            const size_t bytes = corners.size() * (sizeof(glm::vec3) + sizeof(uint32_t)) + threes.size() * sizeof(uint16_t);
+            g.piece = std::make_unique<std::byte[]>(std::max<size_t>(bytes, 1)), pieces.fetch_add(bytes, std::memory_order_relaxed);
+            g.n = uint32_t(corners.size()), g.sides = uint32_t(threes.size());
+            for (size_t i = 0; i < corners.size(); ++i) g.places()[i] = start->positions[corners[i]];
+            std::copy(corners.begin(), corners.end(), g.corners());
+            std::copy(threes.begin(), threes.end(), g.threes());
+        }
+        const uint16_t* const threes = g.threes();
         if (!ruled) {
             lean(g);
             glm::vec3 sum(0.0f);
-            for (size_t t = 0; t + 2 < g.threes.size(); t += 3) {
-                const glm::vec3 &a = g.places[g.threes[t]], &b = g.places[g.threes[t + 1]], &c = g.places[g.threes[t + 2]];
+            const glm::vec3* const places = g.places();
+            for (size_t t = 0; t < g.sides; t += 3) {
+                const glm::vec3 &a = places[threes[t]], &b = places[threes[t + 1]], &c = places[threes[t + 2]];
                 sum += glm::cross(b - a, c - a);
             }
             const float long_ = glm::length(sum);
             if (g.turned && long_ > 1e-20f) g.at.normal = sum / long_;
             return;
         }
-        if (g.ring.empty())
-            for (const uint32_t c : g.corners) g.ring.push_back({c, {}});
-        for (Ground::Of& o : g.ring) g.turned = go(o.v, o.corner).moved || g.turned;
+        if (!g.ring) {
+            g.ring = std::make_unique<Ground::Of[]>(g.n), pieces.fetch_add(g.n * sizeof(Ground::Of), std::memory_order_relaxed);
+            for (size_t i = 0; i < g.n; ++i) g.ring[i].v = g.corners()[i];
+        }
+        for (size_t i = 0; i < g.n; ++i) g.turned = go(g.ring[i].v, g.ring[i].corner).moved || g.turned;
         glm::vec3 sum(0.0f);
-        for (size_t t = 0; t + 2 < g.threes.size(); t += 3) {
-            const glm::vec3 &a = g.ring[g.threes[t]].corner.x, &b = g.ring[g.threes[t + 1]].corner.x, &c = g.ring[g.threes[t + 2]].corner.x;
+        for (size_t t = 0; t < g.sides; t += 3) {
+            const glm::vec3 &a = g.ring[threes[t]].corner.x, &b = g.ring[threes[t + 1]].corner.x, &c = g.ring[threes[t + 2]].corner.x;
             sum += glm::cross(b - a, c - a);
         }
         const float long_ = glm::length(sum);
@@ -511,7 +532,7 @@ void MeshRay::begin(const Mesh& start, const BVH& tree, const ScreenSculpt::Weig
     if (weight || atReach) s_->held.begin(start.vertexCount());
 }
 
-size_t MeshRay::bytes() const { return s_ ? s_->pages.bytes() + s_->ground.bytes() + s_->held.bytes() + s_->nodes.size() * (sizeof(Around) + 32) + s_->dabs.size() * sizeof(ScreenSculpt::OnMesh) : 0; }
+size_t MeshRay::bytes() const { return s_ ? s_->pages.bytes() + s_->ground.bytes() + s_->pieces.load(std::memory_order_relaxed) + s_->held.bytes() + s_->nodes.size() * (sizeof(Around) + 32) + s_->dabs.size() * sizeof(ScreenSculpt::OnMesh) : 0; }
 
 void MeshRay::mirror(const SymCopy& copy) {
     if (s_ && s_->dabs.empty()) s_->copy = copy;
