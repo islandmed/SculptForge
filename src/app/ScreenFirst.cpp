@@ -327,6 +327,7 @@ void App::screenFirstGround() {
         picture_->pic.doubt();
     picture_->pic.ground(doc_.mesh, picture_->press, &pictureTaken_);
     pictureTakenAll_ = false;
+    PictureMemory::shared().press(availableMemoryBytesCached());
     if (quiet && !picture_->covered) screenFirstLayAhead(); // (beside covered faces the weights are only whole at the lay)
     SDL_Log("picture stroke: %zu points of the model go along, taken in %.1f ms (%zu read before the press; by %.1f ms all over, %.1f denser ones, %.1f of no triangle, %.1f end)", picture_->pic.groundPoints(), msSince(t0), before,
             double(picture_->pic.groundMs()[0]), double(picture_->pic.groundMs()[1]), double(picture_->pic.groundMs()[2]), double(picture_->pic.groundMs()[3]));
@@ -778,6 +779,7 @@ void App::screenFirstLay(PictureStroke& p) {
         ~Rest() {
             if (worker) worker->rest(p);
             p->againPick.reset(); // (nor what it kept of the mesh)
+            PictureMemory::shared().has(PictureMemory::Kind::Lists, 0);
         }
     } rest{pictureAhead_.get(), &p};
     LayAhead* const ahead = pictureAhead_ ? pictureAhead_->take(&p) : nullptr;
@@ -869,6 +871,16 @@ void App::screenFirstLay(PictureStroke& p) {
     }
     pictureScratch_.stopped = stopped;
     pic.lay(doc_.mesh, pictureScratch_, points, moves, fits ? ahead : nullptr);
+    {
+        using Kind = PictureMemory::Kind;
+        PictureMemory& m = PictureMemory::shared();
+        m.has(Kind::Lists, points.capacity() * sizeof(uint32_t) + moves.capacity() * sizeof(glm::vec3));
+        const auto mb = [](size_t bytes) { return double(bytes) * 1e-6; };
+        const LayAheadWorker::Figures f = pictureAhead_ ? pictureAhead_->figures() : LayAheadWorker::Figures{};
+        SDL_Log("picture stroke: kept beside the model: at rest %.0f, the ray's corners %.0f, laid ahead %.0f, older pages %.0f, boxes %.0f, the lay's lists %.0f MB; at the most %.0f since the last press, of %.0f%s%s", mb(m.of(Kind::Rest)),
+                mb(m.of(Kind::Corners)), mb(m.of(Kind::Ahead)), mb(m.of(Kind::Copies)), mb(m.of(Kind::Boxes)), mb(m.of(Kind::Lists)), mb(m.peak()), mb(m.limit()), f.over ? "; SHORT: not laid ahead" : "",
+                f.unshown ? "; SHORT: the pen was given no newer pages" : "");
+    }
     if (ahead || anew) {
         pictureAheadUsed_ += fits, pictureAgainAhead_ += fits && againAhead > 0;
         const LayAheadWorker::Figures f = pictureAhead_->figures();

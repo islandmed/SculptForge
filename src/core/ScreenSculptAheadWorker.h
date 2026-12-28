@@ -67,7 +67,8 @@ public:
         size_t batches = 0, dabs = 0, bytes = 0; // the most it held
         double again = 0.0; // ms of it finding their places anew
         double ms = 0.0, longest = 0.0;          // laying; one batch
-        bool over = false;                       // the limit
+        bool over = false;                       // the limit, or the account said no
+        bool unshown = false;                    // the account was short: the pen was given nothing newer from then on
         LayAhead::Cost cost;
     };
     Figures figures() const; // of the last stroke

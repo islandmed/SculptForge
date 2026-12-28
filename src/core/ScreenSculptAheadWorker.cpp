@@ -167,9 +167,12 @@ void LayAheadWorker::loop(int threads) {
         const LayAhead::Cost cost = job->store.cost();
         over = over || bytes > job->s.limit || (job->s.account && !job->s.account->room(PictureMemory::Kind::Ahead, bytes));
         if (over) job->store.clear(); // (its memory at once)
+        bool unshown = false;
         if (PictureMemory* const a = job->s.account) {
             a->has(PictureMemory::Kind::Ahead, over ? 0 : bytes), a->has(PictureMemory::Kind::Copies, over ? 0 : job->store.copies());
-            if (over) a->has(PictureMemory::Kind::Boxes, 0);
+            unshown = !over && a->mustGo(PictureMemory::Kind::Copies);
+            if (unshown) job->store.unshow();
+            if (over || unshown) a->has(PictureMemory::Kind::Boxes, 0);
         }
         lock.lock();
         job->begun = true, job->reading = false;
@@ -177,6 +180,7 @@ void LayAheadWorker::loop(int threads) {
         job->done += done, job->stands = stands;
         if (over || (job->s.anew && job->to && !stands)) job->stop = true;
         figures_.batches += !begins, figures_.dabs = job->store.dabs(), figures_.bytes = std::max(figures_.bytes, bytes), figures_.ms += ms, figures_.again += again, figures_.longest = std::max(figures_.longest, ms);
+        figures_.unshown = figures_.unshown || unshown;
         figures_.over = figures_.over || over, figures_.cost = cost;
         still_.notify_all();
     }

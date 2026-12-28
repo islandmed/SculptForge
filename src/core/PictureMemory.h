@@ -1,11 +1,12 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// One account of what the picture strokes keep beside the model so that nobody waits for it: what is laid ahead while the pen draws (LayAheadWorker) and what
-// Smooth has read of the model at rest. One sum, and one place that says no. When it runs short, what was read at rest goes first: it costs a press a moment, what
-// is laid ahead costs the end of a stroke seconds.
+// One account of what the picture strokes keep beside the model so that the pen and the end of a stroke needn't wait: what Smooth has read of the model at rest,
+// the corners the pen's ray has brought up, what is laid ahead while the pen draws, the lay's own lists. One sum, one place that says no, and one order in which
+// they go when it runs short, the cheapest to be without first. Whoever refuses or gives back logs it.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -15,34 +16,47 @@ namespace sf {
 
 class PictureMemory {
 public:
-    static constexpr size_t kMost = size_t(700) << 20;
-    static constexpr size_t kSpare = size_t(64) << 20; // so much before the end what was read at rest has to go: the frame loop needs a moment for it
-    enum class Kind : uint8_t { Ahead, Copies, Boxes, Rest, Count }; // laid ahead: its points, older ones still being read, the pen's boxes; read at rest
+    static constexpr size_t kMost = size_t(1536) << 20; // ... and never more than a quarter of what was free at the press
+    static constexpr size_t kSpare = size_t(64) << 20;  // so much before the end something has to go: its owner needs a moment for it
+    // In the order they go: read at rest; the ray's corners (it asks the mesh then); older pages of what is laid ahead that are still being read (the pen is given
+    // no newer ones then), the boxes with them; the points laid ahead. The lay's own lists are needed, they never go.
+    enum class Kind : uint8_t { Rest, Corners, Copies, Boxes, Ahead, Lists, Count };
 
     static PictureMemory& shared() {
         static PictureMemory one;
         return one;
     }
+    // A stroke begins, and so much memory is free (0: unknown).
+    void press(size_t free) {
+        limit_.store(free ? std::min(kMost, free / 4) : kMost, std::memory_order_relaxed);
+        peak_.store(all(), std::memory_order_relaxed);
+    }
     // Any thread, each kind by its one owner: there is so much of it now (0: none).
-    void has(Kind kind, size_t bytes) { held_[size_t(kind)].store(bytes, std::memory_order_relaxed); }
+    void has(Kind kind, size_t bytes) {
+        held_[size_t(kind)].store(bytes, std::memory_order_relaxed);
+        const size_t now = all();
+        for (size_t was = peak_.load(std::memory_order_relaxed); now > was && !peak_.compare_exchange_weak(was, now, std::memory_order_relaxed);) {}
+    }
     size_t of(Kind kind) const { return held_[size_t(kind)].load(std::memory_order_relaxed); }
-    size_t all() const {
-        size_t sum = 0;
-        for (const auto& h : held_) sum += h.load(std::memory_order_relaxed);
-        return sum;
-    }
-    // May there be `bytes` of this kind, in place of what there is of it? For what is laid ahead, what was read at rest is no hindrance: it goes.
-    bool room(Kind kind, size_t bytes) const {
-        size_t others = 0;
-        for (size_t k = 0; k < held_.size(); ++k)
-            if (Kind(k) != kind && Kind(k) != Kind::Rest) others += of(Kind(k));
-        return others + bytes + (kind == Kind::Rest ? kSpare : 0) <= kMost;
-    }
-    // Its owner gives it back as soon as nothing reads it, and has(Rest, 0). Asked every frame, with a stroke going too.
-    bool restMustGo() const { return of(Kind::Rest) > 0 && all() + kSpare > kMost; }
+    size_t all() const { return from(Kind::Rest, Kind::Count); }
+    size_t limit() const { return limit_.load(std::memory_order_relaxed); }
+    size_t peak() const { return peak_.load(std::memory_order_relaxed); } // the most since the last press
+    // May there be `bytes` of this kind, in place of what there is of it? Whatever goes before it is no hindrance.
+    bool room(Kind kind, size_t bytes) const { return from(kind, kind) + bytes + (kind == Kind::Ahead ? 0 : kSpare) <= limit(); }
+    // Its owner gives it back as soon as nothing reads it, and tells has(kind, 0). Asked every frame or every batch, with a stroke going too.
+    bool mustGo(Kind kind) const { return of(kind) > 0 && !room(kind, of(kind)); }
+    bool restMustGo() const { return mustGo(Kind::Rest); }
 
 private:
+    // All from `first` on in the order, but `without`.
+    size_t from(Kind first, Kind without) const {
+        size_t sum = 0;
+        for (size_t k = size_t(first); k < held_.size(); ++k)
+            if (Kind(k) != without) sum += of(Kind(k));
+        return sum;
+    }
     std::array<std::atomic<size_t>, size_t(Kind::Count)> held_{};
+    std::atomic<size_t> limit_{kMost}, peak_{0};
 };
 
 } // namespace sf
