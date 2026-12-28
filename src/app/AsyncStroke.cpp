@@ -472,6 +472,7 @@ void App::solverWait() {
     moveSet_.held.store(false, std::memory_order_relaxed);
     solver_->wait();
     if (solver_->done) commitSolverBatch();
+    if (moveSet_.waiting && moveSet_.sending) moveSetReady(true);
 }
 
 void App::commitSolverBatch() {
@@ -622,6 +623,8 @@ void App::pumpStroke() {
     if (moveSet_.waiting) moveSet_.held.store(moveSetHold_, std::memory_order_relaxed);
     if (solver_->busy()) return;
     if (solver_->done) commitSolverBatch();
+    else if (moveSet_.waiting && moveSet_.sending) moveSetReady(); // (its next share)
+    if (moveSet_.waiting) return;
     if (!asyncStroke_) return; // (a Move's set was all there was to do on the thread: the pen is still down)
     if (dabQueue_.empty() && strokeFinishing_ && !solver_->finalize) {
         // Released: the stroke's end work on the solver thread too (a draft's normals and cavities, the exact
@@ -743,7 +746,7 @@ bool App::moveSetStart() {
     moveSet_.held.store(moveSetHold_, std::memory_order_relaxed);
     moveSet_.symmetry = symmetry_;
     moveSet_.delta = glm::vec3(0.0f);
-    moveSet_.ready = false;
+    moveSet_.ready = moveSet_.sending = false;
     moveSet_.onCard = &displayedMesh() == &doc_.mesh;
     moveSet_.since = SDL_GetTicksNS();
     moveSet_.waiting = true;
@@ -757,8 +760,16 @@ bool App::moveSetStart() {
     return true;
 }
 
-void App::moveSetReady() {
-    moveSet_.waiting = false;
+void App::moveSetReady(bool atOnce) {
+    constexpr double kShareMs = 5.0;
+    if (moveSet_.ready && !moveSet_.dropped) { // (65 ms in one go for a big brush at 28 million triangles)
+        SF_SPAN("move: weights to the card");
+        const GrabWeights::Sent sent = renderer_.setGrabMore(doc_.meshKey(doc_.activePart), grabField_, !moveSet_.sending, atOnce ? 1e9 : kShareMs, moveSet_.elastic);
+        moveSet_.sending = sent == GrabWeights::Sent::More;
+        if (moveSet_.sending) return redrawIn(0.0);
+        moveSet_.ready = sent == GrabWeights::Sent::Done;
+    }
+    moveSet_.waiting = moveSet_.sending = false;
     const glm::vec3 pulled = std::exchange(moveSet_.delta, glm::vec3(0.0f));
     if (static const bool log = std::getenv("SF_STROKE_LOG") != nullptr; log)
         SDL_Log("move: the set was there %.1f ms after the press%s%s", double(SDL_GetTicksNS() - moveSet_.since) * 1e-6, strokeFinishing_ ? ", the pen had lifted" : "",
@@ -776,7 +787,7 @@ void App::moveSetReady() {
     }
     moveBegun(moveSet_.params, moveSet_.ms);
     const Uint64 lift = liveMove_.lift;
-    if (moveSet_.ready) liveMoveBegin(moveSet_.params);
+    if (moveSet_.ready) liveMoveBegin(moveSet_.params, true);
     liveMove_.lift = lift;
     if (liveMove_.active) liveMove_.delta = pulled;
     else if (!still) { // (what the card can't hold moves the mesh, as any such Move: all of the way so far at once)
@@ -815,10 +826,10 @@ bool App::liveMoveWeights() {
     return true;
 }
 
-void App::liveMoveBegin(const DabParams& p) {
+void App::liveMoveBegin(const DabParams& p, bool sent) {
     static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
     const auto t1 = std::chrono::steady_clock::now();
-    if (!renderer_.setGrab(doc_.meshKey(doc_.activePart), grabField_)) {
+    if (!sent && !renderer_.setGrab(doc_.meshKey(doc_.activePart), grabField_)) {
         if (log) SDL_Log("move: the graphics card can't hold the weights (%zu points)", grabField_.verts.size());
         return;
     }
@@ -892,7 +903,9 @@ bool App::liveElasticBegin() {
         moveSet_.elastic = true;
         if (moveSetStart()) return moveSet_.waiting || liveMove_.active;
     }
-    liveMove_.active = (!shares || elasticShares()) && renderer_.setElastic(doc_.meshKey(doc_.activePart), liveMove_.path, liveMove_.mirrors, true, shares ? &grabField_ : nullptr);
+    const uint32_t id = doc_.meshKey(doc_.activePart);
+    const bool sent = !shares || (elasticShares() && renderer_.setGrabMore(id, grabField_, true, 1e9, true) == GrabWeights::Sent::Done);
+    liveMove_.active = sent && renderer_.setElastic(doc_.meshKey(doc_.activePart), liveMove_.path, liveMove_.mirrors, true, shares ? &grabField_ : nullptr);
     if (!liveMove_.active) liveMove_ = {};
     return liveMove_.active;
 }

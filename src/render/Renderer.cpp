@@ -6774,9 +6774,11 @@ void Renderer::setGhost(uint32_t id, const GhostStroke& ghost) {
     ghost_.dabs.assign(ghost.dabs.begin(), ghost.dabs.begin() + std::ptrdiff_t(std::min(ghost.dabs.size(), GhostStroke::kMaxDabs)));
 }
 
-bool Renderer::setGrab(uint32_t id, const GrabField& field) {
-    grab_.drop();
-    grabId_ = 0;
+bool Renderer::setGrab(uint32_t id, const GrabField& field) { return setGrabMore(id, field, true, 1e9) == GrabWeights::Sent::Done; }
+
+GrabWeights::Sent Renderer::setGrabMore(uint32_t id, const GrabField& field, bool first, double ms, bool elastic) {
+    using Sent = GrabWeights::Sent;
+    if (first) grab_.drop(), grabId_ = 0;
     for (const MeshSlot& s : slots_)
         if (s.id == id && !s.fresh && !s.micro && !s.outOfMemory && s.patches.empty()) {
             if (field.formula) {
@@ -6784,11 +6786,14 @@ bool Renderer::setGrab(uint32_t id, const GrabField& field) {
                 grabHow_ = glm::vec4(float(field.centers.size()), field.radius, field.power, field.scale);
                 grabAt_.clear();
                 for (const glm::vec3& c : field.centers) grabAt_.push_back(glm::vec4(c, field.radius));
-            } else if (s.vertexCapacity != field.code.size() || !grab_.set(field, s.order)) return false;
+            } else {
+                if (s.vertexCapacity != field.code.size() || (first && !grab_.begin(field, s.order, elastic))) return Sent::Refused;
+                if (const Sent sent = grab_.more(field, s.order, ms); sent != Sent::Done) return sent;
+            }
             grabId_ = id;
-            return true;
+            return Sent::Done;
         }
-    return false;
+    return Sent::Refused;
 }
 
 bool Renderer::setElastic(uint32_t id, const ElasticPath& path, std::span<const SymCopy> copies, bool press, const GrabField* shares) {
@@ -6802,8 +6807,8 @@ bool Renderer::setElastic(uint32_t id, const ElasticPath& path, std::span<const 
         if (s.id == id && !s.fresh && !s.micro && !s.outOfMemory && s.patches.empty()) slot = &s;
     if (!slot || copies.empty()) return off();
     if (press) {
-        if (shares && slot->vertexCapacity != shares->code.size()) return off();
-        if (!grab_.setElastic(slot->order, shares)) return off();
+        if (shares && (grabId_ != id || !grab_.fits(slot->order))) return off();
+        grab_.setElastic(slot->order, shares != nullptr);
         elasticHeld_ = shares ? shares->radius : 0.0f;
         elasticSeen_ = 0;
         elasticWay_ = 0.0f;
