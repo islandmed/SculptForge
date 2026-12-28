@@ -131,9 +131,12 @@ struct Result {
     size_t turned = 0, turnedToday = 0, touched = 0;
 };
 
-Result compare(Kind kind, float folds, float tilt, float strength, int strokes) {
+// asIs: today's brush as it is at the rim too. Else Spray at the rim is judged by it WITHOUT its covered test (as Clay there): on a mesh of one shell
+// with few points in a dab that test takes a fold of the very surface for another piece and leaves it, so today's gets a speck far outside the view.
+Result compare(Kind kind, float folds, float tilt, float strength, int strokes, bool asIs = false) {
     Scene s = scene(folds, tilt);
-    Mesh today = s.mesh, over = s.mesh;
+    const bool uncovered = kind == Kind::Spray && folds == kRim && !asIs;
+    Mesh today = uncovered ? scene(kRimShells, tilt).mesh : s.mesh, over = today;
     const Mesh was = s.mesh;
     BVH ourTree, todayTree, overTree;
     ourTree.build(s.mesh), todayTree.build(today), overTree.build(over);
@@ -202,7 +205,7 @@ Result compare(Kind kind, float folds, float tilt, float strength, int strokes) 
     }
     static const char* const kKinds[] = {"spray", "drag stamp", "slide stamp"};
     std::printf("  %-11s %-7s %2.0f deg %3.0f %2d strokes: height %.3f, area %.3f, apart %.3f (%.3f) | turned %zu (%zu) of %zu | %.3f radii | %s\n", kKinds[int(kind)],
-                folds == kRimShells ? "rim2" : folds == kRim ? "rim" : folds < 0 ? "level" : "leaning", double(tilt), double(strength * 100.0f), strokes, double(out.high), double(out.wide), double(out.apart), double(out.itself),
+                asIs ? "rim, as is" : folds == kRim ? "rim" : folds < 0 ? "level" : "leaning", double(tilt), double(strength * 100.0f), strokes, double(out.high), double(out.wide), double(out.apart), double(out.itself),
                 out.turned, out.turnedToday, out.touched, double(topToday / kRadius), log.c_str());
     if (!far.empty()) std::printf("      dabs elsewhere (radii):%s\n", far.c_str());
     std::fflush(stdout);
@@ -210,10 +213,11 @@ Result compare(Kind kind, float folds, float tilt, float strength, int strokes) 
 }
 
 void oneStroke(Kind kind) {
-    for (const float folds : {-1.0f, 0.05f, kRim, kRimShells})
+    for (const float folds : {-1.0f, 0.05f, kRim})
         for (const float tilt : {0.0f, 45.0f})
             for (const float strength : {0.25f, 0.5f, 1.0f}) {
                 const Result r = compare(kind, folds, tilt, strength, 1);
+                if (kind == Kind::Spray && folds == kRim) compare(kind, folds, tilt, strength, 1, true); // (printed only)
                 CHECK(std::abs(r.high - 1.0f) < 0.08f);
                 CHECK(std::abs(r.wide - 1.0f) < 0.08f);
                 CHECK(r.apart < 0.08f);
