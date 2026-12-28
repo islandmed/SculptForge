@@ -126,8 +126,9 @@ void LayAheadWorker::loop(int threads) {
         const std::shared_ptr<Job> job = job_;
         job->reading = true;
         const bool begins = !job->begun;
-        std::vector<ScreenSculpt::OnMesh> dabs(job->dabs.begin(), job->dabs.begin() + std::ptrdiff_t(std::min(job->dabs.size(), job->store.dabs() + kBatch)));
-        const std::vector<ScreenSculpt::Dab> asked(job->asked.begin() + std::ptrdiff_t(job->done), job->asked.begin() + std::ptrdiff_t(std::min(job->asked.size(), job->done + kBatch)));
+        std::vector<ScreenSculpt::OnMesh> dabs(job->dabs.begin(), job->dabs.begin() + std::ptrdiff_t(std::min(job->dabs.size(), job->store.dabs() + job->s.batch)));
+        const std::vector<ScreenSculpt::Dab> asked(job->asked.begin() + std::ptrdiff_t(job->done), job->asked.begin() + std::ptrdiff_t(std::min(job->asked.size(), job->done + kAgain)));
+        const bool more = job->dabs.size() > dabs.size() || job->asked.size() > job->done + asked.size();
         lock.unlock();
         const auto t0 = std::chrono::steady_clock::now();
         bool over = false;
@@ -148,7 +149,7 @@ void LayAheadWorker::loop(int threads) {
                 again = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
             }
             if (begins) job->store.begin(*job->s.mesh, job->s.scratch, job->s.image, job->s.shows, job->s.beside);
-            else if (stands || !job->s.anew) job->store.add(dabs, halt);
+            else if (stands || !job->s.anew) job->store.add(dabs, halt, more);
         } catch (const std::bad_alloc&) {
             over = true;
         }

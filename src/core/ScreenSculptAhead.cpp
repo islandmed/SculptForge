@@ -58,7 +58,7 @@ void LayAhead::begin(const Mesh& mesh, const ScreenSculpt::Scratch& scratch, con
     }, 64);
 }
 
-void LayAhead::add(const std::vector<ScreenSculpt::OnMesh>& all, const std::function<bool()>& stop) {
+void LayAhead::add(const std::vector<ScreenSculpt::OnMesh>& all, const std::function<bool()>& stop, bool more) {
     const auto stopped = [&stop] { return stop && stop(); };
     if (!way_.mesh || all.size() <= dabs_) return;
     auto since = std::chrono::steady_clock::now();
@@ -110,7 +110,10 @@ void LayAhead::add(const std::vector<ScreenSculpt::OnMesh>& all, const std::func
     now->pages.assign(pages_.begin(), pages_.end());
     std::shared_ptr<const Seen> last = seen();
     lap(cost_.hand);
-    if (beside_) now->beside = beside_(last.get(), *now);
+    if (beside_) {
+        if (!last || !last->beside || dabs_ - last->besideDabs >= (more ? kBesideEvery : kBesideIdle)) now->beside = beside_(last.get(), *now), now->besideDabs = dabs_, ++cost_.made;
+        else now->beside = last->beside, now->besideDabs = last->besideDabs;
+    }
     lap(cost_.boxes);
     {
         std::lock_guard lock(handing_);

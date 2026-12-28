@@ -37,6 +37,7 @@ public:
         const SymCopy* image = nullptr;   // lives as long as `held`
         size_t limit = size_t(512) << 20; // bytes of points; over it the stroke is laid without this
         bool shows = false;
+        size_t batch = 64; // dabs laid in one go at most: more of them are cheaper, but a reader's news and take() wait for them
         LayAhead::Beside beside;
         // A stroke begun on others' picture and done again now that they are on the mesh (ScreenSculpt::again): instead of feed(), ask() with the dabs asked for. Here
         // they find their places on the mesh, and those are laid.
@@ -78,7 +79,7 @@ private:
         std::atomic<bool> stop{false}, hurry{false};
         bool begun = false, reading = false, taken = false; // guarded by mutex_, as `dabs`
     };
-    static constexpr size_t kBatch = 16; // dabs at most: a reader's news and take()'s wait
+    static constexpr size_t kAgain = 16; // of the dabs done again, at most in one go
     void loop(int threads);
     void leave(); // job_ to the thread, which gives its memory back (mutex_ held)
 
