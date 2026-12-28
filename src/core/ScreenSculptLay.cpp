@@ -676,7 +676,7 @@ ScreenSculpt::Under ScreenSculpt::planeUnder(OnMesh& d, const glm::vec3& at, flo
         u.asked = asks && asking_.mesh;
         if (!u.asked) level = std::max(level, least);
         u.level = level, u.there = 0;
-        if (u.asked) gather(at, std::max(d.reach(), 1.5f * d.kernel.r), level);
+        if (u.asked) gather(at, d.rule ? std::max(d.reach(), 1.5f * d.kernel.r) : d.kernel.r, level); // (a rule may read beside the brush; a plane alone doesn't)
         else upright(d, at, !shown, level);
         u.on = planeOn(u.asked ? asking_.near : *ground_, d, !u.asked && !shown, &at, &u.there, u.asked ? 0 : level);
         u.all = u.asked ? level == 0 : level == least && allThere(d.kernel.center, d.kernel.r, pixels);
@@ -719,10 +719,10 @@ void ScreenSculpt::upright(const OnMesh& d, const glm::vec3& at, bool keep, uint
     if (!picker_ || strokesOn_ != 1 || !picker_->holds()) return;
     Ground& g = *ground_;
     if (level <= levelOf(g.each)) level = 0;
-    const float reach = std::max(d.reach(), (1.0f + kOff) * d.kernel.r); // (as planeOn() looks)
+    const float reach = std::max(d.reach(), (1.0f + kOff) * d.kernel.r), least = d.rule ? reach : d.kernel.r; // (as planeOn() looks; a rule may read beside the brush)
     const auto within = [&](const glm::vec3& x) {
         const glm::vec3 o = x - at;
-        return glm::dot(o, o) < reach * reach;
+        return glm::dot(o, o) < least * least;
     };
     const std::vector<uint32_t>& near = g.near(at, reach, keep);
     std::vector<std::vector<uint32_t>> parts((near.size() + kPart - 1) / kPart);
