@@ -2096,6 +2096,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     endfunction()
     file(GLOB SCULPTFORGE_UI_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/*.sfui)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mode_matrix\\.sfui$") # (four shards, below)
+    if(SCULPTFORGE_PRERELEASE) # a beta's own build: there the other app's snapshots are the stable one's, with another mark
+      list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/snapshots_two_apps\\.sfui$")
+    endif()
     if(WIN32) # a new Windows install starts with Discord off unless the installer's box said otherwise: its own script
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/discord_presence\\.sfui$")
     else()
