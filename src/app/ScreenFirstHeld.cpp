@@ -6,6 +6,7 @@
 #include "app/App.h"
 
 #include <cstdio>
+#include <cstdlib>
 
 namespace sf {
 
@@ -26,9 +27,12 @@ bool App::verifyHeld(uint64_t before, const std::vector<glm::vec3>& from) {
     const bool undone = meshStateHash(doc_.mesh) == before;
     runCommand("redo");
     const bool redone = meshStateHash(doc_.mesh) == after;
-    const bool ok = onPicture && moved > 0 && heldMoved == 0 && (held > 0) == wantsHeld && after != before && undone && redone;
-    std::printf("held: %s%s, %zu points moved, %zu held of which %zu moved, layers %zu, Undo %s, Redo %s: %s\n", onPicture ? "on the picture" : "NOT on the picture: ", onPicture ? "" : pictureWhy_.c_str(), moved, held,
-                heldMoved, mesh.layers.size(), undone ? "exact" : "WRONG", redone ? "exact" : "WRONG", ok ? "ok" : "FAILED");
+    // (Laid beside the mesh while the pen was down: that has to hold it too, so a run without it says nothing about it.)
+    const char* const set = std::getenv("SF_PICTURE_LAY_AHEAD");
+    const bool ahead = pictureAheadUsed_.load() > 0 || (set && *set == '0');
+    const bool ok = onPicture && ahead && moved > 0 && heldMoved == 0 && (held > 0) == wantsHeld && after != before && undone && redone;
+    std::printf("held: %s%s, %zu points moved, %zu held of which %zu moved, layers %zu, Undo %s, Redo %s, %s: %s\n", onPicture ? "on the picture" : "NOT on the picture: ", onPicture ? "" : pictureWhy_.c_str(), moved, held,
+                heldMoved, mesh.layers.size(), undone ? "exact" : "WRONG", redone ? "exact" : "WRONG", ahead ? "laid ahead" : "NOT laid ahead", ok ? "ok" : "FAILED");
     std::fflush(stdout);
     return ok;
 }
