@@ -7,6 +7,9 @@ key f
 wait_idle 30
 key x
 brush_size 200
+# (without a graphics card the app turns antialiasing off once it has measured the machine, in the first seconds: on again, this is about its targets)
+wait 3
+action perf.aa_4
 wait_value view_samples > 1 5
 stroke 0.40 0.45 0.60 0.47 0.3
 orbit 30 6
