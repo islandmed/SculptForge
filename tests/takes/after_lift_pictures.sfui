@@ -37,3 +37,4 @@ wait_value after_lift_busy == 0 6
 wait_value part_thumbnails_stale == 0 6
 wait_value silhouette_renders > $before 6
 wait_value after_lift_points_off == 0 6
+wait_value after_lift_early < 1 1

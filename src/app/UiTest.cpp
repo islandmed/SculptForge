@@ -3727,7 +3727,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "after_lift_frames_changed") return double(app_.afterLiftFrames_.changed);
     if (name == "after_lift_frames_missing") return double(app_.afterLiftFrames_.missing);
     if (name == "after_lift_bare_turn") // (the next turn is watched without a stroke: before the turn with one, in the same order)
-        return app_.afterLiftFrames_.bare = 1, app_.afterLiftFrames_.bareFrom = app_.partCamera().view(), 1.0;
+        return ImGui::GetFrameCount() < 1 ? 0.0 : (app_.afterLiftFrames_.bare = 1, app_.afterLiftFrames_.bareFrom = app_.partCamera().view(), 1.0); // (not while the script is read)
     if (name == "after_lift_bare_turns") return double(app_.afterLiftFrames_.excused[1].size());
     if (name == "after_lift_edges_beyond") { // how many more edge pixels a turn with a stroke excuses than the same one without, a tenth and 20 allowed
         const auto& e = app_.afterLiftFrames_.excused;
@@ -6980,9 +6980,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             return false;
         }
         const std::string name = w[1], op = w[2];
-        const double want = std::strtod(w[3].c_str(), nullptr);
+        const std::string text = w[3]; // (a number, or $NAME: known only once the script is there)
         const float timeout = num(4, 30.0f);
-        steps_.push_back([this, line, name, op, want, timeout](float t) {
+        steps_.push_back([this, line, name, op, text, timeout](float t) {
+            bool found = true;
+            const double want = rememberedNumber(line, text, &found);
+            if (!found) return true;
             bool k = false;
             const double v = query(name, k);
             if (compare(v, op, want)) return true;
