@@ -379,6 +379,12 @@ public:
     // `facts`: what each pixel is comes along, for the card (drawFacts), and into `takes`, where the Part has a mask, how much of a dab each
     // takes: 255 all, 0 masked, laid out as `depth`; empty: all of it everywhere.
     void setPictureWanted(bool on) { pictureWanted_ = on; }
+    // While a stroke is on its way to the mesh or the card the frames go on: with `on`, a view drawn in full is not drawn again until something in it
+    // changes; its resolved picture is shown (viewStands). The first frame that differs in anything draws it.
+    void setViewMayStand(bool on) { viewMayStand_ = on; }
+    size_t viewStood() const { return viewStood_; }           // frames that showed it, since the start
+    size_t viewDrawnWaiting() const { return viewDrawnWaiting_; } // ... and those that had to draw it, coarse ones too
+    size_t viewStoodWrong() const { return viewStoodWrong_; } // SF_VIEW_STANDS=check: of those, the ones a drawn view was not the same as, to the bit
     bool holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool facts = false,
                      std::vector<uint8_t>* takes = nullptr, uint64_t scene = 0);
     // The same work done while the view rests, a step each call: true: nothing more to do for now. holdPicture with `facts`, the same `scene` (0: not known) and
@@ -976,6 +982,16 @@ private:
     bool finishAhead(const Camera& camera); // from Taken to Asked
     bool takeAhead(const Camera& camera, uint64_t scene, std::vector<float>& depth);
     bool steady_ = false; // the last frame was as the one before
+    struct ViewDrawn; // everything the last full view was drawn from
+    std::shared_ptr<const ViewDrawn> viewAsDrawn_;
+    bool viewMayStand_ = false, viewOccluded_ = false; // viewOccluded_: occlusionDrawn_ of the kept one
+    size_t viewStood_ = 0, viewStoodWrong_ = 0, viewDrawnWaiting_ = 0;
+    uint64_t sentUnseen_ = 0; // of gl::bufferUploads(): a landing's shares, drawn by nothing before the swap
+    ViewDrawn viewNow(const Camera& camera, const glm::ivec4& window, const Viewport& viewport, int samples, float scale, const RenderSettings& settings) const;
+    uint64_t slotsNow() const;
+    bool viewStands(const Camera& camera, const glm::ivec4& window, const Viewport& viewport, int samples, float scale, const RenderSettings& settings) const;
+    void keepViewDrawn(const Camera& camera, const glm::ivec4& window, const Viewport& viewport, int samples, float scale, const RenderSettings& settings);
+    std::vector<uint8_t> resolvedView() const;
     bool wasAhead_ = false, viewSpoiled_ = false; // viewSpoiled_: the view's target was drawn into since the last frame
     bool pictureWanted_ = false, pictureHeld_ = false;
     ScreenSculpt::Waiting waiting_;

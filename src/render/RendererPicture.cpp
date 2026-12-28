@@ -95,6 +95,80 @@ Renderer::FrameShown Renderer::frameShown(uint64_t scene) const {
             {gl::textureUploads() + (restless ? ++each : 0), gl::bufferUploads()}};
 }
 
+struct Renderer::ViewDrawn {
+    glm::mat4 view{1.0f}, proj{1.0f};
+    glm::ivec4 window{0}, pane{0};
+    glm::vec3 surround{0.0f};
+    int samples = 0;
+    float scale = 1.0f;
+    RenderSettings settings;
+    size_t budget = 0, onMesh = 0;
+    std::vector<DrawItem> items;
+    uint64_t slots = 0; // slotsNow()
+    std::array<uint64_t, 2> uploads{};
+    GLuint target = 0;
+    bool same(const ViewDrawn& o) const {
+        const auto where = [](const ViewDrawn& v) { return std::tie(v.view, v.proj, v.window, v.pane, v.surround, v.samples, v.scale, v.target); };
+        const auto more = [](const ViewDrawn& v) { // (what sameLook leaves out, as nothing of a held picture depends on it)
+            const RenderSettings& s = v.settings;
+            return std::tie(v.budget, v.onMesh, s.showMesh, s.showMicro, s.showSplats, s.dimInactive, s.motionProxy, s.fullDetail, s.floorHeight, s.microTargetPx, s.ambientOcclusion, s.shadows, s.xrayOpacity,
+                            s.glassRefraction);
+        };
+        const auto item = [](const DrawItem& i) { return std::tie(i.id, i.active, i.flat, i.litsphere, i.moved, i.model, i.glass, i.ghost); };
+        const auto shadows = [](const ViewLight& x, const ViewLight& y) { return x.shadows == y.shadows; };
+        if (where(*this) != where(o)) return false;
+        // (SF_VIEW_STANDS=blind, for the test: as if nothing but the camera could change a view; the check must see it.)
+        static const bool blind = [] { const char* v = std::getenv("SF_VIEW_STANDS"); return v && std::string_view(v) == "blind"; }();
+        return blind || (uploads == o.uploads && slots == o.slots && more(*this) == more(o) && sameLook(settings, o.settings) &&
+                         std::equal(settings.lights.begin(), settings.lights.end(), o.settings.lights.begin(), o.settings.lights.end(), shadows) &&
+                         std::equal(items.begin(), items.end(), o.items.begin(), o.items.end(), [&](const DrawItem& a, const DrawItem& b) { return item(a) == item(b); }));
+    }
+};
+
+// What a Part's drawing goes by that may change without anything being sent: a mask taken away, a texture let go, a Part that lost its room.
+uint64_t Renderer::slotsNow() const {
+    uint64_t h = 14695981039346656037ull;
+    const auto add = [&](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
+    for (const MeshSlot& s : slots_) {
+        for (const bool b : {s.hasColors, s.hasMask, s.hasGroups, s.hasUvs, s.overlayColors, s.overlay != nullptr, s.textureIgnoresColors, s.hasTangents, s.normalFlipGreen, s.outOfMemory, s.anyHidden, s.fresh}) add(b);
+        for (const uint64_t v : {uint64_t(s.id), s.layoutSerial, s.editSerial, uint64_t(s.drawnTriangles), uint64_t(s.patches.size()), uint64_t(s.paintTexture), uint64_t(s.ormTexture), uint64_t(s.normalTexture),
+                                 uint64_t(s.matNormalTexture), uint64_t(s.emissiveTexture), uint64_t(s.pbrPlanes), s.overlaySerial})
+            add(v);
+    }
+    return h;
+}
+
+Renderer::ViewDrawn Renderer::viewNow(const Camera& camera, const glm::ivec4& window, const Viewport& viewport, int samples, float scale, const RenderSettings& settings) const {
+    return {camera.view(), camera.projection(), window, {viewport.x, viewport.y, viewport.w, viewport.h}, viewport.surround, samples, scale, settings, triangleBudget(settings), waitingOnMesh_, drawList_, slotsNow(),
+            {gl::textureUploads(), gl::bufferUploads() - sentUnseen_}, viewFbo_};
+}
+
+bool Renderer::viewStands(const Camera& camera, const glm::ivec4& window, const Viewport& viewport, int samples, float scale, const RenderSettings& settings) const {
+    static const bool off = [] { const char* v = std::getenv("SF_VIEW_STANDS"); return v && *v == '0'; }();
+    // (viewSpoiled_: the target is no longer that view. The rest is drawn from numbers no upload tells of.)
+    return !off && viewMayStand_ && viewAsDrawn_ && references_.empty() && !viewSpoiled_ && pictureFrom_ == glm::ivec3(viewW_, viewH_, viewSamples_) && ghost_.dabs.empty() && screenStroke_.dabs.empty() && viewNow(camera, window, viewport, samples, scale, settings).same(*viewAsDrawn_);
+}
+
+// Only a view that is finished: no coarse level left in it, no better one to come, and nothing in it that is drawn from more than viewNow() knows.
+void Renderer::keepViewDrawn(const Camera& camera, const glm::ivec4& window, const Viewport& viewport, int samples, float scale, const RenderSettings& settings) {
+    viewAsDrawn_.reset();
+    if (!viewMayStand_ || settings.motionProxy || viewCoarse_ || previewOnly_ || stillWanted_ || !ghost_.dabs.empty() || !screenStroke_.dabs.empty() || !references_.empty() || glassDrawnLast_)
+        return;
+    for (const DrawItem& i : drawList_)
+        for (const MeshSlot& s : slots_)
+            if (s.id == i.id && s.micro) return;
+    viewAsDrawn_ = std::make_shared<const ViewDrawn>(viewNow(camera, window, viewport, samples, scale, settings));
+    viewOccluded_ = occlusionDrawn_;
+}
+
+std::vector<uint8_t> Renderer::resolvedView() const {
+    std::vector<uint8_t> rgba(size_t(viewW_) * size_t(viewH_) * 4);
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, viewResolveFbo_);
+    gl::ReadPixels(0, 0, viewW_, viewH_, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    return rgba;
+}
+
 bool Renderer::finishAhead(const Camera& camera) {
     if (drawList_.size() > 1) {
         viewSpoiled_ = true;

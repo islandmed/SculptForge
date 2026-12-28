@@ -4846,6 +4846,7 @@ void Renderer::applyOcclusion(GLuint drawFbo, GLuint resolveFbo, int width, int 
 bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool facts,
                            std::vector<uint8_t>* takes, uint64_t scene) {
     pictureHeld_ = wasAhead_ = false;
+    viewAsDrawn_.reset();
     if (takes) takes->clear();
     if (facts && !takes && takeAhead(camera, scene, depth)) {
         w = pictureRect_.z, h = pictureRect_.w, view = pictureView_ = frameView_, proj = pictureProj_ = frameProj_;
@@ -5034,7 +5035,6 @@ bool Renderer::activeDepth(std::vector<float>& depth) {
 
 int Renderer::drawView(const Camera& camera, int width, int height, const RenderSettings& settings, const Viewport& viewport,
                        int samples) {
-    occlusionDrawn_ = false;
     GLint maxSamples = 1;
     gl::GetIntegerv(GL_MAX_SAMPLES, &maxSamples);
     samples = std::clamp(samples, 1, std::max(1, int(maxSamples)));
@@ -5042,6 +5042,35 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     // Resolution scale (#80): the view drawn into a smaller target and scaled up into the window.
     const float scale = std::clamp(settings.resolutionScale, 0.25f, 1.0f);
     const bool pane = viewport.multi && viewport.w > 0 && viewport.h > 0; // one pane of a split view (RenderViewport)
+    const auto showResolved = [&] { // the view target's picture into the window, as the frame that made it did
+        if (pictureSurround_.w > 0.0f) { // the window around a view drawn smaller, as the scaled view leaves it
+            gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+            gl::Disable(GL_SCISSOR_TEST);
+            gl::Viewport(0, 0, width, height);
+            gl::ClearColor(pictureSurround_.x, pictureSurround_.y, pictureSurround_.z, 1.0f);
+            gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        }
+        gl::BindFramebuffer(GL_READ_FRAMEBUFFER, viewResolveFbo_);
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+        gl::BlitFramebuffer(pictureSource_.x, pictureSource_.y, pictureSource_.x + pictureSource_.z, pictureSource_.y + pictureSource_.w,
+                            pictureTo_.x, pictureTo_.y, pictureTo_.x + pictureTo_.z, pictureTo_.y + pictureTo_.w, GL_COLOR_BUFFER_BIT,
+                            scale < 0.999f ? GL_LINEAR : GL_NEAREST);
+        gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    };
+    const glm::ivec4 window(width, height, pane, settings.unlit);
+    std::vector<uint8_t> stood; // (SF_VIEW_STANDS=check)
+    if (!pictureHeld_ && !viewport.multi && viewStands(camera, window, viewport, samples, scale, settings)) {
+        ++viewStood_;
+        static const bool check = [] { const char* v = std::getenv("SF_VIEW_STANDS"); return v && (std::string_view(v) == "check" || std::string_view(v) == "blind"); }();
+        if (!check) {
+            occlusionDrawn_ = viewOccluded_;
+            showResolved();
+            return pictureFrom_.z;
+        }
+        stood = resolvedView();
+    }
+    viewAsDrawn_.reset();
+    occlusionDrawn_ = false;
     // A picture that stands (holdPicture) is shown instead of the scene. In a split view it has both panes: the other one
     // stays as it was until the picture is dropped.
     if (pictureHeld_) {
@@ -5064,25 +5093,14 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
         if (pictureWindow_ == glm::ivec4(width, height, pane, settings.unlit) && pictureScale_ == scale && camera.view() == pictureView_ &&
             camera.projection() == pictureProj_ && viewResolveFbo_ && glm::ivec2(viewW_, viewH_) == glm::ivec2(pictureFrom_) && sameLook(pictureSettings_, settings) &&
             picture_.draw(viewResolveFbo_, pictureProj_, pictureLook_, settings.unlit)) {
-            if (pictureSurround_.w > 0.0f) { // the window around a view drawn smaller, as the scaled view leaves it
-                gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
-                gl::Disable(GL_SCISSOR_TEST);
-                gl::Viewport(0, 0, width, height);
-                gl::ClearColor(pictureSurround_.x, pictureSurround_.y, pictureSurround_.z, 1.0f);
-                gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-            }
-            gl::BindFramebuffer(GL_READ_FRAMEBUFFER, viewResolveFbo_);
-            gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-            gl::BlitFramebuffer(pictureSource_.x, pictureSource_.y, pictureSource_.x + pictureSource_.z, pictureSource_.y + pictureSource_.w,
-                                pictureTo_.x, pictureTo_.y, pictureTo_.x + pictureTo_.z, pictureTo_.y + pictureTo_.w, GL_COLOR_BUFFER_BIT,
-                                scale < 0.999f ? GL_LINEAR : GL_NEAREST);
-            gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+            showResolved();
             screenStrokeDrawn_ = true;
             return pictureFrom_.z;
         }
         pictureHeld_ = false; // (the view or the window changed: the scene again)
     }
     pictureFrom_ = glm::ivec3(0);
+    viewDrawnWaiting_ += viewMayStand_ && stood.empty();
     // The view target as this frame left it, for holdPicture: what of it goes where in the window.
     const auto keepForPicture = [&](int w, int h, const glm::ivec4& source, const glm::ivec4& to, const glm::vec4& surround, const Viewport& as) {
         if (!pictureWanted_ || viewport.secondary) return;
@@ -5094,6 +5112,8 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
         pictureSettings_ = settings, pictureViewport_ = as;
         pictureRect_ = glm::ivec4(frameViewport_);
         viewSpoiled_ = false;
+        if (!viewport.multi) keepViewDrawn(camera, window, viewport, samples, scale, settings);
+        if (!stood.empty() && stood != resolvedView()) ++viewStoodWrong_, SDL_Log("view: WRONG: the one that stands is not the one drawn now");
     };
     if (scale < 0.999f && !directView_ && !scaleFailed_ && pane) {
         // Split view: the pane drawn smaller in its own corner of the frame-size target (the same target every pane
@@ -7236,6 +7256,11 @@ bool Renderer::spreadCells(size_t vertices) {
 
 bool Renderer::spreadShare(size_t vertices) {
     SF_SPAN("spread: a share");
+    struct Unseen { // (nothing draws from a share before the swap: a view that stands may go on standing)
+        uint64_t& sum;
+        const uint64_t before = gl::bufferUploads();
+        ~Unseen() { sum += gl::bufferUploads() - before; }
+    } unseen{sentUnseen_};
     Spread& sp = spread_;
     const double t0 = steadyMs();
     if (sp.made >= sp.up.packed) return spreadCells(vertices);

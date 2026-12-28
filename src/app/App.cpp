@@ -1875,6 +1875,7 @@ int App::run() {
         hardwareProfileDrawStart();
         renderer_.setPictureWanted(screenFirstOn());
         screenFirstWaiting();
+        renderer_.setViewMayStand(!perf_.movingNow && (!pictureWaiting_.empty() || afterLiftBusy())); // (at rest, a stroke on its way: the frames go on for it alone)
         drawSceneViews(fbW, fbH, samples); // the view, or both panes of a split view (SplitView.cpp)
         if (static const bool watch = std::getenv("SF_AFTER_LIFT_FRAMES") != nullptr; watch) afterLiftWatch();
         if (pictureFrame_ == PictureFrame::Asked) pictureFrame_ = PictureFrame::Drawn, redrawIn(0.0);
