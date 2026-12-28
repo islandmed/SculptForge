@@ -21,7 +21,9 @@ bool refuse() { // (tests: SF_MOVE_REFUSE=1, a card without room)
 }
 } // namespace
 
-bool GrabWeights::set(const GrabField& field, const UploadOrder& order) {
+bool GrabWeights::set(const GrabField& field, const UploadOrder& order) { return send(field, order, false); }
+
+bool GrabWeights::send(const GrabField& field, const UploadOrder& order, bool rest) {
     on_ = formula_ = elastic_ = false;
     const size_t entries = field.words.size() / 2, rows = (entries + kRow - 1) / kRow;
     GLint maxSize = 0;
@@ -49,15 +51,22 @@ bool GrabWeights::set(const GrabField& field, const UploadOrder& order) {
             for (uint32_t s : copies) mark(s);
         }
     });
+    if (capacity_ != slots_ || coded_.size() != (slots_ + kBlock - 1) / kBlock) coded_.assign((slots_ + kBlock - 1) / kBlock, 1); // (a new buffer holds anything)
     // The touched clusters' slots, side by side ones as one run (a cluster's range is padded to whole blocks).
     struct Run {
         size_t begin, end, at;
     };
     std::vector<Run> runs;
     size_t total = 0;
+    std::vector<uint8_t> now(coded_.size(), 0);
     for (size_t c = 0; c < clusters.size(); ++c) {
-        if (!touched_[c]) continue;
         const size_t b = clusters[c].firstVertex, e = c + 1 < clusters.size() ? size_t(clusters[c + 1].firstVertex) : slots_;
+        if (touched_[c])
+            for (size_t k = b / kBlock; k * kBlock < e; ++k) now[k] = 1;
+        bool old = false;
+        if (rest && !touched_[c])
+            for (size_t k = b / kBlock; k * kBlock < e && !old; ++k) old = coded_[k] != 0;
+        if (!touched_[c] && !old) continue;
         if (!runs.empty() && runs.back().end == b) runs.back().end = e;
         else runs.push_back({b, e, total});
         total += e - b;
@@ -99,6 +108,7 @@ bool GrabWeights::set(const GrabField& field, const UploadOrder& order) {
         release();
         return false;
     }
+    for (size_t k = 0; k < now.size(); ++k) coded_[k] = rest ? now[k] : uint8_t(coded_[k] | now[k]);
     on_ = true;
     return true;
 }
@@ -113,10 +123,13 @@ void GrabWeights::setFormula(const GrabField& field, const UploadOrder& order, s
     elastic_ = false;
 }
 
-void GrabWeights::setElastic(const UploadOrder& order) {
+bool GrabWeights::setElastic(const UploadOrder& order, const GrabField* shares) {
+    if (shares && !send(*shares, order, true)) return false;
     slots_ = order.size();
-    touched_.assign(order.clusters().size(), 0);
-    on_ = formula_ = elastic_ = true;
+    touched_.assign(order.clusters().size(), 0); // (reachElastic says which it moves)
+    on_ = elastic_ = true;
+    formula_ = !shares;
+    return true;
 }
 
 void GrabWeights::reachElastic(std::span<const ClusterBounds> bounds, std::span<const glm::vec3> centers, float cut) {
@@ -152,6 +165,7 @@ void GrabWeights::release() {
     if (words_) gl::DeleteTextures(1, &words_), words_ = 0;
     upload_.release();
     capacity_ = slots_ = 0;
+    coded_.clear();
     on_ = false;
 }
 

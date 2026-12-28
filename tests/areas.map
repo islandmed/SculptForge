@@ -161,6 +161,7 @@ ui_library*                 ui
 ui_line_gradient            sculpt
 ui_litsphere_manage         sculpt
 ui_live_elastic             sculpt
+ui_live_elastic_options     sculpt
 ui_live_move                sculpt
 ui_move_laying              sculpt
 ui_move_set_waits           sculpt

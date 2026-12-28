@@ -529,6 +529,11 @@ public:
         return copies(sym);
     }
     bool layElastic(Mesh& mesh, BVH& bvh, const ElasticPath& path, const KelvinletStep& how, Symmetry sym);
+    // What layElastic will hold back (mask, hidden faces, Front faces only, Surface distance), from the press alone, for the graphics card: an entry
+    // only where the share isn't 1 or changes (elasticFieldWeight). `cut`: ElasticPath::cut. False: these options can't be told at the press
+    // (Connected only: what is joined to the press depends on how far the drag goes), or too many entries.
+    bool elasticField(const Mesh& mesh, const BVH& bvh, const KelvinletStep& how, float cut, Symmetry sym, GrabField& out);
+    static bool elasticFieldNeeded(const Mesh& mesh, const KelvinletStep& how) { return !mesh.mask.empty() || mesh.hasHidden() || how.frontFacesOnly || how.surfaceDistance; }
     // Detail Clone: a stroke that never moved has its one stamp waiting (for a direction): this presses it.
     // Call before endStroke() (harmless for every other brush).
     void flushDetailClone(Mesh& mesh, BVH& bvh, Symmetry sym);

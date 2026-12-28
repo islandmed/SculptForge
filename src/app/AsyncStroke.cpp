@@ -108,9 +108,9 @@ void App::StrokeSolver::loop() {
             const auto t0 = std::chrono::steady_clock::now();
             App::MoveSet& set = app.moveSet_;
             while (set.held.load(std::memory_order_relaxed) && !set.stop.load(std::memory_order_relaxed)) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            app.doc_.sculptor.beginGrab(app.doc_.mesh, app.doc_.bvh, set.params, set.symmetry);
+            if (!set.elastic) app.doc_.sculptor.beginGrab(app.doc_.mesh, app.doc_.bvh, set.params, set.symmetry);
             set.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-            set.ready = set.onCard && !set.stop.load(std::memory_order_relaxed) && app.liveMoveWeights();
+            set.ready = set.onCard && !set.stop.load(std::memory_order_relaxed) && (set.elastic ? app.elasticShares() : app.liveMoveWeights());
             {
                 std::lock_guard<std::mutex> lock(mutex_);
                 done = true;
@@ -726,13 +726,19 @@ void App::moveBegun(const DabParams& p, double ms) {
 
 bool App::moveSetBegin(const DabParams& p) {
     if (!p.visibleOnly || !interactiveStrokes_ || !liveMoveEnabled() || doc_.mesh.micro) return false; // (scripts and recordings: one after the other)
-    if (!solver_) solver_ = std::make_unique<StrokeSolver>(*this);
-    StrokeSolver& s = *solver_;
-    if (s.busy() || s.done) return false;
+    if (solver_ && (solver_->busy() || solver_->done)) return false;
+    moveSet_.elastic = false;
     moveSet_.params = p;
     moveSet_.autoMask = autoMask_;
     moveSet_.params.autoMask = p.autoMask ? &moveSet_.autoMask : nullptr;
     moveSet_.params.stop = &moveSet_.stop;
+    return moveSetStart();
+}
+
+bool App::moveSetStart() {
+    if (!solver_) solver_ = std::make_unique<StrokeSolver>(*this);
+    StrokeSolver& s = *solver_;
+    if (s.busy() || s.done) return false;
     moveSet_.stop.store(false, std::memory_order_relaxed);
     moveSet_.held.store(moveSetHold_, std::memory_order_relaxed);
     moveSet_.symmetry = symmetry_;
@@ -758,8 +764,16 @@ void App::moveSetReady() {
         SDL_Log("move: the set was there %.1f ms after the press%s%s", double(SDL_GetTicksNS() - moveSet_.since) * 1e-6, strokeFinishing_ ? ", the pen had lifted" : "",
                 moveSet_.dropped ? ", the move was dropped" : "");
     if (!strokeFinishing_) asyncStroke_ = false; // (from here on as any Move: the card draws it, the thread lays it at the lift)
-    const bool still = !(glm::dot(pulled, pulled) > 0.0f);
-    if (moveSet_.dropped || (strokeFinishing_ && still)) return; // (nothing moves: the stroke ends without a step)
+    const bool still = moveSet_.elastic ? !liveMove_.moves() : !(glm::dot(pulled, pulled) > 0.0f);
+    if (moveSet_.dropped || (strokeFinishing_ && still)) { // (nothing moves: the stroke ends without a step)
+        if (moveSet_.elastic) liveMove_ = {};
+        return;
+    }
+    if (moveSet_.elastic) {
+        if (moveSet_.ready && renderer_.setElastic(doc_.meshKey(doc_.activePart), liveMove_.path, liveMove_.mirrors, true, &grabField_)) liveMove_.active = true;
+        else elasticLaid();
+        return;
+    }
     moveBegun(moveSet_.params, moveSet_.ms);
     const Uint64 lift = liveMove_.lift;
     if (moveSet_.ready) liveMoveBegin(moveSet_.params);
@@ -836,30 +850,51 @@ bool App::liveMoveRelease() {
     return true;
 }
 
+bool App::elasticShares() {
+    const LiveMove& live = liveMove_;
+    return doc_.sculptor.elasticField(doc_.mesh, doc_.bvh, live.how, live.path.cut(), live.symmetry, grabField_);
+}
+
+void App::elasticLaid() {
+    const LiveMove live = std::exchange(liveMove_, LiveMove{});
+    if (live.moves()) doc_.sculptor.layElastic(doc_.mesh, doc_.bvh, live.path, live.how, live.symmetry);
+    kelvinOnCard_ = strokeFinishing_; // (a pen still down goes on in steps)
+    syncScene();
+}
+
 bool App::liveElasticBegin() {
     Sculptor& sc = doc_.sculptor;
     const Mesh& mesh = doc_.mesh;
-    // (Options that hold some of the surface still, and a mask, need each point's weight on the card: the steps, until it has them.)
-    if (!liveMoveEnabled() || &displayedMesh() != &doc_.mesh || mesh.topologyDirty || !mesh.changedTriangles.empty() || !mesh.mask.empty() || mesh.hasHidden() || frontFacesOnly_ ||
-        uiPrefs_.connectedOnly || uiPrefs_.surfaceDistance || !sc.laysElastic(mesh))
+    // (Connected only: what is joined to the press depends on how far the drag goes. The steps.)
+    if (!liveMoveEnabled() || &displayedMesh() != &doc_.mesh || mesh.topologyDirty || !mesh.changedTriangles.empty() || (uiPrefs_.connectedOnly && !uiPrefs_.surfaceDistance) || !sc.laysElastic(mesh))
         return false;
     KelvinletStep how;
     how.center = kelvinCenter_;
     how.radius = kelvinRadius_;
     how.viewDir = partCamera().forward();
     how.axis = -partCamera().forward();
+    how.frontFacesOnly = frontFacesOnly_;
+    how.connectedOnly = uiPrefs_.connectedOnly;
+    how.surfaceDistance = uiPrefs_.surfaceDistance;
     const KelvinletKind kind = strokeBrush_ == BrushType::KelvinGrab ? KelvinletKind::Grab : strokeBrush_ == BrushType::KelvinTwist ? KelvinletKind::Twist : KelvinletKind::Scale;
     LiveMove live;
     live.path.begin(kind, kelvinCenter_, kelvinRadius_, how.axis, sc.kelvinlet);
     live.mirrors = sc.elasticCopies(mesh, doc_.bvh, symmetry_, kelvinCenter_, kelvinRadius_);
-    if (!renderer_.setElastic(doc_.meshKey(doc_.activePart), live.path, live.mirrors, true)) return false;
-    live.active = live.elastic = true;
+    live.elastic = true;
     live.center = kelvinCenter_;
     live.radius = kelvinRadius_;
     live.how = how;
     live.symmetry = symmetry_;
     liveMove_ = std::move(live);
-    return true;
+    // A mask, hidden faces or an option: what each point takes of the drag is worked out over the whole mesh, beside the pen (as a Move's set is).
+    const bool shares = Sculptor::elasticFieldNeeded(mesh, how);
+    if (shares && interactiveStrokes_) {
+        moveSet_.elastic = true;
+        if (moveSetStart()) return moveSet_.waiting || liveMove_.active;
+    }
+    liveMove_.active = (!shares || elasticShares()) && renderer_.setElastic(doc_.meshKey(doc_.activePart), liveMove_.path, liveMove_.mirrors, true, shares ? &grabField_ : nullptr);
+    if (!liveMove_.active) liveMove_ = {};
+    return liveMove_.active;
 }
 
 bool App::liveMoveHeld() {

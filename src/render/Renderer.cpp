@@ -84,10 +84,12 @@ void waitedMove(inout vec3 at, inout vec3 normal) {
 
 // A drag of Elastic Grab / Twist / Scale (core/ElasticPath.h): each point goes through the list of pieces from where it stood at the press and
 // carries what they do to the surface there, which turns its normal. The rule is elasticStep, line by line: keep the two in step.
-// uElastic (Renderer::setElastic): pieces, copies, the cutoff, the kind | the scales, beta | their weights, the norm | each copy's axis |
+// uElastic (Renderer::setElastic): pieces, copies, the cutoff, the kind | the scales, beta | their weights, the norm | each copy's axis, the radius if points have shares |
 // per piece and copy two: the centre, the amount | the pull.
 const char* kElasticSH = R"(
 uniform samplerBuffer uElastic;
+void elasticShare(int c, float radius, out float w, out vec3 slope);
+bool elasticStill();
 void elasticMove(inout vec3 x, inout vec3 n) {
     vec4 how = texelFetch(uElastic, 0), eps = texelFetch(uElastic, 1), w = texelFetch(uElastic, 2);
     int pieces = int(how.x), copies = int(how.y), kind = int(how.w);
@@ -95,7 +97,15 @@ void elasticMove(inout vec3 x, inout vec3 n) {
     vec3 e2 = eps.xyz * eps.xyz;
     mat3 F = mat3(1.0);
     bool moved = false;
+    float held = texelFetch(uElastic, 3).w, share = 1.0; // (held: the radius when points have shares of their own, else 0)
+    vec3 slope = vec3(0.0);
+    if (held > 0.0) {
+        if (elasticStill()) return;
+        elasticShare(0, held, share, slope);
+    }
     for (int i = 0; i < pieces * copies; ++i) {
+        if (held > 0.0 && copies > 1) elasticShare(i % copies, held, share, slope);
+        if (share <= 0.0 && slope == vec3(0.0)) continue;
         vec4 at = texelFetch(uElastic, 3 + copies + 2 * i);
         vec3 r = x - at.xyz;
         float r2 = dot(r, r);
@@ -129,8 +139,8 @@ void elasticMove(inout vec3 x, inout vec3 n) {
                 G = mat3((f - 1.0) * W) + outerProduct(r * (2.0 * (f * h * dTm * dMid * W + (f - 1.0) * dW)), r);
             }
         }
-        x += u;
-        F += G * F;
+        x += u * share;
+        F += (G * F) * share + outerProduct(u, slope);
         moved = true;
     }
     if (!moved) return;
@@ -215,6 +225,22 @@ void grabMove(inout vec3 x, inout vec3 n) {
     float len = length(m);
     if (len > 1e-12) n = m / len;
 }
+// How much of an elastic drag this point takes from copy `c`, and how that changes across the surface (core/GrabField.h elasticFieldWeight: in step).
+void elasticShare(int c, float radius, out float w, out vec3 slope) {
+    w = 1.0;
+    slope = vec3(0.0);
+    uint count = aGrab & 63u, first = aGrab >> 6;
+    for (uint i = first; i < first + count; ++i) {
+        uvec2 e = texelFetch(uGrabWords, ivec2(int(i & 4095u), int(i >> 12)), 0).rg;
+        uint of = (e.x >> 20) & 255u;
+        if (of != 255u && int(of) != c) continue;
+        w = float(e.x & 0xFFFFFu) / 1048575.0;
+        uint size = (e.x >> 28) | ((e.y >> 22) << 4);
+        if (size != 0u) slope = decodeNormal(e.y) * (exp2(-10.0 + float(size - 1u) * (20.0 / 16382.0)) / radius);
+        return;
+    }
+}
+bool elasticStill() { return aGrab == 1u; } // (the first entry: nothing, for every copy)
 uniform vec4 uGrabHow;
 #define GRAB_AT(i) uGhostA[i].xyz
 #define GRAB_BY(i) uGhostB[i].xyz
@@ -1376,6 +1402,22 @@ void grabMove(inout vec3 x, inout vec3 n) {
     float len = length(m);
     if (len > 1e-12) n = m / len;
 }
+// How much of an elastic drag this point takes from copy `c`, and how that changes across the surface (kMeshVS elasticShare: in step with it).
+void elasticShare(int c, float radius, out float w, out vec3 slope) {
+    w = 1.0;
+    slope = vec3(0.0);
+    uint count = aGrab & 63u, first = aGrab >> 6;
+    for (uint i = first; i < first + count; ++i) {
+        uvec2 e = texelFetch(uGrabWords, ivec2(int(i & 4095u), int(i >> 12)), 0).rg;
+        uint of = (e.x >> 20) & 255u;
+        if (of != 255u && int(of) != c) continue;
+        w = float(e.x & 0xFFFFFu) / 1048575.0;
+        uint size = (e.x >> 28) | ((e.y >> 22) << 4);
+        if (size != 0u) slope = decodeNormal(e.y) * (exp2(-10.0 + float(size - 1u) * (20.0 / 16382.0)) / radius);
+        return;
+    }
+}
+bool elasticStill() { return aGrab == 1u; } // (the first entry: nothing, for every copy)
 uniform vec4 uGrabHow;
 uniform vec4 uGrabAt[64];
 #define GRAB_AT(i) uGrabAt[i].xyz
@@ -6749,7 +6791,7 @@ bool Renderer::setGrab(uint32_t id, const GrabField& field) {
     return false;
 }
 
-bool Renderer::setElastic(uint32_t id, const ElasticPath& path, std::span<const SymCopy> copies, bool press) {
+bool Renderer::setElastic(uint32_t id, const ElasticPath& path, std::span<const SymCopy> copies, bool press, const GrabField* shares) {
     const auto off = [&] {
         grab_.drop();
         grabId_ = 0;
@@ -6760,7 +6802,9 @@ bool Renderer::setElastic(uint32_t id, const ElasticPath& path, std::span<const 
         if (s.id == id && !s.fresh && !s.micro && !s.outOfMemory && s.patches.empty()) slot = &s;
     if (!slot || copies.empty()) return off();
     if (press) {
-        grab_.setElastic(slot->order);
+        if (shares && slot->vertexCapacity != shares->code.size()) return off();
+        if (!grab_.setElastic(slot->order, shares)) return off();
+        elasticHeld_ = shares ? shares->radius : 0.0f;
         elasticSeen_ = 0;
         elasticWay_ = 0.0f;
         grabId_ = id;
@@ -6769,7 +6813,7 @@ bool Renderer::setElastic(uint32_t id, const ElasticPath& path, std::span<const 
     const KelvinletKernel& k = path.kernel();
     std::vector<glm::vec4> data{glm::vec4(float(pieces.size()), float(copies.size()), path.cut(), float(int(k.kind))), glm::vec4(k.eps[0], k.eps[1], k.eps[2], k.beta),
                                 glm::vec4(k.w[0], k.w[1], k.w[2], k.norm)};
-    for (const SymCopy& m : copies) data.push_back(glm::vec4(m.dir(path.axis()) * m.handedness(), 0.0f));
+    for (const SymCopy& m : copies) data.push_back(glm::vec4(m.dir(path.axis()) * m.handedness(), elasticHeld_));
     std::vector<glm::vec3> centers;
     for (size_t i = 0; i < pieces.size(); ++i)
         for (const SymCopy& m : copies) {

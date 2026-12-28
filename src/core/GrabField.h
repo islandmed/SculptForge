@@ -57,4 +57,9 @@ void grabFormula(const GrabField& f, const glm::vec3& x, const std::function<voi
 glm::vec3 grabFieldPosition(const GrabField& f, uint32_t v, const glm::vec3& x, const glm::vec3& delta);
 glm::vec3 grabFieldNormal(const GrabField& f, uint32_t v, const glm::vec3& x, const glm::vec3& n, const glm::vec3& delta);
 
+// The same table for an elastic drag (Sculptor::elasticField), read the other way round: a point without an entry goes with the whole field; an entry
+// of kEveryCopy holds for each copy, one of a copy for that alone. `slope` comes back per length, as elasticStep takes it.
+constexpr uint32_t kEveryCopy = 255;
+float elasticFieldWeight(const GrabField& f, uint32_t v, uint32_t copy, glm::vec3& slope);
+
 } // namespace sf

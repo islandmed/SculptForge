@@ -10,6 +10,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <unordered_map>
 
 namespace sf {
 
@@ -325,6 +326,128 @@ bool Sculptor::grabField(const Mesh& mesh, GrabField& out) {
         });
     }, kBlock);
     return !out.verts.empty();
+}
+
+float elasticFieldWeight(const GrabField& f, uint32_t v, uint32_t copy, glm::vec3& slope) {
+    slope = glm::vec3(0.0f);
+    const uint32_t code = v < f.code.size() ? f.code[v] : 0u, first = code >> GrabField::kCountBits;
+    for (uint32_t i = first; i < first + (code & GrabField::kMaxEntries); ++i) {
+        const GrabEntry e = unpackGrabEntry(f.words[i * 2], f.words[i * 2 + 1]);
+        if (e.copy != copy && e.copy != kEveryCopy) continue;
+        slope = e.slope / f.radius;
+        return e.weight;
+    }
+    return 1.0f;
+}
+
+bool Sculptor::elasticField(const Mesh& mesh, const BVH& bvh, const KelvinletStep& how, float cut, Symmetry sym, GrabField& out) {
+    out.clear();
+    const size_t nv = mesh.vertexCount();
+    if (!laysElastic(mesh) || (how.connectedOnly && !how.surfaceDistance) || mesh.normals.size() != nv) return false;
+    resolveBind(mesh, bvh, sym, how.center, how.radius);
+    const std::vector<SymCopy> mirrors = copies(sym);
+    if (mirrors.empty() || mirrors.size() > GrabField::kMaxEntries) return false;
+    out.radius = how.radius;
+    if (out.code.size() != nv) out.code.assign(nv, 0u);
+    if (grabNearBits_.capacity() < nv) grabNearBits_.resize(nv);
+    // Each copy's own share (layElastic's, point for point); the mask and hidden faces are the same for all.
+    std::vector<glm::vec3> views;
+    std::vector<std::vector<float>> gates;
+    for (const SymCopy& m : mirrors) {
+        KelvinletStep s = how;
+        s.center = m.point(how.center), s.viewDir = m.dir(how.viewDir);
+        views.push_back(s.viewDir);
+        if (!how.surfaceDistance) continue;
+        std::unordered_map<uint32_t, float> gate;
+        kelvinSurfaceGate(mesh, bvh, s, cut, gate);
+        gates.emplace_back(nv, 0.0f);
+        for (const auto& [v, w] : gate) gates.back()[v] = w;
+    }
+    const bool apart = how.surfaceDistance || how.frontFacesOnly;
+    const size_t each = apart ? mirrors.size() : 1;
+    const auto share = [&](size_t c, uint32_t v) {
+        const float k = vertexInfluence(mesh, v);
+        if (how.surfaceDistance) return k * gates[c][v];
+        return how.frontFacesOnly && glm::dot(mesh.normals[v], views[c]) > 0.0f ? 0.0f : k;
+    };
+    grabNearBits_.insertParallel(nv, 4096, [&](size_t b, size_t e, IndexBits& set) {
+        for (size_t i = b; i < e; ++i)
+            for (size_t c = 0; c < each; ++c) {
+                const float w = share(c, uint32_t(i));
+                if (w == 1.0f) continue;
+                set.insertLocal(uint32_t(i));
+                for (uint32_t u : mesh.neighbors(uint32_t(i))) set.insertLocal(u); // (they go along whole, but the surface at them turns)
+                break;
+            }
+    });
+    grabNearBits_.take(out.verts);
+    // The entries, block after block; the first is everybody's who stays put with all round it.
+    constexpr size_t kBlock = 4096;
+    const size_t nu = out.verts.size(), blocks = (nu + kBlock - 1) / kBlock;
+    struct Block {
+        std::vector<uint32_t> words;
+        size_t first = 1;
+    };
+    std::vector<Block> found(blocks);
+    std::vector<uint8_t> count(nu, 0);
+    constexpr uint8_t kStill = 255;
+    poolFor(nu, [&](size_t b, size_t e) {
+        std::vector<uint32_t>& words = found[b / kBlock].words;
+        for (size_t i = b; i < e; ++i) {
+            const uint32_t v = out.verts[i];
+            const size_t before = words.size();
+            bool still = true;
+            for (size_t c = 0; c < each; ++c) {
+                GrabEntry entry;
+                entry.weight = share(c, v);
+                entry.copy = apart ? uint32_t(c) : kEveryCopy;
+                float area = 0.0f, least = entry.weight, most = entry.weight;
+                for (uint32_t u : mesh.neighbors(v)) least = std::min(least, share(c, u)), most = std::max(most, share(c, u));
+                if (least != most) {
+                    // Over the faces around, each by its area, as the normal is summed (grabField's); times the radius.
+                    glm::vec3 sum(0.0f);
+                    for (uint32_t ti : mesh.vertexTriangles(v)) {
+                        const glm::uvec3& t = mesh.triangles[ti];
+                        const glm::vec3 &p0 = mesh.positions[t.x], &p1 = mesh.positions[t.y], &p2 = mesh.positions[t.z];
+                        const glm::vec3 fn = glm::cross(p1 - p0, p2 - p0);
+                        const float len = glm::length(fn);
+                        if (!(len > 1e-20f)) continue;
+                        sum += glm::cross(fn / len, (p2 - p1) * share(c, t.x) + (p0 - p2) * share(c, t.y) + (p1 - p0) * share(c, t.z));
+                        area += len;
+                    }
+                    if (area > 0.0f) entry.slope = sum * (how.radius / area);
+                }
+                still &= most == 0.0f;
+                if (entry.weight == 1.0f && least == most) continue;
+                words.resize(words.size() + 2);
+                packGrabEntry(entry, &words[words.size() - 2]);
+            }
+            if (still) words.resize(before);
+            count[i] = still ? kStill : uint8_t((words.size() - before) / 2);
+        }
+    }, kBlock);
+    size_t total = 1;
+    for (Block& b : found) b.first = total, total += b.words.size() / 2;
+    if (total >= (size_t(1) << (32 - GrabField::kCountBits))) {
+        out.clear();
+        return false;
+    }
+    out.words.resize(total * 2);
+    GrabEntry nothing;
+    nothing.copy = kEveryCopy;
+    packGrabEntry(nothing, out.words.data());
+    poolFor(nu, [&](size_t b, size_t e) {
+        const Block& from = found[b / kBlock];
+        size_t next = from.first;
+        std::copy(from.words.begin(), from.words.end(), out.words.begin() + std::ptrdiff_t(next * 2));
+        for (size_t i = b; i < e; ++i) {
+            const uint32_t n = count[i] == kStill ? 0u : count[i];
+            out.code[out.verts[i]] = count[i] == kStill ? 1u : n ? uint32_t(next) << GrabField::kCountBits | n : 0u;
+            next += n;
+        }
+    }, kBlock);
+    for (const SymCopy& m : mirrors) out.copies.push_back(glm::mat3(m.dir(glm::vec3(1, 0, 0)), m.dir(glm::vec3(0, 1, 0)), m.dir(glm::vec3(0, 0, 1))));
+    return true;
 }
 
 } // namespace sf

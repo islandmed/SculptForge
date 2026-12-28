@@ -949,6 +949,7 @@ private:
     struct MoveSet {
         bool waiting = false; // the solver thread has it
         bool dropped = false; // Undo or Esc took the move back; until the next press (the pen may still be down)
+        bool elastic = false; // an elastic brush: what each point takes of the drag (Sculptor::elasticField); its way adds up in liveMove_.path
         DabParams params;     // (the thread's own, with its own auto-masking: the brush can be changed meanwhile)
         AutoMask autoMask;
         Symmetry symmetry;
@@ -962,6 +963,9 @@ private:
     bool moveSetShown_ = false;    // (the arc is on screen)
     double liveMoveWeightsMs_ = 0.0;
     bool moveSetBegin(const DabParams& p); // false: worked out here and now, as ever
+    bool moveSetStart();                   // (to the solver thread with it; a small one is back in this frame)
+    bool elasticShares();                  // liveMove_'s (grabField_); on any thread that has the mesh
+    void elasticLaid();                    // the card can't draw it: the mesh takes its way so far, and steps from here
     bool moveSetHold_ = false; // (tests: `move_set_hold on`)
     void moveSetReady();                   // (commitSolverBatch)
     void moveSetDrop();

@@ -29,7 +29,8 @@ public:
     void setFormula(const GrabField& field, const UploadOrder& order, std::span<const ClusterBounds> bounds);
     bool formula() const { return formula_; }
     // An elastic drag: no weights to send either, and it reaches more clusters as it goes on.
-    void setElastic(const UploadOrder& order);
+    // `shares`: a table of what each point takes of it (Sculptor::elasticField), read by every cluster it may reach. False: no room on the card.
+    bool setElastic(const UploadOrder& order, const GrabField* shares);
     void reachElastic(std::span<const ClusterBounds> bounds, std::span<const glm::vec3> centers, float cut);
     bool elastic() const { return elastic_; }
     void drop() { on_ = false; }
@@ -45,7 +46,10 @@ private:
     GLuint codes_ = 0, words_ = 0;
     size_t slots_ = 0, capacity_ = 0;
     bool on_ = false, formula_ = false, elastic_ = false;
+    bool send(const GrabField& field, const UploadOrder& order, bool rest); // rest: also put 0 where an older table left codes
     std::vector<uint8_t> touched_; // per cluster
+    static constexpr size_t kBlock = 4096;
+    std::vector<uint8_t> coded_; // per kBlock slots of codes_: may hold something else than 0
     std::vector<uint32_t> staging_;
     BufferUpload upload_;
 };

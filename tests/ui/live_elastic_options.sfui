@@ -1,0 +1,602 @@
+# Elastic Grab, Twist and Scale drawn by the graphics card while a mask, hidden faces, Front faces only or Surface distance holds part of the model
+# (Sculptor::elasticField): the drag is on the card, the mesh waits until the pen lifts, the picture does not change as it lands, Undo puts all back.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+camera 0 0
+interactive_strokes on
+click "Brush##palette.brush"
+click "Brush/##totray"
+wait 0.3
+click "Kelvinlet & Capture##brush.kelvinlet"
+# (some relief first: on a bare ball a twist would not show)
+click "Standard##brush.standard"
+brush_size 40
+stroke 0.52 0.25 0.85 0.45 0.4
+stroke 0.60 0.70 0.80 0.35 0.4
+stroke 0.52 0.60 0.75 0.60 0.4
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+brush_size 110
+wait_idle 30
+
+run mask_rect x0=-1 y0=0.1 x1=1 y1=1
+run mask_blur
+wait_idle 30
+remember undo_steps steps
+click "KelvinGrab##brush.kelvingrab"
+
+# grab, mask
+env SF_LIVE_MOVE 0
+snapshot
+stroke 0.62 0.42 0.76 0.32 0.5
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved > 100
+remember moved_sum grab_mask
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+env SF_LIVE_MOVE 1
+stroke 0.62 0.42 0.76 0.32 0.5 hold
+wait 0.3
+wait_value move_set_waiting == 0 30
+wait 0.2
+expect_value live_move_active == 1
+expect_value live_move_pieces >= 2
+expect_value moved_exact == 0
+shot live_elastic_grab_mask_dragging
+remember luma@0.33,0.44 grab_mask_0
+remember luma@0.36,0.48 grab_mask_1
+remember luma@0.41,0.42 grab_mask_2
+remember luma@0.46,0.60 grab_mask_3
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value live_move_active == 0
+expect_value undo_steps == $steps+1
+expect_value moved > 100
+expect_value moved_sum > $grab_mask*0.93
+expect_value moved_sum < $grab_mask*1.07
+shot live_elastic_grab_mask
+expect_value luma@0.33,0.44 > $grab_mask_0-6
+expect_value luma@0.33,0.44 < $grab_mask_0+6
+expect_value luma@0.36,0.48 > $grab_mask_1-6
+expect_value luma@0.36,0.48 < $grab_mask_1+6
+expect_value luma@0.41,0.42 > $grab_mask_2-6
+expect_value luma@0.41,0.42 < $grab_mask_2+6
+expect_value luma@0.46,0.60 > $grab_mask_3-6
+expect_value luma@0.46,0.60 < $grab_mask_3+6
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+expect_value undo_steps == $steps
+click "KelvinTwist##Built-in16"
+
+# twist, mask
+env SF_LIVE_MOVE 0
+snapshot
+stroke 0.55 0.45 0.70 0.45 0.5
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved > 100
+remember moved_sum twist_mask
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+env SF_LIVE_MOVE 1
+stroke 0.55 0.45 0.70 0.45 0.5 hold
+wait 0.3
+wait_value move_set_waiting == 0 30
+wait 0.2
+expect_value live_move_active == 1
+expect_value live_move_pieces >= 2
+expect_value moved_exact == 0
+shot live_elastic_twist_mask_dragging
+remember luma@0.33,0.44 twist_mask_0
+remember luma@0.36,0.48 twist_mask_1
+remember luma@0.41,0.42 twist_mask_2
+remember luma@0.46,0.60 twist_mask_3
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value live_move_active == 0
+expect_value undo_steps == $steps+1
+expect_value moved > 100
+expect_value moved_sum > $twist_mask*0.93
+expect_value moved_sum < $twist_mask*1.07
+shot live_elastic_twist_mask
+expect_value luma@0.33,0.44 > $twist_mask_0-6
+expect_value luma@0.33,0.44 < $twist_mask_0+6
+expect_value luma@0.36,0.48 > $twist_mask_1-6
+expect_value luma@0.36,0.48 < $twist_mask_1+6
+expect_value luma@0.41,0.42 > $twist_mask_2-6
+expect_value luma@0.41,0.42 < $twist_mask_2+6
+expect_value luma@0.46,0.60 > $twist_mask_3-6
+expect_value luma@0.46,0.60 < $twist_mask_3+6
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+expect_value undo_steps == $steps
+click "KelvinScale##Built-in17"
+
+# scale, mask
+env SF_LIVE_MOVE 0
+snapshot
+stroke 0.55 0.45 0.68 0.45 0.5
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved > 100
+remember moved_sum scale_mask
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+env SF_LIVE_MOVE 1
+stroke 0.55 0.45 0.68 0.45 0.5 hold
+wait 0.3
+wait_value move_set_waiting == 0 30
+wait 0.2
+expect_value live_move_active == 1
+expect_value live_move_pieces >= 2
+expect_value moved_exact == 0
+shot live_elastic_scale_mask_dragging
+remember luma@0.33,0.44 scale_mask_0
+remember luma@0.36,0.48 scale_mask_1
+remember luma@0.41,0.42 scale_mask_2
+remember luma@0.46,0.60 scale_mask_3
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value live_move_active == 0
+expect_value undo_steps == $steps+1
+expect_value moved > 100
+expect_value moved_sum > $scale_mask*0.93
+expect_value moved_sum < $scale_mask*1.07
+shot live_elastic_scale_mask
+expect_value luma@0.33,0.44 > $scale_mask_0-6
+expect_value luma@0.33,0.44 < $scale_mask_0+6
+expect_value luma@0.36,0.48 > $scale_mask_1-6
+expect_value luma@0.36,0.48 < $scale_mask_1+6
+expect_value luma@0.41,0.42 > $scale_mask_2-6
+expect_value luma@0.41,0.42 < $scale_mask_2+6
+expect_value luma@0.46,0.60 > $scale_mask_3-6
+expect_value luma@0.46,0.60 < $scale_mask_3+6
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+expect_value undo_steps == $steps
+run mask_clear
+wait_idle 30
+
+run hide_rect x0=-1 y0=-1 x1=1 y1=-0.2
+wait_idle 30
+remember undo_steps steps
+click "KelvinGrab##brush.kelvingrab"
+
+# grab, hidden
+snapshot
+stroke 0.62 0.42 0.76 0.32 0.5 hold
+wait 0.3
+wait_value move_set_waiting == 0 30
+wait 0.2
+expect_value live_move_active == 1
+expect_value live_move_pieces >= 2
+expect_value moved_exact == 0
+shot live_elastic_grab_hidden_dragging
+remember luma@0.33,0.44 grab_hidden_0
+remember luma@0.36,0.48 grab_hidden_1
+remember luma@0.41,0.42 grab_hidden_2
+remember luma@0.46,0.60 grab_hidden_3
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value live_move_active == 0
+expect_value undo_steps == $steps+1
+expect_value moved > 100
+shot live_elastic_grab_hidden
+expect_value luma@0.33,0.44 > $grab_hidden_0-6
+expect_value luma@0.33,0.44 < $grab_hidden_0+6
+expect_value luma@0.36,0.48 > $grab_hidden_1-6
+expect_value luma@0.36,0.48 < $grab_hidden_1+6
+expect_value luma@0.41,0.42 > $grab_hidden_2-6
+expect_value luma@0.41,0.42 < $grab_hidden_2+6
+expect_value luma@0.46,0.60 > $grab_hidden_3-6
+expect_value luma@0.46,0.60 < $grab_hidden_3+6
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+expect_value undo_steps == $steps
+click "KelvinTwist##Built-in16"
+
+# twist, hidden
+snapshot
+stroke 0.55 0.45 0.70 0.45 0.5 hold
+wait 0.3
+wait_value move_set_waiting == 0 30
+wait 0.2
+expect_value live_move_active == 1
+expect_value live_move_pieces >= 2
+expect_value moved_exact == 0
+shot live_elastic_twist_hidden_dragging
+remember luma@0.33,0.44 twist_hidden_0
+remember luma@0.36,0.48 twist_hidden_1
+remember luma@0.41,0.42 twist_hidden_2
+remember luma@0.46,0.60 twist_hidden_3
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value live_move_active == 0
+expect_value undo_steps == $steps+1
+expect_value moved > 100
+shot live_elastic_twist_hidden
+expect_value luma@0.33,0.44 > $twist_hidden_0-6
+expect_value luma@0.33,0.44 < $twist_hidden_0+6
+expect_value luma@0.36,0.48 > $twist_hidden_1-6
+expect_value luma@0.36,0.48 < $twist_hidden_1+6
+expect_value luma@0.41,0.42 > $twist_hidden_2-6
+expect_value luma@0.41,0.42 < $twist_hidden_2+6
+expect_value luma@0.46,0.60 > $twist_hidden_3-6
+expect_value luma@0.46,0.60 < $twist_hidden_3+6
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+expect_value undo_steps == $steps
+click "KelvinScale##Built-in17"
+
+# scale, hidden
+snapshot
+stroke 0.55 0.45 0.68 0.45 0.5 hold
+wait 0.3
+wait_value move_set_waiting == 0 30
+wait 0.2
+expect_value live_move_active == 1
+expect_value live_move_pieces >= 2
+expect_value moved_exact == 0
+shot live_elastic_scale_hidden_dragging
+remember luma@0.33,0.44 scale_hidden_0
+remember luma@0.36,0.48 scale_hidden_1
+remember luma@0.41,0.42 scale_hidden_2
+remember luma@0.46,0.60 scale_hidden_3
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value live_move_active == 0
+expect_value undo_steps == $steps+1
+expect_value moved > 100
+shot live_elastic_scale_hidden
+expect_value luma@0.33,0.44 > $scale_hidden_0-6
+expect_value luma@0.33,0.44 < $scale_hidden_0+6
+expect_value luma@0.36,0.48 > $scale_hidden_1-6
+expect_value luma@0.36,0.48 < $scale_hidden_1+6
+expect_value luma@0.41,0.42 > $scale_hidden_2-6
+expect_value luma@0.41,0.42 < $scale_hidden_2+6
+expect_value luma@0.46,0.60 > $scale_hidden_3-6
+expect_value luma@0.46,0.60 < $scale_hidden_3+6
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+expect_value undo_steps == $steps
+run show_all
+wait_idle 30
+
+action draw.front_faces
+wait_idle 30
+remember undo_steps steps
+click "KelvinGrab##brush.kelvingrab"
+
+# grab, front
+snapshot
+stroke 0.62 0.42 0.76 0.32 0.5 hold
+wait 0.3
+wait_value move_set_waiting == 0 30
+wait 0.2
+expect_value live_move_active == 1
+expect_value live_move_pieces >= 2
+expect_value moved_exact == 0
+shot live_elastic_grab_front_dragging
+remember luma@0.33,0.44 grab_front_0
+remember luma@0.36,0.48 grab_front_1
+remember luma@0.41,0.42 grab_front_2
+remember luma@0.46,0.60 grab_front_3
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value live_move_active == 0
+expect_value undo_steps == $steps+1
+expect_value moved > 100
+shot live_elastic_grab_front
+expect_value luma@0.33,0.44 > $grab_front_0-6
+expect_value luma@0.33,0.44 < $grab_front_0+6
+expect_value luma@0.36,0.48 > $grab_front_1-6
+expect_value luma@0.36,0.48 < $grab_front_1+6
+expect_value luma@0.41,0.42 > $grab_front_2-6
+expect_value luma@0.41,0.42 < $grab_front_2+6
+expect_value luma@0.46,0.60 > $grab_front_3-6
+expect_value luma@0.46,0.60 < $grab_front_3+6
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+expect_value undo_steps == $steps
+click "KelvinTwist##Built-in16"
+
+# twist, front
+snapshot
+stroke 0.55 0.45 0.70 0.45 0.5 hold
+wait 0.3
+wait_value move_set_waiting == 0 30
+wait 0.2
+expect_value live_move_active == 1
+expect_value live_move_pieces >= 2
+expect_value moved_exact == 0
+shot live_elastic_twist_front_dragging
+remember luma@0.33,0.44 twist_front_0
+remember luma@0.36,0.48 twist_front_1
+remember luma@0.41,0.42 twist_front_2
+remember luma@0.46,0.60 twist_front_3
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value live_move_active == 0
+expect_value undo_steps == $steps+1
+expect_value moved > 100
+shot live_elastic_twist_front
+expect_value luma@0.33,0.44 > $twist_front_0-6
+expect_value luma@0.33,0.44 < $twist_front_0+6
+expect_value luma@0.36,0.48 > $twist_front_1-6
+expect_value luma@0.36,0.48 < $twist_front_1+6
+expect_value luma@0.41,0.42 > $twist_front_2-6
+expect_value luma@0.41,0.42 < $twist_front_2+6
+expect_value luma@0.46,0.60 > $twist_front_3-6
+expect_value luma@0.46,0.60 < $twist_front_3+6
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+expect_value undo_steps == $steps
+click "KelvinScale##Built-in17"
+
+# scale, front
+snapshot
+stroke 0.55 0.45 0.68 0.45 0.5 hold
+wait 0.3
+wait_value move_set_waiting == 0 30
+wait 0.2
+expect_value live_move_active == 1
+expect_value live_move_pieces >= 2
+expect_value moved_exact == 0
+shot live_elastic_scale_front_dragging
+remember luma@0.33,0.44 scale_front_0
+remember luma@0.36,0.48 scale_front_1
+remember luma@0.41,0.42 scale_front_2
+remember luma@0.46,0.60 scale_front_3
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value live_move_active == 0
+expect_value undo_steps == $steps+1
+expect_value moved > 100
+shot live_elastic_scale_front
+expect_value luma@0.33,0.44 > $scale_front_0-6
+expect_value luma@0.33,0.44 < $scale_front_0+6
+expect_value luma@0.36,0.48 > $scale_front_1-6
+expect_value luma@0.36,0.48 < $scale_front_1+6
+expect_value luma@0.41,0.42 > $scale_front_2-6
+expect_value luma@0.41,0.42 < $scale_front_2+6
+expect_value luma@0.46,0.60 > $scale_front_3-6
+expect_value luma@0.46,0.60 < $scale_front_3+6
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+expect_value undo_steps == $steps
+action draw.front_faces
+wait_idle 30
+
+action draw.surface_distance
+wait_idle 30
+remember undo_steps steps
+click "KelvinGrab##brush.kelvingrab"
+
+# grab, surface
+snapshot
+stroke 0.62 0.42 0.76 0.32 0.5 hold
+wait 0.3
+wait_value move_set_waiting == 0 30
+wait 0.2
+expect_value live_move_active == 1
+expect_value live_move_pieces >= 2
+expect_value moved_exact == 0
+shot live_elastic_grab_surface_dragging
+remember luma@0.33,0.44 grab_surface_0
+remember luma@0.36,0.48 grab_surface_1
+remember luma@0.41,0.42 grab_surface_2
+remember luma@0.46,0.60 grab_surface_3
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value live_move_active == 0
+expect_value undo_steps == $steps+1
+expect_value moved > 100
+shot live_elastic_grab_surface
+expect_value luma@0.33,0.44 > $grab_surface_0-6
+expect_value luma@0.33,0.44 < $grab_surface_0+6
+expect_value luma@0.36,0.48 > $grab_surface_1-6
+expect_value luma@0.36,0.48 < $grab_surface_1+6
+expect_value luma@0.41,0.42 > $grab_surface_2-6
+expect_value luma@0.41,0.42 < $grab_surface_2+6
+expect_value luma@0.46,0.60 > $grab_surface_3-6
+expect_value luma@0.46,0.60 < $grab_surface_3+6
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+expect_value undo_steps == $steps
+click "KelvinTwist##Built-in16"
+
+# twist, surface
+snapshot
+stroke 0.55 0.45 0.70 0.45 0.5 hold
+wait 0.3
+wait_value move_set_waiting == 0 30
+wait 0.2
+expect_value live_move_active == 1
+expect_value live_move_pieces >= 2
+expect_value moved_exact == 0
+shot live_elastic_twist_surface_dragging
+remember luma@0.33,0.44 twist_surface_0
+remember luma@0.36,0.48 twist_surface_1
+remember luma@0.41,0.42 twist_surface_2
+remember luma@0.46,0.60 twist_surface_3
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value live_move_active == 0
+expect_value undo_steps == $steps+1
+expect_value moved > 100
+shot live_elastic_twist_surface
+expect_value luma@0.33,0.44 > $twist_surface_0-6
+expect_value luma@0.33,0.44 < $twist_surface_0+6
+expect_value luma@0.36,0.48 > $twist_surface_1-6
+expect_value luma@0.36,0.48 < $twist_surface_1+6
+expect_value luma@0.41,0.42 > $twist_surface_2-6
+expect_value luma@0.41,0.42 < $twist_surface_2+6
+expect_value luma@0.46,0.60 > $twist_surface_3-6
+expect_value luma@0.46,0.60 < $twist_surface_3+6
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+expect_value undo_steps == $steps
+click "KelvinScale##Built-in17"
+
+# scale, surface
+snapshot
+stroke 0.55 0.45 0.68 0.45 0.5 hold
+wait 0.3
+wait_value move_set_waiting == 0 30
+wait 0.2
+expect_value live_move_active == 1
+expect_value live_move_pieces >= 2
+expect_value moved_exact == 0
+shot live_elastic_scale_surface_dragging
+remember luma@0.33,0.44 scale_surface_0
+remember luma@0.36,0.48 scale_surface_1
+remember luma@0.41,0.42 scale_surface_2
+remember luma@0.46,0.60 scale_surface_3
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value live_move_active == 0
+expect_value undo_steps == $steps+1
+expect_value moved > 100
+shot live_elastic_scale_surface
+expect_value luma@0.33,0.44 > $scale_surface_0-6
+expect_value luma@0.33,0.44 < $scale_surface_0+6
+expect_value luma@0.36,0.48 > $scale_surface_1-6
+expect_value luma@0.36,0.48 < $scale_surface_1+6
+expect_value luma@0.41,0.42 > $scale_surface_2-6
+expect_value luma@0.41,0.42 < $scale_surface_2+6
+expect_value luma@0.46,0.60 > $scale_surface_3-6
+expect_value luma@0.46,0.60 < $scale_surface_3+6
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+expect_value undo_steps == $steps
+action draw.surface_distance
+wait_idle 30
+
+# What the mask leaves each point is worked out beside the pen: a drag that lifts before it is there loses nothing, one that is taken back leaves nothing,
+# and the next one pulls as the first did.
+run mask_rect x0=-1 y0=0.1 x1=1 y1=1
+wait_idle 30
+click "KelvinGrab##brush.kelvingrab"
+remember undo_steps steps
+stroke 0.62 0.42 0.76 0.32 0.5
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == $steps+1
+snapshot
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+move_set_hold on
+stroke 0.62 0.42 0.76 0.32 0.5 hold
+wait 0.3
+expect_value move_set_waiting == 1
+expect_value live_move_active == 0
+release
+wait 0.2
+expect_value move_set_waiting == 1
+expect_value undo_steps == $steps
+move_set_hold off
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == $steps+1
+expect_value moved_max < 0.0001
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+move_set_hold on
+stroke 0.62 0.42 0.76 0.32 0.5 hold
+wait 0.3
+key esc
+wait_value move_set_waiting == 0 30
+wait 0.2
+expect_value live_move_active == 0
+release
+move_set_hold off
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == $steps
+stroke 0.62 0.42 0.76 0.32 0.5
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == $steps+1
+expect_value moved_max < 0.0001

@@ -305,3 +305,76 @@ TEST(elastic_path_laid_in_one_pass_is_the_path_with_the_brushs_options) {
             CHECK(outer > 500 && (option == 0 ? inner > 500 : inner == 0));
         }
 }
+
+TEST(elastic_path_shares_at_the_press_are_what_the_lay_holds_back) {
+    // Sculptor::elasticField, what the graphics card draws a drag with when a mask, hidden faces or an option holds part of the surface: every point
+    // walked with its entries ends where layElastic puts it (cto's bar: 1e-5 of the radius), and the normal it carries is the laid mesh's.
+    Mesh ball = makeIcosphere(7);
+    const Symmetry none{false, false, false}, x{true, false, false};
+    struct Case {
+        const char* name;
+        bool mask, hidden, front, surface;
+        Symmetry sym;
+    };
+    const Case cases[] = {{"soft mask", true, false, false, false, none},      {"soft mask, X", true, false, false, false, x},     {"hidden faces", false, true, false, false, none},
+                          {"front faces only", false, false, true, false, none}, {"front faces only, X", false, false, true, false, x}, {"surface distance, X", false, false, false, true, x},
+                          {"all of them, X", true, true, true, true, x}};
+    for (const Drag& d : drags())
+        for (const Case& c : cases) {
+            Document doc = makeDoc(ball);
+            Mesh& m = doc.mesh;
+            if (c.mask) {
+                m.mask.resize(m.vertexCount());
+                for (size_t v = 0; v < m.mask.size(); ++v) m.mask[v] = std::clamp(0.5f + 3.0f * m.positions[v].y, 0.0f, 1.0f);
+            }
+            if (c.hidden) {
+                m.hidden.assign(m.triangleCount(), 0);
+                for (size_t t = 0; t < m.triangleCount(); ++t) m.hidden[t] = m.positions[m.triangles[t].x].y < -0.2f;
+            }
+            KelvinletStep how;
+            how.center = kPress + glm::vec3(0.25f, 0.0f, -0.0318f), how.radius = kRadius, how.viewDir = kView, how.axis = -kView;
+            how.frontFacesOnly = c.front, how.surfaceDistance = c.surface;
+            ElasticPath p;
+            p.begin(d.kind, how.center, kRadius, -kView, KelvinletSettings{});
+            if (d.kind == KelvinletKind::Grab) p.dragTo(how.center + (d.grab(0.5f) - kPress), 1.0f);
+            else p.turnBy(d.amount(0.5f));
+            doc.sculptor.beginStroke(m, "Elastic");
+            GrabField f;
+            CHECK(doc.sculptor.elasticField(m, doc.bvh, how, p.cut(), c.sym, f));
+            const std::vector<SymCopy> mirrors = doc.sculptor.elasticCopies(m, doc.bvh, c.sym, how.center, how.radius);
+            const std::vector<glm::vec3> start = m.positions, normals = m.normals;
+            std::vector<glm::vec3> drawn = start, turned = normals;
+            for (uint32_t v = 0; v < start.size(); ++v) {
+                glm::mat3 way(1.0f);
+                for (ElasticPiece piece : p.pieces())
+                    for (uint32_t k = 0; k < mirrors.size(); ++k) {
+                        ElasticPiece q = piece;
+                        q.center = mirrors[k].point(piece.center), q.delta = mirrors[k].dir(piece.delta);
+                        glm::vec3 slope;
+                        const float w = elasticFieldWeight(f, v, k, slope);
+                        elasticStep(p.kernel(), p.cut(), mirrors[k].dir(p.axis()) * mirrors[k].handedness(), q, w, slope, drawn[v], &way);
+                    }
+                turned[v] = elasticNormal(way, normals[v]);
+            }
+            CHECK(doc.sculptor.layElastic(m, doc.bvh, p, how, c.sym));
+            doc.undo.push(doc.sculptor.endStroke());
+            const float off = farthest(drawn, m.positions) / kRadius;
+            std::vector<float> degrees;
+            for (size_t v = 0; v < start.size(); ++v)
+                if (m.positions[v] != start[v] && !(m.hasHidden() && m.vertexHidden(uint32_t(v))))
+                    degrees.push_back(glm::degrees(std::acos(std::clamp(glm::dot(turned[v], m.normals[v]), -1.0f, 1.0f))));
+            std::sort(degrees.begin(), degrees.end());
+            const float p99 = degrees.empty() ? 180.0f : degrees[(degrees.size() - 1) * 99 / 100];
+            std::printf("  %-28s %-20s %7zu entries, %7zu points moved, off the lay by %.1e radii, shading p99 %.2f degrees\n", d.name, c.name, f.words.size() / 2, degrees.size(), off, p99);
+            CHECK(off < 1e-5f && degrees.size() > 200);
+            if (!c.front && !c.hidden) CHECK(p99 < 6.0f); // (a step from all to nothing within one face has no slope a point could carry: printed)
+        }
+    // What can't be told at the press says so.
+    Document doc = makeDoc(ball);
+    doc.sculptor.beginStroke(doc.mesh, "Elastic");
+    KelvinletStep how;
+    how.center = kPress, how.radius = kRadius, how.viewDir = kView, how.connectedOnly = true;
+    GrabField f;
+    CHECK(!doc.sculptor.elasticField(doc.mesh, doc.bvh, how, 1.0f, none, f));
+    doc.sculptor.endStroke();
+}

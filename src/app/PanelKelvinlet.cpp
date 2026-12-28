@@ -61,11 +61,13 @@ void App::kelvinBegin(const RayHit& hit) {
     kelvinLastX_ = lastX_;
     lastDabScreen_ = glm::vec2(lastX_, lastY_);
     liveMove_ = {};
+    moveSet_.waiting = moveSet_.dropped = false;
     kelvinOnCard_ = liveElasticBegin();
-    if (kelvinOnCard_) asyncStroke_ = false; // (nothing for the solver thread until the pen lifts: liveMoveRelease)
+    if (kelvinOnCard_) asyncStroke_ = moveSet_.waiting; // (nothing for the solver thread until the pen lifts: liveMoveRelease)
 }
 
 void App::kelvinTo(float x, float y) {
+    if (moveSet_.dropped) return; // (taken back: the pen pulls nothing until it lifts)
     if (strokeProbe_) strokeProbe_->emplace_back(x, y); // --measure-stroke counts each drag step as a dab
     const float pressure = pressureStrengthOn() ? strokePressure() : 1.0f;
     kelvinAmount_ = std::min(1.0f, 2.0f * strength_) * pressure;
