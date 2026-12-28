@@ -704,6 +704,7 @@ private:
     // Strokes on the picture (ScreenFirst.cpp; SF_SCREEN_FIRST=1, tests only).
     enum class ScreenFirst { Off, Waiting, Painting };
     bool screenFirstOn() const;
+    bool screenFirstAhead() const; // the shown model is one for them: their programs are made while the view rests
     const char* screenFirstRefusal(bool anyBrush = false); // why the running stroke can't be one (null: it can)
     void screenFirstBegin();
     bool screenFirstReady(bool last); // false: the dabs wait for the next frame's picture (`last`: they can't)
@@ -780,7 +781,7 @@ private:
     std::unique_ptr<LayAheadWorker> pictureAhead_;
     void screenFirstAheadNext(); // ... of a stroke begun on others' picture
     bool screenFirstAheadBegin(bool again);
-    void screenFirstAhead();                             // picture_ has begun
+    void screenFirstLayAhead();                          // picture_ has begun
     void screenFirstAheadDrop(const PictureStroke* p) { if (pictureAhead_ && p) pictureAhead_->drop(p); } // the mesh is free of it
     ScreenSculpt::View pictureView_; // of the picture as it was read
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them

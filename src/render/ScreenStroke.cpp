@@ -412,6 +412,13 @@ bool ScreenPicture::makeProgram() {
     return true;
 }
 
+void ScreenPicture::ahead(int part, const PictureSurface::Look& look) {
+    if (failed_) return;
+    if (part == 0) failed_ = !makeProgram();
+    else if (part <= PictureSurface::kPrograms) surface_.linkNext();
+    else surface_.rehearse(look);
+}
+
 bool ScreenPicture::makeOwn(int width, int height) {
     w_ = h_ = 0;
     const auto texture = [](GLuint& t, GLint format, int w, int h, GLenum from, GLenum type) {

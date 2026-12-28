@@ -56,6 +56,9 @@ public:
     // The same, taken before there is a picture: one texture or program each call, so no frame waits for all; true: all there, or not to be had.
     bool atHand(int width, int height, const glm::ivec2& picture, bool behind);
     bool failed() const { return failed_; }
+    // Its programs before the first press needs them, in kAheadParts pieces (each can take a long frame), the last one a tiny stroke on nothing.
+    static constexpr int kAheadParts = PictureSurface::kPrograms + 2;
+    void ahead(int part, const PictureSurface::Look& look);
     // Keeps the view of `drawFbo` (its depth) and `resolveFbo` (its colour), and reads the depths of `rect` (x, y, w, h).
     // `facts`, if any, draws the Part under the brush into the bound target (the mesh shader's FACTS); the depths are its own then.
     // `takes`: how much of a dab each pixel takes, 255 all, 0 masked; laid out as `depth`, empty without `facts`.

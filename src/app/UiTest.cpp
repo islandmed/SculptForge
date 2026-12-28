@@ -3711,6 +3711,11 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(longest / diag);
     }
     if (name == "micro_live_programs") return double(app_.renderer_.liveProgramsReady()); // ready to draw clusters whose shading waits, before any does
+    if (name == "stroke_programs_late") return double(app_.renderer_.strokeProgramsLate()); // made by a stroke itself: RendererAhead.cpp's list lacks them
+    if (name == "stroke_programs_wanted") { // some are still to be made at rest
+        if (!app_.testPicture_) app_.benchmarkDrawMs(0); // (a drawn frame makes them, and a test draws the view only where a step asks for it)
+        return app_.renderer_.strokeProgramsWantFrame() ? 1.0 : 0.0;
+    }
     if (name == "stroke_programs") return double(app_.renderer_.strokePrograms()); // compiled before any stroke (warmed)
     if (name == "render_patch_errors") { // the 3D view drawn once more now: dynamic-topology patch triangles wrong on the GPU
         app_.benchmarkDrawMs(0);
