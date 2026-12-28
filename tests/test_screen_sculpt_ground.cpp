@@ -35,11 +35,19 @@ constexpr float kRadius = 0.2f;
 // OPEN: in a narrow groove, and where the model's outline has moved, the pen's place on the picture is not yet where the brush on the mesh has it. Until it is, those
 // cases may not get worse than they are (`today`, and a twentieth for another machine's rounding; `last`: a count, there one at least, but none where today's is 0). With SF_OPEN_BARS set they are held to their bars, which stand.
 // This function goes when they are met; it is not for a release.
+// Today's figures were taken with GCC 13 on x86-64. In a long stroke another compiler's last bits take the dabs elsewhere, today's brush's too, so there the figures
+// are printed only. A bar that is met (`today` 0) is judged everywhere.
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ == 13 && defined(__x86_64__)
+constexpr bool kFiguresOfThis = true;
+#else
+constexpr bool kFiguresOfThis = false;
+#endif
 bool holds(const char* what, double is, double bar, double today, bool last = false) {
     static const bool bars = std::getenv("SF_OPEN_BARS") != nullptr;
     const auto within = [&](double to) { return last ? is <= to : is < to; };
     if (within(bar)) return true;
-    std::printf("  OPEN: %s %.4f, not at its bar %.4f; %s %.4f\n", what, is, bar, bars ? "today it was" : "only held to today's figure", today);
+    std::printf("  OPEN: %s %.4f, not at its bar %.4f; %s %.4f\n", what, is, bar, bars ? "today it was" : kFiguresOfThis || today <= 0.0 ? "only held to today's figure" : "NOT JUDGED (another compiler's figure)", today);
+    if (!bars && !kFiguresOfThis && today > 0.0) return true;
     return !bars && within(last && today > 0.0 ? std::max(1.05 * today, today + 1.0) : 1.05 * today);
 }
 
@@ -555,6 +563,7 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
             std::vector<glm::vec3> at; // each dab's place
             std::vector<uint8_t> there;
             std::vector<float> high{}; // how high after each hundred dabs
+            size_t nothing = 0; // of the dabs asked about: those that moved no point
         };
         const auto step = [radius](const Played& p, size_t i) { return p.there[i] && p.there[i - 1] ? glm::distance(p.at[i], p.at[i - 1]) / radius : 0.0f; };
         // (Full strength with Standard alone: a box held by an estimate went wrong there first, from about the 280th dab, and with the largest brush by most.)
@@ -576,7 +585,7 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
                     d.x = (c.x / c.w * 0.5f + 0.5f) * kSize, d.y = (c.y / c.w * 0.5f + 0.5f) * kSize;
                     d.radius = px, d.strength = strength, d.invert = invert, d.brush = brush;
                 }
-                const auto todays = [&](const glm::vec2& aside) { // the brush on the mesh, the pen this far aside, in pixels
+                const auto todays = [&](const glm::vec2& aside, const std::vector<uint8_t>& ask = {}) { // the brush on the mesh, the pen this far aside, in pixels
                     Played out{start, std::vector<glm::vec3>(kDabs), std::vector<uint8_t>(kDabs)};
                     BVH tree;
                     tree.build(out.mesh);
@@ -593,7 +602,10 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
                         if (!pickDabAgain(f, [&](const glm::vec3& o, const glm::vec3& way, bool front, RayHit& hit) { return tree.raycast(out.mesh, o, way, hit, front); }, &steady, p)) continue;
                         p.viewDir = -glm::normalize(glm::vec3(glm::inverse(v.view)[2])), p.strength = dabs[i].strength, p.invert = invert;
                         p.strokeDelta = any ? p.center - last : glm::vec3(0.0f), last = p.center, any = true;
+                        const bool asked = !ask.empty() && ask[i];
+                        const std::vector<glm::vec3> before = asked ? out.mesh.positions : std::vector<glm::vec3>();
                         by.dab(out.mesh, tree, brush, p, Symmetry{false, false, false});
+                        out.nothing += asked && before == out.mesh.positions;
                         out.at[i] = p.center, out.there[i] = 1;
                     }
                     by.endStroke();
@@ -625,19 +637,22 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
                 // The places: near today's until today's own part; after that no jump that today's five don't make thereabouts.
                 size_t parted = dabs.size(), missed = 0, off = dabs.size(), jumps = 0, theirJumps = 0;
                 float most = 0.0f, farthest = 0.0f, longest = 0.0f, theirLongest = 0.0f;
+                std::vector<uint8_t> ask(dabs.size(), 0);
                 for (size_t i = 0; i < dabs.size(); ++i) {
                     bool all = today.there[i];
                     for (const Played& a : aside) {
                         all = all && a.there[i];
                         if (parted == dabs.size() && (a.there[i] != today.there[i] || (a.there[i] && glm::distance(a.at[i], today.at[i]) > 0.05f * radius))) parted = i;
                     }
-                    missed += all && !ours.there[i];
+                    if (all && !ours.there[i]) ++missed, ask[i] = 1;
                     if (!ours.there[i] || !today.there[i]) continue;
                     const float by = glm::distance(ours.at[i], today.at[i]) / radius;
                     farthest = std::max(farthest, by);
                     if (i < parted) most = std::max(most, by);
                     if (by > 0.05f && off == dabs.size()) off = i;
                 }
+                size_t nothing = 0; // (a dab of today's that moves no point is none: nobody misses it. Played again to tell, only when there is one)
+                if (missed > 0) nothing = todays({0.0f, 0.0f}, ask).nothing, missed -= nothing;
                 const auto jumpsNear = [&](size_t i) {
                     for (size_t k = i > 3 ? i - 3 : 1; k <= std::min(i + 3, dabs.size() - 1); ++k) {
                         if (step(today, k) > 0.5f) return true;
@@ -699,9 +714,9 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
                 else if (at > 0) std::printf("  height NOT JUDGED at the end (today's five part from %.3f to %.3f r); at dab %zu:", double(low / radius), double(top / radius), at * 100);
                 else std::printf("  height NOT JUDGED (today's five part from the first hundred dabs on):");
                 std::printf(" ours %.3f r, today's five %.3f to %.3f\n", double(judged / radius), double(from5 / radius), double(to5 / radius));
-                std::printf("  to and fro, %s %s at %.0f, radius %.2f (%.0f px): today's own parts at dab %zu; until then %.4f r off, over .05 r first at dab %zu, %.3f r at most in all, %zu missed; longest step %.3f r "
+                std::printf("  to and fro, %s %s at %.0f, radius %.2f (%.0f px): today's own parts at dab %zu; until then %.4f r off, over .05 r first at dab %zu, %.3f r at most in all, %zu missed (and %zu that move nothing in today's); longest step %.3f r "
                             "(today's %.3f), %zu over .5 r of its own (today's have %zu)\n",
-                            brushName(brush), invert ? "carved" : "raised", double(strength) * 100.0, double(radius), double(px), parted, double(most), off, double(farthest), missed, double(longest), double(theirLongest), jumps, theirJumps);
+                            brushName(brush), invert ? "carved" : "raised", double(strength) * 100.0, double(radius), double(px), parted, double(most), off, double(farthest), missed, nothing, double(longest), double(theirLongest), jumps, theirJumps);
                 std::printf("    shape: %.3f r high (today's %.3f, its five %.3f to %.3f); 99 of 100 points %.4f of that off (half a pixel aside %.4f), the farthest %.4f (%.4f); turned %zu (%zu) of %zu\n", double(mine / radius),
                             double(high / radius), double(low / radius), double(top / radius), double(is.nearly), double(may.nearly), double(is.most), double(may.most), is.turned, may.turned, is.touched);
                 std::fflush(stdout);

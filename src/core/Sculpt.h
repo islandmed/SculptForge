@@ -878,6 +878,7 @@ private:
     std::vector<uint32_t> verts_, dabVerts_; // one mirror's vertices; every mirror's (for the normals)
     ConnectedScratch connected_;             // Connected only (DabParams::connectedOnly)
     std::vector<uint32_t> dabLeaves_;        // the BVH leaves every mirror's query listed (the normals' set)
+    void updateStrokeNormals(Mesh& mesh, std::span<const uint32_t> verts); // ... with strokeCurvature's terms
     std::vector<float> curvature_;           // strokeCurvature
     bool curvatureFilled_ = false;           // every entry current (a draft stroke packs them as they are)
     const Mesh* curvatureMesh_ = nullptr;    // the mesh curvature_ is for
@@ -985,6 +986,7 @@ private:
     std::vector<glm::vec3> grabCenters_;
     float grabScale_ = 1.0f, grabFocal_ = 0.0f;
     bool grabSmooth_ = false;
+    bool grabPlain_ = false; // ... and everything inside the reach moves (Connected only leaves other shells)
     glm::vec3 grabTotal_{0.0f};
     bool grabCaptured_ = false;
     void captureGrab(Mesh& mesh);
