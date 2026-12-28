@@ -179,6 +179,40 @@ void run(const Case& c) {
     std::printf("  %.2f r facing %.2f %-6s %-6s %2d strokes each %zu | near: today +%.4f %.4f, laid +%.4f %.4f | far: today +%.4f %.4f, laid +%.4f %.4f\n", double(c.thick),
                 double(c.facing), c.carve ? "carved" : "raised", c.rim ? "rim" : "middle", c.strokes, c.each, double(was.x), double(was.y), double(now.x), double(now.y),
                 double(wasFar.x), double(wasFar.y), double(nowFar.x), double(nowFar.y));
+    if (c.each == 0) { // the plane sampled at the lay (the app never goes this way): the rule stays, held as it was
+        if (c.strokes > 1) return;
+        if (c.thick == 0.0f) { // one wall from behind goes away from the eye when raised: today's way and height, whichever that is
+            const float height = std::max(was.x, -was.y);
+            CHECK(height > 0.005f);
+            CHECK(glm::length(now - was) < 0.08f * height);
+            return;
+        }
+        const float way = c.carve ? -now.y : now.x, against = c.carve ? now.x : -now.y;
+        CHECK(way > 0.005f);
+        CHECK(way > 4.0f * against);
+        if (c.carve || c.rim || c.facing != 1.0f) return;
+        float height = was.x;
+        if (c.thick < 0.1f) { // today's brush tosses on so thin a sheet: its height on one of 0.3 r is the measure
+            Mesh body = sheet(0.3f * kRadius);
+            const Mesh before = body;
+            BVH bodyTree;
+            bodyTree.build(body);
+            Sculptor other;
+            CHECK(other.beginStroke(body, "Sculpt"));
+            for (float t = -0.06f; t <= 0.06f; t += kRadius * 0.15f) {
+                DabParams p;
+                p.center = along(t), p.viewDir = {0.0f, 0.0f, -1.0f}, p.eye = eye, p.radius = kRadius, p.strength = 0.5f;
+                other.dab(body, bodyTree, BrushType::Standard, p, Symmetry{false, false, false});
+            }
+            other.endStroke();
+            height = heights(before, body, 0, front, n).x;
+        }
+        CHECK(std::abs(now.x - height) < 0.08f * height);
+        return;
+    }
+    // The pen's own points (the app's way): against today's brush. Named, not held: a sheet .02 r thick, one stroke carved (middle, rim) or raised at the rim:
+    // today's brush tosses there itself (CELL lines above).
+    if (c.thick == 0.02f && (c.carve || c.rim)) return;
     if (c.strokes > 1) { // ten raised strokes in the middle are held to today's too
         if (!c.carve && !c.rim && c.facing == 1.0f && c.thick > 0.0f) CHECK(std::abs(now.x - was.x) < 0.1f * was.x);
         return;

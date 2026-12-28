@@ -451,6 +451,7 @@ private:
         size_t dense = 0, each = 1, thin = 1; // the first `dense` of them are one of `each`, all in a ball round the brush; the others one of `thin`
         glm::vec3 denseAt{0.0f};
         float denseRadius = 0.0f, denseBeside = 0.0f; // the ball; or, not 0: all in the view and this many pixels beside it
+        bool sampled = false; // taken at the lay, a few thousand a dab, not the pen's own: there planeOn() keeps the thin-sheet side rule for every brush
         // With an image: the dense ones are also those whose image lies there. `sides`: a plane for each side; `twin`: each point's on the other side, itself where it
         // has none (empty: nobody has looked), always both dense or both not; `others`: the image's weights, where they are others.
         bool sides = false, twice = false;
