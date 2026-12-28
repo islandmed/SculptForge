@@ -877,9 +877,14 @@ void App::screenFirstLay(PictureStroke& p) {
         m.has(Kind::Lists, points.capacity() * sizeof(uint32_t) + moves.capacity() * sizeof(glm::vec3));
         const auto mb = [](size_t bytes) { return double(bytes) * 1e-6; };
         const LayAheadWorker::Figures f = pictureAhead_ ? pictureAhead_->figures() : LayAheadWorker::Figures{};
-        SDL_Log("picture stroke: kept beside the model: at rest %.0f, the ray's corners %.0f and boxes %.0f, laid ahead %.0f, older pages %.0f, boxes %.0f, the lay's lists %.0f MB; at the most %.0f since the last press, of %.0f%s%s", mb(m.of(Kind::Rest)),
-                mb(m.of(Kind::Corners)), mb(m.of(Kind::RayBoxes)), mb(m.of(Kind::Ahead)), mb(m.of(Kind::Copies)), mb(m.of(Kind::Boxes)), mb(m.of(Kind::Lists)), mb(m.peak()), mb(m.limit()), f.over ? "; SHORT: not laid ahead" : "",
-                f.unshown ? "; SHORT: the pen was given no newer pages" : "");
+        const auto parts = [&](const auto& of) {
+            char text[256];
+            std::snprintf(text, sizeof text, "at rest %.0f, the ray's corners %.0f and boxes %.0f, laid ahead %.0f, older pages %.0f, boxes %.0f, a mask's list %.0f, the lay's lists %.0f", mb(of(Kind::Rest)), mb(of(Kind::Corners)),
+                          mb(of(Kind::RayBoxes)), mb(of(Kind::Ahead)), mb(of(Kind::Copies)), mb(of(Kind::Boxes)), mb(of(Kind::Weights)), mb(of(Kind::Lists)));
+            return std::string(text);
+        };
+        SDL_Log("picture stroke: kept beside the model, MB: %s; at the most since the last press %.0f of %.0f: %s%s%s", parts([&](Kind k) { return m.of(k); }).c_str(), mb(m.peak()), mb(m.limit()),
+                parts([&](Kind k) { return m.atPeak(k); }).c_str(), f.over ? "; SHORT: not laid ahead" : "", f.unshown ? "; SHORT: the pen was given no newer pages" : "");
     }
     if (ahead || anew) {
         pictureAheadUsed_ += fits, pictureAgainAhead_ += fits && againAhead > 0;
