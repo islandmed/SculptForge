@@ -291,6 +291,29 @@ TEST(screen_sculpt_a_thread_beside_the_pen_lays_ahead) {
             CHECK(worker.take(s.get()) == nullptr && worker.seen(s.get()) == nullptr && worker.fed(s.get()) == 0);
         }
     CHECK(ahead >= 240);
+    // A mirrored stroke: both halves from what is laid beside the pen. And a store that was never told of the image, or has one the stroke hasn't, is not taken.
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        Way both{"", brush};
+        both.mirrored = true;
+        const auto twin = std::make_shared<Stroke>(ball, both), single = std::make_shared<Stroke>(ball, Way{"", brush});
+        CHECK(twin->pic.image() && !single->pic.image() && twin->points.size() > single->points.size());
+        for (const auto& stroke : {twin, single})
+            for (const bool told : {true, false}) {
+                LayAheadWorker::Stroke b;
+                b.held = stroke, b.mesh = &stroke->mesh, b.scratch = stroke->scratch, b.shows = true;
+                b.image = told ? stroke->pic.image() : stroke == twin ? nullptr : twin->pic.image();
+                CHECK(worker.begin(b));
+                worker.feed(stroke.get(), stroke->all);
+                for (int i = 0; i < 5000 && !worker.seen(stroke.get()); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                LayAhead* const has = worker.take(stroke.get());
+                CHECK(has && has->dabs() > 0 && has->images(stroke->pic.image()) == told);
+                std::vector<uint32_t> p;
+                std::vector<glm::vec3> m;
+                stroke->pic.lay(stroke->mesh, stroke->scratch, p, m, has);
+                CHECK(p == stroke->points && m == stroke->moves);
+                worker.rest(stroke.get());
+            }
+    }
     // Dropped in the middle of it: the mesh is free again at once, and the next stroke may begin.
     const auto s = std::make_shared<Stroke>(ball, Way{"", BrushType::Clay});
     LayAheadWorker::Stroke w;
