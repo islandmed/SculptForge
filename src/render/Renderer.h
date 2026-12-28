@@ -372,6 +372,8 @@ public:
     // The weights of the Move drag to come on Part `id` (core/GrabField.h), once at the press: a ghost with `weights` draws from them.
     // False: this GPU can't hold them, or the Part isn't drawn as it is now yet.
     bool setGrab(uint32_t id, const GrabField& field);
+    // The same a few milliseconds a frame, for a big grab nobody waits for: with the same field until it isn't More. A field that is a formula, or a small one, is Done at once.
+    GrabWeights::Sent setGrabMore(uint32_t id, const GrabField& field, bool first, double ms);
     // Research (render/ScreenStroke.h, SF_SCREEN_STROKE=1): the same pending dabs applied to the drawn view instead
     // of the geometry (Lit Sphere views through drawView only); an empty stroke turns it off.
     void setScreenStroke(const GhostStroke& stroke) { screenStroke_ = stroke; }

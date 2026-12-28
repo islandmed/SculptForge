@@ -25,6 +25,11 @@ public:
 
     // Sends `field` for a mesh laid out by `order`. False: this GPU can't hold it.
     bool set(const GrabField& field, const UploadOrder& order);
+    // The same over several frames (tens of megabytes on a big grab): begin, then more() with the same two until it says Done; a call takes about
+    // `ms`. The weights are on from Done.
+    enum class Sent { More, Done, Refused };
+    bool begin(const GrabField& field, const UploadOrder& order);
+    Sent more(const GrabField& field, const UploadOrder& order, double ms);
     // A field that is a formula: nothing to send, only which clusters (their bounds) it reaches.
     void setFormula(const GrabField& field, const UploadOrder& order, std::span<const ClusterBounds> bounds);
     bool formula() const { return formula_; }
@@ -42,6 +47,11 @@ private:
     size_t slots_ = 0, capacity_ = 0;
     bool on_ = false, formula_ = false;
     std::vector<uint8_t> touched_; // per cluster
+    struct Run {
+        size_t begin, end;
+    };
+    std::vector<Run> runs_; // slots whose codes go up
+    size_t run_ = 0, slot_ = 0, row_ = 0; // (more: how far it is)
     std::vector<uint32_t> staging_;
     BufferUpload upload_;
 };
