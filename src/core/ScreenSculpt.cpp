@@ -392,7 +392,8 @@ bool ScreenSculpt::grounded(const Dab& d) const {
 bool ScreenSculpt::askPicker(const Dab& asked, bool shown) {
     told_ = asked.touch, toldRadius_ = 0.0f;
     if (picker_ && !picker_->holds()) picker_.reset(), asking_ = {}, doubt(); // (the rest of the stroke from the picture)
-    if (!picker_ || told_ || (twice_ && !picker_->mirrors())) return true;
+    if (!picker_ || told_) return true;
+    if (twice_) picker_->mirrored(copy_);
     Picked got;
     if (!picker_->pick(asked, shown, got)) return false;
     told_ = got.at, toldRadius_ = got.radius;
@@ -519,7 +520,10 @@ bool ScreenSculpt::dab(const Dab& asked) {
 
     laid_.push_back(l);
     lap(1);
-    if (picker_ && !run_.showing) picker_->laid(l.mesh);
+    if (picker_ && !run_.showing) {
+        if (twice_) picker_->mirrored(copy_);
+        picker_->laid(l.mesh);
+    }
     if (ground_ && !run_.showing) { // (what is only shown hasn't happened)
         if (rule && rule->remembers && ground_->notes.empty()) ground_->notes.assign(ground_->pos.size(), 0.0f);
         if ((rule || clay) && ground_->first.empty()) ground_->first.assign(ground_->pos.size(), Point{}.from);

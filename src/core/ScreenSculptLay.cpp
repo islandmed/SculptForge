@@ -397,8 +397,8 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
     if (mesh.vertexCount() == 0 || mesh.normals.size() != mesh.vertexCount()) return;
     auto g = std::make_shared<Ground>();
     g->of = mesh.vertexCount(), planeStep_ = kNoStep;
-    asking_ = {};
-    if (picker_ && !shown && picker_->holds() && (!twice_ || (picker_->mirrors() && pairs_ && pairs_->fits(mesh, copy_))))
+    asking_ = {}, apart_ = bool(imageWeight);
+    if (picker_ && !shown && picker_->holds() && (!twice_ || (pairs_ && pairs_->fits(mesh, copy_))))
         asking_.could = &mesh, asking_.edges = edges, asking_.twins = twice_ ? pairs_ : nullptr;
     const uint32_t level = levelOf(each);
     const size_t n = mesh.vertexCount(), rows = (n + (size_t(1) << level) - 1) >> level;
@@ -787,7 +787,7 @@ ScreenSculpt::Rule::Sample ScreenSculpt::sampleUnder(const OnMesh& d, const glm:
 }
 
 void ScreenSculpt::upright(const OnMesh& d, const glm::vec3& at, bool keep, uint32_t step) {
-    if (!picker_ || strokesOn_ != 1 || !picker_->holds() || (twice_ && !picker_->mirrors())) return;
+    if (!picker_ || strokesOn_ != 1 || !picker_->holds() || (twice_ && apart_)) return;
     Ground& g = *ground_;
     if (step <= 4 * levelOf(g.each)) step = 0;
     const float reach = std::max(d.reach(), (1.0f + kOff) * d.kernel.r), least = d.rule ? reach : d.kernel.r; // (as planeOn() looks; a rule may read beside the brush)

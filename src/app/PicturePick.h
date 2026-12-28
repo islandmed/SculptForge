@@ -40,6 +40,7 @@ public:
         return true;
     }
     void laid(const ScreenSculpt::OnMesh& dab) override { ray_.add(dab); }
+    void mirrored(const SymCopy& copy) override { ray_.mirror(copy); }
     // What has been laid beside the mesh of the dabs so far (MeshRay::laid): between two dabs, any time.
     void ahead(std::shared_ptr<const LayAhead::Seen> seen) { ray_.laid(std::move(seen)); }
     void within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) const override { tree_->queryVertices(*mesh_, centre, radius, points); }

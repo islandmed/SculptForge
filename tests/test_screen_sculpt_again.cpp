@@ -335,7 +335,8 @@ public:
         for (size_t i = 0; i < points.size(); ++i) out[i] = now_.normals[points[i]];
     }
     bool weighs() const override { return false; }
-    bool mirrors() const override { return true; }
+    void mirrored(const SymCopy&) override { told = true; }
+    bool told = false; // (it knows the image from the start)
     size_t asked = 0;
 
 private:
@@ -386,7 +387,7 @@ TEST(screen_sculpt_a_small_mirrored_brush_asks_the_mesh_for_both_sides) {
                     press.twins = twins;
                     pic.ground(model, press);
                     ball.draw(pic, d, {d.x, d.y}, {d.x + 20.0f, d.y + 60.0f});
-                    CHECK(pic.scarce() == 0 && !pic.needsTwins());
+                    CHECK(picker->told && pic.scarce() == 0 && !pic.needsTwins());
                     asked[few] = picker->asked, along[few] = pic.groundPoints(), dabs[few] = pic.onMesh(nullptr, nullptr);
                     ScreenSculpt::Scratch scratch;
                     scratch.twins = twins.get();

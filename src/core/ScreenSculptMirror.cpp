@@ -414,7 +414,10 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
         if (d.rule) ground_->held.push_back(d.rule);
     }
     laid_.push_back(l);
-    if (picker_) picker_->laid(l.mesh);
+    if (picker_) {
+        if (twice_) picker_->mirrored(copy_);
+        picker_->laid(l.mesh);
+    }
     const auto t1 = std::chrono::steady_clock::now();
     moveGrid(laid_.back().mesh);
     ++dabs_;
