@@ -996,6 +996,11 @@ int App::runUiTest(int w, int h, int fps) {
         if (!videoOk) return 1;
     }
     demo_->printProfile();
+    if (const size_t wrong = renderer_.viewStoodWrong()) { // (SF_VIEW_STANDS=check, whatever the test is of; a take: BenchTake.cpp)
+        std::fprintf(stderr, "FAIL %s: %zu of %zu views that stood were not the ones to draw\n", options_.uiTest.c_str(), wrong, renderer_.viewStood());
+        return 1;
+    }
+    if (renderer_.viewStood()) SDL_Log("view: %zu times the one that stands, 0 of them wrong where checked", renderer_.viewStood());
     const std::string known = xfailLine(options_.uiTest);
     if (!known.empty()) {
         for (const auto& f : demo_->failures()) std::fprintf(stderr, "known failure: %s\n", f.c_str());
