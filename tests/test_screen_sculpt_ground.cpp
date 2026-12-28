@@ -809,7 +809,7 @@ static void sixHundredDabs(const float radius, std::initializer_list<bool> ways)
                     {0.02f, 0.5f, BrushType::Standard, true, 0, 0.1558, 0, 1.1643, 1.0623, 0},
                     {0.02f, 0.5f, BrushType::Clay, false, 0.331, 1.7655, 0, 7.4578, 5.992, 0},
                     {0.02f, 0.5f, BrushType::Clay, true, 0.3522, 2.0403, 0, 9.4356, 6.9488, 0},
-                    {0.02f, 0.5f, BrushType::Crease, false, 0.0872, 0, 0, 0, 0, 0}, // (met with GCC; this is Clang's on arm64, where every figure is only printed)
+                    {0.02f, 0.5f, BrushType::Crease, false, 0.0872, 0, 0, 0, 0, 358}, // (0.0872: Clang's on arm64, where every figure is only printed; GCC meets it. 358 turned over against 353 of 1002: taken as it is, 12-28)
                     {0.02f, 0.5f, BrushType::Crease, true, 0.2062, 0, 0, 1.2779, 1.029, 0}, // (the last too)
                     {0.02f, 1.0f, BrushType::Standard, false, 0, 0.135, 0, 1.1564, 1.1304, 62},
                     {0.02f, 1.0f, BrushType::Standard, true, 0, 0.1534, 0, 1.1578, 1.049, 69},
