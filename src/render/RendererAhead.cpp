@@ -23,7 +23,7 @@ namespace {
 constexpr int kFactsTarget = 63;       // AheadStep::target: what drawFacts draws into; else the samples a pixel
 constexpr double kFrameMs = 8.0;       // a frame begins no further program after so much work on them
 constexpr double kRestSeconds = 0.15;  // the view stands still for so long first: a program of an empty shader cache can take half a second
-constexpr double kHandMs = 5.0;        // a driver that takes longer to be handed a program builds it meanwhile
+constexpr double kHandMs = 5.0;        // a program that took longer to hand over and is done then was built meanwhile
 constexpr double kAfterStroke = 1.0;   // seconds after a stroke with no program made
 constexpr int kSide = 16;              // the targets' size: what is drawn there is never seen
 constexpr GLenum kDrawFramebufferBinding = 0x8CA6, kViewport = 0x0BA2, kRgba16UI = 0x8D76, kRgbaInteger = 0x8D99, kRgba16F = 0x881A, kHalfFloat = 0x140B, kUnsignedShort = 0x1403;
@@ -82,7 +82,8 @@ bool Renderer::aheadMay(const RenderSettings& settings) const {
 }
 
 bool Renderer::aheadOpens(const MeshSlot& s, const RenderSettings& settings) const {
-    return s.strokeFrames == 0 && (pictureAhead_ || s.micro) && !neverAhead() && !thumbnailPass_ && !factsPass_ && !settings.fullDetail && !settings.stroking;
+    const bool first = aheadSoon_ && aheadWaits_ && !aheadShown_; // (the app's own first model: no view was up before it)
+    return s.strokeFrames == 0 && (pictureAhead_ || s.micro || first) && !neverAhead() && !thumbnailPass_ && !factsPass_ && !settings.fullDetail && !settings.stroking;
 }
 
 // Once a look: what strokes on a plain or a painted model will want in it, a Micro level's two, and the picture's.
@@ -91,18 +92,15 @@ void Renderer::aheadHand(const RenderSettings& settings) {
     const int look = settings.pbr() && envTexture_ ? kPbr : 0;
     if (!aheadSoon_ || neverAhead() || settings.fullDetail || settings.stroking || !aheadHanded_.insert(look).second) return;
     const auto start = std::chrono::steady_clock::now();
-    // Some drivers build a program while it is handed over, whatever is asked (Mesa: all of these 2.5 s, 12-28). The smallest ones tell; then the app's start
-    // waits for no more, and the frame that opens a heavy model, which takes seconds anyway, makes what that model needs.
-    auto waited = [&, at = start]() mutable {
-        const double ms = msSince(std::exchange(at, std::chrono::steady_clock::now()));
-        return aheadWaits_ |= ms > kHandMs;
-    };
+    // Some drivers build a program while it is handed over, whatever is asked (Mesa: all of these 2.5 s, 12-28): it took a while and is done the moment it
+    // is back. Then no more go at the start: the frame that first shows a model makes what that model needs. NVIDIA takes a while too, but goes on behind our back.
     std::vector<int> all{kFacts, look | kFacts | kGhost, look | kGhost, look | kFlat, look | kGhost | kFlat};
     for (const int more : {kFacts, kFacts | kGhost, kGhost, kFlat, kGhost | kFlat}) all.push_back(look | kPaint | more);
     for (const int more : {0, int(kTiles), int(kWide), kTiles | kWide}) all.push_back(look | kMicro | more), all.push_back(look | kMicro | more | kLive);
     for (size_t k = 0; k < all.size() && !aheadWaits_; ++k) {
+        const auto at = std::chrono::steady_clock::now();
         handMesh(all[k]);
-        waited();
+        aheadWaits_ = msSince(at) > kHandMs && meshHanded(all[k]);
     }
     if (!aheadWaits_ && !picture_.failed()) picture_.hand(); // (the dearest)
     if (logged()) SDL_Log("stroke programs: %zu with the driver, handed over in %.1f ms", handed_.size(), msSince(start));
@@ -126,6 +124,7 @@ void Renderer::aheadUsed(int features) {
 void Renderer::aheadOfStroke(const MeshSlot& s, int features, const RenderSettings& settings, const std::function<void(const MeshProgram*)>& use) {
     const bool opens = aheadOpens(s, settings);
     if (thumbnailPass_ || settings.fullDetail) return;
+    aheadShown_ = true;
     if (s.strokeFrames++ < 1 && !opens) return; // (the frame that first shows a light model isn't made slower)
     if ((features & kTextured) && !s.texturedChecked) return;                  // (the driver has yet to take its texture)
     const auto layout = s.order.clusters();

@@ -1023,7 +1023,7 @@ private:
     static bool makeAheadTarget(AheadTarget& t, int target);
     static void dropAheadTarget(AheadTarget& t);
     std::set<int> aheadDone_;
-    bool pictureAhead_ = false, aheadSoon_ = false, aheadWaits_ = false, aheadWanted_ = false, aheadPicture_ = false;
+    bool pictureAhead_ = false, aheadSoon_ = false, aheadWaits_ = false, aheadShown_ = false, aheadWanted_ = false, aheadPicture_ = false;
     double aheadSpent_ = 0.0, aheadCarried_ = 0.0; // ms this frame, and the part of it before draw()
     int aheadLate_ = 0;
     bool drawFacts();
