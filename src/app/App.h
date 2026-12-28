@@ -704,6 +704,7 @@ private:
     enum class ScreenFirst { Off, Waiting, Painting };
     bool screenFirstOn() const;
     bool screenFirstAhead() const; // the shown model is one for them: their programs are made while the view rests
+    bool screenFirstSoon() const;  // this app and card may have such a model later
     const char* screenFirstRefusal(bool anyBrush = false); // why the running stroke can't be one (null: it can)
     void screenFirstBegin();
     bool screenFirstReady(bool last); // false: the dabs wait for the next frame's picture (`last`: they can't)

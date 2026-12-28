@@ -954,6 +954,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/render/Renderer.cpp
     src/render/RendererStill.cpp
     src/render/RendererPicture.cpp
+    src/render/ProgramMaking.cpp
     src/render/RendererAhead.cpp
     src/render/StillImage.cpp
     src/render/UvView.cpp

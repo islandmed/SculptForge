@@ -19,11 +19,13 @@
 #include "core/ScreenSculpt.h"
 #include "render/Ghost.h"
 #include "render/Occlusion.h"
+#include "render/ProgramMaking.h"
 #include "render/ScreenStroke.h"
 #include "render/StillRender.h"
 
 #include <chrono>
 #include <atomic>
+#include <map>
 #include <set>
 #include <cstdint>
 #include <cstdlib>
@@ -382,7 +384,8 @@ public:
     void setPictureWanted(bool on) { pictureWanted_ = on; }
     // The shown model takes such strokes: their programs are made while the view rests (RendererAhead.cpp). pictureProgramsReady: all of them are, for
     // the Part as it was last drawn; a press before that would wait for them.
-    void setPictureAhead(bool on) { pictureAhead_ = on; }
+    // `soon`: the next one may be: their programs go to the driver with the first frame of the app, whatever is shown.
+    void setPictureAhead(bool on, bool soon) { pictureAhead_ = on, aheadSoon_ = soon; }
     bool pictureProgramsReady() const { return aheadPicture_; }
     bool holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool facts = false,
                      std::vector<uint8_t>* takes = nullptr, uint64_t scene = 0);
@@ -1006,6 +1009,13 @@ private:
     static int aheadKey(const AheadStep& a);
     int drawnSamples() const { return std::max(viewSamples_, 1); } // (not asked of the driver, each frame: that waits for its thread)
     bool aheadMay(const RenderSettings& settings) const;
+    bool aheadOpens(const MeshSlot& s, const RenderSettings& settings) const; // the frame that first shows a heavy model: somebody waits for it anyway
+    void aheadHand(const RenderSettings& settings);
+    void handMesh(int features);
+    bool meshHanded(int features) const;
+    std::map<int, ProgramMaking> handed_; // by meshProgramKey: with the driver, not asked for yet
+    std::set<int> aheadHanded_;           // the looks aheadHand has seen to
+    std::chrono::steady_clock::time_point strokeAt_{}; // when a stroke was last down
     void aheadTook(const AheadStep& a, double ms);
     void aheadUsed(int features);
     void aheadOfStroke(const MeshSlot& s, int features, const RenderSettings& settings, const std::function<void(const MeshProgram*)>& use);
@@ -1013,7 +1023,7 @@ private:
     static bool makeAheadTarget(AheadTarget& t, int target);
     static void dropAheadTarget(AheadTarget& t);
     std::set<int> aheadDone_;
-    bool pictureAhead_ = false, aheadWanted_ = false, aheadPicture_ = false;
+    bool pictureAhead_ = false, aheadSoon_ = false, aheadWaits_ = false, aheadWanted_ = false, aheadPicture_ = false;
     double aheadSpent_ = 0.0, aheadCarried_ = 0.0; // ms this frame, and the part of it before draw()
     int aheadLate_ = 0;
     bool drawFacts();

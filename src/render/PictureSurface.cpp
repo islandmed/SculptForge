@@ -343,27 +343,6 @@ void main() {
 }
 )";
 
-GLuint link(const std::string& vs, const std::string& fs) {
-    const auto compile = [](GLenum type, const std::string& text) {
-        const GLuint s = gl::CreateShader(type);
-        const char* src = text.c_str();
-        gl::ShaderSource(s, 1, &src, nullptr);
-        gl::CompileShader(s);
-        return s;
-    };
-    const GLuint v = compile(GL_VERTEX_SHADER, vs), f = compile(GL_FRAGMENT_SHADER, fs), p = gl::CreateProgram();
-    gl::AttachShader(p, v);
-    gl::AttachShader(p, f);
-    gl::LinkProgram(p);
-    GLint ok = 0;
-    gl::GetProgramiv(p, GL_LINK_STATUS, &ok);
-    gl::DeleteShader(v);
-    gl::DeleteShader(f);
-    if (ok) return p;
-    gl::DeleteProgram(p);
-    return 0;
-}
-
 void bindTexture(int unit, GLuint id) {
     gl::ActiveTexture(GL_TEXTURE0 + GLenum(unit));
     gl::BindTexture(GL_TEXTURE_2D, id);
@@ -372,6 +351,7 @@ void bindTexture(int unit, GLuint id) {
 } // namespace
 
 void PictureSurface::release() {
+    for (ProgramMaking& m : making_) dropProgram(m);
     for (GLuint* p : {&start_, &dab_, &draw_, &copy_})
         if (*p) gl::DeleteProgram(*p), *p = 0;
     if (vao_) gl::DeleteVertexArrays(1, &vao_), vao_ = 0;
@@ -411,12 +391,30 @@ bool PictureSurface::make(Texture& t, GLenum format, int w, int h) {
     return gl::CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
 }
 
-bool PictureSurface::nextProgram() {
+void PictureSurface::hand() {
+    for (int k = 0; k < kPrograms; ++k) handOne(k);
+}
+
+void PictureSurface::handOne(int which) {
+    if (vao_ || making_[which].program) return;
     const std::string head = "#version 330 core\n", fs = head + kPointSH;
-    if (!start_) return (start_ = link(kFullVS, fs + kNormalSH + kStartFS)) != 0;
-    if (!dab_) return (dab_ = link(kFullVS, head + kDabSH + kHeldSH + kDabFS)) != 0;
-    if (!draw_) return (draw_ = link(fs + kDabSH + kHeldSH + kShownSH + kDrawVS, fs + kNormalSH + kDabSH + kHeldSH + kShownSH + kValuesSH + kPictureShadeSH + kDrawFS)) != 0;
-    if (!copy_) return (copy_ = link(kFullVS, kCopyFS)) != 0;
+    const auto give = [&](int k, GLuint made, const std::string& v, const std::string& f) { if (k == which && !made) making_[k] = handProgram(v.c_str(), f.c_str()); };
+    give(0, start_, kFullVS, fs + kNormalSH + kStartFS);
+    give(1, dab_, kFullVS, head + kDabSH + kHeldSH + kDabFS);
+    give(2, draw_, fs + kDabSH + kHeldSH + kShownSH + kDrawVS, fs + kNormalSH + kDabSH + kHeldSH + kShownSH + kValuesSH + kPictureShadeSH + kDrawFS);
+    give(3, copy_, kFullVS, kCopyFS);
+}
+
+bool PictureSurface::handed() const { return std::all_of(std::begin(making_), std::end(making_), programDone); }
+
+bool PictureSurface::nextProgram() {
+    std::string error;
+    int k = 0;
+    for (GLuint* p : {&start_, &dab_, &draw_, &copy_}) {
+        handOne(k);
+        if (!*p) return (*p = takeProgram(making_[k], error)) != 0;
+        ++k;
+    }
     if (!vao_) gl::GenVertexArrays(1, &vao_);
     return true;
 }

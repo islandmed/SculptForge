@@ -12,7 +12,8 @@ expect_value symmetry_x == 0
 wait_idle
 interactive_strokes picture
 brush_size 40
-wait_value stroke_programs_wanted == 0 60
+wait 0.02
+expect_value stroke_programs_wanted == 0       # (all of them in the frame that first draws a heavy model: a press right after it finds them)
 expect_value stroke_programs >= 3
 expect_value picture_strokes == 1
 

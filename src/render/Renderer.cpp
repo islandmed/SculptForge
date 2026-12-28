@@ -1710,28 +1710,6 @@ constexpr GLint kWaitUnit = 16; // (the strokes that wait for the mesh, kWaitSH:
 constexpr GLenum kTexture8 = 0x84C8, kTexture9 = 0x84C9, kTexture10 = 0x84CA, kTexture11 = 0x84CB;
 constexpr GLenum kRgba16f = 0x881A, kRgb16f = 0x881B, kRg16f = 0x822F, kRg = 0x8227, kRepeat = 0x2901, kMaxLevel = 0x813D;
 
-GLuint compile(GLenum type, const char* src, std::string& error, const char* prefix = nullptr) {
-    GLuint s = gl::CreateShader(type);
-    if (!s) { // (0 with no GL error to read: this thread has no current context, or the driver is out of objects)
-        error = "Shader compile error: no current OpenGL context (the graphics driver gave no shader object)";
-        return 0;
-    }
-    const char* sources[2] = {prefix, src};
-    if (prefix) gl::ShaderSource(s, 2, sources, nullptr);
-    else gl::ShaderSource(s, 1, &src, nullptr);
-    gl::CompileShader(s);
-    GLint ok = 0;
-    gl::GetShaderiv(s, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-        char log[2048] = {};
-        gl::GetShaderInfoLog(s, sizeof log - 1, nullptr, log);
-        error = std::string("Shader compile error: ") + (*log ? log : "(empty driver log)");
-        gl::DeleteShader(s);
-        return 0;
-    }
-    return s;
-}
-
 // Renderer::keepPrograms: every program linked, by its sources, kept for the next Renderer in the same GL context.
 bool g_keepPrograms = false;
 std::unordered_map<std::string, GLuint> g_keptPrograms;
@@ -1740,14 +1718,18 @@ std::vector<GLuint> g_keptLitSpheres; // the built-in lit spheres' textures
 std::vector<char> g_keptLitSpheresFilled; // and which of them hold their pixels
 constexpr int kLitSphereSize = 256;
 
-GLuint linkNew(const char* vs, const char* fs, std::string& error, const char* fsPrefix, const char* gs);
+std::string programText(const char* vs, const char* fs, const char* fsPrefix, const char* gs) {
+    return std::string(vs) + '\x1f' + (fsPrefix ? fsPrefix : "") + '\x1f' + fs + '\x1f' + (gs ? gs : "");
+}
 
 // `fsPrefix` goes before the fragment source (the #version line and defines); `gs` is an optional geometry shader.
 GLuint link(const char* vs, const char* fs, std::string& error, const char* fsPrefix = nullptr, const char* gs = nullptr) {
-    if (!g_keepPrograms) return linkNew(vs, fs, error, fsPrefix, gs);
-    std::string key = std::string(vs) + '\x1f' + (fsPrefix ? fsPrefix : "") + '\x1f' + fs + '\x1f' + (gs ? gs : "");
+    ProgramMaking m;
+    if (!g_keepPrograms) return m = handProgram(vs, fs, fsPrefix, gs), takeProgram(m, error);
+    std::string key = programText(vs, fs, fsPrefix, gs);
     if (const auto it = g_keptPrograms.find(key); it != g_keptPrograms.end()) return it->second;
-    const GLuint p = linkNew(vs, fs, error, fsPrefix, gs);
+    m = handProgram(vs, fs, fsPrefix, gs);
+    const GLuint p = takeProgram(m, error);
     if (p) g_keptPrograms.emplace(std::move(key), p);
     return p;
 }
@@ -1758,40 +1740,6 @@ void deleteProgram(GLuint p) {
         for (const auto& [key, kept] : g_keptPrograms)
             if (kept == p) return;
     gl::DeleteProgram(p);
-}
-
-GLuint linkNew(const char* vs, const char* fs, std::string& error, const char* fsPrefix, const char* gs) {
-    GLuint v = compile(GL_VERTEX_SHADER, vs, error);
-    if (!v) return 0;
-    GLuint f = compile(GL_FRAGMENT_SHADER, fs, error, fsPrefix);
-    if (!f) {
-        gl::DeleteShader(v);
-        return 0;
-    }
-    GLuint g = gs ? compile(GL_GEOMETRY_SHADER, gs, error) : 0;
-    if (gs && !g) {
-        gl::DeleteShader(v);
-        gl::DeleteShader(f);
-        return 0;
-    }
-    GLuint p = gl::CreateProgram();
-    gl::AttachShader(p, v);
-    gl::AttachShader(p, f);
-    if (g) gl::AttachShader(p, g);
-    gl::LinkProgram(p);
-    gl::DeleteShader(v);
-    gl::DeleteShader(f);
-    if (g) gl::DeleteShader(g);
-    GLint ok = 0;
-    gl::GetProgramiv(p, GL_LINK_STATUS, &ok);
-    if (!ok) {
-        char log[2048] = {};
-        gl::GetProgramInfoLog(p, sizeof log - 1, nullptr, log);
-        error = std::string("Shader link error: ") + (*log ? log : "(empty driver log)");
-        gl::DeleteProgram(p);
-        return 0;
-    }
-    return p;
 }
 
 } // namespace
@@ -1940,6 +1888,29 @@ bool Renderer::init(std::string& error) {
     return true;
 }
 
+namespace {
+struct MeshTexts { std::string vs, fs, gs; };
+MeshTexts meshTexts(int features, bool micro, bool ghost, bool textured) {
+    const std::string prefix = "#version 330 core\n" + Renderer::meshProgramDefines(features);
+    return {prefix + (micro ? microVertexShaderSource() : (ghost ? std::string(kDabSH) + kWaitSH : std::string()) + std::string(kMeshVS)), prefix + kMeshFS, textured ? prefix + kMeshGS : std::string()};
+}
+} // namespace
+
+// To the driver now, nothing asked back; meshProgram takes it.
+void Renderer::handMesh(int features) {
+    features = meshProgramKey(features);
+    if (programs_[features].id || programs_[features].failed || handed_.contains(features)) return;
+    const MeshTexts t = meshTexts(features, features & kMicro, features & kGhost, features & kTextured);
+    const char* gs = t.gs.empty() ? nullptr : t.gs.c_str();
+    if (g_keepPrograms && g_keptPrograms.contains(programText(t.vs.c_str(), t.fs.c_str(), nullptr, gs))) return; // (linked already)
+    handed_.emplace(features, handProgram(t.vs.c_str(), t.fs.c_str(), nullptr, gs));
+}
+
+bool Renderer::meshHanded(int features) const { // the driver is done with it, or it was never handed over
+    const auto it = handed_.find(meshProgramKey(features));
+    return it == handed_.end() || programDone(it->second);
+}
+
 const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     features = meshProgramKey(features);
     MeshProgram& p = programs_[features];
@@ -1949,10 +1920,14 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
         return next == features ? nullptr : meshProgram(next);
     };
     if (p.failed) return simpler(); // (not every frame again)
-    const std::string prefix = "#version 330 core\n" + meshProgramDefines(features);
-    const std::string vs = prefix + ((features & kMicro) ? microVertexShaderSource() : ((features & kGhost) ? std::string(kDabSH) + kWaitSH : std::string()) + std::string(kMeshVS)), fs = prefix + kMeshFS,
-                      gs = prefix + kMeshGS;
-    p.id = link(vs.c_str(), fs.c_str(), programError_, nullptr, (features & kTextured) ? gs.c_str() : nullptr);
+    const MeshTexts t = meshTexts(features, features & kMicro, features & kGhost, features & kTextured);
+    const char* gs = t.gs.empty() ? nullptr : t.gs.c_str();
+    if (auto handed = handed_.extract(features)) {
+        p.id = takeProgram(handed.mapped(), programError_);
+        if (p.id && g_keepPrograms) g_keptPrograms.emplace(programText(t.vs.c_str(), t.fs.c_str(), nullptr, gs), p.id);
+    } else {
+        p.id = link(t.vs.c_str(), t.fs.c_str(), programError_, nullptr, gs);
+    }
     if (!p.id) {
         // A mesh variant the driver won't build (a mobile GLSL compiler's limit, say) used to leave the mesh undrawn
         // with nothing in the log; now it says so once and the next simpler variant draws.
@@ -2406,6 +2381,8 @@ void Renderer::shutdown() {
     gl::DeleteBuffers(1, &dummyUintBufferData_);
     gl::DeleteTextures(1, &dummyUintBufferTexture_);
     gl::DeleteTextures(1, &dummyUv2D_);
+    for (auto& [key, m] : handed_) dropProgram(m);
+    handed_.clear();
     for (MeshProgram& p : programs_) {
         deleteProgram(p.id);
         p = MeshProgram();
@@ -5369,7 +5346,7 @@ void Renderer::drawReferences(bool behind, const glm::mat4& view, const glm::mat
 void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, const RenderSettings& settings,
                     const Viewport& viewport) {
     drawnTwice_ += waitingOnMesh_ > 0 && !spreading();
-    if (!thumbnailPass_) aheadWanted_ = false, aheadSpent_ = std::exchange(aheadCarried_, 0.0); // (RendererAhead.cpp)
+    if (!thumbnailPass_) aheadWanted_ = false, aheadSpent_ = std::exchange(aheadCarried_, 0.0), aheadHand(settings); // (RendererAhead.cpp)
     if (!settings.motionProxy) lodBudget_ = triangleBudget(settings); // (sync builds coarse levels of meshes over it)
     // SF_FRAME_LOG=ms (App.cpp): a draw slower than that says where its time went (lit spheres, environment, Parts).
     static const double drawLogMs = std::getenv("SF_FRAME_LOG") ? std::atof(std::getenv("SF_FRAME_LOG")) : -1.0;
@@ -6232,7 +6209,9 @@ void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, int litspher
     std::vector<AheadStep> needs;
     if (!factsPass_ && !thumbnailPass_ && !settings.fullDetail) needs = strokeNeeds(s, features, drawnSamples());
     if (lives && !needs.empty()) aheadUsed(features | kLive);
-    const bool wanted = !lives && !needs.empty(), warms = wanted && aheadMay(settings);
+    if (!needs.empty() && !aheadWaits_) handMesh(features | kLive);
+    const bool wanted = !lives && !needs.empty(), opens = aheadOpens(s, settings), warms = wanted && (opens || (aheadMay(settings) && meshHanded(features | kLive)));
+    if (!factsPass_ && !thumbnailPass_) ++s.strokeFrames;
     const auto warmStart = std::chrono::steady_clock::now();
     const MeshProgram* live = lives || warms ? meshProgram(features | kLive) : nullptr;
     if (live == p) live = nullptr; // (the driver won't have it: the stored shading, late)

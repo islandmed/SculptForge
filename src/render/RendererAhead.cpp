@@ -1,7 +1,9 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The shader programs a stroke needs, made while the view rests. This is the ONE place that lists them (strokeNeeds): the press, the picture under the
+// The shader programs a stroke needs, made before it. They go to the driver with the app's first frame (aheadHand), which asks nothing back; the draws that
+// finish them are made in the frame that opens a heavy model, else while the view rests, never within a second of a stroke: that is when the next one
+// begins. This is the ONE place that lists them (strokeNeeds): the press, the picture under the
 // pen, the draft while it moves, the view turned with strokes still waiting, and the undo of a Micro level. A program is made by DRAWING with it, into a
 // target of the kind it will be used on: many drivers finish a program only at its first draw, for the target's format and samples (1.76 s at the first
 // press of a new install, 12-27). Whatever comes to need a program of its own in a stroke gets a line in strokeNeeds; strokeProgramsLate() counts
@@ -21,6 +23,8 @@ namespace {
 constexpr int kFactsTarget = 63;       // AheadStep::target: what drawFacts draws into; else the samples a pixel
 constexpr double kFrameMs = 8.0;       // a frame begins no further program after so much work on them
 constexpr double kRestSeconds = 0.15;  // the view stands still for so long first: a program of an empty shader cache can take half a second
+constexpr double kHandMs = 5.0;        // a driver that takes longer to be handed a program builds it meanwhile
+constexpr double kAfterStroke = 1.0;   // seconds after a stroke with no program made
 constexpr int kSide = 16;              // the targets' size: what is drawn there is never seen
 constexpr GLenum kDrawFramebufferBinding = 0x8CA6, kViewport = 0x0BA2, kRgba16UI = 0x8D76, kRgbaInteger = 0x8D99, kRgba16F = 0x881A, kHalfFloat = 0x140B, kUnsignedShort = 0x1403;
 
@@ -73,7 +77,35 @@ static bool neverAhead() { // (to compare)
 }
 
 bool Renderer::aheadMay(const RenderSettings& settings) const {
-    return !neverAhead() && !thumbnailPass_ && !factsPass_ && !settings.fullDetail && !settings.motionProxy && !settings.stroking && settings.stillSeconds >= kRestSeconds && aheadSpent_ < kFrameMs;
+    return !neverAhead() && !thumbnailPass_ && !factsPass_ && !settings.fullDetail && !settings.motionProxy && !settings.stroking && settings.stillSeconds >= kRestSeconds && aheadSpent_ < kFrameMs &&
+           msSince(strokeAt_) >= kAfterStroke * 1000.0;
+}
+
+bool Renderer::aheadOpens(const MeshSlot& s, const RenderSettings& settings) const {
+    return s.strokeFrames == 0 && (pictureAhead_ || s.micro) && !neverAhead() && !thumbnailPass_ && !factsPass_ && !settings.fullDetail && !settings.stroking;
+}
+
+// Once a look: what strokes on a plain or a painted model will want in it, a Micro level's two, and the picture's.
+void Renderer::aheadHand(const RenderSettings& settings) {
+    if (settings.stroking) strokeAt_ = std::chrono::steady_clock::now();
+    const int look = settings.pbr() && envTexture_ ? kPbr : 0;
+    if (!aheadSoon_ || neverAhead() || settings.fullDetail || settings.stroking || !aheadHanded_.insert(look).second) return;
+    const auto start = std::chrono::steady_clock::now();
+    // Some drivers build a program while it is handed over, whatever is asked (Mesa: all of these 2.5 s, 12-28). The smallest ones tell; then the app's start
+    // waits for no more, and the frame that opens a heavy model, which takes seconds anyway, makes what that model needs.
+    auto waited = [&, at = start]() mutable {
+        const double ms = msSince(std::exchange(at, std::chrono::steady_clock::now()));
+        return aheadWaits_ |= ms > kHandMs;
+    };
+    std::vector<int> all{kFacts, look | kFacts | kGhost, look | kGhost, look | kFlat, look | kGhost | kFlat};
+    for (const int more : {kFacts, kFacts | kGhost, kGhost, kFlat, kGhost | kFlat}) all.push_back(look | kPaint | more);
+    for (const int more : {0, int(kTiles), int(kWide), kTiles | kWide}) all.push_back(look | kMicro | more), all.push_back(look | kMicro | more | kLive);
+    for (size_t k = 0; k < all.size() && !aheadWaits_; ++k) {
+        handMesh(all[k]);
+        waited();
+    }
+    if (!aheadWaits_ && !picture_.failed()) picture_.hand(); // (the dearest)
+    if (logged()) SDL_Log("stroke programs: %zu with the driver, handed over in %.1f ms", handed_.size(), msSince(start));
 }
 
 void Renderer::aheadTook(const AheadStep& a, double ms) {
@@ -92,7 +124,9 @@ void Renderer::aheadUsed(int features) {
 
 // Within drawSlot, the Part's buffers ready to draw. `use` sets a program and its uniforms.
 void Renderer::aheadOfStroke(const MeshSlot& s, int features, const RenderSettings& settings, const std::function<void(const MeshProgram*)>& use) {
-    if (s.strokeFrames++ < 1 || thumbnailPass_ || settings.fullDetail) return; // (the frame that first shows it isn't made slower)
+    const bool opens = aheadOpens(s, settings);
+    if (thumbnailPass_ || settings.fullDetail) return;
+    if (s.strokeFrames++ < 1 && !opens) return; // (the frame that first shows a light model isn't made slower)
     if ((features & kTextured) && !s.texturedChecked) return;                  // (the driver has yet to take its texture)
     const auto layout = s.order.clusters();
     uint32_t one = 0;
@@ -101,7 +135,10 @@ void Renderer::aheadOfStroke(const MeshSlot& s, int features, const RenderSettin
     const std::vector<AheadStep> needs = strokeNeeds(s, features, drawnSamples());
     aheadPicture_ = std::none_of(needs.begin(), needs.end(), [](const AheadStep& a) { return a.picture; });
     aheadWanted_ |= !neverAhead() && (!needs.empty() || !s.strokeUploaded);
-    if (!aheadMay(settings)) return;
+    if (!aheadWaits_)
+        for (const AheadStep& a : needs)
+            if (a.what == AheadStep::What::Mesh) handMesh(a.features);
+    if (!opens && !aheadMay(settings)) return;
     if (!s.strokeUploaded) { // a stroke uploads' path, once: some drivers move the buffer at the first (nothing changes)
         const auto start = std::chrono::steady_clock::now();
         std::vector<PackedVertex> verts(layout[one].vertexCount);
@@ -124,7 +161,8 @@ void Renderer::aheadOfStroke(const MeshSlot& s, int features, const RenderSettin
     bool any = false;
     for (const AheadStep& a : needs) {
         if (a.what != AheadStep::What::Mesh) continue; // (aheadOfPicture's)
-        if (aheadSpent_ >= kFrameMs) break;
+        if (!opens && aheadSpent_ >= kFrameMs) break;
+        if (!opens && !meshHanded(a.features)) continue; // (the driver is still at it)
         const auto start = std::chrono::steady_clock::now();
         const MeshProgram* p = meshProgram(a.features);
         AheadTarget to;
@@ -147,17 +185,31 @@ void Renderer::aheadOfStroke(const MeshSlot& s, int features, const RenderSettin
     }
     if (any) gl::Viewport(box[0], box[1], box[2], box[3]);
     lastDrawn_ = drawn;
+    if (opens) { // (what is left, and whether a press finds all of it: known now, not in the next frame)
+        const std::vector<AheadStep> left = strokeNeeds(s, features, drawnSamples());
+        aheadPicture_ = std::none_of(left.begin(), left.end(), [](const AheadStep& a) { return a.picture; });
+        aheadWanted_ = !left.empty();
+    }
 }
 
 // Before the view is drawn (the picture's programs leave textures and the depth test as they like).
 void Renderer::aheadOfPicture(const RenderSettings& settings) {
     aheadSpent_ = 0.0;
-    if (!pictureAhead_ || pictureHeld_ || picture_.failed() || pictureFrom_.z == 0 || !pictureLook_.material.drawable()) return;
-    for (int k = 0; k < ScreenPicture::kAheadParts && aheadMay(settings); ++k) {
+    bool opens = false;
+    for (const DrawItem& i : drawList_)
+        for (const MeshSlot& s : slots_) opens |= i.active && s.id == i.id && aheadOpens(s, settings);
+    if (!pictureAhead_ || pictureHeld_ || picture_.failed() || (pictureFrom_.z == 0 && !opens)) return;
+    const PictureSurface::Look look = opens ? pictureLook(settings) : pictureLook_;
+    if (!look.material.drawable()) return;
+    for (int k = 0; k < ScreenPicture::kAheadParts && (opens || aheadMay(settings)); ++k) {
         const AheadStep a{AheadStep::What::Picture, k, 0, true};
         if (aheadDone_.contains(aheadKey(a))) continue;
         const auto start = std::chrono::steady_clock::now();
-        picture_.ahead(k, pictureLook_);
+        if (!opens && !picture_.handed()) { // (the driver is still at them)
+            aheadWanted_ = true;
+            break;
+        }
+        picture_.ahead(k, look);
         aheadTook(a, msSince(start));
     }
     aheadCarried_ = aheadSpent_;
