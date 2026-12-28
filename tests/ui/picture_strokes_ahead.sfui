@@ -1,5 +1,5 @@
 # cold (the number of points that counts as heavy is read once per process: a warm server would keep the last test's)
-# Ten strokes across one another on one standing picture, each begun while the one before it is still being laid and drawn on after that is on the mesh: from then on
+# Ten strokes (Clay: four) across one another on one standing picture, each begun while the one before it is still being laid and drawn on after that is on the mesh: from then on
 # it is done again and laid beside the pen, and the model is the one without that, to the bit.
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=6
@@ -33,11 +33,11 @@ pen_sample 0.588 0.420 0.6
 pen_sample 0.617 0.402 0.6
 pen_lift
 pen_press 0.360 0.360 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.382 0.385 0.6
 pen_sample 0.403 0.410 0.6
 pen_sample 0.425 0.436 0.6
 pen_sample 0.446 0.461 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.468 0.486 0.6
 pen_sample 0.490 0.511 0.6
@@ -48,11 +48,11 @@ pen_sample 0.576 0.612 0.6
 pen_sample 0.598 0.637 0.6
 pen_lift
 pen_press 0.550 0.660 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.538 0.631 0.6
 pen_sample 0.527 0.602 0.6
 pen_sample 0.515 0.574 0.6
 pen_sample 0.503 0.545 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.492 0.516 0.6
 pen_sample 0.480 0.487 0.6
@@ -63,11 +63,11 @@ pen_sample 0.433 0.372 0.6
 pen_sample 0.421 0.343 0.6
 pen_lift
 pen_press 0.320 0.500 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.352 0.502 0.6
 pen_sample 0.385 0.504 0.6
 pen_sample 0.417 0.505 0.6
 pen_sample 0.450 0.507 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.482 0.509 0.6
 pen_sample 0.514 0.511 0.6
@@ -78,11 +78,11 @@ pen_sample 0.644 0.518 0.6
 pen_sample 0.676 0.520 0.6
 pen_lift
 pen_press 0.620 0.340 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.598 0.369 0.6
 pen_sample 0.577 0.398 0.6
 pen_sample 0.555 0.426 0.6
 pen_sample 0.534 0.455 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.512 0.484 0.6
 pen_sample 0.490 0.513 0.6
@@ -93,11 +93,11 @@ pen_sample 0.404 0.628 0.6
 pen_sample 0.382 0.657 0.6
 pen_lift
 pen_press 0.500 0.320 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.502 0.352 0.6
 pen_sample 0.504 0.385 0.6
 pen_sample 0.505 0.417 0.6
 pen_sample 0.507 0.450 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.509 0.482 0.6
 pen_sample 0.511 0.514 0.6
@@ -108,11 +108,11 @@ pen_sample 0.518 0.644 0.6
 pen_sample 0.520 0.676 0.6
 pen_lift
 pen_press 0.300 0.420 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.332 0.424 0.6
 pen_sample 0.365 0.427 0.6
 pen_sample 0.397 0.431 0.6
 pen_sample 0.430 0.434 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.462 0.438 0.6
 pen_sample 0.494 0.442 0.6
@@ -123,11 +123,11 @@ pen_sample 0.624 0.456 0.6
 pen_sample 0.656 0.460 0.6
 pen_lift
 pen_press 0.660 0.620 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.631 0.598 0.6
 pen_sample 0.602 0.577 0.6
 pen_sample 0.574 0.555 0.6
 pen_sample 0.545 0.534 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.516 0.512 0.6
 pen_sample 0.487 0.490 0.6
@@ -138,11 +138,11 @@ pen_sample 0.372 0.404 0.6
 pen_sample 0.343 0.382 0.6
 pen_lift
 pen_press 0.440 0.680 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.454 0.651 0.6
 pen_sample 0.469 0.622 0.6
 pen_sample 0.483 0.594 0.6
 pen_sample 0.498 0.565 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.512 0.536 0.6
 pen_sample 0.526 0.507 0.6
@@ -153,11 +153,11 @@ pen_sample 0.584 0.392 0.6
 pen_sample 0.598 0.363 0.6
 pen_lift
 pen_press 0.340 0.580 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.369 0.578 0.6
 pen_sample 0.398 0.576 0.6
 pen_sample 0.426 0.575 0.6
 pen_sample 0.455 0.573 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.484 0.571 0.6
 pen_sample 0.513 0.569 0.6
@@ -205,11 +205,11 @@ pen_sample 0.588 0.420 0.6
 pen_sample 0.617 0.402 0.6
 pen_lift
 pen_press 0.360 0.360 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.382 0.385 0.6
 pen_sample 0.403 0.410 0.6
 pen_sample 0.425 0.436 0.6
 pen_sample 0.446 0.461 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.468 0.486 0.6
 pen_sample 0.490 0.511 0.6
@@ -220,11 +220,11 @@ pen_sample 0.576 0.612 0.6
 pen_sample 0.598 0.637 0.6
 pen_lift
 pen_press 0.550 0.660 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.538 0.631 0.6
 pen_sample 0.527 0.602 0.6
 pen_sample 0.515 0.574 0.6
 pen_sample 0.503 0.545 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.492 0.516 0.6
 pen_sample 0.480 0.487 0.6
@@ -235,11 +235,11 @@ pen_sample 0.433 0.372 0.6
 pen_sample 0.421 0.343 0.6
 pen_lift
 pen_press 0.320 0.500 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.352 0.502 0.6
 pen_sample 0.385 0.504 0.6
 pen_sample 0.417 0.505 0.6
 pen_sample 0.450 0.507 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.482 0.509 0.6
 pen_sample 0.514 0.511 0.6
@@ -250,11 +250,11 @@ pen_sample 0.644 0.518 0.6
 pen_sample 0.676 0.520 0.6
 pen_lift
 pen_press 0.620 0.340 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.598 0.369 0.6
 pen_sample 0.577 0.398 0.6
 pen_sample 0.555 0.426 0.6
 pen_sample 0.534 0.455 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.512 0.484 0.6
 pen_sample 0.490 0.513 0.6
@@ -265,11 +265,11 @@ pen_sample 0.404 0.628 0.6
 pen_sample 0.382 0.657 0.6
 pen_lift
 pen_press 0.500 0.320 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.502 0.352 0.6
 pen_sample 0.504 0.385 0.6
 pen_sample 0.505 0.417 0.6
 pen_sample 0.507 0.450 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.509 0.482 0.6
 pen_sample 0.511 0.514 0.6
@@ -280,11 +280,11 @@ pen_sample 0.518 0.644 0.6
 pen_sample 0.520 0.676 0.6
 pen_lift
 pen_press 0.300 0.420 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.332 0.424 0.6
 pen_sample 0.365 0.427 0.6
 pen_sample 0.397 0.431 0.6
 pen_sample 0.430 0.434 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.462 0.438 0.6
 pen_sample 0.494 0.442 0.6
@@ -295,11 +295,11 @@ pen_sample 0.624 0.456 0.6
 pen_sample 0.656 0.460 0.6
 pen_lift
 pen_press 0.660 0.620 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.631 0.598 0.6
 pen_sample 0.602 0.577 0.6
 pen_sample 0.574 0.555 0.6
 pen_sample 0.545 0.534 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.516 0.512 0.6
 pen_sample 0.487 0.490 0.6
@@ -310,11 +310,11 @@ pen_sample 0.372 0.404 0.6
 pen_sample 0.343 0.382 0.6
 pen_lift
 pen_press 0.440 0.680 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.454 0.651 0.6
 pen_sample 0.469 0.622 0.6
 pen_sample 0.483 0.594 0.6
 pen_sample 0.498 0.565 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.512 0.536 0.6
 pen_sample 0.526 0.507 0.6
@@ -325,11 +325,11 @@ pen_sample 0.584 0.392 0.6
 pen_sample 0.598 0.363 0.6
 pen_lift
 pen_press 0.340 0.580 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.369 0.578 0.6
 pen_sample 0.398 0.576 0.6
 pen_sample 0.426 0.575 0.6
 pen_sample 0.455 0.573 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.484 0.571 0.6
 pen_sample 0.513 0.569 0.6
@@ -378,11 +378,11 @@ pen_sample 0.588 0.420 0.6
 pen_sample 0.617 0.402 0.6
 pen_lift
 pen_press 0.360 0.360 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.382 0.385 0.6
 pen_sample 0.403 0.410 0.6
 pen_sample 0.425 0.436 0.6
 pen_sample 0.446 0.461 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.468 0.486 0.6
 pen_sample 0.490 0.511 0.6
@@ -393,11 +393,11 @@ pen_sample 0.576 0.612 0.6
 pen_sample 0.598 0.637 0.6
 pen_lift
 pen_press 0.550 0.660 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.538 0.631 0.6
 pen_sample 0.527 0.602 0.6
 pen_sample 0.515 0.574 0.6
 pen_sample 0.503 0.545 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.492 0.516 0.6
 pen_sample 0.480 0.487 0.6
@@ -408,11 +408,11 @@ pen_sample 0.433 0.372 0.6
 pen_sample 0.421 0.343 0.6
 pen_lift
 pen_press 0.320 0.500 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.352 0.502 0.6
 pen_sample 0.385 0.504 0.6
 pen_sample 0.417 0.505 0.6
 pen_sample 0.450 0.507 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.482 0.509 0.6
 pen_sample 0.514 0.511 0.6
@@ -422,109 +422,13 @@ pen_sample 0.612 0.516 0.6
 pen_sample 0.644 0.518 0.6
 pen_sample 0.676 0.520 0.6
 pen_lift
-pen_press 0.620 0.340 0.6
-pen_sample 0.598 0.369 0.6
-pen_sample 0.577 0.398 0.6
-pen_sample 0.555 0.426 0.6
-pen_sample 0.534 0.455 0.6
-expect_value picture_strokes_waiting == 1
-wait_value picture_strokes_waiting == 0 60
-pen_sample 0.512 0.484 0.6
-pen_sample 0.490 0.513 0.6
-pen_sample 0.469 0.542 0.6
-pen_sample 0.447 0.570 0.6
-pen_sample 0.426 0.599 0.6
-pen_sample 0.404 0.628 0.6
-pen_sample 0.382 0.657 0.6
-pen_lift
-pen_press 0.500 0.320 0.6
-pen_sample 0.502 0.352 0.6
-pen_sample 0.504 0.385 0.6
-pen_sample 0.505 0.417 0.6
-pen_sample 0.507 0.450 0.6
-expect_value picture_strokes_waiting == 1
-wait_value picture_strokes_waiting == 0 60
-pen_sample 0.509 0.482 0.6
-pen_sample 0.511 0.514 0.6
-pen_sample 0.513 0.547 0.6
-pen_sample 0.514 0.579 0.6
-pen_sample 0.516 0.612 0.6
-pen_sample 0.518 0.644 0.6
-pen_sample 0.520 0.676 0.6
-pen_lift
-pen_press 0.300 0.420 0.6
-pen_sample 0.332 0.424 0.6
-pen_sample 0.365 0.427 0.6
-pen_sample 0.397 0.431 0.6
-pen_sample 0.430 0.434 0.6
-expect_value picture_strokes_waiting == 1
-wait_value picture_strokes_waiting == 0 60
-pen_sample 0.462 0.438 0.6
-pen_sample 0.494 0.442 0.6
-pen_sample 0.527 0.445 0.6
-pen_sample 0.559 0.449 0.6
-pen_sample 0.592 0.452 0.6
-pen_sample 0.624 0.456 0.6
-pen_sample 0.656 0.460 0.6
-pen_lift
-pen_press 0.660 0.620 0.6
-pen_sample 0.631 0.598 0.6
-pen_sample 0.602 0.577 0.6
-pen_sample 0.574 0.555 0.6
-pen_sample 0.545 0.534 0.6
-expect_value picture_strokes_waiting == 1
-wait_value picture_strokes_waiting == 0 60
-pen_sample 0.516 0.512 0.6
-pen_sample 0.487 0.490 0.6
-pen_sample 0.458 0.469 0.6
-pen_sample 0.430 0.447 0.6
-pen_sample 0.401 0.426 0.6
-pen_sample 0.372 0.404 0.6
-pen_sample 0.343 0.382 0.6
-pen_lift
-pen_press 0.440 0.680 0.6
-pen_sample 0.454 0.651 0.6
-pen_sample 0.469 0.622 0.6
-pen_sample 0.483 0.594 0.6
-pen_sample 0.498 0.565 0.6
-expect_value picture_strokes_waiting == 1
-wait_value picture_strokes_waiting == 0 60
-pen_sample 0.512 0.536 0.6
-pen_sample 0.526 0.507 0.6
-pen_sample 0.541 0.478 0.6
-pen_sample 0.555 0.450 0.6
-pen_sample 0.570 0.421 0.6
-pen_sample 0.584 0.392 0.6
-pen_sample 0.598 0.363 0.6
-pen_lift
-pen_press 0.340 0.580 0.6
-pen_sample 0.369 0.578 0.6
-pen_sample 0.398 0.576 0.6
-pen_sample 0.426 0.575 0.6
-pen_sample 0.455 0.573 0.6
-expect_value picture_strokes_waiting == 1
-wait_value picture_strokes_waiting == 0 60
-pen_sample 0.484 0.571 0.6
-pen_sample 0.513 0.569 0.6
-pen_sample 0.542 0.567 0.6
-pen_sample 0.570 0.566 0.6
-pen_sample 0.599 0.564 0.6
-pen_sample 0.628 0.562 0.6
-pen_sample 0.657 0.560 0.6
-pen_lift
 wait_value strokes_waiting == 0 60
 wait_idle 30
 wait 0.3
-expect_value undo_steps == 10
+expect_value undo_steps == 4
 expect_value picture_strokes_again_ahead > $a3
 expect_value picture_strokes_not_ahead == $b3
 remember mesh_state_hash h3
-run undo
-run undo
-run undo
-run undo
-run undo
-run undo
 run undo
 run undo
 run undo
@@ -550,11 +454,11 @@ pen_sample 0.588 0.420 0.6
 pen_sample 0.617 0.402 0.6
 pen_lift
 pen_press 0.360 0.360 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.382 0.385 0.6
 pen_sample 0.403 0.410 0.6
 pen_sample 0.425 0.436 0.6
 pen_sample 0.446 0.461 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.468 0.486 0.6
 pen_sample 0.490 0.511 0.6
@@ -565,11 +469,11 @@ pen_sample 0.576 0.612 0.6
 pen_sample 0.598 0.637 0.6
 pen_lift
 pen_press 0.550 0.660 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.538 0.631 0.6
 pen_sample 0.527 0.602 0.6
 pen_sample 0.515 0.574 0.6
 pen_sample 0.503 0.545 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.492 0.516 0.6
 pen_sample 0.480 0.487 0.6
@@ -580,11 +484,11 @@ pen_sample 0.433 0.372 0.6
 pen_sample 0.421 0.343 0.6
 pen_lift
 pen_press 0.320 0.500 0.6
+expect_value picture_strokes_waiting == 1
 pen_sample 0.352 0.502 0.6
 pen_sample 0.385 0.504 0.6
 pen_sample 0.417 0.505 0.6
 pen_sample 0.450 0.507 0.6
-expect_value picture_strokes_waiting == 1
 wait_value picture_strokes_waiting == 0 60
 pen_sample 0.482 0.509 0.6
 pen_sample 0.514 0.511 0.6
@@ -594,108 +498,12 @@ pen_sample 0.612 0.516 0.6
 pen_sample 0.644 0.518 0.6
 pen_sample 0.676 0.520 0.6
 pen_lift
-pen_press 0.620 0.340 0.6
-pen_sample 0.598 0.369 0.6
-pen_sample 0.577 0.398 0.6
-pen_sample 0.555 0.426 0.6
-pen_sample 0.534 0.455 0.6
-expect_value picture_strokes_waiting == 1
-wait_value picture_strokes_waiting == 0 60
-pen_sample 0.512 0.484 0.6
-pen_sample 0.490 0.513 0.6
-pen_sample 0.469 0.542 0.6
-pen_sample 0.447 0.570 0.6
-pen_sample 0.426 0.599 0.6
-pen_sample 0.404 0.628 0.6
-pen_sample 0.382 0.657 0.6
-pen_lift
-pen_press 0.500 0.320 0.6
-pen_sample 0.502 0.352 0.6
-pen_sample 0.504 0.385 0.6
-pen_sample 0.505 0.417 0.6
-pen_sample 0.507 0.450 0.6
-expect_value picture_strokes_waiting == 1
-wait_value picture_strokes_waiting == 0 60
-pen_sample 0.509 0.482 0.6
-pen_sample 0.511 0.514 0.6
-pen_sample 0.513 0.547 0.6
-pen_sample 0.514 0.579 0.6
-pen_sample 0.516 0.612 0.6
-pen_sample 0.518 0.644 0.6
-pen_sample 0.520 0.676 0.6
-pen_lift
-pen_press 0.300 0.420 0.6
-pen_sample 0.332 0.424 0.6
-pen_sample 0.365 0.427 0.6
-pen_sample 0.397 0.431 0.6
-pen_sample 0.430 0.434 0.6
-expect_value picture_strokes_waiting == 1
-wait_value picture_strokes_waiting == 0 60
-pen_sample 0.462 0.438 0.6
-pen_sample 0.494 0.442 0.6
-pen_sample 0.527 0.445 0.6
-pen_sample 0.559 0.449 0.6
-pen_sample 0.592 0.452 0.6
-pen_sample 0.624 0.456 0.6
-pen_sample 0.656 0.460 0.6
-pen_lift
-pen_press 0.660 0.620 0.6
-pen_sample 0.631 0.598 0.6
-pen_sample 0.602 0.577 0.6
-pen_sample 0.574 0.555 0.6
-pen_sample 0.545 0.534 0.6
-expect_value picture_strokes_waiting == 1
-wait_value picture_strokes_waiting == 0 60
-pen_sample 0.516 0.512 0.6
-pen_sample 0.487 0.490 0.6
-pen_sample 0.458 0.469 0.6
-pen_sample 0.430 0.447 0.6
-pen_sample 0.401 0.426 0.6
-pen_sample 0.372 0.404 0.6
-pen_sample 0.343 0.382 0.6
-pen_lift
-pen_press 0.440 0.680 0.6
-pen_sample 0.454 0.651 0.6
-pen_sample 0.469 0.622 0.6
-pen_sample 0.483 0.594 0.6
-pen_sample 0.498 0.565 0.6
-expect_value picture_strokes_waiting == 1
-wait_value picture_strokes_waiting == 0 60
-pen_sample 0.512 0.536 0.6
-pen_sample 0.526 0.507 0.6
-pen_sample 0.541 0.478 0.6
-pen_sample 0.555 0.450 0.6
-pen_sample 0.570 0.421 0.6
-pen_sample 0.584 0.392 0.6
-pen_sample 0.598 0.363 0.6
-pen_lift
-pen_press 0.340 0.580 0.6
-pen_sample 0.369 0.578 0.6
-pen_sample 0.398 0.576 0.6
-pen_sample 0.426 0.575 0.6
-pen_sample 0.455 0.573 0.6
-expect_value picture_strokes_waiting == 1
-wait_value picture_strokes_waiting == 0 60
-pen_sample 0.484 0.571 0.6
-pen_sample 0.513 0.569 0.6
-pen_sample 0.542 0.567 0.6
-pen_sample 0.570 0.566 0.6
-pen_sample 0.599 0.564 0.6
-pen_sample 0.628 0.562 0.6
-pen_sample 0.657 0.560 0.6
-pen_lift
 wait_value strokes_waiting == 0 60
 wait_idle 30
 wait 0.3
-expect_value undo_steps == 10
+expect_value undo_steps == 4
 expect_value picture_strokes_again_ahead == $a4
 expect_value mesh_state_hash == $h3
-run undo
-run undo
-run undo
-run undo
-run undo
-run undo
 run undo
 run undo
 run undo

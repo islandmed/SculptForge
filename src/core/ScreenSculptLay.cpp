@@ -744,10 +744,11 @@ bool ScreenSculpt::Ground::kept(size_t i, uint32_t step) const {
 
 ScreenSculpt::Under ScreenSculpt::planeUnder(OnMesh& d, const glm::vec3& at, float pixels, bool shown) {
     const OnMesh bare = d;
+    const size_t enough = enoughFor(d.kernel.type);
     const Mesh* const was = asking_.mesh;
     const uint32_t least = 4 * levelOf(ground_->each), before = planeStep_;
     const bool asks = picker_ && toldRadius_ > 0.0f;
-    uint32_t step = before == kNoStep ? Step::with(0, double(ground_->of), double(kEnough)) : before; // (from the coarsest: a set that is too coarse costs next to nothing)
+    uint32_t step = before == kNoStep ? Step::with(0, double(ground_->of), double(enough)) : before; // (from the coarsest: a set that is too coarse costs next to nothing)
     Under u;
     size_t fewest = 0;
     for (;;) {
@@ -761,16 +762,16 @@ ScreenSculpt::Under ScreenSculpt::planeUnder(OnMesh& d, const glm::vec3& at, flo
         u.on = planeOn(u.asked ? asking_.near : *ground_, d, !u.asked && !shown, &at, &u.there, u.asked ? 0 : step);
         u.all = u.asked ? step == 0 : step == least && allThere(d.kernel.center, d.kernel.r, pixels);
         fewest = u.there > 0 ? std::min(u.on, u.there) : u.on;
-        if (fewest >= kEnough || u.all) break;
+        if (fewest >= enough || u.all) break;
         if (!u.asked && step == least) { // (no more of them go along)
             if (!asks || !asking_.could) break;
             asking_.mesh = asking_.could;
         }
         // (Counted from few: rather one step too short than one too far.)
-        step = step > 0 ? std::min(step - 1, Step::with(step, double(fewest) + 2.0 * std::sqrt(double(fewest)) + 2.0, double(kEnough))) : 0;
+        step = step > 0 ? std::min(step - 1, Step::with(step, double(fewest) + 2.0 * std::sqrt(double(fewest)) + 2.0, double(enough))) : 0;
     }
     if (shown) asking_.mesh = was, planeStep_ = before;
-    else planeStep_ = 2 * fewest >= 3 * kEnough ? std::max(step, Step::with(step, double(fewest), 1.1 * double(kEnough))) : step; // (not to and fro between two)
+    else planeStep_ = 2 * fewest >= 3 * enough ? std::max(step, Step::with(step, double(fewest), 1.1 * double(enough))) : step; // (not to and fro between two)
     return u;
 }
 
