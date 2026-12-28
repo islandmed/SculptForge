@@ -6991,6 +6991,7 @@ bool Renderer::spreadStrokeUpload(StrokeUpload& up, uint64_t freeVideoMB) {
         });
     }
     if (const char* v = std::getenv("SF_SPREAD_LAST_MS")) sp.pace.lastAfter(std::atof(v));
+    if (const char* v = std::getenv("SF_SPREAD_HOLD_MS")) sp.holdMs = std::atof(v); // (tests: the swap not before this: a landing on a fast machine that lasts)
     cardNote("before the pieces");
     sp.pace.begin(sp.up.packed, levels ? AfterLift::Levels::Running : AfterLift::Levels::None, sp.began);
     return true;
@@ -7168,6 +7169,7 @@ void Renderer::spreadSteps(bool calm, const char* asked) {
             --sp.big;
             break;
         case AfterLift::Do::Swap:
+            if (!asked && steadyMs() - sp.began < sp.holdMs) return;
             if (spreadSwap()) return spreadEnd("swapped");
             break;
         case AfterLift::Do::AllAtOnce: {

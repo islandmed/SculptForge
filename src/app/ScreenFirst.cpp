@@ -595,6 +595,7 @@ void App::afterLiftOver() {
 void App::afterLiftWatch() {
     AfterLiftFrames& a = afterLiftFrames_;
     if (a.bare == 1 && partCamera().view() != a.bareFrom) a.bare = 2;
+    if (a.bare == 3 && !a.frames.empty() && partCamera().view() != a.frames.back().view) a.frames.clear(), a.bare = 2; // (it moved on before the rest: this turn is the one)
     if (a.bare == 2 && !perf_.movingNow) a.bare = 3; // (its frames are in: against the picture at rest, below)
     const bool waits = a.bare == 2 || !pictureWaiting_.empty() || afterLiftBusy() || !pictureStrokes_.empty();
     if (!waits && a.frames.empty()) return;
@@ -709,7 +710,7 @@ void App::afterLiftWatch() {
         a.coarseCompared += n, a.coarseOff = std::max(a.coarseOff, worstOff);
         a.kept.clear();
     }
-    a.excused[a.bare ? 1 : 0].emplace_back(f.view, excused);
+    if (compared || !a.bare) a.excused[a.bare ? 1 : 0].emplace_back(f.view, excused); // (nothing compared says nothing about edges)
     SDL_Log("after the lift, turned view%s: at most %lld edge pixels excused in a frame; of those off, %lld at the outline", a.bare ? ", no stroke" : "", excused, outline);
     a.bare = 0;
     a.comparedSent += sent;
