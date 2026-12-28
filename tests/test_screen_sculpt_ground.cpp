@@ -57,12 +57,20 @@ struct Hills { // waves on a plane, seen a little from the side
     ScreenSculpt::View v;
     std::vector<float> depth;
     float high, pores;
-    bool even; // (the same on both sides of the plane x = 0, to the bit: the points snapped, the waves even in a)
+    bool even; // (the same on both sides of the plane z = 0, to the bit, triangles and all: the points snapped, the diagonals turned on one side, the waves even in a)
     float height(float a, float b) const { return high * (even ? std::cos(9.0f * a) : std::sin(9.0f * a)) * std::cos(7.0f * b) + pores * std::sin(157.0f * a) * std::cos(131.0f * b); }
     glm::vec3 at(float a, float b) const { return side * a + up * b + n * height(a, b); }
     explicit Hills(float high = 0.04f, float pores = 0.0f, bool even = false) : high(high), pores(pores), even(even) {
-        if (even)
+        if (even) {
             for (glm::vec3& p : mesh.positions) p = glm::round(p * 4096.0f) / 4096.0f;
+            constexpr uint32_t kCells = 400; // (makePlane's above: cell i, j is triangles 2 (j kCells + i) and the next)
+            for (uint32_t j = kCells / 2; j < kCells; ++j)
+                for (uint32_t i = 0; i < kCells; ++i) {
+                    const uint32_t a = j * (kCells + 1) + i, b = a + 1, c = a + kCells + 1, d = c + 1;
+                    mesh.triangles[2 * (j * kCells + i)] = {a, c, d}, mesh.triangles[2 * (j * kCells + i) + 1] = {a, d, b};
+                }
+            mesh.rebuildTopology();
+        }
         for (glm::vec3& p : mesh.positions) p = at(glm::dot(p, side), glm::dot(p, up));
         mesh.recomputeAllNormals();
         v.view = glm::lookAt(n * 3.0f + side * 0.8f, glm::vec3(0.0f), up);
@@ -1667,7 +1675,8 @@ TEST(screen_sculpt_places_asked_of_the_mesh_stay_where_a_dab_has_too_few_points)
 TEST(screen_sculpt_a_mirrored_stroke_asks_the_mesh_where_the_pen_touches) {
     const Hills h(0.09f, 0.0f, true);
     SymCopy copy;
-    copy.m[0][0] = -1.0f;
+    copy.m[2][2] = -1.0f;
+    CHECK(std::abs(h.side.z) == 1.0f);
     const auto twins = ScreenSculpt::twins(h.mesh, copy);
     size_t paired = 0;
     for (size_t v = 0; v < h.mesh.vertexCount(); ++v) paired += twins->of[v] != v;
@@ -1695,7 +1704,7 @@ TEST(screen_sculpt_a_mirrored_stroke_asks_the_mesh_where_the_pen_touches) {
                         p.center = today.eye + way * steady.filter(glm::distance(today.eye, hit.position), 0.5f * d.radius * today.pixel(hit.position));
                         p.viewDir = way, p.radius = d.radius * today.pixel(p.center), p.strength = d.strength;
                         todays.push_back(p.center);
-                        by.dab(today.mesh, today.tree, d.brush, p, Symmetry{mirrored, false, false});
+                        by.dab(today.mesh, today.tree, d.brush, p, Symmetry{false, false, mirrored});
                     }
                     by.endStroke();
                     today.mesh.recomputeAllNormals();
@@ -1736,6 +1745,13 @@ TEST(screen_sculpt_a_mirrored_stroke_asks_the_mesh_where_the_pen_touches) {
                     std::printf("  %s: places %.4f r off, %.4f at most; mesh %.3f thousandths at most, %.3f at 99.9 of 100%s", asked ? "mesh asked" : "| picture", sum / double(dabs.size()), double(most),
                                 1000.0 * double(d.back()), 1000.0 * double(d[d.size() * 999 / 1000]), mirrored ? "" : " ");
                     if (mirrored) std::printf(", %zu points unlike their twin", unlike);
+                    if (mirrored) {
+                        float farthest = 0.0f, todays_ = 0.0f;
+                        for (size_t v = 0; v < d.size(); ++v)
+                            farthest = std::max(farthest, glm::distance(laid.positions[twins->of[v]], copy.point(laid.positions[v]))),
+                            todays_ = std::max(todays_, glm::distance(today.mesh.positions[twins->of[v]], copy.point(today.mesh.positions[v])));
+                        std::printf(" (by %.2e at most; today's own halves by %.2e)", double(farthest), double(todays_));
+                    }
                     CHECK(unlike == 0);
                     if (asked) CHECK(most < 0.05f);
                 }
