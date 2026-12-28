@@ -203,7 +203,7 @@ void views(const Ball& ball, const Way& way) {
         });
         CHECK(ahead.seen() == nullptr);
         std::atomic<bool> over{false};
-        std::atomic<size_t> torn{0}, looks{0};
+        std::atomic<size_t> torn{0}, astray{0}, looks{0};
         std::thread reader([&] { // a page keeps its bits as long as somebody holds it
             while (!over) {
                 const auto seen = ahead.seen();
@@ -216,7 +216,10 @@ void views(const Ball& ball, const Way& way) {
                 };
                 const uint64_t once = sum();
                 std::this_thread::yield();
-                torn += sum() != once || *static_cast<const size_t*>(seen->beside.get()) != seen->dabs, ++looks;
+                torn += sum() != once;
+                // (what is made beside them is not made of each batch: it says of which dab it is, and is never further behind than it may be)
+                astray += *static_cast<const size_t*>(seen->beside.get()) != seen->besideDabs || seen->besideDabs > seen->dabs || seen->dabs - seen->besideDabs >= LayAhead::kBesideIdle;
+                ++looks;
             }
         });
         std::shared_ptr<const LayAhead::Seen> early;
@@ -232,8 +235,8 @@ void views(const Ball& ball, const Way& way) {
         reader.join();
         const size_t atThird = unlike(*early, third), atEnd = unlike(*ahead.seen(), end), sees = unlike(*early, end);
         if (starts > 0 && (atThird || atEnd)) std::printf("  %s, %zu at a time: %zu starts unlike (the end's against dab 40 too)\n", way.name, cut, starts);
-        if (atThird || atEnd || torn || unordered || unmarked) std::printf("  %s, %zu at a time: unlike %zu at dab 40, %zu at the end; torn %zu, out of order %zu, pages marked wrong %zu\n", way.name, cut, atThird, atEnd, torn.load(), unordered, unmarked);
-        CHECK(atThird == 0 && atEnd == 0 && torn == 0 && unordered == 0 && unmarked == 0);
+        if (atThird || atEnd || torn || astray || unordered || unmarked) std::printf("  %s, %zu at a time: unlike %zu at dab 40, %zu at the end; torn %zu, made beside of another dab %zu, out of order %zu, pages marked wrong %zu\n", way.name, cut, atThird, atEnd, torn.load(), astray.load(), unordered, unmarked);
+        CHECK(atThird == 0 && atEnd == 0 && torn == 0 && astray == 0 && unordered == 0 && unmarked == 0);
         CHECK(sees > 100); // (it would show: the points after 40 dabs aren't those at the end)
         CHECK(early->mesh == &mesh);
         std::vector<uint32_t> p;
