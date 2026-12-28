@@ -25,7 +25,7 @@ public:
     struct Box {
         glm::vec3 lo{std::numeric_limits<float>::max()}, hi{-std::numeric_limits<float>::max()};
         glm::vec3 fromLo{std::numeric_limits<float>::max()}, fromHi{-std::numeric_limits<float>::max()}; // round the places its points have kept (Point::from); empty: none
-        bool bunch = false;
+        bool bunch = false, allKept = false; // every point of it keeps a place (Point::from)
     };
     size_t dabs() const { return dabs_; }
     // nullptr: no point under this node has moved, so the tree's own box holds (or the node is inside a bunch).
