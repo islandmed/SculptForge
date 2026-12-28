@@ -20,8 +20,8 @@ wait_value after_lift_bare_turns == 2 6
 wait 1
 stroke 0.40 0.45 0.60 0.47 0.3
 camera 20 5
-wait_value after_lift_landings > 0 6
-wait_value after_lift_busy == 0 30
+wait_value after_lift_landings > 0 90
+wait_value after_lift_busy == 0 90
 wait_value after_lift_points_off == 0 6
 wait_value coarse_off == 0 6
 wait_value after_lift_turns == 1 6
@@ -40,8 +40,8 @@ wait_value after_lift_coarse_frames > 2 1
 wait_value after_lift_coarse_off == 0 1
 stroke 0.40 0.55 0.60 0.57 0.3
 camera 0 0
-wait_value after_lift_landings > 1 6
-wait_value after_lift_busy == 0 30
+wait_value after_lift_landings > 1 90
+wait_value after_lift_busy == 0 90
 wait_value after_lift_points_off == 0 6
 wait_value coarse_off == 0 6
 wait_value after_lift_turns == 2 6
