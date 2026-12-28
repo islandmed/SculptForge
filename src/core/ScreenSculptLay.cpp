@@ -397,7 +397,7 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
     if (mesh.vertexCount() == 0 || mesh.normals.size() != mesh.vertexCount()) return;
     auto g = std::make_shared<Ground>();
     g->of = mesh.vertexCount(), planeStep_ = kNoStep;
-    asking_ = {}, apart_ = bool(imageWeight);
+    asking_ = {};
     if (picker_ && !shown && picker_->holds() && (!twice_ || (pairs_ && pairs_->fits(mesh, copy_))))
         asking_.could = &mesh, asking_.edges = edges, asking_.twins = twice_ ? pairs_ : nullptr;
     const uint32_t level = levelOf(each);
@@ -683,9 +683,9 @@ void ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step) {
     Ground& g = a.near;
     g.who.clear(), g.pos.clear(), g.nrm.clear(), g.was.clear(), g.wasNrm.clear(), g.listRadius = 0.0f;
     const bool weighs = picker_->weighs();
-    std::vector<float> weights = std::move(g.weights);
-    std::vector<glm::vec3> leans = std::move(g.leans);
-    weights.clear(), leans.clear();
+    std::vector<float> weights = std::move(g.weights), others = std::move(g.others);
+    std::vector<glm::vec3> leans = std::move(g.leans), otherLeans = std::move(g.otherLeans);
+    weights.clear(), leans.clear(), others.clear(), otherLeans.clear();
     std::vector<uint32_t>& next = g.once;
     next.clear();
     const auto paired = [&](size_t i) { return twins && a.twin[i] == i + 1; }; // (the next one is its twin: both or none)
@@ -723,10 +723,11 @@ void ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step) {
         // The start, for planeOn()'s thin Parts: the mesh stands as the press found it. (A stroke that follows one still waiting for the mesh has no mesh to ask.)
         g.was.push_back(mesh.positions[v]), g.wasNrm.push_back(mesh.normals[v]);
         if (weighs) weights.push_back(p.weight), leans.push_back(p.lean);
+        if (weighs && twins) others.push_back(p.otherWeight), otherLeans.push_back(p.otherLean);
     }
     g.of = n, g.dense = g.who.size(), g.each = g.thin = size_t(1) << level;
     g.know(mesh, {}, a.edges);
-    g.weights = std::move(weights), g.leans = std::move(leans);
+    g.weights = std::move(weights), g.leans = std::move(leans), g.others = std::move(others), g.otherLeans = std::move(otherLeans);
 }
 
 bool ScreenSculpt::Ground::kept(size_t i, uint32_t step) const {
@@ -787,7 +788,7 @@ ScreenSculpt::Rule::Sample ScreenSculpt::sampleUnder(const OnMesh& d, const glm:
 }
 
 void ScreenSculpt::upright(const OnMesh& d, const glm::vec3& at, bool keep, uint32_t step) {
-    if (!picker_ || strokesOn_ != 1 || !picker_->holds() || (twice_ && apart_)) return;
+    if (!picker_ || strokesOn_ != 1 || !picker_->holds()) return;
     Ground& g = *ground_;
     if (step <= 4 * levelOf(g.each)) step = 0;
     const float reach = std::max(d.reach(), (1.0f + kOff) * d.kernel.r), least = d.rule ? reach : d.kernel.r; // (as planeOn() looks; a rule may read beside the brush)

@@ -268,10 +268,10 @@ private:
 struct MeshRay::State {
     const Mesh* start = nullptr;
     const BVH* tree = nullptr;
-    ScreenSculpt::Weight weight, atReach;
+    ScreenSculpt::Weight weight, atReach, imageWeight, imageAtReach;
     struct Held { // what holds a point back: asked once a stroke, the ray's corners and the planes' points alike
-        float weight = 1.0f;
-        glm::vec3 lean{0.0f};
+        float weight = 1.0f, other = 1.0f; // other: for what the dabs' images do
+        glm::vec3 lean{0.0f}, otherLean{0.0f};
         bool leans = false;
     };
     Met<Held> held;
@@ -334,18 +334,29 @@ struct MeshRay::State {
         }
     }
 
-    float weightOf(uint32_t v) {
-        if (!weight && !atReach) return 1.0f;
+    bool holds() const { return weight || atReach || imageWeight || imageAtReach; }
+    // What holds v back, on the pen's side and on the image's: as Press's four have it in ground() and lay().
+    const Held& holdOf(uint32_t v) {
+        static const Held free;
+        if (!holds()) return free;
         return held.once(v, [&](Held& h) {
             if (weight) h.weight = weight(v);
+            h.other = imageWeight ? imageWeight(v) : h.weight; // (what the pen's eye doesn't see is not hidden from the image's)
             if (atReach && h.weight >= 0.0f && atReach(v) < 0.0f) h.weight = PictureWeights::kCovered;
-        }).weight;
+            if (imageAtReach && h.other >= 0.0f && imageAtReach(v) < 0.0f) h.other = PictureWeights::kCovered;
+        });
     }
-    glm::vec3 leanOf(uint32_t v) { // (after weightOf(v); one thread a point)
-        if (!weight) return glm::vec3(0.0f);
+    // ... and how fast it grows there.
+    const Held& leansOf(uint32_t v) { // (one thread a point)
+        const Held& had = holdOf(v);
+        if (!weight && !imageWeight) return had;
         Held& h = held.at(v);
-        if (!h.leans) h.leans = true, h.lean = weightLeans(*start, weight, v);
-        return h.lean;
+        if (!h.leans) {
+            h.leans = true;
+            if (weight) h.lean = weightLeans(*start, weight, v);
+            h.otherLean = imageWeight ? weightLeans(*start, imageWeight, v) : h.lean;
+        }
+        return h;
     }
 
     // Whether the dab, or its image, can move a point at x.
@@ -356,13 +367,14 @@ struct MeshRay::State {
         };
         return near(x) || (copy && near(copy->point(x)));
     }
-    void took(const ScreenSculpt::OnMesh& d, ScreenSculpt::Point& p, bool normals) const {
+    // p.weight is the pen's side's, `other` the image's.
+    void took(const ScreenSculpt::OnMesh& d, ScreenSculpt::Point& p, float other, bool normals) const {
         if (!copy) {
-            d.take(p, normals);
+            if (p.weight > 0.0f) d.take(p, normals);
             return;
         }
-        const ScreenSculpt::OnMesh::Image image{&*copy, p.weight};
-        d.take(p, normals, glm::vec3(0.0f), &image);
+        const ScreenSculpt::OnMesh::Image image{&*copy, other};
+        if (p.weight > 0.0f || other > 0.0f) d.take(p, normals, glm::vec3(0.0f), &image);
     }
 
     const Corner& corner(uint32_t v) { return go(v, pages.at(v)); }
@@ -376,13 +388,18 @@ struct MeshRay::State {
         p.x = c.x, p.from = c.from, p.normal = c.normal, p.index = v, p.note = c.note;
         if (c.done < from) seen->at(v, p), c.done = uint32_t(from); // (not there: none of those dabs has come near, it is as it was)
         bool asked = carries; // (as good as every corner a ray looks at lies outside most dabs: nothing asked for those)
-        if (asked) p.weight = weightOf(v);
+        float other = 1.0f;
+        const auto ask = [&] {
+            const Held& h = holdOf(v);
+            p.weight = h.weight, other = h.other, asked = true;
+        };
+        if (asked) ask();
         through(p.x, c.done, [&](const ScreenSculpt::OnMesh& d) {
             if (!asked) {
                 if (!comesTo(d, p.x)) return;
-                asked = true, p.weight = weightOf(v);
+                ask();
             }
-            if (p.weight > 0.0f) took(d, p, carries);
+            took(d, p, other, carries);
         });
         if (p.x != c.x) c.moved = p.x != start->positions[v];
         c.x = p.x, c.from = p.from, c.normal = p.normal, c.note = p.note, c.done = uint32_t(dabs.size());
@@ -405,13 +422,16 @@ struct MeshRay::State {
                 seen->at(p.index, p), k = from;
             }
             bool asked = false;
+            float other = 1.0f;
             through(p.x, k, [&](const ScreenSculpt::OnMesh& d) {
                 if (!comesTo(d, p.x)) return;
                 if (!asked) {
-                    asked = true, p.index = corners[i], p.weight = weightOf(p.index);
+                    asked = true, p.index = corners[i];
+                    const Held& h = holdOf(p.index);
+                    p.weight = h.weight, other = h.other;
                     if (sheets && start->normals.size() == start->positions.size()) p.normal = start->normals[p.index]; // (only a thin Part's far side is told by it)
                 }
-                if (p.weight > 0.0f) took(d, p, false);
+                took(d, p, other, false);
             });
             if (!std::isnan(p.from.x)) {
                 if (!g.froms) {
@@ -478,7 +498,7 @@ struct MeshRay::State {
 
     // c with room for one dab more, and for its image's.
     void widen(Around& c, const ScreenSculpt::OnMesh& d) const {
-        const bool held = bool(weight) || bool(atReach);
+        const bool held = holds();
         const bool here = meets(d.kernel.center, d.reach(), c.lo, c.hi);
         if (!copy || d.alone) {
             if (here) carry(d, held, c.allKept, c.fromLo, c.fromHi, c.lo, c.hi);
@@ -525,11 +545,11 @@ struct MeshRay::State {
 MeshRay::MeshRay() = default;
 MeshRay::~MeshRay() = default;
 
-void MeshRay::begin(const Mesh& start, const BVH& tree, const ScreenSculpt::Weight& weight, const ScreenSculpt::Weight& atReach) {
+void MeshRay::begin(const Mesh& start, const BVH& tree, const ScreenSculpt::Weight& weight, const ScreenSculpt::Weight& atReach, const ScreenSculpt::Weight& imageWeight, const ScreenSculpt::Weight& imageAtReach) {
     s_ = std::make_unique<State>();
-    s_->start = &start, s_->tree = &tree, s_->weight = weight, s_->atReach = atReach;
+    s_->start = &start, s_->tree = &tree, s_->weight = weight, s_->atReach = atReach, s_->imageWeight = imageWeight, s_->imageAtReach = imageAtReach;
     s_->pages.begin(start.vertexCount()), s_->ground.begin(start.vertexCount());
-    if (weight || atReach) s_->held.begin(start.vertexCount());
+    if (s_->holds()) s_->held.begin(start.vertexCount());
 }
 
 size_t MeshRay::bytes() const { return s_ ? s_->pages.bytes() + s_->ground.bytes() + s_->pieces.load(std::memory_order_relaxed) + s_->held.bytes() + s_->nodes.size() * (sizeof(Around) + 32) + s_->dabs.size() * sizeof(ScreenSculpt::OnMesh) : 0; }
@@ -674,7 +694,7 @@ void MeshRay::ask(std::span<const uint32_t> points, const glm::vec3& centre, flo
             const glm::vec3 o = place(points[i]) - centre;
             if (glm::dot(o, o) < radius * radius) at(points[i]);
         }
-    }, s.atReach ? 64 : 512); // (a covered point's answer is a ray)
+    }, s.atReach || s.imageAtReach ? 64 : 512); // (a covered point's answer is a ray)
 }
 
 void MeshRay::normals(std::span<const uint32_t> points, glm::vec3* out) {
@@ -693,7 +713,7 @@ void MeshRay::normals(std::span<const uint32_t> points, glm::vec3* out) {
             s.upright(v, g);
             out[i] = g.at.normal;
         }
-    }, s.atReach ? 64 : 512);
+    }, s.atReach || s.imageAtReach ? 64 : 512);
 }
 
 const glm::vec3& MeshRay::place(uint32_t v) {
@@ -706,11 +726,12 @@ const glm::vec3& MeshRay::place(uint32_t v) {
             g.carried = mesh.normals[v];
             if (g.upright == 0) g.at.normal = g.carried; // (normals() may have been here before)
         }
-        g.at.weight = s.weightOf(v), g.at.lean = s.leanOf(v);
+        const State::Held& h = s.leansOf(v);
+        g.at.weight = h.weight, g.at.lean = h.lean, g.at.otherWeight = h.other, g.at.otherLean = h.otherLean;
     }
     if (g.done == s.dabs.size()) return g.at.x;
     ScreenSculpt::Point p{g.at.x, g.from, g.carried, g.at.weight, v, g.at.note};
-    const ScreenSculpt::OnMesh::Image image{s.copy ? &*s.copy : nullptr, g.at.weight, g.at.lean};
+    const ScreenSculpt::OnMesh::Image image{s.copy ? &*s.copy : nullptr, g.at.otherWeight, g.at.otherLean};
     s.through(p.x, g.done, [&](const ScreenSculpt::OnMesh& d) { d.carry(p, std::exp2(2.0f * std::clamp(d.kernel.focal, -1.0f, 1.0f)), g.at.lean, s.copy ? &image : nullptr); });
     g.from = p.from, g.at.x = p.x, g.carried = p.normal, g.at.note = p.note, g.done = uint32_t(s.dabs.size());
     return g.at.x;

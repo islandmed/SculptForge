@@ -22,7 +22,8 @@ public:
     // gets it; empty: 1. One thread uses one MeshRay.
     // `atReach` (ScreenSculpt::Press): below 0, the point isn't there for the stroke. Either is asked once a point, when a dab first matters to it; the
     // neighbours only for `weight`.
-    void begin(const Mesh& start, const BVH& tree, const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {});
+    void begin(const Mesh& start, const BVH& tree, const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {},
+               const ScreenSculpt::Weight& imageWeight = {}, const ScreenSculpt::Weight& imageAtReach = {}); // (the last two as Press has them: the mirror image's, by its own eye)
     // Each whole dab once, in the order laid; an image's dab is an add of its own right after. A dab that is only shown is not added.
     void add(const ScreenSculpt::OnMesh& dab);
     // The stroke has a mirror image (ScreenSculpt::mirror): every dab added moves a point by what it does there and by what it does, in `copy`, at the point's
@@ -41,6 +42,8 @@ public:
         float note = 0.0f;
         float weight = 1.0f;    // below 0: not there
         glm::vec3 lean{0.0f};   // how fast the weights grow there
+        float otherWeight = 1.0f; // the same two for what the dabs' images do to it
+        glm::vec3 otherLean{0.0f};
     };
     const At& at(uint32_t v); // good until end()
     const glm::vec3& place(uint32_t v); // its x alone: for a point that may prove too far away, whose normal nobody needs

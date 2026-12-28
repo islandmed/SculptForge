@@ -413,6 +413,69 @@ TEST(screen_sculpt_a_small_mirrored_brush_asks_the_mesh_for_both_sides) {
             }
 }
 
+// ... and with a mask and covered points that are others on each side: the two planes of every dab are those with every point going along.
+TEST(screen_sculpt_a_small_mirrored_brush_asks_with_each_sides_own_mask_and_cover) {
+    const Ball ball;
+    const float mid = kSize * 0.5f;
+    Symmetry sym;
+    sym.x = true;
+    const SymCopy copy = symmetryCopies(sym)[1];
+    Mesh model = ball.mesh;
+    model.clearDirty();
+    BVH tree;
+    tree.build(model);
+    const auto twins = ScreenSculpt::twins(model, copy);
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
+    struct Enough {
+        size_t was = ScreenSculpt::kEnough;
+        ~Enough() { ScreenSculpt::kEnough = was; }
+    } enough;
+    const ScreenSculpt::Weight mask = [&](uint32_t v) { return std::clamp(0.6f + 2.0f * model.positions[v].y, 0.0f, 1.0f); };
+    const ScreenSculpt::Weight imageMask = [&](uint32_t v) { return std::clamp(0.5f - 2.0f * model.positions[v].y, 0.0f, 1.0f); };
+    const ScreenSculpt::Weight cover = [&](uint32_t v) { return model.positions[v].x > 0.36f ? -1.0f : 1.0f; };
+    const ScreenSculpt::Weight imageCover = [&](uint32_t v) { return model.positions[v].y < -0.25f ? -1.0f : 1.0f; };
+    for (const size_t want : {size_t(1000), enough.was})
+        for (const bool covered : {false, true})
+            for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease}) {
+                ScreenSculpt::kEnough = want;
+                std::vector<ScreenSculpt::OnMesh> dabs[2];
+                for (const bool few : {false, true}) {
+                    ScreenSculpt::Dab d;
+                    d.radius = 40.0f, d.strength = 0.8f, d.brush = brush, d.x = mid + 60.0f, d.y = mid - 40.0f;
+                    ScreenSculpt pic;
+                    CHECK(pic.begin(ball.v, ball.cast(model)));
+                    pic.roam();
+                    CHECK(pic.mirror(copy));
+                    ScreenSculpt::Press press{few ? size_t(64) : size_t(1), d, mask, false, {}, {}, {}};
+                    press.imageWeight = imageMask, press.twins = twins;
+                    if (covered) press.atReach = cover, press.imageAtReach = imageCover;
+                    pic.pickWith(std::make_shared<PicturePick>(from, model, tree, press.weight, press.atReach, press.imageWeight, press.imageAtReach));
+                    pic.ground(model, press);
+                    ball.draw(pic, d, {d.x, d.y}, {d.x + 20.0f, d.y + 60.0f});
+                    CHECK(pic.asks() == few && pic.scarce() == 0);
+                    dabs[few] = pic.onMesh(nullptr, nullptr);
+                }
+                CHECK(dabs[0].size() == dabs[1].size() && dabs[0].size() > 4);
+                float here = 0.0f, there = 0.0f;
+                size_t uneven = 0;
+                for (size_t i = 0; i < std::min(dabs[0].size(), dabs[1].size()); ++i) {
+                    const ScreenSculpt::OnMesh &a = dabs[0][i], &b = dabs[1][i];
+                    CHECK(a.uneven == b.uneven && a.alone == b.alone);
+                    here = std::max({here, glm::distance(a.kernel.areaNormal, b.kernel.areaNormal), glm::distance(a.kernel.areaCenter, b.kernel.areaCenter) / a.kernel.r});
+                    if (!a.uneven || !b.uneven) continue;
+                    ++uneven;
+                    const PlaneKernel p = a.other().kernel, q = b.other().kernel;
+                    there = std::max({there, glm::distance(p.areaNormal, q.areaNormal), glm::distance(p.areaCenter, q.areaCenter) / p.r});
+                }
+                std::printf("  small mirrored %s, a mask of its own on each side%s, %zu wanted: planes %.2g off here, %.2g there, %zu of %zu dabs uneven\n", brushName(brush), covered ? " and covered points" : "", want,
+                            double(here), double(there), uneven, dabs[1].size());
+                CHECK(uneven > 0);
+                CHECK(here < 1e-4f && there < 1e-4f);
+            }
+}
+
 TEST(screen_sculpt_a_stroke_that_would_lack_its_mask_is_not_done_again) {
     const Ball ball;
     const float mid = kSize * 0.5f;
