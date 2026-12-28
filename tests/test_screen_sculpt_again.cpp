@@ -142,7 +142,7 @@ TEST(screen_sculpt_a_stroke_begun_before_the_last_is_laid_comes_out_as_if_it_had
     CHECK(worstKept > 0.05f); // (or this test shows nothing)
 }
 
-TEST(screen_sculpt_a_stroke_that_touches_nothing_of_the_ones_before_is_kept) {
+TEST(screen_sculpt_a_stroke_knows_whether_it_comes_near_the_ones_before) {
     const Ball ball;
     const float mid = kSize * 0.5f;
     ScreenSculpt::Dab d;
@@ -481,6 +481,66 @@ TEST(screen_sculpt_a_stroke_lets_go_of_a_mesh_that_changes_under_the_pen) {
         CHECK(pic.doubted()); // (done again before it is laid)
         CHECK(pic.dabs() == 2);
     }
+}
+
+// Two strokes far from each other, the second drawn before the first is laid: it has no mesh to ask for its normals, so it is done again at the lay, and is then the same
+// stroke as alone on the mesh the first has landed on, to the bit.
+TEST(screen_sculpt_a_later_stroke_apart_from_the_others_is_the_one_alone_on_the_landed_mesh) {
+    const Ball ball;
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
+    const float mid = kSize * 0.5f;
+    Mesh start = ball.mesh;
+    start.clearDirty();
+    BVH first;
+    first.build(start);
+    for (const bool grid : {false, true})
+        for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease})
+            for (const bool in : {false, true}) {
+                ScreenSculpt::Dab d;
+                d.radius = 24.0f, d.strength = 0.8f, d.brush = brush, d.invert = in;
+                const auto press = [&](float x) {
+                    ScreenSculpt::Dab p = d;
+                    p.x = x, p.y = mid;
+                    return ScreenSculpt::Press{4, p, {}, false, {}, {}, {}};
+                };
+                const auto draw = [&](ScreenSculpt& pic, float x) {
+                    ball.draw(pic, d, {x, mid - 20.0f}, {x, mid + 20.0f});
+                };
+                ScreenSculpt one, two, anew, alone;
+                CHECK(one.begin(ball.v, ball.cast(start)));
+                if (grid) one.roam();
+                one.pickWith(std::make_shared<PicturePick>(from, start, first));
+                one.ground(start, press(mid - 85.0f));
+                draw(one, mid - 85.0f);
+                one.pickWith(nullptr);
+                CHECK(!one.doubted());
+                two.beginOn(one);
+                if (grid) two.roam();
+                draw(two, mid + 85.0f);
+                CHECK(!two.crosses() && two.doubted());
+                Mesh landed = start;
+                Ball::lay(one, landed);
+                landed.clearDirty();
+                BVH now;
+                now.build(landed);
+                CHECK(two.again(anew, landed, press(mid + 85.0f), Ball::by(landed, now), std::make_shared<PicturePick>(from, landed, now)) == ScreenSculpt::Again::Done);
+                CHECK(alone.begin(ball.v, ball.cast(landed)));
+                if (grid) alone.roam();
+                alone.pickWith(std::make_shared<PicturePick>(from, landed, now));
+                alone.ground(landed, press(mid + 85.0f));
+                draw(alone, mid + 85.0f);
+                CHECK(!alone.doubted());
+                const float jump = two.apart(anew).most;
+                Mesh a = landed, b = landed, drawn = landed;
+                Ball::lay(anew, a), Ball::lay(alone, b), Ball::lay(two, drawn);
+                const float high = farthest(landed, b);
+                std::printf("  %s%s%s apart from the one before: %.5f of the height off the one alone (%.4f if kept as drawn); the picture jumps by %.2f px\n", brushName(brush), in ? ", carved" : "", grid ? ", on the grid" : "",
+                            double(farthest(a, b) / high), double(farthest(drawn, b) / high), double(jump));
+                CHECK(high > 0.0f);
+                CHECK(farthest(a, b) == 0.0f);
+            }
 }
 
 // The view is turned while a stroke is still being laid, and the next begins on the drawing of the turned view: no points, no mesh to ask. It is doubted, and done
