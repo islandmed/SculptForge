@@ -470,6 +470,7 @@ double App::stillRenderTestValue(const std::string& name) {
     }
     if (name == "still_total") return double(ui.run.samples);
     if (name == "still_window") return ui.open ? 1.0 : 0.0;
+    if (name == "still_window_closed") return ui.open = false, 1.0; // (as by its cross: the image goes on, and a script's stroke meets the model)
     if (name == "still_width") return double(ui.run.width);
     if (name == "still_height") return double(ui.run.height);
     if (name == "still_frame") return double(ui.frame);

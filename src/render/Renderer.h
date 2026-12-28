@@ -663,7 +663,7 @@ private:
         size_t made = 0; // vertices of up.data in shares
         int big = 0, refused = 0, refuseAt = -2, landings = 0, inOneGo = 0, fullSyncs = 0, early = 0; // (the last four: since the start)
         bool refuseGo = false;
-        double began = 0.0, longest = 0.0, lasted = 0.0;
+        double began = 0.0, longest = 0.0, lasted = 0.0, holdMs = 0.0;
         uint64_t layout = 0; // the slot's layoutSerial the pace's memory of slow shares belongs to
         uint32_t of = 0;     // ... and its Part
         std::string said;
