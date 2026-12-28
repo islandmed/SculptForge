@@ -360,7 +360,12 @@ bool App::screenFirstAheadBegin(bool again) {
         };
         s.tell = [pick = p.againPick](std::shared_ptr<const LayAhead::Seen> seen) { pick->ahead(std::move(seen)); };
     }
-    if (s.shows) s.beside = [maker = std::make_shared<RayBoxesMaker>(doc_.mesh, doc_.bvh)](const LayAhead::Seen* before, const LayAhead::Seen& now) { return maker->make(before, now); };
+    s.account = &PictureMemory::shared();
+    if (s.shows) s.beside = [maker = std::make_shared<RayBoxesMaker>(doc_.mesh, doc_.bvh)](const LayAhead::Seen* before, const LayAhead::Seen& now) {
+        auto boxes = maker->make(before, now);
+        PictureMemory::shared().has(PictureMemory::Kind::Boxes, boxes ? boxes->bytes() : 0);
+        return boxes;
+    };
     if (pictureAhead_->begin(std::move(s))) return true;
     SDL_Log("picture stroke: not laid ahead, another one still is");
     return false;

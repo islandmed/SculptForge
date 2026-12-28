@@ -124,7 +124,11 @@ void LayAheadWorker::loop(int threads) {
         if (!next()) { // (memory last: nobody waits for it)
             std::deque<std::shared_ptr<Job>> gone = std::exchange(gone_, {});
             lock.unlock();
+            PictureMemory* account = nullptr;
+            for (const auto& job : gone) account = job->s.account ? job->s.account : account;
             gone.clear();
+            if (account) // (a stroke begun since tells its own with its first batch)
+                for (const auto kind : {PictureMemory::Kind::Ahead, PictureMemory::Kind::Copies, PictureMemory::Kind::Boxes}) account->has(kind, 0);
             lock.lock();
             continue;
         }
@@ -161,8 +165,12 @@ void LayAheadWorker::loop(int threads) {
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         const size_t bytes = job->store.bytes();
         const LayAhead::Cost cost = job->store.cost();
-        over = over || bytes > job->s.limit;
+        over = over || bytes > job->s.limit || (job->s.account && !job->s.account->room(PictureMemory::Kind::Ahead, bytes));
         if (over) job->store.clear(); // (its memory at once)
+        if (PictureMemory* const a = job->s.account) {
+            a->has(PictureMemory::Kind::Ahead, over ? 0 : bytes), a->has(PictureMemory::Kind::Copies, over ? 0 : job->store.copies());
+            if (over) a->has(PictureMemory::Kind::Boxes, 0);
+        }
         lock.lock();
         job->begun = true, job->reading = false;
         job->dabs.insert(job->dabs.end(), found.begin(), found.end());

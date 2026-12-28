@@ -690,3 +690,31 @@ TEST(picture_memory_one_sum_and_what_was_read_at_rest_goes_first) {
     m.has(Kind::Ahead, 0), m.has(Kind::Copies, 0), m.has(Kind::Boxes, 0);
     CHECK(m.all() == 0 && m.room(Kind::Rest, 112 * mb));
 }
+
+// The thread beside the pen tells the account what it keeps, all of it is off again when the stroke is laid, and a full account says no as its own limit does.
+TEST(picture_memory_is_told_what_is_laid_ahead) {
+    using Kind = PictureMemory::Kind;
+    const Ball ball;
+    PictureMemory account;
+    LayAheadWorker worker(2);
+    for (const bool full : {false, true}) {
+        const auto s = std::make_shared<Stroke>(ball, Way{"", BrushType::Clay});
+        account.has(Kind::Boxes, full ? PictureMemory::kMost : 0);
+        account.has(Kind::Rest, 5);
+        LayAheadWorker::Stroke w;
+        w.held = s, w.mesh = &s->mesh, w.scratch = s->scratch, w.shows = true, w.account = &account;
+        CHECK(worker.begin(std::move(w)));
+        worker.feed(s.get(), s->all);
+        for (int i = 0; i < 5000 && !(full ? worker.figures().over : worker.seen(s.get()) && worker.seen(s.get())->dabs == s->all.size()); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        LayAhead* laid = worker.take(s.get());
+        CHECK((laid == nullptr) == full && worker.figures().over == full);
+        if (laid) CHECK(account.of(Kind::Ahead) == laid->bytes() && laid->bytes() > 0);
+        std::vector<uint32_t> p;
+        std::vector<glm::vec3> m;
+        s->pic.lay(s->mesh, s->scratch, p, m, laid);
+        CHECK(p == s->points && m == s->moves);
+        worker.rest(s.get());
+        for (int i = 0; i < 5000 && account.all() != 5; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        CHECK(account.all() == 5); // (what others keep is not touched)
+    }
+}

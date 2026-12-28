@@ -4,6 +4,7 @@
 // LayAhead on a thread beside the pen's, with a small pool of its own. One stroke at a time.
 #pragma once
 
+#include "core/PictureMemory.h"
 #include "core/ScreenSculptAhead.h"
 
 #include <atomic>
@@ -36,6 +37,7 @@ public:
         ScreenSculpt::Scratch scratch;    // its weights, whole: nobody asks for more of them later
         const SymCopy* image = nullptr;   // lives as long as `held`
         size_t limit = size_t(512) << 20; // bytes of points; over it the stroke is laid without this
+        PictureMemory* account = nullptr; // told what is kept here (but Boxes: whoever makes `beside`), and it may say no as `limit` does. Lives as long as this
         bool shows = false;
         size_t batch = 64; // dabs laid in one go at most: more of them are cheaper, but a reader's news and take() wait for them
         LayAhead::Beside beside;

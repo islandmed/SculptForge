@@ -68,6 +68,7 @@ public:
     size_t dabs() const { return dabs_; }
     bool images(const SymCopy* image) const; // begun with this very image, or without as this is null: else half of the stroke is missing here
     size_t bytes() const; // of the points it keeps
+    size_t copies() const; // ... and about so much of older pages that somebody still reads
     // What has moved, by the points' numbers. -> points left alone because their way was no number
     size_t hand(std::vector<uint32_t>& points, std::vector<glm::vec3>& moves) const;
     struct Cost { // since begin()
