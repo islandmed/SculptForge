@@ -1,0 +1,173 @@
+# cold (the number of points that counts as heavy and SF_PICTURE_SYMMETRY are read once per process)
+# Strokes on the picture with one mirror (X): both sides move, alike, as the way it was before leaves them; undo, redo, strokes waiting and a turned view take
+# both sides along; a moved and turned Part with local axes; faces of another piece that cover one side alone. (CMakeLists.txt: SF_PICTURE_SYMMETRY=1,
+# SF_PICTURE_LAY_AHEAD=0.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+wait 0.2
+camera 0 0
+key f
+expect_value symmetry_x == 0
+key x
+wait 0.2
+expect_value symmetry_x == 1
+wait_idle
+interactive_strokes picture
+brush_size 60
+click "Standard##brush.standard"
+wait 0.3
+expect_value picture_strokes == 1
+
+# One stroke, against the way it was before.
+remember mesh_state_hash none
+expect_value mesh_mark == 0
+stroke 0.56 0.45 0.62 0.55 0.4
+wait_value picture_strokes_laid == 1
+wait_idle
+expect_value picture_strokes_before == 0
+expect_value mesh_moved > 1
+remember mesh_moved high
+expect_value mesh_mirror_gap_x < 0.0001
+shot 01-mirrored
+expect_value mesh_mark == 0
+run undo
+wait 0.2
+expect_value mesh_state_hash == $none
+click "New engine: on"
+wait 0.2
+stroke 0.56 0.45 0.62 0.55 0.4
+wait_idle
+expect_value picture_strokes_laid == 1
+expect_value mesh_moved < $high*0.15
+run undo
+click "New engine: off"
+wait 0.2
+expect_value mesh_state_hash == $none
+
+# Three strokes waiting, over each other and across the mirror line: taken back and done again, both sides in one step.
+env SF_MOVE_LAY_MS 1500
+view_drag 0.56 0.45 0.62 0.55 0.2
+view_drag 0.46 0.50 0.56 0.50 0.2
+view_drag 0.60 0.42 0.54 0.56 0.2
+expect_value picture_strokes_waiting == 3
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 3
+expect_value mesh_mirror_gap_x < 0.0001
+remember mesh_state_hash h3
+shot 02-three
+run undo
+wait 0.3
+remember mesh_state_hash h2
+expect_value mesh_mirror_gap_x < 0.0001
+run redo
+wait 0.3
+expect_value mesh_state_hash == $h3
+run undo
+run undo
+run undo
+wait 0.3
+expect_value mesh_state_hash == $none
+env SF_MOVE_LAY_MS 1500
+view_drag 0.56 0.45 0.62 0.55 0.2
+view_drag 0.46 0.50 0.56 0.50 0.2
+view_drag 0.60 0.42 0.54 0.56 0.2
+camera 35 10
+wait 0.4
+shot 03-turned-waiting
+run undo
+expect_value picture_strokes_waiting == 2
+shot 04-turned-one-taken-back
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 2
+expect_value mesh_state_hash == $h2
+shot 05-turned-on-the-mesh
+run undo
+run undo
+wait 0.3
+expect_value mesh_state_hash == $none
+camera 0 0
+wait 0.3
+
+# A moved and turned Part, mirrored on its own axes.
+run transform translate=0.3,0.1,0
+run transform rotate=0,0,25
+run transform.symmetry_local
+wait 0.2
+expect_value symmetry_local == 1
+key f
+wait 0.3
+remember mesh_state_hash moved
+expect_value mesh_mark == 0
+stroke 0.56 0.45 0.62 0.55 0.4
+wait_value picture_strokes_laid == 7
+expect_value picture_strokes_before == 0
+expect_value mesh_moved > 1
+remember mesh_moved high2
+shot 06-moved
+expect_value mesh_mark == 0
+run undo
+expect_value mesh_state_hash == $moved
+click "New engine: on"
+wait 0.2
+stroke 0.56 0.45 0.62 0.55 0.4
+wait_idle
+expect_value mesh_moved < $high2*0.15
+run undo
+click "New engine: off"
+wait 0.2
+run transform.symmetry_local
+
+# Another piece of the same Part over one side: what one eye doesn't see stays, on that side alone.
+run new_sphere subdivisions=4
+run part_rename to=Body index=0
+run part_append type=sphere name=Cover
+run transform scale=0.3,0.3,0.3 pivot=origin
+run transform translate=-0.4,0.1,1.0
+run part_merge_visible
+camera 0 0
+key f
+wait 0.5
+expect_value parts == 1
+expect_value symmetry_x == 1
+# under the cover: the image's side
+remember mesh_state_hash covered
+expect_value mesh_mark == 0
+stroke 0.56 0.45 0.66 0.45 0.4
+wait_value picture_strokes_laid == 8
+expect_value picture_strokes_before == 0
+expect_value mesh_moved > 1
+remember mesh_moved high3
+shot 07-image-covered
+expect_value mesh_mark == 0
+run undo
+expect_value mesh_state_hash == $covered
+click "New engine: on"
+wait 0.2
+stroke 0.56 0.45 0.66 0.45 0.4
+wait_idle
+expect_value mesh_moved < $high3*0.15
+run undo
+click "New engine: off"
+wait 0.2
+# ... and the pen's
+expect_value mesh_mark == 0
+stroke 0.44 0.45 0.34 0.45 0.4
+wait_value picture_strokes_laid == 9
+expect_value picture_strokes_before == 0
+remember mesh_moved high4
+shot 08-pen-covered
+expect_value mesh_mark == 0
+run undo
+expect_value mesh_state_hash == $covered
+click "New engine: on"
+wait 0.2
+stroke 0.44 0.45 0.34 0.45 0.4
+wait_idle
+expect_value mesh_moved < $high4*0.15
+run undo
