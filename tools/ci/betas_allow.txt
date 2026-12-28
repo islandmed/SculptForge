@@ -1,1 +1,5 @@
 # Member betas are paused (tools/ci/check_betas_paused.py). path<TAB>text on the line<TAB>reason. A line that matches nothing fails.
+src/app/AssetLibrary.h	"QuickSave Beta" : "QuickSave"	the folder's name on disk: the PUBLIC beta of 0.17.0 beside the stable app, not a members' build: it calls itself Beta in its title and its settings folder (SculptForge Beta)
+src/app/AssetLibrary.h	"  (SculptForge)" : "  (Beta)"	marks the other app's snapshots in the Library: the PUBLIC beta of 0.17.0 beside the stable app, not a members' build: it calls itself Beta in its title and its settings folder (SculptForge Beta)
+docs/guide/projects.md	A beta installed beside SculptForge keeps its own ten in `QuickSave Beta`	where its snapshots are: the PUBLIC beta of 0.17.0 beside the stable app, not a members' build: it calls itself Beta in its title and its settings folder (SculptForge Beta)
+docs/guide/projects.md	marked **(Beta)** or **(SculptForge)**	the same mark: the PUBLIC beta of 0.17.0 beside the stable app, not a members' build: it calls itself Beta in its title and its settings folder (SculptForge Beta)
