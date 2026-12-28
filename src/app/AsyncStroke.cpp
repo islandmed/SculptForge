@@ -139,8 +139,9 @@ void App::StrokeSolver::loop() {
             for (int ms = 0; ms < most && !(picture && picture->turn.load() == App::PictureStroke::Dropped); ms += 5) std::this_thread::sleep_for(std::chrono::milliseconds(5));
         };
         if (finalize) hold(grabWaitMs);
+        const bool painted = finalize && picture;
         bool dropped = false; // (Undo took the stroke back: no point has moved, and Undo waits for this thread, so nothing below has to run)
-        if (finalize && picture) { // a stroke on the picture: ScreenFirst.cpp
+        if (painted) { // a stroke on the picture: ScreenFirst.cpp
             // (tests: SF_PICTURE_LAY_DELAY_MS holds the laying, so it is still under way when the next input comes)
             static const int delayMs = [] {
                 const char* v = std::getenv("SF_PICTURE_LAY_DELAY_MS");
@@ -171,6 +172,7 @@ void App::StrokeSolver::loop() {
         const auto prepStart = std::chrono::steady_clock::now();
         uploadReady = !dropped && prepare && app.renderer_.prepareStrokeUpload(uploadId, app.doc_.mesh, upload, app.doc_.sculptor.strokeCurvature());
         if (finalize && uploadReady) app.renderer_.refineStrokeBoundsInto(uploadId, app.doc_.mesh, upload);
+        if (finalize && !dropped && uploadReady && painted) app.renderer_.coarseBaseInto(uploadId, app.doc_.mesh, upload);
         if (finalize && !dropped) { // (nothing moves a point after this: finishStrokeNow looks)
             const Sculptor& sc = app.doc_.sculptor;
             if (forTimeline) Timeline::prepare(sc.strokePositions(), app.doc_.mesh, sc.strokeId(), allPoints, timeline);
@@ -388,6 +390,8 @@ void App::replayHeldPointer() {
     const auto changesView = [this] { return drag_ == Drag::Orbit || drag_ == Drag::Pan || drag_ == Drag::Zoom || drag_ == Drag::Roll || drag_ == Drag::NavWidget || drag_ == Drag::SizeScrub; };
     // The whole held stroke arrives at once: thinning its backlog would drop most of what was drawn.
     dabQueue_.keep(true);
+    replayingHeld_ = true;
+    pictureFrame_ = PictureFrame::No;
     std::optional<PressBrush> picked; // the brush as it is now, where a press had another one
     std::optional<PressTool> switched; // and the mode switched on meanwhile, while a press from before it is replayed
     const auto switchBack = [&] {
@@ -425,6 +429,7 @@ void App::replayHeldPointer() {
     }
     switchBack(); // (still pressed: the stroke is under way, its moves need no mode)
     dabQueue_.keep(false);
+    replayingHeld_ = false;
     applyHeld(live);
     if (picked && drag_ == Drag::Stroke) { // (still pressed: the stroke goes on with its own brush, syncBrushSettings brings the picked one after it)
         camera_ = live.drawn.camera;
@@ -484,7 +489,12 @@ void App::commitSolverBatch() {
     }
     if (s.uploadReady) {
         const auto t0 = std::chrono::steady_clock::now();
-        renderer_.commitStrokeUpload(s.upload);
+        // A stroke laid from its picture: over the next frames, the picture stands or (a turned view) the stroke is drawn over what the card has. Everything
+        // else at once.
+        renderer_.spreadOver = [this] { afterLiftOver(); };
+        const bool spread = s.finalize && !pictureStrokes_.empty() && pictureStrokes_.front()->laid &&
+                            renderer_.spreadStrokeUpload(s.upload, freeCardMemoryMB());
+        if (!spread) renderer_.spreadFinish("the next upload"), renderer_.commitStrokeUpload(s.upload);
         s.uploadReady = false;
         static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
         if (log) SDL_Log("commit: at %.3f s, %.1f ms", double(SDL_GetTicksNS()) * 1e-9, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());

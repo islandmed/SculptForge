@@ -1249,7 +1249,7 @@ bool MicroRenderer::sync(Mesh& mesh) {
     return !oom;
 }
 
-size_t MicroRenderer::draw(GLuint program, const CullView& cullIn, const glm::mat4& proj, const glm::vec4& viewport, size_t budget,
+size_t MicroRenderer::draw(GLuint program, GLuint liveProgram, const CullView& cullIn, const glm::mat4& proj, const glm::vec4& viewport, size_t budget,
                            float targetPx) {
     if (chunks_.empty() || bounds_.empty()) return 0;
     const uint32_t clusters = uint32_t(bounds_.size()), size = 1u << clusterShift_;
@@ -1307,39 +1307,49 @@ size_t MicroRenderer::draw(GLuint program, const CullView& cullIn, const glm::ma
     if (wide_) levelStore_.writeWide(0, levels_.size(), levels_.data());
     else upload_.write(levelStore_.buffer(), 0, levels_.data(), levels_.size() * 4);
 
-    if (u_.program != program) {
-        u_.program = program;
-        auto at = [&](const char* name) { return gl::GetUniformLocation(program, name); };
-        u_.slotBase = at("uSlotBase");
-        u_.chunkSlot = at("uChunkSlot");
-        u_.level = at("uLevel");
-        u_.stored = at("uStored");
-        u_.n = at("uN");
-        u_.samples = at("uSamples");
-        u_.step = at("uStep");
-        u_.unrolled = at("uUnrolled");
-        u_.corners = at("uCorners");
-        u_.live = at("uLive");
-        u_.clusterShift = at("uClusterShift");
-        u_.chunkSlots = at("uChunkSlots");
-        u_.ghosts = at("uGhosts");
-        gl::Uniform1i(at("uGhost"), 16);
-        gl::Uniform1i(at("uCorner"), 17);
-        gl::Uniform1i(at("uTris"), 8);
-        gl::Uniform1i(at("uBase"), 9);
-        gl::Uniform1i(at("uDisp"), 10);
-        gl::Uniform1i(at("uLevels"), 11);
-        gl::Uniform1i(at("uShade"), 12);
-        // (always set: samplers of another type left on unit 0 make draws fail on some drivers)
-        gl::Uniform1i(at("uPages"), 13);
-        gl::Uniform1i(at("uPool"), 14);
-        gl::Uniform1i(at("uPoolShade"), 15);
-        gl::Uniform1i(at("uTilePages"), 13); // (the plain program's: Adaptive Detail tiles)
-        gl::Uniform1i(at("uTilePool"), 14);
-        gl::Uniform1i(at("uTileSlope"), 15);
-    }
-    gl::Uniform1i(u_.clusterShift, int(clusterShift_));
-    gl::Uniform1i(u_.ghosts, liveCount_ ? int(ghosts_.size()) : 0);
+    const auto enter = [&](GLuint program, Uniforms& u) {
+        gl::UseProgram(program);
+        if (u.program != program) {
+            u.program = program;
+            auto at = [&](const char* name) { return gl::GetUniformLocation(program, name); };
+            u.slotBase = at("uSlotBase");
+            u.chunkSlot = at("uChunkSlot");
+            u.level = at("uLevel");
+            u.stored = at("uStored");
+            u.n = at("uN");
+            u.samples = at("uSamples");
+            u.step = at("uStep");
+            u.unrolled = at("uUnrolled");
+            u.corners = at("uCorners");
+            u.clusterShift = at("uClusterShift");
+            u.chunkSlots = at("uChunkSlots");
+            u.ghosts = at("uGhosts");
+            gl::Uniform1i(at("uGhost"), 16);
+            gl::Uniform1i(at("uCorner"), 17);
+            gl::Uniform1i(at("uTris"), 8);
+            gl::Uniform1i(at("uBase"), 9);
+            gl::Uniform1i(at("uDisp"), 10);
+            gl::Uniform1i(at("uLevels"), 11);
+            gl::Uniform1i(at("uShade"), 12);
+            // (always set: samplers of another type left on unit 0 make draws fail on some drivers)
+            gl::Uniform1i(at("uPages"), 13);
+            gl::Uniform1i(at("uPool"), 14);
+            gl::Uniform1i(at("uPoolShade"), 15);
+            gl::Uniform1i(at("uTilePages"), 13); // (the plain program's: Adaptive Detail tiles)
+            gl::Uniform1i(at("uTilePool"), 14);
+            gl::Uniform1i(at("uTileSlope"), 15);
+        }
+        gl::Uniform1i(u.clusterShift, int(clusterShift_));
+        gl::Uniform1i(u.ghosts, liveCount_ ? int(ghosts_.size()) : 0);
+        gl::Uniform1i(u.n, int(n_));
+        gl::Uniform1i(u.stored, level_);
+        gl::Uniform1i(u.samples, int(samples_));
+        gl::Uniform1f(u.step, step_);
+        if (focus_) focus_->bind(program, visible, want_);
+        if (tilePages_) tilePages_->bind(program, visible, want_, maxDraw);
+    };
+    if (liveProgram) enter(liveProgram, liveU_);
+    enter(program, u_);
     if (liveCount_ && ghostTex_) {
         gl::ActiveTexture(kUnitGhost);
         gl::BindTexture(GL_TEXTURE_BUFFER, ghostTex_);
@@ -1348,22 +1358,23 @@ size_t MicroRenderer::draw(GLuint program, const CullView& cullIn, const glm::ma
         gl::ActiveTexture(kUnitCorner);
         cornerStore_.bind();
     }
-    gl::Uniform1i(u_.n, int(n_));
-    gl::Uniform1i(u_.stored, level_);
-    gl::Uniform1i(u_.samples, int(samples_));
-    gl::Uniform1f(u_.step, step_);
     gl::ActiveTexture(kUnitTris);
     triStore_.bind();
     gl::ActiveTexture(kUnitBase);
     baseStore_.bind();
     gl::ActiveTexture(kUnitLevels);
     levelStore_.bind();
-    if (focus_) focus_->bind(program, visible, want_);
-    if (tilePages_) tilePages_->bind(program, visible, want_, maxDraw);
     if (closed_) gl::Enable(GL_CULL_FACE);
     size_t drawn = 0;
     int boundChunk = -1;
     int unrolledLevel = -2; // the patch uCorners holds (-1: instanced draws)
+    // (in the clusters' order all the same, from one program to the other and back: what is drawn over what stays as it was)
+    Uniforms* u = &u_;
+    const auto turnTo = [&](Uniforms& next) {
+        if (u == &next) return;
+        u = &next, boundChunk = -1, unrolledLevel = -2;
+        gl::UseProgram(next.program);
+    };
     for (uint32_t c = 0; c < clusters;) {
         if (!visible[c]) {
             ++c;
@@ -1374,36 +1385,52 @@ size_t MicroRenderer::draw(GLuint program, const CullView& cullIn, const glm::ma
         uint32_t e = c + 1;
         while (e < clusters && visible[e] && want_[e] == l && live_[e] == live_[c] && (e << clusterShift_) / chunkSlots_ == chunk) ++e;
         const uint32_t s0 = c << clusterShift_, s1 = std::min(baseTriangles_, e << clusterShift_);
+        turnTo(liveProgram && live_[c] ? liveU_ : u_);
         if (int(chunk) != boundChunk) {
             boundChunk = int(chunk);
             gl::ActiveTexture(kUnitDisp);
             gl::BindTexture(GL_TEXTURE_BUFFER, chunks_[chunk].dispTex);
             gl::ActiveTexture(kUnitShade);
             gl::BindTexture(GL_TEXTURE_BUFFER, chunks_[chunk].shadeTex);
-            gl::Uniform1i(u_.chunkSlot, int(chunks_[chunk].firstSlot));
-            gl::Uniform1i(u_.chunkSlots, int(chunks_[chunk].slots));
+            gl::Uniform1i(u->chunkSlot, int(chunks_[chunk].firstSlot));
+            gl::Uniform1i(u->chunkSlots, int(chunks_[chunk].slots));
         }
-        gl::Uniform1i(u_.level, l);
-        gl::Uniform1i(u_.live, live_[c] ? 1 : 0);
-        gl::Uniform1i(u_.slotBase, int(s0));
+        gl::Uniform1i(u->level, l);
+        gl::Uniform1i(u->slotBase, int(s0));
         const Patch& p = patches_[size_t(l)];
         if (l <= kUnrolledLevels) {
             if (!emptyVao_) gl::GenVertexArrays(1, &emptyVao_);
             if (l != unrolledLevel) {
-                gl::Uniform1i(u_.unrolled, GLsizei(p.corners.size()));
-                gl::Uniform1iv(u_.corners, GLsizei(p.corners.size()), p.corners.data());
+                gl::Uniform1i(u->unrolled, GLsizei(p.corners.size()));
+                gl::Uniform1iv(u->corners, GLsizei(p.corners.size()), p.corners.data());
                 unrolledLevel = l;
             }
             gl::BindVertexArray(emptyVao_);
             gl::DrawArrays(GL_TRIANGLES, 0, GLsizei(size_t(s1 - s0) * p.corners.size()));
         } else {
-            if (unrolledLevel != -1) gl::Uniform1i(u_.unrolled, 0), unrolledLevel = -1;
+            if (unrolledLevel != -1) gl::Uniform1i(u->unrolled, 0), unrolledLevel = -1;
             gl::BindVertexArray(p.vao);
             gl::DrawElementsInstanced(GL_TRIANGLES, p.indices, GL_UNSIGNED_SHORT, nullptr, GLsizei(s1 - s0));
         }
         drawn += size_t(s1 - s0) << (2 * l);
         c = e;
     }
+    if (liveProgram && !liveCount_ && clusters) { // (made ready: its matrix lets nothing show; both ways a patch is drawn)
+        turnTo(liveU_);
+        gl::Uniform1i(u->slotBase, 0), gl::Uniform1i(u->chunkSlot, 0), gl::Uniform1i(u->chunkSlots, int(chunks_[0].slots));
+        for (const int l : {std::min(kUnrolledLevels, maxDraw), maxDraw}) {
+            const Patch& p = patches_[size_t(l)];
+            const bool unrolled = l <= kUnrolledLevels;
+            gl::Uniform1i(u->level, l);
+            gl::Uniform1i(u->unrolled, unrolled ? GLsizei(p.corners.size()) : 0);
+            if (unrolled) gl::Uniform1iv(u->corners, GLsizei(p.corners.size()), p.corners.data());
+            if (unrolled && !emptyVao_) gl::GenVertexArrays(1, &emptyVao_);
+            gl::BindVertexArray(unrolled ? emptyVao_ : p.vao);
+            if (unrolled) gl::DrawArrays(GL_TRIANGLES, 0, 3);
+            else gl::DrawElementsInstanced(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, nullptr, 1);
+        }
+    }
+    turnTo(u_);
     gl::Disable(GL_CULL_FACE);
     gl::BindVertexArray(0);
     if (focus_) MicroFocus::unbind();

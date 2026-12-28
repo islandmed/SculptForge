@@ -1,0 +1,65 @@
+# The view is turned before the stroke is on the mesh (SF_PICTURE_LAY_DELAY_MS holds the laying): no picture stands then, the stroke is drawn over what the
+# card has. It still goes to the card in shares, its coarse levels with it: none are made on the main thread, and it is never drawn twice.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+camera 0 0
+key f
+wait_idle 30
+key x
+brush_size 200
+wait_value coarse_off == 0 10
+# both turns first without a stroke: the edges, drawn in the coarse levels for a moment after every turn
+wait 1
+wait_value after_lift_bare_turn == 1 1
+camera 20 5
+wait_value after_lift_bare_turns == 1 6
+wait 1
+wait_value after_lift_bare_turn == 1 1
+camera 0 0
+wait_value after_lift_bare_turns == 2 6
+wait 1
+stroke 0.40 0.45 0.60 0.47 0.3
+camera 20 5
+wait_value after_lift_landings > 0 90
+wait_value after_lift_busy == 0 90
+wait_value after_lift_points_off == 0 6
+wait_value coarse_off == 0 6
+wait_value after_lift_turns == 1 6
+# nothing covers the model in this view: every frame on the way shows the whole stroke, as the finished one does
+wait_value after_lift_frames > 3 10
+wait_value after_lift_frames_off == 0 1
+wait_value after_lift_frames_changed == 0 1
+wait_value after_lift_frames_missing == 0 1
+# the same turn once more: the coarse frames from before against the finished model's coarse levels (an old patch in those shows nowhere else)
+camera 0 0
+wait 1
+wait_value after_lift_bare_turn == 1 1
+camera 20 5
+wait_value after_lift_bare_turns == 3 6
+wait_value after_lift_coarse_frames > 2 1
+wait_value after_lift_coarse_off == 0 1
+stroke 0.40 0.55 0.60 0.57 0.3
+camera 0 0
+wait_value after_lift_landings > 1 90
+wait_value after_lift_busy == 0 90
+wait_value after_lift_points_off == 0 6
+wait_value coarse_off == 0 6
+wait_value after_lift_turns == 2 6
+# the same turn once more: the coarse frames from before against the finished model's coarse levels (an old patch in those shows nowhere else)
+camera 20 5
+wait 1
+wait_value after_lift_bare_turn == 1 1
+camera 0 0
+wait_value after_lift_bare_turns == 4 6
+wait_value after_lift_coarse_frames > 5 1
+wait_value after_lift_coarse_off == 0 1
+wait_value after_lift_turns_empty == 0 1
+wait_value after_lift_edges_beyond == 0 2
+wait_value coarse_made_on_main < 1 2
+wait_value coarse_made_beside > 1 2
+wait_value after_lift_frames > 7 10
+wait_value after_lift_frames_off == 0 1
+wait_value after_lift_frames_changed == 0 1
+wait_value after_lift_frames_missing == 0 1
+wait_value after_lift_twice < 1 2
+wait_value undo_steps == 2 6

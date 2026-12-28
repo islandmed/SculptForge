@@ -191,7 +191,9 @@ int App::viewSamples() {
     } else if (perf_.framesStill < 1000) {
         ++perf_.framesStill;
     }
-    const bool moving = drag_ == Drag::Orbit || drag_ == Drag::Pan || drag_ == Drag::Zoom || perf_.framesStill < 8;
+    static const int still = [] { const char* v = std::getenv("SF_STILL_FRAMES"); return v && *v ? std::clamp(std::atoi(v), 1, 900) : 8; }(); // (tests: more)
+    if (pictureFrame_ == PictureFrame::Asked) perf_.framesStill = std::max(perf_.framesStill, still); // (a press waits for this frame, and paints on it)
+    const bool moving = drag_ == Drag::Orbit || drag_ == Drag::Pan || drag_ == Drag::Zoom || perf_.framesStill < still;
     size_t triangles = 0;
     for (int i = 0; i < doc_.partCount(); ++i)
         if (doc_.parts[size_t(i)].visible) // (an array's copies are drawn in full too: core/PartArray.h)
@@ -212,6 +214,7 @@ int App::viewSamples() {
 // (Renderer::coarsePreviewOnly).
 void App::noteStillness() {
     renderSettings_.stillSeconds = perf_.movingNow ? 0.0 : ImGui::GetTime() - perf_.stillSince;
+    renderSettings_.idleSeconds = ImGui::IsAnyMouseDown() ? 0.0 : double(SDL_GetTicksNS()) * 1e-9 - lastInputAt_;
     renderSettings_.stroking = doc_.sculptor.strokeActive() || strokeFinishing_ || !dabQueue_.empty();
     renderer_.setStroking(renderSettings_.stroking);
     // A stroke on a 16K texture that costs over 100 ms a dab: say once what helps (the status bar now, the Texture Image panel after).

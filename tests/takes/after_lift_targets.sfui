@@ -1,0 +1,34 @@
+# The view turns while a stroke waits (SF_PICTURE_LAY_DELAY_MS holds the laying): a big model (SF_FAST_NAVIGATION_TRIANGLES: this one) is drawn without
+# antialiasing then, and with it at rest. Both targets stay: once they are there no turn makes one (making one waited for the card).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+camera 0 0
+key f
+wait_idle 30
+key x
+brush_size 200
+# (without a graphics card the app turns antialiasing off once it has measured the machine, in the first seconds: on again, this is about its targets)
+wait 3
+action perf.aa_4
+wait_value view_samples > 1 5
+stroke 0.40 0.45 0.60 0.47 0.3
+orbit 30 6
+wait_value view_samples == 1 3
+wait_value view_samples > 1 10
+wait_value after_lift_busy == 0 90
+wait_idle 30
+wait_value view_targets_made > 1 1
+remember view_targets_made made
+stroke 0.40 0.45 0.60 0.47 0.3
+orbit -30 -6
+wait_value view_samples == 1 3
+wait_value view_samples > 1 10
+wait_value after_lift_busy == 0 90
+wait_idle 30
+stroke 0.40 0.50 0.60 0.52 0.3
+orbit 30 6
+wait_value view_samples == 1 3
+wait_value view_samples > 1 10
+wait_value after_lift_busy == 0 90
+wait_value after_lift_points_off == 0 6
+wait_value view_targets_made == $made 1
