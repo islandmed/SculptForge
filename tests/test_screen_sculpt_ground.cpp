@@ -73,6 +73,9 @@ struct Hills { // waves on a plane, seen a little from the side
         }
         for (glm::vec3& p : mesh.positions) p = at(glm::dot(p, side), glm::dot(p, up));
         mesh.recomputeAllNormals();
+        if (even) // (summed in another order on the other side: a last bit off, and the two planes would not be one)
+            for (uint32_t j = 201; j <= 400; ++j)
+                for (uint32_t i = 0; i <= 400; ++i) mesh.normals[j * 401 + i] = mesh.normals[(400 - j) * 401 + i] * glm::vec3(1.0f, 1.0f, -1.0f);
         v.view = glm::lookAt(n * 3.0f + side * 0.8f, glm::vec3(0.0f), up);
         v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 10.0f);
         v.width = v.height = kSize;
