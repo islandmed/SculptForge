@@ -117,6 +117,17 @@ void carry(const ScreenSculpt::OnMesh& d, bool held, glm::vec3& fromLo, glm::vec
     };
     const glm::mat3 along = glm::outerProduct(n, n), across = glm::mat3(1.0f) - along;
     float least = 0.0f, most = 0.0f;
+    // A pull toward the plane through `plane`, by a part between t0 and t1 of a point's height h0..h1 over it. It is bounded twice, and a point is in both, so in
+    // what they share: as above (each axis of the box mapped), and as a move along n by -part * height. The first alone widens a box dab after dab when n is
+    // aslant (its columns' sizes add up to more than 1), by parts that multiply.
+    const auto toPlane = [&](const glm::vec3& plane, float t0, float t1, float h0, float h1) {
+        const glm::vec3 was = mid, wide = half;
+        pull(along, plane, t0, t1);
+        const float a = -t0 * h0, b = -t1 * h0, c = -t0 * h1, e = -t1 * h1, from = std::min({a, b, c, e}), to = std::max({a, b, c, e});
+        const glm::vec3 m = was + n * (0.5f * (from + to)), w = wide + glm::abs(n) * (0.5f * (to - from));
+        const glm::vec3 low = glm::max(mid - half, m - w), high = glm::max(low, glm::min(mid + half, m + w));
+        mid = 0.5f * (low + high), half = 0.5f * (high - low);
+    };
     switch (k.type) {
     case BrushType::Standard:
         push(n * (k.sign * s * k.r * 0.06f * share), fewest, greatest);
@@ -130,13 +141,15 @@ void carry(const ScreenSculpt::OnMesh& d, bool held, glm::vec3& fromLo, glm::vec
         const float all = clayPull(s) * over * share;
         const bool every = k.sign > 0.0f ? most < 0.0f : least > 0.0f; // (the whole box is on the side that is filled)
         const bool any = k.sign > 0.0f ? least < 0.0f : most > 0.0f;
-        if (any) pull(along, plane, every ? fewest * all : 0.0f, greatest * all);
+        // (a point on the other side stays: where the box reaches there, the parts go from 0 and so does the move)
+        if (any) toPlane(plane, every ? fewest * all : 0.0f, greatest * all, least, most);
         if (any && d.farBehind > 0.0f) push(n * -d.farBehind, 0.0f, greatest * all);
         break;
     }
     case BrushType::Flatten: {
         const float all = s * (k.invert ? -0.5f : 1.0f) * share;
-        pull(along, k.areaCenter, fewest * all, greatest * all);
+        height(k.areaCenter, least, most);
+        toPlane(k.areaCenter, fewest * all, greatest * all, least, most);
         if (d.farBehind > 0.0f) push(n * (-d.farBehind * all), 0.0f, greatest); // (a thin sheet's far wall: its height is taken from farBehind further forward)
         break;
     }
@@ -147,7 +160,7 @@ void carry(const ScreenSculpt::OnMesh& d, bool held, glm::vec3& fromLo, glm::vec
         most += behind;
         const bool every = k.sign > 0.0f ? least > 0.0f : most < 0.0f, any = k.sign > 0.0f ? most > 0.0f : least < 0.0f;
         const float low = std::min(1.0f, std::sqrt(fewest) * trimGain(s)), high = std::min(1.0f, std::sqrt(greatest) * trimGain(s));
-        if (any) pull(along, plane, every ? low * share : 0.0f, high * share);
+        if (any) toPlane(plane, every ? low * share : 0.0f, high * share, least, most);
         if (any && behind > 0.0f) push(n * -behind, 0.0f, high * share);
         break;
     }
