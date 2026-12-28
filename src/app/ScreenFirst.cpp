@@ -997,7 +997,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     const CanvasRect c = canvasRect();
     const PictureStroke& before = rest ? *pictureRest_ : *pictureStrokes_.back();
     // What beginStroke sets for a stroke that can be one of these, without the mesh.
-    const auto setBrush = [&] {
+    const auto setBrush = [&]() -> const char* {
         syncBrushSettings(); // (a brush picked since the last frame: with its own size)
         strokeBrush_ = activeBrush();
         strokeSlot_ = heldSlot();
