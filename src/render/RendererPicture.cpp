@@ -103,6 +103,7 @@ struct Renderer::ViewDrawn {
     float scale = 1.0f;
     RenderSettings settings;
     size_t budget = 0, onMesh = 0;
+    std::array<uint64_t, 2> given{}; // setWaiting() and the capture: taken away, neither sends anything
     std::vector<DrawItem> items;
     uint64_t slots = 0; // slotsNow()
     std::array<uint64_t, 2> uploads{};
@@ -111,7 +112,7 @@ struct Renderer::ViewDrawn {
         const auto where = [](const ViewDrawn& v) { return std::tie(v.view, v.proj, v.window, v.pane, v.surround, v.samples, v.scale, v.target); };
         const auto more = [](const ViewDrawn& v) { // (what sameLook leaves out, as nothing of a held picture depends on it)
             const RenderSettings& s = v.settings;
-            return std::tie(v.budget, v.onMesh, s.showMesh, s.showMicro, s.showSplats, s.dimInactive, s.motionProxy, s.fullDetail, s.floorHeight, s.microTargetPx, s.ambientOcclusion, s.shadows, s.xrayOpacity,
+            return std::tie(v.budget, v.onMesh, v.given, s.showMesh, s.showMicro, s.showSplats, s.splatOpacity, s.splatViewColor, s.splatShPerVertex, s.dimInactive, s.motionProxy, s.fullDetail, s.floorHeight, s.microTargetPx, s.ambientOcclusion, s.shadows, s.xrayOpacity,
                             s.glassRefraction);
         };
         const auto item = [](const DrawItem& i) { return std::tie(i.id, i.active, i.flat, i.litsphere, i.moved, i.model, i.glass, i.ghost); };
@@ -139,7 +140,7 @@ uint64_t Renderer::slotsNow() const {
 }
 
 Renderer::ViewDrawn Renderer::viewNow(const Camera& camera, const glm::ivec4& window, const Viewport& viewport, int samples, float scale, const RenderSettings& settings) const {
-    return {camera.view(), camera.projection(), window, {viewport.x, viewport.y, viewport.w, viewport.h}, viewport.surround, samples, scale, settings, triangleBudget(settings), waitingOnMesh_, drawList_, slotsNow(),
+    return {camera.view(), camera.projection(), window, {viewport.x, viewport.y, viewport.w, viewport.h}, viewport.surround, samples, scale, settings, triangleBudget(settings), waitingOnMesh_, {waitingSets_, splatVersion_}, drawList_, slotsNow(),
             {gl::textureUploads(), gl::bufferUploads() - sentUnseen_}, viewFbo_};
 }
 

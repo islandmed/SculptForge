@@ -6763,6 +6763,7 @@ bool Renderer::setGrab(uint32_t id, const GrabField& field) {
 void Renderer::setWaiting(uint32_t id, const ScreenSculpt::Waiting& w, size_t onMesh) {
     waitingOnMesh_ = onMesh;
     waitId_ = id, waitSlow_ = 0;
+    ++waitingSets_;
     waiting_ = w;
     if (w.data.empty()) return;
     if (const GLint most = gl::maxTextureBufferTexels(); most < 0 || w.data.size() > size_t(most)) { // (cut off, the shader would read noughts for dabs)

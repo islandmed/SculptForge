@@ -1,4 +1,4 @@
-# At rest, a stroke on its way to the card (4 s here): the view is drawn once and then shown, until something in it changes. With SF_VIEW_STANDS=check
+# At rest, a stroke on its way to the card (8 s here): the view is drawn once and then shown, until something in it changes. With SF_VIEW_STANDS=check
 # each frame that shows it is drawn as well and compared to the bit: a change that is missed is a wrong one.
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=7
@@ -49,6 +49,31 @@ wait_value view_stood > $stood 10
 remember view_drawn_waiting drawn
 remember view_stood stood
 run part_visibility index=1 visible=true
+wait_value view_drawn_waiting > $drawn 10
+wait_value view_stood > $stood 10
+wait_value after_lift_busy == 0 90
+wait_value after_lift_points_off == 0 6
+wait_idle 30
+# a capture beside the model: its opacity, and then it is taken away (nothing is sent to the card for either)
+run splat_test_capture kind=head count=2000
+wait 1
+click "Splats##palette.splats"
+wait 1
+camera 0 0
+wait_idle 30
+stroke 0.40 0.50 0.60 0.52 0.3
+wait_value after_lift_busy == 1 20
+camera 20 5
+remember view_stood stood
+wait_value view_stood > $stood 10
+remember view_drawn_waiting drawn
+remember view_stood stood
+drag_item "##splatopacity" -40 0
+wait_value view_drawn_waiting > $drawn 10
+wait_value view_stood > $stood 10
+remember view_drawn_waiting drawn
+remember view_stood stood
+run splat_clear
 wait_value view_drawn_waiting > $drawn 10
 wait_value view_stood > $stood 10
 wait_value after_lift_busy == 0 90

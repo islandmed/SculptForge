@@ -986,6 +986,7 @@ private:
     std::shared_ptr<const ViewDrawn> viewAsDrawn_;
     bool viewMayStand_ = false, viewOccluded_ = false; // viewOccluded_: occlusionDrawn_ of the kept one
     size_t viewStood_ = 0, viewStoodWrong_ = 0, viewDrawnWaiting_ = 0;
+    uint64_t waitingSets_ = 0; // calls of setWaiting(): one that takes the strokes away sends nothing
     uint64_t sentUnseen_ = 0; // of gl::bufferUploads(): a landing's shares, drawn by nothing before the swap
     ViewDrawn viewNow(const Camera& camera, const glm::ivec4& window, const Viewport& viewport, int samples, float scale, const RenderSettings& settings) const;
     uint64_t slotsNow() const;
