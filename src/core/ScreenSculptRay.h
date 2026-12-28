@@ -25,6 +25,9 @@ public:
     void begin(const Mesh& start, const BVH& tree, const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {});
     // Each whole dab once, in the order laid; an image's dab is an add of its own right after. A dab that is only shown is not added.
     void add(const ScreenSculpt::OnMesh& dab);
+    // The stroke has a mirror image (ScreenSculpt::mirror): every dab added moves a point by what it does there and by what it does, in `copy`, at the point's
+    // image, both from the same place, as lay() does. Before the first dab is added, or any time with the same one.
+    void mirror(const SymCopy& copy);
     // What has been laid beside the mesh of the dabs added so far (LayAhead, with a RayBoxesMaker beside it): the points and boxes start from there
     // and go through the dabs after it alone. Any time between two questions; nothing changes but the time. nullptr: from the mesh as before.
     void laid(std::shared_ptr<const LayAhead::Seen> seen);

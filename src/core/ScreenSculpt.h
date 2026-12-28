@@ -326,6 +326,7 @@ public:
         virtual bool holds() const = 0; // what it borrowed is as it was: asked before each pick, and it is let go of for good if not
         virtual bool pick(const Dab& asked, bool shown, Picked& out) = 0; // `shown`: only shown until the next, nothing may be kept of it. False: no dab
         virtual void laid(const OnMesh& dab) = 0;                         // a whole dab, once, in order
+        virtual void mirrored(const SymCopy&) {} // the dabs laid have this image (mirror()); told before each
         // The points a dab's plane is made of, for a brush too small for those that go along: the start mesh's within a ball, by number; how far one that lies in
         // the ball now may have come from outside it; and a point as the dabs so far leave it.
         virtual void within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) const = 0;

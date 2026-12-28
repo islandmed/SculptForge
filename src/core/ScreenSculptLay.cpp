@@ -691,7 +691,7 @@ ScreenSculpt::Under ScreenSculpt::planeUnder(OnMesh& d, const glm::vec3& at, flo
     const OnMesh bare = d;
     const Mesh* const was = asking_.mesh;
     const uint32_t least = 4 * levelOf(ground_->each), before = planeStep_;
-    const bool asks = picker_ && toldRadius_ > 0.0f;
+    const bool asks = picker_ && toldRadius_ > 0.0f && !twice_; // (a mirrored stroke's planes: still from the picture's points)
     uint32_t step = before == kNoStep ? Step::with(0, double(ground_->of), double(kEnough)) : before; // (from the coarsest: a set that is too coarse costs next to nothing)
     Under u;
     size_t fewest = 0;
