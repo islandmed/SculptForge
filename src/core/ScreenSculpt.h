@@ -339,6 +339,7 @@ public:
         virtual glm::vec3 place(uint32_t v) = 0; // its x alone
         // These are next, each once: made ready on all threads, their normals only where they are within `radius` of `centre` now.
         virtual void ask(std::span<const uint32_t> points, const glm::vec3& centre, float radius) = 0;
+        virtual void normals(std::span<const uint32_t> points, glm::vec3* out) = 0; // of these, as point() has them, and nothing else of them
         virtual bool weighs() const = 0; // some point's weight may be another than 1
     };
     bool picks() const { return picker_ != nullptr; }
@@ -442,7 +443,7 @@ private:
         std::vector<uint32_t> twin;
         std::vector<float> others;
         std::vector<glm::vec3> otherLeans;
-        bool kept(size_t i, uint32_t level) const; // one of those a plane is made of when it takes one of 2^level: by its number, a pair of twins by the lower one's
+        bool kept(size_t i, uint32_t step) const; // one of those a plane is made of at that step: by its number, a pair of twins by the lower one's
         bool gone(size_t i) const { return !weights.empty() && weights[i] < 0.0f; }
         bool goneThere(size_t i) const { return others.empty() ? gone(i) : others[i] < 0.0f; }
         // Those within `radius` of a place, in their order, and some around them: the same list for the dabs that follow (points outside it stand still
@@ -467,7 +468,7 @@ private:
         Rule::Sample sample() const { return {who, pos, nrm, weights, edges, dense, each, thin}; }
     };
     // The dab's plane and the place the pen touches (`touched`: that place, where it is known), from how many points (`there`: the image's plane). 0: d stays as it is.
-    static size_t planeOn(Ground& g, OnMesh& d, bool keep = true, const glm::vec3* touched = nullptr, size_t* there = nullptr, uint32_t level = 0);
+    static size_t planeOn(Ground& g, OnMesh& d, bool keep = true, const glm::vec3* touched = nullptr, size_t* there = nullptr, uint32_t step = 0);
     static glm::vec3 meanPlace(Ground& g, const OnMesh& d, bool keep); // the place the pen touches, from the points round its line of sight
     // A place on that line, its distance filtered from dab to dab as the brush on the mesh has it (PickSmoother): else each dab's depth follows the pore it hits.
     glm::vec3 steady(PickSmoother& s, const glm::vec3& at, float radius) const;
@@ -500,19 +501,19 @@ private:
         std::vector<glm::vec3> start; // ... and where that is
         glm::vec3 at{0.0f};
         float radius = 0.0f;
-        uint32_t level = 0; // of `around`
+        uint32_t step = 0; // of `around`
         Ground near;        // of the dab in hand
     } asking_;
-    void gather(const glm::vec3& center, float reach, uint32_t level); // asking_.near for a dab there: one of 2^level
-    // How many of the mesh's points a plane is made of: one of 2^level, so that at least kEnough of them lie under the brush, or all there are; the sets lie in one
-    // another, and a dab begins with the last one's. (A big brush has hundreds of thousands under it, and each one's normal is worth half a microsecond.)
-    static constexpr uint32_t kNoLevel = ~0u;
-    uint32_t planeLevel_ = kNoLevel; // none yet: the first dab finds it
+    void gather(const glm::vec3& center, float reach, uint32_t step); // asking_.near for a dab there: that set
+    // How many of the mesh's points a plane is made of: one of 2^(step / 4) or so (Step, in the .cpp), so that at least kEnough of them lie under the brush and few
+    // more, or all there are; the sets lie in one another, and a dab begins with the last one's. (A big brush has hundreds of thousands under it, and each one's normal is worth half a microsecond.)
+    static constexpr uint32_t kNoStep = ~0u;
+    uint32_t planeStep_ = kNoStep; // none yet: the first dab finds it
     struct Under {
         size_t on = 0, there = 0; // points under the brush, and under its image
         bool all = false;         // the mesh has no more there
         bool asked = false;
-        uint32_t level = 0;
+        uint32_t step = 0;
     };
     // The dab's plane at the place it touches (`pixels`: its radius in the picture). Too few under it: the next denser set, asked of the mesh where they don't go
     // along and somebody can be asked. `shown`: only shown, nothing is kept of it.
@@ -521,7 +522,7 @@ private:
     Ground thinned_; // (of the dab in hand)
     // The ground's points under a dab get the normals their triangles have now, as the brush on the mesh makes them anew after each dab: carried along with the
     // dabs they drift, and each plane made from them leads the next. Only a stroke begun on the mesh itself can ask (the picker knows no other stroke's dabs).
-    void upright(const OnMesh& d, const glm::vec3& at, bool keep, uint32_t level);
+    void upright(const OnMesh& d, const glm::vec3& at, bool keep, uint32_t step);
     bool doubted_ = false;
     bool unpaired_ = false;          // with an image, and the points had no twins
     bool planned() const { return planned_ && scarce_ == 0 && !unpaired_; }
