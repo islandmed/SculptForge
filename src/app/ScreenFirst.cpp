@@ -318,6 +318,7 @@ bool App::screenFirstAheadBegin(bool again) {
     if (!pictureAhead_) pictureAhead_ = std::make_unique<LayAheadWorker>(asked > 0 ? asked : LayAheadWorker::threadsFor(ThreadPool::shared().threads()));
     LayAheadWorker::Stroke s;
     s.held = picture_, s.mesh = &doc_.mesh;
+    s.image = picture_->pic.image(); // (as long as picture_; done again it has the same)
     // What a mask and hidden faces hold is held in what is laid ahead too: as screenFirstLay has it, for the same mesh. (Nothing held: no list.)
     s.weigh = [p = picture_.get(), mesh = &doc_.mesh] { // (p: `held` keeps it)
         p->weights.begin(*mesh), p->weighed = true;

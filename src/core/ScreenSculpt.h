@@ -101,6 +101,7 @@ public:
     // ... and the stroke has a mirror image: each dab moves a point by what it does there and by the image, in `copy`, of what it does at the point's image, both
     // from the same place. Before ground(); points taken without this image (or its twins) are given up: ground() again. False (and no image): `copy` isn't its own inverse, as a mirror is.
     bool mirror(const SymCopy& copy);
+    const SymCopy* image() const { return twice_ ? &copy_ : nullptr; } // this one's own
     // After begin(): one of `each` points of the mesh (rounded down to a power of two), all over it, goes along with this stroke's dabs and those of the strokes
     // begun on this picture. Each dab has its plane from them as the pen draws, and lay() takes those very dabs: the same ones however late it comes.
     // `brush`: more of them in all the view shows (or, where those are too many, round this place), if it needs them for its plane. `weight`: of a point, by its
@@ -161,6 +162,9 @@ public:
     const double* dabParts(bool shown) const { return dabParts_[shown]; }
     size_t groundBytes() const;
     static inline size_t kEnough = 16000; // of a plane, under the brush (tests: another)
+    // Crease twice as many: with 16,000, seven strokes each a sixth of a pixel aside turned a hair more triangles over than today's seven do (raised, a
+    // quarter of the model's radius); with 32,000, and with all of them, they don't.
+    static size_t enoughFor(BrushType brush) { return brush == BrushType::Crease ? 2 * kEnough : kEnough; }
     size_t scarce() const { return scarce_; } // dabs of this stroke with too few of those points for a plane though the mesh has more there: lay() then takes
                                               // the planes of the whole stroke from the mesh
     bool needsTwins() const { return twice_ && planned_ && !planned(); } // lay() makes the planes, both sides', and wants Scratch::twins for it

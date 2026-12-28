@@ -5485,6 +5485,7 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
     previewOnly_ = stillWanted_ = false;
     viewPass_ = !aside_ && !settings.fullDetail; // (a thumbnail or an offline frame says nothing of the view)
     if (viewPass_) {
+        viewDrawn_ = true;
         viewCoarse_ = false;
         StillRate& rate = previewWaits_ && waitRate_.any > 0.0 ? waitRate_ : stillRate_;
         const bool wanted = !settings.motionProxy && !settings.stroking &&

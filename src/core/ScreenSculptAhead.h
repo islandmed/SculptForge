@@ -58,6 +58,7 @@ public:
     std::shared_ptr<const Seen> seen() const;
     void unshow(); // nobody reads any more: add() makes no more of it, and no page is copied for it
     size_t dabs() const { return dabs_; }
+    bool images(const SymCopy* image) const; // begun with this very image, or without as this is null: else half of the stroke is missing here
     size_t bytes() const; // of the points it keeps
     // What has moved, by the points' numbers. -> points left alone because their way was no number
     size_t hand(std::vector<uint32_t>& points, std::vector<glm::vec3>& moves) const;

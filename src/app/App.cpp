@@ -1354,6 +1354,7 @@ int App::run() {
     if (!options_.benchmarkScript.empty()) { // a take, in real time in this loop (BenchTake.cpp)
         if (!startTake()) return 1;
     } else if (options_.benchmark) startProofMode(); // runs in this loop (ProofMode.cpp)
+    if (!drawingThreadFirst()) SDL_Log("The drawing thread stays at the workers' priority: the system refuses more");
     if (g_wakeEvent == 0) g_wakeEvent = SDL_RegisterEvents(1);
     restorePanelWindows(); // the panels last session kept in windows of their own (PanelWindows.cpp)
     // Dabs are queued and placed within a time budget each frame (strokeTo). SF_STROKE_IMMEDIATE=1 places them all

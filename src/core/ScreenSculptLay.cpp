@@ -50,6 +50,7 @@ bool ScreenSculpt::takes(BrushType brush) {
 // Clay and Flatten pull to a plane from both sides of it: on a thin sheet they would bring both walls onto one, so there they take a far wall's height from
 // farBehind further forward. Trim cuts one side only: plain it takes what stands over its plane, which a far wall never does, and needs no shift; inverted it lifts
 // what lies under, which a far wall always does, and needs it.
+constexpr double kTrimFloor = 0.025; // (of the radius: what a plain Trim leaves of a thin sheet. At .02 ten strokes left a .1 r sheet 9 % where the bar is 10.)
 static bool sheetShifts(const PlaneKernel& k) { return k.type == BrushType::Clay || k.type == BrushType::Flatten || (k.type == BrushType::Trim && k.sign < 0.0f); }
 
 float ScreenSculpt::OnMesh::reach() const { return rule ? kernel.r * rule->reach : kernel.r; }
@@ -744,10 +745,11 @@ bool ScreenSculpt::Ground::kept(size_t i, uint32_t step) const {
 
 ScreenSculpt::Under ScreenSculpt::planeUnder(OnMesh& d, const glm::vec3& at, float pixels, bool shown) {
     const OnMesh bare = d;
+    const size_t enough = enoughFor(d.kernel.type);
     const Mesh* const was = asking_.mesh;
     const uint32_t least = 4 * levelOf(ground_->each), before = planeStep_;
     const bool asks = picker_ && toldRadius_ > 0.0f;
-    uint32_t step = before == kNoStep ? Step::with(0, double(ground_->of), double(kEnough)) : before; // (from the coarsest: a set that is too coarse costs next to nothing)
+    uint32_t step = before == kNoStep ? Step::with(0, double(ground_->of), double(enough)) : before; // (from the coarsest: a set that is too coarse costs next to nothing)
     Under u;
     size_t fewest = 0;
     for (;;) {
@@ -761,16 +763,16 @@ ScreenSculpt::Under ScreenSculpt::planeUnder(OnMesh& d, const glm::vec3& at, flo
         u.on = planeOn(u.asked ? asking_.near : *ground_, d, !u.asked && !shown, &at, &u.there, u.asked ? 0 : step);
         u.all = u.asked ? step == 0 : step == least && allThere(d.kernel.center, d.kernel.r, pixels);
         fewest = u.there > 0 ? std::min(u.on, u.there) : u.on;
-        if (fewest >= kEnough || u.all) break;
+        if (fewest >= enough || u.all) break;
         if (!u.asked && step == least) { // (no more of them go along)
             if (!asks || !asking_.could) break;
             asking_.mesh = asking_.could;
         }
         // (Counted from few: rather one step too short than one too far.)
-        step = step > 0 ? std::min(step - 1, Step::with(step, double(fewest) + 2.0 * std::sqrt(double(fewest)) + 2.0, double(kEnough))) : 0;
+        step = step > 0 ? std::min(step - 1, Step::with(step, double(fewest) + 2.0 * std::sqrt(double(fewest)) + 2.0, double(enough))) : 0;
     }
     if (shown) asking_.mesh = was, planeStep_ = before;
-    else planeStep_ = 2 * fewest >= 3 * kEnough ? std::max(step, Step::with(step, double(fewest), 1.1 * double(kEnough))) : step; // (not to and fro between two)
+    else planeStep_ = 2 * fewest >= 3 * enough ? std::max(step, Step::with(step, double(fewest), 1.1 * double(enough))) : step; // (not to and fro between two)
     return u;
 }
 
@@ -1065,6 +1067,13 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
             // Trim too: it cuts one side only, so it shifts nothing for the far wall, but its plane's place from both walls would cut the near one down to between them.
             if (k.type == BrushType::Clay || k.type == BrushType::Flatten || k.type == BrushType::Trim)
                 of.center = glm::mix(of.center / of.weight, glm::dvec3(center) + of.facingAt / of.facingWeight, take) * of.weight;
+            // A floor under plain Trim: each dab cuts a little under its plane, and with the plane on the near wall alone stroke after stroke would walk through the
+            // sheet. The cut stays kTrimFloor of the radius off the far wall (which it never moves). Continuous: no dab flips.
+            if (k.type == BrushType::Trim && k.sign > 0.0f) {
+                const double under = double(k.r) * (kTrimFloor + 0.02 * double(k.s)); // (the cut lies 0.02 s r under the plane's place)
+                const double stands = glm::dot(of.center / of.weight - (glm::dvec3(center) + of.wasAwayAt / of.awayWeight), front);
+                if (stands < under) of.center += front * (take * (under - stands) * of.weight);
+            }
         }
         return found;
     };
@@ -1110,7 +1119,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     std::vector<OnMesh> dabs = onMesh(nullptr, nullptr);
     way.reads(dabs);
     const bool clay = std::any_of(dabs.begin(), dabs.end(), [](const OnMesh& d) { return !d.rule && d.kernel.type == BrushType::Clay; });
-    if (ahead && planned() && ahead->dabs() > 0 && ahead->dabs() <= dabs.size()) { // (settled: the dabs it has been given are these, to the bit)
+    if (ahead && planned() && ahead->dabs() > 0 && ahead->dabs() <= dabs.size() && ahead->images(image())) { // (settled: the dabs it has been given are these, to the bit)
         const size_t before = ahead->dabs();
         ahead->add(dabs, scratch.stopped);
         if (scratch.stopped && scratch.stopped()) return;

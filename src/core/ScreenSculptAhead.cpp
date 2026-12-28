@@ -164,6 +164,13 @@ void LayAhead::lay(std::shared_ptr<Page>& held, size_t number, const DabCells& c
     }
 }
 
+bool LayAhead::images(const SymCopy* image) const {
+    if (!image || !copy_) return !image && !copy_;
+    for (const glm::vec3& p : {glm::vec3(0.0f), glm::vec3(1.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f)}) // (where these go says all of it)
+        if (image->point(p) != copy_->point(p)) return false;
+    return true;
+}
+
 size_t LayAhead::bytes() const {
     const auto of = [](const Page& p) { return sizeof(Page) + (p.x.capacity() + p.from.capacity()) * sizeof(glm::vec3) + p.rest.capacity() * sizeof(Page::Rest); };
     size_t all = pages_.capacity() * (sizeof(Box) + sizeof(void*) * 2);
