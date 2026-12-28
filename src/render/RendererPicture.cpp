@@ -103,7 +103,7 @@ struct Renderer::ViewDrawn {
     float scale = 1.0f;
     RenderSettings settings;
     size_t budget = 0, onMesh = 0;
-    std::array<uint64_t, 2> given{}; // setWaiting() and the capture: taken away, neither sends anything
+    uint64_t waitingSets = 0; // setWaiting(): strokes taken away send nothing
     std::vector<DrawItem> items;
     uint64_t slots = 0; // slotsNow()
     std::array<uint64_t, 2> uploads{};
@@ -112,7 +112,7 @@ struct Renderer::ViewDrawn {
         const auto where = [](const ViewDrawn& v) { return std::tie(v.view, v.proj, v.window, v.pane, v.surround, v.samples, v.scale, v.target); };
         const auto more = [](const ViewDrawn& v) { // (what sameLook leaves out, as nothing of a held picture depends on it)
             const RenderSettings& s = v.settings;
-            return std::tie(v.budget, v.onMesh, v.given, s.showMesh, s.showMicro, s.showSplats, s.splatOpacity, s.splatViewColor, s.splatShPerVertex, s.dimInactive, s.motionProxy, s.fullDetail, s.floorHeight, s.microTargetPx, s.ambientOcclusion, s.shadows, s.xrayOpacity,
+            return std::tie(v.budget, v.onMesh, v.waitingSets, s.showMesh, s.showMicro, s.dimInactive, s.motionProxy, s.fullDetail, s.floorHeight, s.microTargetPx, s.ambientOcclusion, s.shadows, s.xrayOpacity,
                             s.glassRefraction);
         };
         const auto item = [](const DrawItem& i) { return std::tie(i.id, i.active, i.flat, i.litsphere, i.moved, i.model, i.glass, i.ghost); };
@@ -140,20 +140,21 @@ uint64_t Renderer::slotsNow() const {
 }
 
 Renderer::ViewDrawn Renderer::viewNow(const Camera& camera, const glm::ivec4& window, const Viewport& viewport, int samples, float scale, const RenderSettings& settings) const {
-    return {camera.view(), camera.projection(), window, {viewport.x, viewport.y, viewport.w, viewport.h}, viewport.surround, samples, scale, settings, triangleBudget(settings), waitingOnMesh_, {waitingSets_, splatVersion_}, drawList_, slotsNow(),
+    return {camera.view(), camera.projection(), window, {viewport.x, viewport.y, viewport.w, viewport.h}, viewport.surround, samples, scale, settings, triangleBudget(settings), waitingOnMesh_, waitingSets_, drawList_, slotsNow(),
             {gl::textureUploads(), gl::bufferUploads() - sentUnseen_}, viewFbo_};
 }
 
 bool Renderer::viewStands(const Camera& camera, const glm::ivec4& window, const Viewport& viewport, int samples, float scale, const RenderSettings& settings) const {
     static const bool off = [] { const char* v = std::getenv("SF_VIEW_STANDS"); return v && *v == '0'; }();
     // (viewSpoiled_: the target is no longer that view. The rest is drawn from numbers no upload tells of.)
-    return !off && viewMayStand_ && viewAsDrawn_ && references_.empty() && !viewSpoiled_ && pictureFrom_ == glm::ivec3(viewW_, viewH_, viewSamples_) && ghost_.dabs.empty() && screenStroke_.dabs.empty() && viewNow(camera, window, viewport, samples, scale, settings).same(*viewAsDrawn_);
+    return !off && viewMayStand_ && viewAsDrawn_ && !captureShown(settings) && references_.empty() && !viewSpoiled_ && pictureFrom_ == glm::ivec3(viewW_, viewH_, viewSamples_) && ghost_.dabs.empty() && screenStroke_.dabs.empty() && viewNow(camera, window, viewport, samples, scale, settings).same(*viewAsDrawn_);
 }
 
 // Only a view that is finished: no coarse level left in it, no better one to come, and nothing in it that is drawn from more than viewNow() knows.
+// None with a splat capture in it: on a real card (RTX 3060, D3D12) 50 of 400 such were not the same to the bit when drawn again.
 void Renderer::keepViewDrawn(const Camera& camera, const glm::ivec4& window, const Viewport& viewport, int samples, float scale, const RenderSettings& settings) {
     viewAsDrawn_.reset();
-    if (!viewMayStand_ || settings.motionProxy || viewCoarse_ || previewOnly_ || stillWanted_ || !ghost_.dabs.empty() || !screenStroke_.dabs.empty() || !references_.empty() || glassDrawnLast_)
+    if (!viewMayStand_ || captureShown(settings) || settings.motionProxy || viewCoarse_ || previewOnly_ || stillWanted_ || !ghost_.dabs.empty() || !screenStroke_.dabs.empty() || !references_.empty() || glassDrawnLast_)
         return;
     for (const DrawItem& i : drawList_)
         for (const MeshSlot& s : slots_)

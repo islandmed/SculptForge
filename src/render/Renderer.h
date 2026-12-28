@@ -993,6 +993,7 @@ private:
     bool steady_ = false; // the last frame was as the one before
     struct ViewDrawn; // everything the last full view was drawn from
     std::shared_ptr<const ViewDrawn> viewAsDrawn_;
+    bool captureShown(const RenderSettings& settings) const { return settings.showSplats && splatCount_ > 0; } // (such a view never stands)
     bool viewMayStand_ = false, viewOccluded_ = false; // viewOccluded_: occlusionDrawn_ of the kept one
     size_t viewStood_ = 0, viewStoodWrong_ = 0, viewDrawnWaiting_ = 0;
     uint64_t waitingSets_ = 0; // calls of setWaiting(): one that takes the strokes away sends nothing
