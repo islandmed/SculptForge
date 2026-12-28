@@ -895,7 +895,8 @@ private:
     // (core/GrabField.h) and one vector, and the whole move goes onto the mesh once, on the solver thread, when the pen lifts. The card
     // draws the drag until the mesh has it.
     struct LiveMove {
-        bool active = false;
+        bool active = false; // the card draws the drag, from the points it holds; until liveMoveLanded
+        bool laid = false;   // the mesh has the move (nobody applies it again); the card's points may still be on their way
         glm::vec3 center{0.0f}, delta{0.0f};
         float radius = 0.0f, scale = 0.0f;
         std::vector<glm::mat3> copies; // the drag's matrix for each symmetry copy (core/GrabField.h)
@@ -906,6 +907,8 @@ private:
     void liveMoveBegin(const DabParams& p); // the grab begun goes to the graphics card; what it can't hold moves the mesh as it goes
     bool liveMoveRelease(); // the pen lifts: the solver thread lays the move; false: nothing to lay, or no loop to wait in
     void commitLiveMove();
+    void liveMoveLanded(); // the card holds the moved points: drawn without the drag from here on (then buildGhost, if this frame had one)
+    static bool liveMoveHeld(); // tests: SF_MOVE_HOLD=1, the card's points stay on their way
     bool grabPending_ = false; // Move: positions moved, normals and BVH not yet (queueGrab / flushGrab, once a frame)
     std::vector<glm::vec3> grabQueued_; // Move in the app's loop: the pointer's moves since the last frame, not yet applied
     void queueGrab(const glm::vec3& delta);

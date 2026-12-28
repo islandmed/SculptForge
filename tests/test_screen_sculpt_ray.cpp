@@ -23,7 +23,7 @@ namespace {
 // One stroke along the top of the ring. Every `every` dabs, rays round the pen and beside it: MeshRay against every point through every dab.
 // `back`: the dabs go to and fro over one place this wide (radians), 0: straight on. `side`: rays each way from the pen's.
 void against(const Mesh& start, const char* name, BrushType type, float radius, int dabs, float back, int every, int side,
-             const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}, bool invert = false, bool boxes = false) {
+             const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}, bool invert = false, bool boxes = false, int close = 0) {
     BVH tree;
     tree.build(start);
     MeshRay ray;
@@ -45,7 +45,7 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
         const auto t0 = std::chrono::steady_clock::now();
         const bool hitA = ray.cast(from, way, a);
         ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-        const bool check = k % every == 0 || k + 1 == dabs;
+        const bool check = k % every == 0 || k + 1 == dabs || (close > 0 && k >= close && k % 10 == 0); // (`close`: every tenth dab from there on)
         if (check) {
             if (stale) bentTree.refitAll(bent), stale = false;
             for (int i = -side; i <= side; ++i)
@@ -215,7 +215,9 @@ TEST(mesh_ray_is_the_ray_at_the_dabbed_mesh) {
         for (const float radius : {0.08f, 0.25f, 0.5f}) against(ring, "ring", type, radius, 43, 0.0f, 1, 3);
     // Where the boxes grow most: many dabs to and fro over one place.
     for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Crease})
-        for (const float radius : {0.08f, 0.25f}) against(ring, "to and fro", type, radius, 600, 2.0f * radius, 50, 3);
+        // (The guard against boxes that are only an estimate is Standard at .08, looked at closely from dab 250. The .25 case does not catch those: at every 50th
+        // dab it was green on them, and it is here for the shape only.)
+        for (const float radius : {0.08f, 0.25f}) against(ring, "to and fro", type, radius, 600, 2.0f * radius, 50, 3, {}, {}, false, false, type == BrushType::Standard && radius == 0.08f ? 250 : 0);
     // A ring in folds: sheets behind one another along the line of sight, and steep flanks.
     Mesh folded = ring;
     for (size_t v = 0; v < folded.vertexCount(); ++v) {
