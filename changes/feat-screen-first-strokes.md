@@ -1,6 +1,7 @@
 ---
-changed: We've changed the sculpting engine, and we'd like you to test it. On heavy models, the Standard and Clay brushes now work in a new way, raising and carving, at any Intensity. The other brushes, alphas and stencils, symmetry, masks, layers, hidden faces and Micro levels don't use the new engine yet; those strokes work as before. The New engine button at the bottom left of the view turns it off and on. Please tell us what feels right, what feels wrong and what breaks.
+changed: We've changed the sculpting engine, and we'd like you to test it. On heavy models, these brushes now work in a new way, raising and carving, at any Intensity: Standard, Clay. Not on the new engine yet, these work as before: the other brushes, alphas, stencils, symmetry, masks, layers, hidden faces, Micro levels. The New engine button at the bottom left of the view turns it off and on. Please tell us what feels right, what feels wrong and what breaks.
 ---
+- To keep the line above true: a brush that lands adds its name after Clay; a feature that lands takes its name out of the second list, and an empty list takes its sentence with it; the button's sentence goes with the button.
 - core/ScreenSculpt: the stroke on the held picture's depths; core/ScreenSculptLay: laid on the mesh once, on the solver thread, as one undo step.
 - app/ScreenFirst.cpp: which strokes go this way, the button, the picture that stands for the next stroke.
 - No picture to be had, or graphics in software: the stroke runs as it always has, on the solver thread. A session that ended without closing after using them starts with them off, and the button says so.
