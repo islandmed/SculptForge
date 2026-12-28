@@ -82,6 +82,8 @@ struct StillRenderUi {
     int restarts = 0;
     double startedAt = 0.0, endedAt = 0.0, previewAt = 0.0, previewCost = 0.0;
     std::vector<uint8_t> pixels; // the running image, 8-bit, top-down
+    std::vector<uint8_t> testKept; // (still_keep, for tests)
+    double passAt = 0.0;           // (SF_STILL_PASS_MS, for tests)
     GLuint texture = 0;
     int texW = 0, texH = 0;
     std::string message, kept;
@@ -312,6 +314,8 @@ void App::pollStillRender() {
         }
     }
     if (ui.state != StillRenderUi::State::Running) return;
+    // A stroke on its way to the card, share by share (App::afterLiftStep draws the frames): the image would begin without it, and nothing would tell later.
+    if (afterLiftBusy()) return;
     // The scene changed under the picture (a stroke, an undo, a Part shown): start the image again.
     const uint64_t key = sceneKeyOf(doc_);
     if (key != ui.sceneKey) {
@@ -319,6 +323,12 @@ void App::pollStillRender() {
         ui.imageBegun = false;
         ++ui.restarts;
         syncScene();
+    }
+    // Tests: this long at least from one pass to the next, so that a still is under way as long on any machine.
+    static const double passMs = std::getenv("SF_STILL_PASS_MS") ? std::atof(std::getenv("SF_STILL_PASS_MS")) : 0.0;
+    if (passMs > 0.0) {
+        if ((nowSeconds() - ui.passAt) * 1000.0 < passMs) return wakeMainLoop();
+        ui.passAt = nowSeconds();
     }
     constexpr GLenum kFramebufferBinding = 0x8CA6, kViewport = 0x0BA2;
     GLint fbo = 0, viewport[4] = {};
@@ -347,7 +357,7 @@ void App::pollStillRender() {
             finishedImage = true;
             break;
         }
-    } while (nowSeconds() - sliceStart < kSliceSeconds);
+    } while (passMs <= 0.0 && nowSeconds() - sliceStart < kSliceSeconds);
     gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo));
     gl::Viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
     if (failed) {
@@ -461,8 +471,20 @@ double App::stillRenderTestValue(const std::string& name) {
     StillRenderUi& ui = *stillRender_;
     if (name == "still_state") return double(int(ui.state));
     if (name == "still_done") return double(ui.image.done());
+    if (name == "still_keep") return ui.testKept = ui.pixels, double(ui.testKept.size()); // tests: this image, for
+    if (name == "still_apart" || name == "still_most_apart") { // ... how many of its pixels differ by more than 3 of 255 from the image now, and the most
+        if (ui.testKept.empty() || ui.testKept.size() != ui.pixels.size()) return 1e9;
+        int most = 0, apart = 0;
+        for (size_t i = 0; i < ui.pixels.size(); i += 4) {
+            int d = 0;
+            for (size_t c = 0; c < 3; ++c) d = std::max(d, std::abs(int(ui.pixels[i + c]) - int(ui.testKept[i + c])));
+            most = std::max(most, d), apart += d > 3;
+        }
+        return double(name == "still_apart" ? apart : most);
+    }
     if (name == "still_total") return double(ui.run.samples);
     if (name == "still_window") return ui.open ? 1.0 : 0.0;
+    if (name == "still_window_closed") return ui.open = false, 1.0; // (as by its cross: the image goes on, and a script's stroke meets the model)
     if (name == "still_width") return double(ui.run.width);
     if (name == "still_height") return double(ui.run.height);
     if (name == "still_frame") return double(ui.frame);

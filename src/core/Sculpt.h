@@ -7,6 +7,7 @@
 #include "core/BrushRecipe.h"
 #include "core/Cloth.h"
 #include "core/Dyntopo.h"
+#include "core/GrabField.h"
 #include "core/IndexBits.h"
 #include "core/Kelvinlet.h"
 #include "core/MicroHistory.h"
@@ -258,6 +259,24 @@ struct Shells {
     uint32_t count = 0;
 };
 std::shared_ptr<const Shells> shellsIn(const Mesh& mesh);
+// Finding them a part at a time, between frames; in how many parts makes no difference to what is found. The mesh's triangles must stay what they were at the
+// start: whoever goes on sees to that (Sculptor::shellsAhead).
+class ShellSearch {
+public:
+    explicit ShellSearch(const Mesh& mesh);
+    bool step(const Mesh& mesh, size_t items); // so many points or triangles more, on all threads. True: that was all
+    Shells found; // once step() said so
+private:
+    enum class At { Start, Join, Roots, Room, Number, Done };
+    uint32_t up(uint32_t v) const;
+    uint32_t find(uint32_t v);
+    void join(uint32_t a, uint32_t b);
+    At at_ = At::Start;
+    size_t next_ = 0; // of this stage
+    std::unique_ptr<uint32_t[]> parent_;
+    std::unique_ptr<uint8_t[]> used_;
+    std::vector<std::vector<uint32_t>> roots_;
+};
 // Covered front (Sculpt.cpp dropCoveredFront; `shell`: each vertex's shell, Sculptor::shellsOf, when the mesh has several: then a covered
 // vertex is dropped when the triangle in its way is of another shell, whatever the region's size; none: the region's pieces answer): drops from `verts` every vertex that faces the camera but lies under ANOTHER shell of the
 // model (the inside of one sphere under the sphere crossing it), found by a ray towards the camera and the region's own pieces (a fold of
@@ -418,6 +437,9 @@ public:
     void grabMoves(Mesh& mesh, std::span<const glm::vec3> deltas);
     size_t grabVertices() const { return grabAll_.size(); } // the Move grab's region (every vertex once)
     void grabFinish(Mesh& mesh, BVH& bvh);
+    // The grab begun, for the graphics card (GrabField.h): each vertex's weights with the mask in them, and their slopes. False: a grab it
+    // can't hold (nothing in reach, dynamic topology, a micro level, a layer that takes no offsets). Call before the grab moves.
+    bool grabField(const Mesh& mesh, GrabField& out);
 
     // Brushes that change mask or vertex paint call these before writing
     // mesh.mask[v] / mesh.colors[v] (after ensureMask()/ensureColors()), so
@@ -439,6 +461,10 @@ public:
     const std::vector<uint32_t>* coverShells(const Mesh& mesh);
     // As coverShells(), for a press on the picture: between strokes, where draft_ still says what the last stroke was.
     std::shared_ptr<const Shells> pressShells(const Mesh& mesh);
+    // Finds them ahead, so the first press on a model doesn't have to (71 ms at 28 M triangles): so many points or triangles more, between strokes only. True:
+    // they are known, or it isn't the time. Other triangles than those it began with: begun anew. A press before it is through finds the rest.
+    bool shellsAhead(const Mesh& mesh, size_t items);
+    bool shellsKnown(const Mesh& mesh) const;
     // Whole-mesh operations (core/Deform.h) inside a stroke: moves `verts` (each once, increasing) by `d` as given
     // (the caller weighed in the mask), recorded for undo and written to the stroke's layer; then their normals
     // and the BVH.
@@ -452,6 +478,7 @@ public:
     bool smoothRing = true;
     // Smooth on a dense mesh relaxes a solid Part's fold walls on the mesh (Sculpt.cpp, smoothWorld); off = they stay (the test compares speed).
     bool smoothFold = true;
+    uint32_t clayKeptDeep() const { return clayKeptDeep_; } // how many the last stroke kept (tests)
     uint32_t clayStartBudget = 1u << 18; // (test hook: the vertices a stroke keeps start positions for, at most; 262144 = 8 MB with their hash)
     // The brush's frame on the surface at the last dab's first (unmirrored) pass: the dab centre, the area normal
     // and the area centre its kernel used (the predictive stroke preview estimates the next dabs from it).
@@ -700,6 +727,7 @@ private:
         size_t bytes() const { return bits.capacity() * 8 + keys.capacity() * 4 + starts.capacity() * sizeof(glm::vec3); }
     };
     StartStore clayStart_;
+    uint32_t clayKeptDeep_ = 0;
     std::vector<uint32_t> pinchDabStamp_; // (the dab that worked out pinchTaper_: every copy of a symmetry's dab shares it)
     std::vector<float> pinchTaper_;
     uint32_t pinchDab_ = 0;
@@ -872,6 +900,7 @@ private:
     std::vector<uint32_t> verts_, dabVerts_; // one mirror's vertices; every mirror's (for the normals)
     ConnectedScratch connected_;             // Connected only (DabParams::connectedOnly)
     std::vector<uint32_t> dabLeaves_;        // the BVH leaves every mirror's query listed (the normals' set)
+    void updateStrokeNormals(Mesh& mesh, std::span<const uint32_t> verts); // ... with strokeCurvature's terms
     std::vector<float> curvature_;           // strokeCurvature
     bool curvatureFilled_ = false;           // every entry current (a draft stroke packs them as they are)
     const Mesh* curvatureMesh_ = nullptr;    // the mesh curvature_ is for
@@ -910,11 +939,19 @@ private:
     // shell covers it" (a ray per vertex of a region of millions, so no region pieces, SculptBatch.cpp). Rebuilt when the mesh's arrays or
     // counts differ from the ones it was made for; one shell (a scan, a head) = no test at all.
     struct ShellMap {
-        const void* positions = nullptr;
-        const void* triangles = nullptr;
-        size_t vertices = 0, triangleCount = 0;
-        uint64_t sig = 0;
+        struct Of {
+            const void* positions = nullptr;
+            const void* triangles = nullptr;
+            size_t vertices = 0, triangleCount = 0;
+            uint64_t sig = 0;
+            bool operator==(const Of&) const = default;
+        };
+        Of of, aheadOf;
         std::shared_ptr<const Shells> is;
+        std::shared_ptr<ShellSearch> ahead; // shellsAhead(), not through yet, on the triangles of aheadOf and aheadStamp (Mesh::triangleStamp)
+        uint64_t aheadStamp = 0;
+        static Of from(const Mesh& mesh);
+        bool goesOn(const Mesh& mesh, const Of& now) const;
     } shells_;
     const std::shared_ptr<const Shells>& shellsOf(const Mesh& mesh);
     bool batchable(const Mesh& mesh, BrushType type, const DabParams& p, const Symmetry& sym) const;
@@ -963,6 +1000,8 @@ private:
     std::vector<float> grabWeights_;
     std::vector<std::pair<size_t, glm::mat3>> grabMirrors_;
     std::vector<uint32_t> grabAll_, grabLeaves_;
+    std::vector<float> grabWeightAt_; // (grabField's: one copy's weight at each mesh vertex, all 0 between calls)
+    IndexBits grabNearBits_;
     // ... where each was at the first move (and its layer target), its influence then, whether this is its first
     // run (a vertex near a mirror plane is in two), and the whole move so far (grabMove).
     std::vector<glm::vec3> grabStart_, grabStartTarget_;
@@ -972,6 +1011,12 @@ private:
     float grabFrontKeep_ = 1.0f; // what Front faces only left of the weight of the surface at the grab point (beginGrab)
     bool grabFrontHeld_ = false; // Front faces only holds some of the grab's surface (beginGrab)
     float grabRadius_ = 0.0f;
+    // The falloff each mirror's weights come from, for their slopes (grabField); `grabSmooth_`: nothing else shapes them (no option that
+    // cuts or eases the region), so where a weight is the falloff's own its slope is too.
+    std::vector<glm::vec3> grabCenters_;
+    float grabScale_ = 1.0f, grabFocal_ = 0.0f;
+    bool grabSmooth_ = false;
+    bool grabPlain_ = false; // ... and everything inside the reach moves (Connected only leaves other shells)
     glm::vec3 grabTotal_{0.0f};
     bool grabCaptured_ = false;
     void captureGrab(Mesh& mesh);

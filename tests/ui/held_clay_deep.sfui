@@ -1,0 +1,167 @@
+# cold
+# A Clay stroke that had to wait for the one before it is the stroke drawn without waiting, to the bit, also where it goes to and fro until points lie far
+# below its plane: those keep the place where a dab first found them so, and are weighed by it from then on (ScreenSculpt::Point::from, PlaneKernel::byStart).
+# clay_deep_*: how many such points there were, or this would test nothing (58 of the picture's at 2880x1800, where the brush covers the least). (CMakeLists.txt: the environment of held_picture_steps, and why.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+key x
+wait 0.2
+expect_value symmetry_x == 0
+camera 0 0
+wait_idle
+expect_value picture_strokes == 1
+interactive_strokes picture
+click "Clay##brush.clay"
+wait 0.1
+key f3
+type "##Command palette" "intensity 100"
+key enter
+wait 0.2
+expect_value z_intensity == 100
+
+# On the picture: waited for, then held.
+click "Inflate##brush.inflate"
+brush_size 24
+wait 0.2
+view_drag 0.32 0.44 0.46 0.50 0.1
+wait_value stroke_draining == 0 30
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait_real 1
+wait 0.3
+click "Clay##brush.clay"
+brush_size 140
+wait 0.1
+drag_path 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 view S=0.8
+wait_value stroke_draining == 0 30
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait_real 1
+wait 0.3
+expect_value picture_strokes_before == 0
+expect_value undo_steps == 2
+expect_value clay_deep_picture > 20
+remember clay_deep_picture deep
+snapshot
+key ctrl+z
+wait_value stroke_draining == 0 30
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait_real 1
+wait 0.3
+expect_value moved > 0
+key ctrl+z
+wait_value stroke_draining == 0 30
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait_real 1
+wait 0.3
+expect_value undo_steps == 0
+
+click "Inflate##brush.inflate"
+brush_size 24
+wait 0.2
+# (its end is held until the Clay is drawn, however quick the runner)
+env SF_MOVE_LAY_MS 8000
+view_drag 0.32 0.44 0.46 0.50 0.1
+expect_value stroke_draining == 1
+click "Clay##brush.clay"
+brush_size 140
+wait 0.1
+expect_value stroke_draining == 1
+drag_path 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 view S=0.8
+expect_value stroke_draining == 1
+env SF_MOVE_LAY_MS 0
+wait_value stroke_draining == 0 30
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait_real 1
+wait 0.3
+expect_value picture_strokes_before == 0
+expect_value undo_steps == 2
+expect_value clay_deep_picture == $deep
+expect_value moved_exact == 0
+key ctrl+z
+wait_value stroke_draining == 0 30
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait_real 1
+wait 0.3
+key ctrl+z
+wait_value stroke_draining == 0 30
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait_real 1
+wait 0.3
+expect_value undo_steps == 0
+
+# On the mesh: the new engine off and waited for, then on with no picture to be had, held, and the view turned and the brush smaller before it is laid.
+interactive_strokes on
+click "New engine: on"
+wait 0.2
+expect_value picture_strokes == 0
+click "Inflate##brush.inflate"
+brush_size 24
+wait 0.2
+view_drag 0.32 0.44 0.46 0.50 0.1
+wait_value stroke_draining == 0 30
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait_real 1
+wait 0.3
+click "Clay##brush.clay"
+brush_size 140
+wait 0.1
+drag_path 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 view S=0.8
+wait_value stroke_draining == 0 30
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait_real 1
+wait 0.3
+expect_value undo_steps == 2
+expect_value clay_deep_mesh > 20
+remember clay_deep_mesh deep
+snapshot
+key ctrl+z
+wait_value stroke_draining == 0 30
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait_real 1
+wait 0.3
+expect_value moved > 0
+key ctrl+z
+wait_value stroke_draining == 0 30
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait_real 1
+wait 0.3
+expect_value undo_steps == 0
+
+click "New engine: off"
+wait 0.2
+expect_value picture_strokes == 1
+click "Inflate##brush.inflate"
+brush_size 24
+wait 0.2
+# (its end is held until the Clay is drawn, however quick the runner)
+env SF_MOVE_LAY_MS 8000
+view_drag 0.32 0.44 0.46 0.50 0.1
+expect_value stroke_draining == 1
+click "Clay##brush.clay"
+brush_size 140
+wait 0.1
+expect_value stroke_draining == 1
+drag_path 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 view S=0.8
+expect_value stroke_draining == 1
+env SF_MOVE_LAY_MS 0
+camera 25 0
+brush_size 60
+wait_value stroke_draining == 0 30
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait_real 1
+wait 0.3
+expect_value picture_strokes_before == 1
+expect_value undo_steps == 2
+expect_value clay_deep_mesh == $deep
+expect_value moved_exact == 0

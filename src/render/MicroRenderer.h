@@ -52,8 +52,9 @@ public:
     bool sync(Mesh& mesh);
     // Draws with `program` bound (the mesh program with MICRO): sets the micro uniforms and issues the draws.
     // `budget`: most triangles to draw; `targetPx`: the micro edge length to aim for on screen. Returns the
-    // triangles drawn.
-    size_t draw(GLuint program, const CullView& cull, const glm::mat4& proj, const glm::vec4& viewport, size_t budget,
+    // triangles drawn. `liveProgram`: the same for the clusters whose shading waits (LIVE); 0: they draw with `program`. Given while none waits, it only
+    // gets ready: a draw with its own matrix, which should let nothing show.
+    size_t draw(GLuint program, GLuint liveProgram, const CullView& cull, const glm::mat4& proj, const glm::vec4& viewport, size_t budget,
                 float targetPx);
     size_t gpuBytes() const;
     bool closed() const { return closed_; }
@@ -61,7 +62,7 @@ public:
     // Tests: count this sync's dirty and shaded base triangles by the side of the mesh (x >= 0, x < 0) they sit on.
     size_t sideDirty(int side) const { return sideDirty_[side]; }
     size_t sideShaded(int side) const { return sideShaded_[side]; }
-    size_t liveClusters() const { return liveCount_; } // (tests)
+    size_t liveClusters() const { return liveCount_; } // whose shading waits
     const LiveWait& liveWait() const { return liveWait_; } // (the last such wait, or this one so far)
     size_t focusShadingOff(const Mesh& mesh) { return focus_ ? focus_->shadingOff(mesh, *this) : 0; } // (tests)
     std::vector<uint32_t> readShading() const;         // (tests: the shading the GPU holds, per base triangle in the mesh's order)
@@ -209,8 +210,8 @@ private:
     struct Uniforms {
         GLuint program = 0;
         GLint slotBase = -1, chunkSlot = -1, level = -1, stored = -1, n = -1, samples = -1, clusterShift = -1, step = -1,
-              unrolled = -1, corners = -1, live = -1, chunkSlots = -1, ghosts = -1;
-    } u_;
+              unrolled = -1, corners = -1, chunkSlots = -1, ghosts = -1;
+    } u_, liveU_;
     std::unique_ptr<MicroFocus> focus_;
     std::unique_ptr<MicroTilePages> tilePages_;
 };

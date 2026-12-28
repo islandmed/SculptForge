@@ -484,6 +484,9 @@ TEST(screen_sculpt_a_stroke_begun_on_a_turned_drawing_without_points_is_the_one_
         ScreenSculpt anew, waited;
         CHECK(second.again(anew, laid, press, Ball::by(laid, now), std::make_shared<PicturePick>(from, laid, now)) == ScreenSculpt::Again::Done);
         CHECK(anew.groundPoints() > 0);
+        ScreenSculpt third; // (and one that goes on from it, far off it on the view, is doubted too)
+        third.beginOn(second);
+        CHECK(second.groundPoints() == 0 && third.groundPoints() == 0 && third.doubted());
         CHECK(waited.begin(turned, ScreenSculpt::castDepth(turned, all, Ball::by(laid, now))));
         waited.pickWith(std::make_shared<PicturePick>(from, laid, now));
         waited.ground(laid, press);

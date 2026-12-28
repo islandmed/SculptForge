@@ -1501,7 +1501,6 @@ constexpr Entry kGerman[] = {
      "die Striche, die sie berühren; ebenso ein Strich, auf dem 20 weitere liegen. Aus bei wenig "
      "Speicher. Experimentell: Ein Tester meldet, dass Move-Ergebnisse bei aktivierter Option "
      "zurückspringen können; wir prüfen das."},
-    {"Live Move (Experimental)", "Live Move (Experimentell)"},
     {"Background Preview (Experimental)", "Hintergrund-Vorschau (Experimentell)"},
     {"Not now: needs about %s, and only %s of the %s free may be used.",
      "Jetzt nicht: braucht etwa %s, und nur %s der freien %s dürfen genutzt werden."},

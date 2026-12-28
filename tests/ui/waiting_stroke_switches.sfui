@@ -122,3 +122,22 @@ wait_idle 30
 run part_select index=0
 wait_idle 30
 expect_value moved > $both*0.98
+
+# Esc drops the second stroke, which still waits, and the line that says so stays once nothing waits.
+run open_project path=base.sfproj
+wait_idle 30
+run save_project path=case.sfproj
+snapshot
+dab_hang 1
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2 # (fixed window points: a `stroke` picks a mesh still being solved)
+expect_value stroke_draining == 1
+key Escape
+expect_status queued commands cancelled
+dab_hang off
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.2
+expect_status queued commands cancelled
+expect_value undo_steps == 1

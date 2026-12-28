@@ -1397,7 +1397,6 @@ constexpr Entry kSpanish[] = {
      "trazos que alcanzan; también queda fijado un trazo cuando tiene otros 20 encima. Desactivado "
      "cuando queda poca memoria."
      " Experimental: un probador informa de que los resultados de Move pueden deshacerse al activarlo; lo estamos revisando."},
-    {"Live Move (Experimental)", "Mover en vivo (experimental)"},
     {"Background Preview (Experimental)", "Vista previa en segundo plano (experimental)"},
     {"Not now: needs about %s, and only %s of the %s free may be used.",
      "Ahora no: necesita unos %s y solo se pueden usar %s de los %s libres."},

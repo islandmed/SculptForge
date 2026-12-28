@@ -9,8 +9,10 @@
 #include "core/Reference.h"
 #include "core/Splats.h"
 #include "core/UploadOrder.h"
+#include "render/AfterLift.h"
 #include "render/LiveShade.h"
 #include "render/BufferUpload.h"
+#include "render/GrabWeights.h"
 #include "render/Camera.h"
 #include "render/Clusters.h"
 #include "render/GL.h"
@@ -20,6 +22,9 @@
 #include "render/ScreenStroke.h"
 #include "render/StillRender.h"
 
+#include <chrono>
+#include <atomic>
+#include <set>
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
@@ -85,6 +90,7 @@ struct RenderSettings {
     bool dimInactive = true;   // Parts other than the active one render slightly darker
     bool motionProxy = false;  // the view is moving (Fast Navigation): draw big meshes' lighter proxy (render/Clusters.h)
     double stillSeconds = 0.0; // how long the view has been still (0 while it moves): coarse levels give way to full detail
+    double idleSeconds = 0.0;  // ... and nobody touched the pen, mouse or keys (hovering counts as touching)
     bool stroking = false;     // a stroke runs (its dabs still landing): coarse levels stay
     // Offline frames (the timelapse, --render): always the full mesh, never its coarse levels. In the view a frame
     // too slow for the still budget stays coarse while edited clusters draw in full until their levels follow, so
@@ -252,7 +258,7 @@ public:
     static int meshProgramKey(int features) {
         if (!(features & kMicro) && (features & (kTextured | kNormalMap))) features |= kTextured | kPrim;
         // (micro levels: no per-vertex paint, per-triangle data or predictive preview)
-        if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | kGlass | kFacts | ((features & kFocus) ? kFocus : kTiles);
+        if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | kGlass | kFacts | kLive | ((features & kFocus) ? kFocus : kTiles);
         if (features & kFacts) features &= (features & kTextured) ? ~kGlass : ~(kGlass | kPbr); // (no light in it: PBR only where textures say how rough)
         return features & (kVariants - 1);
     }
@@ -261,13 +267,14 @@ public:
         std::string d;
         if (features & kMicro)
             d += (features & kFocus) ? "#define MICRO\n#define FOCUS\n" : (features & kTiles) ? "#define MICRO\n#define TILES\n" : "#define MICRO\n";
-        // (a micro level's kWide, kFocus and kTiles reuse the ghost, paint and per-triangle bits: never GHOST, PAINT or PRIM there;
+        // (a micro level's kWide, kFocus, kTiles and kLive reuse the ghost, paint, per-triangle and normal map bits: never GHOST, PAINT, PRIM or NORMALMAP there;
         // PAINT under FOCUS made the fragment shader read a vPaint the micro vertex shader never writes, which Apple won't link)
         if ((features & kMicro) && (features & kWide)) d += "#define WIDE\n";
+        if ((features & kMicro) && (features & kLive)) d += "#define LIVE\n";
         if ((features & kPaint) && !(features & kMicro)) d += "#define PAINT\n";
         if ((features & kPrim) && !(features & kMicro)) d += "#define PRIM\n";
         if (features & kTextured) d += "#define TEXTURED\n";
-        if (features & kNormalMap) d += "#define NORMALMAP\n";
+        if ((features & kNormalMap) && !(features & kMicro)) d += "#define NORMALMAP\n";
         if (features & kFlat) d += "#define FLAT\n";
         if ((features & kGhost) && !(features & kMicro)) d += "#define GHOST\n";
         if (features & kPbr) d += "#define PBR\n";
@@ -279,6 +286,7 @@ public:
     // drops the fanciest bit left, in the order ghost, PBR, normal map, texture, per-triangle data, flat. Returns
     // `features` unchanged when nothing more can go (then the mesh isn't drawn, and the log says why).
     static int simplerMeshFeatures(int features) {
+        if ((features & kMicro) && (features & kLive)) return features & ~kLive; // (the shading that waits shows late, the look stays)
         for (int bit : {kGlass, kGhost, kPbr, kNormalMap, kTextured, kPrim, kFlat})
             if ((features & bit) && !(bit == kGhost && (features & kMicro))) return features & ~bit; // (a micro level's kWide stays)
         return features;
@@ -359,6 +367,9 @@ public:
     // --- Strokes on heavy meshes (app/AsyncStroke.cpp) ---
     // The predictive stroke preview (render/Ghost.h) drawn on Part `id`; an empty stroke turns it off.
     void setGhost(uint32_t id, const GhostStroke& ghost);
+    // The weights of the Move drag to come on Part `id` (core/GrabField.h), once at the press: a ghost with `weights` draws from them.
+    // False: this GPU can't hold them, or the Part isn't drawn as it is now yet.
+    bool setGrab(uint32_t id, const GrabField& field);
     // Research (render/ScreenStroke.h, SF_SCREEN_STROKE=1): the same pending dabs applied to the drawn view instead
     // of the geometry (Lit Sphere views through drawView only); an empty stroke turns it off.
     void setScreenStroke(const GhostStroke& stroke) { screenStroke_ = stroke; }
@@ -369,8 +380,22 @@ public:
     // `facts`: what each pixel is comes along, for the card (drawFacts), and into `takes`, where the Part has a mask, how much of a dab each
     // takes: 255 all, 0 masked, laid out as `depth`; empty: all of it everywhere.
     void setPictureWanted(bool on) { pictureWanted_ = on; }
+    // The shown model takes such strokes: their programs are made while the view rests (RendererAhead.cpp). pictureProgramsReady: all of them are, for
+    // the Part as it was last drawn; a press before that would wait for them.
+    void setPictureAhead(bool on) { pictureAhead_ = on; }
+    bool pictureProgramsReady() const { return aheadPicture_; }
     bool holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool facts = false,
-                     std::vector<uint8_t>* takes = nullptr);
+                     std::vector<uint8_t>* takes = nullptr, uint64_t scene = 0);
+    // The same work done while the view rests, a step each call: true: nothing more to do for now. holdPicture with `facts`, the same `scene` (0: not known) and
+    // the same `depth` then finds it done, if what the last frame showed is still the same; else it does it all itself, as ever.
+    bool pictureAhead(const Camera& camera, uint64_t scene, double now, std::vector<float>& depth);
+    bool pictureWasAhead() const { return wasAhead_; }
+    size_t pictureAheadAsked() const { return aheadAsked_; } // frames pictureAhead() wanted, since the start (tests: they end)
+    size_t pictureAheadTaken() const { return aheadTaken_; }
+    // The number of the picture whose depths are in `depth` since a rest, and how large it is: 0 while there is none. pictureAheadGiven(): the one the last holdPicture took, 0: read anew.
+    size_t pictureAheadReady(int& w, int& h) const { return w = pictureRect_.z, h = pictureRect_.w, ahead_ == Ahead::Ready ? aheadTaken_ : 0; }
+    size_t pictureAheadGiven() const { return wasAhead_ ? aheadGiven_ : 0; }
+    glm::ivec2 pictureFrames() { return {picture_.surface().frames(), picture_.surface().wholeFrames()}; } // drawn from the last picture; with nothing kept
     // The frame as drawn can be one: beside other Parts not with X-Ray, a see-through cutter or an active Part of glass.
     bool pictureTakesParts(bool xray) const;
     void setPictureMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho) {
@@ -389,10 +414,19 @@ public:
     }
     bool pictureFailed() const { return picture_.failed(); } // this graphics driver can't: for good
     // The strokes Part `id` does not have yet: every view but the picture's own draws it with its points moved by them.
-    void setWaiting(uint32_t id, const ScreenSculpt::Waiting& w);
+    // onMesh: how many of them are on the mesh already, and on their way to the card (spreadStrokeUpload).
+    void setWaiting(uint32_t id, const ScreenSculpt::Waiting& w, size_t onMesh = 0);
+    void setWaitingOnMesh(size_t n) { waitingOnMesh_ = n; }
+    size_t drawnTwice() const { return drawnTwice_; } // tests: pictures drawn with a stroke both in the points and over them
     bool pictureStands() const { return pictureHeld_; }
+    bool showsWaiting(uint32_t id) const { return waitsFor(id); } // the last frame drew Part `id` with them (not while a slow view moves)
     size_t pictureBytes() const { return picture_.bytes(); } // what pictures hold on the card, one standing or not
-    void forgetPicture() { if (!pictureHeld_) picture_.forget(); } // ... given back; the next one takes it anew
+    // ... taken before there is one, a piece each call (a few ms at most): true once the next holdPicture finds all it wants. `pixels`: the picture's own size.
+    bool pictureAtHand(glm::ivec2& pixels) {
+        pixels = {pictureRect_.z, pictureRect_.w};
+        return pictureHeld_ || pictureFrom_.z == 0 || picture_.atHand(pictureFrom_.x, pictureFrom_.y, pixels, drawList_.size() > 1);
+    }
+    void forgetPicture() { if (!pictureHeld_) picture_.forget(), ahead_ = Ahead::None; } // ... given back; the next one takes it anew
     // The held picture needs pictureByDabs: setPictureMoved can't shade its material, or knows nothing of the Parts in front (the view's depth is the active one's by now).
     bool pictureOnlyByDabs() const { return (!pictureLook_.plain() && !pictureSettings_.unlit) || (drawList_.size() > 1 && picture_.hasFacts()); }
     bool readPicture(std::vector<uint8_t>& rgba, int& w, int& h) const; // as the last drawView showed it, top row first (tests)
@@ -431,6 +465,7 @@ public:
         bool exact = false;                            // refineStrokeBoundsInto: exact bounds to set
         std::vector<uint32_t> exactClusters;
         std::vector<ClusterBounds> exactBounds;
+        std::vector<uint32_t> coarseClusters, coarseCells; // coarseBaseInto: the clusters whose cells of level 0 are new, and those cells
         size_t bytes() const { return packed * sizeof(PackedVertex); }
         size_t packed = 0; // vertices packed (in data, or the staging buffer)
         // Persistent upload (SF_PERSISTENT_UPLOAD=1, a research prototype): bindStrokeUpload lends a persistently
@@ -450,6 +485,27 @@ public:
     void bindStrokeUpload(uint32_t id, StrokeUpload& up);
     void setPersistentUpload(bool on) { persistentUpload_ = on; } // Fast Upload (Preferences > Performance, experimental)
     void commitStrokeUpload(StrokeUpload& up);
+    // The same over several frames, while a picture of the stroke stands (render/AfterLift.h): shares of the packed points go into buffers of their own;
+    // what is drawn doesn't change until one frame copies all of them, on the card, and sets the bounds. false: not this one (no room, a card that
+    // got slow, Fast Upload), commitStrokeUpload then. Takes `up`'s lists and leaves it the empty ones of the stroke before.
+    bool spreadStrokeUpload(StrokeUpload& up, uint64_t freeVideoMB);
+    bool spreading() const { return spread_.pace.busy(); }
+    // Big shares from now on. giveWay: the next stroke waits to be laid; levels still being made are given up (they go along with the next ones).
+    void spreadHurry(bool giveWay) {
+        spread_.pace.hurry();
+        if (giveWay) spread_.stop = true;
+    }
+    // Once a frame, before the scene is synced. calm: no pen down, no view turning.
+    // drawing: the scene is drawn in these frames too (no picture stands), beside smaller shares.
+    void spreadStep(bool calm, bool drawing);
+    bool levelsBeingMade() const { return spread_.levels.valid() && spread_.levels.wait_for(std::chrono::seconds(0)) != std::future_status::ready; }
+    void spreadFinish(const char* why); // all of it now; why: for the log
+    std::function<void()> spreadOver; // called in the moment the card has the stroke, or nothing is on its way any more: before anything is drawn
+    const char* spreadLog() const { return spread_.said.c_str(); } // the last landing in words (SF_STROKE_LOG, tests)
+    long long viewTargetsMade() const { return viewTargetsMade_; } // (tests: a turn makes none once both are there)
+    int spreadCount(int what) const { return what == 0 ? spread_.landings : what == 1 ? spread_.inOneGo : what == 2 ? spread_.fullSyncs : what == 3 ? spread_.early : int(spread_.lasted); } // tests
+    // Tests: GPU slots of the Part whose position isn't the mesh's (half a stroke, an old one); -1 while it is drawn another way.
+    long long pointsOff(uint32_t id, const Mesh& mesh);
     // The stroke uploads gave the clusters they moved quick culling bounds (around their vertices' boxes, which
     // packing finds anyway, without the normal cone, so they are never culled as facing away); at the stroke's
     // end this works out the exact ones (GL thread, the mesh no longer changing).
@@ -463,6 +519,19 @@ public:
     // refineStrokeBounds on the solver thread at a stroke's end, after prepareStrokeUpload: the exact bounds go
     // into `up` and commitStrokeUpload sets them.
     void refineStrokeBoundsInto(uint32_t id, const Mesh& mesh, StrokeUpload& up);
+    // After it, on the same thread, for a stroke that goes up in shares: level 0 of the coarse levels from the mesh. The levels above and their way
+    // to the card follow beside whatever comes next (spreadStrokeUpload), and are swapped in with the points. Where that doesn't come about the clusters
+    // count as edited, as ever, and a quiet sync makes their levels.
+    void coarseBaseInto(uint32_t id, const Mesh& mesh, StrokeUpload& up);
+    // The pen is down: sync makes no coarse levels (they stay owed), a press would wait for them.
+    void setCoarseHold(bool on) { coarseHold_ = on; }
+    size_t coarseMadeOnMain() const { return coarseMadeOnMain_; } // tests: updates of the levels on this thread
+    size_t coarseMadeBeside() const { return coarseMadeBeside_; } // ... and beside it, swapped in with their stroke
+    size_t coarseNewGrid() const { return coarseNewGrid_; }       // ... those of a stroke that brought a new grid
+    size_t coarseGivenUp() const { return coarseGivenUp_; }       // strokes swapped in without theirs
+    // Tests: cells whose point isn't what the mesh gives now (but for rounding), or whose point on the card isn't the one held here; -1 no levels, or
+    // some still owed.
+    long long coarseOff(uint32_t id, const Mesh& mesh);
 
     // Bytes of GPU buffers and textures the mesh slots hold.
     size_t gpuBytes() const;
@@ -548,16 +617,30 @@ public:
         for (int f = 0; f < kVariants; ++f) n += programs_[f].id && (f & (kGhost | kFlat)) ? 1 : 0;
         return n;
     }
+    // (tests) Programs for clusters whose shading waits that have drawn: made ready before a big undo wants one (drawMicro).
+    int liveProgramsReady() const {
+        int n = 0;
+        for (int f = 0; f < kVariants; ++f) n += (f & kMicro) && (f & kLive) && programs_[f].warm ? 1 : 0;
+        return n;
+    }
+    bool strokeProgramsWantFrame() const { return aheadWanted_; } // some a stroke or a big undo needs are still to be made, once the view rests (RendererAhead.cpp)
+    int strokeProgramsLate() const { return aheadLate_; }         // (tests) those a stroke had to make itself: 0
     // At rest (still 150 ms, no stroke) an over-budget mesh draws in full detail when one full frame fits the still-frame
     // budget (100 ms, from the measured GPU time per triangle); else it stays coarse (coarsePreviewOnly: the info line
     // says so). coarseStillWanted: the last frame drew coarse and full detail follows once the view has been still long
     // enough (the app draws until then).
     bool coarsePreviewOnly() const { return previewOnly_; }
     bool coarseStillWanted() const { return stillWanted_; }
+    bool viewCoarse() const { return viewCoarse_; } // the view as last shown had a mesh at a coarse level (no thumbnail or shot counts)
     // The frame governor's GPU timer: the whole frame's GPU time, the CPU's before the 3D view drew (render/Clusters.h:
     // nextGpuMsPerTriangle)
-    void noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs = 0.0, bool waiting = false);
     bool drewWaiting() { return std::exchange(waitDrawn_, false); } // since the last call: points of strokes that wait for the mesh (goes to noteGpuFrame)
+    // `full`: every mesh was drawn in full (drewFull), not at its coarse levels or motion proxies.
+    void noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs = 0.0, bool waiting = false, bool full = false, bool wasTry = false);
+    bool drewFull() const { return lastCoarseClusters_ == 0 && !proxyUsed_; }
+    // The last frame was the one full frame a resting preview tries (Clusters.h: StillRate): its GPU time is wanted now.
+    // Told once: a frame without the 3D view after it is no try.
+    bool takeFullTry() { return std::exchange(fullTry_, false); }
     void setTriangleRate(double millionsPerSecond) { triangleRateM_ = millionsPerSecond; } // (calibration; 0 = unknown)
     void setStroking(bool on) { stroking_ = on; } // a stroke runs: sync leaves the edited clusters' levels until it ends
     // The last syncScene left motion proxies to build (a few milliseconds of them a frame; the rest draw in full).
@@ -620,12 +703,21 @@ private:
     GLuint captureFbo_[2] = {}, captureRb_[3] = {};
     // drawView's multisampled target; viewFailed_ = the sample count that couldn't be made at this size.
     bool viewTarget(int width, int height, int samples);
+    void viewTargetDrop();
+    void viewTargetSwap(); // the target in use <-> the one kept
     // viewResolveFbo_ is a single-sample RGBA8 copy: a multisample resolve must match formats exactly, and the
     // window's own framebuffer can be another format (10-bit or sRGB on some Windows drivers), so the resolve
     // goes there first and a plain blit (which may convert) takes it to the window. If even that blit errors,
     // directView_ makes later frames draw straight to the window without antialiasing.
     GLuint viewFbo_ = 0, viewResolveFbo_ = 0, viewRb_[3] = {};
     int viewW_ = 0, viewH_ = 0, viewSamples_ = 0, viewFailed_ = 0;
+    // The one used before it stays: a view that starts to turn wants fewer samples (App::viewSamples) and gets the others back at rest. Deleting a target
+    // the card still draws into waits for it: 28 to 39 ms of the first turned frame of a 28M model with a stroke waiting.
+    struct ViewKept {
+        GLuint fbo = 0, resolve = 0, rb[3] = {};
+        int w = 0, h = 0, samples = 0;
+    } viewKept_;
+    long long viewTargetsMade_ = 0;
     bool directView_ = false;
     struct Staging { // the persistent upload's buffers (StrokeUpload::stagingPtr), used in turn
         GLuint buffer = 0;
@@ -634,6 +726,34 @@ private:
         GLsync fence = nullptr;
     } persist_[2];
     int stagingNext_ = 0;
+    struct Spread { // spreadStrokeUpload
+        AfterLift pace;
+        StrokeUpload up;
+        struct Share {
+            GLuint buffer = 0;
+            size_t first = 0, count = 0; // vertices of up.data
+        };
+        std::vector<Share> shares;
+        size_t made = 0; // vertices of up.data in shares
+        int big = 0, refused = 0, refuseAt = -2, landings = 0, inOneGo = 0, fullSyncs = 0, early = 0; // (the last four: since the start)
+        bool refuseGo = false;
+        double began = 0.0, longest = 0.0, lasted = 0.0, holdMs = 0.0;
+        uint64_t layout = 0; // the slot's layoutSerial the pace's memory of slow shares belongs to
+        uint32_t of = 0;     // ... and its Part
+        std::string said;
+        // The levels above the first, made and packed on a thread of their own from up.coarseCells; then in shares into `cells`.
+        std::future<bool> levels;
+        std::atomic<bool> stop{false};
+        std::vector<PackedVertex> packed;
+        GLuint cells = 0;
+        size_t cellsSent = 0;
+        bool levelsDone = false;
+        bool drawing = false; // spreadStep
+        bool handedOver = false; // in this frame: its first share goes in the next
+    } spread_;
+    bool coarseHold_ = false;
+    size_t coarseMadeOnMain_ = 0, coarseMadeBeside_ = 0, coarseNewGrid_ = 0, coarseGivenUp_ = 0;
+    size_t waitingOnMesh_ = 0, drawnTwice_ = 0;
     bool persistentUpload_ = false; // setPersistentUpload
     bool persistentUpload() const;  // the preference, SF_PERSISTENT_UPLOAD=0 / 1 overrides; needs GL_ARB_buffer_storage
     int captureW_ = 0, captureH_ = 0;
@@ -661,6 +781,7 @@ private:
         uint32_t id = 0;
         uint64_t fullUploads = 0; // (tests)
         uint64_t packedSlots = 0; // (tests) vertex slots packed for sending by sync()
+        uint64_t strokesIn = 0;   // uploads of strokes, which no sync sees (shapeRevision)
         uint64_t vertexSyncs = 0; // (tests) syncs that found vertices to send (the mesh marked dirty)
         bool remeshing = false;   // a stroke that changes this mesh's topology runs (dynamic topology)
         GLuint vao = 0, lineVao = 0;
@@ -783,9 +904,9 @@ private:
         // A mesh with a micro level (core/Micro.h) draws through this instead of the buffers above.
         std::shared_ptr<MicroRenderer> micro;
         size_t microDrawn = 0;
-        // The stroke-only programs (GHOST, draft FLAT) warmed for these features (drawSlot; -1: not yet), and
-        // the frames drawn while waiting (the open's first frame isn't made slower).
-        mutable int strokeWarmed = -1, strokeWarmFrames = 0;
+        // aheadOfStroke: the frames drawn so far (the open's first frame isn't made slower), and whether the stroke uploads' path has been taken once.
+        mutable int strokeFrames = 0;
+        mutable bool strokeUploaded = false;
     };
     MeshSlot& slot(uint32_t id); // created on first use
     static void freeSlot(MeshSlot& s);
@@ -808,6 +929,16 @@ private:
     const bool coarseLod_ = !(std::getenv("SF_COARSE_LOD") && std::string(std::getenv("SF_COARSE_LOD")) == "0");
     void markCoarseDirty(MeshSlot& s, uint32_t c);
     void updateCoarse(MeshSlot& s, const Mesh& mesh);
+    MeshSlot* slotOf(uint32_t id);
+    bool spreadShare(size_t vertices);
+    bool spreadSwap();
+    void spreadSteps(bool calm, const char* asked); // asked: spreadFinish and its reason
+    void spreadEnd(const char* how);
+    void cardNote(const char* when);
+    void spreadLevels();     // looks whether they are made
+    void spreadLevelsDrop(); // stops them and waits
+    bool spreadCells(size_t vertices);
+    void applyStrokeBounds(MeshSlot& s, StrokeUpload& up);
     size_t lodBudget_ = 0; // the last still draw's triangle budget: sync builds the coarse levels of meshes over it
     void buildCoarse(MeshSlot& s, const Mesh& mesh);
     void installCoarse(MeshSlot& s, std::unique_ptr<CoarseLevels> levels, double buildMs);
@@ -817,18 +948,45 @@ private:
     // The ghost (setGhost), drawn on the slot ghostId_.
     GhostStroke ghost_;
     uint32_t ghostId_ = 0;
+    GrabWeights grab_; // (setGrab, for the Part grabId_)
+    glm::vec4 grabHow_{0.0f}; // a formula's copies, radius, exponent, strength (GrabField::formula), and each copy's centre
+    std::vector<glm::vec4> grabAt_;
+    uint32_t grabId_ = 0;
     struct MeshProgram;
     void setGhostUniforms(const MeshProgram& p);
     GhostStroke screenStroke_;
     ScreenStroke screenPass_;
     ScreenPicture picture_;
+    // What a frame showed, as far as a picture made from it depends on it.
+    struct FrameShown;
+    FrameShown frameShown(uint64_t scene) const;
+    enum class Ahead : uint8_t { None, No, Taken, Asked, Ready }; // No: not of this frame
+    Ahead ahead_ = Ahead::None;
+    std::shared_ptr<const FrameShown> aheadOf_, seen_; // seen_: the last frame's, the same since seenAt_
+    double seenAt_ = 0.0;
+    std::array<double, 3> aheadMs_{};
+    size_t aheadTaken_ = 0, aheadAsked_ = 0, aheadGiven_ = 0;
+    // One rest: the same model from the same place. Something that is sent to the card in every frame would never let a picture be, and frames be asked for without end.
+    struct Rest {
+        uint64_t scene = 0;
+        glm::mat4 view{1.0f}, proj{1.0f};
+        double since = 0.0; // when frames began to be asked for
+        bool asking = false, given = false;
+        int taken = 0;
+        bool operator==(const Rest& o) const { return scene == o.scene && view == o.view && proj == o.proj; } // (where it is, not what came of it)
+    } rest_;
+    bool stepAhead(const Camera& camera, uint64_t scene, double now, std::vector<float>& depth);
+    bool finishAhead(const Camera& camera); // from Taken to Asked
+    bool takeAhead(const Camera& camera, uint64_t scene, std::vector<float>& depth);
+    bool steady_ = false; // the last frame was as the one before
+    bool wasAhead_ = false, viewSpoiled_ = false; // viewSpoiled_: the view's target was drawn into since the last frame
     bool pictureWanted_ = false, pictureHeld_ = false;
     ScreenSculpt::Waiting waiting_;
     uint32_t waitId_ = 0;
     GLuint waitBuffer_ = 0, waitTexture_ = 0;
     bool waitsFor(uint32_t id) const { return !waitHidden_ && !waiting_.data.empty() && id == waitId_; }
     void bindWaiting(uint32_t id, GLint on);
-    ClusterBounds drawnBounds(const MeshSlot& s, const ClusterBounds& b) const;
+    ClusterBounds drawnBounds(const MeshSlot& s, uint32_t cluster, const ClusterBounds& b) const;
     glm::mat4 pictureView_{1.0f}, pictureProj_{1.0f}; // the held one's
     glm::ivec3 pictureFrom_{0}; // the last whole view drawn into viewFbo_: width, height, samples (0: none)
     PictureSurface::Look pictureLook_; // the material it was drawn with
@@ -836,7 +994,28 @@ private:
     static bool sameLook(const RenderSettings& a, const RenderSettings& b); // nothing the picture shows as it was at the press differs
     RenderSettings pictureSettings_; // the last whole view's
     bool factsPass_ = false;
-    int factsWarmed_ = -1;
+    // What a stroke needs, made before it (RendererAhead.cpp).
+    struct AheadStep {
+        enum class What : uint8_t { Mesh, Picture } what = What::Mesh;
+        int features = 0; // Mesh: the program's; Picture: which part of ScreenPicture::ahead
+        int target = 0;   // Mesh: samples a pixel, or the facts' target
+        bool picture = false; // a stroke on the picture waits for it at its press
+    };
+    struct AheadTarget { GLuint fbo = 0, textures[3] = {}, buffers[2] = {}; };
+    std::vector<AheadStep> strokeNeeds(const MeshSlot& s, int features, int samples) const; // THE list, without what is made already
+    static int aheadKey(const AheadStep& a);
+    int drawnSamples() const { return std::max(viewSamples_, 1); } // (not asked of the driver, each frame: that waits for its thread)
+    bool aheadMay(const RenderSettings& settings) const;
+    void aheadTook(const AheadStep& a, double ms);
+    void aheadUsed(int features);
+    void aheadOfStroke(const MeshSlot& s, int features, const RenderSettings& settings, const std::function<void(const MeshProgram*)>& use);
+    void aheadOfPicture(const RenderSettings& settings);
+    static bool makeAheadTarget(AheadTarget& t, int target);
+    static void dropAheadTarget(AheadTarget& t);
+    std::set<int> aheadDone_;
+    bool pictureAhead_ = false, aheadWanted_ = false, aheadPicture_ = false;
+    double aheadSpent_ = 0.0, aheadCarried_ = 0.0; // ms this frame, and the part of it before draw()
+    int aheadLate_ = 0;
     bool drawFacts();
     bool drawBehind(const Camera& camera); // for holdPicture where other Parts are shown: the view without the active one
     Viewport pictureViewport_; // the held view's, as draw() had it
@@ -918,7 +1097,6 @@ private:
     size_t lastCoarseClusters_ = 0;
     bool previewOnly_ = false, stillWanted_ = false, stroking_ = false;
     uint64_t fullUploads_ = 0;
-    double gpuMsPerTriangle_ = 0.0; // measured (moving average), 0 = not yet
     // The same while strokes wait for the mesh and its points go through their dabs first: many times as much, so a turning view gets a budget of
     // its own (waitingBudget). Not known yet: taken as slow, a coarse frame or two instead of a long one.
     double waitMsPerTriangle_ = 0.0;
@@ -926,6 +1104,28 @@ private:
     int waitSlow_ = 0;           // frames in a row over 100 ms that did
     bool waitHidden_ = false;    // this frame leaves the strokes out
     size_t waitingBudget(size_t budget) const;
+    StillRate stillRate_; // the measured GPU time per triangle
+    bool fullTry_ = false;
+    bool viewPass_ = false; // draw() draws the view itself
+    bool viewCoarse_ = false;
+    bool aside_ = false;    // ... something else (Aside)
+    // Around a draw() that isn't the view's (a thumbnail, the silhouette): what the view's last frame drew stays told.
+    struct Aside {
+        Renderer& r;
+        const size_t drawn = r.lastDrawn_, coarse = r.lastCoarseClusters_;
+        const bool preview = r.previewOnly_, still = r.stillWanted_, proxy = r.proxyUsed_, before = r.aside_;
+        explicit Aside(Renderer& renderer) : r(renderer) { r.aside_ = true; }
+        Aside(const Aside&) = delete;
+        Aside& operator=(const Aside&) = delete;
+        ~Aside() {
+            r.lastDrawn_ = drawn, r.lastCoarseClusters_ = coarse;
+            r.previewOnly_ = preview, r.stillWanted_ = still, r.proxyUsed_ = proxy, r.aside_ = before;
+        }
+    };
+    double previewMs_ = 0.0, previewLimitMs_ = 100.0; // what stayed on its preview in the last frame: its estimate in full
+    uint64_t previewTriangles_ = 0;
+    StillRate waitRate_;  // ... and with waiting strokes drawn: what the view at rest goes by
+    bool previewWaits_ = false;
     double triangleRateM_ = 0.0;    // calibrated, million triangles a second (0 = unknown)
     std::vector<uint8_t> coarseLevel_;
     // `litsphere`: the mesh's own (SceneMesh::litsphere), kLitSphereScene = settings.litsphere.
@@ -956,6 +1156,7 @@ private:
     // Mesh shader variants by feature bits (kPaint, kPrim, kTextured, kNormalMap, kFlat, kPbr), compiled on first use.
     struct MeshProgram {
         GLuint id = 0;
+        bool warm = false;   // (kLive) it has drawn: the driver is done with it
         bool failed = false; // the driver rejected this variant (logged once): draws use a simpler one
         GLint normalFix = -1;
         GLint uvWidth = -1;
@@ -970,7 +1171,7 @@ private:
         // glass pass's back-face depth and scene colour (13 and 14; a micro level's program has them on 6 and 7).
         GLenum envUnit = 0x84CA, brdfUnit = 0x84CB; // GL_TEXTURE10, GL_TEXTURE11
         GLenum backDepthUnit = 0x84CD, sceneUnit = 0x84CE, sceneDepthUnit = 0x84CF; // GL_TEXTURE13, 14, 15 (a micro level's: 6, 7, 5)
-        GLint ghostGroups = -1, ghostRange = -1, ghostEdge = -1, ghostA = -1, ghostB = -1, ghostC = -1, ghostD = -1, ghostBound = -1, ghostKind = -1, ghostFocal = -1;
+        GLint ghostGroups = -1, ghostRange = -1, ghostEdge = -1, ghostA = -1, ghostB = -1, ghostC = -1, ghostD = -1, ghostBound = -1, ghostKind = -1, ghostFocal = -1, ghostWeights = -1, grabHow = -1;
         GLint waiting = -1;
     };
     static constexpr int kPaint = 1, kPrim = 2, kTextured = 4, kNormalMap = 8, kFlat = 16, kMicro = 32, kGhost = 64,
@@ -979,6 +1180,9 @@ private:
     static constexpr int kFocus = kPaint; // with kMicro: a streamed level (render/MicroFocus.h; micro programs never paint)
     static constexpr int kWide = kGhost;  // with kMicro: the per-slot tables are 2D textures (past the GPU's buffer-texture limit: TexelStore.h)
     static constexpr int kTiles = kPrim;  // with kMicro: Adaptive Detail tile pages (render/MicroTilePages.h; only while a Part has some)
+    // With kMicro: the clusters whose shading waits (MicroRenderer::deferShading). Its own program: on an M1 Pro that part, asked for by nothing, made every
+    // pixel of every micro level cost 1.7 times as much.
+    static constexpr int kLive = kNormalMap;
     MeshProgram programs_[kVariants];
     void drawMicro(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings);
     std::string programError_;

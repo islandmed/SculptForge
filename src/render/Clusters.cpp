@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "render/Clusters.h"
+#include "core/FrameSpans.h"
 #include "core/AtomicRef.h"
 
 #include "core/ThreadPool.h"
@@ -553,11 +554,42 @@ CoarseDraw coarseDraw(const CoarseFrame& f) {
     return f.stillSeconds >= kStillDelay ? CoarseDraw::Full : CoarseDraw::UntilStill;
 }
 
+bool StillRate::tryWanted(double guessMs, double stillFrameMs, uint64_t triangles) const {
+    if (!(any > 0.0) || triangles == 0) return false; // (no GPU timer: a try would tell nothing)
+    if (guessMs <= stillFrameMs || guessMs > (slow ? 1.5 : 6.0) * stillFrameMs) return false;
+    const uint64_t apart = triangles > tried ? triangles - tried : tried - triangles;
+    return tried == 0 || apart * 4 > tried;
+}
+
+void StillRate::note(double gpuMs, double cpuBeforeDrawMs, uint64_t triangles, bool fullFrame, bool wasTry, double stillFrameMs) {
+    any = nextGpuMsPerTriangle(any, gpuMs, cpuBeforeDrawMs, triangles);
+    if (!fullFrame) return;
+    const double now = nextGpuMsPerTriangle(0.0, gpuMs, cpuBeforeDrawMs, triangles);
+    if (!(now > 0.0)) return;
+    if (wasTry) slow = now * double(triangles) > stillFrameMs;
+    if (wasTry || !(full > 0.0) || triangles * 4 > fullTriangles * 5) {
+        full = now;
+        fullTriangles = triangles;
+    } else if (triangles * 4 >= fullTriangles * 3) {
+        full = nextGpuMsPerTriangle(full, gpuMs, cpuBeforeDrawMs, triangles);
+    } else if (now < full) {
+        full = 0.8 * full + 0.2 * now;
+    } else if (const double least = now * double(triangles) / double(fullTriangles); least > full) {
+        full = 0.8 * full + 0.2 * std::min(least, 4.0 * full); // (the big view takes at least as long)
+    }
+}
+
 std::vector<uint32_t> updateCoarseLevels(CoarseLevels& L, const Mesh& mesh, const UploadOrder& order,
                                          const std::vector<uint32_t>& dirty) {
-    std::vector<uint32_t> changed;
+    std::vector<uint32_t> changed = updateCoarseBase(L, mesh, order, dirty);
+    updateCoarseAbove(L, changed);
+    return changed;
+}
+
+std::vector<uint32_t> updateCoarseBase(CoarseLevels& L, const Mesh& mesh, const UploadOrder& order, const std::vector<uint32_t>& dirty, bool attributes) {
     const size_t nv = mesh.vertexCount();
-    if (L.levels.empty() || dirty.empty() || L.vertexCell.size() != nv) return changed;
+    if (L.levels.empty() || dirty.empty() || L.vertexCell.size() != nv) return {};
+    framespans::Span first("coarse: level 0, from the mesh");
     const auto fromGpu = order.fromGpu();
     const uint32_t base0 = L.levels[0].base;
     // The level-0 cells of the dirty clusters' vertices (the build's cells: membership doesn't change).
@@ -591,9 +623,18 @@ std::vector<uint32_t> updateCoarseLevels(CoarseLevels& L, const Mesh& mesh, cons
             if (l > 1e-12f) L.normals[cells[i]] = nsum / l;
         }
     }, 1024);
-    changed = cells;
-    coarseAttributes(L, mesh, cells);
+    first.end();
+    SF_SPAN("coarse: colours and mask");
+    if (attributes) coarseAttributes(L, mesh, cells);
+    return cells;
+}
+
+bool updateCoarseAbove(CoarseLevels& L, std::vector<uint32_t>& changed, const std::atomic<bool>* stop) {
+    SF_SPAN("coarse: the levels above");
+    const auto gone = [stop] { return stop && stop->load(std::memory_order_relaxed); };
+    std::vector<uint32_t> cells = changed;
     for (size_t level = 1; level < L.levels.size() && !cells.empty(); ++level) {
+        if (gone()) return false;
         std::vector<uint32_t> up;
         up.reserve(cells.size());
         for (uint32_t k : cells)
@@ -601,6 +642,7 @@ std::vector<uint32_t> updateCoarseLevels(CoarseLevels& L, const Mesh& mesh, cons
         std::sort(up.begin(), up.end());
         up.erase(std::unique(up.begin(), up.end()), up.end());
         poolFor(up.size(), [&](size_t i0, size_t i1) {
+            if (gone()) return;
             for (size_t i = i0; i < i1; ++i) {
                 const uint32_t p = up[i];
                 glm::dvec3 sum(0.0);
@@ -618,7 +660,7 @@ std::vector<uint32_t> updateCoarseLevels(CoarseLevels& L, const Mesh& mesh, cons
         changed.insert(changed.end(), up.begin(), up.end());
         cells = std::move(up);
     }
-    return changed;
+    return !gone();
 }
 
 bool coarseAttributesMatch(const CoarseLevels& L, const Mesh& mesh) {

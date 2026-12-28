@@ -356,6 +356,7 @@ add_library(sculptforge_core STATIC
   src/core/Tangents.cpp
   third_party/mikktspace/mikktspace.c
   src/core/Vdm.cpp
+  src/core/GrabField.cpp
   src/core/Kelvinlet.cpp
   src/core/Cloth.cpp
   src/core/ClothBrush.cpp
@@ -948,11 +949,13 @@ if(SCULPTFORGE_BUILD_APP)
     src/render/ScreenStroke.cpp
     src/render/PictureSurface.cpp
     src/render/PictureShade.cpp
+    src/render/GrabWeights.cpp
     src/render/Occlusion.cpp
     src/render/GlassBackdrop.cpp
     src/render/Renderer.cpp
     src/render/RendererStill.cpp
     src/render/RendererPicture.cpp
+    src/render/RendererAhead.cpp
     src/render/StillImage.cpp
     src/render/UvView.cpp
     src/render/MicroFocus.cpp
@@ -2023,6 +2026,14 @@ if(SCULPTFORGE_BUILD_TESTS)
       # 40 scripts take ~2 min on the PC (0.12.4 stage: 125.7 s, budget 20 s): nightly, not in every full suite.
       add_test(NAME ui_serve_leak COMMAND ${SF_UI_WARM_PY} leak-check --app ${SF_UI_WARM_APP} --runs 40 --max-mb 1000)
       set_tests_properties(ui_serve_leak PROPERTIES LABELS "ui;nightly" TIMEOUT 600)
+      # What a script leaves behind must not reach the next one in a warm server (tools/test/warm_leftovers.py).
+      add_test(NAME ui_serve_leftovers COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/warm_leftovers.py
+               --app ${SF_UI_WARM_APP} --scripts ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui)
+      set_tests_properties(ui_serve_leftovers PROPERTIES LABELS ui TIMEOUT 600)
+      # A save still waiting for a stroke at quit keeps the file's thumbnail (tools/test/quit_save_thumbnail.py).
+      add_test(NAME ui_quit_save_thumbnail COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/quit_save_thumbnail.py
+               --app ${SF_UI_WARM_APP})
+      set_tests_properties(ui_quit_save_thumbnail PROPERTIES LABELS ui TIMEOUT 600)
     endif()
     # sculptforge_ui_test(NAME SCRIPT [ARGS...]): ui_NAME runs tests/ui/SCRIPT.sfui, screenshots in ui-shots/NAME.
     set(SF_UI_SHARED_DIR_SCRIPTS splat_train blender_addon_notice) # (see sculptforge_ui_test)
@@ -2296,6 +2307,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(first_start_check_ipad first_start_check_ipad --size 2048x2732) # (the machine check runs, as for a person)
     set_tests_properties(ui_first_start_check_ipad PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1")
     sculptforge_ui_test(new_engine_button new_engine_button --size 1280x720)
+    set_tests_properties(ui_stroke_programs_ready PROPERTIES # (SF_PICTURE_AT_ONCE=0: the press waits for no program, as for a person)
+                         ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_AT_ONCE=0;SF_STROKE_BACKLOG=0;SF_FRAME_LOG=1000")
     sculptforge_ui_test(new_engine_button_1440 new_engine_button --size 1440x900)
     set_tests_properties(ui_new_engine_button ui_new_engine_button_1440 PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
     # (SF_STROKE_BACKLOG=0: every dab of the stroke as before is laid; on a slow computer it leaves out some at its start, 2 to 7 on GitHub, and was a third lower there)
@@ -2303,6 +2316,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     # (the same with the picture moved by the processor, as where the card can't)
     sculptforge_ui_test(engine_parts_processor engine_parts)
     set_tests_properties(ui_engine_parts_processor PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_CARD=0;SF_STROKE_BACKLOG=0")
+    set_tests_properties(ui_move_and_picture ui_picture_and_move PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
     sculptforge_ui_test(switch_2027_upgrade_1440 switch_2027_upgrade --size 1440x900)
     sculptforge_ui_test(switch_2027_upgrade_2880 switch_2027_upgrade --size 2880x1800)
     sculptforge_ui_test(parts_solo_chip_switch_1440 parts_solo_chip_switch --size 1440x900) # the Solo chip clears the 2027 switch note
@@ -2586,6 +2600,8 @@ if(SCULPTFORGE_BUILD_TESTS)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
     set_tests_properties(ui_async_stroke_press_waits PROPERTIES
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
+    set_tests_properties(ui_held_picture_steps ui_held_clay_deep PROPERTIES # (any model counts as heavy)
+                         ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40;SF_STROKE_BACKLOG=0;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
     set_tests_properties(ui_async_stroke_press_pen ui_async_stroke_press_alt ui_async_stroke_press_ctrl PROPERTIES # (slow enough that the pen / key is up first)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100;SF_STROKE_BACKLOG=0") # (the reference unthinned, as the replay is)
     set_tests_properties(ui_held_press_view ui_held_press_brush ui_stroke_end_view ui_mode_switch_keeps_stroke ui_waiting_stroke_switches PROPERTIES # (the reference unthinned; 80 to 130 dabs, 2 to 4 s of waiting dabs)
@@ -2664,12 +2680,12 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The render matrix (tests/render_matrix, docs/testing-flow.md): the model is drawn in every shading mode on every mesh path,
     # the over-the-GPU-limit ones included. Label t0: it is in the T0 set whenever the app or its renderer changes.
     sculptforge_ui_test(render_matrix ../render_matrix/matrix)
-    set_tests_properties(ui_render_matrix PROPERTIES LABELS "ui;t0" TIMEOUT 180)
+    set_tests_properties(ui_render_matrix PROPERTIES LABELS "ui;t0" TIMEOUT 180 RUN_SERIAL TRUE) # 12-27: beside two core shards 180 s was not enough (47 s alone)
     # The same cells on the OpenGL ES 3.0 tier (iPad; gl::es30Tier, src/render/GL.cpp): buffer textures as 2D stand-ins, base
     # vertex by attribute offsets, on whatever driver CI has. Its own process (the tier is chosen when GL loads, so never warm).
     add_test(NAME ui_render_matrix_es30 COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/render_matrix/matrix.sfui
              --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/render_matrix_es30)
-    set_tests_properties(ui_render_matrix_es30 PROPERTIES LABELS "ui;t0" TIMEOUT 180 ENVIRONMENT "SF_GLES_LEVEL=300")
+    set_tests_properties(ui_render_matrix_es30 PROPERTIES LABELS "ui;t0" TIMEOUT 180 RUN_SERIAL TRUE ENVIRONMENT "SF_GLES_LEVEL=300")
     # Nightly, on the PC's real GPU: the benchmark scenes (a plain mesh and a micro level) drawn in every shading mode, failing when the
     # model is not in the picture (SF_BENCH_RENDER_CHECK, src/app/Bench.cpp). The same cells as the matrix, at size.
     add_test(NAME render_check_gpu COMMAND sculptforge --bench --bench-view --bench-sizes 1 --bench-no-project
@@ -3660,6 +3676,47 @@ if(SCULPTFORGE_BUILD_TESTS)
                                             $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/sphere.sfui
                                             ${CMAKE_CURRENT_BINARY_DIR}/bench-take --min-seconds 5)
       set_tests_properties(bench_take_sphere PROPERTIES LABELS ui TIMEOUT 240 RUN_SERIAL TRUE)
+    endif()
+    # A painted stroke's way to the graphics card in shares (render/AfterLift.h), in the app's own frame loop: only there is the view drawn, and so a
+    # picture to paint on. Once for each step at which the card may refuse (SF_SPREAD_REFUSE), and with something else happening in the middle.
+    function(sculptforge_after_lift_take name script share refuse)
+      add_test(NAME ui_after_lift_${name} COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/${script}.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/after-lift-${name}.csv --size 1280x720)
+      set_tests_properties(ui_after_lift_${name} PROPERTIES LABELS ui TIMEOUT 400 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST_VERTICES=1000;SF_SPREAD_SHARE_KB=${share};SF_SPREAD_REFUSE=${refuse};SF_TAKE_CHECKS=1")
+    endfunction()
+    sculptforge_after_lift_take(plain after_lift_spread 64 "-2")
+    sculptforge_after_lift_take(plain_storage after_lift_spread 64 "-2") # (the pieces without fixed storage, as macOS and OpenGL 3.3 send them)
+    sculptforge_after_lift_take(plain_storage_levels after_lift_levels 12 "-2")
+    set_property(TEST ui_after_lift_plain_storage ui_after_lift_plain_storage_levels APPEND PROPERTY ENVIRONMENT "SF_SPREAD_PLAIN=1")
+    set_property(TEST ui_after_lift_plain_storage_levels APPEND PROPERTY ENVIRONMENT "SF_TRIANGLE_BUDGET=100000")
+    sculptforge_after_lift_take(first after_lift_spread 64 "0")
+    sculptforge_after_lift_take(later after_lift_spread 64 "2")
+    sculptforge_after_lift_take(swap after_lift_spread 64 "-1")
+    sculptforge_after_lift_take(first_go after_lift_spread 64 "0 go")
+    sculptforge_after_lift_take(later_go after_lift_spread 64 "2 go")
+    sculptforge_after_lift_take(swap_go after_lift_spread 64 "-1 go")
+    sculptforge_after_lift_take(middle after_lift_middle 12 "-2") # (a turned view gets a third of it a frame: 4 KB took a slow machine over 30 s)
+    sculptforge_after_lift_take(levels after_lift_levels 12 "-2") # (the coarse levels come with the stroke; and, the card refusing, by a quiet sync)
+    sculptforge_after_lift_take(levels_go after_lift_levels 64 "0")
+    sculptforge_after_lift_take(levels_beside after_lift_levels_beside 1024 "-2") # (big shares: a new grid sends every point, on a slow machine too in a few frames)
+    sculptforge_after_lift_take(turned after_lift_turned 64 "-2")
+    sculptforge_after_lift_take(outline after_lift_outline 64 "-2")
+    set_property(TEST ui_after_lift_turned ui_after_lift_outline APPEND PROPERTY ENVIRONMENT "SF_TRIANGLE_BUDGET=100000;SF_PICTURE_LAY_DELAY_MS=400;SF_AFTER_LIFT_FRAMES=1")
+    sculptforge_after_lift_take(targets after_lift_targets 64 "-2") # (a turn makes no new target for the view)
+    set_property(TEST ui_after_lift_targets APPEND PROPERTY ENVIRONMENT "SF_FAST_NAVIGATION_TRIANGLES=100000;SF_PICTURE_LAY_DELAY_MS=400")
+    sculptforge_after_lift_take(levels_given_up after_lift_levels_given_up 64 "-2")
+    sculptforge_after_lift_take(pictures after_lift_pictures 12 "-2") # (the little pictures of the Parts and the silhouette wait for a stroke on its way)
+    sculptforge_after_lift_take(still after_lift_still 12 "-2") # (a Still Render under way: with the stroke, not without it)
+    sculptforge_after_lift_take(autosave after_lift_autosave 12 "-2") # (strokes without a rest: saved all the same, 10 s late at most)
+    set_property(TEST ui_after_lift_still APPEND PROPERTY ENVIRONMENT "SF_STILL_PASS_MS=100")
+    set_property(TEST ui_after_lift_autosave APPEND PROPERTY ENVIRONMENT "SF_AUTOSAVE_S=1")
+    set_property(TEST ui_after_lift_middle ui_after_lift_pictures ui_after_lift_still ui_after_lift_autosave APPEND PROPERTY ENVIRONMENT "SF_SPREAD_HOLD_MS=800;SF_SPREAD_LAST_MS=5000")
+    # (by the clock a software renderer has no time for the levels beside: one frame takes longer than all of a landing may)
+    set_property(TEST ui_after_lift_levels_beside ui_after_lift_levels_given_up APPEND PROPERTY ENVIRONMENT "SF_SPREAD_LAST_MS=5000")
+    set_property(TEST ui_after_lift_levels_given_up APPEND PROPERTY ENVIRONMENT "SF_SPREAD_GIVE_UP=1")
+    set_property(TEST ui_after_lift_levels ui_after_lift_levels_go ui_after_lift_levels_beside ui_after_lift_levels_given_up APPEND PROPERTY ENVIRONMENT "SF_TRIANGLE_BUDGET=100000")
+    if(Python3_Interpreter_FOUND)
       # A take that would save a file is refused, and can't lift that itself.
       add_test(NAME bench_take_refuses_files COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_take_refuses.py
                                                      $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/take-refuses)
@@ -3680,6 +3737,22 @@ if(SCULPTFORGE_BUILD_TESTS)
                                                     $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                     ${CMAKE_CURRENT_BINARY_DIR}/quick-take)
       set_tests_properties(ui_picture_stroke_quick PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
+      # The picture taken while the pen rests: the same as at the press, once a rest; thrown away as soon as anything it shows has changed.
+      add_test(NAME ui_picture_stroke_ahead COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
+                                                    $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
+                                                    ${CMAKE_CURRENT_BINARY_DIR}/ahead-take ahead)
+      set_tests_properties(ui_picture_stroke_ahead PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
+      add_test(NAME ui_picture_stroke_ahead_changes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
+                                                            $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
+                                                            ${CMAKE_CURRENT_BINARY_DIR}/ahead-changes-take changes)
+      set_tests_properties(ui_picture_stroke_ahead_changes PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
+      # Presses on a turned view, and where a waiting stroke has carved the outline in.
+      foreach(part turned turned_more outline)
+        add_test(NAME ui_picture_stroke_${part} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
+                                                        $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
+                                                        ${CMAKE_CURRENT_BINARY_DIR}/${part}-take ${part})
+        set_tests_properties(ui_picture_stroke_${part} PROPERTIES LABELS ui TIMEOUT 1200 RUN_SERIAL TRUE)
+      endforeach()
       # ... in every material: what the pen left on the picture against the mesh's own frame of the same stroke.
       add_test(NAME ui_picture_stroke_materials COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_materials_take.py
                                                         $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/materials-take)

@@ -1,0 +1,18 @@
+# Every stroke's coarse levels given up on the way (SF_SPREAD_GIVE_UP, as when the next stroke waits): its points come all the same, the levels are owed
+# and a quiet sync makes them, none forgotten.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+camera 0 0
+key f
+wait_idle 30
+key x
+brush_size 200
+wait_value coarse_off == 0 10
+stroke 0.40 0.45 0.60 0.47 0.3
+wait_value coarse_given_up > 0 6
+wait_value after_lift_busy == 0 90
+wait_value coarse_off == 0 6
+stroke 0.40 0.55 0.60 0.57 0.3
+wait_value coarse_given_up > 1 6
+wait_value coarse_off == 0 6
+wait_value coarse_made_beside < 1 2

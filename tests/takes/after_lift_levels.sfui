@@ -1,0 +1,47 @@
+# The coarse levels of a painted stroke are made beside the frames and swapped in with its points (Renderer::coarseBaseInto, spreadStrokeUpload). Whatever
+# comes in the middle, at the end they are what the mesh gives when made anew, and the card holds the same; and none are made while the pen is down.
+# Played as a benchmark take (after_lift_spread.sfui says why), over a small triangle budget, so that this sphere has levels.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+camera 0 0
+key f
+wait_idle 30
+key x
+brush_size 200
+wait_value coarse_off == 0 10
+stroke 0.40 0.45 0.60 0.47 0.3
+wait_value after_lift_busy == 0 90
+wait_value coarse_pending == 0 90
+wait_value coarse_off == 0 6
+wait_value after_lift_points_off == 0 6
+# an undo in the middle, then one at rest
+wait_idle 30
+stroke 0.40 0.55 0.60 0.57 0.3
+key ctrl+z
+wait_value coarse_off == 0 6
+wait_idle 30
+key ctrl+z
+wait_value coarse_off == 0 6
+# five strokes one after the other: levels given up or not, none forgotten
+stroke 0.40 0.40 0.50 0.42 0.2
+stroke 0.50 0.42 0.60 0.40 0.2
+stroke 0.60 0.45 0.50 0.47 0.2
+stroke 0.50 0.50 0.40 0.48 0.2
+stroke 0.42 0.45 0.58 0.55 0.2
+wait_value picture_strokes_waiting == 0 90
+wait_value after_lift_busy == 0 90
+wait_value coarse_off == 0 6
+# the view turned in the middle
+wait_idle 30
+stroke 0.40 0.45 0.60 0.47 0.3
+orbit 30 10
+wait_value after_lift_busy == 0 90
+wait_value coarse_off == 0 6
+wait_value coarse_under_pen < 1 2
+# another model in the middle
+wait_idle 30
+stroke 0.40 0.45 0.60 0.47 0.3
+run new_sphere subdivisions=6
+wait_value after_lift_busy == 0 90
+wait_value after_lift_points_off == 0 6
+wait_value after_lift_twice < 1 2
