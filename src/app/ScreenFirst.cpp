@@ -590,7 +590,7 @@ void App::screenFirstLay(PictureStroke& p) {
     pictureScratch_.stopped = stopped;
     pic.lay(doc_.mesh, pictureScratch_, points, moves, fits ? ahead : nullptr);
     if (ahead || anew) {
-        pictureAheadUsed_ += fits;
+        pictureAheadUsed_ += fits, pictureAgainAhead_ += fits && againAhead > 0;
         const LayAheadWorker::Figures f = pictureAhead_->figures();
         SDL_Log("picture stroke: laid ahead: %zu of %zu dabs in %zu batches, %.1f ms, the longest %.1f, %.0f MB; %zu done again beside the pen, %.1f ms of it%s", f.dabs, pic.dabs(), f.batches, f.ms, f.longest, double(f.bytes) * 1e-6, againAhead, f.again, fits ? "" : ", not used");
     }

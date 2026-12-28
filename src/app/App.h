@@ -786,6 +786,7 @@ private:
     uint64_t pictureNumber_ = 0;
     size_t dabsThinned_ = 0; // dabs left out because the stroke fell behind the pointer (DabQueue::thin), since the start (tests)
     size_t pictureKeptDeep_ = 0; // points of the last one laid that a Clay dab found far below its plane (tests)
+    std::atomic<size_t> pictureAgainAhead_{0}; // strokes on a standing picture, done again beside the pen, all or part (tests)
     std::atomic<size_t> pictureAheadUsed_{0}; // ... that were laid ahead beside the pen, all or part
     size_t pictureLaid_ = 0; // strokes of the picture that are on the mesh, since the start (tests)
     void screenFirstWaiting();
