@@ -64,3 +64,178 @@ wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
 expect_value moved_exact == 0
+
+# Ten strokes, one after another: dabs, then the card (the ninth held, and looked at).
+env SF_LIVE_MOVE 0
+snapshot
+stroke 0.62 0.42 0.76 0.32 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+stroke 0.38 0.42 0.24 0.32 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+stroke 0.50 0.32 0.50 0.14 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+stroke 0.50 0.68 0.50 0.86 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+stroke 0.60 0.55 0.78 0.60 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+stroke 0.40 0.55 0.22 0.60 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+stroke 0.58 0.34 0.70 0.20 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+stroke 0.42 0.34 0.30 0.20 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+stroke 0.58 0.64 0.70 0.80 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+stroke 0.42 0.64 0.30 0.80 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+remember moved_sum ten
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+env SF_LIVE_MOVE 1
+stroke 0.62 0.42 0.76 0.32 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+stroke 0.38 0.42 0.24 0.32 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+stroke 0.50 0.32 0.50 0.14 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+stroke 0.50 0.68 0.50 0.86 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+stroke 0.60 0.55 0.78 0.60 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+stroke 0.40 0.55 0.22 0.60 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+stroke 0.58 0.34 0.70 0.20 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+stroke 0.42 0.34 0.30 0.20 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+stroke 0.58 0.64 0.70 0.80 0.4 hold
+wait 0.3
+expect_value live_move_active == 1
+shot live_tendril_ten_dragging
+release
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+stroke 0.42 0.64 0.30 0.80 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved_sum > $ten*0.9
+expect_value moved_sum < $ten*1.1
+shot live_tendril_ten
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
