@@ -535,13 +535,13 @@ TEST(screen_sculpt_the_pen_touches_the_surface_the_dabs_have_left) {
 
 // Many dabs to and fro over one place: each side finds its places on the model as its own dabs have left it, by the app's own pick; only what is asked differs (MeshRay, or
 // today's mesh after every dab), and today's four times more with the pen half a pixel aside: so far it may stray itself. A dab in a wrong place shows here, and not where a quick stroke is held against a waited one: both of those ask the same ray.
-TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
+static void sixHundredDabs(const float radius, std::initializer_list<bool> ways) { // `ways`: carved?
     const Mesh start = makePlane(800, 2.0f); // (640000 points)
     const glm::vec3 n = start.normals[0], up = std::abs(n.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0), side = glm::normalize(glm::cross(up, n));
     BVH first;
     first.build(start);
     constexpr int kDabs = 600;
-    for (const float radius : {0.12f, 0.02f, 0.25f}) {
+    {
         const float fov = radius > 0.05f ? 0.5f : 0.1f; // (the small brush from nearer: some 30 pixels either way)
         ScreenSculpt::View v;
         const glm::vec3 eye = glm::normalize(n * 3.0f + side * 0.8f) * 3.0f;
@@ -571,10 +571,10 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
             BrushType brush;
             float strength;
         };
-        const std::vector<Way> ways = radius > 0.2f ? std::vector<Way>{{BrushType::Standard, 1.0f}}
+        const std::vector<Way> brushes = radius > 0.2f ? std::vector<Way>{{BrushType::Standard, 1.0f}}
                                                     : std::vector<Way>{{BrushType::Standard, 0.5f}, {BrushType::Clay, 0.5f}, {BrushType::Crease, 0.5f}, {BrushType::Standard, 1.0f}};
-        for (const Way& w : ways)
-            for (const bool invert : {false, true}) {
+        for (const Way& w : brushes)
+            for (const bool invert : ways) {
                 const BrushType brush = w.brush;
                 const float strength = w.strength;
                 std::vector<ScreenSculpt::Dab> dabs(kDabs);
@@ -738,7 +738,8 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
                     {0.02f, 0.5f, BrushType::Standard, true, 0, 0.1558, 0, 1.1643, 1.0623, 0},
                     {0.02f, 0.5f, BrushType::Clay, false, 0.331, 1.7655, 0, 7.4578, 5.992, 0},
                     {0.02f, 0.5f, BrushType::Clay, true, 0.3522, 2.0403, 0, 9.4356, 6.9488, 0},
-                    {0.02f, 0.5f, BrushType::Crease, true, 0.2062, 0, 0, 1.2779, 0, 0},
+                    {0.02f, 0.5f, BrushType::Crease, false, 0.0872, 0, 0, 0, 0, 0}, // (met with GCC; this is Clang's on arm64, where every figure is only printed)
+                    {0.02f, 0.5f, BrushType::Crease, true, 0.2062, 0, 0, 1.2779, 1.029, 0}, // (the last too)
                     {0.02f, 1.0f, BrushType::Standard, false, 0, 0.135, 0, 1.1564, 1.1304, 62},
                     {0.02f, 1.0f, BrushType::Standard, true, 0, 0.1534, 0, 1.1578, 1.049, 69},
                     {0.25f, 1.0f, BrushType::Standard, false, 0, 0.376, 0, 1.1108, 1.0573, 0},
@@ -758,6 +759,13 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
             }
     }
 }
+
+// (One place and one way each: together they are far over a test's 20 s.)
+TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) { sixHundredDabs(0.12f, {false}); }
+TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays_carved) { sixHundredDabs(0.12f, {true}); }
+TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays_small) { sixHundredDabs(0.02f, {false}); }
+TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays_small_carved) { sixHundredDabs(0.02f, {true}); }
+TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays_big) { sixHundredDabs(0.25f, {false, true}); }
 
 TEST(screen_sculpt_beside_the_model_a_dab_goes_where_the_mesh_has_its_outline_now) {
     Mesh ball = makeIcosphere(7); // (164000 points)
