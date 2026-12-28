@@ -1,0 +1,52 @@
+# Strokes on the picture in the unlit view, a split view and at another view resolution (and both): each goes on the picture and
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+run save_project path=start.sfproj
+# (set here: the first launch's hardware profile, a second or so in, sets the preference itself)
+wait 3
+run view_resolution percent=50
+wait_value view_resolution == 50 5
+run open path=start.sfproj
+camera 0 0
+key f
+wait_idle 30
+brush_size 14
+wait 1
+run export_ply path=half-before.ply
+wait_idle 30
+drag_frames 0.30 0.45 0.40 0.52 8 half
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_value picture_strokes_before == 0 1
+run export_ply path=half-after.ply
+wait_idle 30
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+run export_ply path=half-undone.ply
+wait_idle 30
+key shift+v
+wait_value split_view == 1 5
+run open path=start.sfproj
+camera 0 0
+key f
+wait_idle 30
+brush_size 14
+wait 1
+run export_ply path=halfsplit-before.ply
+wait_idle 30
+drag_frames 0.30 0.45 0.40 0.52 8 halfsplit
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_value picture_strokes_before == 0 1
+run export_ply path=halfsplit-after.ply
+wait_idle 30
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+run export_ply path=halfsplit-undone.ply
+wait_idle 30

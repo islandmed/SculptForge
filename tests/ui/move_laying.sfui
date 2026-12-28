@@ -1,0 +1,231 @@
+# What an artist does while a Move is still being laid (the pen is up, the card shows the drag, the stroke thread works): the next stroke, undo,
+# Save, a turn of the view and a layer's weight all come out as if they had waited. (SF_MOVE_LAY_MS makes the lay take that long.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+camera 0 0
+click "Move##brush.move"
+brush_size 90
+snapshot
+
+# The two strokes with waiting: `snapshot` keeps them, so `moved` counts from there on what differs from them.
+stroke 0.60 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved > 100
+remember moved_sum one
+stroke 0.40 0.60 0.30 0.70 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 2
+snapshot
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 0
+expect_value moved > 100
+
+# The second pressed while the first is laid: the same two strokes, to the bit, and two steps back.
+env SF_MOVE_LAY_MS 700
+stroke 0.60 0.40 0.70 0.30 0.4 hold
+wait 0.2
+expect_value live_move_active == 1
+release
+expect_value stroke_draining == 1
+expect_value live_move_active == 1
+stroke 0.40 0.60 0.30 0.70 0.4
+wait_real 2
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 2
+expect_value moved_exact == 0
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 0
+
+# Undo while it is laid takes the move back whole; Redo brings the same one again.
+snapshot
+stroke 0.60 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+expect_value stroke_draining == 1
+key ctrl+z
+wait_real 1
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+expect_value undo_steps == 0
+key ctrl+shift+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved_sum > $one*0.99999
+expect_value moved_sum < $one*1.00001
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+
+# Save while it is laid: the file has the move.
+stroke 0.60 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+expect_value stroke_draining == 1
+run save_project path=move_laying.sfproj
+wait_real 1
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved_sum > $one*0.99999
+snapshot
+run open_project path=move_laying.sfproj
+wait_idle 30
+expect_value moved_exact == 0
+
+# The mesh has the move while its points are still on their way to the card (SF_MOVE_HOLD): it is there once, not twice, and one step.
+run new_sphere subdivisions=6
+camera 0 0
+wait_idle 30
+stroke 0.60 0.40 0.70 0.30 0.4
+wait_real 1
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 1
+snapshot
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved > 100
+env SF_MOVE_HOLD 1
+stroke 0.60 0.40 0.70 0.30 0.4
+wait_real 1
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value live_move_laid == 1
+expect_value moved_exact == 0
+expect_value undo_steps == 1
+# (another brush's stroke right after it: that end does not lay the old move again)
+click "Standard##brush.standard"
+stroke 0.40 0.60 0.30 0.70 0.4
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 2
+expect_value moved > 0
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+click "Move##brush.move"
+env SF_MOVE_HOLD 0
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+stroke 0.60 0.40 0.70 0.30 0.4
+wait_real 1
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value live_move_active == 0
+expect_value moved_exact == 0
+expect_value undo_steps == 1
+
+# The view turned while it is laid: the picture keeps the pull, the mesh gets the same move.
+run new_sphere subdivisions=6
+camera 0 0
+wait_idle 30
+snapshot
+stroke 0.60 0.40 0.70 0.30 0.4
+wait_real 1
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved_sum > 0
+remember moved_sum still
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+stroke 0.60 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+expect_value stroke_draining == 1
+camera 60 20
+wait 0.1
+expect_value live_move_active == 1
+shot move_laying_turned
+wait_real 1
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved_sum > $still*0.99999
+expect_value moved_sum < $still*1.00001
+shot move_laid_turned
+
+# On a layer: the base stays, its weight at 0 shows the model without the move, asked for while the move is laid.
+run new_sphere subdivisions=6
+camera 0 0
+click "Layers##tool.layers"
+type "Layers/##newlayer" Pull
+click "Layers/+ Add"
+expect_value layers == 1
+wait_idle 30
+snapshot
+stroke 0.60 0.40 0.70 0.30 0.4
+wait_real 1
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved_sum > 0
+remember moved_sum onLayer
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+stroke 0.60 0.40 0.70 0.30 0.4 hold
+wait 0.2
+expect_value live_move_active == 1
+release
+expect_value stroke_draining == 1
+drag_item "Layers/##weight" -400 0
+wait_real 1
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved_max < 0.0001
+drag_item "Layers/##weight" 400 0
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+expect_value moved_sum > $onLayer*0.9999
+expect_value moved_sum < $onLayer*1.0001
+key ctrl+z
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.3
+env SF_MOVE_LAY_MS 0

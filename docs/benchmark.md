@@ -216,7 +216,9 @@ sculptforge --benchmark-script take.sfui [project.sfproj] --benchmark-video take
   encoded by ffmpeg on its own thread at a constant 30 fps (a frame repeats while the app is slower), so the video
   is as long as the take. `--benchmark-no-video` records none; `--benchmark-vsync` keeps vertical sync on.
 - The CSV has one row per frame: `frame`, `t_s` (since the take started), `frame_ms`, `stroking` (1 while a stroke
-  is held), and `lag_ms` / `lag_px` as defined above (blank when no dab is on screen to measure). Its default name
+  is held), and `lag_ms` / `lag_px` as defined above (blank when no dab is on screen to measure), then `card_ms`, the
+  graphics card's timer over that frame, and `before_ms`, how much of it was the processor's before the 3D view was drawn:
+  `card_ms` less `before_ms` is the card's own share at most (both blank when the timer gave no answer). Its default name
   is the video's with `.csv`; with neither given both go in the current folder as `sculptforge-take-<name>-<time>`.
   A summary is printed at the end (frame percentiles, the slowest frame, stroke lag).
 - It waits for the start-up to settle (a second, and no background job running) before the clock starts, and keeps
@@ -227,7 +229,9 @@ play in real time or that reach outside it are handled when it loads: `shot`, `s
 `dump_shortcuts` and every `expect*` are skipped with a warning; `run` with anything but a scene set-up command,
 `env`, `drop`, `choose_file`, `answer_dialog`, `restart`, the phone and AI client steps and the rest are refused
 and the take doesn't start (exit code 1). Settings are isolated as for any benchmark. Exit code 0 when the take
-played through and the video and CSV were written.
+played through and the video and CSV were written. The one exception is for the project's own tests: with the
+environment variable `SF_TAKE_TESTS` set, `run` takes any command, those that read and write files too; a take
+can't set it itself.
 
 `ctest -R bench_take_sphere` plays `tests/takes/sphere.sfui` and checks the CSV (a row per frame, the strokes'
 lag, frame times adding up to the wall clock within 5%, at least the script's length) and, with ffprobe, that the

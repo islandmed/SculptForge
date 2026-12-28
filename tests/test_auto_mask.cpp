@@ -558,10 +558,12 @@ TEST(grab_front_field_ends_on_non_finite_positions) {
     std::vector<uint32_t> all(d.mesh.vertexCount());
     for (uint32_t v = 0; v < all.size(); ++v) all[v] = v;
     const auto t0 = std::chrono::steady_clock::now();
-    const auto field = grabFrontField(d.mesh, all, glm::vec3(0, 0, -1), 0.5f);
+    std::vector<float> field;
+    grabFrontField(d.mesh, all, glm::vec3(0, 0, -1), 0.5f, field);
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     CHECK(ms < timeLimit(2000.0));
-    CHECK(field.size() <= all.size());
+    CHECK(field.size() == all.size());
+    for (float k : field) CHECK(k >= 0.0f && k <= 1.0f);
 }
 
 // Surface distance's search (keepWithinSurface) ends on non-finite positions too, and keeps the finite part.

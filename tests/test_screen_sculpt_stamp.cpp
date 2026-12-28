@@ -165,11 +165,12 @@ Result compare(Kind kind, float folds, float tilt, float strength, int strokes) 
         } else {
             for (int i = 1; i <= 8; ++i) { // the pen moves, the stamp with it
                 const Stamp at = kind == Kind::Drag ? Stamp{pen(0.0f), 1.4f * r * float(i) / 8.0f, strength} : Stamp{pen(-0.2f + 0.04f * float(i)), r, strength};
-                pic.takeBack();
-                CHECK(pic.dab(onPicture(at)));
+                pic.hold(onPicture(at));
+                pic.takeChanged();
                 by.restoreStroke(today, todayTree);
                 CHECK(onMesh(s, today, todayTree, by, at));
             }
+            CHECK(pic.place());
             CHECK(pic.dabs() == 1);
         }
         std::vector<uint32_t> points;
@@ -264,6 +265,12 @@ TEST(screen_sculpt_a_stamp_taken_back_leaves_nothing) {
                 if (kind == 2) d.rule = once;
                 return pic.dab(d);
             };
+            const auto hold = [&](ScreenSculpt& pic, const Stamp& at) {
+                ScreenSculpt::Dab d = onPicture(at);
+                d.brush = kind == 1 ? BrushType::Clay : BrushType::Standard;
+                if (kind == 2) d.rule = once;
+                pic.hold(d);
+            };
             if (standing) {
                 CHECK(dab(first, {s.seen(s.side * -0.05f), r, 0.5f}));
                 a.beginOn(first), b.beginOn(first);
@@ -278,13 +285,14 @@ TEST(screen_sculpt_a_stamp_taken_back_leaves_nothing) {
             };
             show();
             for (int i = 0; i < 12; ++i) {
-                a.takeBack();
+                a.lift();
                 CHECK(a.dabs() == 0);
-                if (i % 5 != 4) CHECK(dab(a, {s.seen(s.side * (0.3f * std::sin(float(i))) + s.up * (0.2f * std::cos(float(i)))), r * (0.3f + 0.2f * float(i % 7)), 1.0f}));
+                if (i % 5 != 4) hold(a, {s.seen(s.side * (0.3f * std::sin(float(i))) + s.up * (0.2f * std::cos(float(i)))), r * (0.3f + 0.2f * float(i % 7)), 1.0f});
                 if (i % 3 == 0) show();
             }
-            a.takeBack();
-            CHECK(dab(a, end) && dab(b, end));
+            a.lift();
+            hold(a, end);
+            CHECK(a.place() && !a.place() && dab(b, end));
             show();
             CHECK(std::equal(a.moved().begin(), a.moved().end(), b.moved().begin(), b.moved().end()));
             CHECK(std::equal(view.begin(), view.end(), b.moved().begin(), b.moved().end()));
@@ -299,4 +307,21 @@ TEST(screen_sculpt_a_stamp_taken_back_leaves_nothing) {
             b.lay(s.mesh, scratch, points[1], moves[1]);
             if (kind != 2) CHECK(!(points[0] == points[1] && moves[0] == moves[1]));
         }
+}
+
+TEST(screen_sculpt_a_stamp_on_the_card_is_shown_and_laid_once) {
+    Scene s = scene(false, 0.0f);
+    ScreenSculpt pic;
+    CHECK(pic.begin(s.v, depthOf(s.mesh, s.v)));
+    pic.roam();
+    const float r = kRadius * s.px / 3.0f;
+    for (const float t : {-0.2f, 0.0f, 0.2f}) {
+        pic.hold(onPicture({s.seen(s.side * t), r, 0.7f}));
+        pic.takeChanged();
+        const ScreenSculpt::News n = pic.takeNews();
+        CHECK(n.showing.size() == 1 && n.dabs.empty() && pic.dabs() == 0);
+    }
+    CHECK(pic.place());
+    const ScreenSculpt::News n = pic.takeNews();
+    CHECK(n.showing.empty() && n.dabs.size() == 1 && pic.dabs() == 1);
 }

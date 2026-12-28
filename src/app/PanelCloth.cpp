@@ -102,7 +102,7 @@ void App::showToolSection(const char* id) {
                    open.end());
     if (std::find(open.begin(), open.end(), id) == open.end()) open.push_back(id);
     flashSubpalette_ = id;
-    flashSubpaletteStart_ = ImGui::GetTime();
+    flashSubpaletteStart_ = ui::FlashClock();
     if (const Action* a = actions_.find("ui.palette.tool"); a && a->run) a->run();
 }
 

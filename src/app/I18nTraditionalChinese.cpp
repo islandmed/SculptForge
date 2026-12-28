@@ -3065,7 +3065,6 @@ constexpr Entry kTraditionalChinese[] = {
      "The finished sculpt is exactly the same either way.",
      "雕刻筆畫在獨立執行緒上計算筆刷，視圖則持續全速繪製，並將仍在計算中的筆觸以預覽方式顯示在表面上，游標與筆畫前端"
      "會畫在筆即將到達的位置。在大型網格上，表面會立即在筆下移動，抬筆也是即時的。兩種方式最終的雕刻結果完全相同。"},
-    {"Live Move (Experimental)", "即時移動（實驗性）"},
     {"Experimental. The Move brush's drag is drawn by the graphics card from where the surface started, so it follows "
      "the pen at the view's frame rate whatever the mesh size; the move itself is applied once, exactly, when you "
      "lift the pen. Big drags on meshes of a million vertices or more always move this way; this turns it on for every mesh and size. Not "
@@ -8843,8 +8842,6 @@ constexpr Entry kTraditionalChinese[] = {
      "更改後的雕刻引擎：在大型模型上，Standard 筆觸先在您看到的畫面上計算，抬筆後立即寫入模型。使用對稱、遮罩、圖層、級別、多個部件、Alpha 或其他筆刷時，筆觸仍按以前的方式運作。"},
     {"this graphics card", "此顯示卡"},
     {"painting and masking", "繪製和遮罩"},
-    {"carving", "雕刻凹陷"},
-    {"strong stroke", "強筆觸"},
     {"this brush", "此筆刷"},
     {"this stroke type", "此筆觸類型"},
     {"an alpha or a stencil", "Alpha 或模板"},
@@ -8852,8 +8849,9 @@ constexpr Entry kTraditionalChinese[] = {
     {"symmetry", "對稱"},
     {"layers", "圖層"},
     {"a mask", "遮罩"},
-    {"levels, hidden faces or Dynamic", "級別、隱藏的面或動態"},
+    {"Micro, hidden faces or Dynamic", "微細分、隱藏的面或動態"},
     {"more than one Part", "多個部件"},
+    {"a see-through Part", "透明的部件"},
     {"a Part that was moved", "移動過的部件"},
     {"this view or material", "此視圖或材質"},
     {"the view was not ready", "視圖尚未就緒"},

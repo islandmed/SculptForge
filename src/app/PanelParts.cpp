@@ -271,7 +271,8 @@ void App::updatePartThumbnails() {
             gl::DeleteTextures(1, &it->second);
             partThumbs_.erase(it);
         }
-    const bool busy = drag_ != Drag::None || strokeFinishing_ || solverBusy() || doc_.sculptor.strokeActive();
+    // (A stroke on its way to the card, share by share, counts too: a picture of the mesh would send the rest of it in one long frame.)
+    const bool busy = drag_ != Drag::None || strokeFinishing_ || solverBusy() || doc_.sculptor.strokeActive() || afterLiftBusy();
     uint32_t id = 0;
     double wakeAt = 0.0;
     if (partThumbSchedule_.due(now, busy, id, wakeAt)) {

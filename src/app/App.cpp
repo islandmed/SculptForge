@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <csignal>
 #include "core/MemoryGuard.h"
+#include "core/FrameSpans.h"
 #include "core/Units.h"
 #include "app/MacCtrlClick.h"
 #include "core/CutterPresets.h"
@@ -515,6 +516,7 @@ void App::shutdown() {
     } joinWorkers{*this};
     closeSplash(); // (before SDL_Quit)
     if (!initialised_) { // init stopped early (no window or no OpenGL): nothing but SDL to take down
+        setProjectThumbnailProvider({}); // (as below)
         if (sharedWindow_) return; // --ui-serve: the server's window, context and SDL stay
         if (glContext_) SDL_GL_DestroyContext(glContext_);
         if (window_) SDL_DestroyWindow(window_);
@@ -532,6 +534,9 @@ void App::shutdown() {
     settleStrokes(); // (a save asked during a stroke's end still happens, with the strokes before it)
     flushBrushEdits(); // (before the solver's join: a dab that never ends stays there until the exit watchdog)
     solver_.reset(); // (its thread uses the renderer)
+    // The callback into this app goes with it (initLibraryBrowser), after the last save above (it has its picture): the
+    // next app of a warm test server saves a project before it registers its own, and would call into this one, deleted.
+    setProjectThumbnailProvider({});
     if (blenderInitialised_) writeBridgeHeartbeat(blenderExchangeRoot(), true); // the add-on starts a new one
 
     spaceMouseClose();
@@ -862,6 +867,7 @@ int App::runUiTest(int w, int h, int fps) {
         touchTick(); // a finger's press that waited for a second finger long enough goes through
         if (interactiveStrokes_) { // (`interactive_strokes on`: what run() does each frame for a stroke's queued dabs)
             flushGrab();
+            screenFirstHeld();
             if (drainNextFrame_ || queueLeftBehind()) {
                 drainNextFrame_ = false;
                 runDrainQueue();
@@ -911,6 +917,15 @@ int App::runUiTest(int w, int h, int fps) {
         syncScene();
         notePerformanceFrame(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - syncStart).count());
         viewSamples(); // keeps Fast Navigation's view of the camera current (UI tests read view_samples)
+        if (testPicture_) { // (`interactive_strokes picture`: as run() does)
+            screenFirstShow();
+            renderer_.setPictureWanted(screenFirstOn());
+            renderer_.setPictureAhead(screenFirstAhead(), screenFirstSoon());
+            screenFirstWaiting();
+            applyViewEffects();
+            drawSceneViews(w, h, 1);
+            if (pictureFrame_ == PictureFrame::Asked) pictureFrame_ = PictureFrame::Drawn;
+        }
         noteStillness();
         applyViewEffects();
         hardwareProfileFrameEnd();
@@ -920,6 +935,10 @@ int App::runUiTest(int w, int h, int fps) {
         }
         ++frames;
         const std::string shot = demo_->takeShotRequest();
+        if (Image picture; !shot.empty() && testPicture_ && renderer_.readPicture(picture.rgba, picture.width, picture.height)) { // (the shot itself draws the scene)
+            std::string error;
+            picture.savePng(shot.substr(0, shot.rfind('.')) + "-picture.png", error);
+        }
         if (shot.empty() && !video) continue;
         if (!renderer_.beginCapture(w, h, err)) {
             SDL_Log("%s", err.c_str());
@@ -1270,6 +1289,7 @@ bool App::wantsFrames(double now) const {
            renderer_.coarseStillWanted() || // coarse levels: the full-detail still frame comes once the view rests
            renderer_.textureMipsWantFrame() || // a 16K texture's mipmaps, rebuilt the frame after a stroke
            renderer_.microTilePagesWantFrame() || // Adaptive Detail tiles: pages for what came into view, on the next frame
+           renderer_.strokeProgramsWantFrame() || // the shader programs a stroke or a big undo will want, made once the view rests
            renderer_.microPendingCoarse() > 0 || // a micro level's coarse shading still waits for a frame's budget (after a stroke)
            renderer_.microShadingWantsFrame() || // ... and without Focus Detail its patches' shading (a big stroke's backlog, #184)
            renderer_.microPendingPages() > 0; // a streamed level's pages still wait to be shaded (the fine detail on open)
@@ -1505,6 +1525,8 @@ int App::run() {
             ++wakeUps;
         }
         phases = 0;
+        framespans::frame.clear();
+        framespans::depth = 0;
         mark();
         while (SDL_PollEvent(&e)) onEvent(e);
         if (lifecycleRun()) draw = true; // back in front (Android: AppLifecycle.cpp)
@@ -1522,7 +1544,7 @@ int App::run() {
 #endif
         if (python_) python_->tickTimers(); // a script's due timers (what they change shows through frameKey)
         flushPenMotion(); // the batch's last pen motion, which waited for its pressure (Tablet.cpp)
-        if (take_) takeBeforeFrame(); // a take's input since the last frame, at the wall clock's pace
+        if (take_) { SF_SPAN("take: scripted input"); takeBeforeFrame(); } // a take's input since the last frame, at the wall clock's pace
         if (options_.measureKeyNav && t0 - started >= kMeasureSettle && !backgroundBusy())
             if (const int r = measureKeyNavStep(draw); r >= 0) return r; // (Input.cpp)
         mark();
@@ -1707,6 +1729,7 @@ int App::run() {
         flushGrab(); // Move: the pointer's moves since the last frame, as one
         flushGizmoDrag(); // a Gizmo drag: where the pointer is now
         flushForgeSphereDrag(); // a Forge Sphere drag: the same
+        screenFirstHeld();
         if (drainNextFrame_ || queueLeftBehind()) { // (the stroke ended last frame: what waited for it runs now, its own frame)
             drainNextFrame_ = false;
             runDrainQueue();
@@ -1719,6 +1742,7 @@ int App::run() {
         float dt = float(double(now - lastTicks) * 1e-9);
         lastTicks = now;
         if (!solverBusy()) { // (the solver thread owns the document's mesh until the stroke's end)
+            SF_SPAN("polls while no stroke is laid");
             processPendingFiles();
             animateLayers(dt);
             // A members-only store build with its gate closed: nothing from outside (bridges, watch folders, the phone, AI live
@@ -1749,7 +1773,7 @@ int App::run() {
             pollSculptable();
             pollCurveReapply(); // (a curve's stroke following its moved point: PanelTube.cpp)
         }
-        tickProject(dt); // the title and autosave, asleep or not
+        { SF_SPAN("autosave tick"); tickProject(dt); } // the title and autosave, asleep or not
         const double t = seconds();
         if (const uint64_t key = frameKey(); key != lastKey) { // a job finished, the Blender bridge sent a model...
             lastKey = key;
@@ -1819,6 +1843,7 @@ int App::run() {
         mark();
 
         buildGhost(); // the dabs not on the GPU yet, drawn as a preview (predictive strokes)
+        screenFirstAgainFrame();
         screenFirstShow();
         // dense textured meshes: ready the area under the hovering Paint brush (PanelPbr.cpp); not while the solver
         // thread owns the mesh
@@ -1831,7 +1856,11 @@ int App::run() {
         renderer_.setProxyPrebuild(perf_.proxyPrebuild);
         stepBrushList(); // the brush search's owner list, 4 ms a frame while nothing else runs (core/BVH.h)
         updateFocusDetail(); // a streamed micro level: promote what the camera and brush need, before the upload
+        const auto sceneStart = std::chrono::steady_clock::now();
+        const size_t levelsBefore = renderer_.coarseMadeOnMain();
         syncScene();
+        coarseUnderPen_ += picture_ && renderer_.coarseMadeOnMain() != levelsBefore;
+        syncMs_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - sceneStart).count();
         mark();
         notePerformanceFrame(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - syncStart).count());
         splitSync(); // Split view: fixed lenses hold, aspects follow the panes (before the view is compared for motion)
@@ -1846,13 +1875,16 @@ int App::run() {
             renderSettings_.resolutionScale = std::min(renderSettings_.resolutionScale, turbo_ ? std::min(motionResolution(), 0.75f) : motionResolution());
         hardwareProfileDrawStart();
         renderer_.setPictureWanted(screenFirstOn());
-        renderer_.setPictureAhead(!pictureStrokes_.empty() || !pictureOnMesh_.empty());
+        renderer_.setPictureAhead(screenFirstAhead(), screenFirstSoon());
+        screenFirstWaiting();
         drawSceneViews(fbW, fbH, samples); // the view, or both panes of a split view (SplitView.cpp)
+        if (static const bool watch = std::getenv("SF_AFTER_LIFT_FRAMES") != nullptr; watch) afterLiftWatch();
+        if (pictureFrame_ == PictureFrame::Asked) pictureFrame_ = PictureFrame::Drawn, redrawIn(0.0);
         if (std::exchange(viewShotAsked_, false))
             if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 6);
         // (SF_PICTURE_SHOTS: the mesh once it has stood still for a while, then once more when the view has turned)
         if (screenFirstShots_ > 0 && screenFirst_ == ScreenFirst::Off) {
-            const bool same = partCamera().view() == screenFirstCamera_.view();
+            const bool same = camera_.view() == screenFirstCamera_.view();
             if (screenFirstShots_ < 100 && same && ++screenFirstShots_ == 40) screenFirstShot(std::getenv("SF_PICTURE_SHOTS"), 2), screenFirstShots_ = 100;
             else if (screenFirstShots_ >= 100 && !same && ++screenFirstShots_ == 140) screenFirstShot(std::getenv("SF_PICTURE_SHOTS"), 3), screenFirstShots_ = 0;
             else if (screenFirstShots_ < 50 && !same && !pictureStrokes_.empty()) screenFirstShot(std::getenv("SF_PICTURE_SHOTS"), 4), screenFirstShots_ = 50; // (turned before the mesh has the strokes)
@@ -1951,6 +1983,8 @@ int App::run() {
                 SDL_Log("frame %.1f ms: events %.1f, dabs %.1f, UI %.1f, ghost + sync %.1f, draw %.1f, UI draw + swap %.1f",
                         phase[6] - phase[0], phase[1] - phase[0], phase[2] - phase[1], phase[3] - phase[2], phase[4] - phase[3],
                         phase[5] - phase[4], phase[6] - phase[5]);
+                for (const framespans::Entry& e : framespans::frame)
+                    if (e.ms >= framespans::kLeast) SDL_Log("span %*s%s %.1f", 2 * e.depth, "", e.name, e.ms);
                 if (focus)
                     SDL_Log("frame micro: promote %.1f, coarse %.1f, records %.1f, shade coarse %.1f, pages %.1f, shade pages %.1f, "
                             "whole %.1f ms; %zu tiles waiting for shading%s",
@@ -2403,6 +2437,7 @@ bool App::saveForBackground() {
 }
 
 void App::handleEvent(const SDL_Event& event) {
+    SF_SPAN("event");
 #ifdef SF_IOS
     windowVisibilityEvent(event);
     fitViewToWindow(); // (the keyboard, a return from the app switcher, a turn: SDL may leave its view at a swapped size)
@@ -2555,6 +2590,10 @@ void App::dispatchEvent(const SDL_Event& event) {
     case SDL_EVENT_WINDOW_FOCUS_GAINED:
         windowFocused_ = true;
         syncModifiersFromOs(); // (keys let go while another window had focus)
+        break;
+    case SDL_EVENT_WINDOW_MINIMIZED:
+    case SDL_EVENT_WINDOW_HIDDEN:
+        if (window_ && e.window.windowID == SDL_GetWindowID(window_)) screenFirstAway();
         break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         windowFocused_ = false;
@@ -2819,7 +2858,11 @@ BrushType App::activeBrush() const {
 }
 
 void App::onMouseDown(float x, float y, Uint8 button) {
-    if (pressAt_ == 0 && button == SDL_BUTTON_LEFT) pressAt_ = SDL_GetTicksNS();
+    SF_SPAN("mouse down");
+    if (!replayingHeld_) { // (a held press: from when it came. One that turned the view placed no dab)
+        pressAt_ = button == SDL_BUTTON_LEFT ? SDL_GetTicksNS() : 0;
+        pressIntoLevels_ = pressAt_ && renderer_.levelsBeingMade();
+    }
     if (screenFirstPress(x, y, button)) return; // (strokes on the picture still being laid: ScreenFirst.cpp)
     if (holdingPointer_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
         if (!holdingPointer_) drainQueue_.emplace_back(kHeldPress, Args{});
@@ -3410,6 +3453,7 @@ float App::rollSweep(float x, float y, float dx, float dy) const {
 }
 
 void App::onMouseUp() {
+    SF_SPAN("mouse up");
     if (holdingPointer_) {
         heldPointer_.push_back(heldNow(HeldPointer::Up, mouseX_, mouseY_));
         return;
@@ -3509,6 +3553,7 @@ void App::onMouseUp() {
     if (drag_ == Drag::SizeScrub) status_ = drawSizeStatus();
     if (drag_ == Drag::Stroke && maskClickPending_) maskClickRelease(); // Ctrl+click: blur / sharpen the mask
     else if (drag_ == Drag::Stroke && screenFirst_ != ScreenFirst::Off && interactiveStrokes_ && screenFirstRelease()) {
+    } else if (drag_ == Drag::Stroke && liveMoveRelease()) {
     } else if (drag_ == Drag::Stroke && asyncStroke_) {
         // Predictive strokes: letting go doesn't wait for the dabs still to place; the solver carries on and
         // pumpStroke ends the stroke once they are on screen (anything that needs the document first ends it).
@@ -3844,7 +3889,10 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
         p.autoMask = autoMask_.any() ? &autoMask_ : nullptr;
         grabPending_ = false;
         grabQueued_.clear();
+        const Uint64 pressAt = SDL_GetTicksNS();
         doc_.sculptor.beginGrab(doc_.mesh, doc_.bvh, p, symmetry_);
+        if (static const bool log = std::getenv("SF_STROKE_LOG") != nullptr; log)
+            SDL_Log("move: press, the region's weights %.1f ms", double(SDL_GetTicksNS() - pressAt) * 1e-6);
         frontHeldToasted_ = false;
         // Front faces only holds what faces away still, and that can be the surface round the grabbed point (a slit's wall): say
         // so once per brush a session, not while the setting is off, so a grab that won't follow the pen is not a mystery.
@@ -3854,10 +3902,7 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
             toastInViewport(tr("Front faces only is holding part of this surface still. Turn it off to pull it fully."), 5.0); // (also the status; its bar shows the first words only)
         }
         liveMove_ = {};
-        if (liveMoveEnabled(doc_.sculptor.grabVertices()) && !p.connectedOnly && !p.viewFalloff && !p.surfaceDistance && !p.frontFacesOnly && !p.visibleOnly && !p.autoMask && !doc_.mesh.micro && !doc_.mesh.hasMask() &&
-            !doc_.mesh.hasHidden() && doc_.mesh.layers.empty() && !doc_.sculptor.dyntopo.enabled &&
-            &displayedMesh() == &doc_.mesh && !symmetry_.bind && Sculptor::copies(symmetry_).size() <= GhostStroke::kMaxMirrors) // (radial: the preview draws 8)
-            liveMove_ = {true, p.center, glm::vec3(0.0f), p.radius, std::clamp(p.strength * 2.0f, 0.0f, 1.0f)};
+        if (liveMoveEnabled()) liveMoveBegin(p);
         grabLast_ = hit.position;
         beginAlongNormal(hit, p.radius);
         return;
@@ -3897,7 +3942,6 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
 // it flips the moment the key goes down or up. Not for the strokes where Alt means something else once begun: the mask
 // and Face group strokes (they Unmask / Take Back from the start), and the along-normal grabs.
 bool App::strokeInvertLive() const {
-    if (screenFirst_ != ScreenFirst::Off) return strokeInvert_; // (a stroke on the picture keeps the direction it began with: carving isn't one of those)
     if (drag_ != Drag::Stroke || strokeMask_ || strokeFaceGroup_ || strokeAlongNormal_ || alongNormalBrush(strokeBrush_))
         return strokeInvert_;
     return invertToggle_ != (((inputMods() & SDL_KMOD_ALT) != 0) || (erasing() && eraserAction() == PenAction::Invert));
@@ -4008,8 +4052,16 @@ void App::strokeTo(float x, float y) {
     // Roll: a mark every tile (the alpha's length), each pair of marks one tile (core/RollStroke.h).
     const bool rolling = rollStroke_ && rollTiler_.active();
     float spacing = rolling ? rollTilePx(radiusPx_) : dabSpacingPx(radiusPx_, recipe ? recipe->spacing : 0.15f); // (tiny brushes: closer)
-    if (screenFirst_ == ScreenFirst::Painting) spacing = screenFirstSpacing(x, y, spacing);
     const float p0 = lastStrokePressure_, p1 = strokePressure();
+    if (screenFirst_ == ScreenFirst::Waiting) { // (the picture or the mesh, and their steps differ: cut in drainStrokeDabs)
+        waitingSamples_.push_back({x, y, p0, p1, spacing, interactiveStrokes_ && !straight_.active, dabQueue_.keeping()});
+        lastX_ = x;
+        lastY_ = y;
+        lastStrokePressure_ = p1;
+        if (!interactiveStrokes_) drainStrokeDabs(0.0);
+        return;
+    }
+    if (screenFirst_ == ScreenFirst::Painting) spacing = pictureSpacing(spacing);
     strokeScratch_.clear();
     // (a Shift line stays straight: no curve through its corner)
     strokePath_.addSample(x, y, p0, p1, spacing, interactiveStrokes_ && !straight_.active, strokeScratch_);
@@ -4042,7 +4094,7 @@ void App::strokeTo(float x, float y) {
         // (the queued work: the tier's stroke_backlog_ms, SF_TIER_STROKE_BACKLOG_MS; more for a large brush)
         const double backlogSeconds = strokeBacklogSecondsFor(radiusPx_, currentTierConfig().budgets.strokeBacklogMs / 1000.0);
         if (!rolling && screenFirst_ == ScreenFirst::Off) // (a thinned tile leaves a gap in the strip: Roll keeps every one)
-            dabQueue_.thin(strokeBacklogLimit(dabSeconds_, fixedLimit, backlogSeconds, kStrokeBacklogMinDabs, floorSeconds));
+            dabsThinned_ += dabQueue_.thin(strokeBacklogLimit(dabSeconds_, fixedLimit, backlogSeconds, kStrokeBacklogMinDabs, floorSeconds));
     } else {
         drainStrokeDabs(0.0); // scripts, UI tests and recordings place every dab at once, as before
     }
@@ -4050,14 +4102,34 @@ void App::strokeTo(float x, float y) {
 
 void App::notePressDab() {
     static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
-    if (log && pressAt_) SDL_Log("press: first dab placed after %.1f ms", double(SDL_GetTicksNS() - pressAt_) * 1e-6);
-    pressAt_ = 0;
+    if (log && pressAt_) SDL_Log("press: first dab placed after %.1f ms, %.0f ms after the lift before it%s", double(SDL_GetTicksNS() - pressAt_) * 1e-6, liftAt_ && pressAt_ > liftAt_ ? double(pressAt_ - liftAt_) * 1e-6 : -1.0, pressIntoLevels_ ? ", coarse levels being made" : "");
+    if (pictureWaited_) SDL_Log("press: waited %.1f ms to its first dab: %s", double(SDL_GetTicksNS() - pictureWaitedFrom_) * 1e-6, pictureWaited_);
+    pressAt_ = 0, pictureWaited_ = nullptr;
+}
+
+float App::pictureSpacing(float whole) const { return strokeType_ == StrokeType::Spray ? whole : std::max(whole * 0.2f, 1.0f); }
+
+void App::cutWaitingSamples() {
+    strokeScratch_.clear();
+    for (const WaitingSample& s : waitingSamples_) {
+        const size_t from = strokeScratch_.size();
+        strokePath_.addSample(s.x, s.y, s.p0, s.p1, screenFirst_ == ScreenFirst::Painting ? pictureSpacing(s.spacing) : s.spacing, s.curved, strokeScratch_);
+        for (size_t i = from; i < strokeScratch_.size(); ++i) strokeScratch_[i].keep = s.keep;
+    }
+    waitingSamples_.clear();
+    // The mesh takes it: from here on its dabs wait for the solver thread, the press too, and go by the view and the brush of now. (A held stroke is
+    // replayed whole: right after it the view and the brush are what they were changed to meanwhile.)
+    if (asyncStroke_ && !dabQueue_.empty())
+        queuedViews_.emplace_back(dabQueue_.taken() + 1, std::make_shared<QueuedView>(QueuedView{partCamera(), canvasRect(), dabSettings()}));
+    for (const PathDab& d : strokeScratch_) dabQueue_.push(d);
 }
 
 void App::drainStrokeDabs(double budgetSeconds) {
+    SF_SPAN("place waiting dabs");
     if (dabQueue_.empty()) return;
     const bool waited = screenFirst_ == ScreenFirst::Waiting;
     if (!screenFirstReady(budgetSeconds <= 0.0)) return;
+    if (waited) cutWaitingSamples();
     if (waited && asyncStroke_) return; // (no picture to be had: the solver thread places them, as any stroke's)
     if (screenFirst_ == ScreenFirst::Painting) { // (nothing below: the solver thread may own the mesh)
         while (!dabQueue_.empty()) dabAt(dabQueue_.pop());
@@ -4844,6 +4916,7 @@ Mesh& App::displayedMesh() {
 }
 
 void App::syncScene() {
+    SF_SPAN("sync scene");
     if (viewStamps_.empty()) {
         renderer_.setReferences(doc_.references); // View > Reference images (ReferenceImages.cpp; not the mesh: always)
     } else { // + View > Frozen views (the canvas edge's stack, laid out for this frame's canvas)
@@ -5070,6 +5143,7 @@ void App::updateTitle() {
 // ---------------------------------------------------------------------------
 
 void App::drawUi() {
+    SF_SPAN("draw UI");
     ui::SetTouchLayout(touchLayout());
     ui::HoldClosingTap(); // (touch: the tap that closes a menu does only that)
     // A press in the window a context menu or combo list came from, which ImGui left open: closed once the frame is drawn (#210).
@@ -5085,7 +5159,7 @@ void App::drawUi() {
     drawForgeNotesOverlay(); // a client's markup over the model, in beauty shots too (PanelForgeNotes.cpp)
     if (hideUi_) return; // demos: clean beauty shots
     // Draw order (ui-spec §12): shells, Library, floating windows, then pop-ups and help.
-    drawShell();
+    { SF_SPAN("shell"); drawShell(); }
     drawPreview2027(); // the 2027 preview's Tool Shelf and Stroke Dock (Ui2027.cpp); nothing while it is off
     drawLibraryBrowserUi(); // thumbnails, the Library over the canvas, pickers, size / strength pop-ups
     drawQuickMenu();  // Space (Input.cpp)
@@ -5103,7 +5177,7 @@ void App::drawUi() {
         drawGarments();    // Tool > Garments > Pattern (PanelGarments.cpp)
         drawNoiseWindow(); // Tool > Reshape > Noise > Make Noise (PanelNoise.cpp)
         drawDisplaceWindow(); // Tool > Reshape > Displacement Map (PanelDisplace.cpp)
-        drawTimelineUi();  // the Sculpt Timeline strip, timelapse, proof mode HUD (PanelTimeline.cpp, ProofMode.cpp)
+        { SF_SPAN("timeline UI"); drawTimelineUi(); } // the Sculpt Timeline strip, timelapse, proof mode HUD (PanelTimeline.cpp, ProofMode.cpp)
         drawEdges(); // after the strips (the History strip's buttons stay over the top edge: Shell.cpp)
     }
     pollAlphaFile();

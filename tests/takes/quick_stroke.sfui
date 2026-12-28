@@ -1,0 +1,29 @@
+# Two strokes that cross, the second drawn while the first is still being laid (SF_PICTURE_LAY_DELAY_MS): it is done again on the mesh.
+# A benchmark take (check_quick_take.py): the UI test runner's loop never paints on the picture.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+camera 0 0
+key f
+wait_idle 30
+brush_size 14
+wait 1
+drag_frames 0.44 0.44 0.56 0.50 8 quick-first
+wait_value picture_strokes_waiting == 1 1
+drag_frames 0.44 0.50 0.56 0.44 8 quick-second
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_value picture_strokes_before == 0 1
+# No picture for a while (SF_PICTURE_KEEP_S): its memory is given back.
+wait_value picture_card_bytes == 0 20
+wait_idle 30
+# The pen comes over the view, no press yet: taken again, before the press needs it.
+mouse_move 0.44 0.54
+wait_value picture_card_bytes > 0 5
+wait_value picture_near_frames == 0 5
+drag_frames 0.44 0.56 0.56 0.52 8 quick-third
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_value picture_strokes_before == 0 1
+wait_value picture_card_bytes == 0 20

@@ -1,0 +1,43 @@
+# cold (the number of points that counts as heavy is read once per process)
+# The stroke of engine_parts.sfui on ONE Part that was never moved, few points under a small brush: painted on the picture it leaves what it leaves
+# the way it was before. The log has each stroke's height, box and profile (mesh moved).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+camera 0 0
+key f
+key x
+wait 0.2
+expect_value symmetry_x == 0
+wait_idle
+interactive_strokes picture
+brush_size 40
+wait 0.3
+expect_value picture_strokes == 1
+remember mesh_state_hash before
+expect_value mesh_mark == 0
+stroke 0.30 0.45 0.75 0.45 0.4
+wait_value picture_strokes_laid == 1
+expect_value picture_strokes_before == 0
+expect_value mesh_moved > 1
+remember mesh_moved high1
+shot 01-new
+run undo
+expect_value mesh_state_hash == $before
+click "New engine: on"
+wait 0.2
+stroke 0.30 0.45 0.75 0.45 0.4
+wait_idle
+expect_value picture_strokes_laid == 1
+expect_value dabs_thinned == 0
+expect_value mesh_moved > 1
+shot 02-as-before
+run undo
+expect_value mesh_state_hash == $before
+run redo
+click "New engine: off"
+wait 0.2
+expect_value mesh_mark == 0
+run undo
+stroke 0.30 0.45 0.75 0.45 0.4
+wait_value picture_strokes_laid == 2
+expect_value mesh_moved < $high1*0.15

@@ -57,76 +57,160 @@ void Sculptor::endBatch(Mesh& mesh, BVH& bvh) {
     batching_ = false;
 }
 
-uint32_t connectedShells(const Mesh& mesh, std::vector<uint32_t>& id) {
-    // Union-find over the triangles' corners, every core at once: a root is only ever hung under a smaller one (compare and swap), so
-    // whatever the order, each piece ends under its smallest vertex, and the numbers don't depend on the threads.
+namespace {
+constexpr size_t kShellBlock = 1 << 16;
+constexpr auto kRelaxed = std::memory_order_relaxed;
+} // namespace
+
+// Union-find over the triangles' corners, every core at once: a root is only ever hung under a smaller one (compare and swap), so whatever the order, each
+// piece ends under its smallest vertex, and the numbers don't depend on the threads nor on the parts it is done in.
+ShellSearch::ShellSearch(const Mesh& mesh) {
     const size_t nv = mesh.vertexCount();
-    constexpr size_t kBlock = 1 << 16;
-    constexpr auto relaxed = std::memory_order_relaxed;
-    const auto parent = std::make_unique_for_overwrite<uint32_t[]>(nv); // (each block first touched by the thread that fills it)
-    const auto used = std::make_unique_for_overwrite<uint8_t[]>(nv);
-    poolFor(nv, [&](size_t b, size_t e) {
-        for (size_t v = b; v < e; ++v) parent[v] = uint32_t(v), used[v] = 0;
-    }, kBlock);
-    const auto up = [&](uint32_t v) { return AtomicRef<uint32_t>(parent[v]).load(relaxed); };
-    const auto find = [&](uint32_t v) {
-        for (uint32_t p = up(v); p != v; p = up(v)) {
-            const uint32_t over = up(p);
-            if (over != p) AtomicRef<uint32_t>(parent[v]).compare_exchange_weak(p, over, relaxed); // (a shorter way for the next one)
-            v = over;
-        }
-        return v;
-    };
-    const auto join = [&](uint32_t a, uint32_t b) {
-        while (up(a) != up(b)) { // (most corners hang under one vertex already: no walk up)
-            a = find(a), b = find(b);
-            if (a == b) return;
-            if (a < b) std::swap(a, b);
-            uint32_t root = a;
-            if (AtomicRef<uint32_t>(parent[a]).compare_exchange_weak(root, b, relaxed)) return;
-        }
-    };
-    poolFor(mesh.triangles.size(), [&](size_t b, size_t e) {
-        for (size_t i = b; i < e; ++i) {
-            const glm::uvec3& t = mesh.triangles[i];
-            for (int k = 0; k < 3; ++k) {
-                const AtomicRef<uint8_t> u(used[t[k]]);
-                if (!u.load(relaxed)) u.store(1, relaxed);
-            }
-            join(t.x, t.y);
-            join(t.y, t.z);
-        }
-    }, kBlock);
-    // The pieces numbered by their first vertex (= their root): the roots of each block, in order, then everyone by its root's number.
-    std::vector<std::vector<uint32_t>> roots((nv + kBlock - 1) / kBlock);
-    poolFor(nv, [&](size_t b, size_t e) {
-        for (size_t v = b; v < e; ++v)
-            if (used[v] && up(uint32_t(v)) == uint32_t(v)) roots[b / kBlock].push_back(uint32_t(v));
-    }, kBlock);
-    id.resize(nv);
-    uint32_t count = 0;
-    for (const std::vector<uint32_t>& block : roots)
-        for (const uint32_t v : block) id[v] = count++;
-    poolFor(nv, [&](size_t b, size_t e) {
-        for (size_t v = b; v < e; ++v)
-            if (!used[v]) id[v] = ~0u;
-            else if (const uint32_t root = find(uint32_t(v)); root != uint32_t(v)) id[v] = id[root];
-    }, kBlock);
-    return count;
+    parent_ = std::make_unique_for_overwrite<uint32_t[]>(nv); // (each block first touched by the thread that fills it)
+    used_ = std::make_unique_for_overwrite<uint8_t[]>(nv);
+    roots_.resize((nv + kShellBlock - 1) / kShellBlock);
+    found.id.reserve(nv);
 }
 
-const Sculptor::ShellMap& Sculptor::shellsOf(const Mesh& mesh) {
-    ShellMap& m = shells_;
-    const size_t nv = mesh.vertexCount(), nt = mesh.triangles.size();
+uint32_t ShellSearch::up(uint32_t v) const { return AtomicRef<uint32_t>(parent_[v]).load(kRelaxed); }
+
+uint32_t ShellSearch::find(uint32_t v) {
+    for (uint32_t p = up(v); p != v; p = up(v)) {
+        const uint32_t over = up(p);
+        if (over != p) AtomicRef<uint32_t>(parent_[v]).compare_exchange_weak(p, over, kRelaxed); // (a shorter way for the next one)
+        v = over;
+    }
+    return v;
+}
+
+void ShellSearch::join(uint32_t a, uint32_t b) {
+    while (up(a) != up(b)) { // (most corners hang under one vertex already: no walk up)
+        a = find(a), b = find(b);
+        if (a == b) return;
+        if (a < b) std::swap(a, b);
+        uint32_t root = a;
+        if (AtomicRef<uint32_t>(parent_[a]).compare_exchange_weak(root, b, kRelaxed)) return;
+    }
+}
+
+bool ShellSearch::step(const Mesh& mesh, size_t items) {
+    if (at_ == At::Done) return true;
+    const size_t nv = mesh.vertexCount(), all = at_ == At::Join ? mesh.triangles.size() : nv;
+    const size_t from = next_, blocks = std::max<size_t>(1, items / kShellBlock); // (whole blocks: each has its own list of roots)
+    const size_t to = blocks >= (all - from + kShellBlock - 1) / kShellBlock ? all : from + blocks * kShellBlock;
+    const auto each = [&](auto&& one) {
+        poolFor(to - from, [&](size_t b, size_t e) { one(from + b, from + e); }, kShellBlock);
+    };
+    switch (at_) {
+    case At::Start:
+        each([&](size_t b, size_t e) {
+            for (size_t v = b; v < e; ++v) parent_[v] = uint32_t(v), used_[v] = 0;
+        });
+        break;
+    case At::Join:
+        each([&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) {
+                const glm::uvec3& t = mesh.triangles[i];
+                for (int k = 0; k < 3; ++k) {
+                    const AtomicRef<uint8_t> u(used_[t[k]]);
+                    if (!u.load(kRelaxed)) u.store(1, kRelaxed);
+                }
+                join(t.x, t.y);
+                join(t.y, t.z);
+            }
+        });
+        break;
+    case At::Roots: // the pieces numbered by their first vertex (= their root): the roots of each block, in order, then everyone by its root's number
+        each([&](size_t b, size_t e) {
+            for (size_t v = b; v < e; ++v)
+                if (used_[v] && up(uint32_t(v)) == uint32_t(v)) roots_[b / kShellBlock].push_back(uint32_t(v));
+        });
+        break;
+    case At::Room: // (a list as long as the model, emptied in one go, is a slow frame by itself)
+        found.id.resize(to);
+        if (to < all) break;
+        for (const std::vector<uint32_t>& block : roots_)
+            for (const uint32_t v : block) found.id[v] = found.count++;
+        break;
+    case At::Number:
+        each([&](size_t b, size_t e) {
+            for (size_t v = b; v < e; ++v)
+                if (!used_[v]) found.id[v] = ~0u;
+                else if (const uint32_t root = find(uint32_t(v)); root != uint32_t(v)) found.id[v] = found.id[root];
+        });
+        break;
+    case At::Done: break;
+    }
+    next_ = to;
+    if (to < all) return false;
+    next_ = 0, at_ = At(int(at_) + 1);
+    if (at_ != At::Done) return false;
+    parent_.reset(), used_.reset(), roots_ = {};
+    return true;
+}
+
+uint32_t connectedShells(const Mesh& mesh, std::vector<uint32_t>& id) {
+    ShellSearch s(mesh);
+    while (!s.step(mesh, ~size_t(0))) {}
+    id = std::move(s.found.id);
+    return s.found.count;
+}
+
+std::shared_ptr<const Shells> shellsIn(const Mesh& mesh) {
+    auto s = std::make_shared<Shells>();
+    s->count = connectedShells(mesh, s->id);
+    return s;
+}
+
+Sculptor::ShellMap::Of Sculptor::ShellMap::from(const Mesh& mesh) {
+    const size_t nt = mesh.triangles.size();
     uint64_t sig = 1469598103934665603ull; // (a few triangles' corners: an edit that keeps the counts and the arrays but rewires)
     for (size_t i = 0, step = std::max<size_t>(1, nt / 61); i < nt; i += step)
         for (int k = 0; k < 3; ++k) sig = (sig ^ mesh.triangles[i][k]) * 1099511628211ull;
-    if (m.positions == mesh.positions.data() && m.triangles == mesh.triangles.data() && m.vertices == nv && m.triangleCount == nt && m.sig == sig &&
-        m.id.size() == nv)
-        return m;
-    m.positions = mesh.positions.data(), m.triangles = mesh.triangles.data(), m.vertices = nv, m.triangleCount = nt, m.sig = sig;
-    m.count = connectedShells(mesh, m.id);
-    return m;
+    return {mesh.positions.data(), mesh.triangles.data(), mesh.vertexCount(), nt, sig};
+}
+
+// (Half found pieces go by the triangles' stamp too: a few triangles rewired in between, which `sig` may miss, would leave a list that was never true.)
+bool Sculptor::ShellMap::goesOn(const Mesh& mesh, const Of& now) const {
+    return ahead && aheadOf == now && aheadStamp == mesh.triangleStamp && !mesh.trianglesDirty();
+}
+
+const std::shared_ptr<const Shells>& Sculptor::shellsOf(const Mesh& mesh) {
+    ShellMap& m = shells_;
+    const ShellMap::Of now = ShellMap::from(mesh);
+    if (m.is && m.of == now && m.is->id.size() == now.vertices) return m.is;
+    m.is.reset(); // (first: not two lists at once)
+    if (m.goesOn(mesh, now)) {
+        while (!m.ahead->step(mesh, ~size_t(0))) {}
+        m.is = std::make_shared<const Shells>(std::move(m.ahead->found));
+    }
+    m.ahead.reset();
+    if (!m.is) m.is = shellsIn(mesh);
+    m.of = now;
+    return m.is;
+}
+
+bool Sculptor::shellsKnown(const Mesh& mesh) const {
+    return shells_.is && shells_.of == ShellMap::from(mesh) && shells_.is->id.size() == mesh.vertexCount();
+}
+
+bool Sculptor::shellsAhead(const Mesh& mesh, size_t items) {
+    if (shellsKnown(mesh)) return true;
+    ShellMap& m = shells_;
+    m.is.reset(); // (another model's)
+    if (active_ || dynTopo_.active() || mesh.trianglesDirty()) { // (triangles still changing: nothing to begin on, and nothing to come back for)
+        m.ahead.reset();
+        return true;
+    }
+    const ShellMap::Of now = ShellMap::from(mesh);
+    if (!m.goesOn(mesh, now)) {
+        m.ahead.reset(); // (first: not two at once)
+        m.ahead = std::make_shared<ShellSearch>(mesh), m.aheadOf = now, m.aheadStamp = mesh.triangleStamp;
+    }
+    if (!m.ahead->step(mesh, items)) return false;
+    m.is = std::make_shared<const Shells>(std::move(m.ahead->found)), m.of = now;
+    m.ahead.reset();
+    return true;
 }
 
 namespace {
@@ -290,7 +374,7 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
     // DIFFERENT shell between it and the camera is the inside of the shell the brush crosses. It would tilt the plane, set Clay Slab's
     // depth and be moved with the rest; the batch takes it out of the group first. Shells are the mesh's connected pieces (shellsOf), so
     // a model of one shell (a scan, a head: folds cover themselves) is not tested at all, and a few rays say whether the rest is.
-    if (const ShellMap& sh = shellsOf(mesh); sh.count > 1) {
+    if (const Shells& sh = *shellsOf(mesh); sh.count > 1) {
         constexpr float kLift = 0.03f, kFacing = 0.1f; // (Sculpt.cpp's kVisibleLift, kCoveredFacing)
         constexpr size_t kProbe = 96;
         constexpr float kDeepCover = 0.1f; // (of the radius: how far under the other skin a vertex lies before the batch leaves it out)

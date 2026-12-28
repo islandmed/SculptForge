@@ -265,8 +265,8 @@ TEST(screen_sculpt_close_dabs_together_leave_the_same_shape_on_waves) {
     CHECK(pic.begin(v, depthOf(m, v)));
     for (int k = 0; k <= 200; ++k) {
         ScreenSculpt::Dab d;
-        d.x = 0.35f * kSize + 0.3f * kSize * float(k) / 200.0f, d.y = 0.5f * kSize + 20.0f * std::sin(float(k) * 0.05f), d.radius = kRadius * px, d.strength = 0.3f + 0.4f * float(k) / 200.0f, d.share = 0.04f;
-        CHECK(pic.dab(d));
+        d.x = 0.35f * kSize + 0.3f * kSize * float(k) / 200.0f, d.y = 0.5f * kSize + 20.0f * std::sin(float(k) * 0.05f), d.radius = kRadius * px, d.strength = 0.3f + 0.4f * float(k) / 200.0f;
+        CHECK(pic.pen(d)); // (whole dabs, as the app lays them)
     }
     std::vector<glm::vec3> way[2];
     float top = 0.0f, apart = 0.0f;

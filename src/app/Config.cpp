@@ -276,7 +276,6 @@ Json toJson(const UiPrefs& p) {
     j.set("predictiveStrokes", p.predictiveStrokes);
     j.set("draftStrokes", p.draftStrokes);
     j.set("keepStrokesEditable", p.keepStrokesEditable);
-    j.set("liveMove", p.liveMove);
     j.set("backgroundPreview", p.backgroundPreview);
     j.set("fastUpload", p.fastUpload);
     j.set("forgeDeck", p.forgeDeck);
@@ -513,7 +512,6 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.predictiveStrokes = j["predictiveStrokes"].asBool(p.predictiveStrokes);
     p.draftStrokes = j["draftStrokes"].asBool(p.draftStrokes);
     p.keepStrokesEditable = j["keepStrokesEditable"].asBool(p.keepStrokesEditable);
-    p.liveMove = j["liveMove"].asBool(p.liveMove);
     p.backgroundPreview = j["backgroundPreview"].asBool(p.backgroundPreview);
     p.fastUpload = j["fastUpload"].asBool(p.fastUpload);
     p.forgeDeck = j["forgeDeck"].asBool(p.forgeDeck);

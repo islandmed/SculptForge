@@ -1,58 +1,72 @@
-# Live Move (Preferences > Performance, experimental): the graphics card draws a Move drag and the move is applied
-# once when the pen lifts. The same drag leaves the same surface as plain Move (one grab with the whole move is the
-# sum of the per-frame grabs) and undo puts it back.
+# The graphics card draws a Move drag and the move goes onto the mesh once, when the pen lifts (App::LiveMove): on any mesh, with every
+# option. The drag leaves the same surface as moving the mesh with every frame (SF_LIVE_MOVE=0) and undo puts it back.
 run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
 run new_sphere subdivisions=5
 camera 0 0
 click "Move##brush.move"
-expect_value live_move == 0
+expect_value live_move == 1
 
-# Plain Move.
+# The mesh moved with every frame.
+env SF_LIVE_MOVE 0
+expect_value live_move == 0
 snapshot
-stroke 0.86 0.5 0.98 0.38
+stroke 0.86 0.5 0.98 0.38 0.6 hold
+wait 0.3
+expect_value live_move_active == 0
+expect_value moved > 0
+release
 remember moved_sum plain
 remember moved_max plainMax
-expect_value moved_sum > 0
 key ctrl+z
 expect_value moved == 0
+env SF_LIVE_MOVE 1
 
-# Live Move on (Ctrl-hover help first).
-click "Preferences##palette.preferences"
-click "Performance##preferences.performance"
-hold ctrl
-hover "Live Move (Experimental)"
-expect_help "lift the pen"
-hover "Background Preview (Experimental)"
-expect_help "exactly the same"
-hold none
-click "Live Move (Experimental)"
-expect_value live_move == 1
-expect_status "Live Move on"
-click "Preferences##palette.preferences"
-
-# The same drag: the same surface.
-snapshot
-stroke 0.86 0.5 0.98 0.38
-expect_value moved_sum > $plain*0.999
-expect_value moved_sum < $plain*1.001
-expect_value moved_max > $plainMax*0.999
-expect_value moved_max < $plainMax*1.001
-shot live_move
-key ctrl+z
-expect_value moved == 0
-
-# Mid-drag: the graphics card draws the move, the mesh itself hasn't moved yet; letting go applies it.
-snapshot
+# Mid-drag: the graphics card draws the move, the mesh itself hasn't moved yet; letting go applies it: the same surface.
 stroke 0.86 0.5 0.98 0.38 0.6 hold
 wait 0.3
 expect_value moved == 0
 expect_value live_move_active == 1
 shot live_move_dragging
 release
+wait 0.3
+expect_value live_move_active == 0
+shot live_move
+expect_value moved_sum > $plain*0.999
+expect_value moved_sum < $plain*1.001
+expect_value moved_max > $plainMax*0.999
+expect_value moved_max < $plainMax*1.001
+key ctrl+z
+expect_value moved == 0
+
+# A card without room for the weights: the mesh moves with the pen, as it always did.
+env SF_MOVE_REFUSE 1
+stroke 0.86 0.5 0.98 0.38 0.6 hold
+wait 0.3
+expect_value live_move_active == 0
+expect_value moved > 0
+release
 expect_value moved_sum > $plain*0.999
 expect_value moved_sum < $plain*1.001
 key ctrl+z
 expect_value moved == 0
+env SF_MOVE_REFUSE 0
+
+# A big grab is drawn from the falloff's formula (SF_MOVE_FORMULA_FROM: this small one too): the picture and the mesh as before.
+env SF_MOVE_FORMULA_FROM 1
+stroke 0.86 0.5 0.98 0.38 0.6 hold
+wait 0.3
+expect_value live_move_formula == 1
+expect_value moved == 0
+shot live_move_formula_dragging
+release
+wait 0.3
+expect_value live_move_active == 0
+shot live_move_formula
+expect_value moved_sum > $plain*0.999
+expect_value moved_sum < $plain*1.001
+key ctrl+z
+expect_value moved == 0
+env SF_MOVE_FORMULA_FROM 262144
 
 # Twice in a row, then both undone.
 stroke 0.86 0.5 0.98 0.38
@@ -62,8 +76,28 @@ key ctrl+z
 key ctrl+z
 expect_value moved == 0
 
-# Background Preview and Fast Upload: on and off again; Live Move off again.
-click "Preferences##palette.preferences"                # (Performance stays open from before)
+# As in the window (the lift on the stroke thread): undo right after the lift waits for the move, then takes it back.
+interactive_strokes on
+stroke 0.86 0.5 0.98 0.38
+key ctrl+z
+wait 0.5
+expect_value moved == 0
+stroke 0.86 0.5 0.98 0.38
+stroke 0.80 0.6 0.90 0.7
+wait 0.5
+expect_value live_move_active == 0
+expect_value moved > 0
+key ctrl+z
+wait 0.3
+key ctrl+z
+wait 0.3
+expect_value moved == 0
+interactive_strokes off
+
+# Background Preview and Fast Upload: on and off again.
+click "Preferences##palette.preferences"
+click "Performance##preferences.performance"
+expect_no_text "Live Move"
 expect_value background_preview == 0
 click "Background Preview (Experimental)"
 expect_value background_preview == 1
@@ -75,31 +109,4 @@ expect_value fast_upload == 1
 shot experimental_toggles
 click "Fast Upload (Experimental)"
 expect_value fast_upload == 0
-click "Live Move (Experimental)"
-expect_value live_move == 0
 click "Preferences##palette.preferences"
-
-# Big grabs on dense meshes (a million vertices or more, 100k in the grab; here the thresholds lowered for a small
-# sphere) move this way with the preference off; a small grab stays on the CPU.
-env SF_LIVE_MOVE_VERTICES 1000
-env SF_LIVE_MOVE_REGION 100000000
-expect_value live_move == 1
-stroke 0.86 0.5 0.98 0.38 0.6 hold
-wait 0.3
-expect_value live_move_active == 0
-expect_value moved > 0
-release
-key ctrl+z
-env SF_LIVE_MOVE_REGION 1
-snapshot
-stroke 0.86 0.5 0.98 0.38 0.6 hold
-wait 0.3
-expect_value moved == 0
-expect_value live_move_active == 1
-release
-expect_value moved_sum > $plain*0.999
-expect_value moved_sum < $plain*1.001
-key ctrl+z
-env SF_LIVE_MOVE_VERTICES 100000000
-env SF_LIVE_MOVE_REGION 100000
-expect_value live_move == 0

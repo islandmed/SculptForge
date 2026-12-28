@@ -1,0 +1,27 @@
+# On a card that can't move the picture by the dabs (SF_PICTURE_FAIL=2): one Part alone goes the processor's way, beside another Part the mesh takes the stroke.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+run part_rename to=Body index=0
+camera 0 0
+key f
+wait_idle 30
+brush_size 14
+wait 1
+drag_frames 0.44 0.44 0.56 0.50 8 alone
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+run part_append type=sphere name=Cover
+run transform scale=0.3,0.3,0.3 pivot=origin
+run transform translate=0.1,0.1,1.0
+run part_select name=Body
+wait_idle 30
+wait 1
+run export_ply path=parts-before.ply
+wait_idle 30
+drag_frames 0.37 0.50 0.42 0.50 8 parts
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+run export_ply path=parts-after.ply
+wait_idle 30

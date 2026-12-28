@@ -1501,7 +1501,6 @@ constexpr Entry kGerman[] = {
      "die Striche, die sie berühren; ebenso ein Strich, auf dem 20 weitere liegen. Aus bei wenig "
      "Speicher. Experimentell: Ein Tester meldet, dass Move-Ergebnisse bei aktivierter Option "
      "zurückspringen können; wir prüfen das."},
-    {"Live Move (Experimental)", "Live Move (Experimentell)"},
     {"Background Preview (Experimental)", "Hintergrund-Vorschau (Experimentell)"},
     {"Not now: needs about %s, and only %s of the %s free may be used.",
      "Jetzt nicht: braucht etwa %s, und nur %s der freien %s dürfen genutzt werden."},
@@ -10151,8 +10150,6 @@ constexpr Entry kGerman[] = {
      "Die geänderte Sculpting-Engine: Bei einem schweren Modell wird ein Standard-Strich auf dem sichtbaren Bild berechnet und gleich nach dem Abheben des Stifts auf das Modell geschrieben. Mit Symmetrie, Maske, Ebenen, Stufen, mehreren Teilen, einem Alpha oder jedem anderen Pinsel laufen Striche wie bisher."},
     {"this graphics card", "diese Grafikkarte"},
     {"painting and masking", "Malen und Maskieren"},
-    {"carving", "Vertiefen"},
-    {"strong stroke", "starker Strich"},
     {"this brush", "dieser Pinsel"},
     {"this stroke type", "diese Strichart"},
     {"an alpha or a stencil", "ein Alpha oder eine Schablone"},
@@ -10160,8 +10157,9 @@ constexpr Entry kGerman[] = {
     {"symmetry", "Symmetrie"},
     {"layers", "Ebenen"},
     {"a mask", "eine Maske"},
-    {"levels, hidden faces or Dynamic", "Stufen, ausgeblendete Flächen oder Dynamisch"},
+    {"Micro, hidden faces or Dynamic", "Mikro, ausgeblendete Flächen oder Dynamisch"},
     {"more than one Part", "mehr als ein Teil"},
+    {"a see-through Part", "ein durchsichtiges Teil"},
     {"a Part that was moved", "ein verschobenes Teil"},
     {"this view or material", "diese Ansicht oder dieses Material"},
     {"the view was not ready", "die Ansicht war nicht bereit"},

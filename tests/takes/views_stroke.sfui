@@ -1,0 +1,73 @@
+# Strokes on the picture in the unlit view, a split view and at another view resolution (and both): each goes on the picture and
+# its undo is exact; the unlit stroke leaves the mesh the lit one does. A benchmark take (check_views_take.py).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+run save_project path=start.sfproj
+run open path=start.sfproj
+camera 0 0
+key f
+wait_idle 30
+brush_size 14
+wait 1
+run export_ply path=lit-before.ply
+wait_idle 30
+drag_frames 0.30 0.45 0.40 0.52 8 lit
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_value picture_strokes_before == 0 1
+run export_ply path=lit-after.ply
+wait_idle 30
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+run export_ply path=lit-undone.ply
+wait_idle 30
+run set_unlit on=true
+wait_value unlit == 1 5
+run open path=start.sfproj
+camera 0 0
+key f
+wait_idle 30
+brush_size 14
+wait 1
+run export_ply path=unlit-before.ply
+wait_idle 30
+drag_frames 0.30 0.45 0.40 0.52 8 unlit
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_value picture_strokes_before == 0 1
+run export_ply path=unlit-after.ply
+wait_idle 30
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+run export_ply path=unlit-undone.ply
+wait_idle 30
+run set_unlit on=false
+key shift+v
+wait_value split_view == 1 5
+run open path=start.sfproj
+camera 0 0
+key f
+wait_idle 30
+brush_size 14
+wait 1
+run export_ply path=split-before.ply
+wait_idle 30
+drag_frames 0.30 0.45 0.40 0.52 8 split
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_value picture_strokes_before == 0 1
+run export_ply path=split-after.ply
+wait_idle 30
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+run export_ply path=split-undone.ply
+wait_idle 30

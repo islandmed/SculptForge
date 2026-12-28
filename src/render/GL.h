@@ -132,6 +132,9 @@ constexpr GLbitfield GL_COLOR_BUFFER_BIT = 0x4000;
     X(void, DepthMask, GLboolean)                                                            \
     X(void, ColorMask, GLboolean, GLboolean, GLboolean, GLboolean)                           \
     X(void, DrawBuffers, GLsizei, const GLenum*)                                             \
+    X(void, ReadBuffer, GLenum)                                                              \
+    X(void, ClearBufferuiv, GLenum, GLint, const GLuint*)                                    \
+    X(void, ClearBufferfv, GLenum, GLint, const GLfloat*)                                    \
     X(void, BlendFunc, GLenum, GLenum)                                                       \
     X(void, PolygonMode, GLenum, GLenum)                                                     \
     X(void, PolygonOffset, GLfloat, GLfloat)                                                 \
@@ -204,6 +207,8 @@ constexpr GLbitfield GL_COLOR_BUFFER_BIT = 0x4000;
     X(void, Uniform1f, GLint, GLfloat)                                                       \
     X(void, Uniform2f, GLint, GLfloat, GLfloat)                                              \
     X(void, Uniform2i, GLint, GLint, GLint)                                                  \
+    X(void, Uniform3i, GLint, GLint, GLint, GLint)                                           \
+    X(void, Uniform4i, GLint, GLint, GLint, GLint, GLint)                                    \
     X(void, Uniform2iv, GLint, GLsizei, const GLint*)                                        \
     X(void, DisableVertexAttribArray, GLuint)                                                \
     X(void, VertexAttrib1f, GLuint, GLfloat)                                                 \
@@ -224,7 +229,8 @@ using GLDEBUGPROC = void(SF_GLAPI*)(GLenum source, GLenum type, GLuint id, GLenu
 // Optional (GL 4.4 / GL_ARB_buffer_storage; macOS stops at 4.1; GL 4.3 / ES 3.2 debug output): null when missing.
 #define SF_GL_OPTIONAL(X)                                          \
     X(void, BufferStorage, GLenum, GLsizeiptr, const void*, GLbitfield) \
-    X(void, DebugMessageCallback, GLDEBUGPROC, const void*)
+    X(void, DebugMessageCallback, GLDEBUGPROC, const void*)        \
+    X(const GLubyte*, GetStringi, GLenum, GLuint)
 constexpr GLenum GL_DEBUG_OUTPUT = 0x92E0;
 constexpr GLenum GL_DEBUG_TYPE_ERROR = 0x824C;
 constexpr GLenum GL_DEBUG_TYPE_UNDEFINED_BEHAVIOR = 0x824E;
@@ -277,6 +283,11 @@ bool testTinyGpu(); // a test lowered the limit to 256 texels or less: no 2D-tex
 // rate on Mesa/Apple, 11-17). setTestCopyUploads: 1/0 forces it (`gl_limits copies=`, tests only), -1 the driver's.
 bool copyUploads();
 void setTestCopyUploads(int copies);
+// How often something was sent to a texture (and its mipmaps made), and to a buffer, since the start: what was drawn before and what would be drawn now can only
+// be alike while both stand still. Every call counts that brings contents, whoever makes it; storage asked for without any does not. (Not seen: what is written
+// into a persistent mapping, BufferStorage: the strokes on the mesh, which the mesh's own stamp tells.)
+uint64_t textureUploads();
+uint64_t bufferUploads();
 // Can this context still draw offscreen (a 4x4 framebuffer completes, no GL error)? false once the GPU dropped the device
 // (Mesa's OpenGL over D3D12: "D3D12: Removing Device"). Clears pending GL errors first.
 bool contextHealthy();

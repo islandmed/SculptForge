@@ -3,6 +3,7 @@
 //
 // The Sculpt Timeline (core/Timeline.h): seeking, branches, re-tune, the .sfhist sidecar. SF_BENCH_LIMITS=1 adds
 // timing checks on a large mesh.
+#include "GeomInvariants.h"
 #include "TestHarness.h"
 
 #include "core/Benchmark.h"
@@ -569,4 +570,202 @@ TEST(timeline_leaves_a_step_with_a_vertex_the_mesh_lacks_alone) {
     t->sync(d);
     const Timeline::Node& node = t->node(t->cursorNode());
     CHECK(node.captured && !node.fast && node.other.empty() && node.radius == 0.0f);
+}
+
+// What the thread that laid a stroke hands to its step (Timeline::prepare, takePrepared) is what the main thread would have copied.
+namespace {
+void openStroke(Document& d, std::mt19937& rng, BrushType t = BrushType::Standard) {
+    d.sculptor.beginStroke(d.mesh, brushName(t), d.activeLayer);
+    const glm::vec3 a = randomDir(rng), b = glm::normalize(a + 0.3f * randomDir(rng));
+    for (int i = 0; i < 4; ++i) {
+        DabParams p;
+        const glm::vec3 dir = glm::normalize(glm::mix(a, b, float(i) / 3.0f));
+        p.center = dir;
+        p.viewDir = -dir;
+        if (RayHit hit; d.bvh.raycast(d.mesh, dir * 4.0f, -dir, hit)) p.center = hit.position;
+        p.radius = 0.3f;
+        p.strength = 0.6f;
+        d.sculptor.dab(d.mesh, d.bvh, t, p, Symmetry{});
+    }
+}
+// The stroke's end as the app has it. Returns why the step did not take it (null: it did).
+const char* closeWithPrepared(Document& d, Timeline& t) {
+    Timeline::Prepared p;
+    Timeline::prepare(d.sculptor.strokePositions(), d.mesh, d.sculptor.strokeId(), t.checkpointNext(d.mesh), p);
+    d.undo.push(d.sculptor.endStroke());
+    return t.takePrepared(p, d.sculptor.strokeId(), d.mesh);
+}
+template <class T> bool sameBits(const std::vector<T>& a, const std::vector<T>& b) {
+    return a.size() == b.size() && (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(T)) == 0);
+}
+bool sameNode(const Timeline::Node& a, const Timeline::Node& b) {
+    return a.captured == b.captured && a.fast == b.fast && a.touched == b.touched && std::memcmp(&a.center, &b.center, sizeof a.center) == 0 &&
+           std::memcmp(&a.radius, &b.radius, sizeof a.radius) == 0 && sameBits(a.other, b.other);
+}
+} // namespace
+
+TEST(timeline_prepared_is_what_sync_copies) {
+    Document a, b;
+    a.setMesh(makeIcosphere(5));
+    b.setMesh(makeIcosphere(5));
+    auto ta = Timeline::attach(a), tb = Timeline::attach(b);
+    ta->checkpointEvery = tb->checkpointEvery = 3;
+    std::mt19937 ra(7), rb(7);
+    for (int i = 0; i < 20; ++i) {
+        openStroke(a, ra);
+        openStroke(b, rb);
+        const char* why = closeWithPrepared(a, *ta);
+        CHECK(why == nullptr);
+        CHECK(ta->node(ta->cursorNode()).captured); // (before any sync)
+        CHECK(ta->hasCheckpoint(ta->cursorNode()) == ((i + 1) % 3 == 0)); // (this too: left to sync() it costs the frame after every 16th stroke)
+        ta->sync(a);
+        b.undo.push(b.sculptor.endStroke());
+        tb->sync(b);
+        CHECK(sameNode(ta->node(ta->cursorNode()), tb->node(tb->cursorNode())));
+        CHECK(ta->hasCheckpoint(ta->cursorNode()) == tb->hasCheckpoint(tb->cursorNode()));
+    }
+    CHECK(ta->checkpointCount() == 7); // steps 0, 3 ... 18
+    CHECK(ta->capturedHere() == 0);
+    CHECK(tb->capturedHere() == 20);
+    CHECK(sameBits(a.mesh.positions, b.mesh.positions));
+    for (size_t to : {size_t(2), size_t(19), size_t(7), size_t(0), size_t(20), size_t(9)}) {
+        CHECK(ta->seek(a, to));
+        CHECK(tb->seek(b, to));
+        CHECK(sameBits(a.mesh.positions, b.mesh.positions));
+    }
+    CHECK(ta->retune(a, ta->path()[4], 0.5f));
+    CHECK(tb->retune(b, tb->path()[4], 0.5f));
+    CHECK(sameBits(a.mesh.positions, b.mesh.positions));
+    CHECK(ta->seek(a, 20));
+    CHECK(tb->seek(b, 20));
+    while (a.undo.undo(a.mesh, a.bvh)) {
+        CHECK(b.undo.undo(b.mesh, b.bvh));
+        CHECK(sameBits(a.mesh.positions, b.mesh.positions));
+    }
+    CHECK(sameBits(a.mesh.positions, makeIcosphere(5).positions));
+}
+
+TEST(timeline_prepared_four_quick_strokes_four_undos) {
+    // No frame, so no sync, between the strokes; then four undos.
+    Document d;
+    d.setMesh(makeIcosphere(5));
+    auto t = Timeline::attach(d);
+    std::mt19937 rng(11);
+    std::vector<std::vector<glm::vec3>> states{d.mesh.positions};
+    for (int i = 0; i < 4; ++i) {
+        openStroke(d, rng);
+        CHECK(closeWithPrepared(d, *t) == nullptr);
+        states.push_back(d.mesh.positions);
+        const Timeline::Node& n = t->node(t->cursorNode());
+        const auto& idx = t->recordOf(t->cursorNode())->positions.indices;
+        bool own = n.fast && n.other.size() == idx.size();
+        for (size_t k = 0; own && k < idx.size(); ++k) own = n.other[k] == d.mesh.positions[idx[k]];
+        CHECK(own);
+    }
+    for (int i = 3; i >= 0; --i) {
+        CHECK(d.undo.undo(d.mesh, d.bvh));
+        CHECK(sameBits(d.mesh.positions, states[size_t(i)]));
+    }
+    for (int i = 1; i <= 4; ++i) {
+        CHECK(d.undo.redo(d.mesh, d.bvh));
+        CHECK(sameBits(d.mesh.positions, states[size_t(i)]));
+    }
+    CHECK(t->capturedHere() == 0);
+}
+
+TEST(timeline_prepared_is_taken_whole_or_not_at_all) {
+    Document d;
+    d.setMesh(makeIcosphere(5));
+    auto t = Timeline::attach(d);
+    std::mt19937 rng(13);
+    const auto untouched = [&] {
+        const Timeline::Node& n = t->node(t->cursorNode());
+        return !n.captured && !n.fast && n.other.empty();
+    };
+    // Another stroke's number: nothing of it, and the frame's sync does it as ever.
+    Timeline::Prepared p, old;
+    openStroke(d, rng);
+    Timeline::prepare(d.sculptor.strokePositions(), d.mesh, d.sculptor.strokeId() + 1, false, p);
+    d.undo.push(d.sculptor.endStroke());
+    CHECK(t->takePrepared(p, d.sculptor.strokeId(), d.mesh) != nullptr);
+    CHECK(!p.ready && p.other.empty());
+    CHECK(untouched());
+    t->sync(d);
+    CHECK(t->node(t->cursorNode()).fast);
+    CHECK(t->capturedHere() == 1);
+    // The right number with another list; nothing prepared; a step that has its copy already.
+    openStroke(d, rng);
+    std::vector<uint32_t> other = d.sculptor.strokePositions();
+    Timeline::prepare(other, d.mesh, d.sculptor.strokeId(), false, p);
+    Timeline::prepare(d.sculptor.strokePositions(), d.mesh, d.sculptor.strokeId(), false, old);
+    d.undo.push(d.sculptor.endStroke());
+    CHECK(t->takePrepared(p, d.sculptor.strokeId(), d.mesh) != nullptr);
+    CHECK(untouched());
+    CHECK(t->takePrepared(p, d.sculptor.strokeId(), d.mesh) != nullptr); // (empty by now)
+    CHECK(untouched());
+    t->sync(d);
+    CHECK(t->takePrepared(old, d.sculptor.strokeId(), d.mesh) != nullptr);
+    // Undone before it was taken: the step it belongs to isn't the last one any more.
+    openStroke(d, rng);
+    Timeline::prepare(d.sculptor.strokePositions(), d.mesh, d.sculptor.strokeId(), false, p);
+    d.undo.push(d.sculptor.endStroke());
+    CHECK(d.undo.undo(d.mesh, d.bvh));
+    CHECK(t->takePrepared(p, d.sculptor.strokeId(), d.mesh) != nullptr);
+    // A stroke that moved nothing makes no step, and leaves the one before alone.
+    const uint32_t before = t->cursorNode();
+    d.sculptor.beginStroke(d.mesh, "Nothing");
+    CHECK(closeWithPrepared(d, *t) != nullptr);
+    CHECK(t->cursorNode() == before);
+}
+
+TEST(timeline_prepared_on_a_layer_has_the_box_only) {
+    Document a, b;
+    std::shared_ptr<Timeline> t[2];
+    Document* docs[2] = {&a, &b};
+    for (int k = 0; k < 2; ++k) {
+        docs[k]->setMesh(makeIcosphere(5));
+        docs[k]->activeLayer = docs[k]->mesh.addLayer("Layer 1");
+        t[k] = Timeline::attach(*docs[k]);
+        std::mt19937 rng(17);
+        openStroke(*docs[k], rng);
+        if (k == 0) CHECK(closeWithPrepared(a, *t[0]) == nullptr);
+        else b.undo.push(b.sculptor.endStroke()), t[1]->sync(b);
+    }
+    CHECK(sameNode(t[0]->node(t[0]->cursorNode()), t[1]->node(t[1]->cursorNode())));
+    CHECK(t[0]->node(t[0]->cursorNode()).radius > 0.0f);
+    CHECK(!t[0]->node(t[0]->cursorNode()).fast);
+    t[0]->sync(a);
+    CHECK(t[0]->capturedHere() == 0);
+}
+
+// The promise to the sculptor: taking the copy changes nothing about the stroke. On a sphere of 1.3M triangles, mirrored: the same surface to
+// the bit as without it, both sides alike, nothing thrown inside out, a build stroke that never digs, and undo brings the sphere back whole.
+TEST(timeline_invariant_the_copy_leaves_the_stroke_as_it_is) {
+    Document with = geom::denseSphere(), without = geom::denseSphere();
+    const std::vector<glm::vec3> before = with.mesh.positions, normals = with.mesh.normals;
+    auto tw = Timeline::attach(with), to = Timeline::attach(without);
+    for (Document* d : {&with, &without}) {
+        CHECK(d->sculptor.beginStroke(d->mesh, "Standard"));
+        for (int i = 0; i < 6; ++i) {
+            DabParams p;
+            p.center = glm::normalize(glm::vec3(0.35f + 0.05f * float(i), 0.3f, 0.8f));
+            p.viewDir = -p.center;
+            p.radius = 0.18f;
+            p.strength = 0.5f;
+            d->sculptor.dab(d->mesh, d->bvh, BrushType::Standard, p, Symmetry{true, false, false});
+        }
+    }
+    CHECK(closeWithPrepared(with, *tw) == nullptr);
+    without.undo.push(without.sculptor.endStroke());
+    to->sync(without);
+    CHECK(sameBits(with.mesh.positions, without.mesh.positions));
+    CHECK(sameBits(with.mesh.normals, without.mesh.normals));
+    CHECK(sameNode(tw->node(tw->cursorNode()), to->node(to->cursorNode())));
+    CHECK(geom::maxRise(before, with.mesh, normals) > 0.001f); // (there was a stroke)
+    CHECK(geom::maxSink(before, with.mesh, normals) < 1e-4f);
+    CHECK(geom::nonFinite(with.mesh) == 0);
+    CHECK(geom::flippedFaces(before, with.mesh) == 0);
+    CHECK(geom::symmetryError(with.mesh, geom::mirrorMapX(geom::denseSphereFixture().mesh)) < 1e-4f);
+    CHECK(with.undo.undo(with.mesh, with.bvh));
+    CHECK(sameBits(with.mesh.positions, before));
 }

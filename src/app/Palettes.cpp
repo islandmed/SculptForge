@@ -7,6 +7,7 @@
 // Layers, Geometry, Remesh, Masking, Face groups, Visibility, Export and
 // Display sub-palettes.
 #include "app/App.h"
+#include "core/FrameSpans.h"
 #include "app/StoreBilling.h"
 #include "render/CameraViews.h"
 #include "app/NativeDialog.h"
@@ -547,7 +548,7 @@ bool App::subpalette(const char* id, const char* englishTitle) {
             isOpen = true;
         }
         flashSubpalette_ = id;
-        flashSubpaletteStart_ = ImGui::GetTime();
+        flashSubpaletteStart_ = ui::FlashClock();
         revealSection_ = id;
         showMeSection_.clear();
     }
@@ -648,8 +649,9 @@ bool App::subpalette(const char* id, const char* englishTitle) {
                 dl->AddCircleFilled(ImVec2(p.x + (2.0f + 3.0f * float(c)) * s, p.y + h * 0.5f + (float(r) - 1.0f) * 3.5f * s), 0.8f * s, gc, 6);
     }
     if (flashSubpalette_ == id) { // the quick tour's "Show me" (QuickTour.cpp): scrolled into view and flashed
-        const double t = ImGui::GetTime() - flashSubpaletteStart_;
-        if (t < 0.1) ImGui::SetScrollHereY(0.1f);
+        const double t = ui::FlashClock() - flashSubpaletteStart_;
+        if (flashSubpaletteScrolled_ != flashSubpaletteStart_) flashSubpaletteScrolled_ = flashSubpaletteStart_, flashSubpaletteScrolls_ = 0;
+        if (flashSubpaletteScrolls_ < 3) ImGui::SetScrollHereY(0.1f), ++flashSubpaletteScrolls_;
         if (t < 1.5)
             dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), theme::u32(theme::accent, float(0.5 * (1.0 - t / 1.5))),
                               theme::rounding(2.0f * s));
@@ -960,13 +962,19 @@ void App::drawPalette_Edit() {
     }
 }
 
-const App::SizeBounds& App::sizeBounds() {
-    if (doc_.sculptor.strokeActive() || solverBusy()) return sizeBounds_; // (holds still during a stroke)
+uint64_t App::sizeKey() const {
     uint64_t key = doc_.undo.baseRevision() * 0x9E3779B97F4A7C15ull ^ (uint64_t(doc_.activePart) << 40) ^
                    uint64_t(doc_.mesh.vertexCount()) ^ (uint64_t(doc_.parts.size()) << 56);
     for (size_t i = 0; i < doc_.parts.size(); ++i)
         if (!doc_.parts[i].visible) key ^= 0xC2B2AE3D27D4EB4Full * (i + 1);
+    return key;
+}
+
+const App::SizeBounds& App::sizeBounds() {
+    if (doc_.sculptor.strokeActive() || solverBusy()) return sizeBounds_; // (holds still during a stroke)
+    const uint64_t key = sizeKey();
     if (key == sizeBounds_.key) return sizeBounds_;
+    SF_SPAN("size line: box of all points");
     sizeBounds_.key = key, sizeBounds_.part = doc_.mesh.bounds();
     ++sizeWalks_;
     return sizeBounds_;

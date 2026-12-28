@@ -18,7 +18,7 @@ void App::screenFirstStampTo(float x, float y) {
 }
 
 void App::screenFirstStampDab(float x, float y, float pressure) {
-    picture_->pic.takeBack();
+    picture_->pic.lift(); // (the one before off the picture)
     const bool sized = strokeType_ == StrokeType::DragRect;
     const float drag = glm::distance(glm::vec2(x, y), dragAnchor_);
     if (sized && drag < 2.0f) return;
@@ -45,9 +45,7 @@ void App::screenFirstStampAt(float x, float y, float pressure) {
     d.focal = focalShift_;
     d.brush = strokeBrush_;
     d.invert = strokeInvert_;
-    const Uint64 t0 = SDL_GetTicksNS();
-    if (!picture_->pic.dab(d)) return;
-    picture_->dabMs += double(SDL_GetTicksNS() - t0) * 1e-6;
+    picture_->pic.hold(d);
     stampCursor_ = lastDabScreen_ = glm::vec2(x, y);
     stampPlaced_ = true;
 }
@@ -66,8 +64,11 @@ bool App::screenFirstStampPress(float x, float y) {
 
 // The pen lifted off the model, or back at the middle of a Drag Stamp: the last stamp there was, as on the mesh.
 void App::screenFirstStampLast() {
-    if (std::exchange(stampPlaced_, false) && picture_->pic.dabs() == 0) screenFirstStampAt(stampCursor_.x, stampCursor_.y, stampPressure_.hold(0.0f));
-    stampPlaced_ = stampQueued_ = false;
+    stampQueued_ = false;
+    if (!std::exchange(stampPlaced_, false) || picture_->pic.place()) return;
+    screenFirstStampAt(stampCursor_.x, stampCursor_.y, stampPressure_.hold(0.0f));
+    picture_->pic.place();
+    stampPlaced_ = false;
 }
 
 } // namespace sf

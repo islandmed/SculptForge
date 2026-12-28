@@ -19,28 +19,16 @@ ScreenSculpt::Dab ScreenSculpt::sprayed(Dab d, const SprayDab& s, float scale) {
 }
 
 // The picture as this stroke found it. Costs the pixels its dabs reached, however large the view.
-void ScreenSculpt::takeBack() {
-    Rect r;
-    for (const Laid& l : laid_) {
-        const float wide = std::max(l.r, l.mesh.rule ? l.r * l.mesh.rule->reach : l.r) + 1.0f; // (dab()'s box, a pixel more)
-        r.add({std::clamp(int(std::floor(l.x - wide)), 0, v_.width), std::clamp(int(std::floor(l.y - wide)), 0, v_.height),
-               std::clamp(int(std::ceil(l.x + wide)) + 1, 0, v_.width), std::clamp(int(std::ceil(l.y + wide)) + 1, 0, v_.height)});
-    }
-    laid_.clear();
-    dabs_ = 0;
-    if (r.empty()) return;
-    const size_t w = size_t(v_.width), n = size_t(r.x1 - r.x0);
-    poolFor(size_t(r.y1 - r.y0), [&](size_t from, size_t to) {
-        for (size_t y = size_t(r.y0) + from; y < size_t(r.y0) + to; ++y) {
-            const size_t at = y * w + size_t(r.x0);
-            std::copy_n(&z0_[at], n, &z_[at]);
-            std::fill_n(&moved_[at], n, 0.0f);
-            if (!shown_.empty()) std::copy_n(&before_[at], n, &shown_[at]);
-            if (!kept_.empty()) std::fill_n(&kept_[at], n, 1.0f);
-            if (!notes_.empty()) std::fill_n(&notes_[at], n, 0.0f);
-        }
-    }, 64);
-    changed_.add(r);
+void ScreenSculpt::hold(const Dab& d) {
+    unshow();
+    run_.down = false, run_.way = 0.0;
+    run_.next = d, run_.next.share = 1.0f, run_.waits = run_.stamp = true;
+}
+
+bool ScreenSculpt::place() {
+    if (!run_.stamp) return false;
+    lift();
+    return dab(run_.next);
 }
 
 } // namespace sf

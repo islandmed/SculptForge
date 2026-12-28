@@ -265,7 +265,12 @@ void App::hardwareProfileFrameEnd() {
     hw.lastCpuMs = sample.cpuMs;
     bool changed = false;
     if (hw.timer.available()) {
-        hw.pending.push_back({frame, sample, hw.drawStartMs >= 0.0 ? hw.drawStartMs - hw.frameStartMs : sample.cpuMs});
+        const bool drawn = hw.drawStartMs >= 0.0, tried = renderer_.takeFullTry() && drawn; // (a frame of the interface alone measures no mesh)
+        hw.pending.push_back({frame, sample, hw.drawStartMs >= 0.0 ? hw.drawStartMs - hw.frameStartMs : sample.cpuMs, renderer_.drewWaiting(), drawn && renderer_.drewFull() && !sample.moving, tried});
+        if (tried) { // (its own time decides what the next frame draws, with no flicker between)
+            gl::Finish();
+            SDL_Log("Full detail tried at rest: the frame took %.1f ms, %zu triangles", nowMs() - hw.frameStartMs, sample.drawnTriangles);
+        }
         uint64_t doneFrame = 0;
         double gpuMs = 0.0;
         while (hw.timer.poll(doneFrame, gpuMs)) {
@@ -273,10 +278,13 @@ void App::hardwareProfileFrameEnd() {
             if (!hw.pending.empty() && hw.pending.front().frame == doneFrame) {
                 FrameSample s = hw.pending.front().sample;
                 const double cpuBeforeDrawMs = hw.pending.front().cpuBeforeDrawMs;
+                const bool full = hw.pending.front().full, tried = hw.pending.front().tried;
+                const bool waiting = hw.pending.front().waiting;
                 hw.pending.pop_front();
                 s.gpuMs = gpuMs;
                 hw.lastGpuMs = gpuMs;
-                renderer_.noteGpuFrame(gpuMs, s.drawnTriangles, cpuBeforeDrawMs);
+                if (take_) takeCardTime(doneFrame, gpuMs, cpuBeforeDrawMs);
+                renderer_.noteGpuFrame(gpuMs, s.drawnTriangles, cpuBeforeDrawMs, waiting, full, tried);
                 if (proof_ && proofGpuMs_.size() < 4096) proofGpuMs_.push_back(gpuMs);
                 changed = hw.governor.addFrame(s) || changed;
             }
