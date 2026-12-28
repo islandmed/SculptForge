@@ -266,3 +266,49 @@ TEST(screen_rule_inflate_undo_brings_every_bit_back) {
     CHECK(std::memcmp(m.positions.data(), s.mesh.positions.data(), bytes) == 0);
     CHECK(std::memcmp(m.normals.data(), s.mesh.normals.data(), bytes) == 0);
 }
+
+namespace {
+
+// The brush on the mesh's packed test as it stood before it moved into inflatePacked (0.16.26's Sculpt.cpp), kept here word for word in what it decides.
+bool packedAsBefore(const Mesh& mesh, const std::vector<uint32_t>& verts) {
+    const auto least = [&](uint32_t v) {
+        float e = std::numeric_limits<float>::max();
+        for (uint32_t u : mesh.polygonNeighbors(v)) e = std::min(e, glm::distance(mesh.positions[u], mesh.positions[v]));
+        return e;
+    };
+    std::vector<float> some;
+    for (size_t i = 0; i < verts.size(); i += std::max<size_t>(1, verts.size() / 64))
+        if (const float e = least(verts[i]); e < std::numeric_limits<float>::max()) some.push_back(e);
+    float typical = 0.0f;
+    if (!some.empty()) {
+        const auto q = some.begin() + std::ptrdiff_t(some.size() * 3 / 4);
+        std::nth_element(some.begin(), q, some.end());
+        typical = *q;
+    }
+    const size_t stride = std::max<size_t>(1, verts.size() / 4096);
+    size_t bad = 0;
+    for (size_t i = 0; i < verts.size(); i += stride)
+        if (typical > 0.0f && std::clamp((least(verts[i]) / typical - 0.65f) / 0.25f, 0.0f, 1.0f) < 0.1f) ++bad;
+    return !(bad * stride < std::max<size_t>(32, verts.size() / 500));
+}
+
+} // namespace
+
+// Today's Inflate keeps its bits: along the dab's one normal or each point's own is decided as it was, for small dabs and ones that are sampled.
+TEST(screen_rule_inflate_today_decides_a_packed_groove_as_before) {
+    size_t both[2] = {0, 0};
+    for (const Ground ground : {Ground::Level, Ground::Folds, Ground::Rim, Ground::Packed}) {
+        const Setup s({.ground = ground});
+        for (const float radius : {0.02f, 0.05f, 0.15f, 0.5f, 3.0f})
+            for (const float at : {-0.3f, 0.0f, 0.2f}) {
+                std::vector<uint32_t> verts;
+                for (size_t i = 0; i < s.mesh.vertexCount(); ++i)
+                    if (glm::distance(s.mesh.positions[i], s.side * at) < radius) verts.push_back(uint32_t(i));
+                if (verts.empty()) continue;
+                const bool before = packedAsBefore(s.mesh, verts);
+                CHECK(inflatePacked(verts.size(), [&](size_t i) { return shortestEdge(s.mesh, verts[i]); }) == before);
+                ++both[before];
+            }
+    }
+    CHECK(both[0] > 0 && both[1] > 0); // (the test has seen either answer)
+}

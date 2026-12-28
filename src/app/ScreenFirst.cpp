@@ -69,6 +69,16 @@ void App::setPictureStrokes(bool on) {
 
 bool App::screenFirstTakes(BrushType b) { return b == BrushType::Standard || b == BrushType::Clay || b == BrushType::Inflate; }
 
+// The card moves the picture by the dabs (SF_PICTURE_CARD=0: the processor, pixel by pixel, as before).
+static bool cardMoves() {
+    static const bool card = [] { const char* s = std::getenv("SF_PICTURE_CARD"); return !s || *s != '0'; }();
+    return card;
+}
+
+// Its shaders have no formula for a brush with a rule of its own (ScreenSculpt::packed), and such a stroke would not show under the pen: the processor moves
+// its picture, all the strokes on one picture alike.
+static bool byProcessor(BrushType b) { return ScreenSculpt::ruleOf(b) != nullptr; }
+
 // A graphics card in software draws a frame slower than the brush works.
 static bool softwareCard() {
     static const bool software = [] {
@@ -193,8 +203,7 @@ bool App::screenFirstReady(bool last) {
     const Uint64 t0 = SDL_GetTicksNS();
     ScreenSculpt::View v;
     const bool fresh = !doc_.mesh.topologyDirty && doc_.mesh.dirtyBegin >= doc_.mesh.dirtyEnd && !perf_.proxyNow;
-    // The card moves the picture by the dabs (SF_PICTURE_CARD=0: the processor, pixel by pixel, as before).
-    static const bool card = [] { const char* s = std::getenv("SF_PICTURE_CARD"); return !s || *s != '0'; }();
+    const bool card = cardMoves() && !byProcessor(strokeBrush_);
     if (fresh && screenFirstHold(v, card)) {
         const double read = msSince(t0);
         const size_t given = renderer_.pictureAheadGiven(), on = std::exchange(picture_->ahead, 0);
@@ -997,7 +1006,10 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
         strokeSculpt_ = !(strokePaint_ && paintMode_);
         rollStroke_ = alphaOptions_.roll;
         strokeInvert_ = invertToggle_ != alt;
-        return screenFirstRefusal();
+        if (const char* why = screenFirstRefusal()) return why;
+        if (byProcessor(strokeBrush_) && (pictureByCard_ || !stands)) return "this brush needs a picture of its own";
+        if (rest && !byProcessor(strokeBrush_) && !pictureByCard_ && cardMoves()) return "the last picture was another brush's";
+        return nullptr;
     };
     // Strokes waiting: each keeps its picture, up to six values a pixel; no more than half a gigabyte of them.
     const size_t most = std::clamp<size_t>((size_t(512) << 20) / std::max<size_t>(before.pic.pixels() * 24, 1), 2, 12);
