@@ -6,6 +6,7 @@
 
 #include "app/PicturePick.h"
 #include "core/BVH.h"
+#include "core/PictureMemory.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptAhead.h"
@@ -668,4 +669,24 @@ TEST(screen_sculpt_laid_ahead_is_laid_at_once) {
                 w.name = name.c_str();
                 cuts(ball, w);
             }
+}
+
+// What is laid ahead and what was read at rest share one account: the second makes room for the first, never the other way round.
+TEST(picture_memory_one_sum_and_what_was_read_at_rest_goes_first) {
+    using Kind = PictureMemory::Kind;
+    constexpr size_t mb = size_t(1) << 20;
+    PictureMemory m;
+    CHECK(m.all() == 0 && !m.restMustGo());
+    CHECK(m.room(Kind::Rest, 112 * mb) && !m.room(Kind::Rest, 637 * mb)); // (the spare part is kept free)
+    m.has(Kind::Rest, 112 * mb);
+    CHECK(!m.restMustGo());
+    m.has(Kind::Ahead, 300 * mb), m.has(Kind::Boxes, 57 * mb);
+    CHECK(m.all() == 469 * mb && !m.restMustGo() && m.room(Kind::Rest, 112 * mb));
+    CHECK(m.room(Kind::Ahead, 643 * mb) && !m.room(Kind::Ahead, 644 * mb)); // (as if nothing had been read at rest)
+    m.has(Kind::Copies, 200 * mb);
+    CHECK(m.restMustGo() && !m.room(Kind::Rest, 112 * mb) && m.room(Kind::Copies, 200 * mb));
+    m.has(Kind::Rest, 0);
+    CHECK(!m.restMustGo() && m.all() == 557 * mb);
+    m.has(Kind::Ahead, 0), m.has(Kind::Copies, 0), m.has(Kind::Boxes, 0);
+    CHECK(m.all() == 0 && m.room(Kind::Rest, 112 * mb));
 }
