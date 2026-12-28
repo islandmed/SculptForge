@@ -82,6 +82,7 @@ struct StillRenderUi {
     int restarts = 0;
     double startedAt = 0.0, endedAt = 0.0, previewAt = 0.0, previewCost = 0.0;
     std::vector<uint8_t> pixels; // the running image, 8-bit, top-down
+    std::vector<uint8_t> testKept; // (still_keep, for tests)
     GLuint texture = 0;
     int texW = 0, texH = 0;
     std::string message, kept;
@@ -463,10 +464,16 @@ double App::stillRenderTestValue(const std::string& name) {
     StillRenderUi& ui = *stillRender_;
     if (name == "still_state") return double(int(ui.state));
     if (name == "still_done") return double(ui.image.done());
-    if (name == "still_sum") { // of its pixels: the same still twice has the same
-        uint32_t h = 2166136261u;
-        for (const auto& v : ui.pixels) h = (h ^ uint32_t(std::lround(double(v) * 255.0))) * 16777619u;
-        return double(h);
+    if (name == "still_keep") return ui.testKept = ui.pixels, double(ui.testKept.size()); // tests: this image, for
+    if (name == "still_apart" || name == "still_most_apart") { // ... how many of its pixels differ by more than 3 of 255 from the image now, and the most
+        if (ui.testKept.empty() || ui.testKept.size() != ui.pixels.size()) return 1e9;
+        int most = 0, apart = 0;
+        for (size_t i = 0; i < ui.pixels.size(); i += 4) {
+            int d = 0;
+            for (size_t c = 0; c < 3; ++c) d = std::max(d, std::abs(int(ui.pixels[i + c]) - int(ui.testKept[i + c])));
+            most = std::max(most, d), apart += d > 3;
+        }
+        return double(name == "still_apart" ? apart : most);
     }
     if (name == "still_total") return double(ui.run.samples);
     if (name == "still_window") return ui.open ? 1.0 : 0.0;
