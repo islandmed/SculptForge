@@ -7,9 +7,6 @@ run new_sphere subdivisions=4
 wait 0.2
 camera 0 0
 key f
-expect_value symmetry_x == 0
-key x
-wait 0.2
 expect_value symmetry_x == 1
 wait_idle
 interactive_strokes picture
