@@ -104,7 +104,7 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
 }
 
 // The same from what is laid beside the mesh, taken anew every `cut` dabs and handed over `late` dabs after: every question is answered as without it, to the bit.
-void fromTheStore(const Mesh& start, const char* name, BrushType type, float radius, int dabs, bool invert, int cut, int late) {
+void fromTheStore(const Mesh& start, const char* name, BrushType type, float radius, int dabs, bool invert, int cut, int late, int boxEvery = 1) {
     BVH tree;
     tree.build(start);
     MeshRay with, without;
@@ -112,7 +112,11 @@ void fromTheStore(const Mesh& start, const char* name, BrushType type, float rad
     LayAhead ahead;
     const ScreenSculpt::Scratch none;
     RayBoxesMaker maker(start, tree);
-    ahead.begin(start, none, nullptr, true, [&](const LayAhead::Seen* before, const LayAhead::Seen& now) { return maker.make(before, now); });
+    int cuts = 0; // (boxes anew at every boxEvery'th cut alone: the ones before stay with the newer points)
+    ahead.begin(start, none, nullptr, true, [&](const LayAhead::Seen* before, const LayAhead::Seen& now) -> std::shared_ptr<const void> {
+        if (before && ++cuts % boxEvery != 0) return before->beside;
+        return maker.make(before, now);
+    });
     std::shared_ptr<const LayAhead::Seen> seen;
     std::vector<ScreenSculpt::OnMesh> all;
     size_t rays = 0, differ = 0, points = 0, off = 0, out = 0, taken = 0;
@@ -196,6 +200,7 @@ TEST(mesh_ray_from_what_is_laid_beside_the_mesh_is_the_same_to_the_bit) {
                 for (const float radius : {0.05f, 0.25f}) {
                     if (cut == 1 && radius > 0.1f && type != BrushType::Clay) continue; // (time)
                     fromTheStore(walled, "wall", type, radius, cut == 1 ? 60 : 200, invert, cut, cut == 1 ? 0 : cut / 3);
+                    fromTheStore(walled, "wall", type, radius, cut == 1 ? 60 : 200, invert, cut, cut == 1 ? 0 : cut / 3, 4); // (the boxes older than the points)
                 }
 }
 
