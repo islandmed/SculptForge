@@ -67,6 +67,8 @@ void App::setPictureStrokes(bool on) {
     status_ = on ? "New engine on" : "New engine off: strokes work as before";
 }
 
+bool App::screenFirstTakes(BrushType b) { return b == BrushType::Standard || b == BrushType::Clay; }
+
 const char* App::screenFirstRefusal(bool anyBrush) {
     // A graphics card in software draws a frame slower than the brush works.
     static const bool software = [] {
@@ -83,7 +85,7 @@ const char* App::screenFirstRefusal(bool anyBrush) {
     if (software || renderer_.pictureFailed()) return "this graphics card";
     if (!anyBrush) {
         if (!strokeSculpt_ || strokePaint_ || strokeMask_ || strokeFaceGroup_) return "painting and masking";
-        if (strokeRecipe() || !(strokeBrush_ == BrushType::Standard || strokeBrush_ == BrushType::Clay)) return "this brush";
+        if (strokeRecipe() || !screenFirstTakes(strokeBrush_)) return "this brush";
         if (strokeType_ != StrokeType::Dots && strokeType_ != StrokeType::LazyMouse) return "this stroke type";
         if (!doc_.brushAlpha.empty() || (alphaPool_ && !alphaPool_->empty()) || rollStroke_ || doc_.stencil.active()) return "an alpha or a stencil";
         if (!accumulate_ || autoMask_.any() || uiPrefs_.connectedOnly || uiPrefs_.viewFalloff || uiPrefs_.contactFacing || uiPrefs_.visibleOnly) return "a brush option";
@@ -132,6 +134,13 @@ void App::drawPictureStrokesChip() {
 }
 
 void App::screenFirstBegin() {
+    // (Either engine: a figure of a big model counts only with all of it drawn.)
+    if (doc_.mesh.vertexCount() >= heavyFrom())
+        SDL_Log("a stroke begins on a view of %zu triangles, %s", renderer_.lastDrawnTriangles(),
+                renderer_.coarsePreviewOnly()       ? "coarse: Preview"
+                : renderer_.coarseStillWanted()     ? "coarse until still"
+                : renderer_.coarseDrawnClusters()   ? "coarse"
+                                                    : "full detail");
     screenFirst_ = ScreenFirst::Off;
     waitingSamples_.clear();
     picture_.reset();
@@ -167,8 +176,13 @@ bool App::screenFirstReady(bool last) {
     static const bool card = [] { const char* s = std::getenv("SF_PICTURE_CARD"); return !s || *s != '0'; }();
     if (fresh && screenFirstHold(v, card)) {
         const double read = msSince(t0);
-        if (picture_->pic.begin(v, screenDepth_)) {
+        const size_t given = renderer_.pictureAheadGiven(), on = std::exchange(picture_->ahead, 0);
+        const bool begun = given != 0 && on == given && picture_->pic.beganOn(v);
+        if (begun) screenFirstCheck(v);
+        if (begun || picture_->pic.begin(v, screenDepth_)) {
+            const double deep = msSince(t0) - read;
             pictureByCard_ = card && renderer_.pictureByDabs(v.view, v.proj);
+            const double ready = msSince(t0) - read - deep;
             if (pictureByCard_ || !renderer_.pictureOnlyByDabs()) { // (else the stroke would not show: the mesh takes it)
                 if (pictureByCard_) picture_->pic.roam();
                 pictureView_ = v;
@@ -184,7 +198,8 @@ bool App::screenFirstReady(bool last) {
                     const ScreenSculpt::Apart by = picture_->pic.apart(cast);
                     SDL_Log("picture stroke: the mesh cast beside the picture drawn: %.4f px of depth at most, %zu of %zu pixels over 1 px, %zu shown in one only, %.1f ms", double(by.most), by.over, by.pixels, by.oneOnly, ms);
                 }
-                SDL_Log("picture stroke: %d x %d picture read in %.1f ms, ready in %.1f ms, moved by the %s", v.width, v.height, read, msSince(t0), pictureByCard_ ? "card" : "processor");
+                SDL_Log("picture stroke: %d x %d picture read in %.1f ms%s, ready in %.1f ms, moved by the %s", v.width, v.height, read, renderer_.pictureWasAhead() ? " (taken ahead)" : "", msSince(t0), pictureByCard_ ? "card" : "processor");
+                SDL_Log("picture stroke: beside the picture read: its depths %.1f ms%s, the card made ready %.1f, the points %.1f", deep, begun ? " (begun ahead)" : "", ready, msSince(t0) - read - deep - ready);
                 return true;
             }
         }
@@ -230,7 +245,11 @@ void App::screenFirstGround() {
     // Covered faces of another shell are out of the dabs' planes here and of their moves at the lay (ScreenSculptCover.h).
     picture_->covered.reset();
     picture_->points = std::make_shared<PicturePoints>();
-    if (const std::shared_ptr<const Shells> shells = doc_.sculptor.pressShells(doc_.mesh)) {
+    const bool known = doc_.sculptor.shellsKnown(doc_.mesh);
+    const Uint64 t1 = SDL_GetTicksNS();
+    const std::shared_ptr<const Shells> shells = doc_.sculptor.pressShells(doc_.mesh);
+    if (!known) SDL_Log("picture stroke: the model's pieces were not all found before the press: %.1f ms", msSince(t1));
+    if (shells) {
         const auto depth = std::make_shared<const std::vector<float>>(screenDepth_);
         const ScreenSculpt::Dab& at = *picture_->press.brush;
         const float brush = brushInMesh(pictureView_, *depth, at.x, at.y, at.radius);
@@ -257,15 +276,105 @@ void App::screenFirstGround() {
                 double(m[5]), double(m[6]));
 }
 
+void App::screenFirstAway() {
+    if (screenFirst_ != ScreenFirst::Off || picture_ || pictureRest_ || !pictureStrokes_.empty() || !pictureOnMesh_.empty() || renderer_.pictureStands() || renderer_.pictureBytes() == 0) return;
+    SDL_Log("picture stroke: the window is away, %.0f MB of the card's memory given back", double(renderer_.pictureBytes()) * 1e-6);
+    renderer_.forgetPicture();
+    pictureSpare_.reset(), screenDepth_ = {}, pictureGoneAt_ = 0.0;
+}
+
+// Seconds without a picture until its memory is given back (tests: less).
+static double pictureKeep() {
+    static const double keep = [] { const char* v = std::getenv("SF_PICTURE_KEEP_S"); return v && *v ? std::max(std::atof(v), 0.0) : 20.0; }();
+    return keep;
+}
+
+void App::screenFirstNear() {
+    const glm::vec2 at(mouseX_, mouseY_);
+    const double now = double(SDL_GetTicksNS()) * 1e-9;
+    if (at != pictureNear_ && canvasRect().contains(at.x, at.y) && !ImGui::GetIO().WantCaptureMouse) pictureNearAt_ = now, pictureNearFrames_ = std::max(pictureNearFrames_, 1);
+    pictureNear_ = at;
+    if (pictureNearAt_ == 0.0 || now - pictureNearAt_ > pictureKeep()) return; // (long still, or elsewhere)
+    // When a stroke could be a picture's: the same rests as for its points (screenFirstGather), and a brush it takes.
+    if (!screenFirstOn() || doc_.mesh.vertexCount() < heavyFrom() || screenFirst_ != ScreenFirst::Off || picture_ || pictureRest_ || !pictureStrokes_.empty() || !pictureOnMesh_.empty() ||
+        renderer_.pictureStands() || drag_ != Drag::None || strokeDraining() || paintMode_ || (solver_ && solver_->busy()) || screenFirstRefusal(true) ||
+        afterLiftBusy() || // (a stroke on its way to the card: the picture would be one without it)
+        !screenFirstTakes(activeBrush())) {
+        pictureNearFrames_ = 0, pictureNearWorst_ = pictureNearFrame_ = 0.0, pictureNearLast_ = 0;
+        return;
+    }
+    const Uint64 t0 = SDL_GetTicksNS();
+    if (pictureNearLast_) pictureNearFrame_ = std::max(pictureNearFrame_, double(t0 - pictureNearLast_) * 1e-6); // (the card's share of a piece is in the frame after it)
+    pictureNearLast_ = 0;
+    glm::ivec2 pixels{0};
+    bool all = renderer_.pictureAtHand(pixels);
+    if (all && pixels.x > 0 && pixels.y > 0) { // (then the processor's side of it)
+        const size_t n = size_t(pixels.x) * size_t(pixels.y);
+        if (screenDepth_.size() < n) screenDepth_.assign(n, 1.0f), all = false;
+        else {
+            if (!pictureSpare_) pictureSpare_ = std::make_shared<PictureStroke>();
+            all = pictureSpare_->pic.reserve(n);
+        }
+    }
+    if (!all) {
+        ++pictureNearFrames_, pictureNearWorst_ = std::max(pictureNearWorst_, msSince(t0)), pictureNearLast_ = t0;
+        return redrawIn(0.0);
+    }
+    if (pictureNearFrames_ > 1)
+        SDL_Log("picture stroke: the pen is near, %.0f MB of the card's memory taken in %d frames, the longest %.1f ms, its own piece at most %.1f ms", double(renderer_.pictureBytes()) * 1e-6, pictureNearFrames_ - 1, pictureNearFrame_, pictureNearWorst_);
+    pictureNearFrames_ = 0, pictureNearWorst_ = pictureNearFrame_ = 0.0;
+    // And the picture itself, while the view rests: its depths are what a press waits for longest.
+    const Mesh& mesh = doc_.mesh;
+    const bool fresh = !mesh.topologyDirty && mesh.dirtyBegin >= mesh.dirtyEnd && !perf_.proxyNow && !perf_.movingNow;
+    if (!fresh) return;
+    if (!renderer_.pictureAhead(camera_, screenFirstShown(), now, screenDepth_)) return redrawIn(0.0);
+    // Its depths are there: a stroke begins on them now, in a frame of its own, and the press finds that done.
+    ScreenSculpt::View v;
+    const size_t number = renderer_.pictureAheadReady(v.width, v.height);
+    if (number == 0 || number == pictureEmpty_ || pictureSpare_.use_count() != 1 || pictureSpare_->ahead == number) return; // (use_count: 0 while there is none)
+    if (std::exchange(pictureBegins_, number) != number) return redrawIn(0.0);
+    const Camera here = partCamera(); // (as screenFirstHold)
+    v.view = here.view(), v.proj = here.projection();
+    const Uint64 t1 = SDL_GetTicksNS();
+    pictureSpare_->ahead = pictureSpare_->pic.begin(v, screenDepth_) ? number : 0;
+    if (!pictureSpare_->ahead) pictureEmpty_ = number;
+    else SDL_Log("picture stroke: number %zu taken at rest has its depths begun in %.1f ms", number, msSince(t1));
+}
+
+// SF_PICTURE_AHEAD=check: begun now, is it the same?
+void App::screenFirstCheck(const ScreenSculpt::View& v) {
+    static const bool check = [] { const char* e = std::getenv("SF_PICTURE_AHEAD"); return e && std::string_view(e) == "check"; }();
+    if (!check) return;
+    ScreenSculpt now;
+    now.begin(v, screenDepth_);
+    SDL_Log("picture stroke: its depths begun ahead beside begun now: %s", now.sameStart(picture_->pic) ? "alike to the bit" : "NOT THE SAME");
+}
+
+// The model as the frames show it, beside the view: 0 while it is changing.
+uint64_t App::screenFirstShown() const {
+    if (!pictureStrokes_.empty()) { // (the solver thread has the mesh till the last of them is laid: whoever asks then has to do without)
+        SDL_Log("picture stroke: WRONG: the mesh was asked for a picture taken at rest while strokes are being laid");
+        return 0;
+    }
+    if (doc_.mesh.dirty() || doc_.mesh.changeStamp == 0) return 0;
+    uint64_t h = screenFirstScene();
+    const auto add = [&](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
+    add(uint64_t(doc_.undo.undoCount())), add(doc_.mesh.changeStamp), add(doc_.mesh.vertexCount());
+    add(renderer_.viewCoarse()); // (taken of the coarse view, it isn't the picture of the full one that followed)
+    for (const Part& p : doc_.parts) add(p.data ? p.data->mesh.changeStamp : 0);
+    return h ? h : 1;
+}
+
 void App::screenFirstForget() {
-    static const double keep = [] { const char* v = std::getenv("SF_PICTURE_KEEP_S"); return v && *v ? std::max(std::atof(v), 0.0) : 20.0; }(); // (tests: less)
+    const double keep = pictureKeep();
     if (screenFirst_ != ScreenFirst::Off || picture_ || pictureRest_ || !pictureStrokes_.empty() || !pictureOnMesh_.empty() || renderer_.pictureStands() || renderer_.pictureBytes() == 0) {
         pictureGoneAt_ = 0.0;
         return;
     }
     const double now = double(SDL_GetTicksNS()) * 1e-9;
     if (pictureGoneAt_ == 0.0) pictureGoneAt_ = now;
-    if (const double left = pictureGoneAt_ + keep - now; left > 0.0 && screenFirstOn()) return redrawIn(left + 0.01);
+    if (lastInputFinger_ && screenFirstOn()) return; // (nothing says that a finger is coming: kept while the window is there)
+    if (const double left = std::max(pictureGoneAt_, pictureNearAt_) + keep - now; left > 0.0 && screenFirstOn()) return redrawIn(left + 0.01);
     SDL_Log("picture stroke: no picture for %.0f s, %.0f MB of the card's memory given back", now - pictureGoneAt_, double(renderer_.pictureBytes()) * 1e-6);
     renderer_.forgetPicture();
     pictureSpare_.reset(), screenDepth_ = {}, pictureGoneAt_ = 0.0;
@@ -286,10 +395,18 @@ void App::screenFirstGather() {
         if (mesh.dirty() || mesh.changeStamp == 0 || mesh.normals.size() != mesh.vertexCount()) return; // (not with the renderer yet)
     }
     // (Whatever the brush: what a stroke is made of is set at its press, so after a Smooth it is still the Smooth's.)
-    if (pictureTakenAll_ || paintMode_ || screenFirstRefusal(true)) return;
-    if (pictureTaken_.each == 0) pictureTaken_.start(mesh, groundEach(mesh));
-    pictureTakenAll_ = pictureTaken_.take(mesh, size_t(1) << 17); // (some 2 ms)
-    if (!pictureTakenAll_) redrawIn(0.0);
+    if ((pictureTakenAll_ && doc_.sculptor.shellsKnown(mesh)) || paintMode_ || screenFirstRefusal(true)) return;
+    if (!pictureTakenAll_) {
+        if (pictureTaken_.each == 0) pictureTaken_.start(mesh, groundEach(mesh));
+        pictureTakenAll_ = pictureTaken_.take(mesh, size_t(1) << 17); // (some 2 ms)
+        return redrawIn(0.0);
+    }
+    // Then the model's connected pieces, which a press needs too and which are found once for these triangles: some 2 ms a frame as well.
+    if (mesh.dirty()) return;
+    const Uint64 t0 = SDL_GetTicksNS();
+    bool all = false;
+    while (!(all = doc_.sculptor.shellsAhead(mesh, size_t(1) << 19)) && msSince(t0) < 2.0) {}
+    if (!all) redrawIn(0.0);
 }
 
 bool App::screenFirstDab(float x, float y, float pressure) {
@@ -320,6 +437,7 @@ void App::screenFirstShow() {
     screenFirstGather();
     const bool landing = afterLiftBusy(); // (also in the frame of the swap: the card copies the whole stroke there, and the scene drawn behind it made 34 ms of 25)
     afterLiftStep();
+    screenFirstNear();
     screenFirstForget();
     if (pictureRest_) {
         const Mesh& mesh = doc_.mesh;
@@ -332,6 +450,8 @@ void App::screenFirstShow() {
         if (now.stays()) {
             redrawIn(0.0);
         } else {
+            const glm::ivec2 drawn = renderer_.pictureFrames();
+            SDL_Log("picture stroke: drawn in %d frames, %d of them whole", drawn.x, drawn.y);
             SDL_Log("picture stroke: the scene again after %d frames of the picture, %d strokes on it (%s)", now.frames, now.strokes, !now.sameMesh ? "the mesh is another" : !now.sameView ? "the view is another" : now.strokes >= PictureRest::kStrokes ? "strokes enough" : now.frames >= PictureRest::kMost ? "long enough" : "nothing left to do");
             afterLiftAtOnce_ += landing && !afterLiftBusy() && now.sameMesh && now.sameView;
             screenFirstRestOver();
@@ -385,7 +505,7 @@ std::shared_ptr<App::PictureStroke> App::newPictureStroke() {
     std::shared_ptr<PictureStroke> p = pictureSpare_ && pictureSpare_.use_count() == 1 ? std::move(pictureSpare_) : std::make_shared<PictureStroke>();
     pictureSpare_.reset();
     p->label = brushLabel(strokeBrush_);
-    p->begun = p->laid = false;
+    p->begun = p->laid = false; // (p->ahead: its picture may be this press's)
     p->dabMs = p->shownMs = p->frameMs = p->worstMs = 0.0, p->lift = 0;
     p->number = ++pictureNumber_;
     return p;
@@ -407,6 +527,7 @@ void App::screenFirstWaiting() {
     const ScreenSculpt::Waiting w = ScreenSculpt::waiting(strokes);
     renderer_.setWaiting(doc_.meshKey(doc_.activePart), w, now.empty() ? 0 : pictureOnMesh_.size()); // (the mesh on the card: a linked copy shares it)
     if (!now.empty()) SDL_Log("picture stroke: the view turned with %zu not on the card yet, handed to the card in %.1f ms (%zu KB)", now.size(), msSince(t0), w.data.size() * 16 / 1024);
+    pictureWaitingWhole_ = w.left == 0;
     pictureWaiting_ = std::move(now);
 }
 
@@ -753,18 +874,58 @@ bool App::screenFirstFlush() {
     return true;
 }
 
+// The view was turned (or its picture is gone) while strokes are being laid: the last frame drew the mesh with their dabs on it, and that drawing is a picture to
+// paint on. The mesh can't be asked and gives no points: the stroke is doubted, and done again once those are on it. Null: it can't be had, the press waits.
+std::shared_ptr<App::PictureStroke> App::screenFirstTurned() {
+    const auto none = [this](const char* why) { return pictureWaitWhy_ = why, std::shared_ptr<PictureStroke>(); };
+    if (doc_.activePartInfo().id != screenFirstPart_ || doc_.activePartInfo().transform != screenFirstPlace_) return none("another Part, or it was moved");
+    // The drawing must have every one of them, and no other: what the renderer was given before the last frame.
+    std::vector<uint64_t> all;
+    for (const auto* list : {&pictureOnMesh_, &pictureStrokes_})
+        for (const auto& p : *list) all.push_back(p->number);
+    // While the view moves, and for some frames after, it is drawn coarser and with fewer pixels: the press ends that, the very next frame is a whole one, and the
+    // press, held with the pen's way since, begins on it (screenFirstHeld). Once: a frame that doesn't do either leaves it to the usual wait.
+    const auto frame = [&](const char* why) {
+        if (!replayingHeld_) pictureFrame_ = PictureFrame::Asked, cancelCameraMove(), redrawIn(0.0);
+        return none(why);
+    };
+    if (all != pictureWaiting_) return frame("the turned view is not drawn yet");
+    if (perf_.movingNow) return frame("one whole frame of the turned view");
+    if (!pictureWaitingWhole_) return none("the turned view is drawn without those strokes");
+    if (!renderer_.showsWaiting(doc_.meshKey(doc_.activePart))) return frame("the last frame left those strokes out");
+    const Uint64 t0 = SDL_GetTicksNS();
+    ScreenSculpt::View v;
+    if (!screenFirstHold(v, true, false)) return frame("no picture of the turned view"); // (not one taken at rest: that has none of those strokes, and to tell it the mesh is asked)
+    const double read = msSince(t0);
+    std::shared_ptr<PictureStroke> p = newPictureStroke();
+    p->ahead = 0; // (it begins on this drawing)
+    if (!p->pic.begin(v, screenDepth_) || !renderer_.pictureByDabs(v.view, v.proj)) {
+        renderer_.dropPicture();
+        pictureSpare_ = std::move(p);
+        return none("this graphics card or material");
+    }
+    p->pic.roam();
+    p->pic.doubt();
+    pictureView_ = v;
+    SDL_Log("picture stroke: the turned view's drawing with %zu strokes in it, %d x %d, read in %.1f ms, ready in %.1f ms", all.size(), v.width, v.height, read, msSince(t0));
+    return p;
+}
+
 // The strokes before are still being laid and the solver thread owns the mesh: a plain press on the picture begins the next stroke
 // on it, and a drag that moves the camera moves it at once. Neither looks at the mesh. Any other press waits (App::onMouseDown).
 bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     const bool rest = pictureStrokes_.empty(); // (every stroke is on the mesh, the picture still stands: only the next stroke is taken here)
-    if ((rest && (!pictureRest_ || button != SDL_BUTTON_LEFT)) || holdingPointer_ || !drainQueue_.empty() || drag_ != Drag::None || picture_) return false;
-    if (previewLod_ >= 0 || uiPrefs_.splitView || flying_ || spaceHeld_ || erasing() || eyedropperArmed_ || penNavButton_) return false;
-    if (!pictureTool_ || !toolNow().same(*pictureTool_)) return false;
+    const auto waits = [this](const char* why) { return pictureWaitWhy_ = why, false; };
+    if ((rest && (!pictureRest_ || button != SDL_BUTTON_LEFT)) || drag_ != Drag::None || picture_) return waits("a drag is under way");
+    if (holdingPointer_) return waits("a press before it waits");
+    if (!drainQueue_.empty()) return waits("undo or another command waits");
+    if (previewLod_ >= 0 || uiPrefs_.splitView || flying_ || spaceHeld_ || erasing() || eyedropperArmed_ || penNavButton_) return waits("a view or pen mode");
+    if (!pictureTool_ || !toolNow().same(*pictureTool_)) return waits("another tool or option");
     const SDL_Keymod keys = SDL_Keymod((SDL_GetModState() | keyMods() | inputMods()) & (SDL_KMOD_SHIFT | SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI));
     const bool alt = (keys & SDL_KMOD_ALT) != 0, plain = keys == SDL_KMOD_NONE;
-    if (!plain && (keys & ~SDL_KMOD_ALT)) return false;
-    if (button == SDL_BUTTON_MIDDLE && alt) return false; // (a click centres the view on the surface)
-    if (button == SDL_BUTTON_RIGHT && viewFigureOn() && glm::length(glm::vec2(x, y) - viewFigureCentre()) <= viewFigureRadius()) return false; // (its menu)
+    if (!plain && (keys & ~SDL_KMOD_ALT)) return waits("a key is held");
+    if (button == SDL_BUTTON_MIDDLE && alt) return waits("it centres the view"); // (a click centres the view on the surface)
+    if (button == SDL_BUTTON_RIGHT && viewFigureOn() && glm::length(glm::vec2(x, y) - viewFigureCentre()) <= viewFigureRadius()) return waits("the view figure's menu"); // (its menu)
     const auto down = [&] {
         cancelCameraMove();
         mouseX_ = x, mouseY_ = y;
@@ -790,24 +951,49 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
         panFromAlt_ = alt;
         return true;
     }
-    if (button != SDL_BUTTON_LEFT || (alt && blenderStyle())) return false;
+    if (button != SDL_BUTTON_LEFT || (alt && blenderStyle())) return waits("another button");
     if (touchOrbitPress_) {
         down();
         drag_ = Drag::Orbit;
         return true;
     }
     if (cornerGizmoMouseDown(x, y)) return true;
-    if (!screenFirstSameView() || !renderer_.pictureStands() || (rest && screenFirstScene() != pictureRestScene_)) return false;
-    if (doc_.partCount() > 1 && (alt || mouseClicks_ >= 3 || (uiPrefs_.blendParts && doc_.sculptor.dyntopo.enabled))) return false; // (a click may pick another Part, a stroke may merge them)
+    const bool stands = screenFirstSameView() && renderer_.pictureStands();
+    if (rest && (!stands || screenFirstScene() != pictureRestScene_)) return false;
+    if (doc_.partCount() > 1 && (alt || mouseClicks_ >= 3 || (uiPrefs_.blendParts && doc_.sculptor.dyntopo.enabled))) return waits("it may be on another Part"); // (a click may pick another Part, a stroke may merge them)
     const CanvasRect c = canvasRect();
     const PictureStroke& before = rest ? *pictureRest_ : *pictureStrokes_.back();
-    const ScreenSculpt& last = before.pic;
+    // What beginStroke sets for a stroke that can be one of these, without the mesh.
+    const auto setBrush = [&] {
+        syncBrushSettings(); // (a brush picked since the last frame: with its own size)
+        strokeBrush_ = activeBrush();
+        strokeSlot_ = heldSlot();
+        strokePaint_ = strokeBrush_ != BrushType::Smooth && (paintMode_ || paintRgb_);
+        strokeColourSmooth_ = false;
+        strokeSculpt_ = !(strokePaint_ && paintMode_);
+        rollStroke_ = alphaOptions_.roll;
+        strokeInvert_ = invertToggle_ != alt;
+        return screenFirstRefusal();
+    };
+    // Strokes waiting: each keeps its picture, up to six values a pixel; no more than half a gigabyte of them.
+    const size_t most = std::clamp<size_t>((size_t(512) << 20) / std::max<size_t>(before.pic.pixels() * 24, 1), 2, 12);
+    const bool full = pictureStrokes_.size() + pictureOnMesh_.size() >= most;
+    std::shared_ptr<PictureStroke> turned; // the view was turned: a stroke on the drawing of it, which has those strokes in it
+    if (!stands) {
+        if (full || uiPrefs_.remeshAfterStroke) return waits(full ? "too many strokes wait" : "a remesh after each stroke");
+        if (const char* why = setBrush()) return waits(why);
+        if (!(turned = screenFirstTurned())) return false;
+    }
+    const ScreenSculpt& last = turned ? turned->pic : before.pic;
     const float scale = c.h > 0.0f ? last.height() / c.h : 1.0f;
     if (!last.shows((x - c.x) * scale, (c.h - (y - c.y)) * scale)) {
-        if (uiPrefs_.airStrokes || rest) return false;
-        if (last.unseen((x - c.x) * scale, (c.h - (y - c.y)) * scale)) { // (a carved outline: is it the model or beside it? The mesh says, once they are laid)
-            SDL_Log("press: waits for %zu strokes being laid: they carved the model away there, and what was behind it is not in the picture", pictureStrokes_.size());
-            return false;
+        if (turned) renderer_.dropPicture(), pictureSpare_ = std::move(turned);
+        if (uiPrefs_.airStrokes || rest) return waits("beside the model");
+        if (!turned && last.unseen((x - c.x) * scale, (c.h - (y - c.y)) * scale)) { // (a carved outline: the model or beside it? One whole frame says, as when the view was turned)
+            if (full || uiPrefs_.remeshAfterStroke) return waits(full ? "too many strokes wait" : "a remesh after each stroke");
+            if (const char* why = setBrush()) return waits(why);
+            if (!replayingHeld_) renderer_.dropPicture(), pictureFrame_ = PictureFrame::Asked, cancelCameraMove(), redrawIn(0.0);
+            return waits("carved away there, what was behind it is not in the picture");
         }
         down();
         drag_ = alt ? Drag::Pan : Drag::Orbit; // (dragging on empty space navigates)
@@ -815,21 +1001,14 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
         rollPending_ = false;
         return true;
     }
-    // Strokes waiting: each keeps its picture, up to six values a pixel; no more than half a gigabyte of them.
-    const size_t most = std::clamp<size_t>((size_t(512) << 20) / std::max<size_t>(last.pixels() * 24, 1), 2, 12);
-    if (pictureStrokes_.size() + pictureOnMesh_.size() >= most || uiPrefs_.remeshAfterStroke) return false;
-    syncBrushSettings(); // (a brush picked since the last frame: with its own size)
-    // What beginStroke sets for a stroke that can be one of these, without the mesh.
-    strokeBrush_ = activeBrush();
-    strokeSlot_ = heldSlot();
-    strokePaint_ = strokeBrush_ != BrushType::Smooth && (paintMode_ || paintRgb_);
-    strokeColourSmooth_ = false;
-    strokeSculpt_ = !(strokePaint_ && paintMode_);
-    rollStroke_ = alphaOptions_.roll;
-    strokeInvert_ = invertToggle_ != alt;
-    if (screenFirstRefusal()) return false;
+    if (!turned) {
+        if (full || uiPrefs_.remeshAfterStroke) return waits(full ? "too many strokes wait" : "a remesh after each stroke");
+        if (const char* why = setBrush()) return waits(why);
+    }
     const ScreenSculpt::Dab press = screenFirstBrush(last, x, y);
-    if (!last.thinned() && !last.grounded(press)) return false; // (thinned: that stroke is done again whatever its points)
+    // (thinned, or begun on a turned drawing: that stroke is done again whatever its points)
+    const bool bare = last.doubted() && last.groundPoints() == 0;
+    if (!last.thinned() && !bare && !last.grounded(press)) return waits("the brush is much smaller");
     // (a brush made much smaller: once those strokes are laid, a new picture and more points)
     down();
     straight_ = {};
@@ -853,13 +1032,20 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     penPredictor_.reset(pointerLatest_, pointerLatestAt_);
     lazyMouse_.reset(glm::vec2(x, y));
     const Uint64 t0 = SDL_GetTicksNS();
-    picture_ = newPictureStroke();
-    picture_->pic.beginOn(last);
+    const bool anew = turned != nullptr;
+    picture_ = anew ? std::move(turned) : newPictureStroke();
+    if (anew) {
+        pictureByCard_ = true;
+        screenFirstCamera_ = camera_, screenFirstPlace_ = doc_.activePartInfo().transform, screenFirstPart_ = doc_.activePartInfo().id;
+    } else {
+        picture_->ahead = 0; // (what it had begun on is gone)
+        picture_->pic.beginOn(last);
+    }
     picture_->from = screenFirstPickFrom(picture_->pic); // (for when it is done again: the mesh is being moved now)
     picture_->press = before.press, picture_->press.brush = press; // (one model, one picture: all the rest is the same)
-    if (pictureByCard_) picture_->pic.roam(), renderer_.pictureNextStroke();
-    picture_->points = before.points;
-    if (picture_->points && last.thinned()) {
+    if (!anew && pictureByCard_) picture_->pic.roam(), renderer_.pictureNextStroke();
+    picture_->points = anew ? std::make_shared<PicturePoints>() : before.points;
+    if (!anew && picture_->points && last.thinned()) {
         const Uint64 t1 = SDL_GetTicksNS();
         std::vector<const ScreenSculpt*> waiting;
         for (const auto& s : pictureStrokes_) waiting.push_back(&s->pic);
@@ -867,6 +1053,8 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
         SDL_Log("picture stroke: number %d %s the points taken since the first, %zu strokes waiting, in %.1f ms", picture_->pic.strokesOn(), taken ? "goes on with" : "does without", waiting.size(), msSince(t1));
     }
     picture_->covered = before.covered;
+    if (anew && before.covered) // (asked only at the lay, by rays from this view)
+        picture_->covered = std::make_shared<const CoveredShells>(*before.covered, pictureView_, brushInMesh(pictureView_, screenDepth_, press.x, press.y, press.radius));
     screenFirst_ = ScreenFirst::Painting;
     drag_ = Drag::Stroke;
     const Uint64 lift = before.lift;
@@ -876,14 +1064,28 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
         pictureSpare_ = std::move(pictureRest_);
     }
     firstDab(x, y);
-    SDL_Log("picture stroke: the next one, %.1f ms after the last lift, ready in %.1f ms, %zu before it not on the mesh yet", msSince(lift), msSince(t0), pictureStrokes_.size());
+    SDL_Log("picture stroke: the next one%s, %.1f ms after the last lift, ready in %.1f ms, %zu before it not on the mesh yet", anew ? ", on the turned drawing" : "", msSince(lift), msSince(t0), pictureStrokes_.size());
     return true;
+}
+
+// Before anything is laid or put on the mesh: the frame a held press asked for is drawn.
+void App::screenFirstHeld() {
+    if (pictureFrame_ != PictureFrame::Drawn) return;
+    pictureFrame_ = PictureFrame::No;
+    if (!pictureStrokes_.empty() && drainQueue_.size() == 1 && drainQueue_.front().first == kHeldPress) runDrainQueue(); // (more than the press waits: in its order, then)
 }
 
 bool App::screenFirstPress(float x, float y, Uint8 button) {
     SF_SPAN("picture: press");
+    if (!replayingHeld_) pictureWaited_ = nullptr;
     if (pictureStrokes_.empty() && !pictureRest_) return false;
+    pictureWaitWhy_ = "?";
     const bool taken = screenFirstPressNow(x, y, button);
+    if (!taken && !pictureStrokes_.empty()) {
+        if (!pictureWaited_) pictureWaitedFrom_ = SDL_GetTicksNS();
+        pictureWaited_ = pictureWaitWhy_; // (held once more: the last reason, and all of the time)
+        SDL_Log("press: waits for %zu strokes being laid: %s", pictureStrokes_.size(), pictureWaited_);
+    }
     static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
     if (log)
         SDL_Log("press: button %d at %.0f, %.0f while %zu strokes are being laid: %s (drag %d, tool %d, picture %d, held %d, queued %zu)", int(button), double(x), double(y), pictureStrokes_.size(),

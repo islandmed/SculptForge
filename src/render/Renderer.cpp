@@ -4842,9 +4842,15 @@ void Renderer::applyOcclusion(GLuint drawFbo, GLuint resolveFbo, int width, int 
 }
 
 bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool facts,
-                           std::vector<uint8_t>* takes) {
-    pictureHeld_ = false;
+                           std::vector<uint8_t>* takes, uint64_t scene) {
+    pictureHeld_ = wasAhead_ = false;
     if (takes) takes->clear();
+    if (facts && !takes && takeAhead(camera, scene, depth)) {
+        w = pictureRect_.z, h = pictureRect_.w, view = pictureView_ = frameView_, proj = pictureProj_ = frameProj_;
+        return pictureHeld_ = wasAhead_ = true;
+    }
+    ahead_ = Ahead::None;
+    if (viewSpoiled_) return false; // (the next frame's)
     if (pictureFrom_.z == 0 || !viewFbo_ || pictureFrom_ != glm::ivec3(viewW_, viewH_, viewSamples_) || camera.view() != frameView_ ||
         camera.projection() != frameProj_ || !pictureLook_.material.drawable())
         return false;
@@ -4889,6 +4895,8 @@ bool Renderer::drawFacts() {
     gl::Enable(GL_DEPTH_TEST);
     gl::DepthFunc(GL_LEQUAL);
     drawAlpha_ = 1.0f;
+    const Aside aside(*this);
+    viewPass_ = false; // (its own pass, not through draw())
     factsPass_ = true;
     drawItem(*s, *item, pictureSettings_);
     factsPass_ = false;
@@ -4946,8 +4954,8 @@ void Renderer::keepPaneForPicture(const Viewport& pane, const Viewport& small) {
 bool Renderer::drawBehind(const Camera& camera) {
     const std::vector<DrawItem> scene = drawList_;
     std::erase_if(drawList_, [](const DrawItem& i) { return i.active; });
-    const size_t drawn = lastDrawn_, coarse = lastCoarseClusters_;
-    const bool preview = previewOnly_, still = stillWanted_, proxy = proxyUsed_, moved = cameraMoved_, grid = floorGridDrawn_, occluded = occlusionDrawn_;
+    const Aside aside(*this);
+    const bool moved = cameraMoved_, grid = floorGridDrawn_, occluded = occlusionDrawn_;
     gl::BindFramebuffer(GL_FRAMEBUFFER, viewFbo_);
     draw(camera, viewW_, viewH_, pictureSettings_, pictureViewport_);
     gl::Disable(GL_SCISSOR_TEST);
@@ -4956,7 +4964,7 @@ bool Renderer::drawBehind(const Camera& camera) {
     gl::BlitFramebuffer(0, 0, viewW_, viewH_, 0, 0, viewW_, viewH_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     if (occlusionWanted(pictureSettings_)) applyOcclusion(viewFbo_, viewResolveFbo_, viewW_, viewH_);
     drawList_ = scene;
-    lastDrawn_ = drawn, lastCoarseClusters_ = coarse, previewOnly_ = preview, stillWanted_ = still, proxyUsed_ = proxy, cameraMoved_ = moved;
+    cameraMoved_ = moved;
     floorGridDrawn_ = grid, occlusionDrawn_ = occluded;
     return picture_.holdBehind(viewFbo_, viewResolveFbo_);
 }
@@ -5035,6 +5043,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     // A picture that stands (holdPicture) is shown instead of the scene. In a split view it has both panes: the other one
     // stays as it was until the picture is dropped.
     if (pictureHeld_) {
+        pictureLook_.contents = gl::textureUploads(); // (the drawing kept from the last frame is shaded with what was in them then)
         if (viewport.secondary) {
             if (scale < 0.999f && paneFbo_ && paneAt_ == glm::ivec4(viewport.x, viewport.y, viewport.w, viewport.h)) {
                 gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -5082,6 +5091,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
         pictureLook_ = pictureLook(settings);
         pictureSettings_ = settings, pictureViewport_ = as;
         pictureRect_ = glm::ivec4(frameViewport_);
+        viewSpoiled_ = false;
     };
     if (scale < 0.999f && !directView_ && !scaleFailed_ && pane) {
         // Split view: the pane drawn smaller in its own corner of the frame-size target (the same target every pane
@@ -5469,6 +5479,20 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
     lastDrawn_ = 0;
     lastCoarseClusters_ = 0;
     previewOnly_ = stillWanted_ = false;
+    viewPass_ = !aside_ && !settings.fullDetail; // (a thumbnail or an offline frame says nothing of the view)
+    if (viewPass_) {
+        viewCoarse_ = false;
+        StillRate& rate = previewWaits_ && waitRate_.any > 0.0 ? waitRate_ : stillRate_;
+        const bool wanted = !settings.motionProxy && !settings.stroking &&
+                            rate.tryWanted(previewMs_, previewLimitMs_, previewTriangles_);
+        // (not under a hand: the pen that comes down in a slow frame waits for it)
+        fullTry_ = wanted && std::min(settings.stillSeconds, settings.idleSeconds) >= StillRate::kFullTryDelay;
+        if (fullTry_) rate.tried = previewTriangles_;
+        stillWanted_ = wanted && !fullTry_; // (the frames go on until it is due)
+        previewMs_ = 0.0;
+        previewWaits_ = false;
+        previewTriangles_ = 0;
+    }
     gl::Enable(GL_DEPTH_TEST);
     gl::DepthFunc(GL_LEQUAL);
     floorGridDrawn_ = false;
@@ -6094,7 +6118,7 @@ void Renderer::uploadCoarseAttributes(MeshSlot& s) {
     gl::BindBuffer(GL_ARRAY_BUFFER, s.coarseVertices); // (the points' attributes are set up against it)
 }
 
-void Renderer::noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs, bool waiting) {
+void Renderer::noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs, bool waiting, bool full, bool wasTry) {
     if (waiting) {
         const double ms = gpuMs - std::max(cpuBeforeDrawMs, 0.0);
         waitSlow_ = ms > 100.0 ? waitSlow_ + 1 : 0;
@@ -6102,9 +6126,12 @@ void Renderer::noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBef
             const double now = ms / double(drawnTriangles);
             waitMsPerTriangle_ = waitMsPerTriangle_ > 0.0 ? std::clamp(now, waitMsPerTriangle_ * 0.7, waitMsPerTriangle_ * 4.0) : now; // (sooner up than down)
         }
-        return;
     }
-    gpuMsPerTriangle_ = nextGpuMsPerTriangle(gpuMsPerTriangle_, gpuMs, cpuBeforeDrawMs, drawnTriangles);
+    StillRate& rate = waiting ? waitRate_ : stillRate_;
+    rate.note(gpuMs, cpuBeforeDrawMs, drawnTriangles, full, wasTry, previewLimitMs_);
+    if (static const bool log = std::getenv("SF_COARSE_LOG") != nullptr; log)
+        std::fprintf(stderr, "coarse lod: a frame took %.2f ms, %.2f of the CPU's before it, %llu triangles%s%s: %.3g ms each, full %.3g\n", gpuMs, cpuBeforeDrawMs,
+                     static_cast<unsigned long long>(drawnTriangles), waiting ? ", strokes waiting" : full ? ", full" : "", wasTry ? ", the try" : "", rate.any, rate.full);
 }
 
 size_t Renderer::waitingBudget(size_t budget) const {
@@ -6468,7 +6495,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
     // At rest the real detail, if one full frame fits the still-frame budget (a single slow frame is fine).
     if (static const bool log = std::getenv("SF_COARSE_LOG") != nullptr; log && coarse)
         std::fprintf(stderr, "coarse lod: still %.2f s, moving %d, stroking %d, pending %zu, per triangle %.3g ms\n", settings.stillSeconds,
-                     int(settings.motionProxy), int(settings.stroking), s.coarsePending.size(), gpuMsPerTriangle_);
+                     int(settings.motionProxy), int(settings.stroking), s.coarsePending.size(), stillRate_.rate());
     if (coarse && s.coarsePending.empty()) { // (a stroke with the view still decides as at rest: coarseDraw, gh#184)
         CoarseFrame f;
         f.moving = settings.motionProxy;
@@ -6476,14 +6503,33 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
         f.stillSeconds = settings.stillSeconds;
         if (const char* e = std::getenv("SF_STILL_FRAME_MS"); e && std::atof(e) > 0.0) f.stillFrameMs = std::atof(e); // (tests)
         // (no frame measured yet: the calibrated rate, else the budget as half a 60 Hz frame's worth of triangles)
-        const double perTriangle = waits && waitMsPerTriangle_ > 0.0 ? waitMsPerTriangle_
-                                   : gpuMsPerTriangle_ > 0.0 ? gpuMsPerTriangle_
+        const double measured = (waits && waitRate_.any > 0.0 ? waitRate_ : stillRate_).rate();
+        const double perTriangle = measured > 0.0 ? measured
                                    : triangleRateM_ > 0.0 ? 1e-3 / triangleRateM_
                                                           : (1000.0 / 60.0 * 0.5) / double(std::max<size_t>(budget, 1));
-        f.fullFrameMs = double(s.drawnTriangles) * perTriangle;
+        size_t inView = s.drawnTriangles;
+        if (!f.moving) { // (what a full frame of this view draws: the culling leaves out the rest)
+            cull(s, frameCull_, false);
+            inView = 0;
+            for (uint32_t c : drawClusters_) inView += size_t(s.drawCount[c]) / 3;
+        }
+        f.fullFrameMs = double(inView) * perTriangle;
         switch (coarseDraw(f)) {
         case CoarseDraw::Full: coarse = false; break;
-        case CoarseDraw::Preview: previewOnly_ = true; break;
+        case CoarseDraw::Preview:
+            if (fullTry_ && viewPass_) {
+                coarse = false;
+                SDL_Log("Full detail tried at rest: %zu triangles, estimated %.0f ms", inView, f.fullFrameMs);
+                break;
+            }
+            previewOnly_ = true;
+            if (viewPass_) {
+                previewMs_ += f.fullFrameMs;
+                previewTriangles_ += inView;
+                previewWaits_ = previewWaits_ || waits;
+                previewLimitMs_ = f.stillFrameMs;
+            }
+            break;
         case CoarseDraw::UntilStill: stillWanted_ = true; break;
         case CoarseDraw::Coarse: break;
         }
@@ -6498,6 +6544,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
         cull(s, frameCull_, settings.motionProxy && coarseAllowed && !perTriangle && !liveMove);
     }
     lastCoarseClusters_ += coarseClusters_.size();
+    if (viewPass_ && !coarseClusters_.empty()) viewCoarse_ = true;
     // The back faces left in clusters along the silhouette: the GPU skips them too when they can't show.
     if (cullBackfaces_ || xrayCull_) gl::Enable(GL_CULL_FACE);
     if (xrayCull_) gl::CullFace(xrayCull_);
@@ -7507,6 +7554,7 @@ bool Renderer::renderMeshThumbnail(Mesh& mesh, const Camera& camera, int size, c
     std::vector<DrawItem> scene;
     scene.swap(drawList_);
     drawList_.push_back({kThumbnailSlot, true});
+    const Aside aside(*this);
     thumbnailPass_ = true;
     const bool ok = renderToImage(camera, size, size, settings, rgba, error);
     thumbnailPass_ = false;
@@ -7556,11 +7604,10 @@ bool Renderer::renderPartThumbnail(uint32_t id, float yaw, float pitch, int size
     std::vector<DrawItem> scene;
     scene.swap(drawList_);
     drawList_.push_back({id, false, flat, litsphere}); // (not active: no ghost, draft or mask on it; its own material)
-    const bool proxyUsed = proxyUsed_;
+    const Aside aside(*this); // (what the view drew decides which proxies sync keeps current)
     thumbnailPass_ = true;
     const bool ok = renderToImage(camera, size, size, thumb, rgba, error);
     thumbnailPass_ = false;
-    proxyUsed_ = proxyUsed; // (what the view drew decides which proxies sync keeps current)
     drawList_.swap(scene);
 
     gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo));
@@ -7612,11 +7659,10 @@ bool Renderer::renderSilhouette(const Camera& camera, int width, int height, con
     sil.motionProxy = triangles >= kProxyTriangles;
     std::vector<DrawItem> scene = drawList_; // (every visible Part, none active: no ghost, draft or mask)
     for (DrawItem& item : drawList_) item.active = false;
-    const bool proxyUsed = proxyUsed_;
+    const Aside aside(*this); // (what the view drew decides which proxies sync keeps current)
     thumbnailPass_ = true; // (transparent background, no grid; the picture's alpha is the coverage)
     const bool ok = renderToImage(camera, width, height, sil, rgba, error);
     thumbnailPass_ = false;
-    proxyUsed_ = proxyUsed;
     drawList_.swap(scene);
 
     gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo));

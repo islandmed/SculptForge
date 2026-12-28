@@ -719,6 +719,7 @@ private:
         double frameMs = 0.0, worstMs = 0.0; // both together since the last frame; in the frame with the most
         Uint64 lift = 0;
         uint64_t number = 0;
+        size_t ahead = 0; // `pic` has begun on this picture, taken at rest (Renderer::pictureAheadReady); 0: on none
         ScreenSculpt::Press press; // what ScreenSculpt::ground() got at its press, or would have on a new picture
         PicturePickFrom from;      // ... and what its dabs are picked with
         std::shared_ptr<PicturePoints> points; // one for all strokes on a picture
@@ -744,12 +745,22 @@ private:
     PictureWeights pictureWeights_; // what the stroke being laid may move
     ScreenSculpt::View pictureView_; // of the picture as it was read
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
+    bool pictureWaitingWhole_ = false;     // ... with every dab of theirs
+    std::shared_ptr<PictureStroke> screenFirstTurned(); // the drawing of a turned view with the waiting strokes in it, to begin one on
+    const char* pictureWaitWhy_ = "";        // why screenFirstPressNow said no
+    const char* pictureWaited_ = nullptr;    // the press on hold: why it waits, and since when (the log)
+    Uint64 pictureWaitedFrom_ = 0;
+    bool replayingHeld_ = false; // replayHeldPointer: its presses came earlier
+    enum class PictureFrame : uint8_t { No, Asked, Drawn }; // the whole frame of a turned view a held press waits for
+    PictureFrame pictureFrame_ = PictureFrame::No;
+    void screenFirstHeld();
     uint64_t pictureNumber_ = 0;
     size_t dabsThinned_ = 0; // dabs left out because the stroke fell behind the pointer (DabQueue::thin), since the start (tests)
     size_t pictureKeptDeep_ = 0; // points of the last one laid that a Clay dab found far below its plane (tests)
     size_t pictureLaid_ = 0; // strokes of the picture that are on the mesh, since the start (tests)
     void screenFirstWaiting();
     std::shared_ptr<PictureStroke> newPictureStroke();
+    void screenFirstCheck(const ScreenSculpt::View& v);
     bool screenFirstPress(float x, float y, Uint8 button); // a press while they are being laid: true when it needn't wait
     bool screenFirstPressNow(float x, float y, Uint8 button);
     bool screenFirstRelease();                // the pen lifts. False: there was no such stroke
@@ -764,12 +775,23 @@ private:
     int screenFirstShots_ = 0;
     ScreenSculpt::Dab screenFirstBrush(const ScreenSculpt& pic, float x, float y);
     void screenFirstGround();
+    static bool screenFirstTakes(BrushType b); // the picture has this brush: the one place that says so
     void screenFirstGather();        // its points, a part each frame while nothing else goes on, so the press needn't read them
     ScreenSculpt::Taken pictureTaken_;
     bool pictureTakenAll_ = false;
+    size_t pictureBegins_ = 0; // the picture taken at rest that a stroke begins on in the next frame (screenFirstNear)
+    size_t pictureEmpty_ = 0;  // the one that shows nothing of the model: not looked through again
     void screenFirstRestOver();
     void screenFirstForget(); // once a frame: no picture for a while, or the new engine off, and its memory is given back
     double pictureGoneAt_ = 0.0;
+    void screenFirstNear(); // once a frame: the pen has come over the view with nothing to do yet, and what the next picture wants is taken, a piece a frame
+    uint64_t screenFirstShown() const;
+    void screenFirstAway(); // the window is minimised or hidden: given back now
+    glm::vec2 pictureNear_{-1.0f};
+    double pictureNearAt_ = 0.0; // the pointer last moved over the view
+    int pictureNearFrames_ = 0;
+    double pictureNearWorst_ = 0.0, pictureNearFrame_ = 0.0; // ms: of one piece, and from one of these frames to the next, the longest
+    Uint64 pictureNearLast_ = 0;
     void setPictureStrokes(bool on);
     void drawPictureStrokesChip();
     std::string pictureWhy_; // why the last stroke on a heavy model went today's way; empty: it did not
@@ -822,7 +844,7 @@ private:
     uint32_t screenFirstPart_ = 0;
     uint64_t pictureRestScene_ = 0;
     const char* screenFirstPlaceRefusal();
-    bool screenFirstHold(ScreenSculpt::View& v, bool card); // the last frame as the picture, seen from the active Part's own space
+    bool screenFirstHold(ScreenSculpt::View& v, bool card, bool atRest = true); // the last frame as the picture, seen from the active Part's own space; atRest: one taken before the press will do (asks the mesh whether it still holds)
     bool screenFirstSameView() const;            // the camera and the Part's place are the picture's
     float screenFirstPixelsPerDepth(const ScreenSculpt& pic) const; // pixels for one unit of the scene (the Part may be scaled)
     uint64_t screenFirstScene() const;           // changes with any Part's place, look, visibility or mesh
@@ -874,6 +896,7 @@ private:
     glm::vec2 predictedPointer() const; // where the pen will be when this frame shows (the cursor, the head)
     static uint64_t meshStateHash(const Mesh& mesh); // --measure-stroke SF_MEASURE_VERIFY=1
     bool verifyStroke(uint64_t before, const std::vector<glm::vec2>& dabs, const std::vector<float>& radii);
+    bool lastInputFinger_ = false; // ... from a finger: it comes with its press, never before it
     bool lastInputPen_ = false; // the last mouse event came from a pen (SDL_PEN_MOUSEID)
     bool penSeen_ = false;
     BrushType strokeBrush_ = BrushType::Standard;
@@ -5885,6 +5908,7 @@ private:
     bool takeRunning() const;               // the take is playing: every frame is wanted, the real pointer kept out
     void takeBeforeFrame();                 // before the UI is built: the script's next input, at the wall clock's pace
     void takeBeforeSwap(int fbW, int fbH);  // after drawing, before showing: timing, lag, video; the end
+    void takeCardTime(uint64_t frame, double gpuMs, double cpuBeforeDrawMs); // a frame's timer has answered: into its row
     void drawTakeHud();                     // from drawUi: the HUD and the script's pointer
     // ---- end Sculpt Timeline ----
 };

@@ -1,0 +1,24 @@
+# At rest the frames end: something is sent to the card in every frame (SF_PICTURE_AHEAD=restless), so no picture can be taken, and that is given up.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+camera 0 0
+key f
+wait_idle 30
+brush_size 14
+wait 1
+mouse_move 0.44 0.44
+wait 3
+expect_value picture_ahead_asked > 0
+expect_value picture_ahead_taken == 0
+remember picture_ahead_asked asked
+wait 1
+expect_value picture_ahead_asked == $asked
+# (another view: another rest)
+camera 30 0
+wait_idle 30
+mouse_move 0.45 0.45
+wait 3
+expect_value picture_ahead_taken == 0
+remember picture_ahead_asked again
+wait 1
+expect_value picture_ahead_asked == $again

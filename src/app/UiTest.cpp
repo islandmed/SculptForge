@@ -1149,6 +1149,9 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "clay_deep_mesh") return double(app_.doc_.sculptor.clayKeptDeep()); // the same, of the brush on the mesh
     if (name == "dabs_thinned") return double(app_.dabsThinned_); // dabs the brush on the mesh left out to keep up with the pointer, since the start
     if (name == "picture_strokes_waiting") return double(app_.pictureStrokes_.size());
+    if (name == "picture_ahead_asked") return double(app_.renderer_.pictureAheadAsked()); // frames asked for to take a picture at rest, since the start: they end
+    if (name == "picture_ahead_taken") return double(app_.renderer_.pictureAheadTaken());
+    if (name == "picture_near_frames") return double(app_.pictureNearFrames_); // frames in which its memory is being taken as the pen comes near; 0: all there, or none asked for
     if (name == "picture_card_bytes") return double(app_.renderer_.pictureBytes()); // what pictures hold on the graphics card
     if (name == "view_shot") return app_.viewShotAsked_ = true, 1.0; // (SF_PICTURE_SHOTS)
     if (name == "mesh_state_hash") { // positions + normals, every bit (the whole of it in the log: a double holds 53 bits)
@@ -8691,11 +8694,13 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
         if (take_) { // a benchmark take: only what a person does in real time
             const std::string& verb = words[0];
             static const std::set<std::string> skipped = {"shot", "snapshot", "remember", "remember_items", "print", "dump_shortcuts", "dump_ui", "audit_pins", "sweep_ids"};
-            if (takeChecks() && verb.rfind("expect", 0) == 0) { // (skipped, it would look like a check that held)
-                error = scriptName_ + ":" + std::to_string(n) + ": '" + verb + "' checks nothing in a take: write wait_value";
+            const bool checks = verb == "remember" || verb == "expect_value";
+            static const bool tests = takeChecks() || std::getenv("SF_TAKE_TESTS") != nullptr; // (a test's take: only the app's own loop paints on the picture, and it is checked there)
+            if (tests && !checks && (verb.rfind("expect", 0) == 0 || verb.rfind("remember", 0) == 0)) { // (never a check that says nothing)
+                error = scriptName_ + ":" + std::to_string(n) + ": '" + verb + "' isn't checked in a take: only expect_value and remember are";
                 return false;
             }
-            if ((skipped.count(verb) && !(verb == "remember" && takeChecks())) || verb.rfind("expect", 0) == 0) {
+            if (!(tests && checks) && (skipped.count(verb) || verb.rfind("expect", 0) == 0)) {
                 SDL_Log("%s:%d: '%s' skipped (a take checks and shoots nothing)", scriptName_.c_str(), n, verb.c_str());
                 continue;
             }
@@ -8707,7 +8712,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
                 "pen_enter", "pen_press", "pen_sample", "pen_lift", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "click_item_twice", "wheel", "trackpad_scroll", "trackpad_pinch", "mouse_move", "mouse_by", "click_here",
                 "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "finger_nav", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag", "set_left_handed"};
-            if (!allowed.count(verb) && !(verb == "remember" && takeChecks())) {
+            if (!checks && !allowed.count(verb)) {
                 error = scriptName_ + ":" + std::to_string(n) + ": '" + verb +
                         "' can't be used in a benchmark take (only input, the camera and waits play in real time)";
                 return false;

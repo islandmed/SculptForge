@@ -89,6 +89,7 @@ struct RenderSettings {
     bool dimInactive = true;   // Parts other than the active one render slightly darker
     bool motionProxy = false;  // the view is moving (Fast Navigation): draw big meshes' lighter proxy (render/Clusters.h)
     double stillSeconds = 0.0; // how long the view has been still (0 while it moves): coarse levels give way to full detail
+    double idleSeconds = 0.0;  // ... and nobody touched the pen, mouse or keys (hovering counts as touching)
     bool stroking = false;     // a stroke runs (its dabs still landing): coarse levels stay
     // Offline frames (the timelapse, --render): always the full mesh, never its coarse levels. In the view a frame
     // too slow for the still budget stays coarse while edited clusters draw in full until their levels follow, so
@@ -377,7 +378,17 @@ public:
     // takes: 255 all, 0 masked, laid out as `depth`; empty: all of it everywhere.
     void setPictureWanted(bool on) { pictureWanted_ = on; }
     bool holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool facts = false,
-                     std::vector<uint8_t>* takes = nullptr);
+                     std::vector<uint8_t>* takes = nullptr, uint64_t scene = 0);
+    // The same work done while the view rests, a step each call: true: nothing more to do for now. holdPicture with `facts`, the same `scene` (0: not known) and
+    // the same `depth` then finds it done, if what the last frame showed is still the same; else it does it all itself, as ever.
+    bool pictureAhead(const Camera& camera, uint64_t scene, double now, std::vector<float>& depth);
+    bool pictureWasAhead() const { return wasAhead_; }
+    size_t pictureAheadAsked() const { return aheadAsked_; } // frames pictureAhead() wanted, since the start (tests: they end)
+    size_t pictureAheadTaken() const { return aheadTaken_; }
+    // The number of the picture whose depths are in `depth` since a rest, and how large it is: 0 while there is none. pictureAheadGiven(): the one the last holdPicture took, 0: read anew.
+    size_t pictureAheadReady(int& w, int& h) const { return w = pictureRect_.z, h = pictureRect_.w, ahead_ == Ahead::Ready ? aheadTaken_ : 0; }
+    size_t pictureAheadGiven() const { return wasAhead_ ? aheadGiven_ : 0; }
+    glm::ivec2 pictureFrames() { return {picture_.surface().frames(), picture_.surface().wholeFrames()}; } // drawn from the last picture; with nothing kept
     // The frame as drawn can be one: beside other Parts not with X-Ray, a see-through cutter or an active Part of glass.
     bool pictureTakesParts(bool xray) const;
     void setPictureMoved(const float* moved, int x0, int y0, int x1, int y1, float pixelsPerDepth, bool ortho) {
@@ -401,8 +412,14 @@ public:
     void setWaitingOnMesh(size_t n) { waitingOnMesh_ = n; }
     size_t drawnTwice() const { return drawnTwice_; } // tests: pictures drawn with a stroke both in the points and over them
     bool pictureStands() const { return pictureHeld_; }
+    bool showsWaiting(uint32_t id) const { return waitsFor(id); } // the last frame drew Part `id` with them (not while a slow view moves)
     size_t pictureBytes() const { return picture_.bytes(); } // what pictures hold on the card, one standing or not
-    void forgetPicture() { if (!pictureHeld_) picture_.forget(); } // ... given back; the next one takes it anew
+    // ... taken before there is one, a piece each call (a few ms at most): true once the next holdPicture finds all it wants. `pixels`: the picture's own size.
+    bool pictureAtHand(glm::ivec2& pixels) {
+        pixels = {pictureRect_.z, pictureRect_.w};
+        return pictureHeld_ || pictureFrom_.z == 0 || picture_.atHand(pictureFrom_.x, pictureFrom_.y, pixels, drawList_.size() > 1);
+    }
+    void forgetPicture() { if (!pictureHeld_) picture_.forget(), ahead_ = Ahead::None; } // ... given back; the next one takes it anew
     // The held picture needs pictureByDabs: setPictureMoved can't shade its material, or knows nothing of the Parts in front (the view's depth is the active one's by now).
     bool pictureOnlyByDabs() const { return (!pictureLook_.plain() && !pictureSettings_.unlit) || (drawList_.size() > 1 && picture_.hasFacts()); }
     bool readPicture(std::vector<uint8_t>& rgba, int& w, int& h) const; // as the last drawView showed it, top row first (tests)
@@ -599,10 +616,16 @@ public:
     // enough (the app draws until then).
     bool coarsePreviewOnly() const { return previewOnly_; }
     bool coarseStillWanted() const { return stillWanted_; }
+    bool viewCoarse() const { return viewCoarse_; } // the view as last shown had a mesh at a coarse level (no thumbnail or shot counts)
     // The frame governor's GPU timer: the whole frame's GPU time, the CPU's before the 3D view drew (render/Clusters.h:
     // nextGpuMsPerTriangle)
-    void noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs = 0.0, bool waiting = false);
     bool drewWaiting() { return std::exchange(waitDrawn_, false); } // since the last call: points of strokes that wait for the mesh (goes to noteGpuFrame)
+    // `full`: every mesh was drawn in full (drewFull), not at its coarse levels or motion proxies.
+    void noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs = 0.0, bool waiting = false, bool full = false, bool wasTry = false);
+    bool drewFull() const { return lastCoarseClusters_ == 0 && !proxyUsed_; }
+    // The last frame was the one full frame a resting preview tries (Clusters.h: StillRate): its GPU time is wanted now.
+    // Told once: a frame without the 3D view after it is no try.
+    bool takeFullTry() { return std::exchange(fullTry_, false); }
     void setTriangleRate(double millionsPerSecond) { triangleRateM_ = millionsPerSecond; } // (calibration; 0 = unknown)
     void setStroking(bool on) { stroking_ = on; } // a stroke runs: sync leaves the edited clusters' levels until it ends
     // The last syncScene left motion proxies to build (a few milliseconds of them a frame; the rest draw in full).
@@ -919,6 +942,29 @@ private:
     GhostStroke screenStroke_;
     ScreenStroke screenPass_;
     ScreenPicture picture_;
+    // What a frame showed, as far as a picture made from it depends on it.
+    struct FrameShown;
+    FrameShown frameShown(uint64_t scene) const;
+    enum class Ahead : uint8_t { None, No, Taken, Asked, Ready }; // No: not of this frame
+    Ahead ahead_ = Ahead::None;
+    std::shared_ptr<const FrameShown> aheadOf_, seen_; // seen_: the last frame's, the same since seenAt_
+    double seenAt_ = 0.0;
+    std::array<double, 3> aheadMs_{};
+    size_t aheadTaken_ = 0, aheadAsked_ = 0, aheadGiven_ = 0;
+    // One rest: the same model from the same place. Something that is sent to the card in every frame would never let a picture be, and frames be asked for without end.
+    struct Rest {
+        uint64_t scene = 0;
+        glm::mat4 view{1.0f}, proj{1.0f};
+        double since = 0.0; // when frames began to be asked for
+        bool asking = false, given = false;
+        int taken = 0;
+        bool operator==(const Rest& o) const { return scene == o.scene && view == o.view && proj == o.proj; } // (where it is, not what came of it)
+    } rest_;
+    bool stepAhead(const Camera& camera, uint64_t scene, double now, std::vector<float>& depth);
+    bool finishAhead(const Camera& camera); // from Taken to Asked
+    bool takeAhead(const Camera& camera, uint64_t scene, std::vector<float>& depth);
+    bool steady_ = false; // the last frame was as the one before
+    bool wasAhead_ = false, viewSpoiled_ = false; // viewSpoiled_: the view's target was drawn into since the last frame
     bool pictureWanted_ = false, pictureHeld_ = false;
     ScreenSculpt::Waiting waiting_;
     uint32_t waitId_ = 0;
@@ -1015,7 +1061,6 @@ private:
     size_t lastCoarseClusters_ = 0;
     bool previewOnly_ = false, stillWanted_ = false, stroking_ = false;
     uint64_t fullUploads_ = 0;
-    double gpuMsPerTriangle_ = 0.0; // measured (moving average), 0 = not yet
     // The same while strokes wait for the mesh and its points go through their dabs first: many times as much, so a turning view gets a budget of
     // its own (waitingBudget). Not known yet: taken as slow, a coarse frame or two instead of a long one.
     double waitMsPerTriangle_ = 0.0;
@@ -1023,6 +1068,28 @@ private:
     int waitSlow_ = 0;           // frames in a row over 100 ms that did
     bool waitHidden_ = false;    // this frame leaves the strokes out
     size_t waitingBudget(size_t budget) const;
+    StillRate stillRate_; // the measured GPU time per triangle
+    bool fullTry_ = false;
+    bool viewPass_ = false; // draw() draws the view itself
+    bool viewCoarse_ = false;
+    bool aside_ = false;    // ... something else (Aside)
+    // Around a draw() that isn't the view's (a thumbnail, the silhouette): what the view's last frame drew stays told.
+    struct Aside {
+        Renderer& r;
+        const size_t drawn = r.lastDrawn_, coarse = r.lastCoarseClusters_;
+        const bool preview = r.previewOnly_, still = r.stillWanted_, proxy = r.proxyUsed_, before = r.aside_;
+        explicit Aside(Renderer& renderer) : r(renderer) { r.aside_ = true; }
+        Aside(const Aside&) = delete;
+        Aside& operator=(const Aside&) = delete;
+        ~Aside() {
+            r.lastDrawn_ = drawn, r.lastCoarseClusters_ = coarse;
+            r.previewOnly_ = preview, r.stillWanted_ = still, r.proxyUsed_ = proxy, r.aside_ = before;
+        }
+    };
+    double previewMs_ = 0.0, previewLimitMs_ = 100.0; // what stayed on its preview in the last frame: its estimate in full
+    uint64_t previewTriangles_ = 0;
+    StillRate waitRate_;  // ... and with waiting strokes drawn: what the view at rest goes by
+    bool previewWaits_ = false;
     double triangleRateM_ = 0.0;    // calibrated, million triangles a second (0 = unknown)
     std::vector<uint8_t> coarseLevel_;
     // `litsphere`: the mesh's own (SceneMesh::litsphere), kLitSphereScene = settings.litsphere.

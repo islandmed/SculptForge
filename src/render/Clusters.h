@@ -172,6 +172,27 @@ struct CoarseFrame {
 };
 CoarseDraw coarseDraw(const CoarseFrame& f);
 
+// The rate for the estimate above is measured on whole frames, so what doesn't grow with the triangles (shadows,
+// occlusion, the picture's size) counts as theirs: 6.5 ms over a coarse level's 1.8M triangles read as 100 ms for 28M,
+// and coarse frames never measured the full mesh to correct it. So a view that rests on "Preview detail", with nobody
+// at the pen, mouse or keys for kFullTryDelay seconds, draws ONE full frame and measures it.
+struct StillRate {
+    static constexpr double kFullTryDelay = 1.0;
+    double any = 0.0, full = 0.0;    // ms per triangle: every frame's average, and by full frames (0 = none yet)
+    uint64_t fullTriangles = 0;      // the biggest view `full` was measured on
+    uint64_t tried = 0;              // the triangles in view at the last try (0 = none)
+    bool slow = false;               // that try was over the budget
+
+    // Both rates are too high by their fixed costs, so the lower one; after a try that was too slow, the full one alone.
+    double rate() const { return slow || !(any > 0.0) ? (full > 0.0 ? full : any) : full > 0.0 && full < any ? full : any; }
+    // A try is due: the estimate under six times the budget (a really slow GPU isn't asked), one and a half after a try
+    // that was too slow, and the triangles in view changed by a quarter since the last.
+    bool tryWanted(double guessMs, double stillFrameMs, uint64_t triangles) const;
+    // A frame's GPU time. A smaller view never replaces what a big one measured (its fixed costs weigh more: zooming in
+    // and out would end on the preview again), but corrects it: down by a lower rate, up when it alone took longer.
+    void note(double gpuMs, double cpuBeforeDrawMs, uint64_t triangles, bool fullFrame, bool wasTry, double stillFrameMs);
+};
+
 // The measured GPU time per drawn triangle (ms; 0 = none yet), a moving average of whole-frame timer queries, after
 // one more frame: `gpuMs` for `triangles`, of which `cpuBeforeDrawMs` the CPU spent before the 3D view's first draw
 // (the UI, an action, the upload: the GPU waits through it inside the query). Frames too small to say, and samples
