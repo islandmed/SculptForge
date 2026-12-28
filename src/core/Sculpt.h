@@ -644,6 +644,7 @@ public:
     // or hidden faces (the grid masks per point and keeps hidden patches whole) or an alpha.
     // SF_MICRO_BASE=0: always the grid (A/B).
     static constexpr float kMicroBaseSpan = 16.0f;
+    static bool microBaseBig(const MicroMesh& mm, float radius) { return mm.baseEdge > 0.0f && radius >= kMicroBaseSpan * mm.baseEdge; }
     bool microBaseDabs = microBaseDefault();
     // Set by the app while it places the dabs still waiting when the pen lifts: those big micro dabs go through the
     // plain mesh's path, fused (SculptBatch.cpp), not one base pass each (a 240 px stroke's release on Lucy 112M:

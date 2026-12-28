@@ -14,6 +14,7 @@
 
 #include "core/Image.h"
 #include "core/Micro.h"
+#include "core/Sculpt.h"
 #include "render/GL.h"
 
 #include <cstring>
@@ -88,8 +89,23 @@ static bool softwareCard() {
 // The shown model is one for strokes on the picture, whatever stands in the way of the next one (symmetry, a brush): their programs are made at rest.
 bool App::screenFirstSoon() const { return screenFirstOn() && !softwareCard(); }
 
+// Strokes on the picture of a Micro level: not yet for anyone (SF_PICTURE_MICRO=1: tests and measurements).
+static bool pictureMicro() {
+    static const bool on = [] { const char* v = std::getenv("SF_PICTURE_MICRO"); return v && *v == '1'; }();
+    return on;
+}
+
+bool App::screenFirstMicroBig(const ScreenSculpt& pic, float x, float y, float pressure) const {
+    const Mesh& mesh = doc_.mesh;
+    if (!mesh.micro) return true;
+    const DabSettings st = dabSettings(); // (as screenFirstDab: today's stroke is decided by its first dab too)
+    const CanvasRect c = canvasRect();
+    const float scale = c.h > 0.0f ? pic.height() / c.h : 1.0f, size = st.pressureSize ? std::max(st.pressureCurve.apply(pressure), 0.05f) : 1.0f;
+    return Sculptor::microBaseBig(*mesh.micro, brushInMesh(pictureView_, screenDepth_, (x - c.x) * scale, (c.h - (y - c.y)) * scale, st.radiusPx * scale * size));
+}
+
 bool App::screenFirstAhead() const {
-    return screenFirstOn() && doc_.mesh.vertexCount() >= heavyFrom() && !doc_.mesh.micro && !softwareCard() && !renderer_.pictureFailed();
+    return screenFirstOn() && doc_.mesh.vertexCount() >= heavyFrom() && (!doc_.mesh.micro || pictureMicro()) && !softwareCard() && !renderer_.pictureFailed();
 }
 
 const char* App::screenFirstRefusal(bool anyBrush) {
@@ -106,7 +122,8 @@ const char* App::screenFirstRefusal(bool anyBrush) {
     if (Sculptor::copies(symmetry_).size() != 1) return "symmetry";
     if (!mesh.layers.empty()) return "layers";
     if (mesh.hasMask()) return "a mask";
-    if (mesh.micro || mesh.hasHidden() || doc_.sculptor.dyntopo.enabled) return "Micro, hidden faces or Dynamic";
+    if ((mesh.micro && !pictureMicro()) || mesh.hasHidden() || doc_.sculptor.dyntopo.enabled) return "Micro, hidden faces or Dynamic";
+    if (mesh.micro && (!microMatches(mesh) || mesh.micro->hasMask() || mesh.micro->focus || !doc_.sculptor.microBaseDabs)) return "Micro, hidden faces or Dynamic"; // (masked, or streamed: its heights come and go under the pen)
     if (doc_.sculptor.partBlend) return "more than one Part"; // (Blend across Parts, set for Smooth only)
     if (const char* why = screenFirstPlaceRefusal()) return why; // (ScreenFirstParts.cpp)
     if (renderSettings_.xray || doc_.activePartInfo().glass.active()) return "a see-through Part";
@@ -199,6 +216,7 @@ bool App::screenFirstReady(bool last) {
     const bool fresh = !doc_.mesh.topologyDirty && doc_.mesh.dirtyBegin >= doc_.mesh.dirtyEnd && !perf_.proxyNow;
     // The card moves the picture by the dabs (SF_PICTURE_CARD=0: the processor, pixel by pixel, as before).
     static const bool card = [] { const char* s = std::getenv("SF_PICTURE_CARD"); return !s || *s != '0'; }();
+    bool small = false; // (on a Micro level: its grid takes the stroke)
     if (fresh && screenFirstHold(v, card)) {
         const double read = msSince(t0);
         const size_t given = renderer_.pictureAheadGiven(), on = std::exchange(picture_->ahead, 0);
@@ -206,11 +224,12 @@ bool App::screenFirstReady(bool last) {
         if (begun) screenFirstCheck(v);
         if (begun || picture_->pic.begin(v, screenDepth_)) {
             const double deep = msSince(t0) - read;
+            pictureView_ = v;
+            small = !screenFirstMicroBig(picture_->pic, lastX_, lastY_, waitingSamples_.empty() ? lastStrokePressure_ : waitingSamples_.front().p0);
             pictureByCard_ = card && renderer_.pictureByDabs(v.view, v.proj);
             const double ready = msSince(t0) - read - deep;
-            if (pictureByCard_ || !renderer_.pictureOnlyByDabs()) { // (else the stroke would not show: the mesh takes it)
+            if (!small && (pictureByCard_ || !renderer_.pictureOnlyByDabs())) { // (else the stroke would not show: the mesh takes it)
                 if (pictureByCard_) picture_->pic.roam();
-                pictureView_ = v;
                 screenFirstGround();
                 screenFirst_ = ScreenFirst::Painting;
                 screenFirstCamera_ = camera_, screenFirstPlace_ = doc_.activePartInfo().transform, screenFirstPart_ = doc_.activePartInfo().id;
@@ -229,12 +248,12 @@ bool App::screenFirstReady(bool last) {
             }
         }
     }
-    if (!last && !renderer_.pictureFailed() && ++screenFirstWaits_ < 5) return false;
-    SDL_Log("picture stroke: no picture to paint on, the mesh takes this stroke");
+    if (!small && !last && !renderer_.pictureFailed() && ++screenFirstWaits_ < 5) return false;
+    SDL_Log("picture stroke: %s, the mesh takes this stroke", small ? "a small brush on a Micro level" : "no picture to paint on");
     renderer_.dropPicture();
     screenFirst_ = ScreenFirst::Off;
     picture_.reset();
-    pictureWhy_ = renderer_.pictureFailed() ? "this graphics card" : "the view was not ready";
+    pictureWhy_ = small ? "this brush" : renderer_.pictureFailed() ? "this graphics card" : "the view was not ready";
     asyncStroke_ = asyncStrokeAllowed(); // (on the solver thread, as beginStroke would have had it: no recipe and no alpha here)
     return true;
 }
@@ -488,6 +507,7 @@ void App::screenFirstShow() {
         const Camera now = camera_;
         camera_ = screenFirstCamera_;
         if (screenFirstRelease()) drag_ = Drag::None;
+        if (doc_.mesh.micro) screenFirstFlush();
         camera_ = now;
         return;
     }
@@ -571,7 +591,7 @@ bool App::screenFirstRelease() {
     picture_->lift = liftAt_ = SDL_GetTicksNS();
     pictureStrokes_.push_back(std::move(picture_));
     screenFirst_ = ScreenFirst::Off;
-    asyncStroke_ = strokeFinishing_ = true; // (the solver thread writes it onto the mesh, as a predictive stroke's end work: pumpStroke)
+    asyncStroke_ = strokeFinishing_ = !doc_.mesh.micro; // (the solver thread writes it onto the mesh, as a predictive stroke's end work: pumpStroke; on a Micro level the caller, at once)
     strokeEndWorkMs_ = 0.0;
     strokeFinalizeCount_ = 0;
     return true;
@@ -671,7 +691,7 @@ void App::screenFirstLay(PictureStroke& p) {
     pic.lay(doc_.mesh, pictureScratch_, points, moves);
     pictureKeptDeep_ = pic.keptDeep();
     const double laid = msSince(t0);
-    doc_.sculptor.moveVertices(doc_.mesh, doc_.bvh, points, moves);
+    doc_.sculptor.layMoves(doc_.mesh, doc_.bvh, points, moves);
     SDL_Log("picture stroke: %zu dabs (%.2f ms each, shown in between %.1f ms in all, at most %.1f ms in a frame) on %zu points in %.1f ms: laid %.1f (%s), moved with normals and tree %.1f", pic.dabs(),
             p.pic.dabs() ? p.dabMs / double(p.pic.dabs()) : 0.0, p.shownMs, p.worstMs, points.size(), msSince(t0), laid, pic.layLog().c_str(), msSince(t0) - laid);
     const double *whole = p.pic.dabParts(false), *shown = p.pic.dabParts(true);
@@ -1043,6 +1063,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     }
     const ScreenSculpt::Dab press = screenFirstBrush(last, x, y);
     // (thinned, or begun on a turned drawing: that stroke is done again whatever its points)
+    if (!screenFirstMicroBig(last, x, y, strokePressure())) return waits("a small brush on a Micro level");
     const bool bare = last.doubted() && last.groundPoints() == 0;
     if (!last.thinned() && !bare && !last.grounded(press)) return waits("the brush is much smaller");
     // (a brush made much smaller: once those strokes are laid, a new picture and more points)

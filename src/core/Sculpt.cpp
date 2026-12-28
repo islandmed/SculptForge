@@ -914,8 +914,7 @@ bool Sculptor::microBaseDab(const Mesh& mesh, BrushType type, const DabParams& p
         const MicroMesh& mm = *mesh.micro;
         microBase_ = microBaseDabs && (type == BrushType::Standard || type == BrushType::Clay || type == BrushType::Inflate) &&
                              !mm.hasMask() && mesh.mask.empty() && !mesh.hasHidden() && !(p.alpha && !p.alpha->empty()) && !p.stencil.active() &&
-                             mesh.layers.empty() && !dyntopo.enabled && mm.baseEdge > 0.0f &&
-                             p.radius >= kMicroBaseSpan * mm.baseEdge
+                             mesh.layers.empty() && !dyntopo.enabled && microBaseBig(mm, p.radius)
                          ? 1
                          : 0;
     }
