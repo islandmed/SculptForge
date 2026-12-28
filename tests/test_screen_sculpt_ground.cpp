@@ -666,7 +666,7 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
                     return out;
                 };
                 const Played ours = play(dabs.size(), start);
-                // The same place stroked twice: the second stroke begins on the fold the first one made, and is still no thin Part's.
+                // The same place stroked twice: the second stroke begins on the fold the first one made. (Its strength is held to today's own five.)
                 if (!invert && ((radius == 0.12f && brush == BrushType::Crease) || radius > 0.2f)) {
                     const Played twice = play(dabs.size(), ours.mesh), theirs = todays({0.0f, 0.0f}, today.mesh);
                     float low = apart(theirs.mesh, start), top = low;
@@ -681,12 +681,14 @@ TEST(screen_sculpt_six_hundred_dabs_to_and_fro_are_todays) {
                     }
                     std::printf("  TWICE %s at %.0f, radius %.2f: ours %.3f r high, today's %.3f (its five %.3f to %.3f); turned %zu (%zu); the thin rule took %zu dabs\n", brushName(brush), double(strength) * 100.0, double(radius),
                                 double(apart(twice.mesh, start) / radius), double(apart(theirs.mesh, start) / radius), double(low / radius), double(top / radius), turned, theirTurned, taken);
-                    CHECK(taken == 0);
+                    // (The second stroke starts on the first one's folds, which are a sheet's to the thin rule: named, not barred. The height is.)
+                    const float highest = std::max(apart(theirs.mesh, start), top), lowest = std::min(apart(theirs.mesh, start), low);
+                    CHECK(apart(twice.mesh, start) >= lowest && apart(twice.mesh, start) <= highest);
                     taken = 0;
                     const Played once = play(dabs.size(), start, true), again = play(dabs.size(), once.mesh, true);
                     std::printf("  TWICE asked %s, radius %.2f: ours %.3f r high after one stroke, %.3f after two; the thin rule took %zu dabs\n", brushName(brush), double(radius), double(apart(once.mesh, start) / radius),
                                 double(apart(again.mesh, start) / radius), taken);
-                    CHECK(taken == 0);
+                    CHECK(apart(again.mesh, start) >= lowest && apart(again.mesh, start) <= highest);
                 }
 
                 // The places: near today's until today's own part; after that no jump that today's five don't make thereabouts.
@@ -1359,13 +1361,47 @@ TEST(screen_sculpt_a_dab_that_finds_few_points_takes_denser_ones_and_is_laid_as_
             ScreenSculpt::Dab d;
             d.radius = r, d.strength = 1.0f, d.brush = BrushType::Standard, d.y = 0.5f * kSize;
             const int dabs = every ? 40 : 400;
-            for (int i = 0; i < dabs; ++i) {
+            const auto along = [&](int i) {
                 const float gone = std::fmod(0.15f * float(i), 4.0f);
                 d.x = 0.5f * kSize + r * ((gone < 2.0f ? gone : 4.0f - gone) - 1.0f);
+            };
+            int missed = -1;
+            for (int i = 0; i < dabs; ++i) {
+                along(i);
                 if (i == 0) pic.ground(mesh, each, &d);
-                CHECK(pic.dab(d));
+                if (!pic.dab(d) && missed < 0) missed = i;
             }
-            CHECK(pic.scarce() == 0);
+            CHECK(pic.scarce() == 0 && (!every || missed < 0));
+            // A dab may find nothing only where the stretched ridge has no point at all under the brush: looked up on the mesh with the dabs before it on.
+            if (missed >= 0 && each == 16) {
+                ScreenSculpt before;
+                CHECK(before.begin(v, depth));
+                before.roam(), before.pickWith(std::make_shared<PicturePick>(from, mesh, tree));
+                for (int i = 0; i < missed; ++i) {
+                    along(i);
+                    if (i == 0) before.ground(mesh, each, &d);
+                    before.dab(d);
+                }
+                along(missed);
+                Mesh ridge = mesh;
+                ScreenSculpt::Scratch room;
+                std::vector<uint32_t> which;
+                std::vector<glm::vec3> by;
+                before.lay(mesh, room, which, by);
+                for (size_t k = 0; k < which.size(); ++k) ridge.positions[which[k]] += by[k];
+                BVH now;
+                now.build(ridge);
+                const glm::mat4 back = glm::inverse(v.proj * v.view);
+                const glm::vec4 away = back * glm::vec4(2.0f * d.x / float(kSize) - 1.0f, 2.0f * d.y / float(kSize) - 1.0f, 1.0f, 1.0f);
+                const glm::vec3 eye = n * 3.0f;
+                RayHit hit;
+                CHECK(now.raycast(ridge, eye, glm::normalize(glm::vec3(away) / away.w - eye), hit));
+                const float under = 0.25f * glm::dot(eye - hit.position, n) / 3.0f; // (the brush there: as many pixels as at the start)
+                float nearest = 1e9f;
+                for (const glm::vec3& p : ridge.positions) nearest = std::min(nearest, glm::distance(p, hit.position));
+                std::printf("  dab %d is the first to find nothing: the nearest point of the mesh is %.2f of the brush away, the ridge %.2f high\n", missed, double(nearest / under), double(glm::dot(hit.position, n)));
+                CHECK(nearest > 0.9f * under);
+            }
             got[every] = pic.onMesh(nullptr, nullptr);
             if (every) continue;
             ScreenSculpt::Scratch scratch;

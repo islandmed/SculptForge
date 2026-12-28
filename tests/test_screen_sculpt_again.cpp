@@ -348,7 +348,7 @@ TEST(screen_sculpt_a_stroke_done_again_at_the_outline_is_the_one_that_waited_whi
         beside.proj = glm::translate(glm::mat4(1.0f), glm::vec3(-2.0f * aside / float(kSide), 0.0f)) * v.proj;
         const std::vector<float> drawn = ScreenSculpt::castDepth(beside, all, Ball::by(before, now));
         float off[3];
-        for (const int way : {0, 1, 2}) { // the dabs' places from the pictures; from the mesh; from the mesh, and too few points for any plane
+        for (const int way : {0, 1, 2}) { // the dabs' places from the pictures; from the mesh; from the mesh, and too few points go along for any plane
             const bool mesh = way > 0;
             const ScreenSculpt::Press points = way == 2 ? ScreenSculpt::Press{size_t(1) << 14, std::nullopt, {}, false, {}, {}, {}} : ScreenSculpt::Press{1, q, {}, false, {}, {}, {}};
             const auto picker = [&] { return mesh ? std::make_shared<PicturePick>(from, before, now) : nullptr; };
@@ -360,14 +360,9 @@ TEST(screen_sculpt_a_stroke_done_again_at_the_outline_is_the_one_that_waited_whi
             draw(waited, c.b, c.back);
             Mesh redone = before, truth = before;
             Ball::lay(anew, redone);
-            // (a dab with too few points for its plane: the stroke is done again before it is laid, waited or not)
-            ScreenSculpt settled;
-            CHECK(waited.doubted() == (way == 2));
-            if (way == 2) {
-                CHECK(waited.scarce() > 0 && anew.scarce() > 0);
-                CHECK(waited.again(settled, before, points, Ball::by(before, now), picker()) == ScreenSculpt::Again::Done);
-            }
-            ScreenSculpt& final = way == 2 ? settled : waited;
+            // (too few go along: each dab asks the mesh for the rest, and its plane stands)
+            CHECK(!waited.doubted() && waited.scarce() == 0 && anew.scarce() == 0);
+            ScreenSculpt& final = waited;
             Ball::lay(final, truth);
             off[way] = farthest(redone, truth) / farthest(before, truth);
             if (!mesh) continue;
