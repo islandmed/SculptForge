@@ -635,6 +635,9 @@ public:
     // The last frame was the one full frame a resting preview tries (Clusters.h: StillRate): its GPU time is wanted now.
     // Told once: a frame without the 3D view after it is no try.
     bool takeFullTry() { return std::exchange(fullTry_, false); }
+    // Told once: the view's meshes were drawn since the last call. Not so in a frame that shows the picture a stroke is painted on: it says
+    // nothing of what the model costs (lastDrawnTriangles() is still the frame's before it).
+    bool takeViewDrawn() { return std::exchange(viewDrawn_, false); }
     void setTriangleRate(double millionsPerSecond) { triangleRateM_ = millionsPerSecond; } // (calibration; 0 = unknown)
     void setStroking(bool on) { stroking_ = on; } // a stroke runs: sync leaves the edited clusters' levels until it ends
     // The last syncScene left motion proxies to build (a few milliseconds of them a frame; the rest draw in full).
@@ -1120,6 +1123,7 @@ private:
     bool forceBackfaces_ = false; // this frame: RenderSettings::backfaceCulling (#68), back faces never drawn
     std::vector<uint32_t> cullScratch_;
     size_t lastDrawn_ = 0;
+    bool viewDrawn_ = false; // (takeViewDrawn)
     // The frame draw() is drawing: matrices, the view's rectangle (x, y, w, h) and its culling.
     glm::mat4 frameView_{1.0f}, frameProj_{1.0f};
     glm::vec4 frameViewport_{0.0f};

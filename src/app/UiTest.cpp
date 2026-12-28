@@ -1228,6 +1228,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "sdiv_levels") return double(subdivLevelCount(m));
     if (name == "antialiasing") return double(app_.uiPrefs_.antialiasing);
     if (name == "view_samples") return double(app_.perf_.samplesWanted);
+    if (name == "frames_measured") return app_.hwProfile_ ? double(app_.hwProfile_->framesMeasured) : -1.0; // (for the frame governor)
+    if (name == "frames_left_out") return app_.hwProfile_ ? double(app_.hwProfile_->framesLeftOut) : -1.0;  // (no view drawn: the picture under a stroke)
     if (name == "multithreading") return ThreadPool::shared().serial() ? 0.0 : 1.0;
     if (name == "threads") return double(ThreadPool::shared().threads()); // the shared pool's size now (workers + the caller)
     if (name == "predictive_strokes") return app_.predictiveStrokes() ? 1.0 : 0.0;

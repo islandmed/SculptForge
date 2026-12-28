@@ -41,7 +41,9 @@ struct HwProfileUi {
         double cpuBeforeDrawMs; // the GPU waited through it inside the frame's timer query
         bool waiting = false;   // points of strokes that wait for the mesh were drawn (Renderer::drewWaiting)
         bool full = false, tried = false;       // every mesh in full detail (Renderer::drewFull), the view at rest; the try (takeFullTry)
+        bool drawn = false;                     // the view was drawn (Renderer::takeViewDrawn): only then a measurement
     };
+    uint64_t framesMeasured = 0, framesLeftOut = 0; // frames that told what the view costs; the interface alone, or a picture under a stroke
     std::deque<Pending> pending;   // frames waiting for their GPU time
     uint64_t revision = 0;         // performanceSettingsRevision() when last applied
     int displayHz = 0;
