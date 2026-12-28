@@ -19,7 +19,8 @@ cat > "$S/bin/gh" <<'SH'
 echo "$*" >> "$GH_LOG"
 case "$1 $2" in
   "release view") cat "$GH_ASSETS" ;;
-  "run list") echo 4242 ;;
+  "run list") # (release_run asks for the runs of the tag with the commit each ran on; jq is gh's own here)
+    if [ -n "${GH_RUNS:-}" ]; then while [ $# -gt 0 ]; do [ "$1" = -q ] && q=$2; shift; done; jq -r "$q" "$GH_RUNS"; else echo 4242; fi ;;
   "run view") case "$*" in *status*) echo completed ;; *) echo success ;; esac ;;
   "run download")
     while [ $# -gt 0 ]; do [ "$1" = -n ] && name=$2; [ "$1" = -D ] && dir=$2; shift; done
@@ -45,7 +46,7 @@ resume() { echo "resume-$1"; }
 gh_watch() { return 0; }
 infra_retry() { return 1; }
 run_failed_where() { echo "?"; }
-for f in step_release release_ready min_assets release_body_headline apk_missing apk_lacks apk_have_signer apk_run_why apk_manifest_why apk_verify_by_run release_apk; do
+for f in step_release release_run release_ready min_assets release_body_headline apk_missing apk_lacks apk_have_signer apk_run_why apk_manifest_why apk_verify_by_run release_apk; do
     grep -q "^$f()" "$ROOT/scripts/release.sh" || continue # (step_release says if one it calls is missing)
     # shellcheck disable=SC1090
     eval "$(sed -n "/^$f()/,/^}/p" "$ROOT/scripts/release.sh")" # not source <(...): macOS bash 3.2 cannot
@@ -53,6 +54,16 @@ done
 git init -q "$S/repo" && (cd "$S/repo" && git -c user.name=t -c user.email=t@e commit -q --allow-empty -m beta && git tag v9.9.9-beta.1)
 tagsha=$(git -C "$S/repo" rev-parse v9.9.9-beta.1)
 git() { if [ "$1 $2" = "rev-parse v9.9.9-beta.1^{commit}" ]; then echo "$tagsha"; else command git "$@"; fi; }
+
+# 0. a tag that was moved: its Release run is the one of the commit it names now, never the old commit's failed one; none yet = empty (step_release waits)
+if command -v jq >/dev/null; then
+    T=v9.9.9-beta.1 GH_RUNS=$S/runs.json; export GH_RUNS
+    echo '[{"databaseId":7,"headSha":"0000000000000000000000000000000000000000"}]' > "$GH_RUNS"
+    [ -z "$(release_run)" ] || fail "release_run took the old commit's run: $(release_run)"
+    echo '[{"databaseId":9,"headSha":"'"$tagsha"'"},{"databaseId":8,"headSha":"'"$tagsha"'"},{"databaseId":7,"headSha":"0000000000000000000000000000000000000000"}]' > "$GH_RUNS"
+    [ "$(release_run)" = 9 ] || fail "release_run: want the newest run of the tagged commit, got '$(release_run)'"
+    unset GH_RUNS T
+fi
 
 # 1. the beta, the whole step: no stop, both APKs and their sums to the private repository only
 export SF_APK_PUBLISH=1 # (the .apk switch is off by default, owner 12-05; tests/release_apk_test.sh covers the off state)
