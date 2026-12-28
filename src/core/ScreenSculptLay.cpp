@@ -643,15 +643,18 @@ void ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step) {
         return glm::dot(o, o) < radius * radius || (twins && glm::dot(there, there) < radius * radius);
     };
     // Every point that may lie in the ball now, or in the image's (Picker::within: by the boxes as the dabs so far leave them, asked anew for every dab).
+    const auto keep = [&](uint32_t v) {
+        if (twins) v = std::min(v, twins->at(mesh, v)); // (the lower one of a pair brings both)
+        return set.has(v, n) && !loose(mesh, v);
+    };
     a.around.clear();
-    picker_->within(center, reach, a.around);
+    picker_->within(center, reach, keep, a.around);
     if (twins) {
         std::vector<uint32_t> there;
-        picker_->within(image, reach, there);
+        picker_->within(image, reach, keep, there);
         a.around.insert(a.around.end(), there.begin(), there.end());
-        for (uint32_t& v : a.around) v = std::min(v, twins->at(mesh, v)); // (the lower one of a pair brings both)
+        for (uint32_t& v : a.around) v = std::min(v, twins->at(mesh, v));
     }
-    std::erase_if(a.around, [&](uint32_t v) { return !set.has(v, n) || loose(mesh, v); });
     // The order the sums go in, to the bit: by point number; where the rows are few, row by row and within one as Step::of has them.
     if (rows <= size_t(1) << 18 && level > 0) {
         const auto place = [&](uint32_t v) {

@@ -307,6 +307,7 @@ struct MeshRay::State {
     Met<Ground> ground;
     std::atomic<size_t> pieces{0}; // bytes of what they hold beside themselves
     std::vector<uint32_t> stack;
+    std::vector<uint64_t> listed; // within(): the points it has met
     std::vector<uint32_t> entered, joined; // cast()'s: leaves whose corners are still to be brought up, nodes to take from their children then
     std::vector<std::pair<uint32_t, Corner*>> due;
     std::vector<Ball> balls; // one per full block
@@ -747,11 +748,20 @@ const MeshRay::At& MeshRay::at(uint32_t v) {
     return g.at;
 }
 
-void MeshRay::within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) {
+void MeshRay::within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points) {
     points.clear();
     if (!s_ || s_->tree->nodeCount() == 0) return;
     State& s = *s_;
     const Mesh& mesh = *s.start;
+    s.listed.resize((mesh.vertexCount() + 63) / 64, 0); // (a bit for every point listed or turned down, all clear again at the end)
+    size_t low = s.listed.size(), high = 0;
+    const auto one = [&](uint32_t v) {
+        const size_t w = v / 64;
+        const uint64_t bit = uint64_t(1) << (v % 64);
+        if (s.listed[w] & bit) return;
+        s.listed[w] |= bit, low = std::min(low, w), high = std::max(high, w + 1);
+        if (keep(v)) points.push_back(v);
+    };
     s.stack.assign(1, 0);
     while (!s.stack.empty()) {
         const uint32_t n = s.stack.back();
@@ -765,11 +775,10 @@ void MeshRay::within(const glm::vec3& centre, float radius, std::vector<uint32_t
         trianglesUnder(*s.tree, n, [&](uint32_t id) {
             if (id >= mesh.triangles.size()) return;
             const auto& t = mesh.triangles[id];
-            points.push_back(t.x), points.push_back(t.y), points.push_back(t.z);
+            one(t.x), one(t.y), one(t.z);
         });
     }
-    std::sort(points.begin(), points.end());
-    points.erase(std::unique(points.begin(), points.end()), points.end());
+    if (low < high) std::fill(s.listed.begin() + ptrdiff_t(low), s.listed.begin() + ptrdiff_t(high), 0);
 }
 
 size_t MeshRay::outside() {

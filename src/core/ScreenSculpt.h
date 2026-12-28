@@ -348,8 +348,8 @@ public:
         virtual void laid(const OnMesh& dab) = 0;                         // a whole dab, once, in order
         virtual void mirrored(const SymCopy& copy) = 0; // the dabs laid have this image (mirror()); told before each
         // The points a dab's plane is made of, for a brush too small for those that go along: every point that may lie in this ball as the dabs so far leave the
-        // mesh (more may come along, none may be missing), by number; and a point as those dabs leave it.
-        virtual void within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) = 0;
+        // mesh (more may come along, none may be missing) and that `keep` takes, each once, in no order; and a point as those dabs leave it.
+        virtual void within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points) = 0;
         struct Stands {
             glm::vec3 x{0.0f}, normal{0.0f}, lean{0.0f}; // lean: how fast the weights grow there
             float weight = 1.0f;                         // below 0: not there. Asked once a point and stroke

@@ -322,10 +322,10 @@ public:
         now_.recomputeAllNormals();
         tree_.build(now_);
     }
-    void within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) override {
+    void within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points) override {
         points.clear();
         for (uint32_t v = 0; v < start_.vertexCount(); ++v)
-            if (glm::distance(now_.positions[v], centre) <= 1.001f * radius) points.push_back(v);
+            if (glm::distance(now_.positions[v], centre) <= 1.001f * radius && keep(v)) points.push_back(v);
     }
     Stands point(uint32_t v) override { return {now_.positions[v], now_.normals[v], glm::vec3(0.0f), 1.0f}; }
     glm::vec3 place(uint32_t v) override { return now_.positions[v]; }
@@ -809,7 +809,8 @@ TEST(screen_sculpt_normals_asked_alone_are_those_of_the_whole_points) {
         for (size_t i = 0; i < dabs.size(); ++i) {
             if (i % 3 == 0) {
                 std::vector<uint32_t> points;
-                whole.within(dabs[i].kernel.center, 1.5f * dabs[i].kernel.r, points);
+                whole.within(dabs[i].kernel.center, 1.5f * dabs[i].kernel.r, [](uint32_t) { return true; }, points);
+                std::sort(points.begin(), points.end());
                 std::erase_if(points, [&](uint32_t v) { return (v + i) % 5 == 0; }); // (not always the same ones)
                 std::vector<glm::vec3> normals(points.size());
                 alone.normals(points, normals.data());
@@ -836,9 +837,10 @@ namespace {
 struct OffersAll : PicturePick {
     size_t n;
     OffersAll(const PicturePickFrom& from, const Mesh& mesh, const BVH& tree) : PicturePick(from, mesh, tree), n(mesh.vertexCount()) {}
-    void within(const glm::vec3&, float, std::vector<uint32_t>& points) override {
-        points.resize(n);
-        for (uint32_t v = 0; v < n; ++v) points[v] = v;
+    void within(const glm::vec3&, float, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points) override {
+        points.clear();
+        for (uint32_t v = 0; v < n; ++v)
+            if (keep(v)) points.push_back(v);
     }
 };
 } // namespace
