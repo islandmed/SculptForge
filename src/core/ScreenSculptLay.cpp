@@ -1070,7 +1070,7 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
             // sheet. The cut stays kTrimFloor of the radius off the far wall (which it never moves). Continuous: no dab flips.
             if (k.type == BrushType::Trim && k.sign > 0.0f) {
                 const double under = double(k.r) * (kTrimFloor + 0.02 * double(k.s)); // (the cut lies 0.02 s r under the plane's place)
-                const double stands = glm::dot(of.center / of.weight - (glm::dvec3(center) + of.awayAt / of.awayWeight), front);
+                const double stands = glm::dot(of.center / of.weight - (glm::dvec3(center) + of.wasAwayAt / of.awayWeight), front);
                 if (stands < under) of.center += front * (take * (under - stands) * of.weight);
             }
         }
