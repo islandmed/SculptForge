@@ -120,51 +120,64 @@ click "New engine: off"
 wait 0.2
 action transform.symmetry_local
 
-# Another piece of the same Part over one side: what one eye doesn't see stays, on that side alone.
-run new_sphere subdivisions=4
-run part_rename to=Body index=0
-run part_append type=sphere name=Cover
-run transform scale=0.3,0.3,0.3 pivot=origin
-run transform translate=-0.4,0.1,1.0
-run part_merge_visible
+# The image's side alone covered: a lid of the same Part floats over that side, out of the brush's reach. The mirrored eye sees nothing
+# under it, so the mirrored stroke is the plain one.
+run new_sphere subdivisions=5
 camera 0 0
 key f
+run part_append type=sphere size=1 at_origin=true name=Lid
+run transform scale=0.5,0.7,0.02 pivot=origin
+run transform translate=-0.5,0,1.5
+run part_merge_visible
 wait 0.5
 expect_value parts == 1
 expect_value symmetry_x == 1
-# under the cover: the image's side
+key x
+wait 0.2
+expect_value symmetry_x == 0
 remember mesh_state_hash covered
 expect_value mesh_mark == 0
-stroke 0.56 0.45 0.66 0.45 0.4
+stroke 0.62 0.45 0.66 0.45 0.4
 wait_value picture_strokes_laid == 8
+wait_idle
 expect_value picture_strokes_before == 0
 expect_value mesh_moved > 1
-remember mesh_moved high3
-shot 07-image-covered
+remember mesh_moved plain
+shot 07-plain
 expect_value mesh_mark == 0
 run undo
 expect_value mesh_state_hash == $covered
-click "New engine: on"
+key x
 wait 0.2
-stroke 0.56 0.45 0.66 0.45 0.4
-wait_idle
-expect_value mesh_moved < $high3*0.15
-run undo
-click "New engine: off"
-wait 0.2
-# ... and the pen's
-expect_value mesh_mark == 0
-stroke 0.44 0.45 0.34 0.45 0.4
+expect_value symmetry_x == 1
+stroke 0.62 0.45 0.66 0.45 0.4
 wait_value picture_strokes_laid == 9
+wait_idle
 expect_value picture_strokes_before == 0
-remember mesh_moved high4
-shot 08-pen-covered
-expect_value mesh_mark == 0
+expect_value mesh_moved < $plain*0.02
+shot 08-image-covered
 run undo
 expect_value mesh_state_hash == $covered
-click "New engine: on"
-wait 0.2
-stroke 0.44 0.45 0.34 0.45 0.4
+
+# The pen's side alone covered: a strap just over the skin, in the brush's reach. (The pen's cover is the plain stroke's own; here it runs
+# beside an image, and both come back to the bit.)
+run new_sphere subdivisions=5
+camera 0 0
+key f
+run part_append type=sphere size=1 at_origin=true name=Strap
+run transform scale=0.3,0.7,0.02 pivot=origin
+run transform translate=-0.45,0,0.92
+run part_merge_visible
+wait 0.5
+expect_value parts == 1
+expect_value symmetry_x == 1
+remember mesh_state_hash covered
+expect_value mesh_mark == 0
+stroke 0.4 0.45 0.36 0.45 0.4
+wait_value picture_strokes_laid == 10
 wait_idle
-expect_value mesh_moved < $high4*0.15
+expect_value picture_strokes_before == 0
+expect_value mesh_moved > 1
+shot 09-pen-covered
 run undo
+expect_value mesh_state_hash == $covered
