@@ -141,8 +141,8 @@ void carry(const ScreenSculpt::OnMesh& d, bool held, glm::vec3& fromLo, glm::vec
         const float all = clayPull(s) * over * share;
         const bool every = k.sign > 0.0f ? most < 0.0f : least > 0.0f; // (the whole box is on the side that is filled)
         const bool any = k.sign > 0.0f ? least < 0.0f : most > 0.0f;
-        // (a point on the other side stays: where the box reaches there, the parts go from 0 and so does the move)
-        if (any) toPlane(plane, every ? fewest * all : 0.0f, greatest * all, least, most);
+        // (a point on the other side stays: where the box reaches there the parts go from 0, and only the filled side's heights count)
+        if (any) toPlane(plane, every ? fewest * all : 0.0f, greatest * all, k.sign > 0.0f ? std::min(least, 0.0f) : std::max(least, 0.0f), k.sign > 0.0f ? std::min(most, 0.0f) : std::max(most, 0.0f));
         if (any && d.farBehind > 0.0f) push(n * -d.farBehind, 0.0f, greatest * all);
         break;
     }
@@ -160,7 +160,7 @@ void carry(const ScreenSculpt::OnMesh& d, bool held, glm::vec3& fromLo, glm::vec
         most += behind;
         const bool every = k.sign > 0.0f ? least > 0.0f : most < 0.0f, any = k.sign > 0.0f ? most > 0.0f : least < 0.0f;
         const float low = std::min(1.0f, std::sqrt(fewest) * trimGain(s)), high = std::min(1.0f, std::sqrt(greatest) * trimGain(s));
-        if (any) toPlane(plane, every ? low * share : 0.0f, high * share, least, most);
+        if (any) toPlane(plane, every ? low * share : 0.0f, high * share, k.sign > 0.0f ? std::max(least, 0.0f) : std::min(least, 0.0f), k.sign > 0.0f ? std::max(most, 0.0f) : std::min(most, 0.0f)); // (the cut side's)
         if (any && behind > 0.0f) push(n * -behind, 0.0f, high * share);
         break;
     }
