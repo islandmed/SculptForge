@@ -50,6 +50,7 @@ bool ScreenSculpt::takes(BrushType brush) {
 // Clay and Flatten pull to a plane from both sides of it: on a thin sheet they would bring both walls onto one, so there they take a far wall's height from
 // farBehind further forward. Trim cuts one side only: plain it takes what stands over its plane, which a far wall never does, and needs no shift; inverted it lifts
 // what lies under, which a far wall always does, and needs it.
+constexpr double kTrimFloor = 0.02; // (of the radius: what a plain Trim leaves of a thin sheet, as today's ten strokes at .05 r do)
 static bool sheetShifts(const PlaneKernel& k) { return k.type == BrushType::Clay || k.type == BrushType::Flatten || (k.type == BrushType::Trim && k.sign < 0.0f); }
 
 float ScreenSculpt::OnMesh::reach() const { return rule ? kernel.r * rule->reach : kernel.r; }
@@ -1065,6 +1066,13 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
             // Trim too: it cuts one side only, so it shifts nothing for the far wall, but its plane's place from both walls would cut the near one down to between them.
             if (k.type == BrushType::Clay || k.type == BrushType::Flatten || k.type == BrushType::Trim)
                 of.center = glm::mix(of.center / of.weight, glm::dvec3(center) + of.facingAt / of.facingWeight, take) * of.weight;
+            // A floor under plain Trim: each dab cuts a little under its plane, and with the plane on the near wall alone stroke after stroke would walk through the
+            // sheet. The cut stays kTrimFloor of the radius off the far wall (which it never moves). Continuous: no dab flips.
+            if (k.type == BrushType::Trim && k.sign > 0.0f) {
+                const double under = double(k.r) * (kTrimFloor + 0.02 * double(k.s)); // (the cut lies 0.02 s r under the plane's place)
+                const double stands = glm::dot(of.center / of.weight - (glm::dvec3(center) + of.awayAt / of.awayWeight), front);
+                if (stands < under) of.center += front * (take * (under - stands) * of.weight);
+            }
         }
         return found;
     };

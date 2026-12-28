@@ -616,6 +616,16 @@ TEST(screen_sculpt_flatten_levels_a_bump_on_a_thin_sheet_as_todays) {
 }
 
 // Trim on a thin sheet: its plane's place is the facing side's, so it doesn't cut the sheet down to between its walls.
+// How deep Trim digs a thick flat body, ours and today's: the floor under a sheet's cut touches none of it.
+TEST(screen_sculpt_trim_on_a_thick_body_digs_as_todays) {
+    for (const int strokes : {1, 10}) {
+        const SheetCell ours = onSheet(BrushType::Trim, 2.0f * kRadius, false, strokes, false), today = onSheet(BrushType::Trim, 2.0f * kRadius, false, strokes, true);
+        const float dug = (1.0f - ours.least) * 2.0f, theirs = (1.0f - today.least) * 2.0f;
+        std::printf("  DUG Trim on 2 r, %2d stroke(s): ours %.4f r, today's %.4f r\n", strokes, double(dug), double(theirs));
+        CHECK(std::abs(dug - theirs) < 0.08f * theirs);
+    }
+}
+
 TEST(screen_sculpt_trim_on_thin_sheets_is_no_thinner_than_todays) {
     for (const float of : {0.05f, 0.1f, 0.2f})
         for (const bool invert : {false, true})
