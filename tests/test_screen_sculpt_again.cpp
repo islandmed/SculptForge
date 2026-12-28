@@ -857,8 +857,12 @@ TEST(screen_sculpt_a_small_brush_asks_for_little_more_than_it_finds_however_many
     PicturePickFrom from;
     from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
     from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
-    struct Way { BrushType brush; size_t dabs; float radius; };
-    for (const Way way : {Way{BrushType::Clay, 200, 12.0f}, Way{BrushType::Flatten, 200, 12.0f}, Way{BrushType::Trim, 200, 12.0f}, Way{BrushType::Standard, 400, 60.0f}}) {
+    struct Way { BrushType brush; size_t dabs; float radius; bool owned; }; // (owned: the tree has its list of each leaf's own points)
+    BVH listed;
+    listed.build(model);
+    listed.addVertexOwners(model);
+    for (const Way way : {Way{BrushType::Clay, 200, 12.0f, false}, Way{BrushType::Clay, 200, 12.0f, true}, Way{BrushType::Flatten, 200, 12.0f, true}, Way{BrushType::Trim, 200, 12.0f, false},
+                          Way{BrushType::Standard, 400, 60.0f, true}}) {
         Mesh got[2];
         size_t dabs = 0;
         ScreenSculpt::Gathered at100, at200, last;
@@ -868,7 +872,7 @@ TEST(screen_sculpt_a_small_brush_asks_for_little_more_than_it_finds_however_many
             ScreenSculpt pic;
             CHECK(pic.begin(ball.v, ball.cast(model)));
             pic.roam();
-            const auto picker = all ? std::make_shared<OffersAll>(from, model, tree) : std::make_shared<PicturePick>(from, model, tree);
+            const auto picker = all ? std::make_shared<OffersAll>(from, model, tree) : std::make_shared<PicturePick>(from, model, way.owned ? listed : tree);
             pic.pickWith(picker);
             pic.ground(model, 64, &d);
             d.share = 1.0f;

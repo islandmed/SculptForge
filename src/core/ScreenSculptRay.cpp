@@ -762,6 +762,8 @@ void MeshRay::within(const glm::vec3& centre, float radius, const std::function<
         s.listed[w] |= bit, low = std::min(low, w), high = std::max(high, w + 1);
         if (keep(v)) points.push_back(v);
     };
+    // (With the tree's owner list each point is met once, in its own leaf; else at every corner of every triangle.)
+    const bool owned = s.tree->ownsFor(mesh);
     s.stack.assign(1, 0);
     while (!s.stack.empty()) {
         const uint32_t n = s.stack.back();
@@ -770,6 +772,11 @@ void MeshRay::within(const glm::vec3& centre, float radius, const std::function<
         if (!meets(centre, radius, c.lo, c.hi)) continue;
         if (!c.bunch && s.tree->isInner(n)) {
             s.stack.push_back(s.tree->leftChild(n)), s.stack.push_back(s.tree->leftChild(n) + 1);
+            continue;
+        }
+        if (owned) {
+            for (const uint32_t v : s.tree->ownedUnder(n))
+                if (keep(v)) points.push_back(v);
             continue;
         }
         trianglesUnder(*s.tree, n, [&](uint32_t id) {
