@@ -618,7 +618,7 @@ void App::tickProject(float dt) {
         (revision == autosaveRevision_ && !doc_.modified && !onTheWay))
         return;
     autosaveTimer_ = 0.0f;
-    if (autosaveNow()) autosaveLate_ = late, autosaveAmid_ = onTheWay;
+    if (autosaveNow()) autosaveLate_ = std::max(autosaveLate_, late), autosaveAmid_ = autosaveAmid_ || onTheWay; // (tests: of all so far)
 }
 
 // The first autosave of a session never replaces the one a session before it left: that one is kept as

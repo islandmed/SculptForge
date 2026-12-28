@@ -3439,7 +3439,7 @@ private:
     int autosaveMinutes_ = 5; // 0 = off
     float autosaveTimer_ = 0.0f;
     static constexpr float kAutosaveLate = 10.0f; // s it may wait for strokes on their way
-    float autosaveLate_ = 0.0f;                   // tests: how late the last one was, and whether strokes were on their way
+    float autosaveLate_ = 0.0f;                   // tests: how late the latest of them was, and whether strokes were on their way at one
     bool autosaveAmid_ = false;
     uint64_t autosaveRevision_ = ~uint64_t(0);
     bool autosaveWritten_ = false;
