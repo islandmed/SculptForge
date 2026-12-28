@@ -154,6 +154,7 @@ void LayAheadWorker::loop(int threads) {
         }
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         const size_t bytes = job->store.bytes();
+        const LayAhead::Cost cost = job->store.cost();
         over = over || bytes > job->s.limit;
         if (over) job->store.clear(); // (its memory at once)
         lock.lock();
@@ -162,7 +163,7 @@ void LayAheadWorker::loop(int threads) {
         job->done += done, job->stands = stands;
         if (over || (job->s.anew && job->to && !stands)) job->stop = true;
         figures_.batches += !begins, figures_.dabs = job->store.dabs(), figures_.bytes = std::max(figures_.bytes, bytes), figures_.ms += ms, figures_.again += again, figures_.longest = std::max(figures_.longest, ms);
-        figures_.over = figures_.over || over;
+        figures_.over = figures_.over || over, figures_.cost = cost;
         still_.notify_all();
     }
 }

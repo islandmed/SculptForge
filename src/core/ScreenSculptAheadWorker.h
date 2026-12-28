@@ -22,8 +22,8 @@ class ThreadPool;
 
 class LayAheadWorker {
 public:
-    // Threads it may take on a computer whose frames use `frame` of them: 1, from 6 on 2.
-    static int threadsFor(int frame) { return frame >= 6 ? 2 : 1; }
+    // Threads it may take on a computer whose frames use `frame` of them: half.
+    static int threadsFor(int frame) { return frame > 3 ? frame / 2 : 1; }
 
     explicit LayAheadWorker(int threads);
     ~LayAheadWorker();
@@ -62,6 +62,7 @@ public:
         double again = 0.0; // ms of it finding their places anew
         double ms = 0.0, longest = 0.0;          // laying; one batch
         bool over = false;                       // the limit
+        LayAhead::Cost cost;
     };
     Figures figures() const; // of the last stroke
 

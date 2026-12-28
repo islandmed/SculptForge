@@ -9,6 +9,7 @@
 
 #include <glm/glm.hpp>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -56,6 +57,12 @@ public:
     size_t bytes() const; // of the points it keeps
     // What has moved, by the points' numbers. -> points left alone because their way was no number
     size_t hand(std::vector<uint32_t>& points, std::vector<glm::vec3>& moves) const;
+    struct Cost { // since begin()
+        double points = 0.0, boxes = 0.0, hand = 0.0; // ms of add(): the dabs on the points, copies too; what a reader wants made (Beside); the rest of handing over
+        double copying = 0.0;                         // ms of all threads together: pages somebody still read
+        size_t copied = 0, pages = 0;                 // those; all pages laid on
+    };
+    Cost cost() const { return {cost_.points, cost_.boxes, cost_.hand, double(copying_.load()) * 1e-6, copied_.load(), cost_.pages}; }
     size_t deep() const; // points a Clay dab found far below its plane, so they kept that place (Point::from; tests)
     void clear();
 
@@ -72,6 +79,9 @@ private:
     std::unique_ptr<SymCopy> copy_;
     std::vector<Box> boxes_; // the pages' on the mesh
     std::vector<std::shared_ptr<Page>> pages_;
+    Cost cost_;
+    mutable std::atomic<uint64_t> copying_{0}; // ns
+    mutable std::atomic<size_t> copied_{0};
     size_t dabs_ = 0;
     bool shows_ = false;
     Beside beside_;
