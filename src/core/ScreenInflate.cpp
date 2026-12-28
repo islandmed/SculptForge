@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Inflate laid from the picture (ScreenSculpt::Rule): each point out along its own normal, as the brush on the mesh
-// (Sculpt.cpp). On the picture itself a pixel has the dab's one normal.
+// (Sculpt.cpp). On the picture a pixel takes its own normal too (as before the stroke), and shows the part of the move along the dab's.
 #include "core/ScreenSculpt.h"
 #include "core/Sculpt.h"
 
