@@ -729,7 +729,8 @@ private:
         // Begun on others' picture, and those are on the mesh by now: laid ahead as drawn while it touches nothing of theirs, else done again there too.
         enum class Ahead : uint8_t { No, Drawn, Again, Never } laidAhead = Ahead::No;
         std::shared_ptr<PicturePick> againPick; // what it is done again with
-        PictureWeights aheadWeights; // what a mask and hidden faces hold of it, for what is laid ahead (LayAheadWorker::Stroke::scratch reads it)
+        PictureWeights weights; // what it may move: one list, made beside the pen (LayAheadWorker::Stroke::weigh) or at its lay, gone once it is laid or taken back
+        bool weighed = false;   // ... made; the worker's until its take() or drop() is back
         size_t lookedAt = 0;                    // its dabs asked for that crosses() has seen
         std::shared_ptr<PicturePoints> points; // one for all strokes on a picture
         // Undo takes a stroke back as long as it has not moved the mesh: the thread that lays it says Moves first, the one that takes it back says Dropped,
@@ -771,7 +772,6 @@ private:
     bool pictureByCard_ = false; // the picture that stands is moved by the card (Renderer::pictureByDabs)
     ScreenSculpt pictureAgain_; // a stroke begun on others' picture, done again where it is laid (ScreenSculpt::again); that thread's
     size_t pictureSeconds_ = 0, pictureRedone_ = 0; // how many there were; how many of them were
-    PictureWeights pictureWeights_; // what the stroke being laid may move
     // What that costs the stroke under the pen meanwhile: its frames while one is done again (the log says the longest).
     enum class AgainRuns : uint8_t { No, Now, Over }; // Over: since the last frame
     std::atomic<AgainRuns> pictureAgainRuns_{AgainRuns::No};
@@ -784,7 +784,11 @@ private:
     void screenFirstAheadNext(); // ... of a stroke begun on others' picture
     bool screenFirstAheadBegin(bool again);
     void screenFirstLayAhead();                          // picture_ has begun
-    void screenFirstAheadDrop(const PictureStroke* p) { if (pictureAhead_ && p) pictureAhead_->drop(p); } // the mesh is free of it
+    void screenFirstAheadDrop(PictureStroke* p) { // the mesh is free of it
+        if (!pictureAhead_ || !p) return;
+        pictureAhead_->drop(p);
+        p->weights = {}, p->weighed = false;
+    }
     ScreenSculpt::View pictureView_; // of the picture as it was read
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
     bool pictureWaitingWhole_ = false;     // ... with every dab of theirs

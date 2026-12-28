@@ -319,8 +319,10 @@ bool App::screenFirstAheadBegin(bool again) {
     LayAheadWorker::Stroke s;
     s.held = picture_, s.mesh = &doc_.mesh;
     // What a mask and hidden faces hold is held in what is laid ahead too: as screenFirstLay has it, for the same mesh. (Nothing held: no list.)
-    picture_->aheadWeights.begin(doc_.mesh);
-    s.scratch.weights = picture_->aheadWeights.list();
+    s.weigh = [p = picture_.get(), mesh = &doc_.mesh] { // (p: `held` keeps it)
+        p->weights.begin(*mesh), p->weighed = true;
+        return p->weights.list();
+    };
     s.shows = picture_->pick || again; // (the pen's ray and the planes' normals start from it: PicturePick::ahead)
     if (again) {
         const PictureStroke& p = *picture_;
@@ -597,7 +599,7 @@ std::shared_ptr<App::PictureStroke> App::newPictureStroke() {
     pictureSpare_.reset();
     p->label = brushLabel(strokeBrush_);
     p->begun = p->laid = false, p->pick.reset(); // (p->ahead: its picture may be this press's)
-    p->laidAhead = PictureStroke::Ahead::No, p->againPick.reset(), p->aheadWeights = {}, p->lookedAt = 0;
+    p->laidAhead = PictureStroke::Ahead::No, p->againPick.reset(), p->weights = {}, p->weighed = false, p->lookedAt = 0;
     p->turn = PictureStroke::Open, p->after.reset();
     p->dabMs = p->shownMs = p->frameMs = p->worstMs = 0.0, p->lift = 0;
     p->number = ++pictureNumber_;
@@ -682,11 +684,13 @@ void App::screenFirstLay(PictureStroke& p) {
     struct Rest { // the points laid ahead go with the stroke, laid or taken back
         LayAheadWorker* worker;
         PictureStroke* p;
+        ScreenSculpt::Scratch* scratch;
         ~Rest() {
             if (worker) worker->rest(p);
             p->againPick.reset(); // (nor what it kept of the mesh)
+            scratch->weights = {}, p->weights = {}, p->weighed = false;
         }
-    } rest{pictureAhead_.get(), &p};
+    } rest{pictureAhead_.get(), &p, &pictureScratch_};
     LayAhead* const ahead = pictureAhead_ ? pictureAhead_->take(&p) : nullptr;
     size_t againAhead = 0;
     ScreenSculpt* anew = pictureAhead_ ? pictureAhead_->again(&p, againAhead) : nullptr; // done again beside the pen, so far
@@ -739,15 +743,15 @@ void App::screenFirstLay(PictureStroke& p) {
     }
     ScreenSculpt& pic = !redone ? p.pic : anew ? *anew : pictureAgain_;
     const bool fits = !covered && (p.laidAhead == PictureStroke::Ahead::Again ? redone && anew : !redone); // (what is laid ahead is of these very dabs)
-    pictureWeights_.begin(doc_.mesh);
+    if (!p.weighed) p.weights.begin(doc_.mesh); // (else made beside the pen, of the same mask: whatever changes one has the strokes laid first, runCommand and onMouseDown)
     // The lay asks an object of its own (done again, it has one): what it keeps a pixel is this mesh's, and p.covered is the next stroke's and the pen's too.
     if (covered && !redone) covered = std::make_shared<const CoveredShells>(*covered, covered->depth());
     if (covered) {
         const Uint64 asked = SDL_GetTicksNS();
-        dropCoveredShells(doc_.mesh, pic, *covered, pictureWeights_, nullptr, stopped);
+        dropCoveredShells(doc_.mesh, pic, *covered, p.weights, nullptr, stopped);
         SDL_Log("picture stroke: covered faces at the lay in %.1f ms: %s", msSince(asked), covered->counts().c_str());
     }
-    pictureScratch_.weights = pictureWeights_.list();
+    pictureScratch_.weights = p.weights.list();
     pictureScratch_.stopped = stopped;
     pic.lay(doc_.mesh, pictureScratch_, points, moves, fits ? ahead : nullptr);
     if (ahead || anew) {

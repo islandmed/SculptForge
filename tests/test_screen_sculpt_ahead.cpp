@@ -313,6 +313,39 @@ TEST(screen_sculpt_a_thread_beside_the_pen_lays_ahead) {
     CHECK(worker.figures().over && worker.take(s.get()) == nullptr);
 }
 
+// What a mask and hidden faces hold, listed by the thread itself: once a stroke, before its first points, and not at all for one taken too early.
+TEST(screen_sculpt_the_thread_lists_what_is_held_itself) {
+    const Ball ball;
+    LayAheadWorker worker(2);
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        const auto s = std::make_shared<Stroke>(ball, Way{.name = "", .brush = brush, .held = true});
+        std::vector<float> list; // (the thread's until take() is back)
+        int made = 0;
+        std::thread::id by;
+        LayAheadWorker::Stroke w;
+        w.held = s, w.mesh = &s->mesh, w.scratch = s->scratch, w.scratch.weights = {}, w.shows = true;
+        w.weigh = [&] { return ++made, by = std::this_thread::get_id(), list = s->weights, std::span<const float>(list); };
+        CHECK(worker.begin(w));
+        worker.feed(s.get(), s->all);
+        for (int i = 0; i < 5000 && !(worker.seen(s.get()) && worker.seen(s.get())->dabs == s->all.size()); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        LayAhead* laid = worker.take(s.get());
+        CHECK(laid && laid->dabs() == s->all.size());
+        CHECK(made == 1 && by != std::this_thread::get_id());
+        std::vector<uint32_t> p;
+        std::vector<glm::vec3> m;
+        s->pic.lay(s->mesh, s->scratch, p, m, laid);
+        CHECK(p == s->points && m == s->moves);
+        worker.rest(s.get());
+        CHECK(worker.begin(w)); // taken or dropped at any moment: the list is whole or was never begun
+        worker.take(s.get());
+        CHECK(made == 1 || list == s->weights);
+        worker.rest(s.get());
+        CHECK(worker.begin(w));
+        worker.drop(s.get());
+        CHECK(made <= 3 && list == s->weights);
+    }
+}
+
 // A pen that asks the mesh, its ray and its planes' normals starting from what the thread has laid by then: each dab as without, to the bit, whenever the thread gets there.
 TEST(screen_sculpt_a_pen_reads_what_the_thread_has_laid) {
     const Ball ball;

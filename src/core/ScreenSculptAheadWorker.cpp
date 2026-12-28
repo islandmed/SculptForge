@@ -148,6 +148,7 @@ void LayAheadWorker::loop(int threads) {
                 if (stands) found = job->to->settled(job->dabs.size()), dabs.insert(dabs.end(), found.begin(), found.end()); // (nobody else writes `dabs` of such a stroke)
                 again = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
             }
+            if (begins && job->s.weigh) job->s.scratch.weights = job->s.weigh();
             if (begins) job->store.begin(*job->s.mesh, job->s.scratch, job->s.image, job->s.shows, job->s.beside);
             else if (stands || !job->s.anew) job->store.add(dabs, halt, more);
         } catch (const std::bad_alloc&) {
