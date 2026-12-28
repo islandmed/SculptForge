@@ -236,6 +236,7 @@ std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch
     // Even among the points in reach, by their numbers alone, so it leans no way: as many as give the dab that reaches the fewest its share.
     const std::vector<uint32_t>& reached = scratch->reached;
     Ground g;
+    g.sampled = true;
     // With an image each point brings its twin, chosen by the lower number of the two: the sums of both sides have the same terms in the same order.
     const Twins* const twins = twice_ && scratch->twins && scratch->twins->fits(*mesh, copy_) ? scratch->twins : nullptr;
     const auto take = [&](size_t one) {
@@ -1062,7 +1063,11 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
         const double behind = glm::dot(of.wasFacingAt / of.facingWeight - of.wasAwayAt / of.awayWeight, wasFront);
         const double sheet = ramp(0.5, 0.6, seen / of.facingWeight) * ramp(0.5, 0.6, unseen / of.awayWeight) * ramp(0.75, 0.85, -glm::dot(wasFront, of.wasAway / unseen)) *
                              ramp(0.0, 0.01 * double(k.r), behind);
-        const double take = (1.0 - ramp(0.1, 0.2, held)) * sheet;
+        // Off for the brushes that shift nothing for a far wall: with it they carved through a sheet and parted from today's on lips and the high cap's rim.
+        // Without it a thin sheet is taken as today takes it. Clay, Flatten and Trim keep it: their two walls would else go to one plane. Only with the pen's own
+        // points (some 16,000): a plane sampled at the lay is still tossed by a thin Part (the skin under a strap), and there the rule stays.
+        const bool plain = !g.sampled && (k.type == BrushType::Standard || k.type == BrushType::Crease || k.type == BrushType::SharpCrease || k.type == BrushType::Pinch);
+        const double take = plain ? 0.0 : (1.0 - ramp(0.1, 0.2, held)) * sheet;
         found = {float(held), float(behind / double(k.r)), float(take)};
         if (sheetOut) *sheetOut = float(sheet);
         far = float(take * std::max(behind, 0.0));

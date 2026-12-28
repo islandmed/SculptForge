@@ -134,14 +134,16 @@ void run(const Case& c) {
     const auto along = [&](float t) { return by * (c.rim ? glm::vec3(0.46f, t, 0.0f) : glm::vec3(t, 0.0f, 0.0f)); };
 
     Mesh today = start, ours = start;
-    BVH tree;
-    tree.build(today);
     Sculptor sc;
     for (int stroke = 0; stroke < c.strokes; ++stroke) {
+        BVH tree;
+        tree.build(today); // (each stroke's own, and every dab on the surface as it stands: as the app's pen, and as ours follows the picture)
         CHECK(sc.beginStroke(today, "Sculpt"));
         for (float t = -0.06f; t <= 0.06f; t += kRadius * 0.15f) {
+            RayHit hit;
+            if (!tree.raycast(today, eye, glm::normalize(along(t) - eye), hit)) continue;
             DabParams p;
-            p.center = along(t), p.viewDir = {0.0f, 0.0f, -1.0f}, p.eye = eye, p.radius = kRadius, p.strength = 0.5f, p.invert = c.carve;
+            p.center = eye + glm::normalize(along(t) - eye) * hit.t, p.viewDir = {0.0f, 0.0f, -1.0f}, p.eye = eye, p.radius = kRadius, p.strength = 0.5f, p.invert = c.carve;
             sc.dab(today, tree, BrushType::Standard, p, Symmetry{false, false, false});
         }
         sc.endStroke();
@@ -173,40 +175,58 @@ void run(const Case& c) {
     const size_t front = size_t(kRow) * kRow, end = start.positions.size();
     const glm::vec2 was = heights(start, today, 0, front, n), now = heights(start, ours, 0, front, n);
     const glm::vec2 wasFar = heights(start, today, front, end, n), nowFar = heights(start, ours, front, end, n);
-    // Held to: one stroke goes the way asked, and a raised one in the middle stands as high as today's. Printed, not held: the edge (today pushes it
-    // outward in its own plane, the rim's normals win), ten strokes and carving (today's brush turns round half way there), the far wall.
-    const float way = c.carve ? -now.y : now.x, against = c.carve ? now.x : -now.y;
+    // Held against today's brush: one stroke, and ten raised in the middle. Printed, not held: other ten strokes, the far wall.
     std::printf("  %.2f r facing %.2f %-6s %-6s %2d strokes each %zu | near: today +%.4f %.4f, laid +%.4f %.4f | far: today +%.4f %.4f, laid +%.4f %.4f\n", double(c.thick),
                 double(c.facing), c.carve ? "carved" : "raised", c.rim ? "rim" : "middle", c.strokes, c.each, double(was.x), double(was.y), double(now.x), double(now.y),
                 double(wasFar.x), double(wasFar.y), double(nowFar.x), double(nowFar.y));
-    if (c.strokes > 1) return;
+    if (c.each == 0) { // the plane sampled at the lay (the app never goes this way): the rule stays, held as it was
+        if (c.strokes > 1) return;
+        if (c.thick == 0.0f) { // one wall from behind goes away from the eye when raised: today's way and height, whichever that is
+            const float height = std::max(was.x, -was.y);
+            CHECK(height > 0.005f);
+            CHECK(glm::length(now - was) < 0.08f * height);
+            return;
+        }
+        const float way = c.carve ? -now.y : now.x, against = c.carve ? now.x : -now.y;
+        CHECK(way > 0.005f);
+        CHECK(way > 4.0f * against);
+        if (c.carve || c.rim || c.facing != 1.0f) return;
+        float height = was.x;
+        if (c.thick < 0.1f) { // today's brush tosses on so thin a sheet: its height on one of 0.3 r is the measure
+            Mesh body = sheet(0.3f * kRadius);
+            const Mesh before = body;
+            BVH bodyTree;
+            bodyTree.build(body);
+            Sculptor other;
+            CHECK(other.beginStroke(body, "Sculpt"));
+            for (float t = -0.06f; t <= 0.06f; t += kRadius * 0.15f) {
+                DabParams p;
+                p.center = along(t), p.viewDir = {0.0f, 0.0f, -1.0f}, p.eye = eye, p.radius = kRadius, p.strength = 0.5f;
+                other.dab(body, bodyTree, BrushType::Standard, p, Symmetry{false, false, false});
+            }
+            other.endStroke();
+            height = heights(before, body, 0, front, n).x;
+        }
+        CHECK(std::abs(now.x - height) < 0.08f * height);
+        return;
+    }
+    // The pen's own points (the app's way): against today's brush. Named, not held: a sheet .02 r thick, one stroke carved (middle, rim) or raised at the rim:
+    // today's brush tosses there itself (CELL lines above).
+    if (c.thick == 0.02f && (c.carve || c.rim)) return;
+    if (c.strokes > 1) { // ten raised strokes in the middle are held to today's too
+        if (!c.carve && !c.rim && c.facing == 1.0f && c.thick > 0.0f) CHECK(std::abs(now.x - was.x) < 0.1f * was.x);
+        return;
+    }
     if (c.thick == 0.0f) { // one wall from behind goes away from the eye when raised: today's way and height, whichever that is
         const float height = std::max(was.x, -was.y);
         CHECK(height > 0.005f);
         CHECK(glm::length(now - was) < 0.08f * height);
         return;
     }
-    CHECK(way > 0.005f);
-    CHECK(way > 4.0f * against);
-    if (c.carve || c.rim || c.facing != 1.0f) return;
-    float height = was.x;
-    if (c.thick < 0.1f) { // today's brush tosses on so thin a sheet: its height on one of 0.3 r is the measure
-        Mesh body = sheet(0.3f * kRadius);
-        const Mesh before = body;
-        BVH bodyTree;
-        bodyTree.build(body);
-        Sculptor other;
-        CHECK(other.beginStroke(body, "Sculpt"));
-        for (float t = -0.06f; t <= 0.06f; t += kRadius * 0.15f) {
-            DabParams p;
-            p.center = along(t), p.viewDir = {0.0f, 0.0f, -1.0f}, p.eye = eye, p.radius = kRadius, p.strength = 0.5f;
-            other.dab(body, bodyTree, BrushType::Standard, p, Symmetry{false, false, false});
-        }
-        other.endStroke();
-        height = heights(before, body, 0, front, n).x;
-        std::printf("    today's height on the 0.3 r sheet: %.4f\n", double(height));
-    }
-    CHECK(std::abs(now.x - height) < 0.08f * height);
+    // Against today's brush on the same sheet, not against a thick body: one stroke moves the near wall as far, each way, to 10 %.
+    const float most = std::max(std::max(std::abs(was.x), std::abs(was.y)), 0.0f);
+    CHECK(std::abs(now.x - was.x) < 0.1f * most + 0.001f);
+    CHECK(std::abs(now.y - was.y) < 0.1f * most + 0.001f);
 }
 
 void thickness(float thick) {
