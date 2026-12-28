@@ -643,9 +643,13 @@ void ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step) {
         return glm::dot(o, o) < radius * radius || (twins && glm::dot(there, there) < radius * radius);
     };
     // Every point that may lie in the ball now, or in the image's (Picker::within: by the boxes as the dabs so far leave them, asked anew for every dab).
+    // Two bounds, both safe, and a point passes both: the boxes (within) and the way it may have come from where it started (moved). Crease moves little,
+    // so the second is far the tighter there; Clay moves much, and there only the boxes hold the number down.
+    const float wide = reach + (twins ? std::max(picker_->moved(center, reach), picker_->moved(image, reach)) : picker_->moved(center, reach));
     const auto keep = [&](uint32_t v) {
-        if (twins) v = std::min(v, twins->at(mesh, v)); // (the lower one of a pair brings both)
-        return set.has(v, n) && !loose(mesh, v);
+        uint32_t t = twins ? twins->at(mesh, v) : v;
+        if (t < v) std::swap(v, t); // (the lower one of a pair brings both)
+        return set.has(v, n) && (near(mesh.positions[v], wide) || (t != v && near(mesh.positions[t], wide))) && !loose(mesh, v);
     };
     a.around.clear();
     picker_->within(center, reach, keep, a.around);

@@ -327,6 +327,7 @@ public:
         for (uint32_t v = 0; v < start_.vertexCount(); ++v)
             if (glm::distance(now_.positions[v], centre) <= 1.001f * radius && keep(v)) points.push_back(v);
     }
+    float moved(const glm::vec3&, float) const override { return 1.001f * most_; }
     Stands point(uint32_t v) override { return {now_.positions[v], now_.normals[v], glm::vec3(0.0f), 1.0f}; }
     glm::vec3 place(uint32_t v) override { return now_.positions[v]; }
     void ask(std::span<const uint32_t>, const glm::vec3&, float) override { ++asked; }
@@ -835,6 +836,7 @@ TEST(screen_sculpt_normals_asked_alone_are_those_of_the_whole_points) {
 namespace {
 // The picker that offers every point of the mesh: what the boxes' answer is held against, to the bit.
 struct OffersAll : PicturePick {
+    float moved(const glm::vec3&, float) const override { return 1e6f; }
     size_t n;
     OffersAll(const PicturePickFrom& from, const Mesh& mesh, const BVH& tree) : PicturePick(from, mesh, tree), n(mesh.vertexCount()) {}
     void within(const glm::vec3&, float, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points) override {

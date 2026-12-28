@@ -748,6 +748,21 @@ const MeshRay::At& MeshRay::at(uint32_t v) {
     return g.at;
 }
 
+float MeshRay::moved(const glm::vec3& centre, float radius) const {
+    float pad = 0.0f;
+    if (!s_) return pad;
+    for (auto d = s_->dabs.rbegin(); d != s_->dabs.rend(); ++d) {
+        const float go = most(*d), reach = d->reach() + radius + pad + 2.0f * go;
+        const auto near = [&](const glm::vec3& at) {
+            const glm::vec3 off = at - centre;
+            return glm::dot(off, off) < reach * reach;
+        };
+        if (near(d->kernel.center)) pad += go;
+        if (s_->copy && !d->alone && near(s_->copy->point(d->kernel.center))) pad += go;
+    }
+    return pad;
+}
+
 void MeshRay::within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points) {
     points.clear();
     if (!s_ || s_->tree->nodeCount() == 0) return;
