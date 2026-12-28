@@ -6417,6 +6417,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         // before the variable is set. Thumbnail threads are joined within the step: they are busy in most scripts'
         // first frames, and waiting frames for them there changes what later steps see (ui_coarse_lod_groups).
         steps_.push_back([this, line, name = w[1], text = value](float t) {
+            if (name == "SF_MOVE_LAY_MS") app_.layGo(); // (else this would wait for a stroke that waits for this)
             // (the stroke solver is not in backgroundBusy; other shared-pool work runs only inside a caller we wait for)
             if (app_.backgroundBusy(false) || app_.solverBusy()) {
                 SDL_Delay(10); // real work runs in real time
