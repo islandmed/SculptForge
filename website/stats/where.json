@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-28T01:37:01Z",
+ "updated": "2026-12-28T04:37:01Z",
  "note": "Aggregate counts only: by country, referrer domain, campaign tag and platform. No IPs, no per-person data.",
  "visitors": {
   "since_30d": "2026-11-29",
@@ -8,7 +8,7 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 2976
+     "visits": 2986
     },
     {
      "name": "Japan",
@@ -16,7 +16,7 @@
     },
     {
      "name": "Canada",
-     "visits": 833
+     "visits": 835
     },
     {
      "name": "Germany",
@@ -24,7 +24,7 @@
     },
     {
      "name": "Brazil",
-     "visits": 814
+     "visits": 815
     },
     {
      "name": "France",
@@ -70,11 +70,11 @@
    "referrers": [
     {
      "name": "Google",
-     "visits": 4336
+     "visits": 4346
     },
     {
      "name": "youtube.com",
-     "visits": 1009
+     "visits": 1011
     },
     {
      "name": "bing.com",
@@ -94,7 +94,7 @@
     },
     {
      "name": "github.com",
-     "visits": 76
+     "visits": 77
     },
     {
      "name": "site",
@@ -110,7 +110,7 @@
     },
     {
      "name": "reddit.com",
-     "visits": 51
+     "visits": 52
     },
     {
      "name": "Yandex",
@@ -191,15 +191,15 @@
      "visits": 3
     }
    ],
-   "direct": 3297,
+   "direct": 3302,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 2016
+     "clicks": 2019
     },
     {
      "name": "macOS",
-     "clicks": 318
+     "clicks": 319
     },
     {
      "name": "Releases page",
@@ -207,7 +207,7 @@
     },
     {
      "name": "Linux",
-     "clicks": 200
+     "clicks": 201
     },
     {
      "name": "Bridge plug-in",
@@ -219,7 +219,7 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 9945
+     "visits": 9955
     },
     {
      "name": "Japan",
@@ -227,7 +227,7 @@
     },
     {
      "name": "Brazil",
-     "visits": 3194
+     "visits": 3195
     },
     {
      "name": "Germany",
@@ -235,7 +235,7 @@
     },
     {
      "name": "Canada",
-     "visits": 2679
+     "visits": 2681
     },
     {
      "name": "France",
@@ -275,17 +275,17 @@
     },
     {
      "name": "Mexico",
-     "visits": 975
+     "visits": 976
     }
    ],
    "referrers": [
     {
      "name": "Google",
-     "visits": 15399
+     "visits": 15409
     },
     {
      "name": "youtube.com",
-     "visits": 9752
+     "visits": 9754
     },
     {
      "name": "bing.com",
@@ -301,7 +301,7 @@
     },
     {
      "name": "github.com",
-     "visits": 442
+     "visits": 443
     },
     {
      "name": "facebook.com",
@@ -317,7 +317,7 @@
     },
     {
      "name": "reddit.com",
-     "visits": 229
+     "visits": 230
     },
     {
      "name": "App",
@@ -402,11 +402,11 @@
      "visits": 8
     }
    ],
-   "direct": 10929,
+   "direct": 10934,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 8140
+     "clicks": 8143
     },
     {
      "name": "Bridge plug-in",
@@ -414,11 +414,11 @@
     },
     {
      "name": "macOS",
-     "clicks": 1263
+     "clicks": 1264
     },
     {
      "name": "Linux",
-     "clicks": 857
+     "clicks": 858
     },
     {
      "name": "Releases page",
