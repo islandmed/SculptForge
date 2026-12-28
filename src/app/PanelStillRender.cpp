@@ -83,6 +83,7 @@ struct StillRenderUi {
     double startedAt = 0.0, endedAt = 0.0, previewAt = 0.0, previewCost = 0.0;
     std::vector<uint8_t> pixels; // the running image, 8-bit, top-down
     std::vector<uint8_t> testKept; // (still_keep, for tests)
+    double passAt = 0.0;           // (SF_STILL_PASS_MS, for tests)
     GLuint texture = 0;
     int texW = 0, texH = 0;
     std::string message, kept;
@@ -323,6 +324,12 @@ void App::pollStillRender() {
         ++ui.restarts;
         syncScene();
     }
+    // Tests: this long at least from one pass to the next, so that a still is under way as long on any machine.
+    static const double passMs = std::getenv("SF_STILL_PASS_MS") ? std::atof(std::getenv("SF_STILL_PASS_MS")) : 0.0;
+    if (passMs > 0.0) {
+        if ((nowSeconds() - ui.passAt) * 1000.0 < passMs) return wakeMainLoop();
+        ui.passAt = nowSeconds();
+    }
     constexpr GLenum kFramebufferBinding = 0x8CA6, kViewport = 0x0BA2;
     GLint fbo = 0, viewport[4] = {};
     gl::GetIntegerv(kFramebufferBinding, &fbo);
@@ -350,7 +357,7 @@ void App::pollStillRender() {
             finishedImage = true;
             break;
         }
-    } while (nowSeconds() - sliceStart < kSliceSeconds);
+    } while (passMs <= 0.0 && nowSeconds() - sliceStart < kSliceSeconds);
     gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo));
     gl::Viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
     if (failed) {

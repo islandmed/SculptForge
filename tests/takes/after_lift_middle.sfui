@@ -1,5 +1,5 @@
-# Something else happens while a painted stroke is on its way to the graphics card in shares (after_lift_spread.sfui; here in shares of 4 KB, so that it
-# takes many frames): an undo, a turned view, the next stroke, another model. The way there always ends, and the card has the mesh's points.
+# Something else happens while a painted stroke is on its way to the graphics card in shares (after_lift_spread.sfui; here in shares of 12 KB, 4 while the
+# view turns, and 800 ms at least): an undo, a turned view, the next stroke, another model. The way there always ends, and the card has the mesh's points.
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=7
 camera 0 0
