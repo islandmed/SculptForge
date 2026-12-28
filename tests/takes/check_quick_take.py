@@ -127,7 +127,7 @@ def turned(name, strokes, still, parts=False):
             lines += [stroke(i)] + done + export(f"{again}{i + 1}")
     script = os.path.join(root, name + ".sfui")
     open(script, "w").write("\n".join(lines) + "\n")
-    log, out = play(name, script[:-5], SF_PICTURE_LAY_DELAY_MS="3000", **({} if still else {"SF_STILL_FRAMES": "40"}))  # (the press surely among them)
+    log, out = play(name, script[:-5], SF_PICTURE_LAY_DELAY_MS="3000", **({} if still else {"SF_STILL_FRAMES": "400"}))  # (the press, 200 ms after the turn, surely among them: a quick machine draws 130 frames in that)
     want(name, log, "the turned view's drawing with", 1)
     want(name, log, "the next one, on the turned drawing", 1)
     want(name, log, "number 1 on its picture, done again on the mesh", 1)
