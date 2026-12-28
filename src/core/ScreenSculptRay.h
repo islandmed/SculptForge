@@ -7,6 +7,7 @@
 
 #include "core/BVH.h"
 #include "core/ScreenSculpt.h"
+#include "core/ScreenSculptRayBoxes.h"
 
 #include <memory>
 #include <span>
@@ -21,28 +22,43 @@ public:
     // gets it; empty: 1. One thread uses one MeshRay.
     // `atReach` (ScreenSculpt::Press): below 0, the point isn't there for the stroke. Either is asked once a point, when a dab first matters to it; the
     // neighbours only for `weight`.
-    void begin(const Mesh& start, const BVH& tree, const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {});
+    void begin(const Mesh& start, const BVH& tree, const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {},
+               const ScreenSculpt::Weight& imageWeight = {}, const ScreenSculpt::Weight& imageAtReach = {}); // (the last two as Press has them: the mirror image's, by its own eye)
     // Each whole dab once, in the order laid; an image's dab is an add of its own right after. A dab that is only shown is not added.
     void add(const ScreenSculpt::OnMesh& dab);
+    // The stroke has a mirror image (ScreenSculpt::mirror): every dab added moves a point by what it does there and by what it does, in `copy`, at the point's
+    // image, both from the same place, as lay() does. Before the first dab is added, or any time with the same one.
+    void mirror(const SymCopy& copy);
+    // What has been laid beside the mesh of the dabs added so far (LayAhead, with a RayBoxesMaker beside it): the points and boxes start from there
+    // and go through the dabs after it alone
+    // (the boxes made beside it may be older than its points: they go through the dabs after their own). Any time between two questions; nothing changes but the time. nullptr: from the mesh as before.
+    void laid(std::shared_ptr<const LayAhead::Seen> seen);
     // The first of the mesh from `from` along `way` (length 1, the mesh's space) as the added dabs leave it, as BVH::raycast has it (hidden triangles skipped;
     // `frontOnly`: those that look away too). False: none. No dab added yet: BVH::raycast itself.
     bool cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, bool frontOnly = false);
-    // Point v as the added dabs leave it, moved as ground() moves its own (to the bit, its normal too): for a plane's sample asked as the brush comes near.
+    // Point v as the added dabs leave it, moved as lay() moves it (to the bit), its normal from its triangles as they are then: for a plane's sample asked as
+    // the brush comes near.
     struct At {
         glm::vec3 x{0.0f}, normal{0.0f, 0.0f, 1.0f};
         float note = 0.0f;
         float weight = 1.0f;    // below 0: not there
         glm::vec3 lean{0.0f};   // how fast the weights grow there
+        float otherWeight = 1.0f; // the same two for what the dabs' images do to it
+        glm::vec3 otherLean{0.0f};
     };
     const At& at(uint32_t v); // good until end()
-    // What holds these back, asked on all threads, those not asked yet (each number once in the list): at() then finds it. The weights are read from several
-    // threads at once, each for a point of its own. Nothing depends on how many threads there are.
-    void ask(std::span<const uint32_t> points);
+    const glm::vec3& place(uint32_t v); // its x alone: for a point that may prove too far away, whose normal nobody needs
+    // These are asked next (each number once in the list): what holds them back and where they are, and the normals of those that are then within `radius` of
+    // `centre`, on all threads; place() and at() then find it. The weights are read from several threads at once, each for a point of its own. Nothing depends
+    // on how many threads there are, nor on asking at all.
+    void ask(std::span<const uint32_t> points, const glm::vec3& centre, float radius);
+    void normals(std::span<const uint32_t> points, glm::vec3* out); // of these (each number once), as at() has them: for points somebody else moves along
     // A point that is now within `radius` of `centre` started no farther than radius + moved() from it.
     float moved(const glm::vec3& centre, float radius) const;
     // (tests) How often a corner, moved by the added dabs, lies outside its node's box or one above it, each box as the dabs alone widened it. Call it
     // before any cast(), which takes boxes from the corners.
     size_t outside();
+    size_t bytes() const; // what it holds, about: some hundred bytes for each point met, four for each of the mesh's
     bool ready() const; // between begin() and end()
     void end();
 

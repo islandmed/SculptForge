@@ -921,7 +921,7 @@ void App::drawPalette_Draw() {
 void App::drawPalette_Edit() {
     const ui::TouchRows rows(ui::kTouchRowPitch * uiScale_); // (fingers: every row a 48 dp target)
     const std::string undoText = doc_.undo.canUndo() ? std::string(tr("Undo")) + " " + doc_.undo.undoLabel() : std::string(tr("Undo"));
-    const std::string redoText = doc_.canRedo() ? std::string(tr("Redo")) + " " + doc_.redoLabel() : std::string(tr("Redo"));
+    const std::string redoText = screenFirstCanRedo() ? std::string(tr("Redo")) + " " + pictureUndone_.back()->label : doc_.canRedo() ? std::string(tr("Redo")) + " " + doc_.redoLabel() : std::string(tr("Redo"));
     const bool keys = !ui::TouchShortcutsHidden(uiScale_);
     ImGui::BeginDisabled(!undoAvailable());
     if (ImGui::MenuItem((undoText + "##edit.undo").c_str(), keys ? "Ctrl+Z" : nullptr)) runCommand("undo");

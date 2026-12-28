@@ -167,8 +167,11 @@ add_library(sculptforge_core STATIC
   src/core/SculptBatch.cpp
   src/core/ScreenSculpt.cpp
   src/core/ScreenSculptAgain.cpp
+  src/core/ScreenSculptAhead.cpp
+  src/core/ScreenSculptAheadWorker.cpp
   src/core/ScreenSculptLay.cpp
   src/core/ScreenSculptRay.cpp
+  src/core/ScreenSculptRayBoxes.cpp
   src/core/ScreenSculptWait.cpp
   src/core/ScreenSculptMirror.cpp
   src/core/ScreenSculptWeights.cpp
@@ -2316,7 +2319,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     # (the same with the picture moved by the processor, as where the card can't)
     sculptforge_ui_test(engine_parts_processor engine_parts)
     set_tests_properties(ui_engine_parts_processor PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_CARD=0;SF_STROKE_BACKLOG=0")
-    set_tests_properties(ui_move_and_picture ui_picture_and_move PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
+    set_tests_properties(ui_move_and_picture ui_picture_and_move ui_undo_waiting_strokes ui_undo_waiting_strokes_order ui_undo_waiting_strokes_place ui_picture_strokes_ahead PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
     sculptforge_ui_test(switch_2027_upgrade_1440 switch_2027_upgrade --size 1440x900)
     sculptforge_ui_test(switch_2027_upgrade_2880 switch_2027_upgrade --size 2880x1800)
     sculptforge_ui_test(parts_solo_chip_switch_1440 parts_solo_chip_switch --size 1440x900) # the Solo chip clears the 2027 switch note
@@ -3737,6 +3740,11 @@ if(SCULPTFORGE_BUILD_TESTS)
                                                     $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                     ${CMAKE_CURRENT_BINARY_DIR}/quick-take)
       set_tests_properties(ui_picture_stroke_quick PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
+      # Undo of a stroke that waits for the mesh: what every frame after it shows.
+      add_test(NAME ui_picture_stroke_undo COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_undo_take.py
+                                                   $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
+                                                   ${CMAKE_CURRENT_BINARY_DIR}/undo-take)
+      set_tests_properties(ui_picture_stroke_undo PROPERTIES LABELS "ui;nightly" TIMEOUT 900 RUN_SERIAL TRUE)
       # The picture taken while the pen rests: the same as at the press, once a rest; thrown away as soon as anything it shows has changed.
       add_test(NAME ui_picture_stroke_ahead COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
                                                     $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes

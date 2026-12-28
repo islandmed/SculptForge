@@ -1,0 +1,518 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// A stroke's dabs laid beside the mesh while the pen draws (ScreenSculptAhead): wherever the stroke is cut, the same points and the same moves as laid at once, to the bit.
+#include "TestHarness.h"
+
+#include "app/PicturePick.h"
+#include "core/BVH.h"
+#include "core/Primitives.h"
+#include "core/ScreenSculpt.h"
+#include "core/ScreenSculptAhead.h"
+#include "core/ScreenSculptAheadWorker.h"
+#include "core/ScreenSculptRayBoxes.h"
+#include "core/ScreenSculptWeights.h"
+#include "core/Sculpt.h"
+#include "core/ThreadPool.h"
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <algorithm>
+#include <atomic>
+#include <bit>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace sf;
+
+namespace {
+
+constexpr int kSize = 512;
+
+// All a rule can ask for: the normal gone along, the stroke's start, a note.
+struct Asks final : ScreenSculpt::Rule {
+    Asks() { normals = true, remembers = true; }
+    glm::vec3 offset(const ScreenSculpt::OnMesh& d, const ScreenSculpt::Point& p) const override {
+        const float f = brushFalloff(glm::distance(p.x, d.kernel.center), d.kernel.r, d.kernel.focal);
+        p.note += f;
+        return (p.normal * (0.02f * d.kernel.r * f) + (p.x - p.from) * (0.01f * f)) / (1.0f + 0.1f * p.note);
+    }
+};
+
+struct Ball {
+    Mesh mesh = makeQuadSphere(160, 2.0f);
+    ScreenSculpt::View v;
+    std::vector<float> depth = std::vector<float>(size_t(kSize) * kSize, 1.0f);
+    Ball() {
+        mesh.clearDirty();
+        v.view = glm::lookAt(glm::vec3(0.4f, 0.3f, 4.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+        v.proj = glm::perspective(2.0f * std::atan(1.3f / 4.0f), 1.0f, 0.1f, 10.0f), v.width = v.height = kSize;
+        const glm::mat4 back = glm::inverse(v.proj * v.view);
+        for (int y = 0; y < kSize; ++y)
+            for (int x = 0; x < kSize; ++x) {
+                const glm::vec2 ndc((float(x) + 0.5f) / kSize * 2.0f - 1.0f, (float(y) + 0.5f) / kSize * 2.0f - 1.0f);
+                const glm::vec4 a = back * glm::vec4(ndc, -1.0f, 1.0f), b = back * glm::vec4(ndc, 1.0f, 1.0f);
+                const glm::vec3 o = glm::vec3(a) / a.w, d = glm::normalize(glm::vec3(b) / b.w - o);
+                const float od = glm::dot(o, d), q = od * od - glm::dot(o, o) + 1.0f;
+                if (q < 0.0f) continue;
+                const glm::vec4 c = v.proj * v.view * glm::vec4(o + d * (-od - std::sqrt(q)), 1.0f);
+                depth[size_t(y) * kSize + size_t(x)] = c.z / c.w * 0.5f + 0.5f;
+            }
+    }
+};
+
+struct Way {
+    const char* name;
+    BrushType brush = BrushType::Standard;
+    bool invert = false, asks = false, held = false, mirrored = false;
+};
+
+// 120 dabs to and fro in one place, so points are carried from dab to dab, and slowly on; and what lay() makes of them at once.
+struct Stroke {
+    const Mesh& mesh;
+    const SymCopy copy = symmetryCopies(Symmetry{true, false, false}).at(1);
+    const SymCopy* image;
+    std::vector<float> weights;
+    ScreenSculpt pic;
+    std::shared_ptr<const ScreenSculpt::Twins> twins;
+    ScreenSculpt::Scratch scratch;
+    std::vector<ScreenSculpt::OnMesh> all;
+    std::vector<uint32_t> points;
+    std::vector<glm::vec3> moves;
+    Stroke(const Stroke&) = delete;
+    Stroke(const Ball& ball, const Way& way) : mesh(ball.mesh), image(way.mirrored ? &copy : nullptr) {
+        if (way.held) // a mask's slope, a hidden stripe, a covered one
+            for (const glm::vec3& p : mesh.positions) weights.push_back(std::abs(p.y - 0.12f) < 0.02f ? PictureWeights::kNotThere : std::abs(p.y + 0.1f) < 0.02f ? PictureWeights::kCovered : glm::clamp(0.5f + 2.0f * p.y, 0.0f, 1.0f));
+        CHECK(pic.begin(ball.v, ball.depth));
+        if (image) {
+            CHECK(pic.mirror(copy));
+            twins = ScreenSculpt::twins(mesh, copy);
+        }
+        pic.ground(mesh, 1, nullptr, way.held ? ScreenSculpt::Weight([&](uint32_t v) { return weights[v]; }) : ScreenSculpt::Weight(), false, {}, nullptr, twins.get());
+        ScreenSculpt::Dab d;
+        d.radius = 70.0f, d.strength = 0.5f, d.brush = way.brush, d.invert = way.invert;
+        if (way.asks) d.rule = std::make_shared<Asks>();
+        for (int i = 0; i < 120; ++i) {
+            const float t = float(i) / 119.0f;
+            d.x = kSize * (0.5f + 0.17f * std::sin(9.0f * t)), d.y = kSize * (0.4f + 0.2f * t);
+            CHECK(pic.dab(d));
+        }
+        CHECK(pic.stand());
+        scratch.weights = weights, scratch.twins = twins.get();
+        pic.lay(mesh, scratch, points, moves);
+        CHECK(points.size() > 1000);
+        all = pic.onMesh(nullptr, nullptr);
+    }
+};
+
+void cuts(const Ball& ball, const Way& way) {
+    Stroke s(ball, way);
+    const Mesh& mesh = s.mesh;
+    const std::vector<ScreenSculpt::OnMesh>& all = s.all;
+    const size_t deep = s.pic.keptDeep();
+    float most = 0.0f;
+    for (const glm::vec3& m : s.moves) most = std::max(most, glm::length(m));
+    const auto same = [&](const std::vector<uint32_t>& p, const std::vector<glm::vec3>& m) { return p == s.points && m == s.moves; };
+    size_t unlike = 0, kept = 0;
+    for (const size_t cut : {size_t(1), size_t(7), size_t(64), all.size()}) // so many dabs at a time
+        for (const bool rest : {false, true}) { // the last third by lay()
+            LayAhead ahead;
+            ahead.begin(mesh, s.scratch, s.image);
+            const size_t until = rest ? all.size() * 2 / 3 : all.size();
+            for (size_t k = 0; k < until;) {
+                k = std::min(k + cut, until);
+                ahead.add({all.begin(), all.begin() + std::ptrdiff_t(k)});
+            }
+            CHECK(ahead.dabs() == until);
+            std::vector<uint32_t> p;
+            std::vector<glm::vec3> m;
+            if (rest) {
+                s.pic.lay(mesh, s.scratch, p, m, &ahead);
+                CHECK(s.pic.keptDeep() == deep);
+            } else CHECK(ahead.hand(p, m) == 0);
+            unlike += !same(p, m), kept = std::max(kept, ahead.bytes());
+        }
+    std::printf("  %s: %zu points, up to %.3f of the radius; %zu ways of cutting unlike; %.1f MB kept\n", way.name, s.points.size(), double(most / all[0].kernel.r), unlike, double(kept) * 1e-6);
+    CHECK(unlike == 0);
+    // (it would show: without the stroke's first dab)
+    LayAhead less;
+    less.begin(mesh, s.scratch, s.image);
+    less.add({all.begin() + 1, all.end()});
+    std::vector<uint32_t> p;
+    std::vector<glm::vec3> m;
+    less.hand(p, m);
+    CHECK(!same(p, m));
+}
+
+// What add() hands over is the points after so many dabs, to the bit, however the dabs came; it stays so while the next ones are laid, and a page is never half new.
+void views(const Ball& ball, const Way& way) {
+    const Stroke s(ball, way);
+    const Mesh& mesh = s.mesh;
+    const std::vector<ScreenSculpt::OnMesh>& all = s.all;
+    // By the plain way, every dab for every point.
+    const LayWay plain(mesh, s.scratch, s.image);
+    const auto after = [&](size_t n) {
+        std::vector<ScreenSculpt::Point> out(mesh.positions.size());
+        LayWay w = plain;
+        w.reads(all);
+        const std::vector<ScreenSculpt::OnMesh> dabs(all.begin(), all.begin() + std::ptrdiff_t(n));
+        const DabCells cells(dabs, w.wider());
+        for (uint32_t v = 0; v < out.size(); ++v) {
+            out[v] = w.point(v);
+            if (w.near(cells, mesh.positions[v], v)) w.go(cells, dabs, out[v]);
+        }
+        return out;
+    };
+    const auto bits = [](const auto& a, const auto& b) { return std::memcmp(&a, &b, sizeof a) == 0; };
+    size_t unnoted = 0, starts = 0;
+    const auto unlike = [&](const LayAhead::Seen& seen, const std::vector<ScreenSculpt::Point>& want) {
+        size_t n = 0;
+        const bool rest = std::any_of(all.begin(), all.end(), [](const ScreenSculpt::OnMesh& d) { return d.rule && (d.rule->normals || d.rule->remembers); });
+        for (uint32_t v = 0; v < want.size(); ++v) {
+            ScreenSculpt::Point p = plain.point(v);
+            const bool reached = seen.at(v, p);
+            // A rule's start is noted when a dab first asks, reached or not, so by how the dabs came. One not noted says the same as the place the point still
+            // stands at (OnMesh::offset), and no more than that is let through: Clay's says something else, and is the same to the bit.
+            const auto start = [&](const ScreenSculpt::Point& q) { return way.asks && std::isnan(q.from.x) ? q.x : q.from; };
+            const glm::vec3 a = start(p), b = start(want[v]);
+            const bool from = std::isnan(a.x) ? std::isnan(b.x) : bits(a, b);
+            unnoted += from && std::isnan(p.from.x) != std::isnan(want[v].from.x);
+            starts += !from;
+            n += !bits(p.x, want[v].x) || !from || (rest && (!bits(p.normal, want[v].normal) || p.note != want[v].note));
+            if (!reached) continue;
+            const LayAhead::Page& page = *seen.pages[v / LayAhead::kPage];
+            n += glm::any(glm::lessThan(p.x, page.lo)) || glm::any(glm::greaterThan(p.x, page.hi)) || page.at > seen.dabs;
+        }
+        return n;
+    };
+    const std::vector<ScreenSculpt::Point> third = after(40), end = after(all.size());
+    for (const size_t cut : {size_t(1), size_t(7), size_t(16), size_t(40)}) {
+        LayAhead ahead;
+        size_t made = 0, unordered = 0, unmarked = 0;
+        ahead.begin(mesh, s.scratch, s.image, true, [&](const LayAhead::Seen* before, const LayAhead::Seen& now) {
+            unordered += (before ? before->dabs : 0) >= now.dabs || (before != nullptr) != (made > 0), ++made;
+            for (size_t i = 0; before && i < now.pages.size(); ++i) // (another page than before: marked as new, and the other way round)
+                unmarked += (now.pages[i] != before->pages[i]) != (now.pages[i] && now.pages[i]->at > before->dabs);
+            return std::make_shared<const size_t>(now.dabs);
+        });
+        CHECK(ahead.seen() == nullptr);
+        std::atomic<bool> over{false};
+        std::atomic<size_t> torn{0}, astray{0}, looks{0};
+        std::thread reader([&] { // a page keeps its bits as long as somebody holds it
+            while (!over) {
+                const auto seen = ahead.seen();
+                if (!seen) continue;
+                const auto sum = [&] {
+                    uint64_t h = seen->dabs;
+                    for (const auto& page : seen->pages)
+                        for (size_t k = 0; page && k < page->x.size(); k += 37) h = h * 1099511628211ull ^ std::bit_cast<uint32_t>(page->x[k].x) ^ page->at;
+                    return h;
+                };
+                const uint64_t once = sum();
+                std::this_thread::yield();
+                torn += sum() != once;
+                // (what is made beside them is not made of each batch: it says of which dab it is, and is never further behind than it may be)
+                astray += *static_cast<const size_t*>(seen->beside.get()) != seen->besideDabs || seen->besideDabs > seen->dabs || seen->dabs - seen->besideDabs >= LayAhead::kBesideIdle;
+                ++looks;
+            }
+        });
+        std::shared_ptr<const LayAhead::Seen> early;
+        for (size_t k = 0; k < all.size();) {
+            const size_t stop = k < 40 ? 40 : all.size();
+            k = std::min(k + cut, stop);
+            ahead.add({all.begin(), all.begin() + std::ptrdiff_t(k)});
+            CHECK(ahead.seen()->dabs == k);
+            if (k == 40) early = ahead.seen();
+        }
+        while (looks == 0) std::this_thread::yield();
+        over = true;
+        reader.join();
+        const size_t atThird = unlike(*early, third), atEnd = unlike(*ahead.seen(), end), sees = unlike(*early, end);
+        if (starts > 0 && (atThird || atEnd)) std::printf("  %s, %zu at a time: %zu starts unlike (the end's against dab 40 too)\n", way.name, cut, starts);
+        if (atThird || atEnd || torn || astray || unordered || unmarked) std::printf("  %s, %zu at a time: unlike %zu at dab 40, %zu at the end; torn %zu, made beside of another dab %zu, out of order %zu, pages marked wrong %zu\n", way.name, cut, atThird, atEnd, torn.load(), astray.load(), unordered, unmarked);
+        CHECK(atThird == 0 && atEnd == 0 && torn == 0 && astray == 0 && unordered == 0 && unmarked == 0);
+        CHECK(sees > 100); // (it would show: the points after 40 dabs aren't those at the end)
+        CHECK(early->mesh == &mesh);
+        std::vector<uint32_t> p;
+        std::vector<glm::vec3> m;
+        CHECK(ahead.hand(p, m) == 0 && p == s.points && m == s.moves);
+        ahead.clear();
+        CHECK(ahead.seen() == nullptr && unlike(*early, third) == 0); // (what somebody still holds stays)
+    }
+    CHECK(way.asks || unnoted == 0);
+    if (unnoted) std::printf("  %s: %zu starts noted in one and not in the other, each where the point still stands\n", way.name, unnoted);
+}
+
+} // namespace
+
+TEST(screen_sculpt_what_is_laid_ahead_can_be_read_meanwhile) {
+    const Ball ball;
+    for (Way way : {Way{"Standard"}, Way{"Clay", BrushType::Clay}, Way{"Crease", BrushType::Crease}, Way{"a rule that asks all", BrushType::Standard, false, true}})
+        for (const bool mirrored : {false, true}) {
+            way.held = mirrored, way.mirrored = mirrored;
+            views(ball, way);
+        }
+}
+
+TEST(screen_sculpt_a_thread_beside_the_pen_lays_ahead) {
+    const Ball ball;
+    LayAheadWorker worker(2);
+    size_t ahead = 0;
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay})
+        for (const bool slow : {false, true}) { // a hand quicker than the thread, and one it keeps up with
+            const auto s = std::make_shared<Stroke>(ball, Way{"", brush});
+            CHECK(s->pic.settled(0).size() == s->all.size());
+            LayAheadWorker::Stroke w;
+            w.held = s, w.mesh = &s->mesh, w.scratch = s->scratch, w.shows = true;
+            CHECK(worker.begin(w) && !worker.begin(w));
+            for (size_t k = 0; k < s->all.size(); ++k) {
+                worker.feed(s.get(), {s->all[k]});
+                worker.feed(&ball, {s->all[k]}); // (somebody else's: nothing)
+                CHECK(worker.fed(s.get()) == k + 1);
+                if (const auto seen = worker.seen(s.get())) CHECK(seen->dabs <= k + 1 && seen->mesh == &s->mesh);
+                if (slow) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+            if (slow)
+                for (int i = 0; i < 5000 && !(worker.seen(s.get()) && worker.seen(s.get())->dabs == s->all.size()); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            LayAhead* laid = worker.take(s.get());
+            CHECK(!slow || (laid && laid->dabs() == s->all.size()));
+            ahead += laid ? laid->dabs() : 0;
+            std::vector<uint32_t> p;
+            std::vector<glm::vec3> m;
+            s->pic.lay(s->mesh, s->scratch, p, m, laid);
+            CHECK(p == s->points && m == s->moves);
+            worker.rest(s.get());
+            CHECK(worker.take(s.get()) == nullptr && worker.seen(s.get()) == nullptr && worker.fed(s.get()) == 0);
+        }
+    CHECK(ahead >= 240);
+    // Dropped in the middle of it: the mesh is free again at once, and the next stroke may begin.
+    const auto s = std::make_shared<Stroke>(ball, Way{"", BrushType::Clay});
+    LayAheadWorker::Stroke w;
+    w.held = s, w.mesh = &s->mesh, w.scratch = s->scratch;
+    double longest = 0.0;
+    for (int i = 0; i < 20; ++i) {
+        CHECK(worker.begin(w));
+        worker.feed(s.get(), s->all);
+        std::this_thread::sleep_for(std::chrono::milliseconds(i));
+        const auto t0 = std::chrono::steady_clock::now();
+        worker.drop(s.get());
+        longest = std::max(longest, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    }
+    std::printf("  %zu dabs of 480 ahead; dropped: back in at most %.2f ms\n", ahead, longest);
+    // Too much of it: laid without.
+    w.limit = 1000;
+    CHECK(worker.begin(w));
+    worker.feed(s.get(), s->all);
+    for (int i = 0; i < 5000 && !worker.figures().over; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    CHECK(worker.figures().over && worker.take(s.get()) == nullptr);
+}
+
+// A pen that asks the mesh, its ray and its planes' normals starting from what the thread has laid by then: each dab as without, to the bit, whenever the thread gets there.
+TEST(screen_sculpt_a_pen_reads_what_the_thread_has_laid) {
+    const Ball ball;
+    BVH tree;
+    tree.build(ball.mesh);
+    tree.addVertexOwners(ball.mesh);
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    const glm::mat4 back = glm::inverse(ball.v.view);
+    Camera& c = from.pick.camera;
+    c.setOrientation(glm::normalize(glm::quat_cast(glm::mat3(back))));
+    c.distance = glm::length(glm::vec3(back[3])), c.fovY = 2.0f * std::atan(1.3f / 4.0f), c.aspect = 1.0f, c.target = glm::vec3(0.0f);
+    struct Drawn {
+        std::vector<ScreenSculpt::OnMesh> dabs;
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> moves;
+        size_t read = 0; // dabs that started from laid ones
+    };
+    LayAheadWorker worker(2);
+    const auto draw = [&](BrushType brush, bool with, int wait) {
+        Drawn out;
+        const auto pick = std::make_shared<PicturePick>(from, ball.mesh, tree);
+        ScreenSculpt pic;
+        CHECK(pic.begin(ball.v, ball.depth));
+        pic.ground(ball.mesh, 1);
+        pic.pickWith(pick);
+        const auto held = std::make_shared<int>(0);
+        if (with) {
+            LayAheadWorker::Stroke w;
+            w.held = held, w.mesh = &ball.mesh, w.shows = true;
+            w.beside = [maker = std::make_shared<RayBoxesMaker>(ball.mesh, tree)](const LayAhead::Seen* before, const LayAhead::Seen& now) { return maker->make(before, now); };
+            CHECK(worker.begin(std::move(w)));
+        }
+        ScreenSculpt::Dab d;
+        d.radius = 60.0f, d.strength = 0.5f, d.brush = brush, d.share = 1.0f;
+        for (int i = 0; i < 150; ++i) {
+            const float t = float(i) / 149.0f;
+            d.x = kSize * (0.5f + 0.17f * std::sin(9.0f * t)), d.y = kSize * (0.4f + 0.2f * t);
+            if (with) {
+                const auto seen = worker.seen(held.get());
+                out.read += seen && seen->dabs > 0;
+                pick->ahead(seen);
+            }
+            CHECK(pic.dab(d));
+            if (with) worker.feed(held.get(), pic.settled(worker.fed(held.get())));
+            if (with && wait) std::this_thread::sleep_for(std::chrono::microseconds(wait));
+        }
+        CHECK(pic.stand());
+        out.dabs = pic.onMesh(nullptr, nullptr);
+        pick->ahead(nullptr), pic.pickWith(nullptr);
+        ScreenSculpt::Scratch scratch;
+        pic.lay(ball.mesh, scratch, out.points, out.moves, with ? worker.take(held.get()) : nullptr);
+        if (with) worker.rest(held.get());
+        return out;
+    };
+    const auto bits = [](const glm::vec3& a, const glm::vec3& b) { return std::memcmp(&a, &b, sizeof a) == 0; };
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        const Drawn plain = draw(brush, false, 0);
+        CHECK(plain.points.size() > 1000);
+        for (const int wait : {0, 300, 4000}) {
+            const Drawn read = draw(brush, true, wait);
+            size_t unlike = read.dabs.size() != plain.dabs.size();
+            for (size_t i = 0; i < std::min(read.dabs.size(), plain.dabs.size()); ++i) {
+                const PlaneKernel &a = read.dabs[i].kernel, &b = plain.dabs[i].kernel;
+                unlike += !bits(a.center, b.center) || !bits(a.areaNormal, b.areaNormal) || !bits(a.areaCenter, b.areaCenter) || a.r != b.r;
+            }
+            std::printf("  %s, %d us between dabs: %zu of 150 dabs read what was laid, %zu unlike\n", brush == BrushType::Clay ? "Clay" : "Standard", wait, read.read, unlike);
+            CHECK(unlike == 0 && read.points == plain.points && read.moves == plain.moves);
+            CHECK(wait < 4000 || read.read > 75);
+        }
+    }
+}
+
+// A stroke begun on others' picture is done again once they are on the mesh. The thread does that while the pen still draws, from whenever they are there:
+// the same places, planes and moves as again() at the lift, to the bit.
+TEST(screen_sculpt_a_stroke_on_a_standing_picture_is_done_again_beside_the_pen) {
+    const Ball ball;
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    const glm::mat4 back = glm::inverse(ball.v.view);
+    Camera& c = from.pick.camera;
+    c.setOrientation(glm::normalize(glm::quat_cast(glm::mat3(back))));
+    c.distance = glm::length(glm::vec3(back[3])), c.fovY = 2.0f * std::atan(1.3f / 4.0f), c.aspect = 1.0f, c.target = glm::vec3(0.0f);
+    const auto bits = [](const glm::vec3& a, const glm::vec3& b) { return std::memcmp(&a, &b, sizeof a) == 0; };
+    LayAheadWorker worker(2);
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease}) {
+        ScreenSculpt::Dab d;
+        d.radius = 50.0f, d.strength = 0.6f, d.brush = brush, d.share = 1.0f;
+        constexpr int kDabs = 120;
+        const auto at = [&](int stroke, int i) {
+            const float t = float(i) / float(kDabs - 1);
+            d.x = kSize * (stroke ? 0.36f + 0.28f * t : 0.5f + 0.05f * std::sin(9.0f * t)), d.y = kSize * (stroke ? 0.52f + 0.06f * std::sin(7.0f * t) : 0.35f + 0.3f * t);
+        };
+        // The one before, on the mesh now; its picture still stands.
+        ScreenSculpt first;
+        CHECK(first.begin(ball.v, ball.depth));
+        first.ground(ball.mesh, 1);
+        for (int i = 0; i < kDabs; ++i) at(0, i), first.pen(d);
+        first.lift();
+        Mesh mesh = ball.mesh;
+        ScreenSculpt::Scratch scratch;
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> moves;
+        first.lay(mesh, scratch, points, moves);
+        for (size_t i = 0; i < points.size(); ++i) mesh.positions[points[i]] += moves[i];
+        mesh.recomputeAllNormals();
+        BVH tree;
+        tree.build(mesh);
+        tree.addVertexOwners(mesh);
+        const ScreenSculpt::Cast cast = [&](const glm::vec3& o, const glm::vec3& way, glm::vec3& hitAt) {
+            RayHit hit;
+            if (!tree.raycast(mesh, o, way, hit)) return false;
+            hitAt = hit.position;
+            return true;
+        };
+        at(1, 0);
+        const ScreenSculpt::Press press{1, d, {}, false, {}, {}, {}};
+        ScreenSculpt plain;
+        std::vector<uint32_t> wants;
+        std::vector<glm::vec3> wantMoves;
+        for (const int there : {-1, 0, 70}) // -1: at the lift; else they are on the mesh by that dab
+            for (const int wait : {0, 3000}) {
+                if (there < 0 && wait) continue;
+                ScreenSculpt pic;
+                pic.beginOn(first);
+                const auto held = std::make_shared<int>(0);
+                const auto pick = std::make_shared<PicturePick>(from, mesh, tree);
+                for (int i = 0; i < kDabs; ++i) {
+                    at(1, i);
+                    pic.pen(d);
+                    if (i == there) {
+                        LayAheadWorker::Stroke w;
+                        w.held = held, w.mesh = &mesh, w.shows = true;
+                        w.beside = [maker = std::make_shared<RayBoxesMaker>(mesh, tree)](const LayAhead::Seen* before, const LayAhead::Seen& now) { return maker->make(before, now); };
+                        w.anew = [&, how = pic.anew()](ScreenSculpt& to, const std::vector<ScreenSculpt::Dab>& some) { return how.begin(to, some, mesh, press, cast, pick) == ScreenSculpt::Again::Done; };
+                        w.tell = [pick](std::shared_ptr<const LayAhead::Seen> seen) { pick->ahead(std::move(seen)); };
+                        CHECK(worker.begin(std::move(w)));
+                    }
+                    if (there >= 0 && i >= there) worker.ask(held.get(), pic.askedFrom(worker.asked(held.get())));
+                    if (wait) std::this_thread::sleep_for(std::chrono::microseconds(wait));
+                }
+                pic.lift();
+                CHECK(pic.crosses());
+                if (there < 0) {
+                    CHECK(pic.again(plain, mesh, press, cast, std::make_shared<PicturePick>(from, mesh, tree)) == ScreenSculpt::Again::Done);
+                    CHECK(plain.stand());
+                    ScreenSculpt::Scratch s;
+                    plain.lay(mesh, s, wants, wantMoves);
+                    CHECK(wants.size() > 1000);
+                    continue;
+                }
+                LayAhead* const laid = worker.take(held.get());
+                size_t done = 0;
+                ScreenSculpt* const anew = worker.again(held.get(), done);
+                if (wait) CHECK(anew && laid && done > size_t(kDabs) / 4);
+                if (anew) {
+                    for (const ScreenSculpt::Dab& rest : pic.askedFrom(done)) anew->dab(rest);
+                    CHECK(anew->stand());
+                    const std::vector<ScreenSculpt::OnMesh> a = plain.onMesh(nullptr, nullptr), b = anew->onMesh(nullptr, nullptr);
+                    size_t unlike = a.size() != b.size();
+                    for (size_t i = 0; i < std::min(a.size(), b.size()); ++i) {
+                        const PlaneKernel &x = a[i].kernel, &y = b[i].kernel;
+                        unlike += !bits(x.center, y.center) || !bits(x.areaNormal, y.areaNormal) || !bits(x.areaCenter, y.areaCenter) || x.r != y.r;
+                    }
+                    std::vector<uint32_t> which;
+                    std::vector<glm::vec3> how;
+                    ScreenSculpt::Scratch s;
+                    const size_t ahead = laid ? laid->dabs() : 0;
+                    anew->lay(mesh, s, which, how, laid);
+                    std::printf("  %s, on the mesh by dab %d, %d us between dabs: %zu of %d done again beside the pen, %zu laid, %zu unlike\n", brushName(brush), there, wait, done, kDabs, ahead, unlike);
+                    CHECK(unlike == 0 && which == wants && how == wantMoves);
+                }
+                pick->ahead(nullptr);
+                worker.rest(held.get());
+            }
+    }
+}
+
+// A thread with a pool of its own leaves the shared one to the frame.
+TEST(pool_instead_of_the_shared_one) {
+    ThreadPool own(2);
+    std::thread([&] {
+        const PoolInstead instead(own);
+        std::atomic<size_t> n{0}, shared{0};
+        poolFor(64, [&](size_t from, size_t to) { n += to - from, shared += ThreadPool::shared().busy(); }, 1);
+        CHECK(n == 64 && shared == 0);
+    }).join();
+    CHECK(PoolInstead::current() == nullptr);
+}
+
+TEST(screen_sculpt_laid_ahead_is_laid_at_once) {
+    const Ball ball;
+    for (const Way& way : {Way{"Standard"}, Way{"Standard carved", BrushType::Standard, true}, Way{"Clay", BrushType::Clay}, Way{"Clay carved", BrushType::Clay, true}, Way{"Crease", BrushType::Crease},
+                           Way{"Pinch", BrushType::Pinch}, Way{"Flatten", BrushType::Flatten}, Way{"a rule that asks all", BrushType::Standard, false, true}})
+        for (const bool held : {false, true})
+            for (const bool mirrored : {false, true}) {
+                Way w = way;
+                w.held = held, w.mirrored = mirrored;
+                const std::string name = std::string(way.name) + (held ? ", held" : "") + (mirrored ? ", mirrored" : "");
+                w.name = name.c_str();
+                cuts(ball, w);
+            }
+}

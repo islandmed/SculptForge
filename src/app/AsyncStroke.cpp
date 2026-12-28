@@ -135,16 +135,21 @@ void App::StrokeSolver::loop() {
             spent += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         }
         app.dabView_ = nullptr;
+        const auto hold = [&](int most) { // (tests; not for a stroke Undo took back)
+            for (int ms = 0; ms < most && !(picture && picture->turn.load() == App::PictureStroke::Dropped); ms += 5) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        };
+        if (finalize) hold(grabWaitMs);
         const bool painted = finalize && picture;
-        if (finalize && grabWaitMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(grabWaitMs));
+        bool dropped = false; // (Undo took the stroke back: no point has moved, and Undo waits for this thread, so nothing below has to run)
         if (painted) { // a stroke on the picture: ScreenFirst.cpp
             // (tests: SF_PICTURE_LAY_DELAY_MS holds the laying, so it is still under way when the next input comes)
             static const int delayMs = [] {
                 const char* v = std::getenv("SF_PICTURE_LAY_DELAY_MS");
                 return v && *v ? std::max(0, std::atoi(v)) : 0;
             }();
-            if (delayMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
-            app.screenFirstLay(*picture), picture = nullptr;
+            hold(delayMs);
+            app.screenFirstLay(*picture);
+            dropped = picture->turn.load() == App::PictureStroke::Dropped, picture = nullptr;
         }
         if (finalize && grab) {
             app.doc_.sculptor.grab(app.doc_.mesh, app.doc_.bvh, grabDelta);
@@ -158,17 +163,17 @@ void App::StrokeSolver::loop() {
             kelvinSteps.clear();
             kelvinFar = false;
         }
-        if (finalize) { // ... and what this round's own dabs left behind: else the main thread works it out, and packs those points once more
+        if (finalize && !dropped) { // ... and what this round's own dabs left behind: else the main thread works it out, and packs those points once more
             const auto t0 = std::chrono::steady_clock::now();
             app.doc_.sculptor.flushDraft(app.doc_.mesh, app.doc_.bvh);
             endWorkSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         }
         dabSeconds = batch.empty() ? 0.0 : spent / double(batch.size());
         const auto prepStart = std::chrono::steady_clock::now();
-        uploadReady = prepare && app.renderer_.prepareStrokeUpload(uploadId, app.doc_.mesh, upload, app.doc_.sculptor.strokeCurvature());
+        uploadReady = !dropped && prepare && app.renderer_.prepareStrokeUpload(uploadId, app.doc_.mesh, upload, app.doc_.sculptor.strokeCurvature());
         if (finalize && uploadReady) app.renderer_.refineStrokeBoundsInto(uploadId, app.doc_.mesh, upload);
-        if (finalize && uploadReady && painted) app.renderer_.coarseBaseInto(uploadId, app.doc_.mesh, upload);
-        if (finalize) { // (nothing moves a point after this: finishStrokeNow looks)
+        if (finalize && !dropped && uploadReady && painted) app.renderer_.coarseBaseInto(uploadId, app.doc_.mesh, upload);
+        if (finalize && !dropped) { // (nothing moves a point after this: finishStrokeNow looks)
             const Sculptor& sc = app.doc_.sculptor;
             if (forTimeline) Timeline::prepare(sc.strokePositions(), app.doc_.mesh, sc.strokeId(), allPoints, timeline);
             partBox = app.doc_.mesh.bounds();

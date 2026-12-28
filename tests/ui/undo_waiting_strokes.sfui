@@ -1,0 +1,150 @@
+# cold (the number of points that counts as heavy is read once per process: a warm server would keep the last test's)
+# Undo while strokes on the picture still wait for the mesh: the newest goes at once and Redo brings it back, as one step each. The model and the
+# history are those of the same strokes with waiting, to the bit. (Any model counts as heavy here, SF_SCREEN_FIRST_VERTICES=1000, CMakeLists.txt;
+# SF_MOVE_LAY_MS makes each lay take that long. The strokes cross: a later one is done again on the mesh the earlier ones left.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+key x
+wait 0.2
+expect_value symmetry_x == 0
+interactive_strokes picture
+camera 0 0
+wait_idle
+expect_value picture_strokes == 1
+brush_size 90
+click "Standard##brush.standard"
+wait 0.3
+remember mesh_state_hash none
+
+# With waiting: three strokes; with two and with one of them, by the history. (undo_waiting_strokes_order.sfui lays two alone.)
+env SF_MOVE_LAY_MS 1500
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+expect_value picture_strokes_waiting == 3
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 3
+remember mesh_state_hash h3
+run undo
+wait 0.3
+remember mesh_state_hash h2
+run undo
+wait 0.3
+remember mesh_state_hash h1
+run undo
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $none
+expect_value picture_strokes_dropped == 0
+
+# Undo once, twice, three times while all three wait, then as many redos.
+env SF_MOVE_LAY_MS 1500
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+expect_value picture_strokes_waiting == 3
+shot 10-three
+run undo
+expect_value picture_strokes_waiting == 2
+expect_value picture_strokes_dropped == 1
+expect_value picture_strokes_undone == 1
+wait 0.2
+shot 11-taken-back
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 2
+expect_value mesh_state_hash == $h2
+shot 12-on-the-mesh
+run redo
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 3
+expect_value mesh_state_hash == $h3
+expect_value picture_strokes_undone == 0
+run undo
+run undo
+run undo
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $none
+env SF_MOVE_LAY_MS 1500
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+expect_value picture_strokes_waiting == 3
+shot 20-three
+key ctrl+z
+wait 0.1
+key ctrl+z
+wait 0.1
+expect_value picture_strokes_waiting == 1
+expect_value picture_strokes_dropped == 3
+expect_value picture_strokes_undone == 2
+wait 0.2
+shot 21-taken-back
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $h1
+shot 22-on-the-mesh
+run redo
+run redo
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 3
+expect_value mesh_state_hash == $h3
+expect_value picture_strokes_undone == 0
+run undo
+run undo
+run undo
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $none
+env SF_MOVE_LAY_MS 1500
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+expect_value picture_strokes_waiting == 3
+shot 30-three
+run undo
+run undo
+run undo
+expect_value picture_strokes_waiting == 0
+expect_value picture_strokes_dropped == 6
+expect_value picture_strokes_undone == 3
+wait 0.2
+shot 31-taken-back
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $none
+shot 32-on-the-mesh
+run redo
+run redo
+run redo
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 3
+expect_value mesh_state_hash == $h3
+expect_value picture_strokes_undone == 0
+run undo
+run undo
+run undo
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $none

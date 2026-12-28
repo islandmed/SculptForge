@@ -1,0 +1,97 @@
+# cold (the number of points that counts as heavy is read once per process: a warm server would keep the last test's)
+# As undo_waiting_strokes.sfui: where a stroke taken back can still be redone, and where not. The model and the
+# history are those of the same strokes with waiting, to the bit. (Any model counts as heavy here, SF_SCREEN_FIRST_VERTICES=1000, CMakeLists.txt;
+# SF_MOVE_LAY_MS makes each lay take that long. The strokes cross: a later one is done again on the mesh the earlier ones left.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+key x
+wait 0.2
+expect_value symmetry_x == 0
+interactive_strokes picture
+camera 0 0
+wait_idle
+expect_value picture_strokes == 1
+brush_size 90
+click "Standard##brush.standard"
+wait 0.3
+
+# A step that changes the triangles, a stroke after it taken back, that step undone and redone: the stroke is still there to redo.
+run subdivide
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 1
+view_drag 0.39 0.56 0.43 0.53 0.2
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+remember mesh_state_hash onfine
+run undo
+wait 0.3
+env SF_MOVE_LAY_MS 1500
+view_drag 0.39 0.56 0.43 0.53 0.2
+expect_value picture_strokes_waiting == 1
+run undo
+expect_value picture_strokes_undone == 1
+env SF_MOVE_LAY_MS 0
+expect_value undo_steps == 1
+run undo
+wait_idle 30
+wait 0.3
+expect_value picture_strokes_undone == 1
+run redo
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 1
+run redo
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value picture_strokes_undone == 0
+expect_value undo_steps == 2
+expect_value mesh_state_hash == $onfine
+
+# A new scene after an undo: nothing to redo, its memory back.
+run undo
+wait 0.3
+env SF_MOVE_LAY_MS 1500
+view_drag 0.39 0.56 0.43 0.53 0.2
+run undo
+expect_value picture_strokes_undone == 1
+env SF_MOVE_LAY_MS 0
+run new_sphere subdivisions=6
+wait_idle 30
+wait 0.3
+expect_value picture_strokes_undone == 0
+run_fails redo
+wait 0.3
+expect_value picture_strokes_waiting == 0
+
+# A new step after it: nothing to redo, also once that step is undone. (The last walk: a mask once made, no more strokes on the picture.)
+interactive_strokes picture
+camera 0 0
+wait_idle
+brush_size 90
+wait 0.3
+env SF_MOVE_LAY_MS 1500
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+expect_value picture_strokes_waiting == 3
+run undo
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 2
+run mask_invert
+wait 0.3
+expect_value picture_strokes_undone == 0
+run undo
+wait 0.3
+expect_value undo_steps == 2
+run redo
+wait 0.3
+expect_value undo_steps == 3
+expect_value picture_strokes_waiting == 0

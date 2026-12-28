@@ -142,7 +142,7 @@ TEST(screen_sculpt_a_stroke_begun_before_the_last_is_laid_comes_out_as_if_it_had
     CHECK(worstKept > 0.05f); // (or this test shows nothing)
 }
 
-TEST(screen_sculpt_a_stroke_that_touches_nothing_of_the_ones_before_is_kept) {
+TEST(screen_sculpt_a_stroke_knows_whether_it_comes_near_the_ones_before) {
     const Ball ball;
     const float mid = kSize * 0.5f;
     ScreenSculpt::Dab d;
@@ -242,6 +242,237 @@ TEST(screen_sculpt_a_mirrored_stroke_done_again_keeps_both_sides) {
                             double(side[0]), double(side[1]), double(jump));
                 CHECK(side[0] > 0.0f && side[1] > 0.0f);
                 CHECK(off[0] < 1e-3f * side[0] && off[1] < 1e-3f * side[1]);
+            }
+}
+
+// A dab that needs only some of the points under it takes the same ones as its image, each the other's twin: the model stays its own mirror image, to the bit.
+TEST(screen_sculpt_planes_from_some_of_the_points_keep_both_sides_of_a_mirror_alike) {
+    const Ball ball;
+    const float mid = kSize * 0.5f;
+    Symmetry sym;
+    sym.x = true;
+    const SymCopy copy = symmetryCopies(sym)[1];
+    Mesh model = ball.mesh;
+    model.clearDirty();
+    const auto twins = ScreenSculpt::twins(model, copy);
+    const size_t enough = ScreenSculpt::kEnough;
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease})
+        for (const glm::vec2 from : {glm::vec2(mid + 60.0f, mid - 40.0f), glm::vec2(mid + 12.0f, mid - 40.0f)}) { // (the second: each side's dabs reach over to the other's)
+            Mesh got[2];
+            for (const bool some : {false, true}) {
+                ScreenSculpt::kEnough = some ? 300 : model.vertexCount(); // (some 3800 lie under the brush)
+                ScreenSculpt::Dab d;
+                d.radius = 40.0f, d.strength = 0.8f, d.brush = brush, d.x = from.x, d.y = from.y;
+                ScreenSculpt pic;
+                CHECK(pic.begin(ball.v, ball.cast(model)));
+                pic.roam();
+                CHECK(pic.mirror(copy));
+                ScreenSculpt::Press press{1, d, {}, false, {}, {}, {}};
+                press.twins = twins;
+                pic.ground(model, press);
+                ball.draw(pic, d, from, from + glm::vec2(20.0f, 80.0f));
+                CHECK(pic.scarce() == 0 && !pic.needsTwins());
+                ScreenSculpt::Scratch scratch;
+                scratch.twins = twins.get();
+                std::vector<uint32_t> points;
+                std::vector<glm::vec3> moves;
+                pic.lay(model, scratch, points, moves);
+                CHECK(!points.empty());
+                got[some] = model;
+                for (size_t i = 0; i < points.size(); ++i) got[some].positions[points[i]] += moves[i];
+                size_t pairs = 0, unlike = 0;
+                for (uint32_t i = 0; i < model.vertexCount(); ++i) {
+                    const uint32_t t = twins->at(model, i);
+                    if (t == i) continue;
+                    ++pairs, unlike += !(got[some].positions[t] == copy.point(got[some].positions[i]));
+                }
+                CHECK(pairs > model.vertexCount() / 2);
+                CHECK(unlike == 0);
+            }
+            ScreenSculpt::kEnough = enough;
+            const float high = farthest(got[0], model), off = farthest(got[0], got[1]);
+            std::printf("  mirrored %s from some of the points: %.4f of the height off the one from all\n", brushName(brush), double(off / high));
+            CHECK(off > 0.0f && off < 0.05f * high); // (fewer were taken indeed, and it is nearly the same stroke)
+        }
+}
+
+// The mesh under a mirrored stroke, asked the plain way: every point through every dab and its image, the normals and the tree anew after each.
+class PlainPick : public ScreenSculpt::Picker {
+public:
+    PlainPick(const PicturePickFrom& from, const Mesh& mesh, const SymCopy& copy) : from_(from), start_(mesh), now_(mesh), copy_(copy), kept_(mesh.vertexCount(), ScreenSculpt::Point{}.from), notes_(mesh.vertexCount(), 0.0f) { tree_.build(now_); }
+    bool holds() const override { return true; }
+    bool pick(const ScreenSculpt::Dab& d, bool shown, ScreenSculpt::Picked& out) override {
+        DabPickFrom f = from_.pick;
+        f.x = f.canvas.x + d.x, f.y = f.canvas.y + f.canvas.w - d.y, f.radiusPx = std::max(d.full, d.radius), f.pressed = d.radius / f.radiusPx;
+        PickSmoother once = from_.filter;
+        DabParams p;
+        if (!pickDabAgain(f, [&](const glm::vec3& origin, const glm::vec3& dir, bool, RayHit& hit) { return tree_.raycast(now_, origin, dir, hit); }, shown ? &once : &from_.filter, p)) return false;
+        out.at = p.center, out.radius = p.radius;
+        return true;
+    }
+    void laid(const ScreenSculpt::OnMesh& dab) override {
+        const float kexp = std::exp2(2.0f * std::clamp(dab.kernel.focal, -1.0f, 1.0f));
+        const ScreenSculpt::OnMesh::Image image{&copy_, 1.0f, glm::vec3(0.0f)};
+        for (size_t v = 0; v < now_.vertexCount(); ++v) {
+            ScreenSculpt::Point p{now_.positions[v], kept_[v], now_.normals[v], 1.0f, uint32_t(v), notes_[v]};
+            dab.carry(p, kexp, glm::vec3(0.0f), &image);
+            now_.positions[v] = p.x, kept_[v] = p.from, notes_[v] = p.note;
+            most_ = std::max(most_, glm::distance(p.x, start_.positions[v]));
+        }
+        now_.recomputeAllNormals();
+        tree_.build(now_);
+    }
+    void within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) const override {
+        points.clear();
+        for (uint32_t v = 0; v < start_.vertexCount(); ++v)
+            if (glm::distance(start_.positions[v], centre) <= radius) points.push_back(v);
+    }
+    float moved(const glm::vec3&, float) const override { return 1.001f * most_; }
+    Stands point(uint32_t v) override { return {now_.positions[v], now_.normals[v], glm::vec3(0.0f), 1.0f}; }
+    glm::vec3 place(uint32_t v) override { return now_.positions[v]; }
+    void ask(std::span<const uint32_t>, const glm::vec3&, float) override { ++asked; }
+    void normals(std::span<const uint32_t> points, glm::vec3* out) override {
+        for (size_t i = 0; i < points.size(); ++i) out[i] = now_.normals[points[i]];
+    }
+    bool weighs() const override { return false; }
+    void mirrored(const SymCopy&) override { told = true; }
+    bool told = false; // (it knows the image from the start)
+    size_t asked = 0;
+
+private:
+    PicturePickFrom from_;
+    Mesh start_, now_;
+    SymCopy copy_;
+    BVH tree_;
+    std::vector<glm::vec3> kept_;
+    std::vector<float> notes_;
+    float most_ = 0.0f;
+};
+
+// A brush too small for the points that go along asks the mesh for more on both sides, each with its twin: the planes it has with every point going along, and the model
+// stays its own mirror image, to the bit.
+TEST(screen_sculpt_a_small_mirrored_brush_asks_the_mesh_for_both_sides) {
+    const Ball ball;
+    const float mid = kSize * 0.5f;
+    Symmetry sym;
+    sym.x = true;
+    const SymCopy copy = symmetryCopies(sym)[1];
+    Mesh model = ball.mesh;
+    model.clearDirty();
+    const auto twins = ScreenSculpt::twins(model, copy);
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
+    struct Enough {
+        size_t was = ScreenSculpt::kEnough;
+        ~Enough() { ScreenSculpt::kEnough = was; }
+    } enough;
+    for (const size_t want : {size_t(1000), enough.was}) // (some 3800 lie under the brush: a part of them, and all there are)
+        for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease})
+            for (const float beside : {60.0f, 12.0f}) { // (the second: each side's dabs reach over to the other's)
+                ScreenSculpt::kEnough = want;
+                Mesh got[2];
+                std::vector<ScreenSculpt::OnMesh> dabs[2];
+                size_t asked[2] = {0, 0}, along[2] = {0, 0};
+                for (const bool few : {false, true}) {
+                    ScreenSculpt::Dab d;
+                    d.radius = 40.0f, d.strength = 0.8f, d.brush = brush, d.x = mid + beside, d.y = mid - 40.0f;
+                    ScreenSculpt pic;
+                    CHECK(pic.begin(ball.v, ball.cast(model)));
+                    pic.roam();
+                    CHECK(pic.mirror(copy));
+                    const auto picker = std::make_shared<PlainPick>(from, model, copy);
+                    pic.pickWith(picker);
+                    ScreenSculpt::Press press{few ? size_t(64) : size_t(1), d, {}, false, {}, {}, {}};
+                    press.twins = twins;
+                    pic.ground(model, press);
+                    ball.draw(pic, d, {d.x, d.y}, {d.x + 20.0f, d.y + 60.0f});
+                    CHECK(picker->told && pic.scarce() == 0 && !pic.needsTwins());
+                    asked[few] = picker->asked, along[few] = pic.groundPoints(), dabs[few] = pic.onMesh(nullptr, nullptr);
+                    ScreenSculpt::Scratch scratch;
+                    scratch.twins = twins.get();
+                    std::vector<uint32_t> points;
+                    std::vector<glm::vec3> moves;
+                    pic.lay(model, scratch, points, moves);
+                    CHECK(!points.empty());
+                    got[few] = model;
+                    for (size_t i = 0; i < points.size(); ++i) got[few].positions[points[i]] += moves[i];
+                    size_t unlike = 0;
+                    for (uint32_t i = 0; i < model.vertexCount(); ++i)
+                        if (const uint32_t t = twins->at(model, i); t != i) unlike += !(got[few].positions[t] == copy.point(got[few].positions[i]));
+                    CHECK(unlike == 0);
+                }
+                const float high = farthest(got[0], model), off = farthest(got[0], got[1]);
+                float turned = 0.0f;
+                CHECK(dabs[0].size() == dabs[1].size() && dabs[0].size() > 4);
+                for (size_t i = 0; i < std::min(dabs[0].size(), dabs[1].size()); ++i) turned = std::max(turned, glm::distance(dabs[0][i].kernel.areaNormal, dabs[1][i].kernel.areaNormal));
+                std::printf("  small mirrored %s, %zu wanted, %.0f px beside: %zu points along, asked %zu times; a plane %.2g off, the surface %.2g of the height off the one with all %zu along\n",
+                            brushName(brush), want, double(beside), along[1], asked[1], double(turned), double(off / high), along[0]);
+                CHECK(asked[0] == 0 && asked[1] > 0 && along[1] < along[0] / 8);
+                CHECK(turned < 1e-4f && off < 1e-4f * high);
+            }
+}
+
+// ... and with a mask and covered points that are others on each side: the two planes of every dab are those with every point going along.
+TEST(screen_sculpt_a_small_mirrored_brush_asks_with_each_sides_own_mask_and_cover) {
+    const Ball ball;
+    const float mid = kSize * 0.5f;
+    Symmetry sym;
+    sym.x = true;
+    const SymCopy copy = symmetryCopies(sym)[1];
+    Mesh model = ball.mesh;
+    model.clearDirty();
+    BVH tree;
+    tree.build(model);
+    const auto twins = ScreenSculpt::twins(model, copy);
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
+    struct Enough {
+        size_t was = ScreenSculpt::kEnough;
+        ~Enough() { ScreenSculpt::kEnough = was; }
+    } enough;
+    const ScreenSculpt::Weight mask = [&](uint32_t v) { return std::clamp(0.6f + 2.0f * model.positions[v].y, 0.0f, 1.0f); };
+    const ScreenSculpt::Weight imageMask = [&](uint32_t v) { return std::clamp(0.5f - 2.0f * model.positions[v].y, 0.0f, 1.0f); };
+    const ScreenSculpt::Weight cover = [&](uint32_t v) { return model.positions[v].x > 0.36f ? -1.0f : 1.0f; };
+    const ScreenSculpt::Weight imageCover = [&](uint32_t v) { return model.positions[v].y < -0.25f ? -1.0f : 1.0f; };
+    for (const size_t want : {size_t(1000), enough.was})
+        for (const bool covered : {false, true})
+            for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease}) {
+                ScreenSculpt::kEnough = want;
+                std::vector<ScreenSculpt::OnMesh> dabs[2];
+                for (const bool few : {false, true}) {
+                    ScreenSculpt::Dab d;
+                    d.radius = 40.0f, d.strength = 0.8f, d.brush = brush, d.x = mid + 60.0f, d.y = mid - 40.0f;
+                    ScreenSculpt pic;
+                    CHECK(pic.begin(ball.v, ball.cast(model)));
+                    pic.roam();
+                    CHECK(pic.mirror(copy));
+                    ScreenSculpt::Press press{few ? size_t(64) : size_t(1), d, mask, false, {}, {}, {}};
+                    press.imageWeight = imageMask, press.twins = twins;
+                    if (covered) press.atReach = cover, press.imageAtReach = imageCover;
+                    pic.pickWith(std::make_shared<PicturePick>(from, model, tree, press.weight, press.atReach, press.imageWeight, press.imageAtReach));
+                    pic.ground(model, press);
+                    ball.draw(pic, d, {d.x, d.y}, {d.x + 20.0f, d.y + 60.0f});
+                    CHECK(pic.asks() == few && pic.scarce() == 0);
+                    dabs[few] = pic.onMesh(nullptr, nullptr);
+                }
+                CHECK(dabs[0].size() == dabs[1].size() && dabs[0].size() > 4);
+                float here = 0.0f, there = 0.0f;
+                size_t uneven = 0;
+                for (size_t i = 0; i < std::min(dabs[0].size(), dabs[1].size()); ++i) {
+                    const ScreenSculpt::OnMesh &a = dabs[0][i], &b = dabs[1][i];
+                    CHECK(a.uneven == b.uneven && a.alone == b.alone);
+                    here = std::max({here, glm::distance(a.kernel.areaNormal, b.kernel.areaNormal), glm::distance(a.kernel.areaCenter, b.kernel.areaCenter) / a.kernel.r});
+                    if (!a.uneven || !b.uneven) continue;
+                    ++uneven;
+                    const PlaneKernel p = a.other().kernel, q = b.other().kernel;
+                    there = std::max({there, glm::distance(p.areaNormal, q.areaNormal), glm::distance(p.areaCenter, q.areaCenter) / p.r});
+                }
+                std::printf("  small mirrored %s, a mask of its own on each side%s, %zu wanted: planes %.2g off here, %.2g there, %zu of %zu dabs uneven\n", brushName(brush), covered ? " and covered points" : "", want,
+                            double(here), double(there), uneven, dabs[1].size());
+                CHECK(uneven > 0);
+                CHECK(here < 1e-4f && there < 1e-4f);
             }
 }
 
@@ -348,7 +579,7 @@ TEST(screen_sculpt_a_stroke_done_again_at_the_outline_is_the_one_that_waited_whi
         beside.proj = glm::translate(glm::mat4(1.0f), glm::vec3(-2.0f * aside / float(kSide), 0.0f)) * v.proj;
         const std::vector<float> drawn = ScreenSculpt::castDepth(beside, all, Ball::by(before, now));
         float off[3];
-        for (const int way : {0, 1, 2}) { // the dabs' places from the pictures; from the mesh; from the mesh, and too few points for any plane
+        for (const int way : {0, 1, 2}) { // the dabs' places from the pictures; from the mesh; from the mesh, and too few points go along for any plane
             const bool mesh = way > 0;
             const ScreenSculpt::Press points = way == 2 ? ScreenSculpt::Press{size_t(1) << 14, std::nullopt, {}, false, {}, {}, {}} : ScreenSculpt::Press{1, q, {}, false, {}, {}, {}};
             const auto picker = [&] { return mesh ? std::make_shared<PicturePick>(from, before, now) : nullptr; };
@@ -360,14 +591,9 @@ TEST(screen_sculpt_a_stroke_done_again_at_the_outline_is_the_one_that_waited_whi
             draw(waited, c.b, c.back);
             Mesh redone = before, truth = before;
             Ball::lay(anew, redone);
-            // (a dab with too few points for its plane: the stroke is done again before it is laid, waited or not)
-            ScreenSculpt settled;
-            CHECK(waited.doubted() == (way == 2));
-            if (way == 2) {
-                CHECK(waited.scarce() > 0 && anew.scarce() > 0);
-                CHECK(waited.again(settled, before, points, Ball::by(before, now), picker()) == ScreenSculpt::Again::Done);
-            }
-            ScreenSculpt& final = way == 2 ? settled : waited;
+            // (too few go along: each dab asks the mesh for the rest, and its plane stands)
+            CHECK(!waited.doubted() && waited.scarce() == 0 && anew.scarce() == 0);
+            ScreenSculpt& final = waited;
             Ball::lay(final, truth);
             off[way] = farthest(redone, truth) / farthest(before, truth);
             if (!mesh) continue;
@@ -437,6 +663,66 @@ TEST(screen_sculpt_a_stroke_lets_go_of_a_mesh_that_changes_under_the_pen) {
     }
 }
 
+// Two strokes far from each other, the second drawn before the first is laid: it has no mesh to ask for its normals, so it is done again at the lay, and is then the same
+// stroke as alone on the mesh the first has landed on, to the bit.
+TEST(screen_sculpt_a_later_stroke_apart_from_the_others_is_the_one_alone_on_the_landed_mesh) {
+    const Ball ball;
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
+    const float mid = kSize * 0.5f;
+    Mesh start = ball.mesh;
+    start.clearDirty();
+    BVH first;
+    first.build(start);
+    for (const bool grid : {false, true})
+        for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease})
+            for (const bool in : {false, true}) {
+                ScreenSculpt::Dab d;
+                d.radius = 24.0f, d.strength = 0.8f, d.brush = brush, d.invert = in;
+                const auto press = [&](float x) {
+                    ScreenSculpt::Dab p = d;
+                    p.x = x, p.y = mid;
+                    return ScreenSculpt::Press{4, p, {}, false, {}, {}, {}};
+                };
+                const auto draw = [&](ScreenSculpt& pic, float x) {
+                    ball.draw(pic, d, {x, mid - 20.0f}, {x, mid + 20.0f});
+                };
+                ScreenSculpt one, two, anew, alone;
+                CHECK(one.begin(ball.v, ball.cast(start)));
+                if (grid) one.roam();
+                one.pickWith(std::make_shared<PicturePick>(from, start, first));
+                one.ground(start, press(mid - 85.0f));
+                draw(one, mid - 85.0f);
+                one.pickWith(nullptr);
+                CHECK(!one.doubted());
+                two.beginOn(one);
+                if (grid) two.roam();
+                draw(two, mid + 85.0f);
+                CHECK(!two.crosses() && two.doubted());
+                Mesh landed = start;
+                Ball::lay(one, landed);
+                landed.clearDirty();
+                BVH now;
+                now.build(landed);
+                CHECK(two.again(anew, landed, press(mid + 85.0f), Ball::by(landed, now), std::make_shared<PicturePick>(from, landed, now)) == ScreenSculpt::Again::Done);
+                CHECK(alone.begin(ball.v, ball.cast(landed)));
+                if (grid) alone.roam();
+                alone.pickWith(std::make_shared<PicturePick>(from, landed, now));
+                alone.ground(landed, press(mid + 85.0f));
+                draw(alone, mid + 85.0f);
+                CHECK(!alone.doubted());
+                const float jump = two.apart(anew).most;
+                Mesh a = landed, b = landed, drawn = landed;
+                Ball::lay(anew, a), Ball::lay(alone, b), Ball::lay(two, drawn);
+                const float high = farthest(landed, b);
+                std::printf("  %s%s%s apart from the one before: %.5f of the height off the one alone (%.4f if kept as drawn); the picture jumps by %.2f px\n", brushName(brush), in ? ", carved" : "", grid ? ", on the grid" : "",
+                            double(farthest(a, b) / high), double(farthest(drawn, b) / high), double(jump));
+                CHECK(high > 0.0f);
+                CHECK(farthest(a, b) == 0.0f);
+            }
+}
+
 // The view is turned while a stroke is still being laid, and the next begins on the drawing of the turned view: no points, no mesh to ask. It is doubted, and done
 // again it is the stroke that waited, whatever the drawing was like.
 TEST(screen_sculpt_a_stroke_begun_on_a_turned_drawing_without_points_is_the_one_that_waited) {
@@ -495,5 +781,53 @@ TEST(screen_sculpt_a_stroke_begun_on_a_turned_drawing_without_points_is_the_one_
         Ball::lay(anew, a), Ball::lay(waited, b);
         CHECK(farthest(laid, b) > 0.0f);
         CHECK(farthest(a, b) == 0.0f);
+    }
+}
+
+// A plane whose points go along asks for their normals alone; one that asks the mesh gets the whole points. In whatever order: the same bits.
+TEST(screen_sculpt_normals_asked_alone_are_those_of_the_whole_points) {
+    const Ball ball;
+    Mesh mesh = ball.mesh;
+    mesh.clearDirty();
+    CHECK(mesh.hasRings());
+    BVH tree;
+    tree.build(mesh);
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease}) {
+        ScreenSculpt pic;
+        CHECK(pic.begin(ball.v, ball.cast(mesh)));
+        ScreenSculpt::Dab d;
+        d.radius = 40.0f, d.strength = 0.8f, d.brush = brush, d.x = kSize * 0.5f - 40.0f, d.y = kSize * 0.5f;
+        pic.pickWith(std::make_shared<PicturePick>(from, mesh, tree));
+        pic.ground(mesh, 4, &d);
+        ball.draw(pic, d, {d.x, d.y}, {d.x + 130.0f, d.y});
+        PicturePick alone(from, mesh, tree), whole(from, mesh, tree);
+        const std::vector<ScreenSculpt::OnMesh> dabs = pic.onMesh(nullptr, nullptr);
+        CHECK(dabs.size() > 8);
+        size_t asked = 0, turned = 0, unlike = 0, after = 0;
+        for (size_t i = 0; i < dabs.size(); ++i) {
+            if (i % 3 == 0) {
+                std::vector<uint32_t> points;
+                whole.within(dabs[i].kernel.center, 1.5f * dabs[i].kernel.r, points);
+                std::erase_if(points, [&](uint32_t v) { return (v + i) % 5 == 0; }); // (not always the same ones)
+                std::vector<glm::vec3> normals(points.size());
+                alone.normals(points, normals.data());
+                whole.ask(points, dabs[i].kernel.center, dabs[i].kernel.r);
+                for (size_t k = 0; k < points.size(); ++k) {
+                    const auto p = whole.point(points[k]);
+                    ++asked, turned += p.normal != mesh.normals[points[k]], unlike += p.normal != normals[k];
+                    if (k % 4 == i % 4) { // (and the whole point after its normal alone)
+                        const auto q = alone.point(points[k]);
+                        after += q.normal != p.normal || q.x != p.x;
+                    }
+                }
+            }
+            alone.laid(dabs[i]), whole.laid(dabs[i]);
+        }
+        std::printf("  %s: %zu normals asked alone, %zu of them turned, %zu not alike, %zu whole points after them not alike\n", brushName(brush), asked, turned, unlike, after);
+        CHECK(turned > 1000);
+        CHECK(unlike == 0 && after == 0);
     }
 }

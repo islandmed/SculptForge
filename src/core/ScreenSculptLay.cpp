@@ -4,6 +4,7 @@
 // A finished stroke on the picture, written onto the mesh: which points it moves and how far (ScreenSculpt::lay).
 #include "core/ScreenSculptWeights.h"
 #include "core/ScreenSculpt.h"
+#include "core/ScreenSculptAhead.h"
 #include "core/ScreenSculptCells.h"
 #include "core/ScreenSculptLeans.h"
 
@@ -46,6 +47,11 @@ bool ScreenSculpt::takes(BrushType brush) {
     }
 }
 
+// Clay and Flatten pull to a plane from both sides of it: on a thin sheet they would bring both walls onto one, so there they take a far wall's height from
+// farBehind further forward. Trim cuts one side only: plain it takes what stands over its plane, which a far wall never does, and needs no shift; inverted it lifts
+// what lies under, which a far wall always does, and needs it.
+static bool sheetShifts(const PlaneKernel& k) { return k.type == BrushType::Clay || k.type == BrushType::Flatten || (k.type == BrushType::Trim && k.sign < 0.0f); }
+
 float ScreenSculpt::OnMesh::reach() const { return rule ? kernel.r * rule->reach : kernel.r; }
 
 bool ScreenSculpt::OnMesh::offset(const Point& p, glm::vec3& by) const {
@@ -66,7 +72,15 @@ bool ScreenSculpt::OnMesh::offset(const Point& p, glm::vec3& by) const {
     }
     float away = std::sqrt(far);
     if (const float t = kernel.byStart(p.from); t > 0.0f) away = glm::length(o + (p.from - p.x) * t);
-    by = away < kernel.r ? kernel.offsetWith(p.x, brushFalloff(away, kernel.r, kernel.focal)) * (share * p.weight) : glm::vec3(0.0f);
+    glm::vec3 at = p.x; // (where its height is taken; its distance from the dab is the point's own)
+    // Which points count as the far side, by which way they face. The rim's side points (at right angles) go with the wall that moves away from them: raising, a
+    // hard switch at right angles; carving, they are the far side's already, with a ramp from .3 down to 0. Measured at a .1 r sheet's edge, after the figures.
+    if (farBehind > 0.0f && sheetShifts(kernel)) {
+        const float d = glm::dot(p.normal, kernel.areaNormal);
+        const float t = kernel.sign < 0.0f ? std::clamp((0.3f - d) / 0.3f, 0.0f, 1.0f) : d < 0.0f ? 1.0f : 0.0f;
+        at += kernel.areaNormal * (farBehind * t * t * (3.0f - 2.0f * t));
+    }
+    by = away < kernel.r ? kernel.offsetWith(at, brushFalloff(away, kernel.r, kernel.focal)) * (share * p.weight) : glm::vec3(0.0f);
     return true;
 }
 
@@ -147,7 +161,7 @@ bool ScreenSculpt::OnMesh::carry(Point& p, float kexp, const glm::vec3& leans, c
     if (others && uneven) there = kernel, there.areaNormal = otherNormal, there.areaCenter = otherCenter;
     const PlaneKernel& far = uneven ? there : kernel;
     remember(p, image);
-    if (rule || (kernel.type == BrushType::Clay && ((mine && kernel.byStart(p.from) > 0.0f) || (others && far.byStart(image->copy->point(p.from)) > 0.0f))))
+    if (rule || (sheetShifts(kernel) && (farBehind > 0.0f || (others && uneven && otherFarBehind > 0.0f))) || (kernel.type == BrushType::Clay && ((mine && kernel.byStart(p.from) > 0.0f) || (others && far.byStart(image->copy->point(p.from)) > 0.0f))))
         return take(p, true, leans, image);
     glm::vec3 a, c, by(0.0f), d1(0.0f), d2(0.0f);
     bool in = false;
@@ -170,16 +184,16 @@ bool ScreenSculpt::OnMesh::carry(Point& p, float kexp, const glm::vec3& leans, c
 
 namespace {
 
-// A point of no triangle: no brush reaches it on the mesh (its tree has the triangles' points only), and nobody sees it.
-bool loose(const Mesh& mesh, uint32_t v) {
-    const auto ring = mesh.neighbors(v);
-    return ring.begin() == ring.end();
-}
-
 // One of `one` points, by its number alone, so it leans no way.
 bool scattered(uint32_t v, size_t one) { return one <= 1 || (uint64_t(v) * 0x9E3779B97F4A7C15ull >> 32) % one == 0; }
 
 } // namespace
+
+std::vector<ScreenSculpt::OnMesh> ScreenSculpt::settled(size_t from) const {
+    std::vector<OnMesh> dabs;
+    for (size_t i = from; planned() && i < laid_.size(); ++i) dabs.push_back(laid_[i].mesh);
+    return dabs;
+}
 
 std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch* scratch) const {
     // A slow pen lays many small shares of a dab close together: they are taken as one.
@@ -229,7 +243,7 @@ std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch
             for (size_t i = b; i < e; ++i)
                 if (const uint32_t v = twins ? std::min(reached[i], twins->at(*mesh, reached[i])) : reached[i]; scattered(v, one)) parts[b / kPart].push_back(v);
         }, kPart);
-        g.pos.clear(), g.nrm.clear(), g.who.clear();
+        g.pos.clear(), g.nrm.clear(), g.who.clear(), g.was.clear(), g.wasNrm.clear();
         const auto put = [&](uint32_t v) { g.pos.push_back(mesh->positions[v]), g.nrm.push_back(mesh->normals[v]), g.who.push_back(v); };
         if (!twins) {
             for (const auto& part : parts)
@@ -321,6 +335,34 @@ uint32_t levelOf(size_t each) {
     return level;
 }
 
+// The sets a plane is made of go by quarters between one halving and the next: `step` / 4, rounded up, is the level whose points are all in it, and of the level
+// below a quarter, a half or three quarters of the points that are new there, by the row's number. So each set lies in the next denser one.
+struct Step {
+    uint32_t level, more;
+    explicit Step(uint32_t step) : level((step + 3) / 4), more(4 * level - step) {}
+    float each() const { return 4.0f * float(size_t(1) << level) / float(4 + more); } // one of so many points
+    bool both(uint64_t row) const { return ((((row << 5) + level) * 0xC2B2AE3D27D4EB4Full) >> 62) < more; }
+    bool has(uint32_t v, size_t n) const {
+        const uint64_t row = uint64_t(v) >> level;
+        return chosen(row, level, n) == v || (more > 0 && both(row) && chosen(uint64_t(v) >> (level - 1), level - 1, n) == v);
+    }
+    template <class One> void of(uint64_t row, size_t n, One&& one) const { // the row's points
+        const uint32_t v = chosen(row, level, n);
+        one(v);
+        if (more == 0 || !both(row)) return;
+        for (const uint64_t half : {2 * row, 2 * row + 1})
+            if ((half << (level - 1)) < n)
+                if (const uint32_t w = chosen(half, level - 1, n); w != v) one(w);
+    }
+    // The coarsest set that has `many` where this one has `few`.
+    static uint32_t with(uint32_t step, double few, double many) {
+        const double all = few * double(Step(step).each());
+        uint32_t s = 4 * 31;
+        while (s > 0 && all < many * double(Step(s).each())) --s;
+        return s;
+    }
+};
+
 } // namespace
 
 void ScreenSculpt::Taken::start(const Mesh& mesh, size_t every) {
@@ -360,6 +402,10 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
     ground_.reset(), planned_ = false;
     if (mesh.vertexCount() == 0 || mesh.normals.size() != mesh.vertexCount()) return;
     auto g = std::make_shared<Ground>();
+    g->of = mesh.vertexCount(), planeStep_ = kNoStep;
+    asking_ = {};
+    if (picker_ && !shown && picker_->holds() && (!twice_ || (pairs_ && pairs_->fits(mesh, copy_))))
+        asking_.could = &mesh, asking_.edges = edges, asking_.twins = twice_ ? pairs_ : nullptr;
     const uint32_t level = levelOf(each);
     const size_t n = mesh.vertexCount(), rows = (n + (size_t(1) << level) - 1) >> level;
     const auto put = [&](size_t i, uint32_t v) {
@@ -436,9 +482,8 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
         // (Counted from few: as many more as that may be off by, or grounded() says no to what was just taken.)
         const float aim = std::max(2000.0f, float(kAim) * (1.0f + 3.0f / std::sqrt(float(std::max<size_t>(fewest, 1)))));
         while (dense > 0 && float(fewest << (level - dense)) < aim) --dense;
-        if (picker_ && !shown && !twice_ && picker_->holds()) { // (what a dab needs is asked when its turn comes: gather())
-            asking_ = {};
-            asking_.mesh = &mesh, asking_.edges = edges, asking_.level = dense;
+        if (asking_.could) { // (what a dab needs is asked when its turn comes: gather())
+            asking_.mesh = &mesh;
             g->few = true;
         } else {
         int ring = 2; // (at least two radii)
@@ -546,6 +591,7 @@ ScreenSculpt::Points ScreenSculpt::pointsNow(const Mesh& mesh, const Press& pres
 bool ScreenSculpt::through(Points& points, int number) const {
     if (!points || number != points.strokes_ + 1) return false;
     Ground& g = *points.ground_;
+    g.was.clear(), g.wasNrm.clear(); // (the next stroke's start is where these dabs leave them)
     const std::vector<OnMesh> dabs = onMesh(nullptr, nullptr);
     std::vector<float> kexp;
     glm::vec3 lo(std::numeric_limits<float>::max()), hi(-lo);
@@ -578,47 +624,196 @@ bool ScreenSculpt::goOnWith(Points& points, const Dab& brush) {
     // (The picture they are looked up in and all the dabs since are the old ones', which no other stroke looks at from here on.)
     Ground& g = *ground_;
     g.seen = std::move(had->seen), g.past = std::move(had->past), g.images = std::move(had->images), g.held = std::move(had->held), g.strokes = std::move(had->strokes);
-    g.first.clear(), g.notes.clear(), g.listRadius = 0.0f;
+    g.first.clear(), g.notes.clear(), g.was.clear(), g.wasNrm.clear(), g.listRadius = 0.0f;
     points = {};
     planned_ = true, doubted_ = false;
     return true;
 }
 
-bool ScreenSculpt::gather(const glm::vec3& center, float reach) {
+void ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step) {
+    const Step set(step);
+    const uint32_t level = set.level;
     Asking& a = asking_;
-    if (!a.mesh || !picker_ || !(toldRadius_ > 0.0f)) return false;
-    const size_t n = a.mesh->vertexCount();
-    const float wide = reach + picker_->moved(center, reach);
-    if (!(a.radius > 0.0f && glm::distance(center, a.at) + wide <= a.radius)) { // (twice as far, for the dabs that follow)
-        a.at = center, a.radius = 2.0f * wide;
-        picker_->within(center, a.radius, a.around);
-        std::erase_if(a.around, [&](uint32_t v) { return chosen(v >> a.level, a.level, n) != v || loose(*a.mesh, v); });
+    const Mesh& mesh = *a.mesh;
+    const size_t n = mesh.vertexCount(), rows = (n + (size_t(1) << level) - 1) >> level;
+    const Twins* const twins = a.twins.get();
+    const glm::vec3 image = twins ? copy_.point(center) : center;
+    const float wide = reach + (twins ? std::max(picker_->moved(center, reach), picker_->moved(image, reach)) : picker_->moved(center, reach));
+    const auto near = [&](const glm::vec3& x, float radius) {
+        const glm::vec3 o = x - center, there = x - image;
+        return glm::dot(o, o) < radius * radius || (twins && glm::dot(there, there) < radius * radius);
+    };
+    if (!(a.radius > 0.0f && a.step == step && glm::distance(center, a.at) + wide <= a.radius)) { // (twice as far, for the dabs that follow)
+        a.at = center, a.radius = 2.0f * wide, a.step = step;
+        if (rows <= size_t(1) << 18) { // (few enough to look at each: with many dabs on, the ball is most of the mesh)
+            std::vector<std::vector<uint32_t>> parts((rows + kPart - 1) / kPart);
+            poolFor(rows, [&](size_t b, size_t e) {
+                for (size_t i = b; i < e; ++i)
+                    set.of(i, n, [&](uint32_t v) {
+                        if (twins && twins->at(mesh, v) < v) return; // (the lower one of a pair brings both)
+                        if (near(mesh.positions[v], a.radius) && !loose(mesh, v)) parts[b / kPart].push_back(v);
+                    });
+            }, kPart);
+            a.around.clear();
+            for (const auto& p : parts) a.around.insert(a.around.end(), p.begin(), p.end());
+        } else {
+            picker_->within(center, a.radius, a.around);
+            if (twins) {
+                std::vector<uint32_t> there;
+                picker_->within(image, a.radius, there);
+                a.around.insert(a.around.end(), there.begin(), there.end());
+                for (uint32_t& v : a.around) v = std::min(v, twins->at(mesh, v));
+            }
+            std::erase_if(a.around, [&](uint32_t v) { return !set.has(v, n) || loose(mesh, v); });
+            std::sort(a.around.begin(), a.around.end()); // (as those that go along)
+            if (twins) a.around.erase(std::unique(a.around.begin(), a.around.end()), a.around.end());
+        }
+        a.twin.clear();
+        if (twins) { // (each beside its twin, as ground() has them: the sums of both sides have the same terms in the same order)
+            std::vector<uint32_t> both;
+            both.reserve(2 * a.around.size()), a.twin.reserve(2 * a.around.size());
+            for (const uint32_t v : a.around) {
+                const uint32_t t = twins->at(mesh, v), at = uint32_t(both.size());
+                both.push_back(v);
+                if (t == v) a.twin.push_back(at);
+                else both.push_back(t), a.twin.push_back(at + 1), a.twin.push_back(at);
+            }
+            a.around = std::move(both);
+        }
+        a.start.resize(a.around.size());
+        poolFor(a.around.size(), [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) a.start[i] = mesh.positions[a.around[i]];
+        }, kPart);
         a.radius *= 0.9999f; // (a hair within what was asked, for the rounding)
     }
     Ground& g = a.near;
-    g.who.clear(), g.pos.clear(), g.nrm.clear(), g.listRadius = 0.0f;
+    g.who.clear(), g.pos.clear(), g.nrm.clear(), g.was.clear(), g.wasNrm.clear(), g.listRadius = 0.0f;
     const bool weighs = picker_->weighs();
-    std::vector<float> weights = std::move(g.weights);
-    std::vector<glm::vec3> leans = std::move(g.leans);
-    weights.clear(), leans.clear();
+    std::vector<float> weights = std::move(g.weights), others = std::move(g.others);
+    std::vector<glm::vec3> leans = std::move(g.leans), otherLeans = std::move(g.otherLeans);
+    weights.clear(), leans.clear(), others.clear(), otherLeans.clear();
     std::vector<uint32_t>& next = g.once;
     next.clear();
-    for (const uint32_t v : a.around) {
-        const glm::vec3 from = a.mesh->positions[v] - center;
-        if (glm::dot(from, from) < wide * wide) next.push_back(v);
+    const auto paired = [&](size_t i) { return twins && a.twin[i] == i + 1; }; // (the next one is its twin: both or none)
+    for (size_t i = 0; i < a.around.size(); ++i) {
+        const bool pair = paired(i);
+        if (near(a.start[i], wide) || (pair && near(a.start[i + 1], wide))) {
+            next.push_back(a.around[i]);
+            if (pair) next.push_back(a.around[i + 1]);
+        }
+        i += pair;
     }
-    if (weighs) picker_->ask(next);
-    for (const uint32_t v : next) {
+    picker_->ask(next, center, reach);
+    if (twins) picker_->ask(next, image, reach);
+    g.twice = g.sides = twins != nullptr, g.twin.clear();
+    if (twins) g.copy = copy_;
+    size_t second = 0; // the twin of the one before, which has let it in
+    for (size_t i = 0; i < next.size(); ++i) {
+        const uint32_t v = next[i];
+        const bool let = second > 0 && second == i;
+        if (!let) {
+            const uint32_t t = twins ? twins->at(mesh, v) : v;
+            const bool pair = t != v;
+            // (its normal is asked only here: with many dabs on, most of these lie outside)
+            if (!near(picker_->place(v), reach) && !(pair && near(picker_->place(t), reach))) {
+                i += pair;
+                continue;
+            }
+            if (pair) second = i + 1;
+            if (twins) g.twin.push_back(uint32_t(g.who.size()) + pair);
+        } else {
+            g.twin.push_back(uint32_t(g.who.size()) - 1);
+        }
         const Picker::Stands p = picker_->point(v);
-        const glm::vec3 o = p.x - center;
-        if (!(glm::dot(o, o) < reach * reach)) continue;
         g.who.push_back(v), g.pos.push_back(p.x), g.nrm.push_back(p.normal);
+        // The start, for planeOn()'s thin Parts: the mesh stands as the press found it. (A stroke that follows one still waiting for the mesh has no mesh to ask.)
+        g.was.push_back(mesh.positions[v]), g.wasNrm.push_back(mesh.normals[v]);
         if (weighs) weights.push_back(p.weight), leans.push_back(p.lean);
+        if (weighs && twins) others.push_back(p.otherWeight), otherLeans.push_back(p.otherLean);
     }
-    g.dense = g.who.size(), g.each = g.thin = size_t(1) << a.level;
-    g.know(*a.mesh, {}, a.edges);
-    g.weights = std::move(weights), g.leans = std::move(leans);
-    return true;
+    g.of = n, g.dense = g.who.size(), g.each = g.thin = size_t(1) << level;
+    g.know(mesh, {}, a.edges);
+    g.weights = std::move(weights), g.leans = std::move(leans), g.others = std::move(others), g.otherLeans = std::move(otherLeans);
+}
+
+bool ScreenSculpt::Ground::kept(size_t i, uint32_t step) const {
+    if (step == 0) return true;
+    const uint32_t v = twin.empty() ? who[i] : std::min(who[i], who[twin[i]]);
+    return Step(step).has(v, of);
+}
+
+ScreenSculpt::Under ScreenSculpt::planeUnder(OnMesh& d, const glm::vec3& at, float pixels, bool shown) {
+    const OnMesh bare = d;
+    const Mesh* const was = asking_.mesh;
+    const uint32_t least = 4 * levelOf(ground_->each), before = planeStep_;
+    const bool asks = picker_ && toldRadius_ > 0.0f;
+    uint32_t step = before == kNoStep ? Step::with(0, double(ground_->of), double(kEnough)) : before; // (from the coarsest: a set that is too coarse costs next to nothing)
+    Under u;
+    size_t fewest = 0;
+    for (;;) {
+        d = bare;
+        u.asked = asks && asking_.mesh;
+        if (!u.asked) step = std::max(step, least);
+        if (d.rule) step &= ~3u; // (a rule is told one of how many it is given: a whole number)
+        u.step = step, u.there = 0;
+        if (u.asked) gather(at, d.rule ? std::max(d.reach(), 1.5f * d.kernel.r) : d.kernel.r, step); // (a rule may read beside the brush; a plane alone doesn't)
+        else upright(d, at, !shown, step);
+        u.on = planeOn(u.asked ? asking_.near : *ground_, d, !u.asked && !shown, &at, &u.there, u.asked ? 0 : step);
+        u.all = u.asked ? step == 0 : step == least && allThere(d.kernel.center, d.kernel.r, pixels);
+        fewest = u.there > 0 ? std::min(u.on, u.there) : u.on;
+        if (fewest >= kEnough || u.all) break;
+        if (!u.asked && step == least) { // (no more of them go along)
+            if (!asks || !asking_.could) break;
+            asking_.mesh = asking_.could;
+        }
+        // (Counted from few: rather one step too short than one too far.)
+        step = step > 0 ? std::min(step - 1, Step::with(step, double(fewest) + 2.0 * std::sqrt(double(fewest)) + 2.0, double(kEnough))) : 0;
+    }
+    if (shown) asking_.mesh = was, planeStep_ = before;
+    else planeStep_ = 2 * fewest >= 3 * kEnough ? std::max(step, Step::with(step, double(fewest), 1.1 * double(kEnough))) : step; // (not to and fro between two)
+    return u;
+}
+
+ScreenSculpt::Rule::Sample ScreenSculpt::sampleUnder(const OnMesh& d, const glm::vec3& at, const Under& u, bool shown) {
+    if (u.asked) return asking_.near.sample();
+    Ground& g = *ground_;
+    if (u.step <= 4 * levelOf(g.each)) return g.sample();
+    const uint32_t level = Step(u.step).level;
+    Ground& t = thinned_;
+    t.who.clear(), t.pos.clear(), t.nrm.clear(), t.weights.clear(), t.edges.clear(), t.dense = 0;
+    const float reach = std::max(d.reach(), 1.5f * d.kernel.r);
+    for (const uint32_t i : g.near(at, reach, !shown)) {
+        if (!g.kept(i, u.step)) continue;
+        t.who.push_back(g.who[i]), t.pos.push_back(g.pos[i]), t.nrm.push_back(g.nrm[i]);
+        if (!g.weights.empty()) t.weights.push_back(g.weights[i]);
+        if (!g.edges.empty()) t.edges.push_back(g.edges[i]);
+        if (i < g.dense) t.dense = t.who.size();
+    }
+    t.of = g.of, t.each = std::max(g.each, size_t(1) << level), t.thin = std::max(g.thin, size_t(1) << level);
+    return t.sample();
+}
+
+void ScreenSculpt::upright(const OnMesh& d, const glm::vec3& at, bool keep, uint32_t step) {
+    if (!picker_ || strokesOn_ != 1 || !picker_->holds()) return;
+    Ground& g = *ground_;
+    if (step <= 4 * levelOf(g.each)) step = 0;
+    const float reach = std::max(d.reach(), (1.0f + kOff) * d.kernel.r), least = d.rule ? reach : d.kernel.r; // (as planeOn() looks; a rule may read beside the brush)
+    const auto within = [&](const glm::vec3& x) {
+        const glm::vec3 o = x - at;
+        return glm::dot(o, o) < least * least;
+    };
+    const std::vector<uint32_t>& near = g.near(at, reach, keep);
+    std::vector<std::vector<uint32_t>> parts((near.size() + kPart - 1) / kPart);
+    poolFor(near.size(), [&](size_t b, size_t e) {
+        for (size_t n = b; n < e; ++n)
+            if (const uint32_t i = near[n]; (within(g.pos[i]) || (g.twice && within(g.copy.point(g.pos[i])))) && g.kept(i, step)) parts[b / kPart].push_back(i);
+    }, kPart);
+    std::vector<uint32_t> points, numbers;
+    for (const auto& p : parts) points.insert(points.end(), p.begin(), p.end());
+    for (const uint32_t i : points) numbers.push_back(g.who[i]);
+    std::vector<glm::vec3> normals(points.size());
+    picker_->normals(numbers, normals.data());
+    for (size_t n = 0; n < points.size(); ++n) g.nrm[points[n]] = normals[n];
 }
 
 const std::vector<uint32_t>& ScreenSculpt::Ground::near(const glm::vec3& at, float radius, bool keep) {
@@ -753,52 +948,79 @@ glm::vec3 ScreenSculpt::meanPlace(Ground& g, const OnMesh& d, bool keep) {
     return center;
 }
 
-size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* touched, size_t* there) {
+size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* touched, size_t* there, uint32_t step) {
     struct Sums {
         glm::dvec3 normal{0.0}, center{0.0};
-        // The two sides by themselves, those that face the eye and those that face away: their normals, places (from the centre) and weights.
-        glm::dvec3 facing{0.0}, away{0.0}, facingAt{0.0}, awayAt{0.0};
+        // The two sides by themselves, those that faced the eye as the stroke began and those that faced away: their normals, places (from the centre) and weights.
+        glm::dvec3 facing{0.0}, facingAt{0.0};
+        // The same as the start found them, which is what a thin Part is told by: a fold the stroke itself made is none.
+        glm::dvec3 was{0.0}, wasFacing{0.0}, wasAway{0.0}, wasFacingAt{0.0}, wasAwayAt{0.0};
         double facingWeight = 0.0, awayWeight = 0.0;
         double weight = 0.0;
         size_t points = 0;
         Sums& operator+=(const Sums& o) {
-            normal += o.normal, center += o.center, facing += o.facing, away += o.away, facingAt += o.facingAt, awayAt += o.awayAt;
+            normal += o.normal, center += o.center, facing += o.facing, facingAt += o.facingAt;
+            was += o.was, wasFacing += o.wasFacing, wasAway += o.wasAway, wasFacingAt += o.wasFacingAt, wasAwayAt += o.wasAwayAt;
             facingWeight += o.facingWeight, awayWeight += o.awayWeight, weight += o.weight, points += o.points;
             return *this;
         }
     };
     constexpr size_t kBlock = 1 << 13;
     PlaneKernel& k = d.kernel;
-    const float more = float(g.thin) / float(g.each);
+    if (step <= 4 * levelOf(g.each)) step = 0;
+    const float of = Step(step).each(), more = std::max(float(g.thin), of) / std::max(float(g.each), of);
     const auto stands = [&](size_t i) { return i < g.dense ? 1.0f : more; };
     const bool sides = g.twice && g.sides;
     const glm::vec3 center = touched ? *touched : meanPlace(g, d, keep);
-    const std::vector<uint32_t>& near = g.near(center, std::max(d.reach(), (1.0f + kOff) * k.r), keep);
+    // Those under the brush or its image: listed first, so that the sums below are the same whatever else goes along.
+    std::vector<uint32_t> near;
+    {
+        const std::vector<uint32_t>& around = g.near(center, std::max(d.reach(), (1.0f + kOff) * k.r), keep);
+        const auto under = [&](const glm::vec3& x) {
+            const glm::vec3 o = x - center;
+            return glm::dot(o, o) < k.r * k.r;
+        };
+        std::vector<std::vector<uint32_t>> lists((around.size() + kPart - 1) / kPart);
+        poolFor(around.size(), [&](size_t b, size_t e) {
+            for (size_t n = b; n < e; ++n) {
+                const uint32_t i = around[n];
+                if ((under(g.pos[i]) || (sides && under(g.copy.point(g.pos[g.twin.empty() ? i : g.twin[i]])))) && g.kept(i, step)) lists[b / kPart].push_back(i);
+            }
+        }, kPart);
+        for (const auto& p : lists) near.insert(near.end(), p.begin(), p.end());
+    }
     struct Both {
         Sums own, image;
     };
     std::vector<Both> parts((near.size() + kBlock - 1) / kBlock);
     poolFor(near.size(), [&](size_t b, size_t e) {
         Both s;
-        const auto add = [&](Sums& to, size_t i, const glm::vec3& x, const glm::vec3& n) {
+        const auto add = [&](Sums& to, size_t i, const glm::vec3& x, const glm::vec3& n, const glm::vec3& x0, const glm::vec3& n0) {
             const glm::vec3 o = x - center;
             const float far = glm::dot(o, o);
             if (!(far < k.r * k.r)) return;
             const float w = brushFalloff(std::sqrt(far), k.r, k.focal) * stands(i);
             to.normal += glm::dvec3(n * w), to.center += glm::dvec3(x * w), to.weight += double(w), ++to.points;
-            const float eye = glm::dot(n, -d.ray); // (the image's are mirrored here: the same as facing the mirrored eye there)
-            if (eye > 0.0f) to.facing += glm::dvec3(n * w), to.facingAt += glm::dvec3(o * w), to.facingWeight += double(w);
-            else if (eye < 0.0f) to.away += glm::dvec3(n * w), to.awayAt += glm::dvec3(o * w), to.awayWeight += double(w);
+            to.was += glm::dvec3(n0 * w);
+            const float eye = glm::dot(n0, -d.ray); // (the image's are mirrored here: the same as facing the mirrored eye there)
+            const glm::vec3 o0 = x0 - center;
+            if (eye > 0.0f) {
+                to.facing += glm::dvec3(n * w), to.facingAt += glm::dvec3(o * w), to.facingWeight += double(w);
+                to.wasFacing += glm::dvec3(n0 * w), to.wasFacingAt += glm::dvec3(o0 * w);
+            } else if (eye < 0.0f)
+                to.wasAway += glm::dvec3(n0 * w), to.wasAwayAt += glm::dvec3(o0 * w), to.awayWeight += double(w);
         };
+        const bool moved = g.was.size() == g.pos.size();
+        const std::vector<glm::vec3> &pos0 = moved ? g.was : g.pos, &nrm0 = moved ? g.wasNrm : g.nrm;
         for (size_t n = b; n < e; ++n) {
             const uint32_t i = near[n];
-            if (!g.gone(i)) add(s.own, i, g.pos[i], g.nrm[i]);
+            if (!g.gone(i)) add(s.own, i, g.pos[i], g.nrm[i], pos0[i], nrm0[i]);
             if (!sides) continue;
             // The image's, each point where its twin is in the order of the pen's. (Exactly the twin's image: its normal too, whose last bits differ from side to side.)
             const uint32_t t = g.twin.empty() ? i : g.twin[i];
             if (g.goneThere(t)) continue;
-            const glm::vec3 x = g.copy.point(g.pos[t]);
-            add(s.image, t, x, x == g.pos[i] ? g.nrm[i] : g.copy.dir(g.nrm[t]));
+            const glm::vec3 x = g.copy.point(g.pos[t]), x0 = g.copy.point(pos0[t]);
+            add(s.image, t, x, x == g.pos[i] ? g.nrm[i] : g.copy.dir(g.nrm[t]), x0, x0 == pos0[i] ? nrm0[i] : g.copy.dir(nrm0[t]));
         }
         parts[b / kBlock] = s;
     }, kBlock);
@@ -813,30 +1035,40 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
     // points. There the side is the facing points'. Only there: the walls of a groove cancel too and are no sheet's. A sheet has each side of one mind,
     // the two against each other, and the far one behind the near one, along the facing side's normal (a groove's overhang lies in front of its floor).
     // Every bar is a ramp, so no dab flips. 'Held' ramps from .1 to .2: thinned points toss the side only under about .1 (noise of some .03), and real folds hold
-    // .27 to .30 (Lucy), where today's plane is right.
-    const auto side = [&](Sums& of) { // -> OnMesh::side
+    // .27 to .30 (Lucy), where today's plane is right. All of it is asked of the surface as the stroke's start found it: where a stroke folds the surface over itself
+    // the normals cancel as a sheet's do.
+    const auto side = [&](Sums& of, float& far, float* sheetOut) { // -> OnMesh::side
         glm::vec3 found(1.0f, 0.0f, 0.0f);
+        far = 0.0f;
+        if (sheetOut) *sheetOut = 0.0f;
         if (!(of.weight > 0.0)) return found;
-        const double held = glm::length(of.normal) / of.weight, seen = glm::length(of.facing), unseen = glm::length(of.away);
+        const double held = glm::length(of.was) / of.weight, seen = glm::length(of.wasFacing), unseen = glm::length(of.wasAway);
         found.x = float(held);
         if (!(seen > 0.0 && unseen > 0.0)) return found;
         const auto ramp = [](double from, double to, double x) {
             const double t = std::clamp((x - from) / (to - from), 0.0, 1.0);
             return t * t * (3.0 - 2.0 * t);
         };
-        const glm::dvec3 front = of.facing / seen;
-        const double behind = glm::dot(of.facingAt / of.facingWeight - of.awayAt / of.awayWeight, front);
-        const double sheet = ramp(0.5, 0.6, seen / of.facingWeight) * ramp(0.5, 0.6, unseen / of.awayWeight) * ramp(0.75, 0.85, -glm::dot(front, of.away / unseen)) *
+        const glm::dvec3 wasFront = of.wasFacing / seen;
+        const double behind = glm::dot(of.wasFacingAt / of.facingWeight - of.wasAwayAt / of.awayWeight, wasFront);
+        const double sheet = ramp(0.5, 0.6, seen / of.facingWeight) * ramp(0.5, 0.6, unseen / of.awayWeight) * ramp(0.75, 0.85, -glm::dot(wasFront, of.wasAway / unseen)) *
                              ramp(0.0, 0.01 * double(k.r), behind);
         const double take = (1.0 - ramp(0.1, 0.2, held)) * sheet;
         found = {float(held), float(behind / double(k.r)), float(take)};
+        if (sheetOut) *sheetOut = float(sheet);
+        far = float(take * std::max(behind, 0.0));
         if (take > 0.0) {
-            const glm::dvec3 mixed = glm::mix(held > 0.0 ? glm::normalize(of.normal) : front, front, take);
+            const glm::dvec3 front = glm::length(of.facing) > 0.0 ? glm::normalize(of.facing) : wasFront; // (the plane itself goes with the surface as it is now)
+            const glm::dvec3 mixed = glm::mix(glm::length(of.normal) > 0.0 ? glm::normalize(of.normal) : front, front, take);
             if (glm::length(mixed) > 1e-6) of.normal = mixed;
+            // And the plane's place from the facing side by as much: between the two walls, Clay would find the near one hardly below it.
+            // Trim too: it cuts one side only, so it shifts nothing for the far wall, but its plane's place from both walls would cut the near one down to between them.
+            if (k.type == BrushType::Clay || k.type == BrushType::Flatten || k.type == BrushType::Trim)
+                of.center = glm::mix(of.center / of.weight, glm::dvec3(center) + of.facingAt / of.facingWeight, take) * of.weight;
         }
         return found;
     };
-    d.side = side(all), side(image);
+    d.side = side(all, d.farBehind, &d.sheet), side(image, d.otherFarBehind, nullptr);
     PlaneKernel::frameFromSums(all.normal, all.center, all.weight, k.viewDir, k.areaNormal, k.areaCenter);
     if (sides) {
         d.alone = !(image.weight > 0.0);
@@ -849,6 +1081,7 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
 void ScreenSculpt::moveGround(Ground& g, const OnMesh& d) {
     const float kexp = std::exp2(2.0f * std::clamp(d.kernel.focal, -1.0f, 1.0f));
     const std::vector<uint32_t>& near = g.near(d.kernel.center, d.reach(), true);
+    if (g.was.size() != g.pos.size()) g.was = g.pos, g.wasNrm = g.nrm; // (before the first move: planeOn judges thin Parts by these)
     poolFor(near.size(), [&](size_t b, size_t e) {
         for (size_t n = b; n < e; ++n) {
             const uint32_t i = near[n];
@@ -865,26 +1098,39 @@ void ScreenSculpt::moveGround(Ground& g, const OnMesh& d) {
     }, 1 << 13);
 }
 
-void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>& points, std::vector<glm::vec3>& moves) {
+void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>& points, std::vector<glm::vec3>& moves, LayAhead* ahead) {
     points.clear();
     moves.clear();
     layLog_.clear();
     beyond_ = keptDeep_ = 0;
     if (laid_.empty()) return;
     const std::vector<glm::vec3>& positions = mesh.positions;
-    const std::span<const float> weights = scratch.weights.size() == positions.size() ? scratch.weights : std::span<const float>();
-    const std::span<const float> others = twice_ && scratch.imageWeights.size() == positions.size() ? scratch.imageWeights : weights; // (the image's)
+    LayWay way(mesh, scratch, twice_ ? &copy_ : nullptr);
     const auto t0 = std::chrono::steady_clock::now();
     std::vector<OnMesh> dabs = onMesh(nullptr, nullptr);
-    const DabCells wide(dabs, planned() ? 1.0f : 1.0f + kOff);
+    way.reads(dabs);
+    const bool clay = std::any_of(dabs.begin(), dabs.end(), [](const OnMesh& d) { return !d.rule && d.kernel.type == BrushType::Clay; });
+    if (ahead && planned() && ahead->dabs() > 0 && ahead->dabs() <= dabs.size()) { // (settled: the dabs it has been given are these, to the bit)
+        const size_t before = ahead->dabs();
+        ahead->add(dabs, scratch.stopped);
+        if (scratch.stopped && scratch.stopped()) return;
+        const auto t1 = std::chrono::steady_clock::now();
+        beyond_ = ahead->hand(points, moves);
+        if (clay) keptDeep_ = ahead->deep();
+        const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+        char text[192];
+        std::snprintf(text, sizeof text, "%zu dabs, %zu of them ahead, the rest %.1f, handed out %.1f", dabs.size(), before, ms(t0, t1), ms(t1, std::chrono::steady_clock::now()));
+        layLog_ = text;
+        if (beyond_) layLog_ += ", WRONG: " + std::to_string(beyond_) + " points with no number for a way";
+        return;
+    }
+    const DabCells wide(dabs, planned() ? way.wider() : 1.0f + kOff);
     // What a dab can reach at all. (The brush is a ball around what it touches, seen or not, inside the view or beyond it: as on the mesh.)
     {
         std::vector<std::vector<uint32_t>> parts((positions.size() + kPart - 1) / kPart);
         poolFor(positions.size(), [&](size_t from, size_t to) {
-            size_t cell = 0;
             for (size_t i = from; i < to; ++i)
-                if (((wide.start(positions[i], cell) && !(weights.size() && weights[i] < 0.0f)) ||
-                     (twice_ && wide.start(copy_.point(positions[i]), cell) && !(others.size() && others[i] < 0.0f))) && !loose(mesh, uint32_t(i))) parts[from / kPart].push_back(uint32_t(i));
+                if (way.near(wide, positions[i], uint32_t(i)) && !loose(mesh, uint32_t(i))) parts[from / kPart].push_back(uint32_t(i));
         }, kPart);
         size_t total = 0;
         for (const auto& p : parts) total += p.size();
@@ -895,10 +1141,8 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     const std::vector<uint32_t>& reached = scratch.reached;
     const auto t1 = std::chrono::steady_clock::now();
     dabs = onMesh(&mesh, &scratch);
-    const DabCells cells(dabs, 1.0f);
+    const DabCells cells(dabs, way.wider());
     const auto t2 = std::chrono::steady_clock::now();
-    const bool along = mesh.normals.size() == positions.size(), carries = along && std::any_of(dabs.begin(), dabs.end(), [](const OnMesh& d) { return d.rule && d.rule->normals; });
-    const bool clay = std::any_of(dabs.begin(), dabs.end(), [](const OnMesh& d) { return !d.rule && d.kernel.type == BrushType::Clay; });
     struct Part {
         std::vector<uint32_t> points;
         std::vector<glm::vec3> moves;
@@ -908,22 +1152,10 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     poolFor(reached.size(), [&](size_t from, size_t to) {
         Part& out = parts[from / kPart];
         for (size_t i = from; i < to; ++i) {
-            const glm::vec3 p = positions[reached[i]];
-            size_t cell = cells.index(cells.cell3(p));
-            Point at{p, Point{}.from, along ? mesh.normals[reached[i]] : glm::vec3(0.0f, 0.0f, 1.0f), weights.empty() ? 1.0f : weights[reached[i]], reached[i], 0.0f};
-            const float other = !twice_ ? 0.0f : others.empty() ? 1.0f : others[reached[i]];
-            if (!(at.weight > 0.0f) && !(other > 0.0f)) continue;
-            const auto leansOf = [&](std::span<const float> all) { return weightLeans(mesh, [&](uint32_t v) { return all[v]; }, reached[i]); };
-            const glm::vec3 lean = carries && !weights.empty() ? leansOf(weights) : glm::vec3(0.0f);
-            if (twice_) cells.through(dabs, at, carries, lean, {&copy_, other, others.data() == weights.data() || !carries ? lean : leansOf(others)});
-            else for (uint32_t a = cells.first[cell]; a < cells.first[cell + 1]; ++a) {
-                const uint32_t k = cells.at[a];
-                if (!dabs[k].take(at, carries, lean)) continue;
-                if (const size_t now = cells.index(cells.cell3(at.x)); now != cell) { // (it wandered: the dabs after this one that reach the next cell)
-                    cell = now;
-                    a = uint32_t(std::upper_bound(cells.at.begin() + cells.first[cell], cells.at.begin() + cells.first[cell + 1], k) - cells.at.begin()) - 1;
-                }
-            }
+            if (i % 256 == 0 && scratch.stopped && scratch.stopped()) return;
+            Point at = way.point(reached[i]);
+            const glm::vec3 p = at.x;
+            way.go(cells, dabs, at);
             out.deep += clay && !std::isnan(at.from.x);
             const glm::vec3 move = at.x - p;
             if (move == glm::vec3(0.0f)) continue;
@@ -935,6 +1167,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
             out.moves.push_back(move);
         }
     }, kPart);
+    if (scratch.stopped && scratch.stopped()) return;
     size_t total = 0;
     for (const Part& p : parts) total += p.points.size(), beyond_ += p.beyond, keptDeep_ += p.deep;
     points.reserve(total);

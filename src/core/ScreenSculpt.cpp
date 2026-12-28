@@ -62,7 +62,7 @@ void ScreenSculpt::clear() {
     for (auto& of : dabParts_) std::fill_n(of, 4, 0.0);
     roams_ = twice_ = false, aside_ = 0.0f, handed_ = 0, reached_[0] = reached_[1] = {}, grid_.reset(), earlier_.clear(), takes_.reset();
     before_.clear(), shown_.clear(), kept_.clear(), notes_.clear();
-    picker_.reset(), asking_ = {};
+    picker_.reset(), asking_ = {}, planeStep_ = kNoStep;
 }
 
 bool ScreenSculpt::begin(const View& v, std::span<const float> depth, std::span<const uint8_t> takes) {
@@ -107,7 +107,7 @@ void ScreenSculpt::beginOn(const ScreenSculpt& b) {
         others_.emplace_back(l.mesh.kernel.center, l.mesh.reach());
         if (b.twice_) others_.emplace_back(b.copy_.point(l.mesh.kernel.center), l.mesh.reach());
     }
-    if (ground_) ground_->first.clear(), ground_->notes.clear(), ground_->strokes.push_back(ground_->past.size()), ground_->twice = false, ground_->listRadius = 0.0f; // (mirror() again, if this one has an image)
+    if (ground_) ground_->first.clear(), ground_->notes.clear(), ground_->was.clear(), ground_->wasNrm.clear(), ground_->strokes.push_back(ground_->past.size()), ground_->twice = false, ground_->listRadius = 0.0f; // (mirror() again, if this one has an image)
     // (The stroke before may be moving the mesh meanwhile: nothing is asked of it, and this stroke is done again at the lay.)
     if (ground_ && ground_->asked) ground_->asked->of = {}, ground_->asked->ofImage = {}, doubt();
     if (b.roams_) { // (the grid is laid anew, for this stroke's brush: the first picture and all the dabs since say where everything is)
@@ -401,7 +401,8 @@ bool ScreenSculpt::grounded(const Dab& d) const {
 bool ScreenSculpt::askPicker(const Dab& asked, bool shown) {
     told_ = asked.touch, toldRadius_ = 0.0f;
     if (picker_ && !picker_->holds()) picker_.reset(), asking_ = {}, doubt(); // (the rest of the stroke from the picture)
-    if (!picker_ || told_ || twice_) return true;
+    if (!picker_ || told_) return true;
+    if (twice_) picker_->mirrored(copy_);
     Picked got;
     if (!picker_->pick(asked, shown, got)) return false;
     told_ = got.at, toldRadius_ = got.radius;
@@ -497,18 +498,17 @@ bool ScreenSculpt::dab(const Dab& asked) {
             if (!known) touched = meanPlace(*ground_, l.mesh, !run_.showing);
             PickSmoother shown = steady_; // (a dab only shown reads it and doesn't feed it)
             if (!(toldRadius_ > 0.0f)) touched = steady(run_.showing ? shown : steady_, touched, p.radius * full / r); // (else the picker has)
-            const bool asked = gather(touched, std::max(l.mesh.reach(), 1.5f * l.mesh.kernel.r));
-            const size_t on = planeOn(asked ? asking_.near : *ground_, l.mesh, !asked && !run_.showing, &touched);
-            if (on < kFew && !(asked ? asking_.level == 0 : allThere(l.mesh.kernel.center, l.mesh.kernel.r, r))) {
+            const Under under = planeUnder(l.mesh, touched, r, run_.showing);
+            if (under.on < kFew && !under.all) {
                 l.mesh = seen;
                 if (told_) l.mesh.kernel.center = touched; // (only the plane is the picture's: a place asked of the mesh stays, here and at the lay)
                 if (!run_.showing) ++scarce_, doubt(); // (its plane leads the dabs after it, and another picture of the same mesh has another)
-            } else if (on == 0) {
+            } else if (under.on == 0) {
                 return false;
             }
             if (!laid_.empty()) // (from where it touched before to where it touches now, not to where the picture shows it)
                 if (const glm::vec3 way = l.mesh.kernel.center - laid_.back().mesh.kernel.center; glm::length(way) > 1e-12f) l.mesh.kernel.strokeDir = glm::normalize(way);
-            if (rule) rule->onPlane(l.mesh, asked ? asking_.near.sample() : ground_->sample());
+            if (rule) rule->onPlane(l.mesh, sampleUnder(l.mesh, touched, under, run_.showing));
             // ... and that plane in the picture, for the formulas there.
             const glm::vec3 m = glm::normalize(v_.view * glm::vec4(l.mesh.kernel.areaNormal, 0.0f)), mid = toPicture(l.mesh.kernel.areaCenter);
             lean = -glm::vec2(m) / std::max(m.z - glm::dot(glm::vec2(m), ray), kLeastFacing);
@@ -529,7 +529,10 @@ bool ScreenSculpt::dab(const Dab& asked) {
 
     laid_.push_back(l);
     lap(1);
-    if (picker_ && !run_.showing) picker_->laid(l.mesh);
+    if (picker_ && !run_.showing) {
+        if (twice_) picker_->mirrored(copy_);
+        picker_->laid(l.mesh);
+    }
     if (ground_ && !run_.showing) { // (what is only shown hasn't happened)
         if (rule && rule->remembers && ground_->notes.empty()) ground_->notes.assign(ground_->pos.size(), 0.0f);
         if ((rule || clay) && ground_->first.empty()) ground_->first.assign(ground_->pos.size(), Point{}.from);

@@ -1882,6 +1882,7 @@ int App::run() {
         renderer_.setPictureAhead(screenFirstAhead());
         screenFirstWaiting();
         drawSceneViews(fbW, fbH, samples); // the view, or both panes of a split view (SplitView.cpp)
+        undoFrameDrawn(fbW, fbH, samples);
         if (static const bool watch = std::getenv("SF_AFTER_LIFT_FRAMES") != nullptr; watch) afterLiftWatch();
         if (pictureFrame_ == PictureFrame::Asked) pictureFrame_ = PictureFrame::Drawn, redrawIn(0.0);
         if (std::exchange(viewShotAsked_, false))
@@ -4444,6 +4445,13 @@ void App::runCommand(const std::string& name, const Args& args) {
     // A Push along curve drag holds vertex indices of the Part and shows a preview on it: a command (a key, the AI link)
     // that lands mid-drag drops the drag first, so it never remeshes, switches or saves under it.
     if (tubeDrag_.pushing) tubeCancel();
+    // A stroke not on the mesh yet goes at once, whoever asks, and comes back as it was: nobody waits for what is thrown away.
+    if ((name == "undo" && screenFirstUndo()) || (name == "redo" && screenFirstRedo())) {
+        crashlog::action(name);
+        status_ = name == "undo" ? "Undone" : "Redone";
+        lastCommandOk_ = true;
+        return;
+    }
     if (interactiveCommand_ > 0 && macros_.runDepth == 0 && commandSource_.empty() && (strokeDraining() || !drainQueue_.empty())) {
         drainQueue_.emplace_back(name, args);
         status_ = drainStatus();
