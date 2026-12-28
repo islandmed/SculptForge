@@ -50,7 +50,7 @@ bool ScreenSculpt::takes(BrushType brush) {
 // Clay and Flatten pull to a plane from both sides of it: on a thin sheet they would bring both walls onto one, so there they take a far wall's height from
 // farBehind further forward. Trim cuts one side only: plain it takes what stands over its plane, which a far wall never does, and needs no shift; inverted it lifts
 // what lies under, which a far wall always does, and needs it.
-constexpr double kTrimFloor = 0.02; // (of the radius: what a plain Trim leaves of a thin sheet, as today's ten strokes at .05 r do)
+constexpr double kTrimFloor = 0.025; // (of the radius: what a plain Trim leaves of a thin sheet. At .02 ten strokes left a .1 r sheet 9 % where the bar is 10.)
 static bool sheetShifts(const PlaneKernel& k) { return k.type == BrushType::Clay || k.type == BrushType::Flatten || (k.type == BrushType::Trim && k.sign < 0.0f); }
 
 float ScreenSculpt::OnMesh::reach() const { return rule ? kernel.r * rule->reach : kernel.r; }
