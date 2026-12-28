@@ -1,0 +1,56 @@
+# At rest, a stroke on its way to the card (4 s here): the view is drawn once and then shown, until something in it changes. With SF_VIEW_STANDS=check
+# each frame that shows it is drawn as well and compared to the bit: a change that is missed is a wrong one.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+run part_rename to=Body index=0
+run part_append type=sphere name=Cover
+run transform scale=0.3,0.3,0.3 pivot=origin
+run transform translate=0.6,0.6,1.0
+run part_select name=Body
+camera 0 0
+key f
+wait_idle 30
+key x
+brush_size 200
+wait_value picture_strokes == 1 6
+# nothing changes: two views drawn at most, all the others shown
+stroke 0.40 0.45 0.60 0.47 0.3
+wait_value after_lift_busy == 1 20
+camera 20 5
+remember view_stood stood
+remember view_drawn_waiting drawn
+wait_value view_stood > $stood 10
+wait 0.5
+expect_value after_lift_busy == 1
+expect_value view_drawn_waiting < $drawn+3
+# a look: seen at once, and then it stands again
+remember view_drawn_waiting drawn
+remember view_stood stood
+run set_shading mode=flat
+wait_value view_drawn_waiting > $drawn 10
+wait_value view_stood > $stood 10
+# the stroke lands
+wait_value after_lift_busy == 0 90
+wait_value after_lift_points_off == 0 6
+wait_idle 30
+# a Part hidden, and shown again
+camera 0 0
+wait_idle 30
+stroke 0.40 0.55 0.60 0.57 0.3
+wait_value after_lift_busy == 1 20
+camera 20 5
+remember view_stood stood
+wait_value view_stood > $stood 10
+remember view_drawn_waiting drawn
+remember view_stood stood
+run part_visibility index=1 visible=false
+wait_value view_drawn_waiting > $drawn 10
+wait_value view_stood > $stood 10
+remember view_drawn_waiting drawn
+remember view_stood stood
+run part_visibility index=1 visible=true
+wait_value view_drawn_waiting > $drawn 10
+wait_value view_stood > $stood 10
+wait_value after_lift_busy == 0 90
+wait_value after_lift_points_off == 0 6
+expect_value view_stood_wrong == 0

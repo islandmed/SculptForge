@@ -1228,6 +1228,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "sdiv_levels") return double(subdivLevelCount(m));
     if (name == "antialiasing") return double(app_.uiPrefs_.antialiasing);
     if (name == "view_samples") return double(app_.perf_.samplesWanted);
+    if (name == "frames_measured") return app_.hwProfile_ ? double(app_.hwProfile_->framesMeasured) : -1.0; // (for the frame governor)
+    if (name == "frames_left_out") return app_.hwProfile_ ? double(app_.hwProfile_->framesLeftOut) : -1.0;  // (no view drawn: the picture under a stroke)
     if (name == "multithreading") return ThreadPool::shared().serial() ? 0.0 : 1.0;
     if (name == "threads") return double(ThreadPool::shared().threads()); // the shared pool's size now (workers + the caller)
     if (name == "predictive_strokes") return app_.predictiveStrokes() ? 1.0 : 0.0;
@@ -3755,6 +3757,9 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "after_lift_coarse_frames") return double(app_.afterLiftFrames_.coarseCompared);
     if (name == "after_lift_coarse_off") return double(app_.afterLiftFrames_.coarseOff);
     if (name == "after_lift_frames_off") return double(app_.afterLiftFrames_.off);
+    if (name == "view_stood") return double(app_.renderer_.viewStood());            // frames that showed the finished view again while a stroke was on its way
+    if (name == "view_drawn_waiting") return double(app_.renderer_.viewDrawnWaiting()); // ... and those that drew it
+    if (name == "view_stood_wrong") return double(app_.renderer_.viewStoodWrong()); // SF_VIEW_STANDS=check
     if (name == "after_lift_twice") return double(app_.renderer_.drawnTwice());
     if (name == "after_lift_busy") return app_.afterLiftBusy() ? 1.0 : 0.0;
     if (name == "after_lift_landings") return double(app_.renderer_.spreadCount(0)); // strokes whose way to the card was spread, ended however it did
