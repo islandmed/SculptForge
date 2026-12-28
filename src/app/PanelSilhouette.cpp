@@ -54,7 +54,8 @@ void App::updateSilhouette() {
     // Moving the camera is followed live; any other drag (a stroke, the gizmo) is caught up with when it ends.
     const bool editDrag = drag_ != Drag::None && drag_ != Drag::Orbit && drag_ != Drag::Pan && drag_ != Drag::Zoom &&
                           drag_ != Drag::Roll && drag_ != Drag::NavWidget;
-    if (silhouetteTex_ && (editDrag || doc_.sculptor.strokeActive() || strokeFinishing_ || solverBusy())) {
+    // (A stroke on its way to the card, share by share: a picture of the mesh would send the rest of it in one long frame.)
+    if (afterLiftBusy() || (silhouetteTex_ && (editDrag || doc_.sculptor.strokeActive() || strokeFinishing_ || solverBusy()))) {
         redrawAt_ = redrawAt_ > 0.0 ? std::min(redrawAt_, now + 0.25) : now + 0.25; // (come back once it has settled)
         return;
     }

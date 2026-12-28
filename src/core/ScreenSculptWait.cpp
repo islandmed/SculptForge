@@ -60,21 +60,30 @@ ScreenSculpt::Waiting ScreenSculpt::waiting(std::span<const ScreenSculpt* const>
     };
     std::vector<One> dabs; // each followed by its image, if it has one
     float number = 0.0f;   // the stroke's
+    size_t left = 0;
     for (const ScreenSculpt* s : strokes) {
         const std::vector<OnMesh> one = s->onMesh(nullptr, nullptr);
         // (a brush with a formula of its own, which the shader doesn't have: that stroke shows once the mesh has it)
-        if (std::any_of(one.begin(), one.end(), [](const OnMesh& d) { return d.rule != nullptr; })) continue;
+        if (std::any_of(one.begin(), one.end(), [](const OnMesh& d) { return d.rule != nullptr; })) {
+            ++left;
+            continue;
+        }
         for (const OnMesh& d : one)
             for (const SymCopy* copy : {static_cast<const SymCopy*>(nullptr), &s->copy_}) {
                 if (copy && (!s->twice_ || d.alone)) continue;
                 One o{{}, d.kernel.focal};
-                if (!packed(d, o.five, copy)) return {};
+                if (!packed(d, o.five, copy)) {
+                    Waiting none;
+                    none.left = strokes.size();
+                    return none;
+                }
                 o.five[4].y += kNextStroke * number;
                 dabs.push_back(o);
             }
         number += 1.0f;
     }
     Waiting out;
+    out.left = left;
     if (dabs.empty()) return out;
 
     std::vector<glm::vec4>& data = out.data;

@@ -58,6 +58,12 @@ public:
         found->second.shown = found->second.seen;
         found->second.rendered = true;
     }
+    // Any whose picture is not of what it looks like now (tests).
+    bool stale() const {
+        for (const auto& [i, it] : items_)
+            if (!it.rendered || it.shown != it.seen) return true;
+        return false;
+    }
     // Forgets the Parts not in `ids` (deleted, or a new scene); returns them, so their textures can go.
     std::vector<uint32_t> keepOnly(const std::vector<uint32_t>& ids) {
         std::vector<uint32_t> gone;

@@ -35,6 +35,8 @@ public:
                   std::shared_ptr<const Shells> shells, float brush, bool pixels = true);
     // The same test on the mesh as it has become, with `depth` null: no picture to ask first, every facing point casts its ray.
     CoveredShells(const CoveredShells& of, std::shared_ptr<const std::vector<float>> depth);
+    // The same shells from another view, before the mesh may be asked: `brush` as above, and no picture.
+    CoveredShells(const CoveredShells& of, const ScreenSculpt::View& v, float brush);
     bool operator()(uint32_t point) const;
     // From here on the pixels' rays answer where they can, none of them kept from before: what a pixel's ray met is only good until the mesh moves. Before a lay's
     // asking, on an object that lay alone asks: never one a press or the next stroke shares.

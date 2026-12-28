@@ -1,0 +1,51 @@
+# A stroke painted on the picture goes to the graphics card in shares over several frames, and one frame swaps them all in. Whatever the card refuses
+# (SF_SPREAD_REFUSE, CMakeLists.txt runs this script once for each), the card has the whole stroke at the end; also after an undo in the middle, four
+# strokes one after the other, and a Part deleted while a stroke is on its way. Played as a benchmark take, in the app's own frame loop: the loop of
+# the other scripts draws no view, so there is no picture to paint on (a take has no expect_value; wait_value fails when its time is up).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+camera 0 0
+key f
+wait_idle 30
+key x
+brush_size 200
+wait_value picture_strokes == 1 10
+stroke 0.40 0.45 0.60 0.47 0.4
+wait_idle 30
+wait 0.6
+wait_value picture_strokes_before == 0 10
+wait_value after_lift_busy == 0 10
+wait_value after_lift_landings >= 1 10
+wait_value after_lift_points_off == 0 10
+# an undo while it is on its way
+stroke 0.40 0.55 0.60 0.57 0.4
+key ctrl+z
+wait_idle 30
+wait 0.6
+wait_value after_lift_busy == 0 10
+wait_value after_lift_points_off == 0 10
+# four without a pause
+stroke 0.40 0.40 0.50 0.42 0.2
+stroke 0.50 0.42 0.60 0.40 0.2
+stroke 0.60 0.45 0.50 0.47 0.2
+stroke 0.50 0.50 0.40 0.48 0.2
+wait_idle 30
+wait 0.6
+wait_value picture_strokes_waiting == 0 10
+wait_value after_lift_busy == 0 10
+wait_value after_lift_points_off == 0 10
+key ctrl+z
+key ctrl+z
+wait_idle 30
+wait_value after_lift_points_off == 0 10
+# (refused altogether once, this model has no shares any more: not again and again with every stroke)
+wait_value after_lift_full_syncs < 2 2
+# another model while a stroke is on its way
+stroke 0.40 0.45 0.60 0.47 0.3
+run new_sphere subdivisions=5
+wait_idle 30
+wait 0.6
+wait_value after_lift_busy == 0 10
+wait_value after_lift_points_off == 0 10
+# the swap and the scene drawn anew are two frames
+wait_value after_lift_at_once < 1 1

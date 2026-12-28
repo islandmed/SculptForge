@@ -47,6 +47,12 @@ void ScreenSculpt::Rect::add(const Rect& o) {
     x0 = std::min(x0, o.x0), y0 = std::min(y0, o.y0), x1 = std::max(x1, o.x1), y1 = std::max(y1, o.y1);
 }
 
+bool ScreenSculpt::reserve(size_t pixels) {
+    for (std::vector<float>* v : {&z0_, &z_, &moved_})
+        if (v->size() < pixels) return v->assign(pixels, 0.0f), false; // (written to: memory only asked for is taken at the first write)
+    return true;
+}
+
 void ScreenSculpt::clear() {
     dabs_ = 0, strokesOn_ = 1;
     laid_.clear(), asked_.clear(), others_.clear(), cast_ = {};
@@ -69,21 +75,24 @@ bool ScreenSculpt::begin(const View& v, std::span<const float> depth, std::span<
     if (!(f_ > 0.0f)) return false;
     const float a = v.proj[2][2], b = v.proj[3][2];
     const auto distance = [&](float s) { return ortho_ ? (b - (2.0f * s - 1.0f)) / a : b / ((2.0f * s - 1.0f) + a); };
-    float nearest = 1.0f;
-    for (size_t i = 0; i < n; ++i) nearest = std::min(nearest, depth[i]);
+    std::atomic<float> nearest{1.0f};
+    poolFor(n, [&](size_t from, size_t to) {
+        float here = 1.0f, all = nearest.load();
+        for (size_t i = from; i < to; ++i) here = std::min(here, depth[i]);
+        while (here < all && !nearest.compare_exchange_weak(all, here)) {}
+    }, 1 << 16);
     if (nearest >= 1.0f) return false;
     // (from the nearest thing shown, so the numbers stay small)
     d0_ = distance(nearest);
-    z0_.resize(n);
+    z0_.resize(n), z_.resize(n), moved_.resize(n);
     poolFor(n, [&](size_t from, size_t to) {
         for (size_t i = from; i < to; ++i) {
             if (depth[i] >= 1.0f) z0_[i] = kBackground;
             else z0_[i] = ortho_ ? (d0_ - distance(depth[i])) * f_ : -f_ * std::log(distance(depth[i]) / d0_);
+            z_[i] = z0_[i], moved_[i] = 0.0f;
         }
     }, 1 << 14);
-    z_ = z0_;
     if (takes.size() == n) takes_ = std::make_shared<const std::vector<uint8_t>>(takes.begin(), takes.end());
-    moved_.assign(n, 0.0f);
     return true;
 }
 
@@ -91,7 +100,7 @@ void ScreenSculpt::beginOn(const ScreenSculpt& b) {
     clear();
     v_ = b.v_, back_ = b.back_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_;
     ground_ = b.ground_, planned_ = b.planned_;
-    if (ground_ && ground_->few) doubt(); // (too few points for its planes and no mesh to ask)
+    if (ground_ ? ground_->few : b.doubted_) doubt(); // (too few points for its planes, or none at all, and no mesh to ask)
     strokesOn_ = b.strokesOn_ + 1;
     others_ = b.others_;
     for (const Laid& l : b.laid_) {

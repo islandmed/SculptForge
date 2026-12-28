@@ -1,10 +1,18 @@
 # The first stroke of a session draws with programs nothing drew before it (the predictive preview's GHOST, draft
 # strokes' FLAT normals); NVIDIA compiles them at their first draw and froze the first stroke 1-1.8 s on Windows.
-# They're compiled and drawn a frame after the model shows, so none is left for the stroke.
+# They're made once the view rests after the model shows (render/RendererAhead.cpp), so none is left for the stroke.
 run new_sphere subdivisions=4
 expect_value drawn_triangles > 0               # (the view drawn: the model shows)
-expect_value drawn_triangles > 0               # a frame later: warmed
+wait 0.6
+# (a test draws the view only where a step asks for it; a frame makes at least one)
+expect_value drawn_triangles > 0
+expect_value drawn_triangles > 0
+expect_value drawn_triangles > 0
+expect_value drawn_triangles > 0
+expect_value drawn_triangles > 0
+expect_value drawn_triangles > 0
 expect_value stroke_programs >= 3
+expect_value stroke_programs_wanted == 0
 key f
 camera 0 0
 snapshot

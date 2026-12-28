@@ -1,0 +1,37 @@
+# The picture is taken while the view rests under the pen, before the press (SF_PICTURE_AHEAD=check: and compared with one taken at the press, to the bit).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+run part_rename to=Body index=0
+camera 0 0
+key f
+wait_idle 30
+brush_size 14
+wait 1
+mouse_move 0.44 0.44
+wait 1
+drag_frames 0.44 0.44 0.56 0.50 8 ahead-first
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+# Another view.
+camera 40 10
+wait 1
+mouse_move 0.46 0.50
+wait 1
+drag_frames 0.46 0.50 0.54 0.46 8 ahead-turned
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+# Beside another Part: what is behind the active one is taken ahead too.
+run part_append type=sphere name=Cover
+run transform scale=0.3,0.3,0.3 pivot=origin
+run transform translate=0.1,0.1,1.0
+run part_select name=Body
+camera 0 0
+wait_idle 30
+mouse_move 0.37 0.50
+wait 1
+drag_frames 0.37 0.50 0.42 0.50 8 ahead-parts
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30

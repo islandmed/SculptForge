@@ -55,6 +55,8 @@ CoveredShells::CoveredShells(const CoveredShells& of, std::shared_ptr<const std:
     pixelsWanted_ = of.pixelsWanted_, back_ = of.back_;
 }
 
+CoveredShells::CoveredShells(const CoveredShells& of, const ScreenSculpt::View& v, float brush) : CoveredShells(of.mesh_, of.bvh_, v, nullptr, of.shells_, brush) {}
+
 void CoveredShells::count(Count c) const {
     static std::atomic<uint32_t> threads{0};
     thread_local const uint32_t mine = threads.fetch_add(1, std::memory_order_relaxed) % 64u;
