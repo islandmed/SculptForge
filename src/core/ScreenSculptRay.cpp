@@ -44,6 +44,7 @@ struct Around {
     uint32_t done = 0; // dabs it has room for
     bool met = false;
     bool bunch = false; // looked at as one leaf (RayBoxes)
+    uint32_t walked = 0;  // taken from its points after this many dabs (or from two children that were); 0: from the start or the store
     bool allKept = false; // every point of it keeps a place already (a point keeps one once): its from-box holds for good
     // Round every place a point of it may have kept (Point::from): where the box was at each Clay dab that could find a point far below its plane. Empty: none.
     glm::vec3 fromLo{std::numeric_limits<float>::max()}, fromHi{-std::numeric_limits<float>::max()};
@@ -410,7 +411,9 @@ void MeshRay::laid(std::shared_ptr<const LayAhead::Seen> seen) {
     const RayBoxes* boxes = seen ? static_cast<const RayBoxes*>(seen->beside.get()) : nullptr;
     if (seen && (seen->mesh != s.start || !boxes || boxes->dabs() != seen->dabs || seen->dabs > s.dabs.size())) return; // (not this stroke's)
     s.from = seen ? seen->dabs : 0, s.boxes = boxes, s.seen = std::move(seen);
-    s.nodes.clear(); // (each from its new box; the points stay, those behind it take their place from it when next asked for)
+    // (each from its new box, but one taken from its points at a later dab than these boxes is the better one; the points stay, those behind take their place
+    // from what is laid when next asked for)
+    std::erase_if(s.nodes, [&](const auto& node) { return !boxes || node.second.walked <= boxes->dabs(); });
 }
 
 bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, bool frontOnly) {
@@ -447,6 +450,7 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
             Around& c = s.nodes[n & ~kBoth];
             c.lo = lo, c.hi = hi;
             c.fromLo = glm::min(a.fromLo, b.fromLo), c.fromHi = glm::max(a.fromHi, b.fromHi), c.allKept = a.allKept && b.allKept;
+            c.walked = std::min(a.walked, b.walked);
             continue;
         }
         const Around& c = s.box(n);
@@ -477,7 +481,7 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
         });
         if (lo.x > hi.x) continue; // (no triangle in it)
         Around& leaf = s.nodes[n];
-        leaf.lo = lo, leaf.hi = hi, leaf.fromLo = fromLo, leaf.fromHi = fromHi, leaf.allKept = allKept;
+        leaf.lo = lo, leaf.hi = hi, leaf.fromLo = fromLo, leaf.fromHi = fromHi, leaf.allKept = allKept, leaf.walked = uint32_t(s.dabs.size());
     }
     if (!any) return false;
     s.last = bestTri;
