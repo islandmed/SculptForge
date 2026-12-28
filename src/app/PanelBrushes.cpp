@@ -173,6 +173,8 @@ void App::drawAlphaPool() {
 // Tendril: pull the region under the click along with the cursor, like Move,
 // but re-centred on the pulled tip every step so it can be dragged out into horns.
 void App::tendrilTo(float x, float y) {
+    const bool snake = strokeBrush_ == BrushType::KelvinSnake;
+    if (snake && moveSet_.dropped) return; // (taken back: the pen pulls nothing until it lifts)
     const float h = canvasHeight();
     glm::vec3 origin, dir;
     partRay(x, y, origin, dir);
@@ -197,6 +199,12 @@ void App::tendrilTo(float x, float y) {
     p.facingAngle = uiPrefs_.facingAngle;
     p.alpha = &doc_.brushAlpha;
     p.alphaUp = screenUpVector(0.0f);
+    if (snake && kelvinOnCard_) { // the card's list takes the way; the mesh waits for the lift
+        const float size = pressureSizeOn() ? std::max(pressure, 0.05f) : 1.0f;
+        liveMove_.path.dragTo(target, std::min(1.0f, 2.0f * std::clamp(p.strength, 0.0f, 1.0f) * std::clamp(p.pressure, 0.0f, 1.0f)), size);
+        grabLast_ = target;
+        return;
+    }
     // Small steps keep the tip under the cursor and the pulled surface even.
     const glm::vec3 delta = target - grabLast_;
     const int steps = std::clamp(int(std::ceil(glm::length(delta) / (p.radius * 0.15f))), 1, 64);

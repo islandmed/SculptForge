@@ -1829,6 +1829,7 @@ private:
     bool kelvinStrokeBrush() const; // KelvinGrab / Twist / Scale: the drag drives the brush, not dabs
     void kelvinBegin(const RayHit& hit);
     void kelvinTo(float x, float y);
+    void tendrilCardBegin(const RayHit& hit); // Elastic Tendril as one list of steps (PanelKelvinlet.cpp)
     void kelvinAdvance();  // applies a bounded part of the move the cursor asked for
     bool kelvinNextStep(KelvinletStep& step); // that part, as a step (false: nothing left)
     bool kelvinPump();     // predictive strokes: hands the next step to the solver thread

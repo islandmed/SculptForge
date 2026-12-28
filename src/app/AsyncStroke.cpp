@@ -884,12 +884,13 @@ bool App::liveElasticBegin() {
     how.radius = kelvinRadius_;
     how.viewDir = partCamera().forward();
     how.axis = -partCamera().forward();
-    how.frontFacesOnly = frontFacesOnly_;
+    const bool tendril = strokeBrush_ == BrushType::KelvinSnake; // (Elastic Tendril: a Grab whose pull goes with the tip)
+    how.frontFacesOnly = !tendril && frontFacesOnly_; // (tendrilTo's dabs don't take it)
     how.connectedOnly = uiPrefs_.connectedOnly;
     how.surfaceDistance = uiPrefs_.surfaceDistance;
-    const KelvinletKind kind = strokeBrush_ == BrushType::KelvinGrab ? KelvinletKind::Grab : strokeBrush_ == BrushType::KelvinTwist ? KelvinletKind::Twist : KelvinletKind::Scale;
+    const KelvinletKind kind = tendril || strokeBrush_ == BrushType::KelvinGrab ? KelvinletKind::Grab : strokeBrush_ == BrushType::KelvinTwist ? KelvinletKind::Twist : KelvinletKind::Scale;
     LiveMove live;
-    live.path.begin(kind, kelvinCenter_, kelvinRadius_, how.axis, sc.kelvinlet);
+    live.path.begin(kind, kelvinCenter_, kelvinRadius_, how.axis, sc.kelvinlet, tendril);
     live.mirrors = sc.elasticCopies(mesh, doc_.bvh, symmetry_, kelvinCenter_, kelvinRadius_);
     live.elastic = true;
     live.center = kelvinCenter_;

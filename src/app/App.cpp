@@ -3909,6 +3909,7 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
     lazyMouse_.reset(glm::vec2(x, y));
     if ((strokeBrush_ == BrushType::Tendril || strokeBrush_ == BrushType::KelvinSnake) && !recipe && strokeSculpt_) {
         grabLast_ = hit.position; // the pulled tip (see tendrilTo)
+        if (strokeBrush_ == BrushType::KelvinSnake) tendrilCardBegin(hit);
         beginAlongNormal(hit, radiusPx_ * partCamera().worldPerPixel(hit.position, canvasHeight()));
         return;
     }

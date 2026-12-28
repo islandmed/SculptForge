@@ -378,3 +378,63 @@ TEST(elastic_path_shares_at_the_press_are_what_the_lay_holds_back) {
     CHECK(!doc.sculptor.elasticField(doc.mesh, doc.bvh, how, 1.0f, none, f));
     doc.sculptor.endStroke();
 }
+
+namespace {
+
+// Elastic Tendril as the app drives it (App::tendrilTo): dabs a 0.15 radius apart, the tip under the pen.
+std::vector<glm::vec3> pulled(const Drag& d, const Mesh& start, int fps, Symmetry sym) {
+    Document doc = makeDoc(start);
+    doc.sculptor.beginStroke(doc.mesh, "Elastic Tendril");
+    glm::vec3 last = kPress;
+    for (float t : frames(d.seconds, fps)) {
+        DabParams p;
+        p.viewDir = kView, p.radius = kRadius, p.strength = 0.5f;
+        const glm::vec3 delta = d.grab(t) - last;
+        const int steps = std::clamp(int(std::ceil(glm::length(delta) / (kRadius * 0.15f))), 1, 64);
+        p.strokeDelta = delta / float(steps);
+        for (int i = 0; i < steps; ++i) {
+            p.center = last;
+            doc.sculptor.dab(doc.mesh, doc.bvh, BrushType::KelvinSnake, p, sym);
+            last += p.strokeDelta;
+        }
+    }
+    doc.sculptor.flushKelvinletFar(doc.mesh, doc.bvh, true);
+    doc.sculptor.endStroke();
+    return doc.mesh.positions;
+}
+
+// The same drag as the card's list, laid on the mesh at the lift.
+std::vector<glm::vec3> listed(const Drag& d, const Mesh& start, int fps, Symmetry sym) {
+    Document doc = makeDoc(start);
+    ElasticPath p;
+    p.begin(KelvinletKind::Grab, kPress, kRadius, -kView, doc.sculptor.kelvinlet, true);
+    for (float t : frames(d.seconds, fps)) p.dragTo(d.grab(t), 1.0f);
+    KelvinletStep how;
+    how.center = kPress, how.radius = kRadius, how.viewDir = kView, how.axis = -kView;
+    CHECK(doc.sculptor.beginStroke(doc.mesh, "Elastic Tendril"));
+    CHECK(doc.sculptor.layElastic(doc.mesh, doc.bvh, p, how, sym));
+    doc.sculptor.endStroke();
+    return doc.mesh.positions;
+}
+
+} // namespace
+
+TEST(elastic_path_tendril_is_the_brush_at_any_frame_rate) {
+    const Mesh start = makeIcosphere(6);
+    const Symmetry none{false, false, false}, mirrored{true, false, false};
+    std::printf("  %-34s | the brush, 30 / 60 / 144 apart | the list to the brush | the list, 30 to 144 | height, brush and list (radii)\n", "tendril");
+    std::vector<Drag> all;
+    for (const Drag& d : drags())
+        if (d.kind == KelvinletKind::Grab) all.push_back(d);
+    for (const Drag& d : all)
+        for (const Symmetry& sym : {none, mirrored}) {
+            const std::array<std::vector<glm::vec3>, 3> today = {pulled(d, start, 30, sym), pulled(d, start, 60, sym), pulled(d, start, 144, sym)};
+            const float spread = std::max({farthest(today[0], today[1]), farthest(today[1], today[2]), farthest(today[0], today[2])});
+            const std::vector<glm::vec3> few = listed(d, start, 30, sym), many = listed(d, start, 144, sym);
+            const float off = farthest(many, today[1]), own = farthest(few, many);
+            std::printf("  %-26s %-7s | %10.4f | %10.4f | %10.4f | %.3f %.3f\n", d.name, sym.x ? "X" : "", spread / kRadius, off / kRadius, own / kRadius,
+                        farthest(today[1], start.positions) / kRadius, farthest(many, start.positions) / kRadius);
+            CHECK(off <= std::max(1.25f * spread, 0.02f * kRadius));
+            CHECK(own <= std::max(0.5f * spread, 0.01f * kRadius));
+        }
+}

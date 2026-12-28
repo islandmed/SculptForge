@@ -66,6 +66,16 @@ void App::kelvinBegin(const RayHit& hit) {
     if (kelvinOnCard_) asyncStroke_ = moveSet_.waiting; // (nothing for the solver thread until the pen lifts: liveMoveRelease)
 }
 
+// Elastic Tendril drawn by the card: its drag is one list of steps (tendrilTo), laid when the pen lifts. False from the card: dabs as the pen goes.
+void App::tendrilCardBegin(const RayHit& hit) {
+    kelvinCenter_ = hit.position;
+    kelvinRadius_ = radiusPx_ * partCamera().worldPerPixel(hit.position, canvasHeight()); // (the full Size: the path narrows it by the pressure)
+    liveMove_ = {};
+    moveSet_.waiting = moveSet_.dropped = false;
+    kelvinOnCard_ = liveElasticBegin();
+    if (kelvinOnCard_) asyncStroke_ = moveSet_.waiting;
+}
+
 void App::kelvinTo(float x, float y) {
     if (moveSet_.dropped) return; // (taken back: the pen pulls nothing until it lifts)
     if (strokeProbe_) strokeProbe_->emplace_back(x, y); // --measure-stroke counts each drag step as a dab
