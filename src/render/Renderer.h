@@ -478,6 +478,7 @@ public:
     void spreadFinish(const char* why); // all of it now; why: for the log
     std::function<void()> spreadOver; // called in the moment the card has the stroke, or nothing is on its way any more: before anything is drawn
     const char* spreadLog() const { return spread_.said.c_str(); } // the last landing in words (SF_STROKE_LOG, tests)
+    long long viewTargetsMade() const { return viewTargetsMade_; } // (tests: a turn makes none once both are there)
     int spreadCount(int what) const { return what == 0 ? spread_.landings : what == 1 ? spread_.inOneGo : what == 2 ? spread_.fullSyncs : what == 3 ? spread_.early : int(spread_.lasted); } // tests
     // Tests: GPU slots of the Part whose position isn't the mesh's (half a stroke, an old one); -1 while it is drawn another way.
     long long pointsOff(uint32_t id, const Mesh& mesh);
@@ -664,12 +665,21 @@ private:
     GLuint captureFbo_[2] = {}, captureRb_[3] = {};
     // drawView's multisampled target; viewFailed_ = the sample count that couldn't be made at this size.
     bool viewTarget(int width, int height, int samples);
+    void viewTargetDrop();
+    void viewTargetSwap(); // the target in use <-> the one kept
     // viewResolveFbo_ is a single-sample RGBA8 copy: a multisample resolve must match formats exactly, and the
     // window's own framebuffer can be another format (10-bit or sRGB on some Windows drivers), so the resolve
     // goes there first and a plain blit (which may convert) takes it to the window. If even that blit errors,
     // directView_ makes later frames draw straight to the window without antialiasing.
     GLuint viewFbo_ = 0, viewResolveFbo_ = 0, viewRb_[3] = {};
     int viewW_ = 0, viewH_ = 0, viewSamples_ = 0, viewFailed_ = 0;
+    // The one used before it stays: a view that starts to turn wants fewer samples (App::viewSamples) and gets the others back at rest. Deleting a target
+    // the card still draws into waits for it: 28 to 39 ms of the first turned frame of a 28M model with a stroke waiting.
+    struct ViewKept {
+        GLuint fbo = 0, resolve = 0, rb[3] = {};
+        int w = 0, h = 0, samples = 0;
+    } viewKept_;
+    long long viewTargetsMade_ = 0;
     bool directView_ = false;
     struct Staging { // the persistent upload's buffers (StrokeUpload::stagingPtr), used in turn
         GLuint buffer = 0;

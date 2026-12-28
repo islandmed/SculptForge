@@ -3750,6 +3750,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "after_lift_landings") return double(app_.renderer_.spreadCount(0)); // strokes whose way to the card was spread, ended however it did
     if (name == "after_lift_one_go") return double(app_.renderer_.spreadCount(1));
     if (name == "after_lift_at_once") return double(app_.afterLiftAtOnce_);
+    if (name == "view_targets_made") return double(app_.renderer_.viewTargetsMade());
     if (name == "after_lift_early") return double(app_.renderer_.spreadCount(3)); // something wanted the mesh whole meanwhile: the rest in one go
     if (name == "after_lift_lasted") return double(app_.renderer_.spreadCount(4)); // ms, the last one
     if (name == "after_lift_full_syncs") return double(app_.renderer_.spreadCount(2));

@@ -2421,12 +2421,9 @@ void Renderer::shutdown() {
     gl::DeleteFramebuffers(1, &splatColorFbo_);
     gl::DeleteTextures(1, &splatColorTexture_);
     gl::DeleteVertexArrays(1, &splatVao_);
-    if (viewFbo_) {
-        gl::DeleteFramebuffers(1, &viewFbo_);
-        gl::DeleteFramebuffers(1, &viewResolveFbo_);
-        gl::DeleteRenderbuffers(3, viewRb_);
-        viewFbo_ = viewResolveFbo_ = 0;
-    }
+    viewTargetDrop();
+    viewTargetSwap();
+    viewTargetDrop();
     if (captureFbo_[0]) { // (screenshots and recordings; --ui-serve's context outlives the Renderer)
         gl::DeleteFramebuffers(2, captureFbo_);
         gl::DeleteRenderbuffers(3, captureRb_);
@@ -4686,15 +4683,31 @@ bool Renderer::renderToImage(const Camera& camera, int width, int height, const 
     return ok;
 }
 
-bool Renderer::viewTarget(int width, int height, int samples) {
-    if (viewFbo_ && width == viewW_ && height == viewH_ && samples == viewSamples_) return true;
-    if (width == viewW_ && height == viewH_ && samples == viewFailed_) return false; // don't retry every frame
+void Renderer::viewTargetDrop() {
     if (viewFbo_) {
         gl::DeleteFramebuffers(1, &viewFbo_);
         gl::DeleteFramebuffers(1, &viewResolveFbo_);
         gl::DeleteRenderbuffers(3, viewRb_);
-        viewFbo_ = viewResolveFbo_ = 0;
     }
+    viewFbo_ = viewResolveFbo_ = 0;
+    viewW_ = viewH_ = viewSamples_ = 0;
+}
+
+void Renderer::viewTargetSwap() {
+    std::swap(viewFbo_, viewKept_.fbo);
+    std::swap(viewResolveFbo_, viewKept_.resolve);
+    std::swap(viewRb_, viewKept_.rb);
+    std::swap(viewW_, viewKept_.w);
+    std::swap(viewH_, viewKept_.h);
+    std::swap(viewSamples_, viewKept_.samples);
+}
+
+bool Renderer::viewTarget(int width, int height, int samples) {
+    if (viewFbo_ && width == viewW_ && height == viewH_ && samples == viewSamples_) return true;
+    if (width == viewW_ && height == viewH_ && samples == viewFailed_) return false; // don't retry every frame
+    viewTargetSwap();
+    if (viewFbo_ && width == viewW_ && height == viewH_ && samples == viewSamples_) return true;
+    viewTargetDrop(); // (the one before the last: a new one takes its place)
     noteGlError("the frame's draws before the view target was made");
     gl::GenFramebuffers(1, &viewFbo_);
     gl::GenFramebuffers(1, &viewResolveFbo_);
@@ -4721,11 +4734,17 @@ bool Renderer::viewTarget(int width, int height, int samples) {
         gl::DeleteRenderbuffers(3, viewRb_);
         viewFbo_ = viewResolveFbo_ = 0;
         viewSamples_ = 0;
+        if (viewKept_.fbo) { // (no room for both: without the one kept, once more)
+            viewTargetSwap();
+            viewTargetDrop();
+            return viewTarget(width, height, samples);
+        }
         viewFailed_ = samples;
         return false;
     }
     viewSamples_ = samples;
     viewFailed_ = 0;
+    ++viewTargetsMade_;
     return true;
 }
 
@@ -7047,8 +7066,8 @@ void Renderer::cardNote(const char* when) {
     const MeshSlot* s = slotOf(spread_.up.id);
     const size_t level = s && s->coarse ? s->coarse->positions.size() * sizeof(PackedVertex) : 0;
     const auto mb = [](size_t b) { return double(b) * 1e-6; };
-    SDL_Log("card: %d MB left %s; model %.0f, pieces %.0f, levels %.0f and new ones %.0f, staging %.0f, view %d x %d, %d samples", kb / 1024, when, mb(gpuBytes()), mb(pieces), mb(level),
-            mb(spread_.cells ? spread_.packed.size() * sizeof(PackedVertex) : 0), mb(staging), viewW_, viewH_, viewSamples_);
+    SDL_Log("card: %d MB left %s; model %.0f, pieces %.0f, levels %.0f and new ones %.0f, staging %.0f, view %d x %d, %d samples, kept %d x %d, %d", kb / 1024, when, mb(gpuBytes()), mb(pieces), mb(level),
+            mb(spread_.cells ? spread_.packed.size() * sizeof(PackedVertex) : 0), mb(staging), viewW_, viewH_, viewSamples_, viewKept_.w, viewKept_.h, viewKept_.samples);
 }
 
 bool Renderer::spreadStrokeUpload(StrokeUpload& up, uint64_t freeVideoMB) {
