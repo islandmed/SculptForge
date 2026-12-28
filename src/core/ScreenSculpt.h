@@ -335,6 +335,11 @@ public:
         glm::vec3 at{0.0f};
         float radius = 0.0f; // in the mesh's space, the pen's pressure in it
     };
+    // (tests) What the last gather() took through the dabs, and how many of those it found in reach.
+    struct Gathered {
+        size_t asked = 0, reached = 0;
+    };
+    Gathered gathered() const { return gathered_; }
     class Picker {
     public:
         virtual ~Picker() = default;
@@ -342,10 +347,9 @@ public:
         virtual bool pick(const Dab& asked, bool shown, Picked& out) = 0; // `shown`: only shown until the next, nothing may be kept of it. False: no dab
         virtual void laid(const OnMesh& dab) = 0;                         // a whole dab, once, in order
         virtual void mirrored(const SymCopy& copy) = 0; // the dabs laid have this image (mirror()); told before each
-        // The points a dab's plane is made of, for a brush too small for those that go along: the start mesh's within a ball, by number; how far one that lies in
-        // the ball now may have come from outside it; and a point as the dabs so far leave it.
-        virtual void within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) const = 0;
-        virtual float moved(const glm::vec3& centre, float radius) const = 0;
+        // The points a dab's plane is made of, for a brush too small for those that go along: every point that may lie in this ball as the dabs so far leave the
+        // mesh (more may come along, none may be missing), by number; and a point as those dabs leave it.
+        virtual void within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) = 0;
         struct Stands {
             glm::vec3 x{0.0f}, normal{0.0f}, lean{0.0f}; // lean: how fast the weights grow there
             float weight = 1.0f;                         // below 0: not there. Asked once a point and stroke
@@ -515,17 +519,14 @@ private:
         const Mesh* mesh = nullptr; // null: not that way
         const Mesh* could = nullptr; // ... but it could be, once a dab finds too few of those that go along
         bool edges = false;
-        std::vector<uint32_t> around; // the rows' own within `radius` of `at`, as the stroke found them
-        std::vector<glm::vec3> start; // ... and where that is
+        std::vector<uint32_t> around; // the rows' own that may lie in the dab's ball now
         std::shared_ptr<const Twins> twins; // with an image: `around` is also those near the place's image, and no point without its twin
         std::vector<uint32_t> twin;         // where in `around` that is; itself: none
-        glm::vec3 at{0.0f};
-        float radius = 0.0f;
-        uint32_t step = 0; // of `around`
         Ground near;        // of the dab in hand
     } asking_;
     std::shared_ptr<const Twins> pairs_; // (while ground() runs: for asking_)
     void gather(const glm::vec3& center, float reach, uint32_t step); // asking_.near for a dab there: that set
+    Gathered gathered_;
     // How many of the mesh's points a plane is made of: one of 2^(step / 4) or so (Step, in the .cpp), so that at least kEnough of them lie under the brush and few
     // more, or all there are; the sets lie in one another, and a dab begins with the last one's. (A big brush has hundreds of thousands under it, and each one's normal is worth half a microsecond.)
     static constexpr uint32_t kNoStep = ~0u;

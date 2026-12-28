@@ -747,19 +747,29 @@ const MeshRay::At& MeshRay::at(uint32_t v) {
     return g.at;
 }
 
-float MeshRay::moved(const glm::vec3& centre, float radius) const {
-    float pad = 0.0f;
-    if (!s_) return pad;
-    for (auto d = s_->dabs.rbegin(); d != s_->dabs.rend(); ++d) {
-        const float go = most(*d), reach = d->reach() + radius + pad + 2.0f * go;
-        const auto near = [&](const glm::vec3& at) {
-            const glm::vec3 off = at - centre;
-            return glm::dot(off, off) < reach * reach;
-        };
-        if (near(d->kernel.center)) pad += go;
-        if (s_->copy && !d->alone && near(s_->copy->point(d->kernel.center))) pad += go;
+void MeshRay::within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) {
+    points.clear();
+    if (!s_ || s_->tree->nodeCount() == 0) return;
+    State& s = *s_;
+    const Mesh& mesh = *s.start;
+    s.stack.assign(1, 0);
+    while (!s.stack.empty()) {
+        const uint32_t n = s.stack.back();
+        s.stack.pop_back();
+        const Around& c = s.box(n);
+        if (!meets(centre, radius, c.lo, c.hi)) continue;
+        if (!c.bunch && s.tree->isInner(n)) {
+            s.stack.push_back(s.tree->leftChild(n)), s.stack.push_back(s.tree->leftChild(n) + 1);
+            continue;
+        }
+        trianglesUnder(*s.tree, n, [&](uint32_t id) {
+            if (id >= mesh.triangles.size()) return;
+            const auto& t = mesh.triangles[id];
+            points.push_back(t.x), points.push_back(t.y), points.push_back(t.z);
+        });
     }
-    return pad;
+    std::sort(points.begin(), points.end());
+    points.erase(std::unique(points.begin(), points.end()), points.end());
 }
 
 size_t MeshRay::outside() {

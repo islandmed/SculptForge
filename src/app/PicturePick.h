@@ -43,8 +43,10 @@ public:
     void mirrored(const SymCopy& copy) override { ray_.mirror(copy); }
     // What has been laid beside the mesh of the dabs so far (MeshRay::laid): between two dabs, any time.
     void ahead(std::shared_ptr<const LayAhead::Seen> seen) { ray_.laid(std::move(seen)); }
-    void within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) const override { tree_->queryVertices(*mesh_, centre, radius, points); }
-    float moved(const glm::vec3& centre, float radius) const override { return ray_.moved(centre, radius); }
+    void within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) override {
+        if (ray_.ready()) ray_.within(centre, radius, points);
+        else tree_->queryVertices(*mesh_, centre, radius, points);
+    }
     Stands point(uint32_t v) override {
         const MeshRay::At& at = ray_.at(v);
         return {at.x, at.normal, at.lean, at.weight, at.otherWeight, at.otherLean};
