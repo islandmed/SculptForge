@@ -23,7 +23,7 @@ namespace sf {
 namespace {
 
 constexpr uint32_t kBoth = 0x80000000u; // on the stack: the node's two children have been looked at
-constexpr size_t kBatch = 32; // leaves the ray entered, whose corners are brought up together
+constexpr size_t kBatch = 256; // leaves the ray entered, whose corners are brought up together (at most: enough to be worth the threads)
 constexpr size_t kBlock = 16; // dabs, in the order laid, under one ball: a point outside it passes them all
 
 struct Ball {
@@ -456,7 +456,7 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
             });
         poolFor(s.due.size(), [&](size_t b, size_t e) {
             for (size_t i = b; i < e; ++i) s.go(s.due[i].first, *s.due[i].second), s.due[i].second->due = false;
-        }, 256);
+        }, 64);
         for (const uint32_t n : s.entered) {
             glm::vec3 lo(std::numeric_limits<float>::max()), hi(-std::numeric_limits<float>::max());
             glm::vec3 fromLo(std::numeric_limits<float>::max()), fromHi(-std::numeric_limits<float>::max());
@@ -479,6 +479,7 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
         s.entered.clear();
     };
     s.stack.assign(1, 0), s.entered.clear(), s.joined.clear();
+    size_t batch = 4; // (the first few alone: the hit spares what lies behind it. Twice as many each time after)
     while (!s.stack.empty()) {
         const uint32_t n = s.stack.back();
         s.stack.pop_back();
@@ -499,8 +500,7 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
             continue;
         }
         s.entered.push_back(n);
-        // (until something is hit, a few at a time: the hit spares what lies behind it)
-        if (s.entered.size() >= (any ? kBatch : size_t(4))) walk();
+        if (s.entered.size() >= batch) walk(), batch = std::min(kBatch, batch * 2);
     }
     walk();
     for (const uint32_t n : s.joined) { // (children before their parents)
