@@ -768,6 +768,7 @@ private:
     void screenFirstGather();        // its points, a part each frame while nothing else goes on, so the press needn't read them
     ScreenSculpt::Taken pictureTaken_;
     bool pictureTakenAll_ = false;
+    bool pictureShells_ = false; // ... and its shells are worked out (Sculptor::pressShells keeps them)
     void screenFirstRestOver();
     void screenFirstForget(); // once a frame: no picture for a while, or the new engine off, and its memory is given back
     double pictureGoneAt_ = 0.0;

@@ -305,10 +305,18 @@ void App::screenFirstGather() {
         if (mesh.dirty() || mesh.changeStamp == 0 || mesh.normals.size() != mesh.vertexCount()) return; // (not with the renderer yet)
     }
     // (Whatever the brush: what a stroke is made of is set at its press, so after a Smooth it is still the Smooth's.)
-    if (pictureTakenAll_ || paintMode_ || screenFirstRefusal(true)) return;
+    if (paintMode_ || screenFirstRefusal(true)) return;
+    if (pictureTakenAll_) { // then its shells, which the press asks for: 0.1 s at 28 million, in one go, so not while the view moves
+        if (pictureShells_) return;
+        if (perf_.movingNow || renderSettings_.stillSeconds < 0.15) return redrawIn(0.0);
+        doc_.sculptor.pressShells(mesh);
+        pictureShells_ = true;
+        return;
+    }
     if (pictureTaken_.each == 0) pictureTaken_.start(mesh, groundEach(mesh));
     pictureTakenAll_ = pictureTaken_.take(mesh, size_t(1) << 17); // (some 2 ms)
-    if (!pictureTakenAll_) redrawIn(0.0);
+    pictureShells_ = false;
+    redrawIn(0.0);
 }
 
 bool App::screenFirstDab(float x, float y, float pressure) {
