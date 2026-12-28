@@ -260,6 +260,8 @@ PicturePickFrom App::screenFirstPickFrom(const ScreenSculpt& pic) const {
 void App::screenFirstGround() {
     const Uint64 t0 = SDL_GetTicksNS();
     picture_->press = {groundEach(doc_.mesh), screenFirstBrush(picture_->pic, lastX_, lastY_), {}, false, {}, {}, {}, {}, {}};
+    // (A rule that reads edge lengths gets them for the points that go along: without them Inflate wouldn't know a packed groove.)
+    if (const ScreenSculpt::Rule* rule = ScreenSculpt::ruleOf(picture_->press.brush->brush)) picture_->press.edges = rule->edges;
     const size_t before = pictureTaken_.holds(doc_.mesh, picture_->press.each) ? pictureTaken_.who.size() : 0;
     // Not one with marks still waiting for the renderer: a change under the pen couldn't be told from them. That stroke is done again instead.
     const bool quiet = pictureStrokes_.empty() && !(solver_ && solver_->busy()) && !doc_.mesh.dirty() && doc_.mesh.changeStamp != 0;

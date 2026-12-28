@@ -103,16 +103,22 @@ struct Setup {
 
 // One stroke on the picture, laid on `m`. `close`: the dabs, of the brush's usual spacing (1: whole dabs where today's brush has them).
 void picture(const Setup& s, const Case& c, ScreenSculpt& pic, Mesh& m, BVH& tree, Sculptor& sc, ScreenSculpt::Scratch& scratch, float close) {
-    for (float t = -0.3f + kRadius * 0.06f; t <= 0.3f; t += kRadius * 0.15f * close) {
-        const glm::vec2 at = s.pen(t);
-        ScreenSculpt::Dab d;
-        d.x = at.x, d.y = at.y, d.radius = kRadius * s.px / 3.0f, d.strength = c.strength, d.share = close, d.brush = BrushType::Inflate;
-        pic.dab(d);
-    }
     std::vector<float> weights; // (the app's job: the mask as the laying's weights)
     if (c.masked)
         for (size_t i = 0; i < m.vertexCount(); ++i) weights.push_back(1.0f - m.mask[i]);
     scratch.weights = weights;
+    const auto dab = [&](float t) {
+        const glm::vec2 at = s.pen(t);
+        ScreenSculpt::Dab d;
+        d.x = at.x, d.y = at.y, d.radius = kRadius * s.px / 3.0f, d.strength = c.strength, d.share = close, d.brush = BrushType::Inflate;
+        return d;
+    };
+    const float from = -0.3f + kRadius * 0.06f;
+    // As the app: points of the mesh go along with the dabs and give each its plane, with their edge lengths for Inflate's packed test.
+    const ScreenSculpt::Dab first = dab(from);
+    const auto weight = [&](uint32_t v) { return weights[v]; };
+    pic.ground(m, 1, &first, c.masked ? ScreenSculpt::Weight(weight) : ScreenSculpt::Weight(), ScreenSculpt::ruleOf(BrushType::Inflate)->edges);
+    for (float t = from; t <= 0.3f; t += kRadius * 0.15f * close) pic.dab(dab(t));
     std::vector<uint32_t> points;
     std::vector<glm::vec3> moves;
     pic.lay(m, scratch, points, moves);
@@ -130,7 +136,7 @@ void today(const Setup& s, const Case& c, Mesh& m, BVH& tree, Sculptor& sc) {
         const glm::vec2 at = s.pen(t) / float(kSize) * 2.0f - 1.0f;
         const glm::vec3 ray = glm::normalize(glm::vec3(back * glm::vec4(at.x / s.view.proj[0][0], at.y / s.view.proj[1][1], -1.0f, 0.0f)));
         RayHit hit;
-        if (!tree.raycast(m, s.eye, ray, hit)) continue;
+        CHECK(tree.raycast(m, s.eye, ray, hit)); // (every dab of the brush on the mesh lies on it: two things wrong alike would be equal too)
         DabParams p;
         p.center = s.eye + ray * hit.t, p.viewDir = ray, p.radius = kRadius / 3.0f * -(s.view.view * glm::vec4(p.center, 1.0f)).z, p.strength = c.strength;
         sc.dab(m, tree, BrushType::Inflate, p, Symmetry{false, false, false});
