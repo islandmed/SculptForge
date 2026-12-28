@@ -714,6 +714,8 @@ private:
     struct PictureStroke {
         ScreenSculpt pic;
         std::shared_ptr<const CoveredShells> covered; // faces of another shell it must leave alone (null: one shell)
+        std::optional<SymCopy> copy;                       // its one mirror image (screenFirstCopy())
+        std::shared_ptr<const CoveredShells> coveredImage; // ... and what `covered` is to the pen, to the image: by its own eye
         std::string label;
         bool begun = false, laid = false; // its undo record is open; it is on the mesh
         double dabMs = 0.0, shownMs = 0.0; // its whole dabs; what its frames showed of the next one
@@ -746,6 +748,10 @@ private:
     void screenFirstOnCard() { pictureOnMesh_.clear(); } // in the call that gives the card all of them
     // Taken back by Undo before they were on the mesh, the next to redo last: steps newer than any the history has to redo. Redo lays them again from their dabs.
     std::vector<std::shared_ptr<PictureStroke>> pictureUndone_;
+    ScreenSculpt::Weight screenFirstAsks(const std::shared_ptr<const CoveredShells>& covered) const; // Press::atReach of them
+    std::optional<SymCopy> screenFirstCopy(); // the mirror a stroke on the picture has; none: no mirror, or symmetry it doesn't take
+    std::shared_ptr<const ScreenSculpt::Twins> pictureTwins_; // of the last mirrored stroke laid; the laying thread's while it runs
+    PictureWeights pictureImageWeights_;                      // as pictureWeights_, for the image
     bool screenFirstUndo();                   // the newest stroke not on the mesh yet goes. False: there is none, or it moves the mesh already
     bool screenFirstRedo();                   // ... and comes back
     bool screenFirstCanRedo() const;
