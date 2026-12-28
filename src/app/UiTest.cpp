@@ -1142,6 +1142,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "clay_deep_picture") return double(app_.pictureKeptDeep_); // points of the last stroke laid that Clay found far below its plane and weighs by where: a stroke of the picture
     if (name == "clay_deep_mesh") return double(app_.doc_.sculptor.clayKeptDeep()); // the same, of the brush on the mesh
     if (name == "dabs_thinned") return double(app_.dabsThinned_); // dabs the brush on the mesh left out to keep up with the pointer, since the start
+    if (name == "picture_strokes_not_ahead") return double(app_.pictureLaid_) - double(app_.pictureAheadUsed_.load()); // ... of them, those without a dab laid beside the pen
     if (name == "picture_strokes_waiting") return double(app_.pictureStrokes_.size());
     if (name == "picture_strokes_dropped") return double(app_.pictureDropped_); // taken back by Undo before they were on the mesh, since the start
     if (name == "undo_frames_over") return app_.undoFramesOver(); // (SF_UNDO_FRAMES; the log has the rest)

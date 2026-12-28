@@ -265,7 +265,8 @@ void App::screenFirstAhead() {
 }
 
 bool App::screenFirstAheadBegin(bool again) {
-    static const bool off = [] { const char* v = std::getenv("SF_PICTURE_AHEAD"); return v && *v == '0'; }();
+    const char* const set = std::getenv("SF_PICTURE_AHEAD"); // (tests: 0, without)
+    const bool off = set && *set == '0';
     static const int asked = [] { const char* v = std::getenv("SF_PICTURE_AHEAD_THREADS"); return v ? std::atoi(v) : 0; }(); // (to measure)
     constexpr size_t kLeast = size_t(2) << 30; // free, or none of it
     if (const size_t free = availableMemoryBytesCached(); off || (free && free < kLeast)) return false;
@@ -589,6 +590,7 @@ void App::screenFirstLay(PictureStroke& p) {
     pictureScratch_.stopped = stopped;
     pic.lay(doc_.mesh, pictureScratch_, points, moves, fits ? ahead : nullptr);
     if (ahead || anew) {
+        pictureAheadUsed_ += fits;
         const LayAheadWorker::Figures f = pictureAhead_->figures();
         SDL_Log("picture stroke: laid ahead: %zu of %zu dabs in %zu batches, %.1f ms, the longest %.1f, %.0f MB; %zu done again beside the pen, %.1f ms of it%s", f.dabs, pic.dabs(), f.batches, f.ms, f.longest, double(f.bytes) * 1e-6, againAhead, f.again, fits ? "" : ", not used");
     }
