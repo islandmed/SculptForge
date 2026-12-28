@@ -129,6 +129,10 @@ void App::registerHardwareTierUiActions() {
     actions_.add(std::move(t));
 }
 
+uint64_t App::freeCardMemoryMB() const {
+    return hwProfile_ && hwProfile_->profile.hardware.gpuKind == GpuKind::Discrete ? queryFreeVideoMemoryMB(hwProfile_->profile.hardware.vramSource) : 0;
+}
+
 void App::updateTierMemoryGuard() {
     if (!hwProfile_) return;
     // UI tests share the PC with other jobs, whose memory use would step the tier and change the status line
@@ -147,7 +151,7 @@ void App::updateTierMemoryGuard() {
         return;
     }
     const uint64_t freeMB = uint64_t(availableMemoryBytes() >> 20);
-    const uint64_t gpuFreeMB = hw.profile.hardware.gpuKind == GpuKind::Discrete ? queryFreeVideoMemoryMB(hw.profile.hardware.vramSource) : 0;
+    const uint64_t gpuFreeMB = freeCardMemoryMB();
     const HwTier chosen = hw.tier.chosenHwTier;
     const int change = hw.memoryGuard.update(now, freeMB, hw.profile.hardware.ramMB, gpuFreeMB, int(chosen));
     if (!change) return;

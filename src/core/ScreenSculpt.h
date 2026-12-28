@@ -90,6 +90,8 @@ public:
     // From the view's depth buffer (width x height, bottom row first, 1 = nothing). False: nothing to paint on.
     // `takes`: beside it, how much of a dab the surface at each pixel takes, 255 all, 0 masked; empty: all of it everywhere. For strokes that roam() only.
     bool begin(const View& v, std::span<const float> depth, std::span<const uint8_t> takes = {});
+    bool beganOn(const View& v) const { return v.width == v_.width && v.height == v_.height && v.view == v_.view && v.proj == v_.proj; }
+    bool sameStart(const ScreenSculpt& o) const { return beganOn(o.v_) && ortho_ == o.ortho_ && f_ == o.f_ && d0_ == o.d0_ && z0_ == o.z0_ && z_ == o.z_ && moved_ == o.moved_; } // (tests)
     // The next stroke, on the picture as `before` has left it (which it may be laying on the mesh meanwhile).
     void beginOn(const ScreenSculpt& before);
     // The stroke goes by the brush's own formula in the picture too, as on the mesh: its points leave their pixels. The card draws them, from takeNews();
@@ -297,6 +299,7 @@ public:
     // The stroke's dabs, close ones taken together. With the mesh and the points in reach (lay's), as the brush on the mesh has them: a sample of the points,
     // hidden ones too, goes along with the dabs and gives each its plane and the place the pen touches. Without: as the picture shows them (up to 7 % off in height).
     std::vector<OnMesh> onMesh(const Mesh* mesh, Scratch* scratch) const;
+    std::vector<OnMesh> settled(size_t from) const; // while stand(): its whole dabs from number `from` on (pen(): not the one begun)
     // The points the stroke moves and by how much; `mesh` is as it was at begin(), with the strokes before this one on it.
     // `ahead`: what has taken this stroke's first dabs already, with the same weights (ScreenSculptAhead.h); the rest go the same way. The same, to the bit.
     void lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>& points, std::vector<glm::vec3>& moves, LayAhead* ahead = nullptr);
@@ -306,6 +309,7 @@ public:
         std::vector<glm::vec4> data;
         glm::vec3 lo{0.0f}, hi{0.0f}; // what the dabs reach, in the mesh's space
         float most = 0.0f;            // no point goes farther
+        size_t left = 0;              // strokes that are not in it: the shader doesn't have their brush's formula
     };
     // A dab as the five numbers the shaders take (render/DabShader.h). False: a brush whose formula they don't have. With `copy` the dab's mirror
     // image, which is a dab too, on the other side (the formula knows no left and right); kImage in the last one's y says so: it goes from where its
@@ -315,6 +319,8 @@ public:
     static Waiting waiting(std::span<const ScreenSculpt* const> strokes);
     static void waitedMove(const Waiting& w, glm::vec3& at, glm::vec3& normal); // the shader's rule on the CPU
     void clear();
+    // Room for a picture of so many pixels, before there is one: a part of it each call, true once all of it is there. Not while this one is a picture.
+    bool reserve(size_t pixels);
 
     // The pen's place from the mesh itself, as the brush on the mesh gets it: asked when a dab's turn comes, with the dabs before it told (app/PicturePick.h). Without
     // one, or with an image of its own, the picture and its points say where: pixels off beside an outline.
@@ -378,11 +384,22 @@ public:
     bool goOnWith(Points& points, const Dab& brush);
     bool thinned() const { return ground_ && ground_->few; } // too few points for the brush of the press: a stroke begun on it is doubted
     bool asks() const { return asking_.mesh != nullptr; } // the points of its planes are asked as the pen comes near them
-    bool crosses() const; // on the view, something the strokes before it moved lies where its dabs look or reach, seen or not
+    bool crosses(size_t from = 0) const; // on the view, something the strokes before it moved lies where its dabs (asked for from number `from` on) look or reach, seen or not: else they hold as they are
     // This stroke anew, into `to`: `mesh` has the ones before it by now, `press` is what ground() would have got had it waited. It roams and has an image if this
     // one does. Nothing: it finds no surface there; Wrong: `to` lacks something this one has. After either, keep this one.
     enum class Again : uint8_t { Done, Nothing, Wrong };
     Again again(ScreenSculpt& to, const Mesh& mesh, const Press& press, const Cast& cast, std::shared_ptr<Picker> picker = nullptr, const std::function<bool()>& stopped = {}) const;
+    // The same a few dabs at a time, on another thread while the pen still draws this one: how `to` begins, taken from this stroke now; then each asked() to `to`.dab().
+    // As again() to the bit while `to` stands (stand()); if it no longer does, again() has the word.
+    struct Anew {
+        View view;
+        bool roams = false, grounded = false, takes = false, twice = false;
+        SymCopy copy;
+        Again begin(ScreenSculpt& to, const std::vector<Dab>& first, const Mesh& mesh, const Press& press, const Cast& cast, std::shared_ptr<Picker> picker) const;
+    };
+    Anew anew() const { return {v_, roams_, ground_ != nullptr || doubted_, bool(takes_), twice_, copy_}; }
+    size_t askedFor() const { return asked_.size(); } // whole dabs so far, those that found nothing too
+    std::vector<Dab> askedFrom(size_t from) const { return {asked_.begin() + std::ptrdiff_t(std::min(from, asked_.size())), asked_.end()}; }
     static std::vector<float> castDepth(const View& v, const Rect& box, const Cast& cast); // the view's depth buffer within `box`, elsewhere nothing
     struct Apart {
         float most = 0.0f; // in depth, in pixels
@@ -582,7 +599,6 @@ private:
     std::vector<float> around_;   // the picture where the last dab looked at it
     float aside_ = 0.0f;          // the farthest a point has gone across the picture, pixels
 public:
-    static inline float tryMoved = 0.0f, tryNear = 0.0f; // (measuring only: ms spent moving points, looking at the surface)
     static inline float trySteps = 40.0f;                 // (measuring only: grid points along the brush's radius, at least)
 };
 

@@ -189,6 +189,12 @@ bool scattered(uint32_t v, size_t one) { return one <= 1 || (uint64_t(v) * 0x9E3
 
 } // namespace
 
+std::vector<ScreenSculpt::OnMesh> ScreenSculpt::settled(size_t from) const {
+    std::vector<OnMesh> dabs;
+    for (size_t i = from; planned() && i < laid_.size(); ++i) dabs.push_back(laid_[i].mesh);
+    return dabs;
+}
+
 std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch* scratch) const {
     // A slow pen lays many small shares of a dab close together: they are taken as one.
     std::vector<OnMesh> dabs;
@@ -1106,7 +1112,8 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     const bool clay = std::any_of(dabs.begin(), dabs.end(), [](const OnMesh& d) { return !d.rule && d.kernel.type == BrushType::Clay; });
     if (ahead && planned() && ahead->dabs() > 0 && ahead->dabs() <= dabs.size()) { // (settled: the dabs it has been given are these, to the bit)
         const size_t before = ahead->dabs();
-        ahead->add(dabs);
+        ahead->add(dabs, scratch.stopped);
+        if (scratch.stopped && scratch.stopped()) return;
         const auto t1 = std::chrono::steady_clock::now();
         beyond_ = ahead->hand(points, moves);
         if (clay) keptDeep_ = ahead->deep();

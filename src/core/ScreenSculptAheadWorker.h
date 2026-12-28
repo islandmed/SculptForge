@@ -1,0 +1,95 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// LayAhead on a thread beside the pen's, with a small pool of its own. One stroke at a time.
+#pragma once
+
+#include "core/ScreenSculptAhead.h"
+
+#include <atomic>
+#include <condition_variable>
+#include <cstddef>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+namespace sf {
+
+class ThreadPool;
+
+class LayAheadWorker {
+public:
+    // Threads it may take on a computer whose frames use `frame` of them: half.
+    static int threadsFor(int frame) { return frame > 3 ? frame / 2 : 1; }
+
+    explicit LayAheadWorker(int threads);
+    ~LayAheadWorker();
+    LayAheadWorker(const LayAheadWorker&) = delete;
+    LayAheadWorker& operator=(const LayAheadWorker&) = delete;
+
+    struct Stroke {
+        std::shared_ptr<const void> held; // kept as long as anything of the stroke is read here (its dabs' rules); also its name for drop() and take()
+        const Mesh* mesh = nullptr;       // stands still until drop() or take() is back
+        ScreenSculpt::Scratch scratch;    // its weights, whole: nobody asks for more of them later
+        const SymCopy* image = nullptr;   // lives as long as `held`
+        size_t limit = size_t(512) << 20; // bytes of points; over it the stroke is laid without this
+        bool shows = false;
+        size_t batch = 64; // dabs laid in one go at most: more of them are cheaper, but a reader's news and take() wait for them
+        LayAhead::Beside beside;
+        // A stroke begun on others' picture and done again now that they are on the mesh (ScreenSculpt::again): instead of feed(), ask() with the dabs asked for. Here
+        // they find their places on the mesh, and those are laid.
+        std::function<bool(ScreenSculpt& to, const std::vector<ScreenSculpt::Dab>& first)> anew; // begins `to`; false: not from here
+        std::function<void(std::shared_ptr<const LayAhead::Seen>)> tell; // before each of them: what is laid of `to` by then
+    };
+    // A stroke begins. False: another one is still in hand.
+    bool begin(Stroke s);
+    size_t fed(const void* held) const; // its dabs handed in so far
+    void feed(const void* held, const std::vector<ScreenSculpt::OnMesh>& more); // the next ones, in order
+    size_t asked(const void* held) const; // with Stroke::anew: the dabs asked for so far
+    void ask(const void* held, const std::vector<ScreenSculpt::Dab>& more);
+    std::shared_ptr<const LayAhead::Seen> seen(const void* held) const;
+    // It won't be laid from here: back as soon as the mesh isn't read any more, within a page or so (in its first moments: once the whole mesh is looked over). Another stroke's name: nothing.
+    void drop(const void* held);
+    // To lay it (ScreenSculpt::lay's `ahead`), once nobody asks seen() any more: the dabs laid by now, after the batch in hand; the rest is lay()'s. Null: nothing here. rest() when done.
+    LayAhead* take(const void* held);
+    // After take(), before rest(): the stroke done again as far as `done` of the dabs asked for; the rest is the caller's. Null: none, or it doesn't stand (again() then).
+    ScreenSculpt* again(const void* held, size_t& done);
+    void rest(const void* held);
+    struct Figures {
+        size_t batches = 0, dabs = 0, bytes = 0; // the most it held
+        double again = 0.0; // ms of it finding their places anew
+        double ms = 0.0, longest = 0.0;          // laying; one batch
+        bool over = false;                       // the limit
+        LayAhead::Cost cost;
+    };
+    Figures figures() const; // of the last stroke
+
+private:
+    struct Job {
+        Stroke s;
+        LayAhead store;
+        std::vector<ScreenSculpt::OnMesh> dabs;
+        std::vector<ScreenSculpt::Dab> asked;
+        std::unique_ptr<ScreenSculpt> to; // the reading thread's; after take() the taker's, as `done`
+        size_t done = 0;                  // of `asked`
+        bool stands = false;              // `to` is again()'s, as far as it goes
+        std::atomic<bool> stop{false}, hurry{false};
+        bool begun = false, reading = false, taken = false; // guarded by mutex_, as `dabs`
+    };
+    static constexpr size_t kAgain = 16; // of the dabs done again, at most in one go
+    void loop(int threads);
+    void leave(); // job_ to the thread, which gives its memory back (mutex_ held)
+
+    mutable std::mutex mutex_;
+    std::condition_variable work_, still_;
+    std::shared_ptr<Job> job_;
+    std::deque<std::shared_ptr<Job>> gone_;
+    Figures figures_;
+    bool end_ = false;
+    std::thread thread_;
+};
+
+} // namespace sf

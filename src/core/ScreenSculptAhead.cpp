@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <utility>
 
@@ -13,9 +14,17 @@ namespace sf {
 
 void LayAhead::clear() {
     pages_ = {}, boxes_ = {}; // (their memory at once)
+    cost_ = {}, copying_ = 0, copied_ = 0;
     way_ = {}, copy_.reset(), dabs_ = 0, shows_ = false, beside_ = {};
     std::lock_guard lock(handing_);
     seen_.reset();
+}
+
+void LayAhead::unshow() {
+    shows_ = false, beside_ = {};
+    std::shared_ptr<const Seen> last;
+    std::lock_guard lock(handing_);
+    last.swap(seen_);
 }
 
 std::shared_ptr<const LayAhead::Seen> LayAhead::seen() const {
@@ -49,8 +58,14 @@ void LayAhead::begin(const Mesh& mesh, const ScreenSculpt::Scratch& scratch, con
     }, 64);
 }
 
-void LayAhead::add(const std::vector<ScreenSculpt::OnMesh>& all) {
+void LayAhead::add(const std::vector<ScreenSculpt::OnMesh>& all, const std::function<bool()>& stop, bool more) {
+    const auto stopped = [&stop] { return stop && stop(); };
     if (!way_.mesh || all.size() <= dabs_) return;
+    auto since = std::chrono::steady_clock::now();
+    const auto lap = [&](double& to) {
+        const auto t = std::chrono::steady_clock::now();
+        to += std::chrono::duration<double, std::milli>(t - since).count(), since = t;
+    };
     const std::vector<ScreenSculpt::OnMesh> dabs(all.begin() + std::ptrdiff_t(dabs_), all.end());
     dabs_ = all.size();
     way_.reads(dabs);
@@ -85,16 +100,27 @@ void LayAhead::add(const std::vector<ScreenSculpt::OnMesh>& all) {
     for (size_t i = 0; i < is.size(); ++i)
         if (is[i]) near.push_back(uint32_t(i));
     poolFor(near.size(), [&](size_t b, size_t e) {
-        for (size_t i = b; i < e; ++i) lay(pages_[near[i]], near[i], cells, dabs, keeps);
+        for (size_t i = b; i < e && !stopped(); ++i) lay(pages_[near[i]], near[i], cells, dabs, keeps);
     }, 1);
-    if (!shows_) return;
+    cost_.pages += near.size();
+    lap(cost_.points);
+    if (!shows_ || stopped()) return;
     auto now = std::make_shared<Seen>();
     now->mesh = way_.mesh, now->dabs = dabs_;
     now->pages.assign(pages_.begin(), pages_.end());
     std::shared_ptr<const Seen> last = seen();
-    if (beside_) now->beside = beside_(last.get(), *now);
-    std::lock_guard lock(handing_);
-    seen_ = std::move(now); // (`last` still has the one before: it goes after the lock)
+    lap(cost_.hand);
+    if (beside_) {
+        if (!last || !last->beside || dabs_ - last->besideDabs >= (more ? kBesideEvery : kBesideIdle)) now->beside = beside_(last.get(), *now), now->besideDabs = dabs_, ++cost_.made;
+        else now->beside = last->beside, now->besideDabs = last->besideDabs;
+    }
+    lap(cost_.boxes);
+    {
+        std::lock_guard lock(handing_);
+        seen_ = std::move(now); // (`last` still has the one before: it goes after the lock)
+    }
+    last.reset();
+    lap(cost_.hand);
 }
 
 void LayAhead::lay(std::shared_ptr<Page>& held, size_t number, const DabCells& cells, const std::vector<ScreenSculpt::OnMesh>& dabs, Keeps keeps) const {
@@ -106,8 +132,11 @@ void LayAhead::lay(std::shared_ptr<Page>& held, size_t number, const DabCells& c
             held = std::make_shared<Page>();
             held->lo = boxes_[number].lo, held->hi = boxes_[number].hi;
             held->x.assign(mesh.positions.begin() + std::ptrdiff_t(first), mesh.positions.begin() + std::ptrdiff_t(first + count));
-        } else if (held.use_count() > 1) held = std::make_shared<Page>(*held); // (somebody may be reading it)
-        else std::atomic_thread_fence(std::memory_order_acquire); // (only add() gives pages out, so one that is held here alone stays so; its last reader has read)
+        } else if (held.use_count() > 1) { // (somebody may be reading it)
+            const auto t = std::chrono::steady_clock::now();
+            held = std::make_shared<Page>(*held);
+            copying_ += uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t).count()), ++copied_;
+        } else std::atomic_thread_fence(std::memory_order_acquire); // (only add() gives pages out, so one that is held here alone stays so; its last reader has read)
         page = held.get();
         page->at = uint32_t(dabs_);
         if (keeps.from && page->from.empty()) page->from.assign(count, ScreenSculpt::Point{}.from);

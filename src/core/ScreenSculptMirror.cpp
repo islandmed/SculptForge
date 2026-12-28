@@ -9,7 +9,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <utility>
@@ -337,7 +336,6 @@ int ScreenSculpt::stepOfGrid() const { return grid_ ? grid_->step : 1; }
 bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
     Dab d = asked;
     const float r = std::max(d.radius, 1.0f);
-    const auto t0 = std::chrono::steady_clock::now();
     if (!askPicker(asked, only != nullptr)) return false;
     layGrid(r);
     const auto look = [&] {
@@ -418,11 +416,8 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
         if (twice_) picker_->mirrored(copy_);
         picker_->laid(l.mesh);
     }
-    const auto t1 = std::chrono::steady_clock::now();
     moveGrid(laid_.back().mesh);
     ++dabs_;
-    const auto ms = [](auto t) { return std::chrono::duration<float, std::milli>(t).count(); };
-    tryNear += ms(t1 - t0), tryMoved += ms(std::chrono::steady_clock::now() - t1);
     return true;
 }
 

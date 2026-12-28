@@ -39,6 +39,7 @@ struct PictureMaterial {
     int toneMap = 0;
     std::array<glm::vec3, 9> sh{};
     glm::mat3 viewToEnvironment{1.0f};
+    bool operator==(const PictureMaterial&) const = default;
     bool drawable() const { return kind == Kind::Studio || (kind == Kind::Pbr ? environment && brdf : litsphere != 0); } // its textures are there
 };
 struct PictureShadeUnits { int litsphere = 0, environment = 0, brdf = 0; }; // texture units of the caller's that are free: three different ones

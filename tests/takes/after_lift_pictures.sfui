@@ -1,0 +1,40 @@
+# A stroke on its way to the card in a turned view for longer than the half second after which the Parts panel draws a Part anew, the silhouette panel open
+# too: both wait, or the rest of the stroke goes in one long frame. And both come once there is rest.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+camera 90 0
+run saved_view action=save name=Side
+run silhouette from=Side
+camera 0 0
+key f
+wait_idle 30
+key x
+brush_size 200
+wait_value part_thumbnails > 0 6
+wait_value part_thumbnails_stale == 0 6
+wait_value silhouette_renders > 0 6
+remember silhouette_renders before
+stroke 0.40 0.45 0.60 0.47 0.3
+camera 20 5
+wait_value part_thumbnails_stale > 0 6
+wait_value after_lift_landings > 0 90
+wait_value after_lift_lasted > 600 1
+wait_value after_lift_early < 1 1
+wait_value after_lift_busy == 0 1
+wait_value part_thumbnails_stale == 0 6
+wait_value silhouette_renders > $before 6
+wait_value after_lift_points_off == 0 6
+# several quick strokes: after the last one the little pictures show it
+camera 0 0
+wait_idle 20
+remember silhouette_renders before
+stroke 0.40 0.50 0.60 0.52 0.2
+stroke 0.40 0.55 0.60 0.57 0.2
+stroke 0.40 0.40 0.60 0.42 0.2
+wait_value part_thumbnails_stale > 0 6
+wait_value undo_steps == 4 10
+wait_value after_lift_busy == 0 90
+wait_value part_thumbnails_stale == 0 6
+wait_value silhouette_renders > $before 6
+wait_value after_lift_points_off == 0 6
+wait_value after_lift_early < 1 1

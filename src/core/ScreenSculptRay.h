@@ -30,7 +30,8 @@ public:
     // image, both from the same place, as lay() does. Before the first dab is added, or any time with the same one.
     void mirror(const SymCopy& copy);
     // What has been laid beside the mesh of the dabs added so far (LayAhead, with a RayBoxesMaker beside it): the points and boxes start from there
-    // and go through the dabs after it alone. Any time between two questions; nothing changes but the time. nullptr: from the mesh as before.
+    // and go through the dabs after it alone
+    // (the boxes made beside it may be older than its points: they go through the dabs after their own). Any time between two questions; nothing changes but the time. nullptr: from the mesh as before.
     void laid(std::shared_ptr<const LayAhead::Seen> seen);
     // The first of the mesh from `from` along `way` (length 1, the mesh's space) as the added dabs leave it, as BVH::raycast has it (hidden triangles skipped;
     // `frontOnly`: those that look away too). False: none. No dab added yet: BVH::raycast itself.

@@ -772,6 +772,45 @@ void SF_GLAPI checkedTexBuffer(GLenum target, GLenum format, GLuint buffer) {
 uint32_t texBufferOverLimit() { return g_texBufferOver; }
 bool testTexelLimitSet() { return g_testTexelLimit != 0; }
 
+namespace {
+uint64_t g_textureUploads = 0, g_bufferUploads = 0;
+PFN_TexImage2D g_texImage2D = nullptr;
+PFN_TexSubImage2D g_texSubImage2D = nullptr;
+PFN_GenerateMipmap g_generateMipmap = nullptr;
+PFN_BufferData g_bufferData = nullptr;
+PFN_BufferSubData g_bufferSubData = nullptr;
+PFN_CopyBufferSubData g_copyBufferSubData = nullptr;
+PFN_MapBufferRange g_mapBufferRange = nullptr;
+void SF_GLAPI countedTexImage2D(GLenum target, GLint level, GLint internal, GLsizei w, GLsizei h, GLint border, GLenum format, GLenum type, const void* data) {
+    g_textureUploads += data != nullptr;
+    g_texImage2D(target, level, internal, w, h, border, format, type, data);
+}
+void SF_GLAPI countedTexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLenum type, const void* data) {
+    ++g_textureUploads;
+    g_texSubImage2D(target, level, x, y, w, h, format, type, data);
+}
+void SF_GLAPI countedGenerateMipmap(GLenum target) { ++g_textureUploads, g_generateMipmap(target); }
+void SF_GLAPI countedBufferData(GLenum target, GLsizeiptr bytes, const void* data, GLenum usage) {
+    g_bufferUploads += data != nullptr;
+    g_bufferData(target, bytes, data, usage);
+}
+void SF_GLAPI countedBufferSubData(GLenum target, GLintptr at, GLsizeiptr bytes, const void* data) { ++g_bufferUploads, g_bufferSubData(target, at, bytes, data); }
+void SF_GLAPI countedCopyBufferSubData(GLenum from, GLenum to, GLintptr a, GLintptr b, GLsizeiptr bytes) { ++g_bufferUploads, g_copyBufferSubData(from, to, a, b, bytes); }
+void* SF_GLAPI countedMapBufferRange(GLenum target, GLintptr at, GLsizeiptr bytes, GLbitfield access) {
+    g_bufferUploads += (access & 2u /* GL_MAP_WRITE_BIT */) != 0;
+    return g_mapBufferRange(target, at, bytes, access);
+}
+void countUploads() { // (load() has just set all of them)
+    g_texImage2D = TexImage2D, TexImage2D = &countedTexImage2D;
+    g_texSubImage2D = TexSubImage2D, TexSubImage2D = &countedTexSubImage2D;
+    g_generateMipmap = GenerateMipmap, GenerateMipmap = &countedGenerateMipmap;
+    g_bufferData = BufferData, BufferData = &countedBufferData;
+    g_bufferSubData = BufferSubData, BufferSubData = &countedBufferSubData;
+    g_copyBufferSubData = CopyBufferSubData, CopyBufferSubData = &countedCopyBufferSubData;
+    g_mapBufferRange = MapBufferRange, MapBufferRange = &countedMapBufferRange;
+}
+} // namespace
+
 const char* load(ProcLoader loader) {
     g_es30 = wantsEs30(loader);
 #ifdef SF_GLES
@@ -795,7 +834,11 @@ const char* load(ProcLoader loader) {
         g_realTexBuffer = TexBuffer;
         TexBuffer = &checkedTexBuffer;
     }
+    countUploads();
     return nullptr;
 }
+
+uint64_t textureUploads() { return g_textureUploads; }
+uint64_t bufferUploads() { return g_bufferUploads; }
 
 } // namespace gl

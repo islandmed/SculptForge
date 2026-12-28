@@ -524,7 +524,7 @@ struct MeshRay::State {
     Around& box(uint32_t n) {
         Around& c = nodes[n];
         if (!c.met) {
-            c.met = true, c.done = uint32_t(from);
+            c.met = true, c.done = uint32_t(boxes ? boxes->dabs() : from); // (the boxes may be of an earlier dab than the points)
             if (const RayBoxes::Box* b = boxes ? boxes->of(n) : nullptr) c.lo = b->lo, c.hi = b->hi, c.fromLo = b->fromLo, c.fromHi = b->fromHi, c.bunch = b->bunch, c.allKept = b->allKept;
             else c.lo = tree->nodeBox(n).min, c.hi = tree->nodeBox(n).max;
         }
@@ -577,11 +577,12 @@ void MeshRay::laid(std::shared_ptr<const LayAhead::Seen> seen) {
     if (!s_ || seen == s_->seen) return;
     State& s = *s_;
     const RayBoxes* boxes = seen ? static_cast<const RayBoxes*>(seen->beside.get()) : nullptr;
-    if (seen && (seen->mesh != s.start || !boxes || boxes->dabs() != seen->dabs || seen->dabs > s.dabs.size())) return; // (not this stroke's)
+    if (seen && (seen->mesh != s.start || !boxes || boxes->dabs() > seen->dabs || seen->dabs > s.dabs.size())) return; // (not this stroke's)
+    const bool kept = boxes && boxes == s.boxes;    // the same boxes as before: what was carried on from them holds
     s.from = seen ? seen->dabs : 0, s.boxes = boxes, s.seen = std::move(seen);
     // (each from its new box, but one taken from its points at a later dab than these boxes is the better one; the points stay, those behind take their place
     // from what is laid when next asked for)
-    std::erase_if(s.nodes, [&](const auto& node) { return !boxes || node.second.walked <= boxes->dabs(); });
+    if (!kept) std::erase_if(s.nodes, [&](const auto& node) { return !boxes || node.second.walked <= boxes->dabs(); });
 }
 
 bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, bool frontOnly) {
