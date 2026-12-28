@@ -23,6 +23,7 @@ namespace sf {
 namespace {
 
 constexpr uint32_t kBoth = 0x80000000u; // on the stack: the node's two children have been looked at
+constexpr size_t kBatch = 32; // leaves the ray entered, whose corners are brought up together
 constexpr size_t kBlock = 16; // dabs, in the order laid, under one ball: a point outside it passes them all
 
 struct Ball {
@@ -36,6 +37,7 @@ struct Corner {
     float note = 0.0f;
     uint32_t done = 0; // dabs; 0: not met yet
     bool met = false, moved = false; // moved: it is not where it started
+    bool due = false;                // listed for the threads
 };
 
 // A box round a tree node's triangles: where their corners were when it was last taken from them (or the start's), widened by the dabs since.
@@ -274,6 +276,8 @@ struct MeshRay::State {
     };
     Met<Ground> ground;
     std::vector<uint32_t> stack, open; // (the latter: ask()'s)
+    std::vector<uint32_t> entered, joined; // cast()'s: leaves whose corners are still to be brought up, nodes to take from their children then
+    std::vector<std::pair<uint32_t, Corner*>> due;
     std::vector<Ball> balls; // one per full block
     std::shared_ptr<const LayAhead::Seen> seen; // the points after its first dabs
     const RayBoxes* boxes = nullptr;            // ... and the boxes round them, kept with it
@@ -439,18 +443,47 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
         }
     };
     if (s.last != ~0u) meet(s.last); // (the next ray's hit is nearly always beside it: little behind need be looked at)
-    s.stack.assign(1, 0);
+    // The leaves the ray entered, together: their corners on all threads (each once, so no bit depends on how they are shared out), then the triangles and the
+    // boxes one after the other.
+    const auto walk = [&] {
+        s.due.clear();
+        for (const uint32_t n : s.entered)
+            trianglesUnder(*s.tree, n, [&](uint32_t id) {
+                if (id >= mesh.triangles.size()) return;
+                const auto& t = mesh.triangles[id];
+                for (const uint32_t v : {t.x, t.y, t.z})
+                    if (Corner& c = s.pages.at(v); !c.due && c.done != s.dabs.size()) c.due = true, s.due.emplace_back(v, &c);
+            });
+        poolFor(s.due.size(), [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) s.go(s.due[i].first, *s.due[i].second), s.due[i].second->due = false;
+        }, 256);
+        for (const uint32_t n : s.entered) {
+            glm::vec3 lo(std::numeric_limits<float>::max()), hi(-std::numeric_limits<float>::max());
+            glm::vec3 fromLo(std::numeric_limits<float>::max()), fromHi(-std::numeric_limits<float>::max());
+            bool allKept = true;
+            trianglesUnder(*s.tree, n, [&](uint32_t id) {
+                if (id >= mesh.triangles.size()) return;
+                const auto& t = mesh.triangles[id];
+                for (const uint32_t v : {t.x, t.y, t.z}) {
+                    const Corner& p = s.corner(v);
+                    lo = glm::min(lo, p.x), hi = glm::max(hi, p.x);
+                    if (std::isnan(p.from.x)) allKept = false;
+                    else fromLo = glm::min(fromLo, p.from), fromHi = glm::max(fromHi, p.from);
+                }
+                meet(id);
+            });
+            if (lo.x > hi.x) continue; // (no triangle in it)
+            Around& leaf = s.nodes[n];
+            leaf.lo = lo, leaf.hi = hi, leaf.fromLo = fromLo, leaf.fromHi = fromHi, leaf.allKept = allKept, leaf.walked = uint32_t(s.dabs.size());
+        }
+        s.entered.clear();
+    };
+    s.stack.assign(1, 0), s.entered.clear(), s.joined.clear();
     while (!s.stack.empty()) {
         const uint32_t n = s.stack.back();
         s.stack.pop_back();
-        if (n & kBoth) { // both children have room for every dab: so has a box round the two, and none of the width this one has gathered
-            const uint32_t left = s.tree->leftChild(n & ~kBoth);
-            const Around &a = s.nodes[left], &b = s.nodes[left + 1];
-            const glm::vec3 lo = glm::min(a.lo, b.lo), hi = glm::max(a.hi, b.hi);
-            Around& c = s.nodes[n & ~kBoth];
-            c.lo = lo, c.hi = hi;
-            c.fromLo = glm::min(a.fromLo, b.fromLo), c.fromHi = glm::max(a.fromHi, b.fromHi), c.allKept = a.allKept && b.allKept;
-            c.walked = std::min(a.walked, b.walked);
+        if (n & kBoth) { // both children have room for every dab: taken from them once their leaves are walked
+            s.joined.push_back(n & ~kBoth);
             continue;
         }
         const Around& c = s.box(n);
@@ -465,23 +498,20 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
             s.stack.push_back(left + (leftNearer ? 0 : 1));
             continue;
         }
-        glm::vec3 lo(std::numeric_limits<float>::max()), hi(-std::numeric_limits<float>::max());
-        glm::vec3 fromLo(std::numeric_limits<float>::max()), fromHi(-std::numeric_limits<float>::max());
-        bool allKept = true;
-        trianglesUnder(*s.tree, n, [&](uint32_t id) {
-            if (id >= mesh.triangles.size()) return;
-            const auto& t = mesh.triangles[id];
-            for (const uint32_t v : {t.x, t.y, t.z}) {
-                const Corner& p = s.corner(v);
-                lo = glm::min(lo, p.x), hi = glm::max(hi, p.x);
-                if (std::isnan(p.from.x)) allKept = false;
-                else fromLo = glm::min(fromLo, p.from), fromHi = glm::max(fromHi, p.from);
-            }
-            meet(id);
-        });
-        if (lo.x > hi.x) continue; // (no triangle in it)
-        Around& leaf = s.nodes[n];
-        leaf.lo = lo, leaf.hi = hi, leaf.fromLo = fromLo, leaf.fromHi = fromHi, leaf.allKept = allKept, leaf.walked = uint32_t(s.dabs.size());
+        s.entered.push_back(n);
+        // (until something is hit, a few at a time: the hit spares what lies behind it)
+        if (s.entered.size() >= (any ? kBatch : size_t(4))) walk();
+    }
+    walk();
+    for (const uint32_t n : s.joined) { // (children before their parents)
+        // (a box round the two has none of the width this one has gathered)
+        const uint32_t left = s.tree->leftChild(n);
+        const Around &a = s.nodes[left], &b = s.nodes[left + 1];
+        const glm::vec3 lo = glm::min(a.lo, b.lo), hi = glm::max(a.hi, b.hi);
+        Around& c = s.nodes[n];
+        c.lo = lo, c.hi = hi;
+        c.fromLo = glm::min(a.fromLo, b.fromLo), c.fromHi = glm::max(a.fromHi, b.fromHi), c.allKept = a.allKept && b.allKept;
+        c.walked = std::min(a.walked, b.walked);
     }
     if (!any) return false;
     s.last = bestTri;
