@@ -119,6 +119,11 @@ private:
     bool set_ = false;
 };
 
+// The calling thread, the one that draws, goes before the app's own workers from now on. On Windows a stroke being laid on a big model
+// (every core at the same priority) kept the drawing waiting for up to 20 ms at a time. Only there: elsewhere a program may not raise
+// itself (Linux), or its main thread goes first already (macOS). SF_DRAW_FIRST=0 leaves it as it was, to compare. False: refused.
+bool drawingThreadFirst();
+
 // Calls fn(begin, end) for the blocks [b * block, min(n, (b + 1) * block)) of [0, n) on the shared pool.
 // Each block is one call, so per-block partial results indexed by begin / block are deterministic. Fewer than
 // `minBlocks` blocks run inline, in order (waking threads would cost more than the work).

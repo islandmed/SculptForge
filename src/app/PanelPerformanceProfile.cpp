@@ -264,9 +264,13 @@ void App::hardwareProfileFrameEnd() {
     sample.limited = perf_.proxyNow;
     hw.lastCpuMs = sample.cpuMs;
     bool changed = false;
+    // (A frame of the interface alone, or of the picture under a stroke, measures no mesh. Counted with the triangles of the frame before, it
+    // told that a model of 28 million costs 1 ms: the governor gave up the light view, and each frame of a turn took 50.)
+    const bool drawn = renderer_.takeViewDrawn() && hw.drawStartMs >= 0.0;
+    ++(drawn ? hw.framesMeasured : hw.framesLeftOut);
     if (hw.timer.available()) {
-        const bool drawn = hw.drawStartMs >= 0.0, tried = renderer_.takeFullTry() && drawn; // (a frame of the interface alone measures no mesh)
-        hw.pending.push_back({frame, sample, hw.drawStartMs >= 0.0 ? hw.drawStartMs - hw.frameStartMs : sample.cpuMs, renderer_.drewWaiting(), drawn && renderer_.drewFull() && !sample.moving, tried});
+        const bool tried = renderer_.takeFullTry() && drawn;
+        hw.pending.push_back({frame, sample, hw.drawStartMs >= 0.0 ? hw.drawStartMs - hw.frameStartMs : sample.cpuMs, renderer_.drewWaiting(), drawn && renderer_.drewFull() && !sample.moving, tried, drawn});
         if (tried) { // (its own time decides what the next frame draws, with no flicker between)
             gl::Finish();
             SDL_Log("Full detail tried at rest: the frame took %.1f ms, %zu triangles", nowMs() - hw.frameStartMs, sample.drawnTriangles);
@@ -279,21 +283,21 @@ void App::hardwareProfileFrameEnd() {
                 FrameSample s = hw.pending.front().sample;
                 const double cpuBeforeDrawMs = hw.pending.front().cpuBeforeDrawMs;
                 const bool full = hw.pending.front().full, tried = hw.pending.front().tried;
-                const bool waiting = hw.pending.front().waiting;
+                const bool waiting = hw.pending.front().waiting, measures = hw.pending.front().drawn;
                 hw.pending.pop_front();
                 s.gpuMs = gpuMs;
                 hw.lastGpuMs = gpuMs;
                 if (take_) takeCardTime(doneFrame, gpuMs, cpuBeforeDrawMs);
-                renderer_.noteGpuFrame(gpuMs, s.drawnTriangles, cpuBeforeDrawMs, waiting, full, tried);
+                if (measures) renderer_.noteGpuFrame(gpuMs, s.drawnTriangles, cpuBeforeDrawMs, waiting, full, tried);
                 if (proof_ && proofGpuMs_.size() < 4096) proofGpuMs_.push_back(gpuMs);
-                changed = hw.governor.addFrame(s) || changed;
+                if (measures) changed = hw.governor.addFrame(s) || changed;
             }
         }
         while (hw.pending.size() > 8) { // the GPU time never came: count the CPU time alone
-            changed = hw.governor.addFrame(hw.pending.front().sample) || changed;
+            if (hw.pending.front().drawn) changed = hw.governor.addFrame(hw.pending.front().sample) || changed;
             hw.pending.pop_front();
         }
-    } else {
+    } else if (drawn) {
         changed = hw.governor.addFrame(sample);
     }
     static const bool pinned = [] { // SF_GOVERNOR=0: the budgets stay as the profile set them (benchmark A/Bs)
