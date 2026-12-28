@@ -16,7 +16,7 @@ remember mesh_state_hash none
 
 click "Standard##brush.standard"
 wait 0.3
-env SF_PICTURE_AHEAD 1
+env SF_PICTURE_LAY_AHEAD 1
 remember picture_strokes_again_ahead a1
 remember picture_strokes_not_ahead b1
 pen_press 0.300 0.600 0.6
@@ -188,7 +188,7 @@ wait 0.3
 expect_value undo_steps == 0
 expect_value mesh_state_hash == $none
 
-env SF_PICTURE_AHEAD 0
+env SF_PICTURE_LAY_AHEAD 0
 remember picture_strokes_again_ahead a2
 remember picture_strokes_not_ahead b2
 pen_press 0.300 0.600 0.6
@@ -361,7 +361,7 @@ expect_value mesh_state_hash == $none
 
 click "Clay##brush.clay"
 wait 0.3
-env SF_PICTURE_AHEAD 1
+env SF_PICTURE_LAY_AHEAD 1
 remember picture_strokes_again_ahead a3
 remember picture_strokes_not_ahead b3
 pen_press 0.300 0.600 0.6
@@ -533,7 +533,7 @@ wait 0.3
 expect_value undo_steps == 0
 expect_value mesh_state_hash == $none
 
-env SF_PICTURE_AHEAD 0
+env SF_PICTURE_LAY_AHEAD 0
 remember picture_strokes_again_ahead a4
 remember picture_strokes_not_ahead b4
 pen_press 0.300 0.600 0.6

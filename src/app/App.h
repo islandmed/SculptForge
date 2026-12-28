@@ -724,7 +724,7 @@ private:
         PicturePickFrom from;      // ... and what its dabs are picked with
         std::shared_ptr<PicturePick> pick; // while the pen is down, on a mesh that stands still
         // Begun on others' picture, and those are on the mesh by now: laid ahead as drawn while it touches nothing of theirs, else done again there too.
-        enum class Ahead : uint8_t { No, Drawn, Again, Never } ahead = Ahead::No;
+        enum class Ahead : uint8_t { No, Drawn, Again, Never } laidAhead = Ahead::No;
         std::shared_ptr<PicturePick> againPick; // what it is done again with
         size_t lookedAt = 0;                    // its dabs asked for that crosses() has seen
         std::shared_ptr<PicturePoints> points; // one for all strokes on a picture

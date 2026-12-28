@@ -261,13 +261,13 @@ void App::screenFirstGround() {
 }
 
 void App::screenFirstAhead() {
-    if (!screenFirstAheadBegin(false)) picture_->ahead = PictureStroke::Ahead::Never;
+    if (!screenFirstAheadBegin(false)) picture_->laidAhead = PictureStroke::Ahead::Never;
 }
 
 bool App::screenFirstAheadBegin(bool again) {
-    const char* const set = std::getenv("SF_PICTURE_AHEAD"); // (tests: 0, without)
+    const char* const set = std::getenv("SF_PICTURE_LAY_AHEAD"); // (tests: 0, without)
     const bool off = set && *set == '0';
-    static const int asked = [] { const char* v = std::getenv("SF_PICTURE_AHEAD_THREADS"); return v ? std::atoi(v) : 0; }(); // (to measure)
+    static const int asked = [] { const char* v = std::getenv("SF_PICTURE_LAY_AHEAD_THREADS"); return v ? std::atoi(v) : 0; }(); // (to measure)
     constexpr size_t kLeast = size_t(2) << 30; // free, or none of it
     if (const size_t free = availableMemoryBytesCached(); off || (free && free < kLeast)) return false;
     if (!pictureAhead_) pictureAhead_ = std::make_unique<LayAheadWorker>(asked > 0 ? asked : LayAheadWorker::threadsFor(ThreadPool::shared().threads()));
@@ -293,18 +293,18 @@ void App::screenFirstAheadNext() {
     using Ahead = PictureStroke::Ahead;
     PictureStroke& p = *picture_;
     static const bool keep = [] { const char* v = std::getenv("SF_PICTURE_AGAIN"); return v && *v == '0'; }(); // (screenFirstLay)
-    if (p.pic.strokesOn() < 2 || p.ahead == Ahead::Never || p.covered) return;
-    if (p.ahead != Ahead::Again) {
+    if (p.pic.strokesOn() < 2 || p.laidAhead == Ahead::Never || p.covered) return;
+    if (p.laidAhead != Ahead::Again) {
         // (The mesh is the solver thread's until the last of them is on it.)
         if (!pictureStrokes_.empty() || (solver_ && solver_->busy()) || doc_.mesh.dirty() || doc_.mesh.changeStamp == 0) return;
         const bool again = !keep && (p.pic.doubted() || p.pic.crosses(p.lookedAt));
         p.lookedAt = p.pic.askedFor();
-        if (again || p.ahead == Ahead::No) {
+        if (again || p.laidAhead == Ahead::No) {
             screenFirstAheadDrop(&p);
-            p.ahead = !screenFirstAheadBegin(again) ? Ahead::Never : again ? Ahead::Again : Ahead::Drawn;
+            p.laidAhead = !screenFirstAheadBegin(again) ? Ahead::Never : again ? Ahead::Again : Ahead::Drawn;
         }
     }
-    if (p.ahead == Ahead::Again) pictureAhead_->ask(&p, p.pic.askedFrom(pictureAhead_->asked(&p)));
+    if (p.laidAhead == Ahead::Again) pictureAhead_->ask(&p, p.pic.askedFrom(pictureAhead_->asked(&p)));
 }
 
 void App::screenFirstForget() {
@@ -366,7 +366,7 @@ bool App::screenFirstDab(float x, float y, float pressure) {
     if (pictureAhead_ && picture_->pick) picture_->pick->ahead(pictureAhead_->seen(picture_.get()));
     const bool hit = picture_->pic.pen(d);
     screenFirstAheadNext();
-    if (pictureAhead_ && picture_->ahead != PictureStroke::Ahead::Again) {
+    if (pictureAhead_ && picture_->laidAhead != PictureStroke::Ahead::Again) {
         const PictureStroke* p = picture_.get();
         if (p->pic.stand()) pictureAhead_->feed(p, p->pic.settled(pictureAhead_->fed(p)));
         else pictureAhead_->drop(p); // (its planes come from the mesh at the lay, so none of it is settled)
@@ -444,7 +444,7 @@ std::shared_ptr<App::PictureStroke> App::newPictureStroke() {
     pictureSpare_.reset();
     p->label = brushLabel(strokeBrush_);
     p->begun = p->laid = false, p->pick.reset();
-    p->ahead = PictureStroke::Ahead::No, p->againPick.reset(), p->lookedAt = 0;
+    p->laidAhead = PictureStroke::Ahead::No, p->againPick.reset(), p->lookedAt = 0;
     p->turn = PictureStroke::Open, p->after.reset();
     p->dabMs = p->shownMs = p->frameMs = p->worstMs = 0.0, p->lift = 0;
     p->number = ++pictureNumber_;
@@ -576,7 +576,7 @@ void App::screenFirstLay(PictureStroke& p) {
                 redone ? "done again on the mesh" : keep ? "kept, as set" : crosses ? "kept, nothing found on the mesh" : "kept, it touches nothing the others moved", ms, far.c_str(), pictureRedone_, pictureSeconds_);
     }
     ScreenSculpt& pic = !redone ? p.pic : anew ? *anew : pictureAgain_;
-    const bool fits = !covered && (p.ahead == PictureStroke::Ahead::Again ? redone && anew : !redone); // (what is laid ahead is of these very dabs)
+    const bool fits = !covered && (p.laidAhead == PictureStroke::Ahead::Again ? redone && anew : !redone); // (what is laid ahead is of these very dabs)
     pictureScratch_.weights = {};
     // The lay asks an object of its own (done again, it has one): what it keeps a pixel is this mesh's, and p.covered is the next stroke's and the pen's too.
     if (covered && !redone) covered = std::make_shared<const CoveredShells>(*covered, covered->depth());
