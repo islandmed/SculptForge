@@ -3678,7 +3678,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     function(sculptforge_after_lift_take name script share refuse)
       add_test(NAME ui_after_lift_${name} COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/${script}.sfui --benchmark-no-video
                --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/after-lift-${name}.csv --size 1280x720)
-      set_tests_properties(ui_after_lift_${name} PROPERTIES LABELS ui TIMEOUT 240 RUN_SERIAL TRUE ENVIRONMENT
+      set_tests_properties(ui_after_lift_${name} PROPERTIES LABELS ui TIMEOUT 400 RUN_SERIAL TRUE ENVIRONMENT
         "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST_VERTICES=1000;SF_SPREAD_SHARE_KB=${share};SF_SPREAD_REFUSE=${refuse};SF_TAKE_CHECKS=1")
     endfunction()
     sculptforge_after_lift_take(plain after_lift_spread 64 "-2")

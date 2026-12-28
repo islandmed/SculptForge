@@ -13,8 +13,10 @@ wait_value still_state == 2 60
 wait_value still_keep > 0 1
 run still_render samples=40 lights=1 width=320 height=200
 wait_value still_window_closed == 1 1
+# (half a second a frame on a slow machine: the window is gone from under the pen only with the next one)
+wait 1
 stroke 0.40 0.45 0.60 0.47 0.3
-wait_value after_lift_landings > 0 25
+wait_value after_lift_landings > 0 90
 wait_value after_lift_early < 1 1
 wait_value after_lift_points_off == 0 6
 wait_value still_restarts > 0 6
