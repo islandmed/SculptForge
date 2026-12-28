@@ -9,6 +9,7 @@
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptRayBoxes.h"
 
+#include <functional>
 #include <memory>
 #include <span>
 
@@ -53,8 +54,13 @@ public:
     // on how many threads there are, nor on asking at all.
     void ask(std::span<const uint32_t> points, const glm::vec3& centre, float radius);
     void normals(std::span<const uint32_t> points, glm::vec3* out); // of these (each number once), as at() has them: for points somebody else moves along
-    // A point that is now within `radius` of `centre` started no farther than radius + moved() from it.
-    float moved(const glm::vec3& centre, float radius) const;
+    // A point that is now within `radius` of `centre` started no farther than radius + moved() from it. (Tight where the dabs move little; within()'s boxes
+    // are where they move much. A point must pass both.)
+    float moved(const glm::vec3& centre, float radius, size_t since = 0) const; // (by the dabs from number `since` on)
+    size_t dabsLaid() const;
+    // Every point that may now lie within `radius` of `centre`: the corners under each node whose box, as the added dabs leave it, meets that ball. Some
+    // farther off come along. Only those `keep` takes, asked once of each and listed once, in no order.
+    void within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points);
     // (tests) How often a corner, moved by the added dabs, lies outside its node's box or one above it, each box as the dabs alone widened it. Call it
     // before any cast(), which takes boxes from the corners.
     size_t outside();

@@ -716,6 +716,8 @@ private:
     struct PictureStroke {
         ScreenSculpt pic;
         std::shared_ptr<const CoveredShells> covered; // faces of another shell it must leave alone (null: one shell)
+        std::optional<SymCopy> copy;                       // its one mirror image (screenFirstCopy())
+        std::shared_ptr<const CoveredShells> coveredImage; // ... and what `covered` is to the pen, to the image: by its own eye
         std::string label;
         bool begun = false, laid = false; // its undo record is open; it is on the mesh
         double dabMs = 0.0, shownMs = 0.0; // its whole dabs; what its frames showed of the next one
@@ -748,6 +750,25 @@ private:
     void screenFirstOnCard() { pictureOnMesh_.clear(); } // in the call that gives the card all of them
     // Taken back by Undo before they were on the mesh, the next to redo last: steps newer than any the history has to redo. Redo lays them again from their dabs.
     std::vector<std::shared_ptr<PictureStroke>> pictureUndone_;
+    ScreenSculpt::Weight screenFirstAsks(const std::shared_ptr<const CoveredShells>& covered) const; // Press::atReach of them
+    std::optional<SymCopy> screenFirstCopy(); // the mirror a stroke on the picture has; none: no mirror, or symmetry it doesn't take
+    std::shared_ptr<const ScreenSculpt::Twins> pictureTwins_; // made at rest, or by the last mirrored stroke laid; the laying thread's while it runs
+    uint64_t pictureTwinsAt_ = 0;                             // the mesh (changeStamp) it was made from, or that mirrored strokes have led to since
+    std::vector<uint64_t> pictureTwinsAtSteps_;              // ... and the history positions (UndoStack::topSeq) it is whole at: undo and redo back to one keep it
+    bool pictureTwinsCurrent_ = false;                        // (true of the mesh as the stroke being laid began)
+    size_t pictureTwinPresses_ = 0;                           // presses that had it
+    struct PictureTwinsAhead { // the copy of the mesh the list is made from aside, taken a slice a frame
+        std::vector<glm::vec3> positions;
+        std::vector<uint8_t> used;
+        SymCopy copy;
+        uint64_t change = 0, stamp = 0;
+        int frames = 0;
+        double ms = 0.0, worst = 0.0;
+        std::future<std::shared_ptr<const ScreenSculpt::Twins>> making;
+    } pictureTwinsAhead_;
+    void screenFirstTwins();      // a slice of it, or the list once made
+    void screenFirstTwinsTaken(); // (the made list, taken over)
+    PictureWeights pictureImageWeights_;                      // as pictureWeights_, for the image
     bool screenFirstUndo();                   // the newest stroke not on the mesh yet goes. False: there is none, or it moves the mesh already
     bool screenFirstRedo();                   // ... and comes back
     bool screenFirstCanRedo() const;

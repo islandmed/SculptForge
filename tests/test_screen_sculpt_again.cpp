@@ -322,12 +322,13 @@ public:
         now_.recomputeAllNormals();
         tree_.build(now_);
     }
-    void within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) const override {
+    void within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points) override {
         points.clear();
         for (uint32_t v = 0; v < start_.vertexCount(); ++v)
-            if (glm::distance(start_.positions[v], centre) <= radius) points.push_back(v);
+            if (glm::distance(now_.positions[v], centre) <= 1.001f * radius && keep(v)) points.push_back(v);
     }
-    float moved(const glm::vec3&, float) const override { return 1.001f * most_; }
+    float moved(const glm::vec3&, float, size_t = 0) const override { return 1.001f * most_; }
+    size_t dabsLaid() const override { return 0; }
     Stands point(uint32_t v) override { return {now_.positions[v], now_.normals[v], glm::vec3(0.0f), 1.0f}; }
     glm::vec3 place(uint32_t v) override { return now_.positions[v]; }
     void ask(std::span<const uint32_t>, const glm::vec3&, float) override { ++asked; }
@@ -810,7 +811,8 @@ TEST(screen_sculpt_normals_asked_alone_are_those_of_the_whole_points) {
         for (size_t i = 0; i < dabs.size(); ++i) {
             if (i % 3 == 0) {
                 std::vector<uint32_t> points;
-                whole.within(dabs[i].kernel.center, 1.5f * dabs[i].kernel.r, points);
+                whole.within(dabs[i].kernel.center, 1.5f * dabs[i].kernel.r, [](uint32_t) { return true; }, points);
+                std::sort(points.begin(), points.end());
                 std::erase_if(points, [&](uint32_t v) { return (v + i) % 5 == 0; }); // (not always the same ones)
                 std::vector<glm::vec3> normals(points.size());
                 alone.normals(points, normals.data());
@@ -829,5 +831,79 @@ TEST(screen_sculpt_normals_asked_alone_are_those_of_the_whole_points) {
         std::printf("  %s: %zu normals asked alone, %zu of them turned, %zu not alike, %zu whole points after them not alike\n", brushName(brush), asked, turned, unlike, after);
         CHECK(turned > 1000);
         CHECK(unlike == 0 && after == 0);
+    }
+}
+
+namespace {
+// The picker that offers every point of the mesh: what the boxes' answer is held against, to the bit.
+struct OffersAll : PicturePick {
+    float moved(const glm::vec3&, float, size_t = 0) const override { return 1e6f; }
+    size_t n;
+    OffersAll(const PicturePickFrom& from, const Mesh& mesh, const BVH& tree) : PicturePick(from, mesh, tree), n(mesh.vertexCount()) {}
+    void within(const glm::vec3&, float, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points) override {
+        points.clear();
+        for (uint32_t v = 0; v < n; ++v)
+            if (keep(v)) points.push_back(v);
+    }
+};
+} // namespace
+
+// A small brush asks the mesh for its planes' points (gather()). With dabs piled on one place, what it takes through the dabs must stay near what it finds in
+// reach: padded by every earlier dab's reach, small Clay took the whole model through all of them and a stroke was on the mesh after 30 s.
+TEST(screen_sculpt_a_small_brush_asks_for_little_more_than_it_finds_however_many_dabs) {
+    const Ball ball;
+    const float mid = kSize * 0.5f;
+    Mesh model = ball.mesh;
+    model.clearDirty();
+    BVH tree;
+    tree.build(model);
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
+    struct Way { BrushType brush; size_t dabs; float radius; bool owned; }; // (owned: the tree has its list of each leaf's own points)
+    BVH listed;
+    listed.build(model);
+    listed.addVertexOwners(model);
+    for (const Way way : {Way{BrushType::Clay, 200, 12.0f, false}, Way{BrushType::Clay, 200, 12.0f, true}, Way{BrushType::Flatten, 200, 12.0f, true}, Way{BrushType::Trim, 200, 12.0f, false},
+                          Way{BrushType::Standard, 400, 60.0f, true}}) {
+        Mesh got[2];
+        size_t dabs = 0;
+        ScreenSculpt::Gathered at100, at200, last;
+        for (const bool all : {false, true}) {
+            ScreenSculpt::Dab d;
+            d.radius = way.radius, d.strength = 1.0f, d.brush = way.brush, d.x = mid - 20.0f, d.y = mid;
+            ScreenSculpt pic;
+            CHECK(pic.begin(ball.v, ball.cast(model)));
+            pic.roam();
+            const auto picker = all ? std::make_shared<OffersAll>(from, model, tree) : std::make_shared<PicturePick>(from, model, way.owned ? listed : tree);
+            pic.pickWith(picker);
+            pic.ground(model, 64, &d);
+            d.share = 1.0f;
+            for (size_t i = 0; pic.dabs() < way.dabs && i < 4 * way.dabs; ++i) { // (to and fro over one place)
+                const float t = float(i % 16) / 8.0f;
+                d.x = mid - 20.0f + 40.0f * (t < 1.0f ? t : 2.0f - t);
+                pic.pen(d);
+                pic.takeChanged();
+                const ScreenSculpt::Gathered g = pic.gathered();
+                if (!all && g.reached > 0) {
+                    if ((pic.dabs() >= 100 && at100.asked == 0) || (pic.dabs() >= 200 && at200.asked == 0)) (at100.asked == 0 ? at100 : at200) = g;
+                    last = g;
+                }
+            }
+            pic.lift();
+            if (!all) dabs = pic.dabs();
+            got[all] = model;
+            ScreenSculpt::Scratch scratch;
+            std::vector<uint32_t> points;
+            std::vector<glm::vec3> moves;
+            pic.lay(model, scratch, points, moves);
+            for (size_t i = 0; i < points.size(); ++i) got[all].positions[points[i]] += moves[i];
+        }
+        std::printf("  %s, %zu dabs: taken through the dabs / in reach: dab 100 %zu / %zu, dab 200 %zu / %zu, the last %zu / %zu\n", brushName(way.brush), dabs, at100.asked, at100.reached, at200.asked, at200.reached, last.asked, last.reached);
+        CHECK(dabs >= way.dabs && last.asked > 0);
+        CHECK(last.asked <= 8 * last.reached);
+        CHECK(last.asked <= 2 * at100.asked); // (it doesn't grow with the dabs)
+        CHECK(got[0].positions == got[1].positions);
+        CHECK(got[0].positions != model.positions);
     }
 }

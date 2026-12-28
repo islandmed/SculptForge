@@ -216,6 +216,12 @@ def ahead():
     want("rest", log, "taken at rest: the view and the model's facts", 2)
     want("rest", log, "skipped (a take checks", 0)
     want("rest", log, "no picture is taken at rest here", 0)
+    log, _ = play("mirror", "quick_mirror_ahead", SF_PICTURE_SYMMETRY="1", SF_PICTURE_AHEAD="check")
+    want("mirror", log, "(taken ahead)", 1)
+    want("mirror", log, "taken now: the same to the bit", 1)
+    want("mirror", log, "twins made at rest", 2)  # before the press, and after the undo
+    want("mirror", log, "the mirrored points found their twins", 0)  # (never at the lay)
+    want("mirror", log, "NOT THE SAME", 0)
     log, _ = play("restless", "quick_ahead_restless", SF_PICTURE_AHEAD="restless")
     want("restless", log, "no picture is taken at rest here", 2)
     want("restless", log, "skipped (a take checks", 0)

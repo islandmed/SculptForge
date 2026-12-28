@@ -73,12 +73,16 @@ void ScreenSculpt::roam() {
     roams_ = true;
 }
 
-bool ScreenSculpt::mirror(const SymCopy& copy) {
-    roam();
+bool ScreenSculpt::mirrors(const SymCopy& copy) {
     const glm::mat3 back = copy.m * copy.m - glm::mat3(1.0f);
     for (int i = 0; i < 3; ++i)
         if (glm::length(back[i]) > 1.0e-4f) return false;
-    if (copy.offset != glm::vec3(0.0f) || copy.handedness() > 0.0f) return false;
+    return copy.offset == glm::vec3(0.0f) && copy.handedness() < 0.0f;
+}
+
+bool ScreenSculpt::mirror(const SymCopy& copy) {
+    roam();
+    if (!mirrors(copy)) return false;
     copy_ = copy, imageOf_.reset();
     if (ground_) {
         Ground& g = *ground_;
@@ -88,10 +92,12 @@ bool ScreenSculpt::mirror(const SymCopy& copy) {
     return twice_ = true;
 }
 
-std::shared_ptr<const ScreenSculpt::Twins> ScreenSculpt::twins(const Mesh& mesh, const SymCopy& copy) {
-    const size_t n = mesh.vertexCount();
-    auto out = std::make_shared<Twins>();
-    out->copy = copy, out->stamp = mesh.trianglesDirty() ? 0 : mesh.triangleStamp, out->of.resize(n);
+namespace {
+
+template <class Used>
+std::shared_ptr<const ScreenSculpt::Twins> twinsOf(const glm::vec3* positions, size_t n, const Used& used, const SymCopy& copy, uint64_t stamp) {
+    auto out = std::make_shared<ScreenSculpt::Twins>();
+    out->copy = copy, out->stamp = stamp, out->of.resize(n);
     poolFor(n, [&](size_t from, size_t to) {
         for (size_t v = from; v < to; ++v) out->of[v] = uint32_t(v);
     }, 1 << 16);
@@ -102,10 +108,8 @@ std::shared_ptr<const ScreenSculpt::Twins> ScreenSculpt::twins(const Mesh& mesh,
     };
     const auto before = [](const glm::vec3& a, const glm::vec3& b) { return a.x != b.x ? a.x < b.x : a.y != b.y ? a.y < b.y : a.z < b.z; };
     const auto placeOf = [&](size_t v, Place& at) { // false: on the plane, of no triangle, or its image's image is beside it
-        const glm::vec3 p = mesh.positions[v] + 0.0f, q = copy.point(p) + 0.0f; // (no -0)
-        if (p == q || !(copy.point(q) == p)) return false;
-        const auto ring = mesh.neighbors(uint32_t(v));
-        if (ring.begin() == ring.end()) return false;
+        const glm::vec3 p = positions[v] + 0.0f, q = copy.point(p) + 0.0f; // (no -0)
+        if (p == q || !(copy.point(q) == p) || !used(v)) return false;
         at.image = before(q, p), at.low = at.image ? q : p;
         return true;
     };
@@ -158,6 +162,20 @@ std::shared_ptr<const ScreenSculpt::Twins> ScreenSculpt::twins(const Mesh& mesh,
         }
     }, 4);
     return out;
+}
+
+} // namespace
+
+std::shared_ptr<const ScreenSculpt::Twins> ScreenSculpt::twins(const Mesh& mesh, const SymCopy& copy) {
+    const auto used = [&](size_t v) {
+        const auto ring = mesh.neighbors(uint32_t(v));
+        return ring.begin() != ring.end();
+    };
+    return twinsOf(mesh.positions.data(), mesh.vertexCount(), used, copy, mesh.trianglesDirty() ? 0 : mesh.triangleStamp);
+}
+
+std::shared_ptr<const ScreenSculpt::Twins> ScreenSculpt::twins(std::span<const glm::vec3> positions, std::span<const uint8_t> used, const SymCopy& copy, uint64_t stamp) {
+    return twinsOf(positions.data(), positions.size(), [&](size_t v) { return used[v] != 0; }, copy, stamp);
 }
 
 std::vector<ScreenSculpt::Stroke> ScreenSculpt::strokes() const {
