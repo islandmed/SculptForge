@@ -19,8 +19,9 @@ public:
     static constexpr size_t kMost = size_t(1536) << 20; // ... and never more than a quarter of what was free at the press
     static constexpr size_t kSpare = size_t(64) << 20;  // so much before the end something has to go: its owner needs a moment for it
     // In the order they go: read at rest; the ray's corners (it asks the mesh then); older pages of what is laid ahead that are still being read (the pen is given
-    // no newer ones then), the boxes with them; the points laid ahead. The lay's own lists are needed, they never go.
-    enum class Kind : uint8_t { Rest, Corners, Copies, Boxes, Ahead, Lists, Count };
+    // no newer ones then), the boxes with them; the points laid ahead. The ray's boxes and the lay's own lists are
+    // needed, they never go: whoever drops his corners still has the boxes, so they are not among the corners.
+    enum class Kind : uint8_t { Rest, Corners, Copies, Boxes, Ahead, RayBoxes, Lists, Count };
 
     static PictureMemory& shared() {
         static PictureMemory one;
@@ -31,12 +32,11 @@ public:
         limit_.store(free ? std::min(kMost, free / 4) : kMost, std::memory_order_relaxed);
         peak_.store(all(), std::memory_order_relaxed);
     }
-    // Any thread, each kind by its one owner: there is so much of it now (0: none).
-    void has(Kind kind, size_t bytes) {
-        held_[size_t(kind)].store(bytes, std::memory_order_relaxed);
-        const size_t now = all();
-        for (size_t was = peak_.load(std::memory_order_relaxed); now > was && !peak_.compare_exchange_weak(was, now, std::memory_order_relaxed);) {}
-    }
+    // Any thread, a kind of one owner: there is so much of it now (0: none).
+    void has(Kind kind, size_t bytes) { held_[size_t(kind)].store(bytes, std::memory_order_relaxed), told(); }
+    // Any thread, a kind of several owners (Corners, RayBoxes: a ray at the pen, one of a stroke done again): so much more or less than this one said last; at its
+    // end it takes back all it has said. A kind goes by has() or by add(), never both.
+    void add(Kind kind, std::ptrdiff_t more) { held_[size_t(kind)].fetch_add(size_t(more), std::memory_order_relaxed), told(); }
     size_t of(Kind kind) const { return held_[size_t(kind)].load(std::memory_order_relaxed); }
     size_t all() const { return from(Kind::Rest, Kind::Count); }
     size_t limit() const { return limit_.load(std::memory_order_relaxed); }
@@ -48,6 +48,10 @@ public:
     bool restMustGo() const { return mustGo(Kind::Rest); }
 
 private:
+    void told() {
+        const size_t now = all();
+        for (size_t was = peak_.load(std::memory_order_relaxed); now > was && !peak_.compare_exchange_weak(was, now, std::memory_order_relaxed);) {}
+    }
     // All from `first` on in the order, but `without`.
     size_t from(Kind first, Kind without) const {
         size_t sum = 0;

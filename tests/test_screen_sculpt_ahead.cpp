@@ -695,6 +695,34 @@ TEST(picture_memory_goes_in_one_order) {
     CHECK(m.room(Kind::Ahead, 776 * mb) && !m.room(Kind::Ahead, 777 * mb)); // (beside the lay's lists alone)
 }
 
+// Two rays say what they have at once: a sum of both, nothing left when both are gone. And the boxes one keeps when its corners go don't ask for them again.
+TEST(picture_memory_adds_up_what_several_keep) {
+    using Kind = PictureMemory::Kind;
+    constexpr std::ptrdiff_t mb = std::ptrdiff_t(1) << 20;
+    PictureMemory m;
+    std::vector<std::thread> rays;
+    for (int r = 0; r < 4; ++r)
+        rays.emplace_back([&m, r] {
+            std::ptrdiff_t said = 0;
+            for (int i = 0; i < 20000; ++i) {
+                const std::ptrdiff_t now = (i * 7919 + r) % 1000;
+                m.add(Kind::Corners, now - said), said = now;
+            }
+            m.add(Kind::Corners, r - said); // r left
+        });
+    for (std::thread& r : rays) r.join();
+    CHECK(m.of(Kind::Corners) == 6);
+    m.add(Kind::Corners, -6);
+    CHECK(m.all() == 0);
+    m.press(size_t(2400 * mb)); // 600 in all
+    m.add(Kind::RayBoxes, 88 * mb), m.add(Kind::Corners, 520 * mb);
+    CHECK(m.mustGo(Kind::Corners));
+    m.add(Kind::Corners, -520 * mb);
+    CHECK(!m.mustGo(Kind::Corners) && !m.mustGo(Kind::RayBoxes) && m.of(Kind::RayBoxes) == size_t(88 * mb));
+    m.add(Kind::Corners, 40 * mb); // (filling up again near the pen)
+    CHECK(!m.mustGo(Kind::Corners));
+}
+
 // The thread beside the pen tells the account what it keeps, all of it is off again when the stroke is laid, and a full account says no as its own limit does.
 TEST(picture_memory_is_told_what_is_laid_ahead) {
     using Kind = PictureMemory::Kind;
