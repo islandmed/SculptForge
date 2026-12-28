@@ -173,11 +173,14 @@ void run(const Case& c) {
     const size_t front = size_t(kRow) * kRow, end = start.positions.size();
     const glm::vec2 was = heights(start, today, 0, front, n), now = heights(start, ours, 0, front, n);
     const glm::vec2 wasFar = heights(start, today, front, end, n), nowFar = heights(start, ours, front, end, n);
-    // Held: one stroke, against today's brush. Printed, not held: ten strokes, the far wall.
+    // Held against today's brush: one stroke, and ten raised in the middle. Printed, not held: other ten strokes, the far wall.
     std::printf("  %.2f r facing %.2f %-6s %-6s %2d strokes each %zu | near: today +%.4f %.4f, laid +%.4f %.4f | far: today +%.4f %.4f, laid +%.4f %.4f\n", double(c.thick),
                 double(c.facing), c.carve ? "carved" : "raised", c.rim ? "rim" : "middle", c.strokes, c.each, double(was.x), double(was.y), double(now.x), double(now.y),
                 double(wasFar.x), double(wasFar.y), double(nowFar.x), double(nowFar.y));
-    if (c.strokes > 1) return;
+    if (c.strokes > 1) { // ten raised strokes in the middle are held to today's too
+        if (!c.carve && !c.rim && c.facing == 1.0f && c.thick > 0.0f) CHECK(std::abs(now.x - was.x) < 0.1f * was.x);
+        return;
+    }
     if (c.thick == 0.0f) { // one wall from behind goes away from the eye when raised: today's way and height, whichever that is
         const float height = std::max(was.x, -was.y);
         CHECK(height > 0.005f);
