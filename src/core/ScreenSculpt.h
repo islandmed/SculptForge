@@ -338,6 +338,7 @@ public:
         virtual glm::vec3 place(uint32_t v) = 0; // its x alone
         // These are next, each once: made ready on all threads, their normals only where they are within `radius` of `centre` now.
         virtual void ask(std::span<const uint32_t> points, const glm::vec3& centre, float radius) = 0;
+        virtual void normals(std::span<const uint32_t> points, glm::vec3* out) = 0; // of these, as point() has them, and nothing else of them
         virtual bool weighs() const = 0; // some point's weight may be another than 1
     };
     bool picks() const { return picker_ != nullptr; }

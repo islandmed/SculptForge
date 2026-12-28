@@ -246,7 +246,7 @@ struct MeshRay::State {
         std::vector<uint16_t> threes;
     };
     Met<Ground> ground;
-    std::vector<uint32_t> stack, open; // (the latter: ask()'s)
+    std::vector<uint32_t> stack;
     std::vector<Ball> balls; // one per full block
     std::shared_ptr<const LayAhead::Seen> seen; // the points after its first dabs
     const RayBoxes* boxes = nullptr;            // ... and the boxes round them, kept with it
@@ -460,19 +460,31 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
 
 void MeshRay::ask(std::span<const uint32_t> points, const glm::vec3& centre, float radius) {
     State& s = *s_;
-    // Where they are; then, of those in the ball, the normals. Each writes its own place alone, so how they are shared out changes no bit.
+    // Where each is and, if it is in the ball, its normal. Each writes its own place alone, so how they are shared out changes no bit.
     poolFor(points.size(), [&](size_t b, size_t e) {
-        for (size_t i = b; i < e; ++i) place(points[i]);
-    }, s.atReach ? 64 : 1024); // (a covered point's answer is a ray)
-    if (s.dabs.empty() || !s.start->hasRings()) return;
-    std::vector<uint32_t>& open = s.open;
-    open.clear();
-    for (const uint32_t v : points) {
-        const glm::vec3 o = s.ground.at(v).at.x - centre;
-        if (glm::dot(o, o) < radius * radius) open.push_back(v);
-    }
-    poolFor(open.size(), [&](size_t b, size_t e) {
-        for (size_t i = b; i < e; ++i) at(open[i]);
+        for (size_t i = b; i < e; ++i) {
+            const glm::vec3 o = place(points[i]) - centre;
+            if (glm::dot(o, o) < radius * radius) at(points[i]);
+        }
+    }, s.atReach ? 64 : 512); // (a covered point's answer is a ray)
+}
+
+void MeshRay::normals(std::span<const uint32_t> points, glm::vec3* out) {
+    State& s = *s_;
+    const Mesh& mesh = *s.start;
+    const bool rings = mesh.hasRings();
+    poolFor(points.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            const uint32_t v = points[i];
+            if (!rings) {
+                out[i] = at(v).normal;
+                continue;
+            }
+            State::Ground& g = s.ground.at(v); // (its corners are asked, the point itself is one of them: not where it stands and what holds it)
+            if (!g.met && g.upright == 0 && mesh.normals.size() == mesh.positions.size()) g.at.normal = mesh.normals[v];
+            s.upright(v, g);
+            out[i] = g.at.normal;
+        }
     }, s.atReach ? 64 : 512);
 }
 
@@ -482,7 +494,10 @@ const glm::vec3& MeshRay::place(uint32_t v) {
     State::Ground& g = s.ground.at(v);
     if (!g.met) {
         g.met = true, g.at.x = mesh.positions[v];
-        if (mesh.normals.size() == mesh.positions.size()) g.at.normal = g.carried = mesh.normals[v];
+        if (mesh.normals.size() == mesh.positions.size()) {
+            g.carried = mesh.normals[v];
+            if (g.upright == 0) g.at.normal = g.carried; // (normals() may have been here before)
+        }
         g.at.weight = s.weightOf(v), g.at.lean = s.leanOf(v);
     }
     if (g.done == s.dabs.size()) return g.at.x;

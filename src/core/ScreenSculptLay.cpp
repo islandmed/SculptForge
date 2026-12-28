@@ -756,10 +756,9 @@ void ScreenSculpt::upright(const OnMesh& d, const glm::vec3& at, bool keep, uint
     std::vector<uint32_t> points, numbers;
     for (const auto& p : parts) points.insert(points.end(), p.begin(), p.end());
     for (const uint32_t i : points) numbers.push_back(g.who[i]);
-    picker_->ask(numbers, at, std::numeric_limits<float>::max());
-    poolFor(points.size(), [&](size_t b, size_t e) { // (made ready by ask(): only read)
-        for (size_t n = b; n < e; ++n) g.nrm[points[n]] = picker_->point(g.who[points[n]]).normal;
-    }, 1024);
+    std::vector<glm::vec3> normals(points.size());
+    picker_->normals(numbers, normals.data());
+    for (size_t n = 0; n < points.size(); ++n) g.nrm[points[n]] = normals[n];
 }
 
 const std::vector<uint32_t>& ScreenSculpt::Ground::near(const glm::vec3& at, float radius, bool keep) {

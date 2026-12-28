@@ -540,3 +540,51 @@ TEST(screen_sculpt_a_stroke_begun_on_a_turned_drawing_without_points_is_the_one_
         CHECK(farthest(a, b) == 0.0f);
     }
 }
+
+// A plane whose points go along asks for their normals alone; one that asks the mesh gets the whole points. In whatever order: the same bits.
+TEST(screen_sculpt_normals_asked_alone_are_those_of_the_whole_points) {
+    const Ball ball;
+    Mesh mesh = ball.mesh;
+    mesh.clearDirty();
+    CHECK(mesh.hasRings());
+    BVH tree;
+    tree.build(mesh);
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease}) {
+        ScreenSculpt pic;
+        CHECK(pic.begin(ball.v, ball.cast(mesh)));
+        ScreenSculpt::Dab d;
+        d.radius = 40.0f, d.strength = 0.8f, d.brush = brush, d.x = kSize * 0.5f - 40.0f, d.y = kSize * 0.5f;
+        pic.pickWith(std::make_shared<PicturePick>(from, mesh, tree));
+        pic.ground(mesh, 4, &d);
+        ball.draw(pic, d, {d.x, d.y}, {d.x + 60.0f, d.y});
+        PicturePick alone(from, mesh, tree), whole(from, mesh, tree);
+        const std::vector<ScreenSculpt::OnMesh> dabs = pic.onMesh(nullptr, nullptr);
+        CHECK(dabs.size() > 10);
+        size_t asked = 0, turned = 0, unlike = 0, after = 0;
+        for (size_t i = 0; i < dabs.size(); ++i) {
+            if (i % 3 == 0) {
+                std::vector<uint32_t> points;
+                whole.within(dabs[i].kernel.center, 1.5f * dabs[i].kernel.r, points);
+                std::erase_if(points, [&](uint32_t v) { return (v + i) % 5 == 0; }); // (not always the same ones)
+                std::vector<glm::vec3> normals(points.size());
+                alone.normals(points, normals.data());
+                whole.ask(points, dabs[i].kernel.center, dabs[i].kernel.r);
+                for (size_t k = 0; k < points.size(); ++k) {
+                    const auto p = whole.point(points[k]);
+                    ++asked, turned += p.normal != mesh.normals[points[k]], unlike += p.normal != normals[k];
+                    if (k % 4 == i % 4) { // (and the whole point after its normal alone)
+                        const auto q = alone.point(points[k]);
+                        after += q.normal != p.normal || q.x != p.x;
+                    }
+                }
+            }
+            alone.laid(dabs[i]), whole.laid(dabs[i]);
+        }
+        std::printf("  %s: %zu normals asked alone, %zu of them turned, %zu not alike, %zu whole points after them not alike\n", brushName(brush), asked, turned, unlike, after);
+        CHECK(turned > 1000);
+        CHECK(unlike == 0 && after == 0);
+    }
+}

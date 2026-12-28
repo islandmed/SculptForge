@@ -45,6 +45,7 @@ public:
     // `centre`, on all threads; place() and at() then find it. The weights are read from several threads at once, each for a point of its own. Nothing depends
     // on how many threads there are, nor on asking at all.
     void ask(std::span<const uint32_t> points, const glm::vec3& centre, float radius);
+    void normals(std::span<const uint32_t> points, glm::vec3* out); // of these (each number once), as at() has them: for points somebody else moves along
     // A point that is now within `radius` of `centre` started no farther than radius + moved() from it.
     float moved(const glm::vec3& centre, float radius) const;
     // (tests) How often a corner, moved by the added dabs, lies outside its node's box or one above it, each box as the dabs alone widened it. Call it

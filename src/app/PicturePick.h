@@ -50,6 +50,7 @@ public:
     }
     glm::vec3 place(uint32_t v) override { return ray_.place(v); }
     void ask(std::span<const uint32_t> points, const glm::vec3& centre, float radius) override { ray_.ask(points, centre, radius); }
+    void normals(std::span<const uint32_t> points, glm::vec3* out) override { ray_.normals(points, out); }
     bool weighs() const override { return weighs_; }
 
 private:
