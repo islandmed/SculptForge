@@ -96,8 +96,20 @@ void carry(const ScreenSculpt::OnMesh& d, bool held, bool allKept, glm::vec3& fr
         height(plane, least, most);
         // (deep now, or in a box that could hold a point some dab found deep: it may have kept that place, wherever it has been brought since)
         if (!allKept && std::max(std::abs(least), std::abs(most)) > 0.5f * PlaneKernel::kStartDeep * k.r) fromLo = glm::min(fromLo, lo), fromHi = glm::max(fromHi, hi);
-        if (fromLo.x <= fromHi.x) { // (so it is measured from somewhere in a box round both)
-            const glm::vec3 a = glm::min(lo, fromLo), b = glm::max(hi, fromHi);
+        // A point that keeps a place is measured part of the way from where it is to there, by a part that goes by how deep that place lies (byStart()). So:
+        // the box of the places, the range of that part over it, and the box those two give. (One box round both, as if the part were anything, takes in places
+        // between them that no point is measured at.)
+        if (fromLo.x <= fromHi.x) {
+            const float at = glm::dot(0.5f * (fromLo + fromHi) - plane, n), by = glm::dot(0.5f * (fromHi - fromLo), glm::abs(n)) + spare;
+            const float shallow = std::max(0.0f, std::abs(at) - by), deep = std::abs(at) + by;
+            const auto part = [&](float h) {
+                const float t = std::clamp((h / k.r - PlaneKernel::kStartDeep) * 4.0f, 0.0f, 1.0f);
+                return t * t * (3.0f - 2.0f * t);
+            };
+            const float t0 = allKept ? std::max(0.0f, part(shallow) - 1e-6f) : 0.0f, t1 = std::min(1.0f, part(deep) + 1e-6f); // (one that keeps none: not at all)
+            const glm::vec3 a = glm::min(lo + (fromLo - lo) * t0, lo + (fromLo - lo) * t1) - spare, b = glm::max(hi + (fromHi - hi) * t0, hi + (fromHi - hi) * t1) + spare;
+            // (a point beyond the dab's reach where it is doesn't move, from wherever it would be measured)
+            none = none || far >= reach;
             nearest = glm::length(k.center - glm::clamp(k.center, a, b)), far = glm::length(glm::max(glm::abs(k.center - a), glm::abs(k.center - b)));
         }
     }
