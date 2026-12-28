@@ -392,7 +392,7 @@ bool ScreenSculpt::grounded(const Dab& d) const {
 bool ScreenSculpt::askPicker(const Dab& asked, bool shown) {
     told_ = asked.touch, toldRadius_ = 0.0f;
     if (picker_ && !picker_->holds()) picker_.reset(), asking_ = {}, doubt(); // (the rest of the stroke from the picture)
-    if (!picker_ || told_ || twice_) return true;
+    if (!picker_ || told_ || (twice_ && !picker_->mirrors())) return true;
     Picked got;
     if (!picker_->pick(asked, shown, got)) return false;
     told_ = got.at, toldRadius_ = got.radius;
