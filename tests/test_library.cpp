@@ -214,6 +214,21 @@ TEST(quicksave_beside_a_beta) {
     const fs::path last = save(beta, 25);
     for (int i = 30; i < 45; ++i) save(stable, i); // and a long one in the stable app
     CHECK(count(stable) == 10 && count(beta) == 10 && fs::exists(last));
+
+    // The beta is gone (its program and settings; the library stays): the stable app goes on for a long time, lists the beta's snapshots,
+    // deletes none, and each still opens.
+    Document doc;
+    doc.mesh = makeIcosphere(2);
+    std::string err;
+    const fs::path real = beta / quickSaveName(1700000000 + 26 * 60);
+    CHECK(saveProject(real.string(), doc, err));
+    fs::last_write_time(real, now - std::chrono::hours(5000)); // older than everything
+    for (int i = 50; i < 75; ++i) save(stable, i);
+    CHECK(count(stable) == 10 && count(beta) == 11 && fs::exists(real) && fs::exists(last));
+    const auto listed = listFolder(beta.string(), [](const std::string& p) { return fileKindForTab(LibraryTab::QuickSave, p); }, true);
+    CHECK(listed.size() == 11 && listed.back().kind == AssetKind::Project);
+    Document opened;
+    CHECK(!listed.empty() && loadProject(listed.back().path, opened, err) && opened.mesh.triangleCount() == doc.mesh.triangleCount());
     fs::remove_all(root);
 }
 
