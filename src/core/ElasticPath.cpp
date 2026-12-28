@@ -7,8 +7,11 @@
 
 namespace sf {
 
-void ElasticPath::begin(KelvinletKind kind, const glm::vec3& center, float radius, const glm::vec3& axis, const KelvinletSettings& settings) {
-    kernel_ = makeKelvinletKernel(kind, radius, settings);
+void ElasticPath::begin(KelvinletKind kind, const glm::vec3& center, float radius, const glm::vec3& axis, const KelvinletSettings& settings, bool tendril) {
+    kernel_ = makeKelvinletKernel(kind, radius, settings, tendril);
+    tendril_ = tendril;
+    size_ = 1.0f;
+    travel_ = since_ = 0.0f;
     radius_ = std::max(radius, 1e-6f);
     axis_ = axis;
     center_ = from_ = to_ = center;
@@ -21,9 +24,12 @@ void ElasticPath::begin(KelvinletKind kind, const glm::vec3& center, float radiu
     cut_ = kernel_.cutoff(1.0f, 0.04f * peak, (kind == KelvinletKind::Grab ? 1.0f : 3.0f) * radius_);
 }
 
-void ElasticPath::dragTo(const glm::vec3& to, float share) {
+float ElasticPath::pieceSize(float travel) const { return tendril_ ? size_ * std::max(0.4f, 1.0f / (1.0f + travel / (4.0f * radius_ * size_))) : 1.0f; }
+
+void ElasticPath::dragTo(const glm::vec3& to, float share, float size) {
+    if (tendril_) size_ = std::clamp(size, 0.05f, 1.0f);
     // `from_` is where the last whole piece ended, `to_` the pen, `moved_` what the surface was asked to move between them.
-    const float step = kWay * radius_;
+    const float step = (tendril_ ? kTug * size_ : kWay) * radius_;
     glm::vec3 at = to_;
     const glm::vec3 line = to - at;
     const float length = glm::length(line);
@@ -38,12 +44,15 @@ void ElasticPath::dragTo(const glm::vec3& to, float share) {
         if (t > left) {
             at += dir * left;
             moved_ += dir * (left * share);
+            since_ += left;
             break;
         }
         at += dir * t;
         moved_ += dir * (t * share);
         left -= t;
-        whole_.push_back({from_, moved_, 0.0f});
+        travel_ += since_ + t;
+        since_ = 0.0f;
+        whole_.push_back({from_, moved_, 0.0f, pieceSize(travel_)});
         from_ = at;
         moved_ = glm::vec3(0.0f);
     }
@@ -62,7 +71,7 @@ void ElasticPath::turnBy(float amount) {
 
 std::vector<ElasticPiece> ElasticPath::pieces() const {
     std::vector<ElasticPiece> out = whole_;
-    if (kernel_.kind == KelvinletKind::Grab ? glm::dot(moved_, moved_) > 0.0f : rest_ != 0.0f) out.push_back({from_, moved_, rest_});
+    if (kernel_.kind == KelvinletKind::Grab ? glm::dot(moved_, moved_) > 0.0f : rest_ != 0.0f) out.push_back({from_, moved_, rest_, pieceSize(travel_ + since_)});
     return out;
 }
 
@@ -100,7 +109,8 @@ void window(float r2, float cut, float& W, float& dW) {
 
 void elasticStep(const KelvinletKernel& k, float cut, const glm::vec3& axis, const ElasticPiece& piece, float weight, const glm::vec3& slope, glm::vec3& x,
                  glm::mat3* way) {
-    const glm::vec3 r = x - piece.center;
+    const float in = 1.0f / piece.size; // (a kernel of another radius is the same one, stretched; a Grab's pull does not stretch with it)
+    const glm::vec3 r = (x - piece.center) * in;
     const float r2 = glm::dot(r, r);
     if (r2 >= cut * cut) return;
     float W, dW;
@@ -140,7 +150,7 @@ void elasticStep(const KelvinletKernel& k, float cut, const glm::vec3& axis, con
         }
     }
     x += u * weight;
-    if (way) *way = *way + (G * *way) * weight + glm::outerProduct(u, slope);
+    if (way) *way = *way + (G * *way) * (weight * in) + glm::outerProduct(u, slope);
 }
 
 glm::vec3 elasticNormal(const glm::mat3& F, const glm::vec3& n) {

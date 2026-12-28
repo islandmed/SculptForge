@@ -85,7 +85,7 @@ void waitedMove(inout vec3 at, inout vec3 normal) {
 // A drag of Elastic Grab / Twist / Scale (core/ElasticPath.h): each point goes through the list of pieces from where it stood at the press and
 // carries what they do to the surface there, which turns its normal. The rule is elasticStep, line by line: keep the two in step.
 // uElastic (Renderer::setElastic): pieces, copies, the cutoff, the kind | the scales, beta | their weights, the norm | each copy's axis, the radius if points have shares |
-// per piece and copy two: the centre, the amount | the pull.
+// per piece and copy two: the centre, the amount | the pull, 1 / its size.
 const char* kElasticSH = R"(
 uniform samplerBuffer uElastic;
 void elasticShare(int c, float radius, out float w, out vec3 slope);
@@ -107,7 +107,8 @@ void elasticMove(inout vec3 x, inout vec3 n) {
         if (held > 0.0 && copies > 1) elasticShare(i % copies, held, share, slope);
         if (share <= 0.0 && slope == vec3(0.0)) continue;
         vec4 at = texelFetch(uElastic, 3 + copies + 2 * i);
-        vec3 r = x - at.xyz;
+        vec4 pull = kind == 0 ? texelFetch(uElastic, 4 + copies + 2 * i) : vec4(0.0, 0.0, 0.0, 1.0);
+        vec3 r = (x - at.xyz) * pull.w;
         float r2 = dot(r, r);
         if (r2 >= cut * cut) continue;
         float len = sqrt(r2), t = clamp((len - 0.7 * cut) / (0.3 * cut), 0.0, 1.0), W = 1.0 - t * t * (3.0 - 2.0 * t);
@@ -117,7 +118,7 @@ void elasticMove(inout vec3 x, inout vec3 n) {
         if (kind == 0) {
             float A = w.w * dot(w.xyz, (1.0 - beta) * inv + 0.5 * e2 * inv3), B = w.w * dot(w.xyz, beta * inv3);
             float dA = w.w * dot(w.xyz, -0.5 * (1.0 - beta) * inv3 - 0.75 * e2 * inv5), dB = w.w * dot(w.xyz, -1.5 * beta * inv5);
-            vec3 d = texelFetch(uElastic, 4 + copies + 2 * i).xyz;
+            vec3 d = pull.xyz;
             float rd = dot(r, d), a = A * W, b = B * W;
             u = d * a + r * (b * rd);
             G = outerProduct(d * (2.0 * (dA * W + A * dW)) + r * (2.0 * (dB * W + B * dW) * rd), r) + outerProduct(r * b, d) + mat3(b * rd);
@@ -140,7 +141,7 @@ void elasticMove(inout vec3 x, inout vec3 n) {
             }
         }
         x += u * share;
-        F += (G * F) * share + outerProduct(u, slope);
+        F += (G * F) * (share * pull.w) + outerProduct(u, slope);
         moved = true;
     }
     if (!moved) return;
@@ -6824,7 +6825,7 @@ bool Renderer::setElastic(uint32_t id, const ElasticPath& path, std::span<const 
         for (const SymCopy& m : copies) {
             const glm::vec3 at = m.point(pieces[i].center);
             data.push_back(glm::vec4(at, pieces[i].amount));
-            data.push_back(glm::vec4(m.dir(pieces[i].delta), 0.0f));
+            data.push_back(glm::vec4(m.dir(pieces[i].delta), 1.0f / pieces[i].size));
             if (i >= elasticSeen_) centers.push_back(at);
         }
     if (const GLint most = gl::maxTextureBufferTexels(); most < 0 || data.size() > size_t(most)) return off();

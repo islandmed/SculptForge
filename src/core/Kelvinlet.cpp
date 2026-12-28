@@ -797,6 +797,7 @@ void Sculptor::kelvinletStep(Mesh& mesh, BVH& bvh, BrushType type, const Kelvinl
 bool Sculptor::layElastic(Mesh& mesh, BVH& bvh, const ElasticPath& path, const KelvinletStep& how, Symmetry sym) {
     if (!laysElastic(mesh)) return false;
     const std::vector<ElasticPiece> pieces = path.pieces();
+    if (path.tendril()) snakeStroke_ = strokeId_, snakeTravel_ = path.travel(); // (steps that go on from here are as narrow as it got)
     if (pieces.empty()) return true;
     auto clock = std::chrono::steady_clock::now();
     resolveBind(mesh, bvh, sym, how.center, how.radius);
