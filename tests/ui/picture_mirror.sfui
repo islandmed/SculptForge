@@ -94,7 +94,7 @@ wait 0.3
 # A moved and turned Part, mirrored on its own axes.
 run transform translate=0.3,0.1,0
 run transform rotate=0,0,25
-run transform.symmetry_local
+action transform.symmetry_local
 wait 0.2
 expect_value symmetry_local == 1
 key f
@@ -118,7 +118,7 @@ expect_value mesh_moved < $high2*0.15
 run undo
 click "New engine: off"
 wait 0.2
-run transform.symmetry_local
+action transform.symmetry_local
 
 # Another piece of the same Part over one side: what one eye doesn't see stays, on that side alone.
 run new_sphere subdivisions=4
