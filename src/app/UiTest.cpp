@@ -8690,6 +8690,10 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
         if (take_) { // a benchmark take: only what a person does in real time
             const std::string& verb = words[0];
             static const std::set<std::string> skipped = {"shot", "snapshot", "remember", "remember_items", "print", "dump_shortcuts", "dump_ui", "audit_pins", "sweep_ids"};
+            if (takeChecks() && verb.rfind("expect", 0) == 0) { // (skipped, it would look like a check that held)
+                error = scriptName_ + ":" + std::to_string(n) + ": '" + verb + "' checks nothing in a take: write wait_value";
+                return false;
+            }
             if ((skipped.count(verb) && !(verb == "remember" && takeChecks())) || verb.rfind("expect", 0) == 0) {
                 SDL_Log("%s:%d: '%s' skipped (a take checks and shoots nothing)", scriptName_.c_str(), n, verb.c_str());
                 continue;

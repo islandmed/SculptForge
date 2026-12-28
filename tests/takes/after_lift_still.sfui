@@ -20,10 +20,10 @@ wait_value after_lift_points_off == 0 6
 wait_value still_restarts > 0 6
 wait_value still_state == 2 60
 remember still_apart apart_from_the_still_before_the_stroke
-expect_value still_apart > 3000
+wait_value still_apart > 3000 1
 wait_value still_keep > 0 1
 wait_idle 20
 run still_render samples=512 lights=1 width=320 height=200
 wait_value still_state == 2 60
 remember still_apart apart_from_the_still_at_rest
-expect_value still_apart < 200
+wait_value still_apart < 200 1
