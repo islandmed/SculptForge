@@ -891,7 +891,7 @@ private:
         Symmetry symmetry;
         glm::vec3 delta{0.0f}; // the pen's way so far
         std::atomic<bool> stop{false};
-        std::atomic<bool> held{false}; // (tests: SF_MOVE_SET_HOLD=1, it isn't there until that is taken away, or something can't go on without it)
+        std::atomic<bool> held{false}; // (tests: moveSetHold_, it isn't there until that is off, or something can't go on without it)
         bool onCard = false, ready = false; // (the card may draw it; the thread has made its weights)
         double ms = 0.0;
         Uint64 since = 0;
@@ -899,7 +899,7 @@ private:
     bool moveSetShown_ = false;    // (the arc is on screen)
     double liveMoveWeightsMs_ = 0.0;
     bool moveSetBegin(const DabParams& p); // false: worked out here and now, as ever
-    static bool moveSetHeld();
+    bool moveSetHold_ = false; // (tests: `move_set_hold on`)
     void moveSetReady();                   // (commitSolverBatch)
     void moveSetDrop();
     void drawMoveSetCursor(); // a turning arc at the pointer while it is worked out

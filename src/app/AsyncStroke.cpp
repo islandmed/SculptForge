@@ -606,7 +606,7 @@ void App::pumpStroke() {
     }
     if (kelvinStrokeBrush()) return; // (Kelvinlet strokes hand their moves over in kelvinCatchUp)
     if (!solver_) solver_ = std::make_unique<StrokeSolver>(*this);
-    if (moveSet_.waiting) moveSet_.held.store(moveSetHeld(), std::memory_order_relaxed);
+    if (moveSet_.waiting) moveSet_.held.store(moveSetHold_, std::memory_order_relaxed);
     if (solver_->busy()) return;
     if (solver_->done) commitSolverBatch();
     if (!asyncStroke_) return; // (a Move's set was all there was to do on the thread: the pen is still down)
@@ -711,11 +711,6 @@ void App::moveBegun(const DabParams& p, double ms) {
     }
 }
 
-bool App::moveSetHeld() {
-    const char* v = std::getenv("SF_MOVE_SET_HOLD");
-    return v && *v == '1';
-}
-
 bool App::moveSetBegin(const DabParams& p) {
     if (!p.visibleOnly || !interactiveStrokes_ || !liveMoveEnabled() || doc_.mesh.micro) return false; // (scripts and recordings: one after the other)
     if (!solver_) solver_ = std::make_unique<StrokeSolver>(*this);
@@ -726,7 +721,7 @@ bool App::moveSetBegin(const DabParams& p) {
     moveSet_.params.autoMask = p.autoMask ? &moveSet_.autoMask : nullptr;
     moveSet_.params.stop = &moveSet_.stop;
     moveSet_.stop.store(false, std::memory_order_relaxed);
-    moveSet_.held.store(moveSetHeld(), std::memory_order_relaxed);
+    moveSet_.held.store(moveSetHold_, std::memory_order_relaxed);
     moveSet_.symmetry = symmetry_;
     moveSet_.delta = glm::vec3(0.0f);
     moveSet_.ready = false;
