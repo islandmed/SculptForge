@@ -51,6 +51,9 @@ public:
     size_t asked(const void* held) const; // with Stroke::anew: the dabs asked for so far
     void ask(const void* held, const std::vector<ScreenSculpt::Dab>& more);
     std::shared_ptr<const LayAhead::Seen> seen(const void* held) const;
+    // Nobody wants it any more: the batch in hand ends within a page or a dab, so whoever waits in take() is soon back, with nothing. Back at once; the stroke stays in
+    // hand (somebody may hold its store) until drop() or rest().
+    void stop(const void* held);
     // It won't be laid from here: back as soon as the mesh isn't read any more, within a page or so (in its first moments: once the whole mesh is looked over). Another stroke's name: nothing.
     void drop(const void* held);
     // To lay it (ScreenSculpt::lay's `ahead`), once nobody asks seen() any more: the dabs laid by now, after the batch in hand; the rest is lay()'s. Null: nothing here. rest() when done.

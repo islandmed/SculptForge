@@ -77,6 +77,11 @@ void LayAheadWorker::leave() {
     work_.notify_all();
 }
 
+void LayAheadWorker::stop(const void* held) {
+    std::lock_guard lock(mutex_);
+    if (job_ && job_->s.held.get() == held) job_->stop = true;
+}
+
 void LayAheadWorker::drop(const void* held) {
     std::unique_lock lock(mutex_);
     if (!job_ || job_->s.held.get() != held) return;
@@ -151,7 +156,7 @@ void LayAheadWorker::loop(int threads) {
             if (begins) job->store.begin(*job->s.mesh, job->s.scratch, job->s.image, job->s.shows, job->s.beside);
             else if (stands || !job->s.anew) job->store.add(dabs, halt, more);
         } catch (const std::bad_alloc&) {
-            over = true;
+            over = true, stands = false; // (`to` may have half a dab: all of it is done again at the lay)
         }
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         const size_t bytes = job->store.bytes();

@@ -10,6 +10,7 @@
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptAhead.h"
 #include "core/ScreenSculptAheadWorker.h"
+#include "core/ScreenSculptMet.h"
 #include "core/ScreenSculptRayBoxes.h"
 #include "core/ScreenSculptWeights.h"
 #include "core/Sculpt.h"
@@ -25,6 +26,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <new>
 #include <string>
 #include <thread>
 #include <vector>
@@ -511,6 +513,134 @@ TEST(screen_sculpt_a_stroke_on_a_standing_picture_is_done_again_beside_the_pen) 
                 pick->ahead(nullptr);
                 worker.rest(held.get());
             }
+    }
+}
+
+// Memory runs out in the middle of a dab that is done again beside the pen: nothing of it is handed on, and the lay does all of it again.
+TEST(screen_sculpt_a_stroke_done_again_that_ran_out_of_memory_is_not_handed_on) {
+    const Ball ball;
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    const glm::mat4 back = glm::inverse(ball.v.view);
+    Camera& c = from.pick.camera;
+    c.setOrientation(glm::normalize(glm::quat_cast(glm::mat3(back))));
+    c.distance = glm::length(glm::vec3(back[3])), c.fovY = 2.0f * std::atan(1.3f / 4.0f), c.aspect = 1.0f, c.target = glm::vec3(0.0f);
+    struct RunsOut final : PicturePick {
+        using PicturePick::PicturePick;
+        int dabs = 0, at = 0;
+        void laid(const ScreenSculpt::OnMesh& dab) override { // (the place is found and told; the points are not moved yet)
+            PicturePick::laid(dab);
+            if (++dabs == at) throw std::bad_alloc();
+        }
+    };
+    BVH tree;
+    tree.build(ball.mesh);
+    const ScreenSculpt::Cast cast = [&](const glm::vec3& o, const glm::vec3& way, glm::vec3& hitAt) {
+        RayHit hit;
+        if (!tree.raycast(ball.mesh, o, way, hit)) return false;
+        hitAt = hit.position;
+        return true;
+    };
+    ScreenSculpt::Dab d;
+    d.radius = 50.0f, d.strength = 0.6f, d.share = 1.0f;
+    const auto at = [&](int i) { d.x = kSize * (0.4f + 0.01f * float(i)), d.y = kSize * 0.5f; };
+    ScreenSculpt first;
+    CHECK(first.begin(ball.v, ball.depth));
+    first.ground(ball.mesh, 1);
+    for (int i = 0; i < 20; ++i) at(i), first.pen(d);
+    first.lift();
+    at(0);
+    const ScreenSculpt::Press press{1, d, {}, false, {}, {}, {}};
+    LayAheadWorker worker(2);
+    for (const int out : {0, 2}) { // 0: never
+        ScreenSculpt pic;
+        pic.beginOn(first);
+        for (int i = 0; i < 20; ++i) at(i), pic.pen(d);
+        const auto held = std::make_shared<int>(0);
+        const auto pick = std::make_shared<RunsOut>(from, ball.mesh, tree);
+        pick->at = out;
+        LayAheadWorker::Stroke w;
+        w.held = held, w.mesh = &ball.mesh, w.shows = true;
+        w.anew = [&, how = pic.anew()](ScreenSculpt& to, const std::vector<ScreenSculpt::Dab>& some) { return how.begin(to, some, ball.mesh, press, cast, pick) == ScreenSculpt::Again::Done; };
+        CHECK(worker.begin(std::move(w)));
+        worker.ask(held.get(), pic.askedFrom(0));
+        for (int i = 0; i < 5000 && !(out ? worker.figures().over : worker.figures().dabs > 0); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        CHECK(out == 0 || pick->dabs == out);
+        CHECK(worker.figures().over == (out > 0));
+        LayAhead* const laid = worker.take(held.get());
+        size_t done = 0;
+        CHECK((worker.again(held.get(), done) != nullptr) == (out == 0));
+        CHECK((laid != nullptr) == (out == 0));
+        worker.rest(held.get());
+        CHECK(worker.fed(held.get()) == 0); // (free for the next stroke)
+    }
+}
+
+// Undo of a stroke whose batch is in the thread's hand: told to stop, it is out long before the batch would be done.
+TEST(screen_sculpt_a_batch_in_hand_ends_when_the_stroke_is_not_wanted) {
+    const Ball ball;
+    struct Slow final : ScreenSculpt::Rule { // (every point takes its time)
+        mutable std::atomic<size_t> asked{0};
+        glm::vec3 offset(const ScreenSculpt::OnMesh& d, const ScreenSculpt::Point& p) const override {
+            ++asked;
+            std::this_thread::sleep_for(std::chrono::microseconds(5));
+            return d.kernel.areaNormal * (0.001f * brushFalloff(glm::distance(p.x, d.kernel.center), d.kernel.r, d.kernel.focal));
+        }
+    };
+    const auto s = std::make_shared<Stroke>(ball, Way{""});
+    std::vector<ScreenSculpt::OnMesh> dabs;
+    const auto slow = std::make_shared<Slow>();
+    for (ScreenSculpt::OnMesh d : s->all) d.rule = slow.get(), dabs.push_back(d);
+    LayAheadWorker worker(2);
+    LayAheadWorker::Stroke w;
+    w.held = s, w.mesh = &s->mesh, w.batch = 1000;
+    CHECK(worker.begin(w));
+    worker.feed(s.get(), dabs);
+    for (int i = 0; i < 5000 && slow->asked == 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    CHECK(slow->asked > 0);
+    worker.stop(&ball); // (somebody else's: nothing)
+    CHECK(worker.fed(s.get()) == dabs.size());
+    worker.stop(s.get());
+    CHECK(worker.fed(s.get()) == dabs.size()); // (still in hand)
+    CHECK(worker.take(s.get()) == nullptr);
+    size_t whole = 0;
+    for (const ScreenSculpt::OnMesh& d : dabs)
+        for (const glm::vec3& x : s->mesh.positions) whole += glm::distance(x, d.kernel.center) < d.reach();
+    std::printf("  stopped: %zu of some %zu points asked\n", slow->asked.load(), whole);
+    CHECK(slow->asked * 2 < whole);
+    worker.rest(s.get());
+    CHECK(worker.fed(s.get()) == 0 && worker.begin(w)); // (free for the next)
+    worker.drop(s.get());
+}
+
+// Making a point throws while others wait for it: they don't wait for ever, and the next to ask makes it.
+TEST(screen_sculpt_a_point_whose_making_throws_is_made_by_the_next) {
+    for (int round = 0; round < 50; ++round) {
+        Met<int> met;
+        met.begin(10000);
+        std::atomic<int> tries{0}, thrown{0}, right{0};
+        std::atomic<bool> go{false};
+        const auto ask = [&] {
+            while (!go.load()) std::this_thread::yield();
+            for (int again = 0; again < 2; ++again)
+                try {
+                    const int& it = met.once(7, [&](int& made) {
+                        if (tries.fetch_add(1) == 0) {
+                            std::this_thread::sleep_for(std::chrono::microseconds(200)); // (the other one is waiting by now)
+                            throw std::bad_alloc();
+                        }
+                        made = 42;
+                    });
+                    right += it == 42;
+                } catch (const std::bad_alloc&) {
+                    ++thrown;
+                }
+        };
+        std::thread a(ask), b(ask);
+        go = true;
+        a.join(), b.join();
+        CHECK(thrown == 1 && right == 3 && tries == 2);
+        CHECK(met.at(7) == 42 && met.at(9999) == 0);
     }
 }
 
