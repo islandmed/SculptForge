@@ -101,6 +101,7 @@ public:
     // ... and the stroke has a mirror image: each dab moves a point by what it does there and by the image, in `copy`, of what it does at the point's image, both
     // from the same place. Before ground(); points taken without this image (or its twins) are given up: ground() again. False (and no image): `copy` isn't its own inverse, as a mirror is.
     bool mirror(const SymCopy& copy);
+    const SymCopy* image() const { return twice_ ? &copy_ : nullptr; } // this one's own
     // After begin(): one of `each` points of the mesh (rounded down to a power of two), all over it, goes along with this stroke's dabs and those of the strokes
     // begun on this picture. Each dab has its plane from them as the pen draws, and lay() takes those very dabs: the same ones however late it comes.
     // `brush`: more of them in all the view shows (or, where those are too many, round this place), if it needs them for its plane. `weight`: of a point, by its

@@ -316,6 +316,7 @@ bool App::screenFirstAheadBegin(bool again) {
     if (!pictureAhead_) pictureAhead_ = std::make_unique<LayAheadWorker>(asked > 0 ? asked : LayAheadWorker::threadsFor(ThreadPool::shared().threads()));
     LayAheadWorker::Stroke s;
     s.held = picture_, s.mesh = &doc_.mesh;
+    s.image = picture_->pic.image(); // (as long as picture_; done again it has the same)
     s.shows = picture_->pick || again; // (the pen's ray and the planes' normals start from it: PicturePick::ahead)
     if (again) {
         const PictureStroke& p = *picture_;
