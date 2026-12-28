@@ -345,8 +345,18 @@ void LibraryBrowser::rootEntries(App& app, std::vector<AssetEntry>& out) {
                 out.push_back(std::move(e));
             }
         }
+        std::vector<AssetEntry> saves = scan(userDir, true);
+        // The other app's too (a beta beside the stable app): each keeps its own, and nobody should think one is lost.
+        const size_t own = saves.size();
+        const std::string other = userDir.empty() ? std::string() : roots.user + "/" + otherSnapshotFolder();
+        if (std::error_code ec; !other.empty() && fs::is_directory(fsPath(other), ec))
+            for (AssetEntry e : scan(other, true)) {
+                e.name += otherSnapshotNote();
+                saves.push_back(std::move(e));
+            }
+        if (saves.size() > own) std::stable_sort(saves.begin(), saves.end(), [](const AssetEntry& a, const AssetEntry& b) { return a.mtime > b.mtime; });
         // "QuickSave 2026-10-21 23-15-04" reads better as its time: "Oct 21  23:15:04".
-        for (AssetEntry e : scan(userDir, true)) {
+        for (AssetEntry e : saves) {
             if ((e.name.rfind("Snapshot ", 0) == 0 || e.name.rfind("QuickSave ", 0) == 0) && e.mtime) { // (older ones: QuickSave)
                 const std::time_t t = std::time_t(e.mtime);
                 std::tm tm{};
@@ -357,7 +367,8 @@ void LibraryBrowser::rootEntries(App& app, std::vector<AssetEntry>& out) {
 #endif
                 char buf[32];
                 std::strftime(buf, sizeof buf, "%b %d  %H:%M:%S", &tm);
-                e.name = buf;
+                const std::string note = otherSnapshotNote();
+                e.name = buf + (e.name.ends_with(note) ? note : std::string());
             }
             out.push_back(std::move(e));
         }
@@ -1423,7 +1434,7 @@ void App::quickSave() {
         status_ = "Snapshot needs a library folder (Preferences > Library)";
         return;
     }
-    const std::string folder = library_.user + "/QuickSave";
+    const std::string folder = library_.user + "/" + libraryTabFolder(LibraryTab::QuickSave);
     std::error_code ec;
     fs::create_directories(fsPath(folder), ec);
     const auto now = std::chrono::system_clock::now();

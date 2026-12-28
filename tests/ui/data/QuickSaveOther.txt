@@ -1,0 +1,1 @@
+Stands for a project another app saved: only its name is listed (tests/ui/library.sfui).

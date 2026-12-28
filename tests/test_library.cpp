@@ -111,7 +111,7 @@ TEST(library_folders_and_listing) {
     fs::remove_all(root);
     std::string err;
     CHECK(ensureUserLibrary(root.string(), err));
-    for (const char* sub : {"Projects", "Tools", "Brushes", "Alphas", "Images", "Splats", "QuickSave"})
+    for (const char* sub : {"Projects", "Tools", "Brushes", "Alphas", "Images", "Splats", libraryTabFolder(LibraryTab::QuickSave)})
         CHECK(fs::is_directory(root / sub));
     CHECK(defaultUserLibrary("/home/a/Documents", "/prefs/") ==
           (fs::path("/home/a/Documents") / "SculptForge").string());
@@ -184,6 +184,37 @@ TEST(quicksave_files) {
     CHECK(fs::exists(dir / "my project.sfproj"));
     CHECK(pruneQuickSaves(dir.string()) == 0);
     fs::remove_all(dir);
+}
+
+// The stable app and a beta installed side by side, one library: neither deletes a snapshot of the other, whatever the order and the times.
+// "Released" apps (0.16.26 and before, and beta 1) delete from "QuickSave" whatever wrote the files there: nothing of a newer beta may lie in it.
+TEST(quicksave_beside_a_beta) {
+    const fs::path root = fs::path(tempPath("sf_library_two_apps"));
+    fs::remove_all(root);
+    const fs::path stable = root / snapshotFolder(false), beta = root / snapshotFolder(true);
+    CHECK(stable != beta && stable.filename() == "QuickSave" && beta.parent_path() == root);
+    CHECK((kBetaSnapshots ? beta : stable) == root / libraryTabFolder(LibraryTab::QuickSave)); // what quickSave() writes to and deletes from
+    CHECK((kBetaSnapshots ? stable : beta) == root / otherSnapshotFolder());
+    fs::create_directories(stable);
+    fs::create_directories(beta);
+    const auto now = fs::file_time_type::clock::now();
+    const auto save = [&](const fs::path& folder, int minute) { // one Save Snapshot of the app that owns `folder`
+        const fs::path p = fs::path(nextQuickSavePath(folder.string(), 1700000000 + minute * 60));
+        touch(p);
+        fs::last_write_time(p, now - std::chrono::minutes(1000 - minute));
+        pruneQuickSaves(folder.string());
+        return p;
+    };
+    const auto count = [](const fs::path& folder) { return std::distance(fs::directory_iterator(folder), fs::directory_iterator()); };
+    std::vector<fs::path> kept;
+    for (int i = 0; i < 4; ++i) kept.push_back(save(stable, i)); // four old ones of the stable app, the oldest of all
+    for (int i = 10; i < 25; ++i) save(beta, i);                 // then a long session in the beta
+    CHECK(count(beta) == 10 && count(stable) == 4);
+    for (const fs::path& p : kept) CHECK(fs::exists(p));
+    const fs::path last = save(beta, 25);
+    for (int i = 30; i < 45; ++i) save(stable, i); // and a long one in the stable app
+    CHECK(count(stable) == 10 && count(beta) == 10 && fs::exists(last));
+    fs::remove_all(root);
 }
 
 TEST(brush_popup_letter_keys) {

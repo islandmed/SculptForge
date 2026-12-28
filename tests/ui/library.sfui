@@ -103,6 +103,15 @@ wait 6
 wait_idle 30
 expect_no_text Save Snapshot keeps timestamped copies
 shot library-quicksave
+# A beta installed beside the stable app keeps its snapshots in a folder of its own; the tab shows both apps', the other's marked.
+# (Both, so that it holds in a beta's build too: there the stable app's are the marked ones.)
+copy data/QuickSaveOther.txt "$LIBRARY/QuickSave Beta/Beta study.sfproj"
+copy data/QuickSaveOther.txt "$LIBRARY/QuickSave/Stable study.sfproj"
+wait 6
+wait_idle 30
+expect_text Beta study
+expect_text Stable study
+shot library-quicksave-both
 
 key ,
 expect_value library_open == 0
