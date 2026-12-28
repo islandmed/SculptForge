@@ -48,6 +48,15 @@ LowerThreadPriority::~LowerThreadPriority() {
 #endif
 }
 
+bool drawingThreadFirst() {
+#if defined(_WIN32)
+    if (const char* v = std::getenv("SF_DRAW_FIRST"); v && *v == '0') return true;
+    return SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST) != 0;
+#else
+    return true;
+#endif
+}
+
 ThreadPool::ThreadPool(int threads) {
     for (int i = 1; i < threads; ++i) workers_.emplace_back([this] { workerLoop(); });
 }
