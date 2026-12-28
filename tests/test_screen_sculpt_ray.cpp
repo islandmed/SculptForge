@@ -24,11 +24,12 @@ namespace {
 // One stroke along the top of the ring. Every `every` dabs, rays round the pen and beside it: MeshRay against every point through every dab.
 // `back`: the dabs go to and fro over one place this wide (radians), 0: straight on. `side`: rays each way from the pen's.
 void against(const Mesh& start, const char* name, BrushType type, float radius, int dabs, float back, int every, int side,
-             const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}, bool invert = false, bool boxes = false, int close = 0, bool mirror = false, bool summed = false) {
+             const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}, bool invert = false, bool boxes = false, int close = 0, bool mirror = false, bool summed = false,
+             const ScreenSculpt::Weight& imageWeight = {}, const ScreenSculpt::Weight& imageAtReach = {}) {
     BVH tree;
     tree.build(start);
     MeshRay ray;
-    ray.begin(start, tree, weight, atReach);
+    ray.begin(start, tree, weight, atReach, imageWeight, imageAtReach);
     SymCopy across; // (a mirrored stroke's image: across the plane z = 0)
     across.m[2][2] = -1.0f;
     if (summed) ray.mirror(across);
@@ -79,8 +80,10 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
                 ScreenSculpt::Point q;
                 q.x = bent.positions[v], q.from = keeps[v];
                 if (weight) q.weight = weight(uint32_t(v));
+                float other = imageWeight ? imageWeight(uint32_t(v)) : q.weight;
+                if (imageAtReach && other >= 0.0f && imageAtReach(uint32_t(v)) < 0.0f) other = -1.0f;
                 if (atReach && q.weight >= 0.0f && atReach(uint32_t(v)) < 0.0f) q.weight = -1.0f; // (not there: it stays where it was)
-                const ScreenSculpt::OnMesh::Image image{&across, q.weight};
+                const ScreenSculpt::OnMesh::Image image{&across, other};
                 if (dab.take(q, false, glm::vec3(0.0f), summed ? &image : nullptr)) bent.positions[v] = q.x;
                 keeps[v] = q.from;
             }
@@ -95,6 +98,12 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
             laid(e);
         }
         stale = true;
+    }
+    if (summed) { // a plane's points, where each side holds them as much as its own eye and mask say
+        float most = 0.0f;
+        for (uint32_t v = 0; v < start.vertexCount(); v += 7) most = std::max(most, glm::distance(ray.place(v), bent.positions[v]));
+        if (!(most < 1e-4f * radius)) std::printf("  a plane's point %.5f r off\n", double(most / radius));
+        CHECK(most < 1e-4f * radius);
     }
     std::printf("%s brush %d radius %.2f, %d dabs: %zu rays, hit or miss differs on %zu, depth over 1e-4 r on %zu, worst %.5f r; pen's cast %.3f ms a dab\n", name, int(type), radius, dabs, rays,
                 differ, over, worst, ms / double(dabs));
@@ -215,6 +224,23 @@ TEST(mesh_ray_is_the_ray_with_a_mirrored_strokes_dabs) {
 }
 
 // With a mirror: two dabs a place, their reaches apart and (where the stroke comes to the plane) across one another.
+// A mask that differs from side to side, and faces that one eye has and the other hasn't: each side of a mirrored stroke asks its own.
+TEST(mesh_ray_is_the_ray_with_a_mirrored_strokes_two_masks) {
+    const Mesh ring = makeTorus(400, 2.0f);
+    const auto slope = [&](float at, float scale) {
+        return ScreenSculpt::Weight([&ring, at, scale](uint32_t v) { return std::clamp((ring.positions[v].z - at) * scale + 0.5f, 0.0f, 1.0f); });
+    };
+    const auto part = [&](float above) { return ScreenSculpt::Weight([&ring, above](uint32_t v) { return ring.positions[v].z > above ? -1.0f : 1.0f; }); };
+    const ScreenSculpt::Weight free([](uint32_t) { return 1.0f; });
+    for (const BrushType type : {BrushType::Clay, BrushType::Standard, BrushType::Crease})
+        for (const float radius : {0.08f, 0.25f}) {
+            against(ring, "two masks", type, radius, 100, 0.6f, 20, 3, slope(0.0f, 3.0f), {}, false, true, 0, false, true, slope(0.1f, -5.0f));
+            against(ring, "a mask on the pen's side alone", type, radius, 100, 0.6f, 20, 3, part(0.05f), {}, false, true, 0, false, true, free);
+            against(ring, "covered for the pen", type, radius, 100, 0.6f, 20, 3, {}, part(0.02f), false, true, 0, false, true);
+            against(ring, "covered for each", type, radius, 100, 0.6f, 20, 3, slope(0.0f, 2.0f), part(0.08f), false, true, 0, false, true, {}, part(-0.03f));
+        }
+}
+
 TEST(mesh_ray_is_the_ray_with_a_mirror) {
     const Mesh ring = makeTorus(640, 2.0f);
     for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Crease})

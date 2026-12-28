@@ -337,6 +337,8 @@ public:
         struct Stands {
             glm::vec3 x{0.0f}, normal{0.0f}, lean{0.0f}; // lean: how fast the weights grow there
             float weight = 1.0f;                         // below 0: not there. Asked once a point and stroke
+            float otherWeight = 1.0f;                    // the same two for a mirrored stroke's image (Press::imageWeight, imageAtReach)
+            glm::vec3 otherLean{0.0f};
         };
         virtual Stands point(uint32_t v) = 0;
         virtual glm::vec3 place(uint32_t v) = 0; // its x alone
