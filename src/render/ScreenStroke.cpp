@@ -384,13 +384,7 @@ size_t ScreenPicture::bytes() const {
     return of(w_, h_, 4 + 4) + of(movedFor_.x, movedFor_.y, 4) + of(factsW_, factsH_, 8 + 8) + of(aloneW_, aloneH_, 4) + of(behindW_, behindH_, 4 + 4) + surface_.bytes();
 }
 
-bool ScreenPicture::hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth,
-                         const std::function<bool()>& facts, std::vector<uint8_t>* takes) {
-    if (takes) takes->clear();
-    static const bool never = [] { const char* v = std::getenv("SF_PICTURE_FAIL"); return v && *v == '1'; }(); // (tests: a driver that can't)
-    if (never) failed_ = true;
-    if (failed_) return false;
-    if (failed_ || !drawFbo || !resolveFbo || rect.z <= 0 || rect.w <= 0) return false;
+bool ScreenPicture::program() {
     if (!prog_) {
         const auto link = [](const char* vsText, const char* fsText) {
             GLuint vs = compile(GL_VERTEX_SHADER, vsText), fs = compile(GL_FRAGMENT_SHADER, fsText);
@@ -410,6 +404,24 @@ bool ScreenPicture::hold(GLuint drawFbo, GLuint resolveFbo, int width, int heigh
         if (!prog_) return failed_ = true, false;
         gl::GenVertexArrays(1, &vao_);
     }
+    return true;
+}
+
+void ScreenPicture::ahead(int part, const PictureSurface::Look& look) {
+    if (failed_) return;
+    if (part == 0) program();
+    else if (part <= PictureSurface::kPrograms) surface_.link(part - 1);
+    else surface_.rehearse(look);
+}
+
+bool ScreenPicture::hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth,
+                         const std::function<bool()>& facts, std::vector<uint8_t>* takes) {
+    if (takes) takes->clear();
+    static const bool never = [] { const char* v = std::getenv("SF_PICTURE_FAIL"); return v && *v == '1'; }(); // (tests: a driver that can't)
+    if (never) failed_ = true;
+    if (failed_) return false;
+    if (failed_ || !drawFbo || !resolveFbo || rect.z <= 0 || rect.w <= 0) return false;
+    if (!program()) return false;
     const auto texture = [](GLuint& t, GLint format, int w, int h, GLenum from, GLenum type) {
         if (!t) gl::GenTextures(1, &t);
         gl::BindTexture(GL_TEXTURE_2D, t);

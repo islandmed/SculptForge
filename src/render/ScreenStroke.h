@@ -53,6 +53,9 @@ public:
     void forget();        // no picture is wanted for now: its textures, not the programs; hold() makes them anew
     size_t bytes() const; // what those hold on the card, at 4 bytes a pixel of depth
     bool failed() const { return failed_; }
+    // Its programs before the first press needs them, in kAheadParts pieces (each can take a long frame), the last one a tiny stroke on nothing.
+    static constexpr int kAheadParts = PictureSurface::kPrograms + 2;
+    void ahead(int part, const PictureSurface::Look& look);
     // Keeps the view of `drawFbo` (its depth) and `resolveFbo` (its colour), and reads the depths of `rect` (x, y, w, h).
     // `facts`, if any, draws the Part under the brush into the bound target (the mesh shader's FACTS); the depths are its own then.
     // `takes`: how much of a dab each pixel takes, 255 all, 0 masked; laid out as `depth`, empty without `facts`.
@@ -77,6 +80,7 @@ public:
     PictureSurface& surface() { return surface_; }
 
 private:
+    bool program();
     void bind(GLuint prog, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot);
     void nothingMoved(); // moved_ for this picture, unless it is there: only setMoved() and its drawing need it
     glm::ivec2 movedFor_{0};

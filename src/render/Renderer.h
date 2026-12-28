@@ -21,6 +21,7 @@
 #include "render/ScreenStroke.h"
 #include "render/StillRender.h"
 
+#include <set>
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
@@ -375,6 +376,10 @@ public:
     // `facts`: what each pixel is comes along, for the card (drawFacts), and into `takes`, where the Part has a mask, how much of a dab each
     // takes: 255 all, 0 masked, laid out as `depth`; empty: all of it everywhere.
     void setPictureWanted(bool on) { pictureWanted_ = on; }
+    // The shown model takes such strokes: their programs are made while the view rests (RendererAhead.cpp). pictureProgramsReady: all of them are, for
+    // the Part as it was last drawn; a press before that would wait for them.
+    void setPictureAhead(bool on) { pictureAhead_ = on; }
+    bool pictureProgramsReady() const { return aheadPicture_; }
     bool holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool facts = false,
                      std::vector<uint8_t>* takes = nullptr);
     // The frame as drawn can be one: beside other Parts not with X-Ray, a see-through cutter or an active Part of glass.
@@ -560,7 +565,10 @@ public:
         for (int f = 0; f < kVariants; ++f) n += (f & kMicro) && (f & kLive) && programs_[f].warm ? 1 : 0;
         return n;
     }
-    bool liveProgramWantsFrame() const { return liveProgramWanted_; } // one is still to be made, once the view rests
+    bool strokeProgramsWantFrame() const { return aheadWanted_; } // some a stroke or a big undo needs are still to be made, once the view rests (RendererAhead.cpp)
+    int strokeProgramsMade() const { return aheadMade_; }         // ... made so far at rest, and the time they took
+    double strokeProgramsMs() const { return aheadMs_; }
+    int strokeProgramsLate() const { return aheadLate_; }         // (tests) those a stroke had to make itself: 0
     // At rest (still 150 ms, no stroke) an over-budget mesh draws in full detail when one full frame fits the still-frame
     // budget (100 ms, from the measured GPU time per triangle); else it stays coarse (coarsePreviewOnly: the info line
     // says so). coarseStillWanted: the last frame drew coarse and full detail follows once the view has been still long
@@ -796,9 +804,9 @@ private:
         // A mesh with a micro level (core/Micro.h) draws through this instead of the buffers above.
         std::shared_ptr<MicroRenderer> micro;
         size_t microDrawn = 0;
-        // The stroke-only programs (GHOST, draft FLAT) warmed for these features (drawSlot; -1: not yet), and
-        // the frames drawn while waiting (the open's first frame isn't made slower).
-        mutable int strokeWarmed = -1, strokeWarmFrames = 0;
+        // aheadOfStroke: the frames drawn so far (the open's first frame isn't made slower), and whether the stroke uploads' path has been taken once.
+        mutable int strokeFrames = 0;
+        mutable bool strokeUploaded = false;
     };
     MeshSlot& slot(uint32_t id); // created on first use
     static void freeSlot(MeshSlot& s);
@@ -853,7 +861,28 @@ private:
     static bool sameLook(const RenderSettings& a, const RenderSettings& b); // nothing the picture shows as it was at the press differs
     RenderSettings pictureSettings_; // the last whole view's
     bool factsPass_ = false;
-    int factsWarmed_ = -1;
+    // What a stroke needs, made before it (RendererAhead.cpp).
+    struct AheadStep {
+        enum class What : uint8_t { Mesh, Picture } what = What::Mesh;
+        int features = 0; // Mesh: the program's; Picture: which part of ScreenPicture::ahead
+        int target = 0;   // Mesh: samples a pixel, or the facts' target
+        bool picture = false; // a stroke on the picture waits for it at its press
+    };
+    struct AheadTarget { GLuint fbo = 0, textures[3] = {}, buffers[2] = {}; };
+    std::vector<AheadStep> strokeNeeds(const MeshSlot& s, int features, int samples) const; // THE list, without what is made already
+    static int aheadKey(const AheadStep& a);
+    int drawnSamples() const { return std::max(viewSamples_, 1); } // (not asked of the driver, each frame: that waits for its thread)
+    bool aheadMay(const RenderSettings& settings) const;
+    void aheadTook(const AheadStep& a, double ms);
+    void aheadUsed(int features);
+    void aheadOfStroke(const MeshSlot& s, int features, const RenderSettings& settings, const std::function<void(const MeshProgram*)>& use);
+    void aheadOfPicture(const RenderSettings& settings);
+    static bool makeAheadTarget(AheadTarget& t, int target);
+    static void dropAheadTarget(AheadTarget& t);
+    std::set<int> aheadDone_;
+    bool pictureAhead_ = false, aheadWanted_ = false, aheadPicture_ = false;
+    double aheadSpent_ = 0.0, aheadCarried_ = 0.0, aheadMs_ = 0.0; // this frame's, the part of it before draw(), all
+    int aheadMade_ = 0, aheadLate_ = 0;
     bool drawFacts();
     bool drawBehind(const Camera& camera); // for holdPicture where other Parts are shown: the view without the active one
     Viewport pictureViewport_; // the held view's, as draw() had it
@@ -1001,7 +1030,6 @@ private:
     // pixel of every micro level cost 1.7 times as much.
     static constexpr int kLive = kNormalMap;
     MeshProgram programs_[kVariants];
-    bool liveProgramWanted_ = false, liveProgramMade_ = false; // in the last frame (drawMicro)
     void drawMicro(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings);
     std::string programError_;
     const MeshProgram* meshProgram(int features);

@@ -5033,6 +5033,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
         }
         pictureHeld_ = false; // (the view or the window changed: the scene again)
     }
+    if (!viewport.secondary) aheadOfPicture(settings);
     pictureFrom_ = glm::ivec3(0);
     // The view target as this frame left it, for holdPicture: what of it goes where in the window.
     const auto keepForPicture = [&](int w, int h, const glm::ivec4& source, const glm::ivec4& to, const glm::vec4& surround, const Viewport& as) {
@@ -5317,7 +5318,7 @@ void Renderer::drawReferences(bool behind, const glm::mat4& view, const glm::mat
 
 void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, const RenderSettings& settings,
                     const Viewport& viewport) {
-    if (!thumbnailPass_) liveProgramWanted_ = liveProgramMade_ = false; // (drawMicro)
+    if (!thumbnailPass_) aheadWanted_ = false, aheadSpent_ = std::exchange(aheadCarried_, 0.0); // (RendererAhead.cpp)
     if (!settings.motionProxy) lodBudget_ = triangleBudget(settings); // (sync builds coarse levels of meshes over it)
     // SF_FRAME_LOG=ms (App.cpp): a draw slower than that says where its time went (lit spheres, environment, Parts).
     static const double drawLogMs = std::getenv("SF_FRAME_LOG") ? std::atof(std::getenv("SF_FRAME_LOG")) : -1.0;
@@ -6155,13 +6156,14 @@ void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, int litspher
                          (glassPass_ == 1 ? kGlass : 0) | (factsPass_ ? kFacts : 0);
     const MeshProgram* p = meshProgram(features);
     if (!p) return;
-    // Clusters whose shading waits draw with a program of their own. It is made ready at rest, by a draw that shows nothing (some drivers finish a program
-    // at its first draw): the first big undo must not wait for it. That frame is a long one (260 ms on Mesa with an M1 Pro): never while the view moves
-    // or a stroke runs, one program a frame, and the app draws on until it had it (liveProgramWantsFrame).
+    // Clusters whose shading waits draw with a program of their own, made ready at rest by a draw that shows nothing (RendererAhead.cpp): the first big
+    // undo must not wait for it.
     const bool lives = s.micro->liveClusters() > 0;
     MeshProgram& own = programs_[meshProgramKey(features | kLive)];
-    const bool wanted = !lives && !own.warm && !own.failed && !factsPass_ && !thumbnailPass_ && !settings.fullDetail;
-    const bool warms = wanted && !liveProgramMade_ && !settings.motionProxy && !settings.stroking && settings.stillSeconds >= 0.15;
+    std::vector<AheadStep> needs;
+    if (!factsPass_ && !thumbnailPass_ && !settings.fullDetail) needs = strokeNeeds(s, features, drawnSamples());
+    if (lives && !needs.empty()) aheadUsed(features | kLive);
+    const bool wanted = !lives && !needs.empty(), warms = wanted && aheadMay(settings);
     const auto warmStart = std::chrono::steady_clock::now();
     const MeshProgram* live = lives || warms ? meshProgram(features | kLive) : nullptr;
     if (live == p) live = nullptr; // (the driver won't have it: the stored shading, late)
@@ -6212,10 +6214,9 @@ void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, int litspher
         gl::CullFace(xrayCull_);
     }
     const_cast<MeshSlot&>(s).microDrawn = s.micro->draw(p->id, live ? live->id : 0, frameCull_, frameProj_, frameViewport_, budget, target);
-    if (live && s.microDrawn) own.warm = true, liveProgramMade_ |= warms;
-    if (wanted && !own.warm && !own.failed && s.microDrawn) liveProgramWanted_ = true;
-    if (static const bool log = std::getenv("SF_FRAME_LOG") != nullptr; log && live && warms)
-        SDL_Log("program for shading that waits made ready in %.1f ms (features 0x%x)", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - warmStart).count(), unsigned(features));
+    if (live && s.microDrawn) own.warm = true;
+    if (warms && live && s.microDrawn) aheadTook(needs.front(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - warmStart).count());
+    else if (wanted && !own.failed && s.microDrawn) aheadWanted_ = true;
     if (xrayCull_) gl::CullFace(GL_BACK);
     lastDrawn_ += s.microDrawn;
 }
@@ -6432,14 +6433,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
                               !s.coarse->groups.empty() && p->coarseGroups >= 0;
     const bool coarseAllowed = (!perTriangle || coarseGroups) && !(active && settings.wireframe);
     if (waits && !factsPass_) waitDrawn_ = true;
-    if (pictureWanted_ && active && !factsPass_ && !thumbnailPass_ && factsWarmed_ != features) { // (built at the first press, they made it a frame of a quarter second)
-        factsWarmed_ = features;
-        const auto start = std::chrono::steady_clock::now();
-        meshProgram(features | kFacts);
-        picture_.surface().warm();
-        SDL_Log("picture stroke: programs ready in %.1f ms", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
-        gl::UseProgram(p->id);
-    }
+    if (features & (kGhost | kFacts)) aheadUsed(features);
     const size_t budget = !coarseLod_ ? 0 : waits && settings.motionProxy ? waitingBudget(triangleBudget(settings)) : triangleBudget(settings);
     // (While a stroke's edits wait for their levels, all of it in full: edited clusters in full beside coarse ones
     // would leave seams, and squeeze the rest to the coarsest level.)
@@ -6483,41 +6477,11 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
     // The back faces left in clusters along the silhouette: the GPU skips them too when they can't show.
     if (cullBackfaces_ || xrayCull_) gl::Enable(GL_CULL_FACE);
     if (xrayCull_) gl::CullFace(xrayCull_);
-    // The first stroke's own GL work, done a frame after the Part first shows instead (the open's first frame stays as
-    // it was): its programs below (GHOST, draft FLAT) compile on first use, and drivers that compile only at the first
-    // draw (NVIDIA on Windows) stalled the first stroke of every session 1-1.8 s. Each draws one cluster here, under
-    // the main draw (same depth: it paints over it), and that cluster's vertices go up once as a stroke upload does.
-    // SF_NO_STROKE_WARM=1 leaves it out (to compare); SF_FRAME_LOG says what it cost.
-    static const bool noWarm = std::getenv("SF_NO_STROKE_WARM") != nullptr;
-    if (active && !noWarm && !factsPass_ && !waitsFor(s.id) && !thumbnailPass_ && !settings.fullDetail && !textured && !normalMapped && drawAlpha_ >= 1.0f && !xrayCull_ && !drawClusters_.empty() &&
-        s.strokeWarmed != features && s.strokeWarmFrames++ >= 1) {
-        s.strokeWarmed = features;
-        const auto warmStart = std::chrono::steady_clock::now();
-        const std::vector<uint32_t> one{drawClusters_.front()};
-        const auto range = s.order.clusters()[one[0]];
-        std::vector<PackedVertex> verts(range.vertexCount);
-        if (!verts.empty()) { // (BufferSubData of what is there: the stroke uploads' path, nothing changes)
-            const GLintptr at = GLintptr(size_t(range.firstVertex) * sizeof(PackedVertex));
-            const GLsizeiptr bytes = GLsizeiptr(verts.size() * sizeof(PackedVertex));
-            gl::BindBuffer(GL_ARRAY_BUFFER, s.vertexBuffer);
-            gl::GetBufferSubData(GL_ARRAY_BUFFER, at, bytes, verts.data());
-            gl::BufferSubData(GL_ARRAY_BUFFER, at, bytes, verts.data());
-            gl::BindBuffer(GL_ARRAY_BUFFER, 0);
-        }
-        const size_t drawn = lastDrawn_;
-        for (int k = 1; k < 4; ++k) {
-            if ((k & 2) && perTriangle) continue; // (draft strokes draw per-triangle data in full)
-            if (const MeshProgram* pg = meshProgram(features | ((k & 1) ? kGhost : 0) | ((k & 2) ? kFlat : 0))) {
-                bind(pg);
-                if (k & 1) gl::Uniform1i(pg->ghostGroups, 0); // (no dabs: the surface as it is)
-                drawClusters(s, one, GL_TRIANGLES, DrawPart::Triangles, -1);
-            }
-        }
+    // What a stroke will draw with, made now while nobody waits for it (RendererAhead.cpp: the list, and why).
+    if (active && !factsPass_ && !waits && drawAlpha_ >= 1.0f && !xrayCull_ && !(features & kGlass)) {
+        aheadOfStroke(s, features, settings, bind);
         bind(p);
-        lastDrawn_ = drawn;
-        if (static const bool log = std::getenv("SF_FRAME_LOG") != nullptr; log)
-            SDL_Log("stroke programs warmed in %.1f ms (features 0x%x)",
-                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - warmStart).count(), unsigned(features));
+        gl::BindVertexArray(s.vao);
     }
     // The predictive preview (render/Ghost.h): the clusters a ghost dab reaches draw with the GHOST program, the
     // rest as usual (most of the mesh, which then doesn't pay for the preview).
@@ -6559,6 +6523,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
     for (int k = 1; k < 4; ++k) {
         if (extraClusters_[k].empty()) continue;
         if (const MeshProgram* pg = meshProgram(features | ((k & 1) ? kGhost : 0) | ((k & 2) ? kFlat : 0))) {
+            aheadUsed(features | ((k & 1) ? kGhost : 0) | ((k & 2) ? kFlat : 0));
             bind(pg);
             if (k & 1) setGhostUniforms(*pg);
             if ((k & 1) && grabbed) grab_.bind();

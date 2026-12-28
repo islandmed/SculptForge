@@ -954,6 +954,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/render/Renderer.cpp
     src/render/RendererStill.cpp
     src/render/RendererPicture.cpp
+    src/render/RendererAhead.cpp
     src/render/StillImage.cpp
     src/render/UvView.cpp
     src/render/MicroFocus.cpp
@@ -2305,6 +2306,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(first_start_check_ipad first_start_check_ipad --size 2048x2732) # (the machine check runs, as for a person)
     set_tests_properties(ui_first_start_check_ipad PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1")
     sculptforge_ui_test(new_engine_button new_engine_button --size 1280x720)
+    set_tests_properties(ui_stroke_programs_ready PROPERTIES # (SF_PICTURE_AT_ONCE=0: the press waits for no program, as for a person)
+                         ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_AT_ONCE=0;SF_STROKE_BACKLOG=0;SF_FRAME_LOG=1000")
     sculptforge_ui_test(new_engine_button_1440 new_engine_button --size 1440x900)
     set_tests_properties(ui_new_engine_button ui_new_engine_button_1440 PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
     # (SF_STROKE_BACKLOG=0: every dab of the stroke as before is laid; on a slow computer it leaves out some at its start, 2 to 7 on GitHub, and was a third lower there)
