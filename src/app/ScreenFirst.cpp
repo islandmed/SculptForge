@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <future>
 #include <string>
 
 namespace sf {
@@ -109,7 +110,12 @@ std::optional<SymCopy> App::screenFirstCopy() {
     if (!on || symmetry_.radialOn() || (symmetry_.bind && bindMirror_)) return std::nullopt;
     refreshSymmetryPivot(); // (a moved Part, local axes)
     const std::vector<SymCopy> copies = Sculptor::copies(symmetry_);
-    if (copies.size() != 2 || copies[1].handedness() > 0.0f || copies[1].offset != glm::vec3(0.0f)) return std::nullopt;
+    if (copies.size() != 2) return std::nullopt;
+    if (!ScreenSculpt::mirrors(copies[1])) { // (never a stroke on one side alone with symmetry on: refused, today's brush takes it)
+        static glm::mat3 told(0.0f);
+        if (std::exchange(told, copies[1].m) != copies[1].m) SDL_Log("picture stroke: this mirror can't be painted from the picture, the mesh takes its strokes");
+        return std::nullopt;
+    }
     return copies[1];
 }
 
@@ -262,7 +268,10 @@ void App::screenFirstGround() {
     const size_t before = pictureTaken_.holds(doc_.mesh, picture_->press.each) ? pictureTaken_.who.size() : 0;
     // Not one with marks still waiting for the renderer: a change under the pen couldn't be told from them. That stroke is done again instead.
     const bool quiet = pictureStrokes_.empty() && !(solver_ && solver_->busy()) && !doc_.mesh.dirty() && doc_.mesh.changeStamp != 0;
-    if (picture_->copy && quiet && pictureTwins_ && pictureTwins_->fits(doc_.mesh, *picture_->copy)) picture_->press.twins = pictureTwins_;
+    if (picture_->copy && quiet) { // (the list from aside: 5 ms for it at most; without it the second laying puts the planes right)
+        if (pictureTwinsAhead_.making.valid() && pictureTwinsAhead_.making.wait_for(std::chrono::milliseconds(5)) == std::future_status::ready) screenFirstTwinsTaken();
+        if (pictureTwins_ && pictureTwins_->fits(doc_.mesh, *picture_->copy)) picture_->press.twins = pictureTwins_, ++pictureTwinPresses_;
+    }
     // Covered faces of another shell are out of the dabs' planes here and of their moves at the lay (ScreenSculptCover.h).
     picture_->covered.reset();
     picture_->points = std::make_shared<PicturePoints>();
@@ -518,8 +527,64 @@ bool App::screenFirstDab(float x, float y, float pressure) {
     return hit;
 }
 
+// The mirrored points' list (ScreenSculpt::twins), made away from the pen: the mesh is copied 2 ms a frame, the list made from the copy on a thread of its own
+// with its own few threads. A list from before a change is never wrong (Twins::at looks at the points), only short of pairs.
+void App::screenFirstTwins() {
+    PictureTwinsAhead& a = pictureTwinsAhead_;
+    // (While strokes are laid the mesh, and the list, are the solver thread's.)
+    if (!pictureStrokes_.empty() || (solver_ && solver_->busy())) return;
+    if (a.making.valid()) {
+        if (a.making.wait_for(std::chrono::seconds(0)) == std::future_status::ready) screenFirstTwinsTaken();
+        else redrawIn(0.05);
+        return;
+    }
+    const Mesh& mesh = doc_.mesh;
+    const std::optional<SymCopy> copy = screenFirstOn() && mesh.vertexCount() >= heavyFrom() ? screenFirstCopy() : std::nullopt;
+    const auto drop = [&a] { a.positions = {}, a.used = {}, a.change = 0; };
+    if (!copy) return drop();
+    if (screenFirst_ != ScreenFirst::Off || picture_ || drag_ != Drag::None || strokeDraining() || doc_.sculptor.strokeActive() || mesh.dirty() || mesh.trianglesDirty() || mesh.changeStamp == 0) return;
+    if (pictureTwins_ && pictureTwins_->fits(mesh, *copy) && pictureTwinsAt_ == mesh.changeStamp) return drop();
+    const Uint64 t0 = SDL_GetTicksNS();
+    const size_t n = mesh.vertexCount();
+    if (a.change != mesh.changeStamp || a.stamp != mesh.triangleStamp || a.copy.m != copy->m || a.copy.pivot != copy->pivot) {
+        a.positions.clear(), a.used.clear(), a.positions.reserve(n), a.used.reserve(n);
+        a.copy = *copy, a.change = mesh.changeStamp, a.stamp = mesh.triangleStamp, a.frames = 0, a.ms = a.worst = 0.0;
+    }
+    while (a.positions.size() < n && msSince(t0) < 2.0) {
+        const size_t from = a.positions.size(), to = std::min(n, from + (size_t(1) << 16));
+        a.positions.insert(a.positions.end(), mesh.positions.begin() + from, mesh.positions.begin() + to);
+        for (size_t v = from; v < to; ++v) {
+            const auto ring = mesh.neighbors(uint32_t(v));
+            a.used.push_back(ring.begin() != ring.end());
+        }
+    }
+    const double took = msSince(t0);
+    ++a.frames, a.ms += took, a.worst = std::max(a.worst, took);
+    if (a.positions.size() == n) {
+        a.making = std::async(std::launch::async, [positions = std::move(a.positions), used = std::move(a.used), copy = a.copy, stamp = a.stamp] {
+            const Uint64 t1 = SDL_GetTicksNS();
+            LowerThreadPriority lower;
+            ThreadPool own(std::max(1, ThreadPool::shared().threads() / 2)); // (the frame's work never waits for this one's, or goes on one thread for it)
+            PoolInstead beside(own);
+            auto made = ScreenSculpt::twins(positions, used, copy, stamp);
+            SDL_Log("picture stroke: twins made at rest in %.1f ms on %d threads, %.0f MB kept, %.0f MB while made", msSince(t1), own.threads(), double(made->of.size()) * sizeof(uint32_t) * 1e-6,
+                    double(positions.size()) * (sizeof(glm::vec3) + 1 + 2 + 2 * sizeof(uint32_t)) * 1e-6);
+            return made;
+        });
+        a.positions = {}, a.used = {};
+    }
+    redrawIn(0.0);
+}
+
+void App::screenFirstTwinsTaken() {
+    pictureTwins_ = pictureTwinsAhead_.making.get();
+    pictureTwinsAt_ = pictureTwinsAhead_.change;
+    SDL_Log("picture stroke: the mesh copied for the twins in %d frames, %.1f ms in all, the longest %.1f", pictureTwinsAhead_.frames, pictureTwinsAhead_.ms, pictureTwinsAhead_.worst);
+}
+
 void App::screenFirstShow() {
     screenFirstGather();
+    screenFirstTwins();
     const bool landing = afterLiftBusy(); // (also in the frame of the swap: the card copies the whole stroke there, and the scene drawn behind it made 34 ms of 25)
     afterLiftStep();
     screenFirstNear();
@@ -689,9 +754,11 @@ void App::screenFirstLay(PictureStroke& p) {
         if (!pictureTwins_ || !pictureTwins_->fits(doc_.mesh, *p.copy)) {
             const Uint64 t1 = SDL_GetTicksNS();
             pictureTwins_ = ScreenSculpt::twins(doc_.mesh, *p.copy);
+            pictureTwinsAt_ = doc_.mesh.changeStamp;
             SDL_Log("picture stroke: the mirrored points found their twins in %.1f ms", msSince(t1));
         }
         pictureScratch_.twins = pictureTwins_.get();
+        pictureTwinsCurrent_ = pictureTwinsAt_ == doc_.mesh.changeStamp;
     }
     if (p.pic.strokesOn() > 1 || p.pic.doubted()) {
         ++pictureSeconds_;
@@ -814,6 +881,7 @@ void App::screenFirstDone() {
     firstDabPending_ = waits;
     std::shared_ptr<PictureStroke> p = std::move(pictureStrokes_.front());
     pictureStrokes_.pop_front(), ++pictureLaid_;
+    if (p->copy && pictureTwinsCurrent_) pictureTwinsAt_ = doc_.mesh.changeStamp; // (a mirrored stroke keeps the pairs)
     if (afterLiftBusy()) pictureOnMesh_.push_back(p);
     SDL_Log("picture stroke: on the mesh and with the renderer %.1f ms after the lift, %zu more waiting, undo steps %zu", msSince(p->lift), pictureStrokes_.size(), doc_.undo.undoCount());
     pictureSpare_ = std::move(p); // (cleared by its next begin)

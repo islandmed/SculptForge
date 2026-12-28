@@ -69,6 +69,8 @@ public:
         }
     };
     static std::shared_ptr<const Twins> twins(const Mesh& mesh, const SymCopy& copy);
+    // The same from a copy of the mesh taken aside (another thread may then make it): `used`, not 0 for a point of a triangle; `stamp` as Twins::stamp.
+    static std::shared_ptr<const Twins> twins(std::span<const glm::vec3> positions, std::span<const uint8_t> used, const SymCopy& copy, uint64_t stamp);
     struct Scratch { // kept between strokes, so its memory is
         std::vector<uint32_t> reached; // the points in reach of the stroke
         bool apart = false;            // (tests: every dab by itself, however close)
@@ -101,6 +103,7 @@ public:
     // ... and the stroke has a mirror image: each dab moves a point by what it does there and by the image, in `copy`, of what it does at the point's image, both
     // from the same place. Before ground(); points taken without this image (or its twins) are given up: ground() again. False (and no image): `copy` isn't its own inverse, as a mirror is.
     bool mirror(const SymCopy& copy);
+    static bool mirrors(const SymCopy& copy); // one mirror plane: what mirror() takes
     const SymCopy* image() const { return twice_ ? &copy_ : nullptr; } // this one's own
     // After begin(): one of `each` points of the mesh (rounded down to a power of two), all over it, goes along with this stroke's dabs and those of the strokes
     // begun on this picture. Each dab has its plane from them as the pen draws, and lay() takes those very dabs: the same ones however late it comes.

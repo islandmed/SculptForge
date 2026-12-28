@@ -1,7 +1,6 @@
 # cold (the number of points that counts as heavy and SF_PICTURE_SYMMETRY are read once per process)
 # Strokes on the picture with one mirror (X): both sides move, alike, as the way it was before leaves them; undo, redo, strokes waiting and a turned view take
-# both sides along; a moved and turned Part with local axes; faces of another piece that cover one side alone. (CMakeLists.txt: SF_PICTURE_SYMMETRY=1,
-# SF_PICTURE_LAY_AHEAD=0.)
+# both sides along; a moved and turned Part with local axes; faces of another piece that cover one side alone. (CMakeLists.txt: SF_PICTURE_SYMMETRY=1.)
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=4
 wait 0.2

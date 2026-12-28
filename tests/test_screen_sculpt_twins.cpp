@@ -33,6 +33,18 @@ TEST(screen_sculpt_twins_are_the_points_at_each_others_image) {
     CHECK(wrong == 0);
     CHECK(list->at(m, 2 * n) == 2 * n && list->at(m, 2 * n + 1) == 2 * n + 1);
 
+    // From a copy of the mesh taken aside: the same list.
+    std::vector<uint8_t> used(m.vertexCount());
+    for (uint32_t v = 0; v < m.vertexCount(); ++v) used[v] = m.neighbors(v).begin() != m.neighbors(v).end();
+    const auto aside = ScreenSculpt::twins(std::vector<glm::vec3>(m.positions), used, copy, m.triangleStamp);
+    CHECK(aside->fits(m, copy) && aside->of == list->of);
+
+    // What mirror() takes, asked beforehand (a mirror it can't take must never be a one-sided stroke): a turn and a copy elsewhere are none.
+    SymCopy turned = copy, elsewhere = copy;
+    turned.m = glm::mat3(glm::vec3(0, 1, 0), glm::vec3(-1, 0, 0), glm::vec3(0, 0, -1));
+    elsewhere.offset = glm::vec3(1.0f, 0.0f, 0.0f);
+    CHECK(ScreenSculpt::mirrors(copy) && !ScreenSculpt::mirrors(SymCopy{}) && !ScreenSculpt::mirrors(turned) && !ScreenSculpt::mirrors(elsewhere));
+
     // One side moved: no twins, though the list still holds; put back: they are again.
     const glm::vec3 was = m.positions[7];
     m.positions[7].y += 1.0e-6f;

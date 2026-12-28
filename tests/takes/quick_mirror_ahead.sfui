@@ -1,0 +1,24 @@
+# One mirror: while the view rests under the pen the picture is taken and the mirrored points' list is made, so the press has both; both sides move alike.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+camera 0 0
+key f
+key x
+expect_value symmetry_x == 1
+wait_idle 30
+brush_size 40
+wait 1
+mouse_move 0.52 0.45
+wait 3
+expect_value picture_ahead_taken == 1
+drag_frames 0.52 0.45 0.56 0.45 8 mirror-ahead
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value picture_strokes_laid == 1
+expect_value picture_press_twins == 1
+expect_value mesh_mirror_gap_x < 0.0001
+# (a mirrored stroke keeps the pairs: the list stays. An undo is another mesh: made again at rest.)
+wait 1
+run undo
+wait 2
