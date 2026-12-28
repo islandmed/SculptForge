@@ -689,7 +689,7 @@ const glm::vec3& MeshRay::place(uint32_t v) {
     }
     if (g.done == s.dabs.size()) return g.at.x;
     ScreenSculpt::Point p{g.at.x, g.from, g.carried, g.at.weight, v, g.at.note};
-    const ScreenSculpt::OnMesh::Image image{s.copy ? &*s.copy : nullptr, g.at.weight};
+    const ScreenSculpt::OnMesh::Image image{s.copy ? &*s.copy : nullptr, g.at.weight, g.at.lean};
     s.through(p.x, g.done, [&](const ScreenSculpt::OnMesh& d) { d.carry(p, std::exp2(2.0f * std::clamp(d.kernel.focal, -1.0f, 1.0f)), g.at.lean, s.copy ? &image : nullptr); });
     g.from = p.from, g.at.x = p.x, g.carried = p.normal, g.at.note = p.note, g.done = uint32_t(s.dabs.size());
     return g.at.x;
