@@ -31,8 +31,10 @@ bool App::verifyHeld(uint64_t before, const std::vector<glm::vec3>& from) {
     // (Laid beside the mesh while the pen was down: that has to hold it too, so a run without it says nothing about it.)
     const char* const set = std::getenv("SF_PICTURE_LAY_AHEAD");
     const bool ahead = pictureAheadUsed_.load() > 0 || (set && *set == '0');
-    const bool ok = onPicture && ahead && moved > 0 && heldMoved == 0 && (held > 0) == wantsHeld && after != before && undone && redone;
-    std::printf("held: %s%s, %zu points moved, %zu held of which %zu moved, layers %zu, Undo %s, Redo %s, %s: %s\n", onPicture ? "on the picture" : "NOT on the picture: ", onPicture ? "" : pictureWhy_.c_str(), moved, held,
+    const std::shared_ptr<PictureStroke>& last = pictureRest_ ? pictureRest_ : pictureSpare_;
+    const bool mirrored = last && last->copy, wantsMirror = onPicture && Sculptor::copies(symmetry_).size() == 2; // (both sides, each with what is held there)
+    const bool ok = onPicture && mirrored == wantsMirror && ahead && moved > 0 && heldMoved == 0 && (held > 0) == wantsHeld && after != before && undone && redone;
+    std::printf("held%s: %s%s, %zu points moved, %zu held of which %zu moved, layers %zu, Undo %s, Redo %s, %s: %s\n", mirrored ? ", both sides" : "", onPicture ? "on the picture" : "NOT on the picture: ", onPicture ? "" : pictureWhy_.c_str(), moved, held,
                 heldMoved, mesh.layers.size(), undone ? "exact" : "WRONG", redone ? "exact" : "WRONG", ahead ? "laid ahead" : "NOT laid ahead", ok ? "ok" : "FAILED");
     std::fflush(stdout);
     return ok;

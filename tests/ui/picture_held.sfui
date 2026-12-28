@@ -1,0 +1,77 @@
+# cold (the number of points that counts as heavy and SF_PICTURE_HELD are read once per process)
+# Strokes on the picture along the edge of hidden faces and of a mask: as the way it was before leaves them, and the pictures of both. (CMakeLists.txt:
+# SF_PICTURE_HELD=1, the app refuses both until then.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+wait 0.2
+camera 0 0
+key f
+key x
+wait_value symmetry_x == 0 5
+wait_idle
+interactive_strokes picture
+brush_size 60
+click "Standard##brush.standard"
+wait 0.3
+expect_value picture_strokes == 1
+
+# Hidden from just beside the pen's way on.
+run hide_rect x0=0.03 x1=1 y0=-1 y1=1
+wait_idle
+remember mesh_state_hash hidden
+expect_value mesh_mark == 0
+stroke 0.50 0.42 0.50 0.58 0.5
+wait_value picture_strokes_laid == 1
+wait_idle
+expect_value picture_strokes_before == 0
+expect_value mesh_moved > 1
+remember mesh_moved high
+shot 01-hidden-new
+camera 40 0
+wait_idle
+shot 02-hidden-new-aside
+camera 0 0
+wait_idle
+expect_value mesh_mark == 0
+run undo
+wait 0.2
+expect_value mesh_state_hash == $hidden
+click "New engine: on"
+wait 0.2
+stroke 0.50 0.42 0.50 0.58 0.5
+wait_idle
+expect_value picture_strokes_laid == 1
+shot 03-hidden-before
+camera 40 0
+wait_idle
+shot 04-hidden-before-aside
+camera 0 0
+expect_value mesh_moved < $high*0.15
+run undo
+click "New engine: off"
+run show_all
+wait_idle
+
+# A mask with its edge there.
+run mask_rect x0=0.03 x1=1 y0=-1 y1=1
+wait_idle
+remember mesh_state_hash masked
+expect_value mesh_mark == 0
+stroke 0.50 0.42 0.50 0.58 0.5
+wait_value picture_strokes_laid == 2
+wait_idle
+expect_value picture_strokes_before == 0
+expect_value mesh_moved > 1
+remember mesh_moved high2
+shot 05-mask-new
+expect_value mesh_mark == 0
+run undo
+wait 0.2
+expect_value mesh_state_hash == $masked
+click "New engine: on"
+wait 0.2
+stroke 0.50 0.42 0.50 0.58 0.5
+wait_idle
+expect_value picture_strokes_laid == 2
+shot 06-mask-before
+expect_value mesh_moved < $high2*0.15

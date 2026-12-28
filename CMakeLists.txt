@@ -2322,6 +2322,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     set_tests_properties(ui_engine_parts_processor PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_CARD=0;SF_STROKE_BACKLOG=0")
     set_tests_properties(ui_move_and_picture ui_picture_and_move ui_undo_waiting_strokes ui_undo_waiting_strokes_order ui_undo_waiting_strokes_place ui_picture_strokes_ahead PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
     set_tests_properties(ui_picture_mirror PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_SYMMETRY=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
+    set_tests_properties(ui_picture_held PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_HELD=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     sculptforge_ui_test(switch_2027_upgrade_1440 switch_2027_upgrade --size 1440x900)
     sculptforge_ui_test(switch_2027_upgrade_2880 switch_2027_upgrade --size 2880x1800)
     sculptforge_ui_test(parts_solo_chip_switch_1440 parts_solo_chip_switch --size 1440x900) # the Solo chip clears the 2027 switch note
@@ -3797,6 +3798,14 @@ if(SCULPTFORGE_BUILD_TESTS)
       add_test(NAME ui_stroke_picture_${held} COMMAND sculptforge --run "new_sphere; ${held_${held}}" --measure-stroke 1.5)
       set_tests_properties(ui_stroke_picture_${held} PROPERTIES LABELS ui TIMEOUT 90
                            ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_HELD=1;SF_PICTURE_HELD=1;SF_MEASURE_BRUSH=Standard;SF_BENCH_ONE_SIDE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000")
+    endforeach()
+    # With symmetry on: a mask, or hidden faces, on one side only. Each side holds what is held there.
+    set(held_mask_low "mask_rect x0=-1 x1=0 y0=-1 y1=0")
+    foreach(held mask mask_low all)
+      add_test(NAME ui_stroke_picture_mirrored_${held} COMMAND sculptforge --run "new_sphere; ${held_${held}}" --measure-stroke 1.5)
+      set_tests_properties(ui_stroke_picture_mirrored_${held} PROPERTIES LABELS ui TIMEOUT 90
+                           PASS_REGULAR_EXPRESSION "held, both sides: on the picture.*: ok"
+                           ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_HELD=1;SF_PICTURE_HELD=1;SF_PICTURE_SYMMETRY=1;SF_BENCH_ONE_SIDE=0;SF_MEASURE_BRUSH=Standard;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000")
     endforeach()
     # The mask is cleared, inverted or painted while two strokes still wait: they keep the mask of their press.
     foreach(then mask_clear mask_invert paint)
