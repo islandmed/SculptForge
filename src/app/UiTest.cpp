@@ -1151,6 +1151,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "clay_deep_mesh") return double(app_.doc_.sculptor.clayKeptDeep()); // the same, of the brush on the mesh
     if (name == "dabs_thinned") return double(app_.dabsThinned_); // dabs the brush on the mesh left out to keep up with the pointer, since the start
     if (name == "picture_strokes_not_ahead") return double(app_.pictureLaid_) - double(app_.pictureAheadUsed_.load()); // ... of them, those without a dab laid beside the pen
+    if (name == "picture_dabs_again_ahead") return app_.pictureAhead_ ? double(app_.pictureAhead_->doneAgain()) : 0.0; // dabs of the stroke in hand done again beside the pen by now
     if (name == "picture_strokes_again_ahead") return double(app_.pictureAgainAhead_.load()); // begun on a standing picture and done again beside the pen, all or part
     if (name == "picture_strokes_waiting") return double(app_.pictureStrokes_.size());
     if (name == "picture_strokes_dropped") return double(app_.pictureDropped_); // taken back by Undo before they were on the mesh, since the start

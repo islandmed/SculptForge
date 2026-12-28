@@ -49,6 +49,7 @@ public:
     size_t fed(const void* held) const; // its dabs handed in so far
     void feed(const void* held, const std::vector<ScreenSculpt::OnMesh>& more); // the next ones, in order
     size_t asked(const void* held) const; // with Stroke::anew: the dabs asked for so far
+    size_t doneAgain() const; // (tests) ... of the stroke in hand, whose ever: those that have found their places anew
     void ask(const void* held, const std::vector<ScreenSculpt::Dab>& more);
     std::shared_ptr<const LayAhead::Seen> seen(const void* held) const;
     // Nobody wants it any more: the batch in hand ends within a page or a dab, so whoever waits in take() is soon back, with nothing. Back at once; the stroke stays in
