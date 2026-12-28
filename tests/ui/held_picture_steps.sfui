@@ -2,6 +2,7 @@
 # A stroke that had to wait for the one before it, with another brush and size, is the stroke drawn without waiting, to the bit: on the picture, whose
 # steps are fifths of a dab, and on the mesh, where they are whole ones. It is replayed at once, before it is known which of the two takes it.
 # (CMakeLists.txt: any model counts as heavy, SF_DAB_DELAY_MS makes the first stroke, some 50 quick dabs, take 2 s.)
+# (Pinch is the stroke of the other brush: it goes today's way, on the solver thread, where SF_MOVE_LAY_MS holds it. A brush the new engine takes can't stand here.)
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=6
 key x
@@ -13,7 +14,7 @@ expect_value picture_strokes == 1
 
 # 4 px on the picture: waited for, then held.
 interactive_strokes picture
-click "Inflate##brush.inflate"
+click "Pinch##brush.pinch"
 brush_size 24
 wait 0.2
 view_drag 0.32 0.44 0.46 0.50 0.1
@@ -47,7 +48,7 @@ wait_value strokes_waiting == 0 30
 wait_idle 30
 wait_real 1
 wait 0.3
-click "Inflate##brush.inflate"
+click "Pinch##brush.pinch"
 brush_size 24
 wait 0.2
 view_drag 0.32 0.44 0.46 0.50 0.1
@@ -81,7 +82,7 @@ expect_value undo_steps == 0
 
 # 20 px on the picture: waited for, then held.
 interactive_strokes picture
-click "Inflate##brush.inflate"
+click "Pinch##brush.pinch"
 brush_size 24
 wait 0.2
 view_drag 0.32 0.44 0.46 0.50 0.1
@@ -115,7 +116,7 @@ wait_value strokes_waiting == 0 30
 wait_idle 30
 wait_real 1
 wait 0.3
-click "Inflate##brush.inflate"
+click "Pinch##brush.pinch"
 brush_size 24
 wait 0.2
 view_drag 0.32 0.44 0.46 0.50 0.1
@@ -149,7 +150,7 @@ expect_value undo_steps == 0
 
 # 90 px on the picture: waited for, then held.
 interactive_strokes picture
-click "Inflate##brush.inflate"
+click "Pinch##brush.pinch"
 brush_size 24
 wait 0.2
 view_drag 0.32 0.44 0.46 0.50 0.1
@@ -183,7 +184,7 @@ wait_value strokes_waiting == 0 30
 wait_idle 30
 wait_real 1
 wait 0.3
-click "Inflate##brush.inflate"
+click "Pinch##brush.pinch"
 brush_size 24
 wait 0.2
 view_drag 0.32 0.44 0.46 0.50 0.1
@@ -220,7 +221,7 @@ interactive_strokes on
 click "New engine: on"
 wait 0.2
 expect_value picture_strokes == 0
-click "Inflate##brush.inflate"
+click "Pinch##brush.pinch"
 brush_size 24
 wait 0.2
 view_drag 0.32 0.44 0.46 0.50 0.1
@@ -255,7 +256,7 @@ wait 0.3
 click "New engine: off"
 wait 0.2
 expect_value picture_strokes == 1
-click "Inflate##brush.inflate"
+click "Pinch##brush.pinch"
 brush_size 24
 wait 0.2
 view_drag 0.32 0.44 0.46 0.50 0.1
@@ -288,7 +289,7 @@ wait_value strokes_waiting == 0 30
 wait_idle 30
 wait_real 1
 wait 0.3
-click "Inflate##brush.inflate"
+click "Pinch##brush.pinch"
 brush_size 24
 wait 0.2
 view_drag 0.32 0.44 0.46 0.50 0.1
@@ -319,7 +320,7 @@ wait_real 1
 wait 0.3
 
 # The view turned 25 degrees and the brush size doubled after the held stroke, before it is laid: it is laid as it was drawn.
-click "Inflate##brush.inflate"
+click "Pinch##brush.pinch"
 brush_size 24
 wait 0.2
 view_drag 0.32 0.44 0.46 0.50 0.1

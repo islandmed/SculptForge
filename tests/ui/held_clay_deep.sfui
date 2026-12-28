@@ -2,6 +2,7 @@
 # A Clay stroke that had to wait for the one before it is the stroke drawn without waiting, to the bit, also where it goes to and fro until points lie far
 # below its plane: those keep the place where a dab first found them so, and are weighed by it from then on (ScreenSculpt::Point::from, PlaneKernel::byStart).
 # clay_deep_*: how many such points there were, or this would test nothing (58 of the picture's at 2880x1800, where the brush covers the least). (CMakeLists.txt: the environment of held_picture_steps, and why.)
+# (Pinch is the stroke of the other brush: it goes today's way, on the solver thread, where SF_MOVE_LAY_MS holds it. A brush the new engine takes can't stand here.)
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=6
 key x
@@ -20,7 +21,7 @@ wait 0.2
 expect_value z_intensity == 100
 
 # On the picture: waited for, then held.
-click "Inflate##brush.inflate"
+click "Pinch##brush.pinch"
 brush_size 24
 wait 0.2
 view_drag 0.32 0.44 0.46 0.50 0.1
@@ -58,7 +59,7 @@ wait_real 1
 wait 0.3
 expect_value undo_steps == 0
 
-click "Inflate##brush.inflate"
+click "Pinch##brush.pinch"
 brush_size 24
 wait 0.2
 # (its end is held until the Clay is drawn, however quick the runner)
@@ -100,7 +101,7 @@ interactive_strokes on
 click "New engine: on"
 wait 0.2
 expect_value picture_strokes == 0
-click "Inflate##brush.inflate"
+click "Pinch##brush.pinch"
 brush_size 24
 wait 0.2
 view_drag 0.32 0.44 0.46 0.50 0.1
@@ -140,7 +141,7 @@ expect_value undo_steps == 0
 click "New engine: off"
 wait 0.2
 expect_value picture_strokes == 1
-click "Inflate##brush.inflate"
+click "Pinch##brush.pinch"
 brush_size 24
 wait 0.2
 # (its end is held until the Clay is drawn, however quick the runner)
