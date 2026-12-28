@@ -47,6 +47,11 @@ bool ScreenSculpt::takes(BrushType brush) {
     }
 }
 
+// Clay and Flatten pull to a plane from both sides of it: on a thin sheet they would bring both walls onto one, so there they take a far wall's height from
+// farBehind further forward. Trim cuts one side only: plain it takes what stands over its plane, which a far wall never does, and needs no shift; inverted it lifts
+// what lies under, which a far wall always does, and needs it.
+static bool sheetShifts(const PlaneKernel& k) { return k.type == BrushType::Clay || k.type == BrushType::Flatten || (k.type == BrushType::Trim && k.sign < 0.0f); }
+
 float ScreenSculpt::OnMesh::reach() const { return rule ? kernel.r * rule->reach : kernel.r; }
 
 bool ScreenSculpt::OnMesh::offset(const Point& p, glm::vec3& by) const {
@@ -67,7 +72,15 @@ bool ScreenSculpt::OnMesh::offset(const Point& p, glm::vec3& by) const {
     }
     float away = std::sqrt(far);
     if (const float t = kernel.byStart(p.from); t > 0.0f) away = glm::length(o + (p.from - p.x) * t);
-    by = away < kernel.r ? kernel.offsetWith(p.x, brushFalloff(away, kernel.r, kernel.focal)) * (share * p.weight) : glm::vec3(0.0f);
+    glm::vec3 at = p.x; // (where its height is taken; its distance from the dab is the point's own)
+    // Which points count as the far side, by which way they face. The rim's side points (at right angles) go with the wall that moves away from them: raising, a
+    // hard switch at right angles; carving, they are the far side's already, with a ramp from .3 down to 0. Measured at a .1 r sheet's edge, after the figures.
+    if (farBehind > 0.0f && sheetShifts(kernel)) {
+        const float d = glm::dot(p.normal, kernel.areaNormal);
+        const float t = kernel.sign < 0.0f ? std::clamp((0.3f - d) / 0.3f, 0.0f, 1.0f) : d < 0.0f ? 1.0f : 0.0f;
+        at += kernel.areaNormal * (farBehind * t * t * (3.0f - 2.0f * t));
+    }
+    by = away < kernel.r ? kernel.offsetWith(at, brushFalloff(away, kernel.r, kernel.focal)) * (share * p.weight) : glm::vec3(0.0f);
     return true;
 }
 
@@ -148,7 +161,7 @@ bool ScreenSculpt::OnMesh::carry(Point& p, float kexp, const glm::vec3& leans, c
     if (others && uneven) there = kernel, there.areaNormal = otherNormal, there.areaCenter = otherCenter;
     const PlaneKernel& far = uneven ? there : kernel;
     remember(p, image);
-    if (rule || (kernel.type == BrushType::Clay && ((mine && kernel.byStart(p.from) > 0.0f) || (others && far.byStart(image->copy->point(p.from)) > 0.0f))))
+    if (rule || (sheetShifts(kernel) && (farBehind > 0.0f || (others && uneven && otherFarBehind > 0.0f))) || (kernel.type == BrushType::Clay && ((mine && kernel.byStart(p.from) > 0.0f) || (others && far.byStart(image->copy->point(p.from)) > 0.0f))))
         return take(p, true, leans, image);
     glm::vec3 a, c, by(0.0f), d1(0.0f), d2(0.0f);
     bool in = false;
@@ -224,7 +237,7 @@ std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch
             for (size_t i = b; i < e; ++i)
                 if (const uint32_t v = twins ? std::min(reached[i], twins->at(*mesh, reached[i])) : reached[i]; scattered(v, one)) parts[b / kPart].push_back(v);
         }, kPart);
-        g.pos.clear(), g.nrm.clear(), g.who.clear();
+        g.pos.clear(), g.nrm.clear(), g.who.clear(), g.was.clear(), g.wasNrm.clear();
         const auto put = [&](uint32_t v) { g.pos.push_back(mesh->positions[v]), g.nrm.push_back(mesh->normals[v]), g.who.push_back(v); };
         if (!twins) {
             for (const auto& part : parts)
@@ -541,6 +554,7 @@ ScreenSculpt::Points ScreenSculpt::pointsNow(const Mesh& mesh, const Press& pres
 bool ScreenSculpt::through(Points& points, int number) const {
     if (!points || number != points.strokes_ + 1) return false;
     Ground& g = *points.ground_;
+    g.was.clear(), g.wasNrm.clear(); // (the next stroke's start is where these dabs leave them)
     const std::vector<OnMesh> dabs = onMesh(nullptr, nullptr);
     std::vector<float> kexp;
     glm::vec3 lo(std::numeric_limits<float>::max()), hi(-lo);
@@ -573,7 +587,7 @@ bool ScreenSculpt::goOnWith(Points& points, const Dab& brush) {
     // (The picture they are looked up in and all the dabs since are the old ones', which no other stroke looks at from here on.)
     Ground& g = *ground_;
     g.seen = std::move(had->seen), g.past = std::move(had->past), g.images = std::move(had->images), g.held = std::move(had->held), g.strokes = std::move(had->strokes);
-    g.first.clear(), g.notes.clear(), g.listRadius = 0.0f;
+    g.first.clear(), g.notes.clear(), g.was.clear(), g.wasNrm.clear(), g.listRadius = 0.0f;
     points = {};
     planned_ = true, doubted_ = false;
     return true;
@@ -591,7 +605,7 @@ bool ScreenSculpt::gather(const glm::vec3& center, float reach) {
         a.radius *= 0.9999f; // (a hair within what was asked, for the rounding)
     }
     Ground& g = a.near;
-    g.who.clear(), g.pos.clear(), g.nrm.clear(), g.listRadius = 0.0f;
+    g.who.clear(), g.pos.clear(), g.nrm.clear(), g.was.clear(), g.wasNrm.clear(), g.listRadius = 0.0f;
     const bool weighs = picker_->weighs();
     std::vector<float> weights = std::move(g.weights);
     std::vector<glm::vec3> leans = std::move(g.leans);
@@ -608,6 +622,8 @@ bool ScreenSculpt::gather(const glm::vec3& center, float reach) {
         if (!(glm::dot(o, o) < reach * reach)) continue; // (its normal is asked only here: with many dabs on, most of these lie outside)
         const Picker::Stands p = picker_->point(v);
         g.who.push_back(v), g.pos.push_back(p.x), g.nrm.push_back(p.normal);
+        // The start, for planeOn()'s thin Parts: the mesh stands as the press found it. (A stroke that follows one still waiting for the mesh has no mesh to ask.)
+        g.was.push_back(a.mesh->positions[v]), g.wasNrm.push_back(a.mesh->normals[v]);
         if (weighs) weights.push_back(p.weight), leans.push_back(p.lean);
     }
     g.dense = g.who.size(), g.each = g.thin = size_t(1) << a.level;
@@ -766,13 +782,16 @@ glm::vec3 ScreenSculpt::meanPlace(Ground& g, const OnMesh& d, bool keep) {
 size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* touched, size_t* there) {
     struct Sums {
         glm::dvec3 normal{0.0}, center{0.0};
-        // The two sides by themselves, those that face the eye and those that face away: their normals, places (from the centre) and weights.
-        glm::dvec3 facing{0.0}, away{0.0}, facingAt{0.0}, awayAt{0.0};
+        // The two sides by themselves, those that faced the eye as the stroke began and those that faced away: their normals, places (from the centre) and weights.
+        glm::dvec3 facing{0.0}, facingAt{0.0};
+        // The same as the start found them, which is what a thin Part is told by: a fold the stroke itself made is none.
+        glm::dvec3 was{0.0}, wasFacing{0.0}, wasAway{0.0}, wasFacingAt{0.0}, wasAwayAt{0.0};
         double facingWeight = 0.0, awayWeight = 0.0;
         double weight = 0.0;
         size_t points = 0;
         Sums& operator+=(const Sums& o) {
-            normal += o.normal, center += o.center, facing += o.facing, away += o.away, facingAt += o.facingAt, awayAt += o.awayAt;
+            normal += o.normal, center += o.center, facing += o.facing, facingAt += o.facingAt;
+            was += o.was, wasFacing += o.wasFacing, wasAway += o.wasAway, wasFacingAt += o.wasFacingAt, wasAwayAt += o.wasAwayAt;
             facingWeight += o.facingWeight, awayWeight += o.awayWeight, weight += o.weight, points += o.points;
             return *this;
         }
@@ -790,25 +809,32 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
     std::vector<Both> parts((near.size() + kBlock - 1) / kBlock);
     poolFor(near.size(), [&](size_t b, size_t e) {
         Both s;
-        const auto add = [&](Sums& to, size_t i, const glm::vec3& x, const glm::vec3& n) {
+        const auto add = [&](Sums& to, size_t i, const glm::vec3& x, const glm::vec3& n, const glm::vec3& x0, const glm::vec3& n0) {
             const glm::vec3 o = x - center;
             const float far = glm::dot(o, o);
             if (!(far < k.r * k.r)) return;
             const float w = brushFalloff(std::sqrt(far), k.r, k.focal) * stands(i);
             to.normal += glm::dvec3(n * w), to.center += glm::dvec3(x * w), to.weight += double(w), ++to.points;
-            const float eye = glm::dot(n, -d.ray); // (the image's are mirrored here: the same as facing the mirrored eye there)
-            if (eye > 0.0f) to.facing += glm::dvec3(n * w), to.facingAt += glm::dvec3(o * w), to.facingWeight += double(w);
-            else if (eye < 0.0f) to.away += glm::dvec3(n * w), to.awayAt += glm::dvec3(o * w), to.awayWeight += double(w);
+            to.was += glm::dvec3(n0 * w);
+            const float eye = glm::dot(n0, -d.ray); // (the image's are mirrored here: the same as facing the mirrored eye there)
+            const glm::vec3 o0 = x0 - center;
+            if (eye > 0.0f) {
+                to.facing += glm::dvec3(n * w), to.facingAt += glm::dvec3(o * w), to.facingWeight += double(w);
+                to.wasFacing += glm::dvec3(n0 * w), to.wasFacingAt += glm::dvec3(o0 * w);
+            } else if (eye < 0.0f)
+                to.wasAway += glm::dvec3(n0 * w), to.wasAwayAt += glm::dvec3(o0 * w), to.awayWeight += double(w);
         };
+        const bool moved = g.was.size() == g.pos.size();
+        const std::vector<glm::vec3> &pos0 = moved ? g.was : g.pos, &nrm0 = moved ? g.wasNrm : g.nrm;
         for (size_t n = b; n < e; ++n) {
             const uint32_t i = near[n];
-            if (!g.gone(i)) add(s.own, i, g.pos[i], g.nrm[i]);
+            if (!g.gone(i)) add(s.own, i, g.pos[i], g.nrm[i], pos0[i], nrm0[i]);
             if (!sides) continue;
             // The image's, each point where its twin is in the order of the pen's. (Exactly the twin's image: its normal too, whose last bits differ from side to side.)
             const uint32_t t = g.twin.empty() ? i : g.twin[i];
             if (g.goneThere(t)) continue;
-            const glm::vec3 x = g.copy.point(g.pos[t]);
-            add(s.image, t, x, x == g.pos[i] ? g.nrm[i] : g.copy.dir(g.nrm[t]));
+            const glm::vec3 x = g.copy.point(g.pos[t]), x0 = g.copy.point(pos0[t]);
+            add(s.image, t, x, x == g.pos[i] ? g.nrm[i] : g.copy.dir(g.nrm[t]), x0, x0 == pos0[i] ? nrm0[i] : g.copy.dir(nrm0[t]));
         }
         parts[b / kBlock] = s;
     }, kBlock);
@@ -823,30 +849,40 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
     // points. There the side is the facing points'. Only there: the walls of a groove cancel too and are no sheet's. A sheet has each side of one mind,
     // the two against each other, and the far one behind the near one, along the facing side's normal (a groove's overhang lies in front of its floor).
     // Every bar is a ramp, so no dab flips. 'Held' ramps from .1 to .2: thinned points toss the side only under about .1 (noise of some .03), and real folds hold
-    // .27 to .30 (Lucy), where today's plane is right.
-    const auto side = [&](Sums& of) { // -> OnMesh::side
+    // .27 to .30 (Lucy), where today's plane is right. All of it is asked of the surface as the stroke's start found it: where a stroke folds the surface over itself
+    // the normals cancel as a sheet's do.
+    const auto side = [&](Sums& of, float& far, float* sheetOut) { // -> OnMesh::side
         glm::vec3 found(1.0f, 0.0f, 0.0f);
+        far = 0.0f;
+        if (sheetOut) *sheetOut = 0.0f;
         if (!(of.weight > 0.0)) return found;
-        const double held = glm::length(of.normal) / of.weight, seen = glm::length(of.facing), unseen = glm::length(of.away);
+        const double held = glm::length(of.was) / of.weight, seen = glm::length(of.wasFacing), unseen = glm::length(of.wasAway);
         found.x = float(held);
         if (!(seen > 0.0 && unseen > 0.0)) return found;
         const auto ramp = [](double from, double to, double x) {
             const double t = std::clamp((x - from) / (to - from), 0.0, 1.0);
             return t * t * (3.0 - 2.0 * t);
         };
-        const glm::dvec3 front = of.facing / seen;
-        const double behind = glm::dot(of.facingAt / of.facingWeight - of.awayAt / of.awayWeight, front);
-        const double sheet = ramp(0.5, 0.6, seen / of.facingWeight) * ramp(0.5, 0.6, unseen / of.awayWeight) * ramp(0.75, 0.85, -glm::dot(front, of.away / unseen)) *
+        const glm::dvec3 wasFront = of.wasFacing / seen;
+        const double behind = glm::dot(of.wasFacingAt / of.facingWeight - of.wasAwayAt / of.awayWeight, wasFront);
+        const double sheet = ramp(0.5, 0.6, seen / of.facingWeight) * ramp(0.5, 0.6, unseen / of.awayWeight) * ramp(0.75, 0.85, -glm::dot(wasFront, of.wasAway / unseen)) *
                              ramp(0.0, 0.01 * double(k.r), behind);
         const double take = (1.0 - ramp(0.1, 0.2, held)) * sheet;
         found = {float(held), float(behind / double(k.r)), float(take)};
+        if (sheetOut) *sheetOut = float(sheet);
+        far = float(take * std::max(behind, 0.0));
         if (take > 0.0) {
-            const glm::dvec3 mixed = glm::mix(held > 0.0 ? glm::normalize(of.normal) : front, front, take);
+            const glm::dvec3 front = glm::length(of.facing) > 0.0 ? glm::normalize(of.facing) : wasFront; // (the plane itself goes with the surface as it is now)
+            const glm::dvec3 mixed = glm::mix(glm::length(of.normal) > 0.0 ? glm::normalize(of.normal) : front, front, take);
             if (glm::length(mixed) > 1e-6) of.normal = mixed;
+            // And the plane's place from the facing side by as much: between the two walls, Clay would find the near one hardly below it.
+            // Trim too: it cuts one side only, so it shifts nothing for the far wall, but its plane's place from both walls would cut the near one down to between them.
+            if (k.type == BrushType::Clay || k.type == BrushType::Flatten || k.type == BrushType::Trim)
+                of.center = glm::mix(of.center / of.weight, glm::dvec3(center) + of.facingAt / of.facingWeight, take) * of.weight;
         }
         return found;
     };
-    d.side = side(all), side(image);
+    d.side = side(all, d.farBehind, &d.sheet), side(image, d.otherFarBehind, nullptr);
     PlaneKernel::frameFromSums(all.normal, all.center, all.weight, k.viewDir, k.areaNormal, k.areaCenter);
     if (sides) {
         d.alone = !(image.weight > 0.0);
@@ -859,6 +895,7 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
 void ScreenSculpt::moveGround(Ground& g, const OnMesh& d) {
     const float kexp = std::exp2(2.0f * std::clamp(d.kernel.focal, -1.0f, 1.0f));
     const std::vector<uint32_t>& near = g.near(d.kernel.center, d.reach(), true);
+    if (g.was.size() != g.pos.size()) g.was = g.pos, g.wasNrm = g.nrm; // (before the first move: planeOn judges thin Parts by these)
     poolFor(near.size(), [&](size_t b, size_t e) {
         for (size_t n = b; n < e; ++n) {
             const uint32_t i = near[n];

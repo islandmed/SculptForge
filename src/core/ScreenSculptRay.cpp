@@ -122,23 +122,30 @@ void carry(const ScreenSculpt::OnMesh& d, bool held, glm::vec3& fromLo, glm::vec
         float over;
         const glm::vec3 plane = k.clayPlane(over);
         height(plane, least, most);
+        // (on a thin sheet a far point's height is taken from farBehind further forward: it goes by that much more, away)
+        most += d.farBehind;
         const float all = clayPull(s) * over * share;
         const bool every = k.sign > 0.0f ? most < 0.0f : least > 0.0f; // (the whole box is on the side that is filled)
         const bool any = k.sign > 0.0f ? least < 0.0f : most > 0.0f;
         if (any) pull(along, plane, every ? fewest * all : 0.0f, greatest * all);
+        if (any && d.farBehind > 0.0f) push(n * -d.farBehind, 0.0f, greatest * all);
         break;
     }
     case BrushType::Flatten: {
         const float all = s * (k.invert ? -0.5f : 1.0f) * share;
         pull(along, k.areaCenter, fewest * all, greatest * all);
+        if (d.farBehind > 0.0f) push(n * (-d.farBehind * all), 0.0f, greatest); // (a thin sheet's far wall: its height is taken from farBehind further forward)
         break;
     }
     case BrushType::Trim: {
         const glm::vec3 plane = k.areaCenter - n * (k.sign * k.r * 0.02f * s);
         height(plane, least, most);
+        const float behind = k.sign < 0.0f ? d.farBehind : 0.0f; // (a thin sheet's far wall, inverted: its height is taken from farBehind further forward)
+        most += behind;
         const bool every = k.sign > 0.0f ? least > 0.0f : most < 0.0f, any = k.sign > 0.0f ? most > 0.0f : least < 0.0f;
         const float low = std::min(1.0f, std::sqrt(fewest) * trimGain(s)), high = std::min(1.0f, std::sqrt(greatest) * trimGain(s));
         if (any) pull(along, plane, every ? low * share : 0.0f, high * share);
+        if (any && behind > 0.0f) push(n * -behind, 0.0f, high * share);
         break;
     }
     case BrushType::Crease:
