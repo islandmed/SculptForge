@@ -909,6 +909,7 @@ private:
     bool backgroundDabs() const;       // a heavy mesh's dabs on the solver thread without the preview (SF_BACKGROUND_DABS)
     bool asyncStrokeAllowed() const;   // the stroke beginning now may use the solver thread
     bool solverBusy() const;
+    void layGo(); // (tests: a stroke held by SF_MOVE_LAY_MS=held is laid)
     void solverWait();                 // waits for the dabs in flight and commits them
     void pumpStroke();                 // per frame: commit what the solver finished, start its next batch
     void commitSolverBatch();
