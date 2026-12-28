@@ -1419,6 +1419,7 @@ int App::run() {
         std::vector<float> radii;       // each dab's brush radius (px)
         // SF_MEASURE_VERIFY=1: the mesh before the stroke, to check undo and replay the dabs (verifyStroke).
         uint64_t before = 0;
+        std::vector<glm::vec3> heldFrom; // SF_MEASURE_HELD=1: where every point was (verifyHeld)
         // SF_MEASURE_DRAIN=undo / stroke: right after the release, a Ctrl+Z (as the shortcut runs it) or a click on the
         // model while the solver is still placing the dabs: it must wait for them (no frame blocked on them) and then run.
         bool drainQueued = false, drainHeld = false;
@@ -1430,6 +1431,7 @@ int App::run() {
     const char* popEnv = std::getenv("SF_MEASURE_POP");
     popProbe_ = popEnv && *popEnv && *popEnv != '0';
     const char* verifyEnv = std::getenv("SF_MEASURE_VERIFY");
+    const bool heldEnv = std::getenv("SF_MEASURE_HELD") != nullptr;
     const bool verify = verifyEnv && *verifyEnv && *verifyEnv != '0';
     const char* snapshotEnv = std::getenv("SF_MEASURE_SNAPSHOT");
     while (running_) {
@@ -1579,7 +1581,8 @@ int App::run() {
                 if (BrushType t; brushFromName(b, t)) brush_ = t, doc_.activeBrush = -1;
             if (const char* v = std::getenv("SF_MEASURE_STRENGTH")) // e.g. 0.35: the Intensity (the preview's pull depends on it)
                 strength_ = std::clamp(float(std::atof(v)), 0.0f, 1.0f);
-            if (verify) sm.before = meshStateHash(doc_.mesh);
+            if (verify || heldEnv) sm.before = meshStateHash(doc_.mesh);
+            if (heldEnv) sm.heldFrom = doc_.mesh.positions, heldThen_ = {doc_.mesh.mask, 0, doc_.undo.undoCount(), false};
             onMouseDown(sm.cx + sm.r, sm.cy, SDL_BUTTON_LEFT);
             if (drag_ != Drag::Stroke) {
                 std::printf("Stroke: no stroke began (nothing to sculpt under the circle's start)\n");
@@ -1606,6 +1609,7 @@ int App::run() {
                 sm.releaseAt = seconds();
                 onMouseUp(); // places the dabs still waiting (or, with predictive strokes, leaves them to the solver)
                 sm.releaseMs = (seconds() - sm.releaseAt) * 1000.0;
+                if (const char* then = std::getenv("SF_MEASURE_HELD_THEN"); heldEnv && then) changeMaskWhileStrokesWait(then, {sm.cx, sm.cy}, sm.r);
                 const double actionAt = seconds();
                 if (const char* drain = std::getenv("SF_MEASURE_DRAIN"); drain && *drain && strokeDraining()) {
                     if (std::string(drain) == "none") { // (the frames of a stroke's end alone, to compare)
@@ -1673,6 +1677,7 @@ int App::run() {
                                 popWith_ / double(popCommits_), popWorst_, popWithout_ / double(popCommits_),
                                 (unsigned long long)popCommits_);
                 std::fflush(stdout);
+                if (heldEnv) return (std::getenv("SF_MEASURE_HELD_THEN") ? verifyHeldThen(sm.before, sm.heldFrom) : verifyHeld(sm.before, sm.heldFrom)) ? 0 : 1;
                 const MeasureView now{camera_.distance, camera_.aspect, canvasRect().w, canvasRect().h};
                 if (verify && !(now == sm.view))
                     std::printf("verify: skipped (the view changed during the stroke: distance %.3f -> %.3f, canvas %.0fx%.0f -> %.0fx%.0f)\n",
