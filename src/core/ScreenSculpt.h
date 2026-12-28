@@ -353,7 +353,8 @@ public:
     using Cast = std::function<bool(const glm::vec3& from, const glm::vec3& way, glm::vec3& at)>; // the first of the mesh along a line of sight. Asked on all threads
     // The stroke stands on less than the mesh knows (a press that couldn't ask it, a dab with too few points for its plane): whatever crosses() says, it is done again before it is laid.
     void doubt() { doubted_ = true; }
-    bool doubted() const { return doubted_; }
+    // So is every stroke begun on others' picture, near them or not: with no mesh to ask, its planes are made of normals carried along with the dabs, which drift.
+    bool doubted() const { return doubted_ || strokesOn_ > 1; }
 private:
     struct Ground;
 public:
@@ -376,7 +377,7 @@ public:
     bool goOnWith(Points& points, const Dab& brush);
     bool thinned() const { return ground_ && ground_->few; } // too few points for the brush of the press: a stroke begun on it is doubted
     bool asks() const { return asking_.mesh != nullptr; } // the points of its planes are asked as the pen comes near them
-    bool crosses() const; // on the view, something the strokes before it moved lies where its dabs look or reach, seen or not: else they hold as they are
+    bool crosses() const; // on the view, something the strokes before it moved lies where its dabs look or reach, seen or not
     // This stroke anew, into `to`: `mesh` has the ones before it by now, `press` is what ground() would have got had it waited. It roams and has an image if this
     // one does. Nothing: it finds no surface there; Wrong: `to` lacks something this one has. After either, keep this one.
     enum class Again : uint8_t { Done, Nothing, Wrong };

@@ -1347,7 +1347,7 @@ TEST(screen_sculpt_a_small_brush_asks_for_its_points_as_it_comes_near_them) {
             next.beginOn(asks);
             CHECK(next.doubted());
             next.beginOn(all);
-            CHECK(!next.doubted());
+            CHECK(next.doubted() && !next.thinned()); // (it has the points, but no mesh to ask for their normals)
         }
 }
 
@@ -1522,7 +1522,7 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
             std::printf("  taken at the press in %.1f ms on one thread\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
         }
         CHECK(shared.strokes() == -1);
-        CHECK(!three.doubted() && !three.thinned());
+        CHECK(!three.thinned());
         tree = BVH();
         tree.build(mesh);
         // The third against one begun on the mesh with both laid, its points taken there; both told the same places.
