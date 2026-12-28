@@ -9,6 +9,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -22,7 +23,7 @@ namespace {
 // One stroke along the top of the ring. Every `every` dabs, rays round the pen and beside it: MeshRay against every point through every dab.
 // `back`: the dabs go to and fro over one place this wide (radians), 0: straight on. `side`: rays each way from the pen's.
 void against(const Mesh& start, const char* name, BrushType type, float radius, int dabs, float back, int every, int side,
-             const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}, bool invert = false, bool boxes = false) {
+             const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}, bool invert = false, bool boxes = false, int close = 0) {
     BVH tree;
     tree.build(start);
     MeshRay ray;
@@ -44,7 +45,7 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
         const auto t0 = std::chrono::steady_clock::now();
         const bool hitA = ray.cast(from, way, a);
         ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-        const bool check = k % every == 0 || k + 1 == dabs;
+        const bool check = k % every == 0 || k + 1 == dabs || (close > 0 && k >= close && k % 10 == 0); // (`close`: every tenth dab from there on)
         if (check) {
             if (stale) bentTree.refitAll(bent), stale = false;
             for (int i = -side; i <= side; ++i)
@@ -132,6 +133,17 @@ void fromTheStore(const Mesh& start, const char* name, BrushType type, float rad
         p.center = a.position, p.viewDir = way, p.radius = radius, p.strength = 1.0f, p.strokeDelta = glm::vec3(0.0f, 0.0f, 1.0f), p.invert = invert;
         d.kernel = PlaneKernel::forDab(type, p, a.normal, a.position);
         with.add(d), without.add(d), all.push_back(d);
+        if (k % 10 == 3) { // a plane's points made ready together, against one after the other
+            std::vector<uint32_t> near;
+            tree.queryVertices(start, d.kernel.center, 1.5f * radius, near);
+            std::sort(near.begin(), near.end());
+            near.erase(std::unique(near.begin(), near.end()), near.end());
+            with.ask(near, d.kernel.center, radius); // (the half outside the brush: where they are alone)
+            for (const uint32_t v : near) {
+                const MeshRay::At &x = with.at(v), &y = without.at(v);
+                ++points, off += x.x != y.x || x.normal != y.normal || x.note != y.note;
+            }
+        }
         if (int(all.size()) % cut == 0) {
             t0 = std::chrono::steady_clock::now();
             ahead.add(all), seen = ahead.seen();
@@ -203,7 +215,9 @@ TEST(mesh_ray_is_the_ray_at_the_dabbed_mesh) {
         for (const float radius : {0.08f, 0.25f, 0.5f}) against(ring, "ring", type, radius, 43, 0.0f, 1, 3);
     // Where the boxes grow most: many dabs to and fro over one place.
     for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Crease})
-        for (const float radius : {0.08f, 0.25f}) against(ring, "to and fro", type, radius, 600, 2.0f * radius, 50, 3);
+        // (The guard against boxes that are only an estimate is Standard at .08, looked at closely from dab 250. The .25 case does not catch those: at every 50th
+        // dab it was green on them, and it is here for the shape only.)
+        for (const float radius : {0.08f, 0.25f}) against(ring, "to and fro", type, radius, 600, 2.0f * radius, 50, 3, {}, {}, false, false, type == BrushType::Standard && radius == 0.08f ? 250 : 0);
     // A ring in folds: sheets behind one another along the line of sight, and steep flanks.
     Mesh folded = ring;
     for (size_t v = 0; v < folded.vertexCount(); ++v) {
@@ -351,4 +365,42 @@ TEST(screen_sculpt_a_rules_from_is_the_strokes_start) {
     CHECK(d.take(q, false));
     CHECK(std::abs(q.x.x - 0.03f) < 1e-6f); // (0.01, then 0.01 and the 0.01 it had come)
     CHECK(q.from == glm::vec3(0.0f));
+}
+
+// Clay on a .1 r sheet, whose far wall takes its height from farBehind further forward: it goes farther than the plane alone says, and the boxes must go along.
+TEST(mesh_ray_boxes_hold_every_corner_of_clay_on_a_thin_sheet) {
+    constexpr uint32_t n = 101;
+    constexpr float kR = 0.2f, kThick = 0.1f * kR;
+    Mesh start;
+    for (const float z : {0.0f, -kThick})
+        for (uint32_t j = 0; j < n; ++j)
+            for (uint32_t i = 0; i < n; ++i) start.positions.push_back({float(i) / (n - 1) - 0.5f, float(j) / (n - 1) - 0.5f, z});
+    for (uint32_t j = 0; j + 1 < n; ++j)
+        for (uint32_t i = 0; i + 1 < n; ++i) {
+            const uint32_t q = j * n + i, f = q + n * n;
+            start.triangles.push_back({q, q + 1, q + 1 + n}), start.triangles.push_back({q, q + 1 + n, q + n});
+            start.triangles.push_back({f, f + 1 + n, f + 1}), start.triangles.push_back({f, f + n, f + 1 + n});
+        }
+    start.rebuildTopology();
+    start.recomputeAllNormals();
+    BVH tree;
+    tree.build(start);
+    for (const BrushType type : {BrushType::Clay, BrushType::Flatten, BrushType::Trim})
+    for (const bool invert : {false, true}) {
+        MeshRay ray;
+        ray.begin(start, tree);
+        for (int k = 0; k < 200; ++k) {
+            const glm::vec3 at(-0.1f + 0.001f * float(k), 0.0f, 0.0f), up(0.0f, 0.0f, 1.0f);
+            DabParams p;
+            p.center = at, p.viewDir = -up, p.radius = kR, p.strength = 1.0f, p.invert = invert;
+            p.strokeDelta = glm::vec3(1.0f, 0.0f, 0.0f);
+            ScreenSculpt::OnMesh d;
+            d.kernel = PlaneKernel::forDab(type, p, up, at);
+            d.farBehind = kThick;
+            ray.add(d);
+        }
+        const size_t out = ray.outside();
+        std::printf("boxes: brush %d on a thin sheet%s: %zu corners outside\n", int(type), invert ? " inverted" : "", out);
+        CHECK(out == 0);
+    }
 }

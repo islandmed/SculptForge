@@ -1318,12 +1318,19 @@ void Sculptor::displace(Mesh& mesh, uint32_t v, const glm::vec3& d) {
     if (!mesh.layers.empty()) mesh.layerTarget(layer_)[v] += dk / mesh.layerTargetWeight(layer_);
 }
 
+// The normals round `verts`, with their cavity terms where strokeCurvature() has a list for this mesh: the renderer packs every vertex marked here
+// from it, and an older stroke's terms would go up (an undone stroke's shading showed again under the next one). No list: it walks the rings.
+void Sculptor::updateStrokeNormals(Mesh& mesh, std::span<const uint32_t> verts) {
+    if (!curvature_.empty() && (curvatureMesh_ != &mesh || curvature_.size() != mesh.vertexCount())) curvature_.clear(), curvatureFilled_ = false;
+    mesh.updateNormals(verts, curvature_.empty() ? nullptr : curvature_.data());
+}
+
 // displace() for many vertices (each listed once), in parallel: the influences and which vertices the stroke
 // moves for the first time, then their undo entries (in list order, at offsets counted per block) and the moves.
 void Sculptor::moveVertices(Mesh& mesh, BVH& bvh, std::span<const uint32_t> verts, std::span<const glm::vec3> d) {
     if (!active_ || verts.empty()) return;
     displaceAll(mesh, verts, d, false);
-    mesh.updateNormals(verts);
+    updateStrokeNormals(mesh, verts);
     if (verts.size() * 4 > mesh.vertexCount()) bvh.refitAll(mesh);
     else bvh.refit(mesh, verts);
 }
@@ -4085,6 +4092,7 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
     grabScale_ = std::clamp(p.strength * 2.0f, 0.0f, 1.0f);
     grabFocal_ = p.focal;
     grabSmooth_ = !p.surfaceDistance && !p.viewFalloff && !p.visibleOnly && !p.frontFacesOnly && !p.autoMask;
+    grabPlain_ = grabSmooth_ && !p.connectedOnly;
     if (!active_) return;
     if (mesh.micro) inkMesh_ = &mesh;
     // A micro level (core/Micro.h): Move deforms the base cage below it (dual scale: the detail is relative to the
@@ -4355,7 +4363,7 @@ void Sculptor::grabMoves(Mesh& mesh, std::span<const glm::vec3> deltas) {
 void Sculptor::grabFinish(Mesh& mesh, BVH& bvh) {
     if (grabVerts_.empty() || (micro_.active() && microMesh_ == &mesh)) return;
     auto clock = std::chrono::steady_clock::now();
-    mesh.updateNormals(grabAll_);
+    updateStrokeNormals(mesh, grabAll_);
     timings.normalsMs += lapMs(clock);
     bvh.refitLeaves(mesh, grabLeaves_);
     timings.bvhMs += lapMs(clock);
@@ -4397,7 +4405,7 @@ void Sculptor::restoreStroke(Mesh& mesh, BVH& bvh) {
     const auto& idx = record_.positions.indices;
     for (size_t i = 0; i < idx.size(); ++i) target[idx[i]] = record_.positions.values[i];
     mesh.evaluate(idx);
-    mesh.updateNormals(idx);
+    updateStrokeNormals(mesh, idx);
     bvh.refit(mesh, idx);
     // The Layer brush starts over too.
     if (layerEpoch_ != 0 && ++layerEpoch_ == 0) {

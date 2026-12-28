@@ -40,14 +40,17 @@ public:
         glm::vec3 lean{0.0f};   // how fast the weights grow there
     };
     const At& at(uint32_t v); // good until end()
-    // What holds these back, asked on all threads, those not asked yet (each number once in the list): at() then finds it. The weights are read from several
-    // threads at once, each for a point of its own. Nothing depends on how many threads there are.
-    void ask(std::span<const uint32_t> points);
+    const glm::vec3& place(uint32_t v); // its x alone: for a point that may prove too far away, whose normal nobody needs
+    // These are asked next (each number once in the list): what holds them back and where they are, and the normals of those that are then within `radius` of
+    // `centre`, on all threads; place() and at() then find it. The weights are read from several threads at once, each for a point of its own. Nothing depends
+    // on how many threads there are, nor on asking at all.
+    void ask(std::span<const uint32_t> points, const glm::vec3& centre, float radius);
     // A point that is now within `radius` of `centre` started no farther than radius + moved() from it.
     float moved(const glm::vec3& centre, float radius) const;
     // (tests) How often a corner, moved by the added dabs, lies outside its node's box or one above it, each box as the dabs alone widened it. Call it
     // before any cast(), which takes boxes from the corners.
     size_t outside();
+    size_t bytes() const; // what it holds, about: some hundred bytes for each point met, four for each of the mesh's
     bool ready() const; // between begin() and end()
     void end();
 

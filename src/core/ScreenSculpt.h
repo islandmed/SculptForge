@@ -156,6 +156,7 @@ public:
     // only shown.
     const double* dabParts(bool shown) const { return dabParts_[shown]; }
     size_t groundBytes() const;
+    static inline size_t kEnough = 16000; // of a plane, under the brush (tests: another)
     size_t scarce() const { return scarce_; } // dabs of this stroke with too few of those points for a plane though the mesh has more there: lay() then takes
                                               // the planes of the whole stroke from the mesh
     bool needsTwins() const { return twice_ && planned_ && !planned(); } // lay() makes the planes, both sides', and wants Scratch::twins for it
@@ -211,7 +212,7 @@ public:
         glm::vec3 otherNormal{0.0f}, otherCenter{0.0f};
         OnMesh other() const { // the dab with that plane
             OnMesh d = *this;
-            d.kernel.areaNormal = otherNormal, d.kernel.areaCenter = otherCenter;
+            d.kernel.areaNormal = otherNormal, d.kernel.areaCenter = otherCenter, d.farBehind = otherFarBehind;
             return d;
         }
         float reach() const;
@@ -237,6 +238,11 @@ public:
         bool take(Point& p, bool normals, const glm::vec3& leans = glm::vec3(0.0f), const Image* image = nullptr) const;
         // The same with its normal, the quick way where the brush has one; `kexp` = 2^(2 focal).
         bool carry(Point& p, float kexp, const glm::vec3& leans = glm::vec3(0.0f), const Image* image = nullptr) const;
+        // On a sheet, how far behind the near wall the far one lies, by as much as the plane took the facing side's: Clay, which pulls to a plane, would
+        // bring both walls onto one; it takes a far point's height from that much further forward. 0 on a thick body.
+        float farBehind = 0.0f;
+        float sheet = 0.0f; // (tests: how much of a sheet the two sides make, whatever 'held' says)
+        float otherFarBehind = 0.0f; // (the image's, on its own plane)
     };
     // A brush with a formula of its own: one of these in a file of its own, named in ruleOf(), or brought by the dab (a recipe, an alpha: each dab its own). The
     // picture and the mesh both take it from here. Its dabs are never taken together. The plane is the round falloff's within the radius, whatever `reach`.
@@ -330,7 +336,9 @@ public:
             float weight = 1.0f;                         // below 0: not there. Asked once a point and stroke
         };
         virtual Stands point(uint32_t v) = 0;
-        virtual void ask(std::span<const uint32_t> points) = 0; // these are next: what holds them back, on all threads
+        virtual glm::vec3 place(uint32_t v) = 0; // its x alone
+        // These are next, each once: made ready on all threads, their normals only where they are within `radius` of `centre` now.
+        virtual void ask(std::span<const uint32_t> points, const glm::vec3& centre, float radius) = 0;
         virtual bool weighs() const = 0; // some point's weight may be another than 1
     };
     bool picks() const { return picker_ != nullptr; }
@@ -410,7 +418,9 @@ private:
     struct Ground {
         std::vector<glm::vec3> pos, nrm, first, leans; // first: before the stroke (empty: nobody asked yet); leans: how fast the weights grow there
         std::vector<uint32_t> who;                     // their numbers
+        std::vector<glm::vec3> was, wasNrm;            // pos and nrm as the stroke's start found them; empty: no dab has moved any yet
         std::vector<float> weights, notes, edges;
+        size_t of = 0;                        // the mesh's points
         size_t dense = 0, each = 1, thin = 1; // the first `dense` of them are one of `each`, all in a ball round the brush; the others one of `thin`
         glm::vec3 denseAt{0.0f};
         float denseRadius = 0.0f, denseBeside = 0.0f; // the ball; or, not 0: all in the view and this many pixels beside it
@@ -421,6 +431,7 @@ private:
         std::vector<uint32_t> twin;
         std::vector<float> others;
         std::vector<glm::vec3> otherLeans;
+        bool kept(size_t i, uint32_t level) const; // one of those a plane is made of when it takes one of 2^level: by its number, a pair of twins by the lower one's
         bool gone(size_t i) const { return !weights.empty() && weights[i] < 0.0f; }
         bool goneThere(size_t i) const { return others.empty() ? gone(i) : others[i] < 0.0f; }
         // Those within `radius` of a place, in their order, and some around them: the same list for the dabs that follow (points outside it stand still
@@ -445,7 +456,7 @@ private:
         Rule::Sample sample() const { return {who, pos, nrm, weights, edges, dense, each, thin}; }
     };
     // The dab's plane and the place the pen touches (`touched`: that place, where it is known), from how many points (`there`: the image's plane). 0: d stays as it is.
-    static size_t planeOn(Ground& g, OnMesh& d, bool keep = true, const glm::vec3* touched = nullptr, size_t* there = nullptr);
+    static size_t planeOn(Ground& g, OnMesh& d, bool keep = true, const glm::vec3* touched = nullptr, size_t* there = nullptr, uint32_t level = 0);
     static glm::vec3 meanPlace(Ground& g, const OnMesh& d, bool keep); // the place the pen touches, from the points round its line of sight
     // A place on that line, its distance filtered from dab to dab as the brush on the mesh has it (PickSmoother): else each dab's depth follows the pore it hits.
     glm::vec3 steady(PickSmoother& s, const glm::vec3& at, float radius) const;
@@ -472,17 +483,34 @@ private:
     // A small brush with a picker: its points are asked of the mesh as the pen comes near, one of each row of 2^level, instead of a million at the press.
     struct Asking {
         const Mesh* mesh = nullptr; // null: not that way
-        uint32_t level = 0;
+        const Mesh* could = nullptr; // ... but it could be, once a dab finds too few of those that go along
         bool edges = false;
         std::vector<uint32_t> around; // the rows' own within `radius` of `at`, as the stroke found them
+        std::vector<glm::vec3> start; // ... and where that is
         glm::vec3 at{0.0f};
         float radius = 0.0f;
-        Ground near; // of the dab in hand
+        uint32_t level = 0; // of `around`
+        Ground near;        // of the dab in hand
     } asking_;
-    bool gather(const glm::vec3& center, float reach); // asking_.near for a dab there. False: not that way
+    void gather(const glm::vec3& center, float reach, uint32_t level); // asking_.near for a dab there: one of 2^level
+    // How many of the mesh's points a plane is made of: one of 2^level, so that at least kEnough of them lie under the brush, or all there are; the sets lie in one
+    // another, and a dab begins with the last one's. (A big brush has hundreds of thousands under it, and each one's normal is worth half a microsecond.)
+    static constexpr uint32_t kNoLevel = ~0u;
+    uint32_t planeLevel_ = kNoLevel; // none yet: the first dab finds it
+    struct Under {
+        size_t on = 0, there = 0; // points under the brush, and under its image
+        bool all = false;         // the mesh has no more there
+        bool asked = false;
+        uint32_t level = 0;
+    };
+    // The dab's plane at the place it touches (`pixels`: its radius in the picture). Too few under it: the next denser set, asked of the mesh where they don't go
+    // along and somebody can be asked. `shown`: only shown, nothing is kept of it.
+    Under planeUnder(OnMesh& d, const glm::vec3& at, float pixels, bool shown);
+    Rule::Sample sampleUnder(const OnMesh& d, const glm::vec3& at, const Under& u, bool shown); // what that plane was made of, for the rule
+    Ground thinned_; // (of the dab in hand)
     // The ground's points under a dab get the normals their triangles have now, as the brush on the mesh makes them anew after each dab: carried along with the
     // dabs they drift, and each plane made from them leads the next. Only a stroke begun on the mesh itself can ask (the picker knows no other stroke's dabs).
-    void upright(const OnMesh& d, const glm::vec3& at, bool keep);
+    void upright(const OnMesh& d, const glm::vec3& at, bool keep, uint32_t level);
     bool doubted_ = false;
     bool unpaired_ = false;          // with an image, and the points had no twins
     bool planned() const { return planned_ && scarce_ == 0 && !unpaired_; }
