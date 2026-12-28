@@ -755,6 +755,7 @@ private:
     std::shared_ptr<const ScreenSculpt::Twins> pictureTwins_; // made at rest, or by the last mirrored stroke laid; the laying thread's while it runs
     uint64_t pictureTwinsAt_ = 0;                             // the mesh (changeStamp) it was made from, or that mirrored strokes have led to since
     std::vector<uint64_t> pictureTwinsAtSteps_;              // ... and the history positions (UndoStack::topSeq) it is whole at: undo and redo back to one keep it
+    uint64_t pictureTwinsRevision_ = 0;                      // doc_.undo.revision() when last looked at: only a move of the history goes by the positions
     bool pictureTwinsCurrent_ = false;                        // (true of the mesh as the stroke being laid began)
     size_t pictureTwinPresses_ = 0;                           // presses that had it
     struct PictureTwinsAhead { // the copy of the mesh the list is made from aside, taken a slice a frame
