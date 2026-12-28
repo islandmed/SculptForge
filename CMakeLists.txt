@@ -3759,6 +3759,10 @@ if(SCULPTFORGE_BUILD_TESTS)
       add_test(NAME ui_picture_stroke_materials COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_materials_take.py
                                                         $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/materials-take)
       set_tests_properties(ui_picture_stroke_materials PROPERTIES LABELS ui TIMEOUT 900 RUN_SERIAL TRUE)
+      # ... with Spray and the two stamps, also pressed while the stroke before is being laid.
+      add_test(NAME ui_picture_stroke_types COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_types_take.py
+                                                    $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/types-take)
+      set_tests_properties(ui_picture_stroke_types PROPERTIES LABELS ui TIMEOUT 1200 RUN_SERIAL TRUE)
       add_test(NAME bench_pack_run COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_pack_run.py $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/bench-pack-run)
       set_tests_properties(bench_pack_run PROPERTIES LABELS ui TIMEOUT 900 RUN_SERIAL TRUE)
       add_test(NAME bench_scene_names COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_scene_names.py $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/bench-scene-names)
