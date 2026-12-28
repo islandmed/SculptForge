@@ -50,7 +50,10 @@ release
 expect_value stroke_draining == 1
 key ctrl+z
 stroke 0.10 0.12 0.12 0.14 0.5
-wait_value can_redo == 1 30
+# (can_redo alone says nothing: the step undone above stays until S is on the mesh, so on a slow computer S was looked at while it was still being laid, its undo
+# still waiting, and it rightly showed.)
+wait_value commands_waiting == 0 30
+expect_value can_redo == 1
 expect_value stroke_draining == 1
 print view_vs_mark
 print view_nearer_mark
