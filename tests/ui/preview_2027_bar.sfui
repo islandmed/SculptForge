@@ -70,6 +70,7 @@ remember bar_tray_asked asked
 wait 2
 expect_value bar_tray == 2
 expect_value bar_tray_asked == $asked
+wait_value stroke_programs_wanted == 0 60      # (made at rest in the frames after the model shows: they end)
 expect_value wants_frames == 0
 window_focus 1
 wait_idle 5
