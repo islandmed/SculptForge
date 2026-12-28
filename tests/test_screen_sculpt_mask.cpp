@@ -69,8 +69,6 @@ struct Case {
     BrushType brush = BrushType::Standard;
     int strokes = 1;
     size_t each = 1; // our planes from one point of so many, as on a heavy model
-    // Over the bar still: printed as OPEN, and judged with SF_SCREEN_MASK_OPEN=1 only. What is held, and Undo, always are.
-    bool open = false;
     // Today's brush without its covered test on the model's own triangles: once the stroke has turned some over beside hidden faces, that test takes the
     // points behind them for covered and leaves them out of the dab. On a model of more than one shell only ANOTHER shell covers, so today's gets a
     // small triangle far from the stroke.
@@ -262,14 +260,13 @@ void compare(const Case& c) {
     static const char* const kOver[] = {"hard mask", "soft mask", "half mask", "hidden", "ahead", "free", "mask along", "soft along"};
     std::printf("  %-8s %-5s %-9s %2.0f deg %s %3.0f, %d strokes: height %.3f, area %.3f, apart %.3f | held %zu, of them moved %zu | turned %zu (%zu) | pen %.3f, %zu dabs (%zu) | %.2f radii%s%s%s\n", brushName(c.brush), kGround[int(c.ground)],
                 kOver[int(c.over)], double(c.tilt), c.invert ? "carved" : "raised", double(c.strength * 100.0f), c.strokes, double(top / topToday), double(area / std::max(areaToday, 1.0f)), double(apart), held, heldMoved,
-                turned, turnedToday, double(penOff), pens.size(), pensToday.size(), double(topToday / kRadius), c.each > 1 ? " | thinned" : "", c.secondShell ? " | today without its covered test" : "", c.open ? " | OPEN" : c.shown ? " | shown only" : "");
+                turned, turnedToday, double(penOff), pens.size(), pensToday.size(), double(topToday / kRadius), c.each > 1 ? " | thinned" : "", c.secondShell ? " | today without its covered test" : "", c.shown ? " | shown only" : "");
     std::fflush(stdout);
     if (c.over == Over::Free) return; // (to read the others by; other tests judge it)
     CHECK((c.over == Over::Half) == (held == 0));
     CHECK(heldMoved == 0);
     CHECK(topToday > 0.02f * kRadius);
-    static const bool all = std::getenv("SF_SCREEN_MASK_OPEN") != nullptr;
-    if (c.over == Over::HiddenAhead || c.shown || (c.open && !all)) return;
+    if (c.shown) return;
     CHECK(pens.size() == pensToday.size());
     CHECK(std::abs(top / topToday - 1.0f) < 0.08f);
     CHECK(std::abs(area / std::max(areaToday, 1.0f) - 1.0f) < 0.08f);
@@ -278,10 +275,8 @@ void compare(const Case& c) {
 }
 
 void cell(Ground ground, Over over, float tilt, BrushType brush = BrushType::Standard, size_t each = 1) {
-    // (Clay beside what is held isn't let onto the picture yet, App::screenFirstRefusal; Standard at the rim: 814 turned triangles, today 803)
-    const bool open = brush == BrushType::Clay || (over == Over::Hidden && ground == Ground::Rim && tilt > 0.0f);
     const bool ownTest = brush == BrushType::Standard && over == Over::Hidden && ground == Ground::Rim && tilt == 0.0f; // (0.153 apart, without it 0.011)
-    compare({.ground = ground, .over = over, .tilt = tilt, .brush = brush, .each = each, .open = open, .shown = ownTest});
+    compare({.ground = ground, .over = over, .tilt = tilt, .brush = brush, .each = each, .shown = ownTest});
     if (ownTest) compare({.ground = ground, .over = over, .tilt = tilt, .brush = brush, .each = each, .secondShell = true});
 }
 
@@ -301,7 +296,8 @@ TEST(screen_sculpt_standard_keeps_to_the_mask) {
 TEST(screen_sculpt_edges_of_what_is_held_at_the_rim) {
     for (const size_t each : {size_t(1), size_t(4)})
         for (const Over over : {Over::Hard, Over::Soft, Over::Beside, Over::BesideSoft, Over::Hidden})
-            for (const float tilt : {0.0f, 45.0f}) cell(Ground::Rim, over, tilt, BrushType::Standard, each);
+            for (const float tilt : {0.0f, 45.0f})
+                for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) cell(Ground::Rim, over, tilt, brush, each);
 }
 
 // Clay goes toward a plane: a half masked point must take half of every dab, not half of the way in all.
@@ -311,53 +307,56 @@ TEST(screen_sculpt_clay_keeps_to_the_mask) {
 
 TEST(screen_sculpt_keeps_hidden_faces_where_they_are) {
     for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) everyGround(Over::Hidden, brush);
-    // Into the hidden half: past its edge both take the nearest place that shows, each in its own way, as at any outline. Only what is held is judged.
+    // Into the hidden half: past its edge both take the nearest place that shows, as at any outline.
     for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) compare({.over = Over::HiddenAhead, .brush = brush});
 }
 
 TEST(screen_sculpt_mask_light_strong_carved_and_ten_times) {
-    compare({.ground = Ground::Folds, .over = Over::Free, .tilt = 45.0f, .strokes = 10});
-    for (const Over over : {Over::Soft, Over::Hidden}) {
-        for (const float strength : {0.25f, 1.0f})
-            for (const bool invert : {false, true}) compare({.ground = Ground::Folds, .over = over, .tilt = 45.0f, .strength = strength, .invert = invert});
-        compare({.ground = Ground::Folds, .over = over, .tilt = 45.0f, .strokes = 10});
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        compare({.ground = Ground::Folds, .over = Over::Free, .tilt = 45.0f, .brush = brush, .strokes = 10});
+        for (const Over over : {Over::Soft, Over::Hidden}) {
+            for (const float strength : {0.25f, 1.0f})
+                for (const bool invert : {false, true}) compare({.ground = Ground::Folds, .over = over, .tilt = 45.0f, .strength = strength, .invert = invert, .brush = brush});
+            compare({.ground = Ground::Folds, .over = over, .tilt = 45.0f, .brush = brush, .strokes = 10});
+        }
     }
 }
 
 // Into the active layer, whatever its weight: the mesh as without layers, the base and the other layer untouched, undo to the bit.
 TEST(screen_sculpt_writes_the_active_layer) {
-    for (const float weight : {1.0f, 0.5f, -0.5f}) {
-        const Case c{.ground = Ground::Folds, .tilt = 45.0f};
-        Scene s = sceneOf(c.ground, c.tilt);
-        cover(s, Over::Soft);
-        Mesh plain = s.mesh, layered = s.mesh;
-        const int other = layered.addLayer("Other"), layer = layered.addLayer("Active");
-        for (uint32_t v = 0; v < layered.vertexCount(); ++v) layered.layers[size_t(other)].delta[v] = s.n * (0.01f * std::sin(float(v % 97)));
-        layered.layers[size_t(other)].weight = 0.7f;
-        layered.layers[size_t(layer)].weight = weight;
-        layered.evaluateAll();
-        layered.recomputeAllNormals();
-        plain.positions = layered.positions;
-        plain.recomputeAllNormals();
-        const Mesh was = layered;
-        BVH plainTree, tree;
-        plainTree.build(plain), tree.build(layered);
-        Sculptor a, b;
-        onPicture(s, plain, plainTree, a, c);
-        UndoRecord r = onPicture(s, layered, tree, b, c, layer);
-        CHECK(r.layer == layer);
-        CHECK(layered.positions == plain.positions);
-        CHECK(layered.base == was.base);
-        CHECK(layered.layers[size_t(other)].delta == was.layers[size_t(other)].delta);
-        Mesh again = layered;
-        again.evaluateAll();
-        float off = 0.0f;
-        for (uint32_t v = 0; v < again.vertexCount(); ++v) off = std::max(off, glm::distance(again.positions[v], layered.positions[v]));
-        std::printf("  layer at %.1f: the stack is %.2g from what is shown\n", double(weight), double(off));
-        CHECK(off < 1e-5f);
-        r.positions.swapWith(layered.layers[size_t(layer)].delta);
-        CHECK(layered.layers[size_t(layer)].delta == was.layers[size_t(layer)].delta);
-    }
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay})
+        for (const float weight : {1.0f, 0.5f, -0.5f}) {
+            const Case c{.ground = Ground::Folds, .tilt = 45.0f, .brush = brush};
+            Scene s = sceneOf(c.ground, c.tilt);
+            cover(s, Over::Soft);
+            Mesh plain = s.mesh, layered = s.mesh;
+            const int other = layered.addLayer("Other"), layer = layered.addLayer("Active");
+            for (uint32_t v = 0; v < layered.vertexCount(); ++v) layered.layers[size_t(other)].delta[v] = s.n * (0.01f * std::sin(float(v % 97)));
+            layered.layers[size_t(other)].weight = 0.7f;
+            layered.layers[size_t(layer)].weight = weight;
+            layered.evaluateAll();
+            layered.recomputeAllNormals();
+            plain.positions = layered.positions;
+            plain.recomputeAllNormals();
+            const Mesh was = layered;
+            BVH plainTree, tree;
+            plainTree.build(plain), tree.build(layered);
+            Sculptor a, b;
+            onPicture(s, plain, plainTree, a, c);
+            UndoRecord r = onPicture(s, layered, tree, b, c, layer);
+            CHECK(r.layer == layer);
+            CHECK(layered.positions == plain.positions);
+            CHECK(layered.base == was.base);
+            CHECK(layered.layers[size_t(other)].delta == was.layers[size_t(other)].delta);
+            Mesh again = layered;
+            again.evaluateAll();
+            float off = 0.0f;
+            for (uint32_t v = 0; v < again.vertexCount(); ++v) off = std::max(off, glm::distance(again.positions[v], layered.positions[v]));
+            std::printf("  %s into a layer at %.1f: the stack is %.2g from what is shown\n", brushName(brush), double(weight), double(off));
+            CHECK(off < 1e-5f);
+            r.positions.swapWith(layered.layers[size_t(layer)].delta);
+            CHECK(layered.layers[size_t(layer)].delta == was.layers[size_t(layer)].delta);
+        }
 }
 
 // What the brush on the mesh does with points that may not move: a masked one counts in the dab's plane, a hidden one doesn't. Seen on one dab whose far
