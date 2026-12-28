@@ -30,7 +30,13 @@ public:
     // A stroke begins, and so much memory is free (0: unknown).
     void press(size_t free) {
         limit_.store(free ? std::min(kMost, free / 4) : kMost, std::memory_order_relaxed);
+        needed_.store(0, std::memory_order_relaxed);
         peak_.store(all(), std::memory_order_relaxed);
+    }
+    // The corners had to go again within a few dabs, at so many bytes: the pen needs them as they are. Until the next press older pages make room for them (else
+    // these would stay for good, since the corners go before them, and the ray would fill up and drop at every other dab).
+    void cornersNeeded(size_t bytes) {
+        for (size_t was = needed_.load(std::memory_order_relaxed); bytes > was && !needed_.compare_exchange_weak(was, bytes, std::memory_order_relaxed);) {}
     }
     // Any thread, a kind of one owner: there is so much of it now (0: none).
     void has(Kind kind, size_t bytes) { held_[size_t(kind)].store(bytes, std::memory_order_relaxed), told(); }
@@ -42,7 +48,7 @@ public:
     size_t limit() const { return limit_.load(std::memory_order_relaxed); }
     size_t peak() const { return peak_.load(std::memory_order_relaxed); } // the most since the last press
     // May there be `bytes` of this kind, in place of what there is of it? Whatever goes before it is no hindrance.
-    bool room(Kind kind, size_t bytes) const { return from(kind, kind) + bytes + (kind == Kind::Ahead ? 0 : kSpare) <= limit(); }
+    bool room(Kind kind, size_t bytes) const { return from(kind, kind) + bytes + (kind == Kind::Ahead ? 0 : kSpare) + (kind == Kind::Copies ? needed_.load(std::memory_order_relaxed) : 0) <= limit(); }
     // Its owner gives it back as soon as nothing reads it, and tells has(kind, 0). Asked every frame or every batch, with a stroke going too.
     bool mustGo(Kind kind) const { return of(kind) > 0 && !room(kind, of(kind)); }
     bool restMustGo() const { return mustGo(Kind::Rest); }
@@ -60,7 +66,7 @@ private:
         return sum;
     }
     std::array<std::atomic<size_t>, size_t(Kind::Count)> held_{};
-    std::atomic<size_t> limit_{kMost}, peak_{0};
+    std::atomic<size_t> limit_{kMost}, peak_{0}, needed_{0};
 };
 
 } // namespace sf

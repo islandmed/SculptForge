@@ -721,6 +721,15 @@ TEST(picture_memory_adds_up_what_several_keep) {
     CHECK(!m.mustGo(Kind::Corners) && !m.mustGo(Kind::RayBoxes) && m.of(Kind::RayBoxes) == size_t(88 * mb));
     m.add(Kind::Corners, 40 * mb); // (filling up again near the pen)
     CHECK(!m.mustGo(Kind::Corners));
+    // Corners that fill up and go again and again: then older pages go for them, until the next press. The points laid ahead stay.
+    m.has(Kind::Ahead, size_t(100 * mb)), m.has(Kind::Copies, size_t(200 * mb)), m.add(Kind::Corners, 110 * mb);
+    CHECK(m.mustGo(Kind::Corners) && !m.mustGo(Kind::Copies));
+    m.cornersNeeded(m.of(Kind::Corners)), m.add(Kind::Corners, -150 * mb);
+    CHECK(m.mustGo(Kind::Copies) && m.room(Kind::Ahead, size_t(100 * mb)));
+    m.has(Kind::Copies, 0), m.add(Kind::Corners, 150 * mb);
+    CHECK(!m.mustGo(Kind::Corners));
+    m.press(size_t(2400 * mb)), m.add(Kind::Corners, -150 * mb), m.has(Kind::Copies, size_t(200 * mb));
+    CHECK(!m.mustGo(Kind::Copies));
 }
 
 // The thread beside the pen tells the account what it keeps, all of it is off again when the stroke is laid, and a full account says no as its own limit does.
