@@ -342,6 +342,23 @@ struct MeshRay::State {
         return h.lean;
     }
 
+    // Whether the dab, or its image, can move a point at x.
+    bool comesTo(const ScreenSculpt::OnMesh& d, const glm::vec3& x) const {
+        const auto near = [&](const glm::vec3& at) {
+            const glm::vec3 o = at - d.kernel.center;
+            return glm::dot(o, o) < d.reach() * d.reach();
+        };
+        return near(x) || (copy && near(copy->point(x)));
+    }
+    void took(const ScreenSculpt::OnMesh& d, ScreenSculpt::Point& p, bool normals) const {
+        if (!copy) {
+            d.take(p, normals);
+            return;
+        }
+        const ScreenSculpt::OnMesh::Image image{&*copy, p.weight};
+        d.take(p, normals, glm::vec3(0.0f), &image);
+    }
+
     const Corner& corner(uint32_t v) { return go(v, pages.at(v)); }
     const Corner& go(uint32_t v, Corner& c) {
         if (!c.met) {
@@ -356,20 +373,10 @@ struct MeshRay::State {
         if (asked) p.weight = weightOf(v);
         through(p.x, c.done, [&](const ScreenSculpt::OnMesh& d) {
             if (!asked) {
-                const auto near = [&](const glm::vec3& x) {
-                    const glm::vec3 o = x - d.kernel.center;
-                    return glm::dot(o, o) < d.reach() * d.reach();
-                };
-                if (!near(p.x) && !(copy && near(copy->point(p.x)))) return;
+                if (!comesTo(d, p.x)) return;
                 asked = true, p.weight = weightOf(v);
             }
-            if (!(p.weight > 0.0f)) return;
-            if (!copy) {
-                d.take(p, carries);
-                return;
-            }
-            const ScreenSculpt::OnMesh::Image image{&*copy, p.weight};
-            d.take(p, carries, glm::vec3(0.0f), &image);
+            if (p.weight > 0.0f) took(d, p, carries);
         });
         if (p.x != c.x) c.moved = p.x != start->positions[v];
         c.x = p.x, c.from = p.from, c.normal = p.normal, c.note = p.note, c.done = uint32_t(dabs.size());
@@ -395,13 +402,12 @@ struct MeshRay::State {
             }
             bool asked = false;
             through(p.x, k, [&](const ScreenSculpt::OnMesh& d) {
-                const glm::vec3 o = p.x - d.kernel.center;
-                if (!(glm::dot(o, o) < d.reach() * d.reach())) return;
+                if (!comesTo(d, p.x)) return;
                 if (!asked) {
                     asked = true, p.index = g.corners[i], p.weight = weightOf(p.index);
                     if (sheets && start->normals.size() == start->positions.size()) p.normal = start->normals[p.index]; // (only a thin Part's far side is told by it)
                 }
-                if (p.weight > 0.0f) d.take(p, false);
+                if (p.weight > 0.0f) took(d, p, false);
             });
             if (!std::isnan(p.from.x)) {
                 if (g.froms.empty()) g.froms.assign(n, ScreenSculpt::Point{}.from);

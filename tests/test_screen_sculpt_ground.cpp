@@ -57,9 +57,12 @@ struct Hills { // waves on a plane, seen a little from the side
     ScreenSculpt::View v;
     std::vector<float> depth;
     float high, pores;
-    float height(float a, float b) const { return high * std::sin(9.0f * a) * std::cos(7.0f * b) + pores * std::sin(157.0f * a) * std::cos(131.0f * b); }
+    bool even; // (the same on both sides of the plane x = 0, to the bit: the points snapped, the waves even in a)
+    float height(float a, float b) const { return high * (even ? std::cos(9.0f * a) : std::sin(9.0f * a)) * std::cos(7.0f * b) + pores * std::sin(157.0f * a) * std::cos(131.0f * b); }
     glm::vec3 at(float a, float b) const { return side * a + up * b + n * height(a, b); }
-    explicit Hills(float high = 0.04f, float pores = 0.0f) : high(high), pores(pores) {
+    explicit Hills(float high = 0.04f, float pores = 0.0f, bool even = false) : high(high), pores(pores), even(even) {
+        if (even)
+            for (glm::vec3& p : mesh.positions) p = glm::round(p * 4096.0f) / 4096.0f;
         for (glm::vec3& p : mesh.positions) p = at(glm::dot(p, side), glm::dot(p, up));
         mesh.recomputeAllNormals();
         v.view = glm::lookAt(n * 3.0f + side * 0.8f, glm::vec3(0.0f), up);
@@ -1657,4 +1660,83 @@ TEST(screen_sculpt_places_asked_of_the_mesh_stay_where_a_dab_has_too_few_points)
             }
             std::printf("  %s%s: %zu of 21 dabs had too few points\n", brushName(brush), roams ? ", on the grid" : "", few.scarce());
         }
+}
+
+// A mirrored stroke asks the mesh where the pen touches, as a plain one does, the mesh told both sides' dabs: places and finished mesh held against today's mirrored
+// brush, beside the same stroke from the picture alone and beside the plain one. On waves that are the same, to the bit, on both sides of the mirror.
+TEST(screen_sculpt_a_mirrored_stroke_asks_the_mesh_where_the_pen_touches) {
+    const Hills h(0.09f, 0.0f, true);
+    SymCopy copy;
+    copy.m[0][0] = -1.0f;
+    const auto twins = ScreenSculpt::twins(h.mesh, copy);
+    size_t paired = 0;
+    for (size_t v = 0; v < h.mesh.vertexCount(); ++v) paired += twins->of[v] != v;
+    CHECK(paired > h.mesh.vertexCount() * 9 / 10);
+    BVH tree;
+    tree.build(h.mesh);
+    const PicturePickFrom from = pickFrom(h.v, glm::distance(glm::vec3(glm::inverse(h.v.view)[3]), glm::vec3(0.0f)), 0.5f);
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease})
+        for (const float along : {-0.3f, 0.12f}) // (across the mirror, and to one side of it)
+            for (const bool mirrored : {true, false}) {
+                std::vector<ScreenSculpt::Dab> dabs;
+                for (int k = 0; k < 3; ++k) // (to and fro and on: the ground the pen comes back to has moved)
+                    for (int i = 0; i <= 20; ++i) dabs.push_back(h.dab(brush, along + 0.025f * float(k % 2 ? 20 - i : i), 0.0f));
+                Today today(h.mesh, h.v);
+                std::vector<glm::vec3> todays;
+                {
+                    Sculptor by;
+                    CHECK(by.beginStroke(today.mesh, "Sculpt"));
+                    PickSmoother steady;
+                    for (const ScreenSculpt::Dab& d : dabs) {
+                        RayHit hit;
+                        CHECK(today.find(d.x, d.y, d.radius, hit));
+                        const glm::vec3 way = glm::normalize(hit.position - today.eye);
+                        DabParams p;
+                        p.center = today.eye + way * steady.filter(glm::distance(today.eye, hit.position), 0.5f * d.radius * today.pixel(hit.position));
+                        p.viewDir = way, p.radius = d.radius * today.pixel(p.center), p.strength = d.strength;
+                        todays.push_back(p.center);
+                        by.dab(today.mesh, today.tree, d.brush, p, Symmetry{mirrored, false, false});
+                    }
+                    by.endStroke();
+                    today.mesh.recomputeAllNormals();
+                }
+                std::printf("  %s, %s, %s:", brushName(brush), along < 0.0f ? "across the middle" : "one side", mirrored ? "mirrored" : "plain");
+                for (const bool asked : {true, false}) {
+                    ScreenSculpt pic;
+                    CHECK(pic.begin(h.v, h.depth));
+                    if (mirrored) CHECK(pic.mirror(copy));
+                    else pic.roam();
+                    pic.ground(h.mesh, 8, nullptr);
+                    if (asked) pic.pickWith(std::make_shared<PicturePick>(from, h.mesh, tree));
+                    double sum = 0.0;
+                    float most = 0.0f;
+                    for (size_t i = 0; i < dabs.size(); ++i) {
+                        CHECK(pic.dab(dabs[i]));
+                        const auto news = pic.takeNews();
+                        CHECK(!news.dabs.empty());
+                        const float off = glm::distance(news.dabs.back().kernel.center, todays[i]) / kRadius;
+                        sum += off, most = std::max(most, off);
+                    }
+                    Mesh laid = h.mesh;
+                    ScreenSculpt::Scratch scratch;
+                    if (mirrored) scratch.twins = twins.get();
+                    std::vector<uint32_t> points;
+                    std::vector<glm::vec3> moves;
+                    pic.lay(h.mesh, scratch, points, moves);
+                    for (size_t i = 0; i < points.size(); ++i) laid.positions[points[i]] += moves[i];
+                    std::vector<float> d(laid.vertexCount());
+                    size_t unlike = 0;
+                    for (size_t v = 0; v < d.size(); ++v) {
+                        d[v] = glm::distance(laid.positions[v], today.mesh.positions[v]);
+                        if (mirrored && twins->of[v] != v) unlike += laid.positions[twins->of[v]] != copy.point(laid.positions[v]);
+                    }
+                    std::sort(d.begin(), d.end());
+                    std::printf("  %s: places %.4f r off, %.4f at most; mesh %.3f thousandths at most, %.3f at 99.9 of 100%s", asked ? "mesh asked" : "| picture", sum / double(dabs.size()), double(most),
+                                1000.0 * double(d.back()), 1000.0 * double(d[d.size() * 999 / 1000]), mirrored ? "" : " ");
+                    if (mirrored) std::printf(", %zu points unlike their twin", unlike);
+                    CHECK(unlike == 0);
+                    if (asked) CHECK(most < 0.05f);
+                }
+                std::printf("\n");
+            }
 }
