@@ -62,6 +62,7 @@ jobs:
       early: ${{ steps.plan.outputs.early }}
       final: ${{ steps.plan.outputs.final }} # the build job wrote t0-result itself: no test, iwyu or verdict job
     steps:
+      - run: echo "T0_STARTED=$(date +%s)" >> "$GITHUB_ENV" # (for the last step: a time limit or a cancel?)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # impacted.py: the merge base with origin/main and the last 600 commits' file lists
@@ -151,6 +152,13 @@ jobs:
           overwrite: true # a rerun replaces the first attempt's: by name a download could get that one
           path: t0-plan
           retention-days: 7
+      - name: Say that the time limit cut the build off
+        if: cancelled()
+        run: | # 43 of the job's 45 minutes: earlier than that, somebody cancelled the run
+          if [ $(($(date +%s) - ${T0_STARTED:-$(date +%s)})) -ge 2580 ]; then
+            echo "## T0 RED \`${GITHUB_SHA:0:8}\`: build cut off at its time limit (45 min), nothing tested" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=T0 RED ${GITHUB_SHA:0:8}::build cut off at its time limit"
+          fi
 
   test:
     name: T0 tests ${{ matrix.shard }}

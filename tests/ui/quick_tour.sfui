@@ -46,6 +46,7 @@ shot tour-01
 window_focus 0
 mouse_leave
 wait 2
+wait_value stroke_programs_wanted == 0 60      # (made at rest in the frames after the model shows: they end)
 expect_value wants_frames == 0
 window_focus 1
 
@@ -80,6 +81,7 @@ shot 02-voxel
 # The flash has ended: the app rests with the tour waiting at the bottom.
 window_focus 0
 wait 2
+wait_value stroke_programs_wanted == 0 60      # (made at rest in the frames after the model shows: they end)
 expect_value wants_frames == 0
 window_focus 1
 key escape

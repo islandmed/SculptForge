@@ -33,7 +33,7 @@ rows = []
 if os.path.exists(table):
     with open(table, newline="") as f:
         r = csv.DictReader(f)
-        if r.fieldnames != ["frame", "t_s", "frame_ms", "stroking", "lag_ms", "lag_px"]:
+        if r.fieldnames != ["frame", "t_s", "frame_ms", "stroking", "lag_ms", "lag_px", "card_ms", "before_ms"]:
             fails.append(f"CSV columns {r.fieldnames}")
         rows = list(r)
 else:

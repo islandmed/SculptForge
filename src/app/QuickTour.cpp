@@ -290,7 +290,7 @@ void App::quickTourShowMe(int slide) {
         if (!shown.empty() && std::find(shown.begin(), shown.end(), s.section) == shown.end()) shown.push_back(s.section);
         if (std::find(open.begin(), open.end(), s.section) == open.end()) open.push_back(s.section);
         flashSubpalette_ = s.section;
-        flashSubpaletteStart_ = ImGui::GetTime();
+        flashSubpaletteStart_ = ui::FlashClock();
     }
     const Action* a = actions_.find(s.action);
     if (s.action[0] == '@')
@@ -329,7 +329,7 @@ void App::drawQuickTour() {
         }
         endNote();
     }
-    if (!flashSubpalette_.empty() && ImGui::GetTime() - flashSubpaletteStart_ < 1.6) redrawIn(0.03); // the flash fades
+    if (!flashSubpalette_.empty() && ui::FlashClock() - flashSubpaletteStart_ < 1.6) redrawIn(0.03); // the flash fades
     if (!quickTourOpen_) return;
     const int kSlideCount = slideCount(); // (at run time: a store build's last slide depends on its billing)
     const int i = std::clamp(quickTourSlide_, 0, kSlideCount - 1);

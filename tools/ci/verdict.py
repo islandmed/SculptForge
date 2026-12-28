@@ -158,6 +158,21 @@ def ccache_extra(out, hits, misses, kib, cleanups, cap):
     return fields
 
 
+def without_passed(text):
+    """Test output without its passed cases' two lines. Dropping only "[ OK ]" left their "[ RUN]" behind, so every passed case
+    read as started and never ended, and one got blamed (run 52124808131)."""
+    lines, drop, started = text.splitlines(), set(), {}
+    for i, line in enumerate(lines):
+        if line.startswith("[ RUN] "):
+            started[line[7:]] = i
+        elif "[ OK ]" in line:
+            drop.add(i)
+            name = re.sub(r" \(\d+ ms\)$", "", line.split("[ OK ]", 1)[1].strip())
+            if name in started:
+                drop.add(started.pop(name))
+    return "".join(line + "\n" for i, line in enumerate(lines) if i not in drop)
+
+
 def read_json(path):
     try:
         return json.load(open(path))
@@ -412,6 +427,8 @@ def self_test():
         merge(f"{d}/o3", nd, [])
         assert json.load(open(f"{d}/o3/result.json"))["notes_only"] is True
         self_test_report(f"{d}/rep")
+        got = without_passed("[ RUN] a\nsaid by a\n[ OK ] a (1 ms)\n[ RUN] b\n[FAIL] b (2 ms)\n[ RUN] c\n[ OK ] c (0 ms)\n[ RUN] d\n")
+        assert got == "said by a\n[ RUN] b\n[FAIL] b (2 ms)\n[ RUN] d\n", got  # (red and unfinished cases keep their names)
     print("verdict.py self-test ok")
     return 0
 
@@ -456,6 +473,9 @@ def self_test_report(d):
 
 
 def main(argv):
+    if argv == ["unpassed"]:  # (a filter: stdin -> stdout, tools/ci/t0.sh)
+        sys.stdout.write(without_passed(sys.stdin.buffer.read().decode("utf-8", "replace")))
+        return 0
     if argv[:1] == ["--self-test"]:
         return self_test()
     if argv[:1] == ["finish"] and len(argv) >= 11:

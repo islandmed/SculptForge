@@ -958,22 +958,26 @@ void Segmented(App& app, std::initializer_list<const char*> actionIds, float wid
 
 static std::string g_flashAction;
 static double g_flashUntil = 0.0, g_flashStart = 0.0;
+static int g_flashScrolls = 0; // into view in the first draws only: counted, not timed, so a hand is free right after
+
+double FlashClock() { return double(SDL_GetTicksNS()) * 1e-9; }
 
 void FlashAction(const std::string& actionId, double seconds) {
     g_flashAction = actionId;
-    g_flashStart = ImGui::GetTime();
+    g_flashStart = FlashClock();
     g_flashUntil = g_flashStart + seconds;
+    g_flashScrolls = 0;
 }
 
 void HelpAction(App& app, const char* actionId) {
     const Action* a = app.actions().find(actionId);
     if (!a) return;
     if (!g_flashAction.empty() && g_flashAction == a->id) { // Help search's Show me
-        const double now = ImGui::GetTime();
+        const double now = FlashClock();
         if (now >= g_flashUntil) {
             g_flashAction.clear();
         } else {
-            if (now - g_flashStart < 0.15) ImGui::SetScrollHereY(0.5f);
+            if (g_flashScrolls < 5) ImGui::SetScrollHereY(0.5f), ++g_flashScrolls; // (a few: the section it is in may still be opening)
             const float pulse = 0.55f + 0.45f * std::sin(float(now - g_flashStart) * 9.0f);
             ImGui::GetForegroundDrawList()->AddRect(ImVec2(ImGui::GetItemRectMin().x - 2.0f, ImGui::GetItemRectMin().y - 2.0f),
                                                      ImVec2(ImGui::GetItemRectMax().x + 2.0f, ImGui::GetItemRectMax().y + 2.0f),
@@ -1620,6 +1624,7 @@ ImGuiID g_touchPress = 0; // touch: the scrolling panel a finger landed on a row
 } // namespace
 
 void resetUiGlobals() {
+    g_flashAction.clear(); // (Search help's Show me: its button was scrolled to again in the next script)
     g_help = {};
     g_pinPalette.clear();
     g_pinSection.clear();
@@ -1627,7 +1632,7 @@ void resetUiGlobals() {
     g_pinCountSection.clear();
     g_pin = {};
     g_pinActive = g_inActionButton = false;
-    g_touchPin.armedCount = 0; // ("so far" is this script's: a warm app runs one script after another)
+    g_touchPin = {}; // (its frame and time stamps are the last app's; "so far" is this script's)
     g_shown.clear();
     g_popupInfo = true;
     g_nextShelf = ShelfNone, g_nextIndex = -1;

@@ -1155,14 +1155,14 @@ void MicroStroke::beginGrab(Mesh& m, const BVH& bvh, const glm::vec3& center, fl
     grabNormal_.resize(base + cand.size() * cs, glm::vec3(0.0f));
     std::vector<uint8_t> used(cand.size(), 0);
     // Front faces only: the base corners' weights (facing, and distance from what faces away), mixed to each grid point.
-    std::unordered_map<uint32_t, float> front;
+    std::vector<uint32_t> region;
+    std::vector<float> front; // (per vertex of `region`)
     if (frontOnly) {
-        std::vector<uint32_t> region;
         for (uint32_t t : cand)
             for (int c = 0; c < 3; ++c) region.push_back(m.triangles[t][c]);
         std::sort(region.begin(), region.end());
         region.erase(std::unique(region.begin(), region.end()), region.end());
-        front = grabFrontField(m, region, view, kGrabFrontReach * radius);
+        grabFrontField(m, region, view, kGrabFrontReach * radius, front);
     }
     poolFor(cand.size(), [&](size_t b, size_t e) {
         MicroTriangle T;
@@ -1171,10 +1171,8 @@ void MicroStroke::beginGrab(Mesh& m, const BVH& bvh, const glm::vec3& center, fl
             T.set(m, t, n);
             float corner[3] = {1.0f, 1.0f, 1.0f}; // (Front faces only: the base corners' weights)
             if (frontOnly)
-                for (int c = 0; c < 3; ++c) {
-                    const auto it = front.find(m.triangles[t][c]);
-                    if (it != front.end()) corner[c] = it->second;
-                }
+                for (int c = 0; c < 3; ++c)
+                    corner[c] = front[size_t(std::lower_bound(region.begin(), region.end(), m.triangles[t][c]) - region.begin())];
             const int16_t* g = mm.disp.data() + size_t(t) * mm.samples;
             float* w = grabWeight_.data() + base + k * cs;
             glm::vec3* nrm = grabNormal_.data() + base + k * cs;

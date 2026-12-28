@@ -135,7 +135,9 @@ void App::StrokeSolver::loop() {
             spent += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         }
         app.dabView_ = nullptr;
-        if (finalize && picture) { // a stroke on the picture: ScreenFirst.cpp
+        const bool painted = finalize && picture;
+        if (finalize && grabWaitMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(grabWaitMs));
+        if (painted) { // a stroke on the picture: ScreenFirst.cpp
             // (tests: SF_PICTURE_LAY_DELAY_MS holds the laying, so it is still under way when the next input comes)
             static const int delayMs = [] {
                 const char* v = std::getenv("SF_PICTURE_LAY_DELAY_MS");
@@ -143,6 +145,9 @@ void App::StrokeSolver::loop() {
             }();
             if (delayMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
             app.screenFirstLay(*picture), picture = nullptr;
+        }
+        if (finalize && grab) {
+            app.doc_.sculptor.grab(app.doc_.mesh, app.doc_.bvh, grabDelta);
         }
         if (!kelvinSteps.empty() || kelvinFar) { // a Kelvinlet stroke's moves (PanelKelvinlet.cpp)
             const auto t0 = std::chrono::steady_clock::now();
@@ -162,6 +167,7 @@ void App::StrokeSolver::loop() {
         const auto prepStart = std::chrono::steady_clock::now();
         uploadReady = prepare && app.renderer_.prepareStrokeUpload(uploadId, app.doc_.mesh, upload, app.doc_.sculptor.strokeCurvature());
         if (finalize && uploadReady) app.renderer_.refineStrokeBoundsInto(uploadId, app.doc_.mesh, upload);
+        if (finalize && uploadReady && painted) app.renderer_.coarseBaseInto(uploadId, app.doc_.mesh, upload);
         if (finalize) { // (nothing moves a point after this: finishStrokeNow looks)
             const Sculptor& sc = app.doc_.sculptor;
             if (forTimeline) Timeline::prepare(sc.strokePositions(), app.doc_.mesh, sc.strokeId(), allPoints, timeline);
@@ -379,6 +385,8 @@ void App::replayHeldPointer() {
     const auto changesView = [this] { return drag_ == Drag::Orbit || drag_ == Drag::Pan || drag_ == Drag::Zoom || drag_ == Drag::Roll || drag_ == Drag::NavWidget || drag_ == Drag::SizeScrub; };
     // The whole held stroke arrives at once: thinning its backlog would drop most of what was drawn.
     dabQueue_.keep(true);
+    replayingHeld_ = true;
+    pictureFrame_ = PictureFrame::No;
     std::optional<PressBrush> picked; // the brush as it is now, where a press had another one
     std::optional<PressTool> switched; // and the mode switched on meanwhile, while a press from before it is replayed
     const auto switchBack = [&] {
@@ -416,6 +424,7 @@ void App::replayHeldPointer() {
     }
     switchBack(); // (still pressed: the stroke is under way, its moves need no mode)
     dabQueue_.keep(false);
+    replayingHeld_ = false;
     applyHeld(live);
     if (picked && drag_ == Drag::Stroke) { // (still pressed: the stroke goes on with its own brush, syncBrushSettings brings the picked one after it)
         camera_ = live.drawn.camera;
@@ -475,12 +484,21 @@ void App::commitSolverBatch() {
     }
     if (s.uploadReady) {
         const auto t0 = std::chrono::steady_clock::now();
-        renderer_.commitStrokeUpload(s.upload);
+        // A stroke laid from its picture: over the next frames, the picture stands or (a turned view) the stroke is drawn over what the card has. Everything
+        // else at once.
+        renderer_.spreadOver = [this] { afterLiftOver(); };
+        const bool spread = s.finalize && !pictureStrokes_.empty() && pictureStrokes_.front()->laid &&
+                            renderer_.spreadStrokeUpload(s.upload, freeCardMemoryMB());
+        if (!spread) renderer_.spreadFinish("the next upload"), renderer_.commitStrokeUpload(s.upload);
         s.uploadReady = false;
         static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
         if (log) SDL_Log("commit: at %.3f s, %.1f ms", double(SDL_GetTicksNS()) * 1e-9, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
     } else {
         syncScene(); // (the regular sync: a new grid, or a mesh the two-part upload doesn't handle)
+    }
+    if (std::exchange(s.grab, false)) {
+        liveMove_.laid = true;
+        if (!liveMoveHeld()) liveMoveLanded();
     }
     if (strokeProbe_) strokeProbe_->insert(strokeProbe_->end(), s.probe.begin(), s.probe.end());
     if (strokeRadiusProbe_) strokeRadiusProbe_->insert(strokeRadiusProbe_->end(), s.radiusProbe.begin(), s.radiusProbe.end());
@@ -547,6 +565,10 @@ void App::startStrokeEndWork() {
     StrokeSolver& s = *solver_;
     s.batch.clear();
     s.finalize = true;
+    s.grab = liveMove_.active && !liveMove_.laid; // (the card draws the drag until its points are there; a move the mesh has already is not laid again)
+    s.grabDelta = liveMove_.delta;
+    const char* wait = std::getenv("SF_MOVE_LAY_MS");
+    s.grabWaitMs = wait && *wait ? std::max(0, std::atoi(wait)) : 0;
     s.catchUp = false;
     s.view.camera = partCamera();
     s.view.canvas = canvasRect();
@@ -653,25 +675,62 @@ void App::pumpStroke() {
     }
 }
 
-bool App::liveMoveEnabled(size_t region) const {
-    static const int env = [] {
-        const char* v = std::getenv("SF_LIVE_MOVE");
-        return v && *v ? (*v == '0' ? 0 : 1) : -1;
-    }();
-    // Big grabs on dense meshes always (floor tier, a 3.5M triangle Voxel Remesh: a 240 px Move otherwise trails the pen
-    // by over 100 ms, a whole-head one by 400 ms; a 60 px one keeps up on the CPU, which then draws the mesh coarse).
-    // The preference turns it on for every mesh and grab.
-    auto number = [](const char* name, size_t fallback) { // (UI tests: a small sphere)
-        const char* v = std::getenv(name);
-        return v && *v ? size_t(std::max(1LL, std::atoll(v))) : fallback;
-    };
-    if (env >= 0) return env == 1;
-    return uiPrefs_.liveMove || (doc_.mesh.vertexCount() >= number("SF_LIVE_MOVE_VERTICES", kLiveMoveAutoVertices) &&
-                                 region >= number("SF_LIVE_MOVE_REGION", kLiveMoveAutoRegion));
+bool App::liveMoveEnabled() { // (SF_LIVE_MOVE=0: the mesh moves with every frame, as it did: to compare, in benches and tests)
+    const char* v = std::getenv("SF_LIVE_MOVE");
+    return !(v && *v == '0');
+}
+
+void App::liveMoveBegin(const DabParams& p) {
+    static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
+    const auto t0 = std::chrono::steady_clock::now();
+    const char* from = std::getenv("SF_MOVE_FORMULA_FROM"); // (tests: the falloff's formula on small grabs too; as many points a copy)
+    grabField_.formulaFrom = from && *from ? size_t(std::max(1LL, std::atoll(from))) : GrabField::kFormulaFrom;
+    if (&displayedMesh() != &doc_.mesh || doc_.mesh.topologyDirty || !doc_.mesh.changedTriangles.empty() || !doc_.sculptor.grabField(doc_.mesh, grabField_)) {
+        if (log) SDL_Log("move: not on the graphics card (%zu points)", doc_.sculptor.grabVertices());
+        return;
+    }
+    const auto t1 = std::chrono::steady_clock::now();
+    if (!renderer_.setGrab(doc_.meshKey(doc_.activePart), grabField_)) {
+        if (log) SDL_Log("move: the graphics card can't hold the weights (%zu points)", grabField_.verts.size());
+        return;
+    }
+    if (log)
+        SDL_Log("move: press, %zu points, %zu entries%s: weights %.1f ms, to the card %.1f ms", doc_.sculptor.grabVertices(), grabField_.words.size() / 2, grabField_.formula ? " (the falloff's formula)" : "",
+                std::chrono::duration<double, std::milli>(t1 - t0).count(),
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count());
+    liveMove_.active = true;
+    liveMove_.center = p.center;
+    liveMove_.radius = p.radius;
+    liveMove_.scale = std::clamp(p.strength * 2.0f, 0.0f, 1.0f);
+    liveMove_.copies = grabField_.copies;
+}
+
+// The pen lifts: the whole move goes onto the mesh on the solver thread (pumpStroke), and the card draws the drag as the pen left it until
+// the mesh has it. (On the main thread it was a freeze: the region's points, their normals and tree, and the upload.)
+bool App::liveMoveRelease() {
+    if (!liveMove_.active || liveMove_.laid || !interactiveStrokes_ || glm::dot(liveMove_.delta, liveMove_.delta) <= 0.0f) return false;
+    asyncStroke_ = strokeFinishing_ = true;
+    strokeEndWorkMs_ = 0.0;
+    strokeFinalizeCount_ = 0;
+    liveMove_.lift = SDL_GetTicksNS();
+    return true;
+}
+
+bool App::liveMoveHeld() {
+    const char* v = std::getenv("SF_MOVE_HOLD");
+    return v && *v == '1';
+}
+
+// The points the card holds have the move from this frame on: it draws them without the drag.
+void App::liveMoveLanded() {
+    if (!liveMove_.active) return;
+    if (static const bool log = std::getenv("SF_STROKE_LOG") != nullptr; log)
+        SDL_Log("move: on the mesh %.1f ms after the pen lifted", double(SDL_GetTicksNS() - liveMove_.lift) * 1e-6);
+    liveMove_ = {};
 }
 
 void App::commitLiveMove() {
-    if (!liveMove_.active) return;
+    if (!liveMove_.active || liveMove_.laid) return; // (laid: the solver thread has moved the mesh; the drag goes off with liveMoveLanded)
     liveMove_.active = false;
     // One grab with the whole move: the weights are the grab's own, so this is the sum of the per-frame grabs.
     if (glm::dot(liveMove_.delta, liveMove_.delta) > 0.0f) doc_.sculptor.grab(doc_.mesh, doc_.bvh, liveMove_.delta);
@@ -715,7 +774,7 @@ void App::finishStrokeNow() {
     if (SF_SPAN("refine bounds"); asyncStroke_) renderer_.refineStrokeBounds(doc_.meshKey(doc_.activePart), displayedMesh()); // (the quick ones)
     strokeFinishing_ = false;
     asyncStroke_ = false;
-    renderer_.setGhost(0, GhostStroke());
+    if (!liveMove_.active) renderer_.setGhost(0, GhostStroke()); // (a Move whose points are still on their way to the card is drawn on)
     ghostHeadValid_ = false;
     strokeMask_ = false;
     strokeFaceGroup_ = false;
@@ -853,16 +912,14 @@ void App::buildGhost() {
         GhostStroke g;
         g.kind = GhostKind::Move;
         g.focal = focalShift_;
-        std::vector<SymCopy> mirrors = Sculptor::copies(symmetry_);
-        if (mirrors.size() > GhostStroke::kMaxMirrors) mirrors.resize(GhostStroke::kMaxMirrors);
-        for (uint32_t m = 0; m < mirrors.size(); ++m) {
+        g.weights = true;
+        for (uint32_t c = 0; c < liveMove_.copies.size(); ++c) {
             GhostDab d;
-            d.center = mirrors[m].point(liveMove_.center);
+            d.center = liveMove_.center;
             d.radius = liveMove_.radius;
-            d.normal = mirrors[m].m * liveMove_.delta;
+            d.normal = liveMove_.copies[c] * liveMove_.delta;
             d.strength = liveMove_.scale;
             d.areaCenter = d.center;
-            d.mirror = m;
             g.dabs.push_back(d);
         }
         renderer_.setGhost(id, g);

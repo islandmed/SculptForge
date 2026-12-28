@@ -63,10 +63,8 @@ inline float grabFrontWeight(float facing) {
 }
 // On a thin part (an ear) the facing flips within a few edges, so the facing alone still jumps from full to none between
 // neighbours. Also: a vertex keeps only the share of its weight that its distance along the surface from the nearest vertex
-// facing away allows (none at it, all from `reach` on, smooth between). Returns, for the vertices of `region` and those
-// round them within `reach`, the weight of every one that keeps less than all (the rest are absent: 1).
-std::unordered_map<uint32_t, float> grabFrontField(const Mesh& mesh, std::span<const uint32_t> region, const glm::vec3& view,
-                                                   float reach);
+// facing away allows (none at it, all from `reach` on, smooth between). `keep`: the share of each vertex of `region` (0 to 1).
+void grabFrontField(const Mesh& mesh, std::span<const uint32_t> region, const glm::vec3& view, float reach, std::vector<float>& keep);
 
 class BVH;
 class CommandRegistry;

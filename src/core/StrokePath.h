@@ -188,6 +188,7 @@ public:
     // given out when none waits. (Whoever pops them runs them: passed only once that is done.)
     uint64_t taken() const { return q_.empty() ? given_ : q_.front().number - 1; }
     uint64_t given() const { return given_; }
+    bool keeping() const { return keeping_; }
     void keep(bool on) { keeping_ = on; } // the dabs pushed from now are marked to stay (App::replayHeldPointer)
     bool empty() const { return q_.empty(); }
     size_t size() const { return q_.size(); }

@@ -40,6 +40,9 @@ struct App::StrokeSolver {
     uint32_t uploadId = 0;        // the active Part's renderer slot
     bool prepare = true;          // pack the upload on the thread
     App::PictureStroke* picture = nullptr; // a finalize batch's stroke on the picture, to lay first
+    bool grab = false;            // a finalize batch's Move drag the graphics card drew (App::LiveMove): the whole move, first
+    int grabWaitMs = 0; // (tests: SF_MOVE_LAY_MS, a stroke's end takes that much longer once the pen is up, so the next input comes while it runs)
+    glm::vec3 grabDelta{0.0f};
     // For the main thread to take over at the stroke's end (App::takeStrokeEnd), so that no frame after the lift reads every changed point:
     bool forTimeline = false, allPoints = false; // (set by start(): the history wants them)
     Timeline::Prepared timeline;

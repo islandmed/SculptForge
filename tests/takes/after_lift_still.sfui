@@ -1,0 +1,31 @@
+# A Still Render under way (40 samples, a tenth of a second each at least: it must last longer than the stroke, on any machine), and a stroke: the image begins again with it once the card has all of it.
+# Then it is the still of the same scene at rest (2 of its 64000 pixels were more than 3 of 255 apart; 6465 when it didn't wait), and not the one before the stroke (8254).
+# (From a corner: the stroke stays within the ball's box, which the still's lights are set by. The view isn't turned: that shows a waiting stroke on the old points, in the still too.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+camera 45 35
+key f
+wait_idle 30
+key x
+brush_size 200
+run still_render samples=40 lights=1 width=320 height=200
+wait_value still_state == 2 60
+wait_value still_keep > 0 1
+run still_render samples=40 lights=1 width=320 height=200
+wait_value still_window_closed == 1 1
+# (half a second a frame on a slow machine: the window is gone from under the pen only with the next one)
+wait 1
+stroke 0.40 0.45 0.60 0.47 0.3
+wait_value after_lift_landings > 0 90
+wait_value after_lift_early < 1 1
+wait_value after_lift_points_off == 0 6
+wait_value still_restarts > 0 6
+wait_value still_state == 2 60
+remember still_apart apart_from_the_still_before_the_stroke
+wait_value still_apart > 3000 1
+wait_value still_keep > 0 1
+wait_idle 20
+run still_render samples=40 lights=1 width=320 height=200
+wait_value still_state == 2 60
+remember still_apart apart_from_the_still_at_rest
+wait_value still_apart < 200 1

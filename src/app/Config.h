@@ -282,8 +282,7 @@ struct UiPrefs {
     // edited or removed later, exactly. Off until it passes its checks (then the default flips on); on the floor tier
     // with little memory the app doesn't keep them (App::keepStrokesEditable).
     bool keepStrokesEditable = false;
-    // Experimental (docs/design/perf-moonshots.md), off by default. Live Move: the GPU draws a Move drag and the
-    // move is applied once when the pen lifts (SF_LIVE_MOVE=0 / 1 overrides). Background Preview: heavy meshes'
+    // Experimental (docs/design/perf-moonshots.md), off by default. Background Preview: heavy meshes'
     // background dabs draw the predictive preview too (SF_BG_GHOST=0 / 1 overrides). Fast Upload: stroke uploads
     // go through persistently mapped staging buffers and a GPU copy (SF_PERSISTENT_UPLOAD=0 / 1 overrides).
     // Forge Deck prototype (PanelDeck.cpp), Preferences > Experimental: off by default. While off the File menu has
@@ -303,7 +302,6 @@ struct UiPrefs {
     // bits the preview found (put back when it goes off); -1 while off.
     bool preview2027Calm = true;
     int preview2027ShelvesBefore = -1;
-    bool liveMove = false;
     bool backgroundPreview = false;
     bool fastUpload = false;
     // The three experimental settings above, turned on and not yet proven by a session that closed normally (perfTrial); the
