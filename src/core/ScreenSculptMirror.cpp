@@ -389,7 +389,7 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
             if (!fromGrid()) return false;
         } else if (on == 0) {
             return false;
-        } else if (twice_ && ground_->sides && there < kFew && !all && !(there == 0 && covered(k.center, k.r, r))) {
+        } else if (twice_ && ground_->sides && there < kFew && !all && !(there == 0 && (under.asked || covered(k.center, k.r, r)))) {
             scarce = true;
             l.mesh.alone = l.mesh.uneven = false; // (the pen's plane for both, until then)
         }

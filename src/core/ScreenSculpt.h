@@ -139,7 +139,10 @@ public:
     // `of` (below 0: not there) asked once a point, whoever asks: the planes' points and the pen's ray share the answers. A point's own asker one at a time.
     static Weight askedOnce(Weight of, size_t points);
     void ground(const Mesh& mesh, const Press& press, Taken* taken = nullptr) {
+        pairs_ = press.imageWeight || press.atReach || press.imageAtReach ? nullptr : press.twins; // (the picker knows one weight a point, not one for each side)
         ground(mesh, press.each, press.brush ? &*press.brush : nullptr, press.weight, press.edges, press.shown, taken, press.twins.get(), press.imageWeight);
+        pairs_.reset();
+        apart_ = apart_ || press.atReach || press.imageAtReach;
         if (press.atReach || press.imageAtReach) askAtReach(press.atReach, press.imageAtReach, mesh.vertexCount());
     }
     void ground(const Mesh& mesh, size_t each, const Dab* brush = nullptr, const Weight& weight = {}, bool edges = false,
@@ -326,7 +329,7 @@ public:
         virtual bool holds() const = 0; // what it borrowed is as it was: asked before each pick, and it is let go of for good if not
         virtual bool pick(const Dab& asked, bool shown, Picked& out) = 0; // `shown`: only shown until the next, nothing may be kept of it. False: no dab
         virtual void laid(const OnMesh& dab) = 0;                         // a whole dab, once, in order
-        virtual void mirrored(const SymCopy&) {} // the dabs laid have this image (mirror()); told before each
+        virtual void mirrored(const SymCopy& copy) = 0; // the dabs laid have this image (mirror()); told before each
         // The points a dab's plane is made of, for a brush too small for those that go along: the start mesh's within a ball, by number; how far one that lies in
         // the ball now may have come from outside it; and a point as the dabs so far leave it.
         virtual void within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) const = 0;
@@ -488,11 +491,15 @@ private:
         bool edges = false;
         std::vector<uint32_t> around; // the rows' own within `radius` of `at`, as the stroke found them
         std::vector<glm::vec3> start; // ... and where that is
+        std::shared_ptr<const Twins> twins; // with an image: `around` is also those near the place's image, and no point without its twin
+        std::vector<uint32_t> twin;         // where in `around` that is; itself: none
         glm::vec3 at{0.0f};
         float radius = 0.0f;
         uint32_t step = 0; // of `around`
         Ground near;        // of the dab in hand
     } asking_;
+    std::shared_ptr<const Twins> pairs_; // (while ground() runs: for asking_)
+    bool apart_ = false; // a point may weigh another for the image than for the dab itself: the picker knows one weight, and isn't asked for a mirrored stroke's planes
     void gather(const glm::vec3& center, float reach, uint32_t step); // asking_.near for a dab there: that set
     // How many of the mesh's points a plane is made of: one of 2^(step / 4) or so (Step, in the .cpp), so that at least kEnough of them lie under the brush and few
     // more, or all there are; the sets lie in one another, and a dab begins with the last one's. (A big brush has hundreds of thousands under it, and each one's normal is worth half a microsecond.)
