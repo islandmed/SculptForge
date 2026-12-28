@@ -50,6 +50,7 @@ public:
     // (tests) How often a corner, moved by the added dabs, lies outside its node's box or one above it, each box as the dabs alone widened it. Call it
     // before any cast(), which takes boxes from the corners.
     size_t outside();
+    size_t bytes() const; // what it holds, about: some hundred bytes for each point met, four for each of the mesh's
     bool ready() const; // between begin() and end()
     void end();
 

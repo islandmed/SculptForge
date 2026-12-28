@@ -693,7 +693,7 @@ ScreenSculpt::Under ScreenSculpt::planeUnder(OnMesh& d, const glm::vec3& at, flo
         level = level > down ? level - down : 0;
     }
     if (shown) asking_.mesh = was, planeLevel_ = before;
-    else planeLevel_ = level + (fewest >= 4 * kEnough ? steps(kEnough, fewest) : 0);
+    else planeLevel_ = level + (2 * fewest >= 5 * kEnough ? steps(kEnough, fewest) : 0);
     return u;
 }
 
@@ -734,7 +734,9 @@ void ScreenSculpt::upright(const OnMesh& d, const glm::vec3& at, bool keep, uint
     for (const auto& p : parts) points.insert(points.end(), p.begin(), p.end());
     for (const uint32_t i : points) numbers.push_back(g.who[i]);
     picker_->ask(numbers, at, std::numeric_limits<float>::max());
-    for (const uint32_t i : points) g.nrm[i] = picker_->point(g.who[i]).normal;
+    poolFor(points.size(), [&](size_t b, size_t e) { // (made ready by ask(): only read)
+        for (size_t n = b; n < e; ++n) g.nrm[points[n]] = picker_->point(g.who[points[n]]).normal;
+    }, 1024);
 }
 
 const std::vector<uint32_t>& ScreenSculpt::Ground::near(const glm::vec3& at, float radius, bool keep) {
