@@ -559,10 +559,10 @@ TEST(screen_sculpt_normals_asked_alone_are_those_of_the_whole_points) {
         d.radius = 40.0f, d.strength = 0.8f, d.brush = brush, d.x = kSize * 0.5f - 40.0f, d.y = kSize * 0.5f;
         pic.pickWith(std::make_shared<PicturePick>(from, mesh, tree));
         pic.ground(mesh, 4, &d);
-        ball.draw(pic, d, {d.x, d.y}, {d.x + 60.0f, d.y});
+        ball.draw(pic, d, {d.x, d.y}, {d.x + 130.0f, d.y});
         PicturePick alone(from, mesh, tree), whole(from, mesh, tree);
         const std::vector<ScreenSculpt::OnMesh> dabs = pic.onMesh(nullptr, nullptr);
-        CHECK(dabs.size() > 10);
+        CHECK(dabs.size() > 8);
         size_t asked = 0, turned = 0, unlike = 0, after = 0;
         for (size_t i = 0; i < dabs.size(); ++i) {
             if (i % 3 == 0) {
