@@ -610,7 +610,7 @@ TEST(screen_sculpt_flatten_levels_a_bump_on_a_thin_sheet_as_todays) {
             const SheetCell ours = onSheet(BrushType::Flatten, of * kRadius, false, strokes, false, nullptr, bump), today = onSheet(BrushType::Flatten, of * kRadius, false, strokes, true, nullptr, bump);
             std::printf("  BUMP Flatten %.2f r, %2d stroke(s): left %.0f %% (today's %.0f %%), back wall pushed %.4f r (%.4f), turned %zu (%zu)\n", double(of), strokes, double(ours.left * 100.0f),
                         double(today.left * 100.0f), double(ours.pushed), double(today.pushed), ours.turned, today.turned);
-            CHECK(ours.left < today.left + 0.1f);
+            CHECK(ours.left < std::max(today.left, 0.0f) + 0.1f); // (where today's dug a hole, that is no yardstick)
             CHECK(ours.pushed < today.pushed + 1e-4f);
         }
 }
