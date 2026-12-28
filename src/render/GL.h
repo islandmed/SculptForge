@@ -229,7 +229,8 @@ using GLDEBUGPROC = void(SF_GLAPI*)(GLenum source, GLenum type, GLuint id, GLenu
 // Optional (GL 4.4 / GL_ARB_buffer_storage; macOS stops at 4.1; GL 4.3 / ES 3.2 debug output): null when missing.
 #define SF_GL_OPTIONAL(X)                                          \
     X(void, BufferStorage, GLenum, GLsizeiptr, const void*, GLbitfield) \
-    X(void, DebugMessageCallback, GLDEBUGPROC, const void*)
+    X(void, DebugMessageCallback, GLDEBUGPROC, const void*)        \
+    X(const GLubyte*, GetStringi, GLenum, GLuint)
 constexpr GLenum GL_DEBUG_OUTPUT = 0x92E0;
 constexpr GLenum GL_DEBUG_TYPE_ERROR = 0x824C;
 constexpr GLenum GL_DEBUG_TYPE_UNDEFINED_BEHAVIOR = 0x824E;

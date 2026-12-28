@@ -84,6 +84,8 @@ static bool softwareCard() {
 }
 
 // The shown model is one for strokes on the picture, whatever stands in the way of the next one (symmetry, a brush): their programs are made at rest.
+bool App::screenFirstSoon() const { return screenFirstOn() && !softwareCard(); }
+
 bool App::screenFirstAhead() const {
     return screenFirstOn() && doc_.mesh.vertexCount() >= heavyFrom() && !doc_.mesh.micro && !softwareCard() && !renderer_.pictureFailed();
 }

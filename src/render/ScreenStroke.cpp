@@ -362,6 +362,7 @@ void main() {
 } // namespace
 
 void ScreenPicture::release() {
+    dropProgram(making_);
     surface_.release();
     forget();
     if (prog_) gl::DeleteProgram(prog_);
@@ -390,23 +391,18 @@ size_t ScreenPicture::bytes() const {
 
 constexpr GLenum kPackBuffer = 0x88EB; // GL_PIXEL_PACK_BUFFER
 
+void ScreenPicture::hand() {
+    if (!prog_ && !making_.program) making_ = handProgram(kVS, kPictureFS);
+    surface_.hand();
+}
+
+bool ScreenPicture::handed() const { return programDone(making_) && surface_.handed(); }
+
 bool ScreenPicture::makeProgram() {
     if (prog_) return true;
-    const auto link = [](const char* vsText, const char* fsText) {
-        GLuint vs = compile(GL_VERTEX_SHADER, vsText), fs = compile(GL_FRAGMENT_SHADER, fsText);
-        const GLuint p = gl::CreateProgram();
-        gl::AttachShader(p, vs);
-        gl::AttachShader(p, fs);
-        gl::LinkProgram(p);
-        GLint ok = 0;
-        gl::GetProgramiv(p, GL_LINK_STATUS, &ok);
-        gl::DeleteShader(vs);
-        gl::DeleteShader(fs);
-        if (ok) return p;
-        gl::DeleteProgram(p);
-        return GLuint(0);
-    };
-    prog_ = link(kVS, kPictureFS);
+    if (!making_.program) making_ = handProgram(kVS, kPictureFS);
+    std::string error;
+    prog_ = takeProgram(making_, error);
     if (!prog_) return false;
     gl::GenVertexArrays(1, &vao_);
     return true;

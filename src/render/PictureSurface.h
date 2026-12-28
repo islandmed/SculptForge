@@ -6,6 +6,7 @@
 // the points as a surface at their new places, coloured from the held picture. Needs float render targets: begin() is false without.
 #pragma once
 
+#include "render/ProgramMaking.h"
 #include "render/GL.h"
 #include "render/PictureShade.h"
 
@@ -50,6 +51,8 @@ public:
     bool begin(const Held& held);
     static constexpr int kPrograms = 4;
     void linkNext() { if (!failed_ && !vao_) failed_ = !nextProgram(); } // one of its programs, before the first press needs it
+    void hand();         // all of them to the driver, nothing asked back
+    bool handed() const; // ... and it is done with them (or they never went)
     struct Look;
     void rehearse(const Look& look); // a stroke of one dab on a picture of a few pixels: drivers finish a program at its first draw. Not while a picture stands
     void stroke(); // the next stroke begins, on what the ones before have left
@@ -80,6 +83,8 @@ private:
     bool make(Texture& t, GLenum format, int w, int h);
     bool programs();
     bool nextProgram(); // false: it doesn't link
+    ProgramMaking making_[kPrograms];
+    void handOne(int which);
     bool makeOut(int w, int h);
     void lay(const News& news, int around);
     GLuint start_ = 0, dab_ = 0, draw_ = 0, copy_ = 0, vao_ = 0, moveFbo_ = 0, scratchFbo_ = 0, outDepth_ = 0;

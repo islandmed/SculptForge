@@ -920,7 +920,7 @@ int App::runUiTest(int w, int h, int fps) {
         if (testPicture_) { // (`interactive_strokes picture`: as run() does)
             screenFirstShow();
             renderer_.setPictureWanted(screenFirstOn());
-            renderer_.setPictureAhead(screenFirstAhead());
+            renderer_.setPictureAhead(screenFirstAhead(), screenFirstSoon());
             screenFirstWaiting();
             applyViewEffects();
             drawSceneViews(w, h, 1);
@@ -1875,7 +1875,7 @@ int App::run() {
             renderSettings_.resolutionScale = std::min(renderSettings_.resolutionScale, turbo_ ? std::min(motionResolution(), 0.75f) : motionResolution());
         hardwareProfileDrawStart();
         renderer_.setPictureWanted(screenFirstOn());
-        renderer_.setPictureAhead(screenFirstAhead());
+        renderer_.setPictureAhead(screenFirstAhead(), screenFirstSoon());
         screenFirstWaiting();
         drawSceneViews(fbW, fbH, samples); // the view, or both panes of a split view (SplitView.cpp)
         if (static const bool watch = std::getenv("SF_AFTER_LIFT_FRAMES") != nullptr; watch) afterLiftWatch();
