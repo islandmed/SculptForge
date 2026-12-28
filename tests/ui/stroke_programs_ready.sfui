@@ -1,0 +1,36 @@
+# cold (the number of points that counts as heavy is read once per process)
+# Every shader program a stroke draws with is made while the view rests (render/RendererAhead.cpp): 1.76 s stood still at the first press of a new
+# install, 152 ms at the first turn with a stroke waiting. stroke_programs_late counts those a stroke still had to make itself: none, at the press, at a
+# press with a stroke waiting, while the view turns with strokes waiting, with paint and in the PBR view.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+camera 0 0
+key f
+key x
+wait 0.2
+expect_value symmetry_x == 0
+wait_idle
+interactive_strokes picture
+brush_size 40
+wait_value stroke_programs_wanted == 0 60
+expect_value stroke_programs >= 3
+expect_value picture_strokes == 1
+
+stroke 0.30 0.45 0.55 0.45 0.4
+camera 20 0
+wait 0.1
+stroke 0.40 0.55 0.60 0.55 0.4
+camera 0 0
+wait_value picture_strokes_laid == 2 60
+expect_value picture_strokes_before == 0
+expect_value stroke_programs_late == 0
+
+# Another look needs others: at rest again, before the next stroke.
+run viewport_shading mode=pbr
+wait_value environment_pending == 0 60
+wait 0.3
+wait_value stroke_programs_wanted == 0 60
+stroke 0.30 0.35 0.55 0.35 0.4
+wait_value picture_strokes_laid == 3 60
+expect_value picture_strokes_before == 0
+expect_value stroke_programs_late == 0

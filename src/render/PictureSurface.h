@@ -48,7 +48,10 @@ public:
     size_t bytes() const; // what those hold on the card
     bool failed() const { return failed_; }
     bool begin(const Held& held);
-    bool warm() { return failed_ || programs(); } // its programs, before the first press needs them
+    static constexpr int kPrograms = 4;
+    void linkNext() { if (!failed_ && !vao_) failed_ = !nextProgram(); } // one of its programs, before the first press needs it
+    struct Look;
+    void rehearse(const Look& look); // a stroke of one dab on a picture of a few pixels: drivers finish a program at its first draw. Not while a picture stands
     void stroke(); // the next stroke begins, on what the ones before have left
     void dabs(const News& news);
     struct Look { // the material the picture is shaded anew with

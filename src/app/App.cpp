@@ -920,6 +920,7 @@ int App::runUiTest(int w, int h, int fps) {
         if (testPicture_) { // (`interactive_strokes picture`: as run() does)
             screenFirstShow();
             renderer_.setPictureWanted(screenFirstOn());
+            renderer_.setPictureAhead(screenFirstAhead());
             screenFirstWaiting();
             applyViewEffects();
             drawSceneViews(w, h, 1);
@@ -1288,7 +1289,7 @@ bool App::wantsFrames(double now) const {
            renderer_.coarseStillWanted() || // coarse levels: the full-detail still frame comes once the view rests
            renderer_.textureMipsWantFrame() || // a 16K texture's mipmaps, rebuilt the frame after a stroke
            renderer_.microTilePagesWantFrame() || // Adaptive Detail tiles: pages for what came into view, on the next frame
-           renderer_.liveProgramWantsFrame() || // ... and the shader program a big undo there will want, made once the view rests
+           renderer_.strokeProgramsWantFrame() || // the shader programs a stroke or a big undo will want, made once the view rests
            renderer_.microPendingCoarse() > 0 || // a micro level's coarse shading still waits for a frame's budget (after a stroke)
            renderer_.microShadingWantsFrame() || // ... and without Focus Detail its patches' shading (a big stroke's backlog, #184)
            renderer_.microPendingPages() > 0; // a streamed level's pages still wait to be shaded (the fine detail on open)
@@ -1874,6 +1875,7 @@ int App::run() {
             renderSettings_.resolutionScale = std::min(renderSettings_.resolutionScale, turbo_ ? std::min(motionResolution(), 0.75f) : motionResolution());
         hardwareProfileDrawStart();
         renderer_.setPictureWanted(screenFirstOn());
+        renderer_.setPictureAhead(screenFirstAhead());
         screenFirstWaiting();
         drawSceneViews(fbW, fbH, samples); // the view, or both panes of a split view (SplitView.cpp)
         undoFrameDrawn(fbW, fbH, samples);

@@ -464,6 +464,51 @@ bool PictureSurface::atHand(const glm::ivec2& view, const glm::ivec2& picture) {
     return failed_;
 }
 
+void PictureSurface::rehearse(const Look& look) {
+    if (failed_ || held_.depth) return;
+    constexpr int kSide = 16;
+    GLuint textures[4] = {}, buffer = 0, target = 0; // colour, depth, facts, tint
+    gl::ActiveTexture(GL_TEXTURE0);
+    gl::GenTextures(4, textures);
+    const auto texture = [&](int k, GLenum format, GLenum from, GLenum type, const void* pixels) {
+        gl::BindTexture(GL_TEXTURE_2D, textures[k]);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(format), kSide, kSide, 0, from, type, pixels);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_NEAREST));
+    };
+    const std::vector<float> half(size_t(kSide * kSide), 0.5f);
+    texture(0, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    texture(1, kDepth24, 0x1902 /* GL_DEPTH_COMPONENT */, GL_FLOAT, half.data());
+    texture(2, 0x8D76 /* GL_RGBA16UI */, 0x8D99 /* GL_RGBA_INTEGER */, 0x1403 /* GL_UNSIGNED_SHORT */, nullptr);
+    texture(3, kRgba16F, GL_RGBA, kHalfFloat, nullptr);
+    gl::BindTexture(GL_TEXTURE_2D, 0);
+    gl::GenRenderbuffers(1, &buffer);
+    gl::BindRenderbuffer(GL_RENDERBUFFER, buffer);
+    gl::RenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, kSide, kSide);
+    gl::GenFramebuffers(1, &target);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, target);
+    gl::FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, buffer);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    Held h;
+    h.color = textures[0], h.depth = textures[1], h.facts = textures[2], h.tint = textures[3];
+    h.width = h.height = kSide, h.rect = {0, 0, kSide, kSide};
+    h.proj[2][3] = -1.0f, h.proj[3][3] = 0.0f, h.proj[2][2] = -1.0f, h.proj[3][2] = -0.1f; // (a perspective, near .05)
+    if (begin(h)) {
+        stroke();
+        const std::array<glm::vec4, 5> dab{glm::vec4(0.0f, 0.0f, -0.1f, 1.0f), glm::vec4(0.0f, 0.0f, 1.0f, 0.5f), glm::vec4(0.0f, 0.0f, -0.1f, 1.0f), glm::vec4(0.0f), glm::vec4(0.0f)};
+        News n;
+        n.dabs = std::span(&dab, 1), n.boxes[0] = {0, 0, kSide, kSide};
+        dabs(n);
+        draw(target, look);
+    }
+    forget();
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    gl::ActiveTexture(GL_TEXTURE0);
+    gl::DeleteFramebuffers(1, &target);
+    gl::DeleteRenderbuffers(1, &buffer);
+    gl::DeleteTextures(4, textures);
+}
+
 namespace {
 
 void copyBox(GLuint from, GLuint to, const PictureSurface::Box& b) {
