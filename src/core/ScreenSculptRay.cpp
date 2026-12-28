@@ -28,7 +28,7 @@ struct Ball {
 
 // A point of the start mesh, as far as it has been taken.
 struct Corner {
-    glm::vec3 x{0.0f}, normal{0.0f, 0.0f, 1.0f};
+    glm::vec3 x{0.0f}, normal{0.0f, 0.0f, 1.0f}, from = ScreenSculpt::Point{}.from;
     float note = 0.0f;
     uint32_t done = 0; // dabs; 0: not met yet
     bool met = false;
@@ -39,6 +39,7 @@ struct Around {
     glm::vec3 lo{0.0f}, hi{0.0f};
     uint32_t done = 0; // dabs it has room for
     bool met = false;
+    bool kept = false; // a Clay dab met it while it could hold a point far below its plane: such a point keeps that place (Point::from)
 };
 
 // No point goes farther by this dab.
@@ -63,7 +64,7 @@ bool meets(const glm::vec3& centre, float radius, const glm::vec3& lo, const glm
 // The box (lo, hi) taken along by this dab, so that it still holds every point that was in it: each brush's formula (PlaneKernel::offsetWith), with the
 // falloff between what the box's farthest and nearest point get. So the box goes with the dab, and grows only by how differently its points can go.
 // `held`: a point may be held back (a mask, a covered shell), so none need move.
-void carry(const ScreenSculpt::OnMesh& d, bool held, const AABB& began, glm::vec3& lo, glm::vec3& hi) {
+void carry(const ScreenSculpt::OnMesh& d, bool held, bool& kept, glm::vec3& lo, glm::vec3& hi) {
     const PlaneKernel& k = d.kernel;
     const float reach = d.reach();
     glm::vec3 mid = 0.5f * (lo + hi), half = 0.5f * (hi - lo);
@@ -82,13 +83,13 @@ void carry(const ScreenSculpt::OnMesh& d, bool held, const AABB& began, glm::vec
         least = at - by, most = at + by;
     };
     bool none = held; // the box may hold a point that stays
-    if (k.type == BrushType::Clay) { // (far below its plane Clay measures a point by where it began: how near that is isn't known)
+    if (k.type == BrushType::Clay) { // (far below its plane Clay measures a point by a place it kept: how near that is isn't known)
         float over, least, most;
         const glm::vec3 plane = k.clayPlane(over);
         height(plane, least, most);
-        // (deep by where they are, or by where they began: earlier dabs may have brought them near since. The tree's box is the start's.)
-        const float there = glm::dot(0.5f * (began.min + began.max) - plane, n), about = glm::dot(0.5f * (began.max - began.min), glm::abs(n));
-        if (std::max({std::abs(least), std::abs(most), std::abs(there) + about}) > 0.5f * PlaneKernel::kStartDeep * k.r) nearest = 0.0f, none = true;
+        // (deep now, or in a box that could hold a point some dab found deep: it may have kept that place, wherever it has been brought since)
+        kept = kept || std::max(std::abs(least), std::abs(most)) > 0.5f * PlaneKernel::kStartDeep * k.r;
+        if (kept) nearest = 0.0f, none = true;
     }
     const float greatest = std::min(1.0f, brushFalloff(nearest, k.r, k.focal) * 1.001f);
     const float fewest = none ? 0.0f : std::max(0.0f, brushFalloff(far, k.r, k.focal) * 0.999f - 1e-6f);
@@ -180,6 +181,7 @@ struct MeshRay::State {
     uint32_t last = ~0u; // the triangle hit last
     struct Ground { // a plane's point: apart from the ray's corners, which go as lay() takes them
         At at;
+        glm::vec3 from = ScreenSculpt::Point{}.from;
         uint32_t done = 0;
         bool met = false;
     };
@@ -227,7 +229,7 @@ struct MeshRay::State {
         }
         if (c.done == dabs.size()) return c;
         ScreenSculpt::Point p;
-        p.x = c.x, p.from = start->positions[v], p.normal = c.normal, p.index = v, p.note = c.note;
+        p.x = c.x, p.from = c.from, p.normal = c.normal, p.index = v, p.note = c.note;
         bool asked = carries; // (as good as every corner a ray looks at lies outside most dabs: nothing asked for those)
         if (asked) p.weight = weightOf(v);
         through(p.x, c.done, [&](const ScreenSculpt::OnMesh& d) {
@@ -238,7 +240,7 @@ struct MeshRay::State {
             }
             if (p.weight > 0.0f) d.take(p, carries);
         });
-        c.x = p.x, c.normal = p.normal, c.note = p.note, c.done = uint32_t(dabs.size());
+        c.x = p.x, c.from = p.from, c.normal = p.normal, c.note = p.note, c.done = uint32_t(dabs.size());
         return c;
     }
 
@@ -257,7 +259,7 @@ struct MeshRay::State {
                 continue;
             }
             for (; k < end; ++k)
-                if (meets(dabs[k].kernel.center, dabs[k].reach(), c.lo, c.hi)) carry(dabs[k], bool(weight) || bool(atReach), tree->nodeBox(n), c.lo, c.hi);
+                if (meets(dabs[k].kernel.center, dabs[k].reach(), c.lo, c.hi)) carry(dabs[k], bool(weight) || bool(atReach), c.kept, c.lo, c.hi);
         }
         c.done = uint32_t(dabs.size());
         return c;
@@ -320,7 +322,7 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
             const Around &a = s.nodes[left], &b = s.nodes[left + 1];
             const glm::vec3 lo = glm::min(a.lo, b.lo), hi = glm::max(a.hi, b.hi);
             Around& c = s.nodes[n & ~kBoth];
-            c.lo = lo, c.hi = hi;
+            c.lo = lo, c.hi = hi, c.kept = c.kept || a.kept || b.kept;
             continue;
         }
         const Around& c = s.box(n);
@@ -382,9 +384,9 @@ const MeshRay::At& MeshRay::at(uint32_t v) {
         g.at.weight = s.weightOf(v), g.at.lean = s.leanOf(v);
     }
     if (g.done == s.dabs.size()) return g.at;
-    ScreenSculpt::Point p{g.at.x, mesh.positions[v], g.at.normal, g.at.weight, v, g.at.note};
+    ScreenSculpt::Point p{g.at.x, g.from, g.at.normal, g.at.weight, v, g.at.note};
     s.through(p.x, g.done, [&](const ScreenSculpt::OnMesh& d) { d.carry(p, std::exp2(2.0f * std::clamp(d.kernel.focal, -1.0f, 1.0f)), g.at.lean); });
-    g.at.x = p.x, g.at.normal = p.normal, g.at.note = p.note, g.done = uint32_t(s.dabs.size());
+    g.from = p.from, g.at.x = p.x, g.at.normal = p.normal, g.at.note = p.note, g.done = uint32_t(s.dabs.size());
     return g.at;
 }
 

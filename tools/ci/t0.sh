@@ -217,15 +217,18 @@ if [ $mode = build ] || [ $mode = warm ]; then
     case "${GITHUB_REF_NAME:-}" in t0/release/*) maxs=8 ;; esac
     { [ "$tier" = filter ] || [ "$tier" = guide ]; } && maxs=4 # (a targeted set: as many runners as its estimate needs, at most 4)
   fi
-  # The tests, the build and iwyu must fit the job's 26 minutes (setup ~2, iwyu ~2): the build and the tests together stay within
+  # The tests, the build and iwyu must fit the job's 45 minutes (setup ~2, iwyu ~2): the build and the tests together stay within
   # SF_T0_INLINE_TOTAL_S (1020), so a slow cold build leaves less room and a set that is only seconds long still runs inline.
   inline_s=0
   if [ -n "$SF_T0_FINAL" ] && [ "$maxs" -lt 8 ]; then
     inline_s=$(( ${SF_T0_INLINE_TOTAL_S:-1200} - build_s )); [ "$inline_s" -gt "${SF_T0_INLINE_S:-480}" ] && inline_s=${SF_T0_INLINE_S:-480}
     [ "$inline_s" -lt 0 ] && inline_s=0
+    # A build over 15 min gives the tests a job of their own (12-27: 16-25 min builds, then a hang or the size runs cut the job).
+    [ "$build_s" -gt "${SF_T0_INLINE_BUILD_S:-900}" ] && inline_s=0
   fi
+  sized=(); [ "$tier" = filter ] && [ "$(sed -n 3p .t0-filter 2>/dev/null)" = shots ] && sized=(--sized) # (the size runs take time too)
   if [ -n "$regex" ]; then
-    python3 -I tools/ci/shard.py plan --build build --regex "$regex" --out "$out/shards.json" --max "$maxs" --inline-s "$inline_s" --areas "$unit_areas" ${fexclude:+--exclude "$fexclude"} || {
+    python3 -I tools/ci/shard.py plan "${sized[@]}" --build build --regex "$regex" --out "$out/shards.json" --max "$maxs" --inline-s "$inline_s" --areas "$unit_areas" ${fexclude:+--exclude "$fexclude"} || {
       python3 -I -c 'import json,sys; json.dump({"regex": sys.argv[1], "tests": 0, "n": 1, "shards": [[]]}, open(sys.argv[2], "w"))' "$regex" "$out/shards.json"; }
     n=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["n"])' "$out/shards.json")
   fi
@@ -287,6 +290,8 @@ python3 -I tools/ci/shard.py costdata "$plan/shards.json" "$k" build/Testing/Tem
 ntests=$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["shards"][int(sys.argv[2])]))' "$plan/shards.json" "$k")
 echo "T0 test job $k: $ntests test(s)"
 args=(-j 4); [ "$rx" != . ] && args+=(-R "$rx")
+# A test with no TIMEOUT of its own ends here, named TIMEOUT and red, long before the job's limit (ctest's default is 25 min).
+args+=(--timeout 600)
 args+=(-E '^marks$') # (passed above, on this tree: ~1 min of a runner's four slots, 11-11 qa-lean)
 t=$(date +%s)
 # The tests run in the background and the shell waits, so a SIGTERM reaches this trap at once. A full run once died here (exit
@@ -312,7 +317,7 @@ else
   [ -z "$failed" ] && failed=$(sed -n 's/^[0-9]*://p' build/Testing/Temporary/LastTestsFailed.log 2>/dev/null | sort -u | tr '\n' ' ')
   if [ -n "$failed" ]; then
     SDL_VIDEO_DRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe timeout 900 \
-      ctest --test-dir build --output-on-failure -R "^($(echo $failed | tr ' ' '|'))\$" 2>&1 | grep -vF '[ OK ]' | tail -300 > "$out/output.txt"
+      ctest --test-dir build --output-on-failure -R "^($(echo $failed | tr ' ' '|'))\$" 2>&1 | python3 -I tools/ci/verdict.py unpassed | tail -300 > "$out/output.txt"
   else
     tail -300 "$out/ctest.log" > "$out/output.txt"
   fi
@@ -342,6 +347,10 @@ if [ "$tier" = filter ] && [ "$(sed -n 3p .t0-filter 2>/dev/null)" = shots ]; th
   fi
   cat "$out/shots.txt"
 fi
+# The first try of a test that passed only on its retry (tools/test/run.py keeps its log and pictures), green job or red.
+for f in build/first-try/*/*; do
+  [ -f "$f" ] && mkdir -p "$out/ui-fails" && cp "$f" "$out/ui-fails/first-try-$(basename "$(dirname "$f")")-$(basename "$f")"
+done
 # Every failed case of every red test, and what passed only on a retry, from the whole log (output.txt above is a tail).
 python3 -I tools/ci/verdict.py report "$out/ctest.log" "$out" $failed || echo "T0: no report.json (verdict.py report failed)"
 python3 -I -c 'import json,sys; k,res,failed,ran,tests,s=sys.argv[1:7]; json.dump({"shard": int(k), "result": res, "failed": failed.split(), "ran": int(ran or 0), "tests": int(tests), "test_s": int(s)}, open(sys.argv[7] + "/shard.json", "w"))' \

@@ -295,7 +295,7 @@ void App::openPreferencesSection(const char* subpalette) {
                    open.end());
     if (std::find(open.begin(), open.end(), subpalette) == open.end()) open.push_back(subpalette);
     flashSubpalette_ = subpalette;
-    flashSubpaletteStart_ = ImGui::GetTime();
+    flashSubpaletteStart_ = ui::FlashClock();
     if (const Action* a = actions_.find("ui.palette.preferences"); a && a->run) a->run();
 }
 

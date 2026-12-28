@@ -81,9 +81,9 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, boo
         ScreenSculpt::Point p;
         p.x = x;
         for (const auto& stroke : dabs) {
-            p.from = p.x;
+            p.from = ScreenSculpt::Point{}.from;
             for (const ScreenSculpt::OnMesh& d : stroke)
-                if (glm::vec3 by; d.offset(p, mirrored ? &image : nullptr, by)) deep += d.kernel.byStart(p.from) > 0.0f && by != glm::vec3(0.0f), p.x += by;
+                if (glm::vec3 by; d.remember(p, mirrored ? &image : nullptr), d.offset(p, mirrored ? &image : nullptr, by)) deep += d.kernel.byStart(p.from) > 0.0f && by != glm::vec3(0.0f), p.x += by;
         }
         return p.x;
     };

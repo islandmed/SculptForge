@@ -81,6 +81,14 @@ def for_areas(names, costs, areas):
     return {**costs, **{n: costs.get(n, DEFAULT_S) * part for n in names if n.startswith("sculptforge_tests_")}}
 
 
+def sized_seconds(tests, names, costs):
+    """What a shots run's size runs add, one after the other (tools/ci/t0_filter.py sized): each costs about its test."""
+    spec = importlib.util.spec_from_file_location("sf_t0_filter", os.path.join(os.path.dirname(os.path.abspath(__file__)), "t0_filter.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return sum(costs.get(t["name"], DEFAULT_S) for _, t, _ in mod.sized_runs([t for t in tests if not t["disabled"]], set(names)))
+
+
 def plan(a):
     run = load_run()
     # (an exclude regex joins the one -E ctest honours; the filter tier's -E, tools/ci/t0.sh)
@@ -91,14 +99,16 @@ def plan(a):
         return 2
     names = sorted(t["name"] for t in tests if not t["disabled"])
     costs = for_areas(names, read_costs(a.costs), a.areas)
-    shards, est = split(names, costs, a.target, a.max, a.inline_s)
-    inline = inline_fits(names, costs, a.inline_s)
+    extra = sized_seconds(tests, names, costs) if a.sized else 0
+    room = max(a.inline_s - extra, 0)  # (0: never inline)
+    shards, est = split(names, costs, a.target, a.max, room)
+    inline = inline_fits(names, costs, room)
     # With an exclude regex every shard (one too) names its tests: shard_regex() of a lone shard would otherwise give -R without the -E.
     regex = "^(" + "|".join(re.escape(n) for n in names) + ")$" if a.exclude and len(names) <= MAX_NAMES else a.regex
-    json.dump({"regex": regex, "tests": len(names), "n": len(shards), "estimate_s": est, "inline": inline, "shards": shards},
+    json.dump({"regex": regex, "tests": len(names), "n": len(shards), "estimate_s": est, "sized_s": extra, "inline": inline, "shards": shards},
               open(a.out, "w"), indent=1)
     print(f"shard.py: {len(names)} tests -> {len(shards)} shard(s), estimated {', '.join(str(int(x // SLOTS)) for x in est)} s each"
-          + (" (inline: the build job runs them)" if inline else ""))
+          + (f", size runs {int(extra)} s more" if extra else "") + (" (inline: the build job runs them)" if inline else ""))
     return 0
 
 
@@ -193,6 +203,9 @@ def self_test():
     assert shard_regex(p, 0) == "a|b"
     p = {"regex": ".", "n": 2, "shards": [["a.b", "c"], ["d"]]}
     assert shard_regex(p, 0) == r"^(a\.b|c)$" and shard_regex(p, 1) == "^(d)$"
+    ui = [{"name": "ui_a", "disabled": False, "command": ["app", "--ui-test", "a.sfui"]},
+          {"name": "ui_b", "disabled": False, "command": ["app", "--ui-test", "b.sfui", "--size", "1440x900"]}]
+    assert sized_seconds(ui, ["ui_a", "ui_b"], {"ui_a": 100, "ui_b": 100}) == 200, "one test without --size runs at both sizes"
     if os.name != "nt":
         max_jobs_test()
     print("shard.py self-test ok")
@@ -214,6 +227,7 @@ def main():
     p.add_argument("--inline-s", type=float, default=0.0)
     p.add_argument("--exclude", default="")
     p.add_argument("--areas", default="")
+    p.add_argument("--sized", action="store_true")
     p = sub.add_parser("regex")
     p.add_argument("plan")
     p.add_argument("k", type=int)

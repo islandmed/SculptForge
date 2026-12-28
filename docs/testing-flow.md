@@ -149,7 +149,7 @@ for hours. The cure is fewer jobs per push, not faster ones: **~31 jobs became 1
 - `result.json` has `jobs` (runner jobs this push used: 1, or build + test jobs + iwyu + verdict) and `wall_min` (the run from the build
   job's start, queue not included; `total_s` is the same in seconds).
 - A crashed build job leaves no `final`, so the verdict job still runs and says "no verdict" (t0-ci.sh reruns). Budgets, timeouts and
-  thresholds are unchanged (the build job's 26 minutes cover the build plus the inline run; a cold build with a long set goes to runners).
+  thresholds are unchanged (the build job's 45 minutes cover the build plus the inline run; a cold build with a long set goes to runners).
 
 **ci.yml: two tiers.**
 

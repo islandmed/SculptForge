@@ -290,6 +290,8 @@ void pickerTitle(const char* icon, const char* title, const char* hint) {
 }
 
 char paletteFilter[64] = ""; // the brush palette's filter field
+char alphaFilter[64] = "";    // the Alpha lists' search box
+char materialFilter[64] = ""; // the Material lists' search box
 
 } // namespace
 
@@ -1090,7 +1092,7 @@ void drawAlphaGrid(App& app, GridMode mode) {
     State& s = st();
     const float tile = pickerTilePx(app.uiScale_);
     const BrushAlpha& current = app.doc_.brushAlpha;
-    static char filter[64] = "";
+    auto& filter = alphaFilter;
     const bool dropdown = app.dropdown_ == "alpha";
     focusListSearch((mode == GridMode::Popup || dropdown) && !app.touchLayout());
     ImGui::SetNextItemWidth(mode == GridMode::Popup ? 200.0f * app.uiScale_ : -SortMenuWidth());
@@ -1490,7 +1492,7 @@ void drawMaterialGrid(App& app, GridMode mode) {
         if (s.materialForPart) ImGui::TextDisabled("%s", app.doc_.activePartInfo().name.c_str()); // (which Part gets it)
     }
     const int active = PickerUi::shownMaterial(app);
-    static char filter[64] = "";
+    auto& filter = materialFilter;
     if (ImGui::IsWindowAppearing()) filter[0] = '\0'; // a search left over from last time would hide the list
     const bool dropdown = app.dropdown_ == "material";
     focusListSearch((popup || dropdown) && !app.touchLayout());
@@ -2270,7 +2272,7 @@ void App::drawColorWidget(float width, float fit) {
 void resetPickerGlobals() {
     glow() = {};
     st() = {};
-    paletteFilter[0] = 0;
+    paletteFilter[0] = alphaFilter[0] = materialFilter[0] = 0;
 }
 
 } // namespace sf

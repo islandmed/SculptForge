@@ -42,7 +42,7 @@ struct App::StrokeSolver {
     bool prepare = true;          // pack the upload on the thread
     App::PictureStroke* picture = nullptr; // a finalize batch's stroke on the picture, to lay first
     bool grab = false;            // a finalize batch's Move drag the graphics card drew (App::LiveMove): the whole move, first
-    int grabWaitMs = 0; // (tests: SF_MOVE_LAY_MS, the lay of a Move or of a stroke on the picture takes that much longer, so the next input comes while it runs)
+    int grabWaitMs = 0; // (tests: SF_MOVE_LAY_MS, a stroke's end takes that much longer once the pen is up, so the next input comes while it runs)
     glm::vec3 grabDelta{0.0f};
     bool grabElastic = false; // ... or an elastic brush's, by its path (App::LiveMove::elastic)
     ElasticPath grabPath;

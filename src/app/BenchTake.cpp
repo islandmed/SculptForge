@@ -15,6 +15,7 @@
 #include "core/BuildStamp.h"
 #include "app/BenchVideo.h"
 #include "app/Demo.h"
+#include "app/HwProfileUi.h"
 #include "app/Theme.h"
 
 #include "render/GL.h"
@@ -62,6 +63,8 @@ struct TakeState {
         double t, ms;
         bool stroking;
         double lagMs = -1, lagPx = -1; // -1: no dab on screen to measure
+        uint64_t hw = 0;               // its number in the hardware profile, whose timer answers some frames later (takeCardTime)
+        double cardMs = -1, beforeMs = -1; // that timer's time, and how much of it was the processor's before the 3D view's draw; -1: no answer
     };
     std::vector<Frame> frames;
     // The stroke under way: the script's pointer samples, and the dabs placed (strokeProbe_).
@@ -151,6 +154,12 @@ void App::takeBeforeFrame() {
     Demo::beginFrame(); // (the items the script finds are this frame's)
 }
 
+void App::takeCardTime(uint64_t frame, double gpuMs, double cpuBeforeDrawMs) {
+    std::vector<TakeState::Frame>& frames = take_->frames;
+    for (size_t i = frames.size(); i-- > 0 && frames[i].hw >= frame;)
+        if (frames[i].hw == frame) frames[i].cardMs = gpuMs, frames[i].beforeMs = cpuBeforeDrawMs;
+}
+
 void App::takeBeforeSwap(int fbW, int fbH) {
     TakeState& t = *take_;
     using Stage = TakeState::Stage;
@@ -187,6 +196,7 @@ void App::takeBeforeSwap(int fbW, int fbH) {
         f.lagMs = (now - t.samples[best].t) * 1000.0;
         f.lagPx = t.samples.back().s - t.samples[best].s;
     }
+    if (hwProfile_) f.hw = hwProfile_->frame - 1; // (hardwareProfileFrameEnd has counted this one)
     t.frames.push_back(f);
 
     // The HUD: the last second's frames.
@@ -215,7 +225,7 @@ void App::takeBeforeSwap(int fbW, int fbH) {
     if (t.writer.running() && !t.writer.finish()) t.error += (t.error.empty() ? "" : "; ") + std::string("the video couldn't be written: ") + t.writer.error();
     {
         std::ofstream csv(std::filesystem::path(std::u8string(t.csvPath.begin(), t.csvPath.end())));
-        csv << "frame,t_s,frame_ms,stroking,lag_ms,lag_px\n";
+        csv << "frame,t_s,frame_ms,stroking,lag_ms,lag_px,card_ms,before_ms\n";
         char line[160];
         for (size_t i = 0; i < t.frames.size(); ++i) {
             const TakeState::Frame& r = t.frames[i];
@@ -225,6 +235,10 @@ void App::takeBeforeSwap(int fbW, int fbH) {
                 std::snprintf(line, sizeof line, "%.2f,%.1f", r.lagMs, r.lagPx);
                 csv << line;
             } else csv << ",";
+            if (r.cardMs >= 0) {
+                std::snprintf(line, sizeof line, ",%.3f,%.3f", r.cardMs, r.beforeMs);
+                csv << line;
+            } else csv << ",,";
             csv << "\n";
         }
         if (!csv) t.error += (t.error.empty() ? "" : "; ") + ("the CSV couldn't be written to " + t.csvPath);

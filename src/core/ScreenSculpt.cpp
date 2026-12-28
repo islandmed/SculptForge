@@ -47,6 +47,12 @@ void ScreenSculpt::Rect::add(const Rect& o) {
     x0 = std::min(x0, o.x0), y0 = std::min(y0, o.y0), x1 = std::max(x1, o.x1), y1 = std::max(y1, o.y1);
 }
 
+bool ScreenSculpt::reserve(size_t pixels) {
+    for (std::vector<float>* v : {&z0_, &z_, &moved_})
+        if (v->size() < pixels) return v->assign(pixels, 0.0f), false; // (written to: memory only asked for is taken at the first write)
+    return true;
+}
+
 void ScreenSculpt::clear() {
     dabs_ = 0, strokesOn_ = 1;
     laid_.clear(), asked_.clear(), others_.clear(), cast_ = {};
@@ -69,21 +75,24 @@ bool ScreenSculpt::begin(const View& v, std::span<const float> depth, std::span<
     if (!(f_ > 0.0f)) return false;
     const float a = v.proj[2][2], b = v.proj[3][2];
     const auto distance = [&](float s) { return ortho_ ? (b - (2.0f * s - 1.0f)) / a : b / ((2.0f * s - 1.0f) + a); };
-    float nearest = 1.0f;
-    for (size_t i = 0; i < n; ++i) nearest = std::min(nearest, depth[i]);
+    std::atomic<float> nearest{1.0f};
+    poolFor(n, [&](size_t from, size_t to) {
+        float here = 1.0f, all = nearest.load();
+        for (size_t i = from; i < to; ++i) here = std::min(here, depth[i]);
+        while (here < all && !nearest.compare_exchange_weak(all, here)) {}
+    }, 1 << 16);
     if (nearest >= 1.0f) return false;
     // (from the nearest thing shown, so the numbers stay small)
     d0_ = distance(nearest);
-    z0_.resize(n);
+    z0_.resize(n), z_.resize(n), moved_.resize(n);
     poolFor(n, [&](size_t from, size_t to) {
         for (size_t i = from; i < to; ++i) {
             if (depth[i] >= 1.0f) z0_[i] = kBackground;
             else z0_[i] = ortho_ ? (d0_ - distance(depth[i])) * f_ : -f_ * std::log(distance(depth[i]) / d0_);
+            z_[i] = z0_[i], moved_[i] = 0.0f;
         }
     }, 1 << 14);
-    z_ = z0_;
     if (takes.size() == n) takes_ = std::make_shared<const std::vector<uint8_t>>(takes.begin(), takes.end());
-    moved_.assign(n, 0.0f);
     return true;
 }
 
@@ -91,7 +100,7 @@ void ScreenSculpt::beginOn(const ScreenSculpt& b) {
     clear();
     v_ = b.v_, back_ = b.back_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_;
     ground_ = b.ground_, planned_ = b.planned_;
-    if (ground_ && ground_->few) doubt(); // (too few points for its planes and no mesh to ask)
+    if (ground_ ? ground_->few : b.doubted_) doubt(); // (too few points for its planes, or none at all, and no mesh to ask)
     strokesOn_ = b.strokesOn_ + 1;
     others_ = b.others_;
     for (const Laid& l : b.laid_) {
@@ -261,11 +270,11 @@ bool ScreenSculpt::touches(float x, float y, float r, glm::vec3& at, const glm::
         const float jump = 4.0f;
         const float sx = slope(seen(px - 1, py), z0, seen(px + 1, py), jump), sy = slope(seen(px, py - 1), z0, seen(px, py + 1), jump);
         Point p;
-        p.x = p.from = inMesh(from.x, from.y, z0 + sx * (from.x - float(px) - 0.5f) + sy * (from.y - float(py) - 0.5f));
+        p.x = inMesh(from.x, from.y, z0 + sx * (from.x - float(px) - 0.5f) + sy * (from.y - float(py) - 0.5f));
         if (const glm::vec3 n = glm::mat3(back_) * glm::vec3(-sx, -sy, 1.0f); glm::length(n) > 0.0f) p.normal = glm::normalize(n);
         size_t next = 0;
         for (size_t i = 0; i < g.past.size(); ++i) {
-            while (next < g.strokes.size() && g.strokes[next] <= i) p.from = p.x, p.note = 0.0f, ++next;
+            while (next < g.strokes.size() && g.strokes[next] <= i) p.from = Point{}.from, p.note = 0.0f, ++next;
             const OnMesh& d = g.past[i];
             const OnMesh::Image image{g.images[i].get()};
             d.take(p, d.rule && d.rule->normals, glm::vec3(0.0f), image.copy ? &image : nullptr);
@@ -523,7 +532,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
     if (picker_ && !run_.showing) picker_->laid(l.mesh);
     if (ground_ && !run_.showing) { // (what is only shown hasn't happened)
         if (rule && rule->remembers && ground_->notes.empty()) ground_->notes.assign(ground_->pos.size(), 0.0f);
-        if ((rule || clay) && ground_->first.empty()) ground_->first = ground_->pos;
+        if ((rule || clay) && ground_->first.empty()) ground_->first.assign(ground_->pos.size(), Point{}.from);
         moveGround(*ground_, l.mesh);
         ground_->past.push_back(l.mesh), ground_->images.emplace_back();
         if (d.rule) ground_->held.push_back(d.rule);

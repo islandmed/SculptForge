@@ -1,0 +1,87 @@
+# Strokes without a rest: something is always on its way, and the autosave (due after 1 s here: SF_AUTOSAVE_S) comes all the same, once it is 10 s late, in
+# the next moment the pen is up. No stroke is lost or cut in two by it.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+camera 0 0
+key f
+wait_idle 30
+key x
+brush_size 120
+wait_value autosave_written == 0 1
+stroke 0.40 0.35 0.60 0.37 0.2
+stroke 0.40 0.38 0.60 0.40 0.2
+stroke 0.40 0.41 0.60 0.43 0.2
+stroke 0.40 0.44 0.60 0.46 0.2
+stroke 0.40 0.47 0.60 0.49 0.2
+stroke 0.40 0.50 0.60 0.52 0.2
+stroke 0.40 0.53 0.60 0.55 0.2
+stroke 0.40 0.56 0.60 0.58 0.2
+stroke 0.40 0.59 0.60 0.61 0.2
+stroke 0.40 0.62 0.60 0.64 0.2
+stroke 0.40 0.65 0.60 0.67 0.2
+stroke 0.40 0.35 0.60 0.37 0.2
+stroke 0.40 0.38 0.60 0.40 0.2
+stroke 0.40 0.41 0.60 0.43 0.2
+stroke 0.40 0.44 0.60 0.46 0.2
+stroke 0.40 0.47 0.60 0.49 0.2
+stroke 0.40 0.50 0.60 0.52 0.2
+stroke 0.40 0.53 0.60 0.55 0.2
+stroke 0.40 0.56 0.60 0.58 0.2
+stroke 0.40 0.59 0.60 0.61 0.2
+stroke 0.40 0.62 0.60 0.64 0.2
+stroke 0.40 0.65 0.60 0.67 0.2
+stroke 0.40 0.35 0.60 0.37 0.2
+stroke 0.40 0.38 0.60 0.40 0.2
+stroke 0.40 0.41 0.60 0.43 0.2
+stroke 0.40 0.44 0.60 0.46 0.2
+stroke 0.40 0.47 0.60 0.49 0.2
+stroke 0.40 0.50 0.60 0.52 0.2
+stroke 0.40 0.53 0.60 0.55 0.2
+stroke 0.40 0.56 0.60 0.58 0.2
+stroke 0.40 0.59 0.60 0.61 0.2
+stroke 0.40 0.62 0.60 0.64 0.2
+stroke 0.40 0.65 0.60 0.67 0.2
+stroke 0.40 0.35 0.60 0.37 0.2
+stroke 0.40 0.38 0.60 0.40 0.2
+stroke 0.40 0.41 0.60 0.43 0.2
+stroke 0.40 0.44 0.60 0.46 0.2
+stroke 0.40 0.47 0.60 0.49 0.2
+stroke 0.40 0.50 0.60 0.52 0.2
+stroke 0.40 0.53 0.60 0.55 0.2
+stroke 0.40 0.56 0.60 0.58 0.2
+stroke 0.40 0.59 0.60 0.61 0.2
+stroke 0.40 0.62 0.60 0.64 0.2
+stroke 0.40 0.65 0.60 0.67 0.2
+stroke 0.40 0.35 0.60 0.37 0.2
+stroke 0.40 0.38 0.60 0.40 0.2
+stroke 0.40 0.41 0.60 0.43 0.2
+stroke 0.40 0.44 0.60 0.46 0.2
+stroke 0.40 0.47 0.60 0.49 0.2
+stroke 0.40 0.50 0.60 0.52 0.2
+stroke 0.40 0.53 0.60 0.55 0.2
+stroke 0.40 0.56 0.60 0.58 0.2
+stroke 0.40 0.59 0.60 0.61 0.2
+stroke 0.40 0.62 0.60 0.64 0.2
+stroke 0.40 0.65 0.60 0.67 0.2
+stroke 0.40 0.35 0.60 0.37 0.2
+stroke 0.40 0.38 0.60 0.40 0.2
+stroke 0.40 0.41 0.60 0.43 0.2
+stroke 0.40 0.44 0.60 0.46 0.2
+stroke 0.40 0.47 0.60 0.49 0.2
+stroke 0.40 0.50 0.60 0.52 0.2
+stroke 0.40 0.53 0.60 0.55 0.2
+stroke 0.40 0.56 0.60 0.58 0.2
+stroke 0.40 0.59 0.60 0.61 0.2
+stroke 0.40 0.62 0.60 0.64 0.2
+stroke 0.40 0.65 0.60 0.67 0.2
+stroke 0.40 0.35 0.60 0.37 0.2
+stroke 0.40 0.38 0.60 0.40 0.2
+stroke 0.40 0.41 0.60 0.43 0.2
+stroke 0.40 0.44 0.60 0.46 0.2
+wait_value autosave_written == 1 1
+wait_value autosave_amid == 1 1
+wait_value autosave_late > 9.9 1
+wait_value autosave_late < 13 1
+wait_value autosave_file == 1 1
+wait_value undo_steps == 70 60
+wait_value after_lift_points_off == 0 6

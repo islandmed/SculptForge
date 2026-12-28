@@ -1,0 +1,101 @@
+# What the view shows is changed after the picture was taken at rest, and the press comes at once: never the old picture (SF_PICTURE_AHEAD=check compares to the bit).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+run part_rename to=Body index=0
+run part_append type=sphere name=Cover
+run transform scale=0.3,0.3,0.3 pivot=origin
+run transform translate=0.1,0.1,1.0
+run part_select name=Body
+camera 0 0
+key f
+wait_idle 30
+brush_size 14
+run load_litsphere path=../ball-a/Ball.png
+wait_idle 30
+mouse_move 0.37 0.50
+wait 1
+drag_frames 0.37 0.50 0.42 0.50 6 as-it-was
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+# A Lit Sphere of the same name in its place: the same texture, other contents.
+camera 5 0
+wait_idle 30
+mouse_move 0.38 0.50
+wait 1
+run load_litsphere path=../ball-b/Ball.png
+drag_frames 0.38 0.50 0.42 0.52 6 litsphere
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+# Undo.
+camera 10 0
+wait_idle 30
+mouse_move 0.38 0.50
+wait 1
+run undo
+drag_frames 0.38 0.50 0.42 0.52 6 undo
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+# A Part hidden, and shown again.
+camera 15 0
+wait_idle 30
+mouse_move 0.38 0.50
+wait 1
+run part_visibility index=1 visible=false
+drag_frames 0.38 0.50 0.42 0.52 6 hidden
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+camera 20 0
+wait_idle 30
+mouse_move 0.38 0.50
+wait 1
+run part_visibility index=1 visible=true
+drag_frames 0.38 0.50 0.42 0.52 6 shown
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+# The light turned.
+camera 25 0
+wait_idle 30
+mouse_move 0.38 0.50
+wait 1
+run light yaw=40 pitch=20
+drag_frames 0.38 0.50 0.42 0.52 6 light
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+# A mask: that stroke is the mesh's; and none again.
+camera 30 0
+wait_idle 30
+mouse_move 0.38 0.50
+wait 1
+run mask_all
+drag_frames 0.38 0.50 0.42 0.52 6 masked
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+camera 35 0
+wait_idle 30
+mouse_move 0.38 0.50
+wait 1
+run mask_clear
+drag_frames 0.38 0.50 0.42 0.52 6 unmasked
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+# A texture painted.
+run uv_auto resolution=1024
+run texture_create size=1024
+wait_idle 30
+camera 40 0
+wait_idle 30
+mouse_move 0.38 0.50
+wait 1
+run paint_fill color=0.8,0.2,0.1
+drag_frames 0.38 0.50 0.42 0.52 6 painted
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30

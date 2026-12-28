@@ -15,6 +15,8 @@
 #include "render/Clusters.h"
 #include "render/Renderer.h"
 
+#include <thread>
+#include <atomic>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <chrono>
@@ -692,6 +694,60 @@ TEST(view_budget_is_the_measured_one_not_the_brush_tier) {
     CHECK(viewTriangleBudget(300'000, 500'000, true, false) == 300'000);
 }
 
+TEST(coarse_levels_in_two_parts_are_the_same_levels) {
+    // The first part reads the mesh, the second only the levels: beside a stroke that goes on moving the mesh, the levels are those of the mesh as it was,
+    // to the bit. A second part given up anywhere, then the same clusters again with a second stroke's: as if nothing had been given up.
+    Mesh m = detailedSphere(300000);
+    UploadOrder order;
+    order.build(m);
+    const CoarseLevels built = buildCoarseLevels(m, order);
+    CHECK(built.levels.size() > 2);
+    const auto push = [&](uint32_t first, uint32_t count, float by) {
+        std::vector<uint32_t> dirty;
+        for (uint32_t c = first; c < first + count && c < order.clusters().size(); ++c) {
+            const auto& cl = order.clusters()[c];
+            for (uint32_t l = 0; l < cl.vertexCount; ++l) m.positions[order.fromGpu()[cl.firstVertex + l]] *= by;
+        }
+        for (uint32_t c = 0; c < order.clusters().size(); ++c) { // (a vertex on a border is in more than one)
+            const auto& cl = order.clusters()[c];
+            bool in = c >= first && c < first + count;
+            for (uint32_t l = 0; l < cl.vertexCount && !in; ++l) in = order.clusterOfSlot(order.toGpu(order.fromGpu()[cl.firstVertex + l])) - first < count;
+            if (in) dirty.push_back(c);
+        }
+        return dirty;
+    };
+    const auto same = [](const CoarseLevels& a, const CoarseLevels& b) { return a.positions == b.positions && a.normals == b.normals; };
+    const std::vector<uint32_t> one = push(3, 40, 1.02f);
+    CoarseLevels whole = built, parts = built;
+    const std::vector<uint32_t> cells = updateCoarseLevels(whole, m, order, one);
+    std::vector<uint32_t> changed = updateCoarseBase(parts, m, order, one);
+    const std::vector<uint32_t> base = changed;
+    const std::vector<uint32_t> two = push(20, 60, 1.03f); // (the next stroke is on the mesh before the levels above are made)
+    CHECK(updateCoarseAbove(parts, changed));
+    CHECK(changed == cells);
+    CHECK(same(parts, whole));
+    CHECK(!same(whole, built));
+    // Given up before anything, or somewhere in the middle.
+    std::vector<uint32_t> both = one;
+    both.insert(both.end(), two.begin(), two.end());
+    updateCoarseLevels(whole, m, order, both);
+    int stopped = 0;
+    for (int delay = 0; delay < 40; ++delay) {
+        CoarseLevels given = built;
+        std::vector<uint32_t> c = updateCoarseBase(given, m, order, one);
+        std::atomic<bool> stop{delay == 0};
+        std::thread late([&] {
+            std::this_thread::sleep_for(std::chrono::microseconds(delay * 20));
+            stop = true;
+        });
+        stopped += !updateCoarseAbove(given, c, &stop);
+        late.join();
+        updateCoarseLevels(given, m, order, both);
+        CHECK(same(given, whole));
+    }
+    CHECK(stopped > 0);
+}
+
 TEST(coarse_levels_follow_edits) {
     // After a stroke (some vertices pushed out), updateCoarseLevels moves the points of the cells those vertices are
     // in and of their cells up the levels: every cell point is again the mean of its vertices, everywhere; the
@@ -811,6 +867,64 @@ TEST(coarse_still_frame_estimate_survives_a_slow_frame) {
     CHECK(nextGpuMsPerTriangle(settled, 50.0, 0.5, 100000) == settled);
     CHECK(nextGpuMsPerTriangle(settled, 50.0, 60.0, top) == settled);
     CHECK(nextGpuMsPerTriangle(0.0, 6.0, 0.5, top) > 0.0);
+}
+
+namespace {
+// A GPU with 6 ms of fixed costs a frame. `rest`: a view of so many triangles comes to rest; what it ends on.
+struct RestingGpu {
+    double msPerTriangle;
+    StillRate rate;
+    int tries = 0;
+    CoarseDraw rest(uint64_t triangles) {
+        CoarseFrame f;
+        f.stillSeconds = 2.0;
+        CoarseDraw last = CoarseDraw::Preview;
+        for (int i = 0; i < 8; ++i) {
+            f.fullFrameMs = double(triangles) * rate.rate();
+            last = rate.any > 0.0 ? coarseDraw(f) : CoarseDraw::Preview;
+            const bool go = last == CoarseDraw::Preview && rate.tryWanted(f.fullFrameMs, f.stillFrameMs, triangles);
+            if (go) ++tries, rate.tried = triangles;
+            const bool full = go || last == CoarseDraw::Full;
+            const uint64_t drawn = full ? triangles : std::min<uint64_t>(triangles, 1800000);
+            rate.note(6.0 + msPerTriangle * double(drawn), 0.0, drawn, full, go, f.stillFrameMs);
+        }
+        return last;
+    }
+};
+} // namespace
+
+TEST(a_resting_preview_tries_one_full_frame) {
+    // By the coarse frames' rate 28M triangles take over 100 ms on both GPUs; only a full frame tells them apart.
+    const uint64_t whole = 28000000;
+    RestingGpu fast{1e-6, {}}, slow{4e-6, {}};
+    CHECK(fast.rest(whole) == CoarseDraw::Full);
+    CHECK(slow.rest(whole) == CoarseDraw::Preview);
+    CHECK(fast.tries == 1);
+    CHECK(slow.tries == 1);
+    // Zooming in and out: the close view's rate, nearly all fixed costs, doesn't put the whole model on its preview again.
+    for (int i = 0; i < 10; ++i) {
+        CHECK(fast.rest(2000000) == CoarseDraw::Full);
+        CHECK(fast.rest(whole) == CoarseDraw::Full);
+    }
+    CHECK(fast.tries == 1);
+    // A slow GPU over ten views: no slow frame after every zoom.
+    for (const uint64_t view : {2, 28, 10, 40, 5, 60, 28, 34, 15, 28}) slow.rest(view * 1000000);
+    CHECK(slow.tries <= 2);
+    CHECK(slow.rest(whole) == CoarseDraw::Preview);
+    CHECK(slow.rest(10000000) == CoarseDraw::Full); // (46 ms)
+    // One stall inside the try isn't for good: what closer views measure brings the rate down.
+    RestingGpu stalled{1e-6, {}};
+    stalled.rate.any = 4.3e-6, stalled.rate.tried = whole;
+    stalled.rate.note(500.0, 0.0, whole, true, true, 100.0);
+    CHECK(stalled.rate.slow);
+    for (int i = 0; i < 4; ++i) stalled.rest(5000000);
+    CHECK(stalled.rest(whole) == CoarseDraw::Full);
+    // Without a GPU timer, and six times over the budget: no try.
+    CHECK(!StillRate().tryWanted(200.0, 100.0, whole));
+    StillRate r;
+    r.any = 1e-5;
+    CHECK(r.tryWanted(280.0, 100.0, whole));
+    CHECK(!r.tryWanted(601.0, 100.0, whole));
 }
 
 TEST(coarse_levels_not_drawn_for_a_stroke_with_the_view_still) {

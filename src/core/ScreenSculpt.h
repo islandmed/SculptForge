@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -86,6 +87,8 @@ public:
     // From the view's depth buffer (width x height, bottom row first, 1 = nothing). False: nothing to paint on.
     // `takes`: beside it, how much of a dab the surface at each pixel takes, 255 all, 0 masked; empty: all of it everywhere. For strokes that roam() only.
     bool begin(const View& v, std::span<const float> depth, std::span<const uint8_t> takes = {});
+    bool beganOn(const View& v) const { return v.width == v_.width && v.height == v_.height && v.view == v_.view && v.proj == v_.proj; }
+    bool sameStart(const ScreenSculpt& o) const { return beganOn(o.v_) && ortho_ == o.ortho_ && f_ == o.f_ && d0_ == o.d0_ && z0_ == o.z0_ && z_ == o.z_ && moved_ == o.moved_; } // (tests)
     // The next stroke, on the picture as `before` has left it (which it may be laying on the mesh meanwhile).
     void beginOn(const ScreenSculpt& before);
     // The stroke goes by the brush's own formula in the picture too, as on the mesh: its points leave their pixels. The card draws them, from takeNews();
@@ -155,6 +158,8 @@ public:
     size_t scarce() const { return scarce_; } // dabs of this stroke with too few of those points for a plane though the mesh has more there: lay() then takes
                                               // the planes of the whole stroke from the mesh
     bool needsTwins() const { return twice_ && planned_ && !planned(); } // lay() makes the planes, both sides', and wants Scratch::twins for it
+    // lay() takes the dabs where they stand: what lies outside every one of them now, none of them reaches. False: it finds their places on the mesh, up to kOff aside.
+    bool stand() const { return planned(); }
     bool shows(float x, float y) const; // the surface, at this pixel, as the dabs have left it: raised past the outline, or gone where it was carved in
     // It was there at this pixel when the picture was drawn, and the dabs have moved it away: what lay behind it, which nobody has seen, may be there now or not. Only the mesh knows.
     bool unseen(float x, float y) const;
@@ -177,6 +182,7 @@ public:
     float height() const { return float(v_.height); } // pixels
     size_t pixels() const { return z_.size(); }
     size_t dabs() const { return dabs_; }
+    size_t keptDeep() const { return keptDeep_; } // lay(): points a Clay dab found far below its plane, so they kept that place (Point::from; tests)
     size_t beyond() const { return beyond_; } // lay(): points it left alone because their way was no number; must be 0
     const std::string& layLog() const { return layLog_; } // what lay() spent its time on
 
@@ -184,7 +190,11 @@ public:
     static constexpr uint32_t kNoPoint = ~0u;
     // What a dab moves: a point of the mesh on its way through the stroke, or the place a pixel of the picture shows.
     struct Point {
-        glm::vec3 x{0.0f}, from{0.0f};       // where it is now; before the stroke
+        glm::vec3 x{0.0f};                   // where it is now
+        // Clay's memory, as today's brush has it: the place where a dab of this stroke first found the point far below its plane (PlaneKernel::byStart),
+        // kept from then on; until then none (not a number: byStart() of it is 0). OnMesh::remember() sets it, and nothing else.
+        // For a brush with a Rule it is the place as the stroke began, set by the same function at the first dab that asks.
+        glm::vec3 from{std::numeric_limits<float>::quiet_NaN()};
         glm::vec3 normal{0.0f, 0.0f, 1.0f};  // the surface's there. For a Rule with `normals` it goes along with the dabs (a pixel's: before the stroke); else before the stroke
         float weight = 1.0f;                 // of every dab's move (Scratch::weights)
         uint32_t index = kNoPoint;           // the mesh's point; kNoPoint: a pixel's
@@ -219,6 +229,9 @@ public:
         // Both sides' moves as one sum from the same place, so a point and its image get the same bits and one on the plane stays on it.
         bool offset(const Point& p, const Image* image, glm::vec3& by) const;
         bool offset(const Point& p, glm::vec3& by) const; // its move of p, its share and p's weight taken. False: outside the dab, or p is held
+        // Before a dab moves a point: Point::from, set if the dab (or its image's) finds it far below its plane and it keeps no place yet. take() and carry()
+        // do it; whoever keeps points between dabs keeps `from` with them.
+        void remember(Point& p, const Image* image = nullptr) const;
         // p goes through it, its normal too if wanted. `leans`: how p's weight grows from point to point: a mask's edge leaves a slope.
         bool take(Point& p, bool normals, const glm::vec3& leans = glm::vec3(0.0f), const Image* image = nullptr) const;
         // The same with its normal, the quick way where the brush has one; `kexp` = 2^(2 focal).
@@ -283,6 +296,7 @@ public:
         std::vector<glm::vec4> data;
         glm::vec3 lo{0.0f}, hi{0.0f}; // what the dabs reach, in the mesh's space
         float most = 0.0f;            // no point goes farther
+        size_t left = 0;              // strokes that are not in it: the shader doesn't have their brush's formula
     };
     // A dab as the five numbers the shaders take (render/DabShader.h). False: a brush whose formula they don't have. With `copy` the dab's mirror
     // image, which is a dab too, on the other side (the formula knows no left and right); kImage in the last one's y says so: it goes from where its
@@ -292,6 +306,8 @@ public:
     static Waiting waiting(std::span<const ScreenSculpt* const> strokes);
     static void waitedMove(const Waiting& w, glm::vec3& at, glm::vec3& normal); // the shader's rule on the CPU
     void clear();
+    // Room for a picture of so many pixels, before there is one: a part of it each call, true once all of it is there. Not while this one is a picture.
+    bool reserve(size_t pixels);
 
     // The pen's place from the mesh itself, as the brush on the mesh gets it: asked when a dab's turn comes, with the dabs before it told (app/PicturePick.h). Without
     // one, or with an image of its own, the picture and its points say where: pixels off beside an outline.
@@ -476,7 +492,7 @@ private:
     std::vector<float> z0_, z_, moved_;
     std::vector<float> kept_, notes_; // notes_: Point::note of each pixel
     std::vector<float> before_, shown_; // on another stroke's picture: moved before this one, and in all
-    size_t dabs_ = 0, beyond_ = 0;
+    size_t dabs_ = 0, beyond_ = 0, keptDeep_ = 0;
     std::vector<Laid> laid_; // the stroke's dabs as the picture took them
     std::vector<Dab> asked_; // the whole ones as they were asked for, those that found nothing too
     std::vector<glm::vec4> others_; // what the dabs of the strokes before on this picture reach, in the mesh's space
@@ -526,7 +542,6 @@ private:
     std::vector<float> around_;   // the picture where the last dab looked at it
     float aside_ = 0.0f;          // the farthest a point has gone across the picture, pixels
 public:
-    static inline float tryMoved = 0.0f, tryNear = 0.0f; // (measuring only: ms spent moving points, looking at the surface)
     static inline float trySteps = 40.0f;                 // (measuring only: grid points along the brush's radius, at least)
 };
 

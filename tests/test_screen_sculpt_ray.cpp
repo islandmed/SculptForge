@@ -20,12 +20,13 @@ namespace {
 // One stroke along the top of the ring. Every `every` dabs, rays round the pen and beside it: MeshRay against every point through every dab.
 // `back`: the dabs go to and fro over one place this wide (radians), 0: straight on. `side`: rays each way from the pen's.
 void against(const Mesh& start, const char* name, BrushType type, float radius, int dabs, float back, int every, int side,
-             const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}, bool invert = false) {
+             const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}, bool invert = false, int close = 0) {
     BVH tree;
     tree.build(start);
     MeshRay ray;
     ray.begin(start, tree, weight, atReach);
     Mesh bent = start;
+    std::vector<glm::vec3> keeps(start.vertexCount(), ScreenSculpt::Point{}.from); // (Clay's memory, a point's own)
     BVH bentTree;
     bentTree.build(bent);
     size_t rays = 0, differ = 0, over = 0;
@@ -41,7 +42,7 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
         const auto t0 = std::chrono::steady_clock::now();
         const bool hitA = ray.cast(from, way, a);
         ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-        const bool check = k % every == 0 || k + 1 == dabs;
+        const bool check = k % every == 0 || k + 1 == dabs || (close > 0 && k >= close && k % 10 == 0); // (`close`: every tenth dab from there on)
         if (check) {
             if (stale) bentTree.refitAll(bent), stale = false;
             for (int i = -side; i <= side; ++i)
@@ -68,10 +69,11 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
         ray.add(d);
         for (size_t v = 0; v < bent.vertexCount(); ++v) {
             ScreenSculpt::Point q;
-            q.x = bent.positions[v], q.from = start.positions[v];
+            q.x = bent.positions[v], q.from = keeps[v];
             if (weight) q.weight = weight(uint32_t(v));
             if (atReach && q.weight >= 0.0f && atReach(uint32_t(v)) < 0.0f) q.weight = -1.0f; // (not there: it stays where it was)
             if (d.take(q, false)) bent.positions[v] = q.x;
+            keeps[v] = q.from;
         }
         stale = true;
     }
@@ -90,7 +92,9 @@ TEST(mesh_ray_is_the_ray_at_the_dabbed_mesh) {
         for (const float radius : {0.08f, 0.25f, 0.5f}) against(ring, "ring", type, radius, 43, 0.0f, 1, 3);
     // Where the boxes grow most: many dabs to and fro over one place.
     for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Crease})
-        for (const float radius : {0.08f, 0.25f}) against(ring, "to and fro", type, radius, 600, 2.0f * radius, 50, 3);
+        // (The guard against boxes that are only an estimate is Standard at .08, looked at closely from dab 250. The .25 case does not catch those: at every 50th
+        // dab it was green on them, and it is here for the shape only.)
+        for (const float radius : {0.08f, 0.25f}) against(ring, "to and fro", type, radius, 600, 2.0f * radius, 50, 3, {}, {}, false, type == BrushType::Standard && radius == 0.08f ? 250 : 0);
     // A ring in folds: sheets behind one another along the line of sight, and steep flanks.
     Mesh folded = ring;
     for (size_t v = 0; v < folded.vertexCount(); ++v) {
@@ -149,7 +153,7 @@ TEST(mesh_ray_points_are_carried_to_the_bit_at_a_masks_edge) {
     }
     size_t differ = 0, turned = 0;
     for (uint32_t v = 0; v < uint32_t(start.vertexCount()); ++v) {
-        ScreenSculpt::Point p{start.positions[v], start.positions[v], start.normals[v], soft(v), v, 0.0f};
+        ScreenSculpt::Point p{start.positions[v], ScreenSculpt::Point{}.from, start.normals[v], soft(v), v, 0.0f};
         const glm::vec3 lean = weightLeans(start, soft, v);
         for (const ScreenSculpt::OnMesh& d : dabs) d.carry(p, 1.0f, lean);
         const MeshRay::At& at = ray.at(v);
@@ -205,4 +209,25 @@ TEST(mesh_ray_boxes_hold_every_corner_of_clay_on_one_place) {
             std::printf("boxes: clay on one place%s, radius %.2f: %zu corners outside\n", invert ? " inverted" : "", radius, out);
             CHECK(out == 0);
         }
+}
+
+// A rule reads Point::from as the place where the stroke found the point: so it is, asked for a picture's point without moving it and moved dab after dab.
+TEST(screen_sculpt_a_rules_from_is_the_strokes_start) {
+    struct Away : ScreenSculpt::Rule { // half a step along x, and as far again as the point has come
+        glm::vec3 offset(const ScreenSculpt::OnMesh&, const ScreenSculpt::Point& p) const override { return glm::vec3(0.01f, 0.0f, 0.0f) + (p.x - p.from); }
+    } rule;
+    DabParams p;
+    p.center = glm::vec3(0.0f), p.viewDir = glm::vec3(0.0f, 0.0f, -1.0f), p.radius = 1.0f, p.strength = 1.0f;
+    p.strokeDelta = glm::vec3(1.0f, 0.0f, 0.0f);
+    ScreenSculpt::OnMesh d;
+    d.kernel = PlaneKernel::forDab(BrushType::Standard, p, {0.0f, 0.0f, 1.0f}, glm::vec3(0.0f));
+    d.rule = &rule;
+    ScreenSculpt::Point q;
+    glm::vec3 by(0.0f);
+    CHECK(d.offset(q, by));
+    CHECK(by == glm::vec3(0.01f, 0.0f, 0.0f));
+    CHECK(d.take(q, false));
+    CHECK(d.take(q, false));
+    CHECK(std::abs(q.x.x - 0.03f) < 1e-6f); // (0.01, then 0.01 and the 0.01 it had come)
+    CHECK(q.from == glm::vec3(0.0f));
 }

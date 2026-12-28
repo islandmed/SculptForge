@@ -159,7 +159,7 @@ TEST(screen_sculpt_lower_shell_stays_past_60000_points) { stroke("dense", 600, f
 
 namespace {
 
-// artist-qa's case (faults/LIST.md no. 4): a ball of radius 1 with a closed strap over its front, 0.02 above it and 0.02 thick, one Part.
+// A ball of radius 1 with a closed strap over its front, 0.02 above it and 0.02 thick, one Part.
 Mesh strapOverBall(size_t& skin) {
     Mesh m;
     const auto at = [](float r, float lon, float lat) { return r * glm::vec3(std::cos(lat) * std::sin(lon), std::sin(lat), std::cos(lat) * std::cos(lon)); };
@@ -431,4 +431,228 @@ TEST(screen_sculpt_covered_press_on_a_busy_mesh_asks_nothing) {
     std::printf("  busy press: strap moved %.4f, busy and quiet %.4f apart, skin points moved %zu\n", double(most), double(apart), moved);
     CHECK(apart < 0.1f * most);
     CHECK(moved == 0);
+}
+
+namespace {
+
+// By one thread and one plain loop: what any other way must find.
+std::vector<uint32_t> piecesPlainly(const Mesh& m, uint32_t& count) {
+    std::vector<uint32_t> up(m.positions.size()), id(m.positions.size(), ~0u);
+    std::vector<bool> used(m.positions.size());
+    for (uint32_t v = 0; v < uint32_t(up.size()); ++v) up[v] = v;
+    const auto root = [&](uint32_t v) {
+        while (up[v] != v) v = up[v] = up[up[v]];
+        return v;
+    };
+    for (const glm::uvec3& t : m.triangles)
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t a = root(t[k]), b = root(t[(k + 1) % 3]);
+            up[std::max(a, b)] = std::min(a, b), used[t[k]] = true;
+        }
+    count = 0;
+    for (uint32_t v = 0; v < uint32_t(up.size()); ++v)
+        if (used[v]) id[v] = root(v) == v ? count++ : id[root(v)];
+    return id;
+}
+
+Mesh piecesModel() { // three pieces, several blocks of points, and at the end two points of no triangle
+    Mesh far = makeTorus(400, 1.0f), small = makeTorus(16, 0.2f);
+    for (glm::vec3& p : far.positions) p.x += 5.0f;
+    Mesh m = mergeMeshes({&far, &small, &far});
+    const size_t n = m.positions.size();
+    m.positions.resize(n + 2, glm::vec3(9.0f)), m.normals.resize(n + 2, glm::vec3(0.0f, 0.0f, 1.0f));
+    return m;
+}
+
+} // namespace
+
+TEST(screen_sculpt_the_pieces_found_a_part_at_a_time_are_those_found_at_once) {
+    const Mesh m = piecesModel();
+    uint32_t want = 0;
+    const std::vector<uint32_t> plainly = piecesPlainly(m, want);
+    CHECK(want == 3 && m.positions.size() > (size_t(2) << 16) && plainly.back() == ~0u);
+    std::vector<uint32_t> once;
+    CHECK(connectedShells(m, once) == want && once == plainly);
+    size_t before = 0;
+    for (const size_t items : {size_t(1), size_t(1) << 17, size_t(1) << 18, ~size_t(0)}) {
+        ShellSearch s(m);
+        size_t steps = 1;
+        while (!s.step(m, items)) ++steps;
+        std::printf("  %zu at a time: %zu steps\n", items, steps);
+        CHECK(s.found.count == want && s.found.id == plainly);
+        CHECK(before == 0 || steps < before); // (more at a time, fewer steps: it does stop in between)
+        before = steps;
+    }
+    ShellSearch none{Mesh()};
+    while (!none.step(Mesh(), 1)) {}
+    CHECK(none.found.count == 0 && none.found.id.empty());
+}
+
+TEST(screen_sculpt_a_press_uses_the_pieces_found_ahead_and_none_of_other_triangles) {
+    Mesh m = piecesModel();
+    m.topologyDirty = true;
+    m.clearDirty(); // (as the renderer leaves it)
+    uint32_t want = 0;
+    const std::vector<uint32_t> plainly = piecesPlainly(m, want);
+    Sculptor s;
+    CHECK(!s.shellsKnown(m));
+    size_t steps = 1;
+    while (!s.shellsAhead(m, 1)) ++steps;
+    CHECK(steps > 10 && s.shellsKnown(m));
+    const auto first = s.pressShells(m);
+    CHECK(first && first->count == want && first->id == plainly);
+    CHECK(s.pressShells(m) == first); // (the same list, not another)
+    // A press when half of them are found: the rest is found then.
+    Sculptor half;
+    for (size_t i = 0; i < steps / 2; ++i) CHECK(!half.shellsAhead(m, 1));
+    const auto rest = half.pressShells(m);
+    CHECK(rest && rest->count == want && rest->id == plainly && half.shellsKnown(m));
+    // Two pieces sewn together in between, by one triangle in the place of another, nowhere `sig` looks: the half is thrown away.
+    for (const bool ahead : {false, true}) {
+        Mesh sewn = m;
+        sewn.clearDirty();
+        Sculptor by;
+        for (size_t i = 0; i < steps / 2; ++i) CHECK(!by.shellsAhead(sewn, 1));
+        const size_t step = sewn.triangles.size() / 61;
+        CHECK(step > 2);
+        sewn.triangles[1] = {sewn.triangles[1].x, sewn.triangles[1].y, sewn.triangles[sewn.triangles.size() / 2].x};
+        sewn.triangles[step + 1].z = sewn.triangles.back().x;
+        sewn.topologyDirty = true;
+        CHECK(by.shellsAhead(sewn, 1) && !by.shellsKnown(sewn)); // (not the time: not with the renderer yet)
+        sewn.clearDirty();
+        if (ahead)
+            while (!by.shellsAhead(sewn, 1)) {}
+        uint32_t now = 0;
+        const std::vector<uint32_t> anew = piecesPlainly(sewn, now);
+        CHECK(now < want);
+        const auto got = by.pressShells(sewn);
+        CHECK(now == 1 ? !got : got && got->count == now && got->id == anew);
+    }
+}
+
+// One ray a pixel answers as a ray a point does, for every point, with a picture and without one; and most of the covered ones cast none.
+TEST(screen_sculpt_covered_one_ray_a_pixel_answers_as_one_a_point) {
+    size_t skin = 0;
+    const Mesh mesh = strapOverBall(skin);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 4.2f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    v.proj = glm::perspective(0.55f, 1.0f, 0.1f, 10.0f);
+    v.width = v.height = kSize;
+    BVH tree;
+    tree.build(mesh);
+    const std::shared_ptr<const Shells> shell = shellsIn(mesh);
+    const auto depth = std::make_shared<const std::vector<float>>(depthOf(mesh, v));
+    const float brush = brushInMesh(v, *depth, 0.5f * kSize, 0.5f * kSize, 60.0f);
+    for (const bool picture : {true, false}) {
+        const std::shared_ptr<const std::vector<float>> d = picture ? depth : nullptr;
+        const CoveredShells each(mesh, tree, v, d, shell, brush, false), pixel(mesh, tree, v, d, shell, brush);
+        each.layBegins(), pixel.layBegins(); // (the first makes no store)
+        size_t differ = 0, covered = 0;
+        for (uint32_t i = 0; i < mesh.positions.size(); ++i) {
+            const bool is = each(i);
+            covered += is;
+            differ += is != pixel(i);
+        }
+        std::printf("  %s: %zu covered, %zu answers differ\n    a ray a point:  %s\n    a ray a pixel:  %s\n", picture ? "picture" : "no picture", covered, differ, each.counts().c_str(),
+                    pixel.counts().c_str());
+        CHECK(covered > 1000);
+        CHECK(differ == 0);
+    }
+}
+
+// A second lay on the same object, the mesh moved between: nothing a pixel's ray met before may answer.
+TEST(screen_sculpt_covered_one_ray_a_pixel_forgets_the_lay_before) {
+    size_t skin = 0;
+    Mesh mesh = strapOverBall(skin);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 4.2f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    v.proj = glm::perspective(0.55f, 1.0f, 0.1f, 10.0f);
+    v.width = v.height = kSize;
+    BVH tree;
+    tree.build(mesh);
+    const std::shared_ptr<const Shells> shell = shellsIn(mesh);
+    const auto depth = std::make_shared<const std::vector<float>>(depthOf(mesh, v));
+    const float brush = brushInMesh(v, *depth, 0.5f * kSize, 0.5f * kSize, 60.0f);
+    const CoveredShells kept(mesh, tree, v, nullptr, shell, brush);
+    kept.layBegins();
+    for (uint32_t i = 0; i < mesh.positions.size(); ++i) kept(i);
+    for (uint32_t i = 0; i < mesh.positions.size(); ++i)
+        if (shell->id[i] != shell->id[0]) mesh.positions[i].x += 0.4f;
+    tree.build(mesh);
+    const CoveredShells each(mesh, tree, v, nullptr, shell, brush, false);
+    kept.layBegins();
+    size_t differ = 0;
+    for (uint32_t i = 0; i < mesh.positions.size(); ++i) differ += each(i) != kept(i);
+    std::printf("  after the move: %zu answers differ\n", differ);
+    CHECK(differ == 0);
+}
+
+// Only the points the dabs can reach are asked, and nothing comes of it: laid with every covered point of the model held back, asked or not, it is the same to the bit. With the
+// dabs' places settled (points go along) no further than their own reach; found on the mesh by lay(), a quarter further.
+TEST(screen_sculpt_covered_asks_only_where_the_dabs_reach) {
+    size_t skin = 0;
+    const Mesh start = strapOverBall(skin);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 4.2f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    v.proj = glm::perspective(0.55f, 1.0f, 0.1f, 10.0f);
+    v.width = v.height = kSize;
+    const float r = 0.18f * (v.proj[1][1] * 0.5f * kSize) / 3.16f;
+    BVH tree;
+    tree.build(start);
+    const std::shared_ptr<const Shells> shell = shellsIn(start);
+    const auto depth = std::make_shared<const std::vector<float>>(depthOf(start, v));
+    const CoveredShells covered(start, tree, v, depth, shell, brushInMesh(v, *depth, 0.5f * kSize, 0.5f * kSize, r));
+    PictureWeights all;
+    all.begin(start);
+    all.take(start, [&](uint32_t i) { return covered(i) ? PictureWeights::kCovered : 1.0f; }, true);
+    for (const int many : {23, 600}) // (600: to and fro)
+    for (const bool settled : {true, false}) {
+        ScreenSculpt pic;
+        CHECK(pic.begin(v, *depth));
+        if (settled) pic.ground(start, 1, nullptr, [&](uint32_t i) { return covered(i) ? PictureWeights::kCovered : 1.0f; });
+        for (int i = 0; i < many; ++i) {
+            const int at = i % 44;
+            const float x = -0.3f + 0.18f * 0.15f * float(at <= 22 ? at : 44 - at);
+            const glm::vec4 q = v.proj * v.view * glm::vec4(x, 0.0f, 1.04f, 1.0f);
+            const glm::vec2 p = (glm::vec2(q) / q.w * 0.5f + 0.5f) * float(kSize);
+            ScreenSculpt::Dab d;
+            d.x = p.x, d.y = p.y, d.radius = r, d.strength = 0.5f;
+            pic.dab(d);
+        }
+        CHECK(pic.stand() == settled);
+        // Covered points by how far they lie from the nearest dab, of its reach.
+        size_t edge = 0, inside = 0, beside = 0;
+        const std::vector<ScreenSculpt::OnMesh> dabs = pic.onMesh(nullptr, nullptr);
+        std::vector<uint8_t> asks(start.positions.size(), 0); // each covered point against every dab
+        for (uint32_t i = 0; i < start.positions.size(); ++i) {
+            if (!(all.list()[i] < 0.0f)) continue;
+            float far = 1e30f;
+            for (const ScreenSculpt::OnMesh& d : dabs) {
+                const glm::vec3 o = start.positions[i] - d.kernel.center;
+                const float reach = settled ? d.reach() + 0.02f * d.kernel.r : d.reach() * 1.25f;
+                asks[i] |= glm::dot(o, o) < reach * reach, far = std::min(far, glm::length(o) / d.reach());
+            }
+            edge += far > 0.95f && far < 0.999f, inside += far < 0.999f, beside += far < 1.249f;
+        }
+        CHECK(edge > 0); // (or a reach taken too short would not show)
+        PictureWeights weights;
+        weights.begin(start);
+        const size_t found = dropCoveredShells(start, pic, covered, weights);
+        std::printf("  %zu dabs, places %s: %zu covered points marked; %zu within the dabs' reach, %zu within a quarter more\n", dabs.size(), settled ? "settled" : "found by the lay", found, inside, beside);
+        size_t unlike = 0;
+        for (uint32_t i = 0; i < start.positions.size(); ++i) unlike += (weights.list()[i] < 0.0f) != (asks[i] != 0);
+        CHECK(unlike == 0);
+        CHECK(found >= inside);
+        CHECK(settled ? found < beside : found >= beside);
+        std::vector<uint32_t> points[2];
+        std::vector<glm::vec3> moves[2];
+        for (const int k : {0, 1}) {
+            ScreenSculpt::Scratch scratch;
+            scratch.weights = k ? all.list() : weights.list();
+            pic.lay(start, scratch, points[k], moves[k]);
+        }
+        CHECK(!points[0].empty());
+        CHECK(points[0] == points[1]);
+        CHECK(moves[0] == moves[1]);
+    }
 }
