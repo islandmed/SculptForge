@@ -74,6 +74,7 @@ struct Case {
     // small triangle far from the stroke.
     bool secondShell = false;
     bool shown = false; // printed only
+    glm::vec2 shift{0.0f}; // today's pen, in millionths of the radius
 };
 
 struct Scene {
@@ -131,9 +132,9 @@ void cover(Scene& s, Over over) {
     }
 }
 
-glm::vec2 penAt(const Scene& s, float t) {
+glm::vec2 penAt(const Scene& s, float t, glm::vec2 shift = glm::vec2(0.0f)) {
     const glm::vec4 q = s.view.proj * s.view.view * glm::vec4(s.side * t + s.up * 0.02f, 1.0f);
-    return (glm::vec2(q) / q.w * 0.5f + 0.5f) * float(kSize);
+    return (glm::vec2(q) / q.w * 0.5f + 0.5f) * float(kSize) + shift * (1e-6f * kRadius * s.px / 3.0f);
 }
 
 // The app's camera with this view, its canvas the picture.
@@ -188,7 +189,7 @@ void onMesh(const Scene& s, Mesh& m, BVH& tree, Sculptor& sc, const Case& c, std
     DabPickFrom from = pickFrom(s).pick;
     PickSmoother smoother;
     for (float t = -0.3f; t <= 0.3f; t += kRadius * 0.15f) {
-        const glm::vec2 at = penAt(s, t);
+        const glm::vec2 at = penAt(s, t, c.shift);
         from.x = at.x, from.y = float(kSize) - at.y;
         DabParams p;
         if (!pickDabAgain(from, [&](const glm::vec3& o, const glm::vec3& way, bool front, RayHit& hit) { return tree.raycast(m, o, way, hit, front); }, &smoother, p)) continue;
@@ -199,20 +200,115 @@ void onMesh(const Scene& s, Mesh& m, BVH& tree, Sculptor& sc, const Case& c, std
     sc.endStroke();
 }
 
+// The scene, and with a second shell far from the stroke: today's brush without its covered test (Case::secondShell).
+Mesh startOf(const Case& c, bool secondShell) {
+    Scene s = sceneOf(c.ground, c.tilt);
+    if (secondShell) {
+        const uint32_t n = uint32_t(s.mesh.vertexCount());
+        for (const glm::vec3& at : {glm::vec3(0.0f), s.side * 0.01f, s.up * 0.01f}) s.mesh.positions.push_back(at - s.n * 1.0f - s.up * 0.9f);
+        s.mesh.triangles.push_back({n, n + 1, n + 2});
+        s.mesh.rebuildTopology(); // (its points' neighbours: every dab's normals come from them)
+        s.mesh.recomputeAllNormals();
+    }
+    cover(s, c.over);
+    return s.mesh;
+}
+
+// Many strokes over the same place tear the ground, and there a start a millionth of the radius off ends far away by itself. So they are judged by what today's
+// brush does against itself with its pen that much off, each way on both axes.
+void compareTen(Case c) {
+    c.strokes = 10;
+    const Scene s = sceneOf(c.ground, c.tilt);
+    const Mesh was = startOf(c, false);
+    const bool hidden = c.over == Over::Hidden;
+    std::vector<glm::vec3> pens, pensToday;
+    const auto today = [&](bool secondShell, glm::vec2 shift) {
+        Case t = c;
+        t.shift = shift;
+        Mesh m = startOf(c, secondShell);
+        BVH tree;
+        tree.build(m);
+        Sculptor by;
+        for (int k = 0; k < c.strokes; ++k) onMesh(s, m, tree, by, t, k == 0 && shift == glm::vec2(0.0f) ? &pensToday : nullptr);
+        return m;
+    };
+    Mesh ours = was;
+    {
+        BVH tree;
+        tree.build(ours);
+        Sculptor our;
+        for (int k = 0; k < c.strokes; ++k) onPicture(s, ours, tree, our, c, -1, k == 0 ? &pens : nullptr);
+    }
+    struct Figures {
+        float height = 0.0f, area = 0.0f, far = 0.0f, most = 0.0f; // far: the 99 % point of those either moved; most: the farthest; both of today's height
+        size_t turned = 0, turnedToday = 0, touched = 0;
+    };
+    const auto against = [&](const Mesh& a, const Mesh& t) {
+        Figures f;
+        float out = 0.0f, in = 0.0f, top = 0.0f, area = 0.0f, areaToday = 0.0f;
+        for (uint32_t i = 0; i < was.vertexCount(); ++i) {
+            const float d = glm::dot(t.positions[i] - was.positions[i], s.n);
+            out = std::max(out, d), in = std::max(in, -d);
+        }
+        const float sign = in > out ? -1.0f : 1.0f, topToday = std::max(in, out);
+        std::vector<float> apart;
+        for (uint32_t i = 0; i < was.vertexCount(); ++i) {
+            const float x = sign * glm::dot(a.positions[i] - was.positions[i], s.n), y = sign * glm::dot(t.positions[i] - was.positions[i], s.n);
+            top = std::max(top, x), area += x > 0.5f * topToday, areaToday += y > 0.5f * topToday;
+            if (a.positions[i] != was.positions[i] || t.positions[i] != was.positions[i]) apart.push_back(glm::distance(a.positions[i], t.positions[i]) / topToday);
+        }
+        CHECK(topToday > 0.02f * kRadius && !apart.empty());
+        std::sort(apart.begin(), apart.end());
+        f.height = top / topToday, f.area = area / std::max(areaToday, 1.0f), f.far = apart[size_t(0.99 * double(apart.size() - 1))], f.most = apart.back();
+        for (const glm::uvec3& t3 : was.triangles) {
+            const auto normal = [&](const Mesh& m) { return glm::cross(m.positions[t3.y] - m.positions[t3.x], m.positions[t3.z] - m.positions[t3.x]); };
+            for (int k = 0; k < 3; ++k)
+                if (t.positions[t3[k]] != was.positions[t3[k]]) { ++f.touched; break; }
+            f.turned += glm::dot(normal(was), normal(a)) < 0.0f, f.turnedToday += glm::dot(normal(was), normal(t)) < 0.0f;
+        }
+        return f;
+    };
+    static const char* const kGround[] = {"level", "folds", "rim"};
+    static const char* const kOver[] = {"hard mask", "soft mask", "half mask", "hidden", "ahead", "free", "mask along", "soft along"};
+    const auto print = [&](const char* what, const Figures& f) {
+        std::printf("  ten %-8s %-5s %-10s %2.0f deg %s, %-34s height %.3f, area %.3f, 99 %% point %.4f, farthest %.3f | turned %zu (%zu) of %zu\n", brushName(c.brush), kGround[int(c.ground)], kOver[int(c.over)], double(c.tilt),
+                    c.invert ? "carved" : "raised", what, double(f.height), double(f.area), double(f.far), double(f.most), f.turned, f.turnedToday, f.touched);
+        std::fflush(stdout);
+    };
+    if (hidden) print("ours, today as it is:", against(ours, today(false, glm::vec2(0.0f)))); // (printed only)
+    pensToday.clear();
+    const Mesh bar = today(hidden, glm::vec2(0.0f));
+    const Figures f = against(ours, bar);
+    print(hidden ? "ours, without its covered test:" : "ours:", f);
+    float far = 0.0f, height = 0.0f, area = 0.0f;
+    for (const glm::vec2 shift : {glm::vec2(1.0f, 0.0f), glm::vec2(-1.0f, 0.0f), glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, -1.0f)}) {
+        const Figures g = against(today(hidden, shift), bar);
+        print("today against itself, shifted:", g);
+        far = std::max(far, g.far), height = std::max(height, std::abs(g.height - 1.0f)), area = std::max(area, std::abs(g.area - 1.0f));
+    }
+    size_t held = 0, heldMoved = 0;
+    for (uint32_t i = 0; i < was.vertexCount(); ++i)
+        if (vertexInfluence(was, i) <= 0.0f) ++held, heldMoved += ours.positions[i] != was.positions[i];
+    float penOff = 0.0f;
+    for (size_t k = 0; k < std::min(pens.size(), pensToday.size()); ++k) penOff = std::max(penOff, glm::distance(pens[k], pensToday[k]) / kRadius);
+    std::printf("      held %zu, of them moved %zu; the first stroke's pen %.4f, %zu dabs (%zu)\n", held, heldMoved, double(penOff), pens.size(), pensToday.size());
+    std::fflush(stdout);
+    CHECK((c.over == Over::Free) == (held == 0));
+    CHECK(heldMoved == 0);
+    CHECK(pens.size() == pensToday.size());
+    CHECK(std::abs(f.height - 1.0f) < std::max(0.08f, 1.25f * height));
+    CHECK(std::abs(f.area - 1.0f) < std::max(0.08f, 1.25f * area));
+    CHECK(f.most < 0.12f || f.far <= far); // (every point near today's: nothing to excuse)
+    CHECK(f.turned <= f.turnedToday + f.touched / 10000);
+}
+
 void compare(const Case& c) {
     Scene s = sceneOf(c.ground, c.tilt);
     cover(s, c.over);
     const Mesh was = s.mesh;
     Mesh ours = was, today = was;
     if (c.secondShell) {
-        Scene two = sceneOf(c.ground, c.tilt);
-        const uint32_t n = uint32_t(two.mesh.vertexCount());
-        for (const glm::vec3& at : {glm::vec3(0.0f), s.side * 0.01f, s.up * 0.01f}) two.mesh.positions.push_back(at - s.n * 1.0f - s.up * 0.9f);
-        two.mesh.triangles.push_back({n, n + 1, n + 2});
-        two.mesh.rebuildTopology(); // (its points' neighbours: every dab's normals come from them)
-        two.mesh.recomputeAllNormals();
-        cover(two, c.over);
-        today = two.mesh;
+        today = startOf(c, true);
         CHECK(shellsIn(today)->count == 2);
         CHECK(shellsIn(was)->count == 1);
     }
@@ -301,12 +397,17 @@ TEST(screen_sculpt_edges_of_what_is_held_at_the_rim) {
 }
 
 // Clay goes toward a plane: a half masked point must take half of every dab, not half of the way in all.
-TEST(screen_sculpt_ten_strokes_at_the_rim_beside_what_is_held) {
+// (one test a brush and way: each is many strokes)
+void tenAtTheRim(BrushType brush, bool invert) {
+    for (const Over over : {Over::Free, Over::Beside, Over::BesideSoft, Over::Hidden}) compareTen({.ground = Ground::Rim, .over = over, .tilt = 45.0f, .invert = invert, .brush = brush});
+}
+TEST(screen_sculpt_ten_strokes_at_the_rim_standard_raised) { tenAtTheRim(BrushType::Standard, false); }
+TEST(screen_sculpt_ten_strokes_at_the_rim_standard_carved) { tenAtTheRim(BrushType::Standard, true); }
+TEST(screen_sculpt_ten_strokes_at_the_rim_clay_raised) { tenAtTheRim(BrushType::Clay, false); }
+TEST(screen_sculpt_ten_strokes_at_the_rim_clay_carved) { tenAtTheRim(BrushType::Clay, true); }
+TEST(screen_sculpt_ten_strokes_on_folds_beside_what_is_held) {
     for (const BrushType brush : {BrushType::Standard, BrushType::Clay})
-        for (const bool invert : {false, true}) {
-            compare({.ground = Ground::Rim, .over = Over::Free, .tilt = 45.0f, .invert = invert, .brush = brush, .strokes = 10});
-            for (const Over over : {Over::Beside, Over::BesideSoft, Over::Hidden}) compare({.ground = Ground::Rim, .over = over, .tilt = 45.0f, .invert = invert, .brush = brush, .strokes = 10});
-        }
+        for (const Over over : {Over::Free, Over::Soft, Over::Hidden}) compareTen({.ground = Ground::Folds, .over = over, .tilt = 45.0f, .brush = brush});
 }
 
 TEST(screen_sculpt_clay_keeps_to_the_mask) {
@@ -319,13 +420,11 @@ TEST(screen_sculpt_keeps_hidden_faces_where_they_are) {
     for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) compare({.over = Over::HiddenAhead, .brush = brush});
 }
 
-TEST(screen_sculpt_mask_light_strong_carved_and_ten_times) {
+TEST(screen_sculpt_mask_light_strong_and_carved) {
     for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
-        compare({.ground = Ground::Folds, .over = Over::Free, .tilt = 45.0f, .brush = brush, .strokes = 10});
         for (const Over over : {Over::Soft, Over::Hidden}) {
             for (const float strength : {0.25f, 1.0f})
                 for (const bool invert : {false, true}) compare({.ground = Ground::Folds, .over = over, .tilt = 45.0f, .strength = strength, .invert = invert, .brush = brush});
-            compare({.ground = Ground::Folds, .over = over, .tilt = 45.0f, .brush = brush, .strokes = 10});
         }
     }
 }
