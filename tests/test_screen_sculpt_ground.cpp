@@ -1706,7 +1706,9 @@ TEST(screen_sculpt_a_mirrored_stroke_asks_the_mesh_where_the_pen_touches) {
                     CHECK(pic.begin(h.v, h.depth));
                     if (mirrored) CHECK(pic.mirror(copy));
                     else pic.roam();
-                    pic.ground(h.mesh, 8, nullptr);
+                    ScreenSculpt::Press press{8, dabs.front(), {}, false, {}, {}, {}};
+                    if (mirrored) press.twins = twins; // (two twins go along together: one plane for both sides, to the bit)
+                    pic.ground(h.mesh, press);
                     if (asked) pic.pickWith(std::make_shared<PicturePick>(from, h.mesh, tree));
                     double sum = 0.0;
                     float most = 0.0f;
