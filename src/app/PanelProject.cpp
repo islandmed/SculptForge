@@ -135,6 +135,7 @@ InstallerChoice App::applyInstallerChoices() {
 }
 
 void App::initProject() {
+    if (!options_.benchmarkScript.empty() && std::getenv("SF_AUTOSAVE_S")) projectTest_ = true; // (a take that tests the autosave, in its own test folder)
     if (!interactive()) return;
     prefDir_ = userDataDir();
     setProjectAutosaveFolder(prefDir_); // (its autosave may name a streamed level's file by path: core/Project.h)
@@ -605,20 +606,26 @@ void App::tickProject(float dt) {
     const uint64_t revision = doc_.undo.revision() * 1000003u + doc_.splatsVersion;
     // Edits only `modified` tracks (layer weights, Python setters) leave the revision alone, so
     // while it is set autosave every interval rather than trusting an unchanged revision.
-    if (autosaveMinutes_ <= 0 || autosaveTimer_ < float(autosaveMinutes_) * 60.0f || doc_.sculptor.strokeActive() || strokesWaiting() ||
+    static const float testInterval = [] { const char* v = std::getenv("SF_AUTOSAVE_S"); return v ? float(std::atof(v)) : 0.0f; }();
+    const float late = autosaveTimer_ - (testInterval > 0.0f ? testInterval : float(autosaveMinutes_) * 60.0f);
+    // Strokes on their way, to the mesh or to the card, go first: a save would do the rest of them in one long frame. Who sculpts without a rest always has
+    // one: past kAutosaveLate the next moment the pen is up is the one, and autosaveNow() waits for them all. (Not under the pen: that would end its stroke.)
+    const bool onTheWay = doc_.sculptor.strokeActive() || strokesWaiting() || afterLiftBusy();
+    const bool penDown = drag_ != Drag::None || firstDabPending_ || (holdingPointer_ && !heldPointer_.empty() && heldPointer_.back().kind != HeldPointer::Up);
+    if (autosaveMinutes_ <= 0 || late < 0.0f || (onTheWay && (late < kAutosaveLate || penDown)) ||
         drag_ == Drag::Tube || // (a tube point drag shows a coarse preview, not the Part)
         panel_.hiding() ||     // (Make panel's preview holds the Part's faces hidden while a slider is held)
-        (revision == autosaveRevision_ && !doc_.modified))
+        (revision == autosaveRevision_ && !doc_.modified && !onTheWay))
         return;
     autosaveTimer_ = 0.0f;
-    autosaveNow();
+    if (autosaveNow()) autosaveLate_ = std::max(autosaveLate_, late), autosaveAmid_ = autosaveAmid_ || onTheWay; // (tests: of all so far)
 }
 
 // The first autosave of a session never replaces the one a session before it left: that one is kept as
 // autosave.prev.sfproj (a crash, then a start whose Restore prompt was skipped or declined, must not cost the work).
 bool App::autosaveNow() {
     // (UI tests run as a demo script, so interactive() is false there; they set prefDir_ before it and write the file too.)
-    const bool recording = !options_.renderPath.empty() || !options_.recordPath.empty() || (demo_ && options_.uiTest.empty());
+    const bool recording = !options_.renderPath.empty() || !options_.recordPath.empty() || (demo_ && options_.uiTest.empty() && !projectTest_);
     if (recording || prefDir_.empty() || instanceLockWaiting_ || autosaveHeld()) return false;
     if (!settleStrokes()) return false; // (before dirty() is asked: a model's first stroke counts only once it is done)
     if (!doc_.dirty()) return false;

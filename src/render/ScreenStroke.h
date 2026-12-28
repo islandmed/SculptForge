@@ -18,6 +18,7 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <functional>
 #include <vector>
 
@@ -52,6 +53,8 @@ public:
     void release();
     void forget();        // no picture is wanted for now: its textures, not the programs; hold() makes them anew
     size_t bytes() const; // what those hold on the card, at 4 bytes a pixel of depth
+    // The same, taken before there is a picture: one texture or program each call, so no frame waits for all; true: all there, or not to be had.
+    bool atHand(int width, int height, const glm::ivec2& picture, bool behind);
     bool failed() const { return failed_; }
     // Its programs before the first press needs them, in kAheadParts pieces (each can take a long frame), the last one a tiny stroke on nothing.
     static constexpr int kAheadParts = PictureSurface::kPrograms + 2;
@@ -61,6 +64,12 @@ public:
     // `takes`: how much of a dab each pixel takes, 255 all, 0 masked; laid out as `depth`, empty without `facts`.
     bool hold(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, std::vector<float>& depth, const std::function<bool()>& facts = {},
               std::vector<uint8_t>* takes = nullptr);
+    // hold() in two: take() is the card's work alone, and the depths come by themselves: ask() sends for them, read() has them (false: not there yet, unless
+    // it is to wait). Nothing but holdBehind() may come between.
+    bool take(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, const std::function<bool()>& facts);
+    void ask();
+    bool read(std::vector<float>& depth, bool wait);
+    std::array<std::vector<uint8_t>, 5> all() const; // for the check: colour, facts, tint, what is behind and its depth
     // After hold(), where other Parts are in the view: the active Part's depth, drawn alone into `drawFbo`, is what moves from now on, and `depth` is its. What
     // hold() kept stays in front where it is nearer.
     bool holdAlone(GLuint drawFbo, std::vector<float>& depth);
@@ -80,13 +89,16 @@ public:
     PictureSurface& surface() { return surface_; }
 
 private:
-    bool program();
     void bind(GLuint prog, const glm::mat4& proj, GLuint litsphere, const glm::mat3& lightRot);
     void nothingMoved(); // moved_ for this picture, unless it is there: only setMoved() and its drawing need it
     glm::ivec2 movedFor_{0};
     bool movedReady_ = false;
     GLuint prog_ = 0, vao_ = 0, fbo_ = 0, color_ = 0, depth_ = 0, moved_ = 0;
     bool drawFacts(const std::function<bool()>& draw);
+    bool makeProgram();
+    bool makeOwn(int width, int height); // each: true, its framebuffer bound, or incomplete
+    bool makeFacts();
+    bool makeBehind();
     GLuint factsFbo_ = 0, facts_ = 0, tint_ = 0; // what each pixel of the held picture is
     int factsW_ = 0, factsH_ = 0;
     bool hasFacts_ = false;
@@ -101,6 +113,9 @@ private:
     glm::ivec4 painted_{0}; // x0, y0, x1, y1 within rect_
     float f_ = 1.0f;
     bool ortho_ = false, failed_ = false, byDabs_ = false;
+    GLuint asked_ = 0; // the depths on their way
+    size_t askedBytes_ = 0;
+    GLsync there_ = nullptr;
     PictureSurface surface_;
 };
 

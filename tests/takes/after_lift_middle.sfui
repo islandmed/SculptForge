@@ -1,0 +1,50 @@
+# Something else happens while a painted stroke is on its way to the graphics card in shares (after_lift_spread.sfui; here in shares of 12 KB, 4 while the
+# view turns, and 800 ms at least): an undo, a turned view, the next stroke, another model. The way there always ends, and the card has the mesh's points.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+camera 0 0
+key f
+wait_idle 30
+key x
+brush_size 200
+wait_value picture_strokes == 1 6
+# an undo
+stroke 0.40 0.45 0.60 0.47 0.3
+wait_value after_lift_busy == 1 6
+key ctrl+z
+wait_value after_lift_busy == 0 90
+wait_value after_lift_points_off == 0 6
+wait_value undo_steps == 0 6
+# the view turned
+wait_idle 30
+stroke 0.40 0.45 0.60 0.47 0.3
+wait_value after_lift_busy == 1 6
+orbit 30 6
+wait_value after_lift_busy == 0 90
+wait_value after_lift_points_off == 0 6
+# the view turned, and then the mesh changes while it is on its way (the stroke is drawn over what the card has until then: once, never twice)
+wait_idle 30
+stroke 0.40 0.45 0.60 0.47 0.3
+wait_value after_lift_busy == 1 6
+orbit 4 1
+key ctrl+z
+wait_value after_lift_busy == 0 90
+wait_value after_lift_points_off == 0 6
+wait_value after_lift_twice < 1 2
+# the next stroke comes, and one more
+wait_idle 30
+stroke 0.40 0.45 0.60 0.47 0.3
+wait_value after_lift_busy == 1 6
+stroke 0.40 0.55 0.60 0.57 0.3
+stroke 0.45 0.40 0.55 0.60 0.3
+# (two strokes, each lands after the one before it: 7 s on a slow machine)
+wait_value picture_strokes_waiting == 0 90
+wait_value after_lift_busy == 0 90
+wait_value after_lift_points_off == 0 6
+# another model
+wait_idle 30
+stroke 0.40 0.45 0.60 0.47 0.3
+wait_value after_lift_busy == 1 6
+run new_sphere subdivisions=6
+wait_value after_lift_busy == 0 90
+wait_value after_lift_points_off == 0 6

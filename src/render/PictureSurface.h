@@ -39,22 +39,27 @@ public:
         std::span<const std::array<glm::vec4, 5>> showing; // none or one, with its image: the begun share of the next dab, over all the dabs; the next News replaces it
         Box over[2];        // ... and its pixels, as `boxes`
     };
+    enum class Anew : uint8_t { Changed, Everything, NoWay }; // (the test: all of it each time; NoWay: wrong on purpose, as if no point left its pixel)
+    Anew anew = Anew::Changed;
     float step = 5.6568542f; // core/ScreenSculptMirror.cpp: kStep times the diagonal
     void release();
+    bool atHand(const glm::ivec2& view, const glm::ivec2& picture); // a program or a texture that begin(), dabs() and draw() will want, one each call; true: all there
     void forget();        // its textures alone, the programs stay: the next begin() makes them anew
     size_t bytes() const; // what those hold on the card
     bool failed() const { return failed_; }
     bool begin(const Held& held);
     static constexpr int kPrograms = 4;
-    void link(int program); // one of its programs, before the first press needs it
+    void linkNext() { if (!failed_ && !vao_) failed_ = !nextProgram(); } // one of its programs, before the first press needs it
     struct Look;
     void rehearse(const Look& look); // a stroke of one dab on a picture of a few pixels: drivers finish a program at its first draw. Not while a picture stands
     void stroke(); // the next stroke begins, on what the ones before have left
     void dabs(const News& news);
     struct Look { // the material the picture is shaded anew with
         PictureMaterial material;
+        uint64_t contents = 0;     // gl::textureUploads(): a texture keeps its number when what is in it changes
         bool pixelColour = false;  // the colour from Held::tint (paint, a texture, face groups), else the material's
         bool pixelSurface = false; // roughness and metal from Held::facts (a texture's), else the material's
+        bool operator==(const Look&) const = default;
         bool plain() const { return material.kind == PictureMaterial::Kind::LitSphere && material.lights == 0 && material.lightLevels.y == 0.0f; } // the ratio of two lookups is all there is to it
         bool needsPixels() const { return !plain() && (pixelColour || pixelSurface); }
     };
@@ -67,11 +72,15 @@ public:
     // For the test: what draw() drew (colour with alpha 0 where nothing is, depth), within these boxes only.
     GLuint drawn() const { return out_.fbo; }
     const Box* drawnBoxes() const { return drawn_; }
+    int frames() const { return frames_; } // drawn since begin()
+    int wholeFrames() const { return wholes_; } // those of them with nothing kept from the one before
 
 private:
     struct Texture { GLuint id = 0, fbo = 0; int w = 0, h = 0, each = 0; }; // each: bytes a pixel
     bool make(Texture& t, GLenum format, int w, int h);
     bool programs();
+    bool nextProgram(); // false: it doesn't link
+    bool makeOut(int w, int h);
     void lay(const News& news, int around);
     GLuint start_ = 0, dab_ = 0, draw_ = 0, copy_ = 0, vao_ = 0, moveFbo_ = 0, scratchFbo_ = 0, outDepth_ = 0;
     Texture place_, normal_, began_, toPlace_, toNormal_, out_; // began_: the places as this stroke began. Of the picture's size; the scratch pair as large as a box has been
@@ -80,6 +89,13 @@ private:
     std::array<std::array<glm::vec4, 5>, 2> show_{};
     int shown_ = 0;
     Box drawn_[2];
+    // draw() keeps what it drew: anew only what changed since, or all of it where the look did.
+    Box fresh_[2], kept_[2], begun_[2]; // kept_: what was drawn_ the last time; begun_: where the begun dab showed the last time (it is gone again by the next)
+    int around_ = 0;          // the farthest any point is from its pixel, and one
+    bool whole_ = true, lastUnlit_ = false;
+    int frames_ = 0, wholes_ = 0;
+    float lastStep_ = 0.0f;
+    Look last_;
     bool failed_ = false;
 };
 

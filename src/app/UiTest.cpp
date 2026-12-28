@@ -650,6 +650,12 @@ namespace sf {
 
 namespace {
 
+// SF_TAKE_CHECKS: a take that is a test (ui_after_lift_*), not a benchmark: it may open panels, start a still and let the autosave tick.
+bool takeChecks() {
+    static const bool on = std::getenv("SF_TAKE_CHECKS") != nullptr;
+    return on;
+}
+
 // Whether a history holds a step that edits something: not one that only added, renamed or deleted a Part (a test asks "was
 // anything sculpted", and building the scene with part_append is not that).
 bool hasEditStep(const UndoStack& s) {
@@ -1144,6 +1150,9 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "clay_deep_mesh") return double(app_.doc_.sculptor.clayKeptDeep()); // the same, of the brush on the mesh
     if (name == "dabs_thinned") return double(app_.dabsThinned_); // dabs the brush on the mesh left out to keep up with the pointer, since the start
     if (name == "picture_strokes_waiting") return double(app_.pictureStrokes_.size());
+    if (name == "picture_ahead_asked") return double(app_.renderer_.pictureAheadAsked()); // frames asked for to take a picture at rest, since the start: they end
+    if (name == "picture_ahead_taken") return double(app_.renderer_.pictureAheadTaken());
+    if (name == "picture_near_frames") return double(app_.pictureNearFrames_); // frames in which its memory is being taken as the pen comes near; 0: all there, or none asked for
     if (name == "picture_card_bytes") return double(app_.renderer_.pictureBytes()); // what pictures hold on the graphics card
     if (name == "view_shot") return app_.viewShotAsked_ = true, 1.0; // (SF_PICTURE_SHOTS)
     if (name == "mesh_state_hash") { // positions + normals, every bit (the whole of it in the log: a double holds 53 bits)
@@ -1287,6 +1296,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "voxel_triangle_estimate") return double(app_.voxelEstimate().triangles);
     if (name == "voxel_highres_confirm") return app_.voxelHighResConfirm_.open && !app_.voxelHighResConfirm_.swap ? 1.0 : 0.0;
     if (name == "voxel_swap_confirm") return app_.voxelHighResConfirm_.open && app_.voxelHighResConfirm_.swap ? 1.0 : 0.0;
+    if (name == "autosave_late") return double(app_.autosaveLate_);
+    if (name == "autosave_amid") return app_.autosaveAmid_ ? 1.0 : 0.0;
     if (name == "autosave_written") return app_.autosaveWritten_ ? 1.0 : 0.0;
     if (name == "quick_remesh") return app_.quickRemeshOn() ? 1.0 : 0.0;
     if (name == "remesh_after_stroke") return app_.uiPrefs_.remeshAfterStroke ? 1.0 : 0.0;
@@ -2804,6 +2815,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "member_card_saves") return double(app_.supportCardPrefs_.saves);
     if (name == "member_card_milestones") return double(app_.supportCardPrefs_.milestonesShown);
     if (name == "member_signed_in") return app_.memberSignedIn() ? 1.0 : 0.0;
+    if (name == "part_thumbnails_stale") return app_.partThumbSchedule_.stale() ? 1.0 : 0.0;
     if (name == "part_thumbnails") { // Part panel thumbnails rendered (#43)
         double n = 0.0;
         for (const auto& [id, tex] : app_.partThumbs_) n += tex ? 1.0 : 0.0;
@@ -3707,6 +3719,48 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "gizmo_gpu") // a Gizmo drag drawn by one matrix (App::gizmoDrawnTransform)
         return double(std::count(app_.gizmo_.gpu.begin(), app_.gizmo_.gpu.end(), uint8_t(1)));
     if (name == "render_patches") return double(app_.renderer_.patchCount(app_.doc_.parts[size_t(app_.doc_.activePart)].id));
+    // A stroke is on its way: its thread has the mesh and the levels (hands off), and before it starts these would look at the state before the stroke.
+    if ((name == "after_lift_points_off" || name == "coarse_off") &&
+        (app_.solverBusy() || app_.strokeFinishing_ || !app_.dabQueue_.empty() || app_.picture_ || !app_.pictureStrokes_.empty() || app_.afterLiftBusy()))
+        return -1.0;
+    if (name == "after_lift_points_off") return double(app_.renderer_.pointsOff(app_.doc_.meshKey(app_.doc_.activePart), app_.displayedMesh()));
+    if (name == "coarse_off") return double(app_.renderer_.coarseOff(app_.doc_.meshKey(app_.doc_.activePart), app_.displayedMesh())); // -1: none, or some owed
+    if (name == "coarse_made_on_main") return double(app_.renderer_.coarseMadeOnMain());
+    if (name == "coarse_made_beside") return double(app_.renderer_.coarseMadeBeside());
+    if (name == "coarse_new_grid") return double(app_.renderer_.coarseNewGrid());
+    if (name == "coarse_given_up") return double(app_.renderer_.coarseGivenUp());
+    if (name == "coarse_under_pen") return double(app_.coarseUnderPen_); // frames with the pen down that made levels
+    if (name == "after_lift_frames") return double(app_.afterLiftFrames_.comparedSent); // (SF_AFTER_LIFT_FRAMES)
+    if (name == "after_lift_frames_changed") return double(app_.afterLiftFrames_.changed);
+    if (name == "after_lift_frames_missing") return double(app_.afterLiftFrames_.missing);
+    if (name == "after_lift_bare_turn") // (the next turn is watched without a stroke: before the turn with one, in the same order)
+        return ImGui::GetFrameCount() < 1 ? 0.0 : (app_.afterLiftFrames_.bare = 1, app_.afterLiftFrames_.bareFrom = app_.partCamera().view(), 1.0); // (not while the script is read)
+    if (name == "after_lift_bare_turns") return double(app_.afterLiftFrames_.excused[1].size());
+    if (name == "after_lift_edges_beyond") { // how many more edge pixels a turn with a stroke excuses than the same one without, a tenth and 20 allowed
+        const auto& e = app_.afterLiftFrames_.excused;
+        if (e[0].empty()) return -1.0;
+        double most = 0.0;
+        for (const auto& [view, excused] : e[0]) { // (the bare turn that ended in the same view)
+            const auto bare = std::find_if(e[1].begin(), e[1].end(), [&v = view](const auto& b) { return b.first == v; });
+            if (bare == e[1].end()) return -1.0;
+            most = std::max(most, double(excused) - 1.1 * double(bare->second) - 20.0);
+        }
+        return most;
+    }
+    if (name == "after_lift_turns") return double(app_.afterLiftFrames_.excused[0].size());
+    if (name == "after_lift_turns_empty") return double(app_.afterLiftFrames_.empty);
+    if (name == "after_lift_coarse_frames") return double(app_.afterLiftFrames_.coarseCompared);
+    if (name == "after_lift_coarse_off") return double(app_.afterLiftFrames_.coarseOff);
+    if (name == "after_lift_frames_off") return double(app_.afterLiftFrames_.off);
+    if (name == "after_lift_twice") return double(app_.renderer_.drawnTwice());
+    if (name == "after_lift_busy") return app_.afterLiftBusy() ? 1.0 : 0.0;
+    if (name == "after_lift_landings") return double(app_.renderer_.spreadCount(0)); // strokes whose way to the card was spread, ended however it did
+    if (name == "after_lift_one_go") return double(app_.renderer_.spreadCount(1));
+    if (name == "after_lift_at_once") return double(app_.afterLiftAtOnce_);
+    if (name == "view_targets_made") return double(app_.renderer_.viewTargetsMade());
+    if (name == "after_lift_early") return double(app_.renderer_.spreadCount(3)); // something wanted the mesh whole meanwhile: the rest in one go
+    if (name == "after_lift_lasted") return double(app_.renderer_.spreadCount(4)); // ms, the last one
+    if (name == "after_lift_full_syncs") return double(app_.renderer_.spreadCount(2));
     if (name == "coarse_pending") return double(app_.renderer_.coarsePendingClusters()); // edited, levels not updated yet
     if (name == "panel_drag_scrolls") return double(ui::DragScrolls()); // #100: drags that scrolled a panel
     if (name == "panel_drag_scroll_y") return double(ui::DragScrollY());  // that panel's scroll after the last one
@@ -6391,8 +6445,9 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 "new_sphere", "new_plane", "new_head", "new_bench_sphere", "new_starter_mesh", "ui_look", "subdivide",
                 "subdiv_divide", "subdiv_level", "dyntopo", "set_color", "set_material", "set_shading", "viewport_shading",
                 "mask_clear", "mask_rect", "part_select", "part_visibility", "transform", "layer_set_weight", "undo", "redo", "ui_2027"};
+            static const std::set<std::string> checks = {"saved_view", "silhouette", "still_render"}; // (SF_TAKE_CHECKS)
             for (const auto& st : statements)
-                if (!setup.count(st.command)) {
+                if (!setup.count(st.command) && !(takeChecks() && checks.count(st.command))) {
                     error = "'run " + st.command + "' can't be used in a benchmark take (only the scene's set-up commands)";
                     return false;
                 }
@@ -6933,9 +6988,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             return false;
         }
         const std::string name = w[1], op = w[2];
-        const double want = std::strtod(w[3].c_str(), nullptr);
+        const std::string text = w[3]; // (a number, or $NAME: known only once the script is there)
         const float timeout = num(4, 30.0f);
-        steps_.push_back([this, line, name, op, want, timeout](float t) {
+        steps_.push_back([this, line, name, op, text, timeout](float t) {
+            bool found = true;
+            const double want = rememberedNumber(line, text, &found);
+            if (!found) return true;
             bool k = false;
             const double v = query(name, k);
             if (compare(v, op, want)) return true;
@@ -8128,7 +8186,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             penTouch(false, false);
             penPressure(0.0f);
         });
-        wait(0.1f);
+        wait(num(1, 0.1f)); // (pen_lift 0: the next press right after it)
         break;
     }
     case StepVerb::SpacemouseJitter: {
@@ -8640,7 +8698,13 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
         if (take_) { // a benchmark take: only what a person does in real time
             const std::string& verb = words[0];
             static const std::set<std::string> skipped = {"shot", "snapshot", "remember", "remember_items", "print", "dump_shortcuts", "dump_ui", "audit_pins", "sweep_ids"};
-            if (skipped.count(verb) || verb.rfind("expect", 0) == 0) {
+            const bool checks = verb == "remember" || verb == "expect_value";
+            static const bool tests = takeChecks() || std::getenv("SF_TAKE_TESTS") != nullptr; // (a test's take: only the app's own loop paints on the picture, and it is checked there)
+            if (tests && !checks && (verb.rfind("expect", 0) == 0 || verb.rfind("remember", 0) == 0)) { // (never a check that says nothing)
+                error = scriptName_ + ":" + std::to_string(n) + ": '" + verb + "' isn't checked in a take: only expect_value and remember are";
+                return false;
+            }
+            if (!(tests && checks) && (skipped.count(verb) || verb.rfind("expect", 0) == 0)) {
                 SDL_Log("%s:%d: '%s' skipped (a take checks and shoots nothing)", scriptName_.c_str(), n, verb.c_str());
                 continue;
             }
@@ -8650,9 +8714,9 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
                 "click_part", "click_joint", "drag", "button_drag", "drag_landmark", "gizmo_hover", "gizmo_drag", "stroke_popup_item",
                 "drag_item", "drag_to", "drag_item_to", "drag_shelf_items", "drag_path", "release", "orbit", "camera", "camera_target", "zoom", "camera_distance", "brush_size", "facegroup_pick", "reset_sliders", "look",
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
-                "pen_enter", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "click_item_twice", "wheel", "trackpad_scroll", "trackpad_pinch", "mouse_move", "mouse_by", "click_here",
+                "pen_enter", "pen_press", "pen_sample", "pen_lift", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "click_item_twice", "wheel", "trackpad_scroll", "trackpad_pinch", "mouse_move", "mouse_by", "click_here",
                 "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "finger_nav", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag", "set_left_handed"};
-            if (!allowed.count(verb)) {
+            if (!checks && !(tests && verb == "action") && !allowed.count(verb)) { // (a test's take may set the app up by its own commands)
                 error = scriptName_ + ":" + std::to_string(n) + ": '" + verb +
                         "' can't be used in a benchmark take (only input, the camera and waits play in real time)";
                 return false;

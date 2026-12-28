@@ -67,14 +67,18 @@ int Renderer::aheadKey(const AheadStep& a) {
     return (a.what == AheadStep::What::Picture ? 1 << 24 : 0) | (a.what == AheadStep::What::Picture ? a.features : meshProgramKey(a.features)) << 8 | a.target;
 }
 
+static bool neverAhead() { // (to compare)
+    static const bool never = std::getenv("SF_NO_STROKE_WARM") != nullptr;
+    return never;
+}
+
 bool Renderer::aheadMay(const RenderSettings& settings) const {
-    static const bool never = std::getenv("SF_NO_STROKE_WARM") != nullptr; // (to compare)
-    return !never && !thumbnailPass_ && !factsPass_ && !settings.fullDetail && !settings.motionProxy && !settings.stroking && settings.stillSeconds >= kRestSeconds && aheadSpent_ < kFrameMs;
+    return !neverAhead() && !thumbnailPass_ && !factsPass_ && !settings.fullDetail && !settings.motionProxy && !settings.stroking && settings.stillSeconds >= kRestSeconds && aheadSpent_ < kFrameMs;
 }
 
 void Renderer::aheadTook(const AheadStep& a, double ms) {
     aheadDone_.insert(aheadKey(a));
-    aheadSpent_ += ms, aheadMs_ += ms, ++aheadMade_;
+    aheadSpent_ += ms;
     if (logged()) SDL_Log("stroke program made at rest in %.1f ms (%s 0x%x, target %d)", ms, a.what == AheadStep::What::Picture ? "picture" : "mesh", unsigned(a.features), a.target);
 }
 
@@ -96,7 +100,7 @@ void Renderer::aheadOfStroke(const MeshSlot& s, int features, const RenderSettin
     if (one >= s.drawCount.size() || one >= layout.size()) return;
     const std::vector<AheadStep> needs = strokeNeeds(s, features, drawnSamples());
     aheadPicture_ = std::none_of(needs.begin(), needs.end(), [](const AheadStep& a) { return a.picture; });
-    aheadWanted_ |= !needs.empty() || !s.strokeUploaded;
+    aheadWanted_ |= !neverAhead() && (!needs.empty() || !s.strokeUploaded);
     if (!aheadMay(settings)) return;
     if (!s.strokeUploaded) { // a stroke uploads' path, once: some drivers move the buffer at the first (nothing changes)
         const auto start = std::chrono::steady_clock::now();
