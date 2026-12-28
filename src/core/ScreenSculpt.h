@@ -372,11 +372,22 @@ public:
     bool goOnWith(Points& points, const Dab& brush);
     bool thinned() const { return ground_ && ground_->few; } // too few points for the brush of the press: a stroke begun on it is doubted
     bool asks() const { return asking_.mesh != nullptr; } // the points of its planes are asked as the pen comes near them
-    bool crosses() const; // on the view, something the strokes before it moved lies where its dabs look or reach, seen or not: else they hold as they are
+    bool crosses(size_t from = 0) const; // on the view, something the strokes before it moved lies where its dabs (asked for from number `from` on) look or reach, seen or not: else they hold as they are
     // This stroke anew, into `to`: `mesh` has the ones before it by now, `press` is what ground() would have got had it waited. It roams and has an image if this
     // one does. Nothing: it finds no surface there; Wrong: `to` lacks something this one has. After either, keep this one.
     enum class Again : uint8_t { Done, Nothing, Wrong };
     Again again(ScreenSculpt& to, const Mesh& mesh, const Press& press, const Cast& cast, std::shared_ptr<Picker> picker = nullptr, const std::function<bool()>& stopped = {}) const;
+    // The same a few dabs at a time, on another thread while the pen still draws this one: how `to` begins, taken from this stroke now; then each asked() to `to`.dab().
+    // As again() to the bit while `to` stands (stand()); if it no longer does, again() has the word.
+    struct Anew {
+        View view;
+        bool roams = false, grounded = false, takes = false, twice = false;
+        SymCopy copy;
+        Again begin(ScreenSculpt& to, const std::vector<Dab>& first, const Mesh& mesh, const Press& press, const Cast& cast, std::shared_ptr<Picker> picker) const;
+    };
+    Anew anew() const { return {v_, roams_, ground_ != nullptr || doubted_, bool(takes_), twice_, copy_}; }
+    size_t askedFor() const { return asked_.size(); } // whole dabs so far, those that found nothing too
+    std::vector<Dab> askedFrom(size_t from) const { return {asked_.begin() + std::ptrdiff_t(std::min(from, asked_.size())), asked_.end()}; }
     static std::vector<float> castDepth(const View& v, const Rect& box, const Cast& cast); // the view's depth buffer within `box`, elsewhere nothing
     struct Apart {
         float most = 0.0f; // in depth, in pixels

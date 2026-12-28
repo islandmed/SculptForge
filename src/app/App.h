@@ -723,6 +723,10 @@ private:
         ScreenSculpt::Press press; // what ScreenSculpt::ground() got at its press, or would have on a new picture
         PicturePickFrom from;      // ... and what its dabs are picked with
         std::shared_ptr<PicturePick> pick; // while the pen is down, on a mesh that stands still
+        // Begun on others' picture, and those are on the mesh by now: laid ahead as drawn while it touches nothing of theirs, else done again there too.
+        enum class Ahead : uint8_t { No, Drawn, Again, Never } ahead = Ahead::No;
+        std::shared_ptr<PicturePick> againPick; // what it is done again with
+        size_t lookedAt = 0;                    // its dabs asked for that crosses() has seen
         std::shared_ptr<PicturePoints> points; // one for all strokes on a picture
         // Undo takes a stroke back as long as it has not moved the mesh: the thread that lays it says Moves first, the one that takes it back says Dropped,
         // and whoever comes second leaves it to the other.
@@ -773,6 +777,8 @@ private:
     PictureWeights pictureWeights_; // what the stroke being laid may move
     // A stroke on a mesh that stands still till its lift is laid beside it while the pen draws; the rest at the lift (screenFirstLay). Off: SF_PICTURE_AHEAD=0.
     std::unique_ptr<LayAheadWorker> pictureAhead_;
+    void screenFirstAheadNext(); // ... of a stroke begun on others' picture
+    bool screenFirstAheadBegin(bool again);
     void screenFirstAhead();                             // picture_ has begun
     void screenFirstAheadDrop(const PictureStroke* p) { if (pictureAhead_ && p) pictureAhead_->drop(p); } // the mesh is free of it
     ScreenSculpt::View pictureView_; // of the picture as it was read

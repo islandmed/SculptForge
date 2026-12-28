@@ -261,16 +261,49 @@ void App::screenFirstGround() {
 }
 
 void App::screenFirstAhead() {
+    if (!screenFirstAheadBegin(false)) picture_->ahead = PictureStroke::Ahead::Never;
+}
+
+bool App::screenFirstAheadBegin(bool again) {
     static const bool off = [] { const char* v = std::getenv("SF_PICTURE_AHEAD"); return v && *v == '0'; }();
     static const int asked = [] { const char* v = std::getenv("SF_PICTURE_AHEAD_THREADS"); return v ? std::atoi(v) : 0; }(); // (to measure)
     constexpr size_t kLeast = size_t(2) << 30; // free, or none of it
-    if (const size_t free = availableMemoryBytesCached(); off || (free && free < kLeast)) return;
+    if (const size_t free = availableMemoryBytesCached(); off || (free && free < kLeast)) return false;
     if (!pictureAhead_) pictureAhead_ = std::make_unique<LayAheadWorker>(asked > 0 ? asked : LayAheadWorker::threadsFor(ThreadPool::shared().threads()));
     LayAheadWorker::Stroke s;
     s.held = picture_, s.mesh = &doc_.mesh;
-    s.shows = true; // (the pen's ray and the planes' normals start from it: PicturePick::ahead)
-    s.beside = [maker = std::make_shared<RayBoxesMaker>(doc_.mesh, doc_.bvh)](const LayAhead::Seen* before, const LayAhead::Seen& now) { return maker->make(before, now); };
-    if (!pictureAhead_->begin(std::move(s))) SDL_Log("picture stroke: not laid ahead, another one still is");
+    s.shows = picture_->pick || again; // (the pen's ray and the planes' normals start from it: PicturePick::ahead)
+    if (again) {
+        const PictureStroke& p = *picture_;
+        picture_->againPick = std::make_shared<PicturePick>(p.from, doc_.mesh, doc_.bvh, p.press.weight, p.press.atReach);
+        s.anew = [how = p.pic.anew(), press = p.press, cast = screenFirstCast(p.from.pick.culling), pick = p.againPick, mesh = &doc_.mesh](ScreenSculpt& to, const std::vector<ScreenSculpt::Dab>& first) {
+            return how.begin(to, first, *mesh, press, cast, pick) == ScreenSculpt::Again::Done;
+        };
+        s.tell = [pick = p.againPick](std::shared_ptr<const LayAhead::Seen> seen) { pick->ahead(std::move(seen)); };
+    }
+    if (s.shows) s.beside = [maker = std::make_shared<RayBoxesMaker>(doc_.mesh, doc_.bvh)](const LayAhead::Seen* before, const LayAhead::Seen& now) { return maker->make(before, now); };
+    if (pictureAhead_->begin(std::move(s))) return true;
+    SDL_Log("picture stroke: not laid ahead, another one still is");
+    return false;
+}
+
+// A stroke begun on others' picture is done again at the lay if it comes near what they moved. From the moment they are on the mesh that can go on beside the pen.
+void App::screenFirstAheadNext() {
+    using Ahead = PictureStroke::Ahead;
+    PictureStroke& p = *picture_;
+    static const bool keep = [] { const char* v = std::getenv("SF_PICTURE_AGAIN"); return v && *v == '0'; }(); // (screenFirstLay)
+    if (p.pic.strokesOn() < 2 || p.ahead == Ahead::Never || p.covered) return;
+    if (p.ahead != Ahead::Again) {
+        // (The mesh is the solver thread's until the last of them is on it.)
+        if (!pictureStrokes_.empty() || (solver_ && solver_->busy()) || doc_.mesh.dirty() || doc_.mesh.changeStamp == 0) return;
+        const bool again = !keep && (p.pic.doubted() || p.pic.crosses(p.lookedAt));
+        p.lookedAt = p.pic.askedFor();
+        if (again || p.ahead == Ahead::No) {
+            screenFirstAheadDrop(&p);
+            p.ahead = !screenFirstAheadBegin(again) ? Ahead::Never : again ? Ahead::Again : Ahead::Drawn;
+        }
+    }
+    if (p.ahead == Ahead::Again) pictureAhead_->ask(&p, p.pic.askedFrom(pictureAhead_->asked(&p)));
 }
 
 void App::screenFirstForget() {
@@ -331,7 +364,8 @@ bool App::screenFirstDab(float x, float y, float pressure) {
     const Uint64 t0 = SDL_GetTicksNS();
     if (pictureAhead_ && picture_->pick) picture_->pick->ahead(pictureAhead_->seen(picture_.get()));
     const bool hit = picture_->pic.pen(d);
-    if (pictureAhead_) {
+    screenFirstAheadNext();
+    if (pictureAhead_ && picture_->ahead != PictureStroke::Ahead::Again) {
         const PictureStroke* p = picture_.get();
         if (p->pic.stand()) pictureAhead_->feed(p, p->pic.settled(pictureAhead_->fed(p)));
         else pictureAhead_->drop(p); // (its planes come from the mesh at the lay, so none of it is settled)
@@ -409,6 +443,7 @@ std::shared_ptr<App::PictureStroke> App::newPictureStroke() {
     pictureSpare_.reset();
     p->label = brushLabel(strokeBrush_);
     p->begun = p->laid = false, p->pick.reset();
+    p->ahead = PictureStroke::Ahead::No, p->againPick.reset(), p->lookedAt = 0;
     p->turn = PictureStroke::Open, p->after.reset();
     p->dabMs = p->shownMs = p->frameMs = p->worstMs = 0.0, p->lift = 0;
     p->number = ++pictureNumber_;
@@ -482,10 +517,15 @@ void App::screenFirstLay(PictureStroke& p) {
     std::vector<glm::vec3> moves;
     struct Rest { // the points laid ahead go with the stroke, laid or taken back
         LayAheadWorker* worker;
-        const PictureStroke* p;
-        ~Rest() { if (worker) worker->rest(p); }
+        PictureStroke* p;
+        ~Rest() {
+            if (worker) worker->rest(p);
+            p->againPick.reset(); // (nor what it kept of the mesh)
+        }
     } rest{pictureAhead_.get(), &p};
     LayAhead* const ahead = pictureAhead_ ? pictureAhead_->take(&p) : nullptr;
+    size_t againAhead = 0;
+    ScreenSculpt* anew = pictureAhead_ ? pictureAhead_->again(&p, againAhead) : nullptr; // done again beside the pen, so far
     const std::function<bool()> stopped = [&p] { return p.turn.load(std::memory_order_relaxed) == PictureStroke::Dropped; };
     // Begun while the strokes before it were not on the mesh: they are now, so what they changed for it is taken from there.
     static const bool keep = [] { const char* v = std::getenv("SF_PICTURE_AGAIN"); return v && *v == '0'; }(); // (to measure what it would be without)
@@ -504,9 +544,16 @@ void App::screenFirstLay(PictureStroke& p) {
                 press.weight = {};
                 press.atReach = ScreenSculpt::askedOnce([now](uint32_t v) { return (*now)(v) ? PictureWeights::kCovered : 1.0f; }, doc_.mesh.vertexCount());
             }
-            const ScreenSculpt::Again how = p.pic.again(pictureAgain_, doc_.mesh, press, screenFirstCast(p.from.pick.culling),
-                                                        std::make_shared<PicturePick>(p.from, doc_.mesh, doc_.bvh, press.weight, press.atReach), stopped);
-            pictureAgain_.pickWith(nullptr); // (the mesh is about to move)
+            if (anew) { // the rest of it
+                const std::vector<ScreenSculpt::Dab> rest = p.pic.askedFrom(againAhead);
+                for (size_t i = 0; i < rest.size() && !stopped(); ++i) anew->dab(rest[i]);
+                if (!anew->stand() || anew->dabs() == 0) anew = nullptr;
+                p.againPick->ahead(nullptr);
+            }
+            const ScreenSculpt::Again how = anew ? ScreenSculpt::Again::Done
+                                                 : p.pic.again(pictureAgain_, doc_.mesh, press, screenFirstCast(p.from.pick.culling),
+                                                               std::make_shared<PicturePick>(p.from, doc_.mesh, doc_.bvh, press.weight, press.atReach), stopped);
+            (anew ? *anew : pictureAgain_).pickWith(nullptr); // (the mesh is about to move)
             redone = how == ScreenSculpt::Again::Done;
             if (how == ScreenSculpt::Again::Wrong) SDL_Log("picture stroke: WRONG: done again it would lack its image, its mask or the brush's own formula; laid as it was drawn");
             if (redone) covered = now;
@@ -519,7 +566,7 @@ void App::screenFirstLay(PictureStroke& p) {
         static const bool measure = std::getenv("SF_STROKE_LOG") != nullptr;
         std::string far;
         if (redone && measure) {
-            const ScreenSculpt::Apart by = p.pic.apart(pictureAgain_);
+            const ScreenSculpt::Apart by = p.pic.apart(anew ? *anew : pictureAgain_);
             char text[160];
             std::snprintf(text, sizeof text, ": %.2f px of depth from what was shown at most, %zu pixels over 1 px, %zu shown in one only", double(by.most), by.over, by.oneOnly);
             far = text;
@@ -527,7 +574,8 @@ void App::screenFirstLay(PictureStroke& p) {
         SDL_Log("picture stroke: number %d on its picture, %s, in %.1f ms%s (%zu of %zu such strokes so far)", p.pic.strokesOn(),
                 redone ? "done again on the mesh" : keep ? "kept, as set" : crosses ? "kept, nothing found on the mesh" : "kept, it touches nothing the others moved", ms, far.c_str(), pictureRedone_, pictureSeconds_);
     }
-    ScreenSculpt& pic = redone ? pictureAgain_ : p.pic;
+    ScreenSculpt& pic = !redone ? p.pic : anew ? *anew : pictureAgain_;
+    const bool fits = !covered && (p.ahead == PictureStroke::Ahead::Again ? redone && anew : !redone); // (what is laid ahead is of these very dabs)
     pictureScratch_.weights = {};
     // The lay asks an object of its own (done again, it has one): what it keeps a pixel is this mesh's, and p.covered is the next stroke's and the pen's too.
     if (covered && !redone) covered = std::make_shared<const CoveredShells>(*covered, covered->depth());
@@ -539,10 +587,10 @@ void App::screenFirstLay(PictureStroke& p) {
         SDL_Log("picture stroke: covered faces at the lay in %.1f ms: %s", msSince(asked), covered->counts().c_str());
     }
     pictureScratch_.stopped = stopped;
-    pic.lay(doc_.mesh, pictureScratch_, points, moves, redone || covered ? nullptr : ahead);
-    if (ahead) {
+    pic.lay(doc_.mesh, pictureScratch_, points, moves, fits ? ahead : nullptr);
+    if (ahead || anew) {
         const LayAheadWorker::Figures f = pictureAhead_->figures();
-        SDL_Log("picture stroke: laid ahead: %zu of %zu dabs in %zu batches, %.1f ms, the longest %.1f, %.0f MB%s", f.dabs, pic.dabs(), f.batches, f.ms, f.longest, double(f.bytes) * 1e-6, redone ? ", not used" : "");
+        SDL_Log("picture stroke: laid ahead: %zu of %zu dabs in %zu batches, %.1f ms, the longest %.1f, %.0f MB; %zu done again beside the pen, %.1f ms of it%s", f.dabs, pic.dabs(), f.batches, f.ms, f.longest, double(f.bytes) * 1e-6, againAhead, f.again, fits ? "" : ", not used");
     }
     pictureScratch_.stopped = {};
     pictureKeptDeep_ = pic.keptDeep();
@@ -635,7 +683,7 @@ bool App::screenFirstUndo() {
         if (p->begun) solver_->done = solver_->finalize = false; // (nothing to hand over)
         else if (solver_->done) commitSolverBatch();
     }
-    screenFirstAheadDrop(p.get()); // (not in the thread's hand yet, but laid ahead)
+    screenFirstAheadDrop(p.get()), p->againPick.reset(); // (not in the thread's hand yet, but laid ahead)
     pictureStrokes_.pop_back(), ++pictureDropped_;
     p->points.reset(); // (the others' go on without it)
     pictureUndone_.push_back(p);

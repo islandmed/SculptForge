@@ -41,9 +41,29 @@ size_t LayAheadWorker::fed(const void* held) const {
 void LayAheadWorker::feed(const void* held, const std::vector<ScreenSculpt::OnMesh>& more) {
     if (more.empty()) return;
     std::lock_guard lock(mutex_);
-    if (!job_ || job_->s.held.get() != held || job_->taken) return;
+    if (!job_ || job_->s.held.get() != held || job_->taken || job_->s.anew) return;
     job_->dabs.insert(job_->dabs.end(), more.begin(), more.end());
     work_.notify_all();
+}
+
+size_t LayAheadWorker::asked(const void* held) const {
+    std::lock_guard lock(mutex_);
+    return job_ && job_->s.held.get() == held ? job_->asked.size() : 0;
+}
+
+void LayAheadWorker::ask(const void* held, const std::vector<ScreenSculpt::Dab>& more) {
+    if (more.empty()) return;
+    std::lock_guard lock(mutex_);
+    if (!job_ || job_->s.held.get() != held || job_->taken || !job_->s.anew) return;
+    job_->asked.insert(job_->asked.end(), more.begin(), more.end());
+    work_.notify_all();
+}
+
+ScreenSculpt* LayAheadWorker::again(const void* held, size_t& done) {
+    std::lock_guard lock(mutex_);
+    if (!job_ || job_->s.held.get() != held || !job_->taken || !job_->to || !job_->stands) return nullptr;
+    done = job_->done;
+    return job_->to.get();
 }
 
 std::shared_ptr<const LayAhead::Seen> LayAheadWorker::seen(const void* held) const {
@@ -68,13 +88,13 @@ void LayAheadWorker::drop(const void* held) {
 LayAhead* LayAheadWorker::take(const void* held) {
     std::unique_lock lock(mutex_);
     if (!job_ || job_->s.held.get() != held) return nullptr;
-    job_->taken = true;
+    job_->taken = job_->hurry = true; // (hurry: no more dabs find their places here, all the threads are faster at it)
     still_.wait(lock, [&] { return !job_->reading; });
     if (!job_->stop && job_->begun && job_->store.dabs() > 0) {
         job_->store.unshow();
         return &job_->store;
     }
-    leave();
+    if (!(job_->to && job_->stands)) leave(); // (over the limit its places still hold: again())
     return nullptr;
 }
 
@@ -92,7 +112,7 @@ void LayAheadWorker::loop(int threads) {
     ThreadPool own(std::max(threads, 1));
     const PoolInstead instead(own);
     std::unique_lock lock(mutex_);
-    const auto next = [this] { return job_ && !job_->stop && !job_->taken && (!job_->begun || job_->dabs.size() > job_->store.dabs()); };
+    const auto next = [this] { return job_ && !job_->stop && !job_->taken && (!job_->begun || job_->dabs.size() > job_->store.dabs() || (job_->s.anew && job_->asked.size() > job_->done)); };
     for (;;) {
         work_.wait(lock, [&] { return end_ || !gone_.empty() || next(); });
         if (end_) return;
@@ -106,13 +126,29 @@ void LayAheadWorker::loop(int threads) {
         const std::shared_ptr<Job> job = job_;
         job->reading = true;
         const bool begins = !job->begun;
-        const std::vector<ScreenSculpt::OnMesh> dabs(job->dabs.begin(), job->dabs.begin() + std::ptrdiff_t(std::min(job->dabs.size(), job->store.dabs() + kBatch)));
+        std::vector<ScreenSculpt::OnMesh> dabs(job->dabs.begin(), job->dabs.begin() + std::ptrdiff_t(std::min(job->dabs.size(), job->store.dabs() + kBatch)));
+        const std::vector<ScreenSculpt::Dab> asked(job->asked.begin() + std::ptrdiff_t(job->done), job->asked.begin() + std::ptrdiff_t(std::min(job->asked.size(), job->done + kBatch)));
         lock.unlock();
         const auto t0 = std::chrono::steady_clock::now();
         bool over = false;
+        double again = 0.0;
+        size_t done = 0;
+        std::vector<ScreenSculpt::OnMesh> found;
+        bool stands = job->stands;
+        const auto halt = [&job] { return job->stop.load(std::memory_order_relaxed); };
         try {
+            if (!begins && !asked.empty()) {
+                if (!job->to) job->to = std::make_unique<ScreenSculpt>(), stands = job->s.anew(*job->to, asked) && job->to->stand();
+                for (; stands && done < asked.size() && !halt() && !job->hurry.load(std::memory_order_relaxed); ++done) {
+                    if (job->s.tell) job->s.tell(job->store.seen());
+                    job->to->dab(asked[done]);
+                    stands = job->to->stand();
+                }
+                if (stands) found = job->to->settled(job->dabs.size()), dabs.insert(dabs.end(), found.begin(), found.end()); // (nobody else writes `dabs` of such a stroke)
+                again = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            }
             if (begins) job->store.begin(*job->s.mesh, job->s.scratch, job->s.image, job->s.shows, job->s.beside);
-            else job->store.add(dabs, [&job] { return job->stop.load(std::memory_order_relaxed); });
+            else if (stands || !job->s.anew) job->store.add(dabs, halt);
         } catch (const std::bad_alloc&) {
             over = true;
         }
@@ -122,8 +158,10 @@ void LayAheadWorker::loop(int threads) {
         if (over) job->store.clear(); // (its memory at once)
         lock.lock();
         job->begun = true, job->reading = false;
-        if (over) job->stop = true;
-        figures_.batches += !begins, figures_.dabs = job->store.dabs(), figures_.bytes = std::max(figures_.bytes, bytes), figures_.ms += ms, figures_.longest = std::max(figures_.longest, ms);
+        job->dabs.insert(job->dabs.end(), found.begin(), found.end());
+        job->done += done, job->stands = stands;
+        if (over || (job->s.anew && job->to && !stands)) job->stop = true;
+        figures_.batches += !begins, figures_.dabs = job->store.dabs(), figures_.bytes = std::max(figures_.bytes, bytes), figures_.ms += ms, figures_.again += again, figures_.longest = std::max(figures_.longest, ms);
         figures_.over = figures_.over || over;
         still_.notify_all();
     }
