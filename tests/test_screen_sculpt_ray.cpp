@@ -1,5 +1,6 @@
 // MeshRay against every point through every dab.
 #include "TestHarness.h"
+#include "core/Symmetry.h"
 #include "core/BVH.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculptLeans.h"
@@ -23,11 +24,14 @@ namespace {
 // One stroke along the top of the ring. Every `every` dabs, rays round the pen and beside it: MeshRay against every point through every dab.
 // `back`: the dabs go to and fro over one place this wide (radians), 0: straight on. `side`: rays each way from the pen's.
 void against(const Mesh& start, const char* name, BrushType type, float radius, int dabs, float back, int every, int side,
-             const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}, bool invert = false, bool boxes = false, int close = 0, bool mirror = false) {
+             const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}, bool invert = false, bool boxes = false, int close = 0, bool mirror = false, bool summed = false) {
     BVH tree;
     tree.build(start);
     MeshRay ray;
     ray.begin(start, tree, weight, atReach);
+    SymCopy across; // (a mirrored stroke's image: across the plane z = 0)
+    across.m[2][2] = -1.0f;
+    if (summed) ray.mirror(across);
     Mesh bent = start;
     std::vector<glm::vec3> keeps(start.vertexCount(), ScreenSculpt::Point{}.from); // (Clay's memory, a point's own)
     BVH bentTree;
@@ -76,7 +80,8 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
                 q.x = bent.positions[v], q.from = keeps[v];
                 if (weight) q.weight = weight(uint32_t(v));
                 if (atReach && q.weight >= 0.0f && atReach(uint32_t(v)) < 0.0f) q.weight = -1.0f; // (not there: it stays where it was)
-                if (dab.take(q, false)) bent.positions[v] = q.x;
+                const ScreenSculpt::OnMesh::Image image{&across, q.weight};
+                if (dab.take(q, false, glm::vec3(0.0f), summed ? &image : nullptr)) bent.positions[v] = q.x;
                 keeps[v] = q.from;
             }
         };
@@ -197,6 +202,16 @@ TEST(mesh_ray_from_what_is_laid_beside_the_mesh_is_the_same_to_the_bit) {
                     if (cut == 1 && radius > 0.1f && type != BrushType::Clay) continue; // (time)
                     fromTheStore(walled, "wall", type, radius, cut == 1 ? 60 : 200, invert, cut, cut == 1 ? 0 : cut / 3);
                 }
+}
+
+// A stroke on the picture with a mirror: one dab added, which moves a point by itself and by its image, both from the same place, as lay() does.
+TEST(mesh_ray_is_the_ray_with_a_mirrored_strokes_dabs) {
+    const Mesh ring = makeTorus(640, 2.0f);
+    for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Crease})
+        for (const float radius : {0.08f, 0.5f}) {
+            std::printf("mirrored, summed: ");
+            against(ring, "ring", type, radius, 200, 0.6f, 20, 3, {}, {}, false, true, 0, false, true);
+        }
 }
 
 // With a mirror: two dabs a place, their reaches apart and (where the stroke comes to the plane) across one another.
