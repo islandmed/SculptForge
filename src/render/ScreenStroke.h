@@ -58,6 +58,8 @@ public:
     bool failed() const { return failed_; }
     // Its programs before the first press needs them, in kAheadParts pieces (each can take a long frame), the last one a tiny stroke on nothing.
     static constexpr int kAheadParts = PictureSurface::kPrograms + 2;
+    void hand();         // its programs to the driver, nothing asked back
+    bool handed() const; // ... and it is done with them
     void ahead(int part, const PictureSurface::Look& look);
     // Keeps the view of `drawFbo` (its depth) and `resolveFbo` (its colour), and reads the depths of `rect` (x, y, w, h).
     // `facts`, if any, draws the Part under the brush into the bound target (the mesh shader's FACTS); the depths are its own then.
@@ -96,6 +98,7 @@ private:
     GLuint prog_ = 0, vao_ = 0, fbo_ = 0, color_ = 0, depth_ = 0, moved_ = 0;
     bool drawFacts(const std::function<bool()>& draw);
     bool makeProgram();
+    ProgramMaking making_;
     bool makeOwn(int width, int height); // each: true, its framebuffer bound, or incomplete
     bool makeFacts();
     bool makeBehind();
