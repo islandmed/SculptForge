@@ -52,7 +52,7 @@ enum class LibraryTab { Project, Tool, Brush, Alpha, Material, Image, Splats, Qu
 const char* libraryTabName(LibraryTab tab);       // "Project"
 const char* libraryTabId(LibraryTab tab);         // "project" (UiLayout::LibraryTab)
 LibraryTab libraryTabFromId(std::string_view id); // unknown -> Project
-// User-library sub-folder a tab browses ("Projects", "Tools", ...); "" for tabs without one.
+// User-library sub-folder a tab browses ("Projects", "Tools", ...); "" for tabs without one. Snapshots: this app's own (snapshotFolder).
 const char* libraryTabFolder(LibraryTab tab);
 
 // File types (case-insensitive extension checks).
@@ -154,6 +154,17 @@ std::vector<std::pair<char, size_t>> letterBadges(const std::vector<std::string>
 
 // --- QuickSave (title strip, file.quicksave): timestamped projects in <user library>/QuickSave ---
 
+// A beta and the stable app share the library but not this folder: each deletes only its own old snapshots. The stable app's keeps its old
+// name, and every released app deletes from it whatever wrote the files there, so the beta's lies BESIDE it, never inside.
+constexpr const char* snapshotFolder(bool beta) { return beta ? "QuickSave Beta" : "QuickSave"; }
+#ifdef SF_BETA_DATA // (CMakeLists.txt; its settings folder: core/DataDir.h)
+constexpr bool kBetaSnapshots = true;
+#else
+constexpr bool kBetaSnapshots = false;
+#endif
+// The other app's snapshots, for the Snapshots tab (listed, never deleted here): their folder in the library and what their names end with.
+constexpr const char* otherSnapshotFolder() { return snapshotFolder(!kBetaSnapshots); }
+constexpr const char* otherSnapshotNote() { return kBetaSnapshots ? "  (SculptForge)" : "  (Beta)"; }
 constexpr size_t kQuickSaveKeep = 10;
 // "QuickSave 2026-10-21 23-15-04.sfproj" for a local time; `serial` > 0 appends " (n)".
 std::string quickSaveName(int64_t epochSeconds, int serial = 0);

@@ -98,7 +98,7 @@ const char* libraryTabFolder(LibraryTab tab) {
     case LibraryTab::Splats:
         return "Splats";
     case LibraryTab::QuickSave:
-        return "QuickSave";
+        return snapshotFolder(kBetaSnapshots);
     default:
         return "";
     }
