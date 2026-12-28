@@ -787,12 +787,14 @@ void App::screenFirstLay(PictureStroke& p) {
         LayAheadWorker* worker;
         PictureStroke* p;
         ScreenSculpt::Scratch* scratch;
+        PictureWeights* image;
         ~Rest() {
             if (worker) worker->rest(p);
             p->againPick.reset(); // (nor what it kept of the mesh)
             scratch->weights = {}, p->weights = {}, p->weighed = false;
+            scratch->imageWeights = {}, *image = {}; // (as large, and the next lay makes its own)
         }
-    } rest{pictureAhead_.get(), &p, &pictureScratch_};
+    } rest{pictureAhead_.get(), &p, &pictureScratch_, &pictureImageWeights_};
     LayAhead* const ahead = pictureAhead_ ? pictureAhead_->take(&p) : nullptr;
     size_t againAhead = 0;
     ScreenSculpt* anew = pictureAhead_ ? pictureAhead_->again(&p, againAhead) : nullptr; // done again beside the pen, so far

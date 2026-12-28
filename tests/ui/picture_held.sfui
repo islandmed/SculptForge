@@ -75,3 +75,23 @@ wait_idle
 expect_value picture_strokes_laid == 2
 shot 06-mask-before
 expect_value mesh_moved < $high2*0.15
+run undo
+click "New engine: off"
+wait 0.2
+expect_value mesh_state_hash == $masked
+
+# Five strokes wait beside the mask: still one list of what it holds, and it is gone once they are laid.
+env SF_MOVE_LAY_MS 4000
+view_drag 0.46 0.42 0.46 0.58 0.2
+view_drag 0.48 0.42 0.48 0.58 0.2
+view_drag 0.50 0.42 0.50 0.58 0.2
+view_drag 0.52 0.42 0.52 0.58 0.2
+view_drag 0.54 0.42 0.54 0.58 0.2
+expect_value picture_strokes_waiting == 5
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value picture_strokes_before == 0
+expect_value picture_held_lists == 1
+expect_value picture_held_lists_now == 0

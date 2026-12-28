@@ -1144,6 +1144,9 @@ double Demo::query(const std::string& name, bool& known) const {
         return most;
     }
     if (name == "picture_strokes") return app_.screenFirstOn() ? 1.0 : 0.0; // the new strokes are on
+    if (name == "picture_held_lists_now") return double(PictureWeights::alive());
+    if (name == "picture_held_lists") // the most lists of what a mask and hidden faces hold there were at once, each of the whole mesh (PictureWeights)
+        return double(PictureWeights::most()) / double(std::max<size_t>(app_.doc_.mesh.vertexCount(), 1) * sizeof(float));
     if (name == "picture_strokes_before") return app_.pictureWhy_.empty() ? 0.0 : 1.0; // the last stroke on a heavy model went the way it did before
     if (name == "picture_press_twins") return double(app_.pictureTwinPresses_); // presses of mirrored strokes that had the mirrored points' list
     if (name == "picture_strokes_laid") return double(app_.pictureLaid_); // painted on the picture and on the mesh now, since the start

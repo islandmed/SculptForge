@@ -8,7 +8,9 @@
 #include "core/Mesh.h"
 #include "core/ThreadPool.h"
 
+#include <atomic>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace sf {
@@ -37,12 +39,35 @@ public:
                 w = by < 0.0f ? by : w * by;
             }
         }, 1 << 14);
+        told_.set(list_.capacity() * sizeof(float));
     }
+
+    // All lists there are now, in bytes, and the most there were at once since forget() (four bytes a point: 56 MB for 14M points). Any thread.
+    static size_t alive() { return alive_.load(std::memory_order_relaxed); }
+    static size_t most() { return most_.load(std::memory_order_relaxed); }
+    static void forget() { most_.store(alive(), std::memory_order_relaxed); }
 
     std::span<const float> list() const { return list_; } // empty: every point moves freely
 
 private:
+    static inline std::atomic<size_t> alive_{0}, most_{0};
+    struct Told { // what alive_ has of this list; goes with it when it is moved, and is off when it ends
+        size_t bytes = 0;
+        Told() = default;
+        Told(Told&& o) noexcept : bytes(std::exchange(o.bytes, 0)) {}
+        Told& operator=(Told&& o) noexcept {
+            if (this != &o) set(0), bytes = std::exchange(o.bytes, 0);
+            return *this;
+        }
+        ~Told() { set(0); }
+        void set(size_t now) {
+            const size_t all = alive_.fetch_add(now - bytes, std::memory_order_relaxed) + (now - bytes); // (less wraps round, as it should)
+            bytes = now;
+            for (size_t was = most_.load(std::memory_order_relaxed); all > was && !most_.compare_exchange_weak(was, all, std::memory_order_relaxed);) {}
+        }
+    };
     std::vector<float> list_;
+    Told told_;
 };
 
 } // namespace sf
