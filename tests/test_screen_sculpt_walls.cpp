@@ -134,14 +134,16 @@ void run(const Case& c) {
     const auto along = [&](float t) { return by * (c.rim ? glm::vec3(0.46f, t, 0.0f) : glm::vec3(t, 0.0f, 0.0f)); };
 
     Mesh today = start, ours = start;
-    BVH tree;
-    tree.build(today);
     Sculptor sc;
     for (int stroke = 0; stroke < c.strokes; ++stroke) {
+        BVH tree;
+        tree.build(today); // (each stroke's own, and every dab on the surface as it stands: as the app's pen, and as ours follows the picture)
         CHECK(sc.beginStroke(today, "Sculpt"));
         for (float t = -0.06f; t <= 0.06f; t += kRadius * 0.15f) {
+            RayHit hit;
+            if (!tree.raycast(today, eye, glm::normalize(along(t) - eye), hit)) continue;
             DabParams p;
-            p.center = along(t), p.viewDir = {0.0f, 0.0f, -1.0f}, p.eye = eye, p.radius = kRadius, p.strength = 0.5f, p.invert = c.carve;
+            p.center = eye + glm::normalize(along(t) - eye) * hit.t, p.viewDir = {0.0f, 0.0f, -1.0f}, p.eye = eye, p.radius = kRadius, p.strength = 0.5f, p.invert = c.carve;
             sc.dab(today, tree, BrushType::Standard, p, Symmetry{false, false, false});
         }
         sc.endStroke();
