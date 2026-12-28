@@ -135,6 +135,10 @@ public:
     double vertexOwnersBuildMs() const { return ownersBuildMs_; }
     // The longest single step so far, in ms (what one frame waited for at most).
     double vertexOwnersLongestMs() const { return ownersLongestMs_; }
+    // The vertices owned by the leaves under `node`, when the list is ready and this tree's mesh is `mesh` (ownsFor). A vertex inside a shape lies inside
+    // the box of every leaf holding it, its owner's too: the owned of the leaves a shape meets miss none of them.
+    bool ownsFor(const Mesh& mesh) const { return ownersFit(mesh); }
+    std::span<const uint32_t> ownedUnder(uint32_t node) const;
     // The list itself (tests compare one made in steps with one made at once).
     std::span<const uint32_t> vertexOwnerList() const { return ownerVerts_; }
     // Whether refits read the leaves' distinct corners (the list is ready, and its borrowed corners fitted the room set aside for them).
