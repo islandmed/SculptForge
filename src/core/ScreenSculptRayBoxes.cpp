@@ -5,6 +5,7 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace sf {
@@ -81,13 +82,19 @@ std::shared_ptr<const RayBoxes> RayBoxesMaker::make(const LayAhead::Seen* last, 
     const size_t bunches = nodes.size();
     std::vector<RayBoxes::Box> boxes(bunches);
     poolFor(bunches, [&](size_t b, size_t e) {
+        // Some six triangles meet in a point, and it is far away in memory: looked up once a bunch, but for the few that push one another out here.
+        std::array<uint32_t, 256> had;
         for (size_t i = b; i < e; ++i) {
+            had.fill(~0u);
             RayBoxes::Box& box = boxes[i];
             box.bunch = box.allKept = true;
             trianglesUnder(tree_, nodes[i], [&](uint32_t id) {
                 if (id >= mesh_.triangles.size()) return;
                 const auto& t = mesh_.triangles[id];
                 for (const uint32_t v : {t.x, t.y, t.z}) {
+                    uint32_t& slot = had[(v ^ v >> 8) & 255];
+                    if (slot == v) continue;
+                    slot = v;
                     ScreenSculpt::Point p;
                     p.x = mesh_.positions[v];
                     now.at(v, p);
