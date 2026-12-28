@@ -1,0 +1,25 @@
+# While the pen draws on the picture no mesh is drawn: such a frame tells the frame governor nothing of what the model costs (it was counted
+# with the triangles of the frame before, and the light view of a turning big model was given up). A turn is measured.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+camera 0 0
+key f
+wait_idle 30
+key x
+brush_size 200
+stroke 0.40 0.45 0.60 0.47 0.5 hold
+wait_value picture_strokes == 1 10
+wait 1
+remember frames_measured measured
+remember frames_left_out left_out
+wait_value frames_left_out > $left_out 10
+wait 1
+expect_value frames_left_out > $left_out
+expect_value frames_measured == $measured
+release
+wait_value picture_strokes_waiting == 0 90
+wait_value after_lift_busy == 0 90
+wait_idle 30
+remember frames_measured before
+orbit 30 6
+wait_value frames_measured > $before 10
