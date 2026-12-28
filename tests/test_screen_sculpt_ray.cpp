@@ -23,7 +23,7 @@ namespace {
 // One stroke along the top of the ring. Every `every` dabs, rays round the pen and beside it: MeshRay against every point through every dab.
 // `back`: the dabs go to and fro over one place this wide (radians), 0: straight on. `side`: rays each way from the pen's.
 void against(const Mesh& start, const char* name, BrushType type, float radius, int dabs, float back, int every, int side,
-             const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}, bool invert = false, bool boxes = false, int close = 0) {
+             const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}, bool invert = false, bool boxes = false, int close = 0, bool mirror = false) {
     BVH tree;
     tree.build(start);
     MeshRay ray;
@@ -69,14 +69,25 @@ void against(const Mesh& start, const char* name, BrushType type, float radius, 
         p.strokeDelta = glm::vec3(0.0f, 0.0f, 1.0f);
         p.invert = invert;
         d.kernel = PlaneKernel::forDab(type, p, a.normal, a.position);
-        ray.add(d);
-        for (size_t v = 0; v < bent.vertexCount(); ++v) {
-            ScreenSculpt::Point q;
-            q.x = bent.positions[v], q.from = keeps[v];
-            if (weight) q.weight = weight(uint32_t(v));
-            if (atReach && q.weight >= 0.0f && atReach(uint32_t(v)) < 0.0f) q.weight = -1.0f; // (not there: it stays where it was)
-            if (d.take(q, false)) bent.positions[v] = q.x;
-            keeps[v] = q.from;
+        const auto laid = [&](const ScreenSculpt::OnMesh& dab) {
+            ray.add(dab);
+            for (size_t v = 0; v < bent.vertexCount(); ++v) {
+                ScreenSculpt::Point q;
+                q.x = bent.positions[v], q.from = keeps[v];
+                if (weight) q.weight = weight(uint32_t(v));
+                if (atReach && q.weight >= 0.0f && atReach(uint32_t(v)) < 0.0f) q.weight = -1.0f; // (not there: it stays where it was)
+                if (dab.take(q, false)) bent.positions[v] = q.x;
+                keeps[v] = q.from;
+            }
+        };
+        laid(d);
+        if (mirror) { // (an image's dab is an add of its own right after; here across the plane z = 0)
+            const glm::vec3 m(1.0f, 1.0f, -1.0f);
+            DabParams q = p;
+            q.center = p.center * m, q.viewDir = p.viewDir * m, q.strokeDelta = p.strokeDelta * m;
+            ScreenSculpt::OnMesh e;
+            e.kernel = PlaneKernel::forDab(type, q, a.normal * m, a.position * m);
+            laid(e);
         }
         stale = true;
     }
@@ -186,6 +197,16 @@ TEST(mesh_ray_from_what_is_laid_beside_the_mesh_is_the_same_to_the_bit) {
                     if (cut == 1 && radius > 0.1f && type != BrushType::Clay) continue; // (time)
                     fromTheStore(walled, "wall", type, radius, cut == 1 ? 60 : 200, invert, cut, cut == 1 ? 0 : cut / 3);
                 }
+}
+
+// With a mirror: two dabs a place, their reaches apart and (where the stroke comes to the plane) across one another.
+TEST(mesh_ray_is_the_ray_with_a_mirror) {
+    const Mesh ring = makeTorus(640, 2.0f);
+    for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Crease})
+        for (const float radius : {0.08f, 0.5f}) {
+            std::printf("mirrored: ");
+            against(ring, "ring", type, radius, 200, 0.6f, 20, 3, {}, {}, false, true, 0, true);
+        }
 }
 
 // Clay's long stroke, raised and carved: its boxes remember round where kept places are. On folds, and across a wall (a step up, where points lie far below a dab's plane).
