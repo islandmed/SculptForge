@@ -301,6 +301,14 @@ TEST(screen_sculpt_edges_of_what_is_held_at_the_rim) {
 }
 
 // Clay goes toward a plane: a half masked point must take half of every dab, not half of the way in all.
+TEST(screen_sculpt_ten_strokes_at_the_rim_beside_what_is_held) {
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay})
+        for (const bool invert : {false, true}) {
+            compare({.ground = Ground::Rim, .over = Over::Free, .tilt = 45.0f, .invert = invert, .brush = brush, .strokes = 10});
+            for (const Over over : {Over::Beside, Over::BesideSoft, Over::Hidden}) compare({.ground = Ground::Rim, .over = over, .tilt = 45.0f, .invert = invert, .brush = brush, .strokes = 10});
+        }
+}
+
 TEST(screen_sculpt_clay_keeps_to_the_mask) {
     for (const Over over : {Over::Free, Over::Hard, Over::Soft, Over::Half}) everyGround(over, BrushType::Clay);
 }

@@ -3795,6 +3795,12 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_tests_properties(ui_stroke_picture_${held} PROPERTIES LABELS ui TIMEOUT 90
                            ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_HELD=1;SF_PICTURE_HELD=1;SF_MEASURE_BRUSH=Standard;SF_BENCH_ONE_SIDE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000")
     endforeach()
+    # The mask is cleared, inverted or painted while two strokes still wait: they keep the mask of their press.
+    foreach(then mask_clear mask_invert paint)
+      add_test(NAME ui_stroke_picture_then_${then} COMMAND sculptforge --run "new_sphere; ${held_mask}" --measure-stroke 1.5)
+      set_tests_properties(ui_stroke_picture_then_${then} PROPERTIES LABELS ui TIMEOUT 90
+                           ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_HELD=1;SF_MEASURE_HELD_THEN=${then};SF_PICTURE_HELD=1;SF_MEASURE_BRUSH=Standard;SF_BENCH_ONE_SIDE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000")
+    endforeach()
     # As the app is: a mask and hidden faces have the usual way, a layer the picture.
     set(refused_mask "a mask")
     set(refused_hidden "Micro, hidden faces or Dynamic")

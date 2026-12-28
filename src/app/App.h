@@ -942,6 +942,14 @@ private:
     static uint64_t meshStateHash(const Mesh& mesh); // --measure-stroke SF_MEASURE_VERIFY=1
     bool verifyStroke(uint64_t before, const std::vector<glm::vec2>& dabs, const std::vector<float>& radii);
     bool verifyHeld(uint64_t before, const std::vector<glm::vec3>& from); // a stroke on the picture beside a mask or hidden faces (ScreenFirstHeld.cpp)
+    // SF_MEASURE_HELD_THEN=mask_clear, mask_invert or paint: right after the lift a second stroke and then the mask is changed, while both wait.
+    struct HeldThen {
+        std::vector<float> mask;          // as it was at the press
+        size_t waiting = 0, steps = 0;    // strokes not on the mesh when the mask was to change; undo steps before the first of them
+        bool now = false;                 // it changed at once, before they were laid
+    } heldThen_;
+    void changeMaskWhileStrokesWait(const char* how, glm::vec2 centre, float r);
+    bool verifyHeldThen(uint64_t before, const std::vector<glm::vec3>& from);
     bool lastInputFinger_ = false; // ... from a finger: it comes with its press, never before it
     bool lastInputPen_ = false; // the last mouse event came from a pen (SDL_PEN_MOUSEID)
     bool penSeen_ = false;
