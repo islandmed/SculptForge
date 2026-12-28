@@ -748,10 +748,13 @@ const MeshRay::At& MeshRay::at(uint32_t v) {
     return g.at;
 }
 
-float MeshRay::moved(const glm::vec3& centre, float radius) const {
+size_t MeshRay::dabsLaid() const { return s_ ? s_->dabs.size() : 0; }
+
+float MeshRay::moved(const glm::vec3& centre, float radius, size_t since) const {
     float pad = 0.0f;
     if (!s_) return pad;
-    for (auto d = s_->dabs.rbegin(); d != s_->dabs.rend(); ++d) {
+    for (size_t i = s_->dabs.size(); i-- > since;) {
+        const auto* d = &s_->dabs[i];
         const float go = most(*d), reach = d->reach() + radius + pad + 2.0f * go;
         const auto near = [&](const glm::vec3& at) {
             const glm::vec3 off = at - centre;
@@ -779,6 +782,7 @@ void MeshRay::within(const glm::vec3& centre, float radius, const std::function<
     };
     // (With the tree's owner list each point is met once, in its own leaf; else at every corner of every triangle.)
     const bool owned = s.tree->ownsFor(mesh);
+    std::vector<uint32_t> met; // (owned: the nodes whose own points are looked at, on the threads, after the walk)
     s.stack.assign(1, 0);
     while (!s.stack.empty()) {
         const uint32_t n = s.stack.back();
@@ -790,8 +794,7 @@ void MeshRay::within(const glm::vec3& centre, float radius, const std::function<
             continue;
         }
         if (owned) {
-            for (const uint32_t v : s.tree->ownedUnder(n))
-                if (keep(v)) points.push_back(v);
+            met.push_back(n);
             continue;
         }
         trianglesUnder(*s.tree, n, [&](uint32_t id) {
@@ -800,6 +803,14 @@ void MeshRay::within(const glm::vec3& centre, float radius, const std::function<
             one(t.x), one(t.y), one(t.z);
         });
     }
+    constexpr size_t kNodes = 64;
+    std::vector<std::vector<uint32_t>> parts((met.size() + kNodes - 1) / kNodes);
+    poolFor(met.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i)
+            for (const uint32_t v : s.tree->ownedUnder(met[i]))
+                if (keep(v)) parts[b / kNodes].push_back(v);
+    }, kNodes);
+    for (const auto& p : parts) points.insert(points.end(), p.begin(), p.end());
     if (low < high) std::fill(s.listed.begin() + ptrdiff_t(low), s.listed.begin() + ptrdiff_t(high), 0);
 }
 

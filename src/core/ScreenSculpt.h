@@ -350,7 +350,8 @@ public:
         // The points a dab's plane is made of, for a brush too small for those that go along: every point that may lie in this ball as the dabs so far leave the
         // mesh (more may come along, none may be missing) and that `keep` takes, each once, in no order; how far one that lies there now may have started from outside; and a point as those dabs leave it.
         virtual void within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points) = 0;
-        virtual float moved(const glm::vec3& centre, float radius) const = 0;
+        virtual float moved(const glm::vec3& centre, float radius, size_t since = 0) const = 0; // (only by the dabs told from number `since` on)
+        virtual size_t dabsLaid() const = 0;                                                       // (how many dabs laid() has had)
         struct Stands {
             glm::vec3 x{0.0f}, normal{0.0f}, lean{0.0f}; // lean: how fast the weights grow there
             float weight = 1.0f;                         // below 0: not there. Asked once a point and stroke
@@ -520,7 +521,11 @@ private:
         const Mesh* mesh = nullptr; // null: not that way
         const Mesh* could = nullptr; // ... but it could be, once a dab finds too few of those that go along
         bool edges = false;
-        std::vector<uint32_t> around; // the rows' own that may lie in the dab's ball now
+        std::vector<uint32_t> around; // the rows' own that may lie in the ball `radius` round `at`, as of the first `dabs` dabs
+        glm::vec3 at{0.0f};
+        float radius = 0.0f;
+        uint32_t step = 0; // of `around`
+        size_t dabs = 0;
         std::shared_ptr<const Twins> twins; // with an image: `around` is also those near the place's image, and no point without its twin
         std::vector<uint32_t> twin;         // where in `around` that is; itself: none
         Ground near;        // of the dab in hand

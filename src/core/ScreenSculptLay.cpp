@@ -645,42 +645,52 @@ void ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step) {
     // Every point that may lie in the ball now, or in the image's (Picker::within: by the boxes as the dabs so far leave them, asked anew for every dab).
     // Two bounds, both safe, and a point passes both: the boxes (within) and the way it may have come from where it started (moved). Crease moves little,
     // so the second is far the tighter there; Clay moves much, and there only the boxes hold the number down.
-    const float wide = reach + (twins ? std::max(picker_->moved(center, reach), picker_->moved(image, reach)) : picker_->moved(center, reach));
-    const auto keep = [&](uint32_t v) {
-        uint32_t t = twins ? twins->at(mesh, v) : v;
-        if (t < v) std::swap(v, t); // (the lower one of a pair brings both)
-        return set.has(v, n) && (near(mesh.positions[v], wide) || (t != v && near(mesh.positions[t], wide))) && !loose(mesh, v);
+    const auto moved = [&](float radius, size_t since) {
+        return twins ? std::max(picker_->moved(center, radius, since), picker_->moved(image, radius, since)) : picker_->moved(center, radius, since);
     };
-    a.around.clear();
-    picker_->within(center, reach, keep, a.around);
-    if (twins) {
-        std::vector<uint32_t> there;
-        picker_->within(image, reach, keep, there);
-        a.around.insert(a.around.end(), there.begin(), there.end());
-        for (uint32_t& v : a.around) v = std::min(v, twins->at(mesh, v));
-    }
-    // The order the sums go in, to the bit: by point number; where the rows are few, row by row and within one as Step::of has them.
-    if (rows <= size_t(1) << 18 && level > 0) {
-        const auto place = [&](uint32_t v) {
-            const uint64_t row = uint64_t(v) >> level;
-            return row * 4 + (chosen(row, level, n) == v ? 0u : 1u + uint32_t((uint64_t(v) >> (level - 1)) & 1u));
+    const float wide = reach + moved(reach, 0);
+    // The list of an earlier dab serves while this one's ball lies inside it, with what the dabs since may have moved: a point here now was in it then.
+    if (!(a.radius > 0.0f && a.step == step && glm::distance(center, a.at) + reach + moved(reach, a.dabs) <= a.radius)) {
+        // Half a reach to spare for the dabs that follow, where the last one moved little; else they ask anew whatever there is to spare.
+        const size_t told = picker_->dabsLaid();
+        const float spare = told > 0 && moved(reach, told - 1) < 0.1f * reach ? 0.5f * reach : 0.0f, radius = reach + spare, from = radius + moved(radius, 0);
+        a.at = center, a.step = step, a.dabs = told, a.radius = 0.9999f * radius; // (a hair within what was asked, for the rounding)
+        const auto keep = [&](uint32_t v) {
+            uint32_t t = twins ? twins->at(mesh, v) : v;
+            if (t < v) std::swap(v, t); // (the lower one of a pair brings both)
+            return set.has(v, n) && (near(mesh.positions[v], from) || (t != v && near(mesh.positions[t], from))) && !loose(mesh, v);
         };
-        std::sort(a.around.begin(), a.around.end(), [&](uint32_t x, uint32_t y) { return place(x) < place(y); });
-    } else {
-        std::sort(a.around.begin(), a.around.end());
-    }
-    a.around.erase(std::unique(a.around.begin(), a.around.end()), a.around.end());
-    a.twin.clear();
-    if (twins) { // (each beside its twin, as ground() has them: the sums of both sides have the same terms in the same order)
-        std::vector<uint32_t> both;
-        both.reserve(2 * a.around.size()), a.twin.reserve(2 * a.around.size());
-        for (const uint32_t v : a.around) {
-            const uint32_t t = twins->at(mesh, v), at = uint32_t(both.size());
-            both.push_back(v);
-            if (t == v) a.twin.push_back(at);
-            else both.push_back(t), a.twin.push_back(at + 1), a.twin.push_back(at);
+        a.around.clear();
+        picker_->within(center, radius, keep, a.around);
+        if (twins) {
+            std::vector<uint32_t> there;
+            picker_->within(image, radius, keep, there);
+            a.around.insert(a.around.end(), there.begin(), there.end());
+            for (uint32_t& v : a.around) v = std::min(v, twins->at(mesh, v));
         }
-        a.around = std::move(both);
+        // The order the sums go in, to the bit: by point number; where the rows are few, row by row and within one as Step::of has them.
+        if (rows <= size_t(1) << 18 && level > 0) {
+            const auto place = [&](uint32_t v) {
+                const uint64_t row = uint64_t(v) >> level;
+                return row * 4 + (chosen(row, level, n) == v ? 0u : 1u + uint32_t((uint64_t(v) >> (level - 1)) & 1u));
+            };
+            std::sort(a.around.begin(), a.around.end(), [&](uint32_t x, uint32_t y) { return place(x) < place(y); });
+        } else {
+            std::sort(a.around.begin(), a.around.end());
+        }
+        a.around.erase(std::unique(a.around.begin(), a.around.end()), a.around.end());
+        a.twin.clear();
+        if (twins) { // (each beside its twin, as ground() has them: the sums of both sides have the same terms in the same order)
+            std::vector<uint32_t> both;
+            both.reserve(2 * a.around.size()), a.twin.reserve(2 * a.around.size());
+            for (const uint32_t v : a.around) {
+                const uint32_t t = twins->at(mesh, v), at = uint32_t(both.size());
+                both.push_back(v);
+                if (t == v) a.twin.push_back(at);
+                else both.push_back(t), a.twin.push_back(at + 1), a.twin.push_back(at);
+            }
+            a.around = std::move(both);
+        }
     }
     Ground& g = a.near;
     g.who.clear(), g.pos.clear(), g.nrm.clear(), g.was.clear(), g.wasNrm.clear(), g.listRadius = 0.0f;
@@ -689,7 +699,15 @@ void ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step) {
     std::vector<glm::vec3> leans = std::move(g.leans), otherLeans = std::move(g.otherLeans);
     weights.clear(), leans.clear(), others.clear(), otherLeans.clear();
     std::vector<uint32_t>& next = g.once;
-    next.assign(a.around.begin(), a.around.end());
+    next.clear();
+    for (size_t i = 0; i < a.around.size(); ++i) { // (of the list, those that may have come here)
+        const bool pair = twins && a.twin[i] == i + 1; // (the next one is its twin: both or none)
+        if (near(mesh.positions[a.around[i]], wide) || (pair && near(mesh.positions[a.around[i + 1]], wide))) {
+            next.push_back(a.around[i]);
+            if (pair) next.push_back(a.around[i + 1]);
+        }
+        i += pair;
+    }
     gathered_.asked = next.size();
     picker_->ask(next, center, reach);
     if (twins) picker_->ask(next, image, reach);
