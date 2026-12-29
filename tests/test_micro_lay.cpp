@@ -175,6 +175,7 @@ struct Apart {
     double p99 = 0, p99Edges = 0; // in steps, in base edges
     size_t outside = 0;           // points the first leaves as they were and the second moves by more than a step
     double farthest = 0, farthestEdges = 0; // of those
+    size_t moved = 0;             // points either moves by more than a step
     // The most that counts as rounding, for 99 % of the points and for every one outside.
     bool within() const { return same && p99 <= 10.0 && p99Edges <= 0.0025 && farthest <= 10.0 && farthestEdges <= 0.0025; }
 };
@@ -218,6 +219,14 @@ bool roundingInFineSteps(const Mesh& was, const BVH& bvh, const Stroke& s, const
     return yes;
 }
 
+// Points outside where today's own dabs, one by one at the laying's places, leave some too. (Taken up after the figures, cto 12-29, when wide brushes went to every second
+// point: two cells.) The laying's lie no further out than those, within the limits for rounding, at most twice as many and never over 1 in 1,000 of the points moved.
+bool noFurther(const Apart& laid, const Apart& ones) {
+    if (!laid.same || !ones.same || ones.outside == 0 || laid.farthest > ones.farthest || laid.farthest > 10.0 || laid.farthestEdges > 0.0025) return false;
+    return laid.outside <= 2 * ones.outside && laid.outside * 1000 <= laid.moved;
+}
+bool tryBeyond = false; // a fault made on purpose: one() lets one point the stroke leaves stand a step further out than the furthest of those
+
 // Two strokes on `was`, point by point: how far apart, and what the first leaves as it was and the second moves.
 Apart against(const char* what, const Mesh& was, const Mesh& a, const Mesh& b, float high) {
     const MicroMesh &mw = *was.micro, &ma = *a.micro, &mb = *b.micro;
@@ -238,7 +247,7 @@ Apart against(const char* what, const Mesh& was, const Mesh& a, const Mesh& b, f
     const double p99 = off[off.size() * 99 / 100], edge = double(was.micro->baseEdge);
     std::printf("      %-58s p99 %.2f %% = %.0f steps = %.5f edges, most %.0f steps = %.5f edges | outside %zu, by %d steps = %.5f edges at most\n", what, p99 * double(ma.step) / double(high) * 100.0, p99, p99 * double(ma.step) / edge,
                 double(off.back()), double(off.back()) * double(ma.step) / edge, outside, farthest, double(farthest) * double(ma.step) / edge);
-    r.p99 = p99, r.p99Edges = p99 * double(ma.step) / edge, r.outside = outside, r.farthest = farthest, r.farthestEdges = double(farthest) * double(ma.step) / edge;
+    r.moved = off.size(), r.p99 = p99, r.p99Edges = p99 * double(ma.step) / edge, r.outside = outside, r.farthest = farthest, r.farthestEdges = double(farthest) * double(ma.step) / edge;
     return r;
 }
 
@@ -402,9 +411,15 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
             }
         }
         std::printf("      places: %zu dabs over 0.02 radii apart, %zu found by one alone, of %zu\n", apart, alone, w.size());
+        const Apart rounded = against("(b) its dabs one by one where it had them, against today's", was, a, centers, highA);
+        if (tryBeyond)
+            for (size_t i = 0; i < N; ++i) // (`div` is 1 in such a stroke)
+                if (ma.disp[i] == mw.disp[i] && mb.disp[i] == mw.disp[i]) {
+                    mutableMicro(b).disp[i] = int16_t(mw.disp[i] + int(rounded.farthest) + 1);
+                    break;
+                }
         const Apart asIs = against("the laying against today's", was, a, b, highA);
         against("(a) its dabs one by one, the pen cast anew, against today's", was, a, rays, highA);
-        const Apart rounded = against("(b) its dabs one by one where it had them, against today's", was, a, centers, highA);
         const Apart fine = against("(c) the laying against today's worked out at its own points", was, every, b, highA);
         against("    today's itself: at those points against as it is", was, a, every, highA);
         // Two things the dabs do that the laying doesn't copy, each only where its control shows it is that and nothing else. Any other miss stays one.
@@ -412,7 +427,8 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
         const bool rounding = rounded.same && rounded.p99 <= 1.0 && rounded.outside == 0 && asIs.within();
         std::printf("      points worked on: the laying every %u, today's dabs every %u to %u\n", stroke.lastStride, today.finest, today.coarsest);
         // Today's wide brush asks every second, fourth.. point, each dab by its own radius: 'outside' goes by the one that asks where the laying does.
-        const bool coarser = fine.within();
+        // (Only where some of them did ask elsewhere: at the same points it is the laying against today's once more, and shows no cause.)
+        const bool coarser = (today.finest != stroke.lastStride || today.coarsest != stroke.lastStride) && fine.within();
         // The points outside alone: where the same dabs one by one at the laying's own places leave them all, what moves them is rounding too, however far the pen's
         // place has the rest from today's (that the p99 above judges).
         const bool edges = rounded.same && rounded.outside == 0 && asIs.same && asIs.farthest <= 10.0 && asIs.farthestEdges <= 0.0025;
@@ -420,8 +436,13 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
             std::printf("      accounted for: %s\n", rounding ? "rounding, dab by dab" : coarser ? "today's dabs on other points" : "outside only, by rounding");
             miss.clear();
         }
+        const bool asFar = miss == " OUTSIDE" && noFurther(asIs, rounded);
         rays = centers = every = once = Mesh{}; // (a real model's are gigabytes)
         if (miss == " OUTSIDE" && roundingInFineSteps(was, bvh, s, w, a, b)) miss.clear();
+        if (!miss.empty() && asFar) {
+            std::printf("      accounted for: no further out than today's own dabs one by one: %zu points by %.0f steps, theirs %zu by %.0f, of %zu moved\n", asIs.outside, asIs.farthest, rounded.outside, rounded.farthest, asIs.moved);
+            miss.clear();
+        }
     }
     std::fflush(stdout);
     return miss.empty() ? 0 : 1;
@@ -636,6 +657,30 @@ TEST(micro_lay_rounding_is_told_from_a_fault_in_steps_four_times_finer) {
             CHECK(eight == (off == 0));
             CHECK(four == (off == 0));
         }
+}
+
+// The rule for points no further out than today's own (noFurther) lets such a stroke by, and not with one point a single step beyond them.
+TEST(micro_lay_one_point_a_step_too_far_is_told) {
+    const Mesh was = roughSphere(6, 3, 0.5f);
+    BVH bvh;
+    bvh.build(was);
+    Stroke s;
+    s.type = BrushType::Flatten, s.edges = 12.0f, s.strength = 1.0f;
+    CHECK(one(was, bvh, s, "as it is") == 0);
+    tryBeyond = true;
+    const int told = one(was, bvh, s, "beyond");
+    tryBeyond = false;
+    CHECK(told == 1);
+    Apart ones, laid;
+    ones.same = laid.same = true, ones.outside = 4, ones.farthest = laid.farthest = 3.0, laid.farthestEdges = 0.0007, laid.moved = 100000;
+    laid.outside = 8;
+    CHECK(noFurther(laid, ones));
+    laid.outside = 9; // more than twice as many
+    CHECK(!noFurther(laid, ones));
+    laid.outside = 8, laid.moved = 7999; // over 1 in 1,000
+    CHECK(!noFurther(laid, ones));
+    laid.moved = 100000, ones.outside = 0; // none of today's own: not for this rule
+    CHECK(!noFurther(laid, ones));
 }
 
 // A 'no' from lay(): the dabs one by one from the same stroke, so today's heights to the bit, with one undo for all of it. At the first dab, in the middle, at
