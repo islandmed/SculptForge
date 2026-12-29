@@ -82,13 +82,19 @@ jobs:
         [{"name":"Linux x86_64","key":"linux-x86_64","shard":1,"shards":3,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
         {"name":"Linux x86_64","key":"linux-x86_64","shard":2,"shards":3,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
         {"name":"Linux x86_64","key":"linux-x86_64","shard":3,"shards":3,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
-        {"name":"Linux ARM64","key":"linux-arm64","shard":1,"shards":2,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
-        {"name":"Linux ARM64","key":"linux-arm64","shard":2,"shards":2,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
+        {"name":"Linux ARM64","key":"linux-arm64","shard":1,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
+        {"name":"Linux ARM64","key":"linux-arm64","shard":2,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
+        {"name":"Linux ARM64","key":"linux-arm64","shard":3,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
+        {"name":"Linux ARM64","key":"linux-arm64","shard":4,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
         {"name":"macOS","key":"macos","shard":1,"shards":1,"os":"${{ vars.SF_RUNNER_MAC || 'macos-15' }}"},
-        {"name":"Windows","key":"windows","shard":1,"shards":4,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
-        {"name":"Windows","key":"windows","shard":2,"shards":4,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
-        {"name":"Windows","key":"windows","shard":3,"shards":4,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
-        {"name":"Windows","key":"windows","shard":4,"shards":4,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"}]
+        {"name":"Windows","key":"windows","shard":1,"shards":8,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
+        {"name":"Windows","key":"windows","shard":2,"shards":8,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
+        {"name":"Windows","key":"windows","shard":3,"shards":8,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
+        {"name":"Windows","key":"windows","shard":4,"shards":8,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
+        {"name":"Windows","key":"windows","shard":5,"shards":8,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
+        {"name":"Windows","key":"windows","shard":6,"shards":8,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
+        {"name":"Windows","key":"windows","shard":7,"shards":8,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
+        {"name":"Windows","key":"windows","shard":8,"shards":8,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
@@ -426,6 +432,22 @@ jobs:
           $env:GALLIUM_DRIVER = 'llvmpipe'
           python tools/test/run.py --build build --junit build/ctest.xml --result build/red.tsv --remeasure-later build/remeasure.json -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # What this part ran, and the whole list it is a part of: job `parts` compares them all. Before the second look, and
+      # also when the job is being cut: 12-28 the parts were cut there, and only their logs told what they had run.
+      - name: Which tests ran here
+        if: ${{ always() && (steps.test_linux.outcome != 'skipped' || steps.test_macos.outcome != 'skipped' || steps.test_windows.outcome != 'skipped') }}
+        shell: bash
+        run: |
+          python tools/ci/parts.py write --build build --junit build/ctest.xml --more build/ctest-ui.xml --key '${{ matrix.key }}' --shard '${{ matrix.shard }}' --shards '${{ matrix.shards }}' \
+            --out 'build/part-${{ matrix.key }}-${{ matrix.shard }}.json' -- -C Release ${{ runner.os == 'macOS' && '-LE ui' || '' }}
+      - name: Which tests ran here (upload)
+        if: ${{ always() && (steps.test_linux.outcome != 'skipped' || steps.test_macos.outcome != 'skipped' || steps.test_windows.outcome != 'skipped') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: part-${{ matrix.key }}-${{ matrix.shard }}
+          path: build/part-${{ matrix.key }}-${{ matrix.shard }}.json
+          overwrite: true # (a rerun of the job)
+          retention-days: 3
       # The budget's second look, with its own time: each over-budget test of the steps above, alone. Red as
       # "remeasure: N over budget" or "remeasure ran out of time: not measured", never silently green. (The name starts
       # with "Test": scripts/release.sh reruns a red test step's job once.)
@@ -604,6 +626,8 @@ jobs:
           path: .ccache
           key: ccache-ci-${{ matrix.cy }}.${{ github.sha }}
       - name: Test
+        env:
+          SF_NO_OPENGL_IN_JOB: ${{ matrix.cy == 'CY2026' && '1' || '0' }} # (the EL8 container has none: picture_shade is skipped there, by name, and nowhere else)
         run: ctest --test-dir build --output-on-failure -LE 'ui|nightly' -j 4
       - name: Check binary compatibility (glibc <= ${{ matrix.glibc }})
         run: |
@@ -645,11 +669,39 @@ jobs:
       - name: Every source without the precompiled headers (the packages' compiler and standard library)
         run: python3 tools/ci/iwyu_lite.py --build build -j 4 --all
 
+  # All parts of the matrix together ran the whole test list, no test twice, none in a part that was cut, no part over 55 minutes (a warning on main and staging)
+  # (12-28: five parts were cut by the 75 minute limit, and only their logs told how far they had come).
+  parts:
+    name: All parts together
+    needs: [changes, build]
+    if: always() && needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # the parts' lists and times
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: part-*
+          path: parts
+      - name: The whole list, once each, in time
+        shell: bash # (with pipefail: the check's verdict, not tee's)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          MATRIX: ${{ needs.changes.outputs.matrix }}
+        run: python3 tools/ci/parts.py check parts | tee -a "$GITHUB_STEP_SUMMARY"
+
   # The checks branch protection requires, by name. Each passes when the build and test jobs passed or were skipped
   # (a website-only change); a failure anywhere fails them all, and the run shows which job failed.
   result:
     name: ${{ matrix.check }}
-    needs: [changes, marks, build, oldest-linux, blender-addon, vfx-platform]
+    needs: [changes, marks, build, parts, oldest-linux, blender-addon, vfx-platform]
     if: always()
     runs-on: ubuntu-24.04
     strategy:
@@ -664,9 +716,9 @@ jobs:
           - VFX Reference Platform CY2027 (rockylinux:9)
     steps:
       - env:
-          RESULTS: ${{ needs.changes.result }} ${{ needs.marks.result }} ${{ needs.build.result }} ${{ needs.oldest-linux.result }} ${{ needs.blender-addon.result }} ${{ needs.vfx-platform.result }}
+          RESULTS: ${{ needs.changes.result }} ${{ needs.marks.result }} ${{ needs.build.result }} ${{ needs.parts.result }} ${{ needs.oldest-linux.result }} ${{ needs.blender-addon.result }} ${{ needs.vfx-platform.result }}
           T0_RUN: ${{ needs.changes.outputs.t0_run }}
         run: |
-          echo "changes, marks, build, oldest-linux, blender-addon, vfx-platform: $RESULTS"
+          echo "changes, marks, build, parts, oldest-linux, blender-addon, vfx-platform: $RESULTS"
           [ -z "$T0_RUN" ] || echo "Linux x86_64's test shards: the full green T0 run $T0_RUN on this tree (tools/ci/t0_reuse.py), not run again here"
           for r in $RESULTS; do case $r in success|skipped) ;; *) exit 1 ;; esac; done
