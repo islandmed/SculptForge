@@ -221,7 +221,7 @@ TEST(boolean_open_and_self_intersecting_input) {
     if (ok) CHECK(out.triangleCount() > 0);
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     std::printf("  %.2f s\n", seconds);
-    CHECK(seconds < (SF_SANITIZED_BUILD ? 200.0 : 20.0)); // (a sanitizer build runs several times slower)
+    CHECK(seconds < (SF_SANITIZED_BUILD ? 200.0 : 20.0)); // timing-ok: 20 s as before; a sanitizer build runs several times slower
     // The voxel path directly: a closed result about the right size.
     CHECK(booleanVoxel(a, moved(makeCube(3), {1.0f, 0.5f, 0.3f}), BooleanOp::Union, 128, out, error));
     CHECK(isWatertight(out));
