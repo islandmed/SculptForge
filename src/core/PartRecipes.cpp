@@ -126,7 +126,7 @@ RecipeMesh buildPartRecipe(const PartRecipeUse& use, std::string& error, const s
         return keep(text, nullptr, error);
     }
     const float edge = evenPartEdge(*mesh);
-    if (!splitExactPart(*mesh, edge, kMaxWorkedPartTriangles, use.outline ? 0.0f : edge * 0.4f)) { // (a cutter's edges stay as they are)
+    if (!splitExactPart(*mesh, edge, kMaxWorkedPartTriangles, edge * 0.4f)) { // (a cutter's edges too: a pocket's floor shades as crisply)
         error = "The part came back open";
         return keep(text, nullptr, error);
     }

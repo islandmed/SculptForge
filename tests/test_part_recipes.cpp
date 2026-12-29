@@ -126,6 +126,41 @@ TEST(part_recipes_place_change_undo) {
     CHECK(d.partCount() == 1 && d.mesh.positions == sphere);
 }
 
+// Smooth shading of a cut pocket: its wall's direction must not run out over the flat floor (it did, in a ragged line, at some widths).
+TEST(part_recipes_cut_floor_shades_flat) {
+    if (!exactPartsAvailable()) return;
+    for (const float width : {21.0f, 44.0f, 50.5f, 80.0f}) {
+        PartRecipeUse use;
+        use.id = "bolt";
+        use.outline = true;
+        use.values["w"] = width;
+        std::string error;
+        const RecipeMesh mesh = buildPartRecipe(use, error);
+        CHECK(mesh != nullptr);
+        if (!mesh) continue;
+        std::vector<glm::dvec3> normals(mesh->positions.size(), glm::dvec3(0.0));
+        const auto face = [&](const glm::uvec3& t) {
+            const glm::dvec3 a(mesh->positions[t.x]);
+            return glm::cross(glm::dvec3(mesh->positions[t.y]) - a, glm::dvec3(mesh->positions[t.z]) - a);
+        };
+        for (const glm::uvec3& t : mesh->triangles)
+            for (int k = 0; k < 3; ++k) normals[t[k]] += face(t);
+        double floor = 0.0, off = 0.0;
+        for (const glm::uvec3& t : mesh->triangles) {
+            const glm::dvec3 n = face(t);
+            const double area = glm::length(n);
+            if (!(area > 0.0) || n.y > -0.999 * area) continue;
+            floor += area;
+            for (int k = 0; k < 3; ++k)
+                if (normals[t[k]].y > -0.98 * glm::length(normals[t[k]])) { // over 11 degrees
+                    off += area;
+                    break;
+                }
+        }
+        CHECK(floor > 0.0 && off < 0.02 * floor); // (without the cutter's bevel: 0.11)
+    }
+}
+
 TEST(part_recipes_join_and_cut_out) {
     if (!exactPartsAvailable()) return;
     for (const char* mode : {"join", "cut"}) {

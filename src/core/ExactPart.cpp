@@ -520,6 +520,10 @@ private:
 
 ExactPartFailure run(const ModulePtr& module, const std::string& recipe, ExactPartMesh& out, std::string& error,
                      const std::atomic<bool>* cancel, const ExactPartLimits& limits) {
+    if (cancel && cancel->load()) { // (the ticks look only every 10 ms, and a plain part is done by then)
+        error = "Cancelled";
+        return ExactPartFailure::Cancelled;
+    }
     RunClock clock;
     clock.seconds = limits.seconds;
     clock.cancel = cancel;
