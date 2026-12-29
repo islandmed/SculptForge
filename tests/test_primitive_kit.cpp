@@ -345,6 +345,18 @@ TEST(primitive_kit_json_and_clamp) {
     t.radius2 = 0.5f;
     clampPrimitiveSpec(t);
     CHECK(t.radius + t.radius2 <= 1.0f + 1e-6f);
+    // Every pair of sizes, also a tube fatter than its ring: inside the box, a hole left, the same on every system.
+    int outside = 0, closed = 0;
+    for (int r = 0; r <= 100; ++r)
+        for (int q = 0; q <= 100; ++q) {
+            t.radius = float(r) * 0.01f;
+            t.radius2 = float(q) * 0.01f;
+            clampPrimitiveSpec(t);
+            outside += t.radius + t.radius2 > 1.0f + 1e-5f;
+            closed += t.radius - t.radius2 < 0.02f - 1e-5f;
+        }
+    CHECK(outside == 0);
+    CHECK(closed == 0);
     const Mesh tm = makePrimitive(t);
     const glm::vec3 e = tm.bounds().extent();
     CHECK(std::max({e.x, e.y, e.z}) <= 2.0f * 1.001f);

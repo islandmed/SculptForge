@@ -233,12 +233,8 @@ void clampPrimitiveSpec(PrimitiveSpec& s) {
     if (s.type == "cone") s.radius2 = std::min(s.radius2, s.radius);
     if (s.type == "pipe") s.radius2 = std::clamp(s.radius2, 0.02f, std::max(0.02f, s.radius - 0.02f));
     if (s.type == "torus") {
-        s.radius2 = std::clamp(s.radius2, 0.02f, 1.0f);
-        s.radius = std::clamp(s.radius, s.radius2 + 0.02f, 1.0f - s.radius2); // the tube inside the box, around a hole
-        if (s.radius < s.radius2 + 0.02f) { // too fat a tube: thin it to fit
-            s.radius2 = std::min(s.radius2, 0.49f);
-            s.radius = 1.0f - s.radius2;
-        }
+        s.radius2 = std::clamp(s.radius2, 0.02f, 0.49f); // (too fat a tube is thinned first: past it the limits below would cross, and each library answers that differently)
+        s.radius = std::clamp(s.radius, s.radius2 + 0.02f, std::max(s.radius2 + 0.02f, 1.0f - s.radius2)); // the tube inside the box, around a hole
     }
 }
 
