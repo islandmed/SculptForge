@@ -46,13 +46,14 @@ wait 0.2
 expect "Grit##alpha40"
 
 # Remove from list: gone (the file is not touched).
+type "##alphafilter" Grit
 right_click "Grit##alpha40"
 click "Remove from list"
 wait 0.2
 expect_text No alpha matches
 expect_not "Grit##alpha40"
 shot removed
-# (the filter is kept while the app runs, and a warm test server runs other scripts next: leave it empty)
+# (leave the box empty)
 click "##alphafilter"
 key ctrl+a
 key backspace
