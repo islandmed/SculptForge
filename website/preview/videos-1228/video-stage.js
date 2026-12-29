@@ -14,7 +14,7 @@
   items.forEach(function (it, i) {
     var g = el("div", "fs-g"), c = it.dataset.glow, w = it.querySelector(".vd-body").cloneNode(true), d = el("button", "vd-dot"), play = w.querySelector(".vd-play"), old = play.querySelector("svg"), tri = el("span", "vd-tri"), t = w.querySelector(".vd-title");
     g.style.background = "radial-gradient(closest-side, " + c + "59, " + c + "1c 52%, transparent)"; w.className = "fs-t"; t.textContent = t.textContent.replace("-", "\u2011");
-    tri.setAttribute("aria-hidden", "true"); play.replaceChild(tri, old); tri.appendChild(old); play.addEventListener("click", function () { open(i, play); });
+    tri.setAttribute("aria-hidden", "true"); play.replaceChild(tri, old); tri.appendChild(old); play.addEventListener("click", function () { arrive(); open(shown, words[shown].querySelector(".vd-play")); });
     d.type = "button"; d.setAttribute("aria-label", it.dataset.title); d.addEventListener("click", function () { go(i); });
     glows.push(g); words.push(w); dots.push(d); dotsBox.appendChild(d);
   });
@@ -68,6 +68,7 @@
     i = clamp(i, 0, last); wake(); if (calm.matches) { if (i !== to) swap(i); return; } settle(); if (hop) { after = i; return; } var c = Math.round(pos);
     if (Math.abs(i - c) > 1 && Math.abs(pos - c) < 0.02) { hop = { goal: i, slot: c + (i > c ? 1 : -1), from: c }; to = hop.slot; } else to = i;
   }
+  function arrive() { var g = goal(); pos = to = g; vel = 0; hop = after = null; fade = 1; paint(); } // Play during a change means the video that is coming
   function goal() { return after !== null ? after : hop ? hop.goal : Math.round(to); }
   function swap(i) { // reduced motion: a plain fade
     to = i; fade = 0; cv.style.transition = "opacity .2s"; words.forEach(function (w) { w.style.transition = "opacity .2s"; w.style.opacity = 0; }); cv.style.opacity = 0;
@@ -115,7 +116,7 @@
   function loop(t) {
     var moving = drag || vel || pos !== to; if (!seen || opened || (calm.matches || t - touched > 20000) && !moving && models[shown] && t - touched > 400) { step(0); run = 0; return; } // it rests when nobody looks or touches
     run = requestAnimationFrame(loop); if (!moving && t0 && t - t0 < 30) return; // the slow sway needs only half the frames
-    var ms = t0 ? t - t0 : 0; t0 = t; if (moving) touched = t; if (ms && ms < 400) { measure(ms); tell(); } step(Math.min(0.05, ms / 1000));
+    var ms = t0 ? t - t0 : 0; t0 = t; if (moving) touched = t; if (ms && ms < 400) { measure(ms); tell(); } step(Math.min(0.1, ms / 1000));
   }
   function start() {
     try { forge = Forge.make(cv, { points: phone.matches ? 24000 : 46000, dpr: base }); } catch (e) { forge = null; }
