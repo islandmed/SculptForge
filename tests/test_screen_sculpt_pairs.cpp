@@ -138,6 +138,7 @@ TEST(screen_sculpt_mirrored_points_keep_their_twins_away_from_the_origin) {
                             {"1.7 off", {1.7f, -0.6f, 0.9f}}, {"37.5 off", {37.5f, 3.1f, -8.3f}}, {"turned, at the origin", {0.0f, 0.0f, 0.0f}, 30.0f}, {"turned, .37 off", {0.37f, 0.21f, -0.11f}, 30.0f}};
     const Pen pens[] = {{BrushType::Standard, false, 0.0f}, {BrushType::Clay, false, 20.0f}, {BrushType::Standard, true, 60.0f}, {BrushType::Clay, true, 0.0f}};
     size_t lost = 0; // without the cure
+    size_t allFollowed = 0;
     float unevenly = 0.0f; // with a mask on one side: how far free twins go apart, of the height
     for (const Place& at : places) {
         const Model part(at);
@@ -192,7 +193,7 @@ TEST(screen_sculpt_mirrored_points_keep_their_twins_away_from_the_origin) {
             std::printf("  %-22s %s %s %2.0f px beside: twins %zu, after 1 stroke %zu, after 10 %zu of %zu | without: to the bit %zu before, %zu after 10 | followed the other: %zu, up to %.0f last bits, the two by themselves up to %.0f apart | a last bit beside the image: %zu | plane: %zu, up to %.1f last bits off, %.1f before\n", at.name,
                         pen.brush == BrushType::Clay ? "Clay    " : "Standard", pen.carves ? "in " : "out", double(pen.x), before.twins, one.twins, ten.twins, all, before.strict, bare.strict, followed, double(most), double(uneven), besides, ten.plane, double(ten.aside), double(before.aside));
             CHECK(most <= 64.0f && (!list->exact || most == 0.0f)); // (each side leaning on its own normals: up to 631)
-            if (!list->exact) CHECK(followed > 100); // (the pairs were on)
+            if (!list->exact) allFollowed += followed; // (that the pairs are on stroke() asks each time; far off two twins may round alike by themselves, so none has to be moved)
             CHECK(besides <= 100 && (!list->exact || besides == 0));
         }
         // A twin held otherwise, or none: every point is reckoned, and as it is by itself.
@@ -243,6 +244,7 @@ TEST(screen_sculpt_mirrored_points_keep_their_twins_away_from_the_origin) {
             }
     }
     CHECK(lost > 1000); // (it would show)
+    CHECK(allFollowed > 10000); // (the pairs did something)
     CHECK(unevenly > 0.02f); // (so would this)
 }
 
