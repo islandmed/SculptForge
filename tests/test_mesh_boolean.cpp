@@ -1092,3 +1092,53 @@ TEST(boolean_invariant_insert_at_a_cutter_make_mesh_and_hidden_cutter) {
     CHECK(r.message.find("voxel") == std::string::npos);
     CHECK(doc.partMesh(doc.activePart).triangleCount() < s.baseTriangles * 11 / 10);
 }
+
+// Geometric invariant for Parts with two faces in one plane: every result is closed, has the exact volume, and no
+// edge is longer than the inputs' longest.
+TEST(boolean_flush_faces_invariant) {
+    auto box = [](glm::vec3 lo, glm::vec3 hi) {
+        Mesh m = makeCube(4);
+        const AABB b = m.bounds();
+        for (glm::vec3& p : m.positions) p = lo + (p - b.min) / b.extent() * (hi - lo);
+        m.recomputeAllNormals();
+        return m;
+    };
+    auto longest = [](const Mesh& m) {
+        float l = 0;
+        for (const glm::uvec3& t : m.triangles)
+            for (int k = 0; k < 3; ++k) l = std::max(l, glm::distance(m.positions[t[k]], m.positions[t[(k + 1) % 3]]));
+        return l;
+    };
+    const Mesh a = box({-1, -1, -1}, {1, 1, 1}), b = box({0.3f, 0.4f, -1}, {1.7f, 1.6f, 1});
+    const float limit = std::max(longest(a), longest(b)) * 1.001f;
+    const struct { BooleanOp op; double volume; } want[] = {
+        {BooleanOp::Union, 10.52}, {BooleanOp::Subtract, 7.16}, {BooleanOp::Intersect, 0.84}};
+    for (const auto& w : want) {
+        Mesh out;
+        std::string error;
+        CHECK(booleanExact(a, b, w.op, out, error));
+        CHECK(isWatertight(out));
+        CHECK(near(meshVolume(out), w.volume, 1e-3));
+        CHECK(longest(out) <= limit);
+    }
+}
+
+// Three faces of the second box lie in planes of the first one's cage, and edges lying in such a plane cross it nowhere in particular. Two of
+// those were taken for one crossing (both marked "no place", so no distance apart): Intersect came out closed with 0.573 of its 0.75.
+TEST(boolean_flush_faces_invariant_edges_in_a_plane_are_not_one_crossing) {
+    const Mesh a = makeCube(1);
+    Mesh b = makeCube(2);
+    for (glm::vec3& p : b.positions) p = p * glm::vec3(0.5f, 0.75f, 1.0f) + glm::vec3(0.5f, 1.0f, 1.0f);
+    b.recomputeAllNormals();
+    const struct { BooleanOp op; double volume; } want[] = {{BooleanOp::Union, 10.25}, {BooleanOp::Subtract, 7.25}, {BooleanOp::Intersect, 0.75}};
+    for (const auto& w : want) {
+        Mesh out;
+        std::string error;
+        BooleanOptions exact;
+        exact.voxelFallback = false;
+        CHECK(booleanExact(a, b, w.op, out, error, exact));
+        CHECK(isWatertight(out));
+        std::printf("  volume %.5f, wanted %.5f\n", meshVolume(out), w.volume);
+        CHECK(near(meshVolume(out), w.volume, 1e-4));
+    }
+}

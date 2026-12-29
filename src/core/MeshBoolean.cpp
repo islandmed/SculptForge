@@ -437,7 +437,9 @@ struct Solver {
                 else touch[1][cand[k] - nv[0]] = 1;
                 unite(uint32_t(i), nodeOf(cand[k]));
             }
-            // Within snapTol of an edge of the triangle it lies in (of the other mesh)?
+            // Within snapTol of an edge of the triangle it lies in (of the other mesh)? A crossing of an edge lying in
+            // that plane has no place of its own (inputCrossing's mark), so it is never compared with others by place.
+            if (q[i] == dvec3(1e300)) continue;
             const glm::uvec3 t = M[1 - x.key.side]->triangles[x.key.t];
             const dvec3 &pa = W[1 - x.key.side][t.x], &pb = W[1 - x.key.side][t.y], &pc = W[1 - x.key.side][t.z];
             const double twice = glm::length(glm::cross(pb - pa, pc - pa));
