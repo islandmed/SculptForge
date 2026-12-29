@@ -113,7 +113,7 @@ std::shared_ptr<const ScreenSculpt::Twins> twinsBeside(const glm::vec3* position
     using Twins = ScreenSculpt::Twins;
     auto out = std::make_shared<Twins>();
     out->copy = copy, out->stamp = stamp, out->exact = false, out->of.resize(n);
-    constexpr uint32_t kParts = 512, kHome = 1;
+    static constexpr uint32_t kParts = 512, kHome = 1;
     const size_t piece = std::max<size_t>(1 << 14, n / 64 + 1), pieces = (n + piece - 1) / piece;
     struct Box {
         glm::vec3 lo{1e30f}, hi{-1e30f};
