@@ -4085,10 +4085,9 @@ void App::strokeTo(float x, float y) {
         if (!interactiveStrokes_) drainStrokeDabs(0.0);
         return;
     }
-    if (screenFirst_ == ScreenFirst::Painting) spacing = pictureSpacing(spacing);
     strokeScratch_.clear();
     // (a Shift line stays straight: no curve through its corner)
-    strokePath_.addSample(x, y, p0, p1, spacing, interactiveStrokes_ && !straight_.active, strokeScratch_);
+    strokePath_.addSample(x, y, p0, p1, spacing, interactiveStrokes_ && !straight_.active, strokeScratch_, screenFirst_ == ScreenFirst::Painting ? pictureParts(spacing) : 1);
     if (rolling) {
         for (const PathDab& d : strokeScratch_) rollTiler_.mark(d, rollScratch_);
         for (const PathDab& d : rollScratch_) queueDab(d);
@@ -4131,13 +4130,13 @@ void App::notePressDab() {
     pressAt_ = 0, pictureWaited_ = nullptr;
 }
 
-float App::pictureSpacing(float whole) const { return strokeType_ == StrokeType::Spray ? whole : std::max(whole * 0.2f, 1.0f); }
+int App::pictureParts(float spacing) const { return strokeType_ == StrokeType::Spray ? 1 : std::clamp(int(spacing), 1, 5); } // (none under a pixel)
 
 void App::cutWaitingSamples() {
     strokeScratch_.clear();
     for (const WaitingSample& s : waitingSamples_) {
         const size_t from = strokeScratch_.size();
-        strokePath_.addSample(s.x, s.y, s.p0, s.p1, screenFirst_ == ScreenFirst::Painting ? pictureSpacing(s.spacing) : s.spacing, s.curved, strokeScratch_);
+        strokePath_.addSample(s.x, s.y, s.p0, s.p1, s.spacing, s.curved, strokeScratch_, screenFirst_ == ScreenFirst::Painting ? pictureParts(s.spacing) : 1);
         for (size_t i = from; i < strokeScratch_.size(); ++i) strokeScratch_[i].keep = s.keep;
     }
     waitingSamples_.clear();
@@ -4242,7 +4241,7 @@ void App::drainStrokeDabs(double budgetSeconds) {
     }
 }
 
-void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float rollAngle) {
+void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float rollAngle, float share) {
     // (tests: SF_DAB_DELAY_MS slows every dab, on the stroke thread too, so a stroke is still draining when the next input comes)
     static const int delayMs = [] {
         const char* v = std::getenv("SF_DAB_DELAY_MS");
@@ -4273,7 +4272,7 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
     if (screenFirst_ == ScreenFirst::Painting) {
         pictureDabsAstray_ += dabView_ != nullptr;
         if (std::exchange(stampQueued_, false)) screenFirstStampDab(x, y, pressure);
-        else if (!screenFirstDab(x, y, pressure) && hitProbe) hitProbe->back() = 0;
+        else if (!screenFirstDab(x, y, pressure, share) && hitProbe) hitProbe->back() = 0;
         return;
     }
     if (!dabView_ && std::exchange(stampQueued_, false)) return strokeType_ == StrokeType::DragRect ? dragRectTo(x, y) : dragDotTo(x, y); // (no picture was to be had: on the mesh)

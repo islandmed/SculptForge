@@ -634,7 +634,7 @@ bool ScreenSculpt::pen(const Dab& to) {
         whole(1.0f);
     } else {
         double next = 1.0 - run_.way; // on this piece of the way
-        for (; way >= next - kHair && way > 0.0; next += 1.0) whole(float(std::clamp(next / way, 0.0, 1.0)));
+        for (; way >= next - kHair && way > 0.0; next += 1.0) whole(way - next < kHair ? 1.0f : float(std::clamp(next / way, 0.0, 1.0)));
         run_.way = std::max(way - (next - 1.0), 0.0);
         run_.last = to;
     }

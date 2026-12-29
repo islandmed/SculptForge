@@ -528,7 +528,7 @@ void App::screenFirstGather() {
     if (!all) redrawIn(0.0);
 }
 
-bool App::screenFirstDab(float x, float y, float pressure) {
+bool App::screenFirstDab(float x, float y, float pressure, float share) {
     const DabSettings st = pictureLiftSettings_ ? *pictureLiftSettings_ : dabSettings();
     if (pressure < 0.0f) pressure = strokePressure();
     pressure = st.pressureCurve.apply(pressure);
@@ -543,7 +543,7 @@ bool App::screenFirstDab(float x, float y, float pressure) {
     d.focal = st.focal;
     d.brush = st.brush;
     d.invert = st.invert;
-    d.share = glm::distance(glm::vec2(x, y), lastDabScreen_) / dabSpacingPx(st.radiusPx, 0.15f); // (ScreenSculpt::pen: the way since the last call; at the press whatever)
+    d.share = share; // (ScreenSculpt::pen: the way since the last call, as the path has it; at the press whatever)
     lastDabScreen_ = glm::vec2(x, y);
     const Uint64 t0 = SDL_GetTicksNS();
     if (pictureAhead_ && picture_->pick) picture_->pick->ahead(pictureAhead_->seen(picture_.get()));
