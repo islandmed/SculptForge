@@ -13,6 +13,7 @@ click "Tool##palette.tool"
 wait 0.3
 snapshot
 stroke 0.40 0.40 0.50 0.42 0.3
+wait_value stroke_draining == 0 30 # (wait_idle does not wait for the thread that lays a stroke)
 wait_idle 30
 wait 0.3
 expect_value timeline_steps == 1
@@ -21,6 +22,7 @@ remember size_walks w0
 stroke 0.50 0.42 0.60 0.40 0.3
 stroke 0.60 0.45 0.50 0.47 0.3
 stroke 0.50 0.50 0.40 0.48 0.3
+wait_value stroke_draining == 0 30
 wait_idle 30
 wait 0.3
 expect_value timeline_steps == 4
@@ -41,6 +43,7 @@ expect_value moved_exact == 0
 # On a layer: no copy is needed there, the box comes with the stroke.
 run layer_add name=Test
 stroke 0.40 0.40 0.50 0.42 0.3
+wait_value stroke_draining == 0 30
 wait_idle 30
 wait 0.3
 expect_value timeline_captures == 0
@@ -49,6 +52,7 @@ expect_value timeline_captures == 0
 stroke 0.50 0.50 0.60 0.52 0.3 hold
 release
 run save_project path=stroke_end.sfproj
+wait_value stroke_draining == 0 30
 wait_idle 30
 wait 0.3
 expect_value timeline_captures == 0
