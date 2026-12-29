@@ -57,6 +57,10 @@ public:
     size_t draw(GLuint program, GLuint liveProgram, const CullView& cull, const glm::mat4& proj, const glm::vec4& viewport, size_t budget,
                 float targetPx);
     size_t gpuBytes() const;
+    // The heights beside a chunk's edge (sendGhosts) are a 2D texture on a card whose buffer textures hold less than a whole chunk (2^26 texels; a Mali: 65536),
+    // else a buffer texture, whose upload costs a fraction. Read from the card (or a test's lowered limit).
+    static bool ghostsWide();
+    int ghostWay() const { return ghostWay_; } // (tests) how the last draw read them: 1 the 2D texture, 0 the buffer texture, -1 not at all
     static inline bool tryNoGhosts = false; // (tests only) live clusters without the heights beside their chunk's edges: which pixels those decide
     bool closed() const { return closed_; }
     // Grid points whose shading still waits for a frame (budget), for tests and the benchmark.
@@ -184,7 +188,8 @@ private:
     std::vector<uint32_t> corners_;
     std::vector<int32_t> ghosts_;   // slots that touch another chunk's (sendGhosts)
     bool ghostsListed_ = false;
-    TexelStore ghostStore_; // always wide: as many texels as the chunks' edges need, however few the base mesh's own tables have
+    TexelStore ghostStore_; // wide by the card (ghostsWide), not by the base mesh as the tables above
+    int ghostWay_ = -1;
     std::vector<uint8_t> live_;     // per cluster: drawn live, its shading waits (deferShading)
     size_t liveCount_ = 0;
     std::chrono::steady_clock::time_point liveSync_{}; // the last sync with live clusters, and what its shading took
@@ -212,6 +217,7 @@ private:
         GLuint program = 0;
         GLint slotBase = -1, chunkSlot = -1, level = -1, stored = -1, n = -1, samples = -1, clusterShift = -1, step = -1,
               unrolled = -1, corners = -1, chunkSlots = -1, ghosts = -1;
+        bool ghostWide = false; // (this program reads the heights beside a chunk from a 2D texture)
     } u_, liveU_;
     std::unique_ptr<MicroFocus> focus_;
     std::unique_ptr<MicroTilePages> tilePages_;

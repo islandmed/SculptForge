@@ -42,7 +42,7 @@ std::vector<Renderer::AheadStep> Renderer::strokeNeeds(const MeshSlot& s, int fe
     using What = AheadStep::What;
     std::vector<AheadStep> all;
     if (s.micro) { // a big undo: the clusters whose shading waits (drawMicro)
-        all.push_back({What::Mesh, features | kLive, samples, false});
+        all.push_back({What::Mesh, features | liveBits(), samples, false});
     } else {
         const bool perTriangle = features & (kPrim | kTextured | kNormalMap), textured = features & (kTextured | kNormalMap);
         if (!textured || pictureAhead_) {
@@ -96,7 +96,7 @@ void Renderer::aheadHand(const RenderSettings& settings) {
     // is back. Then no more go at the start: the frame that first shows a model makes what that model needs. NVIDIA takes a while too, but goes on behind our back.
     std::vector<int> all{kFacts, look | kFacts | kGhost, look | kGhost, look | kFlat, look | kGhost | kFlat};
     for (const int more : {kFacts, kFacts | kGhost, kGhost, kFlat, kGhost | kFlat}) all.push_back(look | kPaint | more);
-    for (const int more : {0, int(kTiles), int(kWide), kTiles | kWide}) all.push_back(look | kMicro | more), all.push_back(look | kMicro | more | kLive);
+    for (const int more : {0, int(kTiles), int(kWide), kTiles | kWide}) all.push_back(look | kMicro | more), all.push_back(look | kMicro | more | liveBits());
     for (size_t k = 0; k < all.size() && !aheadWaits_; ++k) {
         const auto at = std::chrono::steady_clock::now();
         handMesh(all[k]);

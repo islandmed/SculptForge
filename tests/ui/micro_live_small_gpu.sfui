@@ -26,6 +26,7 @@ env SF_SHADE_LIVE 2
 key ctrl+z
 expect_value micro_live_clusters > 0
 shot live-buffers
+expect_value micro_live_ghost_way == 1
 expect_value texbuffer_over_limit == 0
 # (only the pixels those heights decide: a mean over the picture would hide thin lines; none of them: red. With the heights at
 # most a quarter as far off as without, and 95 % of them within 2 of 255)
@@ -50,6 +51,7 @@ env SF_SHADE_LIVE 2
 key ctrl+z
 expect_value micro_live_clusters > 0
 shot live-wide
+expect_value micro_live_ghost_way == 1
 expect_value texbuffer_over_limit == 0
 expect_value micro_live_edge_pixels > 100
 remember micro_live_edge_off_without baretwo

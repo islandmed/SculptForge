@@ -570,11 +570,16 @@ uvec4 liveTri(int i) { return texelFetch(uTris, i); }
 vec3 liveBase(int i) { return texelFetch(uBase, i).xyz; }
 #endif
 )" // (split here: check_literals.py)
-R"(// The heights of a triangle of another chunk come from uGhost (MicroRenderer::sendGhosts): uGhosts slots in order, then their grids. A 2D texture
-// of 4096-texel rows whatever WIDE says: at a fine level the chunks' edges pass a small card's buffer textures however small the base mesh is.
+R"(// The heights of a triangle of another chunk come from uGhost (MicroRenderer::sendGhosts): uGhosts slots in order, then their grids. On a card
+// whose buffer textures hold less than a whole chunk a 2D texture of 4096-texel rows, whatever WIDE says (MicroRenderer::ghostsWide).
 uniform int uChunkSlots, uGhosts;
-uniform isampler2D uGhost;
-int liveGhost(int i) { return texelFetch(uGhost, ivec2(i & 4095, i >> 12), 0).r; }
+#ifdef GHOST_WIDE
+uniform isampler2D uGhost2D;
+int liveGhost(int i) { return texelFetch(uGhost2D, ivec2(i & 4095, i >> 12), 0).r; }
+#else
+uniform isamplerBuffer uGhost;
+int liveGhost(int i) { return texelFetch(uGhost, i).r; }
+#endif
 int gLN; // the grid's segments: uN, or on a streamed level the coarse grid's for a tile without a page
 #ifdef FOCUS
 uniform isamplerBuffer uPool;
@@ -4594,6 +4599,14 @@ bool Renderer::textureRejected(uint32_t id) const {
     return false;
 }
 
+int Renderer::liveBits() { return kLive | (MicroRenderer::ghostsWide() ? kGhostWide : 0); }
+
+int Renderer::microGhostWay(uint32_t id) const {
+    for (const auto& s : slots_)
+        if (s.id == id) return s.micro ? s.micro->ghostWay() : -1;
+    return -1;
+}
+
 bool Renderer::microWide(uint32_t id) const {
     for (const auto& s : slots_)
         if (s.id == id) return s.micro && s.micro->wide();
@@ -6228,16 +6241,17 @@ void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, int litspher
     if (!p) return;
     // Clusters whose shading waits draw with a program of their own, made ready at rest by a draw that shows nothing (RendererAhead.cpp): the first big
     // undo must not wait for it.
+    const int liveFeatures = features | liveBits();
     const bool lives = s.micro->liveClusters() > 0;
-    MeshProgram& own = programs_[meshProgramKey(features | kLive)];
+    MeshProgram& own = programs_[meshProgramKey(liveFeatures)];
     std::vector<AheadStep> needs;
     if (!factsPass_ && !thumbnailPass_ && !settings.fullDetail) needs = strokeNeeds(s, features, drawnSamples());
-    if (lives && !needs.empty()) aheadUsed(features | kLive);
-    if (!needs.empty() && !aheadWaits_) handMesh(features | kLive);
-    const bool wanted = !lives && !needs.empty(), opens = aheadOpens(s, settings), warms = wanted && (opens || (aheadMay(settings) && meshHanded(features | kLive)));
+    if (lives && !needs.empty()) aheadUsed(liveFeatures);
+    if (!needs.empty() && !aheadWaits_) handMesh(liveFeatures);
+    const bool wanted = !lives && !needs.empty(), opens = aheadOpens(s, settings), warms = wanted && (opens || (aheadMay(settings) && meshHanded(liveFeatures)));
     if (!factsPass_ && !thumbnailPass_) ++s.strokeFrames;
     const auto warmStart = std::chrono::steady_clock::now();
-    const MeshProgram* live = lives || warms ? meshProgram(features | kLive) : nullptr;
+    const MeshProgram* live = lives || warms ? meshProgram(liveFeatures) : nullptr;
     if (live == p) live = nullptr; // (the driver won't have it: the stored shading, late)
     const int material = litsphereOf(litsphere, settings); // this Part's Lit Sphere (its own or the view's)
     gl::ActiveTexture(kTexture2);

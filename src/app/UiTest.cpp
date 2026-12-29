@@ -195,6 +195,7 @@
 //                            $NAME+K or $NAME-K (see remember)
 //                            view_others_marks (the view vs only the active Part shown: pixels off by > 25 grey levels),
 //                            micro_live_edge_pixels, then micro_live_edge_off / _off_95 / _off_without (live clusters at their chunks' edges: see the value),
+//                            micro_live_ghost_way (how the last frame read the heights beside a chunk: 1 a 2D texture, 0 a buffer texture, -1 not at all),
 //                            micro_live_clusters, micro_live_frames, micro_shading_off (a big undo's shading: clusters that wait; frames the wait took; points not as sent up whole),
 //                            micro_live_programs (shader programs for such clusters that have drawn: ready before the first one waits),
 //                            view_stale (gh#184: the view vs the same mesh sent up whole again, mean pixel difference 0-255),

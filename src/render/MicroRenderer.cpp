@@ -928,14 +928,17 @@ void MicroRenderer::sendGhosts(const Mesh& mesh, std::span<const int16_t> height
     }
     const size_t G = ghosts_.size();
     if (!G) return;
-    if (!TexelStore::fitsWide(G + G * S)) return ghostStore_.release(); // (past any card's largest texture: the edges go by their own side's heights)
+    const bool wide = ghostsWide();
+    if (!(wide ? TexelStore::fitsWide(G + G * S) : TexelStore::fitsBuffer(G + G * S))) return ghostStore_.release(); // (past the card either way: the edges go by their own side's heights)
     std::vector<int32_t> data(G + G * S);
     std::copy(ghosts_.begin(), ghosts_.end(), data.begin());
     poolFor(G, [&](size_t b, size_t e) {
         for (size_t g = b; g < e; ++g) std::copy_n(heights.data() + size_t(order_[size_t(ghosts_[g])]) * S, S, data.data() + G + g * S);
     }, 256);
-    ghostStore_.create(TexelStore::Format::R32I, data.size(), data.data(), true);
+    ghostStore_.create(TexelStore::Format::R32I, data.size(), data.data(), wide, GL_DYNAMIC_DRAW);
 }
+
+bool MicroRenderer::ghostsWide() { return size_t(std::max(gl::maxTextureBufferTexels(), 0)) < kChunkTexels; }
 
 // What a 45 ms frame has left after its drawing, or a third of a drawing that is slower than that (the wait would last for ever); a stroke
 // or a turning view gets the smooth frame instead.
@@ -1318,6 +1321,8 @@ size_t MicroRenderer::draw(GLuint program, GLuint liveProgram, const CullView& c
             u.chunkSlots = at("uChunkSlots");
             u.ghosts = at("uGhosts");
             gl::Uniform1i(at("uGhost"), 16);
+            gl::Uniform1i(at("uGhost2D"), 16);
+            u.ghostWide = at("uGhost2D") >= 0;
             gl::Uniform1i(at("uCorner"), 17);
             gl::Uniform1i(at("uTris"), 8);
             gl::Uniform1i(at("uBase"), 9);
@@ -1333,7 +1338,9 @@ size_t MicroRenderer::draw(GLuint program, GLuint liveProgram, const CullView& c
             gl::Uniform1i(at("uTileSlope"), 15);
         }
         gl::Uniform1i(u.clusterShift, int(clusterShift_));
-        gl::Uniform1i(u.ghosts, liveCount_ && ghostStore_ && !tryNoGhosts ? int(ghosts_.size()) : 0);
+        const bool ghosts = liveCount_ && ghostStore_ && !tryNoGhosts && u.ghostWide == ghostStore_.wide(); // (the table as this program reads it, or none)
+        gl::Uniform1i(u.ghosts, ghosts ? int(ghosts_.size()) : 0);
+        if (program == liveProgram) ghostWay_ = ghosts ? int(u.ghostWide) : -1;
         gl::Uniform1i(u.n, int(n_));
         gl::Uniform1i(u.stored, level_);
         gl::Uniform1i(u.samples, int(samples_));
@@ -1341,6 +1348,7 @@ size_t MicroRenderer::draw(GLuint program, GLuint liveProgram, const CullView& c
         if (focus_) focus_->bind(program, visible, want_);
         if (tilePages_) tilePages_->bind(program, visible, want_, maxDraw);
     };
+    ghostWay_ = -1;
     if (liveProgram) enter(liveProgram, liveU_);
     enter(program, u_);
     if (liveCount_ && ghostStore_) {
