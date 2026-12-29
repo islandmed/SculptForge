@@ -982,6 +982,13 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
     const float of = Step(step).each(), more = std::max(float(g.thin), of) / std::max(float(g.each), of);
     const auto stands = [&](size_t i) { return i < g.dense ? 1.0f : more; };
     const bool sides = g.twice && g.sides;
+    // Where the image is rounded (Twins::exactly) two twins hardly ever lie at each other's image to the bit: a hair apart they count as there. Their own normals differ by
+    // far more than rounding (a quad's diagonal isn't mirrored), and each side by its own leaned the two planes by 1e-3 against each other.
+    const float hair = sides && !Twins::exactly(g.copy) ? 1.0e-4f * k.r : 0.0f;
+    const auto sameSpot = [hair](const glm::vec3& a, const glm::vec3& b) {
+        const glm::vec3 o = a - b;
+        return a == b || glm::dot(o, o) < hair * hair;
+    };
     const glm::vec3 center = touched ? *touched : meanPlace(g, d, keep);
     // Those under the brush or its image: listed first, so that the sums below are the same whatever else goes along.
     std::vector<uint32_t> near;
@@ -1031,7 +1038,7 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
             const uint32_t t = g.twin.empty() ? i : g.twin[i];
             if (g.goneThere(t)) continue;
             const glm::vec3 x = g.copy.point(g.pos[t]), x0 = g.copy.point(pos0[t]);
-            add(s.image, t, x, x == g.pos[i] ? g.nrm[i] : g.copy.dir(g.nrm[t]), x0, x0 == pos0[i] ? nrm0[i] : g.copy.dir(nrm0[t]));
+            add(s.image, t, x, sameSpot(x, g.pos[i]) ? g.nrm[i] : g.copy.dir(g.nrm[t]), x0, sameSpot(x0, pos0[i]) ? nrm0[i] : g.copy.dir(nrm0[t]));
         }
         parts[b / kBlock] = s;
     }, kBlock);

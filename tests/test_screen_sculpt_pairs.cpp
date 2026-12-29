@@ -145,16 +145,30 @@ TEST(screen_sculpt_mirrored_points_keep_their_twins_away_from_the_origin) {
         for (const Pen& pen : pens) {
             Mesh m = part.mesh, without = part.mesh;
             Count one, ten, bare;
-            float most = 0.0f;
+            float most = 0.0f, uneven = 0.0f;
+            size_t followed = 0, besides = 0;
             for (int n = 1; n <= 10; ++n) {
                 std::vector<uint32_t> points, alonePoints, other, otherPoints;
                 std::vector<glm::vec3> moves, alone, by, otherBy;
                 stroke(part, m, *list, pen, n, points, moves, alonePoints, alone);
-                // No point farther from where it goes by itself than numbers there are rounded.
-                std::vector<glm::vec3> where(all, glm::vec3(0.0f));
+                // Of two twins one goes just where it goes by itself; the other as far from that as the two were uneven by themselves, and no farther.
+                std::vector<glm::vec3> where(all, glm::vec3(0.0f)), self = where;
+                for (size_t i = 0; i < alonePoints.size(); ++i) self[alonePoints[i]] = alone[i];
                 for (size_t i = 0; i < points.size(); ++i) where[points[i]] = moves[i];
                 for (size_t i = 0; i < alonePoints.size(); ++i) where[alonePoints[i]] -= alone[i];
                 for (uint32_t v = 0; v < all; ++v) most = std::max(most, off(where[v], glm::vec3(0.0f)) / Twins::within(m.positions[v], m.positions[v], part.copy.pivot) * Twins::kBits);
+                size_t wrong = 0;
+                const auto bits = [&](uint32_t v) { return Twins::within(m.positions[v], m.positions[v], part.copy.pivot) / Twins::kBits; };
+                for (uint32_t v = 0; v < all; ++v) {
+                    const uint32_t t = list->at(m, v);
+                    if (t < v) continue;
+                    const float a = off(where[v], glm::vec3(0.0f)), b = off(where[t], glm::vec3(0.0f)); // (from where each goes by itself)
+                    if (t == v) { wrong += a > 48.0f * bits(v); continue; }
+                    const float apart = off(part.copy.point(m.positions[v] + self[v]), m.positions[t] + self[t]);
+                    wrong += std::min(a, b) != 0.0f || std::max(a, b) > 2.0f * apart + 48.0f * bits(v);
+                    followed += std::max(a, b) != 0.0f, uneven = std::max(uneven, apart / bits(v));
+                }
+                CHECK(wrong == 0);
                 if (list->exact) CHECK(points == alonePoints && moves == alone); // (as it always was, to the bit)
                 add(m, points, moves);
                 const Count now = count(m, *list, part.copy);
@@ -162,16 +176,20 @@ TEST(screen_sculpt_mirrored_points_keep_their_twins_away_from_the_origin) {
                 ten = now;
                 CHECK(now.twins == before.twins && now.plane == before.plane && now.aside <= before.aside + 2.0f);
                 for (uint32_t v : points)
-                    if (const uint32_t t = list->at(m, v); t != v) CHECK(m.positions[t] == part.copy.point(m.positions[v]) || m.positions[v] == part.copy.point(m.positions[t]));
+                    if (const uint32_t t = list->at(m, v); t != v && m.positions[t] != part.copy.point(m.positions[v]) && m.positions[v] != part.copy.point(m.positions[t])) {
+                        ++besides; // (a coordinate that passed 0: Pairs.h, onto())
+                        CHECK(std::min(off(m.positions[t], part.copy.point(m.positions[v])), off(m.positions[v], part.copy.point(m.positions[t]))) <= bits(v));
+                    }
                 // The same strokes with every point by itself.
                 stroke(part, without, *list, pen, n, otherPoints, otherBy, other, by);
                 add(without, other, by);
             }
             bare = count(without, *list, part.copy);
             if (!list->exact) lost += before.twins - bare.strict;
-            std::printf("  %-22s %s %s %2.0f px beside: twins %zu, after 1 stroke %zu, after 10 %zu of %zu | without: to the bit %zu before, %zu after 10 | up to %.0f last bits aside\n", at.name,
-                        pen.brush == BrushType::Clay ? "Clay    " : "Standard", pen.carves ? "in " : "out", double(pen.x), before.twins, one.twins, ten.twins, all, before.strict, bare.strict, double(most));
-            CHECK(most <= 64.0f && (!list->exact || most == 0.0f));
+            std::printf("  %-22s %s %s %2.0f px beside: twins %zu, after 1 stroke %zu, after 10 %zu of %zu | without: to the bit %zu before, %zu after 10 | followed the other: %zu, up to %.0f last bits, the two by themselves up to %.0f apart | a last bit beside the image: %zu | plane: %zu, up to %.1f last bits off, %.1f before\n", at.name,
+                        pen.brush == BrushType::Clay ? "Clay    " : "Standard", pen.carves ? "in " : "out", double(pen.x), before.twins, one.twins, ten.twins, all, before.strict, bare.strict, followed, double(most), double(uneven), besides, ten.plane, double(ten.aside), double(before.aside));
+            CHECK(most <= 64.0f && (!list->exact || most == 0.0f)); // (each side leaning on its own normals: up to 631)
+            CHECK(besides <= 100 && (!list->exact || besides == 0));
         }
         // A twin held otherwise, or none: every point is reckoned, and as it is by itself.
         std::vector<float> weights(all, 1.0f);
