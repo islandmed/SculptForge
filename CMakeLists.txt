@@ -3893,7 +3893,7 @@ endif()
 
 # (a try: time enough for a Mac that draws in software)
 if(APPLE)
-  foreach(t after_lift_levels picture_stroke_quick after_lift_first undo_trailing_stroke held_picture_steps picture_stroke_views after_lift_stands_dropped undo_waiting_strokes picture_mirror picture_stroke_outline engine_one_part stroke_programs_ready picture_lift_ways picture_stroke_materials picture_strokes_ahead held_picture_steps_wide after_lift_plain)
+  foreach(t after_lift_coarse after_lift_stands after_lift_levels picture_stroke_quick after_lift_first undo_trailing_stroke held_picture_steps picture_stroke_views after_lift_stands_dropped undo_waiting_strokes picture_mirror picture_stroke_outline engine_one_part stroke_programs_ready picture_lift_ways picture_stroke_materials picture_strokes_ahead held_picture_steps_wide after_lift_plain)
     if(TEST ui_${t})
       set_tests_properties(ui_${t} PROPERTIES TIMEOUT 1800)
     else()

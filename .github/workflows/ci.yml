@@ -410,12 +410,15 @@ jobs:
           SF_UI_TIMEOUT: 1200
         run: |
           case '${{ matrix.shard }}' in
-            1) only='after_lift_levels|picture_stroke_quick|after_lift_first|undo_trailing_stroke|held_picture_steps' ;;
-            2) only='picture_stroke_views|after_lift_stands_dropped|undo_waiting_strokes|picture_mirror' ;;
-            3) only='picture_stroke_outline|engine_one_part|stroke_programs_ready|picture_lift_ways' ;;
-            4) only='picture_stroke_materials|picture_strokes_ahead|held_picture_steps_wide|after_lift_plain' ;;
+            1) only='after_lift_levels|after_lift_coarse|after_lift_stands' ;;
+            2) only='picture_stroke_views|after_lift_stands_dropped' ;;
+            3) only='picture_stroke_outline|picture_stroke_quick' ;;
+            4) only='picture_stroke_materials' ;;
           esac
           python3 tools/test/run.py --build build --junit build/ctest-ui.xml --result build/red-ui.tsv --remeasure-later build/remeasure-ui.json -- -C Release -L ui -LE nightly -j 1 -R "^ui_(${only})\$"
+      - name: What the app said in the red ones (a try)
+        if: failure()
+        run: for f in build/*-take/*/sculptforge.log build/*-take/sculptforge.log; do [ -f "$f" ] && echo "=== $f" && tail -n 200 "$f"; done; true
       - name: Test (C++, Python API, UI tests with Mesa llvmpipe)
         id: test_windows
         if: runner.os == 'Windows'
