@@ -1,0 +1,154 @@
+# cold (the number of points that counts as heavy is read once per process: a warm server would keep the last test's)
+# A press on a handle of the gizmo waits for strokes being laid (three of them, held off the mesh: SF_MOVE_LAY_MS), goes by the handle as it was shown, and ends
+# as it does after waiting. The view turns behind it and behind a cut that waits, and stays turned. (camera_never_waits: the rest.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+key x
+wait 0.2
+expect_value symmetry_x == 0
+interactive_strokes picture
+camera 0 0
+camera_target 0 0 0
+wait_idle 30
+wait 0.5
+expect_value picture_strokes == 1
+brush_size 90
+click "Standard##brush.standard"
+wait 0.3
+click "Cut"
+wait 0.3
+click "Cut Line##cut.line"
+wait 0.3
+remember mesh_state_hash none
+
+# With waiting: the gizmo's X arrow dragged, a line cut, seen from the front.
+env SF_MOVE_LAY_MS held
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+wait_value picture_strokes_waiting == 3 30
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+remember mesh_state_hash three
+key w
+wait 0.3
+gizmo_drag move_x 80 0 0.3
+wait_idle 30
+expect_status Gizmo Move
+remember pivot_x moved
+expect_value pivot_x > 0.05
+expect_value mesh_state_hash != $three
+run undo
+wait 0.3
+expect_value mesh_state_hash == $three
+key w
+wait 0.2
+action gizmo.reset_pivot
+wait 0.2
+key q
+hold ctrl+shift
+drag_path 0.30 0.62 0.70 0.60 view S=0.3
+hold none
+wait_idle 60
+wait 0.3
+remember mesh_state_hash cut
+expect_value mesh_state_hash != $three
+run undo
+wait 0.3
+expect_value mesh_state_hash == $three
+run undo
+wait 0.3
+run undo
+wait 0.3
+run undo
+wait 0.3
+expect_value mesh_state_hash == $none
+
+# The gizmo's arrow waits; the view turns behind it, and stays turned.
+camera 0 0
+camera_target 0 0 0
+wait_idle 30
+wait 0.5
+env SF_MOVE_LAY_MS held
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+wait_value picture_strokes_waiting == 3 30
+key w
+wait 0.3
+gizmo_drag move_x 80 0 0.3
+expect_value picture_strokes_waiting == 3
+expect_value mesh_state_hash == $none
+# behind a press that waits
+remember camera_yaw v
+orbit 100 0
+expect_value camera_yaw != $v
+expect_value picture_strokes_waiting == 3
+shot 20-turned-behind-the-arrow
+remember camera_yaw yaw
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_status Gizmo Move
+expect_value pivot_x > $moved*0.99
+expect_value pivot_x < $moved*1.01
+expect_value camera_yaw == $yaw
+run undo
+wait 0.3
+expect_value mesh_state_hash == $three
+key w
+wait 0.2
+action gizmo.reset_pivot
+wait 0.2
+key q
+run undo
+wait 0.3
+run undo
+wait 0.3
+run undo
+wait 0.3
+expect_value mesh_state_hash == $none
+
+# The same behind a cut, and the strokes land in the middle of the turn: it goes on.
+camera 0 0
+camera_target 0 0 0
+wait_idle 30
+wait 0.5
+env SF_MOVE_LAY_MS held
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+wait_value picture_strokes_waiting == 3 30
+hold ctrl+shift
+drag_path 0.30 0.62 0.70 0.60 view S=0.3
+hold none
+expect_value picture_strokes_waiting == 3
+drag_path 0.64 0.75 0.70 0.75 view S=0.3 keep
+remember camera_yaw half
+expect_value camera_yaw != 0
+expect_value picture_strokes_waiting == 3
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value mesh_state_hash == $cut
+expect_value camera_yaw == $half
+mouse_move 0.25 0.70
+wait 0.2
+expect_value camera_yaw != $half
+release
+wait 0.2
+expect_value mesh_state_hash == $cut
+run undo
+wait 0.3
+expect_value mesh_state_hash == $three
+run undo
+wait 0.3
+run undo
+wait 0.3
+run undo
+wait 0.3
+expect_value mesh_state_hash == $none

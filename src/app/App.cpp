@@ -2885,15 +2885,15 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         pressAt_ = button == SDL_BUTTON_LEFT ? SDL_GetTicksNS() : 0;
         pressIntoLevels_ = pressAt_ && renderer_.levelsBeingMade();
     }
-    if (pictureLiftWaits_ && navMoveForPress(button) >= 0) drainStrokeDabs(0.0); // (the view is about to turn: the stroke ends first)
     if (screenFirstPress(x, y, button)) return; // (strokes on the picture still being laid: ScreenFirst.cpp)
     if (holdingPointer_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
-        if (!holdingPointer_) drainQueue_.emplace_back(kHeldPress, Args{});
+        if (!holdingPointer_) drainQueue_.emplace_back(kHeldPress, Args{}), viewWhileHeld_ = false;
         holdingPointer_ = true;
         syncBrushSettings(); // (a brush picked since the last frame: with its own size)
         heldPointer_.push_back(heldNow(HeldPointer::Down, x, y, 0.0f, 0.0f, button));
         heldPointer_.back().brush = std::make_shared<const PressBrush>(brushNow());
         heldPointer_.back().tool = std::make_shared<const PressTool>(toolNow());
+        if (gizmoActive()) heldPointer_.back().handle = gizmoHandleAt(x, y);
         mouseX_ = x;
         mouseY_ = y;
         status_ = drainStatus();
@@ -3149,7 +3149,7 @@ void App::onMouseMove(float x, float y, float dx, float dy, bool fromPen) {
         activeUntil_ = std::max(activeUntil_, double(SDL_GetTicksNS()) * 1e-9 + 0.25);
         return;
     }
-    if (holdingPointer_) { // (after a held press: it moves as it did once the stroke before is done)
+    if (holdingPointer_ && !viewWhileHeld_) { // (after a held press: it moves as it did once the stroke before is done)
         heldPointer_.push_back(heldNow(HeldPointer::Move, x, y, dx, dy, 0, fromPen));
         mouseX_ = x;
         mouseY_ = y;
@@ -3477,7 +3477,7 @@ float App::rollSweep(float x, float y, float dx, float dy) const {
 
 void App::onMouseUp() {
     SF_SPAN("mouse up");
-    if (holdingPointer_) {
+    if (holdingPointer_ && !std::exchange(viewWhileHeld_, false)) {
         heldPointer_.push_back(heldNow(HeldPointer::Up, mouseX_, mouseY_));
         return;
     }

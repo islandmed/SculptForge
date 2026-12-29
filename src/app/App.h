@@ -875,6 +875,9 @@ private:
     void screenFirstCheck(const ScreenSculpt::View& v);
     bool screenFirstPress(float x, float y, Uint8 button); // a press while they are being laid: true when it needn't wait
     bool screenFirstPressNow(float x, float y, Uint8 button);
+    bool screenFirstNearOther(float x, float y);
+    bool viewPress(float x, float y, Uint8 button); // a press that only moves the view: true when it did
+    void viewBegins();                              // ... and the drag it begins, whatever waits
     bool screenFirstRelease(bool mayWait = false);                // the pen lifts. False: there was no such stroke
     ScreenSculpt::Cast screenFirstCast(bool frontOnly = false) const;
     PicturePickFrom screenFirstPickFrom(const ScreenSculpt& pic) const;
@@ -4916,6 +4919,10 @@ private:
     bool brushIs(const PressBrush& b) const;
     void useBrush(const PressBrush& b);
     std::optional<PressBrush> brushAfterHeld_; // a held press replayed with the pen still down: the brush picked meanwhile, once it is up
+public:
+    enum class GizmoHandle; // (below: public there too)
+
+private:
     struct HeldPointer {
         enum Kind : uint8_t { Down, Move, Up } kind;
         float x, y, dx, dy;
@@ -4939,6 +4946,7 @@ private:
         } drawn;
         std::shared_ptr<const PressBrush> brush = nullptr; // a Down's: the brush it was pressed with, for the whole press
         std::shared_ptr<const PressTool> tool = nullptr;   // and what took the drags then
+        std::optional<GizmoHandle> handle = {};            // and the gizmo's handle it was on, as the gizmo was shown (the strokes move it when they land)
     };
     PressTool toolNow() const;
     void useTool(const PressTool& t); // the flags only, no side effects: for the length of a replayed press
@@ -4948,6 +4956,9 @@ private:
     HeldPointer heldNow(HeldPointer::Kind kind, float x, float y, float dx = 0.0f, float dy = 0.0f, Uint8 button = 0, bool fromPen = false) const;
     void applyHeld(const HeldPointer& h);
     bool holdingPointer_ = false;
+    bool viewWhileHeld_ = false; // ... and the view is being turned meanwhile: this drag is not held
+    bool heldButtonDown() const;
+    std::optional<GizmoHandle> heldHandle_; // gizmoHandleAt while a held press is replayed
     bool pictureEnds_ = false; // in screenFirstRelease()
     std::optional<CanvasRect> pictureLiftCanvas_; // the canvas as the pen came up: a window resized since is not where the waiting dabs were drawn
     bool pictureLiftWaits_ = false; // the pen is up, dabs of its stroke on the picture are still to be placed: the stroke ends with the last
@@ -5078,6 +5089,7 @@ private:
         float falloff = 0.0f;       // fraction of the size (core/MeshTransform.h)
         bool snapNext = false;      // "Pivot to Surface": the next click on the model places the pivot
         uint64_t centreKey = ~uint64_t(0), maskKey = 0;
+        std::optional<uint64_t> shownAt; // while strokes on the picture are being laid: the undo revision the centre is of. It stays where it is shown
         uint32_t poseSession = 0;   // Part::id of the Pose Mesh while Pose all Parts edits it (0: none): the Gizmo stays where it was put
         GizmoHandle hover = GizmoHandle::None;
         float alphaNow = 1.0f;      // the opacity the handles were drawn with last frame (Opacity x the drag fade; UI tests)

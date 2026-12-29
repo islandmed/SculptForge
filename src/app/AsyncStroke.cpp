@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <chrono>
 #include <thread>
+#include <tuple>
 #include <cmath>
 #include <cstdlib>
 #include <utility>
@@ -440,6 +441,11 @@ void App::replayHeldPointer() {
     std::vector<HeldPointer> held;
     held.swap(heldPointer_);
     holdingPointer_ = false;
+    // (The view may be turned meanwhile, viewPress: that drag goes on where it was.)
+    const auto viewDrag = [this] { return std::tie(drag_, mouseX_, mouseY_, dragFromPen_, pointerDragMoved_, rightClick_, centreClick_, orbitStarted_, orbitPivotPicked_, orbitPivot_, panFromAlt_, rollPending_, rollSideways_); };
+    const auto asItIs = [&] { return std::apply([](const auto&... v) { return std::make_tuple(v...); }, viewDrag()); };
+    std::optional<decltype(asItIs())> turning;
+    if (std::exchange(viewWhileHeld_, false)) turning.emplace(asItIs()), drag_ = Drag::None;
     HeldPointer live = heldNow(HeldPointer::Up, 0.0f, 0.0f); // (the keys, the pen, the view and the brush as they are now: back afterwards)
     // A press that turns the view or drags the size works on what is there now, and what it does stays.
     const auto changesView = [this] { return drag_ == Drag::Orbit || drag_ == Drag::Pan || drag_ == Drag::Zoom || drag_ == Drag::Roll || drag_ == Drag::NavWidget || drag_ == Drag::SizeScrub; };
@@ -471,6 +477,7 @@ void App::replayHeldPointer() {
         applyDrawn(view ? live.drawn : h.drawn);
         if (view) replayCanvas_.reset();
         else replayCanvas_ = h.drawn.canvas;
+        heldHandle_ = h.handle;
         if (h.kind == HeldPointer::Down) onMouseDown(h.x, h.y, h.button);
         else if (h.kind == HeldPointer::Move) onMouseMove(h.x, h.y, h.dx, h.dy, h.fromPen);
         else {
@@ -479,6 +486,7 @@ void App::replayHeldPointer() {
             onMouseUp();
             switchBack();
         }
+        heldHandle_.reset();
         replayCanvas_.reset();
         if (view) live.drawn = heldNow(HeldPointer::Up, 0.0f, 0.0f).drawn;
     }
@@ -494,6 +502,7 @@ void App::replayHeldPointer() {
         if (picked) useBrush(*picked);
         applyDrawn(live.drawn);
     }
+    if (turning) viewDrag() = *turning, viewWhileHeld_ = holdingPointer_;
     pointerEventNs_ = 0;
 }
 

@@ -9,10 +9,12 @@
 #include "app/AsyncStroke.h"
 #include "app/I18n.h"
 #include "app/Theme.h"
+#include "app/SpaceCamera.h"
 #include "app/Ui.h"
 
 #include "core/Image.h"
 #include "core/MemoryGuard.h"
+#include "core/Parts.h"
 #include "core/ScreenSculptRayBoxes.h"
 #include "core/ThreadPool.h"
 #include "render/GL.h"
@@ -32,6 +34,7 @@ namespace sf {
 namespace {
 
 double msSince(Uint64 t0) { return double(SDL_GetTicksNS() - t0) * 1e-6; }
+bool ctrlDown(SDL_Keymod mod) { return (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0; } // as App.cpp
 
 } // namespace
 
@@ -1441,54 +1444,121 @@ std::shared_ptr<App::PictureStroke> App::screenFirstTurned() {
 
 // The strokes before are still being laid and the solver thread owns the mesh: a plain press on the picture begins the next stroke
 // on it, and a drag that moves the camera moves it at once. Neither looks at the mesh. Any other press waits (App::onMouseDown).
+void App::viewBegins() {
+    if (pictureLiftWaits_) drainStrokeDabs(0.0); // (the view is about to turn: the stroke ends first)
+    viewWhileHeld_ = holdingPointer_;
+}
+
+// A press that only moves the view never waits for strokes being laid, whatever tool is up: nothing in it asks for the mesh. One that may be more (a handle
+// of the gizmo where it is shown, a point, a menu) is not taken here. Beside the model with another tool: screenFirstPressNow, which has the picture.
+// Is the button of the last press that waits still down? What the pointer does after it came up is in the list too (it moves to the next press).
+bool App::heldButtonDown() const {
+    if (!holdingPointer_) return false;
+    const auto last = std::find_if(heldPointer_.rbegin(), heldPointer_.rend(), [](const HeldPointer& h) { return h.kind != HeldPointer::Move; });
+    return last == heldPointer_.rend() || last->kind == HeldPointer::Down;
+}
+
+bool App::viewPress(float x, float y, Uint8 button) {
+    const bool rest = pictureStrokes_.empty() && !pictureLiftWaits_; // (every stroke is on the mesh, the picture still stands: only the left button is taken here)
+    if ((rest && (!pictureRest_ || button != SDL_BUTTON_LEFT)) || drag_ != Drag::None || previewLod_ >= 0 || uiPrefs_.splitView || flying_ || penNavButton_) return false;
+    if (heldButtonDown()) return false; // (the button that waits is still down)
+    const SDL_Keymod keys = SDL_GetModState(), mod = inputMods(), nav = inputMods(false);
+    const bool plain = !((keys | keyMods() | mod) & (SDL_KMOD_SHIFT | SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)), right = button == SDL_BUTTON_RIGHT;
+    const auto begin = [&](Drag d) {
+        viewBegins();
+        cancelCameraMove();
+        mouseX_ = x, mouseY_ = y;
+        dragFromPen_ = lastInputPen_;
+        pointerDragMoved_ = false;
+        centreClick_.pending = zsMenu_.armed = figMenu_.armed = false;
+        rightClick_.down = right;
+        rightClick_.pending = right && plain && uiPrefs_.rightClickQuickMenu;
+        rightClick_.x = x, rightClick_.y = y;
+        rightClick_.dx = rightClick_.dy = 0.0f;
+        drag_ = d;
+        return true;
+    };
+    const auto key = [&](Drag d) { return begin(d), rightClick_.pending = false, true; }; // (a key's move: no click in it)
+    if (const int move = navMoveForPress(button); move >= 0) return key(move == 0 ? Drag::Orbit : move == 1 ? Drag::Pan : Drag::Zoom);
+    if (spaceHeld_) {
+        const SpaceCameraMove m = spaceCameraMove(button, ctrlDown(keys));
+        return m != SpaceCameraMove::None && key(m == SpaceCameraMove::Orbit ? Drag::Orbit : m == SpaceCameraMove::Pan ? Drag::Pan : Drag::Zoom);
+    }
+    if (right && ctrlDown(keys) && (keys & SDL_KMOD_SHIFT) && !(keys & SDL_KMOD_ALT)) return false; // (the size)
+    if (right && plain && (forgesphereActive() || tubeActive() || (viewFigureOn() && glm::length(glm::vec2(x, y) - viewFigureCentre()) <= viewFigureRadius()))) return false; // (a menu)
+    if (button == SDL_BUTTON_LEFT && quickRemeshDragKey_ != SDLK_UNKNOWN && quickRemeshOn()) return false;
+    if (blenderStyle() && (button != SDL_BUTTON_LEFT || ((keys & SDL_KMOD_ALT) && (uiPrefs_.emulate3Button || (!ctrlDown(keys) && (keys & SDL_KMOD_SHIFT)))))) {
+        begin(Drag::None);
+        return blenderNavigationDown(button);
+    }
+    if (mayaStyle() && (keys & SDL_KMOD_ALT) && !(keys & SDL_KMOD_SHIFT) && (!ctrlDown(keys) || (button == SDL_BUTTON_LEFT && altBeforeCtrl_ && (keys & SDL_KMOD_CTRL)))) {
+        begin(Drag::None);
+        return mayaNavigationDown(button);
+    }
+    if (button == SDL_BUTTON_MIDDLE && (keys & SDL_KMOD_ALT)) return false; // (a click centres the view on the surface)
+    if (button == SDL_BUTTON_MIDDLE) return begin((nav & SDL_KMOD_CTRL) ? Drag::Zoom : Drag::Pan);
+    if (right) return begin((nav & SDL_KMOD_ALT) ? Drag::Pan : ctrlDown(nav) ? Drag::Zoom : Drag::Orbit), panFromAlt_ = (nav & SDL_KMOD_ALT) != 0, true;
+    if (button != SDL_BUTTON_LEFT) return false;
+    if (cornerGizmoMouseDown(x, y)) { // (nothing has turned yet)
+        const Drag d = std::exchange(drag_, Drag::None);
+        viewBegins();
+        return drag_ = d, true;
+    }
+    if (eyedropperArmed_) return false;
+    if (touchOrbitPress_) return key(Drag::Orbit);
+    // Off the gizmo's handles a drag turns the view, on the model too (gizmoMouseDown). What comes before the gizmo there may want the press.
+    if (rest || !gizmoActive() || gizmo_.snapNext || erasing() || !insertType_.empty() || forgesphereActive() || tubeActive() || tubeDraw_ || curvePushMode_ || polyMode_ || edgesMode_ ||
+        loopPick_ != LoopPick::Off || refUi_.adjust || stencil_.adjust || gradient_.armed || !cutPolyline_.empty() || ctrlDown(mod) || (mod & SDL_KMOD_ALT) ||
+        gizmoHandleAt(x, y) != GizmoHandle::None || (skeletonPosing() && skeletonJointAt(x, y) >= 0))
+        return false;
+    return key(Drag::Orbit);
+}
+
+// Another Part under the pointer or a few points off it, as a click finds one (pickPartNear). The active one is left out: its mesh is being moved.
+bool App::screenFirstNearOther(float x, float y) {
+    if (doc_.linkCount(doc_.activePart) > 1) return true; // (a linked copy is that mesh too)
+    for (int i = 0; i <= 24; ++i) {
+        const float a = float(i) * 0.7853982f, r = i ? kPartPickTolerance * (i > 16 ? 1.0f : i > 8 ? 0.66f : 0.33f) : 0.0f;
+        glm::vec3 origin, dir;
+        canvasRay(x + r * std::cos(a), y + r * std::sin(a), origin, dir);
+        if (RayHit hit; nearestPartOnRayExcept(doc_, origin, dir, {doc_.activePart}, hit) >= 0) return true;
+    }
+    return false;
+}
+
 bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     const bool rest = pictureStrokes_.empty(); // (every stroke is on the mesh, the picture still stands: only the next stroke is taken here)
     const auto waits = [this](const char* why) { return pictureWaitWhy_ = why, false; };
-    if ((rest && (!pictureRest_ || button != SDL_BUTTON_LEFT)) || drag_ != Drag::None || picture_) return waits("a drag is under way");
-    if (holdingPointer_) return waits("a press before it waits");
-    if (!drainQueue_.empty()) return waits("undo or another command waits");
+    if ((rest && !pictureRest_) || drag_ != Drag::None || picture_) return waits("a drag is under way");
     if (previewLod_ >= 0 || uiPrefs_.splitView || flying_ || spaceHeld_ || erasing() || eyedropperArmed_ || penNavButton_) return waits("a view or pen mode");
-    if (!pictureTool_ || !toolNow().same(*pictureTool_)) return waits("another tool or option");
     const SDL_Keymod keys = SDL_Keymod((SDL_GetModState() | keyMods() | inputMods()) & (SDL_KMOD_SHIFT | SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI));
-    const bool alt = (keys & SDL_KMOD_ALT) != 0, plain = keys == SDL_KMOD_NONE;
-    if (!plain && (keys & ~SDL_KMOD_ALT)) return waits("a key is held");
-    if (button == SDL_BUTTON_MIDDLE && alt) return waits("it centres the view"); // (a click centres the view on the surface)
-    if (button == SDL_BUTTON_RIGHT && viewFigureOn() && glm::length(glm::vec2(x, y) - viewFigureCentre()) <= viewFigureRadius()) return waits("the view figure's menu"); // (its menu)
+    const bool alt = (keys & SDL_KMOD_ALT) != 0, shift = (keys & SDL_KMOD_SHIFT) != 0;
+    if (button != SDL_BUTTON_LEFT || (alt && blenderStyle())) return waits("another button or a menu");
+    if (keys & ~(SDL_KMOD_ALT | SDL_KMOD_SHIFT)) return waits("a key is held");
+    // No stroke now, but beside the model such a press turns the view, and that waits for nothing.
+    const char* const noStroke = holdingPointer_ ? "a press before it waits" : !drainQueue_.empty() ? "undo or another command waits"
+                                 : !pictureTool_ || !toolNow().same(*pictureTool_) ? "another tool or option" : shift ? "a key is held" : nullptr;
+    if (gizmoActive() || polyMode_ || tubeDraw_ || strokeLatch() != StrokeLatch::None || refUi_.adjust || stencil_.adjust || gradient_.armed) {
+        if (noStroke) return waits(noStroke);
+    }
+    if (heldButtonDown()) return waits(noStroke);
+    if (rest && noStroke) return waits(noStroke);
     const auto down = [&] {
         cancelCameraMove();
         mouseX_ = x, mouseY_ = y;
         dragFromPen_ = lastInputPen_;
         pointerDragMoved_ = false;
         centreClick_.pending = zsMenu_.armed = figMenu_.armed = false;
-        rightClick_.down = button == SDL_BUTTON_RIGHT;
-        rightClick_.pending = rightClick_.down && plain && uiPrefs_.rightClickQuickMenu;
+        rightClick_.down = rightClick_.pending = false;
         rightClick_.x = x, rightClick_.y = y;
         rightClick_.dx = rightClick_.dy = 0.0f;
     };
-    if (const int move = navMoveForPress(button); move >= 0) {
-        down();
-        drag_ = move == 0 ? Drag::Orbit : move == 1 ? Drag::Pan : Drag::Zoom;
-        rightClick_.pending = false;
-        return true;
-    }
-    if (mayaStyle() && alt) return down(), mayaNavigationDown(button);
-    if (button == SDL_BUTTON_RIGHT || button == SDL_BUTTON_MIDDLE) {
-        down();
-        if (blenderStyle()) return blenderNavigationDown(button);
-        drag_ = button == SDL_BUTTON_MIDDLE || alt ? Drag::Pan : Drag::Orbit;
-        panFromAlt_ = alt;
-        return true;
-    }
-    if (button != SDL_BUTTON_LEFT || (alt && blenderStyle())) return waits("another button");
-    if (touchOrbitPress_) {
-        down();
-        drag_ = Drag::Orbit;
-        return true;
-    }
-    if (cornerGizmoMouseDown(x, y)) return true;
     const bool stands = screenFirstSameView() && renderer_.pictureStands();
     if (rest && (!stands || screenFirstScene() != pictureRestScene_)) return false;
-    if (doc_.partCount() > 1 && (alt || mouseClicks_ >= 3 || (uiPrefs_.blendParts && doc_.sculptor.dyntopo.enabled))) return waits("it may be on another Part"); // (a click may pick another Part, a stroke may merge them)
+    // (a click may pick another Part, a stroke may merge them)
+    const bool parts = doc_.partCount() > 1 && (alt || mouseClicks_ >= 3 || (uiPrefs_.blendParts && doc_.sculptor.dyntopo.enabled));
+    if (!stands && noStroke) return waits(noStroke);
+    if (!stands && parts) return waits("it may be on another Part");
     const CanvasRect c = canvasRect();
     const PictureStroke& before = rest ? *pictureRest_ : *pictureStrokes_.back();
     // What beginStroke sets for a stroke that can be one of these, without the mesh.
@@ -1523,6 +1593,8 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     if (!last.shows((x - c.x) * scale, (c.h - (y - c.y)) * scale)) {
         if (turned) renderer_.dropPicture(), pictureSpare_ = std::move(turned);
         if (uiPrefs_.airStrokes || rest) return waits("beside the model");
+        if (parts && screenFirstNearOther(x, y)) return waits("it may be on another Part");
+        if (noStroke && last.unseen((x - c.x) * scale, (c.h - (y - c.y)) * scale)) return waits(noStroke);
         if (!turned && last.unseen((x - c.x) * scale, (c.h - (y - c.y)) * scale)) { // (a carved outline: the model or beside it? One whole frame says, as when the view was turned)
             if (full || uiPrefs_.remeshAfterStroke) return waits(full ? "too many strokes wait" : "a remesh after each stroke");
             if (const char* why = setBrush()) return waits(why);
@@ -1530,11 +1602,15 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
             return waits("carved away there, what was behind it is not in the picture");
         }
         down();
-        drag_ = alt ? Drag::Pan : Drag::Orbit; // (dragging on empty space navigates)
+        drag_ = alt || (shift && blenderStyle()) ? Drag::Pan : Drag::Orbit; // (dragging on empty space navigates)
         panFromAlt_ = alt;
-        rollPending_ = false;
+        rollPending_ = drag_ == Drag::Orbit && shift; // (as onMouseDown)
+        rollStartX_ = x, rollStartY_ = y;
+        viewBegins();
         return true;
     }
+    if (noStroke) return waits(noStroke);
+    if (parts) return waits("it may be on another Part");
     if (!turned) {
         if (full || uiPrefs_.remeshAfterStroke) return waits(full ? "too many strokes wait" : "a remesh after each stroke");
         if (const char* why = setBrush()) return waits(why);
@@ -1616,6 +1692,7 @@ void App::screenFirstHeld() {
 
 bool App::screenFirstPress(float x, float y, Uint8 button) {
     SF_SPAN("picture: press");
+    if (viewPress(x, y, button)) return true;
     if (!replayingHeld_) pictureWaited_ = nullptr;
     if (pictureLiftWaits_) return false; // (held with its movements until the stroke before has all its dabs: onMouseDown)
     if (pictureStrokes_.empty() && !pictureRest_) return false;
