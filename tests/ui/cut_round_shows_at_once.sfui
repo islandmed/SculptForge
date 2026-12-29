@@ -1,0 +1,222 @@
+# cold (the number of points that counts as heavy is read once per process: a warm server would keep the last test's)
+# A Cut's line, rectangle, lasso or circle is drawn from the first frame while strokes on the picture wait for the mesh (three, held: SF_MOVE_LAY_MS). The cut
+# itself waits, and is the one of the release: its view, shape and mode, to the bit as when nobody drew ahead. One undo step; Esc drops it; two come in order.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+key x
+wait 0.2
+expect_value symmetry_x == 0
+interactive_strokes picture
+camera 0 0
+wait_idle 30
+wait 0.3
+expect_value picture_strokes == 1
+brush_size 90
+click "Standard##brush.standard"
+wait 0.3
+click "Cut"
+wait 0.3
+remember mesh_state_hash none
+
+# With waiting.
+env SF_MOVE_LAY_MS held
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+wait_value picture_strokes_waiting == 3 30
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+remember mesh_state_hash three
+click "Cut Lasso##cut.lasso"
+wait 0.2
+hold ctrl+shift
+drag_path 0.42 0.40 0.58 0.42 0.56 0.60 0.44 0.58 view S=0.3
+hold none
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+remember mesh_state_hash lasso
+expect_value mesh_state_hash != $three
+run undo
+wait 0.3
+expect_value mesh_state_hash == $three
+click "Cut Circle##cut.circle"
+wait 0.2
+hold ctrl+shift
+drag_path 0.50 0.50 0.56 0.58 view S=0.3
+hold none
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+remember mesh_state_hash circle
+expect_value mesh_state_hash != $three
+run undo
+wait 0.3
+expect_value mesh_state_hash == $three
+run undo
+wait 0.3
+run undo
+wait 0.3
+run undo
+wait 0.3
+expect_value mesh_state_hash == $none
+
+# Lasso, drawn while they wait. The view, the shape and the mode change after the release.
+camera 0 0
+wait_idle 30
+wait 0.3
+click "Cut Lasso##cut.lasso"
+wait 0.2
+env SF_MOVE_LAY_MS held
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+wait_value picture_strokes_waiting == 3 30
+hold ctrl+shift
+drag_path 0.42 0.40 0.58 0.42 0.56 0.60 0.44 0.58 view S=0.3 keep
+expect_value selection_shown == 1
+expect_value picture_strokes_waiting == 3
+shot 30-lasso-while-they-wait
+release
+hold none
+expect_value picture_strokes_waiting == 3
+expect_value commands_waiting == 1
+expect_value mesh_state_hash == $none
+camera 30 10
+click "Cut Rectangle##cut.rect"
+wait 0.2
+click "Clip##cut.clip"
+wait 0.2
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $lasso
+run undo
+wait 0.3
+expect_value mesh_state_hash == $three
+run undo
+wait 0.3
+run undo
+wait 0.3
+run undo
+wait 0.3
+expect_value mesh_state_hash == $none
+click "Away##cut.away"
+wait 0.2
+
+# Circle, drawn while they wait. The view, the shape and the mode change after the release.
+camera 0 0
+wait_idle 30
+wait 0.3
+click "Cut Circle##cut.circle"
+wait 0.2
+env SF_MOVE_LAY_MS held
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+wait_value picture_strokes_waiting == 3 30
+hold ctrl+shift
+drag_path 0.50 0.50 0.56 0.58 view S=0.3 keep
+expect_value selection_shown == 1
+expect_value picture_strokes_waiting == 3
+shot 40-circle-while-they-wait
+release
+hold none
+expect_value picture_strokes_waiting == 3
+expect_value commands_waiting == 1
+expect_value mesh_state_hash == $none
+camera 30 10
+click "Cut Rectangle##cut.rect"
+wait 0.2
+click "Clip##cut.clip"
+wait 0.2
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $circle
+run undo
+wait 0.3
+expect_value mesh_state_hash == $three
+run undo
+wait 0.3
+run undo
+wait 0.3
+run undo
+wait 0.3
+expect_value mesh_state_hash == $none
+click "Away##cut.away"
+wait 0.2
+
+# Polyline: its points are placed while they wait.
+camera 0 0
+wait_idle 30
+wait 0.3
+click "Cut Polyline##cut.polyline"
+wait 0.2
+env SF_MOVE_LAY_MS held
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+wait_value picture_strokes_waiting == 3 30
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+hold ctrl+shift
+drag_path 0.42 0.42 0.42 0.42 view
+drag_path 0.58 0.42 0.58 0.42 view
+drag_path 0.50 0.58 0.50 0.58 view
+drag_path 0.42 0.42 0.42 0.42 view
+hold none
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+remember mesh_state_hash poly
+expect_value mesh_state_hash != $three
+run undo
+wait 0.3
+expect_value mesh_state_hash == $three
+run undo
+wait 0.3
+run undo
+wait 0.3
+run undo
+wait 0.3
+expect_value mesh_state_hash == $none
+env SF_MOVE_LAY_MS held
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+wait_value picture_strokes_waiting == 3 30
+hold ctrl+shift
+drag_path 0.42 0.42 0.42 0.42 view
+drag_path 0.58 0.42 0.58 0.42 view
+drag_path 0.50 0.58 0.50 0.58 view
+expect_value cut_polyline_points == 3
+expect_value picture_strokes_waiting == 3
+drag_path 0.42 0.42 0.42 0.42 view
+hold none
+expect_value cut_polyline_points == 0
+expect_value commands_waiting == 1
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $poly
+run undo
+wait 0.3
+expect_value mesh_state_hash == $three
+run undo
+wait 0.3
+run undo
+wait 0.3
+run undo
+wait 0.3
+expect_value mesh_state_hash == $none

@@ -46,6 +46,7 @@ void App::runCut(const char* shape, const std::vector<ImVec2>& path, bool closed
         std::snprintf(buf, sizeof buf, "%s%.9g", i ? " " : "", double(vp[i / 4][i % 4]));
         matrix += buf;
     }
+    ++interactiveCommand_; // (strokes still being laid: the cut waits for them as it is now, the hand does not)
     runCommand("cut", withSymmetryArgs({{"shape", std::string(shape)},
                                         {"points", points},
                                         {"mode", std::string(modeName(cutMode_))},
@@ -53,6 +54,7 @@ void App::runCut(const char* shape, const std::vector<ImVec2>& path, bool closed
                                         {"closed", closed},
                                         {"flip", flip},
                                         {"view_proj", matrix}}));
+    --interactiveCommand_;
 }
 
 void App::cutMouseUp() {

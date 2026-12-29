@@ -22,8 +22,10 @@
 #include <algorithm>
 #include <chrono>
 #include <thread>
+#include <tuple>
 #include <cmath>
 #include <cstdlib>
+#include <iterator>
 #include <utility>
 #if defined(__linux__) && !defined(__ANDROID__)
 #include <sched.h>
@@ -322,6 +324,10 @@ void App::runDrainQueue() {
     const bool outer = std::exchange(runningQueue_, true);
     for (size_t i = 0; i < queued.size(); ++i) {
         const auto& [name, args] = queued[i];
+        if (i && queued[i - 1].first == kHeldPress && strokesWaiting()) { // (that press began a stroke: the rest came after it, and waits for it)
+            drainQueue_.insert(drainQueue_.end(), queued.begin() + ptrdiff_t(i), queued.end());
+            break;
+        }
         if (name == kHeldPress && heldPressWaitsForFrame()) { // (it and what came after it, in their order, before anything queued since)
             drainQueue_.insert(drainQueue_.begin(), std::make_move_iterator(queued.begin() + ptrdiff_t(i)), std::make_move_iterator(queued.end()));
             drainNextFrame_ = true;
@@ -439,7 +445,19 @@ void App::applyDrawn(const HeldPointer::Drawn& d) {
 void App::replayHeldPointer() {
     std::vector<HeldPointer> held;
     held.swap(heldPointer_);
+    // Up to the next entry's press: what waits between the two runs first.
+    const auto next = held.empty() ? held.end() : std::find_if(held.begin() + 1, held.end(), [](const HeldPointer& h) { return h.entry; });
+    std::vector<HeldPointer> later(std::make_move_iterator(next), std::make_move_iterator(held.end()));
+    held.erase(next, held.end());
     holdingPointer_ = false;
+    std::vector<ImVec2> points; // (of a Cut Polyline begun meanwhile: these presses are not its)
+    if (!polylineIsMask_) points.swap(cutPolyline_);
+    // (The view may be turned or a cut drawn meanwhile, viewPress and cutPress: that drag goes on where it was.)
+    const auto viewDrag = [this] { return std::tie(drag_, mouseX_, mouseY_, dragFromPen_, pointerDragMoved_, rightClick_, centreClick_, orbitStarted_, orbitPivotPicked_, orbitPivot_, panFromAlt_, rollPending_, rollSideways_,
+                                                      selectTarget_, selectShape_, selectPath_, selectMoved_, selectSpace_, selectLast_, selectCorner_, selectShiftAtPress_); };
+    const auto asItIs = [&] { return std::apply([](const auto&... v) { return std::make_tuple(v...); }, viewDrag()); };
+    std::optional<decltype(asItIs())> turning;
+    if (std::exchange(viewWhileHeld_, false)) turning.emplace(asItIs()), drag_ = Drag::None;
     HeldPointer live = heldNow(HeldPointer::Up, 0.0f, 0.0f); // (the keys, the pen, the view and the brush as they are now: back afterwards)
     // A press that turns the view or drags the size works on what is there now, and what it does stays.
     const auto changesView = [this] { return drag_ == Drag::Orbit || drag_ == Drag::Pan || drag_ == Drag::Zoom || drag_ == Drag::Roll || drag_ == Drag::NavWidget || drag_ == Drag::SizeScrub; };
@@ -471,6 +489,7 @@ void App::replayHeldPointer() {
         applyDrawn(view ? live.drawn : h.drawn);
         if (view) replayCanvas_.reset();
         else replayCanvas_ = h.drawn.canvas;
+        heldHandle_ = h.handle;
         if (h.kind == HeldPointer::Down) onMouseDown(h.x, h.y, h.button);
         else if (h.kind == HeldPointer::Move) onMouseMove(h.x, h.y, h.dx, h.dy, h.fromPen);
         else {
@@ -479,6 +498,7 @@ void App::replayHeldPointer() {
             onMouseUp();
             switchBack();
         }
+        heldHandle_.reset();
         replayCanvas_.reset();
         if (view) live.drawn = heldNow(HeldPointer::Up, 0.0f, 0.0f).drawn;
     }
@@ -494,6 +514,9 @@ void App::replayHeldPointer() {
         if (picked) useBrush(*picked);
         applyDrawn(live.drawn);
     }
+    if (!points.empty()) cutPolyline_ = std::move(points);
+    if (!later.empty()) heldPointer_.insert(heldPointer_.end(), std::make_move_iterator(later.begin()), std::make_move_iterator(later.end())), holdingPointer_ = true;
+    if (turning) viewDrag() = *turning, viewWhileHeld_ = holdingPointer_;
     pointerEventNs_ = 0;
 }
 

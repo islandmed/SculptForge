@@ -341,6 +341,7 @@ void App::setGizmoMode(GizmoMode mode) {
                                           : polyMode_ ? "Gizmo off: still in Polygon mode (Esc leaves)"
                                           : "Draw";
     if (!left.empty()) status_ = "Left " + left + ". " + status_;
+    gizmo_.shownAt.reset();
     if (mode != GizmoMode::Off) {
         doc_.syncBvh();
         updateGizmoPivot();
@@ -391,13 +392,17 @@ void App::updateGizmoPivot() {
         gizmo_.centreKey = ~uint64_t(0);
     }
     // Recomputed only when the scene changes: a new undo step, another Part, the options.
-    uint64_t key = uint64_t(doc_.activePartInfo().id) * 1000003u ^ doc_.undo.revision() * 7919u ^
+    // (Not for each of the strokes on the picture as it lands: the handles would jump under the pointer, and the next one is being laid on what this reads.)
+    if (pictureStrokes_.empty()) gizmo_.shownAt.reset();
+    else if (!gizmo_.shownAt) gizmo_.shownAt = doc_.undo.revision();
+    const uint64_t revision = gizmo_.shownAt.value_or(doc_.undo.revision());
+    uint64_t key = uint64_t(doc_.activePartInfo().id) * 1000003u ^ revision * 7919u ^
                    doc_.mesh.vertexCount() * 31u ^ (gizmo_.all ? 2u : 0u) ^ (gizmo_.useMask ? 4u : 0u) ^
                    (gizmo_.folder ? 8u + uint64_t(doc_.activePartInfo().folder) * 16u : 0u) ^
                    uint64_t(doc_.partCount()) << 48;
     if (gizmo_.all || gizmo_.folder)
         for (int i = 0; i < doc_.partCount(); ++i)
-            key = key * 1099511628211ull ^ doc_.partUndo(i).revision() ^ (doc_.parts[size_t(i)].visible ? 1u : 0u);
+            key = key * 1099511628211ull ^ (i == doc_.activePart ? revision : doc_.partUndo(i).revision()) ^ (doc_.parts[size_t(i)].visible ? 1u : 0u);
     // Polygon mode: the selection is what moves (PanelPolygon.cpp), so a new selection is a new centre.
     const bool bySelection = polyMode_ && !doc_.polySelection.empty();
     if (bySelection) key = key * 1099511628211ull ^ (doc_.polySelection.revision * 2654435761ull + 17u);
@@ -552,6 +557,7 @@ bool App::partProject(const glm::vec3& p, ImVec2& out) const {
 
 App::GizmoHandle App::gizmoHandleAt(float x, float y) const {
     if (!gizmoActive()) return H::None;
+    if (heldHandle_) return *heldHandle_;
     if (gizmo_.mode == GizmoMode::All) return H(ga::pick(gizmoAllScreen(), glm::vec2(x, y)));
     const glm::vec3 c = gizmo_.pivot;
     const glm::mat3 f = gizmoFrame();

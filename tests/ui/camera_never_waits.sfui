@@ -1,0 +1,136 @@
+# cold (the number of points that counts as heavy is read once per process: a warm server would keep the last test's)
+# A press that only moves the view never waits for strokes being laid (three of them, held off the mesh: SF_MOVE_LAY_MS), whatever tool is up and
+# whatever waits already. One on a handle of the gizmo waits, goes by the handle as it was shown, and ends as it does after waiting.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+key x
+wait 0.2
+expect_value symmetry_x == 0
+interactive_strokes picture
+camera 0 0
+camera_target 0 0 0
+wait_idle 30
+wait 0.5
+expect_value picture_strokes == 1
+brush_size 90
+click "Standard##brush.standard"
+wait 0.3
+click "Cut"
+wait 0.3
+click "Cut Line##cut.line"
+wait 0.3
+remember mesh_state_hash none
+
+# With waiting: what they are on the mesh.
+env SF_MOVE_LAY_MS held
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+wait_value picture_strokes_waiting == 3 30
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+remember mesh_state_hash three
+run undo
+wait 0.3
+run undo
+wait 0.3
+run undo
+wait 0.3
+expect_value mesh_state_hash == $none
+
+# While they wait, with the gizmo on: the right button, the middle one's pan, the left one off the handles, on the model and beside it, a pen's and a finger's.
+camera 0 0
+camera_target 0 0 0
+wait_idle 30
+wait 0.5
+env SF_MOVE_LAY_MS held
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+wait_value picture_strokes_waiting == 3 30
+key w
+wait 0.3
+# the right button
+remember camera_yaw v
+orbit 100 0
+expect_value camera_yaw != $v
+expect_value picture_strokes_waiting == 3
+shot 10-turned-while-they-wait
+# the left one on the model, off the handles
+remember camera_yaw v
+drag_path 0.40 0.62 0.46 0.62 view S=0.3
+expect_value camera_yaw != $v
+expect_value picture_strokes_waiting == 3
+# beside the model
+remember camera_yaw v
+drag_path 0.64 0.75 0.72 0.75 view S=0.3
+expect_value camera_yaw != $v
+expect_value picture_strokes_waiting == 3
+# a finger
+remember camera_yaw v
+finger_nav on
+touch_drag_at 0.36 0.62 0.41 0.62
+finger_nav off
+expect_value camera_yaw != $v
+expect_value picture_strokes_waiting == 3
+# a pen beside the model
+remember camera_yaw v
+pen_drag 0.65 0.72 0.70 0.72 0.3
+expect_value camera_yaw != $v
+expect_value picture_strokes_waiting == 3
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value mesh_state_hash == $three
+key w
+wait 0.2
+action gizmo.reset_pivot
+wait 0.2
+key q
+run undo
+wait 0.3
+run undo
+wait 0.3
+run undo
+wait 0.3
+expect_value mesh_state_hash == $none
+
+# The brush, with a key held beside the model.
+camera 0 0
+camera_target 0 0 0
+wait_idle 30
+wait 0.5
+env SF_MOVE_LAY_MS held
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+wait_value picture_strokes_waiting == 3 30
+# Shift beside the model
+remember camera_yaw v
+hold shift
+drag_path 0.64 0.75 0.72 0.75 view S=0.3
+hold none
+expect_value camera_yaw != $v
+expect_value picture_strokes_waiting == 3
+# Alt beside the model pans
+remember camera_pan v
+hold alt
+drag_path 0.64 0.75 0.72 0.75 view S=0.3
+hold none
+expect_value camera_pan != $v
+expect_value picture_strokes_waiting == 3
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value mesh_state_hash == $three
+run undo
+wait 0.3
+run undo
+wait 0.3
+run undo
+wait 0.3
+expect_value mesh_state_hash == $none

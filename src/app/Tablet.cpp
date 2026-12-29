@@ -403,6 +403,7 @@ void App::penButton(int button, bool down, float x, float y) {
         if (a == PenAction::RightClick) {
             onMouseDown(x, y, SDL_BUTTON_RIGHT); // drag to rotate (Shift: pan), as with the mouse
         } else {
+            viewBegins();
             drag_ = a == PenAction::RotateView ? Drag::Orbit : a == PenAction::PanView ? Drag::Pan : Drag::Zoom;
             dragFromPen_ = true;
         }
