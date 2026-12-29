@@ -1227,10 +1227,10 @@ TEST(screen_sculpt_weights_read_before_the_press_are_never_old_ones) {
         {"hide with no mask", true, [&] { run("isolate_facegroup", {{"group", double(doc.mesh.facegroupAt(0))}}); }},
         {"show all", true, [&] { run("show_all"); }},
         // The whole mask goes: none is left, not one of noughts, and nobody takes what was read of it.
-        {"paint the first mask", true, [&] { maskDab(0.3f, 0.3f, false), CHECK(doc.mesh.hasMask()); }},
-        {"rub it out", true, [&] { maskDab(0.3f, 0.45f, true), CHECK(!doc.mesh.hasMask()); }},
-        {"undo of the rubbing", true, [&] { run("undo"), CHECK(doc.mesh.hasMask()); }},
-        {"undo of the first mask", true, [&] { run("undo"), CHECK(!doc.mesh.hasMask()); }},
+        {"paint the first mask", true, [&] { maskDab(0.3f, 0.3f, false); CHECK(doc.mesh.hasMask()); }},
+        {"rub it out", true, [&] { maskDab(0.3f, 0.45f, true); CHECK(!doc.mesh.hasMask()); }},
+        {"undo of the rubbing", true, [&] { run("undo"); CHECK(doc.mesh.hasMask()); }},
+        {"undo of the first mask", true, [&] { run("undo"); CHECK(!doc.mesh.hasMask()); }},
     };
     for (const Way& w : ways) {
         // One of 32 as in the app: on this small model too few under the brush, so the press takes denser ones and asks those itself. All of them: enough, as one
