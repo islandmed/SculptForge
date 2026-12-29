@@ -1,0 +1,350 @@
+# A long drag with Elastic Grab on the graphics card, each of its whole steps worked out once (render/CardKept.h): the same picture and the same points as
+# with every step worked anew in each frame. The room for it is taken while the view rests, never by the press; a drag that finds none goes the other way;
+# the next drag, a turned view and undo begin from the right places; another brush gives the room back.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+camera 0 0
+interactive_strokes on
+click "Brush##palette.brush"
+click "Brush/##totray"
+wait 0.3
+expect_value card_room_wanted == 0
+expect_value card_room_mb == 0
+click "Kelvinlet & Capture##brush.kelvinlet"
+click "KelvinGrab##brush.kelvingrab"
+brush_size 70
+wait_idle 30
+
+# Every step anew: what the drag is. (No lay under way: the whole list.)
+snapshot
+env SF_CARD_KEEP 0
+env SF_CARD_LAY_FROM 0
+stroke 0.62 0.42 0.64 0.41 0.1 hold
+mouse_by 13.47 5.50
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by -13.47 -5.50
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by -13.47 5.50
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by 13.47 -5.50
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by 13.47 5.50
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by -13.47 -5.50
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by -13.47 5.50
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by 13.47 -5.50
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+wait 0.5
+expect_value live_move_active == 1
+expect_value card_keeps == 0
+remember luma@0.70,0.36 anew_a
+remember luma@0.62,0.42 anew_b
+remember luma@0.54,0.40 anew_c
+remember luma@0.60,0.50 anew_d
+release
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value moved > 200
+remember moved_sum whole
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value moved_exact == 0
+
+# Room taken at rest, then the same drag, each step once.
+env SF_CARD_KEEP 1
+wait 1.2
+wait_value card_room_wanted == 0 30
+expect_value card_room_mb > 0
+stroke 0.62 0.42 0.64 0.41 0.1 hold
+expect_value card_keeps == 1
+mouse_by 13.47 5.50
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by -13.47 -5.50
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by -13.47 5.50
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by 13.47 -5.50
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by 13.47 5.50
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by -13.47 -5.50
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by -13.47 5.50
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by 13.47 -5.50
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+wait 0.5
+expect_value live_move_active == 1
+expect_value card_keeps == 1
+shot live_card_kept_dragging
+expect_value luma@0.70,0.36 > $anew_a-3
+expect_value luma@0.70,0.36 < $anew_a+3
+expect_value luma@0.62,0.42 > $anew_b-3
+expect_value luma@0.62,0.42 < $anew_b+3
+expect_value luma@0.54,0.40 > $anew_c-3
+expect_value luma@0.54,0.40 < $anew_c+3
+expect_value luma@0.60,0.50 > $anew_d-3
+expect_value luma@0.60,0.50 < $anew_d+3
+release
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value moved_sum > $whole*0.9999
+expect_value moved_sum < $whole*1.0001
+shot live_card_kept
+expect_value luma@0.70,0.36 > $anew_a-6
+expect_value luma@0.70,0.36 < $anew_a+6
+expect_value luma@0.62,0.42 > $anew_b-6
+expect_value luma@0.62,0.42 < $anew_b+6
+expect_value luma@0.54,0.40 > $anew_c-6
+expect_value luma@0.54,0.40 < $anew_c+6
+expect_value luma@0.60,0.50 > $anew_d-6
+expect_value luma@0.60,0.50 < $anew_d+6
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value moved_exact == 0
+expect_value undo_steps == 0
+
+# Laid in pieces under way: the places are the drag's, a piece on the mesh changes nothing in them.
+env SF_CARD_LAY_FROM 24
+stroke 0.62 0.42 0.64 0.41 0.1 hold
+mouse_by 13.47 5.50
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by -13.47 -5.50
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by -13.47 5.50
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by 13.47 -5.50
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by 13.47 5.50
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by -13.47 -5.50
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by -13.47 5.50
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by 13.47 -5.50
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+wait 1
+expect_value card_keeps == 1
+expect_value live_move_on_mesh >= 24
+expect_value luma@0.70,0.36 > $anew_a-3
+expect_value luma@0.70,0.36 < $anew_a+3
+expect_value luma@0.62,0.42 > $anew_b-3
+expect_value luma@0.62,0.42 < $anew_b+3
+expect_value luma@0.54,0.40 > $anew_c-3
+expect_value luma@0.54,0.40 < $anew_c+3
+expect_value luma@0.60,0.50 > $anew_d-3
+expect_value luma@0.60,0.50 < $anew_d+3
+release
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value moved_sum > $whole*0.9999
+expect_value moved_sum < $whole*1.0001
+
+# The next drag right after it, on a turned view: from where the first one left the points.
+camera 35 10
+stroke 0.52 0.42 0.54 0.41 0.1 hold
+expect_value card_keeps == 1
+mouse_by 13.47 5.50
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by -13.47 -5.50
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by -13.47 5.50
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by -13.47 0.00
+mouse_by 13.47 -5.50
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+wait 0.5
+expect_value card_keeps == 1
+remember luma@0.70,0.36 turned_a
+remember luma@0.62,0.42 turned_b
+remember luma@0.54,0.40 turned_c
+remember luma@0.60,0.50 turned_d
+shot live_card_kept_turned
+release
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 2
+expect_value luma@0.70,0.36 > $turned_a-6
+expect_value luma@0.70,0.36 < $turned_a+6
+expect_value luma@0.62,0.42 > $turned_b-6
+expect_value luma@0.62,0.42 < $turned_b+6
+expect_value luma@0.54,0.40 > $turned_c-6
+expect_value luma@0.54,0.40 < $turned_c+6
+expect_value luma@0.60,0.50 > $turned_d-6
+expect_value luma@0.60,0.50 < $turned_d+6
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value moved_exact == 0
+expect_value undo_steps == 0
+
+# Another brush: the room is given back.
+click "Standard##brush.standard"
+expect_value card_room_wanted == 0
+expect_value card_room_mb == 0

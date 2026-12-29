@@ -540,6 +540,7 @@ void App::commitSolverBatch() {
             SDL_Log("drag: %zu steps x %zu laid under way in %.0f ms, %zu more came in meanwhile", n, liveMove_.mirrors.size(), double(SDL_GetTicksNS() - layBegan_) * 1e-6, liveMove_.run.count() - n);
         liveMove_.run.drop(n);
         liveMove_.onMesh += n;
+        SF_SPAN("drag: goes on from the new points");
         renderer_.setCardRun(s.uploadId, liveMove_.run, liveMove_.mirrors, Renderer::CardRunAt::NewStart); // (false: buildGhost finds out and lays the rest)
         s.prepSeconds = 0.0;
         if (!strokeFinishing_) asyncStroke_ = false;
@@ -787,6 +788,13 @@ bool App::liveStepsBegin(CardRun run, const glm::vec3& center, std::shared_ptr<c
     return true;
 }
 
+void App::cardAheadSoon() {
+    const char* keep = std::getenv("SF_CARD_KEEP");
+    const bool soon = liveMoveEnabled() && !(keep && *keep == '0') && !paintMode_ && !activeRecipe() && activeBrush() == BrushType::KelvinGrab;
+    const uint32_t id = soon ? doc_.meshKey(doc_.activePart) : 0;
+    renderer_.setCardAhead(id, id && renderer_.cardWantsFrame() ? freeCardMemoryMB() : 0);
+}
+
 bool App::liveElasticBegin() {
     if (strokeBrush_ != BrushType::KelvinGrab) return false;
     // (Options that hold some of the surface still need each point's weight on the card: not yet.)
@@ -805,6 +813,7 @@ void App::liveStepsGo(CardRun run) {
 }
 
 void App::liveStepsLay() {
+    SF_SPAN("drag: a round begins");
     if (!liveMove_.active || !liveMove_.steps || liveMove_.laid || drag_ != Drag::Stroke || strokeFinishing_ || asyncStroke_ || !interactiveStrokes_ || !liveMove_.run.kind->pieces) return;
     // (Steps times copies: what a point goes through. SF_CARD_LAY_FROM: tests and measurements; 0: never.)
     const char* v = std::getenv("SF_CARD_LAY_FROM");
@@ -830,8 +839,11 @@ void App::liveStepsLay() {
     s.view.hitProbe = nullptr;
     s.view.settings = dabSettings();
     s.uploadId = doc_.meshKey(doc_.activePart);
-    renderer_.setPersistentUpload(fastUploadOn());
-    renderer_.bindStrokeUpload(s.uploadId, s.upload);
+    {
+        SF_SPAN("drag: a round's upload readied");
+        renderer_.setPersistentUpload(fastUploadOn());
+        renderer_.bindStrokeUpload(s.uploadId, s.upload);
+    }
     s.prepare = &displayedMesh() == &doc_.mesh;
     layBegan_ = SDL_GetTicksNS();
     asyncStroke_ = true; // (the mesh is the solver thread's: whoever needs it waits, pumpStroke takes the round in; a lift meanwhile lays the rest after it)

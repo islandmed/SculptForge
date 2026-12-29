@@ -5084,7 +5084,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
         }
         pictureHeld_ = false; // (the view or the window changed: the scene again)
     }
-    if (!viewport.secondary) aheadOfPicture(settings);
+    if (!viewport.secondary) aheadOfPicture(settings), aheadOfCard(settings);
     pictureFrom_ = glm::ivec3(0);
     viewDrawnWaiting_ += viewMayStand_ && stood.empty();
     // The view target as this frame left it, for holdPicture: what of it goes where in the window.
@@ -6755,9 +6755,9 @@ bool Renderer::setCardRun(uint32_t id, const CardRun& all, std::span<const SymCo
         cardShares_ = shares;
         cardSeen_ = 0;
         grabId_ = id;
-        // (SF_CARD_KEEP=1, a measurement: each whole step is worked out once, render/CardKept.h)
+        // Each whole step is worked out once (render/CardKept.h), if the room for it was taken at rest; else a frame goes through all of them. (SF_CARD_KEEP=0: always so.)
         const char* keep = std::getenv("SF_CARD_KEEP");
-        if (keep && *keep == '1' && !shares && run.kind->own == 0 && run.kind->pieces && vertexIdHasBase_ && !waitsFor(id) && cardKept_.room(slot->order.size()))
+        if (!(keep && *keep == '0') && !shares && run.kind->own == 0 && run.kind->pieces && vertexIdHasBase_ && !waitsFor(id) && cardKept_.ready(slot->order.size()))
             cardKept_.begin(slot->order.clusters().size());
         else cardKept_.end();
     } else if (grabId_ != id || !grab_.steps() || !grab_.fits(slot->order)) return false;

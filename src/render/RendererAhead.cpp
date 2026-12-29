@@ -214,6 +214,29 @@ void Renderer::aheadOfPicture(const RenderSettings& settings) {
     aheadCarried_ = aheadSpent_;
 }
 
+void Renderer::aheadOfCard(const RenderSettings& settings) {
+    cardWanted_ = false;
+    if (grab_.steps()) return; // (a drag has them)
+    const MeshSlot* slot = nullptr;
+    for (const MeshSlot& s : slots_)
+        if (cardAhead_ != 0 && s.id == cardAhead_ && !s.micro && !s.outOfMemory && s.patches.empty()) slot = &s;
+    if (!slot) {
+        if (cardKept_.bytes()) cardKept_.release();
+        return;
+    }
+    const size_t slots = slot->order.size();
+    if (slot->fresh || slots == 0 || !vertexIdHasBase_ || neverAhead() || cardKept_.ready(slots) || cardKept_.refused(slots)) return;
+    cardWanted_ = true;
+    if (!aheadMay(settings)) return;
+    if (const size_t need = CardKept::bytesFor(slots) >> 20; cardKept_.bytes() == 0 && cardFreeMB_ && need * 2 > cardFreeMB_) {
+        SDL_Log("drag: %zu MB for kept places, the card has %llu left: long drags go the slower way", need, static_cast<unsigned long long>(cardFreeMB_));
+        cardKept_.refuse(slots);
+        cardWanted_ = false;
+        return;
+    }
+    cardWanted_ = cardKept_.rest(slots, {slot->vao, slot->grid.origin, slot->grid.step});
+}
+
 bool Renderer::makeAheadTarget(AheadTarget& t, int target) {
     gl::GenFramebuffers(1, &t.fbo);
     if (target == kFactsTarget) {

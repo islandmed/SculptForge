@@ -1253,6 +1253,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "live_move_active") return app_.liveMove_.active ? 1.0 : 0.0; // (a Move drag drawn by the GPU)
     if (name == "live_move_laid") return app_.liveMove_.active && app_.liveMove_.laid ? 1.0 : 0.0; // (... and the mesh has it already: its points are on their way to the card)
     if (name == "live_move_formula") return app_.liveMove_.active && app_.grabField_.formula ? 1.0 : 0.0; // (... from the falloff's formula, no list of weights)
+    if (name == "card_keeps") return app_.renderer_.cardKeeps() ? 1.0 : 0.0; // a drag on the card whose whole steps are worked out once
+    if (name == "card_room_wanted") { // the room for that is still to be taken, at rest
+        if (!app_.testPicture_) app_.cardAheadSoon(), app_.benchmarkDrawMs(0); // (as stroke_programs_wanted)
+        return app_.renderer_.cardWantsFrame() ? 1.0 : 0.0;
+    }
+    if (name == "card_room_mb") return double(app_.renderer_.cardKeptBytes()) / 1048576.0;
     if (name == "live_move_on_mesh") return app_.liveMove_.active && app_.liveMove_.steps ? double(app_.liveMove_.onMesh) : 0.0; // (... so many more are on the mesh already)
     if (name == "live_move_pieces") return app_.liveMove_.active && app_.liveMove_.steps ? double(app_.liveMove_.run.count()) : 0.0; // (... a drag of so many steps)
     if (name == "live_move_pull") return glm::length(app_.liveMove_.delta); // (how far it is pulled in the picture; the mesh has it once the pen lifts)

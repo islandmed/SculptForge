@@ -191,7 +191,8 @@ int kept() {
             std::vector<glm::vec4> anew[2], once[2];
             send(cardNumbers(drag, copies, nullptr, 0));
             draw(anew);
-            bool ok = keep.room(order.size()) && card.setSteps(drag, order, false);
+            for (int i = 0; i < 8 && keep.rest(order.size(), {vao, grid.origin, grid.step}); ++i) {} // (as at rest: a piece a call)
+            bool ok = keep.ready(order.size()) && card.setSteps(drag, order, false);
             keep.begin(order.clusters().size());
             size_t reached = 0, began = 0, first = 0;
             for (size_t a = 0, n = 1; a < drag.whole && ok; a += n) { // (a frame has one to seven new steps)
@@ -232,6 +233,8 @@ int kept() {
             bad += !ok;
             card.dropSteps();
         }
+    keep.refuse(order.size()); // (a card without the room: a drag finds nothing ready, and the card isn't asked again)
+    if (keep.bytes() != 0 || keep.ready(order.size()) || keep.rest(order.size(), {vao, grid.origin, grid.step}) || !keep.refused(order.size())) ++bad, std::printf("  FAILED: refused, and yet asked\n");
     keep.release(), card.release();
     if (keep.bytes() != 0 || gl::GetError() != GL_NO_ERROR) ++bad, std::printf("  FAILED: a GL error, or room not given back\n");
     return bad;

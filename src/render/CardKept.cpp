@@ -8,6 +8,8 @@
 #include <SDL3/SDL_log.h>
 
 #include <algorithm>
+#include <chrono>
+#include <cstdlib>
 #include <string>
 #include <utility>
 
@@ -65,29 +67,25 @@ GLuint shader(GLenum kind, const std::string& text) {
     const char* p = text.c_str();
     gl::ShaderSource(s, 1, &p, nullptr);
     gl::CompileShader(s);
-    GLint ok = 0;
-    gl::GetShaderiv(s, GL_COMPILE_STATUS, &ok);
-    if (ok) return s;
-    char log[1024] = {};
-    gl::GetShaderInfoLog(s, sizeof log, nullptr, log);
-    SDL_Log("drag: kept places: a shader does not compile: %s", log);
-    gl::DeleteShader(s);
-    return 0;
+    return s;
 }
-GLuint program(const std::string& vs, const std::string& fs) {
-    const GLuint v = shader(GL_VERTEX_SHADER, vs), f = shader(GL_FRAGMENT_SHADER, fs);
-    GLuint p = 0;
-    if (v && f) {
-        p = gl::CreateProgram();
-        gl::AttachShader(p, v), gl::AttachShader(p, f), gl::LinkProgram(p);
-        GLint ok = 0;
-        gl::GetProgramiv(p, GL_LINK_STATUS, &ok);
-        if (!ok) SDL_Log("drag: kept places: a program does not link"), gl::DeleteProgram(p), p = 0;
-    }
-    if (v) gl::DeleteShader(v);
-    if (f) gl::DeleteShader(f);
+GLuint program(const std::string& vs, const std::string& fs) { // (asked for in linked())
+    const GLuint v = shader(GL_VERTEX_SHADER, vs), f = shader(GL_FRAGMENT_SHADER, fs), p = gl::CreateProgram();
+    gl::AttachShader(p, v), gl::AttachShader(p, f), gl::LinkProgram(p);
+    gl::DeleteShader(v), gl::DeleteShader(f); // (they go with the program)
     return p;
 }
+bool linked(GLuint p) {
+    GLint ok = 0;
+    if (p) gl::GetProgramiv(p, GL_LINK_STATUS, &ok);
+    if (ok) return true;
+    char log[1024] = {};
+    if (p) gl::GetProgramInfoLog(p, sizeof log, nullptr, log);
+    SDL_Log("drag: kept places: a program does not link: %s", log);
+    return false;
+}
+
+double msSince(std::chrono::steady_clock::time_point t) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(); }
 
 // What the passes change, put back at the end.
 struct State {
@@ -110,19 +108,63 @@ struct State {
 
 } // namespace
 
-bool CardKept::programs() {
-    if (first_ && step_) return true;
-    if (failed_) return false;
+void CardKept::hand() {
+    if (failed_) return;
     if (!first_) first_ = program(std::string(kFirstVS) + cardPlaceShader() + kDecode + kFirstMain, kFirstFS);
     if (!step_) step_ = program(kStepVS, "#version 330 core\n" + cardShader(cardKinds(), CardStage::Fragment) + kDecode + kStepMain);
-    failed_ = !first_ || !step_;
-    return !failed_;
+}
+
+bool CardKept::programs() {
+    if (linked_) return true;
+    if (failed_) return false;
+    hand();
+    linked_ = linked(first_) && linked(step_);
+    if (!linked_)
+        for (GLuint* p : {&first_, &step_})
+            if (*p) gl::DeleteProgram(*p), *p = 0;
+    failed_ = !linked_;
+    return linked_;
+}
+
+// (Many drivers finish a program, and give a texture its memory, only at the first draw.)
+void CardKept::firstDraw(const Points& points) {
+    const State state;
+    const GLuint none[4] = {};
+    for (const GLuint f : {placesFbo_, stripFbo_}) gl::BindFramebuffer(GL_FRAMEBUFFER, f), gl::ClearBufferuiv(0x1800 /* GL_COLOR */, 0, none);
+    const auto at = [](GLuint p, const char* n) { return gl::GetUniformLocation(p, n); };
+    gl::BindFramebuffer(GL_FRAMEBUFFER, placesFbo_);
+    gl::Viewport(0, 0, kWide, high_);
+    gl::UseProgram(first_);
+    gl::Uniform3fv(at(first_, "uGridOrigin"), 1, &points.gridOrigin.x);
+    gl::Uniform1f(at(first_, "uGridStep"), points.gridStep);
+    gl::Uniform2i(at(first_, "uSize"), kWide, high_);
+    gl::BindVertexArray(points.vao);
+    gl::DrawArrays(GL_POINTS, 0, 1); // (a drag draws each of its clusters in anew)
+}
+
+bool CardKept::rest(size_t slots, const Points& points) {
+    if (slots == 0 || ready(slots) || refused(slots)) return false;
+    static const bool log = std::getenv("SF_FRAME_LOG") != nullptr;
+    const auto start = std::chrono::steady_clock::now();
+    const char* what = "";
+    if (stage_ == Stage::None || slots_ != slots) {
+        if (places_) release();
+        hand();
+        slots_ = slots, stage_ = Stage::Handed, what = "the shaders, to the driver";
+    } else if (stage_ == Stage::Handed) {
+        if (room(slots)) stage_ = Stage::Room;
+        else refuse(slots);
+        what = "the room";
+    } else {
+        if (programs()) firstDraw(points), stage_ = Stage::Ready;
+        else refuse(slots);
+        what = "the shaders asked for, and a first draw";
+    }
+    if (log) SDL_Log("drag: kept places at rest: %s, %.1f ms, %zu MB", what, msSince(start), bytes() >> 20);
+    return !ready(slots) && !refused(slots);
 }
 
 bool CardKept::room(size_t slots) {
-    if (places_ && slots_ == slots) return true;
-    release();
-    if (slots == 0 || !programs()) return false;
     GLint largest = 0;
     gl::GetIntegerv(0x0D33 /* GL_MAX_TEXTURE_SIZE */, &largest);
     high_ = int((slots + size_t(kWide) - 1) / size_t(kWide));
@@ -145,10 +187,8 @@ bool CardKept::room(size_t slots) {
     make(strip_, stripFbo_, kStrip);
     gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo));
     if (!vao_) gl::GenVertexArrays(1, &vao_);
-    slots_ = slots;
     if (const GLenum e = gl::GetError(); e == GL_NO_ERROR && whole) return true;
     else SDL_Log("drag: no room for kept places (0x%x), %zu MB", unsigned(e), bytes() >> 20);
-    release();
     return false;
 }
 
@@ -157,7 +197,7 @@ void CardKept::release() {
         if (*t) gl::DeleteTextures(1, t), *t = 0;
     for (GLuint* f : {&placesFbo_, &stripFbo_})
         if (*f) gl::DeleteFramebuffers(1, f), *f = 0;
-    slots_ = 0, high_ = 0, on_ = false;
+    slots_ = 0, high_ = 0, on_ = false, stage_ = Stage::None;
 }
 
 void CardKept::bind() const {
@@ -168,7 +208,7 @@ void CardKept::bind() const {
 
 bool CardKept::take(const UploadOrder& order, const std::function<bool(uint32_t)>& reaches, const Points& points, int cardUnit, size_t steps) {
     const auto clusters = order.clusters();
-    if (!on_ || !places_ || slots_ != order.size() || kept_.size() != clusters.size() || !programs()) return false;
+    if (!on_ || !ready(order.size()) || kept_.size() != clusters.size()) return false;
     struct Run {
         size_t begin, end;
     };

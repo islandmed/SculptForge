@@ -397,6 +397,12 @@ public:
     // the Part as it was last drawn; a press before that would wait for them.
     // `soon`: the next one may be: their programs go to the driver with the first frame of the app, whatever is shown.
     void setPictureAhead(bool on, bool soon) { pictureAhead_ = on, aheadSoon_ = soon; }
+    // The brush in hand is drawn on the card, on this Part (0: none is): its kept places (render/CardKept.h) are made while the view rests, and given back once
+    // it is put away. `freeMB`: what the card has left, 0 if it doesn't say.
+    void setCardAhead(uint32_t id, uint64_t freeMB) { cardAhead_ = id, cardFreeMB_ = freeMB; }
+    bool cardWantsFrame() const { return cardWanted_; }
+    bool cardKeeps() const { return cardKept_.on() && grab_.steps(); }
+    size_t cardKeptBytes() const { return cardKept_.bytes(); }
     bool pictureProgramsReady() const { return aheadPicture_; }
     // While a stroke is on its way to the mesh or the card the frames go on: with `on`, a view drawn in full is not drawn again until something in it
     // changes; its resolved picture is shown (viewStands). The first frame that differs in anything draws it.
@@ -1021,6 +1027,9 @@ private:
     GLuint waitBuffer_ = 0, waitTexture_ = 0;
     GLuint cardBuffer_ = 0, cardTexture_ = 0; // (setCardRun: the numbers)
     CardKept cardKept_;                       // (... each point after the drag's whole steps)
+    uint32_t cardAhead_ = 0;
+    uint64_t cardFreeMB_ = 0;
+    bool cardWanted_ = false;
     void sendCardNumbers(const std::vector<glm::vec4>& data);
     const GrabField* cardShares_ = nullptr;   // (... the points' weights, if they have some)
     size_t cardLanded_ = 0;                   // (CardRun::before, as last told)
@@ -1059,6 +1068,7 @@ private:
     void aheadUsed(int features);
     void aheadOfStroke(const MeshSlot& s, int features, const RenderSettings& settings, const std::function<void(const MeshProgram*)>& use);
     void aheadOfPicture(const RenderSettings& settings);
+    void aheadOfCard(const RenderSettings& settings);
     static bool makeAheadTarget(AheadTarget& t, int target);
     static void dropAheadTarget(AheadTarget& t);
     std::set<int> aheadDone_;
