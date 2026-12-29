@@ -25,7 +25,6 @@
 #include <thread>
 #include <cmath>
 #include <cstdlib>
-#include <optional>
 #include <utility>
 #if defined(__linux__) && !defined(__ANDROID__)
 #include <sched.h>
@@ -156,11 +155,6 @@ void App::StrokeSolver::loop() {
             app.screenFirstLay(*picture);
             dropped = picture->turn.load() == App::PictureStroke::Dropped, picture = nullptr;
         }
-        // Beside a drag that is being drawn: on cores of its own. A job that finds the shared pool taken by a frame runs on this one thread to its end, and
-        // the lay is a few long jobs (28M, 24 steps mirrored: 5 s instead of half a one).
-        std::optional<ThreadPool> own;
-        std::optional<PoolInstead> beside;
-        if (laySteps > 0 || (finalize && grab && grabSteps)) own.emplace(std::max(1, ThreadPool::shared().threads() - 1)), beside.emplace(*own);
         if (laySteps > 0) hold(grabWaitMs);
         if (laySteps > 0) app.doc_.sculptor.layCard(app.doc_.mesh, app.doc_.bvh, grabRun, grabCopies, grabShares.get()), grabRun = {}, grabShares.reset();
         if (finalize && grab) {
