@@ -116,7 +116,7 @@ public:
                     const int done = std::min(int(given_ * float(parts) + 1.5f), parts); // (with this one, of the step)
                     const float way = done == parts ? travelled : travelled - spacing * (float(parts - done) / float(parts));
                     if (!(way <= len)) break;
-                    const float u = std::max(way, 0.0f) / len;
+                    const float u = (done == parts ? way : std::max(way, 0.0f)) / len; // (a smaller brush by now: the dab itself lies a hair behind, as ever)
                     PathDab d;
                     d.share = float(done) / float(parts) - given_;
                     given_ = done == parts ? 0.0f : float(done) / float(parts);

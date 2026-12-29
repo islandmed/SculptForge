@@ -224,7 +224,7 @@ TEST(screen_sculpt_a_press_beside_the_model_begins_where_the_pen_comes_onto_it) 
     CHECK(!mine.pen(at(BrushType::Clay, path(s, kSpacing)[0]))); // (no surface under the brush, and nothing laid)
     CHECK(mine.dabs() == 0);
     mine.lift();
-    const std::vector<PathDab> fine = path(s, 0.2f * kSpacing);
+    const std::vector<PathDab> fine = path(s, kSpacing, 5);
     const size_t on = follow(mine, BrushType::Clay, fine);
     CHECK(on > 0 && on < fine.size());
     for (const PathDab& p : path(s, kSpacing)) today.dab(at(BrushType::Clay, p));
