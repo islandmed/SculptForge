@@ -16,6 +16,7 @@
 #include <glm/glm.hpp>
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,8 @@ class CommandRegistry;
 class ScreenPolygon;
 
 bool maskClear(Mesh& mesh);
+// Leaves no mask where none of its values holds anything: false when one does. Reads all of it only if none of `touched` holds.
+bool maskDropEmpty(Mesh& mesh, std::span<const uint32_t> touched);
 bool maskAll(Mesh& mesh);
 bool maskInvert(Mesh& mesh);
 // Averages each value with its neighbours `iterations` times (softens edges).

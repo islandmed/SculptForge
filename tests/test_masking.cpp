@@ -927,13 +927,45 @@ TEST(mask_undone_leaves_no_mask) {
     step("redo");
     CHECK(!d.mesh.hasMask());
     step("undo");
-    // Rubbed out by hand until nothing is left: that stroke itself leaves the list as it always did; undone and done again, there is none.
-    int strokes = 0;
-    while (countMasked(d.mesh, 0.0f) > 0 && strokes < 40) maskStroke(d, at, 1.2f, true, none), ++strokes;
-    std::printf("  rubbed out by hand: %zu points still hold something after %d strokes\n", countMasked(d.mesh, 0.0f), strokes);
-    CHECK(countMasked(d.mesh, 0.0f) == 0);
+    // Inverted from all masked: that leaves the list as it always did; undone and done again, there is none.
+    CHECK(registry().execute(d, "mask_all").ok && registry().execute(d, "mask_invert").ok);
     step("undo");
-    CHECK(countMasked(d.mesh, 0.0f) > 0);
+    CHECK(countMasked(d.mesh) == d.mesh.vertexCount());
     step("redo");
     CHECK(!d.mesh.hasMask());
+}
+
+// The eraser takes a share of what is there with every dab. Where that comes to nothing, the end of the stroke leaves no mask; undo and redo as ever.
+TEST(mask_rubbed_out_leaves_no_mask) {
+    const glm::vec3 at(0.0f, 0.0f, 1.0f);
+    const Symmetry none{false, false, false};
+    // On a model without one: nothing to undo, and still none.
+    Document d = makeDoc(makeIcosphere(4));
+    maskStroke(d, at, 0.4f, true, none);
+    CHECK(!d.mesh.hasMask() && !d.undo.undo(d.mesh, d.bvh));
+    maskStroke(d, at, 0.4f, false, none);
+    const std::vector<float> first = d.mesh.mask;
+    // A brush far larger than the model: next to all of it goes with each dab.
+    int strokes = 0;
+    std::vector<float> last;
+    for (; d.mesh.hasMask() && strokes < 60; ++strokes) last = d.mesh.mask, maskStroke(d, at, 40.0f, true, none);
+    CHECK(!d.mesh.hasMask() && strokes > 0 && strokes < 60);
+    CHECK(d.undo.undo(d.mesh, d.bvh) && d.mesh.mask == last);
+    CHECK(d.undo.redo(d.mesh, d.bvh) && !d.mesh.hasMask());
+    for (int i = 0; i < strokes; ++i) CHECK(d.undo.undo(d.mesh, d.bvh));
+    CHECK(d.mesh.mask == first);
+    // (figures, nothing asked of them) As a person does, with a brush three times, twice and as wide as the masked spot. What the shading shows is
+    // Clusters.h packMask(): a byte, so nothing under half a 255th.
+    for (const float wide : {3.0f, 2.0f, 1.0f}) {
+        Document by = makeDoc(makeIcosphere(6));
+        maskStroke(by, at, 0.4f, false, none);
+        const size_t masked = countMasked(by.mesh, 0.0f);
+        for (int n = 1; n <= 32 && by.mesh.hasMask(); ++n) {
+            maskStroke(by, at, 0.4f * wide, true, none);
+            if ((n & (n - 1)) != 0) continue;
+            const float most = by.mesh.hasMask() ? *std::max_element(by.mesh.mask.begin(), by.mesh.mask.end()) : 0.0f;
+            std::printf("  rubbed out by hand, brush %.0f x the spot, %2d strokes of 3 dabs: %zu of %zu points still hold something, the most %.3g, shown in the shading: %zu\n", double(wide), n,
+                        countMasked(by.mesh, 0.0f), masked, double(most), countMasked(by.mesh, 0.5f / 255.0f));
+        }
+    }
 }

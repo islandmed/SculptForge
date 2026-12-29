@@ -25,8 +25,10 @@
 #include <mutex>
 #include <new>
 #include <unordered_map>
+#include <utility>
 
 #include "core/LegacyNames.h"
+#include "core/Masking.h"
 
 namespace sf {
 
@@ -877,6 +879,7 @@ bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
     topologyHeld_ = false;
     blendMoves_.clear();
     blendTargets_.clear();
+    maskMesh_ = nullptr;
     microMesh_ = nullptr;
     microBase_ = -1;
     inkKeep_ = keepEditable, inkOk_ = true, inkHead_ = false;
@@ -1595,6 +1598,8 @@ UndoRecord Sculptor::endStroke() {
     clayKeptDeep_ = clayStart_.count;
     clayStart_ = StartStore();
     std::vector<uint32_t>().swap(capStamp_), std::vector<glm::vec3>().swap(capStart_), std::vector<float>().swap(capMax_);
+    // Rubbed out until nothing is left, or on a model with no mask: none, as Clear Mask leaves it.
+    if (Mesh* m = std::exchange(maskMesh_, nullptr)) maskDropEmpty(*m, record_.mask.indices);
     clearRecorded();
     active_ = false;
     grabVerts_.clear();
