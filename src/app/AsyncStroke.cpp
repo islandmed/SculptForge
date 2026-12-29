@@ -16,7 +16,6 @@
 #include "core/HardwareProfile.h"
 #include "core/MemoryGuard.h"
 #include "core/PerfTrace.h"
-#include "core/PictureMemory.h"
 #include "core/Sculpt.h"
 #include "core/ThreadPool.h"
 #include "core/TierConfig.h"
@@ -948,28 +947,6 @@ void App::cardAheadSoon() {
     const bool soon = liveMoveEnabled() && !(keep && *keep == '0') && !paintMode_ && !activeRecipe() && activeBrush() == BrushType::KelvinGrab;
     const uint32_t id = soon ? doc_.meshKey(doc_.activePart) : 0;
     renderer_.setCardAhead(id && !cardRoomShort(id) ? id : 0);
-}
-
-// Looks once a second. The room is held: it goes when the account says so or when memory is tight as the tier's guard sees it (which waits two seconds
-// before it takes anything else). It isn't: twice of it has to be there beside that, so that it doesn't come and go.
-bool App::cardRoomShort(uint32_t id) {
-    static const bool test = !options_.uiTest.empty() || !options_.benchmarkScript.empty();
-    const char* said = std::getenv("SF_CARD_FREE_MB"); // (tests: so much is left on the card; without it a test doesn't look, as the tier's guard)
-    const double now = double(SDL_GetTicksNS()) * 1e-9;
-    if (!said && now < cardRoomLook_) return cardRoomShort_;
-    cardRoomLook_ = now + 1.0;
-    const size_t held = renderer_.cardKeptBytes(), need = held ? 0 : renderer_.cardRoomBytes(id);
-    const PictureMemory& account = PictureMemory::shared();
-    bool shortNow = held ? account.mustGo(PictureMemory::Kind::Places) : need && !account.room(PictureMemory::Kind::Places, need);
-    if (said || (hwProfile_ && !test)) {
-        const uint64_t twice = (uint64_t(need) * 2) >> 20, card = said ? uint64_t(std::atoll(said)) : freeCardMemoryMB(), free = said ? 0 : uint64_t(availableMemoryBytes() >> 20);
-        const auto left = [&](uint64_t mb, uint64_t off) { return mb ? std::max<uint64_t>(1, mb - std::min(mb, off)) : 0; }; // (0: unknown)
-        shortNow = shortNow || TierMemoryGuard::tight(left(free, card ? 0 : twice), hwProfile_ ? hwProfile_->profile.hardware.ramMB : 0, left(card, twice));
-        if (shortNow != cardRoomShort_)
-            SDL_Log("drag: kept places %s (%llu MB on the card, %llu MB free, 0 = unknown)", shortNow ? held ? "given back, memory is short" : "not taken, memory is short: long drags go the slower way" : "may be taken again",
-                    static_cast<unsigned long long>(card), static_cast<unsigned long long>(free));
-    }
-    return cardRoomShort_ = shortNow;
 }
 
 bool App::liveElasticBegin() {

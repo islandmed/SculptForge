@@ -711,7 +711,7 @@ private:
     bool screenFirstOn() const;
     bool screenFirstAhead() const; // the shown model is one for them: their programs are made while the view rests
     void cardAheadSoon();          // (AsyncStroke.cpp) the brush in hand is drawn on the card: what its drag needs is made at rest
-    bool cardRoomShort(uint32_t id); // ... but no room kept for it while memory is tight: it is the first to go
+    bool cardRoomShort(uint32_t id); // (PanelHardwareTier.cpp) ... but no room kept for it while memory is tight: it is the first to go
     double cardRoomLook_ = 0.0;      // (when it looks again)
     bool cardRoomShort_ = false;
     bool screenFirstSoon() const;  // this app and card may have such a model later
