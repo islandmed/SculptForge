@@ -33,6 +33,12 @@ run remesh resolution=32
 wait 0.3
 expect "Undo##daz"
 shot changed
+# Closed without Undo: Send back says nothing went, with the same way back.
+click "Close##daz"
+click "###daz.back_title"
+wait 0.3
+expect_text Nothing was sent.
+shot not_sent
 click "Undo##daz"
 wait 0.3
 click "###daz.back_title"
@@ -46,6 +52,28 @@ expect "Set up##daz"
 shot setup
 click "Set up##daz"
 expect_status "Scripts set up: 6 files written"
+
+# Dynamic topology on a figure that came from DAZ Studio: said once, with the way to turn it off.
+run dyntopo enabled=true detail=50
+wait 0.3
+expect "Turn it off##daz"
+shot dyntopo
+click "Turn it off##daz"
+
+# Poser's set-up, then the same folder after someone changed one of the scripts: it is kept unless the box is ticked.
+copy data/daz/send1 sf_ui_poser
+choose_file poser_folder sf_ui_poser
+wait 0.3
+expect "Set up##daz"
+shot setup_poser
+click "Set up##daz"
+expect_status "Scripts set up"
+copy data/daz/send1/manifest.json "sf_ui_poser/Runtime/Python/poserScripts/ScriptsMenu/RAMWorks SculptForge Bridge/Send to SculptForge.py"
+choose_file poser_folder sf_ui_poser
+wait 0.3
+expect "Replace the changed files##daz"
+shot setup_changed
+key escape
 
 # 1280 wide, then the longest wording of the button (Brazilian Portuguese), then the SculptForge layout's bar.
 window_size 1280 720

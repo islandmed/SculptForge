@@ -12,6 +12,7 @@
 #include "core/Multires.h"
 #include "io/DazBridge.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -247,7 +248,9 @@ void App::drawDazDialogs() {
     centreNext();
     if (app && ImGui::Begin((named("Set up %s", app->name) + "###dazsetup").c_str(), nullptr, kFlags)) {
         ImGui::PushTextWrapPos(520.0f * sc);
-        ImGui::TextUnformatted(tr("SculptForge will write these files:"));
+        const bool inPlace = std::all_of(dazSetup_->files.begin(), dazSetup_->files.end(),
+                                         [](const PoseFile& f) { return f.state == PoseFile::State::Same; });
+        ImGui::TextUnformatted(inPlace ? tr("Already set up: these files are in place.") : tr("SculptForge will write these files:"));
         ImGui::TextDisabled("%s", dazSetup_->folder.c_str());
         bool changed = false;
         for (const PoseFile& f : dazSetup_->files) {
@@ -267,7 +270,7 @@ void App::drawDazDialogs() {
             ImGui::Checkbox(tr("Replace the changed files##daz"), &dazSetup_->replace);
         }
         ImGui::Spacing();
-        ImGui::TextWrapped("%s", daz ? tr("Then in DAZ Studio: Content Library > Scripts > RAMWorks > Send to SculptForge.")
+        ImGui::TextWrapped("%s", daz ? tr("Then in DAZ Studio: Content Library > Scripts > RAMWorks > RAMWorks SculptForge Bridge > Send to SculptForge.")
                                      : tr("Then restart Poser: Scripts > RAMWorks SculptForge Bridge > Send to SculptForge."));
         ImGui::TextDisabled("%s", tr("Scripts by RAMWorks & Claude (CC BY 4.0)."));
         ImGui::PopTextWrapPos();
