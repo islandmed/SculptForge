@@ -14,6 +14,7 @@ brush_size 60
 click "Standard##brush.standard"
 wait 0.3
 remember mesh_points_hash start
+# (Every dab so far is placed before the mesh is touched, wait_value picture_dabs_waiting: the pen's ray goes through hidden faces, so a dab that waits lands elsewhere.)
 # nobody touches the mesh: laid ahead
 env SF_PICTURE_LAY_AHEAD 1
 pen_press 0.300 0.400 0.6
@@ -48,6 +49,7 @@ env SF_PICTURE_LAY_AHEAD 1
 pen_press 0.300 0.400 0.6
 pen_sample 0.340 0.390 0.6
 pen_sample 0.380 0.380 0.6
+wait_value picture_dabs_waiting == 0 60
 expect_value mesh_masked_by_hand == 1
 pen_sample 0.420 0.370 0.6
 expect_value picture_ahead_caught == 1
@@ -79,6 +81,7 @@ env SF_PICTURE_LAY_AHEAD 0
 pen_press 0.300 0.400 0.6
 pen_sample 0.340 0.390 0.6
 pen_sample 0.380 0.380 0.6
+wait_value picture_dabs_waiting == 0 60
 expect_value mesh_masked_by_hand == 1
 pen_sample 0.420 0.370 0.6
 pen_sample 0.460 0.360 0.6
@@ -107,6 +110,7 @@ env SF_PICTURE_LAY_AHEAD 1
 pen_press 0.300 0.400 0.6
 pen_sample 0.340 0.390 0.6
 pen_sample 0.380 0.380 0.6
+wait_value picture_dabs_waiting == 0 60
 expect_value mesh_hidden_by_hand == 1
 pen_sample 0.420 0.370 0.6
 expect_value picture_ahead_caught == 2
@@ -138,6 +142,7 @@ env SF_PICTURE_LAY_AHEAD 0
 pen_press 0.300 0.400 0.6
 pen_sample 0.340 0.390 0.6
 pen_sample 0.380 0.380 0.6
+wait_value picture_dabs_waiting == 0 60
 expect_value mesh_hidden_by_hand == 1
 pen_sample 0.420 0.370 0.6
 pen_sample 0.460 0.360 0.6
