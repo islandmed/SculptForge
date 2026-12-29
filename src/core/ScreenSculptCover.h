@@ -27,9 +27,10 @@ struct Shells; // core/Sculpt.h
 // ScreenSculpt::ground() at the press and for the list at lay(), so a dab's plane and its moves leave out the same points.
 // `depth` and `v` are those of pic.begin(): a point that is not behind what they show casts no ray. `shells`: the mesh's, shared and never copied (Sculptor::pressShells).
 // `brush`: its radius in the mesh's units. The mesh and `bvh` must stand still while it is asked (any thread). One eye: a mirrored copy of the stroke asks with its own.
-// ONE RAY A PIXEL: what lies in front at a pixel (its shell and depth) is asked once and kept. Another shell there, nearer than the point, and the same shell
-// all around the pixel with no step in depth: covered. Anything else: the point's own ray. AT THE LAY ONLY (layBegins): at the press and under the pen points
-// hardly share a pixel, so each asks its own ray. `pixels` false: never the pixels (to measure against).
+// ONE RAY A PIXEL, at the lay only (layBegins, atLay, rest): what lies in front at a pixel (its shell and depth) is asked once and kept. Another shell there, nearer
+// than the point, and the same shell all around the pixel with no step in depth: likely covered. rest() makes sure in the tree, at the point's very spot on the picture:
+// another shell lies there (a torn one has gaps narrower than a pixel), and no skin of the point's OWN shell in between, whatever its size and whichever way it faces:
+// its ray would meet that first, and a fold stays free. Anything else: the point's own ray. At the press and under the pen points hardly share a pixel, so each asks its own ray. `pixels` false: never the pixels (to measure against).
 class CoveredShells {
 public:
     CoveredShells(const Mesh& mesh, const BVH& bvh, const ScreenSculpt::View& v, std::shared_ptr<const std::vector<float>> depth,
@@ -39,12 +40,16 @@ public:
     // The same shells from another view, before the mesh may be asked: `brush` as above, and no picture.
     CoveredShells(const CoveredShells& of, const ScreenSculpt::View& v, float brush);
     bool operator()(uint32_t point) const;
-    // From here on the pixels' rays answer where they can, none of them kept from before: what a pixel's ray met is only good until the mesh moves. Before a lay's
-    // asking, on an object that lay alone asks: never one a press or the next stroke shares.
+    // A lay's asking, on an object that lay alone asks (never one a press or the next stroke shares): layBegins(), then atLay() of each point from any thread, then
+    // rest() once. Nothing is kept from a lay before: what a pixel's ray met is only good until the mesh moves. atLay() says false of a point a pixel covers, too, and
+    // keeps it: rest() lists those of them that are covered. Together they answer as the test above does.
     void layBegins() const;
+    bool atLay(uint32_t point) const;
+    std::vector<uint32_t> rest(const std::function<bool()>& stopped = {}) const; // (stopped: an empty list)
+    size_t freed() const { return counted(Freed); } // covered at the pixel, but not where they are, or under skin of their own: free
     const std::shared_ptr<const std::vector<float>>& depth() const { return depth_; }
     size_t found() const { return counted(Found); } // covered, of all asked so far
-    std::string counts() const; // shells, and of the points asked so far: facing away, not behind the picture, own rays cast, covered; pixels asked
+    std::string counts() const; // shells, and of the points asked so far: facing away, not behind the picture, own rays cast, covered; pixels asked; own rays for skin of their own in between, or no cover at their spot
 
 private:
     struct Front {
@@ -53,13 +58,21 @@ private:
     };
     Front front(int px, int py) const;                         // what the pixel's ray meets first, kept
     bool coveredAtPixel(float px, float py, float z, uint32_t own) const;
+    bool ask(uint32_t point, bool pixels) const;
+    bool coveredByRay(uint32_t point) const;
+    struct Told { // a point a pixel covers: where on the picture, how deep
+        uint32_t point;
+        float x, y, z;
+    };
+    struct Kept;
+    void overTile(std::span<const Told> tile, std::span<uint8_t> over) const; // `over`: which shells lie over each point at its spot, its own, another one
     const Mesh& mesh_;
     const BVH& bvh_;
     ScreenSculpt::View v_;
     std::shared_ptr<const std::vector<float>> depth_;
     std::shared_ptr<const Shells> shells_;
     // Each thread counts in a place of its own: at millions of points ten threads adding to one number took longer than two.
-    enum Count { Asked, Away, Open, Rays, Found, Pixels, Counts };
+    enum Count { Asked, Away, Open, Rays, Found, Pixels, Skin, Freed, Counts };
     struct Tally {
         std::atomic<size_t> of[Counts]{};
         char apart[256 - Counts * sizeof(std::atomic<size_t>)]; // (no two threads' on one cache line, 128 bytes at most)
@@ -67,6 +80,7 @@ private:
     void count(Count c) const;
     size_t counted(Count c) const;
     mutable std::array<Tally, 64> tallies_;
+    mutable std::shared_ptr<Kept> kept_; // what atLay() keeps for rest()
     mutable std::shared_ptr<std::atomic<uint64_t>> store_; // one a pixel, 0: not asked yet; null: not the lay yet, or no store
     bool pixelsWanted_ = true;
     glm::mat4 back_{1.0f};

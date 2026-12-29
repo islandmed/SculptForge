@@ -89,11 +89,20 @@ CoveredSides pictureFirst(const Mesh& m, const BVH& tree, const ScreenSculpt::Vi
 }
 
 // Points that one side finds covered and the other doesn't their images; how many are covered at all.
-size_t unlike(const CoveredSides& s, size_t points, size_t& covered) {
+size_t unlike(const CoveredSides& s, size_t points, size_t& covered, bool lay = false) { // `lay`: as a lay asks, a ray a pixel first
+    const auto all = [&](const CoveredShells& c) {
+        std::vector<uint8_t> is(points);
+        if (lay) c.layBegins();
+        for (size_t i = 0; i < points; ++i) is[i] = lay ? c.atLay(uint32_t(i)) : c(uint32_t(i));
+        if (lay)
+            for (const uint32_t i : c.rest()) is[i] = 1;
+        return is;
+    };
+    const std::vector<uint8_t> own = all(*s.own), image = all(*s.image);
     const size_t half = points / 2; // (the second half is the first one's image, point by point)
     size_t n = 0;
     for (size_t i = 0; i < points; ++i) {
-        const bool a = (*s.own)(uint32_t(i)), b = (*s.image)(uint32_t(i < half ? i + half : i - half));
+        const bool a = own[i] != 0, b = image[i < half ? i + half : i - half] != 0;
         n += a != b, covered += a;
     }
     return n;
@@ -175,8 +184,7 @@ TEST(screen_sculpt_mirrored_cover_is_the_same_on_both_sides) {
                     asWas += unlike(pictureFirst(m, tree, v, depth, shells, copy), m.positions.size(), none);
                     const CoveredSides sides = coveredSides(m, tree, v, depth, shells, kRadius, &copy);
                     const size_t n = unlike(sides, m.positions.size(), here);
-                    sides.own->layBegins(), sides.image->layBegins(); // (and as the lay asks: a ray a pixel first)
-                    const size_t l = unlike(sides, m.positions.size(), none);
+                    const size_t l = unlike(sides, m.positions.size(), none, true);
                     if (n || l) std::printf("  outline %d, pivot %.2f, eye %.1f %.1f %.1f%s: %zu unlike, at the lay %zu\n", k, double(pivot.x), double(way.x), double(way.y), double(way.z), ortho ? ", no perspective" : "", n, l);
                     now += n, nowAtLay += l, covered += here, some += here > 0;
                 }

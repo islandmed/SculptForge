@@ -42,6 +42,10 @@ public:
         }, 1 << 14);
         told_.set(list_.capacity() * sizeof(float));
     }
+    // These points are covered, found so after take() asked about them.
+    void cover(std::span<const uint32_t> points) {
+        for (const uint32_t v : points) list_[v] = kCovered;
+    }
 
     // All lists there are now, in bytes, and the most there were at once since forget() (four bytes a point: 56 MB for 14M points). Any thread.
     static size_t alive() { return alive_.load(std::memory_order_relaxed); }

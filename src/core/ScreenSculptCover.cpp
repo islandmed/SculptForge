@@ -5,6 +5,7 @@
 #include "core/ScreenSculptCells.h"
 
 #include "core/Sculpt.h"
+#include "core/ThreadPool.h"
 
 #include <algorithm>
 #include <atomic>
@@ -12,6 +13,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
+#include <mutex>
 
 namespace sf {
 
@@ -19,6 +22,8 @@ namespace {
 constexpr float kFacing = 0.1f; // (cosine; these two as Sculpt.cpp's kCoveredFacing and kVisibleLift)
 constexpr float kLift = 0.03f;  // radii: the hair a ray starts above its point
 constexpr float kBeyond = 1.25f; // of a dab's reach: its place on the mesh may differ this much from the picture's (ScreenSculptLay's kOff)
+constexpr int kTile = 16;         // pixels: rest() looks for skin a tile at a time
+constexpr uint8_t kOwn = 1, kOther = 2; // what lies over a point at its spot: its own shell, another one
 constexpr float kBeside = 0.02f; // radii more than its reach where its place is settled (ScreenSculptRay's balls have the same)
 
 // Along the view's axis, what a depth buffer's value stands for.
@@ -57,10 +62,24 @@ CoveredShells::CoveredShells(const CoveredShells& of, std::shared_ptr<const std:
 
 CoveredShells::CoveredShells(const CoveredShells& of, const ScreenSculpt::View& v, float brush) : CoveredShells(of.mesh_, of.bvh_, v, nullptr, of.shells_, brush) {}
 
-void CoveredShells::count(Count c) const {
+namespace {
+uint32_t myPlace() { // of 64, one a thread
     static std::atomic<uint32_t> threads{0};
     thread_local const uint32_t mine = threads.fetch_add(1, std::memory_order_relaxed) % 64u;
-    tallies_[mine].of[c].fetch_add(1, std::memory_order_relaxed);
+    return mine;
+}
+} // namespace
+
+struct CoveredShells::Kept {
+    struct alignas(128) Place {
+        std::mutex one; // (hardly ever waited for: a place is one thread's, or two's with more than 64)
+        std::vector<Told> told;
+    };
+    std::array<Place, 64> places;
+};
+
+void CoveredShells::count(Count c) const {
+    tallies_[myPlace()].of[c].fetch_add(1, std::memory_order_relaxed);
 }
 
 size_t CoveredShells::counted(Count c) const {
@@ -70,9 +89,9 @@ size_t CoveredShells::counted(Count c) const {
 }
 
 std::string CoveredShells::counts() const {
-    char text[200];
-    std::snprintf(text, sizeof(text), "%u shells, %zu points asked: %zu away, %zu not behind the picture, %zu by their own ray, %zu covered, %zu pixels asked", shells_ ? shells_->count : 0u, counted(Asked), counted(Away),
-                  counted(Open), counted(Rays), counted(Found), counted(Pixels));
+    char text[300];
+    std::snprintf(text, sizeof(text), "%u shells, %zu points asked: %zu away, %zu not behind the picture, %zu by their own ray, %zu covered, %zu pixels asked, %zu asked again for skin of their own in between or no cover at their spot (%zu free)", shells_ ? shells_->count : 0u, counted(Asked), counted(Away),
+                  counted(Open), counted(Rays), counted(Found), counted(Pixels), counted(Skin), counted(Freed));
     return text;
 }
 
@@ -81,6 +100,7 @@ void CoveredShells::layBegins() const {
     if (!ok_ || !pixelsWanted_) return;
     // (calloc's pages: made as they are met)
     store_.reset(static_cast<std::atomic<uint64_t>*>(std::calloc(size_t(v_.width) * size_t(v_.height), sizeof(uint64_t))), std::free);
+    kept_ = std::make_shared<Kept>();
 }
 
 CoveredShells::Front CoveredShells::front(int px, int py) const {
@@ -116,9 +136,11 @@ bool CoveredShells::coveredAtPixel(float px, float py, float z, uint32_t own) co
     return true;
 }
 
-bool CoveredShells::operator()(uint32_t i) const {
+bool CoveredShells::operator()(uint32_t i) const { return ask(i, false); }
+bool CoveredShells::atLay(uint32_t i) const { return ask(i, true); }
+
+bool CoveredShells::ask(uint32_t i, bool pixels) const {
     if (!ok_ || i >= shells_->id.size()) return false;
-    const std::vector<uint32_t>& shell = shells_->id;
     count(Asked);
     const glm::vec3 x = mesh_.positions[i];
     const glm::vec3 toward = ortho_ ? axis_ : glm::normalize(eye_ - x);
@@ -138,17 +160,207 @@ bool CoveredShells::operator()(uint32_t i) const {
             }
         }
     }
-    if (clip.w > 0.0f && coveredAtPixel((clip.x / clip.w * 0.5f + 0.5f) * float(v_.width), (clip.y / clip.w * 0.5f + 0.5f) * float(v_.height), -in.z, (*shells_).id[i])) {
-        count(Found);
-        return true;
+    if (pixels && store_ && clip.w > 0.0f) {
+        const Told t{i, (clip.x / clip.w * 0.5f + 0.5f) * float(v_.width), (clip.y / clip.w * 0.5f + 0.5f) * float(v_.height), -in.z};
+        if (coveredAtPixel(t.x, t.y, t.z, shells_->id[i])) {
+            Kept::Place& mine = kept_->places[myPlace()];
+            const std::lock_guard lock(mine.one);
+            mine.told.push_back(t);
+            return false;
+        }
     }
+    return coveredByRay(i);
+}
+
+bool CoveredShells::coveredByRay(uint32_t i) const {
     count(Rays);
+    const std::vector<uint32_t>& shell = shells_->id;
+    const glm::vec3 x = mesh_.positions[i], toward = ortho_ ? axis_ : glm::normalize(eye_ - x);
     RayHit hit;
     if (!bvh_.raycast(mesh_, x + toward * lift_, toward, hit)) return false;
     const uint32_t other = shell[mesh_.triangles[hit.triangle].x];
     if (other == ~0u || shell[i] == ~0u || other == shell[i]) return false; // (its own surface: a fold stays)
     count(Found);
     return true;
+}
+
+// The point's way to the eye is one spot on the picture. So: every triangle between what covers the tile and the tile's points, from the tree, and what lies over each
+// point at its very spot. Its own shell: looked for a little too wide all round (a hundredth of a pixel, a quarter of the lift). Another one: only where it surely is, and
+// in front of where the point's ray begins (a torn cover has gaps narrower than a pixel). Whatever is left open costs a ray, never a wrong answer.
+void CoveredShells::overTile(std::span<const Told> tile, std::span<uint8_t> over) const {
+    constexpr float kWide = 0.01f;
+    const float w = float(v_.width), h = float(v_.height), least = 0.25f * lift_;
+    const int x0 = int(tile[0].x) / kTile * kTile, y0 = int(tile[0].y) / kTile * kTile;
+    const auto cellOf = [&](const Told& t) { return size_t(int(t.y) - y0) * kTile + size_t(int(t.x) - x0); };
+    constexpr size_t kCells = size_t(kTile) * kTile;
+    // The points by pixel, the deepest of each, and what lies in front of any of them.
+    std::array<uint32_t, kCells + 1> from{};
+    std::array<float, kCells> deepest;
+    deepest.fill(-std::numeric_limits<float>::infinity());
+    float lid = std::numeric_limits<float>::infinity(), far = -lid;
+    glm::vec2 lo(lid), hi(far);
+    uint32_t only = shells_->id[tile[0].point]; // the points' shell; ~0u: several
+    for (const Told& t : tile) {
+        const size_t c = cellOf(t);
+        if (from[c + 1]++ == 0)
+            for (int dy = -1; dy <= 1; ++dy)
+                for (int dx = -1; dx <= 1; ++dx) lid = std::min(lid, front(int(t.x) + dx, int(t.y) + dy).z);
+        deepest[c] = std::max(deepest[c], t.z), far = std::max(far, t.z);
+        lo = glm::min(lo, glm::vec2(t.x, t.y)), hi = glm::max(hi, glm::vec2(t.x, t.y));
+        if (shells_->id[t.point] != only) only = ~0u;
+    }
+    for (size_t c = 0; c < kCells; ++c) from[c + 1] += from[c];
+    std::vector<uint32_t> at(tile.size());
+    {
+        std::array<uint32_t, kCells + 1> next = from;
+        for (uint32_t k = 0; k < tile.size(); ++k) at[next[cellOf(tile[k])]++] = k;
+    }
+    lo -= kWide, hi += kWide;
+    // The tile's four sides, in the mesh's space: inside where not below 0.
+    const glm::mat4 vp = v_.proj * v_.view;
+    const auto row = [](const glm::mat4& m, int r) { return glm::vec4(m[0][r], m[1][r], m[2][r], m[3][r]); };
+    const glm::vec4 rx = row(vp, 0), ry = row(vp, 1), rw = row(vp, 3), depth = -row(v_.view, 2);
+    const glm::vec4 sides[4] = {rx - (lo.x / w * 2.0f - 1.0f) * rw, (hi.x / w * 2.0f - 1.0f) * rw - rx, ry - (lo.y / h * 2.0f - 1.0f) * rw, (hi.y / h * 2.0f - 1.0f) * rw - ry};
+    const auto spot = [&](const glm::vec3& p, glm::vec2& s) {
+        const glm::vec4 c = vp * glm::vec4(p, 1.0f);
+        if (!(c.w > 0.0f)) return false;
+        s = {(c.x / c.w * 0.5f + 0.5f) * w, (c.y / c.w * 0.5f + 0.5f) * h};
+        return true;
+    };
+    // Calls one(cell) for the tile's pixels between two spots.
+    const auto pixels = [&](const glm::vec2& a, const glm::vec2& b, auto&& one) {
+        const int left = std::max(int(std::floor(std::max(a.x - kWide, float(x0)))) - x0, 0), right = std::min(int(std::floor(std::min(b.x + kWide, float(x0 + kTile)))) - x0, kTile - 1);
+        const int low = std::max(int(std::floor(std::max(a.y - kWide, float(y0)))) - y0, 0), top = std::min(int(std::floor(std::min(b.y + kWide, float(y0 + kTile)))) - y0, kTile - 1);
+        for (int y = low; y <= top; ++y)
+            for (int x = left; x <= right; ++x) one(size_t(y) * kTile + size_t(x));
+    };
+    const auto reached = [&](const AABB& box) {
+        const glm::vec3 mid = 0.5f * (box.min + box.max), half = 0.5f * (box.max - box.min);
+        const auto most = [&](const glm::vec4& p) { return glm::dot(glm::vec3(p), mid) + glm::dot(glm::abs(glm::vec3(p)), half) + p.w; };
+        for (const glm::vec4& s : sides)
+            if (most(s) < 0.0f) return false;
+        const float nearest = -most(-depth);
+        if (most(depth) < lid - lift_ || nearest > far - least) return false;
+        glm::vec2 a(std::numeric_limits<float>::infinity()), b(-a);
+        for (int k = 0; k < 8; ++k) {
+            glm::vec2 s;
+            if (!spot({k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z}, s)) return true;
+            a = glm::min(a, s), b = glm::max(b, s);
+        }
+        bool any = false; // (most of the skin is the points' own, no nearer than they are)
+        pixels(a, b, [&](size_t c) { any = any || nearest < deepest[c] - least; });
+        return any;
+    };
+    size_t bare = tile.size(); // points with no other shell over them yet
+    const auto triangle = [&](uint32_t id) {
+        const glm::uvec3& t = mesh_.triangles[id];
+        const uint32_t shell = shells_->id[t.x];
+        if ((only != ~0u && shell != only && bare == 0) || mesh_.triangleHidden(id)) return;
+        glm::vec2 s[3];
+        glm::vec3 z;
+        bool seen = true;
+        for (int k = 0; k < 3; ++k) {
+            const glm::vec3& p = mesh_.positions[t[k]];
+            z[k] = glm::dot(depth, glm::vec4(p, 1.0f)), seen = spot(p, s[k]) && seen;
+        }
+        if (!seen) { // (it reaches past the eye: let every point ask)
+            for (size_t k = 0; k < tile.size(); ++k) over[k] |= kOwn;
+            return;
+        }
+        const float nearest = std::min({z.x, z.y, z.z}), farthest = std::max({z.x, z.y, z.z});
+        if (farthest < lid - lift_) return;
+        const auto cross = [](const glm::vec2& a, const glm::vec2& b) { return a.x * b.y - a.y * b.x; };
+        const float area = cross(s[1] - s[0], s[2] - s[0]), side = area < 0.0f ? -1.0f : 1.0f;
+        const glm::vec2 a = glm::min(glm::min(s[0], s[1]), s[2]), b = glm::max(glm::max(s[0], s[1]), s[2]);
+        pixels(a, b, [&](size_t c) {
+            if (!(nearest < deepest[c] - least)) return;
+            for (uint32_t n = from[c]; n < from[c + 1]; ++n) {
+                const Told& p = tile[at[n]];
+                const bool own = shells_->id[p.point] == shell;
+                const float before = p.z - (own ? least : 1.001f * lift_), wide = own ? kWide : 0.0f;
+                if (over[at[n]] & (own ? kOwn : kOther) || !(nearest < before)) continue;
+                const glm::vec2 q(p.x, p.y);
+                if (q.x < a.x - wide || q.y < a.y - wide || q.x > b.x + wide || q.y > b.y + wide) continue;
+                glm::vec3 part;
+                bool in = true;
+                for (int k = 0; k < 3 && in; ++k) {
+                    const glm::vec2 &u = s[(k + 1) % 3], along = s[(k + 2) % 3] - u;
+                    part[k] = side * cross(along, q - u);
+                    in = part[k] >= -wide * glm::length(along);
+                }
+                if (!in) continue;
+                part = glm::max(part, 0.0f);
+                const float all = part.x + part.y + part.z; // (seen from its edge: as near as it gets)
+                if (!(all > 0.0f) && !own) continue;
+                const float deep = !(all > 0.0f) ? nearest : ortho_ ? glm::dot(part, z) / all : all / glm::dot(part, 1.0f / z);
+                if (!(std::clamp(deep, nearest, farthest) < before)) continue;
+                over[at[n]] |= own ? kOwn : kOther;
+                if (!own) --bare;
+            }
+        });
+    };
+    if (bvh_.nodeCount() == 0) return;
+    std::vector<uint32_t> open{0};
+    while (!open.empty()) {
+        const uint32_t node = open.back();
+        open.pop_back();
+        if (!reached(bvh_.nodeBox(node))) continue;
+        if (bvh_.isInner(node)) open.push_back(bvh_.leftChild(node)), open.push_back(bvh_.leftChild(node) + 1);
+        else for (const uint32_t id : bvh_.leafTriangles(node)) triangle(id);
+    }
+}
+
+std::vector<uint32_t> CoveredShells::rest(const std::function<bool()>& stopped) const {
+    std::vector<uint32_t> out;
+    if (!kept_) return out;
+    size_t n = 0;
+    for (const Kept::Place& p : kept_->places) n += p.told.size();
+    // Tile by tile.
+    const size_t across = size_t(v_.width) / kTile + 1, tiles = across * (size_t(v_.height) / kTile + 1);
+    const auto tileOf = [&](const Told& t) { return size_t(int(t.y) / kTile) * across + size_t(int(t.x) / kTile); };
+    std::vector<uint32_t> from(tiles + 1, 0);
+    for (const Kept::Place& p : kept_->places)
+        for (const Told& t : p.told) ++from[tileOf(t) + 1];
+    std::vector<uint32_t> used;
+    for (size_t t = 0; t < tiles; ++t) {
+        if (from[t + 1]) used.push_back(uint32_t(t));
+        from[t + 1] += from[t];
+    }
+    std::vector<Told> told(n);
+    {
+        std::vector<uint32_t> next(from.begin(), from.end() - 1);
+        for (const Kept::Place& p : kept_->places)
+            for (const Told& t : p.told) told[next[tileOf(t)]++] = t;
+    }
+    kept_.reset();
+    std::vector<uint8_t> free(n, 0);
+    std::atomic<bool> stop{false};
+    poolFor(used.size(), [&](size_t b, size_t e) {
+        for (size_t u = b; u < e; ++u) {
+            if (stop.load(std::memory_order_relaxed) || (stopped && stopped())) {
+                stop = true;
+                return;
+            }
+            const size_t at = from[used[u]], count_ = from[used[u] + 1] - at;
+            const std::span<uint8_t> mine(free.data() + at, count_);
+            overTile({told.data() + at, count_}, mine);
+            for (size_t k = 0; k < count_; ++k) {
+                if (mine[k] == kOther) { // (covered, and nothing of its own in between)
+                    mine[k] = 0;
+                    count(Found);
+                    continue;
+                }
+                count(Skin);
+                mine[k] = !coveredByRay(told[at + k].point);
+                if (mine[k]) count(Freed);
+            }
+        }
+    }, 1);
+    if (stop) return out;
+    out.reserve(n);
+    for (size_t k = 0; k < n; ++k)
+        if (!free[k]) out.push_back(told[k].point);
+    return out;
 }
 
 ScreenSculpt::View viewOfImage(ScreenSculpt::View v, const SymCopy& copy) {
@@ -182,8 +394,9 @@ size_t dropCoveredShells(const Mesh& mesh, const ScreenSculpt& pic, const Covere
             const float reach = reachOf(dabs[k]);
             return glm::dot(o, o) < reach * reach;
         });
-        return near && !(stopped && stopped()) && covered(i) ? PictureWeights::kCovered : 1.0f;
+        return near && !(stopped && stopped()) && covered.atLay(i) ? PictureWeights::kCovered : 1.0f;
     }, true);
+    weights.cover(covered.rest(stopped));
     return covered.found() - before;
 }
 
