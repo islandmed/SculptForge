@@ -148,7 +148,7 @@ std::vector<glm::vec3> stroke(const Mesh& bare, Held held, BrushType brush, cons
 
     Side of[2]; // the pen's, the image's
     float high = 0.0f, off = 0.0f, apart = 0.0f;
-    size_t unlike = 0, wouldMove[2] = {0, 0};
+    size_t beyond = 0, unlike = 0, wouldMove[2] = {0, 0};
     for (uint32_t i = 0; i < uint32_t(m.vertexCount()); ++i) {
         const float x = start.positions[i].x - mirrorAt.x;
         if (x != 0.0f) {
@@ -161,6 +161,8 @@ std::vector<glm::vec3> stroke(const Mesh& bare, Held held, BrushType brush, cons
         high = std::max(high, glm::distance(m.positions[i], start.positions[i])), off = std::max(off, glm::distance(m.positions[i], shown[i]));
         const glm::vec3 t = m.positions[press.twins->of[i]], wants = copy.point(m.positions[i]);
         unlike += !(t == wants), apart = std::max({apart, std::abs(t.x - wants.x), std::abs(t.y - wants.y), std::abs(t.z - wants.z)});
+        const float step = press.twins->exact ? 0.0f : ScreenSculpt::Twins::within(m.positions[i], t, copy.pivot) / ScreenSculpt::Twins::kBits;
+        beyond += std::max({std::abs(t.x - wants.x), std::abs(t.y - wants.y), std::abs(t.z - wants.z)}) > step;
     }
     static const char* const kHeld[] = {"nothing", "the pen's side", "the image's side", "both sides", "both, softly"};
     std::printf("  %-8s mask on %-16s: %.4f high, laid at most %.7f off what was shown, %zu dabs, %zu points not at their image's place to the bit, %.9f at most\n", brushName(brush), kHeld[int(held)], double(high), double(off), dabs.size(), unlike, double(apart));
@@ -176,8 +178,8 @@ std::vector<glm::vec3> stroke(const Mesh& bare, Held held, BrushType brush, cons
         const bool wants = held == Held::Both || held == Held::BothSoft || held == (k ? Held::ImageSide : Held::PenSide);
         CHECK((wouldMove[k] > 0) == wants); // (the mask lies where the stroke goes, and on that side alone)
     }
-    // To the bit, off zero too: where the image is rounded one of two twins is reckoned and the other is its image (ScreenSculptPairs.h).
-    if (held != Held::PenSide && held != Held::ImageSide) CHECK(apart == 0.0f);
+    // A plane through 0: to the bit. Elsewhere the image is rounded: of two twins one is reckoned and the other goes to its image, to one last bit of the largest number in it.
+    if (held != Held::PenSide && held != Held::ImageSide) CHECK(beyond == 0);
     else CHECK(apart > 0.1f * high);
     return m.positions;
 }
@@ -195,6 +197,10 @@ TEST(screen_sculpt_a_mask_and_a_mirror_off_zero_on_several_pieces) {
         for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
             const std::vector<glm::vec3> free = stroke(all, Held::Nothing, brush, nullptr);
             for (const Held held : {Held::PenSide, Held::ImageSide, Held::Both, Held::BothSoft}) stroke(all, held, brush, &free);
+            if (at == glm::vec3(0.0f)) continue;
+            std::printf("  nine more over one with a mask on both sides\n"); // (what a stroke rounds must not add up)
+            Mesh over = all;
+            for (int n = 0; n < 10; ++n) over.positions = stroke(over, Held::Both, brush, &free), over.recomputeAllNormals(), over.clearDirty();
         }
     }
 }
