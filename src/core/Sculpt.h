@@ -919,6 +919,8 @@ private:
     std::vector<uint32_t> lastLazyLeaves_;
     void addLazyLeaves(const BVH& bvh, std::span<const uint32_t> leaves);
     void dropLazy(); // (empties the set without the normals)
+    Mesh* maskMesh_ = nullptr; // (this stroke's mask dabs: endStroke leaves no mask that holds nothing)
+    bool maskAdds_ = false;    // (one of them wasn't the eraser's)
     Mesh* lazyMesh_ = nullptr;
     const BVH* lazyBvh_ = nullptr;
     std::vector<uint32_t> curvatureStamp_;

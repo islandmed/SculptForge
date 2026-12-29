@@ -4,6 +4,7 @@
 
 #include "core/Document.h"
 #include "core/FigurePose.h"
+#include "core/Masking.h"
 #include "core/MemoryGuard.h"
 #include "core/MeshTransform.h"
 #include "core/MicroHistory.h"
@@ -239,6 +240,8 @@ void UndoStack::apply(UndoRecord& r, Mesh& mesh, BVH& bvh) {
     if (!r.mask.empty()) {
         r.mask.swapWith(mesh.ensureMask());
         for (uint32_t v : r.mask.indices) mesh.markMaskDirty(v);
+        // Nothing masked any more: no mask, as Clear Mask leaves it (what asks hasMask() would go on as if something were).
+        maskDropEmpty(mesh, r.mask.indices);
     }
     if (r.paint) r.paint->swapWith(mesh);
     if (r.uv) r.uv->swapWith(mesh);
@@ -263,6 +266,9 @@ void UndoStack::apply(UndoRecord& r, Mesh& mesh, BVH& bvh) {
     // Picking reads `hidden` directly, so the BVH needs no update.
     if (!r.hidden.empty()) {
         r.hidden.swapWith(mesh.ensureHidden());
+        // None hidden any more: no list, as before the first hiding (what asks hasHidden() would go on as if some were).
+        const bool some = std::any_of(r.hidden.indices.begin(), r.hidden.indices.end(), [&](uint32_t t) { return mesh.hidden[t] != 0; });
+        if (!some && std::all_of(mesh.hidden.begin(), mesh.hidden.end(), [](uint8_t h) { return h == 0; })) mesh.clearHidden();
         mesh.facesDirty = true;
     }
     if (!r.facegroups.empty()) {

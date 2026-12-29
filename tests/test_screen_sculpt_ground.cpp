@@ -1188,6 +1188,13 @@ TEST(screen_sculpt_weights_read_before_the_press_are_never_old_ones) {
     doc.mesh.clearDirty();
     CommandRegistry reg;
     const auto run = [&](const char* name, const Args& args = {}) { CHECK(reg.execute(doc, name, args).ok); };
+    const auto maskDab = [&](float x, float radius, bool rub) { // (rubbed out: until nothing of it shows)
+        DabParams p;
+        p.center = h.at(x, 0.0f), p.viewDir = -h.n, p.radius = radius, p.strength = 1.0f, p.invert = rub;
+        CHECK(doc.sculptor.beginStroke(doc.mesh, "Mask", -1));
+        for (int i = 0; i < (rub ? 40 : 1); ++i) doc.sculptor.dabMask(doc.mesh, doc.bvh, p, Symmetry{false, false, false});
+        doc.undo.push(doc.sculptor.endStroke());
+    };
     struct Way {
         const char* name;
         bool changes;
@@ -1219,6 +1226,11 @@ TEST(screen_sculpt_weights_read_before_the_press_are_never_old_ones) {
         {"clear", true, [&] { run("mask_clear"); }},
         {"hide with no mask", true, [&] { run("isolate_facegroup", {{"group", double(doc.mesh.facegroupAt(0))}}); }},
         {"show all", true, [&] { run("show_all"); }},
+        // The whole mask goes: none is left, not one of noughts, and nobody takes what was read of it.
+        {"paint the first mask", true, [&] { maskDab(0.3f, 0.3f, false), CHECK(doc.mesh.hasMask()); }},
+        {"rub it out", true, [&] { maskDab(0.3f, 0.45f, true), CHECK(!doc.mesh.hasMask()); }},
+        {"undo of the rubbing", true, [&] { run("undo"), CHECK(doc.mesh.hasMask()); }},
+        {"undo of the first mask", true, [&] { run("undo"), CHECK(!doc.mesh.hasMask()); }},
     };
     for (const Way& w : ways) {
         // One of 32 as in the app: on this small model too few under the brush, so the press takes denser ones and asks those itself. All of them: enough, as one

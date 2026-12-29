@@ -25,8 +25,10 @@
 #include <mutex>
 #include <new>
 #include <unordered_map>
+#include <utility>
 
 #include "core/LegacyNames.h"
+#include "core/Masking.h"
 
 namespace sf {
 
@@ -877,6 +879,8 @@ bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
     topologyHeld_ = false;
     blendMoves_.clear();
     blendTargets_.clear();
+    maskMesh_ = nullptr;
+    maskAdds_ = false;
     microMesh_ = nullptr;
     microBase_ = -1;
     inkKeep_ = keepEditable, inkOk_ = true, inkHead_ = false;
@@ -1610,6 +1614,15 @@ UndoRecord Sculptor::endStroke() {
     clayKeptDeep_ = clayStart_.count;
     clayStart_ = StartStore();
     std::vector<uint32_t>().swap(capStamp_), std::vector<glm::vec3>().swap(capStart_), std::vector<float>().swap(capMax_);
+    // Rubbed out until nothing is left, or on a model with no mask: none, as Clear Mask leaves it.
+    // The eraser takes a share with every dab and leaves traces nobody sees: where nothing of the mask shows any more, they go too, all of them into this step. Only after
+    // the eraser: strokes that add mask build up from as little.
+    if (Mesh* m = std::exchange(maskMesh_, nullptr)) {
+        if (!maskAdds_ && !record_.mask.empty() && !record_.topology && !dynTopo_.active() && !maskShows(*m, record_.mask.indices))
+            for (uint32_t v = 0; v < uint32_t(m->mask.size()); ++v)
+                if (m->mask[v] != 0.0f) recordMask(*m, v), m->mask[v] = 0.0f;
+        maskDropEmpty(*m, record_.mask.indices);
+    }
     clearRecorded();
     active_ = false;
     grabVerts_.clear();

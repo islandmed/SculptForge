@@ -297,6 +297,21 @@ bool maskClear(Mesh& mesh) {
     return changed;
 }
 
+bool maskShows(const Mesh& mesh, std::span<const uint32_t> touched) {
+    if (!mesh.hasMask()) return false;
+    return std::any_of(touched.begin(), touched.end(), [&](uint32_t v) { return mesh.maskAt(v) >= kMaskShown; }) ||
+           std::any_of(mesh.mask.begin(), mesh.mask.end(), [](float m) { return m >= kMaskShown; });
+}
+
+bool maskDropEmpty(Mesh& mesh, std::span<const uint32_t> touched) {
+    if (!mesh.hasMask()) return false;
+    if (std::any_of(touched.begin(), touched.end(), [&](uint32_t v) { return mesh.maskAt(v) != 0.0f; })) return false;
+    if (std::any_of(mesh.mask.begin(), mesh.mask.end(), [](float m) { return m != 0.0f; })) return false;
+    mesh.clearMask();
+    mesh.markAllMaskDirty();
+    return true;
+}
+
 bool maskAll(Mesh& mesh) {
     return maskPass(mesh, [](const std::vector<float>&, uint32_t) { return 1.0f; });
 }
@@ -621,6 +636,8 @@ void Sculptor::dabMask(Mesh& mesh, const BVH& bvh, const DabParams& p, Symmetry 
     }
     auto clock = std::chrono::steady_clock::now();
     std::vector<float>& mask = mesh.ensureMask();
+    maskMesh_ = &mesh;
+    maskAdds_ = maskAdds_ || !p.invert;
     // The brush's alpha shapes the stamp as it does a sculpt dab: on the view plane, turned by alphaUp, reaching its
     // square's corners (the round tip when there is none).
     const bool useAlpha = p.alpha && !p.alpha->empty();
