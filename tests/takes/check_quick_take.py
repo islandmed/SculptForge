@@ -113,7 +113,7 @@ def turned(name, strokes, still, parts=False):
         if i:
             lines.append(f"wait_value picture_strokes_waiting == {i} 1")
             if s[0] != strokes[i - 1][0]:
-                lines += [f"camera {s[0]} 0"] + (["wait 0.3"] if still else [])
+                lines += [f"camera {s[0]} 0"] + (["wait_value view_moving == 1 10", "wait_value view_moving == 0 60"] if still else [])
         lines.append(stroke(i))
     lines += done
     for i in range(len(strokes), 0, -1):

@@ -3161,6 +3161,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "axis_gizmo_x") return double(app_.axisGizmoCentre().x);
     if (name == "nav_hover_end") return double(app_.orientationWidgetHover(mouse_.x, mouse_.y)); // the dot under the pointer, -1 none
     if (name == "camera_moving") return app_.cameraMoving() ? 1.0 : 0.0;
+    if (name == "view_moving") return app_.perf_.movingNow ? 1.0 : 0.0; // the view moved in the last few frames, whoever moved it (a press on the picture waits then)
     // The side view the axis gizmo names under it (0-5: +X +Y +Z -X -Y -Z, as axis_click), -1 between views.
     if (name == "axis_view") return double(axisGizmoAligned(app_.axisGizmoLayout()));
     // The shown model's projected vertices against the free area framing fits it into (App::freeCanvasArea: the canvas
