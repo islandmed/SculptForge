@@ -1,5 +1,5 @@
-# Trim unmasked on a dense model, in German: what it says at the top has to be readable to its end (its way back stands last).
-ui_language de
+# Trim unmasked on a dense model: what it says at the top is readable to its end, its way back stands last. The labels beside it take more or
+# less room in each language (French the most of those in Latin letters); in Russian, Chinese, Japanese and Korean hardly any message fits whole there.
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=8
 camera 0 0
@@ -7,5 +7,25 @@ run mask_rect x0=-1 y0=-1 x1=1 y1=0
 expect_value masked > 100000
 run trim_unmasked
 expect_value triangles < 700000
-expect_text "triangles. Ctrl+Z undoes it"
-shot trim_unmasked_message
+expect_text "triangles (Ctrl+Z)"
+expect_value status_cut == 0
+ui_language de
+wait 0.5
+expect_text "triangles (Ctrl+Z)"
+expect_value status_cut == 0
+shot trim_unmasked_message_de
+ui_language fr
+wait 0.5
+expect_text "triangles (Ctrl+Z)"
+expect_value status_cut == 0
+shot trim_unmasked_message_fr
+ui_language it
+wait 0.5
+expect_value status_cut == 0
+ui_language es
+wait 0.5
+expect_value status_cut == 0
+ui_language pt-BR
+wait 0.5
+expect_value status_cut == 0
+ui_language en
