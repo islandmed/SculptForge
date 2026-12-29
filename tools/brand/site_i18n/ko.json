@@ -1852,5 +1852,8 @@
  "Play: A dragon from the first shapes, sculpted on Linux: the timelapse, part 1.": "재생: 첫 형태부터 만드는 드래곤, Linux에서 스컬프팅: 타임랩스 1부.",
  "The dragon, part 2: final details and painting.": "드래곤 2부: 마무리 디테일과 페인팅.",
  "Play: The dragon, part 2: final details and painting.": "재생: 드래곤 2부: 마무리 디테일과 페인팅.",
- "Featured on InspirationTuts, VOIDART SCHOOL and <1>askNK</1>": "InspirationTuts, VOIDART SCHOOL, <1>askNK</1>에서 소개"
+ "Featured on InspirationTuts, VOIDART SCHOOL and <1>askNK</1>": "InspirationTuts, VOIDART SCHOOL, <1>askNK</1>에서 소개",
+ "Fixes a crash with the Cloth brush on models of two million points or more": "포인트가 200만 개 이상인 모델에서 Cloth 브러시를 쓸 때 발생하던 충돌을 수정했습니다",
+ "Cloth brush crash fixed <1>new in {v}</1>": "Cloth 브러시 충돌 수정 <1>{v} 신규</1>",
+ "Cloth brush crash fixed": "Cloth 브러시 충돌 수정"
 }
