@@ -669,8 +669,10 @@ void App::drawRecipePartsPanel() {
     ImGui::TextWrapped("%s", kExactPartsCredit);
     ImGui::PopStyleColor();
     // (without its https://)
-    if (ImGui::TextLink(kExactPartsCreditUrl + 8) && !openUrl(kExactPartsCreditUrl)) status_ = kExactPartsCreditUrl;
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kExactPartsCreditNote);
+    if (ImGui::TextLink(kExactPartsCreditUrl + 8) && !dialogs::openUrl(kExactPartsCreditUrl)) status_ = kExactPartsCreditUrl;
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextWrapped("%s", kExactPartsCreditNote);
+    ImGui::PopStyleColor();
     ImGui::PopID();
 }
 

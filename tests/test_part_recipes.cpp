@@ -16,6 +16,8 @@
 
 #include <cmath>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <set>
 
 using namespace sf;
@@ -48,7 +50,7 @@ const Args kOnTop{{"id", std::string("bolt")}, {"x", 0.3}, {"y", std::sqrt(1.0 -
 TEST(part_recipes_all_build_at_every_end_of_their_sliders) {
     if (!exactPartsAvailable()) return;
     std::set<std::string> ids;
-    CHECK(partRecipes().size() >= 40);
+    CHECK(partRecipes().size() >= 25);
     for (const PartRecipe& r : partRecipes()) {
         CHECK(ids.insert(r.id).second);
         int shown = 0;
@@ -137,6 +139,21 @@ TEST(part_recipes_join_and_cut_out) {
         CHECK(undoOnce(d));
         CHECK(d.partCount() == 2 && d.parts[0].visible && d.parts[1].visible);
     }
+    // Changed, then to and fro between Join and Cut out as the panel does it (the last one is undone first): one step each in
+    // the end, and undo goes back through them in order to the untouched sculpt.
+    Document d = sf::test::makeDoc(makeIcosphere(5));
+    const std::vector<glm::vec3> before = d.mesh.positions;
+    CHECK(run(d, "parts_place", kOnTop) && run(d, "parts_set", {{"values", std::string("w=30")}}));
+    for (const char* mode : {"join", "cut", "join", "cut"}) {
+        CHECK(run(d, "parts_finish", {{"mode", std::string(mode)}}));
+        CHECK(d.partCount() == 3 && d.undo.undoCount() == 1);
+        CHECK(undoOnce(d));
+        CHECK(d.partCount() == 2 && d.activePart == 1); // back on the part, not on the sculpt
+    }
+    CHECK(run(d, "parts_finish", {{"mode", std::string("cut")}}));
+    CHECK(undoOnce(d) && d.partCount() == 2 && d.activePart == 1); // the cut
+    CHECK(undoOnce(d) && d.partCount() == 2 && d.activePart == 1); // the slider
+    CHECK(undoOnce(d) && d.partCount() == 1 && d.mesh.positions == before); // the part
 }
 
 TEST(part_recipes_save_and_reopen) {
@@ -160,4 +177,21 @@ TEST(part_recipes_save_and_reopen) {
     const std::vector<PartRecipeUse> uses = partRecipeUsesFromJson(j);
     CHECK(uses.size() == 1 && uses[0].id == "bolt" && uses[0].values.size() == 1 && uses[0].values.at("w") == 80.0f && !uses[0].outline);
     CHECK(partRecipeUsesFromJson(Json()).empty());
+}
+
+// The credit the panel and About show (tests/ui/recipe_parts.sfui) stands in the guide too, with the link and the licence text.
+TEST(part_recipes_credit_is_in_the_guide_and_the_notices) {
+    const auto read = [](const char* file) {
+        std::ifstream in(std::string(SF_TEST_DATA_DIR) + "/../../" + file);
+        std::string text((std::istreambuf_iterator<char>(in)), {}), flat;
+        for (char c : text) // (lines may break anywhere)
+            if (c = c == '\n' ? ' ' : c; c != ' ' || flat.empty() || flat.back() != ' ') flat += c;
+        return flat;
+    };
+    const std::string guide = read("docs/guide/parts.md"), notices = read("THIRD_PARTY_NOTICES.md");
+    CHECK(guide.find(kExactPartsName) != std::string::npos);
+    CHECK(guide.find(std::string("[Sculta](") + kExactPartsCreditUrl + "), an open-source project by wrong-nebula (MIT)") != std::string::npos);
+    CHECK(guide.find(kExactPartsCreditNote) != std::string::npos);
+    CHECK(notices.find(kExactPartsCreditUrl) != std::string::npos);
+    CHECK(notices.find("Permission is hereby granted") != std::string::npos);
 }

@@ -80,7 +80,7 @@ Click **Append** and choose:
   (Command: `part_append at_origin=true`.) With **Symmetry** on and the active Part off the mirror plane (a Part beside the
   model, say), a note over the view says so for a few seconds, with a **Centre on origin** button (**Edit > Preferences > Hints** turns it
   off).
-- **Sculta Parts** (the button above **Append**, on Windows, Mac and Linux): a library of 40 exact parts, from bolts and vents to pipes and gears.
+- **Sculta Parts** (the button above **Append**, on Windows, Mac and Linux): a library of 27 exact parts, from bolts and vents to pipes and gears.
   Pick a picture, then click on the sculpt to place the part, or press and drag to size and turn it; dragging the picture onto
   the sculpt works too. It follows the surface, and goes in just deep enough for its rim to close. Then change its measures with
   the sliders, or drag the **Size**, **Turn** and **Depth** handles on it. **Keep as Part** leaves it a Part of its own, **Join** makes it

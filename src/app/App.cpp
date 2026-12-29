@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <csignal>
+#include "core/ExactPart.h"
 #include "core/MemoryGuard.h"
 #include "core/Units.h"
 #include "app/MacCtrlClick.h"
@@ -5212,6 +5213,10 @@ void App::drawUi() {
                                "usrsctp (BSD-3-Clause) and Mbed TLS (Apache-2.0). Plugins run in Wasmtime (Apache-2.0 with LLVM "
                                "exception) and scripts in CPython (PSF). Uses libcurl (curl license) where available."));
             ImGui::TextWrapped("%s", tr("Parametric Head: GNM Head by Google, Apache-2.0.")); // (THIRD_PARTY_NOTICES.md)
+            if (exactPartsAvailable()) { // (core/ExactPart.h; not in the iPad and Android apps)
+                ImGui::TextWrapped("%s: %s. %s", kExactPartsName, kExactPartsCredit, kExactPartsCreditNote);
+                if (ImGui::TextLink(kExactPartsCreditUrl + 8)) dialogs::openUrl(kExactPartsCreditUrl);
+            }
             ImGui::Spacing();
             // Android has the files in the APK (scripts/android-build.sh): read offline, in a window of our own. Elsewhere they
             // are the web page's.

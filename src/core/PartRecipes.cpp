@@ -10,6 +10,7 @@
 #include "core/PartBoolean.h"
 #include "core/Parts.h"
 #include "core/Symmetry.h"
+#include "core/Undo.h"
 
 #include <algorithm>
 #include <array>
@@ -440,6 +441,8 @@ CommandResult finish(Document& doc, const Args& a) {
     }
     std::vector<int> sources{host, tool};
     CommandResult done = commitBooleanMesh(doc, std::move(out), info, 2, sources, mode == "cut" ? "Cut out" : "Join");
+    // Undo goes back to the placed part, so the undos after it take back its changes and then the part itself.
+    if (UndoRecord* step = doc.undo.lastUndo(); done.ok && step && step->part) step->part->returnTo = doc.parts[size_t(tool)].id;
     return done;
 }
 
