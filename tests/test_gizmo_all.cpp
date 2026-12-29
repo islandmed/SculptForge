@@ -196,6 +196,9 @@ bool nearOther(const Screen& s, glm::vec2 p, Handle self) {
                 if (ringPointPicks(s, a, a.ring[k]) && segmentDistance(p, a.ring[k - 1], a.ring[k]) < tol + kPickPx * s.scale * 0.6f)
                     return true;
     }
+    if (!is(MoveView))
+        for (const glm::vec2& c : s.corner)
+            if (glm::length(p - c) < kCornerPx * s.scale + tol) return true;
     if (!is(ScaleUniform) && std::abs(glm::length(p - s.centre) - kTabs * s.unit) < tol + 10.0f * s.scale) return true;
     return !is(RotateView) && std::abs(glm::length(p - s.centre) - kViewRing * s.unit) < tol;
 }
@@ -392,8 +395,9 @@ TEST(gizmo_all_every_axis_has_a_handle_in_every_view) {
 }
 
 TEST(gizmo_all_arrows_outside_the_rings_still_pick_in_every_view) {
-    // The option "Arrows outside": the heads stand beyond the rings (and the faded ring's grab dots beyond the heads), the
-    // balls stay on the shafts; every handle still picks, the arrow wins at its head, and the view ring is not stolen.
+    // The option "Arrows outside": the heads stand beyond the outer even-scale ring (fenix's zeta gizmo: the tips clear
+    // the global circle), the faded ring's grab dots beyond the heads, the balls stay on the shafts; every handle still
+    // picks, the arrow wins on its line where it crosses the outer ring, and the ring and view ring are not stolen.
     const glm::mat3 turned = glm::mat3(glm::rotate(glm::mat4(1.0f), 0.7f, glm::normalize(glm::vec3(1, 2, 0.5f))));
     int views = 0;
     for (float scale : {1.0f, 2.0f})
@@ -406,9 +410,10 @@ TEST(gizmo_all_arrows_outside_the_rings_still_pick_in_every_view) {
                     const Screen::Axis& a = s.axis[i];
                     CHECK(a.arrow || a.depthArrow);
                     const glm::vec2 from = a.depthArrow ? a.dFrom : a.from, tip = a.depthArrow ? a.dTip : a.tip;
-                    // The head ends further out than before (foreshortened axes aside) and short of the view ring.
-                    CHECK(glm::length(tip - s.centre) < kViewRing * s.unit - kPickPx * s.scale);
+                    // The head ends further out than before; a face-on axis (and the depth arrow, on its diagonal) clears
+                    // the outer ring altogether. (A foreshortened axis may still end inside it on screen.)
                     CHECK(glm::length(tip - s.centre) > glm::length((a.depthArrow ? in.axis[i].dTip : in.axis[i].tip) - s.centre));
+                    if (a.depthArrow) CHECK(glm::length(tip - s.centre) > kTabs * s.unit);
                     // The head and the shaft just inside it pick the arrow, ring crossings there included.
                     CHECK(pick(s, lerp(from, tip, 0.97f)) == Handle(MoveX + i));
                     CHECK(pick(s, lerp(from, tip, 0.85f)) == Handle(MoveX + i));
@@ -418,13 +423,68 @@ TEST(gizmo_all_arrows_outside_the_rings_still_pick_in_every_view) {
                     for (size_t k = 0; k < a.ring.size() && !ring; ++k) ring = pick(s, a.ring[k]) == Handle(RotateX + i);
                     for (const glm::vec2& c : a.cap) ring = ring || (a.capped && pick(s, c) == Handle(RotateX + i));
                     CHECK(ring);
-                    if (a.capped) // grab dots past the heads, clear of the view ring's pick band
+                    if (a.capped) // grab dots past the heads and the outer ring, and they pick their ring there
                         for (const glm::vec2& c : a.cap) {
-                            CHECK(glm::length(c - s.centre) > 1.1f * s.unit);
-                            CHECK(std::abs(glm::length(c - s.centre) - kViewRing * s.unit) > (kCapPx - 1.0f) * s.scale);
+                            CHECK(glm::length(c - s.centre) > kTabs * s.unit + kCapPx * s.scale);
+                            CHECK(pick(s, c) == Handle(RotateX + i));
                         }
                 }
-                CHECK(pick(s, s.centre + glm::vec2(kViewRing * s.unit, 0.0f)) == RotateView);
+                // The view ring and the outer ring still pick somewhere round (an arrow crossing one wins on its line).
+                bool viewRing = false, outerRing = false;
+                for (int k = 0; k < 64; ++k) {
+                    const float ang = float(k) / 64.0f * 6.2831853f;
+                    const glm::vec2 d(std::cos(ang), -std::sin(ang));
+                    viewRing = viewRing || pick(s, s.centre + d * (kViewRing * s.unit)) == RotateView;
+                    outerRing = outerRing || pick(s, s.centre + d * (kTabs * s.unit)) == ScaleUniform;
+                }
+                CHECK(viewRing && outerRing);
             }
     CHECK(views == 16);
+    // Face-on (Front): both arrow tips clear the outer ring, the arrow wins where it crosses that ring, and the ring
+    // scales evenly away from the crossings.
+    const Screen front = view(0.0f, 0.0f).screen(glm::mat3(1.0f), true);
+    for (int i : {0, 1}) {
+        const Screen::Axis& a = front.axis[i];
+        CHECK(glm::length(a.tip - front.centre) > kTabs * front.unit);
+        const glm::vec2 cross = front.centre + glm::normalize(a.tip - front.centre) * (kTabs * front.unit);
+        CHECK(pick(front, cross) == Handle(MoveX + i));
+        CHECK(pick(front, a.tip) == Handle(MoveX + i));
+    }
+    const float diag = 0.7853982f;
+    CHECK(pick(front, front.centre + glm::vec2(std::cos(diag), -std::sin(diag)) * (kTabs * front.unit)) == ScaleUniform);
+}
+
+TEST(gizmo_all_corner_triangles_move_freely_in_the_view_plane) {
+    // Fenix's zeta corners: four triangles on the screen diagonals, inside the rings, moving freely in space (the view
+    // plane) as the centre does -- the arrows keep the axes. Shown with and without Arrows outside.
+    for (float scale : {1.0f, 2.0f})
+        for (bool outside : {false, true}) {
+            const Screen front = view(0.0f, 0.0f, scale).screen(glm::mat3(1.0f), outside);
+            for (int k = 0; k < 4; ++k) {
+                CHECK(std::abs(glm::length(front.corner[k] - front.centre) - kCorner * front.unit) < 0.01f);
+                CHECK(glm::length(front.corner[k] - front.centre) < front.unit); // inside the axis rings
+                // Free move, except the one corner the depth arrow's shaft lies over (drawn on top; its flanks still pick).
+                const Handle h = pick(front, front.corner[k]);
+                CHECK(h == MoveView || h == MoveZ);
+                const glm::vec2 side = glm::normalize(glm::vec2(-(front.corner[k] - front.centre).y, (front.corner[k] - front.centre).x));
+                CHECK(pick(front, front.corner[k] + side * (8.0f * scale)) == MoveView);
+            }
+            // From any view a corner picks free move, unless an arrow's own line lies over it (drawn on top there).
+            for (const View& v : clarityViews(scale)) {
+                const Screen s = v.screen(glm::mat3(1.0f), outside);
+                for (int k = 0; k < 4; ++k) {
+                    const Handle h = pick(s, s.corner[k]);
+                    bool onArrow = false;
+                    for (int i = 0; i < 3; ++i) {
+                        const Screen::Axis& a = s.axis[i];
+                        if (a.arrow && segmentDistance(s.corner[k], a.from, a.tip) < kPickPx * s.scale * 0.5f) onArrow = true;
+                        if (a.depthArrow && segmentDistance(s.corner[k], a.dFrom, a.dTip) < kPickPx * s.scale * 0.5f) onArrow = true;
+                        if ((a.ball && glm::length(s.corner[k] - a.ballAt) < (kBallPx + 3.0f) * s.scale) ||
+                            (a.depthArrow && glm::length(s.corner[k] - a.dBallAt) < (kBallPx + 3.0f) * s.scale))
+                            onArrow = true; // a scale ball over the corner wins, as drawn
+                    }
+                    CHECK(h == MoveView || onArrow);
+                }
+            }
+        }
 }

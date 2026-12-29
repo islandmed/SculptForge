@@ -5,8 +5,11 @@
 // handles sit, in arrow lengths from the pivot, and which one a point on screen picks. The look follows fenix's design
 // (separated handles, clean rings and arrows, nothing piled on the centre): each axis is a thin shaft with its scale
 // ball part way out and the move cone at its end, well inside the rings (hidden while the axis points at the viewer);
-// the plane squares between the shafts; then the rings, the view ring, and outermost a thin full ring that scales evenly
-// (four tabs on the screen diagonals until 0.16.16). Nothing overlaps at any zoom or UI scale. Pure arithmetic (no ImGui), so the priorities can be
+// the plane squares between the shafts; four small corner triangles on the screen diagonals, inside the rings, that move
+// freely in the view plane (fenix's zeta gizmo: the arrows move along their axes, the corners move in space); then the
+// rings, the view ring, and outermost a thin full ring that scales evenly (four tabs on the screen diagonals until
+// 0.16.16). With "Arrows outside" the arrow heads stand beyond that outer ring too, as in fenix's design. Nothing
+// overlaps at any zoom or UI scale. Pure arithmetic (no ImGui), so the priorities can be
 // unit tested.
 #pragma once
 
@@ -21,7 +24,7 @@ namespace sf {
 namespace gizmo_all {
 
 constexpr float kShaftLo = 0.16f, kShaftHi = 0.66f; // the arrows (their heads go on, on screen; the rings are at 1)
-constexpr float kShaftHiOut = 1.0f; // (Preferences option "Move arrows outside the rings": the heads start at the rings)
+constexpr float kShaftHiOut = 1.5f; // ("Arrows outside": the heads start past the outer ring at kTabs, tips ~1.64)
 constexpr float kHeadPx = 15.0f;
 constexpr float kPlaneLo = 0.26f, kPlaneHi = 0.4f;  // the plane squares, between the arrows
 constexpr float kBall = 0.42f;                      // the scale balls, on the shafts before the heads
@@ -30,6 +33,7 @@ constexpr float kBallPx = 6.0f;                     // radius
 constexpr float kViewRing = 1.3f;
 constexpr float kTabs = 1.44f;                      // the outer even-scale ring's radius
 constexpr float kCentrePx = 12.0f;                  // the free-move centre
+constexpr float kCorner = 0.86f, kCornerPx = 11.0f; // the free-move corner triangles: radius (inside the rings), pick radius
 constexpr float kPickPx = 8.0f;
 // Pick clarity: a ring seen (nearly) edge-on is a bar across the centre that the arrows, balls and squares lie over,
 // and an arrow pointing (nearly) at the viewer is a stub on the centre. Neither is a good target, so they step back:
@@ -43,7 +47,7 @@ constexpr float kRimMin = 0.9f; // the rim: ring points this far (in rings' radi
 // arrow and scale ball stand on a fixed screen diagonal instead (dragging along it moves or scales along the view). A ring
 // seen edge-on (two in each of those views) gets a grab dot at each end of its line. Neither ever vanishes.
 constexpr float kCapAt = 0.93f, kCapPx = 6.5f; // the ring's grab dots: radii from the centre, pick radius
-constexpr float kCapAtOut = 1.2f;              // (arrows outside the rings: past the heads, inside the view ring)
+constexpr float kCapAtOut = 1.7f;              // (arrows outside: past the arrow tips at ~1.64, so the dots never steal a head)
 
 // The handles, numbered as App::GizmoHandle.
 enum Handle {
@@ -57,6 +61,7 @@ struct Screen {
     float unit = 105.0f; // one arrow length on screen, face-on (the rings' radius)
     float scale = 1.0f;  // the UI scale
     bool outside = false; // the move arrows' heads stand outside the rings (layout's last argument)
+    glm::vec2 corner[4];  // the free-move triangles, on the screen diagonals (0 upper right, then counter-clockwise)
     struct Axis {
         bool arrow = false;      // false: too short on screen, or faded
         bool arrowFaded = false; // pointing (nearly) at the viewer: drawn faint, never picked (its ball goes with it)
@@ -110,6 +115,12 @@ inline glm::vec2 tabPoint(const Screen& s, int k) {
     return s.centre + glm::vec2(r * std::cos(t), -r * std::sin(t));
 }
 
+// The free-move corner triangle at screen diagonal k (0 upper right, then counter-clockwise).
+inline glm::vec2 cornerPoint(const Screen& s, int k) {
+    const float t = 0.7853982f + float(k) * 1.5707963f, r = kCorner * s.unit;
+    return s.centre + glm::vec2(r * std::cos(t), -r * std::sin(t));
+}
+
 // The gizmo at pivot c with axes f (columns), L world units to an arrow's length, as `project` (world point ->
 // pixels, false behind the camera) shows it; toEye points at the viewer. An axis pointing at the viewer hides its
 // arrow and its ball (they would sit on the centre). outside: the arrows run on to the rings and their heads stand beyond
@@ -123,6 +134,7 @@ Screen layout(Project project, const glm::vec3& c, const glm::mat3& f, float L, 
     out.outside = outside;
     const float shaftHi = outside ? kShaftHiOut : kShaftHi;
     if (!project(c, out.centre)) return out;
+    for (int k = 0; k < 4; ++k) out.corner[k] = cornerPoint(out, k);
     for (int i = 0; i < 3; ++i) {
         Screen::Axis& a = out.axis[i];
         a.depth = glm::dot(f[i], toEye);
@@ -216,8 +228,9 @@ inline int fadedRingAt(const Screen& s, glm::vec2 p) {
     return axis;
 }
 
-// The handle under p, as the drawing stacks them: the centre, the scale balls and the outer ring each win anywhere
-// on themselves; then an arrow on its line; a plane square anywhere inside it; an arrow within the pick distance;
+// The handle under p, as the drawing stacks them: the centre and the scale balls each win anywhere on themselves;
+// then an arrow on its line (over the outer ring where it crosses it); the corner triangles; the outer ring; a plane
+// square anywhere inside it; an arrow within the pick distance;
 // then the nearest ring (back halves count further away). Where two arrows or two squares cover each other (their
 // axes in line on screen) the one in front, drawn on top, is picked.
 inline Handle pick(const Screen& s, glm::vec2 p) {
@@ -233,11 +246,6 @@ inline Handle pick(const Screen& s, glm::vec2 p) {
             ball = i;
     }
     if (ball >= 0) return Handle(ScaleX + ball);
-    for (int i = 0; i < 3; ++i) // an edge-on ring's grab dots (on its line's ends, between the arrow heads and the facing ring)
-        if (s.axis[i].capped)
-            for (const glm::vec2& c : s.axis[i].cap)
-                if (glm::length(p - c) < kCapPx * s.scale) return Handle(RotateX + i);
-    if (std::abs(r - kTabs * s.unit) < pickPx * 0.75f) return ScaleUniform; // the outer ring, all the way round
     int arrow = -1;
     float arrowD = pickPx;
     for (int i = 0; i < 3; ++i) {
@@ -249,7 +257,16 @@ inline Handle pick(const Screen& s, glm::vec2 p) {
             arrow = i;
         }
     }
+    // On an arrow's own line the arrow wins, even where it crosses the outer ring (arrows outside: the head is past it);
+    // the rest of the ring still scales evenly.
     if (arrow >= 0 && arrowD < pickPx * 0.5f) return Handle(MoveX + arrow);
+    for (int i = 0; i < 3; ++i) // an edge-on ring's grab dots (past the heads with Arrows outside; an arrow's line over one wins)
+        if (s.axis[i].capped)
+            for (const glm::vec2& c : s.axis[i].cap)
+                if (glm::length(p - c) < kCapPx * s.scale) return Handle(RotateX + i);
+    for (const glm::vec2& c : s.corner) // the corner triangles: free move in the view plane, as the centre does
+        if (glm::length(p - c) < kCornerPx * s.scale) return MoveView;
+    if (std::abs(r - kTabs * s.unit) < pickPx * 0.75f) return ScaleUniform; // the outer ring, all the way round
     int plane = -1;
     for (int i = 0; i < 3; ++i)
         if (s.axis[i].plane && insideQuad(p, s.axis[i].quad) && (plane < 0 || s.axis[i].planeDepth > s.axis[plane].planeDepth))

@@ -750,8 +750,8 @@ bool App::gizmoHandleScreen(GizmoHandle h, ImVec2& out) const {
         }
     }
     static constexpr float kAlong[2][4] = {{0.75f, 0.9f, 0.6f, 0.45f}, {0.45f, 0.35f, 0.55f, 0.28f}}; // (All: short arrows)
-    if (all && uiPrefs_.gizmoArrowsOutside && h >= H::MoveX && h <= H::MoveZ) // (outside: the head stands beyond the ring)
-        for (float s : {1.08f, 1.04f})
+    if (all && uiPrefs_.gizmoArrowsOutside && h >= H::MoveX && h <= H::MoveZ) // (outside: the head stands beyond the outer ring)
+        for (float s : {1.58f, 1.52f})
             if (gizmoProject(c + f[axis] * (s * L), out) && gizmoHandleAt(out.x, out.y) == h) return true;
     for (float s : kAlong[all ? 1 : 0]) {
         if (gizmoProject(c + f[axis] * (s * L), out) && gizmoHandleAt(out.x, out.y) == h) return true;
@@ -1723,8 +1723,10 @@ void App::drawGizmo() {
         }
     }
     if (all) {
-        // Over the rings: plane squares, then each axis (far ones first) as a thin shaft with its scale ball and, past
-        // a gap, its move cone, ending well inside the rings; the even-scale tabs outside the view ring; the centre.
+        // Over the rings: plane squares; the corner triangles on the screen diagonals (free move in the view plane, as
+        // the centre does; the arrows move along their axes); the even-scale outer ring; then each axis (far ones
+        // first) as a thin shaft with its scale ball and, past a gap, its move cone -- well inside the rings, or past
+        // the outer ring with Arrows outside, drawn over it where they cross; the centre.
         const ga::Screen sc = gizmoAllScreen();
         auto im = [](glm::vec2 p) { return ImVec2(p.x, p.y); };
         int planes[3] = {0, 1, 2}; // far ones first, as ga::pick stacks them
@@ -1734,6 +1736,23 @@ void App::drawGizmo() {
             const ImVec2 q[4] = {im(sc.axis[i].quad[0]), im(sc.axis[i].quad[1]), im(sc.axis[i].quad[2]), im(sc.axis[i].quad[3])};
             planeSquare(q, i);
         }
+        for (int k = 0; k < 4; ++k) { // a small triangle pointing out along its diagonal
+            const glm::vec2 at = sc.corner[k];
+            const glm::vec2 dir = glm::normalize(at - glm::vec2(pc.x, pc.y));
+            const glm::vec2 side(-dir.y, dir.x);
+            const float out = (gizmo_.hover == H::MoveView ? 10.0f : 9.0f) * s, back = 6.0f * s, half = 7.0f * s;
+            const ImVec2 apex = im(at + dir * out), b0 = im(at - dir * back + side * half), b1 = im(at - dir * back - side * half);
+            const ImVec2 apexS = im(at + dir * (out + 1.5f * s)), b0S = im(at - dir * (back + 1.5f * s) + side * (half + 1.5f * s)),
+                         b1S = im(at - dir * (back + 1.5f * s) - side * (half + 1.5f * s));
+            dl->AddTriangleFilled(apexS, b0S, b1S, withAlpha(shadow, 0.8f));
+            dl->AddTriangleFilled(apex, b0, b1, neutral(H::MoveView));
+        }
+        // The outer ring: thin, all the way round; drag it to scale evenly about the pivot (its label shows while it is hot).
+        const float ringR = ga::kTabs * gizmoRadius() * s;
+        const bool ringHot = gizmo_.hover == H::ScaleUniform;
+        const float rw = (ringHot ? 3.4f : 1.8f) * s * gLine;
+        dl->AddCircle(pc, ringR, shadow, 128, rw + 2.0f * s);
+        dl->AddCircle(pc, ringR, neutral(H::ScaleUniform), 128, rw);
         int order[3] = {0, 1, 2};
         std::sort(order, order + 3, [&](int a, int b) { return sc.axis[a].depth < sc.axis[b].depth; });
         for (int i : order) {
@@ -1760,12 +1779,6 @@ void App::drawGizmo() {
                 drawBall(dl, im(ax.ballAt), (ga::kBallPx + (gizmo_.hover == b ? 1.0f : 0.0f)) * s, colorFor(b, i), s);
             }
         }
-        // The outer ring: thin, all the way round; drag it to scale evenly about the pivot (its label shows while it is hot).
-        const float ringR = ga::kTabs * gizmoRadius() * s;
-        const bool ringHot = gizmo_.hover == H::ScaleUniform;
-        const float rw = (ringHot ? 3.4f : 1.8f) * s * gLine;
-        dl->AddCircle(pc, ringR, shadow, 128, rw + 2.0f * s);
-        dl->AddCircle(pc, ringR, neutral(H::ScaleUniform), 128, rw);
         if (ringHot || (dragging && gizmo_.handle == H::ScaleUniform)) {
             const char* label = tr("Scale all");
             const ImVec2 size = ImGui::CalcTextSize(label);
@@ -1793,7 +1806,8 @@ void App::drawGizmo() {
             }
     }
     if (!gizmo_.readout.empty()) {
-        const ImVec2 at(pc.x + 18.0f * s, pc.y + gizmoRadius() * s * (all ? ga::kTabs + 0.12f : 0.55f)); // (All: below it all)
+        const float below = all ? (uiPrefs_.gizmoArrowsOutside ? ga::kShaftHiOut + 0.3f : ga::kTabs + 0.12f) : 0.55f;
+        const ImVec2 at(pc.x + 18.0f * s, pc.y + gizmoRadius() * s * below); // (All: below it all, arrow heads included)
         const ImVec2 size = ImGui::CalcTextSize(gizmo_.readout.c_str());
         dl->AddRectFilled(ImVec2(at.x - 5 * s, at.y - 3 * s), ImVec2(at.x + size.x + 5 * s, at.y + size.y + 3 * s),
                           IM_COL32(20, 20, 22, 210), 4.0f * s);

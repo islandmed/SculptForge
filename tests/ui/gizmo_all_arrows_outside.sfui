@@ -1,5 +1,5 @@
 # Transform gizmo, All mode: the option "Arrows outside" (a member's ask; Gizmo panel, off by default). Off, the move arrows' heads
-# stand inside the rings as always; on, they stand beyond the rings at each axis end. Grabbing follows what is drawn: every
+# stand inside the rings as always; on, they stand beyond the outer even-scale ring at each axis end. Grabbing follows what is drawn: every
 # arrow, scale ball and ring answers in a tilted perspective view and in the orthographic Front view (one axis at the viewer).
 # Shots at 1440 and 2880 (CMakeLists.txt).
 run new_sphere subdivisions=5
@@ -23,7 +23,7 @@ expect_value gizmo_hover == 3
 remember cursor_gizmo_r rz_in
 shot arrows_inside
 
-# On: the heads are at the rings (1.0, a little less foreshortened); each arrow is still the handle there, rings and balls keep theirs.
+# On: the heads are past the outer ring (1.5 and on, a little less foreshortened); each arrow is still the handle there, rings and balls keep theirs.
 action gizmo.arrows_outside
 expect_value gizmo_arrows_outside == 1
 wait 0.3
@@ -63,7 +63,7 @@ wait 0.3
 expect_value camera_ortho == 1
 gizmo_hover move_x
 expect_value gizmo_hover == 1
-expect_value cursor_gizmo_r > 0.9
+expect_value cursor_gizmo_r > 1.44
 gizmo_hover move_z
 expect_value gizmo_hover == 3
 expect_value cursor_gizmo_r > 0.9
