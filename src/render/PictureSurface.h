@@ -88,7 +88,7 @@ private:
     bool makeOut(int w, int h);
     void lay(const News& news, int around);
     GLuint start_ = 0, dab_ = 0, draw_ = 0, copy_ = 0, vao_ = 0, moveFbo_ = 0, scratchFbo_ = 0, outDepth_ = 0;
-    Texture place_, normal_, began_, toPlace_, toNormal_, out_; // began_: the places as this stroke began. Of the picture's size; the scratch pair as large as a box has been
+    Texture place_, normal_, began_, toPlace_, toNormal_, toBegan_, out_; // began_: the places as this stroke began. Of the picture's size; the scratch pair as large as a box has been
     Held held_;
     Box moved_[2]; // where the surface isn't the held picture any more: the pen's side, its image's
     std::array<std::array<glm::vec4, 5>, 2> show_{};

@@ -109,12 +109,13 @@ bool dabHeld(inout vec3 at, inout vec3 t1, inout vec3 t2, inout vec3 was, inout 
 vec3 leanAt(sampler2D began, ivec2 p, vec3 t1, vec3 t2) {
     if (!uWeights) return vec3(0.0);
     vec4 here = texelFetch(began, p, 0);
+    here.w = abs(here.w); // (below 0: Clay keeps a place there)
     float aa = 0.0, ab = 0.0, bb = 0.0, ga = 0.0, gb = 0.0;
     bool any = false;
     for (int k = 0; k < 4; ++k) {
         vec4 q = texelFetch(began, clamp(p + (k == 0 ? ivec2(1, 0) : k == 1 ? ivec2(-1, 0) : k == 2 ? ivec2(0, 1) : ivec2(0, -1)), ivec2(0), textureSize(began, 0) - 1), 0);
-        if (q.w <= 0.0) continue;
-        float a = dot(q.xyz - here.xyz, t1), b = dot(q.xyz - here.xyz, t2), dw = q.w - here.w;
+        if (q.w == 0.0) continue;
+        float a = dot(q.xyz - here.xyz, t1), b = dot(q.xyz - here.xyz, t2), dw = abs(q.w) - here.w;
         aa += a * a;
         ab += a * b;
         bb += b * b;
@@ -125,6 +126,43 @@ vec3 leanAt(sampler2D began, ivec2 p, vec3 t1, vec3 t2) {
     float det = aa * bb - ab * ab;
     if (!any || !(det > 1e-4 * aa * bb)) return vec3(0.0);
     return t1 * ((ga * bb - gb * ab) / det) + t2 * ((gb * aa - ga * ab) / det);
+}
+// Clay's memory, as the mesh has it (OnMesh::remember): the place where a dab of this stroke first found the point far below its plane, and none for a point
+// never found there. The start of the stroke in its place is the same in one pass, but the plane rises with every pass: in ten nearly every start lies far below it.
+// Kept in uBegan, w below 0. `x`, x1, x2: the point and its directions as this dab finds them.
+void remember(inout bool kept, inout vec3 from, inout vec3 f1, inout vec3 f2, vec3 x, vec3 x1, vec3 x2, vec4 a, vec4 b, vec4 p, vec4 e) {
+    if (kept) return;
+    from = x;
+    f1 = x1;
+    f2 = x2;
+    vec3 o = x - a.xyz;
+    kept = p.w != 0.0 && e.w > 0.0 && e.z != 0.0 && dot(o, o) < a.w * a.w && abs(dot(x - p.xyz, b.xyz)) > 0.6 * a.w; // (0.6: PlaneKernel::kStartDeep)
+}
+// Two directions on the surface as it is, taken back to the kept places: how the pixels around lay from this one there and lie now. With today's directions in
+// their place each frame's error stayed in the normal. Unchanged where the pixels around keep none or are of another surface.
+void keptAlong(sampler2D place, sampler2D began, ivec2 p, vec3 t1, vec3 t2, out vec3 f1, out vec3 f2) {
+    f1 = t1;
+    f2 = t2;
+    vec3 here = texelFetch(place, p, 0).xyz, was = texelFetch(began, p, 0).xyz, n = cross(t1, t2), wa = vec3(0.0), wb = vec3(0.0);
+    float aa = 0.0, ab = 0.0, bb = 0.0;
+    for (int k = 0; k < 4; ++k) {
+        ivec2 at = clamp(p + (k == 0 ? ivec2(1, 0) : k == 1 ? ivec2(-1, 0) : k == 2 ? ivec2(0, 1) : ivec2(0, -1)), ivec2(0), textureSize(place, 0) - 1);
+        vec4 q = texelFetch(began, at, 0);
+        if (q.w >= 0.0) continue;
+        vec3 now = texelFetch(place, at, 0).xyz - here, then = q.xyz - was;
+        float a = dot(now, t1), b = dot(now, t2), off = dot(now, n), along = a * a + b * b;
+        if (!(along > 0.0) || off * off > along || dot(then, then) > 64.0 * along) continue; // (a step in depth, now or then)
+        float w = 1.0 / along;
+        aa += w * a * a;
+        ab += w * a * b;
+        bb += w * b * b;
+        wa += w * a * then;
+        wb += w * b * then;
+    }
+    float det = aa * bb - ab * ab;
+    if (!(det > 1e-3 * (aa + bb) * (aa + bb))) return;
+    f1 = (wa * bb - wb * ab) / det;
+    f2 = (wb * aa - wa * ab) / det;
 }
 void across(vec3 n, out vec3 t1, out vec3 t2) {
     t1 = normalize(abs(n.x) < 0.9 ? cross(n, vec3(1.0, 0.0, 0.0)) : cross(n, vec3(0.0, 1.0, 0.0)));
@@ -143,10 +181,15 @@ void shownAt(ivec2 p, out vec4 place, out vec3 n) {
     if (uShown == 0 || place.w <= 1.0) return;
     vec3 at = place.xyz, t1, t2;
     across(n, t1, t2);
-    vec3 from = texelFetch(uBegan, p, 0).xyz, lean = leanAt(uBegan, p, t1, t2), f1 = t1, f2 = t2, was, w1, w2;
-    bool moved = false;
-    for (int k = 0; k < uShown; ++k)
+    vec4 began = texelFetch(uBegan, p, 0);
+    vec3 from = began.xyz, lean = leanAt(uBegan, p, t1, t2), f1 = t1, f2 = t2, was = at, w1 = t1, w2 = t2;
+    bool moved = false, kept = began.w < 0.0;
+    if (kept) keptAlong(uPlace, uBegan, p, t1, t2, f1, f2);
+    for (int k = 0; k < uShown; ++k) {
+        bool after = k > 0 && uShow[5 * k + 4].y >= 8.0;
+        remember(kept, from, f1, f2, after ? was : at, after ? w1 : t1, after ? w2 : t2, uShow[5 * k], uShow[5 * k + 1], uShow[5 * k + 2], uShow[5 * k + 4]);
         if (dabHeld(at, t1, t2, was, w1, w2, k > 0, place.w - 1.0, lean, from, f1, f2, uShow[5 * k], uShow[5 * k + 1], uShow[5 * k + 2], uShow[5 * k + 3], uShow[5 * k + 4])) moved = true;
+    }
     if (!moved) return;
     place.xyz = at;
     vec3 now = cross(t1, t2);
@@ -156,25 +199,31 @@ void shownAt(ivec2 p, out vec4 place, out vec3 n) {
 )";
 
 const char* kDabFS = R"(
-uniform sampler2D uPlace, uNormal, uBegan; // uBegan: the places as this stroke began
+uniform sampler2D uPlace, uNormal, uBegan; // uBegan: the places as this stroke began, or the kept ones (remember)
 uniform ivec2 uFrom; // the box's corner
 uniform int uCount;
 uniform vec4 uDabs[80]; // five a dab
 uniform ivec4 uSkip;    // x0, y0, x1, y1: the other box, which has had its turn
 layout(location = 0) out vec4 oPlace;
 layout(location = 1) out vec4 oNormal;
+layout(location = 2) out vec4 oBegan; // (drawn for Clay alone)
 void main() {
     ivec2 p = ivec2(gl_FragCoord.xy) + uFrom;
+    oBegan = texelFetch(uBegan, p, 0);
     oPlace = texelFetch(uPlace, p, 0);
     oNormal = texelFetch(uNormal, p, 0);
     if (oPlace.w <= 1.0 || (all(greaterThanEqual(p, uSkip.xy)) && all(lessThan(p, uSkip.zw)))) return;
     vec3 at = oPlace.xyz, t1, t2;
     across(oNormal.xyz, t1, t2);
-    vec3 from = texelFetch(uBegan, p, 0).xyz, f1 = t1, f2 = t2; // (the directions as this frame began, not the stroke: only for Clay far below its plane)
-    vec3 lean = leanAt(uBegan, p, t1, t2), was, w1, w2;
-    bool moved = false;
-    for (int k = 0; k < uCount; ++k)
+    vec3 from = oBegan.xyz, f1 = t1, f2 = t2, lean = leanAt(uBegan, p, t1, t2), was = at, w1 = t1, w2 = t2;
+    bool moved = false, before = oBegan.w < 0.0, kept = before;
+    if (kept) keptAlong(uPlace, uBegan, p, t1, t2, f1, f2);
+    for (int k = 0; k < uCount; ++k) {
+        bool after = k > 0 && uDabs[5 * k + 4].y >= 8.0; // (an image goes from where its own dab went from: dabNext)
+        remember(kept, from, f1, f2, after ? was : at, after ? w1 : t1, after ? w2 : t2, uDabs[5 * k], uDabs[5 * k + 1], uDabs[5 * k + 2], uDabs[5 * k + 4]);
         if (dabHeld(at, t1, t2, was, w1, w2, k > 0, oPlace.w - 1.0, lean, from, f1, f2, uDabs[5 * k], uDabs[5 * k + 1], uDabs[5 * k + 2], uDabs[5 * k + 3], uDabs[5 * k + 4])) moved = true;
+    }
+    if (kept && !before) oBegan = vec4(from, -oBegan.w);
     if (!moved) return;
     oPlace.xyz = at;
     vec3 now = cross(t1, t2);
@@ -359,7 +408,7 @@ void PictureSurface::release() {
 }
 
 void PictureSurface::forget() {
-    for (Texture* t : {&place_, &normal_, &began_, &toPlace_, &toNormal_, &out_}) {
+    for (Texture* t : {&place_, &normal_, &began_, &toPlace_, &toNormal_, &toBegan_, &out_}) {
         if (t->id) gl::DeleteTextures(1, &t->id);
         if (t->fbo) gl::DeleteFramebuffers(1, &t->fbo);
         *t = {};
@@ -372,7 +421,7 @@ void PictureSurface::forget() {
 
 size_t PictureSurface::bytes() const {
     size_t all = 0;
-    for (const Texture* t : {&place_, &normal_, &began_, &toPlace_, &toNormal_, &out_})
+    for (const Texture* t : {&place_, &normal_, &began_, &toPlace_, &toNormal_, &toBegan_, &out_})
         if (t->id) all += size_t(t->w) * size_t(t->h) * size_t(t->each + (t == &out_ ? 4 : 0)); // (with its depth)
     return all;
 }
@@ -621,20 +670,23 @@ void PictureSurface::lay(const News& news, int around) {
         w = std::max(w, boxes[k].x1 - boxes[k].x0), h = std::max(h, boxes[k].y1 - boxes[k].y0);
     }
     if (w <= 0 || h <= 0) return;
-    if (toPlace_.w < w || toPlace_.h < h) {
+    const bool clay = std::any_of(news.dabs.begin(), news.dabs.end(), [](const auto& d) { return d[2].w != 0.0f && d[4].w > 0.0f && d[4].z != 0.0f; });
+    if (toPlace_.w < w || toPlace_.h < h || (clay && (toBegan_.w < toPlace_.w || toBegan_.h < toPlace_.h))) {
         const int sw = std::max(toPlace_.w, (w + 127) & ~127), sh = std::max(toPlace_.h, (h + 127) & ~127); // (grown in steps: a brush seldom changes)
-        if (!make(toPlace_, GL_RGBA32F, sw, sh) || !make(toNormal_, kRgba16F, sw, sh)) {
+        if (!make(toPlace_, GL_RGBA32F, sw, sh) || !make(toNormal_, kRgba16F, sw, sh) || (clay && !make(toBegan_, GL_RGBA32F, sw, sh))) {
             gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
             failed_ = true;
             return;
         }
         if (!scratchFbo_) gl::GenFramebuffers(1, &scratchFbo_);
-        const GLenum both[2] = {GL_COLOR_ATTACHMENT0, kColor1};
         gl::BindFramebuffer(GL_FRAMEBUFFER, scratchFbo_);
         gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, toPlace_.id, 0);
         gl::FramebufferTexture2D(GL_FRAMEBUFFER, kColor1, GL_TEXTURE_2D, toNormal_.id, 0);
-        gl::DrawBuffers(2, both);
+        gl::FramebufferTexture2D(GL_FRAMEBUFFER, kColor1 + 1, GL_TEXTURE_2D, clay ? toBegan_.id : 0, 0); // (one of another size would cut the pass short)
     }
+    const GLenum outs[3] = {GL_COLOR_ATTACHMENT0, kColor1, kColor1 + 1};
+    gl::BindFramebuffer(GL_FRAMEBUFFER, scratchFbo_);
+    gl::DrawBuffers(clay ? 3 : 2, outs);
     gl::Disable(GL_SCISSOR_TEST);
     gl::Disable(GL_DEPTH_TEST);
     gl::Disable(GL_BLEND);
@@ -663,7 +715,8 @@ void PictureSurface::lay(const News& news, int around) {
             gl::BindFramebuffer(GL_FRAMEBUFFER, scratchFbo_);
             gl::Viewport(0, 0, bw, bh);
             gl::DrawArrays(GL_TRIANGLES, 0, 3);
-            for (const auto& [out, in] : {std::pair{&toPlace_, &place_}, std::pair{&toNormal_, &normal_}}) {
+            for (const auto& [out, in] : {std::pair{&toPlace_, &place_}, std::pair{&toNormal_, &normal_}, std::pair{&toBegan_, &began_}}) {
+                if (out == &toBegan_ && !clay) continue;
                 gl::BindFramebuffer(GL_READ_FRAMEBUFFER, out->fbo);
                 gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, in->fbo);
                 gl::BlitFramebuffer(0, 0, bw, bh, b.x0, b.y0, b.x1, b.y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
