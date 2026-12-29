@@ -317,6 +317,6 @@ TEST(skeleton_bind_symmetry_dab_timing) {
                 d.mesh.triangleCount(), ms[0], ms[1], resolveUs);
     CHECK(resolveUs < timeLimit(200.0));
 #ifndef SF_IOS // (a ratio of two wall-clock runs: the iPad simulator's shared Mac does not hold it; the dabs above still run)
-    CHECK(ms[1] < ms[0] * 1.5 + 0.5);
+    if (!SF_SANITIZED_BUILD) CHECK(ms[1] < ms[0] * 1.5 + 0.5); // (a sanitizer build's times say nothing)
 #endif
 }

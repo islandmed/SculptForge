@@ -156,7 +156,7 @@ jobs:
           retention-days: 14
 
   # Every unit test (sculptforge_tests) under the fuzz job's flags: a test that read past the end of a vector stood on main for days, and only
-  # Windows fell over it, once (12-28). Built once, run in four jobs of three processes; a report ends only its own test, the shard goes on
+  # Windows fell over it, once (12-28). Built once, run in eight jobs of three processes; a report ends only its own test, the shard goes on
   # behind it (tools/ci/sanitize_units.py), and the red names each test and its stack. Started by hand only until its first findings are sorted.
   unit-sanitizers-build:
     name: Unit tests under sanitizers, build (Linux x86_64)
@@ -209,14 +209,14 @@ jobs:
           compression-level: 0
 
   unit-sanitizers:
-    name: Unit tests under sanitizers ${{ matrix.job }}/4 (Linux x86_64)
+    name: Unit tests under sanitizers ${{ matrix.job }}/8 (Linux x86_64)
     needs: unit-sanitizers-build
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        job: [0, 1, 2, 3]
+        job: [0, 1, 2, 3, 4, 5, 6, 7] # 12-29: of four, three needed more than 45 minutes
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: sudo ./packaging/linux/install-build-deps.sh
@@ -230,10 +230,10 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1:suppressions=${{ github.workspace }}/tests/fuzz/ubsan.supp
         run: |
           bin=$(find build -maxdepth 3 -name sculptforge_tests -type f | head -1)
-          python3 -I tools/ci/sanitize_units.py "$bin" --job ${{ matrix.job }}/4 --procs 3 --out findings | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -I tools/ci/sanitize_units.py "$bin" --job ${{ matrix.job }}/8 --procs 3 --minutes 36 --out findings | tee -a "$GITHUB_STEP_SUMMARY"
           exit "${PIPESTATUS[0]}"
       - name: Each finding's whole output
-        if: failure()
+        if: ${{ !success() }} # (cancelled too)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unit-sanitizers-${{ matrix.job }}

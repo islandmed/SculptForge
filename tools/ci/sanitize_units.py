@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Every unit test under the sanitizers (.github/workflows/nightly.yml, job unit-sanitizers).
 
-  tools/ci/sanitize_units.py BINARY --job K/N [--procs P] [--out DIR]   exit 0 = no finding, 1 = findings, 2 = nothing ran
+  tools/ci/sanitize_units.py BINARY --job K/N [--procs P] [--minutes M] [--out DIR]   exit 0 = no finding, 1 = findings, 2 = nothing ran
   tools/ci/sanitize_units.py --self-test
 
 BINARY is sculptforge_tests built with -fsanitize=address,undefined and _GLIBCXX_ASSERTIONS. The suite is split into N * P shards; job K
@@ -15,6 +15,8 @@ finding never hides the tests behind it. Every finding names its test, the first
   stuck        no test began or ended for STUCK_S seconds: killed, and the shard goes on after it
   failed       the test ran to its end and failed a check (no memory fault: often one that expects a speed or a size)
 
+A finding is printed and written as soon as its process ended. After M minutes the job ends by itself and says which tests it was in: red, as
+those behind them did not run, but nothing found until then is lost (12-29: three of four jobs were cut by GitHub's limit and said nothing).
 DIR gets each finding's whole output (KIND-TEST.txt) and findings.tsv (kind, test, first line). Leaks are not looked for: they are only
 known when the whole process ends and name no test.
 """
@@ -27,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 STUCK_S = 600  # one test; the slowest takes about a minute without the sanitizers
 KEEP = 400  # lines of output kept for a finding
@@ -36,25 +39,28 @@ FRAME = re.compile(r"^\s+#\d+ ")
 RAN = re.compile(r"^\d+ tests, \d+ checks, \d+ failures$")
 
 
-def one_process(cmd, env, stuck_s):
-    """Runs it to its end. -> (exit code, stuck?, ended by itself?, tests begun, [(test, its lines, "OK" | "FAIL" | None)])"""
+def one_process(cmd, env, stuck_s, end, times):
+    """Runs it to its end, or to the moment `end`. -> (exit code, "stuck" | "late" | "", ended by itself?, tests begun, [(test, its lines, "OK" | "FAIL" | None)])"""
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, text=True, errors="replace", start_new_session=True)
-    stuck = threading.Event()
+    why = []
 
-    def kill():
-        stuck.set()
+    def kill(reason):
+        why.append(reason)
         try:
             os.killpg(p.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
 
     def armed():
-        t = threading.Timer(stuck_s, kill)
+        t = threading.Timer(stuck_s, kill, ("stuck",))
         t.daemon = True
         t.start()
         return t
 
-    timer, tests, name, lines, ended = armed(), [], None, [], False
+    limit = threading.Timer(max(0.0, end - time.monotonic()), kill, ("late",))
+    limit.daemon = True
+    limit.start()
+    timer, tests, name, lines, ended, since = armed(), [], None, [], False, time.monotonic()
     begun = 0
     for line in p.stdout:
         line = line.rstrip("\n")
@@ -63,9 +69,10 @@ def one_process(cmd, env, stuck_s):
             timer.cancel()
             timer = armed()
         if m and line.startswith("[ RUN]"):
-            name, lines, begun = m.group(1), [], begun + 1
+            name, lines, begun, since = m.group(1), [], begun + 1, time.monotonic()
         elif m and m.group(1) == name:
             tests.append((name, lines, "OK" if line.startswith("[ OK ]") else "FAIL"))
+            times.append((time.monotonic() - since, name))
             name, lines = None, []
         elif name is None and RAN.match(line):
             ended = True
@@ -75,41 +82,45 @@ def one_process(cmd, env, stuck_s):
                 del lines[:KEEP]
     p.wait()
     timer.cancel()
+    limit.cancel()
     if name is not None:
         tests.append((name, lines, None))
-    return p.returncode, stuck.is_set(), ended, begun, tests
+    return p.returncode, why[0] if why else "", ended, begun, tests
 
 
 def first_line(lines):
     return next((l.strip() for l in lines if REPORT.search(l)), next((l.strip() for l in reversed(lines) if l.strip()), ""))
 
 
-def shard(binary, k, n, stuck_s=STUCK_S):
-    """-> (tests begun, findings [(kind, test, first line, lines)], trouble or None)"""
-    findings, begun, after, seen = [], 0, None, set()
+def shard(binary, k, n, stuck_s, end, times, found):
+    """found(kind, test, first line, lines) for each finding, as soon as its process ended. -> (tests begun, trouble or None)"""
+    begun, after, seen = 0, None, set()
     with tempfile.TemporaryDirectory(prefix="sf-san-") as tmp:
         env = dict(os.environ, TMPDIR=tmp, TMP=tmp, TEMP=tmp)
         while True:
             cmd = [binary, "--shard", f"{k}/{n}"] + (["--after", after] if after else [])
-            rc, stuck, ended, count, tests = one_process(cmd, env, stuck_s)
+            rc, why, ended, count, tests = one_process(cmd, env, stuck_s, end, times)
             begun += count
             for name, lines, how in tests:
                 if how == "FAIL":
-                    findings.append(("sanitizer" if any(REPORT.search(l) for l in lines) else "failed", name, first_line(lines), lines))
+                    found("sanitizer" if any(REPORT.search(l) for l in lines) else "failed", name, first_line(lines), lines)
                 elif how == "OK" and any(REPORT.search(l) for l in lines):  # (a check that only reports)
-                    findings.append(("sanitizer", name, first_line(lines), lines))
+                    found("sanitizer", name, first_line(lines), lines)
             last = tests[-1] if tests else None
+            if why == "late":
+                at = f"in {last[0]}" if last and last[2] is None else f"after {last[0] if last else after}"
+                return begun, f"shard {k}/{n} stopped at the job's time limit {at}: the tests behind it did not run"
             if last is None or last[2] is not None:
                 if ended and rc in (0, 1):
-                    return begun, findings, None
-                return begun, findings, f"shard {k}/{n} ended with {rc} outside a test" + (f" (after {last[0]})" if last else "")
+                    return begun, None
+                return begun, f"shard {k}/{n} ended with {rc} outside a test" + (f" (after {last[0]})" if last else "")
             name, lines, _ = last
             if name in seen:  # --after did not get past it: never the same test for ever
-                return begun, findings, f"shard {k}/{n} came back to {name}"
+                return begun, f"shard {k}/{n} came back to {name}"
             seen.add(name)
-            kind = "stuck" if stuck else "sanitizer" if any(REPORT.search(l) for l in lines) else "crashed"
-            what = f"no end within {stuck_s} s" if stuck else first_line(lines) if kind == "sanitizer" else f"exit code {rc}: {first_line(lines)}"
-            findings.append((kind, name, what, lines))
+            kind = "stuck" if why else "sanitizer" if any(REPORT.search(l) for l in lines) else "crashed"
+            what = f"no end within {stuck_s} s" if why else first_line(lines) if kind == "sanitizer" else f"exit code {rc}: {first_line(lines)}"
+            found(kind, name, what, lines)
             after = name
 
 
@@ -131,29 +142,37 @@ def stack(lines):
     return out
 
 
-def run(binary, k, n, procs, out, stuck_s=STUCK_S, say=print):
+def aloud(text):
+    print(text, flush=True)
+
+
+def run(binary, k, n, procs, out, stuck_s=STUCK_S, say=aloud, limit_s=10**6):
     os.makedirs(out, exist_ok=True)
-    with concurrent.futures.ThreadPoolExecutor(procs) as pool:
-        done = list(pool.map(lambda i: shard(binary, k * procs + i, n * procs, stuck_s), range(procs)))
-    begun = sum(d[0] for d in done)
-    findings = sorted((f for d in done for f in d[1]), key=lambda f: (["sanitizer", "crashed", "stuck", "failed"].index(f[0]), f[1]))
-    trouble = [d[2] for d in done if d[2]]
+    lock, kinds, times, end = threading.Lock(), [], [], time.monotonic() + limit_s
     with open(os.path.join(out, "findings.tsv"), "w", encoding="utf-8") as tsv:
-        for kind, name, what, lines in findings:
-            tsv.write("\t".join((kind, name, what.replace("\t", " ")[:300])) + "\n")
-            with open(os.path.join(out, f"{kind}-{name}.txt"), "w", encoding="utf-8") as f:
-                f.write("\n".join(lines[-KEEP:]) + "\n")
-            say(f"\n{kind.upper()}: {name}: {what[:300]}")
-            for l in stack(lines):
-                say("    " + l[:220])
+        def found(kind, name, what, lines):
+            with lock:
+                kinds.append(kind)
+                tsv.write("\t".join((kind, name, what.replace("\t", " ")[:300])) + "\n")
+                tsv.flush()
+                with open(os.path.join(out, f"{kind}-{name}.txt"), "w", encoding="utf-8") as f:
+                    f.write("\n".join(lines[-KEEP:]) + "\n")
+                say(f"\n{kind.upper()}: {name}: {what[:300]}\n" + "\n".join("    " + l[:220] for l in stack(lines)))
+
+        with concurrent.futures.ThreadPoolExecutor(procs) as pool:
+            done = list(pool.map(lambda i: shard(binary, k * procs + i, n * procs, stuck_s, end, times, found), range(procs)))
+        begun = sum(d[0] for d in done)
+        trouble = [d[1] for d in done if d[1]]
         for t in trouble:
             tsv.write(f"trouble\t-\t{t}\n")
             say(f"\nTROUBLE: {t}")
-    counts = ", ".join(f"{sum(f[0] == x for f in findings)} {x}" for x in ("sanitizer", "crashed", "stuck", "failed"))
+    if times:
+        say("\nslowest: " + ", ".join(f"{name} {s:.0f} s" for s, name in sorted(times, reverse=True)[:12]))
+    counts = ", ".join(f"{kinds.count(x)} {x}" for x in ("sanitizer", "crashed", "stuck", "failed"))
     say(f"\nunit sanitizers, job {k}/{n}: {begun} tests begun; {counts}" + (f"; {len(trouble)} shard(s) not run to the end" if trouble else ""))
     if begun == 0:
         return 2
-    return 1 if findings or trouble else 0
+    return 1 if kinds or trouble else 0
 
 
 FAKE = r'''#!/usr/bin/env python3
@@ -191,11 +210,13 @@ def self_test():
             f.write(FAKE)
         os.chmod(fake, 0o755)
 
-        def go(tests, k=0, n=1, procs=2, stuck_s=20, deaf=""):
+        def go(tests, k=0, n=1, procs=2, stuck_s=20, deaf="", limit_s=100):
             os.environ.update(FAKE_TESTS=tests, FAKE_DEAF=deaf)
             said, out = [], tempfile.mkdtemp(dir=d)
-            rc = run(fake, k, n, procs, out, stuck_s, said.append)
+            rc = run(fake, k, n, procs, out, stuck_s, said.append, limit_s)
             rows = [l.rstrip("\n").split("\t") for l in open(os.path.join(out, "findings.tsv"), encoding="utf-8")]
+            order = ["sanitizer", "crashed", "stuck", "failed", "trouble"]
+            rows.sort(key=lambda r: (order.index(r[0]), int(r[1].split("_")[1]) if "_" in r[1] else 0))
             return rc, [r[:2] for r in rows], "\n".join(said), out
 
         rc, rows, said, _ = go("t_0_ok t_1_ok t_2_ok")
@@ -208,6 +229,10 @@ def self_test():
         assert "in malloc" in open(os.path.join(out, "sanitizer-t_0_asan.txt"), encoding="utf-8").read()
         rc, rows, said, _ = go("t_0_hang t_2_ok", stuck_s=2)
         assert (rc, rows) == (1, [["stuck", "t_0_hang"]]) and "2 tests begun" in said, (rc, rows, said)
+        # the job's own limit: what was found before it is there, the test it was in is named, and it is red
+        rc, rows, said, out = go("t_0_asan t_2_fail t_4_hang t_6_ok t_1_ok", limit_s=3)
+        assert rc == 1 and rows == [["sanitizer", "t_0_asan"], ["failed", "t_2_fail"], ["trouble", "-"]], (rc, rows, said)
+        assert "stopped at the job's time limit in t_4_hang" in said and "t_6_ok" not in said and "slowest: " in said, said
         rc, rows, said, _ = go("t_0_asan t_2_ok", deaf="1")  # a binary that doesn't get past it: said, never for ever
         assert rc == 1 and ["trouble", "-"] in rows and "came back to t_0_asan" in said, (rc, rows, said)
         rc, rows, said, _ = go("t_0_ok t_2_atexit")
@@ -227,9 +252,10 @@ if __name__ == "__main__":
     ap.add_argument("binary")
     ap.add_argument("--job", required=True)
     ap.add_argument("--procs", type=int, default=3)
+    ap.add_argument("--minutes", type=float, default=10**4)
     ap.add_argument("--out", default="unit-sanitizers")
     a = ap.parse_args()
     jk, jn = map(int, a.job.split("/"))
     if not 0 <= jk < jn or a.procs < 1:
         ap.error("--job wants K/N with 0 <= K < N")
-    sys.exit(run(a.binary, jk, jn, a.procs, a.out))
+    sys.exit(run(a.binary, jk, jn, a.procs, a.out, limit_s=a.minutes * 60))
