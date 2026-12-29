@@ -877,6 +877,7 @@ private:
     bool screenFirstPressNow(float x, float y, Uint8 button);
     bool screenFirstNearOther(float x, float y);
     bool viewPress(float x, float y, Uint8 button); // a press that only moves the view: true when it did
+    bool cutPress(float x, float y, Uint8 button);  // ... that begins a Cut shape or places its next point: the same
     void viewBegins();                              // ... and the drag it begins, whatever waits
     bool screenFirstRelease(bool mayWait = false);                // the pen lifts. False: there was no such stroke
     ScreenSculpt::Cast screenFirstCast(bool frontOnly = false) const;
@@ -4946,6 +4947,7 @@ private:
         } drawn;
         std::shared_ptr<const PressBrush> brush = nullptr; // a Down's: the brush it was pressed with, for the whole press
         std::shared_ptr<const PressTool> tool = nullptr;   // and what took the drags then
+        bool entry = false;                                // the first of another entry of drainQueue_: commands may wait between two presses
         std::optional<GizmoHandle> handle = {};            // and the gizmo's handle it was on, as the gizmo was shown (the strokes move it when they land)
     };
     PressTool toolNow() const;
@@ -4956,7 +4958,7 @@ private:
     HeldPointer heldNow(HeldPointer::Kind kind, float x, float y, float dx = 0.0f, float dy = 0.0f, Uint8 button = 0, bool fromPen = false) const;
     void applyHeld(const HeldPointer& h);
     bool holdingPointer_ = false;
-    bool viewWhileHeld_ = false; // ... and the view is being turned meanwhile: this drag is not held
+    bool viewWhileHeld_ = false; // ... and the view is being turned, or a cut's shape drawn, meanwhile: this drag is not held
     bool heldButtonDown() const;
     std::optional<GizmoHandle> heldHandle_; // gizmoHandleAt while a held press is replayed
     bool pictureEnds_ = false; // in screenFirstRelease()

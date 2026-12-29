@@ -1514,6 +1514,28 @@ bool App::viewPress(float x, float y, Uint8 button) {
     return key(Drag::Orbit);
 }
 
+// A Cut's line, rectangle, lasso, circle or next point is drawn at once: it is of the screen. The cut is asked for at the release, with the view, the shape
+// and the options of then (runCut), and waits in drainQueue_ behind what came before it.
+bool App::cutPress(float x, float y, Uint8 button) {
+    if (button != SDL_BUTTON_LEFT || !strokesWaiting() || drag_ != Drag::None || previewLod_ >= 0 || uiPrefs_.splitView || flying_ || spaceHeld_ || penNavButton_ || erasing() || eyedropperArmed_ || touchOrbitPress_)
+        return false;
+    if (heldButtonDown()) return false; // (the button that waits is still down)
+    // (what takes such a press before it, onMouseDown)
+    if ((quickRemeshDragKey_ != SDLK_UNKNOWN && quickRemeshOn()) || forgesphereActive() || tubeActive() || tubeDraw_ || curvePushMode_ || polyMode_ || edgesMode_ || loopPick_ != LoopPick::Off) return false;
+    settleHideLatch();
+    const SDL_Keymod mod = inputMods();
+    const bool placing = !cutPolyline_.empty() && !polylineIsMask_ && !refUi_.adjust && !stencil_.adjust && !gradient_.armed;
+    if (!placing && !(cutPolyline_.empty() && isCutShape(hideShape_) && ctrlDown(mod) && (mod & SDL_KMOD_SHIFT))) return false;
+    if (!facegroupMouseDown(x, y, mod)) return false; // (a handle of the gizmo)
+    viewWhileHeld_ = holdingPointer_;
+    cancelCameraMove();
+    mouseX_ = x, mouseY_ = y;
+    dragFromPen_ = lastInputPen_;
+    pointerDragMoved_ = false;
+    centreClick_.pending = zsMenu_.armed = figMenu_.armed = rightClick_.down = rightClick_.pending = false;
+    return true;
+}
+
 // Another Part under the pointer or a few points off it, as a click finds one (pickPartNear). The active one is left out: its mesh is being moved.
 bool App::screenFirstNearOther(float x, float y) {
     if (doc_.linkCount(doc_.activePart) > 1) return true; // (a linked copy is that mesh too)
@@ -1692,7 +1714,7 @@ void App::screenFirstHeld() {
 
 bool App::screenFirstPress(float x, float y, Uint8 button) {
     SF_SPAN("picture: press");
-    if (viewPress(x, y, button)) return true;
+    if (viewPress(x, y, button) || cutPress(x, y, button)) return true;
     if (!replayingHeld_) pictureWaited_ = nullptr;
     if (pictureLiftWaits_) return false; // (held with its movements until the stroke before has all its dabs: onMouseDown)
     if (pictureStrokes_.empty() && !pictureRest_) return false;
