@@ -61,7 +61,7 @@ CardRun ElasticPath::run() const {
 
 // `move`, line by line.
 const char* const kElasticGrabSH = R"(
-void cardElasticGrab(int head, int step, CardPoint p, vec3 x, inout vec3 u, inout mat3 G) {
+void cardElasticGrab(int head, int step, CardPoint p, vec3 x, mat3 way, inout vec3 u, inout mat3 G) {
     vec4 eps = cardNumber(head), w = cardNumber(head + 1);
     float cut = cardNumber(head + 2).x, beta = eps.w;
     vec3 r = x - cardNumber(step).xyz, d = cardNumber(step + 1).xyz, e2 = eps.xyz * eps.xyz;
@@ -81,7 +81,7 @@ void cardElasticGrab(int head, int step, CardPoint p, vec3 x, inout vec3 u, inou
 namespace {
 
 // The regularised Kelvinlet's pull (KelvinletKernel::grabTerms) through a window that ends it at the cutoff, and the derivative.
-void move(const CardRun&, const glm::vec4* head, const glm::vec4* step, const CardPoint&, const glm::vec3& x, glm::vec3& u, glm::mat3* G) {
+void move(const CardRun&, const glm::vec4* head, const glm::vec4* step, const CardPoint&, const glm::vec3& x, const glm::mat3*, glm::vec3& u, glm::mat3* G) {
     const float cut = head[2].x, beta = head[0].w;
     const glm::vec3 r = x - glm::vec3(step[0]), d(step[1]), e2 = glm::vec3(head[0]) * glm::vec3(head[0]), w(head[1]);
     const float r2 = glm::dot(r, r);

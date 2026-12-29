@@ -48,6 +48,7 @@ struct App::StrokeSolver {
     bool grabSteps = false; // ... or a drag of steps (App::LiveMove::steps)
     CardRun grabRun;
     std::vector<SymCopy> grabCopies;
+    std::shared_ptr<const GrabField> grabShares;
     // For the main thread to take over at the stroke's end (App::takeStrokeEnd), so that no frame after the lift reads every changed point:
     bool forTimeline = false, allPoints = false; // (set by start(): the history wants them)
     Timeline::Prepared timeline;

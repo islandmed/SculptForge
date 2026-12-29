@@ -111,10 +111,21 @@ int run() {
     const auto half = [&](uint32_t v) { return glm::clamp(0.5f + 4.0f * ball.positions[v].y, 0.0f, 1.0f); };
     for (const bool x : {false, true})
         for (int weights = 0; weights < 3; ++weights)
-            for (const bool own : {false, true}) {
-                const CardRun drag = own ? cardProbeRun(ball) : cardGrabRun();
+            for (const int which : {0, 1, 2}) { // Elastic Grab | the tests' own kind | Elastic Grab with the symmetry in its steps
+                if (which == 2 && (!x || weights)) continue;
+                const bool own = which == 1, sides = which == 2;
+                CardRun drag = own ? cardProbeRun(ball) : cardGrabRun();
                 Document d = makeDoc(ball);
-                const std::vector<SymCopy> copies = d.sculptor.cardCopies(d.mesh, d.bvh, Symmetry{x, false, false}, glm::vec3(0.4f, 0.0f, 0.9f), drag.radius);
+                std::vector<SymCopy> copies = d.sculptor.cardCopies(d.mesh, d.bvh, Symmetry{x, false, false}, glm::vec3(0.4f, 0.0f, 0.9f), drag.radius);
+                std::vector<glm::vec3> once; // (what the symmetry's copies lay: neither drawn nor laid twice)
+                if (sides) {
+                    Document s = makeDoc(ball);
+                    s.sculptor.beginStroke(s.mesh, "Card");
+                    s.sculptor.layCard(s.mesh, s.bvh, drag, copies);
+                    once = s.mesh.positions;
+                    drag = cardOwnSides(drag, copies);
+                    copies.resize(1);
+                }
                 GrabField field;
                 if (weights) cardShares(ball, copies.size(), weights == 2, drag.radius, [&](size_t c, uint32_t v) { return c ? 1.0f - half(v) : half(v); }, field);
                 const GrabField* shares = weights ? &field : nullptr;
@@ -149,8 +160,8 @@ int run() {
                     turned.push_back(glm::degrees(2.0f * std::asin(std::min(1.0f, 0.5f * glm::distance(glm::vec3(shown[1][s]), cardNormal(way, ball.normals[v]))))));
                 }
                 std::sort(off.begin(), off.end()), std::sort(turned.begin(), turned.end());
-                const bool ok = sent && moved > 500 && off[off.size() * 95 / 100] <= 0.5f && off.back() <= 2.0f && turned[turned.size() * 99 / 100] < 0.5f;
-                std::printf("%-12s %zu copies, weights %d: %6zu points, off by p95 %.4f px, worst %.4f; shading p99 %.3f degrees%s\n", drag.kind->name, copies.size(), weights, moved,
+                const bool ok = sent && (!sides || once == d.mesh.positions) && moved > 500 && off[off.size() * 95 / 100] <= 0.5f && off.back() <= 2.0f && turned[turned.size() * 99 / 100] < 0.5f;
+                std::printf("%-12s%s %zu copies, weights %d: %6zu points, off by p95 %.4f px, worst %.4f; shading p99 %.3f degrees%s\n", drag.kind->name, sides ? " (X in its steps)" : "", copies.size(), weights, moved,
                             off.empty() ? 0.0f : off[off.size() * 95 / 100], off.empty() ? 0.0f : off.back(), turned.empty() ? 0.0f : turned[turned.size() * 99 / 100], ok ? "" : "  FAILED");
                 bad += !ok;
             }

@@ -1004,13 +1004,17 @@ private:
         CardRun run;
         ElasticPath path;
         std::vector<SymCopy> mirrors;
+        std::shared_ptr<const GrabField> shares; // (what each point takes of the steps; null: all)
         bool moves() const { return steps ? run.count() > 0 : glm::dot(delta, delta) > 0.0f; }
         Uint64 lift = 0; // the pen has lifted (SDL_GetTicksNS): the move is being laid on the mesh
     } liveMove_;
     static bool liveMoveEnabled();
     GrabField grabField_;                 // (the press's weights, kept for their memory)
     void liveMoveBegin(const DabParams& p); // the grab begun goes to the graphics card; what it can't hold moves the mesh as it goes
-    bool liveStepsBegin(CardRun run, const glm::vec3& center); // the same for a drag of steps, once at its press (`run` as it is then: what the kind has of its own goes up); false: it moves the mesh as it comes
+    // The same for a drag of steps, once at its press (`run` as it is then: what the kind has of its own goes up). `shares`: what each point takes of it
+    // (cardShares), the mask and hidden faces in it; without it a masked or partly hidden mesh is refused. An option of the brush that holds points back is
+    // the caller's to look at. `mirrors`: the copies (empty: the symmetry's); one plain copy when the steps carry the symmetry themselves. False: the drag moves the mesh as it comes.
+    bool liveStepsBegin(CardRun run, const glm::vec3& center, std::shared_ptr<const GrabField> shares = {}, std::vector<SymCopy> mirrors = {});
     bool liveElasticBegin(); // ... Elastic Grab's, from kelvinBegin
     bool liveMoveRelease(); // the pen lifts: the solver thread lays the move; false: nothing to lay, or no loop to wait in
     void commitLiveMove();

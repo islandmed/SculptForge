@@ -42,14 +42,15 @@ struct CardKind {
     std::vector<CardNumber> step; // a step's; the first is a Place: `reach` is measured from it
     int own;                      // numbers per point, four at a time (0..2)
     // How far the step takes a point that now stands at x: adds it to u, and to G (null: not wanted) its derivative by x.
-    // `head`, `step`: this copy's numbers.
-    void (*move)(const CardRun& run, const glm::vec4* head, const glm::vec4* step, const CardPoint& p, const glm::vec3& x, glm::vec3& u, glm::mat3* G);
+    // `head`, `step`: this copy's numbers. `way`: d x / d start up to here (null with G): a term that hangs on the point's start (a target of its own, say),
+    // whose derivative by the start is A, goes into G as A * inverse(way).
+    void (*move)(const CardRun& run, const glm::vec4* head, const glm::vec4* step, const CardPoint& p, const glm::vec3& x, const glm::mat3* way, glm::vec3& u, glm::mat3* G);
     // No point farther than this from the step's place is moved by it. Too small, and the card leaves clusters out (cardCheck finds it).
     float (*reach)(const CardRun& run, const glm::vec4* step);
     // No point ends farther than this from where it stood, over all steps and `copies` copies.
     float (*most)(const CardRun& run, size_t copies);
     // GLSL 3.30 and ES 3.20:
-    // void card<name>(int head, int step, CardPoint p, vec3 x, inout vec3 u, inout mat3 G)
+    // void card<name>(int head, int step, CardPoint p, vec3 x, mat3 way, inout vec3 u, inout mat3 G)
     // with cardNumber(head + i), cardNumber(step + i) for the numbers above and cardMap(uv) for the map.
     const char* shader;
 };

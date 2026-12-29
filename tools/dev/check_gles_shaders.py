@@ -130,8 +130,8 @@ def card_steps():
     raw = [m.group(1) for p in sorted((ROOT / "src/core").glob("*.cpp")) for m in re.finditer(r'R"\((\nvoid card\w+\(int head, int step.*?)\)"', p.read_text(encoding="utf-8"), re.S)]
     if not raw:
         raise SystemExit("no kind of step found in src/core (core/CardSteps.h)")
-    calls = "".join(f"    if (kind == {i}) {re.search(r'void (card[A-Za-z0-9_]+)', text).group(1)}(head, step, p, x, u, G);\n" for i, text in enumerate(raw))
-    return ours["kCardHeadSH"] + "".join(raw) + "void cardKind(int kind, int head, int step, CardPoint p, vec3 x, inout vec3 u, inout mat3 G) {\n" + calls + "}\n" + ours["kCardSH"]
+    calls = "".join(f"    if (kind == {i}) {re.search(r'void (card[A-Za-z0-9_]+)', text).group(1)}(head, step, p, x, way, u, G);\n" for i, text in enumerate(raw))
+    return ours["kCardHeadSH"] + "".join(raw) + "void cardKind(int kind, int head, int step, CardPoint p, vec3 x, mat3 way, inout vec3 u, inout mat3 G) {\n" + calls + "}\n" + ours["kCardSH"]
 
 
 def validator():

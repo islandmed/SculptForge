@@ -85,7 +85,7 @@ void cardMove(const CardRun& run, std::span<const glm::vec4> numbers, const Grab
         if (share <= 0.0f && slope == glm::vec3(0.0f)) continue;
         glm::vec3 u(0.0f);
         glm::mat3 G(0.0f);
-        run.kind->move(run, numbers.data() + int(kCardHead) + c * head, numbers.data() + first + i * step, p, x, u, way ? &G : nullptr);
+        run.kind->move(run, numbers.data() + int(kCardHead) + c * head, numbers.data() + first + i * step, p, x, way, u, way ? &G : nullptr);
         x += u * share;
         if (way) *way = *way + (G * *way) * share + glm::outerProduct(u, slope);
     }

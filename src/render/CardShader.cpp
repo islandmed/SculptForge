@@ -63,7 +63,7 @@ void cardMove(inout vec3 x, inout vec3 n) {
         if (share <= 0.0 && slope == vec3(0.0)) continue;
         vec3 u = vec3(0.0);
         mat3 G = mat3(0.0);
-        cardKind(kind, 2 + c * head, first + i * size, p, x, u, G);
+        cardKind(kind, 2 + c * head, first + i * size, p, x, F, u, G);
         if (u == vec3(0.0) && G == mat3(0.0)) continue;
         x += u * share;
         F += (G * F) * share + outerProduct(u, slope);
@@ -79,10 +79,10 @@ void cardMove(inout vec3 x, inout vec3 n) {
 } // namespace
 
 std::string cardShader(std::span<const CardKind* const> kinds) {
-    std::string out = kCardHeadSH, pick = "void cardKind(int kind, int head, int step, CardPoint p, vec3 x, inout vec3 u, inout mat3 G) {\n";
+    std::string out = kCardHeadSH, pick = "void cardKind(int kind, int head, int step, CardPoint p, vec3 x, mat3 way, inout vec3 u, inout mat3 G) {\n";
     for (size_t i = 0; i < kinds.size(); ++i) {
         out += kinds[i]->shader;
-        pick += std::string("    ") + (i ? "else " : "") + "if (kind == " + std::to_string(i) + ") card" + kinds[i]->name + "(head, step, p, x, u, G);\n";
+        pick += std::string("    ") + (i ? "else " : "") + "if (kind == " + std::to_string(i) + ") card" + kinds[i]->name + "(head, step, p, x, way, u, G);\n";
     }
     return out + pick + "}\n" + kCardSH;
 }

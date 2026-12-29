@@ -11,6 +11,7 @@
 #include "core/Primitives.h"
 #include "core/Sculpt.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <vector>
 
@@ -22,10 +23,10 @@ float half(const Mesh& m, uint32_t v) { return glm::clamp(0.5f + 4.0f * m.positi
 } // namespace
 
 TEST(card_steps_derivative_is_the_ways) {
-    // Without what hangs on the point itself (its own numbers, the map): those the kind leaves out of its derivative, as a stamp's fine relief is.
+    // The numbers of a point change with where it stands: that turns the normal too. (Without the map: the kind leaves its relief out of the derivative.)
     const Mesh ball = makeIcosphere(5);
     CardRun probe = cardProbeRun(ball);
-    probe.own = nullptr, probe.head[0].y = 0.0f;
+    probe.head[0].y = 0.0f;
     for (const CardRun& run : {cardGrabRun(), probe}) {
         const std::vector<SymCopy> copies = symmetryCopies(kX);
         const std::vector<glm::vec4> numbers = cardNumbers(run, copies, nullptr, 0);
@@ -36,6 +37,7 @@ TEST(card_steps_derivative_is_the_ways) {
                 glm::vec3 x = at;
                 CardPoint p;
                 p.start = at;
+                if (run.kind->own) cardProbeOwn(at, p.own);
                 cardMove(run, numbers, nullptr, v, p, x, way);
                 return x;
             };
@@ -108,4 +110,27 @@ TEST(card_steps_hidden_and_masked_points_stay) {
     size_t leaked = 0, moved = 0;
     for (uint32_t v = 0; v < ball.vertexCount(); ++v) (d.mesh.mask[v] > 0.0f ? leaked : moved) += d.mesh.positions[v] != ball.positions[v];
     CHECK(leaked == 0 && moved > 100);
+}
+
+TEST(card_steps_that_carry_the_symmetry_are_laid_once) {
+    const Mesh ball = makeIcosphere(5);
+    const std::vector<SymCopy> both = symmetryCopies(kX), one = symmetryCopies(kNone);
+    const CardRun run = cardGrabRun(), sides = cardOwnSides(run, both);
+    CHECK(both.size() == 2 && one.size() == 1 && sides.count() == 2 * run.count());
+    const auto lay = [&](const CardRun& r, const std::vector<SymCopy>& copies) {
+        Document d = makeDoc(ball);
+        CHECK(d.sculptor.beginStroke(d.mesh, "Card"));
+        CHECK(d.sculptor.layCard(d.mesh, d.bvh, r, copies));
+        d.sculptor.endStroke();
+        return d.mesh.positions;
+    };
+    const auto far = [&](const std::vector<glm::vec3>& a, const std::vector<glm::vec3>& b) {
+        float most = 0.0f;
+        for (size_t i = 0; i < a.size(); ++i) most = std::max(most, glm::distance(a[i], b[i]));
+        return most;
+    };
+    const std::vector<glm::vec3> wanted = lay(run, both), got = lay(sides, one), twice = lay(sides, both);
+    std::printf("  under X: moved %.3f, off by %.1e; with the symmetry's copies on top it would be %.3f off\n", far(wanted, ball.positions), far(wanted, got), far(wanted, twice));
+    CHECK(far(wanted, ball.positions) > 0.1f && got == wanted);
+    CHECK(far(wanted, twice) > 0.05f); // (the check sees a drag laid twice)
 }
