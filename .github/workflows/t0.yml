@@ -83,7 +83,7 @@ jobs:
         if: steps.kind.outputs.notes != 'true'
         run: |
           sudo ./packaging/linux/install-build-deps.sh >/dev/null
-          sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ccache ninja-build libgl1-mesa-dri libegl1 mold g++-11 glslang-tools >/dev/null
+          sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ccache ninja-build libgl1-mesa-dri libegl1 mold g++-11 glslang-tools xvfb >/dev/null # (a small filter run plays its tests here)
           python -m pip install -q numpy pytest
       # A branch that contains the line's agreed commit (repository variable SF_T0_LINE_SHA) starts from that commit's cache (t0-line-cache.yml).
       - name: The line's compiler cache, if this branch contains its commit
