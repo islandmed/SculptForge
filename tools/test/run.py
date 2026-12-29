@@ -408,6 +408,15 @@ def outputs(junit):
     return {tc.get("name"): "".join(so.text or "" for so in tc.iter("system-out")) for tc in root.iter("testcase")}
 
 
+SHOWN = re.compile(r"\bremember shown_(\w+) = ([-+0-9.einfa]+)\s*$", re.M)
+
+
+def shown_values(text):
+    """The values a UI test keeps under a name that starts with shown_ ("remember help_search_ms shown_help_search_ms"): shown on a pass
+    too, so that ordinary runs tell how close a value stays to its bar."""
+    return [f"{m[1]} = {m[2]}" for m in SHOWN.finditer(text)]
+
+
 INNER = re.compile(r"^\[ OK \] (\S+) \((\d+) ms\)$", re.M)
 
 
@@ -563,6 +572,8 @@ def run_tests(argv=None):
             for n, text in outputs(os.path.join(tmp, "a.xml")).items():  # a speed check's numbers show on a pass too, and it gets no rerun
                 if "timing" in labels.get(n, []):
                     print(f"\n{n}:\n{text.strip()}", flush=True)
+                elif n.startswith("ui_") and res.get(n, ("",))[0] == "pass" and (shown := shown_values(text)):
+                    print(f"{n}: {', '.join(shown)}", flush=True)
             flaky, why = [], {}
             if failed:
                 print(f"\nrerunning {len(failed)} failed test(s) once: {' '.join(failed)}", flush=True)
@@ -1031,6 +1042,8 @@ def self_test():
         open(junit, "w").write('<testsuite><testcase name="sculptforge_tests_0of2" time="9" status="run">'
                                '<system-out>[ RUN] x\n[ OK ] mesh_io (1200 ms)\n[FAIL] y (3 ms)\n</system-out></testcase></testsuite>')
         assert inner_times(junit) == {"mesh_io": 1.2}
+        assert shown_values("INFO: remember shown_help_search_ms = 312\r\nremember shown_moved = -1.5e-05\nremember other = 3\nshown_x = 4\n") == [
+            "help_search_ms = 312", "moved = -1.5e-05"]
         open(junit, "w").write('<testsuite><testcase name="sculptforge_tests_1of2" time="600" status="fail">'
                                '<failure message="Timeout"/><system-out>[ RUN] a\n[ OK ] a (1 ms)\n[ RUN] spin\n'
                                '</system-out></testcase><testcase name="ui_x" status="fail"><failure message="Failed"/>'
