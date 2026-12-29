@@ -109,3 +109,5 @@ wait 0.3
 expect_value undo_steps == 2
 expect_value picture_dabs_astray == 0
 expect_value mesh_state_hash == $both
+# nobody marked the mesh while a stroke was laid ahead on it
+expect_value picture_ahead_caught == 0

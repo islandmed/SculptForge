@@ -385,6 +385,19 @@ void App::screenFirstAheadNext() {
     if (p.laidAhead == Ahead::Again) pictureAhead_->ask(&p, p.pic.askedFrom(pictureAhead_->asked(&p)));
 }
 
+// Whoever changes the mesh ends the stroke first (settleStrokes, screenFirstUndo), and that waits for the thread. If somebody marked it all the same (a panel, another
+// level of detail shown), the thread stops reading here, and the stroke is laid whole once the pen has lifted.
+void App::screenFirstAheadGuard() {
+    if (!pictureAhead_ || !pictureAhead_->reads() || !doc_.mesh.dirty()) return; // (in this order: once a stroke is taken to be laid, the marks are that thread's)
+    const void* const held = pictureAhead_->dropReader();
+    if (!held) return;
+    ++pictureAheadCaught_;
+    if (picture_.get() == held) picture_->laidAhead = PictureStroke::Ahead::Never;
+    for (const auto& p : pictureStrokes_)
+        if (p.get() == held) p->laidAhead = PictureStroke::Ahead::Never;
+    SDL_Log("picture stroke: WRONG: the mesh was marked while a stroke was laid ahead on it; that one is laid whole at its lift");
+}
+
 void App::screenFirstAway() {
     if (screenFirst_ != ScreenFirst::Off || picture_ || pictureRest_ || !pictureStrokes_.empty() || !pictureOnMesh_.empty() || renderer_.pictureStands() || renderer_.pictureBytes() == 0) return;
     SDL_Log("picture stroke: the window is away, %.0f MB of the card's memory given back", double(renderer_.pictureBytes()) * 1e-6);

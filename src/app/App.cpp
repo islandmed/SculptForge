@@ -5066,6 +5066,7 @@ void App::syncScene() {
         if (const int base = boolPreview_ && !boolPreview_->shown.ids.empty() ? doc_.partIndex(boolPreview_->shown.ids.front()) : -1; base >= 0)
             scene.back().litsphere = doc_.parts[size_t(base)].litsphere;
     }
+    screenFirstAheadGuard(); // (before the renderer clears the marks)
     renderer_.syncScene(scene);
     renderer_.syncSplats(doc_.splats, doc_.splatsVersion,
                          splatViewColorForced_ || currentTierConfig().hwTier != HwTier::Floor);

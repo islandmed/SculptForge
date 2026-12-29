@@ -823,6 +823,8 @@ private:
     bool screenFirstAheadBegin(bool again);
     void screenFirstLayAhead();                          // picture_ has begun
     void screenFirstAheadDrop(const PictureStroke* p) { if (pictureAhead_ && p) pictureAhead_->drop(p); } // the mesh is free of it
+    void screenFirstAheadGuard(); // each frame: a mesh marked while a stroke is laid ahead on it is no longer read
+    size_t pictureAheadCaught_ = 0; // ... how often it was, since the start: never, if all who change the mesh wait for the stroke first (tests)
     ScreenSculpt::View pictureView_; // of the picture as it was read
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
     bool pictureWaitingWhole_ = false;     // ... with every dab of theirs
