@@ -26,7 +26,7 @@ namespace {
 
 constexpr int kSize = 512;
 constexpr float kRadius = 0.2f, kStep = 1.0f / 256.0f;
-const glm::vec3 kPivot(0.75f, 0.25f, -0.5f); // (all places are whole steps, so a point and its image are the same numbers to the bit)
+const glm::vec3 kPivot(0.75f, 0.25f, -0.5f); // (all places are whole steps, so before the stroke a point and its image are the same numbers to the bit)
 
 // A sheet facing +z round kPivot, corners (i0, j0) to (i1, j1) in steps.
 Mesh sheet(int i0, int j0, int i1, int j1, float z) {
@@ -147,7 +147,7 @@ std::vector<glm::vec3> stroke(const Mesh& bare, Held held, BrushType brush, cons
     for (size_t k = 0; k < points.size(); ++k) m.positions[points[k]] += moves[k];
 
     Side of[2]; // the pen's, the image's
-    float high = 0.0f, off = 0.0f;
+    float high = 0.0f, off = 0.0f, apart = 0.0f;
     size_t unlike = 0, wouldMove[2] = {0, 0};
     for (uint32_t i = 0; i < uint32_t(m.vertexCount()); ++i) {
         const float x = start.positions[i].x - kPivot.x;
@@ -159,10 +159,11 @@ std::vector<glm::vec3> stroke(const Mesh& bare, Held held, BrushType brush, cons
             if (x < 0.0f ? image[i] : pen[i]) ++s.covered, s.coveredMoved += went;
         }
         high = std::max(high, glm::distance(m.positions[i], start.positions[i])), off = std::max(off, glm::distance(m.positions[i], shown[i]));
-        unlike += !(m.positions[press.twins->of[i]] == copy.point(m.positions[i]));
+        const glm::vec3 t = m.positions[press.twins->of[i]], wants = copy.point(m.positions[i]);
+        unlike += !(t == wants), apart = std::max({apart, std::abs(t.x - wants.x), std::abs(t.y - wants.y), std::abs(t.z - wants.z)});
     }
     static const char* const kHeld[] = {"nothing", "the pen's side", "the image's side", "both sides", "both, softly"};
-    std::printf("  %-8s mask on %-16s: %.4f high, laid at most %.7f off what was shown, %zu dabs, %zu points not at their image's place\n", brushName(brush), kHeld[int(held)], double(high), double(off), dabs.size(), unlike);
+    std::printf("  %-8s mask on %-16s: %.4f high, laid at most %.7f off what was shown, %zu dabs, %zu points not at their image's place to the bit, %.9f at most\n", brushName(brush), kHeld[int(held)], double(high), double(off), dabs.size(), unlike, double(apart));
     for (const int k : {0, 1})
         std::printf("    %s: %zu points moved; %zu held, %zu of them move without the mask, %zu moved; %zu covered, %zu moved\n", k ? "image" : "pen  ", of[k].moved, of[k].held, wouldMove[k], of[k].heldMoved, of[k].covered,
                     of[k].coveredMoved);
@@ -175,8 +176,11 @@ std::vector<glm::vec3> stroke(const Mesh& bare, Held held, BrushType brush, cons
         const bool wants = held == Held::Both || held == Held::BothSoft || held == (k ? Held::ImageSide : Held::PenSide);
         CHECK((wouldMove[k] > 0) == wants); // (the mask lies where the stroke goes, and on that side alone)
     }
-    if (held != Held::PenSide && held != Held::ImageSide) CHECK(unlike == 0);
-    else CHECK(unlike > 0);
+    // The two sides lie at 0.75 + x and 0.75 - x, and each place is rounded where it stands: up to 1.5 one step of a float is 1.2e-7. Four roundings make the
+    // difference (a side's move added, the other's, and two in copy.point), of half a step at most each: two steps. A side that goes its own way is far beyond.
+    constexpr float kRounded = 2.0f * 1.1920929e-7f;
+    if (held != Held::PenSide && held != Held::ImageSide) CHECK(apart <= kRounded);
+    else CHECK(apart > 0.1f * high);
     return m.positions;
 }
 
