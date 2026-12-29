@@ -7,6 +7,7 @@
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptNow.h"
 #include "core/Stroke.h"
+#include "core/Symmetry.h"
 #include "TestHarness.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -38,6 +39,7 @@ constexpr float kAngle = 0.5f; // radians, of a view in perspective
 bool near = false;             // ... which this test has now
 bool masked = false;           // ... and the points above the middle are held, softly
 float heldAt(const glm::vec3& p) { return masked ? std::clamp(0.5f - 8.0f * p.y, 0.0f, 1.0f) : 1.0f; }
+bool twice = false;            // ... and every stroke has its image across x = 0
 bool card = true;              // the picture is the card's, as in the app nearly always; else worked out here
 glm::vec3 eye() { return {0.0f, 0.0f, near ? 5.2f : 4.0f}; }
 ScreenSculpt::View view() {
@@ -62,6 +64,11 @@ std::vector<float> picture(const Mesh& m, const BVH& tree, const ScreenSculpt::V
                 depth[size_t(y) * kWide + size_t(x)] = c.z / c.w * 0.5f + 0.5f;
             }
     return depth;
+}
+SymCopy acrossX() {
+    SymCopy c;
+    c.m[0].x = -1.0f;
+    return c;
 }
 ScreenSculpt::Dab dabAt(float x, float y, float radius, bool carved) {
     ScreenSculpt::Dab d;
@@ -98,6 +105,7 @@ struct Waiting {
     void begin(ScreenSculpt& first) { // (its points go on to the stroke after it, so each press needs one of its own)
         CHECK(first.begin(view(), depth));
         first.roam();
+        if (twice) CHECK(first.mirror(acrossX()));
         first.ground(start, 4, nullptr, masked ? held() : ScreenSculpt::Weight{});
         for (int i = 0; i < 12; ++i) CHECK(first.dab(dabAt(edge - 10.0f, mid + float(i) - 6.0f, 90.0f, carved)));
     }
@@ -227,6 +235,44 @@ TEST(screen_sculpt_a_press_at_an_edge_lands_the_same_before_while_and_after_the_
         CHECK(before[i] >= 0.0f && meanwhile[i] == before[i]);
         CHECK(std::abs(after[i] - before[i]) < 1e-3f);
     }
+}
+
+// The pen's thread asks all the time while another one lays the stroke before, in pieces and several times over; run it with ThreadSanitizer too.
+TEST(screen_sculpt_a_press_at_an_edge_asks_while_the_stroke_before_and_its_mirror_image_go_onto_the_mesh) {
+    twice = true;
+    Waiting w(false);
+    const auto now = std::make_shared<MeshNow>(w.m, false);
+    std::vector<uint32_t> mixed(w.points.rbegin(), w.points.rend()); // (in any order)
+    std::vector<glm::vec3> moves(w.moves.rbegin(), w.moves.rend());
+    const auto still = std::make_shared<MeshNow>(w.start, false);
+    ScreenSculpt first[2], next[2]; // the one asks the mesh that is being laid on, the other one that stands
+    for (int k = 0; k < 2; ++k) w.begin(first[k]), next[k].beginOn(first[k]), next[k].roam(), next[k].withMesh(k ? still : now);
+    std::atomic<bool> done{false};
+    std::atomic<int> laid{0};
+    std::thread lays([&] {
+        for (int k = 0; k < 4 || k % 2 || !done; ++k) { // (on, off again, on ...: `moved` says which)
+            now->moves(mixed);
+            for (size_t i = 0; i < mixed.size(); ++i) w.m.positions[mixed[i]] = w.start.positions[mixed[i]] + (k % 2 ? glm::vec3(0.0f) : moves[i]);
+            now->moved(k % 2 ? 0 : 1), ++laid;
+        }
+    });
+    int found = 0;
+    for (int i = 0; i < 60; ++i) {
+        const ScreenSculpt::Dab d = dabAt(w.edge - 20.0f + 0.7f * float(i), w.mid + 0.3f * float(i), 60.0f, false);
+        const bool one = next[0].dab(d), other = next[1].dab(d);
+        CHECK(one == other);
+        found += one;
+    }
+    done = true;
+    lays.join();
+    const auto a = next[0].onMesh(nullptr, nullptr), b = next[1].onMesh(nullptr, nullptr);
+    CHECK(a.size() == b.size() && a.size() >= size_t(found));
+    float worst = 0.0f;
+    for (size_t i = 0; i < std::min(a.size(), b.size()); ++i) worst = std::max(worst, glm::distance(a[i].kernel.center, b[i].kernel.center) / a[i].kernel.r);
+    std::printf("  %d dabs, %zu asked, while the stroke before was laid or taken off %d times: at most %.6f of the brush apart\n", found, next[0].atEdges(), laid.load(), double(worst));
+    CHECK(next[0].atEdges() > 10 && worst < 1e-3f);
+    CHECK(bool(MeshNow::Look(*now)));
+    twice = false;
 }
 
 TEST(mesh_now_lets_nobody_write_while_somebody_looks) {

@@ -31,13 +31,13 @@ public:
     // `weight`: of a point by its number, a mask's and hidden faces' (ScreenSculpt::Press::weight); nothing that looks at places. Empty: 1.
     MeshNow(const Mesh& mesh, bool frontOnly, std::function<float(uint32_t)> weight = {}) : mesh_(&mesh), frontOnly_(frontOnly), weight_(std::move(weight)) {}
 
-    // The thread that lays, before it moves these (ascending) ... and after: `strokes` of the picture's are on the mesh now.
+    // The thread that lays, before it moves these ... and after: `strokes` of the picture's are on the mesh now.
     void moves(std::span<const uint32_t> points) {
         auto of = std::make_shared<Moving>();
         of->points.assign(points.begin(), points.end()), of->before.resize(points.size());
-        for (size_t i = 0; i < points.size(); ++i) of->before[i] = mesh_->positions[points[i]];
+        if (!std::is_sorted(of->points.begin(), of->points.end())) std::sort(of->points.begin(), of->points.end()); // (place() searches them)
+        for (size_t i = 0; i < points.size(); ++i) of->before[i] = mesh_->positions[of->points[i]];
         std::unique_lock<std::mutex> lock(mutex_);
-        if (!std::is_sorted(points.begin(), points.end())) over_ = true;
         moving_ = std::move(of);
         nobody_.wait(lock, [&] { return looking_ == 0; });
     }
