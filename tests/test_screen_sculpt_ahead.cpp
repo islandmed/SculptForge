@@ -197,7 +197,7 @@ void views(const Ball& ball, const Way& way) {
     for (const size_t cut : {size_t(1), size_t(7), size_t(16), size_t(40)}) {
         LayAhead ahead;
         size_t made = 0, unordered = 0, unmarked = 0;
-        ahead.begin(mesh, s.scratch, s.image, true, [&](const LayAhead::Seen* before, const LayAhead::Seen& now) {
+        ahead.begin(mesh, s.scratch, s.image, true, [&](const LayAhead::Seen* before, const LayAhead::Seen& now, const std::function<bool()>&) {
             unordered += (before ? before->dabs : 0) >= now.dabs || (before != nullptr) != (made > 0), ++made;
             for (size_t i = 0; before && i < now.pages.size(); ++i) // (another page than before: marked as new, and the other way round)
                 unmarked += (now.pages[i] != before->pages[i]) != (now.pages[i] && now.pages[i]->at > before->dabs);

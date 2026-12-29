@@ -127,7 +127,7 @@ void fromTheStore(const Mesh& start, const char* name, BrushType type, float rad
     const ScreenSculpt::Scratch none;
     RayBoxesMaker maker(start, tree);
     int cuts = 0; // (boxes anew at every boxEvery'th cut alone: the ones before stay with the newer points)
-    ahead.begin(start, none, nullptr, true, [&](const LayAhead::Seen* before, const LayAhead::Seen& now) -> std::shared_ptr<const void> {
+    ahead.begin(start, none, nullptr, true, [&](const LayAhead::Seen* before, const LayAhead::Seen& now, const std::function<bool()>&) -> std::shared_ptr<const void> {
         if (before && ++cuts % boxEvery != 0) return before->beside;
         return maker.make(before, now);
     });
