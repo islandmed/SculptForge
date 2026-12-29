@@ -308,9 +308,8 @@ void App::screenFirstGround() {
         const auto depth = std::make_shared<const std::vector<float>>(screenDepth_);
         const ScreenSculpt::Dab& at = *picture_->press.brush;
         const float brush = brushInMesh(pictureView_, *depth, at.x, at.y, at.radius);
-        picture_->covered = std::make_shared<const CoveredShells>(doc_.mesh, doc_.bvh, pictureView_, depth, shells, brush);
-        if (picture_->copy) // (no picture shows what the image's eye sees: by rays alone)
-            picture_->coveredImage = std::make_shared<const CoveredShells>(doc_.mesh, doc_.bvh, viewOfImage(pictureView_, *picture_->copy), nullptr, shells, brush);
+        const CoveredSides sides = coveredSides(doc_.mesh, doc_.bvh, pictureView_, depth, shells, brush, picture_->copy ? &*picture_->copy : nullptr);
+        picture_->covered = sides.own, picture_->coveredImage = sides.image;
         // (a mask and hidden faces join here: PictureWeights::of)
         // Point by point as the brush comes to them, where the mesh stands still till the lift. Else nothing is asked: that stroke is done again, and asks then.
         if (quiet)

@@ -158,6 +158,12 @@ ScreenSculpt::View viewOfImage(ScreenSculpt::View v, const SymCopy& copy) {
     return v;
 }
 
+CoveredSides coveredSides(const Mesh& mesh, const BVH& bvh, const ScreenSculpt::View& v, std::shared_ptr<const std::vector<float>> depth, std::shared_ptr<const Shells> shells, float brush,
+                          const SymCopy* copy) {
+    if (!copy) return {std::make_shared<const CoveredShells>(mesh, bvh, v, std::move(depth), std::move(shells), brush), nullptr};
+    return {std::make_shared<const CoveredShells>(mesh, bvh, v, nullptr, shells, brush), std::make_shared<const CoveredShells>(mesh, bvh, viewOfImage(v, *copy), nullptr, shells, brush)};
+}
+
 size_t dropCoveredShells(const Mesh& mesh, const ScreenSculpt& pic, const CoveredShells& covered, PictureWeights& weights, const SymCopy* image, const std::function<bool()>& stopped) {
     covered.layBegins();
     std::vector<ScreenSculpt::OnMesh> dabs = pic.onMesh(nullptr, nullptr);
