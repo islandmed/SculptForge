@@ -19,7 +19,7 @@
   <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/">
   <meta property="og:locale" content="ja_JP">
   <link rel="stylesheet" href="../i18n.css?v=3">
-  <script>window.SF_T={"Coming to iPad and Android": "iPad版とAndroid版は近日登場", "{button} for {os}": "{os}版を{button}", "By {name}.": "制作: {name}", "See the challenge on Discord": "Discordでチャレンジを見る", "{title} by {name}.": "{title}（制作: {name}）", "Shared with permission.": "許可を得て掲載しています。", "Ken Brilliant's SculptForge tutorial": "Ken BrilliantによるSculptForgeチュートリアル", "Close": "閉じる", "Your download is starting. It's free, and it stays free.": "ダウンロードが始まります。無料で、これからもずっと無料です。", "Members fund the work. $5 a month, or $48 a year: you get a vote on what is built next.": "開発はメンバーが支えています。月額$5または年額$48で、次に何を作るかの投票に参加できます。", "See what members get →": "メンバー特典を見る →"}</script>
+  <script>window.SF_T={"Android: on Google Play": "Android：Google Playで公開中", "{button} for {os}": "{os}版を{button}", "By {name}.": "制作: {name}", "See the challenge on Discord": "Discordでチャレンジを見る", "{title} by {name}.": "{title}（制作: {name}）", "Shared with permission.": "許可を得て掲載しています。", "Ken Brilliant's SculptForge tutorial": "Ken BrilliantによるSculptForgeチュートリアル", "Close": "閉じる", "Your download is starting. It's free, and it stays free.": "ダウンロードが始まります。無料で、これからもずっと無料です。", "Members fund the work. $5 a month, or $48 a year: you get a vote on what is built next.": "開発はメンバーが支えています。月額$5または年額$48で、次に何を作るかの投票に参加できます。", "See what members get →": "メンバー特典を見る →"}</script>
   <script>
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
@@ -52,7 +52,7 @@
   <meta property="og:url" content="https://sculptforge.app/ja/">
   <link rel="canonical" href="https://sculptforge.app/ja/">
   <script type="application/ld+json">
-  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.26", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
+  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.27", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
   </script>
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=7">
@@ -92,9 +92,9 @@
 
   <main id="top">
     <!-- news-hero:start (build_site.py rewrites this bar and the hero line below from the newest What's New version each release; a hand-edited one for the same version is kept) -->
-    <aside class="news-bar" data-version="0.16.26" aria-label="最新リリース">
+    <aside class="news-bar" data-version="0.16.27" aria-label="最新リリース">
       <div class="wrap news-bar-inner">
-        <a class="news-bar-link" href="../guide/whats-new.html#version-01626"><span class="news-pill">新着</span><span class="news-bar-text">高密度モデルで大きなストロークの取り消しが速くなり、直後にレイヤーのウェイトを動かしてもストロークは崩れません</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
+        <a class="news-bar-link" href="../guide/whats-new.html#version-01627"><span class="news-pill">新着</span><span class="news-bar-text">200万ポイント以上のモデルでクロスブラシを使うとクラッシュする問題を修正</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
         <button class="news-bar-x" type="button" aria-label="このお知らせを閉じる">&times;</button>
       </div>
     </aside>
@@ -118,12 +118,12 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <h1 id="h1">スカルプトを<em>自由に。</em></h1>
           <p class="ha-sub">アーティストによる、アーティストのためのアプリ。</p>
           <p class="ha-what">Windows、macOS、Linuxで無料。</p>
-          <p class="ha-soon">iPad版とAndroid版は近日登場</p>
+          <p class="ha-soon">Android版が登場：アプリの全機能を7日間試せて、その後は一度の購入でロック解除。iPad版も準備中です。</p>
           <div class="ctas ha-ctas">
             <a class="btn primary big" id="dl-main" href="#download" data-label="無料でダウンロード">無料でダウンロード</a>
             <a class="btn big" href="how-its-built.html">SculptForgeの作られ方</a>
           </div>
-          <div class="plat-row ha-row" role="group" aria-label="お使いのプラットフォーム向けにダウンロード"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>インストーラー</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon・Intel対応</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage、.deb、.rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>iPad版とAndroid版は近日登場</span></a></div>
+          <div class="plat-row ha-row" role="group" aria-label="お使いのプラットフォーム向けにダウンロード"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>インストーラー</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon・Intel対応</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage、.deb、.rpm</span></a><a class="plat" data-os="android" href="https://play.google.com/store/apps/details?id=org.sculptforge.app"><strong>Android</strong><span>Google Play</span></a></div>
         </div>
       </div>
     </section>
@@ -131,7 +131,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
       <div class="ha-picker" aria-labelledby="pk-t">
         <div><h2 id="pk-t">SculptForgeをダウンロード</h2><p>Windows、macOS、Linuxで無料。</p></div>
         <p style="text-align:right"><a href="../guide/first-sculpt.html">スカルプトは初めてですか？ 最初のスカルプトガイドから始めましょう →</a></p>
-        <div class="plat-row" role="group" aria-label="お使いのプラットフォーム向けにダウンロード"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>インストーラー</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon・Intel対応</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage、.deb、.rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>iPad版とAndroid版は近日登場</span></a></div>
+        <div class="plat-row" role="group" aria-label="お使いのプラットフォーム向けにダウンロード"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>インストーラー</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon・Intel対応</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage、.deb、.rpm</span></a><a class="plat" data-os="android" href="https://play.google.com/store/apps/details?id=org.sculptforge.app"><strong>Android</strong><span>Google Play</span></a></div>
       </div>
     </div>
     <section class="ha-head" id="new-alphas" aria-labelledby="ph-t">
@@ -185,12 +185,12 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <!-- whats-new:start (tools/guide/build_site.py writes this from docs/guide/whats-new.md: edit that) -->
         <p class="section-lede"><a href="../guide/whats-new.html">すべての変更点</a> · <a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md">変更履歴</a></p>
         <div class="wn-home">
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01626"><div class="wn-card-body"><h3>大きなストロークの取り消しがより速く、ストロークが崩れない、LinuxでのWacom Intuos Pro <small>0.16.26の新機能</small></h3><ul><li>大きなストロークの取り消しがより速く</li><li>ストロークが崩れない</li><li>LinuxでのWacom Intuos Pro</li><li>Escが取り消した内容を表示</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01627"><div class="wn-card-body"><h3>クロスブラシのクラッシュを修正 <small>0.16.27の新機能</small></h3><ul><li>クロスブラシのクラッシュを修正</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01626"><div class="wn-card-body"><h3>大きなストロークの取り消しがより速く、ストロークが崩れない、LinuxでのWacom Intuos Pro <small>0.16.26の新機能</small></h3><p>高密度モデルで大きなストロークの取り消しが速くなり、直後にレイヤーのウェイトを動かしてもストロークは崩れません</p><ul><li>大きなストロークの取り消しがより速く</li><li>ストロークが崩れない</li><li>LinuxでのWacom Intuos Pro</li><li>Escが取り消した内容を表示</li></ul></div></a></article>
           <article class="wn-home-card"><a href="../guide/whats-new.html#version-01625"><div class="wn-card-body"><h3>ソロはオンのまま、大きなストロークも形を維持、ストロークの位置がずれない <small>0.16.25の新機能</small></h3><p>パーツを選び替えてもソロはオンのまま。高密度モデルでもストロークの形と位置が保たれます</p><ul><li>ソロはオンのまま</li><li>大きなストロークも形を維持</li><li>ストロークの位置がずれない</li><li>対称を使ったLayer</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01624"><div class="wn-card-body"><h3>249種類の新しいAlpha、パーツごとのマテリアル、すべてのパーツをアンラップ <small>0.16.24の新機能</small></h3><p>249種類の新しいAlphaをファミリー別に収録：肌、鱗、革、樹皮、リベット、装飾など。検索して、お気に入りに登録できます</p><ul><li>249種類の新しいAlpha</li><li>パーツごとのマテリアル</li><li>すべてのパーツをアンラップ</li><li>らせん状のチューブ</li></ul></div></a></article>
         </div>
         <div class="wn-home-groups">
-          <a class="wn-home-group" href="../guide/whats-new.html#versions-0160-to-01623"><h3>0.16.0 〜 0.16.23</h3><ul></ul><span>すべての変更 →</span></a>
+          <a class="wn-home-group" href="../guide/whats-new.html#versions-0160-to-01624"><h3>0.16.0 〜 0.16.24</h3><ul></ul><span>すべての変更 →</span></a>
           <a class="wn-home-group" href="../guide/whats-new.html#versions-015x"><h3>0.15.x</h3><ul><li>配列</li></ul><span>すべての変更 →</span></a>
           <a class="wn-home-group" href="../guide/whats-new.html#versions-014-and-earlier"><h3>0.14以前</h3><ul><li>ポリゴンモード</li><li>パーツ間のブーリアン</li><li>パンとズームのキー操作が再び機能するようになりました</li><li>衣服とクロス</li></ul><span>すべての変更 →</span></a>
         </div>
@@ -413,7 +413,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
     <section id="download" class="section alt">
       <div class="wrap">
         <h2>ダウンロード</h2>
-        <p class="section-lede">バージョン 0.16.26。すべてのビルドは<a href="https://github.com/islandmed/SculptForge/releases/latest">GitHubの最新リリース</a>から提供され、SHA-256チェックサム付きです。ずっと無料。<a href="support.html">メンバーシップ</a>では先行ビルド（SculptForge 2027からは各リリースを約2週間早く提供）、メンバーリクエスト、ロードマップ投票、クレジット掲載が利用できます。</p>
+        <p class="section-lede">バージョン 0.16.27。すべてのビルドは<a href="https://github.com/islandmed/SculptForge/releases/latest">GitHubの最新リリース</a>から提供され、SHA-256チェックサム付きです。ずっと無料。<a href="support.html">メンバーシップ</a>では先行ビルド（SculptForge 2027からは各リリースを約2週間早く提供）、メンバーリクエスト、ロードマップ投票、クレジット掲載が利用できます。</p>
         <div class="downloads">
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe">
             <strong>Windows</strong><span>10 / 11 · インストーラー（.exe）</span></a>
@@ -431,8 +431,8 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
             <strong>Blenderアドオン</strong><span>Blender 4.2+ · SculptForgeへ送って戻す</span></a>
           <a class="dl" href="https://github.com/islandmed/SculptForge/tree/main/packaging/arch">
             <strong>Arch Linux</strong><span>PKGBUILD · <code>makepkg -si</code></span></a>
-          <a class="dl" id="android" href="support.html">
-            <strong>iPad版とAndroid版は近日登場</strong><span>ストアではまだ公開されていません</span></a>
+          <a class="dl" id="android" href="https://play.google.com/store/apps/details?id=org.sculptforge.app">
+            <strong>Android：Google Playで公開中</strong><span>Android 9以降 · タブレット、スマートフォン、Chromebook</span></a>
           <a class="dl vfx-dl" href="https://github.com/islandmed/SculptForge/releases/latest">
             <strong>VFX Reference Platform</strong><span>CY2026（Rocky 8）&amp; CY2027（Rocky 9）· Pythonモジュール付き.tar.gz</span></a>
           <a class="dl" href="https://github.com/islandmed/SculptForge/blob/main/docs/studios.md#deploying-with-rez">
@@ -440,7 +440,8 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         </div>
         <p class="fine">各ボタンから最新版をダウンロードできます。<a href="https://github.com/islandmed/SculptForge/tree/main/install#install-sculptforge">すべてのダウンロード</a>（ARM64、ワンコマンドインストール）· macOSでは <code>brew install --cask islandmed/tap/sculptforge</code> も利用可能 · <a href="https://github.com/islandmed/SculptForge/releases">旧バージョン</a>。</p>
         <p class="fine">インターフェースはEnglish、Deutsch、Español、Français、Italiano、Português (Brasil)、日本語、한국어、Русский、简体中文、繁體中文に対応しています（編集 &gt; 環境設定 &gt; インターフェース &gt; 言語。SculptForgeがお使いのPCの言語に対応していれば、その言語で起動します）。<a href="../getting-started-ja.html" hreflang="ja" lang="ja">日本語のはじめ方</a>。</p>
-        <p class="fine"><strong>iPad版とAndroid版は近日登場。ストアページが公開されるまで、そこからダウンロードできるものはありません。</strong></p>
+        <p class="fine"><strong>Android版SculptForgeはGoogle Playで公開中です。アプリの全機能を7日間試せて、その後は一度の購入でロック解除できます。これは最初のAndroid版で、修正を含むアップデートが続きます。iPad版も準備中です。</strong></p>
+        <p class="fine"><a href="mobile.html">タブレットとスマートフォンのSculptForge</a></p>
         <p class="fine">パッケージマネージャー: Homebrewとwingetは公開済み。Omarchyは審査中。AURパッケージは準備完了・公開待ち。aptとdnfリポジトリは構築中です。状況: <a href="../guide/installing.html">インストールガイド</a>。</p>
         <p class="fine">ビルドはまだコード署名されていません。SignPath Foundationを通じたWindowsのコード署名を準備中です（<a href="../code-signing.html">コード署名ポリシー</a>）。</p>
         <p class="fine">macOSでは初回のみアプリを右クリックして<em>開く</em>を選択してください。WindowsでSmartScreenが表示された場合は、<em>詳細情報 → 実行</em>を選択してください。<a href="https://github.com/islandmed/SculptForge#building">ソースからビルド</a>することもできます。</p>
@@ -519,7 +520,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
       if (!p) return;
       ["dl-main", "dl-main-2"].forEach(function (id) {
         var b = document.getElementById(id); if (!b) return;
-        b.textContent = os === "android" ? sft("Coming to iPad and Android") : sft("{button} for {os}", { button: b.dataset.label, os: names[os] }); b.href = p.getAttribute("href");
+        b.textContent = os === "android" ? sft("Android: on Google Play") : sft("{button} for {os}", { button: b.dataset.label, os: names[os] }); b.href = p.getAttribute("href");
       });
     })();
     // Challenge winners: from challenge-winners.json (month, theme, name, image, Discord post); hidden while the file has none.
