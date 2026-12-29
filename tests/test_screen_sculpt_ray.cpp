@@ -721,24 +721,27 @@ TEST(nightly_mesh_ray_on_a_micro_level_meets_what_is_shown) { meetsWhatIsShown(t
 
 // The judge of the ray's boxes on a level: many rays over ripples .3 radii high, none may meet another place than all the fine triangles have it. (A box that
 // left a height out would lose a triangle without a word.)
-static void losesNoTriangle(bool all, float radius, std::initializer_list<float> waves) {
+// `one`: this brush alone; else all four and Clay to and fro (nightly).
+static void losesNoTriangle(std::optional<BrushType> one, float radius, std::initializer_list<float> waves) {
     for (const float wave : waves) {
         const Mesh level = rippled(640, 0.3f * radius, wave * radius);
         for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Crease, BrushType::Pinch}) {
-            if (!all && (type == BrushType::Standard || type == BrushType::Crease)) continue;
+            if (one && type != *one) continue;
             std::printf("ripples of %.2f r: ", double(wave));
             against(level, "level", type, radius, 43, 0.0f, 6, 12);
         }
-        if (!all) continue;
+        if (one) continue;
         std::printf("ripples of %.2f r, to and fro: ", double(wave));
         against(level, "level", BrushType::Clay, radius, 200, 2.0f * radius, 40, 12);
     }
 }
-TEST(mesh_ray_on_a_micro_level_loses_no_triangle) { losesNoTriangle(false, 0.25f, {0.25f}); }
+// (two: in one they took 143 s on GitHub, 12-29)
+TEST(mesh_ray_on_a_micro_level_loses_no_triangle_clay) { losesNoTriangle(BrushType::Clay, 0.25f, {0.25f}); }
+TEST(mesh_ray_on_a_micro_level_loses_no_triangle_pinch) { losesNoTriangle(BrushType::Pinch, 0.25f, {0.25f}); }
 // (three: in one it took 9 min on GitHub, the wide brush alone as long on a slow runner)
-TEST(nightly_mesh_ray_on_a_micro_level_loses_no_triangle_small_brush) { losesNoTriangle(true, 0.12f, {2.0f, 1.0f, 0.25f}); }
-TEST(nightly_mesh_ray_on_a_micro_level_loses_no_triangle_wide_brush_long_waves) { losesNoTriangle(true, 0.25f, {2.0f}); }
-TEST(nightly_mesh_ray_on_a_micro_level_loses_no_triangle_wide_brush_short_waves) { losesNoTriangle(true, 0.25f, {1.0f, 0.25f}); }
+TEST(nightly_mesh_ray_on_a_micro_level_loses_no_triangle_small_brush) { losesNoTriangle(std::nullopt, 0.12f, {2.0f, 1.0f, 0.25f}); }
+TEST(nightly_mesh_ray_on_a_micro_level_loses_no_triangle_wide_brush_long_waves) { losesNoTriangle(std::nullopt, 0.25f, {2.0f}); }
+TEST(nightly_mesh_ray_on_a_micro_level_loses_no_triangle_wide_brush_short_waves) { losesNoTriangle(std::nullopt, 0.25f, {1.0f, 0.25f}); }
 
 // A Micro stroke moves heights, not the mesh's points: who borrowed the mesh for a stroke's places must hear of it all the same.
 TEST(picture_pick_lets_go_of_a_level_whose_heights_changed) {
