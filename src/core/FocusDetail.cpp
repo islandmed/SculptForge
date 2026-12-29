@@ -756,7 +756,7 @@ void FocusDetail::promoteLocked(MicroMesh& mm, std::span<const uint32_t> tris, b
         for (uint32_t t : tris)
             shareEdges(tris_, mm, t, [&](uint32_t u) { return state_[u] == kCoarse ? 1 : 0; });
     }
-    ++mm.revision;
+    mm.changed();
     stats_.promoted += tris.size();
     if (sync) stats_.syncPromoted += tris.size();
     stats_.promoteMs += msSince(t0);
@@ -801,6 +801,13 @@ void FocusDetail::ensureFull(MicroMesh& mm, std::span<const uint32_t> tris, bool
     if (focusTrace() && msSince(t0) > 10.0)
         std::fprintf(stderr, "focus ensureFull %.1f ms: waited %.1f, %zu of %zu tiles promoted (pool %s)\n", msSince(t0), waited,
                      need.size(), tris.size(), busy ? "busy" : "free");
+}
+
+void FocusDetail::hold(int by) {
+    brushWaiting_.fetch_add(1, std::memory_order_acq_rel); // (as ensureFull(): update() stops between batches and lets this in)
+    std::unique_lock<std::mutex> lock(mutex_);
+    brushWaiting_.fetch_sub(1, std::memory_order_acq_rel);
+    held_ += by;
 }
 
 void FocusDetail::ensureAllFull(MicroMesh& mm, bool edit) {
@@ -872,6 +879,10 @@ void FocusDetail::update(Mesh& m, const FocusView& view, const FocusBrush& brush
     }
     if (!lock.owns_lock()) lock.lock();
     const double lockWait = msSince(t0);
+    if (held_ > 0) { // (a stroke reads the heights: the next frames go on)
+        lastMs_.store(msSince(t0), std::memory_order_relaxed);
+        return;
+    }
     gaveWay_ = 0;
     double promoteMs = 0.0, demoteMs = 0.0;
     size_t promotedNow = 0, parkedNow = 0;
@@ -1020,6 +1031,7 @@ void FocusDetail::update(Mesh& m, const FocusView& view, const FocusBrush& brush
                 for (size_t k = b; k < e; ++k) fillCoarse(mm, victims[k]);
             }, 1, 2);
             for (uint32_t t : victims) demoteLocked(mm, t, false, false);
+            if (!victims.empty()) mm.changed(); // (their coarse heights are other heights)
             if (!victims.empty()) {
                 const double per = msSince(f0) / double(victims.size());
                 demoteMs_[busy] = demoteMs_[busy] > 0.0 ? 0.7 * demoteMs_[busy] + 0.3 * per : per;

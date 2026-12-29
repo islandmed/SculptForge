@@ -3576,6 +3576,7 @@ void App::onMouseUp() {
     if (drag_ == Drag::SizeScrub) status_ = drawSizeStatus();
     if (drag_ == Drag::Stroke && maskClickPending_) maskClickRelease(); // Ctrl+click: blur / sharpen the mask
     else if (drag_ == Drag::Stroke && screenFirst_ != ScreenFirst::Off && interactiveStrokes_ && screenFirstRelease(true)) {
+        if (doc_.mesh.micro) screenFirstFlush(); // (now, in this frame: a Micro level is drawn from the very heights and points a lay moves)
     } else if (drag_ == Drag::Stroke && liveMoveRelease()) {
     } else if (drag_ == Drag::Stroke && asyncStroke_) {
         // Predictive strokes: letting go doesn't wait for the dabs still to place; the solver carries on and

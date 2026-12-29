@@ -124,13 +124,13 @@ public:
     // begun on this picture. Each dab has its plane from them as the pen draws, and lay() takes those very dabs: the same ones however late it comes.
     // `brush`: more of them in all the view shows (or, where those are too many, round this place), if it needs them for its plane. `weight`: of a point, by its
     // number, what Scratch::weights has for it at lay(); asked on all threads, for these points and the ones beside them only; empty: 1. `edges`: for a rule
-    // that asks for them. `shown`: where a point is drawn and its normal, if not where it lies.
+    // that asks for them. `shown`: where a point is drawn and its normal, if not where it lies. On a Micro level the points are the base's, each where it is shown.
     // With an image each side has a plane of its own, from its own points, as many on both sides (`imageWeight` as Scratch::imageWeights). `twins`, the mesh's:
     // two of them go along together, so where the model is its own mirror image the two planes are one, to the bit. Not there yet: don't wait for them here. The
     // picture goes by what planes there are, and lay() makes the stroke's anew, with the twins (needsTwins()).
     using Weight = std::function<float(uint32_t)>;
     // Those of them all over the mesh, read before the press, a part at a time while nothing else is done (on a heavy mesh they take longer than a press may).
-    // They hold for the mesh as it stood (Mesh::changeStamp): if it has changed, ground() reads them all again; what is missing it reads itself.
+    // They hold for the mesh as it stood (Mesh::changeStamp, and a Micro level's heights by their own number): if it has changed, ground() reads them all again; what is missing it reads itself.
     struct Taken {
         std::vector<uint32_t> who;
         std::vector<glm::vec3> pos, nrm;
@@ -142,6 +142,7 @@ public:
         uint64_t stamp = 0;  // of which mesh
         uint64_t faces = 0;  // ... and of which hidden faces
         bool held = false;   // it has a mask or hidden faces
+        uint64_t heights = 0; // and of which heights on it (MicroMesh::revision; 0: no Micro level)
         bool parted = false; // some of them are of no triangle
         void start(const Mesh& mesh, size_t each);
         bool take(const Mesh& mesh, size_t rows); // that many more, if they hold. True: that was all
@@ -271,6 +272,7 @@ public:
         // Before a dab moves a point: Point::from, set if the dab (or its image's) finds it far below its plane and it keeps no place yet. take() and carry()
         // do it; whoever keeps points between dabs keeps `from` with them.
         void remember(Point& p, const Image* image = nullptr) const;
+        static inline bool tryKeep = true; // (measuring only) Clay's memory. Today's brush has none on a Micro level
         // p goes through it, its normal too if wanted. `leans`: how p's weight grows from point to point: a mask's edge leaves a slope.
         bool take(Point& p, bool normals, const glm::vec3& leans = glm::vec3(0.0f), const Image* image = nullptr) const;
         // The same with its normal, the quick way where the brush has one; `kexp` = 2^(2 focal).
@@ -334,6 +336,7 @@ public:
     std::vector<OnMesh> onMesh(const Mesh* mesh, Scratch* scratch) const;
     std::vector<OnMesh> settled(size_t from) const; // while stand(): its whole dabs from number `from` on (pen(): not the one begun)
     // The points the stroke moves and by how much; `mesh` is as it was at begin(), with the strokes before this one on it.
+    // On a Micro level these are the base's points, each taken where it is shown; the heights ride along, and nothing can be taken ahead.
     // `ahead`: what has taken this stroke's first dabs already, with the same weights (ScreenSculptAhead.h); the rest go the same way. The same, to the bit.
     void lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>& points, std::vector<glm::vec3>& moves, LayAhead* ahead = nullptr);
     // Finished strokes that are not on the mesh yet, one after the other, for a shader that moves the mesh's points as lay() will
@@ -401,6 +404,8 @@ public:
     void doubt() { doubted_ = true; }
     // So is every stroke begun on others' picture, near them or not: with no mesh to ask, its planes are made of normals carried along with the dabs, which drift.
     bool doubted() const { return doubted_ || strokesOn_ > 1; }
+    // What the picker borrowed changed under this stroke, and it let go: the dabs after that have the picture's places. (doubted() too, but that has other reasons.)
+    bool letGo() const { return letGo_; }
 private:
     struct Ground;
 public:
@@ -578,7 +583,7 @@ private:
     // The ground's points under a dab get the normals their triangles have now, as the brush on the mesh makes them anew after each dab: carried along with the
     // dabs they drift, and each plane made from them leads the next. Only a stroke begun on the mesh itself can ask (the picker knows no other stroke's dabs).
     void upright(const OnMesh& d, const glm::vec3& at, bool keep, uint32_t step);
-    bool doubted_ = false;
+    bool doubted_ = false, letGo_ = false;
     bool unpaired_ = false;          // with an image, and the points had no twins
     bool planned() const { return planned_ && scarce_ == 0 && !unpaired_; }
     std::shared_ptr<const Sheet> sheetUnder(float x, float y, float r, float at, bool clay) const;

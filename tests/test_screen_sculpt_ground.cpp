@@ -8,6 +8,7 @@
 #include "core/BVH.h"
 #include "core/Commands.h"
 #include "core/Document.h"
+#include "core/Micro.h"
 #include "core/Precision.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
@@ -1316,6 +1317,110 @@ TEST(screen_sculpt_points_read_during_a_preview_are_read_again) {
     mesh.clearDirty();
     CHECK(!taken.holds(mesh, 32)); // nor after it
     CHECK(sameDabs(strokeWith(h, mesh, &taken), want));
+}
+
+// A Micro level: the points are read where they are shown, and its heights change with no move of the base, so nothing else would tell. (The picture under the
+// strokes is the one of the hills as they were: only which points go along is asked here.)
+TEST(screen_sculpt_points_read_before_the_press_are_of_these_micro_heights) {
+    const Hills h;
+    Mesh mesh = h.mesh;
+    mesh.clearDirty();
+    const auto base = strokeWith(h, mesh, nullptr);
+    std::string err;
+    CHECK(microDivide(mesh, 2, err));
+    microNoise(mesh, 0.01f, 9.0f, 1);
+    mesh.clearDirty();
+    const auto want = strokeWith(h, mesh, nullptr);
+    CHECK(!sameDabs(want, base)); // (where they are shown, not on the base)
+    const auto read = [&](const Mesh& m) {
+        Taken t;
+        t.start(m, 32);
+        while (!t.take(m, 1000)) CHECK(t.holds(m, 32));
+        return t;
+    };
+    Taken all = read(mesh);
+    CHECK(sameDabs(strokeWith(h, mesh, &all), want));
+    // Two copies of the Part, each with one change of its own.
+    Mesh copy = mesh;
+    Taken taken = read(mesh);
+    CHECK(taken.holds(copy, 32)); // (still the same heights)
+    microNoise(mesh, 0.01f, 9.0f, 2);
+    Taken half;
+    half.start(mesh, 32);
+    CHECK(!half.take(mesh, 1000));
+    microNoise(copy, 0.01f, 9.0f, 3);
+    CHECK(copy.changeStamp == mesh.changeStamp && !copy.dirty() && !mesh.dirty()); // (the base says nothing of it)
+    CHECK(!taken.holds(mesh, 32) && !taken.holds(copy, 32));
+    CHECK(half.holds(mesh, 32) && !half.holds(copy, 32));
+    CHECK(!half.take(copy, 1000) && half.who.size() == 1000); // (none of the other's heights beside them)
+    const auto other = strokeWith(h, copy, nullptr);
+    CHECK(!sameDabs(other, strokeWith(h, mesh, nullptr)));
+    CHECK(sameDabs(strokeWith(h, copy, &half), other));
+    CHECK(sameDabs(strokeWith(h, copy, &taken), other));
+}
+
+// A level that no longer fits its mesh counts for nothing, as for the ray that picks: the points are read on the base, none of its heights out of their bounds.
+TEST(screen_sculpt_a_micro_level_that_does_not_fit_counts_for_nothing) {
+    const Hills h;
+    Mesh mesh = h.mesh;
+    std::string err;
+    CHECK(microDivide(mesh, 2, err));
+    microNoise(mesh, 0.01f, 9.0f, 1);
+    std::erase_if(mesh.triangles, [&](const glm::uvec3& t) { return glm::dot(mesh.positions[t.x], h.side) > 0.8f; }); // (away from the stroke)
+    const auto level = mesh.micro;
+    mesh.rebuildTopology(); // (lets go of a level that doesn't fit)
+    mesh.recomputeAllNormals();
+    CHECK(!mesh.micro);
+    mesh.micro = level; // as while the base is being changed
+    CHECK(mesh.micro && !microMatches(mesh));
+    Mesh plain = mesh;
+    plain.micro.reset();
+    CHECK(sameDabs(strokeWith(h, mesh, nullptr), strokeWith(h, plain, nullptr)));
+    ScreenSculpt pic;
+    CHECK(pic.begin(h.v, h.depth));
+    h.stroke(pic, BrushType::Clay, 0.0f);
+    ScreenSculpt::Scratch scratch;
+    std::vector<uint32_t> moved, movedPlain;
+    std::vector<glm::vec3> by, byPlain;
+    pic.lay(mesh, scratch, moved, by);
+    pic.lay(plain, scratch, movedPlain, byPlain);
+    CHECK(!moved.empty() && moved == movedPlain && by == byPlain);
+}
+
+// ... and by a small brush, which writes heights alone, by its undo and its redo: each between the reading and the press.
+TEST(screen_sculpt_points_read_before_a_micro_stroke_or_its_undo_are_read_again) {
+    const Hills h;
+    Document doc = makeDoc(Mesh(h.mesh));
+    std::string err;
+    CHECK(microDivide(doc.mesh, 2, err));
+    doc.mesh.clearDirty();
+    const glm::vec3 pen = strokeWith(h, doc.mesh, nullptr).front().kernel.center;
+    const auto between = [&](const char* what, auto&& change) {
+        Taken taken;
+        taken.start(doc.mesh, 32);
+        while (!taken.take(doc.mesh, 1000)) CHECK(taken.holds(doc.mesh, 32));
+        const std::vector<glm::vec3> base = doc.mesh.positions;
+        const std::vector<int16_t> heights = doc.mesh.micro->disp.toVector();
+        const uint64_t stamp = doc.mesh.changeStamp;
+        change();
+        CHECK(doc.mesh.positions == base && doc.mesh.micro->disp.toVector() != heights);
+        const bool silent = doc.mesh.changeStamp == stamp && !doc.mesh.dirty(), holds = taken.holds(doc.mesh, 32);
+        std::printf("  %s: the base's marks %s, the points read before %s\n", what, silent ? "say nothing" : "tell", holds ? "STILL HOLD" : "are read again");
+        CHECK(!holds);
+        CHECK(sameDabs(strokeWith(h, doc.mesh, &taken), strokeWith(h, doc.mesh, nullptr)));
+        doc.mesh.clearDirty();
+    };
+    between("a stroke", [&] {
+        Symmetry none;
+        none.x = false;
+        DabParams p;
+        p.center = pen, p.radius = 0.03f, p.strength = 0.8f, p.viewDir = -h.n;
+        CHECK(doc.sculptor.beginStroke(doc.mesh, "Standard"));
+        for (int i = 0; i < 4; ++i) doc.sculptor.dab(doc.mesh, doc.bvh, BrushType::Standard, p, none);
+        doc.undo.push(doc.sculptor.endStroke());
+    });
+    between("its undo", [&] { CHECK(doc.undo.undo(doc.mesh, doc.bvh)); });
+    between("its redo", [&] { CHECK(doc.undo.redo(doc.mesh, doc.bvh)); });
 }
 
 TEST(screen_sculpt_strokes_on_one_picture_are_counted) {

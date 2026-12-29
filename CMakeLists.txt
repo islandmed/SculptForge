@@ -1424,6 +1424,15 @@ if(SCULPTFORGE_BUILD_TESTS)
     set_tests_properties(os_video_encoder_mac PROPERTIES TIMEOUT 180 FAIL_REGULAR_EXPRESSION "\n0 tests," # (case renamed: red, not empty)
                          ENVIRONMENT "TMPDIR=${encoder_tmp};TMP=${encoder_tmp};TEMP=${encoder_tmp};SF_TEST_AREA=")
   endif()
+  # The pen's ray on a Micro level against every fine triangle: minutes in all, so six entries side by side and none in a shard, whose time it would eat
+  # (12-29: 125 s of one that then ran past its 600).
+  list(APPEND own_entry --skip mesh_ray_on_a_micro_level_meets_what_is_shown --skip mesh_ray_on_a_micro_level_loses_no_triangle)
+  foreach(part meets_what_is_shown_standard_wide_waves meets_what_is_shown_standard_fine_waves meets_what_is_shown_clay_wide_waves meets_what_is_shown_clay_fine_waves
+               loses_no_triangle_clay loses_no_triangle_pinch)
+    string(REGEX REPLACE "_what_is_shown|_no_triangle" "" entry sculptforge_tests_ray_${part})
+    add_test(NAME ${entry} COMMAND sculptforge_tests mesh_ray_on_a_micro_level_${part})
+    set_tests_properties(${entry} PROPERTIES COST 900 TIMEOUT 600 FAIL_REGULAR_EXPRESSION "\n0 tests," ENVIRONMENT "SF_TEST_AREA=") # (renamed: red, not empty)
+  endforeach()
   foreach(k RANGE ${last_shard})
     set(shard_tmp ${CMAKE_CURRENT_BINARY_DIR}/test-tmp/shard${k})
     file(MAKE_DIRECTORY ${shard_tmp})
@@ -1546,6 +1555,18 @@ if(SCULPTFORGE_BUILD_TESTS)
   add_test(NAME sculptforge_tests_nightly_dyn_fold_trajectories COMMAND sculptforge_tests --nightly dyn_fold_needle_head)
   set_tests_properties(sculptforge_tests_nightly_dyn_fold_trajectories PROPERTIES LABELS nightly_area TIMEOUT 1200
                        ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TEMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly")
+  # The ray's long rows on a Micro level, one entry each, in a filter run on GitHub only (the file .t0-filter is nowhere else): it shows what each costs there.
+  # The night runs them in sculptforge_tests_nightly; in a full T0 they would run a second time.
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.t0-filter")
+    # (names in full: t0-ci.sh reads them here before it starts a filter run)
+    add_test(NAME sculptforge_tests_nightly_ray_meets COMMAND sculptforge_tests --nightly nightly_mesh_ray_on_a_micro_level_meets)
+    add_test(NAME sculptforge_tests_nightly_ray_loses_small COMMAND sculptforge_tests --nightly nightly_mesh_ray_on_a_micro_level_loses_no_triangle_small_brush)
+    add_test(NAME sculptforge_tests_nightly_ray_loses_wide_long COMMAND sculptforge_tests --nightly nightly_mesh_ray_on_a_micro_level_loses_no_triangle_wide_brush_long_waves)
+    add_test(NAME sculptforge_tests_nightly_ray_loses_wide_short COMMAND sculptforge_tests --nightly nightly_mesh_ray_on_a_micro_level_loses_no_triangle_wide_brush_short_waves)
+    add_test(NAME sculptforge_tests_nightly_ray_clay COMMAND sculptforge_tests --nightly nightly_mesh_ray_clay_built_up)
+    set_tests_properties(sculptforge_tests_nightly_ray_meets sculptforge_tests_nightly_ray_loses_small sculptforge_tests_nightly_ray_loses_wide_long sculptforge_tests_nightly_ray_loses_wide_short sculptforge_tests_nightly_ray_clay
+                         PROPERTIES LABELS nightly_area TIMEOUT 1500 RUN_SERIAL TRUE)
+  endif()
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly)
   # Opt-in benches: own entry, labels bench + nightly (T0, CI and the shards never run them), hard timeout.
   # SF_FIGURE_POSE_MTRIS=2,20,50 selects the sizes (tests/test_figure_pose.cpp); without it the entry does nothing.
@@ -2345,6 +2366,7 @@ if(SCULPTFORGE_BUILD_TESTS)
                          ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_TEST_LAST_SESSION_CRASHED=engine")
     # (SF_STROKE_BACKLOG=0: every dab of the stroke as before is laid; on a slow computer it leaves out some at its start, 2 to 7 on GitHub, and was a third lower there)
     set_tests_properties(ui_engine_parts ui_engine_one_part ui_engine_parts_ahead PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0")
+    set_tests_properties(ui_engine_micro ui_engine_micro_turned ui_engine_micro_small ui_engine_micro_spray PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_PICTURE_MICRO=1")
     # (the same with the picture moved by the processor, as where the card can't)
     sculptforge_ui_test(engine_parts_processor engine_parts)
     set_tests_properties(ui_engine_parts_processor PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_CARD=0;SF_PICTURE_BY_PROCESSOR=1;SF_STROKE_BACKLOG=0")

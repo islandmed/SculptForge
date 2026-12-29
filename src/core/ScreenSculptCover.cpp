@@ -4,6 +4,7 @@
 
 #include "core/ScreenSculptCells.h"
 
+#include "core/Micro.h"
 #include "core/Sculpt.h"
 
 #include <algorithm>
@@ -41,7 +42,7 @@ float brushInMesh(const ScreenSculpt::View& v, std::span<const float> depth, flo
 
 CoveredShells::CoveredShells(const Mesh& mesh, const BVH& bvh, const ScreenSculpt::View& v, std::shared_ptr<const std::vector<float>> depth,
                              std::shared_ptr<const Shells> shells, float brush, bool pixels)
-    : mesh_(mesh), bvh_(bvh), v_(v), depth_(std::move(depth)), shells_(std::move(shells)), lift_(kLift * brush), ortho_(v.proj[3][3] == 1.0f) {
+    : mesh_(mesh), shownAt_(mesh), bvh_(bvh), v_(v), depth_(std::move(depth)), shells_(std::move(shells)), lift_(kLift * brush), ortho_(v.proj[3][3] == 1.0f) {
     const glm::mat4 back = glm::inverse(v.view);
     eye_ = glm::vec3(back[3]), axis_ = glm::normalize(glm::vec3(back[2])); // (axis: toward an orthographic eye)
     ok_ = shells_ && shells_->id.size() == mesh.positions.size() && mesh.normals.size() == mesh.positions.size() && v.width > 0 && v.height > 0 &&
@@ -50,7 +51,7 @@ CoveredShells::CoveredShells(const Mesh& mesh, const BVH& bvh, const ScreenSculp
 }
 
 CoveredShells::CoveredShells(const CoveredShells& of, std::shared_ptr<const std::vector<float>> depth)
-    : mesh_(of.mesh_), bvh_(of.bvh_), v_(of.v_), depth_(std::move(depth)), shells_(of.shells_), eye_(of.eye_), axis_(of.axis_), lift_(of.lift_), ortho_(of.ortho_),
+    : mesh_(of.mesh_), shownAt_(of.mesh_), bvh_(of.bvh_), v_(of.v_), depth_(std::move(depth)), shells_(of.shells_), eye_(of.eye_), axis_(of.axis_), lift_(of.lift_), ortho_(of.ortho_),
       ok_(of.ok_ && shells_->id.size() == of.mesh_.positions.size() && of.mesh_.normals.size() == of.mesh_.positions.size()) {
     pixelsWanted_ = of.pixelsWanted_, back_ = of.back_;
 }
@@ -94,7 +95,7 @@ CoveredShells::Front CoveredShells::front(int px, int py) const {
         uint32_t shell = ~0u;
         float z = 0.0f;
         RayHit hit;
-        if (bvh_.raycast(mesh_, from, way, hit)) shell = shells_->id[mesh_.triangles[hit.triangle].x], z = -(v_.view * glm::vec4(hit.position, 1.0f)).z;
+        if (surfaceRaycast(mesh_, bvh_, from, way, hit)) shell = shells_->id[mesh_.triangles[hit.triangle].x], z = -(v_.view * glm::vec4(hit.position, 1.0f)).z;
         word = uint64_t(shell == ~0u ? 1u : shell + 2u) << 32 | std::bit_cast<uint32_t>(z);
         kept.store(word, std::memory_order_relaxed);
     }
@@ -118,9 +119,8 @@ bool CoveredShells::coveredAtPixel(float px, float py, float z, uint32_t own) co
 
 bool CoveredShells::operator()(uint32_t i) const {
     if (!ok_ || i >= shells_->id.size()) return false;
-    const std::vector<uint32_t>& shell = shells_->id;
     count(Asked);
-    const glm::vec3 x = mesh_.positions[i];
+    const glm::vec3 x = shownAt_(i);
     const glm::vec3 toward = ortho_ ? axis_ : glm::normalize(eye_ - x);
     if (!(glm::dot(mesh_.normals[i], toward) > kFacing)) {
         count(Away);
@@ -143,12 +143,20 @@ bool CoveredShells::operator()(uint32_t i) const {
         return true;
     }
     count(Rays);
-    RayHit hit;
-    if (!bvh_.raycast(mesh_, x + toward * lift_, toward, hit)) return false;
-    const uint32_t other = shell[mesh_.triangles[hit.triangle].x];
-    if (other == ~0u || shell[i] == ~0u || other == shell[i]) return false; // (its own surface: a fold stays)
+    if (!rayCovers(i, x, toward, ortho_ ? -in.z : glm::distance(eye_, x))) return false;
     count(Found);
     return true;
+}
+
+bool CoveredShells::rayCovers(uint32_t i, const glm::vec3& x, const glm::vec3& toward, float away) const {
+    const std::vector<uint32_t>& shell = shells_->id;
+    RayHit hit;
+    if (!surfaceRaycast(mesh_, bvh_, x + toward * lift_, toward, hit)) {
+        // On a Micro level a ray that meets no bare base meets no height either: detail in front whose base lies behind the point is met from the eye.
+        if (!shownAt_.micro || !surfaceRaycast(mesh_, bvh_, x + toward * away, -toward, hit) || !(hit.t < away - lift_)) return false;
+    }
+    const uint32_t other = shell[mesh_.triangles[hit.triangle].x];
+    return other != ~0u && shell[i] != ~0u && other != shell[i]; // (its own surface: a fold stays)
 }
 
 ScreenSculpt::View viewOfImage(ScreenSculpt::View v, const SymCopy& copy) {
@@ -174,8 +182,9 @@ size_t dropCoveredShells(const Mesh& mesh, const ScreenSculpt& pic, const Covere
     const auto reachOf = [stand](const ScreenSculpt::OnMesh& d) { return stand ? d.reach() + kBeside * d.kernel.r : d.reach() * kBeyond; };
     const DabCells cells(dabs, reachOf); // (a long stroke has hundreds of dabs, a model millions of points)
     const size_t before = covered.found();
+    const Shown shownAt(mesh);
     weights.take(mesh, [&](uint32_t i) {
-        const glm::vec3 x = mesh.positions[i];
+        const glm::vec3 x = shownAt(i);
         size_t cell = 0;
         const bool near = cells.start(x, cell) && cells.any(cell, [&](uint32_t k) {
             const glm::vec3 o = x - dabs[k].kernel.center;

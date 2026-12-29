@@ -403,7 +403,7 @@ void noiseMicro(const Mesh& src, MicroMesh& out, const NoiseField& f) {
     }, 256);
     for (uint16_t r : out.triRange) out.rangeMax = std::max(out.rangeMax, r);
     out.markAllDirty();
-    ++out.revision;
+    out.changed();
 }
 
 void registerNoiseCommands(CommandRegistry& reg) {
