@@ -1146,11 +1146,12 @@ TEST(boolean_flush_faces_invariant_edges_in_a_plane_are_not_one_crossing) {
 
 // A shape standing on the other Part's flat face touches it and no more: Intersect leaves nothing, Union and Subtract the whole volumes.
 // At a cone's rim the tall sides outweighed the base, the nudge pushed the rim into the face, and Intersect left a skin without thickness.
-// The rim's points a hair to the side (a float's smallest steps, as another system's sin and cos give them), and both Parts turned.
+// The rim's points a hair to the side (a float's smallest steps, as another system's sin and cos give them), both Parts turned, either one first, and base on base.
 TEST(boolean_invariant_a_shape_standing_on_a_face_only_touches_it) {
     std::mt19937 rng(11);
+    constexpr int kShifts = 40;
     int wrong[3] = {}, runs = 0;
-    auto check = [&](const Mesh& a, const Mesh& b, double va, double vb) {
+    auto check = [&](const Mesh& a, const Mesh& b, double va, double vb) { // (either of the two can be the one that is nudged)
         const BooleanOp ops[] = {BooleanOp::Union, BooleanOp::Subtract, BooleanOp::Intersect};
         const double volumes[] = {va + vb, va, 0.0};
         ++runs;
@@ -1164,16 +1165,32 @@ TEST(boolean_invariant_a_shape_standing_on_a_face_only_touches_it) {
         }
     };
     const Mesh a = makeCube(8); // -1..1
+    // A cone on the plane y = 1, its points a hair to the side.
+    auto standing = [&](int segments, const glm::vec2& at) {
+        Mesh c = makeCone(segments, 1.0f);
+        const float low = c.bounds().min.y;
+        for (glm::vec3& p : c.positions) {
+            for (int k : {0, 2})
+                if (const int step = int(rng() % 3) - 1; step != 0) p[k] = std::nextafter(p[k], float(step) * 9.0f);
+            p += glm::vec3(at.x, 1.0f - low, at.y);
+        }
+        return c;
+    };
     for (const glm::vec2& at : {glm::vec2(0.25f, 0.25f), glm::vec2(0.125f, 0.25f), glm::vec2(0.125f, 0.125f)}) // on a vertex, an edge, a face
-        for (int i = 0; i < 40; ++i) {
-            Mesh b = makeCone(8, 1.0f);
-            const float low = b.bounds().min.y;
-            for (glm::vec3& p : b.positions) {
-                for (int k : {0, 2})
-                    if (const int step = int(rng() % 3) - 1; step != 0) p[k] = std::nextafter(p[k], float(step) * 9.0f);
-                p += glm::vec3(at.x, 1.0f - low, at.y);
-            }
+        for (int i = 0; i < kShifts; ++i) {
+            const Mesh b = standing(8, at);
             check(a, b, 8.0, meshVolume(b));
+            check(b, a, meshVolume(b), 8.0);
+        }
+    // Two cones base to base: the same rim (but for the hair), another number of sides, and set off to the side.
+    for (int kind = 0; kind < 3; ++kind)
+        for (int i = 0; i < kShifts; ++i) {
+            const Mesh up = standing(8, {0.0f, 0.0f});
+            Mesh down = standing(kind == 1 ? 12 : 8, kind == 2 ? glm::vec2(0.2f, 0.1f) : glm::vec2(0.0f));
+            for (glm::vec3& p : down.positions) p.y = 2.0f - p.y;
+            for (glm::uvec3& t : down.triangles) std::swap(t.y, t.z);
+            check(up, down, meshVolume(up), meshVolume(down));
+            check(down, up, meshVolume(down), meshVolume(up));
         }
     for (int i = 0; i < 60; ++i) {
         Mesh turnedA = a, b = i % 3 == 0 ? makeCone(16, 1.0f) : i % 3 == 1 ? makeCylinder(12, 1.0f) : makeCone(5, 1.3f);
@@ -1187,6 +1204,7 @@ TEST(boolean_invariant_a_shape_standing_on_a_face_only_touches_it) {
                 p = glm::vec3(q * std::cos(angle) + glm::cross(axis, q) * std::sin(angle) + axis * glm::dot(axis, q) * (1.0 - std::cos(angle)));
             }
         check(turnedA, b, 8.0, vb);
+        check(b, turnedA, vb, 8.0);
     }
     std::printf("  of %d: wrong Union %d, Subtract %d, Intersect %d\n", runs, wrong[0], wrong[1], wrong[2]);
     CHECK(wrong[0] == 0);
