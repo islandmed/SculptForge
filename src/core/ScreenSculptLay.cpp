@@ -1094,10 +1094,12 @@ size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* t
         const double behind = glm::dot(of.wasFacingAt / of.facingWeight - of.wasAwayAt / of.awayWeight, wasFront);
         const double sheet = ramp(0.5, 0.6, seen / of.facingWeight) * ramp(0.5, 0.6, unseen / of.awayWeight) * ramp(0.75, 0.85, -glm::dot(wasFront, of.wasAway / unseen)) *
                              ramp(0.0, 0.01 * double(k.r), behind);
-        // Off for the brushes that shift nothing for a far wall: with it they carved through a sheet and parted from today's on lips and the high cap's rim.
-        // Without it a thin sheet is taken as today takes it. Clay, Flatten and Trim keep it: their two walls would else go to one plane. Only with the pen's own
-        // points (some 16,000): a plane sampled at the lay is still tossed by a thin Part (the skin under a strap), and there the rule stays.
-        const bool plain = !g.sampled && (k.type == BrushType::Standard || k.type == BrushType::Crease || k.type == BrushType::SharpCrease || k.type == BrushType::Pinch);
+        // Standard, the creases and Pinch go without it where the plane is made of the pen's own points (some 16,000): with it they carved through a sheet and parted
+        // from today's on lips and the high cap's rim. A plane sampled at the lay is still tossed by a thin Part (the skin under a strap): there they keep it.
+        // Clay goes without it everywhere: a cheek with the mouth behind it was taken for a sheet too, and Clay's planes there lay up to 48 degrees off today's. A
+        // thin sheet is then taken as today takes it. Flatten (not on the picture yet) and Trim keep it.
+        const bool never = k.type == BrushType::Clay;
+        const bool plain = never || (!g.sampled && (k.type == BrushType::Standard || k.type == BrushType::Crease || k.type == BrushType::SharpCrease || k.type == BrushType::Pinch));
         const double take = plain ? 0.0 : (1.0 - ramp(0.1, 0.2, held)) * sheet;
         found = {float(held), float(behind / double(k.r)), float(take)};
         if (sheetOut) *sheetOut = float(sheet);
