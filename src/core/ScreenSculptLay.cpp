@@ -413,7 +413,7 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
     auto g = std::make_shared<Ground>();
     g->of = mesh.vertexCount(), planeStep_ = kNoStep;
     asking_ = {};
-    if (picker_ && !shown && picker_->holds() && !shownAt.micro && (!twice_ || (pairs_ && pairs_->fits(mesh, copy_))))
+    if (picker_ && !shown && picker_->holds() && !Shown(mesh).micro && (!twice_ || (pairs_ && pairs_->fits(mesh, copy_))))
         asking_.could = &mesh, asking_.edges = edges, asking_.twins = twice_ ? pairs_ : nullptr;
     const uint32_t level = levelOf(each);
     const size_t n = mesh.vertexCount(), rows = (n + (size_t(1) << level) - 1) >> level;
@@ -1181,7 +1181,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     std::vector<Part> parts;
     const bool rides = shownAt.micro && !twice_; // (a mirrored stroke on a Micro level: its points still go by their own slopes. The app refuses it)
     if (rides) {
-        Ride ride(mesh, weights, reached);
+        Ride ride(mesh, way.weights, reached);
         ride.through(dabs);
         beyond_ = ride.beyond;
         parts.resize((ride.who.size() + kPart - 1) / kPart);
