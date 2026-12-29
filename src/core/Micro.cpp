@@ -454,7 +454,7 @@ glm::vec3 drawPointUntiled(const Mesh& m, uint32_t tri, int level, uint32_t i, u
 }
 } // namespace
 
-glm::vec3 microPointAt(const Mesh& m, uint32_t tri, const float wc[3], glm::vec3* normal) {
+glm::vec3 microPointAt(const Mesh& m, uint32_t tri, const float wc[3], glm::vec3* normal, const std::function<float(uint32_t, uint32_t)>& height) {
     const MicroMesh& mm = *m.micro;
     MicroTriangle T;
     T.set(m, tri, mm.n);
@@ -463,7 +463,7 @@ glm::vec3 microPointAt(const Mesh& m, uint32_t tri, const float wc[3], glm::vec3
     for (int k = 0; k < 3; ++k) {
         glm::vec3 s, nn;
         T.eval(c.i[k], c.j[k], s, nn);
-        q[k] = s + nn * (float(mm.disp[size_t(tri) * mm.samples + MicroMesh::index(c.i[k], c.j[k], mm.n)]) * mm.step);
+        q[k] = s + nn * (height ? height(c.i[k], c.j[k]) : float(mm.disp[size_t(tri) * mm.samples + MicroMesh::index(c.i[k], c.j[k], mm.n)]) * mm.step);
     }
     if (normal) {
         const glm::vec3 g = glm::cross(q[1] - q[0], q[2] - q[0]);
@@ -471,6 +471,21 @@ glm::vec3 microPointAt(const Mesh& m, uint32_t tri, const float wc[3], glm::vec3
         *normal = len > 0.0f ? g / len : glm::vec3(0.0f, 0.0f, 1.0f);
     }
     return q[0] * c.w[0] + q[1] * c.w[1] + q[2] * c.w[2];
+}
+
+glm::vec3 microUnderBase(const Mesh& m, const RayHit& base, glm::vec3* normal, const std::function<float(uint32_t, uint32_t)>& height) {
+    const glm::uvec3 tr = m.triangles[base.triangle];
+    const glm::vec3 a = m.positions[tr.x], b = m.positions[tr.y], c = m.positions[tr.z];
+    const glm::vec3 v0 = b - a, v1 = c - a, v2 = base.position - a;
+    const float d00 = glm::dot(v0, v0), d01 = glm::dot(v0, v1), d11 = glm::dot(v1, v1), d20 = glm::dot(v2, v0),
+                d21 = glm::dot(v2, v1), den = d00 * d11 - d01 * d01;
+    float w[3] = {1.0f, 0.0f, 0.0f};
+    if (std::abs(den) > 0.0f) {
+        w[1] = (d11 * d20 - d01 * d21) / den;
+        w[2] = (d00 * d21 - d01 * d20) / den;
+        w[0] = 1.0f - w[1] - w[2];
+    }
+    return microPointAt(m, base.triangle, w, normal, height);
 }
 
 // ---------------------------------------------------------------------------
@@ -781,7 +796,7 @@ void microRayTriangles(const Mesh& m, const BVH& bvh, const glm::vec3& origin, c
     bvh.rayTrianglesPadded(m, origin, dir, mm.reach.pad, mm.bulgeMax, out);
 }
 
-bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit, bool frontOnly) {
+bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit, bool frontOnly, std::span<const uint32_t> without) {
     if (!microMatches(m)) return bvh.raycast(m, origin, dir, hit, frontOnly);
     const MicroMesh& mm = *m.micro;
     RayHit base; // (frontOnly: a face that looks at the eye if there is one; a micro face may even where its own base face looks away)
@@ -795,11 +810,12 @@ bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const 
         std::fprintf(stderr, "micropick %zu candidates in %.1f ms (pad root %.4f, bulgeMax %.4f)\n", cand.size(),
                      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - traceStart).count(),
                      mm.reach.pad.empty() ? 0.0 : double(mm.reach.pad[0]), double(mm.bulgeMax));
+    if (!without.empty()) std::erase_if(cand, [&](uint32_t t) { return std::binary_search(without.begin(), without.end(), t); });
     // Only the triangles whose own reach (their bulge and displacement range) the ray passes through.
     const glm::vec3 inv(1.0f / (std::abs(dir.x) > 1e-20f ? dir.x : 1e-20f), 1.0f / (std::abs(dir.y) > 1e-20f ? dir.y : 1e-20f),
                         1.0f / (std::abs(dir.z) > 1e-20f ? dir.z : 1e-20f));
     std::erase_if(cand, [&](uint32_t t) {
-        if (t == base.triangle) return false;
+        if (t == base.triangle && without.empty()) return false;
         MicroTriangle T;
         T.set(m, t, mm.n);
         const float grow = triangleBulge(T) + float(mm.triRange[t]) * mm.step;
@@ -809,7 +825,8 @@ bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const 
         const float enter = std::max({tn.x, tn.y, tn.z, 0.0f}), leave = std::min({tf.x, tf.y, tf.z});
         return enter > leave;
     });
-    if (std::find(cand.begin(), cand.end(), base.triangle) == cand.end()) cand.push_back(base.triangle);
+    if (without.empty() && std::find(cand.begin(), cand.end(), base.triangle) == cand.end()) cand.push_back(base.triangle);
+    if (cand.empty()) return false;
     constexpr size_t kMaxCandidates = 4096;
     if (cand.size() > kMaxCandidates) { // a huge displacement range: rank by distance and keep the nearest
         std::nth_element(cand.begin(), cand.begin() + kMaxCandidates, cand.end(), [&](uint32_t a, uint32_t b) {
@@ -901,20 +918,9 @@ bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const 
         if (b.t < win.t) win = b;
     if (win.t == std::numeric_limits<float>::max()) {
         // Missed every micro triangle near the base hit (a grazing ray): the micro point under the base hit.
-        if (!baseFront) return false;
-        const glm::uvec3 tr = m.triangles[base.triangle];
-        const glm::vec3 a = m.positions[tr.x], b = m.positions[tr.y], c = m.positions[tr.z];
-        const glm::vec3 v0 = b - a, v1 = c - a, v2 = base.position - a;
-        const float d00 = glm::dot(v0, v0), d01 = glm::dot(v0, v1), d11 = glm::dot(v1, v1), d20 = glm::dot(v2, v0),
-                    d21 = glm::dot(v2, v1), den = d00 * d11 - d01 * d01;
-        float w[3] = {1.0f, 0.0f, 0.0f};
-        if (std::abs(den) > 0.0f) {
-            w[1] = (d11 * d20 - d01 * d21) / den;
-            w[2] = (d00 * d21 - d01 * d20) / den;
-            w[0] = 1.0f - w[1] - w[2];
-        }
+        if (!baseFront || !without.empty()) return false;
         hit = base;
-        hit.position = microPointAt(m, base.triangle, w, &hit.normal);
+        hit.position = microUnderBase(m, base, &hit.normal);
         hit.t = glm::dot(hit.position - origin, dir);
         return !(frontOnly && glm::dot(hit.normal, dir) > 0.0f);
     }

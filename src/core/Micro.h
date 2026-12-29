@@ -276,8 +276,10 @@ glm::vec3 decodeShadeNormal(uint32_t v);
 // heights beside it lie above it, in steps.
 uint32_t microCornerShade(const Mesh& m, const MicroMesh& mm, uint32_t v);
 // The micro surface at barycentric weights of base triangle t (displacement interpolated on the micro triangle
-// holding the point), with its geometric normal.
-glm::vec3 microPointAt(const Mesh& m, uint32_t tri, const float w[3], glm::vec3* normal = nullptr);
+// holding the point), with its geometric normal. `height`: of a grid point (i, j) of that triangle, where it isn't the level's own.
+glm::vec3 microPointAt(const Mesh& m, uint32_t tri, const float w[3], glm::vec3* normal = nullptr, const std::function<float(uint32_t i, uint32_t j)>& height = {});
+// Where microRaycast puts a ray that meets the base but none of the heights: the micro point under the base's hit.
+glm::vec3 microUnderBase(const Mesh& m, const RayHit& base, glm::vec3* normal = nullptr, const std::function<float(uint32_t i, uint32_t j)>& height = {});
 
 // --- Operations (no undo; see the commands) ---
 // Adds a micro level of `level` (1..kMaxLevel) to the mesh: its current level must be the highest (or it has no
@@ -314,7 +316,8 @@ void microNoise(Mesh& m, float amplitude, float frequency, uint32_t seed = 1);
 
 // Ray against the micro surface: the base triangle hit (BVH) and its neighbourhood within the displacement range,
 // at full micro resolution. hit.triangle is the base triangle; hit.position / normal are on the micro surface.
-bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit, bool frontOnly = false);
+// `without`: triangles (ascending) whose heights are looked through; then only a height on the ray counts, not the point under the base.
+bool microRaycast(const Mesh& m, const BVH& bvh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit, bool frontOnly = false, std::span<const uint32_t> without = {});
 // After the base moved under a micro level (brushes on the base: Sculptor::microBaseDab, Move): its bulge bound
 // raised to what the base's triangles now need.
 void microRaiseBulge(Mesh& m);
@@ -387,6 +390,43 @@ public:
     // (texture: a brush recipe's surface pattern, 0..1 at a surface point, times the tip; #120. strokeDir: where the
     // stroke is heading, for Sharp Crease's pull across it; 0 = none. pxPerUnit: screen pixels per world unit at the
     // dab, for Adaptive Detail tiles' depth (core/MicroTiles.h); 0 = unknown, the radius alone decides)
+    // A whole stroke at once, the way dab() would have left it dab by dab: each grid point takes all the dabs that reach it in order, along its base
+    // normal, and is rounded once. The dabs' centres lie on the surface as the stroke found it; each is where its ray (viewDir) meets what the dabs before it leave. The stroke's only change
+    // (undo as after dabs). False, and nothing done: not a brush for this (layTakes), Adaptive Detail tiles, the stroke has dabs already, or a dab that went more than a radius past where all of them were to lie. Then the
+    // caller lays the dabs one by one (app/MicroLay.h).
+    struct LayDab {
+        glm::vec3 center{0.0f}, viewDir{0.0f, 0.0f, -1.0f};
+        float radius = 0.0f, strength = 0.0f, focal = 0.0f;
+        float share = 1.0f; // of a whole dab
+        bool invert = false;
+    };
+    static bool layTakes(BrushType type);
+    // Asks the surface as the dabs before the one in hand leave it: the first face along the ray (frontOnly: that looks at the eye). As surfaceRaycast.
+    using LayCast = std::function<bool(const glm::vec3& origin, const glm::vec3& dir, bool frontOnly, RayHit& hit)>;
+    // Called once for each dab, in order, when its turn comes: where the pen puts it by then and how large (pickDabAgain, with the stroke's own smoother).
+    // `dabs` then only say where to look. False: the pen is off the model there, no dab. Dab 0 again: from the start, all of them (the smoother too); nothing was written.
+    using LayPlace = std::function<bool(size_t k, const LayCast& cast, LayDab& dab)>;
+    bool lay(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs, const LayPlace& place = {});
+    double layFindMs = 0, layCoverMs = 0, laySaveMs = 0, layPlaneMs = 0, layAskMs = 0 /* of the planes: where the pen touches */, layPointsMs = 0, layStitchMs = 0; // the last lay()'s parts
+    size_t layLeaveAt = ~size_t(0); // (tests: this dab counts as fallen outside what was looked for, each time)
+    struct LayRay { // (tests: every ray asked for a dab's place, and what answered: the stroke's own triangles, the rest, the point under the base, nothing)
+        size_t dab;
+        glm::vec3 from, way;
+        bool front;
+        float t;
+        uint32_t triangle;
+        const char* by;
+    };
+    std::vector<LayRay>* layRays = nullptr;
+    struct LayProof { // (tests: at every dab its rays, and some that skim an outline, against every face the triangles found have as the dabs before left them)
+        size_t dabs = 0, rays = 0, skim = 0, met = 0, differ = 0;
+        float worst = 0.0f; // in base edges; a ray only one of the two meets counts 1e9
+    };
+    LayProof* layProof = nullptr;
+    static inline float tryPlaneOff = 0.0f; // (tests only) lay()'s planes set off along their normals by this much: a fault made on purpose
+    int layLooks = 0; // how often it looked for triangles: once, and once more round each dab that went past those
+    float layEnough = 2000.0f; // grid points under the smallest dab that steady its plane, at least (where the level has them)
+    std::vector<LayDab> layPlaced; // its dabs where they touched, each after the ones before it (as many as it got; radius 0: none)
     // Move: captures the points within the dab (with each mirror's signs), then moves them along their normals.
     // Widens now when the range is within two of the last dab's additions of full (App: at the start of a frame's
     // dabs, so the widen's frame holds nothing else, #184). True when it widened.
@@ -417,6 +457,9 @@ public:
     glm::vec3 facingNormal{0.0f};
     float facingAngle = 180.0f;
     uint32_t lastStride = 1; // the stride the last dab used
+    // lay()'s work. Left: a dab went too far past where all of them were to lie, nothing is written.
+    enum class Laid { Done, Left, Not };
+    Laid layWithin(Mesh& m, const BVH& bvh, BrushType type, std::span<const LayDab> dabs, const LayPlace& place);
     uint32_t lastPlaneStride = 1; // ... and its brush plane
     // Timings of the last dabs (ms): finding the triangles + saving undo tiles, the kernel, stitching.
     double findMs = 0, kernelMs = 0, stitchMs = 0;
