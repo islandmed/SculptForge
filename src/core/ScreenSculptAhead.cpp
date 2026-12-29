@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/ScreenSculptAhead.h"
 
+#include "core/ScreenSculptPairs.h"
+
 #include "core/ThreadPool.h"
 
 #include <algorithm>
@@ -194,17 +196,31 @@ size_t LayAhead::deep() const {
     return n;
 }
 
-size_t LayAhead::hand(std::vector<uint32_t>& points, std::vector<glm::vec3>& moves) const {
+size_t LayAhead::hand(std::vector<uint32_t>& points, std::vector<glm::vec3>& moves, const LayPairs* pairs) const {
     points.clear(), moves.clear();
     if (!way_.mesh) return 0;
     const std::vector<glm::vec3>& positions = way_.mesh->positions;
     // Counted first, so every page knows its place in the list.
     std::vector<size_t> at(pages_.size() + 1, 0);
     std::vector<uint32_t> beyond(pages_.size(), 0);
+    const auto moveOf = [&](size_t v) {
+        const Page* page = pages_[v / kPage].get();
+        return page ? page->x[v % kPage] - positions[v] : glm::vec3(0.0f);
+    };
+    const auto paired = [&](uint32_t v, const glm::vec3& move) {
+        const uint32_t listed = pairs->twins->of[v];
+        if (listed == v) return pairs->alone(v, move);
+        const glm::vec3 there = moveOf(listed);
+        if (move == glm::vec3(0.0f) && there == glm::vec3(0.0f)) return move;
+        const uint32_t t = pairs->with(v);
+        return t == v || pairs->reckoned(v, t) ? move : pairs->beside(v, t, there);
+    };
+    const bool twice = pairs && *pairs;
     const auto each = [&](size_t i, const auto& moved) {
         const Page* page = pages_[i].get();
         for (size_t k = 0; page && k < page->x.size(); ++k) {
-            const glm::vec3 move = page->x[k] - positions[i * kPage + k];
+            glm::vec3 move = page->x[k] - positions[i * kPage + k];
+            if (twice) move = paired(uint32_t(i * kPage + k), move);
             if (move != glm::vec3(0.0f)) moved(uint32_t(i * kPage + k), move, std::isfinite(move.x + move.y + move.z));
         }
     };

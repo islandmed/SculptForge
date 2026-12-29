@@ -636,7 +636,7 @@ void App::screenFirstTwins() {
             PoolInstead beside(own);
             auto made = ScreenSculpt::twins(positions, used, copy, stamp);
             SDL_Log("picture stroke: twins made at rest in %.1f ms on %d threads, %.0f MB kept, %.0f MB while made", msSince(t1), own.threads(), double(made->of.size()) * sizeof(uint32_t) * 1e-6,
-                    double(positions.size()) * (sizeof(glm::vec3) + 1 + 2 + 2 * sizeof(uint32_t)) * 1e-6);
+                    double(positions.size()) * (sizeof(glm::vec3) + 1 + (made->exact ? 2 + 2 * sizeof(uint32_t) : 1 + 3 * sizeof(uint32_t))) * 1e-6);
             return made;
         });
         a.positions = {}, a.used = {};

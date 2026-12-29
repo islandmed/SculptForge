@@ -5,6 +5,7 @@
 #include "core/ScreenSculptWeights.h"
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptAhead.h"
+#include "core/ScreenSculptPairs.h"
 #include "core/ScreenSculptCells.h"
 #include "core/ScreenSculptLeans.h"
 
@@ -1130,13 +1131,14 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     const auto t0 = std::chrono::steady_clock::now();
     std::vector<OnMesh> dabs = onMesh(nullptr, nullptr);
     way.reads(dabs);
+    const LayPairs pairs(mesh, scratch.twins, way, dabs);
     const bool clay = std::any_of(dabs.begin(), dabs.end(), [](const OnMesh& d) { return !d.rule && d.kernel.type == BrushType::Clay; });
     if (ahead && planned() && ahead->dabs() > 0 && ahead->dabs() <= dabs.size() && ahead->images(image())) { // (settled: the dabs it has been given are these, to the bit)
         const size_t before = ahead->dabs();
         ahead->add(dabs, scratch.stopped);
         if (scratch.stopped && scratch.stopped()) return;
         const auto t1 = std::chrono::steady_clock::now();
-        beyond_ = ahead->hand(points, moves);
+        beyond_ = ahead->hand(points, moves, &pairs);
         if (clay) keptDeep_ = ahead->deep();
         const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
         char text[192];
@@ -1145,7 +1147,9 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
         if (beyond_) layLog_ += ", WRONG: " + std::to_string(beyond_) + " points with no number for a way";
         return;
     }
-    const DabCells wide(dabs, planned() ? way.wider() : 1.0f + kOff);
+    // (Of two twins one is reckoned for both: where it is in reach the other counts as such too, though it lies a few last bits beside the image.)
+    const auto hair = [&](const OnMesh& d) { return pairs ? 4.0f * Twins::within(d.kernel.center + d.reach(), d.kernel.center - d.reach(), copy_.point(d.kernel.center)) + 4.0f * Twins::within(copy_.pivot, copy_.pivot, copy_.pivot) : 0.0f; };
+    const DabCells wide(dabs, [&, by = planned() ? way.wider() : 1.0f + kOff](const OnMesh& d) { return d.reach() * by + hair(d); });
     // What a dab can reach at all. (The brush is a ball around what it touches, seen or not, inside the view or beyond it: as on the mesh.)
     {
         std::vector<std::vector<uint32_t>> parts((positions.size() + kPart - 1) / kPart);
@@ -1170,7 +1174,48 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
         size_t beyond = 0, deep = 0;
     };
     std::vector<Part> parts((reached.size() + kPart - 1) / kPart);
-    poolFor(reached.size(), [&](size_t from, size_t to) {
+    const auto add = [&](Part& out, uint32_t v, const glm::vec3& move) {
+        if (move == glm::vec3(0.0f)) return;
+        if (!std::isfinite(move.x + move.y + move.z)) return void(++out.beyond);
+        out.points.push_back(v), out.moves.push_back(move);
+    };
+    if (pairs) {
+        // One of two twins goes through the dabs, then the other gets its place; in the points' order.
+        std::vector<glm::vec3> by(reached.size(), glm::vec3(0.0f));
+        std::vector<uint32_t> with(reached.size());
+        std::vector<uint8_t> kept(clay ? reached.size() : 0, 0);
+        poolFor(reached.size(), [&](size_t from, size_t to) {
+            for (size_t i = from; i < to; ++i) {
+                if (i % 256 == 0 && scratch.stopped && scratch.stopped()) return;
+                const uint32_t v = reached[i], t = pairs.with(v);
+                with[i] = t == v || pairs.reckoned(v, t) ? v : t;
+                if (with[i] != v) continue;
+                Point at = way.point(v);
+                const glm::vec3 p = at.x;
+                way.go(cells, dabs, at);
+                if (clay) kept[i] = !std::isnan(at.from.x);
+                by[i] = t == v ? pairs.alone(v, at.x - p) : at.x - p;
+            }
+        }, kPart);
+        if (scratch.stopped && scratch.stopped()) return;
+        std::vector<uint32_t> first(positions.size() / 1024 + 2, 0); // where each 1024 points of the mesh begin in the list
+        for (uint32_t v : reached) ++first[v / 1024 + 1];
+        for (size_t i = 1; i < first.size(); ++i) first[i] += first[i - 1];
+        poolFor(reached.size(), [&](size_t from, size_t to) {
+            Part& out = parts[from / kPart];
+            for (size_t i = from; i < to; ++i) {
+                const uint32_t v = reached[i], t = with[i];
+                size_t at = i;
+                if (t != v) {
+                    const auto end = reached.begin() + ptrdiff_t(first[t / 1024 + 1]), it = std::lower_bound(reached.begin() + ptrdiff_t(first[t / 1024]), end, t);
+                    if (it == end || *it != t) continue; // (out of reach: nor does this one move)
+                    at = size_t(it - reached.begin());
+                }
+                out.deep += clay && kept[at];
+                add(out, v, t == v ? by[i] : pairs.beside(v, t, by[at]));
+            }
+        }, kPart);
+    } else poolFor(reached.size(), [&](size_t from, size_t to) {
         Part& out = parts[from / kPart];
         for (size_t i = from; i < to; ++i) {
             if (i % 256 == 0 && scratch.stopped && scratch.stopped()) return;
@@ -1178,14 +1223,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
             const glm::vec3 p = at.x;
             way.go(cells, dabs, at);
             out.deep += clay && !std::isnan(at.from.x);
-            const glm::vec3 move = at.x - p;
-            if (move == glm::vec3(0.0f)) continue;
-            if (!std::isfinite(move.x + move.y + move.z)) {
-                ++out.beyond;
-                continue;
-            }
-            out.points.push_back(reached[i]);
-            out.moves.push_back(move);
+            add(out, reached[i], at.x - p);
         }
     }, kPart);
     if (scratch.stopped && scratch.stopped()) return;

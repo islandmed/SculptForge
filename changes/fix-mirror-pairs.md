@@ -1,0 +1,1 @@
+- Fixed: Strokes with symmetry stay the same on both sides on Parts that are turned or away from the middle, stroke after stroke.
