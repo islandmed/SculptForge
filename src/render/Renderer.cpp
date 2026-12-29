@@ -6685,6 +6685,10 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
 // ---------------------------------------------------------------------------
 
 void Renderer::setGhost(uint32_t id, const GhostStroke& ghost) {
+    if (ghost.empty() && grab_.steps()) { // (a drag of steps has ended, on the mesh or taken back)
+        grab_.dropSteps();
+        grabId_ = 0;
+    }
     ghostId_ = id;
     ghost_.kind = ghost.kind;
     ghost_.invert = ghost.invert;

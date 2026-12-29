@@ -153,7 +153,7 @@ void App::StrokeSolver::loop() {
             dropped = picture->turn.load() == App::PictureStroke::Dropped, picture = nullptr;
         }
         if (finalize && grab) {
-            if (grabSteps) app.doc_.sculptor.layCard(app.doc_.mesh, app.doc_.bvh, grabRun, grabCopies, grabShares.get());
+            if (grabSteps) app.doc_.sculptor.layCard(app.doc_.mesh, app.doc_.bvh, grabRun, grabCopies, grabShares.get()), grabRun = {}, grabShares.reset(); // (what a kind has of its own is big)
             else app.doc_.sculptor.grab(app.doc_.mesh, app.doc_.bvh, grabDelta);
         }
         if (!kelvinSteps.empty() || kelvinFar) { // a Kelvinlet stroke's moves (PanelKelvinlet.cpp)
@@ -780,7 +780,7 @@ void App::commitLiveMove() {
     if (!liveMove_.active || liveMove_.laid) return; // (laid: the solver thread has moved the mesh; the drag goes off with liveMoveLanded)
     liveMove_.active = false;
     // One grab with the whole move: the weights are the grab's own, so this is the sum of the per-frame grabs.
-    if (liveMove_.steps) doc_.sculptor.layCard(doc_.mesh, doc_.bvh, liveMove_.run, liveMove_.mirrors, liveMove_.shares.get());
+    if (liveMove_.steps) doc_.sculptor.layCard(doc_.mesh, doc_.bvh, liveMove_.run, liveMove_.mirrors, liveMove_.shares.get()), liveMove_.run = {}, liveMove_.shares.reset();
     else if (liveMove_.moves()) doc_.sculptor.grab(doc_.mesh, doc_.bvh, liveMove_.delta);
     renderer_.setGhost(0, GhostStroke());
 }

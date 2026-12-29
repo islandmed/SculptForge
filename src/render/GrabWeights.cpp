@@ -154,11 +154,10 @@ void GrabWeights::setFormula(const GrabField& field, const UploadOrder& order, s
 bool GrabWeights::setSteps(const CardRun& run, const UploadOrder& order, bool shares) {
     slots_ = order.size();
     touched_.assign(order.clusters().size(), 0); // (reachSteps says which it moves)
+    dropSteps(); // (the last drag's, if it was cut off)
     on_ = false;
     steps_ = true;
     formula_ = !shares;
-    owns_ = 0;
-    mapped_ = false;
     for (int i = 0; i < 16 && gl::GetError() != GL_NO_ERROR; ++i) {} // (as begin)
     if (run.own && run.kind->own > 0) {
         const size_t each = size_t(run.kind->own), chunk = 262144 / each;
@@ -248,12 +247,17 @@ void GrabWeights::unbind() const {
     gl::ActiveTexture(GL_TEXTURE0);
 }
 
-void GrabWeights::release() {
-    if (codes_) gl::DeleteBuffers(1, &codes_), codes_ = 0;
-    if (words_) gl::DeleteTextures(1, &words_), words_ = 0;
+void GrabWeights::dropSteps() {
     if (own_) gl::DeleteBuffers(1, &own_), own_ = 0;
     if (map_) gl::DeleteTextures(1, &map_), map_ = 0;
     owns_ = 0, mapped_ = false;
+    if (steps_) on_ = steps_ = false;
+}
+
+void GrabWeights::release() {
+    if (codes_) gl::DeleteBuffers(1, &codes_), codes_ = 0;
+    if (words_) gl::DeleteTextures(1, &words_), words_ = 0;
+    dropSteps();
     upload_.release();
     capacity_ = slots_ = 0;
     coded_.clear();

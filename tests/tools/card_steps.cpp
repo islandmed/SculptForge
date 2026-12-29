@@ -145,6 +145,9 @@ int run() {
                     gl::ReadPixels(0, 0, kWide, high, GL_RGBA, GL_FLOAT, shown[what].data());
                 }
                 card.unbind();
+                const size_t held = card.ownBytes();
+                card.dropSteps();
+                const bool freed = held == (own ? order.size() * 2 * sizeof(glm::vec4) : 0) && card.ownBytes() == 0;
                 d.sculptor.beginStroke(d.mesh, "Card");
                 d.sculptor.layCard(d.mesh, d.bvh, drag, copies, shares);
                 std::vector<float> off, turned;
@@ -160,7 +163,7 @@ int run() {
                     turned.push_back(glm::degrees(2.0f * std::asin(std::min(1.0f, 0.5f * glm::distance(glm::vec3(shown[1][s]), cardNormal(way, ball.normals[v]))))));
                 }
                 std::sort(off.begin(), off.end()), std::sort(turned.begin(), turned.end());
-                const bool ok = sent && (!sides || once == d.mesh.positions) && moved > 500 && off[off.size() * 95 / 100] <= 0.5f && off.back() <= 2.0f && turned[turned.size() * 99 / 100] < 0.5f;
+                const bool ok = sent && freed && (!sides || once == d.mesh.positions) && moved > 500 && off[off.size() * 95 / 100] <= 0.5f && off.back() <= 2.0f && turned[turned.size() * 99 / 100] < 0.5f;
                 std::printf("%-12s%s %zu copies, weights %d: %6zu points, off by p95 %.4f px, worst %.4f; shading p99 %.3f degrees%s\n", drag.kind->name, sides ? " (X in its steps)" : "", copies.size(), weights, moved,
                             off.empty() ? 0.0f : off[off.size() * 95 / 100], off.empty() ? 0.0f : off.back(), turned.empty() ? 0.0f : turned[turned.size() * 99 / 100], ok ? "" : "  FAILED");
                 bad += !ok;

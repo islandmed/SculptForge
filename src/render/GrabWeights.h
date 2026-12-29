@@ -43,6 +43,8 @@ public:
     void reachSteps(std::span<const ClusterBounds> bounds, std::span<const glm::vec4> balls); // (cardReaches)
     bool steps() const { return steps_; }
     void drop() { on_ = false; }
+    void dropSteps(); // a drag of steps is over: what its kind had of its own (up to 32 bytes a point, a map) leaves the card
+    size_t ownBytes() const { return own_ ? slots_ * size_t(owns_) * sizeof(glm::vec4) : 0; }
     void release();
     // Whether it was made for this layout, and the clusters it moves or turns.
     bool fits(const UploadOrder& order) const { return on_ && slots_ == order.size() && touched_.size() == order.clusters().size(); }

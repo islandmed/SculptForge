@@ -760,7 +760,6 @@ private:
     // Kelvinlet.cpp: the Kelvinlet brushes and Detail Clone.
     void dabKelvinlet(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Symmetry sym);
     void kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, const KelvinletStep& s);
-    void kelvinSurfaceGate(const Mesh& mesh, const BVH& bvh, const KelvinletStep& s, float cut, std::unordered_map<uint32_t, float>& gate);
     void dabDetailClone(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym);
     // PartBlend.cpp: Blend across Parts' fillet after a Smooth dab. Per vertex, from where this stroke first found it: that
     // place and the move the fillet asks of it alone (blendMoves_), and the place it aims at, its move averaged with its
