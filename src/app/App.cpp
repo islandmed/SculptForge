@@ -4134,8 +4134,13 @@ void App::drainStrokeDabs(double budgetSeconds) {
     if (waited) cutWaitingSamples();
     if (waited && asyncStroke_) return; // (no picture to be had: the solver thread places them, as any stroke's)
     if (screenFirst_ == ScreenFirst::Painting) { // (nothing below: the solver thread may own the mesh)
+        // A frame places dabs for 12 ms, one at least, the rest the next frame: once a dab costs more than the pen brings, a frame that placed all that
+        // waited grew longer than the one before. At the lift, and where there are no frames (scripts), all of them.
+        constexpr uint64_t kPictureDabNs = 12'000'000;
         const uint64_t t0 = SDL_GetTicksNS();
-        while (!dabQueue_.empty()) dabAt(dabQueue_.pop());
+        do
+            dabAt(dabQueue_.pop());
+        while (!dabQueue_.empty() && (budgetSeconds <= 0.0 || SDL_GetTicksNS() - t0 < kPictureDabNs));
         pictureDrainWorstMs_ = std::max(pictureDrainWorstMs_, double(SDL_GetTicksNS() - t0) * 1e-6);
         notePressDab();
         return;
