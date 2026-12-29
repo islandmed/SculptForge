@@ -41,6 +41,10 @@ std::unique_ptr<OsVideoEncoder> makeOsVideoEncoder() { return nullptr; } // (Lin
 bool osVideoEncoderAvailable() { return false; }
 #endif
 
+static long g_lockFailsAt = -1;
+void setOsVideoLockFailsForTest(long frame) { g_lockFailsAt = frame; }
+bool osVideoLockFailsForTest(long frame) { return g_lockFailsAt >= 0 && frame == g_lockFailsAt; }
+
 bool osVideoEncoderDisabled() {
     const char* v = std::getenv("SF_VIDEO_ENCODER");
     return v && std::strcmp(v, "ffmpeg") == 0;

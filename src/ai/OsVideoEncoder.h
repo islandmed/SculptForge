@@ -42,6 +42,9 @@ std::unique_ptr<OsVideoEncoder> makeOsVideoEncoder();
 bool osVideoEncoderDisabled(); // SF_VIDEO_ENCODER=ffmpeg (comparisons, a fallback a person can choose)
 // An MP4 can be made with no ffmpeg here (Windows: Media Foundation starts; macOS / iPadOS: always; else false).
 bool osVideoEncoderAvailable();
+// Tests: the frame buffer of this frame (0 = the first) can't be locked, as when the system refuses; -1: none.
+void setOsVideoLockFailsForTest(long frame);
+bool osVideoLockFailsForTest(long frame);
 
 // RGBA (top row first) to NV12: the Y plane, then interleaved U,V at half size; BT.709, limited range (16-235), as
 // players assume for HD H.264. width and height even. `nv12` is resized to width*height*3/2. Portable: Windows feeds it

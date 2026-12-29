@@ -74,7 +74,8 @@ public:
 
         const UINT32 bitrate = UINT32(double(spec.width) * spec.height * spec.fps * spec.bitsPerPixel);
         IMFMediaType* out = nullptr;
-        MFCreateMediaType(&out);
+        h = MFCreateMediaType(&out);
+        if (FAILED(h) || !out) return fail(error, hr("The MP4's format", h));
         out->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
         out->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264);
         out->SetUINT32(MF_MT_AVG_BITRATE, bitrate);
@@ -98,7 +99,8 @@ public:
             return fail(error, hr(("The H.264 encoder at " + std::to_string(spec.width) + "x" + std::to_string(spec.height)).c_str(), h));
 
         IMFMediaType* in = nullptr;
-        MFCreateMediaType(&in);
+        h = MFCreateMediaType(&in);
+        if (FAILED(h) || !in) return fail(error, hr("The frames' format", h));
         in->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
         in->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_NV12);
         in->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
@@ -122,15 +124,25 @@ public:
         rgbaToNv12(rgba, spec_.width, spec_.height, nv12_);
         IMFMediaBuffer* buffer = nullptr;
         HRESULT h = MFCreateMemoryBuffer(DWORD(nv12_.size()), &buffer);
-        if (FAILED(h)) return fail(error, hr("A frame buffer", h));
+        if (FAILED(h) || !buffer) return fail(error, hr("A frame buffer", h));
         BYTE* data = nullptr;
-        buffer->Lock(&data, nullptr, nullptr);
+        h = osVideoLockFailsForTest(frame_) ? E_FAIL : buffer->Lock(&data, nullptr, nullptr);
+        if (FAILED(h) || !data) { // (nothing to write the frame to)
+            if (SUCCEEDED(h)) buffer->Unlock();
+            release(buffer);
+            return fail(error, hr(("Opening the buffer of frame " + std::to_string(frame_)).c_str(), h));
+        }
         std::memcpy(data, nv12_.data(), nv12_.size());
         buffer->Unlock();
         buffer->SetCurrentLength(DWORD(nv12_.size()));
         IMFSample* sample = nullptr;
-        MFCreateSample(&sample);
-        sample->AddBuffer(buffer);
+        h = MFCreateSample(&sample);
+        if (SUCCEEDED(h) && sample) h = sample->AddBuffer(buffer);
+        if (FAILED(h) || !sample) {
+            release(sample);
+            release(buffer);
+            return fail(error, hr(("Making the sample of frame " + std::to_string(frame_)).c_str(), h));
+        }
         sample->SetSampleTime(LONGLONG(frame_) * 10'000'000LL / spec_.fps);
         sample->SetSampleDuration(frameTicks_);
         h = writer_->WriteSample(stream_, sample);

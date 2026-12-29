@@ -143,6 +143,55 @@ TEST(os_video_mp4_without_ffmpeg_where_the_os_has_an_encoder) {
     setEnvVar("SCULPTFORGE_FFMPEG", "");
 }
 
+// The system refuses a frame's buffer (made to: the first frame, and one in the middle): an error that says which frame, no crash, no half file, and an
+// earlier good file of that name stays. The next export works. (On macOS this runs in the entry os_video_encoder_mac: its name begins like the case above.)
+TEST(os_video_mp4_without_ffmpeg_where_the_os_has_an_encoder_and_a_frame_lock_fails) {
+    setEnvVar("SCULPTFORGE_FFMPEG", (fs::temp_directory_path() / "no-such-dir" / "ffmpeg").string());
+    setEnvVar("SF_VIDEO_ENCODER", "");
+    if (makeOsVideoEncoder()) {
+        const fs::path dir = fs::temp_directory_path() / "sf-os-video-lock";
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+        fs::create_directories(dir, ec);
+        std::ofstream(dir / "turn.mp4", std::ios::binary) << "an earlier film";
+        VideoEncoderSpec spec;
+        spec.output = (dir / "turn.mp4").string();
+        spec.width = 320, spec.height = 240, spec.fps = 30;
+        spec.what = "timelapse";
+        spec.osEncoder = true;
+        std::vector<std::string> logged;
+        spec.log = [&](const std::string& m) { logged.push_back(m); };
+        const std::vector<uint8_t> frame = solid(spec.width, spec.height, 40, 40, 48);
+        for (const long bad : {0L, 7L, -1L}) { // (-1: none refused)
+            logged.clear();
+            setOsVideoLockFailsForTest(bad);
+            VideoEncoder enc;
+            std::string error;
+            CHECK(enc.start(spec, error));
+            long taken = 0;
+            while (taken < 12 && enc.write(frame.data(), frame.size())) ++taken;
+            CHECK(taken == (bad < 0 ? 12 : bad));
+            const bool finished = enc.finish(error);
+            CHECK(finished == (bad < 0));
+            CHECK(!fs::exists(dir / "turn.partial.mp4"));
+            std::ifstream f(dir / "turn.mp4", std::ios::binary);
+            const std::string file((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+            if (bad < 0) {
+                CHECK(error.empty() && logged.empty());
+                CHECK(file.size() > 8 && file.compare(4, 4, "ftyp") == 0);
+            } else {
+                CHECK(error.find("The timelapse stopped: ") == 0);
+                CHECK(error.find("the buffer of frame " + std::to_string(bad)) != std::string::npos || error.find("The buffer of frame " + std::to_string(bad)) != std::string::npos);
+                CHECK(logged.size() == 1 && logged[0] == error); // (said once)
+                CHECK(file == "an earlier film");
+            }
+        }
+        setOsVideoLockFailsForTest(-1);
+        fs::remove_all(dir, ec);
+    }
+    setEnvVar("SCULPTFORGE_FFMPEG", "");
+}
+
 #if defined(_WIN32)
 // Windows N without the Media Feature Pack (forced): no Media Foundation call, the ffmpeg way, and a line that says what helps.
 TEST(os_video_without_media_foundation_takes_the_ffmpeg_way) {
