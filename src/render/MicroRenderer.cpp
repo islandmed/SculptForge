@@ -1333,7 +1333,7 @@ size_t MicroRenderer::draw(GLuint program, GLuint liveProgram, const CullView& c
             gl::Uniform1i(at("uTileSlope"), 15);
         }
         gl::Uniform1i(u.clusterShift, int(clusterShift_));
-        gl::Uniform1i(u.ghosts, liveCount_ && ghostStore_ ? int(ghosts_.size()) : 0);
+        gl::Uniform1i(u.ghosts, liveCount_ && ghostStore_ && !tryNoGhosts ? int(ghosts_.size()) : 0);
         gl::Uniform1i(u.n, int(n_));
         gl::Uniform1i(u.stored, level_);
         gl::Uniform1i(u.samples, int(samples_));

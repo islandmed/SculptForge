@@ -27,7 +27,10 @@ key ctrl+z
 expect_value micro_live_clusters > 0
 shot live-buffers
 expect_value texbuffer_over_limit == 0
-expect_value view_stale < 0.12
+# (only the pixels those heights decide: a mean over the picture would hide thin lines; none of them: red)
+expect_value micro_live_edge_pixels > 100
+expect_value micro_live_edge_off_without > 4
+expect_value micro_live_edge_off < 1
 expect_value gl_errors == 0
 
 # And one past it (2D textures all round).
@@ -46,7 +49,9 @@ key ctrl+z
 expect_value micro_live_clusters > 0
 shot live-wide
 expect_value texbuffer_over_limit == 0
-expect_value view_stale < 0.12
+expect_value micro_live_edge_pixels > 100
+expect_value micro_live_edge_off_without > 4
+expect_value micro_live_edge_off < 1
 expect_value gl_errors == 0
 env SF_SHADE_LIVE 1
 wait_value micro_pending_shading == 0 30

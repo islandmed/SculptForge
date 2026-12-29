@@ -57,6 +57,7 @@ public:
     size_t draw(GLuint program, GLuint liveProgram, const CullView& cull, const glm::mat4& proj, const glm::vec4& viewport, size_t budget,
                 float targetPx);
     size_t gpuBytes() const;
+    static inline bool tryNoGhosts = false; // (tests only) live clusters without the heights beside their chunk's edges: which pixels those decide
     bool closed() const { return closed_; }
     // Grid points whose shading still waits for a frame (budget), for tests and the benchmark.
     // Tests: count this sync's dirty and shaded base triangles by the side of the mesh (x >= 0, x < 0) they sit on.
