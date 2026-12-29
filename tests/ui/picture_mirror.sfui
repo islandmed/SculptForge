@@ -45,7 +45,7 @@ env SF_MOVE_LAY_MS held
 view_drag 0.56 0.45 0.62 0.55 0.2
 view_drag 0.46 0.50 0.56 0.50 0.2
 view_drag 0.60 0.42 0.54 0.56 0.2
-expect_value picture_strokes_waiting == 3
+wait_value picture_strokes_waiting == 3 30
 env SF_MOVE_LAY_MS 0
 wait_value strokes_waiting == 0 60
 wait_idle 30

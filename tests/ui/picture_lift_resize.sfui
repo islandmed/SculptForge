@@ -1,0 +1,47 @@
+# cold (the number of points that counts as heavy is read once per process)
+# The pen is up, dabs of the stroke are still to come, and something else happens: every way ends or keeps the one stroke, whole, where it was drawn.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+run part_append type=cube
+run part_select index=0
+run part_visibility index=1 visible=false
+wait 0.2
+camera 0 0
+key f
+key x
+expect_value symmetry_x == 0
+wait_idle
+remember mesh_state_hash none
+remember undo_steps base
+interactive_strokes picture
+brush_size 10
+click "Standard##brush.standard"
+wait 0.3
+expect_value picture_strokes == 1
+
+drag_frames 0.35 0.45 0.65 0.55 2 ref
+wait_value picture_strokes_laid == 1 60
+wait_value picture_strokes_waiting == 0 60
+wait_idle 30
+remember mesh_state_hash asis
+run undo
+wait_idle 30
+picture_dab_ms 15
+
+# The window resized.
+camera 0 0
+wait 0.3
+key f
+wait_idle 30
+expect_value mesh_state_hash == $none
+drag_frames 0.35 0.45 0.65 0.55 2 way3
+expect_value picture_dabs_waiting > 100
+window_size 1000 700
+wait_value picture_dabs_waiting == 0 90
+wait_value picture_strokes_waiting == 0 90
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value mesh_state_hash == $asis
+run undo
+wait_idle 30
+expect_value mesh_state_hash == $none

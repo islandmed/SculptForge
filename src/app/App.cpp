@@ -4149,9 +4149,12 @@ void App::drainStrokeDabs(double budgetSeconds) {
         constexpr uint64_t kPictureDabNs = 12'000'000;
         const uint64_t t0 = SDL_GetTicksNS();
         int placed = 0;
+        const Camera now = camera_; // (the pen up: the dabs still waiting are on the view it was drawn on, whatever it has been turned to since)
+        if (pictureLiftWaits_) camera_ = screenFirstCamera_;
         do
             dabAt(dabQueue_.pop()), ++placed;
         while (!dabQueue_.empty() && (budgetSeconds <= 0.0 || SDL_GetTicksNS() - t0 < kPictureDabNs));
+        camera_ = now;
         pictureDrainWorstDabs_ = std::max(pictureDrainWorstDabs_, placed);
         pictureDrainWorstMs_ = std::max(pictureDrainWorstMs_, double(SDL_GetTicksNS() - t0) * 1e-6);
         notePressDab();
