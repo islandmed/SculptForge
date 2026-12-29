@@ -769,6 +769,7 @@ std::shared_ptr<App::PictureStroke> App::newPictureStroke() {
     p->laidAhead = PictureStroke::Ahead::No, p->againPick.reset(), p->weights = {}, p->weighed = false, p->lookedAt = 0;
     p->lay = std::make_shared<PictureStroke::Lay>(), p->goesBack.reset(), p->after.reset();
     p->dabMs = p->shownMs = p->frameMs = p->worstMs = p->dearestMs = p->dearestShownMs = 0.0, p->over50 = p->over100 = 0, p->lift = 0;
+    p->taken = ThreadPool::takenHere();
     p->number = ++pictureNumber_;
     return p;
 }
@@ -820,6 +821,7 @@ bool App::screenFirstRelease(bool mayWait) {
     }
     camera_ = now;
     picture_->lift = liftAt_ = SDL_GetTicksNS();
+    picture_->taken = ThreadPool::takenHere() - picture_->taken;
     pictureStrokes_.push_back(std::move(picture_));
     screenFirst_ = ScreenFirst::Off;
     asyncStroke_ = strokeFinishing_ = !doc_.mesh.micro; // (the solver thread writes it onto the mesh, as a predictive stroke's end work: pumpStroke; on a Micro level the caller, at once)
@@ -1010,7 +1012,7 @@ void App::screenFirstLay(PictureStroke& p) {
     doc_.mesh.normalsChange = lay->stamp ? &lay->normals : nullptr;
     doc_.sculptor.layMoves(doc_.mesh, doc_.bvh, points, moves);
     doc_.mesh.normalsChange = nullptr;
-    SDL_Log("picture stroke: its dearest dab %.1f ms, %d over 50, %d over 100, its dearest showing of one begun %.1f ms", p.dearestMs, p.over50, p.over100, p.dearestShownMs);
+    SDL_Log("picture stroke: its dearest dab %.1f ms, %d over 50, %d over 100, its dearest showing of one begun %.1f ms, %zu pool runs on one thread as it was taken", p.dearestMs, p.over50, p.over100, p.dearestShownMs, p.taken);
     SDL_Log("picture stroke: %zu dabs (%.2f ms each, shown in between %.1f ms in all, at most %.1f ms in a frame) on %zu points in %.1f ms: laid %.1f (%s), moved with normals and tree %.1f", pic.dabs(),
             p.pic.dabs() ? p.dabMs / double(p.pic.dabs()) : 0.0, p.shownMs, p.worstMs, points.size(), msSince(t0), laid, pic.layLog().c_str(), msSince(t0) - laid);
     const double *whole = p.pic.dabParts(false), *shown = p.pic.dabParts(true);
