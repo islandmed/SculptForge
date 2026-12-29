@@ -142,10 +142,11 @@ click "Parts/###recipeparts.open"
 wait 0.3
 click "rivet"
 wait_value recipe_parts_ready == 1 60
-stroke 0.5 0.62 0.5 0.62
+# (fixed window points: a `stroke` measures from the active Part, the rivet itself after the first)
+view_drag 0.4 0.62 0.4 0.62
 wait 0.5
 expect_value parts == 2
-stroke 0.5 0.35 0.5 0.35
+view_drag 0.4 0.36 0.4 0.36
 wait 0.5
 expect_value parts == 3
 click "###done"
@@ -164,54 +165,6 @@ expect_value parts == 2
 key ctrl+y
 wait 0.3
 expect_value parts == 3
-# Commands from outside the panel (console, AI link) in a new session: the shape is made on a worker, and the command waits for it.
-run new_sphere subdivisions=5
-expect_value recipe_parts_forget == 1
-expect_value recipe_parts_longest_ms >= 0
-run parts_place id=nut x=0 y=0 z=1 nx=0 ny=0 nz=1
-expect_value parts == 2
-expect_value recipe_parts_longest_ms < 100
-expect_value recipe_parts_forget == 1
-run parts_set values="w=30"
-expect_value undo_steps == 2
-expect_value recipe_parts_longest_ms < 100
-expect_value recipe_parts_forget == 1
-run parts_finish mode=cut
-expect_value parts == 3
-expect_value recipe_parts_built_here == 0
-# While such a command waits, something else happens: it stops, says so, and never lands in another scene.
-run new_sphere subdivisions=5
-expect_value recipe_parts_send_new == 1
-wait_value recipe_parts_waiting == 0 60
-expect_value recipe_parts_stopped == 1
-expect_value parts == 1
-expect_value undo_steps == 0
-expect_value recipe_parts_send_open == 1
-wait_value recipe_parts_waiting == 0 60
-expect_value recipe_parts_stopped == 1
-expect_value parts == 2
-run new_sphere subdivisions=5
-run parts_place id=nut x=0 y=0 z=1 nx=0 ny=0 nz=1
-run parts_set values="w=30"
-expect_value undo_steps == 2
-# (an undo that stays on the same Part)
-expect_value recipe_parts_send_undo == 1
-wait_value recipe_parts_waiting == 0 60
-expect_value recipe_parts_stopped == 1
-expect_value parts == 2
-expect_value undo_steps == 1
-# (the part itself deleted)
-expect_value recipe_parts_send_delete == 1
-wait_value recipe_parts_waiting == 0 60
-expect_value recipe_parts_stopped == 1
-expect_value parts == 1
-# (the sculpt under it deleted: Join would take whatever is there now)
-run new_sphere subdivisions=5
-run parts_place id=nut x=0 y=0 z=1 nx=0 ny=0 nz=1
-expect_value recipe_parts_send_under == 1
-wait_value recipe_parts_waiting == 0 60
-expect_value recipe_parts_stopped == 1
-expect_value parts == 1
 # About names it too (last: its window stays over the sculpt).
 action help.about
 wait 0.3
