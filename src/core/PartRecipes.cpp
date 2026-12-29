@@ -28,7 +28,6 @@
 namespace sf {
 
 namespace {
-constexpr uint32_t kMaxRecipeTriangles = 60000; // of one piece
 constexpr size_t kKeptMeshes = 48;
 constexpr float kRim = 0.01f;                   // the rim of a cut or join, rounded: part of the piece's size
 } // namespace
@@ -94,13 +93,13 @@ RecipeMesh buildPartRecipe(const PartRecipeUse& use, std::string& error, const s
     if (RecipeMesh m = kept(text)) return m;
     auto mesh = std::make_shared<ExactPartMesh>();
     if (buildExactPart(text, *mesh, error, cancel) != ExactPartFailure::None) return nullptr;
-    const float edge = evenPartEdge(*mesh);
-    if (!splitExactPart(*mesh, edge, kMaxRecipeTriangles, use.outline ? 0.0f : edge * 0.4f)) { // (a cutter's edges stay as they are)
-        error = "The part came back open";
+    if (mesh->triangles.size() > kMaxWorkedPartTriangles) {
+        error = "The part is too detailed";
         return nullptr;
     }
-    if (mesh->triangles.size() > kMaxRecipeTriangles) {
-        error = "The part is too detailed";
+    const float edge = evenPartEdge(*mesh);
+    if (!splitExactPart(*mesh, edge, kMaxWorkedPartTriangles, use.outline ? 0.0f : edge * 0.4f)) { // (a cutter's edges stay as they are)
+        error = "The part came back open";
         return nullptr;
     }
     std::lock_guard<std::mutex> lock(g_keptMutex);

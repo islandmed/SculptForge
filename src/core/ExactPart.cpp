@@ -316,9 +316,9 @@ struct CornerMesh {
     }
 };
 
-// The reader's rules again, for a mesh on its way into the splitting and the bevel and on its way out.
+// The reader's rules again, with a lower ceiling, for a mesh on its way into the splitting and the bevel and on its way out.
 bool withinLimits(const std::vector<glm::vec3>& points, const std::vector<glm::uvec3>& triangles) {
-    if (points.size() < 3 || points.size() > kMaxExactPartTriangles * 3ull || triangles.empty() || triangles.size() > kMaxExactPartTriangles)
+    if (points.size() < 3 || points.size() > kMaxWorkedPartTriangles * 3ull || triangles.empty() || triangles.size() > kMaxWorkedPartTriangles)
         return false;
     for (const glm::vec3& p : points)
         for (int k = 0; k < 3; ++k)
@@ -343,7 +343,7 @@ float evenPartEdge(const ExactPartMesh& mesh) {
 
 bool splitExactPart(ExactPartMesh& mesh, float maxEdge, uint32_t maxTriangles, float bevel) {
     if (!(maxEdge > 0.0f) || !std::isfinite(bevel) || !withinLimits(mesh.positions, mesh.triangles)) return false;
-    maxTriangles = std::min(maxTriangles, kMaxExactPartTriangles);
+    maxTriangles = std::min(maxTriangles, kMaxWorkedPartTriangles);
     std::vector<glm::vec3> points = mesh.positions;
     CornerMesh m{points, {}, {}, {}, {}};
     m.v.reserve(mesh.triangles.size() * 3);

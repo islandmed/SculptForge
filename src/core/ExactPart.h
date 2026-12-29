@@ -29,7 +29,8 @@ constexpr const char* kExactPartsCredit = "Powered by Sculta, an open-source pro
 constexpr const char* kExactPartsCreditUrl = "https://github.com/wrong-nebula/sculta";
 constexpr const char* kExactPartsCreditNote = "Sculta is a separate project; it doesn't make or endorse SculptForge.";
 constexpr size_t kMaxExactPartRecipe = 64 * 1024;
-constexpr uint32_t kMaxExactPartTriangles = 2000000;
+constexpr uint32_t kMaxExactPartTriangles = 2000000; // out of the sandbox
+constexpr uint32_t kMaxWorkedPartTriangles = 60000;   // into and out of splitExactPart, which no clock or Cancel stops
 constexpr float kMaxExactPartCoordinate = 1e6f; // millimetres
 
 struct ExactPartLimits {
@@ -69,12 +70,11 @@ bool readExactPartMesh(const uint8_t* data, size_t size, ExactPartMesh& out, std
 float evenPartEdge(const ExactPartMesh& mesh);
 
 // Splits a watertight part evenly so it can be sculpted: no edge longer than `maxEdge` (metres). Flat faces stay flat and hard
-// edges hard; on round surfaces (faces meeting at under 20 degrees) new points go on the curve. Stops at maxTriangles (a mesh that
-// has more already isn't split).
+// edges hard; on round surfaces (faces meeting at under 20 degrees) new points go on the curve. Stops at maxTriangles.
 // `bevel` (metres, 0 = none): a two-step bevel of that width on every hard edge, so it shades crisp; narrower where the shape is.
-// The reader's limits (2 million triangles, finite and not too far out, indices in range) are checked going in and coming out.
+// Checked going in and coming out: at most kMaxWorkedPartTriangles, finite, not too far out, indices in range.
 // False, and nothing changed, when they don't hold or the mesh isn't closed (every edge shared by exactly two triangles).
-bool splitExactPart(ExactPartMesh& mesh, float maxEdge, uint32_t maxTriangles = kMaxExactPartTriangles, float bevel = 0.0f);
+bool splitExactPart(ExactPartMesh& mesh, float maxEdge, uint32_t maxTriangles = kMaxWorkedPartTriangles, float bevel = 0.0f);
 
 // Tests only: the same host with another module (one that loops for ever, to prove the clock and Cancel).
 ExactPartFailure buildExactPartWithModuleForTest(const std::vector<uint8_t>& wasm, const std::string& recipe, ExactPartMesh& out,
