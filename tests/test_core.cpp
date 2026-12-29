@@ -1299,7 +1299,7 @@ TEST(meshy_v2_tasks_download_glb) {
             glb,
         };
         std::string requests[3];
-        std::jthread mock([&] {
+        std::thread mock([&] {
             for (size_t i = 0; i < std::size(replies); ++i) {
                 link::Socket client;
                 if (!server.accept(client, 10000)) return;
