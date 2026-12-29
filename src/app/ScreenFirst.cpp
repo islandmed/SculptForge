@@ -526,7 +526,7 @@ bool App::screenFirstDab(float x, float y, float pressure) {
     const DabSettings st = pictureLiftSettings_ ? *pictureLiftSettings_ : dabSettings();
     if (pressure < 0.0f) pressure = strokePressure();
     pressure = st.pressureCurve.apply(pressure);
-    const CanvasRect c = canvasRect();
+    const CanvasRect c = pictureLiftCanvas_ ? *pictureLiftCanvas_ : canvasRect();
     const float scale = c.h > 0.0f ? picture_->pic.height() / c.h : 1.0f; // (the window's points to pixels)
     ScreenSculpt::Dab d;
     d.x = (x - c.x) * scale;
@@ -649,11 +649,8 @@ void App::screenFirstShow() {
         }
     }
     if (screenFirst_ != ScreenFirst::Painting) return;
-    if (!screenFirstSameView()) { // (the view moved under the pen: the stroke ends there)
-        const Camera now = camera_;
-        camera_ = screenFirstCamera_;
-        if (screenFirstRelease()) drag_ = Drag::None;
-        camera_ = now;
+    if (!pictureEnds_ && !screenFirstSameView()) { // (the view moved under the pen: the stroke ends there)
+        if (screenFirstRelease() && drag_ == Drag::Stroke) drag_ = Drag::None; // (any other drag is a new one: the stroke was catching up)
         return;
     }
     const Uint64 t0 = SDL_GetTicksNS();
@@ -732,18 +729,24 @@ bool App::screenFirstRelease(bool mayWait) {
     SF_SPAN("picture: release");
     // Pen up with dabs still waiting: the frames go on placing them by their budget and the last one ends the stroke (drainStrokeDabs). Whoever needs
     // the stroke ended calls this, or drainStrokeDabs(0.0): all at once.
-    if (mayWait && screenFirst_ == ScreenFirst::Painting && !dabQueue_.empty()) return pictureLiftSettings_ = dabSettings(), pictureLiftWaits_ = true;
+    if (mayWait && screenFirst_ == ScreenFirst::Painting && !dabQueue_.empty()) return pictureLiftSettings_ = dabSettings(), pictureLiftCanvas_ = canvasRect(), pictureLiftWaits_ = true;
     pictureLiftWaits_ = false;
+    // On the view the stroke was drawn on, whatever it has been turned to since: the dabs still waiting and the picture that goes to the card.
+    const Camera now = camera_;
+    if (screenFirst_ == ScreenFirst::Painting) camera_ = screenFirstCamera_;
     drainStrokeDabs(0.0);
-    pictureLiftSettings_.reset();
-    if (screenFirst_ != ScreenFirst::Painting) return false;
+    pictureLiftSettings_.reset(), pictureLiftCanvas_.reset();
+    if (screenFirst_ != ScreenFirst::Painting) return camera_ = now, false;
     picture_->pic.lift(); // (every end of a stroke comes through here: the dab it had only begun goes off the picture)
     picture_->pick.reset(), picture_->pic.pickWith(nullptr); // (the mesh was only lent while the pen was down: whatever ended the stroke may change it now)
+    pictureEnds_ = true; // (its last dab can come after the view has turned: it must not be ended once more in here)
     screenFirstShow();
+    pictureEnds_ = false;
     if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) { // the picture as the pen left it, beside the mesh's next frame
         screenFirstShot(to, 1);
         screenFirstShots_ = 1;
     }
+    camera_ = now;
     picture_->lift = liftAt_ = SDL_GetTicksNS();
     pictureStrokes_.push_back(std::move(picture_));
     screenFirst_ = ScreenFirst::Off;
