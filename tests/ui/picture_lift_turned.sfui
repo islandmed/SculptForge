@@ -1,0 +1,39 @@
+# cold (the number of points that counts as heavy is read once per process)
+# The view is turned with one of the stroke's dabs left, after the lift: the frame that places it ends the stroke in a view that is not the picture's.
+# It was ended twice and the app crashed.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+wait 0.2
+camera 0 0
+key f
+key x
+expect_value symmetry_x == 0
+wait_idle
+remember mesh_state_hash none
+interactive_strokes picture
+brush_size 10
+click "Standard##brush.standard"
+wait 0.3
+expect_value picture_strokes == 1
+
+# The strokes with no turn, and their mesh.
+drag_frames 0.35 0.45 0.65 0.55 2 ref0
+wait_value picture_strokes_laid == 1 60
+wait_value picture_strokes_waiting == 0 60
+wait_idle 30
+remember mesh_state_hash asis
+run undo
+wait_idle 30
+expect_value mesh_state_hash == $none
+picture_dab_ms 15
+drag_frames 0.35 0.45 0.65 0.55 2 trails
+expect_value picture_dabs_waiting > 100
+wait_value picture_dabs_waiting == 1 60
+camera 30 0
+wait 0.5
+expect_value picture_dabs_waiting == 0
+wait_value picture_strokes_waiting == 0 90
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $asis

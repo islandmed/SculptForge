@@ -347,6 +347,9 @@ private:
     void strokeTo(float x, float y);
     // pressure < 0: strokePressure(). A Roll tile (core/RollStroke.h) is `roll`: its alpha turned by rollAngle, a whole tile.
     void dabAt(float x, float y, float pressure = -1.0f, bool stamp = false, bool roll = false, float rollAngle = 0.0f);
+    int testPictureDabMs_ = 0;           // a UI test's picture_dab_ms: each dab on the picture takes that much longer
+    int pictureDrainWorstDabs_ = 0; // the most dabs on the picture one frame placed (tests)
+    double pictureDrainWorstMs_ = 0.0;   // the longest a frame has spent placing them (tests)
     std::atomic<int> testDabHang_{-1};    // a UI test's dab_hang: the dabs on the stroke thread until one hangs; 0: it hangs; -1: none does
     void dabAt(const PathDab& d) { dabAt(d.x, d.y, d.pressure, d.stamp, d.roll, d.rollAngle); }
     void endStroke();
@@ -673,6 +676,7 @@ private:
         bool operator==(const DabSettings&) const = default;
     };
     DabSettings dabSettings() const; // the live values (AsyncStroke.cpp)
+    std::optional<DabSettings> pictureLiftSettings_; // as the pen came up: a size or strength changed since is not for the dabs still waiting (screenFirstDab)
     std::shared_ptr<const BrushAlpha> strokeAlpha_;   // this stroke's alpha and recipe (predictive strokes)
     std::shared_ptr<const BrushRecipe> strokeRecipe_;
     struct DabView { // what a dab on the solver thread sees (the main thread's may move on)
@@ -720,6 +724,9 @@ private:
         std::shared_ptr<const CoveredShells> coveredImage; // ... and what `covered` is to the pen, to the image: by its own eye
         std::string label;
         bool begun = false, laid = false; // its undo record is open; it is on the mesh
+        double dearestMs = 0.0;              // its dearest whole dab: no budget for a frame can cut that
+        double dearestShownMs = 0.0;         // the dearest showing of a dab only begun
+        int over50 = 0, over100 = 0;         // how many took longer, ms
         double dabMs = 0.0, shownMs = 0.0; // its whole dabs; what its frames showed of the next one
         double frameMs = 0.0, worstMs = 0.0; // both together since the last frame; in the frame with the most
         Uint64 lift = 0;
@@ -755,6 +762,7 @@ private:
     std::shared_ptr<const ScreenSculpt::Twins> pictureTwins_; // made at rest, or by the last mirrored stroke laid; the laying thread's while it runs
     uint64_t pictureTwinsAt_ = 0;                             // the mesh (changeStamp) it was made from, or that mirrored strokes have led to since
     std::vector<uint64_t> pictureTwinsAtSteps_;              // ... and the history positions (UndoStack::topSeq) it is whole at: undo and redo back to one keep it
+    uint64_t pictureTwinsRevision_ = 0;                      // doc_.undo.revision() when last looked at: only a move of the history goes by the positions
     bool pictureTwinsCurrent_ = false;                        // (true of the mesh as the stroke being laid began)
     size_t pictureTwinPresses_ = 0;                           // presses that had it
     struct PictureTwinsAhead { // the copy of the mesh the list is made from aside, taken a slice a frame
@@ -827,7 +835,7 @@ private:
     void screenFirstCheck(const ScreenSculpt::View& v);
     bool screenFirstPress(float x, float y, Uint8 button); // a press while they are being laid: true when it needn't wait
     bool screenFirstPressNow(float x, float y, Uint8 button);
-    bool screenFirstRelease();                // the pen lifts. False: there was no such stroke
+    bool screenFirstRelease(bool mayWait = false);                // the pen lifts. False: there was no such stroke
     ScreenSculpt::Cast screenFirstCast(bool frontOnly = false) const;
     PicturePickFrom screenFirstPickFrom(const ScreenSculpt& pic) const;
     void screenFirstLay(PictureStroke& p);    // onto the mesh (the solver thread's, or here)
@@ -4887,6 +4895,9 @@ private:
     HeldPointer heldNow(HeldPointer::Kind kind, float x, float y, float dx = 0.0f, float dy = 0.0f, Uint8 button = 0, bool fromPen = false) const;
     void applyHeld(const HeldPointer& h);
     bool holdingPointer_ = false;
+    bool pictureEnds_ = false; // in screenFirstRelease()
+    std::optional<CanvasRect> pictureLiftCanvas_; // the canvas as the pen came up: a window resized since is not where the waiting dabs were drawn
+    bool pictureLiftWaits_ = false; // the pen is up, dabs of its stroke on the picture are still to be placed: the stroke ends with the last
     bool drainNextFrame_ = false; // the stroke ended: the queue runs next frame (a stroke's end and a press are both long)
     static constexpr const char* kHeldPress = "(stroke)";
     static constexpr const char* kHeldSave = "(save)"; // a Save (its path) waiting in drainQueue_: saveProjectTo runs it whole, after the strokes

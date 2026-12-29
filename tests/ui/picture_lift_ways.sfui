@@ -1,0 +1,113 @@
+# cold (the number of points that counts as heavy is read once per process)
+# The pen is up, dabs of the stroke are still to come, and something else happens: every way ends or keeps the one stroke, whole, where it was drawn.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+run part_append type=cube
+run part_select index=0
+run part_visibility index=1 visible=false
+wait 0.2
+camera 0 0
+key f
+key x
+expect_value symmetry_x == 0
+wait_idle
+remember mesh_state_hash none
+remember undo_steps base
+interactive_strokes picture
+brush_size 10
+click "Standard##brush.standard"
+wait 0.3
+expect_value picture_strokes == 1
+
+drag_frames 0.35 0.45 0.65 0.55 2 ref
+wait_value picture_strokes_laid == 1 60
+wait_value picture_strokes_waiting == 0 60
+wait_idle 30
+remember mesh_state_hash asis
+run undo
+wait_idle 30
+picture_dab_ms 15
+
+# Another Part selected.
+camera 0 0
+wait_idle 30
+expect_value mesh_state_hash == $none
+drag_frames 0.35 0.45 0.65 0.55 2 way4
+expect_value picture_dabs_waiting > 100
+run part_select index=1
+run part_select index=0
+wait_value picture_dabs_waiting == 0 90
+wait_value picture_strokes_waiting == 0 90
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value mesh_state_hash == $asis
+run undo
+wait_idle 30
+expect_value mesh_state_hash == $none
+
+# The quit question.
+camera 0 0
+wait_idle 30
+expect_value mesh_state_hash == $none
+drag_frames 0.35 0.45 0.65 0.55 2 way5
+expect_value picture_dabs_waiting > 100
+key ctrl+q
+wait 0.5
+key escape
+wait_value picture_dabs_waiting == 0 90
+wait_value picture_strokes_waiting == 0 90
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value mesh_state_hash == $asis
+run undo
+wait_idle 30
+expect_value mesh_state_hash == $none
+
+# The view turned with about 50 dabs left: the frame places some before the picture is shown and the turn seen.
+camera 0 0
+wait_idle 30
+expect_value mesh_state_hash == $none
+drag_frames 0.35 0.45 0.65 0.55 2 fifty
+expect_value picture_dabs_waiting > 100
+wait_value picture_dabs_waiting < 50 90
+camera 30 0
+wait_value picture_dabs_waiting == 0 90
+wait_value picture_strokes_waiting == 0 90
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value mesh_state_hash == $asis
+run undo
+wait_idle 30
+expect_value mesh_state_hash == $none
+
+# An orbit by the mouse, begun beside the model.
+camera 0 0
+wait_idle 30
+expect_value mesh_state_hash == $none
+drag_frames 0.35 0.45 0.65 0.55 2 way2
+expect_value picture_dabs_waiting > 100
+view_drag 0.12 0.2 0.3 0.3 0.3
+wait_value picture_dabs_waiting == 0 90
+wait_value picture_strokes_waiting == 0 90
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value mesh_state_hash == $asis
+run undo
+wait_idle 30
+expect_value mesh_state_hash == $none
+
+# A view key (last: the view stays orthographic after it).
+camera 0 0
+wait_idle 30
+expect_value mesh_state_hash == $none
+drag_frames 0.35 0.45 0.65 0.55 2 way0
+expect_value picture_dabs_waiting > 100
+key numpad1
+wait_value picture_dabs_waiting == 0 90
+wait_value picture_strokes_waiting == 0 90
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value mesh_state_hash == $asis
+run undo
+wait_idle 30
+expect_value mesh_state_hash == $none

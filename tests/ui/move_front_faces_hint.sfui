@@ -5,7 +5,7 @@ run ui_look look=classic layout=classic
 run new_sphere subdivisions=5
 camera 0 0
 click "Move##brush.move"
-brush_size 250      # (a big brush: a small one near the silhouette keeps most of its weight, 0.88)
+brush_size 480      # (wider than the ball at every window size: at 2880 x 1800 a 250 px one is only 0.7 of it, keeps most of its weight at the silhouette and rightly says nothing)
 
 # Off: a press on the silhouette stays quiet.
 stroke 0.90 0.5 0.89 0.5

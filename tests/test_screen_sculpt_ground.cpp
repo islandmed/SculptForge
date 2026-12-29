@@ -36,7 +36,7 @@ constexpr float kRadius = 0.2f;
 // cases may not get worse than they are (`today`, and a twentieth for another machine's rounding; `last`: a count, there one at least, but none where today's is 0). With SF_OPEN_BARS set they are held to their bars, which stand.
 // This function goes when they are met; it is not for a release.
 // Today's figures were taken with GCC 13 on x86-64. In a long stroke another compiler's last bits take the dabs elsewhere, today's brush's too, so there the figures
-// are printed only. A bar that is met (`today` 0) is judged everywhere.
+// are printed only. A bar that is met (`today` 0) is judged everywhere: here to the letter, on another compiler with the same twentieth (a count: one at least).
 #if defined(__GNUC__) && !defined(__clang__) && __GNUC__ == 13 && defined(__x86_64__)
 constexpr bool kFiguresOfThis = true;
 #else
@@ -46,9 +46,15 @@ bool holds(const char* what, double is, double bar, double today, bool last = fa
     static const bool bars = std::getenv("SF_OPEN_BARS") != nullptr;
     const auto within = [&](double to) { return last ? is <= to : is < to; };
     if (within(bar)) return true;
-    std::printf("  OPEN: %s %.4f, not at its bar %.4f; %s %.4f\n", what, is, bar, bars ? "today it was" : kFiguresOfThis || today <= 0.0 ? "only held to today's figure" : "NOT JUDGED (another compiler's figure)", today);
+    const auto twentieth = [&](double of) { return last ? std::max(1.05 * of, of + 1.0) : 1.05 * of; };
+    if (!bars && !kFiguresOfThis && today <= 0.0) {
+        const bool near = within(twentieth(bar));
+        std::printf("  %s: %s %.4f, its bar %.4f, on another compiler %.4f\n", near ? "NEAR" : "OVER", what, is, bar, twentieth(bar));
+        return near;
+    }
+    std::printf("  OPEN: %s %.4f, not at its bar %.4f; %s %.4f\n", what, is, bar, bars ? "today it was" : kFiguresOfThis ? "only held to today's figure" : "NOT JUDGED (another compiler's figure)", today);
     if (!bars && !kFiguresOfThis && today > 0.0) return true;
-    return !bars && within(last && today > 0.0 ? std::max(1.05 * today, today + 1.0) : 1.05 * today);
+    return !bars && within(today > 0.0 ? twentieth(today) : 0.0);
 }
 
 struct Hills { // waves on a plane, seen a little from the side

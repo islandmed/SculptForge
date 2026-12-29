@@ -1269,6 +1269,9 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(n);
     }
     if (name == "curve_reapply_waiting") return app_.curveReapply_.curve ? 1.0 : 0.0;
+    if (name == "picture_dabs_waiting") return double(app_.dabQueue_.size());
+    if (name == "picture_drain_worst_dabs") return std::exchange(app_.pictureDrainWorstDabs_, 0); // since the last read (it resets)
+    if (name == "picture_drain_worst_ms") return std::exchange(app_.pictureDrainWorstMs_, 0.0); // since the last read (it resets)
     if (name == "longest_frame_ms") return std::exchange(longestFrameMs_, 0.0); // since the last read (it resets)
     if (name == "frame_spike") { // the longest frame over the run's own median frame, since the last read (it resets)
         std::vector<float> ms = std::exchange(frameMs_, {});
@@ -3765,6 +3768,9 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "after_lift_coarse_frames") return double(app_.afterLiftFrames_.coarseCompared);
     if (name == "after_lift_coarse_off") return double(app_.afterLiftFrames_.coarseOff);
     if (name == "after_lift_frames_off") return double(app_.afterLiftFrames_.off);
+    if (name == "view_stood") return double(app_.renderer_.viewStood());            // frames that showed the finished view again while a stroke was on its way
+    if (name == "view_drawn_waiting") return double(app_.renderer_.viewDrawnWaiting()); // ... and those that drew it
+    if (name == "view_stood_wrong") return double(app_.renderer_.viewStoodWrong()); // SF_VIEW_STANDS=check
     if (name == "after_lift_twice") return double(app_.renderer_.drawnTwice());
     if (name == "after_lift_busy") return app_.afterLiftBusy() ? 1.0 : 0.0;
     if (name == "after_lift_landings") return double(app_.renderer_.spreadCount(0)); // strokes whose way to the card was spread, ended however it did
@@ -4097,7 +4103,7 @@ void Demo::testKey(int line, const std::string& combo, int phase, int repeats) {
 // a table + switch has no depth, and a new step is a name here, an enumerator and a case.)
 enum class StepVerb { None,
     SafeArea, AndroidBack, TouchDragAt, TouchTap, TouchHold,
-    Click, JumpClick, TierCard, Hover, HoverModel, Type, TypeHere, Key, KeyDown, Hold, Stroke, ViewDrag, DragFrames, AxisClick,
+    Click, JumpClick, TierCard, Hover, HoverModel, Type, TypeHere, Key, KeyDown, Hold, Stroke, ViewDrag, DragFrames, PictureDabMs, AxisClick,
     AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, PopupLogFile, ExpectPopupLog, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint, ClickJoint,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, CameraTarget, Zoom, HideUi, ClearStatus, StoreResume, StoreClock, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
@@ -4130,6 +4136,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"stroke", StepVerb::Stroke},
         {"view_drag", StepVerb::ViewDrag},
         {"drag_frames", StepVerb::DragFrames},
+        {"picture_dab_ms", StepVerb::PictureDabMs},
         {"axis_click", StepVerb::AxisClick},
         {"axis_drag", StepVerb::AxisDrag}, {"axis_hover", StepVerb::AxisDrag},
         {"view_figure_click", StepVerb::ViewFigureClick},
@@ -4666,7 +4673,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         break;
     }
     case StepVerb::DragFrames: {
-        // drag_frames x0 y0 x1 y1 N NAME: a left drag at window fractions in N even steps, a screenshot NAME-0 (pressed,
+        // drag_frames x0 y0 x1 y1 N NAME [hold]: a left drag at window fractions in N even steps, a screenshot NAME-0 (pressed,
         // not moved yet) to NAME-N after each step; the button goes up after the last. For a drag's frames as reviewers see them.
         if (!need(6)) return false;
         const float x0 = num(1, 0), y0 = num(2, 0), x1 = num(3, 0), y1 = num(4, 0);
@@ -4694,8 +4701,14 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             run([this, at, x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * u] { const ImVec2 p = at(x, y); mouseMotion(p.x, p.y); });
             shoot(name + "-" + std::to_string(k));
         }
-        run([this] { mouseButton(false, SDL_BUTTON_LEFT); SDL_SetModState(held_); });
+        if (!(w.size() > 7 && w[7] == "hold")) // (hold: the release verb lets go)
+            run([this] { mouseButton(false, SDL_BUTTON_LEFT); SDL_SetModState(held_); });
         wait(0.1f);
+        break;
+    }
+    case StepVerb::PictureDabMs: {
+        if (!need(1)) return false;
+        run([this, n = std::max(0, int(num(1, 0)))] { app_.testPictureDabMs_ = n; });
         break;
     }
     case StepVerb::AxisClick: {

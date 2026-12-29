@@ -198,7 +198,7 @@ void views(const Ball& ball, const Way& way) {
     for (const size_t cut : {size_t(1), size_t(7), size_t(16), size_t(40)}) {
         LayAhead ahead;
         size_t made = 0, unordered = 0, unmarked = 0;
-        ahead.begin(mesh, s.scratch, s.image, true, [&](const LayAhead::Seen* before, const LayAhead::Seen& now) {
+        ahead.begin(mesh, s.scratch, s.image, true, [&](const LayAhead::Seen* before, const LayAhead::Seen& now, const std::function<bool()>&) {
             unordered += (before ? before->dabs : 0) >= now.dabs || (before != nullptr) != (made > 0), ++made;
             for (size_t i = 0; before && i < now.pages.size(); ++i) // (another page than before: marked as new, and the other way round)
                 unmarked += (now.pages[i] != before->pages[i]) != (now.pages[i] && now.pages[i]->at > before->dabs);
@@ -369,7 +369,7 @@ TEST(screen_sculpt_a_pen_reads_what_the_thread_has_laid) {
         if (with) {
             LayAheadWorker::Stroke w;
             w.held = held, w.mesh = &ball.mesh, w.shows = true;
-            w.beside = [maker = std::make_shared<RayBoxesMaker>(ball.mesh, tree)](const LayAhead::Seen* before, const LayAhead::Seen& now) { return maker->make(before, now); };
+            w.beside = [maker = std::make_shared<RayBoxesMaker>(ball.mesh, tree)](const LayAhead::Seen* before, const LayAhead::Seen& now, const std::function<bool()>& unread) { return maker->make(before, now, unread); };
             CHECK(worker.begin(std::move(w)));
         }
         ScreenSculpt::Dab d;
@@ -472,7 +472,7 @@ TEST(screen_sculpt_a_stroke_on_a_standing_picture_is_done_again_beside_the_pen) 
                     if (i == there) {
                         LayAheadWorker::Stroke w;
                         w.held = held, w.mesh = &mesh, w.shows = true;
-                        w.beside = [maker = std::make_shared<RayBoxesMaker>(mesh, tree)](const LayAhead::Seen* before, const LayAhead::Seen& now) { return maker->make(before, now); };
+                        w.beside = [maker = std::make_shared<RayBoxesMaker>(mesh, tree)](const LayAhead::Seen* before, const LayAhead::Seen& now, const std::function<bool()>& unread) { return maker->make(before, now, unread); };
                         w.anew = [&, how = pic.anew()](ScreenSculpt& to, const std::vector<ScreenSculpt::Dab>& some) { return how.begin(to, some, mesh, press, cast, pick) == ScreenSculpt::Again::Done; };
                         w.tell = [pick](std::shared_ptr<const LayAhead::Seen> seen) { pick->ahead(std::move(seen)); };
                         CHECK(worker.begin(std::move(w)));
@@ -614,7 +614,98 @@ TEST(screen_sculpt_a_batch_in_hand_ends_when_the_stroke_is_not_wanted) {
     worker.drop(s.get());
 }
 
-// Making a point throws while others wait for it: they don't wait for ever, and the next to ask makes it.
+// The boxes for the pen's ray are being made (a big model: longer than a stroke): the lift and an undo are not kept waiting for them, and the points are there all the same.
+TEST(screen_sculpt_boxes_nobody_reads_any_more_are_not_waited_for) {
+    const Ball ball;
+    for (const bool undone : {false, true}) {
+        const auto s = std::make_shared<Stroke>(ball, Way{""});
+        std::atomic<bool> making{false}, let{false};
+        LayAheadWorker worker(2);
+        LayAheadWorker::Stroke w;
+        w.held = s, w.mesh = &s->mesh, w.shows = true, w.batch = 1000;
+        w.beside = [&](const LayAhead::Seen*, const LayAhead::Seen&, const std::function<bool()>& unread) -> std::shared_ptr<const void> {
+            making = true;
+            for (int i = 0; i < 10000 && !unread(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            let = unread();
+            return nullptr;
+        };
+        CHECK(worker.begin(std::move(w)));
+        worker.feed(s.get(), s->all);
+        for (int i = 0; i < 5000 && !making; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        CHECK(making);
+        if (undone) worker.stop(s.get());
+        LayAhead* const laid = worker.take(s.get());
+        CHECK(let);
+        CHECK((laid != nullptr) == !undone);
+        if (laid) CHECK(laid->dabs() == s->all.size());
+        worker.rest(s.get());
+    }
+}
+
+// Given up at any point, the next making has every box the undisturbed one has.
+TEST(screen_sculpt_boxes_given_up_halfway_are_made_whole_the_next_time) {
+    const Ball ball;
+    const Stroke s(ball, Way{""});
+    BVH tree;
+    tree.build(s.mesh);
+    LayAhead ahead;
+    const ScreenSculpt::Scratch none;
+    ahead.begin(s.mesh, none, nullptr, true);
+    ahead.add(s.all);
+    const auto seen = ahead.seen();
+    CHECK(seen);
+    RayBoxesMaker whole(s.mesh, tree);
+    const auto want = whole.make(nullptr, *seen);
+    size_t none_ = 0;
+    for (const int after : {0, 1, 3, 10, 30, 100, 300}) {
+        RayBoxesMaker maker(s.mesh, tree);
+        std::atomic<int> asked{0};
+        const auto first = maker.make(nullptr, *seen, [&] { return asked++ >= after; });
+        none_ += !first;
+        const auto made = first ? first : maker.make(nullptr, *seen);
+        CHECK(made && made->dabs() == want->dabs());
+        size_t differ = 0, boxes = 0;
+        for (uint32_t n = 0; n < tree.nodeCount(); ++n) {
+            const RayBoxes::Box *a = want->of(n), *b = made->of(n);
+            boxes += a != nullptr;
+            differ += (a == nullptr) != (b == nullptr) || (a && (a->lo != b->lo || a->hi != b->hi || a->fromLo != b->fromLo || a->fromHi != b->fromHi || a->bunch != b->bunch || a->allKept != b->allKept));
+        }
+        CHECK(boxes > 0 && differ == 0);
+    }
+    CHECK(none_ >= 2);
+}
+
+// Given up in mid-stroke, the boxes made before go on in the new page: they are still held, and that is what the account is told.
+TEST(screen_sculpt_boxes_given_up_are_still_counted) {
+    const Ball ball;
+    const Stroke s(ball, Way{""});
+    BVH tree;
+    tree.build(s.mesh);
+    const ScreenSculpt::Scratch none;
+    const size_t half = s.all.size() / 2;
+    const std::vector<ScreenSculpt::OnMesh> first(s.all.begin(), s.all.begin() + std::ptrdiff_t(half));
+    for (const bool before : {true, false}) {
+        RayBoxesMaker maker(s.mesh, tree);
+        size_t told = 1, made = 0, null = 0;
+        bool give = !before;
+        LayAhead ahead;
+        ahead.begin(s.mesh, none, nullptr, true, [&](const LayAhead::Seen* last, const LayAhead::Seen& now, const std::function<bool()>&) {
+            const auto boxes = maker.make(last, now, [&] { return give; });
+            told = RayBoxes::kept(boxes.get(), last), made += boxes != nullptr, null += boxes == nullptr;
+            return boxes;
+        });
+        ahead.add(first);
+        CHECK(made == size_t(before) && null == size_t(!before) && (told > 0) == before);
+        const auto old = ahead.seen();
+        give = true;
+        ahead.add(s.all);
+        const auto now = ahead.seen();
+        CHECK(old && now && now != old && now->dabs == s.all.size() && null == size_t(before ? 1 : 2));
+        CHECK(now->beside == old->beside && (now->beside != nullptr) == before);
+        CHECK(told == (now->beside ? static_cast<const RayBoxes*>(now->beside.get())->bytes() : 0)); // (what is really held)
+    }
+}
+
 // What strokes leave behind is given back when the caller says so, on the thread, and never with a stroke in hand.
 TEST(screen_sculpt_what_strokes_leave_is_given_back_at_rest) {
     using namespace std::chrono_literals;
@@ -649,6 +740,7 @@ TEST(screen_sculpt_what_strokes_leave_is_given_back_at_rest) {
     CHECK(back == 1);
 }
 
+// Making a point throws while others wait for it: they don't wait for ever, and the next to ask makes it.
 TEST(screen_sculpt_a_point_whose_making_throws_is_made_by_the_next) {
     for (int round = 0; round < 50; ++round) {
         Met<int> met;
