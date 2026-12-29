@@ -3769,6 +3769,15 @@ if(SCULPTFORGE_BUILD_TESTS)
                --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-while-landing_opened.csv --size 1280x720)
       set_tests_properties(ui_undo_while_landing_opened PROPERTIES LABELS ui TIMEOUT 400 RUN_SERIAL TRUE ENVIRONMENT
         "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1")
+      # Undo right after the lift, seven ways: the model is that of the strokes left, to the bit.
+      add_test(NAME ui_undo_at_once COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_at_once.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-at-once.csv --size 1280x720)
+      set_tests_properties(ui_undo_at_once PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1")
+      add_test(NAME ui_undo_at_once_mirror COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_at_once_mirror.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-at-once_mirror.csv --size 1280x720)
+      set_tests_properties(ui_undo_at_once_mirror PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1;SF_PICTURE_SYMMETRY=1")
       # The picture taken while the pen rests: the same as at the press, once a rest; thrown away as soon as anything it shows has changed.
       add_test(NAME ui_picture_stroke_ahead COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
                                                     $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
