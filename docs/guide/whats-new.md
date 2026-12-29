@@ -5,6 +5,19 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.27
+
+```features
+date: 2026-12-28
+tagline: Fixes a crash with the Cloth brush on models of two million points or more
+title: Cloth brush crash fixed
+line: SculptForge could crash when you used the Cloth brush on a model of two million points or more after sculpting on a smaller one.
+action: guide:sculpting.md#cloth-brush
+```
+
+- **Cloth brush**: SculptForge could crash when you used it on a model of two million points or more after sculpting on
+  a smaller one. Dark speckles from the same cause are gone too.
+
 ## Version 0.16.26
 
 ```features
