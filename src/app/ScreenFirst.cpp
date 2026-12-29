@@ -87,6 +87,12 @@ static bool softwareCard() {
     return software;
 }
 
+// The card moves the picture by the dabs (SF_PICTURE_CARD=0: the processor, pixel by pixel, as before).
+static bool cardMoves() {
+    static const bool card = [] { const char* s = std::getenv("SF_PICTURE_CARD"); return !s || *s != '0'; }();
+    return card;
+}
+
 // The shown model is one for strokes on the picture, whatever stands in the way of the next one (symmetry, a brush): their programs are made at rest.
 bool App::screenFirstSoon() const { return screenFirstOn() && !softwareCard(); }
 
@@ -97,7 +103,7 @@ bool App::screenFirstAhead() const {
 const char* App::screenFirstRefusal(bool anyBrush) {
     const Mesh& mesh = doc_.mesh;
     if (mesh.vertexCount() < heavyFrom()) return "a light model";
-    if (softwareCard() || renderer_.pictureFailed()) return "this graphics card";
+    if (softwareCard() || renderer_.pictureFailed() || (cardMoves() && renderer_.pictureDabsFailed())) return "this graphics card";
     if (!anyBrush) {
         if (!strokeSculpt_ || strokePaint_ || strokeMask_ || strokeFaceGroup_) return "painting and masking";
         if (strokeRecipe() || !screenFirstTakes(strokeBrush_)) return "this brush";
@@ -217,8 +223,7 @@ bool App::screenFirstReady(bool last) {
     const Uint64 t0 = SDL_GetTicksNS();
     ScreenSculpt::View v;
     const bool fresh = !doc_.mesh.topologyDirty && doc_.mesh.dirtyBegin >= doc_.mesh.dirtyEnd && !perf_.proxyNow;
-    // The card moves the picture by the dabs (SF_PICTURE_CARD=0: the processor, pixel by pixel, as before).
-    static const bool card = [] { const char* s = std::getenv("SF_PICTURE_CARD"); return !s || *s != '0'; }();
+    const bool card = cardMoves();
     const std::optional<SymCopy> copy = screenFirstCopy();
     if (fresh && screenFirstHold(v, card)) {
         const double read = msSince(t0);
@@ -229,7 +234,9 @@ bool App::screenFirstReady(bool last) {
             const double deep = msSince(t0) - read;
             pictureByCard_ = card && renderer_.pictureByDabs(v.view, v.proj);
             const double ready = msSince(t0) - read - deep;
-            if (pictureByCard_ || (!renderer_.pictureOnlyByDabs() && !copy)) { // (a mirrored stroke roams; else the stroke would not show: the mesh takes it)
+            // Asked and refused by the card, the mesh takes the stroke: the processor's picture moves a pixel only along the view, and across a hollow it isn't what is laid.
+            // Only a stroke that never asks the card goes by the processor (and none that wouldn't show there, or roams for its mirror image).
+            if (pictureByCard_ || (!card && !renderer_.pictureOnlyByDabs() && !copy)) {
                 if (pictureByCard_) picture_->pic.roam();
                 if (copy && picture_->pic.mirror(*copy)) picture_->copy = copy;
                 pictureView_ = v;
@@ -251,12 +258,13 @@ bool App::screenFirstReady(bool last) {
             }
         }
     }
-    if (!last && !renderer_.pictureFailed() && ++screenFirstWaits_ < 5) return false;
+    const bool never = renderer_.pictureFailed() || (card && renderer_.pictureDabsFailed()); // (nothing to wait for)
+    if (!last && !never && ++screenFirstWaits_ < 5) return false;
     SDL_Log("picture stroke: no picture to paint on, the mesh takes this stroke");
     renderer_.dropPicture();
     screenFirst_ = ScreenFirst::Off;
     picture_.reset();
-    pictureWhy_ = renderer_.pictureFailed() ? "this graphics card" : "the view was not ready";
+    pictureWhy_ = never ? "this graphics card" : "the view was not ready";
     asyncStroke_ = asyncStrokeAllowed(); // (on the solver thread, as beginStroke would have had it: no recipe and no alpha here)
     return true;
 }

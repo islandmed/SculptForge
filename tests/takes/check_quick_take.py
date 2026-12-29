@@ -59,14 +59,16 @@ def quick():
         if len(between) < 2 or "the pen is near" not in between[1]:
             fails.append(f"{name}: the memory was not taken again as the pen came near, before the press")
     log, out = play("parts", "quick_parts", SF_PICTURE_FAIL="2")
-    want("parts", log, "moved by the processor", 1)
+    want("parts", log, "moved by the processor", 0)
     want("parts", log, "no picture to paint on, the mesh takes this stroke", 1)
-    want("parts", log, "not this one", 0)
-    exports = [os.path.join(out, f) for f in ("parts-before.ply", "parts-after.ply")]
-    if not all(os.path.exists(f) and os.path.getsize(f) for f in exports):
-        fails.append("parts: an export is missing")
-    elif open(exports[0], "rb").read() == open(exports[1], "rb").read():
-        fails.append("parts: the stroke moved nothing")
+    want("parts", log, "not this one (this graphics card)", 1)
+    want("parts", log, "not this one", 1)
+    for stroke in ("alone", "parts"):
+        exports = [os.path.join(out, f"{stroke}-{f}.ply") for f in ("before", "after")]
+        if not all(os.path.exists(f) and os.path.getsize(f) for f in exports):
+            fails.append(f"{stroke}: an export is missing")
+        elif open(exports[0], "rb").read() == open(exports[1], "rb").read():
+            fails.append(f"{stroke}: the stroke moved nothing")
 
 
 def points(path):  # x, y, z of every vertex
