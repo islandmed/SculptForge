@@ -437,6 +437,65 @@ run undo
 wait 0.3
 expect_value undo_steps == $u
 expect_value mesh_state_hash == $none
+# a quick hand: the next press while the stroke before still has dabs to place (each made 15 ms dearer), nothing waited for in between; the bars are the same
+picture_dab_ms 15
+pen_press 0.300 0.600 0.6
+pen_sample 0.329 0.582 0.6
+pen_sample 0.358 0.564 0.6
+pen_sample 0.387 0.545 0.6
+pen_sample 0.416 0.527 0.6
+pen_sample 0.445 0.509 0.6
+pen_sample 0.475 0.491 0.6
+pen_sample 0.504 0.473 0.6
+pen_sample 0.533 0.455 0.6
+pen_sample 0.562 0.436 0.6
+pen_sample 0.591 0.418 0.6
+pen_sample 0.620 0.400 0.6
+pen_lift
+expect_value picture_dabs_waiting > 0
+pen_press 0.360 0.360 0.6
+pen_sample 0.382 0.385 0.6
+pen_sample 0.404 0.411 0.6
+pen_sample 0.425 0.436 0.6
+pen_sample 0.447 0.462 0.6
+pen_sample 0.469 0.487 0.6
+pen_sample 0.491 0.513 0.6
+pen_sample 0.513 0.538 0.6
+pen_sample 0.535 0.564 0.6
+pen_sample 0.556 0.589 0.6
+pen_sample 0.578 0.615 0.6
+pen_sample 0.600 0.640 0.6
+pen_lift
+expect_value picture_dabs_waiting > 0
+pen_press 0.550 0.660 0.6
+pen_sample 0.538 0.631 0.6
+pen_sample 0.526 0.602 0.6
+pen_sample 0.515 0.573 0.6
+pen_sample 0.503 0.544 0.6
+pen_sample 0.491 0.515 0.6
+pen_sample 0.479 0.485 0.6
+pen_sample 0.467 0.456 0.6
+pen_sample 0.455 0.427 0.6
+pen_sample 0.444 0.398 0.6
+pen_sample 0.432 0.369 0.6
+pen_sample 0.420 0.340 0.6
+pen_lift
+expect_value picture_dabs_waiting > 0
+wait_value picture_dabs_waiting == 0 120
+picture_dab_ms 0
+wait_value strokes_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == $u+3
+expect_value picture_strokes_before == 0
+expect_value mesh_moved < $high*0.10
+run undo
+run undo
+run undo
+wait 0.3
+expect_value undo_steps == $u
+expect_value mesh_state_hash == $none
 env SF_PICTURE_LAY_AHEAD 0
 remember picture_strokes_again_ahead a
 env SF_MOVE_LAY_MS held
