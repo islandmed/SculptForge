@@ -1,6 +1,7 @@
 # cold (the number of points that counts as heavy is read once per process)
 # Strokes that cross, each begun while the one before it is still being laid, with a Part in front, on a linked copy that was moved, turned and scaled, and on a mirror copy:
 # done again at the lay they leave what they leave when each waits for the one before (the figure is in the log: mesh moved), the same to the bit beside the pen or after it
+# (each press waits until the stroke before has all its dabs, whatever a frame's budget for them, and comes before that one is laid: its lay is held)
 # and with or without the Part in front; undo brings every point back and no other Part is touched. (engine_parts.sfui: one stroke at a time, against the way it was before.)
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=6
@@ -103,6 +104,7 @@ pen_sample 0.562 0.436 0.6
 pen_sample 0.591 0.418 0.6
 pen_sample 0.620 0.400 0.6
 pen_lift
+wait_value picture_strokes_waiting == 1 60
 pen_press 0.360 0.360 0.6
 expect_value picture_strokes_waiting == 1
 pen_sample 0.382 0.385 0.6
@@ -120,6 +122,7 @@ pen_sample 0.556 0.589 0.6
 pen_sample 0.578 0.615 0.6
 pen_sample 0.600 0.640 0.6
 pen_lift
+wait_value picture_strokes_waiting == 1 60
 pen_press 0.550 0.660 0.6
 expect_value picture_strokes_waiting == 1
 pen_sample 0.538 0.631 0.6
@@ -169,6 +172,7 @@ pen_sample 0.562 0.436 0.6
 pen_sample 0.591 0.418 0.6
 pen_sample 0.620 0.400 0.6
 pen_lift
+wait_value picture_strokes_waiting == 1 60
 pen_press 0.360 0.360 0.6
 expect_value picture_strokes_waiting == 1
 pen_sample 0.382 0.385 0.6
@@ -186,6 +190,7 @@ pen_sample 0.556 0.589 0.6
 pen_sample 0.578 0.615 0.6
 pen_sample 0.600 0.640 0.6
 pen_lift
+wait_value picture_strokes_waiting == 1 60
 pen_press 0.550 0.660 0.6
 expect_value picture_strokes_waiting == 1
 pen_sample 0.538 0.631 0.6
@@ -234,6 +239,7 @@ pen_sample 0.562 0.436 0.6
 pen_sample 0.591 0.418 0.6
 pen_sample 0.620 0.400 0.6
 pen_lift
+wait_value picture_strokes_waiting == 1 60
 pen_press 0.360 0.360 0.6
 expect_value picture_strokes_waiting == 1
 pen_sample 0.382 0.385 0.6
@@ -251,6 +257,7 @@ pen_sample 0.556 0.589 0.6
 pen_sample 0.578 0.615 0.6
 pen_sample 0.600 0.640 0.6
 pen_lift
+wait_value picture_strokes_waiting == 1 60
 pen_press 0.550 0.660 0.6
 expect_value picture_strokes_waiting == 1
 pen_sample 0.538 0.631 0.6
@@ -378,6 +385,7 @@ pen_sample 0.562 0.436 0.6
 pen_sample 0.591 0.418 0.6
 pen_sample 0.620 0.400 0.6
 pen_lift
+wait_value picture_strokes_waiting == 1 60
 pen_press 0.360 0.360 0.6
 expect_value picture_strokes_waiting == 1
 pen_sample 0.382 0.385 0.6
@@ -395,6 +403,7 @@ pen_sample 0.556 0.589 0.6
 pen_sample 0.578 0.615 0.6
 pen_sample 0.600 0.640 0.6
 pen_lift
+wait_value picture_strokes_waiting == 1 60
 pen_press 0.550 0.660 0.6
 expect_value picture_strokes_waiting == 1
 pen_sample 0.538 0.631 0.6
@@ -444,6 +453,7 @@ pen_sample 0.562 0.436 0.6
 pen_sample 0.591 0.418 0.6
 pen_sample 0.620 0.400 0.6
 pen_lift
+wait_value picture_strokes_waiting == 1 60
 pen_press 0.360 0.360 0.6
 expect_value picture_strokes_waiting == 1
 pen_sample 0.382 0.385 0.6
@@ -461,6 +471,7 @@ pen_sample 0.556 0.589 0.6
 pen_sample 0.578 0.615 0.6
 pen_sample 0.600 0.640 0.6
 pen_lift
+wait_value picture_strokes_waiting == 1 60
 pen_press 0.550 0.660 0.6
 expect_value picture_strokes_waiting == 1
 pen_sample 0.538 0.631 0.6
@@ -581,6 +592,7 @@ pen_sample 0.562 0.436 0.6
 pen_sample 0.591 0.418 0.6
 pen_sample 0.620 0.400 0.6
 pen_lift
+wait_value picture_strokes_waiting == 1 60
 pen_press 0.360 0.360 0.6
 expect_value picture_strokes_waiting == 1
 pen_sample 0.382 0.385 0.6
@@ -598,6 +610,7 @@ pen_sample 0.556 0.589 0.6
 pen_sample 0.578 0.615 0.6
 pen_sample 0.600 0.640 0.6
 pen_lift
+wait_value picture_strokes_waiting == 1 60
 pen_press 0.550 0.660 0.6
 expect_value picture_strokes_waiting == 1
 pen_sample 0.538 0.631 0.6
@@ -647,6 +660,7 @@ pen_sample 0.562 0.436 0.6
 pen_sample 0.591 0.418 0.6
 pen_sample 0.620 0.400 0.6
 pen_lift
+wait_value picture_strokes_waiting == 1 60
 pen_press 0.360 0.360 0.6
 expect_value picture_strokes_waiting == 1
 pen_sample 0.382 0.385 0.6
@@ -664,6 +678,7 @@ pen_sample 0.556 0.589 0.6
 pen_sample 0.578 0.615 0.6
 pen_sample 0.600 0.640 0.6
 pen_lift
+wait_value picture_strokes_waiting == 1 60
 pen_press 0.550 0.660 0.6
 expect_value picture_strokes_waiting == 1
 pen_sample 0.538 0.631 0.6
