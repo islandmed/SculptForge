@@ -149,7 +149,7 @@ std::unique_ptr<MicroUndo> atOnce(Mesh& m, const BVH& bvh, const Stroke& s, cons
 
 // The laying's own dabs, but each written before the next, as dab() does: a move of less than half a step is lost every time. `placed`: where the laying had
 // them; none: where the pen puts them on the surface as it is by then.
-void oneByOne(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, const std::vector<LayDab>* placed) {
+void oneByOne(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, const std::vector<LayDab>* placed, float enough = 0.0f) { // enough: MicroStroke::layEnough, 0: its own
     PickSmoother smoother;
     for (size_t k = 0; k < w.size(); ++k) {
         LayDab d;
@@ -164,6 +164,7 @@ void oneByOne(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, const std:
         }
         if (!(d.radius > 0.0f)) continue;
         MicroStroke stroke;
+        if (enough > 0.0f) stroke.layEnough = enough;
         stroke.begin(m);
         CHECK(stroke.lay(m, bvh, s.type, std::span<const LayDab>(&d, 1)));
         (void)stroke.end(m);
@@ -426,6 +427,24 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
         against("(a) its dabs one by one, the pen cast anew, against today's", was, a, rays, highA);
         const Apart fine = against("(c) the laying against today's worked out at its own points", was, every, b, highA);
         against("    today's itself: at those points against as it is", was, a, every, highA);
+        if (!was.micro->focus) { // what its planes from fewer points than a dab's have in it (a dab: MicroStroke::planeSamples)
+            Mesh ones = was, whole = was, dabs = was;
+            const float full = MicroStroke().planeSamples;
+            oneByOne(ones, bvh, s, w, &stroke.layPlaced, full);
+            MicroStroke other;
+            other.layEnough = full;
+            (void)atOnce(whole, bvh, s, w, other);
+            against("(e) as (b), each plane from as many points as a dab's", was, a, ones, highA);
+            against("    the laying, its planes from as many", was, a, whole, highA);
+            // today's own kernel at the laying's places: what is left is the places
+            MicroStroke own;
+            own.begin(dabs);
+            for (size_t k = 0; k < stroke.layPlaced.size(); ++k)
+                if (const LayDab& d = stroke.layPlaced[k]; d.radius > 0.0f) own.dab(dabs, bvh, s.type, d.center, d.viewDir, d.radius, s.strengthAt(k, w.size()), s.invert, 0.0f, glm::vec3(0.0f, 1.0f, 0.0f), false, 0.0f);
+            (void)own.end(dabs);
+            against("(f) today's dabs at the laying's places", was, a, dabs, highA);
+            against("    the same against (b)", was, dabs, centers, highA);
+        }
         // Two things the dabs do that the laying doesn't copy, each only where its control shows it is that and nothing else. Any other miss stays one.
         // Rounding: its dabs one by one are today's, so what is lost is the moves of less than half a step.
         const bool rounding = rounded.same && rounded.p99 <= 1.0 && rounded.outside == 0 && asIs.within();
