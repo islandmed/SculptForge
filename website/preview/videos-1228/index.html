@@ -15,6 +15,7 @@
   <script>document.documentElement.classList.add("js")</script>
   <link rel="stylesheet" href="../../style.css?v=49">
   <link rel="stylesheet" href="home.css?v=14">
+  <link rel="stylesheet" href="stage.css?v=1">
   <link rel="preload" as="image" type="image/avif" imagesrcset="../../media/home-lion-gold-640.avif 640w, ../../media/home-lion-gold-960.avif 960w, ../../media/home-lion-gold-1280.avif 1280w" imagesizes="(min-width: 900px) 620px, 100vw" fetchpriority="high">
   <script src="../../motion.js?v=16" defer></script>
   <script src="../../testimonials.js?v=3" defer></script>
@@ -224,7 +225,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
     </section>
 
     <!-- community-videos:start -->
-    <section id="demos" class="section cv vd" aria-labelledby="cv-title">
+    <section id="demos" data-models="lion bauble ring horn engine ball" class="section cv vd" aria-labelledby="cv-title">
       <div class="wrap vd-head" id="community-videos">
         <h2 id="cv-title">From the community</h2>
       </div>
@@ -315,7 +316,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <div class="vd-nav" hidden><button type="button" class="vd-step" data-step="-1" aria-label="Previous video"><span aria-hidden="true">&larr;</span></button><div class="vd-dots"></div><button type="button" class="vd-step" data-step="1" aria-label="Next video"><span aria-hidden="true">&rarr;</span></button></div>
         <p class="ha-featured">Featured on InspirationTuts, VOIDART SCHOOL and <a href="https://www.youtube.com/@asknk" rel="noopener">askNK</a></p>
         <p class="vd-credit">Walkthroughs and experiments from artists using SculptForge. A video loads from YouTube only when you press play.</p>
-        <p class="vd-credit">Lion head: <a href="https://polyhaven.com/a/lion_head" rel="noopener">Poly Haven</a> scan by Tina (CC0). Human head: ICT-FaceKit (MIT). All pictures rendered in SculptForge.</p>
+        <p class="vd-credit">Lion head: <a href="https://polyhaven.com/a/lion_head" rel="noopener">Poly Haven</a> scan by Tina (CC0). <span class="fs-not">Human head: ICT-FaceKit (MIT). All pictures rendered in SculptForge.</span></p>
       </div>
     </section>
     <!-- community-videos:end -->
@@ -569,5 +570,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
     })();
   </script>
   <script defer src="video-deck.js?v=4"></script>
+  <script defer src="forge.js?v=1"></script>
+  <script defer src="video-stage.js?v=1"></script>
 </body>
 </html>

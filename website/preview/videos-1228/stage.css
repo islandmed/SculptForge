@@ -1,0 +1,46 @@
+/* The videos as one stage (video-stage.js); without it the cards of home.css stay */
+#demos.fs-on > :not(.fs):not(.wrap), #demos.fs-on > .vd-head, #demos.fs-on .wrap > .vd-nav { display: none; }
+#demos.fs-on { padding-top: 0; } #demos.fs-on .fs-not { display: none; }
+.fs { position: relative; height: clamp(600px, calc(100svh - 64px), 820px); overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; margin-bottom: 22px; }
+.fs:active { cursor: grabbing; } .fs:focus { outline: none; } .fs:focus-visible { outline: 2px solid #55555f; outline-offset: -4px; }
+.fs canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fs-g { position: absolute; left: 67%; top: 46%; width: 1300px; height: 900px; margin: -450px 0 0 -650px; opacity: 0; pointer-events: none; }
+.fs h2 { position: absolute; z-index: 2; left: max(24px, calc(50% - 566px)); top: 28px; margin: 0; font-size: 1.5rem; pointer-events: none; }
+.fs-t { position: absolute; z-index: 2; left: max(24px, calc(50% - 566px)); top: 0; bottom: 64px; width: min(38%, 430px); display: flex; flex-direction: column; justify-content: center; pointer-events: none; }
+.fs-t a, .fs-t button { pointer-events: auto; }
+.fs-t .vd-act { margin-top: 0; }
+.fs-t .vd-title { margin-bottom: 16px; font-size: clamp(2.3rem, 4.6vw, 4rem); line-height: 1; letter-spacing: -0.04em; text-wrap: balance; }
+.fs-t .vd-name { font-size: clamp(1.4rem, 2.4vw, 1.9rem); }
+.fs .fs-t .vd-play { min-height: 60px; padding: 0 28px 0 8px; font-size: 1.12rem; }
+.fs .fs-t .vd-tri { width: 46px; height: 46px; } .fs .fs-t .vd-tri svg { width: 30px; height: 30px; }
+.fs .vd-nav { position: absolute; z-index: 3; left: max(24px, calc(50% - 566px)); bottom: 40px; margin: 0; display: flex; align-items: center; gap: 4px; }
+.fs-fps { position: absolute; z-index: 4; left: 8px; right: 8px; top: 62px; font: 600 13px system-ui, sans-serif; color: #fff; text-align: center; pointer-events: none; }
+@media (min-width: 701px) and (max-height: 640px) { .fs { height: max(326px, calc(100svh - 64px)); } .fs h2 { top: 16px; font-size: 1rem; } .fs-t { bottom: 58px; top: 36px; width: 46%; } .fs-t .vd-title { font-size: 1.65rem; margin-bottom: 5px; } .fs-t .vd-name { margin-bottom: 3px; font-size: 1.1rem; } .fs-t .vd-caption { margin-bottom: 8px; font-size: 0.92rem; } .fs .fs-t .vd-play { min-height: 50px; padding-left: 6px; font-size: 1rem; } .fs .fs-t .vd-tri { width: 38px; height: 38px; } }
+@media (max-width: 700px) { .fs { height: clamp(600px, calc(100svh - 64px), 780px); } .fs h2 { top: 18px; left: 20px; } .fs-g { left: 50%; top: 32%; } .fs-t { left: 22px; right: 22px; width: auto; top: auto; bottom: 96px; justify-content: flex-end; } .fs-t .vd-title { font-size: clamp(1.9rem, 9.4vw, 2.3rem); margin-bottom: 8px; } .fs-t .vd-name { margin-bottom: 6px; } .fs-t .vd-caption { margin-bottom: 12px; } .fs .vd-nav { left: 0; right: 0; bottom: 18px; justify-content: center; } }
+.fs .vd-play { display: inline-flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 24px 0 7px; border: 0; border-radius: 999px; background: linear-gradient(#ffb070, var(--accent) 55%, #dd7a2c); color: #1a0d04; font: 700 1.04rem "Inter", system-ui, sans-serif; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 10px 26px rgba(242, 140, 60, 0.28); transition: box-shadow 0.25s; }
+.fs .vd-play:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 34px rgba(246, 153, 77, 0.6); }
+.fs .vd-tri { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: #ffb070; background: radial-gradient(120% 90% at 50% 0%, #3b3b45, #17171c 60%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.25s; }
+.fs .vd-tri svg { display: block; width: 26px; height: 26px; }
+.fs .vd-play:hover .vd-tri, .fs .vd-play:active .vd-tri { transform: scale(1.1); color: #fff1df; }
+.fs .vd-step { position: relative; display: grid; place-items: center; width: 64px; height: 64px; padding: 0; border: 0; border-radius: 50%; color: #fff; cursor: pointer; background: radial-gradient(120% 90% at 50% 0%, #3b3b45, #1b1b21 55%, #101014); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -10px 18px rgba(0, 0, 0, 0.45), 0 12px 26px rgba(0, 0, 0, 0.5); transition: box-shadow 0.25s, color 0.25s, opacity 0.25s; }
+.fs .vd-step::before { content: ""; position: absolute; inset: 0; padding: 2px; border-radius: 50%; background: conic-gradient(from 200deg, rgba(246, 153, 77, 0.25), #f6994d 24%, #fff1df 32%, #f6994d 40%, rgba(246, 153, 77, 0.25) 64%);
+          -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.fs .vd-step svg { position: relative; display: block; }
+.fs .vd-step[data-step="-1"] svg { transform: rotate(180deg); }
+.fs .vd-step[data-step="-1"]::before { transform: scaleX(-1); }
+.fs .vd-step:hover:not(:disabled) { color: #ffd9b3; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -10px 18px rgba(0, 0, 0, 0.45), 0 0 26px rgba(246, 153, 77, 0.45); }
+.fs .vd-step:disabled { opacity: 0.28; cursor: default; }
+.fs .vd-step:disabled::before { background: #6b6b76; }
+.fs .vd-step.is-go { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -10px 18px rgba(0, 0, 0, 0.45), 0 0 34px rgba(246, 153, 77, 0.7); }
+.fs .vd-step.is-go::before { animation: vd-run 0.6s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.fs .vd-step.is-go svg { animation: vd-push 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.fs .vd-step[data-step="-1"].is-go::before { animation-name: vd-run-back; } .vd-step[data-step="-1"].is-go svg { animation-name: vd-push-back; }
+@keyframes vd-run { to { transform: rotate(360deg); } }
+@keyframes vd-run-back { to { transform: scaleX(-1) rotate(360deg); } }
+@keyframes vd-push { 35% { transform: translateX(8px); } }
+@keyframes vd-push-back { 35% { transform: translateX(-8px) rotate(180deg); } }
+@media (prefers-reduced-motion: reduce) { .fs .vd-step.is-go::before, .fs .vd-step.is-go svg { animation: none; } .fs .vd-tri { transition: none; } }
+@media (max-width: 379px) { .fs .vd-step { width: 56px; height: 56px; } .fs .vd-dot { width: 28px; } }
+@media (min-width: 701px) and (max-height: 640px) { .fs .vd-nav { bottom: 5px; } .fs .vd-step { width: 50px; height: 50px; } }
+.fs .vd-player { container-type: size; padding: 0; }
+.fs .vd-frame { width: min(100%, 960px, calc((100cqh - 78px) * 1.7778)); }
