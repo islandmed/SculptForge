@@ -51,6 +51,13 @@ run undo
 click "New engine: off"
 run show_all
 wait_idle
+# (Nothing hidden: the same stroke moves what was held, by far more than the two may differ.)
+stroke 0.50 0.42 0.50 0.58 0.5
+wait_value picture_strokes_laid == 2
+wait_idle
+expect_value mesh_moved > $high*0.5
+run undo
+wait_idle
 
 # A mask with its edge there.
 run mask_rect x0=0.03 x1=1 y0=-1 y1=1
@@ -58,7 +65,7 @@ wait_idle
 remember mesh_state_hash masked
 expect_value mesh_mark == 0
 stroke 0.50 0.42 0.50 0.58 0.5
-wait_value picture_strokes_laid == 2
+wait_value picture_strokes_laid == 3
 wait_idle
 expect_value picture_strokes_before == 0
 expect_value mesh_moved > 1
@@ -72,12 +79,23 @@ click "New engine: on"
 wait 0.2
 stroke 0.50 0.42 0.50 0.58 0.5
 wait_idle
-expect_value picture_strokes_laid == 2
+expect_value picture_strokes_laid == 3
 shot 06-mask-before
 expect_value mesh_moved < $high2*0.15
 run undo
 click "New engine: off"
 wait 0.2
+expect_value mesh_state_hash == $masked
+# (No mask: as above.)
+run mask_clear
+wait_idle
+stroke 0.50 0.42 0.50 0.58 0.5
+wait_value picture_strokes_laid == 4
+wait_idle
+expect_value mesh_moved > $high2*0.5
+run undo
+run undo
+wait_idle
 expect_value mesh_state_hash == $masked
 
 # Five strokes wait beside the mask: still one list of what it holds, and it is gone once they are laid.
