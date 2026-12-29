@@ -604,6 +604,8 @@ jobs:
           path: .ccache
           key: ccache-ci-${{ matrix.cy }}.${{ github.sha }}
       - name: Test
+        env:
+          SF_NO_OPENGL_IN_JOB: ${{ matrix.cy == 'CY2026' && '1' || '0' }} # (the EL8 container has none: picture_shade is skipped there, by name, and nowhere else)
         run: ctest --test-dir build --output-on-failure -LE 'ui|nightly' -j 4
       - name: Check binary compatibility (glibc <= ${{ matrix.glibc }})
         run: |
