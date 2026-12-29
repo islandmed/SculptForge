@@ -72,6 +72,7 @@ def quick():
         want(name, log, "not this one (by the processor)", refused)
         want(name, log, "not this one", 2 if name == "today" else refused)  # (today: a light model)
     # The picture comes late, and the pen has gone on: those dabs cross to the mesh too, in the frame loop and on the solver thread. Still today's to the bit.
+    # KEEP the late plays (these two and the thinned one below): with a dab dropped or made twice at the hand-over, both planted on purpose, only they were red.
     late = os.path.join(root, "quick_parts_late")
     open(late + ".sfui", "w").write(open(os.path.join(takes, "quick_parts.sfui")).read() + "expect_value dabs_handed_over > 8\n")
     for name, more in (("parts-late", {"SF_BACKGROUND_DABS": "0"}), ("parts-late-solver", {"SF_BACKGROUND_DABS": "1"})):
