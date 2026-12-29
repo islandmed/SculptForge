@@ -135,12 +135,6 @@ expect_value parts == 1
 expect_value recipe_parts_open == 1
 key escape
 expect_value recipe_parts_open == 0
-# About names it too.
-action help.about
-wait 0.3
-expect_text "Sculta Parts: Powered by Sculta, an open-source project by wrong-nebula (MIT)"
-expect_text "github.com/wrong-nebula/sculta"
-key escape
 # Two placed in a row, then Done: each Undo takes one away, the last first; Redo brings them back in order.
 run new_sphere subdivisions=5
 key f
@@ -218,3 +212,9 @@ expect_value recipe_parts_send_under == 1
 wait_value recipe_parts_waiting == 0 60
 expect_value recipe_parts_stopped == 1
 expect_value parts == 1
+# About names it too (last: its window stays over the sculpt).
+action help.about
+wait 0.3
+expect_text "Sculta Parts: Powered by Sculta, an open-source project by wrong-nebula (MIT)"
+expect_text "github.com/wrong-nebula/sculta"
+key escape
