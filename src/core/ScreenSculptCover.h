@@ -25,7 +25,7 @@ struct Shells; // core/Sculpt.h
 
 // The test for ONE point: it faces the eye and another shell of the model lies between it and the eye. The same object answers for
 // ScreenSculpt::ground() at the press and for the list at lay(), so a dab's plane and its moves leave out the same points.
-// `depth` and `v` are those of pic.begin(): a point that is not behind what they show casts no ray. `shells`: the mesh's, shared and never copied (Sculptor::pressShells).
+// `depth` and `v` are those of pic.begin(): a point that is not behind what they show there and a pixel round about casts no ray. `shells`: the mesh's, shared and never copied (Sculptor::pressShells).
 // `brush`: its radius in the mesh's units. The mesh and `bvh` must stand still while it is asked (any thread). One eye: a mirrored copy of the stroke asks with its own.
 // ONE RAY A PIXEL: what lies in front at a pixel (its shell and depth) is asked once and kept. Another shell there, nearer than the point, and the same shell
 // all around the pixel with no step in depth: covered. Anything else: the point's own ray. AT THE LAY ONLY (layBegins): at the press and under the pen points
@@ -53,6 +53,7 @@ private:
     };
     Front front(int px, int py) const;                         // what the pixel's ray meets first, kept
     bool coveredAtPixel(float px, float py, float z, uint32_t own) const;
+    bool openInPicture(float px, float py, float z) const;     // the picture shows nothing in front of a point there, round about neither
     const Mesh& mesh_;
     const BVH& bvh_;
     ScreenSculpt::View v_;
@@ -86,8 +87,8 @@ ScreenSculpt::View viewOfImage(ScreenSculpt::View v, const SymCopy& copy);
 struct CoveredSides {
     std::shared_ptr<const CoveredShells> own, image;
 };
-// Without an image: `depth` first, then rays. With one both sides ask by rays alone: no picture shows what the image's eye sees, and the pen's says "not behind
-// it" of a few points beside an outline that a ray finds covered. One such point on one side, and every dab over it has a plane of its own on each: from the
+// Without an image: `depth` first, then rays. With one both sides ask by rays alone: no picture shows what the image's eye sees, and what the pen's might
+// say of a few points beside an outline (something thinner than a pixel) would be asked on one side only. One such point on one side, and every dab over it has a plane of its own on each: from the
 // second stroke on the model's sides grew unlike.
 CoveredSides coveredSides(const Mesh& mesh, const BVH& bvh, const ScreenSculpt::View& v, std::shared_ptr<const std::vector<float>> depth, std::shared_ptr<const Shells> shells, float brush,
                           const SymCopy* copy);
