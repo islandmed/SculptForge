@@ -81,7 +81,7 @@ wait 0.2
 expect_value mesh_state_hash == $masked
 
 # Five strokes wait beside the mask: still one list of what it holds, and it is gone once they are laid.
-env SF_MOVE_LAY_MS 4000
+env SF_MOVE_LAY_MS held
 view_drag 0.46 0.42 0.46 0.58 0.2
 view_drag 0.48 0.42 0.48 0.58 0.2
 view_drag 0.50 0.42 0.50 0.58 0.2

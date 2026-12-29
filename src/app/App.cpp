@@ -1561,8 +1561,14 @@ int App::run() {
                 sm.viewSince = t0;
             }
         }
+        // SF_BENCH_ONE_SIDE: 1, no mirror; 0, one, X (SF_SCREEN_FIRST=1 starts with none), and its stroke waits for the twins made at rest (15 s at most):
+        // without them it isn't laid ahead.
+        static const char* const oneSide = std::getenv("SF_BENCH_ONE_SIDE");
+        const bool noMirror = oneSide && *oneSide == '1', oneMirror = oneSide && *oneSide == '0';
+        if (options_.measureStroke > 0.0f && !sm.started && oneMirror) symmetry_.y = symmetry_.z = symmetry_.radialEnabled = false, symmetry_.x = true;
+        const bool twinsMade = !oneMirror || pictureTwins_ || t0 - started >= kMeasureSettle + 15.0;
         if (options_.measureStroke > 0.0f && !sm.started && t0 - started >= kMeasureSettle && t0 - sm.viewSince >= 1.0 &&
-            !backgroundBusy()) {
+            twinsMade && !backgroundBusy()) {
             const CanvasRect c = canvasRect();
             sm.cx = c.x + c.w * 0.5f;
             sm.cy = c.y + c.h * 0.5f;
@@ -1575,10 +1581,7 @@ int App::run() {
             sm.start = sm.lastFrame = sm.pressAt = seconds();
             strokeProbe_ = &sm.dabs;
             strokeRadiusProbe_ = &sm.radii;
-            if (const char* one = std::getenv("SF_BENCH_ONE_SIDE"); one && (*one == '1' || *one == '0')) { // (0: one mirror, X; SF_SCREEN_FIRST=1 starts with none)
-                symmetry_.x = symmetry_.y = symmetry_.z = symmetry_.radialEnabled = false;
-                symmetry_.x = *one == '0';
-            }
+            if (noMirror) symmetry_.x = symmetry_.y = symmetry_.z = symmetry_.radialEnabled = false;
             if (options_.measureStrokeRadius > 0.0f) radiusPx_ = std::clamp(options_.measureStrokeRadius, 2.0f, 800.0f);
             if (const char* b = std::getenv("SF_MEASURE_BRUSH")) // e.g. KelvinGrab: measure another built-in brush
                 if (BrushType t; brushFromName(b, t)) brush_ = t, doc_.activeBrush = -1;
