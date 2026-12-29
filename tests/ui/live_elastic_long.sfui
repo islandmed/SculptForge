@@ -554,3 +554,81 @@ wait_idle 60
 wait 0.3
 expect_value moved_exact == 0
 expect_value undo_steps == 0
+
+# A kind that keeps its steps open until the lift, and a card that holds only the first of them: the card draws those, the mesh waits for the lift (laid on
+# the main thread it would have moved by now), then has the whole drag.
+env SF_CARD_LAY_MS 0
+env SF_CARD_OPEN 1
+env SF_CARD_NUMBERS 65
+stroke 0.62 0.42 0.64 0.41 0.1 hold
+mouse_move 0.655 0.40
+mouse_move 0.690 0.40
+mouse_move 0.725 0.40
+mouse_move 0.690 0.40
+mouse_move 0.655 0.40
+mouse_move 0.620 0.40
+mouse_move 0.585 0.40
+mouse_move 0.550 0.43
+mouse_move 0.585 0.43
+mouse_move 0.620 0.43
+mouse_move 0.655 0.43
+mouse_move 0.690 0.43
+mouse_move 0.725 0.43
+mouse_move 0.690 0.43
+mouse_move 0.655 0.40
+mouse_move 0.620 0.40
+mouse_move 0.585 0.40
+mouse_move 0.550 0.40
+mouse_move 0.700 0.360
+wait 0.5
+expect_value live_move_active == 1
+expect_value live_move_pieces > 40
+expect_value live_move_on_mesh == 0
+expect_value moved_exact == 0
+shot live_elastic_long_no_room
+release
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value moved_sum > $short*0.9999
+expect_value moved_sum < $short*1.0001
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value moved_exact == 0
+
+# The same card with a kind that may be cut: the drag goes on, laid under way.
+env SF_CARD_OPEN 0
+stroke 0.62 0.42 0.64 0.41 0.1 hold
+mouse_move 0.655 0.40
+mouse_move 0.690 0.40
+mouse_move 0.725 0.40
+mouse_move 0.690 0.40
+mouse_move 0.655 0.40
+mouse_move 0.620 0.40
+mouse_move 0.585 0.40
+mouse_move 0.550 0.43
+mouse_move 0.585 0.43
+mouse_move 0.620 0.43
+mouse_move 0.655 0.43
+mouse_move 0.690 0.43
+mouse_move 0.725 0.43
+mouse_move 0.690 0.43
+mouse_move 0.655 0.40
+mouse_move 0.620 0.40
+mouse_move 0.585 0.40
+mouse_move 0.550 0.40
+mouse_move 0.700 0.360
+wait 0.5
+expect_value live_move_active == 1
+expect_value live_move_on_mesh >= 48
+release
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value moved_sum > $short*0.9999
+expect_value moved_sum < $short*1.0001
+env SF_CARD_NUMBERS 1000000

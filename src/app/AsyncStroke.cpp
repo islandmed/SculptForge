@@ -776,6 +776,7 @@ bool App::liveElasticBegin() {
 
 void App::liveStepsGo(CardRun run) {
     run.drop(liveMove_.onMesh);
+    if (const char* v = std::getenv("SF_CARD_OPEN"); v && *v == '1') run.whole = 0; // (tests: a kind that keeps its steps open until the lift)
     liveMove_.run = std::move(run);
 }
 
@@ -1012,7 +1013,7 @@ void App::buildGhost() {
         g.focal = focalShift_;
         g.weights = true;
         if (liveMove_.steps) { // (its steps are the renderer's; the dab only says that there is a drag)
-            if (!renderer_.setCardRun(id, liveMove_.run, liveMove_.mirrors, Renderer::CardRunAt::GoesOn)) { // (the Part's layout has changed, or a card with no room for so many steps: laid now, and in steps from here)
+            if (!renderer_.setCardRun(id, liveMove_.run, liveMove_.mirrors, Renderer::CardRunAt::GoesOn)) { // (the Part's layout has changed: laid now, and in steps from here)
                 SDL_Log("drag: off the graphics card after %zu steps", liveMove_.run.count());
                 if (!liveMove_.laid && drag_ == Drag::Stroke) commitLiveMove(), kelvinOnCard_ = false, syncScene();
                 else renderer_.setGhost(id, GhostStroke());

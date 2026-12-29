@@ -22,6 +22,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
+#include <climits>
 #include <new>
 #include <atomic>
 #include <bit>
@@ -6720,7 +6721,20 @@ GrabWeights::Sent Renderer::setGrabMore(uint32_t id, const GrabField& field, boo
     return Sent::Refused;
 }
 
-bool Renderer::setCardRun(uint32_t id, const CardRun& run, std::span<const SymCopy> copies, CardRunAt at, const GrabField* shares) {
+bool Renderer::setCardRun(uint32_t id, const CardRun& all, std::span<const SymCopy> copies, CardRunAt at, const GrabField* shares) {
+    // More steps than the card holds: it draws the first that fit, a stretch of the drag as it was; the rest comes with the lay on the solver thread, under way
+    // or, for a kind that keeps its steps open, at the lift. Never all of it on the main thread. (SF_CARD_NUMBERS: tests, a card that holds so few.)
+    const char* v = std::getenv("SF_CARD_NUMBERS");
+    const size_t room = size_t(std::max(std::min(v && *v ? std::atoi(v) : INT_MAX, int(gl::maxTextureBufferTexels())), 0));
+    const size_t each = all.kind ? copies.size() * all.kind->step.size() : 0, fixed = all.kind ? kCardHead + copies.size() * all.kind->head.size() : 0;
+    const size_t fit = each > 0 && room > fixed ? (room - fixed) / each : 0;
+    CardRun part;
+    if (all.kind && all.count() > fit) {
+        part = all;
+        part.steps.resize(fit * all.kind->step.size());
+        part.whole = std::min(all.whole, fit);
+    }
+    const CardRun& run = part.kind ? part : all;
     const auto off = [&] {
         grab_.drop();
         grabId_ = 0;
@@ -6731,7 +6745,7 @@ bool Renderer::setCardRun(uint32_t id, const CardRun& run, std::span<const SymCo
         if (s.id == id && !s.fresh && !s.micro && !s.outOfMemory && s.patches.empty()) slot = &s;
     const auto kinds = cardKinds();
     const auto kind = std::find(kinds.begin(), kinds.end(), run.kind);
-    if (!slot || copies.empty() || kind == kinds.end()) return off();
+    if (!slot || copies.empty() || kind == kinds.end() || fit == 0) return off();
     if (at == CardRunAt::Press) {
         if (shares && (grabId_ != id || !grab_.fits(slot->order))) return off();
         if (!grab_.setSteps(run, slot->order, shares != nullptr)) return off();
@@ -6741,7 +6755,6 @@ bool Renderer::setCardRun(uint32_t id, const CardRun& run, std::span<const SymCo
     } else if (grabId_ != id || !grab_.steps() || !grab_.fits(slot->order)) return false;
     if (at == CardRunAt::NewStart) grab_.restartSteps(), cardSeen_ = 0;
     const std::vector<glm::vec4> data = cardNumbers(run, copies, cardShares_, int(kind - kinds.begin()));
-    if (const GLint most = gl::maxTextureBufferTexels(); most < 0 || data.size() > size_t(most)) return off();
     grab_.reachSteps(slot->bounds, cardReaches(run, copies, cardSeen_));
     cardMost_ = run.kind->most(run, copies.size());
     cardSeen_ = run.whole;

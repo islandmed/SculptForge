@@ -377,6 +377,7 @@ public:
     // The same for a drag of steps (core/CardSteps.h): at the press, then whenever it has gone on. `shares` (at the press, kept until the drag ends): what
     // each point takes of it (cardShares), sent by setGrabMore just before; null: all of it. False: the card can't, the mesh takes it as it goes.
     // NewStart: its first steps are on the mesh and the card has their points, the list goes on without them.
+    // A list longer than the card holds is drawn as far as it fits. False: this Part can't (its layout changed, a card without room for the weights).
     enum class CardRunAt { Press, GoesOn, NewStart };
     bool setCardRun(uint32_t id, const CardRun& run, std::span<const SymCopy> copies, CardRunAt at, const GrabField* shares = nullptr);
     // setGrab over several frames (first: a new one): a call takes about `ms`; until Done nothing is drawn by it. steps: a table of shares for setCardRun.
