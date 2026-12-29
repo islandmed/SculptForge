@@ -173,6 +173,11 @@
             <li><span class="badge">Запрос участника</span><span class="idea" lang="en">🐞 Parts &amp; Scene: Bug (0.16.24): Insert does nothing from Gizmo mode; choosing an Insert brush there should switch to drawing (or say visibly why not), with the usual labeled way back</span><span class="st">В очереди</span></li>
             <li><span class="badge">Запрос участника</span><span class="idea" lang="en">🧩 Parts &amp; Scene: Insert design: one pop-up with all the Insert shapes, and change shape or size after placing, so nobody has to know the goal up front</span><span class="st">В очереди</span></li>
             <li><span class="badge">Запрос участника</span><span class="idea" lang="en">🐞 Brushes: Bug: dark lines when digging in or building up: the edges of a Clay Block stroke come out saw-toothed (small light and dark teeth along the stroke); choppy, jagged topology after Clay Block, asks for a smoother one (0.16.24, screenshot)</span><span class="st">В очереди</span></li>
+            <li><span class="badge">Запрос участника</span><span class="idea" lang="en">🐞 Paint &amp; Materials: Picking the Studio clay lighting preset leaves harsh shadows in the Lit Sphere view after switching back (turns on With Lit Sphere shading) (screenshot viewed 12-26, 0.16.26; came back later: they had With Lit Sphere shading on, and in PBR the preset&#x27;s Shadow strength 2.00 reads too harsh)</span><span class="st">В очереди</span></li>
+            <li><span class="badge">Запрос участника</span><span class="idea" lang="en">🔷 Topology: Quad Remesh on simple shapes: add even polygons across big flat faces of a very light model, and give a plain ball a simple layout without the flowing loops</span><span class="st">В очереди</span></li>
+            <li><span class="badge">Запрос участника</span><span class="idea" lang="en">🐞 Topology: Bug: remeshing a very light hard-surface model (a desk) at the highest setting looks decimated in places and crinkled in others (report only, no file or picture; Voxel or Quad asked)</span><span class="st">В очереди</span></li>
+            <li><span class="badge">Запрос участника</span><span class="idea" lang="en">⌨️ Interface: UV mapping is hard to find: the UV Editor sits under Tool &gt; Texture Image, with nothing labelled UV where people look for it; suggested: a UV entry in the Bench drop-down beside Sculpt, Paint, Pose, Topology, Render (screenshot viewed)</span><span class="st">В очереди</span></li>
+            <li><span class="badge">Запрос участника</span><span class="idea" lang="en">📦 Files &amp; Pipeline: A direct bridge to a garment-design program (send the body as an avatar, get the garment back; today: File &gt; Export OBJ and File &gt; Import)</span><span class="st">В очереди</span></li>
         </ul>
         <p class="member-cta"><a class="btn primary" href="support.html">Стать участником</a></p>
       </div>
@@ -189,7 +194,6 @@
             <tr><td>🧩 Parts &amp; Scene: Sculpt layer management (duplicate, reorder, ...)</td><td class="st">Building</td></tr>
             <tr><td>🧩 Parts &amp; Scene: Geometry panel + Parts list improvements</td><td class="st">Building</td></tr>
             <tr><td>📦 Files &amp; Pipeline: Package managers (AUR, apt, dnf, winget, Scoop)</td><td class="st">Building</td></tr>
-            <tr><td>🧩 Parts &amp; Scene: One-click mirrored copy of a Part</td><td class="st">Building</td></tr>
             <tr><td>📦 Files &amp; Pipeline: Bones and skin weights as USD skeletons, posing first</td><td class="st">Designing</td></tr>
             <tr><td>🎨 Paint &amp; Materials: Paint layers exported as separate colour attributes</td><td class="st">Planned</td></tr>
             <tr><td>🔷 Topology: Sculpt layers on micro levels</td><td class="st">Planned</td></tr>
@@ -269,7 +273,6 @@
             <tr><td>✴️ Strokes &amp; Alphas: Alpha maker: pick a shape (dot, ring, square, line, star, gradient; member&#x27;s example: a 4-point star soft at the edges, with or without a dark centre dot), falloff and softness with a live preview, then save it to your alphas; no AI, built on the procedural alphas we already have</td><td class="st">Queued</td></tr>
             <tr><td>🎨 Paint &amp; Materials: Viewport Look: clay materials read as plasticine (too smooth or saturated?); Diamond glass at Roughness 0 reads as polished marble</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: Timeline: a Play button to replay the history on the canvas (for screen recording)</td><td class="st">Queued</td></tr>
-            <tr><td>⌨️ Interface: Taking a palette out of the dock is one click and easy to hit by accident: show an Undo note (&quot;Material left the dock - Undo&quot;)</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: Export timelapse: option to include all visible Parts, not just the active one</td><td class="st">Queued</td></tr>
             <tr><td>🔷 Topology: Polygon operations follow X/Y/Z symmetry (mirrored selection: extrude/inset/bevel both sides)</td><td class="st">Queued<span class="detail">first slice in 0.16.17</span></td></tr>
             <tr><td>🔷 Topology: More polygon modelling tools (e.g. bridge, loop cut/slide, merge/collapse, knife); which ones members want most</td><td class="st">Queued</td></tr>
@@ -366,6 +369,13 @@
             <tr><td>🐞 Brushes: Bug, cause unknown (about 0.13.3, macOS, pen): the Standard brush also changes the whole back of the model, even with Front selected; reported as happening every time (clip 11-15)</td><td class="st">Queued</td></tr>
             <tr><td>🐞 Brushes: Bug, cause unknown (about 0.13.10, macOS, pen): the pen cannot sculpt an inner Part (an eyeball set into the head) although it is selected; reported as happening every time (screenshots 11-21). Since 0.13.11 the status line names the Part in front when a press lands on it; not confirmed by the reporter</td><td class="st">Queued</td></tr>
             <tr><td>🐞 Brushes: Bug, cause unknown (0.13.9, macOS, pen): with a Move brush, a stroke started on empty space beside the mesh makes the mesh jump to another place or turns the view; reported as happening every time (words only, no clip of it)</td><td class="st">Queued</td></tr>
+            <tr><td>🧩 Parts &amp; Scene: An option to turn off triple-click Part switching: with many overlapping Parts (X-Ray) it switches the active Part by accident (clip viewed 12-26)</td><td class="st">Queued</td></tr>
+            <tr><td>🐞 Topology: Bug: Polygon mode: two quick clicks on different faces count as a double-click and select the whole face group (the whole model when it is one group) (clip viewed 12-25, 0.16.25)</td><td class="st">Queued</td></tr>
+            <tr><td>🔷 Topology: Polygon mode selection: box select takes only what is visible (today it also takes faces behind other walls that face you), and paint a selection by dragging across faces (box only is slow) (clip viewed 12-25)</td><td class="st">Queued</td></tr>
+            <tr><td>⌨️ Interface: Classic keys: Gizmo All on W (today Shift+W), Move still reachable (Shift+W or the handles); can already be rebound in Edit &gt; Preferences &gt; Hotkeys</td><td class="st">Queued</td></tr>
+            <tr><td>⌨️ Interface: Indonesian interface language</td><td class="st">Queued</td></tr>
+            <tr><td>📂 Files &amp; Pipeline: Export the camera view as an SVG (vector) file, for high-resolution graphics programs and laser cutters (today: Render &gt; Materials &gt; Save Render writes a PNG or JPG picture)</td><td class="st">Queued</td></tr>
+            <tr><td>📦 Files &amp; Pipeline: Timelapse of all Parts together: Export timelapse follows the active Part&#x27;s history only (asked 12-27)</td><td class="st">Queued</td></tr>
             <tr><td>Generate a cavity map <span class="tag">member</span></td><td class="st">Already in the app<span class="detail">Tool &gt; Bake &gt; Cavity; Masking &gt; By cavity</span></td></tr>
             <tr><td>Light rotation on one axis</td><td class="st">Already in the app<span class="detail">PBR shading &gt; Rotation</span></td></tr>
             <tr><td>Duplicate Part shortcut</td><td class="st">Already in the app<span class="detail">Ctrl+Shift+D</span></td></tr>
@@ -414,7 +424,7 @@
           </tbody>
         </table>
         </div>
-        <details class="shipped-more"><summary>Показать ещё 235 ранее вышедшую идею</summary>
+        <details class="shipped-more"><summary>Показать ещё 237 ранее вышедшую идею</summary>
           <div class="table-wrap">
           <table class="queue">
             <thead><tr><th scope="col">Идея</th><th scope="col">Вышло в</th><th scope="col">Благодарности</th></tr></thead>
@@ -443,6 +453,7 @@
             <tr><td>🖌️ Brushes: Roll stroke mode: the alpha is laid along the stroke as one strip that bends with the gesture, instead of a single stamp...</td><td class="st">0.16.19<span class="detail">Dec 21, 2026</span></td><td></td></tr>
             <tr><td>🔷 Topology: Dynamic topology: make the thin-neck split clean when Smooth thins a section to nothing</td><td class="st">0.16.19<span class="detail">Dec 21, 2026</span></td><td></td></tr>
             <tr><td>🐞 Help: Bug: the Search help hotkey Ctrl+Shift+/ does nothing, Help &gt; Search help works</td><td class="st">0.16.19<span class="detail">Dec 21, 2026</span></td><td></td></tr>
+            <tr><td>🧩 Parts &amp; Scene: One-click mirrored copy of a Part</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td>Oslen</td></tr>
             <tr><td>🧩 Parts &amp; Scene: Pose all Parts: carry brush moves on the Pose Mesh over on Apply, not only Gizmo moves</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>👁️ View &amp; Camera: A more readable head under the view compass: a true 3D face, an anvil-style shape, or a customizable one</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>📦 Files &amp; Pipeline: Eevee render: lighting controls, and a Studio look that is less washed out so each render doesn&#x27;t look the same</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
@@ -512,6 +523,7 @@
             <tr><td>⌨️ Interface: A visible colour-picker button on the left shelf beside Fill</td><td class="st">0.16.0<span class="detail">Dec 7, 2026</span></td><td></td></tr>
             <tr><td>🧩 Parts &amp; Scene: Drag and drop to reorder Parts in the list</td><td class="st">0.16.0<span class="detail">Dec 7, 2026</span></td><td></td></tr>
             <tr><td>🎭 Masking &amp; Face Groups: Polyline mask shape: click point after point, as Cut Polyline does, next to Lasso, Rectangle and Circle Mask</td><td class="st">0.16.0<span class="detail">Dec 7, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Taking a palette out of the dock is one click and easy to hit by accident: show an Undo note</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td>Fenix</td></tr>
             <tr><td>⚪ Forge Spheres: Rotate a hierarchy: rotate a sphere together with all its child spheres around its parent</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td></td></tr>
             <tr><td>⌨️ Interface: Tool panel: an Export button next to Open/Save/Import</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td></td></tr>
             <tr><td>⌨️ Interface: Reset any slider/knob to its default value, so experimenting is easy to undo</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td></td></tr>
