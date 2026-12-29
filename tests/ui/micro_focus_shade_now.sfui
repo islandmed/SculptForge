@@ -26,6 +26,9 @@ wait_value micro_pending_coarse == 0 120 # (real time: 2155 left after 30 s once
 expect_value view_stale < 0.02
 
 # Undo / Redo of the Clay strokes: whole at once (0.13.10: 27k-70k tiles still waiting, view_stale 0.07-0.11)
+# (What takes more than a frame is drawn live and shaded over the next ones, and the machine's speed decides which it is: set here, as for Move
+# below. The live way after an undo: micro_focus_shade_live.sfui.)
+env SF_SHADE_LIVE 0
 key ctrl+z
 print micro_pending_coarse
 expect_value view_stale < 0.02
