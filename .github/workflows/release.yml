@@ -202,8 +202,8 @@ jobs:
             # A hotfix (scripts/release.sh X.Y.Z --stage --hotfix) is a branch of the last tag: it reaches main only after its tag, so
             # its CI is the full run the stage dispatched on `staging` for exactly this commit (the same maintainers' branch the
             # packages come from; this repository's own ci.yml, a successful dispatch, no other commit).
-            # A public beta is staged the same way; its last wording change (paperwork_only.py) needs no second hour of CI.
-            for c in "$sha" $([ "$PUBLIC_BETA" != true ] || git rev-list --first-parent -n 4 "$sha~1"); do
+            # A public beta is staged the same way; its last wording changes (paperwork_only.py) need no second hour of CI: as far back as branch_ci in scripts/release.sh looks.
+            for c in "$sha" $([ "$PUBLIC_BETA" != true ] || git rev-list --first-parent -n 8 "$sha~1"); do
               [ "$c" = "$sha" ] || python3 tools/release/paperwork_only.py "$c" "$sha" || break
               ci=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$c&event=workflow_dispatch&branch=staging&status=success&per_page=5" \
                    --jq '.workflow_runs[] | select(.head_sha == "'"$c"'" and .head_branch == "staging" and .event == "workflow_dispatch"
@@ -1128,12 +1128,12 @@ jobs:
       # updaters to releases/latest. So only the files that sit beside the stable app go out (cto 12-25); a missing one stops the job.
       - name: Only the files that sit beside the stable app
         run: |
-          v=${TAG#v}; v=${v%%-*} # packages carry the version without its prerelease
+          v=${TAG#v}; v=${v%%-*} # packages carry the version without its prerelease; the published file says which beta it is. (Not the members' betas: their one-click update asks for the plain name, versionedAsset in src/core/SelfUpdate.cpp)
           mkdir keep
           for f in "SculptForge-$v-windows-x86_64.zip" "SculptForge-$v-darwin-universal.dmg" "SculptForge-$v-x86_64.AppImage" \
                    "SculptForge-$v-aarch64.AppImage" "SculptForge-$v-linux-x86_64.tar.gz" "SculptForge-$v-linux-arm64.tar.gz"; do
             [ -s "dist/$f" ] || { echo "::error::the packages have no $f"; exit 1; }
-            mv "dist/$f" keep/
+            mv "dist/$f" "keep/SculptForge-${TAG#v}${f#"SculptForge-$v"}"
           done
           rm -rf dist && mv keep dist && ls -l dist
       - name: Checksums
