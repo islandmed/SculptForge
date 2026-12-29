@@ -2,13 +2,13 @@
 // Built from the cards already in the page. No WebGL, an old browser or any failure: the cards stay as they are.
 (function () {
   "use strict";
-  var sec = document.getElementById("demos"), q = new URLSearchParams(location.search); if (!sec || !window.Forge || !window.DecompressionStream || !window.createImageBitmap || !window.IntersectionObserver || q.has("cards")) return;
+  var sec = document.getElementById("demos"), q = new URLSearchParams(location.search); var st = sec && sec.querySelector(".fs"); if (!st) return; if (!window.Forge) return st.remove(), sec.classList.remove("fs-on"); // (the page made the empty stage if this browser can show it)
   var LOOK = { lion: 1.3, bauble: 1.25, ring: 1.35, horn: 1.35, engine: 1.35, ball: 1.3 }, SWAY = { ring: 0.42, ball: 0.4, engine: 0.26, horn: 0.2 }, items = [].slice.call(sec.querySelectorAll(".vd-item")), names = sec.dataset.models.split(" ");
   var calm = matchMedia("(prefers-reduced-motion: reduce)"), phone = matchMedia("(max-width: 700px)"), last = items.length - 1;
   function el(tag, cls, html) { var e = document.createElement(tag); e.className = cls; if (html) e.innerHTML = html; return e; }
   function svg(d, s) { return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" aria-hidden="true">' + d + "</svg>"; }
   var CHEV = svg('<path d="M9.5 5.5 16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>', 28);
-  var st = el("div", "fs"), cv = el("canvas", ""), nav = el("div", "vd-nav"), dotsBox = el("div", "vd-dots"), player = el("div", "vd-player"), frame = el("div", "vd-frame"), back = el("button", "vd-back", '<span aria-hidden="true">&larr;</span> Back to the videos');
+  var cv = el("canvas", ""), nav = el("div", "vd-nav"), dotsBox = el("div", "vd-dots"), player = el("div", "vd-player"), frame = el("div", "vd-frame"), back = el("button", "vd-back", '<span aria-hidden="true">&larr;</span> Back to the videos');
   st.tabIndex = 0; st.setAttribute("role", "group"); st.setAttribute("aria-labelledby", "cv-title"); cv.setAttribute("aria-hidden", "true"); back.type = "button"; player.hidden = true; player.append(back, frame);
   var glows = [], words = [], dots = [], btn = [-1, 1].map(function (d) { var b = el("button", "vd-step", CHEV); b.type = "button"; b.dataset.step = d; b.setAttribute("aria-label", d < 0 ? "Previous video" : "Next video"); return b; });
   items.forEach(function (it, i) {
@@ -91,12 +91,12 @@
   back.addEventListener("click", close);
 
   // Models: the one in front first, then its neighbours, then the rest, one after the other and never during a movement.
-  var busy = false;
+  var busy = false, looked = false;
   function want() {
     if (busy || !near || !forge) return; if (drag || Math.abs(vel) > 0.01) return void setTimeout(want, 200);
-    var c = Math.round(to), i = [c, c + 1, c - 1, c + 2, c - 2, c + 3, c - 3, c + 4, c - 4, c + 5, c - 5].filter(function (k) { return k >= 0 && k <= last && !asked[k]; })[0]; if (i === undefined) return;
-    busy = asked[i] = true; var u = "models/" + names[i];
-    Promise.all([Forge.load(u + ".bin"), fetch(u + ".webp").then(function (r) { if (!r.ok) throw r.status; return r.blob(); }).then(createImageBitmap)]).then(function (r) {
+    var c = Math.round(to), i = [c, c + 1, c - 1, c + 2, c - 2, c + 3, c - 3, c + 4, c - 4, c + 5, c - 5].filter(function (k) { return k >= 0 && k <= last && !asked[k]; })[0]; if (i === undefined || !looked && i !== c) return; // the others when somebody looks
+    busy = asked[i] = true; var u = new URL("models/" + names[i], document.baseURI).href;
+    Promise.all([Forge.model(u + ".bin", forge.n), fetch(u + ".webp").then(function (r) { if (!r.ok) throw r.status; return r.blob(); }).then(createImageBitmap)]).then(function (r) {
       return new Promise(function (done) { (function quiet() { if (drag || Math.abs(vel) > 0.01) return void setTimeout(quiet, 120); models[i] = forge.model(r[0], r[1], LOOK[names[i]], names[i] === "horn" ? 0.42 : 0); if (i === c && !calm.matches) { cv.style.transition = "opacity .5s"; setTimeout(function () { cv.style.transition = ""; }, 600); } wake(); done(); })(); });
     }).catch(function () { if (i === 0) off(); }).then(function () { busy = false; setTimeout(want, 60); });
   }
@@ -110,6 +110,7 @@
   if (q.has("fps")) { box = el("div", "fs-fps"); box.textContent = "swipe a few times"; st.appendChild(box); }
   function tell() { if (!box || times.length < 5) return; var s = times.reduce(function (a, b) { return a + b; }, 0) / times.length; box.textContent = "while swiping: " + Math.round(1000 / s) + " frames per second, slowest " + Math.round(Math.max.apply(null, times)) + " ms, detail " + (4 - lv) + " of 4, " + cv.width + " x " + cv.height; }
 
+  st.addEventListener("pointerdown", function () { looked = true; }); st.addEventListener("focusin", function () { looked = true; want(); });
   function wake() { touched = performance.now(); if (!run && seen && forge) { t0 = 0; run = requestAnimationFrame(loop); } }
   function loop(t) {
     var moving = drag || vel || pos !== to; if (!seen || opened || (calm.matches || t - touched > 20000) && !moving && models[shown] && t - touched > 400) { step(0); run = 0; return; } // it rests when nobody looks or touches
@@ -121,8 +122,12 @@
     if (!forge) return off(); cv.addEventListener("webglcontextlost", off); layout(); addEventListener("resize", layout); if (document.fonts) document.fonts.ready.then(layout); want(); wake();
   }
   function off() { if (!st.isConnected) return; forge = null; seen = false; st.remove(); sec.classList.remove("fs-on"); dispatchEvent(new Event("resize")); }
-  sec.insertBefore(st, sec.firstChild); sec.classList.add("fs-on"); paint();
-  new IntersectionObserver(function (e, o) { if (e[e.length - 1].isIntersecting) { o.disconnect(); near = true; start(); } }, { rootMargin: "500px 0px" }).observe(st);
+  paint();
+  new IntersectionObserver(function (e, o) { if (e[e.length - 1].isIntersecting) { o.disconnect(); loaded(function () { near = true; start(); }); } }, { rootMargin: "300px 0px" }).observe(st);
+  function loaded(then) { // the top of the page comes first
+    var idle = window.requestIdleCallback || function (f) { setTimeout(f, 200); }, go2 = function () { idle(then, { timeout: 1500 }); }; if (document.readyState === "complete") go2(); else addEventListener("load", go2);
+  }
+  new IntersectionObserver(function (e, o) { if (e[e.length - 1].isIntersecting) { o.disconnect(); looked = true; want(); } }, { threshold: 0.4 }).observe(st);
   new IntersectionObserver(function (e) { seen = e[e.length - 1].isIntersecting; if (seen) wake(); }).observe(st);
   if (/^#(demos|community-videos)$/.test(location.hash)) sec.scrollIntoView();
 })();

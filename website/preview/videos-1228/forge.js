@@ -66,11 +66,9 @@
     for (var i = 0; i < N; i++) { s = (s * 16807) % 2147483647; rnd[i] = s / 2147483647; } g.bindBuffer(g.ARRAY_BUFFER, R); g.bufferData(g.ARRAY_BUFFER, rnd, g.STATIC_DRAW);
     function buf(d) { var b = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, b); g.bufferData(g.ARRAY_BUFFER, d, g.STATIC_DRAW); return b; }
     var me = { n: N, trail: 3, top: 1, left: -2, dpr: opt.dpr, x: 0, y: 0, scale: 1 };
-    me.model = function (m, img, gain, mesh) { // every corner on its own (for the lines), 12 bytes each
-      var n = m.nt * 3, ab = new ArrayBuffer(n * 12), s16 = new Int16Array(ab), s8 = new Int8Array(ab);
-      for (var i = 0; i < n; i++) { var v = 3 * m.F[i]; for (var k = 0; k < 3; k++) { s16[6 * i + k] = Math.round(m.P[v + k] * 32767); s8[12 * i + 6 + k] = Math.round(m.N[v + k] * 127); s8[12 * i + 9 + k] = i % 3 === k || (m.quads && m.F[i - i % 6 + 4] !== m.F[i - i % 6 + 5] && k === (i % 6 < 3 ? 1 : 2)) ? 127 : 0; } }
+    me.model = function (b, img, gain, mesh) { // b = built(): ready for the graphics card
       var t = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t); g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, 0); g.texImage2D(g.TEXTURE_2D, 0, g.RGB, g.RGB, g.UNSIGNED_BYTE, img); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
-      return { solid: buf(ab), n: n, gain: gain || 1.25, mesh: mesh || 0, pts: buf(sample(m, N)), tex: t };
+      return { solid: buf(b.solid), n: b.n, gain: gain || 1.25, mesh: mesh || 0, pts: buf(b.pts), tex: t };
     };
     function attr(i, n, type, norm, stride, off) { g.enableVertexAttribArray(i); g.vertexAttribPointer(i, n, type, norm, stride, off); }
     me.draw = function (A, B, T, yaw, pitch, time) {
@@ -93,5 +91,18 @@
     };
     return me;
   }
-  root.Forge = { load: load, make: Forge };
-})(window);
+  function build(m, N) { // every corner on its own (for the lines), 12 bytes each, and the evenly spread points
+    var n = m.nt * 3, ab = new ArrayBuffer(n * 12), s16 = new Int16Array(ab), s8 = new Int8Array(ab);
+    for (var i = 0; i < n; i++) { var v = 3 * m.F[i], q = m.quads && m.F[i - i % 6 + 4] !== m.F[i - i % 6 + 5] ? (i % 6 < 3 ? 1 : 2) : -1; for (var k = 0; k < 3; k++) { s16[6 * i + k] = Math.round(m.P[v + k] * 32767); s8[12 * i + 6 + k] = Math.round(m.N[v + k] * 127); s8[12 * i + 9 + k] = i % 3 === k || k === q ? 127 : 0; } }
+    return { solid: ab, n: n, pts: sample(m, N) };
+  }
+  // Loading and building run beside the page (a worker), so the page never waits for them.
+  var src = root.document && document.currentScript && document.currentScript.src, helper = null, open = {}, count = 0;
+  function fetchModel(url, N) {
+    var here = function () { return load(url).then(function (m) { return build(m, N); }); }; if (!src || !root.Worker) return here();
+    if (helper === null) { try { helper = new Worker(src); helper.onmessage = function (e) { var o = open[e.data.id]; delete open[e.data.id]; if (e.data.ok) o[0](e.data.b); else o[1](new Error("model")); }; helper.onerror = function () { helper = false; Object.keys(open).forEach(function (k) { open[k][1](new Error("worker")); }); open = {}; }; } catch (x) { helper = false; } }
+    if (!helper) return here(); return new Promise(function (y, n) { open[++count] = [y, n]; helper.postMessage({ id: count, url: url, N: N }); }).catch(here);
+  }
+  if (!root.document) { root.onmessage = function (e) { var d = e.data; load(d.url).then(function (m) { return build(m, d.N); }).then(function (b) { root.postMessage({ id: d.id, ok: true, b: b }, [b.solid, b.pts.buffer]); }, function () { root.postMessage({ id: d.id }); }); }; return; }
+  root.Forge = { model: fetchModel, make: Forge };
+})(typeof window === "undefined" ? self : window);
