@@ -369,10 +369,12 @@ struct Step {
 
 void ScreenSculpt::Taken::start(const Mesh& mesh, size_t every) {
     const uint32_t level = levelOf(every);
-    who.clear(), pos.clear(), nrm.clear();
+    who.clear(), pos.clear(), nrm.clear(), weights.clear(), leans.clear();
+    held = mesh.hasMask() || mesh.hasHidden(), faces = mesh.facesStamp;
     each = size_t(1) << level, points = mesh.vertexCount(), stamp = mesh.dirty() ? 0 : mesh.changeStamp, parted = false;
     const size_t rows = (points + each - 1) >> level;
     who.reserve(rows), pos.reserve(rows), nrm.reserve(rows);
+    if (held) weights.reserve(rows), leans.reserve(rows);
 }
 
 bool ScreenSculpt::Taken::take(const Mesh& mesh, size_t more) {
@@ -380,12 +382,15 @@ bool ScreenSculpt::Taken::take(const Mesh& mesh, size_t more) {
     const uint32_t level = levelOf(each);
     const size_t rows = (points + each - 1) >> level, from = who.size(), to = std::min(rows, from + more);
     who.resize(to), pos.resize(to), nrm.resize(to);
+    if (held) weights.resize(to), leans.resize(to);
+    const auto of = [&mesh](uint32_t v) { return PictureWeights::of(mesh, v); };
     std::atomic<bool> some{false};
     poolFor(to - from, [&](size_t b, size_t e) {
         bool any = false;
         for (size_t i = from + b; i < from + e; ++i) {
             const uint32_t v = chosen(i, level, points);
             who[i] = v, pos[i] = mesh.positions[v], nrm[i] = mesh.normals[v];
+            if (held) weights[i] = of(v), leans[i] = weightLeans(mesh, of, v);
             any = any || loose(mesh, v);
         }
         if (any) some = true;
@@ -395,7 +400,7 @@ bool ScreenSculpt::Taken::take(const Mesh& mesh, size_t more) {
 }
 
 bool ScreenSculpt::Taken::holds(const Mesh& mesh, size_t every) const {
-    return stamp != 0 && stamp == mesh.changeStamp && !mesh.dirty() && each == size_t(1) << levelOf(every) && points == mesh.vertexCount() && mesh.normals.size() == points;
+    return stamp != 0 && stamp == mesh.changeStamp && !mesh.dirty() && faces == mesh.facesStamp && !mesh.facesDirty && each == size_t(1) << levelOf(every) && points == mesh.vertexCount() && mesh.normals.size() == points;
 }
 
 void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const Weight& weight, bool edges, const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown,
@@ -419,10 +424,13 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
     const auto t0 = std::chrono::steady_clock::now();
     const auto spent = [&] { return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count(); };
     bool whole = false; // none of the thin ones is of no triangle: looked at already
+    bool known = false; // what holds them back came with them, and they are still the same points
     if (taken && !shown && taken->holds(mesh, each)) {
         taken->take(mesh, rows);
         whole = !taken->parted;
         g->who = std::move(taken->who), g->pos = std::move(taken->pos), g->nrm = std::move(taken->nrm);
+        known = weight && taken->held && !edges && !imageWeight;
+        if (known) g->weights = std::move(taken->weights), g->leans = std::move(taken->leans);
     } else {
         size(rows);
         poolFor(rows, [&](size_t from, size_t to) {
@@ -531,6 +539,7 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
         add(parts);
         piece(4);
         size(list.size());
+        known = false;
         piece(5);
         poolFor(list.size(), [&](size_t from, size_t to) {
             for (size_t i = from; i < to; ++i) put(i, list[i]);
@@ -547,11 +556,16 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
     if (std::any_of(parted.begin(), parted.end(), [](uint8_t p) { return p != 0; })) {
         size_t kept = 0, dense = 0;
         for (size_t i = 0; i < g->who.size(); ++i) {
-            if (!loose(mesh, g->who[i])) g->who[kept] = g->who[i], g->pos[kept] = g->pos[i], g->nrm[kept] = g->nrm[i], ++kept;
+            if (!loose(mesh, g->who[i])) {
+                g->who[kept] = g->who[i], g->pos[kept] = g->pos[i], g->nrm[kept] = g->nrm[i];
+                if (known) g->weights[kept] = g->weights[i], g->leans[kept] = g->leans[i];
+                ++kept;
+            }
             if (i + 1 == g->dense) dense = kept;
         }
         g->dense = dense;
         size(kept);
+        if (known) g->weights.resize(kept), g->leans.resize(kept);
     }
     groundMs_[2] = spent();
     if (twice_ && twins && twins->fits(mesh, copy_)) {
@@ -569,11 +583,12 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
         }
         g->dense = dense;
         size(who.size());
+        known = false;
         poolFor(who.size(), [&](size_t from, size_t to) {
             for (size_t i = from; i < to; ++i) put(i, who[i]);
         }, 1 << 14);
     }
-    g->know(mesh, weight, edges, imageWeight);
+    if (!known) g->know(mesh, weight, edges, imageWeight);
     const auto held = [](const std::vector<float>& all) { return std::any_of(all.begin(), all.end(), [](float w) { return w >= 0.0f && w < 1.0f; }); };
     g->masked = held(g->weights) || held(g->others);
     g->seen = z_;

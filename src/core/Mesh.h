@@ -492,6 +492,9 @@ public:
     uint64_t changeStamp = 0;
     // The same for the triangles alone: from the same count, and new only when marks for them were among those cleared.
     uint64_t triangleStamp = 0;
+    // The same for what a triangle has beside its corners (hidden, face group): new with every clearDirty() that found facesDirty. dirty() and changeStamp say
+    // nothing of those: whoever keeps what it read of hidden faces goes by this one too.
+    uint64_t facesStamp = 0;
     bool trianglesDirty() const { return topologyDirty || !changedTriangles.empty(); }
     void markAllDirty() {
         if (positions.empty()) return;

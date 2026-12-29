@@ -613,8 +613,9 @@ void Mesh::markDirtyRange(uint32_t begin, uint32_t end) {
 }
 
 void Mesh::clearDirty() {
+    static std::atomic<uint64_t> last{0};
+    if (facesDirty) facesStamp = ++last;
     if (dirty()) {
-        static std::atomic<uint64_t> last{0};
         changeStamp = ++last;
         if (trianglesDirty()) triangleStamp = changeStamp;
     }

@@ -1,0 +1,69 @@
+# cold (the number of points that counts as heavy is read once per process)
+# What a mask holds is read at rest: changed since, the very next press goes by the new one. (To the bit, and for every way: screen_sculpt_weights_read_before...)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+wait 0.2
+camera 0 0
+key f
+key x
+wait_value symmetry_x == 0 5
+wait_idle
+interactive_strokes picture
+brush_size 60
+click "Standard##brush.standard"
+wait 0.3
+expect_value picture_strokes == 1
+run mask_rect x0=0 x1=1 y0=-1 y1=1
+wait_idle
+wait 0.5
+
+# Inverted: the other half is held.
+snapshot
+run mask_invert
+stroke 0.44 0.50 0.56 0.50 0.4
+wait_value picture_strokes_laid == 1 30
+wait_idle
+expect_value picture_strokes_before == 0
+expect_value moved_masked == 0
+expect_value moved_exact > 20
+
+# Undo of both, and at once again.
+run undo
+wait_idle
+wait 0.5
+snapshot
+run undo
+stroke 0.44 0.50 0.56 0.50 0.4
+wait_value picture_strokes_laid == 2 30
+wait_idle
+expect_value moved_masked == 0
+expect_value moved_exact > 20
+run undo
+wait_idle
+
+# Micro and back.
+wait 0.5
+snapshot
+run micro_divide level=2
+run micro_delete
+stroke 0.44 0.50 0.56 0.50 0.4
+wait_value picture_strokes_laid == 3 30
+wait_idle
+expect_value moved_masked == 0
+expect_value moved_exact > 20
+run undo
+run mask_clear
+wait_idle
+
+# Hidden: masked afterwards only to count them.
+wait 0.5
+snapshot
+run hide_rect x0=0 x1=1 y0=-1 y1=1 inside=true
+stroke 0.44 0.50 0.56 0.50 0.4
+wait_value picture_strokes_laid == 4 30
+wait_idle
+expect_value moved_exact > 20
+run show_all
+run mask_rect x0=0.02 x1=1 y0=-1 y1=1
+wait_idle
+expect_value moved_masked == 0

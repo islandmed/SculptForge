@@ -6,11 +6,13 @@
 
 #include "app/PicturePick.h"
 #include "core/BVH.h"
+#include "core/Commands.h"
 #include "core/Document.h"
 #include "core/Precision.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptPoints.h"
+#include "core/ScreenSculptWeights.h"
 #include "core/Sculpt.h"
 #include "core/Stroke.h"
 #include "core/ThreadPool.h"
@@ -24,6 +26,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 
 using namespace sf;
 
@@ -1139,6 +1142,81 @@ TEST(screen_sculpt_points_read_before_the_press_are_the_same_or_read_again) {
     while (!taken.take(mesh, 1000)) CHECK(taken.holds(mesh, 32));
     CHECK(taken.holds(mesh, 32) && !taken.holds(mesh, 16));
     CHECK(sameDabs(strokeWith(h, mesh, &taken), want));
+}
+
+namespace {
+
+// The same over a mask or hidden faces, as the app presses: the mesh's own weight.
+std::vector<ScreenSculpt::OnMesh> strokeOver(const Hills& h, const Mesh& mesh, Taken* taken) {
+    ScreenSculpt pic;
+    CHECK(pic.begin(h.v, h.depth));
+    const ScreenSculpt::Dab d = h.dab(BrushType::Clay, 0.0f, 0.0f);
+    ScreenSculpt::Weight weight;
+    if (mesh.hasMask() || mesh.hasHidden()) weight = [&mesh](uint32_t v) { return PictureWeights::of(mesh, v); };
+    pic.ground(mesh, 32, &d, weight, false, {}, taken);
+    h.stroke(pic, BrushType::Clay, 0.0f);
+    return pic.onMesh(nullptr, nullptr);
+}
+
+Taken readAtRest(const Mesh& mesh) {
+    Taken all;
+    all.start(mesh, 32);
+    while (!all.take(mesh, 1000)) CHECK(all.holds(mesh, 32));
+    CHECK(all.weights.size() == (all.held ? all.who.size() : 0) && all.leans.size() == all.weights.size());
+    return all;
+}
+
+} // namespace
+
+// What a mask holds is read at rest with the points. Each way it, or the hidden faces, can change before the next press: the stroke is to the bit the one that
+// reads all of it at the press. `differs`: and not the one before the change, so an old weight would show.
+TEST(screen_sculpt_weights_read_before_the_press_are_never_old_ones) {
+    const Hills h;
+    Document doc;
+    doc.mesh = h.mesh;
+    doc.syncBvh();
+    doc.mesh.clearDirty();
+    CommandRegistry reg;
+    const auto run = [&](const char* name, const Args& args = {}) { CHECK(reg.execute(doc, name, args).ok); };
+    struct Way {
+        const char* name;
+        bool differs;
+        std::function<void()> change;
+    };
+    const Way ways[] = {
+        {"paint", true, [&] {
+             DabParams p;
+             p.center = h.at(0.3f, 0.0f), p.viewDir = -h.n, p.radius = 0.3f, p.strength = 1.0f;
+             CHECK(doc.sculptor.beginStroke(doc.mesh, "Mask", -1));
+             doc.sculptor.dabMask(doc.mesh, doc.bvh, p, Symmetry{false, false, false});
+             doc.undo.push(doc.sculptor.endStroke());
+         }},
+        {"blur", true, [&] { run("mask_blur", {{"iterations", 4.0}}); }},
+        {"undo of it", true, [&] { run("undo"); }},
+        {"invert", true, [&] { run("mask_invert"); }},
+        {"face group from it", false, [&] { run("facegroup_from_mask"); }},
+        {"hide all but the group", true, [&] { run("isolate_facegroup", {{"group", double(doc.mesh.facegroupAt(0))}}); }},
+        {"undo of it", true, [&] { run("undo"); }},
+        {"a Micro level and back", false, [&] { run("micro_divide", {{"level", 2.0}}), run("micro_delete"); }},
+        {"clear", true, [&] { run("mask_clear"); }},
+        {"hide with no mask", true, [&] { run("isolate_facegroup", {{"group", double(doc.mesh.facegroupAt(0))}}); }},
+        {"show all", true, [&] { run("show_all"); }},
+    };
+    for (const Way& w : ways) {
+        Taken taken = readAtRest(doc.mesh);
+        const auto before = strokeOver(h, doc.mesh, nullptr);
+        Taken still = taken;
+        CHECK(sameDabs(strokeOver(h, doc.mesh, &still), before)); // (nothing changed: what was read is what the press reads)
+        w.change();
+        CHECK(!taken.holds(doc.mesh, 32)); // before the renderer has it,
+        doc.mesh.clearDirty();
+        CHECK(!taken.holds(doc.mesh, 32)); // and after
+        const auto now = strokeOver(h, doc.mesh, nullptr);
+        const bool same = sameDabs(strokeOver(h, doc.mesh, &taken), now), other = !sameDabs(before, now);
+        std::printf("weights read at rest, then %s: %s, %s\n", w.name, same ? "the new ones" : "OLD ONES", other ? "another stroke than before" : "the stroke as before");
+        CHECK(same);
+        CHECK(other == w.differs);
+    }
 }
 
 // Two copies of a Part, one small stroke on each at different places: as many points, as many undo steps, and all but a few points the same.
