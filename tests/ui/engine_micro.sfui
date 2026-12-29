@@ -1,6 +1,7 @@
 # cold (the number of points that counts as heavy, and the switch, are read once per process)
 # A big brush on a Micro level, painted on the picture: it leaves on the level's base what today's brush leaves, one undo step a stroke, and it is on the
-# mesh as soon as the pen lifts. A brush too small for the base goes the way it did before (its strokes are the grid's).
+# mesh as soon as the pen lifts. (engine_micro_turned, engine_micro_spray: the rest of it;
+# in one it took 168 s on GitHub's ARM machine, 12-29.)
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=7
 camera 0 0
@@ -46,34 +47,3 @@ expect_value picture_strokes_laid == 2
 expect_value mesh_moved < $high1*0.15
 run undo
 expect_value mesh_state_hash == $before
-# a view turned right after the lift has the stroke
-stroke 0.35 0.45 0.65 0.45 0.4
-camera 30 10
-expect_value picture_strokes_laid == 3
-expect_value picture_strokes_waiting == 0
-wait_idle
-expect_value view_stale < 0.00001
-run undo
-camera 0 0
-wait_idle
-# too small for the base
-brush_size 20
-wait 0.3
-stroke 0.35 0.45 0.65 0.45 0.4
-wait_idle
-expect_value picture_strokes_laid == 3
-expect_value picture_strokes_before == 1
-# Spray: its dabs differ in size, so on a Micro level it goes the way it did before
-brush_size 120
-click "Stroke##palette.stroke"
-click "Spray##stroke"
-expect_value stroke_type != 0
-key escape
-wait 0.3
-run undo
-wait_idle
-expect_value mesh_state_hash == $before
-stroke 0.35 0.45 0.65 0.45 0.4
-wait_idle
-expect_value picture_strokes_laid == 3
-expect_value mesh_state_hash != $before

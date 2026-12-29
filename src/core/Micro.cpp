@@ -729,16 +729,16 @@ void microNodeRoomReady(const Mesh& m, const BVH& bvh) {
 
 void microFullNear(Mesh& m, const BVH& bvh, std::span<const glm::vec4> balls) {
     if (!m.micro || !m.micro->focus || !microMatches(m)) return;
-    std::vector<uint32_t> tiles, near;
+    std::vector<uint32_t> tiles, met; // (not "near": windows.h takes that word)
     for (const glm::vec4& b : balls) {
-        microQueryTriangles(m, bvh, glm::vec3(b), b.w, near);
-        tiles.insert(tiles.end(), near.begin(), near.end());
+        microQueryTriangles(m, bvh, glm::vec3(b), b.w, met);
+        tiles.insert(tiles.end(), met.begin(), met.end());
     }
-    const size_t met = tiles.size();
+    const size_t all = tiles.size();
     std::sort(tiles.begin(), tiles.end());
     tiles.erase(std::unique(tiles.begin(), tiles.end()), tiles.end());
     static const bool trace = [] { const char* e = std::getenv("SF_MICRO_TRACE"); return e && e[0] == '1'; }();
-    if (trace) std::fprintf(stderr, "micro full near: %zu balls met %zu tiles, %zu of them different\n", balls.size(), met, tiles.size());
+    if (trace) std::fprintf(stderr, "micro full near: %zu balls met %zu tiles, %zu of them different\n", balls.size(), all, tiles.size());
     m.micro->focus->ensureFull(*m.micro, tiles, false);
 }
 
