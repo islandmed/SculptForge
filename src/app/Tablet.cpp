@@ -185,7 +185,9 @@ void App::keepImGuiOnPen() {
     }
     const bool soft = penSoftCursor();
     io.MouseDrawCursor = soft && !viewportCursorWanted(); // over the view the brush ring is the cursor
-    if (!soft && (!penInProximity_ || clickClockNs() - lastPenNs_ >= 1000000000ull)) return;
+    // A take plays its own pointer: in a real window the backend put the system's in its place, and a script's drag on a slider let go of it.
+    const bool take = takeRunning() && io.MouseSource != ImGuiMouseSource_TouchScreen; // (a finger's pointer leaves, above)
+    if (!take && !soft && (!penInProximity_ || clickClockNs() - lastPenNs_ >= 1000000000ull)) return;
     io.AddMousePosEvent(mouseX_, mouseY_);
 }
 

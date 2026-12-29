@@ -4,6 +4,7 @@
 // LayAhead on a thread beside the pen's, with a small pool of its own. One stroke at a time.
 #pragma once
 
+#include "core/PictureMemory.h"
 #include "core/ScreenSculptAhead.h"
 
 #include <atomic>
@@ -36,6 +37,7 @@ public:
         ScreenSculpt::Scratch scratch;    // its weights, whole: nobody asks for more of them later
         const SymCopy* image = nullptr;   // lives as long as `held`
         size_t limit = size_t(512) << 20; // bytes of points; over it the stroke is laid without this
+        PictureMemory* account = nullptr; // told what is kept here (but Boxes: whoever makes `beside`), and it may say no as `limit` does. Lives as long as this
         bool shows = false;
         size_t batch = 64; // dabs laid in one go at most: more of them are cheaper, but a reader's news and take() wait for them
         LayAhead::Beside beside;
@@ -66,10 +68,18 @@ public:
         size_t batches = 0, dabs = 0, bytes = 0; // the most it held
         double again = 0.0; // ms of it finding their places anew
         double ms = 0.0, longest = 0.0;          // laying; one batch
-        bool over = false;                       // the limit
+        bool over = false;                       // the limit, or the account said no
+        bool unshown = false;                    // the account was short: the pen was given nothing newer from then on
         LayAhead::Cost cost;
     };
     Figures figures() const; // of the last stroke
+
+    // What strokes laid ahead have left in the process: their points are freed, but in pages so small that the allocator may keep them for itself. Bytes, since the last
+    // giveBack() that was carried out.
+    size_t owed() const;
+    // `back` is called on the thread, once, as soon as no stroke is in hand: to give that memory back to the system (it holds the allocator's lock for tens of ms, so
+    // only the caller knows when). Forgotten if a stroke begins before.
+    void giveBack(std::function<void()> back);
 
 private:
     struct Job {
@@ -92,6 +102,8 @@ private:
     std::shared_ptr<Job> job_;
     std::deque<std::shared_ptr<Job>> gone_;
     Figures figures_;
+    size_t owed_ = 0;
+    std::function<void()> back_;
     bool end_ = false;
     std::thread thread_;
 };

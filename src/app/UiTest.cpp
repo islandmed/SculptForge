@@ -1151,6 +1151,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "clay_deep_mesh") return double(app_.doc_.sculptor.clayKeptDeep()); // the same, of the brush on the mesh
     if (name == "dabs_thinned") return double(app_.dabsThinned_); // dabs the brush on the mesh left out to keep up with the pointer, since the start
     if (name == "picture_strokes_not_ahead") return double(app_.pictureLaid_) - double(app_.pictureAheadUsed_.load()); // ... of them, those without a dab laid beside the pen
+    if (name == "picture_memory_given_back") return double(app_.pictureGivenBack_.load()); // so often, at rest
     if (name == "picture_dabs_again_ahead") return app_.pictureAhead_ ? double(app_.pictureAhead_->doneAgain()) : 0.0; // dabs of the stroke in hand done again beside the pen by now
     if (name == "picture_strokes_again_ahead") return double(app_.pictureAgainAhead_.load()); // begun on a standing picture and done again beside the pen, all or part
     if (name == "picture_strokes_waiting") return double(app_.pictureStrokes_.size());
@@ -8742,7 +8743,8 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
                 "pen_enter", "pen_press", "pen_sample", "pen_lift", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "click_item_twice", "wheel", "trackpad_scroll", "trackpad_pinch", "mouse_move", "mouse_by", "click_here",
                 "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "finger_nav", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag", "set_left_handed"};
-            if (!checks && !(tests && verb == "action") && !allowed.count(verb)) { // (a test's take may set the app up by its own commands)
+            const bool layGo = tests && verb == "env" && words.size() == 3 && words[1] == "SF_MOVE_LAY_MS"; // (lets a held stroke go; no other variable: a take can't lift what it is refused)
+            if (!checks && !layGo && !(tests && verb == "action") && !allowed.count(verb)) { // (a test's take may set the app up by its own commands)
                 error = scriptName_ + ":" + std::to_string(n) + ": '" + verb +
                         "' can't be used in a benchmark take (only input, the camera and waits play in real time)";
                 return false;

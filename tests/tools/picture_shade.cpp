@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -193,7 +194,14 @@ int main() {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
     SDL_Window* window = SDL_CreateWindow("picture_shade", 64, 64, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
     SDL_GLContext context = window ? SDL_GL_CreateContext(window) : nullptr;
-    if (!context) return std::fprintf(stderr, "OpenGL: %s\n", SDL_GetError()), 2;
+    if (!context) {
+        std::fprintf(stderr, "OpenGL: %s\n", SDL_GetError());
+        // Only the job whose container has no OpenGL says so (ci.yml, CY2026). Everywhere else a missing card is red.
+        const char* none = std::getenv("SF_NO_OPENGL_IN_JOB");
+        if (!none || std::strcmp(none, "1") != 0) return 2;
+        std::printf("SKIPPED: this job has no OpenGL (SF_NO_OPENGL_IN_JOB=1)\n");
+        return 77;
+    }
     SDL_GL_MakeCurrent(window, context);
     if (const char* missing = gl::load([](const char* n) { return reinterpret_cast<gl::GenericProc>(SDL_GL_GetProcAddress(n)); })) return std::fprintf(stderr, "no %s\n", missing), 2;
     std::printf("%s\n", reinterpret_cast<const char*>(gl::GetString(GL_RENDERER)));

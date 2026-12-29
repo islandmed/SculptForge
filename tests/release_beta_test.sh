@@ -107,9 +107,10 @@ case "\$*" in
     printf '{"workflow_runs": [{"id": 88, "path": ".github/workflows/ci.yml", "status": "completed", "conclusion": "success", "event": "workflow_dispatch",
       "created_at": "2026-01-01T00:00:00Z", "head_repository": {"full_name": "islandmed/SculptForge"}, "head_commit": {"tree_id": "%s"}, "head_sha": "%040d"}]}\n' "\${FULL_TREE:-none}" 0 ;;
   "api repos/islandmed/SculptForge/actions/runs/88/jobs"*)
-    python3 -c 'import json; print(json.dumps({"jobs": [{"name": n, "conclusion": "success"} for n in ["Windows (%d/4)" % i for i in (1, 2, 3, 4)] + ["macOS (1/1)",
-      "Linux ARM64 (1/2)", "Linux ARM64 (2/2)", "Linux x86_64 (1/3)", "Linux x86_64 (2/3)", "Linux x86_64 (3/3)", "Oldest Linux headers", "VFX Reference Platform CY2026 build (x)",
-      "VFX Reference Platform CY2027 build (x)", "Blender add-on (x)"]]}))' ;;
+    # (as many green jobs of each kind as the rule itself asks for, so new parts in ci.yml need no change here)
+    python3 -c 'import json, sys; sys.dont_write_bytecode = True; sys.path.insert(0, "$S/repo/tools/ci"); from full_reuse import NEED; b, end = chr(92), chr(36)
+name = lambda rx, i: rx.split("|")[0].strip("^" + end).replace(b + "d+", str(i)).replace(b, "").replace(".*", "CY%d" % i)
+print(json.dumps({"jobs": [{"name": name(rx, i), "conclusion": "success"} for _, rx, need in NEED for i in range(1, need + 1)]}))' ;;
   "run list"*) echo 7 ;;
   "run view"*"-q .status"*) echo completed ;;
   "run view"*"-q .conclusion"*) echo success ;;

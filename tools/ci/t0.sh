@@ -312,7 +312,7 @@ if [ $rc -eq 0 ] && [ -n "$ran" ]; then result=green
 else
   # Red: what failed (ctest's list from the first run, run.py's FAILED / over-budget lines), then their output.
   { echo "LastTestsFailed.log:"; cat build/Testing/Temporary/LastTestsFailed.log 2>/dev/null
-    grep -E '^(FAILED|over budget|GPU lost): ' "$out/ctest.log"; } > "$out/failed.txt"
+    grep -E '^(FAILED|CRASHED|over budget|GPU lost): ' "$out/ctest.log"; } > "$out/failed.txt"
   failed=$( { sed -n 's/^FAILED: \([^ ]*\)$/\1/p; s/^over budget: \([^ ]*\).*/\1/p' "$out/ctest.log"; } | sort -u | tr '\n' ' ')
   [ -z "$failed" ] && failed=$(sed -n 's/^[0-9]*://p' build/Testing/Temporary/LastTestsFailed.log 2>/dev/null | sort -u | tr '\n' ' ')
   if [ -n "$failed" ]; then
@@ -326,6 +326,9 @@ else
   mkdir -p "$out/ui-fails"
   find build/ui-shots -type f \( -name 'replay-*.sfui' -o -name 'FAIL-*.png' \) 2>/dev/null | head -40 | while read -r f; do
     cp "$f" "$out/ui-fails/$(basename "$(dirname "$f")")-$(basename "$f")"
+  done
+  for f in build/crashes/*/try-?.txt; do # (what a crashed test said, first try and retry: tools/test/run.py)
+    [ -f "$f" ] && cp "$f" "$out/ui-fails/crash-$(basename "$(dirname "$f")")-$(basename "$f")"
   done
 fi
 # SF_T0_SHOTS=1 on a filter run (.t0-filter line 3): the tests' pictures go with the result, FAIL-*.png too, so a red run's never look

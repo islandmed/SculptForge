@@ -85,4 +85,13 @@ if infra_retry 115 >/dev/null 2>&1; then fail "a cancelled run was rerun"; fi
 setup failure "Linux: Install build dependencies" "Temporary failure resolving" pass
 infra_retry 116 >/dev/null 2>&1 || fail "a setup failure was not rerun"
 [ "$(reruns)" = 1 ] || fail "setup rerun count"
+
+# 6. a crashed test: no rerun, though it passed on run.py's own retry or a setup step failed beside it; the reason names it
+CRASHLOG=$'Windows (1/4)\tUNKNOWN STEP\t2026-12-28T18:32:58Z CRASHED: unit_6of16 (SEGFAULT): crashed, passed on retry: RED'
+for step in "$TESTSTEP" "Linux: Install build dependencies"; do
+    setup failure "$step" "$TESTLOG"$'\n'"$CRASHLOG" pass
+    if infra_retry 117 >/dev/null 2>&1; then fail "a run with a crash was rerun ($step)"; fi
+    [ "$(reruns)" = 0 ] || fail "crash rerun ($step)"
+    grep -q "^crashed: unit_6of16 (SEGFAULT); " <<<"$INFRA_WHERE" || fail "the crash is not named: $INFRA_WHERE"
+done
 echo "release_rerun ok"

@@ -286,6 +286,7 @@ void App::screenFirstGround() {
         picture_->pic.doubt();
     picture_->pic.ground(doc_.mesh, picture_->press, &pictureTaken_);
     pictureTakenAll_ = false;
+    PictureMemory::shared().press(availableMemoryBytesCached());
     if (quiet && !picture_->covered) screenFirstLayAhead(); // (beside covered faces the weights are only whole at the lay)
     SDL_Log("picture stroke: %zu points of the model go along, taken in %.1f ms (%zu read before the press; by %.1f ms all over, %.1f denser ones, %.1f of no triangle, %.1f end)", picture_->pic.groundPoints(), msSince(t0), before,
             double(picture_->pic.groundMs()[0]), double(picture_->pic.groundMs()[1]), double(picture_->pic.groundMs()[2]), double(picture_->pic.groundMs()[3]));
@@ -319,7 +320,12 @@ bool App::screenFirstAheadBegin(bool again) {
         };
         s.tell = [pick = p.againPick](std::shared_ptr<const LayAhead::Seen> seen) { pick->ahead(std::move(seen)); };
     }
-    if (s.shows) s.beside = [maker = std::make_shared<RayBoxesMaker>(doc_.mesh, doc_.bvh)](const LayAhead::Seen* before, const LayAhead::Seen& now, const std::function<bool()>& unread) { return maker->make(before, now, unread); };
+    s.account = &PictureMemory::shared();
+    if (s.shows) s.beside = [maker = std::make_shared<RayBoxesMaker>(doc_.mesh, doc_.bvh)](const LayAhead::Seen* before, const LayAhead::Seen& now, const std::function<bool()>& unread) {
+        auto boxes = maker->make(before, now, unread);
+        PictureMemory::shared().has(PictureMemory::Kind::Boxes, RayBoxes::kept(boxes.get(), before));
+        return boxes;
+    };
     if (pictureAhead_->begin(std::move(s))) return true;
     SDL_Log("picture stroke: not laid ahead, another one still is");
     return false;
@@ -342,6 +348,28 @@ void App::screenFirstAheadNext() {
         }
     }
     if (p.laidAhead == Ahead::Again) pictureAhead_->ask(&p, p.pic.askedFrom(pictureAhead_->asked(&p)));
+}
+
+// A second after the last stroke, never between two quick ones: the next would only take the same pages again, and may not wait for the allocator's lock.
+void App::screenFirstGiveBack() {
+    constexpr size_t kLeast = size_t(32) << 20;
+    constexpr double kStill = 1.0;
+    static const bool off = [] { const char* v = std::getenv("SF_PICTURE_GIVE_BACK"); return v && *v == '0'; }(); // (to measure what it would be without)
+    if (off || !pictureAhead_ || pictureAhead_->owed() < kLeast) return;
+    if (screenFirst_ != ScreenFirst::Off || picture_ || !pictureStrokes_.empty() || !pictureOnMesh_.empty() || drag_ != Drag::None || holdingPointer_ || strokeDraining() || solverBusy() || afterLiftBusy()) {
+        pictureStillAt_ = 0.0; // (the frame after it is done asks again)
+        return;
+    }
+    const double now = double(SDL_GetTicksNS()) * 1e-9;
+    if (pictureStillAt_ == 0.0) pictureStillAt_ = now;
+    if (const double left = pictureStillAt_ + kStill - now; left > 0.0) return redrawIn(left + 0.01);
+    pictureStillAt_ = 0.0;
+    pictureAhead_->giveBack([this] {
+        const Uint64 t0 = SDL_GetTicksNS();
+        const size_t bytes = trimProcessMemory();
+        SDL_Log("picture stroke: at rest: %.0f MB of what strokes laid ahead left behind given back in %.1f ms", double(bytes) * 1e-6, msSince(t0));
+        ++pictureGivenBack_;
+    });
 }
 
 void App::screenFirstAway() {
@@ -592,6 +620,7 @@ void App::screenFirstShow() {
     afterLiftStep();
     screenFirstNear();
     screenFirstForget();
+    screenFirstGiveBack();
     if (pictureRest_) {
         const Mesh& mesh = doc_.mesh;
         PictureRest now;
@@ -751,6 +780,7 @@ void App::screenFirstLay(PictureStroke& p) {
         ~Rest() {
             if (worker) worker->rest(p);
             p->againPick.reset(); // (nor what it kept of the mesh)
+            PictureMemory::shared().has(PictureMemory::Kind::Lists, 0);
         }
     } rest{pictureAhead_.get(), &p};
     LayAhead* const ahead = pictureAhead_ ? pictureAhead_->take(&p) : nullptr;
@@ -842,6 +872,21 @@ void App::screenFirstLay(PictureStroke& p) {
     }
     pictureScratch_.stopped = stopped;
     pic.lay(doc_.mesh, pictureScratch_, points, moves, fits ? ahead : nullptr);
+    {
+        using Kind = PictureMemory::Kind;
+        PictureMemory& m = PictureMemory::shared();
+        m.has(Kind::Lists, points.capacity() * sizeof(uint32_t) + moves.capacity() * sizeof(glm::vec3));
+        const auto mb = [](size_t bytes) { return double(bytes) * 1e-6; };
+        const LayAheadWorker::Figures f = pictureAhead_ ? pictureAhead_->figures() : LayAheadWorker::Figures{};
+        const auto parts = [&](const auto& of) {
+            char text[256];
+            std::snprintf(text, sizeof text, "at rest %.0f, the ray's corners %.0f and boxes %.0f, laid ahead %.0f, older pages %.0f, boxes %.0f, a mask's list %.0f, Smooth's points %.0f, the lay's lists %.0f", mb(of(Kind::Rest)), mb(of(Kind::Corners)),
+                          mb(of(Kind::RayBoxes)), mb(of(Kind::Ahead)), mb(of(Kind::Copies)), mb(of(Kind::Boxes)), mb(of(Kind::Weights)), mb(of(Kind::Walk)), mb(of(Kind::Lists)));
+            return std::string(text);
+        };
+        SDL_Log("picture stroke: kept beside the model, MB: %s; at the most since the last press %.0f of %.0f: %s%s%s", parts([&](Kind k) { return m.of(k); }).c_str(), mb(m.peak()), mb(m.limit()),
+                parts([&](Kind k) { return m.atPeak(k); }).c_str(), f.over ? "; SHORT: not laid ahead" : "", f.unshown ? "; SHORT: the pen was given no newer pages" : "");
+    }
     if (ahead || anew) {
         pictureAheadUsed_ += fits, pictureAgainAhead_ += fits && againAhead > 0;
         const LayAheadWorker::Figures f = pictureAhead_->figures();
