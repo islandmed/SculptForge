@@ -51,6 +51,7 @@ The button at the bottom of **Tool > Cut**, **Trim Unmasked**, keeps what you ma
 click with nothing to set: mask the part to keep ([Masking](masking.md)), then press it. A triangle counts as masked when
 its corners' mask averages above 50%; a quad goes in or out whole. Hidden triangles stay, the mask is cleared on what is
 left so you can sculpt it at once, and **Ctrl+Z** brings the rest back. Without a mask the button is grayed out and says so.
+The edge follows the triangles, so on a coarse mesh it has steps: subdivide before masking for a finer one.
 Script: `trim_unmasked`.
 
 ## What the cut keeps

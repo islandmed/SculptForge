@@ -1,0 +1,11 @@
+# Trim unmasked on a dense model, in German: what it says at the top has to be readable to its end (its way back stands last).
+ui_language de
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=8
+camera 0 0
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100000
+run trim_unmasked
+expect_value triangles < 700000
+expect_text "triangles. Ctrl+Z undoes it"
+shot trim_unmasked_message

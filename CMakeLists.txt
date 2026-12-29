@@ -3134,6 +3134,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(facegroup_ctrl_w_repeat_1440 facegroup_ctrl_w_repeat --size 1440x900) # Ctrl+W 50 times, a faint mask says why
     sculptforge_ui_test(trim_unmasked_1440 trim_unmasked --size 1440x900) # Tool > Cut: Trim unmasked, one click
     sculptforge_ui_test(trim_unmasked_2880 trim_unmasked --size 2880x1800)
+    sculptforge_ui_test(trim_unmasked_message_1440 trim_unmasked_message --size 1440x900) # its message fits the title bar on a dense model
+    sculptforge_ui_test(trim_unmasked_message_2880 trim_unmasked_message --size 2880x1800)
     sculptforge_ui_test(gizmo_copy_drag_1440 gizmo_copy_drag --size 1440x900) # Ctrl+drag a Gizmo handle copies the unmasked part inside the Part
     sculptforge_ui_test(gizmo_copy_drag_2880 gizmo_copy_drag --size 2880x1800)
     sculptforge_ui_test(parts_duplicate_several_1440 parts_duplicate_several --size 1440x900) # Duplicate several Parts and a folder

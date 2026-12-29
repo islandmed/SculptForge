@@ -1205,8 +1205,8 @@ void registerFaceGroupCommands(CommandRegistry& reg) {
                  Mesh out = extractTriangles(doc.mesh, keep);
                  out.mask.clear();
                  doc.replaceMeshUndoable(std::move(out), "Trim Unmasked");
-                 return {true, "Trimmed " + std::to_string(removed) + " unmasked triangles, " +
-                                   std::to_string(doc.mesh.triangleCount()) + " left (Ctrl+Z brings them back)"};
+                 // (Short: the title bar has room for about 58 letters, and how many are left stands right beside it.)
+                 return {true, "Trimmed " + std::to_string(removed) + " triangles. Ctrl+Z undoes it"};
              }});
 }
 
