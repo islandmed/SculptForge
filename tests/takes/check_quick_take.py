@@ -62,9 +62,10 @@ def quick():
     # to. The mesh takes the stroke, and it is today's to the bit. With SF_PICTURE_BY_PROCESSOR=1 the same strokes are on that picture (so the check above can fail).
     plays = (("today", {"SF_SCREEN_FIRST_VERTICES": "100000000"}, 0, 0, 0), ("parts", {"SF_PICTURE_FAIL": "2"}, 0, 1, 1), ("processor", {"SF_PICTURE_CARD": "0"}, 0, 0, 2),
              ("processor-may", {"SF_PICTURE_CARD": "0", "SF_PICTURE_BY_PROCESSOR": "1"}, 2, 0, 0))
+    # (SF_STROKE_BACKLOG=0: the brush on the mesh leaves out waiting dabs to keep up with the pen, a stroke that waited for its picture has all of them.)
     outs = {}
     for name, more, moved, none, refused in plays:
-        log, outs[name] = play(name, "quick_parts", **more)
+        log, outs[name] = play(name, "quick_parts", SF_STROKE_BACKLOG="0", **more)
         want(name, log, "moved by the processor", moved)
         want(name, log, "no picture to paint on, the mesh takes this stroke (it would go by the processor)", none)
         want(name, log, "no picture to paint on", none)

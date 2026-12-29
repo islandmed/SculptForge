@@ -13,6 +13,8 @@ drag_frames 0.44 0.44 0.56 0.50 8 alone
 wait_value picture_strokes_waiting == 0 60
 wait_value stroke_draining == 0 60
 wait_idle 30
+expect_value dabs_asked > 8
+expect_value dabs_unaccounted == 0 # none lost, none laid twice
 run export_ply path=alone-after.ply
 wait_idle 30
 run part_append type=sphere name=Cover
@@ -27,5 +29,7 @@ drag_frames 0.37 0.50 0.42 0.50 8 parts
 wait_value picture_strokes_waiting == 0 60
 wait_value stroke_draining == 0 60
 wait_idle 30
+expect_value dabs_asked > 8
+expect_value dabs_unaccounted == 0 # none lost, none laid twice
 run export_ply path=parts-after.ply
 wait_idle 30
