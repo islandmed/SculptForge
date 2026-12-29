@@ -10283,7 +10283,7 @@ constexpr Entry kFrench[] = {
     {"Grille", "Grille"},
     {"Cooling fins", "Ailettes de refroidissement"},
     {"Handle", "Poignée"},
-    {"Eye bolt", "Piton à œil"},
+    {"Eye bolt", "Piton à oeil"},
     {"Socket", "Prise"},
     {"Base height", "Hauteur du socle"},
     {"Blades", "Pales"},

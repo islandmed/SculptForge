@@ -547,6 +547,7 @@ void App::drawRecipePartsOverlay() {
                 const ImVec2 text(p.x - size.x * 0.5f, p.y + 18.0f * uiScale_);
                 dl->AddText(ImVec2(text.x + 1, text.y + 1), IM_COL32(0, 0, 0, 200), name);
                 dl->AddText(text, IM_COL32_WHITE, name);
+                ImGui::LogText("%s\n", name);
             }
         }
     }
@@ -562,9 +563,12 @@ void App::drawRecipePartsOverlay() {
     else if (placing) line = tr("Click the sculpt to place it. Press and drag to size it.");
     else line = tr("Pick a part, then click the sculpt.");
     const ImVec2 size = ImGui::CalcTextSize(line.c_str());
-    const ImVec2 pad(12.0f * uiScale_, 7.0f * uiScale_), at(cr.x + (cr.w - size.x) * 0.5f, cr.y + 14.0f * uiScale_ + pad.y);
+    // (below the History strip when that is along the top)
+    const float top = std::max(cr.y, wholeCanvasRect().y + timelineTopInset_);
+    const ImVec2 pad(12.0f * uiScale_, 7.0f * uiScale_), at(cr.x + (cr.w - size.x) * 0.5f, top + 14.0f * uiScale_ + pad.y);
     dl->AddRectFilled(ImVec2(at.x - pad.x, at.y - pad.y), ImVec2(at.x + size.x + pad.x, at.y + size.y + pad.y), IM_COL32(28, 26, 28, 225), 6.0f * uiScale_);
     dl->AddText(at, IM_COL32_WHITE, line.c_str());
+    ImGui::LogText("%s\n", line.c_str()); // (drawn by hand: UI tests read the log as the screen's text)
 }
 
 void App::drawRecipePartsPanel() {
