@@ -30,6 +30,8 @@ env SF_SHADE_LIVE 1
 key ctrl+z
 print micro_pending_coarse
 expect_value view_stale < 0.02
+wait_value micro_live_clusters == 0 120
+env SF_SHADE_LIVE 2
 key ctrl+z
 print micro_pending_coarse
 expect_value view_stale < 0.02
