@@ -247,6 +247,7 @@
     "insertPivotAt": 0,
     "insertNewPart": true,
     "insertPreview": true,
+    "recipePartsSeen": false,
     "maskShapeVisibleOnly": false,
     "facingAngle": 180,
     "dyntopoSmoothRemesh": 1,
