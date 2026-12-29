@@ -422,6 +422,19 @@ def outputs(junit):
     return {tc.get("name"): "".join(so.text or "" for so in tc.iter("system-out")) for tc in root.iter("testcase")}
 
 
+def near_lines(text):
+    """The bars a test let pass, or not, by another compiler's twentieth ("NEAR: ..", "OVER: ..", test_screen_sculpt_ground.cpp), each with
+    its TEST case: shown on a pass too, so that what is let pass is seen."""
+    out, waiting = [], []
+    for line in text.splitlines():
+        if re.match(r"\s*(NEAR|OVER): ", line):
+            waiting.append(line.strip())
+        elif m := re.match(r"\[( OK |FAIL)\] (\S+)", line):
+            out += [f"{x} ({m[2]})" for x in waiting]
+            waiting = []
+    return out + waiting
+
+
 INNER = re.compile(r"^\[ OK \] (\S+) \((\d+) ms\)$", re.M)
 
 
@@ -577,6 +590,9 @@ def run_tests(argv=None):
             for n, text in outputs(os.path.join(tmp, "a.xml")).items():  # a speed check's numbers show on a pass too, and it gets no rerun
                 if "timing" in labels.get(n, []):
                     print(f"\n{n}:\n{text.strip()}", flush=True)
+            for n, text in outputs(os.path.join(tmp, "a.xml")).items():
+                for line in near_lines(text):
+                    print(f"{n}: {line}", flush=True)
             flaky, why = [], {}
             if failed:
                 print(f"\nrerunning {len(failed)} failed test(s) once: {' '.join(failed)}", flush=True)

@@ -46,7 +46,7 @@ click "Standard##brush.standard"
 wait 0.2
 env SF_MOVE_LAY_MS 2500
 view_drag 0.39 0.56 0.43 0.53 0.4
-expect_value picture_strokes_waiting == 1
+wait_value picture_strokes_waiting == 1 30
 expect_value stroke_draining == 1
 click "Move##brush.move"
 wait 0.2
@@ -76,7 +76,7 @@ click "Standard##brush.standard"
 wait 0.2
 env SF_MOVE_LAY_MS 2500
 view_drag 0.39 0.56 0.43 0.53 0.4
-expect_value picture_strokes_waiting == 1
+wait_value picture_strokes_waiting == 1 30
 expect_value stroke_draining == 1
 click "Move##brush.move"
 wait 0.2

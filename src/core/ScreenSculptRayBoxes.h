@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <span>
@@ -31,6 +32,8 @@ public:
     // nullptr: no point under this node has moved, so the tree's own box holds (or the node is inside a bunch).
     const Box* of(uint32_t node) const;
     size_t bytes() const;
+    // What is kept of them once make() has given `made` for the page after `before`: broken off (null), the page before's boxes go on in the new one.
+    static size_t kept(const RayBoxes* made, const LayAhead::Seen* before) { return made ? made->bytes() : before && before->beside ? static_cast<const RayBoxes*>(before->beside.get())->bytes() : 0; }
 
 private:
     friend class RayBoxesMaker;
@@ -48,8 +51,8 @@ class RayBoxesMaker {
 public:
     // Both borrowed until the stroke ends; the tree is the mesh's own, as they are before the stroke.
     RayBoxesMaker(const Mesh& mesh, const BVH& tree) : mesh_(mesh), tree_(tree) {}
-    // LayAhead::Beside: for `now`, given the one before with what this made of it (nullptr: none yet). MeshRay::laid() finds it in Seen::beside.
-    std::shared_ptr<const RayBoxes> make(const LayAhead::Seen* before, const LayAhead::Seen& now);
+    // LayAhead::Beside: for `now`, given the one before with what this made of it (nullptr: none yet). MeshRay::laid() finds it in Seen::beside. `unread`: then nullptr, soon.
+    std::shared_ptr<const RayBoxes> make(const LayAhead::Seen* before, const LayAhead::Seen& now, const std::function<bool()>& unread = {});
 
 private:
     uint32_t bunchOf(uint32_t leaf) const;

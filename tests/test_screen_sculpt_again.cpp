@@ -88,7 +88,7 @@ TEST(screen_sculpt_a_stroke_begun_before_the_last_is_laid_comes_out_as_if_it_had
     // Along the outline; across that and over the outline; back over both.
     const Way ways[3] = {{{rim - 14.0f, mid - 70.0f}, {rim - 10.0f, mid + 60.0f}}, {{rim - 90.0f, mid - 30.0f}, {rim + 12.0f, mid + 25.0f}}, {{rim - 20.0f, mid + 60.0f}, {rim - 60.0f, mid - 60.0f}}};
     float worstKept = 0.0f;
-    for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease})
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease, BrushType::Trim}) // (Trim: plain cuts to its floor)
         for (const bool in : {false, true}) {
             ScreenSculpt::Dab d;
             d.radius = 40.0f, d.strength = 0.8f, d.brush = brush, d.invert = in;
