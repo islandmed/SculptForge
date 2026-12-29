@@ -934,6 +934,10 @@ void App::screenFirstBack(PictureStroke::Lay& lay) {
     mesh.normalsChange = nullptr;
     renderer_.takeBackUpload(solver_->uploadId, mesh, solver_->upload);
     solver_->uploadReady = false;
+    if (!back) { // (can't be: then the stroke is still there, with its record, and becomes a step; the renderer has to see it)
+        SDL_Log("picture stroke: WRONG: it can't be put back, it stays on the mesh");
+        mesh.markDirtyRange(0, uint32_t(mesh.vertexCount()));
+    }
     // The places are the record's own. Are the normals the old ones too, nothing has changed for anybody; else the marks stay, and the renderer gets them.
     const bool whole = back && lay.normals == 0;
     if (whole) mesh.backTo(lay.stamp);
@@ -1063,12 +1067,17 @@ bool App::screenFirstUndo() {
 bool App::screenFirstUndoMoved(const std::shared_ptr<PictureStroke>& p) {
     const Uint64 t0 = SDL_GetTicksNS();
     const std::shared_ptr<PictureStroke::Lay> lay = p->lay;
-    if (undoBroken() == 3 || pictureStrokes_.size() != 1 || !solver_ || lay->stamp == 0 || afterLiftBusy()) return false; // (it gets there, and is undone as any step)
+    // Else it gets there, and is undone as any step.
+    const auto late = [&](const char* why) { return SDL_Log("picture stroke: undo waits until the stroke is on the mesh: %s", why), false; };
+    if (undoBroken() == 3 || !solver_) return late("switched off");
+    if (pictureStrokes_.size() != 1) return late("others are laid before it");
+    if (lay->stamp == 0) return late("the mesh had changes the renderer did not have, or layers");
+    if (afterLiftBusy()) return late("it is on its way to the card");
     int moves = PictureStroke::Moves;
     if (!lay->turn.compare_exchange_strong(moves, PictureStroke::Back)) {
-        if (moves != PictureStroke::Laid) return false;
+        if (moves != PictureStroke::Laid) return late("it was not being laid");
         solver_->wait(); // (it is only just out, or was before this frame)
-        if (!solver_->done) return false; // (the renderer has it)
+        if (!solver_->done) return late("the renderer has it");
         lay->turn = PictureStroke::Back, lay->laid = false;
         solver_->goBack = lay;
         solver_->start();
