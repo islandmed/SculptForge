@@ -457,6 +457,9 @@ public:
     uint64_t strokeId() const { return strokeId_; } // this stroke's number (after endStroke: the last one's)
     // The points the stroke has moved so far, each once: the list endStroke() hands out in the record (moved, never copied).
     const std::vector<uint32_t>& strokePositions() const { return record_.positions.indices; }
+    // What moveVertices did in this stroke, undone from its own record: every point where it was, to the bit, the normals and the tree worked out as an undo
+    // step does. The stroke goes on, with nothing in its record. Not for a mesh with sculpt layers (false, nothing done).
+    bool takeBack(Mesh& mesh, BVH& bvh);
     // Each point's shell when the mesh has several, else null (also under Dynamic): for the covered-faces test.
     const std::vector<uint32_t>* coverShells(const Mesh& mesh);
     // As coverShells(), for a press on the picture: between strokes, where draft_ still says what the last stroke was.

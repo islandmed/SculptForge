@@ -8,7 +8,9 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <new>
 #include <tuple>
@@ -752,7 +754,19 @@ void Mesh::finishNormals(float* curvature, bool computeNormals) {
     dirtyBegin = std::min(dirtyBegin, scratchVerts_.front());
     dirtyEnd = std::max(dirtyEnd, scratchVerts_.back() + 1);
     if (!computeNormals) return;
+    std::atomic<uint64_t> change{0};
+    const auto summed = [this](uint32_t v) { // (each vertex its own number for its own bits: a sum in any order)
+        const auto bits = std::bit_cast<std::array<uint32_t, 3>>(normals[v]);
+        uint64_t h = (uint64_t(v) + 1) * 0x9E3779B97F4A7C15ull;
+        for (const uint32_t w : bits) h = (h ^ w) * 0xBF58476D1CE4E5B9ull, h ^= h >> 29;
+        return h;
+    };
     poolFor(scratchVerts_.size(), [&](size_t b, size_t e) {
+        if (normalsChange) {
+            uint64_t was = 0;
+            for (size_t i = b; i < e; ++i) was += summed(scratchVerts_[i]);
+            change.fetch_sub(was, std::memory_order_relaxed);
+        }
         for (size_t i = b; i < e; ++i) {
             // The faces around later vertices are scattered over memory: ask for them ahead (their triangles
             // 16 vertices ahead, by 8 ahead those triangles' corners).
@@ -793,7 +807,13 @@ void Mesh::finishNormals(float* curvature, bool computeNormals) {
             if (len > 1e-20f) normals[v] = sum / len;
             curvature[v] = corners && edges > 0.0f ? glm::dot(normals[v], around - p * float(corners)) / edges : 0.0f;
         }
+        if (normalsChange) {
+            uint64_t now = 0;
+            for (size_t i = b; i < e; ++i) now += summed(scratchVerts_[i]);
+            change.fetch_add(now, std::memory_order_relaxed);
+        }
     }, 4096);
+    if (normalsChange) *normalsChange += change.load();
 }
 
 int Mesh::addLayer(std::string name) {

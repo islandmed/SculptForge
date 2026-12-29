@@ -1154,6 +1154,10 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "picture_dabs_again_ahead") return app_.pictureAhead_ ? double(app_.pictureAhead_->doneAgain()) : 0.0; // dabs of the stroke in hand done again beside the pen by now
     if (name == "picture_strokes_again_ahead") return double(app_.pictureAgainAhead_.load()); // begun on a standing picture and done again beside the pen, all or part
     if (name == "picture_strokes_waiting") return double(app_.pictureStrokes_.size());
+    if (name == "picture_stage_held") return double(app_.pictureStage_.load()); // SF_PICTURE_HOLD: 1 moved, 2 packing, 3 packed, 4 going back
+    if (name == "picture_goes_back") return !app_.pictureStrokes_.empty() && app_.pictureStrokes_.front()->goesBack ? 1.0 : 0.0; // taken back from the mesh, not through yet
+    if (name == "picture_backs") return double(app_.pictureBacks_);            // strokes taken back while they moved the mesh
+    if (name == "picture_backs_whole") return double(app_.pictureBacksWhole_); // ... that left it as it was to the bit
     if (name == "picture_strokes_dropped") return double(app_.pictureDropped_); // taken back by Undo before they were on the mesh, since the start
     if (name == "undo_frames_over") return app_.undoFramesOver(); // (SF_UNDO_FRAMES; the log has the rest)
     if (name == "picture_strokes_undone") return double(app_.pictureUndone_.size()); // ... that Redo can bring back

@@ -40,6 +40,9 @@ struct App::StrokeSolver {
     uint32_t uploadId = 0;        // the active Part's renderer slot
     bool prepare = true;          // pack the upload on the thread
     App::PictureStroke* picture = nullptr; // a finalize batch's stroke on the picture, to lay first
+    std::shared_ptr<App::PictureStroke> held; // ... kept as long as the thread may read it
+    std::shared_ptr<App::PictureStroke::Lay> lay, goBack; // this laying of it; goBack: nothing but that, it was ready already
+    bool wentBack = false; // nothing to hand over
     bool grab = false;            // a finalize batch's Move drag the graphics card drew (App::LiveMove): the whole move, first
     int grabWaitMs = 0; // (tests: SF_MOVE_LAY_MS, a stroke's end takes that much longer once the pen is up, so the next input comes while it runs)
     std::atomic<bool> grabHeld{false}; // (tests: SF_MOVE_LAY_MS=held, until that is set to something else or somebody waits for the stroke: no machine is too slow for it)

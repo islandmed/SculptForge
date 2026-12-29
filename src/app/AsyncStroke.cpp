@@ -84,7 +84,7 @@ void App::StrokeSolver::start() {
 void App::StrokeSolver::wait() {
     // The main thread waits here for the stroke thread (it must: the mesh is the stroke's until it is done). A
     // wait of seconds is a frozen window (phoenix, Discord 11-05): say so in the log. (`batch` is only read there.)
-    grabHeld = false;
+    grabHeld = false, app.pictureHold_ = 0;
     std::unique_lock<std::mutex> lock(mutex_);
     const auto start = std::chrono::steady_clock::now();
     while (!idle_.wait_for(lock, std::chrono::seconds(2), [this] { return !busy_.load(std::memory_order_acquire); }))
@@ -93,6 +93,7 @@ void App::StrokeSolver::wait() {
 }
 
 bool App::StrokeSolver::waitFor(double seconds) {
+    app.pictureHold_ = 0; // (tests: whoever waits here gets no frame to let go in)
     std::unique_lock<std::mutex> lock(mutex_);
     return idle_.wait_for(lock, std::chrono::duration<double>(seconds), [this] { return !busy_.load(std::memory_order_acquire); });
 }
@@ -104,6 +105,21 @@ void App::StrokeSolver::loop() {
             wake_.wait(lock, [this] { return pending_ || quit_; });
             if (quit_) return;
             pending_ = false;
+        }
+        const auto over = [this] {
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                done = true;
+                busy_.store(false, std::memory_order_release);
+            }
+            idle_.notify_all();
+            wakeMainLoop();
+        };
+        if (const auto back = std::exchange(goBack, nullptr)) {
+            app.screenFirstBack(*back);
+            wentBack = true;
+            over();
+            continue;
         }
         probe.clear();
         radiusProbe.clear();
@@ -137,7 +153,7 @@ void App::StrokeSolver::loop() {
         }
         app.dabView_ = nullptr;
         const auto hold = [&](int most) { // (tests; not for a stroke Undo took back)
-            for (int ms = 0; (ms < most || grabHeld) && !(picture && picture->turn.load() == App::PictureStroke::Dropped); ms += 5) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            for (int ms = 0; (ms < most || grabHeld) && !(lay && lay->turn.load() == App::PictureStroke::Dropped); ms += 5) std::this_thread::sleep_for(std::chrono::milliseconds(5));
         };
         if (finalize) hold(grabWaitMs);
         const bool painted = finalize && picture;
@@ -150,8 +166,14 @@ void App::StrokeSolver::loop() {
             }();
             hold(delayMs);
             app.screenFirstLay(*picture);
-            dropped = picture->turn.load() == App::PictureStroke::Dropped, picture = nullptr;
+            dropped = lay->turn.load() == App::PictureStroke::Dropped, picture = nullptr;
+            if (!dropped) app.screenFirstHoldStage(1, *lay);
         }
+        // From here on Undo may still want it back: nothing below has to be finished then.
+        const auto back = [l = painted ? lay : nullptr] { return l && l->turn.load(std::memory_order_relaxed) == App::PictureStroke::Back; };
+        upload.before.kept = false; // (what it kept is an earlier stroke's until this one is packed)
+        if (painted && !dropped) upload.stopped = [this, back] { return app.screenFirstHoldStage(2, *lay), back(); };
+        else upload.stopped = nullptr;
         if (finalize && grab) {
             app.doc_.sculptor.grab(app.doc_.mesh, app.doc_.bvh, grabDelta);
         }
@@ -164,17 +186,17 @@ void App::StrokeSolver::loop() {
             kelvinSteps.clear();
             kelvinFar = false;
         }
-        if (finalize && !dropped) { // ... and what this round's own dabs left behind: else the main thread works it out, and packs those points once more
+        if (finalize && !dropped && !back()) { // ... and what this round's own dabs left behind: else the main thread works it out, and packs those points once more
             const auto t0 = std::chrono::steady_clock::now();
             app.doc_.sculptor.flushDraft(app.doc_.mesh, app.doc_.bvh);
             endWorkSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         }
         dabSeconds = batch.empty() ? 0.0 : spent / double(batch.size());
         const auto prepStart = std::chrono::steady_clock::now();
-        uploadReady = !dropped && prepare && app.renderer_.prepareStrokeUpload(uploadId, app.doc_.mesh, upload, app.doc_.sculptor.strokeCurvature());
-        if (finalize && uploadReady) app.renderer_.refineStrokeBoundsInto(uploadId, app.doc_.mesh, upload);
-        if (finalize && !dropped && uploadReady && painted) app.renderer_.coarseBaseInto(uploadId, app.doc_.mesh, upload);
-        if (finalize && !dropped) { // (nothing moves a point after this: finishStrokeNow looks)
+        uploadReady = !dropped && !back() && prepare && app.renderer_.prepareStrokeUpload(uploadId, app.doc_.mesh, upload, app.doc_.sculptor.strokeCurvature());
+        if (finalize && uploadReady && !back()) app.renderer_.refineStrokeBoundsInto(uploadId, app.doc_.mesh, upload);
+        if (finalize && !dropped && uploadReady && painted && !back()) app.renderer_.coarseBaseInto(uploadId, app.doc_.mesh, upload);
+        if (finalize && !dropped && !back()) { // (nothing moves a point after this: finishStrokeNow looks)
             const Sculptor& sc = app.doc_.sculptor;
             if (forTimeline) Timeline::prepare(sc.strokePositions(), app.doc_.mesh, sc.strokeId(), allPoints, timeline);
             partBox = app.doc_.mesh.bounds();
@@ -193,13 +215,14 @@ void App::StrokeSolver::loop() {
                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - prepStart).count(),
                     upload.packMs, upload.boundsMs, double(upload.bytes()) / 1e6);
         }
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            done = true;
-            busy_.store(false, std::memory_order_release);
+        upload.stopped = nullptr;
+        if (painted && !dropped) {
+            app.screenFirstHoldStage(3, *lay);
+            int moves = App::PictureStroke::Moves;
+            if (!lay->turn.compare_exchange_strong(moves, App::PictureStroke::Laid)) app.screenFirstBack(*lay), wentBack = true;
         }
-        idle_.notify_all();
-        wakeMainLoop();
+        lay = nullptr;
+        over();
     }
 }
 
@@ -466,6 +489,10 @@ void App::commitSolverBatch() {
     SF_SPAN("commit batch");
     StrokeSolver& s = *solver_;
     s.done = false;
+    if (std::exchange(s.wentBack, false)) { // (Undo: the mesh is as the card has it)
+        s.finalize = s.uploadReady = false, solverStuck_ = false;
+        return;
+    }
     // (a batch came through: whatever held the solver up is over, and the next save waits for the stroke's rest as any save does. Without this a
     // save right after the stuck one gave up after a tenth of a second on a stroke that was being placed again: ui_save_after_stuck)
     solverStuck_ = false;
@@ -499,7 +526,7 @@ void App::commitSolverBatch() {
         // A stroke laid from its picture: over the next frames, the picture stands or (a turned view) the stroke is drawn over what the card has. Everything
         // else at once.
         renderer_.spreadOver = [this] { afterLiftOver(); };
-        const bool spread = s.finalize && !pictureStrokes_.empty() && pictureStrokes_.front()->laid &&
+        const bool spread = s.finalize && !pictureStrokes_.empty() && pictureStrokes_.front()->lay->laid &&
                             renderer_.spreadStrokeUpload(s.upload, freeCardMemoryMB());
         if (!spread) renderer_.spreadFinish("the next upload"), renderer_.commitStrokeUpload(s.upload);
         s.uploadReady = false;

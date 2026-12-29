@@ -3756,6 +3756,15 @@ if(SCULPTFORGE_BUILD_TESTS)
                                                    $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                    ${CMAKE_CURRENT_BINARY_DIR}/undo-take)
       set_tests_properties(ui_picture_stroke_undo PROPERTIES LABELS "ui;nightly" TIMEOUT 900 RUN_SERIAL TRUE)
+      # Undo while a stroke goes from the mesh to the graphics card, held in each stage of it: the mesh is what it was, to the bit.
+      add_test(NAME ui_undo_while_landing COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_while_landing.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-while-landing.csv --size 1280x720)
+      set_tests_properties(ui_undo_while_landing PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1")
+      add_test(NAME ui_undo_while_landing_mirror COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_while_landing_mirror.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-while-landing_mirror.csv --size 1280x720)
+      set_tests_properties(ui_undo_while_landing_mirror PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1;SF_PICTURE_SYMMETRY=1")
       # The picture taken while the pen rests: the same as at the press, once a rest; thrown away as soon as anything it shows has changed.
       add_test(NAME ui_picture_stroke_ahead COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
                                                     $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes

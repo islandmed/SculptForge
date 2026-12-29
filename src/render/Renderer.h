@@ -485,6 +485,16 @@ public:
         int stagingIndex = -1;
         bool staged = false;
         PackedVertex* dst() { return staged ? stagingPtr : data.data(); }
+        // Set: asked piece by piece while it is packed; true: it is given up (prepareStrokeUpload says false, and the slot is as before).
+        std::function<bool()> stopped;
+        // With `stopped` only: what the slot said of the card before, for takeBackUpload.
+        struct Before {
+            bool kept = false; // the lists below are this upload's
+            std::vector<uint32_t> pieces, starts; // first slot, end slot of each piece packed; where it starts in `sent`
+            std::vector<uint16_t> sent;           // MeshSlot::sentCurvature
+            std::vector<uint64_t> hash;           // blockHash, blockBox: all of them
+            std::vector<AABB> box;
+        } before;
     };
     // `curvature` (optional, by vertex): the cavity term of every vertex the mesh marked dirty, already worked
     // out (Sculptor::strokeCurvature).
@@ -494,6 +504,9 @@ public:
     void bindStrokeUpload(uint32_t id, StrokeUpload& up);
     void setPersistentUpload(bool on) { persistentUpload_ = on; } // Fast Upload (Preferences > Performance, experimental)
     void commitStrokeUpload(StrokeUpload& up);
+    // An upload that never goes to the card, packed with `stopped` set: the slot says again what the card has. The mesh is back where it was before (the coarse
+    // levels' first cells are taken from it). The thread that packed it.
+    void takeBackUpload(uint32_t id, const Mesh& mesh, StrokeUpload& up);
     // The same over several frames, while a picture of the stroke stands (render/AfterLift.h): shares of the packed points go into buffers of their own;
     // what is drawn doesn't change until one frame copies all of them, on the card, and sets the bounds. false: not this one (no room, a card that
     // got slow, Fast Upload), commitStrokeUpload then. Takes `up`'s lists and leaves it the empty ones of the stroke before.

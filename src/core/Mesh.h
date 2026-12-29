@@ -490,6 +490,11 @@ public:
     // Changes with every clearDirty() that had marks to clear, and no two meshes ever get the same one: a mesh that isn't dirty() and has the stamp another
     // one had is that one unchanged, or a copy. (Undo's revision counts for each Part from nothing, and not what a preview moved and put back.) 0: none yet.
     uint64_t changeStamp = 0;
+    // While set, what updateNormals changes is summed here, old value out, new one in: a change taken back comes to 0 again exactly when every normal is the old
+    // one to the bit (App::screenFirstBack).
+    uint64_t* normalsChange = nullptr;
+    // Marked and moved, and now as it was at `stamp`, with nothing marked then: nobody has to look at it again.
+    void backTo(uint64_t stamp) { clearDirty(), changeStamp = stamp; }
     // The same for the triangles alone: from the same count, and new only when marks for them were among those cleared.
     uint64_t triangleStamp = 0;
     bool trianglesDirty() const { return topologyDirty || !changedTriangles.empty(); }

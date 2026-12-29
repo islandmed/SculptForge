@@ -925,6 +925,7 @@ int App::runUiTest(int w, int h, int fps) {
             applyViewEffects();
             drawSceneViews(w, h, 1);
             if (pictureFrame_ == PictureFrame::Asked) pictureFrame_ = PictureFrame::Drawn;
+            pictureBackDrawn_ = true;
         }
         noteStillness();
         applyViewEffects();
@@ -1888,6 +1889,7 @@ int App::run() {
         undoFrameDrawn(fbW, fbH, samples);
         if (static const bool watch = std::getenv("SF_AFTER_LIFT_FRAMES") != nullptr; watch) afterLiftWatch();
         if (pictureFrame_ == PictureFrame::Asked) pictureFrame_ = PictureFrame::Drawn, redrawIn(0.0);
+        pictureBackDrawn_ = true;
         if (std::exchange(viewShotAsked_, false))
             if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 6);
         // (SF_PICTURE_SHOTS: the mesh once it has stood still for a while, then once more when the view has turned)

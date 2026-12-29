@@ -6805,6 +6805,7 @@ void Renderer::setGhostUniforms(const MeshProgram& p) {
 bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, const float* curvature) {
     out.id = id;
     out.ready = false;
+    out.before.kept = false;
     out.data.clear();
     out.packed = 0;
     out.staged = false;
@@ -6870,9 +6871,30 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
     bool everything = false;
     // The cavity bits each vertex last went up with: kKeepCurvature (a scale-adaptive dab) sends them again.
     uint16_t* sent = s.sentCurvature.size() == nv ? s.sentCurvature.data() : nullptr;
+    std::atomic<bool> givenUp{false};
+    StrokeUpload::Before& before = out.before;
+    before.kept = false;
+    if (out.stopped) before.hash = s.blockHash, before.box = s.blockBox;
+    const auto keepSent = [&] { // (what `sent` said of these pieces, before a new value is written)
+        if (!out.stopped) return;
+        before.kept = true;
+        before.pieces.clear(), before.starts.clear();
+        before.sent.resize(sent ? out.packed : 0);
+        for (const Piece& pc : pieces) before.pieces.insert(before.pieces.end(), {pc.begin, pc.end}), before.starts.push_back(uint32_t(pc.offset));
+        if (!sent) return;
+        poolFor(pieces.size(), [&](size_t i0, size_t i1) {
+            for (size_t pi = i0; pi < i1; ++pi)
+                for (uint32_t i = pieces[pi].begin; i < pieces[pi].end; ++i) before.sent[pieces[pi].offset + (i - pieces[pi].begin)] = order[i] < nv ? sent[order[i]] : uint16_t(0);
+        }, 1, 2);
+    };
     const auto pack = [&] {
+    keepSent();
     poolFor(pieces.size(), [&](size_t i0, size_t i1) {
         for (size_t pi = i0; pi < i1; ++pi) {
+            if (out.stopped && (givenUp.load(std::memory_order_relaxed) || out.stopped())) {
+                givenUp.store(true, std::memory_order_relaxed);
+                return;
+            }
             const Piece& pc = pieces[pi];
             PackedVertex* dst = out.dst() + pc.offset;
             bool inside = true;
@@ -6913,7 +6935,9 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
     }, 1, 2);
     };
     pack();
+    if (givenUp.load()) return takeBackUpload(id, mesh, out), false;
     if (outside.load()) {
+        if (out.stopped) takeBackUpload(id, mesh, out); // (the first pieces' values: the second time keeps those of all)
         // A vertex left the position grid: a new one round the mesh, and every vertex packed again, here on this
         // thread (the GL thread keeps drawing with the old grid and data until the commit swaps both; the
         // regular sync did this in the frame, a stall of seconds at 33M triangles).
@@ -6923,6 +6947,7 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
         everything = true;
         outside = false;
         pack();
+        if (givenUp.load()) return takeBackUpload(id, mesh, out), false;
         if (outside.load()) return false; // (can't happen: the grid holds the mesh)
         out.regrid = true;
         out.grid = grid;
@@ -6976,6 +7001,23 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
     out.boundsMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - clock).count() - out.packMs;
     out.ready = true;
     return true;
+}
+
+void Renderer::takeBackUpload(uint32_t id, const Mesh& mesh, StrokeUpload& up) {
+    MeshSlot* s = static_cast<MeshSlot*>(up.slot);
+    StrokeUpload::Before& b = up.before;
+    up.ready = up.exact = up.regrid = false;
+    if (!s || s->id != id || !std::exchange(b.kept, false)) return;
+    s->blockHash = b.hash, s->blockBox = b.box;
+    const std::span<const uint32_t> order = s->order.fromGpu();
+    if (!b.sent.empty() && s->sentCurvature.size() == mesh.vertexCount())
+        poolFor(b.starts.size(), [&](size_t i0, size_t i1) {
+            for (size_t p = i0; p < i1; ++p)
+                for (uint32_t i = b.pieces[p * 2]; i < b.pieces[p * 2 + 1]; ++i) // (first slot only, as it was written)
+                    if (const uint32_t v = order[i]; v < mesh.vertexCount() && s->order.toGpu(v) == i) s->sentCurvature[v] = b.sent[b.starts[p] + (i - b.pieces[p * 2])];
+        }, 1, 2);
+    if (!up.coarseCells.empty() && s->coarse) updateCoarseBase(*s->coarse, mesh, s->order, up.coarseClusters, false);
+    up.coarseClusters.clear(), up.coarseCells.clear();
 }
 
 void Renderer::commitStrokeUpload(StrokeUpload& up) {

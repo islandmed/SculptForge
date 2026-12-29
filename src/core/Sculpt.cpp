@@ -1335,6 +1335,21 @@ void Sculptor::moveVertices(Mesh& mesh, BVH& bvh, std::span<const uint32_t> vert
     else bvh.refit(mesh, verts);
 }
 
+bool Sculptor::takeBack(Mesh& mesh, BVH& bvh) {
+    if (!active_ || !mesh.layers.empty()) return false;
+    const UndoChannel<glm::vec3>& rec = record_.positions;
+    if (rec.indices.empty()) return true;
+    poolFor(rec.indices.size(), [&](size_t b, size_t e) { // (each point is in it once)
+        for (size_t i = b; i < e; ++i) mesh.positions[rec.indices[i]] = rec.values[i];
+    }, 4096);
+    updateStrokeNormals(mesh, rec.indices);
+    if (rec.indices.size() * 4 > mesh.vertexCount()) bvh.refitAll(mesh);
+    else bvh.refit(mesh, rec.indices);
+    clearRecorded();
+    record_.positions = {};
+    return true;
+}
+
 bool Sculptor::kelvinNearMask(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, float radius) {
     if (!mesh.micro || !(mesh.micro->hasMask() || mesh.hasMask()) || !microMaskNear(mesh, bvh, center, radius)) return false;
     kelvinMaskBlocked_.v.store(true, std::memory_order_relaxed);

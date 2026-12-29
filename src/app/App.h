@@ -723,7 +723,7 @@ private:
         std::optional<SymCopy> copy;                       // its one mirror image (screenFirstCopy())
         std::shared_ptr<const CoveredShells> coveredImage; // ... and what `covered` is to the pen, to the image: by its own eye
         std::string label;
-        bool begun = false, laid = false; // its undo record is open; it is on the mesh
+        bool begun = false; // its undo record is open
         double dearestMs = 0.0;              // its dearest whole dab: no budget for a frame can cut that
         double dearestShownMs = 0.0;         // the dearest showing of a dab only begun
         int over50 = 0, over100 = 0;         // how many took longer, ms
@@ -740,10 +740,19 @@ private:
         std::shared_ptr<PicturePick> againPick; // what it is done again with
         size_t lookedAt = 0;                    // its dabs asked for that crosses() has seen
         std::shared_ptr<PicturePoints> points; // one for all strokes on a picture
-        // Undo takes a stroke back as long as it has not moved the mesh: the thread that lays it says Moves first, the one that takes it back says Dropped,
-        // and whoever comes second leaves it to the other.
-        enum Turn : int { Open, Moves, Dropped };
-        std::atomic<int> turn{Open};
+        // Undo takes a stroke back as long as it is not with the renderer. Before it moves the mesh: the thread that lays it says Moves first, the one that takes
+        // it back says Dropped, and whoever comes second leaves it to the other. After that Undo says Back, and the thread puts every point where it was
+        // (screenFirstBack) instead of handing the stroke over; Laid: it was ready to, and goes back when it is started once more.
+        enum Turn : int { Open, Moves, Dropped, Back, Laid };
+        struct Lay { // one laying of it: a stroke that Redo brings back gets another, the thread may still be busy with this one
+            std::atomic<int> turn{Open};
+            bool laid = false, wentBack = false; // the thread's, read once it is done: it is on the mesh; it was, and nothing of it is left
+            uint64_t stamp = 0;                  // the mesh before it (Mesh::changeStamp; 0: it had marks, so it can't go back to that)
+            uint64_t normals = 0;                // Mesh::normalsChange since
+        };
+        std::shared_ptr<Lay> lay = std::make_shared<Lay>();
+        // In pictureStrokes_ in the place of a stroke that goes back, until the mesh is as it was. It shows nothing, and whoever asks whether the mesh is free hears no.
+        std::shared_ptr<PictureStroke> goesBack;
         // Once dropped, the place in the history it is redone from: after this step of this Part. Null `after`: after the strokes still waiting.
         std::optional<uint64_t> after;
         uint64_t forgotten = 0;
@@ -823,6 +832,15 @@ private:
     bool replayingHeld_ = false; // replayHeldPointer: its presses came earlier
     enum class PictureFrame : uint8_t { No, Asked, Drawn }; // the whole frame of a turned view a held press waits for
     PictureFrame pictureFrame_ = PictureFrame::No;
+    bool pictureBackDrawn_ = true; // a frame without the stroke that goes back has been drawn: a press can take its picture from it
+    // (tests: SF_PICTURE_HOLD, looked up once a frame: the stages the laying thread waits in, a bit each: 1 "moved", 2 "packing", 3 "packed" until Undo wants the stroke
+    // back, 4 "back" until it is gone from there; and the one it is waiting in)
+    std::atomic<int> pictureHold_{0}, pictureStage_{0};
+    int pictureBacks_ = 0, pictureBacksWhole_ = 0; // (tests: strokes that went back from the mesh, and those that left it as it was to the bit)
+    void screenFirstHoldStage(int stage, const PictureStroke::Lay& lay); // (tests)
+    void screenFirstBack(PictureStroke::Lay& lay); // the thread that laid it
+    bool screenFirstUndoMoved(const std::shared_ptr<PictureStroke>& p);
+    void screenFirstBackDone();
     void screenFirstHeld();
     uint64_t pictureNumber_ = 0;
     size_t dabsThinned_ = 0; // dabs left out because the stroke fell behind the pointer (DabQueue::thin), since the start (tests)
