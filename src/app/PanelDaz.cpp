@@ -96,6 +96,7 @@ void App::sendDazBack() {
             dazAlertApp_ = app->name;
         }
     }
+    viewportToast_.clear(); // (an earlier "Sent back" note must not stand over a send that is refused)
     runCommand("daz_send"); // (refuses changed points too, and says why on the status line)
     // The next step is in the other app: a note over the 3D view, whole at any size (the top bar cuts it).
     const FolderApp* app = i >= 0 ? dazAppById(doc_.parts[size_t(i)].morph->app) : nullptr;
