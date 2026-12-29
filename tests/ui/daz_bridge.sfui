@@ -84,4 +84,4 @@ shot light_compact_folded
 run ui_look look=classic layout=classic
 wait 0.5
 expect "###daz.back_title"
-shot classic_folded
+shot classic_light
