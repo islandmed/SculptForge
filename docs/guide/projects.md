@@ -143,7 +143,7 @@ is safe to take before any risky step.
   `Snapshot 2026-10-21 23-15-04.sfproj` (older `QuickSave ...` files are listed too).
 - The last 10 snapshots are kept; older ones are deleted.
 - A beta installed beside SculptForge keeps its own ten in `QuickSave Beta`: neither deletes the other's. Both show the other's
-  snapshots in the Library too, marked **(Beta)** or **(SculptForge)**.
+  snapshots in the Library too, marked **(Beta)** or **(SculptForge)**, also after the beta is removed.
 - They appear in the Library **Snapshots** tab, newest first, labelled with their date and time. Double-click one
   to open it. The tab also has a **Save now** button.
 
