@@ -46,7 +46,8 @@ uint32_t RayBoxesMaker::bunchOf(uint32_t leaf) const {
     return n;
 }
 
-std::shared_ptr<const RayBoxes> RayBoxesMaker::make(const LayAhead::Seen* last, const LayAhead::Seen& now) {
+std::shared_ptr<const RayBoxes> RayBoxesMaker::make(const LayAhead::Seen* last, const LayAhead::Seen& now, const std::function<bool()>& unread) {
+    const auto out = [&unread] { return unread && unread(); };
     const RayBoxes* before = last ? static_cast<const RayBoxes*>(last->beside.get()) : nullptr;
     const size_t old = before ? before->dabs_ : 0;
     auto made = std::make_shared<RayBoxes>();
@@ -59,7 +60,7 @@ std::shared_ptr<const RayBoxes> RayBoxesMaker::make(const LayAhead::Seen* last, 
     for (size_t i = 0; i < now.pages.size(); ++i)
         if (now.pages[i] && (!before || now.pages[i]->at > old)) pages.push_back(uint32_t(i));
     poolFor(pages.size(), [&](size_t b, size_t e) {
-        for (size_t i = b; i < e; ++i) {
+        for (size_t i = b; i < e && !out(); ++i) {
             std::vector<uint32_t>& in = bunches_[pages[i]];
             if (!in.empty()) continue;
             std::vector<uint32_t> leaves;
@@ -75,6 +76,7 @@ std::shared_ptr<const RayBoxes> RayBoxesMaker::make(const LayAhead::Seen* last, 
             in.shrink_to_fit();
         }
     }, 1);
+    if (out()) return nullptr; // (a page's bunches are all there or none: the rest is made when it is asked again)
     std::vector<uint32_t> nodes;
     for (const uint32_t p : pages) nodes.insert(nodes.end(), bunches_[p].begin(), bunches_[p].end());
     std::sort(nodes.begin(), nodes.end());
@@ -84,6 +86,7 @@ std::shared_ptr<const RayBoxes> RayBoxesMaker::make(const LayAhead::Seen* last, 
     poolFor(bunches, [&](size_t b, size_t e) {
         // Some six triangles meet in a point, and it is far away in memory: looked up once a bunch, but for the few that push one another out here.
         std::array<uint32_t, 256> had;
+        if (out()) return;
         for (size_t i = b; i < e; ++i) {
             had.fill(~0u);
             RayBoxes::Box& box = boxes[i];
@@ -105,9 +108,11 @@ std::shared_ptr<const RayBoxes> RayBoxesMaker::make(const LayAhead::Seen* last, 
             });
         }
     }, 64);
+    if (out()) return nullptr;
     // What is above them, each after both its children (a child has the larger number).
     std::vector<uint32_t> above;
     for (std::vector<uint32_t> row = nodes; !row.empty();) {
+        if (out()) return nullptr;
         std::vector<uint32_t> up;
         for (const uint32_t n : row)
             if (n != 0) up.push_back(tree_.parentOf(n));
@@ -129,9 +134,11 @@ std::shared_ptr<const RayBoxes> RayBoxesMaker::make(const LayAhead::Seen* last, 
         return own;
     };
     for (size_t i = above.size(); i-- > 0;) {
+        if (i % 4096 == 0 && out()) return nullptr;
         const RayBoxes::Box a = known(tree_.leftChild(above[i])), b = known(tree_.leftChild(above[i]) + 1);
         over[i] = {glm::min(a.lo, b.lo), glm::max(a.hi, b.hi), glm::min(a.fromLo, b.fromLo), glm::max(a.fromHi, b.fromHi), false, a.allKept && b.allKept};
     }
+    if (out()) return nullptr;
     // Into the parts: those with a new box are new ones, the rest stay shared.
     std::vector<std::pair<uint32_t, const RayBoxes::Box*>> all;
     all.reserve(nodes.size() + above.size());
@@ -139,6 +146,7 @@ std::shared_ptr<const RayBoxes> RayBoxesMaker::make(const LayAhead::Seen* last, 
     for (size_t i = 0; i < above.size(); ++i) all.emplace_back(above[i], &over[i]);
     std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
     for (size_t i = 0; i < all.size();) {
+        if (out()) return nullptr;
         const size_t p = all[i].first / RayBoxes::kPart;
         const RayBoxes::Part* was = made->parts_[p].get();
         auto part = std::make_shared<RayBoxes::Part>();

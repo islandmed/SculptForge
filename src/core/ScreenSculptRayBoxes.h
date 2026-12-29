@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <span>
@@ -48,8 +49,8 @@ class RayBoxesMaker {
 public:
     // Both borrowed until the stroke ends; the tree is the mesh's own, as they are before the stroke.
     RayBoxesMaker(const Mesh& mesh, const BVH& tree) : mesh_(mesh), tree_(tree) {}
-    // LayAhead::Beside: for `now`, given the one before with what this made of it (nullptr: none yet). MeshRay::laid() finds it in Seen::beside.
-    std::shared_ptr<const RayBoxes> make(const LayAhead::Seen* before, const LayAhead::Seen& now);
+    // LayAhead::Beside: for `now`, given the one before with what this made of it (nullptr: none yet). MeshRay::laid() finds it in Seen::beside. `unread`: then nullptr, soon.
+    std::shared_ptr<const RayBoxes> make(const LayAhead::Seen* before, const LayAhead::Seen& now, const std::function<bool()>& unread = {});
 
 private:
     uint32_t bunchOf(uint32_t leaf) const;

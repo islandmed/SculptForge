@@ -44,15 +44,16 @@ public:
         size_t besideDabs = 0;              // ... after so many
     };
     // Called by add(), on its thread, before a Seen is handed over: what a reader wants made of it and kept with it. It takes longer than some dabs do, so not of each. `before`: the one handed over last, with
-    // what was made the last time, or null.
-    using Beside = std::function<std::shared_ptr<const void>(const Seen* before, const Seen& now)>;
+    // what was made the last time, or null. `unread` (never empty): nobody wants it any more, asked often and on any thread; null then.
+    using Beside = std::function<std::shared_ptr<const void>(const Seen* before, const Seen& now, const std::function<bool()>& unread)>;
 
     // For a stroke whose dabs' places are settled as they are drawn (ScreenSculpt::stand()). The mesh, the weights and the image must stay as they are until hand().
     void begin(const Mesh& mesh, const ScreenSculpt::Scratch& scratch, const SymCopy* image = nullptr, bool shows = false, Beside beside = {});
     // The stroke's dabs so far: those it hasn't had yet are laid, in order.
     // `stop` says so meanwhile: out within a page, and what it holds is good for clear() only.
     // `more` wait already: Beside is asked again only kBesideEvery dabs after the last time. Else kBesideIdle after it.
-    void add(const std::vector<ScreenSculpt::OnMesh>& dabs, const std::function<bool()>& stop = {}, bool more = false);
+    // `unread`: nobody reads what it shows any more, though the points are wanted: out of Beside at once.
+    void add(const std::vector<ScreenSculpt::OnMesh>& dabs, const std::function<bool()>& stop = {}, bool more = false, const std::function<bool()>& unread = {});
     static constexpr size_t kBesideEvery = 64, kBesideIdle = 16;
     // begun with `shows`: what each add() has left, all of it at once; before the first and after clear(): null. Any thread.
     std::shared_ptr<const Seen> seen() const;

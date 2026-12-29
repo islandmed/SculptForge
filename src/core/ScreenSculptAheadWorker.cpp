@@ -147,6 +147,7 @@ void LayAheadWorker::loop(int threads) {
         std::vector<ScreenSculpt::OnMesh> found;
         bool stands = job->stands;
         const auto halt = [&job] { return job->stop.load(std::memory_order_relaxed); };
+        const auto unread = [&job] { return job->hurry.load(std::memory_order_relaxed); }; // (the pen has lifted: no ray asks for the boxes any more)
         try {
             if (!begins && !asked.empty()) {
                 if (!job->to) job->to = std::make_unique<ScreenSculpt>(), stands = job->s.anew(*job->to, asked) && job->to->stand();
@@ -159,7 +160,7 @@ void LayAheadWorker::loop(int threads) {
                 again = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
             }
             if (begins) job->store.begin(*job->s.mesh, job->s.scratch, job->s.image, job->s.shows, job->s.beside);
-            else if (stands || !job->s.anew) job->store.add(dabs, halt, more);
+            else if (stands || !job->s.anew) job->store.add(dabs, halt, more, unread);
         } catch (const std::bad_alloc&) {
             over = true, stands = false; // (`to` may have half a dab: all of it is done again at the lay)
         }
