@@ -3811,6 +3811,10 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_tests_properties(ui_stroke_picture_${held} PROPERTIES LABELS ui TIMEOUT 90
                            ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_HELD=1;SF_PICTURE_HELD=1;SF_MEASURE_BRUSH=Standard;SF_BENCH_ONE_SIDE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000")
     endforeach()
+    # (the layer for a brush with a plane too: the lay's moves go into it whatever the brush)
+    add_test(NAME ui_stroke_picture_layer_clay COMMAND sculptforge --run "new_sphere; ${held_layer}" --measure-stroke 1.5)
+    set_tests_properties(ui_stroke_picture_layer_clay PROPERTIES LABELS ui TIMEOUT 90
+                         ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_HELD=1;SF_MEASURE_BRUSH=Clay;SF_BENCH_ONE_SIDE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000")
     # With symmetry on: a mask, or hidden faces, on one side only. Each side holds what is held there.
     set(held_mask_low "mask_rect x0=-1 x1=0 y0=-1 y1=0")
     foreach(held mask mask_low all)

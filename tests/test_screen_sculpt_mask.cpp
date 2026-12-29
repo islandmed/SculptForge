@@ -529,7 +529,11 @@ TEST(screen_sculpt_mask_light_strong_and_carved) {
 
 // Into the active layer, whatever its weight: the mesh as without layers, the base and the other layer untouched, undo to the bit.
 TEST(screen_sculpt_writes_the_active_layer) {
-    for (const BrushType brush : {BrushType::Standard, BrushType::Clay})
+    size_t brushes = 0;
+    for (int b = 0; b < int(BrushType::Count); ++b) { // (every brush the picture has a formula for, those to come too)
+        const BrushType brush = BrushType(b);
+        if (!ScreenSculpt::takes(brush)) continue;
+        ++brushes;
         for (const float weight : {1.0f, 0.5f, -0.5f}) {
             const Case c{.ground = Ground::Folds, .tilt = 45.0f, .brush = brush};
             Scene s = sceneOf(c.ground, c.tilt);
@@ -562,6 +566,8 @@ TEST(screen_sculpt_writes_the_active_layer) {
             r.positions.swapWith(layered.layers[size_t(layer)].delta);
             CHECK(layered.layers[size_t(layer)].delta == was.layers[size_t(layer)].delta);
         }
+    }
+    CHECK(brushes >= 7);
 }
 
 // What the brush on the mesh does with points that may not move: a masked one counts in the dab's plane, a hidden one doesn't. Seen on one dab whose far

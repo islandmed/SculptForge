@@ -104,7 +104,6 @@ const char* App::screenFirstRefusal(bool anyBrush) {
         if (strokeType_ != StrokeType::Dots && strokeType_ != StrokeType::LazyMouse) return "this stroke type";
         if (!doc_.brushAlpha.empty() || (alphaPool_ && !alphaPool_->empty()) || rollStroke_ || doc_.stencil.active()) return "an alpha or a stencil";
         if (!accumulate_ || autoMask_.any() || uiPrefs_.connectedOnly || uiPrefs_.viewFalloff || uiPrefs_.contactFacing || uiPrefs_.visibleOnly) return "a brush option";
-        if (strokeBrush_ != BrushType::Standard && !mesh.layers.empty()) return "layers";
     }
     if (Sculptor::copies(symmetry_).size() != 1 && !screenFirstCopy()) return "symmetry";
     // (Trim is laid at the lift with no mirror: until both sides are, never one. screenFirstTakes() doesn't take it yet; this holds when it does.)
