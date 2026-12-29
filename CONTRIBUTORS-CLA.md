@@ -6,3 +6,4 @@ when merging the contributor's first pull request.
 | GitHub handle | Date | Pull request |
 | --- | --- | --- |
 | @NoobPvPerL | 2026-12-23 | #293 |
+| @thegrasstrainer | 2026-12-27 | #295 |
