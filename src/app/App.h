@@ -352,7 +352,7 @@ private:
     int pictureDrainWorstDabs_ = 0; // the most dabs on the picture one frame placed (tests)
     double pictureDrainWorstMs_ = 0.0;   // the longest a frame has spent placing them (tests)
     std::atomic<int> testDabHang_{-1};    // a UI test's dab_hang: the dabs on the stroke thread until one hangs; 0: it hangs; -1: none does
-    void dabAt(const PathDab& d) { dabAt(d.x, d.y, d.pressure, d.stamp, d.roll, d.rollAngle); }
+    void dabAt(const PathDab& d) { dabsRun_.fetch_add(1, std::memory_order_relaxed), dabAt(d.x, d.y, d.pressure, d.stamp, d.roll, d.rollAngle); }
     void endStroke();
     // Dynamic topology (dynamic topology, core/Dyntopo.h): turns it on or off (not on a mesh with
     // subdivision levels), saying so in the status bar; the Detail slider.
@@ -715,6 +715,7 @@ private:
     bool screenFirstOn() const;
     bool screenFirstAhead() const; // the shown model is one for them: their programs are made while the view rests
     bool screenFirstSoon() const;  // this app and card may have such a model later
+    bool screenFirstProcessors() const;
     const char* screenFirstRefusal(bool anyBrush = false); // why the running stroke can't be one (null: it can)
     void screenFirstBegin();
     bool screenFirstReady(bool last); // false: the dabs wait for the next frame's picture (`last`: they can't)
@@ -866,6 +867,9 @@ private:
     void screenFirstHeld();
     uint64_t pictureNumber_ = 0;
     size_t dabsThinned_ = 0; // dabs left out because the stroke fell behind the pointer (DabQueue::thin), since the start (tests)
+    size_t dabsHandedOver_ = 0; // ... of them, those of a pen that moved on before it was settled whether the picture or the mesh takes the stroke (tests)
+    size_t dabsMade_ = 0; // dabs cut from the pointer's way, before they are queued, since the start (tests)
+    std::atomic<size_t> dabsRun_{0}; // dabs taken from the queue and run, on either thread, since the start (tests)
     size_t pictureKeptDeep_ = 0; // points of the last one laid that a Clay dab found far below its plane (tests)
     std::atomic<size_t> pictureAgainAhead_{0}; // strokes on a standing picture, done again beside the pen, all or part (tests)
     std::atomic<size_t> pictureAheadUsed_{0}; // ... that were laid ahead beside the pen, all or part

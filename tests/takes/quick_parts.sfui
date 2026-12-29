@@ -1,4 +1,4 @@
-# On a card that can't move the picture by the dabs (SF_PICTURE_FAIL=2): one Part alone goes the processor's way, beside another Part the mesh takes the stroke.
+# Where the picture would be moved by the processor the mesh takes the strokes (check_quick_take.py: a card that cannot, one not asked): told so at the first one's picture, or at the press.
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=6
 run part_rename to=Body index=0
@@ -7,9 +7,15 @@ key f
 wait_idle 30
 brush_size 14
 wait 1
+run export_ply path=alone-before.ply
+wait_idle 30
 drag_frames 0.44 0.44 0.56 0.50 8 alone
 wait_value picture_strokes_waiting == 0 60
 wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value dabs_asked > 8
+expect_value dabs_unaccounted == 0 # none lost, none laid twice
+run export_ply path=alone-after.ply
 wait_idle 30
 run part_append type=sphere name=Cover
 run transform scale=0.3,0.3,0.3 pivot=origin
@@ -23,5 +29,7 @@ drag_frames 0.37 0.50 0.42 0.50 8 parts
 wait_value picture_strokes_waiting == 0 60
 wait_value stroke_draining == 0 60
 wait_idle 30
+expect_value dabs_asked > 8
+expect_value dabs_unaccounted == 0 # none lost, none laid twice
 run export_ply path=parts-after.ply
 wait_idle 30

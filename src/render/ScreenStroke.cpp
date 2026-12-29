@@ -622,6 +622,7 @@ bool ScreenPicture::drawFacts(const std::function<bool()>& draw) {
 
 bool ScreenPicture::byDabs(const glm::mat4& view, const glm::mat4& proj, bool weights) {
     static const bool never = [] { const char* v = std::getenv("SF_PICTURE_FAIL"); return v && *v == '2'; }(); // (tests: a driver that can't do this alone)
+    if (never) neverByDabs_ = true;
     if (never) return byDabs_ = false;
     PictureSurface::Held h;
     h.color = color_, h.depth = depth_, h.width = w_, h.height = h_, h.rect = rect_, h.view = view, h.proj = proj;

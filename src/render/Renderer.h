@@ -425,6 +425,7 @@ public:
         pictureHeld_ = false;
     }
     bool pictureFailed() const { return picture_.failed(); } // this graphics driver can't: for good
+    bool pictureDabsFailed() const { return picture_.dabsFailed(); } // ... or can hold one, but not move it by the dabs
     // The strokes Part `id` does not have yet: every view but the picture's own draws it with its points moved by them.
     // onMesh: how many of them are on the mesh already, and on their way to the card (spreadStrokeUpload).
     void setWaiting(uint32_t id, const ScreenSculpt::Waiting& w, size_t onMesh = 0);

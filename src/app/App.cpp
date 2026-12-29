@@ -4145,6 +4145,7 @@ void App::cutWaitingSamples() {
     // replayed whole: right after it the view and the brush are what they were changed to meanwhile.)
     if (asyncStroke_ && !dabQueue_.empty())
         queuedViews_.emplace_back(dabQueue_.taken() + 1, std::make_shared<QueuedView>(QueuedView{partCamera(), canvasRect(), dabSettings()}));
+    dabsMade_ += strokeScratch_.size(), dabsHandedOver_ += strokeScratch_.size();
     for (const PathDab& d : strokeScratch_) dabQueue_.push(d);
 }
 

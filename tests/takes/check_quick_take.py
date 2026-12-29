@@ -62,15 +62,41 @@ def quick():
             frames = int(between[1].split("memory taken in ")[1].split()[0])
             if frames > 12:  # (10 everywhere: a count of pieces, not of time)
                 fails.append(f"{name}: the memory was taken in {frames} frames")
-    log, out = play("parts", "quick_parts", SF_PICTURE_FAIL="2")
-    want("parts", log, "moved by the processor", 1)
-    want("parts", log, "no picture to paint on, the mesh takes this stroke", 1)
-    want("parts", log, "not this one", 0)
-    exports = [os.path.join(out, f) for f in ("parts-before.ply", "parts-after.ply")]
-    if not all(os.path.exists(f) and os.path.getsize(f) for f in exports):
-        fails.append("parts: an export is missing")
-    elif open(exports[0], "rb").read() == open(exports[1], "rb").read():
-        fails.append("parts: the stroke moved nothing")
+    # Nobody gets the processor's picture: not where the card can't move it (seen at the first stroke's picture, known at the second's press), not where it isn't asked
+    # to. The mesh takes the stroke, and it is today's to the bit. With SF_PICTURE_BY_PROCESSOR=1 the same strokes are on that picture (so the check above can fail).
+    plays = (("today", {"SF_SCREEN_FIRST_VERTICES": "100000000"}, 0, 0, 0), ("parts", {"SF_PICTURE_FAIL": "2"}, 0, 1, 1), ("processor", {"SF_PICTURE_CARD": "0"}, 0, 0, 2),
+             ("processor-may", {"SF_PICTURE_CARD": "0", "SF_PICTURE_BY_PROCESSOR": "1"}, 2, 0, 0))
+    # (SF_STROKE_BACKLOG=0: the brush on the mesh leaves out waiting dabs to keep up with the pen, a stroke that waited for its picture has all of them.)
+    outs = {}
+    for name, more, moved, none, refused in plays:
+        log, outs[name] = play(name, "quick_parts", SF_STROKE_BACKLOG="0", **more)
+        want(name, log, "moved by the processor", moved)
+        want(name, log, "no picture to paint on, the mesh takes this stroke (it would go by the processor)", none)
+        want(name, log, "no picture to paint on", none)
+        want(name, log, "not this one (by the processor)", refused)
+        want(name, log, "not this one", 2 if name == "today" else refused)  # (today: a light model)
+    # The picture comes late, and the pen has gone on: those dabs cross to the mesh too, in the frame loop and on the solver thread. Still today's to the bit.
+    # KEEP the late plays (these two and the thinned one below): with a dab dropped or made twice at the hand-over, both planted on purpose, only they were red.
+    late = os.path.join(root, "quick_parts_late")
+    open(late + ".sfui", "w").write(open(os.path.join(takes, "quick_parts.sfui")).read() + "expect_value dabs_handed_over > 8\n")
+    for name, more in (("parts-late", {"SF_BACKGROUND_DABS": "0"}), ("parts-late-solver", {"SF_BACKGROUND_DABS": "1"})):
+        log, outs[name] = play(name, late, SF_STROKE_BACKLOG="0", SF_PICTURE_FAIL="2", SF_PICTURE_LATE="4", **more)
+        want(name, log, "no picture to paint on, the mesh takes this stroke (it would go by the processor)", 1)
+    mesh = lambda name, which: open(os.path.join(outs[name], which + ".ply"), "rb").read()
+    for name in outs:
+        for stroke in ("alone", "parts"):
+            if not all(os.path.exists(os.path.join(outs[n], f"{stroke}-{f}.ply")) for n in (name, "today") for f in ("before", "after")):
+                fails.append(f"{name}: an export of {stroke} is missing")
+            elif mesh(name, stroke + "-before") == mesh(name, stroke + "-after"):
+                fails.append(f"{name}: the stroke {stroke} moved nothing")
+            elif name != "processor-may" and mesh(name, stroke + "-after") != mesh("today", stroke + "-after"):
+                fails.append(f"{name}: the stroke {stroke} is not today's")
+    # As people have it, with dabs left out: no two plays are alike then, so only the count says that the mesh got every other dab, once. (4: so few may wait that some are left out.)
+    script = open(os.path.join(takes, "quick_parts.sfui")).read()
+    thinned = os.path.join(root, "quick_parts_thinned")
+    open(thinned + ".sfui", "w").write(script + "expect_value dabs_thinned > 0\n")
+    log, _ = play("parts-thinned", thinned, SF_PICTURE_FAIL="2", SF_PICTURE_LATE="4", SF_STROKE_BACKLOG="4")
+    want("parts-thinned", log, "no picture to paint on, the mesh takes this stroke (it would go by the processor)", 1)
 
 
 def points(path):  # x, y, z of every vertex
