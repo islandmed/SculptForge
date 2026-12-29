@@ -105,14 +105,18 @@ bool dabHeld(inout vec3 at, inout vec3 t1, inout vec3 t2, inout vec3 was, inout 
     t2 = a2 + (t2 - a2) * weight + by * dot(lean, w2);
     return true;
 }
-// The steepest plane through the weights around a pixel, as the points lay when the stroke began.
-vec3 leanAt(sampler2D began, ivec2 p, vec3 t1, vec3 t2) {
+// The steepest plane through the weights around a pixel, as the points lie now: t1 and t2 are the surface's of now. (Where they lay as the stroke began, two pixels
+// that a steep wall has pulled apart are next to nothing along it, and the slope came out too great by as much, more with each frame, and with it every step of
+// the weights: speckle on the wall at a mask's soft edge.) From neighbours 1, 2 and 4 pixels off: a mask has 8 bits a point, so from one pixel to the next it
+// mostly stands still and then jumps.
+vec3 leanAt(sampler2D places, ivec2 p, vec3 t1, vec3 t2) {
     if (!uWeights) return vec3(0.0);
-    vec4 here = texelFetch(began, p, 0);
+    vec4 here = texelFetch(places, p, 0);
     float aa = 0.0, ab = 0.0, bb = 0.0, ga = 0.0, gb = 0.0;
     bool any = false;
-    for (int k = 0; k < 4; ++k) {
-        vec4 q = texelFetch(began, clamp(p + (k == 0 ? ivec2(1, 0) : k == 1 ? ivec2(-1, 0) : k == 2 ? ivec2(0, 1) : ivec2(0, -1)), ivec2(0), textureSize(began, 0) - 1), 0);
+    for (int k = 0; k < 12; ++k) {
+        int way = (1 << (k >> 2)) * ((k & 1) == 0 ? 1 : -1);
+        vec4 q = texelFetch(places, clamp(p + ((k & 2) == 0 ? ivec2(way, 0) : ivec2(0, way)), ivec2(0), textureSize(places, 0) - 1), 0);
         if (q.w <= 0.0) continue;
         float a = dot(q.xyz - here.xyz, t1), b = dot(q.xyz - here.xyz, t2), dw = q.w - here.w;
         aa += a * a;
@@ -143,7 +147,7 @@ void shownAt(ivec2 p, out vec4 place, out vec3 n) {
     if (uShown == 0 || place.w <= 1.0) return;
     vec3 at = place.xyz, t1, t2;
     across(n, t1, t2);
-    vec3 from = texelFetch(uBegan, p, 0).xyz, lean = leanAt(uBegan, p, t1, t2), f1 = t1, f2 = t2, was, w1, w2;
+    vec3 from = texelFetch(uBegan, p, 0).xyz, lean = leanAt(uPlace, p, t1, t2), f1 = t1, f2 = t2, was, w1, w2;
     bool moved = false;
     for (int k = 0; k < uShown; ++k)
         if (dabHeld(at, t1, t2, was, w1, w2, k > 0, place.w - 1.0, lean, from, f1, f2, uShow[5 * k], uShow[5 * k + 1], uShow[5 * k + 2], uShow[5 * k + 3], uShow[5 * k + 4])) moved = true;
@@ -171,7 +175,7 @@ void main() {
     vec3 at = oPlace.xyz, t1, t2;
     across(oNormal.xyz, t1, t2);
     vec3 from = texelFetch(uBegan, p, 0).xyz, f1 = t1, f2 = t2; // (the directions as this frame began, not the stroke: only for Clay far below its plane)
-    vec3 lean = leanAt(uBegan, p, t1, t2), was, w1, w2;
+    vec3 lean = leanAt(uPlace, p, t1, t2), was, w1, w2;
     bool moved = false;
     for (int k = 0; k < uCount; ++k)
         if (dabHeld(at, t1, t2, was, w1, w2, k > 0, oPlace.w - 1.0, lean, from, f1, f2, uDabs[5 * k], uDabs[5 * k + 1], uDabs[5 * k + 2], uDabs[5 * k + 3], uDabs[5 * k + 4])) moved = true;
