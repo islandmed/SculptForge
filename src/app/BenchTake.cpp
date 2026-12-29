@@ -244,6 +244,8 @@ void App::takeBeforeSwap(int fbW, int fbH) {
         if (!csv) t.error += (t.error.empty() ? "" : "; ") + ("the CSV couldn't be written to " + t.csvPath);
     }
     ms.clear(), lag.clear(); // (the whole take now)
+    // SF_VIEW_STANDS=check, whatever the take is of: no view that stood may have been another than the one drawn beside it.
+    if (const size_t wrong = renderer_.viewStoodWrong()) t.error += (t.error.empty() ? "" : "; ") + std::to_string(wrong) + " of " + std::to_string(renderer_.viewStood()) + " views that stood were not the ones to draw";
     double sum = 0;
     for (const TakeState::Frame& r : t.frames) {
         ms.push_back(r.ms);

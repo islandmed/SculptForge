@@ -1,0 +1,30 @@
+# Two strokes wait for the mesh (SF_PICTURE_LAY_DELAY_MS holds the laying) and the view is turned: it is drawn once and stands. The last one is taken
+# back: it was never on the card, only among the strokes the view is drawn with, and has to be gone at once. SF_VIEW_STANDS=check compares to the bit.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+camera 0 0
+key f
+wait_idle 30
+key x
+brush_size 200
+wait_value picture_strokes == 1 6
+drag_frames 0.44 0.44 0.56 0.50 8 first
+drag_frames 0.44 0.56 0.56 0.52 8 second
+wait_value picture_strokes_waiting == 2 1
+camera 25 10
+remember view_stood stood
+wait_value view_stood > $stood 5
+expect_value picture_strokes_waiting == 2
+remember view_stood stood
+remember view_drawn_waiting drawn
+run undo
+wait_value picture_strokes_dropped == 1 1
+wait_value view_drawn_waiting > $drawn 2
+wait_value view_stood > $stood 5
+expect_value picture_strokes_waiting == 1
+expect_value view_stood_wrong == 0
+wait_value picture_strokes_waiting == 0 90
+wait_value after_lift_busy == 0 90
+wait_value after_lift_points_off == 0 6
+expect_value undo_steps == 1
+expect_value view_stood_wrong == 0
