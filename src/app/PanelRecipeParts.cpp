@@ -668,7 +668,8 @@ void App::drawRecipePartsPanel() {
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     ImGui::TextWrapped("%s", kExactPartsCredit);
     ImGui::PopStyleColor();
-    if (ImGui::TextLink("github.com/wrong-nebula/sculta") && !openUrl(kExactPartsCreditUrl)) status_ = kExactPartsCreditUrl;
+    // (without its https://)
+    if (ImGui::TextLink(kExactPartsCreditUrl + 8) && !openUrl(kExactPartsCreditUrl)) status_ = kExactPartsCreditUrl;
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kExactPartsCreditNote);
     ImGui::PopID();
 }
