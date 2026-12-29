@@ -14,6 +14,7 @@
 #include "render/AfterLift.h"
 #include "render/LiveShade.h"
 #include "render/BufferUpload.h"
+#include "render/CardKept.h"
 #include "render/GrabWeights.h"
 #include "render/Camera.h"
 #include "render/Clusters.h"
@@ -1019,7 +1020,10 @@ private:
     uint32_t waitId_ = 0;
     GLuint waitBuffer_ = 0, waitTexture_ = 0;
     GLuint cardBuffer_ = 0, cardTexture_ = 0; // (setCardRun: the numbers)
+    CardKept cardKept_;                       // (... each point after the drag's whole steps)
+    void sendCardNumbers(const std::vector<glm::vec4>& data);
     const GrabField* cardShares_ = nullptr;   // (... the points' weights, if they have some)
+    size_t cardLanded_ = 0;                   // (CardRun::before, as last told)
     size_t cardSeen_ = 0;                     // steps whose clusters are marked for good
     float cardMost_ = 0.0f;                   // how far a point may have gone
     bool waitsFor(uint32_t id) const { return !waitHidden_ && !waiting_.data.empty() && id == waitId_; }

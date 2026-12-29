@@ -73,6 +73,7 @@ struct CardRun {
     const CardKind* kind = nullptr;
     std::vector<glm::vec4> head;  // kind->head.size()
     std::vector<glm::vec4> steps; // kind->step.size() each
+    size_t before = 0;            // steps of the drag that went before these (they are on the mesh)
     size_t whole = 0;             // so many steps stay as they are from here on; the rest may still change (the one the pen has begun)
     float radius = 1.0f;          // the brush's
     std::shared_ptr<const std::vector<glm::vec4>> own; // kind->own per mesh vertex, from the press on
@@ -80,7 +81,7 @@ struct CardRun {
 
     void drop(size_t n) { // the first n whole steps are on the mesh
         steps.erase(steps.begin(), steps.begin() + std::ptrdiff_t(n * kind->step.size()));
-        whole -= n;
+        whole -= n, before += n;
     }
     size_t count() const { return kind && !kind->step.empty() ? steps.size() / kind->step.size() : 0; }
     const glm::vec4* step(size_t i) const { return steps.data() + i * kind->step.size(); }

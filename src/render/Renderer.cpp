@@ -324,7 +324,7 @@ void main() {
     // writes every vertex's outputs to memory and reads them back).
     if (uWaiting) waitedMove(world, normal);
     ghostStart = world;
-    if (uGhostWeights == 3) cardMove(world, normal);
+    if (uGhostWeights == 3) cardStart(world, normal), cardMove(world, normal);
     else if (uGhostWeights == 2) grabFormula(world, normal, uGrabHow);
     else if (uGhostWeights != 0) grabMove(world, normal);
     else for (int k = 0; k < uGhostGroups; ++k) {
@@ -1358,7 +1358,7 @@ void main() {
     uvec3 q = uvec3(aPos.x & 0x1FFFFFu, (aPos.x >> 21) | ((aPos.y & 0x3FFu) << 11), (aPos.y >> 10) & 0x1FFFFFu);
     vec3 world = uGridOrigin + vec3(q) * uGridStep, normal = decodeNormal(aNormal);
     if (uWaiting) waitedMove(world, normal);
-    if (uGrab[0].x > 2.5) cardMove(world, normal);
+    if (uGrab[0].x > 2.5) cardStart(world, normal), cardMove(world, normal);
     else if (uGrab[0].x > 1.5) grabFormula(world, normal, uGrabHow);
     else if (uGrab[0].x > 0.5) grabMove(world, normal);
     vec4 p = uView * vec4(world, 1.0);
@@ -2019,6 +2019,7 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     gl::Uniform1i(at("uWait"), kWaitUnit);
     gl::Uniform1i(at("uCard"), kCardUnit);
     gl::Uniform1i(at("uCardMap"), GrabWeights::kMapUnit);
+    gl::Uniform1i(at("uCardKept"), CardKept::kUnit);
     gl::Uniform1i(at("uOrmTex"), 8);
     gl::Uniform1i(at("uEmissiveTex"), 9);
     // A micro level's buffer textures take units 8-15 (render/MicroRenderer.cpp, MicroFocus.cpp): two samplers of
@@ -2337,6 +2338,7 @@ size_t Renderer::gpuBytes() const {
 void Renderer::shutdown() {
     screenPass_.release();
     grab_.release();
+    cardKept_.release();
     picture_.release();
     pictureHeld_ = false;
     if (paneFbo_) gl::DeleteFramebuffers(1, &paneFbo_), gl::DeleteTextures(1, &paneTex_);
@@ -5693,6 +5695,7 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
             gl::Uniform1i(at("uWait"), kWaitUnit);
             gl::Uniform1i(at("uCard"), kCardUnit);
             gl::Uniform1i(at("uCardMap"), GrabWeights::kMapUnit);
+            gl::Uniform1i(at("uCardKept"), CardKept::kUnit);
             bindWaiting(slot.id, at("uWaiting"));
             return prog;
         };
@@ -6752,12 +6755,44 @@ bool Renderer::setCardRun(uint32_t id, const CardRun& all, std::span<const SymCo
         cardShares_ = shares;
         cardSeen_ = 0;
         grabId_ = id;
+        // (SF_CARD_KEEP=1, a measurement: each whole step is worked out once, render/CardKept.h)
+        const char* keep = std::getenv("SF_CARD_KEEP");
+        if (keep && *keep == '1' && !shares && run.kind->own == 0 && run.kind->pieces && vertexIdHasBase_ && !waitsFor(id) && cardKept_.room(slot->order.size()))
+            cardKept_.begin(slot->order.clusters().size());
+        else cardKept_.end();
     } else if (grabId_ != id || !grab_.steps() || !grab_.fits(slot->order)) return false;
-    if (at == CardRunAt::NewStart) grab_.restartSteps(), cardSeen_ = 0;
-    const std::vector<glm::vec4> data = cardNumbers(run, copies, cardShares_, int(kind - kinds.begin()));
+    if (at == CardRunAt::NewStart && cardKept_.on()) cardSeen_ -= std::min(cardSeen_, run.before - cardLanded_); // (the places are the drag's: a lay changes nothing in them)
+    else if (at == CardRunAt::NewStart) grab_.restartSteps(), cardSeen_ = 0;
+    cardLanded_ = run.before;
     grab_.reachSteps(slot->bounds, cardReaches(run, copies, cardSeen_));
     cardMost_ = run.kind->most(run, copies.size());
     cardSeen_ = run.whole;
+    if (cardKept_.on()) {
+        CardRun part = run;
+        const size_t each = run.kind->step.size(), to = cardKept_.to() - std::min(cardKept_.to(), run.before), fresh = run.whole - std::min(to, run.whole);
+        const auto stretch = [&](size_t from, size_t end) {
+            part.steps.assign(run.steps.begin() + std::ptrdiff_t(from * each), run.steps.begin() + std::ptrdiff_t(end * each));
+            return cardNumbers(part, copies, nullptr, int(kind - kinds.begin()));
+        };
+        if (fresh) {
+            sendCardNumbers(stretch(to, run.whole));
+            gl::ActiveTexture(GL_TEXTURE0 + GLenum(kCardUnit));
+            gl::BindTexture(GL_TEXTURE_BUFFER, cardTexture_);
+            gl::ActiveTexture(GL_TEXTURE0);
+        }
+        SF_SPAN("drag: places kept");
+        if (!cardKept_.take(slot->order, [&](uint32_t c) { return grab_.reaches(c); }, {slot->vao, slot->grid.origin, slot->grid.step}, kCardUnit, fresh)) return off();
+        std::vector<glm::vec4> open = stretch(run.whole, run.count());
+        open[1].z = float(CardKept::kWide);
+        cardKept_.bind();
+        sendCardNumbers(open);
+        return true;
+    }
+    sendCardNumbers(cardNumbers(run, copies, cardShares_, int(kind - kinds.begin())));
+    return true;
+}
+void Renderer::sendCardNumbers(const std::vector<glm::vec4>& data) {
+    SF_SPAN("drag: numbers to the card");
     if (!cardBuffer_) {
         gl::GenBuffers(1, &cardBuffer_);
         gl::GenTextures(1, &cardTexture_);
@@ -6768,7 +6803,6 @@ bool Renderer::setCardRun(uint32_t id, const CardRun& all, std::span<const SymCo
     gl::TexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, cardBuffer_);
     gl::BindTexture(GL_TEXTURE_BUFFER, 0);
     gl::BindBuffer(GL_TEXTURE_BUFFER, 0);
-    return true;
 }
 
 void Renderer::setWaiting(uint32_t id, const ScreenSculpt::Waiting& w, size_t onMesh) {

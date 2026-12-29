@@ -10,9 +10,7 @@ namespace {
 const char* kCardHeadSH = R"(
 uniform highp samplerBuffer uCard;
 uniform highp sampler2D uCardMap;
-layout(location = 5) in uint aGrab;
-layout(location = 6) in vec4 aCardOwn0;
-layout(location = 7) in vec4 aCardOwn1;
+uniform highp usampler2D uCardKept;
 uniform highp usampler2D uGrabWords;
 struct CardPoint {
     vec3 start, normal; // at the press
@@ -26,6 +24,40 @@ vec4 cardMap(vec2 uv) { // (CardMap::at)
     vec2 p = clamp(uv, 0.0, 1.0) * vec2(last + 1) - 0.5, low = floor(p), f = p - low;
     ivec2 a = ivec2(low);
     return mix(mix(cardTexel(a, last), cardTexel(a + ivec2(1, 0), last), f.x), mix(cardTexel(a + ivec2(0, 1), last), cardTexel(a + ivec2(1, 1), last), f.x), f.y);
+}
+)";
+
+const char* kVertexSH = R"(
+layout(location = 5) in uint aGrab;
+layout(location = 6) in vec4 aCardOwn0;
+layout(location = 7) in vec4 aCardOwn1;
+)";
+const char* kFragmentSH = R"(
+const uint aGrab = 0u;
+const vec4 aCardOwn0 = vec4(0.0), aCardOwn1 = vec4(0.0);
+)";
+const char* kPlaceSH = R"(
+uvec4 cardPlace(vec3 x, vec3 n) {
+    n /= max(abs(n.x) + abs(n.y) + abs(n.z), 1e-20);
+    vec2 e = n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+    uvec2 q = uvec2(clamp(floor((e * 0.5 + 0.5) * 65534.0 + 0.5), 0.0, 65534.0));
+    return uvec4(floatBitsToUint(x), q.x | (q.y << 16));
+}
+void cardPlaceOf(uvec4 k, out vec3 x, out vec3 n) {
+    x = uintBitsToFloat(k.xyz);
+    vec2 e = vec2(float(k.w & 65535u), float(k.w >> 16)) / 65534.0 * 2.0 - 1.0;
+    n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+    float t = max(-n.z, 0.0);
+    n.x += n.x >= 0.0 ? -t : t;
+    n.y += n.y >= 0.0 ? -t : t;
+    n = normalize(n);
+}
+)";
+// Where the drag's kept steps have taken this vertex (cardNumber(1).z: points a row; 0: none are kept).
+const char* kStartSH = R"(
+void cardStart(inout vec3 x, inout vec3 n) {
+    int wide = int(cardNumber(1).z);
+    if (wide > 0) cardPlaceOf(texelFetch(uCardKept, ivec2(gl_VertexID % wide, gl_VertexID / wide), 0), x, n);
 }
 )";
 
@@ -78,13 +110,15 @@ void cardMove(inout vec3 x, inout vec3 n) {
 
 } // namespace
 
-std::string cardShader(std::span<const CardKind* const> kinds) {
-    std::string out = kCardHeadSH, pick = "void cardKind(int kind, int head, int step, CardPoint p, vec3 x, mat3 way, inout vec3 u, inout mat3 G) {\n";
+std::string cardPlaceShader() { return kPlaceSH; }
+
+std::string cardShader(std::span<const CardKind* const> kinds, CardStage stage) {
+    std::string out = std::string(kCardHeadSH) + (stage == CardStage::Vertex ? kVertexSH : kFragmentSH) + kPlaceSH, pick = "void cardKind(int kind, int head, int step, CardPoint p, vec3 x, mat3 way, inout vec3 u, inout mat3 G) {\n";
     for (size_t i = 0; i < kinds.size(); ++i) {
         out += kinds[i]->shader;
         pick += std::string("    ") + (i ? "else " : "") + "if (kind == " + std::to_string(i) + ") card" + kinds[i]->name + "(head, step, p, x, way, u, G);\n";
     }
-    return out + pick + "}\n" + kCardSH;
+    return out + pick + "}\n" + kCardSH + (stage == CardStage::Vertex ? kStartSH : "");
 }
 
 } // namespace sf

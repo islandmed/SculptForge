@@ -956,6 +956,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/render/ScreenStroke.cpp
     src/render/PictureSurface.cpp
     src/render/PictureShade.cpp
+    src/render/CardKept.cpp
     src/render/CardShader.cpp
     src/render/GrabWeights.cpp
     src/render/Occlusion.cpp

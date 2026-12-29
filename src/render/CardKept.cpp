@@ -1,0 +1,224 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "render/CardKept.h"
+
+#include "render/CardShader.h"
+#include "render/GrabWeights.h"
+
+#include <SDL3/SDL_log.h>
+
+#include <algorithm>
+#include <string>
+#include <utility>
+
+namespace sf {
+
+namespace {
+
+constexpr GLenum kRgbaInteger = 0x8D99, kFramebufferBinding = 0x8CA6, kViewport = 0x0BA2, kScissorBox = 0x0C10;
+
+// The points as they stand on the mesh, one texel each.
+const char* kFirstVS = R"(#version 330 core
+layout(location = 0) in uvec2 aPos;
+layout(location = 1) in uint aNormal;
+uniform vec3 uGridOrigin;
+uniform float uGridStep;
+uniform ivec2 uSize;
+flat out uvec4 vPlace;
+)";
+const char* kFirstMain = R"(
+void main() {
+    uvec3 q = uvec3(aPos.x & 0x1FFFFFu, (aPos.x >> 21) | ((aPos.y & 0x3FFu) << 11), (aPos.y >> 10) & 0x1FFFFFu);
+    vPlace = cardPlace(uGridOrigin + vec3(q) * uGridStep, decodeNormal(aNormal));
+    ivec2 at = ivec2(gl_VertexID % uSize.x, gl_VertexID / uSize.x);
+    gl_Position = vec4((vec2(at) + 0.5) / vec2(uSize) * 2.0 - 1.0, 0.0, 1.0);
+    gl_PointSize = 1.0;
+}
+)";
+const char* kFirstFS = "#version 330 core\nflat in uvec4 vPlace;\nout uvec4 fragPlace;\nvoid main() { fragPlace = vPlace; }\n";
+
+const char* kStepVS = "#version 330 core\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }\n";
+const char* kStepMain = R"(
+uniform int uRow; // the strip's first
+out uvec4 fragPlace;
+void main() {
+    vec3 x, n;
+    cardPlaceOf(texelFetch(uCardKept, ivec2(gl_FragCoord.xy) + ivec2(0, uRow), 0), x, n);
+    cardMove(x, n);
+    fragPlace = cardPlace(x, n);
+}
+)";
+// (as the mesh shaders')
+const char* kDecode = R"(
+vec3 decodeNormal(uint a) {
+    vec2 e = vec2(float(int(a & 2047u) - 1024), float(int((a >> 11) & 2047u) - 1024)) / 1023.0;
+    vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+    float t = max(-n.z, 0.0);
+    n.x += n.x >= 0.0 ? -t : t;
+    n.y += n.y >= 0.0 ? -t : t;
+    return normalize(n);
+}
+)";
+
+GLuint shader(GLenum kind, const std::string& text) {
+    const GLuint s = gl::CreateShader(kind);
+    const char* p = text.c_str();
+    gl::ShaderSource(s, 1, &p, nullptr);
+    gl::CompileShader(s);
+    GLint ok = 0;
+    gl::GetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    if (ok) return s;
+    char log[1024] = {};
+    gl::GetShaderInfoLog(s, sizeof log, nullptr, log);
+    SDL_Log("drag: kept places: a shader does not compile: %s", log);
+    gl::DeleteShader(s);
+    return 0;
+}
+GLuint program(const std::string& vs, const std::string& fs) {
+    const GLuint v = shader(GL_VERTEX_SHADER, vs), f = shader(GL_FRAGMENT_SHADER, fs);
+    GLuint p = 0;
+    if (v && f) {
+        p = gl::CreateProgram();
+        gl::AttachShader(p, v), gl::AttachShader(p, f), gl::LinkProgram(p);
+        GLint ok = 0;
+        gl::GetProgramiv(p, GL_LINK_STATUS, &ok);
+        if (!ok) SDL_Log("drag: kept places: a program does not link"), gl::DeleteProgram(p), p = 0;
+    }
+    if (v) gl::DeleteShader(v);
+    if (f) gl::DeleteShader(f);
+    return p;
+}
+
+// What the passes change, put back at the end.
+struct State {
+    GLint draw = 0, view[4] = {}, box[4] = {}, scissor = 0, depth = 0, blend = 0, cull = 0;
+    State() {
+        gl::GetIntegerv(kFramebufferBinding, &draw), gl::GetIntegerv(kViewport, view), gl::GetIntegerv(kScissorBox, box);
+        gl::GetIntegerv(GL_SCISSOR_TEST, &scissor), gl::GetIntegerv(GL_DEPTH_TEST, &depth), gl::GetIntegerv(GL_BLEND, &blend), gl::GetIntegerv(GL_CULL_FACE, &cull);
+        gl::Disable(GL_DEPTH_TEST), gl::Disable(GL_BLEND), gl::Disable(GL_CULL_FACE), gl::Disable(GL_SCISSOR_TEST);
+    }
+    ~State() {
+        gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(draw));
+        gl::Viewport(view[0], view[1], view[2], view[3]);
+        gl::Scissor(box[0], box[1], box[2], box[3]);
+        const auto put = [](GLenum cap, GLint on) { on ? gl::Enable(cap) : gl::Disable(cap); };
+        put(GL_SCISSOR_TEST, scissor), put(GL_DEPTH_TEST, depth), put(GL_BLEND, blend), put(GL_CULL_FACE, cull);
+        gl::BindVertexArray(0);
+        gl::UseProgram(0);
+    }
+};
+
+} // namespace
+
+bool CardKept::programs() {
+    if (first_ && step_) return true;
+    if (failed_) return false;
+    if (!first_) first_ = program(std::string(kFirstVS) + cardPlaceShader() + kDecode + kFirstMain, kFirstFS);
+    if (!step_) step_ = program(kStepVS, "#version 330 core\n" + cardShader(cardKinds(), CardStage::Fragment) + kDecode + kStepMain);
+    failed_ = !first_ || !step_;
+    return !failed_;
+}
+
+bool CardKept::room(size_t slots) {
+    if (places_ && slots_ == slots) return true;
+    release();
+    if (slots == 0 || !programs()) return false;
+    GLint largest = 0;
+    gl::GetIntegerv(0x0D33 /* GL_MAX_TEXTURE_SIZE */, &largest);
+    high_ = int((slots + size_t(kWide) - 1) / size_t(kWide));
+    if (largest < kWide || high_ > largest) return false;
+    for (int i = 0; i < 16 && gl::GetError() != GL_NO_ERROR; ++i) {}
+    GLint fbo = 0;
+    gl::GetIntegerv(kFramebufferBinding, &fbo);
+    bool whole = true;
+    const auto make = [&](GLuint& t, GLuint& f, int rows) {
+        gl::GenTextures(1, &t), gl::GenFramebuffers(1, &f);
+        gl::BindTexture(GL_TEXTURE_2D, t);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_RGBA32UI), kWide, rows, 0, kRgbaInteger, GL_UNSIGNED_INT, nullptr);
+        for (GLenum p : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) gl::TexParameteri(GL_TEXTURE_2D, p, GLint(GL_NEAREST));
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        gl::BindFramebuffer(GL_FRAMEBUFFER, f);
+        gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
+        whole = whole && gl::CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    };
+    make(places_, placesFbo_, high_);
+    make(strip_, stripFbo_, kStrip);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo));
+    if (!vao_) gl::GenVertexArrays(1, &vao_);
+    slots_ = slots;
+    if (const GLenum e = gl::GetError(); e == GL_NO_ERROR && whole) return true;
+    else SDL_Log("drag: no room for kept places (0x%x), %zu MB", unsigned(e), bytes() >> 20);
+    release();
+    return false;
+}
+
+void CardKept::release() {
+    for (GLuint* t : {&places_, &strip_})
+        if (*t) gl::DeleteTextures(1, t), *t = 0;
+    for (GLuint* f : {&placesFbo_, &stripFbo_})
+        if (*f) gl::DeleteFramebuffers(1, f), *f = 0;
+    slots_ = 0, high_ = 0, on_ = false;
+}
+
+void CardKept::bind() const {
+    gl::ActiveTexture(GL_TEXTURE0 + GLenum(kUnit));
+    gl::BindTexture(GL_TEXTURE_2D, places_);
+    gl::ActiveTexture(GL_TEXTURE0);
+}
+
+bool CardKept::take(const UploadOrder& order, const std::function<bool(uint32_t)>& reaches, const Points& points, int cardUnit, size_t steps) {
+    const auto clusters = order.clusters();
+    if (!on_ || !places_ || slots_ != order.size() || kept_.size() != clusters.size() || !programs()) return false;
+    struct Run {
+        size_t begin, end;
+    };
+    std::vector<Run> fresh, rows; // points | rows of the texture
+    const auto add = [](std::vector<Run>& to, size_t begin, size_t end) {
+        if (!to.empty() && begin <= to.back().end) to.back().end = std::max(to.back().end, end);
+        else to.push_back({begin, end});
+    };
+    for (uint32_t c = 0; c < clusters.size(); ++c) {
+        const size_t begin = clusters[c].firstVertex, end = std::min(begin + clusters[c].vertexCount, slots_);
+        if (begin >= end || (!kept_[c] && !reaches(c))) continue;
+        if (!std::exchange(kept_[c], uint8_t(1))) add(fresh, begin, end);
+        if (steps) add(rows, begin / size_t(kWide), (end - 1) / size_t(kWide) + 1);
+    }
+    if (fresh.empty() && steps == 0) return true;
+    const State state;
+    const auto at = [](GLuint p, const char* n) { return gl::GetUniformLocation(p, n); };
+    if (!fresh.empty()) {
+        gl::BindFramebuffer(GL_FRAMEBUFFER, placesFbo_);
+        gl::Viewport(0, 0, kWide, high_);
+        gl::UseProgram(first_);
+        gl::Uniform3fv(at(first_, "uGridOrigin"), 1, &points.gridOrigin.x);
+        gl::Uniform1f(at(first_, "uGridStep"), points.gridStep);
+        gl::Uniform2i(at(first_, "uSize"), kWide, high_);
+        gl::BindVertexArray(points.vao);
+        for (const Run& r : fresh) gl::DrawArrays(GL_POINTS, GLint(r.begin), GLsizei(r.end - r.begin));
+    }
+    if (steps) {
+        gl::UseProgram(step_);
+        gl::Uniform1i(at(step_, "uCard"), cardUnit);
+        gl::Uniform1i(at(step_, "uCardMap"), GrabWeights::kMapUnit);
+        gl::Uniform1i(at(step_, "uGrabWords"), GrabWeights::kUnit);
+        gl::Uniform1i(at(step_, "uCardKept"), kUnit);
+        const GLint row = at(step_, "uRow");
+        bind();
+        gl::BindVertexArray(vao_);
+        for (const Run& r : rows)
+            for (size_t b = r.begin; b < r.end; b += size_t(kStrip)) {
+                const int n = int(std::min(size_t(kStrip), r.end - b));
+                gl::BindFramebuffer(GL_FRAMEBUFFER, stripFbo_);
+                gl::Viewport(0, 0, kWide, n);
+                gl::Uniform1i(row, GLint(b));
+                gl::DrawArrays(GL_TRIANGLES, 0, 3);
+                gl::BindFramebuffer(GL_READ_FRAMEBUFFER, stripFbo_);
+                gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, placesFbo_);
+                gl::BlitFramebuffer(0, 0, kWide, n, 0, GLint(b), kWide, GLint(b) + n, 0x4000 /* GL_COLOR_BUFFER_BIT */, GL_NEAREST);
+            }
+        to_ += steps;
+    }
+    return true;
+}
+
+} // namespace sf

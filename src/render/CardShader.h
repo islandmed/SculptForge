@@ -13,6 +13,10 @@
 namespace sf {
 
 // Goes after `#version`; needs `vec3 decodeNormal(uint)` further down.
-std::string cardShader(std::span<const CardKind* const> kinds = cardKinds());
+// Fragment: for the pass that works the steps out once (render/CardKept.h): no numbers per point (a kind with `own` is not for it), no table of shares.
+enum class CardStage { Vertex, Fragment };
+std::string cardShader(std::span<const CardKind* const> kinds = cardKinds(), CardStage stage = CardStage::Vertex);
+// A point's place and normal as four numbers of a texel and back (the place to the bit): cardPlace, cardPlaceOf. In cardShader too.
+std::string cardPlaceShader();
 
 } // namespace sf
