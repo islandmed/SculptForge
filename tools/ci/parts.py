@@ -12,7 +12,7 @@
   parts.py --self-test
 
 Red when: a part left no file (cut by its time limit, cancelled, or its tests never ran), a test ran in no part or in two, a test never
-started, the parts don't agree on the whole list, a part didn't pass, or a part took over LIMIT_MIN minutes: split its dearest tests or add a
+started (a fixture's setup and cleanup run in every part that needs them), the parts don't agree on the whole list, a part didn't pass, or a part took over LIMIT_MIN minutes: split its dearest tests or add a
 part. (On main and in a release's stage that last one is a warning: every test did run.) Tests that skipped themselves or are disabled are
 named, and so is the number of UI tests a system leaves out.
 """
@@ -44,13 +44,22 @@ def outcomes(junit):
     return {k: sorted(v) for k, v in out.items()}
 
 
-def whole_list(build, args):
-    """What ctest would run with these args and no -I, nightly tests left out as tools/test/run.py leaves them out."""
+def listed(build, args):
+    """What ctest would run with these args and no -I (its own JSON), nightly tests left out as tools/test/run.py leaves them out."""
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "test"))
     import run
     out = subprocess.run(["ctest", "--test-dir", build, "--show-only=json-v1", *run.without_nightly(args)],
                          capture_output=True, text=True, encoding="utf-8", check=True).stdout
-    return sorted(t["name"] for t in json.loads(out)["tests"])
+    return json.loads(out)["tests"]
+
+
+def whole_list(build, args):
+    return sorted(t["name"] for t in listed(build, args))
+
+
+def fixtures(tests):
+    """The tests that set something up for others or put it away (the warm UI server): ctest runs them in every part that needs them."""
+    return sorted(t["name"] for t in tests if any(p["name"] in ("FIXTURES_SETUP", "FIXTURES_CLEANUP") for p in t.get("properties", [])))
 
 
 def label(m):
@@ -76,7 +85,7 @@ def judge(matrix, files, jobs, slow_is_red=True):
         shards = {m["shards"] for m in mine}
         if len(shards) != 1 or sorted(m["shard"] for m in mine) != list(range(1, max(shards) + 1)):
             errs.append(f"{key}: the matrix doesn't hold parts 1 to {max(shards)} once each")
-        ran, whole, skipped, notrun, more, ui = {}, None, set(), set(), set(), set()
+        ran, whole, skipped, notrun, more, ui, every = {}, None, set(), set(), set(), set(), set()
         for m in mine:
             j = job.get(label(m)) or {}
             took = minutes(j)
@@ -101,11 +110,12 @@ def judge(matrix, files, jobs, slow_is_red=True):
             notrun |= set(f["notrun"])
             more |= set(f["more"])
             ui |= set(f["ui"])
+            every |= set(f["fixtures"])
         whole = set(whole or [])
         if not whole:
             errs.append(f"{key}: no test list at all")
         for what, names in (("never started", notrun), ("ran in no part", whole - set(ran) - notrun), ("ran but not in the list", set(ran) - whole),
-                            ("ran more than once", {n for n, s in ran.items() if len(s) > 1})):
+                            ("ran more than once", {n for n, s in ran.items() if len(s) > 1 and n not in every})):
             if names:
                 errs.append(f"{key}: {len(names)} test(s) {what}: {', '.join(sorted(names)[:8])}{' ...' if len(names) > 8 else ''}")
         lines.append(f"{key}: {len(whole)} tests in the list, {len((set(ran) & whole) - skipped)} of them ran in {len(mine)} part(s)")
@@ -142,7 +152,7 @@ def self_test():
     matrix = [{"name": "Windows", "key": "windows", "shard": k, "shards": 2} for k in (1, 2)] + [{"name": "macOS", "key": "macos", "shard": 1, "shards": 1}]
 
     def part(key, shard, shards, ran, whole, **more):
-        return {"key": key, "shard": shard, "shards": shards, "ran": ran, "whole": whole, "skipped": [], "notrun": [], "more": [], "ui": [], **more}
+        return {"key": key, "shard": shard, "shards": shards, "ran": ran, "whole": whole, "skipped": [], "notrun": [], "more": [], "ui": [], "fixtures": [], **more}
 
     def files():
         whole = ["a", "b", "c"]
@@ -174,6 +184,15 @@ def self_test():
     red("1 test(s) ran in no part: c", f=lost)
     twice[1]["ran"] = ["a", "b"]
     red("ran more than once: a", f=twice)
+    warm = [part("windows", k, 2, ["up", *own], ["a", "b", "c", "up"], fixtures=["up"]) for k, own in ((1, ["a", "c"]), (2, ["b"]))] + files()[2:]
+    errs, _, lines = judge(matrix, warm, jobs())
+    assert not errs and "windows: 4 tests in the list, 4 of them ran in 2 part(s)" in lines, (errs, lines)
+    red("ran in no part: up", f=[dict(f, ran=[n for n in f["ran"] if n != "up"]) for f in warm])
+    red("windows: 1 test(s) ran in no part: c", f=[dict(f, ran=[n for n in f["ran"] if n != "c"]) for f in warm])
+    warm[1]["ran"].append("a")  # (a fixture beside it excuses no other test)
+    red("windows: 1 test(s) ran more than once: a", f=warm)
+    assert fixtures([{"name": "up", "properties": [{"name": "FIXTURES_SETUP", "value": ["w"]}]}, {"name": "down", "properties": [{"name": "FIXTURES_CLEANUP", "value": ["w"]}]},
+                     {"name": "t", "properties": [{"name": "FIXTURES_REQUIRED", "value": ["w"]}]}, {"name": "bare"}]) == ["down", "up"]
     other[1]["whole"] = ["a", "b", "c", "d"]
     red("not the one of the part before", f=other)
     never[0].update(ran=["a"], notrun=["c"])
@@ -220,7 +239,8 @@ def main(argv):
         return check(a.folder)
     rest = argv[at + 1:]
     config = rest[rest.index("-C"):rest.index("-C") + 2] if "-C" in rest else []
-    d = {"key": a.key, "shard": a.shard, "shards": a.shards, **outcomes(a.junit), "whole": whole_list(a.build, rest),
+    tests = listed(a.build, rest)
+    d = {"key": a.key, "shard": a.shard, "shards": a.shards, **outcomes(a.junit), "whole": sorted(t["name"] for t in tests), "fixtures": fixtures(tests),
          "more": outcomes(a.more)["ran"] if a.more and os.path.exists(a.more) else [],
          "ui": [n for n in whole_list(a.build, config) if n.startswith("ui_")]}
     with open(a.out, "w", encoding="utf-8") as f:
