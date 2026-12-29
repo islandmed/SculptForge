@@ -703,7 +703,8 @@ private:
     std::shared_ptr<const QueuedView> queuedView(uint64_t number) const;
     std::deque<std::pair<uint64_t, std::shared_ptr<const QueuedView>>> queuedViews_; // from this dab on; a new one only where something changed
     std::unique_ptr<StrokeSolver> solver_;
-    const DabView* dabView_ = nullptr; // set while the solver thread places dabs (dabAt reads it)
+    // Set on the solver thread while it places dabs, and seen there only (dabAt): the main thread may be placing the next stroke's on the picture.
+    inline static thread_local const DabView* dabView_ = nullptr;
     bool asyncStroke_ = false;         // this stroke's dabs go to the solver thread
     // Strokes on the picture (ScreenFirst.cpp; SF_SCREEN_FIRST=1, tests only).
     enum class ScreenFirst { Off, Waiting, Painting };
@@ -834,9 +835,10 @@ private:
     PictureFrame pictureFrame_ = PictureFrame::No;
     bool pictureBackDrawn_ = true; // a frame without the stroke that goes back has been drawn: a press can take its picture from it
     // (tests: SF_PICTURE_HOLD, looked up once a frame: the stages the laying thread waits in, a bit each: 1 "moved", 2 "packing", 3 "packed" until Undo wants the stroke
-    // back, 4 "back" and 5 "moving", the mesh about to move, until it is gone from there; and the one it is waiting in)
+    // back, 4 "back", 5 "moving", the mesh about to move, and 6 "starts", before any of it, until it is gone from there; and the one it is waiting in)
     std::atomic<int> pictureHold_{0}, pictureStage_{0};
     bool pictureHoldOver_ = false; // (the script has failed: nothing is held any more)
+    int pictureDabsAstray_ = 0; // (tests: dabs on the picture that saw what the stroke thread places its own with)
     bool pictureStrokeKept() const; // (tests: the stroke thread keeps one in memory)
     std::atomic<int> pictureTakenAway_{0}; // (tests: strokes whose picture was dropped while the thread read it)
     int pictureBacks_ = 0, pictureBacksWhole_ = 0; // (tests: strokes that went back from the mesh, and those that left it as it was to the bit)

@@ -127,7 +127,8 @@ void App::StrokeSolver::loop() {
         double spent = 0.0;
         const SculptTimings before = app.doc_.sculptor.timings;
         view.lastHitSeen = false;
-        app.dabView_ = &view;
+        dabView_ = &view;
+        if (finalize && picture) app.screenFirstHoldStage(6, *lay);
         endWorkSeconds = 0.0;
         if (finalize) { // a draft stroke's end: every normal and cavity term it touched
             const auto t0 = std::chrono::steady_clock::now();
@@ -151,7 +152,7 @@ void App::StrokeSolver::loop() {
             else if (!finalize) app.doc_.sculptor.catchUpBehind(app.doc_.mesh, app.doc_.bvh, 0.35);
             spent += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         }
-        app.dabView_ = nullptr;
+        dabView_ = nullptr;
         const auto hold = [&](int most) { // (tests; not for a stroke Undo took back)
             for (int ms = 0; (ms < most || grabHeld) && !(lay && lay->turn.load() == App::PictureStroke::Dropped); ms += 5) std::this_thread::sleep_for(std::chrono::milliseconds(5));
         };

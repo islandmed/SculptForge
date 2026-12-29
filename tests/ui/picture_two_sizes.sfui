@@ -1,0 +1,111 @@
+# cold (the number of points that counts as heavy is read once per process: a warm server would keep the last test's)
+# A small stroke and a large one beside it, painted while the thread that lays the first has just begun and holds the view and brush it places dabs with (SF_PICTURE_HOLD=starts):
+# no dab of the second sees those, and the model is the one of the same strokes when the thread is past that, to the bit.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+key x
+wait 0.2
+expect_value symmetry_x == 0
+interactive_strokes picture
+camera 0 0
+wait_idle
+expect_value picture_strokes == 1
+brush_size 90
+click "Standard##brush.standard"
+wait 0.3
+env SF_PICTURE_LAY_AHEAD 1
+env SF_MOVE_LAY_MS held
+brush_size 45
+wait 0.1
+pen_press 0.300 0.360 0.6
+pen_sample 0.315 0.364 0.6
+pen_sample 0.330 0.368 0.6
+pen_sample 0.345 0.372 0.6
+pen_sample 0.360 0.376 0.6
+pen_sample 0.375 0.380 0.6
+pen_sample 0.390 0.384 0.6
+pen_sample 0.405 0.388 0.6
+pen_sample 0.420 0.392 0.6
+pen_sample 0.435 0.396 0.6
+pen_sample 0.450 0.400 0.6
+pen_sample 0.465 0.404 0.6
+pen_lift
+wait 0.2
+brush_size 100
+pen_press 0.520 0.600 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.535 0.594 0.6
+pen_sample 0.550 0.588 0.6
+pen_sample 0.565 0.582 0.6
+pen_sample 0.580 0.576 0.6
+pen_sample 0.595 0.570 0.6
+pen_sample 0.610 0.564 0.6
+pen_sample 0.625 0.558 0.6
+pen_sample 0.640 0.552 0.6
+pen_sample 0.655 0.546 0.6
+pen_sample 0.670 0.540 0.6
+pen_sample 0.685 0.534 0.6
+pen_lift
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 2
+remember mesh_state_hash both
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+env SF_PICTURE_HOLD starts
+brush_size 45
+wait 0.1
+pen_press 0.300 0.360 0.6
+pen_sample 0.315 0.364 0.6
+pen_sample 0.330 0.368 0.6
+pen_sample 0.345 0.372 0.6
+pen_sample 0.360 0.376 0.6
+pen_sample 0.375 0.380 0.6
+pen_sample 0.390 0.384 0.6
+pen_sample 0.405 0.388 0.6
+pen_sample 0.420 0.392 0.6
+pen_sample 0.435 0.396 0.6
+pen_sample 0.450 0.400 0.6
+pen_sample 0.465 0.404 0.6
+pen_lift
+wait_value picture_stage_held == 6 60
+brush_size 100
+pen_press 0.520 0.600 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.535 0.594 0.6
+pen_sample 0.550 0.588 0.6
+pen_sample 0.565 0.582 0.6
+pen_sample 0.580 0.576 0.6
+pen_sample 0.595 0.570 0.6
+pen_sample 0.610 0.564 0.6
+pen_sample 0.625 0.558 0.6
+pen_sample 0.640 0.552 0.6
+pen_sample 0.655 0.546 0.6
+pen_sample 0.670 0.540 0.6
+pen_sample 0.685 0.534 0.6
+expect_value picture_stage_held == 6
+pen_lift
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 2
+expect_value picture_dabs_astray == 0
+expect_value mesh_state_hash == $both

@@ -4259,6 +4259,7 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
     std::vector<uint8_t>* hitProbe = dabView_ ? dabView_->hitProbe : strokeProbe_ ? strokeHitProbe_ : nullptr;
     if (hitProbe) hitProbe->push_back(1); // (0 below when the dab finds no surface)
     if (screenFirst_ == ScreenFirst::Painting) {
+        pictureDabsAstray_ += dabView_ != nullptr;
         if (!screenFirstDab(x, y, pressure) && hitProbe) hitProbe->back() = 0;
         return;
     }
