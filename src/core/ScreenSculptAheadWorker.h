@@ -14,6 +14,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <thread>
 #include <vector>
 
@@ -35,6 +36,7 @@ public:
         std::shared_ptr<const void> held; // kept as long as anything of the stroke is read here (its dabs' rules); also its name for drop() and take()
         const Mesh* mesh = nullptr;       // stands still until drop() or take() is back
         ScreenSculpt::Scratch scratch;    // its weights, whole: nobody asks for more of them later
+        std::function<std::span<const float>()> weigh; // ... or made here, first of all and on this thread's pool: a heavy mesh's list doesn't hold up the press
         const SymCopy* image = nullptr;   // lives as long as `held`
         size_t limit = size_t(512) << 20; // bytes of points; over it the stroke is laid without this
         PictureMemory* account = nullptr; // told what is kept here (but Boxes: whoever makes `beside`), and it may say no as `limit` does. Lives as long as this

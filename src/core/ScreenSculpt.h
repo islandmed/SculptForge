@@ -122,8 +122,14 @@ public:
     struct Taken {
         std::vector<uint32_t> who;
         std::vector<glm::vec3> pos, nrm;
+        // Over a mask or hidden faces: what each of them may move (PictureWeights::of) and how fast that grows there. At the press it took 26 ms on 28M. Whoever
+        // hands this to ground() has that very weight in its Press, or none.
+        std::vector<float> weights;
+        std::vector<glm::vec3> leans;
         size_t each = 0, points = 0;
         uint64_t stamp = 0;  // of which mesh
+        uint64_t faces = 0;  // ... and of which hidden faces
+        bool held = false;   // it has a mask or hidden faces
         bool parted = false; // some of them are of no triangle
         void start(const Mesh& mesh, size_t each);
         bool take(const Mesh& mesh, size_t rows); // that many more, if they hold. True: that was all

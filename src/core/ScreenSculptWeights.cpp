@@ -20,6 +20,7 @@ void PictureWeights::begin(const Mesh& mesh) {
         }, 1 << 14);
     }
     if (!any.load()) std::vector<float>().swap(list_); // (a heavy mesh's are a hundred megabytes)
+    told_.set(list_.capacity() * sizeof(float));
 }
 
 } // namespace sf

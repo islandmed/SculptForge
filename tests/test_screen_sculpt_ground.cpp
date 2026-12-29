@@ -6,11 +6,13 @@
 
 #include "app/PicturePick.h"
 #include "core/BVH.h"
+#include "core/Commands.h"
 #include "core/Document.h"
 #include "core/Precision.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptPoints.h"
+#include "core/ScreenSculptWeights.h"
 #include "core/Sculpt.h"
 #include "core/Stroke.h"
 #include "core/ThreadPool.h"
@@ -24,6 +26,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 
 using namespace sf;
 
@@ -1139,6 +1142,120 @@ TEST(screen_sculpt_points_read_before_the_press_are_the_same_or_read_again) {
     while (!taken.take(mesh, 1000)) CHECK(taken.holds(mesh, 32));
     CHECK(taken.holds(mesh, 32) && !taken.holds(mesh, 16));
     CHECK(sameDabs(strokeWith(h, mesh, &taken), want));
+}
+
+namespace {
+
+// The same over a mask or hidden faces, as the app presses: the mesh's own weight. `asked`: how often the press asked for one. `bare`: as if nothing held back.
+std::vector<ScreenSculpt::OnMesh> strokeOver(const Hills& h, const Mesh& mesh, size_t every, Taken* taken, size_t* asked = nullptr, bool bare = false) {
+    ScreenSculpt pic;
+    CHECK(pic.begin(h.v, h.depth));
+    const ScreenSculpt::Dab d = h.dab(BrushType::Clay, 0.0f, 0.0f);
+    ScreenSculpt::Weight weight;
+    std::atomic<size_t> times{0};
+    if (!bare && (mesh.hasMask() || mesh.hasHidden())) weight = [&](uint32_t v) { return ++times, PictureWeights::of(mesh, v); };
+    pic.ground(mesh, every, &d, weight, false, {}, taken);
+    if (asked) *asked = times;
+    h.stroke(pic, BrushType::Clay, 0.0f);
+    return pic.onMesh(nullptr, nullptr);
+}
+
+Taken readAtRest(const Mesh& mesh, size_t every) {
+    Taken all;
+    all.start(mesh, every);
+    while (!all.take(mesh, 10000)) CHECK(all.holds(mesh, every));
+    CHECK(all.weights.size() == (all.held ? all.who.size() : 0) && all.leans.size() == all.weights.size());
+    return all;
+}
+
+// Points whose weight, or how fast it grows there, is another in b.
+size_t otherWeights(const Taken& a, const Taken& b) {
+    CHECK(a.who == b.who);
+    size_t n = 0;
+    for (size_t i = 0; i < std::min(a.who.size(), b.who.size()); ++i)
+        n += (a.held ? a.weights[i] : 1.0f) != (b.held ? b.weights[i] : 1.0f) || (a.held ? a.leans[i] : glm::vec3(0.0f)) != (b.held ? b.leans[i] : glm::vec3(0.0f));
+    return n;
+}
+
+} // namespace
+
+// What a mask holds is read at rest with the points. Each way it, or the hidden faces, can change before the next press: the stroke is to the bit the one that
+// reads all of it at the press. `changes`: some weights are others then, and the stroke is not the one before, so an old weight would show; else not one is.
+TEST(screen_sculpt_weights_read_before_the_press_are_never_old_ones) {
+    const Hills h;
+    Document doc = makeDoc(Mesh(h.mesh));
+    doc.syncBvh();
+    doc.mesh.clearDirty();
+    CommandRegistry reg;
+    const auto run = [&](const char* name, const Args& args = {}) { CHECK(reg.execute(doc, name, args).ok); };
+    struct Way {
+        const char* name;
+        bool changes;
+        std::function<void()> change;
+    };
+    const Way ways[] = {
+        {"paint", true, [&] {
+             DabParams p;
+             p.center = h.at(0.3f, 0.0f), p.viewDir = -h.n, p.radius = 0.3f, p.strength = 1.0f;
+             CHECK(doc.sculptor.beginStroke(doc.mesh, "Mask", -1));
+             doc.sculptor.dabMask(doc.mesh, doc.bvh, p, Symmetry{false, false, false});
+             doc.undo.push(doc.sculptor.endStroke());
+             CHECK(doc.mesh.hasMask()); // (how many weights that changed: counted below, none is red)
+         }},
+        {"blur", true, [&] { run("mask_blur", {{"iterations", 4.0}}); }},
+        {"undo of the blur", true, [&] { run("undo"); }},
+        {"invert", true, [&] { run("mask_invert"); }},
+        {"face group from it", false, [&] { run("facegroup_from_mask"); }},
+        {"hide all but the group", true, [&] { run("isolate_facegroup", {{"group", double(doc.mesh.facegroupAt(0))}}); }},
+        {"undo of the hiding", true, [&] { run("undo"); }},
+        {"a Micro level and back", false, [&] { run("micro_divide", {{"level", 2.0}}), run("micro_delete"); }},
+        {"clear", true, [&] { run("mask_clear"); }},
+        {"hide with no mask", true, [&] { run("isolate_facegroup", {{"group", double(doc.mesh.facegroupAt(0))}}); }},
+        {"show all", true, [&] { run("show_all"); }},
+    };
+    for (const Way& w : ways) {
+        // One of 32 as in the app: on this small model too few under the brush, so the press takes denser ones and asks those itself. All of them: enough, as one
+        // of 32 is on a big model, and the press takes the weights that were read.
+        constexpr size_t kEvery[2] = {32, 1};
+        Taken taken[2];
+        std::vector<ScreenSculpt::OnMesh> before[2];
+        for (int k : {0, 1}) {
+            taken[k] = readAtRest(doc.mesh, kEvery[k]), before[k] = strokeOver(h, doc.mesh, kEvery[k], nullptr);
+            Taken still = taken[k];
+            CHECK(sameDabs(strokeOver(h, doc.mesh, kEvery[k], &still), before[k])); // (nothing changed: what was read is what the press reads)
+        }
+        size_t asked = 0;
+        if (taken[1].held) {
+            Taken still = taken[1], wrong = taken[1], none = taken[1], gone = taken[1];
+            strokeOver(h, doc.mesh, 1, &still, &asked);
+            CHECK(asked == 0); // it takes them:
+            for (float& v : wrong.weights) v = 1.0f - 0.5f * std::max(v, 0.0f);
+            CHECK(!sameDabs(strokeOver(h, doc.mesh, 1, &wrong), before[1])); // with wrong ones the stroke is another.
+            // The same points still, but read when nothing held back: it asks each anew.
+            none.held = false, none.weights.clear(), none.leans.clear();
+            CHECK(sameDabs(strokeOver(h, doc.mesh, 1, &none, &asked), before[1]) && asked >= taken[1].who.size());
+            // And nothing holds back any more: what was read is left alone.
+            CHECK(sameDabs(strokeOver(h, doc.mesh, 1, &gone, &asked, true), strokeOver(h, doc.mesh, 1, nullptr, nullptr, true)) && asked == 0);
+        }
+        w.change();
+        if (w.changes) CHECK(!taken[0].holds(doc.mesh, 32) && !taken[1].holds(doc.mesh, 1)); // before the renderer has it,
+        doc.mesh.clearDirty();
+        const bool holds = taken[1].holds(doc.mesh, 1), held = doc.mesh.hasMask() || doc.mesh.hasHidden(); // and after
+        CHECK(holds == taken[0].holds(doc.mesh, 32) && (!w.changes || !holds));
+        // Old: what the press would take for true. (With none read, or nothing held back now, it asks anew or not at all.)
+        const size_t changed = otherWeights(taken[1], readAtRest(doc.mesh, 1)), old = holds && taken[1].held && held ? changed : 0;
+        bool same = true, other = false, anew = true; // anew: asked at least once for each point, unless what was read is still true or nothing holds back
+        for (int k : {0, 1}) {
+            const auto now = strokeOver(h, doc.mesh, kEvery[k], nullptr);
+            const size_t points = taken[k].who.size();
+            same = sameDabs(strokeOver(h, doc.mesh, kEvery[k], &taken[k], &asked), now) && same, other = !sameDabs(before[k], now) || other;
+            anew = (w.changes && held ? asked >= points : !held ? asked == 0 : true) && anew;
+        }
+        const bool good = old == 0 && same && (changed > 0) == w.changes && other == w.changes && anew;
+        std::printf("weights read at rest, then %-24s %6zu changed, %s, %6zu OLD ONES at the press, asked %7zu times%s, the stroke %s a fresh one's, %s before: %s\n", w.name, changed, holds ? "KEPT" : "read anew",
+                    old, asked, held ? "" : " (nothing holds back now)", same ? "is" : "ISN'T", other ? "another than" : "as", good ? "green" : "RED");
+        CHECK(good);
+    }
 }
 
 // Two copies of a Part, one small stroke on each at different places: as many points, as many undo steps, and all but a few points the same.

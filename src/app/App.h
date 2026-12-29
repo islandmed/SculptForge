@@ -88,6 +88,7 @@
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptPoints.h"
 #include "core/ScreenSculptCover.h"
+#include "core/ScreenSculptWeights.h"
 #include "core/StrokePath.h"
 #include "core/SurfaceCursor.h"
 #include "core/Controller.h"
@@ -747,6 +748,8 @@ private:
         // Begun on others' picture, and those are on the mesh by now: laid ahead as drawn while it touches nothing of theirs, else done again there too.
         enum class Ahead : uint8_t { No, Drawn, Again, Never } laidAhead = Ahead::No;
         std::shared_ptr<PicturePick> againPick; // what it is done again with
+        PictureWeights weights; // what it may move: one list, made beside the pen (LayAheadWorker::Stroke::weigh) or at its lay, gone once it is laid or taken back
+        bool weighed = false;   // ... made; the worker's until its take() or drop() is back
         size_t lookedAt = 0;                    // its dabs asked for that crosses() has seen
         std::shared_ptr<PicturePoints> points; // one for all strokes on a picture
         // Undo takes a stroke back as long as it has not moved the mesh: the thread that lays it says Moves first, the one that takes it back says Dropped,
@@ -815,13 +818,16 @@ private:
     double pictureAgainWorst_ = 0.0;
     int pictureAgainFrames_ = 0;
     void screenFirstAgainFrame();
-    PictureWeights pictureWeights_; // what the stroke being laid may move
     // A stroke on a mesh that stands still till its lift is laid beside it while the pen draws; the rest at the lift (screenFirstLay). Off: SF_PICTURE_LAY_AHEAD=0.
     std::unique_ptr<LayAheadWorker> pictureAhead_;
     void screenFirstAheadNext(); // ... of a stroke begun on others' picture
     bool screenFirstAheadBegin(bool again);
     void screenFirstLayAhead();                          // picture_ has begun
-    void screenFirstAheadDrop(const PictureStroke* p) { if (pictureAhead_ && p) pictureAhead_->drop(p); } // the mesh is free of it
+    void screenFirstAheadDrop(PictureStroke* p) { // the mesh is free of it
+        if (!pictureAhead_ || !p) return;
+        pictureAhead_->drop(p);
+        p->weights = {}, p->weighed = false;
+    }
     ScreenSculpt::View pictureView_; // of the picture as it was read
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
     bool pictureWaitingWhole_ = false;     // ... with every dab of theirs
@@ -847,6 +853,7 @@ private:
     bool screenFirstRelease(bool mayWait = false);                // the pen lifts. False: there was no such stroke
     ScreenSculpt::Cast screenFirstCast(bool frontOnly = false) const;
     PicturePickFrom screenFirstPickFrom(const ScreenSculpt& pic) const;
+    ScreenSculpt::Weight screenFirstWeight() const;
     void screenFirstLay(PictureStroke& p);    // onto the mesh (the solver thread's, or here)
     void screenFirstStart();                  // the next one to the solver thread
     void screenFirstPump();                   // once a frame
@@ -981,6 +988,15 @@ private:
     glm::vec2 predictedPointer() const; // where the pen will be when this frame shows (the cursor, the head)
     static uint64_t meshStateHash(const Mesh& mesh); // --measure-stroke SF_MEASURE_VERIFY=1
     bool verifyStroke(uint64_t before, const std::vector<glm::vec2>& dabs, const std::vector<float>& radii);
+    bool verifyHeld(uint64_t before, const std::vector<glm::vec3>& from); // a stroke on the picture beside a mask or hidden faces (ScreenFirstHeld.cpp)
+    // SF_MEASURE_HELD_THEN=mask_clear, mask_invert or paint: right after the lift a second stroke and then the mask is changed, while both wait.
+    struct HeldThen {
+        std::vector<float> mask;          // as it was at the press
+        size_t waiting = 0, steps = 0;    // strokes not on the mesh when the mask was to change; undo steps before the first of them
+        bool now = false;                 // it changed at once, before they were laid
+    } heldThen_;
+    void changeMaskWhileStrokesWait(const char* how, glm::vec2 centre, float r);
+    bool verifyHeldThen(uint64_t before, const std::vector<glm::vec3>& from);
     bool lastInputFinger_ = false; // ... from a finger: it comes with its press, never before it
     bool lastInputPen_ = false; // the last mouse event came from a pen (SDL_PEN_MOUSEID)
     bool penSeen_ = false;
