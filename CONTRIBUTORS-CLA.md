@@ -7,3 +7,4 @@ when merging the contributor's first pull request.
 | --- | --- | --- |
 | @NoobPvPerL | 2026-12-23 | #293 |
 | @thegrasstrainer | 2026-12-27 | #295 |
+| @ericli-meshy | 2026-12-21 | #282 |
