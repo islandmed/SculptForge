@@ -38,6 +38,8 @@ wait 0.3
 click "###daz.back_title"
 expect_status "Get from SculptForge in DAZ Studio"
 
+# A folder to stand for the DAZ library (the folder picker only gives folders that exist).
+copy data/daz/send1 sf_ui_daz_library
 choose_file daz_library sf_ui_daz_library
 wait 0.3
 expect "Set up##daz"
