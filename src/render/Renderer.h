@@ -256,11 +256,12 @@ public:
     static void keepPrograms(bool keep);
     // The variant meshProgram builds for `features` (the bits it can't use dropped) and that variant's #define lines: every key
     // is listed in tests/data/mesh_variants.txt, which tools/dev/check_gles_shaders.py links stage by stage.
-    static constexpr int kVariants = 1024; // the keys lie below
+    static constexpr int kVariants = 2048; // the keys lie below
     static int meshProgramKey(int features) {
         if (!(features & kMicro) && (features & (kTextured | kNormalMap))) features |= kTextured | kPrim;
         // (micro levels: no per-vertex paint, per-triangle data or predictive preview)
-        if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | kGlass | kFacts | kLive | ((features & kFocus) ? kFocus : kTiles);
+        if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | kGlass | kFacts | kLive | kGhostWide | ((features & kFocus) ? kFocus : kTiles);
+        if (!(features & kMicro) || !(features & kLive)) features &= ~kGhostWide; // (only the waiting clusters read the heights beside a chunk)
         if (features & kFacts) features &= (features & kTextured) ? ~kGlass : ~(kGlass | kPbr); // (no light in it: PBR only where textures say how rough)
         return features & (kVariants - 1);
     }
@@ -273,6 +274,7 @@ public:
         // PAINT under FOCUS made the fragment shader read a vPaint the micro vertex shader never writes, which Apple won't link)
         if ((features & kMicro) && (features & kWide)) d += "#define WIDE\n";
         if ((features & kMicro) && (features & kLive)) d += "#define LIVE\n";
+        if (features & kGhostWide) d += "#define GHOST_WIDE\n";
         if ((features & kPaint) && !(features & kMicro)) d += "#define PAINT\n";
         if ((features & kPrim) && !(features & kMicro)) d += "#define PRIM\n";
         if (features & kTextured) d += "#define TEXTURED\n";
@@ -288,7 +290,7 @@ public:
     // drops the fanciest bit left, in the order ghost, PBR, normal map, texture, per-triangle data, flat. Returns
     // `features` unchanged when nothing more can go (then the mesh isn't drawn, and the log says why).
     static int simplerMeshFeatures(int features) {
-        if ((features & kMicro) && (features & kLive)) return features & ~kLive; // (the shading that waits shows late, the look stays)
+        if ((features & kMicro) && (features & kLive)) return features & ~(kLive | kGhostWide); // (the shading that waits shows late, the look stays)
         for (int bit : {kGlass, kGhost, kPbr, kNormalMap, kTextured, kPrim, kFlat})
             if ((features & bit) && !(bit == kGhost && (features & kMicro))) return features & ~bit; // (a micro level's kWide stays)
         return features;
@@ -361,6 +363,7 @@ public:
     bool glassRefraction() const { return glassRefractionLast_; }
     // The GPU rejected drawing the texture (a GL error at its first textured draw, logged): the Part draws plain, with a status.
     bool textureRejected(uint32_t id) const;
+    int microGhostWay(uint32_t id) const; // (tests: MicroRenderer::ghostWay of Part `id`, -1 without a level)
     bool microWide(uint32_t id) const; // (tests: Part `id` is a micro level whose per-slot tables are 2D textures)
     uint32_t emptyBufferSamplers() const { return emptyBufferSamplers_; } // (tests: gl_limits)
     // How Part `id`'s UVs reach the shader, for tests: 0 a texture buffer, N rows of N texels in a 2D texture.
@@ -1228,6 +1231,9 @@ private:
     // With kMicro: the clusters whose shading waits (MicroRenderer::deferShading). Its own program: on an M1 Pro that part, asked for by nothing, made every
     // pixel of every micro level cost 1.7 times as much.
     static constexpr int kLive = kNormalMap;
+    // With kLive: the heights beside a chunk's edge come from a 2D texture (MicroRenderer::ghostsWide: by the card, so one card builds one of the two forms).
+    static constexpr int kGhostWide = 1024;
+    static int liveBits(); // kLive, and kGhostWide on a card that needs it
     MeshProgram programs_[kVariants];
     void drawMicro(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings);
     std::string programError_;

@@ -194,6 +194,8 @@
 //                            the tray, -1 when closed); OP is == != < <= > >=; N may be $NAME, $NAME*K,
 //                            $NAME+K or $NAME-K (see remember)
 //                            view_others_marks (the view vs only the active Part shown: pixels off by > 25 grey levels),
+//                            micro_live_edge_pixels, then micro_live_edge_off / _off_95 / _off_without (live clusters at their chunks' edges: see the value),
+//                            micro_live_ghost_way (how the last frame read the heights beside a chunk: 1 a 2D texture, 0 a buffer texture, -1 not at all),
 //                            micro_live_clusters, micro_live_frames, micro_shading_off (a big undo's shading: clusters that wait; frames the wait took; points not as sent up whole),
 //                            micro_live_programs (shader programs for such clusters that have drawn: ready before the first one waits),
 //                            view_stale (gh#184: the view vs the same mesh sent up whole again, mean pixel difference 0-255),
@@ -573,6 +575,7 @@
 #include "app/Python.h"
 #include "app/SoftKeyboard.h"
 #include "render/CameraViews.h"
+#include "render/MicroRenderer.h"
 #include "ai/Http.h"
 #include "ai/GradioClient.h"
 #include "ai/ImageTo3DService.h"
@@ -3555,6 +3558,44 @@ double Demo::query(const std::string& name, bool& known) const {
         uint64_t sum = 0;
         for (size_t i = 0; i < now.size(); ++i) sum += uint64_t(std::abs(int(now[i]) - int(whole[i])));
         return double(sum) / double(std::max<size_t>(1, now.size()));
+    }
+    if (name == "micro_live_edge_pixels" || name == "micro_live_edge_off" || name == "micro_live_edge_off_95" || name == "micro_live_edge_off_without") {
+        // Live clusters at their chunks' edges (MicroRenderer::sendGhosts): the pixels that look different without the heights beside the edge, and how far those
+        // are from the finished shading (mean, 0-255; _95: what 95 % of them stay within), with the heights and without. Worked out by the first name; the finished shading ends the wait, so the
+        // others, asked after it, say what it found.
+        static double off = -1.0, off95 = -1.0, without = -1.0;
+        if (name == "micro_live_edge_off") return off;
+        if (name == "micro_live_edge_off_95") return off95;
+        if (name == "micro_live_edge_off_without") return without;
+        off = off95 = without = -1.0;
+        const int w = 960, h = 540;
+        Camera cam = app_.camera_;
+        cam.aspect = float(w) / float(h);
+        std::vector<uint8_t> now, bare, whole;
+        std::string error;
+        app_.syncScene();
+        const auto draw = [&](std::vector<uint8_t>& to) { return app_.renderer_.renderToImage(cam, w, h, app_.renderSettings_, to, error); };
+        if (!draw(now)) return -1.0;
+        MicroRenderer::tryNoGhosts = true;
+        const bool drawn = draw(bare);
+        MicroRenderer::tryNoGhosts = false;
+        app_.displayedMesh().topologyDirty = true; // (a full upload)
+        app_.syncScene();
+        if (!drawn || !draw(whole) || now.size() != whole.size() || bare.size() != whole.size()) return -1.0;
+        const size_t channels = whole.size() / (size_t(w) * size_t(h));
+        uint64_t with = 0, less = 0;
+        size_t pixels = 0;
+        std::vector<int> each;
+        for (size_t p = 0; p < size_t(w) * size_t(h); ++p) {
+            int far = 0, a = 0, b = 0;
+            for (size_t i = p * channels; i < (p + 1) * channels; ++i)
+                far = std::max(far, std::abs(int(now[i]) - int(bare[i]))), a = std::max(a, std::abs(int(now[i]) - int(whole[i]))), b = std::max(b, std::abs(int(bare[i]) - int(whole[i])));
+            if (far > 2) ++pixels, each.push_back(a), with += uint64_t(a), less += uint64_t(b);
+        }
+        std::sort(each.begin(), each.end());
+        if (pixels) off = double(with) / double(pixels), without = double(less) / double(pixels), off95 = double(each[(pixels * 95 + 99) / 100 - 1]);
+        SDL_Log("live edges: %zu pixels, off the finished shading by %.2f, 95 %% within %.0f, without the heights beside them by %.2f (of 255)", pixels, off, off95, without);
+        return double(pixels);
     }
     if (name == "view_vs_mark" || name == "view_nearer_mark") {
         // view_vs_mark: the view as the GPU holds it now (not synced first) against mark_view's: mean pixel difference 0-255.
