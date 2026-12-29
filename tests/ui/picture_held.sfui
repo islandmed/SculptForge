@@ -1,6 +1,5 @@
-# cold (the number of points that counts as heavy and SF_PICTURE_HELD are read once per process)
-# Strokes on the picture along the edge of hidden faces and of a mask: as the way it was before leaves them, and the pictures of both. (CMakeLists.txt:
-# SF_PICTURE_HELD=1, the app refuses both until then.)
+# cold (the number of points that counts as heavy is read once per process)
+# Strokes on the picture along the edge of hidden faces and of a mask: as the way it was before leaves them, and the pictures of both.
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=5
 wait 0.2

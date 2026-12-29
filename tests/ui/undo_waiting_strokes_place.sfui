@@ -68,7 +68,7 @@ run_fails redo
 wait 0.3
 expect_value picture_strokes_waiting == 0
 
-# A new step after it: nothing to redo, also once that step is undone. (The last walk: a mask once made, no more strokes on the picture.)
+# A new step after it: nothing to redo, also once that step is undone.
 interactive_strokes picture
 camera 0 0
 wait_idle

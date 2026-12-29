@@ -2330,7 +2330,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     set_tests_properties(ui_picture_lift_turned_laying PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_undo_trailing_stroke PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_picture_mirror PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_SYMMETRY=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
-    set_tests_properties(ui_picture_held PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_HELD=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
+    set_tests_properties(ui_picture_held PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     sculptforge_ui_test(switch_2027_upgrade_1440 switch_2027_upgrade --size 1440x900)
     sculptforge_ui_test(switch_2027_upgrade_2880 switch_2027_upgrade --size 2880x1800)
     sculptforge_ui_test(parts_solo_chip_switch_1440 parts_solo_chip_switch --size 1440x900) # the Solo chip clears the 2027 switch note
@@ -3809,7 +3809,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     foreach(held mask hidden layer all)
       add_test(NAME ui_stroke_picture_${held} COMMAND sculptforge --run "new_sphere; ${held_${held}}" --measure-stroke 1.5)
       set_tests_properties(ui_stroke_picture_${held} PROPERTIES LABELS ui TIMEOUT 90
-                           ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_HELD=1;SF_PICTURE_HELD=1;SF_MEASURE_BRUSH=Standard;SF_BENCH_ONE_SIDE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000")
+                           ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_HELD=1;SF_MEASURE_BRUSH=Standard;SF_BENCH_ONE_SIDE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000")
     endforeach()
     # (the layer for a brush with a plane too: the lay's moves go into it whatever the brush)
     add_test(NAME ui_stroke_picture_layer_clay COMMAND sculptforge --run "new_sphere; ${held_layer}" --measure-stroke 1.5)
@@ -3821,22 +3821,13 @@ if(SCULPTFORGE_BUILD_TESTS)
       add_test(NAME ui_stroke_picture_mirrored_${held} COMMAND sculptforge --run "new_sphere; ${held_${held}}" --measure-stroke 1.5)
       set_tests_properties(ui_stroke_picture_mirrored_${held} PROPERTIES LABELS ui TIMEOUT 90
                            PASS_REGULAR_EXPRESSION "held, both sides: on the picture.*: ok"
-                           ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_HELD=1;SF_PICTURE_HELD=1;SF_PICTURE_SYMMETRY=1;SF_BENCH_ONE_SIDE=0;SF_MEASURE_BRUSH=Standard;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000")
+                           ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_HELD=1;SF_PICTURE_SYMMETRY=1;SF_BENCH_ONE_SIDE=0;SF_MEASURE_BRUSH=Standard;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000")
     endforeach()
     # The mask is cleared, inverted or painted while two strokes still wait: they keep the mask of their press.
     foreach(then mask_clear mask_invert paint)
       add_test(NAME ui_stroke_picture_then_${then} COMMAND sculptforge --run "new_sphere; ${held_mask}" --measure-stroke 1.5)
       set_tests_properties(ui_stroke_picture_then_${then} PROPERTIES LABELS ui TIMEOUT 90
-                           ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_HELD=1;SF_MEASURE_HELD_THEN=${then};SF_PICTURE_HELD=1;SF_MEASURE_BRUSH=Standard;SF_BENCH_ONE_SIDE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000")
-    endforeach()
-    # As the app is: a mask and hidden faces have the usual way, a layer the picture.
-    set(refused_mask "a mask")
-    set(refused_hidden "Micro, hidden faces or Dynamic")
-    foreach(held mask hidden)
-      add_test(NAME ui_stroke_picture_refuses_${held} COMMAND sculptforge --run "new_sphere; ${held_${held}}" --measure-stroke 1.5)
-      set_tests_properties(ui_stroke_picture_refuses_${held} PROPERTIES LABELS ui TIMEOUT 90
-                           PASS_REGULAR_EXPRESSION "NOT on the picture: ${refused_${held}}, [1-9][0-9]* points moved, [1-9][0-9]* held of which 0 moved, layers 0, Undo exact, Redo exact"
-                           ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_HELD=1;SF_MEASURE_BRUSH=Standard;SF_BENCH_ONE_SIDE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000")
+                           ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_HELD=1;SF_MEASURE_HELD_THEN=${then};SF_MEASURE_BRUSH=Standard;SF_BENCH_ONE_SIDE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000")
     endforeach()
     # Predictive strokes with the brush size changing every frame mid-stroke: each batch of dabs keeps the size it
     # was handed (no data race with the solver thread), replaying the stroke without the thread gives the same

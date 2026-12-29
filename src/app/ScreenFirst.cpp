@@ -109,11 +109,7 @@ const char* App::screenFirstRefusal(bool anyBrush) {
     // (Trim is laid at the lift with no mirror: until both sides are, never one. screenFirstTakes() doesn't take it yet; this holds when it does.)
     if (!anyBrush && strokeBrush_ == BrushType::Trim && Sculptor::copies(symmetry_).size() != 1) return "symmetry";
     if (!mesh.layerTakesOffsets(doc_.activeLayer)) return "layers"; // (its weight is 0: the usual way says so)
-    // A mask and hidden faces have the usual way until the ground beside them has been looked at (tests/test_screen_sculpt_mask.cpp, "ten strokes").
-    // What they hold stays put on the picture too: SF_PICTURE_HELD=1 lets a test (ui_stroke_picture_mask) see to that.
-    static const bool held = std::getenv("SF_PICTURE_HELD") != nullptr;
-    if (mesh.hasMask() && !held) return "a mask";
-    if (mesh.micro || (mesh.hasHidden() && !held) || doc_.sculptor.dyntopo.enabled) return "Micro, hidden faces or Dynamic";
+    if (mesh.micro || doc_.sculptor.dyntopo.enabled) return "Micro or Dynamic";
     if (doc_.sculptor.partBlend) return "more than one Part"; // (Blend across Parts, set for Smooth only)
     if (const char* why = screenFirstPlaceRefusal()) return why; // (ScreenFirstParts.cpp)
     if (renderSettings_.xray || doc_.activePartInfo().glass.active()) return "a see-through Part";
