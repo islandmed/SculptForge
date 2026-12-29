@@ -95,8 +95,8 @@ stay in `~/Work/.sf/t0-ci/<worktree>/`.
   change that picks everything; never the push tier). On a full `workflow_dispatch` of ci.yml (the merge queue's staging batch) the
   `Changes` job's step `t0` (`tools/ci/t0_reuse.py`) looks for a finished t0.yml run on a `t0/<branch>` ref (not `t0/push/`, at most 72 h
   old, this repository) whose head commit has the SAME TREE as the staged commit, and whose `t0-result` is green, full, ready tier and
-  that run's own sha. Found: the two `Linux x86_64` test shards drop out of the build matrix and the stage output prints
-  `T0: reused T0 <run id> for tree <hash>: shards Linux x86_64 (1/3), Linux x86_64 (2/3), Linux x86_64 (3/3) skipped`. Not found, or one byte different:
+  that run's own sha. Found: the four `Linux x86_64` test shards drop out of the build matrix and the stage output prints
+  `T0: reused T0 <run id> for tree <hash>: shards Linux x86_64 (1/4) to (4/4), each by name, skipped`. Not found, or one byte different:
   `T0: no T0 reused ... every job runs (why)`. Never dropped: ARM64, macOS, Windows, the VFX legs, Blender, Oldest Linux, Trademarks,
   packaging (T0 is Linux x86_64 only). To get a reusable run, run the batch's T0 on its final tree before staging:
   `SF_T0_FULL=1 ~/Work/.sf/t0-ci.sh <batch worktree>` (the same tree under a `[t0 full]` commit). The rule is checked by
@@ -155,7 +155,7 @@ for hours. The cure is fewer jobs per push, not faster ones: **~31 jobs became 1
 
 | run | tier | jobs |
 |---|---|---|
-| pull request push | **fast**: Linux x86_64 (3 shards) + Trademarks | ~4 |
+| pull request push | **fast**: Linux x86_64 (4 shards) + Trademarks | ~4 |
 | pull request that touches platform paths, or `full-ci` label | **full** | ~20 |
 | push to `main` (the rolling run) | **full** | ~20, once per newest sha |
 | nightly (07:41 UTC, `schedule`, main's tip) | **full** | ~20 |
@@ -174,7 +174,7 @@ for hours. The cure is fewer jobs per push, not faster ones: **~31 jobs became 1
   before it: that one's run may have been replaced or red, and a docs or site push on top would then be green without a test. A push that only changes
   the hourly numbers (`website/stats/*.json`) starts no run.
 - **Tree reuse** (`tools/ci/full_reuse.py`, same rule as T0's reuse by code tree): a push to main or the nightly whose commit TREE equals the tree of an
-  earlier successful `ci.yml` run whose jobs prove a whole full matrix passed (Windows 4/4, macOS, ARM64 2/2, Linux 2/2, oldest Linux, both VFX
+  earlier successful `ci.yml` run whose jobs prove a whole full matrix passed (Windows 8/8, macOS, ARM64 4/4, Linux x86_64 4/4, oldest Linux, both VFX
   builds, Blender) runs nothing: the `Changes` job says `full matrix not run again: tree <hash> passed in full in run <id>`. `python3 tools/ci/full_reuse.py --sha <sha>`
   prints that run for any sha (exit 1: none): the daily cut asks it, because a reused main run has skipped jobs. A fast-tier run or a run that itself reused is never proof.
 - Fork pull requests are unchanged: `pull_request` with a read-only token and no secrets, held for our approval; the full matrix needs the same approval.

@@ -33,9 +33,9 @@ NEED = (  # (what, job-name regex, how many must have succeeded)
     ("Windows", r"^Windows \(\d+/8\)$", 8),
     ("macOS", r"^macOS \(\d+/1\)$", 1),
     ("Linux ARM64", r"^Linux ARM64 \(\d+/4\)$", 4),
-    # (3 shards; or none when the staging dispatch stood on a full green T0 for them, tools/ci/t0_reuse.py: then the result job
+    # (4 shards; or none when the staging dispatch stood on a full green T0 for them, tools/ci/t0_reuse.py: then the result job
     # `Linux x86_64` passed and every other platform job above ran. A run of the old ci.yml, e.g. 50551919300, looks like that.)
-    ("Linux x86_64", r"^Linux x86_64 \(\d+/3\)$|^Linux x86_64$", 1),
+    ("Linux x86_64", r"^Linux x86_64 \(\d+/4\)$|^Linux x86_64$", 1),
     ("Oldest Linux", r"^Oldest Linux headers", 1),
     ("VFX Reference Platform", r"^VFX Reference Platform .* build \(", 2),
     ("Blender add-on", r"^Blender add-on \(", 1),
@@ -60,6 +60,23 @@ def is_full(jobs):
         if got < need:
             return False, f"{what}: {got} of {need} passed"
     return True, None
+
+
+def matrix_errors(ci_yml):
+    """Where NEED and the parts in ci.yml's build matrix don't say the same."""
+    parts, errs = {}, []
+    for name, k, n in re.findall(r'"name":"([^"]+)","key":"[^"]+","shard":(\d+),"shards":(\d+)', ci_yml):
+        parts.setdefault(name, []).append(f"{name} ({k}/{n})")
+    for name, jobs in parts.items():
+        rule = [(rx, need) for what, rx, need in NEED if what == name]
+        if len(rule) != 1:
+            errs.append(f"{name}: {len(rule)} lines in NEED")
+            continue
+        rx, need = rule[0]
+        errs += [f"{j}: NEED looks for {rx}" for j in jobs if not re.search(rx, j)]
+        if need != len(jobs) and "|" not in rx:  # (Linux x86_64: its result job alone is proof too)
+            errs.append(f"{name}: {len(jobs)} parts in ci.yml, NEED asks for {need}")
+    return errs if parts else ["ci.yml: no build matrix found"]
 
 
 def candidates(runs, repo, tree, this_run):
@@ -124,7 +141,7 @@ def self_test():
     repo, tree = "o/r", "t" * 40
     full = [{"name": n, "conclusion": "success"} for n in
             [*(f"Windows ({k}/8)" for k in range(1, 9)), "macOS (1/1)", *(f"Linux ARM64 ({k}/4)" for k in range(1, 5)),
-             "Linux x86_64 (1/3)", "Linux x86_64 (2/3)", "Linux x86_64 (3/3)", "Oldest Linux headers (Ubuntu 22.04, SDL, no PCH)",
+             *(f"Linux x86_64 ({k}/4)" for k in range(1, 5)), "Oldest Linux headers (Ubuntu 22.04, SDL, no PCH)",
              "VFX Reference Platform CY2026 build (rockylinux:8)", "VFX Reference Platform CY2027 build (rockylinux:9)", "Blender add-on (bpy 4.5)",
              "Windows", "Linux x86_64"]]  # (the two result jobs count for nothing)
     assert is_full(full) == (True, None)
@@ -167,8 +184,15 @@ def self_test():
     assert green(run(2, event="schedule", head_sha="2" * 40)) == "2" * 40 and green() == ""
     ci = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".github", "workflows", "ci.yml")
     with open(ci, encoding="utf-8") as f:
-        ignored = re.findall(r"^    paths-ignore: (.*?)(?: #.*)?$", f.read(), re.M)
+        text = f.read()
+    ignored = re.findall(r"^    paths-ignore: (.*?)(?: #.*)?$", text, re.M)
     assert ignored == ["['website/stats/*.json']"], f"ci.yml: only the hourly numbers may start no run, not {ignored}"
+    # NEED asks for the parts ci.yml's matrix has (12-29: Windows and ARM64 had got more parts, and only the release script's test saw it).
+    errs = matrix_errors(text)
+    assert not errs, errs
+    more = text.replace('"shard":1,"shards":4', '"shard":1,"shards":5')
+    assert more != text and matrix_errors(more), "a part count the rule doesn't know is told"
+    assert matrix_errors(re.sub(r'\{"name":"Windows","key":"windows","shard":8,[^}]*\}', "", text)), "a missing part is told"
     print("full_reuse.py self-test ok")
     return 0
 
