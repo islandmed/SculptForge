@@ -63,3 +63,17 @@ stroke 0.35 0.45 0.65 0.45 0.4
 wait_idle
 expect_value picture_strokes_laid == 3
 expect_value picture_strokes_before == 1
+# Spray: its dabs differ in size, so on a Micro level it goes the way it did before
+brush_size 120
+click "Stroke##palette.stroke"
+click "Spray##stroke"
+expect_value stroke_type != 0
+key escape
+wait 0.3
+run undo
+wait_idle
+expect_value mesh_state_hash == $before
+stroke 0.35 0.45 0.65 0.45 0.4
+wait_idle
+expect_value picture_strokes_laid == 3
+expect_value mesh_state_hash != $before
