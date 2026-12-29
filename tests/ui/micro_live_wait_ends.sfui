@@ -3,8 +3,8 @@
 # a few small undos made a tile look so dear that the big one after them took a few a frame, and never got through (12-26, Focus
 # Detail at 450M fine triangles: one tile a frame, 1.2 million to go). Both kinds of level: Focus Detail, then one in memory.
 # (SF_SHADE_LIVE 2 round each look at what waits: nothing comes in meanwhile. A fast computer had it all in before the look, one run in five, 12-28.)
-# Not how many frames it took: that follows the computer (8 on one, 49 on another, 12-29). What is held: of every frame of the wait, the 50 ms the upload stood
-# still are NOT counted as computing (counted in, what is left over is the drawing alone), and it ends within the frames the design allows (LiveWait::kFrames).
+# Not how many frames it took: that follows the computer (8 on one, 49 on another, 12-29). What is held: of every step of that shading, the 50 ms its upload stood
+# still are NOT counted as computing (counted in, nothing is left over; the drawing is no part of a step, so a slow card hides nothing), and it ends within the frames the design allows (LiveWait::kFrames).
 # cold: SF_FOCUS_DETAIL, SF_SHADE_LIVE and SF_UPLOAD_WAIT_MS are set here, and a warm server doesn't keep them between scripts.
 run ui_look look=classic layout=classic
 env SF_SHADE_LIVE 1

@@ -975,9 +975,9 @@ void MicroRenderer::shadeLive(const Mesh& mesh, size_t patches) {
     constexpr size_t kShadeSlice = 16384; // (as shadePending)
     for (size_t at = 0; at < seeds.size(); at += kShadeSlice)
         shadeSeeds(mesh, std::span<const uint32_t>(seeds).subspan(at, std::min(kShadeSlice, seeds.size() - at)), nullptr);
-    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count() - waited.take();
+    const double step = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count(), ms = step - waited.take();
     livePrice_.learn(ms, seeds.size(), seeds.size() * samples_);
-    liveWait_.cost(ms, seeds.size() * samples_);
+    liveWait_.cost(ms, step, seeds.size() * samples_);
 }
 
 // The sweep after a range widen: the next patches in order, as many as the rest budget holds (each with its ring's cost, as

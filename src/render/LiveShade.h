@@ -32,23 +32,25 @@ struct LiveWait {
     double ms = 0.0;   // what it took from the undo on
     size_t points = 0; // grid points that waited at its start
     size_t shaded = 0; // of them, those whose computing was timed, and what that took (a test that fails on `frames` says it: a dear point or few a frame?)
-    double shadeMs = 0.0, dearestNs = 0.0; // dearestNs: a point's price in the frame where it was highest
+    double shadeMs = 0.0, stepMs = 0.0, dearestNs = 0.0; // stepMs: the same steps by the clock, uploads and all; dearestNs: a point's price in the frame where it was highest
+    size_t steps = 0;
     std::chrono::steady_clock::time_point since{};
 
     void begin(size_t waiting, size_t pointsPerTile) {
         share = std::max((waiting + kFrames - 1) / kFrames, 256 * pointsPerTile);
         frames = 0, points = waiting;
-        shaded = 0, shadeMs = 0.0, dearestNs = 0.0;
+        shaded = steps = 0, shadeMs = stepMs = dearestNs = 0.0;
         since = std::chrono::steady_clock::now();
     }
     size_t atLeast(bool smooth) const { return smooth ? 1 : share; } // (a stroke or a turning view goes first)
-    void cost(double took, size_t of) {
+    // `took`: what the price is learned from; `step`: from the step's start to its end, whatever it waited for.
+    void cost(double took, double step, size_t of) {
         if (of == 0) return;
-        shaded += of, shadeMs += took;
+        shaded += of, shadeMs += took, stepMs += step, ++steps;
         ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - since).count(); // (with this frame's own upload)
         dearestNs = std::max(dearestNs, took * 1e6 / double(of));
     }
-    double uncountedMs() const { return frames ? (ms - shadeMs) / double(frames) : 0.0; } // a frame: drawing, and the upload's wait, which must not count as computing
+    double uncountedMs() const { return steps ? (stepMs - shadeMs) / double(steps) : 0.0; } // a step: the upload's wait, which must not count as computing (no drawing in it)
     double nsPerPoint() const { return shaded ? shadeMs * 1e6 / double(shaded) : 0.0; }
     void frame() {
         ++frames;

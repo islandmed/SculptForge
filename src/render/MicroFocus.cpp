@@ -428,9 +428,9 @@ void MicroFocus::shadeLive(const Mesh& mesh, MicroRenderer& r, double ms, size_t
         }
     if (!tiles.empty()) {
         shadeCoarse(mesh, r, tiles, false, false);
-        const double took = spent() - waited.take();
+        const double step = spent(), took = step - waited.take();
         livePrice_.learn(took, tiles.size(), tiles.size());
-        r.liveWait_.cost(took, tiles.size() * coarseSamples_);
+        r.liveWait_.cost(took, step, tiles.size() * coarseSamples_);
     }
     const double before = spent();
     for (size_t at = 0; at < pages.size(); at += 4096) { // (slices: a mask's undo shades all of them at once)
@@ -438,9 +438,9 @@ void MicroFocus::shadeLive(const Mesh& mesh, MicroRenderer& r, double ms, size_t
         shadeSlots(mesh, r, part);
     }
     if (!pages.empty()) {
-        const double took = spent() - before - waited.take();
+        const double step = spent() - before, took = step - waited.take();
         livePagePrice_.learn(took, pages.size(), pages.size() * samples_);
-        r.liveWait_.cost(took, pages.size() * samples_);
+        r.liveWait_.cost(took, step, pages.size() * samples_);
     }
     for (uint32_t c : done) {
         bool left = false;
