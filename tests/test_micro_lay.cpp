@@ -103,6 +103,7 @@ LayDab dabOf(const Stroke& s, const DabParams& p, float strength) {
 
 struct Took { // ms: the dabs or lay() alone, and the places asked for before it
     double work = 0.0, picks = 0.0;
+    uint32_t planes = 1;                 // the same of its dabs' planes, the most
     uint32_t finest = ~0u, coarsest = 0; // how far apart the points are its dabs worked on: the least and the most
 };
 
@@ -128,7 +129,7 @@ std::unique_ptr<MicroUndo> byDabs(Mesh& m, const BVH& bvh, const Stroke& s, cons
         if (!on) continue;
         const auto t1 = std::chrono::steady_clock::now();
         stroke.dab(m, bvh, s.type, p.center, p.viewDir, p.radius, s.strengthAt(k, w.size()), s.invert, 0.0f, glm::vec3(0.0f, 1.0f, 0.0f), false, 0.0f);
-        if (ms) ms->work += since(t1), ms->finest = std::min(ms->finest, stroke.lastStride), ms->coarsest = std::max(ms->coarsest, stroke.lastStride);
+        if (ms) ms->work += since(t1), ms->finest = std::min(ms->finest, stroke.lastStride), ms->coarsest = std::max(ms->coarsest, stroke.lastStride), ms->planes = std::max(ms->planes, stroke.lastPlaneStride);
     }
     return stroke.end(m);
 }
@@ -149,7 +150,7 @@ std::unique_ptr<MicroUndo> atOnce(Mesh& m, const BVH& bvh, const Stroke& s, cons
 
 // The laying's own dabs, but each written before the next, as dab() does: a move of less than half a step is lost every time. `placed`: where the laying had
 // them; none: where the pen puts them on the surface as it is by then.
-void oneByOne(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, const std::vector<LayDab>* placed, float enough = 0.0f) { // enough: MicroStroke::layEnough, 0: its own
+void oneByOne(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, const std::vector<LayDab>* placed) {
     PickSmoother smoother;
     for (size_t k = 0; k < w.size(); ++k) {
         LayDab d;
@@ -164,7 +165,6 @@ void oneByOne(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, const std:
         }
         if (!(d.radius > 0.0f)) continue;
         MicroStroke stroke;
-        if (enough > 0.0f) stroke.layEnough = enough;
         stroke.begin(m);
         CHECK(stroke.lay(m, bvh, s.type, std::span<const LayDab>(&d, 1)));
         (void)stroke.end(m);
@@ -428,28 +428,6 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
         against("(a) its dabs one by one, the pen cast anew, against today's", was, a, rays, highA);
         const Apart fine = against("(c) the laying against today's worked out at its own points", was, every, b, highA);
         against("    today's itself: at those points against as it is", was, a, every, highA);
-        if (!was.micro->focus) { // what its planes from fewer points than a dab's have in it (a dab: MicroStroke::planeSamples)
-            Mesh ones = was, whole = was, dabs = was;
-            const float full = MicroStroke().planeSamples;
-            oneByOne(ones, bvh, s, w, &stroke.layPlaced, full);
-            MicroStroke other;
-            other.layEnough = full;
-            (void)atOnce(whole, bvh, s, w, other);
-            against("(e) as (b), each plane from as many points as a dab's", was, a, ones, highA);
-            against("    the laying, its planes from as many", was, a, whole, highA);
-            if (miss == " OUTSIDE" && highA < 0.5f * edge && s.edges > 10.0f) { // (told only: no verdict hangs on it)
-                std::printf("      (d) for that one, told only:\n");
-                (void)roundingInFineSteps(was, bvh, s, w, a, whole, 0, full);
-            }
-            // today's own kernel at the laying's places: what is left is the places
-            MicroStroke own;
-            own.begin(dabs);
-            for (size_t k = 0; k < stroke.layPlaced.size(); ++k)
-                if (const LayDab& d = stroke.layPlaced[k]; d.radius > 0.0f) own.dab(dabs, bvh, s.type, d.center, d.viewDir, d.radius, s.strengthAt(k, w.size()), s.invert, 0.0f, glm::vec3(0.0f, 1.0f, 0.0f), false, 0.0f);
-            (void)own.end(dabs);
-            against("(f) today's dabs at the laying's places", was, a, dabs, highA);
-            against("    the same against (b)", was, dabs, centers, highA);
-        }
         // Two things the dabs do that the laying doesn't copy, each only where its control shows it is that and nothing else. Any other miss stays one.
         // Rounding: its dabs one by one are today's, so what is lost is the moves of less than half a step.
         const bool rounding = rounded.same && rounded.p99 <= 1.0 && rounded.outside == 0 && asIs.within();
@@ -470,6 +448,20 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
         if (!miss.empty() && asFar) {
             std::printf("      accounted for: no further out than today's own dabs one by one: %zu points by %.0f steps, theirs %zu by %.0f, of %zu moved\n", asIs.outside, asIs.farthest, rounded.outside, rounded.farthest, asIs.moved);
             miss.clear();
+        }
+        // The plane from fewer points than a dab's, for time (micro_lay_planes_from_fewer_points holds what that does), adds to the rounding: where (d) says rounding with a
+        // plane as fine as a dab's, that is all there is. (cto 12-29, after the figures. So the stroke as it is laid has bounds of its own, and it is for three strokes at most.)
+        if (miss == " OUTSIDE" && stroke.lastPlaneStride > today.planes && p99 <= 0.005f * highA && most <= 0.01f * highA && asIs.farthest <= 10.0 && asIs.farthestEdges <= 0.0025) {
+            Mesh whole = was;
+            MicroStroke other;
+            other.layEnough = other.planeSamples;
+            (void)atOnce(whole, bvh, s, w, other);
+            static int used = 0;
+            if (other.lastPlaneStride == today.planes && roundingInFineSteps(was, bvh, s, w, a, whole, 0, other.layEnough)) {
+                std::printf("      accounted for: with its plane from every %u. point, as a dab's, and not every %u.: use %d, 3 at the most\n", today.planes, stroke.lastPlaneStride, ++used);
+                CHECK(used <= 3);
+                miss.clear();
+            }
         }
     }
     std::fflush(stdout);
@@ -780,31 +772,58 @@ TEST(micro_lay_that_says_no_leaves_the_dabs_one_by_one) {
 
 // What the planes' sample costs in shape: 2000 points under the dab against 3000, the largest difference anywhere.
 TEST(micro_lay_planes_from_fewer_points) {
-    const Mesh was = roughSphere(6, 3, 0.5f);
+    double worst = 0.0;
+    int coarser = 0;
+    for (const float rough : {0.0f, 0.5f}) {
+        const Mesh was = roughSphere(6, 3, rough);
+        BVH bvh;
+        bvh.build(was);
+        for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Flatten, BrushType::Trim}) {
+            if (rough == 0.0f && type == BrushType::Trim) continue; // (nothing stands out on a smooth form)
+            for (const float edges : {4.0f, 12.0f})
+                for (const int times : {1, 10}) { // (ten: whether it adds up)
+                    Stroke s;
+                    s.type = type, s.edges = edges, s.times = times;
+                    const Way w = wayOf(s, was.micro->baseEdge);
+                    Mesh a = was, b = was;
+                    MicroStroke few, more;
+                    more.layEnough = more.planeSamples; // (as a dab's)
+                    (void)atOnce(a, bvh, s, w, few), (void)atOnce(b, bvh, s, w, more);
+                    float high = 0.0f, off = 0.0f;
+                    for (size_t i = 0; i < was.micro->disp.size(); ++i) {
+                        const float h0 = float(was.micro->disp[i]) * was.micro->step, ha = float(a.micro->disp[i]) * a.micro->step, hb = float(b.micro->disp[i]) * b.micro->step;
+                        high = std::max(high, std::abs(hb - h0)), off = std::max(off, std::abs(ha - hb));
+                    }
+                    const double share = 100.0 * double(off / std::max(high, 1e-12f));
+                    worst = std::max(worst, share), coarser += few.lastPlaneStride > more.lastPlaneStride;
+                    std::printf("  %s %-9s r %4.1f edges x%-2d: every %u. and every %u. point, at most %.5f edges apart, %.2f %% of the height\n", rough > 0.0f ? "detail" : "smooth", brushName(type), double(edges), times,
+                                few.lastPlaneStride, more.lastPlaneStride, double(off / was.micro->baseEdge), share);
+                    CHECK(share <= 0.5);
+                }
+        }
+    }
+    std::printf("  at most %.2f %%, in %d strokes the plane was coarser\n", worst, coarser);
+    CHECK(coarser > 0);
+}
+
+// Control (d) tells a plane that is too coarse from rounding: from one in 16 of the points a dab's plane has, it is not rounding alone.
+TEST(micro_lay_a_plane_too_coarse_is_told) {
+    const Mesh was = roughSphere(6, 3, 0.0f);
     BVH bvh;
     bvh.build(was);
-    double worst = 0.0;
-    for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Flatten, BrushType::Trim})
-        for (const float edges : {4.0f, 12.0f})
-            for (const int times : {1, 5}) {
-                Stroke s;
-                s.type = type, s.edges = edges, s.times = times;
-                const Way w = wayOf(s, was.micro->baseEdge);
-                Mesh a = was, b = was;
-                MicroStroke few, more;
-                more.layEnough = 3000.0f;
-                (void)atOnce(a, bvh, s, w, few), (void)atOnce(b, bvh, s, w, more);
-                float high = 0.0f, off = 0.0f;
-                for (size_t i = 0; i < was.micro->disp.size(); ++i) {
-                    const float h0 = float(was.micro->disp[i]) * was.micro->step, ha = float(a.micro->disp[i]) * a.micro->step, hb = float(b.micro->disp[i]) * b.micro->step;
-                    high = std::max(high, std::abs(hb - h0)), off = std::max(off, std::abs(ha - hb));
-                }
-                const double share = 100.0 * double(off / std::max(high, 1e-12f));
-                worst = std::max(worst, share);
-                std::printf("  brush %d r %4.1f edges x%d: every %u. and every %u. point, at most %.5f edges apart, %.2f %% of the height\n", int(type), double(edges), times, few.lastPlaneStride,
-                            more.lastPlaneStride, double(off / was.micro->baseEdge), share);
-            }
-    CHECK(worst < 5.0);
+    Stroke s;
+    s.type = BrushType::Flatten, s.edges = 12.0f, s.times = 5;
+    const Way w = wayOf(s, was.micro->baseEdge);
+    Took dabs;
+    Mesh today = was, laid = was, broken = was;
+    byDabs(today, bvh, s, w, 0, &dabs);
+    MicroStroke as, bad;
+    as.layEnough = as.planeSamples, bad.layEnough = 1.0f;
+    atOnce(laid, bvh, s, w, as), atOnce(broken, bvh, s, w, bad);
+    std::printf("  planes: a dab's from every %u. point, the broken one's from every %u.\n", dabs.planes, bad.lastPlaneStride);
+    CHECK(bad.lastPlaneStride == 4 * dabs.planes);
+    CHECK(roundingInFineSteps(was, bvh, s, w, today, laid, 0, as.layEnough));
+    CHECK(!roundingInFineSteps(was, bvh, s, w, today, broken, 0, bad.layEnough));
 }
 
 TEST(micro_lay_on_streamed_tiles) {
