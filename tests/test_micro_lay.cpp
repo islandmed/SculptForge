@@ -188,7 +188,8 @@ bool roundingInFineSteps(const Mesh& was, const BVH& bvh, const Stroke& s, const
     if (was.micro->focus) return std::printf("      (d) not possible here: a streamed level\n"), false;
     int top = 0;
     for (const int16_t h : was.micro->disp) top = std::max(top, std::abs(int(h)));
-    if (!finer) finer = top * 8 <= 32767 ? 8 : 4;
+    const bool mayBe4 = !finer && top * 8 <= 32767; // (8 may still not fit what the stroke adds: then 4)
+    if (!finer) finer = mayBe4 ? 8 : 4;
     if (top * finer > 32767) return std::printf("      (d) not possible here: heights to %d steps, not even 4 times finer fits: NO JUDGEMENT\n", top), false;
     Mesh start = was;
     MicroMesh& mm = mutableMicro(start);
@@ -200,7 +201,10 @@ bool roundingInFineSteps(const Mesh& was, const BVH& bvh, const Stroke& s, const
     MicroStroke stroke;
     byDabs(a, bvh, s, w), atOnce(b, bvh, s, w, stroke);
     const float step = was.micro->step;
-    if (a.micro->step != mm.step || b.micro->step != mm.step || today.micro->step != step || laid.micro->step != step) return std::printf("      (d) the range widened: not comparable\n"), false;
+    if (a.micro->step != mm.step || b.micro->step != mm.step || today.micro->step != step || laid.micro->step != step) {
+        std::printf("      (d) with a step %d times finer the range widened (today's %.0f times, the laying's %.0f): not comparable\n", finer, double(a.micro->step / mm.step), double(b.micro->step / mm.step));
+        return mayBe4 && roundingInFineSteps(was, bvh, s, w, today, laid, 4);
+    }
     for (const Mesh* m : {&a, &b})
         for (const int16_t h : m->micro->disp) cut += std::abs(int(h)) >= 32767;
     float now = 0.0f, fine = 0.0f, awayBy = 0.0f;
