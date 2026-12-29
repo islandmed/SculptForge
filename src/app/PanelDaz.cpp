@@ -96,11 +96,13 @@ void App::sendDazBack() {
         }
     }
     runCommand("daz_send"); // (refuses changed points too, and says why on the status line)
+    // The next step is in the other app: a note over the 3D view, whole at any size (the top bar cuts it).
+    if (lastCommandOk_) toastInViewport(status_, 8.0);
 }
 
 void App::receiveFromDaz() {
     runCommand("daz_receive");
-    if (status_.rfind("Received", 0) == 0) frameView(sceneBounds());
+    if (lastCommandOk_) frameView(sceneBounds());
 }
 
 void App::setDazLibraryFolder(const std::string& appId, const std::string& folder) {

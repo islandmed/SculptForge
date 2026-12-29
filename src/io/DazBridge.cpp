@@ -202,7 +202,7 @@ bool dazReceive(Document& doc, const FolderApp& app, const std::string& root, st
     }
     doc.parts[size_t(target)].morph = std::move(morph);
     doc.modified = true;
-    message = "Received " + doc.parts[size_t(target)].name + " from " + app.name + ": sculpt, then Send back";
+    message = doc.parts[size_t(target)].name + " received"; // (short: the top bar cuts a long one, and Send back names the app)
     return true;
 }
 

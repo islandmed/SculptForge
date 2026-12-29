@@ -4,9 +4,13 @@
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=3
 env SCULPTFORGE_DAZ_EXCHANGE sf_ui_daz
+# Nothing came from DAZ Studio or Poser: no Send back anywhere.
+wait 0.2
+expect_not "###daz.back_title"
+shot before
 copy data/daz/send1 sf_ui_daz/daz_to_sculptforge
 wait 0.3
-expect_status "Received Genesis_9 from DAZ Studio"
+expect_status "Genesis_9 received"
 expect_value parts == 1
 shot received
 
@@ -40,3 +44,23 @@ expect "Set up##daz"
 shot setup
 click "Set up##daz"
 expect_status "Scripts set up: 6 files written"
+
+# 1280 wide, then the longest wording of the button (Brazilian Portuguese), then the SculptForge layout's bar.
+window_size 1280 720
+wait 0.3
+expect "###daz.back_title"
+shot narrow
+ui_language pt-BR
+wait 0.3
+click "###daz.back_title"
+wait 0.2
+shot narrow_pt_sent
+choose_file daz_library sf_ui_daz_library
+wait 0.3
+shot narrow_pt_setup
+key escape
+ui_language en
+run ui_look look=forge layout=sculptforge
+wait 0.3
+expect "###daz.back_title"
+shot forge_bar

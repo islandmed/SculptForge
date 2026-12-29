@@ -79,7 +79,7 @@ TEST(daz_round_trip_keeps_points_order_and_size) {
     writeText(root / "sculptforge_to_daz" / "FromSculptForge.obj", "v 0 0 0\n"); // an earlier trip's
     send(root, kDazApp);
     CommandResult r = reg.execute(doc, "daz_receive", {{"folder", folder}});
-    CHECK(r.ok && r.message.find("Genesis_9 from DAZ Studio") != std::string::npos);
+    CHECK(r.ok && r.message.find("Genesis_9 received") != std::string::npos);
     CHECK(doc.partCount() == 1 && doc.parts[0].name == "Genesis_9" && doc.parts[0].morph);
     CHECK(doc.mesh.positions.size() == 9 && doc.mesh.quadCount() == 6 && doc.mesh.hasFaceGroups());
     CHECK(!fs::exists(root / "daz_to_sculptforge" / "manifest.json") && !fs::exists(root / "daz_to_sculptforge" / "figure.obj"));
