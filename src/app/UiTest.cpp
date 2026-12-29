@@ -1165,6 +1165,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "picture_ahead_taken") return double(app_.renderer_.pictureAheadTaken());
     if (name == "picture_near_frames") return double(app_.pictureNearFrames_); // frames in which its memory is being taken as the pen comes near; 0: all there, or none asked for
     if (name == "picture_card_bytes") return double(app_.renderer_.pictureBytes()); // what pictures hold on the graphics card
+    if (name == "picture_mesh_shot") return app_.screenFirstShots_ >= 100 ? 1.0 : 0.0; // (SF_PICTURE_SHOTS: the last stroke's shot of the mesh is written)
     if (name == "view_shot") return app_.viewShotAsked_ = true, 1.0; // (SF_PICTURE_SHOTS)
     if (name == "mesh_state_hash") { // positions + normals, every bit (the whole of it in the log: a double holds 53 bits)
         const uint64_t h = App::meshStateHash(m);
@@ -3775,6 +3776,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "after_lift_coarse_frames") return double(app_.afterLiftFrames_.coarseCompared);
     if (name == "after_lift_coarse_off") return double(app_.afterLiftFrames_.coarseOff);
     if (name == "after_lift_frames_off") return double(app_.afterLiftFrames_.off);
+    if (name == "coarse_preview") return app_.renderer_.coarsePreviewOnly() ? 1.0 : 0.0; // the last frame in coarse levels, and no better one to come
     if (name == "view_stood") return double(app_.renderer_.viewStood());            // frames that showed the finished view again while a stroke was on its way
     if (name == "view_drawn_waiting") return double(app_.renderer_.viewDrawnWaiting()); // ... and those that drew it
     if (name == "view_stood_wrong") return double(app_.renderer_.viewStoodWrong()); // SF_VIEW_STANDS=check
@@ -4686,7 +4688,10 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         const float x0 = num(1, 0), y0 = num(2, 0), x1 = num(3, 0), y1 = num(4, 0);
         const int n = std::clamp(int(num(5, 6)), 1, 30);
         const std::string name = w[6];
-        auto at = [this](float x, float y) {
+        // on_model as the last word: fractions of the active Part's box as the view shows it, whatever size the window got (a small screen gives a smaller one).
+        const bool onIt = w.back() == "on_model";
+        auto at = [this, onIt](float x, float y) {
+            if (onIt) return onModel(x, y);
             int ww = 0, wh = 0;
             SDL_GetWindowSize(app_.window_, &ww, &wh);
             return ImVec2(x * float(ww), y * float(wh));
@@ -4930,6 +4935,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 mouseMotion(a.x, a.y);
                 return false;
             }
+            if (pressLate(t, seconds)) return false;
             if (!buttonDown_ && t < seconds) mouseButton(true, SDL_BUTTON_LEFT);
             const float u = std::min(t / seconds, 1.0f);
             if (release && u >= 0.5f && held_ != SDL_KMOD_NONE) {
@@ -5057,6 +5063,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 mouseMotion(start->x, start->y);
                 return false;
             }
+            if (t >= seconds && !*sent) { // (as pressLate)
+                *sent = true;
+                mouseButton(true, right ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT);
+                return false;
+            }
             if (right ? !*sent && t < seconds : !buttonDown_ && t < seconds) { // (buttonDown_ follows the left button only)
                 *sent = true;
                 mouseButton(true, right ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT);
@@ -5170,6 +5181,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 mouseMotion(start->x, start->y);
                 return false;
             }
+            if (pressLate(t, seconds)) return false;
             if (!buttonDown_ && t < seconds) mouseButton(true, SDL_BUTTON_LEFT);
             const float u = std::min(t / seconds, 1.0f);
             mouseMotion(start->x + dx * u, start->y + dy * u);
@@ -5227,6 +5239,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         if (drag) {
             steps_.push_back([this, from, dx, dy, seconds, keep](float t) {
                 if (t == 0.0f) return false; // a frame of hover first
+                if (pressLate(t, seconds)) return false;
                 if (!buttonDown_ && t < seconds) mouseButton(true, SDL_BUTTON_LEFT);
                 const float u = std::min(t / seconds, 1.0f);
                 mouseMotion(from->x + dx * u, from->y + dy * u);
@@ -5313,6 +5326,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         steps_.push_back([this, from, dx, dy, seconds, keep](float t) {
             if (t == 0.0f) return false; // a frame of hover first
+            if (pressLate(t, seconds)) return false;
             if (!buttonDown_ && t < seconds) mouseButton(true, SDL_BUTTON_LEFT);
             const float u = std::min(t / seconds, 1.0f);
             mouseMotion(from->x + dx * u, from->y + dy * u);
@@ -6767,6 +6781,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         steps_.push_back([this, from, dx, dy, keep, secs](float t) {
             if (t == 0.0f) return false; // a frame of hover first
+            if (pressLate(t, secs)) return false;
             if (!buttonDown_ && t < secs) mouseButton(true, SDL_BUTTON_LEFT), sampleLayout(true); // (layout_pingpong counts the drag's frames)
             else sampleLayout(false);
             const float u = std::min(t / secs, 1.0f);
@@ -8314,6 +8329,7 @@ bool Demo::parseDragItemTo(int line, const std::vector<std::string>& w, std::str
             }
             return false;
         }
+        if (pressLate(t, seconds)) return false;
         if (!buttonDown_ && t < seconds) mouseButton(true, SDL_BUTTON_LEFT);
         if (press->empty() && buttonDown_) { // the press just landed: who took it
             ImGuiContext& g = *ImGui::GetCurrentContext();

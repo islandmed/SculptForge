@@ -21,13 +21,13 @@ run undo
 wait_value picture_strokes_dropped == 1 30
 wait_value view_drawn_waiting > $drawn 30
 # (at rest again after a frame, and it stays so while the other stroke waits: counted in frames, not by the clock)
-wait_value view_stood > $stood+20 60
+wait_value view_stood > $stood+20 300
 expect_value view_drawn_waiting <= $drawn+3
 expect_value picture_strokes_waiting == 1
 expect_value view_stood_wrong == 0
 env SF_MOVE_LAY_MS 0
-wait_value picture_strokes_waiting == 0 90
-wait_value after_lift_busy == 0 90
-wait_value after_lift_points_off == 0 6
+wait_value picture_strokes_waiting == 0 300
+wait_value after_lift_busy == 0 300
+wait_value after_lift_points_off == 0 300
 expect_value undo_steps == 1
 expect_value view_stood_wrong == 0

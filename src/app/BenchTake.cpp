@@ -146,6 +146,7 @@ void App::takeBeforeFrame() {
     if (t.stage == TakeState::Stage::Play) {
         demo_->update(float(now - t.lastUpdate)); // the wall clock's time since the last frame, however long
         t.lastUpdate = now;
+        if (demo_->finished()) layGo(); // (a stroke held by SF_MOVE_LAY_MS=held: a take that stopped at a failure never lets it go itself)
         if (demo_->finished() && !doc_.sculptor.strokeActive() && dabQueue_.empty()) {
             t.stage = TakeState::Stage::Ending;
             t.endAt = now + kEndSeconds;

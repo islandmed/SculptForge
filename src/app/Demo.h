@@ -177,6 +177,12 @@ private:
     // Input injection.
     void mouseMotion(float x, float y, SDL_MouseID which = 0); // which = SDL_PEN_MOUSEID: synthesized from a pen
     void mouseButton(bool down, int button, SDL_MouseID which = 0, int clicks = 1);
+    // A drag of `seconds` whose time is over in its first frame (a machine at 1 s a frame) never pressed: it presses now and ends in the next frame. True: return.
+    bool pressLate(float t, float seconds) {
+        if (buttonDown_ || t < seconds) return false;
+        mouseButton(true, SDL_BUTTON_LEFT);
+        return true;
+    }
     // Pen events as SDL3 sends them (UiTest.cpp): the pen's own event, then the mouse event SDL synthesizes.
     void penProximity(bool in);
     void penMove(float x, float y);                 // PEN_MOTION (+ mouse motion), touching or hovering
