@@ -176,7 +176,7 @@
   });
 
   track.addEventListener("scroll", function () { ask(); next(); }, { passive: true });
-  new IntersectionObserver(function (es, o) { if (es.some(function (x) { return x.isIntersecting; })) { seen = true; o.disconnect(); next(); } }, { rootMargin: "400px" }).observe(deck);
+  new IntersectionObserver(function (es, o) { if (es.some(function (x) { return x.isIntersecting; })) { seen = true; o.disconnect(); next(); } }, { rootMargin: "0px 0px -30% 0px" }).observe(deck);
   new ResizeObserver(function () { var i = active < 0 ? 0 : active; measure(); go(i, "instant"); }).observe(track);
   addEventListener("hashchange", hash); measure(); hash();
   function hash() { var i = items.findIndex(function (el) { return el.id && "#" + el.id === location.hash; }); if (i >= 0) go(i, "instant"); }

@@ -261,17 +261,17 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
             p27_.barTray = p27_.barTray == 1 ? 0 : 1;
         if (!done) {
             const float th = rowH - 8.0f * s;
-            if (ImTextureID tex = brushThumbnail(int(brush_)))
+            if (ImTextureID tex = brushInHandThumbnail())
                 dl->AddImageRounded(tex, ImVec2(x + 4.0f * s, y + 4.0f * s), ImVec2(x + 4.0f * s + th, y + 4.0f * s + th), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 6.0f * s);
             else if (picture) // (its picture not rendered yet: never an empty button)
                 dl->AddText(ImVec2(x + (brushW - ImGui::CalcTextSize(ICON_LC_BRUSH).x) * 0.5f, y + (rowH - ImGui::GetFontSize()) * 0.5f), theme::u32(theme::textDim), ICON_LC_BRUSH);
             dl->PushClipRect(ImVec2(x, y), ImVec2(x + brushW - 4.0f * s, y + rowH), true);
             ImFont* lf = fontSmall_ ? fontSmall_ : ImGui::GetFont();
             if (!picture) dl->AddText(lf, lf->FontSize, ImVec2(x + th + 10.0f * s, y + 6.0f * s), theme::u32(theme::textDim), tr("Brush"));
-            const char* name = tr(brushLabel(brush_)); // (a long name is drawn a little smaller rather than cut)
-            const float nameW = lf->CalcTextSizeA(lf->FontSize, FLT_MAX, 0.0f, name).x, avail = brushW - th - 14.0f * s;
+            const std::string name = brushInHandName(); // (a long name is drawn a little smaller rather than cut)
+            const float nameW = lf->CalcTextSizeA(lf->FontSize, FLT_MAX, 0.0f, name.c_str()).x, avail = brushW - th - 14.0f * s;
             const float nameSize = lf->FontSize * std::clamp(avail / std::max(nameW, 1.0f), 0.78f, 1.0f);
-            if (!picture) dl->AddText(lf, nameSize, ImVec2(x + th + 10.0f * s, y + rowH - nameSize - 6.0f * s), theme::u32(theme::textBright), name);
+            if (!picture) dl->AddText(lf, nameSize, ImVec2(x + th + 10.0f * s, y + rowH - nameSize - 6.0f * s), theme::u32(theme::textBright), name.c_str());
             dl->PopClipRect();
         }
         x += brushW + gap;

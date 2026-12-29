@@ -20,6 +20,7 @@
   <url><loc>https://sculptforge.app/de/queue.html</loc></url>
   <url><loc>https://sculptforge.app/de/referrals.html</loc></url>
   <url><loc>https://sculptforge.app/de/vote.html</loc></url>
+  <url><loc>https://sculptforge.app/de/mobile.html</loc></url>
   <url><loc>https://sculptforge.app/de/creators/</loc></url>
   <url><loc>https://sculptforge.app/de/rising-star.html</loc></url>
   <url><loc>https://sculptforge.app/de/fast/</loc></url>
@@ -44,6 +45,7 @@
   <url><loc>https://sculptforge.app/es/queue.html</loc></url>
   <url><loc>https://sculptforge.app/es/referrals.html</loc></url>
   <url><loc>https://sculptforge.app/es/vote.html</loc></url>
+  <url><loc>https://sculptforge.app/es/mobile.html</loc></url>
   <url><loc>https://sculptforge.app/es/creators/</loc></url>
   <url><loc>https://sculptforge.app/es/rising-star.html</loc></url>
   <url><loc>https://sculptforge.app/es/fast/</loc></url>
@@ -68,6 +70,7 @@
   <url><loc>https://sculptforge.app/fr/queue.html</loc></url>
   <url><loc>https://sculptforge.app/fr/referrals.html</loc></url>
   <url><loc>https://sculptforge.app/fr/vote.html</loc></url>
+  <url><loc>https://sculptforge.app/fr/mobile.html</loc></url>
   <url><loc>https://sculptforge.app/fr/creators/</loc></url>
   <url><loc>https://sculptforge.app/fr/rising-star.html</loc></url>
   <url><loc>https://sculptforge.app/fr/fast/</loc></url>
@@ -92,6 +95,7 @@
   <url><loc>https://sculptforge.app/it/queue.html</loc></url>
   <url><loc>https://sculptforge.app/it/referrals.html</loc></url>
   <url><loc>https://sculptforge.app/it/vote.html</loc></url>
+  <url><loc>https://sculptforge.app/it/mobile.html</loc></url>
   <url><loc>https://sculptforge.app/it/creators/</loc></url>
   <url><loc>https://sculptforge.app/it/rising-star.html</loc></url>
   <url><loc>https://sculptforge.app/it/fast/</loc></url>
@@ -116,6 +120,7 @@
   <url><loc>https://sculptforge.app/pt-BR/queue.html</loc></url>
   <url><loc>https://sculptforge.app/pt-BR/referrals.html</loc></url>
   <url><loc>https://sculptforge.app/pt-BR/vote.html</loc></url>
+  <url><loc>https://sculptforge.app/pt-BR/mobile.html</loc></url>
   <url><loc>https://sculptforge.app/pt-BR/creators/</loc></url>
   <url><loc>https://sculptforge.app/pt-BR/rising-star.html</loc></url>
   <url><loc>https://sculptforge.app/pt-BR/fast/</loc></url>
@@ -140,6 +145,7 @@
   <url><loc>https://sculptforge.app/ja/queue.html</loc></url>
   <url><loc>https://sculptforge.app/ja/referrals.html</loc></url>
   <url><loc>https://sculptforge.app/ja/vote.html</loc></url>
+  <url><loc>https://sculptforge.app/ja/mobile.html</loc></url>
   <url><loc>https://sculptforge.app/ja/creators/</loc></url>
   <url><loc>https://sculptforge.app/ja/rising-star.html</loc></url>
   <url><loc>https://sculptforge.app/ja/fast/</loc></url>
@@ -164,6 +170,7 @@
   <url><loc>https://sculptforge.app/ko/queue.html</loc></url>
   <url><loc>https://sculptforge.app/ko/referrals.html</loc></url>
   <url><loc>https://sculptforge.app/ko/vote.html</loc></url>
+  <url><loc>https://sculptforge.app/ko/mobile.html</loc></url>
   <url><loc>https://sculptforge.app/ko/creators/</loc></url>
   <url><loc>https://sculptforge.app/ko/rising-star.html</loc></url>
   <url><loc>https://sculptforge.app/ko/fast/</loc></url>
@@ -188,6 +195,7 @@
   <url><loc>https://sculptforge.app/ru/queue.html</loc></url>
   <url><loc>https://sculptforge.app/ru/referrals.html</loc></url>
   <url><loc>https://sculptforge.app/ru/vote.html</loc></url>
+  <url><loc>https://sculptforge.app/ru/mobile.html</loc></url>
   <url><loc>https://sculptforge.app/ru/creators/</loc></url>
   <url><loc>https://sculptforge.app/ru/rising-star.html</loc></url>
   <url><loc>https://sculptforge.app/ru/fast/</loc></url>
@@ -212,6 +220,7 @@
   <url><loc>https://sculptforge.app/zh-Hans/queue.html</loc></url>
   <url><loc>https://sculptforge.app/zh-Hans/referrals.html</loc></url>
   <url><loc>https://sculptforge.app/zh-Hans/vote.html</loc></url>
+  <url><loc>https://sculptforge.app/zh-Hans/mobile.html</loc></url>
   <url><loc>https://sculptforge.app/zh-Hans/creators/</loc></url>
   <url><loc>https://sculptforge.app/zh-Hans/rising-star.html</loc></url>
   <url><loc>https://sculptforge.app/zh-Hans/fast/</loc></url>
@@ -236,6 +245,7 @@
   <url><loc>https://sculptforge.app/zh-Hant/queue.html</loc></url>
   <url><loc>https://sculptforge.app/zh-Hant/referrals.html</loc></url>
   <url><loc>https://sculptforge.app/zh-Hant/vote.html</loc></url>
+  <url><loc>https://sculptforge.app/zh-Hant/mobile.html</loc></url>
   <url><loc>https://sculptforge.app/zh-Hant/creators/</loc></url>
   <url><loc>https://sculptforge.app/zh-Hant/rising-star.html</loc></url>
   <url><loc>https://sculptforge.app/zh-Hant/fast/</loc></url>

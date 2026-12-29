@@ -40,7 +40,7 @@ for pass in OFF:OFF ON:OFF ON:ON OFF:ON members; do
            -DSCULPTFORGE_STORE_BILLING=$billing -DSCULPTFORGE_STORE_GATE=OFF -DSCULPTFORGE_EXTERNAL_PAYMENT_LINKS=OFF \
            -DSCULPTFORGE_STORE_OWN=$own -DSCULPTFORGE_MEMBER_SIGNIN=$signin && cmake --build "$b" --parallel 4 --target sculptforge; } > "$log" 2>&1; then
     result=red; failed+=" store_build_$name"
-    { echo "== store build, $name: SCULPTFORGE_STORE_OWN=$own, MEMBER_SIGNIN=$signin"; grep -E -A3 'error|FAILED' "$log" | head -100; } >> "$out/output.txt"
+    { echo "== store build, $name: SCULPTFORGE_STORE_OWN=$own, MEMBER_SIGNIN=$signin"; python3 -I tools/ci/verdict.py build-errors "$log" 100; } >> "$out/output.txt"
     break
   fi
   gen=()

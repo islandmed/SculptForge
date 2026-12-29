@@ -125,6 +125,11 @@ stay in `~/Work/.sf/t0-ci/<worktree>/`.
   staging's run and builds nothing, and a `t0/` ref can only read its own and main's caches). A `t0/release/**` run (a release
   batch's T0, repeated all day) also saves `ccache-t0rel-linux.<commit>` when its build missed more than 10% of the compiles, and
   restores its own first, then main's. Other `t0/` runs only restore.
+  **The line's cache**: a long-lived line of work that changes widely used headers misses main's cache (12-29: 45 % hits, 20-minute builds).
+  `t0-line-cache.yml`, started by hand on main with the line's agreed commit, builds it once and saves `ccache-t0line-linux.<commit>`. Set the
+  repository variable `SF_T0_LINE_SHA` to that commit after the run is green: T0 runs whose branch contains it start from that cache.
+  Nothing else may read it (`tools/ci/check_line_cache.py`, ctest `ci_line_cache`). When the line moves: a new run, the variable, then
+  `tools/ci/prune_caches.py ccache-t0line-` for the older one.
 - **Locked down** (`tools/release/check_workflows.py`): pushes to main and `t0/**` only, `contents: read`, no
   secrets, pinned actions; other branch-push workflows ignore `t0/**`.
 - A branch older than t0.yml gets it (and `tools/ci/t0.sh`, `shard.py`, `verdict.py`, `test_costs.json`) from origin/main in one extra commit, "t0-ci overlay";
@@ -149,7 +154,7 @@ for hours. The cure is fewer jobs per push, not faster ones: **~31 jobs became 1
 - `result.json` has `jobs` (runner jobs this push used: 1, or build + test jobs + iwyu + verdict) and `wall_min` (the run from the build
   job's start, queue not included; `total_s` is the same in seconds).
 - A crashed build job leaves no `final`, so the verdict job still runs and says "no verdict" (t0-ci.sh reruns). Budgets, timeouts and
-  thresholds are unchanged (the build job's 26 minutes cover the build plus the inline run; a cold build with a long set goes to runners).
+  thresholds are unchanged (the build job's 35 minutes cover the build plus the inline run; a cold build with a long set goes to runners).
 
 **ci.yml: two tiers.**
 
@@ -520,6 +525,11 @@ all one colour; the picture goes to `--ui-out` as `FAIL-cell-*.png`. A failing c
   with ASan + UBSan + `_GLIBCXX_ASSERTIONS`: every file reader (project, PNG, EXR, glTF/GLB, OBJ, PLY, STL, FBX, USD,
   stored ZIP) under damaged copies of a good file for up to 15 minutes, a new seed each day. A failure uploads the input
   that stopped it (artifact `fuzz-failure`); `sf_fuzz_parsers --replay FILE --only NAME` runs it again.
+- Every unit test under the same flags is a job of that workflow too, started by hand for now: `gh workflow run nightly.yml -f only=unit-sanitizers`.
+  `tools/ci/sanitize_units.py` goes on behind a test that ended in a report, so one run names them all, each with its stack; the whole outputs are
+  the artifacts `unit-sanitizers-N`. Time limits aren't judged in a sanitizer build (`timeLimit`, tests/TestHarness.h).
+  Each of its eight jobs prints a finding at once and stops by itself after 50 minutes (its own cap is 60), red, naming the test it was in: those behind it did not run.
+  The `TEST(nightly_*)` cases aren't in it yet: only what the shards of `sculptforge_tests` run.
 - `~/Work/.sf/nightly.sh` is run by hand at the end of the day, not from cron. It runs `ctest -L nightly` on the PC's GPU, the whole suite with no
   cache, floor-tier stroke benchmarks on the laptop (`SF_HW_SIMULATE=floor`, only at load < 2), and, only on request
   (`SF_NIGHTLY_WIN=1`: it opens a window on that desktop), an idle and calibration check on the Windows desktop

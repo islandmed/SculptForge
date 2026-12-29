@@ -12,6 +12,8 @@
       no result at all (the caller reruns the failed jobs once, as for any runner that died).
   tools/ci/verdict.py ccache OUT HITS MISSES CACHE_KIB CLEANUPS MAXSIZE
       writes OUT/extra.json: the compiler cache's hit rate, size and cleanups (evictions) of this build
+  tools/ci/verdict.py build-errors LOG [LIMIT]
+      what broke a build, LIMIT lines at most (150): the compiler's, linker's and ninja's own errors, never a warning whose source line has the word
   tools/ci/verdict.py --self-test
 
 OUT/extra.json ({"fields": {...}, "lines": [...]}, written by `ccache` and by t0_notes.py summary) is merged into the next
@@ -29,6 +31,7 @@ build job's start: the queue before it is not in it).
 """
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -74,6 +77,23 @@ def ccache_extra(out, hits, misses, kib, cleanups, cap):
     os.makedirs(out, exist_ok=True)
     json.dump({"fields": fields, "lines": [line]}, open(f"{out}/extra.json", "w"))
     return fields
+
+
+BUILD_ERROR = re.compile(r": (fatal |internal compiler )?error\b|^FAILED: |undefined reference|undefined symbol|multiple definition|^ninja: (error|build stopped)"
+                         r"|\bld: error|^collect2: |^CMake Error|No space left on device|^Killed|: Killed")
+SOURCE_LINE = re.compile(r"^\s*\d* \| ")  # the line of code a compiler prints under its message
+
+
+def build_errors(text, limit=150):
+    """The lines that say what broke a build, each with the three after it (12-29: a filter on the word "error" gave 150 lines of warnings and cut
+    off the compile error behind them). None found: the log's last 60 lines."""
+    lines = text.splitlines()
+    keep = set()
+    for i, line in enumerate(lines):
+        if BUILD_ERROR.search(line) and not SOURCE_LINE.match(line) and " warning: " not in line:
+            keep.update(range(i, min(i + 4, len(lines))))
+    picked = sorted(keep) or range(max(0, len(lines) - 60), len(lines))
+    return [lines[i][:400] for i in picked][:limit]
 
 
 def read_json(path):
@@ -301,6 +321,18 @@ def self_test():
         json.dump({"early": True, "started": time.time()}, open(f"{nd}/plan.json", "w"))
         merge(f"{d}/o3", nd, [])
         assert json.load(open(f"{d}/o3/result.json"))["notes_only"] is True
+    noise = ('src/a.cpp:275:9: warning: missing initializer [-Wmissing-field-initializers]\n  275 |   return {false, error.empty() ? "x: error: y" : error};\n'
+             '      |   ^\n[7/9] Building C object error.c.o\n')
+    log = noise * 100 + ("FAILED: [code=1] t.cpp.o \n/usr/bin/c++ " + "-D" * 900 + "\nIn file included from t.cpp:5:\n"
+                         "TestHarness.h:126:5: error: expected primary-expression before 'do'\n  126 |     do {\n") + noise + "ninja: build stopped: subcommand failed.\n"
+    got = build_errors(log)
+    assert got[0].startswith("FAILED: ") and "TestHarness.h:126:5: error: expected primary-expression before 'do'" in got, got
+    assert got[-1].startswith("ninja: build stopped") and len(got) < 12 and max(map(len, got)) <= 400, got
+    for line in ("ld.lld: error: undefined symbol: sf::x()", "a.o: undefined reference to `x'", "b.cpp(12): fatal error C1083: no such file",
+                 "c++: internal compiler error: Killed (program cc1plus)", "x.cpp:1:2: fatal error: y.h: No such file or directory"):
+        assert build_errors(noise * 60 + line) == [line], line
+    assert len(build_errors("a.cpp:1:1: error: x\n" * 500)) == 150
+    assert build_errors(noise * 60) == [x[:400] for x in (noise * 60).splitlines()[-60:]]  # nothing known in it: the end of the log
     print("verdict.py self-test ok")
     return 0
 
@@ -313,6 +345,9 @@ def main(argv):
         return 0
     if argv[:1] == ["ccache"] and len(argv) >= 6:
         ccache_extra(argv[1], int(argv[2]), int(argv[3]), int(argv[4]), int(argv[5]), argv[6] if len(argv) > 6 else "")
+        return 0
+    if argv[:1] == ["build-errors"] and len(argv) >= 2:
+        print("\n".join(build_errors(read_text(argv[1]), int(argv[2]) if len(argv) > 2 else 150)))
         return 0
     if argv[:1] == ["merge"] and len(argv) >= 3:
         return merge(argv[1], argv[2], argv[3:])
