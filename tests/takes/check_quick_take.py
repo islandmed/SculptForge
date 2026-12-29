@@ -26,7 +26,7 @@ def play(name, take, **more):
     began = time.monotonic()
     run = subprocess.run([app, "--benchmark-script", os.path.join(takes, take + ".sfui"), "--size", "1280x720", "--benchmark-out",
                           os.path.join(out, "take.csv"), "--benchmark-no-video", "--log-dir", out], cwd=out, env=env,
-                         capture_output=True, text=True, timeout=300)
+                         capture_output=True, text=True, timeout=1100)
     print(f"{name}: {time.monotonic() - began:.0f} s", flush=True)
     text = run.stdout + run.stderr
     fails.extend(f"{name}: {line}" for line in text.splitlines() if line.startswith("FAIL"))

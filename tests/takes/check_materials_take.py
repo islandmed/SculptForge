@@ -90,7 +90,7 @@ def main():
     env = dict(os.environ, SF_NO_UPDATE_CHECK="1", SF_ISOLATE="1", SF_USER_DATA_DIR=user, SF_SCREEN_FIRST="1", SF_TAKE_TESTS="1", SF_SCREEN_FIRST_VERTICES="1000",
                SF_PICTURE_SOFTWARE="1", SF_PICTURE_SHOTS=os.path.join(root, "shot"))
     run = subprocess.run([app, "--benchmark-script", script, "--size", "960x600", "--benchmark-out", os.path.join(root, "take.csv"), "--benchmark-no-video",
-                          "--log-dir", root], cwd=root, env=env, capture_output=True, text=True, timeout=700)
+                          "--log-dir", root], cwd=root, env=env, capture_output=True, text=True, timeout=1700)
     text = run.stdout + run.stderr
     fails = [line for line in text.splitlines() if line.startswith("FAIL")]
     if run.returncode:

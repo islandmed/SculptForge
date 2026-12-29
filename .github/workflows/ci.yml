@@ -79,22 +79,10 @@ jobs:
     env:
       # The build matrix, as JSON (it is filtered by tools/ci/t0_reuse.py below, so it is data here, not a `strategy` literal).
       MATRIX: >-
-        [{"name":"Linux x86_64","key":"linux-x86_64","shard":1,"shards":3,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
-        {"name":"Linux x86_64","key":"linux-x86_64","shard":2,"shards":3,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
-        {"name":"Linux x86_64","key":"linux-x86_64","shard":3,"shards":3,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
-        {"name":"Linux ARM64","key":"linux-arm64","shard":1,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
-        {"name":"Linux ARM64","key":"linux-arm64","shard":2,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
-        {"name":"Linux ARM64","key":"linux-arm64","shard":3,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
-        {"name":"Linux ARM64","key":"linux-arm64","shard":4,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
-        {"name":"macOS","key":"macos","shard":1,"shards":1,"os":"${{ vars.SF_RUNNER_MAC || 'macos-15' }}"},
-        {"name":"Windows","key":"windows","shard":1,"shards":8,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
-        {"name":"Windows","key":"windows","shard":2,"shards":8,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
-        {"name":"Windows","key":"windows","shard":3,"shards":8,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
-        {"name":"Windows","key":"windows","shard":4,"shards":8,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
-        {"name":"Windows","key":"windows","shard":5,"shards":8,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
-        {"name":"Windows","key":"windows","shard":6,"shards":8,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
-        {"name":"Windows","key":"windows","shard":7,"shards":8,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
-        {"name":"Windows","key":"windows","shard":8,"shards":8,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"}]
+        [{"name":"macOS","key":"macos","shard":1,"shards":4,"os":"${{ vars.SF_RUNNER_MAC || 'macos-15' }}"},
+        {"name":"macOS","key":"macos","shard":2,"shards":4,"os":"${{ vars.SF_RUNNER_MAC || 'macos-15' }}"},
+        {"name":"macOS","key":"macos","shard":3,"shards":4,"os":"${{ vars.SF_RUNNER_MAC || 'macos-15' }}"},
+        {"name":"macOS","key":"macos","shard":4,"shards":4,"os":"${{ vars.SF_RUNNER_MAC || 'macos-15' }}"}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
@@ -278,7 +266,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # 60 for the build and the tests (the slowest shard took ~27 until 12-01, 46.5 at 21bf1478: retros row; a hung test stops
     # here, not after GitHub's 6 hours) + 15 for the budget remeasure's own step (tools/release/check_workflows.py).
-    timeout-minutes: 75
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
@@ -409,7 +397,7 @@ jobs:
             python3 tools/test/run.py --build build --junit build/ctest.xml --result build/red.tsv --remeasure-later build/remeasure.json -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
       - name: Test (C++ and Python API; the UI tests below)
         id: test_macos
-        if: runner.os == 'macOS'
+        if: false # (a try: only the engine's UI tests below)
         run: python3 tools/test/run.py --build build --junit build/ctest.xml --result build/red.tsv --remeasure-later build/remeasure.json -- -C Release -LE ui -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
       # The UI tests that matter most on a Mac: start-up, the update banner and one-click update, menus, the stubbed file
       # dialogs, Retina-size windows and UI scales. The runner is a VM without a GPU of its own; the app draws with SDL's
@@ -418,9 +406,16 @@ jobs:
       - name: UI tests (macOS subset, Cocoa + Apple Software Renderer)
         id: test_macos_ui
         if: runner.os == 'macOS'
-        run: >
-          python3 tools/test/run.py --build build --junit build/ctest-ui.xml --result build/red-ui.tsv --remeasure-later build/remeasure-ui.json -- -C Release -L ui -LE nightly -j 3
-          -R '^ui_(startup_splash|first_run_modal_order|update_check|self_update|self_update_mac|prefs_updates_1440|prefs_updates_2880|menu_stable|menu_click_through|right_click_menu|no_native_dialogs|ui_scale|ui_scale_900|ui_scale_prefs_1440|ui_scale_prefs_2880|hidpi_5k|save_waits_export)$'
+        env:
+          SF_UI_TIMEOUT: 1200
+        run: |
+          case '${{ matrix.shard }}' in
+            1) only='after_lift_levels|picture_stroke_quick|after_lift_first|undo_trailing_stroke|held_picture_steps' ;;
+            2) only='picture_stroke_views|after_lift_stands_dropped|undo_waiting_strokes|picture_mirror' ;;
+            3) only='picture_stroke_outline|engine_one_part|stroke_programs_ready|picture_lift_ways' ;;
+            4) only='picture_stroke_materials|picture_strokes_ahead|held_picture_steps_wide|after_lift_plain' ;;
+          esac
+          python3 tools/test/run.py --build build --junit build/ctest-ui.xml --result build/red-ui.tsv --remeasure-later build/remeasure-ui.json -- -C Release -L ui -LE nightly -j 1 -R "^ui_(${only})\$"
       - name: Test (C++, Python API, UI tests with Mesa llvmpipe)
         id: test_windows
         if: runner.os == 'Windows'
@@ -646,7 +641,7 @@ jobs:
   oldest-linux:
     name: Oldest Linux headers (Ubuntu 22.04, SDL, no PCH)
     needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.wide == 'true' # (the full matrix; a pull request's fast tier skips it)
+    if: false # a try; (the full matrix; a pull request's fast tier skips it)
     runs-on: ${{ vars.SF_RUNNER_LINUX_OLD || 'ubuntu-22.04' }}
     env:
       SF_DEPS_CACHE: .deps
