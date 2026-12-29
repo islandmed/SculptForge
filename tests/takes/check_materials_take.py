@@ -21,7 +21,7 @@ MATERIALS = [
     ("pbr_painted", LIT + ["viewport_shading mode=pbr roughness=0.45 metallic=0"] + PAINT),
 ]
 
-MATERIALS = MATERIALS[:3]  # (the try)
+MATERIALS = [("lit", LIT), ("lit_again", LIT), ("lit_third", LIT)]  # (the try: the plain one against itself)
 
 
 def take():

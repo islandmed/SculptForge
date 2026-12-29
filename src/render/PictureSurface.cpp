@@ -4,12 +4,16 @@
 
 #include "render/DabShader.h"
 
+#include <SDL3/SDL_log.h>
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace sf {
 
@@ -509,11 +513,63 @@ void PictureSurface::rehearse(const Look& look) {
 
 namespace {
 
-void copyBox(GLuint from, GLuint to, const PictureSurface::Box& b) {
-    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, from);
-    gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, to);
-    gl::BlitFramebuffer(b.x0, b.y0, b.x1, b.y1, b.x0, b.y0, b.x1, b.y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+// (a try) SF_PICTURE_COPY: 0 the driver's blit, 1 a Finish and the blit, 2 a pass of our own. SF_PICTURE_COPY_CHECK=1: both sides are read back after it and compared.
+int copyWay() {
+    static const int way = [] { const char* v = std::getenv("SF_PICTURE_COPY"); return v ? std::atoi(v) : 0; }();
+    return way;
 }
+
+const char* kBoxFS = R"(#version 330 core
+uniform sampler2D uFrom;
+uniform ivec2 uAside;
+out vec4 fragColor;
+void main() { fragColor = texelFetch(uFrom, ivec2(gl_FragCoord.xy) + uAside, 0); }
+)";
+
+// `b` of `to` becomes what `from` has at (x, y) on. The vertex array is the caller's; the program and the viewport are not as they were after it.
+void copyOver(GLuint fromFbo, GLuint fromTexture, GLuint to, int x, int y, const PictureSurface::Box& b, const char* what) {
+    const int w = b.x1 - b.x0, h = b.y1 - b.y0;
+    if (copyWay() == 1) gl::Finish();
+    if (copyWay() == 2) {
+        static GLuint own = 0;
+        if (!own) {
+            std::string error;
+            ProgramMaking making = handProgram(kFullVS, kBoxFS);
+            own = takeProgram(making, error);
+            SDL_Log("TRY copy: a pass of our own%s", own ? "" : (": " + error).c_str());
+        }
+        gl::Disable(GL_SCISSOR_TEST);
+        gl::Disable(GL_DEPTH_TEST);
+        gl::Disable(GL_BLEND);
+        gl::UseProgram(own);
+        gl::Uniform1i(gl::GetUniformLocation(own, "uFrom"), 0);
+        gl::Uniform2i(gl::GetUniformLocation(own, "uAside"), x - b.x0, y - b.y0);
+        bindTexture(0, fromTexture);
+        gl::BindFramebuffer(GL_FRAMEBUFFER, to);
+        gl::Viewport(b.x0, b.y0, w, h);
+        gl::DrawArrays(GL_TRIANGLES, 0, 3);
+    } else {
+        gl::BindFramebuffer(GL_READ_FRAMEBUFFER, fromFbo);
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, to);
+        gl::BlitFramebuffer(x, y, x + w, y + h, b.x0, b.y0, b.x1, b.y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    }
+    static const bool check = [] { const char* v = std::getenv("SF_PICTURE_COPY_CHECK"); return v && *v == '1'; }();
+    if (!check) return;
+    std::vector<float> a(size_t(w) * size_t(h) * 4), c(a.size());
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, fromFbo);
+    gl::ReadPixels(x, y, w, h, GL_RGBA, GL_FLOAT, a.data());
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, to);
+    gl::ReadPixels(b.x0, b.y0, w, h, GL_RGBA, GL_FLOAT, c.data());
+    size_t apart = 0, below = 0; // below: on the lower right side of the box's diagonal from the lower left
+    for (int j = 0; j < h; ++j)
+        for (int i = 0; i < w; ++i) {
+            const size_t k = (size_t(j) * size_t(w) + size_t(i)) * 4;
+            if (std::memcmp(&a[k], &c[k], 16) != 0) ++apart, below += size_t(i) * size_t(h) > size_t(j) * size_t(w);
+        }
+    SDL_Log("TRY copy %s: way %d, %d x %d at %d %d, %zu of %zu pixels are not what was copied, %zu of them below the diagonal%s", what, copyWay(), w, h, b.x0, b.y0, apart, a.size() / 4, below, apart ? " WRONG" : "");
+}
+
+void copyBox(GLuint from, GLuint fromTexture, GLuint to, const PictureSurface::Box& b) { copyOver(from, fromTexture, to, b.x0, b.y0, b, "began"); }
 
 // `b` with `more` pixels around it, within w x h; and two boxes as one.
 PictureSurface::Box wider(const PictureSurface::Box& b, int more, int w, int h) {
@@ -576,9 +632,9 @@ bool PictureSurface::begin(const Held& held) {
     setView(start_, held_);
     gl::BindVertexArray(vao_);
     gl::DrawArrays(GL_TRIANGLES, 0, 3);
+    copyBox(place_.fbo, place_.id, began_.fbo, {0, 0, w, h});
     gl::BindVertexArray(0);
     gl::UseProgram(0);
-    copyBox(place_.fbo, began_.fbo, {0, 0, w, h});
     gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
     return gl::GetError() == GL_NO_ERROR;
 }
@@ -588,8 +644,11 @@ void PictureSurface::stroke() {
     for (int k = 0; k < 2; ++k) fresh_[k] = both(fresh_[k], begun_[k]), begun_[k] = {};
     if (failed_ || !held_.depth) return;
     gl::Disable(GL_SCISSOR_TEST);
+    gl::BindVertexArray(vao_);
     for (const Box& b : moved_)
-        if (!b.empty()) copyBox(place_.fbo, began_.fbo, b);
+        if (!b.empty()) copyBox(place_.fbo, place_.id, began_.fbo, b);
+    gl::BindVertexArray(0);
+    gl::UseProgram(0);
     gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
@@ -646,6 +705,7 @@ void PictureSurface::lay(const News& news, int around) {
     gl::Uniform1i(at("uWeights"), held_.weights ? 1 : 0);
     const GLint from = at("uFrom"), skip = at("uSkip"), count = at("uCount"), five = at("uDabs");
     gl::BindVertexArray(vao_);
+    SDL_Log("TRY dabs: %zu laid in this go, %zu begun ones shown", news.dabs.size(), news.showing.size());
     for (size_t first = 0, n = 0; first < news.dabs.size(); first += n) {
         n = std::min(news.dabs.size() - first, size_t(kMostDabs));
         if (first + n < news.dabs.size() && news.dabs[first + n][4].y >= 8.0f) --n; // (a dab and its image in one pass)
@@ -663,11 +723,8 @@ void PictureSurface::lay(const News& news, int around) {
             gl::BindFramebuffer(GL_FRAMEBUFFER, scratchFbo_);
             gl::Viewport(0, 0, bw, bh);
             gl::DrawArrays(GL_TRIANGLES, 0, 3);
-            for (const auto& [out, in] : {std::pair{&toPlace_, &place_}, std::pair{&toNormal_, &normal_}}) {
-                gl::BindFramebuffer(GL_READ_FRAMEBUFFER, out->fbo);
-                gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, in->fbo);
-                gl::BlitFramebuffer(0, 0, bw, bh, b.x0, b.y0, b.x1, b.y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-            }
+            for (const auto& [out, in] : {std::pair{&toPlace_, &place_}, std::pair{&toNormal_, &normal_}}) copyOver(out->fbo, out->id, in->fbo, 0, 0, b, in == &place_ ? "places" : "normals");
+            gl::UseProgram(dab_);
         }
     }
     gl::BindVertexArray(0);

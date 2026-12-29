@@ -5091,7 +5091,13 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
         pictureRect_ = glm::ivec4(frameViewport_);
         viewSpoiled_ = false;
         if (!viewport.multi) keepViewDrawn(camera, window, viewport, samples, scale, settings);
-        if (!stood.empty() && stood != resolvedView()) ++viewStoodWrong_, SDL_Log("view: WRONG: the one that stands is not the one drawn now");
+        if (const std::vector<uint8_t> now = stood.empty() ? std::vector<uint8_t>() : resolvedView(); stood != now) {
+            size_t apart = 0, beyond = 0, size = std::min(stood.size(), now.size());
+            int most = 0;
+            for (size_t i = 0; i < size; ++i)
+                if (const int d = std::abs(int(stood[i]) - int(now[i]))) ++apart, beyond += d > 3, most = std::max(most, d);
+            ++viewStoodWrong_, SDL_Log("view: WRONG: the one that stands is not the one drawn now (TRY: %zu of %zu values, %zu by more than 3, at most %d; sizes %zu %zu)", apart, size, beyond, most, stood.size(), now.size());
+        }
     };
     if (scale < 0.999f && !directView_ && !scaleFailed_ && pane) {
         // Split view: the pane drawn smaller in its own corner of the frame-size target (the same target every pane
@@ -7313,6 +7319,9 @@ void Renderer::spreadSteps(bool calm, const char* asked) {
     if (!slotOf(sp.up.id)) return spreadEnd("the Part is gone");
     while (sp.pace.busy()) { // (again in this frame only after a refusal: nothing is drawn with half a stroke in it)
         spreadLevels();
+        if (static double said = 0.0; steadyMs() - sp.began > 20000.0 && steadyMs() - said > 20000.0) // (a try)
+            said = steadyMs(), SDL_Log("TRY lay: on its way for %.0f s, next %d, calm %d, asked %s, drawing %d, %zu of %zu points in %zu shares, levels made %d, cells sent %zu of %zu, at least %.0f ms", (said - sp.began) * 1e-3,
+                                       int(AfterLift(sp.pace).next(said, calm)), int(calm), asked ? asked : "-", int(sp.drawing), sp.made, sp.up.data.size(), sp.shares.size(), int(sp.levelsDone), sp.cellsSent, sp.packed.size(), sp.holdMs);
         switch (sp.pace.next(steadyMs(), calm)) {
         case AfterLift::Do::Share:
             if (spreadShare(shareVertices(false, sp.drawing))) return;
