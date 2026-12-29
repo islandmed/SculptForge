@@ -921,9 +921,9 @@ void App::screenFirstLay(PictureStroke& p) {
         const auto mb = [](size_t bytes) { return double(bytes) * 1e-6; };
         const LayAheadWorker::Figures f = pictureAhead_ ? pictureAhead_->figures() : LayAheadWorker::Figures{};
         const auto parts = [&](const auto& of) {
-            char text[256];
-            std::snprintf(text, sizeof text, "at rest %.0f, the ray's corners %.0f and boxes %.0f, laid ahead %.0f, older pages %.0f, boxes %.0f, a mask's list %.0f, Smooth's points %.0f, the lay's lists %.0f", mb(of(Kind::Rest)), mb(of(Kind::Corners)),
-                          mb(of(Kind::RayBoxes)), mb(of(Kind::Ahead)), mb(of(Kind::Copies)), mb(of(Kind::Boxes)), mb(of(Kind::Weights)), mb(of(Kind::Walk)), mb(of(Kind::Lists)));
+            char text[384];
+            std::snprintf(text, sizeof text, "at rest %.0f, the ray's corners %.0f and boxes %.0f, laid ahead %.0f, older pages %.0f, boxes %.0f, a mask's list %.0f, Smooth's points %.0f, the lay's lists %.0f, a drag's places on the card %.0f", mb(of(Kind::Rest)), mb(of(Kind::Corners)),
+                          mb(of(Kind::RayBoxes)), mb(of(Kind::Ahead)), mb(of(Kind::Copies)), mb(of(Kind::Boxes)), mb(of(Kind::Weights)), mb(of(Kind::Walk)), mb(of(Kind::Lists)), mb(of(Kind::Places)));
             return std::string(text);
         };
         SDL_Log("picture stroke: kept beside the model, MB: %s; at the most since the last press %.0f of %.0f: %s%s%s", parts([&](Kind k) { return m.of(k); }).c_str(), mb(m.peak()), mb(m.limit()),

@@ -310,6 +310,9 @@ TEST(hw_tier_memory_guard) {
     TierMemoryGuard gpu;
     CHECK(gpu.update(0.0, 20000, total, 100, 3) == 0);
     CHECK(gpu.update(2.5, 20000, total, 100, 3) == 1);
+    // The same limits, asked by whoever gives something back before the guard takes anything away.
+    CHECK(TierMemoryGuard::tight(3000, total, 0) && !TierMemoryGuard::tight(3300, total, 0) && TierMemoryGuard::tight(1000, 4096, 0));
+    CHECK(TierMemoryGuard::tight(20000, total, 255) && !TierMemoryGuard::tight(20000, total, 256) && !TierMemoryGuard::tight(0, total, 0));
     // Unknown memory: nothing.
     TierMemoryGuard none;
     CHECK(none.update(100.0, 0, 0, 0, 3) == 0);

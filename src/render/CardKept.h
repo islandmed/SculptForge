@@ -37,6 +37,7 @@ public:
     bool ready(size_t slots) const { return stage_ == Stage::Ready && slots_ == slots; }
     bool refused(size_t slots) const { return failed_ || (refused_ != 0 && refused_ == slots); }
     void refuse(size_t slots) { release(), refused_ = slots; }
+    void askAgain() { refused_ = 0; } // (the brush was put away: the next time it is in hand the card may have the room)
     static size_t bytesFor(size_t slots) { return (slots / size_t(kWide) + 1 + size_t(kStrip)) * size_t(kWide) * 16; }
     size_t bytes() const { return places_ ? (size_t(high_) + kStrip) * size_t(kWide) * 16 : 0; }
     void release();

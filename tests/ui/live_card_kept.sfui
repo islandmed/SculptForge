@@ -346,6 +346,60 @@ wait 0.3
 expect_value moved_exact == 0
 expect_value undo_steps == 0
 
+# Memory gets short: the room is the first to go, but never under a drag; a drag without it goes the slower way; it is taken again once there is enough.
+env SF_CARD_LAY_FROM 0
+env SF_CARD_FREE_MB 4000
+wait 1.2
+wait_value card_room_wanted == 0 30
+expect_value card_room_mb > 0
+stroke 0.52 0.42 0.54 0.41 0.1 hold
+expect_value card_keeps == 1
+mouse_by 13.47 5.50
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+env SF_CARD_FREE_MB 100
+wait 0.3
+mouse_by 13.47 0.00
+expect_value card_keeps == 1
+expect_value card_room_mb > 0
+release
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value moved > 200
+remember moved_sum held
+wait_value card_room_mb == 0 30
+expect_value card_room_wanted == 0
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value moved_exact == 0
+stroke 0.52 0.42 0.54 0.41 0.1 hold
+expect_value live_move_active == 1
+expect_value card_keeps == 0
+mouse_by 13.47 5.50
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+mouse_by 13.47 0.00
+release
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value moved_sum > $held*0.9999
+expect_value moved_sum < $held*1.0001
+expect_value card_room_mb == 0
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value moved_exact == 0
+env SF_CARD_FREE_MB 4000
+wait_value card_room_mb > 0 30
+wait_value card_room_wanted == 0 30
+
 # Another brush: the room is given back.
 click "Standard##brush.standard"
 expect_value card_room_wanted == 0

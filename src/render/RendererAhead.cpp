@@ -222,18 +222,13 @@ void Renderer::aheadOfCard(const RenderSettings& settings) {
         if (cardAhead_ != 0 && s.id == cardAhead_ && !s.micro && !s.outOfMemory && s.patches.empty()) slot = &s;
     if (!slot) {
         if (cardKept_.bytes()) cardKept_.release();
+        if (cardAhead_ == 0) cardKept_.askAgain();
         return;
     }
     const size_t slots = slot->order.size();
     if (slot->fresh || slots == 0 || !vertexIdHasBase_ || neverAhead() || cardKept_.ready(slots) || cardKept_.refused(slots)) return;
     cardWanted_ = true;
     if (!aheadMay(settings)) return;
-    if (const size_t need = CardKept::bytesFor(slots) >> 20; cardKept_.bytes() == 0 && cardFreeMB_ && need * 2 > cardFreeMB_) {
-        SDL_Log("drag: %zu MB for kept places, the card has %llu left: long drags go the slower way", need, static_cast<unsigned long long>(cardFreeMB_));
-        cardKept_.refuse(slots);
-        cardWanted_ = false;
-        return;
-    }
     cardWanted_ = cardKept_.rest(slots, {slot->vao, slot->grid.origin, slot->grid.step});
 }
 

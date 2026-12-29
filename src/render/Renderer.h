@@ -398,8 +398,9 @@ public:
     // `soon`: the next one may be: their programs go to the driver with the first frame of the app, whatever is shown.
     void setPictureAhead(bool on, bool soon) { pictureAhead_ = on, aheadSoon_ = soon; }
     // The brush in hand is drawn on the card, on this Part (0: none is): its kept places (render/CardKept.h) are made while the view rests, and given back once
-    // it is put away. `freeMB`: what the card has left, 0 if it doesn't say.
-    void setCardAhead(uint32_t id, uint64_t freeMB) { cardAhead_ = id, cardFreeMB_ = freeMB; }
+    // it is put away, or once memory gets short (App::cardRoomShort). A drag that has them keeps them to its end.
+    void setCardAhead(uint32_t id) { cardAhead_ = id; }
+    size_t cardRoomBytes(uint32_t id) const; // ... so much for this Part
     bool cardWantsFrame() const { return cardWanted_; }
     bool drawsDrag() const { return ghost_.weights && !ghost_.dabs.empty(); } // the next frame shows a drag over the points the card has
     bool cardKeeps() const { return cardKept_.on() && grab_.steps(); }
@@ -1029,7 +1030,6 @@ private:
     GLuint cardBuffer_ = 0, cardTexture_ = 0; // (setCardRun: the numbers)
     CardKept cardKept_;                       // (... each point after the drag's whole steps)
     uint32_t cardAhead_ = 0;
-    uint64_t cardFreeMB_ = 0;
     bool cardWanted_ = false;
     void sendCardNumbers(const std::vector<glm::vec4>& data);
     const GrabField* cardShares_ = nullptr;   // (... the points' weights, if they have some)

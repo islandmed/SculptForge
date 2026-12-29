@@ -410,12 +410,15 @@ void TierMemoryGuard::hold(double now, double seconds) {
     tightSince = roomySince = -1.0;
 }
 
+bool TierMemoryGuard::tight(uint64_t freeMB, uint64_t totalMB, uint64_t gpuFreeMB) {
+    return (freeMB && freeMB < std::max<uint64_t>(1024, totalMB / 10)) || (gpuFreeMB && gpuFreeMB < 256);
+}
+
 int TierMemoryGuard::update(double now, uint64_t freeMB, uint64_t totalMB, uint64_t gpuFreeMB, int maxSteps) {
     if (freeMB == 0 && gpuFreeMB == 0) return 0; // nothing known
     if (now < holdUntil) return 0;
-    const uint64_t tightBelow = std::max<uint64_t>(1024, totalMB / 10);
     const uint64_t roomyAbove = std::max<uint64_t>(3072, totalMB / 4);
-    const bool tight = (freeMB && freeMB < tightBelow) || (gpuFreeMB && gpuFreeMB < 256);
+    const bool tight = TierMemoryGuard::tight(freeMB, totalMB, gpuFreeMB);
     const bool roomy = (!freeMB || freeMB > roomyAbove) && (!gpuFreeMB || gpuFreeMB > 1024);
     tightSince = tight ? (tightSince < 0.0 ? now : tightSince) : -1.0;
     roomySince = roomy ? (roomySince < 0.0 ? now : roomySince) : -1.0;

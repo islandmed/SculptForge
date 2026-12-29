@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "render/CardKept.h"
 
+#include "core/PictureMemory.h"
 #include "render/CardShader.h"
 #include "render/GrabWeights.h"
 
@@ -187,12 +188,15 @@ bool CardKept::room(size_t slots) {
     make(strip_, stripFbo_, kStrip);
     gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo));
     if (!vao_) gl::GenVertexArrays(1, &vao_);
-    if (const GLenum e = gl::GetError(); e == GL_NO_ERROR && whole) return true;
-    else SDL_Log("drag: no room for kept places (0x%x), %zu MB", unsigned(e), bytes() >> 20);
+    if (const GLenum e = gl::GetError(); e == GL_NO_ERROR && whole) {
+        PictureMemory::shared().has(PictureMemory::Kind::Places, bytes());
+        return true;
+    } else SDL_Log("drag: no room for kept places (0x%x), %zu MB", unsigned(e), bytes() >> 20);
     return false;
 }
 
 void CardKept::release() {
+    if (places_) PictureMemory::shared().has(PictureMemory::Kind::Places, 0);
     for (GLuint* t : {&places_, &strip_})
         if (*t) gl::DeleteTextures(1, t), *t = 0;
     for (GLuint* f : {&placesFbo_, &stripFbo_})

@@ -822,6 +822,23 @@ TEST(picture_memory_goes_in_one_order) {
     CHECK(m.room(Kind::Ahead, 776 * mb) && !m.room(Kind::Ahead, 777 * mb)); // (beside the lay's lists alone)
 }
 
+// The room of a drag on the graphics card is counted, goes first and makes nothing else go.
+TEST(picture_memory_a_drags_room_goes_first) {
+    using Kind = PictureMemory::Kind;
+    constexpr size_t mb = size_t(1) << 20;
+    PictureMemory m;
+    m.press(4000 * mb); // 1000 MB
+    CHECK(m.room(Kind::Places, 230 * mb) && !m.room(Kind::Places, 937 * mb));
+    m.has(Kind::Places, 230 * mb), m.has(Kind::Rest, 700 * mb); // 930: the spare part is just kept free
+    CHECK(m.all() == 930 * mb && !m.mustGo(Kind::Places));
+    m.has(Kind::Lists, 10 * mb);
+    CHECK(m.mustGo(Kind::Places) && !m.restMustGo()); // it alone
+    m.has(Kind::Rest, 926 * mb);
+    CHECK(m.mustGo(Kind::Places) && !m.restMustGo()); // (at its own limit: the room is no hindrance)
+    m.has(Kind::Places, 0);
+    CHECK(!m.mustGo(Kind::Places) && !m.room(Kind::Places, 1 * mb) && m.all() == 936 * mb);
+}
+
 // Two rays say what they have at once: a sum of both, nothing left when both are gone. And the boxes one keeps when its corners go don't ask for them again.
 TEST(picture_memory_adds_up_what_several_keep) {
     using Kind = PictureMemory::Kind;

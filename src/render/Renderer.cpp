@@ -2724,6 +2724,12 @@ struct Renderer::EnvJob {
     EnvironmentLighting light;
 };
 
+size_t Renderer::cardRoomBytes(uint32_t id) const {
+    for (const MeshSlot& s : slots_)
+        if (s.id == id && s.order.size()) return CardKept::bytesFor(s.order.size());
+    return 0;
+}
+
 bool Renderer::outOfMemory(uint32_t id) const {
     for (const MeshSlot& s : slots_)
         if (s.id == id) return s.outOfMemory;
@@ -4140,6 +4146,7 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
         return ms;
     };
     // A mask alone moved no point and turned no normal: the vertices on the GPU stand (the mask goes up with the attributes below).
+    if (full && s.id == cardAhead_ && !grab_.steps()) cardKept_.release(); // (made for the old layout: its room is free before the new one asks for its own)
     if (full || (ranged && (regrid || !mesh.maskOnlyDirty))) {
         uploadVertices(s, mesh, full);
         noteGlError("the vertex upload");
