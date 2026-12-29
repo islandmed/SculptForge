@@ -1,4 +1,4 @@
 ---
-changed: Build checks: the video encoder's test always runs on a Mac. A crash in it is skipped only on a rented Mac whose virtual graphics driver is gone; anywhere else it counts. Test setup only; nothing changes in the app.
+changed: Build checks: a crash of the Mac's video encoder in its test always counts, and the system's crash report of it is kept. Test setup only; nothing changes in the app.
 ---
-tests/tools/mac_driver_probe.cpp runs the test in a process of its own and passes on how it ended. The job summary shows in every run, a green one too, whether the driver was there and the result. A pass without the driver means it excuses nothing: then the skip goes. The quarantine line of `os_video_encoder_mac` is gone.
+The encoder passed on a hosted Mac without the driver AppleM2ScalerParavirtDriver, so the missing driver alone isn't what crashed it on 12-22; the cause is open. tests/tools/mac_driver_probe.cpp runs the test in a process of its own, ends as it ended, and puts driver yes/no and the result in the job summary, in a green run too. ci.yml keeps the .ips report of the test program as an artifact, also when the rerun passes. The quarantine line of `os_video_encoder_mac` is gone.
