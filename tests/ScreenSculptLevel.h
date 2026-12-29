@@ -10,6 +10,7 @@
 #include "core/ScreenSculpt.h"
 #include "core/Sculpt.h"
 #include "core/ShownPoint.h"
+#include "core/ThreadPool.h"
 
 #include <algorithm>
 #include <cmath>
@@ -22,11 +23,13 @@ namespace sf {
 inline void dabbed(Mesh& m, std::vector<glm::vec3>& keeps, const ScreenSculpt::OnMesh& d, const ScreenSculpt::Weight& weight = {}) {
     const Shown now(m);
     std::vector<glm::vec3> moves(m.vertexCount(), glm::vec3(0.0f));
-    for (uint32_t v = 0; v < m.vertexCount(); ++v) {
-        ScreenSculpt::Point p{now(v), keeps[v], m.normals[v], weight ? weight(v) : 1.0f, v, 0.0f};
-        d.remember(p), keeps[v] = p.from;
-        d.offset(p, moves[v]);
-    }
+    poolFor(m.vertexCount(), [&](size_t b, size_t e) {
+        for (uint32_t v = uint32_t(b); v < e; ++v) {
+            ScreenSculpt::Point p{now(v), keeps[v], m.normals[v], weight ? weight(v) : 1.0f, v, 0.0f};
+            d.remember(p), keeps[v] = p.from;
+            d.offset(p, moves[v]);
+        }
+    }, 4096);
     for (uint32_t v = 0; v < m.vertexCount(); ++v) m.positions[v] += moves[v];
     m.recomputeAllNormals();
 }

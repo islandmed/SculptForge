@@ -361,6 +361,17 @@ Mesh rippled(int segments, float high, float wave) {
     return m;
 }
 
+// A whole stroke on the level itself, every dab whole. Begun one float step off (`nudge` 1..4: the odd or the even points, out or in) it shows how far such a stroke
+// parts from itself by rounding alone.
+struct WholeStroke {
+    Mesh mesh;
+    std::vector<glm::vec3> keeps;
+    WholeStroke(const Mesh& start, int nudge) : mesh(start), keeps(start.vertexCount(), ScreenSculpt::Point{}.from) {
+        if (nudge == 0) return;
+        for (uint32_t v = uint32_t(nudge & 1); v < mesh.vertexCount(); v += 2) mesh.positions[v] *= nudge < 3 ? 1.0f + 1.2e-7f : 1.0f - 1.2e-7f;
+    }
+};
+
 } // namespace
 
 // On a Micro level the ray meets the heights where a stroke laid so far leaves them: against every fine triangle of what the lay's own code makes of the level. `mesh`: how
@@ -399,6 +410,11 @@ static void meetsWhatIsShown(bool all) {
                     Mesh asLaid = start;
                     float laid = 0.0f;
                     int laidFrom = 0;
+                    // And whole strokes: how far the lay is from the yardstick's, beside how far the yardstick is from its own begun one float step off (Clay).
+                    std::vector<WholeStroke> whole;
+                    if (stroke == 1)
+                        for (int nudge = 0; nudge <= (type == BrushType::Clay ? 4 : 0); ++nudge) whole.emplace_back(start, nudge);
+                    float apart = 0.0f, self[5] = {};
                     for (int k = 0; k <= 43; ++k) {
                         const float at = -0.4f + 0.15f * radius * float(k);
                         const glm::vec3 way = glm::normalize(glm::vec3(0.1f, -1.0f, 0.15f)), from = glm::vec3(0.7f * std::cos(at), 0.0f, 0.7f * std::sin(at)) - way * 3.0f;
@@ -454,8 +470,19 @@ static void meetsWhatIsShown(bool all) {
                         }
                         for (size_t s = 0; s < ride.who.size(); ++s)
                             if (const float by = glm::distance(ride.feet[s], asLaid.positions[ride.who[s]]); by > laid) laid = by, laidFrom = k + 1;
+                        for (WholeStroke& w : whole) dabbed(w.mesh, w.keeps, d);
+                        if (!whole.empty())
+                            for (size_t s = 0; s < ride.who.size(); ++s) apart = std::max(apart, glm::distance(ride.feet[s], whole[0].mesh.positions[ride.who[s]]));
+                        for (size_t n = 1; n < whole.size(); ++n)
+                            for (size_t v = 0; v < start.vertexCount(); ++v) self[n] = std::max(self[n], glm::distance(whole[n].mesh.positions[v], whole[0].mesh.positions[v]));
                     }
                     CHECK(laid < 1e-5f * radius);
+                    if (!whole.empty()) {
+                        const float most = *std::max_element(self, self + 5), ceiling = std::max(1e-4f * radius, 1.5f * most);
+                        std::printf("  brush %d radius %.2f, waves of %.1f edges, whole stroke: the lay %.6f r from the yardstick, ceiling %.6f; the yardstick from itself begun one float step off: %.6f %.6f %.6f %.6f\n", int(type), double(radius),
+                                    double(wave / edge), double(apart / radius), double(ceiling / radius), double(self[1] / radius), double(self[2] / radius), double(self[3] / radius), double(self[4] / radius));
+                        CHECK(apart <= ceiling);
+                    }
                     takeLaid(asLaid, ride);
                     bent = asLaid;
                     if (!print) continue;

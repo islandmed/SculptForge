@@ -1530,6 +1530,17 @@ if(SCULPTFORGE_BUILD_TESTS)
   add_test(NAME sculptforge_tests_nightly_dyn_fold_trajectories COMMAND sculptforge_tests --nightly dyn_fold_needle_head)
   set_tests_properties(sculptforge_tests_nightly_dyn_fold_trajectories PROPERTIES LABELS nightly_area TIMEOUT 1200
                        ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TEMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly")
+  # The ray's long rows on a Micro level, one entry each, in a filter run on GitHub only (the file .t0-filter is nowhere else): it shows what each costs there.
+  # The night runs them in sculptforge_tests_nightly; in a full T0 they would run a second time.
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.t0-filter")
+    set(ray_meets nightly_mesh_ray_on_a_micro_level_meets)
+    set(ray_loses nightly_mesh_ray_on_a_micro_level_loses)
+    set(ray_clay nightly_mesh_ray_clay_built_up)
+    foreach(rows IN ITEMS meets loses clay)
+      add_test(NAME sculptforge_tests_nightly_ray_${rows} COMMAND sculptforge_tests --nightly ${ray_${rows}})
+      set_tests_properties(sculptforge_tests_nightly_ray_${rows} PROPERTIES LABELS nightly_area TIMEOUT 1500 RUN_SERIAL TRUE)
+    endforeach()
+  endif()
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly)
   # Opt-in benches: own entry, labels bench + nightly (T0, CI and the shards never run them), hard timeout.
   # SF_FIGURE_POSE_MTRIS=2,20,50 selects the sizes (tests/test_figure_pose.cpp); without it the entry does nothing.
