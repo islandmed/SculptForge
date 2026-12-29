@@ -26,14 +26,14 @@ namespace {
 
 constexpr int kSize = 512;
 constexpr float kRadius = 0.2f, kStep = 1.0f / 256.0f;
-const glm::vec3 kPivot(0.75f, 0.25f, -0.5f); // (all places are whole steps, so before the stroke a point and its image are the same numbers to the bit)
+glm::vec3 mirrorAt(0.75f, 0.25f, -0.5f); // (set by the test, off zero and at it; all places are whole steps, so before the stroke a point and its image are the same numbers to the bit)
 
-// A sheet facing +z round kPivot, corners (i0, j0) to (i1, j1) in steps.
+// A sheet facing +z round mirrorAt, corners (i0, j0) to (i1, j1) in steps.
 Mesh sheet(int i0, int j0, int i1, int j1, float z) {
     Mesh m;
     const uint32_t row = uint32_t(i1 - i0 + 1);
     for (int j = j0; j <= j1; ++j)
-        for (int i = i0; i <= i1; ++i) m.positions.push_back(kPivot + glm::vec3(float(i) * kStep, float(j) * kStep, z));
+        for (int i = i0; i <= i1; ++i) m.positions.push_back(mirrorAt + glm::vec3(float(i) * kStep, float(j) * kStep, z));
     for (int j = j0; j < j1; ++j)
         for (int i = i0; i < i1; ++i) {
             const uint32_t a = uint32_t(j - j0) * row + uint32_t(i - i0);
@@ -66,21 +66,21 @@ struct Side {
 std::vector<glm::vec3> stroke(const Mesh& bare, Held held, BrushType brush, const std::vector<glm::vec3>* free) {
     Mesh m = bare;
     m.mask.assign(held == Held::Nothing ? 0 : m.vertexCount(), 0.0f);
-    for (size_t v = 0; v < m.mask.size(); ++v) m.mask[v] = maskAt(held, m.positions[v] - kPivot);
+    for (size_t v = 0; v < m.mask.size(); ++v) m.mask[v] = maskAt(held, m.positions[v] - mirrorAt);
     const Mesh start = m;
     BVH tree;
     tree.build(m);
     m.clearDirty();
     Symmetry sym{true, false, false};
-    sym.local = true, sym.pivot = kPivot;
+    sym.local = true, sym.pivot = mirrorAt;
     const std::vector<SymCopy> copies = symmetryCopies(sym);
-    CHECK(copies.size() == 2 && copies[1].pivot == kPivot);
+    CHECK(copies.size() == 2 && copies[1].pivot == mirrorAt);
     const SymCopy copy = copies[1];
 
     ScreenSculpt::View v;
     PicturePickFrom from;
     Camera& c = from.pick.camera;
-    c.target = kPivot + glm::vec3(0.1f, 0.0f, 0.0f), c.distance = 3.0f, c.fovY = 0.5f; // (a little aside: the image's eye is another one)
+    c.target = mirrorAt + glm::vec3(0.1f, 0.0f, 0.0f), c.distance = 3.0f, c.fovY = 0.5f; // (a little aside: the image's eye is another one)
     c.setOrientation(glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
     v.view = glm::lookAt(c.target + glm::vec3(0.0f, 0.0f, 3.0f), c.target, glm::vec3(0.0f, 1.0f, 0.0f));
     v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 10.0f), v.width = v.height = kSize;
@@ -88,7 +88,7 @@ std::vector<glm::vec3> stroke(const Mesh& bare, Held held, BrushType brush, cons
         const glm::vec4 q = see * glm::vec4(p, 1.0f);
         return (glm::vec2(q) / q.w * 0.5f + 0.5f) * float(kSize);
     };
-    CHECK(glm::distance(pixelOf(v.proj * v.view, kPivot), pixelOf(c.projection() * c.view(), kPivot)) < 0.01f);
+    CHECK(glm::distance(pixelOf(v.proj * v.view, mirrorAt), pixelOf(c.projection() * c.view(), mirrorAt)) < 0.01f);
     const float pixels = kRadius * (v.proj[1][1] * 0.5f * kSize) / 3.0f;
     from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize)), from.pick.radiusPx = pixels;
 
@@ -114,7 +114,7 @@ std::vector<glm::vec3> stroke(const Mesh& bare, Held held, BrushType brush, cons
     pic.pickWith(std::make_shared<PicturePick>(from, m, tree, press.weight, press.atReach, press.imageWeight, press.imageAtReach));
     pic.ground(m, press);
     for (float t = -0.12f; t <= 0.12f; t += kRadius * 0.15f) {
-        const glm::vec2 at = pixelOf(v.proj * v.view, kPivot + glm::vec3(0.3f, t, 0.0f));
+        const glm::vec2 at = pixelOf(v.proj * v.view, mirrorAt + glm::vec3(0.3f, t, 0.0f));
         ScreenSculpt::Dab d;
         d.x = at.x, d.y = at.y, d.radius = pixels, d.strength = 0.5f, d.brush = brush;
         pic.dab(d);
@@ -150,7 +150,7 @@ std::vector<glm::vec3> stroke(const Mesh& bare, Held held, BrushType brush, cons
     float high = 0.0f, off = 0.0f, apart = 0.0f;
     size_t unlike = 0, wouldMove[2] = {0, 0};
     for (uint32_t i = 0; i < uint32_t(m.vertexCount()); ++i) {
-        const float x = start.positions[i].x - kPivot.x;
+        const float x = start.positions[i].x - mirrorAt.x;
         if (x != 0.0f) {
             Side& s = of[x < 0.0f];
             const bool went = m.positions[i] != start.positions[i];
@@ -176,10 +176,11 @@ std::vector<glm::vec3> stroke(const Mesh& bare, Held held, BrushType brush, cons
         const bool wants = held == Held::Both || held == Held::BothSoft || held == (k ? Held::ImageSide : Held::PenSide);
         CHECK((wouldMove[k] > 0) == wants); // (the mask lies where the stroke goes, and on that side alone)
     }
-    // The two sides lie at 0.75 + x and 0.75 - x, and each place is rounded where it stands: up to 1.5 one step of a float is 1.2e-7. Four roundings make the
-    // difference (a side's move added, the other's, and two in copy.point), of half a step at most each: two steps. A side that goes its own way is far beyond.
-    constexpr float kRounded = 2.0f * 1.1920929e-7f;
-    if (held != Held::PenSide && held != Held::ImageSide) CHECK(apart <= kRounded);
+    // With the mirror at x = 0 the two sides are each other's negative and round alike: to the bit. Off zero they lie at 0.75 + x and 0.75 - x, and every place is rounded
+    // where it stands: up to 1.5 a step of a float is 1.2e-7. Each dab adds its move to the place, so it rounds once on either side, by half a step at most: a step a dab.
+    // Two more: the lay's own sum on both sides, and the two in copy.point. A side that goes its own way is far beyond.
+    const float rounded = mirrorAt.x == 0.0f ? 0.0f : float(dabs.size() + 2) * 1.1920929e-7f;
+    if (held != Held::PenSide && held != Held::ImageSide) CHECK(apart <= rounded);
     else CHECK(apart > 0.1f * high);
     return m.positions;
 }
@@ -187,11 +188,15 @@ std::vector<glm::vec3> stroke(const Mesh& bare, Held held, BrushType brush, cons
 } // namespace
 
 TEST(screen_sculpt_a_mask_and_a_mirror_off_zero_on_several_pieces) {
-    // The pen goes along the lids' edge: part of the skin in the brush lies under them, on both sides.
-    const Mesh skin = sheet(-190, -120, 190, 120, 0.0f), left = sheet(-150, -100, -86, 100, 0.0625f), right = sheet(86, -100, 150, 100, 0.0625f);
-    const Mesh all = mergeMeshes({&skin, &left, &right});
-    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
-        const std::vector<glm::vec3> free = stroke(all, Held::Nothing, brush, nullptr);
-        for (const Held held : {Held::PenSide, Held::ImageSide, Held::Both, Held::BothSoft}) stroke(all, held, brush, &free);
+    for (const float x : {0.75f, 0.0f}) {
+        mirrorAt.x = x;
+        std::printf("  the mirror at x = %.2f\n", double(x));
+        // The pen goes along the lids' edge: part of the skin in the brush lies under them, on both sides.
+        const Mesh skin = sheet(-190, -120, 190, 120, 0.0f), left = sheet(-150, -100, -86, 100, 0.0625f), right = sheet(86, -100, 150, 100, 0.0625f);
+        const Mesh all = mergeMeshes({&skin, &left, &right});
+        for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+            const std::vector<glm::vec3> free = stroke(all, Held::Nothing, brush, nullptr);
+            for (const Held held : {Held::PenSide, Held::ImageSide, Held::Both, Held::BothSoft}) stroke(all, held, brush, &free);
+        }
     }
 }
