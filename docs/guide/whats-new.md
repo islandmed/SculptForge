@@ -8,7 +8,7 @@ three versions in full, then the older ones in groups. Every detail is in the
 ## Version 0.16.27
 
 ```features
-date: unreleased
+date: 2026-12-28
 tagline: Fixes a crash with the Cloth brush on models of two million points or more
 title: Cloth brush crash fixed
 line: SculptForge could crash when you used the Cloth brush on a model of two million points or more after sculpting on a smaller one.
