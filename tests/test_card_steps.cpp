@@ -150,7 +150,7 @@ TEST(card_steps_laid_in_pieces_are_the_drag) {
                 Document one = makeDoc(ball), two = makeDoc(ball);
                 for (Document* d : {&one, &two})
                     if (layer) {
-                        for (const float w : {0.7f, 0.3f}) d->mesh.layers.push_back({"Layer", w, std::vector<glm::vec3>(ball.vertexCount(), glm::vec3(0.01f, 0.003f, 0.0f))});
+                        for (const float w : {0.7f, 0.3f}) d->mesh.layers.push_back({"Layer", std::vector<glm::vec3>(ball.vertexCount(), glm::vec3(0.01f, 0.003f, 0.0f)), w});
                         d->mesh.base = ball.positions;
                         std::vector<uint32_t> all(ball.vertexCount());
                         for (uint32_t v = 0; v < all.size(); ++v) all[v] = v;
