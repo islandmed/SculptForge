@@ -182,6 +182,11 @@ size_t LayAhead::bytes() const {
     return all;
 }
 
+size_t LayAhead::copies() const {
+    const size_t used = size_t(std::count_if(pages_.begin(), pages_.end(), [](const auto& p) { return p != nullptr; })), alive = Alive::all.load(std::memory_order_relaxed);
+    return used && alive > used ? size_t(double(bytes()) / double(used) * double(alive - used)) : 0;
+}
+
 size_t LayAhead::deep() const {
     size_t n = 0;
     for (const auto& p : pages_)
