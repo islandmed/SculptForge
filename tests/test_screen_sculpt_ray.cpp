@@ -276,52 +276,73 @@ TEST(mesh_ray_is_the_ray_on_clays_long_strokes) {
         }
 }
 
-TEST(mesh_ray_is_the_ray_at_the_dabbed_mesh) {
-    const Mesh ring = makeTorus(640, 2.0f);
-    for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Crease, BrushType::Pinch, BrushType::Flatten})
-        for (const float radius : {0.08f, 0.25f, 0.5f}) against(ring, "ring", type, radius, 43, 0.0f, 1, 3);
-    // Where the boxes grow most: many dabs to and fro over one place.
-    for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Crease})
-        // (The guard against boxes that are only an estimate is Standard at .08, looked at closely from dab 250. The .25 case does not catch those: at every 50th
-        // dab it was green on them, and it is here for the shape only.)
-        for (const float radius : {0.08f, 0.25f}) against(ring, "to and fro", type, radius, 600, 2.0f * radius, 50, 3, {}, {}, false, false, type == BrushType::Standard && radius == 0.08f ? 250 : 0);
-    // A ring in folds: sheets behind one another along the line of sight, and steep flanks.
-    Mesh folded = ring;
+// The ray at the dabbed mesh, 77 strokes in seven tests (one of all took 269 s on Windows): 15 on the ring, 6 to and fro, 8 on folds, 12 + 12 inverted, 12 + 12 with
+// points held back.
+// A ring in folds: sheets behind one another along the line of sight, and steep flanks.
+static Mesh inFolds(Mesh folded) {
     for (size_t v = 0; v < folded.vertexCount(); ++v) {
         const glm::vec3 x = folded.positions[v];
         folded.positions[v] += folded.normals[v] * (0.06f * std::sin(40.0f * std::atan2(x.z, x.x)));
     }
     folded.recomputeAllNormals();
+    return folded;
+}
+
+TEST(mesh_ray_is_the_ray_at_the_dabbed_mesh) {
+    const Mesh ring = makeTorus(640, 2.0f);
+    for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Crease, BrushType::Pinch, BrushType::Flatten})
+        for (const float radius : {0.08f, 0.25f, 0.5f}) against(ring, "ring", type, radius, 43, 0.0f, 1, 3);
+}
+
+// Where the boxes grow most: many dabs to and fro over one place.
+TEST(mesh_ray_is_the_ray_at_the_dabbed_mesh_to_and_fro) {
+    const Mesh ring = makeTorus(640, 2.0f);
+    for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Crease})
+        // (The guard against boxes that are only an estimate is Standard at .08, looked at closely from dab 250. The .25 case does not catch those: at every 50th
+        // dab it was green on them, and it is here for the shape only.)
+        for (const float radius : {0.08f, 0.25f}) against(ring, "to and fro", type, radius, 600, 2.0f * radius, 50, 3, {}, {}, false, false, type == BrushType::Standard && radius == 0.08f ? 250 : 0);
+}
+
+TEST(mesh_ray_is_the_ray_at_the_dabbed_mesh_on_folds) {
+    const Mesh folded = inFolds(makeTorus(640, 2.0f));
     for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Crease, BrushType::Pinch})
         for (const float radius : {0.08f, 0.25f}) against(folded, "folds", type, radius, 100, 0.0f, 10, 3);
-    // Inverted: a pull that pushes, a plane filled from the other side.
+}
+
+// Inverted: a pull that pushes, a plane filled from the other side.
+static void inverted(const Mesh& mesh, const char* name, int dabs, int every) {
     for (const BrushType type : {BrushType::Pinch, BrushType::Crease, BrushType::Clay, BrushType::Trim, BrushType::Standard, BrushType::SharpCrease})
         for (const float radius : {0.08f, 0.25f}) {
             std::printf("inverted: ");
-            against(ring, "ring", type, radius, 43, 0.0f, 1, 3, {}, {}, true);
-            std::printf("inverted: ");
-            against(folded, "folds", type, radius, 100, 0.0f, 10, 3, {}, {}, true);
+            against(mesh, name, type, radius, dabs, 0.0f, every, 3, {}, {}, true);
         }
-    // Points held back: by a soft mask, by a hard one, and points that aren't there (a covered shell). Stripes across the stroke, some dabs wide.
-    for (const Mesh* mesh : {&ring, static_cast<const Mesh*>(&folded)}) {
-        const auto along = [mesh](uint32_t v) { return std::atan2(mesh->positions[v].z, mesh->positions[v].x); };
-        const ScreenSculpt::Weight soft = [along](uint32_t v) { return 0.5f + 0.5f * std::sin(25.0f * along(v)); };
-        const ScreenSculpt::Weight hard = [along](uint32_t v) { return std::sin(25.0f * along(v)) > 0.0f ? 1.0f : 0.0f; };
-        const ScreenSculpt::Weight covered = [along](uint32_t v) { return std::sin(17.0f * along(v)) > 0.3f ? -1.0f : 1.0f; };
-        const char* name = mesh == &ring ? "ring" : "folds";
-        for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Crease}) {
-            std::printf("soft mask: ");
-            against(*mesh, name, type, 0.25f, 60, 0.0f, 10, 3, soft);
-            std::printf("hard mask: ");
-            against(*mesh, name, type, 0.25f, 60, 0.0f, 10, 3, hard);
-            std::printf("covered: ");
-            against(*mesh, name, type, 0.25f, 60, 0.0f, 10, 3, {}, covered);
-            std::printf("soft mask and covered, to and fro: ");
-            against(*mesh, name, type, 0.08f, 600, 0.16f, 100, 3, soft, covered);
-        }
-    }
-
 }
+
+TEST(mesh_ray_is_the_ray_at_the_dabbed_mesh_inverted) { inverted(makeTorus(640, 2.0f), "ring", 43, 1); }
+
+TEST(mesh_ray_is_the_ray_at_the_dabbed_mesh_inverted_on_folds) { inverted(inFolds(makeTorus(640, 2.0f)), "folds", 100, 10); }
+
+// Points held back: by a soft mask, by a hard one, and points that aren't there (a covered shell). Stripes across the stroke, some dabs wide.
+static void heldBack(const Mesh& mesh, const char* name) {
+    const auto along = [&mesh](uint32_t v) { return std::atan2(mesh.positions[v].z, mesh.positions[v].x); };
+    const ScreenSculpt::Weight soft = [along](uint32_t v) { return 0.5f + 0.5f * std::sin(25.0f * along(v)); };
+    const ScreenSculpt::Weight hard = [along](uint32_t v) { return std::sin(25.0f * along(v)) > 0.0f ? 1.0f : 0.0f; };
+    const ScreenSculpt::Weight covered = [along](uint32_t v) { return std::sin(17.0f * along(v)) > 0.3f ? -1.0f : 1.0f; };
+    for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Crease}) {
+        std::printf("soft mask: ");
+        against(mesh, name, type, 0.25f, 60, 0.0f, 10, 3, soft);
+        std::printf("hard mask: ");
+        against(mesh, name, type, 0.25f, 60, 0.0f, 10, 3, hard);
+        std::printf("covered: ");
+        against(mesh, name, type, 0.25f, 60, 0.0f, 10, 3, {}, covered);
+        std::printf("soft mask and covered, to and fro: ");
+        against(mesh, name, type, 0.08f, 600, 0.16f, 100, 3, soft, covered);
+    }
+}
+
+TEST(mesh_ray_is_the_ray_at_the_dabbed_mesh_with_points_held_back) { heldBack(makeTorus(640, 2.0f), "ring"); }
+
+TEST(mesh_ray_is_the_ray_at_the_dabbed_mesh_with_points_held_back_on_folds) { heldBack(inFolds(makeTorus(640, 2.0f)), "folds"); }
 
 // A plane's point as at() has it, to the bit: its place the same point's through every dab, its normal the one the moved mesh makes from its triangles, also where
 // the points' weights change from one to the next. Asked after every sixteenth dab, and only at the end: the same.

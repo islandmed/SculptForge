@@ -557,13 +557,24 @@ TEST(dyn_neck_invariant_a_thin_claw_and_a_thin_finger_stay_whole) {
                 }
 }
 
-// The neck off the plane: its copies come apart with it.
+// The neck off the plane: its copies come apart with it. Eight cases in three tests (4 + 2 + 2): one took 20 minutes in the sanitizer build.
+void offThePlane(const NeckCase& c) {
+    for (float wobble : {0.15f, 0.8f}) neckCase(c, 2.5f, wobble);
+}
+
 TEST(dyn_neck_invariant_symmetry_copies_off_the_plane) {
+    const glm::vec3 r(9.0f, 0.0f, 0.0f);
+    offThePlane(NeckCase{"X, one each side", {true, false, false}, {r, -r}, r, 4});
+    offThePlane(NeckCase{"X, one side only", {true, false, false}, {r}, r, 2});
+}
+
+TEST(dyn_neck_invariant_symmetry_copies_off_the_plane_radial) {
     const glm::vec3 r(9.0f, 0.0f, 0.0f), z(0.0f, 0.0f, 9.0f);
-    for (const NeckCase& c : {NeckCase{"X, one each side", {true, false, false}, {r, -r}, r, 4}, NeckCase{"radial 4, one each turn", turns(4, 1), {r, -r, z, -z}, z, 8},
-                              NeckCase{"X, two necks on one form", {true, false, false}, {kMiddle}, {5.5f, 0.0f, 0.0f}, 3, true},
-                              NeckCase{"X, one side only", {true, false, false}, {r}, r, 2}})
-        for (float wobble : {0.15f, 0.8f}) neckCase(c, 2.5f, wobble);
+    offThePlane(NeckCase{"radial 4, one each turn", turns(4, 1), {r, -r, z, -z}, z, 8});
+}
+
+TEST(dyn_neck_invariant_symmetry_copies_off_the_plane_two_necks_on_one_form) {
+    offThePlane(NeckCase{"X, two necks on one form", {true, false, false}, {kMiddle}, {5.5f, 0.0f, 0.0f}, 3, true});
 }
 
 // The check above can fail: one vertex on one side pushed out by 0.6 of an edge is over its limit (half an edge).

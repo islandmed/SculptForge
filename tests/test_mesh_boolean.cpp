@@ -23,6 +23,7 @@
 #include <thread>
 #include <cmath>
 #include <limits>
+#include <random>
 #include <cstdio>
 #include <cstdlib>
 
@@ -218,7 +219,9 @@ TEST(boolean_open_and_self_intersecting_input) {
     const bool ok = booleanMeshes(twice, tool, BooleanOp::Subtract, out, error, {}, &info);
     CHECK(ok || !error.empty());
     if (ok) CHECK(out.triangleCount() > 0);
-    CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < 20.0);
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("  %.2f s\n", seconds);
+    CHECK(seconds < (SF_SANITIZED_BUILD ? 200.0 : 20.0)); // timing-ok: 20 s as before; a sanitizer build runs several times slower
     // The voxel path directly: a closed result about the right size.
     CHECK(booleanVoxel(a, moved(makeCube(3), {1.0f, 0.5f, 0.3f}), BooleanOp::Union, 128, out, error));
     CHECK(isWatertight(out));
@@ -1091,4 +1094,143 @@ TEST(boolean_invariant_insert_at_a_cutter_make_mesh_and_hidden_cutter) {
     CHECK(r.message.find("(exact") != std::string::npos);
     CHECK(r.message.find("voxel") == std::string::npos);
     CHECK(doc.partMesh(doc.activePart).triangleCount() < s.baseTriangles * 11 / 10);
+}
+
+// Geometric invariant for Parts with two faces in one plane: every result is closed, has the exact volume, and no
+// edge is longer than the inputs' longest.
+TEST(boolean_flush_faces_invariant) {
+    auto box = [](glm::vec3 lo, glm::vec3 hi) {
+        Mesh m = makeCube(4);
+        const AABB b = m.bounds();
+        for (glm::vec3& p : m.positions) p = lo + (p - b.min) / b.extent() * (hi - lo);
+        m.recomputeAllNormals();
+        return m;
+    };
+    auto longest = [](const Mesh& m) {
+        float l = 0;
+        for (const glm::uvec3& t : m.triangles)
+            for (int k = 0; k < 3; ++k) l = std::max(l, glm::distance(m.positions[t[k]], m.positions[t[(k + 1) % 3]]));
+        return l;
+    };
+    const Mesh a = box({-1, -1, -1}, {1, 1, 1}), b = box({0.3f, 0.4f, -1}, {1.7f, 1.6f, 1});
+    const float limit = std::max(longest(a), longest(b)) * 1.001f;
+    const struct { BooleanOp op; double volume; } want[] = {
+        {BooleanOp::Union, 10.52}, {BooleanOp::Subtract, 7.16}, {BooleanOp::Intersect, 0.84}};
+    for (const auto& w : want) {
+        Mesh out;
+        std::string error;
+        CHECK(booleanExact(a, b, w.op, out, error));
+        CHECK(isWatertight(out));
+        CHECK(near(meshVolume(out), w.volume, 1e-3));
+        CHECK(longest(out) <= limit);
+    }
+}
+
+// Three faces of the second box lie in planes of the first one's cage, and edges lying in such a plane cross it nowhere in particular. Two of
+// those were taken for one crossing (both marked "no place", so no distance apart): Intersect came out closed with 0.573 of its 0.75.
+TEST(boolean_flush_faces_invariant_edges_in_a_plane_are_not_one_crossing) {
+    const Mesh a = makeCube(1);
+    Mesh b = makeCube(2);
+    for (glm::vec3& p : b.positions) p = p * glm::vec3(0.5f, 0.75f, 1.0f) + glm::vec3(0.5f, 1.0f, 1.0f);
+    b.recomputeAllNormals();
+    const struct { BooleanOp op; double volume; } want[] = {{BooleanOp::Union, 10.25}, {BooleanOp::Subtract, 7.25}, {BooleanOp::Intersect, 0.75}};
+    for (const auto& w : want) {
+        Mesh out;
+        std::string error;
+        BooleanOptions exact;
+        exact.voxelFallback = false;
+        CHECK(booleanExact(a, b, w.op, out, error, exact));
+        CHECK(isWatertight(out));
+        std::printf("  volume %.5f, wanted %.5f\n", meshVolume(out), w.volume);
+        CHECK(near(meshVolume(out), w.volume, 1e-4));
+    }
+}
+
+// A shape standing on the other Part's flat face touches it and no more: Intersect leaves nothing, Union and Subtract the whole volumes.
+// At a cone's rim the tall sides outweighed the base, the nudge pushed the rim into the face, and Intersect left a skin without thickness.
+// The rim's points a hair to the side (a float's smallest steps, as another system's sin and cos give them), both Parts turned, either one first, and base on base.
+TEST(boolean_invariant_a_shape_standing_on_a_face_only_touches_it) {
+    std::mt19937 rng(11);
+    constexpr int kShifts = 40;
+    int wrong[3] = {}, runs = 0;
+    auto check = [&](const Mesh& a, const Mesh& b, double va, double vb) { // (either of the two can be the one that is nudged)
+        const BooleanOp ops[] = {BooleanOp::Union, BooleanOp::Subtract, BooleanOp::Intersect};
+        const double volumes[] = {va + vb, va, 0.0};
+        ++runs;
+        for (int k = 0; k < 3; ++k) {
+            Mesh out;
+            std::string error;
+            BooleanOptions exact;
+            exact.voxelFallback = false;
+            const bool some = booleanExact(a, b, ops[k], out, error, exact);
+            if (k == 2 ? some : !some || !isWatertight(out) || !near(meshVolume(out), volumes[k], 1e-4)) ++wrong[k];
+        }
+    };
+    const Mesh a = makeCube(8); // -1..1
+    // A cone on the plane y = 1, its points a hair to the side.
+    auto standing = [&](int segments, const glm::vec2& at) {
+        Mesh c = makeCone(segments, 1.0f);
+        const float low = c.bounds().min.y;
+        for (glm::vec3& p : c.positions) {
+            for (int k : {0, 2})
+                if (const int step = int(rng() % 3) - 1; step != 0) p[k] = std::nextafter(p[k], float(step) * 9.0f);
+            p += glm::vec3(at.x, 1.0f - low, at.y);
+        }
+        return c;
+    };
+    for (const glm::vec2& at : {glm::vec2(0.25f, 0.25f), glm::vec2(0.125f, 0.25f), glm::vec2(0.125f, 0.125f)}) // on a vertex, an edge, a face
+        for (int i = 0; i < kShifts; ++i) {
+            const Mesh b = standing(8, at);
+            check(a, b, 8.0, meshVolume(b));
+            check(b, a, meshVolume(b), 8.0);
+        }
+    // Two cones base to base: the same rim (but for the hair), another number of sides, and set off to the side.
+    for (int kind = 0; kind < 3; ++kind)
+        for (int i = 0; i < kShifts; ++i) {
+            const Mesh up = standing(8, {0.0f, 0.0f});
+            Mesh down = standing(kind == 1 ? 12 : 8, kind == 2 ? glm::vec2(0.2f, 0.1f) : glm::vec2(0.0f));
+            for (glm::vec3& p : down.positions) p.y = 2.0f - p.y;
+            for (glm::uvec3& t : down.triangles) std::swap(t.y, t.z);
+            check(up, down, meshVolume(up), meshVolume(down));
+            check(down, up, meshVolume(down), meshVolume(up));
+        }
+    for (int i = 0; i < 60; ++i) {
+        Mesh turnedA = a, b = i % 3 == 0 ? makeCone(16, 1.0f) : i % 3 == 1 ? makeCylinder(12, 1.0f) : makeCone(5, 1.3f);
+        const float low = b.bounds().min.y;
+        for (glm::vec3& p : b.positions) p += glm::vec3(0.1f * float(i % 7) - 0.3f, 1.0f - low, 0.13f * float(i % 5) - 0.2f);
+        const double vb = meshVolume(b), angle = 0.37 * (i + 1);
+        const glm::dvec3 axis = glm::normalize(glm::dvec3(1.0 + i % 4, 2.0 - i % 3, 0.5 + i % 5));
+        for (Mesh* m : {&turnedA, &b})
+            for (glm::vec3& p : m->positions) {
+                const glm::dvec3 q(p);
+                p = glm::vec3(q * std::cos(angle) + glm::cross(axis, q) * std::sin(angle) + axis * glm::dot(axis, q) * (1.0 - std::cos(angle)));
+            }
+        check(turnedA, b, 8.0, vb);
+        check(b, turnedA, vb, 8.0);
+    }
+    std::printf("  of %d: wrong Union %d, Subtract %d, Intersect %d\n", runs, wrong[0], wrong[1], wrong[2]);
+    CHECK(wrong[0] == 0);
+    CHECK(wrong[1] == 0);
+    CHECK(wrong[2] == 0);
+}
+
+// A sheet only a few times thicker than what counts as one place (1e-5 of the size) is a real one: all three operations keep it.
+TEST(boolean_invariant_a_thin_sheet_stays) {
+    const Mesh a = makeCube(4); // -1..1
+    for (const double thickness : {8e-5, 1.3e-4, 2.1e-4, 4e-3}) { // (2, 3, 5 and 100 times)
+        const float bottom = float(1.0 - thickness);
+        const Mesh b = boxAt(3, {-0.5f, bottom, -0.5f}, {0.5f, bottom + 1.0f, 0.5f});
+        const double sheet = 1.0 - double(bottom);
+        const struct { BooleanOp op; double volume; } want[] = {
+            {BooleanOp::Union, 9.0 - sheet}, {BooleanOp::Subtract, 8.0 - sheet}, {BooleanOp::Intersect, sheet}};
+        for (const auto& w : want) {
+            Mesh out;
+            std::string error;
+            BooleanOptions exact;
+            exact.voxelFallback = false;
+            CHECK(booleanExact(a, b, w.op, out, error, exact));
+            CHECK(isWatertight(out));
+            CHECK(near(meshVolume(out), w.volume, 0.05 * sheet));
+        }
+    }
 }

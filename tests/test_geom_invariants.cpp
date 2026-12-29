@@ -54,6 +54,14 @@ const std::map<std::string, const char*> kKnown = {
 bool g_inKnown = false;
 
 // A check that says what an artist would see when it fails.
+// How far a stroke moved the mesh, or, where it refined or coarsened it (Tendril), how many vertices it had and has.
+std::string movedText(const std::vector<glm::vec3>& before, const Mesh& after) {
+    char s[80];
+    if (after.positions.size() == before.size()) std::snprintf(s, sizeof s, "moved %.4f", double(maxMove(before, after)));
+    else std::snprintf(s, sizeof s, "%zu -> %zu vertices", before.size(), after.positions.size());
+    return s;
+}
+
 void expect(bool ok, const char* fmt, ...) {
     ++::sf::test::g_checks;
     if (ok) return;
@@ -413,7 +421,7 @@ void checkReplaySession() {
             std::printf("    Palette Knife's folded triangles: %zu on the ground Tendril dragged first, %zu elsewhere\n", onTendril, elsewhere);
             expect(elsewhere == 0, "Palette Knife folded %zu triangles away from Tendril's (dark creases)", elsewhere);
         }
-        std::printf("  session %s %s: moved %.4f, %zu triangles folded\n", st.label, st.fixture, maxMove(before, d.mesh), folded);
+        std::printf("  session %s %s: %s, %zu triangles folded\n", st.label, st.fixture, movedText(before, d.mesh).c_str(), folded);
         expect(nonFinite(d.mesh) == 0, "%s: NaN in %s", st.label, st.fixture);
         expect(folded <= st.allowed, "%s: %zu triangles folded over a neighbour in %s (allowed %zu; dark creases)", st.label, folded,
                st.fixture, st.allowed);
@@ -819,7 +827,7 @@ size_t foldedPairs(const Mesh& m) {
                 const std::vector<glm::vec3> before = d.mesh.positions;
                 replayStrokes(d, nullptr, BrushType::Tendril, f);
                 const size_t folded = foldedFaces(before, d.mesh);
-                std::printf("  radius %.2f %s: moved %.4f, %zu triangles folded, %zu triangles\n", radius, fx, maxMove(before, d.mesh), folded,
+                std::printf("  radius %.2f %s: %s, %zu triangles folded, %zu triangles\n", radius, fx, movedText(before, d.mesh).c_str(), folded,
                             d.mesh.triangleCount());
                 expect(nonFinite(d.mesh) == 0, "Tendril: NaN in %s at radius %.2f", fx, radius);
                 expect(folded == 0, "Tendril: %zu triangles folded at radius %.2f in %s", folded, radius, fx);
