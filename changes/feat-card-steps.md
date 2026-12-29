@@ -2,4 +2,5 @@
 fixed: Elastic Grab follows the pen at full speed on very heavy models: the graphics card draws the drag and the model takes it in one go when you lift the pen.
 tour: none
 ---
+- A long drag stays as quick as a short one: its first part goes onto the model while the pen goes on.
 - With a mask, hidden faces or a falloff option the drag still moves the mesh as it goes.

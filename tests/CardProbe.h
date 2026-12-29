@@ -61,8 +61,8 @@ void cardProbe(int head, int step, CardPoint p, vec3 x, mat3 way, inout vec3 u, 
 )";
 inline const CardKind& cardProbe(bool small = false) {
     using enum CardNumber;
-    static const CardKind good{"Probe", {Plain, Turn}, {Place, Way, Way}, 2, cardProbeMove, cardProbeReach, cardProbeMost, kCardProbeSH};
-    static const CardKind bad{"Probe", {Plain, Turn}, {Place, Way, Way}, 2, cardProbeMove, cardProbeSmall, cardProbeMost, kCardProbeSH};
+    static const CardKind good{"Probe", {Plain, Turn}, {Place, Way, Way}, 2, false, cardProbeMove, cardProbeReach, cardProbeMost, kCardProbeSH};
+    static const CardKind bad{"Probe", {Plain, Turn}, {Place, Way, Way}, 2, false, cardProbeMove, cardProbeSmall, cardProbeMost, kCardProbeSH};
     return small ? bad : good;
 }
 // A drag of it over the top of a ball of radius 1.

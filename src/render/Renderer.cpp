@@ -6720,7 +6720,7 @@ GrabWeights::Sent Renderer::setGrabMore(uint32_t id, const GrabField& field, boo
     return Sent::Refused;
 }
 
-bool Renderer::setCardRun(uint32_t id, const CardRun& run, std::span<const SymCopy> copies, bool press, const GrabField* shares) {
+bool Renderer::setCardRun(uint32_t id, const CardRun& run, std::span<const SymCopy> copies, CardRunAt at, const GrabField* shares) {
     const auto off = [&] {
         grab_.drop();
         grabId_ = 0;
@@ -6732,13 +6732,14 @@ bool Renderer::setCardRun(uint32_t id, const CardRun& run, std::span<const SymCo
     const auto kinds = cardKinds();
     const auto kind = std::find(kinds.begin(), kinds.end(), run.kind);
     if (!slot || copies.empty() || kind == kinds.end()) return off();
-    if (press) {
+    if (at == CardRunAt::Press) {
         if (shares && (grabId_ != id || !grab_.fits(slot->order))) return off();
         if (!grab_.setSteps(run, slot->order, shares != nullptr)) return off();
         cardShares_ = shares;
         cardSeen_ = 0;
         grabId_ = id;
     } else if (grabId_ != id || !grab_.steps() || !grab_.fits(slot->order)) return false;
+    if (at == CardRunAt::NewStart) grab_.restartSteps(), cardSeen_ = 0;
     const std::vector<glm::vec4> data = cardNumbers(run, copies, cardShares_, int(kind - kinds.begin()));
     if (const GLint most = gl::maxTextureBufferTexels(); most < 0 || data.size() > size_t(most)) return off();
     grab_.reachSteps(slot->bounds, cardReaches(run, copies, cardSeen_));

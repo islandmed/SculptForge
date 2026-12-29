@@ -871,7 +871,7 @@ int App::runUiTest(int w, int h, int fps) {
             if (drainNextFrame_ || queueLeftBehind()) {
                 drainNextFrame_ = false;
                 runDrainQueue();
-            } else if (asyncStroke_) pumpStroke();
+            } else if (liveStepsLay(); asyncStroke_) pumpStroke();
             else drainStrokeDabs(0.010);
         }
 
@@ -1739,7 +1739,7 @@ int App::run() {
         if (drainNextFrame_ || queueLeftBehind()) { // (the stroke ended last frame: what waited for it runs now, its own frame)
             drainNextFrame_ = false;
             runDrainQueue();
-        } else if (asyncStroke_) pumpStroke();
+        } else if (liveStepsLay(); asyncStroke_) pumpStroke();
         else drainStrokeDabs(kStrokeBudgetSeconds);
         mark();
         kelvinCatchUp(); // a long Kelvinlet move, a bounded part per frame (PanelKelvinlet.cpp)

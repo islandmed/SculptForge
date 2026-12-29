@@ -42,6 +42,8 @@ constexpr double kFusedBatchSeconds = 0.05;
 // Meshes from this many vertices place a stroke's dabs on the solver thread even without predictive strokes: one
 // 240 px dab there moves millions of vertices (100-300 ms at 33M triangles), more than a frame can hold.
 constexpr size_t kBackgroundDabVertices = 2'000'000;
+// A drag of steps on the graphics card: from this many (times the symmetry's copies) they go onto the mesh while the pen goes on.
+constexpr size_t kCardLayFrom = 48;
 
 } // namespace
 
@@ -152,6 +154,8 @@ void App::StrokeSolver::loop() {
             app.screenFirstLay(*picture);
             dropped = picture->turn.load() == App::PictureStroke::Dropped, picture = nullptr;
         }
+        if (laySteps > 0) hold(grabWaitMs);
+        if (laySteps > 0) app.doc_.sculptor.layCard(app.doc_.mesh, app.doc_.bvh, grabRun, grabCopies, grabShares.get()), grabRun = {}, grabShares.reset();
         if (finalize && grab) {
             if (grabSteps) app.doc_.sculptor.layCard(app.doc_.mesh, app.doc_.bvh, grabRun, grabCopies, grabShares.get()), grabRun = {}, grabShares.reset(); // (what a kind has of its own is big)
             else app.doc_.sculptor.grab(app.doc_.mesh, app.doc_.bvh, grabDelta);
@@ -509,6 +513,13 @@ void App::commitSolverBatch() {
     } else {
         syncScene(); // (the regular sync: a new grid, or a mesh the two-part upload doesn't handle)
     }
+    if (const size_t n = std::exchange(s.laySteps, 0); n > 0 && liveMove_.active) { // (this frame draws the rest of the list from the new points)
+        liveMove_.run.drop(n);
+        liveMove_.onMesh += n;
+        renderer_.setCardRun(s.uploadId, liveMove_.run, liveMove_.mirrors, Renderer::CardRunAt::NewStart); // (false: buildGhost finds out and lays the rest)
+        s.prepSeconds = 0.0;
+        if (!strokeFinishing_) asyncStroke_ = false;
+    }
     if (std::exchange(s.grab, false)) {
         liveMove_.laid = true;
         if (!liveMoveHeld()) liveMoveLanded();
@@ -742,7 +753,7 @@ bool App::liveStepsBegin(CardRun run, const glm::vec3& center, std::shared_ptr<c
     if (shares && renderer_.setGrabMore(id, *shares, true, 1e9, true) != GrabWeights::Sent::Done) return false;
     LiveMove live;
     live.mirrors = mirrors.empty() ? sc.cardCopies(mesh, doc_.bvh, symmetry_, center, run.radius) : std::move(mirrors);
-    if (!renderer_.setCardRun(id, run, live.mirrors, true, shares.get())) return false;
+    if (!renderer_.setCardRun(id, run, live.mirrors, Renderer::CardRunAt::Press, shares.get())) return false;
     live.active = live.steps = true;
     live.center = center;
     live.radius = run.radius;
@@ -763,6 +774,44 @@ bool App::liveElasticBegin() {
     return true;
 }
 
+void App::liveStepsGo(CardRun run) {
+    run.drop(liveMove_.onMesh);
+    liveMove_.run = std::move(run);
+}
+
+void App::liveStepsLay() {
+    if (!liveMove_.active || !liveMove_.steps || liveMove_.laid || drag_ != Drag::Stroke || strokeFinishing_ || asyncStroke_ || !interactiveStrokes_ || !liveMove_.run.kind->pieces) return;
+    // (Steps times copies: what a point goes through. SF_CARD_LAY_FROM: tests and measurements; 0: never.)
+    const char* v = std::getenv("SF_CARD_LAY_FROM");
+    const size_t from = v && *v ? size_t(std::max(0, std::atoi(v))) : kCardLayFrom;
+    if (from == 0 || liveMove_.run.whole * liveMove_.mirrors.size() < from) return;
+    if (!solver_) solver_ = std::make_unique<StrokeSolver>(*this);
+    StrokeSolver& s = *solver_;
+    if (s.busy() || s.done) return;
+    s.batch.clear();
+    s.finalize = s.catchUp = s.grab = false;
+    s.laySteps = liveMove_.run.whole;
+    s.grabRun = liveMove_.run;
+    s.grabRun.steps.resize(s.laySteps * s.grabRun.kind->step.size());
+    s.grabCopies = liveMove_.mirrors;
+    s.grabShares = liveMove_.shares;
+    const char* wait = std::getenv("SF_CARD_LAY_MS"); // (tests: a lay takes that much longer, so the next input comes while it runs)
+    s.grabWaitMs = wait && *wait ? std::max(0, std::atoi(wait)) : 0;
+    s.grabHeld = false;
+    s.view.camera = partCamera();
+    s.view.canvas = canvasRect();
+    s.view.probe = nullptr;
+    s.view.radiusProbe = nullptr;
+    s.view.hitProbe = nullptr;
+    s.view.settings = dabSettings();
+    s.uploadId = doc_.meshKey(doc_.activePart);
+    renderer_.setPersistentUpload(fastUploadOn());
+    renderer_.bindStrokeUpload(s.uploadId, s.upload);
+    s.prepare = &displayedMesh() == &doc_.mesh;
+    asyncStroke_ = true; // (the mesh is the solver thread's: whoever needs it waits, pumpStroke takes the round in; a lift meanwhile lays the rest after it)
+    s.start();
+}
+
 bool App::liveMoveHeld() {
     const char* v = std::getenv("SF_MOVE_HOLD");
     return v && *v == '1';
@@ -777,6 +826,7 @@ void App::liveMoveLanded() {
 }
 
 void App::commitLiveMove() {
+    if (solver_ && solver_->laySteps > 0) solverWait(); // (the first steps are on their way onto the mesh)
     if (!liveMove_.active || liveMove_.laid) return; // (laid: the solver thread has moved the mesh; the drag goes off with liveMoveLanded)
     liveMove_.active = false;
     // One grab with the whole move: the weights are the grab's own, so this is the sum of the per-frame grabs.
@@ -962,7 +1012,7 @@ void App::buildGhost() {
         g.focal = focalShift_;
         g.weights = true;
         if (liveMove_.steps) { // (its steps are the renderer's; the dab only says that there is a drag)
-            if (!renderer_.setCardRun(id, liveMove_.run, liveMove_.mirrors, false)) { // (the Part's layout has changed, or a card with no room for so many steps: laid now, and in steps from here)
+            if (!renderer_.setCardRun(id, liveMove_.run, liveMove_.mirrors, Renderer::CardRunAt::GoesOn)) { // (the Part's layout has changed, or a card with no room for so many steps: laid now, and in steps from here)
                 SDL_Log("drag: off the graphics card after %zu steps", liveMove_.run.count());
                 if (!liveMove_.laid && drag_ == Drag::Stroke) commitLiveMove(), kelvinOnCard_ = false, syncScene();
                 else renderer_.setGhost(id, GhostStroke());

@@ -106,7 +106,7 @@ float most(const CardRun& run, size_t copies) { // (the pull at the centre is th
 } // namespace
 
 const CardKind& elasticGrabCard() {
-    static const CardKind kind{"ElasticGrab", {CardNumber::Plain, CardNumber::Plain, CardNumber::Plain}, {CardNumber::Place, CardNumber::Way}, 0, move, reach, most, kElasticGrabSH};
+    static const CardKind kind{"ElasticGrab", {CardNumber::Plain, CardNumber::Plain, CardNumber::Plain}, {CardNumber::Place, CardNumber::Way}, 0, true, move, reach, most, kElasticGrabSH};
     return kind;
 }
 

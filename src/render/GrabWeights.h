@@ -13,6 +13,7 @@
 #include "render/Clusters.h"
 #include "render/GL.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -40,6 +41,7 @@ public:
     // A drag of steps (core/CardSteps.h), which reaches more clusters as it goes on. `shares`: it goes by a table of what each point takes of it (cardShares),
     // sent before with begin(.., true) and more(); else that is not read. Sends what the kind has of its own: numbers per point, a map. False: no room.
     bool setSteps(const CardRun& run, const UploadOrder& order, bool shares);
+    void restartSteps() { std::fill(touched_.begin(), touched_.end(), uint8_t(0)); } // (the list begins anew: reachSteps says which clusters)
     void reachSteps(std::span<const ClusterBounds> bounds, std::span<const glm::vec4> balls); // (cardReaches)
     bool steps() const { return steps_; }
     void drop() { on_ = false; }

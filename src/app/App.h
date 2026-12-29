@@ -1001,7 +1001,8 @@ private:
         std::vector<glm::mat3> copies; // the drag's matrix for each symmetry copy (core/GrabField.h)
         // A drag of steps (core/CardSteps.h) instead of one vector. Which brush cuts them, how: its own path (Elastic Grab's: core/ElasticPath.h).
         bool steps = false;
-        CardRun run;
+        CardRun run; // (without the `onMesh` first steps of the brush's whole list: liveStepsGo)
+        size_t onMesh = 0;
         ElasticPath path;
         std::vector<SymCopy> mirrors;
         std::shared_ptr<const GrabField> shares; // (what each point takes of the steps; null: all)
@@ -1016,6 +1017,10 @@ private:
     // the caller's to look at. `mirrors`: the copies (empty: the symmetry's); one plain copy when the steps carry the symmetry themselves. False: the drag moves the mesh as it comes.
     bool liveStepsBegin(CardRun run, const glm::vec3& center, std::shared_ptr<const GrabField> shares = {}, std::vector<SymCopy> mirrors = {});
     bool liveElasticBegin(); // ... Elastic Grab's, from kelvinBegin
+    void liveStepsGo(CardRun run); // the pen went on: the brush's whole list, from the press
+    // A list that has grown long costs every point of every frame: its whole steps go onto the mesh on the solver thread while the pen goes on, and once their
+    // points are on the card the list goes on without them. Once a frame.
+    void liveStepsLay();
     bool liveMoveRelease(); // the pen lifts: the solver thread lays the move; false: nothing to lay, or no loop to wait in
     void commitLiveMove();
     void liveMoveLanded(); // the card holds the moved points: drawn without the drag from here on (then buildGhost, if this frame had one)

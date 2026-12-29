@@ -376,7 +376,9 @@ public:
     bool setGrab(uint32_t id, const GrabField& field);
     // The same for a drag of steps (core/CardSteps.h): at the press, then whenever it has gone on. `shares` (at the press, kept until the drag ends): what
     // each point takes of it (cardShares), sent by setGrabMore just before; null: all of it. False: the card can't, the mesh takes it as it goes.
-    bool setCardRun(uint32_t id, const CardRun& run, std::span<const SymCopy> copies, bool press, const GrabField* shares = nullptr);
+    // NewStart: its first steps are on the mesh and the card has their points, the list goes on without them.
+    enum class CardRunAt { Press, GoesOn, NewStart };
+    bool setCardRun(uint32_t id, const CardRun& run, std::span<const SymCopy> copies, CardRunAt at, const GrabField* shares = nullptr);
     // setGrab over several frames (first: a new one): a call takes about `ms`; until Done nothing is drawn by it. steps: a table of shares for setCardRun.
     GrabWeights::Sent setGrabMore(uint32_t id, const GrabField& field, bool first, double ms, bool steps = false);
     // Research (render/ScreenStroke.h, SF_SCREEN_STROKE=1): the same pending dabs applied to the drawn view instead

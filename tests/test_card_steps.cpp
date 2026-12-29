@@ -134,3 +134,48 @@ TEST(card_steps_that_carry_the_symmetry_are_laid_once) {
     CHECK(far(wanted, ball.positions) > 0.1f && got == wanted);
     CHECK(far(wanted, twice) > 0.05f); // (the check sees a drag laid twice)
 }
+
+TEST(card_steps_laid_in_pieces_are_the_drag) {
+    // A long drag's first steps go onto the mesh while the pen goes on (App::liveStepsLay): together what the list does in one go, to the bit, one undo step.
+    const Mesh ball = makeIcosphere(5);
+    for (const Symmetry& sym : {kNone, kX})
+        for (int weights = 0; weights < 3; ++weights)
+            for (const bool layer : {false, true}) {
+                const std::vector<SymCopy> copies = symmetryCopies(sym);
+                CardRun run = cardGrabRun();
+                GrabField field;
+                if (weights) CHECK(cardShares(ball, copies.size(), weights == 2, run.radius, [&](size_t c, uint32_t v) { return c ? 1.0f - half(ball, v) : half(ball, v); }, field));
+                const GrabField* shares = weights ? &field : nullptr;
+                CHECK(cardPieces(run, copies, ball, shares));
+                Document one = makeDoc(ball), two = makeDoc(ball);
+                for (Document* d : {&one, &two})
+                    if (layer) {
+                        for (const float w : {0.7f, 0.3f}) d->mesh.layers.push_back({"Layer", w, std::vector<glm::vec3>(ball.vertexCount(), glm::vec3(0.01f, 0.003f, 0.0f))});
+                        d->mesh.base = ball.positions;
+                        std::vector<uint32_t> all(ball.vertexCount());
+                        for (uint32_t v = 0; v < all.size(); ++v) all[v] = v;
+                        d->mesh.evaluate(all), d->mesh.recomputeAllNormals(), d->bvh.refitAll(d->mesh);
+                    }
+                const Mesh before = two.mesh;
+                const int on = layer ? 1 : -1;
+                CHECK(one.sculptor.beginStroke(one.mesh, "Card", on) && one.sculptor.layCard(one.mesh, one.bvh, run, copies, shares));
+                CHECK(two.sculptor.beginStroke(two.mesh, "Card", on));
+                CardRun first = run;
+                const size_t n = run.whole / 2;
+                first.steps.resize(n * run.kind->step.size()), first.whole = n;
+                run.drop(n);
+                CHECK(n > 2 && two.sculptor.layCard(two.mesh, two.bvh, first, copies, shares) && two.sculptor.layCard(two.mesh, two.bvh, run, copies, shares));
+                CHECK(one.mesh.positions == two.mesh.positions && one.mesh.positions != before.positions);
+                if (layer) CHECK(one.mesh.layers[1].delta == two.mesh.layers[1].delta && one.mesh.base == two.mesh.base && one.mesh.layers[1].delta != before.layers[1].delta);
+                two.undo.push(two.sculptor.endStroke());
+                two.undo.undo(two.mesh, two.bvh);
+                CHECK(two.mesh.positions == before.positions);
+                if (layer) CHECK(two.mesh.layers[1].delta == before.layers[1].delta);
+            }
+}
+
+TEST(card_steps_a_kind_that_cant_be_laid_in_pieces_says_so) {
+    const Mesh ball = makeIcosphere(5);
+    CHECK(!cardPieces(cardProbeRun(ball), symmetryCopies(kNone), ball) && !cardProbe().pieces); // (it pulls by "so far from the press")
+    CHECK(cardPieces(cardGrabRun(), symmetryCopies(kX), ball) && elasticGrabCard().pieces);
+}

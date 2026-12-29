@@ -227,6 +227,28 @@ CardCheck cardCheck(const CardRun& run, std::span<const SymCopy> copies, const M
     return c;
 }
 
+bool cardPieces(const CardRun& run, std::span<const SymCopy> copies, const Mesh& mesh, const GrabField* shares) {
+    const auto lay = [&](const CardRun& r, Mesh m) {
+        const std::vector<glm::vec4> numbers = cardNumbers(r, copies, shares, 0);
+        std::vector<glm::vec3> to = m.positions;
+        poolFor(to.size(), [&](size_t b, size_t e) {
+            for (size_t v = b; v < e; ++v) cardMove(r, numbers, shares, uint32_t(v), cardPoint(r, m, uint32_t(v)), to[v], nullptr);
+        });
+        m.positions.swap(to);
+        m.recomputeAllNormals();
+        return m;
+    };
+    const Mesh once = lay(run, mesh);
+    for (const size_t n : {size_t(1), run.whole / 3, run.whole / 2, run.whole}) {
+        if (n == 0 || n > run.whole) continue;
+        CardRun first = run, rest = run;
+        first.steps.resize(n * run.kind->step.size()), first.whole = n;
+        rest.drop(n);
+        if (lay(rest, lay(first, mesh)).positions != once.positions) return false;
+    }
+    return true;
+}
+
 bool Sculptor::laysCard(const Mesh& mesh) const {
     return active_ && !dynTopo_.active() && !(micro_.active() && microMesh_ == &mesh) && mesh.layerTakesOffsets(layer_);
 }
@@ -286,7 +308,12 @@ bool Sculptor::layCard(Mesh& mesh, BVH& bvh, const CardRun& run, std::span<const
             const uint32_t v = grabVerts_[i];
             const glm::vec3 x = shares || k >= 1.0f ? place[which[i]] : grabStart_[i] + (place[which[i]] - grabStart_[i]) * k;
             mesh.positions[v] = x;
-            if (layered) target[v] = grabStartTarget_[i] + (x - grabStart_[i]) / layer;
+            if (!layered) continue;
+            // The layer's part of x, from x alone: a drag laid in several goes ends on the same number.
+            glm::vec3 others = &target == &mesh.base ? glm::vec3(0.0f) : mesh.base[v];
+            for (const auto& l : mesh.layers)
+                if (&l.delta != &target) others += l.weight * l.delta[v];
+            target[v] = (x - others) / layer;
         }
     }, 1024);
     timings.kernelMs += lapMs(clock);

@@ -30,7 +30,9 @@ struct CardRun;
 // (a mirror flips it once more), or left alone. The fourth is always left alone.
 enum class CardNumber : uint8_t { Plain, Place, Way, Turn };
 
-// The point a step works on, as it was at the press.
+// The point a step works on, as it was when the list began: at the press, or, in a long drag, when its first steps were laid on the mesh while the pen went
+// on (App::liveStepsLay): start = the last lay's, normal = the surface's there. A kind that reads them so that this shows ("so far from the press", a frame
+// off the press's normal) says pieces = false, or brings what it needs from the press in its steps or its numbers per point. Its test: cardPieces.
 struct CardPoint {
     glm::vec3 start{0.0f}, normal{0.0f, 0.0f, 1.0f};
     glm::vec4 own[2]{};     // the kind's numbers for this very point (CardRun::own)
@@ -41,6 +43,7 @@ struct CardKind {
     std::vector<CardNumber> head; // the drag's own numbers, four at a time
     std::vector<CardNumber> step; // a step's; the first is a Place: `reach` is measured from it
     int own;                      // numbers per point, four at a time (0..2)
+    bool pieces; // a long drag may be laid in pieces (CardPoint::start is then the last lay's); false: always whole, however long the list grows
     // How far the step takes a point that now stands at x: adds it to u, and to G (null: not wanted) its derivative by x.
     // `head`, `step`: this copy's numbers. `way`: d x / d start up to here (null with G): a term that hangs on the point's start (a target of its own, say),
     // whose derivative by the start is A, goes into G as A * inverse(way).
@@ -71,6 +74,10 @@ struct CardRun {
     std::shared_ptr<const std::vector<glm::vec4>> own; // kind->own per mesh vertex, from the press on
     std::shared_ptr<const CardMap> map;
 
+    void drop(size_t n) { // the first n whole steps are on the mesh
+        steps.erase(steps.begin(), steps.begin() + std::ptrdiff_t(n * kind->step.size()));
+        whole -= n;
+    }
     size_t count() const { return kind && !kind->step.empty() ? steps.size() / kind->step.size() : 0; }
     const glm::vec4* step(size_t i) const { return steps.data() + i * kind->step.size(); }
 };
@@ -98,6 +105,8 @@ float cardShare(const GrabField& f, uint32_t v, uint32_t copy, glm::vec3& slope)
 // Makes it. share(copy, vertex) 0..1; `apart`: it differs from copy to copy (else asked for copy 0 only). False: too many entries.
 bool cardShares(const Mesh& mesh, size_t copies, bool apart, float radius, const std::function<float(size_t, uint32_t)>& share, GrabField& out);
 
+// Whether a drag laid in two goes, cut after any of its whole steps, is the drag laid once, to the bit; for a kind's tests.
+bool cardPieces(const CardRun& run, std::span<const SymCopy> copies, const Mesh& mesh, const GrabField* shares = nullptr);
 // Whether a kind keeps its word, over every point of `mesh`: for its tests.
 struct CardCheck {
     size_t moved = 0;   // points the list moves
