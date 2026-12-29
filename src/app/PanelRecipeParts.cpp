@@ -255,6 +255,11 @@ bool App::recipePartGhost(const glm::vec3& at, const glm::vec3& normal, float si
     if (!recipeParts_) return false;
     const State& s = *recipeParts_;
     if (!s.made.raw || s.made.use.id != s.use.id) return false;
+    if (s.view == State::View::Part && drag_ == Drag::None && !recipePartDragged_) { // a click there places nothing (recipePartMouseDown)
+        for (int i = 0; s.spotsOn && i < 3; ++i)
+            if (distance(s.spots[i], ImVec2(mouseX_, mouseY_)) < 22.0f * uiScale_) return false;
+        if (const int there = pickPartExact(mouseX_, mouseY_, nullptr); there >= 0 && !doc_.parts[size_t(there)].recipe.empty()) return false;
+    }
     const glm::vec3 extent = partRecipeExtent(*s.made.raw);
     const float whole = std::max({extent.x, extent.y, extent.z});
     if (!(whole > 0.0f)) return false;
