@@ -1,5 +1,5 @@
 # cold (the number of points that counts as heavy is read once per process)
-# The same while an earlier stroke is still being laid (SF_PICTURE_LAY_DELAY_MS holds it): the next one's dabs are placed by the solver's pump then.
+# The same while an earlier stroke is still being laid (held until the script lets it go: env SF_MOVE_LAY_MS): the next one's dabs are placed by the solver's pump then.
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=4
 wait 0.2
@@ -31,6 +31,7 @@ wait_idle 30
 expect_value mesh_state_hash == $none
 picture_dab_ms 15
 picture_dab_ms 0
+env SF_MOVE_LAY_MS held
 drag_frames 0.35 0.45 0.65 0.55 2 first
 wait_value picture_strokes_waiting == 1 30
 picture_dab_ms 15
@@ -41,6 +42,7 @@ expect_value picture_strokes_waiting == 1
 camera 30 0
 wait 0.5
 expect_value picture_dabs_waiting == 0
+env SF_MOVE_LAY_MS 0
 wait_value picture_strokes_waiting == 0 90
 wait_value stroke_draining == 0 60
 wait_idle 30
