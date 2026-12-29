@@ -392,7 +392,8 @@ export class Issuer {
     async meet(codeHash, install) {
         const rec = await this.known(codeHash);
         if (!rec) return null;
-        const codes = await this.codesOf(rec.cus);
+        // (storage hands out copies: `rec` itself stands in the list, or what is changed through `home` is lost when `rec` is saved)
+        const codes = (await this.codesOf(rec.cus)).map(([h, c]) => [h, h === codeHash ? rec : c]);
         const home = codes.find(([, c]) => c.installs.some((i) => i.h === install)) || null;
         const opens = await this.opens(rec);
         return home || opens || rec.removed.includes(install) ? { rec, codes, home, opens } : null;

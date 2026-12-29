@@ -267,6 +267,30 @@ test("the first evening: a code used up is followed by the next at once; one sti
     assert.deepEqual([due[0].code, capped], [false, [CUS]]);
 });
 
+for (const ONE_TIME of ["0", "1"])
+    test(`a signed-in device's later check saves its name and day, switch ${ONE_TIME}`, async () => {
+        const env = await fresh(ONE_TIME);
+        await enrol(env, code(1));
+        await granted(env, code(1), A);
+        const first = (await rec(env, code(1))).installs[0].t;
+        pass(env, 3 * DAY);
+        await granted(env, code(1), A, { name: "Pixel 11" });
+        assert.deepEqual((await rec(env, code(1))).installs.map((i) => [i.h, i.n, i.t - first >= 3 * DAY]), [[A, "Pixel 11", true]]);
+        // ...also when it types another code of the member: it moves there, and its next check is saved there
+        if (ONE_TIME === "1") {
+            assert.equal(await enrol(env, code(2), "next"), 200);
+            pass(env, DAY);
+            await granted(env, code(2), A, { name: "Pixel 12" });
+            pass(env, DAY);
+            await granted(env, code(2), A, { name: "Pixel 13" });
+            assert.equal((await rec(env, code(1))).installs.length, 0);
+            assert.deepEqual((await rec(env, code(2))).installs.map((i) => [i.h, i.n, i.t - first >= 5 * DAY]), [[A, "Pixel 13", true]]);
+        }
+        // What a full member's list shows a new device (409) and the signed list says
+        const { devices } = await op(env, "signins", { customer: CUS });
+        assert.deepEqual(devices.map((d) => [d.name, d.last_seen >= first + (ONE_TIME === "1" ? 4 : 2) * DAY]), [[ONE_TIME === "1" ? "Pixel 13" : "Pixel 11", true]]);
+    });
+
 test("told: what the member was told about goes, what came since stays; drop ends the request", async () => {
     const env = await before(A);
     await granted(env, OLD, B, { name: "Tab S9" });
