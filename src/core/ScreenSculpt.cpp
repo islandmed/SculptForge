@@ -63,6 +63,7 @@ void ScreenSculpt::clear() {
     roams_ = twice_ = false, aside_ = 0.0f, handed_ = 0, reached_[0] = reached_[1] = {}, grid_.reset(), earlier_.clear(), takes_.reset();
     before_.clear(), shown_.clear(), kept_.clear(), notes_.clear();
     picker_.reset(), asking_ = {}, planeStep_ = kNoStep;
+    now_.reset(), atEdges_ = 0, atEdgeMs_ = atEdgeMost_ = 0.0;
 }
 
 bool ScreenSculpt::begin(const View& v, std::span<const float> depth, std::span<const uint8_t> takes) {
@@ -301,19 +302,41 @@ glm::vec3 ScreenSculpt::steady(PickSmoother& s, const glm::vec3& at, float radiu
     return at + way * (s.filter(far, 0.5f * radius) - far);
 }
 
+ScreenSculpt::Edge ScreenSculpt::askEdge(float& x, float& y, float r, glm::vec3& at, bool found) const {
+    const auto since = std::chrono::steady_clock::now();
+    const size_t asked = atEdges_;
+    const glm::vec3 there = at;
+    const Edge edge = atEdge(x, y, r, at, found ? &there : nullptr);
+    if (edge == Edge::No) at = there;
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - since).count();
+    atEdgeMs_ += ms, atEdgeMost_ = std::max(atEdgeMost_, ms), byMesh_ = atEdges_ != asked;
+    return edge;
+}
+
 bool ScreenSculpt::place(float& x, float& y, float r, glm::vec3& at, bool& known) const {
-    known = false;
+    known = byMesh_ = false;
     if (told_) {
         at = *told_, known = true;
         const glm::vec4 c = v_.proj * v_.view * glm::vec4(at, 1.0f);
         x = (c.x / c.w * 0.5f + 0.5f) * float(v_.width), y = (c.y / c.w * 0.5f + 0.5f) * float(v_.height);
         return roams_ || settle(x, y, r);
     }
-    if (!ground_ || ground_->masked) return settle(x, y, r);
+    if (!ground_ || ground_->masked) { // (what held points do to a pixel isn't known: with a mesh to ask, it says)
+        if (const Edge edge = ground_ && now_ ? askEdge(x, y, r, at, false) : Edge::No; edge != Edge::No) {
+            known = edge == Edge::Met;
+            return known && (roams_ || settle(x, y, r));
+        }
+        return settle(x, y, r);
+    }
     // (Beside the first picture's outline the search begins at its nearest place.)
     glm::vec2 start(x, y);
     const glm::vec2* const near = settle(start.x, start.y, r, &ground_->seen) ? &start : nullptr;
-    if (touches(x, y, r, at, near)) {
+    const bool touched = touches(x, y, r, at, near);
+    if (const Edge edge = now_ ? askEdge(x, y, r, at, touched) : Edge::No; edge != Edge::No) {
+        known = edge == Edge::Met;
+        return known && (roams_ || settle(x, y, r));
+    }
+    if (touched) {
         known = true;
         return roams_ || settle(x, y, r);
     }
@@ -484,7 +507,8 @@ bool ScreenSculpt::dab(const Dab& asked) {
         DabParams p;
         p.center = inMesh(d.x, d.y, l.at);
         p.viewDir = -glm::normalize(turn[2]);
-        p.radius = toldRadius_ > 0.0f ? toldRadius_ : r * (ortho_ ? 1.0f : d0_ * std::exp(-l.at / f_)) / f_;
+        const float deep = known && byMesh_ ? toPicture(touched).z : l.at;
+        p.radius = toldRadius_ > 0.0f ? toldRadius_ : r * (ortho_ ? 1.0f : d0_ * std::exp(-(std::abs(deep - l.at) > 0.02f * full ? deep : l.at) / f_)) / f_;
         p.strength = strength, p.invert = d.invert, p.focal = d.focal;
         p.strokeDelta = laid_.empty() ? glm::vec3(0.0f) : p.center - laid_.back().mesh.kernel.center;
         const glm::vec3 n = glm::normalize(turn * glm::vec3(-lean, 1.0f - glm::dot(lean, ray)));

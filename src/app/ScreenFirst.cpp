@@ -308,6 +308,7 @@ void App::screenFirstGround() {
     // Covered faces of another shell are out of the dabs' planes here and of their moves at the lay (ScreenSculptCover.h).
     picture_->covered.reset();
     picture_->points = std::make_shared<PicturePoints>();
+    picture_->now = std::make_shared<MeshNow>(doc_.mesh, dabSettings().backfaceCulling, screenFirstWeight());
     const bool known = doc_.sculptor.shellsKnown(doc_.mesh);
     const Uint64 t1 = SDL_GetTicksNS();
     const std::shared_ptr<const Shells> shells = doc_.sculptor.pressShells(doc_.mesh);
@@ -765,7 +766,7 @@ std::shared_ptr<App::PictureStroke> App::newPictureStroke() {
     pictureSpare_.reset();
     p->label = brushLabel(strokeBrush_);
     p->begun = false, p->pick.reset(); // (p->ahead: its picture may be this press's)
-    p->covered.reset(), p->coveredImage.reset(), p->copy.reset();
+    p->covered.reset(), p->coveredImage.reset(), p->copy.reset(), p->now.reset();
     p->laidAhead = PictureStroke::Ahead::No, p->againPick.reset(), p->weights = {}, p->weighed = false, p->lookedAt = 0;
     p->lay = std::make_shared<PictureStroke::Lay>(), p->goesBack.reset(), p->after.reset();
     p->dabMs = p->shownMs = p->frameMs = p->worstMs = p->dearestMs = p->dearestShownMs = 0.0, p->over50 = p->over100 = 0, p->lift = 0;
@@ -1008,7 +1009,10 @@ void App::screenFirstLay(PictureStroke& p) {
     }
     const double laid = msSince(t0);
     doc_.mesh.normalsChange = lay->stamp ? &lay->normals : nullptr;
+    if (lay->now = p.now) p.now->moves(points);
     doc_.sculptor.layMoves(doc_.mesh, doc_.bvh, points, moves);
+    if (p.now) p.now->moved(p.pic.strokesOn());
+    if (p.pic.strokesOn() > 1) SDL_Log("picture stroke: number %d asked the model at an edge for %zu dabs, %.2f ms in all, %.2f at most", p.pic.strokesOn(), p.pic.atEdges(), p.pic.atEdgeMs(), p.pic.atEdgeMost());
     doc_.mesh.normalsChange = nullptr;
     SDL_Log("picture stroke: its dearest dab %.1f ms, %d over 50, %d over 100, its dearest showing of one begun %.1f ms", p.dearestMs, p.over50, p.over100, p.dearestShownMs);
     SDL_Log("picture stroke: %zu dabs (%.2f ms each, shown in between %.1f ms in all, at most %.1f ms in a frame) on %zu points in %.1f ms: laid %.1f (%s), moved with normals and tree %.1f", pic.dabs(),
@@ -1035,6 +1039,7 @@ void App::screenFirstBack(PictureStroke::Lay& lay) {
     const Uint64 t0 = SDL_GetTicksNS();
     Mesh& mesh = doc_.mesh;
     mesh.normalsChange = &lay.normals;
+    if (lay.now) lay.now->end();
     const bool back = doc_.sculptor.takeBack(mesh, doc_.bvh); // (never with layers: such a stroke has no stamp, and Undo leaves it alone)
     mesh.normalsChange = nullptr;
     renderer_.takeBackUpload(solver_->uploadId, mesh, solver_->upload);
@@ -1155,6 +1160,7 @@ bool App::screenFirstUndo() {
     if (solver_ && !busy) solver_->held.reset(); // (the thread is through: nor its memory)
     pictureStrokes_.pop_back(), ++pictureDropped_;
     p->points.reset(); // (the others' go on without it)
+    if (p->now) p->now->end(); // (its dabs are still among those the points went through)
     pictureUndone_.push_back(p);
     undoFrames_.frames.clear(), undoFrames_.on = true, ++undoFrames_.round; // (tests)
     // The picture has it: the mesh is shown, moved by those still waiting (screenFirstWaiting).
@@ -1745,6 +1751,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     if (!anew && pictureByCard_) picture_->pic.roam(), renderer_.pictureNextStroke();
     if (copy && picture_->pic.mirror(*copy)) picture_->copy = copy;
     picture_->points = anew ? std::make_shared<PicturePoints>() : before.points;
+    if (!anew) picture_->now = before.now, picture_->pic.withMesh(before.now); // (a drawing turned while strokes waited begins with some of them on it: not asked)
     if (!anew && picture_->points && last.thinned()) {
         const Uint64 t1 = SDL_GetTicksNS();
         std::vector<const ScreenSculpt*> waiting;

@@ -617,7 +617,7 @@ ScreenSculpt::Points ScreenSculpt::pointsNow(const Mesh& mesh, const Press& pres
 bool ScreenSculpt::through(Points& points, int number) const {
     if (!points || number != points.strokes_ + 1) return false;
     Ground& g = *points.ground_;
-    g.was.clear(), g.wasNrm.clear(); // (the next stroke's start is where these dabs leave them)
+    g.was.clear(), g.wasNrm.clear(), g.byPixel.reset(); // (the next stroke's start is where these dabs leave them)
     const std::vector<OnMesh> dabs = onMesh(nullptr, nullptr);
     std::vector<float> kexp;
     glm::vec3 lo(std::numeric_limits<float>::max()), hi(-lo);
@@ -1136,7 +1136,9 @@ void ScreenSculpt::moveGround(Ground& g, const OnMesh& d) {
     const float kexp = std::exp2(2.0f * std::clamp(d.kernel.focal, -1.0f, 1.0f));
     const std::vector<uint32_t>& near = g.near(d.kernel.center, d.reach(), true);
     if (g.was.size() != g.pos.size()) g.was = g.pos, g.wasNrm = g.nrm; // (before the first move: planeOn judges thin Parts by these)
+    std::atomic<float> most{0.0f}; // squared
     poolFor(near.size(), [&](size_t b, size_t e) {
+        float farthest = 0.0f;
         for (size_t n = b; n < e; ++n) {
             const uint32_t i = near[n];
             const glm::vec3 lean = g.leans.empty() ? glm::vec3(0.0f) : g.leans[i];
@@ -1146,10 +1148,13 @@ void ScreenSculpt::moveGround(Ground& g, const OnMesh& d) {
             const bool carried = d.carry(p, kexp, lean, g.twice ? &image : nullptr);
             if (!g.first.empty()) g.first[i] = p.from;
             if (!carried && p.normal == normal) continue;
+            farthest = std::max(farthest, glm::dot(p.x - g.pos[i], p.x - g.pos[i]));
             g.pos[i] = p.x, g.nrm[i] = p.normal;
             if (!g.notes.empty()) g.notes[i] = p.note;
         }
+        for (float had = most.load(std::memory_order_relaxed); farthest > had && !most.compare_exchange_weak(had, farthest, std::memory_order_relaxed);) {}
     }, 1 << 13);
+    g.shifted += std::sqrt(most.load());
 }
 
 void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>& points, std::vector<glm::vec3>& moves, LayAhead* ahead) {

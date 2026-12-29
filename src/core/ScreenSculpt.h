@@ -27,12 +27,14 @@
 #include <optional>
 #include <string>
 #include <span>
+#include <unordered_map>
 #include <vector>
 
 namespace sf {
 
 class LayAhead;
 
+class MeshNow;
 class ScreenSculpt {
 public:
     static constexpr float kBackground = -1.0e9f; // a pixel that shows no surface
@@ -405,6 +407,11 @@ public:
         virtual bool weighs() const = 0; // some point's weight may be another than 1
     };
     bool picks() const { return picker_ != nullptr; }
+    // The mesh while strokes before this one go onto it (ScreenSculptNow.h), for the places at an edge of a stroke begun on another's picture. After beginOn().
+    void withMesh(std::shared_ptr<MeshNow> now) { now_ = std::move(now); }
+    size_t atEdges() const { return atEdges_; } // how many dabs, shown ones too, asked it
+    double atEdgeMs() const { return atEdgeMs_; }     // ... what looking took in all, and at most for one
+    double atEdgeMost() const { return atEdgeMost_; }
     void pickWith(std::shared_ptr<Picker> picker) { picker_ = std::move(picker), asking_ = {}; } // after begin(); null: what it borrows is another's from here on
 
     // A stroke begun on others' picture finds its places where that picture has them: nearly where the mesh will, and at an outline they have moved up to a tenth
@@ -524,6 +531,24 @@ private:
         float listRadius = 0.0f; // 0: none yet
         // The picture as it was when they were taken: each pixel an exact place on the mesh. And every whole dab laid since, all strokes.
         std::vector<float> seen;
+        struct ByPixel { // some of the points by where they were on the picture when somebody first looked for an edge (ScreenSculptNow.cpp)
+            size_t points = 0; // of how many
+            float shifted = 0.0f; // Ground's then
+            int wide = 0, high = 0;
+            std::vector<uint32_t> from, who;
+        };
+        std::unique_ptr<ByPixel> byPixel;
+        struct Corners { // the mesh's own points asked for at an edge, where the dabs so far leave them
+            struct Corner {
+                Point p;
+                size_t done = 0; // dabs in `past` it has been through, or that are on the mesh
+                bool turned = false;
+            };
+            int strokes = 0; // that many were on the mesh when they were asked
+            std::unordered_map<uint32_t, Corner> of;
+        };
+        std::unique_ptr<Corners> corners;
+        float shifted = 0.0f; // no point has gone farther through all dabs since they were taken: each dab's longest move, added up
         std::vector<OnMesh> past;
         std::vector<std::shared_ptr<const Rule>> held; // (theirs, where a dab brought its own)
         std::vector<std::shared_ptr<const SymCopy>> images; // beside `past`: where each one's image goes; null: it has none
@@ -544,6 +569,15 @@ private:
     // Where a dab at x, y goes: there, or, beside the model, where the brush on the mesh finds its outline (pickNearCursor), as the dabs have left it. x, y: the
     // place on the picture then. `known`: `at` is where it touches. False: nothing within r.
     bool place(float& x, float& y, float r, glm::vec3& at, bool& known) const;
+    // The same of the mesh itself, where touches() can't tell: `found` (its place; null: none) has another surface beside it. No: not asked, it stands.
+    enum class Edge : uint8_t { No, Met, Nothing };
+    struct AtEdge;
+    Edge atEdge(float& x, float& y, float r, glm::vec3& at, const glm::vec3* found) const;
+    Edge askEdge(float& x, float& y, float r, glm::vec3& at, bool found) const; // ... and what it took
+    std::shared_ptr<MeshNow> now_;
+    mutable size_t atEdges_ = 0;
+    mutable bool byMesh_ = false; // the last place() has asked it: the pixel there may show something else
+    mutable double atEdgeMs_ = 0.0, atEdgeMost_ = 0.0; // every look for an edge, those that didn't ask too
     bool covered(const glm::vec3& center, float reach, float pixels) const; // all within reach lies where the denser points are; then all by its image does too
     bool allThere(const glm::vec3& center, float reach, float pixels) const; // every point of the mesh within reach goes along
     static constexpr size_t kFew = 50; // points under a brush: too few for a plane
