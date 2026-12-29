@@ -289,7 +289,8 @@ void App::layGo() {
 
 bool App::solverBusy() const { return solver_ && solver_->busy(); }
 
-bool App::strokeDraining() const { return asyncStroke_ && strokeFinishing_ && drag_ != Drag::Stroke; }
+// (pictureLiftWaits_: the pen is up and the stroke is still catching up on the picture only, nothing of it on the mesh yet)
+bool App::strokeDraining() const { return pictureLiftWaits_ || (asyncStroke_ && strokeFinishing_ && drag_ != Drag::Stroke); }
 
 void App::runDrainQueue() {
     std::vector<std::pair<std::string, Args>> queued;

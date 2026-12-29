@@ -4908,9 +4908,9 @@ public:
 private:
     void runDrainQueue();
     // A panel ended the stroke itself (endStroke): what waited for it has nobody else to run it.
-    bool queueLeftBehind() const { return !drainQueue_.empty() && !pictureLiftWaits_ && !strokeDraining() && !doc_.sculptor.strokeActive(); }
+    bool queueLeftBehind() const { return !drainQueue_.empty() && !strokeDraining() && !doc_.sculptor.strokeActive(); }
     bool saveQueued() const;
-    bool strokesWaiting() const { return strokeDraining() || !drainQueue_.empty() || pictureLiftWaits_; } // (pictureLiftWaits_: it is on the picture only)
+    bool strokesWaiting() const { return strokeDraining() || !drainQueue_.empty(); }
     // Every stroke drawn so far is on the mesh and in the undo history when this returns, and what was queued behind them has run.
     // Whatever writes the document to a file or another app goes through here first (runCommand does): never a model half done.
     // False: the solver made no progress for a minute (or nothing could end them). Then nothing was touched, and nothing may be written.

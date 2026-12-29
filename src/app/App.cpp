@@ -2867,7 +2867,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     }
     if (pictureLiftWaits_ && navMoveForPress(button) >= 0) drainStrokeDabs(0.0); // (the view is about to turn: the stroke ends first)
     if (screenFirstPress(x, y, button)) return; // (strokes on the picture still being laid: ScreenFirst.cpp)
-    if (holdingPointer_ || pictureLiftWaits_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
+    if (holdingPointer_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
         if (!holdingPointer_) drainQueue_.emplace_back(kHeldPress, Args{});
         holdingPointer_ = true;
         syncBrushSettings(); // (a brush picked since the last frame: with its own size)
