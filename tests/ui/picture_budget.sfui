@@ -5,6 +5,8 @@ run new_sphere subdivisions=4
 wait 0.2
 camera 0 0
 key f
+key x
+expect_value symmetry_x == 0
 wait_idle
 remember mesh_state_hash clean
 interactive_strokes picture
@@ -105,5 +107,24 @@ expect_value picture_dabs_waiting > 100
 run save_project path=sf_ui_picture_budget.sfproj
 expect_value picture_dabs_waiting == 0
 run open path=sf_ui_picture_budget.sfproj
+wait_idle 30
+expect_value mesh_state_hash == $asis
+
+# Undo by key right at the lift: it waits behind the stroke's dabs, which go on by the budget, then takes back all of it; redo brings all of it.
+run undo
+wait_idle 30
+expect_value mesh_state_hash == $clean
+expect_value picture_drain_worst_ms >= 0
+drag_frames 0.35 0.45 0.65 0.55 2 keyed
+expect_value picture_dabs_waiting > 100
+key ctrl+z
+expect_value picture_dabs_waiting > 0
+wait_value picture_dabs_waiting == 0 60
+wait_value commands_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value picture_drain_worst_ms < 100
+expect_value mesh_state_hash == $clean
+run redo
 wait_idle 30
 expect_value mesh_state_hash == $asis

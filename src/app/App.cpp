@@ -3766,6 +3766,7 @@ std::shared_ptr<const PartBlendField> App::blendPartsAtStroke(float x, float y, 
 }
 
 void App::beginStroke(float x, float y, const RayHit& pressHit) {
+    if (pictureLiftWaits_) drainStrokeDabs(0.0); // (a stroke begun any other way than by a press: the one still catching up gets its dabs first, this one clears the queue)
     RayHit hit = pressHit; // (Blend across Parts may merge the Part first: the stroke then starts on the merged one)
     if (storeSculptLocked()) { // a members-only store build with its gate closed (PanelStoreMembership.cpp; normally no input gets here)
         drag_ = Drag::Orbit;
