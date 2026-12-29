@@ -122,7 +122,8 @@ void App::StrokeSolver::loop() {
         // SF_PICTURE_LAY_LOWER=1: below the pen, to compare (never on a Mac, where lower means the small cores).
         std::optional<PoolInstead> beside;
         static const bool own = [] { const char* v = std::getenv("SF_PICTURE_LAY_POOL"); return !v || *v != '0'; }();
-        if (finalize && picture && own) {
+        // A drag's steps too, beside the pen or after it: a few long jobs, and one that finds the shared pool taken by a frame runs on this thread alone.
+        if (((finalize && (picture || (grab && grabSteps))) || laySteps > 0) && own) {
             if (!layPool_) {
 #if defined(__APPLE__)
                 const bool lower = false;
