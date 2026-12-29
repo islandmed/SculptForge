@@ -458,6 +458,9 @@ infra_retry() {
     INFRA_WHERE=$(run_failed_where "$id")
     # A cancelled run was stopped on purpose (someone, or a newer push): never rerun it.
     [ "$(gh run view "$id" -R "$REPO" --json conclusion -q .conclusion 2>/dev/null)" = cancelled ] && { INFRA_WHERE="cancelled: $INFRA_WHERE"; return 1; }
+    # A test that crashed is red whatever a retry says (tools/test/run.py's CRASHED line): a rerun could only hide it.
+    local crashed; crashed=$(gh run view "$id" -R "$REPO" --log-failed 2>/dev/null | sed -nE 's/.*CRASHED: ([^ ]+ \(.+\)): crashed, .*: RED.*/\1/p' | sort -u | paste -sd, -) || true
+    [ -z "$crashed" ] || { INFRA_WHERE="crashed: $crashed; $INFRA_WHERE"; return 1; }
     if grep -Eiq '(^|: )(Set up|Install|Download|Run actions/|Configure cache|Compiler cache|Initialize|Complete job|\(runner/setup\))' <<<"$INFRA_WHERE" ||
        gh run view "$id" -R "$REPO" --log-failed 2>/dev/null | grep -Eiq 'Temporary failure (in name )?resolving|Could not resolve|Failed to fetch|Unable to connect|Connection (timed out|reset)|runner .*lost|lost communication|shutdown signal' ||
        gh run view "$id" -R "$REPO" --log-failed 2>/dev/null | server_error; then
