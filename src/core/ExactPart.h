@@ -69,9 +69,11 @@ bool readExactPartMesh(const uint8_t* data, size_t size, ExactPartMesh& out, std
 float evenPartEdge(const ExactPartMesh& mesh);
 
 // Splits a watertight part evenly so it can be sculpted: no edge longer than `maxEdge` (metres). Flat faces stay flat and hard
-// edges hard; on round surfaces (faces meeting at under 20 degrees) new points go on the curve. Stops at maxTriangles.
+// edges hard; on round surfaces (faces meeting at under 20 degrees) new points go on the curve. Stops at maxTriangles (a mesh that
+// has more already isn't split).
 // `bevel` (metres, 0 = none): a two-step bevel of that width on every hard edge, so it shades crisp; narrower where the shape is.
-// False, and nothing changed, when the mesh isn't closed (every edge shared by exactly two triangles).
+// The reader's limits (2 million triangles, finite and not too far out, indices in range) are checked going in and coming out.
+// False, and nothing changed, when they don't hold or the mesh isn't closed (every edge shared by exactly two triangles).
 bool splitExactPart(ExactPartMesh& mesh, float maxEdge, uint32_t maxTriangles = kMaxExactPartTriangles, float bevel = 0.0f);
 
 // Tests only: the same host with another module (one that loops for ever, to prove the clock and Cancel).

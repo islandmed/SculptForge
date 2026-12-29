@@ -45,6 +45,9 @@ def sources(root):
     for script in ("ios-build.sh", "ios-install.sh", "android-build.sh"):
         if read(f"scripts/{script}").count('"${SF_STORE_OWN:-1}" = 1 ]; then own=ON; fi') != 1:
             bad.append(f"{script}: a store build has the app trial and unlock unless SF_STORE_OWN=0")
+    for made, call in (("scripts/ios-build.sh", '--shipped "$app"'), (".github/workflows/android.yml", "--shipped play-libmain.so")):
+        if not re.search(r"^\s*python3 -I tests/store_build/check_store_release\.py " + re.escape(call), read(made), re.M):
+            bad.append(f"{made}: it must check the finished store build (check_store_release.py --shipped)")
     if not re.search(r"if\(SCULPTFORGE_EXACT_PARTS AND [^\n]*NOT IOS AND NOT ANDROID\)", read("cmake/Sculta.cmake")):
         bad.append("Sculta.cmake: its engine file must stay out of the iPad and Android builds")
     if ".storekit" in cmake:

@@ -133,27 +133,24 @@ struct CornerMesh {
         }
         for (uint32_t c = 0; c < v.size(); ++c) hard[c] = !meet(c, 0.9397);
         n.assign(v.size(), glm::dvec3(0.0));
-        for (uint32_t c = 0; c < v.size(); ++c) {
-            auto add = [&](uint32_t e) {
+        std::vector<uint8_t> done(v.size(), 0);
+        for (uint32_t c = 0; c < v.size(); ++c) { // each fan once: a disc's middle can have thousands of corners
+            if (done[c]) continue;
+            uint32_t first = c;
+            while (!hard[first] && next(twin[first]) != c) first = next(twin[first]); // back to a hard edge, or all the way round
+            group.clear();
+            glm::dvec3 sum(0.0);
+            for (uint32_t e = first;;) {
                 const glm::dvec3 a = at(next(e)) - at(e), b = at(prev(e)) - at(e);
-                n[c] += face[e / 3] * (std::atan2(glm::length(glm::cross(a, b)), glm::dot(a, b)) * whole[e / 3]);
-            };
-            add(c);
-            uint32_t e = c;
-            bool round = true;
-            while (round) { // one way round the point, up to a hard edge
+                sum += face[e / 3] * (std::atan2(glm::length(glm::cross(a, b)), glm::dot(a, b)) * whole[e / 3]);
+                done[e] = 1;
+                group.push_back(e);
                 if (hard[prev(e)]) break;
                 e = twin[prev(e)];
-                if (e == c) round = false;
-                else add(e);
+                if (e == first) break;
             }
-            for (e = c; round && !hard[e];) { // and the other way
-                e = next(twin[e]);
-                if (e == c) break;
-                add(e);
-            }
-            const double l = glm::length(n[c]);
-            n[c] = l > 0.0 ? n[c] / l : face[c / 3];
+            const double l = glm::length(sum);
+            for (uint32_t e : group) n[e] = l > 0.0 ? sum / l : face[e / 3];
         }
     }
 
@@ -319,9 +316,22 @@ struct CornerMesh {
     }
 };
 
+// The reader's rules again, for a mesh on its way into the splitting and the bevel and on its way out.
+bool withinLimits(const std::vector<glm::vec3>& points, const std::vector<glm::uvec3>& triangles) {
+    if (points.size() < 3 || points.size() > kMaxExactPartTriangles * 3ull || triangles.empty() || triangles.size() > kMaxExactPartTriangles)
+        return false;
+    for (const glm::vec3& p : points)
+        for (int k = 0; k < 3; ++k)
+            if (!(std::fabs(p[k]) <= kMaxExactPartCoordinate * 0.001f)) return false; // (not a number: false as well)
+    for (const glm::uvec3& t : triangles)
+        if (std::max({t.x, t.y, t.z}) >= points.size()) return false;
+    return true;
+}
+
 } // namespace
 
 float evenPartEdge(const ExactPartMesh& mesh) {
+    if (!withinLimits(mesh.positions, mesh.triangles)) return 0.0f;
     glm::vec3 lo(1e9f), hi(-1e9f);
     for (const glm::vec3& p : mesh.positions) lo = glm::min(lo, p), hi = glm::max(hi, p);
     double area = 0.0;
@@ -332,15 +342,13 @@ float evenPartEdge(const ExactPartMesh& mesh) {
 }
 
 bool splitExactPart(ExactPartMesh& mesh, float maxEdge, uint32_t maxTriangles, float bevel) {
-    if (!(maxEdge > 0.0f) || mesh.triangles.empty()) return false;
+    if (!(maxEdge > 0.0f) || !std::isfinite(bevel) || !withinLimits(mesh.positions, mesh.triangles)) return false;
+    maxTriangles = std::min(maxTriangles, kMaxExactPartTriangles);
     std::vector<glm::vec3> points = mesh.positions;
     CornerMesh m{points, {}, {}, {}, {}};
     m.v.reserve(mesh.triangles.size() * 3);
     for (const glm::uvec3& t : mesh.triangles)
-        for (int k = 0; k < 3; ++k) {
-            if (t[k] >= points.size()) return false;
-            m.v.push_back(t[k]);
-        }
+        for (int k = 0; k < 3; ++k) m.v.push_back(t[k]);
     if (!m.link()) return false;
     m.hard.assign(m.v.size(), 0);
     m.n.assign(m.v.size(), glm::dvec3(0.0));
@@ -385,9 +393,11 @@ bool splitExactPart(ExactPartMesh& mesh, float maxEdge, uint32_t maxTriangles, f
         if (last || full()) break;
     }
     if (bevel > 0.0f && m.v.size() / 3 + 2 * size_t(std::count(m.hard.begin(), m.hard.end(), 1)) <= maxTriangles) m.bevel(bevel);
+    std::vector<glm::uvec3> triangles(m.v.size() / 3);
+    for (size_t i = 0; i < triangles.size(); ++i) triangles[i] = {m.v[3 * i], m.v[3 * i + 1], m.v[3 * i + 2]};
+    if (!withinLimits(points, triangles)) return false;
     mesh.positions = std::move(points);
-    mesh.triangles.resize(m.v.size() / 3);
-    for (size_t i = 0; i < mesh.triangles.size(); ++i) mesh.triangles[i] = {m.v[3 * i], m.v[3 * i + 1], m.v[3 * i + 2]};
+    mesh.triangles = std::move(triangles);
     return true;
 }
 

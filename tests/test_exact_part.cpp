@@ -174,6 +174,60 @@ TEST(exact_part_split_is_even_and_keeps_the_shape) {
     CHECK(m.triangles.size() <= 5000 && closed(m));
 }
 
+// The splitting and the bevel work on a mesh from outside: a broken one is refused going in, one that would grow past the
+// limits is refused coming out, and nothing is changed either way.
+TEST(exact_part_split_refuses_broken_meshes) {
+    const float nan = std::numeric_limits<float>::quiet_NaN(), inf = std::numeric_limits<float>::infinity();
+    auto refused = [](const ExactPartMesh& broken, float edge = 0.1f, float bevel = 0.02f) {
+        ExactPartMesh m = broken;
+        return !splitExactPart(m, edge, kMaxExactPartTriangles, bevel) && m.triangles == broken.triangles && m.positions.size() == broken.positions.size() &&
+               (m.positions.empty() || !std::memcmp(m.positions.data(), broken.positions.data(), m.positions.size() * sizeof(glm::vec3))); // (bytes: NaN isn't equal to itself)
+    };
+    const ExactPartMesh good = box(1.0f);
+    CHECK(!refused(good));
+    for (float v : {nan, inf, -inf, 1000.5f, -1e30f})
+        for (int k = 0; k < 3; ++k) {
+            ExactPartMesh m = good;
+            m.positions[5][k] = v;
+            CHECK(refused(m) && evenPartEdge(m) == 0.0f);
+        }
+    for (uint32_t i : {8u, 0x7fffffffu, 0xffffffffu}) {
+        ExactPartMesh m = good;
+        m.triangles[7].y = i;
+        CHECK(refused(m) && evenPartEdge(m) == 0.0f);
+    }
+    ExactPartMesh m = good;
+    m.triangles[3].y = m.triangles[3].x; // a triangle with a corner twice
+    CHECK(refused(m));
+    m = good;
+    std::swap(m.triangles[3].x, m.triangles[3].y); // one that faces the other way
+    CHECK(refused(m));
+    m = good;
+    m.triangles.push_back(m.triangles[0]); // three triangles on an edge
+    CHECK(refused(m));
+    CHECK(refused({}) && refused({good.positions, {}}) && refused({{}, good.triangles}));
+    CHECK(refused(good, nan) && refused(good, 0.1f, nan) && refused(good, 0.1f, inf));
+    m.positions = good.positions;
+    m.triangles.assign(kMaxExactPartTriangles + 1u, good.triangles[0]);
+    CHECK(refused(m));
+    // All of it in one point: no direction, no size, no crash.
+    m = good;
+    for (glm::vec3& p : m.positions) p = glm::vec3(1.0f);
+    CHECK(evenPartEdge(m) == 0.0f);
+    CHECK(splitExactPart(m, 0.1f, kMaxExactPartTriangles, 0.02f));
+    for (const glm::vec3& p : m.positions) CHECK(p == glm::vec3(1.0f));
+    // Inside the limit going in, but the new points on the curve would lie past it.
+    m = cylinder(34, 999.99f / std::cos(3.14159265f / 34.0f), 100.0f);
+    for (glm::vec3& p : m.positions) p.x *= 0.9f;
+    CHECK(refused(m, 60.0f, 0.0f));
+    // A disc whose middle has thousands of corners is quick at the ceiling the app uses.
+    m = cylinder(10000, 1.0f, 0.2f);
+    const auto start = std::chrono::steady_clock::now();
+    CHECK(splitExactPart(m, 0.05f, 60000, 0.01f) && closed(m));
+    CHECK(m.triangles.size() <= 60000);
+    CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() < timeLimit(5.0));
+}
+
 TEST(exact_part_builds_watertight_in_the_right_size) {
     if (!exactPartsAvailable()) return;
     std::string error;

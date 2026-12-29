@@ -99,6 +99,10 @@ RecipeMesh buildPartRecipe(const PartRecipeUse& use, std::string& error, const s
         error = "The part came back open";
         return nullptr;
     }
+    if (mesh->triangles.size() > kMaxRecipeTriangles) {
+        error = "The part is too detailed";
+        return nullptr;
+    }
     std::lock_guard<std::mutex> lock(g_keptMutex);
     g_kept.emplace_front(text, mesh);
     if (g_kept.size() > kKeptMeshes) g_kept.pop_back();

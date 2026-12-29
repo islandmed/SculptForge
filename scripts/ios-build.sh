@@ -72,6 +72,7 @@ case $kind in
       -destination 'generic/platform=iOS' -archivePath "$out/SculptForge.xcarchive" -quiet archive ${sign[@]+"${sign[@]}"} # (bash 3.2: an empty array is unbound under set -u)
     app=$(find "$out/SculptForge.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' -print -quit)
     [ -n "$app" ] || { echo "the archive has no app in Products/Applications" >&2; exit 1; }
+    python3 -I tests/store_build/check_store_release.py --shipped "$app" >&2 # (what the upload is made from; stdout's last line is the path)
     echo "$PWD/$out/SculptForge.xcarchive"
     ;;
   *) echo "usage: scripts/ios-build.sh sim|device [--tests] [--no-store] [--no-member-code] [--build N] [--out DIR]" >&2; exit 2 ;;
