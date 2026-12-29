@@ -311,6 +311,7 @@ private:
     // (inside the app's dead zone), by the cap's push, and on for a quarter second after it is let
     // go; no pointer motion (a slow tilt zoomed the view away, fenix 11-06).
     bool spaceMouseEcho_ = false, spaceMouseScrollEcho_ = false;
+    int spaceMouseSlowMs_ = 0; // spacemouse_echo scroll MS: each frame of the trailing scroll takes this long in real time
     float scrollMomentum_ = 0.0f, scrollMomentumLeft_ = 0.0f;
     std::array<float, 6> virtualAxes_{};
     // A hand holding the cap never keeps all six axes bit-identical: the simulated cap shivers by one count every other
