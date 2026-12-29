@@ -569,7 +569,8 @@ uint liveCorner(int i) { return texelFetch(uCorner, i).r; }
 uvec4 liveTri(int i) { return texelFetch(uTris, i); }
 vec3 liveBase(int i) { return texelFetch(uBase, i).xyz; }
 #endif
-// The heights of a triangle of another chunk come from uGhost (MicroRenderer::sendGhosts): uGhosts slots in order, then their grids. A 2D texture
+)" // (split here: check_literals.py)
+R"(// The heights of a triangle of another chunk come from uGhost (MicroRenderer::sendGhosts): uGhosts slots in order, then their grids. A 2D texture
 // of 4096-texel rows whatever WIDE says: at a fine level the chunks' edges pass a small card's buffer textures however small the base mesh is.
 uniform int uChunkSlots, uGhosts;
 uniform isampler2D uGhost;
