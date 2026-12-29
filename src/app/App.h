@@ -4937,6 +4937,10 @@ public:
     }
 private:
     void runDrainQueue();
+    bool heldPressWaitsForFrame();
+    bool heldPressWaited_ = false; // the press at the head of the queue has had its frame
+    bool settling_ = false;        // inside settleStrokes: no frame is drawn before it returns
+    int heldPressFrames_ = 0;      // (tests: held presses that waited for one)
     // A panel ended the stroke itself (endStroke): what waited for it has nobody else to run it.
     bool queueLeftBehind() const { return !drainQueue_.empty() && !strokeDraining() && !doc_.sculptor.strokeActive(); }
     bool saveQueued() const;

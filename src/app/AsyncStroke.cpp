@@ -320,7 +320,14 @@ void App::runDrainQueue() {
     std::vector<std::pair<std::string, Args>> queued;
     queued.swap(drainQueue_); // (each runs once; one that queues again waits for the next stroke's end)
     const bool outer = std::exchange(runningQueue_, true);
-    for (const auto& [name, args] : queued) {
+    for (size_t i = 0; i < queued.size(); ++i) {
+        const auto& [name, args] = queued[i];
+        if (name == kHeldPress && heldPressWaitsForFrame()) { // (it and what came after it, in their order, before anything queued since)
+            drainQueue_.insert(drainQueue_.begin(), std::make_move_iterator(queued.begin() + ptrdiff_t(i)), std::make_move_iterator(queued.end()));
+            drainNextFrame_ = true;
+            redrawIn(0.0);
+            break;
+        }
         if (name == kHeldPress) replayHeldPointer();
         else if (name == kHeldSave) saveProjectTo(argString(args, "path")); // (waits once more when the press before it began a stroke)
         else runCommand(name, args);
@@ -330,6 +337,18 @@ void App::runDrainQueue() {
     runningQueue_ = outer;
     if (drainQueue_.empty() && status_.starts_with("Finishing stroke: ")) status_.clear(); // (nothing waits any more)
     if (!outer && afterQueue_) askUnsaved(std::exchange(afterQueue_, nullptr));
+}
+
+// What ran before a held press in the same go (an undo) changed the model, and the picture of it is drawn at the end of this frame: the press waits for
+// that one, else its stroke would be laid by the brush on the mesh. One frame at most, drawn or not (a hidden window), and none where nobody draws (settleStrokes).
+bool App::heldPressWaitsForFrame() {
+    const char* v = std::getenv("SF_HELD_PRESS_FRAME"); // (0: as it was; a test plays both)
+    const bool off = v && *v == '0';
+    const bool waited = std::exchange(heldPressWaited_, false);
+    if (off || waited || settling_ || !screenFirstOn() || screenFirstRefusal(true)) return false;
+    if (!doc_.mesh.topologyDirty && doc_.mesh.dirtyBegin >= doc_.mesh.dirtyEnd) return false;
+    ++heldPressFrames_;
+    return heldPressWaited_ = true;
 }
 
 bool App::saveQueued() const {
@@ -349,6 +368,11 @@ bool App::settleStrokes() {
         SDL_Log("Strokes: gave up waiting for the last stroke (limit %.0f s a batch): nothing is written", limit);
         return false;
     };
+    const struct Settling {
+        bool& now;
+        bool was = std::exchange(now, true);
+        ~Settling() { now = was; }
+    } settling{settling_};
     // A held press replays as a stroke of its own, which can hold the next press again: until nothing is left.
     // (Draining is asked beside the active stroke: were it ever true alone, a replayed press would be held again each round.)
     while (doc_.sculptor.strokeActive() || strokesWaiting()) {
