@@ -3,6 +3,8 @@
 # a few small undos made a tile look so dear that the big one after them took a few a frame, and never got through (12-26, Focus
 # Detail at 450M fine triangles: one tile a frame, 1.2 million to go). Both kinds of level: Focus Detail, then one in memory.
 # (SF_SHADE_LIVE 2 round each look at what waits: nothing comes in meanwhile. A fast computer had it all in before the look, one run in five, 12-28.)
+# Not how many frames it took: that follows the computer (8 on one, 49 on another, 12-29). What is held: of every frame of the wait, the 50 ms the upload stood
+# still are NOT counted as computing (counted in, what is left over is the drawing alone), and it ends within the frames the design allows (LiveWait::kFrames).
 # cold: SF_FOCUS_DETAIL, SF_SHADE_LIVE and SF_UPLOAD_WAIT_MS are set here, and a warm server doesn't keep them between scripts.
 run ui_look look=classic layout=classic
 env SF_SHADE_LIVE 1
@@ -38,7 +40,8 @@ key ctrl+z
 expect_value micro_live_clusters > 0
 env SF_SHADE_LIVE 1
 wait_value micro_live_clusters == 0 60
-expect_value micro_live_frames < 40
+expect_value micro_live_uncounted_ms > 40
+expect_value micro_live_frames <= 600
 
 # Turning the view and sculpting go first, but what waits goes on getting less.
 env SF_SHADE_LIVE 2
@@ -64,7 +67,8 @@ key ctrl+z
 expect_value micro_live_clusters > 0
 env SF_SHADE_LIVE 1
 wait_value micro_live_clusters == 0 60
-expect_value micro_live_frames < 60
+expect_value micro_live_uncounted_ms > 40
+expect_value micro_live_frames <= 600
 env SF_UPLOAD_WAIT_MS 0
 wait_value micro_pending_coarse == 0 120
 expect_value micro_shading_off == 0
@@ -97,7 +101,8 @@ key ctrl+z
 expect_value micro_live_clusters > 0
 env SF_SHADE_LIVE 1
 wait_value micro_live_clusters == 0 60
-expect_value micro_live_frames < 40
+expect_value micro_live_uncounted_ms > 40
+expect_value micro_live_frames <= 600
 
 # Turning the view and sculpting go first, but what waits goes on getting less.
 env SF_SHADE_LIVE 2
@@ -123,6 +128,7 @@ key ctrl+z
 expect_value micro_live_clusters > 0
 env SF_SHADE_LIVE 1
 wait_value micro_live_clusters == 0 60
-expect_value micro_live_frames < 60
+expect_value micro_live_uncounted_ms > 40
+expect_value micro_live_frames <= 600
 env SF_UPLOAD_WAIT_MS 0
 expect_value micro_shading_off == 0

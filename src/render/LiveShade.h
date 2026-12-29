@@ -45,8 +45,10 @@ struct LiveWait {
     void cost(double took, size_t of) {
         if (of == 0) return;
         shaded += of, shadeMs += took;
+        ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - since).count(); // (with this frame's own upload)
         dearestNs = std::max(dearestNs, took * 1e6 / double(of));
     }
+    double uncountedMs() const { return frames ? (ms - shadeMs) / double(frames) : 0.0; } // a frame: drawing, and the upload's wait, which must not count as computing
     double nsPerPoint() const { return shaded ? shadeMs * 1e6 / double(shaded) : 0.0; }
     void frame() {
         ++frames;
