@@ -185,7 +185,7 @@ struct Apart {
 // doesn't fit the 16 bits. If what sets them apart is the rounding, dab by dab, and nothing the dabs carry on (Flatten's plane), it goes with the step: anywhere at
 // most twice its share of what it was (a quarter at 8, half at 4), 4 normal steps at the most. Then each point that today's dabs leave and the laying moves counts
 // against today's finer stroke: 10 normal steps and 0.0025 base edges. No limit by the number of dabs: that would hide a fault in a long stroke. At 2 it says nothing.
-bool roundingInFineSteps(const Mesh& was, const BVH& bvh, const Stroke& s, const Way& w, const Mesh& today, const Mesh& laid, int finer = 0) { // finer: 0, the finest that fits
+bool roundingInFineSteps(const Mesh& was, const BVH& bvh, const Stroke& s, const Way& w, const Mesh& today, const Mesh& laid, int finer = 0, float enough = 0.0f) { // finer: 0, the finest that fits; enough: MicroStroke::layEnough, 0: its own
     if (was.micro->focus) return std::printf("      (d) not possible here: a streamed level\n"), false;
     int top = 0;
     for (const int16_t h : was.micro->disp) top = std::max(top, std::abs(int(h)));
@@ -200,11 +200,12 @@ bool roundingInFineSteps(const Mesh& was, const BVH& bvh, const Stroke& s, const
     for (uint16_t& r : mm.triRange) r = uint16_t(std::min(32767, r * finer));
     Mesh a = start, b = start;
     MicroStroke stroke;
+    if (enough > 0.0f) stroke.layEnough = enough;
     byDabs(a, bvh, s, w), atOnce(b, bvh, s, w, stroke);
     const float step = was.micro->step;
     if (a.micro->step != mm.step || b.micro->step != mm.step || today.micro->step != step || laid.micro->step != step) {
         std::printf("      (d) with a step %d times finer the range widened (today's %.0f times, the laying's %.0f): not comparable\n", finer, double(a.micro->step / mm.step), double(b.micro->step / mm.step));
-        return mayBe4 && roundingInFineSteps(was, bvh, s, w, today, laid, 4);
+        return mayBe4 && roundingInFineSteps(was, bvh, s, w, today, laid, 4, enough);
     }
     for (const Mesh* m : {&a, &b})
         for (const int16_t h : m->micro->disp) cut += std::abs(int(h)) >= 32767;
@@ -436,6 +437,10 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
             (void)atOnce(whole, bvh, s, w, other);
             against("(e) as (b), each plane from as many points as a dab's", was, a, ones, highA);
             against("    the laying, its planes from as many", was, a, whole, highA);
+            if (miss == " OUTSIDE" && highA < 0.5f * edge && s.edges > 10.0f) { // (told only: no verdict hangs on it)
+                std::printf("      (d) for that one, told only:\n");
+                (void)roundingInFineSteps(was, bvh, s, w, a, whole, 0, full);
+            }
             // today's own kernel at the laying's places: what is left is the places
             MicroStroke own;
             own.begin(dabs);
