@@ -21,7 +21,7 @@ MATERIALS = [
     ("pbr_painted", LIT + ["viewport_shading mode=pbr roughness=0.45 metallic=0"] + PAINT),
 ]
 
-MATERIALS = [("lit", LIT), ("studio", LIT + ["set_material name=studio"])]  # (the try: two are enough to see it)
+MATERIALS = [("lit", LIT)]  # (the try: the fault was only ever in the first stroke)
 
 
 def take():

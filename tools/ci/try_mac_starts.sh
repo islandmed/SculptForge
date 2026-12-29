@@ -1,29 +1,32 @@
 #!/usr/bin/env bash
 # A try on GitHub's Mac, never to be joined. try_mac_starts.sh PART. Always red, so that the log is kept.
-# (1) Is it the driver's copy that loses a stroke? The fault comes with an app's start and stays for all its strokes, so: as many starts as fit into
-#     45 minutes, two strokes each, the driver's copy alone, nothing read back.
-# (2) Part 4 first: a frame's time with waiting strokes and with them left out (SF_TRY_HIDE=1: the rule as it was), the same play twice each.
-export SF_PICTURE_COPY=0 SF_PICTURE_COPY_CHECK=0
-began=$SECONDS k=0 bad=0
-if [ "$1" = 4 ]; then
-  for hide in 1 0 0 1; do
-    echo "FRAMES hide $hide"
-    SF_TRY_HIDE=$hide ctest --test-dir build -C Release -R '^ui_after_lift_coarse$' --output-on-failure > build/frames.txt 2>&1 || true
-    grep -aE 'TRY (gpu )?frame|after_lift_frames|handed to the card|on the mesh and with|landing: swapped' build/frames.txt | tail -n 220
-  done
-fi
+# With the driver's copy (way 0) 5 of 43 app starts lost part of their first stroke, four of the five in a machine's first two. Does a pass of our own (way 2) lose it too?
+# Both by turns on the same machine for 45 minutes, nothing read back; parts 1 and 3 begin with way 0, parts 2 and 4 with way 2.
+export SF_PICTURE_COPY_CHECK=0
+began=$SECONDS k=0
+starts0=0 starts2=0 bad0=0 bad2=0 none0=0 none2=0 # (a Mac's own bash has no named arrays)
+way=0
+[ $(($1 % 2)) = 0 ] && way=2
 while [ $((SECONDS - began)) -lt 2700 ]; do
   k=$((k + 1))
-  ctest --test-dir build -C Release -R '^ui_picture_stroke_materials$' --output-on-failure > "build/start-$k.txt" 2>&1 || true
-  grep '^MATERIAL' "build/start-$k.txt" | sed "s/^/START $k: /" || true
-  grep -q '^MATERIAL' "build/start-$k.txt" || { echo "START $k: no line"; tail -n 15 "build/start-$k.txt"; }
-  if grep -Eq '^MATERIAL .* wrong +([2-9][0-9]|1[0-9][0-9])\.' "build/start-$k.txt"; then
-    bad=$((bad + 1))
-    mkdir -p "build/red-shots/start-$k"
-    find build -path '*materials*' \( -name '*.png' -o -name '*.log' \) -exec cp {} "build/red-shots/start-$k/" \;
-    echo "START $k: the fault"
-    find "build/red-shots/start-$k" -name '*.log' -exec tail -n 150 {} \;
+  log="build/start-$k.txt"
+  SF_PICTURE_COPY=$way ctest --test-dir build -C Release -R '^ui_picture_stroke_materials$' --output-on-failure > "$log" 2>&1 || true
+  if grep -q '^MATERIAL' "$log"; then
+    grep '^MATERIAL' "$log" | sed "s/^/START $k way $way: /"
+    if [ $way = 0 ]; then starts0=$((starts0 + 1)); else starts2=$((starts2 + 1)); fi
+  else
+    if [ $way = 0 ]; then none0=$((none0 + 1)); else none2=$((none2 + 1)); fi
+    echo "START $k way $way: no line"
+    tail -n 15 "$log"
   fi
+  if grep -Eq '^MATERIAL .* wrong +([2-9][0-9]|1[0-9][0-9])\.' "$log"; then
+    if [ $way = 0 ]; then bad0=$((bad0 + 1)); else bad2=$((bad2 + 1)); fi
+    mkdir -p "build/red-shots/start-$k-way-$way"
+    find build -path '*materials*' \( -name '*.png' -o -name '*.log' \) -exec cp {} "build/red-shots/start-$k-way-$way/" \;
+    echo "START $k way $way: the fault"
+  fi
+  way=$((2 - way))
 done
-echo "STARTS $k, with the fault $bad"
+echo "STARTS way 0: $starts0, with the fault $bad0, without a line $none0"
+echo "STARTS way 2: $starts2, with the fault $bad2, without a line $none2"
 exit 1
