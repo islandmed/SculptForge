@@ -10,7 +10,7 @@ expect_status "Received Genesis_9 from DAZ Studio"
 expect_value parts == 1
 shot received
 
-click "##daz.back_title"
+click "###daz.back_title"
 expect_status "Get from SculptForge in DAZ Studio"
 shot sent
 
@@ -31,7 +31,7 @@ expect "Undo##daz"
 shot changed
 click "Undo##daz"
 wait 0.3
-click "##daz.back_title"
+click "###daz.back_title"
 expect_status "Get from SculptForge in DAZ Studio"
 
 choose_file daz_library sf_ui_daz_library

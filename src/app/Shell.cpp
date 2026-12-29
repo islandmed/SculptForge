@@ -1814,8 +1814,8 @@ void App::drawTitleStrip(const ShellGeometry& g) {
     bool quickSave = actions_.find("file.quicksave") != nullptr;
     bool maya = !uiPrefs_.mayaFolder.empty(); // the Maya bridge is on (#42): one click sends back
     bool presets = true, docName = true;
-    bool daz = dazLinked(); // came from DAZ Studio or Poser: Send back, the last button to give way
-    const std::string dazLabel = daz ? std::string(ICON_LC_SEND "  ") + dazBackLabel() + "##daz.back_title" : std::string();
+    const bool daz = dazLinked(); // came from DAZ Studio or Poser: Send back, never hidden (the icon alone when narrow)
+    std::string dazLabel = daz ? std::string(ICON_LC_SEND "  ") + dazBackLabel() + "###daz.back_title" : std::string();
     bool heart = supportHeartShown(); // Help > Support SculptForge (a member's badge); no room needed for it
     const float heartW = buttonH;
     float searchW = 150.0f * s;
@@ -1851,7 +1851,7 @@ void App::drawTitleStrip(const ShellGeometry& g) {
     if (!fits()) searchW = buttonH + 4.0f * s;
     if (!fits()) maya = false;
     if (!fits()) docName = false;
-    if (!fits()) daz = false;
+    if (!fits()) dazLabel = ICON_LC_SEND "###daz.back_title";
     const float rightX = g.title.w - 8.0f * s - rightWidth();
 
     // The version, small and dim beside the name (support screenshots); a beta's or a dev build's tag in the accent.
@@ -3360,7 +3360,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
 
     if (daz) {
         ImGui::SetCursorScreenPos(ImVec2(dazX, o.y + (h - buttonH) * 0.5f));
-        const bool clicked = ImGui::InvisibleButton("##daz.back_title", ImVec2(dazW, buttonH));
+        const bool clicked = ImGui::InvisibleButton("###daz.back_title", ImVec2(dazW, buttonH));
         const bool hovered = ImGui::IsItemHovered();
         const ImVec2 p = ImGui::GetItemRectMin();
         dl->AddRectFilled(p, ImVec2(p.x + dazW, p.y + buttonH), theme::u32(hovered ? theme::accentHover : theme::accent));
