@@ -196,7 +196,7 @@
 //                            view_others_marks (the view vs only the active Part shown: pixels off by > 25 grey levels),
 //                            micro_live_edge_pixels, then micro_live_edge_off / _off_95 / _off_without (live clusters at their chunks' edges: see the value),
 //                            micro_live_ghost_way (how the last frame read the heights beside a chunk: 1 a 2D texture, 0 a buffer texture, -1 not at all),
-//                            micro_live_clusters, micro_live_frames, micro_shading_off (a big undo's shading: clusters that wait; frames the wait took; points not as sent up whole),
+//                            micro_live_clusters, micro_live_frames, micro_live_uncounted_ms, micro_shading_off (a big undo's shading: clusters that wait; frames the wait took; ms a step's uploads waited, not counted as computing; points not as sent up whole),
 //                            micro_live_programs (shader programs for such clusters that have drawn: ready before the first one waits),
 //                            view_stale (gh#184: the view vs the same mesh sent up whole again, mean pixel difference 0-255),
 //                            view_vs_mark (mean pixel difference to mark_view's view), view_nearer_mark (that, less the same to mark_view other's),
@@ -3551,6 +3551,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(marks);
     }
     if (name == "micro_live_frames") return double(app_.renderer_.microLiveWait().frames); // (frames that shaded some of them: this wait's, or the last one's)
+    if (name == "micro_live_uncounted_ms") return app_.renderer_.microLiveWait().uncountedMs(); // (a step of that shading by the clock, less the computing its price is made of: what its uploads waited)
     if (name == "micro_live_clusters") return double(app_.renderer_.microLiveClusters()); // (a big undo: drawn live, their shading waits)
     if (name == "micro_shading_off") { // fine points whose shading on the GPU differs in any bit from the same mesh's sent up whole
         if (const Mesh& m = app_.displayedMesh(); m.micro && m.micro->focus) return double(app_.renderer_.microFocusShadingOff(m)); // (its coarse grids and pages)
@@ -7098,7 +7099,15 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             if (!found) return;
             bool k = false;
             const double v = query(name, k);
-            if (!compare(v, op, want)) fail(line, name + " is " + number(v) + ", expected " + op + " " + number(want) + " (" + wantText + ")");
+            if (compare(v, op, want)) return;
+            std::string why; // (what a retry keeps of a red is this one line; nothing here draws)
+            if (name == "micro_live_frames") {
+                const LiveWait w = app_.renderer_.microLiveWait();
+                why = "; " + number(double(w.points)) + " points waited, " + number(double(w.share)) + " a frame at least, a point " + number(w.nsPerPoint()) +
+                      " ns (dearest frame " + number(w.dearestNs) + "), computing " + number(w.shadeMs) + " of " + number(w.ms) + " ms, stroke programs " +
+                      (app_.renderer_.strokeProgramsWantFrame() ? "still to be made" : "all made");
+            }
+            fail(line, name + " is " + number(v) + ", expected " + op + " " + number(want) + " (" + wantText + ")" + why);
         });
         break;
     }
