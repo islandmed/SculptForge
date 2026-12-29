@@ -31,7 +31,7 @@ import tempfile
 import threading
 import time
 
-STUCK_S = 600  # one test; the slowest takes about a minute without the sanitizers
+STUCK_S = 1200  # one test; the slowest take about a minute without the sanitizers (12-29: two of them needed more than 600 s with them)
 KEEP = 400  # lines of output kept for a finding
 STACK = 25  # stack lines printed for one
 REPORT = re.compile(r"ERROR: AddressSanitizer|AddressSanitizer:DEADLYSIGNAL|: runtime error: |Assertion '.*' failed|Assertion `.*' failed")

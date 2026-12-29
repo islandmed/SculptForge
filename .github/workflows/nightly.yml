@@ -212,7 +212,7 @@ jobs:
     name: Unit tests under sanitizers ${{ matrix.job }}/8 (Linux x86_64)
     needs: unit-sanitizers-build
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -230,7 +230,7 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1:suppressions=${{ github.workspace }}/tests/fuzz/ubsan.supp
         run: |
           bin=$(find build -maxdepth 3 -name sculptforge_tests -type f | head -1)
-          python3 -I tools/ci/sanitize_units.py "$bin" --job ${{ matrix.job }}/8 --procs 3 --minutes 36 --out findings | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -I tools/ci/sanitize_units.py "$bin" --job ${{ matrix.job }}/8 --procs 3 --minutes 50 --out findings | tee -a "$GITHUB_STEP_SUMMARY"
           exit "${PIPESTATUS[0]}"
       - name: Each finding's whole output
         if: ${{ !success() }} # (cancelled too)
