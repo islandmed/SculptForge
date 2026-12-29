@@ -707,7 +707,8 @@ private:
     std::shared_ptr<const QueuedView> queuedView(uint64_t number) const;
     std::deque<std::pair<uint64_t, std::shared_ptr<const QueuedView>>> queuedViews_; // from this dab on; a new one only where something changed
     std::unique_ptr<StrokeSolver> solver_;
-    const DabView* dabView_ = nullptr; // set while the solver thread places dabs (dabAt reads it)
+    // Set on the solver thread while it places dabs, and seen there only (dabAt): the main thread may be placing the next stroke's on the picture.
+    inline static thread_local const DabView* dabView_ = nullptr;
     bool asyncStroke_ = false;         // this stroke's dabs go to the solver thread
     // Strokes on the picture (ScreenFirst.cpp; SF_SCREEN_FIRST=1, tests only).
     enum class ScreenFirst { Off, Waiting, Painting };
@@ -733,7 +734,7 @@ private:
         std::optional<SymCopy> copy;                       // its one mirror image (screenFirstCopy())
         std::shared_ptr<const CoveredShells> coveredImage; // ... and what `covered` is to the pen, to the image: by its own eye
         std::string label;
-        bool begun = false, laid = false; // its undo record is open; it is on the mesh
+        bool begun = false; // its undo record is open
         double dearestMs = 0.0;              // its dearest whole dab: no budget for a frame can cut that
         double dearestShownMs = 0.0;         // the dearest showing of a dab only begun
         int over50 = 0, over100 = 0;         // how many took longer, ms
@@ -752,10 +753,19 @@ private:
         bool weighed = false;   // ... made; the worker's until its take() or drop() is back
         size_t lookedAt = 0;                    // its dabs asked for that crosses() has seen
         std::shared_ptr<PicturePoints> points; // one for all strokes on a picture
-        // Undo takes a stroke back as long as it has not moved the mesh: the thread that lays it says Moves first, the one that takes it back says Dropped,
-        // and whoever comes second leaves it to the other.
-        enum Turn : int { Open, Moves, Dropped };
-        std::atomic<int> turn{Open};
+        // Undo takes a stroke back as long as it is not with the renderer. Before it moves the mesh: the thread that lays it says Moves first, the one that takes
+        // it back says Dropped, and whoever comes second leaves it to the other. After that Undo says Back, and the thread puts every point where it was
+        // (screenFirstBack) instead of handing the stroke over; Laid: it was ready to, and goes back when it is started once more.
+        enum Turn : int { Open, Moves, Dropped, Back, Laid };
+        struct Lay { // one laying of it: a stroke that Redo brings back gets another, the thread may still be busy with this one
+            std::atomic<int> turn{Open};
+            bool laid = false, wentBack = false; // the thread's, read once it is done: it is on the mesh; it was, and nothing of it is left
+            uint64_t stamp = 0;                  // the mesh before it (Mesh::changeStamp; 0: it had marks, so it can't go back to that)
+            uint64_t normals = 0;                // Mesh::normalsChange since
+        };
+        std::shared_ptr<Lay> lay = std::make_shared<Lay>();
+        // In pictureStrokes_ in the place of a stroke that goes back, until the mesh is as it was. It shows nothing, and whoever asks whether the mesh is free hears no.
+        std::shared_ptr<PictureStroke> goesBack;
         // Once dropped, the place in the history it is redone from: after this step of this Part. Null `after`: after the strokes still waiting.
         std::optional<uint64_t> after;
         uint64_t forgotten = 0;
@@ -828,6 +838,8 @@ private:
         pictureAhead_->drop(p);
         p->weights = {}, p->weighed = false;
     }
+    void screenFirstAheadGuard(); // each frame: a mesh marked while a stroke is laid ahead on it is no longer read
+    size_t pictureAheadCaught_ = 0; // ... how often it was, since the start: never, if all who change the mesh wait for the stroke first (tests)
     ScreenSculpt::View pictureView_; // of the picture as it was read
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
     bool pictureWaitingWhole_ = false;     // ... with every dab of theirs
@@ -838,6 +850,19 @@ private:
     bool replayingHeld_ = false; // replayHeldPointer: its presses came earlier
     enum class PictureFrame : uint8_t { No, Asked, Drawn }; // the whole frame of a turned view a held press waits for
     PictureFrame pictureFrame_ = PictureFrame::No;
+    bool pictureBackDrawn_ = true; // a frame without the stroke that goes back has been drawn: a press can take its picture from it
+    // (tests: SF_PICTURE_HOLD, looked up once a frame: the stages the laying thread waits in, a bit each: 1 "moved", 2 "packing", 3 "packed" until Undo wants the stroke
+    // back, 4 "back", 5 "moving", the mesh about to move, and 6 "starts", before any of it, until it is gone from there; and the one it is waiting in)
+    std::atomic<int> pictureHold_{0}, pictureStage_{0};
+    bool pictureHoldOver_ = false; // (the script has failed: nothing is held any more)
+    int pictureDabsAstray_ = 0; // (tests: dabs on the picture that saw what the stroke thread places its own with)
+    bool pictureStrokeKept() const; // (tests: the stroke thread keeps one in memory)
+    std::atomic<int> pictureTakenAway_{0}; // (tests: strokes whose picture was dropped while the thread read it)
+    int pictureBacks_ = 0, pictureBacksWhole_ = 0; // (tests: strokes that went back from the mesh, and those that left it as it was to the bit)
+    void screenFirstHoldStage(int stage, const PictureStroke::Lay& lay); // (tests)
+    void screenFirstBack(PictureStroke::Lay& lay); // the thread that laid it
+    bool screenFirstUndoMoved(const std::shared_ptr<PictureStroke>& p);
+    void screenFirstBackDone();
     void screenFirstHeld();
     uint64_t pictureNumber_ = 0;
     size_t dabsThinned_ = 0; // dabs left out because the stroke fell behind the pointer (DabQueue::thin), since the start (tests)
@@ -4943,6 +4968,10 @@ public:
     }
 private:
     void runDrainQueue();
+    bool heldPressWaitsForFrame();
+    bool heldPressWaited_ = false; // the press at the head of the queue has had its frame
+    bool settling_ = false;        // inside settleStrokes: no frame is drawn before it returns
+    int heldPressFrames_ = 0;      // (tests: held presses that waited for one)
     // A panel ended the stroke itself (endStroke): what waited for it has nobody else to run it.
     bool queueLeftBehind() const { return !drainQueue_.empty() && !strokeDraining() && !doc_.sculptor.strokeActive(); }
     bool saveQueued() const;

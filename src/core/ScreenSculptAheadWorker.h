@@ -61,6 +61,9 @@ public:
     void stop(const void* held);
     // It won't be laid from here: back as soon as the mesh isn't read any more, within a page or so (in its first moments: once the whole mesh is looked over). Another stroke's name: nothing.
     void drop(const void* held);
+    // The mesh was changed though it should have stood still: whatever stroke is in hand and could still read it is dropped, as drop() does. Its name, or null: none was.
+    const void* dropReader();
+    bool reads() const; // a stroke is in hand that reads the mesh, or still would
     // To lay it (ScreenSculpt::lay's `ahead`), once nobody asks seen() any more: the dabs laid by now, after the batch in hand; the rest is lay()'s. Null: nothing here. rest() when done.
     LayAhead* take(const void* held);
     // After take(), before rest(): the stroke done again as far as `done` of the dabs asked for; the rest is the caller's. Null: none, or it doesn't stand (again() then).

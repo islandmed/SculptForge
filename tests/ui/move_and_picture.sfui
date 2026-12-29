@@ -99,3 +99,5 @@ wait_idle 30
 wait 0.3
 expect_value moved_exact == 0
 expect_value undo_steps == 0
+# nobody marked the mesh while a stroke was laid ahead on it
+expect_value picture_ahead_caught == 0

@@ -868,6 +868,7 @@ void Demo::fail(int line, const std::string& message) {
         return;
     }
     SDL_Log("FAIL %s", failures_.back().c_str());
+    app_.pictureHoldOver_ = true, app_.pictureHold_ = 0, app_.layGo(); // (a stroke the script holds: no later step lets it go, and the app would wait for it at its end)
     if (!shotDir_.empty()) shotRequest_ = shotDir_ + "/FAIL-line-" + std::to_string(line) + ".png";
     step_ = steps_.size(); // stop: later steps depend on this one
     // The frame loop still renders one more frame, so the failure screenshot shows the state.
@@ -1157,7 +1158,16 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "picture_memory_given_back") return double(app_.pictureGivenBack_.load()); // so often, at rest
     if (name == "picture_dabs_again_ahead") return app_.pictureAhead_ ? double(app_.pictureAhead_->doneAgain()) : 0.0; // dabs of the stroke in hand done again beside the pen by now
     if (name == "picture_strokes_again_ahead") return double(app_.pictureAgainAhead_.load()); // begun on a standing picture and done again beside the pen, all or part
+    if (name == "picture_ahead_caught") return double(app_.pictureAheadCaught_); // the mesh was marked while a stroke was laid ahead on it, since the start (App::screenFirstAheadGuard)
+    if (name == "mesh_marked_by_hand") return app_.doc_.mesh.topologyDirty = true, 1.0; // as a panel does that sends its Part up whole
     if (name == "picture_strokes_waiting") return double(app_.pictureStrokes_.size());
+    if (name == "picture_stage_held") return double(app_.pictureStage_.load()); // SF_PICTURE_HOLD: 1 moved, 2 packing, 3 packed, 4 going back, 5 about to move the mesh, 6 not begun
+    if (name == "picture_goes_back") return !app_.pictureStrokes_.empty() && app_.pictureStrokes_.front()->goesBack ? 1.0 : 0.0; // taken back from the mesh, not through yet
+    if (name == "picture_dabs_astray") return double(app_.pictureDabsAstray_); // dabs on the picture that saw the stroke thread's own view and brush
+    if (name == "picture_taken_away") return double(app_.pictureTakenAway_.load()); // ... whose picture was dropped while the thread read it
+    if (name == "picture_stroke_kept") return app_.pictureStrokeKept() ? 1.0 : 0.0; // the stroke thread keeps one in memory
+    if (name == "picture_backs") return double(app_.pictureBacks_);            // strokes taken back while they moved the mesh
+    if (name == "picture_backs_whole") return double(app_.pictureBacksWhole_); // ... that left it as it was to the bit
     if (name == "picture_strokes_dropped") return double(app_.pictureDropped_); // taken back by Undo before they were on the mesh, since the start
     if (name == "undo_frames_over") return app_.undoFramesOver(); // (SF_UNDO_FRAMES; the log has the rest)
     if (name == "picture_strokes_undone") return double(app_.pictureUndone_.size()); // ... that Redo can bring back
@@ -3577,6 +3587,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "stroke_end_leftovers") return double(app_.strokeEndLeftovers_);
     if (name == "stroke_end_repacks") return double(app_.strokeEndRepacks_);
     if (name == "stroke_draining") return app_.strokeDraining() || app_.solverBusy() ? 1.0 : 0.0;
+    if (name == "held_press_frames") return double(app_.heldPressFrames_); // held presses that waited for the picture of a model changed just before
     if (name == "commands_waiting") return double(app_.drainQueue_.size()); // what was asked for while a stroke is being laid: an undo, the next press
     if (name == "background_dabs") return app_.backgroundDabs() ? 1.0 : 0.0;
     if (name == "render_tier") return double(int(currentTierConfig().tier)); // 0 Software, 1 Laptop, 2 Workstation (the render profile)
@@ -6456,6 +6467,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         // first frames, and waiting frames for them there changes what later steps see (ui_coarse_lod_groups).
         steps_.push_back([this, line, name = w[1], text = value](float t) {
             if (name == "SF_MOVE_LAY_MS") app_.layGo(); // (else this would wait for a stroke that waits for this)
+            if (name == "SF_PICTURE_HOLD") app_.pictureHold_ = 0; // (the same)
             // (the stroke solver is not in backgroundBusy; other shared-pool work runs only inside a caller we wait for)
             if (app_.backgroundBusy(false) || app_.solverBusy()) {
                 SDL_Delay(10); // real work runs in real time
@@ -8766,7 +8778,8 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
                 "pen_enter", "pen_press", "pen_sample", "pen_lift", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "click_item_twice", "wheel", "trackpad_scroll", "trackpad_pinch", "mouse_move", "mouse_by", "click_here",
                 "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "finger_nav", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag", "set_left_handed"};
-            const bool layGo = tests && verb == "env" && words.size() == 3 && words[1] == "SF_MOVE_LAY_MS"; // (lets a held stroke go; no other variable: a take can't lift what it is refused)
+            // (lets a held stroke go, or a stage of its laying; no other variable: a take can't lift what it is refused)
+            const bool layGo = tests && verb == "env" && words.size() == 3 && (words[1] == "SF_MOVE_LAY_MS" || words[1] == "SF_PICTURE_HOLD");
             if (!checks && !layGo && !(tests && verb == "action") && !allowed.count(verb)) { // (a test's take may set the app up by its own commands)
                 error = scriptName_ + ":" + std::to_string(n) + ": '" + verb +
                         "' can't be used in a benchmark take (only input, the camera and waits play in real time)";

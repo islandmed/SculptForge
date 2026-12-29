@@ -1,0 +1,130 @@
+# The first stroke after a file is opened, undone while it is on its way from the mesh to the graphics card: as any other, it is gone at once and the mesh is
+# what it was, to the bit. A project, and a model file (its normals are made anew, never the file's).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+camera 0 0
+key f
+wait_idle 30
+wait_value symmetry_x == 0 5
+run save_project path=undo-opened.sfproj
+run export_ply path=undo-opened.ply
+# the project: moved
+run open_project path=undo-opened.sfproj
+wait_idle 60
+camera 0 0
+key f
+wait_idle 30
+wait_value symmetry_x == 0 5
+click "Standard##brush.standard"
+brush_size 120
+hover_window 0.431 0.515 0.4
+wait 1.5
+wait_idle 60
+expect_value undo_steps == 0
+remember mesh_state_hash before1
+env SF_PICTURE_HOLD moved
+drag_frames 0.42 0.42 0.58 0.52 4 opened1
+wait_value picture_stage_held == 1 60
+expect_value picture_strokes_waiting == 1
+key ctrl+z
+wait 0.1
+expect_value picture_backs == 1
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs_whole == 1
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $before1
+# the project: packed
+run open_project path=undo-opened.sfproj
+wait_idle 60
+camera 0 0
+key f
+wait_idle 30
+wait_value symmetry_x == 0 5
+click "Standard##brush.standard"
+brush_size 120
+hover_window 0.431 0.515 0.4
+wait 1.5
+wait_idle 60
+expect_value undo_steps == 0
+remember mesh_state_hash before2
+env SF_PICTURE_HOLD packed
+drag_frames 0.42 0.42 0.58 0.52 4 opened2
+wait_value picture_stage_held == 3 60
+expect_value picture_strokes_waiting == 1
+key ctrl+z
+wait 0.1
+expect_value picture_backs == 2
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs_whole == 2
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $before2
+# the model file: moved
+run open path=undo-opened.ply
+wait_idle 60
+camera 0 0
+key f
+wait_idle 30
+wait_value symmetry_x == 0 5
+click "Standard##brush.standard"
+brush_size 120
+hover_window 0.431 0.515 0.4
+wait 1.5
+wait_idle 60
+expect_value undo_steps == 0
+remember mesh_state_hash before3
+env SF_PICTURE_HOLD moved
+drag_frames 0.42 0.42 0.58 0.52 4 opened3
+wait_value picture_stage_held == 1 60
+expect_value picture_strokes_waiting == 1
+key ctrl+z
+wait 0.1
+expect_value picture_backs == 3
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs_whole == 3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $before3
+# the model file: packed
+run open path=undo-opened.ply
+wait_idle 60
+camera 0 0
+key f
+wait_idle 30
+wait_value symmetry_x == 0 5
+click "Standard##brush.standard"
+brush_size 120
+hover_window 0.431 0.515 0.4
+wait 1.5
+wait_idle 60
+expect_value undo_steps == 0
+remember mesh_state_hash before4
+env SF_PICTURE_HOLD packed
+drag_frames 0.42 0.42 0.58 0.52 4 opened4
+wait_value picture_stage_held == 3 60
+expect_value picture_strokes_waiting == 1
+key ctrl+z
+wait 0.1
+expect_value picture_backs == 4
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs_whole == 4
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $before4

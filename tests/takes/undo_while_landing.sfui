@@ -1,0 +1,511 @@
+# Undo while the stroke is on its way from the mesh to the graphics card: its points have moved, are being packed, are packed. It is gone at once, and the mesh is what
+# it was, to the bit; so is what a redo, the next stroke, or another undo then makes of it, also while it is still being put back.
+# (SF_PICTURE_HOLD: the laying thread waits in that stage until Undo has come; "back": it waits after putting the points back, until told.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+camera 0 0
+key f
+wait_idle 30
+wait_value symmetry_x == 0 5
+brush_size 120
+wait_value picture_strokes == 1 6
+click "Standard##brush.standard"
+wait 0.3
+hover_window 0.431 0.515 0.4
+wait 1.5
+wait_idle 60
+# Standard: the strokes alone
+remember mesh_state_hash Snone
+drag_frames 0.42 0.42 0.58 0.52 4 Sa0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value mesh_state_hash != $Snone
+remember mesh_state_hash Sa
+run undo
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Snone
+drag_frames 0.42 0.54 0.58 0.44 4 Sb0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value mesh_state_hash != $Snone
+remember mesh_state_hash Sb
+run undo
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Snone
+# moved: undo, then redo and undo
+env SF_PICTURE_HOLD moved
+drag_frames 0.42 0.42 0.58 0.52 4 Smoved0
+wait_value picture_stage_held == 1 60
+expect_value picture_strokes_waiting == 1
+key ctrl+z
+wait 0.1
+expect_value picture_backs == 1
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs_whole == 1
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Snone
+key ctrl+shift+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $Sa
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Snone
+# packing: undo, then redo and undo
+env SF_PICTURE_HOLD packing
+drag_frames 0.42 0.42 0.58 0.52 4 Spacking0
+wait_value picture_stage_held == 2 60
+expect_value picture_strokes_waiting == 1
+key ctrl+z
+wait 0.1
+expect_value picture_backs == 2
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs_whole == 2
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Snone
+key ctrl+shift+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $Sa
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Snone
+# packed: undo, then redo and undo
+env SF_PICTURE_HOLD packed
+drag_frames 0.42 0.42 0.58 0.52 4 Spacked0
+wait_value picture_stage_held == 3 60
+expect_value picture_strokes_waiting == 1
+key ctrl+z
+wait 0.1
+expect_value picture_backs == 3
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs_whole == 3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Snone
+key ctrl+shift+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $Sa
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Snone
+# still being put back: redo
+env SF_PICTURE_HOLD packed+back
+drag_frames 0.42 0.42 0.58 0.52 4 Sredo0
+wait_value picture_stage_held == 3 60
+expect_value picture_strokes_waiting == 1
+key ctrl+z
+wait_value picture_stage_held == 4 60
+expect_value picture_goes_back == 1
+expect_value strokes_waiting == 1
+expect_value picture_backs == 4
+key ctrl+shift+z
+wait 0.1
+expect_value picture_strokes_waiting == 2
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs_whole == 4
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $Sa
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $Snone
+# ... redo, and undo again at once
+env SF_PICTURE_HOLD moved+back
+drag_frames 0.42 0.42 0.58 0.52 4 Sagain0
+wait_value picture_stage_held == 1 60
+expect_value picture_strokes_waiting == 1
+key ctrl+z
+wait_value picture_stage_held == 4 60
+expect_value picture_goes_back == 1
+expect_value strokes_waiting == 1
+expect_value picture_backs == 5
+key ctrl+shift+z
+wait 0.1
+key ctrl+z
+wait 0.1
+expect_value picture_strokes_waiting == 1
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs_whole == 5
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Snone
+# ... the next stroke: it does not wait
+env SF_PICTURE_HOLD packing+back
+drag_frames 0.42 0.42 0.58 0.52 4 Spress0
+wait_value picture_stage_held == 2 60
+expect_value picture_strokes_waiting == 1
+key ctrl+z
+wait_value picture_stage_held == 4 60
+expect_value picture_goes_back == 1
+expect_value strokes_waiting == 1
+expect_value picture_backs == 6
+drag_frames 0.42 0.54 0.58 0.44 4 Spress1
+expect_value picture_goes_back == 1
+wait_value picture_strokes_waiting == 2 10
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs_whole == 6
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $Sb
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $Snone
+# ... and the step before it goes too
+drag_frames 0.42 0.54 0.58 0.44 4 Stwo0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+env SF_PICTURE_HOLD moved+back
+drag_frames 0.42 0.42 0.58 0.52 4 Stwo1
+wait_value picture_stage_held == 1 60
+expect_value picture_strokes_waiting == 1
+key ctrl+z
+wait_value picture_stage_held == 4 60
+expect_value picture_goes_back == 1
+expect_value strokes_waiting == 1
+expect_value picture_backs == 7
+key ctrl+z
+wait 0.1
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs_whole == 7
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Snone
+click "Clay##brush.clay"
+wait 0.3
+hover_window 0.431 0.515 0.4
+wait 1.5
+wait_idle 60
+# Clay: the strokes alone
+remember mesh_state_hash Cnone
+drag_frames 0.42 0.42 0.58 0.52 4 Ca0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value mesh_state_hash != $Cnone
+remember mesh_state_hash Ca
+run undo
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone
+drag_frames 0.42 0.54 0.58 0.44 4 Cb0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value mesh_state_hash != $Cnone
+remember mesh_state_hash Cb
+run undo
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone
+# moved: undo, then redo and undo
+env SF_PICTURE_HOLD moved
+drag_frames 0.42 0.42 0.58 0.52 4 Cmoved0
+wait_value picture_stage_held == 1 60
+expect_value picture_strokes_waiting == 1
+key ctrl+z
+wait 0.1
+expect_value picture_backs == 8
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs_whole == 8
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone
+key ctrl+shift+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $Ca
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone
+# packing: undo, then redo and undo
+env SF_PICTURE_HOLD packing
+drag_frames 0.42 0.42 0.58 0.52 4 Cpacking0
+wait_value picture_stage_held == 2 60
+expect_value picture_strokes_waiting == 1
+key ctrl+z
+wait 0.1
+expect_value picture_backs == 9
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs_whole == 9
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone
+key ctrl+shift+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $Ca
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone
+# packed: undo, then redo and undo
+env SF_PICTURE_HOLD packed
+drag_frames 0.42 0.42 0.58 0.52 4 Cpacked0
+wait_value picture_stage_held == 3 60
+expect_value picture_strokes_waiting == 1
+key ctrl+z
+wait 0.1
+expect_value picture_backs == 10
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs_whole == 10
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone
+key ctrl+shift+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $Ca
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone
+# still being put back: redo
+env SF_PICTURE_HOLD packed+back
+drag_frames 0.42 0.42 0.58 0.52 4 Credo0
+wait_value picture_stage_held == 3 60
+expect_value picture_strokes_waiting == 1
+key ctrl+z
+wait_value picture_stage_held == 4 60
+expect_value picture_goes_back == 1
+expect_value strokes_waiting == 1
+expect_value picture_backs == 11
+key ctrl+shift+z
+wait 0.1
+expect_value picture_strokes_waiting == 2
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs_whole == 11
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $Ca
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $Cnone
+# ... redo, and undo again at once
+env SF_PICTURE_HOLD moved+back
+drag_frames 0.42 0.42 0.58 0.52 4 Cagain0
+wait_value picture_stage_held == 1 60
+expect_value picture_strokes_waiting == 1
+key ctrl+z
+wait_value picture_stage_held == 4 60
+expect_value picture_goes_back == 1
+expect_value strokes_waiting == 1
+expect_value picture_backs == 12
+key ctrl+shift+z
+wait 0.1
+key ctrl+z
+wait 0.1
+expect_value picture_strokes_waiting == 1
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs_whole == 12
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone
+# ... the next stroke: it does not wait
+env SF_PICTURE_HOLD packing+back
+drag_frames 0.42 0.42 0.58 0.52 4 Cpress0
+wait_value picture_stage_held == 2 60
+expect_value picture_strokes_waiting == 1
+key ctrl+z
+wait_value picture_stage_held == 4 60
+expect_value picture_goes_back == 1
+expect_value strokes_waiting == 1
+expect_value picture_backs == 13
+drag_frames 0.42 0.54 0.58 0.44 4 Cpress1
+expect_value picture_goes_back == 1
+wait_value picture_strokes_waiting == 2 10
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs_whole == 13
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $Cb
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $Cnone
+# ... and the step before it goes too
+drag_frames 0.42 0.54 0.58 0.44 4 Ctwo0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+env SF_PICTURE_HOLD moved+back
+drag_frames 0.42 0.42 0.58 0.52 4 Ctwo1
+wait_value picture_stage_held == 1 60
+expect_value picture_strokes_waiting == 1
+key ctrl+z
+wait_value picture_stage_held == 4 60
+expect_value picture_goes_back == 1
+expect_value strokes_waiting == 1
+expect_value picture_backs == 14
+key ctrl+z
+wait 0.1
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs_whole == 14
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone

@@ -925,6 +925,7 @@ int App::runUiTest(int w, int h, int fps) {
             applyViewEffects();
             drawSceneViews(w, h, 1);
             if (pictureFrame_ == PictureFrame::Asked) pictureFrame_ = PictureFrame::Drawn;
+            pictureBackDrawn_ = true;
         }
         noteStillness();
         applyViewEffects();
@@ -1899,6 +1900,7 @@ int App::run() {
         undoFrameDrawn(fbW, fbH, samples);
         if (static const bool watch = std::getenv("SF_AFTER_LIFT_FRAMES") != nullptr; watch) afterLiftWatch();
         if (pictureFrame_ == PictureFrame::Asked) pictureFrame_ = PictureFrame::Drawn, redrawIn(0.0);
+        pictureBackDrawn_ = true;
         if (std::exchange(viewShotAsked_, false))
             if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 6);
         // (SF_PICTURE_SHOTS: the mesh once it has stood still for a while, then once more when the view has turned)
@@ -4268,6 +4270,7 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
     std::vector<uint8_t>* hitProbe = dabView_ ? dabView_->hitProbe : strokeProbe_ ? strokeHitProbe_ : nullptr;
     if (hitProbe) hitProbe->push_back(1); // (0 below when the dab finds no surface)
     if (screenFirst_ == ScreenFirst::Painting) {
+        pictureDabsAstray_ += dabView_ != nullptr;
         if (std::exchange(stampQueued_, false)) screenFirstStampDab(x, y, pressure);
         else if (!screenFirstDab(x, y, pressure) && hitProbe) hitProbe->back() = 0;
         return;
@@ -5076,6 +5079,7 @@ void App::syncScene() {
         if (const int base = boolPreview_ && !boolPreview_->shown.ids.empty() ? doc_.partIndex(boolPreview_->shown.ids.front()) : -1; base >= 0)
             scene.back().litsphere = doc_.parts[size_t(base)].litsphere;
     }
+    screenFirstAheadGuard(); // (before the renderer clears the marks)
     renderer_.syncScene(scene);
     renderer_.syncSplats(doc_.splats, doc_.splatsVersion,
                          splatViewColorForced_ || currentTierConfig().hwTier != HwTier::Floor);

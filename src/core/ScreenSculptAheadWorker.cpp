@@ -95,6 +95,21 @@ void LayAheadWorker::drop(const void* held) {
     leave();
 }
 
+bool LayAheadWorker::reads() const {
+    std::lock_guard lock(mutex_);
+    return job_ && !job_->taken && (!job_->stop || job_->reading);
+}
+
+const void* LayAheadWorker::dropReader() {
+    std::unique_lock lock(mutex_);
+    if (!job_ || job_->taken || (job_->stop && !job_->reading)) return nullptr; // (taken: whoever lays it has the mesh)
+    const void* const held = job_->s.held.get();
+    job_->stop = true;
+    still_.wait(lock, [&] { return !job_->reading; });
+    leave();
+    return held;
+}
+
 LayAhead* LayAheadWorker::take(const void* held) {
     std::unique_lock lock(mutex_);
     if (!job_ || job_->s.held.get() != held) return nullptr;

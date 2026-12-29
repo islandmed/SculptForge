@@ -2330,12 +2330,13 @@ if(SCULPTFORGE_BUILD_TESTS)
     # (the same with the picture moved by the processor, as where the card can't)
     sculptforge_ui_test(engine_parts_processor engine_parts)
     set_tests_properties(ui_engine_parts_processor PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_CARD=0;SF_STROKE_BACKLOG=0")
-    set_tests_properties(ui_move_and_picture ui_picture_and_move ui_undo_waiting_strokes ui_undo_waiting_strokes_order ui_undo_waiting_strokes_place ui_picture_strokes_ahead PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
+    set_tests_properties(ui_move_and_picture ui_picture_and_move ui_undo_waiting_strokes ui_undo_waiting_strokes_order ui_undo_waiting_strokes_place ui_picture_strokes_ahead ui_undo_redo_moving ui_picture_two_sizes ui_ahead_marked PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
     set_tests_properties(ui_picture_budget ui_picture_budget_lift PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
+    set_tests_properties(ui_close_trailing_stroke PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_picture_lift_ways ui_picture_lift_resize ui_picture_lift_spacemouse PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_picture_lift_turned PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_picture_lift_turned_laying PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
-    set_tests_properties(ui_undo_trailing_stroke PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
+    set_tests_properties(ui_undo_trailing_stroke ui_held_press_frame PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_picture_mirror PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_SYMMETRY=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_picture_held ui_picture_weights_fresh PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     sculptforge_ui_test(switch_2027_upgrade_1440 switch_2027_upgrade --size 1440x900)
@@ -3773,6 +3774,33 @@ if(SCULPTFORGE_BUILD_TESTS)
                                                    $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                    ${CMAKE_CURRENT_BINARY_DIR}/undo-take)
       set_tests_properties(ui_picture_stroke_undo PROPERTIES LABELS "ui;nightly" TIMEOUT 900 RUN_SERIAL TRUE)
+      # Undo while a stroke goes from the mesh to the graphics card, held in each stage of it: the mesh is what it was, to the bit.
+      add_test(NAME ui_undo_while_landing COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_while_landing.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-while-landing.csv --size 1280x720)
+      set_tests_properties(ui_undo_while_landing PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1")
+      add_test(NAME ui_undo_while_landing_mirror COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_while_landing_mirror.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-while-landing_mirror.csv --size 1280x720)
+      set_tests_properties(ui_undo_while_landing_mirror PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1;SF_PICTURE_SYMMETRY=1")
+      add_test(NAME ui_undo_while_landing_opened COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_while_landing_opened.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-while-landing_opened.csv --size 1280x720)
+      set_tests_properties(ui_undo_while_landing_opened PROPERTIES LABELS ui TIMEOUT 400 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1")
+      # ... and with that switched off the first check after Undo says so (else the test above would prove nothing).
+      add_test(NAME ui_undo_while_landing_sees COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_while_landing.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-while-landing_sees.csv --size 1280x720)
+      set_tests_properties(ui_undo_while_landing_sees PROPERTIES LABELS ui TIMEOUT 200 RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION "picture_backs is 0, expected == 1" ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1;SF_UNDO_BROKEN=3")
+      # Undo right after the lift, seven ways: the model is that of the strokes left, to the bit.
+      add_test(NAME ui_undo_at_once COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_at_once.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-at-once.csv --size 1280x720)
+      set_tests_properties(ui_undo_at_once PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1")
+      add_test(NAME ui_undo_at_once_mirror COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_at_once_mirror.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-at-once_mirror.csv --size 1280x720)
+      set_tests_properties(ui_undo_at_once_mirror PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1;SF_PICTURE_SYMMETRY=1")
       # The picture taken while the pen rests: the same as at the press, once a rest; thrown away as soon as anything it shows has changed.
       add_test(NAME ui_picture_stroke_ahead COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
                                                     $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes

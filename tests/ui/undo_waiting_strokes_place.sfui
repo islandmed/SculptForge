@@ -95,3 +95,5 @@ run redo
 wait 0.3
 expect_value undo_steps == 3
 expect_value picture_strokes_waiting == 0
+# nobody marked the mesh while a stroke was laid ahead on it
+expect_value picture_ahead_caught == 0
