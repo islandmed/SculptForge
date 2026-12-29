@@ -5,6 +5,8 @@ run new_sphere subdivisions=4
 wait 0.2
 camera 0 0
 key f
+key x
+expect_value symmetry_x == 0
 wait_idle
 interactive_strokes picture
 brush_size 10
@@ -43,6 +45,7 @@ expect_value undo_steps == 0
 # Each dab 15 ms dearer: the pen lifts with many of them still to come (more than 100, so more than 1.5 s of them; the undo comes 0.1 s after the lift).
 picture_dab_ms 15
 drag_frames 0.35 0.45 0.65 0.55 2 trails
+expect_value picture_dabs_waiting > 100
 run undo
 wait 0.5
 wait_value picture_dabs_waiting == 0 60
@@ -66,6 +69,7 @@ run undo
 wait_idle 30
 expect_value mesh_state_hash == $none
 drag_frames 0.35 0.45 0.65 0.55 2 trails3
+expect_value picture_dabs_waiting > 100
 run undo
 run redo
 wait_value picture_dabs_waiting == 0 60
@@ -82,6 +86,7 @@ expect_value mesh_state_hash == $none
 
 # ... and the next stroke at once.
 drag_frames 0.35 0.45 0.65 0.55 2 trails2
+expect_value picture_dabs_waiting > 100
 run undo
 picture_dab_ms 0
 drag_frames 0.40 0.60 0.60 0.60 2 after
@@ -100,6 +105,7 @@ expect_value mesh_state_hash == $none
 # The same by the keys: what a person asks for while dabs still come waits its turn, a command does not.
 picture_dab_ms 15
 drag_frames 0.35 0.45 0.65 0.55 2 keys1
+expect_value picture_dabs_waiting > 100
 key ctrl+z
 wait_value picture_dabs_waiting == 0 60
 wait_value picture_strokes_waiting == 0 60
@@ -125,6 +131,7 @@ wait_idle 30
 expect_value undo_steps == 0
 expect_value mesh_state_hash == $none
 drag_frames 0.35 0.45 0.65 0.55 2 keys2
+expect_value picture_dabs_waiting > 100
 key ctrl+z
 key ctrl+shift+z
 wait_value picture_dabs_waiting == 0 60
@@ -143,6 +150,7 @@ wait_idle 30
 expect_value undo_steps == 0
 expect_value mesh_state_hash == $none
 drag_frames 0.35 0.45 0.65 0.55 2 keys3
+expect_value picture_dabs_waiting > 100
 key ctrl+z
 picture_dab_ms 0
 drag_frames 0.40 0.60 0.60 0.60 2 keysafter
