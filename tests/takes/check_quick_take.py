@@ -209,7 +209,8 @@ def measured(begin, done):
         shots = sorted(glob.glob(os.path.join(root, name + "-shot-*-view.png")), key=lambda p: int(p.split("-")[-2]))
         return got, [png(p) for p in shots]
 
-    got, ((wide, _, first),) = run("where", [])
+    got, shots = run("where", [])
+    wide, _, first = shots[-1]  # (the app takes one by itself before the asked one, as soon as the first view has stood still)
     w, h = got["window_w"], got["window_h"]
     inside = (wide - (got["canvas_edge_right_u"] - got["canvas_edge_left_u"]) * w) / 2  # (canvas_edge_*: so many pixels inside the view)
     left, top = got["canvas_edge_left_u"] * w - inside, got["canvas_edge_top_v"] * h - inside
@@ -219,25 +220,28 @@ def measured(begin, done):
     y = middle[len(middle) // 2] + 30  # (a little under the ball's widest place, and the stroke comes from above it)
     x = edge(first[y])
     at = lambda px, py: f"{(left + px) / w:.5f} {(top + py) / h:.5f}"
-    strip["carve"] = ["hold alt", f"view_drag {at(x - 5.5, y - 40)} {at(x - 5.5, y + 10)} 0.4", "hold none"]
+    strip["carve"] = ["hold alt", f"view_drag {at(x - 8, y - 65)} {at(x - 8, y + 15)} 0.4", "hold none"]
     _, both = run("where-carved", strip["carve"] + done + shot)
     now = edge(both[-1][2][y])
     print(f"the outline in the row of the press: {x} px before the carving stroke, {now} after it, the ball's widest place {most}")
-    if x - now < 8:
-        fails.append(f"where: the carving stroke takes the outline in by {x - now} px, the plays need 8 or more")
-    strip["press"] = [f"view_drag {at((x + now) / 2, y)} {at((x + now) / 2 + 104, y)} 0.6"]
+    if x - now < 15:
+        fails.append(f"where: the carving stroke takes the outline in by {x - now} px, the plays need 15 or more")
+    # (with the second ball there the same stroke takes in about half as much: the pen comes down a quarter of the strip inside the old outline, in the
+    # middle of that one. Narrower than some 7 px the picture closes such a gap by itself.)
+    strip["press"] = [f"view_drag {at(x - (x - now) / 4, y)} {at(x - (x - now) / 4 + 104, y)} 0.6"]
     return strip
 
 
 def carved(name, behind):
-    """A stroke carves the outline in by some 12 px, and the pen comes down in the middle of that strip before the stroke is laid. Only a new frame can say what is there:
+    """A stroke carves the outline in by some 12 px, and the pen comes down in that strip before the stroke is laid. Only a new frame can say what is there:
     another ball of the same Part (a stroke, as if waited for), or nothing (the pen waits beside the model, and no stroke is made)."""
     view = ["camera 0 0", "look 0 0 0", "camera_distance 3.445", "wait_idle 30", "wait 1"]
     lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "run part_rename to=Body index=0"]
     if behind:  # (it comes beside the first, 1.42 to the right: ten times bigger, then straight behind)
         lines += ["run part_append type=sphere name=Behind", "run transform scale=10,10,10 pivot=origin", "run transform translate=-14.2,0,-6",
                   "run part_select name=Body", "run part_merge_down", "wait_idle 30"]
-    begin = ["run open path=start.sfproj", "wait_idle 30"] + view + ["brush_size 120", 'drag_item "##strength" 2000 0', "wait_value z_intensity == 100 60", "wait 1"]
+    begin = ["run open path=start.sfproj", "wait_idle 30"] + view + ["brush_size 200", 'hover "##strength"', "wait 0.5", 'drag_item "##strength" 2000 0', "wait_value z_intensity == 100 60",
+             "hover_window 0.5 0.5", "wait 1"]  # (the pointer rests on the slider, and then on the view, before it presses there: a press straight from elsewhere is ui_press_after_panel's matter)
     lines += ["run save_project path=start.sfproj"] + begin
     done = ["wait_value picture_strokes_waiting == 0 60", "wait_value stroke_draining == 0 60", "wait_idle 30", "wait_value picture_strokes_before == 0 1"]
     export = lambda what: ["run export_ply path=" + what + ".ply", "wait_idle 30"]
