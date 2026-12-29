@@ -1852,5 +1852,8 @@
  "Play: A dragon from the first shapes, sculpted on Linux: the timelapse, part 1.": "Смотреть: Дракон с первых форм, скульптинг в Linux: таймлапс, часть 1.",
  "The dragon, part 2: final details and painting.": "Дракон, часть 2: финальные детали и покраска.",
  "Play: The dragon, part 2: final details and painting.": "Смотреть: Дракон, часть 2: финальные детали и покраска.",
- "Featured on InspirationTuts, VOIDART SCHOOL and <1>askNK</1>": "О нас рассказали InspirationTuts, VOIDART SCHOOL и <1>askNK</1>"
+ "Featured on InspirationTuts, VOIDART SCHOOL and <1>askNK</1>": "О нас рассказали InspirationTuts, VOIDART SCHOOL и <1>askNK</1>",
+ "Fixes a crash with the Cloth brush on models of two million points or more": "Исправлен сбой при работе кистью Cloth на моделях от двух миллионов точек",
+ "Cloth brush crash fixed <1>new in {v}</1>": "Исправлен сбой кисти Cloth <1>новое в {v}</1>",
+ "Cloth brush crash fixed": "Исправлен сбой кисти Cloth"
 }
