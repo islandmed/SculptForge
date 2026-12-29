@@ -1202,6 +1202,13 @@ TEST(screen_sculpt_weights_read_before_the_press_are_never_old_ones) {
              doc.undo.push(doc.sculptor.endStroke());
              CHECK(doc.mesh.hasMask()); // (how many weights that changed: counted below, none is red)
          }},
+        {"paint on that mask", true, [&] { // (now weights had been read: the press must not take them)
+             DabParams p;
+             p.center = h.at(0.1f, 0.0f), p.viewDir = -h.n, p.radius = 0.25f, p.strength = 1.0f;
+             CHECK(doc.sculptor.beginStroke(doc.mesh, "Mask", -1));
+             doc.sculptor.dabMask(doc.mesh, doc.bvh, p, Symmetry{false, false, false});
+             doc.undo.push(doc.sculptor.endStroke());
+         }},
         {"blur", true, [&] { run("mask_blur", {{"iterations", 4.0}}); }},
         {"undo of the blur", true, [&] { run("undo"); }},
         {"invert", true, [&] { run("mask_invert"); }},
