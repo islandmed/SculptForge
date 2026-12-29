@@ -156,7 +156,7 @@ int main(int argc, char** argv) {
             filters.push_back(argv[i]);
         }
     }
-    int ran = 0;
+    int ran = 0, skipped = 0;
     for (std::size_t index = 0; index < registry().size(); ++index) {
         const auto& t = registry()[index];
         if (!inShard(t.name, shard, shards)) continue;
@@ -170,6 +170,7 @@ int main(int argc, char** argv) {
         std::printf("[ RUN] %s\n", t.name);
         std::fflush(stdout); // so a crash still shows which test was running
         int before = g_failures;
+        g_skipped.clear();
         const auto start = std::chrono::steady_clock::now();
         try {
             t.fn();
@@ -179,9 +180,11 @@ int main(int argc, char** argv) {
         }
         const long long ms =
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
-        std::printf("%s %s (%lld ms)\n", g_failures == before ? "[ OK ]" : "[FAIL]", t.name, ms);
+        if (g_failures == before && !g_skipped.empty()) std::printf("[SKIP] %s: %s\n", t.name, g_skipped.c_str()), ++skipped;
+        else std::printf("%s %s (%lld ms)\n", g_failures == before ? "[ OK ]" : "[FAIL]", t.name, ms);
         std::fflush(stdout);
     }
-    std::printf("\n%d tests, %d checks, %d failures\n", ran, g_checks, g_failures);
+    if (skipped) std::printf("\n%d skipped, not passed\n", skipped);
+    std::printf("\n%d tests, %d checks, %d failures\n", ran - skipped, g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

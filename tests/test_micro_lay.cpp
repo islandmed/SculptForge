@@ -103,12 +103,13 @@ LayDab dabOf(const Stroke& s, const DabParams& p, float strength) {
 
 struct Took { // ms: the dabs or lay() alone, and the places asked for before it
     double work = 0.0, picks = 0.0;
+    uint32_t finest = ~0u, coarsest = 0; // how far apart the points are its dabs worked on: the least and the most
 };
 
-std::unique_ptr<MicroUndo> byDabs(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, bool everyPoint = false, Took* ms = nullptr, std::vector<LayDab>* placed = nullptr, std::vector<MicroStroke::LayRay>* rays = nullptr) {
+std::unique_ptr<MicroUndo> byDabs(Mesh& m, const BVH& bvh, const Stroke& s, const Way& w, uint32_t stride = 0, Took* ms = nullptr, std::vector<LayDab>* placed = nullptr, std::vector<MicroStroke::LayRay>* rays = nullptr) {
     MicroStroke stroke;
     PickSmoother smoother;
-    if (everyPoint) stroke.adaptive = false; // (today a wide brush is worked out on every second, fourth.. point, its change spread over those between)
+    stroke.tryStride = stride; // (0: as today, a wide brush on every second, fourth.. point, its change spread over those between; else all dabs on points this far apart)
     stroke.begin(m);
     size_t dab = 0;
     const auto cast = [&](const glm::vec3& eye, const glm::vec3& ray, bool frontOnly, RayHit& hit) {
@@ -127,7 +128,7 @@ std::unique_ptr<MicroUndo> byDabs(Mesh& m, const BVH& bvh, const Stroke& s, cons
         if (!on) continue;
         const auto t1 = std::chrono::steady_clock::now();
         stroke.dab(m, bvh, s.type, p.center, p.viewDir, p.radius, s.strengthAt(k, w.size()), s.invert, 0.0f, glm::vec3(0.0f, 1.0f, 0.0f), false, 0.0f);
-        if (ms) ms->work += since(t1);
+        if (ms) ms->work += since(t1), ms->finest = std::min(ms->finest, stroke.lastStride), ms->coarsest = std::max(ms->coarsest, stroke.lastStride);
     }
     return stroke.end(m);
 }
@@ -278,7 +279,7 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
     const Way w = way ? *way : wayOf(s, edge);
     Mesh a = fresh ? fresh() : was, b = fresh ? fresh() : was;
     Took today, laid;
-    const auto ua = byDabs(a, bvh, s, w, false, &today);
+    const auto ua = byDabs(a, bvh, s, w, 0, &today);
     MicroStroke stroke;
     const auto ub = atOnce(b, bvh, s, w, stroke, &laid);
     CHECK(ua && ub);
@@ -368,13 +369,13 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
         Mesh rays = was, centers = was, every = was;
         oneByOne(rays, bvh, s, w, nullptr);
         oneByOne(centers, bvh, s, w, &stroke.layPlaced);
-        (void)byDabs(every, bvh, s, w, true);
+        (void)byDabs(every, bvh, s, w, stroke.lastStride); // (all dabs on the very points the laying worked on)
         std::vector<LayDab> places;
         std::vector<MicroStroke::LayRay> raysA, raysB;
         size_t first = w.size();
         Mesh once = was;
         full(once);
-        (void)byDabs(once, bvh, s, w, false, nullptr, &places, &raysA);
+        (void)byDabs(once, bvh, s, w, 0, nullptr, &places, &raysA);
         size_t apart = 0, alone = 0;
         for (size_t k = 0; k < std::min(places.size(), stroke.layPlaced.size()); ++k) {
             const LayDab &p = places[k], &q = stroke.layPlaced[k];
@@ -404,18 +405,19 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
         const Apart asIs = against("the laying against today's", was, a, b, highA);
         against("(a) its dabs one by one, the pen cast anew, against today's", was, a, rays, highA);
         const Apart rounded = against("(b) its dabs one by one where it had them, against today's", was, a, centers, highA);
-        const Apart fine = against("(c) the laying against today's worked out at every point", was, every, b, highA);
-        against("    today's itself: every point against as it is", was, a, every, highA);
+        const Apart fine = against("(c) the laying against today's worked out at its own points", was, every, b, highA);
+        against("    today's itself: at those points against as it is", was, a, every, highA);
         // Two things the dabs do that the laying doesn't copy, each only where its control shows it is that and nothing else. Any other miss stays one.
         // Rounding: its dabs one by one are today's, so what is lost is the moves of less than half a step.
         const bool rounding = rounded.same && rounded.p99 <= 1.0 && rounded.outside == 0 && asIs.within();
-        // Today's wide brush asks every second, fourth.. point and leaves those between as they were: 'outside' goes by the one that asks them all.
+        std::printf("      points worked on: the laying every %u, today's dabs every %u to %u\n", stroke.lastStride, today.finest, today.coarsest);
+        // Today's wide brush asks every second, fourth.. point, each dab by its own radius: 'outside' goes by the one that asks where the laying does.
         const bool coarser = fine.within();
         // The points outside alone: where the same dabs one by one at the laying's own places leave them all, what moves them is rounding too, however far the pen's
         // place has the rest from today's (that the p99 above judges).
         const bool edges = rounded.same && rounded.outside == 0 && asIs.same && asIs.farthest <= 10.0 && asIs.farthestEdges <= 0.0025;
         if ((miss == " OUTSIDE" && (rounding || coarser || edges)) || ((miss == " p99" || miss == " p99 OUTSIDE") && rounding)) {
-            std::printf("      accounted for: %s\n", rounding ? "rounding, dab by dab" : coarser ? "today's coarser points" : "outside only, by rounding");
+            std::printf("      accounted for: %s\n", rounding ? "rounding, dab by dab" : coarser ? "today's dabs on other points" : "outside only, by rounding");
             miss.clear();
         }
         rays = centers = every = once = Mesh{}; // (a real model's are gigabytes)
@@ -765,7 +767,7 @@ TEST(micro_lay_on_streamed_tiles) {
 // A real model: SF_MICRO_LAY_FILE, a project with a Micro level. Seen from its thin side, the smoothest and the roughest place, strokes across each.
 TEST(micro_lay_on_a_real_model) {
     const char* file = std::getenv("SF_MICRO_LAY_FILE");
-    if (!file || !*file) return;
+    if (!file || !*file) return sf::test::skip("SF_MICRO_LAY_FILE names no model");
     Mesh was;
     {
         Document doc;

@@ -516,6 +516,7 @@ void MicroStroke::dab(Mesh& m, const BVH& bvh, BrushType type, const glm::vec3& 
     uint32_t stride = 1;
     if (adaptive && microEdge > 0.0f)
         while (stride < n && microEdge * float(stride * 2) <= r / float(kBrushSamples)) stride *= 2;
+    if (tryStride) stride = std::min(tryStride, n);
 
     // 2. The brush plane: weighted area normal and centre over every second grid point under the brush, coarser (up
     // to the kernel's stride) only while the brush still covers planeSamples points (#184: every second fine point

@@ -449,6 +449,7 @@ public:
     // (tests set it huge: every second point).
     float planeSamples = 7000.0f;
     bool adaptive = true;
+    uint32_t tryStride = 0; // (tests: dab() works on points this far apart; 0: as its radius says)
     // Contact facing (DabParams::contactFacing) for the next dabs: the hint (the picked normal, unit length; zero = off). A dab
     // finds the contact normal from it on the micro surface under the cursor and weighs each point by its own micro
     // surface normal against that (facingWeight), and by the falloff along the base surface (a slot in the base: the

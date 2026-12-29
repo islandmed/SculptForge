@@ -23,6 +23,8 @@ namespace sf::test {
 
 inline int g_failures = 0;
 inline int g_checks = 0;
+inline std::string g_skipped; // why the running case did nothing: it says SKIP, not OK
+inline void skip(std::string why) { g_skipped = std::move(why); }
 
 struct TestCase {
     const char* name;
