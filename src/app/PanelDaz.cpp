@@ -97,7 +97,8 @@ void App::sendDazBack() {
     }
     runCommand("daz_send"); // (refuses changed points too, and says why on the status line)
     // The next step is in the other app: a note over the 3D view, whole at any size (the top bar cuts it).
-    if (lastCommandOk_) toastInViewport(status_, 8.0);
+    const FolderApp* app = i >= 0 ? dazAppById(doc_.parts[size_t(i)].morph->app) : nullptr;
+    if (lastCommandOk_ && app) toastInViewport(named("Sent back: now run Get from SculptForge in %s", app->name), 8.0);
 }
 
 void App::receiveFromDaz() {
@@ -251,9 +252,9 @@ void App::drawDazDialogs() {
         bool changed = false;
         for (const PoseFile& f : dazSetup_->files) {
             using State = PoseFile::State;
-            const char* state = f.state == State::New    ? "new"
+            const char* state = f.state == State::New    ? "new file"
                                 : f.state == State::Same ? "already there"
-                                : f.state == State::Ours ? "updated"
+                                : f.state == State::Ours ? "will be updated"
                                                          : "changed by someone";
             changed = changed || f.state == State::Changed;
             std::string rel = f.path.size() > dazSetup_->folder.size() ? f.path.substr(dazSetup_->folder.size()) : f.path;
