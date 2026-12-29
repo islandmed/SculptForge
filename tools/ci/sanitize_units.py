@@ -109,7 +109,12 @@ def shard(binary, k, n, stuck_s, end, times, found):
             last = tests[-1] if tests else None
             if why == "late":
                 at = f"in {last[0]}" if last and last[2] is None else f"after {last[0] if last else after}"
-                return begun, f"shard {k}/{n} stopped at the job's time limit {at}: the tests behind it did not run"
+                cut = last[1] if last and last[2] is None else []
+                if any(REPORT.search(l) for l in cut):  # (a report was already there: a finding like any other)
+                    found("sanitizer", last[0], first_line(cut), cut)
+                    cut = []
+                said = "".join("\n    " + l[:220] for l in cut[-12:])
+                return begun, f"shard {k}/{n} stopped at the job's time limit {at}: the tests behind it did not run{said}"
             if last is None or last[2] is not None:
                 if ended and rc in (0, 1):
                     return begun, None
@@ -164,7 +169,7 @@ def run(binary, k, n, procs, out, stuck_s=STUCK_S, say=aloud, limit_s=10**6):
         begun = sum(d[0] for d in done)
         trouble = [d[1] for d in done if d[1]]
         for t in trouble:
-            tsv.write(f"trouble\t-\t{t}\n")
+            tsv.write("trouble\t-\t" + t.split("\n")[0] + "\n")
             say(f"\nTROUBLE: {t}")
     if times:
         say("\nslowest: " + ", ".join(f"{name} {s:.0f} s" for s, name in sorted(times, reverse=True)[:12]))
@@ -194,7 +199,8 @@ for i, t in enumerate(T):
     if w == "ubsan": print("/s/b.cpp:4:2: runtime error: index 9 out of bounds\n    #0 0x1 in adder /s/b.cpp:4", flush=True); os._exit(1)
     if w == "assert": print("/usr/include/c++/13/bits/stl_vector.h:1125: Assertion '__n < this->size()' failed.", flush=True); os.kill(os.getpid(), signal.SIGABRT)
     if w == "segv": print("just talk", flush=True); os.kill(os.getpid(), signal.SIGSEGV)
-    if w == "hang": time.sleep(60)
+    if w == "hang": print("dab 7 of 9", flush=True); time.sleep(60)
+    if w == "slowreport": print("/s/c.cpp:5:1: runtime error: shift exponent 32 is too large\n    #0 0x1 in turner /s/c.cpp:5", flush=True); time.sleep(60)
     if w == "fail": bad += 1; print("  FAILED t.cpp:1: x"); print(f"[FAIL] {t} (1 ms)", flush=True); continue
     if w == "atexit": print(f"[ OK ] {t} (1 ms)", flush=True); os._exit(9)
     print(f"[ OK ] {t} (1 ms)", flush=True)
@@ -232,7 +238,9 @@ def self_test():
         # the job's own limit: what was found before it is there, the test it was in is named, and it is red
         rc, rows, said, out = go("t_0_asan t_2_fail t_4_hang t_6_ok t_1_ok", limit_s=3)
         assert rc == 1 and rows == [["sanitizer", "t_0_asan"], ["failed", "t_2_fail"], ["trouble", "-"]], (rc, rows, said)
-        assert "stopped at the job's time limit in t_4_hang" in said and "t_6_ok" not in said and "slowest: " in said, said
+        assert "stopped at the job's time limit in t_4_hang" in said and "\n    dab 7 of 9" in said and "t_6_ok" not in said and "slowest: " in said, said
+        rc, rows, said, _ = go("t_0_slowreport t_2_ok", procs=1, limit_s=2)  # (cut while a report was already out: it is a finding)
+        assert rc == 1 and rows == [["sanitizer", "t_0_slowreport"], ["trouble", "-"]] and "turner /s/c.cpp:5" in said, (rc, rows, said)
         rc, rows, said, _ = go("t_0_asan t_2_ok", deaf="1")  # a binary that doesn't get past it: said, never for ever
         assert rc == 1 and ["trouble", "-"] in rows and "came back to t_0_asan" in said, (rc, rows, said)
         rc, rows, said, _ = go("t_0_ok t_2_atexit")
