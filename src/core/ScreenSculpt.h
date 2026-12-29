@@ -10,6 +10,7 @@
 // long as one pixel is wide at any distance, and the brush is round in (x, y, z).
 #pragma once
 
+#include "core/MirrorPairs.h"
 #include "core/Mesh.h"
 #include "core/SculptKernel.h"
 #include "core/Stroke.h"
@@ -56,36 +57,13 @@ public:
     };
     // One dab of a Spray (window points: y down, `scale` of them a pixel): a whole one, beside the path, smaller and weaker by chance.
     static Dab sprayed(Dab d, const SprayDab& s, float scale);
-    // Each point of a mesh and the one at its mirror image, by their numbers: the same through all that both sides are given alike. Made once, away from the pen (a
-    // good fraction of a second for millions of points): for a new model or symmetry, for changed triangles, and after an undo or redo.
-    struct Twins {
-        std::vector<uint32_t> of; // itself: none
-        SymCopy copy;
-        uint64_t stamp = 0; // of the triangles it was made for (Mesh::triangleStamp): with others, or while changes to them wait, it doesn't hold
-        bool exact = true;  // exactly(copy)
-        // The image's image is the point itself, to the bit: a plane through 0 along an axis. Elsewhere the image is rounded: there one of a pair lies at the
-        // other's image (lay() writes it so), or, on a model that came so, within kBits last bits of it.
-        static bool exactly(const SymCopy& c);
-        static constexpr float kBits = 16.0f;
-        // That much, for two points about there: last bits of the largest number that goes into the image.
-        static float within(const glm::vec3& a, const glm::vec3& b, const glm::vec3& pivot);
-        bool fits(const Mesh& mesh, const SymCopy& c) const { return stamp != 0 && stamp == mesh.triangleStamp && !mesh.trianglesDirty() && of.size() == mesh.vertexCount() && copy.m == c.m && copy.pivot == c.pivot && copy.offset == c.offset; }
-        // v's twin, if they are one now: at each other's image to the bit; where that is rounded, one at the other's, or close by (beside()). And it is still part of
-        // a triangle (the list may be from before a cut). Else v.
-        uint32_t at(const Mesh& mesh, uint32_t v) const {
-            const uint32_t t = of[v];
-            if (t == v) return v;
-            const glm::vec3 &a = mesh.positions[v], &b = mesh.positions[t];
-            const bool there = b == copy.point(a), back = a == copy.point(b);
-            if (exact ? !(there && back) : !there && !back && !beside(mesh, v, t)) return v;
-            const auto ring = mesh.neighbors(t);
-            return ring.begin() == ring.end() ? v : t;
-        }
-        bool beside(const Mesh& mesh, uint32_t v, uint32_t t) const; // within kBits, and under a hundredth of the shortest edge at the two
-    };
-    static std::shared_ptr<const Twins> twins(const Mesh& mesh, const SymCopy& copy);
+    // Each point of a mesh and the one at its mirror image (core/MirrorPairs.h), without a tolerance of the caller's.
+    using Twins = MirrorTwins;
+    static std::shared_ptr<const Twins> twins(const Mesh& mesh, const SymCopy& copy) { return mirrorTwins(mesh, copy); }
     // The same from a copy of the mesh taken aside (another thread may then make it): `used`, not 0 for a point of a triangle; `stamp` as Twins::stamp.
-    static std::shared_ptr<const Twins> twins(std::span<const glm::vec3> positions, std::span<const uint8_t> used, const SymCopy& copy, uint64_t stamp);
+    static std::shared_ptr<const Twins> twins(std::span<const glm::vec3> positions, std::span<const uint8_t> used, const SymCopy& copy, uint64_t stamp) {
+        return mirrorTwins(positions, used, copy, stamp);
+    }
     struct Scratch { // kept between strokes, so its memory is
         std::vector<uint32_t> reached; // the points in reach of the stroke
         bool apart = false;            // (tests: every dab by itself, however close)
