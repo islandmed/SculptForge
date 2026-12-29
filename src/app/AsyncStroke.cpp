@@ -118,15 +118,17 @@ void App::StrokeSolver::loop() {
         app.dabView_ = &view;
         endWorkSeconds = 0.0;
         // A stroke on the picture is laid while the pen may draw the next: on a pool of its own, so the pen's dabs never find theirs taken. As big as the
-        // shared one (nothing beside, as fast as there) and below the pen; not on a Mac, where lower means the small cores. SF_PICTURE_LAY_POOL=0: without.
+        // shared one and at the pen's own priority: lowered, a wide brush's lay took a fifth longer with nobody painting. SF_PICTURE_LAY_POOL=0: without;
+        // SF_PICTURE_LAY_LOWER=1: below the pen, to compare (never on a Mac, where lower means the small cores).
         std::optional<PoolInstead> beside;
         static const bool own = [] { const char* v = std::getenv("SF_PICTURE_LAY_POOL"); return !v || *v != '0'; }();
         if (finalize && picture && own) {
             if (!layPool_) {
 #if defined(__APPLE__)
-                constexpr bool lower = false;
+                const bool lower = false;
 #else
-                constexpr bool lower = true;
+                const char* low = std::getenv("SF_PICTURE_LAY_LOWER");
+                const bool lower = low && *low == '1';
 #endif
                 layPool_ = std::make_unique<ThreadPool>(ThreadPool::shared().threads(), lower);
                 SDL_Log("picture stroke: laid on a pool of its own, %d threads%s", layPool_->threads(), lower ? ", below the pen's" : "");
