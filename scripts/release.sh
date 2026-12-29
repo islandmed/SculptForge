@@ -1444,6 +1444,13 @@ step_prep() {
     (replies_draft) || red "   prep: the reply drafts failed (step replies retries them after the release)"
 }
 
+# release_run: the newest Release run of the commit the tag names NOW. A tag that was moved (a beta tagged again) still lists the old
+# commit's failed run first until GitHub has started the new one.
+release_run() {
+    local at
+    at=$(git rev-parse "$T^{commit}") || return 0
+    gh run list -R "$REPO" -w release.yml -b "$T" -L 10 --json databaseId,headSha -q "[.[] | select(.headSha == \"$at\")][0].databaseId // empty"
+}
 step_release() {
     local assets
     assets=$(gh release view "$T" -R "$RELEASE_REPO" --json assets -q '.assets[].name' 2>/dev/null || true)
@@ -1452,7 +1459,7 @@ step_release() {
     else
         local id=""
         for _ in $(seq 30); do
-            id=$(gh run list -R "$REPO" -w release.yml -b "$T" -L 1 --json databaseId -q '.[0].databaseId')
+            id=$(release_run)
             [ -n "$id" ] && break
             sleep 10
         done
@@ -2240,7 +2247,7 @@ testers_file() { echo "${SF_TESTERS_DIR:-$HOME/Work/.sf/state/release-testers}/r
 release_signing_note() {
     local run line
     if [ $MODE = rebuild ]; then
-        run=$(gh run list -R "$REPO" -w release.yml -b "$T" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
+        run=$(release_run 2>/dev/null || true)
     else
         run=$(staged_run "$(git rev-parse HEAD)" 2>/dev/null || true)
     fi
@@ -2257,7 +2264,7 @@ release_signing_note() {
 # ad-hoc .dmg shipped); empty if the job didn't run (yet).
 mac_signing_line() {
     local run jid
-    run=$(gh run list -R "$REPO" -w release.yml -b "$T" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
+    run=$(release_run 2>/dev/null || true)
     [ -n "$run" ] || return 0
     jid=$(gh run view "$run" -R "$REPO" --json jobs -q '.jobs[] | select(.name == "macOS signing result") | .databaseId' 2>/dev/null | head -1)
     [ -z "$jid" ] || gh api "repos/$REPO/check-runs/$jid/annotations" -q '.[] | select(.title == "macOS signing") | .message' 2>/dev/null | head -1
@@ -2274,7 +2281,7 @@ release_mac_note() {
             # the release still shipped, so nobody is waiting: wake input once with the reason (not on every status call)
             if [ ! -e "$HOME/Work/.sf/state/mac-unsigned-woke-$T" ]; then
                 : > "$HOME/Work/.sf/state/mac-unsigned-woke-$T" 2>/dev/null || true
-                run=$(gh run list -R "$REPO" -w release.yml -b "$T" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
+                run=$(release_run 2>/dev/null || true)
                 herdr agent prompt input "SculptForge $V shipped with the ad-hoc macOS .dmg: Developer ID signing or notarization failed ${line#macOS: NOT SIGNED }. Reason: the failed job of https://github.com/$REPO/actions/runs/$run (mac-sign or mac-notarize); the owner may need to act (environment testflight must accept tags v*, secrets). Not blocking the release." >/dev/null 2>&1 || true
             fi ;;
         *) echo "   macOS:    signing state unknown (see job mac-result of the Release run of $T)" ;;

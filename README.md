@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.26:</strong> undo of big strokes is quicker on dense models, and a stroke stays whole when you move a layer&#x27;s weight right after it (<a href="https://sculptforge.app/guide/performance.html#working-with-big-meshes">how it works</a>)
+  <strong>New in 0.16.27:</strong> fixes a crash with the Cloth brush on models of two million points or more (<a href="https://sculptforge.app/guide/sculpting.html#cloth-brush">how it works</a>)
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
 
 **Sculpt with the brushes, symmetry and navigation you already know.** Free, open source, no subscription, no account on Windows, macOS and Linux.
 
-- **Fast and native:** starts instantly, works offline, on Linux, macOS and Windows, free for everyone, and SculptForge for Android is being prepared for Google Play.
+- **Fast and native:** starts instantly, works offline, on Linux, macOS and Windows, free for everyone. Coming to iPad and Android.
 - **Free AI, built in:** describe a brush and Brush Lab builds it, or turn a sketch or a description into a sculptable model.
 - **Made for pipelines:** LOD chains, blend shapes, Send to Unreal, Blender, OpenUSD, FBX and glTF.
 
@@ -40,7 +40,7 @@
 **[Download for macOS](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg)** ·
 **[Download for Linux](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage)** (AppImage, x86_64)
 
-**SculptForge for Android is being prepared for Google Play.** Until its listing is public there is nothing to download from there. Windows, macOS and Linux stay free for everyone.
+**Coming to iPad and Android.** Until the store pages are public there is nothing to download from there. Windows, macOS and Linux stay free for everyone.
 
 Every link gets the newest version straight from GitHub. **[install/](install/README.md)** lists every package (.deb, .rpm, ARM64, portable .zip, Arch). Or install with one command:
 
@@ -76,7 +76,7 @@ SculptForge has no telemetry, no account and no servers of its own. Once a day i
 
 ## Membership
 
-The desktop app for Windows, macOS and Linux is free for everyone: nothing in it is ever paywalled, and every desktop release stays free; bug-fix and security releases go out to all the same day. SculptForge for Android is being prepared for Google Play. Until its listing is public there is nothing to download from there.
+The desktop app for Windows, macOS and Linux is free for everyone: nothing in it is ever paywalled, and every desktop release stays free; bug-fix and security releases go out to all the same day. Coming to iPad and Android. Until the store pages are public there is nothing to download from there.
 
 - **[Member](https://sculptforge.app/support.html?utm_campaign=github)** ($5 / month or $48 / year, cancel anytime):
   - Early builds: the next version before everyone else (from SculptForge 2027, each release about two weeks early)
