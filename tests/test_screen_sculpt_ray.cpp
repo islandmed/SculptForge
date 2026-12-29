@@ -18,6 +18,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <numeric>
 #include <optional>
@@ -365,15 +366,18 @@ Mesh rippled(int segments, float high, float wave) {
 // On a Micro level the ray meets the heights where a stroke laid so far leaves them: against every fine triangle of what the lay's own code makes of the level. `mesh`: how
 // often the mesh's own ray is as far off there (it gives up where a line misses the bare base). `still`: the same line before and after the first dab, where that dab didn't
 // reach. Ten strokes: each a ray of its own on what the last one left. Then the stroke is laid in one, and the last ray meets that.
-TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) {
+static void meetsWhatIsShown(bool all) {
     for (const float radius : {0.12f, 0.25f})
-        for (const int kind : {0, 1, 2, 3}) { // waves of 2 radii, 1, a quarter, all .3 radii high; and of 3 base edges, half as high
+        for (const int kind : {0, 1, 2, 3}) {
+            if (!all && (radius < 0.2f || kind == 1 || kind == 2)) continue;
+            // waves of 2 radii, 1, a quarter, all .3 radii high; and of 3 base edges, half as high
             const float edge = 6.2831853f * 0.7f / 640.0f, wave = kind == 0 ? 2.0f * radius : kind == 1 ? radius : kind == 2 ? 0.25f * radius : 3.0f * edge, high = kind == 3 ? 0.5f * wave : 0.3f * radius;
             for (const BrushType type : {BrushType::Standard, BrushType::Clay}) {
+                const int last = kind > 1 ? 1 : all ? 10 : 2;
                 Mesh bent = rippled(640, high, wave);
                 BVH bentTree;
                 bentTree.build(bent);
-                for (int stroke = 1; stroke <= (kind < 2 ? 10 : 1); ++stroke) {
+                for (int stroke = 1; stroke <= last; ++stroke) {
                     const Mesh start = bent;
                     const Shown shown(start);
                     CHECK(shown.micro);
@@ -384,10 +388,9 @@ TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) {
                     boxes.begin(start, tree);
                     if (stroke == 1) CHECK(boxes.outside() == 0);
                     boxes.begin(start, tree);
-                    std::vector<glm::vec3> keeps(start.vertexCount(), ScreenSculpt::Point{}.from);
                     Beside ours;
-                    size_t meshRay = 0, stillOver = 0, stills = 0;
-                    const bool print = stroke == 1 || stroke == 10;
+                    size_t meshRay = 0, stillOver = 0, stills = 0, went = 0;
+                    const bool print = stroke == 1 || stroke == last;
                     std::vector<double> casts;
                     // And the lay's own code beside the level, dab for dab.
                     std::vector<uint32_t> every(start.vertexCount());
@@ -428,29 +431,45 @@ TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) {
                         ScreenSculpt::OnMesh d;
                         d.kernel = PlaneKernel::forDab(type, p, a.normal, a.position);
                         ray.add(d), boxes.add(d);
-                        if (k == 0)
-                            for (size_t i = 0; i < eyes.size(); ++i) {
-                                RayHit x;
-                                if (hit[i] && glm::distance(was[i].position, d.kernel.center) > 1.15f * d.reach()) ++stills, stillOver += !ray.cast(eyes[i], way, x) || glm::distance(x.position, was[i].position) > 0.01f * radius;
-                            }
-                        dabbed(bent, keeps, d);
+                        // Dab for dab from one state: the level as the lay has it so far, dabbed whole, against the lay's own next dab, which carries its points, normals and
+                        // heights from dab to dab. (Not two whole strokes: Clay on a steep wall pulls a point nearer and then harder, so the last bit of a float grows to .04 r.)
+                        takeLaid(asLaid, ride);
+                        std::vector<glm::vec3> keeps(start.vertexCount(), ScreenSculpt::Point{}.from);
+                        if (!ride.from.empty())
+                            for (size_t s = 0; s < ride.who.size(); ++s) keeps[ride.who[s]] = ride.from[s];
+                        dabbed(asLaid, keeps, d);
                         ride.through(std::span(&d, 1));
-                        for (size_t s = 0; s < ride.who.size(); ++s) laid = std::max(laid, glm::distance(ride.feet[s], bent.positions[ride.who[s]]));
-                        if (laid > 1e-4f * radius && !laidFrom) laidFrom = k + 1;
+                        if (k == 0 && print) { // where the dab didn't reach, the ray stays, unless what is shown there went along (a height swings with the base beside it)
+                            takeLaid(asLaid, ride);
+                            const Brute now(asLaid, from, way, 2.2f * radius);
+                            for (size_t i = 0; i < eyes.size(); ++i) {
+                                if (!hit[i] || glm::distance(was[i].position, d.kernel.center) <= 1.15f * d.reach()) continue;
+                                RayHit x;
+                                glm::vec3 y;
+                                const bool met = ray.cast(eyes[i], way, x), truly = now.cast(eyes[i], y);
+                                ++stills;
+                                const bool moved = !met || glm::distance(x.position, was[i].position) > 0.01f * radius;
+                                went += moved, stillOver += moved && (met != truly || (met && glm::distance(x.position, y) > 0.01f * radius));
+                            }
+                        }
+                        for (size_t s = 0; s < ride.who.size(); ++s)
+                            if (const float by = glm::distance(ride.feet[s], asLaid.positions[ride.who[s]]); by > laid) laid = by, laidFrom = k + 1;
                     }
+                    CHECK(laid < 1e-5f * radius);
+                    takeLaid(asLaid, ride);
+                    bent = asLaid;
                     if (!print) continue;
                     const size_t out = boxes.outside();
                     std::sort(casts.begin(), casts.end());
-                    std::printf("  brush %d radius %.2f (%.0f base edges), waves of %.1f edges, %.2f high, stroke %d: %zu rays, hit or miss differs on %zu, over .01 r on %zu (of both, %zu where it is sheer), p99 %.4f r, worst %.4f | the mesh's own ray: %zu | still over on %zu of %zu"
-                                " | the lay %.5f r off at most (over 1e-4 from dab %d); %zu corners outside; pen's cast median %.3f ms, 95th %.3f; %u nodes, %u leaves opened, %u points taken through a dab\n",
-                                int(type), double(radius), double(radius / edge), double(wave / edge), double(high / edge), stroke, ours.rays, ours.differ, ours.over, ours.sheer, ours.at(0.99), ours.at(1.0), meshRay, stillOver, stills,
+                    std::printf("  brush %d radius %.2f (%.0f base edges), waves of %.1f edges, %.2f high, stroke %d: %zu rays, hit or miss differs on %zu, over .01 r on %zu (of both, %zu where it is sheer), p99 %.4f r, worst %.4f | the mesh's own ray: %zu | still over on %zu of %zu (%zu went along)"
+                                " | the lay's next dab %.8f r off at most (dab %d); %zu corners outside; pen's cast median %.3f ms, 95th %.3f; %u nodes, %u leaves opened, %u points taken through a dab\n",
+                                int(type), double(radius), double(radius / edge), double(wave / edge), double(high / edge), stroke, ours.rays, ours.differ, ours.over, ours.sheer, ours.at(0.99), ours.at(1.0), meshRay, stillOver, stills, went,
                                 double(laid / radius), laidFrom, out,
                                 casts[casts.size() / 2], casts[casts.size() * 95 / 100], ray.work().x, ray.work().y, ray.work().z);
                     std::fflush(stdout);
                     CHECK(stills > 0);
                     CHECK(stillOver == 0);
                     CHECK(out == 0);
-                    CHECK(laid < 1e-4f * radius);
                     CHECK(ours.differ + ours.over == 0);
                     // at() is the planes' and stays the base's point, as before.
                     MeshRay none;
@@ -459,22 +478,30 @@ TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) {
                 }
             }
         }
+    ScreenSculpt::OnMesh::tryKeep = true;
 }
+TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) { meetsWhatIsShown(false); }
+TEST(nightly_mesh_ray_on_a_micro_level_meets_what_is_shown) { meetsWhatIsShown(true); } // (4 min on GitHub)
 
 // The judge of the ray's boxes on a level: many rays over ripples .3 radii high, none may meet another place than all the fine triangles have it. (A box that
 // left a height out would lose a triangle without a word.)
-TEST(mesh_ray_on_a_micro_level_loses_no_triangle) {
+static void losesNoTriangle(bool all) {
     for (const float radius : {0.12f, 0.25f})
         for (const float wave : {2.0f, 1.0f, 0.25f}) {
+            if (!all && (radius < 0.2f || wave != 0.25f)) continue;
             const Mesh level = rippled(640, 0.3f * radius, wave * radius);
             for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Crease, BrushType::Pinch}) {
+                if (!all && (type == BrushType::Standard || type == BrushType::Crease)) continue;
                 std::printf("ripples of %.2f r: ", double(wave));
                 against(level, "level", type, radius, 43, 0.0f, 6, 12);
             }
+            if (!all) continue;
             std::printf("ripples of %.2f r, to and fro: ", double(wave));
             against(level, "level", BrushType::Clay, radius, 200, 2.0f * radius, 40, 12);
         }
 }
+TEST(mesh_ray_on_a_micro_level_loses_no_triangle) { losesNoTriangle(false); }
+TEST(nightly_mesh_ray_on_a_micro_level_loses_no_triangle) { losesNoTriangle(true); }
 
 // A Micro stroke moves heights, not the mesh's points: who borrowed the mesh for a stroke's places must hear of it all the same.
 TEST(picture_pick_lets_go_of_a_level_whose_heights_changed) {
@@ -517,14 +544,16 @@ TEST(mesh_ray_boxes_hold_every_corner_of_clay_on_one_place) {
 
 // The same on a Micro level with ripples .3 radii high: its points begin where they are shown, so what a box began with has to hold those. Every corner stays in its
 // boxes, and no ray may meet another place.
-TEST(mesh_ray_clay_built_up_on_a_micro_level) {
+static void clayBuiltUp(bool all) {
     for (const float radius : {0.12f, 0.25f})
         for (const float wave : {1.0f, 0.25f}) {
+            if (!all && (radius > 0.2f || wave != 0.25f)) continue;
             const Mesh level = rippled(640, 0.3f * radius, wave * radius);
             const Shown shown(level);
             BVH tree;
             tree.build(level);
             for (const bool invert : {false, true}) {
+                if (invert && !all) continue;
                 MeshRay ray;
                 ray.begin(level, tree);
                 for (int k = 0; k < 200; ++k) {
@@ -550,6 +579,8 @@ TEST(mesh_ray_clay_built_up_on_a_micro_level) {
             }
         }
 }
+TEST(mesh_ray_clay_built_up_on_a_micro_level) { clayBuiltUp(false); }
+TEST(nightly_mesh_ray_clay_built_up_on_a_micro_level) { clayBuiltUp(true); }
 
 // A rule reads Point::from as the place where the stroke found the point: so it is, asked for a picture's point without moving it and moved dab after dab.
 TEST(screen_sculpt_a_rules_from_is_the_strokes_start) {
