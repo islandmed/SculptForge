@@ -365,7 +365,7 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
     Laid l;
     l.held = d.rule, l.brush = d.brush, l.x = d.x, l.y = d.y, l.r = r, l.at = at, l.invR = 1.0f / r, l.focal = d.focal, l.share = d.share, l.sign = d.invert ? -1.0f : 1.0f;
     l.mesh = {PlaneKernel::forDab(d.brush, p, -p.viewDir, p.center), d.share, d.rule ? d.rule.get() : ruleOf(d.brush), glm::normalize(turn[1])};
-    l.mesh.ray = ray;
+    l.mesh.ray = ray, l.mesh.full = p.radius * full / r;
     PlaneKernel& k = l.mesh.kernel;
     const auto fromGrid = [&] {
         k.center = ground_ && told_ ? where : touched(p.center, p.radius, ray); // (a place asked of the mesh stays: only the plane is the grid's)
@@ -378,7 +378,7 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
         size_t there = 0;
         if (!known) where = meanPlace(*ground_, l.mesh, !only);
         PickSmoother shown = steady_; // (a dab only shown reads it and doesn't feed it)
-        if (!(toldRadius_ > 0.0f)) where = steady(only ? shown : steady_, where, p.radius * full / r); // (else the picker has)
+        if (!(toldRadius_ > 0.0f)) where = steady(only ? shown : steady_, where, l.mesh.full); // (else the picker has)
         const bool asked = gather(where, std::max(l.mesh.reach(), 1.5f * k.r));
         const size_t on = planeOn(asked ? asking_.near : *ground_, l.mesh, !asked && !only, &where, &there);
         const bool all = asked ? asking_.level == 0 : allThere(k.center, k.r, r);
