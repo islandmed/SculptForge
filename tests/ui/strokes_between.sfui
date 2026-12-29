@@ -16,6 +16,7 @@ click "Standard##brush.standard"
 wait 0.3
 remember mesh_state_hash none
 expect_value undo_steps == 0
+env SF_PICTURE_LAY_DELAY_MS 1000
 env SF_SPREAD_LAST_MS 60000
 
 # A command.

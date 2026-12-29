@@ -2,7 +2,6 @@
 # Two quick strokes on the picture: the first is on the mesh and still on its way to the card, the second waits for that (SF_SPREAD_HOLD_MS holds it there). No stroke is
 # active then as far as the sculptor knows. What a panel changes on the model by itself, without a command, waits for the second one or places it first:
 # the preview of Make panel (it hides faces while a slider is held) and the Morph slider (it moves the surface).
-run ui_look look=classic layout=classic
 run new_sphere subdivisions=6
 camera 0 0
 key f
@@ -14,6 +13,8 @@ run mask_clear
 click "Morph##tool.morph"
 click "Store Morph Target##morph"
 expect_value morph_target == 1
+click "Parts##tool.part"
+wait 0.5
 expect "Extract/Make panel"
 wait_idle 30
 remember mesh_points_hash none
@@ -26,6 +27,7 @@ wait 0.3
 expect_value picture_strokes == 1
 
 # Make panel's slider, held while the second stroke waits: no face goes away under it, and the preview is there once it is placed.
+env SF_PICTURE_LAY_DELAY_MS 1000
 env SF_SPREAD_LAST_MS 60000
 env SF_SPREAD_HOLD_MS 9000
 view_drag 0.39 0.56 0.43 0.53 0.2
@@ -53,6 +55,8 @@ expect_value undo_steps == $base
 expect_value mesh_points_hash == $none
 
 # The Morph slider, dragged to its end while the second one waits: both strokes are on the model first, then the stored shape comes back over them.
+click "Morph##tool.morph"
+wait 0.5
 env SF_SPREAD_HOLD_MS 9000
 view_drag 0.39 0.56 0.43 0.53 0.2
 view_drag 0.41 0.50 0.46 0.55 0.2
