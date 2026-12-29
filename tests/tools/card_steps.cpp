@@ -118,7 +118,7 @@ int kept() {
     gl::GetProgramiv(program, GL_LINK_STATUS, &linked);
     if (!linked) return std::printf("the kept places' program does not link\n"), 1;
     const auto at = [&](const char* n) { return gl::GetUniformLocation(program, n); };
-    const Mesh ball = makeIcosphere(6);
+    const Mesh ball = makeIcosphere(7); // (80 clusters: with 20 both sides had all of theirs from the first step on)
     UploadOrder order;
     order.build(ball);
     const auto from = order.fromGpu();
@@ -173,7 +173,10 @@ int kept() {
 
     ElasticPath path; // 10 s to and fro
     path.begin(glm::vec3(0.4f, 0.0f, std::sqrt(0.84f)), 0.15f, KelvinletSettings{}); // (small: clusters join under way)
-    for (int i = 0; path.run().whole < 300; ++i) path.dragTo(glm::vec3(i % 2 ? 0.1f : 0.6f, 0.05f * float(i % 7), 0.95f + 0.02f * float(i % 3)), 0.9f);
+    for (int i = 0; path.run().whole < 300; ++i) { // (on the ball, and a little higher each time)
+        const float across = i % 2 ? 0.1f : 0.6f, up = std::min(0.04f * float(i), 0.7f);
+        path.dragTo(glm::vec3(across, up, std::sqrt(1.0f - across * across - up * up)), 0.9f);
+    }
     path.dragTo(glm::vec3(0.35f, 0.1f, 1.0f), 0.9f);
     const CardRun drag = path.run();
     CardKept keep;
