@@ -973,6 +973,7 @@ TEST(screen_sculpt_no_tile_goes_while_a_stroke_is_done_again_or_laid) {
         for (size_t i = 0; i < points.size(); ++i) streamed.positions[points[i]] += moves[i];
         CHECK(farthest(whole, laid) > 0.0f);
         CHECK(farthest(laid, streamed) == 0.0f);
+    }
 }
 
 // A plane whose points go along asks for their normals alone; one that asks the mesh gets the whole points. In whatever order: the same bits.

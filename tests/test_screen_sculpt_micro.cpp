@@ -700,13 +700,19 @@ public:
         return true;
     }
     void laid(const ScreenSculpt::OnMesh& dab) override { ray_.add(dab); }
-    void within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) const override { tree_.queryVertices(mesh_, centre, radius, points); }
-    float moved(const glm::vec3& centre, float radius) const override { return ray_.moved(centre, radius); }
+    void within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points) override {
+        tree_.queryVertices(mesh_, centre, radius, points);
+        std::erase_if(points, [&](uint32_t v) { return !keep(v); });
+    }
+    float moved(const glm::vec3& centre, float radius, size_t since = 0) const override { return ray_.moved(centre, radius, since); }
+    size_t dabsLaid() const override { return ray_.dabsLaid(); }
     Stands point(uint32_t v) override {
         const MeshRay::At& at = ray_.at(v);
-        return {at.x, at.normal, at.lean, at.weight};
+        return {at.x, at.normal, at.lean, at.weight, at.otherWeight, at.otherLean};
     }
-    void ask(std::span<const uint32_t> points) override { ray_.ask(points); }
+    glm::vec3 place(uint32_t v) override { return ray_.place(v); }
+    void ask(std::span<const uint32_t> points, const glm::vec3& centre, float radius) override { ray_.ask(points, centre, radius); }
+    void normals(std::span<const uint32_t> points, glm::vec3* out) override { ray_.normals(points, out); }
     bool weighs() const override { return false; }
     std::vector<double> casts; // ms of each pen's own line
     std::vector<char> straight; // each dab: the pen's own line of sight met something (else a place beside it was looked for)
