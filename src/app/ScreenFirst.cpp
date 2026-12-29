@@ -1223,6 +1223,13 @@ void App::afterLiftWatch() {
         coarser += !same(g, f);
         ++compared, sent += g.sent;
         const auto [off, let, near, far] = apart(g, f);
+        const size_t at = size_t(&g - a.frames.data());
+        long long moved = -1;
+        if (at > 0 && a.frames[at - 1].rgba.size() == g.rgba.size()) {
+            moved = 0;
+            for (size_t i = 0; i < g.rgba.size(); i += 4) moved += std::memcmp(&a.frames[at - 1].rgba[i], &g.rgba[i], 3) != 0;
+        }
+        SDL_Log("TRY frame %zu: sent %d, samples %d (finished %d), coarse %d (%d), scale %.2f (%.2f), proxy %d, off %lld, at most %d, changed from the one before %lld", at, int(g.sent), g.samples, f.samples, int(g.coarse), int(f.coarse), double(g.scale), double(f.scale), int(g.proxy), off, far, moved);
         most = std::max(most, far);
         if (!worstFrame || off > worst) worstFrame = &g;
         worst = std::max(worst, off), excused = std::max(excused, let), outline = std::max(outline, near);

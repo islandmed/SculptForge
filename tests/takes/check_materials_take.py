@@ -125,6 +125,13 @@ def main():
             fails.append(f"{name}: the picture is off by {100 * share:.1f} % of the change (a plain Lit Sphere: {100 * plain:.1f} %), {pixels} pixels")
     for f in fails:
         print("FAIL", f)
+    if fails:  # (the try: its pictures and what the app said)
+        keep = os.path.join(os.path.dirname(root), "ui-shots", "try-materials-" + str(os.getpid()))
+        os.makedirs(keep)
+        for k in (0, 1):
+            for p in glob.glob(os.path.join(root, f"shot-{k}-*.png")):
+                shutil.copy(p, keep)
+        print("\n".join([l for l in log.splitlines() if "picture stroke" in l or "Hardware" in l or "View frame" in l or "begins on" in l][:70]))
     return 1 if fails else 0
 
 
