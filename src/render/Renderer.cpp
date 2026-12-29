@@ -6127,6 +6127,7 @@ void Renderer::uploadCoarseAttributes(MeshSlot& s) {
 }
 
 void Renderer::noteGpuFrame(double gpuMs, uint64_t drawnTriangles, double cpuBeforeDrawMs, bool waiting, bool full, bool wasTry) {
+    SDL_Log("TRY gpu frame: %.1f ms, %.1f before the drawing, strokes %d, hidden %d, %llu triangles, moving %d", gpuMs, cpuBeforeDrawMs, int(waiting), int(waitHidden_), (unsigned long long)drawnTriangles, int(proxyUsed_));
     if (waiting) {
         const double ms = gpuMs - std::max(cpuBeforeDrawMs, 0.0);
         waitSlow_ = ms > 100.0 ? waitSlow_ + 1 : 0;
@@ -6388,8 +6389,8 @@ bool parseViewLightRole(const std::string& text, ViewLight::Role& out) {
 }
 
 void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings) {
-    // (three frames over 100 ms even from the coarse levels: the surface as the mesh has it, whole, until the view rests or the strokes change)
-    waitHidden_ = settings.motionProxy && waitSlow_ >= 3;
+    static const bool hide = [] { const char* v = std::getenv("SF_TRY_HIDE"); return v && *v == '1'; }(); // (a try: the rule as it was)
+    waitHidden_ = hide && settings.motionProxy && waitSlow_ >= 3;
     const bool waits = waitsFor(s.id);
     if (s.micro) {
         drawMicro(s, active, flat, litsphere, settings);
