@@ -91,6 +91,38 @@ void cardMove(const CardRun& run, std::span<const glm::vec4> numbers, const Grab
     }
 }
 
+static void cardMoveMany(const CardRun& run, std::span<const glm::vec4> numbers, const GrabField* shares, std::span<const uint32_t> which, std::span<const glm::vec3> from,
+                  std::span<glm::vec3> to) {
+    const int steps = int(numbers[0].x), copies = int(numbers[0].y), head = int(numbers[0].z), step = int(numbers[0].w);
+    const int first = int(kCardHead) + copies * head;
+    std::vector<float> share(size_t(copies) * kCardLanes, 1.0f);
+    std::vector<uint8_t> moves(size_t(copies), 1);
+    for (size_t b = 0; b < which.size(); b += kCardLanes) {
+        const size_t n = std::min<size_t>(kCardLanes, which.size() - b);
+        alignas(64) float x[kCardLanes], y[kCardLanes], z[kCardLanes];
+        for (size_t k = 0; k < kCardLanes; ++k) { // (a short end is filled up with its last point)
+            const glm::vec3& p = from[which[b + std::min(k, n - 1)]];
+            x[k] = p.x, y[k] = p.y, z[k] = p.z;
+        }
+        if (shares)
+            for (int c = 0; c < copies; ++c) {
+                float* s = share.data() + size_t(c) * kCardLanes;
+                bool any = false;
+                for (size_t k = 0; k < kCardLanes; ++k) {
+                    glm::vec3 slope;
+                    s[k] = k < n ? cardShare(*shares, which[b + k], uint32_t(c), slope) : 0.0f;
+                    any |= s[k] > 0.0f;
+                }
+                moves[size_t(c)] = any;
+            }
+        for (int i = 0; i < steps * copies; ++i) {
+            const int c = i % copies;
+            if (moves[size_t(c)]) run.kind->lanes(numbers.data() + int(kCardHead) + c * head, numbers.data() + first + i * step, x, y, z, share.data() + size_t(c) * kCardLanes);
+        }
+        for (size_t k = 0; k < n; ++k) to[b + k] = glm::vec3(x[k], y[k], z[k]);
+    }
+}
+
 glm::vec3 cardNormal(const glm::mat3& F, const glm::vec3& n) {
     const glm::vec3 out = glm::cross(F[1], F[2]) * n.x + glm::cross(F[2], F[0]) * n.y + glm::cross(F[0], F[1]) * n.z;
     const float len = glm::length(out);
@@ -285,6 +317,7 @@ bool Sculptor::layCard(Mesh& mesh, BVH& bvh, const CardRun& run, std::span<const
     const std::vector<glm::vec4> numbers = cardNumbers(run, mirrors, shares, 0);
     std::vector<glm::vec3> place(region.size());
     poolFor(region.size(), [&](size_t b, size_t e) {
+        if (run.kind->lanes) return cardMoveMany(run, numbers, shares, std::span(region).subspan(b, e - b), mesh.positions, std::span(place).subspan(b, e - b));
         for (size_t i = b; i < e; ++i) {
             place[i] = mesh.positions[region[i]];
             cardMove(run, numbers, shares, region[i], cardPoint(run, mesh, region[i]), place[i], nullptr);

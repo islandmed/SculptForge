@@ -96,6 +96,33 @@ void move(const CardRun&, const glm::vec4* head, const glm::vec4* step, const Ca
     u += d * a + r * (b * rd);
     if (G) *G += glm::outerProduct(d * (2.0f * (dA * W + A * dW)) + r * (2.0f * (dB * W + B * dW) * rd), r) + glm::outerProduct(r * b, d) + glm::mat3(b * rd);
 }
+// The same for kCardLanes points, operation for operation (no fused multiply-adds in this program, and a square root is exact: the same bits).
+void lanes(const glm::vec4* head, const glm::vec4* step, float* x, float* y, float* z, const float* share) {
+    const float cut = head[2].x, cut2 = cut * cut, beta = head[0].w, norm = head[1].w, edge = 0.7f * cut, soft = 0.3f * cut;
+    const float px = step[0].x, py = step[0].y, pz = step[0].z, dx = step[1].x, dy = step[1].y, dz = step[1].z;
+    alignas(64) float rx[kCardLanes], ry[kCardLanes], rz[kCardLanes], r2[kCardLanes], A[kCardLanes], B[kCardLanes];
+    for (int k = 0; k < kCardLanes; ++k) rx[k] = x[k] - px, ry[k] = y[k] - py, rz[k] = z[k] - pz, r2[k] = rx[k] * rx[k] + ry[k] * ry[k] + rz[k] * rz[k];
+    int in = 0;
+    for (int k = 0; k < kCardLanes; ++k) in += r2[k] < cut2 ? 1 : 0;
+    if (in == 0) return;
+    float a3[3][kCardLanes], b3[3][kCardLanes];
+    for (int j = 0; j < 3; ++j) {
+        const float e2 = head[0][j] * head[0][j], w = head[1][j], one = 1.0f - beta, half = 0.5f * e2;
+        for (int k = 0; k < kCardLanes; ++k) {
+            const float inv = 1.0f / std::sqrt(r2[k] + e2), inv3 = inv * inv * inv;
+            a3[j][k] = w * (one * inv + half * inv3), b3[j][k] = w * (beta * inv3);
+        }
+    }
+    for (int k = 0; k < kCardLanes; ++k) A[k] = norm * (a3[0][k] + a3[1][k] + a3[2][k]), B[k] = norm * (b3[0][k] + b3[1][k] + b3[2][k]);
+    for (int k = 0; k < kCardLanes; ++k) {
+        float t = (std::sqrt(r2[k]) - edge) / soft;
+        t = t < 0.0f ? 0.0f : t;
+        t = t > 1.0f ? 1.0f : t;
+        const float W = 1.0f - t * t * (3.0f - 2.0f * t), rd = rx[k] * dx + ry[k] * dy + rz[k] * dz, a = A[k] * W, brd = B[k] * W * rd;
+        const float s = r2[k] < cut2 ? share[k] : 0.0f;
+        x[k] += (dx * a + rx[k] * brd) * s, y[k] += (dy * a + ry[k] * brd) * s, z[k] += (dz * a + rz[k] * brd) * s;
+    }
+}
 float reach(const CardRun& run, const glm::vec4*) { return run.head[2].x; }
 float most(const CardRun& run, size_t copies) { // (the pull at the centre is the whole of it: elsewhere less)
     float way = 0.0f;
@@ -106,7 +133,7 @@ float most(const CardRun& run, size_t copies) { // (the pull at the centre is th
 } // namespace
 
 const CardKind& elasticGrabCard() {
-    static const CardKind kind{"ElasticGrab", {CardNumber::Plain, CardNumber::Plain, CardNumber::Plain}, {CardNumber::Place, CardNumber::Way}, 0, true, move, reach, most, kElasticGrabSH};
+    static const CardKind kind{"ElasticGrab", {CardNumber::Plain, CardNumber::Plain, CardNumber::Plain}, {CardNumber::Place, CardNumber::Way}, 0, true, move, reach, most, kElasticGrabSH, lanes};
     return kind;
 }
 

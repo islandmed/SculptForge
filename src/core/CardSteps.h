@@ -56,7 +56,11 @@ struct CardKind {
     // void card<name>(int head, int step, CardPoint p, vec3 x, mat3 way, inout vec3 u, inout mat3 G)
     // with cardNumber(head + i), cardNumber(step + i) for the numbers above and cardMap(uv) for the map.
     const char* shader;
+    // `move` for kCardLanes points at once, to the bit, for laying: x, y, z += what the step moves them * share. Null: point by point. Only for kinds that
+    // read nothing of the point but where it stands. (Plain loops of a fixed length, which the compiler makes vectors of: Elastic Grab at 28M, 3 s of laying.)
+    void (*lanes)(const glm::vec4* head, const glm::vec4* step, float* x, float* y, float* z, const float* share) = nullptr;
 };
+inline constexpr int kCardLanes = 16;
 
 // A picture the steps read (a stamp): bilinear, clamped at its edges, worked out alike on the card and here.
 struct CardMap {
