@@ -12,6 +12,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <thread>
 
 using namespace sf;
 
@@ -148,6 +149,37 @@ TEST(library_folders_and_listing) {
     CHECK(fileKindForTab(LibraryTab::Image, "/a/head.obj") == AssetKind::Folder);
     CHECK(findBuiltinAssets("").empty());
     fs::remove_all(root);
+}
+
+// A file added in the very second of the last scan is seen at the next check (a snapshot saved, another file put beside it at once).
+TEST(library_scanner_same_second) {
+    const fs::path dir = fs::path(tempPath("sf_library_scanner"));
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    const auto second = std::chrono::floor<std::chrono::seconds>(fs::file_time_type::clock::now()) - std::chrono::hours(1);
+    const auto stamp = [&](int ms) { fs::last_write_time(dir, fs::file_time_type(second + std::chrono::milliseconds(ms))); };
+    FolderScanner scanner;
+    const auto accept = [](const std::string& p) { return fileKindForTab(LibraryTab::QuickSave, p); };
+    const auto listed = [&](double now) { // one check at `now`, and the scan it may have started
+        const std::string d = dir.string();
+        scanner.get(d, "quicksave", accept, true);
+        scanner.poll(now);
+        for (int i = 0; i < 5000 && scanner.busy(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            scanner.poll(now);
+        }
+        const auto* l = scanner.get(d, "quicksave", accept, true);
+        return l ? int(l->size()) : -1;
+    };
+    touch(dir / "first.sfproj");
+    stamp(300);
+    CHECK(listed(1) == 1);
+    touch(dir / "second.sfproj");
+    stamp(600);
+    CHECK(listed(2) == 1); // (the folder is looked at every five seconds)
+    CHECK(listed(10) == 2);
+    CHECK(listed(20) == 2); // nothing changed: the same list
+    fs::remove_all(dir);
 }
 
 TEST(quicksave_files) {

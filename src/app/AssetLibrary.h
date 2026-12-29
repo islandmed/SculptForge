@@ -114,7 +114,7 @@ private:
     struct Listing {
         std::vector<AssetEntry> entries;
         bool ready = false;
-        int64_t stamp = 0;    // folder mtime the listing was made at
+        int64_t stamp = 0;    // folder mtime the listing was made at (the file system's own ticks)
         double checkedAt = 0; // last stat
         Accept accept;
         bool newestFirst = false;
