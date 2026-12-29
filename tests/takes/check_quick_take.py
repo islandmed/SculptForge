@@ -216,10 +216,16 @@ def ahead():
     want("rest", log, "taken at rest: the view and the model's facts", 2)
     want("rest", log, "skipped (a take checks", 0)
     want("rest", log, "no picture is taken at rest here", 0)
-    log, _ = play("mirror", "quick_mirror_ahead", SF_PICTURE_SYMMETRY="1", SF_PICTURE_AHEAD="check")
-    want("mirror", log, "(taken ahead)", 1)
-    want("mirror", log, "taken now: the same to the bit", 1)
-    want("mirror", log, "twins made at rest", 2)  # before the press, and after the undo
+    log, out = play("mirror", "quick_mirror_ahead", SF_PICTURE_SYMMETRY="1", SF_PICTURE_AHEAD="check")
+    want("mirror", log, "(taken ahead)", 3)
+    want("mirror", log, "taken now: the same to the bit", 3)
+    want("mirror", log, "twins made at rest", 2)  # once a mesh: the first ball's is kept over the undo, the second ball's is new
+    if not all(os.path.exists(os.path.join(out, n + ".ply")) for n in ("kept", "anew")):
+        fails.append("mirror: an export is missing")
+    else:
+        kept, anew = points(os.path.join(out, "kept.ply")), points(os.path.join(out, "anew.ply"))
+        if apart(kept, anew) != 0:
+            fails.append(f"mirror: the stroke with the list kept over the undo is not the one with the list made anew: {apart(kept, anew):.6f} apart")
     want("mirror", log, "the mirrored points found their twins", 0)  # (never at the lay)
     want("mirror", log, "NOT THE SAME", 0)
     log, _ = play("restless", "quick_ahead_restless", SF_PICTURE_AHEAD="restless")
