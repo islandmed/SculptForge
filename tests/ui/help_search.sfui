@@ -5,7 +5,8 @@ run new_sphere subdivisions=4
 camera 0 0
 expect_value help_search_broken == 0
 expect_value help_search_providers >= 1
-expect_value help_search_ms < 500 # under 5 ms a search (x 100); the floor tier is checked in REPORT.md
+remember help_search_ms shown_help_search_ms # (a name that starts with shown_: the log of a run tells it on a pass too)
+expect_value shown_help_search_ms < 500 # under 5 ms a search (x 100); the floor tier is checked in REPORT.md
 
 # Right-click: the box is at the top, with the menu under it.
 button_drag right 0.3 0.35 0.3 0.35 0.1
