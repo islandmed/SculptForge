@@ -20,6 +20,9 @@ expect_value right_tray_open == 1
 # Add to the top shelf: Dynamic was there, behind Options. It moves (no second copy) to just after the tools, in sight, and flashes.
 click "Viewport Look##tool.display"
 expect "Tool/Wireframe##display"
+# (the last section opens at the sheet's lower edge: how much of it shows depends on the rows above. A finger swipes the panel up first.)
+touch_drag_at 0.93 0.95 0.93 0.75
+wait 0.5
 touch_hold "Tool/Wireframe##display"
 expect_value touch_pin_menu == 1
 click "Add to the top shelf"
