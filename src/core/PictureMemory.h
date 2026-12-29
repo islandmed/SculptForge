@@ -16,7 +16,7 @@ namespace sf {
 
 class PictureMemory {
 public:
-    static constexpr size_t kMost = size_t(1536) << 20; // ... and never more than a quarter of what was free at the press
+    static constexpr size_t kMost = size_t(1536) << 20; // ... and never more than a quarter of what was free at the press, with what is kept here already
     static constexpr size_t kSpare = size_t(64) << 20;  // so much before the end something has to go: its owner needs a moment for it
     // In the order they go: read at rest; the ray's corners (it asks the mesh then); older pages of what is laid ahead that are still being read (the pen is given
     // no newer ones then), the boxes with them; the points laid ahead. The ray's boxes, the
@@ -27,9 +27,9 @@ public:
         static PictureMemory one;
         return one;
     }
-    // A stroke begins, and so much memory is free (0: unknown).
+    // A stroke begins, and so much memory is free (0: unknown). What is kept here is no longer free, but it is ours to give: without it the limit would shrink as it fills.
     void press(size_t free) {
-        limit_.store(free ? std::min(kMost, free / 4) : kMost, std::memory_order_relaxed);
+        limit_.store(free ? std::min(kMost, (free + all()) / 4) : kMost, std::memory_order_relaxed);
         needed_.store(0, std::memory_order_relaxed);
         peak_.store(0, std::memory_order_relaxed);
         told();

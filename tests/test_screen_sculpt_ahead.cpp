@@ -724,7 +724,8 @@ TEST(picture_memory_goes_in_one_order) {
     CHECK(m.restMustGo() && m.mustGo(Kind::Corners) && !m.mustGo(Kind::Copies) && m.room(Kind::Ahead, 500 * mb));
     m.has(Kind::Rest, 0), m.has(Kind::Corners, 0);
     CHECK(!m.restMustGo() && !m.mustGo(Kind::Corners) && m.all() == 1084 * mb && m.peak() == 1684 * mb);
-    m.press(4000 * mb); // 1000 MB in all
+    m.press(4000 * mb - m.all()); // 1000 MB in all: what is kept already is no longer free, and counts as before
+    CHECK(m.limit() == 1000 * mb);
     CHECK(m.mustGo(Kind::Copies) && !m.mustGo(Kind::Ahead) && m.peak() == 1084 * mb);
     CHECK(m.room(Kind::Ahead, 776 * mb) && !m.room(Kind::Ahead, 777 * mb)); // (beside the lay's lists alone)
 }
@@ -767,7 +768,7 @@ TEST(picture_memory_adds_up_what_several_keep) {
     m.add(Kind::Weights, 56 * mb), m.has(Kind::Lists, 7), m.has(Kind::Lists, 0);
     CHECK(m.of(Kind::Weights) == size_t(56 * mb) && !m.room(Kind::Ahead, size_t(457 * mb)) && m.room(Kind::Ahead, size_t(456 * mb)));
     m.add(Kind::Weights, -56 * mb);
-    m.press(size_t(2400 * mb)), m.add(Kind::Corners, -150 * mb), m.has(Kind::Copies, size_t(200 * mb));
+    m.press(size_t(2400 * mb) - m.all()), m.add(Kind::Corners, -150 * mb), m.has(Kind::Copies, size_t(200 * mb));
     CHECK(!m.mustGo(Kind::Copies));
 }
 
@@ -815,7 +816,7 @@ TEST(picture_memory_short_the_pen_is_given_no_newer_pages) {
         worker.feed(s.get(), {s->all[k]});
         for (int i = 0; i < 5000 && worker.figures().dabs < k + 1; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
         if (k % 7 == 0) has = worker.seen(s.get()), with += has != nullptr; // (a slow one: it keeps older pages)
-        if (k == 30) account.press(4 * (account.of(Kind::Ahead) + account.of(Kind::Lists) + PictureMemory::kSpare)); // room for the points, for no copies
+        if (k == 30) account.press(4 * (account.of(Kind::Ahead) + account.of(Kind::Lists) + PictureMemory::kSpare) - account.all()); // room for the points, for no copies
     }
     CHECK(with > 0 && worker.figures().unshown && !worker.figures().over && !worker.seen(s.get()));
     has.reset();
