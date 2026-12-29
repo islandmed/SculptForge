@@ -283,6 +283,7 @@ jobs:
       CCACHE_DEPEND: 'true' # include files from the compiler's own dependency list (-MD, /showIncludes): no extra preprocessor run
       SF_TEST_BUDGET: 150 # seconds per test (tools/test/run.py); software OpenGL is several times slower than the PC's GPU
       SF_DEPS_CACHE: .deps # downloads: cmake/Fetch.cmake, tools/ci/fetch.sh
+      SF_JOB: ${{ matrix.name }} (${{ matrix.shard }}/${{ matrix.shards }}) # this job's name as the run's job list has it (tools/ci/second_tries.py)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Downloads (cmake/Fetch.cmake's archives and pinned tools, kept by hash by tools/ci/fetch.sh)
@@ -400,11 +401,11 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           xvfb-run -a -s "-screen 0 1920x1080x24" env LIBGL_ALWAYS_SOFTWARE=1 \
-            python3 tools/test/run.py --build build --junit build/ctest.xml --result build/red.tsv --remeasure-later build/remeasure.json -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
+            python3 tools/test/run.py --build build --junit build/ctest.xml --result build/red.tsv --second-tries build/second-tries.json --remeasure-later build/remeasure.json -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
       - name: Test (C++ and Python API; the UI tests below)
         id: test_macos
         if: runner.os == 'macOS'
-        run: python3 tools/test/run.py --build build --junit build/ctest.xml --result build/red.tsv --remeasure-later build/remeasure.json -- -C Release -LE ui -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
+        run: python3 tools/test/run.py --build build --junit build/ctest.xml --result build/red.tsv --second-tries build/second-tries.json --remeasure-later build/remeasure.json -- -C Release -LE ui -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
       # The UI tests that matter most on a Mac: start-up, the update banner and one-click update, menus, the stubbed file
       # dialogs, Retina-size windows and UI scales. The runner is a VM without a GPU of its own; the app draws with SDL's
       # Cocoa driver and Apple Software Renderer (OpenGL 4.1, on the CPU) in the runner's logged-in session (11-29: correct at 1600 to 5120 px,
@@ -413,7 +414,7 @@ jobs:
         id: test_macos_ui
         if: runner.os == 'macOS'
         run: >
-          python3 tools/test/run.py --build build --junit build/ctest-ui.xml --result build/red-ui.tsv --remeasure-later build/remeasure-ui.json -- -C Release -L ui -LE nightly -j 3
+          python3 tools/test/run.py --build build --junit build/ctest-ui.xml --result build/red-ui.tsv --second-tries build/second-tries-ui.json --remeasure-later build/remeasure-ui.json -- -C Release -L ui -LE nightly -j 3
           -R '^ui_(startup_splash|first_run_modal_order|update_check|self_update|self_update_mac|prefs_updates_1440|prefs_updates_2880|menu_stable|menu_click_through|right_click_menu|no_native_dialogs|ui_scale|ui_scale_900|ui_scale_prefs_1440|ui_scale_prefs_2880|hidpi_5k|save_waits_export)$'
       - name: Test (C++, Python API, UI tests with Mesa llvmpipe)
         id: test_windows
@@ -424,8 +425,20 @@ jobs:
           # ccache above, tools/ci/fetch.sh).
           7z e .deps\351fc8c8b695878ffb3eaa044b3ead08672a48b1a045e3c3e3975811df0f6695-mesa3d-26.2.4-release-msvc.7z x64/opengl32.dll x64/libgallium_wgl.dll -obuild/Release -y | Out-Null
           $env:GALLIUM_DRIVER = 'llvmpipe'
-          python tools/test/run.py --build build --junit build/ctest.xml --result build/red.tsv --remeasure-later build/remeasure.json -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
+          python tools/test/run.py --build build --junit build/ctest.xml --result build/red.tsv --second-tries build/second-tries.json --remeasure-later build/remeasure.json -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # What passed only on its second try, and what stayed red: one list per job, also an empty one. The merge queue wants one from every
+      # test job in the run's job list before it moves main (tools/ci/second_tries.py); an upload that failed stops it there, not here.
+      - name: Second tries (upload)
+        if: ${{ !cancelled() && (steps.test_linux.outcome != 'skipped' || steps.test_macos.outcome != 'skipped' || steps.test_windows.outcome != 'skipped') }}
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: second-tries-${{ matrix.key }}-${{ matrix.shard }}-a${{ github.run_attempt }}
+          path: build/second-tries*.json
+          if-no-files-found: warn
+          retention-days: 14
       # The budget's second look, with its own time: each over-budget test of the steps above, alone. Red as
       # "remeasure: N over budget" or "remeasure ran out of time: not measured", never silently green. (The name starts
       # with "Test": scripts/release.sh reruns a red test step's job once.)

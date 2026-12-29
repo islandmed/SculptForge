@@ -320,6 +320,10 @@ Every tier runs ctest through `tools/test/run.py --build build [-- ctest args]`:
   (the stage summary and `~/Work/.sf/logs/flaky.md` carry that reason), added to
   `tests/flaky.md` (by pc.sh, t0.sh and t1.sh), and doesn't fail the run. A test listed there twice gets the label
   `flaky`, and a failure then never blocks a release. Its owner fixes it or deletes it.
+- **Second tries stop a landing**: every test job of `ci.yml` uploads what passed only on the rerun (`--second-tries FILE`, also an
+  empty list). `scripts/merge-queue.sh` reads them before it moves main (`tools/ci/second_tries.py`): a name that isn't on the
+  confirmed list, or a job without its list, leaves main alone and keeps the green commit. After the word for that commit the
+  same command goes on without a new CI. (`run --serial` lands by the PR's own checks and has no such stop.)
 - **Budget**: a test slower than `--budget` seconds fails the run. For the `sculptforge_tests` shards, each TEST
   case counts on its own.
   A test over budget in the parallel run (full `-j10` load) is run once more **alone** on the same build, a ctest entry

@@ -19,7 +19,9 @@ export TMPDIR="$S/tmp" SF_HOLD_MAIN="$S/hold-main" SF_BATCH_GO="$S/go" SF_PROMOT
 mkdir -p "$TMPDIR" "$S/go" "$S/bin"
 # the queue asks for live runs on staging before it pushes: a stand-in gh, never the real one. $S/live holds a run's id while one is live.
 printf '#!/bin/sh\n[ "$1 $2" != "run list" ] || [ ! -e "%s/live" ] || cat "%s/live"\nexit 0\n' "$S" "$S" > "$S/bin/gh"
-chmod +x "$S/bin/gh"; export PATH="$S/bin:$PATH"
+sed -i "1a . \"$ROOT/tests/fake_gh_second_tries.sh\"" "$S/bin/gh"; chmod +x "$S/bin/gh"; export PATH="$S/bin:$PATH"
+export SECOND="$S/second" SF_SECOND_TRIES="$S/second-tries" SF_HERDR="$S/bin/herdr"; mkdir -p "$SECOND" "$SF_SECOND_TRIES"
+printf '#!/bin/sh\necho "$*" >> "%s/told"\necho agent_prompted\n' "$SECOND" > "$S/bin/herdr"; chmod +x "$S/bin/herdr"
 GO=$S/go/$V USED=$S/go/used/$V
 
 sed -n '/^BATCH_GO=/,/^\[ \$MODE != stage \] || stage_go$/p' "$ROOT/scripts/release.sh" | sed '$d' > "$S/go.sh"
@@ -43,7 +45,7 @@ commit() { echo "$1" > "$1.txt"; git add -A; git commit -qm "$1"; git rev-parse 
 git init -q --bare -b main "$S/origin.git"
 git clone -q "$S/origin.git" "$S/w" 2>/dev/null
 cd "$S/w"; git checkout -q -B main
-mkdir -p scripts tools/ci tools/release; cp "$ROOT/scripts/merge-queue.sh" scripts/; cp "$ROOT/tools/ci/no_revert.py" "$ROOT/tools/ci/site_lane.txt" tools/ci/
+mkdir -p scripts tools/ci tools/release; cp "$ROOT/scripts/merge-queue.sh" scripts/; cp "$ROOT/tools/ci/no_revert.py" "$ROOT/tools/ci/second_tries.py" "$ROOT/tools/ci/site_lane.txt" tools/ci/
 cp "$ROOT/tools/release/paperwork_only.py" tools/release/
 base=$(commit base); git push -q origin main; git tag v1.0.0
 
