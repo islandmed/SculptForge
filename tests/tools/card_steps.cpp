@@ -54,6 +54,12 @@ void main() {
 )";
 const char* kFS = "#version 330 core\nflat in vec4 vOut;\nout vec4 fragColor;\nvoid main() { fragColor = vOut; }\n";
 
+Document makeDoc(const Mesh& mesh) {
+    Document d;
+    d.setMesh(Mesh(mesh));
+    return d;
+}
+
 GLuint shader(GLenum kind, const std::string& text) {
     const GLuint s = gl::CreateShader(kind);
     const char* p = text.c_str();
