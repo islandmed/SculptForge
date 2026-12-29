@@ -1166,10 +1166,19 @@ Taken readAtRest(const Mesh& mesh) {
     return all;
 }
 
+// Points whose weight, or how fast it grows there, is another in b.
+size_t otherWeights(const Taken& a, const Taken& b) {
+    CHECK(a.who == b.who);
+    size_t n = 0;
+    for (size_t i = 0; i < std::min(a.who.size(), b.who.size()); ++i)
+        n += (a.held ? a.weights[i] : 1.0f) != (b.held ? b.weights[i] : 1.0f) || (a.held ? a.leans[i] : glm::vec3(0.0f)) != (b.held ? b.leans[i] : glm::vec3(0.0f));
+    return n;
+}
+
 } // namespace
 
 // What a mask holds is read at rest with the points. Each way it, or the hidden faces, can change before the next press: the stroke is to the bit the one that
-// reads all of it at the press. `differs`: and not the one before the change, so an old weight would show.
+// reads all of it at the press. `changes`: some weights are others then, and the stroke is not the one before, so an old weight would show; else not one is.
 TEST(screen_sculpt_weights_read_before_the_press_are_never_old_ones) {
     const Hills h;
     Document doc = makeDoc(Mesh(h.mesh));
@@ -1179,7 +1188,7 @@ TEST(screen_sculpt_weights_read_before_the_press_are_never_old_ones) {
     const auto run = [&](const char* name, const Args& args = {}) { CHECK(reg.execute(doc, name, args).ok); };
     struct Way {
         const char* name;
-        bool differs;
+        bool changes;
         std::function<void()> change;
     };
     const Way ways[] = {
@@ -1192,11 +1201,11 @@ TEST(screen_sculpt_weights_read_before_the_press_are_never_old_ones) {
              CHECK(doc.mesh.hasMask() && std::count(doc.mesh.mask.begin(), doc.mesh.mask.end(), 1.0f) > 1000);
          }},
         {"blur", true, [&] { run("mask_blur", {{"iterations", 4.0}}); }},
-        {"undo of it", true, [&] { run("undo"); }},
+        {"undo of the blur", true, [&] { run("undo"); }},
         {"invert", true, [&] { run("mask_invert"); }},
         {"face group from it", false, [&] { run("facegroup_from_mask"); }},
         {"hide all but the group", true, [&] { run("isolate_facegroup", {{"group", double(doc.mesh.facegroupAt(0))}}); }},
-        {"undo of it", true, [&] { run("undo"); }},
+        {"undo of the hiding", true, [&] { run("undo"); }},
         {"a Micro level and back", false, [&] { run("micro_divide", {{"level", 2.0}}), run("micro_delete"); }},
         {"clear", true, [&] { run("mask_clear"); }},
         {"hide with no mask", true, [&] { run("isolate_facegroup", {{"group", double(doc.mesh.facegroupAt(0))}}); }},
@@ -1208,14 +1217,16 @@ TEST(screen_sculpt_weights_read_before_the_press_are_never_old_ones) {
         Taken still = taken;
         CHECK(sameDabs(strokeOver(h, doc.mesh, &still), before)); // (nothing changed: what was read is what the press reads)
         w.change();
-        CHECK(!taken.holds(doc.mesh, 32)); // before the renderer has it,
+        if (w.changes) CHECK(!taken.holds(doc.mesh, 32)); // before the renderer has it,
         doc.mesh.clearDirty();
-        CHECK(!taken.holds(doc.mesh, 32)); // and after
+        const bool holds = taken.holds(doc.mesh, 32); // and after
+        const size_t changed = otherWeights(taken, readAtRest(doc.mesh)), old = holds ? changed : 0; // old: what the press would take for true
         const auto now = strokeOver(h, doc.mesh, nullptr);
         const bool same = sameDabs(strokeOver(h, doc.mesh, &taken), now), other = !sameDabs(before, now);
-        std::printf("weights read at rest, then %s: %s, %s\n", w.name, same ? "the new ones" : "OLD ONES", other ? "another stroke than before" : "the stroke as before");
-        CHECK(same);
-        CHECK(other == w.differs);
+        const bool good = old == 0 && same && (changed > 0) == w.changes && other == w.changes;
+        std::printf("weights read at rest, then %-24s %5zu changed, %5zu OLD ONES at the press, the stroke %s a fresh one's, %s before: %s\n", w.name, changed, old, same ? "is" : "ISN'T",
+                    other ? "another than" : "as", good ? "green" : "RED");
+        CHECK(good);
     }
 }
 
