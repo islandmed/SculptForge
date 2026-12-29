@@ -88,6 +88,8 @@ wait 0.5
 expect_value picture_dabs_waiting == 0
 wait_idle 30
 expect_value mesh_state_hash == $asis
+camera 0 0
+wait_idle 30
 
 # A save right at the lift, dabs still waiting: the file has the whole stroke. And the brush's size changed then is not for the dabs that waited.
 run undo
