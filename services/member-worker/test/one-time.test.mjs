@@ -241,6 +241,32 @@ test("mails: one a day, five in 30 days, then a person is told; a request nobody
     assert.equal(MAIL_GAP_S, DAY);
 });
 
+test("the first evening: a code used up is followed by the next at once; one still unused holds the next for a day", async () => {
+    const env = await fresh();
+    await enrol(env, code(1)); // (the welcome's)
+    await granted(env, code(1), A);
+    pass(env);
+    await refusedAsUnknown(env, code(1), B);
+    assert.equal((await op(env, "due")).due[0].code, true);
+    assert.equal(await enrol(env, code(2), "next"), 200);
+    pass(env);
+    await refusedAsUnknown(env, code(1), B); // (typed again before the mail was read)
+    assert.equal((await op(env, "due")).due[0].code, false);
+    pass(env);
+    await granted(env, code(2), B);
+    assert.equal((await op(env, "due")).due[0].code, true); // (used now)
+    for (const n of [3, 4, 5]) {
+        assert.equal(await enrol(env, code(n), "next"), 200);
+        assert.equal(await signOut(env, code(n), n % 2 ? C : D, (await op(env, "signins", { customer: CUS })).devices[0].id.padEnd(64, "0")), 200);
+        pass(env);
+        await granted(env, code(n), n % 2 ? C : D);
+        pass(env);
+        await ask(env, code(n), "9".repeat(64));
+    }
+    const { due, capped } = await op(env, "due"); // (five in 30 days all the same)
+    assert.deepEqual([due[0].code, capped], [false, [CUS]]);
+});
+
 test("told: what the member was told about goes, what came since stays; drop ends the request", async () => {
     const env = await before(A);
     await granted(env, OLD, B, { name: "Tab S9" });

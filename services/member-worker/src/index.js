@@ -37,7 +37,7 @@ export const MAX_REPLACED = 8;            // replaced codes remembered per membe
 export const REPLACED_KEEP_S = 100 * 86400; // ...this long: everything made with one has run out by then (token.OWN_LIFETIME)
 export const CODE_LIFE_S = 7 * 86400;     // one-time codes: how long a new one opens a device
 export const OLD_CODE_LIFE_S = 30 * 86400; // ...and one from before them, from the moment ONE_TIME was first "1"
-export const MAIL_GAP_S = 86400;          // ...a member is mailed one code in this time
+export const MAIL_GAP_S = 86400;          // ...a member is mailed one code in this time, while the last one is unused
 export const MAIL_MAX = 5;                // ...and at most this many in MAIL_WINDOW_S
 export const MAIL_WINDOW_S = 30 * 86400;
 export const WANTED_KEEP_S = 14 * 86400;  // ...a request for one that nobody answered is dropped after this
@@ -706,7 +706,9 @@ export class Issuer {
                 if (p.op === "due") {
                     if (!this.oneTime()) continue;
                     const sent = this.mailed(cust), full = sent.length >= MAIL_MAX;
-                    const code = this.wants(cust) && !full && !sent.some((t) => t > this.nowS() - MAIL_GAP_S);
+                    // (The gap holds only while the last code made is still unused: a second device on the first evening gets its own at once.)
+                    const waiting = sent.some((t) => t > this.nowS() - MAIL_GAP_S) && !(await this.known(cust.code))?.spent;
+                    const code = this.wants(cust) && !full && !waiting;
                     if (this.wants(cust) && full) capped.push(customer);
                     const devices = (cust.notices || []).map((d) => ({ name: d.n || "", day: d.t }));
                     if ((code || devices.length) && due.length < 20) due.push({ customer, code, owned: !!(await this.ctx.storage.get(`y:${customer}`)), devices });

@@ -53,7 +53,8 @@ With `ONE_TIME = "1"` a code is good for one sign-in, not for as long as somebod
 - **A used or expired code on a new device is an unknown code:** the same answer after the same minimum time, under the same
   limits. The member is noted as needing a code. The onboarding tool reads that (`due`), makes one, registers it (`next`) and mails
   it to the address on record. No answer to an app ever says so. The service itself knows no address.
-- **A code mailed and not used stays good** when another is asked for. One mail a day and five in 30 days per member; past that
+- **A code mailed and not used stays good** when another is asked for. One mail a day while the last code is unused (once it is used, the next goes out at once)
+  and five in 30 days per member; past that
   `due` lists the member under `capped`, and a person looks.
 - **A code from before** opens one more device within 30 days of the first time the switch was on. It never gets the list of
   devices and can't sign one out. The member is mailed a new one after that sign-in.
