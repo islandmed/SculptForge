@@ -80,6 +80,12 @@ def quick():
                 fails.append(f"{name}: the stroke {stroke} moved nothing")
             elif name != "processor-may" and mesh(name, stroke + "-after") != mesh("today", stroke + "-after"):
                 fails.append(f"{name}: the stroke {stroke} is not today's")
+    # As people have it, with dabs left out: no two plays are alike then, so only the count says that the mesh got every other dab, once. (4: so few may wait that some are left out.)
+    script = open(os.path.join(takes, "quick_parts.sfui")).read()
+    thinned = os.path.join(root, "quick_parts_thinned")
+    open(thinned + ".sfui", "w").write(script + "expect_value dabs_thinned > 0\n")
+    log, _ = play("parts-thinned", thinned, SF_PICTURE_FAIL="2", SF_STROKE_BACKLOG="4")
+    want("parts-thinned", log, "no picture to paint on, the mesh takes this stroke (it would go by the processor)", 1)
 
 
 def points(path):  # x, y, z of every vertex

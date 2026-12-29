@@ -1150,8 +1150,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "clay_deep_picture") return double(app_.pictureKeptDeep_); // points of the last stroke laid that Clay found far below its plane and weighs by where: a stroke of the picture
     if (name == "clay_deep_mesh") return double(app_.doc_.sculptor.clayKeptDeep()); // the same, of the brush on the mesh
     if (name == "dabs_thinned") return double(app_.dabsThinned_); // dabs the brush on the mesh left out to keep up with the pointer, since the start
-    if (name == "dabs_asked") return double(app_.dabQueue_.given()); // dabs given to the queue since the start (each stroke's first one too, where the solver thread or a picture takes it)
-    if (name == "dabs_unaccounted") return double(app_.dabQueue_.given()) - double(app_.dabsThinned_) - double(app_.dabsRun_.load()); // ... not run yet and not left out: 0 once a stroke is laid, below 0 where one ran twice
+    if (name == "dabs_asked") return double(app_.dabsMade_); // dabs cut from the pointer's way since the start, counted before they are queued (each stroke's first one too, where the solver thread or a picture takes it)
+    if (name == "dabs_unaccounted") return double(app_.dabsMade_) - double(app_.dabsThinned_) - double(app_.dabsRun_.load()); // ... not run yet and not left out: 0 once a stroke is laid, below 0 where one ran twice
     if (name == "picture_strokes_not_ahead") return double(app_.pictureLaid_) - double(app_.pictureAheadUsed_.load()); // ... of them, those without a dab laid beside the pen
     if (name == "picture_memory_given_back") return double(app_.pictureGivenBack_.load()); // so often, at rest
     if (name == "picture_dabs_again_ahead") return app_.pictureAhead_ ? double(app_.pictureAhead_->doneAgain()) : 0.0; // dabs of the stroke in hand done again beside the pen by now

@@ -833,6 +833,7 @@ private:
     void screenFirstHeld();
     uint64_t pictureNumber_ = 0;
     size_t dabsThinned_ = 0; // dabs left out because the stroke fell behind the pointer (DabQueue::thin), since the start (tests)
+    size_t dabsMade_ = 0; // dabs cut from the pointer's way, before they are queued, since the start (tests)
     std::atomic<size_t> dabsRun_{0}; // dabs taken from the queue and run, on either thread, since the start (tests)
     size_t pictureKeptDeep_ = 0; // points of the last one laid that a Clay dab found far below its plane (tests)
     std::atomic<size_t> pictureAgainAhead_{0}; // strokes on a standing picture, done again beside the pen, all or part (tests)

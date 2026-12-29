@@ -561,6 +561,7 @@ void App::commitSolverBatch() {
 }
 
 void App::queueDab(const PathDab& d) {
+    ++dabsMade_;
     dabQueue_.push(d);
     if (!asyncStroke_) return;
     auto v = std::make_shared<QueuedView>(QueuedView{partCamera(), canvasRect(), dabSettings()});
