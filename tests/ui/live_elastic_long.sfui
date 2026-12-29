@@ -14,6 +14,7 @@ brush_size 70
 wait_idle 30
 
 # The whole list to the end: what the drag is.
+snapshot
 env SF_CARD_LAY_FROM 0
 stroke 0.62 0.42 0.64 0.41 0.1 hold
 mouse_move 0.655 0.40

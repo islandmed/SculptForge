@@ -32,7 +32,7 @@ TEST(card_steps_derivative_is_the_ways) {
         const std::vector<glm::vec4> numbers = cardNumbers(run, copies, nullptr, 0);
         float worst = 0.0f;
         size_t moved = 0;
-        for (uint32_t v = 0; v < ball.vertexCount(); v += 7) {
+        for (uint32_t v = 0; v < ball.vertexCount(); v += 3) {
             const auto go = [&](const glm::vec3& at, glm::mat3* way) {
                 glm::vec3 x = at;
                 CardPoint p;

@@ -91,7 +91,10 @@ wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
 expect_value undo_steps == 2
-expect_value moved_exact == 0
+# (a held press is played back with other frames between its points: the same way, summed in other parts, so not the same last bits)
+print moved_exact
+print moved_max
+expect_value moved_max < 0.0005
 key ctrl+z
 wait_value strokes_waiting == 0 30
 wait_idle 30
