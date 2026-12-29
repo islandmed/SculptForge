@@ -80,8 +80,8 @@ std::string CoveredShells::counts() const {
 void CoveredShells::layBegins() const {
     static_assert(sizeof(std::atomic<uint64_t>) == sizeof(uint64_t));
     if (!ok_ || !pixelsWanted_) return;
-    // (calloc's pages: made as they are met)
-    store_.reset(static_cast<std::atomic<uint64_t>*>(std::calloc(size_t(v_.width) * size_t(v_.height), sizeof(uint64_t))), std::free);
+    // (calloc's pages: made as they are met. One a pixel for what lies in front, then one a pixel for what lies under that)
+    store_.reset(static_cast<std::atomic<uint64_t>*>(std::calloc(2 * size_t(v_.width) * size_t(v_.height), sizeof(uint64_t))), std::free);
 }
 
 CoveredShells::Front CoveredShells::front(int px, int py) const {
@@ -104,7 +104,8 @@ CoveredShells::Front CoveredShells::front(int px, int py) const {
 }
 
 // True only where the pixel alone can tell. The pixel's ray goes through its middle, not through the point: a point in front of what it meets, its own shell there,
-// a miss, another shell or a step round about: not told.
+// a miss, another shell or a step round about: not told. Nor is a point that isn't the first thing under what covers it: skin risen under a lid can fold over itself,
+// and the point's own ray meets that fold first, which leaves it free. (Told by the lid alone, such points stayed where they were while the skin round them rose.)
 bool CoveredShells::coveredAtPixel(float px, float py, float z, uint32_t own) const {
     if (!store_ || own == ~0u || !(px >= 1.0f && py >= 1.0f && px < float(v_.width - 1) && py < float(v_.height - 1))) return false;
     const int x = int(px), y = int(py);
@@ -114,6 +115,32 @@ bool CoveredShells::coveredAtPixel(float px, float py, float z, uint32_t own) co
         const Front a = front(x + dx, y + dy), b = front(x - dx, y - dy);
         if (a.shell != at.shell || b.shell != at.shell || std::abs(a.z + b.z - 2.0f * at.z) > lift_ || !(z > std::max(a.z, b.z) + lift_)) return false;
     }
+    // How deep the first surface under the front's shell lies at a pixel; -1: none found. Kept like the front, in the store's second half.
+    const auto under = [&](int px, int py) {
+        std::atomic<uint64_t>& kept = store_.get()[(size_t(v_.height) + size_t(py)) * size_t(v_.width) + size_t(px)];
+        if (const uint64_t word = kept.load(std::memory_order_relaxed)) return std::bit_cast<float>(uint32_t(word)); // (the upper half says that it was asked)
+        const Front top = front(px, py);
+        const float nx = (float(px) + 0.5f) / float(v_.width) * 2.0f - 1.0f, ny = (float(py) + 0.5f) / float(v_.height) * 2.0f - 1.0f;
+        const glm::vec4 a = back_ * glm::vec4(nx, ny, -1.0f, 1.0f), b = back_ * glm::vec4(nx, ny, 1.0f, 1.0f);
+        const glm::vec3 near = glm::vec3(a) / a.w, way = glm::normalize(glm::vec3(b) / b.w - near);
+        const float z0 = -(v_.view * glm::vec4(near, 1.0f)).z, slope = -(v_.view * glm::vec4(way, 0.0f)).z, past = 0.05f * lift_;
+        float found = -1.0f, t = (top.z - z0) / slope + past;
+        for (int k = 0; k < 6; ++k) { // (a lid has two walls)
+            RayHit hit;
+            if (!bvh_.raycast(mesh_, near + way * t, way, hit)) break;
+            t += hit.t;
+            if (shells_->id[mesh_.triangles[hit.triangle].x] != top.shell) {
+                found = z0 + slope * t;
+                break;
+            }
+            t += past;
+        }
+        kept.store(uint64_t(1) << 32 | std::bit_cast<uint32_t>(found), std::memory_order_relaxed);
+        return found;
+    };
+    for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -1; dx <= 1; ++dx)
+            if (!(z <= under(x + dx, y + dy) + lift_)) return false;
     return true;
 }
 
