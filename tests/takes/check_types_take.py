@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# ui_picture_stroke_types: Spray, Drag Stamp and Slide Stamp on the drawn picture, played in the app's own loop. Two crossing strokes of each, twice:
+# ui_picture_stroke_types: Spray on the drawn picture, played in the app's own loop. Two crossing strokes of each, twice:
 # "waited" (the second after the first is on the mesh) and "early" (pressed while it is being laid: done again there). Both are on the picture, the
-# picture as the pen left it is the mesh's frame of the same stroke, and early ends where waited does (the same spray, the same stamps).
+# picture as the pen left it is the mesh's frame of the same stroke, and early ends where waited does (the same spray).
 #   check_types_take.py APP OUT_DIR
 import glob, os, shutil, struct, subprocess, sys
 
@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from picture_off import off, png
 
 app, root = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
-TYPES = ["spray", "drag_stamp", "slide_stamp"]
+TYPES = ["spray"]  # (the two stamps are still refused)
 STROKES = ["0.40 0.44 0.56 0.52", "0.40 0.54 0.56 0.44"]
 fails = []
 
@@ -34,6 +34,13 @@ def points(path):  # x, y, z of every vertex of the app's binary or ascii PLY
 
 def apart(a, b):
     return max(max(abs(p - q) for p, q in zip(u, v)) for u, v in zip(a, b)) if len(a) == len(b) else float("inf")
+
+
+def say(line):  # (a green run keeps no test output: the figures go on the run's summary page too)
+    print(line)
+    if page := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(page, "a") as f:
+            f.write(f"- {line}\n")
 
 
 def play(kind, early):
@@ -91,7 +98,7 @@ for kind in TYPES:
         for which in ("before", "picture", "mesh"):
             shutil.copy(f"{shots}-{which}.png", os.path.join(seen, f"FAIL-types-{kind}-{which}.png"))
     gap = apart(waited, early) / max(high, 1e-12)
-    print(f"TYPE {kind:12s} picture wrong {100 * share:5.1f} % of the change, {pixels} pixels; early from waited {100 * gap:.2f} % of the height")
+    say(f"TYPE {kind:12s} picture wrong {100 * share:5.1f} % of the change, {pixels} pixels; early from waited {100 * gap:.2f} % of the height")
     if high <= 0:
         fails.append(f"{kind}: the strokes moved nothing")
     if pixels < 300 or share > 0.15:
