@@ -117,6 +117,7 @@ std::string brushOriginText(const struct BrushRecipe& recipe);
 bool AssetTile(const char* id, ImTextureID texture, const char* glyph, const std::string& label, float thumbSize,
                bool selected, const char* badge = nullptr, bool dim = false, int labelLines = 1);
 // Draws the 1.5x hover "glow" of the tile under the mouse (call once the grid is drawn).
-void AssetTileHoverGlow();
+// `draw` false: this grid has none (its tiles only lift).
+void AssetTileHoverGlow(bool draw = true);
 
 } // namespace sf

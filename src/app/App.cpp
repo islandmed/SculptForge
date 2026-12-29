@@ -4329,6 +4329,8 @@ void App::runCommand(const std::string& name, const Args& args) {
     }
     // Polygon mode: the selection has its own steps of undo (PolySelHistory), and Ctrl+Z takes whichever is newest.
     if ((name == "undo" || name == "redo") && polySelUndo(name == "redo")) return;
+    if (name == "undo" && macros_.runDepth == 0 && commandSource_.empty() && recipePartUndo()) return; // (PanelRecipeParts.cpp)
+    if (name == "redo" && macros_.runDepth == 0 && commandSource_.empty()) recipePartRedo();
     if ((name == "poly_select" || name == "poly_mode") && polyMode_ && polySelDepth_ == 0 && macros_.runDepth == 0 &&
         commandSource_.empty()) {
         polySelStep([&] { runCommand(name, args); });

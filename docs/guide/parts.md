@@ -84,7 +84,7 @@ Click **Append** and choose:
   Pick a picture, then click on the sculpt to place the part, or press and drag to size and turn it; dragging the picture onto
   the sculpt works too. It follows the surface, and goes in just deep enough for its rim to close. Then change its measures with
   the sliders, or drag the **Size**, **Turn** and **Depth** handles on it. **Keep as Part** leaves it a Part of its own, **Join** makes it
-  one with the sculpt, **Cut out** cuts its shape out of it; you can change your mind until you press **Done**. A click on a placed
+  one with the sculpt, **Cut out** cuts its shape out of it; you can change your mind until you press **Done**, and **Undo** right after it takes the part away again. A click on a placed
   part brings its sliders back, until you sculpt on it. (Commands: `parts_list`, `parts_place`, `parts_set`, `parts_finish`.)
   Powered by [Sculta](https://github.com/wrong-nebula/sculta), an open-source project by wrong-nebula (MIT). Sculta is a separate
   project; it doesn't make or endorse SculptForge.

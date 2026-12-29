@@ -95,6 +95,18 @@ struct RecipePartsState {
     uint32_t clicked = 0;
     ImVec2 clickedAt{};
 
+    // Parts placed or changed here and left with Done. Undo is per Part and Done goes back to the sculpt, so Undo right after it
+    // would find nothing: it follows these instead (recipePartUndo), as long as nothing else happened on either Part.
+    struct Left {
+        uint32_t part = 0, host = 0;
+        size_t floor = 0; // undo goes back to this many steps; 0: the part was placed here, so it goes as a whole
+        bool closed = false; // Done was pressed: the marks count
+        Document::StackMark partMark, hostMark;
+    };
+    std::vector<Left> left;
+    std::vector<uint32_t> taken;   // Parts that recipePartUndo took away
+    std::vector<uint32_t> results; // Parts that Join or Cut out made here
+
     double longestMs = 0.0; // tests: the panel's longest work in one frame
 
     ~RecipePartsState() {
@@ -210,6 +222,17 @@ void App::closeRecipeParts() {
     recipePartCommit(true);
     State& s = *recipeParts_;
     if (insertMeshKey_ == "recipe") stopInsert();
+    for (State::Left& l : s.left) {
+        const int part = partIndex(doc_, l.part), host = partIndex(doc_, l.host);
+        if (l.closed || part < 0 || host < 0) continue;
+        l.closed = true;
+        l.partMark = Document::stackMark(doc_.partUndo(part));
+        l.hostMark = Document::stackMark(doc_.partUndo(host));
+    }
+    std::erase_if(s.left, [&](const State::Left& l) { // taken away again, joined or cut (its own undo has it), or only looked at
+        const int part = partIndex(doc_, l.part);
+        return !l.closed || part < 0 || !doc_.parts[size_t(part)].visible || doc_.partUndo(part).undoCount() <= l.floor;
+    });
     // Back to the sculpt, so the next stroke goes there and not on the bolt.
     if (const int host = partIndex(doc_, s.host); s.view == State::View::Part && !s.result && host >= 0 && doc_.activePartInfo().id == s.part)
         runCommand("part_select", {{"index", double(host)}});
@@ -218,6 +241,45 @@ void App::closeRecipeParts() {
     s.placed = s.fitting = s.cutWaits = false;
     s.placing.reset();
     recipePartDragged_ = false;
+}
+
+// Undo on the sculpt right after Done: the part placed last goes again (Redo brings it back), or its last changes do.
+bool App::recipePartUndo() {
+    if (!recipeParts_ || recipePartsOpen() || recipeParts_->left.empty()) return false;
+    const State::Left l = recipeParts_->left.back();
+    const int part = partIndex(doc_, l.part), host = partIndex(doc_, l.host);
+    if (part < 0 || host != doc_.activePart || host < 0) return false;
+    if (!(Document::stackMark(doc_.partUndo(part)) == l.partMark) || !(Document::stackMark(doc_.partUndo(host)) == l.hostMark)) return false;
+    recipeParts_->left.pop_back();
+    runCommand("part_select", {{"index", double(part)}});
+    if (!lastCommandOk_) return true;
+    while (partIndex(doc_, l.part) >= 0 && doc_.activePartInfo().id == l.part && doc_.undo.undoCount() > l.floor) {
+        if (UndoRecord* step = doc_.undo.lastUndo(); step && step->part && step->part->id == l.part) // (it may lead to the part placed before)
+            step->part->returnTo = l.host; // Undo and Redo both work from the sculpt
+        runCommand("undo");
+        if (!lastCommandOk_) break;
+    }
+    if (partIndex(doc_, l.part) < 0) recipeParts_->taken.push_back(l.part);
+    if (const int back = partIndex(doc_, l.host); partIndex(doc_, l.part) < 0 && back >= 0 && back != doc_.activePart)
+        runCommand("part_select", {{"index", double(back)}});
+    return true;
+}
+
+// Several taken away by Undo wait at the sculpt: once the first is back, with nothing of its own left to redo, Redo goes on with the next.
+void App::recipePartRedo() {
+    if (!recipeParts_ || recipePartsOpen() || doc_.canRedo() || !doc_.awayRedo.step) return;
+    const std::vector<uint32_t>& taken = recipeParts_->taken;
+    const int at = partIndex(doc_, doc_.awayRedo.activeId);
+    if (at < 0 || at == doc_.activePart || std::find(taken.begin(), taken.end(), doc_.awayRedo.step->id) == taken.end()) return;
+    if (Document::stackMark(doc_.partUndo(at)) == doc_.awayRedo.at) runCommand("part_select", {{"index", double(at)}});
+}
+
+// What Join and Cut out made is shown alone because the two it was made of are hidden: that isn't Solo to the user.
+bool App::recipePartResultShown() const {
+    if (!recipeParts_) return false;
+    const uint32_t now = doc_.activePartInfo().id;
+    if (std::find(recipeParts_->results.begin(), recipeParts_->results.end(), now) == recipeParts_->results.end()) return false;
+    return std::none_of(doc_.parts.begin(), doc_.parts.end(), [](const Part& p) { return !p.visible && p.shownBeforeSolo == 1; });
 }
 
 void App::drawRecipePartsButton() {
@@ -290,6 +352,8 @@ void App::recipePartPlaceNow(const Args& args) {
     const PartRecipeUse use = s.use;
     editRecipePart(doc_.activePart);
     s.host = host;
+    s.left.back().host = host;
+    s.left.back().floor = 0; // (placed just now: undo takes it away)
     s.use = use;
     s.placed = true;
 }
@@ -307,6 +371,10 @@ void App::editRecipePart(int part) {
     }
     s.view = State::View::Part;
     s.part = doc_.activePartInfo().id;
+    if (std::none_of(s.left.begin(), s.left.end(), [&](const State::Left& l) { return l.part == s.part && !l.closed; })) {
+        std::erase_if(s.left, [&](const State::Left& l) { return l.part == s.part; });
+        s.left.push_back({s.part, part > 0 ? doc_.parts[size_t(part) - 1].id : 0, doc_.undo.undoCount(), false, {}, {}});
+    }
     s.host = part > 0 ? doc_.parts[size_t(part) - 1].id : 0; // (parts_place puts it right below its sculpt)
     s.result = 0;
     s.mode = State::Keep;
@@ -410,6 +478,7 @@ void App::recipePartFinishMode(int mode) {
     runCommand("parts_finish", {{"mode", std::string(mode == State::Join ? "join" : "cut")}, {"on", doc_.parts[size_t(host)].name}});
     if (!lastCommandOk_) return;
     s.result = doc_.activePartInfo().id;
+    s.results.push_back(s.result);
     s.mode = State::Mode(mode);
 }
 
@@ -791,7 +860,7 @@ void App::drawRecipePartsPanel() {
             }
         }
     }
-    AssetTileHoverGlow();
+    AssetTileHoverGlow(false); // (the tile lifts a little; the big picture would cover the names beside it)
     ImGui::Dummy(ImVec2(0, 6.0f * ui));
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     ImGui::TextWrapped("%s", kExactPartsCredit);

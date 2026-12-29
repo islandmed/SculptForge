@@ -419,8 +419,9 @@ bool SortMenu(const char* id, std::string& pref, bool packs) {
     return changed;
 }
 
-void AssetTileHoverGlow() {
+void AssetTileHoverGlow(bool draw) {
     Glow& g = glow();
+    if (!draw) g.frame = -1;
     if (g.frame != ImGui::GetFrameCount() || !g.tex || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) return;
     if (ImGui::IsMouseDragging(ImGuiMouseButton_Left)) return;
     // the classic thumbnail glow: the hovered thumbnail pops out at 1.5x.

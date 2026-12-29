@@ -4533,6 +4533,9 @@ private:
     void recipePartRelease();
     bool recipePartEscape();
     void editRecipePart(int part);
+    bool recipePartUndo();              // Undo right after Done; true when it did something
+    void recipePartRedo();              // before Redo: to the sculpt where the next part it took away waits
+    bool recipePartResultShown() const; // the active Part is what Join or Cut out made
     void recipePartLive();
     void recipePartCommit(bool keep);
     void recipePartLetGo();  // a slider or handle was let go: one undo step, as soon as the worker has its shape

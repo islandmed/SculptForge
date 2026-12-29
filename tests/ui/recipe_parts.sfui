@@ -40,12 +40,15 @@ wait 0.5
 expect_value parts == 3
 expect_value recipe_parts_mode == 2
 expect_no_text "Drag a handle"
+# (its two sources are hidden: to the user that isn't Solo)
+expect_no_text "Exit Solo"
 shot recipe_parts_cut
 # Another choice takes the cut back first.
 click "Join"
 wait 0.5
 expect_value parts == 3
 expect_value recipe_parts_mode == 1
+expect_no_text "Exit Solo"
 shot recipe_parts_join
 click "Keep as Part"
 wait 0.3
@@ -55,6 +58,43 @@ click "###done"
 wait 0.2
 expect_value recipe_parts_open == 0
 expect_value active_part == 0
+# One Undo right after Done takes the part away, though the sculpt's own history is empty; Redo brings it back, then its slider.
+key ctrl+z
+wait 0.3
+expect_value parts == 1
+expect_value active_part == 0
+run redo
+expect_value parts == 2
+expect_value undo_steps == 1
+run redo
+expect_value undo_steps == 2
+# Opened again and changed: Undo after Done takes that change back, and the part stays.
+click "Parts/###recipeparts.edit"
+wait_value recipe_parts_busy == 0 60
+drag_item "##w" -20 0
+wait 0.3
+wait_value recipe_parts_busy == 0 60
+expect_value undo_steps == 3
+click "###done"
+wait 0.2
+expect_value active_part == 0
+key ctrl+z
+wait 0.3
+expect_value parts == 2
+expect_value undo_steps == 2
+# Joined and Done: still no Solo over the view, and one Undo gives the part back.
+click "Parts/###recipeparts.edit"
+wait_value recipe_parts_busy == 0 60
+click "Join"
+wait 0.5
+click "###done"
+wait 0.3
+expect_value parts == 3
+expect_no_text "Exit Solo"
+shot recipe_parts_joined_done
+key ctrl+z
+wait 0.3
+expect_value parts == 2
 # A new session with the saved project: the part is made again behind the picture, never on the app's own thread.
 run part_select index=1
 run save_project path=recipe-parts.sfproj
@@ -101,3 +141,30 @@ wait 0.3
 expect_text "Sculta Parts: Powered by Sculta, an open-source project by wrong-nebula (MIT)"
 expect_text "github.com/wrong-nebula/sculta"
 key escape
+# Two placed in a row, then Done: each Undo takes one away, the last first; Redo brings them back in order.
+run new_sphere subdivisions=5
+key f
+click "Parts/###recipeparts.open"
+wait 0.3
+click "rivet"
+wait_value recipe_parts_ready == 1 60
+stroke 0.5 0.62 0.5 0.62
+wait 0.5
+expect_value parts == 2
+stroke 0.5 0.35 0.5 0.35
+wait 0.5
+expect_value parts == 3
+click "###done"
+wait 0.2
+expect_value active_part == 0
+key ctrl+z
+wait 0.3
+expect_value parts == 2
+expect_value active_part == 0
+key ctrl+z
+wait 0.3
+expect_value parts == 1
+run redo
+expect_value parts == 2
+run redo
+expect_value parts == 3
