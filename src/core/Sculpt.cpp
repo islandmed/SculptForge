@@ -1331,7 +1331,7 @@ void Sculptor::moveVertices(Mesh& mesh, BVH& bvh, std::span<const uint32_t> vert
 }
 
 bool Sculptor::takeBack(Mesh& mesh, BVH& bvh) {
-    if (!active_ || !mesh.layers.empty()) return false;
+    if (!active_ || !mesh.layers.empty() || mesh.micro) return false;
     const UndoChannel<glm::vec3>& rec = record_.positions;
     if (rec.indices.empty()) return true;
     poolFor(rec.indices.size(), [&](size_t b, size_t e) { // (each point is in it once)
