@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // A mirrored stroke where the image is rounded (a plane that isn't along an axis through 0): of two twins only the one on the pen's side is reckoned, and the other
-// goes to its image, so they are twins afterwards too. For lay() and LayAhead::hand(), both by this: what they give is the same, to the bit.
+// goes to its image, so they are twins afterwards too. Not where a dab has two planes (one side masked, or other ground there): there each goes its
+// own way. For lay() and LayAhead::hand(), both by this: what they give is the same, to the bit.
 #pragma once
 
 #include "core/ScreenSculpt.h"
@@ -36,8 +37,14 @@ struct LayPairs {
         }
         const glm::vec3 first = dabs.front().kernel.center;
         if (glm::dot(pen, first - w.copy->point(first)) < 0.0f) pen = -pen;
+        planes(dabs);
     }
+    // To be told again when the dabs get their planes anew.
+    void planes(const std::vector<ScreenSculpt::OnMesh>& dabs) { two = mesh && std::any_of(dabs.begin(), dabs.end(), [](const ScreenSculpt::OnMesh& d) { return d.twoPlanes(); }); }
     explicit operator bool() const { return mesh != nullptr; }
+    // Some dab has two planes. Then a twin follows the reckoned one only if none such reached that one on its way (Point::parted). Till the first of them the two
+    // go each other's image's way, and it asks for both places, so it reaches both of them or neither.
+    bool two = false;
 
     // The one v goes with, if what holds the two back is alike: each side's dabs do to one what their images do to the other. Else v: it is reckoned itself.
     uint32_t with(uint32_t v) const {
@@ -55,8 +62,8 @@ struct LayPairs {
     }
     // A point without a twin: one on the plane stays on it: halfway between where it comes and that place's image, so what each
     // stroke rounds doesn't add up. Any other: `move`.
-    glm::vec3 alone(uint32_t v, const glm::vec3& move) const {
-        if (move == glm::vec3(0.0f) || twins->of[v] != v || !alike(v, v)) return move;
+    glm::vec3 alone(uint32_t v, const glm::vec3& move, bool parted) const {
+        if (move == glm::vec3(0.0f) || twins->of[v] != v || parted || !alike(v, v)) return move;
         const glm::vec3 &p = mesh->positions[v], off = glm::abs(p - way->copy->point(p));
         if (std::max({off.x, off.y, off.z}) > 2.0f * ScreenSculpt::Twins::within(p, p, way->copy->pivot)) return move;
         const glm::vec3 to = p + move;

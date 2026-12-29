@@ -103,7 +103,7 @@ const glm::vec3 kFar{0.6f, 0.0f, -1.1f};
 
 // Strokes with a mirror, one on the other. -> pairs of which neither point lies at the other's image after the last (at a plane through 0 that is both or none;
 // elsewhere the image is rounded, and one is all there can be). `off`: the farthest any point is from its image.
-size_t strokes(int count, float strength, bool before, const SymCopy& copy = acrossX(glm::vec3(0.0f)), float* off = nullptr) {
+size_t strokes(int count, float strength, bool before, const SymCopy& copy = acrossX(glm::vec3(0.0f)), float* off = nullptr, int* paired = nullptr) {
     const glm::vec3 at = copy.pivot + glm::vec3(1.6f, 0, 0);
     const float x = at.x;
     Mesh m = capsules({at, at + kFar}, 240, 280, copy);
@@ -150,6 +150,7 @@ size_t strokes(int count, float strength, bool before, const SymCopy& copy = acr
         std::vector<uint32_t> points;
         std::vector<glm::vec3> moves;
         pic.lay(m, scratch, points, moves);
+        if (paired) *paired += pic.inPairs();
         CHECK(!points.empty());
         CHECK(by.beginStroke(m, "Sculpt"));
         by.moveVertices(m, tree, points, moves);
@@ -205,9 +206,12 @@ TEST(screen_sculpt_mirrored_strokes_across_a_plane_off_the_origin_keep_the_pairs
     turned.m = glm::mat3(1.0f) - 2.0f * glm::outerProduct(across, across);
     for (const SymCopy& copy : {acrossX(glm::vec3(0.5f, 0.25f, -0.75f)), acrossX(glm::vec3(0.37f, -0.21f, 0.83f)), turned}) {
         float one = 0.0f, ten = 0.0f;
-        const size_t a = strokes(1, 0.2f, false, copy, &one), b = strokes(10, 0.06f, false, copy, &ten);
+        int paired = 0;
+        const size_t a = strokes(1, 0.2f, false, copy, &one, &paired), b = strokes(10, 0.06f, false, copy, &ten, &paired);
         std::printf("  pivot %.2f%s: pairs lost after one stroke %zu, after ten %zu; farthest from its image %.3g and %.3g\n", double(copy.pivot.x), copy.m[0].y != 0.0f ? ", turned" : "", a, b, double(one), double(ten));
+        std::printf("    laid in pairs: %d of 11 strokes\n", paired);
         CHECK(a == 0 && b == 0);
+        CHECK(paired == 11); // (else nothing is shown of them)
     }
 }
 
