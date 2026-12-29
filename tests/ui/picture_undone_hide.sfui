@@ -1,0 +1,31 @@
+# cold (the number of points that counts as heavy is read once per process)
+# After a hiding is undone nothing is hidden: the next stroke goes on the picture again, not the way it was before. While faces are hidden it does not.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+wait 0.2
+camera 0 0
+key f
+key x
+wait_value symmetry_x == 0 5
+wait_idle
+interactive_strokes picture
+brush_size 60
+click "Standard##brush.standard"
+wait 0.3
+expect_value picture_strokes == 1
+
+run hide_rect x0=0.5 x1=1 y0=-1 y1=1 inside=true
+wait_idle
+stroke 0.44 0.50 0.50 0.50 0.4
+wait_idle
+expect_value picture_strokes_laid == 0
+expect_value picture_strokes_before == 1
+run undo
+wait_idle
+
+run undo
+wait_idle
+stroke 0.44 0.50 0.50 0.50 0.4
+wait_value picture_strokes_laid == 1 30
+wait_idle
+expect_value picture_strokes_before == 0

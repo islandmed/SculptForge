@@ -263,6 +263,9 @@ void UndoStack::apply(UndoRecord& r, Mesh& mesh, BVH& bvh) {
     // Picking reads `hidden` directly, so the BVH needs no update.
     if (!r.hidden.empty()) {
         r.hidden.swapWith(mesh.ensureHidden());
+        // None hidden any more: no list, as before the first hiding (what asks hasHidden() would go on as if some were).
+        const bool some = std::any_of(r.hidden.indices.begin(), r.hidden.indices.end(), [&](uint32_t t) { return mesh.hidden[t] != 0; });
+        if (!some && std::all_of(mesh.hidden.begin(), mesh.hidden.end(), [](uint8_t h) { return h == 0; })) mesh.clearHidden();
         mesh.facesDirty = true;
     }
     if (!r.facegroups.empty()) {
