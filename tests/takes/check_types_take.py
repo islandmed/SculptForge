@@ -46,8 +46,8 @@ def deep(before, after, high):  # the height in radii of what moved: its radius 
     return high / max(sum((p - q) ** 2 for p, q in zip(v, middle)) ** 0.5 for v in moved)
 
 
-def shown(prefix):  # (share of the change wrong away from the outline, pixels there, wrong pixels on the outline, the most a pixel changed)
-    before, picture, mesh = (png(prefix + s) for s in ("-before.png", "-picture.png", "-mesh.png"))
+def shown(prefix, laid=None):  # (share of the change wrong away from the outline, pixels there, wrong pixels on the outline, the most a pixel changed)
+    before, picture, mesh = (png(prefix + "-before.png"), png(prefix + "-picture.png"), png((laid or prefix) + "-mesh.png"))  # (laid: another play's mesh)
     w, h, n, _ = mesh
     inside = [[[sum(f[3][y][x * n:x * n + 3]) > 186 for x in range(w)] for y in range(h)] for f in (before, mesh)]
 
@@ -79,16 +79,23 @@ def say(line):  # (a green run keeps no test output: the figures go on the run's
             f.write(f"- {line}\n")
 
 
-def play(kind, early):
-    name = f"{kind}-{'early' if early else 'waited'}"
+def other(stroke, aside, size):  # the same stamp 3 px aside (of the 960), or its drag a tenth shorter (a Drag Stamp's Size is its drag)
+    x0, y0, x1, y1 = map(float, stroke.split())
+    x1, y1 = x0 + (x1 - x0) * size, y0 + (y1 - y0) * size
+    return f"{x0 + aside / 960:.5f} {y0:.5f} {x1 + aside / 960:.5f} {y1:.5f}"
+
+
+def play(kind, early, aside=0, size=1.0):
+    name = f"{kind}-{'early' if early else 'waited'}" + (f"-aside{aside}" if aside else "") + (f"-size{size}" if size != 1.0 else "")
     out = os.path.join(root, name)
     user = os.path.join(out, "user")
     os.makedirs(user)
+    strokes = [other(s, aside, size if kind == "drag_stamp" else 1.0) for s in STAMPS.get(kind, STROKES)]
     done = ["wait_value picture_strokes_waiting == 0 60", "wait_value stroke_draining == 0 60", "wait_idle 30"]
-    lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "camera 0 0", "key f", "wait_idle 30", f"brush_size {60 if kind == 'slide_stamp' else 30}",
-             f"action stroke.type.{'drag_stamp' if kind == 'drag_outline' else kind}"] + (FULL if kind in STAMPS else []) + ["wait 1", "run export_ply path=before.ply", "wait_idle 30", f"drag_frames {STAMPS.get(kind, STROKES)[0]} 8 first"]
+    lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "camera 0 0", "key f", "wait_idle 30", f"brush_size {round(60 * size) if kind == 'slide_stamp' else 30}",
+             f"action stroke.type.{'drag_stamp' if kind == 'drag_outline' else kind}"] + (FULL if kind in STAMPS else []) + ["wait 1", "run export_ply path=before.ply", "wait_idle 30", f"drag_frames {strokes[0]} 8 first"]
     lines += ["wait_value picture_strokes_waiting == 1 2"] if early else done + ["wait 3"]  # (the mesh's shot of the first: 40 frames at rest)
-    lines += [f"drag_frames {STAMPS.get(kind, STROKES)[1]} 8 second"] + done + ["wait 3"] + ["run export_ply path=after.ply", "wait_idle 30"]
+    lines += [f"drag_frames {strokes[1]} 8 second"] + done + ["wait 3"] + ["run export_ply path=after.ply", "wait_idle 30"]
     script = os.path.join(out, "case.sfui")
     with open(script, "w") as f:
         f.write("\n".join(lines) + "\n")
@@ -125,17 +132,28 @@ for kind in TYPES:
         fails.append(f"{kind}: {e}")
         continue
     seen, shots = os.path.join(os.path.dirname(root), "ui-shots"), os.path.join(outs[0], "shot-0")
-    if pixels < 300 or share > 0.15:
+    if pixels < 300 or share > (0.05 if kind in ("drag_stamp", "slide_stamp") else 0.15):
         os.makedirs(seen, exist_ok=True)
         for which in ("before", "picture", "mesh"):
             shutil.copy(f"{shots}-{which}.png", os.path.join(seen, f"FAIL-types-{kind}-{which}.png"))
     gap = apart(waited, early) / max(high, 1e-12)
     say(f"TYPE {kind:12s} picture wrong {100 * share:5.1f} % of the change, {pixels} pixels, {edge} wrong on the outline; {tall:.2f} radii high, {most} levels; early from waited {100 * gap:.2f} % of the height")
-    if kind in ("drag_stamp", "slide_stamp") and (tall < 0.3 or most < 20):
-        fails.append(f"{kind}: too shallow to judge: {tall:.2f} radii high (0.3 wanted), {most} levels (20 wanted)")
+    if kind in ("drag_stamp", "slide_stamp") and (tall < 0.1 or most < 12):
+        fails.append(f"{kind}: too shallow to judge: {tall:.2f} radii high (0.1 wanted), {most} levels (12 wanted)")
     if high <= 0:
         fails.append(f"{kind}: the strokes moved nothing")
-    if pixels < 300 or share > 0.15:
+    bar = 0.05 if kind in ("drag_stamp", "slide_stamp") else 0.15
+    if bar == 0.05:  # the counter-proof: this comparison has to see a stamp 3 px aside, and one a tenth smaller
+        for what, aside, size in (("3 px aside", 3, 1.0), ("a tenth smaller", 0, 0.9)):
+            try:
+                seen_off = shown(os.path.join(outs[0], "shot-0"), os.path.join(play(kind, False, aside, size), "shot-0"))[0]
+            except (OSError, ValueError, AssertionError) as e:
+                fails.append(f"{kind} {what}: {e}")
+                continue
+            say(f"TYPE {kind:12s} against one {what}: {100 * seen_off:5.1f} % wrong (must be over the bar of 5)")
+            if seen_off <= bar:
+                fails.append(f"{kind}: the take can't see a stamp {what}: {100 * seen_off:.1f} %")
+    if pixels < 300 or share > bar:
         fails.append(f"{kind}: the picture is off by {100 * share:.1f} % of the change, {pixels} pixels")
     if gap > 0.08:
         fails.append(f"{kind}: pressed early it ends {100 * gap:.1f} % of the height from waited")
