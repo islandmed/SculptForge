@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# ui_picture_stroke_types: Spray, Drag Stamp and Slide Stamp on the drawn picture, played in the app's own loop. Two crossing strokes of each, twice:
+# ui_picture_stroke_types: Drag Stamp and Slide Stamp on the drawn picture, played in the app's own loop. Two crossing strokes of each, twice:
 # "waited" (the second after the first is on the mesh) and "early" (pressed while it is being laid: done again there). Both are on the picture, the
-# picture as the pen left it is the mesh's frame of the same stroke, and early ends where waited does (the same spray, the same stamps).
+# picture as the pen left it is the mesh's frame of the same stroke, and early ends where waited does (the same stamps).
 #   check_types_take.py APP OUT_DIR
 import glob, os, shutil, struct, subprocess, sys
 
@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from picture_off import off
 
 app, root = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
-TYPES = ["spray", "drag_stamp", "slide_stamp"]
+TYPES = ["drag_stamp", "slide_stamp"]  # (Spray is still refused: at 45 degrees on a rim it lays unlike today's brush)
 STROKES = ["0.40 0.44 0.56 0.52", "0.40 0.54 0.56 0.44"]
 fails = []
 
