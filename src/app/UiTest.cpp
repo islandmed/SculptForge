@@ -868,6 +868,7 @@ void Demo::fail(int line, const std::string& message) {
         return;
     }
     SDL_Log("FAIL %s", failures_.back().c_str());
+    app_.pictureHoldOver_ = true, app_.pictureHold_ = 0, app_.layGo(); // (a stroke the script holds: no later step lets it go, and the app would wait for it at its end)
     if (!shotDir_.empty()) shotRequest_ = shotDir_ + "/FAIL-line-" + std::to_string(line) + ".png";
     step_ = steps_.size(); // stop: later steps depend on this one
     // The frame loop still renders one more frame, so the failure screenshot shows the state.

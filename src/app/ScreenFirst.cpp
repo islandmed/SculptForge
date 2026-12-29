@@ -624,7 +624,7 @@ void App::screenFirstTwinsTaken() {
 }
 
 void App::screenFirstShow() {
-    if (const char* v = std::getenv("SF_PICTURE_HOLD")) { // (tests)
+    if (const char* v = pictureHoldOver_ ? nullptr : std::getenv("SF_PICTURE_HOLD")) { // (tests)
         int stages = 0, bit = 1;
         for (const char* stage : {"moved", "packing", "packed", "back"}) stages |= std::strstr(v, stage) ? bit : 0, bit *= 2;
         pictureHold_ = stages;

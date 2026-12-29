@@ -3773,7 +3773,7 @@ if(SCULPTFORGE_BUILD_TESTS)
       # ... and with that switched off the first check after Undo says so (else the test above would prove nothing).
       add_test(NAME ui_undo_while_landing_sees COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_while_landing.sfui --benchmark-no-video
                --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-while-landing_sees.csv --size 1280x720)
-      set_tests_properties(ui_undo_while_landing_sees PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION "picture_backs is 0, expected == 1" ENVIRONMENT
+      set_tests_properties(ui_undo_while_landing_sees PROPERTIES LABELS ui TIMEOUT 200 RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION "picture_backs is 0, expected == 1" ENVIRONMENT
         "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1;SF_UNDO_BROKEN=3")
       # Undo right after the lift, seven ways: the model is that of the strokes left, to the bit.
       add_test(NAME ui_undo_at_once COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_at_once.sfui --benchmark-no-video
