@@ -19,6 +19,7 @@ file/Blender  # File menu rows and sub-menus: the same actions are shelf tiles (
 file/Bridge  # (same)
 file/Maya  # (same)
 file/3ds Max  # (same)
+file/DAZ Studio and Poser  # (same)
 file/ArtCraft  # (same)
 file/New from Starter Mesh  # (same)
 file/Open Recent  # (same: a list of files)

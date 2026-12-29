@@ -7655,7 +7655,7 @@ constexpr Entry kKorean[] = {
     {"changed by someone",
      "누군가 변경함"},
     {"Sent back: now run Get from SculptForge in %s",
-     "돌려보냈습니다. 이제 %s에서 Get from SculptForge를 실행하세요"},
+     "다시 보내기 완료: 이제 %s에서 Get from SculptForge를 실행하세요"},
     {"Set up %s",
      "%s 설정"},
     {"Set up in DAZ Studio...",
