@@ -26,7 +26,9 @@
 #include <cstdlib>
 #include <fcntl.h>
 #include <filesystem>
+#include <fstream>
 #include <map>
+#include <regex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -116,9 +118,26 @@ void restoreEnvironment(const std::map<std::string, std::string>& saved) {
         if (!std::getenv(name.c_str())) setEnv(name, value);
 }
 
+// The system clipboard is one per desktop (one X server under CI's xvfb-run), and clearing it takes it over. So on a
+// shared desktop only a script that uses it clears it: ctest runs those one at a time (CMakeLists: the same regex,
+// RESOURCE_LOCK sf_clipboard). Cleared before any script, a server emptied it between another server's copy and paste
+// (brush_lab_touch_keyboard: "Paste" put nothing in). The offscreen and dummy drivers keep a clipboard per process.
+bool mayClearClipboard(const std::vector<std::string>& args) {
+    const char* driver = SDL_GetCurrentVideoDriver();
+    if (driver && (std::string(driver) == "offscreen" || std::string(driver) == "dummy")) return true;
+    static const std::regex uses(R"(^[ \t]*((expect_)?clipboard[ \t]|key .*ctrl\+[cxv]|(click|touch_tap|pen_tap) .*(Copy|Paste)))");
+    for (size_t i = 0; i + 1 < args.size(); ++i) {
+        if (args[i] != "--ui-test") continue;
+        std::ifstream script(std::filesystem::path(std::u8string(args[i + 1].begin(), args[i + 1].end())));
+        for (std::string line; std::getline(script, line);)
+            if (std::regex_search(line, uses)) return true;
+    }
+    return false;
+}
+
 // Globals a run leaves set, back to a new process's values. App::init sets the rest again (the AI policy, the
 // packs and macro folders, the bake listener and mesh map requester point at the App, hardware tier...).
-void resetGlobals() {
+void resetGlobals(const std::vector<std::string>& args) {
     setBakeListener({});
     setMeshMapRequester({});
     TierConfig fresh; // (the defaults with the SF_TIER_* overrides, as a new process starts)
@@ -146,7 +165,7 @@ void resetGlobals() {
     resetPickerGlobals();
     ui::resetUiGlobals();
     SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
-    SDL_ClearClipboardData(); // a new process owns no clipboard (CMakeLists: clipboard scripts run serially)
+    if (mayClearClipboard(args)) SDL_ClearClipboardData(); // a new process owns no clipboard
     std::srand(1);
 }
 
@@ -283,7 +302,7 @@ int runUiServer(int argc, char** argv, int (*runOne)(int argc, char** argv)) {
         for (auto& a : args) argvOne.push_back(a.data());
         argvOne.push_back(nullptr);
 
-        resetGlobals();
+        resetGlobals(args);
         std::fflush(stdout);
         std::fflush(stderr);
 #if defined(_WIN32)
