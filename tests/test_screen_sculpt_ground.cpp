@@ -1172,8 +1172,7 @@ Taken readAtRest(const Mesh& mesh) {
 // reads all of it at the press. `differs`: and not the one before the change, so an old weight would show.
 TEST(screen_sculpt_weights_read_before_the_press_are_never_old_ones) {
     const Hills h;
-    Document doc;
-    doc.mesh = h.mesh;
+    Document doc = makeDoc(Mesh(h.mesh));
     doc.syncBvh();
     doc.mesh.clearDirty();
     CommandRegistry reg;
@@ -1190,6 +1189,7 @@ TEST(screen_sculpt_weights_read_before_the_press_are_never_old_ones) {
              CHECK(doc.sculptor.beginStroke(doc.mesh, "Mask", -1));
              doc.sculptor.dabMask(doc.mesh, doc.bvh, p, Symmetry{false, false, false});
              doc.undo.push(doc.sculptor.endStroke());
+             CHECK(doc.mesh.hasMask() && std::count(doc.mesh.mask.begin(), doc.mesh.mask.end(), 1.0f) > 1000);
          }},
         {"blur", true, [&] { run("mask_blur", {{"iterations", 4.0}}); }},
         {"undo of it", true, [&] { run("undo"); }},
