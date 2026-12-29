@@ -96,7 +96,7 @@ void App::drawInsertGhost() {
     bool dragging = drag_ == Drag::Insert;
     glm::vec3 at = insertAt_, normal = insertNormal_;
     if (!dragging) {
-        if (drag_ != Drag::None || ImGui::GetIO().WantCaptureMouse || !canvasRect().contains(mouseX_, mouseY_)) return;
+        if (drag_ != Drag::None || (ImGui::GetIO().WantCaptureMouse && !recipePartDragged_) || !canvasRect().contains(mouseX_, mouseY_)) return;
         const SDL_Keymod mods = inputMods();
         if (ctrlDown(mods) && !(mods & SDL_KMOD_SHIFT)) return; // (Ctrl masks: a press there is not an insert)
         doc_.syncBvh();
@@ -109,10 +109,11 @@ void App::drawInsertGhost() {
         px = std::max(insertPx_, px);
     }
 
+    const bool recipe = insertType_ == "mesh" && insertMeshKey_ == "recipe";
     // The piece at size 1, kept until another is chosen.
     const std::string key = insertType_ + "|" + insertMeshKey_ + "|" + insertMeshValue_ + "|" +
                             (insertMeshKey_ == "set" ? std::to_string(insertSet_.index) : std::string());
-    if (insertProxy_.key != key) {
+    if (!recipe && insertProxy_.key != key) {
         insertProxy_ = {key, Mesh(), false};
         Mesh piece;
         std::string error, label;
@@ -134,6 +135,13 @@ void App::drawInsertGhost() {
             insertProxy_.valid = insertProxy_.mesh.triangleCount() > 0;
         }
     }
+    float sink = 0.0f;
+    if (recipe) {
+        Mesh piece;
+        px = std::max(px, 45.0f * uiScale_); // (a click gives it that size)
+        if (!recipePartGhost(at, normal, 2.0f * px * insertWorldPerPx(), piece, sink)) return;
+        insertProxy_ = {key, std::move(piece), true};
+    }
     if (!insertProxy_.valid) return;
 
     // The same arguments the release builds.
@@ -142,7 +150,10 @@ void App::drawInsertGhost() {
               {"ny", double(normal.y)}, {"nz", double(normal.z)}, {"size", double(size)},
               {"twist", dragging && insertPx_ > 4.0f ? double(glm::degrees(std::atan2(mouseY_ - insertY_, mouseX_ - insertX_))) : 0.0}};
     args = withSymmetryArgs(std::move(args));
-    styleInsertArgs(args);
+    if (recipe) { // (stands on its own origin, sunk until its rim closes, as parts_place does it)
+        const glm::vec3 foot = at + normal * sink;
+        args["x"] = double(foot.x), args["y"] = double(foot.y), args["z"] = double(foot.z);
+    } else styleInsertArgs(args);
     const float styled = float(argNumber(args, "size", size));
     Mesh scaled = insertProxy_.mesh;
     for (glm::vec3& p : scaled.positions) p *= styled;

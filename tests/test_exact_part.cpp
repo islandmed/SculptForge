@@ -152,6 +152,17 @@ TEST(exact_part_split_is_even_and_keeps_the_shape) {
     }
     CHECK(worst < 5e-4f); // (a flat side's middle is 48e-4 inside)
     CHECK(std::fabs(volume(m) / (2.0 * 3.14159265) - 1.0) < 1e-3);
+    // The bevel: closed, a little smaller, the flat faces flat, on every hard edge.
+    m = box(1.0f);
+    CHECK(splitExactPart(m, 0.1f, kMaxExactPartTriangles, 0.02f) && closed(m));
+    CHECK(volume(m) < 0.9999 && volume(m) > 0.995);
+    size_t onTop = 0;
+    for (const glm::vec3& p : m.positions) onTop += std::fabs(p.y - 1.0f) < 1e-6f;
+    CHECK(onTop > 80);
+    // A plate with a needle of a triangle on its top (circles whose points don't match): still flat, still closed.
+    m = cylinder(97, 1.0f, 0.2f);
+    CHECK(splitExactPart(m, 0.05f, kMaxExactPartTriangles, 0.015f) && closed(m));
+    for (const glm::vec3& p : m.positions) CHECK(p.y > -1e-5f && p.y < 0.2f + 1e-5f);
     // Not closed, or nothing to go by: untouched.
     ExactPartMesh open = box(1.0f);
     open.triangles.pop_back();

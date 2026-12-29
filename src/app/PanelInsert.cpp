@@ -192,7 +192,7 @@ bool App::armInsertFromLibrary(const AssetEntry& e) {
 
 // The Insert bar, shown while an Insert brush is chosen: the set's pieces (for a set), then the options and Done.
 void App::drawInsertBar() {
-    if (insertType_.empty() || insertType_ == "cutter") return;
+    if (insertType_.empty() || insertType_ == "cutter" || recipePartsOpen()) return;
     // An open tray or phone sheet has the screen (the tray holds the Insert shapes): the bar comes back when it closes.
     if (uiPrefs_.preview2027 && (p27_.barTray != 0 || p27_.sheet != 0)) return;
     const float s = uiScale_, tile = 72.0f * s;

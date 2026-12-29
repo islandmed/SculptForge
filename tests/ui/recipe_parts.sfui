@@ -1,0 +1,60 @@
+# Sculta Parts (Parts > Sculta Parts): a picture, a click on the sculpt, sliders, Cut out, Done; the way back at every step; the credit and
+# its link (core/ExactPart.h) are there. Placing, a slider and a cut are one undo step each.
+run new_sphere subdivisions=5
+key f
+expect_value recipe_parts_open == 0
+click "Parts/###recipeparts.open"
+wait 0.3
+expect_value recipe_parts_open == 1
+expect_text "Powered by Sculta, an open-source project by wrong-nebula (MIT)"
+expect_text "github.com/wrong-nebula/sculta"
+expect_text "Pick a part, then click the sculpt."
+shot recipe_parts_library
+click "bolt"
+wait_value recipe_parts_ready == 1 60
+mouse_move 0.5 0.5
+wait 0.3
+expect_value insert_preview_tris > 50
+expect_value parts == 1
+shot recipe_parts_ghost
+stroke 0.5 0.5 0.5 0.5
+wait 0.5
+expect_value parts == 2
+expect_value recipe_parts_open == 2
+expect_value can_undo == 1
+expect_text "Done"
+shot recipe_parts_placed
+# A slider: live, then one step.
+drag_item "##w" 30 0
+wait 0.5
+expect_value recipe_parts_mode == 0
+shot recipe_parts_slider
+click "Cut out"
+wait 0.5
+expect_value parts == 3
+expect_value recipe_parts_mode == 2
+shot recipe_parts_cut
+# Another choice takes the cut back first.
+click "Join"
+wait 0.5
+expect_value parts == 3
+expect_value recipe_parts_mode == 1
+shot recipe_parts_join
+click "Keep as Part"
+wait 0.3
+expect_value parts == 2
+expect_value recipe_parts_mode == 0
+click "###done"
+wait 0.2
+expect_value recipe_parts_open == 0
+expect_value active_part == 0
+# A click on the placed part brings its sliders back; Remove takes only that one.
+click_part "Hex bolt"
+wait 0.4
+expect_value recipe_parts_open == 2
+click "###remove"
+wait 0.2
+expect_value parts == 1
+expect_value recipe_parts_open == 1
+key escape
+expect_value recipe_parts_open == 0

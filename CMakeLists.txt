@@ -479,6 +479,10 @@ target_link_libraries(sculptforge_core PUBLIC glm::glm Threads::Threads)
 if(TARGET sf_wasmtime)
   target_link_libraries(sculptforge_core PRIVATE sf_wasmtime) # core/Plugin.cpp: sandboxed plugins (cmake/Wasmtime.cmake)
 endif()
+# The pictures of the library of exact parts (app/PanelRecipeParts.cpp): 160 px cells, eight in a row, in partRecipes()' order,
+# then Keep as Part, Join, Cut out. Rendered in the app from our own recipes.
+embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedPartPictures.cpp sf::assets partPictures ${CMAKE_CURRENT_SOURCE_DIR}/assets/parts/pictures.jpg)
+target_sources(sculptforge_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedPartPictures.cpp)
 if(SF_SCULTA_WASM) # core/ExactPart.cpp: Exact Parts (cmake/Sculta.cmake)
   embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedSculta.cpp sf::assets scultaWasm ${SF_SCULTA_WASM})
   target_sources(sculptforge_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedSculta.cpp)
@@ -873,6 +877,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelParamHead.cpp
     src/app/PanelTube.cpp
     src/app/InsertPreview.cpp
+    src/app/PanelRecipeParts.cpp
     src/app/PanelInsert.cpp
     src/app/PanelSkeleton.cpp
     src/app/PanelScatter.cpp

@@ -160,6 +160,7 @@ struct UiPrefs {
     bool insertNewPart = true;
     // Append > Insert on the model > Show a preview: a ghost of the piece follows the pointer over the model, sized and turned by the drag.
     bool insertPreview = true;
+    bool recipePartsSeen = false; // Sculta Parts was opened once: its button no longer says New
     // Tool > Masking > Visible surface only (Lasso, Rectangle and Circle Mask): the shape masks only what you can see, not the surface
     // the model covers along the view. Off at first: a shape goes through the whole model. Prefs from before it follow the brush's own.
     bool maskShapeVisibleOnly = false;

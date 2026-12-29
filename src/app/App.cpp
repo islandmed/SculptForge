@@ -2911,6 +2911,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
             rightClick_.pending = false;
             return;
         }
+        if (recipePartMouseDown(x, y, mod)) return; // a placed part's handles, or a click on one (PanelRecipeParts.cpp)
         flushCurveReapply(); // a curve's stroke waiting to follow its moved point: made now, before this press (PanelTube.cpp)
         if (forgesphereMouseDown(x, y, mod)) return; // a Forge Sphere Part takes clicks on it (PanelForge Spheres.cpp)
         if (tubeMouseDown(x, y, mod)) return;        // Draw Tube, a Tube Part's points (PanelTube.cpp)
@@ -3453,6 +3454,12 @@ void App::onMouseUp() {
                       // the drag's direction on screen turns it about the normal
                       {"twist", insertPx_ > 4.0f ? double(glm::degrees(std::atan2(mouseY_ - insertY_, mouseX_ - insertX_))) : 0.0}};
             args = withSymmetryArgs(std::move(args));
+            if (insertMeshKey_ == "recipe" && insertType_ == "mesh") {
+                recipePartPlace(std::move(args));
+                drag_ = Drag::None;
+                dragFromPen_ = false;
+                return;
+            }
             styleInsertArgs(args);
             if (uiPrefs_.insertMask == 1) args["mask"] = true; // (Append > Insert on the model > Mask the inserted piece)
             else if (uiPrefs_.insertMask == 2 && !insertNewPart()) args["mask_original"] = true; // (... > Mask the original)
@@ -3491,6 +3498,7 @@ void App::onMouseUp() {
     if (drag_ == Drag::Capture) captureMouseUp();
     if (drag_ == Drag::Gradient) gradientMouseUp();
     if (drag_ == Drag::Stencil) stencilMouseUp();
+    if (drag_ == Drag::RecipePart) recipePartRelease();
     if (drag_ == Drag::Reference) referenceMouseUp();
     if (drag_ == Drag::ForgeSphere) forgesphereRelease();
     if (drag_ == Drag::Tube) tubeRelease();
@@ -3547,6 +3555,7 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         setPolyMode(false);
         return;
     }
+    if (key == SDLK_ESCAPE && recipePartEscape()) return;
     if (key == SDLK_ESCAPE && drag_ == Drag::Insert) { // a drag placing a piece: Esc drops it, nothing was inserted (Insert stays on)
         drag_ = Drag::None;
         status_ = "Insert cancelled";
@@ -5119,6 +5128,7 @@ void App::drawUi() {
                                                       theme::u32(theme::accent), 48, 2.0f * uiScale_);
         }
     }
+    drawRecipePartsOverlay(); // Sculta Parts: handles, live changes (PanelRecipeParts.cpp)
     drawInsertPreview(); // a ghost of the piece at the drop point (InsertPreview.cpp); returns at once with Insert off
     // In Gizmo mode (and with the QRemesh Guides brush) the brush ring shows only while Ctrl masks or Shift smooths.
     const bool ringOff = gizmoActive() || stencil_.adjust || (guidesMode_ && !(inputMods() & SDL_KMOD_SHIFT)) || sculptableHot() || forgesphereActive() ||

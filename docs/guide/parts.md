@@ -80,6 +80,14 @@ Click **Append** and choose:
   (Command: `part_append at_origin=true`.) With **Symmetry** on and the active Part off the mirror plane (a Part beside the
   model, say), a note over the view says so for a few seconds, with a **Centre on origin** button (**Edit > Preferences > Hints** turns it
   off).
+- **Sculta Parts** (the button above **Append**, on Windows, Mac and Linux): a library of 40 exact parts, from bolts and vents to pipes and gears.
+  Pick a picture, then click on the sculpt to place the part, or press and drag to size and turn it; dragging the picture onto
+  the sculpt works too. It follows the surface, and goes in just deep enough for its rim to close. Then change its measures with
+  the sliders, or drag the **Size**, **Turn** and **Depth** handles on it. **Keep as Part** leaves it a Part of its own, **Join** makes it
+  one with the sculpt, **Cut out** cuts its shape out of it; you can change your mind until you press **Done**. A click on a placed
+  part brings its sliders back, until you sculpt on it. (Commands: `parts_list`, `parts_place`, `parts_set`, `parts_finish`.)
+  Powered by [Sculta](https://github.com/wrong-nebula/sculta), an open-source project by wrong-nebula (MIT). Sculta is a separate
+  project; it doesn't make or endorse SculptForge.
 - **Insert on the model**: choose a shape, then drag on a model to place it (the drag sets its size and turns it): a
   Part of its own, or, with **Add to: This Part** in the Insert bar, a new face group of the active Part. With
   **Symmetry** X, Y or Z on, a mirrored copy goes on the other side too, in the same undo step; a shape inserted right

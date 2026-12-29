@@ -208,6 +208,7 @@ Json toJson(const UiPrefs& p) {
     j.set("insertPivotAt", p.insertPivotAt);
     j.set("insertNewPart", p.insertNewPart);
     j.set("insertPreview", p.insertPreview);
+    j.set("recipePartsSeen", p.recipePartsSeen);
     j.set("maskShapeVisibleOnly", p.maskShapeVisibleOnly);
     j.set("facingAngle", double(p.facingAngle));
     j.set("dyntopoSmoothRemesh", double(p.dyntopoSmoothRemesh));
@@ -415,6 +416,7 @@ void fromJson(const Json& j, UiPrefs& p) {
                                                    : (j["insertPivot"].asBool(false) ? 2 : 0);
     p.insertNewPart = j["insertNewPart"].asBool(p.insertNewPart);
     p.insertPreview = j["insertPreview"].asBool(p.insertPreview);
+    p.recipePartsSeen = j["recipePartsSeen"].asBool(p.recipePartsSeen);
     p.maskShapeVisibleOnly = j["maskShapeVisibleOnly"].asBool(p.visibleOnly); // (before it: the shapes followed the brush's Visible surface only)
     p.facingAngle = std::clamp(float(j["facingAngle"].asNumber(p.facingAngle)), 30.0f, 180.0f);
     p.dyntopoSmoothRemesh = std::clamp(float(j["dyntopoSmoothRemesh"].asNumber(p.dyntopoSmoothRemesh)), 0.0f, 1.0f);

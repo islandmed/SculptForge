@@ -21,6 +21,7 @@ namespace sf {
 
 class CommandRegistry;
 class Json;
+class Mesh;
 struct Document;
 struct Part;
 
@@ -61,6 +62,14 @@ struct PartRecipeFit {
 // Which recipe `part` still is, and where its pieces stand. False when it never was one or was sculpted on.
 // `points` / `triangles`: the Part's mesh (the active Part's is the Document's).
 bool fitPartRecipe(const Part& part, const std::vector<glm::vec3>& points, const std::vector<glm::uvec3>& triangles, PartRecipeFit& out);
+
+// The pieces of the live preview and of the commands: the recipe standing at every place; the places changed in the recipe's
+// own space (so symmetry copies follow): size, a turn about its axis in degrees, depth in scene units; and how far a part sinks so
+// that its rim closes with a curved surface (0 or less).
+Mesh partRecipeMesh(const ExactPartMesh& r, const std::vector<glm::dmat4>& places);
+void adjustPartPlaces(std::vector<glm::dmat4>& places, double scale, double turn, double depth);
+float partRecipeSink(Document& doc, const ExactPartMesh& r, const glm::vec3& at, const glm::vec3& n, float scale);
+glm::vec3 partRecipeExtent(const ExactPartMesh& r);
 
 Json partRecipeUsesToJson(const std::vector<PartRecipeUse>& uses);
 std::vector<PartRecipeUse> partRecipeUsesFromJson(const Json& j); // unknown recipes and damaged values are left out

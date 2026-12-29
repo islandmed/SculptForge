@@ -94,7 +94,8 @@ RecipeMesh buildPartRecipe(const PartRecipeUse& use, std::string& error, const s
     if (RecipeMesh m = kept(text)) return m;
     auto mesh = std::make_shared<ExactPartMesh>();
     if (buildExactPart(text, *mesh, error, cancel) != ExactPartFailure::None) return nullptr;
-    if (!splitExactPart(*mesh, longest(extentOf(*mesh)) / kEvenness, kMaxRecipeTriangles)) {
+    const float edge = longest(extentOf(*mesh)) / kEvenness;
+    if (!splitExactPart(*mesh, edge, kMaxRecipeTriangles, use.outline ? 0.0f : edge * 0.4f)) { // (a cutter's edges stay as they are)
         error = "The part came back open";
         return nullptr;
     }
@@ -175,6 +176,53 @@ bool fitPartRecipe(const Part& part, const std::vector<glm::vec3>& points, const
     return false;
 }
 
+Mesh partRecipeMesh(const ExactPartMesh& r, const std::vector<glm::dmat4>& places) {
+    Mesh m;
+    for (const glm::dmat4& place : places) {
+        const uint32_t first = uint32_t(m.positions.size());
+        const bool turned = glm::determinant(glm::dmat3(place)) < 0.0;
+        for (const glm::vec3& p : r.positions) m.positions.push_back(glm::vec3(place * glm::dvec4(glm::dvec3(p), 1.0)));
+        for (glm::uvec3 t : r.triangles) {
+            if (turned) std::swap(t.y, t.z);
+            m.triangles.push_back(t + first);
+        }
+    }
+    m.facegroups.assign(m.triangles.size(), 1u);
+    m.sanitizeAttributes();
+    m.rebuildTopology();
+    m.recomputeAllNormals();
+    return m;
+}
+
+void adjustPartPlaces(std::vector<glm::dmat4>& places, double scale, double turn, double depth) {
+    for (glm::dmat4& place : places) {
+        const double unit = glm::length(glm::dvec3(place[1]));
+        place = place * glm::translate(glm::dmat4(1.0), glm::dvec3(0.0, unit > 0.0 ? depth / unit : 0.0, 0.0)) *
+                glm::rotate(glm::dmat4(1.0), glm::radians(turn), glm::dvec3(0, 1, 0)) * glm::scale(glm::dmat4(1.0), glm::dvec3(scale));
+    }
+}
+
+glm::vec3 partRecipeExtent(const ExactPartMesh& r) { return extentOf(r); }
+
+// The surface falls away under a foot as wide as the part: it sinks that much, at most 0.6 of its height.
+float partRecipeSink(Document& doc, const ExactPartMesh& r, const glm::vec3& at, const glm::vec3& n, float scale) {
+    const glm::vec3 extent = extentOf(r);
+    float top = 0.0f;
+    for (const glm::vec3& p : r.positions) top = std::max(top, p.y);
+    const float radius = std::max(extent.x, extent.z) * 0.5f * scale, most = top * scale * 0.6f;
+    doc.syncBvh();
+    const glm::vec3 x = glm::normalize(std::fabs(n.y) < 0.9f ? glm::cross(n, glm::vec3(0, 1, 0)) : glm::cross(n, glm::vec3(1, 0, 0)));
+    const glm::vec3 y = glm::cross(n, x);
+    float down = 0.0f;
+    for (int i = 0; i < 24; ++i) {
+        const float a = 6.2831853f * float(i) / 24.0f;
+        const glm::vec3 foot = at + (x * std::cos(a) + y * std::sin(a)) * radius;
+        RayHit hit;
+        if (surfaceRaycast(doc.mesh, doc.bvh, foot + n * radius, -n, hit)) down = std::max(down, -glm::dot(hit.position - at, n));
+    }
+    return -std::min(down * 1.05f, most);
+}
+
 // --- Projects ---
 
 Json partRecipeUsesToJson(const std::vector<PartRecipeUse>& uses) {
@@ -246,39 +294,6 @@ bool readValues(const std::string& text, PartRecipeUse& use, std::string& error)
     return true;
 }
 
-Mesh meshOf(const ExactPartMesh& r, const std::vector<glm::dmat4>& places) {
-    Mesh m;
-    for (const glm::dmat4& place : places) {
-        const uint32_t first = uint32_t(m.positions.size());
-        const bool turned = glm::determinant(glm::dmat3(place)) < 0.0;
-        for (const glm::vec3& p : r.positions) m.positions.push_back(glm::vec3(place * glm::dvec4(glm::dvec3(p), 1.0)));
-        for (glm::uvec3 t : r.triangles) {
-            if (turned) std::swap(t.y, t.z);
-            m.triangles.push_back(t + first);
-        }
-    }
-    m.facegroups.assign(m.triangles.size(), 1u);
-    m.sanitizeAttributes();
-    m.rebuildTopology();
-    m.recomputeAllNormals();
-    return m;
-}
-
-// How far the surface falls away under a foot of this radius (0 or less: the part sinks that much, so its rim closes).
-float sinkUnder(Document& doc, const glm::vec3& at, const glm::vec3& n, float radius, float most) {
-    doc.syncBvh();
-    const glm::vec3 x = glm::normalize(std::fabs(n.y) < 0.9f ? glm::cross(n, glm::vec3(0, 1, 0)) : glm::cross(n, glm::vec3(1, 0, 0)));
-    const glm::vec3 y = glm::cross(n, x);
-    float down = 0.0f;
-    for (int i = 0; i < 24; ++i) {
-        const float a = 6.2831853f * float(i) / 24.0f;
-        const glm::vec3 foot = at + (x * std::cos(a) + y * std::sin(a)) * radius;
-        RayHit hit;
-        if (surfaceRaycast(doc.mesh, doc.bvh, foot + n * radius, -n, hit)) down = std::max(down, -glm::dot(hit.position - at, n));
-    }
-    return -std::min(down * 1.05f, most);
-}
-
 // The sculpt's own size on the canvas picks the size when none is given: an eighth of the Part.
 float defaultSize(const Document& doc) {
     const AABB b = doc.mesh.bounds();
@@ -296,16 +311,12 @@ CommandResult place(Document& doc, const Args& a) {
 
     std::vector<SymCopy> mirrors;
     if (!symmetryCopiesArg(a, doc.mesh, mirrors, error)) return {false, error};
-    const glm::vec3 extent = extentOf(*recipe);
     const float size = float(std::max(argNumber(a, "size", double(defaultSize(doc))), 1e-6));
-    const float scale = size / longest(extent);
+    const float scale = size / longest(extentOf(*recipe));
     glm::vec3 n;
     const glm::mat3 turn = insertRotation(a, n);
     const glm::vec3 at(float(argNumber(a, "x", 0.0)), float(argNumber(a, "y", 0.0)), float(argNumber(a, "z", 0.0)));
-    float top = 0.0f;
-    for (const glm::vec3& p : recipe->positions) top = std::max(top, p.y);
-    const float depth = a.contains("depth") ? float(argNumber(a, "depth", 0.0))
-                                            : sinkUnder(doc, at, n, std::max(extent.x, extent.z) * 0.5f * scale, top * scale * 0.6f);
+    const float depth = a.contains("depth") ? float(argNumber(a, "depth", 0.0)) : partRecipeSink(doc, *recipe, at, n, scale);
     const glm::vec3 foot = at + n * depth;
     std::vector<glm::dmat4> places{glm::translate(glm::dmat4(1.0), glm::dvec3(foot)) * glm::dmat4(glm::dmat3(turn) * double(scale))};
     std::vector<glm::vec3> taken{at};
@@ -319,7 +330,7 @@ CommandResult place(Document& doc, const Args& a) {
         copy[3] = glm::dvec4(origin, 1.0);
         places.push_back(copy);
     }
-    Mesh mesh = meshOf(*recipe, places);
+    Mesh mesh = partRecipeMesh(*recipe, places);
 
     const uint32_t was = doc.activePartInfo().id;
     const uint32_t folder = doc.activePartInfo().folder;
@@ -358,12 +369,8 @@ CommandResult set(Document& doc, const Args& a) {
     if (use == fit.use && size == 1.0 && turn == 0.0 && depth == 0.0) return {true, part.name + " is like that already"};
     const RecipeMesh recipe = buildPartRecipe(use, error);
     if (!recipe) return {false, error};
-    for (glm::dmat4& place : fit.places) { // in the recipe's own space, so symmetry copies follow by themselves
-        const double unit = glm::length(glm::dvec3(place[1]));
-        place = place * glm::translate(glm::dmat4(1.0), glm::dvec3(0.0, unit > 0.0 ? depth / unit : 0.0, 0.0)) *
-                glm::rotate(glm::dmat4(1.0), glm::radians(turn), glm::dvec3(0, 1, 0)) * glm::scale(glm::dmat4(1.0), glm::dvec3(size));
-    }
-    doc.replaceMeshUndoable(meshOf(*recipe, fit.places), std::string("Change ") + findPartRecipe(use.id)->name);
+    adjustPartPlaces(fit.places, size, turn, depth);
+    doc.replaceMeshUndoable(partRecipeMesh(*recipe, fit.places), std::string("Change ") + findPartRecipe(use.id)->name);
     remember(doc.parts[size_t(doc.activePart)], use);
     return {true, "Changed " + doc.activePartInfo().name};
 }
@@ -390,14 +397,14 @@ CommandResult finish(Document& doc, const Args& a) {
             shape = buildPartRecipe(use, error);
             if (!shape) return {false, error};
         }
-        piece = meshOf(*shape, fit.places);
+        piece = partRecipeMesh(*shape, fit.places);
         if (mode == "cut") { // as deep as the part stands high
             float top = 0.0f;
             for (const glm::vec3& p : fit.mesh->positions) top = std::max(top, p.y);
             float low = 0.0f;
             for (const glm::vec3& p : shape->positions) low = std::min(low, p.y);
             for (glm::dmat4& place : fit.places) place = place * glm::translate(glm::dmat4(1.0), glm::dvec3(0.0, double(-top - low), 0.0));
-            piece = meshOf(*shape, fit.places);
+            piece = partRecipeMesh(*shape, fit.places);
         }
     } else {
         piece.positions = doc.mesh.positions;

@@ -286,7 +286,7 @@ public:
 private:
     enum class Drag { None, Stroke, Orbit, Pan, Zoom, Roll, MaskCanvas, PartClick, Select, Gizmo, Guide, Sculptable, ForgeSphere, Insert, Capture,
                       AirStroke, UvTool, SizeScrub, QuickRemesh, RefreshTopology, Gradient, Stencil, Tube, Reference,
-                      NavWidget, Eyedropper }; // Eyedropper: the armed Eyedropper's press-drag, live until let go; AirStroke: a stroke begun off the model, waiting to reach it (#62); NavWidget: a press on the orientation widget, a click until it moves
+                      NavWidget, Eyedropper, RecipePart }; // Eyedropper: the armed Eyedropper's press-drag, live until let go; AirStroke: a stroke begun off the model, waiting to reach it (#62); NavWidget: a press on the orientation widget, a click until it moves
 
     void handleEvent(const SDL_Event& e); // the pen's mouse events first (penMouseEvents), then dispatchEvent
     void dispatchEvent(const SDL_Event& e);
@@ -4514,6 +4514,27 @@ private:
         bool valid = false;
     } insertProxy_;
     void drawInsertPreview();
+    // Sculta Parts (PanelRecipeParts.cpp, core/PartRecipes.h): the library in the Tool panel's place, placing with Insert, then
+    // the placed part's sliders and handles. `recipeParts_` is made when it is first opened (nothing runs before that).
+    std::shared_ptr<struct RecipePartsState> recipeParts_;
+    bool recipePartsOpen() const;
+    double recipePartsTestValue(const std::string& name) const; // recipe_parts_open (1 the library, 2 a part), _ready, _mode (NaN: other names)
+    void openRecipeParts();
+    void closeRecipeParts();
+    void drawRecipePartsButton();  // in the Parts section
+    void drawRecipePartsPanel();   // the Tool panel while it is open
+    void drawRecipePartsOverlay(); // each frame: the worker's results, a drag, the handles and the line that says what a click does
+    void recipePartChosen(int index);
+    bool recipePartDragged_ = false; // a picture is being dragged from the panel onto the sculpt
+    void recipePartPlace(Args args);
+    bool recipePartMouseDown(float x, float y, SDL_Keymod mod);
+    void recipePartRelease();
+    bool recipePartEscape();
+    void editRecipePart(int part);
+    void recipePartLive();
+    void recipePartCommit(bool keep);
+    void recipePartFinishMode(int mode);
+    bool recipePartGhost(const glm::vec3& at, const glm::vec3& normal, float size, Mesh& piece, float& sink);
     void drawInsertGhost();
     size_t insertPreviewTriangles_ = 0; // the triangles the ghost drew last frame
     double insertPreviewMs_ = 0.0, insertPreviewMaxMs_ = 0.0; // what drawing it cost (the pick included): last frame, the slowest since Insert began

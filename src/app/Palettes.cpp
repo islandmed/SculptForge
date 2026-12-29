@@ -1455,6 +1455,10 @@ void App::drawPalette_Stroke() {
 }
 
 void App::drawPalette_Tool() {
+    if (recipePartsOpen()) {
+        drawRecipePartsPanel();
+        return;
+    }
     const tray::Style style; // quiet check marks
     const float s = uiScale_;
     // Header: the active Part and its size, then Open / Save / Import.

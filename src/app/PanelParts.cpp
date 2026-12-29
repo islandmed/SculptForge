@@ -789,6 +789,7 @@ void App::drawPartsContents() {
                 "part_delete");
     }
     const float third = (ImGui::GetContentRegionAvail().x - 2 * style.ItemSpacing.x) / 3.0f;
+    drawRecipePartsButton(); // the library of exact parts (PanelRecipeParts.cpp)
     if (ImGui::Button(tr("Append"), ImVec2(third, 0))) ImGui::OpenPopup("##append");
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", tr("Add a new Part beside the model"));
     ui::PinControl("Append");

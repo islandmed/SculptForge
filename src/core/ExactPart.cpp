@@ -78,6 +78,7 @@ struct CornerMesh {
     std::vector<glm::vec3>& p;
     std::vector<uint32_t> v, twin;
     std::vector<glm::dvec3> n;
+    std::vector<uint8_t> hard; // the edge from this corner to the next is a hard one
 
     static uint32_t next(uint32_t c) { return c % 3 == 2 ? c - 2 : c + 1; }
     static uint32_t prev(uint32_t c) { return c % 3 == 0 ? c + 2 : c - 1; }
@@ -130,6 +131,7 @@ struct CornerMesh {
             }
             for (uint32_t g : group) whole[g] = sum;
         }
+        for (uint32_t c = 0; c < v.size(); ++c) hard[c] = !meet(c, 0.9397);
         n.assign(v.size(), glm::dvec3(0.0));
         for (uint32_t c = 0; c < v.size(); ++c) {
             auto add = [&](uint32_t e) {
@@ -140,12 +142,12 @@ struct CornerMesh {
             uint32_t e = c;
             bool round = true;
             while (round) { // one way round the point, up to a hard edge
-                if (!meet(prev(e), 0.9397)) break;
+                if (hard[prev(e)]) break;
                 e = twin[prev(e)];
                 if (e == c) round = false;
                 else add(e);
             }
-            for (e = c; round && meet(e, 0.9397);) { // and the other way
+            for (e = c; round && !hard[e];) { // and the other way
                 e = next(twin[e]);
                 if (e == c) break;
                 add(e);
@@ -170,6 +172,8 @@ struct CornerMesh {
         const glm::dvec3 bend = (tangent(n[c], n[dn]) - tangent(n[cn], n[d])) * 0.125;
         const double size = glm::length(bend), edge = glm::length(along);
         if (!(size > 1e-6 * edge) || size > 0.1 * edge) return glm::vec3(half);
+        for (uint32_t k : {c, d}) // beside a needle the directions are noise
+            if (size > 0.5 * glm::length(glm::cross(at(prev(k)) - a, along)) / edge) return glm::vec3(half);
         const glm::dvec3 m = half + bend;
         for (uint32_t k : {c, d}) { // never past a thin neighbour's far side
             const glm::dvec3 q = at(prev(k)), up = n[k] + n[next(k)];
@@ -191,6 +195,8 @@ struct CornerMesh {
         const glm::dvec3 na = n[c], nb = n[cn], ma = mean(na, nb), oa = n[dn], ob = n[d], mo = mean(oa, ob);
         n.insert(n.end(), {ma, nb, n[prev(c)], mo, oa, n[prev(d)]});
         n[cn] = ma, n[dn] = mo;
+        hard.insert(hard.end(), {hard[c], hard[cn], 0, hard[d], hard[dn], 0});
+        hard[cn] = hard[dn] = 0;
         v.insert(v.end(), {m, b, v[prev(c)], m, a, v[prev(d)]});
         twin.resize(v.size());
         v[cn] = m, v[dn] = m;
@@ -212,6 +218,7 @@ struct CornerMesh {
 
     // Turns the edge between two triangles of one flat face when that makes them less thin (Delaunay).
     bool turn(uint32_t c) {
+        if (hard[c]) return false;
         const uint32_t d = twin[c], cn = next(c), cp = prev(c), dn = next(d), dp = prev(d);
         const glm::dvec3 a = at(c), b = at(d), q = at(cp), r = at(dp);
         const glm::dvec3 n1 = glm::cross(b - a, q - a), n2 = glm::cross(a - b, r - b);
@@ -228,6 +235,7 @@ struct CornerMesh {
         const uint32_t outD = twin[dn], outC = twin[cn];
         v[cn] = v[dp], v[dn] = v[cp];
         n[cn] = n[dp], n[dn] = n[cp];
+        hard[c] = hard[dn], hard[d] = hard[cn], hard[cn] = hard[dn] = 0;
         pair(c, outD), pair(d, outC), pair(cn, dn);
         return true;
     }
@@ -245,14 +253,78 @@ struct CornerMesh {
                 if (!queued[k]) queued[k] = 1, todo.push_back(k);
         }
     }
+
+    // A two-step bevel on every hard edge: each face steps back from the edge by `width` and the edge itself moves in, so the shading
+    // stays crisp. Where the triangles are narrower than that the step is narrower, there only. Links are stale after it.
+    void bevel(double width) {
+        const uint32_t corners = uint32_t(v.size());
+        std::vector<uint32_t> inset = v, sides(p.size(), 0), fan;
+        std::vector<double> room(p.size(), width);
+        std::vector<glm::dvec3> pull(p.size(), glm::dvec3(0.0));
+        struct Face { // one face's corners at a point on a hard edge, from that edge to the next one
+            uint32_t from, to;
+            glm::dvec3 step; // for a width of 1
+        };
+        std::vector<Face> faces;
+        std::vector<uint32_t> edge;
+        for (uint32_t c = 0; c < corners; ++c) {
+            if (!hard[c]) continue;
+            fan.assign(1, c);
+            while (!hard[prev(fan.back())]) fan.push_back(twin[prev(fan.back())]);
+            const uint32_t last = fan.back();
+            ++sides[v[c]];
+            edge.push_back(c);
+            if (twin[prev(last)] == c) continue; // the edge ends here
+            const glm::dvec3 a = at(c);
+            auto into = [&](const glm::dvec3& normal, const glm::dvec3& along) {
+                const glm::dvec3 x = glm::cross(normal, along);
+                const double l = glm::length(x);
+                return l > 0.0 ? x / l : x;
+            };
+            const glm::dvec3 way = into(n[c], at(next(c)) - a) + into(n[last], a - at(prev(last)));
+            const double k = glm::dot(way, way);
+            if (k < 0.05) continue; // (a slit)
+            faces.push_back({c, last, way * (2.0 / k)});
+            double most = 3.0 * width;
+            for (uint32_t e : fan) {
+                const glm::dvec3 q = at(next(e)), r = at(prev(e));
+                const double far = glm::length(r - q);
+                if (far > 0.0) most = std::min(most, 0.3 * glm::length(glm::cross(q - a, r - a)) / far);
+            }
+            room[v[c]] = std::min(room[v[c]], most / glm::length(faces.back().step));
+        }
+        // A narrow place widens again slowly, or a straight edge would look wavy.
+        for (int pass = 0; pass < 24; ++pass)
+            for (uint32_t c : edge)
+                room[v[c]] = std::min(room[v[c]], room[v[next(c)]] * 1.1);
+        for (const Face& f : faces) {
+            const uint32_t at0 = v[f.from], id = uint32_t(p.size());
+            const glm::dvec3 step = f.step * room[at0];
+            p.push_back(glm::vec3(at(f.from) + step));
+            pull[at0] += step;
+            for (uint32_t e = f.from;; e = twin[prev(e)]) {
+                inset[e] = id;
+                if (e == f.to) break;
+            }
+        }
+        for (uint32_t c = 0; c < corners; ++c) {
+            if (!hard[c]) continue;
+            const uint32_t a = v[c], b = v[next(c)], ia = inset[c], ib = inset[next(c)];
+            if (ib != b) inset.insert(inset.end(), {a, b, ib});
+            if (ia != a) inset.insert(inset.end(), {a, ib, ia});
+        }
+        for (size_t i = 0; i < pull.size(); ++i)
+            if (sides[i]) p[i] = glm::vec3(glm::dvec3(p[i]) + pull[i] * (0.586 / sides[i])); // (the middle of a round bevel)
+        v = std::move(inset);
+    }
 };
 
 } // namespace
 
-bool splitExactPart(ExactPartMesh& mesh, float maxEdge, uint32_t maxTriangles) {
+bool splitExactPart(ExactPartMesh& mesh, float maxEdge, uint32_t maxTriangles, float bevel) {
     if (!(maxEdge > 0.0f) || mesh.triangles.empty()) return false;
     std::vector<glm::vec3> points = mesh.positions;
-    CornerMesh m{points, {}, {}, {}};
+    CornerMesh m{points, {}, {}, {}, {}};
     m.v.reserve(mesh.triangles.size() * 3);
     for (const glm::uvec3& t : mesh.triangles)
         for (int k = 0; k < 3; ++k) {
@@ -260,10 +332,12 @@ bool splitExactPart(ExactPartMesh& mesh, float maxEdge, uint32_t maxTriangles) {
             m.v.push_back(t[k]);
         }
     if (!m.link()) return false;
-    m.directions();
+    m.hard.assign(m.v.size(), 0);
+    m.n.assign(m.v.size(), glm::dvec3(0.0));
     std::vector<uint32_t> all(m.v.size());
     for (uint32_t c = 0; c < all.size(); ++c) all[c] = c;
-    m.turnAll(std::move(all));
+    m.turnAll(std::move(all)); // (first: the slivers of a flat face have no direction of their own)
+    m.directions();
     // Longest edges first, halving the allowed length each round, turning edges in between: the pieces stay well shaped.
     float longest = 0.0f;
     for (uint32_t c = 0; c < m.v.size(); ++c) longest = std::max(longest, std::sqrt(m.length2(c)));
@@ -296,6 +370,7 @@ bool splitExactPart(ExactPartMesh& mesh, float maxEdge, uint32_t maxTriangles) {
         }
         if (last || m.v.size() / 3 + 2 > maxTriangles) break;
     }
+    if (bevel > 0.0f && m.v.size() / 3 + 2 * size_t(std::count(m.hard.begin(), m.hard.end(), 1)) <= maxTriangles) m.bevel(bevel);
     mesh.positions = std::move(points);
     mesh.triangles.resize(m.v.size() / 3);
     for (size_t i = 0; i < mesh.triangles.size(); ++i) mesh.triangles[i] = {m.v[3 * i], m.v[3 * i + 1], m.v[3 * i + 2]};
