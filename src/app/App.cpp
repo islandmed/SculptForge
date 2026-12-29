@@ -496,6 +496,7 @@ bool App::init(const AppOptions& options) {
     if (const char* v = std::getenv("SF_SPLIT_VIEW"); v && *v) // SF_SPLIT_VIEW=1 (beside) / 2 (below): split from the start (benchmarks, tests)
         splitSetMode(std::atoi(v));
     splashCheckpoint();
+    sayPictureOff(); // (after the first model's own word)
     initialised_ = true;
     lifecycleWatchStart(true); // to the background and back: SDL tells watchers only (AppLifecycle.cpp; not before all is set up)
     return true;
@@ -5283,7 +5284,6 @@ void App::drawUi() {
     if (viewFigureOn() && !cleanView_ && !moreSpace2027()) drawViewFigure();
     else if (!cleanView_ && !moreSpace2027()) drawViewFigureShowButton();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
-    drawPictureStrokesChip(); // the new strokes, on or off, and when one goes the old way (ScreenFirst.cpp)
     drawBenchHint();          // the first look at the Bench tabs (PanelBenches.cpp)
     drawFirstMovesHint();     // how to turn, zoom, move and undo, until the person has done it (Config.cpp)
     drawStartBar();           // the first start's interface choice, then its one question, just above it (PanelStartBar.cpp, PanelStartPick.cpp)

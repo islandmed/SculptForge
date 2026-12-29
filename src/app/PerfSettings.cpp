@@ -27,6 +27,8 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <utility>
 
 namespace sf {
 
@@ -184,26 +186,67 @@ bool App::restorePerfRolledBack() {
     return true;
 }
 
+// The version and graphics driver this start runs with. (UI tests: SF_TEST_ENGINE_ON=... stands for another one.)
+static std::string versionAndDriver() {
+    if (const char* v = std::getenv("SF_TEST_ENGINE_ON"); v && *v) return v;
+    std::string s = SCULPTFORGE_VERSION;
+    for (const GLenum what : {GL_RENDERER, GL_VERSION})
+        if (const char* v = reinterpret_cast<const char*>(gl::GetString(what))) s += std::string(" | ") + v;
+    return s;
+}
+
+// Strokes on the picture (ScreenFirst.cpp) have no switch: a session that crashed after using them turns them off for the next one, and they are
+// back at the start after it. The first session to use them again crashes too: off until SculptForge or the graphics driver is another one.
+void App::rollBackPictureStrokes(bool crashed) {
+    const std::string now = versionAndDriver();
+    const bool used = std::exchange(uiPrefs_.pictureTrial, false);
+    bool changed = used;
+    pictureOff_ = false;
+    if (used && crashed) {
+        pictureOff_ = true;
+        if (std::exchange(uiPrefs_.pictureCrashedOnce, !uiPrefs_.pictureCrashedOnce)) uiPrefs_.pictureOffFor = now;
+        SDL_Log("The last session ended without closing and had used strokes on the picture: off %s", uiPrefs_.pictureOffFor.empty() ? "for this session" : "with this version and graphics driver");
+    } else if (used) {
+        uiPrefs_.pictureCrashedOnce = false; // (it closed: proven)
+    }
+    if (!uiPrefs_.pictureOffFor.empty()) {
+        pictureOff_ = uiPrefs_.pictureOffFor == now;
+        if (!pictureOff_) {
+            uiPrefs_.pictureOffFor.clear();
+            changed = true;
+        }
+    }
+    pictureOffSaid_ = false;
+    std::string err;
+    if (changed && !uiConfigPath().empty()) saveUiPrefs(err);
+}
+
+// Said when a start is through (its own steps have a word each) and at the first stroke that goes the slower way: a restored sculpt's word came between.
+// Short: the status line shows it whole.
+void App::sayPictureOff() {
+    if (!pictureOff_) return;
+    status_ = uiPrefs_.pictureOffFor.empty() ? "Crashed: slower strokes until restart" : "Crashed twice: slower until an update";
+    statusWholeFor_ = status_;
+}
+
 void App::rollBackPerfTrial() {
     // Android and iPadOS end a background app without a word (no closing line in the log): that session ended normally.
     if (uiPrefs_.perfSessionAsleep) {
         uiPrefs_.perfSessionAsleep = false;
-        uiPrefs_.pictureTrial = false;
+        rollBackPictureStrokes(false);
         uiPrefs_.perfTrial = PerfFlags();
         std::string err;
         if (!uiConfigPath().empty()) saveUiPrefs(err);
         return;
     }
-    // (UI tests: SF_TEST_LAST_SESSION_CRASHED=1 says the last session did not close, as `restart` starts again)
+    // (UI tests: SF_TEST_LAST_SESSION_CRASHED=1 says the last session did not close, as `restart` starts again; =engine: and had used strokes
+    // on the picture, for a real start, which reads no ui.json in a test)
     const char* forced = std::getenv("SF_TEST_LAST_SESSION_CRASHED");
-    if (!crashlog::previousCrashed() && !(forced && *forced == '1')) return; // the last session closed: whatever it had on is proven
-    if (uiPrefs_.pictureTrial) { // (ScreenFirst.cpp: the new strokes were in use)
-        uiPrefs_.pictureTrial = uiPrefs_.pictureStrokes = false;
-        uiPrefs_.pictureCrashed = true;
-        SDL_Log("The last session ended without closing and had used the new strokes: they are off now (the button on the view turns them back on)");
-        std::string err;
-        if (!uiConfigPath().empty()) saveUiPrefs(err);
-    }
+    const bool engine = forced && std::strcmp(forced, "engine") == 0;
+    uiPrefs_.pictureTrial |= engine;
+    const bool crashed = crashlog::previousCrashed() || engine || (forced && *forced == '1');
+    rollBackPictureStrokes(crashed);
+    if (!crashed) return; // the last session closed: whatever it had on is proven
     const PerfFlags off = perfRollback(flagsOf(uiPrefs_), uiPrefs_.perfTrial);
     if (!off.any()) {
         uiPrefs_.perfTrial = PerfFlags();
@@ -221,7 +264,7 @@ void App::rollBackPerfTrial() {
 
 void App::clearPerfTrial() {
     uiPrefs_.perfTrial = PerfFlags();
-    uiPrefs_.pictureTrial = false;
+    if (std::exchange(uiPrefs_.pictureTrial, false)) uiPrefs_.pictureCrashedOnce = false;
 }
 
 void App::drawPerfRollbackNote() {

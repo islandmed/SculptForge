@@ -54,14 +54,14 @@ expect_value mesh_state_hash == $before
 run part_select name=Cover
 expect_value mesh_state_hash == $cover
 run part_select name=Body
-click "New engine: on"
+env SF_SCREEN_FIRST 0
 wait 0.2
 stroke 0.30 0.45 0.75 0.45 0.4
 wait_idle
 expect_value picture_strokes_laid == 3
 expect_value mesh_moved < $high1*0.15
 run undo
-click "New engine: off"
+env SF_SCREEN_FIRST 1
 wait 0.2
 
 # a linked copy, moved, turned and scaled as a whole
@@ -82,14 +82,14 @@ shot 03-moved-turned-scaled
 expect_value mesh_mark == 0
 run undo
 expect_value mesh_state_hash == $before2
-click "New engine: on"
+env SF_SCREEN_FIRST 0
 wait 0.2
 stroke 0.35 0.40 0.60 0.55 0.4
 wait_idle
 expect_value picture_strokes_laid == 4
 expect_value mesh_moved < $high2*0.15
 run undo
-click "New engine: off"
+env SF_SCREEN_FIRST 1
 wait 0.2
 
 # a mirror copy (of the one that was turned)
@@ -108,13 +108,13 @@ remember mesh_moved high3
 expect_value mesh_mark == 0
 run undo
 expect_value mesh_state_hash == $before3
-click "New engine: on"
+env SF_SCREEN_FIRST 0
 wait 0.2
 stroke 0.30 0.60 0.55 0.70 0.4
 wait_idle
 expect_value mesh_moved < $high3*0.15
 run undo
-click "New engine: off"
+env SF_SCREEN_FIRST 1
 wait 0.2
 
 # two strokes in a row, then another Part picked at once: the next stroke is that Part's, and the first Part keeps its two

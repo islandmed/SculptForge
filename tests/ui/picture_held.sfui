@@ -35,7 +35,7 @@ expect_value mesh_mark == 0
 run undo
 wait 0.2
 expect_value mesh_state_hash == $hidden
-click "New engine: on"
+env SF_SCREEN_FIRST 0
 wait 0.2
 stroke 0.50 0.42 0.50 0.58 0.5
 wait_idle
@@ -47,7 +47,7 @@ shot 04-hidden-before-aside
 camera 0 0
 expect_value mesh_moved < $high*0.15
 run undo
-click "New engine: off"
+env SF_SCREEN_FIRST 1
 run show_all
 wait_idle
 # (Nothing hidden: the same stroke moves what was held, by far more than the two may differ.)
@@ -74,7 +74,7 @@ expect_value mesh_mark == 0
 run undo
 wait 0.2
 expect_value mesh_state_hash == $masked
-click "New engine: on"
+env SF_SCREEN_FIRST 0
 wait 0.2
 stroke 0.50 0.42 0.50 0.58 0.5
 wait_idle
@@ -82,7 +82,7 @@ expect_value picture_strokes_laid == 3
 shot 06-mask-before
 expect_value mesh_moved < $high2*0.15
 run undo
-click "New engine: off"
+env SF_SCREEN_FIRST 1
 wait 0.2
 expect_value mesh_state_hash == $masked
 # (No mask: as above.)

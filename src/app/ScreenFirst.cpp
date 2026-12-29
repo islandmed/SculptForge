@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Strokes on the picture (core/ScreenSculpt.h). On a heavy mesh a stroke moves the picture under the pen, and is laid on the mesh once, when
-// the pen lifts, through the stroke's normal undo record. Strokes it doesn't take are drawn as always; the log and the button on the view say why.
+// the pen lifts, through the stroke's normal undo record. Strokes it doesn't take are drawn as always; the log says why.
 #include "app/App.h"
 #include "app/PictureRest.h"
 #include "core/FrameSpans.h"
@@ -55,20 +55,9 @@ bool App::screenFirstOn() const {
 #if defined(SF_IOS) || defined(__ANDROID__)
     return false;
 #else
-    static const int env = [] { // (SF_SCREEN_FIRST: 1 and 0 for tests, else the preference)
-        const char* v = std::getenv("SF_SCREEN_FIRST");
-        return v && (*v == '0' || *v == '1') ? *v - '0' : -1;
-    }();
-    return env >= 0 ? env == 1 : uiPrefs_.pictureStrokes;
+    const char* v = std::getenv("SF_SCREEN_FIRST"); // (1 and 0, for tests, which also turn it while the app runs)
+    return v && (*v == '0' || *v == '1') ? *v == '1' : !pictureOff_;
 #endif
-}
-
-void App::setPictureStrokes(bool on) {
-    screenFirstRestOver();
-    uiPrefs_.pictureStrokes = on;
-    uiPrefs_.pictureCrashed = false;
-    pictureWhy_.clear();
-    status_ = on ? "New engine on" : "New engine off: strokes work as before";
 }
 
 bool App::screenFirstTakes(BrushType b) { return b == BrushType::Standard || b == BrushType::Clay; }
@@ -131,39 +120,6 @@ std::optional<SymCopy> App::screenFirstCopy() {
     return copies[1];
 }
 
-// On the view while a heavy model is open: the new strokes by name, on or off, a click turns them; and why a stroke went the way it did before.
-void App::drawPictureStrokesChip() {
-#if !defined(SF_IOS) && !defined(__ANDROID__)
-    if (cleanView_ || moreSpace2027() || phoneSizedWindow() || doc_.mesh.vertexCount() < heavyFrom()) return;
-    const CanvasRect c = wholeCanvasRect();
-    const float s = uiScale_;
-    ImGui::SetNextWindowPos(ImVec2(c.x + 12.0f * s, c.y + c.h - 12.0f * s), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
-    ImGui::SetNextWindowBgAlpha(0.85f);
-    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                                        ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing;
-    if (ImGui::Begin("##picture_strokes", nullptr, kFlags)) {
-        const bool on = screenFirstOn();
-        if (ImGui::Button((std::string(on ? tr("New engine: on") : tr("New engine: off")) + "##picture_strokes_button").c_str())) setPictureStrokes(!on);
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", on ? tr("Click to sculpt the way it was before") : tr("Click to sculpt with the new engine"));
-        std::string note;
-        if (on && !pictureWhy_.empty()) {
-            note = std::string(tr("The last stroke worked as before:")) + " " + tr(pictureWhy_.c_str());
-            // (Mirror strokes across X are on in a new install: how to turn them off, with the key as it is set.)
-            const std::string key = actions_.shortcutText("transform.symmetry_x");
-            if (pictureWhy_ == "symmetry" && symmetry_.x && !key.empty()) note += ". " + std::string(tr("Key that turns it off:")) + " " + key;
-        }
-        else if (!on && uiPrefs_.pictureCrashed) note = tr("Off since the last session ended without closing");
-        if (!note.empty()) {
-            ImGui::SameLine();
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(note.c_str());
-        }
-    }
-    ImGui::End();
-#endif
-}
-
 void App::screenFirstBegin() {
     // (Either engine: a figure of a big model counts only with all of it drawn.)
     if (doc_.mesh.vertexCount() >= heavyFrom())
@@ -176,7 +132,10 @@ void App::screenFirstBegin() {
     waitingSamples_.clear();
     screenFirstAheadDrop(picture_.get());
     picture_.reset();
-    if (!screenFirstOn()) return;
+    if (!screenFirstOn()) {
+        if (doc_.mesh.vertexCount() >= heavyFrom() && !std::exchange(pictureOffSaid_, true)) sayPictureOff();
+        return;
+    }
     screenFirstRestOver();
     renderer_.dropPicture();
     if (const char* why = screenFirstRefusal()) {
@@ -521,6 +480,7 @@ uint64_t App::screenFirstShown() const {
 }
 
 void App::screenFirstForget() {
+    if (pictureRest_ && !screenFirstOn()) screenFirstRestOver(); // (turned off by a test while the last picture stood)
     if (const int part = pictureUndone_.empty() || !pictureUndone_.back()->after ? -2 : doc_.partIndex(pictureUndone_.back()->part);
         part == -1 || (part >= 0 && pictureUndone_.back()->forgotten != doc_.partUndo(part).forgotten()))
         pictureUndone_.clear(); // (no way leads back to them)

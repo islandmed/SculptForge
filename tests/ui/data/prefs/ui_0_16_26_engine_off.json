@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "shortcuts": {"perf.picture_strokes": "ctrl+alt+shift+f9"},
+  "prefs": {
+    "pictureStrokes": false,
+    "pictureTrial": false,
+    "pictureCrashed": true
+  }
+}
