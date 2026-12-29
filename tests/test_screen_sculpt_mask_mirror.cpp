@@ -176,11 +176,8 @@ std::vector<glm::vec3> stroke(const Mesh& bare, Held held, BrushType brush, cons
         const bool wants = held == Held::Both || held == Held::BothSoft || held == (k ? Held::ImageSide : Held::PenSide);
         CHECK((wouldMove[k] > 0) == wants); // (the mask lies where the stroke goes, and on that side alone)
     }
-    // With the mirror at x = 0 the two sides are each other's negative and round alike: to the bit. Off zero they lie at 0.75 + x and 0.75 - x, and every place is rounded
-    // where it stands: up to 1.5 a step of a float is 1.2e-7. Each dab adds its move to the place, so it rounds once on either side, by half a step at most: a step a dab.
-    // Two more: the lay's own sum on both sides, and the two in copy.point. A side that goes its own way is far beyond.
-    const float rounded = mirrorAt.x == 0.0f ? 0.0f : float(dabs.size() + 2) * 1.1920929e-7f;
-    if (held != Held::PenSide && held != Held::ImageSide) CHECK(apart <= rounded);
+    // To the bit, off zero too: where the image is rounded one of two twins is reckoned and the other is its image (ScreenSculptPairs.h).
+    if (held != Held::PenSide && held != Held::ImageSide) CHECK(apart == 0.0f);
     else CHECK(apart > 0.1f * high);
     return m.positions;
 }
