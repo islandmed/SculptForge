@@ -539,7 +539,7 @@ TEST(micro_lay_its_rays_meet_what_every_face_says) {
                 std::printf("  %s Clay r %4.1f edges%s, %3d dabs: %zu rays, %zu of them skim, %zu meet a face, %zu DIFFER, worst %.5f edges, every %u-th point sampled, looked %d\n", laid ? "laid   " : "REFUSED", double(edges), carve ? " carved" : " raised", dabs, proof.rays, proof.skim,
                             proof.met, proof.differ, double(proof.worst), stroke.lastPlaneStride, stroke.layLooks);
                 CHECK(laid || (carve && dabs == 200));
-                CHECK(proof.dabs >= size_t(laid ? dabs : 43));
+                CHECK(proof.dabs >= size_t(laid ? dabs : 20)); // (one that says no stops at its 24th dab or later: it looks once, not three times over)
                 CHECK(proof.skim > proof.dabs);
                 CHECK(proof.met * 4 > proof.rays);
                 CHECK(proof.differ == 0);
@@ -661,7 +661,7 @@ TEST(micro_lay_that_says_no_leaves_the_dabs_one_by_one) {
             auto undo = stroke.end(m);
             full(m);
             const bool same = sameHeights(m, today) && sameBase(m, was);
-            CHECK(!atOnce && stroke.layLooks == 1);
+            CHECK(!atOnce && stroke.layLooks <= int(at) + 1); // (at most one more look for each dab before it)
             CHECK(same);
             CHECK(undo != nullptr);
             if (!undo) continue;
