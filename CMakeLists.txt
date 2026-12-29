@@ -170,6 +170,7 @@ add_library(sculptforge_core STATIC
   src/core/ScreenSculptAhead.cpp
   src/core/ScreenSculptAheadWorker.cpp
   src/core/ScreenSculptLay.cpp
+  src/core/ScreenSculptStamp.cpp
   src/core/ScreenSculptRay.cpp
   src/core/ScreenSculptRayBoxes.cpp
   src/core/ScreenSculptWait.cpp
@@ -952,6 +953,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/RadialMenu.cpp
     src/app/StrokePopup.cpp
     src/app/ScreenFirst.cpp
+    src/app/ScreenFirstStamp.cpp
     src/app/ScreenFirstParts.cpp
     src/render/GL.cpp
     src/render/ScreenStroke.cpp
@@ -1472,7 +1474,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     target_include_directories(picture_shade PRIVATE src)
     target_link_libraries(picture_shade PRIVATE sculptforge_core SDL3::SDL3)
     add_test(NAME picture_shade COMMAND picture_shade)
-    set_tests_properties(picture_shade PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
+    set_tests_properties(picture_shade PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen" SKIP_RETURN_CODE 77) # (77 only where the job says it has no OpenGL)
     # A drag the card draws from a list of steps (core/CardSteps.h): what it shows is what the mesh gets, for every kind.
     add_executable(card_steps tests/tools/card_steps.cpp src/render/CardKept.cpp src/render/CardShader.cpp src/render/Clusters.cpp src/render/GrabWeights.cpp src/render/GL.cpp)
     target_include_directories(card_steps PRIVATE src)
@@ -1972,6 +1974,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     add_test(NAME ci_shard COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/shard.py --self-test)
     add_test(NAME ci_verdict COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/verdict.py --self-test)
     add_test(NAME ci_full_reuse COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/full_reuse.py --self-test)
+    # The full matrix's parts together are the whole test list, once each (ci.yml, job parts).
+    add_test(NAME ci_parts COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/parts.py --self-test)
     # The filter tier (SF_T0_FILTER): the regex file's guards (at least 1 test, at most 400, shell syntax is data).
     add_test(NAME ci_t0_filter COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/t0_filter.py --self-test)
     # The stage's CI leaves out its Linux x86_64 test shards only on the tree of a green full T0 (ci.yml step t0).
@@ -2332,12 +2336,12 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(new_engine_button_1440 new_engine_button --size 1440x900)
     set_tests_properties(ui_new_engine_button ui_new_engine_button_1440 PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
     # (SF_STROKE_BACKLOG=0: every dab of the stroke as before is laid; on a slow computer it leaves out some at its start, 2 to 7 on GitHub, and was a third lower there)
-    set_tests_properties(ui_engine_parts ui_engine_one_part PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0")
+    set_tests_properties(ui_engine_parts ui_engine_one_part ui_engine_parts_ahead PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0")
     # (the same with the picture moved by the processor, as where the card can't)
     sculptforge_ui_test(engine_parts_processor engine_parts)
     set_tests_properties(ui_engine_parts_processor PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_CARD=0;SF_STROKE_BACKLOG=0")
     set_tests_properties(ui_move_and_picture ui_picture_and_move ui_undo_waiting_strokes ui_undo_waiting_strokes_order ui_undo_waiting_strokes_place ui_picture_strokes_ahead PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
-    set_tests_properties(ui_picture_budget PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
+    set_tests_properties(ui_picture_budget ui_picture_budget_lift PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_picture_lift_ways ui_picture_lift_resize ui_picture_lift_spacemouse PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_picture_lift_turned PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_picture_lift_turned_laying PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
@@ -2626,7 +2630,7 @@ if(SCULPTFORGE_BUILD_TESTS)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
     set_tests_properties(ui_async_stroke_press_waits PROPERTIES
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
-    set_tests_properties(ui_held_picture_steps ui_held_clay_deep PROPERTIES # (any model counts as heavy)
+    set_tests_properties(ui_held_picture_steps ui_held_picture_steps_wide ui_held_picture_steps_mesh ui_held_clay_deep ui_held_clay_deep_mesh PROPERTIES # (any model counts as heavy)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40;SF_STROKE_BACKLOG=0;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
     set_tests_properties(ui_async_stroke_press_pen ui_async_stroke_press_alt ui_async_stroke_press_ctrl PROPERTIES # (slow enough that the pen / key is up first)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100;SF_STROKE_BACKLOG=0") # (the reference unthinned, as the replay is)
@@ -3733,9 +3737,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     set_property(TEST ui_after_lift_targets APPEND PROPERTY ENVIRONMENT "SF_FAST_NAVIGATION_TRIANGLES=100000;SF_PICTURE_LAY_DELAY_MS=400")
     sculptforge_after_lift_take(tuning after_lift_tuning 64 "-2") # (frames of the picture measure no mesh)
     sculptforge_after_lift_take(stands after_lift_stands 12 "-2") # (at rest with a stroke on its way the view is drawn once: until something in it changes)
-    set_property(TEST ui_after_lift_stands APPEND PROPERTY ENVIRONMENT "SF_TAKE_TESTS=1;SF_VIEW_STANDS=check;SF_SPREAD_HOLD_MS=8000;SF_SPREAD_LAST_MS=40000")
+    sculptforge_after_lift_take(stands_part after_lift_stands_part 12 "-2") # (... a Part hidden and shown)
+    sculptforge_after_lift_take(stands_capture after_lift_stands_capture 12 "-2") # (... a capture beside the model, and taken away)
+    set_property(TEST ui_after_lift_stands ui_after_lift_stands_part ui_after_lift_stands_capture APPEND PROPERTY ENVIRONMENT "SF_TAKE_TESTS=1;SF_VIEW_STANDS=check;SF_SPREAD_HOLD_MS=8000;SF_SPREAD_LAST_MS=40000")
     sculptforge_after_lift_take(stands_dropped after_lift_stands_dropped 64 "-2") # (... and a stroke among those it is drawn with is taken back)
-    set_property(TEST ui_after_lift_stands_dropped APPEND PROPERTY ENVIRONMENT "SF_TAKE_TESTS=1;SF_VIEW_STANDS=check;SF_PICTURE_LAY_DELAY_MS=6000")
+    set_property(TEST ui_after_lift_stands_dropped APPEND PROPERTY ENVIRONMENT "SF_TAKE_TESTS=1;SF_VIEW_STANDS=check;SF_MOVE_LAY_MS=held")
     sculptforge_after_lift_take(levels_given_up after_lift_levels_given_up 64 "-2")
     sculptforge_after_lift_take(pictures after_lift_pictures 12 "-2") # (the little pictures of the Parts and the silhouette wait for a stroke on its way)
     sculptforge_after_lift_take(still after_lift_still 12 "-2") # (a Still Render under way: with the stroke, not without it)
@@ -3793,6 +3799,10 @@ if(SCULPTFORGE_BUILD_TESTS)
       add_test(NAME ui_picture_stroke_materials COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_materials_take.py
                                                         $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/materials-take)
       set_tests_properties(ui_picture_stroke_materials PROPERTIES LABELS ui TIMEOUT 900 RUN_SERIAL TRUE)
+      # ... with Spray, also pressed while the stroke before is being laid.
+      add_test(NAME ui_picture_stroke_types COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_types_take.py
+                                                    $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/types-take)
+      set_tests_properties(ui_picture_stroke_types PROPERTIES LABELS ui TIMEOUT 1200 RUN_SERIAL TRUE)
       add_test(NAME bench_pack_run COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_pack_run.py $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/bench-pack-run)
       set_tests_properties(bench_pack_run PROPERTIES LABELS ui TIMEOUT 900 RUN_SERIAL TRUE)
       add_test(NAME bench_scene_names COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_scene_names.py $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/bench-scene-names)

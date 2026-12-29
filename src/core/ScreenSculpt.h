@@ -12,6 +12,7 @@
 
 #include "core/Mesh.h"
 #include "core/SculptKernel.h"
+#include "core/Stroke.h"
 #include "core/Precision.h"
 #include "core/Symmetry.h"
 
@@ -53,6 +54,8 @@ public:
         bool invert = false;
         std::optional<glm::vec3> touch; // where it touches the model, where that is known already (tests)
     };
+    // One dab of a Spray (window points: y down, `scale` of them a pixel): a whole one, beside the path, smaller and weaker by chance.
+    static Dab sprayed(Dab d, const SprayDab& s, float scale);
     // Each point of a mesh and the one at its mirror image, by their numbers: the same through all that both sides are given alike. Made once, away from the pen (a
     // good fraction of a second for millions of points): for a new model or symmetry, for changed triangles, and after an undo or redo.
     struct Twins {
@@ -178,6 +181,9 @@ public:
     bool unseen(float x, float y) const;
     // Lays one dab: where the pen is, or, off the surface but the brush still over it, at the nearest place it shows. False: nothing there.
     bool dab(const Dab& d);
+    // A stamp (Drag Stamp, Slide Stamp): shown, in place of the one before, and nothing of it kept till place(), which lays it as one dab. lift() takes it off.
+    void hold(const Dab& d);
+    bool place(); // false: none held, or no surface under it
     // The pen has come here. Dab::share: the way since the last call, 1 = the brush's usual spacing (at the press: whatever). Dabs are laid where that way
     // makes a whole one, at one place however fast the pen is or how often it reports; what it has gone since shows on the picture, from takeChanged() on, as
     // that share of the next dab, and counts for nothing else. False: no surface under the brush.
@@ -233,6 +239,7 @@ public:
         // or nothing but the picture.
         enum class From : uint8_t { Picture, Pixel, Mean, Asked } from = From::Picture;
         glm::vec3 ray{0.0f, 0.0f, -1.0f}; // the pen's line of sight there (kernel.viewDir is the camera's, as on the mesh)
+        float full = 0.0f; // the brush's Size there, in the model's units: how far the pen's place may jump between dabs (PickSmoother), whatever this dab's size
         glm::vec3 side{1.0f, 0.0f, 0.0f}; // (tests: how far the normals under it hold together, how far behind the far side lies in radii, how far the plane took the facing side's)
         // The dab's mirror image: what it does to a point is what the dab does to that point's image in `copy`, turned back. (One mirror: its own inverse.)
         struct Image {
@@ -578,6 +585,7 @@ private:
         bool down = false, showing = false;
         bool waits = false; // `next` is to be shown
         bool held = false;  // ... but not yet: dabs before it are still to come (holdShown)
+        bool stamp = false; // `next` is a stamp (hold())
         Dab last, next;     // where the pen was; the share of a dab it has begun
         double way = 0.0;  // since the last whole dab
         Rect box;          // of the share shown, and what was there before it:

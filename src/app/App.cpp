@@ -4118,7 +4118,7 @@ void App::notePressDab() {
     pressAt_ = 0, pictureWaited_ = nullptr;
 }
 
-float App::pictureSpacing(float whole) const { return std::max(whole * 0.2f, 1.0f); }
+float App::pictureSpacing(float whole) const { return strokeType_ == StrokeType::Spray ? whole : std::max(whole * 0.2f, 1.0f); }
 
 void App::cutWaitingSamples() {
     strokeScratch_.clear();
@@ -4258,9 +4258,11 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
     std::vector<uint8_t>* hitProbe = dabView_ ? dabView_->hitProbe : strokeProbe_ ? strokeHitProbe_ : nullptr;
     if (hitProbe) hitProbe->push_back(1); // (0 below when the dab finds no surface)
     if (screenFirst_ == ScreenFirst::Painting) {
-        if (!screenFirstDab(x, y, pressure) && hitProbe) hitProbe->back() = 0;
+        if (std::exchange(stampQueued_, false)) screenFirstStampDab(x, y, pressure);
+        else if (!screenFirstDab(x, y, pressure) && hitProbe) hitProbe->back() = 0;
         return;
     }
+    if (!dabView_ && std::exchange(stampQueued_, false)) return strokeType_ == StrokeType::DragRect ? dragRectTo(x, y) : dragDotTo(x, y); // (no picture was to be had: on the mesh)
     const Camera cam = dabView_ ? dabView_->camera : partCamera(); // (a moved linked copy: its own space)
     const glm::vec2 pathPoint(x, y); // (before any scatter: the rake follows the stroke itself)
     const BrushRecipe* recipe = st.recipe;

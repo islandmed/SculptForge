@@ -32,6 +32,8 @@ public:
     // nullptr: no point under this node has moved, so the tree's own box holds (or the node is inside a bunch).
     const Box* of(uint32_t node) const;
     size_t bytes() const;
+    // What is kept of them once make() has given `made` for the page after `before`: broken off (null), the page before's boxes go on in the new one.
+    static size_t kept(const RayBoxes* made, const LayAhead::Seen* before) { return made ? made->bytes() : before && before->beside ? static_cast<const RayBoxes*>(before->beside.get())->bytes() : 0; }
 
 private:
     friend class RayBoxesMaker;

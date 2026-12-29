@@ -146,6 +146,7 @@ bool App::slideRotateHeld() const {
 }
 
 void App::dragDotTo(float x, float y, bool commit) {
+    if (screenFirst_ != ScreenFirst::Off) return screenFirstStampTo(x, y);
     doc_.sculptor.restoreStroke(doc_.mesh, doc_.bvh);
     const bool rotating = slideRotateHeld();
     const glm::vec2 at = slideTurn_.position(rotating, glm::vec2(x, y)); // (rotating: where the stamp was)

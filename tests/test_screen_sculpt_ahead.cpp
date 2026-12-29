@@ -6,6 +6,7 @@
 
 #include "app/PicturePick.h"
 #include "core/BVH.h"
+#include "core/PictureMemory.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptAhead.h"
@@ -674,6 +675,71 @@ TEST(screen_sculpt_boxes_given_up_halfway_are_made_whole_the_next_time) {
     CHECK(none_ >= 2);
 }
 
+// Given up in mid-stroke, the boxes made before go on in the new page: they are still held, and that is what the account is told.
+TEST(screen_sculpt_boxes_given_up_are_still_counted) {
+    const Ball ball;
+    const Stroke s(ball, Way{""});
+    BVH tree;
+    tree.build(s.mesh);
+    const ScreenSculpt::Scratch none;
+    const size_t half = s.all.size() / 2;
+    const std::vector<ScreenSculpt::OnMesh> first(s.all.begin(), s.all.begin() + std::ptrdiff_t(half));
+    for (const bool before : {true, false}) {
+        RayBoxesMaker maker(s.mesh, tree);
+        size_t told = 1, made = 0, null = 0;
+        bool give = !before;
+        LayAhead ahead;
+        ahead.begin(s.mesh, none, nullptr, true, [&](const LayAhead::Seen* last, const LayAhead::Seen& now, const std::function<bool()>&) {
+            const auto boxes = maker.make(last, now, [&] { return give; });
+            told = RayBoxes::kept(boxes.get(), last), made += boxes != nullptr, null += boxes == nullptr;
+            return boxes;
+        });
+        ahead.add(first);
+        CHECK(made == size_t(before) && null == size_t(!before) && (told > 0) == before);
+        const auto old = ahead.seen();
+        give = true;
+        ahead.add(s.all);
+        const auto now = ahead.seen();
+        CHECK(old && now && now != old && now->dabs == s.all.size() && null == size_t(before ? 1 : 2));
+        CHECK(now->beside == old->beside && (now->beside != nullptr) == before);
+        CHECK(told == (now->beside ? static_cast<const RayBoxes*>(now->beside.get())->bytes() : 0)); // (what is really held)
+    }
+}
+
+// What strokes leave behind is given back when the caller says so, on the thread, and never with a stroke in hand.
+TEST(screen_sculpt_what_strokes_leave_is_given_back_at_rest) {
+    using namespace std::chrono_literals;
+    const Ball ball;
+    LayAheadWorker worker(2);
+    std::atomic<int> back{0};
+    std::atomic<bool> here{false};
+    const auto me = std::this_thread::get_id();
+    const auto give = [&] { here = here || std::this_thread::get_id() == me, ++back; };
+    const auto until = [](const auto& is) { for (int i = 0; i < 5000 && !is(); ++i) std::this_thread::sleep_for(1ms); return is(); };
+    size_t before = 0;
+    for (int stroke = 0; stroke < 2; ++stroke) {
+        const auto s = std::make_shared<Stroke>(ball, Way{"", BrushType::Clay});
+        LayAheadWorker::Stroke w;
+        w.held = s, w.mesh = &s->mesh, w.scratch = s->scratch;
+        CHECK(worker.begin(w));
+        worker.feed(s.get(), s->all);
+        CHECK(until([&] { return worker.figures().dabs == s->all.size(); }));
+        worker.giveBack(give); // (no: in hand)
+        CHECK(worker.take(s.get()) != nullptr);
+        worker.giveBack(give); // (no: being laid)
+        CHECK(worker.owed() == before);
+        worker.rest(s.get());
+        CHECK(until([&] { return worker.owed() > before; })); // (it adds up over the strokes)
+        CHECK(back == 0);
+        before = worker.owed();
+    }
+    worker.giveBack(give);
+    CHECK(until([&] { return back == 1; }));
+    CHECK(worker.owed() == 0 && !here);
+    std::this_thread::sleep_for(20ms);
+    CHECK(back == 1);
+}
+
 // Making a point throws while others wait for it: they don't wait for ever, and the next to ask makes it.
 TEST(screen_sculpt_a_point_whose_making_throws_is_made_by_the_next) {
     for (int round = 0; round < 50; ++round) {
@@ -729,4 +795,129 @@ TEST(screen_sculpt_laid_ahead_is_laid_at_once) {
                 w.name = name.c_str();
                 cuts(ball, w);
             }
+}
+
+// One sum with one order: what was read at rest goes first, then the ray's corners, then older pages, and the points laid ahead last.
+TEST(picture_memory_goes_in_one_order) {
+    using Kind = PictureMemory::Kind;
+    constexpr size_t mb = size_t(1) << 20;
+    PictureMemory m;
+    CHECK(m.limit() == 1536 * mb && m.all() == 0 && !m.restMustGo());
+    m.press(2000 * mb);
+    CHECK(m.limit() == 500 * mb); // (a quarter of what is free)
+    m.press(64000 * mb);
+    CHECK(m.limit() == 1536 * mb);
+    CHECK(m.room(Kind::Rest, 1472 * mb) && !m.room(Kind::Rest, 1473 * mb)); // (the spare part is kept free)
+    m.has(Kind::Rest, 100 * mb), m.has(Kind::Corners, 500 * mb), m.has(Kind::Copies, 300 * mb), m.has(Kind::Boxes, 60 * mb), m.has(Kind::Ahead, 340 * mb);
+    CHECK(m.all() == 1300 * mb && !m.restMustGo());
+    m.has(Kind::Lists, 224 * mb); // 1524: at rest has to go, and that is enough
+    CHECK(m.restMustGo() && !m.mustGo(Kind::Corners) && !m.mustGo(Kind::Copies));
+    m.has(Kind::Ahead, 500 * mb); // now the corners too, as if the first had gone already
+    CHECK(m.restMustGo() && m.mustGo(Kind::Corners) && !m.mustGo(Kind::Copies) && m.room(Kind::Ahead, 500 * mb));
+    m.has(Kind::Rest, 0), m.has(Kind::Corners, 0);
+    CHECK(!m.restMustGo() && !m.mustGo(Kind::Corners) && m.all() == 1084 * mb && m.peak() == 1684 * mb);
+    m.press(4000 * mb - m.all()); // 1000 MB in all: what is kept already is no longer free, and counts as before
+    CHECK(m.limit() == 1000 * mb);
+    CHECK(m.mustGo(Kind::Copies) && !m.mustGo(Kind::Ahead) && m.peak() == 1084 * mb);
+    CHECK(m.room(Kind::Ahead, 776 * mb) && !m.room(Kind::Ahead, 777 * mb)); // (beside the lay's lists alone)
+}
+
+// Two rays say what they have at once: a sum of both, nothing left when both are gone. And the boxes one keeps when its corners go don't ask for them again.
+TEST(picture_memory_adds_up_what_several_keep) {
+    using Kind = PictureMemory::Kind;
+    constexpr std::ptrdiff_t mb = std::ptrdiff_t(1) << 20;
+    PictureMemory m;
+    std::vector<std::thread> rays;
+    for (int r = 0; r < 4; ++r)
+        rays.emplace_back([&m, r] {
+            std::ptrdiff_t said = 0;
+            for (int i = 0; i < 20000; ++i) {
+                const std::ptrdiff_t now = (i * 7919 + r) % 1000;
+                m.add(Kind::Corners, now - said), said = now;
+            }
+            m.add(Kind::Corners, r - said); // r left
+        });
+    for (std::thread& r : rays) r.join();
+    CHECK(m.of(Kind::Corners) == 6);
+    m.add(Kind::Corners, -6);
+    CHECK(m.all() == 0);
+    m.press(size_t(2400 * mb)); // 600 in all
+    m.add(Kind::RayBoxes, 88 * mb), m.add(Kind::Corners, 520 * mb);
+    CHECK(m.mustGo(Kind::Corners));
+    m.add(Kind::Corners, -520 * mb);
+    CHECK(!m.mustGo(Kind::Corners) && !m.mustGo(Kind::RayBoxes) && m.of(Kind::RayBoxes) == size_t(88 * mb));
+    m.add(Kind::Corners, 40 * mb); // (filling up again near the pen)
+    CHECK(!m.mustGo(Kind::Corners));
+    // Corners that fill up and go again and again: then older pages go for them, until the next press. The points laid ahead stay.
+    m.has(Kind::Ahead, size_t(100 * mb)), m.has(Kind::Copies, size_t(200 * mb)), m.add(Kind::Corners, 110 * mb);
+    CHECK(m.mustGo(Kind::Corners) && !m.mustGo(Kind::Copies));
+    m.cornersNeeded(m.of(Kind::Corners)), m.add(Kind::Corners, -150 * mb);
+    CHECK(m.mustGo(Kind::Copies) && m.room(Kind::Ahead, size_t(100 * mb)));
+    m.has(Kind::Copies, 0), m.add(Kind::Corners, 150 * mb);
+    CHECK(!m.mustGo(Kind::Corners));
+    // The peak says what it was made of. (608: the corners of the first press, with the boxes.) A mask's list counts and doesn't go.
+    CHECK(m.peak() == size_t(608 * mb) && m.atPeak(Kind::Corners) == size_t(520 * mb) && m.atPeak(Kind::RayBoxes) == size_t(88 * mb) && m.atPeak(Kind::Ahead) == 0);
+    m.add(Kind::Weights, 56 * mb), m.has(Kind::Lists, 7), m.has(Kind::Lists, 0);
+    CHECK(m.of(Kind::Weights) == size_t(56 * mb) && !m.room(Kind::Ahead, size_t(457 * mb)) && m.room(Kind::Ahead, size_t(456 * mb)));
+    m.add(Kind::Weights, -56 * mb);
+    m.press(size_t(2400 * mb) - m.all()), m.add(Kind::Corners, -150 * mb), m.has(Kind::Copies, size_t(200 * mb));
+    CHECK(!m.mustGo(Kind::Copies));
+}
+
+// The thread beside the pen tells the account what it keeps, all of it is off again when the stroke is laid, and a full account says no as its own limit does.
+TEST(picture_memory_is_told_what_is_laid_ahead) {
+    using Kind = PictureMemory::Kind;
+    const Ball ball;
+    PictureMemory account;
+    LayAheadWorker worker(2);
+    for (const bool full : {false, true}) {
+        const auto s = std::make_shared<Stroke>(ball, Way{"", BrushType::Clay});
+        account.has(Kind::Lists, full ? PictureMemory::kMost : 0);
+        account.has(Kind::Rest, 5);
+        LayAheadWorker::Stroke w;
+        w.held = s, w.mesh = &s->mesh, w.scratch = s->scratch, w.shows = true, w.account = &account;
+        CHECK(worker.begin(std::move(w)));
+        worker.feed(s.get(), s->all);
+        for (int i = 0; i < 5000 && !(full ? worker.figures().over : worker.seen(s.get()) && worker.seen(s.get())->dabs == s->all.size()); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        LayAhead* laid = worker.take(s.get());
+        CHECK((laid == nullptr) == full && worker.figures().over == full);
+        if (laid) CHECK(account.of(Kind::Ahead) == laid->bytes() && laid->bytes() > 0);
+        std::vector<uint32_t> p;
+        std::vector<glm::vec3> m;
+        s->pic.lay(s->mesh, s->scratch, p, m, laid);
+        CHECK(p == s->points && m == s->moves);
+        worker.rest(s.get());
+        for (int i = 0; i < 5000 && account.of(Kind::Ahead) + account.of(Kind::Copies) > 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        CHECK(account.of(Kind::Ahead) == 0 && account.of(Kind::Copies) == 0 && account.of(Kind::Rest) == 5); // (what others keep is not touched)
+    }
+}
+
+// Short of memory in mid-stroke, but not for the points themselves: the reader is given nothing newer, lets go, and the stroke is laid from them all the same.
+TEST(picture_memory_short_the_pen_is_given_no_newer_pages) {
+    using Kind = PictureMemory::Kind;
+    const Ball ball;
+    PictureMemory account;
+    LayAheadWorker worker(2);
+    const auto s = std::make_shared<Stroke>(ball, Way{"", BrushType::Clay});
+    LayAheadWorker::Stroke w;
+    w.held = s, w.mesh = &s->mesh, w.scratch = s->scratch, w.shows = true, w.batch = 5, w.account = &account;
+    CHECK(worker.begin(std::move(w)));
+    std::shared_ptr<const LayAhead::Seen> has;
+    size_t with = 0, k = 0;
+    for (; k < s->all.size() && !worker.figures().unshown; ++k) {
+        worker.feed(s.get(), {s->all[k]});
+        for (int i = 0; i < 5000 && worker.figures().dabs < k + 1; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        if (k % 7 == 0) has = worker.seen(s.get()), with += has != nullptr; // (a slow one: it keeps older pages)
+        if (k == 30) account.press(4 * (account.of(Kind::Ahead) + account.of(Kind::Lists) + PictureMemory::kSpare) - account.all()); // room for the points, for no copies
+    }
+    CHECK(with > 0 && worker.figures().unshown && !worker.figures().over && !worker.seen(s.get()));
+    has.reset();
+    worker.feed(s.get(), {s->all.begin() + std::ptrdiff_t(k), s->all.end()});
+    LayAhead* laid = worker.take(s.get());
+    CHECK(laid && laid->dabs() > 30);
+    std::vector<uint32_t> p;
+    std::vector<glm::vec3> m;
+    s->pic.lay(s->mesh, s->scratch, p, m, laid);
+    CHECK(p == s->points && m == s->moves);
+    worker.rest(s.get());
 }

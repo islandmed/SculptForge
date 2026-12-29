@@ -212,6 +212,7 @@ void App::tendrilTo(float x, float y) {
 // DragRect: undo the previous stamp and press a new one sized and rotated by the drag (without remeshing:
 // restoreStroke puts positions back, not topology).
 void App::dragRectTo(float x, float y, bool commit) {
+    if (screenFirst_ != ScreenFirst::Off) return screenFirstStampTo(x, y);
     doc_.sculptor.restoreStroke(doc_.mesh, doc_.bvh);
     const glm::vec2 drag = glm::vec2(x, y) - dragAnchor_;
     const float len = glm::length(drag);

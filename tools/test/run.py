@@ -18,6 +18,10 @@
   flake: logged (`flaky: name` lines, appended to --flaky-log), not cached, and does not fail the run. A test in tests/quarantine.txt (owner, date)
   doesn't block until its date, then blocks again until it is fixed or deleted. A test labelled `flaky` that fails twice is
   reported but never fails the run either (it never blocks a release; fix it or delete it).
+* Crashes: a first try that ended by a signal (ctest's word for it, a wrapper's or a warm UI server's line, a sanitizer report), or a
+  UI test that broke off without a FAIL line or its own exit line, is red whatever the rerun says; no quarantine and no `flaky`
+  label excuses it. The rerun still runs, for its log: `CRASHED: name (how): crashed, passed on retry: RED`, both outputs in
+  BUILD/crashes/NAME/try-1.txt and try-2.txt. A TIMEOUT or a lost graphics device is no crash.
 * Label `timing` (the strict speed checks, tools/test/timing_gate.py): never cached, never rerun, its output always printed.
 * Budget: a non-nightly test that took longer than --budget seconds (default $SF_TEST_BUDGET or 20; 0 = off) fails
   the run, with the list. Make it wait on events instead of fixed frames, split it, or label it nightly. An
@@ -231,16 +235,20 @@ def load_quarantine(path):
     return out
 
 
-def split_failures(failed, labels, quarantine, today, said=None):
+def split_failures(failed, labels, quarantine, today, said=None, crashed=()):
     """-> (blocking, tolerated, notes): a `flaky` label or a quarantine line before its date doesn't block; a quarantine
     past its date does (fix it or delete it: a test nobody owns doesn't stay), and so does a failure whose FAIL lines
-    aren't all the quarantined case (its match). said: test -> its output; the notes name the failing cases."""
+    aren't all the quarantined case (its match). A crash (crashed) always blocks. said: test -> its output; the notes name the failing cases."""
     blocking, tolerated, notes = [], [], []
     for n in failed:
         q = quarantine.get(n)
         fails = [l.strip() for l in (said or {}).get(n, "").splitlines() if l.lstrip().startswith("FAIL")]
         cases = (": " + " / ".join(fails[:3]) + (f" (+{len(fails) - 3} more)" if len(fails) > 3 else "")) if fails else ""
-        if q and today <= q[1] and q[3] and not (fails and all(q[3] in l for l in fails)):
+        if n in crashed:
+            blocking.append(n)
+            if q or "flaky" in labels.get(n, []):
+                notes.append(f"{n} crashed: {'its quarantine' if q else 'the label flaky'} doesn't excuse that")
+        elif q and today <= q[1] and q[3] and not (fails and all(q[3] in l for l in fails)):
             blocking.append(n)
             notes.append(f"{n} is quarantined for {q[3]} only, and this failure isn't that case{cases or ' (no FAIL lines)'}")
         elif q and today <= q[1]:
@@ -383,6 +391,51 @@ def ctest(build, args, junit, deadline=None):
 # "PC unreachable").
 GPU_LOST = re.compile(r"Could not find a valid EGL device|D3D12: Removing Device|Offscreen framebuffer is not supported"
                       r"|failed to create dri2 screen|GL context lost")
+
+
+# How ctest names an end by a signal (Linux, macOS) or an exception (Windows) in its JUnit file.
+ENDED_BY = re.compile(r"SEGFAULT|ILLEGAL|INTERRUPT|NUMERICAL|OTHER_FAULT|Bus error|(?:Subprocess|Child) \w+|Exit code 0x|.*\b(?:signal|exception)\b", re.I)
+# The same said by what stood between the program and ctest, which then only sees an exit code: tools/test/warm_ui.py, a shell, a sanitizer.
+SIGNALS = "Segmentation fault|Aborted|Bus error|Illegal instruction|Floating point exception|Trace/breakpoint trap"
+SAID_CRASH = re.compile(r"^warm_ui: crashed: (?P<warm>.+)$"
+                        rf"|^\S+: line \d+:\s+\d+ (?P<shell>{SIGNALS}|Killed)\b|^(?P<core>{SIGNALS}) \(core dumped\)"
+                        r"|^(?:=+|==\d+==) ?(?:ERROR|WARNING): (?P<san>\w+Sanitizer: [\w -]{1,60})|: (?P<ub>runtime error: .{1,80})", re.M)
+# A UI test that came to its end says why it is red, or at least that it ends (src/app/main.cpp finishIsolated); the network guard ends it on purpose.
+UI_ENDED = re.compile(r"^\s*(?:\w+: )?FAIL\b|^sculptforge: exit \d+|SF_NETWORK_GUARD:|^warm_ui: cold run timed out|test output was removed", re.M)
+
+
+def crashes(junit, entry):
+    """{test: how} for the red tests of this run that crashed: ended by a signal, or a UI test that broke off with no word of
+    its own. Not a TIMEOUT, and not when the graphics device went away."""
+    if ET is None:
+        return {}
+    try:
+        root = ET.parse(junit).getroot()
+    except (OSError, ET.ParseError):
+        return {}
+    out = {}
+    for tc in root.iter("testcase"):
+        name, why = tc.get("name"), [f.get("message") or "" for f in tc.iter("failure")]
+        said = "".join(so.text or "" for so in tc.iter("system-out"))
+        if not why or any(w.startswith("Timeout") for w in why) or GPU_LOST.search(said):
+            continue
+        cmd = entry.get(name, {}).get("command") or []
+        if how := next((w for w in why if ENDED_BY.match(w)), ""):
+            out[name] = how
+        elif m := SAID_CRASH.search(said):
+            out[name] = next(g for g in m.groups() if g).strip()
+        elif ("--ui-test" in cmd or "--benchmark-script" in cmd) and why[0] == "Failed" and not UI_ENDED.search(said):
+            out[name] = "broke off without a FAIL line"
+    return out
+
+
+def keep_crash(build, name, tries):
+    """BUILD/crashes/NAME/try-1.txt, try-2.txt: what each try said (the retry of a crash is only there to be compared with it)."""
+    home = os.path.join(build, "crashes", name)
+    os.makedirs(home, exist_ok=True)
+    for i, text in enumerate(tries, 1):
+        with open(os.path.join(home, f"try-{i}.txt"), "w", encoding="utf-8", errors="replace") as f:
+            f.write(text[-400000:] or "(no output)\n")
 
 
 FAIL_LINE = re.compile(r"^(?:FAIL\b|FAILED\b|TIMEOUT\b|.*\b(?:assert|error|exception|crash|lost)\b)", re.I)
@@ -564,7 +617,8 @@ def run_tests(argv=None):
         print(f"test cache: {len(cached)} of {len(prints)} tests passed before with these exact inputs: skipped "
               f"({time.time() - t0:.1f} s to fingerprint)")
     todo = [t["name"] for t in tests if not t["disabled"] and t["name"] not in cached]
-    res, inner, gpu_lost, hung = {}, {}, [], {}
+    res, inner, gpu_lost, hung, crashed = {}, {}, [], {}, {}
+    shutil.rmtree(os.path.join(build, "crashes"), ignore_errors=True)  # (an older run's)
     rc, said = 0, {}
     with tempfile.TemporaryDirectory() as tmp:
         if todo:
@@ -601,6 +655,7 @@ def run_tests(argv=None):
                 shutil.rmtree(os.path.join(build, "first-try"), ignore_errors=True)
                 for n in failed:
                     keep_first_try(build, entry[n], first.get(n, ""))
+                crashed = {n: how for n, how in crashes(os.path.join(tmp, "a.xml"), entry).items() if n in failed}
                 cases = {n: c for n in failed if (c := failed_cases(entry[n], first.get(n, "")))}
                 whole = [n for n in failed if n not in cases]
                 again = {}
@@ -615,9 +670,13 @@ def run_tests(argv=None):
                     said = outputs(os.path.join(tmp, "b.xml"))
                 for n, red in cases.items():
                     again[n], said[n] = rerun_cases(entry[n], red)
-                gpu_lost = [n for n in failed if again.get(n, ("fail",))[0] != "pass" and GPU_LOST.search(said.get(n, ""))]
+                gpu_lost = [n for n in failed if n not in crashed and again.get(n, ("fail",))[0] != "pass" and GPU_LOST.search(said.get(n, ""))]
+                for n, how in crashed.items():
+                    passed = again.get(n, ("fail",))[0] == "pass"
+                    keep_crash(build, n, [first.get(n, ""), said.get(n, "")])
+                    print(f"CRASHED: {n} ({how}): crashed, {'passed on retry' if passed else 'red on retry too'}: RED")
                 for n in failed:
-                    if again.get(n, ("fail",))[0] == "pass":
+                    if n not in crashed and again.get(n, ("fail",))[0] == "pass":
                         res[n] = ("pass", again[n][1])
                         if GPU_LOST.search(first.get(n, "")):
                             print(f"gpu: {n} failed with the graphics device gone, then passed: not a flake")
@@ -626,7 +685,7 @@ def run_tests(argv=None):
                             why[n] = failure_reason(first.get(n, ""))
                             res[n] = ("flaky", res[n][1])
             for n in failed:
-                if n not in flaky:
+                if n not in flaky and n not in crashed:  # (a crash's first try is what to look at, its pictures too)
                     shutil.rmtree(os.path.join(build, "first-try", n), ignore_errors=True)
             for n in flaky:
                 print(f"flaky: {n} passed after retry ({why.get(n) or 'no output kept'})")
@@ -647,7 +706,7 @@ def run_tests(argv=None):
                 open(os.path.join(a.cache, prints[n]), "w").write(f"{n} {time.strftime('%Y-%m-%dT%H:%M:%S')}\n")
     quarantine = load_quarantine(os.path.join(root, a.quarantine) if not os.path.isabs(a.quarantine) else a.quarantine)
     real, tolerated, notes = split_failures([n for n, (s, _) in res.items() if s == "fail" and n not in gpu_lost], labels,
-                                            quarantine, time.strftime("%Y-%m-%d"), said)
+                                            quarantine, time.strftime("%Y-%m-%d"), said, crashed)
     # The budget is per test: a ctest entry, or one TEST case inside a sculptforge_tests shard (a shard is many tests).
     slow = sorted(((d, n) for n, (s, d) in res.items() if a.budget > 0 and d > a.budget and s != "skip"
                    and "nightly" not in labels.get(n, []) and not n.startswith("sculptforge_tests")), reverse=True)
@@ -1090,6 +1149,7 @@ def self_test():
         assert load_slow_list(os.path.join(d, "slow.txt")) == {"ui_bake": 40.0, "sculptforge_tests: lion": 50.5}
     self_test_two_steps()
     self_test_cases()
+    self_test_crashes()
     self_test_rerun_limit()
     assert parallel_jobs(["-j10"]) == 10 and parallel_jobs(["-C", "Release", "-j", "4"]) == 4 and parallel_jobs([]) == 1
     assert rerun_args(["-C", "Release", "-j", "4", "-L", "ui"]) == ["-C", "Release", "-j", "4"]
@@ -1205,6 +1265,71 @@ sys.exit(1 if red else 0)
             for k in ("BAD", "CRASH", "LOOSE"):
                 os.environ.pop(k, None)
             os.environ.update({k: v for k, v in saved.items() if v is not None})
+
+
+def self_test_crashes():
+    """A test that crashes on its first try only is red, with both tries' logs; so is a UI test that broke off without a word. A red
+    test with a FAIL line, or with the graphics device gone, still counts as passed on its retry; a time limit is no crash."""
+    import contextlib
+    import io
+    with tempfile.TemporaryDirectory() as d:
+        prog, py = (p.replace("\\", "/") for p in (os.path.join(d, "prog.py"), sys.executable))
+        with open(prog, "w") as f:  # prog.py NAME HOW: ends as HOW says in its first run, passes in every later one
+            f.write(f"""import os, sys, time
+name, how = sys.argv[1:3]
+mark = os.path.join({d!r}, name + ".ran")
+if os.path.exists(mark):
+    sys.exit(print("fine now"))
+open(mark, "w").close()
+print("first try of " + name, flush=True)
+def die(n):
+    if n == 11 and sys.platform == "linux":  # (no core dump for a crash made on purpose)
+        import ctypes
+        ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)
+    os.kill(os.getpid(), n)
+if how.isdigit(): die(int(how))
+if how == "gpu": print("GL context lost", flush=True); sys.exit(1)
+if how == "hang": time.sleep(20)
+print({{"warm": "warm_ui: crashed: the warm server ended by signal 11 (SIGSEGV), in x", "fail": "FAIL x.sfui:3: no text", "ended": "sculptforge: exit 1, test folder kept",
+       "shell": "run.sh: line 3:  4711 Segmentation fault      (core dumped) ./app", "asan": "==7==ERROR: AddressSanitizer: heap-use-after-free on address 0x1",
+       "ubsan": "a.cpp:3:5: runtime error: signed integer overflow"}}.get(how, "about to"))
+sys.exit(139 if how in ("warm", "shell") else 1)
+""")
+        red = {"wrapped": "warm", "in_a_shell": "shell", "asan": "asan", "ubsan": "ubsan", "ui_broke_off": "quiet"}
+        if os.name != "nt":
+            red.update({"segv": "11", "killed": "9", "aborted": "6", "in_quarantine": "11", "labelled": "11"})
+        green = {"unit_red_once": "quiet", "ui_fail_once": "fail", "ui_ended_once": "ended", "ui_gpu_once": "gpu"}
+        with open(os.path.join(d, "CTestTestfile.cmake"), "w") as f:
+            for n, how in [*red.items(), *green.items(), ("ui_hang", "hang")]:
+                f.write(f'add_test({n} "{py}" "{prog}" "{n}" "{how}"' + (' "--ui-test" "x.sfui"' if n.startswith("ui_") else "") + ")\n")
+            f.write("set_tests_properties(ui_hang PROPERTIES TIMEOUT 2)\n")
+            if "labelled" in red:
+                f.write("set_tests_properties(labelled PROPERTIES LABELS flaky)\n")
+        q = os.path.join(d, "quarantine.txt")
+        with open(q, "w") as f:
+            f.write("in_quarantine | qa | 2999-01-01 | task | crashes now and then\n")
+        said, result = io.StringIO(), os.path.join(d, "red.tsv")
+        saved = {k: os.environ.pop(k, None) for k in ("GITHUB_STEP_SUMMARY", "CI")}
+        try:
+            with contextlib.redirect_stdout(said):
+                rc = run_tests(["--build", d, "--budget", "0", "--quarantine", q, "--result", result, "--", "-j", "4"])
+        finally:
+            os.environ.update({k: v for k, v in saved.items() if v is not None})
+        said = said.getvalue()
+        got = dict(re.findall(r"^CRASHED: (\S+) \((.+)\): crashed, passed on retry: RED$", said, re.M))
+        assert rc == 1 and got.keys() == red.keys(), (rc, sorted(got.items()), said)
+        assert got["ui_broke_off"] == "broke off without a FAIL line" and "SIGSEGV" in got["wrapped"] and "heap-use-after-free" in got["asan"], got
+        failed = re.findall(r"^FAILED: (\S+)$", said, re.M)
+        assert sorted(failed) == sorted(red) and "FAILED: ui_hang (timed out)" in said, said
+        assert sorted(open(result).read().split()) == sorted(["failed"] * (len(red) + 1) + [*red, "ui_hang"]), open(result).read()
+        assert set(re.findall(r"^flaky: (\S+) passed after retry", said, re.M)) == set(green) - {"ui_gpu_once"}, said
+        assert "gpu: ui_gpu_once failed with the graphics device gone, then passed" in said, said
+        if "segv" in red:
+            assert "in_quarantine crashed: its quarantine doesn't excuse that" in said and "labelled crashed: the label flaky" in said, said
+        for n in red:
+            tries = [open(os.path.join(d, "crashes", n, f"try-{i}.txt")).read() for i in (1, 2)]
+            assert f"first try of {n}" in tries[0] and "fine now" in tries[1], (n, tries)
+        assert sorted(os.listdir(os.path.join(d, "crashes"))) == sorted(red)
 
 
 def self_test_rerun_limit():

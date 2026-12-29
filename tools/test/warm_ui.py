@@ -17,8 +17,9 @@ without starting a process, SDL, a window and an OpenGL context for each one.
                                            in COLD agrees on
 
 The pool talks to its servers over their standard input and output, and clients reach the pool through files in
-D (made private to this user, 0700): no port, no socket. A server that crashes or hangs is restarted and its script
-rerun cold, once. A script with a `# cold` line, or SF_UI_COLD=1 in the environment, always runs cold. Servers:
+D (made private to this user, 0700): no port, no socket. A server that hangs or loses its GPU device is restarted and its
+script rerun cold, once. One that crashes too, but its test is red whatever the cold run says ("warm_ui: crashed: ...", which
+tools/test/run.py reads); the cold run is there for the log. A script with a `# cold` line, or SF_UI_COLD=1 in the environment, always runs cold. Servers:
 SF_UI_SERVERS or half the CPU threads.
 """
 import argparse
@@ -85,12 +86,27 @@ def wants_cold(args):
         return True
 
 
+def ending(code):
+    """How a process ended when that was no exit of its own: "signal 11 (SIGSEGV)" (from -11, or 139 out of a wrapper); else ""."""
+    n = -code if code < 0 else code - 128 if 128 < code < 160 else 0
+    if n:
+        try:
+            return f"signal {n} ({signal.Signals(n).name})"
+        except ValueError:
+            return f"signal {n}"
+    return f"exception 0x{code:08x}" if code >= 0xC0000000 else ""  # (Windows)
+
+
 def run_cold(app, args, env, cwd, timeout=TIMEOUT):
-    """(exit code, output) of one cold run, as ctest would see it."""
+    """(exit code, output) of one cold run, as ctest would see it. This process ends normally where the app died: ctest can't see
+    the signal then, so the output says it and the code is 128 + n."""
     try:
         p = subprocess.run([app] + args, env=env, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                            stdin=subprocess.DEVNULL, timeout=timeout)
-        return p.returncode, p.stdout.decode("utf-8", "replace")
+        code, out = p.returncode, p.stdout.decode("utf-8", "replace")
+        if how := ending(code):
+            out += f"\nwarm_ui: crashed: the app ended by {how}\n"
+        return 128 - code if code < 0 else code, out
     except subprocess.TimeoutExpired as e:
         return 124, (e.stdout or b"").decode("utf-8", "replace") + f"\nwarm_ui: cold run timed out after {timeout} s\n"
 
@@ -104,6 +120,7 @@ class Server:
         self.proc = None
         self.lines = None
         self.runs = 0
+        self.died = ""  # how the last server ended when it crashed in run()
 
     def start(self):
         self.lines = queue.Queue()
@@ -134,6 +151,14 @@ class Server:
             time.sleep(0.5 + random.random() * (i + 1))
         return False
 
+    def _gone(self):
+        """How the server ended by itself, "" when it still runs (a hang) or the network guard ended it (exit 86, ai/Http.h)."""
+        try:
+            code = self.proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            return ""
+        return ending(code) or ("" if code == 86 else f"exit {code} without an answer")
+
     def _answer(self, timeout):
         try:
             return self.lines.get(timeout=timeout)
@@ -156,7 +181,8 @@ class Server:
 
     def run(self, args, env_changes, cwd, log, timeout):
         """Exit code, or None when the server crashed, hung or lost its GPU device during a failed script (it is
-        then gone)."""
+        then gone; `died` says how it crashed)."""
+        self.died = ""
         if not self.proc and not self.start_retrying():
             return None
         fields = ["run", log]
@@ -169,10 +195,15 @@ class Server:
             self.proc.stdin.write(("\t".join(fields) + "\n").encode("utf-8"))
             self.proc.stdin.flush()
         except OSError:
+            if how := self._gone():
+                self.died = f"{how} after its script before this one"
             self.stop(kill=True)
             return None
+        t0 = time.monotonic()
         answer = self._answer(timeout)
         if not answer or not answer.startswith("done\t"):
+            if answer is not None or time.monotonic() - t0 < timeout:  # (its output closed: gone, not slow)
+                self.died = self._gone()
             self.stop(kill=True)
             return None
         self.runs += 1
@@ -212,13 +243,15 @@ class Pool:
         return {k: v for k, v in env.items() if self.base_env.get(k) != v}
 
     def run(self, args, env, cwd, timeout=TIMEOUT):
-        """(exit code, output, how): how is warm, cold (asked for) or rerun (a server crashed or hung)."""
+        """(exit code, output, how): how is warm, cold (asked for) or rerun (a server crashed, hung or lost its GPU device). After a
+        crash the code is never 0."""
         if wants_cold(args) or env.get("SF_UI_COLD", "0") not in ("", "0"):
             return run_cold(self.app, args, env, cwd, timeout) + ("cold",)
         server = self.free.get()
         log = os.path.join(self.workdir, "logs", uuid.uuid4().hex + ".log")
         try:
             code = server.run(args, self.env_changes(env), cwd, log, timeout)
+            died = server.died
         finally:
             self.free.put(server)
         output = ""
@@ -232,7 +265,11 @@ class Pool:
             return code, output, "warm"
         self.cold_reruns += 1
         code, cold = run_cold(self.app, args, env, cwd, timeout)
-        note = f"warm_ui: the warm server failed on {script_of(args)} (crash, timeout or lost GPU device); rerun cold:\n"
+        if died:
+            code = code or 1
+            note = f"warm_ui: crashed: the warm server ended by {died}, in {script_of(args)}\nwarm_ui: red whatever the cold run says; that run:\n"
+        else:
+            note = f"warm_ui: the warm server failed on {script_of(args)} (timeout or lost GPU device); rerun cold:\n"
         return code, output + "\n" + note + cold, "rerun"
 
     def stop(self):
@@ -595,6 +632,32 @@ def cmd_selftest(_):
         assert run(4) == [0] * 4
         assert n() == 4, (n(), "above MAX_MB a new server starts for every script")
         assert rss_mb(os.getpid()) > 0 or not os.path.exists("/proc/self/status")
+
+        # A server that dies in a script: red and named, though the cold run passes. One that hangs, or ends for the network guard: as before.
+        MAX_RUNS, MAX_MB = 10**6, 10**6
+        with open(app, "w") as f:  # (the script's name says how the server ends; a cold run of it passes)
+            f.write(f"#!{sys.executable}\nimport os, sys, time\nif '--ui-serve' not in sys.argv:\n"
+                    "    print('cold run'); sys.stdout.flush(); 'colddies' in sys.argv[2] and os.kill(os.getpid(), 9); sys.exit(0)\n"
+                    "print('ready', flush=True)\nfor line in sys.stdin:\n    if line.startswith('quit'):\n        break\n"
+                    "    'dies' in line and os.kill(os.getpid(), 9)\n    'leaves' in line and os._exit(3)\n"
+                    "    'guard' in line and os._exit(86)\n    'hangs' in line and time.sleep(60)\n    print('done\\t0\\t0', flush=True)\n")
+        pool = Pool(app, os.path.join(d, "pool"), 1)
+        got = {}
+        for s in ("fine", "dies", "leaves", "guard", "hangs"):
+            script = os.path.join(d, s + ".sfui")
+            open(script, "w").close()  # (one that isn't there runs cold)
+            got[s] = pool.run(["--ui-test", script], dict(os.environ), d, 2)
+        pool.stop()
+        assert got["fine"][::2] == (0, "warm"), got["fine"]
+        assert got["dies"][::2] == (1, "rerun") and f"warm_ui: crashed: the warm server ended by signal 9 (SIGKILL), in {os.path.join(d, 'dies.sfui')}" in got["dies"][1], got["dies"]
+        assert "cold run" in got["dies"][1], "the cold run's log is there too"
+        assert got["leaves"][0] == 1 and "crashed: the warm server ended by exit 3 without an answer" in got["leaves"][1], got["leaves"]
+        for s in ("guard", "hangs"):
+            assert got[s][0] == 0 and "crashed" not in got[s][1] and "rerun cold" in got[s][1], got[s]
+        code, out = run_cold(app, ["--ui-test", "colddies.sfui"], dict(os.environ), d)
+        assert code == 137 and "warm_ui: crashed: the app ended by signal 9 (SIGKILL)" in out, (code, out)
+    assert ending(-11) == ending(139) == "signal 11 (SIGSEGV)" and ending(0) == ending(1) == ending(124) == ending(255) == ""
+    assert ending(0xC0000005) == "exception 0xc0000005"
     print("warm_ui.py self-test passed")
     return 0
 
