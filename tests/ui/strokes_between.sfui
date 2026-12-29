@@ -1,0 +1,48 @@
+# cold (the number of points that counts as heavy is read once per process)
+# Three quick strokes on the picture, the third with the pen still down: the first is on the mesh and still on its way to the card (SF_SPREAD_HOLD_MS holds it there),
+# the second waits for that. The sculptor has no active stroke then and nothing drains: `strokes_waiting` is 0. A command ends all three first.
+# (strokes_between_file.sfui: a file from another app.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+key x
+wait 0.2
+expect_value symmetry_x == 0
+interactive_strokes picture
+camera 0 0
+wait_idle
+expect_value picture_strokes == 1
+brush_size 60
+click "Standard##brush.standard"
+wait 0.3
+remember mesh_state_hash none
+expect_value undo_steps == 0
+env SF_SPREAD_LAST_MS 60000
+
+# A command.
+env SF_SPREAD_HOLD_MS 9000
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+pen_press 0.440 0.580 0.6
+pen_sample 0.435 0.550 0.6
+pen_sample 0.430 0.520 0.6
+wait_value picture_strokes_laid == 1 60
+expect_value picture_strokes_waiting == 1
+expect_value strokes_waiting == 0
+run mask_rect x0=-0.4 y0=-0.3 x1=0.6 y1=0.7
+expect_value picture_strokes_waiting == 0
+expect_value picture_strokes_laid == 3
+expect_value undo_steps == 4
+expect_value masked > 0
+pen_lift
+env SF_SPREAD_HOLD_MS 0
+wait_idle 60
+expect_value undo_steps == 4
+run undo
+wait_idle 60
+expect_value masked == 0
+run undo
+run undo
+run undo
+wait_idle 60
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $none

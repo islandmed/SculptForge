@@ -2440,7 +2440,7 @@ bool App::saveForBackground() {
     // the next autosave interval (the restore offer brings the sculpt back at the next start).
     touchReset();
     bool done = true;
-    if (strokesWaiting() || doc_.sculptor.strokeActive()) { // (tickProject skips an autosave during a stroke: here there may be no next one)
+    if (strokesWaiting() || strokeInHand()) { // (tickProject skips an autosave during a stroke: here there may be no next one)
         const Uint64 start = SDL_GetTicksNS();
         done = settleStrokes();
         SDL_Log("To the background: %s for the strokes after %.0f ms", done ? "waited" : "gave up waiting", double(SDL_GetTicksNS() - start) * 1e-6);
@@ -5103,7 +5103,7 @@ void App::syncScene() {
 }
 
 bool App::modelMayChange(bool byHand) {
-    if (!doc_.sculptor.strokeActive() && !strokesWaiting() && !solverBusy()) return true;
+    if (drag_ != Drag::Stroke && !strokeInHand() && !strokesWaiting() && !solverBusy()) return true;
     return byHand && settleStrokes();
 }
 

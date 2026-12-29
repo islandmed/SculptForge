@@ -355,7 +355,7 @@ bool App::saveQueued() const {
     return std::any_of(drainQueue_.begin(), drainQueue_.end(), [](const auto& q) { return q.first == kHeldSave; });
 }
 
-bool App::unsaved() const { return doc_.dirty() || doc_.sculptor.strokeActive() || strokesWaiting(); }
+bool App::unsaved() const { return doc_.dirty() || strokeInHand() || strokesWaiting(); }
 
 bool App::settleStrokes() {
     // The longest one batch may take before it counts as stuck (a biggest brush at 28M vertices: about 15 s). Tests shorten it.
@@ -375,14 +375,14 @@ bool App::settleStrokes() {
     } settling{settling_};
     // A held press replays as a stroke of its own, which can hold the next press again: until nothing is left.
     // (Draining is asked beside the active stroke: were it ever true alone, a replayed press would be held again each round.)
-    while (doc_.sculptor.strokeActive() || strokesWaiting()) {
+    while (strokeInHand() || strokesWaiting()) {
         if (pictureLiftWaits_) drainStrokeDabs(0.0); // (no frame comes to place them while this waits)
         if (asyncStroke_ && solver_ && !solver_->waitFor(solverStuck_ ? 0.1 : limit)) { // (before endStroke touches anything: the stroke goes on)
             solverStuck_ = true; // (Quit after that doesn't wait a minute once more)
             return stuck();
         }
         solverStuck_ = false;
-        const bool ending = doc_.sculptor.strokeActive() || strokeDraining();
+        const bool ending = strokeInHand() || strokeDraining();
         const size_t queued = drainQueue_.size(), held = heldPointer_.size();
         if (ending) endStroke();
         if (!drainQueue_.empty()) runDrainQueue();

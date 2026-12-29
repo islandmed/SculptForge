@@ -1,8 +1,9 @@
 # cold (the number of points that counts as heavy is read once per process)
-# The pen is up and dabs of the stroke are still to be placed. What a panel changes on the model by itself, without a command, waits for them or places them first:
+# Two quick strokes on the picture: the first is on the mesh and still on its way to the card, the second waits for that (SF_SPREAD_HOLD_MS holds it there). No stroke is
+# active then as far as the sculptor knows. What a panel changes on the model by itself, without a command, waits for the second one or places it first:
 # the preview of Make panel (it hides faces while a slider is held) and the Morph slider (it moves the surface).
 run ui_look look=classic layout=classic
-run new_sphere subdivisions=5
+run new_sphere subdivisions=6
 camera 0 0
 key f
 key x
@@ -19,57 +20,55 @@ remember mesh_points_hash none
 remember undo_steps base
 snapshot
 interactive_strokes picture
-brush_size 10
+brush_size 60
 click "Standard##brush.standard"
 wait 0.3
 expect_value picture_strokes == 1
 
-# The stroke alone.
-drag_frames 0.35 0.45 0.65 0.55 2 alone
+# Make panel's slider, held while the second stroke waits: no face goes away under it, and the preview is there once it is placed.
+env SF_SPREAD_LAST_MS 60000
+env SF_SPREAD_HOLD_MS 9000
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
 wait_value picture_strokes_laid == 1 60
-wait_value picture_strokes_waiting == 0 60
-wait_value stroke_draining == 0 60
-wait_idle 30
-remember mesh_points_hash alone
-expect_value mesh_points_hash != $none
-run undo
-wait_idle 30
-expect_value mesh_points_hash == $none
-picture_dab_ms 30
-
-# Make panel's slider, held while the dabs come: no face goes away under them, and the preview is there once they are placed.
-drag_frames 0.35 0.45 0.65 0.55 2 panel
-expect_value picture_dabs_waiting > 60
-drag_item "Extract/##panel_depth" 30 0 0.6 keep
-expect_value picture_dabs_waiting > 0
+expect_value picture_strokes_waiting == 1
+drag_item "Extract/##panel_depth" 30 0 0.4 keep
+expect_value picture_strokes_waiting == 1
 expect_value panel_preview == 0
 expect_value hidden == 0
-wait_value picture_dabs_waiting == 0 90
-wait_value picture_strokes_waiting == 0 90
-wait_value panel_preview > 0 30
+env SF_SPREAD_HOLD_MS 0
+wait_value picture_strokes_laid == 2 90
+wait_value panel_preview > 0 60
 expect_value hidden > 0
 release
 wait 0.3
-wait_idle 30
+wait_idle 60
 expect_value hidden == 0
-expect_value mesh_points_hash == $alone
+expect_value picture_strokes_waiting == 0
 run undo
-wait_idle 30
+wait_idle 60
+run undo
+wait_idle 60
+expect_value undo_steps == $base
 expect_value mesh_points_hash == $none
 
-# The Morph slider, dragged to its end while the dabs come: the stroke is on the model first, then the stored shape comes back over it. Two steps of undo.
-drag_frames 0.35 0.45 0.65 0.55 2 morph
-expect_value picture_dabs_waiting > 60
+# The Morph slider, dragged to its end while the second one waits: both strokes are on the model first, then the stored shape comes back over them.
+env SF_SPREAD_HOLD_MS 9000
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+wait_value picture_strokes_laid == 3 60
+expect_value picture_strokes_waiting == 1
 drag_item "##morphblend" 600 0 0.4
-wait_value picture_dabs_waiting == 0 90
-wait_value picture_strokes_waiting == 0 90
-wait_value stroke_draining == 0 60
-wait_idle 30
+expect_value picture_strokes_waiting == 0
+env SF_SPREAD_HOLD_MS 0
+wait_idle 60
 expect_value moved_max < 0.0001
 run undo
-wait_idle 30
-expect_value mesh_points_hash == $alone
+wait_idle 60
+expect_value moved_max > 0.001
 run undo
-wait_idle 30
-expect_value mesh_points_hash == $none
+wait_idle 60
+run undo
+wait_idle 60
 expect_value undo_steps == $base
+expect_value mesh_points_hash == $none
