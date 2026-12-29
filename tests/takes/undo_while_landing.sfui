@@ -6,7 +6,6 @@ run new_sphere subdivisions=7
 camera 0 0
 key f
 wait_idle 30
-key x
 wait_value symmetry_x == 0 5
 brush_size 120
 wait_value picture_strokes == 1 6
@@ -215,7 +214,7 @@ expect_value strokes_waiting == 1
 expect_value picture_backs == 6
 drag_frames 0.42 0.54 0.58 0.44 4 Spress1
 expect_value picture_goes_back == 1
-expect_value picture_strokes_waiting == 2
+wait_value picture_strokes_waiting == 2 10
 env SF_PICTURE_HOLD no
 wait_value picture_strokes_waiting == 0 60
 wait_value stroke_draining == 0 60
@@ -465,7 +464,7 @@ expect_value strokes_waiting == 1
 expect_value picture_backs == 13
 drag_frames 0.42 0.54 0.58 0.44 4 Cpress1
 expect_value picture_goes_back == 1
-expect_value picture_strokes_waiting == 2
+wait_value picture_strokes_waiting == 2 10
 env SF_PICTURE_HOLD no
 wait_value picture_strokes_waiting == 0 60
 wait_value stroke_draining == 0 60

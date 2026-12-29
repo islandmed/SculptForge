@@ -5,7 +5,6 @@ run new_sphere subdivisions=7
 camera 0 0
 key f
 wait_idle 30
-key x
 wait_value symmetry_x == 0 5
 run save_project path=undo-opened.sfproj
 run export_ply path=undo-opened.ply
