@@ -4928,6 +4928,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 mouseMotion(a.x, a.y);
                 return false;
             }
+            if (pressLate(t, seconds)) return false;
             if (!buttonDown_ && t < seconds) mouseButton(true, SDL_BUTTON_LEFT);
             const float u = std::min(t / seconds, 1.0f);
             if (release && u >= 0.5f && held_ != SDL_KMOD_NONE) {
@@ -5055,6 +5056,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 mouseMotion(start->x, start->y);
                 return false;
             }
+            if (t >= seconds && !*sent) { // (as pressLate)
+                *sent = true;
+                mouseButton(true, right ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT);
+                return false;
+            }
             if (right ? !*sent && t < seconds : !buttonDown_ && t < seconds) { // (buttonDown_ follows the left button only)
                 *sent = true;
                 mouseButton(true, right ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT);
@@ -5168,6 +5174,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 mouseMotion(start->x, start->y);
                 return false;
             }
+            if (pressLate(t, seconds)) return false;
             if (!buttonDown_ && t < seconds) mouseButton(true, SDL_BUTTON_LEFT);
             const float u = std::min(t / seconds, 1.0f);
             mouseMotion(start->x + dx * u, start->y + dy * u);
@@ -5225,6 +5232,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         if (drag) {
             steps_.push_back([this, from, dx, dy, seconds, keep](float t) {
                 if (t == 0.0f) return false; // a frame of hover first
+                if (pressLate(t, seconds)) return false;
                 if (!buttonDown_ && t < seconds) mouseButton(true, SDL_BUTTON_LEFT);
                 const float u = std::min(t / seconds, 1.0f);
                 mouseMotion(from->x + dx * u, from->y + dy * u);
@@ -5311,6 +5319,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         steps_.push_back([this, from, dx, dy, seconds, keep](float t) {
             if (t == 0.0f) return false; // a frame of hover first
+            if (pressLate(t, seconds)) return false;
             if (!buttonDown_ && t < seconds) mouseButton(true, SDL_BUTTON_LEFT);
             const float u = std::min(t / seconds, 1.0f);
             mouseMotion(from->x + dx * u, from->y + dy * u);
@@ -6765,6 +6774,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         steps_.push_back([this, from, dx, dy, keep, secs](float t) {
             if (t == 0.0f) return false; // a frame of hover first
+            if (pressLate(t, secs)) return false;
             if (!buttonDown_ && t < secs) mouseButton(true, SDL_BUTTON_LEFT), sampleLayout(true); // (layout_pingpong counts the drag's frames)
             else sampleLayout(false);
             const float u = std::min(t / secs, 1.0f);
@@ -8312,6 +8322,7 @@ bool Demo::parseDragItemTo(int line, const std::vector<std::string>& w, std::str
             }
             return false;
         }
+        if (pressLate(t, seconds)) return false;
         if (!buttonDown_ && t < seconds) mouseButton(true, SDL_BUTTON_LEFT);
         if (press->empty() && buttonDown_) { // the press just landed: who took it
             ImGuiContext& g = *ImGui::GetCurrentContext();
