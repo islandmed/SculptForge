@@ -1,0 +1,773 @@
+# cold (the number of points that counts as heavy is read once per process)
+# Strokes that cross, each begun while the one before it is still being laid, with a Part in front, on a linked copy that was moved, turned and scaled, and on a mirror copy:
+# done again at the lay they leave what they leave when each waits for the one before (the figure is in the log: mesh moved), the same to the bit beside the pen or after it
+# (each press waits until the stroke before has all its dabs, whatever a frame's budget for them, and comes before that one is laid: its lay is held)
+# and with or without the Part in front; undo brings every point back and no other Part is touched. (engine_parts.sfui: one stroke at a time, against the way it was before.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+run part_rename to=Body index=0
+run part_append type=sphere name=Cover
+run transform scale=0.3,0.3,0.3 pivot=origin
+run transform translate=-0.1,0.1,1.0
+remember mesh_state_hash cover
+run part_select name=Body
+camera 0 0
+key f
+key x
+wait 0.2
+expect_value symmetry_x == 0
+wait_idle
+interactive_strokes picture
+brush_size 60
+wait 0.3
+expect_value picture_strokes == 1
+click "Standard##brush.standard"
+wait 0.3
+
+# under a Part in front
+remember undo_steps u
+remember mesh_state_hash none
+expect_value mesh_mark == 0
+env SF_PICTURE_LAY_AHEAD 1
+remember picture_strokes_again_ahead a
+pen_press 0.300 0.600 0.6
+pen_sample 0.329 0.582 0.6
+pen_sample 0.358 0.564 0.6
+pen_sample 0.387 0.545 0.6
+pen_sample 0.416 0.527 0.6
+pen_sample 0.445 0.509 0.6
+pen_sample 0.475 0.491 0.6
+pen_sample 0.504 0.473 0.6
+pen_sample 0.533 0.455 0.6
+pen_sample 0.562 0.436 0.6
+pen_sample 0.591 0.418 0.6
+pen_sample 0.620 0.400 0.6
+pen_lift
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.5
+pen_press 0.360 0.360 0.6
+pen_sample 0.382 0.385 0.6
+pen_sample 0.404 0.411 0.6
+pen_sample 0.425 0.436 0.6
+pen_sample 0.447 0.462 0.6
+pen_sample 0.469 0.487 0.6
+pen_sample 0.491 0.513 0.6
+pen_sample 0.513 0.538 0.6
+pen_sample 0.535 0.564 0.6
+pen_sample 0.556 0.589 0.6
+pen_sample 0.578 0.615 0.6
+pen_sample 0.600 0.640 0.6
+pen_lift
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.5
+pen_press 0.550 0.660 0.6
+pen_sample 0.538 0.631 0.6
+pen_sample 0.526 0.602 0.6
+pen_sample 0.515 0.573 0.6
+pen_sample 0.503 0.544 0.6
+pen_sample 0.491 0.515 0.6
+pen_sample 0.479 0.485 0.6
+pen_sample 0.467 0.456 0.6
+pen_sample 0.455 0.427 0.6
+pen_sample 0.444 0.398 0.6
+pen_sample 0.432 0.369 0.6
+pen_sample 0.420 0.340 0.6
+pen_lift
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.5
+expect_value undo_steps == $u+3
+expect_value picture_strokes_before == 0
+expect_value mesh_moved > 1
+remember mesh_moved high
+expect_value mesh_mark == 0
+remember mesh_state_hash hw
+run undo
+run undo
+run undo
+wait 0.3
+expect_value undo_steps == $u
+expect_value mesh_state_hash == $none
+env SF_MOVE_LAY_MS held
+pen_press 0.300 0.600 0.6
+pen_sample 0.329 0.582 0.6
+pen_sample 0.358 0.564 0.6
+pen_sample 0.387 0.545 0.6
+pen_sample 0.416 0.527 0.6
+pen_sample 0.445 0.509 0.6
+pen_sample 0.475 0.491 0.6
+pen_sample 0.504 0.473 0.6
+pen_sample 0.533 0.455 0.6
+pen_sample 0.562 0.436 0.6
+pen_sample 0.591 0.418 0.6
+pen_sample 0.620 0.400 0.6
+pen_lift
+wait_value picture_strokes_waiting == 1 60
+pen_press 0.360 0.360 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.382 0.385 0.6
+pen_sample 0.404 0.411 0.6
+pen_sample 0.425 0.436 0.6
+pen_sample 0.447 0.462 0.6
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+env SF_MOVE_LAY_MS held
+pen_sample 0.469 0.487 0.6
+pen_sample 0.491 0.513 0.6
+pen_sample 0.513 0.538 0.6
+pen_sample 0.535 0.564 0.6
+pen_sample 0.556 0.589 0.6
+pen_sample 0.578 0.615 0.6
+pen_sample 0.600 0.640 0.6
+pen_lift
+wait_value picture_strokes_waiting == 1 60
+pen_press 0.550 0.660 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.538 0.631 0.6
+pen_sample 0.526 0.602 0.6
+pen_sample 0.515 0.573 0.6
+pen_sample 0.503 0.544 0.6
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+env SF_MOVE_LAY_MS held
+pen_sample 0.491 0.515 0.6
+pen_sample 0.479 0.485 0.6
+pen_sample 0.467 0.456 0.6
+pen_sample 0.455 0.427 0.6
+pen_sample 0.444 0.398 0.6
+pen_sample 0.432 0.369 0.6
+pen_sample 0.420 0.340 0.6
+pen_lift
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == $u+3
+expect_value picture_strokes_before == 0
+expect_value picture_strokes_again_ahead > $a
+expect_value mesh_moved < $high*0.10
+shot 01-under-a-part
+remember mesh_state_hash h
+run undo
+run undo
+run undo
+wait 0.3
+expect_value undo_steps == $u
+expect_value mesh_state_hash == $none
+env SF_PICTURE_LAY_AHEAD 0
+remember picture_strokes_again_ahead a
+env SF_MOVE_LAY_MS held
+pen_press 0.300 0.600 0.6
+pen_sample 0.329 0.582 0.6
+pen_sample 0.358 0.564 0.6
+pen_sample 0.387 0.545 0.6
+pen_sample 0.416 0.527 0.6
+pen_sample 0.445 0.509 0.6
+pen_sample 0.475 0.491 0.6
+pen_sample 0.504 0.473 0.6
+pen_sample 0.533 0.455 0.6
+pen_sample 0.562 0.436 0.6
+pen_sample 0.591 0.418 0.6
+pen_sample 0.620 0.400 0.6
+pen_lift
+wait_value picture_strokes_waiting == 1 60
+pen_press 0.360 0.360 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.382 0.385 0.6
+pen_sample 0.404 0.411 0.6
+pen_sample 0.425 0.436 0.6
+pen_sample 0.447 0.462 0.6
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+env SF_MOVE_LAY_MS held
+pen_sample 0.469 0.487 0.6
+pen_sample 0.491 0.513 0.6
+pen_sample 0.513 0.538 0.6
+pen_sample 0.535 0.564 0.6
+pen_sample 0.556 0.589 0.6
+pen_sample 0.578 0.615 0.6
+pen_sample 0.600 0.640 0.6
+pen_lift
+wait_value picture_strokes_waiting == 1 60
+pen_press 0.550 0.660 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.538 0.631 0.6
+pen_sample 0.526 0.602 0.6
+pen_sample 0.515 0.573 0.6
+pen_sample 0.503 0.544 0.6
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+env SF_MOVE_LAY_MS held
+pen_sample 0.491 0.515 0.6
+pen_sample 0.479 0.485 0.6
+pen_sample 0.467 0.456 0.6
+pen_sample 0.455 0.427 0.6
+pen_sample 0.444 0.398 0.6
+pen_sample 0.432 0.369 0.6
+pen_sample 0.420 0.340 0.6
+pen_lift
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == $u+3
+expect_value picture_strokes_before == 0
+expect_value picture_strokes_again_ahead == $a
+expect_value mesh_state_hash == $h
+run undo
+run undo
+run undo
+wait 0.3
+expect_value undo_steps == $u
+expect_value mesh_state_hash == $none
+run part_visibility name=Cover visible=0
+wait 0.3
+remember undo_steps u
+env SF_MOVE_LAY_MS held
+pen_press 0.300 0.600 0.6
+pen_sample 0.329 0.582 0.6
+pen_sample 0.358 0.564 0.6
+pen_sample 0.387 0.545 0.6
+pen_sample 0.416 0.527 0.6
+pen_sample 0.445 0.509 0.6
+pen_sample 0.475 0.491 0.6
+pen_sample 0.504 0.473 0.6
+pen_sample 0.533 0.455 0.6
+pen_sample 0.562 0.436 0.6
+pen_sample 0.591 0.418 0.6
+pen_sample 0.620 0.400 0.6
+pen_lift
+wait_value picture_strokes_waiting == 1 60
+pen_press 0.360 0.360 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.382 0.385 0.6
+pen_sample 0.404 0.411 0.6
+pen_sample 0.425 0.436 0.6
+pen_sample 0.447 0.462 0.6
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+env SF_MOVE_LAY_MS held
+pen_sample 0.469 0.487 0.6
+pen_sample 0.491 0.513 0.6
+pen_sample 0.513 0.538 0.6
+pen_sample 0.535 0.564 0.6
+pen_sample 0.556 0.589 0.6
+pen_sample 0.578 0.615 0.6
+pen_sample 0.600 0.640 0.6
+pen_lift
+wait_value picture_strokes_waiting == 1 60
+pen_press 0.550 0.660 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.538 0.631 0.6
+pen_sample 0.526 0.602 0.6
+pen_sample 0.515 0.573 0.6
+pen_sample 0.503 0.544 0.6
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+env SF_MOVE_LAY_MS held
+pen_sample 0.491 0.515 0.6
+pen_sample 0.479 0.485 0.6
+pen_sample 0.467 0.456 0.6
+pen_sample 0.455 0.427 0.6
+pen_sample 0.444 0.398 0.6
+pen_sample 0.432 0.369 0.6
+pen_sample 0.420 0.340 0.6
+pen_lift
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == $u+3
+expect_value picture_strokes_before == 0
+expect_value mesh_state_hash == $h
+run undo
+run undo
+run undo
+wait 0.3
+expect_value undo_steps == $u
+expect_value mesh_state_hash == $none
+run part_visibility name=Cover visible=1
+run part_select name=Body
+wait 0.3
+run part_select name=Cover
+expect_value mesh_state_hash == $cover
+run part_select name=Body
+
+run part_duplicate_linked name=Body offset=2.6,0,0
+run part_rename to=Copy
+run transform scale=1.6,1.6,1.6
+run transform rotate=20,50,10
+key f
+wait 0.3
+
+click "Clay##brush.clay"
+wait 0.3
+
+# a linked copy, moved, turned and scaled as a whole, Clay
+remember undo_steps u
+remember mesh_state_hash none
+expect_value mesh_mark == 0
+env SF_PICTURE_LAY_AHEAD 1
+remember picture_strokes_again_ahead a
+pen_press 0.300 0.600 0.6
+pen_sample 0.329 0.582 0.6
+pen_sample 0.358 0.564 0.6
+pen_sample 0.387 0.545 0.6
+pen_sample 0.416 0.527 0.6
+pen_sample 0.445 0.509 0.6
+pen_sample 0.475 0.491 0.6
+pen_sample 0.504 0.473 0.6
+pen_sample 0.533 0.455 0.6
+pen_sample 0.562 0.436 0.6
+pen_sample 0.591 0.418 0.6
+pen_sample 0.620 0.400 0.6
+pen_lift
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.5
+pen_press 0.360 0.360 0.6
+pen_sample 0.382 0.385 0.6
+pen_sample 0.404 0.411 0.6
+pen_sample 0.425 0.436 0.6
+pen_sample 0.447 0.462 0.6
+pen_sample 0.469 0.487 0.6
+pen_sample 0.491 0.513 0.6
+pen_sample 0.513 0.538 0.6
+pen_sample 0.535 0.564 0.6
+pen_sample 0.556 0.589 0.6
+pen_sample 0.578 0.615 0.6
+pen_sample 0.600 0.640 0.6
+pen_lift
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.5
+pen_press 0.550 0.660 0.6
+pen_sample 0.538 0.631 0.6
+pen_sample 0.526 0.602 0.6
+pen_sample 0.515 0.573 0.6
+pen_sample 0.503 0.544 0.6
+pen_sample 0.491 0.515 0.6
+pen_sample 0.479 0.485 0.6
+pen_sample 0.467 0.456 0.6
+pen_sample 0.455 0.427 0.6
+pen_sample 0.444 0.398 0.6
+pen_sample 0.432 0.369 0.6
+pen_sample 0.420 0.340 0.6
+pen_lift
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.5
+expect_value undo_steps == $u+3
+expect_value picture_strokes_before == 0
+expect_value mesh_moved > 1
+remember mesh_moved high
+expect_value mesh_mark == 0
+remember mesh_state_hash hw
+run undo
+run undo
+run undo
+wait 0.3
+expect_value undo_steps == $u
+expect_value mesh_state_hash == $none
+env SF_MOVE_LAY_MS held
+pen_press 0.300 0.600 0.6
+pen_sample 0.329 0.582 0.6
+pen_sample 0.358 0.564 0.6
+pen_sample 0.387 0.545 0.6
+pen_sample 0.416 0.527 0.6
+pen_sample 0.445 0.509 0.6
+pen_sample 0.475 0.491 0.6
+pen_sample 0.504 0.473 0.6
+pen_sample 0.533 0.455 0.6
+pen_sample 0.562 0.436 0.6
+pen_sample 0.591 0.418 0.6
+pen_sample 0.620 0.400 0.6
+pen_lift
+wait_value picture_strokes_waiting == 1 60
+pen_press 0.360 0.360 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.382 0.385 0.6
+pen_sample 0.404 0.411 0.6
+pen_sample 0.425 0.436 0.6
+pen_sample 0.447 0.462 0.6
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+env SF_MOVE_LAY_MS held
+pen_sample 0.469 0.487 0.6
+pen_sample 0.491 0.513 0.6
+pen_sample 0.513 0.538 0.6
+pen_sample 0.535 0.564 0.6
+pen_sample 0.556 0.589 0.6
+pen_sample 0.578 0.615 0.6
+pen_sample 0.600 0.640 0.6
+pen_lift
+wait_value picture_strokes_waiting == 1 60
+pen_press 0.550 0.660 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.538 0.631 0.6
+pen_sample 0.526 0.602 0.6
+pen_sample 0.515 0.573 0.6
+pen_sample 0.503 0.544 0.6
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+env SF_MOVE_LAY_MS held
+pen_sample 0.491 0.515 0.6
+pen_sample 0.479 0.485 0.6
+pen_sample 0.467 0.456 0.6
+pen_sample 0.455 0.427 0.6
+pen_sample 0.444 0.398 0.6
+pen_sample 0.432 0.369 0.6
+pen_sample 0.420 0.340 0.6
+pen_lift
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == $u+3
+expect_value picture_strokes_before == 0
+expect_value picture_strokes_again_ahead > $a
+expect_value mesh_moved < $high*0.10
+shot 02-copy-clay
+remember mesh_state_hash h
+run undo
+run undo
+run undo
+wait 0.3
+expect_value undo_steps == $u
+expect_value mesh_state_hash == $none
+# a quick hand: the next press while the stroke before still has dabs to place (each made 15 ms dearer), nothing waited for in between; the bars are the same
+picture_dab_ms 15
+pen_press 0.300 0.600 0.6
+pen_sample 0.329 0.582 0.6
+pen_sample 0.358 0.564 0.6
+pen_sample 0.387 0.545 0.6
+pen_sample 0.416 0.527 0.6
+pen_sample 0.445 0.509 0.6
+pen_sample 0.475 0.491 0.6
+pen_sample 0.504 0.473 0.6
+pen_sample 0.533 0.455 0.6
+pen_sample 0.562 0.436 0.6
+pen_sample 0.591 0.418 0.6
+pen_sample 0.620 0.400 0.6
+pen_lift
+expect_value picture_dabs_waiting > 0
+pen_press 0.360 0.360 0.6
+pen_sample 0.382 0.385 0.6
+pen_sample 0.404 0.411 0.6
+pen_sample 0.425 0.436 0.6
+pen_sample 0.447 0.462 0.6
+pen_sample 0.469 0.487 0.6
+pen_sample 0.491 0.513 0.6
+pen_sample 0.513 0.538 0.6
+pen_sample 0.535 0.564 0.6
+pen_sample 0.556 0.589 0.6
+pen_sample 0.578 0.615 0.6
+pen_sample 0.600 0.640 0.6
+pen_lift
+expect_value picture_dabs_waiting > 0
+pen_press 0.550 0.660 0.6
+pen_sample 0.538 0.631 0.6
+pen_sample 0.526 0.602 0.6
+pen_sample 0.515 0.573 0.6
+pen_sample 0.503 0.544 0.6
+pen_sample 0.491 0.515 0.6
+pen_sample 0.479 0.485 0.6
+pen_sample 0.467 0.456 0.6
+pen_sample 0.455 0.427 0.6
+pen_sample 0.444 0.398 0.6
+pen_sample 0.432 0.369 0.6
+pen_sample 0.420 0.340 0.6
+pen_lift
+expect_value picture_dabs_waiting > 0
+wait_value picture_dabs_waiting == 0 120
+picture_dab_ms 0
+wait_value strokes_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == $u+3
+expect_value picture_strokes_before == 0
+expect_value mesh_moved < $high*0.10
+run undo
+run undo
+run undo
+wait 0.3
+expect_value undo_steps == $u
+expect_value mesh_state_hash == $none
+env SF_PICTURE_LAY_AHEAD 0
+remember picture_strokes_again_ahead a
+env SF_MOVE_LAY_MS held
+pen_press 0.300 0.600 0.6
+pen_sample 0.329 0.582 0.6
+pen_sample 0.358 0.564 0.6
+pen_sample 0.387 0.545 0.6
+pen_sample 0.416 0.527 0.6
+pen_sample 0.445 0.509 0.6
+pen_sample 0.475 0.491 0.6
+pen_sample 0.504 0.473 0.6
+pen_sample 0.533 0.455 0.6
+pen_sample 0.562 0.436 0.6
+pen_sample 0.591 0.418 0.6
+pen_sample 0.620 0.400 0.6
+pen_lift
+wait_value picture_strokes_waiting == 1 60
+pen_press 0.360 0.360 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.382 0.385 0.6
+pen_sample 0.404 0.411 0.6
+pen_sample 0.425 0.436 0.6
+pen_sample 0.447 0.462 0.6
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+env SF_MOVE_LAY_MS held
+pen_sample 0.469 0.487 0.6
+pen_sample 0.491 0.513 0.6
+pen_sample 0.513 0.538 0.6
+pen_sample 0.535 0.564 0.6
+pen_sample 0.556 0.589 0.6
+pen_sample 0.578 0.615 0.6
+pen_sample 0.600 0.640 0.6
+pen_lift
+wait_value picture_strokes_waiting == 1 60
+pen_press 0.550 0.660 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.538 0.631 0.6
+pen_sample 0.526 0.602 0.6
+pen_sample 0.515 0.573 0.6
+pen_sample 0.503 0.544 0.6
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+env SF_MOVE_LAY_MS held
+pen_sample 0.491 0.515 0.6
+pen_sample 0.479 0.485 0.6
+pen_sample 0.467 0.456 0.6
+pen_sample 0.455 0.427 0.6
+pen_sample 0.444 0.398 0.6
+pen_sample 0.432 0.369 0.6
+pen_sample 0.420 0.340 0.6
+pen_lift
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == $u+3
+expect_value picture_strokes_before == 0
+expect_value picture_strokes_again_ahead == $a
+expect_value mesh_state_hash == $h
+run undo
+run undo
+run undo
+wait 0.3
+expect_value undo_steps == $u
+expect_value mesh_state_hash == $none
+
+run part_mirror_copy name=Copy axis=x about=world
+run part_rename to=Mirror
+key f
+wait 0.3
+
+click "Standard##brush.standard"
+wait 0.3
+
+# its mirror copy, Standard
+remember undo_steps u
+remember mesh_state_hash none
+expect_value mesh_mark == 0
+env SF_PICTURE_LAY_AHEAD 1
+remember picture_strokes_again_ahead a
+pen_press 0.300 0.600 0.6
+pen_sample 0.329 0.582 0.6
+pen_sample 0.358 0.564 0.6
+pen_sample 0.387 0.545 0.6
+pen_sample 0.416 0.527 0.6
+pen_sample 0.445 0.509 0.6
+pen_sample 0.475 0.491 0.6
+pen_sample 0.504 0.473 0.6
+pen_sample 0.533 0.455 0.6
+pen_sample 0.562 0.436 0.6
+pen_sample 0.591 0.418 0.6
+pen_sample 0.620 0.400 0.6
+pen_lift
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.5
+pen_press 0.360 0.360 0.6
+pen_sample 0.382 0.385 0.6
+pen_sample 0.404 0.411 0.6
+pen_sample 0.425 0.436 0.6
+pen_sample 0.447 0.462 0.6
+pen_sample 0.469 0.487 0.6
+pen_sample 0.491 0.513 0.6
+pen_sample 0.513 0.538 0.6
+pen_sample 0.535 0.564 0.6
+pen_sample 0.556 0.589 0.6
+pen_sample 0.578 0.615 0.6
+pen_sample 0.600 0.640 0.6
+pen_lift
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.5
+pen_press 0.550 0.660 0.6
+pen_sample 0.538 0.631 0.6
+pen_sample 0.526 0.602 0.6
+pen_sample 0.515 0.573 0.6
+pen_sample 0.503 0.544 0.6
+pen_sample 0.491 0.515 0.6
+pen_sample 0.479 0.485 0.6
+pen_sample 0.467 0.456 0.6
+pen_sample 0.455 0.427 0.6
+pen_sample 0.444 0.398 0.6
+pen_sample 0.432 0.369 0.6
+pen_sample 0.420 0.340 0.6
+pen_lift
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.5
+expect_value undo_steps == $u+3
+expect_value picture_strokes_before == 0
+expect_value mesh_moved > 1
+remember mesh_moved high
+expect_value mesh_mark == 0
+remember mesh_state_hash hw
+run undo
+run undo
+run undo
+wait 0.3
+expect_value undo_steps == $u
+expect_value mesh_state_hash == $none
+env SF_MOVE_LAY_MS held
+pen_press 0.300 0.600 0.6
+pen_sample 0.329 0.582 0.6
+pen_sample 0.358 0.564 0.6
+pen_sample 0.387 0.545 0.6
+pen_sample 0.416 0.527 0.6
+pen_sample 0.445 0.509 0.6
+pen_sample 0.475 0.491 0.6
+pen_sample 0.504 0.473 0.6
+pen_sample 0.533 0.455 0.6
+pen_sample 0.562 0.436 0.6
+pen_sample 0.591 0.418 0.6
+pen_sample 0.620 0.400 0.6
+pen_lift
+wait_value picture_strokes_waiting == 1 60
+pen_press 0.360 0.360 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.382 0.385 0.6
+pen_sample 0.404 0.411 0.6
+pen_sample 0.425 0.436 0.6
+pen_sample 0.447 0.462 0.6
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+env SF_MOVE_LAY_MS held
+pen_sample 0.469 0.487 0.6
+pen_sample 0.491 0.513 0.6
+pen_sample 0.513 0.538 0.6
+pen_sample 0.535 0.564 0.6
+pen_sample 0.556 0.589 0.6
+pen_sample 0.578 0.615 0.6
+pen_sample 0.600 0.640 0.6
+pen_lift
+wait_value picture_strokes_waiting == 1 60
+pen_press 0.550 0.660 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.538 0.631 0.6
+pen_sample 0.526 0.602 0.6
+pen_sample 0.515 0.573 0.6
+pen_sample 0.503 0.544 0.6
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+env SF_MOVE_LAY_MS held
+pen_sample 0.491 0.515 0.6
+pen_sample 0.479 0.485 0.6
+pen_sample 0.467 0.456 0.6
+pen_sample 0.455 0.427 0.6
+pen_sample 0.444 0.398 0.6
+pen_sample 0.432 0.369 0.6
+pen_sample 0.420 0.340 0.6
+pen_lift
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == $u+3
+expect_value picture_strokes_before == 0
+expect_value picture_strokes_again_ahead > $a
+expect_value mesh_moved < $high*0.10
+shot 03-mirror
+remember mesh_state_hash h
+run undo
+run undo
+run undo
+wait 0.3
+expect_value undo_steps == $u
+expect_value mesh_state_hash == $none
+env SF_PICTURE_LAY_AHEAD 0
+remember picture_strokes_again_ahead a
+env SF_MOVE_LAY_MS held
+pen_press 0.300 0.600 0.6
+pen_sample 0.329 0.582 0.6
+pen_sample 0.358 0.564 0.6
+pen_sample 0.387 0.545 0.6
+pen_sample 0.416 0.527 0.6
+pen_sample 0.445 0.509 0.6
+pen_sample 0.475 0.491 0.6
+pen_sample 0.504 0.473 0.6
+pen_sample 0.533 0.455 0.6
+pen_sample 0.562 0.436 0.6
+pen_sample 0.591 0.418 0.6
+pen_sample 0.620 0.400 0.6
+pen_lift
+wait_value picture_strokes_waiting == 1 60
+pen_press 0.360 0.360 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.382 0.385 0.6
+pen_sample 0.404 0.411 0.6
+pen_sample 0.425 0.436 0.6
+pen_sample 0.447 0.462 0.6
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+env SF_MOVE_LAY_MS held
+pen_sample 0.469 0.487 0.6
+pen_sample 0.491 0.513 0.6
+pen_sample 0.513 0.538 0.6
+pen_sample 0.535 0.564 0.6
+pen_sample 0.556 0.589 0.6
+pen_sample 0.578 0.615 0.6
+pen_sample 0.600 0.640 0.6
+pen_lift
+wait_value picture_strokes_waiting == 1 60
+pen_press 0.550 0.660 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.538 0.631 0.6
+pen_sample 0.526 0.602 0.6
+pen_sample 0.515 0.573 0.6
+pen_sample 0.503 0.544 0.6
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+env SF_MOVE_LAY_MS held
+pen_sample 0.491 0.515 0.6
+pen_sample 0.479 0.485 0.6
+pen_sample 0.467 0.456 0.6
+pen_sample 0.455 0.427 0.6
+pen_sample 0.444 0.398 0.6
+pen_sample 0.432 0.369 0.6
+pen_sample 0.420 0.340 0.6
+pen_lift
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == $u+3
+expect_value picture_strokes_before == 0
+expect_value picture_strokes_again_ahead == $a
+expect_value mesh_state_hash == $h
+run undo
+run undo
+run undo
+wait 0.3
+expect_value undo_steps == $u
+expect_value mesh_state_hash == $none
+run part_select name=Cover
+expect_value mesh_state_hash == $cover
