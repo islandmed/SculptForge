@@ -615,6 +615,40 @@ TEST(screen_sculpt_a_batch_in_hand_ends_when_the_stroke_is_not_wanted) {
 }
 
 // Making a point throws while others wait for it: they don't wait for ever, and the next to ask makes it.
+// What strokes leave behind is given back when the caller says so, on the thread, and never with a stroke in hand.
+TEST(screen_sculpt_what_strokes_leave_is_given_back_at_rest) {
+    using namespace std::chrono_literals;
+    const Ball ball;
+    LayAheadWorker worker(2);
+    std::atomic<int> back{0};
+    std::atomic<bool> here{false};
+    const auto me = std::this_thread::get_id();
+    const auto give = [&] { here = here || std::this_thread::get_id() == me, ++back; };
+    const auto until = [](const auto& is) { for (int i = 0; i < 5000 && !is(); ++i) std::this_thread::sleep_for(1ms); return is(); };
+    size_t before = 0;
+    for (int stroke = 0; stroke < 2; ++stroke) {
+        const auto s = std::make_shared<Stroke>(ball, Way{"", BrushType::Clay});
+        LayAheadWorker::Stroke w;
+        w.held = s, w.mesh = &s->mesh, w.scratch = s->scratch;
+        CHECK(worker.begin(w));
+        worker.feed(s.get(), s->all);
+        CHECK(until([&] { return worker.figures().dabs == s->all.size(); }));
+        worker.giveBack(give); // (no: in hand)
+        CHECK(worker.take(s.get()) != nullptr);
+        worker.giveBack(give); // (no: being laid)
+        CHECK(worker.owed() == before);
+        worker.rest(s.get());
+        CHECK(until([&] { return worker.owed() > before; })); // (it adds up over the strokes)
+        CHECK(back == 0);
+        before = worker.owed();
+    }
+    worker.giveBack(give);
+    CHECK(until([&] { return back == 1; }));
+    CHECK(worker.owed() == 0 && !here);
+    std::this_thread::sleep_for(20ms);
+    CHECK(back == 1);
+}
+
 TEST(screen_sculpt_a_point_whose_making_throws_is_made_by_the_next) {
     for (int round = 0; round < 50; ++round) {
         Met<int> met;

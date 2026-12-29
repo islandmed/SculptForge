@@ -73,6 +73,13 @@ public:
     };
     Figures figures() const; // of the last stroke
 
+    // What strokes laid ahead have left in the process: their points are freed, but in pages so small that the allocator may keep them for itself. Bytes, since the last
+    // giveBack() that was carried out.
+    size_t owed() const;
+    // `back` is called on the thread, once, as soon as no stroke is in hand: to give that memory back to the system (it holds the allocator's lock for tens of ms, so
+    // only the caller knows when). Forgotten if a stroke begins before.
+    void giveBack(std::function<void()> back);
+
 private:
     struct Job {
         Stroke s;
@@ -94,6 +101,8 @@ private:
     std::shared_ptr<Job> job_;
     std::deque<std::shared_ptr<Job>> gone_;
     Figures figures_;
+    size_t owed_ = 0;
+    std::function<void()> back_;
     bool end_ = false;
     std::thread thread_;
 };

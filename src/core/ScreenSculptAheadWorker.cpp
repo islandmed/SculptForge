@@ -28,7 +28,7 @@ bool LayAheadWorker::begin(Stroke s) {
     if (job_ || !s.held || !s.mesh) return false;
     job_ = std::make_shared<Job>();
     job_->s = std::move(s);
-    figures_ = {};
+    figures_ = {}, back_ = nullptr;
     work_.notify_all();
     return true;
 }
@@ -113,16 +113,37 @@ LayAheadWorker::Figures LayAheadWorker::figures() const {
     return figures_;
 }
 
+size_t LayAheadWorker::owed() const {
+    std::lock_guard lock(mutex_);
+    return owed_;
+}
+
+void LayAheadWorker::giveBack(std::function<void()> back) {
+    std::lock_guard lock(mutex_);
+    if (job_) return;
+    back_ = std::move(back);
+    work_.notify_all();
+}
+
 void LayAheadWorker::loop(int threads) {
     ThreadPool own(std::max(threads, 1));
     const PoolInstead instead(own);
     std::unique_lock lock(mutex_);
     const auto next = [this] { return job_ && !job_->stop && !job_->taken && (!job_->begun || job_->dabs.size() > job_->store.dabs() || (job_->s.anew && job_->asked.size() > job_->done)); };
     for (;;) {
-        work_.wait(lock, [&] { return end_ || !gone_.empty() || next(); });
+        work_.wait(lock, [&] { return end_ || !gone_.empty() || back_ || next(); });
         if (end_) return;
         if (!next()) { // (memory last: nobody waits for it)
+            if (gone_.empty()) {
+                const std::function<void()> back = std::exchange(back_, nullptr);
+                owed_ = 0;
+                lock.unlock();
+                back();
+                lock.lock();
+                continue;
+            }
             std::deque<std::shared_ptr<Job>> gone = std::exchange(gone_, {});
+            for (const auto& job : gone) owed_ += job->store.bytes();
             lock.unlock();
             PictureMemory* account = nullptr;
             for (const auto& job : gone) account = job->s.account ? job->s.account : account;

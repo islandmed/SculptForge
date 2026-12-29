@@ -391,6 +391,28 @@ void App::screenFirstAheadNext() {
     if (p.laidAhead == Ahead::Again) pictureAhead_->ask(&p, p.pic.askedFrom(pictureAhead_->asked(&p)));
 }
 
+// A second after the last stroke, never between two quick ones: the next would only take the same pages again, and may not wait for the allocator's lock.
+void App::screenFirstGiveBack() {
+    constexpr size_t kLeast = size_t(32) << 20;
+    constexpr double kStill = 1.0;
+    static const bool off = [] { const char* v = std::getenv("SF_PICTURE_GIVE_BACK"); return v && *v == '0'; }(); // (to measure what it would be without)
+    if (off || !pictureAhead_ || pictureAhead_->owed() < kLeast) return;
+    if (screenFirst_ != ScreenFirst::Off || picture_ || !pictureStrokes_.empty() || !pictureOnMesh_.empty() || drag_ != Drag::None || holdingPointer_ || strokeDraining() || solverBusy() || afterLiftBusy()) {
+        pictureStillAt_ = 0.0; // (the frame after it is done asks again)
+        return;
+    }
+    const double now = double(SDL_GetTicksNS()) * 1e-9;
+    if (pictureStillAt_ == 0.0) pictureStillAt_ = now;
+    if (const double left = pictureStillAt_ + kStill - now; left > 0.0) return redrawIn(left + 0.01);
+    pictureStillAt_ = 0.0;
+    pictureAhead_->giveBack([this] {
+        const Uint64 t0 = SDL_GetTicksNS();
+        const size_t bytes = trimProcessMemory();
+        SDL_Log("picture stroke: at rest: %.0f MB of what strokes laid ahead left behind given back in %.1f ms", double(bytes) * 1e-6, msSince(t0));
+        ++pictureGivenBack_;
+    });
+}
+
 void App::screenFirstAway() {
     if (screenFirst_ != ScreenFirst::Off || picture_ || pictureRest_ || !pictureStrokes_.empty() || !pictureOnMesh_.empty() || renderer_.pictureStands() || renderer_.pictureBytes() == 0) return;
     SDL_Log("picture stroke: the window is away, %.0f MB of the card's memory given back", double(renderer_.pictureBytes()) * 1e-6);
@@ -630,6 +652,7 @@ void App::screenFirstShow() {
     afterLiftStep();
     screenFirstNear();
     screenFirstForget();
+    screenFirstGiveBack();
     if (pictureRest_) {
         const Mesh& mesh = doc_.mesh;
         PictureRest now;
