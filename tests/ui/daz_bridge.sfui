@@ -66,3 +66,22 @@ run ui_look look=forge layout=sculptforge
 wait 0.3
 expect "###daz.back_title"
 shot forge_bar
+
+# A light panel at the smallest menu size, then with every shelf and the Tool panel folded (Tab): still there.
+run ui_look look=forge custom=true accent=d9731a panel=e6e6ea text=1c1c22 layout=sculptforge
+menu_size 85
+wait 0.3
+expect "###daz.back_title"
+shot light_compact
+choose_file daz_library sf_ui_daz_library
+wait 0.3
+shot light_compact_setup
+key escape
+key tab
+wait 0.5
+expect "###daz.back_title"
+shot light_compact_folded
+run ui_look look=classic layout=classic
+wait 0.5
+expect "###daz.back_title"
+shot classic_folded
