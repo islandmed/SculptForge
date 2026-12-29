@@ -65,6 +65,9 @@ ExactPartFailure buildExactPart(const std::string& recipe, ExactPartMesh& out, s
 // The mesh reader on its own: u32 vertices, u32 indices, then f32 x3 and u32 (little-endian, millimetres, Z up).
 bool readExactPartMesh(const uint8_t* data, size_t size, ExactPartMesh& out, std::string& error);
 
+// An even spacing for a part: a fortieth of its longest side, wider when that would take far more triangles than its shape needs.
+float evenPartEdge(const ExactPartMesh& mesh);
+
 // Splits a watertight part evenly so it can be sculpted: no edge longer than `maxEdge` (metres). Flat faces stay flat and hard
 // edges hard; on round surfaces (faces meeting at under 20 degrees) new points go on the curve. Stops at maxTriangles.
 // `bevel` (metres, 0 = none): a two-step bevel of that width on every hard edge, so it shades crisp; narrower where the shape is.

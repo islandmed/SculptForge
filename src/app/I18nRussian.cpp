@@ -10058,6 +10058,8 @@ constexpr Entry kRussian[] = {
     {"Slots", "Прорези"},
     {"Socket width", "Ширина гнезда"},
     {"Teeth", "Зубья"},
+    {"Hinge", "Петля"},
+    {"Pin width", "Ширина штифта"},
 };
 
 } // namespace

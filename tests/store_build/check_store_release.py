@@ -14,7 +14,8 @@ import pathlib
 import re
 import sys
 
-NEVER_SHIPPED = (b"SF_STORE_FAKE_", b"store_resume")  # the stand-in store's switches; a store test verb
+NEVER_SHIPPED = (b"SF_STORE_FAKE_", b"store_resume",  # the stand-in store's switches; a store test verb
+                 b"sculta_session_new", b"sculta-core")  # Sculta's engine file (cmake/Sculta.cmake): desktop builds only
 bad = []
 
 
@@ -44,6 +45,8 @@ def sources(root):
     for script in ("ios-build.sh", "ios-install.sh", "android-build.sh"):
         if read(f"scripts/{script}").count('"${SF_STORE_OWN:-1}" = 1 ]; then own=ON; fi') != 1:
             bad.append(f"{script}: a store build has the app trial and unlock unless SF_STORE_OWN=0")
+    if not re.search(r"if\(SCULPTFORGE_EXACT_PARTS AND [^\n]*NOT IOS AND NOT ANDROID\)", read("cmake/Sculta.cmake")):
+        bad.append("Sculta.cmake: its engine file must stay out of the iPad and Android builds")
     if ".storekit" in cmake:
         bad.append("CMakeLists.txt: the StoreKit test file must not be bundled")
 

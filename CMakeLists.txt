@@ -1121,6 +1121,9 @@ install(FILES LICENSE LICENSE-EXCEPTION.md THIRD_PARTY_NOTICES.md README.md CHAN
 if(SF_WASMTIME_LIB) # the notices of the Rust crates inside it (tools/licenses/rust_notices.py)
   install(FILES third_party/wasmtime/CRATE_NOTICES.md DESTINATION ${SF_DOC_DIR})
 endif()
+if(SF_SCULTA_WASM)
+  install(FILES third_party/sculta/CRATE_NOTICES.md DESTINATION ${SF_DOC_DIR} RENAME SCULTA_CRATE_NOTICES.md)
+endif()
 install(FILES docs/ai-services.md docs/unreal.md docs/generators.md docs/comfyui.md DESTINATION ${SF_DOC_DIR}/docs)
 # A studio build: the profile's folder (packs, preferences, logo) where core/StudioProfile.h looks for it.
 if(SCULPTFORGE_STUDIO_PROFILE)

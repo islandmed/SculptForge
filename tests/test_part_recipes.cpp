@@ -195,3 +195,26 @@ TEST(part_recipes_credit_is_in_the_guide_and_the_notices) {
     CHECK(notices.find(kExactPartsCreditUrl) != std::string::npos);
     CHECK(notices.find("Permission is hereby granted") != std::string::npos);
 }
+
+// A measure says what you get: the height above the sculpt is the Height slider's, at both ends too.
+TEST(part_recipes_are_as_high_as_their_slider_says) {
+    if (!exactPartsAvailable()) return;
+    std::string error;
+    for (const char* id : {"bolt", "capscrew", "slotscrew", "nut", "flange", "plate", "frame", "vent", "grille", "fins", "handle", "gear", "lens"})
+        for (int end = 0; end < 3; ++end) {
+            PartRecipeUse use;
+            use.id = id;
+            float high = 0.0f;
+            for (const PartMeasure& m : findPartRecipe(id)->measures) {
+                use.values[m.id] = end == 0 ? m.def : end == 1 ? m.min : m.max;
+                if (std::string(m.id) == "h") high = use.values[m.id];
+            }
+            const RecipeMesh mesh = buildPartRecipe(use, error);
+            CHECK(mesh && high > 0.0f);
+            if (!mesh) continue;
+            float top = 0.0f;
+            for (const glm::vec3& p : mesh->positions) top = std::max(top, p.y * 1000.0f);
+            CHECK(std::fabs(top - high) < 0.01f * high + 0.01f);
+            CHECK(mesh->triangles.size() <= 60000);
+        }
+}

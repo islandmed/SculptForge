@@ -10183,6 +10183,8 @@ constexpr Entry kGerman[] = {
     {"Slots", "Schlitze"},
     {"Socket width", "Innensechskantbreite"},
     {"Teeth", "Zähne"},
+    {"Hinge", "Scharnier"},
+    {"Pin width", "Stiftbreite"},
 };
 
 } // namespace

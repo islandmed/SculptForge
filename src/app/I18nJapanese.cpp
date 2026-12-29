@@ -10094,6 +10094,8 @@ constexpr Entry kJapanese[] = {
     {"Slots", "溝"},
     {"Socket width", "六角穴の幅"},
     {"Teeth", "歯"},
+    {"Hinge", "蝶番"},
+    {"Pin width", "ピンの幅"},
 };
 
 } // namespace

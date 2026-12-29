@@ -8875,6 +8875,8 @@ constexpr Entry kTraditionalChinese[] = {
     {"Slots", "槽數"},
     {"Socket width", "內六角寬度"},
     {"Teeth", "齒數"},
+    {"Hinge", "鉸鏈"},
+    {"Pin width", "銷寬"},
 };
 
 } // namespace

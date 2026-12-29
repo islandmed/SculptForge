@@ -6564,6 +6564,8 @@ constexpr Entry kItalian[] = {
     {"Slots", "Fessure"},
     {"Socket width", "Larghezza incavo"},
     {"Teeth", "Denti"},
+    {"Hinge", "Cerniera"},
+    {"Pin width", "Larghezza perno"},
 };
 
 } // namespace

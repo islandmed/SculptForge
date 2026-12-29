@@ -321,6 +321,16 @@ struct CornerMesh {
 
 } // namespace
 
+float evenPartEdge(const ExactPartMesh& mesh) {
+    glm::vec3 lo(1e9f), hi(-1e9f);
+    for (const glm::vec3& p : mesh.positions) lo = glm::min(lo, p), hi = glm::max(hi, p);
+    double area = 0.0;
+    for (const glm::uvec3& t : mesh.triangles)
+        area += 0.5 * glm::length(glm::cross(glm::dvec3(mesh.positions[t.y] - mesh.positions[t.x]), glm::dvec3(mesh.positions[t.z] - mesh.positions[t.x])));
+    const glm::vec3 size = hi - lo;
+    return std::max({size.x, size.y, size.z, 0.0f}) > 0.0f ? std::max(std::max({size.x, size.y, size.z}) / 40.0f, float(std::sqrt(area / 2200.0))) : 0.0f;
+}
+
 bool splitExactPart(ExactPartMesh& mesh, float maxEdge, uint32_t maxTriangles, float bevel) {
     if (!(maxEdge > 0.0f) || mesh.triangles.empty()) return false;
     std::vector<glm::vec3> points = mesh.positions;
@@ -342,6 +352,9 @@ bool splitExactPart(ExactPartMesh& mesh, float maxEdge, uint32_t maxTriangles, f
     float longest = 0.0f;
     for (uint32_t c = 0; c < m.v.size(); ++c) longest = std::max(longest, std::sqrt(m.length2(c)));
     const float limit = maxEdge * maxEdge;
+    // The ceiling keeps room for the bevel: two triangles on each side of every hard edge.
+    size_t strips = bevel > 0.0f ? 2 * size_t(std::count(m.hard.begin(), m.hard.end(), 1)) : 0;
+    const auto full = [&] { return m.v.size() / 3 + strips + 6 > maxTriangles; };
     for (float len = longest * 0.5f;; len *= 0.5f) {
         const bool last = len <= maxEdge;
         const float now = last ? limit : len * len;
@@ -351,11 +364,12 @@ bool splitExactPart(ExactPartMesh& mesh, float maxEdge, uint32_t maxTriangles, f
                 if (c < m.twin[c] && m.length2(c) > now) heap.push({m.length2(c), c});
             if (heap.empty()) break;
             std::vector<uint32_t> fresh;
-            while (!heap.empty() && m.v.size() / 3 + 2 <= maxTriangles) {
+            while (!heap.empty() && !full()) {
                 const auto [l, c] = heap.top();
                 heap.pop();
                 if (m.length2(c) != l) continue; // split since
                 const uint32_t t = uint32_t(m.v.size()), d = m.twin[c];
+                if (bevel > 0.0f && m.hard[c]) strips += 4;
                 m.split(c);
                 for (uint32_t k : {c - c % 3, d - d % 3, t, t + 3})
                     for (uint32_t e = k; e < k + 3; ++e) {
@@ -366,9 +380,9 @@ bool splitExactPart(ExactPartMesh& mesh, float maxEdge, uint32_t maxTriangles, f
             std::sort(fresh.begin(), fresh.end());
             fresh.erase(std::unique(fresh.begin(), fresh.end()), fresh.end());
             m.turnAll(std::move(fresh));
-            if (m.v.size() / 3 + 2 > maxTriangles) break;
+            if (full()) break;
         }
-        if (last || m.v.size() / 3 + 2 > maxTriangles) break;
+        if (last || full()) break;
     }
     if (bevel > 0.0f && m.v.size() / 3 + 2 * size_t(std::count(m.hard.begin(), m.hard.end(), 1)) <= maxTriangles) m.bevel(bevel);
     mesh.positions = std::move(points);

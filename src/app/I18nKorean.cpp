@@ -9213,6 +9213,8 @@ constexpr Entry kKorean[] = {
     {"Slots", "홈 수"},
     {"Socket width", "소켓 너비"},
     {"Teeth", "톱니"},
+    {"Hinge", "경첩"},
+    {"Pin width", "핀 너비"},
 };
 
 } // namespace

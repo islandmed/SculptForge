@@ -10303,6 +10303,8 @@ constexpr Entry kFrench[] = {
     {"Slots", "Fentes"},
     {"Socket width", "Largeur du creux"},
     {"Teeth", "Dents"},
+    {"Hinge", "Charnière"},
+    {"Pin width", "Largeur de broche"},
 };
 
 } // namespace

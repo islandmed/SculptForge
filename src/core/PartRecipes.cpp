@@ -28,7 +28,6 @@
 namespace sf {
 
 namespace {
-constexpr float kEvenness = 40.0f;             // edges at most this part of the longest side
 constexpr uint32_t kMaxRecipeTriangles = 60000; // of one piece
 constexpr size_t kKeptMeshes = 48;
 constexpr float kRim = 0.01f;                   // the rim of a cut or join, rounded: part of the piece's size
@@ -95,7 +94,7 @@ RecipeMesh buildPartRecipe(const PartRecipeUse& use, std::string& error, const s
     if (RecipeMesh m = kept(text)) return m;
     auto mesh = std::make_shared<ExactPartMesh>();
     if (buildExactPart(text, *mesh, error, cancel) != ExactPartFailure::None) return nullptr;
-    const float edge = longest(extentOf(*mesh)) / kEvenness;
+    const float edge = evenPartEdge(*mesh);
     if (!splitExactPart(*mesh, edge, kMaxRecipeTriangles, use.outline ? 0.0f : edge * 0.4f)) { // (a cutter's edges stay as they are)
         error = "The part came back open";
         return nullptr;

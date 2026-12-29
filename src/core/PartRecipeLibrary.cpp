@@ -23,14 +23,14 @@ part = _h | add(cyl(min(s/2, w*0.4), 14, segs=48, z0=-13.8)))",
           {"h", "Height", "mm", 2.0f, 40.0f, 6.0f, 0.5f},
           {"k", "Socket width", "mm", 2.0f, 50.0f, 9.0f, 0.5f},
           {"e", "Corner", "mm", 0.2f, 4.0f, 1.2f, 0.1f, true}},
-         R"(_h = cyl(w/2, h, segs=64, z0=-1) | bevel(top_rim, min(e, h*0.3), segs=8)
+         R"(_h = cyl(w/2, h+1, segs=64, z0=-1) | bevel(top_rim, min(e, h*0.3), segs=8)
 part = _h | cut(cyl(min(k/2, w*0.38), h, segs=6, z0=h*0.3)) | add(cyl(w*0.25, 12, segs=48, z0=-12.8)))",
          "part = cyl(w/2, 80, segs=96, z0=-20)"},
         {"slotscrew", "Slotted screw", "fastener flat",
          {{"w", "Head width", "mm", 6.0f, 80.0f, 18.0f, 0.5f},
           {"h", "Height", "mm", 2.0f, 30.0f, 4.0f, 0.5f},
           {"k", "Slot width", "mm", 0.8f, 12.0f, 2.4f, 0.1f}},
-         R"(_h = cyl(w/2, h, segs=64, z0=-1) | bevel(top_rim, h*0.25, segs=8)
+         R"(_h = cyl(w/2, h+1, segs=64, z0=-1) | bevel(top_rim, h*0.25, segs=8)
 part = _h | cut(box(w*1.4, min(k, w*0.4), h, z0=h*0.35)) | add(cyl(w*0.25, 12, segs=48, z0=-12.8)))",
          "part = cyl(w/2, 80, segs=96, z0=-20)"},
         {"rivet", "Rivet", "dome round head stud",
@@ -151,7 +151,7 @@ part = cyl(_r, 5, segs=96, z0=-3) | cut(cyl(w*0.52, 6, segs=96, z0=0.6)) | add(c
          R"(_r = min(r, w*0.45, d*0.45)
 _x = w/2 - max(_r, k)
 _y = d/2 - max(_r, k)
-part = extrude2d(rect2d(w, d, r=_r, segs=8), -3, h+3) | cut(cyl(min(k, w*0.2, d*0.2)/2, h*4+20, segs=32), at=[(-_x,-_y,0),(_x,-_y,0),(-_x,_y,0),(_x,_y,0)]))",
+part = extrude2d(rect2d(w, d, r=_r, segs=8), -3, h) | cut(cyl(min(k, w*0.2, d*0.2)/2, h*4+20, segs=32), at=[(-_x,-_y,0),(_x,-_y,0),(-_x,_y,0),(_x,_y,0)]))",
          "part = extrude2d(rect2d(w, d, r=min(r, w*0.45, d*0.45), segs=8), -20, 60)"},
         {"frame", "Frame", "window border screen",
          {{"w", "Width", "mm", 12.0f, 300.0f, 80.0f, 0.5f},
@@ -161,14 +161,14 @@ part = extrude2d(rect2d(w, d, r=_r, segs=8), -3, h+3) | cut(cyl(min(k, w*0.2, d*
           {"r", "Corner", "mm", 0.5f, 60.0f, 8.0f, 0.5f, true}},
          R"(_t = min(t, w*0.35, d*0.35)
 _r = min(r, w*0.4, d*0.4)
-part = extrude2d(rect2d(w, d, r=_r, segs=8), -3, h+3) | cut(extrude2d(rect2d(w-2*_t, d-2*_t, r=max(_r-_t, 0.5), segs=8), h*0.25, h*3)))",
+part = extrude2d(rect2d(w, d, r=_r, segs=8), -3, h) | cut(extrude2d(rect2d(w-2*_t, d-2*_t, r=max(_r-_t, 0.5), segs=8), h*0.25, h*3)))",
          "part = extrude2d(rect2d(w, d, r=min(r, w*0.4, d*0.4), segs=8), -20, 60)"},
         {"vent", "Vent", "slots louvre air",
          {{"w", "Width", "mm", 16.0f, 300.0f, 80.0f, 0.5f},
           {"d", "Depth", "mm", 16.0f, 300.0f, 50.0f, 0.5f},
           {"h", "Height", "mm", 1.5f, 50.0f, 6.0f, 0.5f},
           {"n", "Slots", "", 1.0f, 10.0f, 5.0f, 1.0f}},
-         R"(part = extrude2d(rect2d(w, d, r=min(w,d)*0.12, segs=6), -3, h+3) | cut(box(w*0.78, d*0.72/n*0.5, h*2, z0=h*0.2), at=[(0, d*0.72*((i+0.5)/n-0.5), 0) for i in range(n)]))",
+         R"(part = extrude2d(rect2d(w, d, r=min(w,d)*0.12, segs=6), -3, h) | cut(box(w*0.78, d*0.72/n*0.5, h*2, z0=h*0.2), at=[(0, d*0.72*((i+0.5)/n-0.5), 0) for i in range(n)]))",
          "part = extrude2d(rect2d(w, d, r=min(w,d)*0.12, segs=8), -20, 60)"},
         {"grille", "Grille", "speaker holes mesh mic",
          {{"w", "Width", "mm", 16.0f, 300.0f, 70.0f, 0.5f},
@@ -185,6 +185,26 @@ part = cyl(w/2, h+3, segs=96, z0=-3) | cut(cyl(_k, h*2, segs=6, z0=h*0.2), at=[(
           {"n", "Fins", "", 2.0f, 16.0f, 8.0f, 1.0f}},
          R"(part = box(w, d, h*0.2+3, z0=-3) | add(box(w/n*0.42, d, h, z0=0), at=[(w*((i+0.5)/n-0.5)*0.96, 0, 0) for i in range(n)]))",
          "part = box(w, d, 80, z0=-20)"},
+        {"hinge", "Hinge", "door joint leaf",
+         {{"w", "Width", "mm", 16.0f, 250.0f, 60.0f, 0.5f},
+          {"d", "Depth", "mm", 20.0f, 300.0f, 64.0f, 0.5f},
+          {"t", "Plate height", "mm", 1.0f, 20.0f, 3.5f, 0.5f},
+          {"k", "Pin width", "mm", 2.0f, 60.0f, 11.0f, 0.5f},
+          {"s", "Hole width", "mm", 1.0f, 30.0f, 5.0f, 0.5f, true}},
+         R"(_r = min(k, d*0.3, w*0.4)/2
+_t = min(t, _r*1.4)
+_z = max(_t, _r*0.8)
+_g = max(w*0.014, 0.25)
+_n = w/5
+_c = min(d*0.12, w*0.12)
+_y = (d/2 + _r)/2
+_s = min(s, (d/2-_r)*0.36, w*0.12)
+_barrel = cyl(_r, w, segs=96, axis=x, at=(0,0,_z)) | cut(cyl(_r*1.3, _g, segs=24, axis=x) | cut(cyl(_r*0.62, _g*3, segs=24, axis=x)), at=[((i-1.5)*_n,0,_z) for i in range(4)])
+_pin = sphere(_r*0.72, segs=32, rings=16) | scale(0.6,1,1)
+_notch = box(_n+_g, _r*1.35, _t*2, z0=_t*0.25)
+_hole = cyl(_s/2, _t+2.5, segs=32, z0=-2) | add(cone(_s/2, _s, _s/2, segs=48) | translate(0,0,_t-_s/4+0.01))
+part = extrude2d(rect2d(w, d, r=_c, segs=8), -3, _t) | cut(_notch, at=[(-_n,_r*0.675,0),(_n,_r*0.675,0),(-2*_n,-_r*0.675,0),(0,-_r*0.675,0),(2*_n,-_r*0.675,0)]) | cut(_hole, at=[(-w*0.32,_y,0),(0,_y,0),(w*0.32,_y,0),(-w*0.32,-_y,0),(0,-_y,0),(w*0.32,-_y,0)]) | add(_barrel) | add(_pin, at=[(-w/2,0,_z),(w/2,0,_z)]))",
+         "part = extrude2d(rect2d(w, d, r=min(d*0.12, w*0.12), segs=8), -20, 60)"},
         {"handle", "Handle", "grip bar pull",
          {{"w", "Width", "mm", 20.0f, 300.0f, 80.0f, 0.5f},
           {"h", "Height", "mm", 8.0f, 120.0f, 26.0f, 0.5f},
