@@ -1,0 +1,88 @@
+# cold (the number of points that counts as heavy is read once per process)
+# A dab on the picture that costs more than the pen brings: a frame places them for 12 ms and leaves the rest to the next; the mesh is the same to the bit.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+wait 0.2
+camera 0 0
+key f
+key x
+expect_value symmetry_x == 0
+wait_idle
+remember mesh_state_hash clean
+interactive_strokes picture
+brush_size 10
+click "Standard##brush.standard"
+wait 0.3
+expect_value picture_strokes == 1
+
+# The stroke with dabs as they are, and its mesh.
+drag_frames 0.35 0.45 0.65 0.55 2 quick
+wait_value picture_strokes_laid == 1 30
+wait_idle 30
+remember mesh_state_hash asis
+run undo
+wait_idle 30
+
+# From here on each dab is 15 ms dearer (picture_budget.sfui: what that does to a stroke by itself).
+picture_dab_ms 15
+
+# An undo right at the lift, dabs still waiting: it takes the whole stroke, and no dab comes after it.
+drag_frames 0.35 0.45 0.65 0.55 2 undone
+expect_value picture_dabs_waiting > 100
+run undo
+expect_value picture_dabs_waiting == 0
+wait_idle 30
+wait 1
+expect_value mesh_state_hash == $clean
+
+# The view turned right at the lift: the stroke ends there, whole, on the view it was drawn on.
+drag_frames 0.35 0.45 0.65 0.55 2 turned
+expect_value picture_dabs_waiting > 100
+camera 30 0
+wait 0.5
+expect_value picture_dabs_waiting == 0
+wait_idle 30
+expect_value mesh_state_hash == $asis
+camera 0 0
+wait_idle 30
+
+# Undo by key right at the lift: it waits behind the stroke's dabs, which go on by the budget, then takes back all of it; redo brings all of it.
+run undo
+wait_idle 30
+expect_value mesh_state_hash == $clean
+expect_value picture_drain_worst_dabs >= 0
+drag_frames 0.35 0.45 0.65 0.55 2 keyed
+expect_value picture_dabs_waiting > 100
+key ctrl+z
+expect_value picture_dabs_waiting > 0
+wait_value picture_dabs_waiting == 0 60
+wait_value commands_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value picture_drain_worst_dabs == 1
+expect_value mesh_state_hash == $clean
+run redo
+wait_idle 30
+expect_value mesh_state_hash == $asis
+
+# A save right at the lift, dabs still waiting: the file has the whole stroke. And the brush's size changed then is not for the dabs that waited.
+run undo
+wait_idle 30
+expect_value mesh_state_hash == $clean
+drag_frames 0.35 0.45 0.65 0.55 2 saved
+expect_value picture_dabs_waiting > 100
+brush_size 40
+expect_value picture_dabs_waiting > 0
+wait_value picture_dabs_waiting == 0 60
+wait_idle 30
+expect_value mesh_state_hash == $asis
+brush_size 10
+run undo
+wait_idle 30
+drag_frames 0.35 0.45 0.65 0.55 2 saved-at-once
+expect_value picture_dabs_waiting > 100
+run save_project path=sf_ui_picture_budget.sfproj
+expect_value picture_dabs_waiting == 0
+run open path=sf_ui_picture_budget.sfproj
+wait_idle 30
+expect_value mesh_state_hash == $asis
