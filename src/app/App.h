@@ -1021,6 +1021,7 @@ private:
     // A list that has grown long costs every point of every frame: its whole steps go onto the mesh on the solver thread while the pen goes on, and once their
     // points are on the card the list goes on without them. Once a frame.
     void liveStepsLay();
+    Uint64 layBegan_ = 0;
     bool liveMoveRelease(); // the pen lifts: the solver thread lays the move; false: nothing to lay, or no loop to wait in
     void commitLiveMove();
     void liveMoveLanded(); // the card holds the moved points: drawn without the drag from here on (then buildGhost, if this frame had one)

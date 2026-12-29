@@ -17,6 +17,7 @@
 #include "core/MemoryGuard.h"
 #include "core/PerfTrace.h"
 #include "core/Sculpt.h"
+#include "core/ThreadPool.h"
 #include "core/TierConfig.h"
 
 #include <algorithm>
@@ -24,6 +25,7 @@
 #include <thread>
 #include <cmath>
 #include <cstdlib>
+#include <optional>
 #include <utility>
 #if defined(__linux__) && !defined(__ANDROID__)
 #include <sched.h>
@@ -154,6 +156,11 @@ void App::StrokeSolver::loop() {
             app.screenFirstLay(*picture);
             dropped = picture->turn.load() == App::PictureStroke::Dropped, picture = nullptr;
         }
+        // Beside a drag that is being drawn: on cores of its own. A job that finds the shared pool taken by a frame runs on this one thread to its end, and
+        // the lay is a few long jobs (28M, 24 steps mirrored: 5 s instead of half a one).
+        std::optional<ThreadPool> own;
+        std::optional<PoolInstead> beside;
+        if (laySteps > 0 || (finalize && grab && grabSteps)) own.emplace(std::max(1, ThreadPool::shared().threads() - 1)), beside.emplace(*own);
         if (laySteps > 0) hold(grabWaitMs);
         if (laySteps > 0) app.doc_.sculptor.layCard(app.doc_.mesh, app.doc_.bvh, grabRun, grabCopies, grabShares.get()), grabRun = {}, grabShares.reset();
         if (finalize && grab) {
@@ -514,6 +521,8 @@ void App::commitSolverBatch() {
         syncScene(); // (the regular sync: a new grid, or a mesh the two-part upload doesn't handle)
     }
     if (const size_t n = std::exchange(s.laySteps, 0); n > 0 && liveMove_.active) { // (this frame draws the rest of the list from the new points)
+        if (static const bool log = std::getenv("SF_STROKE_LOG") != nullptr; log)
+            SDL_Log("drag: %zu steps x %zu laid under way in %.0f ms, %zu more came in meanwhile", n, liveMove_.mirrors.size(), double(SDL_GetTicksNS() - layBegan_) * 1e-6, liveMove_.run.count() - n);
         liveMove_.run.drop(n);
         liveMove_.onMesh += n;
         renderer_.setCardRun(s.uploadId, liveMove_.run, liveMove_.mirrors, Renderer::CardRunAt::NewStart); // (false: buildGhost finds out and lays the rest)
@@ -809,6 +818,7 @@ void App::liveStepsLay() {
     renderer_.setPersistentUpload(fastUploadOn());
     renderer_.bindStrokeUpload(s.uploadId, s.upload);
     s.prepare = &displayedMesh() == &doc_.mesh;
+    layBegan_ = SDL_GetTicksNS();
     asyncStroke_ = true; // (the mesh is the solver thread's: whoever needs it waits, pumpStroke takes the round in; a lift meanwhile lays the rest after it)
     s.start();
 }
