@@ -117,6 +117,22 @@ glm::vec3 grabFieldNormal(const GrabField& f, uint32_t v, const glm::vec3& x, co
     return len > 1e-12f ? out / len : n;
 }
 
+bool Sculptor::grabFormulaAhead(const Mesh& mesh, const DabParams& p, const Symmetry& sym, GrabField& out) const {
+    const bool plain = !p.surfaceDistance && !p.viewFalloff && !p.visibleOnly && !p.frontFacesOnly && !p.autoMask && !p.connectedOnly;
+    if (!active_ || !plain || sym.bind || p.focal < 0.0f || !(p.radius > 0.0f) || mesh.micro || !mesh.mask.empty() || mesh.hasHidden() || dynTopo_.active() || dyntopo.enabled ||
+        mesh.normals.size() != mesh.vertexCount() || !mesh.layerTakesOffsets(layer_))
+        return false;
+    const std::vector<SymCopy> all = copies(sym);
+    if (all.empty() || all.size() > GrabField::kMaxCopies) return false;
+    out.clear();
+    out.formula = true;
+    out.radius = p.radius;
+    out.scale = std::clamp(p.strength * 2.0f, 0.0f, 1.0f);
+    out.power = std::exp2(2.0f * std::clamp(p.focal, -1.0f, 1.0f));
+    for (const SymCopy& m : all) out.centers.push_back(m.point(p.center)), out.copies.push_back(m.m);
+    return true;
+}
+
 bool Sculptor::grabField(const Mesh& mesh, GrabField& out) {
     out.clear();
     const size_t nv = mesh.vertexCount();

@@ -109,6 +109,22 @@ void App::StrokeSolver::loop() {
             if (quit_) return;
             pending_ = false;
         }
+        if (moveSet) { // (reads the mesh, changes nothing of it: nothing to pack)
+            const auto t0 = std::chrono::steady_clock::now();
+            App::MoveSet& set = app.moveSet_;
+            while (set.held.load(std::memory_order_relaxed) && !set.stop.load(std::memory_order_relaxed)) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            app.doc_.sculptor.beginGrab(app.doc_.mesh, app.doc_.bvh, set.params, set.symmetry);
+            set.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            set.ready = set.onCard && !set.stop.load(std::memory_order_relaxed) && app.liveMoveWeights();
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                done = true;
+                busy_.store(false, std::memory_order_release);
+            }
+            idle_.notify_all();
+            wakeMainLoop();
+            continue;
+        }
         probe.clear();
         radiusProbe.clear();
         hitProbe.clear();
@@ -323,7 +339,12 @@ void App::runDrainQueue() {
     std::vector<std::pair<std::string, Args>> queued;
     queued.swap(drainQueue_); // (each runs once; one that queues again waits for the next stroke's end)
     const bool outer = std::exchange(runningQueue_, true);
-    for (const auto& [name, args] : queued) {
+    for (auto it = queued.begin(); it != queued.end(); ++it) {
+        if (moveSet_.waiting) { // (the press replayed just now waits for its set: the rest goes on behind that stroke, not on this thread in front of it)
+            drainQueue_.insert(drainQueue_.begin(), std::make_move_iterator(it), std::make_move_iterator(queued.end()));
+            break;
+        }
+        const auto& [name, args] = *it;
         if (name == kHeldPress) replayHeldPointer();
         else if (name == kHeldSave) saveProjectTo(argString(args, "path")); // (waits once more when the press before it began a stroke)
         else runCommand(name, args);
@@ -356,6 +377,7 @@ bool App::settleStrokes() {
     // (Draining is asked beside the active stroke: were it ever true alone, a replayed press would be held again each round.)
     while (doc_.sculptor.strokeActive() || strokesWaiting()) {
         if (pictureLiftWaits_) drainStrokeDabs(0.0); // (no frame comes to place them while this waits)
+        moveSet_.held.store(false, std::memory_order_relaxed);
         if (asyncStroke_ && solver_ && !solver_->waitFor(solverStuck_ ? 0.1 : limit)) { // (before endStroke touches anything: the stroke goes on)
             solverStuck_ = true; // (Quit after that doesn't wait a minute once more)
             return stuck();
@@ -485,8 +507,10 @@ std::string App::drainStatus() const {
 void App::solverWait() {
     SF_SPAN("wait for the solver");
     if (!solver_) return;
+    moveSet_.held.store(false, std::memory_order_relaxed);
     solver_->wait();
     if (solver_->done) commitSolverBatch();
+    if (moveSet_.waiting && moveSet_.sending) moveSetReady(true);
 }
 
 void App::commitSolverBatch() {
@@ -496,6 +520,7 @@ void App::commitSolverBatch() {
     // (a batch came through: whatever held the solver up is over, and the next save waits for the stroke's rest as any save does. Without this a
     // save right after the stuck one gave up after a tenth of a second on a stroke that was being placed again: ui_save_after_stuck)
     solverStuck_ = false;
+    if (std::exchange(s.moveSet, false)) return moveSetReady();
     if (strokeFinishing_) strokeEndWorkMs_ += s.endWorkSeconds * 1000.0, s.endWorkSeconds = 0.0;
     if (s.finalize) strokeClosingDabs_ = int(s.batch.size());
     if (strokeFinishing_ && s.finalize) ++strokeFinalizeCount_; // (more than one a release: the end work done twice)
@@ -644,8 +669,12 @@ void App::pumpStroke() {
     }
     if (kelvinStrokeBrush() && !kelvinOnCard_) return; // (Kelvinlet strokes hand their moves over in kelvinCatchUp)
     if (!solver_) solver_ = std::make_unique<StrokeSolver>(*this);
+    if (moveSet_.waiting) moveSet_.held.store(moveSetHold_, std::memory_order_relaxed);
     if (solver_->busy()) return;
     if (solver_->done) commitSolverBatch();
+    else if (moveSet_.waiting && moveSet_.sending) moveSetReady(); // (its next share)
+    if (moveSet_.waiting) return;
+    if (!asyncStroke_) return; // (a Move's set was all there was to do on the thread: the pen is still down)
     if (dabQueue_.empty() && strokeFinishing_ && !solver_->finalize) {
         // Released: the stroke's end work on the solver thread too (a draft's normals and cavities, the exact
         // culling bounds of what it moved), then the end.
@@ -732,24 +761,138 @@ bool App::liveMoveEnabled() { // (SF_LIVE_MOVE=0: the mesh moves with every fram
     return !(v && *v == '0');
 }
 
-void App::liveMoveBegin(const DabParams& p) {
+// The grab has its set and weights (Sculptor::beginGrab).
+void App::moveBegun(const DabParams& p, double ms) {
+    if (static const bool log = std::getenv("SF_STROKE_LOG") != nullptr; log)
+        SDL_Log("move: press, the region's weights %.1f ms%s", ms,
+                p.visibleOnly ? (" (Visible only: " + std::to_string(visibleRaysCast.load()) + " rays, " + std::to_string(visibleRaysMet.load()) + " of them met a face; map " + std::to_string(visibleCost.mapMs) + " ms, rays " + std::to_string(visibleCost.raysMs) + " ms)").c_str() : "");
+    frontHeldToasted_ = false;
+    // Front faces only holds what faces away still, and that can be the surface round the grabbed point (a slit's wall): say
+    // so once per brush a session, not while the setting is off, so a grab that won't follow the pen is not a mystery.
+    if (p.frontFacesOnly && doc_.sculptor.grabFrontKeep() < 0.6f && !frontHeldHinted_.test(size_t(strokeBrush_))) {
+        frontHeldHinted_.set(size_t(strokeBrush_));
+        frontHeldToasted_ = true;
+        toastInViewport(tr("Front faces only is holding part of this surface still. Turn it off to pull it fully."), 5.0); // (also the status; its bar shows the first words only)
+    }
+}
+
+bool App::moveSetBegin(const DabParams& p) {
+    if (!interactiveStrokes_ || !liveMoveEnabled() || doc_.mesh.micro) return false; // (scripts and recordings: one after the other)
+    const char* from = std::getenv("SF_MOVE_FORMULA_FROM"); // (as liveMoveWeights; SF_MOVE_EARLY=0: the press waits for its points, to compare)
+    const char* early = std::getenv("SF_MOVE_EARLY");
+    const bool big = doc_.mesh.vertexCount() >= (from && *from ? size_t(std::max(1LL, std::atoll(from))) : GrabField::kFormulaFrom);
+    GrabField formula;
+    const bool ahead = !p.visibleOnly && big && !(early && *early == '0') && &displayedMesh() == &doc_.mesh && !doc_.mesh.topologyDirty && doc_.mesh.changedTriangles.empty() &&
+                       doc_.sculptor.grabFormulaAhead(doc_.mesh, p, symmetry_, formula);
+    if (!p.visibleOnly && !ahead) return false;
+    if (!solver_) solver_ = std::make_unique<StrokeSolver>(*this);
+    StrokeSolver& s = *solver_;
+    if (s.busy() || s.done) return false;
+    moveSet_.params = p;
+    moveSet_.autoMask = autoMask_;
+    moveSet_.params.autoMask = p.autoMask ? &moveSet_.autoMask : nullptr;
+    moveSet_.params.stop = &moveSet_.stop;
+    moveSet_.stop.store(false, std::memory_order_relaxed);
+    moveSet_.held.store(moveSetHold_, std::memory_order_relaxed);
+    moveSet_.symmetry = symmetry_;
+    moveSet_.delta = glm::vec3(0.0f);
+    moveSet_.ready = moveSet_.sending = false;
+    moveSet_.onCard = &displayedMesh() == &doc_.mesh;
+    moveSet_.since = SDL_GetTicksNS();
+    moveSet_.waiting = true;
+    asyncStroke_ = true;
+    s.batch.clear();
+    s.finalize = s.catchUp = s.uploadReady = false;
+    s.moveSet = true;
+    s.start();
+    // A small brush's is there in no time: the model follows from this frame on.
+    if (s.waitFor(ahead ? 0.004 : 0.012) && s.done) commitSolverBatch();
+    else if (ahead && renderer_.setGrab(doc_.meshKey(doc_.activePart), formula)) { // (its clusters' boxes, no point of the mesh)
+        moveSet_.early = liveMove_.active = true;
+        liveMove_.center = p.center;
+        liveMove_.radius = p.radius;
+        liveMove_.scale = formula.scale;
+        liveMove_.copies = formula.copies;
+    }
+    return true;
+}
+
+void App::moveSetReady(bool atOnce) {
+    constexpr double kShareMs = 5.0;
+    if (moveSet_.ready && !moveSet_.dropped) { // (65 ms in one go for a big brush at 28 million triangles)
+        SF_SPAN("move: weights to the card");
+        // (early, and the formula it is: the card has it. Early with a list after all: a small grab, in one go, or the picture would stand without either.)
+        const GrabWeights::Sent sent = moveSet_.early && grabField_.formula ? GrabWeights::Sent::Done
+                                                                           : renderer_.setGrabMore(doc_.meshKey(doc_.activePart), grabField_, !moveSet_.sending, atOnce || moveSet_.early ? 1e9 : kShareMs);
+        moveSet_.sending = sent == GrabWeights::Sent::More;
+        if (moveSet_.sending) return redrawIn(0.0);
+        moveSet_.ready = sent == GrabWeights::Sent::Done;
+    }
+    moveSet_.waiting = moveSet_.sending = false;
+    const glm::vec3 pulled = std::exchange(moveSet_.delta, glm::vec3(0.0f));
+    if (static const bool log = std::getenv("SF_STROKE_LOG") != nullptr; log)
+        SDL_Log("move: the set was there %.1f ms after the press%s%s", double(SDL_GetTicksNS() - moveSet_.since) * 1e-6, strokeFinishing_ ? ", the pen had lifted" : "",
+                moveSet_.dropped ? ", the move was dropped" : "");
+    if (!strokeFinishing_) asyncStroke_ = false; // (from here on as any Move: the card draws it, the thread lays it at the lift)
+    const bool still = !(glm::dot(pulled, pulled) > 0.0f);
+    if (std::exchange(moveSet_.early, false)) { // (from here on the move of the set, or none)
+        const Uint64 at = liveMove_.lift;
+        liveMove_ = {};
+        liveMove_.lift = at;
+    }
+    if (moveSet_.dropped || (strokeFinishing_ && still)) return; // (nothing moves: the stroke ends without a step)
+    moveBegun(moveSet_.params, moveSet_.ms);
+    const Uint64 lift = liveMove_.lift;
+    if (moveSet_.ready) liveMoveBegin(moveSet_.params, true);
+    liveMove_.lift = lift;
+    if (liveMove_.active) liveMove_.delta = pulled;
+    else if (!still) { // (what the card can't hold moves the mesh, as any such Move: all of the way so far at once)
+        queueGrab(pulled);
+        flushGrab();
+    }
+}
+
+void App::moveSetDrop() {
+    moveSet_.dropped = true;
+    if (std::exchange(moveSet_.early, false)) liveMove_ = {}; // (the picture is as before the press at once)
+    moveSet_.stop.store(true, std::memory_order_relaxed); // (the thread is done with it in a moment)
+    status_ = "Move cancelled";
+}
+
+void App::drawMoveSetCursor() {
+    moveSetShown_ = moveSet_.waiting && !moveSet_.dropped && !moveSet_.early && SDL_GetTicksNS() - moveSet_.since > 150'000'000;
+    if (!moveSetShown_) return;
+    const ImVec2 c(mouseX_, mouseY_);
+    const float r = 11.0f * uiScale_, from = float(std::fmod(ImGui::GetTime(), 1.0)) * 6.2832f;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    dl->AddCircle(c, r, IM_COL32(0, 0, 0, 150), 32, 5.0f * uiScale_);
+    dl->PathArcTo(c, r, from, from + 4.2f, 24);
+    dl->PathStroke(IM_COL32(255, 255, 255, 240), 0, 2.5f * uiScale_);
+}
+
+bool App::liveMoveWeights() {
     static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
     const auto t0 = std::chrono::steady_clock::now();
     const char* from = std::getenv("SF_MOVE_FORMULA_FROM"); // (tests: the falloff's formula on small grabs too; as many points a copy)
     grabField_.formulaFrom = from && *from ? size_t(std::max(1LL, std::atoll(from))) : GrabField::kFormulaFrom;
-    if (&displayedMesh() != &doc_.mesh || doc_.mesh.topologyDirty || !doc_.mesh.changedTriangles.empty() || !doc_.sculptor.grabField(doc_.mesh, grabField_)) {
+    if (doc_.mesh.topologyDirty || !doc_.mesh.changedTriangles.empty() || !doc_.sculptor.grabField(doc_.mesh, grabField_)) {
         if (log) SDL_Log("move: not on the graphics card (%zu points)", doc_.sculptor.grabVertices());
-        return;
+        return false;
     }
+    liveMoveWeightsMs_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    return true;
+}
+
+void App::liveMoveBegin(const DabParams& p, bool sent) {
+    static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
     const auto t1 = std::chrono::steady_clock::now();
-    if (!renderer_.setGrab(doc_.meshKey(doc_.activePart), grabField_)) {
+    if (!sent && !renderer_.setGrab(doc_.meshKey(doc_.activePart), grabField_)) {
         if (log) SDL_Log("move: the graphics card can't hold the weights (%zu points)", grabField_.verts.size());
         return;
     }
     if (log)
         SDL_Log("move: press, %zu points, %zu entries%s: weights %.1f ms, to the card %.1f ms", doc_.sculptor.grabVertices(), grabField_.words.size() / 2, grabField_.formula ? " (the falloff's formula)" : "",
-                std::chrono::duration<double, std::milli>(t1 - t0).count(),
-                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count());
+                liveMoveWeightsMs_, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count());
     liveMove_.active = true;
     liveMove_.center = p.center;
     liveMove_.radius = p.radius;
@@ -760,6 +903,13 @@ void App::liveMoveBegin(const DabParams& p) {
 // The pen lifts: the whole move goes onto the mesh on the solver thread (pumpStroke), and the card draws the drag as the pen left it until
 // the mesh has it. (On the main thread it was a freeze: the region's points, their normals and tree, and the upload.)
 bool App::liveMoveRelease() {
+    if (moveSet_.waiting) { // (the pen was quicker than the set: laid once it is there, as any other)
+        strokeFinishing_ = true;
+        strokeEndWorkMs_ = 0.0;
+        strokeFinalizeCount_ = 0;
+        liveMove_.lift = SDL_GetTicksNS();
+        return true;
+    }
     if (!liveMove_.active || liveMove_.laid || !interactiveStrokes_ || !liveMove_.moves()) return false;
     asyncStroke_ = strokeFinishing_ = true;
     strokeEndWorkMs_ = 0.0;
@@ -865,6 +1015,7 @@ void App::liveMoveLanded() {
 
 void App::commitLiveMove() {
     if (solver_ && solver_->laySteps > 0) solverWait(); // (the first steps are on their way onto the mesh)
+    if (moveSet_.waiting) solverWait(); // (its points are being collected)
     if (!liveMove_.active || liveMove_.laid) return; // (laid: the solver thread has moved the mesh; the drag goes off with liveMoveLanded)
     liveMove_.active = false;
     // One grab with the whole move: the weights are the grab's own, so this is the sum of the per-frame grabs.

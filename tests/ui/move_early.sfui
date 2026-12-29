@@ -1,0 +1,326 @@
+# A big Move without options: the picture has the move from the press on, by the falloff's formula, while the stroke thread still collects its points. Once they
+# are there nothing in the picture changes; whatever comes before that (the lift, Undo, Esc, the next press, a save) leaves what a waiting press would have.
+# (move_set_hold: the points are not there before the script lets go. SF_MOVE_FORMULA_FROM: small models take that way too.)
+env SF_MOVE_FORMULA_FROM 1
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+camera 0 0
+click "Move##brush.move"
+brush_size 90
+expect_value symmetry_x == 1
+expect_value visible_surface_only == 0
+
+# The stroke whose press waits for its points: what each case below must come to, to the bit.
+env SF_MOVE_EARLY 0
+snapshot
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 1
+expect_value moved > 100
+snapshot
+env SF_MOVE_EARLY 1
+
+# The pen still down: the picture moves, the points are still on their way; then they are there, and nothing jumps.
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 0
+move_set_hold on
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+wait_real 0.5
+expect_value move_set_waiting == 1
+expect_value move_early == 1
+expect_value move_set_cursor == 0
+expect_value live_move_active == 1
+expect_value live_move_pull > 0
+shot move_early_working
+remember luma@0.70,0.30 early_a
+remember luma@0.60,0.35 early_b
+remember luma@0.52,0.40 early_c
+remember luma@0.45,0.45 early_d
+move_set_hold off
+wait_value move_set_waiting == 0 30
+wait 0.1
+expect_value move_set_cursor == 0
+expect_value live_move_active == 1
+expect_value live_move_pull > 0
+expect_value move_early == 0
+shot move_early_there
+expect_value luma@0.70,0.30 > $early_a-1
+expect_value luma@0.70,0.30 < $early_a+1
+expect_value luma@0.60,0.35 > $early_b-1
+expect_value luma@0.60,0.35 < $early_b+1
+expect_value luma@0.52,0.40 > $early_c-1
+expect_value luma@0.52,0.40 < $early_c+1
+expect_value luma@0.45,0.45 > $early_d-1
+expect_value luma@0.45,0.45 < $early_d+1
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 1
+expect_value moved_exact == 0
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+
+# The pen lifts first: the same move, one step, one undo.
+move_set_hold on
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+wait 0.3
+expect_value move_set_waiting == 1
+expect_value stroke_draining == 1
+expect_value undo_steps == 0
+move_set_hold off
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 1
+expect_value moved_exact == 0
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 0
+snapshot
+
+# Undo before it is there: the move is gone, no step is left, and the next one is as good as the first.
+move_set_hold on
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+expect_value move_set_waiting == 1
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value move_set_waiting == 0
+expect_value moved_exact == 0
+expect_value undo_steps == 0
+
+# Esc the same, after the lift and with the pen still down (which then pulls nothing until it lifts).
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+expect_value move_set_waiting == 1
+key esc
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+expect_value undo_steps == 0
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+expect_value move_set_waiting == 1
+key esc
+wait_value move_set_waiting == 0 30
+wait 0.2
+expect_value live_move_active == 0
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+expect_value undo_steps == 0
+
+# The next press before the first one's is there: it waits behind it, both come, each its step.
+move_set_hold off
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+stroke 0.40 0.60 0.30 0.70 0.4
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 2
+snapshot
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 0
+move_set_hold on
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+expect_value move_set_waiting == 1
+stroke 0.40 0.60 0.30 0.70 0.4
+wait 0.3
+expect_value move_set_waiting == 1
+expect_value undo_steps == 0
+move_set_hold off
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 2
+expect_value moved_exact == 0
+
+# ... and an Undo behind that press takes the second one back, not the first.
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+snapshot
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 0
+move_set_hold on
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+stroke 0.40 0.60 0.30 0.70 0.4
+key ctrl+z
+expect_value move_set_waiting == 1
+move_set_hold off
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 1
+expect_value moved_exact == 0
+
+# A click that pulls nothing leaves no step.
+move_set_hold on
+stroke 0.52 0.40 0.52 0.40 0.1
+move_set_hold off
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 1
+expect_value moved_exact == 0
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+
+# Saved before it is there: the file has the move.
+move_set_hold on
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+expect_value move_set_waiting == 1
+run save_project path=move_early.sfproj
+move_set_hold off
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+run open_project path=move_early.sfproj
+wait_idle 30
+expect_value moved_exact == 0
+
+# One side alone (all of the above has X on: both sides from the formula).
+key x
+expect_value symmetry_x == 0
+env SF_MOVE_EARLY 0
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+snapshot
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+env SF_MOVE_EARLY 1
+move_set_hold on
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+expect_value move_early == 1
+expect_value live_move_active == 1
+remember luma@0.70,0.30 early_a
+remember luma@0.60,0.35 early_b
+remember luma@0.52,0.40 early_c
+remember luma@0.45,0.45 early_d
+move_set_hold off
+wait_value move_set_waiting == 0 30
+wait 0.1
+expect_value live_move_active == 1
+expect_value luma@0.70,0.30 > $early_a-1
+expect_value luma@0.70,0.30 < $early_a+1
+expect_value luma@0.60,0.35 > $early_b-1
+expect_value luma@0.60,0.35 < $early_b+1
+expect_value luma@0.52,0.40 > $early_c-1
+expect_value luma@0.52,0.40 < $early_c+1
+expect_value luma@0.45,0.45 > $early_d-1
+expect_value luma@0.45,0.45 < $early_d+1
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+
+# The formula in the picture, a list once the points are there (fewer of them than the formula is for): it takes over in one go.
+key x
+expect_value symmetry_x == 1
+env SF_MOVE_FORMULA_FROM 40000
+env SF_MOVE_EARLY 0
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+snapshot
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+env SF_MOVE_EARLY 1
+move_set_hold on
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+wait 0.2
+expect_value move_early == 1
+expect_value live_move_active == 1
+remember luma@0.70,0.30 early_a
+remember luma@0.60,0.35 early_b
+remember luma@0.52,0.40 early_c
+remember luma@0.45,0.45 early_d
+move_set_hold off
+wait_value move_set_waiting == 0 30
+wait 0.1
+expect_value live_move_active == 1
+expect_value luma@0.70,0.30 > $early_a-3
+expect_value luma@0.70,0.30 < $early_a+3
+expect_value luma@0.60,0.35 > $early_b-3
+expect_value luma@0.60,0.35 < $early_b+3
+expect_value luma@0.52,0.40 > $early_c-3
+expect_value luma@0.52,0.40 < $early_c+3
+expect_value luma@0.45,0.45 > $early_d-3
+expect_value luma@0.45,0.45 < $early_d+3
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3
+expect_value moved_exact == 0
+
+# What the formula doesn't have waits as ever: a mask, an option of the brush.
+env SF_MOVE_FORMULA_FROM 1
+action draw.connected_only
+stroke 0.52 0.40 0.70 0.30 0.4 hold
+expect_value move_early == 0
+expect_value move_set_waiting == 0
+release
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait 0.3

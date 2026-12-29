@@ -1013,7 +1013,35 @@ private:
     } liveMove_;
     static bool liveMoveEnabled();
     GrabField grabField_;                 // (the press's weights, kept for their memory)
-    void liveMoveBegin(const DabParams& p); // the grab begun goes to the graphics card; what it can't hold moves the mesh as it goes
+    void moveBegun(const DabParams& p, double ms); // the grab's set is there (worked out in `ms`): what it says of Front faces only
+    bool liveMoveWeights(); // the grab begun, as the graphics card wants it (grabField_); on any thread that has the mesh
+    void liveMoveBegin(const DabParams& p, bool sent = false); // (sent: the card has them already)
+    // A big brush's points take 50 ms at 28 million triangles: the thread collects them too, the picture moves by the falloff's formula (early).
+    // Visible surface only: which points a big brush sees takes up to seconds. The solver thread works that out, so nothing stands still
+    // meanwhile; the pen's way adds up here, and the model takes all of it as soon as the set is there. A pen that lifts sooner loses
+    // nothing (the move is laid as any other), what is asked meanwhile waits behind it, and Undo or Esc drops it.
+    struct MoveSet {
+        bool waiting = false; // the solver thread has it
+        bool dropped = false; // Undo or Esc took the move back; until the next press (the pen may still be down)
+        DabParams params;     // (the thread's own, with its own auto-masking: the brush can be changed meanwhile)
+        AutoMask autoMask;
+        Symmetry symmetry;
+        glm::vec3 delta{0.0f}; // the pen's way so far
+        std::atomic<bool> stop{false};
+        std::atomic<bool> held{false}; // (tests: moveSetHold_, it isn't there until that is off, or something can't go on without it)
+        bool early = false;                 // (the picture has the move already, by the falloff's formula: a big plain grab)
+        bool sending = false;               // (worked out; its weights go to the card, a few milliseconds a frame)
+        bool onCard = false, ready = false; // (the card may draw it; the thread has made its weights)
+        double ms = 0.0;
+        Uint64 since = 0;
+    } moveSet_;
+    bool moveSetShown_ = false;    // (the arc is on screen)
+    double liveMoveWeightsMs_ = 0.0;
+    bool moveSetBegin(const DabParams& p); // false: worked out here and now, as ever
+    bool moveSetHold_ = false; // (tests: `move_set_hold on`)
+    void moveSetReady(bool atOnce = false); // (commitSolverBatch, then pumpStroke until it is on the card; atOnce: somebody waits)
+    void moveSetDrop();
+    void drawMoveSetCursor(); // a turning arc at the pointer while it is worked out
     // The same for a drag of steps, once at its press (`run` as it is then: what the kind has of its own goes up). `shares`: what each point takes of it
     // (cardShares), the mask and hidden faces in it; without it a masked or partly hidden mesh is refused. An option of the brush that holds points back is
     // the caller's to look at. `mirrors`: the copies (empty: the symmetry's); one plain copy when the steps carry the symmetry themselves. False: the drag moves the mesh as it comes.

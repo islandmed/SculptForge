@@ -362,6 +362,7 @@ add_library(sculptforge_core STATIC
   src/core/CardSteps.cpp
   src/core/ElasticPath.cpp
   src/core/GrabField.cpp
+  src/core/VisibleDepth.cpp
   src/core/Kelvinlet.cpp
   src/core/Cloth.cpp
   src/core/ClothBrush.cpp

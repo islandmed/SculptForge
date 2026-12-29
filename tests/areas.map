@@ -164,6 +164,7 @@ ui_live_elastic             sculpt
 ui_live_elastic_long        sculpt
 ui_live_move                sculpt
 ui_move_laying              sculpt
+ui_move_set_waits           sculpt
 ui_move_and_picture         sculpt
 ui_picture_and_move         sculpt
 ui_looks                    sculpt

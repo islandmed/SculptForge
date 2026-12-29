@@ -119,6 +119,7 @@ struct DabParams {
     // from the vertex towards the camera, keepVisibleSurface), so a stroke across an eye or the mouth does not reach the
     // hidden surface inside the opening. Front faces only cannot: the inside of an eye socket faces the viewer too.
     bool visibleOnly = false;
+    const std::atomic<bool>* stop = nullptr; // (a press whose set is worked out off the main thread: true, nobody wants it any more; what is kept is then anything)
     // The camera's eye (perspective: `hasEye`): Visible surface only casts each vertex's ray to it, not along the one `viewDir` (a vertex
     // at the side of a big brush looks along a ray several degrees off it, enough to see into an eye socket that the parallel ray misses).
     glm::vec3 eye{0.0f};
@@ -245,6 +246,12 @@ void brushRegion(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, cons
 // goes without a ray. (The BVH is the one the last dab refit; hidden triangles don't cover.) One ray per candidate, in parallel:
 // only with the option on.
 void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const DabParams& p, float radius, std::vector<uint32_t>& verts);
+extern std::atomic<size_t> visibleRaysCast, visibleRaysMet; // by the last call, and those of them that met a face (tests: the others were answered by the map or by the face that covered the point before)
+struct VisibleCost { // the last call's two steps
+    double mapMs = 0.0, raysMs = 0.0;
+};
+extern VisibleCost visibleCost;
+extern size_t visibleMapFrom; // points from which it looks at a depth map first (the same set; tests compare the two)
 // Whether a dab takes keepVisibleSurface's test: Visible surface only, or View falloff (a cylinder along the view) with Back faces
 // ticked: there the cylinder would take the hidden surface behind the model (the chest under the chin from the top view). View
 // falloff alone still reaches through on purpose.
@@ -441,6 +448,9 @@ public:
     // The grab begun, for the graphics card (GrabField.h): each vertex's weights with the mask in them, and their slopes. False: a grab it
     // can't hold (nothing in reach, dynamic topology, a micro level, a layer that takes no offsets). Call before the grab moves.
     bool grabField(const Mesh& mesh, GrabField& out);
+    // The formula beginGrab(p, sym) and grabField would come to on a big brush, from the press alone, no point looked at. False: something shapes the grab
+    // that the formula doesn't have (an option of the brush, a mask, hidden faces, a falloff under 0, a mirror that follows the pose).
+    bool grabFormulaAhead(const Mesh& mesh, const DabParams& p, const Symmetry& sym, GrabField& out) const;
 
     // Brushes that change mask or vertex paint call these before writing
     // mesh.mask[v] / mesh.colors[v] (after ensureMask()/ensureColors()), so

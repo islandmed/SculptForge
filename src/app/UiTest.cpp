@@ -1251,7 +1251,10 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "perf_rollback_note_open") return app_.perfRollbackNoteOpen_ ? 1.0 : 0.0;
     if (name == "perf_guard_off") return app_.perfGuardOff_.any() ? 1.0 : 0.0;             // on in the settings, off for now
     if (name == "live_move_active") return app_.liveMove_.active ? 1.0 : 0.0; // (a Move drag drawn by the GPU)
+    if (name == "move_set_waiting") return app_.moveSet_.waiting ? 1.0 : 0.0; // (Visible surface only: which points it sees is still being worked out)
+    if (name == "move_set_cursor") return app_.moveSetShown_ ? 1.0 : 0.0;     // (... and the pointer shows it)
     if (name == "live_move_laid") return app_.liveMove_.active && app_.liveMove_.laid ? 1.0 : 0.0; // (... and the mesh has it already: its points are on their way to the card)
+    if (name == "move_early") return app_.moveSet_.waiting && app_.moveSet_.early ? 1.0 : 0.0; // (... its points still being collected)
     if (name == "live_move_formula") return app_.liveMove_.active && app_.grabField_.formula ? 1.0 : 0.0; // (... from the falloff's formula, no list of weights)
     if (name == "card_keeps") return app_.renderer_.cardKeeps() ? 1.0 : 0.0; // a drag on the card whose whole steps are worked out once
     if (name == "card_room_wanted") { // the room for that is still to be taken, at rest
@@ -4116,7 +4119,7 @@ enum class StepVerb { None,
     Orbit, Camera, CameraTarget, Zoom, HideUi, ClearStatus, StoreResume, StoreClock, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
     PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppDestroyed, AutosaveMinutes, AppTick, AppFinish, AppAskQuit, DabHang, SaveThen, EndStrokeAsPanel, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart, RestartBrushes,
-    RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal, WatchLayout, MyPanelResize, ResizeWindow, MyPanelFill,
+    RecoveryFolder, GeneratorStub, Env, MoveSetHold, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal, WatchLayout, MyPanelResize, ResizeWindow, MyPanelFill,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
     PenStroke, PenDragItem, PenTap, ClickItemTwice, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, PenDistance, SdlPenMouse, PenLost,
@@ -4228,6 +4231,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"member_key", StepVerb::MemberKey},
         {"wait", StepVerb::Wait},
         {"wait_real", StepVerb::WaitReal},
+        {"move_set_hold", StepVerb::MoveSetHold},
         {"watch_layout", StepVerb::WatchLayout},
         {"mypanel_resize", StepVerb::MyPanelResize},
         {"resize_window", StepVerb::ResizeWindow},
@@ -6788,6 +6792,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             sampleLayout(t == 0.0f);
             return t >= seconds;
         });
+        break;
+    }
+    case StepVerb::MoveSetHold: { // move_set_hold on|off: a Move's set (Visible surface only) isn't there while on, however quick the thread. (No `env`: that waits for the thread.)
+        if (!need(1)) return false;
+        run([this, on = w[1] == "on"] { app_.moveSetHold_ = on; });
         break;
     }
     case StepVerb::WaitReal: { // wait_real S: S seconds of the clock (the app's timers run on it; "wait" is frame time)

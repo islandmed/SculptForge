@@ -11,8 +11,11 @@
 #include "core/AtomicRef.h"
 #include "core/BrushAlpha.h"
 #include "core/ThreadPool.h"
+#include "core/RayTriangle.h"
+#include "core/VisibleDepth.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <bit>
 #include <cctype>
@@ -401,6 +404,50 @@ bool dabKeepsVisibleOnly(const DabParams& p) {
     return p.visibleOnly || (p.viewFalloff && p.autoMask && p.autoMask->channel[AutoMask::Backface].on);
 }
 
+// visibleAlong for one point after the other: any face in the way is the whole answer, and what covered one of the points just before, or a face beside
+// the last of them, mostly covers this one too (the points come in the tree's order, which goes to and fro between folds: so a few faces, not one).
+// Asked with the ray's own test, so the answer is the ray's; else the ray.
+struct LastBlockers {
+    static constexpr size_t kFaces = 8;
+    bool rings; // (the mesh has its lists of faces round a point)
+    std::array<uint32_t, kFaces> faces{}; // the latest first
+    size_t count = 0, rays = 0, met = 0; // (met: of the rays, those that found a face in the way)
+
+    explicit LastBlockers(const Mesh& mesh) : rings(mesh.hasAdjacency()) {}
+    void latest(uint32_t t, size_t from) { // (from: where it was, or `count`)
+        if (from == count && count < kFaces) ++count;
+        for (size_t k = std::min(from, count - 1); k > 0; --k) faces[k] = faces[k - 1];
+        faces[0] = t;
+    }
+    bool visible(const Mesh& mesh, const BVH& bvh, uint32_t v, const glm::vec3& toward, float radius, float most) { // (most: BVH::blocked)
+        if (glm::dot(mesh.normals[v], toward) < -kVisibleFacingAway) return false;
+        const glm::vec3 origin = mesh.positions[v] + toward * (kVisibleLift * radius);
+        const auto meets = [&](uint32_t t) {
+            const glm::uvec3& tri = mesh.triangles[t];
+            RayTriangleHit at;
+            return rayTriangle(origin, toward, mesh.positions[tri.x], mesh.positions[tri.y], mesh.positions[tri.z], at) && at.t > 0.0f;
+        };
+        for (size_t k = 0; k < count; ++k)
+            if (meets(faces[k])) return latest(faces[k], k), false;
+        if (count && rings) {
+            const glm::uvec3 round = mesh.triangles[faces[0]];
+            for (int c = 0; c < 3; ++c)
+                for (const uint32_t t : mesh.vertexTriangles(round[c]))
+                    if (t != faces[0] && !mesh.triangleHidden(t) && meets(t)) return latest(t, count), false;
+        }
+        ++rays;
+        uint32_t by = 0;
+        if (!bvh.blocked(mesh, origin, toward, by, most)) return true;
+        ++met;
+        latest(by, count);
+        return false;
+    }
+};
+
+std::atomic<size_t> visibleRaysCast{0}, visibleRaysMet{0};
+size_t visibleMapFrom = 262144; // (the map goes over every face of the mesh once: a ray each is quicker for fewer)
+VisibleCost visibleCost;
+
 void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const DabParams& p, float radius, std::vector<uint32_t>& verts) {
     const float len = glm::length(p.viewDir);
     if (verts.empty() || len < 1e-9f || mesh.normals.size() != mesh.vertexCount()) return;
@@ -408,18 +455,36 @@ void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const DabParams& p, fl
     static thread_local std::vector<uint8_t> keepStore;
     std::vector<uint8_t>& keep = keepStore; // (the workers write the caller's, not their own thread_local)
     keep.resize(verts.size());
+    // A big region: one map of what lies nearest says of many points that nothing covers them, and of the rest how far their rays must look (VisibleDepth.h).
+    VisibleCost cost;
+    auto clock = std::chrono::steady_clock::now();
+    VisibleDepth map;
+    const bool mapped = verts.size() >= visibleMapFrom && verts.size() >= mesh.triangles.size() / 64 && map.build(mesh, verts, -parallel, p.hasEye ? &p.eye : nullptr);
+    cost.mapMs = lapMs(clock);
+    const float lift = kVisibleLift * radius;
+    std::atomic<size_t> cast{0}, met{0};
     poolFor(verts.size(), [&](size_t b, size_t e) {
+        if (p.stop && p.stop->load(std::memory_order_relaxed)) return std::fill(keep.begin() + std::ptrdiff_t(b), keep.begin() + std::ptrdiff_t(e), uint8_t(0));
+        LastBlockers blocker(mesh);
         for (size_t i = b; i < e; ++i) {
             const uint32_t v = verts[i];
+            const glm::vec3& x = mesh.positions[v];
             glm::vec3 toward = parallel;
             if (p.hasEye) {
-                toward = p.eye - mesh.positions[v];
+                toward = p.eye - x;
                 const float d = glm::length(toward);
                 toward = d > 1e-9f ? toward / d : parallel;
             }
-            keep[i] = visibleAlong(mesh, bvh, v, toward, radius); // (a vertex near the silhouette still gets its ray)
+            keep[i] = (mapped && glm::dot(mesh.normals[v], toward) >= -kVisibleFacingAway && map.surelyClear(x, lift)) ||
+                      blocker.visible(mesh, bvh, v, toward, radius, mapped ? map.reach(x, lift) : std::numeric_limits<float>::max()); // (a vertex near the silhouette still gets its ray)
         }
-    }, 512);
+        cast.fetch_add(blocker.rays, std::memory_order_relaxed);
+        met.fetch_add(blocker.met, std::memory_order_relaxed);
+    }, 4096);
+    cost.raysMs = lapMs(clock);
+    visibleCost = cost;
+    visibleRaysMet.store(met.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    visibleRaysCast.store(cast.load(std::memory_order_relaxed), std::memory_order_relaxed);
     size_t n = 0;
     for (size_t i = 0; i < verts.size(); ++i)
         if (keep[i]) verts[n++] = verts[i];
