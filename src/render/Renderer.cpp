@@ -569,9 +569,11 @@ uint liveCorner(int i) { return texelFetch(uCorner, i).r; }
 uvec4 liveTri(int i) { return texelFetch(uTris, i); }
 vec3 liveBase(int i) { return texelFetch(uBase, i).xyz; }
 #endif
-// The heights of a triangle of another chunk come from uGhost (MicroRenderer::sendGhosts): uGhosts slots in order, then their grids.
+// The heights of a triangle of another chunk come from uGhost (MicroRenderer::sendGhosts): uGhosts slots in order, then their grids. A 2D texture
+// of 4096-texel rows whatever WIDE says: at a fine level the chunks' edges pass a small card's buffer textures however small the base mesh is.
 uniform int uChunkSlots, uGhosts;
-uniform isamplerBuffer uGhost;
+uniform isampler2D uGhost;
+int liveGhost(int i) { return texelFetch(uGhost, ivec2(i & 4095, i >> 12), 0).r; }
 int gLN; // the grid's segments: uN, or on a streamed level the coarse grid's for a tile without a page
 #ifdef FOCUS
 uniform isamplerBuffer uPool;
@@ -612,14 +614,14 @@ bool liveLoad(int slot, out LiveTri t) {
     int lo = 0, hi = uGhosts;
     for (int k = 0; k < 28 && lo < hi; ++k) {
         int mid = (lo + hi) >> 1;
-        if (texelFetch(uGhost, mid).r < slot) lo = mid + 1;
+        if (liveGhost(mid) < slot) lo = mid + 1;
         else hi = mid;
     }
-    if (lo >= uGhosts || texelFetch(uGhost, lo).r != slot) return false;
+    if (lo >= uGhosts || liveGhost(lo) != slot) return false;
     t.at = uGhosts + lo * LIVE_GHOST;
     return true;
 }
-int liveAt(LiveTri t, int k) { return t.ghost ? texelFetch(uGhost, t.at + k).r : texelFetch(uDisp, t.at + k).r; }
+int liveAt(LiveTri t, int k) { return t.ghost ? liveGhost(t.at + k) : texelFetch(uDisp, t.at + k).r; }
 float liveH(LiveTri t, ivec2 g) {
     int k = g.y * (gLN + 1) - (g.y * (g.y - 1)) / 2 + g.x;
 #ifdef FOCUS

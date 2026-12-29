@@ -183,7 +183,7 @@ private:
     std::vector<uint32_t> corners_;
     std::vector<int32_t> ghosts_;   // slots that touch another chunk's (sendGhosts)
     bool ghostsListed_ = false;
-    GLuint ghostBuf_ = 0, ghostTex_ = 0;
+    TexelStore ghostStore_; // always wide: as many texels as the chunks' edges need, however few the base mesh's own tables have
     std::vector<uint8_t> live_;     // per cluster: drawn live, its shading waits (deferShading)
     size_t liveCount_ = 0;
     std::chrono::steady_clock::time_point liveSync_{}; // the last sync with live clusters, and what its shading took

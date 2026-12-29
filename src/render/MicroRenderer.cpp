@@ -373,8 +373,7 @@ void MicroRenderer::release() {
         gl::DeleteTextures(1, &c.dispTex);
         gl::DeleteTextures(1, &c.shadeTex);
     }
-    if (ghostBuf_) gl::DeleteBuffers(1, &ghostBuf_), ghostBuf_ = 0;
-    if (ghostTex_) gl::DeleteTextures(1, &ghostTex_), ghostTex_ = 0;
+    ghostStore_.release();
     chunks_.clear();
     triStore_.release();
     baseStore_.release();
@@ -902,7 +901,7 @@ void MicroRenderer::sendCorners(const Mesh& mesh, bool allLive, size_t per, cons
 }
 
 // The live shading reads the heights of the triangles around an edge or a corner, and a chunk's buffer ends somewhere: the triangles
-// that touch one of another chunk, their slots in order, then their heights, in one buffer all chunks read (only while clusters wait).
+// that touch one of another chunk, their slots in order, then their heights, in one table all chunks read (only while clusters wait).
 void MicroRenderer::sendGhosts(const Mesh& mesh, std::span<const int16_t> heights, size_t S) {
     if (chunks_.size() < 2) return;
     if (!ghostsListed_) {
@@ -929,19 +928,13 @@ void MicroRenderer::sendGhosts(const Mesh& mesh, std::span<const int16_t> height
     }
     const size_t G = ghosts_.size();
     if (!G) return;
+    if (!TexelStore::fitsWide(G + G * S)) return ghostStore_.release(); // (past any card's largest texture: the edges go by their own side's heights)
     std::vector<int32_t> data(G + G * S);
     std::copy(ghosts_.begin(), ghosts_.end(), data.begin());
     poolFor(G, [&](size_t b, size_t e) {
         for (size_t g = b; g < e; ++g) std::copy_n(heights.data() + size_t(order_[size_t(ghosts_[g])]) * S, S, data.data() + G + g * S);
     }, 256);
-    if (!ghostBuf_) gl::GenBuffers(1, &ghostBuf_);
-    if (!ghostTex_) gl::GenTextures(1, &ghostTex_);
-    gl::BindBuffer(GL_TEXTURE_BUFFER, ghostBuf_);
-    gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(data.size() * 4), data.data(), GL_DYNAMIC_DRAW);
-    gl::BindTexture(GL_TEXTURE_BUFFER, ghostTex_);
-    gl::TexBuffer(GL_TEXTURE_BUFFER, GL_R32I, ghostBuf_);
-    gl::BindTexture(GL_TEXTURE_BUFFER, 0);
-    gl::BindBuffer(GL_TEXTURE_BUFFER, 0);
+    ghostStore_.create(TexelStore::Format::R32I, data.size(), data.data(), true);
 }
 
 // What a 45 ms frame has left after its drawing, or a third of a drawing that is slower than that (the wait would last for ever); a stroke
@@ -1340,7 +1333,7 @@ size_t MicroRenderer::draw(GLuint program, GLuint liveProgram, const CullView& c
             gl::Uniform1i(at("uTileSlope"), 15);
         }
         gl::Uniform1i(u.clusterShift, int(clusterShift_));
-        gl::Uniform1i(u.ghosts, liveCount_ ? int(ghosts_.size()) : 0);
+        gl::Uniform1i(u.ghosts, liveCount_ && ghostStore_ ? int(ghosts_.size()) : 0);
         gl::Uniform1i(u.n, int(n_));
         gl::Uniform1i(u.stored, level_);
         gl::Uniform1i(u.samples, int(samples_));
@@ -1350,9 +1343,9 @@ size_t MicroRenderer::draw(GLuint program, GLuint liveProgram, const CullView& c
     };
     if (liveProgram) enter(liveProgram, liveU_);
     enter(program, u_);
-    if (liveCount_ && ghostTex_) {
+    if (liveCount_ && ghostStore_) {
         gl::ActiveTexture(kUnitGhost);
-        gl::BindTexture(GL_TEXTURE_BUFFER, ghostTex_);
+        ghostStore_.bind();
     }
     if (liveCount_) {
         gl::ActiveTexture(kUnitCorner);
