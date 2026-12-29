@@ -2865,8 +2865,9 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         pressAt_ = button == SDL_BUTTON_LEFT ? SDL_GetTicksNS() : 0;
         pressIntoLevels_ = pressAt_ && renderer_.levelsBeingMade();
     }
+    if (pictureLiftWaits_ && navMoveForPress(button) >= 0) drainStrokeDabs(0.0); // (the view is about to turn: the stroke ends first)
     if (screenFirstPress(x, y, button)) return; // (strokes on the picture still being laid: ScreenFirst.cpp)
-    if (holdingPointer_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
+    if (holdingPointer_ || pictureLiftWaits_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
         if (!holdingPointer_) drainQueue_.emplace_back(kHeldPress, Args{});
         holdingPointer_ = true;
         syncBrushSettings(); // (a brush picked since the last frame: with its own size)
@@ -3554,7 +3555,7 @@ void App::onMouseUp() {
     if (drag_ == Drag::Stroke && haveLastDab_ && !asyncStroke_) noteStrokePoint(lastDabCentre_);
     if (drag_ == Drag::SizeScrub) status_ = drawSizeStatus();
     if (drag_ == Drag::Stroke && maskClickPending_) maskClickRelease(); // Ctrl+click: blur / sharpen the mask
-    else if (drag_ == Drag::Stroke && screenFirst_ != ScreenFirst::Off && interactiveStrokes_ && screenFirstRelease()) {
+    else if (drag_ == Drag::Stroke && screenFirst_ != ScreenFirst::Off && interactiveStrokes_ && screenFirstRelease(true)) {
     } else if (drag_ == Drag::Stroke && liveMoveRelease()) {
     } else if (drag_ == Drag::Stroke && asyncStroke_) {
         // Predictive strokes: letting go doesn't wait for the dabs still to place; the solver carries on and
@@ -4143,6 +4144,10 @@ void App::drainStrokeDabs(double budgetSeconds) {
         while (!dabQueue_.empty() && (budgetSeconds <= 0.0 || SDL_GetTicksNS() - t0 < kPictureDabNs));
         pictureDrainWorstMs_ = std::max(pictureDrainWorstMs_, double(SDL_GetTicksNS() - t0) * 1e-6);
         notePressDab();
+        if (pictureLiftWaits_ && dabQueue_.empty()) { // (the pen is up: that was its last dab)
+            screenFirstRelease();
+            if (!drainQueue_.empty()) pictureFrame_ = PictureFrame::Asked, redrawIn(0.0); // (a press held meanwhile: onto the picture once it is drawn)
+        }
         return;
     }
     // A widen of a Micro level's range (MicroMesh::widen) that takes the frame's budget ends its frame's dabs, and the
