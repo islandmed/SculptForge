@@ -7002,7 +7002,15 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             if (!found) return;
             bool k = false;
             const double v = query(name, k);
-            if (!compare(v, op, want)) fail(line, name + " is " + number(v) + ", expected " + op + " " + number(want) + " (" + wantText + ")");
+            if (compare(v, op, want)) return;
+            std::string why; // (what a retry keeps of a red is this one line; nothing here draws)
+            if (name == "micro_live_frames") {
+                const LiveWait w = app_.renderer_.microLiveWait();
+                why = "; " + number(double(w.points)) + " points waited, " + number(double(w.share)) + " a frame at least, a point " + number(w.nsPerPoint()) +
+                      " ns (dearest frame " + number(w.dearestNs) + "), computing " + number(w.shadeMs) + " of " + number(w.ms) + " ms, stroke programs " +
+                      (app_.renderer_.strokeProgramsWantFrame() ? "still to be made" : "all made");
+            }
+            fail(line, name + " is " + number(v) + ", expected " + op + " " + number(want) + " (" + wantText + ")" + why);
         });
         break;
     }
