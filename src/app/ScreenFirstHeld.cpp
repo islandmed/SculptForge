@@ -41,6 +41,9 @@ bool App::verifyHeld(uint64_t before, const std::vector<glm::vec3>& from) {
 }
 
 void App::changeMaskWhileStrokesWait(const char* how, glm::vec2 centre, float r) {
+    // (No frame goes by in here: a stroke whose last dabs still wait after its lift gets them now, or the next press would wait for it and nothing be laid later.)
+    const auto caughtUp = [&] { if (pictureLiftWaits_) drainStrokeDabs(0.0); };
+    caughtUp();
     const auto stroke = [&](glm::vec2 from, glm::vec2 to) {
         onMouseDown(from.x, from.y, SDL_BUTTON_LEFT);
         for (int k = 1; k <= 8; ++k) {
@@ -48,6 +51,7 @@ void App::changeMaskWhileStrokesWait(const char* how, glm::vec2 centre, float r)
             onMouseMove(at.x, at.y, by.x, by.y, false);
         }
         onMouseUp();
+        caughtUp();
     };
     stroke(centre - glm::vec2(r, 0.0f), centre + glm::vec2(r, 0.0f)); // (across the mask's edge)
     heldThen_.waiting = pictureStrokes_.size();
