@@ -1141,6 +1141,9 @@ void App::afterLiftFinish() {
 // The card has the stroke (Renderer::spreadOver), whoever finished it: a sync, a still, the swap. In a turned view it is among those drawn over what
 // the card has (screenFirstWaiting): out of them in the same moment, or the next picture shows it twice.
 void App::afterLiftOver() {
+    // A drag the card drew from the old points ends in the same moment, and this frame's list of what is drawn over the model is made already: once more, or
+    // the move shows twice. (laid: the call may be for the stroke before, while the next one is still in hand.)
+    if (liveMove_.active && liveMove_.laid && !liveMoveHeld()) liveMoveLanded(), buildGhost();
     screenFirstOnCard();
     if (!pictureWaiting_.empty()) screenFirstWaiting();
 }

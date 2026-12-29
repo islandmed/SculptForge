@@ -401,6 +401,7 @@ public:
     // it is put away. `freeMB`: what the card has left, 0 if it doesn't say.
     void setCardAhead(uint32_t id, uint64_t freeMB) { cardAhead_ = id, cardFreeMB_ = freeMB; }
     bool cardWantsFrame() const { return cardWanted_; }
+    bool drawsDrag() const { return ghost_.weights && !ghost_.dabs.empty(); } // the next frame shows a drag over the points the card has
     bool cardKeeps() const { return cardKept_.on() && grab_.steps(); }
     size_t cardKeptBytes() const { return cardKept_.bytes(); }
     bool pictureProgramsReady() const { return aheadPicture_; }

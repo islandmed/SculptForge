@@ -921,12 +921,13 @@ int App::runUiTest(int w, int h, int fps) {
             screenFirstShow();
             renderer_.setPictureWanted(screenFirstOn());
             cardAheadSoon();
-        renderer_.setPictureAhead(screenFirstAhead(), screenFirstSoon());
+            renderer_.setPictureAhead(screenFirstAhead(), screenFirstSoon());
             screenFirstWaiting();
             applyViewEffects();
+            noteDragTwice();
             drawSceneViews(w, h, 1);
             if (pictureFrame_ == PictureFrame::Asked) pictureFrame_ = PictureFrame::Drawn;
-        }
+        } else if (afterLiftBusy()) afterLiftStep(); // (a Move's shares: nobody else steps them here)
         noteStillness();
         applyViewEffects();
         hardwareProfileFrameEnd();
@@ -1887,6 +1888,7 @@ int App::run() {
         renderer_.setPictureAhead(screenFirstAhead(), screenFirstSoon());
         screenFirstWaiting();
         renderer_.setViewMayStand(!perf_.movingNow && (!pictureWaiting_.empty() || afterLiftBusy())); // (at rest, a stroke on its way: the frames go on for it alone)
+        noteDragTwice();
         drawSceneViews(fbW, fbH, samples); // the view, or both panes of a split view (SplitView.cpp)
         undoFrameDrawn(fbW, fbH, samples);
         if (static const bool watch = std::getenv("SF_AFTER_LIFT_FRAMES") != nullptr; watch) afterLiftWatch();
@@ -3903,6 +3905,7 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
         p.autoMask = autoMask_.any() ? &autoMask_ : nullptr;
         grabPending_ = false;
         grabQueued_.clear();
+        if (afterLiftBusy()) afterLiftFinish(); // (the last move's points first: its drag goes off here, and the card has room for one drag)
         liveMove_ = {};
         moveSet_.waiting = moveSet_.dropped = moveSet_.early = false;
         grabLast_ = hit.position;

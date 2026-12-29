@@ -216,7 +216,7 @@ void App::StrokeSolver::loop() {
         const auto prepStart = std::chrono::steady_clock::now();
         uploadReady = !dropped && prepare && app.renderer_.prepareStrokeUpload(uploadId, app.doc_.mesh, upload, app.doc_.sculptor.strokeCurvature());
         if (finalize && uploadReady) app.renderer_.refineStrokeBoundsInto(uploadId, app.doc_.mesh, upload);
-        if (finalize && !dropped && uploadReady && painted) app.renderer_.coarseBaseInto(uploadId, app.doc_.mesh, upload);
+        if (finalize && !dropped && uploadReady && (painted || grab)) app.renderer_.coarseBaseInto(uploadId, app.doc_.mesh, upload);
         if (finalize && !dropped) { // (nothing moves a point after this: finishStrokeNow looks)
             const Sculptor& sc = app.doc_.sculptor;
             if (forTimeline) Timeline::prepare(sc.strokePositions(), app.doc_.mesh, sc.strokeId(), allPoints, timeline);
@@ -548,10 +548,12 @@ void App::commitSolverBatch() {
     }
     if (s.uploadReady) {
         const auto t0 = std::chrono::steady_clock::now();
-        // A stroke laid from its picture: over the next frames, the picture stands or (a turned view) the stroke is drawn over what the card has. Everything
-        // else at once.
+        // A stroke laid from its picture: over the next frames, the picture stands or (a turned view) the stroke is drawn over what the card has. A drag the
+        // card draws the same: from the old points until the swap, which ends it (afterLiftOver). Everything else at once.
         renderer_.spreadOver = [this] { afterLiftOver(); };
-        const bool spread = s.finalize && !pictureStrokes_.empty() && pictureStrokes_.front()->laid &&
+        const char* least = std::getenv("SF_MOVE_SPREAD_FROM"); // (bytes; tests: small models too)
+        const bool drawn = s.grab && liveMove_.active && !liveMoveHeld() && s.upload.bytes() >= (least && *least ? size_t(std::max(0LL, std::atoll(least))) : size_t(8) << 20);
+        const bool spread = s.finalize && (drawn || (!pictureStrokes_.empty() && pictureStrokes_.front()->laid)) &&
                             renderer_.spreadStrokeUpload(s.upload, freeCardMemoryMB());
         if (!spread) renderer_.spreadFinish("the next upload"), renderer_.commitStrokeUpload(s.upload);
         s.uploadReady = false;
@@ -572,7 +574,9 @@ void App::commitSolverBatch() {
     }
     if (std::exchange(s.grab, false)) {
         liveMove_.laid = true;
-        if (!liveMoveHeld()) liveMoveLanded();
+        if (static const bool log = std::getenv("SF_STROKE_LOG") != nullptr; log)
+            SDL_Log("move: the mesh has it %.1f ms after the pen lifted", double(SDL_GetTicksNS() - liveMove_.lift) * 1e-6);
+        if (!liveMoveHeld() && !afterLiftBusy()) liveMoveLanded(); // (else with the swap)
     }
     if (strokeProbe_) strokeProbe_->insert(strokeProbe_->end(), s.probe.begin(), s.probe.end());
     if (strokeRadiusProbe_) strokeRadiusProbe_->insert(strokeRadiusProbe_->end(), s.radiusProbe.begin(), s.radiusProbe.end());

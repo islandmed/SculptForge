@@ -3783,6 +3783,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "view_drawn_waiting") return double(app_.renderer_.viewDrawnWaiting()); // ... and those that drew it
     if (name == "view_stood_wrong") return double(app_.renderer_.viewStoodWrong()); // SF_VIEW_STANDS=check
     if (name == "after_lift_twice") return double(app_.renderer_.drawnTwice());
+    if (name == "drag_drawn_twice") return double(app_.dragTwice_);
     if (name == "after_lift_busy") return app_.afterLiftBusy() ? 1.0 : 0.0;
     if (name == "after_lift_landings") return double(app_.renderer_.spreadCount(0)); // strokes whose way to the card was spread, ended however it did
     if (name == "after_lift_one_go") return double(app_.renderer_.spreadCount(1));

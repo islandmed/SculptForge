@@ -60,6 +60,7 @@ void App::kelvinBegin(const RayHit& hit) {
     kelvinMaskHinted_ = false;
     kelvinLastX_ = lastX_;
     lastDabScreen_ = glm::vec2(lastX_, lastY_);
+    if (afterLiftBusy()) afterLiftFinish(); // (as Move's press)
     liveMove_ = {};
     kelvinOnCard_ = liveElasticBegin();
     if (kelvinOnCard_) asyncStroke_ = false; // (nothing for the solver thread until the pen lifts: liveMoveRelease)
