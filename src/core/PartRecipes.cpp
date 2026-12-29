@@ -21,6 +21,7 @@
 #include <list>
 #include <locale>
 #include <mutex>
+#include <optional>
 #include <sstream>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -61,17 +62,30 @@ std::string partRecipeText(const PartRecipeUse& use) {
 // --- Built meshes, the last ones kept ---
 
 namespace {
+struct Kept {
+    std::string text;
+    RecipeMesh mesh; // null: it can't be built, `error` says why
+    std::string error;
+};
 std::mutex g_keptMutex;
-std::list<std::pair<std::string, RecipeMesh>> g_kept; // newest first
+std::list<Kept> g_kept; // newest first
+thread_local int t_builds = 0;
 
-RecipeMesh kept(const std::string& text) {
+std::optional<Kept> kept(const std::string& text) {
     std::lock_guard<std::mutex> lock(g_keptMutex);
     for (auto it = g_kept.begin(); it != g_kept.end(); ++it)
-        if (it->first == text) {
+        if (it->text == text) {
             g_kept.splice(g_kept.begin(), g_kept, it);
-            return it->second;
+            return *it;
         }
-    return nullptr;
+    return std::nullopt;
+}
+
+RecipeMesh keep(const std::string& text, RecipeMesh mesh, const std::string& error) {
+    std::lock_guard<std::mutex> lock(g_keptMutex);
+    g_kept.push_front({text, mesh, mesh ? std::string() : error});
+    if (g_kept.size() > kKeptMeshes) g_kept.pop_back();
+    return mesh;
 }
 
 glm::vec3 extentOf(const ExactPartMesh& m) {
@@ -82,7 +96,16 @@ glm::vec3 extentOf(const ExactPartMesh& m) {
 float longest(const glm::vec3& v) { return std::max({v.x, v.y, v.z}); }
 } // namespace
 
-bool partRecipeReady(const PartRecipeUse& use) { return kept(partRecipeText(use)) != nullptr; }
+bool partRecipeReady(const PartRecipeUse& use) { return kept(partRecipeText(use)).has_value(); }
+int partRecipeBuildsHere() { return t_builds; }
+
+void forgetPartRecipesForTest() {
+    {
+        std::lock_guard<std::mutex> lock(g_keptMutex);
+        g_kept.clear();
+    }
+    forgetExactPartsForTest();
+}
 
 RecipeMesh buildPartRecipe(const PartRecipeUse& use, std::string& error, const std::atomic<bool>* cancel) {
     const std::string text = partRecipeText(use);
@@ -90,22 +113,24 @@ RecipeMesh buildPartRecipe(const PartRecipeUse& use, std::string& error, const s
         error = "No part called '" + use.id + "' (parts_list names them)";
         return nullptr;
     }
-    if (RecipeMesh m = kept(text)) return m;
+    if (const auto k = kept(text)) {
+        if (!k->mesh) error = k->error;
+        return k->mesh;
+    }
+    ++t_builds;
     auto mesh = std::make_shared<ExactPartMesh>();
-    if (buildExactPart(text, *mesh, error, cancel) != ExactPartFailure::None) return nullptr;
+    if (const ExactPartFailure f = buildExactPart(text, *mesh, error, cancel); f != ExactPartFailure::None)
+        return f == ExactPartFailure::Cancelled ? nullptr : keep(text, nullptr, error);
     if (mesh->triangles.size() > kMaxWorkedPartTriangles) {
         error = "The part is too detailed";
-        return nullptr;
+        return keep(text, nullptr, error);
     }
     const float edge = evenPartEdge(*mesh);
     if (!splitExactPart(*mesh, edge, kMaxWorkedPartTriangles, use.outline ? 0.0f : edge * 0.4f)) { // (a cutter's edges stay as they are)
         error = "The part came back open";
-        return nullptr;
+        return keep(text, nullptr, error);
     }
-    std::lock_guard<std::mutex> lock(g_keptMutex);
-    g_kept.emplace_front(text, mesh);
-    if (g_kept.size() > kKeptMeshes) g_kept.pop_back();
-    return mesh;
+    return keep(text, mesh, error);
 }
 
 // --- Which recipe a Part is ---
@@ -177,6 +202,22 @@ bool fitPartRecipe(const Part& part, const std::vector<glm::vec3>& points, const
         return true;
     }
     return false;
+}
+
+PartFit fitReadyPartRecipe(const Part& part, const std::vector<glm::vec3>& points, const std::vector<glm::uvec3>& triangles, PartRecipeFit& out,
+                           PartRecipeUse& missing) {
+    for (auto it = part.recipe.rbegin(); it != part.recipe.rend(); ++it) { // (as above, newest first)
+        const auto k = kept(partRecipeText(*it));
+        if (!k) {
+            missing = *it;
+            return PartFit::NotReady;
+        }
+        std::vector<glm::dmat4> places;
+        if (!k->mesh || !fits(*k->mesh, points, triangles, places)) continue;
+        out = {*it, k->mesh, std::move(places)};
+        return PartFit::Fits;
+    }
+    return PartFit::No;
 }
 
 Mesh partRecipeMesh(const ExactPartMesh& r, const std::vector<glm::dmat4>& places) {

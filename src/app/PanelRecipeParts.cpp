@@ -25,6 +25,9 @@
 #include <chrono>
 #include <cmath>
 #include <future>
+#include <memory>
+#include <optional>
+#include <utility>
 
 namespace sf {
 
@@ -55,6 +58,9 @@ struct RecipePartsState {
     PartRecipeUse jobUse;
     Made made;
     std::string error;
+    bool jobRaw = false; // the shape being placed or changed (else one that is only needed later)
+    std::optional<Args> placing; // clicked before the part was ready: placed when it is
+    uint32_t placingOn = 0;
 
     // The chosen part.
     uint32_t part = 0;  // Part id
@@ -65,9 +71,13 @@ struct RecipePartsState {
     bool sculpted = false; // sculpted on since: no sliders
     std::vector<PartRecipeUse> fitted; // when `fit` was read
     size_t fittedAt = 0;
+    bool fitting = false;  // not known yet: the worker builds `missing` first
+    PartRecipeUse missing;
+    bool cutWaits = false; // Cut out follows when its outline is ready
 
     // A slider or a handle being held.
     bool live = false;
+    bool released = false; // let go, waiting for the last shape
     Mode liveMode = Keep; // to go back to on release
     Mesh before;
     double scale = 1.0, turn = 0.0, depth = 0.0;
@@ -82,6 +92,8 @@ struct RecipePartsState {
     // A click beside the active Part, on a placed one (a drag there still turns the view).
     uint32_t clicked = 0;
     ImVec2 clickedAt{};
+
+    double longestMs = 0.0; // tests: the panel's longest work in one frame
 
     ~RecipePartsState() {
         if (cancel) cancel->store(true);
@@ -119,6 +131,17 @@ std::string valuesText(const PartRecipeUse& use) {
         }
     return out;
 }
+
+PartRecipeUse outlineOf(PartRecipeUse use) {
+    use.outline = true;
+    return use;
+}
+
+struct FrameWork { // how long the app's own thread is held up
+    State& s;
+    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    ~FrameWork() { s.longestMs = std::max(s.longestMs, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()); }
+};
 
 const char* sayName(const PartRecipeUse& use) {
     const PartRecipe* r = findPartRecipe(use.id);
@@ -159,6 +182,11 @@ bool App::recipePartsOpen() const { return recipeParts_ && recipeParts_->view !=
 double App::recipePartsTestValue(const std::string& name) const {
     if (name == "recipe_parts_open") return recipeParts_ ? double(int(recipeParts_->view)) : 0.0;
     if (name == "recipe_parts_ready") return recipeParts_ && recipeParts_->made.mesh && recipeParts_->made.use == recipeParts_->use ? 1.0 : 0.0;
+    if (name == "recipe_parts_busy")
+        return recipeParts_ && (recipeParts_->job.valid() || recipeParts_->fitting || recipeParts_->released || recipeParts_->cutWaits || recipeParts_->placing) ? 1.0 : 0.0;
+    if (name == "recipe_parts_built_here") return double(partRecipeBuildsHere());
+    if (name == "recipe_parts_longest_ms") return recipeParts_ ? std::exchange(recipeParts_->longestMs, 0.0) : 0.0;
+    if (name == "recipe_parts_forget") return forgetPartRecipesForTest(), 1.0;
     if (name == "recipe_parts_mode") return recipeParts_ ? double(int(recipeParts_->mode)) : 0.0;
     return std::nan("");
 }
@@ -185,7 +213,8 @@ void App::closeRecipeParts() {
         runCommand("part_select", {{"index", double(host)}});
     s.view = State::View::Closed;
     s.part = s.host = s.result = 0;
-    s.placed = false;
+    s.placed = s.fitting = s.cutWaits = false;
+    s.placing.reset();
     recipePartDragged_ = false;
 }
 
@@ -214,6 +243,7 @@ void App::recipePartChosen(int index) {
     s.use = {};
     s.use.id = partRecipes()[size_t(index)].id;
     s.placed = false;
+    s.placing.reset();
     s.error.clear();
     insertType_ = "mesh";
     insertMeshKey_ = "recipe";
@@ -236,10 +266,17 @@ bool App::recipePartGhost(const glm::vec3& at, const glm::vec3& normal, float si
 void App::recipePartPlace(Args args) {
     if (!recipeParts_) return;
     State& s = *recipeParts_;
-    const uint32_t host = doc_.activePartInfo().id;
     args["size"] = double(2.0f * std::max(insertPx_, kLeastPx * uiScale_) * insertWorldPerPx());
     args["id"] = s.use.id;
     args["values"] = valuesText(s.use);
+    if (partRecipeReady(s.use)) return recipePartPlaceNow(args);
+    s.placing = std::move(args);
+    s.placingOn = doc_.activePartInfo().id;
+}
+
+void App::recipePartPlaceNow(const Args& args) {
+    State& s = *recipeParts_;
+    const uint32_t host = doc_.activePartInfo().id;
     runCommand("parts_place", args);
     if (!lastCommandOk_) return;
     chainInsertUndo();
@@ -254,6 +291,7 @@ void App::editRecipePart(int part) {
     if (part < 0 || part >= doc_.partCount() || doc_.parts[size_t(part)].recipe.empty()) return;
     if (!recipePartsOpen()) openRecipeParts();
     if (!recipeParts_) return;
+    const FrameWork work{*recipeParts_};
     recipePartCommit(true);
     State& s = *recipeParts_;
     if (part != doc_.activePart) {
@@ -266,16 +304,32 @@ void App::editRecipePart(int part) {
     s.result = 0;
     s.mode = State::Keep;
     s.placed = true;
-    s.sculpted = !fitPartRecipe(doc_.activePartInfo(), doc_.mesh.positions, doc_.mesh.triangles, s.fit);
-    s.use = s.sculpted ? doc_.activePartInfo().recipe.back() : s.fit.use;
+    s.cutWaits = false;
+    s.placing.reset();
+    s.fit = {};
+    s.use = doc_.activePartInfo().recipe.back(); // (until the fit is known)
     s.use.outline = false;
+    recipePartRefit();
     s.shownUse = s.use;
     if (insertMeshKey_ == "recipe" && insertMeshValue_ != s.use.id) stopInsert();
+}
+
+void App::recipePartRefit() {
+    State& s = *recipeParts_;
+    s.fitted = doc_.activePartInfo().recipe;
+    s.fittedAt = doc_.undo.undoCount();
+    const PartFit fit = fitReadyPartRecipe(doc_.activePartInfo(), doc_.mesh.positions, doc_.mesh.triangles, s.fit, s.missing);
+    s.fitting = fit == PartFit::NotReady;
+    s.sculpted = fit == PartFit::No;
+    if (fit != PartFit::Fits) return;
+    s.use = s.fit.use;
+    s.use.outline = false;
 }
 
 // While a slider or a handle is held: the part as it will be.
 void App::recipePartLive() {
     State& s = *recipeParts_;
+    if (s.fitting) return;
     if (!s.live) {
         s.liveMode = s.mode;
         recipePartFinishMode(State::Keep); // (a cut is made again on release)
@@ -302,28 +356,39 @@ void App::recipePartLive() {
     s.shown = now;
 }
 
+void App::recipePartLetGo() {
+    State& s = *recipeParts_;
+    if (partRecipeReady(s.use)) recipePartCommit(true);
+    else s.released = s.live;
+}
+
+void App::recipePartSettle() {
+    if (recipeParts_->released) recipePartCommit(true);
+}
+
 void App::recipePartCommit(bool keep) {
     if (!recipeParts_ || !recipeParts_->live) return;
     State& s = *recipeParts_;
-    s.live = false;
+    const PartRecipeUse use = partRecipeReady(s.use) ? s.use : s.shownUse; // (never built here)
+    s.live = s.released = false;
     s.handle = State::Handle::None;
     if (doc_.activePartInfo().id != s.part) return;
     doc_.mesh = std::move(s.before);
     s.before = {};
     doc_.mesh.topologyDirty = true;
     doc_.bvhDirty = true;
-    if (keep && (s.use != s.fit.use || s.scale != 1.0 || s.turn != 0.0 || s.depth != 0.0))
-        runCommand("parts_set", {{"values", valuesText(s.use)}, {"scale", s.scale}, {"turn", s.turn}, {"depth", s.depth}});
+    if (keep && (use != s.fit.use || s.scale != 1.0 || s.turn != 0.0 || s.depth != 0.0))
+        runCommand("parts_set", {{"values", valuesText(use)}, {"scale", s.scale}, {"turn", s.turn}, {"depth", s.depth}});
     s.scale = 1.0, s.turn = s.depth = 0.0;
-    s.sculpted = !fitPartRecipe(doc_.activePartInfo(), doc_.mesh.positions, doc_.mesh.triangles, s.fit);
-    if (!s.sculpted) s.use = s.fit.use;
+    recipePartRefit();
     recipePartFinishMode(s.liveMode);
 }
 
 // Keep as Part, Join or Cut out: made at once, so what is on screen is what there is. Choosing another takes the last one back first.
 void App::recipePartFinishMode(int mode) {
     State& s = *recipeParts_;
-    if (mode == s.mode) return;
+    s.cutWaits = mode == State::Cut && s.mode != State::Cut && !s.sculpted && !partRecipeReady(outlineOf(s.use));
+    if (s.cutWaits || mode == s.mode) return;
     if (s.result) {
         const UndoRecord* last = doc_.undo.lastUndo();
         if (doc_.activePartInfo().id != s.result || !last || !last->part || last->part->id != s.result) return; // sculpted on since
@@ -352,6 +417,7 @@ bool App::recipePartMouseDown(float x, float y, SDL_Keymod mod) {
         }
         return false;
     }
+    recipePartSettle();
     State& s = *recipeParts_;
     if (s.spotsOn) {
         int nearest = -1;
@@ -381,7 +447,7 @@ bool App::recipePartMouseDown(float x, float y, SDL_Keymod mod) {
 }
 
 void App::recipePartRelease() {
-    if (recipeParts_ && recipeParts_->handle != State::Handle::None) recipePartCommit(true);
+    if (recipeParts_ && recipeParts_->handle != State::Handle::None) recipePartLetGo();
     if (recipeParts_) recipeParts_->handle = State::Handle::None;
 }
 
@@ -392,6 +458,10 @@ bool App::recipePartEscape() {
         return true;
     }
     if (drag_ == Drag::Insert) return false; // (App.cpp drops the piece)
+    if (recipeParts_->placing) {
+        recipeParts_->placing.reset();
+        return true;
+    }
     if (recipeParts_->live) {
         recipePartCommit(false);
         return true;
@@ -402,6 +472,49 @@ bool App::recipePartEscape() {
     }
     closeRecipeParts();
     return true;
+}
+
+// One job at a time: first which recipe an old part is, then the newest values, then the outline Cut out will want. What waited for it follows.
+void App::recipePartWorker() {
+    State& s = *recipeParts_;
+    if (ready(s.job)) {
+        State::Made made = s.job.get();
+        if (s.jobRaw && !s.cancel->load()) {
+            if (made.mesh) s.made = std::move(made), s.error.clear();
+            else if (made.use == s.use) s.made = {made.use, nullptr, nullptr, {}}, s.error = made.error;
+        }
+    }
+    std::optional<PartRecipeUse> want;
+    bool raw = false;
+    if (s.fitting && !partRecipeReady(s.missing)) want = s.missing;
+    else if (!s.use.id.empty() && s.made.use != s.use) want = s.use, raw = true;
+    else if (s.view == State::View::Part && !s.fitting && !s.sculpted && !partRecipeReady(outlineOf(s.use))) want = outlineOf(s.use);
+    if (want && !s.job.valid()) {
+        s.jobUse = *want;
+        s.jobRaw = raw;
+        s.cancel = std::make_shared<std::atomic<bool>>(false);
+        s.job = std::async(std::launch::async, [use = *want, raw, cancel = s.cancel] {
+            State::Made made;
+            made.use = use;
+            made.mesh = buildPartRecipe(use, made.error, cancel.get());
+            if (!raw || !made.mesh) return made;
+            auto plain = std::make_shared<ExactPartMesh>();
+            if (buildExactPart(partRecipeText(use), *plain, made.error, cancel.get()) == ExactPartFailure::None) made.raw = plain;
+            else made.mesh = nullptr;
+            return made;
+        });
+    } else if (want && (s.jobUse.id != want->id || (s.jobUse.outline && !want->outline))) {
+        s.cancel->store(true); // (don't wait for this one)
+    }
+    if (s.job.valid()) redrawIn(0.016);
+
+    if (s.live && s.released && partRecipeReady(s.use)) recipePartCommit(true);
+    if (s.cutWaits && !s.live && partRecipeReady(outlineOf(s.use))) recipePartFinishMode(State::Cut);
+    if (s.placing && partRecipeReady(s.use)) {
+        const Args args = std::move(*s.placing);
+        s.placing.reset();
+        if (doc_.activePartInfo().id == s.placingOn) recipePartPlaceNow(args);
+    }
 }
 
 void App::drawRecipePartsOverlay() {
@@ -416,31 +529,8 @@ void App::drawRecipePartsOverlay() {
     s.spotsOn = false;
     if (s.view == State::View::Closed) return;
 
-    // The worker: one at a time, the newest values next.
-    if (ready(s.job)) {
-        State::Made made = s.job.get();
-        if (made.mesh) s.made = std::move(made), s.error.clear();
-        else if (made.use == s.use) s.made = {made.use, nullptr, nullptr, {}}, s.error = made.error;
-    }
-    if (!s.use.id.empty() && s.made.use != s.use) {
-        if (!s.job.valid()) {
-            s.jobUse = s.use;
-            s.cancel = std::make_shared<std::atomic<bool>>(false);
-            s.job = std::async(std::launch::async, [use = s.use, cancel = s.cancel] {
-                State::Made made;
-                made.use = use;
-                if (!exactPartsPrepare(made.error)) return made;
-                auto raw = std::make_shared<ExactPartMesh>();
-                if (buildExactPart(partRecipeText(use), *raw, made.error, cancel.get()) != ExactPartFailure::None) return made;
-                made.raw = raw;
-                made.mesh = buildPartRecipe(use, made.error, cancel.get());
-                return made;
-            });
-        } else if (s.jobUse.id != s.use.id && s.cancel) {
-            s.cancel->store(true); // (another part: don't wait for this one)
-        }
-    }
-    if (s.job.valid()) redrawIn(0.016);
+    const FrameWork work{s};
+    recipePartWorker();
 
     const CanvasRect cr = canvasRect();
     // A picture dragged onto the sculpt.
@@ -461,22 +551,19 @@ void App::drawRecipePartsOverlay() {
 
     const int index = partIndex(doc_, s.part);
     if (s.view == State::View::Part && index < 0) { // undone, or deleted in the list
-        s.live = false;
+        s.live = s.released = s.fitting = s.cutWaits = false;
         s.view = State::View::Library;
         s.part = s.result = 0;
     }
     if (s.view == State::View::Part && !s.live && !s.result) {
-        if (doc_.activePart != index) s.view = State::View::Library; // another Part was picked in the list
-        else if (doc_.activePartInfo().recipe != s.fitted || doc_.undo.undoCount() != s.fittedAt) { // undo, redo, a move
-            s.fitted = doc_.activePartInfo().recipe;
-            s.fittedAt = doc_.undo.undoCount();
-            s.sculpted = !fitPartRecipe(doc_.activePartInfo(), doc_.mesh.positions, doc_.mesh.triangles, s.fit);
-            if (!s.sculpted) s.use = s.fit.use;
-        }
+        if (doc_.activePart != index) s.view = State::View::Library, s.fitting = s.cutWaits = false; // another Part was picked in the list
+        else if (doc_.activePartInfo().recipe != s.fitted || doc_.undo.undoCount() != s.fittedAt || // undo, redo, a move
+                 (s.fitting && partRecipeReady(s.missing)))
+            recipePartRefit();
     }
 
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
-    if (s.view == State::View::Part && !s.sculpted && s.fit.mesh && !s.fit.places.empty() && index >= 0 && (!s.result || s.live)) {
+    if (s.view == State::View::Part && !s.sculpted && !s.fitting && s.fit.mesh && !s.fit.places.empty() && index >= 0 && (!s.result || s.live)) {
         // The handles: beside the part, along the surface (Size, Turn) and out of it (Depth); never on top of each other.
         std::vector<glm::dmat4> places = s.fit.places;
         adjustPartPlaces(places, s.live ? s.scale : 1.0, s.live ? s.turn : 0.0, s.live ? s.depth : 0.0);
@@ -557,7 +644,7 @@ void App::drawRecipePartsOverlay() {
     const bool placing = insertMeshKey_ == "recipe" && !insertType_.empty();
     std::string line;
     if (!s.error.empty()) line = s.error;
-    else if (placing && !s.made.raw) line = tr("Getting the part ready...");
+    else if ((placing && !s.made.raw) || s.placing || s.fitting || s.cutWaits) line = tr("Getting the part ready...");
     else if (s.view == State::View::Part && placing) line = tr("Drag a handle to change it. Click the sculpt to place another.");
     else if (s.view == State::View::Part) line = tr("Drag a handle to change it.");
     else if (placing) line = tr("Click the sculpt to place it. Press and drag to size it.");
@@ -575,8 +662,12 @@ void App::drawRecipePartsPanel() {
     State& s = *recipeParts_;
     const float ui = uiScale_, width = ImGui::GetContentRegionAvail().x, gap = ImGui::GetStyle().ItemSpacing.x;
     const bool library = s.view == State::View::Library;
+    const bool settling = s.released || s.cutWaits; // the worker is at the last change: a moment
     ImGui::PushID("recipeparts");
-    if (ImGui::Button((std::string(ICON_LC_CHEVRON_LEFT " ") + (library ? tr("Parts") : tr("All parts")) + "###back").c_str())) {
+    ImGui::BeginDisabled(settling);
+    const bool back = ImGui::Button((std::string(ICON_LC_CHEVRON_LEFT " ") + (library ? tr("Parts") : tr("All parts")) + "###back").c_str());
+    ImGui::EndDisabled();
+    if (back) {
         if (library) {
             closeRecipeParts();
             ImGui::PopID();
@@ -585,6 +676,7 @@ void App::drawRecipePartsPanel() {
         recipePartCommit(true);
         stopInsert();
         s.view = State::View::Library;
+        s.fitting = false;
         s.part = s.result = 0;
         ImGui::PopID();
         return;
@@ -624,13 +716,15 @@ void App::drawRecipePartsPanel() {
                 const std::string format = std::string(tr(m.label)) + (m.step >= 1.0f ? "  %.0f" : "  %.1f") + (*m.unit ? std::string(" ") + m.unit : std::string());
                 ImGui::SetNextItemWidth(width);
                 if (ui::SliderInside((std::string("##") + m.id).c_str(), &v, m.min, m.max, format.c_str(), ImGuiSliderFlags_AlwaysClamp)) {
+                    s.released = false;
                     recipePartLive(); // (first: it starts from the part as it is)
                     s.use.values[m.id] = m.min + std::round((v - m.min) / m.step) * m.step;
                     s.use.values[m.id] = partMeasure(s.use, m);
                     recipePartLive();
                 }
-                if (ImGui::IsItemDeactivated()) recipePartCommit(true);
+                if (ImGui::IsItemDeactivated()) recipePartLetGo();
             };
+            ImGui::BeginDisabled(s.fitting);
             bool more = false;
             for (const PartMeasure& m : r->measures)
                 if (m.more) more = true;
@@ -638,6 +732,7 @@ void App::drawRecipePartsPanel() {
             if (more && ImGui::TreeNodeEx(tr("More"), ImGuiTreeNodeFlags_NoTreePushOnOpen))
                 for (const PartMeasure& m : r->measures)
                     if (m.more) slider(m);
+            ImGui::EndDisabled();
         }
         ImGui::Dummy(ImVec2(0, 4.0f * ui));
         if (partIndex(doc_, s.host) >= 0) {
@@ -645,17 +740,28 @@ void App::drawRecipePartsPanel() {
             const float third = std::floor((width - gap * 2.0f) / 3.0f);
             for (int i = 0; i < 3; ++i) {
                 if (i) ImGui::SameLine();
+                const bool off = s.fitting || settling || (i == State::Cut && !s.sculpted && !partRecipeReady(outlineOf(s.use)));
+                ImGui::BeginDisabled(off);
                 if (AssetTile(kModes[i], picture(s, partRecipes().size() + size_t(i)), ICON_LC_NUT, tr(kModes[i]), third, int(s.mode) == i, nullptr, false, 2))
                     recipePartFinishMode(i);
+                ImGui::EndDisabled();
+                if (off) // (the picture doesn't dim by itself)
+                    ImGui::GetWindowDrawList()->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(ImGuiCol_WindowBg, 0.6f));
             }
         }
         ImGui::Dummy(ImVec2(0, 4.0f * ui));
-        if (ui::AccentButton((std::string(tr("Done")) + "###done").c_str(), ImVec2(width, 0))) {
+        ImGui::BeginDisabled(settling);
+        const bool done = ui::AccentButton((std::string(tr("Done")) + "###done").c_str(), ImVec2(width, 0));
+        ImGui::EndDisabled();
+        if (done) {
             closeRecipeParts();
             ImGui::PopID();
             return;
         }
-        if (ImGui::Button((std::string(tr("Remove this part")) + "###remove").c_str(), ImVec2(width, 0))) {
+        ImGui::BeginDisabled(settling || s.fitting);
+        const bool remove = ImGui::Button((std::string(tr("Remove this part")) + "###remove").c_str(), ImVec2(width, 0));
+        ImGui::EndDisabled();
+        if (remove) {
             recipePartCommit(false);
             recipePartFinishMode(State::Keep);
             if (const int i = partIndex(doc_, s.part); i >= 0 && !s.result) {

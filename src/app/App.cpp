@@ -4320,6 +4320,7 @@ void App::runCommand(const std::string& name, const Args& args) {
     // A Push along curve drag holds vertex indices of the Part and shows a preview on it: a command (a key, the AI link)
     // that lands mid-drag drops the drag first, so it never remeshes, switches or saves under it.
     if (tubeDrag_.pushing) tubeCancel();
+    if (recipeParts_) recipePartSettle(); // (a library part's slider that still waits for its last shape)
     if (interactiveCommand_ > 0 && macros_.runDepth == 0 && commandSource_.empty() && (strokeDraining() || !drainQueue_.empty())) {
         drainQueue_.emplace_back(name, args);
         status_ = drainStatus();

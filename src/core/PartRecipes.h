@@ -49,10 +49,13 @@ float partMeasure(const PartRecipeUse& use, const PartMeasure& m); // its value,
 std::string partRecipeText(const PartRecipeUse& use);              // "" for an unknown recipe
 
 // The finished mesh (metres, +Y out of the surface at the origin), evenly split. The last ones are kept, so asking
-// again is free: the app builds on a worker and the command then finds it here. Null with `error`.
+// again is free: the app builds on a worker and the command then finds it here. Null with `error`; that is kept too, so
+// only a cancelled build is ever tried again.
 using RecipeMesh = std::shared_ptr<const ExactPartMesh>;
 RecipeMesh buildPartRecipe(const PartRecipeUse& use, std::string& error, const std::atomic<bool>* cancel = nullptr);
 bool partRecipeReady(const PartRecipeUse& use); // buildPartRecipe would answer at once
+int partRecipeBuildsHere();                     // how many this thread had to build itself (tests: none on the app's own)
+void forgetPartRecipesForTest();                // as in a new session: nothing kept, the engine not compiled
 
 struct PartRecipeFit {
     PartRecipeUse use;
@@ -62,6 +65,10 @@ struct PartRecipeFit {
 // Which recipe `part` still is, and where its pieces stand. False when it never was one or was sculpted on.
 // `points` / `triangles`: the Part's mesh (the active Part's is the Document's).
 bool fitPartRecipe(const Part& part, const std::vector<glm::vec3>& points, const std::vector<glm::uvec3>& triangles, PartRecipeFit& out);
+// The same for the app's own thread: it never builds. NotReady: build `missing` on a worker, then ask again.
+enum class PartFit { Fits, No, NotReady };
+PartFit fitReadyPartRecipe(const Part& part, const std::vector<glm::vec3>& points, const std::vector<glm::uvec3>& triangles, PartRecipeFit& out,
+                           PartRecipeUse& missing);
 
 // The pieces of the live preview and of the commands: the recipe standing at every place; the places changed in the recipe's
 // own space (so symmetry copies follow): size, a turn about its axis in degrees, depth in scene units; and how far a part sinks so

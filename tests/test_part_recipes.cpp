@@ -14,11 +14,14 @@
 #include "core/Project.h"
 #include "core/UndoBatch.h"
 
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <set>
+#include <thread>
 
 using namespace sf;
 
@@ -217,4 +220,34 @@ TEST(part_recipes_are_as_high_as_their_slider_says) {
             CHECK(std::fabs(top - high) < 0.01f * high + 0.01f);
             CHECK(mesh->triangles.size() <= 60000);
         }
+}
+
+// The panel's way in a new session: it is told what is missing, a worker builds it, and only then does it fit. Its own thread builds nothing.
+TEST(part_recipes_reopen_without_building_on_the_apps_thread) {
+    if (!exactPartsAvailable()) return;
+    Document d;
+    d.setMesh(makeIcosphere(4));
+    CHECK(run(d, "parts_place", kOnTop));
+    PartRecipeFit fit;
+    PartRecipeUse missing;
+    CHECK(fitReadyPartRecipe(d.activePartInfo(), d.mesh.positions, d.mesh.triangles, fit, missing) == PartFit::Fits);
+    const PartRecipeUse use = fit.use;
+    forgetPartRecipesForTest();
+    const int built = partRecipeBuildsHere();
+    fit = {};
+    const auto start = std::chrono::steady_clock::now();
+    CHECK(fitReadyPartRecipe(d.activePartInfo(), d.mesh.positions, d.mesh.triangles, fit, missing) == PartFit::NotReady);
+    CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() < timeLimit(0.05));
+    CHECK(missing == use && !fit.mesh && !partRecipeReady(use));
+    std::string error;
+    std::thread([&] { // a cancelled build isn't remembered as a failed one
+        const std::atomic<bool> cancel{true};
+        CHECK(!buildPartRecipe(use, error, &cancel) && !partRecipeReady(use));
+        CHECK(buildPartRecipe(use, error) != nullptr);
+    }).join();
+    CHECK(fitReadyPartRecipe(d.activePartInfo(), d.mesh.positions, d.mesh.triangles, fit, missing) == PartFit::Fits);
+    CHECK(fit.use == use && fit.places.size() == 2);
+    CHECK(partRecipeBuildsHere() == built);
+    d.mesh.positions[5] += glm::vec3(0.05f); // sculpted on
+    CHECK(fitReadyPartRecipe(d.activePartInfo(), d.mesh.positions, d.mesh.triangles, fit, missing) == PartFit::No);
 }

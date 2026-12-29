@@ -4518,7 +4518,9 @@ private:
     // the placed part's sliders and handles. `recipeParts_` is made when it is first opened (nothing runs before that).
     std::shared_ptr<struct RecipePartsState> recipeParts_;
     bool recipePartsOpen() const;
-    double recipePartsTestValue(const std::string& name) const; // recipe_parts_open (1 the library, 2 a part), _ready, _mode (NaN: other names)
+    // recipe_parts_open (1 the library, 2 a part), _ready, _mode, _busy (the worker is still at it), _built_here (parts built on the app's own
+    // thread: 0), _longest_ms (the panel's longest work in one frame since the last read; resets), _forget (as in a new session). NaN: other names
+    double recipePartsTestValue(const std::string& name) const;
     void openRecipeParts();
     void closeRecipeParts();
     void drawRecipePartsButton();  // in the Parts section
@@ -4533,6 +4535,11 @@ private:
     void editRecipePart(int part);
     void recipePartLive();
     void recipePartCommit(bool keep);
+    void recipePartLetGo();  // a slider or handle was let go: one undo step, as soon as the worker has its shape
+    void recipePartSettle(); // something else happens before that: the shape on screen is the one
+    void recipePartRefit();  // which recipe the chosen part still is; what isn't built yet goes to the worker
+    void recipePartPlaceNow(const Args& args);
+    void recipePartWorker();
     void recipePartFinishMode(int mode);
     bool recipePartGhost(const glm::vec3& at, const glm::vec3& normal, float size, Mesh& piece, float& sink);
     void drawInsertGhost();

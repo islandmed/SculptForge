@@ -77,6 +77,7 @@ float evenPartEdge(const ExactPartMesh& mesh);
 bool splitExactPart(ExactPartMesh& mesh, float maxEdge, uint32_t maxTriangles = kMaxWorkedPartTriangles, float bevel = 0.0f);
 
 // Tests only: the same host with another module (one that loops for ever, to prove the clock and Cancel).
+void forgetExactPartsForTest(); // as in a session that hasn't compiled the engine yet
 ExactPartFailure buildExactPartWithModuleForTest(const std::vector<uint8_t>& wasm, const std::string& recipe, ExactPartMesh& out,
                                                  std::string& error, const std::atomic<bool>* cancel, const ExactPartLimits& limits);
 

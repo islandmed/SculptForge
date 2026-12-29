@@ -460,19 +460,20 @@ ModulePtr compile(const uint8_t* wasm, size_t size, std::string& error) {
     return module;
 }
 
+std::mutex g_moduleMutex;
+ModulePtr g_module;
+
 ModulePtr sculta(std::string& error) {
-    static std::mutex mu;
-    static ModulePtr module;
     static std::string failed;
-    std::lock_guard<std::mutex> lock(mu); // a second caller waits for the first one's compile
-    if (!module && failed.empty()) {
+    std::lock_guard<std::mutex> lock(g_moduleMutex); // a second caller waits for the first one's compile
+    if (!g_module && failed.empty()) {
         if (sha256Hex(assets::scultaWasm, size_t(assets::scultaWasm_size)) != kScultaSha256)
             failed = std::string(kExactPartsName) + " is off: its engine file isn't the one SculptForge ships";
         else
-            module = compile(assets::scultaWasm, size_t(assets::scultaWasm_size), failed);
+            g_module = compile(assets::scultaWasm, size_t(assets::scultaWasm_size), failed);
     }
     error = failed;
-    return module;
+    return g_module;
 }
 
 struct RunClock {
@@ -655,6 +656,13 @@ ExactPartFailure buildExactPart(const std::string& recipe, ExactPartMesh& out, s
 #else
     (void)out, (void)cancel, (void)limits;
     return ExactPartFailure::NoRuntime;
+#endif
+}
+
+void forgetExactPartsForTest() {
+#ifdef SF_EXACT_PARTS
+    std::lock_guard<std::mutex> lock(g_moduleMutex);
+    g_module = nullptr;
 #endif
 }
 
