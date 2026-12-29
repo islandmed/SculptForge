@@ -653,7 +653,7 @@ void ScreenSculpt::lift() {
 }
 
 ScreenSculpt::Rect ScreenSculpt::takeChanged() {
-    if (!roams_ && std::exchange(run_.waits, false)) { // (once a frame, however often the pen reports)
+    if (!roams_ && !run_.held && std::exchange(run_.waits, false)) { // (once a frame, however often the pen reports)
         run_.showing = true;
         if (dab(run_.next)) laid_.pop_back(), --dabs_;
         run_.showing = false;
@@ -671,7 +671,7 @@ ScreenSculpt::News ScreenSculpt::takeNews() {
     }
     n.twice = twice_, n.copy = copy_, n.aside = aside_;
     for (int k = 0; k < 2; ++k) n.points[k] = reached_[k], reached_[k] = {};
-    if (Laid l; roams_ && run_.waits && roamingDab(run_.next, &l)) {
+    if (Laid l; roams_ && run_.waits && !run_.held && roamingDab(run_.next, &l)) {
         n.showing.push_back(l.mesh);
         if (l.held) n.held.push_back(l.held);
         n.aside = std::max(n.aside, asideWith(l.mesh));
