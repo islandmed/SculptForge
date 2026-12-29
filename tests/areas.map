@@ -56,6 +56,7 @@ ui_quit_during_request      ai
 ui_splat_train              ai
 ui_maya_*                   io
 ui_max_*                    io
+ui_daz_*                    io
 ui_blender_*                io
 ui_packs                    io
 ui_forge_notes              io
@@ -201,6 +202,7 @@ python_api                  io
 blender_*                   io
 maya_*                      io
 max_*                       io
+daz_*                       io
 brush_gallery_index         sculpt
 website_brush_packs         site
 link_worker                 ai
@@ -283,6 +285,7 @@ test_blender_bridge         io
 test_bridge                 io
 test_maya_*                 io
 test_max_*                  io
+test_daz_*                  io
 test_project                io
 test_portable_data          io
 test_single_instance         io
@@ -538,6 +541,8 @@ install/*                          site
 .github/*                          site
 integrations/maya/*                io
 integrations/max/*                 io
+integrations/daz/*                 io
+integrations/poser/*               io
 addons/blender/*                   io
 services/*                         ai
 assets/*                           ui

@@ -1,0 +1,166 @@
+// DAZ Studio script - RAMWorks SculptForge Bridge v0.3 - "Get from SculptForge"
+// For DAZ Studio 4.24.  Free to share.  (c) RAMWorks
+// Credit: RAMWorks & Claude.  Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+// Changed for SculptForge: reads only the file SculptForge's Send back writes (never another OBJ it finds).
+//
+// Brings a sculpt back from SculptForge onto the selected figure or prop, either as a
+// new morph dial or by updating the full base geometry.  Surfaces, UVs and rigging stay
+// as they are: only the point positions come back.
+(function(){
+
+// Written by SculptForge when it sets this script up (File > DAZ Studio and Poser).
+var SF_FOLDER = "@SF_FOLDER@";
+
+var SETTINGS_PATH = "RAMWorks/SculptForgeBridge";
+var IMPORT_SCALE  = 100.0; // SculptForge works in metres; DAZ Studio in centimetres
+
+var oAppSettings = new DzAppSettings( SETTINGS_PATH );
+function cleanName( s ){ return String( s ).replace( /[^A-Za-z0-9_\-]/g, "_" ); }
+
+var oNode = Scene.getPrimarySelection();
+if( !oNode ){
+	MessageBox.information( "Select the figure or prop the sculpt belongs to first.", "Get from SculptForge", "&OK" );
+	return;
+}
+if( oNode.inherits( "DzBone" ) ){ oNode = oNode.getSkeleton(); }
+var oObject = oNode.getObject();
+if( !oObject ){ MessageBox.information( "That node has no geometry.", "Get from SculptForge", "&OK" ); return; }
+var oShape = oObject.getCurrentShape();
+var oMesh  = oShape.getGeometry();                 // base geometry (low res)
+var nBase  = oMesh.getNumVertices();
+
+// ---------- the file SculptForge's Send back writes ----------
+var sFolder  = SF_FOLDER + "/sculptforge_to_daz";
+var sLastNode= oAppSettings.getStringValue( "lastNode", "" );
+var sGuess   = sFolder + "/FromSculptForge.obj";
+
+// ---------- dialog ----------
+var wDlg = new DzBasicDialog();
+wDlg.caption = "Get from SculptForge  (RAMWorks Bridge v0.3)";
+
+var wInfo = new DzLabel( wDlg );
+wInfo.text = "Bringing back onto:  " + oNode.getLabel() + "   (" + nBase + " points at base resolution)";
+wDlg.addWidget( wInfo );
+if( sLastNode && sLastNode != oNode.getLabel() ){
+	var wWarn = new DzLabel( wDlg );
+	wWarn.text = "Note: the last thing you sent was \"" + sLastNode + "\".";
+	wDlg.addWidget( wWarn );
+}
+
+var wFileBox = new DzHGroupBox( wDlg );
+wFileBox.title = "Sculpt exported from SculptForge (OBJ)";
+var wFile = new DzLineEdit( wFileBox );
+wFile.text = sGuess;
+var wBrowse = new DzPushButton( wFileBox );
+wBrowse.text = "Browse...";
+connect( wBrowse, "clicked()", function(){
+	var s = FileDialog.doFileDialog( true, "Sculpt from SculptForge", wFile.text, "OBJ files (*.obj)" );
+	if( s ){ wFile.text = s; }
+});
+wDlg.addWidget( wFileBox );
+
+var wModeBox = new DzVGroupBox( wDlg );
+wModeBox.title = "What should it do?";
+var wMorph = new DzRadioButton( wModeBox );
+wMorph.text = "Create Morph  (a new dial under Morphs > SculptForge in Parameters)";
+wMorph.checked = true;
+var wNameBox = new DzHGroupBox( wModeBox );
+wNameBox.title = "Morph name";
+var wName = new DzLineEdit( wNameBox );
+wName.text = cleanName( oNode.getLabel() ) + "_SF_01";
+var wOverwrite = new DzCheckBox( wModeBox );
+wOverwrite.text = "Replace a morph of the same name (keep sculpting the same dial)";
+var wReverse = new DzCheckBox( wModeBox );
+wReverse.text = "It was sculpted in a pose: reverse the pose (Reverse Deformations)";
+var wGeo = new DzRadioButton( wModeBox );
+wGeo.text = "Update Full Geometry  (reshapes the base mesh itself: best for props)";
+wDlg.addWidget( wModeBox );
+
+if( !wDlg.exec() ){ return; }
+var sFile = wFile.text.replace( /\\/g, "/" );
+if( !(new DzFileInfo( sFile )).exists() ){
+	MessageBox.critical( "There's no sculpt waiting yet:\n" + sFile +
+		"\n\nIn SculptForge, click  Send back to DAZ Studio  (top bar). Then run this script again.",
+		"Get from SculptForge", "&OK" ); return;
+}
+
+// ---------- read the OBJ points (also checks the count) ----------
+function readPoints( sPath ){
+	var a = [];
+	var f = new DzFile( sPath );
+	if( !f.open( DzFile.ReadOnly ) ){ return null; }
+	while( !f.atEnd() ){
+		var l = f.readLine();
+		if( l.length > 2 && l.charAt( 0 ) == "v" && l.charAt( 1 ) == " " ){
+			var p = l.split( /\s+/ );
+			a.push( [ parseFloat( p[ 1 ] ), parseFloat( p[ 2 ] ), parseFloat( p[ 3 ] ) ] );
+		}
+	}
+	f.close();
+	return a;
+}
+var aPts = readPoints( sFile );
+if( !aPts ){ MessageBox.critical( "Couldn't read:\n" + sFile, "Get from SculptForge", "&OK" ); return; }
+if( aPts.length != nBase ){
+	MessageBox.critical(
+		"The sculpt has " + aPts.length + " points, but \"" + oNode.getLabel() + "\" has " + nBase + " at base resolution.\n\n" +
+		"A morph needs the same points in the same order. Common causes:\n" +
+				"  - dynamic topology, remeshing or decimation was used in SculptForge\n" +
+		"  - a different object is selected here",
+		"Get from SculptForge", "&OK" );
+	return;
+}
+
+beginUndo();
+if( wMorph.checked ){
+	// ---------- Create Morph (DAZ's own Morph Loader) ----------
+	// write a copy in centimetres for the Morph Loader
+	var sTmp = SF_FOLDER + "/sculptforge_to_daz/_morph_cm.obj";
+	var fin = new DzFile( sFile ), fout = new DzFile( sTmp );
+	fin.open( DzFile.ReadOnly ); fout.open( DzFile.WriteOnly | DzFile.Truncate );
+	while( !fin.atEnd() ){
+		var ln = fin.readLine();
+		if( ln.length > 2 && ln.charAt( 0 ) == "v" && ln.charAt( 1 ) == " " ){
+			var q = ln.split( /\s+/ );
+			ln = "v " + ( parseFloat( q[ 1 ] ) * IMPORT_SCALE ) + " " + ( parseFloat( q[ 2 ] ) * IMPORT_SCALE ) + " " + ( parseFloat( q[ 3 ] ) * IMPORT_SCALE );
+		}
+		fout.writeLine( ln );
+	}
+	fin.close(); fout.close();
+	var oLoader = new DzMorphLoader();
+	oLoader.setFilename( sTmp );
+	oLoader.setMorphName( cleanName( wName.text ) );
+	oLoader.setPropertyGroupPath( "/Morphs/SculptForge" );
+	oLoader.setCreateControlProperty( true );
+	oLoader.setReverseDeformations( wReverse.checked );
+	oLoader.setOverwriteExisting( wOverwrite.checked ? DzMorphLoader.DeltasOnly : DzMorphLoader.MakeUnique );
+	oLoader.setCleanUpOrphans( true );
+	var oIO = new DzFileIOSettings();
+	oIO.setFloatValue( "Scale", 1.0 );
+	var sResult = oLoader.createMorph( oIO, oNode, true, true );
+	acceptUndo( "Get from SculptForge (morph)" );
+	MessageBox.information( "Morph \"" + wName.text + "\" created.\nLook in Parameters > Morphs > SculptForge.\n\n" + sResult,
+		"Get from SculptForge", "&OK" );
+} else {
+	// ---------- Update Full Geometry ----------
+	if( typeof oMesh.beginEdit != "function" || typeof oMesh.setVertex != "function" ){
+		cancelUndo();
+		MessageBox.critical( "This version of DAZ Studio doesn't let scripts edit the base mesh.\nUse Create Morph instead.",
+			"Get from SculptForge", "&OK" );
+		return;
+	}
+	oMesh.beginEdit();
+	for( var k = 0; k < nBase; k++ ){
+		var p = aPts[ k ];
+		oMesh.setVertex( k, new DzVec3( p[ 0 ] * IMPORT_SCALE, p[ 1 ] * IMPORT_SCALE, p[ 2 ] * IMPORT_SCALE ) );
+	}
+	oMesh.finishEdit();
+	acceptUndo( "Get from SculptForge (geometry)" );
+	MessageBox.information(
+		"\"" + oNode.getLabel() + "\" was reshaped.\n\n" +
+		"To keep it, save it as a new asset: File > Save As > Support Asset > Figure/Prop Assets.\n" +
+		"For a rigged figure, also run Edit > Rigging > Adjust Rigging to Shape.",
+		"Get from SculptForge", "&OK" );
+}
+
+})();

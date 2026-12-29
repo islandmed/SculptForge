@@ -599,6 +599,7 @@ std::string UserGuide::chapterFor(const std::string& palette, const std::string&
     if (starts("File > Blender")) return "blender.md";
     if (starts("File > Maya")) return "maya.md";
     if (starts("File > 3ds Max")) return "max.md";
+    if (starts("File > DAZ Studio and Poser")) return "daz-poser.md";
     if (starts("File > Render with") || idStarts("render.") || actionId == "file.render_with" ||
         starts("Preferences > Render bridge"))
         return "render-bridge.md";

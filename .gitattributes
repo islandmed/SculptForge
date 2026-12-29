@@ -20,3 +20,5 @@ tests/data/hdri/* binary
 tests/data/malformed/* binary
 # File > ArtCraft test models (tests/ui/artcraft_bridge.sfui): the truncated GLB must keep its exact bytes.
 tests/ui/data/artcraft/models/* binary
+# The DAZ Studio scripts are written out byte for byte (CRLF, as their authors wrote them).
+integrations/daz/** -text

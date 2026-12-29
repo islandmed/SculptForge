@@ -386,6 +386,7 @@ add_library(sculptforge_core STATIC
   src/io/BlenderCommands.cpp
   src/io/FolderBridge.cpp
   src/io/MayaBridge.cpp
+  src/io/DazBridge.cpp
   src/io/MayaCommands.cpp
   src/io/StlIO.cpp
   src/io/ArExport.cpp
@@ -397,6 +398,17 @@ embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedFace.cpp sf::assets
   faceTemplateData ${CMAKE_CURRENT_SOURCE_DIR}/assets/face/ict-arkit.sfface)
 target_sources(sculptforge_core PRIVATE src/core/Face.cpp src/core/FaceCommands.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedFace.cpp)
+# The DAZ Studio and Poser scripts (io/DazBridge.h; RAMWorks & Claude, CC BY 4.0), written out by the set-up button.
+embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedDazBridge.cpp sf::assets
+  dazSendScript "${CMAKE_CURRENT_SOURCE_DIR}/integrations/daz/Send to SculptForge.dsa"
+  dazGetScript "${CMAKE_CURRENT_SOURCE_DIR}/integrations/daz/Get from SculptForge.dsa"
+  dazSendIcon "${CMAKE_CURRENT_SOURCE_DIR}/integrations/daz/Send to SculptForge.png"
+  dazGetIcon "${CMAKE_CURRENT_SOURCE_DIR}/integrations/daz/Get from SculptForge.png"
+  dazSendTip "${CMAKE_CURRENT_SOURCE_DIR}/integrations/daz/Send to SculptForge.tip.png"
+  dazGetTip "${CMAKE_CURRENT_SOURCE_DIR}/integrations/daz/Get from SculptForge.tip.png"
+  poserSendScript "${CMAKE_CURRENT_SOURCE_DIR}/integrations/poser/Send to SculptForge.py"
+  poserGetScript "${CMAKE_CURRENT_SOURCE_DIR}/integrations/poser/Get from SculptForge.py")
+target_sources(sculptforge_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedDazBridge.cpp)
 # Starter meshes (core/StarterMeshes.h): base cages in compressed projects, built by tools/starter/build.sh from
 # scratch or from the MakeHuman base mesh (CC0; docs/starter-meshes.md).
 embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedStarterMeshes.cpp sf::assets
@@ -879,7 +891,8 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelBlender.cpp
     src/app/PanelUsdWatch.cpp
     src/app/PanelMaya.cpp
-    src/app/PanelMax.cpp
+    src/app/PanelDaz.cpp
+  src/app/PanelMax.cpp
     src/app/PanelArtCraft.cpp
     src/app/PanelPhone.cpp
     src/app/PanelDeck.cpp

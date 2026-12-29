@@ -76,6 +76,14 @@ struct PartData {
 inline constexpr double kMaxBooleanBlend = 1.0e6;
 inline float cleanBooleanBlend(double v) { return v > 0.0 ? float(std::min(v, kMaxBooleanBlend)) : 0.0f; }
 
+// A Part that came through the DAZ Studio and Poser bridge (io/DazBridge.h): from which of the two, and the base
+// level's point count and faces as they arrived. Send back writes it only while they still match. Saved in projects.
+struct MorphReturn {
+    std::string app; // "daz" or "poser"
+    uint32_t points = 0;
+    uint64_t key = 0;
+};
+
 struct Part {
     uint32_t id = 0; // stable for the session (renderer slots, UI selection)
     std::string name;
@@ -115,6 +123,7 @@ struct Part {
     // its linked copies; saved in projects (optional key).
     ArraySpec array;
     RepeatLink repeat; // while `repeat.curve` is not 0: made by Repeat along curve and laid again as its curve changes (core/Tube.h)
+    std::unique_ptr<MorphReturn> morph; // came from DAZ Studio or Poser (io/DazBridge.h)
     AiProvenance ai; // set when Generate 3D (or image_to_3d / text_to_3d) made it; empty otherwise (core/AiProvenance.h)
     std::shared_ptr<PartData> data = std::make_shared<PartData>();
     Part() = default;

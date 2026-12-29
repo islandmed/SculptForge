@@ -1339,7 +1339,7 @@ void App::initLibraryBrowser() {
 
     // classic opens the Library at startup on the Project tab (never in tests, renders or recordings).
     if (uiPrefs_.libraryAtStartup && interactive() && options_.uiTest.empty() && options_.openPath.empty() &&
-        !options_.blender && !calmFirstStart_ && !(touchLayout() && uiPrefs_.preview2027)) // (not over a new install, nor a tablet's 2027)
+        !options_.blender && !dazWaiting() && !calmFirstStart_ && !(touchLayout() && uiPrefs_.preview2027)) // (not over a new install, nor a tablet's 2027)
         libraryBrowser_.show(LibraryTab::Project);
 }
 

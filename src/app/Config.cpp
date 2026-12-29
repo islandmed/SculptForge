@@ -551,7 +551,7 @@ void fromJson(const Json& j, UiPrefs& p) {
 
 namespace {
 
-enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kMaxFolder, kArtCraftFolder, kArtCraftSendFolder, kHdriFile, kSkeletonPoseSave, kSkeletonPoseLoad, kBenchExport, kBenchImport, kLightingExport, kLightingImport, kUiFileKinds };
+enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kMaxFolder, kDazLibraryFolder, kArtCraftFolder, kArtCraftSendFolder, kHdriFile, kSkeletonPoseSave, kSkeletonPoseLoad, kBenchExport, kBenchImport, kLightingExport, kLightingImport, kUiFileKinds };
 
 struct UiFileRequest {
     App* app = nullptr;
@@ -1195,6 +1195,22 @@ void App::initActions() {
         "Choose the folder SculptForge and 3ds Max exchange meshes through (pick the same one in 3ds Max's "
         "SculptForge script). SculptForge reads and writes only there: when you send or get, and when 3ds Max sends "
         "while Get automatically is on.");
+    // DAZ Studio and Poser (PanelDaz.cpp, integrations/daz, integrations/poser).
+    add("file.send_daz", "Send back", "File > DAZ Studio and Poser", nullptr, [this] { sendDazBack(); }, ICON_LC_SEND,
+        "daz_send", nullptr, [this] { return dazLinked(); },
+        "Send the sculpt back to DAZ Studio or Poser, where Get from SculptForge makes it a morph. Same points, same "
+        "order: dynamic topology, remesh and decimate can't go back.");
+    add("file.receive_daz", "Get from DAZ Studio or Poser", "File > DAZ Studio and Poser", nullptr,
+        [this] { receiveFromDaz(); }, nullptr, "daz_receive", nullptr, nullptr,
+        "Load the figure the Send to SculptForge script last wrote. This happens by itself while Get automatically is on.");
+    add("file.setup_daz", "Set up in DAZ Studio...", "File > DAZ Studio and Poser", nullptr,
+        [this] { chooseDazLibraryFolder("daz"); }, ICON_LC_FOLDER_OPEN, nullptr, nullptr, nullptr,
+        "Pick your DAZ Studio content library: SculptForge puts the two bridge scripts into its Scripts folder, after "
+        "showing you the list.");
+    add("file.setup_poser", "Set up in Poser...", "File > DAZ Studio and Poser", nullptr,
+        [this] { chooseDazLibraryFolder("poser"); }, ICON_LC_FOLDER_OPEN, nullptr, nullptr, nullptr,
+        "Pick Poser's own folder (the one that holds Runtime): SculptForge puts the two bridge scripts into its "
+        "Scripts menu, after showing you the list.");
     // ArtCraft (PanelArtCraft.cpp, ai/ArtCraft.h): files only, nothing is read until the user picks a folder.
     add("file.open_artcraft", "Open from ArtCraft...", "File > ArtCraft", nullptr, [this] { openFromArtCraft(); },
         ICON_LC_FOLDER_OPEN, nullptr, nullptr, nullptr,
@@ -2130,6 +2146,11 @@ void App::chooseMaxFolder() { // the only way the 3ds Max bridge gets a folder: 
                              false);
 }
 
+void App::chooseDazLibraryFolder(const std::string& appId) { // where the scripts go: the user picks it (PanelDaz.cpp)
+    dazPickApp_ = appId;
+    sf::dialogs::openFolder(onUiFileChosen, &g_requests[kDazLibraryFolder], window_, nullptr, false);
+}
+
 void App::exportBenchDialog(const std::string& id) {
     benchExport_ = id;
     sf::dialogs::saveFile(onUiFileChosen, &g_requests[kBenchExport], window_, kBenchFilters, 1, nullptr);
@@ -2671,6 +2692,8 @@ void App::drawHelpConsoleUi() {
                 setMayaFolder(path);
             } else if (kind == kMaxFolder) {
                 setMaxFolder(path);
+            } else if (kind == kDazLibraryFolder) {
+                setDazLibraryFolder(dazPickApp_, path);
             } else if (kind == kArtCraftFolder) {
                 setArtCraftFolder(path);
             } else if (kind == kArtCraftSendFolder) {

@@ -353,6 +353,7 @@ The same for 3ds Max: the SculptForge script for 3ds Max and **File > 3ds Max**,
 - [Working with Blender](blender.md): the Blender add-on
 - [Working with Maya](maya.md): the Maya shelf script
 - [Working with 3ds Max](max.md): the 3ds Max script
+- [Working with DAZ Studio and Poser](daz-poser.md): morphs there and back
 - [Projects, autosave and snapshots](projects.md): save everything, not just the mesh
 - [Parts](parts.md): which Parts are exported
 - [Layers and blend shapes](layers.md): what becomes morph targets

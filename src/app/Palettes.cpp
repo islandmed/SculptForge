@@ -1083,6 +1083,7 @@ void App::drawPalette_File() {
         drawBlenderMenu(); // the Blender bridge (PanelBlender.cpp)
         drawMayaMenu(); // the Maya bridge (PanelMaya.cpp)
         drawMaxMenu(); // the 3ds Max bridge (PanelMax.cpp)
+        drawDazMenu(); // DAZ Studio and Poser (PanelDaz.cpp)
         if (newerMenuRows() || !uiPrefs_.artcraftFolder.empty() || !uiPrefs_.artcraftSendFolder.empty()) // (Classic: with the newer rows)
             drawArtCraftMenu(); // ArtCraft models in and out as files (PanelArtCraft.cpp)
         menuAction(*this, "file.capture_phone"); // the phone link (PanelPhone.cpp)

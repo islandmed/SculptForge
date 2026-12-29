@@ -1,0 +1,169 @@
+// DAZ Studio script - RAMWorks SculptForge Bridge v0.3 - "Send to SculptForge"
+// For DAZ Studio 4.24.  Free to share.  (c) RAMWorks
+// Credit: RAMWorks & Claude.  Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+// Changed for SculptForge: installed and set up by SculptForge (no dialog, no folder to choose), always sends the
+// base mesh, hands the figure to a SculptForge that is already open, and removes an earlier trip's sculpt.
+//
+// Exports the selected figure or prop as an OBJ (DAZ units, 1 unit = 1 cm, vertex order kept)
+// into the bridge folder, then opens it in SculptForge.
+(function(){
+
+// Written by SculptForge when it sets this script up (File > DAZ Studio and Poser).
+var SF_FOLDER = "@SF_FOLDER@";
+var SF_PROGRAM = "@SF_PROGRAM@";
+
+var SETTINGS_PATH = "RAMWorks/SculptForgeBridge";
+var EXPORT_SCALE  = 0.01;  // OBJ in metres = SculptForge's own unit, so it arrives true to size. "Get" converts back.
+
+var oAppSettings = new DzAppSettings( SETTINGS_PATH );
+function cleanName( s ){ return String( s ).replace( /[^A-Za-z0-9_\-]/g, "_" ); }
+function removeFile( sFilePath ){ var f = new DzFile( sFilePath ); if( f.exists() ){ f.remove(); } }
+function writeText( sFilePath, sText ){
+	var f = new DzFile( sFilePath );
+	if( !f.open( DzFile.WriteOnly | DzFile.Truncate ) ){ return false; }
+	f.write( sText ); f.close();
+	return true;
+}
+// SculptForge writes the time (seconds) into alive.txt every two seconds while it is open.
+function sculptForgeRunning(){
+	var f = new DzFile( SF_FOLDER + "/alive.txt" );
+	if( !f.exists() || !f.open( DzFile.ReadOnly ) ){ return false; }
+	var n = parseInt( f.readLine(), 10 ); f.close();
+	return Math.abs( (new Date()).getTime() / 1000 - n ) < 10;
+}
+
+// ---------- what are we sending? ----------
+var oNode = Scene.getPrimarySelection();
+if( !oNode ){
+	MessageBox.information( "Select a figure or prop in the Scene pane first.", "Send to SculptForge", "&OK" );
+	return;
+}
+if( oNode.inherits( "DzBone" ) ){ oNode = oNode.getSkeleton(); }      // a bone was picked: use its figure
+var oObject = oNode.getObject();
+if( !oObject ){
+	MessageBox.information( "\"" + oNode.getLabel() + "\" has no geometry to send.", "Send to SculptForge", "&OK" );
+	return;
+}
+var oShape = oObject.getCurrentShape();
+
+var sFolder = SF_FOLDER + "/daz_to_sculptforge";
+var oDir = new DzDir( sFolder );
+if( !oDir.exists() ){ oDir.mkpath( sFolder ); }
+// Nothing from an earlier trip may be taken for this one.
+removeFile( sFolder + "/manifest.json" );
+removeFile( SF_FOLDER + "/sculptforge_to_daz/FromSculptForge.obj" );
+
+// ---------- base resolution (a morph needs the base mesh's points) ----------
+var oLod = null, nOldLod = null;
+if( oShape ){
+	oLod = ( typeof oShape.getLODControl == "function" ) ? oShape.getLODControl() : oShape.findProperty( "lodlevel" );
+	if( oLod ){ nOldLod = oLod.getValue(); oLod.setValue( 0 ); }      // 0 = Base resolution
+}
+
+// ---------- select only this node, export ----------
+var aOldSel = Scene.getSelectedNodeList();
+Scene.selectAllNodes( false );
+oNode.select( true );
+
+// Hide every other piece of geometry in the scene while exporting, so only this item is written
+// (the exporter's "selected only" option alone let the whole scene through).
+var aHidden = [];
+var aAll = Scene.getNodeList();
+for( var h = 0; h < aAll.length; h++ ){
+	var n = aAll[ h ];
+	if( n == oNode || !n.getObject() ){ continue; }
+	if( n.isVisible() ){ n.setVisible( false ); aHidden.push( n ); }
+}
+
+var sName = cleanName( oNode.getLabel() );
+var sPath = sFolder + "/figure.obj";
+
+var oExporter = App.getExportMgr().findExporterByClassName( "DzObjExporter" );
+var oSettings = new DzFileIOSettings();
+oExporter.getDefaultOptions( oSettings );
+oSettings.setFloatValue(  "Scale", EXPORT_SCALE );
+oSettings.setStringValue( "LatAxis", "X" );
+oSettings.setStringValue( "VertAxis", "Y" );
+oSettings.setStringValue( "DepthAxis", "Z" );
+oSettings.setBoolValue( "InvertLat", false );
+oSettings.setBoolValue( "InvertVert", false );
+oSettings.setBoolValue( "InvertDepth", false );
+oSettings.setBoolValue( "IgnoreInvisible", true );
+oSettings.setBoolValue( "WeldSeams", false );
+oSettings.setBoolValue( "RemoveUnusedVerts", false );   // keeps the vertex count and order for morphs
+oSettings.setBoolValue( "WriteVT", true );
+oSettings.setBoolValue( "WriteVN", false );
+oSettings.setBoolValue( "WriteO", false );
+oSettings.setBoolValue( "WriteG", true );
+oSettings.setBoolValue( "GroupGeom", false );
+oSettings.setBoolValue( "GroupNodes", false );
+oSettings.setBoolValue( "GroupSurfaces", true );        // surfaces arrive in SculptForge as face groups
+oSettings.setBoolValue( "GroupSingle", false );
+oSettings.setBoolValue( "WriteUsemtl", true );
+oSettings.setBoolValue( "WriteMtllib", false );
+oSettings.setBoolValue( "CollectMaps", false );
+oSettings.setBoolValue( "ConvertMaps", false );
+oSettings.setBoolValue( "SelectedOnly", true );
+oSettings.setBoolValue( "SelectedRootsOnly", false );
+oSettings.setBoolValue( "PrimaryRootOnly", false );
+oSettings.setBoolValue( "IncludeParented", false );
+oSettings.setBoolValue( "TriangulateNgons", false );
+oSettings.setBoolValue( "CollapseUVTiles", false );
+oSettings.setBoolValue( "ShowIndividualSettings", false );
+oSettings.setIntValue( "FloatPrecision", 6 );
+oSettings.setIntValue( "RunSilent", 1 );
+
+var oError = oExporter.writeFile( sPath, oSettings );
+
+// ---------- put things back ----------
+for( var r = 0; r < aHidden.length; r++ ){ aHidden[ r ].setVisible( true ); }
+if( oLod && nOldLod !== null ){ oLod.setValue( nOldLod ); }
+Scene.selectAllNodes( false );
+for( var i = 0; i < aOldSel.length; i++ ){ aOldSel[ i ].select( true ); }
+
+if( oError != 0x00000000 ){
+	MessageBox.critical( "The OBJ export failed:\n" + getErrorMessage( oError ), "Send to SculptForge", "&OK" );
+	return;
+}
+
+// sanity check: a single prop or figure shouldn't be hundreds of MB
+var nBytes = (new DzFileInfo( sPath )).size();
+if( nBytes > 200 * 1024 * 1024 ){
+	MessageBox.warning( "The exported OBJ is " + Math.round( nBytes / 1048576 ) + " MB, which is far too big for one item.\n" +
+		"Something else in the scene was probably included. Nothing was sent to SculptForge.\n\n" + sPath,
+		"Send to SculptForge", "&OK", "" );
+	return;
+}
+
+// remember what was sent, for "Get from SculptForge"
+oAppSettings.setStringValue( "lastNode", oNode.getLabel() );
+
+// ---------- hand it to SculptForge ----------
+if( !writeText( sFolder + "/manifest.json", "{\"format\": \"sculptforge-daz\", \"version\": 1, \"revision\": " +
+		(new Date()).getTime() + ", \"sender\": \"daz\", \"objects\": [{\"name\": \"" + sName +
+		"\", \"file\": \"figure.obj\"}]}\n" ) ){
+	MessageBox.critical( "Couldn't write into:\n" + sFolder, "Send to SculptForge", "&OK" );
+	return;
+}
+if( sculptForgeRunning() ){ return; }   // the open SculptForge loads it by itself
+
+var bLaunched = false;
+var bBundle = SF_PROGRAM.lastIndexOf( ".app" ) == SF_PROGRAM.length - 4;   // macOS
+if( bBundle || (new DzFileInfo( SF_PROGRAM )).exists() ){
+	try {
+		var oProc = new DzProcess( bBundle ? [ "/usr/bin/open", "-a", SF_PROGRAM ] : [ SF_PROGRAM ] );
+		if( !bBundle ){ oProc.workingDirectory = (new DzFileInfo( SF_PROGRAM )).path(); }
+		bLaunched = oProc.launch( "" );          // starts it and lets it run on its own
+		if( !bLaunched ){ bLaunched = oProc.start(); }
+	} catch( e ){
+		print( "SculptForge Bridge: launch failed: " + e );
+	}
+}
+if( !bLaunched ){
+	MessageBox.information( "The figure is waiting for SculptForge, but SculptForge couldn't be started from here.\n\n" +
+		"Open it yourself: the figure loads by itself. To fix the button, set up the bridge again in SculptForge\n" +
+		"(File > DAZ Studio and Poser).", "Send to SculptForge", "&OK" );
+}
+// No message when it worked: SculptForge just opens with the mesh.
+
+})();

@@ -1,0 +1,42 @@
+# File > DAZ Studio and Poser: a figure the script wrote loads by itself, Send back is on the top bar and writes it
+# back, dynamic topology and changed points are said in plain words with the way back, and the set-up shows its files
+# before it writes them. The figure is staged from tests/ui/data/daz into an exchange folder in the working directory.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+env SCULPTFORGE_DAZ_EXCHANGE sf_ui_daz
+copy data/daz/send1 sf_ui_daz/daz_to_sculptforge
+wait 0.3
+expect_status "Received Genesis_9 from DAZ Studio"
+expect_value parts == 1
+shot received
+
+click "##daz.back_title"
+expect_status "Get from SculptForge in DAZ Studio"
+shot sent
+
+click "File##palette.file"
+hover "DAZ Studio and Poser"
+wait 0.2
+expect "Send back##file.send_daz"
+expect "Get from DAZ Studio or Poser##file.receive_daz"
+expect "Set up in DAZ Studio...##file.setup_daz"
+expect "Set up in Poser...##file.setup_poser"
+shot menu
+key escape
+
+# A remesh changes the points: said once, with Undo as the way back.
+run remesh resolution=32
+wait 0.3
+expect "Undo##daz"
+shot changed
+click "Undo##daz"
+wait 0.3
+click "##daz.back_title"
+expect_status "Get from SculptForge in DAZ Studio"
+
+choose_file daz_library sf_ui_daz_library
+wait 0.3
+expect "Set up##daz"
+shot setup
+click "Set up##daz"
+expect_status "Scripts set up: 6 files written"

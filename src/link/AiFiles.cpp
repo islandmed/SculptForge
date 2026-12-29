@@ -42,7 +42,7 @@ const std::set<std::string>& readers() {
         "brush_load", "brush_install", "brush_set_alpha", "brush_alpha_pool", "vdm_set", "texture_import", "load_litsphere",
         "add_hdri", "pose_set", "skeleton_pose_load", "selection_sets_import", "cutter_preset", "cutter_list", "timeline_load",
         "garment_import", "face_take_bake", "face_take_play", "macro_check", "macro_run", "bridge_import", "bridge_receive",
-        "blender_receive", "maya_receive", "max_receive", "blender_keymap_import"};
+        "blender_receive", "maya_receive", "max_receive", "daz_receive", "blender_keymap_import"};
     return k;
 }
 

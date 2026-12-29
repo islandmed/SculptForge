@@ -840,6 +840,7 @@ int App::runUiTest(int w, int h, int fps) {
         pollBridgeStrips(); // bridge strips follow their curves (core/CurveBridge.h)
         if (outsideIn) pollMaya(); // (tests and recordings never read the user's Maya folder: maya.json isn't loaded)
         if (outsideIn) pollMax();  // (nor the 3ds Max folder: max.json isn't loaded)
+        if (outsideIn) pollDaz();
         if (outsideIn) pollPhone();
         if (outsideIn) pollAiLink(); // live mode (PanelAiLink.cpp)
         pollAutoUv();
@@ -1731,6 +1732,7 @@ int App::run() {
             pollBridgeStrips();
             if (outsideIn) pollMaya();
             if (outsideIn) pollMax();
+            if (outsideIn) pollDaz();
             if (outsideIn) pollPhone();
             if (outsideIn) pollAiLink(); // live mode (PanelAiLink.cpp): an AI tool's next step
             pollAutoUv();
@@ -5202,6 +5204,7 @@ void App::drawUi() {
                                "usrsctp (BSD-3-Clause) and Mbed TLS (Apache-2.0). Plugins run in Wasmtime (Apache-2.0 with LLVM "
                                "exception) and scripts in CPython (PSF). Uses libcurl (curl license) where available."));
             ImGui::TextWrapped("%s", tr("Parametric Head: GNM Head by Google, Apache-2.0.")); // (THIRD_PARTY_NOTICES.md)
+            ImGui::TextWrapped("%s", tr("DAZ Studio and Poser bridge scripts: RAMWorks & Claude, CC BY 4.0, changed for SculptForge."));
             ImGui::Spacing();
             // Android has the files in the APK (scripts/android-build.sh): read offline, in a window of our own. Elsewhere they
             // are the web page's.
@@ -5258,6 +5261,7 @@ void App::drawUi() {
     drawVoxelHighResConfirm(); // Voxel Remesh above 512: what it will make, once (PanelRetopo.cpp)
     drawAiLink();        // live mode: Approve / Allow dialogs, the "AI connected" badge (PanelAiLink.cpp)
     drawMayaLinkDialog(); // the Maya Live link's warning (PanelMaya.cpp)
+    drawDazDialogs();     // DAZ Studio and Poser: the set-up list and the points warning (PanelDaz.cpp)
     drawConnectAi();     // Help > Connect an AI tool (PanelConnectAi.cpp)
     drawHelpConsoleUi(); // console, command palette, Controls (F1), Ctrl-hover help: last, on top
     drawWhatsNew();      // What's New after an update or from the Help menu (WhatsNewPopup.cpp)

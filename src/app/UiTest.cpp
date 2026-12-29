@@ -5558,6 +5558,14 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             });
             break;
         }
+        if (w.size() > 2 && (w[1] == "daz_library" || w[1] == "poser_folder")) { // choose_file daz_library / poser_folder <folder>
+            run([this, id = std::string(w[1] == "daz_library" ? "daz" : "poser"), to = w[2]] {
+                const std::string d = expandLibrary(to);
+                const auto u8 = std::filesystem::absolute(std::filesystem::path(std::u8string(d.begin(), d.end()))).lexically_normal().u8string();
+                app_.setDazLibraryFolder(id, std::string(u8.begin(), u8.end()));
+            });
+            break;
+        }
         if (w.size() > 2 && w[1] == "max_folder") { // choose_file max_folder <folder>: the same for File > 3ds Max
             run([this, to = w[2]] {
                 const std::string d = expandLibrary(to);

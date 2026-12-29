@@ -1814,6 +1814,8 @@ void App::drawTitleStrip(const ShellGeometry& g) {
     bool quickSave = actions_.find("file.quicksave") != nullptr;
     bool maya = !uiPrefs_.mayaFolder.empty(); // the Maya bridge is on (#42): one click sends back
     bool presets = true, docName = true;
+    bool daz = dazLinked(); // came from DAZ Studio or Poser: Send back, the last button to give way
+    const std::string dazLabel = daz ? std::string(ICON_LC_SEND "  ") + dazBackLabel() + "##daz.back_title" : std::string();
     bool heart = supportHeartShown(); // Help > Support SculptForge (a member's badge); no room needed for it
     const float heartW = buttonH;
     float searchW = 150.0f * s;
@@ -1831,6 +1833,7 @@ void App::drawTitleStrip(const ShellGeometry& g) {
         if (heart) w += heartW + 8.0f * s;
         if (quickSave) w += buttonW(tr("Save Snapshot")) + 8.0f * s;
         if (maya) w += buttonW((std::string(ICON_LC_SEND "  ") + tr("Send to Maya")).c_str()) + 8.0f * s;
+        if (daz) w += buttonW(dazLabel.c_str()) + 8.0f * s;
         if (mayaLink) w += buttonW(linkLabel.c_str()) + 8.0f * s;
         return w;
     };
@@ -1848,6 +1851,7 @@ void App::drawTitleStrip(const ShellGeometry& g) {
     if (!fits()) searchW = buttonH + 4.0f * s;
     if (!fits()) maya = false;
     if (!fits()) docName = false;
+    if (!fits()) daz = false;
     const float rightX = g.title.w - 8.0f * s - rightWidth();
 
     // The version, small and dim beside the name (support screenshots); a beta's or a dev build's tag in the accent.
@@ -1989,6 +1993,11 @@ void App::drawTitleStrip(const ShellGeometry& g) {
         if (ImGui::Button(linkLabel.c_str(), ImVec2(0, buttonH))) stopMayaLink();
         ImGui::PopStyleColor(3);
         ui::HelpText("Live link on", nullptr, "Click to turn the Maya Live link off.", "Top bar");
+        ImGui::SameLine(0.0f, 8.0f * s);
+    }
+    if (daz) {
+        if (ImGui::Button(dazLabel.c_str(), ImVec2(0, buttonH))) sendDazBack();
+        ui::HelpAction(*this, "file.send_daz");
         ImGui::SameLine(0.0f, 8.0f * s);
     }
     if (maya) {
@@ -2979,6 +2988,17 @@ void App::drawStatusBar(const ShellGeometry& g) {
     if (mayaLink) right = linkX - 10.0f * s;
     if (maya) barSpans_.push_back({mayaX, mayaX + mayaW});
     if (mayaLink) barSpans_.push_back({linkX, linkX + linkW});
+    // Came from DAZ Studio or Poser: Send back, always drawn (on a narrow window over the room the menus leave).
+    const bool daz = dazLinked();
+    const std::string dazText = daz ? (caps ? upper(dazBackLabel()) : dazBackLabel()) : std::string();
+    std::string dazLabel = std::string(ICON_LC_SEND) + " " + dazText;
+    if (daz && right - (textW(monoSmall, dazLabel) + 16.0f * s) <= menusEnd) dazLabel = ICON_LC_SEND;
+    const float dazW = daz ? textW(monoSmall, dazLabel) + 16.0f * s : 0.0f;
+    const float dazX = right - dazW;
+    if (daz) {
+        right = dazX - 10.0f * s;
+        barSpans_.push_back({dazX, dazX + dazW});
+    }
     // The quiet heart (Help > Support SculptForge; a member's badge), left of the rest: the first thing to give way,
     // while the modules still have their room beside the menus.
     const float heartW = buttonH, heartX = right - heartW;
@@ -3336,6 +3356,17 @@ void App::drawStatusBar(const ShellGeometry& g) {
             }
         }
         ui::HelpAction(*this, "file.send_maya");
+    }
+
+    if (daz) {
+        ImGui::SetCursorScreenPos(ImVec2(dazX, o.y + (h - buttonH) * 0.5f));
+        const bool clicked = ImGui::InvisibleButton("##daz.back_title", ImVec2(dazW, buttonH));
+        const bool hovered = ImGui::IsItemHovered();
+        const ImVec2 p = ImGui::GetItemRectMin();
+        dl->AddRectFilled(p, ImVec2(p.x + dazW, p.y + buttonH), theme::u32(hovered ? theme::accentHover : theme::accent));
+        textAt(monoSmall, p.x + 8.0f * s, ImVec4(0.08f, 0.05f, 0.03f, 1.0f), dazLabel);
+        if (clicked) sendDazBack();
+        ui::HelpAction(*this, "file.send_daz");
     }
 
     if (heart) drawSupportHeart(ImVec2(heartX, o.y + (h - buttonH) * 0.5f), heartW, dl);

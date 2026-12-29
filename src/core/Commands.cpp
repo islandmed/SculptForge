@@ -80,6 +80,7 @@
 #include "io/BlenderCommands.h"
 #include "io/BridgeCommands.h"
 #include "io/BridgeIO.h"
+#include "io/DazBridge.h"
 #include "io/MayaCommands.h"
 #include "io/ObjIO.h"
 #include "io/PlyIO.h"
@@ -1099,6 +1100,7 @@ CommandRegistry::CommandRegistry() {
     registerBridgeCommands(*this); // bridge_import/export/send/receive, export_stl (io/BridgeCommands.cpp)
     registerBlenderCommands(*this); // blender_send/receive (io/BlenderCommands.cpp)
     registerMayaCommands(*this); // maya_send/receive (io/MayaCommands.cpp)
+    registerDazCommands(*this);  // daz_send/receive (io/DazBridge.cpp)
     registerBakeCommands(*this); // bake (core/Bake.cpp)
     registerGarmentCommands(*this); // garment_* (core/GarmentCommands.cpp)
     registerGarmentDrapeCommands(*this); // garment_place, garment_drape (core/GarmentDrape.cpp)

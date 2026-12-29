@@ -98,6 +98,7 @@
 #include "core/Texture.h"
 #include "io/ArExport.h"
 #include "io/MayaBridge.h"
+#include "io/DazBridge.h"
 #include "io/UsdWatch.h"
 #include "ai/ArtCraft.h"
 #include "link/MayaLink.h"
@@ -128,6 +129,7 @@
 #include <random>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -2857,6 +2859,33 @@ private:
     // 3ds Max bridge (PanelMax.cpp, io/FolderBridge.h, integrations/max): the Maya bridge's folder design without
     // Live and the link: off until the user picks an exchange folder (uiPrefs_.maxFolder); with Get automatically
     // on, that one folder's manifest is checked every 250 ms.
+    // DAZ Studio and Poser bridge (PanelDaz.cpp, io/DazBridge.h): off until its scripts are set up.
+    enum class DazAlert { None, Dyntopo, Changed, NotSent };
+    struct DazSetup {
+        std::string app, folder;
+        std::vector<PoseFile> files;
+        bool replace = false;
+    };
+    bool dazLinked() const;          // a Part came from DAZ Studio or Poser: Send back is on the top bar
+    std::string dazBackLabel() const; // "Send back to DAZ Studio"
+    void drawDazMenu();
+    void pollDaz();
+    bool dazWaiting() const; // a script started us with a figure waiting
+    void watchDazPoints();
+    void sendDazBack();
+    void receiveFromDaz();
+    void chooseDazLibraryFolder(const std::string& appId);
+    void setDazLibraryFolder(const std::string& appId, const std::string& folder); // shows what would be written
+    void drawDazDialogs();
+    std::optional<DazSetup> dazSetup_;
+    DazAlert dazAlert_ = DazAlert::None;
+    std::string dazAlertApp_, dazPickApp_;
+    std::unordered_set<uint32_t> dazWarnedDyntopo_, dazWarnedPoints_; // Part ids: each is told once
+    uint32_t dazCheckedPart_ = 0;
+    uint64_t dazCheckedRevision_ = 0;
+    bool dazAutoReceive_ = true;
+    Uint64 dazLastPollNs_ = 0, dazLastBeatNs_ = 0;
+    long long dazManifestStamp_[2] = {0, 0};
     void drawMaxMenu();
     void pollMax();
     void sendToMax();
