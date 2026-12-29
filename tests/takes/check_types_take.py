@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# ui_picture_stroke_types: Drag Stamp and Slide Stamp on the drawn picture, played in the app's own loop. Two crossing strokes of each, twice:
+# ui_picture_stroke_types: Spray, Drag Stamp and Slide Stamp on the drawn picture, played in the app's own loop. Two crossing strokes of each, twice:
 # "waited" (the second after the first is on the mesh) and "early" (pressed while it is being laid: done again there). Both are on the picture, the
-# picture as the pen left it is the mesh's frame of the same stroke, and early ends where waited does (the same stamps).
+# picture as the pen left it is the mesh's frame of the same stroke, and early ends where waited does (the same spray, the same stamps).
 #   check_types_take.py APP OUT_DIR
 import glob, os, shutil, struct, subprocess, sys
 
@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from picture_off import off
 
 app, root = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
-TYPES = ["drag_stamp", "slide_stamp"]  # (Spray is still refused: at 45 degrees it lays unlike today's brush)
+TYPES = ["spray", "drag_stamp", "slide_stamp"]
 STROKES = ["0.40 0.44 0.56 0.52", "0.40 0.54 0.56 0.44"]
 fails = []
 
@@ -44,7 +44,7 @@ def play(kind, early):
     done = ["wait_value picture_strokes_waiting == 0 60", "wait_value stroke_draining == 0 60", "wait_idle 30"]
     lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "camera 0 0", "key f", "wait_idle 30", "brush_size 30",
              f"action stroke.type.{kind}", "wait 1", "run export_ply path=before.ply", "wait_idle 30", f"drag_frames {STROKES[0]} 8 first"]
-    lines += ["wait_value picture_strokes_waiting == 1 2"] if early else done
+    lines += ["wait_value picture_strokes_waiting == 1 2"] if early else done + ["wait 3"]  # (the mesh's shot of the first: 40 frames at rest)
     lines += [f"drag_frames {STROKES[1]} 8 second"] + done + ["wait 3"] + ["run export_ply path=after.ply", "wait_idle 30"]
     script = os.path.join(out, "case.sfui")
     with open(script, "w") as f:

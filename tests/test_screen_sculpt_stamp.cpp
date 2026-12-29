@@ -222,7 +222,7 @@ Result compare(Kind kind, float folds, float tilt, float strength, int strokes, 
 }
 
 // Spray is refused on the picture while this is false: its cells are played and printed, and checked as soon as it is let in.
-constexpr bool kSprayLetIn = false;
+constexpr bool kSprayLetIn = true;
 // Where today's brush differs from itself (half a pixel aside) by more than the bar, the bar is 1.1 times that.
 float bar(const Result& r) { return std::max(0.08f, 1.1f * r.itself); }
 
