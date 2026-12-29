@@ -19,7 +19,7 @@
   <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/">
   <meta property="og:locale" content="ja_JP">
   <link rel="stylesheet" href="../i18n.css?v=3">
-  <script>window.SF_T={"Android: being prepared for Google Play": "Android: Google Playでの公開を準備中", "{button} for {os}": "{os}版を{button}", "By {name}.": "制作: {name}", "See the challenge on Discord": "Discordでチャレンジを見る", "{title} by {name}.": "{title}（制作: {name}）", "Shared with permission.": "許可を得て掲載しています。", "askNK's video review of SculptForge": "askNKによるSculptForgeのビデオレビュー", "Close": "閉じる", "Your download is starting. It's free, and it stays free.": "ダウンロードが始まります。無料で、これからもずっと無料です。", "Members fund the work. $5 a month, or $48 a year: you get a vote on what is built next.": "開発はメンバーが支えています。月額$5または年額$48で、次に何を作るかの投票に参加できます。", "See what members get →": "メンバー特典を見る →"}</script>
+  <script>window.SF_T={"Coming to iPad and Android": "iPad版とAndroid版は近日登場", "{button} for {os}": "{os}版を{button}", "By {name}.": "制作: {name}", "See the challenge on Discord": "Discordでチャレンジを見る", "{title} by {name}.": "{title}（制作: {name}）", "Shared with permission.": "許可を得て掲載しています。", "Ken Brilliant's SculptForge tutorial": "Ken BrilliantによるSculptForgeチュートリアル", "Close": "閉じる", "Your download is starting. It's free, and it stays free.": "ダウンロードが始まります。無料で、これからもずっと無料です。", "Members fund the work. $5 a month, or $48 a year: you get a vote on what is built next.": "開発はメンバーが支えています。月額$5または年額$48で、次に何を作るかの投票に参加できます。", "See what members get →": "メンバー特典を見る →"}</script>
   <script>
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
@@ -57,8 +57,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="../style.css?v=47">
-  <link rel="stylesheet" href="../home.css?v=9">
+  <link rel="stylesheet" href="../style.css?v=48">
+  <link rel="stylesheet" href="../home.css?v=10">
   <link rel="preload" as="image" type="image/avif" imagesrcset="../media/home-lion-gold-640.avif 640w, ../media/home-lion-gold-960.avif 960w, ../media/home-lion-gold-1280.avif 1280w" imagesizes="(min-width: 900px) 620px, 100vw" fetchpriority="high">
   <script src="../motion.js?v=16" defer></script>
   <script src="../testimonials.js?v=3" defer></script>
@@ -117,20 +117,21 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <!-- hero-news:end -->
           <h1 id="h1">スカルプトを<em>自由に。</em></h1>
           <p class="ha-sub">アーティストによる、アーティストのためのアプリ。</p>
-          <p class="ha-what">Windows、macOS、Linuxで無料。Android版SculptForgeはGoogle Playでの公開に向けて準備中です。</p>
+          <p class="ha-what">Windows、macOS、Linuxで無料。</p>
+          <p class="ha-soon">iPad版とAndroid版は近日登場</p>
           <div class="ctas ha-ctas">
             <a class="btn primary big" id="dl-main" href="#download" data-label="無料でダウンロード">無料でダウンロード</a>
             <a class="btn big" href="how-its-built.html">SculptForgeの作られ方</a>
           </div>
-          <div class="plat-row ha-row" role="group" aria-label="お使いのプラットフォーム向けにダウンロード"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>インストーラー</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon・Intel対応</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage、.deb、.rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play（準備中）</span></a></div>
+          <div class="plat-row ha-row" role="group" aria-label="お使いのプラットフォーム向けにダウンロード"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>インストーラー</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon・Intel対応</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage、.deb、.rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>iPad版とAndroid版は近日登場</span></a></div>
         </div>
       </div>
     </section>
     <div class="wrap">
       <div class="ha-picker" aria-labelledby="pk-t">
-        <div><h2 id="pk-t">SculptForgeをダウンロード</h2><p>Windows、macOS、Linuxで無料。Android版SculptForgeはGoogle Playでの公開に向けて準備中です。</p></div>
+        <div><h2 id="pk-t">SculptForgeをダウンロード</h2><p>Windows、macOS、Linuxで無料。</p></div>
         <p style="text-align:right"><a href="../guide/first-sculpt.html">スカルプトは初めてですか？ 最初のスカルプトガイドから始めましょう →</a></p>
-        <div class="plat-row" role="group" aria-label="お使いのプラットフォーム向けにダウンロード"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>インストーラー</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon・Intel対応</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage、.deb、.rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play（準備中）</span></a></div>
+        <div class="plat-row" role="group" aria-label="お使いのプラットフォーム向けにダウンロード"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>インストーラー</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon・Intel対応</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage、.deb、.rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>iPad版とAndroid版は近日登場</span></a></div>
       </div>
     </div>
     <section class="ha-head" id="new-alphas" aria-labelledby="ph-t">
@@ -210,7 +211,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <li><a class="ha-card" href="../guide/garments.html"><span class="t"><strong>衣服とクロス</strong>実寸大の型紙をクロスブラシでドレープできます。</span></a></li>
           <li><a class="ha-card" href="../guide/brush-lab.html"><span class="t"><strong>オプションのAIブラシ</strong>作りたいブラシを言葉で説明するだけでBrush Labが生成します。お使いのプロバイダーを利用でき、アカウント不要。スイッチひとつでAIをオフにできます。</span></a></li>
         </ul>
-        <p class="stand-foot" style="margin-top:26px;color:var(--muted)">Linux、macOS、Windowsで無料・オープンソース（GPL v3）。Android版はGoogle Playでの公開に向けて準備中です。<a href="../guide/whats-new.html">数日おきに新バージョンを公開 →</a></p>
+        <p class="stand-foot" style="margin-top:26px;color:var(--muted)">Linux、macOS、Windowsで無料のオープンソース（GPL v3）。<a href="../guide/whats-new.html">数日ごとに新バージョン →</a></p>
         <p style="margin:8px 0 0;color:var(--muted)">AIを使いたくない場合は、<strong>環境設定 &gt; AI</strong>からすべてのAI機能をオフにできます。<a href="ai.html">AIツールについて</a></p>
       </div>
     </section>
@@ -269,11 +270,11 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
 
     <section id="demos" class="ha-sec" aria-labelledby="vid-t">
       <div class="wrap ha-yt-grid">
-        <div><p class="eyebrow">動画を見る</p><h2 id="vid-t">最初から最後までの徹底レビュー。</h2><p class="ha-lead">独立系アーティストがSculptForgeを実際に使いながら紹介します。</p></div>
-        <figure class="hero-video hero-yt ha-yt" id="hero-yt" data-embed="https://www.youtube-nocookie.com/embed/8oMCKB_7TRs?rel=0&amp;autoplay=1">
-          <div class="hero-yt-box"><button type="button" class="hero-yt-play" aria-label="askNKのレビューをYouTubeで再生"><svg viewBox="0 0 68 48" width="68" height="48" aria-hidden="true"><path d="M66.5 7.7a8.5 8.5 0 0 0-6-6C55.2.3 34 .3 34 .3S12.8.3 7.5 1.7a8.5 8.5 0 0 0-6 6C0 13 0 24 0 24s0 11 1.5 16.3a8.5 8.5 0 0 0 6 6C12.8 47.7 34 47.7 34 47.7s21.2 0 26.5-1.4a8.5 8.5 0 0 0 6-6C68 35 68 24 68 24s0-11-1.5-16.3z" fill="#f28c3c"/><path d="M27 34V14l18 10z" fill="#fff"/></svg><span>レビューを見る</span></button></div>
-          <noscript><p class="hero-credit"><a href="https://www.youtube.com/watch?v=8oMCKB_7TRs" rel="noopener">askNKのレビューをYouTubeで見る</a></p></noscript>
-          <figcaption class="hero-credit"><a href="https://www.youtube.com/watch?v=8oMCKB_7TRs" rel="noopener">askNK</a>によるYouTubeのビデオレビュー。再生ボタンを押したときだけYouTubeから読み込まれます。</figcaption>
+        <div><p class="eyebrow">動画を見る</p><h2 id="vid-t">最初から最後まで見られるチュートリアル。</h2><p class="ha-lead">独立系アーティストがSculptForgeでの制作の進め方を紹介します。</p><p class="ha-featured">InspirationTuts、VOIDART SCHOOL、<a href="#video-asknk">askNK</a>で紹介されました</p></div>
+        <figure class="hero-video hero-yt ha-yt" id="hero-yt" data-embed="https://www.youtube-nocookie.com/embed/hRX9KxsMDxg?rel=0&amp;autoplay=1">
+          <div class="hero-yt-box"><button type="button" class="hero-yt-play" aria-label="Ken BrilliantのチュートリアルをYouTubeで再生"><svg viewBox="0 0 68 48" width="68" height="48" aria-hidden="true"><path d="M66.5 7.7a8.5 8.5 0 0 0-6-6C55.2.3 34 .3 34 .3S12.8.3 7.5 1.7a8.5 8.5 0 0 0-6 6C0 13 0 24 0 24s0 11 1.5 16.3a8.5 8.5 0 0 0 6 6C12.8 47.7 34 47.7 34 47.7s21.2 0 26.5-1.4a8.5 8.5 0 0 0 6-6C68 35 68 24 68 24s0-11-1.5-16.3z" fill="#f28c3c"/><path d="M27 34V14l18 10z" fill="#fff"/></svg><span>チュートリアルを見る</span></button></div>
+          <noscript><p class="hero-credit"><a href="https://www.youtube.com/watch?v=hRX9KxsMDxg" rel="noopener">Ken BrilliantのチュートリアルをYouTubeで見る</a></p></noscript>
+          <figcaption class="hero-credit"><a href="https://www.youtube.com/@KBrilliant" rel="noopener">Ken Brilliant</a>（Brilliant Creations）によるYouTubeのチュートリアル動画。再生ボタンを押したときだけYouTubeから読み込まれます。</figcaption>
         </figure>
       </div>
     </section>
@@ -285,47 +286,69 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <h2 id="cv-title">コミュニティから</h2>
         <p class="section-lede">SculptForgeを使うアーティストによるウォークスルーや実験動画。再生ボタンを押したときだけYouTubeから読み込まれます。</p>
         <div class="cv-grid">
-          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/hNL7kkXLaD4?rel=0&amp;autoplay=1" data-title="高解像度スカルプトからゲームエンジン向けアセット作成までを追う、SculptForgeの図解ウォークスルー。">
+          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/1AGtoQLNjlw?rel=0&amp;autoplay=1" data-title="噛みつくクリスマスボール：SculptForgeで制作したスカルプトのタイムラプス。">
             <div class="cv-media">
-              <img src="../media/cv-hNL7kkXLaD4.jpg" alt="" width="1280" height="720" loading="lazy" decoding="async">
-              <button type="button" class="cv-play" aria-label="再生: 高解像度スカルプトからゲームエンジン向けアセット作成までを追う、SculptForgeの図解ウォークスルー。"><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>再生</span></button>
+              <p class="cv-plain" aria-hidden="true" translate="no">The Blender Ghost</p>
+              <button type="button" class="cv-play" aria-label="再生: 噛みつくクリスマスボール：SculptForgeで制作したスカルプトのタイムラプス。"><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>再生</span></button>
             </div>
             <div class="cv-body">
-              <p class="cv-caption">高解像度スカルプトからゲームエンジン向けアセット作成までを追う、SculptForgeの図解ウォークスルー。</p>
-              <p class="cv-by">制作: <a href="https://www.youtube.com/@alexander-hitt" rel="noopener" translate="no">Alex Hitt</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=hNL7kkXLaD4" rel="noopener">YouTubeで見る</a></p>
-              <details class="cv-note"><summary>この動画以降の変更（11月16日）</summary><ul><li>スカルプトレイヤーをシェイプキーとしてBlenderと相互連携できるようになりました（0.13.10）。<a href="../guide/blender.html">詳細</a></li><li>スプラットがビューポートで視点依存の色を表示するようになりました（0.13.8、Essentialティアを除く）。.splatファイルには引き続き含まれません。<a href="../guide/scan-to-splat.html">詳細</a></li><li>Windowsのコード署名は準備中です。稼働するまでビルドは未署名のままとなります。<a href="../code-signing.html">詳細</a></li></ul><p>引き続き該当: ベンチマーク数値は当チームによる計測値です。生データは<a href="benchmarks/">ベンチマークページ</a>で公開しています。</p></details>
-            </div>
-          </article>
-          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/qiNPiWJ5PRM?rel=0&amp;autoplay=1" data-title="SculptForgeのスカルプト、ペイント、AI生成、Blenderブリッジの図解概要。">
-            <div class="cv-media">
-              <img src="../media/cv-qiNPiWJ5PRM.jpg" alt="" width="1280" height="720" loading="lazy" decoding="async">
-              <button type="button" class="cv-play" aria-label="再生: SculptForgeのスカルプト、ペイント、AI生成、Blenderブリッジの図解概要。"><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>再生</span></button>
-            </div>
-            <div class="cv-body">
-              <p class="cv-caption">SculptForgeのスカルプト、ペイント、AI生成、Blenderブリッジの図解概要。</p>
-              <p class="cv-by">制作: <a href="https://www.youtube.com/@alexander-hitt" rel="noopener" translate="no">Alex Hitt</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=qiNPiWJ5PRM" rel="noopener">YouTubeで見る</a></p>
+              <p class="cv-caption">噛みつくクリスマスボール：SculptForgeで制作したスカルプトのタイムラプス。</p>
+              <p class="cv-by">制作: <a href="https://www.youtube.com/@theblenderghost" rel="noopener" translate="no">The Blender Ghost</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=1AGtoQLNjlw" rel="noopener">YouTubeで見る</a></p>
               
             </div>
           </article>
-          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/AL5q4gKyiZc?rel=0&amp;autoplay=1" data-title="Blob-It PythonスクリプトがSculptForge上で頭部を組み立てる画面録画。">
+          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/JtvzflHJ9iI?rel=0&amp;autoplay=1" data-title="ポリゴンモードと押し出しによるハードサーフェスモデリングを約3分で。">
             <div class="cv-media">
-              <img src="../media/cv-AL5q4gKyiZc.jpg" alt="" width="1280" height="720" loading="lazy" decoding="async">
-              <button type="button" class="cv-play" aria-label="再生: Blob-It PythonスクリプトがSculptForge上で頭部を組み立てる画面録画。"><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>再生</span></button>
+              <p class="cv-plain" aria-hidden="true" translate="no">VOIDART SCHOOL</p>
+              <button type="button" class="cv-play" aria-label="再生: ポリゴンモードと押し出しによるハードサーフェスモデリングを約3分で。"><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>再生</span></button>
             </div>
             <div class="cv-body">
-              <p class="cv-caption">Blob-It PythonスクリプトがSculptForge上で頭部を組み立てる画面録画。</p>
-              <p class="cv-by">制作: <a href="https://www.youtube.com/@tpqztpqz5738" rel="noopener" translate="no">TPQZ</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=AL5q4gKyiZc" rel="noopener">YouTubeで見る</a></p>
+              <p class="cv-caption">ポリゴンモードと押し出しによるハードサーフェスモデリングを約3分で。</p>
+              <p class="cv-by">制作: <a href="https://www.youtube.com/@voidartschool" rel="noopener" translate="no">VOIDART SCHOOL</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=JtvzflHJ9iI" rel="noopener">YouTubeで見る</a></p>
               
             </div>
           </article>
-          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/hfWLzIDPz9I?rel=0&amp;autoplay=1" data-title="工場が閉まった後に目覚めるおもちゃのトナカイ：SculptForgeで制作したスカルプトのタイムラプス。">
+          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/2qkYWvzBn2w?rel=0&amp;autoplay=1" data-title="スカルプトからハードサーフェスのパーツへ：抽出、ボクセルリメッシュ、クアッドリメッシュ。">
             <div class="cv-media">
-              <img src="../media/cv-hfWLzIDPz9I.jpg" alt="" width="1280" height="720" loading="lazy" decoding="async">
-              <button type="button" class="cv-play" aria-label="再生：工場が閉まった後に目覚めるおもちゃのトナカイ：SculptForgeで制作したスカルプトのタイムラプス。"><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>再生</span></button>
+              <p class="cv-plain" aria-hidden="true" translate="no">VOIDART SCHOOL</p>
+              <button type="button" class="cv-play" aria-label="再生: スカルプトからハードサーフェスのパーツへ：抽出、ボクセルリメッシュ、クアッドリメッシュ。"><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>再生</span></button>
             </div>
             <div class="cv-body">
-              <p class="cv-caption">工場が閉まった後に目覚めるおもちゃのトナカイ：SculptForgeで制作したスカルプトのタイムラプス。</p>
-              <p class="cv-by">制作: <a href="https://www.youtube.com/@theblenderghost" rel="noopener" translate="no">The Blender Ghost</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=hfWLzIDPz9I" rel="noopener">YouTubeで見る</a></p>
+              <p class="cv-caption">スカルプトからハードサーフェスのパーツへ：抽出、ボクセルリメッシュ、クアッドリメッシュ。</p>
+              <p class="cv-by">制作: <a href="https://www.youtube.com/@voidartschool" rel="noopener" translate="no">VOIDART SCHOOL</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=2qkYWvzBn2w" rel="noopener">YouTubeで見る</a></p>
+              
+            </div>
+          </article>
+          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/R3zj1hoZLPo?rel=0&amp;autoplay=1" data-title="最初の形から作るドラゴン、Linuxでのスカルプト：タイムラプス、パート1。">
+            <div class="cv-media">
+              <p class="cv-plain" aria-hidden="true" translate="no">Hey3DPrintIt</p>
+              <button type="button" class="cv-play" aria-label="再生: 最初の形から作るドラゴン、Linuxでのスカルプト：タイムラプス、パート1。"><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>再生</span></button>
+            </div>
+            <div class="cv-body">
+              <p class="cv-caption">最初の形から作るドラゴン、Linuxでのスカルプト：タイムラプス、パート1。</p>
+              <p class="cv-by">制作: <a href="https://www.youtube.com/@Hey3DPrintIt" rel="noopener" translate="no">Hey3DPrintIt</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=R3zj1hoZLPo" rel="noopener">YouTubeで見る</a></p>
+              
+            </div>
+          </article>
+          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/qioc1cxvRkA?rel=0&amp;autoplay=1" data-title="ドラゴン、パート2：仕上げのディテールとペイント。">
+            <div class="cv-media">
+              <p class="cv-plain" aria-hidden="true" translate="no">Hey3DPrintIt</p>
+              <button type="button" class="cv-play" aria-label="再生: ドラゴン、パート2：仕上げのディテールとペイント。"><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>再生</span></button>
+            </div>
+            <div class="cv-body">
+              <p class="cv-caption">ドラゴン、パート2：仕上げのディテールとペイント。</p>
+              <p class="cv-by">制作: <a href="https://www.youtube.com/@Hey3DPrintIt" rel="noopener" translate="no">Hey3DPrintIt</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=qioc1cxvRkA" rel="noopener">YouTubeで見る</a></p>
+              
+            </div>
+          </article>
+          <article class="cv-card" id="video-asknk" data-embed="https://www.youtube-nocookie.com/embed/8oMCKB_7TRs?rel=0&amp;autoplay=1" data-title="SculptForgeの徹底レビュー（11月公開）。">
+            <div class="cv-media">
+              <p class="cv-plain" aria-hidden="true" translate="no">askNK</p>
+              <button type="button" class="cv-play" aria-label="再生: SculptForgeの徹底レビュー（11月公開）。"><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>再生</span></button>
+            </div>
+            <div class="cv-body">
+              <p class="cv-caption">SculptForgeの徹底レビュー（11月公開）。</p>
+              <p class="cv-by">制作: <a href="https://www.youtube.com/@asknk" rel="noopener" translate="no">askNK</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=8oMCKB_7TRs" rel="noopener">YouTubeで見る</a></p>
               
             </div>
           </article>
@@ -409,7 +432,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <a class="dl" href="https://github.com/islandmed/SculptForge/tree/main/packaging/arch">
             <strong>Arch Linux</strong><span>PKGBUILD · <code>makepkg -si</code></span></a>
           <a class="dl" id="android" href="support.html">
-            <strong>Android: Google Playでの公開を準備中</strong><span>Google Playではまだ公開されていません · タブレット、スマートフォン、Chromebook対応</span></a>
+            <strong>iPad版とAndroid版は近日登場</strong><span>ストアではまだ公開されていません</span></a>
           <a class="dl vfx-dl" href="https://github.com/islandmed/SculptForge/releases/latest">
             <strong>VFX Reference Platform</strong><span>CY2026（Rocky 8）&amp; CY2027（Rocky 9）· Pythonモジュール付き.tar.gz</span></a>
           <a class="dl" href="https://github.com/islandmed/SculptForge/blob/main/docs/studios.md#deploying-with-rez">
@@ -417,7 +440,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         </div>
         <p class="fine">各ボタンから最新版をダウンロードできます。<a href="https://github.com/islandmed/SculptForge/tree/main/install#install-sculptforge">すべてのダウンロード</a>（ARM64、ワンコマンドインストール）· macOSでは <code>brew install --cask islandmed/tap/sculptforge</code> も利用可能 · <a href="https://github.com/islandmed/SculptForge/releases">旧バージョン</a>。</p>
         <p class="fine">インターフェースはEnglish、Deutsch、Español、Français、Italiano、Português (Brasil)、日本語、한국어、Русский、简体中文、繁體中文に対応しています（編集 &gt; 環境設定 &gt; インターフェース &gt; 言語。SculptForgeがお使いのPCの言語に対応していれば、その言語で起動します）。<a href="../getting-started-ja.html" hreflang="ja" lang="ja">日本語のはじめ方</a>。</p>
-        <p class="fine"><strong>Android版SculptForgeはGoogle Playでの公開に向けて準備中です。ストアページが公開されるまで、Google Playからダウンロードできるものはありません。</strong></p>
+        <p class="fine"><strong>iPad版とAndroid版は近日登場。ストアページが公開されるまで、そこからダウンロードできるものはありません。</strong></p>
         <p class="fine">パッケージマネージャー: Homebrewとwingetは公開済み。Omarchyは審査中。AURパッケージは準備完了・公開待ち。aptとdnfリポジトリは構築中です。状況: <a href="../guide/installing.html">インストールガイド</a>。</p>
         <p class="fine">ビルドはまだコード署名されていません。SignPath Foundationを通じたWindowsのコード署名を準備中です（<a href="../code-signing.html">コード署名ポリシー</a>）。</p>
         <p class="fine">macOSでは初回のみアプリを右クリックして<em>開く</em>を選択してください。WindowsでSmartScreenが表示された場合は、<em>詳細情報 → 実行</em>を選択してください。<a href="https://github.com/islandmed/SculptForge#building">ソースからビルド</a>することもできます。</p>
@@ -496,7 +519,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
       if (!p) return;
       ["dl-main", "dl-main-2"].forEach(function (id) {
         var b = document.getElementById(id); if (!b) return;
-        b.textContent = os === "android" ? sft("Android: being prepared for Google Play") : sft("{button} for {os}", { button: b.dataset.label, os: names[os] }); b.href = p.getAttribute("href");
+        b.textContent = os === "android" ? sft("Coming to iPad and Android") : sft("{button} for {os}", { button: b.dataset.label, os: names[os] }); b.href = p.getAttribute("href");
       });
     })();
     // Challenge winners: from challenge-winners.json (month, theme, name, image, Discord post); hidden while the file has none.
@@ -555,7 +578,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
       btn.addEventListener("click", function () {
         var f = document.createElement("iframe");
         f.src = fig.getAttribute("data-embed");
-        f.title = sft("askNK's video review of SculptForge");
+        f.title = sft("Ken Brilliant's SculptForge tutorial");
         f.allow = "accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen";
         f.allowFullscreen = true;
         f.referrerPolicy = "strict-origin-when-cross-origin";

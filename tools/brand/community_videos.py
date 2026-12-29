@@ -27,17 +27,20 @@ def note(v):
 
 def card(v):
     e = html.escape
-    for k in ("id", "caption", "by", "channel", "thumb"):
+    for k in ("id", "caption", "by", "channel"):
         if not v.get(k):
             sys.exit(f"community-videos.json: entry missing {k}: {v}")
     if not re.fullmatch(r"[A-Za-z0-9_-]{11}", v["id"]):
         sys.exit(f"community-videos.json: bad video id {v['id']}")
-    if not (ROOT / "website" / v["thumb"]).exists():
+    if v.get("thumb") and not (ROOT / "website" / v["thumb"]).exists():
         sys.exit(f"community-videos.json: no thumbnail website/{v['thumb']}")
     watch = f"https://www.youtube.com/watch?v={v['id']}"
-    return f'''          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/{v['id']}?rel=0&amp;autoplay=1" data-title="{e(v['caption'])}">
+    picture = (f'<img src="{e(v["thumb"])}" alt="" width="1280" height="720" loading="lazy" decoding="async">' if v.get("thumb")
+               else f'<p class="cv-plain" aria-hidden="true" translate="no">{e(v["by"])}</p>')
+    anchor = f' id="{e(v["anchor"])}"' if v.get("anchor") else ""
+    return f'''          <article class="cv-card"{anchor} data-embed="https://www.youtube-nocookie.com/embed/{v['id']}?rel=0&amp;autoplay=1" data-title="{e(v['caption'])}">
             <div class="cv-media">
-              <img src="{e(v['thumb'])}" alt="" width="1280" height="720" loading="lazy" decoding="async">
+              {picture}
               <button type="button" class="cv-play" aria-label="Play: {e(v['caption'])}"><span>{PLAY}Play</span></button>
             </div>
             <div class="cv-body">

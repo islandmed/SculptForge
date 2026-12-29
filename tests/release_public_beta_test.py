@@ -114,7 +114,7 @@ r, log = publish(GH_EXISTS="1")
 if r.returncode or any(l.startswith("release create") for l in log) or not any(l.startswith("release edit") for l in log):
     fail("a second run fills and shows the same release: " + repr(log))
 
-# only what sits beside the stable app: six files, and a missing one stops
+# only what sits beside the stable app: six files that say which beta they are, and a missing one stops
 KEEP = ["SculptForge-9.9.9-windows-x86_64.zip", "SculptForge-9.9.9-darwin-universal.dmg", "SculptForge-9.9.9-x86_64.AppImage",
         "SculptForge-9.9.9-aarch64.AppImage", "SculptForge-9.9.9-linux-x86_64.tar.gz", "SculptForge-9.9.9-linux-arm64.tar.gz"]
 names = [n for n in (ROOT / "tests" / "data" / "beta_release_assets.txt").read_text().split() if not n.startswith("SHA256SUMS")]
@@ -130,11 +130,15 @@ for missing in (None, *KEEP):
         if missing:
             if r.returncode == 0 or missing not in r.stdout:
                 fail(f"without {missing} the job must stop and name it: {r.stdout}{r.stderr}")
-        elif r.returncode or sorted(x.name for x in dist.iterdir()) != sorted(KEEP):
-            fail(f"want exactly {KEEP}, got {sorted(x.name for x in dist.iterdir()) if dist.is_dir() else r.stderr}")
+        elif r.returncode or sorted((x.name, x.read_text()) for x in dist.iterdir()) != sorted((n.replace("-9.9.9-", "-9.9.9-beta.1-"), n) for n in KEEP):
+            fail(f"want exactly {KEEP}, each named -9.9.9-beta.1-, got {sorted(x.name for x in dist.iterdir()) if dist.is_dir() else r.stderr}")
 
 # scripts/release.sh: the flag and the file agree
 SH = (ROOT / "scripts" / "release.sh").read_text(encoding="utf-8")
+# the workflow looks for the tested commit as far back as scripts/release.sh does: beta 1 had more wording commits than it read, and built an hour for nothing
+back = {int(n) for n in re.findall(r"rev-list --first-parent -n (\d+) \"\$sha~1\"", YML + SH)}
+if len(back) != 1:
+    fail(f"release.yml and scripts/release.sh look back a different number of commits: {sorted(back)}")
 fn = re.search(r"^public_agrees\(\) \{\n.*?^\}", SH, re.M | re.S)
 if not fn:
     fail("scripts/release.sh has no public_agrees")

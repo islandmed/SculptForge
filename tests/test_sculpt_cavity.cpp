@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The cavity terms that go to the graphics card with a stroke (Sculptor::strokeCurvature) are the mesh's own for every point the stroke marked, however it
-// moved them: by dabs, laid at the lift (moveVertices, a stroke on the picture) or as a grab. An older stroke's stood there: after an undo its shading came back
-// under the next stroke that was laid.
+// moved them: by dabs, laid at the lift (moveVertices) or as a grab. An older stroke's stood there: after an undo its shading came back
+// under the next stroke that was laid, and a smaller model's list is not one for this model.
 #include "TestHarness.h"
 #include "core/Commands.h"
 #include "core/Primitives.h"
@@ -11,6 +11,8 @@
 
 #include <cmath>
 #include <cstdio>
+#include <string>
+#include <vector>
 
 using namespace sf;
 
@@ -37,11 +39,12 @@ Terms termsOff(const Document& d) {
 } // namespace
 
 TEST(a_laid_stroke_after_an_undo_sends_its_own_cavity_terms) {
-    for (const std::string row : {"dabs", "laid", "grab", "dabs, symmetry", "laid, symmetry", "grab, symmetry"}) {
+    for (const std::string row : {"dabs", "laid", "grab", "dabs, symmetry", "laid, symmetry", "grab, symmetry",
+                                  "dabs, a smaller model before", "laid, a smaller model before", "grab, a smaller model before"}) {
         const std::string by = row.substr(0, 4);
-        const bool twice = row.size() > 4;
+        const bool twice = row.find("symmetry") != std::string::npos, other = row.find("smaller") != std::string::npos;
         const Symmetry sym{twice, false, false}; // (across X: both sides go through the same lay)
-        Document d = makeDoc(makeIcosphere(5));
+        Document d = makeDoc(makeIcosphere(other ? 4 : 5));
         const std::vector<glm::vec3> whole = d.mesh.positions;
         DabParams p;
         p.center = glm::vec3(0.1f, 0, std::sqrt(0.99f));
@@ -52,9 +55,8 @@ TEST(a_laid_stroke_after_an_undo_sends_its_own_cavity_terms) {
         CHECK(d.sculptor.strokeCurvature());
         const UndoRecord r = d.sculptor.endStroke();
         CHECK(!r.empty());
-        d.mesh.positions = whole; // (undone)
-        d.mesh.recomputeAllNormals();
-        d.bvh.refitAll(d.mesh);
+        if (other) d.mesh = makeIcosphere(6), d.bvh.build(d.mesh);
+        else d.mesh.positions = whole, d.mesh.recomputeAllNormals(), d.bvh.refitAll(d.mesh); // (undone)
         d.mesh.clearDirty();
 
         CHECK(d.sculptor.beginStroke(d.mesh, "Next"));
@@ -85,5 +87,60 @@ TEST(a_laid_stroke_after_an_undo_sends_its_own_cavity_terms) {
             CHECK(left > 100);
         }
         d.sculptor.endStroke();
+    }
+}
+
+TEST(invariant_what_was_sculpted_before_never_changes_a_laid_stroke) {
+    // On a dense ball: Cloth, laid points and a grab leave the same surface to the bit whether or not a smaller model was sculpted before, move nothing
+    // far from the brush, keep every normal of length one, keep both sides of a symmetric stroke alike, and send the mesh's own cavity terms.
+    for (const std::string by : {"cloth", "laid", "grab"}) {
+        std::vector<glm::vec3> first;
+        for (const bool before : {false, true}) {
+            Document d = makeDoc(makeIcosphere(before ? 4 : 6));
+            const Symmetry x{true, false, false};
+            DabParams p;
+            p.center = glm::vec3(0.4f, 0.0f, std::sqrt(0.84f));
+            p.radius = 0.25f;
+            p.strength = 0.8f;
+            if (before) {
+                d.sculptor.beginStroke(d.mesh, "Small");
+                d.sculptor.dab(d.mesh, d.bvh, BrushType::Standard, p, x);
+                d.sculptor.endStroke();
+                d.mesh = makeIcosphere(6), d.bvh.build(d.mesh);
+            }
+            d.mesh.clearDirty();
+            const std::vector<glm::vec3> start = d.mesh.positions;
+            CHECK(d.sculptor.beginStroke(d.mesh, "Next"));
+            if (by == "cloth") {
+                p.strokeDelta = glm::vec3(0.0f, 0.05f, 0.0f);
+                for (int i = 0; i < 3; ++i) d.sculptor.dab(d.mesh, d.bvh, BrushType::Cloth, p, x), p.center.y += 0.05f;
+            } else if (by == "laid") {
+                std::vector<uint32_t> points;
+                std::vector<glm::vec3> moves;
+                for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v)
+                    if (const float at = glm::distance(glm::vec3(std::abs(start[v].x), start[v].y, start[v].z), p.center); at < p.radius)
+                        points.push_back(v), moves.push_back(d.mesh.normals[v] * 0.02f * (1.0f - at / p.radius));
+                d.sculptor.moveVertices(d.mesh, d.bvh, points, moves);
+            } else {
+                d.sculptor.beginGrab(d.mesh, d.bvh, p, x);
+                d.sculptor.grab(d.mesh, d.bvh, glm::vec3(0.0f, 0.05f, 0.05f));
+            }
+            const Terms t = termsOff(d);
+            size_t moved = 0, far = 0, left = 0, right = 0, bent = 0;
+            for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) {
+                bent += std::abs(glm::length(d.mesh.normals[v]) - 1.0f) > 1e-3f;
+                if (d.mesh.positions[v] == start[v]) continue;
+                ++moved, ++(start[v].x < 0.0f ? left : right);
+                far += glm::distance(glm::vec3(std::abs(start[v].x), start[v].y, start[v].z), glm::vec3(0.4f, 0.0f, std::sqrt(0.84f))) > 4.0f * p.radius;
+            }
+            std::printf("  %s, %s: %zu points moved (%zu left, %zu right), %zu far away, %zu terms off\n", by.c_str(), before ? "a smaller model before" : "alone", moved, left, right,
+                        far, t.off);
+            CHECK(moved > 100 && far == 0 && bent == 0);
+            CHECK(std::max(left, right) - std::min(left, right) <= std::max(left, right) / 50);
+            CHECK(t.marked > 100 && t.off == 0);
+            if (before) CHECK(d.mesh.positions == first);
+            else first = d.mesh.positions;
+            d.sculptor.endStroke();
+        }
     }
 }
