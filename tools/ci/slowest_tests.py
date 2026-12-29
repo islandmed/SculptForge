@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The slowest tests of a ctest run, for the CI job summary: whole ctest entries, and the single tests inside the
 sculptforge_tests shards (their "[ OK ] name (N ms)" lines). Tells which test to split or move when a CI shard
-becomes the long pole.
+becomes the long pole. And what mac_driver_probe said (ctest shows nothing of a passed or skipped test): a test skipped on
+every Mac would be seen here.
 
   tools/ci/slowest_tests.py build/ctest.xml [N]     (ctest --output-junit ctest.xml writes it)
 """
@@ -36,7 +37,13 @@ def main(argv):
     print(f"\n| slowest tests inside sculptforge_tests | s |\n|---|---|")
     for t, name in inner[:n]:
         print(f"| {name} | {t:.1f} |")
+    print("".join(f"\n- {line}" for line in probes(root)))
     return 0
+
+
+def probes(root):
+    return [f"{case.get('name')}: {line}" for case in root.iter("testcase") for e in case.iter("system-out")
+            for line in re.findall(r"^mac_driver_probe: (.+)$", e.text or "", re.M)]
 
 
 def report(root):
@@ -55,6 +62,8 @@ def self_test():
     entries, inner = report(ET.fromstring(xml))
     assert entries == [(282.1, "sculptforge_tests_3of8"), (51.0, "ui_bake")], entries
     assert inner == [(120.5, "a"), (0.012, "b")], inner
+    said = ET.fromstring('<testsuite><testcase name="enc"><system-out>mac_driver_probe: virtual Mac, X is there\n[ RUN] c\n</system-out></testcase></testsuite>')
+    assert probes(said) == ["enc: virtual Mac, X is there"], probes(said)
     print("slowest_tests self-test ok")
     return 0
 

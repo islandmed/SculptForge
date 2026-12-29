@@ -1383,13 +1383,16 @@ if(SCULPTFORGE_BUILD_TESTS)
     set(own_entry --skip ${encoder_case})
     set(encoder_tmp ${CMAKE_CURRENT_BINARY_DIR}/test-tmp/os-video-encoder)
     file(MAKE_DIRECTORY ${encoder_tmp})
-    # The probe asks for that driver first. Gone: skipped, and it says so. There: a crash is the encoder's, and red.
+    # The probe asks for that driver first. Gone: skipped, and it says so. There: a crash is the encoder's, and red. Another scaler there: red, renamed?
     add_executable(mac_driver_probe tests/tools/mac_driver_probe.cpp)
     target_link_libraries(mac_driver_probe PRIVATE "-framework IOKit" "-framework CoreFoundation")
-    add_test(NAME os_video_encoder_mac COMMAND mac_driver_probe AppleM2ScalerParavirtDriver $<TARGET_FILE:sculptforge_tests> ${encoder_case})
-    add_test(NAME mac_driver_probe_skips COMMAND mac_driver_probe SfNoSuchDriver /bin/echo command ran)
-    set_tests_properties(mac_driver_probe_skips PROPERTIES TIMEOUT 30
-                         PASS_REGULAR_EXPRESSION "virtual Mac, SfNoSuchDriver is not there: SKIPPED;real Mac, SfNoSuchDriver is not there\ncommand ran")
+    add_test(NAME os_video_encoder_mac COMMAND mac_driver_probe AppleM2ScalerParavirtDriver Scaler $<TARGET_FILE:sculptforge_tests> ${encoder_case})
+    # Its own two ways out, asked for a driver there never was (a real Mac runs the command both times; the second skips where the scaler is gone).
+    add_test(NAME mac_driver_probe_skips COMMAND mac_driver_probe SfNoSuchDriver SfNoSuchKind /bin/echo command ran)
+    add_test(NAME mac_driver_probe_renamed COMMAND mac_driver_probe SfNoSuchDriver Scaler /bin/echo command ran)
+    set_tests_properties(mac_driver_probe_skips PROPERTIES TIMEOUT 30 PASS_REGULAR_EXPRESSION "SKIPPED, the driver is gone;real Mac, SfNoSuchDriver is not there\ncommand ran")
+    set_tests_properties(mac_driver_probe_renamed PROPERTIES TIMEOUT 30
+                         PASS_REGULAR_EXPRESSION "renamed. there is [A-Za-z0-9]*Scaler;SKIPPED, the driver is gone;real Mac, SfNoSuchDriver is not there\ncommand ran")
     set_tests_properties(os_video_encoder_mac PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "\n0 tests," # (case renamed: red, not empty)
                          ENVIRONMENT "TMPDIR=${encoder_tmp};TMP=${encoder_tmp};TEMP=${encoder_tmp};SF_TEST_AREA=")
   endif()

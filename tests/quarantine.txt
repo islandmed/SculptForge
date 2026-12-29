@@ -3,4 +3,5 @@
 # a date at most a week out and the follow-up task that fixes or deletes it (a line without a task quarantines nothing).
 # A real failure is never retried away silently: run.py's one rerun is logged in tests/flaky.md, and the entry stays there.
 # A last field (match) narrows it to one case: every FAIL line must hold it, so another seed of the same test blocks.
+# A crash that comes from the machine needs no line here: os_video_encoder_mac asks for the driver first (tests/tools/mac_driver_probe.cpp).
 # name                     | owner   | until      | task                      | why | match
