@@ -247,6 +247,10 @@ TEST(memory_ceiling_tier_uses_the_maximum) {
 
 // Freed small blocks stay in the heap's pages (resident, so Play's anonymous-memory vital counts them) until the trim.
 TEST(memory_trim_gives_freed_heap_back) {
+    if (SF_SANITIZED_BUILD) {                                      // (a sanitizer keeps freed memory back by design)
+        std::printf("  skipped: freed memory stays with the sanitizer\n");
+        return;
+    }
     constexpr size_t kBlocks = 600'000, kSize = 400;               // ~240 MB in small blocks
     std::vector<void*> blocks(kBlocks);
     for (void*& b : blocks) {

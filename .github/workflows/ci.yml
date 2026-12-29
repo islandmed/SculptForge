@@ -469,6 +469,31 @@ jobs:
         if: always()
         run: python tools/ci/slowest_tests.py build/ctest.xml | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
+      # macOS writes a report (.ips: every thread's stack) of a program that crashed. Kept whatever the verdict: a rerun may have passed. Only from
+      # GitHub's own machines: a report names the user's folders. The list in the log shows whether this Mac writes any (mac_driver_probe_crashes ends by a signal).
+      - name: Crash reports of the tests (macOS)
+        id: crash_reports
+        if: ${{ !cancelled() && runner.os == 'macOS' && runner.environment == 'github-hosted' && steps.test_macos.outcome != 'skipped' }}
+        continue-on-error: true
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          mkdir -p build/crash-reports
+          for d in "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports; do
+            echo "$d:"; ls -l "$d" 2>&1 | head -40 || true
+            find "$d" -maxdepth 1 -type f -name 'sculptforge*.ips' -exec cp {} build/crash-reports/ \; 2> /dev/null || true
+          done
+          echo "kept=$(find build/crash-reports -type f | wc -l | tr -d ' ')" | tee -a "$GITHUB_OUTPUT"
+      - name: Crash reports of the tests (upload)
+        if: ${{ !cancelled() && steps.crash_reports.outputs.kept != '' && steps.crash_reports.outputs.kept != '0' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crash-reports-${{ matrix.key }}-${{ matrix.shard }}-a${{ github.run_attempt }}
+          path: build/crash-reports
+          if-no-files-found: ignore
+          retention-days: 14
       # Pictures only of what failed (until 12-24 every job sent its whole folder, 3 to 7 GB, 2 to 7 min, and nothing read it; one was
       # cancelled in the upload after 905 green tests). The tests' verdict is in by here: neither step can change it.
       - name: Pictures of the failed tests
