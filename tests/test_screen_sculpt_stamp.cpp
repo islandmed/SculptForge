@@ -139,11 +139,14 @@ struct Result {
 Result compare(Kind kind, float folds, float tilt, float strength, int strokes, bool asIs = false) {
     Scene s = scene(folds, tilt);
     const bool uncovered = kind == Kind::Spray && folds == kRim && !asIs;
-    Mesh today = uncovered ? scene(kRimShells, tilt).mesh : s.mesh, over = today;
+    Mesh today = uncovered ? scene(kRimShells, tilt).mesh : s.mesh;
+    static const glm::vec2 kAside[4] = {{-0.5f, 0.0f}, {0.5f, 0.0f}, {0.0f, -0.5f}, {0.0f, 0.5f}};
+    Mesh over[4] = {today, today, today, today};
     const Mesh was = s.mesh;
-    BVH ourTree, todayTree, overTree;
-    ourTree.build(s.mesh), todayTree.build(today), overTree.build(over);
-    Sculptor our, by, beside;
+    BVH ourTree, todayTree, overTree[4];
+    ourTree.build(s.mesh), todayTree.build(today);
+    for (int q = 0; q < 4; ++q) overTree[q].build(over[q]);
+    Sculptor our, by, beside[4];
     std::string far;
     ScreenSculpt::Scratch scratch;
     const float r = kRadius * s.px / 3.0f;
@@ -155,8 +158,8 @@ Result compare(Kind kind, float folds, float tilt, float strength, int strokes, 
         CHECK(by.beginStroke(today, "Sculpt"));
         if (kind == Kind::Spray || kind == Kind::Pressed) {
             Spray one(uint32_t(k + 1)), other(uint32_t(k + 1)); // (the same chance for both)
-            CHECK(beside.beginStroke(over, "Sculpt"));
-            PickSmoother steady, steadyBeside;
+            for (int q = 0; q < 4; ++q) CHECK(beside[q].beginStroke(over[q], "Sculpt"));
+            PickSmoother steady, steadyBeside[4];
             for (float t = -0.3f; t <= 0.3f; t += kRadius * 0.15f) {
                 ScreenSculpt::Dab whole = onPicture({pen(t), r, strength});
                 whole.full = r; // (the brush's Size, as the app tells it)
@@ -168,12 +171,21 @@ Result compare(Kind kind, float folds, float tilt, float strength, int strokes, 
                 const Stamp at{pen(t) + glm::vec2(d.offset.x, -d.offset.y), r * d.scale, strength * d.strength};
                 glm::vec3 touched(1e9f);
                 onMesh(s, today, todayTree, by, at, &touched, &steady, r);
-                onMesh(s, over, overTree, beside, {at.at + 0.5f, at.r, at.strength}, nullptr, &steadyBeside, r);
+                for (int q = 0; q < 4; ++q) onMesh(s, over[q], overTree[q], beside[q], {at.at + kAside[q], at.r, at.strength}, nullptr, &steadyBeside[q], r);
                 const ScreenSculpt::OnMesh laid = pic.onMesh(nullptr, nullptr).back();
                 if (const float gap = glm::distance(laid.kernel.center, touched) / laid.kernel.r; gap > 0.1f)
-                    far += " " + std::to_string(pic.dabs()) + ":" + std::to_string(gap) + (glm::distance(s.seen(laid.kernel.center), at.at) > 0.8f ? " (beside the outline)" : "");
+                {
+                    // along the eye's line and across it; where the picture's place came from; how far each lies from the pen on the screen
+                    const glm::vec3 to = laid.kernel.center - touched, ray = glm::normalize(touched - s.eye);
+                    const float along = glm::dot(to, ray);
+                    char line[160];
+                    std::snprintf(line, sizeof line, " %zu: %.3f (along %.3f, across %.3f; from %d; off the pen %.1f px, today's %.1f px of %.1f)", size_t(pic.dabs()), double(gap),
+                                  double(along / laid.kernel.r), double(glm::length(to - ray * along) / laid.kernel.r), int(laid.from),
+                                  double(glm::distance(s.seen(laid.kernel.center), at.at)), double(glm::distance(s.seen(touched), at.at)), double(at.r));
+                    far += line;
+                }
             }
-            beside.endStroke();
+            for (int q = 0; q < 4; ++q) beside[q].endStroke();
         } else {
             for (int i = 1; i <= 8; ++i) { // the pen moves, the stamp with it
                 const Stamp at = kind == Kind::Drag ? Stamp{pen(0.0f), 1.4f * r * float(i) / 8.0f, strength} : Stamp{pen(-0.2f + 0.04f * float(i)), r, strength};
@@ -203,7 +215,8 @@ Result compare(Kind kind, float folds, float tilt, float strength, int strokes, 
     for (size_t i = 0; i < was.positions.size(); ++i) {
         area += way(s.mesh, i) > 0.5f * topToday, areaToday += way(today, i) > 0.5f * topToday;
         out.apart = std::max(out.apart, glm::distance(s.mesh.positions[i], today.positions[i]) / topToday);
-        if (kind == Kind::Spray || kind == Kind::Pressed) out.itself = std::max(out.itself, glm::distance(over.positions[i], today.positions[i]) / topToday);
+        if (kind == Kind::Spray || kind == Kind::Pressed)
+            for (const Mesh& aside : over) out.itself = std::max(out.itself, glm::distance(aside.positions[i], today.positions[i]) / topToday);
     }
     out.high = top / topToday, out.wide = area / std::max(areaToday, 1.0f);
     for (const glm::uvec3& t : was.triangles) {

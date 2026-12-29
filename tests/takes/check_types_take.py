@@ -6,7 +6,7 @@
 import glob, os, shutil, struct, subprocess, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from picture_off import off
+from picture_off import off, png
 
 app, root = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 TYPES = ["drag_stamp", "slide_stamp"]  # (Spray is still refused: at 45 degrees on a rim it lays unlike today's brush)
@@ -80,6 +80,16 @@ for kind in TYPES:
     except (OSError, ValueError, AssertionError) as e:
         fails.append(f"{kind}: {e}")
         continue
+    seen, shots = os.path.join(os.path.dirname(root), "ui-shots"), os.path.join(outs[0], "shot-0")
+    before_png, picture, mesh = (png(shots + s) for s in ("-before.png", "-picture.png", "-mesh.png"))
+    n = mesh[2]
+    wrong = [(i // n, y) for y in range(mesh[1]) for i in range(0, len(mesh[3][y]), n) if max(abs(picture[3][y][i + k] - mesh[3][y][i + k]) for k in range(3)) > 6]
+    if wrong:
+        print(f"WHERE {kind}: {len(wrong)} pixels over 6 levels off, x {min(w[0] for w in wrong)}..{max(w[0] for w in wrong)}, y {min(w[1] for w in wrong)}..{max(w[1] for w in wrong)} of {mesh[0]}x{mesh[1]}")
+    if pixels < 300 or share > 0.15:
+        os.makedirs(seen, exist_ok=True)
+        for which in ("before", "picture", "mesh"):
+            shutil.copy(f"{shots}-{which}.png", os.path.join(seen, f"FAIL-types-{kind}-{which}.png"))
     gap = apart(waited, early) / max(high, 1e-12)
     print(f"TYPE {kind:12s} picture wrong {100 * share:5.1f} % of the change, {pixels} pixels; early from waited {100 * gap:.2f} % of the height")
     if high <= 0:
