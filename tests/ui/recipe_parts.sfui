@@ -39,6 +39,7 @@ click "Cut out"
 wait 0.5
 expect_value parts == 3
 expect_value recipe_parts_mode == 2
+expect_no_text "Drag a handle"
 shot recipe_parts_cut
 # Another choice takes the cut back first.
 click "Join"

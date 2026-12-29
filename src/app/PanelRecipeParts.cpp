@@ -17,6 +17,7 @@
 #include "core/Undo.h"
 
 #include <IconsLucide.h>
+#include <imgui_internal.h> // (the other hints' windows)
 
 #include <algorithm>
 #include <array>
@@ -24,6 +25,7 @@
 #include <cctype>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <future>
 #include <memory>
 #include <optional>
@@ -650,17 +652,28 @@ void App::drawRecipePartsOverlay() {
     std::string line;
     if (!s.error.empty()) line = s.error;
     else if ((placing && !s.made.raw) || s.placing || s.fitting || s.cutWaits) line = tr("Getting the part ready...");
-    else if (s.view == State::View::Part && placing) line = tr("Drag a handle to change it. Click the sculpt to place another.");
-    else if (s.view == State::View::Part) line = tr("Drag a handle to change it.");
+    else if (s.view == State::View::Part && s.result && !placing) return; // (joined or cut out: no handles)
+    else if (s.view == State::View::Part && !s.result && placing) line = tr("Drag a handle to change it. Click the sculpt to place another.");
+    else if (s.view == State::View::Part && !s.result) line = tr("Drag a handle to change it.");
     else if (placing) line = tr("Click the sculpt to place it. Press and drag to size it.");
     else line = tr("Pick a part, then click the sculpt.");
-    const ImVec2 size = ImGui::CalcTextSize(line.c_str());
-    // (below the History strip when that is along the top)
-    const float top = std::max(cr.y, wholeCanvasRect().y + timelineTopInset_);
-    const ImVec2 pad(12.0f * uiScale_, 7.0f * uiScale_), at(cr.x + (cr.w - size.x) * 0.5f, top + 14.0f * uiScale_ + pad.y);
-    dl->AddRectFilled(ImVec2(at.x - pad.x, at.y - pad.y), ImVec2(at.x + size.x + pad.x, at.y + size.y + pad.y), IM_COL32(28, 26, 28, 225), 6.0f * uiScale_);
-    dl->AddText(at, IM_COL32_WHITE, line.c_str());
-    ImGui::LogText("%s\n", line.c_str()); // (drawn by hand: UI tests read the log as the screen's text)
+    // Below the History strip when that is along the top, and below the other hints; the Solo chip measures "##hint." windows and goes under it.
+    const CanvasRect whole = wholeCanvasRect();
+    float top = std::max(cr.y, whole.y + timelineTopInset_) + 14.0f * uiScale_;
+    for (const ImGuiWindow* w : ImGui::GetCurrentContext()->Windows)
+        if ((w->Active || w->WasActive) && !w->Hidden && std::strncmp(w->Name, "##hint.", 7) == 0 && std::strcmp(w->Name, "##hint.recipe_parts") != 0 &&
+            w->Pos.y < whole.y + 0.5f * whole.h)
+            top = std::max(top, w->Pos.y + w->Size.y + 6.0f * uiScale_);
+    ImGui::SetNextWindowPos(ImVec2(cr.x + cr.w * 0.5f, top), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+    ImGui::SetNextWindowBgAlpha(0.88f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f * uiScale_, 7.0f * uiScale_));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    if (ImGui::Begin("##hint.recipe_parts", nullptr,
+                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+                         ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoInputs))
+        ImGui::TextUnformatted(line.c_str());
+    ImGui::End();
+    ImGui::PopStyleVar(2);
 }
 
 void App::drawRecipePartsPanel() {
