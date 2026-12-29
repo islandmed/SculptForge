@@ -530,6 +530,8 @@ struct UvEditorUi {
     bool beginTransform(UvEditorState::Drag kind, ImVec2 at, bool modal) {
         Mesh& m = mesh();
         if (s.selCorners.empty() || !s.hasUvs) return false;
+        const size_t triangles = m.triangleCount();
+        if (!app.modelMayChange(true) || m.triangleCount() != triangles) return false; // (a stroke that waited changed the faces: what is selected is of before)
         s.drag = kind;
         s.modal = modal;
         s.pressAt = at;

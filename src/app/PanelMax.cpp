@@ -143,7 +143,7 @@ void App::pollMax() {
         if (!uiConfigDeterministic_) loadMaxPrefs(configDir_, uiPrefs_);
         if (!uiPrefs_.maxFolder.empty()) noteMaxInboxSeen(); // what was sent before this start is old news
     }
-    if (!uiPrefs_.maxAutoReceive || uiPrefs_.maxFolder.empty() || doc_.sculptor.strokeActive()) return;
+    if (!uiPrefs_.maxAutoReceive || uiPrefs_.maxFolder.empty() || !modelMayChange(false)) return;
     // UI tests check every frame (their frames are simulated); the app every 250 ms.
     const Uint64 now = SDL_GetTicksNS();
     const Uint64 interval = options_.uiTest.empty() ? kFolderPollNs : 0;

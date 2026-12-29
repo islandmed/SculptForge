@@ -485,7 +485,7 @@ int App::forgesphereSelection() const {
 }
 
 void App::forgesphereEdit(ForgeSphereEdit edit, int i) {
-    if (!forgesphereActive() || i < 0 || size_t(i) >= doc_.mesh.forgespheres.size()) return;
+    if (!modelMayChange(true) || !forgesphereActive() || i < 0 || size_t(i) >= doc_.mesh.forgespheres.size()) return;
     if (i == 0) {
         status_ = edit == ForgeSphereEdit::SetRoot ? "Forge Spheres: that sphere is the root already"
                                                 : "Forge Spheres: the root sphere stays (select another sphere)";

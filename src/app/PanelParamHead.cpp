@@ -65,7 +65,7 @@ void App::registerParamHeadUiActions() {
     add("head.random", "Random Face", ICON_LC_DICES,
         [this] {
             const GnmHeadModel* m = gnmHeadModel();
-            if (!m || !gnmHeadSlidersLive(doc_)) return;
+            if (!m || !modelMayChange(true) || !gnmHeadSlidersLive(doc_)) return;
             paramHead_ = doc_.parametricHead->params;
             const GnmHeadParams r = randomGnmHeadParams(*m, paramHeadSeed_++);
             paramHead_.identity = r.identity;
@@ -80,7 +80,7 @@ void App::registerParamHeadUiActions() {
         "");
     add("head.reset_face", "Reset Face", ICON_LC_ROTATE_CCW,
         [this] {
-            if (!gnmHeadSlidersLive(doc_)) return;
+            if (!modelMayChange(true) || !gnmHeadSlidersLive(doc_)) return;
             paramHead_ = doc_.parametricHead->params;
             std::fill(paramHead_.identity.begin(), paramHead_.identity.end(), 0.0f);
             paramHead_.feminine = 0.0f;
@@ -94,7 +94,7 @@ void App::registerParamHeadUiActions() {
         "");
     add("head.reset_expression", "Reset Expression", ICON_LC_ROTATE_CCW,
         [this] {
-            if (!gnmHeadSlidersLive(doc_)) return;
+            if (!modelMayChange(true) || !gnmHeadSlidersLive(doc_)) return;
             paramHead_ = doc_.parametricHead->params;
             std::fill(paramHead_.expression.begin(), paramHead_.expression.end(), 0.0f);
             setGnmHeadShape(doc_, paramHead_);
@@ -310,7 +310,7 @@ void App::drawParamHeadContents() {
         }
         ImGui::TreePop();
     }
-    if (changed) setGnmHeadShape(doc_, paramHead_);
+    if (changed && modelMayChange(true)) setGnmHeadShape(doc_, paramHead_); // (a stroke that waited ends the sliders: it looks again)
 }
 
 } // namespace sf

@@ -80,7 +80,7 @@ void App::setFaceGroupMode(bool on) {
     if (polyMode_) setPolyMode(false);
     leaveDrawModes();
     faceGroupMode_ = true;
-    prepareFaceGroups(); // (on picking the brush, not in the first stroke's frames)
+    if (modelMayChange(false)) prepareFaceGroups(); // (on picking the brush, not in the first stroke's frames)
     faceGroupFrom_ = {brush_, doc_.activeBrush, paintMode_};
     renderSettings_.showFaceGroups = true; // (the brush is for what it shows; Groups in the right shelf turns it off)
     status_ = faceGroupNewPerStroke_

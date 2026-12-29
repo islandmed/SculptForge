@@ -3635,7 +3635,7 @@ private:
         uint32_t back = 0;
         bool switched = false;
     };
-    bool jobWaitsForStroke() const;
+    bool jobWaitsForStroke();
     Uint64 clickClockNs() const; // the status bar names the new active Part and how it was chosen
     uint32_t renamingPart_ = 0; // Part id being renamed inline (0: none)
     uint32_t renamingFolder_ = 0; // Part folder id being renamed inline (0: none; #96)
@@ -4977,6 +4977,9 @@ private:
     // A panel ended the stroke itself (endStroke): what waited for it has nobody else to run it.
     bool queueLeftBehind() const { return !drainQueue_.empty() && !strokeDraining() && !doc_.sculptor.strokeActive(); }
     bool saveQueued() const;
+    // A stroke is being drawn or is not whole on the mesh. The sculptor alone doesn't know: between two strokes painted on the picture, one on the mesh and the next
+    // waiting for the card, none is active there, with a third under the pen.
+    bool strokeInHand() const { return doc_.sculptor.strokeActive() || screenFirst_ == ScreenFirst::Painting || !pictureStrokes_.empty(); }
     bool strokesWaiting() const { return strokeDraining() || !drainQueue_.empty(); }
     // Every stroke drawn so far is on the mesh and in the undo history when this returns, and what was queued behind them has run.
     // Whatever writes the document to a file or another app goes through here first (runCommand does): never a model half done.

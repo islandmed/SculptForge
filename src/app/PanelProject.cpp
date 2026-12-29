@@ -610,7 +610,7 @@ void App::tickProject(float dt) {
     const float late = autosaveTimer_ - (testInterval > 0.0f ? testInterval : float(autosaveMinutes_) * 60.0f);
     // Strokes on their way, to the mesh or to the card, go first: a save would do the rest of them in one long frame. Who sculpts without a rest always has
     // one: past kAutosaveLate the next moment the pen is up is the one, and autosaveNow() waits for them all. (Not under the pen: that would end its stroke.)
-    const bool onTheWay = doc_.sculptor.strokeActive() || strokesWaiting() || afterLiftBusy();
+    const bool onTheWay = strokeInHand() || strokesWaiting() || afterLiftBusy();
     const bool penDown = drag_ != Drag::None || firstDabPending_ || (holdingPointer_ && !heldPointer_.empty() && heldPointer_.back().kind != HeldPointer::Up);
     if (autosaveMinutes_ <= 0 || late < 0.0f || (onTheWay && (late < kAutosaveLate || penDown)) ||
         drag_ == Drag::Tube || // (a tube point drag shows a coarse preview, not the Part)
