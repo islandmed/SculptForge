@@ -7,7 +7,10 @@
 #include "core/ScreenSculptAhead.h"
 #include "core/ScreenSculptCells.h"
 #include "core/ScreenSculptLeans.h"
+#include "core/ScreenSculptRide.h"
 
+#include "core/Micro.h"
+#include "core/ShownPoint.h"
 #include "core/ThreadPool.h"
 
 #include <algorithm>
@@ -103,7 +106,7 @@ void ScreenSculpt::OnMesh::remember(Point& p, const Image* image) const {
         p.from = p.x;
         return;
     }
-    if (kernel.type != BrushType::Clay) return;
+    if (kernel.type != BrushType::Clay || !tryKeep) return;
     const auto deep = [](const PlaneKernel& k, const glm::vec3& x) { return k.reaches(x) && k.byStart(x) > 0.0f; };
     if (deep(kernel, p.x)) {
         p.from = p.x;
@@ -236,6 +239,7 @@ std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch
     // Even among the points in reach, by their numbers alone, so it leans no way: as many as give the dab that reaches the fewest its share.
     const std::vector<uint32_t>& reached = scratch->reached;
     Ground g;
+    const Shown shownAt(*mesh);
     g.sampled = true;
     // With an image each point brings its twin, chosen by the lower number of the two: the sums of both sides have the same terms in the same order.
     const Twins* const twins = twice_ && scratch->twins && scratch->twins->fits(*mesh, copy_) ? scratch->twins : nullptr;
@@ -246,7 +250,7 @@ std::vector<ScreenSculpt::OnMesh> ScreenSculpt::onMesh(const Mesh* mesh, Scratch
                 if (const uint32_t v = twins ? std::min(reached[i], twins->at(*mesh, reached[i])) : reached[i]; scattered(v, one)) parts[b / kPart].push_back(v);
         }, kPart);
         g.pos.clear(), g.nrm.clear(), g.who.clear(), g.was.clear(), g.wasNrm.clear();
-        const auto put = [&](uint32_t v) { g.pos.push_back(mesh->positions[v]), g.nrm.push_back(mesh->normals[v]), g.who.push_back(v); };
+        const auto put = [&](uint32_t v) { g.pos.push_back(shownAt(v)), g.nrm.push_back(mesh->normals[v]), g.who.push_back(v); };
         if (!twins) {
             for (const auto& part : parts)
                 for (uint32_t v : part) put(v);
@@ -331,6 +335,8 @@ uint32_t chosen(uint64_t i, uint32_t level, size_t n) {
     return uint32_t(v < n ? v : i << level); // (the last row isn't full)
 }
 
+uint64_t heightsOf(const Mesh& m) { return m.micro ? m.micro->revision : 0; }
+
 uint32_t levelOf(size_t each) {
     uint32_t level = 0;
     while (level < 31 && (size_t(2) << level) <= each) ++level;
@@ -370,7 +376,7 @@ struct Step {
 void ScreenSculpt::Taken::start(const Mesh& mesh, size_t every) {
     const uint32_t level = levelOf(every);
     who.clear(), pos.clear(), nrm.clear();
-    each = size_t(1) << level, points = mesh.vertexCount(), stamp = mesh.dirty() ? 0 : mesh.changeStamp, parted = false;
+    each = size_t(1) << level, points = mesh.vertexCount(), stamp = mesh.dirty() ? 0 : mesh.changeStamp, heights = heightsOf(mesh), parted = false;
     const size_t rows = (points + each - 1) >> level;
     who.reserve(rows), pos.reserve(rows), nrm.reserve(rows);
 }
@@ -380,12 +386,13 @@ bool ScreenSculpt::Taken::take(const Mesh& mesh, size_t more) {
     const uint32_t level = levelOf(each);
     const size_t rows = (points + each - 1) >> level, from = who.size(), to = std::min(rows, from + more);
     who.resize(to), pos.resize(to), nrm.resize(to);
+    const Shown shownAt(mesh);
     std::atomic<bool> some{false};
     poolFor(to - from, [&](size_t b, size_t e) {
         bool any = false;
         for (size_t i = from + b; i < from + e; ++i) {
             const uint32_t v = chosen(i, level, points);
-            who[i] = v, pos[i] = mesh.positions[v], nrm[i] = mesh.normals[v];
+            who[i] = v, pos[i] = shownAt(v), nrm[i] = mesh.normals[v];
             any = any || loose(mesh, v);
         }
         if (any) some = true;
@@ -395,7 +402,7 @@ bool ScreenSculpt::Taken::take(const Mesh& mesh, size_t more) {
 }
 
 bool ScreenSculpt::Taken::holds(const Mesh& mesh, size_t every) const {
-    return stamp != 0 && stamp == mesh.changeStamp && !mesh.dirty() && each == size_t(1) << levelOf(every) && points == mesh.vertexCount() && mesh.normals.size() == points;
+    return stamp != 0 && stamp == mesh.changeStamp && heights == heightsOf(mesh) && !mesh.dirty() && each == size_t(1) << levelOf(every) && points == mesh.vertexCount() && mesh.normals.size() == points;
 }
 
 void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const Weight& weight, bool edges, const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown,
@@ -406,12 +413,13 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
     auto g = std::make_shared<Ground>();
     g->of = mesh.vertexCount(), planeStep_ = kNoStep;
     asking_ = {};
-    if (picker_ && !shown && picker_->holds() && (!twice_ || (pairs_ && pairs_->fits(mesh, copy_))))
+    if (picker_ && !shown && picker_->holds() && !Shown(mesh).micro && (!twice_ || (pairs_ && pairs_->fits(mesh, copy_))))
         asking_.could = &mesh, asking_.edges = edges, asking_.twins = twice_ ? pairs_ : nullptr;
     const uint32_t level = levelOf(each);
     const size_t n = mesh.vertexCount(), rows = (n + (size_t(1) << level) - 1) >> level;
+    const Shown shownAt(mesh);
     const auto put = [&](size_t i, uint32_t v) {
-        g->who[i] = v, g->pos[i] = mesh.positions[v], g->nrm[i] = mesh.normals[v];
+        g->who[i] = v, g->pos[i] = shownAt(v), g->nrm[i] = mesh.normals[v];
         if (shown) shown(v, g->pos[i], g->nrm[i]);
     };
     const auto size = [&](size_t to) { g->who.resize(to), g->pos.resize(to), g->nrm.resize(to); };
@@ -503,7 +511,7 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
         poolFor(denser, [&](size_t from, size_t to) {
             for (size_t i = from; i < to; ++i) {
                 const uint32_t v = chosen(i, dense, n);
-                glm::vec3 p = mesh.positions[v], normal;
+                glm::vec3 p = shownAt(v), normal;
                 if (shown) shown(v, p, normal);
                 if (inside(p)) parts[from / kPart].push_back(v);
             }
@@ -1128,10 +1136,11 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
     const std::vector<glm::vec3>& positions = mesh.positions;
     LayWay way(mesh, scratch, twice_ ? &copy_ : nullptr);
     const auto t0 = std::chrono::steady_clock::now();
+    const Shown shownAt(mesh);
     std::vector<OnMesh> dabs = onMesh(nullptr, nullptr);
     way.reads(dabs);
     const bool clay = std::any_of(dabs.begin(), dabs.end(), [](const OnMesh& d) { return !d.rule && d.kernel.type == BrushType::Clay; });
-    if (ahead && planned() && ahead->dabs() > 0 && ahead->dabs() <= dabs.size() && ahead->images(image())) { // (settled: the dabs it has been given are these, to the bit)
+    if (ahead && !shownAt.micro && planned() && ahead->dabs() > 0 && ahead->dabs() <= dabs.size() && ahead->images(image())) { // (settled: the dabs it has been given are these, to the bit)
         const size_t before = ahead->dabs();
         ahead->add(dabs, scratch.stopped);
         if (scratch.stopped && scratch.stopped()) return;
@@ -1151,7 +1160,7 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
         std::vector<std::vector<uint32_t>> parts((positions.size() + kPart - 1) / kPart);
         poolFor(positions.size(), [&](size_t from, size_t to) {
             for (size_t i = from; i < to; ++i)
-                if (way.near(wide, positions[i], uint32_t(i)) && !loose(mesh, uint32_t(i))) parts[from / kPart].push_back(uint32_t(i));
+                if (way.near(wide, shownAt(uint32_t(i)), uint32_t(i)) && !loose(mesh, uint32_t(i))) parts[from / kPart].push_back(uint32_t(i));
         }, kPart);
         size_t total = 0;
         for (const auto& p : parts) total += p.size();
@@ -1169,8 +1178,22 @@ void ScreenSculpt::lay(const Mesh& mesh, Scratch& scratch, std::vector<uint32_t>
         std::vector<glm::vec3> moves;
         size_t beyond = 0, deep = 0;
     };
-    std::vector<Part> parts((reached.size() + kPart - 1) / kPart);
-    poolFor(reached.size(), [&](size_t from, size_t to) {
+    std::vector<Part> parts;
+    const bool rides = shownAt.micro && !twice_; // (a mirrored stroke on a Micro level: its points still go by their own slopes. The app refuses it)
+    if (rides) {
+        Ride ride(mesh, way.weights, reached);
+        ride.through(dabs);
+        beyond_ = ride.beyond;
+        parts.resize((ride.who.size() + kPart - 1) / kPart);
+        poolFor(ride.who.size(), [&](size_t from, size_t to) {
+            Part& out = parts[from / kPart];
+            for (size_t s = from; s < to; ++s) {
+                out.deep += clay && !ride.from.empty() && !std::isnan(ride.from[s].x);
+                if (const glm::vec3 move = ride.feet[s] - positions[ride.who[s]]; move != glm::vec3(0.0f)) out.points.push_back(ride.who[s]), out.moves.push_back(move);
+            }
+        }, kPart);
+    } else parts.resize((reached.size() + kPart - 1) / kPart);
+    if (!rides) poolFor(reached.size(), [&](size_t from, size_t to) {
         Part& out = parts[from / kPart];
         for (size_t i = from; i < to; ++i) {
             if (i % 256 == 0 && scratch.stopped && scratch.stopped()) return;

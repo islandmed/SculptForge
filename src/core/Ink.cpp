@@ -519,7 +519,7 @@ public:
         std::lock_guard<std::mutex> lock(lock_);
         if (tile < mm_.triRange.size()) mm_.triRange[tile] = uint16_t(most), mm_.rangeMax = std::max<uint16_t>(mm_.rangeMax, uint16_t(most));
         mm_.markDirty(tile);
-        ++mm_.revision;
+        mm_.changed();
     }
     size_t bytes() const {
         size_t b = cells_.size() * sizeof(cells_[0]) + boxes_.size() * sizeof(AABB) + base_.size() * sizeof(void*);

@@ -6,11 +6,16 @@
 
 #include "app/PicturePick.h"
 #include "core/BVH.h"
+#include "core/FocusDetail.h"
+#include "core/Micro.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
 #include "core/Stroke.h"
 #include "core/Symmetry.h"
 
+#include <thread>
+#include <filesystem>
+#include <atomic>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
@@ -27,10 +32,10 @@ namespace {
 constexpr int kSize = 400;
 
 struct Ball {
-    Mesh mesh = makeIcosphere(7); // (164000 points)
+    Mesh mesh; // (icosphere 7: 164000 points)
     ScreenSculpt::View v;
     int rim = 0; // the last pixel of the middle row that shows it
-    Ball() {
+    explicit Ball(int fine = 7) : mesh(makeIcosphere(fine)) {
         mesh.recomputeAllNormals();
         v.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 6.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f)), v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 20.0f), v.width = v.height = kSize;
         const std::vector<float> depth = cast(mesh);
@@ -40,7 +45,7 @@ struct Ball {
     static ScreenSculpt::Cast by(const Mesh& m, const BVH& tree) {
         return [&](const glm::vec3& from, const glm::vec3& way, glm::vec3& at) {
             RayHit hit;
-            if (!tree.raycast(m, from, way, hit)) return false;
+            if (!surfaceRaycast(m, tree, from, way, hit)) return false; // (as the app)
             at = hit.position;
             return true;
         };
@@ -140,6 +145,57 @@ TEST(screen_sculpt_a_stroke_begun_before_the_last_is_laid_comes_out_as_if_it_had
             worstKept = std::max(worstKept, was);
         }
     CHECK(worstKept > 0.05f); // (or this test shows nothing)
+}
+
+// The same on a Micro level: it is done again from the surface as shown, its heights and all. From the base alone (a ray that knows no heights) it comes out elsewhere.
+TEST(screen_sculpt_a_stroke_done_again_on_a_micro_level_sees_its_heights) {
+    Ball ball(5);
+    std::string err;
+    CHECK(microDivide(ball.mesh, 2, err));
+    microNoise(ball.mesh, 0.03f, 4.0f, 1);
+    const float mid = kSize * 0.5f;
+    ScreenSculpt::Dab d;
+    d.radius = 60.0f, d.strength = 0.8f, d.brush = BrushType::Clay;
+    const glm::vec2 ways[2][2] = {{{mid - 50.0f, mid - 10.0f}, {mid + 50.0f, mid + 10.0f}}, {{mid + 10.0f, mid - 50.0f}, {mid - 10.0f, mid + 50.0f}}};
+    const auto press = [&](int k) {
+        ScreenSculpt::Press p;
+        p.brush = d, p.brush->x = ways[k][0].x, p.brush->y = ways[k][0].y;
+        return p; // (every point goes along)
+    };
+    Mesh waited = ball.mesh;
+    for (int k = 0; k < 2; ++k) {
+        ScreenSculpt pic;
+        CHECK(pic.begin(ball.v, ball.cast(waited)));
+        pic.ground(waited, press(k));
+        ball.draw(pic, d, ways[k][0], ways[k][1]);
+        Ball::lay(pic, waited);
+    }
+    std::vector<ScreenSculpt> pics(2);
+    CHECK(pics[0].begin(ball.v, ball.cast(ball.mesh)));
+    pics[0].ground(ball.mesh, press(0));
+    ball.draw(pics[0], d, ways[0][0], ways[0][1]);
+    pics[1].beginOn(pics[0]);
+    ball.draw(pics[1], d, ways[1][0], ways[1][1]);
+    Mesh redone = ball.mesh;
+    Ball::lay(pics[0], redone);
+    const float height = farthest(ball.mesh, redone);
+    CHECK(pics[1].crosses());
+    BVH tree;
+    tree.build(redone);
+    Mesh blind = redone;
+    ScreenSculpt anew, low;
+    CHECK(pics[1].again(anew, redone, press(1), Ball::by(redone, tree)) == ScreenSculpt::Again::Done);
+    CHECK(pics[1].again(low, blind, press(1), [&](const glm::vec3& from, const glm::vec3& way, glm::vec3& at) {
+        RayHit hit;
+        if (!tree.raycast(blind, from, way, hit)) return false;
+        at = hit.position;
+        return true;
+    }) == ScreenSculpt::Again::Done);
+    Ball::lay(anew, redone), Ball::lay(low, blind);
+    const float off = farthest(waited, redone) / height, without = farthest(waited, blind) / height;
+    std::printf("  done again on a Micro level: %.5f of the height off the one that waited, %.4f from the base alone\n", double(off), double(without));
+    CHECK(off < 1e-3f);
+    CHECK(without > 0.01f); // (or this test shows nothing)
 }
 
 TEST(screen_sculpt_a_stroke_knows_whether_it_comes_near_the_ones_before) {
@@ -782,6 +838,141 @@ TEST(screen_sculpt_a_stroke_begun_on_a_turned_drawing_without_points_is_the_one_
         Ball::lay(anew, a), Ball::lay(waited, b);
         CHECK(farthest(laid, b) > 0.0f);
         CHECK(farthest(a, b) == 0.0f);
+    }
+}
+
+// A Micro level's heights change between two dabs (another stroke laid, tiles put out): the picker lets go, the stroke is doubted, and done again on the level as
+// it is by then it is the one that waited. If they change once more under the stroke done again, that one is doubted too: whoever lays it can see it.
+TEST(screen_sculpt_a_stroke_whose_levels_heights_change_under_it_is_the_one_that_waited) {
+    constexpr int kSide = 400;
+    Ball ball;
+    std::string error;
+    CHECK(microDivide(ball.mesh, 2, error));
+    microNoise(ball.mesh, 0.01f, 12.0f);
+    BVH tree;
+    tree.build(ball.mesh);
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSide), float(kSide));
+    Camera& cam = from.pick.camera;
+    cam.distance = 6.0f, cam.fovY = 0.5f;
+    ScreenSculpt::View v;
+    v.view = cam.view(), v.proj = cam.projection(), v.width = v.height = kSide;
+    const ScreenSculpt::Rect all{0, 0, kSide, kSide};
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        ScreenSculpt::Dab d;
+        d.brush = brush, d.radius = 40.0f, d.strength = 0.6f, d.share = 1.0f, d.y = 205.0f;
+        const auto draw = [&](ScreenSculpt& pic, int begin, int end) {
+            for (int i = begin; i < end; ++i) {
+                d.x = 150.0f + 6.0f * float(i);
+                CHECK(pic.dab(d));
+            }
+        };
+        const ScreenSculpt::Press press{1, d, {}, false, {}, {}, {}};
+        Mesh level = ball.mesh;
+        const auto raise = [&] { microNoise(level, 0.02f, 9.0f, 7); };
+        ScreenSculpt pic;
+        CHECK(pic.begin(v, ScreenSculpt::castDepth(v, all, Ball::by(level, tree))));
+        pic.pickWith(std::make_shared<PicturePick>(from, level, tree));
+        pic.ground(level, press);
+        draw(pic, 0, 6);
+        CHECK(pic.picks() && !pic.doubted());
+        raise();
+        draw(pic, 6, 12);
+        CHECK(!pic.picks() && pic.doubted() && pic.letGo());
+        ScreenSculpt anew, waited;
+        CHECK(pic.again(anew, level, press, Ball::by(level, tree), std::make_shared<PicturePick>(from, level, tree)) == ScreenSculpt::Again::Done);
+        CHECK(anew.picks() && !anew.letGo());
+        CHECK(waited.begin(v, ScreenSculpt::castDepth(v, all, Ball::by(level, tree))));
+        waited.pickWith(std::make_shared<PicturePick>(from, level, tree));
+        waited.ground(level, press);
+        draw(waited, 0, 12);
+        Mesh a = level, b = level;
+        Ball::lay(anew, a), Ball::lay(waited, b);
+        CHECK(farthest(level, b) > 0.0f);
+        CHECK(farthest(a, b) == 0.0f);
+        const auto late = std::make_shared<PicturePick>(from, level, tree);
+        raise();
+        ScreenSculpt third;
+        CHECK(pic.again(third, level, press, Ball::by(level, tree), late) == ScreenSculpt::Again::Done);
+        CHECK(!third.picks() && third.letGo());
+    }
+}
+
+// A streamed level while a stroke is done again and laid: another thread asks for its tiles to go all the time. Held, none goes, and the stroke is to the bit the
+// one of a level that is there in full; let go of, they go.
+TEST(screen_sculpt_no_tile_goes_while_a_stroke_is_done_again_or_laid) {
+    constexpr int kSide = 400;
+    const auto dir = std::filesystem::temp_directory_path() / "sf-picture-tiles-test";
+    std::filesystem::create_directories(dir);
+    const std::string path = (dir / "head.sfdetail").string();
+    std::string error;
+    CHECK(focusWriteSyntheticHead(path, 40000, FocusDetail::kCoarseLevel + 1, error)); // (finer than what is always there: else nothing streams)
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        Mesh whole, streamed;
+        const auto all = FocusDetail::open(path, whole, error), some = FocusDetail::open(path, streamed, error);
+        CHECK(all && some);
+        if (!all || !some) return;
+        all->ensureAllFull(*whole.micro, false);
+        BVH tree;
+        tree.build(whole);
+        PicturePickFrom from;
+        from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSide), float(kSide));
+        Camera& cam = from.pick.camera;
+        cam.distance = 6.0f, cam.fovY = 0.5f;
+        ScreenSculpt::View v;
+        v.view = cam.view(), v.proj = cam.projection(), v.width = v.height = kSide;
+        const ScreenSculpt::Rect box{0, 0, kSide, kSide};
+        ScreenSculpt::Dab d;
+        d.brush = brush, d.radius = 40.0f, d.strength = 0.6f, d.share = 1.0f, d.y = 205.0f;
+        const ScreenSculpt::Press press{1, d, {}, false, {}, {}, {}};
+        const auto shown = [&](ScreenSculpt& pic, const Mesh& m) {
+            CHECK(pic.begin(v, ScreenSculpt::castDepth(v, box, Ball::by(m, tree))));
+            pic.pickWith(std::make_shared<PicturePick>(from, m, tree));
+            pic.ground(m, press);
+            for (int i = 0; i < 12; ++i) {
+                d.x = 150.0f + 6.0f * float(i);
+                CHECK(pic.dab(d));
+            }
+        };
+        ScreenSculpt a, b, a2, b2;
+        shown(a, whole), shown(b, streamed); // (drawn on the coarse tiles: that is what may differ)
+        CHECK(a.again(a2, whole, press, Ball::by(whole, tree), std::make_shared<PicturePick>(from, whole, tree)) == ScreenSculpt::Again::Done);
+        Mesh laid = whole;
+        Ball::lay(a2, laid);
+        std::vector<glm::vec4> under;
+        for (const ScreenSculpt::OnMesh& o : b.onMesh(nullptr, nullptr)) under.emplace_back(o.kernel.center, 1.5f * o.reach());
+        some->budgetBytes = 0;
+        std::atomic<bool> stop{false};
+        std::atomic<int> asked{0};
+        size_t full = 0;
+        std::thread frames;
+        ScreenSculpt::Scratch scratch;
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> moves;
+        {
+            const FocusDetail::Hold still(some);
+            microFullNear(streamed, tree, under);
+            full = some->stats().fullTiles;
+            CHECK(full > 0);
+            frames = std::thread([&] {
+                while (!stop) some->update(streamed, FocusView{}, FocusBrush{}, 1000.0), ++asked;
+            });
+            while (asked < 20) std::this_thread::yield(); // (without the hold they are gone after eight)
+            CHECK(b.again(b2, streamed, press, Ball::by(streamed, tree), std::make_shared<PicturePick>(from, streamed, tree)) == ScreenSculpt::Again::Done);
+            CHECK(b2.picks() && !b2.letGo());
+            b2.lay(streamed, scratch, points, moves);
+            CHECK(some->stats().fullTiles == full && some->stats().demoted == 0);
+            stop = true;
+            frames.join();
+        }
+        CHECK(!points.empty());
+        int took = 0; // (let go of, they go, a few a frame; the smallest budget there is still keeps one)
+        for (; took < 5000 && some->stats().fullTiles > 1; ++took) some->update(streamed, FocusView{}, FocusBrush{}, 1000.0);
+        std::printf("  %zu tiles full while held, asked %d times; let go of, %d frames until they went\n", full, asked.load(), took);
+        CHECK(some->stats().fullTiles <= 1);
+        for (size_t i = 0; i < points.size(); ++i) streamed.positions[points[i]] += moves[i];
+        CHECK(farthest(whole, laid) > 0.0f);
+        CHECK(farthest(laid, streamed) == 0.0f);
     }
 }
 

@@ -1,0 +1,65 @@
+# cold (the number of points that counts as heavy, and the switch, are read once per process)
+# A big brush on a Micro level, painted on the picture: it leaves on the level's base what today's brush leaves, one undo step a stroke, and it is on the
+# mesh as soon as the pen lifts. A brush too small for the base goes the way it did before (its strokes are the grid's).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+camera 0 0
+key f
+key x
+wait 0.2
+expect_value symmetry_x == 0
+run micro_divide level=2
+wait_idle
+interactive_strokes picture
+brush_size 120
+wait 0.3
+remember mesh_state_hash before
+expect_value mesh_mark == 0
+stroke 0.35 0.45 0.65 0.45 0.4
+expect_value picture_strokes_laid == 1
+expect_value picture_strokes_before == 0
+expect_value mesh_moved > 1
+remember mesh_moved high1
+wait_idle
+expect_value view_stale < 0.00001
+shot 01-new
+run undo
+expect_value mesh_state_hash == $before
+# the way it was before
+click "New engine: on"
+wait 0.2
+stroke 0.35 0.45 0.65 0.45 0.4
+wait_idle
+expect_value picture_strokes_laid == 1
+expect_value mesh_moved > 1
+shot 02-as-before
+run undo
+expect_value mesh_state_hash == $before
+run redo
+click "New engine: off"
+wait 0.2
+expect_value mesh_mark == 0
+run undo
+# the same stroke again, against that one
+stroke 0.35 0.45 0.65 0.45 0.4
+expect_value picture_strokes_laid == 2
+expect_value mesh_moved < $high1*0.15
+run undo
+expect_value mesh_state_hash == $before
+# a view turned right after the lift has the stroke
+stroke 0.35 0.45 0.65 0.45 0.4
+camera 30 10
+expect_value picture_strokes_laid == 3
+expect_value picture_strokes_waiting == 0
+wait_idle
+expect_value view_stale < 0.00001
+run undo
+camera 0 0
+wait_idle
+# too small for the base
+brush_size 20
+wait 0.3
+stroke 0.35 0.45 0.65 0.45 0.4
+wait_idle
+expect_value picture_strokes_laid == 3
+expect_value picture_strokes_before == 1

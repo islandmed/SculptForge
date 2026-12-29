@@ -8,6 +8,7 @@
 #include "core/BVH.h"
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptWeights.h"
+#include "core/ShownPoint.h"
 
 #include <array>
 #include <atomic>
@@ -29,7 +30,7 @@ struct Shells; // core/Sculpt.h
 // `brush`: its radius in the mesh's units. The mesh and `bvh` must stand still while it is asked (any thread). One eye: a mirrored copy of the stroke asks with its own.
 // ONE RAY A PIXEL: what lies in front at a pixel (its shell and depth) is asked once and kept. Another shell there, nearer than the point, and the same shell
 // all around the pixel with no step in depth: covered. Anything else: the point's own ray. AT THE LAY ONLY (layBegins): at the press and under the pen points
-// hardly share a pixel, so each asks its own ray. `pixels` false: never the pixels (to measure against).
+// hardly share a pixel, so each asks its own ray. On a Micro level point and ray are where the heights stand. `pixels` false: never the pixels (to measure against).
 class CoveredShells {
 public:
     CoveredShells(const Mesh& mesh, const BVH& bvh, const ScreenSculpt::View& v, std::shared_ptr<const std::vector<float>> depth,
@@ -52,8 +53,10 @@ private:
         float z;        // along the view's axis
     };
     Front front(int px, int py) const;                         // what the pixel's ray meets first, kept
+    bool rayCovers(uint32_t point, const glm::vec3& x, const glm::vec3& toward, float away) const; // (`away`: of the eye)
     bool coveredAtPixel(float px, float py, float z, uint32_t own) const;
     const Mesh& mesh_;
+    const Shown shownAt_;
     const BVH& bvh_;
     ScreenSculpt::View v_;
     std::shared_ptr<const std::vector<float>> depth_;

@@ -710,6 +710,7 @@ private:
     bool screenFirstOn() const;
     bool screenFirstAhead() const; // the shown model is one for them: their programs are made while the view rests
     bool screenFirstSoon() const;  // this app and card may have such a model later
+    bool screenFirstMicroBig(const ScreenSculpt& pic, float x, float y, float pressure) const; // on a Micro level: the brush there is one that moves its base (else the grid takes the stroke)
     const char* screenFirstRefusal(bool anyBrush = false); // why the running stroke can't be one (null: it can)
     void screenFirstBegin();
     bool screenFirstReady(bool last); // false: the dabs wait for the next frame's picture (`last`: they can't)
@@ -888,6 +889,7 @@ private:
     void afterLiftFinish();       // ... all of it now: a new picture is wanted
     size_t pictureRestUndo_ = 0;
     uint64_t pictureRestMesh_ = 0; // Mesh::changeStamp
+    uint64_t pictureRestHeights_ = 0; // a Micro level's (MicroMesh::revision; 0: none)
     // SF_AFTER_LIFT_FRAMES (tests): every frame of a turned view drawn while a stroke waits or is on its way to the card, against the finished one of that view.
     struct AfterLiftFrames {
         struct Frame {

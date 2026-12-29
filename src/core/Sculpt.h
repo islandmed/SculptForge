@@ -469,6 +469,8 @@ public:
     // (the caller weighed in the mask), recorded for undo and written to the stroke's layer; then their normals
     // and the BVH.
     void moveVertices(Mesh& mesh, BVH& bvh, std::span<const uint32_t> verts, std::span<const glm::vec3> d);
+    // A whole stroke's moves at once (core/ScreenSculpt.h). On a Micro level they are its base's, and the stroke counts as a big brush's does.
+    void layMoves(Mesh& mesh, BVH& bvh, std::span<const uint32_t> verts, std::span<const glm::vec3> d);
 
     SculptTimings timings;
     // Clay and Clay Block weigh a vertex by where the stroke first found it (Sculpt.cpp, dabSingle); off = by where it is now (the test compares).
@@ -642,6 +644,7 @@ public:
     // or hidden faces (the grid masks per point and keeps hidden patches whole) or an alpha.
     // SF_MICRO_BASE=0: always the grid (A/B).
     static constexpr float kMicroBaseSpan = 16.0f;
+    static bool microBaseBig(const MicroMesh& mm, float radius) { return mm.baseEdge > 0.0f && radius >= kMicroBaseSpan * mm.baseEdge; }
     bool microBaseDabs = microBaseDefault();
     // Set by the app while it places the dabs still waiting when the pen lifts: those big micro dabs go through the
     // plain mesh's path, fused (SculptBatch.cpp), not one base pass each (a 240 px stroke's release on Lucy 112M:

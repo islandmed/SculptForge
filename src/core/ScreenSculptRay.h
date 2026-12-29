@@ -36,6 +36,7 @@ public:
     void laid(std::shared_ptr<const LayAhead::Seen> seen);
     // The first of the mesh from `from` along `way` (length 1, the mesh's space) as the added dabs leave it, as BVH::raycast has it (hidden triangles skipped;
     // `frontOnly`: those that look away too). False: none. No dab added yet: BVH::raycast itself.
+    // On a Micro level: the heights themselves, on the base as the dabs leave it, before the first dab too (surfaceRaycast finds nothing where the line misses the bare base).
     bool cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, bool frontOnly = false);
     // Point v as the added dabs leave it, moved as lay() moves it (to the bit), its normal from its triangles as they are then: for a plane's sample asked as
     // the brush comes near.
@@ -64,6 +65,9 @@ public:
     // (tests) How often a corner, moved by the added dabs, lies outside its node's box or one above it, each box as the dabs alone widened it. Call it
     // before any cast(), which takes boxes from the corners.
     size_t outside();
+    const std::vector<ScreenSculpt::OnMesh>& dabs() const; // (tests) those added, after begin()
+    glm::uvec3 work() const;                              // (tests) tree nodes it has a box for; on a Micro level leaves opened, points taken through a dab
+    // On a Micro level a line meets the heights, and normals() has the base's as the dabs leave them; place(), at() and within() are for a plain mesh.
     size_t bytes() const; // what it holds, about: some hundred bytes for each point met, four for each of the mesh's
     bool ready() const; // between begin() and end()
     void end();
