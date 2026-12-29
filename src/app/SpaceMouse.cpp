@@ -95,6 +95,7 @@ void App::spaceMouseScan(bool retry) {
         spaceMouseButtonCount_ = std::max(SDL_GetNumJoystickButtons(j), 0);
         spaceMouseAxes_ = {};
         spaceMouseWatch_.reset();
+        spaceMouseEchoHold_.reset();
         spaceMouseReported_ = false;
         SDL_Log("SpaceMouse: %s (%04x:%04x, %d buttons)", spaceMouseName_.c_str(), SDL_GetJoystickVendor(j),
                 SDL_GetJoystickProduct(j), spaceMouseButtonCount_);
@@ -110,6 +111,7 @@ void App::spaceMouseClose() {
     spaceMouseButtonCount_ = 0;
     spaceMouseAxes_ = {};
     spaceMouseWatch_.reset();
+    spaceMouseEchoHold_.reset();
     spaceMouseMoving_ = spaceMousePushed_ = false;
 }
 
@@ -126,6 +128,11 @@ bool App::spaceMouseDeflected() const {
     if (!spaceMouse_) return false;
     const SpaceMouseSettings& s = uiPrefs_.spaceMouse;
     return spaceMouseMotion(spaceMouseWatch_.peek(readAxes(spaceMouse_), s.releaseTimeout), 1.0f / 60.0f, s).any();
+}
+
+double App::spaceMouseTime(Uint64 eventNs) const {
+    if (!options_.uiTest.empty()) return spaceMouseTestTime_;
+    return double(eventNs ? eventNs : SDL_GetTicksNS()) * 1e-9;
 }
 
 void App::spaceMouseEvent(const SDL_Event& e) {
@@ -160,16 +167,20 @@ void App::spaceMouseEvent(const SDL_Event& e) {
         if (a && a->run && (!a->enabled || a->enabled())) a->run();
         break;
     }
+    case SDL_EVENT_JOYSTICK_AXIS_MOTION: // the view reads the axes once a frame (updateSpaceMouse); here only when it was
+        if (!spaceMouse_ || e.jaxis.which != spaceMouseId_) break;
+        spaceMouseEchoHold_.axis(e.jaxis.axis, std::clamp(float(e.jaxis.value) / 32767.0f, -1.0f, 1.0f),
+                                 spaceMouseTime(e.jaxis.timestamp), spaceMouseWatch_, uiPrefs_.spaceMouse);
+        break;
     default:
-        break; // axis motion is read once a frame (updateSpaceMouse); the event only wakes the loop
+        break;
     }
 }
 
 void App::updateSpaceMouse(float dt) {
     // The first frame of a move counts as one frame, not the time since the last frame drawn (a loop that sleeps
     // while idle wakes on the axis event: the cap has only just left the centre).
-    spaceMouseQuiet_ = std::min(spaceMouseQuiet_ + std::max(dt, 0.0f), 1e9f);
-    spaceMouseReadNs_ = SDL_GetTicksNS();
+    spaceMouseTestTime_ += std::max(dt, 0.0f);
     const float sinceLast = dt; // (the let-go watch wants the real time, also for the frames below)
     if (!spaceMouseMoving_) dt = std::min(dt, 1.0f / 60.0f);
     spaceMouseMoving_ = spaceMousePushed_ = false;
@@ -191,7 +202,7 @@ void App::updateSpaceMouse(float dt) {
     for (float v : raw) spaceMouseReported_ = spaceMouseReported_ || v != 0.0f;
     // What the device last said, unless it has said nothing at all for so long that the cap must have been let go.
     spaceMouseAxes_ = spaceMouseWatch_.update(raw, sinceLast, s.releaseTimeout);
-    if (spaceMouseStirred(spaceMouseAxes_, s)) spaceMouseQuiet_ = 0.0f;
+    if (spaceMouseStirred(spaceMouseAxes_, s)) spaceMouseEchoHold_.stirred(spaceMouseTime());
     const SpaceMouseMotion m = spaceMouseMotion(spaceMouseAxes_, dt, s);
     spaceMousePushed_ = m.any();
     if (spaceMouseHeld()) return; // (the axes above still show in Preferences)
@@ -274,9 +285,7 @@ bool App::spaceMouseEcho(const SDL_Event& e) const {
     if (spaceMousePushed_ || spaceMouseStirred(spaceMouseWatch_.peek(readAxes(spaceMouse_), s.releaseTimeout), s)) return true;
     // Only the scrolling may trail the cap: a mouse picked up as the cap is let go moves the cursor at once.
     if (e.type != SDL_EVENT_MOUSE_WHEEL) return false;
-    // (Plus the time since that read: a loop that slept while idle reads the cap again only after this event.)
-    const float sinceRead = spaceMouseReadNs_ ? float(double(SDL_GetTicksNS() - spaceMouseReadNs_) * 1e-9) : 0.0f;
-    return spaceMouseQuiet_ + sinceRead < kSpaceMouseEchoHold;
+    return spaceMouseEchoHold_.holds(spaceMouseTime(e.wheel.timestamp)); // (when it happened, not when a slow frame came to it)
 }
 
 bool App::sixDofPointerEvent(const SDL_Event& e) {

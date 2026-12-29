@@ -5575,10 +5575,11 @@ private:
     // The cap is pushed past the dead zone (SpaceMouse on) at the last read, held or not: the system pointer's motion
     // and wheel meanwhile are the driver's echo of it (3DxWare's mouse emulation), not the user (spaceMouseEcho).
     bool spaceMousePushed_ = false;
-    // Seconds since the cap was last stirred (spaceMouseStirred: inside the dead zone too) at the last read, and when
-    // that read was: the driver's scroll may trail it by kSpaceMouseEchoHold past it.
-    float spaceMouseQuiet_ = 1e9f;
-    Uint64 spaceMouseReadNs_ = 0;
+    // The driver's scroll may trail the cap by kSpaceMouseEchoHold after it was last stirred (inside the dead zone too).
+    SpaceMouseEchoHold spaceMouseEchoHold_;
+    // The time of an SDL event (0: now), in seconds; in a UI test the script's own time, which its events happen in.
+    double spaceMouseTime(Uint64 eventNs = 0) const;
+    double spaceMouseTestTime_ = 0.0;
     bool spaceMouseEcho(const SDL_Event& e) const;
     // A model that never reports its release leaves the last push latched in SDL: the watch (core/SpaceMouse.h) sees
     // the axes stand bit-identical for kSpaceMouseReportTimeout and then reads the cap as let go.
