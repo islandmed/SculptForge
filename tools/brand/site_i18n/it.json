@@ -1852,5 +1852,8 @@
  "Play: A dragon from the first shapes, sculpted on Linux: the timelapse, part 1.": "Riproduci: Un drago dalle prime forme, scolpito su Linux: il timelapse, parte 1.",
  "The dragon, part 2: final details and painting.": "Il drago, parte 2: dettagli finali e pittura.",
  "Play: The dragon, part 2: final details and painting.": "Riproduci: Il drago, parte 2: dettagli finali e pittura.",
- "Featured on InspirationTuts, VOIDART SCHOOL and <1>askNK</1>": "Presentata da InspirationTuts, VOIDART SCHOOL e <1>askNK</1>"
+ "Featured on InspirationTuts, VOIDART SCHOOL and <1>askNK</1>": "Presentata da InspirationTuts, VOIDART SCHOOL e <1>askNK</1>",
+ "Fixes a crash with the Cloth brush on models of two million points or more": "Risolve un arresto anomalo con il pennello per stoffa sui modelli da due milioni di punti in su",
+ "Cloth brush crash fixed <1>new in {v}</1>": "Risolto un arresto con il pennello per stoffa <1>novità nella {v}</1>",
+ "Cloth brush crash fixed": "Risolto un arresto con il pennello per stoffa"
 }
