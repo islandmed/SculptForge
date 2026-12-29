@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The cavity terms that go to the graphics card with a stroke (Sculptor::strokeCurvature) are the mesh's own for every point the stroke marked, however it
-// moved them: by dabs, laid at the lift (moveVertices, layElastic) or as a grab. An older stroke's stood there: after an undo its shading came back
+// moved them: by dabs, laid at the lift (moveVertices, layCard) or as a grab. An older stroke's stood there: after an undo its shading came back
 // under the next stroke that was laid, and a smaller model's list is not one for this model.
 #include "TestHarness.h"
 #include "core/Commands.h"
@@ -146,41 +146,36 @@ TEST(invariant_what_was_sculpted_before_never_changes_a_laid_stroke) {
     }
 }
 
-TEST(an_elastic_drag_laid_at_the_lift_sends_its_own_cavity_terms) {
+TEST(a_drag_of_steps_laid_at_the_lift_sends_its_own_cavity_terms) {
     // After dabs that were undone, and after dabs on another model with fewer points (its list is too short for this one: dark faces at random).
-    struct Row {
-        const char* name;
-        KelvinletKind kind;
-        bool twice, other;
-    };
-    for (const Row& row : {Row{"grab", KelvinletKind::Grab, false, false}, Row{"twist, symmetry", KelvinletKind::Twist, true, false}, Row{"scale", KelvinletKind::Scale, false, false},
-                           Row{"grab, another model before", KelvinletKind::Grab, false, true}, Row{"twist, symmetry, another model before", KelvinletKind::Twist, true, true}}) {
-        const Symmetry sym{row.twice, false, false};
-        Document d = makeDoc(makeIcosphere(row.other ? 4 : 5));
-        const std::vector<glm::vec3> whole = d.mesh.positions;
-        DabParams p;
-        p.center = glm::vec3(0.1f, 0, std::sqrt(0.99f));
-        p.radius = 0.3f;
-        p.strength = 1.0f;
-        d.sculptor.beginStroke(d.mesh, "Inflate");
-        for (int i = 0; i < 3; ++i) d.sculptor.dab(d.mesh, d.bvh, BrushType::Inflate, p, sym);
-        CHECK(d.sculptor.strokeCurvature());
-        d.sculptor.endStroke();
-        if (row.other) d.mesh = makeIcosphere(6), d.bvh.build(d.mesh);
-        else d.mesh.positions = whole, d.mesh.recomputeAllNormals(), d.bvh.refitAll(d.mesh); // (undone)
-        d.mesh.clearDirty();
+    for (const bool other : {false, true})
+        for (const bool twice : {false, true}) {
+            const Symmetry sym{twice, false, false};
+            Document d = makeDoc(makeIcosphere(other ? 4 : 5));
+            const std::vector<glm::vec3> whole = d.mesh.positions;
+            DabParams p;
+            p.center = glm::vec3(0.1f, 0, std::sqrt(0.99f));
+            p.radius = 0.3f;
+            p.strength = 1.0f;
+            d.sculptor.beginStroke(d.mesh, "Inflate");
+            for (int i = 0; i < 3; ++i) d.sculptor.dab(d.mesh, d.bvh, BrushType::Inflate, p, sym);
+            CHECK(d.sculptor.strokeCurvature());
+            d.sculptor.endStroke();
+            if (other) d.mesh = makeIcosphere(6), d.bvh.build(d.mesh);
+            else d.mesh.positions = whole, d.mesh.recomputeAllNormals(), d.bvh.refitAll(d.mesh); // (undone)
+            d.mesh.clearDirty();
 
-        CHECK(d.sculptor.beginStroke(d.mesh, "Elastic"));
-        const glm::vec3 press(0.4f, 0.0f, std::sqrt(0.84f));
-        ElasticPath path;
-        path.begin(row.kind, press, 0.4f, press, KelvinletSettings{});
-        if (row.kind == KelvinletKind::Grab) path.dragTo(press + glm::vec3(0.0f, 0.2f, 0.1f), 1.0f);
-        else path.turnBy(row.kind == KelvinletKind::Twist ? 1.0f : 0.5f);
-        CHECK(d.sculptor.layElastic(d.mesh, d.bvh, path, KelvinletStep{}, sym));
-        const Terms t = termsOff(d);
-        std::printf("  elastic %s: %zu points marked, %zu with another cavity term than the mesh's, at most %.4f\n", row.name, t.marked, t.off, double(t.most));
-        CHECK(t.marked > 100);
-        CHECK(t.off == 0);
-        d.sculptor.endStroke();
-    }
+            CHECK(d.sculptor.beginStroke(d.mesh, "Elastic"));
+            const glm::vec3 press(0.4f, 0.0f, std::sqrt(0.84f));
+            ElasticPath path;
+            path.begin(press, 0.4f, KelvinletSettings{});
+            path.dragTo(press + glm::vec3(0.0f, 0.2f, 0.1f), 1.0f);
+            CHECK(d.sculptor.layCard(d.mesh, d.bvh, path.run(), d.sculptor.cardCopies(d.mesh, d.bvh, sym, press, 0.4f)));
+            const Terms t = termsOff(d);
+            std::printf("  a drag of steps%s%s: %zu points marked, %zu with another cavity term than the mesh's, at most %.4f\n", twice ? ", symmetry" : "", other ? ", another model before" : "",
+                        t.marked, t.off, double(t.most));
+            CHECK(t.marked > 100);
+            CHECK(t.off == 0);
+            d.sculptor.endStroke();
+        }
 }

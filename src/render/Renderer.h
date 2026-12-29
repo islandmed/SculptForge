@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "core/ElasticPath.h"
+#include "core/CardSteps.h"
 #include "core/EnvironmentMath.h"
 #include "core/LitSphere.h"
 #include "core/Mesh.h"
@@ -374,12 +374,11 @@ public:
     // The weights of the Move drag to come on Part `id` (core/GrabField.h), once at the press: a ghost with `weights` draws from them.
     // False: this GPU can't hold them, or the Part isn't drawn as it is now yet.
     bool setGrab(uint32_t id, const GrabField& field);
-    // The same for an elastic brush's drag (core/ElasticPath.h): at the press, then whenever it has gone on. `copies`: the symmetry's.
-    // `shares` (at the press): what a mask, hidden faces or an option leaves each point of it (Sculptor::elasticField), sent by setGrabMore just before; null: all of it.
-    bool setElastic(uint32_t id, const ElasticPath& path, std::span<const SymCopy> copies, bool press, const GrabField* shares = nullptr);
-    // The same a few milliseconds a frame, for a big grab nobody waits for: with the same field until it isn't More. A field that is a formula, or a small one, is Done at once.
-    // elastic: a table of shares for an elastic drag (setElastic goes on from it).
-    GrabWeights::Sent setGrabMore(uint32_t id, const GrabField& field, bool first, double ms, bool elastic = false);
+    // The same for a drag of steps (core/CardSteps.h): at the press, then whenever it has gone on. `shares` (at the press, kept until the drag ends): what
+    // each point takes of it (cardShares), sent by setGrabMore just before; null: all of it. False: the card can't, the mesh takes it as it goes.
+    bool setCardRun(uint32_t id, const CardRun& run, std::span<const SymCopy> copies, bool press, const GrabField* shares = nullptr);
+    // setGrab over several frames (first: a new one): a call takes about `ms`; until Done nothing is drawn by it. steps: a table of shares for setCardRun.
+    GrabWeights::Sent setGrabMore(uint32_t id, const GrabField& field, bool first, double ms, bool steps = false);
     // Research (render/ScreenStroke.h, SF_SCREEN_STROKE=1): the same pending dabs applied to the drawn view instead
     // of the geometry (Lit Sphere views through drawView only); an empty stroke turns it off.
     void setScreenStroke(const GhostStroke& stroke) { screenStroke_ = stroke; }
@@ -1016,10 +1015,10 @@ private:
     ScreenSculpt::Waiting waiting_;
     uint32_t waitId_ = 0;
     GLuint waitBuffer_ = 0, waitTexture_ = 0;
-    GLuint elasticBuffer_ = 0, elasticTexture_ = 0; // (setElastic: the pieces)
-    float elasticHeld_ = 0.0f;                       // (... the radius when it has shares, else 0)
-    size_t elasticSeen_ = 0;                        // whole pieces whose clusters are marked
-    float elasticWay_ = 0.0f, elasticMost_ = 0.0f;  // their pulls or amounts summed; how far a point may have gone
+    GLuint cardBuffer_ = 0, cardTexture_ = 0; // (setCardRun: the numbers)
+    const GrabField* cardShares_ = nullptr;   // (... the points' weights, if they have some)
+    size_t cardSeen_ = 0;                     // steps whose clusters are marked for good
+    float cardMost_ = 0.0f;                   // how far a point may have gone
     bool waitsFor(uint32_t id) const { return !waitHidden_ && !waiting_.data.empty() && id == waitId_; }
     void bindWaiting(uint32_t id, GLint on);
     ClusterBounds drawnBounds(const MeshSlot& s, uint32_t cluster, const ClusterBounds& b) const;

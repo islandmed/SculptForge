@@ -33,17 +33,12 @@ struct Drag {
 };
 std::vector<Drag> drags() {
     const auto none = [](float) { return 0.0f; };
-    const auto still = [](float) { return kPress; };
     return {
         {"Grab, 1 radius straight", BrushType::KelvinGrab, KelvinletKind::Grab, 0.4f, [](float t) { return kPress + glm::vec3(0.0f, kRadius * t, 0.0f); }, none},
         {"Grab, 3 radii straight", BrushType::KelvinGrab, KelvinletKind::Grab, 0.6f, [](float t) { return kPress + glm::vec3(0.0f, 3.0f * kRadius * t, 0.0f); }, none},
         {"Grab, a hook of 2 radii", BrushType::KelvinGrab, KelvinletKind::Grab, 0.6f,
          [](float t) { return kPress + kRadius * glm::vec3(1.0f - std::cos(3.1416f * t), std::sin(3.1416f * t), 0.0f) * glm::vec3(0.65f, 1.2f, 0.0f); }, none},
         {"Grab, there and back", BrushType::KelvinGrab, KelvinletKind::Grab, 0.7f, [](float t) { return kPress + glm::vec3(1.2f * kRadius * std::sin(3.1416f * 0.95f * t), 0.0f, 0.0f); }, none},
-        {"Twist, 100 degrees", BrushType::KelvinTwist, KelvinletKind::Twist, 0.6f, still, [](float t) { return 1.75f * t; }},
-        {"Twist, there and half back", BrushType::KelvinTwist, KelvinletKind::Twist, 0.7f, still, [](float t) { return 1.5f * std::sin(2.6f * t); }},
-        {"Scale, swell", BrushType::KelvinScale, KelvinletKind::Scale, 0.6f, still, [](float t) { return 0.6f * t; }},
-        {"Scale, pinch", BrushType::KelvinScale, KelvinletKind::Scale, 0.6f, still, [](float t) { return -0.9f * t; }},
     };
 }
 std::vector<float> frames(float seconds, int fps) {
@@ -92,16 +87,16 @@ std::vector<glm::vec3> framed(const Drag& d, const Mesh& start, int fps, Symmetr
 }
 ElasticPath path(const Drag& d, int fps) {
     ElasticPath p;
-    p.begin(d.kind, kPress, kRadius, -kView, KelvinletSettings{});
-    float had = 0.0f;
-    for (float t : frames(d.seconds, fps)) {
-        if (d.kind == KelvinletKind::Grab) p.dragTo(d.grab(t), 1.0f);
-        else p.turnBy(d.amount(t) - had), had = d.amount(t);
-    }
+    p.begin(kPress, kRadius, KelvinletSettings{});
+    for (float t : frames(d.seconds, fps)) p.dragTo(d.grab(t), 1.0f);
     return p;
 }
 glm::vec3 along(const ElasticPath& p, glm::vec3 x, glm::mat3* way = nullptr) {
-    for (const ElasticPiece& piece : p.pieces()) elasticStep(p.kernel(), p.cut(), p.axis(), piece, 1.0f, glm::vec3(0.0f), x, way);
+    static const std::vector<SymCopy> one(1);
+    const CardRun r = p.run();
+    CardPoint at;
+    at.start = x;
+    cardMove(r, cardNumbers(r, one, nullptr, 0), nullptr, 0, at, x, way);
     return x;
 }
 float farthest(const std::vector<glm::vec3>& a, const std::vector<glm::vec3>& b) {
@@ -113,52 +108,19 @@ float farthest(const std::vector<glm::vec3>& a, const std::vector<glm::vec3>& b)
 
 TEST(elastic_path_pieces_follow_the_pens_way) {
     ElasticPath p;
-    p.begin(KelvinletKind::Grab, kPress, kRadius, -kView, KelvinletSettings{});
+    p.begin(kPress, kRadius, KelvinletSettings{});
+    CHECK(!p.moves() && p.run().count() == 0);
     p.dragTo(kPress + glm::vec3(0.35f * kRadius, 0.0f, 0.0f), 0.5f);
-    std::vector<ElasticPiece> s = p.pieces();
-    CHECK(p.wholePieces() == 3 && s.size() == 4);
-    glm::vec3 sum(0.0f);
-    for (const ElasticPiece& e : s) sum += e.delta;
-    CHECK(glm::distance(sum, glm::vec3(0.175f * kRadius, 0.0f, 0.0f)) < 1e-6f); // (half the way, at half the intensity)
+    const auto sum = [&] {
+        glm::vec3 all(0.0f);
+        const CardRun r = p.run();
+        for (size_t i = 0; i < r.count(); ++i) all += glm::vec3(r.step(i)[1]);
+        return all;
+    };
+    CHECK(p.wholePieces() == 3 && p.run().count() == 4 && p.run().whole == 3);
+    CHECK(glm::distance(sum(), glm::vec3(0.175f * kRadius, 0.0f, 0.0f)) < 1e-6f); // (half the way, at half the intensity)
     p.dragTo(kPress, 0.5f);
-    sum = glm::vec3(0.0f);
-    for (const ElasticPiece& e : p.pieces()) sum += e.delta;
-    CHECK(glm::length(sum) < 1e-6f);
-    p.begin(KelvinletKind::Twist, kPress, kRadius, -kView, KelvinletSettings{});
-    p.turnBy(0.25f), p.turnBy(-0.3f);
-    float turn = 0.0f;
-    for (const ElasticPiece& e : p.pieces()) turn += e.amount;
-    CHECK(std::abs(turn + 0.05f) < 1e-6f);
-}
-
-TEST(elastic_path_derivative_is_the_moves) {
-    // The derivative a point carries against the same way run from points a hair beside it, with a weight that has a slope.
-    const glm::vec3 slope(0.9f, -0.4f, 0.3f);
-    for (const Drag& d : drags()) {
-        const ElasticPath p = path(d, 60);
-        float worst = 0.0f;
-        for (int i = 0; i < 200; ++i) {
-            const float a = 0.7f * float(i), r = kRadius * (0.02f + 0.0048f * float(i));
-            const glm::vec3 start = kPress + r * glm::vec3(std::cos(a), std::sin(a), -0.3f * std::sin(0.31f * float(i)));
-            const auto run = [&](const glm::vec3& at, glm::mat3* way) {
-                glm::vec3 x = at;
-                const float w = 0.6f + glm::dot(slope, at - start);
-                for (const ElasticPiece& piece : p.pieces()) elasticStep(p.kernel(), p.cut(), p.axis(), piece, w, slope, x, way);
-                return x;
-            };
-            glm::mat3 way(1.0f);
-            run(start, &way);
-            const float h = 2e-3f * kRadius;
-            for (int c = 0; c < 3; ++c) {
-                glm::vec3 e(0.0f);
-                e[c] = h;
-                const glm::vec3 fd = (run(start + e, nullptr) - run(start - e, nullptr)) / (2.0f * h);
-                worst = std::max(worst, glm::distance(fd, way[c]) / std::max(1.0f, glm::length(way[c])));
-            }
-        }
-        std::printf("  %-28s %3zu pieces, derivative off by at most %.1e\n", d.name, p.pieces().size(), worst);
-        CHECK(worst < 2e-2f);
-    }
+    CHECK(glm::length(sum()) < 1e-6f);
 }
 
 TEST(elastic_path_is_the_brush_at_any_frame_rate) {
@@ -187,7 +149,7 @@ TEST(elastic_path_is_the_brush_at_any_frame_rate) {
         std::vector<float> degrees;
         for (size_t v = 0; v < way.size(); ++v)
             if (list[1][v] != start.positions[v])
-                degrees.push_back(glm::degrees(std::acos(std::clamp(glm::dot(elasticNormal(way[v], start.normals[v]), laid.normals[v]), -1.0f, 1.0f))));
+                degrees.push_back(glm::degrees(std::acos(std::clamp(glm::dot(cardNormal(way[v], start.normals[v]), laid.normals[v]), -1.0f, 1.0f))));
         std::sort(degrees.begin(), degrees.end());
         const float p99 = degrees[(degrees.size() - 1) * 99 / 100];
         std::printf("  %-28s   shading off the laid mesh by p99 %.2f degrees, worst %.2f\n", "", p99, degrees.back());
@@ -195,20 +157,19 @@ TEST(elastic_path_is_the_brush_at_any_frame_rate) {
     }
 }
 
-TEST(elastic_path_laid_in_one_pass_is_the_path_with_the_brushs_options) {
-    // Sculptor::layElastic, what the mesh gets when the pen lifts: every point where the path takes it, to the bit; mirrored sides alike; what a mask,
-    // Front faces only, Connected only and Surface distance hold back stays; one undo step brings all of it back.
+TEST(elastic_path_laid_in_one_pass_is_the_path) {
+    // Sculptor::layCard, what the mesh gets when the pen lifts: every point where the path takes it, to the bit; mirrored sides alike; one undo step brings
+    // all of it back.
     const Mesh ball = makeIcosphere(6);
-    const auto lay = [](Document& doc, const Drag& d, KelvinletStep how, Symmetry sym) {
-        how.center = kPress, how.radius = kRadius, how.viewDir = kView, how.axis = -kView;
+    const auto lay = [](Document& doc, const Drag& d, Symmetry sym) {
         doc.sculptor.beginStroke(doc.mesh, "Elastic");
-        CHECK(doc.sculptor.layElastic(doc.mesh, doc.bvh, path(d, 60), how, sym));
+        CHECK(doc.sculptor.layCard(doc.mesh, doc.bvh, path(d, 60).run(), doc.sculptor.cardCopies(doc.mesh, doc.bvh, sym, kPress, kRadius)));
         doc.undo.push(doc.sculptor.endStroke());
     };
     const Symmetry none{false, false, false};
     for (const Drag& d : drags()) {
         Document doc = makeDoc(ball);
-        lay(doc, d, {}, none);
+        lay(doc, d, none);
         const ElasticPath p = path(d, 60);
         size_t off = 0, moved = 0;
         for (size_t v = 0; v < ball.positions.size(); ++v) off += doc.mesh.positions[v] != along(p, ball.positions[v]), moved += doc.mesh.positions[v] != ball.positions[v];
@@ -233,7 +194,7 @@ TEST(elastic_path_laid_in_one_pass_is_the_path_with_the_brushs_options) {
 
         // Mirrored in X, the press on the plane and the drag across it: both sides as alike as the brush in steps leaves them (one side goes first there too).
         Document two = makeDoc(ball);
-        lay(two, d, {}, Symmetry{true, false, false});
+        lay(two, d, Symmetry{true, false, false});
         BVH start;
         start.build(ball);
         const std::vector<glm::vec3> steps = framed(d, ball, 60, Symmetry{true, false, false});
@@ -249,43 +210,5 @@ TEST(elastic_path_laid_in_one_pass_is_the_path_with_the_brushs_options) {
         }
         std::printf("  %-28s mirrored sides %.4f radii apart, the brush in steps %.4f\n", d.name, apart / kRadius, today / kRadius);
         CHECK(apart <= std::max(1.25f * today, 0.02f * kRadius));
-
-        // A mask over the upper half, and Front faces only.
-        Document held = makeDoc(ball);
-        held.mesh.mask.assign(ball.positions.size(), 0.0f);
-        for (size_t v = 0; v < ball.positions.size(); ++v) held.mesh.mask[v] = ball.positions[v].y > 0.0f ? 1.0f : 0.0f;
-        lay(held, d, {}, none);
-        size_t leaked = 0, wrong = 0;
-        for (size_t v = 0; v < ball.positions.size(); ++v)
-            if (ball.positions[v].y > 0.0f) leaked += held.mesh.positions[v] != ball.positions[v];
-            else wrong += held.mesh.positions[v] != along(p, ball.positions[v]);
-        CHECK(leaked == 0 && wrong == 0);
-        Document front = makeDoc(ball);
-        KelvinletStep how;
-        how.frontFacesOnly = true;
-        lay(front, d, how, none);
-        leaked = wrong = 0;
-        for (size_t v = 0; v < ball.positions.size(); ++v)
-            if (glm::dot(ball.normals[v], kView) > 0.0f) leaked += front.mesh.positions[v] != ball.positions[v];
-            else wrong += front.mesh.positions[v] != along(p, ball.positions[v]);
-        CHECK(leaked == 0 && wrong == 0);
     }
-    // Two shells, the second a little behind the first: with either option it stays.
-    Mesh pair = ball;
-    const uint32_t shell = uint32_t(ball.positions.size());
-    for (const glm::vec3& q : ball.positions) pair.positions.push_back(0.93f * q);
-    for (const glm::uvec3& t : ball.triangles) pair.triangles.push_back(t + shell);
-    pair.rebuildTopology();
-    pair.recomputeAllNormals();
-    for (const Drag& d : drags())
-        for (int option = 0; option < 3; ++option) {
-            Document doc = makeDoc(pair);
-            KelvinletStep how;
-            how.connectedOnly = option == 1, how.surfaceDistance = option == 2;
-            lay(doc, d, how, none);
-            size_t outer = 0, inner = 0;
-            for (uint32_t v = 0; v < 2 * shell; ++v) (v < shell ? outer : inner) += doc.mesh.positions[v] != pair.positions[v];
-            std::printf("  %-28s %-16s %6zu points of the shell pressed, %6zu of the one behind\n", d.name, option == 0 ? "no option" : option == 1 ? "Connected only" : "Surface distance", outer, inner);
-            CHECK(outer > 500 && (option == 0 ? inner > 500 : inner == 0));
-        }
 }

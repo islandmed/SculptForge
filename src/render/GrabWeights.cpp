@@ -27,7 +27,7 @@ bool GrabWeights::set(const GrabField& field, const UploadOrder& order) {
 }
 
 bool GrabWeights::begin(const GrabField& field, const UploadOrder& order, bool rest) {
-    on_ = formula_ = elastic_ = false;
+    on_ = formula_ = steps_ = false;
     const size_t entries = field.words.size() / 2, rows = (entries + kRow - 1) / kRow;
     GLint maxSize = 0;
     gl::GetIntegerv(GL_MAX_TEXTURE_SIZE, &maxSize);
@@ -148,26 +148,81 @@ void GrabWeights::setFormula(const GrabField& field, const UploadOrder& order, s
         for (const glm::vec3& at : field.centers)
             if (bounds[c].radius >= 0.0f && glm::distance(bounds[c].center, at) < bounds[c].radius + field.radius) touched_[c] = 1;
     on_ = formula_ = true;
-    elastic_ = false;
+    steps_ = false;
 }
 
-void GrabWeights::setElastic(const UploadOrder& order, bool shares) {
+bool GrabWeights::setSteps(const CardRun& run, const UploadOrder& order, bool shares) {
     slots_ = order.size();
-    touched_.assign(order.clusters().size(), 0); // (reachElastic says which it moves)
-    on_ = elastic_ = true;
+    touched_.assign(order.clusters().size(), 0); // (reachSteps says which it moves)
+    on_ = false;
+    steps_ = true;
     formula_ = !shares;
+    owns_ = 0;
+    mapped_ = false;
+    for (int i = 0; i < 16 && gl::GetError() != GL_NO_ERROR; ++i) {} // (as begin)
+    if (run.own && run.kind->own > 0) {
+        const size_t each = size_t(run.kind->own), chunk = 262144 / each;
+        const auto from = order.fromGpu();
+        if (!own_) gl::GenBuffers(1, &own_);
+        gl::BindBuffer(GL_ARRAY_BUFFER, own_);
+        gl::BufferData(GL_ARRAY_BUFFER, GLsizeiptr(slots_ * each * sizeof(glm::vec4)), nullptr, GL_STATIC_DRAW);
+        std::vector<glm::vec4> part;
+        for (size_t at = 0; at < slots_; at += chunk) {
+            const size_t n = std::min(chunk, slots_ - at);
+            part.resize(n * each);
+            poolFor(n, [&](size_t b, size_t e) {
+                for (size_t i = b; i < e; ++i)
+                    for (size_t k = 0; k < each; ++k) {
+                        const size_t v = size_t(from[at + i]) * each + k;
+                        part[i * each + k] = v < run.own->size() ? (*run.own)[v] : glm::vec4(0.0f);
+                    }
+            }, 16384);
+            gl::BufferSubData(GL_ARRAY_BUFFER, GLintptr(at * each * sizeof(glm::vec4)), GLsizeiptr(part.size() * sizeof(glm::vec4)), part.data());
+        }
+        gl::BindBuffer(GL_ARRAY_BUFFER, 0);
+        owns_ = run.kind->own;
+    }
+    if (run.map && run.map->width > 0 && run.map->height > 0) {
+        if (!map_) gl::GenTextures(1, &map_);
+        gl::BindTexture(GL_TEXTURE_2D, map_);
+        gl::PixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_RGBA32F), GLsizei(run.map->width), GLsizei(run.map->height), 0, GL_RGBA, GL_FLOAT, run.map->texels.data());
+        for (GLenum f : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) gl::TexParameteri(GL_TEXTURE_2D, f, GLint(GL_NEAREST)); // (cardMap mixes the four itself)
+        for (GLenum w : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) gl::TexParameteri(GL_TEXTURE_2D, w, GLint(GL_CLAMP_TO_EDGE));
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        mapped_ = true;
+    }
+    if (const GLenum e = gl::GetError(); e != GL_NO_ERROR || refuse()) {
+        SDL_Log("drag: the graphics card refused its numbers (0x%x), %zu MB", unsigned(e), (slots_ * size_t(owns_) * sizeof(glm::vec4)) >> 20);
+        release();
+        return false;
+    }
+    return on_ = true;
 }
 
-void GrabWeights::reachElastic(std::span<const ClusterBounds> bounds, std::span<const glm::vec3> centers, float cut) {
-    if (centers.empty()) return;
+void GrabWeights::reachSteps(std::span<const ClusterBounds> bounds, std::span<const glm::vec4> balls) {
+    if (balls.empty()) return;
     poolFor(std::min(touched_.size(), bounds.size()), [&](size_t b, size_t e) {
         for (size_t c = b; c < e; ++c)
-            for (size_t i = 0; i < centers.size() && !touched_[c]; ++i)
-                if (bounds[c].radius >= 0.0f && glm::distance(bounds[c].center, centers[i]) < bounds[c].radius + cut) touched_[c] = 1;
+            for (size_t i = 0; i < balls.size() && !touched_[c]; ++i)
+                if (bounds[c].radius >= 0.0f && glm::distance(bounds[c].center, glm::vec3(balls[i])) < bounds[c].radius + balls[i].w) touched_[c] = 1;
     }, 4096);
 }
 
 void GrabWeights::bind() const {
+    if (steps_ && owns_ > 0) {
+        gl::BindBuffer(GL_ARRAY_BUFFER, own_);
+        for (int k = 0; k < owns_; ++k) {
+            gl::EnableVertexAttribArray(kOwnAttribute + GLuint(k));
+            gl::VertexAttribPointer(kOwnAttribute + GLuint(k), 4, GL_FLOAT, GL_FALSE, GLsizei(size_t(owns_) * sizeof(glm::vec4)), reinterpret_cast<const void*>(size_t(k) * sizeof(glm::vec4)));
+        }
+        gl::BindBuffer(GL_ARRAY_BUFFER, 0);
+    }
+    if (steps_ && mapped_) {
+        gl::ActiveTexture(GL_TEXTURE0 + kMapUnit);
+        gl::BindTexture(GL_TEXTURE_2D, map_);
+        gl::ActiveTexture(GL_TEXTURE0);
+    }
     if (formula_) return;
     gl::BindBuffer(GL_ARRAY_BUFFER, codes_);
     gl::EnableVertexAttribArray(kAttribute);
@@ -179,6 +234,13 @@ void GrabWeights::bind() const {
 }
 
 void GrabWeights::unbind() const {
+    if (steps_)
+        for (int k = 0; k < owns_; ++k) gl::DisableVertexAttribArray(kOwnAttribute + GLuint(k));
+    if (steps_ && mapped_) {
+        gl::ActiveTexture(GL_TEXTURE0 + kMapUnit);
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        gl::ActiveTexture(GL_TEXTURE0);
+    }
     if (formula_) return;
     gl::DisableVertexAttribArray(kAttribute);
     gl::ActiveTexture(GL_TEXTURE0 + kUnit);
@@ -189,6 +251,9 @@ void GrabWeights::unbind() const {
 void GrabWeights::release() {
     if (codes_) gl::DeleteBuffers(1, &codes_), codes_ = 0;
     if (words_) gl::DeleteTextures(1, &words_), words_ = 0;
+    if (own_) gl::DeleteBuffers(1, &own_), own_ = 0;
+    if (map_) gl::DeleteTextures(1, &map_), map_ = 0;
+    owns_ = 0, mapped_ = false;
     upload_.release();
     capacity_ = slots_ = 0;
     coded_.clear();

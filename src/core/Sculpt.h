@@ -32,7 +32,7 @@
 
 namespace sf {
 
-class ElasticPath;
+struct CardRun;
 struct BrushAlpha;
 struct VectorDisplacement;
 
@@ -513,15 +513,11 @@ public:
     // dab into steps. The settings are Brush > Kelvinlet's.
     KelvinletSettings kelvinlet;
     void kelvinletStep(Mesh& mesh, BVH& bvh, BrushType type, const KelvinletStep& step, Symmetry sym);
-    // A whole drag of Elastic Grab / Twist / Scale in one pass, when the pen lifts (the graphics card drew it). False: not here, take the steps.
-    bool laysElastic(const Mesh& mesh) const { // (whether it is here)
-        return active_ && !dynTopo_.active() && !(micro_.active() && microMesh_ == &mesh) && mesh.layerTakesOffsets(layer_);
-    }
-    std::vector<SymCopy> elasticCopies(const Mesh& mesh, const BVH& bvh, Symmetry sym, const glm::vec3& center, float radius) { // (its mirrors)
-        resolveBind(mesh, bvh, sym, center, radius);
-        return copies(sym);
-    }
-    bool layElastic(Mesh& mesh, BVH& bvh, const ElasticPath& path, const KelvinletStep& how, Symmetry sym);
+    // A whole drag of steps (core/CardSteps.h) in one pass, when the pen lifts: the graphics card drew it. False: not here (a Micro level, dynamic
+    // topology, a locked layer), nothing is changed.
+    bool laysCard(const Mesh& mesh) const; // (whether it is here)
+    std::vector<SymCopy> cardCopies(const Mesh& mesh, const BVH& bvh, Symmetry sym, const glm::vec3& center, float radius); // (its copies)
+    bool layCard(Mesh& mesh, BVH& bvh, const CardRun& run, std::span<const SymCopy> copies, const GrabField* shares = nullptr);
     // Detail Clone: a stroke that never moved has its one stamp waiting (for a direction): this presses it.
     // Call before endStroke() (harmless for every other brush).
     void flushDetailClone(Mesh& mesh, BVH& bvh, Symmetry sym);

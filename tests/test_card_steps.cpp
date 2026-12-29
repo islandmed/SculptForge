@@ -1,0 +1,111 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// A drag as a list of steps (core/CardSteps.h): the derivative a point carries is that of its way, a kind that says too small a reach is found out, the
+// weights hold back what they say, and the mesh takes what the numbers say, to the bit. (That the card shows the same: tests/tools/card_steps.cpp.)
+#include "TestHarness.h"
+
+#include "CardProbe.h"
+#include "core/Commands.h"
+#include "core/GrabField.h"
+#include "core/Primitives.h"
+#include "core/Sculpt.h"
+
+#include <cstdio>
+#include <vector>
+
+using namespace sf;
+
+namespace {
+const Symmetry kNone{false, false, false}, kX{true, false, false};
+float half(const Mesh& m, uint32_t v) { return glm::clamp(0.5f + 4.0f * m.positions[v].y, 0.0f, 1.0f); }
+} // namespace
+
+TEST(card_steps_derivative_is_the_ways) {
+    // Without what hangs on the point itself (its own numbers, the map): those the kind leaves out of its derivative, as a stamp's fine relief is.
+    const Mesh ball = makeIcosphere(5);
+    CardRun probe = cardProbeRun(ball);
+    probe.own = nullptr, probe.head[0].y = 0.0f;
+    for (const CardRun& run : {cardGrabRun(), probe}) {
+        const std::vector<SymCopy> copies = symmetryCopies(kX);
+        const std::vector<glm::vec4> numbers = cardNumbers(run, copies, nullptr, 0);
+        float worst = 0.0f;
+        size_t moved = 0;
+        for (uint32_t v = 0; v < ball.vertexCount(); v += 7) {
+            const auto go = [&](const glm::vec3& at, glm::mat3* way) {
+                glm::vec3 x = at;
+                CardPoint p;
+                p.start = at;
+                cardMove(run, numbers, nullptr, v, p, x, way);
+                return x;
+            };
+            glm::mat3 way(1.0f);
+            moved += go(ball.positions[v], &way) != ball.positions[v];
+            for (int c = 0; c < 3; ++c) {
+                glm::vec3 e(0.0f);
+                e[c] = 1e-3f;
+                worst = std::max(worst, glm::distance((go(ball.positions[v] + e, nullptr) - go(ball.positions[v] - e, nullptr)) / 2e-3f, way[c]) / std::max(1.0f, glm::length(way[c])));
+            }
+        }
+        std::printf("  %-12s %zu points moved, derivative off by at most %.1e\n", run.kind->name, moved, worst);
+        CHECK(moved > 200 && worst < 3e-2f);
+    }
+}
+
+TEST(card_steps_a_kind_that_says_too_small_a_reach_is_found) {
+    const Mesh ball = makeIcosphere(5);
+    for (const Symmetry& sym : {kNone, kX}) {
+        const std::vector<SymCopy> copies = symmetryCopies(sym);
+        for (const CardRun& run : {cardGrabRun(), cardProbeRun(ball)}) {
+            const CardCheck c = cardCheck(run, copies, ball);
+            std::printf("  %-12s %zu copies: %zu moved, %zu outside the reach, farthest %.3f of %.3f\n", run.kind->name, copies.size(), c.moved, c.beyond, c.farthest, c.said);
+            CHECK(c.holds() && c.moved > 200);
+        }
+        const CardCheck bad = cardCheck(cardProbeRun(ball, true), copies, ball);
+        std::printf("  too small a reach: %zu of %zu outside it\n", bad.beyond, bad.moved);
+        CHECK(!bad.holds() && bad.beyond > 20);
+    }
+}
+
+TEST(card_steps_laid_is_what_the_numbers_say) {
+    const Mesh ball = makeIcosphere(5);
+    for (const Symmetry& sym : {kNone, kX})
+        for (int weights = 0; weights < 3; ++weights) // none | the same for each copy | apart
+            for (const CardRun& run : {cardGrabRun(), cardProbeRun(ball)}) {
+                Document d = makeDoc(ball);
+                const std::vector<SymCopy> copies = d.sculptor.cardCopies(d.mesh, d.bvh, sym, glm::vec3(0.4f, 0.0f, 0.9f), run.radius);
+                GrabField field;
+                if (weights)
+                    CHECK(cardShares(ball, copies.size(), weights == 2, run.radius, [&](size_t c, uint32_t v) { return c ? 1.0f - half(ball, v) : half(ball, v); }, field));
+                const GrabField* shares = weights ? &field : nullptr;
+                CHECK(d.sculptor.beginStroke(d.mesh, "Card"));
+                CHECK(d.sculptor.layCard(d.mesh, d.bvh, run, copies, shares));
+                d.undo.push(d.sculptor.endStroke());
+                const std::vector<glm::vec4> numbers = cardNumbers(run, copies, shares, 0);
+                size_t off = 0, moved = 0, leaked = 0;
+                for (uint32_t v = 0; v < ball.vertexCount(); ++v) {
+                    glm::vec3 x = ball.positions[v];
+                    cardMove(run, numbers, shares, v, cardPoint(run, ball, v), x, nullptr);
+                    off += x != d.mesh.positions[v], moved += x != ball.positions[v];
+                    leaked += weights == 1 && half(ball, v) == 0.0f && d.mesh.positions[v] != ball.positions[v];
+                }
+                std::printf("  %-12s %zu copies, weights %d: %zu moved, %zu not where the numbers say, %zu held ones moved\n", run.kind->name, copies.size(), weights, moved, off, leaked);
+                CHECK(moved > 150 && off == 0 && leaked == 0);
+                d.undo.undo(d.mesh, d.bvh);
+                CHECK(d.mesh.positions == ball.positions);
+            }
+}
+
+TEST(card_steps_hidden_and_masked_points_stay) {
+    Document d = makeDoc(makeIcosphere(5));
+    const Mesh ball = d.mesh;
+    d.mesh.mask.assign(ball.vertexCount(), 0.0f);
+    for (uint32_t v = 0; v < ball.vertexCount(); ++v) d.mesh.mask[v] = ball.positions[v].y > 0.2f ? 1.0f : 0.0f;
+    const CardRun run = cardGrabRun();
+    const std::vector<SymCopy> copies = symmetryCopies(kNone);
+    CHECK(d.sculptor.beginStroke(d.mesh, "Card"));
+    CHECK(d.sculptor.layCard(d.mesh, d.bvh, run, copies));
+    size_t leaked = 0, moved = 0;
+    for (uint32_t v = 0; v < ball.vertexCount(); ++v) (d.mesh.mask[v] > 0.0f ? leaked : moved) += d.mesh.positions[v] != ball.positions[v];
+    CHECK(leaked == 0 && moved > 100);
+}

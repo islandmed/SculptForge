@@ -7,18 +7,16 @@
 
 namespace sf {
 
-void ElasticPath::begin(KelvinletKind kind, const glm::vec3& center, float radius, const glm::vec3& axis, const KelvinletSettings& settings) {
-    kernel_ = makeKelvinletKernel(kind, radius, settings);
+void ElasticPath::begin(const glm::vec3& center, float radius, const KelvinletSettings& settings) {
+    kernel_ = makeKelvinletKernel(KelvinletKind::Grab, radius, settings);
     radius_ = std::max(radius, 1e-6f);
-    axis_ = axis;
-    center_ = from_ = to_ = center;
+    from_ = to_ = center;
     moved_ = glm::vec3(0.0f);
-    rest_ = 0.0f;
     whole_.clear();
-    // Where the field ends (Sculptor::kelvinletSingle): at 4 % of its peak, a Grab at the brush circle at the latest.
+    // Where the field ends (Sculptor::kelvinletSingle): at 4 % of its peak, at the brush circle at the latest.
     float peak = 0.0f;
     for (int i = 0; i <= 32; ++i) peak = std::max(peak, kernel_.envelope(1.5f * radius_ * float(i) / 32.0f));
-    cut_ = kernel_.cutoff(1.0f, 0.04f * peak, (kind == KelvinletKind::Grab ? 1.0f : 3.0f) * radius_);
+    cut_ = kernel_.cutoff(1.0f, 0.04f * peak, radius_);
 }
 
 void ElasticPath::dragTo(const glm::vec3& to, float share) {
@@ -43,110 +41,73 @@ void ElasticPath::dragTo(const glm::vec3& to, float share) {
         at += dir * t;
         moved_ += dir * (t * share);
         left -= t;
-        whole_.push_back({from_, moved_, 0.0f});
+        whole_.insert(whole_.end(), {glm::vec4(from_, 0.0f), glm::vec4(moved_, 0.0f)});
         from_ = at;
         moved_ = glm::vec3(0.0f);
     }
     to_ = to;
 }
 
-void ElasticPath::turnBy(float amount) {
-    const float step = kernel_.kind == KelvinletKind::Twist ? kTurn : kSwell;
-    rest_ += amount;
-    while (std::abs(rest_) >= step) {
-        const float now = std::copysign(step, rest_);
-        whole_.push_back({center_, glm::vec3(0.0f), now});
-        rest_ -= now;
-    }
+CardRun ElasticPath::run() const {
+    CardRun r;
+    r.kind = &elasticGrabCard();
+    r.head = {glm::vec4(kernel_.eps[0], kernel_.eps[1], kernel_.eps[2], kernel_.beta), glm::vec4(kernel_.w[0], kernel_.w[1], kernel_.w[2], kernel_.norm), glm::vec4(cut_, 0.0f, 0.0f, 0.0f)};
+    r.steps = whole_;
+    r.whole = wholePieces();
+    r.radius = radius_;
+    if (glm::dot(moved_, moved_) > 0.0f) r.steps.insert(r.steps.end(), {glm::vec4(from_, 0.0f), glm::vec4(moved_, 0.0f)});
+    return r;
 }
 
-std::vector<ElasticPiece> ElasticPath::pieces() const {
-    std::vector<ElasticPiece> out = whole_;
-    if (kernel_.kind == KelvinletKind::Grab ? glm::dot(moved_, moved_) > 0.0f : rest_ != 0.0f) out.push_back({from_, moved_, rest_});
-    return out;
+// `move`, line by line.
+const char* const kElasticGrabSH = R"(
+void cardElasticGrab(int head, int step, CardPoint p, vec3 x, inout vec3 u, inout mat3 G) {
+    vec4 eps = cardNumber(head), w = cardNumber(head + 1);
+    float cut = cardNumber(head + 2).x, beta = eps.w;
+    vec3 r = x - cardNumber(step).xyz, d = cardNumber(step + 1).xyz, e2 = eps.xyz * eps.xyz;
+    float r2 = dot(r, r);
+    if (r2 >= cut * cut) return;
+    float len = sqrt(r2), t = clamp((len - 0.7 * cut) / (0.3 * cut), 0.0, 1.0), W = 1.0 - t * t * (3.0 - 2.0 * t);
+    float dW = t > 0.0 && t < 1.0 ? -6.0 * t * (1.0 - t) / (0.3 * cut) * 0.5 / len : 0.0;
+    vec3 inv = 1.0 / sqrt(vec3(r2) + e2), inv3 = inv * inv * inv, inv5 = inv3 * inv * inv;
+    float A = w.w * dot(w.xyz, (1.0 - beta) * inv + 0.5 * e2 * inv3), B = w.w * dot(w.xyz, beta * inv3);
+    float dA = w.w * dot(w.xyz, -0.5 * (1.0 - beta) * inv3 - 0.75 * e2 * inv5), dB = w.w * dot(w.xyz, -1.5 * beta * inv5);
+    float rd = dot(r, d), a = A * W, b = B * W;
+    u += d * a + r * (b * rd);
+    G += outerProduct(d * (2.0 * (dA * W + A * dW)) + r * (2.0 * (dB * W + B * dW) * rd), r) + outerProduct(r * b, d) + mat3(b * rd);
 }
+)";
 
 namespace {
 
-// The kernel's radial terms and their derivatives in r^2 (KelvinletKernel::grabTerms, profile).
-void grabTerms(const KelvinletKernel& k, float r2, float& A, float& B, float& dA, float& dB) {
-    A = B = dA = dB = 0.0f;
-    for (int i = 0; i < k.scales; ++i) {
-        const float e2 = k.eps[i] * k.eps[i], inv = 1.0f / std::sqrt(r2 + e2), inv3 = inv * inv * inv, inv5 = inv3 * inv * inv;
-        A += k.w[i] * ((1.0f - k.beta) * inv + 0.5f * e2 * inv3);
-        B += k.w[i] * (k.beta * inv3);
-        dA += k.w[i] * (-0.5f * (1.0f - k.beta) * inv3 - 0.75f * e2 * inv5);
-        dB += k.w[i] * (-1.5f * k.beta * inv5);
-    }
-    A *= k.norm, B *= k.norm, dA *= k.norm, dB *= k.norm;
+// The regularised Kelvinlet's pull (KelvinletKernel::grabTerms) through a window that ends it at the cutoff, and the derivative.
+void move(const CardRun&, const glm::vec4* head, const glm::vec4* step, const CardPoint&, const glm::vec3& x, glm::vec3& u, glm::mat3* G) {
+    const float cut = head[2].x, beta = head[0].w;
+    const glm::vec3 r = x - glm::vec3(step[0]), d(step[1]), e2 = glm::vec3(head[0]) * glm::vec3(head[0]), w(head[1]);
+    const float r2 = glm::dot(r, r);
+    if (r2 >= cut * cut) return;
+    // 1 inside 70 % of the cutoff, then a smoothstep to 0 at it; dW: by r^2, as dA and dB.
+    const float len = std::sqrt(r2), t = std::clamp((len - 0.7f * cut) / (0.3f * cut), 0.0f, 1.0f), W = 1.0f - t * t * (3.0f - 2.0f * t);
+    const float dW = t > 0.0f && t < 1.0f ? -6.0f * t * (1.0f - t) / (0.3f * cut) * 0.5f / len : 0.0f;
+    const glm::vec3 inv = 1.0f / glm::sqrt(glm::vec3(r2) + e2), inv3 = inv * inv * inv, inv5 = inv3 * inv * inv;
+    const float A = head[1].w * glm::dot(w, (1.0f - beta) * inv + 0.5f * e2 * inv3), B = head[1].w * glm::dot(w, beta * inv3);
+    const float dA = head[1].w * glm::dot(w, -0.5f * (1.0f - beta) * inv3 - 0.75f * e2 * inv5), dB = head[1].w * glm::dot(w, -1.5f * beta * inv5);
+    const float rd = glm::dot(r, d), a = A * W, b = B * W;
+    u += d * a + r * (b * rd);
+    if (G) *G += glm::outerProduct(d * (2.0f * (dA * W + A * dW)) + r * (2.0f * (dB * W + B * dW) * rd), r) + glm::outerProduct(r * b, d) + glm::mat3(b * rd);
 }
-void profile(const KelvinletKernel& k, float r2, float& T, float& dT) {
-    T = dT = 0.0f;
-    for (int i = 0; i < k.scales; ++i) {
-        const float e2 = k.eps[i] * k.eps[i], inv = 1.0f / std::sqrt(r2 + e2), inv3 = inv * inv * inv, inv5 = inv3 * inv * inv;
-        T += k.w[i] * (inv3 + 1.5f * e2 * inv5);
-        dT += k.w[i] * (-1.5f * inv5 - 3.75f * e2 * inv5 * inv * inv);
-    }
-    T *= k.norm, dT *= k.norm;
-}
-// 1 inside 70 % of the cutoff, then a smoothstep to 0 at the cutoff; its derivative in r^2.
-void window(float r2, float cut, float& W, float& dW) {
-    const float r = std::sqrt(r2), t = std::clamp((r - 0.7f * cut) / (0.3f * cut), 0.0f, 1.0f);
-    W = 1.0f - t * t * (3.0f - 2.0f * t);
-    dW = t > 0.0f && t < 1.0f ? -6.0f * t * (1.0f - t) / (0.3f * cut) * 0.5f / r : 0.0f;
+float reach(const CardRun& run, const glm::vec4*) { return run.head[2].x; }
+float most(const CardRun& run, size_t copies) { // (the pull at the centre is the whole of it: elsewhere less)
+    float way = 0.0f;
+    for (size_t i = 0; i < run.count(); ++i) way += glm::length(glm::vec3(run.step(i)[1]));
+    return way * float(copies) * 1.001f;
 }
 
 } // namespace
 
-void elasticStep(const KelvinletKernel& k, float cut, const glm::vec3& axis, const ElasticPiece& piece, float weight, const glm::vec3& slope, glm::vec3& x,
-                 glm::mat3* way) {
-    const glm::vec3 r = x - piece.center;
-    const float r2 = glm::dot(r, r);
-    if (r2 >= cut * cut) return;
-    float W, dW;
-    window(r2, cut, W, dW);
-    glm::vec3 u(0.0f);
-    glm::mat3 G(0.0f); // d u / d x
-    if (k.kind == KelvinletKind::Grab) {
-        float A, B, dA, dB;
-        grabTerms(k, r2, A, B, dA, dB);
-        const glm::vec3& d = piece.delta;
-        const float rd = glm::dot(r, d), a = A * W, b = B * W, da = 2.0f * (dA * W + A * dW), db = 2.0f * (dB * W + B * dW);
-        u = d * a + r * (b * rd);
-        if (way) G = glm::outerProduct(d * da + r * (db * rd), r) + glm::outerProduct(r * b, d) + glm::mat3(b * rd);
-    } else if (k.kind == KelvinletKind::Twist) {
-        float T, dT;
-        profile(k, r2, T, dT);
-        const float theta = piece.amount * T, c = std::cos(theta), s = std::sin(theta);
-        const glm::vec3 turned = r * c + glm::cross(axis, r) * s + axis * (glm::dot(axis, r) * (1.0f - c));
-        u = (turned - r) * W;
-        if (way) {
-            const glm::mat3 cross(0.0f, axis.z, -axis.y, -axis.z, 0.0f, axis.x, axis.y, -axis.x, 0.0f); // (v -> axis x v)
-            const glm::mat3 R = glm::mat3(c) + cross * s + glm::outerProduct(axis, axis) * (1.0f - c);
-            G = (R - glm::mat3(1.0f)) * W + glm::outerProduct(glm::cross(axis, turned) * (2.0f * W * piece.amount * dT) + (turned - r) * (2.0f * dW), r);
-        }
-    } else {
-        // The radial flow dr/dt = amount T(r) r, one midpoint step (kelvinletScale).
-        const float h = piece.amount;
-        float T, dT, Tm, dTm;
-        profile(k, r2, T, dT);
-        const float half = std::exp(h * T); // (the half way's length, squared)
-        profile(k, r2 * half, Tm, dTm);
-        const float f = std::exp(h * Tm);
-        u = r * ((f - 1.0f) * W);
-        if (way) {
-            const float dMid = half * (1.0f + r2 * h * dT);
-            G = glm::mat3((f - 1.0f) * W) + glm::outerProduct(r * (2.0f * (f * h * dTm * dMid * W + (f - 1.0f) * dW)), r);
-        }
-    }
-    x += u * weight;
-    if (way) *way = *way + (G * *way) * weight + glm::outerProduct(u, slope);
-}
-
-glm::vec3 elasticNormal(const glm::mat3& F, const glm::vec3& n) {
-    const glm::vec3 out = glm::cross(F[1], F[2]) * n.x + glm::cross(F[2], F[0]) * n.y + glm::cross(F[0], F[1]) * n.z;
-    const float len = glm::length(out);
-    return len > 1e-12f ? out / len : n;
+const CardKind& elasticGrabCard() {
+    static const CardKind kind{"ElasticGrab", {CardNumber::Plain, CardNumber::Plain, CardNumber::Plain}, {CardNumber::Place, CardNumber::Way}, 0, move, reach, most, kElasticGrabSH};
+    return kind;
 }
 
 } // namespace sf

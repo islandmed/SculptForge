@@ -359,6 +359,7 @@ add_library(sculptforge_core STATIC
   src/core/Tangents.cpp
   third_party/mikktspace/mikktspace.c
   src/core/Vdm.cpp
+  src/core/CardSteps.cpp
   src/core/ElasticPath.cpp
   src/core/GrabField.cpp
   src/core/Kelvinlet.cpp
@@ -952,6 +953,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/render/ScreenStroke.cpp
     src/render/PictureSurface.cpp
     src/render/PictureShade.cpp
+    src/render/CardShader.cpp
     src/render/GrabWeights.cpp
     src/render/Occlusion.cpp
     src/render/GlassBackdrop.cpp
@@ -1466,6 +1468,12 @@ if(SCULPTFORGE_BUILD_TESTS)
     target_link_libraries(picture_shade PRIVATE sculptforge_core SDL3::SDL3)
     add_test(NAME picture_shade COMMAND picture_shade)
     set_tests_properties(picture_shade PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
+    # A drag the card draws from a list of steps (core/CardSteps.h): what it shows is what the mesh gets, for every kind.
+    add_executable(card_steps tests/tools/card_steps.cpp src/render/CardShader.cpp src/render/GrabWeights.cpp src/render/GL.cpp)
+    target_include_directories(card_steps PRIVATE src)
+    target_link_libraries(card_steps PRIVATE sculptforge_core SDL3::SDL3)
+    add_test(NAME card_steps COMMAND card_steps)
+    set_tests_properties(card_steps PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
   endif()
   if(SCULPTFORGE_BUILD_APP) # the start-up splash by each of its three ways onto the window (surface, renderer, software), on SDL's dummy driver
     add_test(NAME splash_paths COMMAND sculptforge --splash-selftest)

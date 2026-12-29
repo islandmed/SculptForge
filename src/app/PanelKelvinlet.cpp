@@ -79,13 +79,11 @@ void App::kelvinTo(float x, float y) {
         if (strokeAlongNormal_) kelvinTarget_ = alongNormalTarget(x, y);
         else if (std::abs(denom) < 1e-6f) return;
         else kelvinTarget_ = origin + dir * (glm::dot(kelvinTarget_ - origin, n) / denom); // (through the grabbed point)
-        if (kelvinOnCard_) liveMove_.path.dragTo(kelvinTarget_, kelvinAmount_), grabLast_ = kelvinTarget_;
+        if (kelvinOnCard_) liveMove_.path.dragTo(kelvinTarget_, kelvinAmount_), liveMove_.run = liveMove_.path.run(), grabLast_ = kelvinTarget_;
     } else {
         // Twist / Scale: the drag's sideways distance in brush radii (Alt reverses).
         const float dx = (x - kelvinLastX_) / std::max(radiusPx_, 1.0f) * kelvinAmount_ * (strokeInvert_ ? -1.0f : 1.0f);
-        const float more = strokeBrush_ == BrushType::KelvinTwist ? -dx * 0.5f * kPi : dx * 0.6f;
-        if (kelvinOnCard_) liveMove_.path.turnBy(more);
-        else kelvinPending_ += more;
+        kelvinPending_ += strokeBrush_ == BrushType::KelvinTwist ? -dx * 0.5f * kPi : dx * 0.6f;
     }
     kelvinLastX_ = x;
     lastDabScreen_ = glm::vec2(x, y);

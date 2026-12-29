@@ -6,6 +6,7 @@
 // the entries as a 2D texture of rows of 4096 (every tier has those; a buffer texture has a texel limit on phones).
 #pragma once
 
+#include "core/CardSteps.h"
 #include "core/GrabField.h"
 #include "core/UploadOrder.h"
 #include "render/BufferUpload.h"
@@ -21,24 +22,26 @@ namespace sf {
 class GrabWeights {
 public:
     static constexpr GLuint kAttribute = 5;
+    static constexpr GLuint kOwnAttribute = 6; // (and 7) a kind's numbers per point (CardRun::own)
     static constexpr int kUnit = 17; // the entries' texture unit
+    static constexpr int kMapUnit = 19; // CardRun::map's
 
     // Sends `field` for a mesh laid out by `order`. False: this GPU can't hold it.
     bool set(const GrabField& field, const UploadOrder& order);
     // The same over several frames (tens of megabytes on a big grab): begin, then more() with the same two until it says Done; a call takes about
     // `ms`. The weights are on from Done.
     enum class Sent { More, Done, Refused };
-    // rest: also puts 0 where an older table left codes (an elastic drag reads the codes of every cluster it reaches).
+    // rest: also puts 0 where an older table left codes (a drag of steps reads the codes of every cluster it reaches).
     bool begin(const GrabField& field, const UploadOrder& order, bool rest = false);
     Sent more(const GrabField& field, const UploadOrder& order, double ms);
     // A field that is a formula: nothing to send, only which clusters (their bounds) it reaches.
     void setFormula(const GrabField& field, const UploadOrder& order, std::span<const ClusterBounds> bounds);
     bool formula() const { return formula_; }
-    // An elastic drag, which reaches more clusters as it goes on. `shares`: it goes by a table of what each point takes of it (Sculptor::elasticField),
-    // sent before with begin(.., true) and more(); else there is nothing to send.
-    void setElastic(const UploadOrder& order, bool shares);
-    void reachElastic(std::span<const ClusterBounds> bounds, std::span<const glm::vec3> centers, float cut);
-    bool elastic() const { return elastic_; }
+    // A drag of steps (core/CardSteps.h), which reaches more clusters as it goes on. `shares`: it goes by a table of what each point takes of it (cardShares),
+    // sent before with begin(.., true) and more(); else that is not read. Sends what the kind has of its own: numbers per point, a map. False: no room.
+    bool setSteps(const CardRun& run, const UploadOrder& order, bool shares);
+    void reachSteps(std::span<const ClusterBounds> bounds, std::span<const glm::vec4> balls); // (cardReaches)
+    bool steps() const { return steps_; }
     void drop() { on_ = false; }
     void release();
     // Whether it was made for this layout, and the clusters it moves or turns.
@@ -49,9 +52,11 @@ public:
     void unbind() const;
 
 private:
-    GLuint codes_ = 0, words_ = 0;
+    GLuint codes_ = 0, words_ = 0, own_ = 0, map_ = 0;
+    int owns_ = 0; // vec4s a point in own_
+    bool mapped_ = false;
     size_t slots_ = 0, capacity_ = 0;
-    bool on_ = false, formula_ = false, elastic_ = false;
+    bool on_ = false, formula_ = false, steps_ = false;
     std::vector<uint8_t> touched_; // per cluster
     static constexpr size_t kBlock = 4096;
     std::vector<uint8_t> coded_; // per kBlock slots of codes_: may hold something else than 0

@@ -1,4 +1,4 @@
-# Elastic Grab, Twist and Scale drawn by the graphics card from the points at the press (App::LiveMove, core/ElasticPath.h): the mesh waits until
+# Elastic Grab drawn by the graphics card from the points at the press (App::LiveMove, core/CardSteps.h): the mesh waits until
 # the pen lifts, then has about what the brush in steps gave (SF_LIVE_MOVE=0), and the picture does not change as it lands. Undo puts it all back.
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=6
@@ -54,106 +54,6 @@ expect_value luma@0.60,0.50 > $grab_c-6
 expect_value luma@0.60,0.50 < $grab_c+6
 expect_value luma@0.66,0.44 > $grab_d-6
 expect_value luma@0.66,0.44 < $grab_d+6
-key ctrl+z
-wait_value strokes_waiting == 0 30
-wait_idle 30
-wait 0.3
-expect_value moved_exact == 0
-expect_value undo_steps == 0
-
-# twist: in steps, then on the card.
-click "KelvinTwist##Built-in16"
-env SF_LIVE_MOVE 0
-snapshot
-stroke 0.55 0.45 0.70 0.45 0.5
-wait_value strokes_waiting == 0 30
-wait_idle 30
-wait 0.3
-expect_value moved > 200
-remember moved_sum twist
-key ctrl+z
-wait_value strokes_waiting == 0 30
-wait_idle 30
-wait 0.3
-expect_value moved_exact == 0
-env SF_LIVE_MOVE 1
-stroke 0.55 0.45 0.70 0.45 0.5 hold
-wait 0.3
-expect_value live_move_active == 1
-expect_value live_move_pieces >= 2
-expect_value moved_exact == 0
-shot live_elastic_twist_dragging
-remember luma@0.70,0.36 twist_a
-remember luma@0.76,0.32 twist_b
-remember luma@0.60,0.50 twist_c
-remember luma@0.66,0.44 twist_d
-release
-wait_value strokes_waiting == 0 30
-wait_idle 30
-wait 0.3
-expect_value live_move_active == 0
-expect_value undo_steps == 1
-expect_value moved_sum > $twist*0.93
-expect_value moved_sum < $twist*1.07
-shot live_elastic_twist
-expect_value luma@0.70,0.36 > $twist_a-6
-expect_value luma@0.70,0.36 < $twist_a+6
-expect_value luma@0.76,0.32 > $twist_b-6
-expect_value luma@0.76,0.32 < $twist_b+6
-expect_value luma@0.60,0.50 > $twist_c-6
-expect_value luma@0.60,0.50 < $twist_c+6
-expect_value luma@0.66,0.44 > $twist_d-6
-expect_value luma@0.66,0.44 < $twist_d+6
-key ctrl+z
-wait_value strokes_waiting == 0 30
-wait_idle 30
-wait 0.3
-expect_value moved_exact == 0
-expect_value undo_steps == 0
-
-# scale: in steps, then on the card.
-click "KelvinScale##Built-in17"
-env SF_LIVE_MOVE 0
-snapshot
-stroke 0.55 0.45 0.68 0.45 0.5
-wait_value strokes_waiting == 0 30
-wait_idle 30
-wait 0.3
-expect_value moved > 200
-remember moved_sum scale
-key ctrl+z
-wait_value strokes_waiting == 0 30
-wait_idle 30
-wait 0.3
-expect_value moved_exact == 0
-env SF_LIVE_MOVE 1
-stroke 0.55 0.45 0.68 0.45 0.5 hold
-wait 0.3
-expect_value live_move_active == 1
-expect_value live_move_pieces >= 2
-expect_value moved_exact == 0
-shot live_elastic_scale_dragging
-remember luma@0.70,0.36 scale_a
-remember luma@0.76,0.32 scale_b
-remember luma@0.60,0.50 scale_c
-remember luma@0.66,0.44 scale_d
-release
-wait_value strokes_waiting == 0 30
-wait_idle 30
-wait 0.3
-expect_value live_move_active == 0
-expect_value undo_steps == 1
-expect_value moved_sum > $scale*0.93
-expect_value moved_sum < $scale*1.07
-shot live_elastic_scale
-expect_value luma@0.70,0.36 > $scale_a-6
-expect_value luma@0.70,0.36 < $scale_a+6
-expect_value luma@0.76,0.32 > $scale_b-6
-expect_value luma@0.76,0.32 < $scale_b+6
-expect_value luma@0.60,0.50 > $scale_c-6
-expect_value luma@0.60,0.50 < $scale_c+6
-expect_value luma@0.66,0.44 > $scale_d-6
-expect_value luma@0.66,0.44 < $scale_d+6
 key ctrl+z
 wait_value strokes_waiting == 0 30
 wait_idle 30

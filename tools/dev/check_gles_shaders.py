@@ -50,8 +50,8 @@ def mesh_variants():
 # every program: name -> (file, [(stage, constant or constant + constant)...], defines)
 # stage is vert, frag or geom; "A+B" is the text of A followed by B.
 PROGRAMS = {
-    "wire": ("Renderer.cpp", [("vert", "kDabSH+kWaitSH+kWireVS"), ("frag", "kWireFS")]),
-    "wire lines": ("Renderer.cpp", [("vert", "kDabSH+kWaitSH+kWireVS"), ("geom", "kWireLineGS"), ("frag", "kWireLineFS")]),
+    "wire": ("Renderer.cpp", [("vert", "kDabSH+kWaitSH+kCardSteps+kWireVS"), ("frag", "kWireFS")]),
+    "wire lines": ("Renderer.cpp", [("vert", "kDabSH+kWaitSH+kCardSteps+kWireVS"), ("geom", "kWireLineGS"), ("frag", "kWireLineFS")]),
     "vertex id probe": ("Renderer.cpp", [("vert", "kVertexIdVS"), ("frag", "kVertexIdFS")]),
     "background": ("Renderer.cpp", [("vert", "kBgVS"), ("frag", "kBgFS")]),
     "reference image": ("Renderer.cpp", [("vert", "kReferenceVS"), ("frag", "kReferenceFS")]),
@@ -122,6 +122,16 @@ def constants(path):
             i += 1
         found[m.group(1)] = evaluate(text[m.end():i], macros)
     return found
+
+
+def card_steps():
+    """A drag of steps as the app puts it together (render/CardShader.cpp cardShader): the head, each kind's formula, the call that picks one, the loop."""
+    ours = constants(ROOT / "src/render/CardShader.cpp")
+    raw = [m.group(1) for p in sorted((ROOT / "src/core").glob("*.cpp")) for m in re.finditer(r'R"\((\nvoid card\w+\(int head, int step.*?)\)"', p.read_text(encoding="utf-8"), re.S)]
+    if not raw:
+        raise SystemExit("no kind of step found in src/core (core/CardSteps.h)")
+    calls = "".join(f"    if (kind == {i}) {re.search(r'void (card[A-Za-z0-9_]+)', text).group(1)}(head, step, p, x, u, G);\n" for i, text in enumerate(raw))
+    return ours["kCardHeadSH"] + "".join(raw) + "void cardKind(int kind, int head, int step, CardPoint p, vec3 x, inout vec3 u, inout mat3 G) {\n" + calls + "}\n" + ours["kCardSH"]
 
 
 def validator():
@@ -304,7 +314,7 @@ def main():
         stages = []
         for stage, expr in parts:
             try:
-                body = "".join((files["DabShader.h"] if c == "kDabSH" else files["PictureShade.h"] if c == "kPictureShadeSH" else files[fname])[c] for c in expr.split("+"))
+                body = "".join((files["DabShader.h"] if c == "kDabSH" else files["PictureShade.h"] if c == "kPictureShadeSH" else {"kCardSteps": card_steps()} if c == "kCardSteps" else files[fname])[c] for c in expr.split("+"))
             except KeyError as e:
                 errors.append(f"{name}: no constant {e} in src/render/{fname}")
                 break
@@ -324,7 +334,7 @@ def main():
     micro = files["MicroRenderer.cpp"]["kMicroVS"]
     for key, defs in mesh_variants():
         # (micro programs: the micro vertex shader and the mesh fragment shader under MICRO; the geometry shader with TEXTURED)
-        parts = [("vert", micro if "MICRO" in defs else (files["DabShader.h"]["kDabSH"] + renderer["kWaitSH"] if "GHOST" in defs else "") + renderer["kMeshVS"]), ("frag", renderer["kMeshFS"])]
+        parts = [("vert", micro if "MICRO" in defs else (files["DabShader.h"]["kDabSH"] + renderer["kWaitSH"] + card_steps() if "GHOST" in defs else "") + renderer["kMeshVS"]), ("frag", renderer["kMeshFS"])]
         if "TEXTURED" in defs:
             parts.insert(1, ("geom", renderer["kMeshGS"]))
         jobs.append((f"mesh variant {key} ({' '.join(defs) or 'plain'})",

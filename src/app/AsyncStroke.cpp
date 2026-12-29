@@ -153,7 +153,7 @@ void App::StrokeSolver::loop() {
             dropped = picture->turn.load() == App::PictureStroke::Dropped, picture = nullptr;
         }
         if (finalize && grab) {
-            if (grabElastic) app.doc_.sculptor.layElastic(app.doc_.mesh, app.doc_.bvh, grabPath, grabHow, kelvinSymmetry);
+            if (grabSteps) app.doc_.sculptor.layCard(app.doc_.mesh, app.doc_.bvh, grabRun, grabCopies);
             else app.doc_.sculptor.grab(app.doc_.mesh, app.doc_.bvh, grabDelta);
         }
         if (!kelvinSteps.empty() || kelvinFar) { // a Kelvinlet stroke's moves (PanelKelvinlet.cpp)
@@ -580,8 +580,8 @@ void App::startStrokeEndWork() {
     s.finalize = true;
     s.grab = liveMove_.active && !liveMove_.laid; // (the card draws the drag until its points are there; a move the mesh has already is not laid again)
     s.grabDelta = liveMove_.delta;
-    s.grabElastic = liveMove_.elastic;
-    if (liveMove_.elastic) s.grabPath = liveMove_.path, s.grabHow = liveMove_.how, s.kelvinSymmetry = liveMove_.symmetry;
+    s.grabSteps = liveMove_.steps;
+    if (liveMove_.steps) s.grabRun = liveMove_.run, s.grabCopies = liveMove_.mirrors;
     const char* wait = std::getenv("SF_MOVE_LAY_MS");
     s.grabWaitMs = wait && *wait ? std::max(0, std::atoi(wait)) : 0;
     s.grabHeld = wait && std::string_view(wait) == "held";
@@ -732,29 +732,30 @@ bool App::liveMoveRelease() {
     return true;
 }
 
-bool App::liveElasticBegin() {
+bool App::liveStepsBegin(CardRun run, const glm::vec3& center) {
     Sculptor& sc = doc_.sculptor;
     const Mesh& mesh = doc_.mesh;
-    // (Options that hold some of the surface still, and a mask, need each point's weight on the card: the steps, until it has them.)
+    // (Options that hold some of the surface still, and a mask, need each point's weight on the card: not yet.)
     if (!liveMoveEnabled() || &displayedMesh() != &doc_.mesh || mesh.topologyDirty || !mesh.changedTriangles.empty() || !mesh.mask.empty() || mesh.hasHidden() || frontFacesOnly_ ||
-        uiPrefs_.connectedOnly || uiPrefs_.surfaceDistance || !sc.laysElastic(mesh))
+        uiPrefs_.connectedOnly || uiPrefs_.surfaceDistance || !sc.laysCard(mesh))
         return false;
-    KelvinletStep how;
-    how.center = kelvinCenter_;
-    how.radius = kelvinRadius_;
-    how.viewDir = partCamera().forward();
-    how.axis = -partCamera().forward();
-    const KelvinletKind kind = strokeBrush_ == BrushType::KelvinGrab ? KelvinletKind::Grab : strokeBrush_ == BrushType::KelvinTwist ? KelvinletKind::Twist : KelvinletKind::Scale;
     LiveMove live;
-    live.path.begin(kind, kelvinCenter_, kelvinRadius_, how.axis, sc.kelvinlet);
-    live.mirrors = sc.elasticCopies(mesh, doc_.bvh, symmetry_, kelvinCenter_, kelvinRadius_);
-    if (!renderer_.setElastic(doc_.meshKey(doc_.activePart), live.path, live.mirrors, true)) return false;
-    live.active = live.elastic = true;
-    live.center = kelvinCenter_;
-    live.radius = kelvinRadius_;
-    live.how = how;
-    live.symmetry = symmetry_;
+    live.mirrors = sc.cardCopies(mesh, doc_.bvh, symmetry_, center, run.radius);
+    if (!renderer_.setCardRun(doc_.meshKey(doc_.activePart), run, live.mirrors, true)) return false;
+    live.active = live.steps = true;
+    live.center = center;
+    live.radius = run.radius;
+    live.run = std::move(run);
     liveMove_ = std::move(live);
+    return true;
+}
+
+bool App::liveElasticBegin() {
+    if (strokeBrush_ != BrushType::KelvinGrab) return false;
+    ElasticPath path;
+    path.begin(kelvinCenter_, kelvinRadius_, doc_.sculptor.kelvinlet);
+    if (!liveStepsBegin(path.run(), kelvinCenter_)) return false;
+    liveMove_.path = path;
     return true;
 }
 
@@ -775,7 +776,7 @@ void App::commitLiveMove() {
     if (!liveMove_.active || liveMove_.laid) return; // (laid: the solver thread has moved the mesh; the drag goes off with liveMoveLanded)
     liveMove_.active = false;
     // One grab with the whole move: the weights are the grab's own, so this is the sum of the per-frame grabs.
-    if (liveMove_.elastic) doc_.sculptor.layElastic(doc_.mesh, doc_.bvh, liveMove_.path, liveMove_.how, liveMove_.symmetry);
+    if (liveMove_.steps) doc_.sculptor.layCard(doc_.mesh, doc_.bvh, liveMove_.run, liveMove_.mirrors);
     else if (liveMove_.moves()) doc_.sculptor.grab(doc_.mesh, doc_.bvh, liveMove_.delta);
     renderer_.setGhost(0, GhostStroke());
 }
@@ -956,9 +957,9 @@ void App::buildGhost() {
         g.kind = GhostKind::Move;
         g.focal = focalShift_;
         g.weights = true;
-        if (liveMove_.elastic) { // (its pieces are the renderer's; the dab only says that there is a drag)
-            if (!renderer_.setElastic(id, liveMove_.path, liveMove_.mirrors, false)) { // (the Part's layout has changed, or a card with no room for so many pieces: laid now, and in steps from here)
-                SDL_Log("elastic: off the graphics card after %zu pieces", liveMove_.path.wholePieces());
+        if (liveMove_.steps) { // (its steps are the renderer's; the dab only says that there is a drag)
+            if (!renderer_.setCardRun(id, liveMove_.run, liveMove_.mirrors, false)) { // (the Part's layout has changed, or a card with no room for so many steps: laid now, and in steps from here)
+                SDL_Log("drag: off the graphics card after %zu steps", liveMove_.run.count());
                 if (!liveMove_.laid && drag_ == Drag::Stroke) commitLiveMove(), kelvinOnCard_ = false, syncScene();
                 else renderer_.setGhost(id, GhostStroke());
                 return;
