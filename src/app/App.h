@@ -725,6 +725,7 @@ private:
         std::shared_ptr<const CoveredShells> coveredImage; // ... and what `covered` is to the pen, to the image: by its own eye
         std::string label;
         bool begun = false, laid = false; // its undo record is open; it is on the mesh
+        size_t taken = 0;                    // (SF_STROKE_LOG) main thread: runs of the pool found taken from press to lift, ThreadPool::takenHere()
         double dearestMs = 0.0;              // its dearest whole dab: no budget for a frame can cut that
         double dearestShownMs = 0.0;         // the dearest showing of a dab only begun
         int over50 = 0, over100 = 0;         // how many took longer, ms

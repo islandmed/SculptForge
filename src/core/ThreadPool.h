@@ -23,7 +23,13 @@ namespace sf {
 
 class ThreadPool {
 public:
-    explicit ThreadPool(int threads);
+    // `lower`: its workers run below the other threads for good (work beside the pen: LowerThreadPriority).
+    explicit ThreadPool(int threads, bool lower = false);
+    // How often a run() of the calling thread found the pool taken and did all its jobs alone (SF_STROKE_LOG).
+    static size_t& takenHere() {
+        thread_local size_t n = 0;
+        return n;
+    }
     ~ThreadPool();
     ThreadPool(const ThreadPool&) = delete;
     ThreadPool& operator=(const ThreadPool&) = delete;

@@ -6,10 +6,12 @@
 
 #include "app/App.h"
 #include "core/CardSteps.h"
+#include "core/ThreadPool.h"
 #include "core/Timeline.h"
 
 #include <atomic>
 #include <condition_variable>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -70,6 +72,7 @@ struct App::StrokeSolver {
 
 private:
     void loop();
+    std::unique_ptr<ThreadPool> layPool_; // laying a stroke on the picture, beside the pen's next one: the shared pool stays the pen's (solver thread only)
     std::thread thread_;
     std::mutex mutex_;
     std::condition_variable wake_, idle_;
