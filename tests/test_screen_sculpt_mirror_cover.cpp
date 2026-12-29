@@ -16,6 +16,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -83,17 +84,23 @@ std::shared_ptr<const std::vector<float>> depthOf(const ScreenSculpt::View& v, c
     }));
 }
 
-// As it was: the pen's side asks the picture first, its image's only rays.
-CoveredSides pictureFirst(const Mesh& m, const BVH& tree, const ScreenSculpt::View& v, std::shared_ptr<const std::vector<float>> depth, std::shared_ptr<const Shells> shells, const SymCopy& copy) {
-    return {std::make_shared<const CoveredShells>(m, tree, v, std::move(depth), shells, kRadius), std::make_shared<const CoveredShells>(m, tree, viewOfImage(v, copy), nullptr, shells, kRadius)};
+// As it was: the one pixel a point falls on says that it isn't behind the picture, and no ray is asked.
+bool openAtOnePixel(const Mesh& m, const ScreenSculpt::View& v, const std::vector<float>& depth, uint32_t i) {
+    const glm::vec4 in = v.view * glm::vec4(m.positions[i], 1.0f), clip = v.proj * in;
+    const float px = (clip.x / clip.w * 0.5f + 0.5f) * float(v.width), py = (clip.y / clip.w * 0.5f + 0.5f) * float(v.height);
+    if (!(px >= 0.0f && py >= 0.0f && px < float(v.width) && py < float(v.height))) return false;
+    const float s = depth[size_t(py) * size_t(v.width) + size_t(px)], a = v.proj[2][2], b = v.proj[3][2];
+    const float z = v.proj[3][3] == 1.0f ? (b - (2.0f * s - 1.0f)) / a : b / ((2.0f * s - 1.0f) + a);
+    return s >= 1.0f || !(-in.z > z + 0.03f * kRadius);
 }
 
 // Points that one side finds covered and the other doesn't their images; how many are covered at all.
-size_t unlike(const CoveredSides& s, size_t points, size_t& covered) {
+// `open`: said of the pen's side before any ray.
+size_t unlike(const CoveredSides& s, size_t points, size_t& covered, const std::function<bool(uint32_t)>& open = {}) {
     const size_t half = points / 2; // (the second half is the first one's image, point by point)
     size_t n = 0;
     for (size_t i = 0; i < points; ++i) {
-        const bool a = (*s.own)(uint32_t(i)), b = (*s.image)(uint32_t(i < half ? i + half : i - half));
+        const bool a = !(open && open(uint32_t(i))) && (*s.own)(uint32_t(i)), b = (*s.image)(uint32_t(i < half ? i + half : i - half));
         n += a != b, covered += a;
     }
     return n;
@@ -126,11 +133,11 @@ size_t strokes(int count, float strength, bool before, const SymCopy& copy = acr
         const auto depth = depthOf(v, m, tree);
         const std::shared_ptr<const Shells> shells = shellsIn(m);
         CHECK(shells && shells->count == 4);
-        const CoveredSides sides = before ? pictureFirst(m, tree, v, depth, shells, copy) : coveredSides(m, tree, v, depth, shells, kRadius, &copy);
+        const CoveredSides sides = coveredSides(m, tree, v, depth, shells, kRadius, &copy);
         ScreenSculpt pic;
         CHECK(pic.begin(v, *depth));
         ScreenSculpt::Press press;
-        press.weight = [&](uint32_t i) { return (*sides.own)(i) ? PictureWeights::kCovered : 1.0f; };
+        press.weight = [&](uint32_t i) { return !(before && openAtOnePixel(m, v, *depth, i)) && (*sides.own)(i) ? PictureWeights::kCovered : 1.0f; };
         press.imageWeight = [&](uint32_t i) { return (*sides.image)(i) ? PictureWeights::kCovered : 1.0f; };
         const std::shared_ptr<const ScreenSculpt::Twins> twins = ScreenSculpt::twins(m, copy);
         press.twins = twins;
@@ -178,8 +185,8 @@ TEST(screen_sculpt_mirrored_cover_is_the_same_on_both_sides) {
                     const ScreenSculpt::View v = seen(at + way, at, ortho);
                     const auto depth = depthOf(v, m, tree);
                     size_t none = 0, here = 0;
-                    asWas += unlike(pictureFirst(m, tree, v, depth, shells, copy), m.positions.size(), none);
                     const CoveredSides sides = coveredSides(m, tree, v, depth, shells, kRadius, &copy);
+                    asWas += unlike(sides, m.positions.size(), none, [&](uint32_t i) { return openAtOnePixel(m, v, *depth, i); });
                     const size_t n = unlike(sides, m.positions.size(), here);
                     sides.own->layBegins(), sides.image->layBegins(); // (and as the lay asks: a ray a pixel first)
                     const size_t l = unlike(sides, m.positions.size(), none);
@@ -224,4 +231,37 @@ TEST(screen_sculpt_cover_without_a_mirror_asks_the_picture_first) {
     const auto depth = depthOf(v, m, tree);
     const CoveredSides sides = coveredSides(m, tree, v, depth, shellsIn(m), kRadius, nullptr);
     CHECK(sides.own && !sides.image && sides.own->depth() == depth);
+}
+
+// Without a mirror the picture is asked first, and says what the points' own rays say: a stroke on a picture that is done again by rays leaves the same points alone.
+TEST(screen_sculpt_cover_by_the_picture_is_the_one_by_rays) {
+    const SymCopy copy = acrossX(glm::vec3(0.0f));
+    size_t onePixel = 0, off = 0, offAtLay = 0, covered = 0, some = 0, points = 0;
+    for (int k = 0; k < 10; ++k) {
+        const glm::vec3 at(1.6f, 0.0f, 0.0f), behind(0.35f + 0.05f * float(k), 0.13f * float(k % 4), -0.85f - 0.07f * float(k));
+        const Mesh m = capsules({at, at + behind}, 90, 110, copy);
+        BVH tree;
+        tree.build(m);
+        const std::shared_ptr<const Shells> shells = shellsIn(m);
+        const glm::vec3 ways[] = {{0, 0, 7}, {2.6f, 2.1f, 6.1f}, {-3.7f, -1.3f, 5.8f}};
+        for (const bool ortho : {false, true})
+            for (const glm::vec3& way : ways) {
+                const ScreenSculpt::View v = seen(at + way, at, ortho);
+                const auto depth = depthOf(v, m, tree);
+                const CoveredSides sides = coveredSides(m, tree, v, depth, shells, kRadius, nullptr);
+                const CoveredShells rays(m, tree, v, nullptr, shells, kRadius), lay(*sides.own, depth);
+                lay.layBegins();
+                size_t n = 0, l = 0, here = 0;
+                for (uint32_t i = 0; i < uint32_t(m.positions.size()); ++i) {
+                    const bool is = rays(i);
+                    n += (*sides.own)(i) != is, l += lay(i) != is, here += is;
+                    onePixel += is && openAtOnePixel(m, v, *depth, i);
+                }
+                if (n || l) std::printf("  outline %d, eye %.1f %.1f %.1f%s: %zu points not as their rays say, at the lay %zu\n", k, double(way.x), double(way.y), double(way.z), ortho ? ", no perspective" : "", n, l);
+                off += n, offAtLay += l, covered += here, some += here > 0, points += m.positions.size();
+            }
+    }
+    std::printf("  60 views, %zu with covered points, %zu of %zu points covered: not as their rays say %zu, at the lay %zu; asked of one pixel %zu\n", some, covered, points, off, offAtLay, onePixel);
+    CHECK(some > 30 && onePixel > 0); // (else it says nothing)
+    CHECK(off == 0 && offAtLay == 0);
 }

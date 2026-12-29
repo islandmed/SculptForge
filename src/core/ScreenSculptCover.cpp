@@ -19,6 +19,7 @@ namespace sf {
 namespace {
 constexpr float kFacing = 0.1f; // (cosine; these two as Sculpt.cpp's kCoveredFacing and kVisibleLift)
 constexpr float kLift = 0.03f;  // radii: the hair a ray starts above its point
+constexpr float kOpen = 0.5f;   // of that hair: the picture says "not behind" only where it is this clear (its depth is along the axis and at a pixel's middle, the ray is not)
 constexpr float kBeyond = 1.25f; // of a dab's reach: its place on the mesh may differ this much from the picture's (ScreenSculptLay's kOff)
 constexpr float kBeside = 0.02f; // radii more than its reach where its place is settled (ScreenSculptRay's balls have the same)
 
@@ -103,6 +104,18 @@ CoveredShells::Front CoveredShells::front(int px, int py) const {
     return {shell == 1u ? ~0u : shell - 2u, std::bit_cast<float>(uint32_t(word))};
 }
 
+// Nothing the picture shows at that pixel or at one of the eight round it lies in front of the point. One pixel alone misses what ends beside its middle: the
+// point's own ray finds it, and a stroke that asked the picture left other points alone than the same one that asked by rays.
+bool CoveredShells::openInPicture(float px, float py, float z) const {
+    const int x = int(px), y = int(py), x0 = std::max(x - 1, 0), x1 = std::min(x + 1, v_.width - 1);
+    for (int q = std::max(y - 1, 0), to = std::min(y + 1, v_.height - 1); q <= to; ++q)
+        for (int p = x0; p <= x1; ++p) {
+            const float s = (*depth_)[size_t(q) * size_t(v_.width) + size_t(p)];
+            if (s < 1.0f && z > along(v_.proj, s) + kOpen * lift_) return false;
+        }
+    return true;
+}
+
 // True only where the pixel alone can tell. The pixel's ray goes through its middle, not through the point: a point in front of what it meets, its own shell there,
 // a miss, another shell or a step round about: not told. Nor is a point that isn't the first thing under what covers it: skin risen under a lid can fold over itself,
 // and the point's own ray meets that fold first, which leaves it free. (Told by the lid alone, such points stayed where they were while the skin round them rose.)
@@ -158,8 +171,7 @@ bool CoveredShells::operator()(uint32_t i) const {
     if (depth_ && clip.w > 0.0f) {
         const float px = (clip.x / clip.w * 0.5f + 0.5f) * float(v_.width), py = (clip.y / clip.w * 0.5f + 0.5f) * float(v_.height);
         if (px >= 0.0f && py >= 0.0f && px < float(v_.width) && py < float(v_.height)) {
-            const float s = (*depth_)[size_t(py) * size_t(v_.width) + size_t(px)];
-            if (s >= 1.0f || !(-in.z > along(v_.proj, s) + lift_)) {
+            if (openInPicture(px, py, -in.z)) {
                 count(Open);
                 return false;
             }

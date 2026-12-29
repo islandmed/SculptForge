@@ -181,22 +181,103 @@ def turned(name, strokes, still, parts=False):
             fails.append(f"{name}: stroke {i} is not the one that waited: {off:.6f} apart, it moves {high:.6f}")
 
 
-def carved(name, behind):
-    """A stroke carves the outline in by some 12 px, and the pen comes down in the middle of that strip before the stroke is laid. Only a new frame can say what is there:
-    another ball of the same Part (a stroke, as if waited for), or nothing (the pen waits beside the model, and no stroke is made)."""
-    view = ["camera 0 0", "look 0 0 0", "camera_distance 3.585", "wait_idle 30", "wait 1"]
+def png(path):  # 8 bits a channel, RGB or RGBA: (width, height, rows of grey)
+    data = open(path, "rb").read()
+    w, h, bits, kind = struct.unpack(">IIBB", data[16:26])
+    assert data[:8] == b"\x89PNG\r\n\x1a\n" and bits == 8 and kind in (2, 6), path
+    n, at, packed = (3 if kind == 2 else 4), 8, b""
+    while at < len(data):
+        size, = struct.unpack(">I", data[at:at + 4])
+        if data[at + 4:at + 8] == b"IDAT":
+            packed += data[at + 8:at + 8 + size]
+        at += size + 12
+    raw, rows, last, step = zlib.decompress(packed), [], bytearray(w * n), w * n + 1
+    for y in range(h):
+        f, row = raw[y * step], bytearray(raw[y * step + 1:(y + 1) * step])
+        for i in range(len(row) if f else 0):
+            a, b, c = row[i - n] if i >= n else 0, last[i], last[i - n] if i >= n else 0
+            if f == 4:
+                p = a + b - c
+                da, db, dc = abs(p - a), abs(p - b), abs(p - c)
+                guess = a if da <= db and da <= dc else b if db <= dc else c
+            else:
+                guess = (0, a, b, (a + b) // 2)[f]
+            row[i] = (row[i] + guess) & 255
+        rows.append([sum(row[x * n:x * n + 3]) / 3 for x in range(w)])
+        last = row
+    return w, h, rows
+
+
+def edge(row):  # the outline's right side in a row of a picture: from the view's right border inwards, the first pixel that is no background any more
+    for x in range(len(row) - 6, 2, -1):
+        if abs(row[x] - row[x + 4]) > 25:
+            return x + 2
+    return None
+
+
+strip = {}
+INSIDE = 26
+NAMES = ("window_w", "window_h", "canvas_edge_left_u", "canvas_edge_right_u", "canvas_edge_top_v")
+
+
+def measured(begin, done):
+    """Where the ball's outline is before the carving stroke and after it, asked of the app's own pictures: the places of the plays hold for any window and any panels."""
+    if strip:
+        return strip
+    shot = ["wait_value view_shot == 1 1", "wait 0.5", "wait_idle 30"]
+    values = [f"remember {v} {v}" for v in NAMES]
+
+    def run(name, more):
+        lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "run part_rename to=Body index=0", "run save_project path=start.sfproj"]
+        script = os.path.join(root, name + ".sfui")
+        open(script, "w").write("\n".join(lines + begin + values + shot + more) + "\n")
+        log, out = play(name, script[:-5], size="1000x640", SF_PICTURE_SHOTS=os.path.join(root, name + "-shot"))
+        got = {v: float(log.split(f"remember {v} = ")[1].split()[0]) for v in NAMES}
+        shots = sorted(glob.glob(os.path.join(root, name + "-shot-*-view.png")), key=lambda p: int(p.split("-")[-2]))
+        return got, [png(p) for p in shots]
+
+    got, shots = run("where", [])
+    wide, _, first = shots[-1]  # (the app takes one by itself before the asked one, as soon as the first view has stood still)
+    w, h = got["window_w"], got["window_h"]
+    inside = (wide - (got["canvas_edge_right_u"] - got["canvas_edge_left_u"]) * w) / 2  # (canvas_edge_*: so many pixels inside the view)
+    left, top = got["canvas_edge_left_u"] * w - inside, got["canvas_edge_top_v"] * h - inside
+    outline = [(edge(row), y) for y, row in enumerate(first)]
+    most = max(x for x, y in outline if x is not None)
+    middle = [y for x, y in outline if x == most]
+    y = middle[len(middle) // 2] + 30  # (a little under the ball's widest place, and the stroke comes from above it)
+    x = edge(first[y])
+    at = lambda px, py: f"{(left + px) / w:.5f} {(top + py) / h:.5f}"
+    carve = lambda inside: ["hold alt", f"view_drag {at(x - inside, y - 65)} {at(x - inside, y + 15)} 0.4", "hold none"]
+    # So far inside the outline that the pen stays on this ball to the end: what the outline lays free, nobody has seen. Near it (8 px) the pen itself comes
+    # onto the ball behind once the outline has gone from under it, and that ground is in the picture before the next press.
+    strip["carve"], strip["carve_onto"] = carve(INSIDE), carve(8)
+    _, both = run("where-carved", strip["carve"] + done + shot)
+    now = edge(both[-1][2][y])
+    print(f"the outline in the row of the press: {x} px before the carving stroke, {now} after it, the ball's widest place {most}")
+    if x - now < 6:
+        fails.append(f"where: the carving stroke takes the outline in by {x - now} px, the plays need 6 or more")
+    strip["press"] = [f"view_drag {at((x + now) / 2, y)} {at((x + now) / 2 + 104, y)} 0.6"]
+    strip["press_onto"] = [f"view_drag {at(x - 7, y)} {at(x - 7 + 104, y)} 0.6"]
+    return strip
+
+
+def carved(name, behind, seen=False):
+    """A stroke carves the outline in, and the pen comes down in that strip before the stroke is laid. Where nobody has seen what is there only a new frame can say:
+    another ball of the same Part (a stroke, as if waited for), or nothing (the pen waits beside the model, and no stroke is made).
+    seen: the carving stroke itself ran onto the ball behind. That ground is in the picture, and the press is taken at once."""
+    view = ["camera 0 0", "look 0 0 0", "camera_distance 3.445", "wait_idle 30", "wait 1"]
     lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "run part_rename to=Body index=0"]
     if behind:  # (it comes beside the first, 1.42 to the right: ten times bigger, then straight behind)
         lines += ["run part_append type=sphere name=Behind", "run transform scale=10,10,10 pivot=origin", "run transform translate=-14.2,0,-6",
                   "run part_select name=Body", "run part_merge_down", "wait_idle 30"]
-    # (all of it reckoned in pixels for a window of 1000x640: GitHub's Mac has a screen that makes 1280x720 smaller)
-    begin = ["run open path=start.sfproj", "wait_idle 30"] + view + ["brush_size 120", 'drag_item "##strength" 2000 0', "wait_value z_intensity == 100 60", "wait 1"]
+    begin = ["run open path=start.sfproj", "wait_idle 30"] + view + ["brush_size 200", 'hover "##strength"', "wait 0.5", 'drag_item "##strength" 2000 0', "wait_value z_intensity == 100 60",
+             "hover_window 0.5 0.5", "wait 1"]  # (the pointer rests on the slider, and then on the view, before it presses there: a press straight from elsewhere is ui_press_after_panel's matter)
     lines += ["run save_project path=start.sfproj"] + begin
     done = ["wait_value picture_strokes_waiting == 0 60", "wait_value stroke_draining == 0 60", "wait_idle 30", "wait_value picture_strokes_before == 0 1"]
     export = lambda what: ["run export_ply path=" + what + ".ply", "wait_idle 30"]
     undo = ["key ctrl+z", "wait_idle 30"]
-    carve = ["hold alt", "view_drag 0.602 0.50 0.602 0.5788 0.4", "hold none"]
-    press = ["view_drag 0.601 0.5625 0.7048 0.5625 0.6"]  # (x 601 of 1000, y 360: 6 px inside where the outline was, 6 outside where it is now)
+    places = measured(begin, done)
+    carve, press = (places["carve_onto"], places["press_onto"]) if seen else (places["carve"], places["press"])
     lines += export("before") + carve + ["wait_value picture_strokes_waiting == 1 30"] + press
     if not behind:
         lines += ["wait_value picture_strokes_waiting == 1 30"]  # (the stroke still waits: nobody waited for it)
@@ -208,12 +289,10 @@ def carved(name, behind):
     script = os.path.join(root, name + ".sfui")
     open(script, "w").write("\n".join(lines) + "\n")
     log, out = play(name, script[:-5], size="1000x640", SF_PICTURE_LAY_DELAY_MS="3000")
-    if "View frame 0: 1000x640" not in log:
-        fails.append(f"{name}: the window isn't 1000x640, and its places are for that size (a screen too small for it?)")
     reason = "carved away there, what was behind it is not in the picture"
-    want(name, log, "being laid: " + reason, 1)  # (the press waits for a frame ...)
-    want(name, log, "to its first dab: " + reason, 1 if behind else 0)  # (... and is a stroke only where that frame shows something)
-    want(name, log, "the next one, on the turned drawing", 1 if behind else 0)
+    want(name, log, "being laid: " + reason, 0 if seen else 1)  # (the press waits for a frame ...)
+    want(name, log, "to its first dab: " + reason, 1 if behind and not seen else 0)  # (... and is a stroke only where that frame shows something)
+    want(name, log, "the next one, on the turned drawing", 1 if behind and not seen else 0)
     want(name, log, "on the mesh and with the renderer", 2 * strokes)
     names = ["before", "undone", "waited1", "waited2"] + [f"quick{i + 1}" for i in range(strokes)]
     if not all(os.path.exists(os.path.join(out, n + ".ply")) for n in names):
@@ -226,6 +305,11 @@ def carved(name, behind):
         fails.append(f"{name}: the carving stroke moved nothing")
     if apart(mesh["quick1"], mesh["waited1"]) != 0:
         fails.append(f"{name}: the carving stroke is not the one that waited")
+    if behind:  # (the balls' points: the first ball's lie within 1.5 of the middle)
+        onto = sum(p != q for p, q in zip(mesh["before"], mesh["quick1"]) if sum(v * v for v in p) > 2.25)
+        print(f"{name}: the carving stroke moved {onto} points of the ball behind")
+        if (onto > 0) != seen:
+            fails.append(f"{name}: the carving stroke moved {onto} points of the ball behind, this play wants {'some' if seen else 'none'}")
     high = apart(mesh["waited2"], mesh["waited1"])
     if behind:
         off = apart(mesh["quick2"], mesh["waited2"])
@@ -309,6 +393,7 @@ elif part == "turned_more":
 elif part == "outline":
     carved("carved-outline", behind=False)
     carved("carved-outline-behind", behind=True)
+    carved("carved-outline-seen", behind=True, seen=True)
 
     # The view moves while the pen is down: the stroke ends there, as one undo step that gives the mesh back, and the next one is as ever.
     lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "camera 0 0", "key f", "wait_idle 30", "brush_size 30", "wait 1"]
