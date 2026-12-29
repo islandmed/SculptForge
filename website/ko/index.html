@@ -19,7 +19,7 @@
   <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/">
   <meta property="og:locale" content="ko_KR">
   <link rel="stylesheet" href="../i18n.css?v=3">
-  <script>window.SF_T={"Android: on Google Play": "Android: Google Play에서 제공", "{button} for {os}": "{os}용 {button}", "By {name}.": "{name} 제작.", "See the challenge on Discord": "Discord에서 챌린지 보기", "{title} by {name}.": "{name}의 {title}.", "Shared with permission.": "허가를 받아 공유되었습니다.", "Ken Brilliant's SculptForge tutorial": "Ken Brilliant의 SculptForge 튜토리얼", "Close": "닫기", "Your download is starting. It's free, and it stays free.": "다운로드가 시작됩니다. 무료이며, 앞으로도 계속 무료입니다.", "Members fund the work. $5 a month, or $48 a year: you get a vote on what is built next.": "멤버가 개발을 후원합니다. 월 $5 또는 연 $48로, 다음에 무엇을 만들지 투표할 수 있습니다.", "See what members get →": "멤버 혜택 보기 →"}</script>
+  <script>window.SF_T={"Android: on Google Play": "Android: Google Play에서 제공", "{button} for {os}": "{os}용 {button}", "By {name}.": "{name} 제작.", "See the challenge on Discord": "Discord에서 챌린지 보기", "{title} by {name}.": "{name}의 {title}.", "Shared with permission.": "허가를 받아 공유되었습니다.", "Close": "닫기", "Your download is starting. It's free, and it stays free.": "다운로드가 시작됩니다. 무료이며, 앞으로도 계속 무료입니다.", "Members fund the work. $5 a month, or $48 a year: you get a vote on what is built next.": "멤버가 개발을 후원합니다. 월 $5 또는 연 $48로, 다음에 무엇을 만들지 투표할 수 있습니다.", "See what members get →": "멤버 혜택 보기 →"}</script>
   <script>
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
@@ -58,7 +58,7 @@
   <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <script>document.documentElement.classList.add("js")</script>
   <link rel="stylesheet" href="../style.css?v=50">
-  <link rel="stylesheet" href="../home.css?v=11">
+  <link rel="stylesheet" href="../home.css?v=15">
   <link rel="preload" as="image" type="image/avif" imagesrcset="../media/home-lion-gold-640.avif 640w, ../media/home-lion-gold-960.avif 960w, ../media/home-lion-gold-1280.avif 1280w" imagesizes="(min-width: 900px) 620px, 100vw" fetchpriority="high">
   <script src="../motion.js?v=16" defer></script>
   <script src="../testimonials.js?v=3" defer></script>
@@ -134,6 +134,103 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <div class="plat-row" role="group" aria-label="플랫폼에 맞는 버전 다운로드"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>설치 프로그램</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon 및 Intel</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage, .deb, .rpm</span></a><a class="plat" data-os="android" href="https://play.google.com/store/apps/details?id=org.sculptforge.app"><strong>Android</strong><span>Google Play</span></a></div>
       </div>
     </div>
+    <!-- community-videos:start -->
+    <section id="demos" data-models="lion bauble ring horn engine ball" class="section cv vd" aria-labelledby="cv-title">
+      <script>(function(){var s=document.getElementById("demos");if(!window.DecompressionStream||!window.createImageBitmap||!window.IntersectionObserver||!window.WebGLRenderingContext||/[?&]cards\b/.test(location.search))return;var d=document.createElement("div");d.className="fs";s.insertBefore(d,s.firstChild);s.classList.add("fs-on");addEventListener("load",function(){if(!d.firstChild){d.remove();s.classList.remove("fs-on")}})})()</script>
+      <div class="wrap vd-head" id="community-videos">
+        <h2 id="cv-title">커뮤니티 이야기</h2>
+      </div>
+      <div class="vd-deck">
+        <ul class="vd-track" tabindex="0" aria-labelledby="cv-title">
+          <li class="vd-item vd-lead" data-lead data-glow="#d9982e" data-embed="https://www.youtube-nocookie.com/embed/hRX9KxsMDxg?rel=0&amp;autoplay=1" data-title="처음부터 끝까지 이어지는 전체 튜토리얼.">
+            <article class="vd-card">
+              <div class="vd-art" aria-hidden="true"><picture><source media="(max-width: 700px)" srcset="../media/stage-lion-900.webp"><img src="../media/stage-lion-1800.webp" alt="" width="1800" height="1000" loading="lazy" decoding="async" draggable="false"></picture></div>
+              <div class="vd-body">
+                <h3 class="vd-title">처음부터 끝까지 이어지는 전체 튜토리얼.</h3>
+                <p class="vd-name"><a href="https://www.youtube.com/@KBrilliant" rel="noopener" translate="no">Ken Brilliant</a></p>
+                <p class="vd-caption">독립 아티스트가 SculptForge로 작업하는 방법을 보여줍니다.</p>
+                <div class="vd-act"><button type="button" class="vd-play" aria-label="재생: 처음부터 끝까지 이어지는 전체 튜토리얼."><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>튜토리얼 보기</button>
+                <a class="vd-yt" href="https://www.youtube.com/watch?v=hRX9KxsMDxg" rel="noopener">YouTube에서 보기</a></div>
+                
+              </div>
+            </article>
+          </li>
+          <li class="vd-item" data-look="bauble" data-glow="#c23a34" data-embed="https://www.youtube-nocookie.com/embed/1AGtoQLNjlw?rel=0&amp;autoplay=1" data-title="미믹 크리스마스 볼">
+            <article class="vd-card">
+              <div class="vd-art" aria-hidden="true"><img src="../media/deck-bauble.webp" alt="" width="440" height="440" loading="lazy" decoding="async" draggable="false"></div>
+              <div class="vd-body">
+                <h3 class="vd-title">미믹 크리스마스 볼</h3>
+                <p class="vd-name"><a href="https://www.youtube.com/@theblenderghost" rel="noopener" translate="no">The Blender Ghost</a></p>
+                <p class="vd-caption">깨무는 크리스마스 장식 볼: SculptForge로 만든 스컬프팅 타임랩스.</p>
+                <div class="vd-act"><button type="button" class="vd-play" aria-label="재생: 미믹 크리스마스 볼"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>재생</button>
+                <a class="vd-yt" href="https://www.youtube.com/watch?v=1AGtoQLNjlw" rel="noopener">YouTube에서 보기</a></div>
+                
+              </div>
+            </article>
+          </li>
+          <li class="vd-item" data-look="ring" data-glow="#d9982e" data-embed="https://www.youtube-nocookie.com/embed/Sa6Dj5RJPhA?rel=0&amp;autoplay=1" data-title="Radial Array">
+            <article class="vd-card">
+              <div class="vd-art" aria-hidden="true"><img src="../media/deck-ring.webp" alt="" width="440" height="440" loading="lazy" decoding="async" draggable="false"></div>
+              <div class="vd-body">
+                <h3 class="vd-title">Radial Array</h3>
+                <p class="vd-name"><a href="https://www.youtube.com/@theblenderghost" rel="noopener" translate="no">The Blender Ghost</a></p>
+                <p class="vd-caption">손으로 하나씩 대신 원형으로 복사: 40초 팁.</p>
+                <div class="vd-act"><button type="button" class="vd-play" aria-label="재생: Radial Array"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>재생</button>
+                <a class="vd-yt" href="https://www.youtube.com/watch?v=Sa6Dj5RJPhA" rel="noopener">YouTube에서 보기</a></div>
+                
+              </div>
+            </article>
+          </li>
+          <li class="vd-item" data-look="head" data-glow="#3f9a7c" data-embed="https://www.youtube-nocookie.com/embed/HdFrTaWkYpE?rel=0&amp;autoplay=1" data-title="복셀 리메시와 쿼드 리메시">
+            <article class="vd-card">
+              <div class="vd-art" aria-hidden="true"><img src="../media/deck-head.webp" alt="" width="440" height="440" loading="lazy" decoding="async" draggable="false"></div>
+              <div class="vd-body">
+                <h3 class="vd-title">복셀 리메시와 쿼드 리메시</h3>
+                <p class="vd-name"><a href="https://www.youtube.com/@jaronmitchell" rel="noopener" translate="no">Jaron Mitchell</a></p>
+                <p class="vd-caption">스컬프팅하면서 설명하는 복셀 리메시와 쿼드 리메시.</p>
+                <div class="vd-act"><button type="button" class="vd-play" aria-label="재생: 복셀 리메시와 쿼드 리메시"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>재생</button>
+                <a class="vd-yt" href="https://www.youtube.com/watch?v=HdFrTaWkYpE" rel="noopener">YouTube에서 보기</a></div>
+                
+              </div>
+            </article>
+          </li>
+          <li class="vd-item" data-look="block" data-glow="#2f9dbd" data-embed="https://www.youtube-nocookie.com/embed/JtvzflHJ9iI?rel=0&amp;autoplay=1" data-title="폴리곤 모드와 돌출">
+            <article class="vd-card">
+              <div class="vd-art" aria-hidden="true"><img src="../media/deck-block.webp" alt="" width="440" height="440" loading="lazy" decoding="async" draggable="false"></div>
+              <div class="vd-body">
+                <h3 class="vd-title">폴리곤 모드와 돌출</h3>
+                <p class="vd-name"><a href="https://www.youtube.com/@voidartschool" rel="noopener" translate="no">VOIDART SCHOOL</a></p>
+                <p class="vd-caption">폴리곤 모드와 돌출로 하는 하드 서피스 모델링, 약 3분.</p>
+                <div class="vd-act"><button type="button" class="vd-play" aria-label="재생: 폴리곤 모드와 돌출"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>재생</button>
+                <a class="vd-yt" href="https://www.youtube.com/watch?v=JtvzflHJ9iI" rel="noopener">YouTube에서 보기</a></div>
+                
+              </div>
+            </article>
+          </li>
+          <li class="vd-item" data-look="ball" data-glow="#c96a3c" data-embed="https://www.youtube-nocookie.com/embed/2qkYWvzBn2w?rel=0&amp;autoplay=1" data-title="하드 서피스 파트">
+            <article class="vd-card">
+              <div class="vd-art" aria-hidden="true"><img src="../media/deck-ball.webp" alt="" width="440" height="440" loading="lazy" decoding="async" draggable="false"></div>
+              <div class="vd-body">
+                <h3 class="vd-title">하드 서피스 파트</h3>
+                <p class="vd-name"><a href="https://www.youtube.com/@voidartschool" rel="noopener" translate="no">VOIDART SCHOOL</a></p>
+                <p class="vd-caption">스컬프트에서 하드 서피스 파트 만들기: 추출, 복셀 리메시, 쿼드 리메시.</p>
+                <div class="vd-act"><button type="button" class="vd-play" aria-label="재생: 하드 서피스 파트"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>재생</button>
+                <a class="vd-yt" href="https://www.youtube.com/watch?v=2qkYWvzBn2w" rel="noopener">YouTube에서 보기</a></div>
+                
+              </div>
+            </article>
+          </li>
+        </ul>
+        <div class="vd-player" hidden><button type="button" class="vd-back"><span aria-hidden="true">←</span> 영상 목록으로 돌아가기</button><div class="vd-frame"></div></div>
+      </div>
+      <div class="wrap">
+        <div class="vd-nav" hidden><button type="button" class="vd-step" data-step="-1" aria-label="이전 영상"><span aria-hidden="true">&larr;</span></button><div class="vd-dots"></div><button type="button" class="vd-step" data-step="1" aria-label="다음 영상"><span aria-hidden="true">&rarr;</span></button></div>
+        <p class="ha-featured">InspirationTuts, VOIDART SCHOOL, <a href="https://www.youtube.com/@asknk" rel="noopener">askNK</a>에서 소개</p>
+        <p class="vd-credit">SculptForge를 사용하는 아티스트들의 워크스루와 실험 영상입니다. 재생을 누를 때만 YouTube에서 불러옵니다.</p>
+        <p class="vd-credit">사자 머리: Tina의 <a href="https://polyhaven.com/a/lion_head" rel="noopener">Poly Haven</a> 스캔(CC0). <span class="fs-not">사람 머리: ICT-FaceKit(MIT). 모든 이미지는 SculptForge에서 렌더링했습니다.</span></p>
+      </div>
+    </section>
+    <!-- community-videos:end -->
     <section class="ha-head" id="new-alphas" aria-labelledby="ph-t">
       <div class="wrap ha-head-grid">
         <div class="ha-head-copy">
@@ -267,84 +364,6 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         </div>
       </div>
     </section>
-
-    <section id="demos" class="ha-sec" aria-labelledby="vid-t">
-      <div class="wrap ha-yt-grid">
-        <div><p class="eyebrow">영상 보기</p><h2 id="vid-t">처음부터 끝까지 이어지는 전체 튜토리얼.</h2><p class="ha-lead">독립 아티스트가 SculptForge로 작업하는 방법을 보여줍니다.</p><p class="ha-featured">InspirationTuts, VOIDART SCHOOL, <a href="https://www.youtube.com/@asknk" rel="noopener">askNK</a>에서 소개</p></div>
-        <figure class="hero-video hero-yt ha-yt" id="hero-yt" data-embed="https://www.youtube-nocookie.com/embed/hRX9KxsMDxg?rel=0&amp;autoplay=1">
-          <div class="hero-yt-box"><button type="button" class="hero-yt-play" aria-label="YouTube에서 Ken Brilliant의 튜토리얼 재생"><svg viewBox="0 0 68 48" width="68" height="48" aria-hidden="true"><path d="M66.5 7.7a8.5 8.5 0 0 0-6-6C55.2.3 34 .3 34 .3S12.8.3 7.5 1.7a8.5 8.5 0 0 0-6 6C0 13 0 24 0 24s0 11 1.5 16.3a8.5 8.5 0 0 0 6 6C12.8 47.7 34 47.7 34 47.7s21.2 0 26.5-1.4a8.5 8.5 0 0 0 6-6C68 35 68 24 68 24s0-11-1.5-16.3z" fill="#f28c3c"/><path d="M27 34V14l18 10z" fill="#fff"/></svg><span>튜토리얼 보기</span></button></div>
-          <noscript><p class="hero-credit"><a href="https://www.youtube.com/watch?v=hRX9KxsMDxg" rel="noopener">YouTube에서 Ken Brilliant의 튜토리얼 보기</a></p></noscript>
-          <figcaption class="hero-credit">YouTube에 올라온 <a href="https://www.youtube.com/@KBrilliant" rel="noopener">Ken Brilliant</a>(Brilliant Creations)의 튜토리얼 영상입니다. 재생 버튼을 누를 때만 YouTube에서 불러옵니다.</figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <!-- community-videos:start -->
-    <section id="community-videos" class="section cv" aria-labelledby="cv-title">
-      <div class="wrap">
-        <p class="eyebrow">커뮤니티 영상</p>
-        <h2 id="cv-title">커뮤니티 이야기</h2>
-        <p class="section-lede">SculptForge를 사용하는 아티스트들의 워크스루와 실험 영상입니다. 재생을 누를 때만 YouTube에서 불러옵니다.</p>
-        <div class="cv-grid cv-two">
-          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/1AGtoQLNjlw?rel=0&amp;autoplay=1" data-title="깨무는 크리스마스 장식 볼: SculptForge로 만든 스컬프팅 타임랩스.">
-            <div class="cv-media">
-              <p class="cv-plain" aria-hidden="true" translate="no">The Blender Ghost</p>
-              <button type="button" class="cv-play" aria-label="재생: 깨무는 크리스마스 장식 볼: SculptForge로 만든 스컬프팅 타임랩스."><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>재생</span></button>
-            </div>
-            <div class="cv-body">
-              <p class="cv-caption">깨무는 크리스마스 장식 볼: SculptForge로 만든 스컬프팅 타임랩스.</p>
-              <p class="cv-by">제작: <a href="https://www.youtube.com/@theblenderghost" rel="noopener" translate="no">The Blender Ghost</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=1AGtoQLNjlw" rel="noopener">YouTube에서 보기</a></p>
-              
-            </div>
-          </article>
-          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/Sa6Dj5RJPhA?rel=0&amp;autoplay=1" data-title="손으로 하나씩 대신 원형으로 복사: 40초로 보는 Radial Array.">
-            <div class="cv-media">
-              <p class="cv-plain" aria-hidden="true" translate="no">The Blender Ghost</p>
-              <button type="button" class="cv-play" aria-label="재생: 손으로 하나씩 대신 원형으로 복사: 40초로 보는 Radial Array."><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>재생</span></button>
-            </div>
-            <div class="cv-body">
-              <p class="cv-caption">손으로 하나씩 대신 원형으로 복사: 40초로 보는 Radial Array.</p>
-              <p class="cv-by">제작: <a href="https://www.youtube.com/@theblenderghost" rel="noopener" translate="no">The Blender Ghost</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=Sa6Dj5RJPhA" rel="noopener">YouTube에서 보기</a></p>
-              
-            </div>
-          </article>
-          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/HdFrTaWkYpE?rel=0&amp;autoplay=1" data-title="스컬프팅하면서 설명하는 복셀 리메시와 쿼드 리메시.">
-            <div class="cv-media">
-              <p class="cv-plain" aria-hidden="true" translate="no">Jaron Mitchell</p>
-              <button type="button" class="cv-play" aria-label="재생: 스컬프팅하면서 설명하는 복셀 리메시와 쿼드 리메시."><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>재생</span></button>
-            </div>
-            <div class="cv-body">
-              <p class="cv-caption">스컬프팅하면서 설명하는 복셀 리메시와 쿼드 리메시.</p>
-              <p class="cv-by">제작: <a href="https://www.youtube.com/@jaronmitchell" rel="noopener" translate="no">Jaron Mitchell</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=HdFrTaWkYpE" rel="noopener">YouTube에서 보기</a></p>
-              
-            </div>
-          </article>
-          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/JtvzflHJ9iI?rel=0&amp;autoplay=1" data-title="폴리곤 모드와 돌출로 하는 하드 서피스 모델링, 약 3분.">
-            <div class="cv-media">
-              <p class="cv-plain" aria-hidden="true" translate="no">VOIDART SCHOOL</p>
-              <button type="button" class="cv-play" aria-label="재생: 폴리곤 모드와 돌출로 하는 하드 서피스 모델링, 약 3분."><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>재생</span></button>
-            </div>
-            <div class="cv-body">
-              <p class="cv-caption">폴리곤 모드와 돌출로 하는 하드 서피스 모델링, 약 3분.</p>
-              <p class="cv-by">제작: <a href="https://www.youtube.com/@voidartschool" rel="noopener" translate="no">VOIDART SCHOOL</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=JtvzflHJ9iI" rel="noopener">YouTube에서 보기</a></p>
-              
-            </div>
-          </article>
-          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/2qkYWvzBn2w?rel=0&amp;autoplay=1" data-title="스컬프트에서 하드 서피스 파트 만들기: 추출, 복셀 리메시, 쿼드 리메시.">
-            <div class="cv-media">
-              <p class="cv-plain" aria-hidden="true" translate="no">VOIDART SCHOOL</p>
-              <button type="button" class="cv-play" aria-label="재생: 스컬프트에서 하드 서피스 파트 만들기: 추출, 복셀 리메시, 쿼드 리메시."><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>재생</span></button>
-            </div>
-            <div class="cv-body">
-              <p class="cv-caption">스컬프트에서 하드 서피스 파트 만들기: 추출, 복셀 리메시, 쿼드 리메시.</p>
-              <p class="cv-by">제작: <a href="https://www.youtube.com/@voidartschool" rel="noopener" translate="no">VOIDART SCHOOL</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=2qkYWvzBn2w" rel="noopener">YouTube에서 보기</a></p>
-              
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-    <!-- community-videos:end -->
 
     <section id="community" class="ha-sec ha-alt" aria-labelledby="mem-t">
       <div class="wrap ha-members">
@@ -549,33 +568,8 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
       }).catch(function () { });
     })();
   </script>
-  <script>
-    (function () {
-      document.querySelectorAll(".cv-card").forEach(function (card) {
-        card.querySelector(".cv-play").addEventListener("click", function () {
-          var f = document.createElement("iframe");
-          f.src = card.getAttribute("data-embed");
-          f.title = card.getAttribute("data-title");
-          f.allow = "accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen";
-          f.allowFullscreen = true;
-          f.referrerPolicy = "strict-origin-when-cross-origin";
-          card.querySelector(".cv-media").replaceChildren(f);
-          f.focus();
-        });
-      });
-      var fig = document.getElementById("hero-yt"); if (!fig) return;
-      var btn = fig.querySelector(".hero-yt-play"), box = fig.querySelector(".hero-yt-box");
-      btn.addEventListener("click", function () {
-        var f = document.createElement("iframe");
-        f.src = fig.getAttribute("data-embed");
-        f.title = sft("Ken Brilliant's SculptForge tutorial");
-        f.allow = "accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen";
-        f.allowFullscreen = true;
-        f.referrerPolicy = "strict-origin-when-cross-origin";
-        box.replaceChildren(f);
-        f.focus();
-      });
-    })();
-  </script>
+  <script defer src="../video-deck.js?v=6"></script>
+  <script defer src="../forge.js?v=3"></script>
+  <script defer src="../video-stage.js?v=4"></script>
 </body>
 </html>

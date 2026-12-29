@@ -19,7 +19,7 @@
   <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/">
   <meta property="og:locale" content="ja_JP">
   <link rel="stylesheet" href="../i18n.css?v=3">
-  <script>window.SF_T={"Android: on Google Play": "Android：Google Playで公開中", "{button} for {os}": "{os}版を{button}", "By {name}.": "制作: {name}", "See the challenge on Discord": "Discordでチャレンジを見る", "{title} by {name}.": "{title}（制作: {name}）", "Shared with permission.": "許可を得て掲載しています。", "Ken Brilliant's SculptForge tutorial": "Ken BrilliantによるSculptForgeチュートリアル", "Close": "閉じる", "Your download is starting. It's free, and it stays free.": "ダウンロードが始まります。無料で、これからもずっと無料です。", "Members fund the work. $5 a month, or $48 a year: you get a vote on what is built next.": "開発はメンバーが支えています。月額$5または年額$48で、次に何を作るかの投票に参加できます。", "See what members get →": "メンバー特典を見る →"}</script>
+  <script>window.SF_T={"Android: on Google Play": "Android：Google Playで公開中", "{button} for {os}": "{os}版を{button}", "By {name}.": "制作: {name}", "See the challenge on Discord": "Discordでチャレンジを見る", "{title} by {name}.": "{title}（制作: {name}）", "Shared with permission.": "許可を得て掲載しています。", "Close": "閉じる", "Your download is starting. It's free, and it stays free.": "ダウンロードが始まります。無料で、これからもずっと無料です。", "Members fund the work. $5 a month, or $48 a year: you get a vote on what is built next.": "開発はメンバーが支えています。月額$5または年額$48で、次に何を作るかの投票に参加できます。", "See what members get →": "メンバー特典を見る →"}</script>
   <script>
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
@@ -58,7 +58,7 @@
   <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <script>document.documentElement.classList.add("js")</script>
   <link rel="stylesheet" href="../style.css?v=50">
-  <link rel="stylesheet" href="../home.css?v=11">
+  <link rel="stylesheet" href="../home.css?v=15">
   <link rel="preload" as="image" type="image/avif" imagesrcset="../media/home-lion-gold-640.avif 640w, ../media/home-lion-gold-960.avif 960w, ../media/home-lion-gold-1280.avif 1280w" imagesizes="(min-width: 900px) 620px, 100vw" fetchpriority="high">
   <script src="../motion.js?v=16" defer></script>
   <script src="../testimonials.js?v=3" defer></script>
@@ -134,6 +134,103 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <div class="plat-row" role="group" aria-label="お使いのプラットフォーム向けにダウンロード"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>インストーラー</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon・Intel対応</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage、.deb、.rpm</span></a><a class="plat" data-os="android" href="https://play.google.com/store/apps/details?id=org.sculptforge.app"><strong>Android</strong><span>Google Play</span></a></div>
       </div>
     </div>
+    <!-- community-videos:start -->
+    <section id="demos" data-models="lion bauble ring horn engine ball" class="section cv vd" aria-labelledby="cv-title">
+      <script>(function(){var s=document.getElementById("demos");if(!window.DecompressionStream||!window.createImageBitmap||!window.IntersectionObserver||!window.WebGLRenderingContext||/[?&]cards\b/.test(location.search))return;var d=document.createElement("div");d.className="fs";s.insertBefore(d,s.firstChild);s.classList.add("fs-on");addEventListener("load",function(){if(!d.firstChild){d.remove();s.classList.remove("fs-on")}})})()</script>
+      <div class="wrap vd-head" id="community-videos">
+        <h2 id="cv-title">コミュニティから</h2>
+      </div>
+      <div class="vd-deck">
+        <ul class="vd-track" tabindex="0" aria-labelledby="cv-title">
+          <li class="vd-item vd-lead" data-lead data-glow="#d9982e" data-embed="https://www.youtube-nocookie.com/embed/hRX9KxsMDxg?rel=0&amp;autoplay=1" data-title="最初から最後まで見られるチュートリアル。">
+            <article class="vd-card">
+              <div class="vd-art" aria-hidden="true"><picture><source media="(max-width: 700px)" srcset="../media/stage-lion-900.webp"><img src="../media/stage-lion-1800.webp" alt="" width="1800" height="1000" loading="lazy" decoding="async" draggable="false"></picture></div>
+              <div class="vd-body">
+                <h3 class="vd-title">最初から最後まで見られるチュートリアル。</h3>
+                <p class="vd-name"><a href="https://www.youtube.com/@KBrilliant" rel="noopener" translate="no">Ken Brilliant</a></p>
+                <p class="vd-caption">独立系アーティストがSculptForgeでの制作の進め方を紹介します。</p>
+                <div class="vd-act"><button type="button" class="vd-play" aria-label="再生: 最初から最後まで見られるチュートリアル。"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>チュートリアルを見る</button>
+                <a class="vd-yt" href="https://www.youtube.com/watch?v=hRX9KxsMDxg" rel="noopener">YouTubeで見る</a></div>
+                
+              </div>
+            </article>
+          </li>
+          <li class="vd-item" data-look="bauble" data-glow="#c23a34" data-embed="https://www.youtube-nocookie.com/embed/1AGtoQLNjlw?rel=0&amp;autoplay=1" data-title="ミミックのクリスマスボール">
+            <article class="vd-card">
+              <div class="vd-art" aria-hidden="true"><img src="../media/deck-bauble.webp" alt="" width="440" height="440" loading="lazy" decoding="async" draggable="false"></div>
+              <div class="vd-body">
+                <h3 class="vd-title">ミミックのクリスマスボール</h3>
+                <p class="vd-name"><a href="https://www.youtube.com/@theblenderghost" rel="noopener" translate="no">The Blender Ghost</a></p>
+                <p class="vd-caption">噛みつくクリスマスボール：SculptForgeで制作したスカルプトのタイムラプス。</p>
+                <div class="vd-act"><button type="button" class="vd-play" aria-label="再生: ミミックのクリスマスボール"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>再生</button>
+                <a class="vd-yt" href="https://www.youtube.com/watch?v=1AGtoQLNjlw" rel="noopener">YouTubeで見る</a></div>
+                
+              </div>
+            </article>
+          </li>
+          <li class="vd-item" data-look="ring" data-glow="#d9982e" data-embed="https://www.youtube-nocookie.com/embed/Sa6Dj5RJPhA?rel=0&amp;autoplay=1" data-title="Radial Array">
+            <article class="vd-card">
+              <div class="vd-art" aria-hidden="true"><img src="../media/deck-ring.webp" alt="" width="440" height="440" loading="lazy" decoding="async" draggable="false"></div>
+              <div class="vd-body">
+                <h3 class="vd-title">Radial Array</h3>
+                <p class="vd-name"><a href="https://www.youtube.com/@theblenderghost" rel="noopener" translate="no">The Blender Ghost</a></p>
+                <p class="vd-caption">手作業ではなく円形に複製：40秒でわかるヒント。</p>
+                <div class="vd-act"><button type="button" class="vd-play" aria-label="再生: Radial Array"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>再生</button>
+                <a class="vd-yt" href="https://www.youtube.com/watch?v=Sa6Dj5RJPhA" rel="noopener">YouTubeで見る</a></div>
+                
+              </div>
+            </article>
+          </li>
+          <li class="vd-item" data-look="head" data-glow="#3f9a7c" data-embed="https://www.youtube-nocookie.com/embed/HdFrTaWkYpE?rel=0&amp;autoplay=1" data-title="ボクセルリメッシュとクアッドリメッシュ">
+            <article class="vd-card">
+              <div class="vd-art" aria-hidden="true"><img src="../media/deck-head.webp" alt="" width="440" height="440" loading="lazy" decoding="async" draggable="false"></div>
+              <div class="vd-body">
+                <h3 class="vd-title">ボクセルリメッシュとクアッドリメッシュ</h3>
+                <p class="vd-name"><a href="https://www.youtube.com/@jaronmitchell" rel="noopener" translate="no">Jaron Mitchell</a></p>
+                <p class="vd-caption">ボクセルリメッシュとクアッドリメッシュを、スカルプトしながら解説。</p>
+                <div class="vd-act"><button type="button" class="vd-play" aria-label="再生: ボクセルリメッシュとクアッドリメッシュ"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>再生</button>
+                <a class="vd-yt" href="https://www.youtube.com/watch?v=HdFrTaWkYpE" rel="noopener">YouTubeで見る</a></div>
+                
+              </div>
+            </article>
+          </li>
+          <li class="vd-item" data-look="block" data-glow="#2f9dbd" data-embed="https://www.youtube-nocookie.com/embed/JtvzflHJ9iI?rel=0&amp;autoplay=1" data-title="ポリゴンモードと押し出し">
+            <article class="vd-card">
+              <div class="vd-art" aria-hidden="true"><img src="../media/deck-block.webp" alt="" width="440" height="440" loading="lazy" decoding="async" draggable="false"></div>
+              <div class="vd-body">
+                <h3 class="vd-title">ポリゴンモードと押し出し</h3>
+                <p class="vd-name"><a href="https://www.youtube.com/@voidartschool" rel="noopener" translate="no">VOIDART SCHOOL</a></p>
+                <p class="vd-caption">ポリゴンモードと押し出しによるハードサーフェスモデリングを約3分で。</p>
+                <div class="vd-act"><button type="button" class="vd-play" aria-label="再生: ポリゴンモードと押し出し"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>再生</button>
+                <a class="vd-yt" href="https://www.youtube.com/watch?v=JtvzflHJ9iI" rel="noopener">YouTubeで見る</a></div>
+                
+              </div>
+            </article>
+          </li>
+          <li class="vd-item" data-look="ball" data-glow="#c96a3c" data-embed="https://www.youtube-nocookie.com/embed/2qkYWvzBn2w?rel=0&amp;autoplay=1" data-title="ハードサーフェスのパーツ">
+            <article class="vd-card">
+              <div class="vd-art" aria-hidden="true"><img src="../media/deck-ball.webp" alt="" width="440" height="440" loading="lazy" decoding="async" draggable="false"></div>
+              <div class="vd-body">
+                <h3 class="vd-title">ハードサーフェスのパーツ</h3>
+                <p class="vd-name"><a href="https://www.youtube.com/@voidartschool" rel="noopener" translate="no">VOIDART SCHOOL</a></p>
+                <p class="vd-caption">スカルプトからハードサーフェスのパーツへ：抽出、ボクセルリメッシュ、クアッドリメッシュ。</p>
+                <div class="vd-act"><button type="button" class="vd-play" aria-label="再生: ハードサーフェスのパーツ"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>再生</button>
+                <a class="vd-yt" href="https://www.youtube.com/watch?v=2qkYWvzBn2w" rel="noopener">YouTubeで見る</a></div>
+                
+              </div>
+            </article>
+          </li>
+        </ul>
+        <div class="vd-player" hidden><button type="button" class="vd-back"><span aria-hidden="true">←</span> 動画一覧に戻る</button><div class="vd-frame"></div></div>
+      </div>
+      <div class="wrap">
+        <div class="vd-nav" hidden><button type="button" class="vd-step" data-step="-1" aria-label="前の動画"><span aria-hidden="true">&larr;</span></button><div class="vd-dots"></div><button type="button" class="vd-step" data-step="1" aria-label="次の動画"><span aria-hidden="true">&rarr;</span></button></div>
+        <p class="ha-featured">InspirationTuts、VOIDART SCHOOL、<a href="https://www.youtube.com/@asknk" rel="noopener">askNK</a>で紹介されました</p>
+        <p class="vd-credit">SculptForgeを使うアーティストによるウォークスルーや実験動画。再生ボタンを押したときだけYouTubeから読み込まれます。</p>
+        <p class="vd-credit">ライオンの頭部: Tina氏による<a href="https://polyhaven.com/a/lion_head" rel="noopener">Poly Haven</a>スキャン（CC0）。<span class="fs-not">人の頭部: ICT-FaceKit（MIT）。画像はすべてSculptForgeでレンダリング。</span></p>
+      </div>
+    </section>
+    <!-- community-videos:end -->
     <section class="ha-head" id="new-alphas" aria-labelledby="ph-t">
       <div class="wrap ha-head-grid">
         <div class="ha-head-copy">
@@ -267,84 +364,6 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         </div>
       </div>
     </section>
-
-    <section id="demos" class="ha-sec" aria-labelledby="vid-t">
-      <div class="wrap ha-yt-grid">
-        <div><p class="eyebrow">動画を見る</p><h2 id="vid-t">最初から最後まで見られるチュートリアル。</h2><p class="ha-lead">独立系アーティストがSculptForgeでの制作の進め方を紹介します。</p><p class="ha-featured">InspirationTuts、VOIDART SCHOOL、<a href="https://www.youtube.com/@asknk" rel="noopener">askNK</a>で紹介されました</p></div>
-        <figure class="hero-video hero-yt ha-yt" id="hero-yt" data-embed="https://www.youtube-nocookie.com/embed/hRX9KxsMDxg?rel=0&amp;autoplay=1">
-          <div class="hero-yt-box"><button type="button" class="hero-yt-play" aria-label="Ken BrilliantのチュートリアルをYouTubeで再生"><svg viewBox="0 0 68 48" width="68" height="48" aria-hidden="true"><path d="M66.5 7.7a8.5 8.5 0 0 0-6-6C55.2.3 34 .3 34 .3S12.8.3 7.5 1.7a8.5 8.5 0 0 0-6 6C0 13 0 24 0 24s0 11 1.5 16.3a8.5 8.5 0 0 0 6 6C12.8 47.7 34 47.7 34 47.7s21.2 0 26.5-1.4a8.5 8.5 0 0 0 6-6C68 35 68 24 68 24s0-11-1.5-16.3z" fill="#f28c3c"/><path d="M27 34V14l18 10z" fill="#fff"/></svg><span>チュートリアルを見る</span></button></div>
-          <noscript><p class="hero-credit"><a href="https://www.youtube.com/watch?v=hRX9KxsMDxg" rel="noopener">Ken BrilliantのチュートリアルをYouTubeで見る</a></p></noscript>
-          <figcaption class="hero-credit"><a href="https://www.youtube.com/@KBrilliant" rel="noopener">Ken Brilliant</a>（Brilliant Creations）によるYouTubeのチュートリアル動画。再生ボタンを押したときだけYouTubeから読み込まれます。</figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <!-- community-videos:start -->
-    <section id="community-videos" class="section cv" aria-labelledby="cv-title">
-      <div class="wrap">
-        <p class="eyebrow">コミュニティ動画</p>
-        <h2 id="cv-title">コミュニティから</h2>
-        <p class="section-lede">SculptForgeを使うアーティストによるウォークスルーや実験動画。再生ボタンを押したときだけYouTubeから読み込まれます。</p>
-        <div class="cv-grid cv-two">
-          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/1AGtoQLNjlw?rel=0&amp;autoplay=1" data-title="噛みつくクリスマスボール：SculptForgeで制作したスカルプトのタイムラプス。">
-            <div class="cv-media">
-              <p class="cv-plain" aria-hidden="true" translate="no">The Blender Ghost</p>
-              <button type="button" class="cv-play" aria-label="再生: 噛みつくクリスマスボール：SculptForgeで制作したスカルプトのタイムラプス。"><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>再生</span></button>
-            </div>
-            <div class="cv-body">
-              <p class="cv-caption">噛みつくクリスマスボール：SculptForgeで制作したスカルプトのタイムラプス。</p>
-              <p class="cv-by">制作: <a href="https://www.youtube.com/@theblenderghost" rel="noopener" translate="no">The Blender Ghost</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=1AGtoQLNjlw" rel="noopener">YouTubeで見る</a></p>
-              
-            </div>
-          </article>
-          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/Sa6Dj5RJPhA?rel=0&amp;autoplay=1" data-title="手作業ではなく円形に複製：Radial Arrayを40秒で紹介。">
-            <div class="cv-media">
-              <p class="cv-plain" aria-hidden="true" translate="no">The Blender Ghost</p>
-              <button type="button" class="cv-play" aria-label="再生: 手作業ではなく円形に複製：Radial Arrayを40秒で紹介。"><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>再生</span></button>
-            </div>
-            <div class="cv-body">
-              <p class="cv-caption">手作業ではなく円形に複製：Radial Arrayを40秒で紹介。</p>
-              <p class="cv-by">制作: <a href="https://www.youtube.com/@theblenderghost" rel="noopener" translate="no">The Blender Ghost</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=Sa6Dj5RJPhA" rel="noopener">YouTubeで見る</a></p>
-              
-            </div>
-          </article>
-          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/HdFrTaWkYpE?rel=0&amp;autoplay=1" data-title="ボクセルリメッシュとクアッドリメッシュを、スカルプトしながら解説。">
-            <div class="cv-media">
-              <p class="cv-plain" aria-hidden="true" translate="no">Jaron Mitchell</p>
-              <button type="button" class="cv-play" aria-label="再生: ボクセルリメッシュとクアッドリメッシュを、スカルプトしながら解説。"><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>再生</span></button>
-            </div>
-            <div class="cv-body">
-              <p class="cv-caption">ボクセルリメッシュとクアッドリメッシュを、スカルプトしながら解説。</p>
-              <p class="cv-by">制作: <a href="https://www.youtube.com/@jaronmitchell" rel="noopener" translate="no">Jaron Mitchell</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=HdFrTaWkYpE" rel="noopener">YouTubeで見る</a></p>
-              
-            </div>
-          </article>
-          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/JtvzflHJ9iI?rel=0&amp;autoplay=1" data-title="ポリゴンモードと押し出しによるハードサーフェスモデリングを約3分で。">
-            <div class="cv-media">
-              <p class="cv-plain" aria-hidden="true" translate="no">VOIDART SCHOOL</p>
-              <button type="button" class="cv-play" aria-label="再生: ポリゴンモードと押し出しによるハードサーフェスモデリングを約3分で。"><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>再生</span></button>
-            </div>
-            <div class="cv-body">
-              <p class="cv-caption">ポリゴンモードと押し出しによるハードサーフェスモデリングを約3分で。</p>
-              <p class="cv-by">制作: <a href="https://www.youtube.com/@voidartschool" rel="noopener" translate="no">VOIDART SCHOOL</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=JtvzflHJ9iI" rel="noopener">YouTubeで見る</a></p>
-              
-            </div>
-          </article>
-          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/2qkYWvzBn2w?rel=0&amp;autoplay=1" data-title="スカルプトからハードサーフェスのパーツへ：抽出、ボクセルリメッシュ、クアッドリメッシュ。">
-            <div class="cv-media">
-              <p class="cv-plain" aria-hidden="true" translate="no">VOIDART SCHOOL</p>
-              <button type="button" class="cv-play" aria-label="再生: スカルプトからハードサーフェスのパーツへ：抽出、ボクセルリメッシュ、クアッドリメッシュ。"><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>再生</span></button>
-            </div>
-            <div class="cv-body">
-              <p class="cv-caption">スカルプトからハードサーフェスのパーツへ：抽出、ボクセルリメッシュ、クアッドリメッシュ。</p>
-              <p class="cv-by">制作: <a href="https://www.youtube.com/@voidartschool" rel="noopener" translate="no">VOIDART SCHOOL</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=2qkYWvzBn2w" rel="noopener">YouTubeで見る</a></p>
-              
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-    <!-- community-videos:end -->
 
     <section id="community" class="ha-sec ha-alt" aria-labelledby="mem-t">
       <div class="wrap ha-members">
@@ -549,33 +568,8 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
       }).catch(function () { });
     })();
   </script>
-  <script>
-    (function () {
-      document.querySelectorAll(".cv-card").forEach(function (card) {
-        card.querySelector(".cv-play").addEventListener("click", function () {
-          var f = document.createElement("iframe");
-          f.src = card.getAttribute("data-embed");
-          f.title = card.getAttribute("data-title");
-          f.allow = "accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen";
-          f.allowFullscreen = true;
-          f.referrerPolicy = "strict-origin-when-cross-origin";
-          card.querySelector(".cv-media").replaceChildren(f);
-          f.focus();
-        });
-      });
-      var fig = document.getElementById("hero-yt"); if (!fig) return;
-      var btn = fig.querySelector(".hero-yt-play"), box = fig.querySelector(".hero-yt-box");
-      btn.addEventListener("click", function () {
-        var f = document.createElement("iframe");
-        f.src = fig.getAttribute("data-embed");
-        f.title = sft("Ken Brilliant's SculptForge tutorial");
-        f.allow = "accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen";
-        f.allowFullscreen = true;
-        f.referrerPolicy = "strict-origin-when-cross-origin";
-        box.replaceChildren(f);
-        f.focus();
-      });
-    })();
-  </script>
+  <script defer src="../video-deck.js?v=6"></script>
+  <script defer src="../forge.js?v=3"></script>
+  <script defer src="../video-stage.js?v=4"></script>
 </body>
 </html>
