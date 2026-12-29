@@ -20,9 +20,9 @@ camera_distance 4
 wait 0.5
 wait_idle 30
 
-# nothing waits: 5 points beside the outline
+# nothing waits: a few points above the ball (its top is as high at every window size, its sides are not), dragged at a slant: a view that turned would show it
 remember undo_steps none
-view_drag 0.2144 0.5417 0.26 0.5417 0.3
+view_drag 0.41 0.2135 0.46 0.30 0.3
 wait_value strokes_waiting == 0 60
 wait_idle 30
 expect_value undo_steps == $none+1
@@ -35,7 +35,7 @@ env SF_SPREAD_HOLD_MS 4000
 view_drag 0.45 0.45 0.48 0.45 0.2
 view_drag 0.45 0.60 0.48 0.60 0.2
 expect_value picture_strokes_waiting > 0
-view_drag 0.2163 0.4900 0.26 0.4900 0.3
+view_drag 0.45 0.2204 0.50 0.30 0.3
 expect_value camera_yaw_tenth == 0
 env SF_SPREAD_HOLD_MS 0
 env SF_PICTURE_LAY_DELAY_MS 0
