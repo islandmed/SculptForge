@@ -189,6 +189,7 @@ public:
     // Clay only, and not after roam() (else empty): how much of each pixel's depth below Clay's plane this stroke's dabs have left, 1 = untouched. What lies
     // hidden under the pixel is drawn to the plane by the same share.
     std::span<const float> kept() const { return kept_; }
+    void holdShown(bool held) { run_.held = held; } // while the caller has dabs waiting, the dab only begun is not shown
     Rect takeChanged(); // the pixels moved since the last call (after roam(): those that left or came)
     float pixelsPerDepth() const { return f_; }
     bool orthographic() const { return ortho_; }
@@ -576,6 +577,7 @@ private:
     struct Running {
         bool down = false, showing = false;
         bool waits = false; // `next` is to be shown
+        bool held = false;  // ... but not yet: dabs before it are still to come (holdShown)
         Dab last, next;     // where the pen was; the share of a dab it has begun
         double way = 0.0;  // since the last whole dab
         Rect box;          // of the share shown, and what was there before it:

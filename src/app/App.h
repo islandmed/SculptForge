@@ -347,6 +347,8 @@ private:
     void strokeTo(float x, float y);
     // pressure < 0: strokePressure(). A Roll tile (core/RollStroke.h) is `roll`: its alpha turned by rollAngle, a whole tile.
     void dabAt(float x, float y, float pressure = -1.0f, bool stamp = false, bool roll = false, float rollAngle = 0.0f);
+    int testPictureDabMs_ = 0;           // a UI test's picture_dab_ms: each dab on the picture takes that much longer
+    double pictureDrainWorstMs_ = 0.0;   // the longest a frame has spent placing them (tests)
     std::atomic<int> testDabHang_{-1};    // a UI test's dab_hang: the dabs on the stroke thread until one hangs; 0: it hangs; -1: none does
     void dabAt(const PathDab& d) { dabAt(d.x, d.y, d.pressure, d.stamp, d.roll, d.rollAngle); }
     void endStroke();

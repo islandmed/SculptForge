@@ -1,0 +1,33 @@
+# cold (the number of points that counts as heavy is read once per process)
+# A dab on the picture that costs more than the pen brings: a frame places them for 12 ms and leaves the rest to the next; the mesh is the same to the bit.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+wait 0.2
+camera 0 0
+key f
+wait_idle
+interactive_strokes picture
+brush_size 10
+click "Standard##brush.standard"
+wait 0.3
+expect_value picture_strokes == 1
+
+# The stroke with dabs as they are, and its mesh.
+drag_frames 0.35 0.45 0.65 0.55 2 quick
+wait_value picture_strokes_laid == 1 30
+wait_idle 30
+remember mesh_state_hash asis
+run undo
+wait_idle 30
+
+# The same with each dab 15 ms dearer. The pen stays down until they are placed.
+picture_dab_ms 15
+expect_value picture_drain_worst_ms >= 0
+drag_frames 0.35 0.45 0.65 0.55 2 slow hold
+expect_value picture_dabs_waiting > 100
+wait_value picture_dabs_waiting == 0 60
+expect_value picture_drain_worst_ms < 100
+release
+wait_value picture_strokes_laid == 2 30
+wait_idle 30
+expect_value mesh_state_hash == $asis

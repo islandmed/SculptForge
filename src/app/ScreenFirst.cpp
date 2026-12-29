@@ -541,6 +541,7 @@ bool App::screenFirstDab(float x, float y, float pressure) {
     lastDabScreen_ = glm::vec2(x, y);
     const Uint64 t0 = SDL_GetTicksNS();
     if (pictureAhead_ && picture_->pick) picture_->pick->ahead(pictureAhead_->seen(picture_.get()));
+    if (testPictureDabMs_ > 0) SDL_Delay(uint32_t(testPictureDabMs_));
     const bool hit = picture_->pic.pen(d);
     screenFirstAheadNext();
     if (pictureAhead_ && picture_->laidAhead != PictureStroke::Ahead::Again) {
@@ -656,6 +657,7 @@ void App::screenFirstShow() {
         picture_->shownMs += ms;
         picture_->worstMs = std::max(picture_->worstMs, std::exchange(picture_->frameMs, 0.0) + ms);
     };
+    picture_->pic.holdShown(!dabQueue_.empty());
     if (pictureByCard_) {
         const ScreenSculpt::News news = picture_->pic.takeNews();
         took();

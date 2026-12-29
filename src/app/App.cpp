@@ -4134,7 +4134,9 @@ void App::drainStrokeDabs(double budgetSeconds) {
     if (waited) cutWaitingSamples();
     if (waited && asyncStroke_) return; // (no picture to be had: the solver thread places them, as any stroke's)
     if (screenFirst_ == ScreenFirst::Painting) { // (nothing below: the solver thread may own the mesh)
+        const uint64_t t0 = SDL_GetTicksNS();
         while (!dabQueue_.empty()) dabAt(dabQueue_.pop());
+        pictureDrainWorstMs_ = std::max(pictureDrainWorstMs_, double(SDL_GetTicksNS() - t0) * 1e-6);
         notePressDab();
         return;
     }
