@@ -4,8 +4,8 @@
 # strokes wait. ui_picture_stroke_outline ("outline"): the view moves under the pen, and a press
 # where a waiting stroke has carved the outline in.
 # ui_picture_stroke_ahead ("ahead"): the takes of a picture taken while the pen rests, before the press; ui_picture_stroke_ahead_changes ("changes"): it is thrown away
-# as soon as anything it shows has changed, with the control that must see an old one.
-#   check_quick_take.py APP TAKES_DIR OUT_DIR [turned | turned_more | outline | ahead | changes]
+# as soon as anything it shows has changed; ui_picture_stroke_ahead_changes_seen ("blind"): the control of that, which must see an old one.
+#   check_quick_take.py APP TAKES_DIR OUT_DIR [turned | turned_more | outline | ahead | changes | blind]
 import glob, os, shutil, struct, subprocess, sys, time, zlib
 
 app, takes, root = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -233,17 +233,25 @@ def ahead():
     want("restless", log, "skipped (a take checks", 0)
 
 
-def changes():
+def balls():
     for name, top in (("ball-a", (230, 120, 60)), ("ball-b", (60, 150, 230))): # two Lit Spheres of one name
         rows = b"".join(b"\0" + bytes(int(c * (63 - y) / 63) for x in range(64) for c in top) for y in range(64))
         chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
         os.makedirs(os.path.join(root, name))
         with open(os.path.join(root, name, "Ball.png"), "wb") as f:
             f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 64, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def changes():
+    balls()
     log, _ = play("changes", "quick_ahead_changes", SF_PICTURE_AHEAD="check")
     want("changes", log, "NOT THE SAME", 0)
     if "taken now: the same to the bit" not in log:
         fails.append("changes: no picture was taken ahead at all")
+
+
+def blind():
+    balls()
     log, _ = play("blind", "quick_ahead_changes", SF_PICTURE_AHEAD="blind") # (without the count of uploads the same check must see an old picture)
     if "NOT THE SAME" not in log:
         fails.append("blind: the check doesn't see a Lit Sphere's contents changed")
@@ -256,6 +264,8 @@ elif part == "ahead":
     ahead()
 elif part == "changes":
     changes()
+elif part == "blind":
+    blind()
 elif part == "turned":
     turned("turned", cross, still=True)
     turned("turned-at-once", cross, still=False)
