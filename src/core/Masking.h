@@ -29,6 +29,9 @@ class CommandRegistry;
 class ScreenPolygon;
 
 bool maskClear(Mesh& mesh);
+// What the shading shows of a mask is a byte (render/Clusters.h, packMask): nothing below this. maskShows(): some point is at least that; `touched` is asked first.
+constexpr float kMaskShown = 0.5f / 255.0f;
+bool maskShows(const Mesh& mesh, std::span<const uint32_t> touched);
 // Leaves no mask where none of its values holds anything: false when one does. Reads all of it only if none of `touched` holds.
 bool maskDropEmpty(Mesh& mesh, std::span<const uint32_t> touched);
 bool maskAll(Mesh& mesh);

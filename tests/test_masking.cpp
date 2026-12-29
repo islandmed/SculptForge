@@ -969,3 +969,60 @@ TEST(mask_rubbed_out_leaves_no_mask) {
         }
     }
 }
+
+// Where nothing of a mask shows any more after the eraser there is none, and undo gives back every trace. A mask that shows anywhere keeps all it has.
+TEST(mask_erased_until_nothing_shows_is_none) {
+    const glm::vec3 at(0.0f, 0.0f, 1.0f), beside(0.0f, 0.0f, -1.0f); // (the far side)
+    const Symmetry none{false, false, false};
+    Document d = makeDoc(makeIcosphere(5));
+    maskStroke(d, at, 0.4f, false, none);
+    maskStroke(d, beside, 0.3f, false, none, 0.0005f); // (traces the eraser won't touch)
+    const std::vector<float> both = d.mesh.mask;
+    size_t faint = 0;
+    for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) faint += d.mesh.positions[v].z < -0.9f && both[v] > 0.0f && both[v] < kMaskShown;
+    CHECK(faint > 10);
+    // Rubbed out where it shows: the traces beside go too, in the same step.
+    maskStroke(d, at, 1.3f, true, none);
+    CHECK(!d.mesh.hasMask());
+    for (int i = 0; i < 3; ++i) {
+        CHECK(d.undo.undo(d.mesh, d.bvh) && d.mesh.mask == both);
+        CHECK(d.undo.redo(d.mesh, d.bvh) && !d.mesh.hasMask());
+    }
+    CHECK(d.undo.undo(d.mesh, d.bvh) && d.mesh.mask == both);
+    // Rubbed thinner only: what shows stays, and so does every trace the eraser didn't touch.
+    maskStroke(d, at, 0.4f, true, none);
+    CHECK(d.mesh.hasMask() && countMasked(d.mesh, kMaskShown) > 10);
+    size_t other = 0;
+    for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) other += glm::distance(d.mesh.positions[v], at) > 0.45f && d.mesh.mask[v] != both[v];
+    CHECK(other == 0);
+    CHECK(d.undo.undo(d.mesh, d.bvh) && d.mesh.mask == both);
+    // Undo and redo ask nothing about what shows: back to where only the traces were, and they are there.
+    Document f = makeDoc(makeIcosphere(5));
+    maskStroke(f, beside, 0.3f, false, none, 0.0005f);
+    const std::vector<float> traces = f.mesh.mask;
+    CHECK(f.mesh.hasMask() && countMasked(f.mesh, kMaskShown) == 0);
+    maskStroke(f, at, 0.4f, false, none);
+    CHECK(f.undo.undo(f.mesh, f.bvh) && f.mesh.mask == traces);
+    // The eraser where there is nothing to take: they stay as well.
+    maskStroke(f, glm::vec3(1.0f, 0.0f, 0.0f), 0.3f, true, none);
+    CHECK(f.mesh.mask == traces);
+}
+
+// The lightest strokes build a mask up, though the first ones show nothing.
+TEST(mask_of_the_lightest_strokes_builds_up) {
+    const glm::vec3 at(0.0f, 0.0f, 1.0f);
+    Document d = makeDoc(makeIcosphere(5));
+    std::vector<float> before(d.mesh.vertexCount(), 0.0f);
+    int unseen = 0;
+    for (int n = 1; n <= 20; ++n) {
+        maskStroke(d, at, 0.4f, false, Symmetry{false, false, false}, 0.0003f);
+        CHECK(d.mesh.hasMask());
+        size_t less = 0, more = 0;
+        for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) less += d.mesh.mask[v] < before[v], more += d.mesh.mask[v] > before[v];
+        CHECK(less == 0 && more > 100);
+        unseen += countMasked(d.mesh, kMaskShown) == 0;
+        before = d.mesh.mask;
+    }
+    CHECK(unseen >= 2 && unseen < 20);
+    CHECK(*std::max_element(d.mesh.mask.begin(), d.mesh.mask.end()) > 5.0f * kMaskShown);
+}
