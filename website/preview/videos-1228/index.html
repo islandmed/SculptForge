@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="../../img/apple-touch-icon.png?v=7">
   <script>document.documentElement.classList.add("js")</script>
   <link rel="stylesheet" href="../../style.css?v=49">
-  <link rel="stylesheet" href="home.css?v=13">
+  <link rel="stylesheet" href="home.css?v=14">
   <link rel="preload" as="image" type="image/avif" imagesrcset="../../media/home-lion-gold-640.avif 640w, ../../media/home-lion-gold-960.avif 960w, ../../media/home-lion-gold-1280.avif 1280w" imagesizes="(min-width: 900px) 620px, 100vw" fetchpriority="high">
   <script src="../../motion.js?v=16" defer></script>
   <script src="../../testimonials.js?v=3" defer></script>
@@ -223,63 +223,29 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
       </div>
     </section>
 
-    <section id="demos" class="ha-sec vs" aria-labelledby="vid-t">
-      <div class="wrap">
-        <figure class="vs-stage" id="hero-yt" data-embed="https://www.youtube-nocookie.com/embed/hRX9KxsMDxg?rel=0&amp;autoplay=1">
-          <div class="vs-box">
-            <picture><source media="(max-width: 700px)" srcset="../../media/stage-lion-900.webp"><img src="../../media/stage-lion-1800.webp" alt="" width="1800" height="1000" loading="lazy" decoding="async"></picture>
-            <div class="vs-copy">
-              <p class="eyebrow">Watch</p>
-              <h2 id="vid-t">A full tutorial, start to finish.</h2>
-              <p class="vs-name" translate="no">Ken Brilliant</p>
-              <button type="button" class="btn primary vs-play hero-yt-play" aria-label="Play Ken Brilliant's tutorial on YouTube"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg><span>Watch the tutorial</span></button>
-            </div>
-          </div>
-          <noscript><p class="hero-credit"><a href="https://www.youtube.com/watch?v=hRX9KxsMDxg" rel="noopener">Watch Ken Brilliant's tutorial on YouTube</a></p></noscript>
-          <figcaption class="hero-credit">Video tutorial by <a href="https://www.youtube.com/@KBrilliant" rel="noopener">Ken Brilliant</a> (Brilliant Creations) on YouTube. It loads from YouTube only when you press play.</figcaption>
-        </figure>
-        <p class="ha-featured">Featured on InspirationTuts, VOIDART SCHOOL and <a href="#video-asknk">askNK</a></p>
-      </div>
-    </section>
-
     <!-- community-videos:start -->
-    <section id="community-videos" class="section cv vd" aria-labelledby="cv-title">
-      <div class="wrap vd-head">
-        <p class="eyebrow">Community videos</p>
+    <section id="demos" class="section cv vd" aria-labelledby="cv-title">
+      <div class="wrap vd-head" id="community-videos">
         <h2 id="cv-title">From the community</h2>
-        <p class="section-lede">Walkthroughs and experiments from artists using SculptForge. A video loads from YouTube only when you press play.</p>
       </div>
       <div class="vd-deck">
         <ul class="vd-track" tabindex="0" aria-labelledby="cv-title">
-          <li class="vd-item" data-glow="#8b93a6" data-embed="https://www.youtube-nocookie.com/embed/R3zj1hoZLPo?rel=0&amp;autoplay=1" data-title="Dragon, part 1">
+          <li class="vd-item vd-lead" data-lead data-glow="#d9982e" data-embed="https://www.youtube-nocookie.com/embed/hRX9KxsMDxg?rel=0&amp;autoplay=1" data-title="A full tutorial, start to finish.">
             <article class="vd-card">
-              <div class="vd-art vd-pic" aria-hidden="true"><img src="../../media/video-R3zj1hoZLPo.webp" alt="" width="640" height="538" loading="lazy" decoding="async" draggable="false"></div>
+              <div class="vd-art" aria-hidden="true"><picture><source media="(max-width: 700px)" srcset="../../media/stage-lion-900.webp"><img src="../../media/stage-lion-1800.webp" alt="" width="1800" height="1000" loading="lazy" decoding="async" draggable="false"></picture></div>
               <div class="vd-body">
-                <h3 class="vd-title">Dragon, part 1</h3>
-                <p class="vd-name"><a href="https://www.youtube.com/@Hey3DPrintIt" rel="noopener" translate="no">Hey3DPrintIt</a></p>
-                <p class="vd-caption">From the first shapes, on Linux: a timelapse.</p>
-                <div class="vd-act"><button type="button" class="vd-play" aria-label="Play: Dragon, part 1"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>Play</button>
-                <a class="vd-yt" href="https://www.youtube.com/watch?v=R3zj1hoZLPo" rel="noopener">Watch on YouTube</a></div>
+                <h3 class="vd-title">A full tutorial, start to finish.</h3>
+                <p class="vd-name"><a href="https://www.youtube.com/@KBrilliant" rel="noopener" translate="no">Ken Brilliant</a></p>
+                <p class="vd-caption">An independent artist shows how they work in SculptForge.</p>
+                <div class="vd-act"><button type="button" class="vd-play" aria-label="Play: A full tutorial, start to finish."><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>Watch the tutorial</button>
+                <a class="vd-yt" href="https://www.youtube.com/watch?v=hRX9KxsMDxg" rel="noopener">Watch on YouTube</a></div>
                 
               </div>
             </article>
           </li>
-          <li class="vd-item" data-glow="#5d9a55" data-embed="https://www.youtube-nocookie.com/embed/qioc1cxvRkA?rel=0&amp;autoplay=1" data-title="Dragon, part 2">
+          <li class="vd-item" data-look="bauble" data-glow="#c23a34" data-embed="https://www.youtube-nocookie.com/embed/1AGtoQLNjlw?rel=0&amp;autoplay=1" data-title="Mimic bauble">
             <article class="vd-card">
-              <div class="vd-art vd-pic" aria-hidden="true"><img src="../../media/video-qioc1cxvRkA.webp" alt="" width="640" height="538" loading="lazy" decoding="async" draggable="false"></div>
-              <div class="vd-body">
-                <h3 class="vd-title">Dragon, part 2</h3>
-                <p class="vd-name"><a href="https://www.youtube.com/@Hey3DPrintIt" rel="noopener" translate="no">Hey3DPrintIt</a></p>
-                <p class="vd-caption">Final details and painting.</p>
-                <div class="vd-act"><button type="button" class="vd-play" aria-label="Play: Dragon, part 2"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>Play</button>
-                <a class="vd-yt" href="https://www.youtube.com/watch?v=qioc1cxvRkA" rel="noopener">Watch on YouTube</a></div>
-                
-              </div>
-            </article>
-          </li>
-          <li class="vd-item" data-look="crimson" data-glow="#c23a34" data-embed="https://www.youtube-nocookie.com/embed/1AGtoQLNjlw?rel=0&amp;autoplay=1" data-title="Mimic bauble">
-            <article class="vd-card">
-              <div class="vd-art" aria-hidden="true"><img src="../../media/deck-crimson.webp" alt="" width="440" height="440" loading="lazy" decoding="async" draggable="false"></div>
+              <div class="vd-art" aria-hidden="true"><img src="../../media/deck-bauble.webp" alt="" width="440" height="440" loading="lazy" decoding="async" draggable="false"></div>
               <div class="vd-body">
                 <h3 class="vd-title">Mimic bauble</h3>
                 <p class="vd-name"><a href="https://www.youtube.com/@theblenderghost" rel="noopener" translate="no">The Blender Ghost</a></p>
@@ -290,9 +256,35 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
               </div>
             </article>
           </li>
-          <li class="vd-item" data-look="steel" data-glow="#2f9dbd" data-embed="https://www.youtube-nocookie.com/embed/JtvzflHJ9iI?rel=0&amp;autoplay=1" data-title="Polygon mode and extrude">
+          <li class="vd-item" data-look="ring" data-glow="#d9982e" data-embed="https://www.youtube-nocookie.com/embed/Sa6Dj5RJPhA?rel=0&amp;autoplay=1" data-title="Radial Array">
             <article class="vd-card">
-              <div class="vd-art" aria-hidden="true"><img src="../../media/deck-steel.webp" alt="" width="440" height="440" loading="lazy" decoding="async" draggable="false"></div>
+              <div class="vd-art" aria-hidden="true"><img src="../../media/deck-ring.webp" alt="" width="440" height="440" loading="lazy" decoding="async" draggable="false"></div>
+              <div class="vd-body">
+                <h3 class="vd-title">Radial Array</h3>
+                <p class="vd-name"><a href="https://www.youtube.com/@theblenderghost" rel="noopener" translate="no">The Blender Ghost</a></p>
+                <p class="vd-caption">Copies in a circle instead of by hand: a tip in 40 seconds.</p>
+                <div class="vd-act"><button type="button" class="vd-play" aria-label="Play: Radial Array"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>Play</button>
+                <a class="vd-yt" href="https://www.youtube.com/watch?v=Sa6Dj5RJPhA" rel="noopener">Watch on YouTube</a></div>
+                
+              </div>
+            </article>
+          </li>
+          <li class="vd-item" data-look="head" data-glow="#3f9a7c" data-embed="https://www.youtube-nocookie.com/embed/HdFrTaWkYpE?rel=0&amp;autoplay=1" data-title="Voxel and quad remesh">
+            <article class="vd-card">
+              <div class="vd-art" aria-hidden="true"><img src="../../media/deck-head.webp" alt="" width="440" height="440" loading="lazy" decoding="async" draggable="false"></div>
+              <div class="vd-body">
+                <h3 class="vd-title">Voxel and quad remesh</h3>
+                <p class="vd-name"><a href="https://www.youtube.com/@jaronmitchell" rel="noopener" translate="no">Jaron Mitchell</a></p>
+                <p class="vd-caption">Voxel remesh and quad remesh, explained while sculpting.</p>
+                <div class="vd-act"><button type="button" class="vd-play" aria-label="Play: Voxel and quad remesh"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>Play</button>
+                <a class="vd-yt" href="https://www.youtube.com/watch?v=HdFrTaWkYpE" rel="noopener">Watch on YouTube</a></div>
+                
+              </div>
+            </article>
+          </li>
+          <li class="vd-item" data-look="block" data-glow="#2f9dbd" data-embed="https://www.youtube-nocookie.com/embed/JtvzflHJ9iI?rel=0&amp;autoplay=1" data-title="Polygon mode and extrude">
+            <article class="vd-card">
+              <div class="vd-art" aria-hidden="true"><img src="../../media/deck-block.webp" alt="" width="440" height="440" loading="lazy" decoding="async" draggable="false"></div>
               <div class="vd-body">
                 <h3 class="vd-title">Polygon mode and extrude</h3>
                 <p class="vd-name"><a href="https://www.youtube.com/@voidartschool" rel="noopener" translate="no">VOIDART SCHOOL</a></p>
@@ -303,9 +295,9 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
               </div>
             </article>
           </li>
-          <li class="vd-item" data-look="copper" data-glow="#c96a3c" data-embed="https://www.youtube-nocookie.com/embed/2qkYWvzBn2w?rel=0&amp;autoplay=1" data-title="Hard-surface parts">
+          <li class="vd-item" data-look="ball" data-glow="#c96a3c" data-embed="https://www.youtube-nocookie.com/embed/2qkYWvzBn2w?rel=0&amp;autoplay=1" data-title="Hard-surface parts">
             <article class="vd-card">
-              <div class="vd-art" aria-hidden="true"><img src="../../media/deck-copper.webp" alt="" width="440" height="440" loading="lazy" decoding="async" draggable="false"></div>
+              <div class="vd-art" aria-hidden="true"><img src="../../media/deck-ball.webp" alt="" width="440" height="440" loading="lazy" decoding="async" draggable="false"></div>
               <div class="vd-body">
                 <h3 class="vd-title">Hard-surface parts</h3>
                 <p class="vd-name"><a href="https://www.youtube.com/@voidartschool" rel="noopener" translate="no">VOIDART SCHOOL</a></p>
@@ -316,25 +308,14 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
               </div>
             </article>
           </li>
-          <li class="vd-item" id="video-asknk" data-look="gold" data-glow="#d9982e" data-embed="https://www.youtube-nocookie.com/embed/8oMCKB_7TRs?rel=0&amp;autoplay=1" data-title="The full review">
-            <article class="vd-card">
-              <div class="vd-art" aria-hidden="true"><img src="../../media/deck-gold.webp" alt="" width="440" height="440" loading="lazy" decoding="async" draggable="false"></div>
-              <div class="vd-body">
-                <h3 class="vd-title">The full review</h3>
-                <p class="vd-name"><a href="https://www.youtube.com/@asknk" rel="noopener" translate="no">askNK</a></p>
-                <p class="vd-caption">A full review of SculptForge, from November.</p>
-                <div class="vd-act"><button type="button" class="vd-play" aria-label="Play: The full review"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>Play</button>
-                <a class="vd-yt" href="https://www.youtube.com/watch?v=8oMCKB_7TRs" rel="noopener">Watch on YouTube</a></div>
-                
-              </div>
-            </article>
-          </li>
         </ul>
         <div class="vd-player" hidden><button type="button" class="vd-back"><span aria-hidden="true">&larr;</span> Back to the videos</button><div class="vd-frame"></div></div>
       </div>
       <div class="wrap">
         <div class="vd-nav" hidden><button type="button" class="vd-step" data-step="-1" aria-label="Previous video"><span aria-hidden="true">&larr;</span></button><div class="vd-dots"></div><button type="button" class="vd-step" data-step="1" aria-label="Next video"><span aria-hidden="true">&rarr;</span></button></div>
-        <p class="vd-credit">Lion head: <a href="https://polyhaven.com/a/lion_head" rel="noopener">Poly Haven</a> scan by Tina (CC0), rendered in SculptForge</p>
+        <p class="ha-featured">Featured on InspirationTuts, VOIDART SCHOOL and <a href="https://www.youtube.com/@asknk" rel="noopener">askNK</a></p>
+        <p class="vd-credit">Walkthroughs and experiments from artists using SculptForge. A video loads from YouTube only when you press play.</p>
+        <p class="vd-credit">Lion head: <a href="https://polyhaven.com/a/lion_head" rel="noopener">Poly Haven</a> scan by Tina (CC0). Human head: ICT-FaceKit (MIT). All pictures rendered in SculptForge.</p>
       </div>
     </section>
     <!-- community-videos:end -->
@@ -587,6 +568,6 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
       });
     })();
   </script>
-  <script defer src="video-deck.js?v=3"></script>
+  <script defer src="video-deck.js?v=4"></script>
 </body>
 </html>

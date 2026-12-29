@@ -138,25 +138,13 @@
 
 /* The videos: one big stage, then a deck of cards (video-deck.js). YouTube loads on Play only. Nothing lies over a picture's subject. */
 .vs { padding-bottom: 24px; }
-.vs-stage { margin: 0; }
-.vs-stage .hero-credit { margin-top: 14px; }
-.vs-box { position: relative; aspect-ratio: 18 / 9; border-radius: 28px; overflow: hidden; background: #0a0a0c; isolation: isolate; box-shadow: 0 40px 90px rgba(0, 0, 0, 0.55); }
-.vs-box picture img { position: absolute; right: 0; top: 0; width: 60%; height: 100%; object-fit: cover; object-position: 84% 50%; }
-.vs-box::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
-.vs-box > iframe { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; border: 0; background: #000; }
-.vs-copy { position: absolute; z-index: 1; left: clamp(22px, 4.5vw, 64px); top: 0; bottom: 0; width: 41%; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
-.vs-copy h2 { margin: 0 0 20px; color: #fff; font-weight: 700; font-size: clamp(2rem, 4.3vw, 3.7rem); line-height: 1.02; letter-spacing: -0.035em; text-wrap: balance; }
-.vs-name, .vd-name { margin: 0; color: var(--accent-2); font-weight: 600; letter-spacing: -0.02em; }
-.vs-name { margin-bottom: 30px; font-size: clamp(1.6rem, 2.7vw, 2.3rem); line-height: 1.1; }
-.vs-play, .vd button, .vd-card { -webkit-tap-highlight-color: transparent; }
-.vs-play.hero-yt-play { position: static; font: 600 1.08rem "Inter", system-ui, sans-serif; display: inline-flex; align-items: center; gap: 10px; width: auto; min-height: 56px; padding: 0 28px 0 22px; }
-.vs .ha-featured { margin-top: 22px; font-size: 1.1rem; }
+.vd-name { margin: 0; color: var(--accent-2); font-weight: 600; letter-spacing: -0.02em; }
+.vd button, .vd-card { -webkit-tap-highlight-color: transparent; }
 
 .vd { position: relative; overflow: hidden; }
-.vd .section-lede { margin-bottom: 8px; }
 .vd-deck { position: relative; }
 .vd-deck > .vd-track, .vd-nav, .vd-credit { position: relative; }
-.vd-track { --w: min(80vw, 420px); list-style: none; display: flex; gap: clamp(10px, 1.6vw, 22px); margin: 0; padding: 34px calc(50% - var(--w) / 2) 128px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+.vd-track { --w: min(80vw, 372px); --lead: min(86vw, 940px); align-items: center; list-style: none; display: flex; gap: clamp(10px, 1.6vw, 22px); margin: 0; padding: 30px calc(50% - var(--w) / 2) 128px calc(50% - var(--lead) / 2); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
             scroll-snap-type: x mandatory; scrollbar-width: none; cursor: grab; }
 .vd-track::-webkit-scrollbar { display: none; }
 .vd-track:focus-visible { outline: none; }
@@ -176,6 +164,8 @@
 .vd-art { position: relative; flex: none; aspect-ratio: 10 / 8.4; overflow: hidden; background: radial-gradient(80% 80% at 50% 45%, #2a2a32, #131317 90%); }
 .vd-art img, .vd-art canvas { position: absolute; left: 10%; top: 2%; width: 80%; height: auto; aspect-ratio: 1; }
 .vd-art:has(canvas) img { visibility: hidden; }
+.vd-head h2 { margin-bottom: 0; font-size: clamp(1.5rem, 2.6vw, 2.1rem); }
+.vd.section { padding-top: 40px; scroll-margin-top: 48px; }
 .vd-pic { background: #2a2a2c; }
 .vd-pic::after { content: ""; position: absolute; inset: 0; background: radial-gradient(78% 80% at 50% 50%, rgba(19, 19, 23, 0) 42%, rgba(19, 19, 23, 0.8) 82%, #131317 100%); } /* dimmed towards the edges: the same dark and glow as the lion cards */
 .vd-art canvas { will-change: transform; }
@@ -205,16 +195,22 @@
 .vd-dot::before { content: ""; width: 9px; height: 9px; border-radius: 9px; background: #7b7b88; transition: width 0.25s, background 0.25s; }
 .vd-dot[aria-current="true"]::before { width: 24px; background: var(--accent); }
 .vd-credit { margin: 18px 0 0; text-align: center; color: var(--muted); font-size: 0.8rem; }
-@media (min-width: 1100px) { /* the words stand where the first card would leave a gap, and make room as the deck moves */
-  .vd.vd-js .vd-head { position: absolute; z-index: 2; left: 0; right: 0; top: 190px; pointer-events: none; }
-  .vd.vd-js .vd-head > * { max-width: calc(min(50vw, 566px) - 256px); }
-  .vd.vd-js .vd-head h2 { font-size: 2.6rem; line-height: 1.05; }
-}
+/* the first card is the big one: a wide picture with the words on it, on a phone the picture above the words */
+.vd-lead { flex-basis: var(--lead); }
+.vd-lead .vd-card { justify-content: center; aspect-ratio: 18 / 10; background: #0a0a0c; }
+.vd-lead .vd-art { position: absolute; inset: 0; aspect-ratio: auto; background: none; }
+.vd-lead .vd-art img, .vd-lead .vd-art canvas { left: 0; top: 0; width: 100%; height: 100%; aspect-ratio: auto; object-fit: cover; object-position: 100% 50%; }
+.vd-lead .vd-body { position: relative; z-index: 1; flex: none; width: 38%; padding: 0 0 0 clamp(26px, 3.4vw, 48px); }
+.vd-lead .vd-title { font-size: clamp(2rem, 3.5vw, 3rem); line-height: 1.02; margin-bottom: 14px; text-wrap: balance; }
+.vd-lead .vd-name { font-size: clamp(1.4rem, 2.2vw, 1.8rem); }
+.vd-lead .vd-play { min-height: 54px; font-size: 1.06rem; }
+.vd .ha-featured { margin: 20px 0 0; text-align: center; font-size: 1.05rem; }
 @media (max-width: 700px) {
-  .vs-box { aspect-ratio: auto; border-radius: 22px; }
-  .vs-box picture { display: block; aspect-ratio: 10 / 9; overflow: hidden; }
-  .vs-box picture img { position: static; display: block; width: 100%; height: 100%; object-position: center 3%; }
-  .vs-copy { position: static; width: auto; padding: 20px 22px 26px; }
-  .vs-copy .eyebrow { order: -1; }
+  .vd-track { --w: 74vw; --lead: 85vw; padding-top: 16px; }
+  .vd-lead .vd-card { aspect-ratio: auto; }
+  .vd-lead .vd-art { position: relative; inset: auto; aspect-ratio: 10 / 9.2; }
+  .vd-lead .vd-art img, .vd-lead .vd-art canvas { object-position: center 3%; }
+  .vd-lead .vd-body { width: auto; padding: 16px 22px 24px; }
+  .vd-lead .vd-title { font-size: clamp(1.9rem, 8.4vw, 2.4rem); }
 }
 @media (prefers-reduced-motion: reduce) { .vd-dot::before { transition: none; } .vd-item:not(.is-on) .vd-card { --shade: 0.45; } }
