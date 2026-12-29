@@ -27,6 +27,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <utility>
 
 namespace sf {
@@ -238,9 +239,12 @@ void App::rollBackPerfTrial() {
         if (!uiConfigPath().empty()) saveUiPrefs(err);
         return;
     }
-    // (UI tests: SF_TEST_LAST_SESSION_CRASHED=1 says the last session did not close, as `restart` starts again)
+    // (UI tests: SF_TEST_LAST_SESSION_CRASHED=1 says the last session did not close, as `restart` starts again; =engine: and had used strokes
+    // on the picture, for a real start, which reads no ui.json in a test)
     const char* forced = std::getenv("SF_TEST_LAST_SESSION_CRASHED");
-    const bool crashed = crashlog::previousCrashed() || (forced && *forced == '1');
+    const bool engine = forced && std::strcmp(forced, "engine") == 0;
+    uiPrefs_.pictureTrial |= engine;
+    const bool crashed = crashlog::previousCrashed() || engine || (forced && *forced == '1');
     rollBackPictureStrokes(crashed);
     if (!crashed) return; // the last session closed: whatever it had on is proven
     const PerfFlags off = perfRollback(flagsOf(uiPrefs_), uiPrefs_.perfTrial);

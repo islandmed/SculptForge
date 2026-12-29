@@ -2322,7 +2322,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(engine_crash_start engine_crash_start --size 1280x720)
     sculptforge_ui_test(engine_crash_start_1440 engine_crash_start --size 1440x900)
     set_tests_properties(ui_engine_crash_start ui_engine_crash_start_1440 PROPERTIES
-                         ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_TEST_LAST_SESSION_CRASHED=1")
+                         ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_TEST_LAST_SESSION_CRASHED=engine")
     # (SF_STROKE_BACKLOG=0: every dab of the stroke as before is laid; on a slow computer it leaves out some at its start, 2 to 7 on GitHub, and was a third lower there)
     set_tests_properties(ui_engine_parts ui_engine_one_part ui_engine_parts_ahead PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0")
     # (the same with the picture moved by the processor, as where the card can't)

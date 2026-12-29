@@ -1,6 +1,5 @@
 # cold (the number of points that counts as heavy is read once per process)
-# prefs: {"pictureTrial": true}
-# A real start after a crash of a session that had used strokes on the picture (SF_TEST_LAST_SESSION_CRASHED=1, CMakeLists.txt): off, and the status line
+# A real start after a crash of a session that had used strokes on the picture (SF_TEST_LAST_SESSION_CRASHED=engine, CMakeLists.txt): off, and the status line
 # says so once the start is through, whole, not under the first model's own word. (`restart`, engine_after_crash.sfui, makes no first model.)
 expect_status Crashed: slower strokes until restart
 expect_value picture_strokes == 0
