@@ -540,8 +540,14 @@ def cmd_leak_check(a):
 def cmd_clipboard_check(a):
     """One server must not take the clipboard while another's script holds it: A copies, waits and reads it back while
     B runs scripts that never touch it. Under CI's xvfb-run both share one X clipboard; offscreen (no display) each
-    has its own, and this passes whatever the server does."""
+    has its own and this passes whatever the server does: so where xvfb-run is there, it runs itself again on a display of its own."""
+    import shutil
     import tempfile
+    if sys.platform.startswith("linux") and not os.environ.pop("SF_CLIPBOARD_DISPLAY", ""):
+        if shutil.which("xvfb-run"):
+            env = dict(os.environ, SF_CLIPBOARD_DISPLAY="1", SDL_VIDEO_DRIVER="x11")
+            return subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", sys.executable, os.path.abspath(__file__), "clipboard-check", "--app", a.app], env=env).returncode
+        print("clipboard-check: no xvfb-run here: without a shared display this proves nothing about the clipboard")
     with tempfile.TemporaryDirectory() as d:
         def script(name, text):
             path = os.path.join(d, name + ".sfui")
