@@ -626,7 +626,8 @@ mouse_by -13.47 0.00
 mouse_by 57.75 -15.40
 wait 0.5
 expect_value live_move_active == 1
-expect_value live_move_on_mesh >= 48
+# (48 is steps times the two sides: a round is 24 of them, and this drag has fewer than two rounds)
+expect_value live_move_on_mesh >= 24
 release
 wait_value strokes_waiting == 0 60
 wait_idle 60
