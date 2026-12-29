@@ -155,21 +155,30 @@
 .vd { position: relative; overflow: hidden; }
 .vd .section-lede { margin-bottom: 8px; }
 .vd-deck { position: relative; }
-.vd-track { --w: min(80vw, 420px); list-style: none; display: flex; gap: clamp(10px, 1.6vw, 22px); margin: 0; padding: 34px calc(50% - var(--w) / 2) 44px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
-            scroll-snap-type: x mandatory; scrollbar-width: none; perspective: 1300px; cursor: grab; }
+.vd-deck > .vd-track, .vd-nav, .vd-credit { position: relative; }
+.vd-track { --w: min(80vw, 420px); list-style: none; display: flex; gap: clamp(10px, 1.6vw, 22px); margin: 0; padding: 34px calc(50% - var(--w) / 2) 128px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+            scroll-snap-type: x mandatory; scrollbar-width: none; cursor: grab; }
 .vd-track::-webkit-scrollbar { display: none; }
 .vd-track:focus-visible { outline: none; }
 .vd-track:focus-visible .is-on .vd-card { outline: 3px solid #fff; outline-offset: 3px; }
 .vd-track.is-drag { scroll-snap-type: none; cursor: grabbing; user-select: none; }
-.vd-item { flex: 0 0 var(--w); scroll-snap-align: center; scroll-snap-stop: always; display: flex; }
+.vd-item { position: relative; flex: 0 0 var(--w); scroll-snap-align: center; scroll-snap-stop: always; display: flex; }
 .vd-card { --shade: 0; position: relative; display: flex; flex-direction: column; width: 100%; border-radius: 26px; overflow: hidden; background: #131317; will-change: transform; box-shadow: 0 30px 60px rgba(0, 0, 0, 0.5); }
 .vd-card::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: inherit; background: #0f0f12; opacity: var(--shade); }
+.vd-item { pointer-events: none; } .vd-card { pointer-events: auto; } /* a card that stands back lies behind its own slot: the click must reach the card */
+.vd-shade { position: absolute; inset: 0; z-index: 3; border-radius: inherit; background: #0f0f12; opacity: 0; pointer-events: none; will-change: opacity; }
+/* a thin light runs once round the card that is arriving (only its turn is animated: nothing is painted again) */
+.vd-rim { position: absolute; inset: 0; z-index: 4; padding: 2px; border-radius: inherit; overflow: hidden; opacity: 0; pointer-events: none; will-change: opacity;
+          -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.vd-rim i { position: absolute; left: 50%; top: 50%; width: 190%; aspect-ratio: 1; margin: -95% 0 0 -95%; will-change: transform; background: conic-gradient(rgba(255, 214, 170, 0) 0 62%, rgba(246, 153, 77, 0.75) 82%, #fff1df 97%, rgba(255, 214, 170, 0) 100%); }
+.vd-glow { position: absolute; left: 50%; top: 40px; width: min(1500px, 170vw); height: 760px; margin-left: max(-750px, -85vw); opacity: 0; pointer-events: none; visibility: hidden; will-change: opacity; }
 .vd-item.is-on .vd-card { box-shadow: 0 0 0 1px rgba(246, 153, 77, 0.55), 0 40px 80px rgba(0, 0, 0, 0.65); }
 .vd-art { position: relative; flex: none; aspect-ratio: 10 / 8.4; overflow: hidden; background: radial-gradient(80% 80% at 50% 45%, #2a2a32, #131317 90%); }
 .vd-art img, .vd-art canvas { position: absolute; left: 10%; top: 2%; width: 80%; height: auto; aspect-ratio: 1; }
 .vd-art:has(canvas) img { visibility: hidden; }
 .vd-pic { background: #2a2a2c; }
 .vd-pic::after { content: ""; position: absolute; inset: 0; background: radial-gradient(78% 80% at 50% 50%, rgba(19, 19, 23, 0) 42%, rgba(19, 19, 23, 0.8) 82%, #131317 100%); } /* dimmed towards the edges: the same dark and glow as the lion cards */
+.vd-art canvas { will-change: transform; }
 .vd-pic img { left: -2%; top: 0; width: 104%; max-width: none; height: 100%; aspect-ratio: auto; object-fit: cover; will-change: transform; }
 .vd-body { display: flex; flex-direction: column; flex: 1; padding: 20px 24px 24px; }
 .vd-title { margin: 0 0 6px; color: #fff; font-weight: 700; font-size: clamp(1.65rem, 7vw, 2.05rem); line-height: 1.06; letter-spacing: -0.03em; }
@@ -186,7 +195,7 @@
 .vd-frame { width: min(100%, 960px); aspect-ratio: 16 / 9; background: #000; }
 .vd-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
 .vd-back { min-height: 48px; padding: 0 22px; border-radius: 999px; border: 1px solid #55555f; background: #1c1c22; color: #fff; font: 600 1rem "Inter", system-ui, sans-serif; cursor: pointer; }
-.vd-nav { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: -6px; }
+.vd-nav { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: -90px; }
 .vd-nav[hidden] { display: none; }
 .vd-step { width: 52px; height: 52px; border-radius: 50%; border: 1px solid #55555f; background: #1c1c22; color: #fff; font-size: 1.3rem; cursor: pointer; }
 .vd-step:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-2); }
