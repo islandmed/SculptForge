@@ -1,0 +1,163 @@
+# cold (the number of points that counts as heavy is read once per process: a warm server would keep the last test's)
+# With the pen down and its stroke laid ahead beside it, a mask comes onto the mesh by hand, then hidden faces: what was laid ahead has them as they were. The frame catches
+# it once, and the stroke is, to the bit, the one that nobody laid ahead (SF_PICTURE_LAY_AHEAD 0): all of it with the mask, or the hidden faces, as they are at the lift.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+key x
+wait 0.2
+expect_value symmetry_x == 0
+interactive_strokes picture
+camera 0 0
+wait_idle
+expect_value picture_strokes == 1
+brush_size 60
+click "Standard##brush.standard"
+wait 0.3
+remember mesh_points_hash start
+# nobody touches the mesh: laid ahead
+env SF_PICTURE_LAY_AHEAD 1
+pen_press 0.300 0.400 0.6
+pen_sample 0.340 0.390 0.6
+pen_sample 0.380 0.380 0.6
+pen_sample 0.420 0.370 0.6
+expect_value picture_ahead_caught == 0
+pen_sample 0.460 0.360 0.6
+pen_sample 0.500 0.350 0.6
+pen_lift
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_strokes_not_ahead == 0
+remember mesh_points_hash free
+expect_value mesh_points_hash != $start
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_freed_by_hand == 1
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_points_hash == $start
+# masked under the pen, laid ahead until then
+env SF_PICTURE_LAY_AHEAD 1
+pen_press 0.300 0.400 0.6
+pen_sample 0.340 0.390 0.6
+pen_sample 0.380 0.380 0.6
+expect_value mesh_masked_by_hand == 1
+pen_sample 0.420 0.370 0.6
+expect_value picture_ahead_caught == 1
+pen_sample 0.460 0.360 0.6
+pen_sample 0.500 0.350 0.6
+pen_lift
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_ahead_caught == 1
+remember mesh_points_hash masked
+expect_value mesh_points_hash != $start
+expect_value mesh_points_hash != $free
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_freed_by_hand == 1
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_points_hash == $start
+# the same, nothing laid ahead
+env SF_PICTURE_LAY_AHEAD 0
+pen_press 0.300 0.400 0.6
+pen_sample 0.340 0.390 0.6
+pen_sample 0.380 0.380 0.6
+expect_value mesh_masked_by_hand == 1
+pen_sample 0.420 0.370 0.6
+pen_sample 0.460 0.360 0.6
+pen_sample 0.500 0.350 0.6
+pen_lift
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_ahead_caught == 1
+expect_value mesh_points_hash == $masked
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_freed_by_hand == 1
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_points_hash == $start
+# hidden under the pen, laid ahead until then
+env SF_PICTURE_LAY_AHEAD 1
+pen_press 0.300 0.400 0.6
+pen_sample 0.340 0.390 0.6
+pen_sample 0.380 0.380 0.6
+expect_value mesh_hidden_by_hand == 1
+pen_sample 0.420 0.370 0.6
+expect_value picture_ahead_caught == 2
+pen_sample 0.460 0.360 0.6
+pen_sample 0.500 0.350 0.6
+pen_lift
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_ahead_caught == 2
+remember mesh_points_hash hidden
+expect_value mesh_points_hash != $start
+expect_value mesh_points_hash != $free
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_freed_by_hand == 1
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_points_hash == $start
+# the same, nothing laid ahead
+env SF_PICTURE_LAY_AHEAD 0
+pen_press 0.300 0.400 0.6
+pen_sample 0.340 0.390 0.6
+pen_sample 0.380 0.380 0.6
+expect_value mesh_hidden_by_hand == 1
+pen_sample 0.420 0.370 0.6
+pen_sample 0.460 0.360 0.6
+pen_sample 0.500 0.350 0.6
+pen_lift
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_ahead_caught == 2
+expect_value mesh_points_hash == $hidden
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_freed_by_hand == 1
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_points_hash == $start

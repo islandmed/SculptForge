@@ -1160,6 +1160,20 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "picture_strokes_again_ahead") return double(app_.pictureAgainAhead_.load()); // begun on a standing picture and done again beside the pen, all or part
     if (name == "picture_ahead_caught") return double(app_.pictureAheadCaught_); // the mesh was marked while a stroke was laid ahead on it, since the start (App::screenFirstAheadGuard)
     if (name == "mesh_marked_by_hand") return app_.doc_.mesh.topologyDirty = true, 1.0; // as a panel does that sends its Part up whole
+    if (name == "mesh_masked_by_hand" || name == "mesh_hidden_by_hand" || name == "mesh_freed_by_hand") { // the mask, or the faces hidden, from a little left of the middle to the right, or none, marked as their commands do
+        Mesh& to = app_.doc_.mesh;
+        const auto held = [&](uint32_t v) { return to.positions[v].x > -0.25f; };
+        if (name != "mesh_hidden_by_hand") {
+            to.mask.assign(to.vertexCount(), 0.0f);
+            for (uint32_t v = 0; v < uint32_t(to.vertexCount()); ++v) to.mask[v] = name == "mesh_masked_by_hand" && held(v) ? 1.0f : 0.0f, to.markMaskDirty(v);
+            if (name == "mesh_freed_by_hand") to.clearMask(), to.clearHidden(), to.facesDirty = true;
+        } else {
+            to.hidden.assign(to.triangleCount(), 0);
+            for (size_t t = 0; t < to.triangleCount(); ++t) to.hidden[t] = held(to.triangles[t][0]) && held(to.triangles[t][1]) && held(to.triangles[t][2]);
+            to.facesDirty = true;
+        }
+        return 1.0;
+    }
     if (name == "picture_strokes_waiting") return double(app_.pictureStrokes_.size());
     if (name == "picture_stage_held") return double(app_.pictureStage_.load()); // SF_PICTURE_HOLD: 1 moved, 2 packing, 3 packed, 4 going back, 5 about to move the mesh, 6 not begun
     if (name == "picture_goes_back") return !app_.pictureStrokes_.empty() && app_.pictureStrokes_.front()->goesBack ? 1.0 : 0.0; // taken back from the mesh, not through yet
@@ -1177,6 +1191,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "picture_card_bytes") return double(app_.renderer_.pictureBytes()); // what pictures hold on the graphics card
     if (name == "picture_mesh_shot") return app_.screenFirstShots_ >= 100 ? 1.0 : 0.0; // (SF_PICTURE_SHOTS: the last stroke's shot of the mesh is written)
     if (name == "view_shot") return app_.viewShotAsked_ = true, 1.0; // (SF_PICTURE_SHOTS)
+    if (name == "mesh_points_hash") { // the points alone, every bit
+        uint64_t b = 1469598103934665603ull;
+        const auto* q = reinterpret_cast<const uint8_t*>(m.positions.data());
+        for (size_t i = 0; i < m.positions.size() * sizeof(glm::vec3); ++i) b = (b ^ q[i]) * 1099511628211ull;
+        return double(b % 1000000000000ull);
+    }
     if (name == "mesh_state_hash") { // positions + normals, every bit (the whole of it in the log: a double holds 53 bits)
         const uint64_t h = App::meshStateHash(m);
         const auto bits = [](const auto& v) { // (points and normals apart: an undo brings every point back, a normal may be worked out anew)
