@@ -13,6 +13,12 @@ on:
   schedule:
     - cron: '17 9 * * *' # 09:17 UTC, after the US evening's merges
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'unit-sanitizers: only the unit tests under the sanitizers'
+        type: choice
+        options: [all, unit-sanitizers]
+        default: all
 
 permissions:
   contents: read
@@ -20,6 +26,7 @@ permissions:
 jobs:
   nightly:
     name: Nightly tests (Linux x86_64)
+    if: inputs.only != 'unit-sanitizers'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -49,6 +56,7 @@ jobs:
 
   ui-nightly:
     name: Nightly UI checks (Linux x86_64, Mesa)
+    if: inputs.only != 'unit-sanitizers'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -91,6 +99,7 @@ jobs:
 
   sanitizers:
     name: Sanitizers and file-reader fuzz (Linux x86_64)
+    if: inputs.only != 'unit-sanitizers'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -143,5 +152,91 @@ jobs:
         with:
           name: fuzz-failure
           path: fuzz-out
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Every unit test (sculptforge_tests) under the fuzz job's flags: a test that read past the end of a vector stood on main for days, and only
+  # Windows fell over it, once (12-28). Built once, run in four jobs of three processes; a report ends only its own test, the shard goes on
+  # behind it (tools/ci/sanitize_units.py), and the red names each test and its stack. Started by hand only until its first findings are sorted.
+  unit-sanitizers-build:
+    name: Unit tests under sanitizers, build (Linux x86_64)
+    if: inputs.only == 'unit-sanitizers'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 500M
+      SAN: -fsanitize=address,undefined -fno-sanitize-recover=undefined -fsanitize-recover=nonnull-attribute -fno-omit-frame-pointer -D_GLIBCXX_ASSERTIONS
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          sudo ./packaging/linux/install-build-deps.sh
+          sudo ./packaging/linux/apt-retry.sh install -y --no-install-recommends ccache ninja-build
+      - name: Compiler cache (restore)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ccache-nightly-unitsan.${{ github.sha }}
+          restore-keys: ccache-nightly-unitsan.
+      # -g1: names and lines for the stacks, without the types and variables (a third of the size).
+      - name: Build sculptforge_tests with ASan + UBSan
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSCULPTFORGE_USE_SYSTEM_SDL=OFF \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O2 -g1 -DNDEBUG" -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O2 -g1 -DNDEBUG" \
+            -DCMAKE_C_FLAGS="$SAN" -DCMAKE_CXX_FLAGS="$SAN" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+          ccache -z
+          cmake --build build --parallel 4 --target sculptforge_tests
+          ccache -s
+          df -h . | tail -1
+      - name: Compiler cache (save; main only)
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ccache-nightly-unitsan.${{ github.sha }}
+      - name: Pack the build
+        run: |
+          tar --use-compress-program='zstd -T0 -3' -cf unitsan-tree.tar.zst --exclude='*.o' --exclude='*.gch' --exclude='*.a' \
+            --exclude='build/_deps/downloads/*' build
+          ls -l unitsan-tree.tar.zst
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unitsan-tree
+          path: unitsan-tree.tar.zst
+          retention-days: 1
+          compression-level: 0
+
+  unit-sanitizers:
+    name: Unit tests under sanitizers ${{ matrix.job }}/4 (Linux x86_64)
+    needs: unit-sanitizers-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo ./packaging/linux/install-build-deps.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unitsan-tree
+      - run: tar --use-compress-program=unzstd -xf unitsan-tree.tar.zst && rm unitsan-tree.tar.zst
+      - name: Unit tests, three shards at once
+        env:
+          ASAN_OPTIONS: halt_on_error=1:handle_abort=1:detect_leaks=0:allocator_may_return_null=0:max_allocation_size_mb=4096
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1:suppressions=${{ github.workspace }}/tests/fuzz/ubsan.supp
+        run: |
+          bin=$(find build -maxdepth 3 -name sculptforge_tests -type f | head -1)
+          python3 -I tools/ci/sanitize_units.py "$bin" --job ${{ matrix.job }}/4 --procs 3 --out findings | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
+      - name: Each finding's whole output
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-sanitizers-${{ matrix.job }}
+          path: findings
           if-no-files-found: ignore
           retention-days: 14
