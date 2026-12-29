@@ -723,6 +723,7 @@ private:
         std::string label;
         bool begun = false, laid = false; // its undo record is open; it is on the mesh
         double dearestMs = 0.0;              // its dearest whole dab: no budget for a frame can cut that
+        double dearestShownMs = 0.0;         // the dearest showing of a dab only begun
         int over50 = 0, over100 = 0;         // how many took longer, ms
         double dabMs = 0.0, shownMs = 0.0; // its whole dabs; what its frames showed of the next one
         double frameMs = 0.0, worstMs = 0.0; // both together since the last frame; in the frame with the most

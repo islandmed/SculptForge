@@ -659,7 +659,7 @@ void App::screenFirstShow() {
     const Uint64 t0 = SDL_GetTicksNS();
     const auto took = [&] {
         const double ms = msSince(t0);
-        picture_->shownMs += ms;
+        picture_->shownMs += ms, picture_->dearestShownMs = std::max(picture_->dearestShownMs, ms);
         picture_->worstMs = std::max(picture_->worstMs, std::exchange(picture_->frameMs, 0.0) + ms);
     };
     picture_->pic.holdShown(!dabQueue_.empty());
@@ -702,7 +702,7 @@ std::shared_ptr<App::PictureStroke> App::newPictureStroke() {
     p->covered.reset(), p->coveredImage.reset(), p->copy.reset();
     p->laidAhead = PictureStroke::Ahead::No, p->againPick.reset(), p->lookedAt = 0;
     p->turn = PictureStroke::Open, p->after.reset();
-    p->dabMs = p->shownMs = p->frameMs = p->worstMs = p->dearestMs = 0.0, p->over50 = p->over100 = 0, p->lift = 0;
+    p->dabMs = p->shownMs = p->frameMs = p->worstMs = p->dearestMs = p->dearestShownMs = 0.0, p->over50 = p->over100 = 0, p->lift = 0;
     p->number = ++pictureNumber_;
     return p;
 }
@@ -888,7 +888,7 @@ void App::screenFirstLay(PictureStroke& p) {
     }
     const double laid = msSince(t0);
     doc_.sculptor.moveVertices(doc_.mesh, doc_.bvh, points, moves);
-    SDL_Log("picture stroke: its dearest dab %.1f ms, %d over 50, %d over 100", p.dearestMs, p.over50, p.over100);
+    SDL_Log("picture stroke: its dearest dab %.1f ms, %d over 50, %d over 100, its dearest showing of one begun %.1f ms", p.dearestMs, p.over50, p.over100, p.dearestShownMs);
     SDL_Log("picture stroke: %zu dabs (%.2f ms each, shown in between %.1f ms in all, at most %.1f ms in a frame) on %zu points in %.1f ms: laid %.1f (%s), moved with normals and tree %.1f", pic.dabs(),
             p.pic.dabs() ? p.dabMs / double(p.pic.dabs()) : 0.0, p.shownMs, p.worstMs, points.size(), msSince(t0), laid, pic.layLog().c_str(), msSince(t0) - laid);
     const double *whole = p.pic.dabParts(false), *shown = p.pic.dabParts(true);
