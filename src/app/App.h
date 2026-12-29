@@ -870,8 +870,8 @@ private:
     int pictureNearFrames_ = 0;
     double pictureNearWorst_ = 0.0, pictureNearFrame_ = 0.0; // ms: of one piece, and from one of these frames to the next, the longest
     Uint64 pictureNearLast_ = 0;
-    void setPictureStrokes(bool on);
-    void drawPictureStrokesChip();
+    bool pictureOff_ = false; // this session: the last one crashed with strokes on the picture in use (rollBackPictureStrokes)
+    void rollBackPictureStrokes(bool crashed); // at start
     std::string pictureWhy_; // why the last stroke on a heavy model went today's way; empty: it did not
     std::shared_ptr<PictureStroke> pictureRest_; // the last one, on the mesh, its picture still standing (screenFirstDone)
     int pictureRestFrames_ = 0;   // it stood for since

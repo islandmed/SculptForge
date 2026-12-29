@@ -5268,7 +5268,6 @@ void App::drawUi() {
     if (viewFigureOn() && !cleanView_ && !moreSpace2027()) drawViewFigure();
     else if (!cleanView_ && !moreSpace2027()) drawViewFigureShowButton();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
-    drawPictureStrokesChip(); // the new strokes, on or off, and when one goes the old way (ScreenFirst.cpp)
     drawBenchHint();          // the first look at the Bench tabs (PanelBenches.cpp)
     drawFirstMovesHint();     // how to turn, zoom, move and undo, until the person has done it (Config.cpp)
     drawStartBar();           // the first start's interface choice, then its one question, just above it (PanelStartBar.cpp, PanelStartPick.cpp)

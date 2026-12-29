@@ -270,9 +270,10 @@ struct UiPrefs {
     // Sculpt strokes solved on their own thread with a GPU preview of the dabs still to come, the cursor and the
     // stroke's head predicted a frame ahead (app/AsyncStroke.cpp). Off: the dabs are placed in the frame loop.
     // Standard strokes on models of 2 million points or more are worked out on the picture and laid on the mesh right after (app/ScreenFirst.cpp).
-    bool pictureStrokes = true;
-    bool pictureTrial = false;   // used in a session that has not closed yet: a start after a crash turns them off
-    bool pictureCrashed = false; // ... and has done so
+    // Always on; only a crash turns them off (App::rollBackPictureStrokes). An older version's "pictureStrokes" is not read.
+    bool pictureTrial = false;       // used in a session that has not closed yet
+    bool pictureCrashedOnce = false; // that session crashed; none that used them has closed since
+    std::string pictureOffFor;       // two in a row: off with this version and graphics driver, empty: not off
     bool predictiveStrokes = false; // experimental: not yet bit-identical to the serial path in every run
     // Draft strokes (with predictive strokes): dabs move the vertices only; the normals, cavities and culling
     // bounds of what they touched are worked out once, when the pen lifts (Sculptor::draftStrokes). Off by

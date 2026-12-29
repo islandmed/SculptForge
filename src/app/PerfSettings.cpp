@@ -27,6 +27,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <utility>
 
 namespace sf {
 
@@ -184,11 +185,49 @@ bool App::restorePerfRolledBack() {
     return true;
 }
 
+// The version and graphics driver this start runs with. (UI tests: SF_TEST_ENGINE_ON=... stands for another one.)
+static std::string versionAndDriver() {
+    if (const char* v = std::getenv("SF_TEST_ENGINE_ON"); v && *v) return v;
+    std::string s = SCULPTFORGE_VERSION;
+    for (const GLenum what : {GL_RENDERER, GL_VERSION})
+        if (const char* v = reinterpret_cast<const char*>(gl::GetString(what))) s += std::string(" | ") + v;
+    return s;
+}
+
+// Strokes on the picture (ScreenFirst.cpp) have no switch: a session that crashed after using them turns them off for the next one, and they are
+// back at the start after it. The first session to use them again crashes too: off until SculptForge or the graphics driver is another one.
+void App::rollBackPictureStrokes(bool crashed) {
+    const std::string now = versionAndDriver();
+    const bool used = std::exchange(uiPrefs_.pictureTrial, false);
+    bool changed = used;
+    pictureOff_ = false;
+    if (used && crashed) {
+        pictureOff_ = true;
+        if (std::exchange(uiPrefs_.pictureCrashedOnce, !uiPrefs_.pictureCrashedOnce)) uiPrefs_.pictureOffFor = now;
+        SDL_Log("The last session ended without closing and had used strokes on the picture: off %s", uiPrefs_.pictureOffFor.empty() ? "for this session" : "with this version and graphics driver");
+    } else if (used) {
+        uiPrefs_.pictureCrashedOnce = false; // (it closed: proven)
+    }
+    if (!uiPrefs_.pictureOffFor.empty()) {
+        pictureOff_ = uiPrefs_.pictureOffFor == now;
+        if (!pictureOff_) {
+            uiPrefs_.pictureOffFor.clear();
+            changed = true;
+        }
+    }
+    if (!uiPrefs_.pictureOffFor.empty())
+        status_ = "SculptForge crashed twice in a row: strokes on big models are slower until you update SculptForge or the graphics driver";
+    else if (pictureOff_)
+        status_ = "SculptForge crashed last time: strokes on big models are slower in this session, and fast again at the next start";
+    std::string err;
+    if (changed && !uiConfigPath().empty()) saveUiPrefs(err);
+}
+
 void App::rollBackPerfTrial() {
     // Android and iPadOS end a background app without a word (no closing line in the log): that session ended normally.
     if (uiPrefs_.perfSessionAsleep) {
         uiPrefs_.perfSessionAsleep = false;
-        uiPrefs_.pictureTrial = false;
+        rollBackPictureStrokes(false);
         uiPrefs_.perfTrial = PerfFlags();
         std::string err;
         if (!uiConfigPath().empty()) saveUiPrefs(err);
@@ -196,14 +235,9 @@ void App::rollBackPerfTrial() {
     }
     // (UI tests: SF_TEST_LAST_SESSION_CRASHED=1 says the last session did not close, as `restart` starts again)
     const char* forced = std::getenv("SF_TEST_LAST_SESSION_CRASHED");
-    if (!crashlog::previousCrashed() && !(forced && *forced == '1')) return; // the last session closed: whatever it had on is proven
-    if (uiPrefs_.pictureTrial) { // (ScreenFirst.cpp: the new strokes were in use)
-        uiPrefs_.pictureTrial = uiPrefs_.pictureStrokes = false;
-        uiPrefs_.pictureCrashed = true;
-        SDL_Log("The last session ended without closing and had used the new strokes: they are off now (the button on the view turns them back on)");
-        std::string err;
-        if (!uiConfigPath().empty()) saveUiPrefs(err);
-    }
+    const bool crashed = crashlog::previousCrashed() || (forced && *forced == '1');
+    rollBackPictureStrokes(crashed);
+    if (!crashed) return; // the last session closed: whatever it had on is proven
     const PerfFlags off = perfRollback(flagsOf(uiPrefs_), uiPrefs_.perfTrial);
     if (!off.any()) {
         uiPrefs_.perfTrial = PerfFlags();
@@ -221,7 +255,7 @@ void App::rollBackPerfTrial() {
 
 void App::clearPerfTrial() {
     uiPrefs_.perfTrial = PerfFlags();
-    uiPrefs_.pictureTrial = false;
+    if (std::exchange(uiPrefs_.pictureTrial, false)) uiPrefs_.pictureCrashedOnce = false;
 }
 
 void App::drawPerfRollbackNote() {

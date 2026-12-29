@@ -217,7 +217,7 @@ expect_value undo_steps == 0
 
 # On the mesh: the new engine off, then on with no picture to be had (the tests' loop draws none), waited for and held.
 interactive_strokes on
-click "New engine: on"
+env SF_SCREEN_FIRST 0
 wait 0.2
 expect_value picture_strokes == 0
 click "Inflate##brush.inflate"
@@ -252,7 +252,7 @@ wait_value strokes_waiting == 0 30
 wait_idle 30
 wait_real 1
 wait 0.3
-click "New engine: off"
+env SF_SCREEN_FIRST 1
 wait 0.2
 expect_value picture_strokes == 1
 click "Inflate##brush.inflate"
