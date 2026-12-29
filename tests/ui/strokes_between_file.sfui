@@ -21,6 +21,10 @@ env SF_SPREAD_LAST_MS 60000
 
 # A file from another app.
 env SF_SPREAD_HOLD_MS 9000
+# (what a play before this one left there, red or not, would come in at once)
+delete_file sf_ui_strokes_between/to_sculptforge/manifest.json
+delete_file sf_ui_strokes_between/to_sculptforge/r1_000.Bridge
+delete_file sf_ui_strokes_between/to_sculptforge/r1_001.Bridge
 env SCULPTFORGE_BLENDER_EXCHANGE sf_ui_strokes_between
 view_drag 0.39 0.56 0.43 0.53 0.2
 view_drag 0.41 0.50 0.46 0.55 0.2
