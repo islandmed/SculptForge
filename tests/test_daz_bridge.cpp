@@ -7,6 +7,7 @@
 #include "TestHarness.h"
 
 #include "core/Commands.h"
+#include "core/Primitives.h"
 #include "core/Project.h"
 #include "io/DazBridge.h"
 

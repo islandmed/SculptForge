@@ -7,6 +7,7 @@
 #include "io/ObjIO.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -130,9 +131,10 @@ uint64_t dazPointsKey(const Mesh& mesh) {
         glm::uvec4 f;
         const int n = mesh.exportFace(t, f); // (a quad counts once, whichever way it is split)
         if (n == 0) continue;
-        std::sort(&f.x, &f.x + n);
+        std::array<uint32_t, 4> corner = {f.x, f.y, f.z, f.w};
+        std::sort(corner.begin(), corner.begin() + n);
         uint64_t h = 1469598103934665603ull ^ uint64_t(n);
-        for (int c = 0; c < n; ++c) h = (h ^ f[c]) * 1099511628211ull;
+        for (int c = 0; c < n; ++c) h = (h ^ corner[size_t(c)]) * 1099511628211ull;
         sum += h;
     }
     return sum;
