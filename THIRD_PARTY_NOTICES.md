@@ -37,6 +37,7 @@ licenses require.
 | [TweetNaCl](https://tweetnacl.cr.yp.to) | field and group arithmetic in src/core/Ed25519.cpp | Public domain | Checking the signature of a release's SHA256SUMS.txt for the updater (verify only). Needs no notice; credited with thanks. |
 | [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) | 3.6.7 | Apache License 2.0 | DTLS for the WebRTC face feed and AES-GCM for its encrypted connection message. Fetched at build time, linked statically. |
 | [Wasmtime](https://github.com/bytecodealliance/wasmtime) | 51.0.2 | Apache License 2.0 with LLVM Exception | The sandbox that runs plugins (core/Plugin.h). Its C API release archive, fetched at build time (SHA-256 pinned), linked statically. Its Rust dependencies are under MIT, BSD, ISC, Zlib, Unicode and/or Apache-2.0 licenses; their notices are in CRATE_NOTICES.md (third_party/wasmtime/). |
+| [Sculta](https://github.com/wrong-nebula/sculta) | 0.6.0 | MIT License | The modelling engine of Sculta Parts (core/ExactPart.h): one WebAssembly file from its npm package sculta-3d, fetched at build time (SHA-256 pinned), unchanged, run inside the Wasmtime sandbox. Desktop builds only. Sculta is a separate project; it doesn't make or endorse SculptForge. |
 | [CPython](https://www.python.org) | 3.13.9 ([python-build-standalone](https://github.com/astral-sh/python-build-standalone) 20251014, SHA-256 pinned in tools/ci/python-runtime.sh) | Python Software Foundation License 2.0 (with the licences of the libraries it bundles, texts in "CPython's bundled libraries" below: OpenSSL (Apache-2.0), SQLite (public domain), Berkeley DB (Sleepycat), libffi, expat, mpdecimal, zlib, bzip2, xz, libedit, ncurses, libuuid) | Python scripting in the app (Preferences > Scripts): the interpreter and its standard library, without its tests, Tk, IDLE and tools, shipped beside the app and loaded only when a script runs. Its licence text is python/lib/python3.13/LICENSE.txt (Windows: bin/python/LICENSE.txt) in the installed files. |
 | [pybind11](https://github.com/pybind/pybind11) | 3.0.4 | BSD 3-Clause License | The `sculptforge` Python module, in the app's Python host and the pipeline module. Fetched at build time (headers only). |
 
@@ -2029,6 +2030,35 @@ proprietary programs.  If your program is a subroutine library, you may
 consider it more useful to permit linking proprietary applications with the
 library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.
+```
+
+## Sculta
+
+https://github.com/wrong-nebula/sculta — MIT License. Used unchanged (wasm/sculta.wasm of the npm package sculta-3d 0.6.0,
+cmake/Sculta.cmake).
+
+```
+MIT License
+
+Copyright (c) 2026 wrong-nebula and Sculta contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ## Wasmtime

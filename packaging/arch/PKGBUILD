@@ -15,16 +15,24 @@ optdepends=('ollama: local AI for the Brush Lab'
 _imgui=1.91.9
 _glm=1.0.1
 _wasmtime=51.0.2 # the plugin sandbox (cmake/Fetch.cmake pins the same archives)
+_sculta=0.6.0 # Exact Parts (cmake/Fetch.cmake pins the same archive)
 source=("$pkgname-$pkgver.tar.gz::https://github.com/islandmed/SculptForge/archive/refs/tags/v$pkgver.tar.gz"
         "imgui-$_imgui.tar.gz::https://github.com/ocornut/imgui/archive/refs/tags/v$_imgui.tar.gz"
-        "glm-$_glm.tar.gz::https://github.com/g-truc/glm/archive/refs/tags/$_glm.tar.gz")
+        "glm-$_glm.tar.gz::https://github.com/g-truc/glm/archive/refs/tags/$_glm.tar.gz"
+        "https://registry.npmjs.org/sculta-3d/-/sculta-3d-$_sculta.tgz")
+noextract=("sculta-3d-$_sculta.tgz") # its top folder is just "package"
 sha256sums=('d1035b252d67135577d338736e07ddd7b2cf52d479cbf7236c7edf35f9b0eadf'
             '3872a5f90df78fced023c1945f4466b654fd74573370b77b17742149763a7a7c'
-            '9f3174561fd26904b23f0db5e560971cbf9b3cbda0b280f04d5c379d03bf234c')
+            '9f3174561fd26904b23f0db5e560971cbf9b3cbda0b280f04d5c379d03bf234c'
+            '5a4a1e26ab1d940b0669640267af9a309e609f224088186809f4f267afc90206')
 source_x86_64=("https://github.com/bytecodealliance/wasmtime/releases/download/v$_wasmtime/wasmtime-v$_wasmtime-x86_64-linux-c-api.tar.xz")
 source_aarch64=("https://github.com/bytecodealliance/wasmtime/releases/download/v$_wasmtime/wasmtime-v$_wasmtime-aarch64-linux-c-api.tar.xz")
 sha256sums_x86_64=('f3ba9833ebf8de262d21e1fa0c3ad584911d4525719d17c4ad912edf3efdfd72')
 sha256sums_aarch64=('8862c10642ebab729ee64531c776f2002839d8851e6ff7079654ec4396562028')
+
+prepare() {
+  mkdir -p sculta && tar -xzf "sculta-3d-$_sculta.tgz" -C sculta --strip-components=1
+}
 
 build() {
   cmake -S "SculptForge-$pkgver" -B build \
@@ -38,6 +46,7 @@ build() {
     -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
     -DFETCHCONTENT_SOURCE_DIR_IMGUI="$srcdir/imgui-$_imgui" \
     -DFETCHCONTENT_SOURCE_DIR_GLM="$srcdir/glm-$_glm" \
+    -DFETCHCONTENT_SOURCE_DIR_SCULTA="$srcdir/sculta" \
     -DFETCHCONTENT_SOURCE_DIR_WASMTIME_LINUX_${CARCH^^}="$srcdir/wasmtime-v$_wasmtime-$CARCH-linux-c-api"
   cmake --build build
 }

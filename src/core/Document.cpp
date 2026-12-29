@@ -743,6 +743,7 @@ void Document::copyPartLook(int to, int from) {
     d.boolean = f.boolean;
     d.booleanBlend = f.booleanBlend;
     d.ai = f.ai;
+    d.recipe = f.recipe;
 }
 
 int Document::mirrorCopy(int i, int axis, const glm::vec3& plane) {

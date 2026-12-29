@@ -210,6 +210,9 @@ add_library(sculptforge_core STATIC
   src/core/Macro.cpp
   src/core/Pack.cpp
   src/core/Plugin.cpp
+  src/core/ExactPart.cpp
+  src/core/PartRecipes.cpp
+  src/core/PartRecipeLibrary.cpp
   src/core/NetworkPolicy.cpp
   src/core/StudioProfile.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/StudioBuild.cpp
@@ -475,6 +478,11 @@ find_package(Threads REQUIRED)
 target_link_libraries(sculptforge_core PUBLIC glm::glm Threads::Threads)
 if(TARGET sf_wasmtime)
   target_link_libraries(sculptforge_core PRIVATE sf_wasmtime) # core/Plugin.cpp: sandboxed plugins (cmake/Wasmtime.cmake)
+endif()
+if(SF_SCULTA_WASM) # core/ExactPart.cpp: Exact Parts (cmake/Sculta.cmake)
+  embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedSculta.cpp sf::assets scultaWasm ${SF_SCULTA_WASM})
+  target_sources(sculptforge_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedSculta.cpp)
+  target_compile_definitions(sculptforge_core PRIVATE SF_HAVE_SCULTA=1)
 endif()
 if(UNIX AND NOT APPLE)
   target_link_libraries(sculptforge_core PRIVATE ${CMAKE_DL_LIBS}) # core/Keychain.cpp: libsecret, loaded at run time

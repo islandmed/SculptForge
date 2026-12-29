@@ -1,0 +1,71 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The library of exact parts (bolt, flange, vent, ...): each a recipe of our own for core/ExactPart.h with a few named
+// measures. A part placed on the sculpt is an ordinary Part; it also keeps which recipe and measures made it
+// (Part::recipe), so its sliders come back when it is picked again. Its place, size and turn are read off its own
+// points (fitPartRecipe), so moving it or undoing a slider needs nothing kept in step, and a part that was sculpted on
+// is known by not fitting any more.
+#pragma once
+
+#include "core/ExactPart.h"
+#include "core/PartRecipeUse.h"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <glm/mat4x4.hpp>
+
+namespace sf {
+
+class CommandRegistry;
+class Json;
+struct Document;
+struct Part;
+
+struct PartMeasure {
+    const char* id;    // the recipe's variable
+    const char* label; // English; the UI translates it
+    const char* unit;  // "mm", "" (a count) or "°"
+    float min, max, def, step;
+    bool more = false; // behind More
+};
+
+struct PartRecipe {
+    const char* id;    // saved in projects: never renamed
+    const char* name;  // English; the UI translates it
+    const char* words; // what else people search for
+    std::vector<PartMeasure> measures;
+    const char* text;    // makes `part`; the sculpt's surface is z = 0
+    const char* outline; // makes `part` for Cut out: the plain shape, through the surface
+};
+
+const std::vector<PartRecipe>& partRecipes();
+const PartRecipe* findPartRecipe(const std::string& id);
+
+float partMeasure(const PartRecipeUse& use, const PartMeasure& m); // its value, in range and on its step
+std::string partRecipeText(const PartRecipeUse& use);              // "" for an unknown recipe
+
+// The finished mesh (metres, +Y out of the surface at the origin), evenly split. The last ones are kept, so asking
+// again is free: the app builds on a worker and the command then finds it here. Null with `error`.
+using RecipeMesh = std::shared_ptr<const ExactPartMesh>;
+RecipeMesh buildPartRecipe(const PartRecipeUse& use, std::string& error, const std::atomic<bool>* cancel = nullptr);
+bool partRecipeReady(const PartRecipeUse& use); // buildPartRecipe would answer at once
+
+struct PartRecipeFit {
+    PartRecipeUse use;
+    RecipeMesh mesh;
+    std::vector<glm::dmat4> places; // one for the part and one for each symmetry copy: recipe -> the Part's mesh
+};
+// Which recipe `part` still is, and where its pieces stand. False when it never was one or was sculpted on.
+// `points` / `triangles`: the Part's mesh (the active Part's is the Document's).
+bool fitPartRecipe(const Part& part, const std::vector<glm::vec3>& points, const std::vector<glm::uvec3>& triangles, PartRecipeFit& out);
+
+Json partRecipeUsesToJson(const std::vector<PartRecipeUse>& uses);
+std::vector<PartRecipeUse> partRecipeUsesFromJson(const Json& j); // unknown recipes and damaged values are left out
+
+// parts_list, parts_place, parts_set, parts_finish.
+void registerPartRecipeCommands(CommandRegistry& registry);
+
+} // namespace sf

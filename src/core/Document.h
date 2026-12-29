@@ -13,6 +13,7 @@
 #include "core/Mesh.h"
 #include "core/PartArray.h"
 #include "core/PartGlass.h"
+#include "core/PartRecipeUse.h"
 #include "core/PolyMode.h"
 #include "core/PrimitiveKit.h"
 #include "core/QRemeshGuides.h"
@@ -116,6 +117,7 @@ struct Part {
     ArraySpec array;
     RepeatLink repeat; // while `repeat.curve` is not 0: made by Repeat along curve and laid again as its curve changes (core/Tube.h)
     AiProvenance ai; // set when Generate 3D (or image_to_3d / text_to_3d) made it; empty otherwise (core/AiProvenance.h)
+    std::vector<PartRecipeUse> recipe; // placed from the library of exact parts: what made it, newest last (core/PartRecipes.h)
     std::shared_ptr<PartData> data = std::make_shared<PartData>();
     Part() = default;
     Part(Part&&) = default;

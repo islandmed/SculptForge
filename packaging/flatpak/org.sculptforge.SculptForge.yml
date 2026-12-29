@@ -52,6 +52,7 @@ modules:
       - -DFETCHCONTENT_SOURCE_DIR_LDC_USRSCTP=/run/build/sculptforge/_deps-src/usrsctp
       - -DFETCHCONTENT_SOURCE_DIR_LDC_LIBJUICE=/run/build/sculptforge/_deps-src/libjuice
       - -DFETCHCONTENT_SOURCE_DIR_LDC_PLOG=/run/build/sculptforge/_deps-src/plog
+      - -DFETCHCONTENT_SOURCE_DIR_SCULTA=/run/build/sculptforge/_deps-src/sculta
       - -DFETCHCONTENT_SOURCE_DIR_WASMTIME_LINUX_X86_64=/run/build/sculptforge/_deps-src/wasmtime
       - -DFETCHCONTENT_SOURCE_DIR_WASMTIME_LINUX_AARCH64=/run/build/sculptforge/_deps-src/wasmtime
     sources:
@@ -101,6 +102,10 @@ modules:
         url: https://github.com/SergiusTheBest/plog/archive/94899e0b926ac1b0f4750bfbd495167b4a6ae9ef.tar.gz
         sha256: 92a08bce559b5f28aa88d3fd9071567414b9f43a83fe2a05a6dd14f1da536072
         dest: _deps-src/plog
+      - type: archive
+        url: https://registry.npmjs.org/sculta-3d/-/sculta-3d-0.6.0.tgz
+        sha256: 5a4a1e26ab1d940b0669640267af9a309e609f224088186809f4f267afc90206
+        dest: _deps-src/sculta
       - type: archive
         only-arches: [x86_64]
         url: https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasmtime-v51.0.2-x86_64-linux-c-api.tar.xz

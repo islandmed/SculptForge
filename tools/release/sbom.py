@@ -23,7 +23,7 @@ FETCH = ROOT / "cmake" / "Fetch.cmake"
 
 # Fetch.cmake pin name -> the component's name in THIRD_PARTY_NOTICES.md
 PIN_NAMES = {"glm": "GLM", "SDL3": "SDL 3", "SDL3_linux": "SDL 3", "imgui": "Dear ImGui", "mbedtls": "Mbed TLS", "libdatachannel": "libdatachannel",
-             "ldc_usrsctp": "usrsctp", "ldc_libjuice": "libjuice", "ldc_plog": "plog", "pybind11": "pybind11",
+             "ldc_usrsctp": "usrsctp", "ldc_libjuice": "libjuice", "ldc_plog": "plog", "pybind11": "pybind11", "sculta": "Sculta",
              **{f"wasmtime_{p}": "Wasmtime" for p in ("linux_x86_64", "linux_aarch64", "macos_x86_64", "macos_aarch64",
                                                       "windows_x86_64")}}
 LICENSES = {"MIT License": "MIT", "zlib License": "Zlib", "BSD 3-Clause License": "BSD-3-Clause",

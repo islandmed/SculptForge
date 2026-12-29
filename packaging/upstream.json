@@ -29,6 +29,9 @@
     {"name": "Wasmtime", "version": "51.0.2", "source": {"kind": "github", "repo": "bytecodealliance/wasmtime"},
      "notes": "https://github.com/bytecodealliance/wasmtime/security/advisories",
      "why": "The plugin sandbox (docs/design/plugins.md): pinned in cmake/Fetch.cmake; update every release, at once for a security advisory."},
+    {"name": "Sculta", "version": "0.6.0", "source": {"kind": "github", "repo": "wrong-nebula/sculta"},
+     "notes": "https://github.com/wrong-nebula/sculta/releases",
+     "why": "The engine of Exact Parts: pinned in cmake/Fetch.cmake, the .wasm's own hash in core/ExactPart.cpp. Check the licence, the imports (none) and tests/test_exact_part.cpp."},
     {"name": "Python", "version": "3.13", "track": "minor", "source": {"kind": "endoflife", "product": "python"},
      "notes": "https://docs.python.org/{major}.{minor}/whatsnew/{major}.{minor}.html",
      "why": "The module follows the VFX Reference Platform's Python; test it on the new version, switch when the platform does."}

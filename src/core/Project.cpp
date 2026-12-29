@@ -22,6 +22,7 @@
 #include "core/Texture.h"
 #include "core/ThreadPool.h"
 #include "core/FigurePose.h"
+#include "core/PartRecipes.h"
 #include "core/ForgeSpheres.h"
 #include "core/CurveBridge.h"
 #include "core/TubeSource.h"
@@ -1199,6 +1200,7 @@ struct LoadedPart {
     ArraySpec array;            // Part::array (optional key array)
     std::optional<PrimitiveSpec> primitive; // a primitive from Append whose settings still apply (core/PrimitiveKit.h)
     AiProvenance ai;            // Part::ai (optional key ai_provenance)
+    std::vector<PartRecipeUse> recipe; // Part::recipe (optional key recipe; read, never run: core/PartRecipes.h)
     Mesh mesh;
     // A big mesh's BVH is built on its own thread once the positions and triangles are read (they don't change
     // after that), while the subdivision levels, topology and normals load.
@@ -1316,6 +1318,7 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         if (s.boolean != PartBoolean::None) st.set("boolean", partBooleanName(s.boolean)); // (optional, as shading)
         if (s.booleanBlend > 0.0f) st.set("boolean_blend", double(s.booleanBlend)); // (optional: the fillet radius)
         if (!s.ai.empty()) st.set("ai_provenance", aiProvenanceToJson(s.ai)); // (optional, as shading; core/AiProvenance.h)
+        if (!s.recipe.empty()) st.set("recipe", partRecipeUsesToJson(s.recipe));
         if (const int f = doc.partFolderIndex(s.folder); f >= 0) st.set("folder", folderIndex[size_t(f)]); // (#96: optional, as shading)
         if (s.moved()) {
             st.set("transform", matrixJson(s.transform));
@@ -1644,6 +1647,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             s.array = arraySpecFromJson(sj["array"]);
             if (PrimitiveSpec spec; primitiveSpecFromJson(sj["primitive"], spec)) s.primitive = spec;
             s.ai = aiProvenanceFromJson(sj["ai_provenance"]);
+            s.recipe = partRecipeUsesFromJson(sj["recipe"]);
             if (const Json& lj = sj["link"]; lj.isNumber()) {
                 const double l = lj.asNumber(-1);
                 if (!(l >= 0 && l < double(parts.size() - 1)) || parts[size_t(l)].link >= 0) {
@@ -1812,6 +1816,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
     doc.parts[0].array = parts[0].array;
     if (parts[0].primitive) setPrimitiveSpec(*doc.parts[0].data, *parts[0].primitive, doc.undo.revision());
     doc.parts[0].ai = parts[0].ai;
+    doc.parts[0].recipe = parts[0].recipe;
     for (size_t i = 1; i < parts.size(); ++i) {
         if (parts[i].link >= 0) { // shares an earlier Part's mesh (Parts load in order: index i is i here too)
             const int at = doc.addLink(parts[i].link, parts[i].name, parts[i].transform);
@@ -1822,6 +1827,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             doc.parts[size_t(at)].boolean = parts[i].boolean;
             doc.parts[size_t(at)].booleanBlend = parts[i].booleanBlend;
             doc.parts[size_t(at)].ai = parts[i].ai;
+            doc.parts[size_t(at)].recipe = parts[i].recipe;
             doc.parts[size_t(at)].array = parts[i].array;
             continue;
         }
@@ -1837,6 +1843,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         s.transform = parts[i].transform;
         s.array = parts[i].array;
         s.ai = parts[i].ai;
+        s.recipe = parts[i].recipe;
         s.data->activeLayer = validLayer(parts[i].activeLayer, s.data->mesh);
         s.data->bridgeName = parts[i].bridgeName;
         s.data->qremeshGuides = std::move(parts[i].qremeshGuides);

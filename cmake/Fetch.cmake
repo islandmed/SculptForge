@@ -42,6 +42,11 @@ set(SF_PIN_wasmtime_macos_aarch64 https://github.com/bytecodealliance/wasmtime/r
 set(SF_PIN_wasmtime_windows_x86_64 https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasmtime-v51.0.2-x86_64-windows-c-api.zip
     347b94aa34323358debd03a4cdba15e04a8daeb6db0073d1d11d8e3545e21962)
 
+# Sculta, the modelling engine of Exact Parts (cmake/Sculta.cmake): MIT since the commit before 0.6.0; one .wasm is used.
+set(SF_SCULTA_VERSION 0.6.0) # also in the URL below
+set(SF_PIN_sculta https://registry.npmjs.org/sculta-3d/-/sculta-3d-0.6.0.tgz
+    5a4a1e26ab1d940b0669640267af9a309e609f224088186809f4f267afc90206)
+
 function(sf_fetch_declare name)
   if(NOT DEFINED SF_PIN_${name})
     message(FATAL_ERROR "sf_fetch_declare(${name}): no SF_PIN_${name} (URL and SHA-256) in cmake/Fetch.cmake")

@@ -443,6 +443,7 @@ int duplicateOnePart(Document& doc, int i, int at, uint32_t folder) {
     const uint32_t sourceFolder = from.folder;
     const glm::mat4 place = from.transform;
     const AiProvenance ai = from.ai;
+    const std::vector<PartRecipeUse> recipe = from.recipe;
     const std::string name = doc.duplicatePartName(from.name);
     const int added = doc.addPart(std::move(copy), name, true, at);
     Part& to = doc.parts[size_t(added)];
@@ -454,6 +455,7 @@ int duplicateOnePart(Document& doc, int i, int at, uint32_t folder) {
     to.folder = folder ? folder : sourceFolder; // (right below it: the folder stays together)
     to.transform = place;
     to.ai = ai; // (a copy of an AI-made model is still one)
+    to.recipe = recipe;
     return added;
 }
 

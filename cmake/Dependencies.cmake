@@ -11,6 +11,7 @@ FetchContent_MakeAvailable(glm)
 
 # wasmtime (sandboxed plugins; the core library uses it, so also without the app)
 include(${CMAKE_CURRENT_LIST_DIR}/Wasmtime.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/Sculta.cmake) # Exact Parts, in the same sandbox
 
 if(NOT SCULPTFORGE_BUILD_APP)
   return()

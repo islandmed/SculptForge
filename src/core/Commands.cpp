@@ -15,6 +15,7 @@
 #include "core/KeepMasked.h"
 #include "core/Macro.h"
 #include "core/Pack.h"
+#include "core/PartRecipes.h"
 #include "core/Plugin.h"
 #include "core/Dyntopo.h"
 #include "core/EnginePresets.h"
@@ -1077,6 +1078,7 @@ CommandRegistry::CommandRegistry() {
     registerPolyOpCommands(*this);     // poly_op (core/PolyOps.h)
     registerSelectionSetCommands(*this); // selection_set_* (core/SelectionSets.h)
     registerPartCommands(*this);
+    registerPartRecipeCommands(*this);
     registerPartArrayCommands(*this);
     registerBooleanCommands(*this); // part_boolean, boolean_parts, make_boolean_mesh (core/PartBoolean.h)
     registerSubdivCommands(*this); // subdiv_* (core/MultiresCommands.cpp)
