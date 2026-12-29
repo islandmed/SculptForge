@@ -6,6 +6,12 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.27] - 2026-12-28
+
+### Fixed
+- SculptForge could crash when you used the Cloth brush on a model of two million points or more after sculpting on a
+  smaller one. Dark speckles from the same cause are gone too.
+
 ## [0.16.26] - 2026-12-26
 
 ### Changed

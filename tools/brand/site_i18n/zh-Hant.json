@@ -1852,5 +1852,8 @@
  "Play: A dragon from the first shapes, sculpted on Linux: the timelapse, part 1.": "播放：從最初的形體開始，在 Linux 上雕刻一條龍：縮時影片，第 1 部分。",
  "The dragon, part 2: final details and painting.": "龍，第 2 部分：最終細節與上色。",
  "Play: The dragon, part 2: final details and painting.": "播放：龍，第 2 部分：最終細節與上色。",
- "Featured on InspirationTuts, VOIDART SCHOOL and <1>askNK</1>": "InspirationTuts、VOIDART SCHOOL 與 <1>askNK</1> 曾作介紹"
+ "Featured on InspirationTuts, VOIDART SCHOOL and <1>askNK</1>": "InspirationTuts、VOIDART SCHOOL 與 <1>askNK</1> 曾作介紹",
+ "Fixes a crash with the Cloth brush on models of two million points or more": "修正了在兩百萬點以上的模型上使用布料筆刷時的當機",
+ "Cloth brush crash fixed <1>new in {v}</1>": "修正布料筆刷當機 <1>{v} 新增</1>",
+ "Cloth brush crash fixed": "修正布料筆刷當機"
 }
