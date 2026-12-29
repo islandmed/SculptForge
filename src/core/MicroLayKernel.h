@@ -31,9 +31,9 @@ struct LayKernel {
     // `free`: what a mask lets it move, 0..1.
     float add(const glm::vec3& p, const glm::vec3& nn, float free) const {
         const glm::vec3 o = p - center;
-        const float far = glm::dot(o, o);
-        if (!(far < r2)) return 0.0f;
-        const float f = brushFalloff(std::sqrt(far), r, focal) * free;
+        const float awayBy = glm::dot(o, o);
+        if (!(awayBy < r2)) return 0.0f;
+        const float f = brushFalloff(std::sqrt(awayBy), r, focal) * free;
         if (f <= 0.0f) return 0.0f;
         if (type == BrushType::Standard) return share * sign * s * r * 0.06f * f * glm::dot(normal, nn);
         if (type == BrushType::Inflate) return share * sign * s * r * 0.05f * f;

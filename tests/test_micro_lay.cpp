@@ -201,18 +201,18 @@ bool roundingInFineSteps(const Mesh& was, const BVH& bvh, const Stroke& s, const
     if (a.micro->step != mm.step || b.micro->step != mm.step || today.micro->step != step || laid.micro->step != step) return std::printf("      (d) the range widened: not comparable\n"), false;
     for (const Mesh* m : {&a, &b})
         for (const int16_t h : m->micro->disp) cut += std::abs(int(h)) >= 32767;
-    float now = 0.0f, fine = 0.0f, far = 0.0f;
+    float now = 0.0f, fine = 0.0f, awayBy = 0.0f;
     size_t outside = 0;
     for (size_t i = 0; i < was.micro->disp.size(); ++i) {
         const int h0 = was.micro->disp[i], ha = today.micro->disp[i], hb = laid.micro->disp[i];
         now = std::max(now, float(std::abs(ha - hb))), fine = std::max(fine, float(std::abs(int(a.micro->disp[i]) - int(b.micro->disp[i]))) / float(finer));
-        if (ha == h0 && std::abs(hb - h0) > 1) ++outside, far = std::max(far, std::abs(float(hb) - float(a.micro->disp[i]) / float(finer)));
+        if (ha == h0 && std::abs(hb - h0) > 1) ++outside, awayBy = std::max(awayBy, std::abs(float(hb) - float(a.micro->disp[i]) / float(finer)));
     }
-    const float most = std::min(finer == 8 ? std::round(now / 4.0f) : now / 2.0f, 4.0f), farEdges = far * step / was.micro->baseEdge;
-    const bool rounding = fine <= most, near = far <= 10.0f && farEdges <= 0.0025f;
+    const float most = std::min(finer == 8 ? std::round(now / 4.0f) : now / 2.0f, 4.0f), farEdges = awayBy * step / was.micro->baseEdge;
+    const bool rounding = fine <= most, closeBy = awayBy <= 10.0f && farEdges <= 0.0025f;
     std::printf("      (d) with a step %d times finer, %zu heights cut off: today's and the laying %.2f normal steps apart at most (now %.0f, may be %.1f): %s; the %zu points outside at most %.2f steps = %.5f edges from today's finer: %s\n", finer, cut,
-                double(fine), double(now), double(most), rounding ? "ROUNDING" : "NOT ROUNDING ALONE", outside, double(far), double(farEdges), near ? "within" : "TOO FAR");
-    const bool yes = rounding && near && cut == 0;
+                double(fine), double(now), double(most), rounding ? "ROUNDING" : "NOT ROUNDING ALONE", outside, double(awayBy), double(farEdges), closeBy ? "within" : "TOO FAR");
+    const bool yes = rounding && closeBy && cut == 0;
     if (yes) std::printf("      accounted for: rounding, dab by dab, shown in finer steps\n");
     return yes;
 }
@@ -323,17 +323,17 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
     }
     // Triangles no dab comes near hold the very bytes (unless the range was widened: all of them were divided, the same way).
     // Near by each triangle's own size: a real model's are many times the mean where it is smooth. And today's dabs by the same count.
-    size_t far = 0, farToday = 0;
+    size_t awayBy = 0, farToday = 0;
     for (uint32_t t = 0; t < was.triangleCount(); ++t) {
         const glm::uvec3 tr = was.triangles[t];
         const glm::vec3 c = (was.positions[tr.x] + was.positions[tr.y] + was.positions[tr.z]) / 3.0f;
-        float near = 1e30f;
-        for (const glm::vec3& p : centers) near = std::min(near, glm::distance(p, c));
+        float closeBy = 1e30f;
+        for (const glm::vec3& p : centers) closeBy = std::min(closeBy, glm::distance(p, c));
         const float span = std::max({glm::distance(c, was.positions[tr.x]), glm::distance(c, was.positions[tr.y]), glm::distance(c, was.positions[tr.z])}), stands = float(mw.triRange[t]) * mw.step;
-        if (near < 1.2f * widest + span + stands + std::max(highA, highB)) continue;
+        if (closeBy < 1.2f * widest + span + stands + std::max(highA, highB)) continue;
         for (uint32_t k = 0; k < mw.samples; ++k) {
             const int before = mw.disp[size_t(t) * mw.samples + k];
-            far += mb.disp[size_t(t) * mw.samples + k] != int16_t(before / int(div + 0.5f));
+            awayBy += mb.disp[size_t(t) * mw.samples + k] != int16_t(before / int(div + 0.5f));
             farToday += ma.disp[size_t(t) * mw.samples + k] != int16_t(before / int(ma.step / mw.step + 0.5f));
         }
     }
@@ -358,12 +358,12 @@ int one(const Mesh& was, const BVH& bvh, const Stroke& s, const char* what, cons
     if (!(p99 <= 0.05f * highA)) miss += " p99";
     if (open) miss += " CRACKS";
     if (!base) miss += " BASE";
-    if (far) miss += " FAR";
+    if (awayBy) miss += " FAR";
     if (outside) miss += " OUTSIDE";
     if (!exact) miss += " UNDO";
     std::printf("  %-8s %-9s r %4.1f edges I %3.0f x%-2d%s | high A %.3f B %.3f edges (%+.1f %%) | off p99 %.2f %% most %.1f %% of it (%zu points) | p99 %.1f steps, far %zu (today's %zu), outside %zu | step %.0fx | picks %.1f and %.1f | today %.1f ms, laid %.1f: find %.1f shells %.1f save %.1f planes %.1f points %.1f stitch %.1f (asking %.1f of the planes, looked %d) | %s\n", what, brushName(s.type),
                 double(s.edges), double(s.strength * 100.0f), s.times, s.invert ? s.pen ? " carved, pen" : " carved" : s.pen ? " pen" : "", double(highA / edge), double(highB / edge), double((highB / highA - 1.0f) * 100.0f), double(p99 / highA * 100.0f), double(most / highA * 100.0f),
-                off.size(), double(p99 / mb.step), far, farToday, outside, double(div), today.picks, laid.picks, today.work, laid.work, stroke.layFindMs, stroke.layCoverMs, stroke.laySaveMs, stroke.layPlaneMs, stroke.layPointsMs, stroke.layStitchMs, stroke.layAskMs, stroke.layLooks, miss.empty() ? "ok" : ("MISS" + miss).c_str());
+                off.size(), double(p99 / mb.step), awayBy, farToday, outside, double(div), today.picks, laid.picks, today.work, laid.work, stroke.layFindMs, stroke.layCoverMs, stroke.laySaveMs, stroke.layPlaneMs, stroke.layPointsMs, stroke.layStitchMs, stroke.layAskMs, stroke.layLooks, miss.empty() ? "ok" : ("MISS" + miss).c_str());
     if (!miss.empty()) { // which of the differences is it?
         Mesh rays = was, centers = was, every = was;
         oneByOne(rays, bvh, s, w, nullptr);
