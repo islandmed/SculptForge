@@ -649,11 +649,8 @@ void App::screenFirstShow() {
         }
     }
     if (screenFirst_ != ScreenFirst::Painting) return;
-    if (!screenFirstSameView()) { // (the view moved under the pen: the stroke ends there)
-        const Camera now = camera_;
-        camera_ = screenFirstCamera_;
-        if (screenFirstRelease()) drag_ = Drag::None;
-        camera_ = now;
+    if (!pictureEnds_ && !screenFirstSameView()) { // (the view moved under the pen: the stroke ends there)
+        if (screenFirstRelease() && drag_ == Drag::Stroke) drag_ = Drag::None; // (any other drag is a new one: the stroke was catching up)
         return;
     }
     const Uint64 t0 = SDL_GetTicksNS();
@@ -734,16 +731,22 @@ bool App::screenFirstRelease(bool mayWait) {
     // the stroke ended calls this, or drainStrokeDabs(0.0): all at once.
     if (mayWait && screenFirst_ == ScreenFirst::Painting && !dabQueue_.empty()) return pictureLiftSettings_ = dabSettings(), pictureLiftWaits_ = true;
     pictureLiftWaits_ = false;
+    // On the view the stroke was drawn on, whatever it has been turned to since: the dabs still waiting and the picture that goes to the card.
+    const Camera now = camera_;
+    if (screenFirst_ == ScreenFirst::Painting) camera_ = screenFirstCamera_;
     drainStrokeDabs(0.0);
     pictureLiftSettings_.reset();
-    if (screenFirst_ != ScreenFirst::Painting) return false;
+    if (screenFirst_ != ScreenFirst::Painting) return camera_ = now, false;
     picture_->pic.lift(); // (every end of a stroke comes through here: the dab it had only begun goes off the picture)
     picture_->pick.reset(), picture_->pic.pickWith(nullptr); // (the mesh was only lent while the pen was down: whatever ended the stroke may change it now)
+    pictureEnds_ = true; // (its last dab can come after the view has turned: it must not be ended once more in here)
     screenFirstShow();
+    pictureEnds_ = false;
     if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) { // the picture as the pen left it, beside the mesh's next frame
         screenFirstShot(to, 1);
         screenFirstShots_ = 1;
     }
+    camera_ = now;
     picture_->lift = liftAt_ = SDL_GetTicksNS();
     pictureStrokes_.push_back(std::move(picture_));
     screenFirst_ = ScreenFirst::Off;

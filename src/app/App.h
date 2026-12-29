@@ -4892,6 +4892,7 @@ private:
     HeldPointer heldNow(HeldPointer::Kind kind, float x, float y, float dx = 0.0f, float dy = 0.0f, Uint8 button = 0, bool fromPen = false) const;
     void applyHeld(const HeldPointer& h);
     bool holdingPointer_ = false;
+    bool pictureEnds_ = false; // in screenFirstRelease()
     bool pictureLiftWaits_ = false; // the pen is up, dabs of its stroke on the picture are still to be placed: the stroke ends with the last
     bool drainNextFrame_ = false; // the stroke ended: the queue runs next frame (a stroke's end and a press are both long)
     static constexpr const char* kHeldPress = "(stroke)";
