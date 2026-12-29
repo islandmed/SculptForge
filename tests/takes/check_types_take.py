@@ -10,6 +10,8 @@ from picture_off import png
 
 app, root = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 TYPES = sys.argv[3:]
+if not TYPES or set(TYPES) - {"spray", "drag_stamp", "slide_stamp", "drag_outline"}:
+    sys.exit(f"FAIL the types to play, of spray, drag_stamp, slide_stamp, drag_outline: got {TYPES}")
 # The stamps: twice on the same spot in the model's middle at full Intensity, to be deep enough to judge. "drag_outline": a Drag Stamp that reaches over
 # the outline, where the mesh swells past it and the picture can't before the lift: those pixels are counted apart.
 STAMPS = {"drag_stamp": ["0.48 0.48 0.55 0.52"] * 2, "slide_stamp": ["0.45 0.48 0.52 0.52"] * 2, "drag_outline": ["0.40 0.44 0.56 0.52", "0.40 0.54 0.56 0.44"]}
