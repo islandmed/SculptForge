@@ -60,8 +60,16 @@ public:
     float moved(const glm::vec3& centre, float radius, size_t since = 0) const; // (by the dabs from number `since` on)
     size_t dabsLaid() const;
     // Every point that may now lie within `radius` of `centre`: the corners under each node whose box, as the added dabs leave it, meets that ball. Some
-    // farther off come along. Only those `keep` takes, asked once of each and listed once, in no order.
-    void within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points);
+    // farther off come along. Only those `keep` takes, asked once of each and listed once, in no order. A node of `few` points is not opened (0: down to the leaves)
+    // where the ball holds kManyInBall points or more.
+    void within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points, size_t few = kUnopened);
+    static constexpr size_t kUnopened = 256; // measured at 28 million points, 128 to 512: the shortest walk with twelve threads and with four
+    static constexpr float kManyInBall = 1000.0f; // (four of the largest closed nodes)
+    struct Walked { // tests: the work of within() and cast() since begin(), whatever the computer
+        size_t nodes = 0, widened = 0; // nodes within() met; boxes brought through one dab
+        size_t entered = 0, corners = 0, moved = 0; // cast(): leaves looked at, their corners brought up, each through how many dabs in all
+    };
+    Walked walked() const;
     // (tests) How often a corner, moved by the added dabs, lies outside its node's box or one above it, each box as the dabs alone widened it. Call it
     // before any cast(), which takes boxes from the corners.
     size_t outside();
