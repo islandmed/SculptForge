@@ -170,7 +170,7 @@ int kept() {
     };
 
     ElasticPath path; // 10 s to and fro
-    path.begin(glm::vec3(0.4f, 0.0f, std::sqrt(0.84f)), 0.4f, KelvinletSettings{});
+    path.begin(glm::vec3(0.4f, 0.0f, std::sqrt(0.84f)), 0.15f, KelvinletSettings{}); // (small: clusters join under way)
     for (int i = 0; path.run().whole < 300; ++i) path.dragTo(glm::vec3(i % 2 ? 0.1f : 0.6f, 0.05f * float(i % 7), 0.95f + 0.02f * float(i % 3)), 0.9f);
     path.dragTo(glm::vec3(0.35f, 0.1f, 1.0f), 0.9f);
     const CardRun drag = path.run();

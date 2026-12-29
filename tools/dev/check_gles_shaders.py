@@ -51,6 +51,8 @@ def mesh_variants():
 # stage is vert, frag or geom; "A+B" is the text of A followed by B.
 PROGRAMS = {
     "wire": ("Renderer.cpp", [("vert", "kDabSH+kWaitSH+kCardSteps+kWireVS"), ("frag", "kWireFS")]),
+    "kept places, a cluster drawn in": ("CardKept.cpp", [("vert", "kFirstVS+kCardPlace+kDecode+kFirstMain"), ("frag", "kFirstFS")]),
+    "kept places, whole steps": ("CardKept.cpp", [("vert", "kStepVS"), ("frag", "kVersion+kCardStepsFS+kDecode+kStepMain")]),
     "wire lines": ("Renderer.cpp", [("vert", "kDabSH+kWaitSH+kCardSteps+kWireVS"), ("geom", "kWireLineGS"), ("frag", "kWireLineFS")]),
     "vertex id probe": ("Renderer.cpp", [("vert", "kVertexIdVS"), ("frag", "kVertexIdFS")]),
     "background": ("Renderer.cpp", [("vert", "kBgVS"), ("frag", "kBgFS")]),
@@ -124,14 +126,15 @@ def constants(path):
     return found
 
 
-def card_steps():
-    """A drag of steps as the app puts it together (render/CardShader.cpp cardShader): the head, each kind's formula, the call that picks one, the loop."""
+def card_steps(stage="vert"):
+    """A drag of steps as the app puts it together (render/CardShader.cpp cardShader): the head, what the stage has of a point, each kind's formula, the call that picks one, the loop."""
     ours = constants(ROOT / "src/render/CardShader.cpp")
     raw = [m.group(1) for p in sorted((ROOT / "src/core").glob("*.cpp")) for m in re.finditer(r'R"\((\nvoid card\w+\(int head, int step.*?)\)"', p.read_text(encoding="utf-8"), re.S)]
     if not raw:
         raise SystemExit("no kind of step found in src/core (core/CardSteps.h)")
     calls = "".join(f"    if (kind == {i}) {re.search(r'void (card[A-Za-z0-9_]+)', text).group(1)}(head, step, p, x, way, u, G);\n" for i, text in enumerate(raw))
-    return ours["kCardHeadSH"] + "".join(raw) + "void cardKind(int kind, int head, int step, CardPoint p, vec3 x, mat3 way, inout vec3 u, inout mat3 G) {\n" + calls + "}\n" + ours["kCardSH"]
+    own = ours["kVertexSH"] if stage == "vert" else ours["kFragmentSH"]
+    return ours["kCardHeadSH"] + own + ours["kPlaceSH"] + "".join(raw) + "void cardKind(int kind, int head, int step, CardPoint p, vec3 x, mat3 way, inout vec3 u, inout mat3 G) {\n" + calls + "}\n" + ours["kCardSH"] + (ours["kStartSH"] if stage == "vert" else "")
 
 
 def validator():
@@ -309,12 +312,13 @@ def main():
             if ("#version 330" in text or name.endswith(("VS", "FS", "GS"))) and (fname, name) not in known:
                 if not any(fname in s for s in SKIPPED):
                     errors.append(f"src/render/{fname}: shader {name} is not listed in tools/dev/check_gles_shaders.py PROGRAMS")
+    shared = {"kCardSteps": card_steps(), "kCardStepsFS": card_steps("frag"), "kCardPlace": constants(ROOT / "src/render/CardShader.cpp")["kPlaceSH"], "kVersion": "#version 330 core\n"}
     jobs = []  # (name, [(stage, ES source, desktop source)])
     for name, (fname, parts) in PROGRAMS.items():
         stages = []
         for stage, expr in parts:
             try:
-                body = "".join((files["DabShader.h"] if c == "kDabSH" else files["PictureShade.h"] if c == "kPictureShadeSH" else {"kCardSteps": card_steps()} if c == "kCardSteps" else files[fname])[c] for c in expr.split("+"))
+                body = "".join((files["DabShader.h"] if c == "kDabSH" else files["PictureShade.h"] if c == "kPictureShadeSH" else shared if c in shared else files[fname])[c] for c in expr.split("+"))
             except KeyError as e:
                 errors.append(f"{name}: no constant {e} in src/render/{fname}")
                 break

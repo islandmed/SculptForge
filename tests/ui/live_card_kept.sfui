@@ -4,7 +4,7 @@
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=6
 camera 0 0
-interactive_strokes on
+interactive_strokes picture
 click "Brush##palette.brush"
 click "Brush/##totray"
 wait 0.3
@@ -83,10 +83,12 @@ mouse_by -13.47 0.00
 wait 0.5
 expect_value live_move_active == 1
 expect_value card_keeps == 0
+shot live_card_kept_anew
 remember luma@0.70,0.36 anew_a
 remember luma@0.62,0.42 anew_b
 remember luma@0.54,0.40 anew_c
 remember luma@0.60,0.50 anew_d
+expect_value luma@0.62,0.42 > 0
 release
 wait_value strokes_waiting == 0 60
 wait_idle 60
@@ -315,11 +317,11 @@ mouse_by 13.47 0.00
 mouse_by 13.47 0.00
 wait 0.5
 expect_value card_keeps == 1
+shot live_card_kept_turned
 remember luma@0.70,0.36 turned_a
 remember luma@0.62,0.42 turned_b
 remember luma@0.54,0.40 turned_c
 remember luma@0.60,0.50 turned_d
-shot live_card_kept_turned
 release
 wait_value strokes_waiting == 0 60
 wait_idle 60
