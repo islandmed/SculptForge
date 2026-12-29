@@ -105,17 +105,21 @@ bool dabHeld(inout vec3 at, inout vec3 t1, inout vec3 t2, inout vec3 was, inout 
     t2 = a2 + (t2 - a2) * weight + by * dot(lean, w2);
     return true;
 }
-// The steepest plane through the weights around a pixel, as the points lay when the stroke began.
-vec3 leanAt(sampler2D began, ivec2 p, vec3 t1, vec3 t2) {
+// The steepest plane through the weights around a pixel, as the points lay when the stroke began; to and from one that keeps a place (Clay, remember) as they lie
+// now: beside a start a kept place is off by all the stroke has moved it, not by a pixel.
+vec3 leanAt(sampler2D place, sampler2D began, ivec2 p, vec3 t1, vec3 t2) {
     if (!uWeights) return vec3(0.0);
     vec4 here = texelFetch(began, p, 0);
-    here.w = abs(here.w); // (below 0: Clay keeps a place there)
+    bool kept = here.w < 0.0;
+    here.w = abs(here.w);
     float aa = 0.0, ab = 0.0, bb = 0.0, ga = 0.0, gb = 0.0;
     bool any = false;
     for (int k = 0; k < 4; ++k) {
-        vec4 q = texelFetch(began, clamp(p + (k == 0 ? ivec2(1, 0) : k == 1 ? ivec2(-1, 0) : k == 2 ? ivec2(0, 1) : ivec2(0, -1)), ivec2(0), textureSize(began, 0) - 1), 0);
+        ivec2 at = clamp(p + (k == 0 ? ivec2(1, 0) : k == 1 ? ivec2(-1, 0) : k == 2 ? ivec2(0, 1) : ivec2(0, -1)), ivec2(0), textureSize(began, 0) - 1);
+        vec4 q = texelFetch(began, at, 0);
         if (q.w == 0.0) continue;
-        float a = dot(q.xyz - here.xyz, t1), b = dot(q.xyz - here.xyz, t2), dw = abs(q.w) - here.w;
+        vec3 to = kept || q.w < 0.0 ? texelFetch(place, at, 0).xyz - texelFetch(place, p, 0).xyz : q.xyz - here.xyz;
+        float a = dot(to, t1), b = dot(to, t2), dw = abs(q.w) - here.w;
         aa += a * a;
         ab += a * b;
         bb += b * b;
@@ -182,7 +186,7 @@ void shownAt(ivec2 p, out vec4 place, out vec3 n) {
     vec3 at = place.xyz, t1, t2;
     across(n, t1, t2);
     vec4 began = texelFetch(uBegan, p, 0);
-    vec3 from = began.xyz, lean = leanAt(uBegan, p, t1, t2), f1 = t1, f2 = t2, was = at, w1 = t1, w2 = t2;
+    vec3 from = began.xyz, lean = leanAt(uPlace, uBegan, p, t1, t2), f1 = t1, f2 = t2, was = at, w1 = t1, w2 = t2;
     bool moved = false, kept = began.w < 0.0;
     if (kept) keptAlong(uPlace, uBegan, p, t1, t2, f1, f2);
     for (int k = 0; k < uShown; ++k) {
@@ -215,7 +219,7 @@ void main() {
     if (oPlace.w <= 1.0 || (all(greaterThanEqual(p, uSkip.xy)) && all(lessThan(p, uSkip.zw)))) return;
     vec3 at = oPlace.xyz, t1, t2;
     across(oNormal.xyz, t1, t2);
-    vec3 from = oBegan.xyz, f1 = t1, f2 = t2, lean = leanAt(uBegan, p, t1, t2), was = at, w1 = t1, w2 = t2;
+    vec3 from = oBegan.xyz, f1 = t1, f2 = t2, lean = leanAt(uPlace, uBegan, p, t1, t2), was = at, w1 = t1, w2 = t2;
     bool moved = false, before = oBegan.w < 0.0, kept = before;
     if (kept) keptAlong(uPlace, uBegan, p, t1, t2, f1, f2);
     for (int k = 0; k < uCount; ++k) {
