@@ -107,24 +107,33 @@ bool dabHeld(inout vec3 at, inout vec3 t1, inout vec3 t2, inout vec3 was, inout 
 }
 // The steepest plane through the weights around a pixel, as the points lie now: t1 and t2 are the surface's of now. (Where they lay as the stroke began, two pixels
 // that a steep wall has pulled apart are next to nothing along it, and the slope came out too great by as much, more with each frame, and with it every step of
-// the weights: speckle on the wall at a mask's soft edge.) From neighbours 1, 2 and 4 pixels off: a mask has 8 bits a point, so from one pixel to the next it
-// mostly stands still and then jumps.
+// the weights: speckle on the wall at a mask's soft edge.) A mask has 8 bits a point, so where it is soft it
+// mostly stands still from one pixel to the next and then jumps: there it takes neighbours 1, 2 and 4 pixels off, on each side until the weight has changed by 4 of
+// its steps, and not one farther. (A mask's edge seen at a slant is a few pixels wide: 4 pixels off is past it, and it came out too flat, a light streak.) What
+// lies more than 45 degrees out of the surface is of another one, behind a fold or in front, as in keptAlong.
 vec3 leanAt(sampler2D places, ivec2 p, vec3 t1, vec3 t2) {
     if (!uWeights) return vec3(0.0);
     vec4 here = texelFetch(places, p, 0);
     float aa = 0.0, ab = 0.0, bb = 0.0, ga = 0.0, gb = 0.0;
     bool any = false;
-    for (int k = 0; k < 12; ++k) {
-        int way = (1 << (k >> 2)) * ((k & 1) == 0 ? 1 : -1);
-        vec4 q = texelFetch(places, clamp(p + ((k & 2) == 0 ? ivec2(way, 0) : ivec2(0, way)), ivec2(0), textureSize(places, 0) - 1), 0);
-        if (q.w <= 0.0) continue;
-        float a = dot(q.xyz - here.xyz, t1), b = dot(q.xyz - here.xyz, t2), dw = q.w - here.w;
-        aa += a * a;
-        ab += a * b;
-        bb += b * b;
-        ga += a * dw;
-        gb += b * dw;
-        any = any || dw != 0.0;
+    vec3 up = cross(t1, t2);
+    ivec2 last = textureSize(places, 0) - 1;
+    for (int side = 0; side < 4; ++side) {
+        ivec2 way = side == 0 ? ivec2(1, 0) : side == 1 ? ivec2(-1, 0) : side == 2 ? ivec2(0, 1) : ivec2(0, -1);
+        for (int far = 1; far <= 4; far *= 2) {
+            vec4 q = texelFetch(places, clamp(p + way * far, ivec2(0), last), 0);
+            vec3 to = q.xyz - here.xyz;
+            float off = dot(to, up);
+            if (q.w <= 0.0 || off * off > 0.5 * dot(to, to)) break;
+            float a = dot(to, t1), b = dot(to, t2), dw = q.w - here.w;
+            aa += a * a;
+            ab += a * b;
+            bb += b * b;
+            ga += a * dw;
+            gb += b * dw;
+            any = any || dw != 0.0;
+            if (abs(dw) * 255.0 >= 3.5) break;
+        }
     }
     float det = aa * bb - ab * ab;
     if (!any || !(det > 1e-4 * aa * bb)) return vec3(0.0);
