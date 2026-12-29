@@ -164,9 +164,11 @@ expect_value active_part == 0
 key ctrl+z
 wait 0.3
 expect_value parts == 1
-run redo
+key ctrl+y
+wait 0.3
 expect_value parts == 2
-run redo
+key ctrl+y
+wait 0.3
 expect_value parts == 3
 # Commands from outside the panel (console, AI link) in a new session: the shape is made on a worker, and the command waits for it.
 run new_sphere subdivisions=5

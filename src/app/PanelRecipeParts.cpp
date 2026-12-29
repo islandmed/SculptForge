@@ -346,14 +346,19 @@ void App::closeRecipeParts() {
 }
 
 // Undo on the sculpt right after Done: the part placed last goes again (Redo brings it back), or its last changes do.
-bool App::recipePartUndo() {
+bool App::recipePartUndoable() const { // (asked every frame: the Undo button and its shortcut are off while there is nothing to undo)
     if (!recipeParts_ || recipePartsOpen() || recipeParts_->left.empty()) return false;
-    const State::Left l = recipeParts_->left.back();
+    const State::Left& l = recipeParts_->left.back();
     const int part = partIndex(doc_, l.part), host = partIndex(doc_, l.host);
-    if (part < 0 || host != doc_.activePart || host < 0) return false;
-    if (!(Document::stackMark(doc_.partUndo(part)) == l.partMark) || !(Document::stackMark(doc_.partUndo(host)) == l.hostMark)) return false;
+    return part >= 0 && host >= 0 && host == doc_.activePart && Document::stackMark(doc_.partUndo(part)) == l.partMark &&
+           Document::stackMark(doc_.partUndo(host)) == l.hostMark;
+}
+
+bool App::recipePartUndo() {
+    if (!recipePartUndoable()) return false;
+    const State::Left l = recipeParts_->left.back();
     recipeParts_->left.pop_back();
-    runCommand("part_select", {{"index", double(part)}});
+    runCommand("part_select", {{"index", double(partIndex(doc_, l.part))}});
     if (!lastCommandOk_) return true;
     while (partIndex(doc_, l.part) >= 0 && doc_.activePartInfo().id == l.part && doc_.undo.undoCount() > l.floor) {
         if (UndoRecord* step = doc_.undo.lastUndo(); step && step->part && step->part->id == l.part) // (it may lead to the part placed before)
@@ -368,12 +373,16 @@ bool App::recipePartUndo() {
 }
 
 // Several taken away by Undo wait at the sculpt: once the first is back, with nothing of its own left to redo, Redo goes on with the next.
-void App::recipePartRedo() {
-    if (!recipeParts_ || recipePartsOpen() || doc_.canRedo() || !doc_.awayRedo.step) return;
+bool App::recipePartRedoable() const {
+    if (!recipeParts_ || recipePartsOpen() || doc_.canRedo() || !doc_.awayRedo.step) return false;
     const std::vector<uint32_t>& taken = recipeParts_->taken;
     const int at = partIndex(doc_, doc_.awayRedo.activeId);
-    if (at < 0 || at == doc_.activePart || std::find(taken.begin(), taken.end(), doc_.awayRedo.step->id) == taken.end()) return;
-    if (Document::stackMark(doc_.partUndo(at)) == doc_.awayRedo.at) runCommand("part_select", {{"index", double(at)}});
+    return at >= 0 && at != doc_.activePart && std::find(taken.begin(), taken.end(), doc_.awayRedo.step->id) != taken.end() &&
+           Document::stackMark(doc_.partUndo(at)) == doc_.awayRedo.at;
+}
+
+void App::recipePartRedo() {
+    if (recipePartRedoable()) runCommand("part_select", {{"index", double(partIndex(doc_, doc_.awayRedo.activeId))}});
 }
 
 // What Join and Cut out made is shown alone because the two it was made of are hidden: that isn't Solo to the user.

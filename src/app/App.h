@@ -4539,6 +4539,8 @@ private:
     int partsCommandNow_ = 0;                              // > 0: the panel's own command, never put off
     bool startPartsCommand(const std::string& name, const Args& args);
     void pollPartsCommand();
+    bool recipePartUndoable() const;
+    bool recipePartRedoable() const;
     bool recipePartUndo();              // Undo right after Done; true when it did something
     void recipePartRedo();              // before Redo: to the sculpt where the next part it took away waits
     bool recipePartResultShown() const; // the active Part is what Join or Cut out made
@@ -4683,8 +4685,8 @@ private:
     void replayHeldPointer();
     bool strokeDraining() const;
     // Something Undo can take back: a stroke still being placed counts (the first one has no step in the history yet).
-    bool undoAvailable() const { return doc_.undo.canUndo() || strokeDraining() || (polyMode_ && polySelHistory_.canUndo(doc_)); }
-    bool redoAvailable() const { return doc_.canRedo() || (polyMode_ && polySelHistory_.canRedo(doc_)); }
+    bool undoAvailable() const { return doc_.undo.canUndo() || recipePartUndoable() || strokeDraining() || (polyMode_ && polySelHistory_.canUndo(doc_)); }
+    bool redoAvailable() const { return doc_.canRedo() || (polyMode_ && polySelHistory_.canRedo(doc_)) || recipePartRedoable(); }
 public:
     bool solverStuck() const { return solverStuck_; }
     void runInteractive(const std::function<void()>& run) { // a menu item: as a shortcut (drainQueue_)

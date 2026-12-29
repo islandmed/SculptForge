@@ -6796,8 +6796,8 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::ExpectValue: {
         if (!need(3)) return false;
-        bool known = false;
-        query(w[1], known);
+        bool known = w[1].rfind("recipe_parts_send_", 0) == 0; // (these do something when read: not while the script loads)
+        if (!known) query(w[1], known);
         if (!known && !rememberedNames_.count(w[1])) {
             error = "unknown value '" + w[1] + "'";
             return false;
