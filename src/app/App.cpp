@@ -996,6 +996,11 @@ int App::runUiTest(int w, int h, int fps) {
         if (!videoOk) return 1;
     }
     demo_->printProfile();
+    if (const size_t wrong = renderer_.viewStoodWrong()) { // (SF_VIEW_STANDS=check, whatever the test is of; a take: BenchTake.cpp)
+        std::fprintf(stderr, "FAIL %s: %zu of %zu views that stood were not the ones to draw\n", options_.uiTest.c_str(), wrong, renderer_.viewStood());
+        return 1;
+    }
+    if (renderer_.viewStood()) SDL_Log("view: %zu times the one that stands, 0 of them wrong where checked", renderer_.viewStood());
     const std::string known = xfailLine(options_.uiTest);
     if (!known.empty()) {
         for (const auto& f : demo_->failures()) std::fprintf(stderr, "known failure: %s\n", f.c_str());
@@ -1354,6 +1359,7 @@ int App::run() {
     if (!options_.benchmarkScript.empty()) { // a take, in real time in this loop (BenchTake.cpp)
         if (!startTake()) return 1;
     } else if (options_.benchmark) startProofMode(); // runs in this loop (ProofMode.cpp)
+    if (!drawingThreadFirst()) SDL_Log("The drawing thread stays at the workers' priority: the system refuses more");
     if (g_wakeEvent == 0) g_wakeEvent = SDL_RegisterEvents(1);
     restorePanelWindows(); // the panels last session kept in windows of their own (PanelWindows.cpp)
     // Dabs are queued and placed within a time budget each frame (strokeTo). SF_STROKE_IMMEDIATE=1 places them all
@@ -1877,7 +1883,9 @@ int App::run() {
         renderer_.setPictureWanted(screenFirstOn());
         renderer_.setPictureAhead(screenFirstAhead(), screenFirstSoon());
         screenFirstWaiting();
+        renderer_.setViewMayStand(!perf_.movingNow && (!pictureWaiting_.empty() || afterLiftBusy())); // (at rest, a stroke on its way: the frames go on for it alone)
         drawSceneViews(fbW, fbH, samples); // the view, or both panes of a split view (SplitView.cpp)
+        undoFrameDrawn(fbW, fbH, samples);
         if (static const bool watch = std::getenv("SF_AFTER_LIFT_FRAMES") != nullptr; watch) afterLiftWatch();
         if (pictureFrame_ == PictureFrame::Asked) pictureFrame_ = PictureFrame::Drawn, redrawIn(0.0);
         if (std::exchange(viewShotAsked_, false))
@@ -2863,6 +2871,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         pressAt_ = button == SDL_BUTTON_LEFT ? SDL_GetTicksNS() : 0;
         pressIntoLevels_ = pressAt_ && renderer_.levelsBeingMade();
     }
+    if (pictureLiftWaits_ && navMoveForPress(button) >= 0) drainStrokeDabs(0.0); // (the view is about to turn: the stroke ends first)
     if (screenFirstPress(x, y, button)) return; // (strokes on the picture still being laid: ScreenFirst.cpp)
     if (holdingPointer_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
         if (!holdingPointer_) drainQueue_.emplace_back(kHeldPress, Args{});
@@ -3552,7 +3561,7 @@ void App::onMouseUp() {
     if (drag_ == Drag::Stroke && haveLastDab_ && !asyncStroke_) noteStrokePoint(lastDabCentre_);
     if (drag_ == Drag::SizeScrub) status_ = drawSizeStatus();
     if (drag_ == Drag::Stroke && maskClickPending_) maskClickRelease(); // Ctrl+click: blur / sharpen the mask
-    else if (drag_ == Drag::Stroke && screenFirst_ != ScreenFirst::Off && interactiveStrokes_ && screenFirstRelease()) {
+    else if (drag_ == Drag::Stroke && screenFirst_ != ScreenFirst::Off && interactiveStrokes_ && screenFirstRelease(true)) {
         if (doc_.mesh.micro) screenFirstFlush(); // (now, in this frame: a Micro level is drawn from the very heights and points a lay moves)
     } else if (drag_ == Drag::Stroke && liveMoveRelease()) {
     } else if (drag_ == Drag::Stroke && asyncStroke_) {
@@ -3764,6 +3773,7 @@ std::shared_ptr<const PartBlendField> App::blendPartsAtStroke(float x, float y, 
 }
 
 void App::beginStroke(float x, float y, const RayHit& pressHit) {
+    if (pictureLiftWaits_) drainStrokeDabs(0.0); // (a stroke begun any other way than by a press: the one still catching up gets its dabs first, this one clears the queue)
     RayHit hit = pressHit; // (Blend across Parts may merge the Part first: the stroke then starts on the merged one)
     if (storeSculptLocked()) { // a members-only store build with its gate closed (PanelStoreMembership.cpp; normally no input gets here)
         drag_ = Drag::Orbit;
@@ -4133,8 +4143,24 @@ void App::drainStrokeDabs(double budgetSeconds) {
     if (waited) cutWaitingSamples();
     if (waited && asyncStroke_) return; // (no picture to be had: the solver thread places them, as any stroke's)
     if (screenFirst_ == ScreenFirst::Painting) { // (nothing below: the solver thread may own the mesh)
-        while (!dabQueue_.empty()) dabAt(dabQueue_.pop());
+        // A frame places dabs for 12 ms, one at least, the rest the next frame: once a dab costs more than the pen brings, a frame that placed all that
+        // waited grew longer than the one before. At the lift, and where there are no frames (scripts), all of them.
+        constexpr uint64_t kPictureDabNs = 12'000'000;
+        const uint64_t t0 = SDL_GetTicksNS();
+        int placed = 0;
+        const Camera now = camera_; // (the pen up: the dabs still waiting are on the view it was drawn on, whatever it has been turned to since)
+        if (pictureLiftWaits_) camera_ = screenFirstCamera_;
+        do
+            dabAt(dabQueue_.pop()), ++placed;
+        while (!dabQueue_.empty() && (budgetSeconds <= 0.0 || SDL_GetTicksNS() - t0 < kPictureDabNs));
+        camera_ = now;
+        pictureDrainWorstDabs_ = std::max(pictureDrainWorstDabs_, placed);
+        pictureDrainWorstMs_ = std::max(pictureDrainWorstMs_, double(SDL_GetTicksNS() - t0) * 1e-6);
         notePressDab();
+        if (pictureLiftWaits_ && dabQueue_.empty()) { // (the pen is up: that was its last dab)
+            screenFirstRelease();
+            if (!drainQueue_.empty()) pictureFrame_ = PictureFrame::Asked, redrawIn(0.0); // (a press held meanwhile: onto the picture once it is drawn)
+        }
         return;
     }
     // A widen of a Micro level's range (MicroMesh::widen) that takes the frame's budget ends its frame's dabs, and the
@@ -4441,6 +4467,13 @@ void App::runCommand(const std::string& name, const Args& args) {
     // A Push along curve drag holds vertex indices of the Part and shows a preview on it: a command (a key, the AI link)
     // that lands mid-drag drops the drag first, so it never remeshes, switches or saves under it.
     if (tubeDrag_.pushing) tubeCancel();
+    // A stroke not on the mesh yet goes at once, whoever asks, and comes back as it was: nobody waits for what is thrown away.
+    if ((name == "undo" && screenFirstUndo()) || (name == "redo" && screenFirstRedo())) {
+        crashlog::action(name);
+        status_ = name == "undo" ? "Undone" : "Redone";
+        lastCommandOk_ = true;
+        return;
+    }
     if (interactiveCommand_ > 0 && macros_.runDepth == 0 && commandSource_.empty() && (strokeDraining() || !drainQueue_.empty())) {
         drainQueue_.emplace_back(name, args);
         status_ = drainStatus();

@@ -171,6 +171,11 @@ UndoBatchScope::UndoBatchScope(bool join)
     : id_(join && gBatch.load() ? gBatch.load() : nextUndoSeq()), previous_(gBatch.exchange(id_)) {}
 UndoBatchScope::~UndoBatchScope() { gBatch = previous_; }
 
+uint64_t UndoStack::anotherForgotten() {
+    static std::atomic<uint64_t> last{0};
+    return ++last;
+}
+
 void UndoStack::push(UndoRecord record) {
     if (record.empty()) return;
     record.seq = nextUndoSeq();
@@ -180,6 +185,7 @@ void UndoStack::push(UndoRecord record) {
     if (listener) listener->undoPushed(undo_.back(), redo_);
     redo_.clear();
     ++revision_;
+    forgotten_ = anotherForgotten();
     enforceBudget();
 }
 
@@ -345,6 +351,7 @@ bool UndoStack::redo(Mesh& mesh, BVH& bvh) {
 }
 
 void UndoStack::dropRedo() {
+    forgotten_ = anotherForgotten();
     if (listener) listener->redoDropped(redo_); // (also with nothing to redo: a timeline keeps side branches)
     if (redo_.empty()) return;
     redo_.clear();
@@ -352,6 +359,7 @@ void UndoStack::dropRedo() {
 }
 
 void UndoStack::clear() {
+    forgotten_ = anotherForgotten();
     undo_.clear();
     redo_.clear();
     retainedBase_ = 0;

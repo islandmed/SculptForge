@@ -9,6 +9,7 @@
 #include "app/DabPick.h"
 #include "core/Micro.h"
 #include "core/ScreenSculpt.h"
+#include "core/ScreenSculptAhead.h"
 #include "core/ScreenSculptRay.h"
 
 #include <tuple>
@@ -25,7 +26,7 @@ struct PicturePickFrom {
 class PicturePick : public ScreenSculpt::Picker {
 public:
     // `mesh` and `tree` as they are before the stroke: borrowed. Nobody may change them while this lives; if somebody does, holds() says so before they are looked at (of a mesh that had no marks waiting: lend no other).
-    PicturePick(const PicturePickFrom& from, const Mesh& mesh, const BVH& tree, const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}) : from_(from), mesh_(&mesh), tree_(&tree), was_(now()), weighs_(weight || atReach) { ray_.begin(mesh, tree, weight, atReach); }
+    PicturePick(const PicturePickFrom& from, const Mesh& mesh, const BVH& tree, const ScreenSculpt::Weight& weight = {}, const ScreenSculpt::Weight& atReach = {}, const ScreenSculpt::Weight& imageWeight = {}, const ScreenSculpt::Weight& imageAtReach = {}) : from_(from), mesh_(&mesh), tree_(&tree), was_(now()), weighs_(weight || atReach || imageWeight || imageAtReach) { ray_.begin(mesh, tree, weight, atReach, imageWeight, imageAtReach); }
     bool holds() const override { return now() == was_; }
     bool pick(const ScreenSculpt::Dab& d, bool shown, ScreenSculpt::Picked& out) override {
         DabPickFrom f = from_.pick;
@@ -40,13 +41,23 @@ public:
         return true;
     }
     void laid(const ScreenSculpt::OnMesh& dab) override { ray_.add(dab); }
-    void within(const glm::vec3& centre, float radius, std::vector<uint32_t>& points) const override { tree_->queryVertices(*mesh_, centre, radius, points); }
-    float moved(const glm::vec3& centre, float radius) const override { return ray_.moved(centre, radius); }
+    void mirrored(const SymCopy& copy) override { ray_.mirror(copy); }
+    // What has been laid beside the mesh of the dabs so far (MeshRay::laid): between two dabs, any time.
+    void ahead(std::shared_ptr<const LayAhead::Seen> seen) { ray_.laid(std::move(seen)); }
+    float moved(const glm::vec3& centre, float radius, size_t since = 0) const override { return ray_.moved(centre, radius, since); }
+    size_t dabsLaid() const override { return ray_.dabsLaid(); }
+    void within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points) override {
+        if (ray_.ready()) return ray_.within(centre, radius, keep, points);
+        tree_->queryVertices(*mesh_, centre, radius, points);
+        std::erase_if(points, [&](uint32_t v) { return !keep(v); });
+    }
     Stands point(uint32_t v) override {
         const MeshRay::At& at = ray_.at(v);
-        return {at.x, at.normal, at.lean, at.weight};
+        return {at.x, at.normal, at.lean, at.weight, at.otherWeight, at.otherLean};
     }
-    void ask(std::span<const uint32_t> points) override { ray_.ask(points); }
+    glm::vec3 place(uint32_t v) override { return ray_.place(v); }
+    void ask(std::span<const uint32_t> points, const glm::vec3& centre, float radius) override { ray_.ask(points, centre, radius); }
+    void normals(std::span<const uint32_t> points, glm::vec3* out) override { ray_.normals(points, out); }
     bool weighs() const override { return weighs_; }
 
 private:

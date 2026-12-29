@@ -411,6 +411,8 @@ public:
         if (quadPartners.empty()) return neighbors(v);
         return quadNeighbors(v);
     }
+    // neighbors() and vertexTriangles() may be asked: rebuildTopology() has run for these vertices.
+    bool hasRings() const { return implicit_ || vtOffsets_.size() == positions.size() + 1; }
     // True when the adjacency follows from the subdivision level this mesh is (see rebuildTopology).
     bool implicitAdjacency() const { return bool(implicit_); }
 

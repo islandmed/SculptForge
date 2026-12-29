@@ -98,7 +98,7 @@ const char* libraryTabFolder(LibraryTab tab) {
     case LibraryTab::Splats:
         return "Splats";
     case LibraryTab::QuickSave:
-        return "QuickSave";
+        return snapshotFolder(kBetaSnapshots);
     default:
         return "";
     }
@@ -259,6 +259,16 @@ std::vector<AssetEntry> listFolder(const std::string& dir, const std::function<A
 // FolderScanner
 // ---------------------------------------------------------------------------
 
+namespace {
+// A folder's time stamp as the file system keeps it, only ever compared with another one: in whole seconds a file added within the second of
+// the last scan would stay unseen until something else changes the folder.
+int64_t folderStamp(const std::string& dir) {
+    std::error_code ec;
+    const auto t = fs::last_write_time(fsPath(dir), ec);
+    return ec ? 0 : int64_t(t.time_since_epoch().count());
+}
+} // namespace
+
 FolderScanner::~FolderScanner() {
     for (auto& [key, l] : listings_)
         if (l.pending.valid()) l.pending.wait();
@@ -271,7 +281,7 @@ const std::vector<AssetEntry>* FolderScanner::get(const std::string& dir, const 
         l.dir = dir;
         l.accept = std::move(accept);
         l.newestFirst = newestFirst;
-        l.stamp = modifiedTime(dir);
+        l.stamp = folderStamp(dir);
         l.checkedAt = now_;
         l.pending = std::async(std::launch::async,
                                [dir, a = l.accept, newestFirst] { return listFolder(dir, a, newestFirst); });
@@ -292,7 +302,7 @@ void FolderScanner::poll(double now, double recheckSeconds) {
         l.checkedAt = now;
         // A folder's time stamp changes when files are added, removed or renamed in it; files
         // rewritten in place are caught by their own time stamps in the thumbnail keys.
-        const int64_t stamp = modifiedTime(l.dir);
+        const int64_t stamp = folderStamp(l.dir);
         if (stamp == l.stamp) continue;
         l.stamp = stamp;
         l.pending = std::async(std::launch::async,

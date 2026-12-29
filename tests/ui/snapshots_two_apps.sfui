@@ -1,0 +1,36 @@
+# A beta was installed beside this app and is gone again; the library they shared is still there. Its snapshots ("QuickSave Beta", never this app's
+# folder) are listed, marked, survive a dozen of this app's own snapshots (which keep ten) and open like any other. (The stable app's half: a beta's
+# own build leaves this script out, CMakeLists.txt; the rule itself, for both, is tested in test_library.cpp quicksave_beside_a_beta.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=2
+copy data/QuickSaveOther.txt "$LIBRARY/QuickSave Beta/Beta study.sfproj"
+run save_project path="$LIBRARY/QuickSave Beta/Beta study.sfproj"
+run new_sphere subdivisions=3
+run save_project path=snapshots_two_apps.sfproj
+expect_value triangles == 1280
+
+key ,
+click "Library/Snapshots"
+wait_idle 60
+expect "Library/Beta study  (Beta)"
+click "Library/###QuickSave now"
+click "Library/###QuickSave now"
+click "Library/###QuickSave now"
+click "Library/###QuickSave now"
+click "Library/###QuickSave now"
+click "Library/###QuickSave now"
+click "Library/###QuickSave now"
+click "Library/###QuickSave now"
+click "Library/###QuickSave now"
+click "Library/###QuickSave now"
+click "Library/###QuickSave now"
+click "Library/###QuickSave now"
+expect_status Saved Snapshot
+wait 6
+wait_idle 30
+expect "Library/Beta study  (Beta)"
+shot both
+
+double_click "Library/Beta study  (Beta)"
+wait_idle 120
+expect_value triangles == 320

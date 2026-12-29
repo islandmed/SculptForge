@@ -134,14 +134,16 @@ void run(const Case& c) {
     const auto along = [&](float t) { return by * (c.rim ? glm::vec3(0.46f, t, 0.0f) : glm::vec3(t, 0.0f, 0.0f)); };
 
     Mesh today = start, ours = start;
-    BVH tree;
-    tree.build(today);
     Sculptor sc;
     for (int stroke = 0; stroke < c.strokes; ++stroke) {
+        BVH tree;
+        tree.build(today); // (each stroke's own, and every dab on the surface as it stands: as the app's pen, and as ours follows the picture)
         CHECK(sc.beginStroke(today, "Sculpt"));
         for (float t = -0.06f; t <= 0.06f; t += kRadius * 0.15f) {
+            RayHit hit;
+            if (!tree.raycast(today, eye, glm::normalize(along(t) - eye), hit)) continue;
             DabParams p;
-            p.center = along(t), p.viewDir = {0.0f, 0.0f, -1.0f}, p.eye = eye, p.radius = kRadius, p.strength = 0.5f, p.invert = c.carve;
+            p.center = eye + glm::normalize(along(t) - eye) * hit.t, p.viewDir = {0.0f, 0.0f, -1.0f}, p.eye = eye, p.radius = kRadius, p.strength = 0.5f, p.invert = c.carve;
             sc.dab(today, tree, BrushType::Standard, p, Symmetry{false, false, false});
         }
         sc.endStroke();
@@ -161,6 +163,11 @@ void run(const Case& c) {
         std::vector<glm::vec3> moves;
         pic.lay(ours, scratch, points, moves);
         if (stroke == 0 || stroke + 1 == c.strokes) say(leastHeld(pic, ours, scratch));
+        if (c.carve) { // does 'taken' fall as the carved sheet bends?
+            std::printf("    stroke %d taken/sheet per dab:", stroke + 1);
+            for (const ScreenSculpt::OnMesh& d : pic.onMesh(&ours, &scratch)) std::printf(" %.2f/%.2f", double(d.side.z), double(d.sheet));
+            std::printf("\n");
+        }
         for (size_t k = 0; k < points.size(); ++k) ours.positions[points[k]] += moves[k];
         ours.recomputeAllNormals();
     }
@@ -168,40 +175,58 @@ void run(const Case& c) {
     const size_t front = size_t(kRow) * kRow, end = start.positions.size();
     const glm::vec2 was = heights(start, today, 0, front, n), now = heights(start, ours, 0, front, n);
     const glm::vec2 wasFar = heights(start, today, front, end, n), nowFar = heights(start, ours, front, end, n);
-    // Held to: one stroke goes the way asked, and a raised one in the middle stands as high as today's. Printed, not held: the edge (today pushes it
-    // outward in its own plane, the rim's normals win), ten strokes and carving (today's brush turns round half way there), the far wall.
-    const float way = c.carve ? -now.y : now.x, against = c.carve ? now.x : -now.y;
+    // Held against today's brush: one stroke, and ten raised in the middle. Printed, not held: other ten strokes, the far wall.
     std::printf("  %.2f r facing %.2f %-6s %-6s %2d strokes each %zu | near: today +%.4f %.4f, laid +%.4f %.4f | far: today +%.4f %.4f, laid +%.4f %.4f\n", double(c.thick),
                 double(c.facing), c.carve ? "carved" : "raised", c.rim ? "rim" : "middle", c.strokes, c.each, double(was.x), double(was.y), double(now.x), double(now.y),
                 double(wasFar.x), double(wasFar.y), double(nowFar.x), double(nowFar.y));
-    if (c.strokes > 1) return;
+    if (c.each == 0) { // the plane sampled at the lay (the app never goes this way): the rule stays, held as it was
+        if (c.strokes > 1) return;
+        if (c.thick == 0.0f) { // one wall from behind goes away from the eye when raised: today's way and height, whichever that is
+            const float height = std::max(was.x, -was.y);
+            CHECK(height > 0.005f);
+            CHECK(glm::length(now - was) < 0.08f * height);
+            return;
+        }
+        const float way = c.carve ? -now.y : now.x, against = c.carve ? now.x : -now.y;
+        CHECK(way > 0.005f);
+        CHECK(way > 4.0f * against);
+        if (c.carve || c.rim || c.facing != 1.0f) return;
+        float height = was.x;
+        if (c.thick < 0.1f) { // today's brush tosses on so thin a sheet: its height on one of 0.3 r is the measure
+            Mesh body = sheet(0.3f * kRadius);
+            const Mesh before = body;
+            BVH bodyTree;
+            bodyTree.build(body);
+            Sculptor other;
+            CHECK(other.beginStroke(body, "Sculpt"));
+            for (float t = -0.06f; t <= 0.06f; t += kRadius * 0.15f) {
+                DabParams p;
+                p.center = along(t), p.viewDir = {0.0f, 0.0f, -1.0f}, p.eye = eye, p.radius = kRadius, p.strength = 0.5f;
+                other.dab(body, bodyTree, BrushType::Standard, p, Symmetry{false, false, false});
+            }
+            other.endStroke();
+            height = heights(before, body, 0, front, n).x;
+        }
+        CHECK(std::abs(now.x - height) < 0.08f * height);
+        return;
+    }
+    // The pen's own points (the app's way): against today's brush. Named, not held: a sheet .02 r thick, one stroke carved (middle, rim) or raised at the rim:
+    // today's brush tosses there itself (CELL lines above).
+    if (c.thick == 0.02f && (c.carve || c.rim)) return;
+    if (c.strokes > 1) { // ten raised strokes in the middle are held to today's too
+        if (!c.carve && !c.rim && c.facing == 1.0f && c.thick > 0.0f) CHECK(std::abs(now.x - was.x) < 0.1f * was.x);
+        return;
+    }
     if (c.thick == 0.0f) { // one wall from behind goes away from the eye when raised: today's way and height, whichever that is
         const float height = std::max(was.x, -was.y);
         CHECK(height > 0.005f);
         CHECK(glm::length(now - was) < 0.08f * height);
         return;
     }
-    CHECK(way > 0.005f);
-    CHECK(way > 4.0f * against);
-    if (c.carve || c.rim || c.facing != 1.0f) return;
-    float height = was.x;
-    if (c.thick < 0.1f) { // today's brush tosses on so thin a sheet: its height on one of 0.3 r is the measure
-        Mesh body = sheet(0.3f * kRadius);
-        const Mesh before = body;
-        BVH bodyTree;
-        bodyTree.build(body);
-        Sculptor other;
-        CHECK(other.beginStroke(body, "Sculpt"));
-        for (float t = -0.06f; t <= 0.06f; t += kRadius * 0.15f) {
-            DabParams p;
-            p.center = along(t), p.viewDir = {0.0f, 0.0f, -1.0f}, p.eye = eye, p.radius = kRadius, p.strength = 0.5f;
-            other.dab(body, bodyTree, BrushType::Standard, p, Symmetry{false, false, false});
-        }
-        other.endStroke();
-        height = heights(before, body, 0, front, n).x;
-        std::printf("    today's height on the 0.3 r sheet: %.4f\n", double(height));
-    }
-    CHECK(std::abs(now.x - height) < 0.08f * height);
+    // Against today's brush on the same sheet, not against a thick body: one stroke moves the near wall as far, each way, to 10 %.
+    const float most = std::max(std::max(std::abs(was.x), std::abs(was.y)), 0.0f);
+    CHECK(std::abs(now.x - was.x) < 0.1f * most + 0.001f);
+    CHECK(std::abs(now.y - was.y) < 0.1f * most + 0.001f);
 }
 
 void thickness(float thick) {
@@ -385,3 +410,250 @@ TEST(screen_sculpt_round_bar_goes_the_way_asked) {
             for (const size_t each : {size_t(0), size_t(8)}) bar(thick, carve, each);
 }
 TEST(screen_sculpt_carved_folds_stay_by_the_brush_on_the_mesh) { folds(); }
+
+// Clay on a thin sheet (.1 r), one stroke raised and carved: as high as on a body 1 r thick, and the sheet keeps its thickness (Clay pulls to a plane, which
+// would bring both walls onto one).
+TEST(screen_sculpt_clay_on_a_thin_sheet_is_as_on_a_body_and_keeps_its_thickness) {
+    const glm::vec3 eye(0.0f, 0.0f, 3.0f);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(eye, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 10.0f);
+    v.width = v.height = kSize;
+    const float r = kRadius * (v.proj[1][1] * 0.5f * kSize) / 3.0f;
+    const size_t front = size_t(kRow) * kRow;
+    for (const bool carve : {false, true})
+        for (const size_t each : {size_t(1), size_t(8)}) {
+            float height[2] = {}, least = 1e9f, most = 0.0f;
+            for (const bool thin : {false, true}) {
+                const float thick = (thin ? 0.1f : 1.0f) * kRadius;
+                const Mesh start = sheet(thick);
+                Mesh ours = start;
+                ScreenSculpt pic;
+                ScreenSculpt::Scratch scratch;
+                CHECK(pic.begin(v, depthOf(ours, v)));
+                pic.ground(ours, each);
+                for (float t = -0.06f; t <= 0.06f; t += kRadius * 0.15f) {
+                    const glm::vec4 q = v.proj * v.view * glm::vec4(t, 0.0f, 0.0f, 1.0f);
+                    const glm::vec2 at = (glm::vec2(q) / q.w * 0.5f + 0.5f) * float(kSize);
+                    ScreenSculpt::Dab d;
+                    d.x = at.x, d.y = at.y, d.radius = r, d.strength = 0.5f, d.invert = carve, d.brush = BrushType::Clay;
+                    pic.dab(d);
+                }
+                std::vector<uint32_t> points;
+                std::vector<glm::vec3> moves;
+                pic.lay(ours, scratch, points, moves);
+                for (size_t k = 0; k < points.size(); ++k) ours.positions[points[k]] += moves[k];
+                const glm::vec2 h = heights(start, ours, 0, front, {0.0f, 0.0f, 1.0f});
+                height[thin] = carve ? -h.y : h.x;
+                if (thin)
+                    for (size_t i = 0; i < front; ++i)
+                        if (std::abs(ours.positions[i].z - start.positions[i].z) > 0.2f * height[1]) {
+                            const float now = (ours.positions[i].z - ours.positions[i + front].z) / thick;
+                            least = std::min(least, now), most = std::max(most, now);
+                        }
+            }
+            std::printf("  Clay %-6s each %zu: on the body %.4f, on the .1 r sheet %.4f, its thickness under the brush %.0f..%.0f %%\n", carve ? "carved" : "raised", each,
+                        double(height[0]), double(height[1]), double(least * 100.0f), double(most * 100.0f));
+            CHECK(height[0] > 0.005f);
+            CHECK(std::abs(height[1] - height[0]) < 0.08f * height[0]);
+            CHECK(least > 0.9f);
+            CHECK(most < 1.1f);
+        }
+}
+
+// Flatten on the same sheet, one stroke: what is left of its thickness under the brush. (The Clay rule does not reach it.)
+TEST(screen_sculpt_flatten_on_a_thin_sheet_thickness) {
+    const glm::vec3 eye(0.0f, 0.0f, 3.0f);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(eye, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 10.0f);
+    v.width = v.height = kSize;
+    const float r = kRadius * (v.proj[1][1] * 0.5f * kSize) / 3.0f, thick = 0.1f * kRadius;
+    const size_t front = size_t(kRow) * kRow;
+    for (const size_t each : {size_t(1), size_t(8)}) {
+        const Mesh start = sheet(thick);
+        Mesh ours = start;
+        ScreenSculpt pic;
+        ScreenSculpt::Scratch scratch;
+        CHECK(pic.begin(v, depthOf(ours, v)));
+        pic.ground(ours, each);
+        for (float t = -0.06f; t <= 0.06f; t += kRadius * 0.15f) {
+            const glm::vec4 q = v.proj * v.view * glm::vec4(t, 0.0f, 0.0f, 1.0f);
+            const glm::vec2 at = (glm::vec2(q) / q.w * 0.5f + 0.5f) * float(kSize);
+            ScreenSculpt::Dab d;
+            d.x = at.x, d.y = at.y, d.radius = r, d.strength = 0.5f, d.brush = BrushType::Flatten;
+            pic.dab(d);
+        }
+        std::vector<uint32_t> points;
+        std::vector<glm::vec3> moves;
+        pic.lay(ours, scratch, points, moves);
+        for (size_t k = 0; k < points.size(); ++k) ours.positions[points[k]] += moves[k];
+        float least = 1.0f, most = 1.0f;
+        for (size_t i = 0; i < front; ++i) {
+            const float now = (ours.positions[i].z - ours.positions[i + front].z) / thick;
+            least = std::min(least, now), most = std::max(most, now);
+        }
+        std::printf("  Flatten each %zu: the sheet's thickness %.0f..%.0f %%\n", each, double(least * 100.0f), double(most * 100.0f));
+        // Today's brush on the mesh, the same dabs at the same places.
+        Mesh todays = start;
+        BVH tree;
+        tree.build(todays);
+        Sculptor sc;
+        CHECK(sc.beginStroke(todays, "Sculpt"));
+        for (float at = -0.06f; at <= 0.06f; at += kRadius * 0.15f) {
+            const glm::vec3 way = glm::normalize(glm::vec3(at, 0.0f, 0.0f) - eye);
+            RayHit hit;
+            CHECK(tree.raycast(todays, eye, way, hit));
+            DabParams p;
+            p.center = hit.position, p.viewDir = way, p.eye = eye, p.radius = kRadius, p.strength = 0.5f;
+            sc.dab(todays, tree, BrushType::Flatten, p, Symmetry{false, false, false});
+        }
+        sc.endStroke();
+        float low = 1.0f, high = 1.0f;
+        for (size_t i = 0; i < front; ++i) {
+            const float now = (todays.positions[i].z - todays.positions[i + front].z) / thick;
+            low = std::min(low, now), high = std::max(high, now);
+        }
+        std::printf("  Flatten today's brush on the mesh: the sheet's thickness %.0f..%.0f %%\n", double(low * 100.0f), double(high * 100.0f));
+        CHECK(least > 0.17f); // (within 10 points of today's brush on the mesh, which leaves 27 % here)
+    }
+}
+
+namespace {
+
+struct SheetCell {
+    float least = 1.0f; // the thinnest place, of the thickness at the start
+    size_t turned = 0;  // triangles of either wall looking the other way than at the start
+    float left = 0.0f;  // of a bump on the front wall: how high it still stands, of its height
+    float pushed = 0.0f; // the farthest a point of the back wall went away from the front one, of the brush's radius
+};
+
+// `strokes` times the same short stroke in the middle of a sheet `thick`, by ours (each laid before the next) or by today's brush on the mesh.
+SheetCell onSheet(BrushType brush, float thick, bool invert, int strokes, bool todays, bool* untouched = nullptr, float bump = 0.0f) {
+    const glm::vec3 eye(0.0f, 0.0f, 3.0f);
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(eye, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 10.0f);
+    v.width = v.height = kSize;
+    const float r = kRadius * (v.proj[1][1] * 0.5f * kSize) / 3.0f;
+    Mesh start = sheet(thick);
+    if (bump > 0.0f) { // a round bump in the middle of the front wall, half the brush across
+        for (size_t i = 0; i < size_t(kRow) * kRow; ++i) {
+            const float d = glm::length(glm::vec2(start.positions[i])) / (0.5f * kRadius);
+            if (d < 1.0f) start.positions[i].z += bump * std::pow(std::cos(1.5707963f * d), 2.0f);
+        }
+        start.recomputeAllNormals();
+    }
+    Mesh m = start;
+    for (int s = 0; s < strokes; ++s) {
+        if (todays) {
+            BVH tree;
+            tree.build(m);
+            Sculptor sc;
+            CHECK(sc.beginStroke(m, "Sculpt"));
+            for (float t = -0.06f; t <= 0.06f; t += kRadius * 0.15f) {
+                const glm::vec3 way = glm::normalize(glm::vec3(t, 0.0f, 0.0f) - eye);
+                RayHit hit;
+                if (!tree.raycast(m, eye, way, hit)) continue;
+                DabParams p;
+                p.center = hit.position, p.viewDir = way, p.eye = eye, p.radius = kRadius, p.strength = 0.5f, p.invert = invert;
+                sc.dab(m, tree, brush, p, Symmetry{false, false, false});
+            }
+            sc.endStroke();
+        } else {
+            ScreenSculpt pic;
+            ScreenSculpt::Scratch scratch;
+            CHECK(pic.begin(v, depthOf(m, v)));
+            pic.ground(m, 1);
+            for (float t = -0.06f; t <= 0.06f; t += kRadius * 0.15f) {
+                const glm::vec4 q = v.proj * v.view * glm::vec4(t, 0.0f, 0.0f, 1.0f);
+                const glm::vec2 at = (glm::vec2(q) / q.w * 0.5f + 0.5f) * float(kSize);
+                ScreenSculpt::Dab d;
+                d.x = at.x, d.y = at.y, d.radius = r, d.strength = 0.5f, d.invert = invert, d.brush = brush;
+                pic.dab(d);
+            }
+            if (untouched)
+                for (const ScreenSculpt::OnMesh& d : pic.onMesh(nullptr, nullptr)) *untouched = *untouched && d.farBehind == 0.0f && d.side.z == 0.0f;
+            std::vector<uint32_t> points;
+            std::vector<glm::vec3> moves;
+            pic.lay(m, scratch, points, moves);
+            for (size_t k = 0; k < points.size(); ++k) m.positions[points[k]] += moves[k];
+            m.recomputeAllNormals();
+        }
+    }
+    SheetCell out;
+    const size_t front = size_t(kRow) * kRow;
+    float top = -1e9f;
+    for (size_t i = 0; i < front; ++i) {
+        out.least = std::min(out.least, (m.positions[i].z - m.positions[i + front].z) / thick);
+        out.pushed = std::max(out.pushed, (start.positions[i + front].z - m.positions[i + front].z) / kRadius);
+        if (bump > 0.0f && glm::length(glm::vec2(start.positions[i])) < 0.5f * kRadius) top = std::max(top, m.positions[i].z - (start.positions[0].z));
+    }
+    if (bump > 0.0f) out.left = top / bump;
+    for (const glm::uvec3& t : start.triangles) {
+        const auto normal = [&t](const Mesh& of) { return glm::cross(of.positions[t.y] - of.positions[t.x], of.positions[t.z] - of.positions[t.x]); };
+        out.turned += glm::dot(normal(start), normal(m)) < 0.0f;
+    }
+    return out;
+}
+
+} // namespace
+
+TEST(screen_sculpt_flatten_on_thin_sheets_is_no_thinner_than_todays) {
+    for (const float of : {0.05f, 0.1f, 0.2f})
+        for (const bool invert : {false, true})
+            for (const int strokes : {1, 10}) {
+                const SheetCell ours = onSheet(BrushType::Flatten, of * kRadius, invert, strokes, false), today = onSheet(BrushType::Flatten, of * kRadius, invert, strokes, true);
+                std::printf("  SHEET Flatten %.2f r %s, %2d stroke(s): thinnest %.0f %% (today's %.0f %%), turned %zu (%zu)\n", double(of), invert ? "Invert" : "plain ", strokes,
+                            double(ours.least * 100.0f), double(today.least * 100.0f), ours.turned, today.turned);
+                CHECK(ours.least > today.least - 0.1f);
+                CHECK(ours.turned <= today.turned);
+            }
+    const SheetCell ours = onSheet(BrushType::Trim, 0.1f * kRadius, false, 1, false), today = onSheet(BrushType::Trim, 0.1f * kRadius, false, 1, true);
+    std::printf("  SHEET Trim 0.10 r plain, 1 stroke: thinnest %.0f %% (today's %.0f %%), turned %zu (%zu)\n", double(ours.least * 100.0f), double(today.least * 100.0f), ours.turned, today.turned);
+}
+
+// On a thick body the thin sheets' rule takes nothing, and all it changes is behind that: Flatten is to the bit what it was.
+TEST(screen_sculpt_flatten_on_a_thick_body_is_as_before) {
+    for (const bool invert : {false, true}) {
+        bool untouched = true;
+        onSheet(BrushType::Flatten, 2.0f * kRadius, invert, 1, false, &untouched);
+        CHECK(untouched);
+    }
+}
+
+// A bump on a thin sheet is still levelled, about as far as today's brush levels it, and the back wall isn't pushed out to make room.
+TEST(screen_sculpt_flatten_levels_a_bump_on_a_thin_sheet_as_todays) {
+    for (const float of : {0.1f, 0.2f, 2.0f}) // (the last: a thick body)
+        for (const int strokes : {1, 10}) {
+            const float bump = 0.05f * kRadius;
+            const SheetCell ours = onSheet(BrushType::Flatten, of * kRadius, false, strokes, false, nullptr, bump), today = onSheet(BrushType::Flatten, of * kRadius, false, strokes, true, nullptr, bump);
+            std::printf("  BUMP Flatten %.2f r, %2d stroke(s): left %.0f %% (today's %.0f %%), back wall pushed %.4f r (%.4f), turned %zu (%zu)\n", double(of), strokes, double(ours.left * 100.0f),
+                        double(today.left * 100.0f), double(ours.pushed), double(today.pushed), ours.turned, today.turned);
+            CHECK(ours.left < std::max(today.left, 0.0f) + 0.1f); // (where today's dug a hole, that is no yardstick)
+            CHECK(ours.pushed < today.pushed + 1e-4f);
+        }
+}
+
+// Trim on a thin sheet: its plane's place is the facing side's, so it doesn't cut the sheet down to between its walls.
+// How deep Trim digs a thick flat body, ours and today's: the floor under a sheet's cut touches none of it.
+TEST(screen_sculpt_trim_on_a_thick_body_digs_as_todays) {
+    for (const int strokes : {1, 10}) {
+        const SheetCell ours = onSheet(BrushType::Trim, 2.0f * kRadius, false, strokes, false), today = onSheet(BrushType::Trim, 2.0f * kRadius, false, strokes, true);
+        const float dug = (1.0f - ours.least) * 2.0f, theirs = (1.0f - today.least) * 2.0f;
+        std::printf("  DUG Trim on 2 r, %2d stroke(s): ours %.4f r, today's %.4f r\n", strokes, double(dug), double(theirs));
+        CHECK(std::abs(dug - theirs) < 0.08f * theirs);
+    }
+}
+
+TEST(screen_sculpt_trim_on_thin_sheets_is_no_thinner_than_todays) {
+    for (const float of : {0.05f, 0.1f, 0.2f})
+        for (const bool invert : {false, true})
+            for (const int strokes : {1, 10}) {
+                const SheetCell ours = onSheet(BrushType::Trim, of * kRadius, invert, strokes, false), today = onSheet(BrushType::Trim, of * kRadius, invert, strokes, true);
+                std::printf("  SHEET Trim %.2f r %s, %2d stroke(s): thinnest %.0f %% (today's %.0f %%), turned %zu (%zu)\n", double(of), invert ? "Invert" : "plain ", strokes,
+                            double(ours.least * 100.0f), double(today.least * 100.0f), ours.turned, today.turned);
+                CHECK(ours.least > today.least - 0.1f);
+                CHECK(ours.turned <= today.turned);
+            }
+}

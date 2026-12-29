@@ -1145,11 +1145,18 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "picture_strokes") return app_.screenFirstOn() ? 1.0 : 0.0; // the new strokes are on
     if (name == "picture_strokes_before") return app_.pictureWhy_.empty() ? 0.0 : 1.0; // the last stroke on a heavy model went the way it did before
+    if (name == "picture_press_twins") return double(app_.pictureTwinPresses_); // presses of mirrored strokes that had the mirrored points' list
     if (name == "picture_strokes_laid") return double(app_.pictureLaid_); // painted on the picture and on the mesh now, since the start
     if (name == "clay_deep_picture") return double(app_.pictureKeptDeep_); // points of the last stroke laid that Clay found far below its plane and weighs by where: a stroke of the picture
     if (name == "clay_deep_mesh") return double(app_.doc_.sculptor.clayKeptDeep()); // the same, of the brush on the mesh
     if (name == "dabs_thinned") return double(app_.dabsThinned_); // dabs the brush on the mesh left out to keep up with the pointer, since the start
+    if (name == "picture_strokes_not_ahead") return double(app_.pictureLaid_) - double(app_.pictureAheadUsed_.load()); // ... of them, those without a dab laid beside the pen
+    if (name == "picture_dabs_again_ahead") return app_.pictureAhead_ ? double(app_.pictureAhead_->doneAgain()) : 0.0; // dabs of the stroke in hand done again beside the pen by now
+    if (name == "picture_strokes_again_ahead") return double(app_.pictureAgainAhead_.load()); // begun on a standing picture and done again beside the pen, all or part
     if (name == "picture_strokes_waiting") return double(app_.pictureStrokes_.size());
+    if (name == "picture_strokes_dropped") return double(app_.pictureDropped_); // taken back by Undo before they were on the mesh, since the start
+    if (name == "undo_frames_over") return app_.undoFramesOver(); // (SF_UNDO_FRAMES; the log has the rest)
+    if (name == "picture_strokes_undone") return double(app_.pictureUndone_.size()); // ... that Redo can bring back
     if (name == "picture_ahead_asked") return double(app_.renderer_.pictureAheadAsked()); // frames asked for to take a picture at rest, since the start: they end
     if (name == "picture_ahead_taken") return double(app_.renderer_.pictureAheadTaken());
     if (name == "picture_near_frames") return double(app_.pictureNearFrames_); // frames in which its memory is being taken as the pen comes near; 0: all there, or none asked for
@@ -1228,6 +1235,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "sdiv_levels") return double(subdivLevelCount(m));
     if (name == "antialiasing") return double(app_.uiPrefs_.antialiasing);
     if (name == "view_samples") return double(app_.perf_.samplesWanted);
+    if (name == "frames_measured") return app_.hwProfile_ ? double(app_.hwProfile_->framesMeasured) : -1.0; // (for the frame governor)
+    if (name == "frames_left_out") return app_.hwProfile_ ? double(app_.hwProfile_->framesLeftOut) : -1.0;  // (no view drawn: the picture under a stroke)
     if (name == "multithreading") return ThreadPool::shared().serial() ? 0.0 : 1.0;
     if (name == "threads") return double(ThreadPool::shared().threads()); // the shared pool's size now (workers + the caller)
     if (name == "predictive_strokes") return app_.predictiveStrokes() ? 1.0 : 0.0;
@@ -1259,6 +1268,9 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(n);
     }
     if (name == "curve_reapply_waiting") return app_.curveReapply_.curve ? 1.0 : 0.0;
+    if (name == "picture_dabs_waiting") return double(app_.dabQueue_.size());
+    if (name == "picture_drain_worst_dabs") return std::exchange(app_.pictureDrainWorstDabs_, 0); // since the last read (it resets)
+    if (name == "picture_drain_worst_ms") return std::exchange(app_.pictureDrainWorstMs_, 0.0); // since the last read (it resets)
     if (name == "longest_frame_ms") return std::exchange(longestFrameMs_, 0.0); // since the last read (it resets)
     if (name == "frame_spike") { // the longest frame over the run's own median frame, since the last read (it resets)
         std::vector<float> ms = std::exchange(frameMs_, {});
@@ -3755,6 +3767,9 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "after_lift_coarse_frames") return double(app_.afterLiftFrames_.coarseCompared);
     if (name == "after_lift_coarse_off") return double(app_.afterLiftFrames_.coarseOff);
     if (name == "after_lift_frames_off") return double(app_.afterLiftFrames_.off);
+    if (name == "view_stood") return double(app_.renderer_.viewStood());            // frames that showed the finished view again while a stroke was on its way
+    if (name == "view_drawn_waiting") return double(app_.renderer_.viewDrawnWaiting()); // ... and those that drew it
+    if (name == "view_stood_wrong") return double(app_.renderer_.viewStoodWrong()); // SF_VIEW_STANDS=check
     if (name == "after_lift_twice") return double(app_.renderer_.drawnTwice());
     if (name == "after_lift_busy") return app_.afterLiftBusy() ? 1.0 : 0.0;
     if (name == "after_lift_landings") return double(app_.renderer_.spreadCount(0)); // strokes whose way to the card was spread, ended however it did
@@ -4087,7 +4102,7 @@ void Demo::testKey(int line, const std::string& combo, int phase, int repeats) {
 // a table + switch has no depth, and a new step is a name here, an enumerator and a case.)
 enum class StepVerb { None,
     SafeArea, AndroidBack, TouchDragAt, TouchTap, TouchHold,
-    Click, JumpClick, TierCard, Hover, HoverModel, Type, TypeHere, Key, KeyDown, Hold, Stroke, ViewDrag, DragFrames, AxisClick,
+    Click, JumpClick, TierCard, Hover, HoverModel, Type, TypeHere, Key, KeyDown, Hold, Stroke, ViewDrag, DragFrames, PictureDabMs, AxisClick,
     AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, PopupLogFile, ExpectPopupLog, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint, ClickJoint,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, CameraTarget, Zoom, HideUi, ClearStatus, StoreResume, StoreClock, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
@@ -4120,6 +4135,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"stroke", StepVerb::Stroke},
         {"view_drag", StepVerb::ViewDrag},
         {"drag_frames", StepVerb::DragFrames},
+        {"picture_dab_ms", StepVerb::PictureDabMs},
         {"axis_click", StepVerb::AxisClick},
         {"axis_drag", StepVerb::AxisDrag}, {"axis_hover", StepVerb::AxisDrag},
         {"view_figure_click", StepVerb::ViewFigureClick},
@@ -4656,7 +4672,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         break;
     }
     case StepVerb::DragFrames: {
-        // drag_frames x0 y0 x1 y1 N NAME: a left drag at window fractions in N even steps, a screenshot NAME-0 (pressed,
+        // drag_frames x0 y0 x1 y1 N NAME [hold]: a left drag at window fractions in N even steps, a screenshot NAME-0 (pressed,
         // not moved yet) to NAME-N after each step; the button goes up after the last. For a drag's frames as reviewers see them.
         if (!need(6)) return false;
         const float x0 = num(1, 0), y0 = num(2, 0), x1 = num(3, 0), y1 = num(4, 0);
@@ -4684,8 +4700,14 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             run([this, at, x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * u] { const ImVec2 p = at(x, y); mouseMotion(p.x, p.y); });
             shoot(name + "-" + std::to_string(k));
         }
-        run([this] { mouseButton(false, SDL_BUTTON_LEFT); SDL_SetModState(held_); });
+        if (!(w.size() > 7 && w[7] == "hold")) // (hold: the release verb lets go)
+            run([this] { mouseButton(false, SDL_BUTTON_LEFT); SDL_SetModState(held_); });
         wait(0.1f);
+        break;
+    }
+    case StepVerb::PictureDabMs: {
+        if (!need(1)) return false;
+        run([this, n = std::max(0, int(num(1, 0)))] { app_.testPictureDabMs_ = n; });
         break;
     }
     case StepVerb::AxisClick: {
@@ -6411,6 +6433,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         // before the variable is set. Thumbnail threads are joined within the step: they are busy in most scripts'
         // first frames, and waiting frames for them there changes what later steps see (ui_coarse_lod_groups).
         steps_.push_back([this, line, name = w[1], text = value](float t) {
+            if (name == "SF_MOVE_LAY_MS") app_.layGo(); // (else this would wait for a stroke that waits for this)
             // (the stroke solver is not in backgroundBusy; other shared-pool work runs only inside a caller we wait for)
             if (app_.backgroundBusy(false) || app_.solverBusy()) {
                 SDL_Delay(10); // real work runs in real time

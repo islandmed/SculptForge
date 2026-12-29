@@ -12,6 +12,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <thread>
 
 using namespace sf;
 
@@ -111,7 +112,7 @@ TEST(library_folders_and_listing) {
     fs::remove_all(root);
     std::string err;
     CHECK(ensureUserLibrary(root.string(), err));
-    for (const char* sub : {"Projects", "Tools", "Brushes", "Alphas", "Images", "Splats", "QuickSave"})
+    for (const char* sub : {"Projects", "Tools", "Brushes", "Alphas", "Images", "Splats", libraryTabFolder(LibraryTab::QuickSave)})
         CHECK(fs::is_directory(root / sub));
     CHECK(defaultUserLibrary("/home/a/Documents", "/prefs/") ==
           (fs::path("/home/a/Documents") / "SculptForge").string());
@@ -150,6 +151,37 @@ TEST(library_folders_and_listing) {
     fs::remove_all(root);
 }
 
+// A file added in the very second of the last scan is seen at the next check (a snapshot saved, another file put beside it at once).
+TEST(library_scanner_same_second) {
+    const fs::path dir = fs::path(tempPath("sf_library_scanner"));
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    const auto second = std::chrono::floor<std::chrono::seconds>(fs::file_time_type::clock::now()) - std::chrono::hours(1);
+    const auto stamp = [&](int ms) { fs::last_write_time(dir, fs::file_time_type(second + std::chrono::milliseconds(ms))); };
+    FolderScanner scanner;
+    const auto accept = [](const std::string& p) { return fileKindForTab(LibraryTab::QuickSave, p); };
+    const auto listed = [&](double now) { // one check at `now`, and the scan it may have started
+        const std::string d = dir.string();
+        scanner.get(d, "quicksave", accept, true);
+        scanner.poll(now);
+        for (int i = 0; i < 5000 && scanner.busy(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            scanner.poll(now);
+        }
+        const auto* l = scanner.get(d, "quicksave", accept, true);
+        return l ? int(l->size()) : -1;
+    };
+    touch(dir / "first.sfproj");
+    stamp(300);
+    CHECK(listed(1) == 1);
+    touch(dir / "second.sfproj");
+    stamp(600);
+    CHECK(listed(2) == 1); // (the folder is looked at every five seconds)
+    CHECK(listed(10) == 2);
+    CHECK(listed(20) == 2); // nothing changed: the same list
+    fs::remove_all(dir);
+}
+
 TEST(quicksave_files) {
     const fs::path dir = fs::path(tempPath("sf_library_quick"));
     fs::remove_all(dir);
@@ -184,6 +216,52 @@ TEST(quicksave_files) {
     CHECK(fs::exists(dir / "my project.sfproj"));
     CHECK(pruneQuickSaves(dir.string()) == 0);
     fs::remove_all(dir);
+}
+
+// The stable app and a beta installed side by side, one library: neither deletes a snapshot of the other, whatever the order and the times.
+// "Released" apps (0.16.26 and before, and beta 1) delete from "QuickSave" whatever wrote the files there: nothing of a newer beta may lie in it.
+TEST(quicksave_beside_a_beta) {
+    const fs::path root = fs::path(tempPath("sf_library_two_apps"));
+    fs::remove_all(root);
+    const fs::path stable = root / snapshotFolder(false), beta = root / snapshotFolder(true);
+    CHECK(stable != beta && stable.filename() == "QuickSave" && beta.parent_path() == root);
+    CHECK((kBetaSnapshots ? beta : stable) == root / libraryTabFolder(LibraryTab::QuickSave)); // what quickSave() writes to and deletes from
+    CHECK((kBetaSnapshots ? stable : beta) == root / otherSnapshotFolder());
+    fs::create_directories(stable);
+    fs::create_directories(beta);
+    const auto now = fs::file_time_type::clock::now();
+    const auto save = [&](const fs::path& folder, int minute) { // one Save Snapshot of the app that owns `folder`
+        const fs::path p = fs::path(nextQuickSavePath(folder.string(), 1700000000 + minute * 60));
+        touch(p);
+        fs::last_write_time(p, now - std::chrono::minutes(1000 - minute));
+        pruneQuickSaves(folder.string());
+        return p;
+    };
+    const auto count = [](const fs::path& folder) { return std::distance(fs::directory_iterator(folder), fs::directory_iterator()); };
+    std::vector<fs::path> kept;
+    for (int i = 0; i < 4; ++i) kept.push_back(save(stable, i)); // four old ones of the stable app, the oldest of all
+    for (int i = 10; i < 25; ++i) save(beta, i);                 // then a long session in the beta
+    CHECK(count(beta) == 10 && count(stable) == 4);
+    for (const fs::path& p : kept) CHECK(fs::exists(p));
+    const fs::path last = save(beta, 25);
+    for (int i = 30; i < 45; ++i) save(stable, i); // and a long one in the stable app
+    CHECK(count(stable) == 10 && count(beta) == 10 && fs::exists(last));
+
+    // The beta is gone (its program and settings; the library stays): the stable app goes on for a long time, lists the beta's snapshots,
+    // deletes none, and each still opens.
+    Document doc;
+    doc.mesh = makeIcosphere(2);
+    std::string err;
+    const fs::path real = beta / quickSaveName(1700000000 + 26 * 60);
+    CHECK(saveProject(real.string(), doc, err));
+    fs::last_write_time(real, now - std::chrono::hours(5000)); // older than everything
+    for (int i = 50; i < 75; ++i) save(stable, i);
+    CHECK(count(stable) == 10 && count(beta) == 11 && fs::exists(real) && fs::exists(last));
+    const auto listed = listFolder(beta.string(), [](const std::string& p) { return fileKindForTab(LibraryTab::QuickSave, p); }, true);
+    CHECK(listed.size() == 11 && listed.back().kind == AssetKind::Project);
+    Document opened;
+    CHECK(!listed.empty() && loadProject(listed.back().path, opened, err) && opened.mesh.triangleCount() == doc.mesh.triangleCount());
+    fs::remove_all(root);
 }
 
 TEST(brush_popup_letter_keys) {

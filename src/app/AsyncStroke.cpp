@@ -50,7 +50,7 @@ App::StrokeSolver::StrokeSolver(App& a) : app(a) { thread_ = std::thread([this] 
 App::StrokeSolver::~StrokeSolver() {
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        quit_ = true;
+        quit_ = true, grabHeld = false;
     }
     wake_.notify_all();
     if (thread_.joinable()) thread_.join();
@@ -84,6 +84,7 @@ void App::StrokeSolver::start() {
 void App::StrokeSolver::wait() {
     // The main thread waits here for the stroke thread (it must: the mesh is the stroke's until it is done). A
     // wait of seconds is a frozen window (phoenix, Discord 11-05): say so in the log. (`batch` is only read there.)
+    grabHeld = false;
     std::unique_lock<std::mutex> lock(mutex_);
     const auto start = std::chrono::steady_clock::now();
     while (!idle_.wait_for(lock, std::chrono::seconds(2), [this] { return !busy_.load(std::memory_order_acquire); }))
@@ -135,16 +136,21 @@ void App::StrokeSolver::loop() {
             spent += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         }
         app.dabView_ = nullptr;
+        const auto hold = [&](int most) { // (tests; not for a stroke Undo took back)
+            for (int ms = 0; (ms < most || grabHeld) && !(picture && picture->turn.load() == App::PictureStroke::Dropped); ms += 5) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        };
+        if (finalize) hold(grabWaitMs);
         const bool painted = finalize && picture;
-        if (finalize && grabWaitMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(grabWaitMs));
+        bool dropped = false; // (Undo took the stroke back: no point has moved, and Undo waits for this thread, so nothing below has to run)
         if (painted) { // a stroke on the picture: ScreenFirst.cpp
             // (tests: SF_PICTURE_LAY_DELAY_MS holds the laying, so it is still under way when the next input comes)
             static const int delayMs = [] {
                 const char* v = std::getenv("SF_PICTURE_LAY_DELAY_MS");
                 return v && *v ? std::max(0, std::atoi(v)) : 0;
             }();
-            if (delayMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
-            app.screenFirstLay(*picture), picture = nullptr;
+            hold(delayMs);
+            app.screenFirstLay(*picture);
+            dropped = picture->turn.load() == App::PictureStroke::Dropped, picture = nullptr;
         }
         if (finalize && grab) {
             app.doc_.sculptor.grab(app.doc_.mesh, app.doc_.bvh, grabDelta);
@@ -158,17 +164,17 @@ void App::StrokeSolver::loop() {
             kelvinSteps.clear();
             kelvinFar = false;
         }
-        if (finalize) { // ... and what this round's own dabs left behind: else the main thread works it out, and packs those points once more
+        if (finalize && !dropped) { // ... and what this round's own dabs left behind: else the main thread works it out, and packs those points once more
             const auto t0 = std::chrono::steady_clock::now();
             app.doc_.sculptor.flushDraft(app.doc_.mesh, app.doc_.bvh);
             endWorkSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         }
         dabSeconds = batch.empty() ? 0.0 : spent / double(batch.size());
         const auto prepStart = std::chrono::steady_clock::now();
-        uploadReady = prepare && app.renderer_.prepareStrokeUpload(uploadId, app.doc_.mesh, upload, app.doc_.sculptor.strokeCurvature());
+        uploadReady = !dropped && prepare && app.renderer_.prepareStrokeUpload(uploadId, app.doc_.mesh, upload, app.doc_.sculptor.strokeCurvature());
         if (finalize && uploadReady) app.renderer_.refineStrokeBoundsInto(uploadId, app.doc_.mesh, upload);
-        if (finalize && uploadReady && painted) app.renderer_.coarseBaseInto(uploadId, app.doc_.mesh, upload);
-        if (finalize) { // (nothing moves a point after this: finishStrokeNow looks)
+        if (finalize && !dropped && uploadReady && painted) app.renderer_.coarseBaseInto(uploadId, app.doc_.mesh, upload);
+        if (finalize && !dropped) { // (nothing moves a point after this: finishStrokeNow looks)
             const Sculptor& sc = app.doc_.sculptor;
             if (forTimeline) Timeline::prepare(sc.strokePositions(), app.doc_.mesh, sc.strokeId(), allPoints, timeline);
             partBox = app.doc_.mesh.bounds();
@@ -277,9 +283,14 @@ bool App::asyncStrokeAllowed() const {
            strokeType_ != StrokeType::DragRect && strokeType_ != StrokeType::DragDot;
 }
 
+void App::layGo() {
+    if (solver_) solver_->grabHeld = false;
+}
+
 bool App::solverBusy() const { return solver_ && solver_->busy(); }
 
-bool App::strokeDraining() const { return asyncStroke_ && strokeFinishing_ && drag_ != Drag::Stroke; }
+// (pictureLiftWaits_: the pen is up and the stroke is still catching up on the picture only, nothing of it on the mesh yet)
+bool App::strokeDraining() const { return pictureLiftWaits_ || (asyncStroke_ && strokeFinishing_ && drag_ != Drag::Stroke); }
 
 void App::runDrainQueue() {
     std::vector<std::pair<std::string, Args>> queued;
@@ -317,6 +328,7 @@ bool App::settleStrokes() {
     // A held press replays as a stroke of its own, which can hold the next press again: until nothing is left.
     // (Draining is asked beside the active stroke: were it ever true alone, a replayed press would be held again each round.)
     while (doc_.sculptor.strokeActive() || strokesWaiting()) {
+        if (pictureLiftWaits_) drainStrokeDabs(0.0); // (no frame comes to place them while this waits)
         if (asyncStroke_ && solver_ && !solver_->waitFor(solverStuck_ ? 0.1 : limit)) { // (before endStroke touches anything: the stroke goes on)
             solverStuck_ = true; // (Quit after that doesn't wait a minute once more)
             return stuck();
@@ -569,6 +581,7 @@ void App::startStrokeEndWork() {
     s.grabDelta = liveMove_.delta;
     const char* wait = std::getenv("SF_MOVE_LAY_MS");
     s.grabWaitMs = wait && *wait ? std::max(0, std::atoi(wait)) : 0;
+    s.grabHeld = wait && std::string_view(wait) == "held";
     s.catchUp = false;
     s.view.camera = partCamera();
     s.view.canvas = canvasRect();

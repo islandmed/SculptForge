@@ -312,6 +312,15 @@ bool brushListWanted(const BVH& bvh, const Mesh& mesh, bool off) {
     return free == 0 || free >= need + memoryMargin(need);
 }
 
+std::span<const uint32_t> BVH::ownedUnder(uint32_t node) const {
+    uint32_t last = node; // the walk's last node under it: down the left children
+    while (nodes_[last].count == 0 && nodes_[last].first != kNoLeaf) last = nodes_[last].first;
+    const uint32_t le = leafPos_[last] + (nodes_[last].count > 0 ? 1 : 0);
+    const uint32_t from = vertBegin_[node];
+    const uint32_t to = le < leafOrder_.size() ? vertBegin_[leafOrder_[le]] : static_cast<uint32_t>(ownerVerts_.size());
+    return {ownerVerts_.data() + from, size_t(to - from)};
+}
+
 bool advanceBrushList(BVH& bvh, const Mesh& mesh, bool busy, bool off, double budgetMs) {
     if (!brushListWanted(bvh, mesh, off)) return false;
     if (busy) return true; // (waits its turn; frames come anyway while something runs)

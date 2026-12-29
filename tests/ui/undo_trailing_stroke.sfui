@@ -1,0 +1,171 @@
+# cold (the number of points that counts as heavy is read once per process)
+# A quick stroke whose dabs come later than the pen, undone right at the lift: all of it goes, none of its dabs comes after, and redo brings the whole stroke. The model is the one before, or that of the next stroke alone, to the bit.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+wait 0.2
+camera 0 0
+key f
+key x
+expect_value symmetry_x == 0
+wait_idle
+interactive_strokes picture
+brush_size 10
+click "Standard##brush.standard"
+wait 0.3
+expect_value picture_strokes == 1
+remember mesh_state_hash none
+
+# The next stroke alone.
+drag_frames 0.40 0.60 0.60 0.60 2 alone
+wait_value picture_strokes_waiting == 0 30
+wait_value stroke_draining == 0 30
+wait_idle 30
+expect_value mesh_state_hash != $none
+remember mesh_state_hash next
+run undo
+wait_idle 30
+expect_value mesh_state_hash == $none
+expect_value undo_steps == 0
+
+# The quick stroke, its dabs no dearer than they are, left alone.
+drag_frames 0.35 0.45 0.65 0.55 2 whole
+wait_value picture_dabs_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value commands_waiting == 0 60
+wait_idle 30
+expect_value mesh_state_hash != $none
+expect_value mesh_state_hash != $next
+remember mesh_state_hash whole
+run undo
+wait_idle 30
+expect_value mesh_state_hash == $none
+expect_value undo_steps == 0
+
+# Each dab 15 ms dearer: the pen lifts with many of them still to come (more than 100, so more than 1.5 s of them; the undo comes 0.1 s after the lift).
+picture_dab_ms 15
+drag_frames 0.35 0.45 0.65 0.55 2 trails
+expect_value picture_dabs_waiting > 100
+run undo
+wait 0.5
+wait_value picture_dabs_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value commands_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $none
+
+# ... and redo brings all of it, those that had not come yet too: once it has gone, and at once.
+run redo
+wait_value picture_dabs_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value commands_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $whole
+run undo
+wait_idle 30
+expect_value mesh_state_hash == $none
+drag_frames 0.35 0.45 0.65 0.55 2 trails3
+expect_value picture_dabs_waiting > 100
+run undo
+run redo
+wait_value picture_dabs_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value commands_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $whole
+run undo
+wait_idle 30
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $none
+
+# ... and the next stroke at once.
+drag_frames 0.35 0.45 0.65 0.55 2 trails2
+expect_value picture_dabs_waiting > 100
+run undo
+picture_dab_ms 0
+drag_frames 0.40 0.60 0.60 0.60 2 after
+wait_value picture_dabs_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value commands_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $next
+run undo
+wait_idle 30
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $none
+
+# The same by the keys: what a person asks for while dabs still come waits its turn, a command does not.
+picture_dab_ms 15
+drag_frames 0.35 0.45 0.65 0.55 2 keys1
+expect_value picture_dabs_waiting > 100
+key ctrl+z
+wait_value picture_dabs_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value commands_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $none
+key ctrl+shift+z
+wait_value picture_dabs_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value commands_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $whole
+key ctrl+z
+wait_value picture_dabs_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value commands_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $none
+drag_frames 0.35 0.45 0.65 0.55 2 keys2
+expect_value picture_dabs_waiting > 100
+key ctrl+z
+key ctrl+shift+z
+wait_value picture_dabs_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value commands_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $whole
+key ctrl+z
+wait_value picture_dabs_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value commands_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $none
+drag_frames 0.35 0.45 0.65 0.55 2 keys3
+expect_value picture_dabs_waiting > 100
+key ctrl+z
+picture_dab_ms 0
+drag_frames 0.40 0.60 0.60 0.60 2 keysafter
+wait_value picture_dabs_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value commands_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $next
+key ctrl+z
+wait_value picture_dabs_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value commands_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $none

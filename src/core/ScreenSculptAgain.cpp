@@ -49,16 +49,16 @@ ScreenSculpt::Rect ScreenSculpt::around(const Dab& d) const {
     return {in(std::floor(d.x - far), v_.width), in(std::floor(d.y - far), v_.height), in(std::ceil(d.x + far), v_.width), in(std::ceil(d.y + far), v_.height)};
 }
 
-bool ScreenSculpt::crosses() const {
-    if (strokesOn_ < 2 || asked_.empty()) return false;
+bool ScreenSculpt::crosses(size_t first) const {
+    if (strokesOn_ < 2 || asked_.size() <= first) return false;
     // On the view: all that an earlier dab moved, seen or not, uncovered or in front now, lies within its own reach as the view shows it.
     const auto near = [&](const glm::vec3& middle, float reach) {
         const glm::vec3 at = toPicture(middle);
         const float far = -(v_.view * glm::vec4(middle, 1.0f)).z - reach; // (its nearest: there it is widest)
         if (!ortho_ && !(far > reach)) return true; // (the eye is almost in it)
         const float wide = reach * f_ / (ortho_ ? 1.0f : far);
-        for (const Dab& d : asked_)
-            if (!(glm::distance(glm::vec2(at), glm::vec2(d.x, d.y)) >= wide + looksAt(d))) return true;
+        for (size_t i = first; i < asked_.size(); ++i)
+            if (const Dab& d = asked_[i]; !(glm::distance(glm::vec2(at), glm::vec2(d.x, d.y)) >= wide + looksAt(d))) return true;
         return false;
     };
     // (With an image of its own: that image comes near a dab just where this one comes near the dab's.)
@@ -67,16 +67,26 @@ bool ScreenSculpt::crosses() const {
     return false;
 }
 
-ScreenSculpt::Again ScreenSculpt::again(ScreenSculpt& to, const Mesh& mesh, const Press& press, const Cast& cast, std::shared_ptr<Picker> picker) const {
-    Rect box = press.brush ? around(*press.brush) : Rect{};
-    for (const Dab& d : asked_) box.add(around(d));
-    if (asked_.empty() || !to.begin(v_, castDepth(v_, box, cast))) return Again::Nothing;
+ScreenSculpt::Again ScreenSculpt::Anew::begin(ScreenSculpt& to, const std::vector<Dab>& first, const Mesh& mesh, const Press& press, const Cast& cast, std::shared_ptr<Picker> picker) const {
+    to.clear();
+    to.v_ = view; // (around() asks its size)
+    Rect box = press.brush ? to.around(*press.brush) : Rect{};
+    for (const Dab& d : first) box.add(to.around(d));
+    if (first.empty() || !to.begin(view, castDepth(view, box, cast))) return Again::Nothing;
     to.cast_ = box, to.picker_ = std::move(picker);
-    if (roams_) to.roam();
-    if (twice_ && !to.mirror(copy_)) return Again::Wrong;
-    if (ground_ || doubted_) to.ground(mesh, press); // (doubted: it may have begun where the mesh could give it no points)
-    if (to.roams_ != roams_ || to.twice_ != twice_ || (takes_ && !to.takes_)) return Again::Wrong; // (half a stroke lost must never go unsaid)
-    for (const Dab& d : asked_) to.dab(d);
+    if (roams) to.roam();
+    if (twice && !to.mirror(copy)) return Again::Wrong;
+    if (grounded) to.ground(mesh, press); // (doubted: it may have begun where the mesh could give it no points)
+    if (to.roams_ != roams || to.twice_ != twice || (takes && !to.takes_)) return Again::Wrong; // (half a stroke lost must never go unsaid)
+    return Again::Done;
+}
+
+ScreenSculpt::Again ScreenSculpt::again(ScreenSculpt& to, const Mesh& mesh, const Press& press, const Cast& cast, std::shared_ptr<Picker> picker, const std::function<bool()>& stopped) const {
+    if (const Again how = anew().begin(to, asked_, mesh, press, cast, std::move(picker)); how != Again::Done) return how;
+    for (const Dab& d : asked_) {
+        if (stopped && stopped()) return Again::Nothing;
+        to.dab(d);
+    }
     return to.dabs() > 0 ? Again::Done : Again::Nothing;
 }
 

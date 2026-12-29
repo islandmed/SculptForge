@@ -73,12 +73,16 @@ void ScreenSculpt::roam() {
     roams_ = true;
 }
 
-bool ScreenSculpt::mirror(const SymCopy& copy) {
-    roam();
+bool ScreenSculpt::mirrors(const SymCopy& copy) {
     const glm::mat3 back = copy.m * copy.m - glm::mat3(1.0f);
     for (int i = 0; i < 3; ++i)
         if (glm::length(back[i]) > 1.0e-4f) return false;
-    if (copy.offset != glm::vec3(0.0f) || copy.handedness() > 0.0f) return false;
+    return copy.offset == glm::vec3(0.0f) && copy.handedness() < 0.0f;
+}
+
+bool ScreenSculpt::mirror(const SymCopy& copy) {
+    roam();
+    if (!mirrors(copy)) return false;
     copy_ = copy, imageOf_.reset();
     if (ground_) {
         Ground& g = *ground_;
@@ -88,10 +92,12 @@ bool ScreenSculpt::mirror(const SymCopy& copy) {
     return twice_ = true;
 }
 
-std::shared_ptr<const ScreenSculpt::Twins> ScreenSculpt::twins(const Mesh& mesh, const SymCopy& copy) {
-    const size_t n = mesh.vertexCount();
-    auto out = std::make_shared<Twins>();
-    out->copy = copy, out->stamp = mesh.trianglesDirty() ? 0 : mesh.triangleStamp, out->of.resize(n);
+namespace {
+
+template <class Used>
+std::shared_ptr<const ScreenSculpt::Twins> twinsOf(const glm::vec3* positions, size_t n, const Used& used, const SymCopy& copy, uint64_t stamp) {
+    auto out = std::make_shared<ScreenSculpt::Twins>();
+    out->copy = copy, out->stamp = stamp, out->of.resize(n);
     poolFor(n, [&](size_t from, size_t to) {
         for (size_t v = from; v < to; ++v) out->of[v] = uint32_t(v);
     }, 1 << 16);
@@ -102,10 +108,8 @@ std::shared_ptr<const ScreenSculpt::Twins> ScreenSculpt::twins(const Mesh& mesh,
     };
     const auto before = [](const glm::vec3& a, const glm::vec3& b) { return a.x != b.x ? a.x < b.x : a.y != b.y ? a.y < b.y : a.z < b.z; };
     const auto placeOf = [&](size_t v, Place& at) { // false: on the plane, of no triangle, or its image's image is beside it
-        const glm::vec3 p = mesh.positions[v] + 0.0f, q = copy.point(p) + 0.0f; // (no -0)
-        if (p == q || !(copy.point(q) == p)) return false;
-        const auto ring = mesh.neighbors(uint32_t(v));
-        if (ring.begin() == ring.end()) return false;
+        const glm::vec3 p = positions[v] + 0.0f, q = copy.point(p) + 0.0f; // (no -0)
+        if (p == q || !(copy.point(q) == p) || !used(v)) return false;
         at.image = before(q, p), at.low = at.image ? q : p;
         return true;
     };
@@ -158,6 +162,20 @@ std::shared_ptr<const ScreenSculpt::Twins> ScreenSculpt::twins(const Mesh& mesh,
         }
     }, 4);
     return out;
+}
+
+} // namespace
+
+std::shared_ptr<const ScreenSculpt::Twins> ScreenSculpt::twins(const Mesh& mesh, const SymCopy& copy) {
+    const auto used = [&](size_t v) {
+        const auto ring = mesh.neighbors(uint32_t(v));
+        return ring.begin() != ring.end();
+    };
+    return twinsOf(mesh.positions.data(), mesh.vertexCount(), used, copy, mesh.trianglesDirty() ? 0 : mesh.triangleStamp);
+}
+
+std::shared_ptr<const ScreenSculpt::Twins> ScreenSculpt::twins(std::span<const glm::vec3> positions, std::span<const uint8_t> used, const SymCopy& copy, uint64_t stamp) {
+    return twinsOf(positions.data(), positions.size(), [&](size_t v) { return used[v] != 0; }, copy, stamp);
 }
 
 std::vector<ScreenSculpt::Stroke> ScreenSculpt::strokes() const {
@@ -375,20 +393,19 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
         // As dab() does: too few points, on either side, and the whole stroke has its planes from the mesh at lay(); the picture's until then.
         l.mesh.from = told_ ? OnMesh::From::Asked : known ? OnMesh::From::Pixel : OnMesh::From::Mean;
         const OnMesh seen = l.mesh;
-        size_t there = 0;
         if (!known) where = meanPlace(*ground_, l.mesh, !only);
         PickSmoother shown = steady_; // (a dab only shown reads it and doesn't feed it)
         if (!(toldRadius_ > 0.0f)) where = steady(only ? shown : steady_, where, p.radius * full / r); // (else the picker has)
-        const bool asked = gather(where, std::max(l.mesh.reach(), 1.5f * k.r));
-        const size_t on = planeOn(asked ? asking_.near : *ground_, l.mesh, !asked && !only, &where, &there);
-        const bool all = asked ? asking_.level == 0 : allThere(k.center, k.r, r);
+        const Under under = planeUnder(l.mesh, where, r, only != nullptr);
+        const size_t on = under.on, there = under.there;
+        const bool all = under.all;
         bool scarce = on < kFew && !all;
         if (scarce) {
             l.mesh = seen;
             if (!fromGrid()) return false;
         } else if (on == 0) {
             return false;
-        } else if (twice_ && ground_->sides && there < kFew && !all && !(there == 0 && covered(k.center, k.r, r))) {
+        } else if (twice_ && ground_->sides && there < kFew && !all && !(there == 0 && (under.asked || covered(k.center, k.r, r)))) {
             scarce = true;
             l.mesh.alone = l.mesh.uneven = false; // (the pen's plane for both, until then)
         }
@@ -396,7 +413,7 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
         if (twice_ && !only && ground_->twin.empty()) unpaired_ = true;
         if (!laid_.empty())
             if (const glm::vec3 way = k.center - laid_.back().mesh.kernel.center; glm::length(way) > 1e-12f) k.strokeDir = glm::normalize(way);
-        if (l.mesh.rule) l.mesh.rule->onPlane(l.mesh, asked ? asking_.near.sample() : ground_->sample());
+        if (l.mesh.rule) l.mesh.rule->onPlane(l.mesh, sampleUnder(l.mesh, where, under, only != nullptr));
     } else if (!fromGrid()) {
         return false;
     }
@@ -413,7 +430,10 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
         if (d.rule) ground_->held.push_back(d.rule);
     }
     laid_.push_back(l);
-    if (picker_) picker_->laid(l.mesh);
+    if (picker_) {
+        if (twice_) picker_->mirrored(copy_);
+        picker_->laid(l.mesh);
+    }
     moveGrid(laid_.back().mesh);
     ++dabs_;
     return true;
