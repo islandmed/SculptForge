@@ -1,0 +1,59 @@
+# cold (the number of points that counts as heavy is read once per process)
+# A press a few points beside the model draws once the pen reaches it, and never turns the view. Also while strokes wait, when the picture says where the
+# model is and not the mesh: there such a press turned the view. (Farther off it still turns it, waiting or not.)
+run ui_look look=classic layout=classic
+wait 0.5
+wait_idle
+run new_sphere subdivisions=6
+key x
+wait 0.2
+expect_value symmetry_x == 0
+interactive_strokes picture
+expect_value picture_strokes == 1
+expect_value air_strokes == 0
+brush_size 60
+click "Standard##brush.standard"
+wait 0.3
+camera 0 0
+camera_target 0 0 0
+camera_distance 4
+wait 0.5
+wait_idle 30
+
+# nothing waits: 5 points beside the outline
+remember undo_steps none
+view_drag 0.2144 0.5417 0.26 0.5417 0.3
+wait_value strokes_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == $none+1
+expect_value camera_yaw_tenth == 0
+
+# one stroke on its way to the card and one waiting behind it, both far from there; then such a press again, beside untouched ground
+env SF_PICTURE_LAY_DELAY_MS 1000
+env SF_SPREAD_LAST_MS 60000
+env SF_SPREAD_HOLD_MS 4000
+view_drag 0.45 0.45 0.48 0.45 0.2
+view_drag 0.45 0.60 0.48 0.60 0.2
+expect_value picture_strokes_waiting > 0
+view_drag 0.2163 0.4900 0.26 0.4900 0.3
+expect_value camera_yaw_tenth == 0
+env SF_SPREAD_HOLD_MS 0
+env SF_PICTURE_LAY_DELAY_MS 0
+wait_value strokes_waiting == 0 90
+wait_idle 30
+expect_value undo_steps == $none+4
+expect_value camera_yaw_tenth == 0
+
+# well beside it: the view turns, no stroke
+env SF_PICTURE_LAY_DELAY_MS 1000
+env SF_SPREAD_HOLD_MS 4000
+view_drag 0.45 0.45 0.48 0.45 0.2
+view_drag 0.45 0.60 0.48 0.60 0.2
+expect_value picture_strokes_waiting > 0
+view_drag 0.18 0.5417 0.26 0.5417 0.3
+env SF_SPREAD_HOLD_MS 0
+env SF_PICTURE_LAY_DELAY_MS 0
+wait_value strokes_waiting == 0 90
+wait_idle 30
+expect_value camera_yaw_tenth != 0
+expect_value undo_steps == $none+6

@@ -16,4 +16,13 @@ inline bool airStrokeStarts(bool lockCamera, bool nearPart, bool ctrlShift, bool
     return (lockCamera || nearPart) && !ctrlShift && !busy;
 }
 
+// Just off the active Part: is it `at(x, y)` at one of eight places `far` points around the press?
+template <class At>
+bool nearPress(float x, float y, float far, const At& at) {
+    constexpr float kRing[8][2] = {{1, 0}, {0.7071f, 0.7071f}, {0, 1}, {-0.7071f, 0.7071f}, {-1, 0}, {-0.7071f, -0.7071f}, {0, -1}, {0.7071f, -0.7071f}};
+    for (const auto& d : kRing)
+        if (at(x + d[0] * far, y + d[1] * far)) return true;
+    return false;
+}
+
 } // namespace sf

@@ -1613,11 +1613,10 @@ bool App::airStrokeMouseDown(float x, float y, SDL_Keymod mod) {
 bool App::pressNearPart(float x, float y) {
     if (!doc_.activePartInfo().visible) return false;
     if (doc_.partCount() > 1 && !renderSettings_.xray && pickPart(x, y) >= 0) return true; // (X-Ray: the others are see-through, background)
-    static const float kRing[8][2] = {{1, 0}, {0.7071f, 0.7071f}, {0, 1}, {-0.7071f, 0.7071f}, {-1, 0}, {-0.7071f, -0.7071f}, {0, -1}, {0.7071f, -0.7071f}};
-    RayHit hit;
-    for (const auto& d : kRing)
-        if (pick(x + d[0] * kPartPickTolerance, y + d[1] * kPartPickTolerance, hit)) return true;
-    return false;
+    return nearPress(x, y, kPartPickTolerance, [this](float px, float py) {
+        RayHit hit;
+        return pick(px, py, hit);
+    });
 }
 
 // The waiting stroke begins at the first point over the surface, exactly as a press there would: the stroke path,
