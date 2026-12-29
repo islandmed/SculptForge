@@ -5,6 +5,7 @@
 // folds that lean over each other and beside a rim, seen straight on and from the side, once and ten times in one place.
 #include "TestHarness.h"
 
+#include "core/Precision.h"
 #include "core/BVH.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
@@ -98,7 +99,8 @@ struct Stamp { // where on the view (pixels, y up), how big and how strong
 };
 
 // The brush on the mesh, as App::dabAt and App::dragDotTo lay it: where the ray meets the surface, and beside an outline the nearest place in reach.
-bool onMesh(const Scene& s, Mesh& m, BVH& tree, Sculptor& sc, const Stamp& d, glm::vec3* touched = nullptr) {
+// smoother: the app's for where the pen touches (app/DabPick.h: the hit's distance, jumps up to half the brush's own radius, `full` pixels)
+bool onMesh(const Scene& s, Mesh& m, BVH& tree, Sculptor& sc, const Stamp& d, glm::vec3* touched = nullptr, PickSmoother* smoother = nullptr, float full = 0.0f) {
     const glm::mat4 back = glm::inverse(s.v.view);
     glm::vec3 center(0.0f), dir(0.0f);
     const auto cast = [&](float x, float y, RayHit& h) {
@@ -110,6 +112,7 @@ bool onMesh(const Scene& s, Mesh& m, BVH& tree, Sculptor& sc, const Stamp& d, gl
     };
     RayHit hit;
     if (!pickNearCursor(d.at.x, d.at.y, d.r, cast, hit)) return false;
+    if (smoother) center = s.eye + dir * smoother->filter(glm::distance(center, s.eye), 0.5f * full / s.px * -(s.v.view * glm::vec4(center, 1.0f)).z);
     DabParams p;
     if (touched) *touched = center;
     p.center = center, p.viewDir = dir, p.radius = d.r / s.px * -(s.v.view * glm::vec4(center, 1.0f)).z, p.strength = d.strength;
@@ -153,13 +156,16 @@ Result compare(Kind kind, float folds, float tilt, float strength, int strokes, 
         if (kind == Kind::Spray) {
             Spray one(uint32_t(k + 1)), other(uint32_t(k + 1)); // (the same chance for both)
             CHECK(beside.beginStroke(over, "Sculpt"));
+            PickSmoother steady, steadyBeside;
             for (float t = -0.3f; t <= 0.3f; t += kRadius * 0.15f) {
-                pic.dab(ScreenSculpt::sprayed(onPicture({pen(t), r, strength}), one.next(r, 1.0f), 1.0f));
+                ScreenSculpt::Dab whole = onPicture({pen(t), r, strength});
+                whole.full = r; // (the brush's Size, as the app tells it)
+                pic.dab(ScreenSculpt::sprayed(whole, one.next(r, 1.0f), 1.0f));
                 const SprayDab d = other.next(r, 1.0f);
                 const Stamp at{pen(t) + glm::vec2(d.offset.x, -d.offset.y), r * d.scale, strength * d.strength};
                 glm::vec3 touched(1e9f);
-                onMesh(s, today, todayTree, by, at, &touched);
-                onMesh(s, over, overTree, beside, {at.at + 0.5f, at.r, at.strength});
+                onMesh(s, today, todayTree, by, at, &touched, &steady, r);
+                onMesh(s, over, overTree, beside, {at.at + 0.5f, at.r, at.strength}, nullptr, &steadyBeside, r);
                 const ScreenSculpt::OnMesh laid = pic.onMesh(nullptr, nullptr).back();
                 if (const float gap = glm::distance(laid.kernel.center, touched) / laid.kernel.r; gap > 0.1f)
                     far += " " + std::to_string(pic.dabs()) + ":" + std::to_string(gap) + (glm::distance(s.seen(laid.kernel.center), at.at) > 0.8f ? " (beside the outline)" : "");
