@@ -572,8 +572,12 @@ void App::screenFirstTwins() {
     if (!copy) return drop();
     if (screenFirst_ != ScreenFirst::Off || picture_ || drag_ != Drag::None || strokeDraining() || doc_.sculptor.strokeActive() || mesh.dirty() || mesh.trianglesDirty() || mesh.changeStamp == 0) return;
     if (pictureTwins_ && pictureTwins_->fits(mesh, *copy)) {
-        // (undo or redo back to a position the list is whole at: kept, not made anew)
-        if (std::find(pictureTwinsAtSteps_.begin(), pictureTwinsAtSteps_.end(), doc_.undo.topSeq()) != pictureTwinsAtSteps_.end()) pictureTwinsAt_ = mesh.changeStamp;
+        // (undo or redo back to a position the list is whole at: kept, not made anew. Only when the history has moved: a layer's slider moves the mesh
+        // without a step, at a position that was whole.)
+        if (const uint64_t at = doc_.undo.revision(); at != pictureTwinsRevision_) {
+            pictureTwinsRevision_ = at;
+            if (std::find(pictureTwinsAtSteps_.begin(), pictureTwinsAtSteps_.end(), doc_.undo.topSeq()) != pictureTwinsAtSteps_.end()) pictureTwinsAt_ = mesh.changeStamp;
+        }
         if (pictureTwinsAt_ == mesh.changeStamp) return drop();
     }
     // Only after 1 s without a pen: a list made between two strokes of a hand would mostly be thrown away.
@@ -614,7 +618,7 @@ void App::screenFirstTwins() {
 void App::screenFirstTwinsTaken() {
     pictureTwins_ = pictureTwinsAhead_.making.get();
     pictureTwinsAt_ = pictureTwinsAhead_.change;
-    pictureTwinsAtSteps_.clear();
+    pictureTwinsAtSteps_.clear(), pictureTwinsRevision_ = doc_.undo.revision();
     if (pictureTwinsAt_ == doc_.mesh.changeStamp) pictureTwinsAtSteps_.push_back(doc_.undo.topSeq());
     SDL_Log("picture stroke: the mesh copied for the twins in %d frames, %.1f ms in all, the longest %.1f", pictureTwinsAhead_.frames, pictureTwinsAhead_.ms, pictureTwinsAhead_.worst);
 }
@@ -920,7 +924,7 @@ void App::screenFirstDone() {
     firstDabPending_ = waits;
     std::shared_ptr<PictureStroke> p = std::move(pictureStrokes_.front());
     pictureStrokes_.pop_front(), ++pictureLaid_;
-    if (p->copy && pictureTwinsCurrent_) pictureTwinsAt_ = doc_.mesh.changeStamp, pictureTwinsAtSteps_.push_back(doc_.undo.topSeq()); // (a mirrored stroke keeps the pairs)
+    if (p->copy && pictureTwinsCurrent_) pictureTwinsAt_ = doc_.mesh.changeStamp, pictureTwinsAtSteps_.push_back(doc_.undo.topSeq()), pictureTwinsRevision_ = doc_.undo.revision(); // (a mirrored stroke keeps the pairs)
     if (afterLiftBusy()) pictureOnMesh_.push_back(p);
     SDL_Log("picture stroke: on the mesh and with the renderer %.1f ms after the lift, %zu more waiting, undo steps %zu", msSince(p->lift), pictureStrokes_.size(), doc_.undo.undoCount());
     pictureSpare_ = std::move(p); // (cleared by its next begin)
