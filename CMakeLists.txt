@@ -1536,13 +1536,12 @@ if(SCULPTFORGE_BUILD_TESTS)
   # The ray's long rows on a Micro level, one entry each, in a filter run on GitHub only (the file .t0-filter is nowhere else): it shows what each costs there.
   # The night runs them in sculptforge_tests_nightly; in a full T0 they would run a second time.
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.t0-filter")
-    set(ray_meets nightly_mesh_ray_on_a_micro_level_meets)
-    set(ray_loses nightly_mesh_ray_on_a_micro_level_loses)
-    set(ray_clay nightly_mesh_ray_clay_built_up)
-    foreach(rows IN ITEMS meets loses clay)
-      add_test(NAME sculptforge_tests_nightly_ray_${rows} COMMAND sculptforge_tests --nightly ${ray_${rows}})
-      set_tests_properties(sculptforge_tests_nightly_ray_${rows} PROPERTIES LABELS nightly_area TIMEOUT 1500 RUN_SERIAL TRUE)
-    endforeach()
+    # (names in full: t0-ci.sh reads them here before it starts a filter run)
+    add_test(NAME sculptforge_tests_nightly_ray_meets COMMAND sculptforge_tests --nightly nightly_mesh_ray_on_a_micro_level_meets)
+    add_test(NAME sculptforge_tests_nightly_ray_loses COMMAND sculptforge_tests --nightly nightly_mesh_ray_on_a_micro_level_loses)
+    add_test(NAME sculptforge_tests_nightly_ray_clay COMMAND sculptforge_tests --nightly nightly_mesh_ray_clay_built_up)
+    set_tests_properties(sculptforge_tests_nightly_ray_meets sculptforge_tests_nightly_ray_loses sculptforge_tests_nightly_ray_clay
+                         PROPERTIES LABELS nightly_area TIMEOUT 1500 RUN_SERIAL TRUE)
   endif()
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly)
   # Opt-in benches: own entry, labels bench + nightly (T0, CI and the shards never run them), hard timeout.
