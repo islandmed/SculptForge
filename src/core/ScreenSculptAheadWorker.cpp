@@ -28,7 +28,7 @@ bool LayAheadWorker::begin(Stroke s) {
     if (job_ || !s.held || !s.mesh) return false;
     job_ = std::make_shared<Job>();
     job_->s = std::move(s);
-    figures_ = {};
+    figures_ = {}, back_ = nullptr;
     work_.notify_all();
     return true;
 }
@@ -118,18 +118,43 @@ LayAheadWorker::Figures LayAheadWorker::figures() const {
     return figures_;
 }
 
+size_t LayAheadWorker::owed() const {
+    std::lock_guard lock(mutex_);
+    return owed_;
+}
+
+void LayAheadWorker::giveBack(std::function<void()> back) {
+    std::lock_guard lock(mutex_);
+    if (job_) return;
+    back_ = std::move(back);
+    work_.notify_all();
+}
+
 void LayAheadWorker::loop(int threads) {
     ThreadPool own(std::max(threads, 1));
     const PoolInstead instead(own);
     std::unique_lock lock(mutex_);
     const auto next = [this] { return job_ && !job_->stop && !job_->taken && (!job_->begun || job_->dabs.size() > job_->store.dabs() || (job_->s.anew && job_->asked.size() > job_->done)); };
     for (;;) {
-        work_.wait(lock, [&] { return end_ || !gone_.empty() || next(); });
+        work_.wait(lock, [&] { return end_ || !gone_.empty() || back_ || next(); });
         if (end_) return;
         if (!next()) { // (memory last: nobody waits for it)
+            if (gone_.empty()) {
+                const std::function<void()> back = std::exchange(back_, nullptr);
+                owed_ = 0;
+                lock.unlock();
+                back();
+                lock.lock();
+                continue;
+            }
             std::deque<std::shared_ptr<Job>> gone = std::exchange(gone_, {});
+            for (const auto& job : gone) owed_ += job->store.bytes();
             lock.unlock();
+            PictureMemory* account = nullptr;
+            for (const auto& job : gone) account = job->s.account ? job->s.account : account;
             gone.clear();
+            if (account) // (a stroke begun since tells its own with its first batch)
+                for (const auto kind : {PictureMemory::Kind::Ahead, PictureMemory::Kind::Copies, PictureMemory::Kind::Boxes}) account->has(kind, 0);
             lock.lock();
             continue;
         }
@@ -167,14 +192,22 @@ void LayAheadWorker::loop(int threads) {
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         const size_t bytes = job->store.bytes();
         const LayAhead::Cost cost = job->store.cost();
-        over = over || bytes > job->s.limit;
+        over = over || bytes > job->s.limit || (job->s.account && !job->s.account->room(PictureMemory::Kind::Ahead, bytes));
         if (over) job->store.clear(); // (its memory at once)
+        bool unshown = false;
+        if (PictureMemory* const a = job->s.account) {
+            a->has(PictureMemory::Kind::Ahead, over ? 0 : bytes), a->has(PictureMemory::Kind::Copies, over ? 0 : job->store.copies());
+            unshown = !over && a->mustGo(PictureMemory::Kind::Copies);
+            if (unshown) job->store.unshow();
+            if (over || unshown) a->has(PictureMemory::Kind::Boxes, 0);
+        }
         lock.lock();
         job->begun = true, job->reading = false;
         job->dabs.insert(job->dabs.end(), found.begin(), found.end());
         job->done += done, job->stands = stands;
         if (over || (job->s.anew && job->to && !stands)) job->stop = true;
         figures_.batches += !begins, figures_.dabs = job->store.dabs(), figures_.bytes = std::max(figures_.bytes, bytes), figures_.ms += ms, figures_.again += again, figures_.longest = std::max(figures_.longest, ms);
+        figures_.unshown = figures_.unshown || unshown;
         figures_.over = figures_.over || over, figures_.cost = cost;
         still_.notify_all();
     }

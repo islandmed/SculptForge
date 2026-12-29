@@ -6,6 +6,7 @@
 #pragma once
 
 #include "core/Mesh.h"
+#include "core/PictureMemory.h"
 #include "core/ThreadPool.h"
 
 #include <atomic>
@@ -62,6 +63,7 @@ private:
         ~Told() { set(0); }
         void set(size_t now) {
             const size_t all = alive_.fetch_add(now - bytes, std::memory_order_relaxed) + (now - bytes); // (less wraps round, as it should)
+            PictureMemory::shared().add(PictureMemory::Kind::Weights, std::ptrdiff_t(now) - std::ptrdiff_t(bytes));
             bytes = now;
             for (size_t was = most_.load(std::memory_order_relaxed); all > was && !most_.compare_exchange_weak(was, all, std::memory_order_relaxed);) {}
         }

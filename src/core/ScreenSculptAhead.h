@@ -22,6 +22,13 @@ namespace sf {
 class LayAhead {
 public:
     static constexpr size_t kPage = 1024;
+    struct Alive { // how many pages there are, everybody's together (copies())
+        inline static std::atomic<size_t> all{0};
+        Alive() { all.fetch_add(1, std::memory_order_relaxed); }
+        Alive(const Alive&) : Alive() {}
+        Alive& operator=(const Alive&) = default;
+        ~Alive() { all.fetch_sub(1, std::memory_order_relaxed); }
+    };
     struct Page { // kPage points of the mesh, by their numbers, those no dab has moved too
         struct Rest {
             glm::vec3 normal;
@@ -31,6 +38,7 @@ public:
         uint32_t at = 0;  // it last changed with the dabs up to this one
         std::vector<glm::vec3> x, from; // Point's. `from`: from the first dab on that keeps one (Clay, a rule); empty: none
         std::vector<Rest> rest;         // from the first dab on whose rule reads normals or remembers; empty: the mesh's normals, 0
+        Alive alive;
     };
     // The points after the stroke's first `dabs` dabs, for other threads while the next ones are laid: nothing in it ever changes. It is of the mesh and the
     // weights begin() had.
@@ -60,6 +68,7 @@ public:
     size_t dabs() const { return dabs_; }
     bool images(const SymCopy* image) const; // begun with this very image, or without as this is null: else half of the stroke is missing here
     size_t bytes() const; // of the points it keeps
+    size_t copies() const; // ... and about so much of older pages that somebody still reads
     // What has moved, by the points' numbers. -> points left alone because their way was no number
     size_t hand(std::vector<uint32_t>& points, std::vector<glm::vec3>& moves) const;
     struct Cost { // since begin()

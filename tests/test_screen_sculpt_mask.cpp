@@ -420,6 +420,7 @@ void compare(const Case& c) {
     CHECK((c.over == Over::Half) == (held == 0));
     CHECK(heldMoved == 0);
     CHECK(topToday > 0.02f * kRadius);
+    if (c.late) CHECK(apart < (c.strokes > 1 ? 0.15f : 0.1f)); // (a ceiling of its own: .082 as measured, Clay beside a hidden edge)
     if (c.shown) return;
     CHECK(pens.size() == pensToday.size());
     CHECK(std::abs(top / topToday - 1.0f) < 0.08f);
@@ -485,8 +486,36 @@ TEST(screen_sculpt_a_mirrored_stroke_keeps_to_what_is_held_on_its_images_side) {
         for (const Over over : {Over::Free, Over::ImageHard, Over::ImageSoft, Over::ImageHidden})
             for (const Ground ground : {Ground::Level, Ground::Folds})
                 for (const float tilt : {0.0f, 45.0f})
-                    for (const bool late : {false, true}) // (late: only what is held is judged)
+                    for (const bool late : {false, true}) // (late: what is held, and a ceiling)
                         compare({.ground = ground, .over = over, .tilt = tilt, .brush = brush, .shown = late, .aside = 0.3f, .mirror = true, .late = late});
+}
+
+// Pressed before the twins are made, ten times over the same place. (In the app only the first can be: its lay makes them for the others.)
+TEST(screen_sculpt_ten_mirrored_strokes_before_their_twins) {
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay})
+        for (const Over over : {Over::ImageHard, Over::ImageHidden})
+            for (const float tilt : {0.0f, 45.0f}) compare({.over = over, .tilt = tilt, .brush = brush, .strokes = 10, .shown = true, .aside = 0.3f, .mirror = true, .late = true});
+}
+
+// The list of what is held is in the pictures' account as long as it lives, wherever it goes.
+TEST(screen_sculpt_the_list_of_what_is_held_is_in_the_account) {
+    const auto now = [] { return PictureMemory::shared().of(PictureMemory::Kind::Weights); };
+    const size_t before = now();
+    const Mesh m = startOf({.over = Over::Hard}, false);
+    {
+        PictureWeights a;
+        a.begin(m);
+        CHECK(a.list().size() == m.vertexCount());
+        CHECK(now() == before + m.vertexCount() * sizeof(float));
+        PictureWeights b = std::move(a);
+        CHECK(now() == before + m.vertexCount() * sizeof(float));
+        a = {};
+        CHECK(now() == before + m.vertexCount() * sizeof(float));
+        b = {};
+        CHECK(now() == before);
+        b.begin(m);
+    }
+    CHECK(now() == before);
 }
 
 TEST(screen_sculpt_mask_light_strong_and_carved) {
