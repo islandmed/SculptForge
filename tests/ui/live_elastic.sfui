@@ -67,7 +67,7 @@ stroke 0.62 0.42 0.76 0.32 0.4
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
-stroke 0.40 0.60 0.30 0.70 0.4
+view_drag 0.388 0.557 0.363 0.597 0.4
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
@@ -85,13 +85,14 @@ expect_value undo_steps == 0
 env SF_MOVE_LAY_MS 700
 stroke 0.62 0.42 0.76 0.32 0.4
 expect_value stroke_draining == 1
-stroke 0.40 0.60 0.30 0.70 0.4
+view_drag 0.388 0.557 0.363 0.597 0.4
 wait_real 2
 wait_value strokes_waiting == 0 30
 wait_idle 30
 wait 0.3
 expect_value undo_steps == 2
-# (a held press is played back with other frames between its points: the same way, summed in other parts, so not the same last bits)
+# (the second one by places in the window: one on the model is looked up in its bounds, and those change as the first is laid. A held press is played
+# back with other frames between its points: the same way, summed in other parts, so not the same last bits.)
 print moved_exact
 print moved_max
 expect_value moved_max < 0.0005
