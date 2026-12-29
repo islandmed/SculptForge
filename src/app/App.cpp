@@ -4146,9 +4146,11 @@ void App::drainStrokeDabs(double budgetSeconds) {
         // waited grew longer than the one before. At the lift, and where there are no frames (scripts), all of them.
         constexpr uint64_t kPictureDabNs = 12'000'000;
         const uint64_t t0 = SDL_GetTicksNS();
+        int placed = 0;
         do
-            dabAt(dabQueue_.pop());
+            dabAt(dabQueue_.pop()), ++placed;
         while (!dabQueue_.empty() && (budgetSeconds <= 0.0 || SDL_GetTicksNS() - t0 < kPictureDabNs));
+        pictureDrainWorstDabs_ = std::max(pictureDrainWorstDabs_, placed);
         pictureDrainWorstMs_ = std::max(pictureDrainWorstMs_, double(SDL_GetTicksNS() - t0) * 1e-6);
         notePressDab();
         if (pictureLiftWaits_ && dabQueue_.empty()) { // (the pen is up: that was its last dab)
