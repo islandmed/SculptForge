@@ -10,6 +10,7 @@
 #include "core/Commands.h"
 #include "core/Masking.h"
 #include "core/Primitives.h"
+#include "core/Project.h"
 #include "core/ScreenSelect.h"
 #include "core/Sculpt.h"
 
@@ -17,6 +18,8 @@
 #include <array>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <filesystem>
 
 using namespace sf;
 
@@ -871,4 +874,66 @@ TEST(mask_invariant_moves_no_point_and_holds_under_a_stroke) {
     CHECK(m.maskOnlyDirty);
     CHECK(m.positions == before);
     CHECK(countMasked(m, 0.0f) == 0);
+}
+
+// Undoing the first mask leaves a mesh as it was before: no mask at all, not one that holds nothing.
+TEST(mask_undone_leaves_no_mask) {
+    Document d = makeDoc(makeIcosphere(4));
+    const Mesh was = d.mesh;
+    const std::string path = (std::filesystem::temp_directory_path() / "sf_undone_mask.sfproj").string();
+    // What a saved file gives back.
+    const auto reopened = [&] {
+        std::string error;
+        CHECK(saveProject(path, d, error));
+        Document back;
+        CHECK(loadProject(path, back, error));
+        std::filesystem::remove(path);
+        CHECK(back.mesh.positions == was.positions && back.mesh.triangles == was.triangles);
+        return back.mesh.mask;
+    };
+    const auto step = [&](const char* name) {
+        const uint64_t stamp = d.mesh.changeStamp;
+        d.mesh.clearDirty();
+        CHECK(registry().execute(d, name).ok);
+        CHECK(d.mesh.dirty()); // (whoever drew or read the mask before must hear of it)
+        CHECK(d.mesh.positions == was.positions && d.mesh.triangles == was.triangles);
+        d.mesh.clearDirty();
+        CHECK(d.mesh.changeStamp != stamp);
+    };
+    const glm::vec3 at(0.0f, 0.0f, 1.0f);
+    const Symmetry none{false, false, false};
+    CHECK(!d.mesh.hasMask() && reopened().empty());
+    maskStroke(d, at, 0.4f, false, none);
+    const std::vector<float> first = d.mesh.mask;
+    CHECK(countMasked(d.mesh) > 20);
+    const std::vector<float> saved = reopened(); // (a file may keep them rounded)
+    CHECK(saved.size() == first.size());
+    for (int i = 0; i < 3; ++i) {
+        step("undo");
+        CHECK(!d.mesh.hasMask() && reopened().empty());
+        step("redo");
+        CHECK(d.mesh.mask == first);
+    }
+    CHECK(reopened() == saved);
+    // A second one: undone, the first is left.
+    maskStroke(d, glm::vec3(1.0f, 0.0f, 0.0f), 0.3f, false, none);
+    CHECK(d.mesh.mask != first);
+    step("undo");
+    CHECK(d.mesh.mask == first);
+    // Clear Mask undone and done again.
+    CHECK(registry().execute(d, "mask_clear").ok && !d.mesh.hasMask());
+    step("undo");
+    CHECK(d.mesh.mask == first);
+    step("redo");
+    CHECK(!d.mesh.hasMask());
+    step("undo");
+    // Rubbed out by hand until nothing is left: that stroke itself leaves the list as it always did; undone and done again, there is none.
+    int strokes = 0;
+    while (countMasked(d.mesh, 0.0f) > 0 && strokes < 40) maskStroke(d, at, 1.2f, true, none), ++strokes;
+    std::printf("  rubbed out by hand: %zu points still hold something after %d strokes\n", countMasked(d.mesh, 0.0f), strokes);
+    CHECK(countMasked(d.mesh, 0.0f) == 0);
+    step("undo");
+    CHECK(countMasked(d.mesh, 0.0f) > 0);
+    step("redo");
+    CHECK(!d.mesh.hasMask());
 }

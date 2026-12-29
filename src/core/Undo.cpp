@@ -239,6 +239,9 @@ void UndoStack::apply(UndoRecord& r, Mesh& mesh, BVH& bvh) {
     if (!r.mask.empty()) {
         r.mask.swapWith(mesh.ensureMask());
         for (uint32_t v : r.mask.indices) mesh.markMaskDirty(v);
+        // Nothing masked any more: no mask, as Clear Mask leaves it (what asks hasMask() would go on as if something were).
+        const bool some = std::any_of(r.mask.indices.begin(), r.mask.indices.end(), [&](uint32_t v) { return mesh.mask[v] != 0.0f; });
+        if (!some && std::all_of(mesh.mask.begin(), mesh.mask.end(), [](float m) { return m == 0.0f; })) mesh.clearMask(), mesh.markAllMaskDirty();
     }
     if (r.paint) r.paint->swapWith(mesh);
     if (r.uv) r.uv->swapWith(mesh);
