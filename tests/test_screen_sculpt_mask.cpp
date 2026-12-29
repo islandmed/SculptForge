@@ -79,6 +79,7 @@ struct Case {
     float phase = 0.0f;    // today's dabs, that much of a step further along the way
     float aside = 0.02f;   // the pen's way, along Scene::up
     bool mirror = false;   // the stroke has an image, on the other side of Scene::up's plane
+    bool late = false;     // ... and its twins are there at the lay only, as for a press before the app has made them: planes anew, with normals carried along
 };
 
 struct Scene {
@@ -183,18 +184,21 @@ UndoRecord onPicture(const Scene& s, Mesh& m, BVH& tree, Sculptor& sc, const Cas
     if (c.mirror) {
         const SymCopy copy = symmetryCopies(mirrorOf(s)).at(1);
         CHECK(pic.mirror(copy));
+        m.clearDirty(); // (as the renderer leaves it: a list of twins holds for no mesh whose triangles are still marked)
         twins = ScreenSculpt::twins(m, copy);
+        CHECK(twins->fits(m, copy));
     }
     scratch.twins = twins.get();
     const ScreenSculpt::Weight weight = [&m](uint32_t v) { return PictureWeights::of(m, v); }; // (as App::screenFirstGround)
     pic.pickWith(std::make_shared<PicturePick>(pickFrom(s), m, tree, weight));
-    pic.ground(m, c.each, nullptr, weight, false, {}, nullptr, twins.get());
+    pic.ground(m, c.each, nullptr, weight, false, {}, nullptr, c.late ? nullptr : twins.get());
     for (float t = -0.3f; t <= 0.3f; t += kStep) { // (whole dabs, where the brush on the mesh has its own)
         const glm::vec2 at = penAt(s, t, c.aside);
         ScreenSculpt::Dab d;
         d.x = at.x, d.y = at.y, d.radius = kRadius * s.px / 3.0f, d.strength = c.strength, d.invert = c.invert, d.brush = c.brush;
         pic.dab(d);
     }
+    if (c.mirror) CHECK(pic.stand() == !c.late);
     std::vector<uint32_t> points;
     std::vector<glm::vec3> moves;
     if (pens)
@@ -410,7 +414,7 @@ void compare(const Case& c) {
     static const char* const kOver[] = {"hard mask", "soft mask", "half mask", "hidden", "ahead", "free", "mask along", "soft along", "image hard", "image soft", "image hid"};
     std::printf("  %-8s %-5s %-9s %2.0f deg %s %3.0f, %d strokes: height %.3f, area %.3f, apart %.3f | held %zu, of them moved %zu | turned %zu (%zu) | pen %.3f, %zu dabs (%zu) | %.2f radii%s%s%s\n", brushName(c.brush), kGround[int(c.ground)],
                 kOver[int(c.over)], double(c.tilt), c.invert ? "carved" : "raised", double(c.strength * 100.0f), c.strokes, double(top / topToday), double(area / std::max(areaToday, 1.0f)), double(apart), held, heldMoved,
-                turned, turnedToday, double(penOff), pens.size(), pensToday.size(), double(topToday / kRadius), c.each > 1 ? " | thinned" : "", c.secondShell ? " | today without its covered test" : "", c.shown ? " | shown only" : "");
+                turned, turnedToday, double(penOff), pens.size(), pensToday.size(), double(topToday / kRadius), c.each > 1 ? " | thinned" : "", c.secondShell ? " | today without its covered test" : c.late ? " | twins at the lay only" : "", c.shown ? " | shown only" : "");
     std::fflush(stdout);
     if (c.over == Over::Free) return; // (to read the others by; other tests judge it)
     CHECK((c.over == Over::Half) == (held == 0));
@@ -480,7 +484,9 @@ TEST(screen_sculpt_a_mirrored_stroke_keeps_to_what_is_held_on_its_images_side) {
     for (const BrushType brush : {BrushType::Standard, BrushType::Clay})
         for (const Over over : {Over::Free, Over::ImageHard, Over::ImageSoft, Over::ImageHidden})
             for (const Ground ground : {Ground::Level, Ground::Folds})
-                for (const float tilt : {0.0f, 45.0f}) compare({.ground = ground, .over = over, .tilt = tilt, .brush = brush, .aside = 0.3f, .mirror = true});
+                for (const float tilt : {0.0f, 45.0f})
+                    for (const bool late : {false, true}) // (late: only what is held is judged)
+                        compare({.ground = ground, .over = over, .tilt = tilt, .brush = brush, .shown = late, .aside = 0.3f, .mirror = true, .late = late});
 }
 
 TEST(screen_sculpt_mask_light_strong_and_carved) {
