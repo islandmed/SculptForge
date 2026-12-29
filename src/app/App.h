@@ -4520,7 +4520,8 @@ private:
     bool recipePartsOpen() const;
     // recipe_parts_open (1 the library, 2 a part), _ready, _mode, _busy (the worker is still at it), _built_here (parts built on the app's own
     // thread: 0), _longest_ms (the panel's longest work in one frame since the last read; resets), _forget (as in a new session). NaN: other names
-    double recipePartsTestValue(const std::string& name) const;
+    // _send_new / _open / _undo / _delete / _under: a parts_* command from outside, and that happens while it waits; _waiting, _stopped.
+    double recipePartsTestValue(const std::string& name);
     void openRecipeParts();
     void closeRecipeParts();
     void drawRecipePartsButton();  // in the Parts section

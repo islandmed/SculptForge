@@ -183,3 +183,36 @@ expect_value recipe_parts_forget == 1
 run parts_finish mode=cut
 expect_value parts == 3
 expect_value recipe_parts_built_here == 0
+# While such a command waits, something else happens: it stops, says so, and never lands in another scene.
+run new_sphere subdivisions=5
+expect_value recipe_parts_send_new == 1
+wait_value recipe_parts_waiting == 0 60
+expect_value recipe_parts_stopped == 1
+expect_value parts == 1
+expect_value undo_steps == 0
+expect_value recipe_parts_send_open == 1
+wait_value recipe_parts_waiting == 0 60
+expect_value recipe_parts_stopped == 1
+expect_value parts == 2
+run new_sphere subdivisions=5
+run parts_place id=nut x=0 y=0 z=1 nx=0 ny=0 nz=1
+run parts_set values="w=30"
+expect_value undo_steps == 2
+# (an undo that stays on the same Part)
+expect_value recipe_parts_send_undo == 1
+wait_value recipe_parts_waiting == 0 60
+expect_value recipe_parts_stopped == 1
+expect_value parts == 2
+expect_value undo_steps == 1
+# (the part itself deleted)
+expect_value recipe_parts_send_delete == 1
+wait_value recipe_parts_waiting == 0 60
+expect_value recipe_parts_stopped == 1
+expect_value parts == 1
+# (the sculpt under it deleted: Join would take whatever is there now)
+run new_sphere subdivisions=5
+run parts_place id=nut x=0 y=0 z=1 nx=0 ny=0 nz=1
+expect_value recipe_parts_send_under == 1
+wait_value recipe_parts_waiting == 0 60
+expect_value recipe_parts_stopped == 1
+expect_value parts == 1

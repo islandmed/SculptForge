@@ -118,7 +118,26 @@ struct RecipePartsState {
 struct PartsCommandJob {
     std::string name;
     Args args;
-    uint32_t part = 0; // the active Part it was given for
+    // The scene it was given for: every Part's own data (another document has others, though its ids may be the same) and
+    // where its history stood. New, Open, an undo, a delete, a stroke: not the same scene any more.
+    struct Stand {
+        std::weak_ptr<const void> data;
+        Document::StackMark mark;
+    };
+    std::vector<Stand> stood;
+    int active = 0;
+    static std::vector<Stand> standOf(const Document& doc) {
+        std::vector<Stand> all;
+        for (int i = 0; i < doc.partCount(); ++i) all.push_back({doc.parts[size_t(i)].data, Document::stackMark(doc.partUndo(i))});
+        return all;
+    }
+    bool sameScene(const Document& doc) const {
+        const std::vector<Stand> now = standOf(doc);
+        if (doc.activePart != active || now.size() != stood.size()) return false;
+        for (size_t i = 0; i < now.size(); ++i)
+            if (stood[i].data.expired() || stood[i].data.lock() != now[i].data.lock() || !(stood[i].mark == now[i].mark)) return false;
+        return true;
+    }
     std::shared_ptr<std::atomic<bool>> cancel = std::make_shared<std::atomic<bool>>(false);
     std::future<void> built;
     ~PartsCommandJob() { cancel->store(true); } // (runs before `built` waits for its thread)
@@ -203,7 +222,27 @@ float distance(ImVec2 a, ImVec2 b) { return std::hypot(a.x - b.x, a.y - b.y); }
 
 bool App::recipePartsOpen() const { return recipeParts_ && recipeParts_->view != State::View::Closed; }
 
-double App::recipePartsTestValue(const std::string& name) const {
+double App::recipePartsTestValue(const std::string& name) {
+    // recipe_parts_send_X: a command from outside in a new session, and X happens at once, while it waits for its shape.
+    if (const std::string send = "recipe_parts_send_"; name.rfind(send, 0) == 0) {
+        const std::string what = name.substr(send.size());
+        forgetPartRecipesForTest();
+        if (what == "new" || what == "open") runCommand("parts_place", {{"id", std::string("nut")}, {"x", 0.0}, {"y", 0.0}, {"z", 1.0}, {"nx", 0.0}, {"ny", 0.0}, {"nz", 1.0}});
+        else if (what == "under") runCommand("parts_finish", {{"mode", std::string("join")}});
+        else runCommand("parts_set", {{"values", std::string("w=40")}});
+        if (!partsCommand_) return 0.0;
+        if (what == "new") runCommand("new_sphere", {{"subdivisions", 4.0}});
+        else if (what == "open") runCommand("open_project", {{"path", std::string("recipe-parts.sfproj")}});
+        else if (what == "undo") runCommand("undo");
+        else if (what == "under") runCommand("part_delete", {{"index", 0.0}});
+        else if (what == "delete") runCommand("part_delete", {{"index", double(doc_.activePart)}});
+        return lastCommandOk_ && partsCommand_ ? 1.0 : 0.0;
+    }
+    if (name == "recipe_parts_waiting") return partsCommand_ ? 1.0 : 0.0;
+    if (name == "recipe_parts_stopped") { // the last one from outside ended, and said why
+        CommandResult r;
+        return !partsCommand_ && takeCommandResult(r) && !r.ok && r.message.find("the scene changed") != std::string::npos ? 1.0 : 0.0;
+    }
     if (name == "recipe_parts_open") return recipeParts_ ? double(int(recipeParts_->view)) : 0.0;
     if (name == "recipe_parts_ready") return recipeParts_ && recipeParts_->made.mesh && recipeParts_->made.use == recipeParts_->use ? 1.0 : 0.0;
     if (name == "recipe_parts_busy")
@@ -237,7 +276,8 @@ bool App::startPartsCommand(const std::string& name, const Args& args) {
     auto job = std::make_shared<PartsCommandJob>();
     job->name = name;
     job->args = args;
-    job->part = doc_.activePartInfo().id;
+    job->stood = PartsCommandJob::standOf(doc_);
+    job->active = doc_.activePart;
     job->built = std::async(std::launch::async, [missing, cancel = job->cancel] {
         std::string error;
         buildPartRecipe(missing, error, cancel.get()); // (kept, a failure too: the command finds it and says why)
@@ -255,12 +295,12 @@ void App::pollPartsCommand() {
     if (!ready(partsCommand_->built) || jobWaitsForStroke()) return;
     const FrameWork work{*recipeParts_};
     const std::shared_ptr<PartsCommandJob> job = std::exchange(partsCommand_, nullptr);
-    if (doc_.activePartInfo().id == job->part) {
+    if (job->sameScene(doc_)) {
         runCommand(job->name, job->args);
         if (partsCommand_) return; // (one more shape: the new measures, Cut out's outline)
     } else {
         lastCommandOk_ = false;
-        status_ = job->name + " stopped: another Part was chosen while its shape was made ready";
+        status_ = job->name + " stopped: the scene changed while its shape was made ready";
         console_.print(Console::Kind::Error, status_);
         console_.seenStatus(status_);
     }
