@@ -251,6 +251,10 @@ void App::drawCutSection() {
         ui::HelpText("Depth", nullptr, tr("How deep Cut In goes, or how far Cut Add stands out, as a share of the Part's size."),
                      "Tool > Cut");
     }
+    // Trim unmasked: keep what is masked, trim the rest away. One labelled button, nothing to set (Ctrl+Z brings it back).
+    ImGui::Spacing();
+    ui::ActionButton(*this, "geometry.trim_unmasked", ImVec2(-1, 0));
+    if (!doc_.mesh.hasMask()) ImGui::TextDisabled("%s", tr("Mask the part to keep first (Tool > Masking)"));
 }
 
 } // namespace sf

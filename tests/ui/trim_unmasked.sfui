@@ -1,0 +1,26 @@
+# Trim unmasked (a member): Tool > Cut has one labelled button that trims away everything that is not masked and keeps the
+# masked part, with nothing to set. Disabled with a hint when nothing is masked; one undo step brings the rest back.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+camera 0 0
+remember triangles full
+click "Tool##palette.tool"
+click "Cut"
+expect_text "Trim Unmasked"
+expect_text "Mask the part to keep first"
+shot trim_unmasked_nothing_masked
+
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+shot trim_unmasked_masked
+remember undo_steps before
+click "Trim Unmasked"
+expect_value triangles < $full
+expect_value triangles > 100
+expect_value masked == 0
+expect_value undo_steps == $before+1
+shot trim_unmasked_done
+
+key ctrl+z
+expect_value triangles == $full
+expect_value masked > 100

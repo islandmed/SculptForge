@@ -4367,6 +4367,7 @@ void App::runCommand(const std::string& name, const Args& args) {
     if (macros_.runDepth == 0) {
         const char* op = nullptr;
         if (name == "delete_masked") op = "Delete Masked";
+        else if (name == "trim_unmasked") op = "Trim Unmasked";
         else if (name == "delete_hidden") op = "Remove Hidden";
         else if (name == "mirror") op = "Mirror";
         else if (name == "mirror_and_weld") op = "Make Symmetric";

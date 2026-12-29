@@ -138,6 +138,8 @@ enum class TriangleSet : uint8_t { Hidden, Masked, Unmasked };
 inline constexpr float kMaskedThreshold = 0.5f;
 // in[t] = 1 for the triangles in `set`; `count` (optional) receives how many.
 std::vector<uint8_t> trianglesIn(const Mesh& mesh, TriangleSet set, size_t* count = nullptr);
+// A hidden triangle is masked: why From mask (visible ones only) found nothing. Reads the mesh only (a stroke may be running).
+bool maskedOnHidden(const Mesh& mesh);
 
 // Adds the face group and visibility commands (face group_*, hide_face group,
 // isolate_face group, show_all, invert_visibility, hide_rect, hide_lasso, delete_hidden, delete_masked).
