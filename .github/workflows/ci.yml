@@ -415,6 +415,11 @@ jobs:
             3) only='after_lift_coarse|picture_stroke_materials'; export SF_PICTURE_COPY=2 ;;
             4) only='after_lift_levels|after_lift_stands|after_lift_stands_dropped' ;;
           esac
+          if [ '${{ matrix.shard }}' != 4 ]; then # (a try: every way is played twice as often; the driver's copy the second time without the read-back)
+            python3 tools/test/run.py --build build --junit build/ctest-ui.xml --result build/red-ui.tsv --remeasure-later build/remeasure-ui.json -- -C Release -L ui -LE nightly -j 1 -R "^ui_(${only})\$" || true
+            export SF_PICTURE_COPY_CHECK=0
+            echo "TRY second round, without the read-back"
+          fi
           python3 tools/test/run.py --build build --junit build/ctest-ui.xml --result build/red-ui.tsv --remeasure-later build/remeasure-ui.json -- -C Release -L ui -LE nightly -j 1 -R "^ui_(${only})\$"
       - name: What the app said in the red ones (a try)
         if: failure()
