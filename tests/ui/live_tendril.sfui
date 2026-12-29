@@ -21,7 +21,7 @@ brush_size 110
 wait_idle 30
 
 # Elastic Tendril: dabs as the pen goes (SF_LIVE_MOVE=0), then the card's list.
-click "KelvinSnake##brush.kelvinsnake"
+action brush.kelvinsnake
 env SF_LIVE_MOVE 0
 snapshot
 stroke 0.62 0.42 0.76 0.32 0.5

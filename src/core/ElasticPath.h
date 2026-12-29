@@ -26,7 +26,7 @@ struct ElasticPiece {
 class ElasticPath {
 public:
     static constexpr float kWay = 0.1f;   // Grab: a piece's length on the pen's way, in radii
-    static constexpr float kTug = 0.15f;  // Elastic Tendril: the same, in the radii of its size there (App::tendrilTo's own steps)
+    static constexpr float kTug = 0.075f; // Elastic Tendril: the same, in the radii of its size there (half of App::tendrilTo's longest step, as near as its dabs are)
     static constexpr float kTurn = 0.1f;  // Twist: radians a piece
     static constexpr float kSwell = 0.05f; // Scale: ln(size) a piece
 
