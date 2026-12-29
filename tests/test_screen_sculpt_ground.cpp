@@ -1147,21 +1147,21 @@ TEST(screen_sculpt_points_read_before_the_press_are_the_same_or_read_again) {
 namespace {
 
 // The same over a mask or hidden faces, as the app presses: the mesh's own weight.
-std::vector<ScreenSculpt::OnMesh> strokeOver(const Hills& h, const Mesh& mesh, Taken* taken) {
+std::vector<ScreenSculpt::OnMesh> strokeOver(const Hills& h, const Mesh& mesh, size_t every, Taken* taken) {
     ScreenSculpt pic;
     CHECK(pic.begin(h.v, h.depth));
     const ScreenSculpt::Dab d = h.dab(BrushType::Clay, 0.0f, 0.0f);
     ScreenSculpt::Weight weight;
     if (mesh.hasMask() || mesh.hasHidden()) weight = [&mesh](uint32_t v) { return PictureWeights::of(mesh, v); };
-    pic.ground(mesh, 32, &d, weight, false, {}, taken);
+    pic.ground(mesh, every, &d, weight, false, {}, taken);
     h.stroke(pic, BrushType::Clay, 0.0f);
     return pic.onMesh(nullptr, nullptr);
 }
 
-Taken readAtRest(const Mesh& mesh) {
+Taken readAtRest(const Mesh& mesh, size_t every) {
     Taken all;
-    all.start(mesh, 32);
-    while (!all.take(mesh, 1000)) CHECK(all.holds(mesh, 32));
+    all.start(mesh, every);
+    while (!all.take(mesh, 10000)) CHECK(all.holds(mesh, every));
     CHECK(all.weights.size() == (all.held ? all.who.size() : 0) && all.leans.size() == all.weights.size());
     return all;
 }
@@ -1212,20 +1212,36 @@ TEST(screen_sculpt_weights_read_before_the_press_are_never_old_ones) {
         {"show all", true, [&] { run("show_all"); }},
     };
     for (const Way& w : ways) {
-        Taken taken = readAtRest(doc.mesh);
-        const auto before = strokeOver(h, doc.mesh, nullptr);
-        Taken still = taken;
-        CHECK(sameDabs(strokeOver(h, doc.mesh, &still), before)); // (nothing changed: what was read is what the press reads)
+        // One of 32 as in the app: on this small model too few under the brush, so the press takes denser ones and asks those itself. All of them: enough, as one
+        // of 32 is on a big model, and the press takes the weights that were read.
+        constexpr size_t kEvery[2] = {32, 1};
+        Taken taken[2];
+        std::vector<ScreenSculpt::OnMesh> before[2];
+        for (int k : {0, 1}) {
+            taken[k] = readAtRest(doc.mesh, kEvery[k]), before[k] = strokeOver(h, doc.mesh, kEvery[k], nullptr);
+            Taken still = taken[k];
+            CHECK(sameDabs(strokeOver(h, doc.mesh, kEvery[k], &still), before[k])); // (nothing changed: what was read is what the press reads)
+        }
+        if (taken[1].held) { // (it does take them: with wrong ones the stroke is another)
+            Taken wrong = taken[1];
+            for (float& v : wrong.weights) v = 1.0f - 0.5f * std::max(v, 0.0f);
+            CHECK(!sameDabs(strokeOver(h, doc.mesh, 1, &wrong), before[1]));
+        }
         w.change();
-        if (w.changes) CHECK(!taken.holds(doc.mesh, 32)); // before the renderer has it,
+        if (w.changes) CHECK(!taken[0].holds(doc.mesh, 32) && !taken[1].holds(doc.mesh, 1)); // before the renderer has it,
         doc.mesh.clearDirty();
-        const bool holds = taken.holds(doc.mesh, 32); // and after
-        const size_t changed = otherWeights(taken, readAtRest(doc.mesh)), old = holds ? changed : 0; // old: what the press would take for true
-        const auto now = strokeOver(h, doc.mesh, nullptr);
-        const bool same = sameDabs(strokeOver(h, doc.mesh, &taken), now), other = !sameDabs(before, now);
+        const bool holds = taken[1].holds(doc.mesh, 1), held = doc.mesh.hasMask() || doc.mesh.hasHidden(); // and after
+        CHECK(holds == taken[0].holds(doc.mesh, 32) && (!w.changes || !holds));
+        // Old: what the press would take for true. (With none read, or nothing held back now, it asks anew or not at all.)
+        const size_t changed = otherWeights(taken[1], readAtRest(doc.mesh, 1)), old = holds && taken[1].held && held ? changed : 0;
+        bool same = true, other = false;
+        for (int k : {0, 1}) {
+            const auto now = strokeOver(h, doc.mesh, kEvery[k], nullptr);
+            same = sameDabs(strokeOver(h, doc.mesh, kEvery[k], &taken[k]), now) && same, other = !sameDabs(before[k], now) || other;
+        }
         const bool good = old == 0 && same && (changed > 0) == w.changes && other == w.changes;
-        std::printf("weights read at rest, then %-24s %5zu changed, %5zu OLD ONES at the press, the stroke %s a fresh one's, %s before: %s\n", w.name, changed, old, same ? "is" : "ISN'T",
-                    other ? "another than" : "as", good ? "green" : "RED");
+        std::printf("weights read at rest, then %-24s %6zu changed, %s, %6zu OLD ONES at the press, the stroke %s a fresh one's, %s before: %s\n", w.name, changed, holds ? "KEPT" : "read anew",
+                    old, same ? "is" : "ISN'T", other ? "another than" : "as", good ? "green" : "RED");
         CHECK(good);
     }
 }
