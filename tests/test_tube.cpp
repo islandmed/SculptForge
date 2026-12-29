@@ -398,7 +398,7 @@ TEST(tube_sweep_speed_500_points) {
     }
     std::printf("tube_sweep_speed_500_points: %zu triangles in %.2f ms (best of 5)\n", tris, best);
     CHECK(tris > 10000);
-    CHECK(best < 50.0); // (debug and sanitizer builds are slower; bench numbers in REPORT.md)
+    CHECK(best < (SF_SANITIZED_BUILD ? 500.0 : 50.0)); // (85 ms under the sanitizers; bench numbers in REPORT.md)
     // The live preview stays near its triangle budget however thin the tube, and carries the curve.
     for (TubePoint& p : s.points) p.radius = 0.01f;
     const Mesh full = tubeMesh(s), preview = tubeMesh(s, kTubePreviewTriangles);
