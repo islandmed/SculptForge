@@ -615,6 +615,9 @@ void Mesh::markDirtyRange(uint32_t begin, uint32_t end) {
 }
 
 void Mesh::clearDirty() {
+    // Nothing marked: nothing written either. (The renderer calls this every frame, and a stroke laid ahead on its own thread reads the marks of a mesh that stands still.)
+    const bool none = dirtyBegin == std::numeric_limits<uint32_t>::max() && dirtyEnd == 0; // (an empty range left at other values goes back to these)
+    if (none && !topologyDirty && changedTriangles.empty() && !facesDirty && !maskOnlyDirty && groupChanged.empty()) return dropDirtyCurvature();
     if (dirty()) {
         static std::atomic<uint64_t> last{0};
         changeStamp = ++last;
