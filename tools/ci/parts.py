@@ -183,6 +183,11 @@ def self_test():
     assert not errs and "windows: 1 skipped themselves or are disabled: c" in lines and "windows: 3 tests in the list, 2 of them ran in 2 part(s)" in lines, (errs, lines)
     red("doesn't hold parts 1 to 2", m=matrix[1:])
     red("the matrix is empty", m=[])
+    try:
+        ET.XMLParser()
+    except ImportError:  # some system Pythons (Rocky 8's 3.12) ship a pyexpat that doesn't load; no job that counts parts runs on one, and there it would fail
+        print("parts.py self-test ok but for reading ctest's file: no XML parser in this Python (pyexpat)")
+        return 0
     with tempfile.TemporaryDirectory() as d:
         x = os.path.join(d, "ctest.xml")
         with open(x, "w", encoding="utf-8") as f:
