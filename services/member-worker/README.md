@@ -10,8 +10,8 @@ the public key compiled into it. Design and threat model: [docs/design/member-si
 |---|---|
 | `POST /v1/token` | `{"code","install_hash","app_version","device_key","device_name","ts","sig"}` (JSON, 1 KB max; `sig` = ECDSA P-256 by the device's Keystore key over the route, install and time) → `200` the token (base64url text), a grant, "the app is yours" or a signed refusal; `409` `{"devices":[…]}` the membership is at the device limit (MAX_DEVICES, 2 by default); `423` too many new devices for this member lately; `400` malformed; `403` not signed by this device's key; `429` rate limited; `503` membership can't be checked right now (the app treats 400/403/429/503 as offline) |
 | `POST /v1/devices/remove` | the same fields plus `remove` (a device id from the 409), signed by the new device → signs that device out (a signed-out device can't) |
-| `POST /v1/report` | the weekly private report (onboarding tool, enrol key): attempts past the device limit and sign-outs per member, last 7 days; op `yearly`: puts on record who has paid for a year (a dry run unless `apply` is true; counts only) |
-| `POST /v1/enrol` | the onboarding tool registers a member's code: `{"payload","sig"}`, Ed25519 under the enrol key, at most 5 minutes old, each nonce once; one code per member, a new one replaces the old, which stays refused |
+| `POST /v1/report` | the weekly private report (onboarding tool, enrol key): attempts past the device limit and sign-outs per member, last 7 days; op `yearly`: puts on record who has paid for a year (a dry run unless `apply` is true; counts only); ops `due`, `told`, `codes`, `signins`, `end`: [one-time codes](#one-time-codes) |
+| `POST /v1/enrol` | the onboarding tool registers a member's code: `{"payload","sig"}`, Ed25519 under the enrol key, at most 5 minutes old, each nonce once; a new one replaces the old, which stays refused; op `next` ([one-time codes](#one-time-codes)) adds one and replaces nothing |
 | `POST /v1/apk` | the members page's form (`code`) → `303` to a link of ours signed for 5 minutes (`GET /v1/apk/file`: the APK streamed from the R2 bucket), or back to the page with `?e=code\|wait\|busy\|none\|down` (`wait`: too many wrong tries from this address; `busy`: this code's downloads today). Without the bucket: GitHub's short-lived URL on the latest members' release |
 
 What it keeps (one SQLite Durable Object): per code, SHA-256 of the code, the member's billing customer id, a random
@@ -41,6 +41,34 @@ apps show at most 8 devices of a longer list, and their wording names 2 devices:
 New devices per member: 6 in any 90 days (`MAX_NEW_DEVICES`), counted per customer, so a new code doesn't start it again. The
 7th gets a `423` and isn't signed in; the devices signed in go on, and one of the six may sign in again. This is what bounds a
 code passed around by signing devices out and in. The app's message names the 6 and the 90 days.
+
+## One-time codes
+
+With `ONE_TIME = "1"` a code is good for one sign-in, not for as long as somebody has the mail:
+
+- **A new code opens one new device within 7 days.** It is used up in the same write that lists the device, so an answer lost on the
+  way costs nothing: the same device asks again and is in. Stripe being down, an ended membership or a limit doesn't use it up.
+- **A device signed in goes on with the code it holds**, used up or expired: the service knows it by its install and its key. No
+  app version needs an update.
+- **A used or expired code on a new device is an unknown code:** the same answer after the same minimum time, under the same
+  limits. The member is noted as needing a code. The onboarding tool reads that (`due`), makes one, registers it (`next`) and mails
+  it to the address on record. No answer to an app ever says so. The service itself knows no address.
+- **A code mailed and not used stays good** when another is asked for. One mail a day and five in 30 days per member; past that
+  `due` lists the member under `capped`, and a person looks.
+- **A code from before** opens one more device within 30 days of the first time the switch was on. It never gets the list of
+  devices and can't sign one out. The member is mailed a new one after that sign-in.
+- **The download** of the members' APK takes any code of the member that wasn't replaced, used or not, while the membership runs.
+- `rotate` ends every code and every device of the member, as before.
+
+Ops for the onboarding tool (`/v1/report`, signed like an enrol): `due` (who to mail: a new code, or only the news of a new
+device), `told` (they were), `codes` (counts only, works with the switch off too), `signins` (a member's devices) and `end` (signs one out).
+
+Extra things kept for it, per member: when codes were mailed (30 days), that one is wanted (14 days), and the model and day of new
+devices until the member has been told. Codes used up or expired: their SHA-256, at most 16 codes per member.
+
+Turning it on: deploy with `"0"`, run op `codes` and compare the counts, set `"1"`, deploy. The way back is `"0"` and a deploy:
+nobody is signed out, and codes open devices up to the limit again. The records only gained fields, so the service version before
+this one reads them too.
 
 ## Yearly members keep the app
 

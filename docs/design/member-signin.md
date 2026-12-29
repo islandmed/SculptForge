@@ -37,6 +37,9 @@ Desktop builds have none of this: they stay free and never contact the service.
 - **The clock:** a token is refused while the device's clock reads more than a day before the latest time the app has
   reached. The time the app spent running counts too (saved once an hour), so a clock that stands still uses a token up. A
   newer genuine token resets that time, so a clock once set forward recovers at the next answer.
+- **One-time codes** (the service's `ONE_TIME` switch): a code opens one new device within 7 days. The device goes on with it; a
+  second one gets its own code: typing the used one there is refused like an unknown code, and a new one goes to the member's mail
+  address on record, never into an answer. Rules: services/member-worker/README.md.
 - **2 devices per membership.** On a third, nobody is signed out: the app lists the two (model, the day each was last
   used) and the member signs one out, which gets the refusal at its next check and can't sign out others. Members can ask
   for a new code: every device signed in with the old one gets the refusal at its next check.
@@ -97,7 +100,7 @@ device or other ids (the device model).
 ## Accepted risks
 
 - A patched source build or a rooted device can unlock locally. The source is open; the gate is for the official builds.
-- A leaked code works until it is replaced, on at most 2 devices (a member who finds theirs signed out learns of it at
+- With one-time codes a leaked code is worth at most one sign-in, and the member gets a mail that names the device. Without them it works until it is replaced, on at most 2 devices (a member who finds theirs signed out learns of it at
   once). After the replacement a device using it ends at its next check; one kept offline, after at most 14 days (90 for a yearly
   member's app).
 - The service is new attack surface. It takes three small JSON or form requests with fixed fields, has no other input,

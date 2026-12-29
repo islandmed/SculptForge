@@ -6,12 +6,18 @@
 //           one out first; 423: this member's code was used on MAX_NEW_DEVICES new devices in 90 days, no new one signs in now
 //   POST /v1/devices/remove  the same fields + "remove" (a device id from the 409): signs that device out
 //   POST /v1/report {"payload","sig"}  (the onboarding tool, weekly): attempts past the device limit and sign-outs per customer, 7 days;
-//        op "yearly": records who has paid for a year, a batch at a time (a dry run unless "apply" is true); counts only
+//        op "yearly": records who has paid for a year, a batch at a time (a dry run unless "apply" is true); counts only;
+//        ops "due", "told", "codes", "signins", "end": one-time codes (below)
 //   POST /v1/enrol  {"payload","sig"}  (the onboarding tool registers a member's code: a signed, fresh, one-time request)
-//        -> 200 {"ok":true}
+//        -> 200 {"ok":true}; op "next": one more code, every device and every code still good stays
 //   POST /v1/apk    form field "code"  (the members page of the website)
 //        -> 303 to a 5-minute signed link of ours (GET /v1/apk/file, the APK from R2: binding APKS), or without R2 to
 //           GitHub's short-lived download URL on the latest members' release; or back to the page with ?e=
+//
+// One-time codes (ONE_TIME = "1"): a code opens ONE new device, within CODE_LIFE_S; a device signed in goes on with the code it
+// holds. A used or expired code on a new device is an unknown code in answer, time and limits, and the member is put on the
+// list the onboarding tool reads (op "due"): it makes a new code and mails it to the address on record. No answer to an app
+// ever says so. A code from before (no `end`) opens one more device in OLD_CODE_LIFE_S and can't sign anybody out.
 //
 // Every refusal of a code (unknown, inactive, replaced, device signed out) is the same signed refusal after the same
 // minimum time (a known code's also carries the member's opaque id: that is what ends a pass). Errors on our side (Stripe
@@ -29,6 +35,14 @@ export const NEW_DEVICES_S = 90 * 86400;
 export const MAX_REMOVED = 32;            // signed-out devices remembered per code (they get the refusal)
 export const MAX_REPLACED = 8;            // replaced codes remembered per member (they get the refusal with the member's id)
 export const REPLACED_KEEP_S = 100 * 86400; // ...this long: everything made with one has run out by then (token.OWN_LIFETIME)
+export const CODE_LIFE_S = 7 * 86400;     // one-time codes: how long a new one opens a device
+export const OLD_CODE_LIFE_S = 30 * 86400; // ...and one from before them, from the moment ONE_TIME was first "1"
+export const MAIL_GAP_S = 86400;          // ...a member is mailed one code in this time
+export const MAIL_MAX = 5;                // ...and at most this many in MAIL_WINDOW_S
+export const MAIL_WINDOW_S = 30 * 86400;
+export const WANTED_KEEP_S = 14 * 86400;  // ...a request for one that nobody answered is dropped after this
+export const MAX_CODES = 16;              // codes remembered per member (used up and expired ones too: typing one brings a new one)
+export const MAX_NOTICES = 8;             // sign-ins the member hasn't been told about yet
 export const CHARGE_SLACK_S = 300;        // a period's first charge may be stamped this far before the period starts
 export const TS_SKEW_S = 600;             // a device's signed request time may be this far off
 export const OVER_LIMIT_KEEP_S = 8 * 86400; // per-day counts (over the device limit, sign-outs), for the weekly private report
@@ -293,7 +307,7 @@ export class Issuer {
     }
     async alarm() {
         const now = this.nowS();
-        for (const prefix of ["r:", "n:", "b:", "salt:", "m:", "o:", "s:", "d:", "c:"]) { // (c: only replaced codes have an end)
+        for (const prefix of ["r:", "n:", "b:", "salt:", "m:", "o:", "s:", "t:", "d:", "c:"]) { // (c: only replaced codes have an end)
             const all = await this.ctx.storage.list({ prefix });
             const gone = [...all].filter(([, v]) => v && v.until !== undefined && v.until <= now).map(([k]) => k);
             for (let i = 0; i < gone.length; i += 128) await this.ctx.storage.delete(gone.slice(i, i + 128));
@@ -354,6 +368,46 @@ export class Issuer {
         const rec = codeHash ? await this.getLive(`c:${codeHash}`) : null;
         return rec && !rec.replaced ? rec : null;
     }
+    oneTime() { return this.env.ONE_TIME === "1"; }
+    // Every code of a member that isn't replaced: [[hash, record]], the present one last. The devices signed in are on the
+    // record of the code each one holds; the limits count them all.
+    async codesOf(customer) {
+        const cust = await this.ctx.storage.get(`u:${customer}`);
+        const out = [];
+        for (const h of new Set([...(cust?.codes || []).filter((h) => h !== cust.code), ...(cust?.code ? [cust.code] : [])])) {
+            const rec = await this.getLive(`c:${h}`);
+            if (rec && !rec.replaced && rec.cus === customer) out.push([h, rec]);
+        }
+        return out;
+    }
+    // May this code open a new device now? One made before one-time codes has no `end`.
+    async opens(rec) {
+        if (!this.oneTime()) return true;
+        if (rec.spent) return false;
+        return this.nowS() < (rec.end ?? ((await this.ctx.storage.get("onetime"))?.since ?? this.nowS()) + OLD_CODE_LIFE_S);
+    }
+    isOld(rec) { return this.oneTime() && rec.end === undefined; }
+    // What a code and a device are to each other: { rec, codes, home: [hash, record] this device is signed in on, opens }, or
+    // null for a code that is unknown to this device: never made, replaced, or used up or expired and not this device's.
+    async meet(codeHash, install) {
+        const rec = await this.known(codeHash);
+        if (!rec) return null;
+        const codes = await this.codesOf(rec.cus);
+        const home = codes.find(([, c]) => c.installs.some((i) => i.h === install)) || null;
+        const opens = await this.opens(rec);
+        return home || opens || rec.removed.includes(install) ? { rec, codes, home, opens } : null;
+    }
+    // A member's own code was typed where it opens nothing (any more): they need a new one by mail. Quiet: the answer is an unknown code's.
+    async wanted(codeHash) {
+        const rec = this.oneTime() && (await this.known(codeHash));
+        if (!rec) return;
+        const key = `u:${rec.cus}`, cust = await this.ctx.storage.get(key);
+        await this.count(rec.spent ? "code_used" : "code_expired");
+        await this.bump("t:", rec.cus);
+        if (cust && !this.wants(cust)) await this.ctx.storage.put(key, { ...cust, want: this.nowS() });
+    }
+    wants(cust) { return cust.want !== undefined && cust.want > this.nowS() - WANTED_KEEP_S; }
+    mailed(cust) { return (cust.mailed || []).filter((t) => t > this.nowS() - MAIL_WINDOW_S); }
     async ipLimited(ipk) {
         if (await this.getLive(`b:${ipk}`)) return true;
         const a = await this.over("ipMinute", ipk);
@@ -366,6 +420,7 @@ export class Issuer {
 
     async fetch(request) {
         await this.ensureAlarm();
+        if (this.oneTime() && !(await this.ctx.storage.get("onetime"))) await this.ctx.storage.put("onetime", { since: this.nowS() });
         const path = new URL(request.url).pathname;
         if (request.method === "GET" && path === "/v1/apk/file") return this.apkFileRoute(request);
         if (request.method !== "POST") return text(405);
@@ -462,7 +517,7 @@ export class Issuer {
         const ipk = await this.ipKey(request.headers.get("CF-Connecting-IP"));
         const r = this.deviceRequest(await readBody(request, MAX_BODY));
         const codeHash = r && (await sha256Hex(r.code));
-        if (!(await this.known(codeHash)) && (await this.ipLimited(ipk))) return this.count("limited").then(() => pad(text(429)));
+        if (!(r && (await this.meet(codeHash, r.install))) && (await this.ipLimited(ipk))) return this.count("limited").then(() => pad(text(429)));
         if (!r) return pad(text(400));
         const { install } = r;
         const a = await this.over("codeDay", codeHash);
@@ -487,12 +542,21 @@ export class Issuer {
             await this.ctx.storage.delete(`r:installMinute:${install}`);
             return refuse(unhex(rec.sub));
         }
-        if (!rec || rec.replaced) {
+        const unknown = async () => {
+            await this.wanted(codeHash);
             await this.noteFailure(ipk);
             return refuse();
-        }
+        };
+        let met = await this.meet(codeHash, install);
+        if (!met) return unknown();
+        rec = met.rec;
+        const devicesOf = (codes) => codes.flatMap(([, c]) => c.installs);
+        // A code from before one-time codes never gets the list of devices to sign out: whoever holds it may not be the member.
+        // (Asked before Stripe is, so the answer takes no longer than an unknown code's.)
+        const shut = (m) => !m.home && !m.rec.removed.includes(install) && this.isOld(m.rec) && devicesOf(m.codes).length >= deviceLimit(this.env);
+        if (shut(met)) return unknown();
         // The device proves it holds its key: the one it registered with, or (a new device) the one it brings.
-        const deviceKey = rec.installs.find((i) => i.h === install)?.k ?? r.key;
+        const deviceKey = met.home?.[1].installs.find((i) => i.h === install).k ?? r.key;
         if (!(await deviceSigned(deviceKey, r.sig, "token", install, r.ts))) return pad(text(403));
         if (rec.removed.includes(install)) return refuse(unhex(rec.sub));
         const member = unhex(rec.sub);
@@ -515,26 +579,41 @@ export class Issuer {
         // now, so nothing they did is written over.
         rec = await this.getLive(`c:${codeHash}`);
         if (!rec || rec.replaced || rec.removed.includes(install)) return refuse(member);
-        const known = rec.installs.find((i) => i.h === install);
+        met = await this.meet(codeHash, install);
+        if (!met || shut(met)) return unknown(); // (another device used the code up meanwhile)
+        rec = met.rec;
+        const known = met.home?.[1].installs.find((i) => i.h === install);
         const recent = await this.newDevices(rec.cus);
         const counted = !!known || recent.some((d) => d.h === install);
         if (known && known.k !== deviceKey) return pad(text(403)); // (the same install, first seen with another key meanwhile)
         if (known) {
             known.t = now;
             if (r.name) known.n = r.name;
+            if (met.home[0] !== codeHash) { // (it holds another code of this member now: it stands on that one's record. No code is used up)
+                const from = met.home[1];
+                from.installs = from.installs.filter((i) => i !== known);
+                await this.ctx.storage.put(`c:${met.home[0]}`, from);
+                rec.installs.push(known);
+            }
         } else if (!counted && recent.length >= MAX_NEW_DEVICES) {
             // One new device too many for this member in 90 days: it isn't signed in, nor asked to sign another out for nothing.
             await this.bump("o:", rec.cus);
             await this.count("new_devices");
             return pad(text(423));
-        } else if (rec.installs.length >= deviceLimit(this.env)) {
+        } else if (devicesOf(met.codes).length >= deviceLimit(this.env)) {
             // A new device past the device limit (MAX_DEVICES, 2 by default): nobody is signed out, the member picks one (409, unsigned: it can only show a list, never lock).
             await this.bump("o:", rec.cus);
             await this.count("full");
-            const devices = rec.installs.map((i) => ({ id: i.h.slice(0, 12), name: i.n || "", last_seen: i.t - (i.t % 86400) }));
+            const devices = devicesOf(met.codes).map((i) => ({ id: i.h.slice(0, 12), name: i.n || "", last_seen: i.t - (i.t % 86400) }));
             return pad(text(409, JSON.stringify({ devices }), { "Content-Type": "application/json" }));
         } else {
             rec.installs.push({ h: install, t: now, k: r.key, n: r.name });
+            if (this.oneTime()) { // used up in the same write that lists the device: an answer lost on the way costs nothing
+                rec.spent = now;
+                const cust = await this.ctx.storage.get(`u:${rec.cus}`);
+                const notices = [...(cust.notices || []), { n: r.name, t: now - (now % 86400) }].slice(-MAX_NOTICES);
+                await this.ctx.storage.put(`u:${rec.cus}`, { ...cust, notices, ...(this.isOld(rec) && !this.wants(cust) && { want: now }) });
+            }
             if (!counted) await this.ctx.storage.put(`d:${rec.cus}`, { list: [...recent, { h: install, t: now }], until: now + NEW_DEVICES_S });
         }
         await this.ctx.storage.put(`c:${codeHash}`, rec);
@@ -554,7 +633,10 @@ export class Issuer {
         const raw = await readBody(request, MAX_BODY);
         const r = this.deviceRequest(raw, ["remove"]);
         const codeHash = r && (await sha256Hex(r.code));
-        if (!(await this.known(codeHash)) && (await this.ipLimited(ipk))) return text(429);
+        let met = r && (await this.meet(codeHash, r.install));
+        // A new device needs a code that opens one, and not one from before one-time codes.
+        const may = (m) => !!m && !m.rec.removed.includes(r.install) && (!!m.home || !this.isOld(m.rec));
+        if (!may(met) && !(met && !this.oneTime()) && (await this.ipLimited(ipk))) return text(429);
         let remove = null;
         try {
             remove = JSON.parse(raw || "null")?.remove;
@@ -562,30 +644,41 @@ export class Issuer {
         if (typeof remove !== "string" || !DEVICE_ID.test(remove)) return text(400);
         if (!r || Math.abs(this.nowS() - r.ts) > TS_SKEW_S) return text(400);
         if (await this.over("removeCodeDay", codeHash)) return text(429);
-        const rec = await this.getLive(`c:${codeHash}`);
-        if (!rec || rec.replaced || rec.removed.includes(r.install)) { // (one answer for all three)
+        met = await this.meet(codeHash, r.install);
+        if (!may(met)) { // (one answer for all: unknown, replaced, used up, signed out itself)
             await this.noteFailure(ipk);
             return text(404);
         }
-        if (!(await deviceSigned(r.key, r.sig, `remove:${remove}`, r.install, r.ts))) return text(403);
-        const gone = rec.installs.filter((i) => i.h.startsWith(remove));
-        if (gone.length !== 1) return text(404);
-        rec.installs = rec.installs.filter((i) => i !== gone[0]);
-        rec.removed = [gone[0].h, ...rec.removed.filter((h) => h !== gone[0].h)].slice(0, MAX_REMOVED);
-        await this.ctx.storage.put(`c:${codeHash}`, rec);
-        await this.bump("s:", rec.cus);
+        const own = met.home?.[1].installs.find((i) => i.h === r.install);
+        if (!(await deviceSigned(own?.k ?? r.key, r.sig, `remove:${remove}`, r.install, r.ts))) return text(403);
+        if (!(await this.signOut(met.rec.cus, remove))) return text(404);
         await this.ctx.storage.delete(`r:installMinute:${r.install}`); // (the new device asks again at once: not "too many tries")
         return text(200, '{"ok":true}', { "Content-Type": "application/json" });
+    }
+
+    // Takes the device with this id (the first 12 digits of its install hash) off the member's list: the refusal at its next check.
+    async signOut(customer, id) {
+        const at = (await this.codesOf(customer)).flatMap(([h, c]) => c.installs.filter((i) => i.h.startsWith(id)).map((i) => [h, c, i]));
+        if (at.length !== 1) return false;
+        const [h, rec, gone] = at[0];
+        rec.installs = rec.installs.filter((i) => i !== gone);
+        rec.removed = [gone.h, ...rec.removed.filter((x) => x !== gone.h)].slice(0, MAX_REMOVED);
+        await this.ctx.storage.put(`c:${h}`, rec);
+        await this.bump("s:", customer);
+        return true;
     }
 
     // The weekly private report (the onboarding tool's abuse-report.py): per customer, attempts past the device limit and
     // sign-outs in the last 7 days. Signed like an enrol (op "report"); counts only, flags only.
     async reportRoute(request) {
-        const p = await this.signedOp(request, ["report", "yearly"]);
+        const p = await this.signedOp(request, ["report", "yearly", "due", "told", "codes", "signins", "end"]);
         if (p instanceof Response) return p;
         if (p.op === "yearly") return this.yearlyBatch(p);
+        if (p.op !== "report") return this.codeOps(p);
         const since = new Date(this.now() - 7 * 86400 * 1000).toISOString().slice(0, 10);
         const report = { since, over_limit: await this.tally("o:", since), sign_outs: await this.tally("s:", since) };
+        const used = await this.tally("t:", since); // (a used or expired code typed on a new device)
+        if (Object.keys(used).length) report.used_codes = used;
         // (KEEPER on, but the Stripe key may not read invoices: only when it happened)
         let denied = 0, unread = 0;
         for (const [k, v] of await this.ctx.storage.list({ prefix: "m:" }))
@@ -593,6 +686,49 @@ export class Issuer {
         if (denied) report.yearly_denied = denied;
         if (unread) report.yearly_unread = unread;
         return text(200, JSON.stringify(report), { "Content-Type": "application/json" });
+    }
+
+    // One-time codes, for the onboarding tool:
+    //   due                      who is to be mailed: { due: [{ customer, code: a new code too, owned, devices: [{ name, day }] }], capped:
+    //                            [customers who want one although they had MAIL_MAX already: a person looks] }
+    //   told    customer, count  they were mailed about the first `count` devices (and, "drop": true, they get no code)
+    //   codes                    counts only: { one_time, members, devices, old, good, used, expired }
+    //   signins customer         their devices: { devices: [{ id, name, last_seen }] }
+    //   end     customer, device signs that one out (every one, and every code: op "rotate")
+    async codeOps(p) {
+        const json = (o) => text(200, JSON.stringify(o), { "Content-Type": "application/json" });
+        const day = (t) => t - (t % 86400);
+        if (p.op === "due" || p.op === "codes") {
+            const out = { one_time: this.oneTime(), members: 0, devices: 0, old: 0, good: 0, used: 0, expired: 0 }, due = [];
+            const capped = [];
+            for (const [k, cust] of await this.ctx.storage.list({ prefix: "u:" })) {
+                const customer = k.slice(2);
+                if (p.op === "due") {
+                    if (!this.oneTime()) continue;
+                    const sent = this.mailed(cust), full = sent.length >= MAIL_MAX;
+                    const code = this.wants(cust) && !full && !sent.some((t) => t > this.nowS() - MAIL_GAP_S);
+                    if (this.wants(cust) && full) capped.push(customer);
+                    const devices = (cust.notices || []).map((d) => ({ name: d.n || "", day: d.t }));
+                    if ((code || devices.length) && due.length < 20) due.push({ customer, code, owned: !!(await this.ctx.storage.get(`y:${customer}`)), devices });
+                    continue;
+                }
+                out.members += 1;
+                for (const [, c] of await this.codesOf(customer)) {
+                    out.devices += c.installs.length;
+                    out[c.spent ? "used" : !(await this.opens(c)) ? "expired" : c.end === undefined ? "old" : "good"] += 1;
+                }
+            }
+            return json(p.op === "due" ? { due, capped } : out);
+        }
+        const key = `u:${p.customer}`, cust = CUSTOMER.test(p.customer || "") ? await this.ctx.storage.get(key) : null;
+        if (!cust) return text(400);
+        if (p.op === "signins")
+            return json({ devices: (await this.codesOf(p.customer)).flatMap(([, c]) => c.installs).map((i) => ({ id: i.h.slice(0, 12), name: i.n || "", last_seen: day(i.t) })) });
+        if (p.op === "end") return DEVICE_ID.test(p.device || "") ? ((await this.signOut(p.customer, p.device)) ? json({ ok: true }) : text(404)) : text(400);
+        if (!Number.isInteger(p.count) || p.count < 0) return text(400); // (told)
+        const { want, ...rest } = cust;
+        await this.ctx.storage.put(key, { ...rest, notices: (cust.notices || []).slice(p.count), ...(want !== undefined && p.drop !== true && { want }) });
+        return json({ ok: true });
     }
 
     // Everyone with a code, past members included, YEARLY_BATCH at a time from number `from`: who has paid for a year. It
@@ -664,28 +800,49 @@ export class Issuer {
         if (await this.getLive(`n:${p.nonce}`)) return refuse(403);
         await this.ctx.storage.put(`n:${p.nonce}`, { until: now + NONCE_TTL_S });
         // The key's own bound, over all addresses: what a stolen enrol key could do in a day.
-        if ((p.op === "enrol" || p.op === "rotate") && (await this.over("enrolDay", "all"))) return text(429);
+        if ((p.op === "enrol" || p.op === "rotate" || p.op === "next") && (await this.over("enrolDay", "all"))) return text(429);
         return p;
     }
 
     // The onboarding tool registers or replaces a customer's code: one code per customer, so a new one replaces the old
     // (which is then refused, and can't be registered again while it is on record as replaced). A stolen enrol key can only
-    // swap a real member's code, never mint more.
+    // swap a real member's code, or with "next" add one for a member of ours, never mint a member. "next" (one-time codes only)
+    // replaces nothing: devices stay signed in, and a code mailed before and not used stays good, or somebody holding an old
+    // code could keep a member out by asking for new ones.
     async enrolRoute(request) {
-        const p = await this.signedOp(request, ["enrol", "rotate"]);
+        const p = await this.signedOp(request, ["enrol", "rotate", "next"]);
         if (p instanceof Response) return p;
         if (!HEX64.test(p.code_hash || "") || !CUSTOMER.test(p.customer || "")) return text(400);
         const taken = await this.getLive(`c:${p.code_hash}`);
         if (taken && (taken.replaced || taken.cus !== p.customer)) return text(409);
         const cust = (await this.ctx.storage.get(`u:${p.customer}`)) || { sub: hex(crypto.getRandomValues(new Uint8Array(16))) };
-        if (cust.code && cust.code !== p.code_hash) { // only the old code's hash, the member's id and an end stay
-            await this.ctx.storage.put(`c:${cust.code}`, { sub: cust.sub, replaced: true, until: this.nowS() + REPLACED_KEEP_S });
-            cust.old = [cust.code, ...(cust.old || []).filter((h) => h !== cust.code && h !== p.code_hash)];
+        const next = p.op === "next";
+        if (next && (!this.oneTime() || !cust.code)) return text(409);
+        const codes = (await this.codesOf(p.customer)).filter(([h]) => h !== p.code_hash);
+        let keep = codes.map(([h]) => h);
+        if (next) { // the oldest that open nothing and hold no device make room
+            for (const [h, c] of codes) {
+                if (keep.length < MAX_CODES) break;
+                if (c.installs.length || (await this.opens(c))) continue;
+                keep = keep.filter((x) => x !== h);
+                await this.ctx.storage.delete(`c:${h}`);
+            }
+        } else if (codes.length) { // only the old codes' hashes, the member's id and an end stay; those with a device are the last to be forgotten
+            for (const h of keep) await this.ctx.storage.put(`c:${h}`, { sub: cust.sub, replaced: true, until: this.nowS() + REPLACED_KEEP_S });
+            const held = [...codes].reverse().sort((x, y) => !!y[1].installs.length - !!x[1].installs.length).map(([h]) => h);
+            cust.old = [...held, ...(cust.old || []).filter((h) => !held.includes(h) && h !== p.code_hash)];
             for (const h of cust.old.splice(MAX_REPLACED)) await this.ctx.storage.delete(`c:${h}`);
+            keep = [];
         }
         cust.code = p.code_hash;
+        const now = this.nowS();
+        if (this.oneTime()) {
+            cust.mailed = [...this.mailed(cust), now];
+            delete cust.want;
+        }
+        if (keep.length || cust.codes) cust.codes = [...keep, p.code_hash];
         await this.ctx.storage.put(`u:${p.customer}`, cust);
-        if (!taken) await this.ctx.storage.put(`c:${p.code_hash}`, { cus: p.customer, sub: cust.sub, installs: [], removed: [] });
+        if (!taken) await this.ctx.storage.put(`c:${p.code_hash}`, { cus: p.customer, sub: cust.sub, installs: [], removed: [], ...(this.oneTime() && { end: now + CODE_LIFE_S }) });
         return text(200, '{"ok":true}', { "Content-Type": "application/json" });
     }
 

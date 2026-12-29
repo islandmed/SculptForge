@@ -1931,7 +1931,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     add_test(NAME link_worker COMMAND ${SCULPTFORGE_NODE} --test test/relay.test.mjs test/deck.test.mjs
              WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/services/link-worker)
     # The member sign-in service (services/member-worker): grants, refusals, limits, enrol, the members' APK download.
-    add_test(NAME member_worker COMMAND ${SCULPTFORGE_NODE} --test test/issuer.test.mjs
+    add_test(NAME member_worker COMMAND ${SCULPTFORGE_NODE} --test test/issuer.test.mjs test/one-time.test.mjs
              WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/services/member-worker)
   endif()
 

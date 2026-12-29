@@ -21,6 +21,9 @@ MAX_DEVICES = 2
 # left here would turn it off for yearly members by accident. It needs a STRIPE_KEY that reads invoices, and YEARLY_PRICES.
 # Setting up a service of your own: start with "0" and follow README.md, "Yearly members keep the app".
 KEEPER = "1"
+# One-time codes: "1" = a code opens one new device within 7 days, and the onboarding tool mails the next one; anything else = a
+# code lasts and opens devices up to the limit, as before. Back to "0" at any time: nobody is signed out. (README.md, "One-time codes")
+ONE_TIME = "0"
 # The public half of the onboarding tool's enrol key (hex, 32 bytes; made 12-06).
 ENROL_PUBLIC_KEY = "889aef77939f6b97278dff5a5b79d0e8c3507fede6f533f6063461e3860eb01e"
 # Secrets (wrangler secret put, never in this file): SIGNING_KEY (keygen.mjs), STRIPE_KEY (restricted, read only:
