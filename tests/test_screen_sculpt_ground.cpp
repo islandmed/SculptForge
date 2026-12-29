@@ -1146,14 +1146,16 @@ TEST(screen_sculpt_points_read_before_the_press_are_the_same_or_read_again) {
 
 namespace {
 
-// The same over a mask or hidden faces, as the app presses: the mesh's own weight.
-std::vector<ScreenSculpt::OnMesh> strokeOver(const Hills& h, const Mesh& mesh, size_t every, Taken* taken) {
+// The same over a mask or hidden faces, as the app presses: the mesh's own weight. `asked`: how often the press asked for one. `bare`: as if nothing held back.
+std::vector<ScreenSculpt::OnMesh> strokeOver(const Hills& h, const Mesh& mesh, size_t every, Taken* taken, size_t* asked = nullptr, bool bare = false) {
     ScreenSculpt pic;
     CHECK(pic.begin(h.v, h.depth));
     const ScreenSculpt::Dab d = h.dab(BrushType::Clay, 0.0f, 0.0f);
     ScreenSculpt::Weight weight;
-    if (mesh.hasMask() || mesh.hasHidden()) weight = [&mesh](uint32_t v) { return PictureWeights::of(mesh, v); };
+    std::atomic<size_t> times{0};
+    if (!bare && (mesh.hasMask() || mesh.hasHidden())) weight = [&](uint32_t v) { return ++times, PictureWeights::of(mesh, v); };
     pic.ground(mesh, every, &d, weight, false, {}, taken);
+    if (asked) *asked = times;
     h.stroke(pic, BrushType::Clay, 0.0f);
     return pic.onMesh(nullptr, nullptr);
 }
@@ -1222,10 +1224,18 @@ TEST(screen_sculpt_weights_read_before_the_press_are_never_old_ones) {
             Taken still = taken[k];
             CHECK(sameDabs(strokeOver(h, doc.mesh, kEvery[k], &still), before[k])); // (nothing changed: what was read is what the press reads)
         }
-        if (taken[1].held) { // (it does take them: with wrong ones the stroke is another)
-            Taken wrong = taken[1];
+        size_t asked = 0;
+        if (taken[1].held) {
+            Taken still = taken[1], wrong = taken[1], none = taken[1], gone = taken[1];
+            strokeOver(h, doc.mesh, 1, &still, &asked);
+            CHECK(asked == 0); // it takes them:
             for (float& v : wrong.weights) v = 1.0f - 0.5f * std::max(v, 0.0f);
-            CHECK(!sameDabs(strokeOver(h, doc.mesh, 1, &wrong), before[1]));
+            CHECK(!sameDabs(strokeOver(h, doc.mesh, 1, &wrong), before[1])); // with wrong ones the stroke is another.
+            // The same points still, but read when nothing held back: it asks each anew.
+            none.held = false, none.weights.clear(), none.leans.clear();
+            CHECK(sameDabs(strokeOver(h, doc.mesh, 1, &none, &asked), before[1]) && asked >= taken[1].who.size());
+            // And nothing holds back any more: what was read is left alone.
+            CHECK(sameDabs(strokeOver(h, doc.mesh, 1, &gone, &asked, true), strokeOver(h, doc.mesh, 1, nullptr, nullptr, true)) && asked == 0);
         }
         w.change();
         if (w.changes) CHECK(!taken[0].holds(doc.mesh, 32) && !taken[1].holds(doc.mesh, 1)); // before the renderer has it,
@@ -1234,14 +1244,16 @@ TEST(screen_sculpt_weights_read_before_the_press_are_never_old_ones) {
         CHECK(holds == taken[0].holds(doc.mesh, 32) && (!w.changes || !holds));
         // Old: what the press would take for true. (With none read, or nothing held back now, it asks anew or not at all.)
         const size_t changed = otherWeights(taken[1], readAtRest(doc.mesh, 1)), old = holds && taken[1].held && held ? changed : 0;
-        bool same = true, other = false;
+        bool same = true, other = false, anew = true; // anew: asked at least once for each point, unless what was read is still true or nothing holds back
         for (int k : {0, 1}) {
             const auto now = strokeOver(h, doc.mesh, kEvery[k], nullptr);
-            same = sameDabs(strokeOver(h, doc.mesh, kEvery[k], &taken[k]), now) && same, other = !sameDabs(before[k], now) || other;
+            const size_t points = taken[k].who.size();
+            same = sameDabs(strokeOver(h, doc.mesh, kEvery[k], &taken[k], &asked), now) && same, other = !sameDabs(before[k], now) || other;
+            anew = (w.changes && held ? asked >= points : !held ? asked == 0 : true) && anew;
         }
-        const bool good = old == 0 && same && (changed > 0) == w.changes && other == w.changes;
-        std::printf("weights read at rest, then %-24s %6zu changed, %s, %6zu OLD ONES at the press, the stroke %s a fresh one's, %s before: %s\n", w.name, changed, holds ? "KEPT" : "read anew",
-                    old, same ? "is" : "ISN'T", other ? "another than" : "as", good ? "green" : "RED");
+        const bool good = old == 0 && same && (changed > 0) == w.changes && other == w.changes && anew;
+        std::printf("weights read at rest, then %-24s %6zu changed, %s, %6zu OLD ONES at the press, asked %7zu times%s, the stroke %s a fresh one's, %s before: %s\n", w.name, changed, holds ? "KEPT" : "read anew",
+                    old, asked, held ? "" : " (nothing holds back now)", same ? "is" : "ISN'T", other ? "another than" : "as", good ? "green" : "RED");
         CHECK(good);
     }
 }
