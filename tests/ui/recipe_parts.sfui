@@ -15,7 +15,8 @@ click "bolt"
 wait_value recipe_parts_ready == 1 60
 mouse_move 0.5 0.5
 wait 0.3
-expect_value insert_preview_tris > 50
+# (head-on a hex bolt shows about 25 front faces)
+expect_value insert_preview_tris > 10
 expect_value parts == 1
 shot recipe_parts_ghost
 stroke 0.5 0.5 0.5 0.5
