@@ -23,6 +23,7 @@
 #include <thread>
 #include <cmath>
 #include <limits>
+#include <random>
 #include <cstdio>
 #include <cstdlib>
 
@@ -1140,5 +1141,76 @@ TEST(boolean_flush_faces_invariant_edges_in_a_plane_are_not_one_crossing) {
         CHECK(isWatertight(out));
         std::printf("  volume %.5f, wanted %.5f\n", meshVolume(out), w.volume);
         CHECK(near(meshVolume(out), w.volume, 1e-4));
+    }
+}
+
+// A shape standing on the other Part's flat face touches it and no more: Intersect leaves nothing, Union and Subtract the whole volumes.
+// At a cone's rim the tall sides outweighed the base, the nudge pushed the rim into the face, and Intersect left a skin without thickness.
+// The rim's points a hair to the side (a float's smallest steps, as another system's sin and cos give them), and both Parts turned.
+TEST(boolean_invariant_a_shape_standing_on_a_face_only_touches_it) {
+    std::mt19937 rng(11);
+    int wrong[3] = {}, runs = 0;
+    auto check = [&](const Mesh& a, const Mesh& b, double va, double vb) {
+        const BooleanOp ops[] = {BooleanOp::Union, BooleanOp::Subtract, BooleanOp::Intersect};
+        const double volumes[] = {va + vb, va, 0.0};
+        ++runs;
+        for (int k = 0; k < 3; ++k) {
+            Mesh out;
+            std::string error;
+            BooleanOptions exact;
+            exact.voxelFallback = false;
+            const bool some = booleanExact(a, b, ops[k], out, error, exact);
+            if (k == 2 ? some : !some || !isWatertight(out) || !near(meshVolume(out), volumes[k], 1e-4)) ++wrong[k];
+        }
+    };
+    const Mesh a = makeCube(8); // -1..1
+    for (const glm::vec2& at : {glm::vec2(0.25f, 0.25f), glm::vec2(0.125f, 0.25f), glm::vec2(0.125f, 0.125f)}) // on a vertex, an edge, a face
+        for (int i = 0; i < 40; ++i) {
+            Mesh b = makeCone(8, 1.0f);
+            const float low = b.bounds().min.y;
+            for (glm::vec3& p : b.positions) {
+                for (int k : {0, 2})
+                    if (const int step = int(rng() % 3) - 1; step != 0) p[k] = std::nextafter(p[k], float(step) * 9.0f);
+                p += glm::vec3(at.x, 1.0f - low, at.y);
+            }
+            check(a, b, 8.0, meshVolume(b));
+        }
+    for (int i = 0; i < 60; ++i) {
+        Mesh turnedA = a, b = i % 3 == 0 ? makeCone(16, 1.0f) : i % 3 == 1 ? makeCylinder(12, 1.0f) : makeCone(5, 1.3f);
+        const float low = b.bounds().min.y;
+        for (glm::vec3& p : b.positions) p += glm::vec3(0.1f * float(i % 7) - 0.3f, 1.0f - low, 0.13f * float(i % 5) - 0.2f);
+        const double vb = meshVolume(b), angle = 0.37 * (i + 1);
+        const glm::dvec3 axis = glm::normalize(glm::dvec3(1.0 + i % 4, 2.0 - i % 3, 0.5 + i % 5));
+        for (Mesh* m : {&turnedA, &b})
+            for (glm::vec3& p : m->positions) {
+                const glm::dvec3 q(p);
+                p = glm::vec3(q * std::cos(angle) + glm::cross(axis, q) * std::sin(angle) + axis * glm::dot(axis, q) * (1.0 - std::cos(angle)));
+            }
+        check(turnedA, b, 8.0, vb);
+    }
+    std::printf("  of %d: wrong Union %d, Subtract %d, Intersect %d\n", runs, wrong[0], wrong[1], wrong[2]);
+    CHECK(wrong[0] == 0);
+    CHECK(wrong[1] == 0);
+    CHECK(wrong[2] == 0);
+}
+
+// A sheet only a few times thicker than what counts as one place (1e-5 of the size) is a real one: all three operations keep it.
+TEST(boolean_invariant_a_thin_sheet_stays) {
+    const Mesh a = makeCube(4); // -1..1
+    for (const double thickness : {8e-5, 1.3e-4, 2.1e-4, 4e-3}) { // (2, 3, 5 and 100 times)
+        const float bottom = float(1.0 - thickness);
+        const Mesh b = boxAt(3, {-0.5f, bottom, -0.5f}, {0.5f, bottom + 1.0f, 0.5f});
+        const double sheet = 1.0 - double(bottom);
+        const struct { BooleanOp op; double volume; } want[] = {
+            {BooleanOp::Union, 9.0 - sheet}, {BooleanOp::Subtract, 8.0 - sheet}, {BooleanOp::Intersect, sheet}};
+        for (const auto& w : want) {
+            Mesh out;
+            std::string error;
+            BooleanOptions exact;
+            exact.voxelFallback = false;
+            CHECK(booleanExact(a, b, w.op, out, error, exact));
+            CHECK(isWatertight(out));
+            CHECK(near(meshVolume(out), w.volume, 0.05 * sheet));
+        }
     }
 }
