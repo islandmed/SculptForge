@@ -580,13 +580,15 @@ struct WholeStroke {
 // On a Micro level the ray meets the heights where a stroke laid so far leaves them: against every fine triangle of what the lay's own code makes of the level. `mesh`: how
 // often the mesh's own ray is as far off there (it gives up where a line misses the bare base). `still`: the same line before and after the first dab, where that dab didn't
 // reach. Ten strokes: each a ray of its own on what the last one left. Then the stroke is laid in one, and the last ray meets that.
-static void meetsWhatIsShown(bool all) {
+// Without `all`: the wide brush, one `only`, on waves of one `sort`.
+static void meetsWhatIsShown(bool all, BrushType only = BrushType::Standard, int sort = 0) {
     for (const float radius : {0.12f, 0.25f})
         for (const int kind : {0, 1, 2, 3}) {
-            if (!all && (radius < 0.2f || kind == 1 || kind == 2)) continue;
+            if (!all && (radius < 0.2f || kind != sort)) continue;
             // waves of 2 radii, 1, a quarter, all .3 radii high; and of 3 base edges, half as high
             const float edge = 6.2831853f * 0.7f / 640.0f, wave = kind == 0 ? 2.0f * radius : kind == 1 ? radius : kind == 2 ? 0.25f * radius : 3.0f * edge, high = kind == 3 ? 0.5f * wave : 0.3f * radius;
             for (const BrushType type : {BrushType::Standard, BrushType::Clay}) {
+                if (!all && type != only) continue;
                 const int last = kind > 1 ? 1 : all ? 10 : 2;
                 Mesh bent = rippled(640, high, wave);
                 BVH bentTree;
@@ -710,7 +712,11 @@ static void meetsWhatIsShown(bool all) {
         }
     ScreenSculpt::OnMesh::tryKeep = true;
 }
-TEST(mesh_ray_on_a_micro_level_meets_what_is_shown) { meetsWhatIsShown(false); }
+// (four, each a ctest entry of its own, CMakeLists.txt: as one it took 329 of its shard's 600 s on GitHub, and another test ran out of time, 12-29)
+TEST(mesh_ray_on_a_micro_level_meets_what_is_shown_standard_wide_waves) { meetsWhatIsShown(false, BrushType::Standard, 0); }
+TEST(mesh_ray_on_a_micro_level_meets_what_is_shown_standard_fine_waves) { meetsWhatIsShown(false, BrushType::Standard, 3); }
+TEST(mesh_ray_on_a_micro_level_meets_what_is_shown_clay_wide_waves) { meetsWhatIsShown(false, BrushType::Clay, 0); }
+TEST(mesh_ray_on_a_micro_level_meets_what_is_shown_clay_fine_waves) { meetsWhatIsShown(false, BrushType::Clay, 3); }
 TEST(nightly_mesh_ray_on_a_micro_level_meets_what_is_shown) { meetsWhatIsShown(true); } // (4 min on GitHub)
 
 // The judge of the ray's boxes on a level: many rays over ripples .3 radii high, none may meet another place than all the fine triangles have it. (A box that
