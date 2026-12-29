@@ -59,7 +59,7 @@ def main():
         <p class="eyebrow">Community videos</p>
         <h2 id="cv-title">From the community</h2>
         <p class="section-lede">Walkthroughs and experiments from artists using SculptForge. A video loads from YouTube only when you press play.</p>
-        <div class="cv-grid">
+        <div class="cv-grid{' cv-two' if len(vids) % 3 == 2 else ''}">
 {chr(10).join(card(v) for v in vids)}
         </div>
       </div>

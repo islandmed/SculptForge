@@ -1,11 +1,23 @@
 {
- "note": "Community videos on the home page. Append an entry, then run: python3 tools/brand/community_videos.py (rewrites the row in index.html). id = YouTube video id; thumb = file in website/media (1280x720), only with the creator's yes for their picture; without thumb the card is plain. Newest first. No video whose title or thumbnail carries another product's mark (the player shows the title). anchor = optional id to link to. caption = OUR one line (never the video's own title); by = the creator's channel name, channel = its link. check_marks.py must stay clean. Optional per entry: since_label + since [{text, href}] and still {text, href, link} add a short note under the card (what changed since the video, checked against CHANGELOG).",
+ "note": "Community videos on the home page. Append an entry, then run: python3 tools/brand/community_videos.py (rewrites the row in index.html). id = YouTube video id; thumb = file in website/media (1280x720), only with the creator's yes for their picture; without thumb the card is plain. Newest first. No video whose title or thumbnail carries another product's mark (the player shows the title). anchor = optional id to link to. caption = OUR one line (never the video's own title); by = the creator's channel name, channel = its link. check_marks.py must stay clean. Optional per entry: since_label + since [{text, href}] and still {text, href, link} add a short note under the card (what changed since the video, checked against CHANGELOG). Owner's rule (12-28): only videos of the past two weeks (VOIDART SCHOOL's may be older), looked through once a week; with fewer than three left (the big one above counts) the newest three stay.",
  "videos": [
   {
    "id": "1AGtoQLNjlw",
    "by": "The Blender Ghost",
    "channel": "https://www.youtube.com/@theblenderghost",
    "caption": "A Christmas bauble that bites: the sculpting timelapse, made in SculptForge."
+  },
+  {
+   "id": "Sa6Dj5RJPhA",
+   "by": "The Blender Ghost",
+   "channel": "https://www.youtube.com/@theblenderghost",
+   "caption": "Copies in a circle instead of by hand: Radial Array in 40 seconds."
+  },
+  {
+   "id": "HdFrTaWkYpE",
+   "by": "Jaron Mitchell",
+   "channel": "https://www.youtube.com/@jaronmitchell",
+   "caption": "Voxel remesh and quad remesh, explained while sculpting."
   },
   {
    "id": "JtvzflHJ9iI",
@@ -18,25 +30,6 @@
    "by": "VOIDART SCHOOL",
    "channel": "https://www.youtube.com/@voidartschool",
    "caption": "Hard-surface parts from a sculpt: extract, voxel remesh and quad remesh."
-  },
-  {
-   "id": "R3zj1hoZLPo",
-   "by": "Hey3DPrintIt",
-   "channel": "https://www.youtube.com/@Hey3DPrintIt",
-   "caption": "A dragon from the first shapes, sculpted on Linux: the timelapse, part 1."
-  },
-  {
-   "id": "qioc1cxvRkA",
-   "by": "Hey3DPrintIt",
-   "channel": "https://www.youtube.com/@Hey3DPrintIt",
-   "caption": "The dragon, part 2: final details and painting."
-  },
-  {
-   "id": "8oMCKB_7TRs",
-   "by": "askNK",
-   "channel": "https://www.youtube.com/@asknk",
-   "caption": "A full review of SculptForge, from November.",
-   "anchor": "video-asknk"
   }
  ]
 }

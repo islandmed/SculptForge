@@ -1,0 +1,86 @@
+name: T0 line cache
+
+# One warm compiler cache for the T0 runs of a long-lived line of work (docs/testing-flow.md, "The line's cache"). t0.yml starts every
+# run from main's cache; a line that differs from main in headers half the sources include compiled the same ~830 of 1,500 files again
+# in each run (12-29: 45 % hits, 20 minutes; a branch near main: 90 %). A cache saved by a branch is visible to that branch alone, so
+# this builds the line's agreed commit once, by hand, on main, and saves it as ccache-t0line-linux.<commit>.
+# t0.yml's build job is the only reader (tools/ci/check_line_cache.py, ctest ci_line_cache): no release, store or package build ever starts from it.
+# Locked down: started by hand on main only; contents: read, no secrets, no kept credentials; the commit comes in through the
+# environment, must be 40 hex digits and an ancestor of the line's own branch. It deletes nothing: the older cache goes with
+# `tools/ci/prune_caches.py ccache-t0line-`, run by the maintainer.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: The line's agreed commit (40 hex digits, on the line's branch)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: t0-line-cache
+  cancel-in-progress: false
+
+env:
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_BASEDIR: ${{ github.workspace }}
+  CCACHE_MAXSIZE: 1G # room for main's objects and the line's while it builds; only what this build used is saved
+  CCACHE_DEPEND: 'true'
+  SF_DEPS_CACHE: .deps
+
+jobs:
+  warm:
+    name: Build the line's commit, save its compiler cache
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      LINE_SHA: ${{ inputs.sha }}
+      LINE_BRANCH: feat/screen-first-strokes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The commit is a full hash on the line's branch
+        run: |
+          [[ "$LINE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::not a full commit hash"; exit 1; }
+          git merge-base --is-ancestor "$LINE_SHA" "refs/remotes/origin/$LINE_BRANCH" || { echo "::error::not a commit of $LINE_BRANCH"; exit 1; }
+          git checkout -q --detach "$LINE_SHA"
+      # From here on as t0.yml's build job: the same folder, Python and packages, so the compile lines are the same and its runs hit.
+      - name: Downloads (ci.yml's, restored only)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .deps
+          key: deps-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/Fetch.cmake', '.github/workflows/ci.yml') }}
+          restore-keys: deps-build-${{ runner.os }}-${{ runner.arch }}-
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install dependencies
+        run: |
+          sudo ./packaging/linux/install-build-deps.sh >/dev/null
+          sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ccache ninja-build libgl1-mesa-dri libegl1 mold g++-11 glslang-tools >/dev/null
+          python -m pip install -q numpy pytest
+      - name: Compiler cache (restore main's)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ccache-t0-linux.${{ github.sha }}
+          restore-keys: ccache-t0-linux.
+      - name: Build
+        run: |
+          find .ccache -type f -exec touch -d '2 days ago' {} + # (ccache renews the date of what it uses: the rest is evicted below)
+          bash tools/ci/t0.sh --warm t0-result | tee warm.txt
+          grep -q '^warm build: exit 0,' warm.txt || { echo "::error::the line's commit does not build: nothing is saved"; tail -60 t0-result/build.log; exit 1; }
+          ccache --evict-older-than 5400s # what this build neither made nor used stays out of the saved cache
+          ccache -s
+      - name: Compiler cache (save the line's)
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ccache-t0line-linux.${{ env.LINE_SHA }}

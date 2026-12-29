@@ -87,7 +87,17 @@ jobs:
           sudo ./packaging/linux/install-build-deps.sh >/dev/null
           sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ccache ninja-build libgl1-mesa-dri libegl1 mold g++-11 glslang-tools >/dev/null
           python -m pip install -q numpy pytest
-      - name: Compiler cache (restore, this ref's then main's)
+      # A branch that contains the line's agreed commit (repository variable SF_T0_LINE_SHA) starts from that commit's cache (t0-line-cache.yml).
+      - name: The line's compiler cache, if this branch contains its commit
+        id: line
+        if: steps.kind.outputs.notes != 'true' && github.ref != 'refs/heads/main'
+        env:
+          LINE_SHA: ${{ vars.SF_T0_LINE_SHA }}
+        run: |
+          if [[ "$LINE_SHA" =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$LINE_SHA" HEAD 2>/dev/null; then
+            echo "key=ccache-t0line-linux.$LINE_SHA" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Compiler cache (restore, this ref's, the line's, then main's)
         if: steps.kind.outputs.notes != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -95,6 +105,7 @@ jobs:
           key: ccache-t0rel-linux.${{ github.sha }}
           restore-keys: |
             ccache-t0rel-linux.
+            ${{ steps.line.outputs.key }}
             ccache-t0-linux.
             ccache-ci-linux-x86_64.
       - name: Build (main; the cache for the T0 runs)

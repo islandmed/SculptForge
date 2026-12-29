@@ -125,6 +125,11 @@ stay in `~/Work/.sf/t0-ci/<worktree>/`.
   staging's run and builds nothing, and a `t0/` ref can only read its own and main's caches). A `t0/release/**` run (a release
   batch's T0, repeated all day) also saves `ccache-t0rel-linux.<commit>` when its build missed more than 10% of the compiles, and
   restores its own first, then main's. Other `t0/` runs only restore.
+  **The line's cache**: a long-lived line of work that changes widely used headers misses main's cache (12-29: 45 % hits, 20-minute builds).
+  `t0-line-cache.yml`, started by hand on main with the line's agreed commit, builds it once and saves `ccache-t0line-linux.<commit>`. Set the
+  repository variable `SF_T0_LINE_SHA` to that commit after the run is green: T0 runs whose branch contains it start from that cache.
+  Nothing else may read it (`tools/ci/check_line_cache.py`, ctest `ci_line_cache`). When the line moves: a new run, the variable, then
+  `tools/ci/prune_caches.py ccache-t0line-` for the older one.
 - **Locked down** (`tools/release/check_workflows.py`): pushes to main and `t0/**` only, `contents: read`, no
   secrets, pinned actions; other branch-push workflows ignore `t0/**`.
 - A branch older than t0.yml gets it (and `tools/ci/t0.sh`, `shard.py`, `verdict.py`, `test_costs.json`) from origin/main in one extra commit, "t0-ci overlay";

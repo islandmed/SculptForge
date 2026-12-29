@@ -5635,6 +5635,16 @@ const BrushRecipe* App::activeRecipe() const {
                                                                                   : nullptr;
 }
 
+std::string App::brushInHandName() const {
+    const BrushRecipe* recipe = paintMode_ ? nullptr : activeRecipe();
+    return recipe ? recipe->name : std::string(tr(brushLabel(brush_)));
+}
+
+ImTextureID App::brushInHandThumbnail() {
+    const BrushRecipe* recipe = paintMode_ ? nullptr : activeRecipe();
+    return recipe ? recipeThumbnail(*recipe) : brushThumbnail(int(brush_));
+}
+
 void App::sendBrushRequest(const std::string& text) {
     if (text.empty() || pendingBrush_.valid()) return;
     const bool noKey = aiSettings_.provider == ai::AiSettings::Provider::Anthropic && aiSettings_.resolvedKey().empty();

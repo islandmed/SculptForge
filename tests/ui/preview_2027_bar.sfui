@@ -141,3 +141,13 @@ pen_lift
 pen_out
 wait 1.0
 expect_value item_y:More##bar2027.more == $hy
+# A custom brush in hand: the bar names it, not the built-in picked before it
+run brush_use name="Crease Line"
+wait_idle 30
+expect_value bar_tray == 0
+expect_value "bar_brush:Crease Line" == 1
+shot 99_custom_brush
+# and the built-in again once one is picked
+key 4
+wait_idle 10
+expect_value "bar_brush:Move" == 1
