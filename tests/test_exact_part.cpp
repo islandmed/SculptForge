@@ -137,7 +137,7 @@ TEST(exact_part_split_is_even_and_keeps_the_shape) {
     CHECK(splitExactPart(m, 0.1f));
     CHECK(closed(m));
     CHECK(longestEdge(m) <= 0.1f * 1.0001f);
-    CHECK_NEAR(volume(m), 1.0, 1e-5);
+    CHECK(std::fabs(volume(m) - 1.0) < 1e-5);
     CHECK(m.triangles.size() < 4000);
     // A 32-sided cylinder: its new points lie on the round wall, its ends stay flat, its rims hard.
     m = cylinder(32, 1.0f, 2.0f);
