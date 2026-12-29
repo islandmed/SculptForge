@@ -496,6 +496,7 @@ bool App::init(const AppOptions& options) {
     if (const char* v = std::getenv("SF_SPLIT_VIEW"); v && *v) // SF_SPLIT_VIEW=1 (beside) / 2 (below): split from the start (benchmarks, tests)
         splitSetMode(std::atoi(v));
     splashCheckpoint();
+    sayPictureOff(); // (after the first model's own word)
     initialised_ = true;
     lifecycleWatchStart(true); // to the background and back: SDL tells watchers only (AppLifecycle.cpp; not before all is set up)
     return true;

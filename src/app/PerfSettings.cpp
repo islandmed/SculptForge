@@ -215,12 +215,17 @@ void App::rollBackPictureStrokes(bool crashed) {
             changed = true;
         }
     }
-    if (!uiPrefs_.pictureOffFor.empty())
-        status_ = "SculptForge crashed twice in a row: strokes on big models are slower until you update SculptForge or the graphics driver";
-    else if (pictureOff_)
-        status_ = "SculptForge crashed last time: strokes on big models are slower in this session, and fast again at the next start";
+    pictureOffSaid_ = false;
     std::string err;
     if (changed && !uiConfigPath().empty()) saveUiPrefs(err);
+}
+
+// Said when a start is through (its own steps have a word each) and at the first stroke that goes the slower way: a restored sculpt's word came between.
+// Short: the status line shows it whole.
+void App::sayPictureOff() {
+    if (!pictureOff_) return;
+    status_ = uiPrefs_.pictureOffFor.empty() ? "Crashed: slower strokes until restart" : "Crashed twice: slower until an update";
+    statusWholeFor_ = status_;
 }
 
 void App::rollBackPerfTrial() {

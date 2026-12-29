@@ -5068,6 +5068,8 @@ constexpr Entry kRussian[] = {
     {"Start a new scene over unsaved changes", "Начать новую сцену поверх несохранённых изменений"},
     {"Recover AI-replaced scene", "Восстановить сцену, заменённую ИИ"},
     {"Previous scene kept (File menu)", "Сцена сохранена (меню «Файл»)"},
+    {"Crashed: slower strokes until restart", "Сбой: медленнее до перезапуска"},
+    {"Crashed twice: slower until an update", "Два сбоя: медленнее до обновления"},
     {"No AI-replaced scene to recover", "Нет сцены, заменённой ИИ, для восстановления"},
     {"AI-replaced scene recovered: save it to keep it", "Сцена, заменённая ИИ, восстановлена: сохраните её, чтобы не потерять"},
     {"Open the scene an AI tool replaced while you had allowed that for the session (the last 3 are kept in the settings folder).", "Открыть сцену, которую инструмент ИИ заменил, пока это было разрешено вами для сеанса (последние 3 хранятся в папке настроек)."},

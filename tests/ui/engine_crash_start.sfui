@@ -1,0 +1,24 @@
+# cold (the number of points that counts as heavy is read once per process)
+# prefs: {"pictureTrial": true}
+# A real start after a crash of a session that had used strokes on the picture (SF_TEST_LAST_SESSION_CRASHED=1, CMakeLists.txt): off, and the status line
+# says so once the start is through, whole, not under the first model's own word. (`restart`, engine_after_crash.sfui, makes no first model.)
+expect_status Crashed: slower strokes until restart
+expect_value picture_strokes == 0
+wait 0.2
+expect_value status_cut == 0
+shot 01-start
+# A restored sculpt says a word of its own meanwhile; the first stroke that goes the slower way says it again, once.
+run new_sphere
+expect_status Created sphere
+interactive_strokes picture
+stroke 0.45 0.45 0.55 0.5 0.3
+wait_idle
+expect_status Crashed: slower strokes until restart
+expect_value picture_strokes_laid == 0
+wait 0.2
+expect_value status_cut == 0
+shot 02-first-stroke
+run new_sphere
+stroke 0.45 0.45 0.55 0.5 0.3
+wait_idle
+expect_status Created sphere

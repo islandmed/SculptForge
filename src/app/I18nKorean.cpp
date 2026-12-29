@@ -4489,6 +4489,8 @@ constexpr Entry kKorean[] = {
     {"Start a new scene over unsaved changes", "저장하지 않은 변경 사항을 두고 새 씬 시작"},
     {"Recover AI-replaced scene", "AI가 교체한 장면 복구"},
     {"Previous scene kept (File menu)", "이전 장면 보관됨 (파일 메뉴)"},
+    {"Crashed: slower strokes until restart", "비정상 종료: 재시작까지 느림"},
+    {"Crashed twice: slower until an update", "2회 비정상 종료: 업데이트까지 느림"},
     {"No AI-replaced scene to recover", "복구할 AI 교체 장면이 없습니다"},
     {"AI-replaced scene recovered: save it to keep it", "AI가 교체한 장면을 복구했습니다: 유지하려면 저장하세요"},
     {"Open the scene an AI tool replaced while you had allowed that for the session (the last 3 are kept in the settings folder).", "이 세션에서 허용해 둔 동안 AI 도구가 교체한 장면을 엽니다 (최근 3개가 설정 폴더에 보관됩니다)."},

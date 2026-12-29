@@ -133,7 +133,10 @@ void App::screenFirstBegin() {
     waitingSamples_.clear();
     screenFirstAheadDrop(picture_.get());
     picture_.reset();
-    if (!screenFirstOn()) return;
+    if (!screenFirstOn()) {
+        if (doc_.mesh.vertexCount() >= heavyFrom() && !std::exchange(pictureOffSaid_, true)) sayPictureOff();
+        return;
+    }
     screenFirstRestOver();
     renderer_.dropPicture();
     if (const char* why = screenFirstRefusal()) {

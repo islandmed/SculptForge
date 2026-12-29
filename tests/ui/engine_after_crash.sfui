@@ -32,8 +32,10 @@ wait_idle
 expect_value picture_strokes_laid == 1
 env SF_TEST_LAST_SESSION_CRASHED 1
 restart
-expect_status crashed last time
+expect_status Crashed: slower strokes until restart
 expect_value picture_strokes == 0
+wait 0.2
+expect_value status_cut == 0
 shot 01-off-one-session
 env SF_TEST_LAST_SESSION_CRASHED 0
 restart
@@ -54,7 +56,7 @@ wait_idle
 expect_value picture_strokes_laid == 3
 env SF_TEST_LAST_SESSION_CRASHED 1
 restart
-expect_status crashed last time
+expect_status Crashed: slower strokes until restart
 expect_value picture_strokes == 0
 
 # Two in a row: off, also after a start that follows a proper close.
@@ -69,12 +71,14 @@ expect_value picture_strokes_laid == 4
 env SF_TEST_LAST_SESSION_CRASHED 1
 env SF_TEST_ENGINE_ON 1.0 | card | driver 1
 restart
-expect_status crashed twice in a row
+expect_status Crashed twice: slower until an update
 expect_value picture_strokes == 0
+wait 0.2
+expect_value status_cut == 0
 shot 02-off-until-another-version
 env SF_TEST_LAST_SESSION_CRASHED 0
 restart
-expect_status crashed twice in a row
+expect_status Crashed twice: slower until an update
 expect_value picture_strokes == 0
 
 # Another graphics driver: on, and it stays on.
@@ -104,7 +108,7 @@ wait_idle
 expect_value picture_strokes_laid == 6
 env SF_TEST_LAST_SESSION_CRASHED 1
 restart
-expect_status crashed twice in a row
+expect_status Crashed twice: slower until an update
 expect_value picture_strokes == 0
 env SF_TEST_LAST_SESSION_CRASHED 0
 env SF_TEST_ENGINE_ON 1.1 | card | driver 2

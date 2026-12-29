@@ -1762,6 +1762,7 @@ void App::restartPrefsForTest(const std::string& uiJson) {
     registerLibraryActions(); // as at a start: registered after the style is applied (#147)
     restoreBrushSet();
     rollBackPerfTrial(); // as a start does (PerfSettings.cpp)
+    sayPictureOff();
     layoutBaseline_ = layoutKey();
     prefsSavedKey_ = prefsKey();
     layoutSavedKey_ = layoutKey();

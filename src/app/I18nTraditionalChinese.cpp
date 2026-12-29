@@ -4300,6 +4300,8 @@ constexpr Entry kTraditionalChinese[] = {
     {"Start a new scene over unsaved changes", "在有未儲存變更時建立新場景"},
     {"Recover AI-replaced scene", "復原被 AI 取代的場景"},
     {"Previous scene kept (File menu)", "已保留先前的場景（檔案選單）"},
+    {"Crashed: slower strokes until restart", "上次當機：重新啟動前筆觸較慢"},
+    {"Crashed twice: slower until an update", "連續當機兩次：更新前筆觸較慢"},
     {"No AI-replaced scene to recover", "沒有被 AI 取代的場景可供復原"},
     {"AI-replaced scene recovered: save it to keep it", "已復原被 AI 取代的場景：請儲存以保留"},
     {"Open the scene an AI tool replaced while you had allowed that for the session (the last 3 are kept in the settings folder).", "開啟你在工作階段中允許此操作期間被 AI 工具取代的場景（設定資料夾中會保留最近 3 個）。"},

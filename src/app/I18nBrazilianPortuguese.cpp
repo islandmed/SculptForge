@@ -2910,6 +2910,8 @@ constexpr Entry kPortuguese[] = {
     {"Start a new scene over unsaved changes", "Iniciar uma nova cena com alterações não salvas"},
     {"Recover AI-replaced scene", "Recuperar cena substituída por IA"},
     {"Previous scene kept (File menu)", "Cena mantida (menu Arquivo)"},
+    {"Crashed: slower strokes until restart", "Falha: traços lentos até reiniciar"},
+    {"Crashed twice: slower until an update", "Falhou 2 vezes: lento até atualizar"},
     {"No AI-replaced scene to recover", "Nenhuma cena substituída por IA para recuperar"},
     {"AI-replaced scene recovered: save it to keep it", "Cena substituída por IA recuperada: salve-a para mantê-la"},
     {"Open the scene an AI tool replaced while you had allowed that for the session (the last 3 are kept in the settings folder).", "Abre a cena que uma ferramenta de IA substituiu enquanto você havia permitido isso para a sessão (as últimas 3 são mantidas na pasta de configurações)."},
