@@ -1383,16 +1383,23 @@ if(SCULPTFORGE_BUILD_TESTS)
     set(own_entry --skip ${encoder_case})
     set(encoder_tmp ${CMAKE_CURRENT_BINARY_DIR}/test-tmp/os-video-encoder)
     file(MAKE_DIRECTORY ${encoder_tmp})
-    # The probe asks for that driver first. Gone: skipped, and it says so. There: a crash is the encoder's, and red. Another scaler there: red, renamed?
+    # The probe always runs it. A crash with that driver gone: skipped, and it says so. With the driver there, or another scaler: red, a crash.
     add_executable(mac_driver_probe tests/tools/mac_driver_probe.cpp)
     target_link_libraries(mac_driver_probe PRIVATE "-framework IOKit" "-framework CoreFoundation")
     add_test(NAME os_video_encoder_mac COMMAND mac_driver_probe AppleM2ScalerParavirtDriver Scaler $<TARGET_FILE:sculptforge_tests> ${encoder_case})
-    # Its own two ways out, asked for a driver there never was (a real Mac runs the command both times; the second skips where the scaler is gone).
-    add_test(NAME mac_driver_probe_skips COMMAND mac_driver_probe SfNoSuchDriver SfNoSuchKind /bin/echo command ran)
-    add_test(NAME mac_driver_probe_renamed COMMAND mac_driver_probe SfNoSuchDriver Scaler /bin/echo command ran)
-    set_tests_properties(mac_driver_probe_skips PROPERTIES TIMEOUT 30 PASS_REGULAR_EXPRESSION "SKIPPED, the driver is gone;real Mac, SfNoSuchDriver is not there\ncommand ran")
-    set_tests_properties(mac_driver_probe_renamed PROPERTIES TIMEOUT 30
-                         PASS_REGULAR_EXPRESSION "renamed. there is [A-Za-z0-9]*Scaler;SKIPPED, the driver is gone;real Mac, SfNoSuchDriver is not there\ncommand ran")
+    # Its own ways out. SfNoSuchDriver is never there (on a real Mac that excuses nothing), IOPlatformExpertDevice always is.
+    add_test(NAME mac_driver_probe_passes COMMAND mac_driver_probe SfNoSuchDriver SfNoSuchKind /bin/sh -c "exit 0")
+    add_test(NAME mac_driver_probe_fails COMMAND /bin/sh -c "'$<TARGET_FILE:mac_driver_probe>' SfNoSuchDriver SfNoSuchKind /bin/sh -c 'exit 77'; echo ended $?")
+    add_test(NAME mac_driver_probe_crash_gone COMMAND /bin/sh -c "'$<TARGET_FILE:mac_driver_probe>' SfNoSuchDriver SfNoSuchKind /bin/sh -c 'kill -SEGV $$'; echo ended $?")
+    add_test(NAME mac_driver_probe_crash_there COMMAND /bin/sh -c "'$<TARGET_FILE:mac_driver_probe>' IOPlatformExpertDevice SfNoSuchKind /bin/sh -c 'kill -SEGV $$'; echo ended $?")
+    add_test(NAME mac_driver_probe_crash_renamed COMMAND /bin/sh -c "'$<TARGET_FILE:mac_driver_probe>' SfNoSuchDriver AppleParavirtGPU /bin/sh -c 'kill -SEGV $$'; echo ended $?")
+    set_tests_properties(mac_driver_probe_passes PROPERTIES TIMEOUT 30 PASS_REGULAR_EXPRESSION "result: PASSED without the driver;real Mac, driver SfNoSuchDriver: no\nmac_driver_probe: result: PASSED, driver no")
+    set_tests_properties(mac_driver_probe_fails PROPERTIES TIMEOUT 30 PASS_REGULAR_EXPRESSION "result: FAILED, exit code 77, driver no\nended 1\n")
+    set_tests_properties(mac_driver_probe_crash_gone PROPERTIES TIMEOUT 30
+                         PASS_REGULAR_EXPRESSION "result: SKIPPED, crashed by signal 11 [^\n]*\nended 77\n;real Mac, driver SfNoSuchDriver: no\nmac_driver_probe: result: CRASHED")
+    set_tests_properties(mac_driver_probe_crash_there PROPERTIES TIMEOUT 30 PASS_REGULAR_EXPRESSION "result: CRASHED by signal 11 [^\n]*driver yes\n(.*\n)?ended 139\n")
+    set_tests_properties(mac_driver_probe_crash_renamed PROPERTIES TIMEOUT 30
+                         PASS_REGULAR_EXPRESSION "renamed. there is AppleParavirtGPU\n(.*\n)?ended 139\n;real Mac, driver SfNoSuchDriver: no\nmac_driver_probe: result: CRASHED")
     set_tests_properties(os_video_encoder_mac PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "\n0 tests," # (case renamed: red, not empty)
                          ENVIRONMENT "TMPDIR=${encoder_tmp};TMP=${encoder_tmp};TEMP=${encoder_tmp};SF_TEST_AREA=")
   endif()

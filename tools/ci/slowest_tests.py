@@ -4,7 +4,7 @@
 """The slowest tests of a ctest run, for the CI job summary: whole ctest entries, and the single tests inside the
 sculptforge_tests shards (their "[ OK ] name (N ms)" lines). Tells which test to split or move when a CI shard
 becomes the long pole. And what mac_driver_probe said (ctest shows nothing of a passed or skipped test): a test skipped on
-every Mac would be seen here.
+every Mac, or one that passes without the driver, is seen here.
 
   tools/ci/slowest_tests.py build/ctest.xml [N]     (ctest --output-junit ctest.xml writes it)
 """
