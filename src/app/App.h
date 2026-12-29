@@ -837,6 +837,7 @@ private:
     // back, 4 "back" and 5 "moving", the mesh about to move, until it is gone from there; and the one it is waiting in)
     std::atomic<int> pictureHold_{0}, pictureStage_{0};
     bool pictureHoldOver_ = false; // (the script has failed: nothing is held any more)
+    bool pictureStrokeKept() const; // (tests: the stroke thread keeps one in memory)
     std::atomic<int> pictureTakenAway_{0}; // (tests: strokes whose picture was dropped while the thread read it)
     int pictureBacks_ = 0, pictureBacksWhole_ = 0; // (tests: strokes that went back from the mesh, and those that left it as it was to the bit)
     void screenFirstHoldStage(int stage, const PictureStroke::Lay& lay); // (tests)

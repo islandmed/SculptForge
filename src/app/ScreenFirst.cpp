@@ -1106,6 +1106,8 @@ bool App::screenFirstUndoMoved(const std::shared_ptr<PictureStroke>& p) {
     return true;
 }
 
+bool App::pictureStrokeKept() const { return solver_ && solver_->held; }
+
 int App::undoBroken() {
     static const int which = [] { const char* v = std::getenv("SF_UNDO_BROKEN"); return v ? std::atoi(v) : 0; }();
     return which;
