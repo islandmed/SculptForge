@@ -377,7 +377,8 @@ void App::screenFirstGiveBack() {
 // Whoever changes the mesh ends the stroke first (settleStrokes, screenFirstUndo), and that waits for the thread. If somebody marked it all the same (a panel, another
 // level of detail shown), the thread stops reading here, and the stroke is laid whole once the pen has lifted.
 void App::screenFirstAheadGuard() {
-    if (!pictureAhead_ || !pictureAhead_->reads() || !doc_.mesh.dirty()) return; // (in this order: once a stroke is taken to be laid, the marks are that thread's)
+    if (!pictureAhead_ || !pictureAhead_->reads()) return; // (first: once a stroke is taken to be laid, the marks are that thread's)
+    if (!doc_.mesh.dirty() && !doc_.mesh.facesDirty) return; // (hiding faces marks no point)
     const void* const held = pictureAhead_->dropReader();
     if (!held) return;
     ++pictureAheadCaught_;
