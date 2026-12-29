@@ -11,7 +11,7 @@ brush_size 14
 wait 1
 run export_ply path=lit-before.ply
 wait_idle 30
-drag_frames 0.30 0.45 0.40 0.52 8 lit
+drag_frames 0.25 0.45 0.42 0.55 8 lit on_model
 wait_value picture_strokes_waiting == 0 60
 wait_value stroke_draining == 0 60
 wait_idle 30
@@ -34,7 +34,7 @@ brush_size 14
 wait 1
 run export_ply path=unlit-before.ply
 wait_idle 30
-drag_frames 0.30 0.45 0.40 0.52 8 unlit
+drag_frames 0.25 0.45 0.42 0.55 8 unlit on_model
 wait_value picture_strokes_waiting == 0 60
 wait_value stroke_draining == 0 60
 wait_idle 30
@@ -58,7 +58,7 @@ brush_size 14
 wait 1
 run export_ply path=split-before.ply
 wait_idle 30
-drag_frames 0.30 0.45 0.40 0.52 8 split
+drag_frames 0.25 0.45 0.42 0.55 8 split on_model
 wait_value picture_strokes_waiting == 0 60
 wait_value stroke_draining == 0 60
 wait_idle 30

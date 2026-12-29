@@ -15,7 +15,7 @@ os.makedirs(root)  # (some parts write their script here before the first play)
 fails = []
 
 
-def play(name, take, **more):
+def play(name, take, size="1280x720", **more):
     out = os.path.join(root, name)
     user = os.path.join(out, "user")
     os.makedirs(user)
@@ -24,7 +24,7 @@ def play(name, take, **more):
     env.pop("SF_STROKE_LOG", None)
     env.update(more)
     began = time.monotonic()
-    run = subprocess.run([app, "--benchmark-script", os.path.join(takes, take + ".sfui"), "--size", "1280x720", "--benchmark-out",
+    run = subprocess.run([app, "--benchmark-script", os.path.join(takes, take + ".sfui"), "--size", size, "--benchmark-out",
                           os.path.join(out, "take.csv"), "--benchmark-no-video", "--log-dir", out], cwd=out, env=env,
                          capture_output=True, text=True, timeout=1100)
     print(f"{name}: {time.monotonic() - began:.0f} s", flush=True)
@@ -58,6 +58,10 @@ def quick():
         between = log.split("of the card's memory given back")
         if len(between) < 2 or "the pen is near" not in between[1]:
             fails.append(f"{name}: the memory was not taken again as the pen came near, before the press")
+        else:
+            frames = int(between[1].split("memory taken in ")[1].split()[0])
+            if frames > 12:  # (10 everywhere: a count of pieces, not of time)
+                fails.append(f"{name}: the memory was taken in {frames} frames")
     log, out = play("parts", "quick_parts", SF_PICTURE_FAIL="2")
     want("parts", log, "moved by the processor", 1)
     want("parts", log, "no picture to paint on, the mesh takes this stroke", 1)
@@ -154,21 +158,22 @@ def turned(name, strokes, still, parts=False):
 def carved(name, behind):
     """A stroke carves the outline in by some 12 px, and the pen comes down in the middle of that strip before the stroke is laid. Only a new frame can say what is there:
     another ball of the same Part (a stroke, as if waited for), or nothing (the pen waits beside the model, and no stroke is made)."""
-    view = ["camera 0 0", "look 0 0 0", "camera_distance 4", "wait_idle 30", "wait 1"]
+    view = ["camera 0 0", "look 0 0 0", "camera_distance 3.585", "wait_idle 30", "wait 1"]
     lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "run part_rename to=Body index=0"]
     if behind:  # (it comes beside the first, 1.42 to the right: ten times bigger, then straight behind)
         lines += ["run part_append type=sphere name=Behind", "run transform scale=10,10,10 pivot=origin", "run transform translate=-14.2,0,-6",
                   "run part_select name=Body", "run part_merge_down", "wait_idle 30"]
-    begin = ["run open path=start.sfproj", "wait_idle 30"] + view + ["brush_size 120", 'drag_item "##strength" 2000 0', "wait_value z_intensity == 100 2", "wait 1"]
+    # (all of it reckoned in pixels for a window of 1000x640: GitHub's Mac has a screen that makes 1280x720 smaller)
+    begin = ["run open path=start.sfproj", "wait_idle 30"] + view + ["brush_size 120", 'drag_item "##strength" 2000 0', "wait_value z_intensity == 100 60", "wait 1"]
     lines += ["run save_project path=start.sfproj"] + begin
     done = ["wait_value picture_strokes_waiting == 0 60", "wait_value stroke_draining == 0 60", "wait_idle 30", "wait_value picture_strokes_before == 0 1"]
     export = lambda what: ["run export_ply path=" + what + ".ply", "wait_idle 30"]
     undo = ["key ctrl+z", "wait_idle 30"]
-    carve = ["hold alt", "view_drag 0.5797 0.50 0.5797 0.57 0.4", "hold none"]
-    press = ["view_drag 0.5789 0.5556 0.66 0.5556 0.6"]  # (x 741 of 1280, y 400: the outline was between 747 and 748 there and is between 735 and 736)
-    lines += export("before") + carve + ["wait_value picture_strokes_waiting == 1 1"] + press
+    carve = ["hold alt", "view_drag 0.602 0.50 0.602 0.5788 0.4", "hold none"]
+    press = ["view_drag 0.601 0.5625 0.7048 0.5625 0.6"]  # (x 601 of 1000, y 360: 6 px inside where the outline was, 6 outside where it is now)
+    lines += export("before") + carve + ["wait_value picture_strokes_waiting == 1 30"] + press
     if not behind:
-        lines += ["wait_value picture_strokes_waiting == 1 1"]  # (the stroke still waits: nobody waited for it)
+        lines += ["wait_value picture_strokes_waiting == 1 30"]  # (the stroke still waits: nobody waited for it)
     lines += done
     strokes = 2 if behind else 1
     for i in range(strokes, 0, -1):
@@ -176,7 +181,9 @@ def carved(name, behind):
     lines += export("undone") + begin + carve + done + export("waited1") + press + done + export("waited2")
     script = os.path.join(root, name + ".sfui")
     open(script, "w").write("\n".join(lines) + "\n")
-    log, out = play(name, script[:-5], SF_PICTURE_LAY_DELAY_MS="3000")
+    log, out = play(name, script[:-5], size="1000x640", SF_PICTURE_LAY_DELAY_MS="3000")
+    if "View frame 0: 1000x640" not in log:
+        fails.append(f"{name}: the window isn't 1000x640, and its places are for that size (a screen too small for it?)")
     reason = "carved away there, what was behind it is not in the picture"
     want(name, log, "being laid: " + reason, 1)  # (the press waits for a frame ...)
     want(name, log, "to its first dab: " + reason, 1 if behind else 0)  # (... and is a stroke only where that frame shows something)

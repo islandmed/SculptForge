@@ -315,6 +315,12 @@ Every tier runs ctest through `tools/test/run.py --build build [-- ctest args]`:
   (the stage summary and `~/Work/.sf/logs/flaky.md` carry that reason), added to
   `tests/flaky.md` (by pc.sh, t0.sh and t1.sh), and doesn't fail the run. A test listed there twice gets the label
   `flaky`, and a failure then never blocks a release. Its owner fixes it or deletes it.
+- **Crashes** are no flakes: a first try that ended by a signal (ctest's SEGFAULT, "Subprocess aborted" ..., a shell's or a warm UI
+  server's crash line, a sanitizer report), or a UI test that broke off without a FAIL line or its own exit line, is red even when the
+  retry passes. The retry still runs, to compare: `CRASHED: name (how): crashed, passed on retry: RED`, both outputs in
+  `build/crashes/NAME/try-1.txt` and `try-2.txt` (in a T0 result: `ui-fails/`). No quarantine line and no `flaky` label excuses
+  one. Timeouts and a lost graphics device are judged as before. A warm UI server that crashes in a script makes that test red too;
+  until 12-28 its script was rerun cold and could pass without a word.
 - **Budget**: a test slower than `--budget` seconds fails the run. For the `sculptforge_tests` shards, each TEST
   case counts on its own.
   A test over budget in the parallel run (full `-j10` load) is run once more **alone** on the same build, a ctest entry

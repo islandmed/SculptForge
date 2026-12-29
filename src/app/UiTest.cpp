@@ -1151,6 +1151,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "clay_deep_mesh") return double(app_.doc_.sculptor.clayKeptDeep()); // the same, of the brush on the mesh
     if (name == "dabs_thinned") return double(app_.dabsThinned_); // dabs the brush on the mesh left out to keep up with the pointer, since the start
     if (name == "picture_strokes_not_ahead") return double(app_.pictureLaid_) - double(app_.pictureAheadUsed_.load()); // ... of them, those without a dab laid beside the pen
+    if (name == "picture_memory_given_back") return double(app_.pictureGivenBack_.load()); // so often, at rest
     if (name == "picture_dabs_again_ahead") return app_.pictureAhead_ ? double(app_.pictureAhead_->doneAgain()) : 0.0; // dabs of the stroke in hand done again beside the pen by now
     if (name == "picture_strokes_again_ahead") return double(app_.pictureAgainAhead_.load()); // begun on a standing picture and done again beside the pen, all or part
     if (name == "picture_strokes_waiting") return double(app_.pictureStrokes_.size());
@@ -1161,6 +1162,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "picture_ahead_taken") return double(app_.renderer_.pictureAheadTaken());
     if (name == "picture_near_frames") return double(app_.pictureNearFrames_); // frames in which its memory is being taken as the pen comes near; 0: all there, or none asked for
     if (name == "picture_card_bytes") return double(app_.renderer_.pictureBytes()); // what pictures hold on the graphics card
+    if (name == "picture_mesh_shot") return app_.screenFirstShots_ >= 100 ? 1.0 : 0.0; // (SF_PICTURE_SHOTS: the last stroke's shot of the mesh is written)
     if (name == "view_shot") return app_.viewShotAsked_ = true, 1.0; // (SF_PICTURE_SHOTS)
     if (name == "mesh_state_hash") { // positions + normals, every bit (the whole of it in the log: a double holds 53 bits)
         const uint64_t h = App::meshStateHash(m);
@@ -3767,6 +3769,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "after_lift_coarse_frames") return double(app_.afterLiftFrames_.coarseCompared);
     if (name == "after_lift_coarse_off") return double(app_.afterLiftFrames_.coarseOff);
     if (name == "after_lift_frames_off") return double(app_.afterLiftFrames_.off);
+    if (name == "coarse_preview") return app_.renderer_.coarsePreviewOnly() ? 1.0 : 0.0; // the last frame in coarse levels, and no better one to come
     if (name == "view_stood") return double(app_.renderer_.viewStood());            // frames that showed the finished view again while a stroke was on its way
     if (name == "view_drawn_waiting") return double(app_.renderer_.viewDrawnWaiting()); // ... and those that drew it
     if (name == "view_stood_wrong") return double(app_.renderer_.viewStoodWrong()); // SF_VIEW_STANDS=check
@@ -4678,7 +4681,10 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         const float x0 = num(1, 0), y0 = num(2, 0), x1 = num(3, 0), y1 = num(4, 0);
         const int n = std::clamp(int(num(5, 6)), 1, 30);
         const std::string name = w[6];
-        auto at = [this](float x, float y) {
+        // on_model as the last word: fractions of the active Part's box as the view shows it, whatever size the window got (a small screen gives a smaller one).
+        const bool onIt = w.back() == "on_model";
+        auto at = [this, onIt](float x, float y) {
+            if (onIt) return onModel(x, y);
             int ww = 0, wh = 0;
             SDL_GetWindowSize(app_.window_, &ww, &wh);
             return ImVec2(x * float(ww), y * float(wh));

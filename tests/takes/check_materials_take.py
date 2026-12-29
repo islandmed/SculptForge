@@ -27,7 +27,7 @@ def take():
     for name, commands in MATERIALS:
         lines += ["run open path=start.sfproj"] + ["run " + c for c in commands]
         lines += ["camera 0 0", "key f", "wait_idle 30", "brush_size 40", "wait 1", f"run export_ply path={name}-before.ply", "wait_idle 30",
-                  f"drag_frames 0.42 0.45 0.55 0.55 12 {name}", "wait_value picture_strokes_waiting == 0 60", "wait_value stroke_draining == 0 60", "wait 3", "wait_idle 30",
+                  f"drag_frames 0.42 0.45 0.55 0.55 12 {name}", "wait_value picture_strokes_waiting == 0 60", "wait_value stroke_draining == 0 60", "wait_value picture_mesh_shot == 1 120", "wait_idle 30",
                   f"run export_ply path={name}-after.ply", "wait_idle 30", "key ctrl+z", "wait_value picture_strokes_waiting == 0 60",
                   "wait_value stroke_draining == 0 60", "wait_idle 30", f"run export_ply path={name}-undone.ply", "wait_idle 30"]
     return "\n".join(lines) + "\n"

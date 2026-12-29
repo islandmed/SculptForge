@@ -4,7 +4,7 @@
 # pixel difference 0-255). A Clay stroke's own catch-up may lag a few frames; it must be whole once idle. (The tiles still
 # waiting are printed, not checked: on slow frames Focus Detail's streaming queues a few of its own, within the budget.)
 # (Focus Detail is POSIX only: on Windows this runs the plain micro path, which micro_shade_now.sfui covers on every platform.)
-# cold: SF_FOCUS_DETAIL is set here, and a warm server doesn't keep it between scripts.
+# cold: SF_FOCUS_DETAIL and SF_SHADE_LIVE are set here, and a warm server doesn't keep them between scripts.
 run ui_look look=classic layout=classic
 env SF_FOCUS_DETAIL 1
 run new_sphere subdivisions=6
@@ -36,12 +36,35 @@ key ctrl+shift+z
 print micro_pending_coarse
 expect_value view_stale < 0.02
 
-# Move: whole right after the drag, and after its undo (0.13.10: ~190k tiles waiting, view_stale 0.07 / 0.94)
+# Move: whole right after the drag, and after its undo (0.13.10: ~190k tiles waiting, view_stale 0.07 / 0.94). What takes more than a
+# frame is drawn live since then and shaded over the next ones; whether it does hangs on the machine's speed, so both ways are set here.
+# (view_stale sends the whole mesh up to compare, which also puts right what it finds: one look a stroke, never two in a row.)
 click "Move##brush.move"
 brush_size 400
+env SF_SHADE_LIVE 0
 stroke 0.25 0.55 0.70 0.35 1.0
-print micro_pending_coarse
+expect_value micro_live_clusters == 0
 expect_value view_stale < 0.02
 key ctrl+z
-print micro_pending_coarse
+expect_value micro_live_clusters == 0
+expect_value view_stale < 0.02
+# Drawn live, held there (2): close to the whole one at once, as in micro_focus_shade_live.sfui
+env SF_SHADE_LIVE 2
+stroke 0.25 0.55 0.70 0.35 1.0
+expect_value micro_live_clusters > 0
+expect_value view_stale < 0.12
+env SF_SHADE_LIVE 1
+key ctrl+z
+wait_value micro_pending_coarse == 0 120
+# Drawn live and left alone: it ends (within LiveWait::kFrames frames, render/LiveShade.h), and the view is the whole one then, after
+# the drag and after its undo
+stroke 0.25 0.55 0.70 0.35 1.0
+wait_value micro_pending_coarse == 0 120
+wait_value micro_live_clusters == 0 120
+expect_value micro_live_frames <= 600
+expect_value view_stale < 0.02
+key ctrl+z
+wait_value micro_pending_coarse == 0 120
+wait_value micro_live_clusters == 0 120
+expect_value micro_live_frames <= 600
 expect_value view_stale < 0.02
