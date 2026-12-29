@@ -523,6 +523,7 @@ all one colour; the picture goes to `--ui-out` as `FAIL-cell-*.png`. A failing c
 - Every unit test under the same flags is a job of that workflow too, started by hand for now: `gh workflow run nightly.yml -f only=unit-sanitizers`.
   `tools/ci/sanitize_units.py` goes on behind a test that ended in a report, so one run names them all, each with its stack; the whole outputs are
   the artifacts `unit-sanitizers-N`. Time limits aren't judged in a sanitizer build (`timeLimit`, tests/TestHarness.h).
+  The `TEST(nightly_*)` cases aren't in it yet: only what the shards of `sculptforge_tests` run.
 - `~/Work/.sf/nightly.sh` is run by hand at the end of the day, not from cron. It runs `ctest -L nightly` on the PC's GPU, the whole suite with no
   cache, floor-tier stroke benchmarks on the laptop (`SF_HW_SIMULATE=floor`, only at load < 2), and, only on request
   (`SF_NIGHTLY_WIN=1`: it opens a window on that desktop), an idle and calibration check on the Windows desktop
