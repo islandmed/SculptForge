@@ -1,5 +1,5 @@
 # cold (the number of points that counts as heavy is read once per process)
-# After a hiding, or the first mask, is undone nothing is held back: the next stroke goes on the picture again, not the way it was before. While something is, it does not.
+# With hidden faces or a mask a stroke goes on the picture, and after the hiding or the first mask is undone the next one does too: never the way it was before.
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=5
 wait 0.2
@@ -17,16 +17,16 @@ expect_value picture_strokes == 1
 run hide_rect x0=0.5 x1=1 y0=-1 y1=1 inside=true
 wait_idle
 stroke 0.44 0.50 0.50 0.50 0.4
+wait_value picture_strokes_laid == 1 30
 wait_idle
-expect_value picture_strokes_laid == 0
-expect_value picture_strokes_before == 1
+expect_value picture_strokes_before == 0
 run undo
 wait_idle
 
 run undo
 wait_idle
 stroke 0.44 0.50 0.50 0.50 0.4
-wait_value picture_strokes_laid == 1 30
+wait_value picture_strokes_laid == 2 30
 wait_idle
 expect_value picture_strokes_before == 0
 
@@ -36,14 +36,14 @@ wait_idle
 run mask_rect x0=0.5 x1=1 y0=-1 y1=1
 wait_idle
 stroke 0.44 0.50 0.50 0.50 0.4
+wait_value picture_strokes_laid == 3 30
 wait_idle
-expect_value picture_strokes_laid == 1
-expect_value picture_strokes_before == 1
+expect_value picture_strokes_before == 0
 run undo
 wait_idle
 run undo
 wait_idle
 stroke 0.44 0.50 0.50 0.50 0.4
-wait_value picture_strokes_laid == 2 30
+wait_value picture_strokes_laid == 4 30
 wait_idle
 expect_value picture_strokes_before == 0

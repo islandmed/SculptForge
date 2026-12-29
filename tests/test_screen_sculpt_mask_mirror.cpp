@@ -185,9 +185,10 @@ std::vector<glm::vec3> stroke(const Mesh& bare, Held held, BrushType brush, cons
 } // namespace
 
 TEST(screen_sculpt_a_mask_and_a_mirror_off_zero_on_several_pieces) {
-    for (const float x : {0.75f, 0.0f}) {
-        mirrorAt.x = x;
-        std::printf("  the mirror at x = %.2f\n", double(x));
+    // (At 0 with all of its pivot: one of 0, 0.25, -0.5 rounds an image's y and z as one off zero does its x.)
+    for (const glm::vec3& at : {glm::vec3(0.75f, 0.25f, -0.5f), glm::vec3(0.0f)}) {
+        mirrorAt = at;
+        std::printf("  the mirror at %.2f, %.2f, %.2f\n", double(at.x), double(at.y), double(at.z));
         // The pen goes along the lids' edge: part of the skin in the brush lies under them, on both sides.
         const Mesh skin = sheet(-190, -120, 190, 120, 0.0f), left = sheet(-150, -100, -86, 100, 0.0625f), right = sheet(86, -100, 150, 100, 0.0625f);
         const Mesh all = mergeMeshes({&skin, &left, &right});
