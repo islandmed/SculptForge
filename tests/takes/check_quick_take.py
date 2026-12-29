@@ -71,6 +71,12 @@ def quick():
         want(name, log, "no picture to paint on", none)
         want(name, log, "not this one (by the processor)", refused)
         want(name, log, "not this one", 2 if name == "today" else refused)  # (today: a light model)
+    # The picture comes late, and the pen has gone on: those dabs cross to the mesh too, in the frame loop and on the solver thread. Still today's to the bit.
+    late = os.path.join(root, "quick_parts_late")
+    open(late + ".sfui", "w").write(open(os.path.join(takes, "quick_parts.sfui")).read() + "expect_value dabs_handed_over > 8\n")
+    for name, more in (("parts-late", {"SF_BACKGROUND_DABS": "0"}), ("parts-late-solver", {"SF_BACKGROUND_DABS": "1"})):
+        log, outs[name] = play(name, late, SF_STROKE_BACKLOG="0", SF_PICTURE_FAIL="2", SF_PICTURE_LATE="4", **more)
+        want(name, log, "no picture to paint on, the mesh takes this stroke (it would go by the processor)", 1)
     mesh = lambda name, which: open(os.path.join(outs[name], which + ".ply"), "rb").read()
     for name in outs:
         for stroke in ("alone", "parts"):
@@ -84,7 +90,7 @@ def quick():
     script = open(os.path.join(takes, "quick_parts.sfui")).read()
     thinned = os.path.join(root, "quick_parts_thinned")
     open(thinned + ".sfui", "w").write(script + "expect_value dabs_thinned > 0\n")
-    log, _ = play("parts-thinned", thinned, SF_PICTURE_FAIL="2", SF_STROKE_BACKLOG="4")
+    log, _ = play("parts-thinned", thinned, SF_PICTURE_FAIL="2", SF_PICTURE_LATE="4", SF_STROKE_BACKLOG="4")
     want("parts-thinned", log, "no picture to paint on, the mesh takes this stroke (it would go by the processor)", 1)
 
 

@@ -1151,6 +1151,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "clay_deep_mesh") return double(app_.doc_.sculptor.clayKeptDeep()); // the same, of the brush on the mesh
     if (name == "dabs_thinned") return double(app_.dabsThinned_); // dabs the brush on the mesh left out to keep up with the pointer, since the start
     if (name == "dabs_asked") return double(app_.dabsMade_); // dabs cut from the pointer's way since the start, counted before they are queued (each stroke's first one too, where the solver thread or a picture takes it)
+    if (name == "dabs_handed_over") return double(app_.dabsHandedOver_); // ... of them, those that waited until it was settled whether the picture or the mesh takes the stroke
     if (name == "dabs_unaccounted") return double(app_.dabsMade_) - double(app_.dabsThinned_) - double(app_.dabsRun_.load()); // ... not run yet and not left out: 0 once a stroke is laid, below 0 where one ran twice
     if (name == "picture_strokes_not_ahead") return double(app_.pictureLaid_) - double(app_.pictureAheadUsed_.load()); // ... of them, those without a dab laid beside the pen
     if (name == "picture_memory_given_back") return double(app_.pictureGivenBack_.load()); // so often, at rest

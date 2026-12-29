@@ -231,6 +231,8 @@ void App::screenFirstBegin() {
 
 bool App::screenFirstReady(bool last) {
     if (screenFirst_ != ScreenFirst::Waiting) return true;
+    static const int late = [] { const char* s = std::getenv("SF_PICTURE_LATE"); return s ? std::atoi(s) : 0; }(); // (tests: not before so many looks, the pen goes on meanwhile)
+    if (!last && screenFirstWaits_ < late) return ++screenFirstWaits_, false;
     // The picture must show the mesh as it is now, from here: else the next frame's.
     const Uint64 t0 = SDL_GetTicksNS();
     ScreenSculpt::View v;
@@ -270,7 +272,7 @@ bool App::screenFirstReady(bool last) {
         }
     }
     const bool processors = screenFirstProcessors() && !processorMay(), never = renderer_.pictureFailed() || processors; // (never: nothing to wait for)
-    if (!last && !never && ++screenFirstWaits_ < 5) return false;
+    if (!last && !never && ++screenFirstWaits_ < 5 + late) return false;
     SDL_Log("picture stroke: no picture to paint on, the mesh takes this stroke%s", processors ? " (it would go by the processor)" : "");
     renderer_.dropPicture();
     screenFirst_ = ScreenFirst::Off;
