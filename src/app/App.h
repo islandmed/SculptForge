@@ -347,12 +347,12 @@ private:
     float airX_ = 0.0f, airY_ = 0.0f; // where it was pressed
     void strokeTo(float x, float y);
     // pressure < 0: strokePressure(). A Roll tile (core/RollStroke.h) is `roll`: its alpha turned by rollAngle, a whole tile.
-    void dabAt(float x, float y, float pressure = -1.0f, bool stamp = false, bool roll = false, float rollAngle = 0.0f);
+    void dabAt(float x, float y, float pressure = -1.0f, bool stamp = false, bool roll = false, float rollAngle = 0.0f, float share = 1.0f);
     int testPictureDabMs_ = 0;           // a UI test's picture_dab_ms: each dab on the picture takes that much longer
     int pictureDrainWorstDabs_ = 0; // the most dabs on the picture one frame placed (tests)
     double pictureDrainWorstMs_ = 0.0;   // the longest a frame has spent placing them (tests)
     std::atomic<int> testDabHang_{-1};    // a UI test's dab_hang: the dabs on the stroke thread until one hangs; 0: it hangs; -1: none does
-    void dabAt(const PathDab& d) { dabsRun_.fetch_add(1, std::memory_order_relaxed), dabAt(d.x, d.y, d.pressure, d.stamp, d.roll, d.rollAngle); }
+    void dabAt(const PathDab& d) { dabsRun_.fetch_add(1, std::memory_order_relaxed), dabAt(d.x, d.y, d.pressure, d.stamp, d.roll, d.rollAngle, d.share); }
     void endStroke();
     // Dynamic topology (dynamic topology, core/Dyntopo.h): turns it on or off (not on a mesh with
     // subdivision levels), saying so in the status bar; the Detail slider.
@@ -624,7 +624,7 @@ private:
         bool curved, keep;
     };
     std::vector<WaitingSample> waitingSamples_;
-    float pictureSpacing(float whole) const; // the steps on the picture, which shows the way to the next dab too (ScreenSculpt::pen)
+    int pictureParts(float spacing) const; // of a step, on the picture, which shows the way to the next dab too (ScreenSculpt::pen)
     void cutWaitingSamples();
     std::vector<glm::vec2>* strokeProbe_ = nullptr; // --measure-stroke: where each dab went (screen)
     std::vector<float>* strokeRadiusProbe_ = nullptr; // ... and its brush radius (px)
@@ -720,7 +720,7 @@ private:
     const char* screenFirstRefusal(bool anyBrush = false); // why the running stroke can't be one (null: it can)
     void screenFirstBegin();
     bool screenFirstReady(bool last); // false: the dabs wait for the next frame's picture (`last`: they can't)
-    bool screenFirstDab(float x, float y, float pressure);
+    bool screenFirstDab(float x, float y, float pressure, float share);
     void screenFirstShow(); // this frame's dabs to the view
     void screenFirstStampTo(float x, float y); // Drag Stamp and Slide Stamp (ScreenFirstStamp.cpp)
     void screenFirstStampDab(float x, float y, float pressure);
