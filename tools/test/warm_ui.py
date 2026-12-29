@@ -538,9 +538,9 @@ def cmd_leak_check(a):
 
 
 def cmd_clipboard_check(a):
-    """One server must not take the clipboard while another's script holds it: A copies, waits and reads it back while
-    B runs scripts that never touch it. Under CI's xvfb-run both share one X clipboard; offscreen (no display) each
-    has its own and this passes whatever the server does: so where xvfb-run is there, it runs itself again on a display of its own."""
+    """One server must not take the clipboard while another's script holds it: A copies, B runs a script that never
+    touches the clipboard, then A pastes. Under CI's xvfb-run both share one X clipboard; offscreen (no display) each has
+    its own and this passes whatever the server does: so where xvfb-run is there, it runs itself again on a display of its own."""
     import shutil
     import tempfile
     if sys.platform.startswith("linux") and not os.environ.pop("SF_CLIPBOARD_DISPLAY", ""):
@@ -551,39 +551,62 @@ def cmd_clipboard_check(a):
             print("FAIL: clipboard-check needs xvfb-run in CI: without a shared display it proves nothing")
             return 1
         print("clipboard-check: no xvfb-run here: without a shared display this proves nothing about the clipboard")
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    with open(os.path.join(root, "tests", "ui", "brush_lab_touch_keyboard.sfui"), encoding="utf-8") as f:
+        real = f.read().split("\n")
+    copies = [i for i, l in enumerate(real) if l.startswith("clipboard ")]
+    pasted = [i for i, l in enumerate(real) if l.startswith("expect_value brushlab_prompt_len == 23")]
+    if len(copies) != 1 or len(pasted) != 1 or copies[0] > pasted[0]:
+        print("FAIL: clipboard-check no longer finds the copy and the Paste in brush_lab_touch_keyboard.sfui")
+        return 1
     with tempfile.TemporaryDirectory() as d:
-        def script(name, text):
+        # The Paste test up to its check, held between its copy and its Paste until the file `go` is there. (A script's
+        # "wait" is frame time, over in a moment; this waits for the other server's script, however long it takes.)
+        def script(name, lines):
             path = os.path.join(d, name + ".sfui")
-            with open(path, "w") as f:
-                f.write(text)
-            return ["--ui-test", path, "--ui-out", os.path.join(d, "shots", name)]
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("\n".join(lines) + "\n")
+            return ["--ui-test", path, "--ui-out", os.path.join(d, "shots", name), "--size", "2064x2752"]
 
-        holds = script("holds", "clipboard kept by A\nwait 8\nexpect_clipboard kept by A\n")
-        other = script("other", "wait 0.1\n")
+        def text(path):
+            try:
+                with open(path, errors="replace") as f:
+                    return f.read()
+            except OSError:
+                return ""
+
+        def paste(name, between):
+            """Exit code of the Paste script, with between() run while it holds the copied text."""
+            args = script(name, real[:copies[0] + 1] + ["print brushlab_prompt_len", f"wait_file {name}.go 100"] + real[copies[0] + 1:pasted[0] + 1])
+            log, code = os.path.join(d, name + ".log"), []
+            t = threading.Thread(target=lambda: code.append(first.run(args, {}, d, log, TIMEOUT)))
+            t.start()
+            while t.is_alive() and "brushlab_prompt_len = 0" not in text(log):
+                time.sleep(0.01)
+            held = t.is_alive()
+            ok = between() if held else False
+            open(os.path.join(d, name + ".go"), "w").close()
+            t.join()
+            if code != [0] or not ok:
+                print(text(log)[-1500:])
+            return code[0] if held and ok else None
+
         first, second = Server(a.app, d, 0, 2), Server(a.app, d, 1, 2)
         if not first.start_retrying() or not second.start_retrying():
-            print("clipboard-check: a server did not start")
+            print("FAIL: clipboard-check: a server did not start")
             return 1
-        code = []
-        log = os.path.join(d, "holds.log")
-        t = threading.Thread(target=lambda: code.append(first.run(holds, {}, d, log, TIMEOUT)))
-        t.start()
-        runs = 0
-        while t.is_alive():
-            if second.run(other, {}, d, os.path.join(d, "other.log"), TIMEOUT) != 0:
-                print("clipboard-check: the second server failed")
-                t.join()
-                return 1
-            runs += 1
-        t.join()
+        other = script("other", ["wait 0.1"])
+        alone = paste("alone", lambda: True)
+        beside = paste("beside", lambda: second.run(other, {}, d, os.path.join(d, "other.log"), TIMEOUT) == 0)
         first.stop()
         second.stop()
-        if code != [0]:
-            with open(log, errors="replace") as f:
-                print(f.read()[-2000:])
-            print(f"FAIL: the clipboard changed under a script while another server ran {runs} scripts")
+        print(f"clipboard-check: Paste after a copy: exit {alone} alone, exit {beside} with another server's script in between")
+        if alone != 0:
+            print("FAIL: clipboard-check: the Paste fails without a neighbour too, or a script did not run")
             return 1
-    print(f"clipboard-check: the clipboard stayed through {runs} scripts of another server")
+        if beside != 0:
+            print("FAIL: another server's script took the clipboard between a script's copy and its Paste")
+            return 1
     return 0
 
 
