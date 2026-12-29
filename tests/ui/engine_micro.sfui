@@ -1,6 +1,6 @@
 # cold (the number of points that counts as heavy, and the switch, are read once per process)
 # A big brush on a Micro level, painted on the picture: it leaves on the level's base what today's brush leaves, one undo step a stroke, and it is on the
-# mesh as soon as the pen lifts. (engine_micro_turned, engine_micro_spray: the rest of it;
+# mesh as soon as the pen lifts. (engine_micro_turned, _small, _spray: the rest of it;
 # in one it took 168 s on GitHub's ARM machine, 12-29.)
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=7
