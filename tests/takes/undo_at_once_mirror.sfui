@@ -80,6 +80,7 @@ expect_value mesh_state_hash == $Snone
 # undone at once
 env SF_MOVE_LAY_MS held
 drag_frames 0.42 0.42 0.58 0.52 4 Sonce
+expect_value picture_strokes_waiting == 1
 remember undo_steps U_Sonce
 run undo
 wait 0.25
@@ -96,6 +97,7 @@ expect_value mesh_state_hash == $Snone
 env SF_MOVE_LAY_MS held
 drag_frames 0.42 0.42 0.58 0.52 4 Slate
 wait 0.15
+expect_value picture_strokes_waiting == 1
 remember undo_steps U_Slate
 run undo
 wait 0.25
@@ -111,6 +113,7 @@ expect_value mesh_state_hash == $Snone
 # undone, and back by redo
 env SF_MOVE_LAY_MS held
 drag_frames 0.42 0.42 0.58 0.52 4 Sredo
+expect_value picture_strokes_waiting == 1
 remember undo_steps U_Sredo
 run undo
 run redo
@@ -138,6 +141,7 @@ expect_value mesh_state_hash == $Snone
 # undone, and another stroke at once
 env SF_MOVE_LAY_MS held
 drag_frames 0.42 0.42 0.58 0.52 4 Spress0
+expect_value picture_strokes_waiting == 1
 remember undo_steps U_Spress
 run undo
 drag_frames 0.42 0.54 0.58 0.44 4 Spress1
@@ -332,6 +336,7 @@ expect_value mesh_state_hash == $Cnone
 # undone at once
 env SF_MOVE_LAY_MS held
 drag_frames 0.42 0.42 0.58 0.52 4 Conce
+expect_value picture_strokes_waiting == 1
 remember undo_steps U_Conce
 run undo
 wait 0.25
@@ -348,6 +353,7 @@ expect_value mesh_state_hash == $Cnone
 env SF_MOVE_LAY_MS held
 drag_frames 0.42 0.42 0.58 0.52 4 Clate
 wait 0.15
+expect_value picture_strokes_waiting == 1
 remember undo_steps U_Clate
 run undo
 wait 0.25
@@ -363,6 +369,7 @@ expect_value mesh_state_hash == $Cnone
 # undone, and back by redo
 env SF_MOVE_LAY_MS held
 drag_frames 0.42 0.42 0.58 0.52 4 Credo
+expect_value picture_strokes_waiting == 1
 remember undo_steps U_Credo
 run undo
 run redo
@@ -390,6 +397,7 @@ expect_value mesh_state_hash == $Cnone
 # undone, and another stroke at once
 env SF_MOVE_LAY_MS held
 drag_frames 0.42 0.42 0.58 0.52 4 Cpress0
+expect_value picture_strokes_waiting == 1
 remember undo_steps U_Cpress
 run undo
 drag_frames 0.42 0.54 0.58 0.44 4 Cpress1
