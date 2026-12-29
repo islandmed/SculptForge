@@ -1,35 +1,66 @@
 {
- "note": "Community videos on the home page. Append an entry, then run: python3 tools/brand/community_videos.py (rewrites the row in index.html). id = YouTube video id; thumb = file in website/media (1280x720), only with the creator's yes for their picture; without thumb the card is plain. Newest first. No video whose title or thumbnail carries another product's mark (the player shows the title). anchor = optional id to link to. caption = OUR one line (never the video's own title); by = the creator's channel name, channel = its link. check_marks.py must stay clean. Optional per entry: since_label + since [{text, href}] and still {text, href, link} add a short note under the card (what changed since the video, checked against CHANGELOG). Owner's rule (12-28): only videos of the past two weeks (VOIDART SCHOOL's may be older), looked through once a week; with fewer than three left (the big one above counts) the newest three stay.",
+ "note": "Community videos on the home page. Append an entry, then run: python3 tools/brand/community_videos.py (rewrites the row in index.html). id = YouTube video id; thumb = file in website/media (1280x720), only with the creator's yes for their picture; without thumb the card is plain. The big first one is Ken Brilliant's, then newest first. No video whose title or thumbnail carries another product's mark (the player shows the title). anchor = optional id to link to. caption = OUR one line (never the video's own title); by = the creator's channel name, channel = its link. check_marks.py must stay clean. Optional per entry: since_label + since [{text, href}] and still {text, href, link} add a short note under the card (what changed since the video, checked against CHANGELOG). look = the light on our lion behind the name (website/media/deck-<look>.webp = the middle picture, deck-<look>-turn.webp = 15 pictures of the turn): ours, rendered in the app, nothing from the video. title = the subject in a few words, ours. picture = the creator's own picture, cropped only, never retouched (640x538), only with the creator's yes for it (consent.tsv); without it the card shows our lion in the light of look. glow = the colour of the light behind the deck while that card is in front. title = the big words on the stage. model = our 3D form on the stage (website/media/stage/<model>.bin + .webp): only our own or CC0, anybody can save it. After a change run tools/brand/site_i18n.py too.",
  "videos": [
+  {
+   "id": "hRX9KxsMDxg",
+   "lead": true,
+   "title": "A full tutorial, start to finish.",
+   "by": "Ken Brilliant",
+   "channel": "https://www.youtube.com/@KBrilliant",
+   "caption": "An independent artist shows how they work in SculptForge.",
+   "play": "Watch the tutorial",
+   "glow": "#d9982e",
+   "model": "lion"
+  },
   {
    "id": "1AGtoQLNjlw",
    "by": "The Blender Ghost",
    "channel": "https://www.youtube.com/@theblenderghost",
-   "caption": "A Christmas bauble that bites: the sculpting timelapse, made in SculptForge."
+   "caption": "A Christmas bauble that bites: the sculpting timelapse, made in SculptForge.",
+   "look": "bauble",
+   "title": "Mimic bauble",
+   "glow": "#c23a34",
+   "model": "bauble"
   },
   {
    "id": "Sa6Dj5RJPhA",
+   "title": "Radial Array",
    "by": "The Blender Ghost",
    "channel": "https://www.youtube.com/@theblenderghost",
-   "caption": "Copies in a circle instead of by hand: Radial Array in 40 seconds."
+   "caption": "Copies in a circle instead of by hand: a tip in 40 seconds.",
+   "look": "ring",
+   "glow": "#d9982e",
+   "model": "ring"
   },
   {
    "id": "HdFrTaWkYpE",
+   "title": "Voxel and quad remesh",
    "by": "Jaron Mitchell",
    "channel": "https://www.youtube.com/@jaronmitchell",
-   "caption": "Voxel remesh and quad remesh, explained while sculpting."
+   "caption": "Voxel remesh and quad remesh, explained while sculpting.",
+   "look": "head",
+   "glow": "#3f9a7c",
+   "model": "horn"
   },
   {
    "id": "JtvzflHJ9iI",
    "by": "VOIDART SCHOOL",
    "channel": "https://www.youtube.com/@voidartschool",
-   "caption": "Hard-surface modeling with Polygon mode and extrude, in about three minutes."
+   "caption": "Hard-surface modeling with Polygon mode and extrude, in about three minutes.",
+   "look": "block",
+   "title": "Polygon mode and extrude",
+   "glow": "#2f9dbd",
+   "model": "engine"
   },
   {
    "id": "2qkYWvzBn2w",
    "by": "VOIDART SCHOOL",
    "channel": "https://www.youtube.com/@voidartschool",
-   "caption": "Hard-surface parts from a sculpt: extract, voxel remesh and quad remesh."
+   "caption": "Hard-surface parts from a sculpt: extract, voxel remesh and quad remesh.",
+   "look": "ball",
+   "title": "Hard-surface parts",
+   "glow": "#c96a3c",
+   "model": "ball"
   }
  ]
 }
