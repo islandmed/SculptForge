@@ -56,7 +56,7 @@ bool ScreenSculpt::reserve(size_t pixels) {
 void ScreenSculpt::clear() {
     dabs_ = 0, strokesOn_ = 1;
     laid_.clear(), asked_.clear(), others_.clear(), cast_ = {};
-    run_.down = run_.waits = false, run_.way = 0.0, run_.box = {};
+    run_.down = run_.waits = run_.stamp = false, run_.way = 0.0, run_.box = {};
     ground_.reset(), planned_ = false, scarce_ = 0, unpaired_ = false, doubted_ = false, steady_.reset();
     changed_ = {};
     for (auto& of : dabParts_) std::fill_n(of, 4, 0.0);
@@ -490,6 +490,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
         const glm::vec3 n = glm::normalize(turn * glm::vec3(-lean, 1.0f - glm::dot(lean, ray)));
         l.mesh = {PlaneKernel::forDab(d.brush, p, n, inMesh(d.x + mx / sum, d.y + my / sum, sz / sum)), d.share, rule, glm::normalize(turn[1])};
         l.mesh.ray = ortho_ ? p.viewDir : glm::normalize(p.center - glm::vec3(back_[3]));
+        l.mesh.full = p.radius * full / r;
         lap(0);
         if (ground_) {
             // Too few of them: the picture's plane for now, and the mesh's for the whole stroke at lay(). None in the mesh either: no dab, as on the mesh.
@@ -497,7 +498,7 @@ bool ScreenSculpt::dab(const Dab& asked) {
             const OnMesh seen = l.mesh;
             if (!known) touched = meanPlace(*ground_, l.mesh, !run_.showing);
             PickSmoother shown = steady_; // (a dab only shown reads it and doesn't feed it)
-            if (!(toldRadius_ > 0.0f)) touched = steady(run_.showing ? shown : steady_, touched, p.radius * full / r); // (else the picker has)
+            if (!(toldRadius_ > 0.0f)) touched = steady(run_.showing ? shown : steady_, touched, l.mesh.full); // (else the picker has)
             const Under under = planeUnder(l.mesh, touched, r, run_.showing);
             if (under.on < kFew && !under.all) {
                 l.mesh = seen;
@@ -649,7 +650,7 @@ bool ScreenSculpt::pen(const Dab& to) {
 
 void ScreenSculpt::lift() {
     unshow();
-    run_.down = run_.waits = false, run_.way = 0.0;
+    run_.down = run_.waits = run_.stamp = false, run_.way = 0.0;
 }
 
 ScreenSculpt::Rect ScreenSculpt::takeChanged() {

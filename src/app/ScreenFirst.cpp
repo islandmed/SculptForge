@@ -101,7 +101,7 @@ const char* App::screenFirstRefusal(bool anyBrush) {
     if (!anyBrush) {
         if (!strokeSculpt_ || strokePaint_ || strokeMask_ || strokeFaceGroup_) return "painting and masking";
         if (strokeRecipe() || !screenFirstTakes(strokeBrush_)) return "this brush";
-        if (strokeType_ != StrokeType::Dots && strokeType_ != StrokeType::LazyMouse) return "this stroke type";
+        if (strokeType_ != StrokeType::Dots && strokeType_ != StrokeType::LazyMouse && strokeType_ != StrokeType::Spray) return "this stroke type"; // (the two stamps: not yet)
         if (!doc_.brushAlpha.empty() || (alphaPool_ && !alphaPool_->empty()) || rollStroke_ || doc_.stencil.active()) return "an alpha or a stencil";
         if (!accumulate_ || autoMask_.any() || uiPrefs_.connectedOnly || uiPrefs_.viewFalloff || uiPrefs_.contactFacing || uiPrefs_.visibleOnly) return "a brush option";
     }
@@ -542,7 +542,9 @@ bool App::screenFirstDab(float x, float y, float pressure) {
     const Uint64 t0 = SDL_GetTicksNS();
     if (pictureAhead_ && picture_->pick) picture_->pick->ahead(pictureAhead_->seen(picture_.get()));
     if (testPictureDabMs_ > 0) SDL_Delay(uint32_t(testPictureDabMs_));
-    const bool hit = picture_->pic.pen(d);
+    // (Spray: whole dabs at the mesh's spacing, each with its own place and size)
+    d.share = st.strokeType == StrokeType::Spray ? 1.0f : d.share;
+    const bool hit = st.strokeType == StrokeType::Spray ? picture_->pic.dab(ScreenSculpt::sprayed(d, spray_.next(st.radiusPx, st.sprayScatter), scale)) : picture_->pic.pen(d);
     screenFirstAheadNext();
     if (pictureAhead_ && picture_->laidAhead != PictureStroke::Ahead::Again) {
         const PictureStroke* p = picture_.get();
@@ -737,6 +739,7 @@ bool App::screenFirstRelease(bool mayWait) {
     drainStrokeDabs(0.0);
     pictureLiftSettings_.reset(), pictureLiftCanvas_.reset();
     if (screenFirst_ != ScreenFirst::Painting) return camera_ = now, false;
+    screenFirstStampLast();
     picture_->pic.lift(); // (every end of a stroke comes through here: the dab it had only begun goes off the picture)
     picture_->pick.reset(), picture_->pic.pickWith(nullptr); // (the mesh was only lent while the pen was down: whatever ended the stroke may change it now)
     pictureEnds_ = true; // (its last dab can come after the view has turned: it must not be ended once more in here)
@@ -1456,7 +1459,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
         asyncStroke_ = false;
         pictureSpare_ = std::move(pictureRest_);
     }
-    firstDab(x, y);
+    if (!screenFirstStampPress(x, y)) firstDab(x, y);
     SDL_Log("picture stroke: the next one%s, %.1f ms after the last lift, ready in %.1f ms, %zu before it not on the mesh yet", anew ? ", on the turned drawing" : "", msSince(lift), msSince(t0), pictureStrokes_.size());
     return true;
 }
