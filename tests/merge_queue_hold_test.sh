@@ -31,14 +31,16 @@ case "$1 $2" in
 esac
 exit 0
 SH
-chmod +x "$S/bin/gh"
+sed -i "1a . \"$ROOT/tests/fake_gh_second_tries.sh\"" "$S/bin/gh"; chmod +x "$S/bin/gh"
+export SECOND="$S/second" SF_SECOND_TRIES="$S/second-tries" SF_HERDR="$S/bin/herdr"; mkdir -p "$SECOND" "$SF_SECOND_TRIES"
+printf '#!/bin/sh\necho "$*" >> "%s/told"\necho agent_prompted\n' "$SECOND" > "$S/bin/herdr"; chmod +x "$S/bin/herdr"
 export Q="$S/q" PATH="$S/bin:$PATH" SF_GH_WAIT=/nonexistent SF_PROMOTE_WAIT_MIN=0 SF_HOLD_MAIN="$S/sf/hold-main" SITE="$S/site"
 
 git init -q --bare -b main "$S/origin.git"
 git clone -q "$S/origin.git" "$S/seed" 2>/dev/null
 cd "$S/seed"
 mkdir -p scripts tools/ci
-cp "$ROOT/scripts/merge-queue.sh" scripts/; cp "$ROOT/tools/ci/no_revert.py" tools/ci/
+cp "$ROOT/scripts/merge-queue.sh" scripts/; cp "$ROOT/tools/ci/no_revert.py" "$ROOT/tools/ci/second_tries.py" tools/ci/
 echo seed > seed.txt
 git add -A; git commit -qm seed; git push -q origin HEAD:main; git branch one-base
 git clone -q "$S/origin.git" "$S/site" 2>/dev/null
@@ -74,6 +76,25 @@ stage three success
 cmp -s "$SF_HOLD_MAIN" "$S/before" || fail "someone else's hold-main was changed or lifted"
 grep -q 'hold-main: already set' "$S/out" || fail "the landing did not say the hold was someone else's"
 rm -f "$SF_HOLD_MAIN"
+
+# 3b. second tries (tools/ci/second_tries.py): a known name passes; an unknown one, or a job without its list, stops before main
+told() { cat "$SECOND/told" 2>/dev/null || true; }
+printf '2026-12-29\tui_known\tcto\ta test\n' > "$SF_SECOND_TRIES/known.tsv"
+echo ui_known > "$SECOND/list"; stage known success
+[ $rc = 0 ] && on_main known.txt && [ -z "$(told)" ] || { cat "$S/out" >&2; fail "a known second try stopped the landing"; }
+rm "$SECOND/list"; touch "$SECOND/no-upload"; stage nolist success; rm "$SECOND/no-upload"
+[ $rc != 0 ] && ! on_main nolist.txt || fail "landed although a job's list is missing"
+told | grep -q "agent prompt cto .*can't be read" || fail "cto was not told about the missing list: $(told)"
+rm "$SECOND/told"; printf 'ui_known\nui_new\n' > "$SECOND/list"; before=$(git -C "$S/origin.git" rev-parse main); stage newname success
+sha=$(git -C "$S/seed" rev-parse HEAD); echo "$sha" > "$SECOND/sha"
+[ $rc != 0 ] && [ "$(git -C "$S/origin.git" rev-parse main)" = "$before" ] || fail "landed with an unknown second try"
+told | grep -q "ui_new: x.sfui:3: a is 1 .*actions/runs/4242" && ! told | grep -q ui_known || fail "cto was not told test, line and log: $(told)"
+[ ! -e "$SF_HOLD_MAIN" ] || fail "hold-main is left after a stop"
+again() { rm -f "$Q/dispatched"; rc=0; (cd "$S/seed" && bash scripts/merge-queue.sh staging) > "$S/out" 2>&1 || rc=$?; }
+again; [ $rc != 0 ] && [ ! -e "$Q/dispatched" ] && ! on_main newname.txt && grep -q 'waits for the word' "$S/out" || fail "a stopped sha went on without the word"
+printf '2026-12-29\t%s\tcto\tseen\n' "$sha" > "$SF_SECOND_TRIES/words.tsv"
+again; [ $rc = 0 ] && on_main newname.txt && [ ! -e "$Q/dispatched" ] || { cat "$S/out" >&2; fail "with the word it did not land, or it ran a new CI"; }
+rm "$SECOND/list"
 
 # 4. a run already live on staging (retro 53: a Packages rerun cancelled a landing's CI): refused before the push, main and hold untouched
 git -C "$S/seed" fetch -q origin main; git -C "$S/seed" checkout -q -B bfour origin/main
