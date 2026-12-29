@@ -1,0 +1,160 @@
+# cold (the number of points that counts as heavy is read once per process: a warm server would keep the last test's)
+# Undo, redo and undo again while the laying thread is still at the stroke's first move of the mesh (SF_PICTURE_HOLD=moving), and the stroke was done again beside the pen:
+# what the thread reads stays there until it is through. Then a stroke dropped before it moved anything: nobody keeps it.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+key x
+wait 0.2
+expect_value symmetry_x == 0
+interactive_strokes picture
+camera 0 0
+wait_idle
+expect_value picture_strokes == 1
+brush_size 90
+click "Standard##brush.standard"
+wait 0.3
+env SF_PICTURE_LAY_AHEAD 1
+# the two strokes, and the model with the first and with both
+env SF_MOVE_LAY_MS held
+pen_press 0.300 0.600 0.6
+pen_sample 0.329 0.582 0.6
+pen_sample 0.358 0.564 0.6
+pen_sample 0.386 0.546 0.6
+pen_sample 0.415 0.528 0.6
+pen_sample 0.444 0.510 0.6
+pen_sample 0.473 0.492 0.6
+pen_sample 0.502 0.474 0.6
+pen_sample 0.530 0.456 0.6
+pen_sample 0.559 0.438 0.6
+pen_sample 0.588 0.420 0.6
+pen_sample 0.617 0.402 0.6
+pen_lift
+pen_press 0.360 0.360 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.382 0.385 0.6
+pen_sample 0.403 0.410 0.6
+pen_sample 0.425 0.436 0.6
+pen_sample 0.446 0.461 0.6
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+pen_sample 0.468 0.486 0.6
+pen_sample 0.490 0.511 0.6
+pen_sample 0.511 0.536 0.6
+pen_sample 0.533 0.562 0.6
+pen_sample 0.554 0.587 0.6
+pen_sample 0.576 0.612 0.6
+pen_sample 0.598 0.637 0.6
+wait_value picture_dabs_again_ahead > 0 60
+pen_lift
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 2
+remember mesh_state_hash both
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+remember mesh_state_hash first
+key ctrl+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+# the same, held at the second one's move
+env SF_MOVE_LAY_MS held
+pen_press 0.300 0.600 0.6
+pen_sample 0.329 0.582 0.6
+pen_sample 0.358 0.564 0.6
+pen_sample 0.386 0.546 0.6
+pen_sample 0.415 0.528 0.6
+pen_sample 0.444 0.510 0.6
+pen_sample 0.473 0.492 0.6
+pen_sample 0.502 0.474 0.6
+pen_sample 0.530 0.456 0.6
+pen_sample 0.559 0.438 0.6
+pen_sample 0.588 0.420 0.6
+pen_sample 0.617 0.402 0.6
+pen_lift
+pen_press 0.360 0.360 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.382 0.385 0.6
+pen_sample 0.403 0.410 0.6
+pen_sample 0.425 0.436 0.6
+pen_sample 0.446 0.461 0.6
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+pen_sample 0.468 0.486 0.6
+pen_sample 0.490 0.511 0.6
+pen_sample 0.511 0.536 0.6
+pen_sample 0.533 0.562 0.6
+pen_sample 0.554 0.587 0.6
+pen_sample 0.576 0.612 0.6
+pen_sample 0.598 0.637 0.6
+wait_value picture_dabs_again_ahead > 0 60
+env SF_PICTURE_HOLD moving
+wait 0.1
+pen_lift
+wait_value picture_stage_held == 5 60
+key ctrl+z
+wait 0.1
+expect_value picture_backs == 1
+key ctrl+shift+z
+wait 0.1
+expect_value picture_strokes_waiting == 2
+key ctrl+z
+wait 0.1
+expect_value picture_strokes_waiting == 1
+expect_value picture_stage_held == 5
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_taken_away == 0
+expect_value picture_backs_whole == 1
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $first
+key ctrl+shift+z
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 2
+expect_value mesh_state_hash == $both
+# taken back before it moved anything
+env SF_MOVE_LAY_MS held
+pen_press 0.300 0.600 0.6
+pen_sample 0.329 0.582 0.6
+pen_sample 0.358 0.564 0.6
+pen_sample 0.386 0.546 0.6
+pen_sample 0.415 0.528 0.6
+pen_sample 0.444 0.510 0.6
+pen_sample 0.473 0.492 0.6
+pen_sample 0.502 0.474 0.6
+pen_sample 0.530 0.456 0.6
+pen_sample 0.559 0.438 0.6
+pen_sample 0.588 0.420 0.6
+pen_sample 0.617 0.402 0.6
+pen_lift
+wait 0.1
+expect_value picture_stroke_kept == 1
+key ctrl+z
+wait 0.1
+env SF_MOVE_LAY_MS 0
+expect_value picture_stroke_kept == 0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $both

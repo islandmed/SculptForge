@@ -834,9 +834,10 @@ private:
     PictureFrame pictureFrame_ = PictureFrame::No;
     bool pictureBackDrawn_ = true; // a frame without the stroke that goes back has been drawn: a press can take its picture from it
     // (tests: SF_PICTURE_HOLD, looked up once a frame: the stages the laying thread waits in, a bit each: 1 "moved", 2 "packing", 3 "packed" until Undo wants the stroke
-    // back, 4 "back" until it is gone from there; and the one it is waiting in)
+    // back, 4 "back" and 5 "moving", the mesh about to move, until it is gone from there; and the one it is waiting in)
     std::atomic<int> pictureHold_{0}, pictureStage_{0};
     bool pictureHoldOver_ = false; // (the script has failed: nothing is held any more)
+    std::atomic<int> pictureTakenAway_{0}; // (tests: strokes whose picture was dropped while the thread read it)
     int pictureBacks_ = 0, pictureBacksWhole_ = 0; // (tests: strokes that went back from the mesh, and those that left it as it was to the bit)
     void screenFirstHoldStage(int stage, const PictureStroke::Lay& lay); // (tests)
     void screenFirstBack(PictureStroke::Lay& lay); // the thread that laid it

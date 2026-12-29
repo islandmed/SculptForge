@@ -626,7 +626,7 @@ void App::screenFirstTwinsTaken() {
 void App::screenFirstShow() {
     if (const char* v = pictureHoldOver_ ? nullptr : std::getenv("SF_PICTURE_HOLD")) { // (tests)
         int stages = 0, bit = 1;
-        for (const char* stage : {"moved", "packing", "packed", "back"}) stages |= std::strstr(v, stage) ? bit : 0, bit *= 2;
+        for (const char* stage : {"moved", "packing", "packed", "back", "moving"}) stages |= std::strstr(v, stage) ? bit : 0, bit *= 2;
         pictureHold_ = stages;
     }
     screenFirstGather();
@@ -895,6 +895,8 @@ void App::screenFirstLay(PictureStroke& p) {
     const std::shared_ptr<PicturePoints> next = p.points; // (Undo takes them from it)
     int open = PictureStroke::Open;
     if (!lay->turn.compare_exchange_strong(open, PictureStroke::Moves)) return; // (taken back: nothing has changed)
+    screenFirstHoldStage(5, *lay);
+    if (size_t n = 0; anew && pictureAhead_->again(&p, n) != anew) ++pictureTakenAway_, SDL_Log("picture stroke: WRONG: what it was done again on is gone while the thread reads it");
     // The points for the strokes to come, before this one moves the mesh. (Beside covered faces every stroke is done again: there they aren't missed.)
     if (next && !p.covered) {
         const Uint64 t1 = SDL_GetTicksNS();
@@ -921,7 +923,7 @@ void App::screenFirstHoldStage(int stage, const PictureStroke::Lay& lay) {
     const int bit = 1 << (stage - 1);
     if (!(pictureHold_.load(std::memory_order_relaxed) & bit)) return;
     pictureStage_ = stage;
-    while ((pictureHold_.load() & bit) && (stage == 4 || lay.turn.load() != PictureStroke::Back)) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    while ((pictureHold_.load() & bit) && (stage >= 4 || lay.turn.load() != PictureStroke::Back)) std::this_thread::sleep_for(std::chrono::milliseconds(2));
     pictureStage_ = 0;
 }
 
@@ -1043,7 +1045,10 @@ bool App::screenFirstUndo() {
         if (p->begun) solver_->done = solver_->finalize = false; // (nothing to hand over)
         else if (solver_->done) commitSolverBatch();
     }
-    screenFirstAheadDrop(p.get()), p->againPick.reset(); // (not in the thread's hand yet, but laid ahead)
+    // Undone while it moved the mesh, brought back and undone again: the thread may still be reading what it was laid with, and lets go of that itself (screenFirstLay).
+    const bool busy = solver_ && solver_->busy();
+    if (!(busy && solver_->held == p) || undoBroken() == 4) screenFirstAheadDrop(p.get()), p->againPick.reset(); // (else not in the thread's hand yet, but laid ahead)
+    if (solver_ && !busy) solver_->held.reset(); // (the thread is through: nor its memory)
     pictureStrokes_.pop_back(), ++pictureDropped_;
     p->points.reset(); // (the others' go on without it)
     pictureUndone_.push_back(p);
