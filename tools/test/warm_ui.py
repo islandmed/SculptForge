@@ -547,6 +547,9 @@ def cmd_clipboard_check(a):
         if shutil.which("xvfb-run"):
             env = dict(os.environ, SF_CLIPBOARD_DISPLAY="1", SDL_VIDEO_DRIVER="x11")
             return subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", sys.executable, os.path.abspath(__file__), "clipboard-check", "--app", a.app], env=env).returncode
+        if os.environ.get("CI"):  # (a green that proves nothing is worse than a red)
+            print("FAIL: clipboard-check needs xvfb-run in CI: without a shared display it proves nothing")
+            return 1
         print("clipboard-check: no xvfb-run here: without a shared display this proves nothing about the clipboard")
     with tempfile.TemporaryDirectory() as d:
         def script(name, text):
