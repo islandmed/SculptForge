@@ -1263,7 +1263,7 @@ void App::drawStrokePill2027(const CanvasRect& canvas) {
     const float maxInner = std::max(220.0f * s, canvas.w - 2.0f * margin - 2.0f * pad);
     if (compact) { // brushes, Size, Intensity, and everything else behind the labelled More
         const float moreW = std::max(80.0f * s, ImGui::CalcTextSize(tr("More")).x + 36.0f * s);
-        const float brushCell = std::max(104.0f * s, ImGui::CalcTextSize(tr(brushLabel(brush_))).x + rowH + 14.0f * s); // (thumbnail and name)
+        const float brushCell = std::max(104.0f * s, ImGui::CalcTextSize(brushInHandName().c_str()).x + rowH + 14.0f * s); // (thumbnail and name)
         const float slider = std::clamp((maxInner - brushCell - moreW - 3.0f * gap) * 0.5f, 96.0f * s, 140.0f * s);
         cells = {{brushCell, 0}, {slider, 3}, {slider, 4}, {moreW, 7}};
     }
@@ -1313,13 +1313,14 @@ void App::drawStrokePill2027(const CanvasRect& canvas) {
                     const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
                     dl->AddRectFilled(a, b, theme::u32(act ? theme::buttonPressed : hv ? theme::buttonHover : theme::toggleOff, hv || act ? 1.0f : 0.7f), 8.0f * s);
                     const float th = rowH - 6.0f * s;
-                    if (ImTextureID tex = brushThumbnail(int(brush_)))
+                    const ImTextureID tex = brushInHandThumbnail();
+                    if (tex)
                         dl->AddImageRounded(tex, ImVec2(a.x + 3.0f * s, a.y + 3.0f * s), ImVec2(a.x + 3.0f * s + th, a.y + 3.0f * s + th), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 6.0f * s);
-                    if (!brushThumbnail(int(brush_))) thumbWaiting(dl, ImVec2(a.x + 3.0f * s + th * 0.5f, a.y + 3.0f * s + th * 0.5f));
+                    if (!tex) thumbWaiting(dl, ImVec2(a.x + 3.0f * s + th * 0.5f, a.y + 3.0f * s + th * 0.5f));
                     if (compact) // (room for the name: the bar says which brush is in hand)
-                        dl->AddText(ImVec2(a.x + th + 8.0f * s, (a.y + b.y - ImGui::GetFontSize()) * 0.5f), theme::u32(theme::text), tr(brushLabel(brush_)));
+                        dl->AddText(ImVec2(a.x + th + 8.0f * s, (a.y + b.y - ImGui::GetFontSize()) * 0.5f), theme::u32(theme::text), brushInHandName().c_str());
                     drawChevron(dl, ImVec2(b.x - 6.0f * s, b.y - 6.0f * s), 2.5f * s, 3, theme::u32(theme::textDim));
-                    ui::DelayedTooltip((std::string(tr(brushLabel(brush_))) + ": " + tr("click for this family's brushes")).c_str());
+                    ui::DelayedTooltip((brushInHandName() + ": " + tr("click for this family's brushes")).c_str());
                     if (ImGui::IsItemDeactivated() && hv) openBrushes = true;
                     break;
                 }

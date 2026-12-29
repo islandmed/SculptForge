@@ -437,6 +437,9 @@ private:
     void sendBrushRequest(const std::string& text);
     void pollBrushRequest();
     const BrushRecipe* activeRecipe() const;
+    // The brush in hand as the bottom bars show it: a custom brush by its own name and picture, else the built-in's.
+    std::string brushInHandName() const;
+    ImTextureID brushInHandThumbnail();
     // The brush ring at the pointer; while the S / O pop-up is open (#138), at the point it opened from, with the
     // size or falloff being set (dragged or typed).
     void drawBrushCursor();

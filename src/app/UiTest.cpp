@@ -2979,6 +2979,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "p27_shelf_t") return double(app_.p27_.shelfT);
     if (name == "p27_dock_t") return double(app_.p27_.dockT);
     if (name == "bar_tray") return double(app_.p27_.barTray); // the 2027 bar: 0 closed, 1 Brush, 2 More
+    if (name.compare(0, 10, "bar_brush:") == 0) return app_.brushInHandName() == name.substr(10) ? 1.0 : 0.0; // the brush the 2027 bar names
     if (name.compare(0, 9, "bar_slot:") == 0) { // its place among the controls the member put in the bar (-1: not one of them)
         const auto& v = app_.layout_.barSlots;
         const auto it = std::find(v.begin(), v.end(), name.substr(9));
