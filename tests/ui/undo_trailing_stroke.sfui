@@ -96,3 +96,68 @@ run undo
 wait_idle 30
 expect_value undo_steps == 0
 expect_value mesh_state_hash == $none
+
+# The same by the keys: what a person asks for while dabs still come waits its turn, a command does not.
+picture_dab_ms 15
+drag_frames 0.35 0.45 0.65 0.55 2 keys1
+key ctrl+z
+wait_value picture_dabs_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value commands_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $none
+key ctrl+shift+z
+wait_value picture_dabs_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value commands_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $whole
+key ctrl+z
+wait_value picture_dabs_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value commands_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $none
+drag_frames 0.35 0.45 0.65 0.55 2 keys2
+key ctrl+z
+key ctrl+shift+z
+wait_value picture_dabs_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value commands_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $whole
+key ctrl+z
+wait_value picture_dabs_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value commands_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $none
+drag_frames 0.35 0.45 0.65 0.55 2 keys3
+key ctrl+z
+picture_dab_ms 0
+drag_frames 0.40 0.60 0.60 0.60 2 keysafter
+wait_value picture_dabs_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value commands_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $next
+key ctrl+z
+wait_value picture_dabs_waiting == 0 60
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value commands_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $none
