@@ -82,6 +82,16 @@ float brushInMesh(const ScreenSculpt::View& v, std::span<const float> depth, flo
 // The view as a stroke's mirror image has it, for CoveredShells of its own (`depth` null: no picture shows what that eye sees).
 ScreenSculpt::View viewOfImage(ScreenSculpt::View v, const SymCopy& copy);
 
+// What a stroke asks on the pen's side, and on its mirror image's (`copy` null: no image, and `image` null).
+struct CoveredSides {
+    std::shared_ptr<const CoveredShells> own, image;
+};
+// Without an image: `depth` first, then rays. With one both sides ask by rays alone: no picture shows what the image's eye sees, and the pen's says "not behind
+// it" of a few points beside an outline that a ray finds covered. One such point on one side, and every dab over it has a plane of its own on each: from the
+// second stroke on the model's sides grew unlike.
+CoveredSides coveredSides(const Mesh& mesh, const BVH& bvh, const ScreenSculpt::View& v, std::shared_ptr<const std::vector<float>> depth, std::shared_ptr<const Shells> shells, float brush,
+                          const SymCopy* copy);
+
 // Takes into `weights`, as "not there", every point in the stroke's reach that `covered` says so of, held (masked) ones too. -> how many.
 // `image`: in reach of the stroke's mirror image instead, for Scratch::imageWeights (a list of its own, begun with the same mask).
 size_t dropCoveredShells(const Mesh& mesh, const ScreenSculpt& pic, const CoveredShells& covered, PictureWeights& weights, const SymCopy* image = nullptr,
