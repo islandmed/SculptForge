@@ -1143,6 +1143,56 @@ void App::afterLiftOver() {
     if (!pictureWaiting_.empty()) screenFirstWaiting();
 }
 
+// (a try, SF_TRY_REST=prefix) Frames of one view at rest, nothing on its way: each against the first of them and the one before. A new view or another mesh begins anew.
+void App::tryRest() {
+    static const char* const to = std::getenv("SF_TRY_REST");
+    if (!to) return;
+    static std::vector<uint8_t> first, last;
+    static glm::mat4 view(0.0f), proj(0.0f);
+    static int n = 0, set = 0;
+    static uint64_t strokes = 0;
+    if (perf_.movingNow || picture_ || !pictureStrokes_.empty() || !pictureWaiting_.empty() || afterLiftBusy() || doc_.sculptor.strokeActive() || strokeFinishing_ || strokeDraining()) {
+        n = 0;
+        return;
+    }
+    if (n > 0 && (partCamera().view() != view || partCamera().projection() != proj || strokes != pictureNumber_)) n = 0;
+    if (n >= 25) return;
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(window_, &w, &h);
+    const Renderer::Viewport v = canvasViewport(w, h);
+    const int vw = v.w > 0 ? v.w : w, vh = v.h > 0 ? v.h : h;
+    std::vector<uint8_t> now(size_t(vw) * size_t(vh) * 4);
+    gl::ReadPixels(v.w > 0 ? v.x : 0, v.w > 0 ? v.y : 0, vw, vh, GL_RGBA, GL_UNSIGNED_BYTE, now.data());
+    if (n > 0 && now.size() != first.size()) n = 0;
+    if (n == 0) first = last = now, view = partCamera().view(), proj = partCamera().projection(), strokes = pictureNumber_, ++set;
+    const auto apart = [&](const std::vector<uint8_t>& a) {
+        long long any = 0, over = 0;
+        int most = 0;
+        for (size_t i = 0; i < now.size(); i += 4) {
+            int d = 0;
+            for (size_t c = 0; c < 3; ++c) d = std::max(d, std::abs(int(now[i + c]) - int(a[i + c])));
+            any += d > 0, over += d > 3, most = std::max(most, d);
+        }
+        return std::tuple(any, over, most);
+    };
+    const auto [any, over, most] = apart(first);
+    const auto [any1, over1, most1] = apart(last);
+    SDL_Log("TRY rest %d frame %d (%llu strokes before): from the first %lld pixels, %lld over 3, at most %d; from the last %lld, %lld, %d; still %.2f s, samples %d, coarse %zu, pending %zu, ao %d, shadows %d, picture programs %d, ahead wants %d",
+            set, n, static_cast<unsigned long long>(strokes), any, over, most, any1, over1, most1, renderSettings_.stillSeconds, perf_.samplesUsed, size_t(renderer_.coarseDrawnClusters()), size_t(renderer_.coarsePendingClusters()),
+            int(renderSettings_.ambientOcclusion), int(renderSettings_.shadows), int(renderer_.pictureProgramsReady()), int(renderer_.strokeProgramsWantFrame()));
+    if (over > 200 && over1 > 200) { // (where it changes: the frame before and this one)
+        Image img;
+        std::string error;
+        img.width = vw, img.height = vh;
+        const std::string name = std::string(to) + "rest" + std::to_string(set) + "-" + std::to_string(n);
+        img.rgba = last, img.savePng(name + "-before.png", error);
+        img.rgba = now, img.savePng(name + "-after.png", error);
+    }
+    last = std::move(now);
+    ++n;
+    redrawIn(0.0);
+}
+
 // Nothing covers the model in a turned view: each frame has to show the whole stroke, before the swap and after it.
 void App::afterLiftWatch() {
     AfterLiftFrames& a = afterLiftFrames_;

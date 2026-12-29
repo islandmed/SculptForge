@@ -21,6 +21,8 @@ MATERIALS = [
     ("pbr_painted", LIT + ["viewport_shading mode=pbr roughness=0.45 metallic=0"] + PAINT),
 ]
 
+MATERIALS = MATERIALS[:3]  # (the try)
+
 
 def take():
     lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "run save_project path=start.sfproj"]
@@ -88,7 +90,7 @@ def main():
     with open(script, "w") as f:
         f.write(take())
     env = dict(os.environ, SF_NO_UPDATE_CHECK="1", SF_ISOLATE="1", SF_USER_DATA_DIR=user, SF_SCREEN_FIRST="1", SF_TAKE_TESTS="1", SF_SCREEN_FIRST_VERTICES="1000",
-               SF_PICTURE_SOFTWARE="1", SF_PICTURE_SHOTS=os.path.join(root, "shot"))
+               SF_PICTURE_SOFTWARE="1", SF_PICTURE_SHOTS=os.path.join(root, "shot"), SF_TRY_REST=os.path.join(root, "shot-0-"))
     run = subprocess.run([app, "--benchmark-script", script, "--size", "960x600", "--benchmark-out", os.path.join(root, "take.csv"), "--benchmark-no-video",
                           "--log-dir", root], cwd=root, env=env, capture_output=True, text=True, timeout=1700)
     text = run.stdout + run.stderr
@@ -123,15 +125,16 @@ def main():
             plain = share
         if pixels < 500 or share > min(1.5 * plain + 0.02, 0.15):
             fails.append(f"{name}: the picture is off by {100 * share:.1f} % of the change (a plain Lit Sphere: {100 * plain:.1f} %), {pixels} pixels")
+    fails.append("TRY: red on purpose, so that the log is shown")
     for f in fails:
         print("FAIL", f)
-    if fails:  # (the try: its pictures and what the app said)
+    if True:  # (the try: its pictures and what the app said)
         keep = os.path.join(os.path.dirname(root), "ui-shots", "try-materials-" + str(os.getpid()))
         os.makedirs(keep)
         for k in (0, 1):
             for p in glob.glob(os.path.join(root, f"shot-{k}-*.png")):
                 shutil.copy(p, keep)
-        print("\n".join([l for l in log.splitlines() if "picture stroke" in l or "Hardware" in l or "View frame" in l or "begins on" in l][:70]))
+        print("\n".join([l for l in log.splitlines() if "picture stroke" in l or "Hardware" in l or "View frame" in l or "begins on" in l or "TRY" in l][:160]))
     return 1 if fails else 0
 
 

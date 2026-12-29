@@ -24,3 +24,5 @@ expect_value after_lift_frames_changed == 0
 expect_value after_lift_frames_missing == 0
 wait_value after_lift_points_off == 0 300
 wait_value coarse_off == 0 300
+# (the try: red on purpose, so that the log is shown)
+expect_value after_lift_frames == -1

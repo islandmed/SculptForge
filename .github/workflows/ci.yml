@@ -410,9 +410,9 @@ jobs:
           SF_UI_TIMEOUT: 1200
         run: |
           case '${{ matrix.shard }}' in
-            1) only='after_lift_levels|after_lift_coarse|after_lift_stands' ;;
-            2) only='picture_stroke_views|after_lift_stands_dropped' ;;
-            3) only='picture_stroke_outline|picture_stroke_quick' ;;
+            1) only='after_lift_levels|after_lift_coarse|after_lift_stands|after_lift_stands_dropped' ;;
+            2) only='after_lift_coarse' ;;
+            3) only='picture_stroke_outline|picture_stroke_materials' ;;
             4) only='picture_stroke_materials' ;;
           esac
           python3 tools/test/run.py --build build --junit build/ctest-ui.xml --result build/red-ui.tsv --remeasure-later build/remeasure-ui.json -- -C Release -L ui -LE nightly -j 1 -R "^ui_(${only})\$"
