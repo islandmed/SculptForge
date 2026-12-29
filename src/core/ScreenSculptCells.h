@@ -23,6 +23,7 @@ struct DabCells {
     float inv = 1.0f;
     glm::ivec3 n{1};
     std::vector<uint32_t> first, at;
+    std::vector<float> two; // of the dabs with two planes the reach, squared, of the others -1; empty: there are none
 
     DabCells(const std::vector<OnMesh>& dabs, float wider) : DabCells(dabs, [wider](const OnMesh& d) { return d.reach() * wider; }) {}
     template <class ReachOf>
@@ -33,6 +34,9 @@ struct DabCells {
             const float reach = reachOf(d);
             from = glm::min(from, d.kernel.center - reach), to = glm::max(to, d.kernel.center + reach);
             widest = std::max(widest, reach);
+            if (!d.twoPlanes()) continue;
+            if (two.empty()) two.assign(dabs.size(), -1.0f);
+            two[size_t(&d - dabs.data())] = reach * reach;
         }
         const glm::vec3 box = to - from;
         const float cell = std::max({widest / 3.0f, std::max({box.x, box.y, box.z}) / 48.0f, 1e-20f});
@@ -91,6 +95,10 @@ struct DabCells {
             const uint32_t k = std::min(own.next != own.end ? *own.next : ~0u, other.next != other.end ? *other.next : ~0u);
             if (own.next != own.end && *own.next == k) ++own.next;
             if (other.next != other.end && *other.next == k) ++other.next;
+            if (!two.empty() && !p.parted) {
+                const glm::vec3 a = p.x - dabs[k].kernel.center, b = image.copy->point(p.x) - dabs[k].kernel.center;
+                p.parted = std::min(glm::dot(a, a), glm::dot(b, b)) < two[k];
+            }
             if (dabs[k].take(p, normals, leans, &image)) go(own, p.x, k + 1), go(other, image.copy->point(p.x), k + 1);
         }
     }
