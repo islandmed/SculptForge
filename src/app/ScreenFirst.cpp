@@ -1676,9 +1676,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     const float scale = c.h > 0.0f ? last.height() / c.h : 1.0f;
     if (!last.shows((x - c.x) * scale, (c.h - (y - c.y)) * scale)) {
         if (turned) renderer_.dropPicture(), pictureSpare_ = std::move(turned);
-        // (Just off it a press draws too, once the pen reaches the model: App::pressNearPart. Here as the picture shows it, the mesh hasn't got the strokes yet.)
-        const auto shown = [&](float px, float py) { return last.shows((px - c.x) * scale, (c.h - (py - c.y)) * scale); };
-        if (uiPrefs_.airStrokes || rest || nearPress(x, y, kPartPickTolerance, shown)) return waits("beside the model");
+        if (uiPrefs_.airStrokes || rest) return waits("beside the model");
         if (parts && screenFirstNearOther(x, y)) return waits("it may be on another Part");
         if (noStroke && last.unseen((x - c.x) * scale, (c.h - (y - c.y)) * scale)) return waits(noStroke);
         if (!turned && last.unseen((x - c.x) * scale, (c.h - (y - c.y)) * scale)) { // (a carved outline: the model or beside it? One whole frame says, as when the view was turned)
@@ -1687,6 +1685,10 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
             if (!replayingHeld_) renderer_.dropPicture(), pictureFrame_ = PictureFrame::Asked, cancelCameraMove(), redrawIn(0.0);
             return waits("carved away there, what was behind it is not in the picture");
         }
+        // (Just off it a press draws too, once the pen reaches the model: App::pressNearPart. Here as the picture shows it, the mesh hasn't got the strokes yet.
+        // Asked after the carved outline: a press in the strip carved away lies close to the model too, and one whole frame says what it is on.)
+        const auto shown = [&](float px, float py) { return last.shows((px - c.x) * scale, (c.h - (py - c.y)) * scale); };
+        if (nearPress(x, y, kPartPickTolerance, shown)) return waits("beside the model");
         down();
         drag_ = alt || (shift && blenderStyle()) ? Drag::Pan : Drag::Orbit; // (dragging on empty space navigates)
         panFromAlt_ = alt;
