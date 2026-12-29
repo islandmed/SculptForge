@@ -1538,9 +1538,10 @@ if(SCULPTFORGE_BUILD_TESTS)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.t0-filter")
     # (names in full: t0-ci.sh reads them here before it starts a filter run)
     add_test(NAME sculptforge_tests_nightly_ray_meets COMMAND sculptforge_tests --nightly nightly_mesh_ray_on_a_micro_level_meets)
-    add_test(NAME sculptforge_tests_nightly_ray_loses COMMAND sculptforge_tests --nightly nightly_mesh_ray_on_a_micro_level_loses)
+    add_test(NAME sculptforge_tests_nightly_ray_loses_small COMMAND sculptforge_tests --nightly nightly_mesh_ray_on_a_micro_level_loses_no_triangle_small_brush)
+    add_test(NAME sculptforge_tests_nightly_ray_loses_wide COMMAND sculptforge_tests --nightly nightly_mesh_ray_on_a_micro_level_loses_no_triangle_wide_brush)
     add_test(NAME sculptforge_tests_nightly_ray_clay COMMAND sculptforge_tests --nightly nightly_mesh_ray_clay_built_up)
-    set_tests_properties(sculptforge_tests_nightly_ray_meets sculptforge_tests_nightly_ray_loses sculptforge_tests_nightly_ray_clay
+    set_tests_properties(sculptforge_tests_nightly_ray_meets sculptforge_tests_nightly_ray_loses_small sculptforge_tests_nightly_ray_loses_wide sculptforge_tests_nightly_ray_clay
                          PROPERTIES LABELS nightly_area TIMEOUT 1500 RUN_SERIAL TRUE)
   endif()
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly)

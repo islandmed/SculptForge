@@ -23,6 +23,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 #include <numeric>
 #include <optional>
 #include <string>
@@ -714,10 +715,10 @@ TEST(nightly_mesh_ray_on_a_micro_level_meets_what_is_shown) { meetsWhatIsShown(t
 
 // The judge of the ray's boxes on a level: many rays over ripples .3 radii high, none may meet another place than all the fine triangles have it. (A box that
 // left a height out would lose a triangle without a word.)
-static void losesNoTriangle(bool all) {
-    for (const float radius : {0.12f, 0.25f})
+static void losesNoTriangle(bool all, std::initializer_list<float> radii) {
+    for (const float radius : radii)
         for (const float wave : {2.0f, 1.0f, 0.25f}) {
-            if (!all && (radius < 0.2f || wave != 0.25f)) continue;
+            if (!all && wave != 0.25f) continue;
             const Mesh level = rippled(640, 0.3f * radius, wave * radius);
             for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Crease, BrushType::Pinch}) {
                 if (!all && (type == BrushType::Standard || type == BrushType::Crease)) continue;
@@ -729,8 +730,10 @@ static void losesNoTriangle(bool all) {
             against(level, "level", BrushType::Clay, radius, 200, 2.0f * radius, 40, 12);
         }
 }
-TEST(mesh_ray_on_a_micro_level_loses_no_triangle) { losesNoTriangle(false); }
-TEST(nightly_mesh_ray_on_a_micro_level_loses_no_triangle) { losesNoTriangle(true); }
+TEST(mesh_ray_on_a_micro_level_loses_no_triangle) { losesNoTriangle(false, {0.25f}); }
+// (two, a radius each: in one it took 9 min on GitHub)
+TEST(nightly_mesh_ray_on_a_micro_level_loses_no_triangle_small_brush) { losesNoTriangle(true, {0.12f}); }
+TEST(nightly_mesh_ray_on_a_micro_level_loses_no_triangle_wide_brush) { losesNoTriangle(true, {0.25f}); }
 
 // A Micro stroke moves heights, not the mesh's points: who borrowed the mesh for a stroke's places must hear of it all the same.
 TEST(picture_pick_lets_go_of_a_level_whose_heights_changed) {
