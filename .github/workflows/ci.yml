@@ -79,9 +79,10 @@ jobs:
     env:
       # The build matrix, as JSON (it is filtered by tools/ci/t0_reuse.py below, so it is data here, not a `strategy` literal).
       MATRIX: >-
-        [{"name":"Linux x86_64","key":"linux-x86_64","shard":1,"shards":3,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
-        {"name":"Linux x86_64","key":"linux-x86_64","shard":2,"shards":3,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
-        {"name":"Linux x86_64","key":"linux-x86_64","shard":3,"shards":3,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
+        [{"name":"Linux x86_64","key":"linux-x86_64","shard":1,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
+        {"name":"Linux x86_64","key":"linux-x86_64","shard":2,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
+        {"name":"Linux x86_64","key":"linux-x86_64","shard":3,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
+        {"name":"Linux x86_64","key":"linux-x86_64","shard":4,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
         {"name":"Linux ARM64","key":"linux-arm64","shard":1,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
         {"name":"Linux ARM64","key":"linux-arm64","shard":2,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
         {"name":"Linux ARM64","key":"linux-arm64","shard":3,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
