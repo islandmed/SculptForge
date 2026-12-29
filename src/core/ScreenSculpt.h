@@ -193,6 +193,7 @@ public:
     size_t pixels() const { return z_.size(); }
     size_t dabs() const { return dabs_; }
     size_t keptDeep() const { return keptDeep_; } // lay(): points a Clay dab found far below its plane, so they kept that place (Point::from; tests)
+    bool inPairs() const { return inPairs_; } // lay(): of two twins one was reckoned for both, and no dab had two planes (ScreenSculptPairs.h; tests)
     size_t beyond() const { return beyond_; } // lay(): points it left alone because their way was no number; must be 0
     const std::string& layLog() const { return layLog_; } // what lay() spent its time on
 
@@ -209,6 +210,7 @@ public:
         float weight = 1.0f;                 // of every dab's move (Scratch::weights)
         uint32_t index = kNoPoint;           // the mesh's point; kNoPoint: a pixel's
         mutable float note = 0.0f;           // for a Rule that `remembers`: its own, from dab to dab through the stroke, 0 at first
+        bool parted = false;                 // on its way a dab with two planes (OnMesh::twoPlanes) reached it or its image: its twin's way is another (ScreenSculptPairs.h)
     };
     struct OnMesh {
         PlaneKernel kernel;
@@ -222,6 +224,14 @@ public:
             OnMesh d = *this;
             d.kernel.areaNormal = otherNormal, d.kernel.areaCenter = otherCenter, d.farBehind = otherFarBehind;
             return d;
+        }
+        // The image does something else than the dab: it has no ground, or a plane that is another by more than what the numbers round.
+        bool twoPlanes() const {
+            if (alone || !uneven) return alone;
+            constexpr float kSame = 1.0e-4f; // (of a normal, and of the radius)
+            const glm::vec3 n = otherNormal - kernel.areaNormal, c = otherCenter - kernel.areaCenter;
+            const float r = kSame * kernel.r;
+            return !(glm::dot(n, n) <= kSame * kSame && glm::dot(c, c) <= r * r && std::abs(otherFarBehind - farBehind) <= r);
         }
         float reach() const;
         glm::vec4 own{0.0f};              // for the rule: what it found out about this dab in onPlane()
@@ -563,6 +573,7 @@ private:
     std::vector<float> kept_, notes_; // notes_: Point::note of each pixel
     std::vector<float> before_, shown_; // on another stroke's picture: moved before this one, and in all
     size_t dabs_ = 0, beyond_ = 0, keptDeep_ = 0;
+    bool inPairs_ = false;
     std::vector<Laid> laid_; // the stroke's dabs as the picture took them
     std::vector<Dab> asked_; // the whole ones as they were asked for, those that found nothing too
     std::vector<glm::vec4> others_; // what the dabs of the strokes before on this picture reach, in the mesh's space

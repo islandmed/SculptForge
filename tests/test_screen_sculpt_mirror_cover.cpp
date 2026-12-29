@@ -101,19 +101,24 @@ size_t unlike(const CoveredSides& s, size_t points, size_t& covered) {
 
 const glm::vec3 kFar{0.6f, 0.0f, -1.1f};
 
-// Strokes with a mirror, one on the other. -> points that aren't at their image's place after the last.
-size_t strokes(int count, float strength, bool before) {
-    const float x = 1.6f;
-    const SymCopy copy = acrossX(glm::vec3(0.0f));
-    Mesh m = capsules({{x, 0, 0}, glm::vec3(x, 0, 0) + kFar}, 240, 280, copy);
+// Strokes with a mirror, one on the other. -> pairs of which neither point lies at the other's image after the last (at a plane through 0 that is both or none;
+// elsewhere the image is rounded, and one is all there can be). `off`: the farthest any point is from its image.
+size_t strokes(int count, float strength, bool before, const SymCopy& copy = acrossX(glm::vec3(0.0f)), float* off = nullptr, int* paired = nullptr) {
+    const glm::vec3 at = copy.pivot + glm::vec3(1.6f, 0, 0);
+    const float x = at.x;
+    Mesh m = capsules({at, at + kFar}, 240, 280, copy);
     BVH tree;
     tree.build(m), m.clearDirty();
-    const ScreenSculpt::View v = seen({x, 0, 7}, {x, 0, 0}, false);
+    const ScreenSculpt::View v = seen(at + glm::vec3(0, 0, 7), at, false);
     const float pixels = kRadius * (v.proj[1][1] * 0.5f * kSize) / 7.0f;
     Sculptor by;
     const auto apart = [&] {
         size_t n = 0;
-        for (size_t i = 0, half = m.positions.size() / 2; i < half; ++i) n += !(m.positions[i + half] == copy.point(m.positions[i]));
+        for (size_t i = 0, half = m.positions.size() / 2; i < half; ++i) {
+            const glm::vec3 &a = m.positions[i], &b = m.positions[i + half], image = copy.point(a);
+            n += !(b == image) && !(a == copy.point(b));
+            if (off) *off = std::max(*off, glm::length(b - image));
+        }
         return n;
     };
     CHECK(apart() == 0);
@@ -132,7 +137,7 @@ size_t strokes(int count, float strength, bool before) {
         CHECK(pic.mirror(copy));
         pic.ground(m, press);
         for (float t = -0.45f; t <= 0.45f; t += kRadius * 0.15f) {
-            const glm::vec4 q = v.proj * v.view * glm::vec4(x + 0.3f, t, 0.4f, 1.0f);
+            const glm::vec4 q = v.proj * v.view * glm::vec4(x + 0.3f, at.y + t, at.z + 0.4f, 1.0f);
             ScreenSculpt::Dab d;
             d.x = (q.x / q.w * 0.5f + 0.5f) * kSize, d.y = (q.y / q.w * 0.5f + 0.5f) * kSize, d.radius = pixels, d.strength = strength, d.invert = true;
             pic.dab(d);
@@ -145,6 +150,7 @@ size_t strokes(int count, float strength, bool before) {
         std::vector<uint32_t> points;
         std::vector<glm::vec3> moves;
         pic.lay(m, scratch, points, moves);
+        if (paired) *paired += pic.inPairs();
         CHECK(!points.empty());
         CHECK(by.beginStroke(m, "Sculpt"));
         by.moveVertices(m, tree, points, moves);
@@ -191,6 +197,22 @@ TEST(screen_sculpt_mirrored_strokes_beside_an_outline_keep_both_sides_alike) {
     std::printf("  points not at their image's place: three strokes %zu, ten %zu; three with the picture first on the pen's side %zu\n", three, ten, was);
     CHECK(three == 0 && ten == 0);
     CHECK(was > 0);
+}
+
+// A Part off the origin, and one that is turned too: the image is rounded, and every stroke must leave the pairs what they are.
+TEST(screen_sculpt_mirrored_strokes_across_a_plane_off_the_origin_keep_the_pairs) {
+    SymCopy turned = acrossX(glm::vec3(0.37f, -0.21f, 0.83f));
+    const glm::vec3 across = glm::normalize(glm::vec3(1.0f, 0.12f, -0.09f));
+    turned.m = glm::mat3(1.0f) - 2.0f * glm::outerProduct(across, across);
+    for (const SymCopy& copy : {acrossX(glm::vec3(0.5f, 0.25f, -0.75f)), acrossX(glm::vec3(0.37f, -0.21f, 0.83f)), turned}) {
+        float one = 0.0f, ten = 0.0f;
+        int paired = 0;
+        const size_t a = strokes(1, 0.2f, false, copy, &one, &paired), b = strokes(10, 0.06f, false, copy, &ten, &paired);
+        std::printf("  pivot %.2f%s: pairs lost after one stroke %zu, after ten %zu; farthest from its image %.3g and %.3g\n", double(copy.pivot.x), copy.m[0].y != 0.0f ? ", turned" : "", a, b, double(one), double(ten));
+        std::printf("    laid in pairs: %d of 11 strokes\n", paired);
+        CHECK(a == 0 && b == 0);
+        CHECK(paired == 11); // (else nothing is shown of them)
+    }
 }
 
 TEST(screen_sculpt_cover_without_a_mirror_asks_the_picture_first) {

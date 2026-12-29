@@ -39,6 +39,7 @@ public:
         glm::vec3 lo, hi; // where they are now
         uint32_t at = 0;  // it last changed with the dabs up to this one
         std::vector<glm::vec3> x, from; // Point's. `from`: from the first dab on that keeps one (Clay, a rule); empty: none
+        std::vector<uint8_t> parted;    // Point's, from the first point on that is; empty: none
         std::vector<Rest> rest;         // from the first dab on whose rule reads normals or remembers; empty: the mesh's normals, 0
         Alive alive;
     };

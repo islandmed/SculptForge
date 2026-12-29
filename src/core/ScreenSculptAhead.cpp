@@ -164,6 +164,10 @@ void LayAhead::lay(std::shared_ptr<Page>& held, size_t number, const DabCells& c
         if (!page->rest.empty()) p.normal = page->rest[i].normal, p.note = page->rest[i].note;
         way_.go(cells, dabs, p);
         page->x[i] = p.x;
+        if (p.parted) {
+            if (page->parted.empty()) page->parted.assign(count, 0);
+            page->parted[i] = 1;
+        }
         if (keeps.from) page->from[i] = p.from;
         if (keeps.rest) page->rest[i] = {p.normal, p.note};
         if (std::isfinite(p.x.x + p.x.y + p.x.z)) page->lo = glm::min(page->lo, p.x), page->hi = glm::max(page->hi, p.x);
@@ -178,7 +182,7 @@ bool LayAhead::images(const SymCopy* image) const {
 }
 
 size_t LayAhead::bytes() const {
-    const auto of = [](const Page& p) { return sizeof(Page) + (p.x.capacity() + p.from.capacity()) * sizeof(glm::vec3) + p.rest.capacity() * sizeof(Page::Rest); };
+    const auto of = [](const Page& p) { return sizeof(Page) + (p.x.capacity() + p.from.capacity()) * sizeof(glm::vec3) + p.rest.capacity() * sizeof(Page::Rest) + p.parted.capacity(); };
     size_t all = pages_.capacity() * (sizeof(Box) + sizeof(void*) * 2);
     for (const auto& p : pages_) all += p ? of(*p) : 0;
     return all;
@@ -207,13 +211,17 @@ size_t LayAhead::hand(std::vector<uint32_t>& points, std::vector<glm::vec3>& mov
         const Page* page = pages_[v / kPage].get();
         return page ? page->x[v % kPage] - positions[v] : glm::vec3(0.0f);
     };
+    const auto parted = [&](size_t v) {
+        const Page* page = pairs->two ? pages_[v / kPage].get() : nullptr;
+        return page && !page->parted.empty() && page->parted[v % kPage] != 0;
+    };
     const auto paired = [&](uint32_t v, const glm::vec3& move) {
         const uint32_t listed = pairs->twins->of[v];
-        if (listed == v) return pairs->alone(v, move);
+        if (listed == v) return pairs->alone(v, move, parted(v));
         const glm::vec3 there = moveOf(listed);
         if (move == glm::vec3(0.0f) && there == glm::vec3(0.0f)) return move;
         const uint32_t t = pairs->with(v);
-        return t == v || pairs->reckoned(v, t) ? move : pairs->beside(v, t, there);
+        return t == v || pairs->reckoned(v, t) || parted(t) ? move : pairs->beside(v, t, there);
     };
     const bool twice = pairs && *pairs;
     const auto each = [&](size_t i, const auto& moved) {
