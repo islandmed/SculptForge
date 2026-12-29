@@ -1,4 +1,4 @@
-# On a card that can't move the picture by the dabs (SF_PICTURE_FAIL=2) the mesh takes the strokes: the first is told so at its picture, the next ones at the press.
+# Where the picture would be moved by the processor the mesh takes the strokes (check_quick_take.py: a card that cannot, one not asked): told so at the first one's picture, or at the press.
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=6
 run part_rename to=Body index=0

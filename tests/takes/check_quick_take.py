@@ -58,17 +58,27 @@ def quick():
         between = log.split("of the card's memory given back")
         if len(between) < 2 or "the pen is near" not in between[1]:
             fails.append(f"{name}: the memory was not taken again as the pen came near, before the press")
-    log, out = play("parts", "quick_parts", SF_PICTURE_FAIL="2")
-    want("parts", log, "moved by the processor", 0)
-    want("parts", log, "no picture to paint on, the mesh takes this stroke", 1)
-    want("parts", log, "not this one (this graphics card)", 1)
-    want("parts", log, "not this one", 1)
-    for stroke in ("alone", "parts"):
-        exports = [os.path.join(out, f"{stroke}-{f}.ply") for f in ("before", "after")]
-        if not all(os.path.exists(f) and os.path.getsize(f) for f in exports):
-            fails.append(f"{stroke}: an export is missing")
-        elif open(exports[0], "rb").read() == open(exports[1], "rb").read():
-            fails.append(f"{stroke}: the stroke moved nothing")
+    # Nobody gets the processor's picture: not where the card can't move it (seen at the first stroke's picture, known at the second's press), not where it isn't asked
+    # to. The mesh takes the stroke, and it is today's to the bit. With SF_PICTURE_BY_PROCESSOR=1 the same strokes are on that picture (so the check above can fail).
+    plays = (("today", {"SF_SCREEN_FIRST_VERTICES": "100000000"}, 0, 0, 0), ("parts", {"SF_PICTURE_FAIL": "2"}, 0, 1, 1), ("processor", {"SF_PICTURE_CARD": "0"}, 0, 0, 2),
+             ("processor-may", {"SF_PICTURE_CARD": "0", "SF_PICTURE_BY_PROCESSOR": "1"}, 2, 0, 0))
+    outs = {}
+    for name, more, moved, none, refused in plays:
+        log, outs[name] = play(name, "quick_parts", **more)
+        want(name, log, "moved by the processor", moved)
+        want(name, log, "no picture to paint on, the mesh takes this stroke (it would go by the processor)", none)
+        want(name, log, "no picture to paint on", none)
+        want(name, log, "not this one (by the processor)", refused)
+        want(name, log, "not this one", 2 if name == "today" else refused)  # (today: a light model)
+    mesh = lambda name, which: open(os.path.join(outs[name], which + ".ply"), "rb").read()
+    for name in outs:
+        for stroke in ("alone", "parts"):
+            if not all(os.path.exists(os.path.join(outs[n], f"{stroke}-{f}.ply")) for n in (name, "today") for f in ("before", "after")):
+                fails.append(f"{name}: an export of {stroke} is missing")
+            elif mesh(name, stroke + "-before") == mesh(name, stroke + "-after"):
+                fails.append(f"{name}: the stroke {stroke} moved nothing")
+            elif name != "processor-may" and mesh(name, stroke + "-after") != mesh("today", stroke + "-after"):
+                fails.append(f"{name}: the stroke {stroke} is not today's")
 
 
 def points(path):  # x, y, z of every vertex

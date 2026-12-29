@@ -93,6 +93,13 @@ static bool cardMoves() {
     return card;
 }
 
+// The processor's picture moves a pixel only along the view: across a hollow it isn't what is laid, and the picture jumps at the lift. So nobody gets it, whether the card
+// can't move the picture or has no formula for the brush: the mesh takes the stroke. SF_PICTURE_BY_PROCESSOR=1 (tests) lets it through.
+static bool processorMay() {
+    static const bool may = [] { const char* s = std::getenv("SF_PICTURE_BY_PROCESSOR"); return s && *s == '1'; }();
+    return may;
+}
+
 // The shown model is one for strokes on the picture, whatever stands in the way of the next one (symmetry, a brush): their programs are made at rest.
 bool App::screenFirstSoon() const { return screenFirstOn() && !softwareCard(); }
 
@@ -100,10 +107,15 @@ bool App::screenFirstAhead() const {
     return screenFirstOn() && doc_.mesh.vertexCount() >= heavyFrom() && !doc_.mesh.micro && !softwareCard() && !renderer_.pictureFailed();
 }
 
+// This stroke's picture would be moved by the processor, not by the card.
+static constexpr const char* kByProcessor = "by the processor"; // (the log's words; the note on the view says what a person knows: the card)
+bool App::screenFirstProcessors() const { return !cardMoves() || renderer_.pictureDabsFailed(); }
+
 const char* App::screenFirstRefusal(bool anyBrush) {
     const Mesh& mesh = doc_.mesh;
     if (mesh.vertexCount() < heavyFrom()) return "a light model";
-    if (softwareCard() || renderer_.pictureFailed() || (cardMoves() && renderer_.pictureDabsFailed())) return "this graphics card";
+    if (softwareCard() || renderer_.pictureFailed()) return "this graphics card";
+    if (screenFirstProcessors() && !processorMay()) return kByProcessor;
     if (!anyBrush) {
         if (!strokeSculpt_ || strokePaint_ || strokeMask_ || strokeFaceGroup_) return "painting and masking";
         if (strokeRecipe() || !screenFirstTakes(strokeBrush_)) return "this brush";
@@ -187,7 +199,7 @@ void App::screenFirstBegin() {
     screenFirstRestOver();
     renderer_.dropPicture();
     if (const char* why = screenFirstRefusal()) {
-        pictureWhy_ = doc_.mesh.vertexCount() < heavyFrom() ? "" : why;
+        pictureWhy_ = doc_.mesh.vertexCount() < heavyFrom() ? "" : why == kByProcessor ? "this graphics card" : why;
         SDL_Log("picture stroke: not this one (%s)", why);
         return;
     }
@@ -223,7 +235,7 @@ bool App::screenFirstReady(bool last) {
     const Uint64 t0 = SDL_GetTicksNS();
     ScreenSculpt::View v;
     const bool fresh = !doc_.mesh.topologyDirty && doc_.mesh.dirtyBegin >= doc_.mesh.dirtyEnd && !perf_.proxyNow;
-    const bool card = cardMoves();
+    const bool card = !screenFirstProcessors();
     const std::optional<SymCopy> copy = screenFirstCopy();
     if (fresh && screenFirstHold(v, card)) {
         const double read = msSince(t0);
@@ -234,9 +246,8 @@ bool App::screenFirstReady(bool last) {
             const double deep = msSince(t0) - read;
             pictureByCard_ = card && renderer_.pictureByDabs(v.view, v.proj);
             const double ready = msSince(t0) - read - deep;
-            // Asked and refused by the card, the mesh takes the stroke: the processor's picture moves a pixel only along the view, and across a hollow it isn't what is laid.
-            // Only a stroke that never asks the card goes by the processor (and none that wouldn't show there, or roams for its mirror image).
-            if (pictureByCard_ || (!card && !renderer_.pictureOnlyByDabs() && !copy)) {
+            // (By the processor only where it may, and none that wouldn't show there, or roams for its mirror image: else the mesh takes the stroke.)
+            if (pictureByCard_ || (screenFirstProcessors() && processorMay() && !renderer_.pictureOnlyByDabs() && !copy)) {
                 if (pictureByCard_) picture_->pic.roam();
                 if (copy && picture_->pic.mirror(*copy)) picture_->copy = copy;
                 pictureView_ = v;
@@ -258,9 +269,9 @@ bool App::screenFirstReady(bool last) {
             }
         }
     }
-    const bool never = renderer_.pictureFailed() || (card && renderer_.pictureDabsFailed()); // (nothing to wait for)
+    const bool processors = screenFirstProcessors() && !processorMay(), never = renderer_.pictureFailed() || processors; // (never: nothing to wait for)
     if (!last && !never && ++screenFirstWaits_ < 5) return false;
-    SDL_Log("picture stroke: no picture to paint on, the mesh takes this stroke");
+    SDL_Log("picture stroke: no picture to paint on, the mesh takes this stroke%s", processors ? " (it would go by the processor)" : "");
     renderer_.dropPicture();
     screenFirst_ = ScreenFirst::Off;
     picture_.reset();
