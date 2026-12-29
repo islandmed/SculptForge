@@ -46,7 +46,6 @@
  "Linux": "Linux",
  "AppImage, .deb, .rpm": "AppImage, .deb, .rpm",
  "Android": "Android",
- "Google Play, in preparation": "Google Play, in preparazione",
  "Download SculptForge": "Scarica SculptForge",
  "New to sculpting? Start with the first-sculpt guide →": "Nuovo nella scultura 3D? Inizia dalla guida alla prima scultura →",
  "SourceForge Rising Star badge": "Badge SourceForge Rising Star",
@@ -1834,7 +1833,6 @@
  "Free and open source (GPL v3) on Linux, macOS and Windows. <1>A new version every few days →</1>": "Gratuita e open source (GPL v3) su Linux, macOS e Windows. <1>Una nuova versione ogni pochi giorni →</1>",
  "A full tutorial, start to finish.": "Un tutorial completo, dall'inizio alla fine.",
  "An independent artist shows how they work in SculptForge.": "Come si lavora in SculptForge: lo mostra una voce indipendente del settore.",
- "Featured on InspirationTuts, <1>askNK</1> and VOIDART SCHOOL": "Presentata da InspirationTuts, <1>askNK</1> e VOIDART SCHOOL",
  "Play Ken Brilliant's tutorial on YouTube": "Riproduci il tutorial di Ken Brilliant su YouTube",
  "Watch the tutorial": "Guarda il tutorial",
  "Watch Ken Brilliant's tutorial on YouTube": "Guarda il tutorial di Ken Brilliant su YouTube",
@@ -1853,5 +1851,6 @@
  "A dragon from the first shapes, sculpted on Linux: the timelapse, part 1.": "Un drago dalle prime forme, scolpito su Linux: il timelapse, parte 1.",
  "Play: A dragon from the first shapes, sculpted on Linux: the timelapse, part 1.": "Riproduci: Un drago dalle prime forme, scolpito su Linux: il timelapse, parte 1.",
  "The dragon, part 2: final details and painting.": "Il drago, parte 2: dettagli finali e pittura.",
- "Play: The dragon, part 2: final details and painting.": "Riproduci: Il drago, parte 2: dettagli finali e pittura."
+ "Play: The dragon, part 2: final details and painting.": "Riproduci: Il drago, parte 2: dettagli finali e pittura.",
+ "Featured on InspirationTuts, VOIDART SCHOOL and <1>askNK</1>": "Presentata da InspirationTuts, VOIDART SCHOOL e <1>askNK</1>"
 }

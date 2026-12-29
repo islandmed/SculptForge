@@ -46,7 +46,6 @@
  "Linux": "Linux",
  "AppImage, .deb, .rpm": "AppImage, .deb, .rpm",
  "Android": "Android",
- "Google Play, in preparation": "Google Play, in Vorbereitung",
  "Download SculptForge": "SculptForge herunterladen",
  "New to sculpting? Start with the first-sculpt guide →": "Neu beim Skulptieren? Starte mit der Anleitung für dein erstes Modell →",
  "SourceForge Rising Star badge": "SourceForge-Rising-Star-Abzeichen",
@@ -1834,7 +1833,6 @@
  "Free and open source (GPL v3) on Linux, macOS and Windows. <1>A new version every few days →</1>": "Kostenlos und Open Source (GPL v3) für Linux, macOS und Windows. <1>Alle paar Tage eine neue Version →</1>",
  "A full tutorial, start to finish.": "Ein komplettes Tutorial, von Anfang bis Ende.",
  "An independent artist shows how they work in SculptForge.": "Eine unabhängige Künstlerstimme zeigt, wie sie mit SculptForge arbeitet.",
- "Featured on InspirationTuts, <1>askNK</1> and VOIDART SCHOOL": "Vorgestellt bei InspirationTuts, <1>askNK</1> und VOIDART SCHOOL",
  "Play Ken Brilliant's tutorial on YouTube": "Tutorial von Ken Brilliant auf YouTube abspielen",
  "Watch the tutorial": "Tutorial ansehen",
  "Watch Ken Brilliant's tutorial on YouTube": "Tutorial von Ken Brilliant auf YouTube ansehen",
@@ -1853,5 +1851,6 @@
  "A dragon from the first shapes, sculpted on Linux: the timelapse, part 1.": "Ein Drache ab den ersten Formen, modelliert unter Linux: der Zeitraffer, Teil 1.",
  "Play: A dragon from the first shapes, sculpted on Linux: the timelapse, part 1.": "Abspielen: Ein Drache ab den ersten Formen, modelliert unter Linux: der Zeitraffer, Teil 1.",
  "The dragon, part 2: final details and painting.": "Der Drache, Teil 2: letzte Details und Bemalung.",
- "Play: The dragon, part 2: final details and painting.": "Abspielen: Der Drache, Teil 2: letzte Details und Bemalung."
+ "Play: The dragon, part 2: final details and painting.": "Abspielen: Der Drache, Teil 2: letzte Details und Bemalung.",
+ "Featured on InspirationTuts, VOIDART SCHOOL and <1>askNK</1>": "Vorgestellt bei InspirationTuts, VOIDART SCHOOL und <1>askNK</1>"
 }

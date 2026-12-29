@@ -46,7 +46,6 @@
  "Linux": "Linux",
  "AppImage, .deb, .rpm": "AppImage, .deb, .rpm",
  "Android": "Android",
- "Google Play, in preparation": "Google Play, 준비 중",
  "Download SculptForge": "SculptForge 다운로드",
  "New to sculpting? Start with the first-sculpt guide →": "스컬프팅이 처음이신가요? 첫 스컬프트 가이드로 시작해 보세요 →",
  "SourceForge Rising Star badge": "SourceForge Rising Star 배지",
@@ -1834,7 +1833,6 @@
  "Free and open source (GPL v3) on Linux, macOS and Windows. <1>A new version every few days →</1>": "Linux, macOS, Windows에서 무료로 쓰는 오픈 소스(GPL v3). <1>며칠마다 새 버전 →</1>",
  "A full tutorial, start to finish.": "처음부터 끝까지 이어지는 전체 튜토리얼.",
  "An independent artist shows how they work in SculptForge.": "독립 아티스트가 SculptForge로 작업하는 방법을 보여줍니다.",
- "Featured on InspirationTuts, <1>askNK</1> and VOIDART SCHOOL": "InspirationTuts, <1>askNK</1>, VOIDART SCHOOL에서 소개",
  "Play Ken Brilliant's tutorial on YouTube": "YouTube에서 Ken Brilliant의 튜토리얼 재생",
  "Watch the tutorial": "튜토리얼 보기",
  "Watch Ken Brilliant's tutorial on YouTube": "YouTube에서 Ken Brilliant의 튜토리얼 보기",
@@ -1853,5 +1851,6 @@
  "A dragon from the first shapes, sculpted on Linux: the timelapse, part 1.": "첫 형태부터 만드는 드래곤, Linux에서 스컬프팅: 타임랩스 1부.",
  "Play: A dragon from the first shapes, sculpted on Linux: the timelapse, part 1.": "재생: 첫 형태부터 만드는 드래곤, Linux에서 스컬프팅: 타임랩스 1부.",
  "The dragon, part 2: final details and painting.": "드래곤 2부: 마무리 디테일과 페인팅.",
- "Play: The dragon, part 2: final details and painting.": "재생: 드래곤 2부: 마무리 디테일과 페인팅."
+ "Play: The dragon, part 2: final details and painting.": "재생: 드래곤 2부: 마무리 디테일과 페인팅.",
+ "Featured on InspirationTuts, VOIDART SCHOOL and <1>askNK</1>": "InspirationTuts, VOIDART SCHOOL, <1>askNK</1>에서 소개"
 }

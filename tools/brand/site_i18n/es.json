@@ -46,7 +46,6 @@
  "Linux": "Linux",
  "AppImage, .deb, .rpm": "AppImage, .deb, .rpm",
  "Android": "Android",
- "Google Play, in preparation": "Google Play, en preparación",
  "Download SculptForge": "Descargar SculptForge",
  "New to sculpting? Start with the first-sculpt guide →": "¿Empiezas en la escultura 3D? Comienza con la guía de tu primera escultura →",
  "SourceForge Rising Star badge": "Insignia Rising Star de SourceForge",
@@ -1834,7 +1833,6 @@
  "Free and open source (GPL v3) on Linux, macOS and Windows. <1>A new version every few days →</1>": "Gratuito y de código abierto (GPL v3) en Linux, macOS y Windows. <1>Una versión nueva cada pocos días →</1>",
  "A full tutorial, start to finish.": "Un tutorial completo, de principio a fin.",
  "An independent artist shows how they work in SculptForge.": "Artista independiente muestra cómo trabaja en SculptForge.",
- "Featured on InspirationTuts, <1>askNK</1> and VOIDART SCHOOL": "Presentado en InspirationTuts, <1>askNK</1> y VOIDART SCHOOL",
  "Play Ken Brilliant's tutorial on YouTube": "Reproducir el tutorial de Ken Brilliant en YouTube",
  "Watch the tutorial": "Ver el tutorial",
  "Watch Ken Brilliant's tutorial on YouTube": "Ver el tutorial de Ken Brilliant en YouTube",
@@ -1853,5 +1851,6 @@
  "A dragon from the first shapes, sculpted on Linux: the timelapse, part 1.": "Un dragón desde las primeras formas, esculpido en Linux: el timelapse, parte 1.",
  "Play: A dragon from the first shapes, sculpted on Linux: the timelapse, part 1.": "Reproducir: Un dragón desde las primeras formas, esculpido en Linux: el timelapse, parte 1.",
  "The dragon, part 2: final details and painting.": "El dragón, parte 2: detalles finales y pintura.",
- "Play: The dragon, part 2: final details and painting.": "Reproducir: El dragón, parte 2: detalles finales y pintura."
+ "Play: The dragon, part 2: final details and painting.": "Reproducir: El dragón, parte 2: detalles finales y pintura.",
+ "Featured on InspirationTuts, VOIDART SCHOOL and <1>askNK</1>": "Presentado en InspirationTuts, VOIDART SCHOOL y <1>askNK</1>"
 }

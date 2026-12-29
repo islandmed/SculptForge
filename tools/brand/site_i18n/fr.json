@@ -46,7 +46,6 @@
  "Linux": "Linux",
  "AppImage, .deb, .rpm": "AppImage, .deb, .rpm",
  "Android": "Android",
- "Google Play, in preparation": "Google Play, en préparation",
  "Download SculptForge": "Télécharger SculptForge",
  "New to sculpting? Start with the first-sculpt guide →": "Vous débutez en sculpture ? Commencez par le guide de votre première sculpture →",
  "SourceForge Rising Star badge": "Badge SourceForge Rising Star",
@@ -1834,7 +1833,6 @@
  "Free and open source (GPL v3) on Linux, macOS and Windows. <1>A new version every few days →</1>": "Gratuit et open source (GPL v3) sur Linux, macOS et Windows. <1>Une nouvelle version tous les quelques jours →</1>",
  "A full tutorial, start to finish.": "Un tutoriel complet, du début à la fin.",
  "An independent artist shows how they work in SculptForge.": "Un regard d'artiste indépendant sur le travail dans SculptForge.",
- "Featured on InspirationTuts, <1>askNK</1> and VOIDART SCHOOL": "Présenté par InspirationTuts, <1>askNK</1> et VOIDART SCHOOL",
  "Play Ken Brilliant's tutorial on YouTube": "Lire le tutoriel de Ken Brilliant sur YouTube",
  "Watch the tutorial": "Regarder le tutoriel",
  "Watch Ken Brilliant's tutorial on YouTube": "Regarder le tutoriel de Ken Brilliant sur YouTube",
@@ -1853,5 +1851,6 @@
  "A dragon from the first shapes, sculpted on Linux: the timelapse, part 1.": "Un dragon dès les premières formes, sculpté sous Linux : le timelapse, partie 1.",
  "Play: A dragon from the first shapes, sculpted on Linux: the timelapse, part 1.": "Lire : Un dragon dès les premières formes, sculpté sous Linux : le timelapse, partie 1.",
  "The dragon, part 2: final details and painting.": "Le dragon, partie 2 : derniers détails et peinture.",
- "Play: The dragon, part 2: final details and painting.": "Lire : Le dragon, partie 2 : derniers détails et peinture."
+ "Play: The dragon, part 2: final details and painting.": "Lire : Le dragon, partie 2 : derniers détails et peinture.",
+ "Featured on InspirationTuts, VOIDART SCHOOL and <1>askNK</1>": "Présenté par InspirationTuts, VOIDART SCHOOL et <1>askNK</1>"
 }

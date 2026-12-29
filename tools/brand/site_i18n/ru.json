@@ -46,7 +46,6 @@
  "Linux": "Linux",
  "AppImage, .deb, .rpm": "AppImage, .deb, .rpm",
  "Android": "Android",
- "Google Play, in preparation": "Google Play, готовится",
  "Download SculptForge": "Скачать SculptForge",
  "New to sculpting? Start with the first-sculpt guide →": "Новичок в скульптинге? Начните с руководства по первой модели →",
  "SourceForge Rising Star badge": "Значок SourceForge Rising Star",
@@ -1834,7 +1833,6 @@
  "Free and open source (GPL v3) on Linux, macOS and Windows. <1>A new version every few days →</1>": "Бесплатно и с открытым исходным кодом (GPL v3) для Linux, macOS и Windows. <1>Новая версия каждые несколько дней →</1>",
  "A full tutorial, start to finish.": "Полный урок от начала до конца.",
  "An independent artist shows how they work in SculptForge.": "Как строится работа в SculptForge: показывает независимый автор.",
- "Featured on InspirationTuts, <1>askNK</1> and VOIDART SCHOOL": "О нас рассказали InspirationTuts, <1>askNK</1> и VOIDART SCHOOL",
  "Play Ken Brilliant's tutorial on YouTube": "Смотреть урок Ken Brilliant на YouTube",
  "Watch the tutorial": "Смотреть урок",
  "Watch Ken Brilliant's tutorial on YouTube": "Смотреть урок Ken Brilliant на YouTube",
@@ -1853,5 +1851,6 @@
  "A dragon from the first shapes, sculpted on Linux: the timelapse, part 1.": "Дракон с первых форм, скульптинг в Linux: таймлапс, часть 1.",
  "Play: A dragon from the first shapes, sculpted on Linux: the timelapse, part 1.": "Смотреть: Дракон с первых форм, скульптинг в Linux: таймлапс, часть 1.",
  "The dragon, part 2: final details and painting.": "Дракон, часть 2: финальные детали и покраска.",
- "Play: The dragon, part 2: final details and painting.": "Смотреть: Дракон, часть 2: финальные детали и покраска."
+ "Play: The dragon, part 2: final details and painting.": "Смотреть: Дракон, часть 2: финальные детали и покраска.",
+ "Featured on InspirationTuts, VOIDART SCHOOL and <1>askNK</1>": "О нас рассказали InspirationTuts, VOIDART SCHOOL и <1>askNK</1>"
 }

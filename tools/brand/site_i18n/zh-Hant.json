@@ -46,7 +46,6 @@
  "Linux": "Linux",
  "AppImage, .deb, .rpm": "AppImage、.deb、.rpm",
  "Android": "Android",
- "Google Play, in preparation": "Google Play，準備中",
  "Download SculptForge": "下載 SculptForge",
  "New to sculpting? Start with the first-sculpt guide →": "剛接觸雕刻嗎？從首次雕刻入門指南開始 →",
  "SourceForge Rising Star badge": "SourceForge Rising Star 徽章",
@@ -1834,7 +1833,6 @@
  "Free and open source (GPL v3) on Linux, macOS and Windows. <1>A new version every few days →</1>": "在 Linux、macOS 與 Windows 上免費開源（GPL v3）。<1>每隔幾天就有新版本 →</1>",
  "A full tutorial, start to finish.": "從頭到尾的完整教學。",
  "An independent artist shows how they work in SculptForge.": "一位獨立藝術家示範如何使用 SculptForge 創作。",
- "Featured on InspirationTuts, <1>askNK</1> and VOIDART SCHOOL": "InspirationTuts、<1>askNK</1> 與 VOIDART SCHOOL 曾作介紹",
  "Play Ken Brilliant's tutorial on YouTube": "在 YouTube 上播放 Ken Brilliant 的教學",
  "Watch the tutorial": "觀看教學",
  "Watch Ken Brilliant's tutorial on YouTube": "在 YouTube 上觀看 Ken Brilliant 的教學",
@@ -1853,5 +1851,6 @@
  "A dragon from the first shapes, sculpted on Linux: the timelapse, part 1.": "從最初的形體開始，在 Linux 上雕刻一條龍：縮時影片，第 1 部分。",
  "Play: A dragon from the first shapes, sculpted on Linux: the timelapse, part 1.": "播放：從最初的形體開始，在 Linux 上雕刻一條龍：縮時影片，第 1 部分。",
  "The dragon, part 2: final details and painting.": "龍，第 2 部分：最終細節與上色。",
- "Play: The dragon, part 2: final details and painting.": "播放：龍，第 2 部分：最終細節與上色。"
+ "Play: The dragon, part 2: final details and painting.": "播放：龍，第 2 部分：最終細節與上色。",
+ "Featured on InspirationTuts, VOIDART SCHOOL and <1>askNK</1>": "InspirationTuts、VOIDART SCHOOL 與 <1>askNK</1> 曾作介紹"
 }

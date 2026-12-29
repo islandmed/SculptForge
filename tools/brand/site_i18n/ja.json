@@ -46,7 +46,6 @@
  "Linux": "Linux",
  "AppImage, .deb, .rpm": "AppImage、.deb、.rpm",
  "Android": "Android",
- "Google Play, in preparation": "Google Play（準備中）",
  "Download SculptForge": "SculptForgeをダウンロード",
  "New to sculpting? Start with the first-sculpt guide →": "スカルプトは初めてですか？ 最初のスカルプトガイドから始めましょう →",
  "SourceForge Rising Star badge": "SourceForge Rising Starバッジ",
@@ -1834,7 +1833,6 @@
  "Free and open source (GPL v3) on Linux, macOS and Windows. <1>A new version every few days →</1>": "Linux、macOS、Windowsで無料のオープンソース（GPL v3）。<1>数日ごとに新バージョン →</1>",
  "A full tutorial, start to finish.": "最初から最後まで見られるチュートリアル。",
  "An independent artist shows how they work in SculptForge.": "独立系アーティストがSculptForgeでの制作の進め方を紹介します。",
- "Featured on InspirationTuts, <1>askNK</1> and VOIDART SCHOOL": "InspirationTuts、<1>askNK</1>、VOIDART SCHOOLで紹介されました",
  "Play Ken Brilliant's tutorial on YouTube": "Ken BrilliantのチュートリアルをYouTubeで再生",
  "Watch the tutorial": "チュートリアルを見る",
  "Watch Ken Brilliant's tutorial on YouTube": "Ken BrilliantのチュートリアルをYouTubeで見る",
@@ -1853,5 +1851,6 @@
  "A dragon from the first shapes, sculpted on Linux: the timelapse, part 1.": "最初の形から作るドラゴン、Linuxでのスカルプト：タイムラプス、パート1。",
  "Play: A dragon from the first shapes, sculpted on Linux: the timelapse, part 1.": "再生: 最初の形から作るドラゴン、Linuxでのスカルプト：タイムラプス、パート1。",
  "The dragon, part 2: final details and painting.": "ドラゴン、パート2：仕上げのディテールとペイント。",
- "Play: The dragon, part 2: final details and painting.": "再生: ドラゴン、パート2：仕上げのディテールとペイント。"
+ "Play: The dragon, part 2: final details and painting.": "再生: ドラゴン、パート2：仕上げのディテールとペイント。",
+ "Featured on InspirationTuts, VOIDART SCHOOL and <1>askNK</1>": "InspirationTuts、VOIDART SCHOOL、<1>askNK</1>で紹介されました"
 }
