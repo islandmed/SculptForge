@@ -451,6 +451,8 @@ scripts/release.sh 0.17.0-beta.1 --on-branch --yes                           # b
 
 `scripts/release.sh X.Y.Z-beta.N --on-branch --public --yes`: a beta from a branch, for everybody. Its page is a pre-release of this repository,
 never `latest`; feed, site, stores, package managers and Discord stay as they are, so stable users are offered nothing.
+- Its six files say which beta they are: `SculptForge-X.Y.Z-beta.N-x86_64.AppImage` (the packages themselves carry the plain version; the job
+  `publish-beta` names them). A members' beta keeps the plain names: the one-click update asks for those.
 - The tagged commit carries `packaging/public-beta-notes.md`: the first line is exactly `<!-- public beta X.Y.Z-beta.N -->`, the rest is the
   release text, approved by the owner. Flag and file must agree; a file that names another version leaves the tag a members' beta.
 - Only files that sit beside the stable app go out: the portable .zip, the .dmg, two AppImages, two .tar.gz, and the signed checksums.
