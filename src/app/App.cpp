@@ -5201,7 +5201,7 @@ void App::drawUi() {
         ~CloseAfter() { app.closeParentPressPopup(); }
     } closeAfter{*this};
     // An Extract preview goes once its source changes or another Part is picked (strokes aren't commands).
-    if (doc_.extractPreview.id && !doc_.sculptor.strokeActive()) doc_.dropExtractPreview(true);
+    if (doc_.extractPreview.id && modelMayChange(false)) doc_.dropExtractPreview(true);
     drawProjectPopups();
     drawDynamicOffer();
     drawResetConfirm();

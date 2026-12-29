@@ -1451,6 +1451,7 @@ void App::gizmoAfterUndo(bool redo) {
 }
 
 void App::applyGizmoNumbers() {
+    if (!modelMayChange(true)) return;
     updateGizmoPivot();
     const glm::vec3 move(gizmo_.move[0], gizmo_.move[1], gizmo_.move[2]);
     const glm::vec3 rot(gizmo_.rotate[0], gizmo_.rotate[1], gizmo_.rotate[2]);

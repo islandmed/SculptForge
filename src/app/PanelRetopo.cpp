@@ -167,7 +167,7 @@ void App::startQRemesh() {
     if (qremesh_ || doc_.mesh.triangleCount() == 0) return;
     // (#163 asked before a remesh on a partly hidden Part; #244: the hidden faces now carry across, so there is nothing to ask)
     if (!levelsAllow("Quad Remesh", [this] { startQRemesh(); })) return;  // #173
-    if (doc_.sculptor.strokeActive()) endStroke();
+    if (!modelMayChange(true)) return;
     bool allMasked = false;
     std::vector<uint8_t> keep = keptForRemesh(doc_.mesh, retopo_.keepMasked, allMasked);
     if (allMasked) {
@@ -532,7 +532,7 @@ void App::startVoxelRemesh(RemeshTrigger trigger) {
     }
     // Always in the background with progress, so the UI never freezes (keeping a texture adds Auto UV of the
     // result, seconds to minutes); the result lands as the remesh command's would (pollVoxelRemesh).
-    if (doc_.sculptor.strokeActive()) endStroke();
+    if (!modelMayChange(true)) return;
     if (allowSwap && interactive() && !prefDir_.empty() && unsaved()) { // (the crash recovery path: Restore on the next start)
         if (!autosaveNow()) { // (sets status_ "Autosave failed: ...")
             status_ = "Voxel Remesh not started: the recovery copy couldn't be saved first (" + status_ + "). Save the project, then try again";
@@ -800,7 +800,7 @@ void App::refreshTopologyDown(float x, float y, const RayHit& hit) {
         drag_ = Drag::None;
         return;
     }
-    if (doc_.sculptor.strokeActive()) endStroke();
+    if (!modelMayChange(true)) return void(drag_ = Drag::None);
     refreshSymmetryPivot();
     doc_.syncBvh();
     if (!doc_.sculptor.beginStroke(doc_.mesh, "Refresh Topology", -1)) {

@@ -78,8 +78,7 @@ void App::drawMorphSection() {
     ui::HelpText("Morph", nullptr,
                  "Blend the surface from where it is (0) to the stored shape (1), within the mask. Letting go is one undo step.",
                  path);
-    if (activated && !morphBlend_.active()) {
-        if (doc_.sculptor.strokeActive()) endStroke();
+    if (activated && !morphBlend_.active() && modelMayChange(true)) {
         std::string err;
         if (morphBlend_.begin(doc_, morphAxes_, err)) clearLods();
         else status_ = err, lastCommandOk_ = false;

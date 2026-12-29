@@ -3635,7 +3635,7 @@ private:
         uint32_t back = 0;
         bool switched = false;
     };
-    bool jobWaitsForStroke() const;
+    bool jobWaitsForStroke();
     Uint64 clickClockNs() const; // the status bar names the new active Part and how it was chosen
     uint32_t renamingPart_ = 0; // Part id being renamed inline (0: none)
     uint32_t renamingFolder_ = 0; // Part folder id being renamed inline (0: none; #96)

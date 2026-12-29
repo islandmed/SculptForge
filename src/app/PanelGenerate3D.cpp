@@ -442,7 +442,7 @@ void App::clearCandidates() {
 
 void App::pickCandidate(int index) {
     if (index < 0 || index >= int(candidates_.size()) || !candidates_[size_t(index)].mesh) return;
-    if (doc_.sculptor.strokeActive()) endStroke();
+    if (!modelMayChange(true)) return;
     GeneratedCandidate& c = candidates_[size_t(index)];
     const size_t tris = c.mesh->triangleCount();
     // An untitled scene nobody has touched (the starting sphere): the model takes its place, as opening a file does.
@@ -509,7 +509,7 @@ void App::useAsSculptingBase() {
         status_ = "The generated Part is gone: generate a model first";
         return;
     }
-    if (doc_.sculptor.strokeActive()) endStroke();
+    if (!modelMayChange(true)) return;
     if (index != doc_.activePart) doc_.selectPart(index);
     baseSource_ = std::make_shared<Mesh>(doc_.mesh);
     baseTriangles_ = doc_.mesh.triangleCount();
@@ -716,7 +716,7 @@ void App::drawSculptingBase() {
     }
     if (const int ref = doc_.partIndex(highDetailPart_); ref >= 0 && part >= 0 && !pendingBase_.valid()) {
         if (ImGui::Button(tr("Project Detail from the high-detail copy"), ImVec2(-1, 0))) {
-            if (part != doc_.activePart) doc_.selectPart(part);
+            if (part != doc_.activePart && modelMayChange(true)) doc_.selectPart(part);
             runCommand("project_all", {{"source", doc_.parts[size_t(ref)].name}});
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))

@@ -32,7 +32,7 @@ void App::stopUsdWatch() {
 }
 
 void App::pollUsdWatch() {
-    if (!usdWatch_.active() || doc_.sculptor.strokeActive()) return;
+    if (!usdWatch_.active() || !modelMayChange(false)) return;
     // UI tests look every frame (their frames are simulated); the app once a second.
     const Uint64 now = SDL_GetTicksNS();
     const Uint64 interval = options_.uiTest.empty() ? 1'000'000'000ull : 0;
@@ -68,7 +68,7 @@ void App::drawUsdWatchConfirm() {
     ImGui::SameLine();
     const bool keep = ImGui::Button(tr("Keep mine##usdwatch"), ImVec2(120 * s, 0)) || !open;
     ImGui::End();
-    if (reload || keep) {
+    if (keep || (reload && modelMayChange(true))) {
         status_ = usdWatch_.resolve(doc_, reload);
         if (reload) clearLods();
         updateTitle();

@@ -182,7 +182,7 @@ Args App::sculptableArgs(int stage) const {
 void App::startSculptable(int stage) {
     SculptableUiState& s = *sculptable_;
     if (s.job) return;
-    if (doc_.sculptor.strokeActive()) endStroke();
+    if (!modelMayChange(true)) return;
     Args args = sculptableArgs(stage);
     if (stage == 2) { // the frame the face was found in, whatever the view is now
         args.erase("front");
@@ -261,13 +261,13 @@ void App::pollSculptable() {
         status_ = "Make sculptable: " + std::to_string(int(s.job->progress->load() * 100.0f)) + "%";
         return;
     }
+    if (jobWaitsForStroke()) return; // (the result lands when the stroke ends)
     const std::unique_ptr<SculptableUiState::Job> job = std::move(s.job);
     if (!job->done.get()) {
         status_ = *job->error;
         lastCommandOk_ = false;
         return;
     }
-    if (doc_.sculptor.strokeActive()) endStroke();
     CommandResult r{true, {}};
     SculptableResult& res = *job->result;
     if (job->stage == 0) {

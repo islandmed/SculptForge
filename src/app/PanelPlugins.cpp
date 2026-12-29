@@ -69,7 +69,7 @@ void App::startPluginRun(const InstalledPlugin& p) {
         return;
     }
     if (plugins_.worker.joinable()) plugins_.worker.join();
-    if (doc_.sculptor.strokeActive()) endStroke();
+    if (!modelMayChange(true)) return;
     doc_.syncBvh();
     plugins_.runKey = p.key;
     plugins_.input = pluginInputFrom(doc_.mesh);
@@ -90,6 +90,7 @@ void App::startPluginRun(const InstalledPlugin& p) {
 
 void App::pollPluginRun() {
     if (!plugins_.running || !plugins_.done) return;
+    if (jobWaitsForStroke()) return; // (the result lands when the stroke ends)
     plugins_.worker.join();
     plugins_.running = false;
     const InstalledPlugin* p = findPluginUi(plugins_.runKey);

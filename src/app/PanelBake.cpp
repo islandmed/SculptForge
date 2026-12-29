@@ -283,7 +283,7 @@ void App::startBake() {
             return;
         }
     }
-    if (doc_.sculptor.strokeActive()) endStroke();
+    if (!modelMayChange(true)) return;
     BakeSettings st = b.settings;
     st.size = kSizes[std::clamp(b.sizeChoice, 0, kLastSize)];
     st.front = b.frontPct / 100.0f;
