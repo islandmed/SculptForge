@@ -51,6 +51,11 @@ size_t LayAheadWorker::asked(const void* held) const {
     return job_ && job_->s.held.get() == held ? job_->asked.size() : 0;
 }
 
+size_t LayAheadWorker::doneAgain() const {
+    std::lock_guard lock(mutex_);
+    return job_ && job_->stands ? job_->done : 0;
+}
+
 void LayAheadWorker::ask(const void* held, const std::vector<ScreenSculpt::Dab>& more) {
     if (more.empty()) return;
     std::lock_guard lock(mutex_);

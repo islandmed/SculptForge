@@ -18,7 +18,33 @@ wait_idle 30
 expect_value picture_strokes_laid == 1
 expect_value picture_press_twins == 1
 expect_value mesh_mirror_gap_x < 0.0001
-# (a mirrored stroke keeps the pairs: the list stays. An undo is another mesh: made again at rest.)
+# A mirrored stroke keeps the pairs, and so does taking it back: the list is not made again. The press after the undo has it ...
 wait 1
 run undo
-wait 2
+wait_idle 30
+mouse_move 0.52 0.45
+wait 3
+drag_frames 0.52 0.45 0.56 0.45 8 mirror-kept
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value picture_press_twins == 2
+expect_value mesh_mirror_gap_x < 0.0001
+run export_ply path=kept.ply
+wait_idle 30
+# ... and its stroke is the one a list made anew gives, to the bit (check_quick_take.py): the same ball again is another mesh, so its list is made again.
+run new_sphere subdivisions=4
+camera 0 0
+key f
+expect_value symmetry_x == 1
+wait_idle 30
+wait 1
+mouse_move 0.52 0.45
+wait 3
+drag_frames 0.52 0.45 0.56 0.45 8 mirror-anew
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value picture_press_twins == 3
+run export_ply path=anew.ply
+wait_idle 30
