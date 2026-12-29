@@ -845,6 +845,7 @@ int App::runUiTest(int w, int h, int fps) {
         if (outsideIn) pollAiLink(); // live mode (PanelAiLink.cpp)
         pollAutoUv();
         pollMakeBoolean();
+        pollPartsCommand();
         pollDrape(); // (PanelDrape.cpp)
         pollUvEditor();
         pollBake();
@@ -1115,6 +1116,7 @@ int App::runRecording() {
         if (outsideIn) pollUnreal();
         pollAutoUv();
         pollMakeBoolean();
+        pollPartsCommand();
         pollDrape(); // (PanelDrape.cpp)
         pollUvEditor();
         pollBake();
@@ -1204,7 +1206,7 @@ void wakeMainLoop() {
 bool App::backgroundBusy(bool thumbnails) const {
     auto running = [](const auto& f) { return f.valid() && f.wait_for(std::chrono::seconds(0)) != std::future_status::ready; };
     return running(pendingBrush_) || running(localProbe_) || running(pendingGenerator_) || running(pendingBase_) || running(pendingModels_) || running(pendingUnreal_) ||
-           running(pendingComfyCheck_) || galleryBusy() || (thumbnails && thumbs_.busy()) || libraryScanner_.busy() || autoUv_ || generateCommand_ || booleanMake_ ||
+           running(pendingComfyCheck_) || galleryBusy() || (thumbnails && thumbs_.busy()) || libraryScanner_.busy() || autoUv_ || generateCommand_ || booleanMake_ || partsCommand_ ||
            bakeBusy() || qremesh_ || voxelRemesh_ || updateJob_ || splatTrainBusy() || stillRenderBusy() || renderBridgeBusy() || sculptableBusy() || phoneBusy() || uvEditorBusy() ||
            renderer_.environmentPending() || meshMapsBusy();
 }
@@ -1736,6 +1738,7 @@ int App::run() {
             if (outsideIn) pollAiLink(); // live mode (PanelAiLink.cpp): an AI tool's next step
             pollAutoUv();
             pollMakeBoolean();
+            pollPartsCommand();
             pollDrape();
         pollDrape(); // (PanelDrape.cpp)
             pollUvEditor();
@@ -4392,6 +4395,7 @@ void App::runCommand(const std::string& name, const Args& args) {
             return;
         }
     }
+    if (macros_.runDepth == 0 && startPartsCommand(name, args)) return; // (Sculta Parts: a worker builds the shape first; PanelRecipeParts.cpp)
     // A big mesh (Subdivide, Add Level, micro, remesh) asks first when it wouldn't fit the memory free now.
     if (!memoryAllows(name, args, [this, name, args] { runCommand(name, args); })) {
         lastCommandOk_ = false;

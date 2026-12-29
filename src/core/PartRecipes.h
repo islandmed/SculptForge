@@ -8,6 +8,7 @@
 // is known by not fitting any more.
 #pragma once
 
+#include "core/Commands.h"
 #include "core/ExactPart.h"
 #include "core/PartRecipeUse.h"
 
@@ -19,7 +20,6 @@
 
 namespace sf {
 
-class CommandRegistry;
 class Json;
 class Mesh;
 struct Document;
@@ -82,6 +82,8 @@ Json partRecipeUsesToJson(const std::vector<PartRecipeUse>& uses);
 std::vector<PartRecipeUse> partRecipeUsesFromJson(const Json& j); // unknown recipes and damaged values are left out
 
 // parts_list, parts_place, parts_set, parts_finish.
+// Would this parts_* command have to build a shape first? `missing`: the next one. Build it on a worker and ask again; false: run it now.
+bool partCommandMissing(const Document& doc, const std::string& name, const Args& args, PartRecipeUse& missing);
 void registerPartRecipeCommands(CommandRegistry& registry);
 
 } // namespace sf

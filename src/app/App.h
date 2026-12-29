@@ -1897,7 +1897,7 @@ private:
     void pollAutoUv();
     // A command that runs on a worker (uv_auto): it returned at once and its result comes later. The console, the AI
     // link and UI tests wait for it before their next statement, then take its result (once).
-    bool commandRunning() const { return (autoUv_ && autoUv_->command) || generateCommand_ || booleanMake_ || (qremesh_ && qremesh_->command); }
+    bool commandRunning() const { return (autoUv_ && autoUv_->command) || generateCommand_ || booleanMake_ || (qremesh_ && qremesh_->command) || partsCommand_; }
     bool takeCommandResult(CommandResult& out) {
         if (!commandResult_) return false;
         out = *std::exchange(commandResult_, std::nullopt);
@@ -4533,6 +4533,11 @@ private:
     void recipePartRelease();
     bool recipePartEscape();
     void editRecipePart(int part);
+    void recipePartCommand(const std::string& name, const Args& args);
+    std::shared_ptr<struct PartsCommandJob> partsCommand_; // a parts_* command from outside the panel, waiting for its shape
+    int partsCommandNow_ = 0;                              // > 0: the panel's own command, never put off
+    bool startPartsCommand(const std::string& name, const Args& args);
+    void pollPartsCommand();
     bool recipePartUndo();              // Undo right after Done; true when it did something
     void recipePartRedo();              // before Redo: to the sculpt where the next part it took away waits
     bool recipePartResultShown() const; // the active Part is what Join or Cut out made

@@ -283,6 +283,18 @@ TEST(part_recipes_reopen_without_building_on_the_apps_thread) {
     CHECK(fitReadyPartRecipe(d.activePartInfo(), d.mesh.positions, d.mesh.triangles, fit, missing) == PartFit::Fits);
     CHECK(fit.use == use && fit.places.size() == 2);
     CHECK(partRecipeBuildsHere() == built);
+    // The same for commands from outside: each shape one still needs is named, one after the other, until it can run at once.
+    const auto rounds = [&](const std::string& name, const Args& args) {
+        int n = 0;
+        for (PartRecipeUse need; n < 9 && partCommandMissing(d, name, args, need); ++n) std::thread([&] { buildPartRecipe(need, error); }).join();
+        return n;
+    };
+    forgetPartRecipesForTest();
+    CHECK(rounds("parts_set", {{"values", std::string("w=33")}}) == 2); // what it is, what it becomes
+    CHECK(rounds("parts_set", {{"values", std::string("nosuch=3")}}) == 0 && rounds("part_select", {}) == 0);
+    CHECK(rounds("parts_finish", {{"mode", std::string("join")}}) == 0 && rounds("parts_finish", {{"mode", std::string("cut")}}) == 1);
+    CHECK(rounds("parts_place", {{"id", std::string("nosuch")}}) == 0 && rounds("parts_place", {{"id", std::string("nut")}}) == 1);
+    CHECK(partRecipeBuildsHere() == built);
     d.mesh.positions[5] += glm::vec3(0.05f); // sculpted on
     CHECK(fitReadyPartRecipe(d.activePartInfo(), d.mesh.positions, d.mesh.triangles, fit, missing) == PartFit::No);
 }

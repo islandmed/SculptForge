@@ -114,6 +114,16 @@ struct RecipePartsState {
     }
 };
 
+// A parts_* command from outside the panel (console, AI link, UI test) whose shape isn't built yet.
+struct PartsCommandJob {
+    std::string name;
+    Args args;
+    uint32_t part = 0; // the active Part it was given for
+    std::shared_ptr<std::atomic<bool>> cancel = std::make_shared<std::atomic<bool>>(false);
+    std::future<void> built;
+    ~PartsCommandJob() { cancel->store(true); } // (runs before `built` waits for its thread)
+};
+
 namespace {
 using State = RecipePartsState;
 
@@ -203,6 +213,58 @@ double App::recipePartsTestValue(const std::string& name) const {
     if (name == "recipe_parts_forget") return forgetPartRecipesForTest(), 1.0;
     if (name == "recipe_parts_mode") return recipeParts_ ? double(int(recipeParts_->mode)) : 0.0;
     return std::nan("");
+}
+
+// The panel's own: what they need is ready, and their result is read right after.
+void App::recipePartCommand(const std::string& name, const Args& args) {
+    ++partsCommandNow_;
+    runCommand(name, args);
+    --partsCommandNow_;
+}
+
+// True: a worker builds what the command needs, and pollPartsCommand runs it then (its result goes to commandResult_).
+bool App::startPartsCommand(const std::string& name, const Args& args) {
+    if (partsCommandNow_ > 0 || name.rfind("parts_", 0) != 0 || !exactPartsAvailable()) return false;
+    if (!recipeParts_) recipeParts_ = std::make_shared<State>();
+    const FrameWork work{*recipeParts_};
+    PartRecipeUse missing;
+    if (!partCommandMissing(doc_, name, args, missing)) return false;
+    if (partsCommand_) {
+        status_ = std::string(kExactPartsName) + ": still getting the last part ready";
+        lastCommandOk_ = false;
+        return true;
+    }
+    auto job = std::make_shared<PartsCommandJob>();
+    job->name = name;
+    job->args = args;
+    job->part = doc_.activePartInfo().id;
+    job->built = std::async(std::launch::async, [missing, cancel = job->cancel] {
+        std::string error;
+        buildPartRecipe(missing, error, cancel.get()); // (kept, a failure too: the command finds it and says why)
+    });
+    commandResult_.reset();
+    partsCommand_ = std::move(job);
+    status_ = tr("Getting the part ready...");
+    lastCommandOk_ = true;
+    return true;
+}
+
+void App::pollPartsCommand() {
+    if (!partsCommand_) return;
+    redrawIn(0.016);
+    if (!ready(partsCommand_->built) || jobWaitsForStroke()) return;
+    const FrameWork work{*recipeParts_};
+    const std::shared_ptr<PartsCommandJob> job = std::exchange(partsCommand_, nullptr);
+    if (doc_.activePartInfo().id == job->part) {
+        runCommand(job->name, job->args);
+        if (partsCommand_) return; // (one more shape: the new measures, Cut out's outline)
+    } else {
+        lastCommandOk_ = false;
+        status_ = job->name + " stopped: another Part was chosen while its shape was made ready";
+        console_.print(Console::Kind::Error, status_);
+        console_.seenStatus(status_);
+    }
+    commandResult_ = CommandResult{lastCommandOk_, status_};
 }
 
 void App::openRecipeParts() {
@@ -346,7 +408,7 @@ void App::recipePartPlace(Args args) {
 void App::recipePartPlaceNow(const Args& args) {
     State& s = *recipeParts_;
     const uint32_t host = doc_.activePartInfo().id;
-    runCommand("parts_place", args);
+    recipePartCommand("parts_place", args);
     if (!lastCommandOk_) return;
     chainInsertUndo();
     const PartRecipeUse use = s.use;
@@ -453,7 +515,7 @@ void App::recipePartCommit(bool keep) {
     doc_.mesh.topologyDirty = true;
     doc_.bvhDirty = true;
     if (keep && (use != s.fit.use || s.scale != 1.0 || s.turn != 0.0 || s.depth != 0.0))
-        runCommand("parts_set", {{"values", valuesText(use)}, {"scale", s.scale}, {"turn", s.turn}, {"depth", s.depth}});
+        recipePartCommand("parts_set", {{"values", valuesText(use)}, {"scale", s.scale}, {"turn", s.turn}, {"depth", s.depth}});
     s.scale = 1.0, s.turn = s.depth = 0.0;
     recipePartRefit();
     recipePartFinishMode(s.liveMode);
@@ -475,7 +537,7 @@ void App::recipePartFinishMode(int mode) {
     if (mode == State::Keep || doc_.activePartInfo().id != s.part) return;
     const int host = partIndex(doc_, s.host);
     if (host < 0) return;
-    runCommand("parts_finish", {{"mode", std::string(mode == State::Join ? "join" : "cut")}, {"on", doc_.parts[size_t(host)].name}});
+    recipePartCommand("parts_finish", {{"mode", std::string(mode == State::Join ? "join" : "cut")}, {"on", doc_.parts[size_t(host)].name}});
     if (!lastCommandOk_) return;
     s.result = doc_.activePartInfo().id;
     s.results.push_back(s.result);

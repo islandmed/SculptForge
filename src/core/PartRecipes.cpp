@@ -491,6 +491,32 @@ CommandResult finish(Document& doc, const Args& a) {
 
 } // namespace
 
+bool partCommandMissing(const Document& doc, const std::string& name, const Args& a, PartRecipeUse& missing) {
+    PartRecipeUse use;
+    std::string error;
+    if (name == "parts_place") {
+        use.id = argString(a, "id");
+        if (!findPartRecipe(use.id) || !readValues(argString(a, "values"), use, error)) return false; // (the command says what is wrong)
+    } else if (name == "parts_set" || name == "parts_finish") {
+        if (doc.activePartInfo().recipe.empty()) return false;
+        PartRecipeFit fit;
+        const PartFit is = fitReadyPartRecipe(doc.activePartInfo(), doc.mesh.positions, doc.mesh.triangles, fit, missing);
+        if (is != PartFit::Fits) return is == PartFit::NotReady;
+        use = fit.use;
+        if (name == "parts_set") {
+            if (!readValues(argString(a, "values"), use, error)) return false;
+            use.outline = argBool(a, "outline", use.outline);
+        } else if (argString(a, "mode") == "cut") {
+            use.outline = true;
+        }
+    } else {
+        return false;
+    }
+    if (partRecipeReady(use)) return false;
+    missing = use;
+    return true;
+}
+
 void registerPartRecipeCommands(CommandRegistry& reg) {
     using T = ParamSpec::Type;
     reg.add({"parts_list", "The library of exact parts (bolts, flanges, vents...): each one's id, name and measures with their range.", {},

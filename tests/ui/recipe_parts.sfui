@@ -168,3 +168,18 @@ run redo
 expect_value parts == 2
 run redo
 expect_value parts == 3
+# Commands from outside the panel (console, AI link) in a new session: the shape is made on a worker, and the command waits for it.
+run new_sphere subdivisions=5
+expect_value recipe_parts_forget == 1
+expect_value recipe_parts_longest_ms >= 0
+run parts_place id=nut x=0 y=0 z=1 nx=0 ny=0 nz=1
+expect_value parts == 2
+expect_value recipe_parts_longest_ms < 100
+expect_value recipe_parts_forget == 1
+run parts_set values="w=30"
+expect_value undo_steps == 2
+expect_value recipe_parts_longest_ms < 100
+expect_value recipe_parts_forget == 1
+run parts_finish mode=cut
+expect_value parts == 3
+expect_value recipe_parts_built_here == 0
