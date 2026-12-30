@@ -715,7 +715,13 @@ void App::screenFirstShow() {
         }
     }
     if (screenFirst_ != ScreenFirst::Painting) return;
-    if (!pictureEnds_ && !screenFirstSameView()) { // (the view moved under the pen: the stroke ends there)
+    if (!pictureEnds_ && (pictureLiftTurned_ || !screenFirstSameView())) { // (the view moved under the pen: the stroke ends there)
+        // The pen is up and only the camera has moved: the dabs still waiting go on by the frame's budget, on the view they were drawn on (drainStrokeDabs).
+        if (pictureLiftWaits_ && doc_.activePartInfo().id == screenFirstPart_ && doc_.activePartInfo().transform == screenFirstPlace_) {
+            pictureLiftTurned_ = true;
+            redrawIn(0.0);
+            return;
+        }
         const Camera now = camera_;
         if (doc_.mesh.micro) camera_ = screenFirstCamera_; // (laid in here, on the view it was drawn on)
         if (screenFirstRelease() && drag_ == Drag::Stroke) drag_ = Drag::None; // (any other drag is a new one: the stroke was catching up)
@@ -782,6 +788,8 @@ void App::screenFirstWaiting() {
         for (const auto* list : {&pictureOnMesh_, &pictureStrokes_}) // oldest first
             for (const auto& p : *list)
                 if (!p->goesBack) now.push_back(p->number);
+    const bool catchingUp = pictureLiftTurned_ && picture_ && picture_->pic.dabs() > 0; // (the stroke whose dabs still come: another drawing with each of them)
+    if (catchingUp) now.push_back(picture_->number + (uint64_t(picture_->pic.dabs()) << 40));
     if (undoBroken() == 2) now.clear();
     if (!now.empty()) renderer_.setWaitingOnMesh(pictureOnMesh_.size()); // (the same strokes, one of them on the mesh since)
     if (now == pictureWaiting_) return;
@@ -790,10 +798,11 @@ void App::screenFirstWaiting() {
         for (const auto* list : {&pictureOnMesh_, &pictureStrokes_})
             for (const auto& p : *list)
                 if (!p->goesBack) strokes.push_back(&p->pic);
+    if (!now.empty() && catchingUp) strokes.push_back(&picture_->pic);
     const Uint64 t0 = SDL_GetTicksNS();
     const ScreenSculpt::Waiting w = ScreenSculpt::waiting(strokes);
     renderer_.setWaiting(doc_.meshKey(doc_.activePart), w, now.empty() ? 0 : pictureOnMesh_.size()); // (the mesh on the card: a linked copy shares it)
-    if (!now.empty()) SDL_Log("picture stroke: the view turned with %zu not on the card yet, handed to the card in %.1f ms (%zu KB)", now.size(), msSince(t0), w.data.size() * 16 / 1024);
+    if (now.size() > pictureWaiting_.size()) SDL_Log("picture stroke: the view turned with %zu not on the card yet, handed to the card in %.1f ms (%zu KB)", now.size(), msSince(t0), w.data.size() * 16 / 1024);
     pictureWaitingWhole_ = w.left == 0;
     pictureWaiting_ = std::move(now);
 }
@@ -803,7 +812,7 @@ bool App::screenFirstRelease(bool mayWait) {
     // Pen up with dabs still waiting: the frames go on placing them by their budget and the last one ends the stroke (drainStrokeDabs). Whoever needs
     // the stroke ended calls this, or drainStrokeDabs(0.0): all at once.
     if (mayWait && !doc_.mesh.micro && screenFirst_ == ScreenFirst::Painting && !dabQueue_.empty()) return pictureLiftSettings_ = dabSettings(), pictureLiftCanvas_ = canvasRect(), pictureLiftWaits_ = true;
-    pictureLiftWaits_ = false;
+    pictureLiftWaits_ = pictureLiftTurned_ = false;
     // On the view the stroke was drawn on, whatever it has been turned to since: the dabs still waiting and the picture that goes to the card.
     const Camera now = camera_;
     if (screenFirst_ == ScreenFirst::Painting) camera_ = screenFirstCamera_;
@@ -1320,7 +1329,7 @@ void App::afterLiftWatch() {
     const bool waits = a.bare == 2 || !pictureWaiting_.empty() || afterLiftBusy() || !pictureStrokes_.empty();
     if (!waits && a.frames.empty()) return;
     redrawIn(0.0);
-    if (waits && !a.bare && !renderer_.pictureStands()) a.missing += pictureWaiting_.size() != pictureOnMesh_.size() + pictureStrokes_.size() - size_t(!pictureStrokes_.empty() && pictureStrokes_.front()->goesBack);
+    if (waits && !a.bare && !renderer_.pictureStands()) a.missing += pictureWaiting_.size() != pictureOnMesh_.size() + pictureStrokes_.size() - size_t(!pictureStrokes_.empty() && pictureStrokes_.front()->goesBack) + size_t(pictureLiftTurned_ && picture_ && picture_->pic.dabs() > 0);
     if (waits && ((!a.bare && (renderer_.pictureStands() || partCamera().view() == screenFirstCamera_.view())) || a.frames.size() >= 200)) return;
     a.quiet = waits || renderer_.coarsePendingClusters() > 0 ? 0 : a.quiet + 1;
     if (!waits && (a.quiet < 20 || renderSettings_.stillSeconds < 0.5)) return; // (at rest: every triangle again, not the coarse levels)
@@ -1515,7 +1524,6 @@ std::shared_ptr<App::PictureStroke> App::screenFirstTurned() {
 // The strokes before are still being laid and the solver thread owns the mesh: a plain press on the picture begins the next stroke
 // on it, and a drag that moves the camera moves it at once. Neither looks at the mesh. Any other press waits (App::onMouseDown).
 void App::viewBegins() {
-    if (pictureLiftWaits_) drainStrokeDabs(0.0); // (the view is about to turn: the stroke ends first)
     viewWhileHeld_ = holdingPointer_;
 }
 

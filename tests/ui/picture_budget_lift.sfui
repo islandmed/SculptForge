@@ -35,12 +35,15 @@ wait_idle 30
 wait 1
 expect_value mesh_state_hash == $clean
 
-# The view turned right at the lift: the stroke ends there, whole, on the view it was drawn on.
+# The view turned right at the lift: the dabs go on by the budget, on the view the stroke was drawn on, and it is whole (more: turn_while_catching_up).
+expect_value picture_drain_worst_dabs >= 0
 drag_frames 0.35 0.45 0.65 0.55 2 turned
 expect_value picture_dabs_waiting > 100
 camera 30 0
-wait 0.5
-expect_value picture_dabs_waiting == 0
+wait_value picture_dabs_waiting == 0 60
+expect_value picture_drain_worst_dabs == 1
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
 wait_idle 30
 expect_value mesh_state_hash == $asis
 camera 0 0
