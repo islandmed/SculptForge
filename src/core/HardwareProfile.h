@@ -65,6 +65,8 @@ struct HardwareInfo {
     std::string appVersion;
     std::string driverEnv;        // what the app set for the driver before OpenGL started (core/DriverEnv.h), "" = nothing
 };
+// GPU memory the scene may use, in MB (0: unknown): a card's own, or its part of the system's.
+uint64_t usableGpuMemoryMB(const HardwareInfo& hw);
 
 // Logical threads this process can use: the C++ library's count, and on Windows every processor group's (the library
 // counts the current group). SF_CPU_THREADS=N pretends the machine has N (tests).

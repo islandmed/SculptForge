@@ -44,7 +44,7 @@ shot move_early_working
 remember luma@0.70,0.30 early_a
 remember luma@0.60,0.35 early_b
 remember luma@0.52,0.40 early_c
-remember luma@0.45,0.45 early_d
+remember luma@0.38,0.47 early_d
 move_set_hold off
 wait_value move_set_waiting == 0 30
 wait 0.1
@@ -59,8 +59,8 @@ expect_value luma@0.60,0.35 > $early_b-1
 expect_value luma@0.60,0.35 < $early_b+1
 expect_value luma@0.52,0.40 > $early_c-1
 expect_value luma@0.52,0.40 < $early_c+1
-expect_value luma@0.45,0.45 > $early_d-1
-expect_value luma@0.45,0.45 < $early_d+1
+expect_value luma@0.38,0.47 > $early_d-1
+expect_value luma@0.38,0.47 < $early_d+1
 release
 wait_value strokes_waiting == 0 60
 wait_idle 30
@@ -251,7 +251,7 @@ expect_value live_move_active == 1
 remember luma@0.70,0.30 early_a
 remember luma@0.60,0.35 early_b
 remember luma@0.52,0.40 early_c
-remember luma@0.45,0.45 early_d
+remember luma@0.38,0.47 early_d
 move_set_hold off
 wait_value move_set_waiting == 0 30
 wait 0.1
@@ -262,8 +262,8 @@ expect_value luma@0.60,0.35 > $early_b-1
 expect_value luma@0.60,0.35 < $early_b+1
 expect_value luma@0.52,0.40 > $early_c-1
 expect_value luma@0.52,0.40 < $early_c+1
-expect_value luma@0.45,0.45 > $early_d-1
-expect_value luma@0.45,0.45 < $early_d+1
+expect_value luma@0.38,0.47 > $early_d-1
+expect_value luma@0.38,0.47 < $early_d+1
 release
 wait_value strokes_waiting == 0 60
 wait_idle 30
@@ -295,7 +295,7 @@ expect_value live_move_active == 1
 remember luma@0.70,0.30 early_a
 remember luma@0.60,0.35 early_b
 remember luma@0.52,0.40 early_c
-remember luma@0.45,0.45 early_d
+remember luma@0.38,0.47 early_d
 move_set_hold off
 wait_value move_set_waiting == 0 30
 wait 0.1
@@ -306,8 +306,8 @@ expect_value luma@0.60,0.35 > $early_b-3
 expect_value luma@0.60,0.35 < $early_b+3
 expect_value luma@0.52,0.40 > $early_c-3
 expect_value luma@0.52,0.40 < $early_c+3
-expect_value luma@0.45,0.45 > $early_d-3
-expect_value luma@0.45,0.45 < $early_d+3
+expect_value luma@0.38,0.47 > $early_d-3
+expect_value luma@0.38,0.47 < $early_d+3
 release
 wait_value strokes_waiting == 0 60
 wait_idle 30

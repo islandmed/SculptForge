@@ -478,6 +478,7 @@ public:
         uint32_t id = 0;
         void* slot = nullptr; // bindStrokeUpload
         bool ready = false;
+        bool stopped = false; // broken off by prepareStrokeUpload's `stop`: the mesh keeps its dirty points and the next upload has them
         std::vector<PackedVertex> data;
         struct Range {
             uint32_t begin, end; // GPU slots
@@ -506,8 +507,8 @@ public:
         PackedVertex* dst() { return staged ? stagingPtr : data.data(); }
     };
     // `curvature` (optional, by vertex): the cavity term of every vertex the mesh marked dirty, already worked
-    // out (Sculptor::strokeCurvature).
-    bool prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, const float* curvature = nullptr);
+    // out (Sculptor::strokeCurvature). `stop` (optional, set by any thread): packing ends there, as if it had not begun.
+    bool prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, const float* curvature = nullptr, const std::atomic<bool>* stop = nullptr);
     // GL thread, before handing `up` to another thread: finds Part id's slot (slots come and go on the GL
     // thread, e.g. thumbnails; the other thread uses this one, which stays put in the list).
     void bindStrokeUpload(uint32_t id, StrokeUpload& up);

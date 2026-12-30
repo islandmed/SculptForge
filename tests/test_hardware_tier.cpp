@@ -313,6 +313,8 @@ TEST(hw_tier_memory_guard) {
     // The same limits, asked by whoever gives something back before the guard takes anything away.
     CHECK(TierMemoryGuard::tight(3000, total, 0) && !TierMemoryGuard::tight(3300, total, 0) && TierMemoryGuard::tight(1000, 4096, 0));
     CHECK(TierMemoryGuard::tight(20000, total, 255) && !TierMemoryGuard::tight(20000, total, 256) && !TierMemoryGuard::tight(0, total, 0));
+    // At most a tenth of the card (414 MB: what a long drag keeps on a mesh of 28 million triangles); a card that doesn't say has none.
+    CHECK(!TierMemoryGuard::overATenth(414, 12288) && !TierMemoryGuard::overATenth(414, 4140) && TierMemoryGuard::overATenth(414, 4139) && TierMemoryGuard::overATenth(1, 0));
     // Unknown memory: nothing.
     TierMemoryGuard none;
     CHECK(none.update(100.0, 0, 0, 0, 3) == 0);

@@ -380,8 +380,6 @@ void probeSystem(HardwareInfo& info) {
 // Mapping
 // ---------------------------------------------------------------------------
 
-namespace {
-
 // GPU memory the scene may use, in MB (0 = unknown).
 uint64_t usableGpuMemoryMB(const HardwareInfo& hw) {
     switch (hw.gpuKind) {
@@ -397,6 +395,8 @@ uint64_t usableGpuMemoryMB(const HardwareInfo& hw) {
     }
     return hw.vramMB;
 }
+
+namespace {
 
 struct TierLimits {
     uint64_t budgetMin, budgetMax, budgetDefault; // render triangle budget

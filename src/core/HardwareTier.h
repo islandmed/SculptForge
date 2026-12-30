@@ -132,6 +132,8 @@ struct TierMemoryGuard {
     void hold(double nowSeconds, double seconds);
     // Tight as below (0: unknown, never tight).
     static bool tight(uint64_t freeMB, uint64_t totalMB, uint64_t gpuFreeMB);
+    // What only makes something quicker takes at most a tenth of the card's memory (usableGpuMemoryMB; 0: unknown, so none).
+    static bool overATenth(uint64_t wantedMB, uint64_t cardMB) { return wantedMB * 10 > cardMB; }
     // Free memory now (MB; GPU 0 = unknown). Returns +1 when it stepped down, -1 when it stepped back up, else 0.
     // Tight: under max(1 GB, a tenth of RAM) free (or under 256 MB of free video memory) for 2 s. Roomy: over max(3 GB,
     // a quarter of RAM) for 60 s. At most one change per 10 s; never below Floor (`maxSteps`).

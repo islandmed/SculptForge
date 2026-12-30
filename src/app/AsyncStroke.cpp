@@ -214,7 +214,7 @@ void App::StrokeSolver::loop() {
         }
         dabSeconds = batch.empty() ? 0.0 : spent / double(batch.size());
         const auto prepStart = std::chrono::steady_clock::now();
-        uploadReady = !dropped && prepare && app.renderer_.prepareStrokeUpload(uploadId, app.doc_.mesh, upload, app.doc_.sculptor.strokeCurvature());
+        uploadReady = !dropped && prepare && app.renderer_.prepareStrokeUpload(uploadId, app.doc_.mesh, upload, app.doc_.sculptor.strokeCurvature(), laySteps > 0 ? &stopPacking : nullptr);
         if (finalize && uploadReady) app.renderer_.refineStrokeBoundsInto(uploadId, app.doc_.mesh, upload);
         if (finalize && !dropped && uploadReady && (painted || grab)) app.renderer_.coarseBaseInto(uploadId, app.doc_.mesh, upload);
         if (finalize && !dropped) { // (nothing moves a point after this: finishStrokeNow looks)
@@ -513,10 +513,21 @@ void App::solverWait() {
     if (moveSet_.waiting && moveSet_.sending) moveSetReady(true);
 }
 
-void App::commitSolverBatch() {
+void App::commitSolverBatch(bool lastLayNext) {
     SF_SPAN("commit batch");
     StrokeSolver& s = *solver_;
     s.done = false;
+    // A round whose packing the lift broke off: its steps are on the mesh, the card has none of it and goes on drawing all of the drag from the points it
+    // holds. The last lay, next in this frame, lays the steps after them and sends the points of both. (Somebody who waits for the mesh gets it synced, below.)
+    if (lastLayNext && s.laySteps > 0 && s.upload.stopped && liveMove_.active) {
+        liveMove_.ahead = std::exchange(s.laySteps, 0);
+        s.upload.stopped = false;
+        s.prepSeconds = 0.0;
+        ++roundsUnpacked_;
+        if (static const bool log = std::getenv("SF_STROKE_LOG") != nullptr; log)
+            SDL_Log("drag: %zu steps x %zu laid, their packing broken off after %.0f ms; %zu more to lay", liveMove_.ahead, liveMove_.mirrors.size(), s.upload.packMs, liveMove_.run.count() - liveMove_.ahead);
+        return;
+    }
     // (a batch came through: whatever held the solver up is over, and the next save waits for the stroke's rest as any save does. Without this a
     // save right after the stuck one gave up after a tenth of a second on a stroke that was being placed again: ui_save_after_stuck)
     solverStuck_ = false;
@@ -646,7 +657,7 @@ void App::startStrokeEndWork() {
     s.grab = liveMove_.active && !liveMove_.laid; // (the card draws the drag until its points are there; a move the mesh has already is not laid again)
     s.grabDelta = liveMove_.delta;
     s.grabSteps = liveMove_.steps;
-    if (liveMove_.steps) s.grabRun = liveMove_.run, s.grabCopies = liveMove_.mirrors, s.grabShares = liveMove_.shares;
+    if (liveMove_.steps) s.grabRun = liveMove_.run, s.grabRun.drop(liveMove_.ahead), s.grabCopies = liveMove_.mirrors, s.grabShares = liveMove_.shares;
     const char* wait = std::getenv("SF_MOVE_LAY_MS");
     s.grabWaitMs = wait && *wait ? std::max(0, std::atoi(wait)) : 0;
     s.grabHeld = wait && std::string_view(wait) == "held";
@@ -675,7 +686,7 @@ void App::pumpStroke() {
     if (!solver_) solver_ = std::make_unique<StrokeSolver>(*this);
     if (moveSet_.waiting) moveSet_.held.store(moveSetHold_, std::memory_order_relaxed);
     if (solver_->busy()) return;
-    if (solver_->done) commitSolverBatch();
+    if (solver_->done) commitSolverBatch(strokeFinishing_);
     else if (moveSet_.waiting && moveSet_.sending) moveSetReady(); // (its next share)
     if (moveSet_.waiting) return;
     if (!asyncStroke_) return; // (a Move's set was all there was to do on the thread: the pen is still down)
@@ -915,6 +926,7 @@ bool App::liveMoveRelease() {
         return true;
     }
     if (!liveMove_.active || liveMove_.laid || !interactiveStrokes_ || !liveMove_.moves()) return false;
+    if (const char* v = std::getenv("SF_CARD_PACK_ON"); solver_ && solver_->laySteps > 0 && !(v && *v == '1')) solver_->stopPacking = true; // (=1: to compare)
     asyncStroke_ = strokeFinishing_ = true;
     strokeEndWorkMs_ = 0.0;
     strokeFinalizeCount_ = 0;
@@ -979,6 +991,7 @@ void App::liveStepsLay() {
     s.batch.clear();
     s.finalize = s.catchUp = s.grab = false;
     s.laySteps = liveMove_.run.whole;
+    s.stopPacking = false;
     s.grabRun = liveMove_.run;
     s.grabRun.steps.resize(s.laySteps * s.grabRun.kind->step.size());
     s.grabCopies = liveMove_.mirrors;
@@ -1023,7 +1036,7 @@ void App::commitLiveMove() {
     if (!liveMove_.active || liveMove_.laid) return; // (laid: the solver thread has moved the mesh; the drag goes off with liveMoveLanded)
     liveMove_.active = false;
     // One grab with the whole move: the weights are the grab's own, so this is the sum of the per-frame grabs.
-    if (liveMove_.steps) doc_.sculptor.layCard(doc_.mesh, doc_.bvh, liveMove_.run, liveMove_.mirrors, liveMove_.shares.get()), liveMove_.run = {}, liveMove_.shares.reset();
+    if (liveMove_.steps) liveMove_.run.drop(liveMove_.ahead), doc_.sculptor.layCard(doc_.mesh, doc_.bvh, liveMove_.run, liveMove_.mirrors, liveMove_.shares.get()), liveMove_.run = {}, liveMove_.shares.reset();
     else if (liveMove_.moves()) doc_.sculptor.grab(doc_.mesh, doc_.bvh, liveMove_.delta);
     renderer_.setGhost(0, GhostStroke());
 }

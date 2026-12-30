@@ -891,6 +891,7 @@ private:
     size_t coarseUnderPen_ = 0; // tests: frames that made coarse levels while the pen was down on a picture
     uint64_t freeCardMemoryMB() const; // 0: the driver doesn't say, or it is the computer's own memory
     int afterLiftAtOnce_ = 0;     // tests: scenes drawn in the frame of a swap, though nothing asked for it
+    size_t roundsUnpacked_ = 0;  // tests: rounds of a drag whose packing the lift broke off
     size_t dragTwice_ = 0;        // tests: frames that would show a drag over points which have it already
     void noteDragTwice() { dragTwice_ += renderer_.drawsDrag() && (!liveMove_.active || (liveMove_.laid && !afterLiftBusy() && !liveMoveHeld())); }
     void afterLiftFinish();       // ... all of it now: a new picture is wanted
@@ -958,7 +959,7 @@ private:
     void layGo(); // (tests: a stroke held by SF_MOVE_LAY_MS=held is laid)
     void solverWait();                 // waits for the dabs in flight and commits them
     void pumpStroke();                 // per frame: commit what the solver finished, start its next batch
-    void commitSolverBatch();
+    void commitSolverBatch(bool lastLayNext = false); // (true: only from pumpStroke, which starts the last lay of a lifted stroke right after it)
     void finishStrokeNow();            // the rest of endStroke: undo step, timings
     void takeStrokeEnd();              // ... and what the solver thread worked out for the timeline and the size readout
     void buildGhost();                 // per frame: the dabs not yet on the GPU, for the renderer's preview
@@ -1019,6 +1020,7 @@ private:
         bool steps = false;
         CardRun run; // (without the `onMesh` first steps of the brush's whole list: liveStepsGo)
         size_t onMesh = 0;
+        size_t ahead = 0; // so many first steps of `run` are on the mesh and not on the card: the round the lift broke off (commitSolverBatch)
         ElasticPath path;
         std::vector<SymCopy> mirrors;
         std::shared_ptr<const GrabField> shares; // (what each point takes of the steps; null: all)

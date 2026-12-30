@@ -6913,9 +6913,10 @@ void Renderer::setGhostUniforms(const MeshProgram& p) {
     gl::Uniform1f(p.ghostEdge, ghost_.edge);
 }
 
-bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, const float* curvature) {
+bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, const float* curvature, const std::atomic<bool>* stop) {
+    const auto stopped = [&] { return stop && stop->load(std::memory_order_relaxed); };
     out.id = id;
-    out.ready = false;
+    out.ready = out.stopped = false;
     out.data.clear();
     out.packed = 0;
     out.staged = false;
@@ -6938,6 +6939,7 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
         !mesh.changedTriangles.empty() || !s.patches.empty() || mesh.normals.size() != nv || s.hasUvs ||
         s.hasColors != (nv > 0 && mesh.colors.size() == nv) || s.hasMask != (nv > 0 && mesh.mask.size() == nv))
         return false;
+    if (stopped()) return out.stopped = true, false;
     std::vector<std::pair<uint32_t, uint32_t>> runs;
     s.order.dirtyRuns(mesh, runs);
     if (runs.empty()) {
@@ -6983,7 +6985,7 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
     uint16_t* sent = s.sentCurvature.size() == nv ? s.sentCurvature.data() : nullptr;
     const auto pack = [&] {
     poolFor(pieces.size(), [&](size_t i0, size_t i1) {
-        for (size_t pi = i0; pi < i1; ++pi) {
+        for (size_t pi = i0; pi < i1 && !stopped(); ++pi) {
             const Piece& pc = pieces[pi];
             PackedVertex* dst = out.dst() + pc.offset;
             bool inside = true;
@@ -7024,7 +7026,7 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
     }, 1, 2);
     };
     pack();
-    if (outside.load()) {
+    if (outside.load() && !stopped()) {
         // A vertex left the position grid: a new one round the mesh, and every vertex packed again, here on this
         // thread (the GL thread keeps drawing with the old grid and data until the commit swaps both; the
         // regular sync did this in the frame, a stall of seconds at 33M triangles).
@@ -7039,6 +7041,7 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
         out.grid = grid;
     }
     out.packMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - clock).count();
+    if (stopped()) return out.stopped = true, false; // (nothing of it is kept: what the card holds, the hashes and the mesh's dirty points are as before)
     // The changed blocks' GPU ranges and where they are in `data`.
     for (const Piece& pc : pieces)
         for (uint32_t b = pc.begin; b < pc.end;) {

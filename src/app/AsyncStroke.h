@@ -53,6 +53,7 @@ struct App::StrokeSolver {
     std::vector<SymCopy> grabCopies;
     std::shared_ptr<const GrabField> grabShares;
     size_t laySteps = 0; // a round that lays this many steps (all of grabRun) while the pen is down: App::liveStepsLay
+    std::atomic<bool> stopPacking{false}; // the pen has lifted meanwhile: the round's points go to the card with the last lay's (App::liveMoveRelease)
     // For the main thread to take over at the stroke's end (App::takeStrokeEnd), so that no frame after the lift reads every changed point:
     bool forTimeline = false, allPoints = false; // (set by start(): the history wants them)
     Timeline::Prepared timeline;

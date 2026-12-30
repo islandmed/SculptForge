@@ -400,6 +400,14 @@ env SF_CARD_FREE_MB 4000
 wait_value card_room_mb > 0 30
 wait_value card_room_wanted == 0 30
 
+# Never more than a tenth of the card's memory.
+env SF_CARD_ALL_MB 100
+wait_value card_room_mb == 0 30
+expect_value card_room_wanted == 0
+env SF_CARD_ALL_MB 4000
+wait_value card_room_mb > 0 30
+wait_value card_room_wanted == 0 30
+
 # Another brush: the room is given back.
 click "Standard##brush.standard"
 expect_value card_room_wanted == 0

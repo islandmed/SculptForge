@@ -181,6 +181,9 @@ bool App::cardRoomShort(uint32_t id) {
         const uint64_t twice = (uint64_t(need) * 2) >> 20, card = said ? uint64_t(std::atoll(said)) : freeCardMemoryMB(), free = said ? 0 : uint64_t(availableMemoryBytes() >> 20);
         const auto left = [&](uint64_t mb, uint64_t off) { return mb ? std::max<uint64_t>(1, mb - std::min(mb, off)) : 0; }; // (0: unknown)
         shortNow = shortNow || TierMemoryGuard::tight(left(free, card ? 0 : twice), hwProfile_ ? hwProfile_->profile.hardware.ramMB : 0, left(card, twice));
+        const char* whole = std::getenv("SF_CARD_ALL_MB"); // (tests: the card's whole memory)
+        const uint64_t all = whole ? uint64_t(std::atoll(whole)) : hwProfile_ && !test ? usableGpuMemoryMB(hwProfile_->profile.hardware) : 0, room = (uint64_t(held ? held : need) + (1u << 20) - 1) >> 20;
+        if ((whole || (hwProfile_ && !test)) && room && TierMemoryGuard::overATenth(room, all)) shortNow = true;
         if (shortNow != cardRoomShort_)
             SDL_Log("drag: kept places %s (%llu MB on the card, %llu MB free, 0 = unknown)", shortNow ? held ? "given back, memory is short" : "not taken, memory is short: long drags go the slower way" : "may be taken again",
                     static_cast<unsigned long long>(card), static_cast<unsigned long long>(free));
