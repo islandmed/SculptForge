@@ -1441,6 +1441,77 @@ TEST(screen_sculpt_lists_from_one_walk_are_those_of_a_walk_each) {
     ScreenSculpt::kEnough = enough;
 }
 
+// By numbers alone: a walk for one set brings every point of each coarser one, at the end too, where the last row of a set isn't full and its first point stands in.
+TEST(screen_sculpt_a_walk_brings_every_point_of_the_coarser_sets) {
+    size_t missing = 0, looked = 0, besides = 0;
+    for (const size_t n : {size_t(1), size_t(2), size_t(1000), size_t(4097), size_t(12289), size_t(40962), size_t(163842), size_t(2621442), size_t(3600002), size_t(6553602), size_t(28000001)}) {
+        const uint32_t from = n <= 50000 ? 0 : uint32_t(((n - 1) >> 13) << 13); // (of a large one the last points: all full rows are alike)
+        for (uint32_t step = 0; step <= 48; ++step)
+            for (uint32_t v = from; v < n; ++v)
+                if (ScreenSculpt::inSet(v, step, n))
+                    for (uint32_t walk = step - std::min(step, 16u); walk <= step; ++walk) ++looked, missing += !ScreenSculpt::walkBrings(v, walk, n);
+        for (uint32_t walk = 0; walk <= 48; ++walk) {
+            size_t more = 0;
+            for (uint32_t v = from; v < n; ++v) more += ScreenSculpt::walkBrings(v, walk, n) && !ScreenSculpt::inSet(v, walk, n);
+            besides = std::max(besides, more);
+        }
+    }
+    std::printf("  %zu of %zu missing; at most %zu brought besides a set's own\n", missing, looked, besides);
+    CHECK(looked > 100000 && missing == 0 && besides <= 32);
+}
+
+// The same on the model: a stroke over its last points, for planes of more points and of fewer, so of several sets.
+TEST(screen_sculpt_a_stroke_over_the_last_points_lists_them_as_a_walk_each_does) {
+    Ball ball(7);
+    Mesh& model = ball.mesh;
+    const size_t n = model.vertexCount();
+    // The last point some set of these has and a finer one hasn't, turned to the eye.
+    uint32_t stands = 0;
+    for (uint32_t v = uint32_t(((n - 1) >> 13) << 13); v < n; ++v)
+        for (uint32_t step = 1; step <= 24; ++step)
+            for (uint32_t walk = step - std::min(step, 16u); walk < step; ++walk)
+                if (ScreenSculpt::inSet(v, step, n) && !ScreenSculpt::inSet(v, walk, n)) stands = v;
+    CHECK(stands > 0);
+    const glm::vec3 to = glm::normalize(model.positions[stands]), side = glm::normalize(glm::cross(std::abs(to.y) < 0.9f ? glm::vec3(0.0f, 1.0f, 0.0f) : glm::vec3(1.0f, 0.0f, 0.0f), to));
+    const glm::mat3 turn = glm::transpose(glm::mat3(side, glm::cross(to, side), to));
+    for (glm::vec3& x : model.positions) x = turn * x;
+    model.recomputeAllNormals();
+    BVH tree;
+    tree.build(model);
+    tree.addVertexOwners(model);
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
+    size_t with = 0;
+    const size_t enough = ScreenSculpt::kEnough;
+    for (const size_t wanted : {size_t(200), size_t(400), size_t(700), size_t(1000), size_t(1500), size_t(2500)})
+        for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+            ScreenSculpt::kEnough = wanted;
+            std::vector<std::vector<uint32_t>> heard[2];
+            for (const bool anew : {false, true}) {
+                ScreenSculpt::Dab d;
+                d.radius = 40.0f, d.strength = 0.5f, d.brush = brush, d.share = 0.4f, d.x = kSize * 0.5f - 20.0f, d.y = kSize * 0.5f;
+                ScreenSculpt pic;
+                CHECK(pic.begin(ball.v, ball.cast(model)));
+                pic.roam();
+                pic.pickWith(std::make_shared<PicturePick>(from, model, tree));
+                pic.ground(model, 64, &d);
+                ScreenSculpt::walkAnew = anew, ScreenSculpt::heard = &heard[anew];
+                for (int i = 0; i < 20; ++i, d.x += 2.0f) pic.pen(d), pic.takeNews();
+                pic.lift();
+                ScreenSculpt::walkAnew = false, ScreenSculpt::heard = nullptr;
+            }
+            size_t unlike = heard[0].size() != heard[1].size(), lists = 0;
+            for (size_t i = 0; i < std::min(heard[0].size(), heard[1].size()); ++i) unlike += heard[0][i] != heard[1][i];
+            for (size_t i = 0; i < heard[1].size(); i += 3) lists += std::find(heard[1][i].begin(), heard[1][i].end(), stands) != heard[1][i].end();
+            std::printf("  %s, %zu wanted: %zu planes, %zu lists unlike; point %u in %zu of them\n", brushName(brush), wanted, heard[1].size() / 3, unlike, stands, lists);
+            CHECK(unlike == 0 && heard[1].size() >= 3 * 5);
+            with += lists;
+        }
+    ScreenSculpt::kEnough = enough;
+    CHECK(with > 0);
+}
+
 // A dab only shown, and the next one shown far from it with none laid between: the model is as it was, the ball is another one, and what the walk for the first found
 // is not all there is under the second.
 TEST(screen_sculpt_a_dab_shown_elsewhere_walks_for_itself) {

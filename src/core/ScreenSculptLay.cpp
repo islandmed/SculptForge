@@ -356,6 +356,12 @@ struct Step {
         const uint64_t row = uint64_t(v) >> level;
         return chosen(row, level, n) == v || (more > 0 && both(row) && chosen(uint64_t(v) >> (level - 1), level - 1, n) == v);
     }
+    // What a walk for this set brings, so that every coarser one lies in it: its points, and those a coarser set falls back on where its last row isn't full
+    // (chosen(): i << level, n - 1 without its last bits). They are few, one a level at most.
+    bool brings(uint32_t v, size_t n) const {
+        const uint32_t low = std::max(level, uint32_t(std::bit_width((uint64_t(n) - 1) ^ v)));
+        return has(v, n) || (uint64_t(v) & ((uint64_t(1) << low) - 1)) == 0;
+    }
     template <class One> void of(uint64_t row, size_t n, One&& one) const { // the row's points
         const uint32_t v = chosen(row, level, n);
         one(v);
@@ -374,6 +380,9 @@ struct Step {
 };
 
 } // namespace
+
+bool ScreenSculpt::inSet(uint32_t v, uint32_t step, size_t n) { return Step(step).has(v, n); }
+bool ScreenSculpt::walkBrings(uint32_t v, uint32_t step, size_t n) { return Step(step).brings(v, n); }
 
 void ScreenSculpt::Taken::start(const Mesh& mesh, size_t every) {
     const uint32_t level = levelOf(every);
@@ -722,7 +731,7 @@ bool ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step, s
             const auto keep = [&](uint32_t v) {
                 uint32_t t = twins ? twins->at(mesh, v) : v;
                 if (t < v) std::swap(v, t); // (the lower one of a pair brings both)
-                return all.has(v, n) && (near(mesh.positions[v], from) || (t != v && near(mesh.positions[t], from))) && !loose(mesh, v);
+                return all.brings(v, n) && (near(mesh.positions[v], from) || (t != v && near(mesh.positions[t], from))) && !loose(mesh, v);
             };
             w.points.clear();
             picker_->within(center, radius, keep, w.points);
@@ -736,17 +745,14 @@ bool ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step, s
         }
         a.at = w.at, a.step = step, a.dabs = w.dabs, a.radius = w.radius;
         a.around.clear();
-        if (w.step == step) {
-            a.around = w.points;
-        } else {
-            constexpr size_t kSift = 1 << 13;
-            std::vector<std::vector<uint32_t>> parts((w.points.size() + kSift - 1) / kSift);
-            poolFor(w.points.size(), [&](size_t b, size_t e) {
-                for (size_t i = b; i < e; ++i)
-                    if (set.has(w.points[i], n)) parts[b / kSift].push_back(w.points[i]);
-            }, kSift);
-            for (const auto& of : parts) a.around.insert(a.around.end(), of.begin(), of.end());
-        }
+        // (Sifted for the walk's own set too: it brought a few points besides.)
+        constexpr size_t kSift = 1 << 13;
+        std::vector<std::vector<uint32_t>> parts((w.points.size() + kSift - 1) / kSift);
+        poolFor(w.points.size(), [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i)
+                if (set.has(w.points[i], n)) parts[b / kSift].push_back(w.points[i]);
+        }, kSift);
+        for (const auto& of : parts) a.around.insert(a.around.end(), of.begin(), of.end());
         ++gathered_.lists;
         inOrder(a.around, level, n, a.sorting, a.sortedTo);
         a.around.erase(std::unique(a.around.begin(), a.around.end()), a.around.end());

@@ -367,6 +367,8 @@ public:
     };
     Gathered gathered() const { return gathered_; }
     static inline bool walkAnew = false; // tests: a walk of its own for every list
+    static bool inSet(uint32_t v, uint32_t step, size_t n);      // (tests) whether point v of n is in the set of that step
+    static bool walkBrings(uint32_t v, uint32_t step, size_t n); // ... and whether a walk for that set brings it
     static inline std::vector<std::vector<uint32_t>>* heard = nullptr; // tests: of every gather() the list, those of it looked at, and those under the brush
     class Picker {
     public:
