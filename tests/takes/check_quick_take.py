@@ -254,9 +254,20 @@ def changes():
         fails.append("blind: the check doesn't see a Lit Sphere's contents changed")
 
 
+def begun_first(take, presses):
+    """The take, but its first presses come when the card is begun, however long the machine needs for that (a second is too short where the processor draws)."""
+    text = open(os.path.join(takes, take + ".sfui")).read()
+    text, found = re.subn(r"(?m)^(mouse_move .*\nwait 1\n)", r"\1wait_value picture_card_begun == 1 60\n", text, count=presses)
+    if found != presses:
+        fails.append(f"{take}: {found} presses after a rest found, {presses} wanted")
+    script = os.path.join(root, take + "_begun")
+    open(script + ".sfui", "w").write(text)
+    return script
+
+
 def card():
     # The card's side of a stroke's start is done ahead too, piece by piece, and is what the press would have made; without a picture taken ahead the press does it all.
-    log, _ = play("card", "quick_ahead", SF_PICTURE_AHEAD="begun")
+    log, _ = play("card", begun_first("quick_ahead", 3), SF_PICTURE_AHEAD="begun")
     # (the pen also rests where no press follows, and a view that settles takes the next picture before the last one is through: that one is let go)
     def numbers(what):
         return re.findall(r"picture stroke: number (\d+) taken at rest " + what, log)
@@ -282,7 +293,7 @@ def card():
 
 def card_changes():
     balls()
-    log, _ = play("card-changes", "quick_ahead_changes", SF_PICTURE_AHEAD="begun")
+    log, _ = play("card-changes", begun_first("quick_ahead_changes", 3), SF_PICTURE_AHEAD="begun")
     want("card-changes", log, "NOT THE SAME", 0)
     if "begun on the card ahead beside begun now: alike to the bit" not in log:
         fails.append("card-changes: nothing was begun on the card ahead")
@@ -290,7 +301,7 @@ def card_changes():
 
 def card_old():
     balls()
-    log, _ = play("card-old", "quick_ahead_changes", SF_PICTURE_AHEAD="begun-old") # (never thrown away: the same check must see an old one, after the undo)
+    log, _ = play("card-old", begun_first("quick_ahead_changes", 3), SF_PICTURE_AHEAD="begun-old") # (never thrown away: the same check must see an old one, after the undo)
     if "beside begun now: NOT THE SAME" not in log:
         fails.append("card-old: the check doesn't see what was begun on the model before the undo")
 
