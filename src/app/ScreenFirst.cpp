@@ -642,6 +642,7 @@ void App::screenFirstTwins() {
         }
         if (pictureTwinsAt_ == mesh.changeStamp) return drop();
     }
+    if (const char* v = std::getenv("SF_PICTURE_TWINS"); v && *v == '0') return; // (tests: none is made at rest, so a press comes before it)
     // Only after 1 s without a pen: a list made between two strokes of a hand would mostly be thrown away.
     const Uint64 quiet = SDL_GetTicksNS() - std::max<Uint64>(lastPenNs_, liftAt_);
     if (quiet < SDL_NS_PER_SECOND) return redrawIn(double(SDL_NS_PER_SECOND - quiet) * 1e-9);
