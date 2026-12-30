@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-30T04:37:01Z",
+ "updated": "2026-12-30T07:37:01Z",
  "note": "Aggregate counts only: by country, referrer domain, campaign tag and platform. No IPs, no per-person data.",
  "visitors": {
   "since_30d": "2026-12-01",
@@ -8,15 +8,15 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 2899
+     "visits": 2933
     },
     {
      "name": "Japan",
-     "visits": 906
+     "visits": 913
     },
     {
      "name": "Canada",
-     "visits": 833
+     "visits": 834
     },
     {
      "name": "United Kingdom",
@@ -28,7 +28,7 @@
     },
     {
      "name": "Brazil",
-     "visits": 794
+     "visits": 796
     },
     {
      "name": "Germany",
@@ -40,7 +40,7 @@
     },
     {
      "name": "India",
-     "visits": 602
+     "visits": 604
     },
     {
      "name": "Spain",
@@ -56,7 +56,7 @@
     },
     {
      "name": "Australia",
-     "visits": 323
+     "visits": 324
     },
     {
      "name": "Poland",
@@ -64,21 +64,21 @@
     },
     {
      "name": "Greece",
-     "visits": 255
+     "visits": 256
     }
    ],
    "referrers": [
     {
      "name": "Google",
-     "visits": 4201
+     "visits": 4213
     },
     {
      "name": "youtube.com",
-     "visits": 933
+     "visits": 935
     },
     {
      "name": "bing.com",
-     "visits": 507
+     "visits": 508
     },
     {
      "name": "chatgpt.com",
@@ -86,19 +86,19 @@
     },
     {
      "name": "duckduckgo.com",
-     "visits": 204
+     "visits": 205
     },
     {
      "name": "App",
      "visits": 110
     },
     {
-     "name": "site",
+     "name": "github.com",
      "visits": 78
     },
     {
-     "name": "github.com",
-     "visits": 77
+     "name": "site",
+     "visits": 78
     },
     {
      "name": "Yahoo",
@@ -118,7 +118,7 @@
     },
     {
      "name": "Yandex",
-     "visits": 40
+     "visits": 41
     },
     {
      "name": "t.co",
@@ -191,11 +191,11 @@
      "visits": 3
     }
    ],
-   "direct": 3169,
+   "direct": 3197,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 1929
+     "clicks": 1934
     },
     {
      "name": "macOS",
@@ -211,7 +211,7 @@
     },
     {
      "name": "Bridge plug-in",
-     "clicks": 94
+     "clicks": 95
     }
    ]
   },
@@ -219,15 +219,15 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 10114
+     "visits": 10148
     },
     {
      "name": "Japan",
-     "visits": 3676
+     "visits": 3683
     },
     {
      "name": "Brazil",
-     "visits": 3238
+     "visits": 3240
     },
     {
      "name": "Germany",
@@ -235,7 +235,7 @@
     },
     {
      "name": "Canada",
-     "visits": 2743
+     "visits": 2744
     },
     {
      "name": "France",
@@ -247,7 +247,7 @@
     },
     {
      "name": "India",
-     "visits": 2403
+     "visits": 2405
     },
     {
      "name": "Italy",
@@ -275,25 +275,25 @@
     },
     {
      "name": "Mexico",
-     "visits": 979
+     "visits": 981
     }
    ],
    "referrers": [
     {
      "name": "Google",
-     "visits": 15667
+     "visits": 15679
     },
     {
      "name": "youtube.com",
-     "visits": 9793
+     "visits": 9795
     },
     {
      "name": "bing.com",
-     "visits": 1630
+     "visits": 1631
     },
     {
      "name": "duckduckgo.com",
-     "visits": 766
+     "visits": 767
     },
     {
      "name": "chatgpt.com",
@@ -301,7 +301,7 @@
     },
     {
      "name": "github.com",
-     "visits": 451
+     "visits": 452
     },
     {
      "name": "facebook.com",
@@ -309,7 +309,7 @@
     },
     {
      "name": "modelinghappy.com",
-     "visits": 359
+     "visits": 362
     },
     {
      "name": "Instagram",
@@ -329,7 +329,7 @@
     },
     {
      "name": "Yandex",
-     "visits": 196
+     "visits": 197
     },
     {
      "name": "blendernation.com",
@@ -402,15 +402,15 @@
      "visits": 8
     }
    ],
-   "direct": 11070,
+   "direct": 11098,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 8258
+     "clicks": 8263
     },
     {
      "name": "Bridge plug-in",
-     "clicks": 1298
+     "clicks": 1299
     },
     {
      "name": "macOS",
