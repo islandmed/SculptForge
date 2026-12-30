@@ -903,7 +903,7 @@ void App::screenFirstLay(PictureStroke& p) {
     // The mirrored points, each with its twin: the pen may not wait for them, the lay does.
     pictureScratch_.twins = nullptr;
     if (p.copy) {
-        // Being made aside: that one, not a second beside it. (While strokes are laid it is this thread's: screenFirstTwins.) It never lands without: its points would have no twins for good.
+        // Being made aside: that one, not a second beside it. (Only once its thread runs: the copy before it goes on only while the pen rests, and who draws on would wait for that.) (While strokes are laid it is this thread's: screenFirstTwins.) It never lands without: its points would have no twins for good.
         if (PictureTwinsAhead& a = pictureTwinsAhead_; a.making.valid() && a.stamp == doc_.mesh.triangleStamp && a.copy.m == p.copy->m && a.copy.pivot == p.copy->pivot && (!pictureTwins_ || !pictureTwins_->fits(doc_.mesh, *p.copy))) {
             const Uint64 t1 = SDL_GetTicksNS();
             while (a.making.wait_for(std::chrono::milliseconds(2)) != std::future_status::ready)
