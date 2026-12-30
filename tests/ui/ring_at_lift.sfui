@@ -21,11 +21,11 @@ wait_idle 30
 
 # Pen down near the ball's left side: the ring leans with it. (The first read sets the count of flat rings back.)
 env SF_MOVE_LAY_MS held
-hover_window 0.42 0.45
+hover_window 0.28 0.45
 wait 0.3
 expect_value surface_cursor == 1
 remember surface_cursor_flat before
-view_drag 0.42 0.45 0.42 0.55 0.3
+view_drag 0.28 0.45 0.28 0.54 0.3
 wait 0.3
 expect_value picture_strokes_waiting == 1
 expect_value surface_cursor == 1
@@ -33,12 +33,12 @@ remember surface_cursor_tilt held
 expect_value surface_cursor_tilt > 15
 expect_value surface_cursor_flat == 0
 
-# The pen goes elsewhere on the ball while the stroke is held, and draws the next one: never flat.
-hover_window 0.48 0.50
+# The pen goes to the middle of the ball while the stroke is held, and draws the next one there: never flat.
+hover_window 0.41 0.54
 wait 0.3
 expect_value surface_cursor == 1
 expect_value surface_cursor_tilt < 15
-view_drag 0.41 0.47 0.42 0.55 0.3
+view_drag 0.41 0.47 0.41 0.54 0.3
 wait 0.3
 expect_value picture_strokes_waiting == 2
 expect_value surface_cursor == 1
@@ -49,6 +49,8 @@ env SF_MOVE_LAY_MS 0
 wait_value picture_strokes_waiting == 0 60
 wait_value stroke_draining == 0 60
 wait_idle 30
+hover_window 0.28 0.54
+wait 0.3
 expect_value surface_cursor == 1
 expect_value surface_cursor_flat == 0
 expect_value surface_cursor_tilt > $held*0.7
@@ -87,7 +89,7 @@ expect_value surface_cursor_tilt > $down-2
 expect_value surface_cursor_tilt < $down+2
 
 # Beside the model it is the flat ring, and the count sees it.
-hover_window 0.30 0.30
+hover_window 0.24 0.25
 wait 0.3
 expect_value surface_cursor == 0
 expect_value surface_cursor_flat > 0

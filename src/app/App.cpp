@@ -6717,18 +6717,30 @@ SurfaceUnder App::shownSurface(float x, float y, glm::vec3& at) const {
     const CanvasRect c = canvasRect();
     const int h = int(pic.height()), w = h > 0 ? int(pic.start().size() / size_t(h)) : 0;
     if (w <= 0 || !(c.h > 0.0f)) return {};
-    const auto place = [&pic, c, w, h](float px, float py, glm::vec3& on) {
+    const auto place = [&pic, c, w, h](float px, float py, bool middle, glm::vec3& on) { // (middle: of the pixel, where its depth was taken)
         const float scale = float(h) / c.h, u = (px - c.x) * scale, v = (c.h - (py - c.y)) * scale;
         if (!(u >= 0.0f && v >= 0.0f && u < float(w) && v < float(h))) return false;
         const float z = pic.start()[size_t(int(v)) * size_t(w) + size_t(int(u))];
         if (!(z > ScreenSculpt::kBackground)) return false;
-        on = pic.place(u, v, z);
+        on = middle ? pic.place(std::floor(u) + 0.5f, std::floor(v) + 0.5f, z) : pic.place(u, v, z);
         return true;
     };
-    if (!place(x, y, at)) return {};
-    return [this, place](const glm::vec3& q, const glm::vec3&, float reach, glm::vec3& on) {
-        ImVec2 px;
-        return partProject(q, px) && place(px.x, px.y, on) && glm::distance(q, on) <= reach; // (further: another shell, or past an edge)
+    if (!place(x, y, false, at)) return {};
+    // Along `axis`, as the mesh is asked: the pixel over `q` shows a place beside that line where the surface leans from the view, so from there to the line and again.
+    return [this, place](const glm::vec3& q, const glm::vec3& axis, float reach, glm::vec3& on) {
+        glm::vec3 seen;
+        on = q;
+        for (int step = 0; step < 8; ++step) {
+            ImVec2 px;
+            if (!partProject(on, px) || !place(px.x, px.y, true, seen)) return false;
+            const float along = glm::dot(seen - q, axis);
+            if (std::abs(along) > reach) return false; // (another shell, or past an edge)
+            const glm::vec3 next = q + axis * along;
+            const float moved = glm::distance(next, on);
+            on = next;
+            if (moved < 0.01f * reach) return true;
+        }
+        return glm::distance(seen, on) < 0.1f * reach; // (steep to the line: near enough, or not at all)
     };
 }
 
@@ -6747,7 +6759,8 @@ bool App::drawSurfaceCursor(ImDrawList* dl, float x, float y, float radiusPx, fl
     // A steady normal over the brush's area (32 rays), then the ring and the Falloff ring as true circles in
     // that plane (#88): no per-point pressing, so bumps can't bend or break the ring. Never a pass over the mesh.
     const glm::vec3 toEye = partCamera().ortho ? -partCamera().forward() : glm::normalize(partCamera().position() - hit.position);
-    const glm::vec3 n = moving ? surfaceCursorNormal(hit.position, toEye, radius, 8, shown) : surfaceCursorNormal(doc_.mesh, doc_.bvh, hit, radius);
+    // (from the picture: about where it faces from a small ring first, as the mesh's own normal says it)
+    const glm::vec3 n = moving ? surfaceCursorNormal(hit.position, surfaceCursorNormal(hit.position, toEye, 0.25f * radius, 8, shown), radius, 8, shown) : surfaceCursorNormal(doc_.mesh, doc_.bvh, hit, radius);
     surfaceCursorTilt_ = glm::degrees(std::acos(std::clamp(glm::dot(n, toEye), -1.0f, 1.0f)));
     surfaceCursorCircle(hit.position, n, radius, 64, cursorRing_);
     surfaceCursorCircle(hit.position, n, radius * focalRingFraction(focal), 48, cursorInner_);
