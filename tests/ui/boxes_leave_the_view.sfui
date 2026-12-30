@@ -158,6 +158,33 @@ run undo
 wait_idle 30
 expect_value undo_steps == 0
 
+# Space held (Preferences > Input), up again before the press has its turn: the view turns, and no stroke is laid.
+click "Preferences##palette.preferences"
+click "Input##preferences.input"
+click "Hold Space and drag to move the camera##input.space_camera"
+expect_value space_camera == 1
+key escape
+camera 0 0
+wait_idle 30
+wait 0.3
+view_drag 0.39 0.50 0.50 0.55 0.3
+expect_value stroke_draining == 1
+remember camera_yaw v
+key_down space
+drag_path 0.44 0.56 0.54 0.62 view S=0.3 keep
+expect_value stroke_draining == 1
+release
+key_up space
+wait_value strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait 0.3
+expect_value camera_yaw != $v
+expect_value undo_steps == 1
+run undo
+wait_idle 30
+expect_value undo_steps == 0
+
 # And without such keys Ctrl still draws its box at once (Masking's rectangle).
 camera 0 0
 wait_idle 30

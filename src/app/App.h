@@ -4944,6 +4944,8 @@ private:
         bool penEraser, inputPen, wintabPen;
         float tiltX, tiltY;
         PenPressureTracker pen;
+        int navHold;          // a Hold to orbit / pan / zoom key (navHoldMove_): up again by the replay, the drag was the view's all the same
+        bool space, altFirst; // Space, and Maya's Alt before Ctrl
         // The view and the brush it was drawn with. (Commands wait behind the press, drainQueue_; the wheel, the view, the sliders and a brush picked don't.)
         struct Drawn {
             Camera camera;

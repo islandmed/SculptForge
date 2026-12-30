@@ -426,7 +426,7 @@ bool App::settleStrokes() {
 
 App::HeldPointer App::heldNow(HeldPointer::Kind kind, float x, float y, float dx, float dy, Uint8 button, bool fromPen) const {
     return {kind,      x,           y,          dx,            dy,         button,    fromPen,   pointerEventNs_ ? pointerEventNs_ : SDL_GetTicksNS(),
-            SDL_GetModState(), penButtons_, penEraser_, lastInputPen_, wintabPen_, penTiltX_, penTiltY_, penTracker_,
+            SDL_GetModState(), penButtons_, penEraser_, lastInputPen_, wintabPen_, penTiltX_, penTiltY_, penTracker_, navHoldMove_, spaceHeld_, altBeforeCtrl_,
             {camera_, canvasRect(), radiusPx_, worldRadius_, worldSyncedPx_, worldSize_, strength_, smoothStrength_, focalShift_, symmetry_}};
 }
 
@@ -455,6 +455,9 @@ void App::applyHeld(const HeldPointer& h) {
     penTiltX_ = h.tiltX;
     penTiltY_ = h.tiltY;
     penTracker_ = h.pen;
+    navHoldMove_ = h.navHold;
+    spaceHeld_ = h.space;
+    altBeforeCtrl_ = h.altFirst;
 }
 
 void App::applyDrawn(const HeldPointer::Drawn& d) {
