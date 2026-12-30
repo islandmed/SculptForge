@@ -13,6 +13,18 @@
 
 namespace sf {
 
+// A press's own frame takes no share: the press places its first dab there, and the share was some 8 ms on top of it (28M). One frame for a press, so quick
+// presses can't starve the landing.
+struct PressFrame {
+    bool down = false;
+    // Once a frame, with whether a stroke is being drawn: true in the frame it began.
+    bool begins(bool stroking) {
+        const bool first = stroking && !down;
+        down = stroking;
+        return first;
+    }
+};
+
 class AfterLift {
 public:
     enum class Do { Nothing, Share, BigShare, Wait, Swap, AllAtOnce, FullSync };

@@ -111,3 +111,13 @@ TEST(after_lift_slow_shares_end_the_spreading_only_when_they_come_again) {
     a.laidOutAnew();
     CHECK(a.spreads());
 }
+
+TEST(after_lift_leaves_a_presss_own_frame_alone) {
+    PressFrame p;
+    CHECK(!p.begins(false));
+    CHECK(p.begins(true));
+    CHECK(!p.begins(true)); // one frame for a press, however long it is held
+    CHECK(!p.begins(false));
+    CHECK(p.begins(true));
+}
+
