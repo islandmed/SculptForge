@@ -7520,6 +7520,17 @@ long long Renderer::pointsOff(uint32_t id, const Mesh& mesh) {
     return off;
 }
 
+long long Renderer::boundsOff(uint32_t id, const Mesh& mesh) {
+    const MeshSlot* s = slotOf(id);
+    if (!s || s->micro || s->fresh || s->bounds.size() != s->order.clusters().size()) return -1;
+    long long off = 0;
+    for (uint32_t c = 0; c < s->bounds.size(); ++c) {
+        const ClusterBounds is = clusterBounds(mesh, s->order, c), &has = s->bounds[c];
+        off += is.center != has.center || is.radius != has.radius || is.axis != has.axis || is.coneAngle != has.coneAngle;
+    }
+    return off;
+}
+
 long long Renderer::cavityCopyMismatches(uint32_t id, const Mesh& mesh) {
     MeshSlot* found = nullptr;
     for (MeshSlot& s : slots_)
@@ -7619,8 +7630,12 @@ void Renderer::refineStrokeBounds(uint32_t id, const Mesh& mesh) {
     for (MeshSlot& s : slots_)
         if (s.id == id) found = &s;
     if (!found) return;
+    // The stroke's last points are on their way in shares, with the exact bounds of all it moved (refineStrokeBoundsInto): the swap sets both. Until then
+    // the card draws from the points it has, which the quick bounds are of. (Worked out here once more: 30 to 100 ms of the lift at 28 million triangles.)
+    if (spreading() && spread_.up.id == id && spread_.up.exact) return;
     std::fill(found->looseMark.begin(), found->looseMark.end(), 0);
     if (found->looseClusters.empty()) return;
+    ++boundsMadeOnMain_;
     MeshSlot& s = *found;
     std::sort(s.looseClusters.begin(), s.looseClusters.end());
     s.looseClusters.erase(std::unique(s.looseClusters.begin(), s.looseClusters.end()), s.looseClusters.end());

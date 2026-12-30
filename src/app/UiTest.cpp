@@ -3750,10 +3750,12 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(std::count(app_.gizmo_.gpu.begin(), app_.gizmo_.gpu.end(), uint8_t(1)));
     if (name == "render_patches") return double(app_.renderer_.patchCount(app_.doc_.parts[size_t(app_.doc_.activePart)].id));
     // A stroke is on its way: its thread has the mesh and the levels (hands off), and before it starts these would look at the state before the stroke.
-    if ((name == "after_lift_points_off" || name == "coarse_off") &&
+    if ((name == "after_lift_points_off" || name == "after_lift_bounds_off" || name == "coarse_off") &&
         (app_.solverBusy() || app_.strokeFinishing_ || !app_.dabQueue_.empty() || app_.picture_ || !app_.pictureStrokes_.empty() || app_.afterLiftBusy()))
         return -1.0;
     if (name == "after_lift_points_off") return double(app_.renderer_.pointsOff(app_.doc_.meshKey(app_.doc_.activePart), app_.displayedMesh()));
+    if (name == "after_lift_bounds_off") return double(app_.renderer_.boundsOff(app_.doc_.meshKey(app_.doc_.activePart), app_.displayedMesh()));
+    if (name == "bounds_made_on_main") return double(app_.renderer_.boundsMadeOnMain());
     if (name == "coarse_off") return double(app_.renderer_.coarseOff(app_.doc_.meshKey(app_.doc_.activePart), app_.displayedMesh())); // -1: none, or some owed
     if (name == "coarse_made_on_main") return double(app_.renderer_.coarseMadeOnMain());
     if (name == "coarse_made_beside") return double(app_.renderer_.coarseMadeBeside());

@@ -535,6 +535,8 @@ public:
     int spreadCount(int what) const { return what == 0 ? spread_.landings : what == 1 ? spread_.inOneGo : what == 2 ? spread_.fullSyncs : what == 3 ? spread_.early : int(spread_.lasted); } // tests
     // Tests: GPU slots of the Part whose position isn't the mesh's (half a stroke, an old one); -1 while it is drawn another way.
     long long pointsOff(uint32_t id, const Mesh& mesh);
+    long long boundsOff(uint32_t id, const Mesh& mesh); // ... and clusters whose culling bounds aren't the exact ones
+    size_t boundsMadeOnMain() const { return boundsMadeOnMain_; } // strokes whose exact bounds refineStrokeBounds worked out
     // The stroke uploads gave the clusters they moved quick culling bounds (around their vertices' boxes, which
     // packing finds anyway, without the normal cone, so they are never culled as facing away); at the stroke's
     // end this works out the exact ones (GL thread, the mesh no longer changing).
@@ -784,6 +786,7 @@ private:
         bool handedOver = false; // in this frame: its first share goes in the next
     } spread_;
     bool coarseHold_ = false;
+    size_t boundsMadeOnMain_ = 0;
     size_t coarseMadeOnMain_ = 0, coarseMadeBeside_ = 0, coarseNewGrid_ = 0, coarseGivenUp_ = 0;
     size_t waitingOnMesh_ = 0, drawnTwice_ = 0;
     bool persistentUpload_ = false; // setPersistentUpload
