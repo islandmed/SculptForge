@@ -149,6 +149,9 @@ public:
     };
     // `of` (below 0: not there) asked once a point, whoever asks: the planes' points and the pen's ray share the answers. A point's own asker one at a time.
     static Weight askedOnce(Weight of, size_t points);
+    // The order a plane's sums go in, to the bit, for points of the set of one in 2^level of a mesh of n: by point number; where the rows of 2^level are few, row by row
+    // and within one its own point before its halves'. (`room`, `other`: anything, for the next time too.)
+    static void inOrder(std::vector<uint32_t>& points, uint32_t level, size_t n, std::vector<uint64_t>& room, std::vector<uint64_t>& other);
     void ground(const Mesh& mesh, const Press& press, Taken* taken = nullptr) {
         pairs_ = press.twins;
         ground(mesh, press.each, press.brush ? &*press.brush : nullptr, press.weight, press.edges, press.shown, taken, press.twins.get(), press.imageWeight);

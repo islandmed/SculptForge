@@ -9,7 +9,10 @@
 #include "core/FocusDetail.h"
 #include "core/Micro.h"
 #include "core/Primitives.h"
+#include "core/Parts.h"
 #include "core/ScreenSculpt.h"
+#include "core/ScreenSculptCover.h"
+#include "core/ScreenSculptLeans.h"
 #include "core/Stroke.h"
 #include "core/Symmetry.h"
 #include "core/ThreadPool.h"
@@ -1213,63 +1216,152 @@ TEST(screen_sculpt_a_pen_that_slides_from_sparse_ground_into_dense_asks_for_no_m
     ScreenSculpt::kEnough = enough;
 }
 
-// Of a dense model a dab asks for some twenty thousand points, looked at and taken on the threads: with 2, 4 or 8 of them the planes are those of one, to the bit, with and without
-// an image, with and without a mask of its own on each side.
-TEST(screen_sculpt_a_dabs_points_asked_on_many_threads_are_those_of_one) {
-    const Ball ball(8); // (650000 points, some 20000 under the brush)
+namespace {
+
+// Six dabs on a dense model, each asking it for some twenty thousand points: with 2, 4 or 8 threads their planes are those of one, to the bit.
+void sameOnAnyThreads(const char* name, const Ball& ball, const Mesh& model, const BVH& tree, const ScreenSculpt::Press& how, const SymCopy* copy) {
     const float mid = kSize * 0.5f;
+    const std::vector<float> depth = ScreenSculpt::castDepth(ball.v, {0, 0, kSize, kSize}, Ball::by(model, tree));
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        std::vector<ScreenSculpt::OnMesh> alone;
+        size_t underOne = 0;
+        for (const int threads : {1, 2, 4, 8}) {
+            ThreadPool own(threads);
+            const PoolInstead instead(own);
+            ScreenSculpt::Dab d;
+            d.radius = 50.0f, d.strength = 0.8f, d.brush = brush, d.x = mid + 30.0f, d.y = mid - 40.0f;
+            ScreenSculpt::Press press = how;
+            press.each = 64, press.brush = d;
+            // (its answers kept for the stroke, as the app has them: none from the thread count before)
+            if (press.atReach) press.atReach = ScreenSculpt::askedOnce(press.atReach, model.vertexCount());
+            if (press.imageAtReach) press.imageAtReach = ScreenSculpt::askedOnce(press.imageAtReach, model.vertexCount());
+            ScreenSculpt pic;
+            CHECK(pic.begin(ball.v, depth));
+            pic.roam();
+            if (copy) CHECK(pic.mirror(*copy));
+            pic.pickWith(std::make_shared<PicturePick>(from, model, tree, press.weight, press.atReach, press.imageWeight, press.imageAtReach));
+            pic.ground(model, press);
+            for (int i = 0; i < 6; ++i, d.x += 4.0f, d.y += 7.0f) CHECK(pic.dab(d));
+            CHECK(pic.asks() && pic.scarce() == 0);
+            const std::vector<ScreenSculpt::OnMesh> dabs = pic.onMesh(nullptr, nullptr);
+            const size_t under = pic.gathered().reached;
+            CHECK(dabs.size() == 6 && under > 4 * 4096); // (enough for the threads)
+            if (threads == 1) {
+                alone = dabs, underOne = under;
+                continue;
+            }
+            CHECK(under == underOne && dabs.size() == alone.size());
+            size_t unlike = 0;
+            for (size_t i = 0; i < std::min(dabs.size(), alone.size()); ++i) {
+                const PlaneKernel &a = alone[i].kernel, &b = dabs[i].kernel;
+                unlike += !(a.areaNormal == b.areaNormal && a.areaCenter == b.areaCenter && a.center == b.center && alone[i].uneven == dabs[i].uneven);
+                if (!alone[i].uneven || !dabs[i].uneven) continue;
+                const PlaneKernel p = alone[i].other().kernel, q = dabs[i].other().kernel;
+                unlike += !(p.areaNormal == q.areaNormal && p.areaCenter == q.areaCenter);
+            }
+            std::printf("  %s, %s, %d threads: %zu points under the last dab, %zu planes unlike\n", name, brushName(brush), threads, under, unlike);
+            CHECK(unlike == 0);
+        }
+    }
+}
+
+SymCopy acrossX() {
     Symmetry sym;
     sym.x = true;
-    const SymCopy copy = symmetryCopies(sym)[1];
+    return symmetryCopies(sym)[1];
+}
+
+} // namespace
+
+TEST(screen_sculpt_a_dabs_points_asked_on_many_threads_are_those_of_one) {
+    const Ball ball(8); // (650000 points, some 20000 under the brush)
+    const SymCopy copy = acrossX();
     Mesh model = ball.mesh;
     model.clearDirty();
     BVH tree;
     tree.build(model);
     tree.addVertexOwners(model);
     const auto twins = ScreenSculpt::twins(model, copy);
-    PicturePickFrom from;
-    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
-    from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
-    const ScreenSculpt::Weight mask = [&](uint32_t v) { return std::clamp(0.6f + 2.0f * model.positions[v].y, 0.0f, 1.0f); };
-    const ScreenSculpt::Weight imageMask = [&](uint32_t v) { return std::clamp(0.5f - 2.0f * model.positions[v].y, 0.0f, 1.0f); };
     for (const bool mirrored : {false, true})
-        for (const bool masked : {false, true})
-            for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
-                std::vector<ScreenSculpt::OnMesh> alone;
-                size_t underOne = 0;
-                for (const int threads : {1, 2, 4, 8}) {
-                    ThreadPool own(threads);
-                    const PoolInstead instead(own);
-                    ScreenSculpt::Dab d;
-                    d.radius = 50.0f, d.strength = 0.8f, d.brush = brush, d.x = mid + 30.0f, d.y = mid - 40.0f;
-                    ScreenSculpt pic;
-                    CHECK(pic.begin(ball.v, ball.cast(model)));
-                    pic.roam();
-                    if (mirrored) CHECK(pic.mirror(copy));
-                    ScreenSculpt::Press press{64, d, masked ? mask : ScreenSculpt::Weight{}, false, {}, {}, {}};
-                    if (mirrored) press.imageWeight = masked ? imageMask : ScreenSculpt::Weight{}, press.twins = twins;
-                    pic.pickWith(std::make_shared<PicturePick>(from, model, tree, press.weight, press.atReach, press.imageWeight, press.imageAtReach));
-                    pic.ground(model, press);
-                    for (int i = 0; i < 6; ++i, d.x += 4.0f, d.y += 7.0f) CHECK(pic.dab(d));
-                    CHECK(pic.asks() && pic.scarce() == 0);
-                    const std::vector<ScreenSculpt::OnMesh> dabs = pic.onMesh(nullptr, nullptr);
-                    const size_t under = pic.gathered().reached;
-                    CHECK(dabs.size() == 6 && under > 4 * 4096); // (enough for the threads)
-                    if (threads == 1) {
-                        alone = dabs, underOne = under;
-                        continue;
-                    }
-                    CHECK(under == underOne && dabs.size() == alone.size());
-                    size_t unlike = 0;
-                    for (size_t i = 0; i < std::min(dabs.size(), alone.size()); ++i) {
-                        const PlaneKernel &a = alone[i].kernel, &b = dabs[i].kernel;
-                        unlike += !(a.areaNormal == b.areaNormal && a.areaCenter == b.areaCenter && a.center == b.center && alone[i].uneven == dabs[i].uneven);
-                        if (!alone[i].uneven || !dabs[i].uneven) continue;
-                        const PlaneKernel p = alone[i].other().kernel, q = dabs[i].other().kernel;
-                        unlike += !(p.areaNormal == q.areaNormal && p.areaCenter == q.areaCenter);
-                    }
-                    std::printf("  %s%s%s, %d threads: %zu points under the last dab, %zu planes unlike\n", brushName(brush), mirrored ? ", mirrored" : "", masked ? ", a mask" : "", threads, under, unlike);
-                    CHECK(unlike == 0);
+        for (const bool masked : {false, true}) {
+            ScreenSculpt::Press press;
+            if (masked) press.weight = [&](uint32_t v) { return std::clamp(0.6f + 2.0f * model.positions[v].y, 0.0f, 1.0f); };
+            if (masked && mirrored) press.imageWeight = [&](uint32_t v) { return std::clamp(0.5f - 2.0f * model.positions[v].y, 0.0f, 1.0f); };
+            if (mirrored) press.twins = twins;
+            sameOnAnyThreads(mirrored ? masked ? "mirrored, a mask on each side" : "mirrored" : masked ? "a mask" : "plain", ball, model, tree, press, mirrored ? &copy : nullptr);
+        }
+}
+
+// ... and with an eye before the skin on each side, within the brush: each point asks a ray whether that covers it, and points on several threads share their corners.
+TEST(screen_sculpt_a_dabs_covered_points_asked_on_many_threads_are_those_of_one) {
+    const Ball ball(8);
+    const SymCopy copy = acrossX();
+    const Mesh eye = makeIcosphere(5);
+    Mesh model = ball.mesh;
+    for (const float side : {1.0f, -1.0f}) { // (the other's image: its triangles turned round)
+        const uint32_t first = uint32_t(model.positions.size());
+        for (const glm::vec3& p : eye.positions) model.positions.push_back((0.1f * p + glm::vec3(0.45f, 0.0f, 1.15f)) * glm::vec3(side, 1.0f, 1.0f));
+        for (const auto& t : eye.triangles) model.triangles.push_back((side > 0.0f ? t : glm::uvec3(t.x, t.z, t.y)) + first);
+    }
+    model.rebuildTopology();
+    model.recomputeAllNormals();
+    model.clearDirty();
+    BVH tree;
+    tree.build(model);
+    tree.addVertexOwners(model);
+    const auto twins = ScreenSculpt::twins(model, copy);
+    const auto depth = std::make_shared<const std::vector<float>>(ScreenSculpt::castDepth(ball.v, {0, 0, kSize, kSize}, Ball::by(model, tree)));
+    const std::shared_ptr<const Shells> shells = shellsIn(model);
+    CHECK(shells->count == 3);
+    for (const bool mirrored : {false, true}) {
+        const CoveredShells own(model, tree, ball.v, depth, shells, 0.32f), image(model, tree, viewOfImage(ball.v, copy), nullptr, shells, 0.32f);
+        ScreenSculpt::Press press;
+        press.atReach = [&](uint32_t v) { return own(v) ? PictureWeights::kCovered : 1.0f; };
+        if (mirrored) press.imageAtReach = [&](uint32_t v) { return image(v) ? PictureWeights::kCovered : 1.0f; }, press.twins = twins;
+        sameOnAnyThreads(mirrored ? "an eye on each side, mirrored" : "an eye", ball, model, tree, press, mirrored ? &copy : nullptr);
+        std::printf("  covered of all asked: %zu, on the image's side %zu\n", own.found(), image.found());
+        CHECK(own.found() > 100 && (!mirrored || image.found() > 100));
+    }
+}
+
+// The order a plane's sums go in is the one std::sort gave them, in both of its forms (by point number; row by row where the rows are few), for short lists and long.
+TEST(screen_sculpt_a_dabs_points_are_in_the_order_they_always_were) {
+    const auto chosen = [](uint64_t i, uint32_t level, size_t n) { // (as ScreenSculptLay.cpp picks a row's point)
+        uint64_t v = i;
+        for (uint32_t l = level; l > 0; --l) v = 2 * v + ((((v << 5) + l) * 0x9E3779B97F4A7C15ull) >> 63);
+        return uint32_t(v < n ? v : i << level);
+    };
+    std::vector<uint64_t> room, other;
+    uint64_t seed = 1;
+    const auto next = [&](uint64_t below) { return (seed = seed * 6364136223846793005ull + 1442695040888963407ull) % (below << 20) >> 20; };
+    size_t byNumber = 0, byRow = 0;
+    for (const size_t n : {size_t(70001), size_t(3600007), size_t(28000003)})
+        for (const uint32_t level : {0u, 1u, 3u, 4u, 5u, 7u, 9u})
+            for (const size_t many : {size_t(0), size_t(1), size_t(700), size_t(2047), size_t(2048), size_t(9000), size_t(79000)}) {
+                const size_t rows = (n + (size_t(1) << level) - 1) >> level;
+                std::vector<uint32_t> points;
+                for (size_t i = 0; i < many; ++i) { // (points of the set: a row's own, or that of one of its halves; some twice, as a mirrored dab's list has them)
+                    const uint64_t row = next(rows), half = 2 * row + next(2);
+                    const bool own = level == 0 || next(2) == 0 || half << (level - 1) >= n;
+                    points.push_back(own ? chosen(row, level, n) : chosen(half, level - 1, n));
                 }
+                std::vector<uint32_t> was = points;
+                if (rows <= size_t(1) << 18 && level > 0) {
+                    ++byRow;
+                    const auto place = [&](uint32_t v) {
+                        const uint64_t row = uint64_t(v) >> level;
+                        return row * 4 + (chosen(row, level, n) == v ? 0u : 1u + uint32_t((uint64_t(v) >> (level - 1)) & 1u));
+                    };
+                    std::sort(was.begin(), was.end(), [&](uint32_t x, uint32_t y) { return place(x) < place(y); });
+                } else {
+                    ++byNumber;
+                    std::sort(was.begin(), was.end());
+                }
+                ScreenSculpt::inOrder(points, level, n, room, other);
+                CHECK(points == was);
             }
+    CHECK(byNumber > 20 && byRow > 20);
 }

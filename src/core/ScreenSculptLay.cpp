@@ -675,12 +675,21 @@ template <class Key> static void sorted(std::vector<uint32_t>& all, std::vector<
     for (size_t i = 0; i < all.size(); ++i) all[i] = uint32_t(room[i]);
 }
 
+void ScreenSculpt::inOrder(std::vector<uint32_t>& points, uint32_t level, size_t n, std::vector<uint64_t>& room, std::vector<uint64_t>& other) {
+    if ((n + (size_t(1) << level) - 1) >> level <= size_t(1) << 18 && level > 0)
+        sorted(points, room, other, 20, [&](uint32_t v) {
+            const uint64_t row = uint64_t(v) >> level;
+            return uint32_t(row * 4 + (chosen(row, level, n) == v ? 0u : 1u + uint32_t((uint64_t(v) >> (level - 1)) & 1u)));
+        });
+    else sorted(points, room, other, std::bit_width(n), [](uint32_t v) { return v; });
+}
+
 bool ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step, size_t most) {
     const Step set(step);
     const uint32_t level = set.level;
     Asking& a = asking_;
     const Mesh& mesh = *a.mesh;
-    const size_t n = mesh.vertexCount(), rows = (n + (size_t(1) << level) - 1) >> level;
+    const size_t n = mesh.vertexCount();
     const Twins* const twins = a.twins.get();
     const glm::vec3 image = twins ? copy_.point(center) : center;
     const auto near = [&](const glm::vec3& x, float radius) {
@@ -713,15 +722,7 @@ bool ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step, s
             a.around.insert(a.around.end(), there.begin(), there.end());
             for (uint32_t& v : a.around) v = std::min(v, twins->at(mesh, v));
         }
-        // The order the sums go in, to the bit: by point number; where the rows are few, row by row and within one as Step::of has them.
-        if (rows <= size_t(1) << 18 && level > 0) {
-            sorted(a.around, a.sorting, a.sortedTo, 20, [&](uint32_t v) {
-                const uint64_t row = uint64_t(v) >> level;
-                return uint32_t(row * 4 + (chosen(row, level, n) == v ? 0u : 1u + uint32_t((uint64_t(v) >> (level - 1)) & 1u)));
-            });
-        } else {
-            sorted(a.around, a.sorting, a.sortedTo, std::bit_width(n), [](uint32_t v) { return v; });
-        }
+        inOrder(a.around, level, n, a.sorting, a.sortedTo);
         a.around.erase(std::unique(a.around.begin(), a.around.end()), a.around.end());
         a.twin.clear();
         if (twins) { // (each beside its twin, as ground() has them: the sums of both sides have the same terms in the same order)
