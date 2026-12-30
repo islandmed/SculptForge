@@ -859,6 +859,7 @@ void App::moveSetReady(bool atOnce) {
     moveBegun(moveSet_.params, moveSet_.ms);
     const Uint64 lift = liveMove_.lift;
     if (moveSet_.ready) liveMoveBegin(moveSet_.params, true);
+    else if (moveSet_.onCard) grabStill_ = grabField_.still;
     liveMove_.lift = lift;
     if (liveMove_.active) liveMove_.delta = pulled;
     else if (!still) { // (what the card can't hold moves the mesh, as any such Move: all of the way so far at once)
@@ -889,9 +890,10 @@ bool App::liveMoveWeights() {
     static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
     const auto t0 = std::chrono::steady_clock::now();
     const char* from = std::getenv("SF_MOVE_FORMULA_FROM"); // (tests: the falloff's formula on small grabs too; as many points a copy)
+    grabField_.still = false;
     grabField_.formulaFrom = from && *from ? size_t(std::max(1LL, std::atoll(from))) : GrabField::kFormulaFrom;
     if (doc_.mesh.topologyDirty || !doc_.mesh.changedTriangles.empty() || !doc_.sculptor.grabField(doc_.mesh, grabField_)) {
-        if (log) SDL_Log("move: not on the graphics card (%zu points)", doc_.sculptor.grabVertices());
+        if (log) SDL_Log("move: %s (%zu points)", grabField_.still ? "every point under the brush is held, nothing moves" : "not on the graphics card", doc_.sculptor.grabVertices());
         return false;
     }
     liveMoveWeightsMs_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();

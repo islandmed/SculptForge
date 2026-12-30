@@ -20,6 +20,7 @@ constexpr float kSizeMax = 16382.0f;                     // 14 bits, 0: none
 } // namespace
 
 void GrabField::clear() {
+    still = false;
     if (verts.size() * 4 > code.size()) std::fill(code.begin(), code.end(), 0u);
     else
         for (uint32_t v : verts) code[v] = 0;
@@ -282,6 +283,7 @@ bool Sculptor::grabField(const Mesh& mesh, GrabField& out) {
     }
     size_t total = 0;
     for (const Run& r : runs) total += r.verts.size();
+    if (total == 0) return out.still = true, false;
     if (total >= (size_t(1) << (32 - GrabField::kCountBits))) return false;
     if (runs.size() == 1) { // (no other copy: the list is the codes)
         out.verts = std::move(runs[0].verts);

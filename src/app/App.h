@@ -1074,6 +1074,7 @@ private:
     static bool liveMoveHeld(); // tests: SF_MOVE_HOLD=1, the card's points stay on their way
     bool grabPending_ = false; // Move: positions moved, normals and BVH not yet (queueGrab / flushGrab, once a frame)
     std::vector<glm::vec3> grabQueued_; // Move in the app's loop: the pointer's moves since the last frame, not yet applied
+    bool grabStill_ = false; // Move: every point under the brush is masked or hidden, so the drag moves nothing (GrabField::still)
     void queueGrab(const glm::vec3& delta);
     void flushGrab();
     // Along the normal (from the discussions): Move, Tendril, Elastic Tendril and KelvinGrab strokes that began with

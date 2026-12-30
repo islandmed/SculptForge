@@ -3907,6 +3907,7 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
         grabQueued_.clear();
         if (afterLiftBusy()) afterLiftFinish(); // (the last move's points first: its drag goes off here, and the card has room for one drag)
         liveMove_ = {};
+        grabStill_ = false;
         moveSet_.waiting = moveSet_.dropped = moveSet_.early = false;
         grabLast_ = hit.position;
         beginAlongNormal(hit, p.radius); // (it reads the mesh: before the solver thread has it)
@@ -3914,7 +3915,10 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
         const Uint64 pressAt = SDL_GetTicksNS();
         doc_.sculptor.beginGrab(doc_.mesh, doc_.bvh, p, symmetry_);
         moveBegun(p, double(SDL_GetTicksNS() - pressAt) * 1e-6);
-        if (liveMoveEnabled() && &displayedMesh() == &doc_.mesh && liveMoveWeights()) liveMoveBegin(p);
+        if (liveMoveEnabled() && &displayedMesh() == &doc_.mesh) {
+            if (liveMoveWeights()) liveMoveBegin(p);
+            else grabStill_ = grabField_.still;
+        }
         return;
     }
     if (kelvinStrokeBrush()) { // KelvinGrab / Twist / Scale (PanelKelvinlet.cpp)
@@ -4406,6 +4410,7 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
 }
 
 void App::queueGrab(const glm::vec3& delta) {
+    if (grabStill_) return; // (all under the brush is masked: moving it by nothing sent its points to the card again in every frame, 60 ms at 28M)
     // Move followed every pointer sample with a whole move of its region (positions, normals, BVH): at 240 samples
     // a second on 33M triangles a frame did several, the next frame got more samples, and the view stalled for
     // seconds. The normals and the BVH, which depend only on where the vertices end up, follow once a frame

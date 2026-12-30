@@ -29,6 +29,7 @@ struct GrabField {
     std::vector<glm::mat3> copies; // the drag's matrix for each copy
     std::vector<uint32_t> verts;   // the vertices with a code, ascending
     float radius = 0.0f;
+    bool still = false; // no list because no point has a weight (all of them masked or hidden): the drag moves nothing
 
     // A big grab shaped by its falloff alone needs no list: `formula`, and a point's weights come from where it stands (grabFormula): each
     // copy's falloff round its centre, copies that overlap sharing as Sculptor::beginGrab has them share. `code`, `words`, `verts` stay empty.

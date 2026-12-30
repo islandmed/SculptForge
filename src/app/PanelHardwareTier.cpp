@@ -184,6 +184,8 @@ bool App::cardRoomShort(uint32_t id) {
         const char* whole = std::getenv("SF_CARD_ALL_MB"); // (tests: the card's whole memory)
         const uint64_t all = whole ? uint64_t(std::atoll(whole)) : hwProfile_ && !test ? usableGpuMemoryMB(hwProfile_->profile.hardware) : 0, room = (uint64_t(held ? held : need) + (1u << 20) - 1) >> 20;
         if ((whole || (hwProfile_ && !test)) && room && TierMemoryGuard::overATenth(room, all)) shortNow = true;
+        if (static bool told = false; !all && room && (whole || (hwProfile_ && !test && !hwProfile_->calibrator)) && !std::exchange(told, true))
+            SDL_Log("drag: kept places not taken: this graphics card doesn't say how much memory it has (%s)", hwProfile_ ? hwProfile_->profile.hardware.glRenderer.c_str() : "test");
         if (shortNow != cardRoomShort_)
             SDL_Log("drag: kept places %s (%llu MB on the card, %llu MB free, 0 = unknown)", shortNow ? held ? "given back, memory is short" : "not taken, memory is short: long drags go the slower way" : "may be taken again",
                     static_cast<unsigned long long>(card), static_cast<unsigned long long>(free));
