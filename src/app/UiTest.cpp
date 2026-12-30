@@ -535,7 +535,8 @@
 //   spacemouse_echo on|off   while the cap is pushed, the system pointer drifts and the wheel scrolls every frame, as
 //                            a SpaceMouse driver does for an app it doesn't know (3DxWare's defaults; fenix 11-06);
 //                            scroll: only the wheel, from the cap's first stir (inside the dead zone) and on for a
-//                            quarter second after it is let go (stragglers; fenix's slow tilt, 11-06)
+//                            quarter second after it is let go (stragglers; fenix's slow tilt, 11-06). scroll MS: each
+//                            of those last frames also takes MS milliseconds of real time, as on a busy machine
 //   spacemouse_unplug        unplug it
 //   expect_value spacemouse_connected (1 when the app opened it), spacemouse_moving (1 while it moves the view),
 //                            spacemouse_echo (1 while a mouse wheel would be dropped as the driver's echo)
@@ -8334,9 +8335,10 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::SpacemouseEcho: {
         if (!need(1)) return false;
-        run([this, mode = w[1]] {
+        run([this, mode = w[1], slow = std::clamp(int(num(2, 0)), 0, 1000)] {
             spaceMouseEcho_ = mode == "on";
             spaceMouseScrollEcho_ = mode == "scroll";
+            spaceMouseSlowMs_ = slow;
             scrollMomentumLeft_ = 0.0f;
         });
         break;
@@ -8620,6 +8622,7 @@ void Demo::spaceMouseEchoFrame(float dt) {
             scrollMomentumLeft_ -= dt;
             if (scrollMomentumLeft_ <= 0.0f) return;
             scrollMomentum_ *= 0.95f;
+            if (spaceMouseSlowMs_ > 0) SDL_Delay(Uint32(spaceMouseSlowMs_)); // (a slow machine: the frame before this scroll)
         }
         SDL_Event e{};
         e.type = SDL_EVENT_MOUSE_WHEEL;
