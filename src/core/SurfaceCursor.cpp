@@ -51,9 +51,17 @@ glm::vec3 interpolatedNormal(const Mesh& mesh, const RayHit& hit) {
 }
 
 glm::vec3 surfaceCursorNormal(const Mesh& mesh, const BVH& bvh, const RayHit& hit, float radius, int samples) {
-    const glm::vec3 n0 = interpolatedNormal(mesh, hit);
+    return surfaceCursorNormal(hit.position, interpolatedNormal(mesh, hit), radius, samples, [&](const glm::vec3& p, const glm::vec3& axis, float reach, glm::vec3& on) {
+        RayHit h;
+        if (!pressOnto(mesh, bvh, p, axis, reach, h)) return false;
+        on = h.position;
+        return true;
+    });
+}
+
+glm::vec3 surfaceCursorNormal(const glm::vec3& center, const glm::vec3& n0, float radius, int samples, const SurfaceUnder& under) {
     if (!(radius > 0.0f) || samples <= 0) return n0;
-    // The plane through the surface points around the cursor (two rings, pressed onto the mesh along `axis`): the
+    // The plane through the surface points around the cursor (two rings, pressed onto the surface along `axis`): the
     // area vector of each ring's polygon about the centre (Newell). Its tilt comes from how high the points sit, so
     // a bump tilts it by about its height over the brush radius, where averaging the points' normals would follow
     // every steep little slope (#88).
@@ -66,9 +74,8 @@ glm::vec3 surfaceCursorNormal(const Mesh& mesh, const BVH& bvh, const RayHit& hi
             int count = 0;
             for (int i = 0; i < samples && count < 64; ++i) {
                 const float a = 6.28318531f * float(i) / float(samples);
-                RayHit h;
-                if (pressOnto(mesh, bvh, hit.position + (u * std::cos(a) + v * std::sin(a)) * r, axis, r, h))
-                    points[count++] = h.position - hit.position;
+                glm::vec3 on;
+                if (under(center + (u * std::cos(a) + v * std::sin(a)) * r, axis, r, on)) points[count++] = on - center;
             }
             if (count < 3) continue; // (over a hole or off an edge: too little to fit)
             for (int i = 0; i < count; ++i) sum += glm::cross(points[i], points[(i + 1) % count]);

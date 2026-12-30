@@ -1,0 +1,61 @@
+# cold (the number of points that counts as heavy is read once per process)
+# The brush ring keeps lying on the surface from the press to the landed stroke: at the lift, while the stroke is being laid (held here, a heavy model takes a second),
+# where the pen goes meanwhile, and in the next stroke begun before it has landed. It was a flat circle then: one frame at every lift on a light model.
+run ui_look look=classic layout=classic
+wait 0.5
+wait_idle
+run new_sphere subdivisions=6
+key x
+wait 0.2
+expect_value symmetry_x == 0
+interactive_strokes picture
+expect_value picture_strokes == 1
+brush_size 40
+click "Standard##brush.standard"
+wait 0.3
+camera 0 0
+camera_target 0 0 0
+camera_distance 4
+wait 0.5
+wait_idle 30
+
+# Pen down near the ball's left side: the ring leans with it. (The first read sets the count of flat rings back.)
+env SF_MOVE_LAY_MS held
+hover_window 0.42 0.45
+wait 0.3
+expect_value surface_cursor == 1
+remember surface_cursor_flat before
+view_drag 0.42 0.45 0.42 0.55 0.3
+wait 0.3
+expect_value picture_strokes_waiting == 1
+expect_value surface_cursor == 1
+remember surface_cursor_tilt held
+expect_value surface_cursor_tilt > 15
+expect_value surface_cursor_flat == 0
+
+# The pen goes elsewhere on the ball while the stroke is held, and draws the next one: never flat.
+hover_window 0.48 0.50
+wait 0.3
+expect_value surface_cursor == 1
+expect_value surface_cursor_tilt < 15
+view_drag 0.41 0.47 0.42 0.55 0.3
+wait 0.3
+expect_value picture_strokes_waiting == 2
+expect_value surface_cursor == 1
+expect_value surface_cursor_flat == 0
+
+# Landed: not one flat ring on the way, and it leans as it did (the stroke itself raises the ground a little).
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value surface_cursor == 1
+expect_value surface_cursor_flat == 0
+expect_value surface_cursor_tilt > $held*0.7
+expect_value surface_cursor_tilt < $held*1.3
+
+# Beside the model it is the flat ring, and the count sees it.
+hover_window 0.30 0.30
+wait 0.3
+expect_value surface_cursor == 0
+expect_value surface_cursor_flat > 0

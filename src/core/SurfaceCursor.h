@@ -16,6 +16,7 @@
 
 #include <glm/glm.hpp>
 
+#include <functional>
 #include <vector>
 
 namespace sf {
@@ -29,6 +30,11 @@ glm::vec3 interpolatedNormal(const Mesh& mesh, const RayHit& hit);
 // and doesn't wobble from bump to bump as the pointer moves over fine detail. The shading normal there when too
 // few points land (over a hole, at an edge).
 glm::vec3 surfaceCursorNormal(const Mesh& mesh, const BVH& bvh, const RayHit& hit, float radius, int samples = 8);
+
+// The same from anything that knows the surface (a drawn picture of it, while the mesh is being moved): the surface at `p`, no further than `reach` from it along
+// `axis`; false: none there. `n0`: about where it faces.
+using SurfaceUnder = std::function<bool(const glm::vec3& p, const glm::vec3& axis, float reach, glm::vec3& on)>;
+glm::vec3 surfaceCursorNormal(const glm::vec3& center, const glm::vec3& n0, float radius, int samples, const SurfaceUnder& under);
 
 // `count` points of the circle of `radius` about `center` in the plane through it with `normal` (a true circle:
 // nothing is pressed onto the mesh). Clears `out` first.

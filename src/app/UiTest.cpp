@@ -3899,6 +3899,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "pen_x") return penAt_.x; // where the pen last was (window px): the brush ring is there (#216)
     if (name == "pen_y") return penAt_.y;
     if (name == "surface_cursor") return app_.surfaceCursorShown_ ? 1.0 : 0.0;
+    if (name == "surface_cursor_flat") return std::exchange(app_.surfaceCursorFlat_, 0); // cursors drawn flat since the last read (it resets)
+    if (name == "surface_cursor_tilt") return double(app_.surfaceCursorTilt_);           // of the last one on the surface, degrees from the view
     if (name == "size_ring_preview") return app_.sizeRingPreview_ ? 1.0 : 0.0; // the S / O pop-up's ring (#138)
     if (name == "size_ring_px") return double(app_.sizeRingPreviewPx_);
     if (name == "size_ring_value") return std::round(double(app_.sizeRingPreviewValue_) * 100.0) / 100.0;
