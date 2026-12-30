@@ -1727,8 +1727,8 @@ int App::run() {
                 const double wanted = (backlog && std::string_view(backlog) == "0" ? 0.98 : 0.9) * expected; // (0: none is left out to keep up, so none may be missing but what the chords between samples save)
                 const bool enough = double(sm.dabs.size()) >= wanted, onCircle = !off.empty() && off.back() < spacing;
                 if (!enough || !onCircle)
-                    std::printf("Stroke check failed: %zu dabs (want %.0f or more), worst %.1f px off the circle (want under %.1f)\n",
-                                sm.dabs.size(), wanted, double(off.empty() ? 0.0f : off.back()), double(spacing));
+                    std::printf("Stroke check failed: %zu dabs placed (want %.0f or more of %.0f), %zu made, %zu left out to keep up, worst %.1f px off the circle (want under %.1f)\n",
+                                sm.dabs.size(), wanted, expected, size_t(dabsMade_), dabsThinned_, double(off.empty() ? 0.0f : off.back()), double(spacing));
                 return enough && onCircle ? 0 : 1;
             }
         }
