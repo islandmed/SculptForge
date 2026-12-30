@@ -4972,7 +4972,7 @@ void App::syncScene() {
         all.insert(all.end(), viewStamps_.begin(), viewStamps_.end());
         renderer_.setReferences(all);
     }
-    if (solverBusy()) return; // the solver thread is changing the mesh: the GPU keeps what it has (AsyncStroke.cpp)
+    if (solverBusy() || roundUnpacked()) return; // the solver thread is changing the mesh: the GPU keeps what it has (AsyncStroke.cpp)
     updateFloorHeight();
     // Fill layers: Mesh Maps bakes started and landed (live after sculpting), and a painted mask's tiles evaluated.
     updateMeshMaps();

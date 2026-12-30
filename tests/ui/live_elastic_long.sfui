@@ -497,6 +497,7 @@ expect_value undo_steps == 0
 
 # In between: the lift broke the piece's packing off, so the mesh has its steps and the card none of them, and the last lay is held there. The picture is the
 # drag as the pen left it, in a turned view too; what lands is the same.
+env SF_CARD_DONE_LATE 1
 env SF_MOVE_LAY_MS held
 stroke 0.62 0.42 0.64 0.41 0.1 hold
 mouse_by 5.78 -3.85
@@ -530,6 +531,8 @@ wait 0.3
 expect_value live_move_active == 1
 expect_value live_move_laid == 0
 expect_value strokes_waiting > 0
+# (the round got done after its frame's turn to take it in, SF_CARD_DONE_LATE: no frame may send its points by itself, they wait for the last lay)
+expect_value mesh_dirty == 1
 expect_value luma@0.70,0.36 > $lifted_a-3
 expect_value luma@0.70,0.36 < $lifted_a+3
 expect_value luma@0.62,0.42 > $lifted_b-3

@@ -332,6 +332,14 @@ void App::layGo() {
 
 bool App::solverBusy() const { return solver_ && solver_->busy(); }
 
+// It can get done in the middle of a frame, after that frame's pumpStroke. Its points wait for the last lay: synced here, they would all go up on this
+// thread (.7 s at 28 million triangles), and the card would draw the whole drag over points that have most of it.
+bool App::roundUnpacked() {
+    if (!solver_ || solver_->laySteps == 0 || !strokeFinishing_ || !liveMove_.active) return false;
+    if (const char* v = std::getenv("SF_CARD_DONE_LATE"); v && *v == '1') solver_->wait(); // (tests: that very moment)
+    return !solver_->busy() && solver_->done && solver_->upload.stopped;
+}
+
 // (pictureLiftWaits_: the pen is up and the stroke is still catching up on the picture only, nothing of it on the mesh yet)
 bool App::strokeDraining() const { return pictureLiftWaits_ || (asyncStroke_ && strokeFinishing_ && drag_ != Drag::Stroke); }
 

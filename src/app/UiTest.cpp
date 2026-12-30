@@ -1263,6 +1263,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return app_.renderer_.cardWantsFrame() ? 1.0 : 0.0;
     }
     if (name == "card_room_mb") return double(app_.renderer_.cardKeptBytes()) / 1048576.0;
+    if (name == "mesh_dirty") return app_.doc_.mesh.dirty() ? 1.0 : 0.0; // (points the card has not been given yet)
     if (name == "live_move_on_mesh") return app_.liveMove_.active && app_.liveMove_.steps ? double(app_.liveMove_.onMesh) : 0.0; // (... so many more are on the mesh already)
     if (name == "live_move_still") return app_.grabStill_ ? 1.0 : 0.0; // (the last Move found nothing under the brush that may move)
     if (name == "live_move_unpacked") return double(app_.roundsUnpacked_); // (rounds so far whose packing the lift broke off)
