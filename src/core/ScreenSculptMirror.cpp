@@ -180,11 +180,54 @@ ScreenSculpt::Rect ScreenSculpt::blocksOf(float x0, float y0, float x1, float y1
     return {cut(x0, grid_->nx), cut(y0, grid_->ny), cut(x1 + s, grid_->nx), cut(y1 + s, grid_->ny)};
 }
 
+std::unique_ptr<ScreenSculpt> ScreenSculpt::gridAhead() const {
+    if (!roams_ || laid_.empty()) return nullptr;
+    auto own = std::make_unique<ScreenSculpt>(); // (nothing of this one is read after: it is being laid meanwhile)
+    own->v_ = v_, own->back_ = back_, own->ortho_ = ortho_, own->f_ = f_, own->d0_ = d0_, own->vp_ = vp_;
+    own->z0_ = z0_, own->takes_ = takes_, own->aside_ = aside_, own->earlier_ = strokes(), own->roams_ = true;
+    own->layGrid(std::max(laid_.front().r, 1.0f)); // (the next stroke's step, if the brush stays)
+    return own;
+}
+
+void ScreenSculpt::knowAhead(const std::atomic<bool>& stopped) {
+    if (!grid_) return;
+    constexpr int kRows = 16; // (what a stop waits for at most)
+    for (auto st = earlier_.rbegin(); st != earlier_.rend(); ++st) { // the newest first: the next stroke is most likely beside it
+        Rect all;
+        for (const OnMesh& d : st->dabs) { // (a brush's width round each dab, for where the next one goes)
+            if (const Rect r = ballBox(d.kernel.center, 3.0f * d.reach()); !r.empty()) all.add(r);
+            if (st->twice)
+                if (const Rect r = ballBox(st->copy.point(d.kernel.center), 3.0f * d.reach()); !r.empty()) all.add(r);
+        }
+        for (int y = all.y0; y < all.y1; y += kRows) {
+            if (stopped.load(std::memory_order_relaxed)) return;
+            know({all.x0, y, all.x1, std::min(y + kRows, all.y1)});
+        }
+    }
+}
+
+bool ScreenSculpt::takeGrid(ScreenSculpt& from) {
+    const auto dabs = [](const std::vector<Stroke>& all) {
+        size_t n = 0;
+        for (const Stroke& s : all) n += s.dabs.size();
+        return n;
+    };
+    if (!roams_ || grid_ || !from.grid_ || from.d0_ != d0_ || from.f_ != f_ || from.earlier_.size() != earlier_.size() || dabs(from.earlier_) != dabs(earlier_) || from.z0_ != z0_ || from.takes_ != takes_) return false;
+    offered_ = std::move(from.grid_);
+    return true;
+}
+
 void ScreenSculpt::layGrid(float r) {
     if (grid_) return;
+    const int step = std::clamp(int(r / trySteps + 0.1f), 1, kMostApart);
+    if (offered_ && offered_->step == step) {
+        grid_ = std::move(offered_);
+        return;
+    }
+    offered_.reset();
     grid_ = std::make_shared<Grid>();
     Grid& g = *grid_;
-    g.step = std::clamp(int(r / trySteps + 0.1f), 1, kMostApart);
+    g.step = step;
     g.nx = (v_.width + g.step - 1) / g.step, g.ny = (v_.height + g.step - 1) / g.step;
     g.tx = (g.nx + kTile - 1) / kTile;
     g.tiles.resize(size_t(g.tx) * size_t((g.ny + kTile - 1) / kTile));
