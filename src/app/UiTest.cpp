@@ -7404,6 +7404,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::Snapshot: {
         run([this] {
+            latchedAtSnapshot_ = app_.latchedForTest(), brushAtSnapshot_ = app_.pressIsBrushForTest();
             basePositions_ = app_.doc_.mesh.positions;
             baseNormals_ = app_.doc_.mesh.normals;
             baseTexels_ = hasTexture(app_.doc_.mesh) ? app_.doc_.mesh.texture->pixels : std::vector<uint8_t>{};

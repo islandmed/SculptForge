@@ -426,7 +426,9 @@ App::HeldPointer App::heldNow(HeldPointer::Kind kind, float x, float y, float dx
 }
 
 App::PressTool App::toolNow() const {
-    return {gizmo_.mode, polyMode_, edgesMode_, guidesMode_, tubeDraw_, facePlacing_, loopPick_, insertType_, strokeLatch_};
+    return {gizmo_.mode, polyMode_, edgesMode_, guidesMode_, tubeDraw_, facePlacing_, loopPick_, insertType_, strokeLatch_,
+            curvePushMode_, stencil_.adjust, gradient_.armed, refUi_.adjust, maskBrush_.on, faceGroupMode_, eyedropperArmed_, capture_.armed,
+            garmentPlacing_, uvTool(), !cutPolyline_.empty()};
 }
 
 void App::useTool(const PressTool& t) {
@@ -439,6 +441,17 @@ void App::useTool(const PressTool& t) {
     loopPick_ = t.loop;
     insertType_ = t.insert;
     strokeLatch_ = t.latch;
+    curvePushMode_ = t.push;
+    stencil_.adjust = t.stencil;
+    if (gradient_.armed && !t.gradient) endGradientEdit(); // (a line drawn by the replayed press stays as painted)
+    gradient_.armed = t.gradient;
+    refUi_.adjust = t.reference;
+    maskBrush_.on = t.maskBrush;
+    faceGroupMode_ = t.faceGroup;
+    eyedropperArmed_ = t.eyedropper;
+    capture_.armed = t.capture;
+    garmentPlacing_ = t.garment;
+    setUvTool(t.uv);
 }
 
 void App::applyHeld(const HeldPointer& h) {
@@ -493,7 +506,21 @@ void App::replayHeldPointer() {
         if (switched) useTool(*switched);
         switched.reset();
     };
-    for (const HeldPointer& h : held) {
+    std::shared_ptr<const PressTool> pressed; // what the press being replayed went to
+    const auto usedUp = [&] {
+        if (!pressed) return;
+        const PressTool is = toolNow();
+        if (switched) switched->takeOver(*pressed, is);
+        for (auto* waiting : {&held, &later})
+            for (HeldPointer& h : *waiting)
+                if (h.tool && h.tool != pressed) {
+                    PressTool t = *h.tool;
+                    t.takeOver(*pressed, is);
+                    h.tool = std::make_shared<const PressTool>(std::move(t));
+                }
+        pressed.reset();
+    };
+    for (HeldPointer& h : held) {
         applyHeld(h);
         if (h.brush && !brushIs(*h.brush)) {
             if (!picked) picked = brushNow();
@@ -501,6 +528,7 @@ void App::replayHeldPointer() {
         }
         if (h.tool) {
             switchBack();
+            pressed = h.tool;
             if (PressTool now = toolNow(); !now.same(*h.tool)) {
                 switched = std::move(now);
                 useTool(*h.tool);
@@ -518,6 +546,7 @@ void App::replayHeldPointer() {
             // (a pen tap: its first pressure came after the press, with no move to place the dab)
             if (drag_ == Drag::Stroke && firstDabPending_ && penTracker_.readyForFirstDab()) firstDab(lastX_, lastY_);
             onMouseUp();
+            usedUp();
             switchBack();
             if (!holdingPointer_) pressAskedFrame_ = false; // (through, painted or waited for: the held one behind it has a frame of its own)
         }
