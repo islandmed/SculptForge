@@ -15,6 +15,7 @@
 #include "core/MemoryGuard.h"
 #include "core/ScreenSculptRayBoxes.h"
 #include "core/ThreadPool.h"
+#include "core/Utf8Path.h"
 #include "render/GL.h"
 
 #include <cstring>
@@ -23,9 +24,13 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <future>
 #include <string>
+#include <thread>
 
 namespace sf {
 
@@ -165,15 +170,45 @@ void App::drawPictureStrokesChip() {
 #endif
 }
 
-// On disk before the first stroke: a crash must find it there. Written while the pen is near, before the card begins one ahead; else by the press.
-bool App::screenFirstTrial() {
-    if (uiPrefs_.pictureTrial) return false;
-    const Uint64 t0 = SDL_GetTicksNS();
-    uiPrefs_.pictureTrial = true;
-    std::string err;
-    if (!uiConfigPath().empty()) saveUiPrefs(err);
-    SDL_Log("picture stroke: the settings written before the first one, %.1f ms, %s", msSince(t0), screenFirst_ == ScreenFirst::Off && drag_ == Drag::None ? "the pen near" : "at the press");
-    return true;
+// A session that crashes after its first stroke on the picture turns them off at the next start (rollBackPerfTrial): a small file says it had begun to.
+// Written by a thread of its own: beside ui.json, which this was part of, a scanner or a sync client can hold the file for most of a second
+// (core/FileReplace.cpp waits for that), and it was the first press that stood still for it. True: it is on disk, or can't be.
+bool App::screenFirstMark(const char* when) {
+    if (pictureMarked_) return true;
+    if (configDir_.empty()) return pictureMarked_ = true;
+    if (!pictureMark_.valid()) {
+        pictureMark_ = std::async(std::launch::async, [path = pictureMarkPath(), when] {
+            static const int slow = [] { const char* v = std::getenv("SF_PICTURE_MARK_MS"); return v ? std::atoi(v) : 0; }(); // (tests: a disk that takes its time)
+            const Uint64 t0 = SDL_GetTicksNS();
+            if (slow > 0) std::this_thread::sleep_for(std::chrono::milliseconds(slow));
+            bool ok = false;
+            {
+                std::ofstream f(pathFromUtf8(path), std::ios::binary | std::ios::trunc);
+                f << "Strokes on the picture were in use. SculptForge removes this file when it closes.\n";
+                f.flush();
+                ok = bool(f);
+            }
+            SDL_Log("picture stroke: this session's mark %s after %.1f ms, begun with %s", ok ? "is on disk" : "could NOT be written", msSince(t0), when);
+        });
+    }
+    if (pictureMark_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
+    pictureMark_.get();
+    return pictureMarked_ = true;
+}
+
+std::string App::pictureMarkPath() const { return configDir_ + "picture-strokes-in-use"; }
+
+bool App::screenFirstWasMarked() {
+    if (pictureMark_.valid()) pictureMark_.get();
+    std::error_code ec;
+    return !configDir_.empty() && std::filesystem::exists(pathFromUtf8(pictureMarkPath()), ec);
+}
+
+void App::screenFirstUnmark() {
+    if (pictureMark_.valid()) pictureMark_.get();
+    pictureMarked_ = false;
+    std::error_code ec; // (one that stays, held by somebody: read only after a session that did not close)
+    if (!configDir_.empty()) std::filesystem::remove(pathFromUtf8(pictureMarkPath()), ec);
 }
 
 void App::screenFirstBegin() {
@@ -210,7 +245,7 @@ void App::screenFirstBegin() {
     }
     pictureWhy_.clear();
     afterLiftFinish();
-    screenFirstTrial();
+    screenFirstMark("the press"); // (doesn't wait for it)
     screenFirst_ = ScreenFirst::Waiting;
     pictureTool_ = std::make_shared<const PressTool>(toolNow());
     picture_ = newPictureStroke();
@@ -477,6 +512,7 @@ void App::screenFirstNear() {
     const Mesh& mesh = doc_.mesh;
     const bool fresh = !mesh.topologyDirty && mesh.dirtyBegin >= mesh.dirtyEnd && !perf_.proxyNow && !perf_.movingNow;
     if (!fresh) return;
+    const bool marked = screenFirstMark("the pen near");
     if (!renderer_.pictureAhead(camera_, screenFirstShown(), now, screenDepth_)) return redrawIn(0.0);
     // Its depths are there: a stroke begins on them now, in a frame of its own, and the press finds that done.
     ScreenSculpt::View v;
@@ -489,7 +525,7 @@ void App::screenFirstNear() {
     const Uint64 t1 = SDL_GetTicksNS();
     if (begun) { // Then the card's side of that, a piece a frame: the first press spent 5 ms of its frame on it.
         if (!pictureOnCard() || pictureCardBegun_ == number) return;
-        if (screenFirstTrial()) return redrawIn(0.0);
+        if (!marked) return redrawIn(0.0); // (the card works for a stroke from here on: a crash must find the mark)
         const bool all = renderer_.pictureByDabsAhead(v.view, v.proj, int(std::ceil(3.0f * radiusPx_)) + 16); // (a dab's box, and half as much again for the pen's way)
         const double ms = msSince(t1);
         pictureCardMs_ = std::max(pictureCardMs_, ms), ++pictureCardFrames_;
@@ -500,6 +536,8 @@ void App::screenFirstNear() {
         pictureCardMs_ = 0.0, pictureCardFrames_ = 0;
         return;
     }
+    if (pictureSpare_->ahead && pictureSpare_->ahead != pictureCardBegun_ && pictureOnCard())
+        SDL_Log("picture stroke: number %zu taken at rest let go before it was begun on the card: number %zu is there", pictureSpare_->ahead, number);
     pictureSpare_->ahead = pictureSpare_->pic.begin(v, screenDepth_) ? number : 0;
     if (!pictureSpare_->ahead) pictureEmpty_ = number;
     else SDL_Log("picture stroke: number %zu taken at rest has its depths begun in %.1f ms", number, msSince(t1)), redrawIn(0.0);

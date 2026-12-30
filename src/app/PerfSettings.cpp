@@ -185,6 +185,10 @@ bool App::restorePerfRolledBack() {
 }
 
 void App::rollBackPerfTrial() {
+    struct Unmark { // (last: what it led to is in ui.json by then)
+        App& app;
+        ~Unmark() { app.screenFirstUnmark(); }
+    } unmark{*this};
     // Android and iPadOS end a background app without a word (no closing line in the log): that session ended normally.
     if (uiPrefs_.perfSessionAsleep) {
         uiPrefs_.perfSessionAsleep = false;
@@ -197,6 +201,7 @@ void App::rollBackPerfTrial() {
     // (UI tests: SF_TEST_LAST_SESSION_CRASHED=1 says the last session did not close, as `restart` starts again)
     const char* forced = std::getenv("SF_TEST_LAST_SESSION_CRASHED");
     if (!crashlog::previousCrashed() && !(forced && *forced == '1')) return; // the last session closed: whatever it had on is proven
+    if (screenFirstWasMarked()) uiPrefs_.pictureTrial = true;
     if (uiPrefs_.pictureTrial) { // (ScreenFirst.cpp: the new strokes were in use)
         uiPrefs_.pictureTrial = uiPrefs_.pictureStrokes = false;
         uiPrefs_.pictureCrashed = true;
@@ -222,6 +227,7 @@ void App::rollBackPerfTrial() {
 void App::clearPerfTrial() {
     uiPrefs_.perfTrial = PerfFlags();
     uiPrefs_.pictureTrial = false;
+    screenFirstUnmark();
 }
 
 void App::drawPerfRollbackNote() {

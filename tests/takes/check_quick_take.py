@@ -7,7 +7,7 @@
 # as soon as anything it shows has changed, with the control that must see an old one.
 # ui_picture_stroke_card, _card_changes, _card_old: the same for what a stroke's start leaves on the card, begun before the press.
 #   check_quick_take.py APP TAKES_DIR OUT_DIR [turned | turned_more | outline | ahead | changes | card | card_changes | card_old]
-import glob, os, shutil, struct, subprocess, sys, time, zlib
+import glob, os, re, shutil, struct, subprocess, sys, time, zlib
 
 app, takes, root = sys.argv[1], sys.argv[2], sys.argv[3]
 part = sys.argv[4] if len(sys.argv) > 4 else "quick"
@@ -257,15 +257,24 @@ def changes():
 def card():
     # The card's side of a stroke's start is done ahead too, piece by piece, and is what the press would have made; without a picture taken ahead the press does it all.
     log, _ = play("card", "quick_ahead", SF_PICTURE_AHEAD="begun")
-    rests, begun = log.count("has its depths begun in"), log.count("is begun on the card, in") # (the pen also rests where no press follows)
-    if begun != rests or begun < 3:
-        fails.append(f"card: {begun} pictures begun on the card, of {rests} taken at rest with their depths begun")
-        # (which ones, and what came between: a view that changed within those frames, or a picture forgotten)
-        print("\n".join("  " + l.strip()[:200] for l in log.splitlines()
-                        if any(w in l for w in ("taken at rest", "taken ahead", "moved by the card", "begun on the card", "camera", "drag_frames", "part_", "transform", "mouse_move", "settings written"))))
+    # (the pen also rests where no press follows, and a view that settles takes the next picture before the last one is through: that one is let go)
+    def numbers(what):
+        return re.findall(r"picture stroke: number (\d+) taken at rest " + what, log)
+    rests, begun, gone = numbers("has its depths begun in"), numbers("is begun on the card, in"), numbers("let go before")
+    lost = [n for n in rests[:-1] if n not in begun and n not in gone]
+    if lost or len(begun) < 3 or len(set(begun)) != len(begun):
+        fails.append(f"card: taken at rest {rests}, begun on the card {begun}, let go {gone}")
     want("card", log, "begun on the card ahead beside begun now: alike to the bit", 3)
     want("card", log, "NOT THE SAME", 0)
     want("card", log, "moved by the card", 3)
+    # A disk that takes 3 s for the mark a crash needs: the card does nothing for a stroke before it is there, and no press waits for it.
+    log, out = play("mark-slow", "quick_ahead", SF_PICTURE_AHEAD="begun", SF_PICTURE_MARK_MS="3000")
+    want("mark-slow", log, "this session's mark is on disk after", 1)
+    want("mark-slow", log, "moved by the card", 3)
+    if "is begun on the card, in" in log.split("this session's mark is on disk after")[0]:
+        fails.append("mark-slow: a stroke begun on the card before the mark was on disk")
+    if os.path.exists(os.path.join(out, "user", "picture-strokes-in-use")):
+        fails.append("mark-slow: the mark is still there after a normal close")
     log, _ = play("not-near", "quick_ahead", SF_PICTURE_AHEAD="0")
     want("not-near", log, "is begun on the card, in", 0)
     want("not-near", log, "moved by the card", 3)

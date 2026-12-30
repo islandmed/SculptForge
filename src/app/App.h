@@ -712,7 +712,12 @@ private:
     bool screenFirstSoon() const;  // this app and card may have such a model later
     const char* screenFirstRefusal(bool anyBrush = false); // why the running stroke can't be one (null: it can)
     void screenFirstBegin();
-    bool screenFirstTrial(); // true: the settings had to be written first
+    bool screenFirstMark(const char* when); // a crash from here on turns them off at the next start; false: not on disk yet
+    bool screenFirstWasMarked();
+    void screenFirstUnmark();
+    std::string pictureMarkPath() const;
+    std::future<void> pictureMark_;
+    bool pictureMarked_ = false;
     bool screenFirstReady(bool last); // false: the dabs wait for the next frame's picture (`last`: they can't)
     bool screenFirstDab(float x, float y, float pressure);
     void screenFirstShow(); // this frame's dabs to the view
