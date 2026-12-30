@@ -223,7 +223,7 @@ void App::maskSelectMouseUp() {
         }
         return;
     }
-    const bool wasMasked = anyMasked(doc_.mesh);
+    const bool wasMasked = !strokesWaiting() && anyMasked(doc_.mesh); // (else runDrainQueue says it)
     Args args = maskShapeArgs(alt);
     if (blenderCtrl) args["clear_outside"] = true; // (also when it unmasks: a shape that covers nothing clears)
     runSelection("mask_rect", "mask_lasso", std::move(args));

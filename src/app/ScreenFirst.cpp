@@ -1578,8 +1578,8 @@ bool App::viewPress(float x, float y, Uint8 button) {
     return key(Drag::Orbit);
 }
 
-// A Cut's line, rectangle, lasso, circle or next point is drawn at once: it is of the screen. The cut is asked for at the release, with the view, the shape
-// and the options of then (runCut), and waits in drainQueue_ behind what came before it.
+// A Cut's line, rectangle, lasso, circle or next point is drawn at once, and so is a hide or a mask box: it is of the screen. The command is asked for at the
+// release, with the view, the shape and the options of then (runCut, runSelection), and waits in drainQueue_ behind what came before it.
 bool App::cutPress(float x, float y, Uint8 button) {
     if (button != SDL_BUTTON_LEFT || !strokesWaiting() || drag_ != Drag::None || previewLod_ >= 0 || uiPrefs_.splitView || flying_ || spaceHeld_ || penNavButton_ || erasing() || eyedropperArmed_ || touchOrbitPress_)
         return false;
@@ -1589,8 +1589,15 @@ bool App::cutPress(float x, float y, Uint8 button) {
     settleHideLatch();
     const SDL_Keymod mod = inputMods();
     const bool placing = !cutPolyline_.empty() && !polylineIsMask_ && !refUi_.adjust && !stencil_.adjust && !gradient_.armed;
-    if (!placing && !(cutPolyline_.empty() && isCutShape(hideShape_) && ctrlDown(mod) && (mod & SDL_KMOD_SHIFT))) return false;
-    if (!facegroupMouseDown(x, y, mod)) return false; // (a handle of the gizmo)
+    const bool shift = (mod & SDL_KMOD_SHIFT) != 0, hide = !placing && cutPolyline_.empty() && ctrlDown(mod) && shift;
+    const bool mask = !placing && cutPolyline_.empty() && ctrlDown(mod) && !shift && (maskShape_ == SelectShape::Rect || maskShape_ == SelectShape::Lasso || maskShape_ == SelectShape::Circle);
+    const bool box = mask || (hide && !isCutShape(hideShape_));
+    if (box && (refUi_.adjust || stencil_.adjust || gradient_.armed)) return false;
+    if (!placing && !hide && !mask) return false;
+    std::optional<HeldPointer> press;
+    if (box) press = pressNow(x, y, button);
+    if (!(mask ? maskSelectMouseDown(x, y, mod) : facegroupMouseDown(x, y, mod))) return false; // (a handle of the gizmo)
+    boxPress_ = std::move(press);
     viewWhileHeld_ = holdingPointer_;
     cancelCameraMove();
     mouseX_ = x, mouseY_ = y;

@@ -1,0 +1,372 @@
+# cold (the number of points that counts as heavy is read once per process: a warm server would keep the last test's)
+# A hide or mask box (rectangle, lasso, circle) is drawn from the first frame while strokes on the picture wait for the mesh (three, held: SF_MOVE_LAY_MS). The hiding or
+# masking itself waits and is the one of the release (view, shape, options): the same faces and points as when nobody drew ahead. A click and an empty hide box keep their meaning.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+key x
+wait 0.2
+expect_value symmetry_x == 0
+interactive_strokes picture
+camera 0 0
+wait_idle 30
+wait 0.3
+expect_value picture_strokes == 1
+brush_size 90
+click "Standard##brush.standard"
+wait 0.3
+remember mesh_state_hash none
+
+# With waiting: what each box does to the model with the three strokes on it.
+env SF_MOVE_LAY_MS held
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+wait_value picture_strokes_waiting == 3 30
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+remember mesh_state_hash three
+click "Visibility"
+wait 0.3
+click "Select Rectangle##select.rect"
+wait 0.2
+hold ctrl+shift
+drag_path 0.44 0.56 0.54 0.68 view S=0.3
+hold none
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+remember hidden hide_rect
+expect_value hidden > 0
+run undo
+wait 0.3
+expect_value hidden == 0
+click "Select Lasso##select.lasso"
+wait 0.2
+hold ctrl+shift
+drag_path 0.44 0.56 0.54 0.57 0.53 0.68 0.45 0.66 view S=0.3
+hold none
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+remember hidden hide_lasso
+expect_value hidden > 0
+run undo
+wait 0.3
+expect_value hidden == 0
+click "Masking"
+wait 0.3
+click "Rectangle Mask##mask.rect"
+wait 0.2
+hold ctrl
+drag_path 0.44 0.56 0.54 0.68 view S=0.3
+hold none
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+remember masked mask_rect
+expect_value masked > 0
+run undo
+wait 0.3
+expect_value masked == 0
+click "Circle Mask##mask.circle"
+wait 0.2
+hold ctrl
+drag_path 0.44 0.56 0.54 0.68 view S=0.3
+hold none
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+remember masked mask_circle
+expect_value masked > 0
+run undo
+wait 0.3
+expect_value masked == 0
+run undo
+wait 0.3
+run undo
+wait 0.3
+run undo
+wait 0.3
+expect_value mesh_state_hash == $none
+
+# The hide box (rect), drawn while they wait; the view turns after the release.
+camera 0 0
+wait_idle 30
+wait 0.3
+click "Visibility"
+wait 0.3
+click "Select Rectangle##select.rect"
+wait 0.2
+env SF_MOVE_LAY_MS held
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+wait_value picture_strokes_waiting == 3 30
+hold ctrl+shift
+drag_path 0.44 0.56 0.54 0.68 view S=0.3 keep
+expect_value selection_shown == 1
+expect_value picture_strokes_waiting == 3
+shot 10-hide-rect-while-they-wait
+release
+hold none
+expect_value picture_strokes_waiting == 3
+expect_value commands_waiting == 1
+expect_value hidden == 0
+camera 30 10
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value hidden == $hide_rect
+run undo
+wait 0.3
+expect_value hidden == 0
+expect_value mesh_state_hash == $three
+run undo
+wait 0.3
+run undo
+wait 0.3
+run undo
+wait 0.3
+expect_value mesh_state_hash == $none
+
+# The hide box (lasso), drawn while they wait; the view turns after the release.
+camera 0 0
+wait_idle 30
+wait 0.3
+click "Select Lasso##select.lasso"
+wait 0.2
+env SF_MOVE_LAY_MS held
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+wait_value picture_strokes_waiting == 3 30
+hold ctrl+shift
+drag_path 0.44 0.56 0.54 0.57 0.53 0.68 0.45 0.66 view S=0.3 keep
+expect_value selection_shown == 1
+expect_value picture_strokes_waiting == 3
+shot 20-hide-lasso-while-they-wait
+release
+hold none
+expect_value picture_strokes_waiting == 3
+expect_value commands_waiting == 1
+expect_value hidden == 0
+camera 30 10
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value hidden == $hide_lasso
+run undo
+wait 0.3
+expect_value hidden == 0
+expect_value mesh_state_hash == $three
+run undo
+wait 0.3
+run undo
+wait 0.3
+run undo
+wait 0.3
+expect_value mesh_state_hash == $none
+
+# The mask box (rect), drawn while they wait; the view turns after the release.
+camera 0 0
+wait_idle 30
+wait 0.3
+click "Masking"
+wait 0.3
+click "Rectangle Mask##mask.rect"
+wait 0.2
+env SF_MOVE_LAY_MS held
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+wait_value picture_strokes_waiting == 3 30
+hold ctrl
+drag_path 0.44 0.56 0.54 0.68 view S=0.3 keep
+expect_value selection_shown == 1
+expect_value picture_strokes_waiting == 3
+shot 30-mask-rect-while-they-wait
+release
+hold none
+expect_value picture_strokes_waiting == 3
+expect_value commands_waiting == 1
+expect_value masked == 0
+camera 30 10
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value masked == $mask_rect
+run undo
+wait 0.3
+expect_value masked == 0
+expect_value mesh_state_hash == $three
+run undo
+wait 0.3
+run undo
+wait 0.3
+run undo
+wait 0.3
+expect_value mesh_state_hash == $none
+
+# The mask box (circle), drawn while they wait; the view turns after the release.
+camera 0 0
+wait_idle 30
+wait 0.3
+click "Circle Mask##mask.circle"
+wait 0.2
+env SF_MOVE_LAY_MS held
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+wait_value picture_strokes_waiting == 3 30
+hold ctrl
+drag_path 0.44 0.56 0.54 0.68 view S=0.3 keep
+expect_value selection_shown == 1
+expect_value picture_strokes_waiting == 3
+shot 40-mask-circle-while-they-wait
+release
+hold none
+expect_value picture_strokes_waiting == 3
+expect_value commands_waiting == 1
+expect_value masked == 0
+camera 30 10
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value masked == $mask_circle
+run undo
+wait 0.3
+expect_value masked == 0
+expect_value mesh_state_hash == $three
+run undo
+wait 0.3
+run undo
+wait 0.3
+run undo
+wait 0.3
+expect_value mesh_state_hash == $none
+
+# A hide box around nothing shows what was hidden and hides the rest: also when it has to wait to find out that it holds nothing.
+camera 0 0
+wait_idle 30
+wait 0.3
+click "Visibility"
+wait 0.3
+click "Select Rectangle##select.rect"
+wait 0.2
+hold ctrl+shift
+drag_path 0.44 0.56 0.54 0.68 view S=0.3
+hold none
+wait 0.3
+remember hidden outside
+expect_value hidden > 0
+hold ctrl+shift
+drag_path 0.04 0.10 0.10 0.16 view S=0.3
+hold none
+wait 0.3
+remember hidden inside
+expect_value hidden != $outside
+run undo
+wait 0.3
+expect_value hidden == $outside
+env SF_MOVE_LAY_MS held
+view_drag 0.47 0.60 0.50 0.63 0.2
+wait_value picture_strokes_waiting == 1 30
+hold ctrl+shift
+drag_path 0.04 0.10 0.10 0.16 view S=0.3 keep
+expect_value selection_shown == 1
+release
+hold none
+expect_value commands_waiting == 1
+expect_value hidden == $outside
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value hidden == $inside
+run undo
+wait 0.3
+expect_value hidden == $outside
+run undo
+wait 0.3
+run undo
+wait 0.3
+expect_value hidden == 0
+expect_value mesh_state_hash == $none
+
+# A click asks the model what is under it: it waits whole, in its place, and does what it did (Ctrl+click beside the model inverts the mask).
+camera 0 0
+wait_idle 30
+wait 0.3
+click "Masking"
+wait 0.3
+click "Rectangle Mask##mask.rect"
+wait 0.2
+env SF_MOVE_LAY_MS held
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+wait_value picture_strokes_waiting == 3 30
+hold ctrl
+drag_path 0.44 0.56 0.54 0.68 view S=0.3
+hold none
+hold ctrl
+view_drag 0.06 0.12 0.06 0.12 0.1
+hold none
+expect_value picture_strokes_waiting == 3
+expect_value commands_waiting == 2
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+remember masked inverted
+expect_value masked > $mask_rect
+run undo
+wait 0.3
+expect_value masked == $mask_rect
+run undo
+wait 0.3
+expect_value masked == 0
+run undo
+wait 0.3
+run undo
+wait 0.3
+run undo
+wait 0.3
+expect_value mesh_state_hash == $none
+
+# Esc drops the box being drawn and the one that waits; the strokes stay.
+env SF_MOVE_LAY_MS held
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+wait_value picture_strokes_waiting == 3 30
+hold ctrl
+drag_path 0.44 0.56 0.54 0.68 view S=0.3
+hold none
+expect_value commands_waiting == 1
+key escape
+wait 0.1
+expect_value commands_waiting == 0
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value masked == 0
+expect_value mesh_state_hash == $three
+run undo
+wait 0.3
+run undo
+wait 0.3
+run undo
+wait 0.3
+expect_value mesh_state_hash == $none

@@ -883,7 +883,7 @@ private:
     bool screenFirstPressNow(float x, float y, Uint8 button);
     bool screenFirstNearOther(float x, float y);
     bool viewPress(float x, float y, Uint8 button); // a press that only moves the view: true when it did
-    bool cutPress(float x, float y, Uint8 button);  // ... that begins a Cut shape or places its next point: the same
+    bool cutPress(float x, float y, Uint8 button);  // ... that begins a Cut shape or places its next point, a hide or a mask box: the same
     void viewBegins();                              // ... and the drag it begins, whatever waits
     bool screenFirstRelease(bool mayWait = false);                // the pen lifts. False: there was no such stroke
     ScreenSculpt::Cast screenFirstCast(bool frontOnly = false) const;
@@ -4962,6 +4962,9 @@ private:
     void applyDrawn(const HeldPointer::Drawn& d);
     std::optional<CanvasRect> replayCanvas_; // canvasRect() while a held press is replayed
     std::vector<HeldPointer> heldPointer_;
+    void holdPress(HeldPointer down); // this press, and what the pointer does until its release, waits in drainQueue_
+    HeldPointer pressNow(float x, float y, Uint8 button);
+    std::optional<HeldPointer> boxPress_; // the press that began a hide or mask box ahead of the strokes (cutPress): let go without a drag it is a click, which asks the model and waits whole
     HeldPointer heldNow(HeldPointer::Kind kind, float x, float y, float dx = 0.0f, float dy = 0.0f, Uint8 button = 0, bool fromPen = false) const;
     void applyHeld(const HeldPointer& h);
     bool holdingPointer_ = false;
@@ -4973,6 +4976,7 @@ private:
     bool pictureLiftWaits_ = false; // the pen is up, dabs of its stroke on the picture are still to be placed: the stroke ends with the last
     bool drainNextFrame_ = false; // the stroke ended: the queue runs next frame (a stroke's end and a press are both long)
     static constexpr const char* kHeldPress = "(stroke)";
+    static constexpr const char* kOrInvert = "(or invert)"; // an argument of a hide box waiting in drainQueue_: one that holds nothing inverts the visibility (facegroupMouseUp)
     static constexpr const char* kHeldSave = "(save)"; // a Save (its path) waiting in drainQueue_: saveProjectTo runs it whole, after the strokes
     void replayHeldPointer();
     bool strokeDraining() const;
