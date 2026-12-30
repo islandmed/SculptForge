@@ -6710,20 +6710,61 @@ void App::drawPalette_Splats() {
     drawSculptableSection(); // Make sculptable (PanelSculptable.cpp)
 }
 
+// The surface as the picture under the strokes being laid was drawn, without them: as the mesh had it while the pen was down. Its depths are written at the press and
+// never after, so the thread that lays the strokes is not in the way, and it costs no ray. `at`: the place under (x, y). Empty: no such picture of this view, or
+// nothing there.
+SurfaceUnder App::shownSurface(float x, float y, glm::vec3& at) const {
+    const PictureStroke* const p = picture_ ? picture_.get() : !pictureStrokes_.empty() ? pictureStrokes_.back().get() : pictureRest_.get();
+    if (!p || !screenFirstSameView() || !doc_.activePartInfo().visible) return {};
+    const ScreenSculpt& pic = p->pic;
+    const CanvasRect c = canvasRect();
+    const int h = int(pic.height()), w = h > 0 ? int(pic.start().size() / size_t(h)) : 0;
+    if (w <= 0 || !(c.h > 0.0f)) return {};
+    const auto place = [&pic, c, w, h](float px, float py, bool middle, glm::vec3& on) { // (middle: of the pixel, where its depth was taken)
+        const float scale = float(h) / c.h, u = (px - c.x) * scale, v = (c.h - (py - c.y)) * scale;
+        if (!(u >= 0.0f && v >= 0.0f && u < float(w) && v < float(h))) return false;
+        const float z = pic.start()[size_t(int(v)) * size_t(w) + size_t(int(u))];
+        if (!(z > ScreenSculpt::kBackground)) return false;
+        on = middle ? pic.place(std::floor(u) + 0.5f, std::floor(v) + 0.5f, z) : pic.place(u, v, z);
+        return true;
+    };
+    if (!place(x, y, false, at)) return {};
+    // Along `axis`, as the mesh is asked: the pixel over `q` shows a place beside that line where the surface leans from the view, so from there to the line and again.
+    return [this, place](const glm::vec3& q, const glm::vec3& axis, float reach, glm::vec3& on) {
+        glm::vec3 seen;
+        on = q;
+        for (int step = 0; step < 8; ++step) {
+            ImVec2 px;
+            if (!partProject(on, px) || !place(px.x, px.y, true, seen)) return false;
+            const float along = glm::dot(seen - q, axis);
+            if (std::abs(along) > reach) return false; // (another shell, or past an edge)
+            const glm::vec3 next = q + axis * along;
+            const float moved = glm::distance(next, on);
+            on = next;
+            if (moved < 0.01f * reach) return true;
+        }
+        return glm::distance(seen, on) < 0.1f * reach; // (steep to the line: near enough, or not at all)
+    };
+}
+
 bool App::drawSurfaceCursor(ImDrawList* dl, float x, float y, float radiusPx, float focal, ImU32 col, bool ring) {
     // Only what brushes work on: the active, visible Part with an up-to-date BVH (a stale one, after a
     // whole-mesh change, is rebuilt at the next press; until then the flat ring shows), not an LOD preview.
     if (previewLod_ >= 0 || doc_.bvhDirty) return false;
-    // Not while the solver thread is moving this mesh (predictive strokes): reading it then races the dabs.
-    if (solverBusy() || (asyncStroke_ && drag_ == Drag::Stroke)) return false;
+    // Not from the mesh while the solver thread is moving it (predictive strokes): reading it then races the dabs. The picture the strokes are on knows the surface.
+    const bool moving = solverBusy() || (asyncStroke_ && drag_ == Drag::Stroke);
     RayHit hit;
-    if (!pick(x, y, hit)) return false; // one ray, as a press would cast
+    const SurfaceUnder shown = moving ? shownSurface(x, y, hit.position) : SurfaceUnder();
+    if (moving ? !shown : !pick(x, y, hit)) return false; // one ray, as a press would cast
     // The world radius a dab here gets (App::firstDab / the brushes: Size times world size of a pixel).
     const float radius = radiusPx * partCamera().worldPerPixel(hit.position, canvasHeight());
     if (!(radius > 0.0f) || !std::isfinite(radius)) return false;
     // A steady normal over the brush's area (32 rays), then the ring and the Falloff ring as true circles in
     // that plane (#88): no per-point pressing, so bumps can't bend or break the ring. Never a pass over the mesh.
-    const glm::vec3 n = surfaceCursorNormal(doc_.mesh, doc_.bvh, hit, radius);
+    const glm::vec3 toEye = partCamera().ortho ? -partCamera().forward() : glm::normalize(partCamera().position() - hit.position);
+    // (from the picture: about where it faces from a small ring first, as the mesh's own normal says it)
+    const glm::vec3 n = moving ? surfaceCursorNormal(hit.position, surfaceCursorNormal(hit.position, toEye, 0.25f * radius, 8, shown), radius, 8, shown) : surfaceCursorNormal(doc_.mesh, doc_.bvh, hit, radius);
+    surfaceCursorTilt_ = glm::degrees(std::acos(std::clamp(glm::dot(n, toEye), -1.0f, 1.0f)));
     surfaceCursorCircle(hit.position, n, radius, 64, cursorRing_);
     surfaceCursorCircle(hit.position, n, radius * focalRingFraction(focal), 48, cursorInner_);
 
@@ -6746,9 +6787,10 @@ bool App::drawSurfaceCursor(ImDrawList* dl, float x, float y, float radiusPx, fl
     // The mirrored and radial copies (Sculptor::copies; the first is this one) as dots where their dabs land
     // (#88): one ring per copy crowded the view. A copy that lands on the cursor itself (hovering on the plane or
     // the axis) or faces away adds nothing.
-    refreshSymmetryPivot();
+    if (!moving) refreshSymmetryPivot();
     std::vector<SymCopy> mirrors = Sculptor::copies(symmetry_);
-    if (symmetry_.bind && bindMirror_) { // a posed rigged Part: the dots where the bind-pose mirror lands (the dab resolves the same way)
+    if (symmetry_.bind && bindMirror_ && moving) mirrors.resize(1); // (its dots ask the mesh)
+    else if (symmetry_.bind && bindMirror_) { // a posed rigged Part: the dots where the bind-pose mirror lands (the dab resolves the same way)
         std::vector<SymCopy> bound;
         if (bindMirrorCopies(*bindMirror_, doc_.mesh, doc_.bvh, hit.position, 2.0f * radius, mirrors, symmetry_.local, bound))
             mirrors = std::move(bound);
@@ -7129,6 +7171,7 @@ void App::drawViewFigureMenu() {
 }
 
 void App::drawBrushCursor() {
+    SF_SPAN("brush ring");
     // The S / O pop-up (#138): the ring stays where the pop-up opened, at the size or falloff being set, under the
     // pop-up (the background list) so its number stays readable.
     ImVec2 opened;
@@ -7202,6 +7245,7 @@ void App::drawBrushCursor() {
     const bool ring = !(uiPrefs_.hideRingWhileStroking && drag_ == Drag::Stroke);
     surfaceCursorShown_ = uiPrefs_.cursorFollowsSurface && drawSurfaceCursor(dl, c.x, c.y, r, focal, col, ring);
     ringShown_ = ring;
+    if (!surfaceCursorShown_) ++surfaceCursorFlat_;
     if (!surfaceCursorShown_) {
         if (ring) {
             dl->AddCircle(c, r, col, 64, 1.5f);

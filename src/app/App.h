@@ -464,6 +464,9 @@ private:
     bool sizeRingPreviewIntensity_ = false;   // an Intensity pop-up's preview: a disc in the ring
     std::vector<glm::vec3> cursorRing_, cursorInner_; // scratch, kept to avoid allocating per frame
     bool surfaceCursorShown_ = false; // the last cursor drawn lay on the surface (UI tests: surface_cursor)
+    int surfaceCursorFlat_ = 0;       // cursors drawn flat (UI tests: surface_cursor_flat, since the last read)
+    float surfaceCursorTilt_ = 0.0f;  // how far the last one on the surface leans from the view, degrees (UI tests: surface_cursor_tilt)
+    SurfaceUnder shownSurface(float x, float y, glm::vec3& at) const;
     bool smoothColourTagShown_ = false;  // the last cursor drawn carried the Shift-in-Paint-mode tag (smooth_colour_tag)
     bool smoothBordersTagShown_ = false; // the last cursor drawn carried the "Smooth: face group borders only" tag (UI tests: smooth_borders_tag)
     int frontFacesSeen_ = -1;        // Front faces only as the last cursor saw it (-1: not yet); the tag shows when it turns on
