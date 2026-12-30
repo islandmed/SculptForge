@@ -598,6 +598,8 @@ bool App::screenFirstDab(float x, float y, float pressure, float share) {
     d.share = share; // (ScreenSculpt::pen: the way since the last call, as the path has it; at the press whatever)
     lastDabScreen_ = glm::vec2(x, y);
     const Uint64 t0 = SDL_GetTicksNS();
+    std::optional<PenFirst> first; // (a stroke's first dab: a lay that gives way waits between its blocks)
+    if (picture_->pic.dabs() == 0) first.emplace();
     if (pictureAhead_ && picture_->pick) picture_->pick->ahead(pictureAhead_->seen(picture_.get()));
     if (testPictureDabMs_ > 0) SDL_Delay(uint32_t(testPictureDabMs_));
     // (Spray: whole dabs at the mesh's spacing, each with its own place and size)

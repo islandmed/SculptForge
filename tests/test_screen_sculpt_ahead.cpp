@@ -27,6 +27,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <new>
 #include <string>
 #include <thread>
@@ -814,6 +815,28 @@ TEST(pool_instead_of_the_shared_one) {
         CHECK(n == 64 && shared == 0);
     }).join();
     CHECK(PoolInstead::current() == nullptr);
+}
+
+// The lay's pool takes no further block while the pen places a stroke's first dab; every other pool goes on, and the block's work is all done once it is let go.
+TEST(pool_that_gives_way_waits_for_the_pen) {
+    ThreadPool lay(2), other(2);
+    lay.giveWay();
+    std::atomic<size_t> laid{0}, rest{0};
+    std::optional<PenFirst> first;
+    first.emplace();
+    std::thread laying([&] {
+        const PoolInstead instead(lay);
+        poolFor(64, [&](size_t from, size_t to) { laid += to - from; }, 1);
+    });
+    std::thread([&] {
+        const PoolInstead instead(other);
+        poolFor(64, [&](size_t from, size_t to) { rest += to - from; }, 1);
+    }).join();
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    CHECK(rest == 64 && laid == 0);
+    first.reset();
+    laying.join();
+    CHECK(laid == 64);
 }
 
 TEST(screen_sculpt_laid_ahead_is_laid_at_once) {

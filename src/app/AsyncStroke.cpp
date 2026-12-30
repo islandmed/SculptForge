@@ -148,6 +148,7 @@ void App::StrokeSolver::loop() {
 #endif
                 constexpr int layThreads = 8;
                 layPool_ = std::make_unique<ThreadPool>(std::min(layThreads, ThreadPool::shared().threads()), lower);
+                if (const char* v = std::getenv("SF_LAY_GIVES_WAY"); !v || *v != '0') layPool_->giveWay(); // (while a stroke's first dab is placed: PenFirst. =0: as before, to compare)
                 SDL_Log("picture stroke: laid on a pool of its own, %d threads%s", layPool_->threads(), lower ? ", below the pen's" : "");
             }
             layPool_->setSerial(ThreadPool::shared().serial());
