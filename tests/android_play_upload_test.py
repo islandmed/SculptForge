@@ -65,7 +65,7 @@ class Fake(BaseHTTPRequestHandler):
         if p.endswith(":commit") and Fake.auto_send and "changesNotSentForReview" in self.path:
             return self.reply(400, {"error": {"code": 400, "status": "INVALID_ARGUMENT",
                                               "message": "Changes are sent for review automatically. The query parameter changesNotSentForReview must not be set."}})
-        m = re.search(r"/tracks/(\w+)$", p)
+        m = re.search(r"/tracks/([\w-]+)$", p)
         if m and self.command == "GET":
             t = Fake.tracks.get(m.group(1))
             return self.reply(200, t) if t else self.reply(404, {"error": {"status": "NOT_FOUND", "message": "Track not found"}})
@@ -262,6 +262,59 @@ def main():
     Fake.tracks["beta"] = {"track": "beta", "releases": [{"versionCodes": ["14000"], "status": "completed"}]}
     rc, _, err = run(argv_int)
     expect("auto-send: any other track refused", rc == 1 and "beta" in err and commit_queries() == [BOTH] and sent("DELETE", "/edits/E1"))
+
+    # a public app: Production always holds the live release. It may stay only when a person typed its version code (cto 12-30), and only
+    # as one completed release older than ours; anything else is refused with nothing committed
+    def rel(code, status="completed"):
+        return {"versionCodes": [code], "status": status}
+
+    def public(production, extra, **tracks):
+        reset()
+        Fake.auto_send = True
+        Fake.bundle_code = 16010
+        if production is not None:
+            Fake.tracks["production"] = {"track": "production", "releases": production}
+        for name, releases in tracks.items():
+            Fake.tracks[name.replace("_", "-")] = {"track": name.replace("_", "-"), "releases": releases}
+        return run(argv_int + extra)
+
+    LIVE = ["--live-code", "16002"]
+    rc, out, err = public([rel("16002")], LIVE)
+    expect("public app, live code typed: committed once without the hold, Production untouched", rc == 0 and commit_queries() == [BOTH, NOHOLD]
+           and not Fake.cancelled and Fake.tracks["production"]["releases"] == [rel("16002")] and not sent("PUT", "/tracks/production")
+           and Fake.tracks["internal"]["releases"][0]["versionCodes"] == ["16010"] and not sent("DELETE", "/edits/E1"))
+    for name, production, extra, tracks, word in (
+            ("nothing typed", [rel("16002")], [], {}, "production"),
+            ("draft", [rel("16002", "draft")], LIVE, {}, "draft"),
+            ("rollout running", [rel("16002", "inProgress")], LIVE, {}, "inProgress"),
+            ("halted", [rel("16002", "halted")], LIVE, {}, "halted"),
+            ("second release", [rel("16002"), rel("16005", "draft")], LIVE, {}, "16005"),
+            ("two codes in one release", [{"versionCodes": ["16002", "16003"], "status": "completed"}], LIVE, {}, "16003"),
+            ("another code is live", [rel("16003")], LIVE, {}, "16003"),
+            ("live code is ours", [rel("16010")], ["--live-code", "16010"], {}, "older than 16010"),
+            ("live code is newer", [rel("16011")], ["--live-code", "16011"], {}, "older than 16010"),
+            ("typed, but Production is empty", None, LIVE, {}, "production"),
+            ("beta holds one", [rel("16002")], LIVE, {"beta": [rel("16002")]}, "beta"),
+            ("alpha holds one", [rel("16002")], LIVE, {"alpha": [rel("16002")]}, "alpha"),
+            ("a custom track holds one", [rel("16002")], LIVE, {"closed_friends": [rel("16002")]}, "closed-friends")):
+        rc, out, err = public(production, extra, **tracks)
+        expect(f"public app, {name}: refused, edit discarded, no commit without the hold", rc == 1 and word in err and commit_queries() == [BOTH]
+               and sent("DELETE", "/edits/E1") and "without the hold, every" not in out)
+    # (Internal is written by this very edit; a Play that shows something else there is refused too)
+    keep = up.Edit.put_track
+    up.Edit.put_track = lambda self, track, release: keep(self, track, dict(release, versionCodes=["16010", "16002"]))
+    rc, out, err = public([rel("16002")], LIVE)
+    up.Edit.put_track = keep
+    expect("public app, internal holds more than ours: refused", rc == 1 and "internal holds" in err and commit_queries() == [BOTH] and sent("DELETE", "/edits/E1"))
+    for typed in ("v16002", "16002 ", "016002", "0", "16002,16003", "-1"):
+        rc, out, err = public([rel("16002")], [f"--live-code={typed}"])
+        expect(f"live_code {typed!r}: refused before any call", rc == 1 and not Fake.log and "live_code must be" in err)
+    reset()
+    Fake.auto_send = True
+    Fake.bundle_code = 16010
+    Fake.tracks["production"] = {"track": "production", "releases": [rel("16002")]}
+    rc, out, err = run(argv_int[:-2] + LIVE)
+    expect("public app, live code without the words: refused", rc == 1 and "every waiting change" in err and commit_queries() == [BOTH] and sent("DELETE", "/edits/E1"))
 
     reset()
     Fake.auto_send = True

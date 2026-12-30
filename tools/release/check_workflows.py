@@ -593,6 +593,13 @@ def check_play(files):
     sa = re.search(r"^      send_all:\s*\n((?:        .*\n)+)", text, re.M)
     if "--send-all" in text and not (sa and re.search(r"^        default: ''\s*$", sa.group(1), re.M)):
         errs.append("play.yml: the input send_all must exist with default '' (a run holds unless a person types the words)")
+    # (live_code names the one release Production may hold at that commit: a person reads it in Play Console, the workflow never knows it)
+    if any(m != '"$LIVE_CODE"' for m in re.findall(r"--live-code[ =]+(\"[^\"]*\"|\S+)", text)) or \
+            any(v.strip() != "${{ inputs.live_code }}" for v in re.findall(r"\bLIVE_CODE\s*[:=](.*)", text)):
+        errs.append("play.yml: --live-code may only pass on the typed input (LIVE_CODE: ${{ inputs.live_code }}, --live-code \"$LIVE_CODE\")")
+    lc = re.search(r"^      live_code:\s*\n((?:        .*\n)+)", text, re.M)
+    if "--live-code" in text and not (lc and re.search(r"^        default: ''\s*$", lc.group(1), re.M)):
+        errs.append("play.yml: the input live_code must exist with default '' (Production must be empty unless a person types the live version code)")
     if re.search(r"\bset\s+-\w*x|\bset\s+-o\s+xtrace", text):
         errs.append("play.yml: turns on shell tracing (it would log passwords)")
     pj = jobs(text)
@@ -659,8 +666,9 @@ def check_play_commit(text, name=PLAY_UPLOAD):
     """edits.commit with no changesInReviewBehavior defaults to CANCEL_IN_REVIEW_AND_SUBMIT: it cancels the submission that is in review
     (Play production 15008, 12-06). The default commit (`?{q}`, one call) must carry ERROR_IF_IN_REVIEW and changesNotSentForReview=true
     (nothing goes to review except by the owner's Console click, no conditional) and no code may ask for the cancelling value.
-    A draft app answers that pair with HTTP 400, so ONE more commit is allowed (`?{q_unheld}`: ERROR_IF_IN_REVIEW alone), only as
-    `e.commit_unheld()` in mode internal right after require_send_all(a) and guard_draft_app(...); every URL still names ERROR_IF_IN_REVIEW.
+    Play answers that pair with HTTP 400 for our app (draft, and public since), so ONE more commit is allowed (`?{q_unheld}`: ERROR_IF_IN_REVIEW alone), only as
+    `e.commit_unheld()` in mode internal right after require_send_all(a) and guard_other_tracks(e, got, a.live_code); every URL still
+    names ERROR_IF_IN_REVIEW. The guard gets the live version code from the option only (typed by a person, empty by default), never a constant.
     That commit sends every waiting change of the app for review and the API can't list them (run 50993152543, 12-22: 11 listing and content
     changes went), so it needs the words a person typed: require_send_all compares them, and the option's default is empty."""
     code = [l for l in text.splitlines() if not l.lstrip().startswith("#")]
@@ -677,20 +685,25 @@ def check_play_commit(text, name=PLAY_UPLOAD):
         if not any(re.match(r"\s*q_unheld = [\"']changesInReviewBehavior=ERROR_IF_IN_REVIEW[\"']\s*$", l) for l in code):
             errs.append(f"{name}: q_unheld must be exactly changesInReviewBehavior=ERROR_IF_IN_REVIEW")
         calls = [i for i, l in enumerate(code) if re.search(r"\.commit_unheld\(\)", l) and not l.lstrip().startswith("def ")]
-        ok = len(calls) == 1 and any(re.search(r"^\s*guard_draft_app\(", l) for l in code[max(0, calls[0] - 4):calls[0]])
+        ok = len(calls) == 1 and any(re.match(r"\s*guard_other_tracks\(e, got, a\.live_code\)\s*$", l) for l in code[max(0, calls[0] - 4):calls[0]])
         ok = ok and any(re.search(r"^\s*if a\.mode == [\"']internal[\"']:\s*$", l) for l in code[max(0, calls[0] - 6):calls[0]])
         typed = len(calls) == 1 and any(re.match(r"\s*require_send_all\(a\)\s*$", l) for l in code[max(0, calls[0] - 4):calls[0]])
         typed = typed and any(re.match(r"def require_send_all\(a\):", l) for l in code)
         typed = typed and any(re.match(r"\s*if a\.send_all != SEND_ALL:\s*$", l) for l in code)
         typed = typed and any(re.search(r"add_argument\(\"--send-all\", default=\"\"", l) for l in code)
+        live = any(re.search(r"add_argument\(\"--live-code\", default=\"\"", l) for l in code)
+        live = live and not any(re.search(r"\blive_code\s*=(?!=)", l) for l in code)
+        if not live:
+            errs.append(f"{name}: --live-code must be empty by default and nothing in the code may set it (a person types what is live on Production)")
         if not typed:
             errs.append(f"{name}: the commit without the hold needs require_send_all(a) right before it (the typed words, empty by default): "
                         "it sends every waiting change of the app for review, and the API can't list them")
         if not ok:
             errs.append(f"{name}: the commit without the hold may only run as e.commit_unheld() in `if a.mode == \"internal\":` right after "
-                        "guard_draft_app(...) (production never falls back; every other track must be empty first)")
-        if not any(re.match(r"def guard_draft_app\(", l) for l in code):
-            errs.append(f"{name}: guard_draft_app is not defined")
+                        "guard_other_tracks(e, got, a.live_code) (production never falls back; every other track must be empty first, except "
+                        "the live release a person named)")
+        if not any(re.match(r"def guard_other_tracks\(e, code, live_code\):", l) for l in code):
+            errs.append(f"{name}: guard_other_tracks(e, code, live_code) is not defined")
     if any("CANCEL_IN_REVIEW_AND_SUBMIT" in l and "default" not in l for l in code):
         errs.append(f"{name}: never CANCEL_IN_REVIEW_AND_SUBMIT")
     return errs
@@ -1855,6 +1868,10 @@ jobs:
         run: python3 scripts/android-play-upload.py "$TRACK"
 """
 
+PLAY_LIVE = PLAY.replace("        type: choice\n", "        type: choice\n      live_code:\n        type: string\n        default: ''\n", 1).replace(
+    "          TRACK: ${{ inputs.track }}\n", "          TRACK: ${{ inputs.track }}\n          LIVE_CODE: ${{ inputs.live_code }}\n").replace(
+    'upload.py "$TRACK"', 'upload.py "$TRACK" --live-code "$LIVE_CODE"')
+
 
 ANDROID_CONC = """concurrency:
   group: android-${{ github.ref }}-${{ inputs.verify_tag || 'build' }}
@@ -2157,6 +2174,11 @@ def self_test():
         "play notes generated with the key": ({"release.yml": GOOD, "play.yml": PLAY.replace(
             "        run: python3 scripts/android-play-upload.py", "        run: python3 -I tools/android/fastlane_changelog.py 1.2.3 && python3 scripts/android-play-upload.py")}, 1),
         "play notes not isolated": ({"release.yml": GOOD, "play.yml": PLAY.replace("python3 -I tools/android/fastlane_changelog.py 1.2.3\n", "python3 tools/android/fastlane_changelog.py 1.2.3\n")}, 1),
+        "play live code typed": ({"release.yml": GOOD, "play.yml": PLAY_LIVE}, 0),
+        "play live code fixed in the script": ({"release.yml": GOOD, "play.yml": PLAY_LIVE.replace('--live-code "$LIVE_CODE"', "--live-code 16021")}, 1),
+        "play live code fixed in the env": ({"release.yml": GOOD, "play.yml": PLAY_LIVE.replace("${{ inputs.live_code }}", "16021")}, 1),
+        "play live code with a default": ({"release.yml": GOOD, "play.yml": PLAY_LIVE.replace("default: ''", "default: '16021'")}, 1),
+        "play live code without its input": ({"release.yml": GOOD, "play.yml": PLAY_LIVE.replace("      live_code:\n        type: string\n        default: ''\n", "")}, 1),
         "play unpinned": ({"release.yml": GOOD, "play.yml": PLAY.replace("@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0", "@v3")}, 1),
         "android verify_tag good": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC}, 0),
         "android verify_tag group omits it": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC.replace(
@@ -2361,13 +2383,14 @@ def self_test():
                 'def require_send_all(a):\n'
                 '    if a.send_all != SEND_ALL:\n'
                 '        raise Fail("x")\n'
-                'def guard_draft_app(e, code):\n'
+                'def guard_other_tracks(e, code, live_code):\n'
                 '    pass\n'
                 '    p.add_argument("--send-all", default="", help="x")\n'
+                '    p.add_argument("--live-code", default="", help="x")\n'
                 '        except AutoSend:\n'
                 '            if a.mode == "internal":\n'
                 '                require_send_all(a)\n'
-                '                guard_draft_app(e, got)\n'
+                '                guard_other_tracks(e, got, a.live_code)\n'
                 '                e.commit_unheld()\n')
     commit_cases = {
         "commit good": (commit_good, 0),
@@ -2378,9 +2401,12 @@ def self_test():
         "commit bare url": (commit_good.replace("?{q}", ""), 1),
         "commit second call": (commit_good + '        call("POST", f"{a}:commit", t)\n', 1),
         "commit fallback good": (commit_good + fallback, 0),
-        "commit fallback no guard": (commit_good + fallback.replace("                guard_draft_app(e, got)\n", ""), 1),
+        "commit fallback no guard": (commit_good + fallback.replace("                guard_other_tracks(e, got, a.live_code)\n", ""), 1),
+        "commit fallback live code fixed": (commit_good + fallback.replace("got, a.live_code)", 'got, "16021")'), 1),
+        "commit fallback live code by default": (commit_good + fallback.replace('"--live-code", default=""', '"--live-code", default="16021"'), 1),
+        "commit fallback live code set in the code": (commit_good + fallback.replace("                require_send_all(a)\n", '                a.live_code = "16021"\n                require_send_all(a)\n'), 1),
         "commit fallback nobody typed it": (commit_good + fallback.replace("                require_send_all(a)\n", ""), 1),
-        "commit fallback typed by default": (commit_good + fallback.replace('default=""', "default=SEND_ALL"), 1),
+        "commit fallback typed by default": (commit_good + fallback.replace('"--send-all", default=""', '"--send-all", default=SEND_ALL'), 1),
         "commit fallback words not compared": (commit_good + fallback.replace("if a.send_all != SEND_ALL:", "if False:"), 1),
         "commit fallback in production": (commit_good + fallback.replace('"internal"', '"production"'), 1),
         "commit fallback no mode condition": (commit_good + fallback.replace('            if a.mode == "internal":\n', "            if True:\n"), 1),

@@ -4,7 +4,7 @@
 """Puts a signed Play bundle on Google Play through the Google Play Developer API (play.yml's job `publish` runs this).
 
   android-play-upload.py check                          reach the API with the token, list what the Internal track holds (no change)
-  android-play-upload.py internal  --aab F --version-code N --notes F [--symbols F] [--status completed|draft]
+  android-play-upload.py internal  --aab F --version-code N --notes F [--symbols F] [--status completed|draft] [--send-all WORDS [--live-code N]]
   android-play-upload.py production --version-code N --notes F --rollout PERCENT [--status draft]   (no upload: promotes what Internal holds)
 
 The first Production release of an app that has none published yet must be --status draft (Play answers a staged or completed one with
@@ -16,13 +16,14 @@ Standard library only (no dependency to pin). Every change is one "edit": it is 
 Every commit, internal and production, says changesInReviewBehavior=ERROR_IF_IN_REVIEW (the API default would cancel a submission in
 review: never unset it) and changesNotSentForReview=true (the changes wait for "Send for review" in Console: nothing is sent by the API).
 The docs show no conflict between the two; if Play ever rejects the pair the run fails with nothing sent and the edit deleted.
-A draft app (never had a reviewed release, Managed publishing on) answers the hold with HTTP 400 "Changes are sent for review automatically.
-The query parameter changesNotSentForReview must not be set." (runs 16009, 16010). Then the run FAILS with nothing sent. A commit without the
+Play may answer the hold with HTTP 400 "Changes are sent for review automatically. The query parameter changesNotSentForReview must not be
+set.": a draft app did (runs 16009, 16010), and so did the public app (run 52699072688). Then the run FAILS with nothing sent. A commit without the
 hold sends EVERY waiting change of the app for review, the store listing, countries and app content too (run 50993152543, 12-22: 11 of them),
 and the API has no call that lists those, so no check here can know that nothing is waiting. Only mode `internal` with
 --send-all "send all waiting changes for review" (play.yml's input send_all, typed by a person who looked at Publishing overview in Play
-Console) commits without it, once, after guard_draft_app (no other track holds a release; internal holds exactly this version code).
-Mode `production` never falls back: the first Production release goes through Console.
+Console) commits without it, once, after guard_other_tracks: internal holds exactly this version code and no other track holds a release,
+except the one that is live on Production, and that only when the person typed its version code too (--live-code, play.yml's live_code).
+Mode `production` never falls back: that release goes through Console.
 """
 import argparse
 import json
@@ -57,7 +58,7 @@ class AutoSend(Fail):
 
 
 SEND_ALL = "send all waiting changes for review"  # (typed in full: what a commit without the hold does)
-AUTO_SEND = "Changes are sent for review automatically"  # (the 400 a draft app gives to changesNotSentForReview)
+AUTO_SEND = "Changes are sent for review automatically"  # (the 400 to changesNotSentForReview)
 
 
 def call(method, url, token, body=None, ctype="application/json", tries=1, timeout=900):
@@ -129,7 +130,7 @@ class Edit:
 
     def commit_unheld(self):
         # The one commit without the hold: it sends every waiting change of the app for review. Only run_internal calls it, only after
-        # require_send_all and guard_draft_app. Still ERROR_IF_IN_REVIEW.
+        # require_send_all and guard_other_tracks. Still ERROR_IF_IN_REVIEW.
         q_unheld = "changesInReviewBehavior=ERROR_IF_IN_REVIEW"
         call("POST", f"{self.api}/edits/{self.id}:commit?{q_unheld}", self.token, b"", tries=1)
 
@@ -174,10 +175,26 @@ def require_send_all(a):
                    f"of it may go to review, run again with send_all = '{SEND_ALL}'")
 
 
-def guard_draft_app(e, code):
-    """Before the commit without the hold: no other release goes along. Refuses (Fail, the caller deletes the edit) when any other track
-    holds a release, or when internal does not hold exactly `code`. It cannot see waiting listing or content changes (require_send_all)."""
-    for name, t in sorted(e.list_tracks().items()):
+def is_live_release(track, live_code, code):
+    """Production holds the public release and nothing beside it: one release, completed (not a draft, a rollout or a halted one), with the
+    one version code the person typed, older than ours."""
+    rels = track.get("releases", [])
+    return (len(rels) == 1 and rels[0].get("status") == "completed" and rels[0].get("versionCodes") == [live_code] and int(live_code) < code)
+
+
+def guard_other_tracks(e, code, live_code):
+    """Before the commit without the hold: no other release goes along. Refuses (Fail, the caller deletes the edit) when internal does not
+    hold exactly `code`, or when any other track holds a release. The one exception is a public app's live release on Production
+    (is_live_release), only when a person read its version code in Play Console and typed it (`live_code`; empty: Production must hold
+    nothing). It cannot see waiting listing or content changes (require_send_all)."""
+    tracks = e.list_tracks()
+    if live_code:
+        prod = tracks.pop("production")
+        if not is_live_release(prod, live_code, code):
+            holds = [(r.get("status"), r.get("versionCodes")) for r in prod.get("releases", [])]
+            raise Fail(f"track production holds {holds}, not exactly one completed release {live_code} (live_code) older than {code}: not "
+                       "committing without the hold; nothing was sent, the edit was discarded")
+    for name, t in sorted(tracks.items()):
         if name != "internal" and t.get("releases"):
             raise Fail(f"track {name} holds version codes {codes(t)}: not committing without the hold (Play would send them for review); "
                        "nothing was sent, the edit was discarded")
@@ -206,6 +223,8 @@ def run_check(token):
 def run_internal(token, a):
     if a.send_all not in ("", SEND_ALL):  # (a typo stops before anything is uploaded)
         raise Fail(f"send_all must be empty or exactly '{SEND_ALL}'")
+    if a.live_code and not re.fullmatch(r"[1-9][0-9]{0,9}", a.live_code):
+        raise Fail("live_code must be empty or the version code that is live on Production, digits only")
     notes = notes_text(a.notes)
     e = Edit(token)
     try:
@@ -228,8 +247,8 @@ def run_internal(token, a):
         except AutoSend:
             if a.mode == "internal":
                 require_send_all(a)
-                guard_draft_app(e, got)
-                print(f"play: draft app: committing internal {got} without the hold, every waiting change goes to review (send_all was typed)")
+                guard_other_tracks(e, got, a.live_code)
+                print(f"play: committing internal {got} without the hold, every waiting change goes to review (send_all was typed)")
                 e.commit_unheld()
             else:
                 raise
@@ -260,7 +279,7 @@ def run_production(token, a):
             e.commit()
         except AutoSend as err:
             raise Fail(f"{err}: Play sends this edit itself, so production is never committed without the hold; "
-                       "the first production release goes through Play Console") from err
+                       "this production release goes through Play Console") from err
     except BaseException:
         e.discard()
         raise
@@ -279,7 +298,8 @@ def main(argv=None):
     p.add_argument("--notes")
     p.add_argument("--status", choices=["completed", "draft"], default="completed")
     p.add_argument("--rollout", type=int, default=20)
-    p.add_argument("--send-all", default="", help=f"internal only, a draft app: '{SEND_ALL}'")
+    p.add_argument("--send-all", default="", help=f"internal only, when Play refuses the hold: '{SEND_ALL}'")
+    p.add_argument("--live-code", default="", help="with --send-all, a public app: the version code that is live on Production")
     a = p.parse_args(argv)
     token = os.environ.get("PLAY_ACCESS_TOKEN", "")
     try:

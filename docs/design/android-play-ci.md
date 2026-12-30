@@ -81,22 +81,25 @@ sends everything pending. Every commit of `scripts/android-play-upload.py`, on e
 deleted); otherwise the changes wait in Play Console until the owner clicks **Send for review**. `check_play_commit` (check_workflows.py,
 also the first step of play.yml's `publish`, before any upload) and tests/android_play_upload_test.py fail without both params.
 
-A draft app (no reviewed release yet) with Managed publishing on answers that pair with 400 "Changes are sent for review automatically.
-The query parameter changesNotSentForReview must not be set." (runs 16009, 16010). Then the run **fails and nothing is sent**.
+Play may answer that pair with 400 "Changes are sent for review automatically. The query parameter changesNotSentForReview must not be
+set.": the draft app did (runs 16009, 16010), and so did the public app (run 52699072688). Then the run **fails and nothing is sent**.
 
 A commit without the hold sends **every waiting change of the app** for review: the store listing, countries, store settings and app content
 too, not only the release (run 50993152543, 12-22: 11 of them went). The API has no call that lists those changes, so no check can know that
 none is waiting. Two ways on:
 
-- Wait until the app's first review is through: the hold works from then on.
+- Upload the signed bundle by hand in Play Console (Internal testing > Create new release).
 - Look at Play Console > Publishing overview. If everything waiting there may go to review (discard there what may not), run again with the input `send_all` =
   `send all waiting changes for review`. Mode `internal` then retries ONCE with `changesInReviewBehavior=ERROR_IF_IN_REVIEW` only, after
-  `guard_draft_app` on the same edit: production, beta, alpha and any other non-internal track hold no release, and internal holds exactly the
-  uploaded version code; otherwise it exits 1 naming the track and codes and deletes the edit.
+  `guard_other_tracks` on the same edit: production, beta, alpha and any other non-internal track hold no release, and internal holds exactly
+  the uploaded version code; otherwise it exits 1 naming the track and codes and deletes the edit.
+  - **Once the app is public**, Production always holds the live release. Read its version code in Play Console and type it as the input
+    `live_code` too (e.g. `-f live_code=16021`). Production may then hold exactly that: one release, `completed`, older than the upload.
+    A draft, a running or halted rollout, a second release or another code stops the run. Empty (the default) means Production must be empty.
 
 Mode `production` never falls back (the first Production release goes through Play Console). `check_play_commit` allows that one flagless URL
-only as `e.commit_unheld()` under `if a.mode == "internal":` right after `require_send_all(a)` and `guard_draft_app(...)`, and
-`check_workflows.py` fails when play.yml fills `send_all` itself or gives it a default.
+only as `e.commit_unheld()` under `if a.mode == "internal":` right after `require_send_all(a)` and
+`guard_other_tracks(e, got, a.live_code)`, and `check_workflows.py` fails when play.yml fills `send_all` or `live_code` itself or gives one a default.
 
 **play.yml runs as the tag has it.** Tags up to v0.16.21 hold the old uploader, which sends everything without asking: never run it on them.
 
