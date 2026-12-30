@@ -588,7 +588,8 @@ private:
         std::shared_ptr<const Twins> twins; // with an image: `around` is also those near the place's image, and no point without its twin
         std::vector<uint32_t> twin;         // where in `around` that is; itself: none
         Ground near;        // of the dab in hand
-        std::vector<uint32_t> sorting, taken; // (room for gather())
+        std::vector<uint64_t> sorting, sortedTo; // (room for gather())
+        std::vector<uint32_t> taken;
         std::vector<uint8_t> here;
     } asking_;
     std::shared_ptr<const Twins> pairs_; // (while ground() runs: for asking_)

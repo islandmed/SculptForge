@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -656,21 +657,22 @@ bool ScreenSculpt::goOnWith(Points& points, const Dab& brush) {
     return true;
 }
 
-// By number, as std::sort has them, in a tenth of its time: a list is some twenty thousand, made anew for many a dab.
-static void byNumber(std::vector<uint32_t>& all, std::vector<uint32_t>& room) {
-    if (all.size() < 2048) {
-        std::sort(all.begin(), all.end());
-        return;
-    }
-    room.resize(all.size());
-    for (int shift = 0; shift < 32; shift += 11) {
-        std::array<uint32_t, 2048> at{};
-        for (const uint32_t v : all) ++at[(v >> shift) & 2047u];
-        uint32_t sum = 0;
-        for (uint32_t& n : at) sum += std::exchange(n, sum);
-        for (const uint32_t v : all) room[at[(v >> shift) & 2047u]++] = v;
-        all.swap(room);
-    }
+// In the order of `key` (one for each, all different, under 2^bits), as std::sort has them, in a tenth of its time: a list is some twenty thousand and more, made anew
+// for many a dab. Each goes with its key through as many rounds as the keys have elevens of bits.
+template <class Key> static void sorted(std::vector<uint32_t>& all, std::vector<uint64_t>& room, std::vector<uint64_t>& other, int bits, Key&& key) {
+    room.resize(all.size()), other.resize(all.size());
+    for (size_t i = 0; i < all.size(); ++i) room[i] = uint64_t(key(all[i])) << 32 | all[i];
+    if (all.size() < 2048) std::sort(room.begin(), room.end());
+    else
+        for (int shift = 32; shift < 32 + bits; shift += 11) {
+            std::array<uint32_t, 2048> at{};
+            for (const uint64_t v : room) ++at[(v >> shift) & 2047u];
+            uint32_t sum = 0;
+            for (uint32_t& n : at) sum += std::exchange(n, sum);
+            for (const uint64_t v : room) other[at[(v >> shift) & 2047u]++] = v;
+            room.swap(other);
+        }
+    for (size_t i = 0; i < all.size(); ++i) all[i] = uint32_t(room[i]);
 }
 
 bool ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step, size_t most) {
@@ -713,13 +715,12 @@ bool ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step, s
         }
         // The order the sums go in, to the bit: by point number; where the rows are few, row by row and within one as Step::of has them.
         if (rows <= size_t(1) << 18 && level > 0) {
-            const auto place = [&](uint32_t v) {
+            sorted(a.around, a.sorting, a.sortedTo, 20, [&](uint32_t v) {
                 const uint64_t row = uint64_t(v) >> level;
-                return row * 4 + (chosen(row, level, n) == v ? 0u : 1u + uint32_t((uint64_t(v) >> (level - 1)) & 1u));
-            };
-            std::sort(a.around.begin(), a.around.end(), [&](uint32_t x, uint32_t y) { return place(x) < place(y); });
+                return uint32_t(row * 4 + (chosen(row, level, n) == v ? 0u : 1u + uint32_t((uint64_t(v) >> (level - 1)) & 1u)));
+            });
         } else {
-            byNumber(a.around, a.sorting);
+            sorted(a.around, a.sorting, a.sortedTo, std::bit_width(n), [](uint32_t v) { return v; });
         }
         a.around.erase(std::unique(a.around.begin(), a.around.end()), a.around.end());
         a.twin.clear();
