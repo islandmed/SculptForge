@@ -14,7 +14,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <limits>
 #include <span>
 #include <vector>
 
@@ -58,7 +57,7 @@ struct LayPairs {
     // How v moves, when its twin t moves by `move` (none: nor does v): to the image of where t is then.
     glm::vec3 beside(uint32_t v, uint32_t t, const glm::vec3& move) const {
         if (move == glm::vec3(0.0f)) return move;
-        return onto(mesh->positions[v], way->copy->point(mesh->positions[t] + move));
+        return twinsImage(*way->copy, mesh->positions[v], mesh->positions[t] + move);
     }
     // A point without a twin: one on the plane stays on it: halfway between where it comes and that place's image, so what each
     // stroke rounds doesn't add up. Any other: `move`.
@@ -67,23 +66,10 @@ struct LayPairs {
         const glm::vec3 &p = mesh->positions[v], off = glm::abs(p - way->copy->point(p));
         if (std::max({off.x, off.y, off.z}) > 2.0f * ScreenSculpt::Twins::within(p, p, way->copy->pivot)) return move;
         const glm::vec3 to = p + move;
-        return onto(p, 0.5f * (to + way->copy->point(to)));
+        return moveOnto(p, 0.5f * (to + way->copy->point(to)));
     }
 
 private:
-    // The move that, added to `from`, comes out at `to`. (Not to the last bit where a coordinate passes 0: `to` is finer there than a move can be.)
-    static glm::vec3 onto(const glm::vec3& from, const glm::vec3& to) {
-        glm::vec3 by = to - from;
-        for (int i = 0; i < 3; ++i) {
-            if (from[i] + by[i] == to[i]) continue;
-            for (const float way : {-std::numeric_limits<float>::infinity(), std::numeric_limits<float>::infinity()})
-                if (const float other = std::nextafter(by[i], way); from[i] + other == to[i]) {
-                    by[i] = other;
-                    break;
-                }
-        }
-        return by;
-    }
     bool alike(uint32_t v, uint32_t t) const {
         const auto of = [](std::span<const float> all, uint32_t i) { return all.empty() ? 1.0f : std::max(all[i], 0.0f); };
         const std::span<const float> &own = way->weights, &image = way->others;
