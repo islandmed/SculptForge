@@ -275,6 +275,31 @@ TEST(screen_sculpt_a_stroke_on_a_new_drawing_of_the_same_view_goes_on_with_the_p
     }
 }
 
+// The points are shared: a stroke taken back has moved them, and one begun on the drawing without it must not have them.
+TEST(screen_sculpt_a_stroke_after_one_taken_back_does_not_go_on_with_the_points_that_one_moved) {
+    for (const bool carved : {false, true}) {
+        for (const bool mirrored : {false, true}) {
+            twice = mirrored;
+            Waiting w(carved);
+            const std::vector<float> drawing = picture(w.laid, w.laidTree, view());
+            const auto fresh = [&](ScreenSculpt& s) {
+                CHECK(s.begin(view(), drawing));
+                s.roam();
+            };
+            ScreenSculpt first, undone, next, redone;
+            w.begin(first);
+            fresh(undone);
+            CHECK(undone.goesOnFrom(first));
+            for (int i = 0; i < 12; ++i) undone.dab(dabAt(w.edge - 90.0f + 6.0f * float(i), w.mid, 60.0f, carved));
+            CHECK(undone.dabs() > 6);
+            fresh(next), fresh(redone);
+            CHECK(!next.goesOnFrom(first) && next.groundPoints() == 0 && next.strokesOn() == 1); // (taken back: by the drawing alone)
+            CHECK(redone.goesOnFrom(undone) && redone.strokesOn() == 3);                       // (brought back: on with it)
+        }
+    }
+    twice = false;
+}
+
 TEST(screen_sculpt_a_press_at_an_edge_lands_the_same_before_while_and_after_the_stroke_before_goes_onto_the_mesh) {
     Waiting w(false);
     const auto now = std::make_shared<MeshNow>(w.m, false);

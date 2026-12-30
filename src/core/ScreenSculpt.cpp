@@ -114,6 +114,7 @@ void ScreenSculpt::after(const ScreenSculpt& b) {
 
 bool ScreenSculpt::goesOnFrom(const ScreenSculpt& b) {
     if (!roams_ || dabs() || !b.ground_ || b.ground_->seen.size() != z0_.size() || v_.width != b.v_.width || v_.view != b.v_.view || v_.proj != b.v_.proj) return false;
+    if (b.ground_->strokes.size() + 1 != size_t(b.strokesOn_)) return false; // (a stroke since taken back has moved them)
     after(b);
     ground_->seen = z0_, ground_->drawn = ground_->past.size(); // (this drawing has them all)
     return true;

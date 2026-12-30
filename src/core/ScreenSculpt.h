@@ -114,7 +114,7 @@ public:
     // The next stroke, on the picture as `before` has left it (which it may be laying on the mesh meanwhile).
     void beginOn(const ScreenSculpt& before);
     // The same on a new drawing of the same view that has all those strokes in it, after begin() and roam(): their points, their dabs and their number go along.
-    // False, and nothing changed: another view, or that one has no points.
+    // False, and nothing changed: another view, that one has no points, or a stroke begun on it and taken back has moved them.
     bool goesOnFrom(const ScreenSculpt& before);
     // The stroke goes by the brush's own formula in the picture too, as on the mesh: its points leave their pixels. The card draws them, from takeNews();
     // here only a thin grid goes along, for the pen's place and the surface's lean, so moved() stays 0. After begin() or beginOn(), before the first dab;
