@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-30T13:37:01Z",
+ "updated": "2026-12-30T16:37:01Z",
  "note": "Aggregate counts only: by country, referrer domain, campaign tag and platform. No IPs, no per-person data.",
  "visitors": {
   "since_30d": "2026-12-01",
@@ -8,35 +8,35 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 2938
+     "visits": 2940
     },
     {
      "name": "Japan",
-     "visits": 922
+     "visits": 924
     },
     {
      "name": "Canada",
-     "visits": 835
-    },
-    {
-     "name": "United Kingdom",
-     "visits": 827
+     "visits": 838
     },
     {
      "name": "France",
-     "visits": 826
+     "visits": 831
+    },
+    {
+     "name": "United Kingdom",
+     "visits": 830
     },
     {
      "name": "Brazil",
-     "visits": 798
+     "visits": 801
     },
     {
      "name": "Germany",
-     "visits": 794
+     "visits": 796
     },
     {
      "name": "Italy",
-     "visits": 738
+     "visits": 739
     },
     {
      "name": "India",
@@ -60,25 +60,25 @@
     },
     {
      "name": "Poland",
-     "visits": 290
+     "visits": 292
     },
     {
      "name": "Greece",
-     "visits": 256
+     "visits": 257
     }
    ],
    "referrers": [
     {
      "name": "Google",
-     "visits": 4235
+     "visits": 4254
     },
     {
      "name": "youtube.com",
-     "visits": 942
+     "visits": 943
     },
     {
      "name": "bing.com",
-     "visits": 512
+     "visits": 513
     },
     {
      "name": "chatgpt.com",
@@ -122,7 +122,7 @@
     },
     {
      "name": "x",
-     "visits": 40
+     "visits": 41
     },
     {
      "name": "t.co",
@@ -132,7 +132,7 @@
    "campaigns": [
     {
      "name": "bio",
-     "visits": 55
+     "visits": 56
     },
     {
      "name": "topbar-heart",
@@ -147,11 +147,11 @@
      "visits": 29
     },
     {
-     "name": "app-launch-b",
-     "visits": 20
+     "name": "creator-jaronmitchell",
+     "visits": 22
     },
     {
-     "name": "creator-jaronmitchell",
+     "name": "app-launch-b",
      "visits": 20
     },
     {
@@ -191,11 +191,11 @@
      "visits": 4
     }
    ],
-   "direct": 3203,
+   "direct": 3217,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 1947
+     "clicks": 1951
     },
     {
      "name": "macOS",
@@ -219,31 +219,31 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 10153
+     "visits": 10155
     },
     {
      "name": "Japan",
-     "visits": 3692
+     "visits": 3694
     },
     {
      "name": "Brazil",
-     "visits": 3242
+     "visits": 3245
     },
     {
      "name": "Germany",
-     "visits": 2923
+     "visits": 2925
     },
     {
      "name": "Canada",
-     "visits": 2745
+     "visits": 2748
     },
     {
      "name": "France",
-     "visits": 2573
+     "visits": 2578
     },
     {
      "name": "United Kingdom",
-     "visits": 2570
+     "visits": 2573
     },
     {
      "name": "India",
@@ -251,7 +251,7 @@
     },
     {
      "name": "Italy",
-     "visits": 2323
+     "visits": 2324
     },
     {
      "name": "South Korea",
@@ -267,7 +267,7 @@
     },
     {
      "name": "Poland",
-     "visits": 1059
+     "visits": 1061
     },
     {
      "name": "Vietnam",
@@ -281,7 +281,7 @@
    "referrers": [
     {
      "name": "Google",
-     "visits": 15701
+     "visits": 15720
     },
     {
      "name": "youtube.com",
@@ -289,7 +289,7 @@
     },
     {
      "name": "bing.com",
-     "visits": 1635
+     "visits": 1636
     },
     {
      "name": "duckduckgo.com",
@@ -333,7 +333,7 @@
     },
     {
      "name": "blendernation.com",
-     "visits": 136
+     "visits": 137
     },
     {
      "name": "teams.public.onecdn.static.microsoft",
@@ -351,7 +351,7 @@
     },
     {
      "name": "bio",
-     "visits": 74
+     "visits": 75
     },
     {
      "name": "in-app-appeal",
@@ -378,11 +378,11 @@
      "visits": 23
     },
     {
-     "name": "app-launch-b",
-     "visits": 20
+     "name": "creator-jaronmitchell",
+     "visits": 22
     },
     {
-     "name": "creator-jaronmitchell",
+     "name": "app-launch-b",
      "visits": 20
     },
     {
@@ -402,11 +402,11 @@
      "visits": 8
     }
    ],
-   "direct": 11104,
+   "direct": 11118,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 8276
+     "clicks": 8280
     },
     {
      "name": "Bridge plug-in",
