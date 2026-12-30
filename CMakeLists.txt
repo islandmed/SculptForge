@@ -3858,6 +3858,10 @@ if(SCULPTFORGE_BUILD_TESTS)
                --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-at-once.csv --size 1280x720)
       set_tests_properties(ui_undo_at_once PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
         "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1")
+      add_test(NAME ui_undo_at_once_clay COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_at_once_clay.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-at-once_clay.csv --size 1280x720)
+      set_tests_properties(ui_undo_at_once_clay PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1")
       add_test(NAME ui_undo_at_once_mirror COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_at_once_mirror.sfui --benchmark-no-video
                --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-at-once_mirror.csv --size 1280x720)
       set_tests_properties(ui_undo_at_once_mirror PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
@@ -3881,7 +3885,7 @@ if(SCULPTFORGE_BUILD_TESTS)
                                                                  ${CMAKE_CURRENT_BINARY_DIR}/ahead-changes-seen-take blind)
       set_tests_properties(ui_picture_stroke_ahead_changes_seen PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
       # Presses on a turned view, and where a waiting stroke has carved the outline in, also with an undo between.
-      foreach(part turned turned_more outline outline_seen undone undone_mirror)
+      foreach(part turned turned_more outline outline_behind outline_seen undone undone_mirror)
         add_test(NAME ui_picture_stroke_${part} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
                                                         $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                         ${CMAKE_CURRENT_BINARY_DIR}/${part}-take ${part})
