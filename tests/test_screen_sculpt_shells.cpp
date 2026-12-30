@@ -28,6 +28,15 @@ constexpr int kSize = 512;
 constexpr float kRadius = 0.2f;
 constexpr float kGap = 0.3f * kRadius; // the lower shell, behind the upper one
 
+// Every point's answer as a lay asks for them.
+std::vector<uint8_t> asLaid(const CoveredShells& covered, size_t points) {
+    std::vector<uint8_t> is(points);
+    covered.layBegins();
+    for (size_t i = 0; i < points; ++i) is[i] = covered.atLay(uint32_t(i));
+    for (const uint32_t i : covered.rest()) is[i] = 1;
+    return is;
+}
+
 std::vector<float> depthOf(const Mesh& m, const ScreenSculpt::View& v) { // every triangle, by hand
     std::vector<float> depth(size_t(kSize) * kSize, 1.0f);
     const glm::mat4 vp = v.proj * v.view;
@@ -546,12 +555,12 @@ TEST(screen_sculpt_covered_one_ray_a_pixel_answers_as_one_a_point) {
     for (const bool picture : {true, false}) {
         const std::shared_ptr<const std::vector<float>> d = picture ? depth : nullptr;
         const CoveredShells each(mesh, tree, v, d, shell, brush, false), pixel(mesh, tree, v, d, shell, brush);
-        each.layBegins(), pixel.layBegins(); // (the first makes no store)
+        const std::vector<uint8_t> at = asLaid(pixel, mesh.positions.size());
         size_t differ = 0, covered = 0;
         for (uint32_t i = 0; i < mesh.positions.size(); ++i) {
             const bool is = each(i);
             covered += is;
-            differ += is != pixel(i);
+            differ += is != (at[i] != 0);
         }
         std::printf("  %s: %zu covered, %zu answers differ\n    a ray a point:  %s\n    a ray a pixel:  %s\n", picture ? "picture" : "no picture", covered, differ, each.counts().c_str(),
                     pixel.counts().c_str());
@@ -574,15 +583,14 @@ TEST(screen_sculpt_covered_one_ray_a_pixel_forgets_the_lay_before) {
     const auto depth = std::make_shared<const std::vector<float>>(depthOf(mesh, v));
     const float brush = brushInMesh(v, *depth, 0.5f * kSize, 0.5f * kSize, 60.0f);
     const CoveredShells kept(mesh, tree, v, nullptr, shell, brush);
-    kept.layBegins();
-    for (uint32_t i = 0; i < mesh.positions.size(); ++i) kept(i);
+    asLaid(kept, mesh.positions.size());
     for (uint32_t i = 0; i < mesh.positions.size(); ++i)
         if (shell->id[i] != shell->id[0]) mesh.positions[i].x += 0.4f;
     tree.build(mesh);
     const CoveredShells each(mesh, tree, v, nullptr, shell, brush, false);
-    kept.layBegins();
+    const std::vector<uint8_t> at = asLaid(kept, mesh.positions.size());
     size_t differ = 0;
-    for (uint32_t i = 0; i < mesh.positions.size(); ++i) differ += each(i) != kept(i);
+    for (uint32_t i = 0; i < mesh.positions.size(); ++i) differ += each(i) != (at[i] != 0);
     std::printf("  after the move: %zu answers differ\n", differ);
     CHECK(differ == 0);
 }
