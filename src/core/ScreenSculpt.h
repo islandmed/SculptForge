@@ -162,6 +162,15 @@ public:
     void ground(const Mesh& mesh, size_t each, const Dab* brush = nullptr, const Weight& weight = {}, bool edges = false,
                 const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown = {}, Taken* taken = nullptr, // `taken`: used up
                 const Twins* twins = nullptr, const Weight& imageWeight = {});
+    // Which of its points another shell covers, asked anew for this picture's view: after goesOnFrom() a turned one, whose strokes before may be going onto the mesh.
+    // So neither the mesh nor its tree is asked: what lies in front, the new drawing says (THAT something is nearer) and the points, where the waiting dabs have them, in cells a few points wide (WHOSE it is).
+    // `shells`: each mesh point's; `lift`: so much nearer the eye is another surface; `held`: a point's weight without any cover; `image`: the mirrored side's eye.
+    struct Covering {
+        size_t looked = 0; // points looked at for all of it: its price
+        size_t covered = 0, back = 0, unknown = 0; // back: covered in the old view and not here; unknown: far outside the view, or no point near what the drawing shows in front: not covered
+    };
+    Covering coverAnew(std::span<const uint32_t> shells, float lift, const Weight& held, const View* image = nullptr);
+    std::vector<std::pair<uint32_t, bool>> whatIsCovered(bool image = false) const; // of the points: number, covered or not, from the image's eye (tests)
     size_t pointsUnder(const Dab& d, const ScreenSculpt& of) const; // how many points of that stroke's lie under this brush on this picture (all are looked at: for the log)
     static constexpr size_t kLeast = 1500, kLeastTurned = 64; // points for a dab's plane: fewer, and it is up to 2 px off; on another view: fewer, and the drawing alone does better
     // For a stroke that goes on where this one is: on a view the points were taken along to, as few do for every stroke as did for the first one there.

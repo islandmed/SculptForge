@@ -9,11 +9,13 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <tuple>
 #include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <limits>
 #include <mutex>
 
@@ -394,6 +396,290 @@ CoveredSides coveredSides(const Mesh& mesh, const BVH& bvh, const ScreenSculpt::
                           const SymCopy* copy) {
     if (!copy) return {std::make_shared<const CoveredShells>(mesh, bvh, v, std::move(depth), std::move(shells), brush), nullptr};
     return {std::make_shared<const CoveredShells>(mesh, bvh, v, nullptr, shells, brush), std::make_shared<const CoveredShells>(mesh, bvh, viewOfImage(v, *copy), nullptr, shells, brush)};
+}
+
+ScreenSculpt::Covering ScreenSculpt::coverAnew(std::span<const uint32_t> shells, float lift, const Weight& held, const View* image) {
+    Covering all;
+    if (!ground_ || !(lift > 0.0f)) return all;
+    Ground& g = *ground_;
+    const size_t n = g.pos.size();
+    g.asked.reset(); // (the old view's answers)
+    constexpr size_t kShare = 1 << 14;
+    constexpr float kRoom = 0.25f, kFull = 6.0f, kFar = std::numeric_limits<float>::max(); // of the view on each side of it; points a cell holds on average
+    constexpr int kRings = 6; // cells round a point's own
+    constexpr uint32_t kNowhere = ~0u, kFree = ~0u, kUnknown = ~0u - 1;
+    const auto shellOf = [&](size_t i) { return g.who[i] < shells.size() ? shells[g.who[i]] : ~0u; };
+    const bool drawn = z0_.size() == size_t(v_.width) * size_t(v_.height);
+    // What covers each point: one of the points, or nothing. `shown`: this picture's own eye; `asks`: 0 not this one, 1 by any point, 2 only by such as `by` says (empty: all, by any).
+    const auto look = [&](const View& v, bool shown, const std::function<int(size_t)>& asks, const std::function<bool(size_t)>& by) {
+        std::vector<uint32_t> cell(n), from, in(n), answer(n, kFree);
+        std::vector<glm::vec3> spot(n); // on the picture, and how deep
+        const float w = float(v.width), h = float(v.height);
+        const bool ortho = v.proj[3][3] == 1.0f;
+        const glm::mat4 back = glm::inverse(v.view), way = v.proj * v.view;
+        const glm::vec3 eye(back[3]), axis = glm::normalize(glm::vec3(back[2]));
+        std::atomic<size_t> inside{0};
+        poolFor(n, [&](size_t b, size_t e) {
+            size_t here = 0;
+            for (size_t i = b; i < e; ++i) {
+                const glm::vec4 c = way * glm::vec4(g.pos[i], 1.0f);
+                spot[i] = c.w > 0.0f ? glm::vec3((c.x / c.w * 0.5f + 0.5f) * w, (c.y / c.w * 0.5f + 0.5f) * h, -(v.view * glm::vec4(g.pos[i], 1.0f)).z) : glm::vec3(-1e9f);
+                here += spot[i].x >= -kRoom * w && spot[i].x < (1.0f + kRoom) * w && spot[i].y >= -kRoom * h && spot[i].y < (1.0f + kRoom) * h;
+            }
+            inside += here;
+        }, kShare);
+        const float wide = (1.0f + 2.0f * kRoom) * w, high = (1.0f + 2.0f * kRoom) * h, size = std::clamp(std::sqrt(kFull * wide * high / float(std::max<size_t>(inside, 1))), 2.0f, std::max(w, h));
+        const int nx = int(wide / size) + 1, ny = int(high / size) + 1;
+        poolFor(n, [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) {
+                const float x = (spot[i].x + kRoom * w) / size, y = (spot[i].y + kRoom * h) / size;
+                cell[i] = x >= 0.0f && y >= 0.0f && x < float(nx) && y < float(ny) ? uint32_t(int(y) * nx + int(x)) : kNowhere;
+            }
+        }, kShare);
+        // (Counted and filled by all threads at once; within a cell the points then stand in no order, which the next step makes good.)
+        const size_t cellCount = size_t(nx) * size_t(ny);
+        std::vector<std::atomic<uint32_t>> next(cellCount);
+        poolFor(n, [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i)
+                if (cell[i] != kNowhere) next[cell[i]].fetch_add(1, std::memory_order_relaxed);
+        }, kShare);
+        from.assign(cellCount + 1, 0);
+        for (size_t c = 0; c < cellCount; ++c) from[c + 1] = from[c] + next[c].load(std::memory_order_relaxed), next[c].store(from[c], std::memory_order_relaxed);
+        poolFor(n, [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i)
+                if (cell[i] != kNowhere) in[next[cell[i]].fetch_add(1, std::memory_order_relaxed)] = uint32_t(i);
+        }, kShare);
+        // Of a cell one point of each shell, quarter and layer: the layers of the model lie behind each other, and a cell in the thick of it may hold hundreds of points.
+        const float least = std::max(lift, ortho ? 2.0f * size / (0.5f * w * v.proj[0][0]) : 0.0f), step = ortho ? 0.0f : 2.0f * size / (0.5f * w * v.proj[0][0]); // how thick a layer is (seen by an eye: by its distance)
+        std::vector<uint32_t> until(from.size() - 1);
+        poolFor(until.size(), [&](size_t b, size_t e) {
+            struct Kept {
+                uint32_t shell, key, o;
+                bool operator<(const Kept& a) const { return std::tie(shell, key, o) < std::tie(a.shell, a.key, a.o); }
+            };
+            std::vector<Kept> kept;
+            for (size_t c = b; c < e; ++c) {
+                until[c] = from[c + 1];
+                if (from[c + 1] - from[c] <= 8) {
+                    std::sort(in.begin() + from[c], in.begin() + from[c + 1]);
+                    continue;
+                }
+                kept.clear();
+                const float mx = (float(c % size_t(nx)) + 0.5f) * size - kRoom * w, my = (float(c / size_t(nx)) + 0.5f) * size - kRoom * h;
+                float near2 = kFar;
+                for (uint32_t k = from[c]; k < from[c + 1]; ++k) near2 = std::min(near2, spot[in[k]].z);
+                const float thick = std::max(least, step * near2);
+                for (uint32_t k = from[c]; k < from[c + 1]; ++k) {
+                    const uint32_t o = in[k], shell = shellOf(o);
+                    if (shell == ~0u) continue;
+                    const uint32_t layer = uint32_t(std::min((spot[o].z - near2) / thick, 1e6f));
+                    kept.push_back({shell, layer << 3 | (by && by(o) ? 4u : 0u) | (spot[o].x < mx ? 1u : 0u) | (spot[o].y < my ? 2u : 0u), o});
+                }
+                std::sort(kept.begin(), kept.end());
+                uint32_t at = from[c];
+                for (size_t k = 0; k < kept.size(); ++k)
+                    if (k == 0 || kept[k].shell != kept[k - 1].shell || kept[k].key != kept[k - 1].key) in[at++] = kept[k].o;
+                until[c] = at;
+            }
+        }, 1 << 10);
+        // By squares of kRings cells: how near to the eye one shell there comes, and how near all others do. Most points have only their own round about.
+        struct Block {
+            uint32_t shell = ~0u;
+            float one = std::numeric_limits<float>::max(), rest = std::numeric_limits<float>::max();
+        };
+        const int bx = nx / kRings + 1, bh = ny / kRings + 1;
+        std::vector<Block> blocks(size_t(bx) * size_t(bh)), few(by ? blocks.size() : 0); // (few: of those `by` names)
+        poolFor(size_t(bh), [&](size_t b, size_t e) {
+            const auto put = [](Block& to, uint32_t shell, float z) {
+                if (to.shell == ~0u) to.shell = shell;
+                float& nearest = to.shell == shell ? to.one : to.rest;
+                nearest = std::min(nearest, z);
+            };
+            for (int q = int(b) * kRings, end = std::min(int(e) * kRings, ny); q < end; ++q)
+                for (int r = 0; r < nx; ++r) {
+                    const size_t c = size_t(q) * size_t(nx) + size_t(r), at = size_t(q / kRings) * size_t(bx) + size_t(r / kRings);
+                    for (uint32_t k = from[c]; k < until[c]; ++k) {
+                        const uint32_t shell = shellOf(in[k]);
+                        if (shell == ~0u) continue;
+                        put(blocks[at], shell, spot[in[k]].z);
+                        if (by && by(in[k])) put(few[at], shell, spot[in[k]].z);
+                    }
+                }
+        }, 1);
+        std::atomic<size_t> looked{0};
+        poolFor(n, [&](size_t b, size_t e) {
+            size_t here = 0;
+            struct Near {
+                float off, z;
+                uint32_t o; // kNowhere: of the point's own shell
+                int quarter;
+                glm::vec2 to; // on the picture, from the point
+            };
+            std::vector<Near> near;
+            for (size_t i = b; i < e; ++i) {
+                const int how = asks ? asks(i) : 1;
+                if (how == 0) continue;
+                const uint32_t own = shellOf(i);
+                const float facing = glm::dot(g.nrm[i], ortho ? axis : glm::normalize(eye - g.pos[i]));
+                if (own == ~0u || !(facing > kFacing)) continue;
+                if (cell[i] == kNowhere) {
+                    answer[i] = kUnknown;
+                    continue;
+                }
+                // The way from the point to the eye: the first surface on it decides, as for the ray, not the foremost one, which is what the drawing shows. A lid, the eyeball
+                // under it and the skin behind that: the drawing shows the lid, of the skin's own shell, but the ball covers the skin. So the drawing says only THAT something
+                // lies in front, and the points round about, a layer lying all round the way, what comes first.
+                const float x = spot[i].x, y = spot[i].y, before = spot[i].z - lift;
+                const int cx = int(cell[i] % uint32_t(nx)), cy = int(cell[i] / uint32_t(nx));
+                float drawnAt = kFar;
+                const bool shows = shown && x >= 0.0f && y >= 0.0f && x < w && y < h;
+                if (shows) {
+                    const float z = z0_[size_t(int(y)) * size_t(v_.width) + size_t(int(x))];
+                    if (!(z > kBackground)) continue;
+                    drawnAt = ortho_ ? d0_ - z / f_ : d0_ * std::exp(-z / f_);
+                    if (!(drawnAt < before)) continue;
+                }
+                bool any = false;
+                for (int q = std::max(cy / kRings - 1, 0); q <= std::min(cy / kRings + 1, bh - 1) && !any; ++q)
+                    for (int r = std::max(cx / kRings - 1, 0); r <= std::min(cx / kRings + 1, bx - 1) && !any; ++r) {
+                        const Block& at = (how == 2 ? few : blocks)[size_t(q) * size_t(bx) + size_t(r)];
+                        any = at.rest < before || (at.shell != own && at.one < before);
+                    }
+                if (!any) continue;
+                near.clear();
+                float round[2][4] = {{kFar, kFar, kFar, kFar}, {kFar, kFar, kFar, kFar}}; // how far off the next one is in each quarter: of its own shell, of others
+                const auto reach = [&](int whose) { return *std::max_element(round[whose], round[whose] + 4); }; // (points on two sides alone go over what lies beside a rim, too)
+                for (int ring = 0, last = shows ? kRings : 1; ring <= last; ++ring) {
+                    for (int q = std::max(cy - ring, 0); q <= std::min(cy + ring, ny - 1); ++q)
+                        for (int r = cx - ring; r <= cx + ring; r += std::abs(q - cy) == ring ? 1 : 2 * ring) {
+                            if (r < 0 || r >= nx) continue;
+                            const size_t c = size_t(q) * size_t(nx) + size_t(r);
+                            for (uint32_t k = from[c]; k < until[c]; ++k) {
+                                const uint32_t o = in[k], shell = shellOf(o);
+                                ++here;
+                                if (o == i || shell == ~0u || !(spot[o].z < before)) continue;
+                                if (shell == own) { // (not the slope it lies on, nor a hollow's sides: what lies on the way itself rises from the point's plane by `facing` of its distance)
+                                    const glm::vec3 to = g.pos[o] - g.pos[i];
+                                    if (!(glm::dot(to, g.nrm[i]) > 0.5f * facing * glm::length(to))) continue;
+                                } else if (how == 2 && !by(o)) continue;
+                                const glm::vec2 to = glm::vec2(spot[o]) - glm::vec2(x, y);
+                                const float off = glm::dot(to, to);
+                                const int quarter = (to.x < 0.0f ? 1 : 0) + (to.y < 0.0f ? 2 : 0);
+                                float& next = round[shell != own][quarter];
+                                next = std::min(next, off);
+                                near.push_back({off, spot[o].z, shell == own ? kNowhere : o, quarter, to});
+                            }
+                        }
+                    // (What covers it is found: a layer of its own comes before that only if it closes hardly farther out. Most points have none, and would look at every ring for it.)
+                    if (reach(1) <= float(ring) * size * float(ring) * size) last = std::min(last, 2 * ring + 1);
+                    // (Nothing in a farther ring is nearer than this.)
+                    if (const float sure = float(ring) * size; std::max(reach(0), reach(1)) <= sure * sure) break;
+                }
+                const float most = shows ? kFar : 2.25f * size * size; // (no drawing: no farther than points stand apart)
+                // How deep a layer goes over it: the next one to the point that has points in every quarter. (Not the deepest point round about: of a wall slanting away
+                // beside it that is always one next to the point, and the ball before the point would never come first.)
+                float each[2][4] = {{-kFar, -kFar, -kFar, -kFar}, {-kFar, -kFar, -kFar, -kFar}}, next2 = kFar, coverOff = kFar;
+                uint32_t cover = kFree, nextOne = kNowhere;
+                for (const Near& a : near) {
+                    const int whose = a.o != kNowhere;
+                    if (a.off < next2) next2 = a.off, nextOne = a.o;
+                    const float r = reach(whose);
+                    if (!(r < kFar && r <= most) || a.off > r) continue;
+                    each[whose][a.quarter] = std::max(each[whose][a.quarter], a.z);
+                    if (whose && a.off < coverOff) coverOff = a.off, cover = a.o;
+                }
+                const float deep[2] = {*std::min_element(each[0], each[0] + 4), *std::min_element(each[1], each[1] + 4)};
+                if (cover != kFree) { // (at a seam nobody can tell: free, as whatever isn't known)
+                    if (deep[1] > deep[0] + 0.25f * lift) answer[i] = cover;
+                    else if (deep[1] > deep[0] - 0.25f * lift) answer[i] = kUnknown;
+                } else if (!shows && !(deep[0] > -kFar)) {
+                    // One quarter empty, at a rim: still under it if it lies inside the outline of the points round about, no gap of half a turn between two of them.
+                    const auto none = [&](int k) { return !(round[1][k] <= most); };
+                    const int empty = none(0) ? 0 : none(1) ? 1 : none(2) ? 2 : 3;
+                    if (none(empty) && int(none(0)) + none(1) + none(2) + none(3) == 1) {
+                        // How far past the empty quarter's two sides the next points are: as slopes, so a gap of half a turn is where one is the other's inverse.
+                        const glm::vec2 into((empty & 1) ? -1.0f : 1.0f, (empty & 2) ? -1.0f : 1.0f);
+                        glm::vec2 past(kFar);
+                        for (const Near& a : near) {
+                            if (a.o == kNowhere || a.off > most) continue;
+                            const glm::vec2 at = a.to * into; // (the empty quarter is both > 0)
+                            if (at.x > 0.0f) past.x = std::min(past.x, -at.y / at.x);
+                            else if (at.y > 0.0f) past.y = std::min(past.y, -at.x / at.y);
+                        }
+                        if (past.x * past.y < 1.0f) answer[i] = nextOne;
+                    }
+                } else if (shows && !(deep[0] > -kFar)) { // (beside a rim: the next one, if it is nearer to what is drawn than the point is)
+                    if (nextOne != kNowhere && std::abs(spot[nextOne].z - drawnAt) < spot[i].z - drawnAt) answer[i] = nextOne;
+                }
+            }
+            looked += here;
+        }, 1 << 12);
+        all.looked += looked;
+        return answer;
+    };
+    const auto take = [&](const std::vector<uint32_t>& answer, std::vector<float>& weights) {
+        std::atomic<size_t> unknown{0}, covered{0}, again{0};
+        poolFor(n, [&](size_t b, size_t e) {
+            size_t out = 0, over = 0, free = 0;
+            for (size_t i = b; i < e; ++i) {
+                float now = held ? held(g.who[i]) : 1.0f;
+                if (!(now < 0.0f) && answer[i] == kUnknown) ++out;
+                else if (!(now < 0.0f) && answer[i] != kFree) now = PictureWeights::kCovered, ++over;
+                free += weights[i] == PictureWeights::kCovered && now != weights[i], weights[i] = now;
+            }
+            unknown += out, covered += over, again += free;
+        }, kShare);
+        all.covered += covered, all.back += again, all.unknown += unknown;
+    };
+    if (g.weights.empty()) g.weights.assign(n, 1.0f);
+    std::vector<uint32_t> own = look(v_, drawn, {}, {});
+    if (image && g.twice) {
+        if (g.others.empty()) g.others = g.weights;
+        // The image's eye sees of a point's twin what this one sees of the point, whatever covers it has a twin as well: the answer goes over, the same to the bit. Only
+        // what has none, and what such a one covers, is looked for from there, among the points alone.
+        const bool paired = g.twin.size() == n;
+        // (Where its twin really is its mirror image now: somebody may have worked on one side alone since the two were found.)
+        const auto lone = [&](size_t i) { return !paired || glm::distance(g.copy.point(g.pos[i]), g.pos[g.twin[i]]) > lift; };
+        std::vector<uint8_t> single(n);
+        std::atomic<bool> any{false};
+        poolFor(n, [&](size_t b, size_t e) {
+            bool some = false;
+            for (size_t i = b; i < e; ++i) single[i] = lone(i), some = some || single[i];
+            if (some) any = true;
+        }, kShare);
+        std::vector<uint32_t> there(n, kFree);
+        std::vector<uint8_t> asked = single;
+        const auto twin = [&](size_t i) { return paired ? g.twin[i] : uint32_t(i); };
+        poolFor(n, [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i)
+                if (!single[i]) {
+                    const uint32_t a = own[twin(i)];
+                    if (a == kUnknown || a == kFree) there[i] = a;
+                    else if (!single[a]) there[i] = twin(a);
+                    else asked[i] = 1; // (what covers its twin has no image)
+                }
+        }, kShare);
+        if (any) {
+            const std::vector<uint32_t> alone = look(*image, false, [&](size_t i) { return asked[i] ? 1 : paired && there[i] == kFree ? 2 : 0; }, [&](size_t o) { return single[o] != 0; });
+            poolFor(n, [&](size_t b, size_t e) {
+                for (size_t i = b; i < e; ++i)
+                    if (asked[i] || (paired && there[i] == kFree)) there[i] = alone[i];
+            }, kShare);
+        }
+        take(there, g.others);
+    }
+    take(own, g.weights);
+    return all;
+}
+
+std::vector<std::pair<uint32_t, bool>> ScreenSculpt::whatIsCovered(bool image) const {
+    const auto covered = [&](size_t i) {
+        const std::vector<float>& weights = image && !ground_->others.empty() ? ground_->others : ground_->weights;
+        return !weights.empty() && weights[i] == PictureWeights::kCovered;
+    };
+    std::vector<std::pair<uint32_t, bool>> all;
+    for (size_t i = 0; ground_ && i < ground_->who.size(); ++i) all.emplace_back(ground_->who[i], covered(i));
+    return all;
 }
 
 size_t dropCoveredShells(const Mesh& mesh, const ScreenSculpt& pic, const CoveredShells& covered, PictureWeights& weights, const SymCopy* image, const std::function<bool()>& stopped) {

@@ -1763,7 +1763,8 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     if (!anew && pictureByCard_) picture_->pic.roam(), renderer_.pictureNextStroke();
     // (A new drawing, of a turned view or for a place carved away: the points and the dabs since go along. A dab's plane from the pixels alone lacks what the eye doesn't
     // see and weighs the rest by its size, not by its points: 22 degrees off at a temple.)
-    const bool goesOn = anew ? picture_->pic.goesOnFrom(before.pic, &press) : !alone;
+    // (Only with the stroke before's reader of the mesh: after a stroke by the drawing alone, or one taken back, there are covers but none, and nothing could be asked anew.)
+    const bool goesOn = anew ? before.now && picture_->pic.goesOnFrom(before.pic, &press) : !alone;
     if (static const bool count = std::getenv("SF_STROKE_LOG") != nullptr; anew && (count || !goesOn))
         SDL_Log("picture stroke: on the new drawing %s, %zu of the model's points under the brush of %zu", goesOn ? "with the points taken before" : "BY THE PICTURE ALONE", picture_->pic.pointsUnder(press, before.pic),
                 before.pic.groundPoints());
@@ -1783,6 +1784,12 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
         const float brush = brushInMesh(pictureView_, screenDepth_, press.x, press.y, press.radius);
         picture_->covered = std::make_shared<const CoveredShells>(*before.covered, pictureView_, brush);
         if (before.coveredImage) picture_->coveredImage = std::make_shared<const CoveredShells>(*before.coveredImage, viewOfImage(pictureView_, *picture_->copy), brush);
+        if (goesOn) { // (its points know what the old view covered)
+            const Uint64 t1 = SDL_GetTicksNS();
+            const ScreenSculpt::Covering by = picture_->pic.coverAnew(picture_->covered->shells().id, picture_->covered->lift(), [now = picture_->now.get()](uint32_t v) { return now->weight(v); },
+                                                                      picture_->coveredImage ? &picture_->coveredImage->view() : nullptr);
+            SDL_Log("picture stroke: what covers what, from the points for the new view: %zu covered, %zu no longer, %zu outside it and not known, in %.1f ms", by.covered, by.back, by.unknown, msSince(t1));
+        }
     }
     screenFirst_ = ScreenFirst::Painting;
     drag_ = Drag::Stroke;
