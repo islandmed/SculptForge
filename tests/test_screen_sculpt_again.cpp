@@ -1101,3 +1101,52 @@ TEST(screen_sculpt_a_small_brush_asks_for_little_more_than_it_finds_however_many
         CHECK(got[0].positions != model.positions);
     }
 }
+
+// How coarse a set of points a plane is made of goes from dab to dab (planeUnder). From ground of few points on to dense ground in one step, the first dab there took
+// every point under it: 1.65 of 3.6 million on a head, and that frame 755 ms.
+TEST(screen_sculpt_a_pen_that_comes_from_sparse_ground_to_dense_asks_for_no_more_than_its_plane_needs) {
+    Mesh model = makeIcosphere(5); // (left of the middle)
+    const Mesh dense = makeIcosphere(8);
+    const uint32_t first = uint32_t(model.positions.size());
+    for (glm::vec3& p : model.positions) p = 0.6f * p + glm::vec3(-0.7f, 0.0f, 0.0f);
+    for (const glm::vec3& p : dense.positions) model.positions.push_back(0.6f * p + glm::vec3(0.7f, 0.0f, 0.0f));
+    for (const auto& t : dense.triangles) model.triangles.push_back(t + first);
+    model.rebuildTopology();
+    model.recomputeAllNormals();
+    model.clearDirty();
+    const Ball ball(2); // (its view)
+    BVH tree;
+    tree.build(model);
+    tree.addVertexOwners(model);
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
+    const float mid = kSize * 0.5f, side = 92.0f;
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        // The dense ball's first dab: come to it from the other one, and as the first of a stroke.
+        size_t asked[2] = {}, reached[2] = {};
+        glm::vec3 normal[2];
+        for (const bool comes : {true, false}) {
+            ScreenSculpt::Dab d;
+            d.radius = 50.0f, d.strength = 0.5f, d.brush = brush, d.y = mid;
+            ScreenSculpt pic;
+            CHECK(pic.begin(ball.v, ball.cast(model)));
+            pic.roam();
+            pic.pickWith(std::make_shared<PicturePick>(from, model, tree));
+            d.x = comes ? mid - side : mid + side;
+            pic.ground(model, 64, &d);
+            if (comes)
+                for (int i = 0; i < 3; ++i, d.x += 2.0f) CHECK(pic.dab(d));
+            d.x = mid + side;
+            CHECK(pic.dab(d));
+            asked[comes] = pic.gathered().asked, reached[comes] = pic.gathered().reached;
+            normal[comes] = pic.onMesh(nullptr, nullptr).back().kernel.areaNormal;
+        }
+        const float apart = glm::degrees(std::acos(std::min(glm::dot(normal[0], normal[1]), 1.0f)));
+        std::printf("  %s: the first dab on dense ground, asked / in reach: from sparse ground %zu / %zu, a stroke's first %zu / %zu; the planes %.3f degrees apart\n", brushName(brush), asked[1], reached[1],
+                    asked[0], reached[0], double(apart));
+        CHECK(asked[0] > 0 && reached[0] >= ScreenSculpt::kEnough);
+        CHECK(asked[1] <= 2 * asked[0]);
+        CHECK(apart < 0.5f);
+    }
+}
