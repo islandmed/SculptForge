@@ -16,8 +16,8 @@ this page says where each kind lives and how to run it. To build first, see [doc
 
 ## How the suite is organised
 
-- `CMakeLists.txt` registers everything with CTest. The unit tests are split into shards (`sculptforge_tests_0of16`
-  and so on; 24 on CI's Windows), so `ctest -j 4` runs them at once, each with its own temp folder. A new `tests/test_*.cpp` is picked up
+- `CMakeLists.txt` registers everything with CTest. The unit tests are split into shards (`sculptforge_tests_0of24`
+  and so on; 40 on CI's Windows), so `ctest -j 4` runs them at once, each with its own temp folder. A new `tests/test_*.cpp` is picked up
   when you re-run `cmake`.
 - `areas.map` assigns every test, unit file and source path to an area (sculpt, mesh, cloth, ui, render, io, ai, unit,
   site). The `test_areas` check fails when a test belongs to none. CI uses the map to run only the tests a change can

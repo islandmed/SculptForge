@@ -1402,7 +1402,7 @@ if(SCULPTFORGE_BUILD_TESTS)
   # The suite as SCULPTFORGE_TEST_SHARDS processes (sculptforge_tests_0of16 ...; `ctest -j` runs them at once, CI does;
   # more shards than cores balance better), each with its own temporary folder so tests in different shards never
   # share a scratch file.
-  set(SCULPTFORGE_TEST_SHARDS 16 CACHE STRING "Number of ctest entries the sculptforge_tests suite is split into")
+  set(SCULPTFORGE_TEST_SHARDS 24 CACHE STRING "Number of ctest entries the sculptforge_tests suite is split into")
   math(EXPR last_shard "${SCULPTFORGE_TEST_SHARDS} - 1")
   # macOS: the system video encoder's case has an entry of its own. On a hosted Mac whose virtual graphics driver is gone it crashes, and the
   # rerun of its whole shard hung until the job's limit (12-22, twice).
