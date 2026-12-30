@@ -593,6 +593,7 @@ private:
     // mode a left drag goes to (mode: Draw Tube, mode: Insert, mode: Move ...), input still captured (input: drag 3),
     // an open overlay or modal (overlay: stroke popup). Empty when a plain stroke sculpts with the picked brush.
     std::vector<std::string> latchedForTest() const;
+    bool pressIsBrushForTest() const; // no mode of PressTool is on: a press while strokes wait is another stroke
     void unlatchForTest(); // clears all of it, whatever the app's own exits do (between the mode matrix's cases)
 
     // Input / stroke state
@@ -2145,6 +2146,8 @@ private:
     void uvEditorChanged(); // a uv_* command ran: the editor's caches are stale
     bool uvEditorKey(SDL_Keycode key, SDL_Keymod mod); // keys over the UV view (true: taken)
     bool uvToolActive() const;
+    int uvTool() const; // 0: none on
+    void setUvTool(int tool);
     bool uvToolMouseDown(float x, float y, SDL_Keymod mod);
     void uvToolDragTo(float x, float y);
     void uvToolRelease();
@@ -5691,9 +5694,21 @@ private:
         LoopPick loop;
         std::string insert;
         StrokeLatchState latch;
+        bool push, stencil, gradient, reference, maskBrush, faceGroup;
+        bool eyedropper, capture; // (one press each: takeOver)
+        int garment, uv;          // the panel the next click places (-1: none), the UV Editor's tool in 3D (0: none)
+        bool points;              // points of a Polyline wait for the next one (told apart only: replayHeldPointer keeps the points)
         bool same(const PressTool& o) const {
             return gizmo == o.gizmo && polygon == o.polygon && edges == o.edges && guides == o.guides && tube == o.tube && face == o.face &&
-                   loop == o.loop && insert == o.insert && latch.latch == o.latch.latch;
+                   loop == o.loop && insert == o.insert && latch.latch == o.latch.latch && push == o.push && stencil == o.stencil && gradient == o.gradient &&
+                   reference == o.reference && maskBrush == o.maskBrush && faceGroup == o.faceGroup && eyedropper == o.eyedropper && capture == o.capture &&
+                   garment == o.garment && uv == o.uv && points == o.points;
+        }
+        // A press before this one, replayed only now, used its mode up (a colour picked) or on (the next panel).
+        void takeOver(const PressTool& was, const PressTool& is) {
+            if (eyedropper == was.eyedropper) eyedropper = is.eyedropper;
+            if (capture == was.capture) capture = is.capture;
+            if (garment == was.garment) garment = is.garment;
         }
     };
     std::shared_ptr<const PressTool> pictureTool_; // what took the drags when the first of the strokes on the picture began (ScreenFirst.cpp)

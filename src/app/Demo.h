@@ -263,6 +263,8 @@ private:
     std::set<std::string> knownHit_, knownRan_;
     std::map<size_t, Case> cases_;
     std::map<std::string, bool> isMode_, modalOnly_;
+    std::vector<std::string> latchedAtSnapshot_; // the modes on as `snapshot` ran, and whether a press then is the brush's (App::pressIsBrushForTest)
+    bool brushAtSnapshot_ = true;
     struct Start {
         int parts = 0, active = 0;
         std::vector<glm::vec3> positions;

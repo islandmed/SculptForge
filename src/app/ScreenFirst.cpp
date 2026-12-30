@@ -1624,7 +1624,8 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     // No stroke now, but beside the model such a press turns the view, and that waits for nothing.
     const char* const noStroke = holdingPointer_ ? "a press before it waits" : !drainQueue_.empty() ? "undo or another command waits"
                                  : !pictureTool_ || !toolNow().same(*pictureTool_) ? "another tool or option" : shift ? "a key is held" : nullptr;
-    if (gizmoActive() || polyMode_ || tubeDraw_ || strokeLatch() != StrokeLatch::None || refUi_.adjust || stencil_.adjust || gradient_.armed) {
+    if (gizmoActive() || polyMode_ || tubeDraw_ || strokeLatch() != StrokeLatch::None || refUi_.adjust || stencil_.adjust || gradient_.armed || capture_.armed ||
+        garmentPlacing_ >= 0 || !cutPolyline_.empty()) { // (they take a press beside the model too)
         if (noStroke) return waits(noStroke);
     }
     if (heldButtonDown()) return waits(noStroke);
