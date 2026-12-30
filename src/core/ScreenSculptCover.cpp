@@ -613,7 +613,7 @@ ScreenSculpt::Covering ScreenSculpt::coverAnew(std::span<const uint32_t> shells,
                 }
             }
             looked += here;
-        }, 1 << 12);
+        }, 64); // (small shares: the dear points, behind two layers or more, lie side by side, and one share of thousands would hold them all)
         all.looked += looked;
         return answer;
     };
