@@ -1718,9 +1718,13 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
     };
     // `app`: as the app does it. The third stroke begins while the mesh is being moved, so the picture gives it its places; the one that waited asks the mesh, and so does
     // the third when it is done again. Else all of them are told the same places, and only their planes can differ.
+    // `each`: of how many points one is kept at the press. 64: far fewer than the app would, some 30 under a dab, too few for the planes of the strokes that wait: the hard
+    // case. 2: what the app keeps of a mesh this size (App::ScreenFirst.cpp, groundEach), some 900 under a dab.
+    for (const size_t each : {size_t(64), size_t(2)})
     for (const bool app : {false, true})
     for (const bool grid : {false, true})
     for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease}) {
+        if (each != 64 && !app) continue; // (what is sent on and how is the same: only how it shows is asked)
         Mesh mesh = start;
         BVH tree;
         tree.build(mesh);
@@ -1733,7 +1737,7 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
             }
         };
         ScreenSculpt::Press press;
-        press.each = 64;
+        press.each = each;
         ScreenSculpt::Dab at;
         at.brush = brush, at.radius = 9.0f, at.x = 190.0f, at.y = 200.0f;
         press.brush = at;
@@ -1798,7 +1802,7 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
             lay(three, shown), lay(again, done), lay(sure, waited);
             const auto b = sure.onMesh(nullptr, nullptr);
             const float high = apart(waited, mesh), r = b.empty() ? 1.0f : b[0].kernel.r;
-            std::printf("  as in the app, %s%s: %.4f radii high; as shown %.5f radii off the one that waited (%.2f px at a 240 px brush), as laid %.7f\n", brushName(brush), grid ? ", on the grid" : "",
+            std::printf("  as in the app, one point of %zu kept, %s%s: %.4f radii high; as shown %.5f radii off the one that waited (%.2f px at a 240 px brush), as laid %.7f\n", each, brushName(brush), grid ? ", on the grid" : "",
                         double(high / r), double(apart(shown, waited) / r), double(240.0f * apart(shown, waited) / r), double(apart(done, waited) / r));
             // Of the points either of them moved: the 99 % point, how many are over a pixel, and all of it as a share of the stroke's height.
             std::vector<float> off;
@@ -1810,12 +1814,13 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
                 const size_t over = size_t(off.end() - std::upper_bound(off.begin(), off.end(), pixel));
                 std::printf("    shown at 240 px: most %.2f px = %.2f %% of the height, 99 %% of the points within %.2f px = %.2f %%; %zu of %zu points over 1 px (%.2f %%)\n", double(most / pixel), double(100.0f * most / high),
                             double(nearly / pixel), double(100.0f * nearly / high), over, off.size(), 100.0 * double(over) / double(off.size()));
-                // No point a pixel from where it was shown, and none by more than a fortieth of the height. OPEN: Clay (its carried normals; every other brush is held to the bars).
+                // No point a pixel from where it was shown, and none by more than a fortieth of the height. OPEN: Clay in the hard case (the next stroke starts from the poor planes the waiting
+                // one was shown with; the lay makes them anew). With the app's points it is held to the bars as every other brush.
                 const double px = double(most / pixel), share = double(100.0f * most / high), many = 100.0 * double(over) / double(off.size());
-                if (brush == BrushType::Clay) {
-                    CHECK(holds("Clay as shown while two strokes wait, px at a 240 px brush", px, 1.0, grid ? 3.64 : 4.14));
-                    CHECK(holds("Clay as shown while two strokes wait, % of its height", share, 2.5, grid ? 14.21 : 16.17));
-                    CHECK(holds("Clay as shown while two strokes wait, % of its points over 1 px", many, 0.01, grid ? 21.78 : 24.18));
+                if (brush == BrushType::Clay && each == 64) {
+                    CHECK(holds("HARD CASE, one point of 64 kept: Clay as shown while two strokes wait, px at a 240 px brush", px, 1.0, grid ? 3.64 : 4.14));
+                    CHECK(holds("HARD CASE, one point of 64 kept: Clay as shown while two strokes wait, % of its height", share, 2.5, grid ? 14.21 : 16.17));
+                    CHECK(holds("HARD CASE, one point of 64 kept: Clay as shown while two strokes wait, % of its points over 1 px", many, 0.01, grid ? 21.78 : 24.18));
                 } else {
                     CHECK(px < 1.0 && over == 0);
                     CHECK(share < 2.5);
