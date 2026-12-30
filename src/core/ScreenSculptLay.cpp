@@ -781,7 +781,10 @@ ScreenSculpt::Under ScreenSculpt::planeUnder(OnMesh& d, const glm::vec3& at, flo
     const Mesh* const was = asking_.mesh;
     const uint32_t least = 4 * levelOf(ground_->each), before = planeStep_;
     const bool asks = picker_ && toldRadius_ > 0.0f;
-    uint32_t step = before == kNoStep ? Step::with(0, double(ground_->of), double(enough)) : before; // (from the coarsest: a set that is too coarse costs next to nothing)
+    // The last dab's set, while this one stands on much the same ground. After a jump it may hold a hundred times too many (sparse ground, then dense: 1.65 of 3.6 million
+    // points for one plane): there it begins as a stroke's first does, from the coarsest. A set that is too coarse costs next to nothing.
+    const bool anew = before == kNoStep || (!laid_.empty() && glm::distance(at, laid_.back().mesh.kernel.center) > 0.5f * d.kernel.r);
+    uint32_t step = anew ? Step::with(0, double(ground_->of), double(enough)) : before;
     Under u;
     size_t fewest = 0;
     for (;;) {
