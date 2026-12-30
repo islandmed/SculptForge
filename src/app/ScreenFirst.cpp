@@ -1802,7 +1802,6 @@ bool App::screenFirstPress(float x, float y, Uint8 button) {
     if (pictureStrokes_.empty() && !pictureRest_) return false;
     pictureWaitWhy_ = "?";
     const bool taken = screenFirstPressNow(x, y, button);
-    if (taken) pressAskedFrame_ = false; // (the next held one has its own)
     if (!taken && !pictureStrokes_.empty()) {
         if (!pictureWaited_) pictureWaitedFrom_ = SDL_GetTicksNS();
         pictureWaited_ = pictureWaitWhy_; // (held once more: the last reason, and all of the time)
