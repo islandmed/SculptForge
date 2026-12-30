@@ -99,7 +99,7 @@ bool App::screenFirstAhead() const {
     return screenFirstOn() && doc_.mesh.vertexCount() >= heavyFrom() && !doc_.mesh.micro && !softwareCard() && !renderer_.pictureFailed();
 }
 
-const char* App::screenFirstRefusal(bool anyBrush) {
+const char* App::screenFirstRefusal(bool anyBrush, bool anySymmetry) {
     const Mesh& mesh = doc_.mesh;
     if (mesh.vertexCount() < heavyFrom()) return "a light model";
     if (softwareCard() || renderer_.pictureFailed()) return "this graphics card";
@@ -110,7 +110,7 @@ const char* App::screenFirstRefusal(bool anyBrush) {
         if (!doc_.brushAlpha.empty() || (alphaPool_ && !alphaPool_->empty()) || rollStroke_ || doc_.stencil.active()) return "an alpha or a stencil";
         if (!accumulate_ || autoMask_.any() || uiPrefs_.connectedOnly || uiPrefs_.viewFalloff || uiPrefs_.contactFacing || uiPrefs_.visibleOnly) return "a brush option";
     }
-    if (Sculptor::copies(symmetry_).size() != 1 && !screenFirstCopy()) return "symmetry";
+    if (!anySymmetry && Sculptor::copies(symmetry_).size() != 1 && !screenFirstCopy()) return "symmetry";
     // (Trim is laid at the lift with no mirror: until both sides are, never one. screenFirstTakes() doesn't take it yet; this holds when it does.)
     if (!anyBrush && strokeBrush_ == BrushType::Trim && Sculptor::copies(symmetry_).size() != 1) return "symmetry";
     if (!mesh.layers.empty()) return "layers";
@@ -600,19 +600,26 @@ void App::screenFirstGather() {
         if (mesh.dirty() || mesh.changeStamp == 0 || mesh.normals.size() != mesh.vertexCount()) return; // (not with the renderer yet)
     }
     // (Whatever the brush: what a stroke is made of is set at its press, so after a Smooth it is still the Smooth's.)
-    if ((pictureTakenAll_ && pictureTaken_.room[0].size() == pictureTaken_.who.size() && doc_.sculptor.shellsKnown(mesh)) || paintMode_ || screenFirstRefusal(true)) return;
-    if (!pictureTakenAll_) {
+    const bool known = doc_.sculptor.shellsKnown(mesh);
+    if ((known && pictureTakenAll_ && pictureTaken_.makeRoom(0)) || paintMode_ || screenFirstRefusal(true, true)) return;
+    // (With a mirror on, only the pieces: they are the triangles' alone, and it is often turned off right before the stroke.)
+    const bool points = !screenFirstRefusal(true);
+    if (!points && known) return;
+    if (points && !pictureTakenAll_) {
         if (pictureTaken_.each == 0) pictureTaken_.start(mesh, groundEach(mesh));
         pictureTakenAll_ = pictureTaken_.take(mesh, size_t(1) << 17); // (some 2 ms)
         return redrawIn(0.0);
     }
-    if (!pictureTaken_.makeRoom(size_t(1) << 16)) return redrawIn(0.0); // (2.4 MB a frame)
-    // Then the model's connected pieces, which a press needs too and which are found once for these triangles: some 2 ms a frame as well.
     if (mesh.dirty()) return;
-    const Uint64 t0 = SDL_GetTicksNS();
-    bool all = false;
-    while (!(all = doc_.sculptor.shellsAhead(mesh, size_t(1) << 19)) && msSince(t0) < 2.0) {}
-    if (!all) redrawIn(0.0);
+    // Then the model's connected pieces, which a press needs too and which are found once for these triangles: some 2 ms a frame as well.
+    // (Before the room: a press without them waits up to 20 ms, one without the room 3.)
+    if (!known) {
+        const Uint64 t0 = SDL_GetTicksNS();
+        bool all = false;
+        while (!(all = doc_.sculptor.shellsAhead(mesh, size_t(1) << 19)) && msSince(t0) < 2.0) {}
+        if (!all) return redrawIn(0.0);
+    }
+    if (points && !pictureTaken_.makeRoom(size_t(1) << 16)) redrawIn(0.0); // (2.4 MB a frame)
 }
 
 bool App::screenFirstDab(float x, float y, float pressure) {

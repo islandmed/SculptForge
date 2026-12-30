@@ -710,7 +710,7 @@ private:
     bool screenFirstOn() const;
     bool screenFirstAhead() const; // the shown model is one for them: their programs are made while the view rests
     bool screenFirstSoon() const;  // this app and card may have such a model later
-    const char* screenFirstRefusal(bool anyBrush = false); // why the running stroke can't be one (null: it can)
+    const char* screenFirstRefusal(bool anyBrush = false, bool anySymmetry = false); // why the running stroke can't be one (null: it can)
     void screenFirstBegin();
     bool screenFirstMark(const char* when); // a crash from here on turns them off at the next start; false: not on disk yet
     bool screenFirstWasMarked();
