@@ -719,6 +719,7 @@ void App::screenFirstShow() {
         // The pen is up and only the camera has moved: the dabs still waiting go on by the frame's budget, on the view they were drawn on (drainStrokeDabs).
         if (pictureLiftWaits_ && doc_.activePartInfo().id == screenFirstPart_ && doc_.activePartInfo().transform == screenFirstPlace_) {
             pictureLiftTurned_ = true;
+            picture_->worstMs = std::max(picture_->worstMs, std::exchange(picture_->frameMs, 0.0)); // (nothing is shown of it, a frame is over all the same)
             redrawIn(0.0);
             return;
         }
