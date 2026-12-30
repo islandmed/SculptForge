@@ -99,7 +99,7 @@ view_drag 0.41 0.58 0.45 0.54 0.2
 wait_value picture_strokes_waiting == 1 30
 action color.eyedropper
 expect_value eyedropper_armed == 1
-drag_path 0.46 0.46 0.54 0.52 view S=0.3
+drag_path 0.46 0.46 0.42 0.50 view S=0.3 # (let go on the model: off it nothing is picked, and the Eyedropper stays on)
 expect_value picture_strokes_waiting == 1
 view_drag 0.44 0.46 0.48 0.42 0.2
 env SF_MOVE_LAY_MS 0
@@ -139,7 +139,8 @@ key ctrl+z
 wait_idle 30
 expect_value mesh_state_hash == $none
 
-# The Mask brush
+# The Mask brush (the Blender style has it)
+input_style blender
 remember undo_steps undo
 env SF_MOVE_LAY_MS held
 view_drag 0.41 0.58 0.45 0.54 0.2
@@ -161,6 +162,7 @@ wait_idle 30
 key ctrl+z
 wait_idle 30
 expect_value mesh_state_hash == $none
+input_style classic
 
 # Cut Polyline: a point placed once the stroke is on the mesh, its picture still up, is a point too
 action cut.polyline
@@ -186,7 +188,7 @@ key ctrl+z
 wait_idle 30
 expect_value mesh_state_hash == $none
 
-# Adjust Stencil (hidden while the stroke is drawn: a stroke through a stencil isn't painted on the picture)
+# Adjust Stencil: no stroke waits on the picture with a stencil in view, and showing one lays those that wait. Then the drag moves the stencil.
 run brush_set_alpha name=cobblestone
 run stencil_load alpha=true reset=true
 run brush_set_alpha name=round
@@ -197,13 +199,12 @@ remember undo_steps undo
 env SF_MOVE_LAY_MS held
 view_drag 0.41 0.58 0.45 0.54 0.2
 wait_value picture_strokes_waiting == 1 30
+env SF_MOVE_LAY_MS 0
 action stencil.show
+wait_value strokes_waiting == 0 60
 action stencil.adjust
 expect_value stencil_adjust == 1
 drag_path 0.46 0.46 0.54 0.52 view S=0.3
-expect_value picture_strokes_waiting == 1
-env SF_MOVE_LAY_MS 0
-wait_value strokes_waiting == 0 60
 wait_idle 60
 wait 0.2
 expect_value stencil_x > $x
