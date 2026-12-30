@@ -1,4 +1,5 @@
 ---
+fixed: Internal testing only, nothing changes in use: when the app hangs while it starts in a test, the log now names the step it hangs in.
 no test: it has one, outside tests/: ctest test_warm_ui (tools/test/warm_ui.py self-test): a start that hangs names its step and is sampled
 ---
 Tests only, nothing a user sees. On macOS a UI test's app stood still for 258 s before its first log line, and nothing said where (ui_save_waits_export,
