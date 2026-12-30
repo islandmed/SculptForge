@@ -1138,6 +1138,12 @@ TEST(screen_sculpt_points_read_before_the_press_are_the_same_or_read_again) {
     CHECK(part.each == 0);
     while (!taken.take(mesh, 1000)) CHECK(taken.holds(mesh, 32));
     CHECK(taken.holds(mesh, 32) && !taken.holds(mesh, 16));
+    CHECK(!taken.makeRoom(1000)); // (room for the first dab's copies: what is in it must not show, half made or whole)
+    for (auto& room : taken.room) std::fill(room.begin(), room.end(), glm::vec3(9.0f));
+    Taken half = taken;
+    CHECK(sameDabs(strokeWith(h, mesh, &half), want));
+    while (!taken.makeRoom(1000)) {}
+    for (const auto& room : taken.room) CHECK(room.size() == taken.who.size());
     CHECK(sameDabs(strokeWith(h, mesh, &taken), want));
 }
 
