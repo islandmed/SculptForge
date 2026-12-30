@@ -167,7 +167,10 @@ def turned(name, strokes, still, parts=False):
     log, out = play(name, script[:-5], SF_PICTURE_LAY_DELAY_MS="3000", **({} if still else {"SF_STILL_FRAMES": "400"}))  # (the press, 200 ms after the turn, surely among them: a quick machine draws 130 frames in that)
     want(name, log, "the turned view's drawing with", 1)
     want(name, log, "the next one, on the turned drawing", 1)
-    want(name, log, "number 1 on its picture, done again on the mesh", 1)
+    # Each stroke but the first, the turned one too, counts on from those before (its points come from them) and is done again on the mesh they left.
+    for i in range(1, len(strokes)):
+        want(name, log, f"number {i + 1} on its picture, done again on the mesh", 1)
+    want(name, log, "on the turned drawing with the points of the one before", 1)
     want(name, log, "press: waits for", 0 if still else 1)
     want(name, log, "to its first dab: one whole frame of the turned view", 0 if still else 1)
     want(name, log, "on the mesh and with the renderer", 3 * len(strokes))
