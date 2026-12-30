@@ -359,7 +359,7 @@ void App::runDrainQueue() {
         else if (name == kHeldSave) saveProjectTo(argString(args, "path")); // (waits once more when the press before it began a stroke)
         else {
             Args now = args;
-            const bool orInvert = now.erase(kOrInvert) > 0, masks = (name == "mask_rect" || name == "mask_lasso") && anyMasked(doc_.mesh);
+            const bool orInvert = now.erase(kOrInvert) > 0, masks = (name == "mask_rect" || name == "mask_lasso") && somethingMasked();
             runCommand(name, now);
             if (orInvert && !lastCommandOk_ && doc_.mesh.hasHidden()) runCommand("invert_visibility");
             noteMaskCleared(masks);

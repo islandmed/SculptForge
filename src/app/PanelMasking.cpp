@@ -175,6 +175,8 @@ bool App::ctrlAlone() const {
     return ctrlDown(keys) && !(keys & (SDL_KMOD_ALT | SDL_KMOD_SHIFT));
 }
 
+bool App::somethingMasked() const { return anyMasked(doc_.mesh); }
+
 void App::noteMaskCleared(bool wasMasked) {
     if (wasMasked && !anyMasked(doc_.mesh)) status_ = "Mask cleared";
 }
