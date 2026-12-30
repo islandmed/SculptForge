@@ -25,7 +25,6 @@
 #include <iterator>
 #include <map>
 #include <memory>
-#include <optional>
 #include <utility>
 #include <vector>
 
@@ -1214,7 +1213,7 @@ TEST(screen_sculpt_a_pen_that_slides_from_sparse_ground_into_dense_asks_for_no_m
     ScreenSculpt::kEnough = enough;
 }
 
-// Of a dense model a dab asks for some twenty thousand points, looked at and taken on the threads: the planes are those of one thread, to the bit, with and without
+// Of a dense model a dab asks for some twenty thousand points, looked at and taken on the threads: with 2, 4 or 8 of them the planes are those of one, to the bit, with and without
 // an image, with and without a mask of its own on each side.
 TEST(screen_sculpt_a_dabs_points_asked_on_many_threads_are_those_of_one) {
     const Ball ball(8); // (650000 points, some 20000 under the brush)
@@ -1236,11 +1235,11 @@ TEST(screen_sculpt_a_dabs_points_asked_on_many_threads_are_those_of_one) {
     for (const bool mirrored : {false, true})
         for (const bool masked : {false, true})
             for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
-                std::vector<ScreenSculpt::OnMesh> dabs[2];
-                size_t reached[2] = {};
-                for (const bool many : {false, true}) {
-                    std::optional<PoolInline> one;
-                    if (!many) one.emplace();
+                std::vector<ScreenSculpt::OnMesh> alone;
+                size_t underOne = 0;
+                for (const int threads : {1, 2, 4, 8}) {
+                    ThreadPool own(threads);
+                    const PoolInstead instead(own);
                     ScreenSculpt::Dab d;
                     d.radius = 50.0f, d.strength = 0.8f, d.brush = brush, d.x = mid + 30.0f, d.y = mid - 40.0f;
                     ScreenSculpt pic;
@@ -1253,20 +1252,24 @@ TEST(screen_sculpt_a_dabs_points_asked_on_many_threads_are_those_of_one) {
                     pic.ground(model, press);
                     for (int i = 0; i < 6; ++i, d.x += 4.0f, d.y += 7.0f) CHECK(pic.dab(d));
                     CHECK(pic.asks() && pic.scarce() == 0);
-                    reached[many] = pic.gathered().reached, dabs[many] = pic.onMesh(nullptr, nullptr);
-                }
-                CHECK(reached[0] == reached[1] && reached[0] > 4 * 4096); // (enough for the threads)
-                CHECK(dabs[0].size() == 6 && dabs[1].size() == 6);
-                size_t unlike = 0;
-                for (size_t i = 0; i < std::min(dabs[0].size(), dabs[1].size()); ++i) {
-                    const PlaneKernel &a = dabs[0][i].kernel, &b = dabs[1][i].kernel;
-                    unlike += !(a.areaNormal == b.areaNormal && a.areaCenter == b.areaCenter && a.center == b.center && dabs[0][i].uneven == dabs[1][i].uneven);
-                    if (dabs[0][i].uneven && dabs[1][i].uneven) {
-                        const PlaneKernel p = dabs[0][i].other().kernel, q = dabs[1][i].other().kernel;
+                    const std::vector<ScreenSculpt::OnMesh> dabs = pic.onMesh(nullptr, nullptr);
+                    const size_t under = pic.gathered().reached;
+                    CHECK(dabs.size() == 6 && under > 4 * 4096); // (enough for the threads)
+                    if (threads == 1) {
+                        alone = dabs, underOne = under;
+                        continue;
+                    }
+                    CHECK(under == underOne && dabs.size() == alone.size());
+                    size_t unlike = 0;
+                    for (size_t i = 0; i < std::min(dabs.size(), alone.size()); ++i) {
+                        const PlaneKernel &a = alone[i].kernel, &b = dabs[i].kernel;
+                        unlike += !(a.areaNormal == b.areaNormal && a.areaCenter == b.areaCenter && a.center == b.center && alone[i].uneven == dabs[i].uneven);
+                        if (!alone[i].uneven || !dabs[i].uneven) continue;
+                        const PlaneKernel p = alone[i].other().kernel, q = dabs[i].other().kernel;
                         unlike += !(p.areaNormal == q.areaNormal && p.areaCenter == q.areaCenter);
                     }
+                    std::printf("  %s%s%s, %d threads: %zu points under the last dab, %zu planes unlike\n", brushName(brush), mirrored ? ", mirrored" : "", masked ? ", a mask" : "", threads, under, unlike);
+                    CHECK(unlike == 0);
                 }
-                std::printf("  %s%s%s: %zu points under the last dab, %zu planes unlike\n", brushName(brush), mirrored ? ", mirrored" : "", masked ? ", a mask" : "", reached[1], unlike);
-                CHECK(unlike == 0);
             }
 }
