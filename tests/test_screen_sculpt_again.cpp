@@ -1444,7 +1444,7 @@ TEST(screen_sculpt_lists_from_one_walk_are_those_of_a_walk_each) {
 // A dab only shown, and the next one shown far from it with none laid between: the model is as it was, the ball is another one, and what the walk for the first found
 // is not all there is under the second.
 TEST(screen_sculpt_a_dab_shown_elsewhere_walks_for_itself) {
-    const Ball ball(7);
+    Ball ball(7);
     const Mesh& model = ball.mesh;
     BVH tree;
     tree.build(model);
@@ -1453,35 +1453,41 @@ TEST(screen_sculpt_a_dab_shown_elsewhere_walks_for_itself) {
     from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
     from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
     const size_t enough = std::exchange(ScreenSculpt::kEnough, size_t(1000));
-    for (const BrushType brush : {BrushType::Standard, BrushType::Clay})
-        for (const float share : {0.15f, 0.3f}) {
-            std::vector<std::vector<uint32_t>> heard[2];
-            ScreenSculpt::Gathered g[2];
-            size_t shown = 0;
-            for (const bool anew : {false, true}) {
-                ScreenSculpt::Dab d;
-                d.radius = 40.0f, d.strength = 1.0f, d.brush = brush, d.share = share, d.y = kSize * 0.5f;
-                ScreenSculpt pic;
-                CHECK(pic.begin(ball.v, ball.cast(model)));
-                pic.roam();
-                pic.pickWith(std::make_shared<PicturePick>(from, model, tree));
-                pic.ground(model, 64, &d);
-                ScreenSculpt::walkAnew = anew, ScreenSculpt::heard = &heard[anew];
-                for (int i = 0; i < 16; ++i) {
-                    d.x = kSize * 0.5f + (i % 2 ? 45.0f : -45.0f);
-                    pic.pen(d);
-                    shown += pic.takeNews().showing.size();
-                }
-                pic.lift();
-                ScreenSculpt::walkAnew = false, ScreenSculpt::heard = nullptr;
-                g[anew] = pic.gathered();
-            }
-            size_t unlike = heard[0].size() != heard[1].size();
-            for (size_t i = 0; i < std::min(heard[0].size(), heard[1].size()); ++i) unlike += heard[0][i] != heard[1][i];
-            std::printf("  %s, %.2f of a dab a report, to and fro: %zu planes, %zu lists unlike; %zu walks for %zu lists\n", brushName(brush), double(share), heard[0].size() / 3, unlike, g[0].walks, g[0].lists);
-            CHECK(unlike == 0);
-            CHECK(heard[0].size() >= 3 * 10 && shown >= 2 * 8);
+    for (const bool flat : {false, true}) { // (without perspective a brush is as large everywhere: only the place tells one ball from another)
+        if (flat) {
+            const float half = 6.0f * std::tan(0.25f);
+            ball.v.proj = glm::ortho(-half, half, -half, half, 0.1f, 20.0f), from.pick.camera.ortho = true;
         }
+        for (const BrushType brush : {BrushType::Standard, BrushType::Clay})
+            for (const float share : {0.15f, 0.3f}) {
+                std::vector<std::vector<uint32_t>> heard[2];
+                ScreenSculpt::Gathered g[2];
+                size_t shown = 0;
+                for (const bool anew : {false, true}) {
+                    ScreenSculpt::Dab d;
+                    d.radius = 40.0f, d.strength = 1.0f, d.brush = brush, d.share = share, d.y = kSize * 0.5f;
+                    ScreenSculpt pic;
+                    CHECK(pic.begin(ball.v, ball.cast(model)));
+                    pic.roam();
+                    pic.pickWith(std::make_shared<PicturePick>(from, model, tree));
+                    pic.ground(model, 64, &d);
+                    ScreenSculpt::walkAnew = anew, ScreenSculpt::heard = &heard[anew];
+                    for (int i = 0; i < 16; ++i) {
+                        d.x = kSize * 0.5f + (i % 2 ? 45.0f : -45.0f);
+                        pic.pen(d);
+                        shown += pic.takeNews().showing.size();
+                    }
+                    pic.lift();
+                    ScreenSculpt::walkAnew = false, ScreenSculpt::heard = nullptr;
+                    g[anew] = pic.gathered();
+                }
+                size_t unlike = heard[0].size() != heard[1].size();
+                for (size_t i = 0; i < std::min(heard[0].size(), heard[1].size()); ++i) unlike += heard[0][i] != heard[1][i];
+                std::printf("  %s%s, %.2f of a dab a report, to and fro: %zu planes, %zu lists unlike; %zu walks for %zu lists\n", brushName(brush), flat ? ", no perspective" : "", double(share), heard[0].size() / 3, unlike, g[0].walks, g[0].lists);
+                CHECK(unlike == 0);
+                CHECK(heard[0].size() >= 3 * 10 && shown >= 2 * 8);
+            }
+    }
     ScreenSculpt::kEnough = enough;
 }
 
