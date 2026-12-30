@@ -19,6 +19,6 @@ store_clock 2.1
 store_resume
 wait 0.6
 expect_value store_member == 1
-expect_text Too many tries for now. Wait a few minutes, then try again.
+expect_text Too many tries for now. Wait 15 minutes, then try again. Need help? Reply to your welcome mail.
 expect_text Check again (15 min)
 shot signin-check-limited

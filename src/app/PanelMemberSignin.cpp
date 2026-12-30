@@ -50,6 +50,9 @@ const char* refusedTypedLine() {
     return tr("The membership service didn't accept this device with your code. Sign in again in a minute. If it stays like this, "
               "reply to your welcome mail for a new code, then sign in with it here.");
 }
+const char* limitedLine() { // (the service's wait after too many wrong codes; kSigninLimitedHold)
+    return tr("Too many tries for now. Wait 15 minutes, then try again. Need help? Reply to your welcome mail.");
+}
 const char* failedLine() { return tr("The membership service couldn't answer just now. Try again in a minute."); }
 } // namespace
 
@@ -141,7 +144,7 @@ void App::tickMemberSignin() {
                     signinMessage_ = tr("This member code was used on 6 new devices in the last 90 days, so a new one can't sign in "
                                         "now. Devices signed in already keep working. Need help? Reply to your welcome mail.");
                 else if (r.net == membertoken::Net::Limited)
-                    signinMessage_ = tr("Too many tries for now. Wait a few minutes, then try again.");
+                    signinMessage_ = limitedLine();
                 else if (r.net == membertoken::Net::Refused)
                     signinMessage_ = refusedTypedLine();
                 else if (r.net == membertoken::Net::Failed)
@@ -197,7 +200,7 @@ void App::drawSigninCheckFailed(float w, bool button) {
     using membertoken::Net;
     const Net why = signinCheckFailed_;
     const char* line = why == Net::Offline   ? tr("The membership service couldn't be reached. Check the connection and try again.")
-                       : why == Net::Limited ? tr("Too many tries for now. Wait a few minutes, then try again.")
+                       : why == Net::Limited ? limitedLine()
                        : why == Net::Refused ? refusedLine()
                        : why == Net::NewDevices ? tr("This member code was used on 6 new devices in the last 90 days, so a new one can't "
                                                      "sign in now. Devices signed in already keep working. Need help? Reply to your welcome mail.")

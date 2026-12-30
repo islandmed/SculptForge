@@ -9,7 +9,7 @@ type "##signin.code" 7K3M9-QXW2R-HT5VB-8NC4D-ZJ6FG1
 click "Sign in##signin.send"
 wait 1.5
 expect_value store_member == 0
-expect_text Too many tries for now. Wait a few minutes, then try again.
+expect_text Too many tries for now. Wait 15 minutes, then try again. Need help? Reply to your welcome mail.
 expect "Sign in##signin.send"
 expect_no_text Check again
 expect_no_text Replace code
