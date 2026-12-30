@@ -1,0 +1,413 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The place of a dab at an edge while strokes before its own wait (core/ScreenSculptNow.h): the one the mesh would give with them on it.
+#include "core/BVH.h"
+#include "core/Primitives.h"
+#include "core/ScreenSculpt.h"
+#include "core/ScreenSculptNow.h"
+#include "core/Stroke.h"
+#include "core/Symmetry.h"
+#include "TestHarness.h"
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <atomic>
+#include <cmath>
+#include <thread>
+
+using namespace sf;
+
+namespace {
+constexpr int kWide = 640, kHigh = 480;
+constexpr float kHalf = 1.3f, kPx = 2.0f * kHalf / float(kHigh);
+
+int front = 0; // not 0: the front one is as coarse as this, before a fine one
+
+// A ball, and behind its right edge a second one: an ear beside a head.
+Mesh balls(bool two, int side) {
+    Mesh m = makeQuadSphere(front ? front : side, 1.4f);
+    if (!two) return m.clearDirty(), m;
+    const Mesh back = makeQuadSphere(side, 1.4f);
+    const uint32_t n = uint32_t(m.positions.size());
+    for (const glm::vec3& p : back.positions) m.positions.push_back(p + glm::vec3(0.5f, 0.0f, -0.8f));
+    for (const glm::uvec3& t : back.triangles) m.triangles.push_back(t + n);
+    m.rebuildTopology();
+    m.recomputeAllNormals();
+    m.clearDirty();
+    return m;
+}
+constexpr float kAngle = 0.5f; // radians, of a view in perspective
+bool near = false;             // ... which this test has now
+bool masked = false;           // ... and the points above the middle are held, softly
+bool seam = false;             // the strokes lie over x = 0 instead, and it's the points right of it that are held
+float heldAt(const glm::vec3& p) { return seam ? std::clamp(0.5f - 8.0f * p.x, 0.0f, 1.0f) : masked ? std::clamp(0.5f - 8.0f * p.y, 0.0f, 1.0f) : 1.0f; }
+bool twice = false;            // ... and every stroke has its image across x = 0
+bool card = true;              // the picture is the card's, as in the app nearly always; else worked out here
+glm::vec3 eye() { return {0.0f, 0.0f, near ? 5.2f : 4.0f}; }
+ScreenSculpt::View view() {
+    ScreenSculpt::View v;
+    const float aspect = float(kWide) / float(kHigh);
+    v.view = glm::lookAt(eye(), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f)), v.proj = near ? glm::perspective(kAngle, aspect, 0.1f, 10.0f) : glm::ortho(-kHalf * aspect, kHalf * aspect, -kHalf, kHalf, 0.1f, 10.0f);
+    v.width = kWide, v.height = kHigh;
+    return v;
+}
+bool meets(const Mesh& m, const BVH& tree, float x, float y, RayHit& hit) {
+    const glm::vec3 at((x - 0.5f * kWide) * kPx, (y - 0.5f * kHigh) * kPx, 0.0f);
+    if (!near) return tree.raycast(m, at + eye(), glm::vec3(0.0f, 0.0f, -1.0f), hit);
+    const float far = 0.5f * float(kHigh) / std::tan(0.5f * kAngle);
+    return tree.raycast(m, eye(), glm::normalize(glm::vec3(x - 0.5f * kWide, y - 0.5f * kHigh, -far)), hit);
+}
+std::vector<float> picture(const Mesh& m, const BVH& tree, const ScreenSculpt::View& v) {
+    std::vector<float> depth(size_t(kWide) * kHigh, 1.0f);
+    for (int y = 0; y < kHigh; ++y)
+        for (int x = 0; x < kWide; ++x)
+            if (RayHit hit; meets(m, tree, float(x) + 0.5f, float(y) + 0.5f, hit)) {
+                const glm::vec4 c = v.proj * v.view * glm::vec4(hit.position, 1.0f);
+                depth[size_t(y) * kWide + size_t(x)] = c.z / c.w * 0.5f + 0.5f;
+            }
+    return depth;
+}
+SymCopy acrossX() {
+    SymCopy c;
+    c.m[0].x = -1.0f;
+    return c;
+}
+ScreenSculpt::Dab dabAt(float x, float y, float radius, bool carved) {
+    ScreenSculpt::Dab d;
+    d.x = x, d.y = y, d.radius = radius, d.strength = 0.8f, d.share = 0.35f, d.brush = BrushType::Standard, d.invert = carved;
+    return d;
+}
+struct Waiting {
+    Mesh start, m = start, laid; // start: with no stroke on it; m: what the strokes go onto
+    BVH tree, laidTree;
+    std::vector<float> depth;
+    std::vector<uint32_t> points;
+    std::vector<glm::vec3> moves;
+    float edge = 0.5f * kWide + (near ? 0.7f / std::sqrt(eye().z * eye().z - 0.49f) * 0.5f * float(kHigh) / std::tan(0.5f * kAngle) : 0.7f / kPx), mid = 0.5f * kHigh;
+
+    bool carved;
+
+    explicit Waiting(bool down, bool two = true, int side = 160) : start(balls(two, side)), carved(down) {
+        if (seam) edge = 0.5f * kWide;
+        tree.build(m);
+        depth = picture(m, tree, view());
+        ScreenSculpt first;
+        begin(first);
+        ScreenSculpt::Scratch scratch;
+        std::vector<float> weights;
+        for (const glm::vec3& p : start.positions) weights.push_back(heldAt(p));
+        if (masked || seam) scratch.weights = weights;
+        first.lay(m, scratch, points, moves);
+        laid = m;
+        for (size_t i = 0; i < points.size(); ++i) laid.positions[points[i]] += moves[i];
+        laidTree.build(laid);
+    }
+    ScreenSculpt::Weight held() const {
+        return [this](uint32_t v) { return heldAt(start.positions[v]); };
+    }
+    void begin(ScreenSculpt& first) { // (its points go on to the stroke after it, so each press needs one of its own)
+        CHECK(first.begin(view(), depth));
+        first.roam();
+        if (twice) CHECK(first.mirror(acrossX()));
+        first.ground(start, 4, nullptr, masked || seam ? held() : ScreenSculpt::Weight{});
+        for (int i = 0; i < 12; ++i) CHECK(first.dab(dabAt(edge - 10.0f, mid + float(i) - 6.0f, 90.0f, carved)));
+    }
+    // Where the next stroke's press lands, and how far that is from the mesh's own there, in the brush's radius.
+    float apart(float x, const std::shared_ptr<MeshNow>& now, size_t* asked = nullptr, float y = 0.0f, float r = 60.0f) {
+        y += mid;
+        ScreenSculpt first, next;
+        begin(first);
+        next.beginOn(first);
+        if (card) next.roam();
+        if (now) next.withMesh(now);
+        // (The brush on the mesh: there, or round the pen, y down as in the window.)
+        RayHit hit;
+        const bool there = meets(laid, laidTree, x, y, hit) || pickNearCursor(x, -y, r, [&](float px, float down, RayHit& h) { return meets(laid, laidTree, px, -down, h); }, hit);
+        if (next.dab(dabAt(x, y, r, false)) != there) return 9.0f;
+        if (!there) return 0.0f;
+        if (asked) *asked += next.atEdges();
+        const PlaneKernel k = next.onMesh(nullptr, nullptr)[0].kernel;
+        const float size = near ? glm::distance(hit.position, eye()) * std::tan(0.5f * kAngle) * 2.0f / float(kHigh) : kPx; // (a pixel's, where it lies)
+        return std::max(glm::distance(k.center, hit.position), std::abs(k.r - r * size)) / (r * size);
+    }
+    // Where the front of what the stroke left ends, on a line across.
+    float outline(float y) const {
+        const auto front = [&](float x) {
+            RayHit hit;
+            return meets(laid, laidTree, x, mid + y, hit) && hit.triangle < laid.triangles.size() / 2;
+        };
+        float in = edge - 60.0f;
+        while (front(in + 0.25f) && in < edge + 60.0f) in += 0.25f;
+        float out = in + 0.25f;
+        for (int i = 0; i < 12; ++i) (front(0.5f * (in + out)) ? in : out) = 0.5f * (in + out);
+        return in;
+    }
+};
+} // namespace
+
+TEST(screen_sculpt_a_press_at_an_edge_a_waiting_stroke_moved_lands_where_the_mesh_has_it) {
+    for (const int way : {0, 1, 2, 3, 6, 7}) { // (straight on and in perspective)
+        const bool carved = way & 1;
+        near = way & 2, card = !(way & 4);
+        Waiting w(carved);
+        // (Moved by how much: the edge on the line through the middle, before and after.)
+        const auto now = std::make_shared<MeshNow>(w.m, false);
+        float worst = 0.0f, worstWithout = 0.0f;
+        size_t asked = 0;
+        for (float x = w.edge - 40.0f; x < w.edge + 40.0f; x += 1.3f) {
+            worst = std::max(worst, std::abs(w.apart(x, now, &asked)));
+            worstWithout = std::max(worstWithout, w.apart(x, nullptr));
+        }
+        std::printf("  %s%s: farthest from the mesh %.4f of the brush, by the picture alone %.4f; %zu asked\n", card ? near ? "in perspective, " : "" : "in perspective, no card, ", carved ? "carved" : "raised", double(worst), double(worstWithout), asked);
+        CHECK(worst < 0.05f);
+        CHECK(asked > 0);
+    }
+    near = false, card = true;
+}
+
+TEST(screen_sculpt_a_press_right_on_the_outline_a_waiting_stroke_left_does_not_fall_through_to_what_lies_behind) {
+    for (const int way : {0, 1, 2, 3}) {
+        const bool carved = way & 1;
+        near = way & 2;
+        Waiting w(carved, true, 360); // (faces smaller than a pixel, as on a heavy model)
+        const auto now = std::make_shared<MeshNow>(w.m, false);
+        float worst = 0.0f;
+        int wrong = 0, all = 0;
+        for (const float y : {-31.3f, -12.7f, 0.4f, 17.9f, 38.1f}) {
+            const float at = w.outline(y);
+            CHECK(at < w.edge + 59.0f);
+            for (float x = at - 1.0f; x < at + 0.6f; x += 0.07f) {
+                const float off = w.apart(x, now, nullptr, y, 15.0f);
+                worst = std::max(worst, off), wrong += off >= 0.05f, ++all;
+            }
+        }
+        std::printf("  on the outline, %s%s: farthest from the mesh %.4f of the brush, %d of %d wrong\n", near ? "in perspective, " : "", carved ? "carved" : "raised", double(worst), wrong, all);
+        CHECK(worst < 0.05f);
+    }
+    near = false;
+}
+
+// (As at an eyelid: far fewer points on the surface before than on what lies close behind it, so all those beside the pen's line are of the one behind. The picture shows the
+// one before, and that is only gone if its own faces miss the line.)
+TEST(screen_sculpt_a_press_on_a_coarse_surface_a_waiting_stroke_moved_does_not_land_on_a_fine_one_behind) {
+    front = 48;
+    for (const bool perspective : {false, true}) {
+        for (const bool carved : {false, true}) {
+            near = perspective;
+            Waiting w(carved, true, 360);
+            const auto now = std::make_shared<MeshNow>(w.m, false);
+            float worst = 0.0f;
+            int wrong = 0, all = 0;
+            for (const float y : {-41.3f, -12.7f, 7.4f, 33.9f})
+                for (float x = w.edge - 40.0f; x < w.edge + 20.0f; x += 3.7f) {
+                    const float off = w.apart(x, now, nullptr, y, 15.0f);
+                    worst = std::max(worst, off), wrong += off >= 0.15f, ++all;
+                }
+            std::printf("  coarse before fine, %s%s: farthest from the mesh %.4f of the brush, %d of %d wrong\n", near ? "in perspective, " : "", carved ? "carved" : "raised", double(worst), wrong, all);
+            CHECK(worst < 0.15f); // (on a coarse face seen almost edge-on .1 of depth is .01 across it; what lies behind is 7 and more away)
+        }
+    }
+    front = 0, near = false;
+}
+
+TEST(screen_sculpt_a_press_beside_the_model_a_waiting_stroke_moved_lands_where_the_mesh_has_it) {
+    for (const bool carved : {false, true}) {
+        Waiting w(carved, false);
+        const auto now = std::make_shared<MeshNow>(w.m, false);
+        float worst = 0.0f, worstWithout = 0.0f;
+        for (float x = w.edge - 30.0f; x < w.edge + 60.0f; x += 1.7f) {
+            worst = std::max(worst, w.apart(x, now));
+            worstWithout = std::max(worstWithout, w.apart(x, nullptr));
+        }
+        std::printf("  beside it, %s: farthest from the mesh %.4f of the brush, by the picture alone %.4f\n", carved ? "carved" : "raised", double(worst), double(worstWithout));
+        CHECK(worst < 0.05f);
+    }
+}
+
+TEST(screen_sculpt_a_press_on_a_masks_edge_a_waiting_stroke_moved_lands_where_the_mesh_has_it) {
+    masked = true;
+    for (const bool carved : {false, true}) {
+        Waiting w(carved, false);
+        const auto now = std::make_shared<MeshNow>(w.m, false, w.held());
+        float worst = 0.0f, worstWithout = 0.0f;
+        for (float x = w.edge - 100.0f; x < w.edge + 20.0f; x += 2.3f) {
+            worst = std::max(worst, w.apart(x, now));
+            worstWithout = std::max(worstWithout, w.apart(x, nullptr));
+        }
+        std::printf("  on a mask's edge, %s: farthest from the mesh %.4f of the brush, by the picture alone %.4f\n", carved ? "carved" : "raised", double(worst), double(worstWithout));
+        CHECK(worst < 0.05f);
+    }
+    masked = false;
+}
+
+// With a mirror image each waiting dab moves the points on the other side too, by what the mask leaves of them there.
+TEST(screen_sculpt_a_press_on_a_masks_edge_under_a_waiting_stroke_and_its_mirror_image_lands_where_the_mesh_has_it) {
+    seam = twice = true;
+    for (const bool carved : {false, true}) {
+        Waiting w(carved, false);
+        const auto now = std::make_shared<MeshNow>(w.m, false, w.held());
+        float worst = 0.0f;
+        for (float x = w.edge - 70.0f; x < w.edge + 70.0f; x += 3.7f) worst = std::max(worst, w.apart(x, now));
+        std::printf("  on a mask's edge along the mirror, %s: farthest from the mesh %.4f of the brush\n", carved ? "carved" : "raised", double(worst));
+        CHECK(worst < 0.05f);
+    }
+    seam = twice = false;
+}
+
+// Where the outline was carved away the next stroke begins on a new drawing of the same view, with the waiting strokes in it: with their points and dabs, not by the drawing alone.
+TEST(screen_sculpt_a_stroke_on_a_new_drawing_of_the_same_view_goes_on_with_the_points_of_the_one_before) {
+    for (const bool carved : {false, true}) {
+        Waiting w(carved);
+        const auto now = std::make_shared<MeshNow>(w.m, false);
+        const std::vector<float> drawing = picture(w.laid, w.laidTree, view());
+        Mesh there = w.laid;
+        there.recomputeAllNormals();
+        ScreenSculpt first[2], next, usual, landed;
+        w.begin(first[0]), w.begin(first[1]);
+        CHECK(next.begin(view(), drawing) && landed.begin(view(), drawing));
+        next.roam(), landed.roam();
+        CHECK(next.goesOnFrom(first[0]) && next.strokesOn() == 2 && next.groundPoints() == first[0].groundPoints());
+        usual.beginOn(first[1]), usual.roam();
+        next.withMesh(now), usual.withMesh(now);
+        landed.ground(there, 4);
+        landed.withMesh(std::make_shared<MeshNow>(there, false)); // (its own dabs move an edge too)
+        for (int i = 0; i < 24; ++i) {
+            const ScreenSculpt::Dab d = dabAt(w.edge - 100.0f + 6.0f * float(i), w.mid + float(i), 60.0f, false);
+            const bool on = landed.dab(d);
+            CHECK(next.dab(d) == on && usual.dab(d) == on);
+        }
+        const auto apart = [&](const ScreenSculpt& one, const ScreenSculpt& other, const char* what, float most) {
+            const auto a = one.onMesh(nullptr, nullptr), b = other.onMesh(nullptr, nullptr);
+            CHECK(a.size() == b.size() && a.size() > 10);
+            float worst = 0.0f, tilt = 0.0f;
+            for (size_t i = 0; i < std::min(a.size(), b.size()); ++i) {
+                worst = std::max(worst, glm::distance(a[i].kernel.center, b[i].kernel.center) / b[i].kernel.r);
+                tilt = std::max(tilt, glm::distance(a[i].kernel.areaNormal, b[i].kernel.areaNormal));
+            }
+            std::printf("  on a new drawing, %s, beside %s: farthest %.4f of the brush, its plane by %.4f\n", carved ? "carved" : "raised", what, double(worst), double(tilt));
+            CHECK(worst < most && tilt < most);
+        };
+        apart(next, usual, "the one on the old drawing", 0.05f);
+        apart(next, landed, "the one on the landed mesh", 0.05f);
+        apart(usual, landed, "(the old drawing's beside that)", 0.05f);
+        ScreenSculpt other;
+        ScreenSculpt::View turned = view();
+        turned.view = glm::rotate(turned.view, 0.1f, glm::vec3(0.0f, 1.0f, 0.0f));
+        CHECK(other.begin(turned, drawing));
+        other.roam();
+        CHECK(!other.goesOnFrom(first[0]) && other.groundPoints() == 0);
+    }
+}
+
+// The points are shared: a stroke taken back has moved them, and one begun on the drawing without it must not have them.
+TEST(screen_sculpt_a_stroke_after_one_taken_back_does_not_go_on_with_the_points_that_one_moved) {
+    for (const bool carved : {false, true}) {
+        for (const bool mirrored : {false, true}) {
+            twice = mirrored;
+            Waiting w(carved);
+            const std::vector<float> drawing = picture(w.laid, w.laidTree, view());
+            const auto fresh = [&](ScreenSculpt& s) {
+                CHECK(s.begin(view(), drawing));
+                s.roam();
+            };
+            ScreenSculpt first, undone, next, redone;
+            w.begin(first);
+            fresh(undone);
+            CHECK(undone.goesOnFrom(first));
+            for (int i = 0; i < 12; ++i) undone.dab(dabAt(w.edge - 90.0f + 6.0f * float(i), w.mid, 60.0f, carved));
+            CHECK(undone.dabs() > 6);
+            fresh(next), fresh(redone);
+            CHECK(!next.goesOnFrom(first) && next.groundPoints() == 0 && next.strokesOn() == 1); // (taken back: by the drawing alone)
+            CHECK(redone.goesOnFrom(undone) && redone.strokesOn() == 3);                       // (brought back: on with it)
+        }
+    }
+    twice = false;
+}
+
+TEST(screen_sculpt_a_press_at_an_edge_lands_the_same_before_while_and_after_the_stroke_before_goes_onto_the_mesh) {
+    Waiting w(false);
+    const auto now = std::make_shared<MeshNow>(w.m, false);
+    std::vector<float> places;
+    for (float x = w.edge - 12.0f; x < w.edge + 12.0f; x += 1.3f) places.push_back(x);
+    const auto all = [&] {
+        std::vector<float> out;
+        for (const float x : places) out.push_back(w.apart(x, now));
+        return out;
+    };
+    const std::vector<float> before = all();
+    now->moves(w.points);
+    for (size_t i = 0; i < w.points.size(); i += 2) w.m.positions[w.points[i]] += w.moves[i]; // (half of them)
+    const std::vector<float> meanwhile = all();
+    for (size_t i = 1; i < w.points.size(); i += 2) w.m.positions[w.points[i]] += w.moves[i];
+    now->moved(1);
+    const std::vector<float> after = all();
+    for (size_t i = 0; i < places.size(); ++i) {
+        CHECK(before[i] >= 0.0f && meanwhile[i] == before[i]);
+        CHECK(std::abs(after[i] - before[i]) < 1e-3f);
+    }
+}
+
+// The pen's thread asks all the time while another one lays the stroke before, in pieces and several times over; run it with ThreadSanitizer too.
+TEST(screen_sculpt_a_press_at_an_edge_asks_while_the_stroke_before_and_its_mirror_image_go_onto_the_mesh) {
+    twice = true;
+    Waiting w(false);
+    const auto now = std::make_shared<MeshNow>(w.m, false);
+    std::vector<uint32_t> mixed(w.points.rbegin(), w.points.rend()); // (in any order)
+    std::vector<glm::vec3> moves(w.moves.rbegin(), w.moves.rend());
+    const auto still = std::make_shared<MeshNow>(w.start, false);
+    ScreenSculpt first[2], next[2]; // the one asks the mesh that is being laid on, the other one that stands
+    for (int k = 0; k < 2; ++k) w.begin(first[k]), next[k].beginOn(first[k]), next[k].roam(), next[k].withMesh(k ? still : now);
+    std::atomic<bool> done{false};
+    std::atomic<int> laid{0};
+    std::thread lays([&] {
+        for (int k = 0; k < 4 || k % 2 || !done; ++k) { // (on, off again, on ...: `moved` says which)
+            now->moves(mixed);
+            for (size_t i = 0; i < mixed.size(); ++i) w.m.positions[mixed[i]] = w.start.positions[mixed[i]] + (k % 2 ? glm::vec3(0.0f) : moves[i]);
+            now->moved(k % 2 ? 0 : 1), ++laid;
+        }
+    });
+    int found = 0;
+    for (int i = 0; i < 60; ++i) {
+        const ScreenSculpt::Dab d = dabAt(w.edge - 20.0f + 0.7f * float(i), w.mid + 0.3f * float(i), 60.0f, false);
+        const bool one = next[0].dab(d), other = next[1].dab(d);
+        CHECK(one == other);
+        found += one;
+    }
+    done = true;
+    lays.join();
+    const auto a = next[0].onMesh(nullptr, nullptr), b = next[1].onMesh(nullptr, nullptr);
+    CHECK(a.size() == b.size() && a.size() >= size_t(found));
+    float worst = 0.0f;
+    for (size_t i = 0; i < std::min(a.size(), b.size()); ++i) worst = std::max(worst, glm::distance(a[i].kernel.center, b[i].kernel.center) / a[i].kernel.r);
+    std::printf("  %d dabs, %zu asked, while the stroke before was laid or taken off %d times: at most %.6f of the brush apart\n", found, next[0].atEdges(), laid.load(), double(worst));
+    CHECK(next[0].atEdges() > 10 && worst < 1e-3f);
+    CHECK(bool(MeshNow::Look(*now)));
+    twice = false;
+}
+
+TEST(mesh_now_lets_nobody_write_while_somebody_looks) {
+    Mesh m = makeQuadSphere(16, 1.0f);
+    MeshNow now(m, false);
+    const std::vector<uint32_t> one{3};
+    std::atomic<bool> through{false};
+    std::thread writer;
+    const glm::vec3 was = m.positions[3];
+    {
+        const MeshNow::Look look(now);
+        CHECK(bool(look));
+        writer = std::thread([&] { now.moves(one), through = true, m.positions[3] += 1.0f, now.moved(1); });
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        CHECK(!through && look.place(3) == was);
+    }
+    writer.join();
+    const MeshNow::Look look(now);
+    CHECK(look.strokes() == 1 && look.place(3) == was + 1.0f);
+}
+
+TEST(mesh_now_answers_nothing_once_something_else_has_changed_the_mesh) {
+    Mesh m = makeQuadSphere(16, 1.0f);
+    MeshNow now(m, false);
+    now.end();
+    CHECK(!MeshNow::Look(now));
+}

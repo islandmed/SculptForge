@@ -279,14 +279,15 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
     const float full = std::isfinite(d.full) ? std::max(d.full, r) : r;
     glm::vec3 where(0.0f); // the pen touches
     bool known = false;
-    if (ground_ && (told_ || !ground_->masked) && !place(d.x, d.y, full, where, known)) return false;
+    if (ground_ && (told_ || !ground_->masked || now_) && !place(d.x, d.y, full, where, known)) return false;
     if (!look()) { // (sliding over an outline: as pickNearCursor does on the mesh)
         const float z = known ? toPicture(where).z : nearestShown(d.x, d.y, full);
         if (z <= kBackground) return false;
         if (known || !look()) around_.assign(9, kBackground), around_[4] = z;
     }
     // (the pen is beside its pixel's middle)
-    const float at = around_[4] + slope(around_[3], around_[4], around_[5]) * (d.x - std::floor(d.x) - 0.5f) + slope(around_[1], around_[4], around_[7]) * (d.y - std::floor(d.y) - 0.5f);
+    float at = around_[4] + slope(around_[3], around_[4], around_[5]) * (d.x - std::floor(d.x) - 0.5f) + slope(around_[1], around_[4], around_[7]) * (d.y - std::floor(d.y) - 0.5f);
+    if (const float z = known && byMesh_ ? toPicture(where).z : at; std::abs(z - at) > 0.02f * full) at = z;
     const glm::mat3 turn(back_);
     DabParams p;
     p.center = inMesh(d.x, d.y, at);
