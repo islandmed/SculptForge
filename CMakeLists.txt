@@ -1422,6 +1422,13 @@ if(SCULPTFORGE_BUILD_TESTS)
     add_test(NAME ${entry} COMMAND sculptforge_tests mesh_ray_on_a_micro_level_${part})
     set_tests_properties(${entry} PROPERTIES COST 900 TIMEOUT 600 FAIL_REGULAR_EXPRESSION "\n0 tests," ENVIRONMENT "SF_TEST_AREA=") # (renamed: red, not empty)
   endforeach()
+  # A small stroke on a Micro level laid at once, against today's dabs: three entries, for the same reason (12-29: 186 s of one of Windows' that ran past its 600).
+  list(APPEND own_entry --skip micro_lay_)
+  add_test(NAME sculptforge_tests_micro_lay_table COMMAND sculptforge_tests micro_lay_leaves_what_the_dabs_leave)
+  add_test(NAME sculptforge_tests_micro_lay_strengths COMMAND sculptforge_tests micro_lay_at_other_strengths)
+  add_test(NAME sculptforge_tests_micro_lay_rest COMMAND sculptforge_tests micro_lay_ --skip micro_lay_leaves_what_the_dabs_leave --skip micro_lay_at_other_strengths)
+  set_tests_properties(sculptforge_tests_micro_lay_table sculptforge_tests_micro_lay_strengths sculptforge_tests_micro_lay_rest PROPERTIES
+                       COST 900 TIMEOUT 600 FAIL_REGULAR_EXPRESSION "\n0 tests," ENVIRONMENT "SF_TEST_AREA=") # (renamed: red, not empty)
   foreach(k RANGE ${last_shard})
     set(shard_tmp ${CMAKE_CURRENT_BINARY_DIR}/test-tmp/shard${k})
     file(MAKE_DIRECTORY ${shard_tmp})
