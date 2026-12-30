@@ -12,7 +12,7 @@
 //   quit
 // The script's standard output and error go to LOG; the answer, on standard output, is "done <TAB> EXIT <TAB> MS".
 // The server starts with "ready". Between scripts it puts back what a script may change outside its App: the
-// environment, the working directory, the clipboard, queued events, rand()'s seed and the globals below. A script
+// environment, the working directory, the clipboard (see UiServe.cpp), queued events, rand()'s seed and the globals below. A script
 // that changes something else for good says `# cold` and runs in a process of its own (warm_ui.py).
 #pragma once
 

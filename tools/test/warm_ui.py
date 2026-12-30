@@ -11,6 +11,7 @@ without starting a process, SDL, a window and an OpenGL context for each one.
   warm_ui.py suite  --build B [--cold] [--repeat K] [--shuffle] [--json F]
                                            every ui test ctest knows, through a pool of its own (or cold), with
                                            wall time and screenshot hashes: to compare warm with cold
+  warm_ui.py clipboard-check --app APP   a second server's scripts leave the first one's clipboard alone
   warm_ui.py leak-check --app APP [--runs N] [--max-mb M]
                                            one server runs N scripts in a row: its memory must stay under M MB
   warm_ui.py compare COLD.json WARM.json   verdicts and screenshots of WARM's runs that differ from what every run
@@ -573,6 +574,79 @@ def cmd_leak_check(a):
     return 0
 
 
+def cmd_clipboard_check(a):
+    """One server must not take the clipboard while another's script holds it: A copies, B runs a script that never
+    touches the clipboard, then A pastes. Under CI's xvfb-run both share one X clipboard; offscreen (no display) each has
+    its own and this passes whatever the server does: so where xvfb-run is there, it runs itself again on a display of its own."""
+    import shutil
+    import tempfile
+    if sys.platform.startswith("linux") and not os.environ.pop("SF_CLIPBOARD_DISPLAY", ""):
+        if shutil.which("xvfb-run"):
+            env = dict(os.environ, SF_CLIPBOARD_DISPLAY="1", SDL_VIDEO_DRIVER="x11")
+            return subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", sys.executable, os.path.abspath(__file__), "clipboard-check", "--app", a.app], env=env).returncode
+        if os.environ.get("CI"):  # (a green that proves nothing is worse than a red)
+            print("FAIL: clipboard-check needs xvfb-run in CI: without a shared display it proves nothing")
+            return 1
+        print("clipboard-check: no xvfb-run here: without a shared display this proves nothing about the clipboard")
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    with open(os.path.join(root, "tests", "ui", "brush_lab_touch_keyboard.sfui"), encoding="utf-8") as f:
+        real = f.read().split("\n")
+    copies = [i for i, l in enumerate(real) if l.startswith("clipboard ")]
+    pasted = [i for i, l in enumerate(real) if l.startswith("expect_value brushlab_prompt_len == 23")]
+    if len(copies) != 1 or len(pasted) != 1 or copies[0] > pasted[0]:
+        print("FAIL: clipboard-check no longer finds the copy and the Paste in brush_lab_touch_keyboard.sfui")
+        return 1
+    with tempfile.TemporaryDirectory() as d:
+        # The Paste test up to its check, held between its copy and its Paste until the file `go` is there. (A script's
+        # "wait" is frame time, over in a moment; this waits for the other server's script, however long it takes.)
+        def script(name, lines):
+            path = os.path.join(d, name + ".sfui")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("\n".join(lines) + "\n")
+            return ["--ui-test", path, "--ui-out", os.path.join(d, "shots", name), "--size", "2064x2752"]
+
+        def text(path):
+            try:
+                with open(path, errors="replace") as f:
+                    return f.read()
+            except OSError:
+                return ""
+
+        def paste(name, between):
+            """Exit code of the Paste script, with between() run while it holds the copied text."""
+            args = script(name, real[:copies[0] + 1] + ["print brushlab_prompt_len", f"wait_file {name}.go 100"] + real[copies[0] + 1:pasted[0] + 1])
+            log, code = os.path.join(d, name + ".log"), []
+            t = threading.Thread(target=lambda: code.append(first.run(args, {}, d, log, TIMEOUT)))
+            t.start()
+            while t.is_alive() and "brushlab_prompt_len = 0" not in text(log):
+                time.sleep(0.01)
+            held = t.is_alive()
+            ok = between() if held else False
+            open(os.path.join(d, name + ".go"), "w").close()
+            t.join()
+            if code != [0] or not ok:
+                print(text(log)[-1500:])
+            return code[0] if held and ok else None
+
+        first, second = Server(a.app, d, 0, 2), Server(a.app, d, 1, 2)
+        if not first.start_retrying() or not second.start_retrying():
+            print("FAIL: clipboard-check: a server did not start")
+            return 1
+        other = script("other", ["wait 0.1"])
+        alone = paste("alone", lambda: True)
+        beside = paste("beside", lambda: second.run(other, {}, d, os.path.join(d, "other.log"), TIMEOUT) == 0)
+        first.stop()
+        second.stop()
+        print(f"clipboard-check: Paste after a copy: exit {alone} alone, exit {beside} with another server's script in between")
+        if alone != 0:
+            print("FAIL: clipboard-check: the Paste fails without a neighbour too, or a script did not run")
+            return 1
+        if beside != 0:
+            print("FAIL: another server's script took the clipboard between a script's copy and its Paste")
+            return 1
+    return 0
+
+
 def cmd_compare(a):
     """The first file's runs are the reference (cold ones, say): a verdict or screenshot counts only where they
     all agree, since some screenshots differ from run to run anyway (GPU timing). Each run of the other files is
@@ -691,12 +765,14 @@ def main():
     s.add_argument("--app", required=True)
     s.add_argument("--runs", type=int, default=40)
     s.add_argument("--max-mb", type=int, default=700)
+    s = sub.add_parser("clipboard-check")
+    s.add_argument("--app", required=True)
     sub.add_parser("self-test")
     a = p.parse_args()
     if os.name != "nt":
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     return {"start": cmd_start, "serve": cmd_serve, "client": cmd_client, "stop": cmd_stop,
-            "suite": cmd_suite, "leak-check": cmd_leak_check, "compare": cmd_compare, "self-test": cmd_selftest}[a.cmd](a)
+            "suite": cmd_suite, "leak-check": cmd_leak_check, "clipboard-check": cmd_clipboard_check, "compare": cmd_compare, "self-test": cmd_selftest}[a.cmd](a)
 
 
 if __name__ == "__main__":
