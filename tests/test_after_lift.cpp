@@ -112,12 +112,26 @@ TEST(after_lift_slow_shares_end_the_spreading_only_when_they_come_again) {
     CHECK(a.spreads());
 }
 
-TEST(after_lift_leaves_a_presss_own_frame_alone) {
-    PressFrame p;
-    CHECK(!p.begins(false));
-    CHECK(p.begins(true));
-    CHECK(!p.begins(true)); // one frame for a press, however long it is held
-    CHECK(!p.begins(false));
-    CHECK(p.begins(true));
+// A lift and a press between two frames: a stroke is being drawn at both looks, and it is still a new one.
+TEST(after_lift_counts_a_press_that_follows_a_lift_in_one_frame) {
+    StrokesSeen s;
+    CHECK(!s.anew(0));
+    CHECK(s.anew(1));
+    CHECK(!s.anew(1)); // held
+    CHECK(s.anew(2));  // lifted and pressed again since the last look
+    CHECK(!s.anew(2));
 }
 
+// A press in the very frame that took the last stroke over: that one frame sends nothing, the next one does.
+TEST(after_lift_leaves_one_frame_for_a_press_in_the_hand_over_frame) {
+    SpreadFrame f;
+    CHECK(f.sends(false));
+    CHECK(!f.sends(true));
+    CHECK(f.sends(false));
+    f.handedOver = true;
+    CHECK(!f.sends(true));
+    CHECK(f.sends(false));
+    f.handedOver = true;
+    CHECK(!f.sends(false));
+    CHECK(f.sends(false));
+}

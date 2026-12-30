@@ -3867,6 +3867,7 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
         return;
     }
     drag_ = Drag::Stroke;
+    ++strokesBegun_;
     doc_.sculptor.partBlend = blend; // (only once the stroke has begun: endStroke takes it away again)
     noteStrokePoint(hit.position); // (the first dab: where it began; the last dab replaces it as the stroke ends)
     playingLayer_ = -1;
