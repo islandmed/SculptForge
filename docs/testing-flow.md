@@ -326,6 +326,10 @@ Every tier runs ctest through `tools/test/run.py --build build [-- ctest args]`:
   `build/crashes/NAME/try-1.txt` and `try-2.txt` (in a T0 result: `ui-fails/`). No quarantine line and no `flaky` label excuses
   one. Timeouts and a lost graphics device are judged as before. A warm UI server that crashes in a script makes that test red too;
   until 12-28 its script was rerun cold and could pass without a word.
+- **Second tries stop a landing**: every test job of `ci.yml` uploads what passed only on the rerun (`--second-tries FILE`, also an
+  empty list). `scripts/merge-queue.sh` reads them before it moves main (`tools/ci/second_tries.py`): a name that isn't on the
+  confirmed list, or a job without its list, leaves main alone and keeps the green commit. After the word for that commit the
+  same command goes on without a new CI. (`run --serial` lands by the PR's own checks and has no such stop.)
 - **Budget**: a test slower than `--budget` seconds fails the run. For the `sculptforge_tests` shards, each TEST
   case counts on its own.
   A test over budget in the parallel run (full `-j10` load) is run once more **alone** on the same build, a ctest entry
