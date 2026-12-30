@@ -522,6 +522,7 @@ bool ScreenPicture::take(GLuint drawFbo, GLuint resolveFbo, int width, int heigh
         return failed_ = true, false;
     }
     byDabs_ = byItself_ = hasBehind_ = false;
+    surface_.stale(); // (what it was begun on is drawn over)
     movedReady_ = false;
     rect_ = rect;
     painted_ = glm::ivec4(0);
@@ -620,17 +621,30 @@ bool ScreenPicture::drawFacts(const std::function<bool()>& draw) {
     return draw() && gl::GetError() == GL_NO_ERROR;
 }
 
-bool ScreenPicture::byDabs(const glm::mat4& view, const glm::mat4& proj, bool weights) {
+static bool neverByDabs() {
     static const bool never = [] { const char* v = std::getenv("SF_PICTURE_FAIL"); return v && *v == '2'; }(); // (tests: a driver that can't do this alone)
-    if (never) return byDabs_ = false;
+    return never;
+}
+
+PictureSurface::Held ScreenPicture::heldFor(const glm::mat4& view, const glm::mat4& proj, bool weights) const {
     PictureSurface::Held h;
     h.color = color_, h.depth = depth_, h.width = w_, h.height = h_, h.rect = rect_, h.view = view, h.proj = proj;
     if (hasFacts_) h.facts = facts_, h.tint = tint_, h.weights = weights;
     if (hasBehind_) h.behind = behind_, h.behindDepth = behindDepth_;
-    return byDabs_ = fbo_ && surface_.begin(h);
+    return h;
+}
+
+bool ScreenPicture::byDabs(const glm::mat4& view, const glm::mat4& proj, bool weights) {
+    if (neverByDabs()) return byDabs_ = false;
+    return byDabs_ = fbo_ && surface_.begin(heldFor(view, proj, weights));
+}
+
+bool ScreenPicture::byDabsAhead(const glm::mat4& view, const glm::mat4& proj, bool weights, int side) {
+    return neverByDabs() || !fbo_ || surface_.beginAhead(heldFor(view, proj, weights), side);
 }
 
 bool ScreenPicture::holdAlone(GLuint drawFbo, std::vector<float>& depth) {
+    surface_.stale();
     if (!alone_ || aloneW_ != w_ || aloneH_ != h_) {
         gl::ActiveTexture(GL_TEXTURE0);
         if (!alone_) gl::GenTextures(1, &alone_);
@@ -662,6 +676,7 @@ bool ScreenPicture::holdAlone(GLuint drawFbo, std::vector<float>& depth) {
 }
 
 bool ScreenPicture::holdBehind(GLuint drawFbo, GLuint resolveFbo) {
+    surface_.stale();
     if ((!behindFbo_ || behindW_ != w_ || behindH_ != h_) && !makeBehind()) {
         gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
         return false;

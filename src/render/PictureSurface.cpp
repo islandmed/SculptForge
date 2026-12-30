@@ -367,7 +367,7 @@ void PictureSurface::forget() {
     for (GLuint* f : {&moveFbo_, &scratchFbo_})
         if (*f) gl::DeleteFramebuffers(1, f), *f = 0;
     if (outDepth_) gl::DeleteTextures(1, &outDepth_), outDepth_ = 0;
-    held_ = {}, moved_[0] = moved_[1] = drawn_[0] = drawn_[1] = fresh_[0] = fresh_[1] = kept_[0] = kept_[1] = begun_[0] = begun_[1] = {}, shown_ = around_ = 0, whole_ = true;
+    held_ = {}, moved_[0] = moved_[1] = drawn_[0] = drawn_[1] = fresh_[0] = fresh_[1] = kept_[0] = kept_[1] = begun_[0] = begun_[1] = {}, shown_ = around_ = 0, whole_ = true, pieces_ = 0;
 }
 
 size_t PictureSurface::bytes() const {
@@ -463,7 +463,7 @@ bool PictureSurface::atHand(const glm::ivec2& view, const glm::ivec2& picture) {
 }
 
 void PictureSurface::rehearse(const Look& look) {
-    if (failed_ || held_.depth) return;
+    if (failed_ || (held_.depth && pieces_ == 0)) return; // (only begun ahead: that is done again after)
     constexpr int kSide = 16;
     GLuint textures[4] = {}, buffer = 0, target = 0; // colour, depth, facts, tint
     gl::ActiveTexture(GL_TEXTURE0);
@@ -547,40 +547,75 @@ void setView(GLuint prog, const PictureSurface::Held& h) {
 
 } // namespace
 
-bool PictureSurface::begin(const Held& held) {
-    moved_[0] = moved_[1] = drawn_[0] = drawn_[1] = fresh_[0] = fresh_[1] = kept_[0] = kept_[1] = begun_[0] = begun_[1] = {}, shown_ = around_ = 0, whole_ = true, frames_ = wholes_ = 0;
-    if (failed_ || held.rect.z <= 1 || held.rect.w <= 1) return false;
+// begin() in pieces of about a millisecond or less: at the pen's side one a frame, before the press (beginAhead).
+bool PictureSurface::beginPiece(const Held& held) {
     const int w = held.rect.z, h = held.rect.w;
-    if (!programs() || !make(place_, GL_RGBA32F, w, h) || !make(normal_, kRgba16F, w, h) || !make(began_, GL_RGBA32F, w, h)) {
+    gl::ActiveTexture(GL_TEXTURE0);
+    if (pieces_ == 0) {
+        moved_[0] = moved_[1] = drawn_[0] = drawn_[1] = fresh_[0] = fresh_[1] = kept_[0] = kept_[1] = begun_[0] = begun_[1] = {}, shown_ = around_ = 0, whole_ = true, frames_ = wholes_ = 0;
+        if (failed_ || w <= 1 || h <= 1) return false;
+        bool whole = programs() && make(place_, GL_RGBA32F, w, h) && make(normal_, kRgba16F, w, h) && make(began_, GL_RGBA32F, w, h);
+        if (whole) {
+            held_ = held;
+            if (!moveFbo_) gl::GenFramebuffers(1, &moveFbo_);
+            const GLenum both[2] = {GL_COLOR_ATTACHMENT0, kColor1};
+            gl::BindFramebuffer(GL_FRAMEBUFFER, moveFbo_);
+            gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, place_.id, 0);
+            gl::FramebufferTexture2D(GL_FRAMEBUFFER, kColor1, GL_TEXTURE_2D, normal_.id, 0);
+            gl::DrawBuffers(2, both);
+            whole = gl::CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        }
         gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
-        failed_ = true;
-        return false;
+        failed_ = !whole;
+        return whole;
     }
-    held_ = held;
-    if (!moveFbo_) gl::GenFramebuffers(1, &moveFbo_);
-    const GLenum both[2] = {GL_COLOR_ATTACHMENT0, kColor1};
-    gl::BindFramebuffer(GL_FRAMEBUFFER, moveFbo_);
-    gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, place_.id, 0);
-    gl::FramebufferTexture2D(GL_FRAMEBUFFER, kColor1, GL_TEXTURE_2D, normal_.id, 0);
-    gl::DrawBuffers(2, both);
-    if (gl::CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+    if (pieces_ == 1) {
+        gl::BindFramebuffer(GL_FRAMEBUFFER, moveFbo_);
+        gl::Disable(GL_SCISSOR_TEST);
+        gl::Disable(GL_DEPTH_TEST);
+        gl::Disable(GL_BLEND);
+        gl::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        gl::Viewport(0, 0, w, h);
+        gl::UseProgram(start_);
+        setView(start_, held_);
+        gl::BindVertexArray(vao_);
+        gl::DrawArrays(GL_TRIANGLES, 0, 3);
+        gl::BindVertexArray(0);
+        gl::UseProgram(0);
         gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
-        failed_ = true;
-        return false;
+        return true;
     }
     gl::Disable(GL_SCISSOR_TEST);
-    gl::Disable(GL_DEPTH_TEST);
-    gl::Disable(GL_BLEND);
-    gl::Viewport(0, 0, w, h);
-    gl::UseProgram(start_);
-    setView(start_, held_);
-    gl::BindVertexArray(vao_);
-    gl::DrawArrays(GL_TRIANGLES, 0, 3);
-    gl::BindVertexArray(0);
-    gl::UseProgram(0);
     copyBox(place_.fbo, began_.fbo, {0, 0, w, h});
     gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
     return gl::GetError() == GL_NO_ERROR;
+}
+
+bool PictureSurface::beginAhead(const Held& held, int side) {
+    if (failed_) return true;
+    if (pieces_ != 0 && !(held == held_)) pieces_ = 0;
+    if (pieces_ < kPieces) {
+        pieces_ = beginPiece(held) ? pieces_ + 1 : 0;
+        return pieces_ == 0; // (not to be had: the press finds that out by itself)
+    }
+    side = std::min(side, std::max(held.rect.z, held.rect.w));
+    if (side <= 0 || (toPlace_.w >= side && toPlace_.h >= side)) return true;
+    if (!room(side, side)) return failed_ = true;
+    gl::BindFramebuffer(GL_FRAMEBUFFER, scratchFbo_); // (the memory is taken at the first use)
+    gl::Disable(GL_SCISSOR_TEST);
+    gl::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    gl::ClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+    gl::Clear(GL_COLOR_BUFFER_BIT);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    return false;
+}
+
+bool PictureSurface::begin(const Held& held) {
+    if (pieces_ != 0 && !(held == held_)) pieces_ = 0;
+    bool whole = true;
+    while (whole && pieces_ < kPieces) whole = beginPiece(held), ++pieces_;
+    pieces_ = 0; // (used: the next one is begun anew)
+    return whole && !failed_;
 }
 
 void PictureSurface::stroke() {
@@ -611,6 +646,24 @@ void PictureSurface::dabs(const News& news) {
     if (meet(drawn_[0], drawn_[1])) drawn_[0] = both(drawn_[0], drawn_[1]), drawn_[1] = {};
 }
 
+// The pair a pass of dabs draws into, at least so large; grown in steps: a brush seldom changes.
+bool PictureSurface::room(int w, int h) {
+    if (toPlace_.w >= w && toPlace_.h >= h) return true;
+    const int sw = std::max(toPlace_.w, (w + 127) & ~127), sh = std::max(toPlace_.h, (h + 127) & ~127);
+    bool whole = make(toPlace_, GL_RGBA32F, sw, sh) && make(toNormal_, kRgba16F, sw, sh);
+    if (whole) {
+        if (!scratchFbo_) gl::GenFramebuffers(1, &scratchFbo_);
+        const GLenum both[2] = {GL_COLOR_ATTACHMENT0, kColor1};
+        gl::BindFramebuffer(GL_FRAMEBUFFER, scratchFbo_);
+        gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, toPlace_.id, 0);
+        gl::FramebufferTexture2D(GL_FRAMEBUFFER, kColor1, GL_TEXTURE_2D, toNormal_.id, 0);
+        gl::DrawBuffers(2, both);
+        whole = gl::CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    }
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    return whole;
+}
+
 void PictureSurface::lay(const News& news, int around) {
     Box boxes[2];
     int w = 0, h = 0;
@@ -621,19 +674,9 @@ void PictureSurface::lay(const News& news, int around) {
         w = std::max(w, boxes[k].x1 - boxes[k].x0), h = std::max(h, boxes[k].y1 - boxes[k].y0);
     }
     if (w <= 0 || h <= 0) return;
-    if (toPlace_.w < w || toPlace_.h < h) {
-        const int sw = std::max(toPlace_.w, (w + 127) & ~127), sh = std::max(toPlace_.h, (h + 127) & ~127); // (grown in steps: a brush seldom changes)
-        if (!make(toPlace_, GL_RGBA32F, sw, sh) || !make(toNormal_, kRgba16F, sw, sh)) {
-            gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
-            failed_ = true;
-            return;
-        }
-        if (!scratchFbo_) gl::GenFramebuffers(1, &scratchFbo_);
-        const GLenum both[2] = {GL_COLOR_ATTACHMENT0, kColor1};
-        gl::BindFramebuffer(GL_FRAMEBUFFER, scratchFbo_);
-        gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, toPlace_.id, 0);
-        gl::FramebufferTexture2D(GL_FRAMEBUFFER, kColor1, GL_TEXTURE_2D, toNormal_.id, 0);
-        gl::DrawBuffers(2, both);
+    if (!room(w, h)) {
+        failed_ = true;
+        return;
     }
     gl::Disable(GL_SCISSOR_TEST);
     gl::Disable(GL_DEPTH_TEST);

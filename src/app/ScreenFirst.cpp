@@ -211,14 +211,19 @@ void App::screenFirstBegin() {
     screenFirstWaits_ = 0;
 }
 
+// The card moves the picture by the dabs (SF_PICTURE_CARD=0: the processor, pixel by pixel, as before).
+static bool pictureOnCard() {
+    static const bool card = [] { const char* s = std::getenv("SF_PICTURE_CARD"); return !s || *s != '0'; }();
+    return card;
+}
+
 bool App::screenFirstReady(bool last) {
     if (screenFirst_ != ScreenFirst::Waiting) return true;
     // The picture must show the mesh as it is now, from here: else the next frame's.
     const Uint64 t0 = SDL_GetTicksNS();
     ScreenSculpt::View v;
     const bool fresh = !doc_.mesh.topologyDirty && doc_.mesh.dirtyBegin >= doc_.mesh.dirtyEnd && !perf_.proxyNow;
-    // The card moves the picture by the dabs (SF_PICTURE_CARD=0: the processor, pixel by pixel, as before).
-    static const bool card = [] { const char* s = std::getenv("SF_PICTURE_CARD"); return !s || *s != '0'; }();
+    const bool card = pictureOnCard();
     const std::optional<SymCopy> copy = screenFirstCopy();
     if (fresh && screenFirstHold(v, card)) {
         const double read = msSince(t0);
@@ -469,14 +474,26 @@ void App::screenFirstNear() {
     // Its depths are there: a stroke begins on them now, in a frame of its own, and the press finds that done.
     ScreenSculpt::View v;
     const size_t number = renderer_.pictureAheadReady(v.width, v.height);
-    if (number == 0 || number == pictureEmpty_ || pictureSpare_.use_count() != 1 || pictureSpare_->ahead == number) return; // (use_count: 0 while there is none)
-    if (std::exchange(pictureBegins_, number) != number) return redrawIn(0.0);
+    if (number == 0 || number == pictureEmpty_ || pictureSpare_.use_count() != 1) return; // (use_count: 0 while there is none)
+    const bool begun = pictureSpare_->ahead == number;
+    if (!begun && std::exchange(pictureBegins_, number) != number) return redrawIn(0.0);
     const Camera here = partCamera(); // (as screenFirstHold)
     v.view = here.view(), v.proj = here.projection();
     const Uint64 t1 = SDL_GetTicksNS();
+    if (begun) { // Then the card's side of that, a piece a frame: the first press spent 5 ms of its frame on it.
+        if (!pictureOnCard() || pictureCardBegun_ == number) return;
+        const bool all = renderer_.pictureByDabsAhead(v.view, v.proj, int(std::ceil(3.0f * radiusPx_)) + 16); // (a dab's box, and half as much again for the pen's way)
+        const double ms = msSince(t1);
+        pictureCardMs_ = std::max(pictureCardMs_, ms), ++pictureCardFrames_;
+        if (!all) return redrawIn(0.0);
+        pictureCardBegun_ = number;
+        SDL_Log("picture stroke: number %zu taken at rest is begun on the card, in %d frames, the longest piece %.1f ms", number, pictureCardFrames_, pictureCardMs_);
+        pictureCardMs_ = 0.0, pictureCardFrames_ = 0;
+        return;
+    }
     pictureSpare_->ahead = pictureSpare_->pic.begin(v, screenDepth_) ? number : 0;
     if (!pictureSpare_->ahead) pictureEmpty_ = number;
-    else SDL_Log("picture stroke: number %zu taken at rest has its depths begun in %.1f ms", number, msSince(t1));
+    else SDL_Log("picture stroke: number %zu taken at rest has its depths begun in %.1f ms", number, msSince(t1)), redrawIn(0.0);
 }
 
 // SF_PICTURE_AHEAD=check: begun now, is it the same?

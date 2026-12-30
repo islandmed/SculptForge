@@ -858,6 +858,9 @@ private:
     ScreenSculpt::Taken pictureTaken_;
     bool pictureTakenAll_ = false;
     size_t pictureBegins_ = 0; // the picture taken at rest that a stroke begins on in the next frame (screenFirstNear)
+    size_t pictureCardBegun_ = 0; // the last one begun on the card before a press (screenFirstNear)
+    int pictureCardFrames_ = 0;
+    double pictureCardMs_ = 0.0;
     size_t pictureEmpty_ = 0;  // the one that shows nothing of the model: not looked through again
     void screenFirstRestOver();
     void screenFirstForget(); // once a frame: no picture for a while, or the new engine off, and its memory is given back
