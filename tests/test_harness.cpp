@@ -45,8 +45,8 @@ namespace sf::test {
 bool wantedBy(const char* name, const std::vector<const char*>& filters, const std::vector<const char*>& skips); // tests/test_main.cpp
 }
 
-// The voxel and remesh nightlies run as two ctest entries on Windows and as one elsewhere, from the same three lists. Checked on every
-// system: each case of the one is in exactly one of the two, and the two hold nothing else.
+// The voxel and remesh nightlies run as ctest entries from the same lists: the timed case alone, the rest as two entries on Windows and one
+// elsewhere. Checked on every system: each case is in exactly one of the three, and they hold nothing else.
 TEST(test_voxel_nightly_entries_hold_every_case_once) {
     struct Entry {
         std::vector<std::string> words;
@@ -64,17 +64,17 @@ TEST(test_voxel_nightly_entries_hold_every_case_once) {
         }
         bool runs(const char* name) const { return sf::test::wantedBy(name, filters, skips); }
     };
-    const Entry all(SF_VOXEL_ALL), strokes(SF_VOXEL_STROKES), rest(SF_VOXEL_REST);
-    int inAll = 0, inStrokes = 0, inRest = 0;
+    const Entry all(SF_VOXEL_ALL), strokes(SF_VOXEL_STROKES), rest(SF_VOXEL_REST), alone(SF_VOXEL_ALONE);
+    int inAll = 0, inStrokes = 0, inRest = 0, inAlone = 0;
     for (const auto& t : sf::test::registry()) {
         if (std::string(t.name).rfind("nightly_", 0) != 0) continue;
-        const int a = all.runs(t.name), s = strokes.runs(t.name), r = rest.runs(t.name);
-        if (s + r != a) std::printf("  %s: in %d of the two entries, %d expected\n", t.name, s + r, a);
-        CHECK(s + r == a);
-        inAll += a, inStrokes += s, inRest += r;
+        const int a = all.runs(t.name), s = strokes.runs(t.name), r = rest.runs(t.name), o = alone.runs(t.name);
+        if (s + r + o != a) std::printf("  %s: in %d of the entries, %d expected\n", t.name, s + r + o, a);
+        CHECK(s + r + o == a);
+        inAll += a, inStrokes += s, inRest += r, inAlone += o;
     }
-    std::printf("  %d cases: %d + %d\n", inAll, inStrokes, inRest);
-    CHECK(inStrokes > 0 && inRest > 0);
+    std::printf("  %d cases: %d + %d + %d\n", inAll, inStrokes, inRest, inAlone);
+    CHECK(inStrokes > 0 && inRest > 0 && inAlone == 1);
 }
 #endif
 
