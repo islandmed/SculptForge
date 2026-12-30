@@ -36,8 +36,8 @@ from collections import Counter, defaultdict
 # Nightly tests T0 runs anyway when these files change: the real-model checks of an area whose regressions the per-push
 # suite can't see (0.13.1: a Voxel Remesh change broke Keep masked on the lion; only the Packages nightly run caught it).
 NIGHTLY_AREAS = [
-    ("src/core/Voxel*", "sculptforge_tests_nightly_voxel"), ("src/core/MemoryGuard*", "sculptforge_tests_nightly_voxel"),
-    ("src/core/*Remesh*", "sculptforge_tests_nightly_voxel"),
+    ("src/core/Voxel*", "sculptforge_tests_nightly_voxel sculptforge_tests_nightly_voxel_alone"), ("src/core/MemoryGuard*", "sculptforge_tests_nightly_voxel sculptforge_tests_nightly_voxel_alone"),
+    ("src/core/*Remesh*", "sculptforge_tests_nightly_voxel sculptforge_tests_nightly_voxel_alone"),
     ("src/core/Dyntopo*", "sculptforge_tests_nightly_dyntopo"), ("src/core/Uv*", "sculptforge_tests_nightly_dyntopo"),
     ("src/core/AutoUv*", "sculptforge_tests_nightly_dyntopo"),
 ]
