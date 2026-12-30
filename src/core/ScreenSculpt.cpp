@@ -60,7 +60,7 @@ void ScreenSculpt::clear() {
     ground_.reset(), planned_ = false, scarce_ = 0, unpaired_ = false, doubted_ = letGo_ = false, steady_.reset();
     changed_ = {};
     for (auto& of : dabParts_) std::fill_n(of, 4, 0.0);
-    roams_ = twice_ = false, aside_ = 0.0f, handed_ = 0, reached_[0] = reached_[1] = {}, grid_.reset(), offered_.reset(), earlier_.clear(), takes_.reset();
+    roams_ = twice_ = false, aside_ = 0.0f, handed_ = 0, reached_[0] = reached_[1] = {}, grid_.reset(), earlier_.clear(), takes_.reset();
     before_.clear(), shown_.clear(), kept_.clear(), notes_.clear();
     picker_.reset(), asking_ = {}, planeStep_ = kNoStep;
     now_.reset(), atEdges_ = 0, atEdgeMs_ = atEdgeMost_ = 0.0;
@@ -70,8 +70,6 @@ bool ScreenSculpt::begin(const View& v, std::span<const float> depth, std::span<
     clear();
     const size_t n = size_t(std::max(v.width, 0)) * size_t(std::max(v.height, 0));
     if (n == 0 || depth.size() < n) return false;
-    static std::atomic<uint64_t> pictures{0};
-    pictureNumber_ = ++pictures;
     v_ = v, back_ = glm::inverse(v.view);
     ortho_ = v.proj[3][3] == 1.0f;
     f_ = v.proj[1][1] * 0.5f * float(v.height);
@@ -124,7 +122,7 @@ bool ScreenSculpt::goesOnFrom(const ScreenSculpt& b) {
 
 void ScreenSculpt::beginOn(const ScreenSculpt& b) {
     clear();
-    v_ = b.v_, back_ = b.back_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_, pictureNumber_ = b.pictureNumber_;
+    v_ = b.v_, back_ = b.back_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_;
     after(b);
     if (b.roams_) { // (the grid is laid anew, for this stroke's brush: the first picture and all the dabs since say where everything is)
         z0_ = z_ = b.z0_, moved_.assign(z0_.size(), 0.0f);

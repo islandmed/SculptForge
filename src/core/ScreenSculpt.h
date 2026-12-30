@@ -20,7 +20,6 @@
 #include <glm/glm.hpp>
 
 #include <array>
-#include <atomic>
 #include <cstdlib>
 #include <cstdint>
 #include <functional>
@@ -95,15 +94,6 @@ public:
     // The same on a new drawing of the same view that has all those strokes in it, after begin() and roam(): their points, their dabs and their number go along.
     // False, and nothing changed: another view, that one has no points, or a stroke begun on it and taken back has moved them.
     bool goesOnFrom(const ScreenSculpt& before);
-    // The next stroke's grid catches up on the strokes so far block by block, as its first dabs reach them. Ahead of that, from the end of a stroke and beside the pen:
-    // gridAhead() (nullptr: nothing to gain), knowAhead() on a thread of its own until done or stopped, then takeGrid() by the next stroke, after beginOn() and roam().
-    // What was not reached is looked at where the pen reaches it, as without; the picture is the same to the bit.
-    // gridAhead() is the pen's thread's and copies no picture: startFrom(), on the thread of its own, takes the depths from the stroke that ended (which must not be
-    // begun anew meanwhile).
-    std::unique_ptr<ScreenSculpt> gridAhead() const;
-    void startFrom(const ScreenSculpt& ended) { z0_ = ended.z0_; }
-    void knowAhead(const std::atomic<bool>& stopped);
-    bool takeGrid(ScreenSculpt& from);
     // The stroke goes by the brush's own formula in the picture too, as on the mesh: its points leave their pixels. The card draws them, from takeNews();
     // here only a thin grid goes along, for the pen's place and the surface's lean, so moved() stays 0. After begin() or beginOn(), before the first dab;
     // a stroke begun on one that roams has to roam as well.
@@ -629,7 +619,6 @@ private:
     glm::mat4 back_{1.0f}; // from the view to the mesh
     bool ortho_ = false;
     float f_ = 1.0f, d0_ = 1.0f;
-    uint64_t pictureNumber_ = 0; // of the depths they began on: begin() gives a new one, beginOn() keeps it
     std::vector<float> z0_, z_, moved_;
     std::vector<float> kept_, notes_; // notes_: Point::note of each pixel
     std::vector<float> before_, shown_; // on another stroke's picture: moved before this one, and in all
@@ -677,7 +666,6 @@ private:
     std::shared_ptr<const SymCopy> imageOf_; // the same, for Ground::images
     glm::mat4 vp_{1.0f};
     std::shared_ptr<Grid> grid_;
-    std::shared_ptr<Grid> offered_; // takeGrid(): layGrid()'s, if the brush asks the same step
     std::vector<Stroke> earlier_; // the strokes before this one on the same picture
     size_t handed_ = 0; // takeNews(): the dabs it has given
     Rect reached_[2];   // ... and the pixels of those it hasn't

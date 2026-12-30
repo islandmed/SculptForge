@@ -26,15 +26,6 @@ class LayAheadWorker {
 public:
     // Threads it may take on a computer whose frames use `frame` of them: half.
     static int threadsFor(int frame) { return frame > 3 ? frame / 2 : 1; }
-    // While one is alive the pen's thread is making a dab and the worker waits: the two share the cores (running beside, a dab took half as long again).
-    // SF_AHEAD_PAUSE=0: not. Its holder must never wait for the worker without having told it to stop or hurry.
-    struct PenAtDab {
-        PenAtDab() { ++penAtDab_; }
-        ~PenAtDab() { --penAtDab_; }
-        PenAtDab(const PenAtDab&) = delete;
-        PenAtDab& operator=(const PenAtDab&) = delete;
-    };
-    static inline std::atomic<int> penAtDab_{0};
 
     explicit LayAheadWorker(int threads);
     ~LayAheadWorker();

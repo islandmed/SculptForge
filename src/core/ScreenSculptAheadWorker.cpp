@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cstdlib>
 #include <new>
 #include <utility>
 
@@ -149,8 +148,6 @@ void LayAheadWorker::giveBack(std::function<void()> back) {
 void LayAheadWorker::loop(int threads) {
     ThreadPool own(std::max(threads, 1));
     const PoolInstead instead(own);
-    const char* const set = std::getenv("SF_AHEAD_PAUSE"); // (0: the worker runs on beside the pen's dab, to compare)
-    const bool pause = !set || *set != '0';
     std::unique_lock lock(mutex_);
     const auto next = [this] { return job_ && !job_->stop && !job_->taken && (!job_->begun || job_->dabs.size() > job_->store.dabs() || (job_->s.anew && job_->asked.size() > job_->done)); };
     for (;;) {
@@ -189,12 +186,7 @@ void LayAheadWorker::loop(int threads) {
         size_t done = 0;
         std::vector<ScreenSculpt::OnMesh> found;
         bool stands = job->stands;
-        const auto halt = [&job, pause] { // (asked within a page or a dab, on each thread)
-            while (pause && penAtDab_.load(std::memory_order_relaxed) > 0 && !job->stop.load(std::memory_order_relaxed) && !job->hurry.load(std::memory_order_relaxed))
-                std::this_thread::sleep_for(std::chrono::microseconds(200));
-            return job->stop.load(std::memory_order_relaxed);
-        };
-        halt();
+        const auto halt = [&job] { return job->stop.load(std::memory_order_relaxed); };
         const auto unread = [&job] { return job->hurry.load(std::memory_order_relaxed); }; // (the pen has lifted: no ray asks for the boxes any more)
         try {
             if (!begins && !asked.empty()) {

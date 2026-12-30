@@ -822,17 +822,6 @@ private:
     static int undoBroken(); // tests: 1, the picture stays when a stroke is taken back; 2, the strokes still waiting aren't drawn (SF_UNDO_BROKEN)
     size_t pictureDropped_ = 0; // strokes Undo took back that way, since the start (tests)
     double pictureDropMs_ = 0.0; // how long the last one took it (tests)
-    struct PictureGridAhead { // the next stroke's grid, caught up beside the pen from the lift on (ScreenSculpt::knowAhead)
-        std::unique_ptr<ScreenSculpt> of;
-        std::thread thread;
-        std::atomic<bool> stopped{false};
-        void stop() {
-            stopped = true;
-            if (thread.joinable()) thread.join();
-            stopped = false;
-        }
-        ~PictureGridAhead() { stop(); }
-    } pictureGridAhead_;
     std::shared_ptr<PictureStroke> pictureSpare_; // (its memory, for the next, once nobody else holds it)
     ScreenSculpt::Scratch pictureScratch_;
     bool pictureByCard_ = false; // the picture that stands is moved by the card (Renderer::pictureByDabs)
