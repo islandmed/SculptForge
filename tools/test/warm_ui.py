@@ -104,7 +104,7 @@ def ending(code):
 
 
 def sample_stall(pid, args, said, limit):
-    """What a silent app is doing (macOS `sample`: every thread's stack over 3 s), into STALLS/<test>-<n>.txt, which CI uploads
+    """What a silent app is doing (macOS `sample`: every thread's stack, 1 s long, every 10 ms; reading the names took it over 7 s on an M1), into STALLS/<test>-<n>.txt, which CI uploads
     with the second tries whatever the verdict. Returns the line for the test's output."""
     name = os.path.basename(os.path.normpath(args[args.index("--ui-out") + 1])) if "--ui-out" in args[:-1] else ""
     name = re.sub(r"[^A-Za-z0-9_.-]", "_", name or os.path.basename(script_of(args) or "app"))
@@ -113,7 +113,7 @@ def sample_stall(pid, args, said, limit):
     while os.path.exists(path := os.path.join(STALLS, f"{name}-{n}.txt")):
         n += 1
     try:
-        p = subprocess.run([SAMPLE, str(pid), "3", "-mayDie", "-file", "/dev/stdout"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        p = subprocess.run([SAMPLE, str(pid), "1", "10", "-mayDie", "-file", "/dev/stdout"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, timeout=limit)
         text = p.stdout.decode("utf-8", "replace")
     except subprocess.TimeoutExpired as e:
@@ -151,7 +151,7 @@ def run_cold(app, args, env, cwd, timeout=TIMEOUT):
         silent_since = max(heard[0], asked)
         left = end - time.monotonic()
         if SAMPLE and STALLS and notes.count("\n") < 3 and left > 5 and time.monotonic() - silent_since >= STALL_S and p.poll() is None:
-            notes += sample_stall(p.pid, args, said(), min(20.0, left))
+            notes += sample_stall(p.pid, args, said(), min(60.0, left - 2))
             asked = time.monotonic()
     try:
         code = p.wait(max(0.0, end - time.monotonic()) if not reader.is_alive() else 0.0)
@@ -805,7 +805,7 @@ def cmd_selftest(_):
         os.chmod(SAMPLE, 0o755)
         with open(app, "w") as f:
             f.write(f"#!{sys.executable}\nimport os, subprocess, sys, time\nprint('startup 1.0 ms: GL context' if os.environ.get('SF_STARTUP_TIMES') else 'unnamed', flush=True)\n"
-                    "if 'hangs' in sys.argv[2]: time.sleep(60)\nif 'talks' in sys.argv[2]:\n    for _ in range(8): time.sleep(0.25); print('.', flush=True)\n"
+                    "if 'hangs' in sys.argv[2]: time.sleep(60)\nif 'slow' in sys.argv[2]: time.sleep(30)\nif 'talks' in sys.argv[2]:\n    for _ in range(8): time.sleep(0.25); print('.', flush=True)\n"
                     "if 'child' in sys.argv[2]: subprocess.Popen(['sleep', '8'])\n")
         ran = {}
         ways = {"hangs": 9.5, "talks": 20, "child": 2}
@@ -823,8 +823,8 @@ def cmd_selftest(_):
         SAMPLE, STALLS, STALL_S = kept
         if SAMPLE and os.environ.get("GITHUB_ACTIONS"):  # the real one, on CI's Mac: it must bring stacks, not a refusal
             STALLS, STALL_S = os.path.join(d, "real-stalls"), 1.0
-            run_cold(app, ["--ui-test", "hangs.sfui"], dict(os.environ), d, 9)
-            text = open(os.path.join(STALLS, "hangs.sfui-1.txt")).read()
+            run_cold(app, ["--ui-test", "slow.sfui"], dict(os.environ), d, 60)
+            text = open(os.path.join(STALLS, "slow.sfui-1.txt")).read()
             SAMPLE, STALLS, STALL_S = kept
             assert "Call graph" in text, text[:2000]
     assert ending(-11) == ending(139) == "signal 11 (SIGSEGV)" and ending(0) == ending(1) == ending(124) == ending(255) == ""
