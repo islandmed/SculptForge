@@ -22,7 +22,9 @@
 #include <cmath>
 #include <cstdio>
 #include <iterator>
+#include <map>
 #include <memory>
+#include <utility>
 #include <vector>
 
 using namespace sf;
@@ -1149,4 +1151,63 @@ TEST(screen_sculpt_a_pen_that_comes_from_sparse_ground_to_dense_asks_for_no_more
         CHECK(asked[1] <= 2 * asked[0]);
         CHECK(apart < 0.5f);
     }
+}
+
+// The same where the two grounds touch: at usual spacing the border passes under the brush, and there is no jump to tell it by.
+TEST(screen_sculpt_a_pen_that_slides_from_sparse_ground_into_dense_asks_for_no_more_than_its_planes_need) {
+    // (a ball of 10,000 points whose right half has 64 times as many)
+    Mesh model = makeIcosphere(5);
+    std::vector<glm::uvec3> right;
+    std::vector<glm::uvec3> left;
+    for (const auto& t : model.triangles) (model.positions[t.x].x + model.positions[t.y].x + model.positions[t.z].x > 0.0f ? right : left).push_back(t);
+    for (int k = 0; k < 3; ++k) {
+        std::map<std::pair<uint32_t, uint32_t>, uint32_t> middle;
+        const auto mid = [&](uint32_t a, uint32_t b) {
+            const auto [it, anew] = middle.try_emplace({std::min(a, b), std::max(a, b)}, uint32_t(model.positions.size()));
+            if (anew) model.positions.push_back(glm::normalize(model.positions[a] + model.positions[b]));
+            return it->second;
+        };
+        std::vector<glm::uvec3> finer;
+        finer.reserve(4 * right.size());
+        for (const auto& t : right) {
+            const uint32_t a = mid(t.x, t.y), b = mid(t.y, t.z), c = mid(t.z, t.x);
+            finer.push_back({t.x, a, c}), finer.push_back({t.y, b, a}), finer.push_back({t.z, c, b}), finer.push_back({a, b, c});
+        }
+        right = std::move(finer);
+    }
+    model.triangles = std::move(left);
+    model.triangles.insert(model.triangles.end(), right.begin(), right.end());
+    model.rebuildTopology();
+    model.recomputeAllNormals();
+    model.clearDirty();
+    const Ball ball(2); // (its view)
+    BVH tree;
+    tree.build(model);
+    tree.addVertexOwners(model);
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
+    const size_t enough = std::exchange(ScreenSculpt::kEnough, size_t(1000)); // (so that a ball this small has far too many)
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay})
+        for (const float apart : {0.2f, 0.3f}) {
+            ScreenSculpt::Dab d;
+            d.radius = 60.0f, d.strength = 0.5f, d.brush = brush, d.y = kSize * 0.5f, d.x = kSize * 0.5f - 80.0f;
+            ScreenSculpt pic;
+            CHECK(pic.begin(ball.v, ball.cast(model)));
+            pic.roam();
+            pic.pickWith(std::make_shared<PicturePick>(from, model, tree));
+            pic.ground(model, 64, &d);
+            size_t most = 0, at = 0, dabs = 0, fewest = ~size_t(0);
+            for (; d.x < kSize * 0.5f + 70.0f; d.x += apart * d.radius) {
+                CHECK(pic.dab(d));
+                const ScreenSculpt::Gathered g = pic.gathered();
+                std::printf(" %zu", g.asked);
+                if (++dabs; g.asked > most) most = g.asked, at = dabs;
+                fewest = std::min(fewest, g.reached);
+            }
+            std::printf("\n  %s, dabs %.1f of the radius apart: at most %zu points asked, dab %zu of %zu; %zu are enough, the fewest found %zu\n", brushName(brush), double(apart), most, at, dabs, ScreenSculpt::kEnough, fewest);
+            CHECK(most <= 4 * ScreenSculpt::kEnough);
+            CHECK(fewest >= 100);
+        }
+    ScreenSculpt::kEnough = enough;
 }
