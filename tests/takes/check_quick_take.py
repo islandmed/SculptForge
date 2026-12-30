@@ -5,10 +5,11 @@
 # strokes wait. A press where a waiting stroke has carved the outline in: ui_picture_stroke_outline ("outline") with nothing behind, ui_picture_stroke_outline_behind
 # ("outline_behind") with another ball behind, ui_picture_stroke_outline_seen ("outline_seen") where that ball is in the picture already; there too: the view moves under the pen.
 # ui_picture_stroke_undone, ui_picture_stroke_undone_mirror ("undone", "undone_mirror"): the stroke in that strip taken back at once, and another one there.
-# ui_picture_stroke_second_try ("second_try"): a press in that strip with six strokes waiting, after the lift before it and while that stroke still catches up.
+# ui_picture_stroke_second_try, ui_picture_stroke_second_try_lift ("second_try", "second_try_lift"): a press in that strip with six strokes waiting, while the stroke
+# before it still catches up, and after its lift.
 # ui_picture_stroke_ahead ("ahead"): the takes of a picture taken while the pen rests, before the press; ui_picture_stroke_ahead_changes ("changes"): it is thrown away
 # as soon as anything it shows has changed; ui_picture_stroke_ahead_changes_seen ("blind"): the control of that, which must see an old one.
-#   check_quick_take.py APP TAKES_DIR OUT_DIR [quick_parts | turned | turned_more | outline | outline_behind | outline_seen | undone | undone_mirror | second_try | ahead | changes | blind]
+#   check_quick_take.py APP TAKES_DIR OUT_DIR [quick_parts | turned | turned_more | outline | outline_behind | outline_seen | undone | undone_mirror | second_try | second_try_lift | ahead | changes | blind]
 import glob, os, shutil, struct, subprocess, sys, time, zlib
 
 app, takes, root = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -483,6 +484,7 @@ elif part == "turned_more":
     turned("turned-parts", [(0, 0.35, 0.60, 0.41, 0.66), (25, 0.35, 0.66, 0.41, 0.60)], still=True, parts=True)
 elif part == "second_try":
     second_try("catching-up", catching=True)
+elif part == "second_try_lift":
     second_try("after-the-lift", catching=False)
 elif part == "undone":
     taken_back("undone-strip", mirrored=False)
