@@ -98,7 +98,10 @@ public:
     // The next stroke's grid catches up on the strokes so far block by block, as its first dabs reach them. Ahead of that, from the end of a stroke and beside the pen:
     // gridAhead() (nullptr: nothing to gain), knowAhead() on a thread of its own until done or stopped, then takeGrid() by the next stroke, after beginOn() and roam().
     // What was not reached is looked at where the pen reaches it, as without; the picture is the same to the bit.
+    // gridAhead() is the pen's thread's and copies no picture: startFrom(), on the thread of its own, takes the depths from the stroke that ended (which must not be
+    // begun anew meanwhile).
     std::unique_ptr<ScreenSculpt> gridAhead() const;
+    void startFrom(const ScreenSculpt& ended) { z0_ = ended.z0_; }
     void knowAhead(const std::atomic<bool>& stopped);
     bool takeGrid(ScreenSculpt& from);
     // The stroke goes by the brush's own formula in the picture too, as on the mesh: its points leave their pixels. The card draws them, from takeNews();
@@ -626,6 +629,7 @@ private:
     glm::mat4 back_{1.0f}; // from the view to the mesh
     bool ortho_ = false;
     float f_ = 1.0f, d0_ = 1.0f;
+    uint64_t pictureNumber_ = 0; // of the depths they began on: begin() gives a new one, beginOn() keeps it
     std::vector<float> z0_, z_, moved_;
     std::vector<float> kept_, notes_; // notes_: Point::note of each pixel
     std::vector<float> before_, shown_; // on another stroke's picture: moved before this one, and in all

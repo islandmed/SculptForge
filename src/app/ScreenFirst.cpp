@@ -827,15 +827,20 @@ bool App::screenFirstRelease(bool mayWait) {
     picture_->lift = liftAt_ = SDL_GetTicksNS();
     static const bool gridAhead = [] { const char* v = std::getenv("SF_GRID_AHEAD"); return v && *v == '1'; }(); // (off until measured)
     if (gridAhead) {
+        const Uint64 seeded = SDL_GetTicksNS();
         pictureGridAhead_.stop();
-        if ((pictureGridAhead_.of = picture_->pic.gridAhead()))
-            pictureGridAhead_.thread = std::thread([&a = pictureGridAhead_] {
+        if ((pictureGridAhead_.of = picture_->pic.gridAhead())) // (holding the stroke keeps its memory from being the next one's)
+            pictureGridAhead_.thread = std::thread([&a = pictureGridAhead_, ended = std::shared_ptr<const PictureStroke>(picture_)]() mutable {
                 const Uint64 t0 = SDL_GetTicksNS();
+                a.of->startFrom(ended->pic);
+                const double copied = msSince(t0);
+                ended.reset();
                 static ThreadPool own(std::max(1, ThreadPool::shared().threads() / 2)); // (the frame's work never waits for this one's)
                 PoolInstead beside(own);
                 a.of->knowAhead(a.stopped);
-                SDL_Log("picture stroke: the grid ahead: %.1f ms%s", msSince(t0), a.stopped ? ", stopped by the next press" : "");
+                SDL_Log("picture stroke: the grid ahead: %.1f ms, %.2f of them for the depths%s", msSince(t0), copied, a.stopped ? ", stopped by the next press" : "");
             });
+        SDL_Log("picture stroke: the grid ahead seeded in %.2f ms", msSince(seeded));
     }
     picture_->taken = ThreadPool::takenHere() - picture_->taken;
     pictureStrokes_.push_back(std::move(picture_));
@@ -1769,11 +1774,12 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     // (A new drawing of the same view, for a place carved away: the points and the dabs since go along. Of a turned view it has none, and the mesh isn't asked.)
     const bool goesOn = !anew || ((before.pic.thinned() || before.pic.grounded(press)) && picture_->pic.goesOnFrom(before.pic));
     if (copy && picture_->pic.mirror(*copy)) picture_->copy = copy;
+    const Uint64 takes = SDL_GetTicksNS();
     pictureGridAhead_.stop(); // (what it has not reached, the pen looks at itself)
     if (pictureGridAhead_.of) {
         const bool taken = !anew && picture_->pic.takeGrid(*pictureGridAhead_.of);
         pictureGridAhead_.of.reset();
-        SDL_Log("picture stroke: number %d %s the grid ahead", picture_->pic.strokesOn(), taken ? "takes" : "does without");
+        SDL_Log("picture stroke: number %d %s the grid ahead, %.2f ms with the wait for it", picture_->pic.strokesOn(), taken ? "takes" : "does without", msSince(takes));
     }
     picture_->points = goesOn ? before.points : std::make_shared<PicturePoints>();
     if (goesOn) picture_->now = before.now, picture_->pic.withMesh(before.now);

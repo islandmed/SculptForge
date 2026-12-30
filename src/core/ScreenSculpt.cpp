@@ -70,6 +70,8 @@ bool ScreenSculpt::begin(const View& v, std::span<const float> depth, std::span<
     clear();
     const size_t n = size_t(std::max(v.width, 0)) * size_t(std::max(v.height, 0));
     if (n == 0 || depth.size() < n) return false;
+    static std::atomic<uint64_t> pictures{0};
+    pictureNumber_ = ++pictures;
     v_ = v, back_ = glm::inverse(v.view);
     ortho_ = v.proj[3][3] == 1.0f;
     f_ = v.proj[1][1] * 0.5f * float(v.height);
@@ -122,7 +124,7 @@ bool ScreenSculpt::goesOnFrom(const ScreenSculpt& b) {
 
 void ScreenSculpt::beginOn(const ScreenSculpt& b) {
     clear();
-    v_ = b.v_, back_ = b.back_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_;
+    v_ = b.v_, back_ = b.back_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_, pictureNumber_ = b.pictureNumber_;
     after(b);
     if (b.roams_) { // (the grid is laid anew, for this stroke's brush: the first picture and all the dabs since say where everything is)
         z0_ = z_ = b.z0_, moved_.assign(z0_.size(), 0.0f);

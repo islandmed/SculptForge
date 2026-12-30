@@ -184,7 +184,7 @@ std::unique_ptr<ScreenSculpt> ScreenSculpt::gridAhead() const {
     if (!roams_ || laid_.empty()) return nullptr;
     auto own = std::make_unique<ScreenSculpt>(); // (nothing of this one is read after: it is being laid meanwhile)
     own->v_ = v_, own->back_ = back_, own->ortho_ = ortho_, own->f_ = f_, own->d0_ = d0_, own->vp_ = vp_;
-    own->z0_ = z0_, own->takes_ = takes_, own->aside_ = aside_, own->earlier_ = strokes(), own->roams_ = true;
+    own->pictureNumber_ = pictureNumber_, own->takes_ = takes_, own->aside_ = aside_, own->earlier_ = strokes(), own->roams_ = true;
     own->layGrid(std::max(laid_.front().r, 1.0f)); // (the next stroke's step, if the brush stays)
     return own;
 }
@@ -212,7 +212,7 @@ bool ScreenSculpt::takeGrid(ScreenSculpt& from) {
         for (const Stroke& s : all) n += s.dabs.size();
         return n;
     };
-    if (!roams_ || grid_ || !from.grid_ || from.d0_ != d0_ || from.f_ != f_ || from.earlier_.size() != earlier_.size() || dabs(from.earlier_) != dabs(earlier_) || from.z0_ != z0_ || from.takes_ != takes_) return false;
+    if (!roams_ || grid_ || !from.grid_ || from.d0_ != d0_ || from.f_ != f_ || from.earlier_.size() != earlier_.size() || dabs(from.earlier_) != dabs(earlier_) || from.pictureNumber_ != pictureNumber_ || from.z0_.size() != z0_.size() || from.takes_ != takes_) return false;
     offered_ = std::move(from.grid_);
     return true;
 }

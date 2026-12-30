@@ -1131,6 +1131,7 @@ TEST(screen_sculpt_a_grid_caught_up_ahead_draws_the_same_stroke) {
         for (const bool whole : {true, false}) {
             const std::unique_ptr<ScreenSculpt> ahead = one.gridAhead();
             CHECK(ahead != nullptr);
+            ahead->startFrom(one);
             const std::atomic<bool> stopped{!whole};
             ahead->knowAhead(stopped);
             ScreenSculpt with;
