@@ -1225,6 +1225,11 @@ namespace {
 
 // Six dabs on a dense model, each asking it for some twenty thousand points: with 2, 4 or 8 threads their planes are those of one, to the bit.
 void sameOnAnyThreads(const char* name, const Ball& ball, const Mesh& model, const BVH& tree, const ScreenSculpt::Press& how, const SymCopy* copy, float pixels) {
+    // (A plane takes a coarser set as soon as that has kEnough points, however large the brush: 16000 are too few for the threads to share them out. Here it wants more.)
+    struct Enough {
+        size_t was = std::exchange(ScreenSculpt::kEnough, size_t(20000));
+        ~Enough() { ScreenSculpt::kEnough = was; }
+    } more;
     const float mid = kSize * 0.5f;
     const std::vector<float> depth = ScreenSculpt::castDepth(ball.v, {0, 0, kSize, kSize}, Ball::by(model, tree));
     PicturePickFrom from;
@@ -1296,7 +1301,7 @@ TEST(screen_sculpt_a_dabs_points_asked_on_many_threads_are_those_of_one) {
             if (masked) press.weight = [&](uint32_t v) { return std::clamp(0.6f + 2.0f * model.positions[v].y, 0.0f, 1.0f); };
             if (masked && mirrored) press.imageWeight = [&](uint32_t v) { return std::clamp(0.5f - 2.0f * model.positions[v].y, 0.0f, 1.0f); };
             if (mirrored) press.twins = twins;
-            sameOnAnyThreads(mirrored ? masked ? "mirrored, a mask on each side" : "mirrored" : masked ? "a mask" : "plain", ball, model, tree, press, mirrored ? &copy : nullptr, 54.0f); // (some 18000 points a side: enough for the threads, too few for a plane to take a coarser set)
+            sameOnAnyThreads(mirrored ? masked ? "mirrored, a mask on each side" : "mirrored" : masked ? "a mask" : "plain", ball, model, tree, press, mirrored ? &copy : nullptr, 54.0f); // (some 18000 points a side, all of them taken)
         }
 }
 
