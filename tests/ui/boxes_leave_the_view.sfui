@@ -1,0 +1,173 @@
+# cold (SF_DAB_DELAY_MS is read once per process)
+# A press that moves the view, with Ctrl in it, while an ordinary stroke (no picture) is still being laid: it waits and then moves the view, and draws no box.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+key x
+wait 0.2
+expect_value symmetry_x == 0
+interactive_strokes on
+expect_value background_dabs == 1
+input_style classic
+camera 0 0
+wait_idle 30
+brush_size 40
+click "Standard##brush.standard"
+wait 0.3
+
+# An own gesture: Ctrl and the left button turn the view.
+camera 0 0
+wait_idle 30
+wait 0.3
+set_nav_drag orbit Ctrl+Left
+view_drag 0.39 0.50 0.50 0.55 0.3
+expect_value stroke_draining == 1
+expect_value picture_strokes_waiting == 0
+remember camera_yaw v
+hold ctrl
+drag_path 0.44 0.56 0.54 0.62 view S=0.3 keep
+expect_value stroke_draining == 1
+expect_value selection_shown == 0
+release
+hold none
+wait_value strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait 0.3
+expect_value camera_yaw != $v
+expect_value masked == 0
+expect_value hidden == 0
+set_nav_drag orbit none
+run undo
+wait_idle 30
+expect_value undo_steps == 0
+
+# The same with Ctrl and Shift.
+camera 0 0
+wait_idle 30
+wait 0.3
+set_nav_drag orbit Ctrl+Shift+Left
+view_drag 0.39 0.50 0.50 0.55 0.3
+expect_value stroke_draining == 1
+expect_value picture_strokes_waiting == 0
+remember camera_yaw v
+hold ctrl+shift
+drag_path 0.44 0.56 0.54 0.62 view S=0.3 keep
+expect_value stroke_draining == 1
+expect_value selection_shown == 0
+release
+hold none
+wait_value strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait 0.3
+expect_value camera_yaw != $v
+expect_value masked == 0
+expect_value hidden == 0
+set_nav_drag orbit none
+run undo
+wait_idle 30
+expect_value undo_steps == 0
+
+# A camera key held, and Ctrl with it.
+camera 0 0
+wait_idle 30
+wait 0.3
+set_shortcut view.hold_orbit H
+view_drag 0.39 0.50 0.50 0.55 0.3
+expect_value stroke_draining == 1
+expect_value picture_strokes_waiting == 0
+remember camera_yaw v
+key_down h
+hold ctrl
+drag_path 0.44 0.56 0.54 0.62 view S=0.3 keep
+expect_value stroke_draining == 1
+expect_value selection_shown == 0
+release
+hold none
+key_up h
+wait_value strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait 0.3
+expect_value camera_yaw != $v
+expect_value masked == 0
+expect_value hidden == 0
+run undo
+wait_idle 30
+expect_value undo_steps == 0
+
+# Maya's keys: Alt, then Ctrl: the view rolls.
+camera 0 0
+wait_idle 30
+wait 0.3
+input_style maya
+view_drag 0.39 0.50 0.50 0.55 0.3
+expect_value stroke_draining == 1
+expect_value picture_strokes_waiting == 0
+remember camera_roll v
+hold alt
+wait 0.1
+hold alt+ctrl
+wait 0.1
+drag_path 0.44 0.56 0.54 0.62 view S=0.3 keep
+expect_value stroke_draining == 1
+expect_value selection_shown == 0
+release
+hold none
+wait_value strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait 0.3
+expect_value camera_roll != $v
+expect_value masked == 0
+expect_value hidden == 0
+input_style classic
+run undo
+wait_idle 30
+expect_value undo_steps == 0
+
+# Blender's keys: Alt beside the model turns the view.
+camera 0 0
+wait_idle 30
+wait 0.3
+input_style blender
+view_drag 0.39 0.50 0.50 0.55 0.3
+expect_value stroke_draining == 1
+expect_value picture_strokes_waiting == 0
+remember camera_yaw v
+hold alt
+drag_path 0.18 0.25 0.24 0.32 view S=0.3 keep
+expect_value stroke_draining == 1
+expect_value selection_shown == 0
+release
+hold none
+wait_value strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait 0.3
+expect_value camera_yaw != $v
+expect_value masked == 0
+expect_value hidden == 0
+input_style classic
+run undo
+wait_idle 30
+expect_value undo_steps == 0
+
+# And without such keys Ctrl still draws its box at once (Masking's rectangle).
+click "Masking"
+wait 0.3
+click "Rectangle Mask##mask.rect"
+wait 0.2
+camera 0 0
+wait_idle 30
+view_drag 0.39 0.50 0.50 0.55 0.3
+expect_value stroke_draining == 1
+hold ctrl
+drag_path 0.44 0.56 0.54 0.68 view S=0.3 keep
+expect_value selection_shown == 1
+release
+hold none
+wait_value strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value masked > 0

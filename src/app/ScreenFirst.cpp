@@ -1584,6 +1584,12 @@ bool App::cutPress(float x, float y, Uint8 button) {
     if (button != SDL_BUTTON_LEFT || !strokesWaiting() || drag_ != Drag::None || previewLod_ >= 0 || uiPrefs_.splitView || flying_ || spaceHeld_ || penNavButton_ || erasing() || eyedropperArmed_ || touchOrbitPress_)
         return false;
     if (heldButtonDown()) return false; // (the button that waits is still down)
+    // What moves the view: a camera key, an own drag gesture, Maya's and Blender's Alt. Without a picture viewPress leaves those to wait, and they are no box.
+    if (navMoveForPress(button) >= 0) return false;
+    if (const SDL_Keymod keys = SDL_GetModState(); keys & SDL_KMOD_ALT) {
+        if (mayaStyle() && !(keys & SDL_KMOD_SHIFT) && (!ctrlDown(keys) || (altBeforeCtrl_ && (keys & SDL_KMOD_CTRL)))) return false;
+        if (blenderStyle() && (uiPrefs_.emulate3Button || !ctrlDown(keys))) return false; // (its mask on the model too: beside the model it turns the view)
+    }
     // (what takes such a press before it, onMouseDown)
     if ((quickRemeshDragKey_ != SDLK_UNKNOWN && quickRemeshOn()) || forgesphereActive() || tubeActive() || tubeDraw_ || curvePushMode_ || polyMode_ || edgesMode_ || loopPick_ != LoopPick::Off) return false;
     settleHideLatch();
