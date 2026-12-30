@@ -1759,6 +1759,9 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     // (A new drawing, of a turned view or for a place carved away: the points and the dabs since go along. A dab's plane from the pixels alone lacks what the eye doesn't
     // see and weighs the rest by its size, not by its points: 22 degrees off at a temple.)
     const bool goesOn = !anew || picture_->pic.goesOnFrom(before.pic, &press);
+    if (static const bool count = std::getenv("SF_STROKE_LOG") != nullptr; anew && (count || !goesOn))
+        SDL_Log("picture stroke: on the new drawing %s, %zu of the model's points under the brush of %zu", goesOn ? "with the points taken before" : "BY THE PICTURE ALONE", picture_->pic.pointsUnder(press, before.pic),
+                before.pic.groundPoints());
     if (copy && picture_->pic.mirror(*copy)) picture_->copy = copy;
     picture_->points = goesOn ? before.points : std::make_shared<PicturePoints>();
     if (goesOn) picture_->now = before.now, picture_->pic.withMesh(before.now);

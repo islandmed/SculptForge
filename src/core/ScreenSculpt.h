@@ -162,6 +162,7 @@ public:
     void ground(const Mesh& mesh, size_t each, const Dab* brush = nullptr, const Weight& weight = {}, bool edges = false,
                 const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown = {}, Taken* taken = nullptr, // `taken`: used up
                 const Twins* twins = nullptr, const Weight& imageWeight = {});
+    size_t pointsUnder(const Dab& d, const ScreenSculpt& of) const; // how many points of that stroke's lie under this brush on this picture (all are looked at: for the log)
     bool grounded(const Dab& d) const; // enough of them under this brush for its plane (and its image's), or all there are there
     size_t groundPoints() const { return ground_ ? ground_->pos.size() : 0; }
     // What ground() took, in ms since it began: the points all over, the denser ones, those of no triangle, the end.

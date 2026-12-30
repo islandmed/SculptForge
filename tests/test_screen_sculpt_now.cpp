@@ -296,7 +296,57 @@ TEST(screen_sculpt_a_stroke_on_a_new_drawing_of_the_same_view_goes_on_with_the_p
         turned.view = glm::rotate(turned.view, 0.1f, glm::vec3(0.0f, 1.0f, 0.0f));
         CHECK(other.begin(turned, drawing));
         other.roam();
-        CHECK(other.goesOnFrom(first[0]) && other.groundPoints() == first[0].groundPoints()); // (the points are the model's: the view doesn't matter)
+        CHECK(!other.goesOnFrom(first[0]) && other.groundPoints() == 0); // (`next` has moved those points)
+        ScreenSculpt third;
+        w.begin(third);
+        CHECK(other.goesOnFrom(third) && other.strokesOn() == 2 && other.groundPoints() == third.groundPoints()); // (the points are the model's: the view doesn't matter)
+    }
+}
+
+// The view turned while a stroke waits: its points are the model's and go along. By the drawing alone a dab beside the outline lacks every point behind it.
+TEST(screen_sculpt_a_stroke_on_a_turned_view_has_the_dabs_of_one_on_the_landed_mesh) {
+    for (const bool carved : {false, true}) {
+        Waiting w(carved);
+        Mesh there = w.laid;
+        there.recomputeAllNormals();
+        const glm::mat4 turn = glm::rotate(glm::mat4(1.0f), 0.3f, glm::normalize(glm::vec3(0.3f, 1.0f, 0.0f)));
+        ScreenSculpt::View v = view();
+        v.view = v.view * turn;
+        const glm::mat3 back = glm::transpose(glm::mat3(turn));
+        std::vector<float> drawing(size_t(kWide) * kHigh, 1.0f);
+        for (int y = 0; y < kHigh; ++y)
+            for (int x = 0; x < kWide; ++x) {
+                const glm::vec3 from((float(x) + 0.5f - 0.5f * kWide) * kPx, (float(y) + 0.5f - 0.5f * kHigh) * kPx, eye().z);
+                RayHit hit;
+                if (!w.laidTree.raycast(w.laid, back * from, back * glm::vec3(0.0f, 0.0f, -1.0f), hit)) continue;
+                const glm::vec4 c = v.proj * v.view * glm::vec4(hit.position, 1.0f);
+                drawing[size_t(y) * kWide + size_t(x)] = c.z / c.w * 0.5f + 0.5f;
+            }
+        ScreenSculpt first, next, alone, landed;
+        w.begin(first);
+        for (ScreenSculpt* s : {&next, &alone, &landed}) {
+            CHECK(s->begin(v, drawing));
+            s->roam();
+        }
+        const auto at = [&](int i) { return dabAt(w.edge - 80.0f + 5.0f * float(i), w.mid + 2.0f * float(i), 90.0f, carved); };
+        const ScreenSculpt::Dab press = at(0);
+        CHECK(next.goesOnFrom(first, &press) && next.groundPoints() == first.groundPoints() && next.pointsUnder(press, first) > 1500);
+        landed.ground(there, 1);
+        for (int i = 0; i < 12; ++i) CHECK(next.dab(at(i)) && alone.dab(at(i)) && landed.dab(at(i)));
+        const auto apart = [&](const ScreenSculpt& one, const char* what, float& place, float& tilt) {
+            const auto a = one.onMesh(nullptr, nullptr), b = landed.onMesh(nullptr, nullptr);
+            CHECK(a.size() == 12 && b.size() == 12);
+            place = tilt = 0.0f;
+            for (size_t i = 0; i < std::min(a.size(), b.size()); ++i) {
+                place = std::max(place, glm::distance(a[i].kernel.center, b[i].kernel.center) / b[i].kernel.r);
+                tilt = std::max(tilt, glm::degrees(std::acos(std::clamp(glm::dot(a[i].kernel.areaNormal, b[i].kernel.areaNormal), -1.0f, 1.0f))));
+            }
+            std::printf("  a turned view, %s, %s: farthest %.4f of the brush, tilted by %.2f degrees\n", carved ? "carved" : "raised", what, double(place), double(tilt));
+        };
+        float place = 0.0f, tilt = 0.0f, alonePlace = 0.0f, aloneTilt = 0.0f;
+        apart(next, "with the points", place, tilt), apart(alone, "by the drawing alone", alonePlace, aloneTilt);
+        CHECK(place < 0.001f && tilt < 0.5f);
+        CHECK(aloneTilt > 2.0f); // (4.3 and 4.7 here: or this scene shows nothing)
     }
 }
 

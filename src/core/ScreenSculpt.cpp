@@ -116,17 +116,21 @@ bool ScreenSculpt::goesOnFrom(const ScreenSculpt& b, const Dab* brush) {
     if (!roams_ || dabs() || !b.ground_) return false;
     if (b.ground_->strokes.size() + 1 != size_t(b.strokesOn_)) return false; // (a stroke since taken back has moved them)
     // A point lies on the model, whatever the view. What is known of them by the old one goes: all there are in the view, and where on the picture each one is.
-    if (b.ground_->seen.size() != z0_.size() || v_.width != b.v_.width || v_.view != b.v_.view || v_.proj != b.v_.proj) {
-        Ground& g = *b.ground_;
-        if (g.denseBeside > 0.0f) g.denseBeside = g.denseRadius = 0.0f;
-        g.byPixel.reset();
-    }
-    if (brush && !b.ground_->few) {
+    // (First whether it goes on: if not, the stroke before keeps all it had.)
+    Ground& g = *b.ground_;
+    const bool other = g.seen.size() != z0_.size() || v_.width != b.v_.width || v_.view != b.v_.view || v_.proj != b.v_.proj;
+    const float beside = g.denseBeside, radius = g.denseRadius;
+    if (other && beside > 0.0f) g.denseBeside = g.denseRadius = 0.0f;
+    if (brush && !g.few) {
         ground_ = b.ground_;
         const bool enough = grounded(*brush);
         ground_.reset();
-        if (!enough) return false;
+        if (!enough) {
+            g.denseBeside = beside, g.denseRadius = radius;
+            return false;
+        }
     }
+    if (other) g.byPixel.reset();
     after(b);
     ground_->seen = z0_, ground_->drawn = ground_->past.size(); // (this drawing has them all)
     return true;
@@ -414,6 +418,15 @@ size_t ScreenSculpt::groundBytes() const {
     const Ground& g = *ground_;
     const auto of = [](const auto& v) { return v.capacity() * sizeof(v[0]); };
     return of(g.pos) + of(g.nrm) + of(g.first) + of(g.leans) + of(g.who) + of(g.weights) + of(g.notes) + of(g.edges) + of(g.list) + of(g.once) + of(g.seen) + of(g.past) + of(g.images) + of(g.twin) + of(g.others) + of(g.otherLeans);
+}
+
+size_t ScreenSculpt::pointsUnder(const Dab& d, const ScreenSculpt& of) const {
+    float x = d.x, y = d.y;
+    const float r = std::max(d.radius, 1.0f);
+    if (!of.ground_ || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(r) || !settle(x, y, r)) return 0;
+    const float at = z_[size_t(int(y)) * size_t(v_.width) + size_t(int(x))], reach = r * (ortho_ ? 1.0f : d0_ * std::exp(-at / f_)) / f_;
+    const glm::vec3 center = inMesh(x, y, at);
+    return size_t(std::count_if(of.ground_->pos.begin(), of.ground_->pos.end(), [&](const glm::vec3& p) { return glm::dot(p - center, p - center) < reach * reach; }));
 }
 
 bool ScreenSculpt::grounded(const Dab& d) const {
