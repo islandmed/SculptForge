@@ -417,7 +417,7 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
     ground_.reset(), planned_ = false;
     if (mesh.vertexCount() == 0 || mesh.normals.size() != mesh.vertexCount()) return;
     auto g = std::make_shared<Ground>();
-    g->of = mesh.vertexCount(), planeStep_ = kNoStep;
+    g->of = mesh.vertexCount(), planeStep_ = kNoStep, planeShare_ = 1.0f;
     asking_ = {};
     if (picker_ && !shown && picker_->holds() && !Shown(mesh).micro && (!twice_ || (pairs_ && pairs_->fits(mesh, copy_))))
         asking_.could = &mesh, asking_.edges = edges, asking_.twins = twice_ ? pairs_ : nullptr;
@@ -656,7 +656,7 @@ bool ScreenSculpt::goOnWith(Points& points, const Dab& brush) {
     return true;
 }
 
-void ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step) {
+bool ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step, size_t most) {
     const Step set(step);
     const uint32_t level = set.level;
     Asking& a = asking_;
@@ -734,6 +734,7 @@ void ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step) {
         }
         i += pair;
     }
+    if (next.size() > most) return false;
     gathered_.asked = next.size();
     picker_->ask(next, center, reach);
     if (twins) picker_->ask(next, image, reach);
@@ -767,6 +768,7 @@ void ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step) {
     g.know(mesh, {}, a.edges);
     g.weights = std::move(weights), g.leans = std::move(leans), g.others = std::move(others), g.otherLeans = std::move(otherLeans);
     gathered_.reached = g.who.size();
+    return true;
 }
 
 bool ScreenSculpt::Ground::kept(size_t i, uint32_t step) const {
@@ -787,14 +789,26 @@ ScreenSculpt::Under ScreenSculpt::planeUnder(OnMesh& d, const glm::vec3& at, flo
     uint32_t step = anew ? Step::with(0, double(ground_->of), double(enough)) : before;
     Under u;
     size_t fewest = 0;
+    // Sliding on to denser ground there is no jump: a dab that lists far more than its plane needs takes a coarser set before it asks for any of them. Once: after
+    // that it is counted, not reckoned.
+    constexpr double kFarTooMany = 3.0;
+    bool coarser = anew;
     for (;;) {
         d = bare;
         u.asked = asks && asking_.mesh;
         if (!u.asked) step = std::max(step, least);
         if (d.rule) step &= ~3u; // (a rule is told one of how many it is given: a whole number)
         u.step = step, u.there = 0;
-        if (u.asked) gather(at, d.rule ? std::max(d.reach(), 1.5f * d.kernel.r) : d.kernel.r, step); // (a rule may read beside the brush; a plane alone doesn't)
-        else upright(d, at, !shown, step);
+        if (u.asked) { // (a rule may read beside the brush; a plane alone doesn't)
+            const float reach = d.rule ? std::max(d.reach(), 1.5f * d.kernel.r) : d.kernel.r;
+            if (!gather(at, reach, step, coarser ? ~size_t(0) : size_t(kFarTooMany * double(enough) / double(planeShare_)))) {
+                coarser = true;
+                step = std::max(step + 1, Step::with(step, double(asking_.near.once.size()) * double(planeShare_), 1.1 * double(enough)));
+                continue;
+            }
+        } else {
+            upright(d, at, !shown, step);
+        }
         u.on = planeOn(u.asked ? asking_.near : *ground_, d, !u.asked && !shown, &at, &u.there, u.asked ? 0 : step);
         u.all = u.asked ? step == 0 : step == least && allThere(d.kernel.center, d.kernel.r, pixels);
         fewest = u.there > 0 ? std::min(u.on, u.there) : u.on;
@@ -806,6 +820,7 @@ ScreenSculpt::Under ScreenSculpt::planeUnder(OnMesh& d, const glm::vec3& at, flo
         // (Counted from few: rather one step too short than one too far.)
         step = step > 0 ? std::min(step - 1, Step::with(step, double(fewest) + 2.0 * std::sqrt(double(fewest)) + 2.0, double(enough))) : 0;
     }
+    if (!shown && u.asked && gathered_.asked > 0) planeShare_ = std::clamp(float(fewest) / float(gathered_.asked), 0.05f, 1.0f);
     if (shown) asking_.mesh = was, planeStep_ = before;
     else planeStep_ = 2 * fewest >= 3 * enough ? std::max(step, Step::with(step, double(fewest), 1.1 * double(enough))) : step; // (not to and fro between two)
     return u;

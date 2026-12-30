@@ -590,12 +590,14 @@ private:
         Ground near;        // of the dab in hand
     } asking_;
     std::shared_ptr<const Twins> pairs_; // (while ground() runs: for asking_)
-    void gather(const glm::vec3& center, float reach, uint32_t step); // asking_.near for a dab there: that set
+    // asking_.near for a dab there: that set. False, and nothing asked yet: it lists more than `most`.
+    bool gather(const glm::vec3& center, float reach, uint32_t step, size_t most);
     Gathered gathered_;
     // How many of the mesh's points a plane is made of: one of 2^(step / 4) or so (Step, in the .cpp), so that at least kEnough of them lie under the brush and few
     // more, or all there are; the sets lie in one another, and a dab begins with the last one's. (A big brush has hundreds of thousands under it, and each one's normal is worth half a microsecond.)
     static constexpr uint32_t kNoStep = ~0u;
     uint32_t planeStep_ = kNoStep; // none yet: the first dab finds it
+    float planeShare_ = 1.0f;      // of the points listed for the last whole dab, those under it
     struct Under {
         size_t on = 0, there = 0; // points under the brush, and under its image
         bool all = false;         // the mesh has no more there

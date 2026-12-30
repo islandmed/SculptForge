@@ -62,7 +62,7 @@ void ScreenSculpt::clear() {
     for (auto& of : dabParts_) std::fill_n(of, 4, 0.0);
     roams_ = twice_ = false, aside_ = 0.0f, handed_ = 0, reached_[0] = reached_[1] = {}, grid_.reset(), earlier_.clear(), takes_.reset();
     before_.clear(), shown_.clear(), kept_.clear(), notes_.clear();
-    picker_.reset(), asking_ = {}, planeStep_ = kNoStep;
+    picker_.reset(), asking_ = {}, planeStep_ = kNoStep, planeShare_ = 1.0f;
     now_.reset(), atEdges_ = 0, atEdgeMs_ = atEdgeMost_ = 0.0;
 }
 
