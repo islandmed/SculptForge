@@ -4395,7 +4395,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     auto strayOption = [&](size_t from, float& seconds) -> std::function<void()> {
         std::function<void()> stray;
         for (size_t i = from; i < w.size(); ++i) {
-            if (w[i] == "lost" || w[i] == "release") continue; // (pen_drag_item's, pen_drag's)
+            if (w[i] == "lost" || w[i] == "release" || w[i].rfind("press=", 0) == 0) continue; // (pen_drag_item's, pen_drag's)
             if (w[i] == "stray" && i + 2 < w.size()) {
                 stray = [this, sx = num(i + 1, 0), sy = num(i + 2, 0)] {
                     int ww = 0, wh = 0;
@@ -7639,6 +7639,9 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         const std::function<void()> strayEvent = strayOption(5, seconds);
         const bool release = std::find(w.begin() + 5, w.end(), "release") != w.end(); // Alt let go halfway, key-up and all
         auto released = std::make_shared<bool>(false);
+        float p0 = 0.5f, p1 = 0.5f; // press=P0,P1: the pen's pressure from its touch to its lift
+        for (size_t i = 5; i < w.size(); ++i)
+            if (w[i].rfind("press=", 0) == 0) std::sscanf(w[i].c_str() + 6, "%f,%f", &p0, &p1);
         auto ends = std::make_shared<std::pair<ImVec2, ImVec2>>();
         run([this, ends, x0, y0, x1, y1] {
             int ww = 0, wh = 0;
@@ -7659,7 +7662,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 app_.handleEvent(e);
             }
             return ImVec2(ends->first.x + (ends->second.x - ends->first.x) * u, ends->first.y + (ends->second.y - ends->first.y) * u);
-        }, 0.5f, 0.5f, false, false, seconds, strayEvent);
+        }, p0, p1, false, false, seconds, strayEvent);
         wait(0.1f);
         break;
     }
