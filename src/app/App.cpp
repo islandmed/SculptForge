@@ -60,6 +60,7 @@
 #include "app/Ui.h"
 #include "app/UserGlyphs.h"
 #include "app/MacAppMenu.h"
+#include "app/StartupTimes.h"
 #include "app/UiServe.h"
 #include "app/UserData.h"
 
@@ -158,20 +159,6 @@ bool ctrlDown(SDL_Keymod mod) { return (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) !=
 
 } // namespace
 
-namespace {
-// SF_STARTUP_TIMES=1: how long each start-up step took (stderr), to keep start-up and UI tests quick.
-struct StartupTimer {
-    bool on = std::getenv("SF_STARTUP_TIMES") != nullptr;
-    std::chrono::steady_clock::time_point last = std::chrono::steady_clock::now();
-    void step(const char* what) {
-        if (!on) return;
-        const auto now = std::chrono::steady_clock::now();
-        std::fprintf(stderr, "startup %-22s %7.1f ms\n", what, std::chrono::duration<double, std::milli>(now - last).count());
-        last = now;
-    }
-};
-} // namespace
-
 App::App() = default;
 App::~App() {
     lifecycleWatchStart(false); // (an init that failed half-way: no shutdown)
@@ -192,7 +179,6 @@ bool App::init(const AppOptions& options) {
     ai::resumeHttp(); // (--ui-serve: the previous script's app cancelled its requests when it quit)
     ai::setTestOffline(!options.uiTest.empty()); // UI tests use no network: only this machine's stand-ins answer
     startedAt_ = std::chrono::steady_clock::now();
-    StartupTimer timer;
     const bool recording = !options.recordPath.empty() || !options.uiTest.empty();
     const bool headless = !options.renderPath.empty() || recording || !options.timelapsePath.empty();
     // UI tests run in a hidden window that never has focus; SDL drops joystick input without focus otherwise, and
@@ -214,11 +200,12 @@ bool App::init(const AppOptions& options) {
     std::string gpuNotice;
     if (!headless && options.demo.empty() && !sharedWindow_) gpuNotice = applyCachedGpuChoice();
     if (sharedWindow_) syncSdlEnvironment(); // (what SDL_Init would have read)
-    else if (!SDL_Init(SDL_INIT_VIDEO)) {
+    else if (startup::reached("SDL video"); !SDL_Init(SDL_INIT_VIDEO)) { // (named before it starts)
         startError_ = std::string("The window system did not start: ") + SDL_GetError();
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return false;
     }
+    startup::reached("splash, menu");
     // The start-up splash (StartupSplash.h): the main window starts hidden, and shows after its first frame. Never for
     // tests, renders, recordings, benchmarks or a window system that draws nowhere (SDL_VIDEO_DRIVER=offscreen).
     {
@@ -242,18 +229,20 @@ bool App::init(const AppOptions& options) {
         splashEnabled_ = splash::enabled(setting);
     }
     if (!headless) macmenu::install(); // SculptForge > Preferences... in the macOS app menu (#111)
-    timer.step("SDL video, splash");
     // Joysticks for a 3Dconnexion SpaceMouse (SpaceMouse.cpp). Not fatal: the app works without them.
     if (!headless || !options.uiTest.empty()) {
-        if (SDL_InitSubSystem(SDL_INIT_JOYSTICK)) spaceMouseScan();
-        else SDL_Log("SDL joystick init failed (no SpaceMouse): %s", SDL_GetError());
-        timer.step("joystick, SpaceMouse");
+        startup::reached("joysticks");
+        if (SDL_InitSubSystem(SDL_INIT_JOYSTICK)) {
+            startup::reached("SpaceMouse");
+            spaceMouseScan();
+        } else SDL_Log("SDL joystick init failed (no SpaceMouse): %s", SDL_GetError());
         // Game controllers for their buttons (Controller.cpp); also not fatal.
+        startup::reached("gamepads");
         if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) controllerScan();
         else SDL_Log("SDL gamepad init failed (no controller buttons): %s", SDL_GetError());
-        timer.step("gamepad");
     }
 
+    startup::reached("window");
     glWindowAttributes();
 
     const SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
@@ -308,6 +297,7 @@ bool App::init(const AppOptions& options) {
             }
         }
     }
+    startup::reached("GL context");
     glContext_ = sharedContext_ ? sharedContext_ : SDL_GL_CreateContext(window_);
     if (!glContext_) {
 #if defined(SF_IOS)
@@ -326,7 +316,7 @@ bool App::init(const AppOptions& options) {
     gl::setWindowFramebuffer(GLuint(SDL_GetNumberProperty(SDL_GetWindowProperties(window_),
                                                           SDL_PROP_WINDOW_UIKIT_OPENGL_FRAMEBUFFER_NUMBER, 0)));
 #endif
-    timer.step("window, GL context");
+    startup::reached("GL functions, renderer");
     splashCheckpoint();
 
     if (const char* missing = sharedContext_ ? nullptr // (loaded by the server)
@@ -358,7 +348,7 @@ bool App::init(const AppOptions& options) {
         status_ = note;
         SDL_Log("%s", note.c_str());
     }
-    timer.step("renderer");
+    startup::reached("ImGui, settings, fonts");
     splashCheckpoint();
     renderer_.setEnvironmentWake([] { wakeMainLoop(); }); // (PBR view: a new environment's lighting is ready)
     // Fill layers ask for Mesh Maps: the app bakes them on a worker thread (PanelFill.cpp, updateMeshMaps).
@@ -418,7 +408,7 @@ bool App::init(const AppOptions& options) {
 #if defined(__ANDROID__) || defined(SF_IOS)
     logWindowGeometry();
 #endif
-    timer.step("ImGui, settings, fonts");
+    startup::reached("look, brush library");
     splashCheckpoint();
     if (recording || !options.benchmarkScript.empty()) { // (a benchmark take: the same scripts)
         ImGui::GetCurrentContext()->TestEngineHookItems = true; // lets the demo find buttons by label
@@ -435,7 +425,7 @@ bool App::init(const AppOptions& options) {
 
     for (int i = 0; i < int(FileAction::Count); ++i) dialogRequests_[i] = {this, FileAction(i)};
     initBrushLibrary(); // before a project can bring its own brushes
-    timer.step("look, brush library");
+    startup::reached("project, actions, library");
     splashCheckpoint();
     initProject(); // before opening anything, so it lands in the recent files
     initActions(); // the default shortcuts and every command, for keys, help and the command palette
@@ -452,10 +442,10 @@ bool App::init(const AppOptions& options) {
     initPhoneActions(); // File > Capture from phone (PanelPhone.cpp)
     initDeckActions();  // File > Forge Deck (PanelDeck.cpp)
     initLibraryBrowser();
-    timer.step("project, actions, library");
+    startup::reached("new sphere");
     splashCheckpoint();
     runCommand("new_sphere");
-    timer.step("new sphere");
+    startup::reached("opened file, hardware profile");
     splashCheckpoint();
     if (!options.openPath.empty()) {
         // (a run that goes on to work with the model, by a script or a measurement, has it loaded before that starts)
@@ -492,7 +482,7 @@ bool App::init(const AppOptions& options) {
                       ai::defaultGeneratorCommand(std::string(base) + cliName).c_str());
     }
     initHardwareProfile(); // the cached hardware profile, or calibration over the first frames (PanelPerformanceProfile.cpp)
-    timer.step("hardware profile");
+    startup::reached("last settings");
     if (const char* v = std::getenv("SF_SPLIT_VIEW"); v && *v) // SF_SPLIT_VIEW=1 (beside) / 2 (below): split from the start (benchmarks, tests)
         splitSetMode(std::atoi(v));
     splashCheckpoint();
@@ -785,7 +775,7 @@ int App::runUiTest(int w, int h, int fps) {
     int frames = 0;
     bool finalFrame = false;
     std::vector<std::future<void>> shotWrites;
-    const bool timed = std::getenv("SF_STARTUP_TIMES") != nullptr; // the first frames' times (StartupTimer)
+    const bool timed = std::getenv("SF_STARTUP_TIMES") != nullptr; // the first frames' times (StartupTimes.h)
     double frameMs[4] = {}; // input and polls, ImGui backends' new frame, the UI, the scene
     auto lap = [last = std::chrono::steady_clock::now()](double& into) mutable {
         const auto now = std::chrono::steady_clock::now();

@@ -790,6 +790,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/Bench.cpp
     src/app/Calibration.cpp
     src/app/StartupSplashWindow.cpp
+    src/app/StartupTimes.cpp
     src/app/OptimisticBench.cpp
     src/app/PanelPerformanceProfile.cpp
     src/app/PanelHardwareTier.cpp
