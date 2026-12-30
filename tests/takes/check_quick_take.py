@@ -380,23 +380,31 @@ def second_try(name, catching, before=5, more=2):
     lines += [f"drag_path 0.47 {0.55 + 0.02 * i:.2f} 0.50 {0.56 + 0.02 * i:.2f} view S=0.1" for i in range(more)] + done
     script = os.path.join(root, name + ".sfui")
     open(script, "w").write("\n".join(lines) + "\n")
-    log, _ = play(name, script[:-5], size="1000x640", SF_PICTURE_LAY_DELAY_MS="4000", SF_STROKE_LOG="1", SF_STROKE_BACKLOG="0")
-    reason = "carved away there, what was behind it is not in the picture"
+    # (catching: every dab takes its time, so that the carving stroke still has some to place when the press comes, however fast the machine is)
+    slow = {"SF_DAB_DELAY_MS": "40"} if catching else {}
+    log, _ = play(name, script[:-5], size="1000x640", SF_PICTURE_LAY_DELAY_MS="4000", SF_STROKE_LOG="1", SF_STROKE_BACKLOG="0", **slow)
+    judged(name, catching, log)
+
+
+def judged(name, catching, log):
+    """Of the press log: the press in the strip came when it had to, and no more than one stroke landed before its first dab."""
     lines = [line for line in log.splitlines() if "press:" in line or "the turned view's drawing" in line or "on the mesh and with" in line]
     for line in lines:
         print(f"{name}: {line[:200]}")
-    held = next((i for i, line in enumerate(lines) if "being laid: " + reason in line), None)
-    dab = next((i for i, line in enumerate(lines) if held is not None and i > held and "first dab placed after" in line), None)
+    held = next((i for i, line in enumerate(lines) if "being laid: carved away there" in line), None)
+    dab = next((i for i, line in enumerate(lines) if held is not None and i > held and "to its first dab" in line), None)
     if dab is None:
         fails.append(f"{name}: no press was held in the carved strip, or it never placed a dab")
         return
-    if ("-1 ms after the lift" in lines[dab]) != catching:  # (-1: the press came before the lift of the stroke before)
-        fails.append(f"{name}: this play wants the press {'while the stroke before still catches up' if catching else 'after the lift before it'}")
+    # The first dab after any press is logged, whosever it is: the carving stroke's own, and once more when a dab of it lands after the press in the strip has come.
+    carve = max(i for i, line in enumerate(lines[:held]) if ": a stroke (" in line)
+    late = sum("first dab placed after" in line for line in lines[carve:held]) > 1
+    if late != catching:
+        fails.append(f"{name}: this play wants the press {'while the stroke before still catches up' if catching else 'when the stroke before has caught up'}")
     # (Counted, not timed: a software card reads the picture slowly. Each stroke takes four seconds to land here, so a press that waits for them lets them all by.)
     landed = sum("on the mesh and with" in line for line in lines[held:dab])
     if landed > 1:
         fails.append(f"{name}: the press in the strip waited while {landed} strokes landed, wanted one whole frame")
-    want(name, log, "to its first dab: " + reason, 1)
 
 
 def ahead():
