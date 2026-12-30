@@ -10,6 +10,7 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <unordered_set>
 
@@ -25,6 +26,7 @@ constexpr size_t kSample = 1 << 16, kCorners = 1 << 16; // points: looked throug
 constexpr float kNear = 9.0f;   // ... that far from the line, squared, in the width of their own faces
 constexpr size_t kAlong = 1024; // points followed at an outline, at most
 constexpr int kWalk = 64;       // steps from a point to the line, at most
+constexpr size_t kToShown = 4;  // points from which the place the picture shows is looked for
 } // namespace
 
 struct ScreenSculpt::AtEdge {
@@ -168,7 +170,8 @@ struct ScreenSculpt::AtEdge {
         return glm::length(n) > 0.0f ? glm::normalize(n) : glm::vec3(0.0f, 0.0f, 1.0f);
     }
     // The first of the mesh on the line. (From the points beside it, the nearest to the eye first: once one of its faces is met, those well behind it needn't be asked.)
-    template <class Each> bool meets(float x, float y, const Each& each, glm::vec3& at) {
+    // `shows`: where the picture has the surface there, if it has one. It is looked for there too: what the picture shows is only gone if its own faces miss the line.
+    template <class Each> bool meets(float x, float y, const Each& each, glm::vec3& at, const glm::vec3* shows) {
         const Line l = line(x, y);
         struct Start {
             float along; // in steps
@@ -246,6 +249,35 @@ struct ScreenSculpt::AtEdge {
             if (behind(start)) break;
             if (start.first) walk(start);
         }
+        // At a narrow rim no point beside the line may lead to its faces, but one near that place in space does: by the mesh's points to the nearest one.
+        if (shows && best > glm::dot(*shows - l.from, l.way) + kSame * brush * pixelAt(nearest)) {
+            std::array<std::pair<float, uint32_t>, kToShown> close;
+            close.fill({std::numeric_limits<float>::max(), 0});
+            each([&](const Seen& p) {
+                const glm::vec3 o = g.pos[p.i] - *shows;
+                if (const float d = glm::dot(o, o); d < close.back().first) close.back() = {d, p.i}, std::sort(close.begin(), close.end());
+            });
+            for (const auto& [d, i] : close) {
+                if (d == std::numeric_limits<float>::max()) break;
+                const bool gone = g.gone(i);
+                const auto from = [&](uint32_t u) {
+                    const glm::vec3 o = place(u, gone) - *shows;
+                    return glm::dot(o, o);
+                };
+                uint32_t v = g.who[i];
+                float far = from(v);
+                for (int k = 0; k < kWalk; ++k) {
+                    uint32_t to = v;
+                    for (const uint32_t u : mesh.neighbors(v))
+                        if (const float o = from(u); o < far) far = o, to = u;
+                    if (to == v) break;
+                    v = to;
+                }
+                round(v, gone);
+                for (const uint32_t u : mesh.neighbors(v)) round(u, gone);
+                ends.push_back({v, gone});
+            }
+        }
         // At an outline the front and the back of one surface lie on the line within a pixel of each other, and a walk ends at either: from there the surface is followed
         // along the line, the points nearest to it first and only those before the face met.
         std::unordered_set<uint32_t> been;
@@ -303,7 +335,14 @@ ScreenSculpt::Edge ScreenSculpt::atEdge(float& x, float& y, float r, glm::vec3& 
     const std::vector<AtEdge::Seen> here = e.gather(x, y, kMost);
     if (found && !e.edge(x, y, *found, r, here)) return Edge::No;
     ++atEdges_;
-    if (e.meets(x, y, [&](const auto& take) { for (const auto& p : here) take(p); }, at)) {
+    // (Where the points don't say it, the picture as it is now: near enough to begin at.)
+    const auto shows = [&](float px, float py, glm::vec3& there) {
+        const float z = depthNow(px, py);
+        if (z > kBackground) there = inMesh(px, py, z);
+        return z > kBackground ? &there : nullptr;
+    };
+    glm::vec3 there;
+    if (e.meets(x, y, [&](const auto& take) { for (const auto& p : here) take(p); }, at, found ? found : shows(x, y, there))) {
         if (!found) return Edge::Met;
         const float px = e.pixelAt(glm::distance(*found, glm::vec3(back_[3])));
         return glm::distance(at, *found) > kSame * r * px ? Edge::Met : Edge::No; // (the same surface: its place stays as it was)
@@ -326,7 +365,7 @@ ScreenSculpt::Edge ScreenSculpt::atEdge(float& x, float& y, float r, glm::vec3& 
             for (int j = std::max(cy - 1, 0); j <= std::min(cy + 1, side - 1); ++j)
                 for (int i = std::max(cx - 1, 0); i <= std::min(cx + 1, side - 1); ++i)
                     for (const auto& p : cells[size_t(j) * size_t(side) + size_t(i)]) take(p);
-        }, f.at);
+        }, f.at, shows(f.x, f.y, there));
     }, first);
     if (!any) return Edge::Nothing;
     x = first.x, y = first.y, at = first.at;

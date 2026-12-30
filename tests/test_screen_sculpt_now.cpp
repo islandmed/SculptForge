@@ -22,9 +22,11 @@ namespace {
 constexpr int kWide = 640, kHigh = 480;
 constexpr float kHalf = 1.3f, kPx = 2.0f * kHalf / float(kHigh);
 
+int front = 0; // not 0: the front one is as coarse as this, before a fine one
+
 // A ball, and behind its right edge a second one: an ear beside a head.
 Mesh balls(bool two, int side) {
-    Mesh m = makeQuadSphere(side, 1.4f);
+    Mesh m = makeQuadSphere(front ? front : side, 1.4f);
     if (!two) return m.clearDirty(), m;
     const Mesh back = makeQuadSphere(side, 1.4f);
     const uint32_t n = uint32_t(m.positions.size());
@@ -184,6 +186,29 @@ TEST(screen_sculpt_a_press_right_on_the_outline_a_waiting_stroke_left_does_not_f
         CHECK(worst < 0.05f);
     }
     near = false;
+}
+
+// (As at an eyelid: far fewer points on the surface before than on what lies close behind it, so all those beside the pen's line are of the one behind. The picture shows the
+// one before, and that is only gone if its own faces miss the line.)
+TEST(screen_sculpt_a_press_on_a_coarse_surface_a_waiting_stroke_moved_does_not_land_on_a_fine_one_behind) {
+    front = 48;
+    for (const bool perspective : {false, true}) {
+        for (const bool carved : {false, true}) {
+            near = perspective;
+            Waiting w(carved, true, 360);
+            const auto now = std::make_shared<MeshNow>(w.m, false);
+            float worst = 0.0f;
+            int wrong = 0, all = 0;
+            for (const float y : {-41.3f, -12.7f, 7.4f, 33.9f})
+                for (float x = w.edge - 40.0f; x < w.edge + 20.0f; x += 3.7f) {
+                    const float off = w.apart(x, now, nullptr, y, 15.0f);
+                    worst = std::max(worst, off), wrong += off >= 0.15f, ++all;
+                }
+            std::printf("  coarse before fine, %s%s: farthest from the mesh %.4f of the brush, %d of %d wrong\n", near ? "in perspective, " : "", carved ? "carved" : "raised", double(worst), wrong, all);
+            CHECK(worst < 0.15f); // (on a coarse face seen almost edge-on .1 of depth is .01 across it; what lies behind is 7 and more away)
+        }
+    }
+    front = 0, near = false;
 }
 
 TEST(screen_sculpt_a_press_beside_the_model_a_waiting_stroke_moved_lands_where_the_mesh_has_it) {
