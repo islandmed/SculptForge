@@ -1224,7 +1224,7 @@ TEST(screen_sculpt_a_pen_that_slides_from_sparse_ground_into_dense_asks_for_no_m
 namespace {
 
 // Six dabs on a dense model, each asking it for some twenty thousand points: with 2, 4 or 8 threads their planes are those of one, to the bit.
-void sameOnAnyThreads(const char* name, const Ball& ball, const Mesh& model, const BVH& tree, const ScreenSculpt::Press& how, const SymCopy* copy) {
+void sameOnAnyThreads(const char* name, const Ball& ball, const Mesh& model, const BVH& tree, const ScreenSculpt::Press& how, const SymCopy* copy, float pixels) {
     const float mid = kSize * 0.5f;
     const std::vector<float> depth = ScreenSculpt::castDepth(ball.v, {0, 0, kSize, kSize}, Ball::by(model, tree));
     PicturePickFrom from;
@@ -1237,7 +1237,7 @@ void sameOnAnyThreads(const char* name, const Ball& ball, const Mesh& model, con
             ThreadPool own(threads);
             const PoolInstead instead(own);
             ScreenSculpt::Dab d;
-            d.radius = 50.0f, d.strength = 0.8f, d.brush = brush, d.x = mid + 30.0f, d.y = mid - 40.0f;
+            d.radius = pixels, d.strength = 0.8f, d.brush = brush, d.x = mid + 30.0f, d.y = mid - 40.0f;
             ScreenSculpt::Press press = how;
             press.each = 64, press.brush = d;
             // (its answers kept for the stroke, as the app has them: none from the thread count before)
@@ -1296,7 +1296,7 @@ TEST(screen_sculpt_a_dabs_points_asked_on_many_threads_are_those_of_one) {
             if (masked) press.weight = [&](uint32_t v) { return std::clamp(0.6f + 2.0f * model.positions[v].y, 0.0f, 1.0f); };
             if (masked && mirrored) press.imageWeight = [&](uint32_t v) { return std::clamp(0.5f - 2.0f * model.positions[v].y, 0.0f, 1.0f); };
             if (mirrored) press.twins = twins;
-            sameOnAnyThreads(mirrored ? masked ? "mirrored, a mask on each side" : "mirrored" : masked ? "a mask" : "plain", ball, model, tree, press, mirrored ? &copy : nullptr);
+            sameOnAnyThreads(mirrored ? masked ? "mirrored, a mask on each side" : "mirrored" : masked ? "a mask" : "plain", ball, model, tree, press, mirrored ? &copy : nullptr, 54.0f); // (some 18000 points a side: enough for the threads, too few for a plane to take a coarser set)
         }
 }
 
@@ -1326,7 +1326,7 @@ TEST(screen_sculpt_a_dabs_covered_points_asked_on_many_threads_are_those_of_one)
         ScreenSculpt::Press press;
         press.atReach = [&](uint32_t v) { return own(v) ? PictureWeights::kCovered : 1.0f; };
         if (mirrored) press.imageAtReach = [&](uint32_t v) { return image(v) ? PictureWeights::kCovered : 1.0f; }, press.twins = twins;
-        sameOnAnyThreads(mirrored ? "an eye on each side, mirrored" : "an eye", ball, model, tree, press, mirrored ? &copy : nullptr);
+        sameOnAnyThreads(mirrored ? "an eye on each side, mirrored" : "an eye", ball, model, tree, press, mirrored ? &copy : nullptr, 50.0f);
         std::printf("  covered of all asked: %zu, on the image's side %zu\n", own.found(), image.found());
         CHECK(own.found() > 100 && (!mirrored || image.found() > 100));
     }
