@@ -4,5 +4,6 @@ no test: it has one, outside tests/: ctest test_warm_ui (tools/test/warm_ui.py s
 ---
 Tests only, nothing a user sees. On macOS a UI test's app stood still for 258 s before its first log line, and nothing said where (ui_save_waits_export,
 timed out after 290 s, passed the second time in 23 s). With SF_STARTUP_TIMES=1 the app now names each start-up step when it reaches it, flushed at once
-(src/app/StartupTimes.h), where it used to print the time of a step that was over. UI tests that start an app of their own set it, and on macOS
+(src/app/StartupTimes.h), where it used to print the time of a step that was over. On macOS and Linux the UI tests that start an app
+of their own set it; on Windows only ui_startup_steps does, the other tests there name no steps. On macOS
 an app that prints nothing for 60 s is sampled: every thread's stack goes into build/ui-stalls, uploaded beside the job's second tries. No limit is longer.

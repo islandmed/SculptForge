@@ -2660,9 +2660,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     foreach(way command ctrl_s button save_as visible export background)
       set_tests_properties(ui_save_waits_${way} PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=20;SF_STROKE_BACKLOG=0")
     endforeach()
-    # Each start-up step is named when it is reached, in order, in the real app (StartupTimes.h).
-    set_tests_properties(ui_startup_steps PROPERTIES PASS_REGULAR_EXPRESSION
-                         "startup [^\n]*: main\n.*startup [^\n]*: SDL video\n.*startup [^\n]*: window\n.*startup [^\n]*: GL context\n.*OpenGL .*startup [^\n]*: running\n"
+    # Each start-up step is named when it is reached, in order, in the real app (StartupTimes.h). (The variable is set here too: on
+    # Windows ctest starts the app itself, without warm_ui.py; and a line may end in \r\n there.)
+    set_tests_properties(ui_startup_steps PROPERTIES ENVIRONMENT "SF_STARTUP_TIMES=1" PASS_REGULAR_EXPRESSION
+                         "startup [^\n]*: main\r?\n.*startup [^\n]*: SDL video\r?\n.*startup [^\n]*: window\r?\n.*startup [^\n]*: GL context\r?\n.*OpenGL .*startup [^\n]*: running\r?\n"
                          FAIL_REGULAR_EXPRESSION "FAIL;timed out;crashed")
     set_tests_properties(ui_save_question_strokes ui_save_after_panel_ended_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
     # (The first dab hangs: with the third, a slow runner saved before the stroke thread had come to it, and the app rightly placed the rest itself.)
