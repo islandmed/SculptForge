@@ -172,7 +172,7 @@ void App::drawPictureStrokesChip() {
 
 // A session that crashes after its first stroke on the picture turns them off at the next start (rollBackPerfTrial): a small file says it had begun to.
 // Written by a thread of its own: beside ui.json, which this was part of, a scanner or a sync client can hold the file for most of a second
-// (core/FileReplace.cpp waits for that), and it was the first press that stood still for it. True: it is on disk, or can't be.
+// (core/FileReplace.cpp waits for that), and the first press would stand still for it. True: it is on disk, or can't be.
 bool App::screenFirstMark(const char* when) {
     if (pictureMarked_) return true;
     if (configDir_.empty()) return pictureMarked_ = true;
