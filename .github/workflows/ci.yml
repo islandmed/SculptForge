@@ -460,7 +460,10 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: second-tries-${{ matrix.key }}-${{ matrix.shard }}-a${{ github.run_attempt }}
-          path: build/second-tries*.json
+          # (ui-stalls: what a UI test's app was doing when it said nothing for 60 s, macOS; tools/test/warm_ui.py. The queue reads *.json only.)
+          path: |
+            build/second-tries*.json
+            build/ui-stalls/*.txt
           if-no-files-found: warn
           retention-days: 14
       # The budget's second look, with its own time: each over-budget test of the steps above, alone. Red as
