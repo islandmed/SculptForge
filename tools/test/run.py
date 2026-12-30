@@ -1203,7 +1203,8 @@ def self_test_two_steps():
     import io
     with tempfile.TemporaryDirectory() as d:
         alive = os.path.join(d, "alive").replace("\\", "/")
-        body = f"import time; time.sleep(1.5); open('{alive}', 'a').write('x')"
+        # (4 s against a budget of 3: on a loaded Windows runner red_b's bare Python start took 0.73 s, over the 0.5 it had)
+        body = f"import time; time.sleep(4); open('{alive}', 'a').write('x')"
         py = sys.executable.replace("\\", "/")
         open(os.path.join(d, "CTestTestfile.cmake"), "w").write(f'add_test(slow_a "{py}" "-c" [==[{body}]==])\n'
                                                                 f'add_test(red_b "{py}" "-c" "raise SystemExit(1)")\n')
@@ -1217,7 +1218,7 @@ def self_test_two_steps():
         saved = {k: os.environ.pop(k, None) for k in ("GITHUB_STEP_SUMMARY", "CI", "SF_BUDGET_WARNINGS")}
         os.environ["SF_BUDGET_WARNINGS"] = os.path.join(d, "nodir", "w.tsv")
         try:
-            rc, said = run("--build", d, "--budget", "0.5", "--slow-list", "none", "--remeasure-later", pending)
+            rc, said = run("--build", d, "--budget", "3", "--slow-list", "none", "--remeasure-later", pending)
             assert rc == 1 and "tests: 2 run, 1 failed (red_b)" in said and "1 over budget under load" in said, (rc, said)
             left = json.load(open(pending))
             assert [n for _, n, _ in left["slow"]] == ["slow_a"] and left["results"]["slow_a"][0] == "pass", left
@@ -1226,7 +1227,7 @@ def self_test_two_steps():
             os.unlink(alive)
             rc, said = run("--remeasure", pending, "--time-limit", "0.8")
             assert rc == 1 and "remeasure ran out of time: not measured (slow_a)" in said and "over budget:" not in said, (rc, said)
-            time.sleep(1.5)
+            time.sleep(4)
             assert not os.path.exists(alive), "the timed-out test's process was left running"
             rc, said = run("--remeasure", pending, os.path.join(d, "absent.json"), "--time-limit", "60")
             assert rc == 1 and "no usable list from the test step (absent.json): not measured" in said and "1 over budget" in said, (rc, said)
