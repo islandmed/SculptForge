@@ -3,6 +3,7 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <optional>
 #include <cerrno>
 #include <cstdlib>
 #if defined(_WIN32)
@@ -57,8 +58,13 @@ bool drawingThreadFirst() {
 #endif
 }
 
-ThreadPool::ThreadPool(int threads) {
-    for (int i = 1; i < threads; ++i) workers_.emplace_back([this] { workerLoop(); });
+ThreadPool::ThreadPool(int threads, bool lower) {
+    for (int i = 1; i < threads; ++i)
+        workers_.emplace_back([this, lower] {
+            std::optional<LowerThreadPriority> below;
+            if (lower) below.emplace();
+            workerLoop();
+        });
 }
 
 ThreadPool::~ThreadPool() {
@@ -140,7 +146,9 @@ void ThreadPool::workerLoop() {
 void ThreadPool::run(size_t count, const std::function<void(size_t)>& job) {
     if (count == 0) return;
     std::unique_lock runLock(runMutex_, std::defer_lock);
-    if (count == 1 || workers_.empty() || serial_ || insidePoolJob || !runLock.try_lock()) {
+    const bool alone = count == 1 || workers_.empty() || serial_ || insidePoolJob;
+    if (alone || !runLock.try_lock()) {
+        if (!alone) ++takenHere();
         for (size_t i = 0; i < count; ++i) job(i);
         return;
     }

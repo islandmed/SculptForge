@@ -26,6 +26,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iterator>
+#include <optional>
 #include <utility>
 #if defined(__linux__) && !defined(__ANDROID__)
 #include <sched.h>
@@ -132,6 +133,26 @@ void App::StrokeSolver::loop() {
         dabView_ = &view;
         if (finalize && picture) app.screenFirstHoldStage(6, *lay);
         endWorkSeconds = 0.0;
+        // A stroke on the picture is laid while the pen may draw the next: on a pool of its own, so the pen's dabs never find theirs taken. At the pen's own
+        // priority, on layThreads threads (no more than the shared pool has). SF_PICTURE_LAY_POOL=0: without; SF_PICTURE_LAY_LOWER=1: below the pen, to
+        // compare (never on a Mac, where lower means the small cores).
+        std::optional<PoolInstead> beside;
+        static const bool own = [] { const char* v = std::getenv("SF_PICTURE_LAY_POOL"); return !v || *v != '0'; }();
+        if (finalize && picture && own) {
+            if (!layPool_) {
+#if defined(__APPLE__)
+                const bool lower = false;
+#else
+                const char* low = std::getenv("SF_PICTURE_LAY_LOWER");
+                const bool lower = low && *low == '1';
+#endif
+                constexpr int layThreads = 8;
+                layPool_ = std::make_unique<ThreadPool>(std::min(layThreads, ThreadPool::shared().threads()), lower);
+                SDL_Log("picture stroke: laid on a pool of its own, %d threads%s", layPool_->threads(), lower ? ", below the pen's" : "");
+            }
+            layPool_->setSerial(ThreadPool::shared().serial());
+            beside.emplace(*layPool_);
+        }
         if (finalize) { // a draft stroke's end: every normal and cavity term it touched
             const auto t0 = std::chrono::steady_clock::now();
             app.doc_.sculptor.flushDraft(app.doc_.mesh, app.doc_.bvh);

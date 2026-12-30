@@ -526,6 +526,7 @@ struct MeshRay::State {
     Met<Ground> ground;
     std::atomic<size_t> pieces{0}; // bytes of what they hold beside themselves
     std::vector<uint32_t> stack;
+    Walked walked;
     std::vector<uint64_t> listed; // within(): the points it has met
     std::vector<uint32_t> entered, joined; // cast()'s: leaves whose corners are still to be brought up, nodes to take from their children then
     std::vector<std::pair<uint32_t, Corner*>> due;
@@ -756,7 +757,7 @@ struct MeshRay::State {
                 k = end;
                 continue;
             }
-            for (; k < end; ++k) widen(c, dabs[k]);
+            for (; k < end; ++k) widen(c, dabs[k]), ++walked.widened;
         }
         c.done = uint32_t(dabs.size());
         return c;
@@ -837,7 +838,7 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
     // The leaves the ray entered, together: their corners on all threads (each once, so no bit depends on how they are shared out), then the triangles and the
     // boxes one after the other.
     const auto walk = [&] {
-        s.due.clear();
+        s.due.clear(), s.walked.entered += s.entered.size();
         for (const uint32_t n : s.entered)
             trianglesUnder(*s.tree, n, [&](uint32_t id) {
                 if (id >= mesh.triangles.size()) return;
@@ -845,6 +846,8 @@ bool MeshRay::cast(const glm::vec3& from, const glm::vec3& way, RayHit& hit, boo
                 for (const uint32_t v : {t.x, t.y, t.z})
                     if (Corner& c = s.pages.at(v); !c.due && c.done != s.dabs.size()) c.due = true, s.due.emplace_back(v, &c);
             });
+        s.walked.corners += s.due.size();
+        for (const auto& d : s.due) s.walked.moved += s.dabs.size() - d.second->done;
         poolFor(s.due.size(), [&](size_t b, size_t e) {
             for (size_t i = b; i < e; ++i) s.go(s.due[i].first, *s.due[i].second), s.due[i].second->due = false;
         }, 64);
@@ -980,6 +983,7 @@ const MeshRay::At& MeshRay::at(uint32_t v) {
     return g.at;
 }
 
+MeshRay::Walked MeshRay::walked() const { return s_ ? s_->walked : Walked{}; }
 size_t MeshRay::dabsLaid() const { return s_ ? s_->dabs.size() : 0; }
 
 float MeshRay::moved(const glm::vec3& centre, float radius, size_t since) const {
@@ -998,7 +1002,7 @@ float MeshRay::moved(const glm::vec3& centre, float radius, size_t since) const 
     return pad;
 }
 
-void MeshRay::within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points) {
+void MeshRay::within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points, size_t few) {
     points.clear();
     if (!s_ || s_->tree->nodeCount() == 0) return;
     State& s = *s_;
@@ -1021,7 +1025,15 @@ void MeshRay::within(const glm::vec3& centre, float radius, const std::function<
         s.stack.pop_back();
         const Around& c = s.box(n);
         if (!meets(centre, radius, c.lo, c.hi)) continue;
-        if (!c.bunch && s.tree->isInner(n)) {
+        ++s.walked.nodes;
+        // (no finer than `few` points: `keep` looks at each of them on the threads, a node's box is brought through every dab here. Some more points come along
+        // at the edge; where each one is now says who is in the ball. Only where the ball holds many: a small brush's walk is short down to the leaves, and a node
+        // of some hundred points would bring many times what it finds. How many: as dense as this node was at the start, its points on half its box's diagonal squared.)
+        const size_t under = owned ? s.tree->ownedUnder(n).size() : 0;
+        const AABB& own = s.tree->nodeBox(n);
+        const glm::vec3 wide = own.max - own.min;
+        const bool closed = owned && under <= few && float(under) * 6.2832f * radius * radius >= kManyInBall * glm::dot(wide, wide);
+        if (!c.bunch && s.tree->isInner(n) && !closed) {
             s.stack.push_back(s.tree->leftChild(n)), s.stack.push_back(s.tree->leftChild(n) + 1);
             continue;
         }

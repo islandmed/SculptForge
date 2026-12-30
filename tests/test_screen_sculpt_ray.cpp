@@ -18,6 +18,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -899,5 +900,101 @@ TEST(mesh_ray_boxes_hold_every_corner_of_clay_on_a_thin_sheet) {
         const size_t out = ray.outside();
         std::printf("boxes: brush %d on a thin sheet%s: %zu corners outside\n", int(type), invert ? " inverted" : "", out);
         CHECK(out == 0);
+    }
+}
+
+// The points round a dab are looked for in nodes of some hundred points, not down to the leaves: every node met has its box brought through all the dabs of the stroke,
+// on one thread, and a small brush on a very fine mesh met so many of them that its later dabs took a tenth of a second. Who is in the ball stays the same.
+TEST(mesh_ray_points_round_a_dab_are_found_without_opening_every_node) {
+    const Mesh mesh = makeTorus(1400, 2.0f);
+    BVH tree;
+    tree.build(mesh);
+    while (!tree.advanceVertexOwners(mesh, 0.0)) {}
+    CHECK(tree.ownsFor(mesh));
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        constexpr size_t kFew[] = {0, 128, 512, MeshRay::kUnopened}; // (0: down to the leaves; the last is what the app asks)
+        constexpr size_t kWays = std::size(kFew);
+        MeshRay rays[kWays];
+        for (MeshRay& ray : rays) ray.begin(mesh, tree, {});
+        const size_t first = mesh.vertexCount() / 3;
+        const glm::vec3 start = mesh.positions[first], n0 = mesh.normals[first];
+        const glm::vec3 along = glm::normalize(glm::cross(n0, std::abs(n0.x) < 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0)));
+        const float r = 0.12f;
+        size_t inside = 0;
+        struct {
+            size_t nodes = 0, widened = 0, looked = 0, listed = 0, missing = 0, twice = 0; // the most in a dab; the last three in all
+            MeshRay::Walked last;
+        } of[kWays];
+        for (int k = 0; k < 34; ++k) {
+            const glm::vec3 center = start + along * (0.15f * r * float(k));
+            std::vector<uint32_t> finest, points;
+            for (size_t w = 0; w < kWays; ++w) {
+                std::atomic<size_t> looked{0};
+                const auto keep = [&](uint32_t v) { return looked.fetch_add(1, std::memory_order_relaxed), v % 8 == 0; }; // (as where only some of the points are asked)
+                rays[w].within(center, 1.5f * r, keep, points, kFew[w]);
+                std::sort(points.begin(), points.end());
+                of[w].twice += std::adjacent_find(points.begin(), points.end()) != points.end();
+                if (w == 0) {
+                    finest = points;
+                    std::erase_if(finest, [&](uint32_t v) { return !(glm::distance(rays[0].place(v), center) < 1.5f * r); });
+                    inside += finest.size();
+                }
+                for (const uint32_t v : finest) of[w].missing += !std::binary_search(points.begin(), points.end(), v);
+                const MeshRay::Walked now = rays[w].walked();
+                of[w].nodes = std::max(of[w].nodes, now.nodes - of[w].last.nodes), of[w].widened = std::max(of[w].widened, now.widened - of[w].last.widened);
+                of[w].last = now, of[w].looked = std::max(of[w].looked, looked.load()), of[w].listed += points.size();
+            }
+            DabParams p;
+            p.center = center, p.viewDir = -n0, p.radius = r, p.strength = 0.8f, p.strokeDelta = along;
+            ScreenSculpt::OnMesh d;
+            d.kernel = PlaneKernel::forDab(brush, p, n0, center);
+            for (MeshRay& ray : rays) ray.add(d);
+        }
+        for (size_t w = 0; w < kWays; ++w) {
+            std::printf("  %s, nodes of %zu points not opened: at most %zu nodes met, %zu boxes through a dab, %zu points looked at; %zu listed, %zu in the ball, %zu missing\n", brushName(brush), kFew[w], of[w].nodes,
+                        of[w].widened, of[w].looked, of[w].listed, inside, of[w].missing);
+            CHECK(of[w].missing == 0 && of[w].twice == 0);
+        }
+        CHECK(inside > 1000);
+        CHECK(of[kWays - 1].nodes * 12 < of[0].nodes && of[kWays - 1].widened * 12 < of[0].widened); // (fixed for nodes of 256 points; 15 was for 512)
+        CHECK(of[kWays - 1].looked < of[0].looked * 3 / 2);
+    }
+}
+
+// How much one ray looks at while a big brush's stroke grows: a shown dab asks where the pen is on the moved model.
+TEST(mesh_ray_counts_of_one_ray_under_a_big_brush) {
+    const Mesh mesh = makeTorus(1400, 2.0f);
+    BVH tree;
+    tree.build(mesh);
+    while (!tree.advanceVertexOwners(mesh, 0.0)) {}
+    for (const BrushType brush : {BrushType::Clay, BrushType::Standard}) {
+        for (const float r : {0.12f, 0.25f}) { // (a wider stroke runs off the tube)
+            MeshRay ray;
+            ray.begin(mesh, tree, {});
+            const size_t first = mesh.vertexCount() / 3;
+            const glm::vec3 start = mesh.positions[first], n0 = mesh.normals[first];
+            const glm::vec3 along = glm::normalize(glm::cross(n0, std::abs(n0.x) < 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0)));
+            std::printf("  %s, brush %.2f, a ray at each dab (leaves/corners/through dabs):", brushName(brush), double(r));
+            size_t missed = 0, off = 0;
+            MeshRay::Walked last;
+            for (int k = 0; k < 12; ++k) {
+                const glm::vec3 center = start + along * (0.15f * r * float(k < 7 ? k : 12 - k)); // (there and back: straight on, the wider brush leaves the tube)
+                RayHit hit;
+                off += !tree.raycast(mesh, center + 3.0f * n0, -n0, hit, true);
+                missed += !ray.cast(center + 3.0f * n0, -n0, hit, true);
+                const MeshRay::Walked now = ray.walked();
+                std::printf(" %zu/%zu/%zu", now.entered - last.entered, now.corners - last.corners, now.moved - last.moved);
+                last = now;
+                DabParams p;
+                p.center = center, p.viewDir = -n0, p.radius = r, p.strength = 0.8f, p.strokeDelta = along;
+                ScreenSculpt::OnMesh d;
+                d.kernel = PlaneKernel::forDab(brush, p, n0, center);
+                ray.add(d);
+            }
+            std::printf("\n");
+            std::printf("    %zu off the model, %zu missed\n", off, missed);
+            CHECK(off == 0); // (else the test's own stroke left the model)
+            CHECK(missed == 0);
+        }
     }
 }

@@ -1093,7 +1093,9 @@ TEST(screen_sculpt_a_small_brush_asks_for_little_more_than_it_finds_however_many
         }
         std::printf("  %s, %zu dabs: taken through the dabs / in reach: dab 100 %zu / %zu, dab 200 %zu / %zu, the last %zu / %zu\n", brushName(way.brush), dabs, at100.asked, at100.reached, at200.asked, at200.reached, last.asked, last.reached);
         CHECK(dabs >= way.dabs && last.asked > 0);
-        CHECK(last.asked <= 8 * last.reached);
+        // (eight times what it finds, or at most 2,000 points asked in all: the ray's walk leaves a node of some hundred points closed where the brush holds many,
+        // and a brush that finds few is brought a few hundred more. The bar was 8x alone; widened on purpose with that.)
+        CHECK(last.asked <= std::max<size_t>(8 * last.reached, 2000));
         CHECK(last.asked <= 2 * at100.asked); // (it doesn't grow with the dabs)
         CHECK(got[0].positions == got[1].positions);
         CHECK(got[0].positions != model.positions);
