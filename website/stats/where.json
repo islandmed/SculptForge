@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-30T07:37:01Z",
+ "updated": "2026-12-30T10:37:02Z",
  "note": "Aggregate counts only: by country, referrer domain, campaign tag and platform. No IPs, no per-person data.",
  "visitors": {
   "since_30d": "2026-12-01",
@@ -8,23 +8,23 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 2933
+     "visits": 2937
     },
     {
      "name": "Japan",
-     "visits": 913
+     "visits": 919
     },
     {
      "name": "Canada",
      "visits": 834
     },
     {
-     "name": "United Kingdom",
-     "visits": 815
+     "name": "France",
+     "visits": 819
     },
     {
-     "name": "France",
-     "visits": 812
+     "name": "United Kingdom",
+     "visits": 818
     },
     {
      "name": "Brazil",
@@ -40,11 +40,11 @@
     },
     {
      "name": "India",
-     "visits": 604
+     "visits": 606
     },
     {
      "name": "Spain",
-     "visits": 389
+     "visits": 390
     },
     {
      "name": "Indonesia",
@@ -60,7 +60,7 @@
     },
     {
      "name": "Poland",
-     "visits": 289
+     "visits": 290
     },
     {
      "name": "Greece",
@@ -70,11 +70,11 @@
    "referrers": [
     {
      "name": "Google",
-     "visits": 4213
+     "visits": 4219
     },
     {
      "name": "youtube.com",
-     "visits": 935
+     "visits": 937
     },
     {
      "name": "bing.com",
@@ -102,7 +102,7 @@
     },
     {
      "name": "Yahoo",
-     "visits": 56
+     "visits": 58
     },
     {
      "name": "teams.public.onecdn.static.microsoft",
@@ -126,13 +126,13 @@
     },
     {
      "name": "x",
-     "visits": 37
+     "visits": 39
     }
    ],
    "campaigns": [
     {
      "name": "bio",
-     "visits": 52
+     "visits": 54
     },
     {
      "name": "topbar-heart",
@@ -188,14 +188,14 @@
     },
     {
      "name": "android-github",
-     "visits": 3
+     "visits": 4
     }
    ],
-   "direct": 3197,
+   "direct": 3200,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 1934
+     "clicks": 1936
     },
     {
      "name": "macOS",
@@ -211,7 +211,7 @@
     },
     {
      "name": "Bridge plug-in",
-     "clicks": 95
+     "clicks": 96
     }
    ]
   },
@@ -219,11 +219,11 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 10148
+     "visits": 10152
     },
     {
      "name": "Japan",
-     "visits": 3683
+     "visits": 3689
     },
     {
      "name": "Brazil",
@@ -239,15 +239,15 @@
     },
     {
      "name": "France",
-     "visits": 2559
+     "visits": 2566
     },
     {
      "name": "United Kingdom",
-     "visits": 2558
+     "visits": 2561
     },
     {
      "name": "India",
-     "visits": 2405
+     "visits": 2407
     },
     {
      "name": "Italy",
@@ -259,7 +259,7 @@
     },
     {
      "name": "Spain",
-     "visits": 1704
+     "visits": 1705
     },
     {
      "name": "Indonesia",
@@ -267,11 +267,11 @@
     },
     {
      "name": "Poland",
-     "visits": 1058
+     "visits": 1059
     },
     {
      "name": "Vietnam",
-     "visits": 986
+     "visits": 987
     },
     {
      "name": "Mexico",
@@ -281,11 +281,11 @@
    "referrers": [
     {
      "name": "Google",
-     "visits": 15679
+     "visits": 15685
     },
     {
      "name": "youtube.com",
-     "visits": 9795
+     "visits": 9797
     },
     {
      "name": "bing.com",
@@ -309,7 +309,7 @@
     },
     {
      "name": "modelinghappy.com",
-     "visits": 362
+     "visits": 363
     },
     {
      "name": "Instagram",
@@ -325,7 +325,7 @@
     },
     {
      "name": "Yahoo",
-     "visits": 198
+     "visits": 200
     },
     {
      "name": "Yandex",
@@ -351,7 +351,7 @@
     },
     {
      "name": "bio",
-     "visits": 71
+     "visits": 73
     },
     {
      "name": "in-app-appeal",
@@ -402,15 +402,15 @@
      "visits": 8
     }
    ],
-   "direct": 11098,
+   "direct": 11101,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 8263
+     "clicks": 8265
     },
     {
      "name": "Bridge plug-in",
-     "clicks": 1299
+     "clicks": 1300
     },
     {
      "name": "macOS",
