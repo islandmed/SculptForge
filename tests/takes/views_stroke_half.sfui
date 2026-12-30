@@ -37,7 +37,8 @@ brush_size 14
 wait 1
 run export_ply path=halfsplit-before.ply
 wait_idle 30
-drag_frames 0.25 0.45 0.42 0.55 8 halfsplit on_model
+# (further right than the others: in the narrow first view the View Figure stands on the sphere's left edge, and a click on it turns the view)
+drag_frames 0.45 0.45 0.62 0.55 8 halfsplit on_model
 wait_value picture_strokes_waiting == 0 60
 wait_value stroke_draining == 0 60
 wait_idle 30
