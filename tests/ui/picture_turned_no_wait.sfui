@@ -1,0 +1,41 @@
+# cold (how many points a press takes is read once per process)
+# After a turn while a stroke is still being laid, the first stroke goes on with the few points known there. So does each one after it: none waits for the strokes
+# before it because fewer lie under its brush than a first press asks for. (env SF_PICTURE_POINTS: a small mesh is thinned as a heavy one is.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+wait_idle 120
+wait_value symmetry_x == 1 5
+interactive_strokes picture
+click "Standard##brush.standard"
+camera 0 0
+key f
+wait 0.5
+wait_idle 60
+brush_size 110
+wait 0.3
+expect_value picture_strokes == 1
+remember picture_press_waits none
+
+# Held from now on: the strokes wait for the mesh.
+env SF_MOVE_LAY_MS held
+drag_frames 0.42 0.42 0.46 0.44 8 first
+wait_value picture_strokes_waiting == 1 30
+expect_value picture_press_waits == $none
+
+camera 25 5
+wait 0.5
+brush_size 45
+wait 0.3
+drag_frames 0.42 0.46 0.46 0.48 8 second
+wait_value picture_strokes_waiting == 2 30
+drag_frames 0.43 0.47 0.47 0.49 8 third
+wait_value picture_strokes_waiting == 3 30
+drag_frames 0.44 0.48 0.48 0.50 8 fourth
+wait_value picture_strokes_waiting == 4 30
+expect_value picture_press_waits == $none
+
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 90
+wait_value stroke_draining == 0 60
+wait_idle 60
+expect_value undo_steps == 4

@@ -163,7 +163,10 @@ public:
                 const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown = {}, Taken* taken = nullptr, // `taken`: used up
                 const Twins* twins = nullptr, const Weight& imageWeight = {});
     size_t pointsUnder(const Dab& d, const ScreenSculpt& of) const; // how many points of that stroke's lie under this brush on this picture (all are looked at: for the log)
-    bool grounded(const Dab& d) const; // enough of them under this brush for its plane (and its image's), or all there are there
+    static constexpr size_t kLeast = 1500, kLeastTurned = 64; // points for a dab's plane: fewer, and it is up to 2 px off; on another view: fewer, and the drawing alone does better
+    // For a stroke that goes on where this one is: on a view the points were taken along to, as few do for every stroke as did for the first one there.
+    size_t least() const { return ground_ && ground_->turned ? kLeastTurned : kLeast; }
+    bool grounded(const Dab& d, size_t least = kLeast) const; // so many of them under this brush for its plane (and its image's), or all there are there
     size_t groundPoints() const { return ground_ ? ground_->pos.size() : 0; }
     // What ground() took, in ms since it began: the points all over, the denser ones, those of no triangle, the end.
     const float* groundMs() const { return groundMs_; }
@@ -410,6 +413,8 @@ public:
     using Cast = std::function<bool(const glm::vec3& from, const glm::vec3& way, glm::vec3& at)>; // the first of the mesh along a line of sight. Asked on all threads
     // The stroke stands on less than the mesh knows (a press that couldn't ask it, a dab with too few points for its plane): whatever crosses() says, it is done again before it is laid.
     void doubt() { doubted_ = true; }
+    // After beginOn(), before the first dab: on by the drawing alone, and done again at the lay.
+    void withoutPoints() { ground_.reset(), doubt(); }
     // So is every stroke begun on others' picture, near them or not: with no mesh to ask, its planes are made of normals carried along with the dabs, which drift.
     bool doubted() const { return doubted_ || strokesOn_ > 1; }
     // What the picker borrowed changed under this stroke, and it let go: the dabs after that have the picture's places. (doubted() too, but that has other reasons.)
@@ -545,6 +550,7 @@ private:
         std::vector<std::shared_ptr<const Rule>> held; // (theirs, where a dab brought its own)
         std::vector<std::shared_ptr<const SymCopy>> images; // beside `past`: where each one's image goes; null: it has none
         std::vector<size_t> strokes;                   // where in `past` each stroke after the first begins
+        bool turned = false;                           // taken along to another view than the press's (goesOnFrom)
         bool few = false;                              // too few for the brush of the press, whose stroke asked the mesh for more
         bool masked = false;                           // some points are held back: which pixels are isn't known
         void know(const Mesh& mesh, const Weight& weight, bool edges, const Weight& imageWeight = {}); // of the points in `who`

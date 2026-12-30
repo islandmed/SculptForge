@@ -121,16 +121,18 @@ bool ScreenSculpt::goesOnFrom(const ScreenSculpt& b, const Dab* brush) {
     const bool other = g.seen.size() != z0_.size() || v_.width != b.v_.width || v_.view != b.v_.view || v_.proj != b.v_.proj;
     const float beside = g.denseBeside, radius = g.denseRadius;
     if (other && beside > 0.0f) g.denseBeside = g.denseRadius = 0.0f;
-    if (brush && !g.few) {
+    // (On another view the drawing alone counts by what shows of each side: even a few of the points know better. So few under the brush are asked about there whatever
+    // the first press had.)
+    if (brush && (other || !g.few)) {
         ground_ = b.ground_;
-        const bool enough = grounded(*brush);
+        const bool enough = grounded(*brush, other ? kLeastTurned : kLeast);
         ground_.reset();
         if (!enough) {
             g.denseBeside = beside, g.denseRadius = radius;
             return false;
         }
     }
-    if (other) g.byPixel.reset();
+    if (other) g.byPixel.reset(), g.turned = true;
     after(b);
     ground_->seen = z0_, ground_->drawn = ground_->past.size(); // (this drawing has them all)
     return true;
@@ -429,8 +431,7 @@ size_t ScreenSculpt::pointsUnder(const Dab& d, const ScreenSculpt& of) const {
     return size_t(std::count_if(of.ground_->pos.begin(), of.ground_->pos.end(), [&](const glm::vec3& p) { return glm::dot(p - center, p - center) < reach * reach; }));
 }
 
-bool ScreenSculpt::grounded(const Dab& d) const {
-    constexpr size_t kLeast = 1500; // (fewer, and the plane is up to 2 px off)
+bool ScreenSculpt::grounded(const Dab& d, size_t least) const {
     if (!ground_) return false;
     const Ground& g = *ground_;
     if (g.thin == 1) return true;
@@ -443,7 +444,7 @@ bool ScreenSculpt::grounded(const Dab& d) const {
     const auto under = [&](const glm::vec3& middle) {
         std::atomic<size_t> in{0}; // (up to a million of them: on all cores, and no further than it takes)
         poolFor(g.pos.size(), [&](size_t from, size_t to) {
-            if (in.load(std::memory_order_relaxed) >= kLeast) return;
+            if (in.load(std::memory_order_relaxed) >= least) return;
             size_t near = 0;
             for (size_t i = from; i < to; ++i) {
                 const glm::vec3 o = g.pos[i] - middle;
@@ -453,10 +454,10 @@ bool ScreenSculpt::grounded(const Dab& d) const {
         }, 1 << 14);
         return in.load();
     };
-    if (under(center) < kLeast) return false;
+    if (under(center) < least) return false;
     if (!g.twice) return true;
     const size_t there = under(g.copy.point(center));
-    return there >= kLeast || (there == 0 && covered(center, reach, r)); // (as many there as here would be, and none: the model has nothing on that side)
+    return there >= least || (there == 0 && covered(center, reach, r)); // (as many there as here would be, and none: the model has nothing on that side)
 }
 
 bool ScreenSculpt::askPicker(const Dab& asked, bool shown) {

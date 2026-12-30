@@ -53,8 +53,10 @@ size_t heavyFrom() {
 
 // One of how many points of the mesh goes along with a stroke: about a million in all.
 static size_t groundEach(const Mesh& mesh) {
+    static const char* const few = std::getenv("SF_PICTURE_POINTS"); // (tests: so few are taken of a small mesh as of a heavy one)
+    static const size_t most = few ? std::max<size_t>(std::strtoul(few, nullptr, 10), 1000) : size_t(1) << 20;
     size_t each = 1;
-    while (mesh.vertexCount() / each > (size_t(1) << 20)) each *= 2;
+    while (mesh.vertexCount() / each > most) each *= 2;
     return each;
 }
 
@@ -1720,8 +1722,10 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     // (thinned, or begun on a turned drawing: that stroke is done again whatever its points)
     if (!screenFirstMicroBig(last, x, y, strokePressure())) return waits("a small brush on a Micro level");
     const bool bare = last.doubted() && last.groundPoints() == 0;
-    if (!last.thinned() && !bare && !last.grounded(press)) return waits("the brush is much smaller");
-    // (a brush made much smaller: once those strokes are laid, a new picture and more points)
+    // (A brush made much smaller waits: once those strokes are laid, a new picture and more points. Not on a view the points were taken along to: the first stroke there
+    // went on with few of them or by the drawing alone, and so does each after it.)
+    const bool alone = !turned && !bare && last.least() < ScreenSculpt::kLeast && !last.grounded(press, last.least());
+    if (!last.thinned() && !bare && !alone && !last.grounded(press, last.least())) return waits("the brush is much smaller");
     down();
     straight_ = {};
     strokeAlongNormal_ = strokeAltSmooth_ = precisionActive_ = false;
@@ -1752,13 +1756,14 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     } else {
         picture_->ahead = 0; // (what it had begun on is gone)
         picture_->pic.beginOn(last);
+        if (alone) picture_->pic.withoutPoints();
     }
     picture_->from = screenFirstPickFrom(picture_->pic); // (for when it is done again: the mesh is being moved now)
     picture_->press = before.press, picture_->press.brush = press; // (one model, one picture: all the rest is the same)
     if (!anew && pictureByCard_) picture_->pic.roam(), renderer_.pictureNextStroke();
     // (A new drawing, of a turned view or for a place carved away: the points and the dabs since go along. A dab's plane from the pixels alone lacks what the eye doesn't
     // see and weighs the rest by its size, not by its points: 22 degrees off at a temple.)
-    const bool goesOn = !anew || picture_->pic.goesOnFrom(before.pic, &press);
+    const bool goesOn = anew ? picture_->pic.goesOnFrom(before.pic, &press) : !alone;
     if (static const bool count = std::getenv("SF_STROKE_LOG") != nullptr; anew && (count || !goesOn))
         SDL_Log("picture stroke: on the new drawing %s, %zu of the model's points under the brush of %zu", goesOn ? "with the points taken before" : "BY THE PICTURE ALONE", picture_->pic.pointsUnder(press, before.pic),
                 before.pic.groundPoints());
@@ -1815,6 +1820,7 @@ bool App::screenFirstPress(float x, float y, Uint8 button) {
     if (!taken && !pictureStrokes_.empty()) {
         if (!pictureWaited_) pictureWaitedFrom_ = SDL_GetTicksNS();
         pictureWaited_ = pictureWaitWhy_; // (held once more: the last reason, and all of the time)
+        ++picturePressWaits_;
         SDL_Log("press: waits for %zu strokes being laid: %s", pictureStrokes_.size(), pictureWaited_);
     }
     static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;

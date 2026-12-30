@@ -1181,6 +1181,7 @@ double Demo::query(const std::string& name, bool& known) const {
         }
         return 1.0;
     }
+    if (name == "picture_press_waits") return double(app_.picturePressWaits_); // presses held back for strokes being laid
     if (name == "picture_strokes_waiting") return double(app_.pictureStrokes_.size());
     if (name == "picture_stage_held") return double(app_.pictureStage_.load()); // SF_PICTURE_HOLD: 1 moved, 2 packing, 3 packed, 4 going back, 5 about to move the mesh, 6 not begun
     if (name == "picture_goes_back") return !app_.pictureStrokes_.empty() && app_.pictureStrokes_.front()->goesBack ? 1.0 : 0.0; // taken back from the mesh, not through yet
