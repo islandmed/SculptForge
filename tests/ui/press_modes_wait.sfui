@@ -1,7 +1,7 @@
 # cold (the number of points that counts as heavy is read once per process: a warm server would keep the last test's)
 # A mode switched on while a stroke still waits to be laid takes the next drag, as it does with nothing waiting: Push along curve, Line Gradient, Capture
-# from view, the Eyedropper, the Face group brush, the Mask brush, Adjust Stencil, Adjust Reference, a Polyline's points. The drag used to be painted as
-# another stroke, since App::PressTool didn't know the mode: picture_strokes_waiting went to 2. (A mode added later: the mode matrix checks that list.)
+# from view, the Eyedropper, the Face group brush, the Mask brush, Adjust Stencil, Adjust Reference, a Polyline's points. With Push, Line Gradient,
+# Capture, the Face group brush and Adjust Reference it used to be painted as another stroke: App::PressTool didn't know them, picture_strokes_waiting went to 2. (A mode added later: the mode matrix checks that list.)
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=6
 run tube_new points=-0.8,0.3,0.6|-0.3,0.5,0.85|0.3,0.1,0.95|0.8,0.3,0.6 radius=0.05 curve=true
