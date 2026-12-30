@@ -165,6 +165,17 @@ void App::drawPictureStrokesChip() {
 #endif
 }
 
+// On disk before the first stroke: a crash must find it there. Written while the pen is near, before the card begins one ahead; else by the press.
+bool App::screenFirstTrial() {
+    if (uiPrefs_.pictureTrial) return false;
+    const Uint64 t0 = SDL_GetTicksNS();
+    uiPrefs_.pictureTrial = true;
+    std::string err;
+    if (!uiConfigPath().empty()) saveUiPrefs(err);
+    SDL_Log("picture stroke: the settings written before the first one, %.1f ms, %s", msSince(t0), screenFirst_ == ScreenFirst::Off && drag_ == Drag::None ? "the pen near" : "at the press");
+    return true;
+}
+
 void App::screenFirstBegin() {
     // (Either engine: a figure of a big model counts only with all of it drawn.)
     if (doc_.mesh.vertexCount() >= heavyFrom())
@@ -199,11 +210,7 @@ void App::screenFirstBegin() {
     }
     pictureWhy_.clear();
     afterLiftFinish();
-    if (!uiPrefs_.pictureTrial) { // on disk before the first one: a crash must find it there
-        uiPrefs_.pictureTrial = true;
-        std::string err;
-        if (!uiConfigPath().empty()) saveUiPrefs(err);
-    }
+    screenFirstTrial();
     screenFirst_ = ScreenFirst::Waiting;
     pictureTool_ = std::make_shared<const PressTool>(toolNow());
     picture_ = newPictureStroke();
@@ -482,6 +489,7 @@ void App::screenFirstNear() {
     const Uint64 t1 = SDL_GetTicksNS();
     if (begun) { // Then the card's side of that, a piece a frame: the first press spent 5 ms of its frame on it.
         if (!pictureOnCard() || pictureCardBegun_ == number) return;
+        if (screenFirstTrial()) return redrawIn(0.0);
         const bool all = renderer_.pictureByDabsAhead(v.view, v.proj, int(std::ceil(3.0f * radiusPx_)) + 16); // (a dab's box, and half as much again for the pen's way)
         const double ms = msSince(t1);
         pictureCardMs_ = std::max(pictureCardMs_, ms), ++pictureCardFrames_;
