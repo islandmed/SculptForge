@@ -257,7 +257,9 @@ def changes():
 def card():
     # The card's side of a stroke's start is done ahead too, piece by piece, and is what the press would have made; without a picture taken ahead the press does it all.
     log, _ = play("card", "quick_ahead", SF_PICTURE_AHEAD="begun")
-    want("card", log, "is begun on the card, in", 3)
+    rests, begun = log.count("has its depths begun in"), log.count("is begun on the card, in") # (the pen also rests where no press follows)
+    if begun != rests or begun < 3:
+        fails.append(f"card: {begun} pictures begun on the card, of {rests} taken at rest with their depths begun")
     want("card", log, "begun on the card ahead beside begun now: alike to the bit", 3)
     want("card", log, "NOT THE SAME", 0)
     want("card", log, "moved by the card", 3)

@@ -495,7 +495,8 @@ void App::screenFirstNear() {
         pictureCardMs_ = std::max(pictureCardMs_, ms), ++pictureCardFrames_;
         if (!all) return redrawIn(0.0);
         pictureCardBegun_ = number;
-        SDL_Log("picture stroke: number %zu taken at rest is begun on the card, in %d frames, the longest piece %.1f ms", number, pictureCardFrames_, pictureCardMs_);
+        if (renderer_.pictureBegunPieces() == PictureSurface::kPieces) // (else there was nothing to begin, or no way to)
+            SDL_Log("picture stroke: number %zu taken at rest is begun on the card, in %d frames, the longest piece %.1f ms", number, pictureCardFrames_, pictureCardMs_);
         pictureCardMs_ = 0.0, pictureCardFrames_ = 0;
         return;
     }
