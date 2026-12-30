@@ -13,6 +13,11 @@ wait_idle 30
 brush_size 40
 click "Standard##brush.standard"
 wait 0.3
+# (Ctrl draws the mask's rectangle, Ctrl and Shift the one that hides: both would take the presses below)
+click "Masking"
+wait 0.3
+click "Rectangle Mask##mask.rect"
+wait 0.2
 
 # An own gesture: Ctrl and the left button turn the view.
 camera 0 0
@@ -154,10 +159,6 @@ wait_idle 30
 expect_value undo_steps == 0
 
 # And without such keys Ctrl still draws its box at once (Masking's rectangle).
-click "Masking"
-wait 0.3
-click "Rectangle Mask##mask.rect"
-wait 0.2
 camera 0 0
 wait_idle 30
 view_drag 0.39 0.50 0.50 0.55 0.3
