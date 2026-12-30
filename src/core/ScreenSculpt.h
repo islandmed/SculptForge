@@ -125,6 +125,10 @@ public:
         size_t each = 0, points = 0;
         uint64_t stamp = 0;  // of which mesh
         bool parted = false; // some of them are of no triangle
+        // Room for what the first dab writes down of all of them (Ground::was, wasNrm, first): written to once here, so that the press doesn't wait for the
+        // system to hand it over page by page (36 bytes a point). Only room: nothing in it is ever read.
+        std::vector<glm::vec3> room[3];
+        bool makeRoom(size_t more); // for that many more. True: that was all
         void start(const Mesh& mesh, size_t each);
         bool take(const Mesh& mesh, size_t rows); // that many more, if they hold. True: that was all
         bool holds(const Mesh& mesh, size_t each) const;

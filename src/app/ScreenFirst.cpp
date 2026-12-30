@@ -600,12 +600,13 @@ void App::screenFirstGather() {
         if (mesh.dirty() || mesh.changeStamp == 0 || mesh.normals.size() != mesh.vertexCount()) return; // (not with the renderer yet)
     }
     // (Whatever the brush: what a stroke is made of is set at its press, so after a Smooth it is still the Smooth's.)
-    if ((pictureTakenAll_ && doc_.sculptor.shellsKnown(mesh)) || paintMode_ || screenFirstRefusal(true)) return;
+    if ((pictureTakenAll_ && pictureTaken_.room[0].size() == pictureTaken_.who.size() && doc_.sculptor.shellsKnown(mesh)) || paintMode_ || screenFirstRefusal(true)) return;
     if (!pictureTakenAll_) {
         if (pictureTaken_.each == 0) pictureTaken_.start(mesh, groundEach(mesh));
         pictureTakenAll_ = pictureTaken_.take(mesh, size_t(1) << 17); // (some 2 ms)
         return redrawIn(0.0);
     }
+    if (!pictureTaken_.makeRoom(size_t(1) << 16)) return redrawIn(0.0); // (2.4 MB a frame)
     // Then the model's connected pieces, which a press needs too and which are found once for these triangles: some 2 ms a frame as well.
     if (mesh.dirty()) return;
     const Uint64 t0 = SDL_GetTicksNS();

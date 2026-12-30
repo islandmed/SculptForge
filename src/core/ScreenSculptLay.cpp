@@ -373,6 +373,13 @@ void ScreenSculpt::Taken::start(const Mesh& mesh, size_t every) {
     each = size_t(1) << level, points = mesh.vertexCount(), stamp = mesh.dirty() ? 0 : mesh.changeStamp, parted = false;
     const size_t rows = (points + each - 1) >> level;
     who.reserve(rows), pos.reserve(rows), nrm.reserve(rows);
+    for (std::vector<glm::vec3>& r : room) r.clear(), r.reserve(rows);
+}
+
+bool ScreenSculpt::Taken::makeRoom(size_t more) {
+    const size_t to = std::min(who.size(), room[0].size() + more);
+    for (std::vector<glm::vec3>& r : room) r.resize(to);
+    return to == who.size();
 }
 
 bool ScreenSculpt::Taken::take(const Mesh& mesh, size_t more) {
@@ -423,6 +430,8 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
         taken->take(mesh, rows);
         whole = !taken->parted;
         g->who = std::move(taken->who), g->pos = std::move(taken->pos), g->nrm = std::move(taken->nrm);
+        g->was = std::move(taken->room[0]), g->wasNrm = std::move(taken->room[1]), g->first = std::move(taken->room[2]);
+        g->was.clear(), g->wasNrm.clear(), g->first.clear(); // (empty as ever: only their room stays)
     } else {
         size(rows);
         poolFor(rows, [&](size_t from, size_t to) {
