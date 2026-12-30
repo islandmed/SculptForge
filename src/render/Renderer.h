@@ -523,7 +523,7 @@ public:
     }
     // Once a frame, before the scene is synced. calm: no pen down, no view turning.
     // drawing: the scene is drawn in these frames too (no picture stands), beside smaller shares.
-    void spreadStep(bool calm, bool drawing);
+    void spreadStep(bool calm, bool drawing, bool pressed); // pressed: a stroke began since the last frame
     bool levelsBeingMade() const { return spread_.levels.valid() && spread_.levels.wait_for(std::chrono::seconds(0)) != std::future_status::ready; }
     void spreadFinish(const char* why); // all of it now; why: for the log
     std::function<void()> spreadOver; // called in the moment the card has the stroke, or nothing is on its way any more: before anything is drawn
@@ -778,7 +778,7 @@ private:
         size_t cellsSent = 0;
         bool levelsDone = false;
         bool drawing = false; // spreadStep
-        bool handedOver = false; // in this frame: its first share goes in the next
+        SpreadFrame frame; // handedOver: in this frame, its first share goes in the next
     } spread_;
     bool coarseHold_ = false;
     size_t coarseMadeOnMain_ = 0, coarseMadeBeside_ = 0, coarseNewGrid_ = 0, coarseGivenUp_ = 0;

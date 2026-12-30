@@ -1444,11 +1444,13 @@ void App::afterLiftWatch() {
 // Once a frame, before the scene is synced (screenFirstShow).
 void App::afterLiftStep() {
     renderer_.setCoarseHold(picture_ != nullptr || drag_ == Drag::Stroke);
+    const bool pressed = strokesSeen_.anew(strokesBegun_); // (every frame, spreading or not)
     if (renderer_.spreading()) {
         const bool still = renderer_.pictureStands() && screenFirstSameView();
         // The last stroke this picture may carry is laid, or the next one waits for the thread: big shares.
         if (!pictureStrokes_.empty() || (pictureRest_ && pictureRest_->pic.strokesOn() >= PictureRest::kStrokes)) renderer_.spreadHurry(!pictureStrokes_.empty());
-        renderer_.spreadStep(still && !picture_ && drag_ == Drag::None, !renderer_.pictureStands());
+        renderer_.spreadStep(still && !picture_ && drag_ == Drag::None, !renderer_.pictureStands(), pressed);
+        if (static const bool log = std::getenv("SF_STROKE_LOG") != nullptr; log && pressed) SDL_Log("landing: no share in this press's frame");
         redrawIn(0.0);
     }
 }
@@ -1775,6 +1777,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     }
     screenFirst_ = ScreenFirst::Painting;
     drag_ = Drag::Stroke;
+    ++strokesBegun_;
     const Uint64 lift = before.lift;
     if (rest) {
         picture_->begun = doc_.sculptor.beginStroke(doc_.mesh, picture_->label, doc_.activeLayer);
