@@ -1,0 +1,1 @@
+- Symmetry on a heavy model: a stroke pressed right after opening it lands exactly where you saw it, and both sides match.

@@ -1,0 +1,58 @@
+# cold (the number of points that counts as heavy and SF_PICTURE_SYMMETRY are read once per process)
+# A mirrored stroke pressed before the mirrored points' list is there (a new model, and no second without the pen yet): done again with the list at the lay, so both
+# sides land alike and the next stroke has its pairs; undo at once and later, redo. (CMakeLists.txt: SF_PICTURE_SYMMETRY=1.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+wait 0.2
+camera 0 0
+key f
+expect_value symmetry_x == 1
+wait_idle
+interactive_strokes picture
+brush_size 60
+click "Standard##brush.standard"
+wait 1.5
+
+# With the list: as ever, laid as it was drawn.
+remember picture_press_twins had
+remember picture_strokes_redone again
+expect_value mesh_mark == 0
+stroke 0.46 0.50 0.56 0.50 0.3
+wait_value picture_strokes_laid == 1
+wait_idle
+expect_value picture_press_twins == $had+1
+expect_value picture_strokes_redone == $again
+remember mesh_moved high
+expect_value mesh_moved > 1
+
+# A new model at once after a pen: no list yet, and the same stroke.
+stroke 0.60 0.42 0.62 0.44 0.1
+run new_sphere subdivisions=4
+wait_idle
+remember mesh_state_hash none
+remember picture_press_twins had
+remember picture_strokes_laid laid
+expect_value mesh_mark == 0
+stroke 0.46 0.50 0.56 0.50 0.3
+wait_value picture_strokes_laid == $laid+1
+wait_idle
+expect_value picture_press_twins == $had
+expect_value picture_strokes_redone == $again+1
+expect_value mesh_mirror_gap_x < 0.0000001
+expect_value mesh_moved > $high*0.99
+expect_value mesh_moved < $high*1.01
+remember mesh_state_hash one
+shot 01-late
+run undo
+wait 0.2
+expect_value mesh_state_hash == $none
+run redo
+wait 0.2
+expect_value mesh_state_hash == $one
+
+# The one after it has the list.
+wait 1.5
+stroke 0.56 0.45 0.62 0.55 0.3
+wait_idle
+expect_value picture_press_twins == $had+1
+expect_value mesh_mirror_gap_x < 0.0000001

@@ -301,7 +301,7 @@ void App::screenFirstGround() {
     const size_t before = pictureTaken_.holds(doc_.mesh, picture_->press.each) ? pictureTaken_.who.size() : 0;
     // Not one with marks still waiting for the renderer: a change under the pen couldn't be told from them. That stroke is done again instead.
     const bool quiet = pictureStrokes_.empty() && !(solver_ && solver_->busy()) && !doc_.mesh.dirty() && doc_.mesh.changeStamp != 0;
-    if (picture_->copy && quiet) { // (the list from aside: 5 ms for it at most; without it the second laying puts the planes right)
+    if (picture_->copy && quiet) { // (the list from aside: 5 ms for it at most; without it the stroke is done again with it at the lay)
         if (pictureTwinsAhead_.making.valid() && pictureTwinsAhead_.making.wait_for(std::chrono::milliseconds(5)) == std::future_status::ready) screenFirstTwinsTaken();
         if (pictureTwins_ && pictureTwins_->fits(doc_.mesh, *picture_->copy)) picture_->press.twins = pictureTwins_, ++pictureTwinPresses_;
     }
@@ -869,7 +869,10 @@ void App::screenFirstLay(PictureStroke& p) {
     // A streamed level stands still until this is over, by whatever way; before that, what lies under the stroke is there in full: the pen's first ray and the
     // picture for a stroke done again read every height (the points themselves only their own, which a coarse tile has too).
     const FocusDetail::Hold still(doc_.mesh.micro ? doc_.mesh.micro->focus : nullptr);
-    if (p.pic.strokesOn() > 1 || p.pic.doubted()) {
+    // Pressed before the mirrored points' list was there: its planes were made of points without their twins. Done again with the list it lands as if that had been there,
+    // both sides each other's image to the bit. (Kept as shown they'd be a hair apart, and no later stroke would find those pairs.)
+    const bool late = p.pic.needsTwins();
+    if (p.pic.strokesOn() > 1 || p.pic.doubted() || late) {
         std::vector<glm::vec4> under;
         for (const ScreenSculpt::OnMesh& d : p.pic.onMesh(nullptr, nullptr)) under.emplace_back(d.kernel.center, 1.5f * d.reach()); // (half a radius more: asked of the mesh a dab may stand elsewhere)
         microFullNear(doc_.mesh, doc_.bvh, under);
@@ -900,6 +903,14 @@ void App::screenFirstLay(PictureStroke& p) {
     // The mirrored points, each with its twin: the pen may not wait for them, the lay does.
     pictureScratch_.twins = nullptr;
     if (p.copy) {
+        // Being made aside: that one, not a second beside it. (While strokes are laid it is this thread's: screenFirstTwins.) It never lands without: its points would have no twins for good.
+        if (PictureTwinsAhead& a = pictureTwinsAhead_; a.making.valid() && a.stamp == doc_.mesh.triangleStamp && a.copy.m == p.copy->m && a.copy.pivot == p.copy->pivot && (!pictureTwins_ || !pictureTwins_->fits(doc_.mesh, *p.copy))) {
+            const Uint64 t1 = SDL_GetTicksNS();
+            while (a.making.wait_for(std::chrono::milliseconds(2)) != std::future_status::ready)
+                if (stopped()) return;
+            pictureTwins_ = a.making.get(), pictureTwinsAt_ = a.change;
+            SDL_Log("picture stroke: waited %.1f ms at the lay for the mirrored points' list", msSince(t1));
+        }
         if (!pictureTwins_ || !pictureTwins_->fits(doc_.mesh, *p.copy)) {
             const Uint64 t1 = SDL_GetTicksNS();
             pictureTwins_ = ScreenSculpt::twins(doc_.mesh, *p.copy);
@@ -909,9 +920,9 @@ void App::screenFirstLay(PictureStroke& p) {
         pictureScratch_.twins = pictureTwins_.get();
         pictureTwinsCurrent_ = pictureTwinsAt_ == doc_.mesh.changeStamp;
     }
-    if (p.pic.strokesOn() > 1 || p.pic.doubted()) {
+    if (p.pic.strokesOn() > 1 || p.pic.doubted() || late) {
         ++pictureSeconds_;
-        const bool crosses = p.pic.crosses() || p.pic.doubted();
+        const bool crosses = p.pic.crosses() || p.pic.doubted() || late;
         if (crosses && !keep) {
             pictureAgainRuns_ = AgainRuns::Now;
             // The second time leaves the covered faces out too, asked of the mesh as it is now: by rays, its picture from the mesh covers only its box.

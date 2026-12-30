@@ -1603,3 +1603,87 @@ TEST(screen_sculpt_a_walk_is_not_kept_past_what_the_dabs_have_moved) {
         }
     ScreenSculpt::kEnough = enough;
 }
+
+// Pressed before the mesh's list of twins was there (28M: some seconds after opening), a mirrored stroke is done again with it at the lay: it lands where it was shown and
+// where the same stroke with the list does, both sides each other's image to the bit, so the strokes after it find their pairs.
+TEST(screen_sculpt_a_mirrored_stroke_begun_before_its_twins_is_done_again_with_them) {
+    Ball ball(3);
+    ball.mesh = makeQuadSphere(200, 2.0f);
+    ball.mesh.recomputeAllNormals(), ball.mesh.clearDirty();
+    const Mesh& mesh = ball.mesh;
+    const SymCopy copy{glm::mat3(glm::vec3(-1.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f))};
+    const std::shared_ptr<const ScreenSculpt::Twins> twins = ScreenSculpt::twins(mesh, copy);
+    BVH tree;
+    tree.build(mesh);
+    const std::vector<float> depth = ball.cast(mesh);
+    const float mid = 0.5f * kSize, px = ball.v.proj[1][1] * 0.5f * kSize / 5.0f; // pixels per unit, about
+    // What a mask on the pen's side alone holds: half there, softly.
+    const ScreenSculpt::Weight held = [&](uint32_t v) { return mesh.positions[v].x > 0.0f ? std::clamp(0.5f + 4.0f * mesh.positions[v].y, 0.0f, 1.0f) : 1.0f; };
+    std::vector<float> weights(mesh.vertexCount());
+    for (uint32_t v = 0; v < weights.size(); ++v) weights[v] = held(v);
+    float worst = 0.0f, today = 0.0f;
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay})
+        for (const float radius : {25.0f, 90.0f})
+            for (const bool across : {false, true})
+                for (const bool mask : {false, true}) {
+                    ScreenSculpt::Dab d;
+                    d.radius = radius, d.strength = 0.6f, d.brush = brush;
+                    const glm::vec2 a = across ? glm::vec2(mid - 50.0f, mid - 25.0f) : glm::vec2(mid + 95.0f, mid - 40.0f), b = across ? glm::vec2(mid + 45.0f, mid + 30.0f) : glm::vec2(mid + 80.0f, mid + 45.0f);
+                    d.x = a.x, d.y = a.y;
+                    const auto press = [&](bool list) {
+                        ScreenSculpt::Press p{4, d, mask ? held : ScreenSculpt::Weight(), false, {}, {}, {}, {}, {}};
+                        if (list) p.twins = twins;
+                        return p;
+                    };
+                    const auto drawn = [&](ScreenSculpt& pic, bool list) {
+                        CHECK(pic.begin(ball.v, depth) && pic.mirror(copy));
+                        pic.ground(mesh, press(list));
+                        ball.draw(pic, d, a, b);
+                        CHECK(pic.needsTwins() == !list);
+                    };
+                    const auto landed = [&](ScreenSculpt& pic) {
+                        ScreenSculpt::Scratch scratch;
+                        scratch.twins = twins.get();
+                        if (mask) scratch.weights = weights;
+                        std::vector<uint32_t> points;
+                        std::vector<glm::vec3> moves, at = mesh.positions;
+                        pic.lay(mesh, scratch, points, moves);
+                        CHECK(!points.empty());
+                        for (size_t i = 0; i < points.size(); ++i) at[points[i]] += moves[i];
+                        return at;
+                    };
+                    const auto apart = [&](const std::vector<glm::vec3>& p, const std::vector<glm::vec3>& q) {
+                        float most = 0.0f;
+                        for (size_t i = 0; i < p.size(); ++i) most = std::max(most, glm::distance(p[i], q[i]) * px);
+                        return most;
+                    };
+                    ScreenSculpt good, late, anew;
+                    drawn(good, true), drawn(late, false);
+                    CHECK(late.again(anew, mesh, press(true), Ball::by(mesh, tree)) == ScreenSculpt::Again::Done);
+                    CHECK(!anew.needsTwins() && anew.stand());
+                    const std::vector<glm::vec3> with = landed(good), done = landed(anew), before = landed(late);
+                    // (Where it was shown: the press's own dabs, walked point by point.)
+                    std::vector<glm::vec3> shown = mesh.positions;
+                    if (!mask) {
+                        const std::vector<const ScreenSculpt*> all{&late};
+                        const ScreenSculpt::Waiting w = ScreenSculpt::waiting(all);
+                        for (size_t i = 0; i < shown.size(); ++i) {
+                            glm::vec3 n = mesh.normals[i];
+                            ScreenSculpt::waitedMove(w, shown[i], n);
+                        }
+                    }
+                    size_t lost = 0, pairs = 0;
+                    if (!mask) // (one side held: they part there, as with today's brush)
+                        for (uint32_t i = 0; i < done.size(); ++i)
+                            if (const uint32_t t = twins->of[i]; t != i) ++pairs, lost += !(done[t] == copy.point(done[i]));
+                    const float height = apart(with, mesh.positions), beside = apart(with, done), off = mask ? 0.0f : apart(shown, done), was = mask ? apart(with, before) : apart(shown, before);
+                    std::printf("  %s, %.0f px, %s%s: %.2f px high; shown | landed %s px, with the list | without %.6f px (not done again: %.4f); %zu of %zu pairs lost\n", brush == BrushType::Clay ? "Clay" : "Standard", double(radius),
+                                across ? "across" : "beside", mask ? ", a mask on one side" : "", double(height), mask ? "(not looked at)" : std::to_string(off).c_str(), double(beside), double(was), lost, pairs);
+                    CHECK(lost == 0);
+                    CHECK(height > 1.0f);
+                    CHECK(beside < 0.01f && off < 0.1f);
+                    worst = std::max({worst, beside, off}), today = std::max(today, was);
+                }
+    std::printf("  at most %.4f px; not done again %.4f px\n", double(worst), double(today));
+    CHECK(today > 0.2f); // (else none of these cases would show a stroke that isn't done again)
+}
