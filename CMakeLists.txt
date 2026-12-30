@@ -3824,7 +3824,10 @@ if(SCULPTFORGE_BUILD_TESTS)
       add_test(NAME ui_picture_stroke_quick COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
                                                     $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                     ${CMAKE_CURRENT_BINARY_DIR}/quick-take)
-      set_tests_properties(ui_picture_stroke_quick PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
+      add_test(NAME ui_picture_stroke_quick_parts COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
+                                                          $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
+                                                          ${CMAKE_CURRENT_BINARY_DIR}/quick-parts-take quick_parts)
+      set_tests_properties(ui_picture_stroke_quick ui_picture_stroke_quick_parts PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
       # Undo of a stroke that waits for the mesh: what every frame after it shows.
       add_test(NAME ui_picture_stroke_undo COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_undo_take.py
                                                    $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
@@ -3838,6 +3841,10 @@ if(SCULPTFORGE_BUILD_TESTS)
       add_test(NAME ui_undo_while_landing_mirror COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_while_landing_mirror.sfui --benchmark-no-video
                --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-while-landing_mirror.csv --size 1280x720)
       set_tests_properties(ui_undo_while_landing_mirror PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1;SF_PICTURE_SYMMETRY=1")
+      add_test(NAME ui_undo_while_landing_mirror_clay COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_while_landing_mirror_clay.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-while-landing_mirror_clay.csv --size 1280x720)
+      set_tests_properties(ui_undo_while_landing_mirror_clay PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
         "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1;SF_PICTURE_SYMMETRY=1")
       add_test(NAME ui_undo_while_landing_opened COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_while_landing_opened.sfui --benchmark-no-video
                --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-while-landing_opened.csv --size 1280x720)
@@ -3857,6 +3864,10 @@ if(SCULPTFORGE_BUILD_TESTS)
                --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-at-once_mirror.csv --size 1280x720)
       set_tests_properties(ui_undo_at_once_mirror PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
         "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1;SF_PICTURE_SYMMETRY=1")
+      add_test(NAME ui_undo_at_once_mirror_clay COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_at_once_mirror_clay.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-at-once_mirror_clay.csv --size 1280x720)
+      set_tests_properties(ui_undo_at_once_mirror_clay PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1;SF_PICTURE_SYMMETRY=1")
       # The picture taken while the pen rests: the same as at the press, once a rest; thrown away as soon as anything it shows has changed.
       add_test(NAME ui_picture_stroke_ahead COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
                                                     $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
@@ -3872,7 +3883,7 @@ if(SCULPTFORGE_BUILD_TESTS)
                                                                  ${CMAKE_CURRENT_BINARY_DIR}/ahead-changes-seen-take blind)
       set_tests_properties(ui_picture_stroke_ahead_changes_seen PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
       # Presses on a turned view, and where a waiting stroke has carved the outline in, also with an undo between.
-      foreach(part turned turned_more outline undone)
+      foreach(part turned turned_more outline outline_seen undone undone_mirror)
         add_test(NAME ui_picture_stroke_${part} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
                                                         $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                         ${CMAKE_CURRENT_BINARY_DIR}/${part}-take ${part})
@@ -3884,10 +3895,12 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_tests_properties(ui_picture_stroke_materials PROPERTIES LABELS ui TIMEOUT 900 RUN_SERIAL TRUE)
       # ... with Spray and the two stamps, also pressed while the stroke before is being laid.
       add_test(NAME ui_picture_stroke_types COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_types_take.py
-                                                    $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/types-take spray drag_stamp)
+                                                    $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/types-take spray drag_outline)
       add_test(NAME ui_picture_stroke_types_2 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_types_take.py
-                                                      $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/types-take-2 slide_stamp drag_outline)
-      set_tests_properties(ui_picture_stroke_types ui_picture_stroke_types_2 PROPERTIES LABELS ui TIMEOUT 900 RUN_SERIAL TRUE)
+                                                      $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/types-take-2 slide_stamp)
+      add_test(NAME ui_picture_stroke_types_3 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_types_take.py
+                                                      $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/types-take-3 drag_stamp)
+      set_tests_properties(ui_picture_stroke_types ui_picture_stroke_types_2 ui_picture_stroke_types_3 PROPERTIES LABELS ui TIMEOUT 900 RUN_SERIAL TRUE)
       add_test(NAME bench_pack_run COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_pack_run.py $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/bench-pack-run)
       set_tests_properties(bench_pack_run PROPERTIES LABELS ui TIMEOUT 900 RUN_SERIAL TRUE)
       add_test(NAME bench_scene_names COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_scene_names.py $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/bench-scene-names)
