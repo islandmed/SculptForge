@@ -38,7 +38,8 @@ Mesh balls(bool two, int side) {
 constexpr float kAngle = 0.5f; // radians, of a view in perspective
 bool near = false;             // ... which this test has now
 bool masked = false;           // ... and the points above the middle are held, softly
-float heldAt(const glm::vec3& p) { return masked ? std::clamp(0.5f - 8.0f * p.y, 0.0f, 1.0f) : 1.0f; }
+bool seam = false;             // the strokes lie over x = 0 instead, and it's the points right of it that are held
+float heldAt(const glm::vec3& p) { return seam ? std::clamp(0.5f - 8.0f * p.x, 0.0f, 1.0f) : masked ? std::clamp(0.5f - 8.0f * p.y, 0.0f, 1.0f) : 1.0f; }
 bool twice = false;            // ... and every stroke has its image across x = 0
 bool card = true;              // the picture is the card's, as in the app nearly always; else worked out here
 glm::vec3 eye() { return {0.0f, 0.0f, near ? 5.2f : 4.0f}; }
@@ -86,6 +87,7 @@ struct Waiting {
     bool carved;
 
     explicit Waiting(bool down, bool two = true, int side = 160) : start(balls(two, side)), carved(down) {
+        if (seam) edge = 0.5f * kWide;
         tree.build(m);
         depth = picture(m, tree, view());
         ScreenSculpt first;
@@ -93,7 +95,7 @@ struct Waiting {
         ScreenSculpt::Scratch scratch;
         std::vector<float> weights;
         for (const glm::vec3& p : start.positions) weights.push_back(heldAt(p));
-        if (masked) scratch.weights = weights;
+        if (masked || seam) scratch.weights = weights;
         first.lay(m, scratch, points, moves);
         laid = m;
         for (size_t i = 0; i < points.size(); ++i) laid.positions[points[i]] += moves[i];
@@ -106,7 +108,7 @@ struct Waiting {
         CHECK(first.begin(view(), depth));
         first.roam();
         if (twice) CHECK(first.mirror(acrossX()));
-        first.ground(start, 4, nullptr, masked ? held() : ScreenSculpt::Weight{});
+        first.ground(start, 4, nullptr, masked || seam ? held() : ScreenSculpt::Weight{});
         for (int i = 0; i < 12; ++i) CHECK(first.dab(dabAt(edge - 10.0f, mid + float(i) - 6.0f, 90.0f, carved)));
     }
     // Where the next stroke's press lands, and how far that is from the mesh's own there, in the brush's radius.
@@ -212,6 +214,20 @@ TEST(screen_sculpt_a_press_on_a_masks_edge_a_waiting_stroke_moved_lands_where_th
         CHECK(worst < 0.05f);
     }
     masked = false;
+}
+
+// With a mirror image each waiting dab moves the points on the other side too, by what the mask leaves of them there.
+TEST(screen_sculpt_a_press_on_a_masks_edge_under_a_waiting_stroke_and_its_mirror_image_lands_where_the_mesh_has_it) {
+    seam = twice = true;
+    for (const bool carved : {false, true}) {
+        Waiting w(carved, false);
+        const auto now = std::make_shared<MeshNow>(w.m, false, w.held());
+        float worst = 0.0f;
+        for (float x = w.edge - 70.0f; x < w.edge + 70.0f; x += 3.7f) worst = std::max(worst, w.apart(x, now));
+        std::printf("  on a mask's edge along the mirror, %s: farthest from the mesh %.4f of the brush\n", carved ? "carved" : "raised", double(worst));
+        CHECK(worst < 0.05f);
+    }
+    seam = twice = false;
 }
 
 TEST(screen_sculpt_a_press_at_an_edge_lands_the_same_before_while_and_after_the_stroke_before_goes_onto_the_mesh) {

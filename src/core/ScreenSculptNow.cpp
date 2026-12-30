@@ -152,7 +152,7 @@ struct ScreenSculpt::AtEdge {
             const OnMesh& d = g.past[i];
             const bool normals = d.rule && d.rule->normals;
             if (normals && !c.turned) p.normal = normal(v), c.turned = true; // (asked for only by a dab that reads it)
-            const OnMesh::Image image{g.images[i].get()};
+            const OnMesh::Image image{g.images[i].get(), p.weight}; // (held on this side is held for the image too)
             d.take(p, normals, glm::vec3(0.0f), image.copy ? &image : nullptr);
         }
         c.done = g.past.size();
