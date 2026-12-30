@@ -656,6 +656,23 @@ bool ScreenSculpt::goOnWith(Points& points, const Dab& brush) {
     return true;
 }
 
+// By number, as std::sort has them, in a tenth of its time: a list is some twenty thousand, made anew for many a dab.
+static void byNumber(std::vector<uint32_t>& all, std::vector<uint32_t>& room) {
+    if (all.size() < 2048) {
+        std::sort(all.begin(), all.end());
+        return;
+    }
+    room.resize(all.size());
+    for (int shift = 0; shift < 32; shift += 11) {
+        std::array<uint32_t, 2048> at{};
+        for (const uint32_t v : all) ++at[(v >> shift) & 2047u];
+        uint32_t sum = 0;
+        for (uint32_t& n : at) sum += std::exchange(n, sum);
+        for (const uint32_t v : all) room[at[(v >> shift) & 2047u]++] = v;
+        all.swap(room);
+    }
+}
+
 bool ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step, size_t most) {
     const Step set(step);
     const uint32_t level = set.level;
@@ -702,7 +719,7 @@ bool ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step, s
             };
             std::sort(a.around.begin(), a.around.end(), [&](uint32_t x, uint32_t y) { return place(x) < place(y); });
         } else {
-            std::sort(a.around.begin(), a.around.end());
+            byNumber(a.around, a.sorting);
         }
         a.around.erase(std::unique(a.around.begin(), a.around.end()), a.around.end());
         a.twin.clear();
@@ -726,9 +743,16 @@ bool ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step, s
     weights.clear(), leans.clear(), others.clear(), otherLeans.clear();
     std::vector<uint32_t>& next = g.once;
     next.clear();
+    // Tens of thousands a dab where a stroke is done again, so each is looked at on the threads, and what they found is gathered in the list's own order.
+    constexpr size_t kLook = 1024;
+    std::vector<uint8_t>& here = a.here;
+    here.resize(a.around.size());
+    poolFor(a.around.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) here[i] = near(mesh.positions[a.around[i]], wide);
+    }, kLook);
     for (size_t i = 0; i < a.around.size(); ++i) { // (of the list, those that may have come here)
         const bool pair = twins && a.twin[i] == i + 1; // (the next one is its twin: both or none)
-        if (near(mesh.positions[a.around[i]], wide) || (pair && near(mesh.positions[a.around[i + 1]], wide))) {
+        if (here[i] || (pair && here[i + 1])) {
             next.push_back(a.around[i]);
             if (pair) next.push_back(a.around[i + 1]);
         }
@@ -740,30 +764,38 @@ bool ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step, s
     if (twins) picker_->ask(next, image, reach);
     g.twice = g.sides = twins != nullptr, g.twin.clear();
     if (twins) g.copy = copy_;
-    size_t second = 0; // the twin of the one before, which has let it in
+    here.resize(next.size());
+    poolFor(next.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) here[i] = near(picker_->place(next[i]), reach);
+    }, kLook);
+    std::vector<uint32_t>& taken = a.taken; // where in `next` those are that are under the brush, in its order
+    taken.clear();
     for (size_t i = 0; i < next.size(); ++i) {
-        const uint32_t v = next[i];
-        const bool let = second > 0 && second == i;
-        if (!let) {
-            const uint32_t t = twins ? twins->at(mesh, v) : v;
-            const bool pair = t != v;
-            // (its normal is asked only here: with many dabs on, most of these lie outside)
-            if (!near(picker_->place(v), reach) && !(pair && near(picker_->place(t), reach))) {
-                i += pair;
-                continue;
-            }
-            if (pair) second = i + 1;
-            if (twins) g.twin.push_back(uint32_t(g.who.size()) + pair);
-        } else {
-            g.twin.push_back(uint32_t(g.who.size()) - 1);
+        const bool pair = twins && twins->at(mesh, next[i]) != next[i]; // (the next one is its twin: both or none)
+        if (here[i] || (pair && here[i + 1])) {
+            const uint32_t at = uint32_t(taken.size());
+            taken.push_back(uint32_t(i));
+            if (pair) taken.push_back(uint32_t(i + 1));
+            if (twins) g.twin.push_back(at + pair);
+            if (pair) g.twin.push_back(at);
         }
-        const Picker::Stands p = picker_->point(v);
-        g.who.push_back(v), g.pos.push_back(p.x), g.nrm.push_back(p.normal);
-        // The start, for planeOn()'s thin Parts: the mesh stands as the press found it. (A stroke that follows one still waiting for the mesh has no mesh to ask.)
-        g.was.push_back(mesh.positions[v]), g.wasNrm.push_back(mesh.normals[v]);
-        if (weighs) weights.push_back(p.weight), leans.push_back(p.lean);
-        if (weighs && twins) others.push_back(p.otherWeight), otherLeans.push_back(p.otherLean);
+        i += pair;
     }
+    const size_t count = taken.size();
+    g.who.resize(count), g.pos.resize(count), g.nrm.resize(count), g.was.resize(count), g.wasNrm.resize(count);
+    if (weighs) weights.resize(count), leans.resize(count);
+    if (weighs && twins) others.resize(count), otherLeans.resize(count);
+    poolFor(count, [&](size_t b, size_t e) {
+        for (size_t k = b; k < e; ++k) { // (a normal is asked only here: with many dabs on, most of the list lies outside)
+            const uint32_t v = next[taken[k]];
+            const Picker::Stands p = picker_->point(v);
+            g.who[k] = v, g.pos[k] = p.x, g.nrm[k] = p.normal;
+            // The start, for planeOn()'s thin Parts: the mesh stands as the press found it. (A stroke that follows one still waiting for the mesh has no mesh to ask.)
+            g.was[k] = mesh.positions[v], g.wasNrm[k] = mesh.normals[v];
+            if (weighs) weights[k] = p.weight, leans[k] = p.lean;
+            if (weighs && twins) others[k] = p.otherWeight, otherLeans[k] = p.otherLean;
+        }
+    }, kLook);
     g.of = n, g.dense = g.who.size(), g.each = g.thin = size_t(1) << level;
     g.know(mesh, {}, a.edges);
     g.weights = std::move(weights), g.leans = std::move(leans), g.others = std::move(others), g.otherLeans = std::move(otherLeans);

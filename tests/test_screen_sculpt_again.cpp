@@ -12,6 +12,7 @@
 #include "core/ScreenSculpt.h"
 #include "core/Stroke.h"
 #include "core/Symmetry.h"
+#include "core/ThreadPool.h"
 
 #include <thread>
 #include <filesystem>
@@ -24,6 +25,7 @@
 #include <iterator>
 #include <map>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -1210,4 +1212,61 @@ TEST(screen_sculpt_a_pen_that_slides_from_sparse_ground_into_dense_asks_for_no_m
             CHECK(fewest >= 100);
         }
     ScreenSculpt::kEnough = enough;
+}
+
+// Of a dense model a dab asks for some twenty thousand points, looked at and taken on the threads: the planes are those of one thread, to the bit, with and without
+// an image, with and without a mask of its own on each side.
+TEST(screen_sculpt_a_dabs_points_asked_on_many_threads_are_those_of_one) {
+    const Ball ball(8); // (650000 points, some 20000 under the brush)
+    const float mid = kSize * 0.5f;
+    Symmetry sym;
+    sym.x = true;
+    const SymCopy copy = symmetryCopies(sym)[1];
+    Mesh model = ball.mesh;
+    model.clearDirty();
+    BVH tree;
+    tree.build(model);
+    tree.addVertexOwners(model);
+    const auto twins = ScreenSculpt::twins(model, copy);
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
+    const ScreenSculpt::Weight mask = [&](uint32_t v) { return std::clamp(0.6f + 2.0f * model.positions[v].y, 0.0f, 1.0f); };
+    const ScreenSculpt::Weight imageMask = [&](uint32_t v) { return std::clamp(0.5f - 2.0f * model.positions[v].y, 0.0f, 1.0f); };
+    for (const bool mirrored : {false, true})
+        for (const bool masked : {false, true})
+            for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+                std::vector<ScreenSculpt::OnMesh> dabs[2];
+                size_t reached[2] = {};
+                for (const bool many : {false, true}) {
+                    std::optional<PoolInline> one;
+                    if (!many) one.emplace();
+                    ScreenSculpt::Dab d;
+                    d.radius = 50.0f, d.strength = 0.8f, d.brush = brush, d.x = mid + 30.0f, d.y = mid - 40.0f;
+                    ScreenSculpt pic;
+                    CHECK(pic.begin(ball.v, ball.cast(model)));
+                    pic.roam();
+                    if (mirrored) CHECK(pic.mirror(copy));
+                    ScreenSculpt::Press press{64, d, masked ? mask : ScreenSculpt::Weight{}, false, {}, {}, {}};
+                    if (mirrored) press.imageWeight = masked ? imageMask : ScreenSculpt::Weight{}, press.twins = twins;
+                    pic.pickWith(std::make_shared<PicturePick>(from, model, tree, press.weight, press.atReach, press.imageWeight, press.imageAtReach));
+                    pic.ground(model, press);
+                    for (int i = 0; i < 6; ++i, d.x += 4.0f, d.y += 7.0f) CHECK(pic.dab(d));
+                    CHECK(pic.asks() && pic.scarce() == 0);
+                    reached[many] = pic.gathered().reached, dabs[many] = pic.onMesh(nullptr, nullptr);
+                }
+                CHECK(reached[0] == reached[1] && reached[0] > 4 * 4096); // (enough for the threads)
+                CHECK(dabs[0].size() == 6 && dabs[1].size() == 6);
+                size_t unlike = 0;
+                for (size_t i = 0; i < std::min(dabs[0].size(), dabs[1].size()); ++i) {
+                    const PlaneKernel &a = dabs[0][i].kernel, &b = dabs[1][i].kernel;
+                    unlike += !(a.areaNormal == b.areaNormal && a.areaCenter == b.areaCenter && a.center == b.center && dabs[0][i].uneven == dabs[1][i].uneven);
+                    if (dabs[0][i].uneven && dabs[1][i].uneven) {
+                        const PlaneKernel p = dabs[0][i].other().kernel, q = dabs[1][i].other().kernel;
+                        unlike += !(p.areaNormal == q.areaNormal && p.areaCenter == q.areaCenter);
+                    }
+                }
+                std::printf("  %s%s%s: %zu points under the last dab, %zu planes unlike\n", brushName(brush), mirrored ? ", mirrored" : "", masked ? ", a mask" : "", reached[1], unlike);
+                CHECK(unlike == 0);
+            }
 }

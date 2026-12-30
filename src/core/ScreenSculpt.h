@@ -380,7 +380,7 @@ public:
             float otherWeight = 1.0f;                    // the same two for a mirrored stroke's image (Press::imageWeight, imageAtReach)
             glm::vec3 otherLean{0.0f};
         };
-        virtual Stands point(uint32_t v) = 0;
+        virtual Stands point(uint32_t v) = 0; // (this and place(): on several threads at once, each for points of its own, once ask() has had them)
         virtual glm::vec3 place(uint32_t v) = 0; // its x alone
         // These are next, each once: made ready on all threads, their normals only where they are within `radius` of `centre` now.
         virtual void ask(std::span<const uint32_t> points, const glm::vec3& centre, float radius) = 0;
@@ -588,6 +588,8 @@ private:
         std::shared_ptr<const Twins> twins; // with an image: `around` is also those near the place's image, and no point without its twin
         std::vector<uint32_t> twin;         // where in `around` that is; itself: none
         Ground near;        // of the dab in hand
+        std::vector<uint32_t> sorting, taken; // (room for gather())
+        std::vector<uint8_t> here;
     } asking_;
     std::shared_ptr<const Twins> pairs_; // (while ground() runs: for asking_)
     // asking_.near for a dab there: that set. False, and nothing asked yet: it lists more than `most`.
