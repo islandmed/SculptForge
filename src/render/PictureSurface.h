@@ -14,6 +14,7 @@
 
 #include <array>
 #include <span>
+#include <vector>
 
 namespace sf {
 
@@ -54,6 +55,7 @@ public:
     // missing, with any other all of it. stale(): what is in those textures has changed.
     bool beginAhead(const Held& held, int side);
     void stale() { pieces_ = 0; }
+    std::vector<float> begunWith() const; // (the test: every point, normal and kept point as the card has them)
     int begunPieces() const { return pieces_; } // (for the log and the tests)
     static constexpr int kPieces = 3;
     static constexpr int kPrograms = 4;

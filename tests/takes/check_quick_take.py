@@ -212,6 +212,15 @@ def ahead():
     want("ahead", log, "(begun ahead)", 3)
     want("ahead", log, "begun now: alike to the bit", 3)
     want("ahead", log, "NOT THE SAME", 0)
+    # The card's side of a stroke's start is done ahead too, piece by piece, and is what the press would have made; without a picture taken ahead the press does it all.
+    log, _ = play("card", "quick_ahead", SF_PICTURE_AHEAD="begun")
+    want("card", log, "is begun on the card, in", 3)
+    want("card", log, "begun on the card ahead beside begun now: alike to the bit", 3)
+    want("card", log, "NOT THE SAME", 0)
+    want("card", log, "moved by the card", 3)
+    log, _ = play("not-near", "quick_ahead", SF_PICTURE_AHEAD="0")
+    want("not-near", log, "is begun on the card, in", 0)
+    want("not-near", log, "moved by the card", 3)
     log, _ = play("rest", "quick_ahead_rest")
     want("rest", log, "taken at rest: the view and the model's facts", 2)
     want("rest", log, "skipped (a take checks", 0)
@@ -244,6 +253,13 @@ def changes():
     want("changes", log, "NOT THE SAME", 0)
     if "taken now: the same to the bit" not in log:
         fails.append("changes: no picture was taken ahead at all")
+    log, _ = play("card-changes", "quick_ahead_changes", SF_PICTURE_AHEAD="begun")
+    want("card-changes", log, "NOT THE SAME", 0)
+    if "begun on the card ahead beside begun now: alike to the bit" not in log:
+        fails.append("card-changes: nothing was begun on the card ahead")
+    log, _ = play("card-old", "quick_ahead_changes", SF_PICTURE_AHEAD="begun-old") # (never thrown away: the same check must see an old one, after the undo)
+    if "beside begun now: NOT THE SAME" not in log:
+        fails.append("card-old: the check doesn't see what was begun on the model before the undo")
     log, _ = play("blind", "quick_ahead_changes", SF_PICTURE_AHEAD="blind") # (without the count of uploads the same check must see an old picture)
     if "NOT THE SAME" not in log:
         fails.append("blind: the check doesn't see a Lit Sphere's contents changed")

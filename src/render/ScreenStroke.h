@@ -99,6 +99,7 @@ private:
     bool movedReady_ = false;
     GLuint prog_ = 0, vao_ = 0, fbo_ = 0, color_ = 0, depth_ = 0, moved_ = 0;
     bool drawFacts(const std::function<bool()>& draw);
+    void drawnOver();
     PictureSurface::Held heldFor(const glm::mat4& view, const glm::mat4& proj, bool weights) const;
     bool makeProgram();
     ProgramMaking making_;

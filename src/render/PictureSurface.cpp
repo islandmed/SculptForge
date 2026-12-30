@@ -610,6 +610,19 @@ bool PictureSurface::beginAhead(const Held& held, int side) {
     return false;
 }
 
+std::vector<float> PictureSurface::begunWith() const {
+    const size_t n = size_t(place_.w) * size_t(place_.h) * 4;
+    std::vector<float> all(3 * n);
+    size_t k = 0;
+    gl::PixelStorei(GL_PACK_ALIGNMENT, 4);
+    for (const Texture* t : {&place_, &normal_, &began_}) {
+        gl::BindFramebuffer(GL_READ_FRAMEBUFFER, t->fbo);
+        gl::ReadPixels(0, 0, t->w, t->h, GL_RGBA, GL_FLOAT, all.data() + n * k++);
+    }
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    return all;
+}
+
 bool PictureSurface::begin(const Held& held) {
     if (pieces_ != 0 && !(held == held_)) pieces_ = 0;
     bool whole = true;
