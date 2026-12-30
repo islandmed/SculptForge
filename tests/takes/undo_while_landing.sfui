@@ -1,6 +1,8 @@
 # Undo while the stroke is on its way from the mesh to the graphics card: its points have moved, are being packed, are packed. It is gone at once, and the mesh is what
 # it was, to the bit; so is what a redo, the next stroke, or another undo then makes of it, also while it is still being put back.
 # (SF_PICTURE_HOLD: the laying thread waits in that stage until Undo has come; "back": it waits after putting the points back, until told.)
+# KEEP this one whole: Standard and then Clay in one app. The other undo takes (undo_at_once*, undo_while_landing_mirror*) play each brush in an app of its own, so only here does
+# the second brush come after the first one's strokes and undos.
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=7
 camera 0 0
