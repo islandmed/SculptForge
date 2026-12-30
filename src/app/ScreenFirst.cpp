@@ -1756,8 +1756,9 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     picture_->from = screenFirstPickFrom(picture_->pic); // (for when it is done again: the mesh is being moved now)
     picture_->press = before.press, picture_->press.brush = press; // (one model, one picture: all the rest is the same)
     if (!anew && pictureByCard_) picture_->pic.roam(), renderer_.pictureNextStroke();
-    // (A new drawing of the same view, for a place carved away: the points and the dabs since go along. Of a turned view it has none, and the mesh isn't asked.)
-    const bool goesOn = !anew || ((before.pic.thinned() || before.pic.grounded(press)) && picture_->pic.goesOnFrom(before.pic));
+    // (A new drawing, of a turned view or for a place carved away: the points and the dabs since go along. A dab's plane from the pixels alone lacks what the eye doesn't
+    // see and weighs the rest by its size, not by its points: 22 degrees off at a temple.)
+    const bool goesOn = !anew || picture_->pic.goesOnFrom(before.pic, &press);
     if (copy && picture_->pic.mirror(*copy)) picture_->copy = copy;
     picture_->points = goesOn ? before.points : std::make_shared<PicturePoints>();
     if (goesOn) picture_->now = before.now, picture_->pic.withMesh(before.now);

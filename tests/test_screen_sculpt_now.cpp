@@ -296,7 +296,7 @@ TEST(screen_sculpt_a_stroke_on_a_new_drawing_of_the_same_view_goes_on_with_the_p
         turned.view = glm::rotate(turned.view, 0.1f, glm::vec3(0.0f, 1.0f, 0.0f));
         CHECK(other.begin(turned, drawing));
         other.roam();
-        CHECK(!other.goesOnFrom(first[0]) && other.groundPoints() == 0);
+        CHECK(other.goesOnFrom(first[0]) && other.groundPoints() == first[0].groundPoints()); // (the points are the model's: the view doesn't matter)
     }
 }
 

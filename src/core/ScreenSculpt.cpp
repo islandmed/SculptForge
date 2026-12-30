@@ -112,9 +112,21 @@ void ScreenSculpt::after(const ScreenSculpt& b) {
     if (ground_ && ground_->asked) ground_->asked->of = {}, ground_->asked->ofImage = {}, doubt();
 }
 
-bool ScreenSculpt::goesOnFrom(const ScreenSculpt& b) {
-    if (!roams_ || dabs() || !b.ground_ || b.ground_->seen.size() != z0_.size() || v_.width != b.v_.width || v_.view != b.v_.view || v_.proj != b.v_.proj) return false;
+bool ScreenSculpt::goesOnFrom(const ScreenSculpt& b, const Dab* brush) {
+    if (!roams_ || dabs() || !b.ground_) return false;
     if (b.ground_->strokes.size() + 1 != size_t(b.strokesOn_)) return false; // (a stroke since taken back has moved them)
+    // A point lies on the model, whatever the view. What is known of them by the old one goes: all there are in the view, and where on the picture each one is.
+    if (b.ground_->seen.size() != z0_.size() || v_.width != b.v_.width || v_.view != b.v_.view || v_.proj != b.v_.proj) {
+        Ground& g = *b.ground_;
+        if (g.denseBeside > 0.0f) g.denseBeside = g.denseRadius = 0.0f;
+        g.byPixel.reset();
+    }
+    if (brush && !b.ground_->few) {
+        ground_ = b.ground_;
+        const bool enough = grounded(*brush);
+        ground_.reset();
+        if (!enough) return false;
+    }
     after(b);
     ground_->seen = z0_, ground_->drawn = ground_->past.size(); // (this drawing has them all)
     return true;
