@@ -712,7 +712,7 @@ jobs:
       - name: Every source without the precompiled headers (the packages' compiler and standard library)
         run: python3 tools/ci/iwyu_lite.py --build build -j 4 --all
 
-  # All parts of the matrix together ran the whole test list, no test twice, none in a part that was cut, no part over 55 minutes (a warning on main and staging)
+  # All parts of the matrix together ran the whole test list, no test twice, none in a part that was cut, no part over 55 minutes (only a warning on main, staging and try/ branches)
   # (12-28: five parts were cut by the 75 minute limit, and only their logs told how far they had come).
   parts:
     name: All parts together
