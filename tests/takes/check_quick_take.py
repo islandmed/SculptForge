@@ -3,9 +3,10 @@
 # ui_picture_stroke_turned, ui_picture_stroke_turned_more ("turned", "turned_more": three strokes, and a second Part): presses after the view turned while
 # strokes wait. ui_picture_stroke_outline ("outline"): the view moves under the pen, and a press
 # where a waiting stroke has carved the outline in.
+# ui_picture_stroke_undone ("undone"): the stroke in that strip taken back at once, and another one there.
 # ui_picture_stroke_ahead ("ahead"): the takes of a picture taken while the pen rests, before the press; ui_picture_stroke_ahead_changes ("changes"): it is thrown away
 # as soon as anything it shows has changed; ui_picture_stroke_ahead_changes_seen ("blind"): the control of that, which must see an old one.
-#   check_quick_take.py APP TAKES_DIR OUT_DIR [turned | turned_more | outline | ahead | changes | blind]
+#   check_quick_take.py APP TAKES_DIR OUT_DIR [turned | turned_more | outline | undone | ahead | changes | blind]
 import glob, os, shutil, struct, subprocess, sys, time, zlib
 
 app, takes, root = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -261,10 +262,8 @@ def measured(begin, done):
     return strip
 
 
-def carved(name, behind, seen=False):
-    """A stroke carves the outline in, and the pen comes down in that strip before the stroke is laid. Where nobody has seen what is there only a new frame can say:
-    another ball of the same Part (a stroke, as if waited for), or nothing (the pen waits beside the model, and no stroke is made).
-    seen: the carving stroke itself ran onto the ball behind. That ground is in the picture, and the press is taken at once."""
+def scene(behind):
+    """The ball whose outline is carved in, alone or before another one of the same Part, and how the plays on it begin and end."""
     view = ["camera 0 0", "look 0 0 0", "camera_distance 3.445", "wait_idle 30", "wait 1"]
     lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "run part_rename to=Body index=0"]
     if behind:  # (it comes beside the first, 1.42 to the right: ten times bigger, then straight behind)
@@ -276,6 +275,14 @@ def carved(name, behind, seen=False):
     done = ["wait_value picture_strokes_waiting == 0 60", "wait_value stroke_draining == 0 60", "wait_idle 30", "wait_value picture_strokes_before == 0 1"]
     export = lambda what: ["run export_ply path=" + what + ".ply", "wait_idle 30"]
     undo = ["key ctrl+z", "wait_idle 30"]
+    return lines, begin, done, export, undo
+
+
+def carved(name, behind, seen=False):
+    """A stroke carves the outline in, and the pen comes down in that strip before the stroke is laid. Where nobody has seen what is there only a new frame can say:
+    another ball of the same Part (a stroke, as if waited for), or nothing (the pen waits beside the model, and no stroke is made).
+    seen: the carving stroke itself ran onto the ball behind. That ground is in the picture, and the press is taken at once."""
+    lines, begin, done, export, undo = scene(behind)
     places = measured(begin, done)
     carve, press = (places["carve_onto"], places["press_onto"]) if seen else (places["carve"], places["press"])
     lines += export("before") + carve + ["wait_value picture_strokes_waiting == 1 30"] + press
@@ -320,6 +327,37 @@ def carved(name, behind, seen=False):
             fails.append(f"{name}: the stroke in the strip is not the one that waited: {off:.6f} apart, it moves {high:.6f}")
     elif high != 0:
         fails.append(f"{name}: waited for, the press in the strip made a stroke: this play has the pen on the model")
+
+
+def taken_back(name, mirrored):
+    """The stroke in that strip goes on from the carving one, on a new drawing. It is undone at once, while the carving one still waits, and the pen comes down there
+    again: that stroke must have nothing of the undone one."""
+    lines, begin, done, export, undo = scene(True)
+    places = measured(begin, done)
+    carve, press = places["carve"], places["press"]
+    if mirrored:
+        begin = begin + ["key x", "wait_value symmetry_x == 1 5", "wait 0.5"]
+        lines += begin[-3:]
+    lines += carve + ["wait_value picture_strokes_waiting == 1 30"] + press + ["wait_value picture_strokes_waiting == 2 30", "key ctrl+z", "wait_value picture_strokes_dropped == 1 10"]
+    lines += press + ["wait_value picture_strokes_waiting == 2 30"] + done + export("quick") + begin
+    lines += carve + done + export("carved") + press + done + undo + press + done + export("waited")
+    script = os.path.join(root, name + ".sfui")
+    open(script, "w").write("\n".join(lines) + "\n")
+    log, out = play(name, script[:-5], size="1000x640", SF_PICTURE_LAY_DELAY_MS="6000", SF_PICTURE_SYMMETRY="1")
+    want(name, log, "taken back before it was on the mesh", 1)
+    want(name, log, "the next one, on the turned drawing", 2)
+    want(name, log, "with the points of the one before", 1)  # (the first press in the strip, and not the one after the undo)
+    names = ["quick", "carved", "waited"]
+    if not all(os.path.exists(os.path.join(out, n + ".ply")) for n in names):
+        fails.append(f"{name}: an export is missing")
+        return
+    mesh = {n: points(os.path.join(out, n + ".ply")) for n in names}
+    high, off = apart(mesh["waited"], mesh["carved"]), apart(mesh["quick"], mesh["waited"])
+    print(f"{name}: the stroke in the strip moves up to {high:.6f}; after the undo, quick against waited {off:.6f}")
+    if not high > 0:
+        fails.append(f"{name}: the stroke in the strip moved nothing, even waited for")
+    if off > 0.01 * high:
+        fails.append(f"{name}: after the undo the stroke in the strip is not the one that waited: {off:.6f} apart, it moves {high:.6f}")
 
 
 def ahead():
@@ -390,6 +428,9 @@ elif part == "turned_more":
     turned("turned-three", cross + [(25, 0.46, 0.42, 0.52, 0.52)], still=True)
     # (with the second Part the view is drawn from twice as far: the ball's middle is at .381, .542 of the window then, its radius 120 px, the Cover's lower edge at .54)
     turned("turned-parts", [(0, 0.35, 0.60, 0.41, 0.66), (25, 0.35, 0.66, 0.41, 0.60)], still=True, parts=True)
+elif part == "undone":
+    taken_back("undone-strip", mirrored=False)
+    taken_back("undone-strip-mirrored", mirrored=True)
 elif part == "outline":
     carved("carved-outline", behind=False)
     carved("carved-outline-behind", behind=True)
