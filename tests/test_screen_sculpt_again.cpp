@@ -1157,8 +1157,7 @@ TEST(screen_sculpt_a_pen_that_comes_from_sparse_ground_to_dense_asks_for_no_more
     }
 }
 
-// The same where the two grounds touch: at usual spacing the border passes under the brush, and there is no jump to tell it by.
-TEST(screen_sculpt_a_pen_that_slides_from_sparse_ground_into_dense_asks_for_no_more_than_its_planes_need) {
+static Mesh denseOnTheRight() {
     // (a ball of 10,000 points whose right half has 64 times as many)
     Mesh model = makeIcosphere(5);
     std::vector<glm::uvec3> right;
@@ -1184,6 +1183,12 @@ TEST(screen_sculpt_a_pen_that_slides_from_sparse_ground_into_dense_asks_for_no_m
     model.rebuildTopology();
     model.recomputeAllNormals();
     model.clearDirty();
+    return model;
+}
+
+// The same where the two grounds touch: at usual spacing the border passes under the brush, and there is no jump to tell it by.
+TEST(screen_sculpt_a_pen_that_slides_from_sparse_ground_into_dense_asks_for_no_more_than_its_planes_need) {
+    const Mesh model = denseOnTheRight();
     const Ball ball(2); // (its view)
     BVH tree;
     tree.build(model);
@@ -1364,4 +1369,110 @@ TEST(screen_sculpt_a_dabs_points_are_in_the_order_they_always_were) {
                 CHECK(points == was);
             }
     CHECK(byNumber > 20 && byRow > 20);
+}
+
+// A dab lists the points near it from one walk through the model's boxes, kept for its other sets, for the same dab shown again and for the whole one after it (gather):
+// what its planes are made of is what a walk of its own for every list finds, the same points in the same order. The pen comes from sparse ground on to dense, in one
+// step and across the border; it shows dabs and lays them.
+TEST(screen_sculpt_lists_from_one_walk_are_those_of_a_walk_each) {
+    const Mesh model = denseOnTheRight();
+    const Ball ball(2); // (its view)
+    BVH tree;
+    tree.build(model);
+    tree.addVertexOwners(model);
+    Symmetry sym;
+    sym.y = true; // (the two halves are left and right)
+    const SymCopy copy = symmetryCopies(sym)[1];
+    const auto twins = ScreenSculpt::twins(model, copy);
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
+    const float mid = kSize * 0.5f;
+    const ScreenSculpt::Weight mask = [&](uint32_t v) { return std::clamp(0.6f + 2.0f * model.positions[v].y, 0.0f, 1.0f); };
+    const ScreenSculpt::Weight imageMask = [&](uint32_t v) { return std::clamp(0.6f - 2.0f * model.positions[v].y, 0.0f, 1.0f); };
+    const size_t enough = std::exchange(ScreenSculpt::kEnough, size_t(1000));
+    using Heard = std::vector<std::vector<uint32_t>>;
+    for (const bool jumps : {true, false})
+        for (const bool mirrored : {false, true})
+            for (const bool masked : {false, true})
+                for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+                    const auto stroke = [&](bool anew, int threads, Heard& heard) {
+                        ThreadPool own(threads);
+                        const PoolInstead instead(own);
+                        ScreenSculpt::Dab d;
+                        d.radius = 50.0f, d.strength = 0.8f, d.brush = brush, d.x = mid - 90.0f, d.y = mid + 25.0f;
+                        ScreenSculpt pic;
+                        CHECK(pic.begin(ball.v, ball.cast(model)));
+                        pic.roam();
+                        if (mirrored) CHECK(pic.mirror(copy));
+                        ScreenSculpt::Press press{64, d, masked ? mask : ScreenSculpt::Weight{}, false, {}, {}, {}};
+                        if (mirrored) press.imageWeight = masked ? imageMask : ScreenSculpt::Weight{}, press.twins = twins;
+                        pic.pickWith(std::make_shared<PicturePick>(from, model, tree, press.weight, press.atReach, press.imageWeight, press.imageAtReach));
+                        pic.ground(model, press);
+                        ScreenSculpt::walkAnew = anew, ScreenSculpt::heard = &heard;
+                        for (int i = 0; i < 24; ++i) {
+                            if (jumps && i == 4) d.x = mid + 45.0f;
+                            d.share = 0.4f; // (most reports show a dab before it is whole)
+                            pic.pen(d);
+                            pic.takeChanged();
+                            d.x += jumps ? 3.0f : 7.0f;
+                        }
+                        pic.lift();
+                        ScreenSculpt::walkAnew = false, ScreenSculpt::heard = nullptr;
+                        CHECK(pic.picks() && pic.asks());
+                        return pic.gathered();
+                    };
+                    Heard each;
+                    const ScreenSculpt::Gathered was = stroke(true, 1, each);
+                    CHECK(was.walks == was.lists && each.size() >= 3 * 10);
+                    for (const int threads : {1, 2, 4, 8}) {
+                        Heard one;
+                        const ScreenSculpt::Gathered now = stroke(false, threads, one);
+                        size_t unlike = one.size() != each.size(), more = 0;
+                        for (size_t i = 0; i + 2 < std::min(one.size(), each.size()); i += 3) unlike += one[i + 2] != each[i + 2], more += one[i] != each[i] || one[i + 1] != each[i + 1];
+                        std::printf("  %s%s%s%s, %d threads: %zu planes, %zu of other points, %zu listed or asked for others besides; %zu walks for %zu lists (%zu, a walk each)\n", brushName(brush), jumps ? ", a jump" : ", across the border",
+                                    mirrored ? ", mirrored" : "", masked ? ", a mask" : "", threads, one.size() / 3, unlike, more, now.walks, now.lists, was.walks);
+                        CHECK(unlike == 0 && more == 0);
+                        CHECK(now.lists == was.lists && now.walks < was.walks);
+                        CHECK(!jumps || 3 * now.walks <= 2 * was.walks);
+                    }
+                }
+    ScreenSculpt::kEnough = enough;
+}
+
+// What a walk found is not used once the pen is elsewhere or a dab has moved the ground: strong dabs over each other, the pen in one place and going on.
+TEST(screen_sculpt_a_walk_is_not_kept_past_what_the_dabs_have_moved) {
+    const Ball ball(7);
+    const Mesh& model = ball.mesh;
+    BVH tree;
+    tree.build(model);
+    tree.addVertexOwners(model);
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
+    const size_t enough = std::exchange(ScreenSculpt::kEnough, size_t(1000));
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease})
+        for (const float on : {0.0f, 4.0f}) { // (px a dab)
+            std::vector<std::vector<uint32_t>> heard[2];
+            ScreenSculpt::Gathered g[2];
+            for (const bool anew : {false, true}) {
+                ScreenSculpt::Dab d;
+                d.radius = 40.0f, d.strength = 1.0f, d.brush = brush, d.x = d.y = kSize * 0.5f;
+                ScreenSculpt pic;
+                CHECK(pic.begin(ball.v, ball.cast(model)));
+                pic.roam();
+                pic.pickWith(std::make_shared<PicturePick>(from, model, tree));
+                pic.ground(model, 64, &d);
+                ScreenSculpt::walkAnew = anew, ScreenSculpt::heard = &heard[anew];
+                for (int i = 0; i < 25; ++i, d.x += on) CHECK(pic.dab(d));
+                ScreenSculpt::walkAnew = false, ScreenSculpt::heard = nullptr;
+                g[anew] = pic.gathered();
+            }
+            size_t unlike = heard[0].size() != heard[1].size();
+            for (size_t i = 0; i < std::min(heard[0].size(), heard[1].size()); ++i) unlike += heard[0][i] != heard[1][i];
+            std::printf("  %s, %.0f px a dab: %zu planes, %zu lists unlike; %zu walks for %zu lists\n", brushName(brush), double(on), heard[0].size() / 3, unlike, g[0].walks, g[0].lists);
+            CHECK(unlike == 0);
+            CHECK(g[0].walks > 1);
+        }
+    ScreenSculpt::kEnough = enough;
 }

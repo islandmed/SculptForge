@@ -684,7 +684,7 @@ void ScreenSculpt::inOrder(std::vector<uint32_t>& points, uint32_t level, size_t
     else sorted(points, room, other, std::bit_width(n), [](uint32_t v) { return v; });
 }
 
-bool ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step, size_t most) {
+bool ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step, size_t most, uint32_t finer) {
     const Step set(step);
     const uint32_t level = set.level;
     Asking& a = asking_;
@@ -704,24 +704,50 @@ bool ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step, s
     };
     const float wide = reach + moved(reach, 0);
     // The list of an earlier dab serves while this one's ball lies inside it, with what the dabs since may have moved: a point here now was in it then.
-    if (!(a.radius > 0.0f && a.step == step && glm::distance(center, a.at) + reach + moved(reach, a.dabs) <= a.radius)) {
-        // Half a reach to spare for the dabs that follow, where the last one moved little; else they ask anew whatever there is to spare.
-        const size_t told = picker_->dabsLaid();
-        const float spare = told > 0 && moved(reach, told - 1) < 0.1f * reach ? 0.5f * reach : 0.0f, radius = reach + spare, from = radius + moved(radius, 0);
-        a.at = center, a.step = step, a.dabs = told, a.radius = 0.9999f * radius; // (a hair within what was asked, for the rounding)
-        const auto keep = [&](uint32_t v) {
-            uint32_t t = twins ? twins->at(mesh, v) : v;
-            if (t < v) std::swap(v, t); // (the lower one of a pair brings both)
-            return set.has(v, n) && (near(mesh.positions[v], from) || (t != v && near(mesh.positions[t], from))) && !loose(mesh, v);
-        };
-        a.around.clear();
-        picker_->within(center, radius, keep, a.around);
-        if (twins) {
-            std::vector<uint32_t> there;
-            picker_->within(image, radius, keep, there);
-            a.around.insert(a.around.end(), there.begin(), there.end());
-            for (uint32_t& v : a.around) v = std::min(v, twins->at(mesh, v));
+    const auto serves = [&](const glm::vec3& at, float radius, size_t dabs) {
+        return radius > 0.0f && glm::distance(center, at) + reach + moved(reach, dabs) <= radius;
+    };
+    if (!(a.step == step && serves(a.at, a.radius, a.dabs))) {
+        // The walk serves only its own question: the same ball, no dab laid since, any set as coarse as its own or coarser. For another ball it would still hold every
+        // point there, but some more besides than a walk of now: they count as asked, and by that count (planeShare_) a later dab would choose another set.
+        Asking::Walked& w = a.walked;
+        const bool same = w.radius > 0.0f && w.at == center && w.reach == reach && w.dabs == picker_->dabsLaid();
+        if (walkAnew || !same || w.step > step) {
+            // A walk brings every box near the dab through the dabs so far and looks at every point in there, whatever the set. So one for all the sets this dab may ask for.
+            // Half a reach to spare for the dabs that follow, where the last one moved little; else they ask anew whatever there is to spare.
+            const size_t told = picker_->dabsLaid();
+            const float spare = told > 0 && moved(reach, told - 1) < 0.1f * reach ? 0.5f * reach : 0.0f, radius = reach + spare, from = radius + moved(radius, 0);
+            w.at = center, w.step = walkAnew ? step : step - std::min(step, finer), w.dabs = told, w.reach = reach, w.radius = 0.9999f * radius; // (a hair within what was asked, for the rounding)
+            const Step all(w.step);
+            const auto keep = [&](uint32_t v) {
+                uint32_t t = twins ? twins->at(mesh, v) : v;
+                if (t < v) std::swap(v, t); // (the lower one of a pair brings both)
+                return all.has(v, n) && (near(mesh.positions[v], from) || (t != v && near(mesh.positions[t], from))) && !loose(mesh, v);
+            };
+            w.points.clear();
+            picker_->within(center, radius, keep, w.points);
+            if (twins) {
+                std::vector<uint32_t> there;
+                picker_->within(image, radius, keep, there);
+                w.points.insert(w.points.end(), there.begin(), there.end());
+                for (uint32_t& v : w.points) v = std::min(v, twins->at(mesh, v));
+            }
+            ++gathered_.walks;
         }
+        a.at = w.at, a.step = step, a.dabs = w.dabs, a.radius = w.radius;
+        a.around.clear();
+        if (w.step == step) {
+            a.around = w.points;
+        } else {
+            constexpr size_t kSift = 1 << 13;
+            std::vector<std::vector<uint32_t>> parts((w.points.size() + kSift - 1) / kSift);
+            poolFor(w.points.size(), [&](size_t b, size_t e) {
+                for (size_t i = b; i < e; ++i)
+                    if (set.has(w.points[i], n)) parts[b / kSift].push_back(w.points[i]);
+            }, kSift);
+            for (const auto& of : parts) a.around.insert(a.around.end(), of.begin(), of.end());
+        }
+        ++gathered_.lists;
         inOrder(a.around, level, n, a.sorting, a.sortedTo);
         a.around.erase(std::unique(a.around.begin(), a.around.end()), a.around.end());
         a.twin.clear();
@@ -802,6 +828,7 @@ bool ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step, s
     g.know(mesh, {}, a.edges);
     g.weights = std::move(weights), g.leans = std::move(leans), g.others = std::move(others), g.otherLeans = std::move(otherLeans);
     gathered_.reached = g.who.size();
+    if (heard) heard->push_back(a.around), heard->push_back(next), heard->push_back(g.who);
     return true;
 }
 
@@ -827,6 +854,8 @@ ScreenSculpt::Under ScreenSculpt::planeUnder(OnMesh& d, const glm::vec3& at, flo
     // that it is counted, not reckoned.
     constexpr double kFarTooMany = 3.0;
     bool coarser = anew;
+    // How much denser a set the search may end at: from the coarsest it went up to 14 steps on a 3.6 million point head (four to a doubling), from the last dab's one or two.
+    constexpr uint32_t kFromCoarsest = 16, kFromLast = 2;
     for (;;) {
         d = bare;
         u.asked = asks && asking_.mesh;
@@ -835,7 +864,7 @@ ScreenSculpt::Under ScreenSculpt::planeUnder(OnMesh& d, const glm::vec3& at, flo
         u.step = step, u.there = 0;
         if (u.asked) { // (a rule may read beside the brush; a plane alone doesn't)
             const float reach = d.rule ? std::max(d.reach(), 1.5f * d.kernel.r) : d.kernel.r;
-            if (!gather(at, reach, step, coarser ? ~size_t(0) : size_t(kFarTooMany * double(enough) / double(planeShare_)))) {
+            if (!gather(at, reach, step, coarser ? ~size_t(0) : size_t(kFarTooMany * double(enough) / double(planeShare_)), anew ? kFromCoarsest : kFromLast)) {
                 coarser = true;
                 step = std::max(step + 1, Step::with(step, double(asking_.near.once.size()) * double(planeShare_), 1.1 * double(enough)));
                 continue;
