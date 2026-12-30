@@ -171,6 +171,7 @@ add_library(sculptforge_core STATIC
   src/core/ScreenSculptAheadWorker.cpp
   src/core/ScreenSculptLay.cpp
   src/core/ScreenSculptStamp.cpp
+  src/core/ScreenSculptNow.cpp
   src/core/ScreenSculptRay.cpp
   src/core/ScreenSculptRayBoxes.cpp
   src/core/ScreenSculptWait.cpp
@@ -3868,8 +3869,8 @@ if(SCULPTFORGE_BUILD_TESTS)
                                                                  $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                                  ${CMAKE_CURRENT_BINARY_DIR}/ahead-changes-seen-take blind)
       set_tests_properties(ui_picture_stroke_ahead_changes_seen PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
-      # Presses on a turned view, and where a waiting stroke has carved the outline in.
-      foreach(part turned turned_more outline)
+      # Presses on a turned view, and where a waiting stroke has carved the outline in, also with an undo between.
+      foreach(part turned turned_more outline undone)
         add_test(NAME ui_picture_stroke_${part} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
                                                         $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                         ${CMAKE_CURRENT_BINARY_DIR}/${part}-take ${part})

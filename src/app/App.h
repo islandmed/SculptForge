@@ -86,6 +86,7 @@
 #include "core/RollStroke.h"
 #include "core/ScreenSculptAheadWorker.h"
 #include "core/ScreenSculpt.h"
+#include "core/ScreenSculptNow.h"
 #include "core/ScreenSculptPoints.h"
 #include "core/ScreenSculptCover.h"
 #include "core/ScreenSculptWeights.h"
@@ -756,12 +757,14 @@ private:
         bool weighed = false;   // ... made; the worker's until its take() or drop() is back
         size_t lookedAt = 0;                    // its dabs asked for that crosses() has seen
         std::shared_ptr<PicturePoints> points; // one for all strokes on a picture
+        std::shared_ptr<MeshNow> now;          // the same: the mesh, for a pen that is down while they go onto it
         // Undo takes a stroke back as long as it is not with the renderer. Before it moves the mesh: the thread that lays it says Moves first, the one that takes
         // it back says Dropped, and whoever comes second leaves it to the other. After that Undo says Back, and the thread puts every point where it was
         // (screenFirstBack) instead of handing the stroke over; Laid: it was ready to, and goes back when it is started once more.
         enum Turn : int { Open, Moves, Dropped, Back, Laid };
         struct Lay { // one laying of it: a stroke that Redo brings back gets another, the thread may still be busy with this one
             std::atomic<int> turn{Open};
+            std::shared_ptr<MeshNow> now; // the stroke's
             bool laid = false, wentBack = false; // the thread's, read once it is done: it is on the mesh; it was, and nothing of it is left
             uint64_t stamp = 0;                  // the mesh before it (Mesh::changeStamp; 0: it had marks, so it can't go back to that)
             uint64_t normals = 0;                // Mesh::normalsChange since
