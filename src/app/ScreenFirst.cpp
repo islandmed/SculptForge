@@ -1749,10 +1749,12 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     picture_->from = screenFirstPickFrom(picture_->pic); // (for when it is done again: the mesh is being moved now)
     picture_->press = before.press, picture_->press.brush = press; // (one model, one picture: all the rest is the same)
     if (!anew && pictureByCard_) picture_->pic.roam(), renderer_.pictureNextStroke();
+    // (A new drawing of the same view, for a place carved away: the points and the dabs since go along. Of a turned view it has none, and the mesh isn't asked.)
+    const bool goesOn = !anew || ((before.pic.thinned() || before.pic.grounded(press)) && picture_->pic.goesOnFrom(before.pic));
     if (copy && picture_->pic.mirror(*copy)) picture_->copy = copy;
-    picture_->points = anew ? std::make_shared<PicturePoints>() : before.points;
-    if (!anew) picture_->now = before.now, picture_->pic.withMesh(before.now); // (a drawing turned while strokes waited begins with some of them on it: not asked)
-    if (!anew && picture_->points && last.thinned()) {
+    picture_->points = goesOn ? before.points : std::make_shared<PicturePoints>();
+    if (goesOn) picture_->now = before.now, picture_->pic.withMesh(before.now);
+    if (goesOn && picture_->points && before.pic.thinned()) {
         const Uint64 t1 = SDL_GetTicksNS();
         std::vector<const ScreenSculpt*> waiting;
         for (const auto& s : pictureStrokes_)
@@ -1775,7 +1777,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
         pictureSpare_ = std::move(pictureRest_);
     }
     if (!screenFirstStampPress(x, y)) firstDab(x, y);
-    SDL_Log("picture stroke: the next one%s, %.1f ms after the last lift, ready in %.1f ms, %zu before it not on the mesh yet", anew ? ", on the turned drawing" : "", msSince(lift), msSince(t0), pictureStrokes_.size());
+    SDL_Log("picture stroke: the next one%s, %.1f ms after the last lift, ready in %.1f ms, %zu before it not on the mesh yet", !anew ? "" : goesOn ? ", on the turned drawing with the points of the one before" : ", on the turned drawing", msSince(lift), msSince(t0), pictureStrokes_.size());
     return true;
 }
 

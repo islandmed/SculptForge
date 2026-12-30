@@ -113,6 +113,9 @@ public:
     bool sameStart(const ScreenSculpt& o) const { return beganOn(o.v_) && ortho_ == o.ortho_ && f_ == o.f_ && d0_ == o.d0_ && z0_ == o.z0_ && z_ == o.z_ && moved_ == o.moved_; } // (tests)
     // The next stroke, on the picture as `before` has left it (which it may be laying on the mesh meanwhile).
     void beginOn(const ScreenSculpt& before);
+    // The same on a new drawing of the same view that has all those strokes in it, after begin() and roam(): their points, their dabs and their number go along.
+    // False, and nothing changed: another view, or that one has no points.
+    bool goesOnFrom(const ScreenSculpt& before);
     // The stroke goes by the brush's own formula in the picture too, as on the mesh: its points leave their pixels. The card draws them, from takeNews();
     // here only a thin grid goes along, for the pen's place and the surface's lean, so moved() stays 0. After begin() or beginOn(), before the first dab;
     // a stroke begun on one that roams has to roam as well.
@@ -550,6 +553,7 @@ private:
         std::unique_ptr<Corners> corners;
         float shifted = 0.0f; // no point has gone farther through all dabs since they were taken: each dab's longest move, added up
         std::vector<OnMesh> past;
+        size_t drawn = 0; // so many of them are in `seen` already (goesOnFrom)
         std::vector<std::shared_ptr<const Rule>> held; // (theirs, where a dab brought its own)
         std::vector<std::shared_ptr<const SymCopy>> images; // beside `past`: where each one's image goes; null: it has none
         std::vector<size_t> strokes;                   // where in `past` each stroke after the first begins
@@ -590,6 +594,7 @@ private:
     std::shared_ptr<Picker> picker_;
     bool askPicker(const Dab& asked, bool shown); // false: no dab there
     int strokesOn_ = 1;
+    void after(const ScreenSculpt& before);
     bool planned_ = false;           // the dabs have their planes from it: for good, unless
     size_t scarce_ = 0;
     // A small brush with a picker: its points are asked of the mesh as the pen comes near, one of each row of 2^level, instead of a million at the press.

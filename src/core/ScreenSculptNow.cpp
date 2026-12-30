@@ -62,7 +62,7 @@ struct ScreenSculpt::AtEdge {
         }
         if (!(lo < hi)) return false;
         lo = std::max(lo, 0.0f);
-        nearest = lo, farthest = hi;
+        nearest = lo;
         return true;
     }
     // The points whose pixel is within `r` of x, y: of a sample of them all, which is enough to say what surfaces are there.
@@ -86,7 +86,7 @@ struct ScreenSculpt::AtEdge {
             for (uint32_t n = cells.from[row + size_t(cell(x - far, cells.wide))]; n < cells.from[row + size_t(cell(x + far, cells.wide)) + 1]; ++n) {
                 const uint32_t i = cells.who[n];
                 const float along = glm::dot(g.pos[i] - l.from, l.way);
-                if (!(along > nearest && along < farthest)) continue;
+                if (!(along > 0.0f)) continue; // (all of the line: what the dabs moved away may show what they never came near)
                 const glm::vec4 c = way * glm::vec4(g.pos[i], 1.0f);
                 const float px = (c.x / c.w * 0.5f + 0.5f) * float(s.v_.width), py = (c.y / c.w * 0.5f + 0.5f) * float(s.v_.height);
                 if (std::abs(px - x) < r && std::abs(py - y) < r) out.push_back({px, py, along, i, glm::dot(g.nrm[i], l.way) < 0.0f});
@@ -289,7 +289,7 @@ struct ScreenSculpt::AtEdge {
     const Mesh& mesh;
     glm::vec3 eye, axis;
     float brush = 0.0f;                    // its radius, px
-    float nearest = 0.0f, farthest = 0.0f; // reached(): the stretch gather() looks along
+    float nearest = 0.0f; // reached(): where the dabs' reach begins on the line
     size_t from = 0; // the first dab in g.past that isn't on the mesh
     Ground::Corners& corners; // kept from dab to dab
 };

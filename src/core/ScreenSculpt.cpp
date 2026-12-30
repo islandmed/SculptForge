@@ -97,9 +97,8 @@ bool ScreenSculpt::begin(const View& v, std::span<const float> depth, std::span<
     return true;
 }
 
-void ScreenSculpt::beginOn(const ScreenSculpt& b) {
-    clear();
-    v_ = b.v_, back_ = b.back_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_;
+// What goes from a stroke to the one after it, whatever that one is drawn on.
+void ScreenSculpt::after(const ScreenSculpt& b) {
     ground_ = b.ground_, planned_ = b.planned_;
     if (ground_ ? ground_->few : b.doubted_) doubt(); // (too few points for its planes, or none at all, and no mesh to ask)
     strokesOn_ = b.strokesOn_ + 1;
@@ -111,6 +110,19 @@ void ScreenSculpt::beginOn(const ScreenSculpt& b) {
     if (ground_) ground_->first.clear(), ground_->notes.clear(), ground_->was.clear(), ground_->wasNrm.clear(), ground_->strokes.push_back(ground_->past.size()), ground_->twice = false, ground_->listRadius = 0.0f; // (mirror() again, if this one has an image)
     // (The stroke before may be moving the mesh meanwhile: nothing is asked of it, and this stroke is done again at the lay.)
     if (ground_ && ground_->asked) ground_->asked->of = {}, ground_->asked->ofImage = {}, doubt();
+}
+
+bool ScreenSculpt::goesOnFrom(const ScreenSculpt& b) {
+    if (!roams_ || dabs() || !b.ground_ || b.ground_->seen.size() != z0_.size() || v_.width != b.v_.width || v_.view != b.v_.view || v_.proj != b.v_.proj) return false;
+    after(b);
+    ground_->seen = z0_, ground_->drawn = ground_->past.size(); // (this drawing has them all)
+    return true;
+}
+
+void ScreenSculpt::beginOn(const ScreenSculpt& b) {
+    clear();
+    v_ = b.v_, back_ = b.back_, ortho_ = b.ortho_, f_ = b.f_, d0_ = b.d0_;
+    after(b);
     if (b.roams_) { // (the grid is laid anew, for this stroke's brush: the first picture and all the dabs since say where everything is)
         z0_ = z_ = b.z0_, moved_.assign(z0_.size(), 0.0f);
         earlier_ = b.strokes(), aside_ = b.aside_, takes_ = b.takes_;
@@ -273,8 +285,8 @@ bool ScreenSculpt::touches(float x, float y, float r, glm::vec3& at, const glm::
         Point p;
         p.x = inMesh(from.x, from.y, z0 + sx * (from.x - float(px) - 0.5f) + sy * (from.y - float(py) - 0.5f));
         if (const glm::vec3 n = glm::mat3(back_) * glm::vec3(-sx, -sy, 1.0f); glm::length(n) > 0.0f) p.normal = glm::normalize(n);
-        size_t next = 0;
-        for (size_t i = 0; i < g.past.size(); ++i) {
+        size_t next = size_t(std::lower_bound(g.strokes.begin(), g.strokes.end(), g.drawn) - g.strokes.begin());
+        for (size_t i = g.drawn; i < g.past.size(); ++i) {
             while (next < g.strokes.size() && g.strokes[next] <= i) p.from = Point{}.from, p.note = 0.0f, ++next;
             const OnMesh& d = g.past[i];
             const OnMesh::Image image{g.images[i].get()};

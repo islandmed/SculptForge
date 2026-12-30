@@ -230,6 +230,51 @@ TEST(screen_sculpt_a_press_on_a_masks_edge_under_a_waiting_stroke_and_its_mirror
     seam = twice = false;
 }
 
+// Where the outline was carved away the next stroke begins on a new drawing of the same view, with the waiting strokes in it: with their points and dabs, not by the drawing alone.
+TEST(screen_sculpt_a_stroke_on_a_new_drawing_of_the_same_view_goes_on_with_the_points_of_the_one_before) {
+    for (const bool carved : {false, true}) {
+        Waiting w(carved);
+        const auto now = std::make_shared<MeshNow>(w.m, false);
+        const std::vector<float> drawing = picture(w.laid, w.laidTree, view());
+        Mesh there = w.laid;
+        there.recomputeAllNormals();
+        ScreenSculpt first[2], next, usual, landed;
+        w.begin(first[0]), w.begin(first[1]);
+        CHECK(next.begin(view(), drawing) && landed.begin(view(), drawing));
+        next.roam(), landed.roam();
+        CHECK(next.goesOnFrom(first[0]) && next.strokesOn() == 2 && next.groundPoints() == first[0].groundPoints());
+        usual.beginOn(first[1]), usual.roam();
+        next.withMesh(now), usual.withMesh(now);
+        landed.ground(there, 4);
+        landed.withMesh(std::make_shared<MeshNow>(there, false)); // (its own dabs move an edge too)
+        for (int i = 0; i < 24; ++i) {
+            const ScreenSculpt::Dab d = dabAt(w.edge - 100.0f + 6.0f * float(i), w.mid + float(i), 60.0f, false);
+            const bool on = landed.dab(d);
+            CHECK(next.dab(d) == on && usual.dab(d) == on);
+        }
+        const auto apart = [&](const ScreenSculpt& one, const ScreenSculpt& other, const char* what, float most) {
+            const auto a = one.onMesh(nullptr, nullptr), b = other.onMesh(nullptr, nullptr);
+            CHECK(a.size() == b.size() && a.size() > 10);
+            float worst = 0.0f, tilt = 0.0f;
+            for (size_t i = 0; i < std::min(a.size(), b.size()); ++i) {
+                worst = std::max(worst, glm::distance(a[i].kernel.center, b[i].kernel.center) / b[i].kernel.r);
+                tilt = std::max(tilt, glm::distance(a[i].kernel.areaNormal, b[i].kernel.areaNormal));
+            }
+            std::printf("  on a new drawing, %s, beside %s: farthest %.4f of the brush, its plane by %.4f\n", carved ? "carved" : "raised", what, double(worst), double(tilt));
+            CHECK(worst < most && tilt < most);
+        };
+        apart(next, usual, "the one on the old drawing", 0.05f);
+        apart(next, landed, "the one on the landed mesh", 0.05f);
+        apart(usual, landed, "(the old drawing's beside that)", 0.05f);
+        ScreenSculpt other;
+        ScreenSculpt::View turned = view();
+        turned.view = glm::rotate(turned.view, 0.1f, glm::vec3(0.0f, 1.0f, 0.0f));
+        CHECK(other.begin(turned, drawing));
+        other.roam();
+        CHECK(!other.goesOnFrom(first[0]) && other.groundPoints() == 0);
+    }
+}
+
 TEST(screen_sculpt_a_press_at_an_edge_lands_the_same_before_while_and_after_the_stroke_before_goes_onto_the_mesh) {
     Waiting w(false);
     const auto now = std::make_shared<MeshNow>(w.m, false);

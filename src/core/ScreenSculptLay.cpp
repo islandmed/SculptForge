@@ -649,7 +649,7 @@ bool ScreenSculpt::goOnWith(Points& points, const Dab& brush) {
     }
     // (The picture they are looked up in and all the dabs since are the old ones', which no other stroke looks at from here on.)
     Ground& g = *ground_;
-    g.seen = std::move(had->seen), g.past = std::move(had->past), g.images = std::move(had->images), g.held = std::move(had->held), g.strokes = std::move(had->strokes);
+    g.seen = std::move(had->seen), g.drawn = had->drawn, g.past = std::move(had->past), g.images = std::move(had->images), g.held = std::move(had->held), g.strokes = std::move(had->strokes);
     g.first.clear(), g.notes.clear(), g.was.clear(), g.wasNrm.clear(), g.listRadius = 0.0f;
     points = {};
     planned_ = true, doubted_ = false;
