@@ -79,14 +79,18 @@ jobs:
     env:
       # The build matrix, as JSON (it is filtered by tools/ci/t0_reuse.py below, so it is data here, not a `strategy` literal).
       MATRIX: >-
-        [{"name":"Linux x86_64","key":"linux-x86_64","shard":1,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
-        {"name":"Linux x86_64","key":"linux-x86_64","shard":2,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
-        {"name":"Linux x86_64","key":"linux-x86_64","shard":3,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
-        {"name":"Linux x86_64","key":"linux-x86_64","shard":4,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
-        {"name":"Linux ARM64","key":"linux-arm64","shard":1,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
-        {"name":"Linux ARM64","key":"linux-arm64","shard":2,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
-        {"name":"Linux ARM64","key":"linux-arm64","shard":3,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
-        {"name":"Linux ARM64","key":"linux-arm64","shard":4,"shards":4,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
+        [{"name":"Linux x86_64","key":"linux-x86_64","shard":1,"shards":6,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
+        {"name":"Linux x86_64","key":"linux-x86_64","shard":2,"shards":6,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
+        {"name":"Linux x86_64","key":"linux-x86_64","shard":3,"shards":6,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
+        {"name":"Linux x86_64","key":"linux-x86_64","shard":4,"shards":6,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
+        {"name":"Linux x86_64","key":"linux-x86_64","shard":5,"shards":6,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
+        {"name":"Linux x86_64","key":"linux-x86_64","shard":6,"shards":6,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
+        {"name":"Linux ARM64","key":"linux-arm64","shard":1,"shards":6,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
+        {"name":"Linux ARM64","key":"linux-arm64","shard":2,"shards":6,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
+        {"name":"Linux ARM64","key":"linux-arm64","shard":3,"shards":6,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
+        {"name":"Linux ARM64","key":"linux-arm64","shard":4,"shards":6,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
+        {"name":"Linux ARM64","key":"linux-arm64","shard":5,"shards":6,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
+        {"name":"Linux ARM64","key":"linux-arm64","shard":6,"shards":6,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
         {"name":"macOS","key":"macos","shard":1,"shards":1,"os":"${{ vars.SF_RUNNER_MAC || 'macos-15' }}"},
         {"name":"Windows","key":"windows","shard":1,"shards":8,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
         {"name":"Windows","key":"windows","shard":2,"shards":8,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
@@ -279,7 +283,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     # 60 for the build and the tests (the slowest shard took ~27 until 12-01, 46.5 at 21bf1478: retros row; a hung test stops
     # here, not after GitHub's 6 hours) + 15 for the budget remeasure's own step (tools/release/check_workflows.py).
-    timeout-minutes: 75
+    # Linux and ARM64 15 more, as a net (12-30: on a slow machine the slowest part took 74.7 of its 75, two runs in a row): what a part may take is
+    # still 55, which job `parts` tells.
+    timeout-minutes: ${{ startsWith(matrix.key, 'linux') && 90 || 75 }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
@@ -441,7 +447,7 @@ jobs:
         if: ${{ always() && (steps.test_linux.outcome != 'skipped' || steps.test_macos.outcome != 'skipped' || steps.test_windows.outcome != 'skipped') }}
         shell: bash
         run: |
-          python tools/ci/parts.py write --build build --junit build/ctest.xml --more build/ctest-ui.xml --key '${{ matrix.key }}' --shard '${{ matrix.shard }}' --shards '${{ matrix.shards }}' \
+          python tools/ci/parts.py write --build build --junit build/ctest.xml --more build/ctest-ui.xml --key '${{ matrix.key }}' --shard '${{ matrix.shard }}' --shards '${{ matrix.shards }}' --second-tries build/second-tries.json --second-tries build/second-tries-ui.json \
             --out 'build/part-${{ matrix.key }}-${{ matrix.shard }}.json' -- -C Release ${{ runner.os == 'macOS' && '-LE ui' || '' }}
       - name: Which tests ran here (upload)
         if: ${{ always() && (steps.test_linux.outcome != 'skipped' || steps.test_macos.outcome != 'skipped' || steps.test_windows.outcome != 'skipped') }}
@@ -712,7 +718,7 @@ jobs:
       - name: Every source without the precompiled headers (the packages' compiler and standard library)
         run: python3 tools/ci/iwyu_lite.py --build build -j 4 --all
 
-  # All parts of the matrix together ran the whole test list, no test twice, none in a part that was cut, no part over 55 minutes (only a warning on main, staging and try/ branches)
+  # All parts of the matrix together ran the whole test list, no test twice, none in a part that was cut, no part over 55 minutes (a warning on main, staging, try/ branches and pull requests, red elsewhere)
   # (12-28: five parts were cut by the 75 minute limit, and only their logs told how far they had come).
   parts:
     name: All parts together

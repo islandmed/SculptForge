@@ -95,8 +95,8 @@ stay in `~/Work/.sf/t0-ci/<worktree>/`.
   change that picks everything; never the push tier). On a full `workflow_dispatch` of ci.yml (the merge queue's staging batch) the
   `Changes` job's step `t0` (`tools/ci/t0_reuse.py`) looks for a finished t0.yml run on a `t0/<branch>` ref (not `t0/push/`, at most 72 h
   old, this repository) whose head commit has the SAME TREE as the staged commit, and whose `t0-result` is green, full, ready tier and
-  that run's own sha. Found: the four `Linux x86_64` test shards drop out of the build matrix and the stage output prints
-  `T0: reused T0 <run id> for tree <hash>: shards Linux x86_64 (1/4) to (4/4), each by name, skipped`. Not found, or one byte different:
+  that run's own sha. Found: the six `Linux x86_64` test shards drop out of the build matrix and the stage output prints
+  `T0: reused T0 <run id> for tree <hash>: shards Linux x86_64 (1/6) to (6/6), each by name, skipped`. Not found, or one byte different:
   `T0: no T0 reused ... every job runs (why)`. Never dropped: ARM64, macOS, Windows, the VFX legs, Blender, Oldest Linux, Trademarks,
   packaging (T0 is Linux x86_64 only). To get a reusable run, run the batch's T0 on its final tree before staging:
   `SF_T0_FULL=1 ~/Work/.sf/t0-ci.sh <batch worktree>` (the same tree under a `[t0 full]` commit). The rule is checked by

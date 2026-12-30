@@ -32,10 +32,10 @@ import sys
 NEED = (  # (what, job-name regex, how many must have succeeded)
     ("Windows", r"^Windows \(\d+/8\)$", 8),
     ("macOS", r"^macOS \(\d+/1\)$", 1),
-    ("Linux ARM64", r"^Linux ARM64 \(\d+/4\)$", 4),
-    # (4 shards; or none when the staging dispatch stood on a full green T0 for them, tools/ci/t0_reuse.py: then the result job
+    ("Linux ARM64", r"^Linux ARM64 \(\d+/6\)$", 6),
+    # (6 shards; or none when the staging dispatch stood on a full green T0 for them, tools/ci/t0_reuse.py: then the result job
     # `Linux x86_64` passed and every other platform job above ran. A run of the old ci.yml, e.g. 50551919300, looks like that.)
-    ("Linux x86_64", r"^Linux x86_64 \(\d+/4\)$|^Linux x86_64$", 1),
+    ("Linux x86_64", r"^Linux x86_64 \(\d+/6\)$|^Linux x86_64$", 1),
     ("Oldest Linux", r"^Oldest Linux headers", 1),
     ("VFX Reference Platform", r"^VFX Reference Platform .* build \(", 2),
     ("Blender add-on", r"^Blender add-on \(", 1),
@@ -140,8 +140,8 @@ def last_green(repo, this_run="", api=None):
 def self_test():
     repo, tree = "o/r", "t" * 40
     full = [{"name": n, "conclusion": "success"} for n in
-            [*(f"Windows ({k}/8)" for k in range(1, 9)), "macOS (1/1)", *(f"Linux ARM64 ({k}/4)" for k in range(1, 5)),
-             *(f"Linux x86_64 ({k}/4)" for k in range(1, 5)), "Oldest Linux headers (Ubuntu 22.04, SDL, no PCH)",
+            [*(f"Windows ({k}/8)" for k in range(1, 9)), "macOS (1/1)", *(f"Linux ARM64 ({k}/6)" for k in range(1, 7)),
+             *(f"Linux x86_64 ({k}/6)" for k in range(1, 7)), "Oldest Linux headers (Ubuntu 22.04, SDL, no PCH)",
              "VFX Reference Platform CY2026 build (rockylinux:8)", "VFX Reference Platform CY2027 build (rockylinux:9)", "Blender add-on (bpy 4.5)",
              "Windows", "Linux x86_64"]]  # (the two result jobs count for nothing)
     assert is_full(full) == (True, None)
@@ -190,7 +190,7 @@ def self_test():
     # NEED asks for the parts ci.yml's matrix has (12-29: Windows and ARM64 had got more parts, and only the release script's test saw it).
     errs = matrix_errors(text)
     assert not errs, errs
-    more = text.replace('"shard":1,"shards":4', '"shard":1,"shards":5')
+    more = text.replace('"shard":1,"shards":6', '"shard":1,"shards":7')
     assert more != text and matrix_errors(more), "a part count the rule doesn't know is told"
     assert matrix_errors(re.sub(r'\{"name":"Windows","key":"windows","shard":8,[^}]*\}', "", text)), "a missing part is told"
     print("full_reuse.py self-test ok")
