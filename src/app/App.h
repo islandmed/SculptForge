@@ -856,6 +856,8 @@ private:
     bool replayingHeld_ = false; // replayHeldPointer: its presses came earlier
     enum class PictureFrame : uint8_t { No, Asked, Drawn }; // the whole frame of a turned view a held press waits for
     PictureFrame pictureFrame_ = PictureFrame::No;
+    bool pressAskedFrame_ = false; // the press in hand, or the first of those held, has asked for its whole frame
+    bool pressMayAskFrame();
     bool pictureBackDrawn_ = true; // a frame without the stroke that goes back has been drawn: a press can take its picture from it
     // (tests: SF_PICTURE_HOLD, looked up once a frame: the stages the laying thread waits in, a bit each: 1 "moved", 2 "packing", 3 "packed" until Undo wants the stroke
     // back, 4 "back", 5 "moving", the mesh about to move, and 6 "starts", before any of it, until it is gone from there; and the one it is waiting in)

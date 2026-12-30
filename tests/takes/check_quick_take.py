@@ -5,9 +5,10 @@
 # strokes wait. ui_picture_stroke_outline ("outline"): the view moves under the pen, and a press
 # where a waiting stroke has carved the outline in. ui_picture_stroke_outline_seen ("outline_seen"): the same press where the ground behind is in the picture.
 # ui_picture_stroke_undone, ui_picture_stroke_undone_mirror ("undone", "undone_mirror"): the stroke in that strip taken back at once, and another one there.
+# ui_picture_stroke_second_try ("second_try"): a press in that strip with six strokes waiting, after the lift before it and while that stroke still catches up.
 # ui_picture_stroke_ahead ("ahead"): the takes of a picture taken while the pen rests, before the press; ui_picture_stroke_ahead_changes ("changes"): it is thrown away
 # as soon as anything it shows has changed; ui_picture_stroke_ahead_changes_seen ("blind"): the control of that, which must see an old one.
-#   check_quick_take.py APP TAKES_DIR OUT_DIR [quick_parts | turned | turned_more | outline | outline_seen | undone | undone_mirror | ahead | changes | blind]
+#   check_quick_take.py APP TAKES_DIR OUT_DIR [quick_parts | turned | turned_more | outline | outline_seen | undone | undone_mirror | second_try | ahead | changes | blind]
 import glob, os, shutil, struct, subprocess, sys, time, zlib
 
 app, takes, root = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -129,7 +130,7 @@ def apart(a, b):
 # Strokes pressed on a turned view while those before are still being laid begin on the drawing of that view, and leave the mesh the same ones do that wait.
 def turned(name, strokes, still, parts=False):
     """strokes: (yaw, x0, y0, x1, y1). still: the turned view stands before the press; else the press comes at once and gets one whole frame."""
-    lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "run part_rename to=Body index=0", "camera 0 0", "key f", "wait_idle 30"]
+    lines = ["run ui_look look=classic layout=classic", f"run new_sphere subdivisions={BALL}", "run part_rename to=Body index=0", "camera 0 0", "key f", "wait_idle 30"]
     if parts:
         lines += ["run part_append type=sphere name=Cover", "run transform scale=0.3,0.3,0.3 pivot=origin", "run transform translate=0.1,0.1,1.0",
                   "run part_select name=Body", "wait_idle 30"]
@@ -233,7 +234,7 @@ def measured(begin, done):
     values = [f"remember {v} {v}" for v in NAMES]
 
     def run(name, more):
-        lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "run part_rename to=Body index=0", "run save_project path=start.sfproj"]
+        lines = ["run ui_look look=classic layout=classic", f"run new_sphere subdivisions={BALL}", "run part_rename to=Body index=0", "run save_project path=start.sfproj"]
         script = os.path.join(root, name + ".sfui")
         open(script, "w").write("\n".join(lines + begin + values + shot + more) + "\n")
         log, out = play(name, script[:-5], size="1000x640", SF_PICTURE_SHOTS=os.path.join(root, name + "-shot"))
@@ -266,10 +267,13 @@ def measured(begin, done):
     return strip
 
 
+BALL = 6  # (second_try: 9, 2.6 million points)
+
+
 def scene(behind):
     """The ball whose outline is carved in, alone or before another one of the same Part, and how the plays on it begin and end."""
     view = ["camera 0 0", "look 0 0 0", "camera_distance 3.445", "wait_idle 30", "wait 1"]
-    lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "run part_rename to=Body index=0"]
+    lines = ["run ui_look look=classic layout=classic", f"run new_sphere subdivisions={BALL}", "run part_rename to=Body index=0"]
     if behind:  # (it comes beside the first, 1.42 to the right: ten times bigger, then straight behind)
         lines += ["run part_append type=sphere name=Behind", "run transform scale=10,10,10 pivot=origin", "run transform translate=-14.2,0,-6",
                   "run part_select name=Body", "run part_merge_down", "wait_idle 30"]
@@ -364,6 +368,49 @@ def taken_back(name, mirrored):
         fails.append(f"{name}: after the undo the stroke in the strip is not the one that waited: {off:.6f} apart, it moves {high:.6f}")
 
 
+def second_try(name, catching, before=5, more=2):
+    """The press in that strip with six strokes waiting and more presses behind it: one whole frame, then its first dab. catching: it comes while the carving stroke
+    is still catching up on the picture (the pen is up, dabs of it are still to be placed), so its first try is itself a held one."""
+    global BALL
+    BALL = 9
+    lines, begin, done, _, _ = scene(True)
+    places = measured(begin, done)
+    word = lambda play_line, s: "drag_path " + " ".join(play_line.split()[1:5]) + f" view S={s}"
+    lines += [f"drag_path 0.47 {0.44 + 0.02 * i:.2f} 0.50 {0.45 + 0.02 * i:.2f} view S=0.1" for i in range(before)]
+    lines += ["wait 0.6"]
+    x0, y0, x1, y1 = places["carve"][1].split()[1:5]
+    carve = f"drag_path {x0} {y0} {x1} {y1} {x0} {y0} {x1} {y1} view S={0.1 if catching else 0.6}"  # (there, back and there: dabs enough for some frames)
+    lines += ["hold alt", carve, "hold none"] + ([] if catching else ["wait 0.6"]) + [word(places["press"][0], 0.3)]
+    lines += [f"drag_path 0.47 {0.55 + 0.02 * i:.2f} 0.50 {0.56 + 0.02 * i:.2f} view S=0.1" for i in range(more)] + done
+    script = os.path.join(root, name + ".sfui")
+    open(script, "w").write("\n".join(lines) + "\n")
+    # (catching: every dab takes its time, so that the carving stroke still has some to place when the press comes, however fast the machine is)
+    slow = {"SF_DAB_DELAY_MS": "40"} if catching else {}
+    log, _ = play(name, script[:-5], size="1000x640", SF_PICTURE_LAY_DELAY_MS="4000", SF_STROKE_LOG="1", SF_STROKE_BACKLOG="0", **slow)
+    judged(name, catching, log)
+
+
+def judged(name, catching, log):
+    """Of the press log: the press in the strip came when it had to, and no more than one stroke landed before its first dab."""
+    lines = [line for line in log.splitlines() if "press:" in line or "the turned view's drawing" in line or "on the mesh and with" in line]
+    for line in lines:
+        print(f"{name}: {line[:200]}")
+    held = next((i for i, line in enumerate(lines) if "being laid: carved away there" in line), None)
+    dab = next((i for i, line in enumerate(lines) if held is not None and i > held and "to its first dab" in line), None)
+    if dab is None:
+        fails.append(f"{name}: no press was held in the carved strip, or it never placed a dab")
+        return
+    # The first dab after any press is logged, whosever it is: the carving stroke's own, and once more when a dab of it lands after the press in the strip has come.
+    carve = max(i for i, line in enumerate(lines[:held]) if ": a stroke (" in line)
+    late = sum("first dab placed after" in line for line in lines[carve:held]) > 1
+    if late != catching:
+        fails.append(f"{name}: this play wants the press {'while the stroke before still catches up' if catching else 'when the stroke before has caught up'}")
+    # (Counted, not timed: a software card reads the picture slowly. Each stroke takes four seconds to land here, so a press that waits for them lets them all by.)
+    landed = sum("on the mesh and with" in line for line in lines[held:dab])
+    if landed > 1:
+        fails.append(f"{name}: the press in the strip waited while {landed} strokes landed, wanted one whole frame")
+
+
 def ahead():
     log, _ = play("ahead", "quick_ahead", SF_PICTURE_AHEAD="check")
     want("ahead", log, "(taken ahead)", 3)
@@ -434,6 +481,9 @@ elif part == "turned_more":
     turned("turned-three", cross + [(25, 0.46, 0.42, 0.52, 0.52)], still=True)
     # (with the second Part the view is drawn from twice as far: the ball's middle is at .381, .542 of the window then, its radius 120 px, the Cover's lower edge at .54)
     turned("turned-parts", [(0, 0.35, 0.60, 0.41, 0.66), (25, 0.35, 0.66, 0.41, 0.60)], still=True, parts=True)
+elif part == "second_try":
+    second_try("catching-up", catching=True)
+    second_try("after-the-lift", catching=False)
 elif part == "undone":
     taken_back("undone-strip", mirrored=False)
 elif part == "undone_mirror":
@@ -445,7 +495,7 @@ elif part == "outline_seen":
     carved("carved-outline-seen", behind=True, seen=True)
 
     # The view moves while the pen is down: the stroke ends there, as one undo step that gives the mesh back, and the next one is as ever.
-    lines = ["run ui_look look=classic layout=classic", "run new_sphere subdivisions=6", "camera 0 0", "key f", "wait_idle 30", "brush_size 30", "wait 1"]
+    lines = ["run ui_look look=classic layout=classic", f"run new_sphere subdivisions={BALL}", "camera 0 0", "key f", "wait_idle 30", "brush_size 30", "wait 1"]
     laid = ["wait_value picture_strokes_waiting == 0 60", "wait_value stroke_draining == 0 60", "wait_idle 30"]
     shot = lambda what: ["run export_ply path=" + what + ".ply", "wait_idle 30"]
     undo = ["key ctrl+z", "wait_idle 30"]

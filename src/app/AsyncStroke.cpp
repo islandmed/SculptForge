@@ -519,6 +519,7 @@ void App::replayHeldPointer() {
             if (drag_ == Drag::Stroke && firstDabPending_ && penTracker_.readyForFirstDab()) firstDab(lastX_, lastY_);
             onMouseUp();
             switchBack();
+            if (!holdingPointer_) pressAskedFrame_ = false; // (through, painted or waited for: the held one behind it has a frame of its own)
         }
         heldHandle_.reset();
         replayCanvas_.reset();

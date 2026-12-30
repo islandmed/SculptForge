@@ -1488,7 +1488,7 @@ std::shared_ptr<App::PictureStroke> App::screenFirstTurned() {
     // While the view moves, and for some frames after, it is drawn coarser and with fewer pixels: the press ends that, the very next frame is a whole one, and the
     // press, held with the pen's way since, begins on it (screenFirstHeld). Once: a frame that doesn't do either leaves it to the usual wait.
     const auto frame = [&](const char* why) {
-        if (!replayingHeld_) pictureFrame_ = PictureFrame::Asked, cancelCameraMove(), redrawIn(0.0);
+        if (pressMayAskFrame()) pictureFrame_ = PictureFrame::Asked, cancelCameraMove(), redrawIn(0.0);
         return none(why);
     };
     if (all != pictureWaiting_) return frame("the turned view is not drawn yet");
@@ -1692,7 +1692,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
         if (!turned && last.unseen((x - c.x) * scale, (c.h - (y - c.y)) * scale)) { // (a carved outline: the model or beside it? One whole frame says, as when the view was turned)
             if (full || uiPrefs_.remeshAfterStroke) return waits(full ? "too many strokes wait" : "a remesh after each stroke");
             if (const char* why = setBrush()) return waits(why);
-            if (!replayingHeld_) renderer_.dropPicture(), pictureFrame_ = PictureFrame::Asked, cancelCameraMove(), redrawIn(0.0);
+            if (pressMayAskFrame()) renderer_.dropPicture(), pictureFrame_ = PictureFrame::Asked, cancelCameraMove(), redrawIn(0.0);
             return waits("carved away there, what was behind it is not in the picture");
         }
         // (Just off it a press draws too, once the pen reaches the model: App::pressNearPart. Here as the picture shows it, the mesh hasn't got the strokes yet.
@@ -1792,10 +1792,14 @@ void App::screenFirstHeld() {
     if (!pictureStrokes_.empty() && drainQueue_.size() == 1 && drainQueue_.front().first == kHeldPress) runDrainQueue(); // (more than the press waits: in its order, then)
 }
 
+// One whole frame a press, asked for at its first real try: that is a held one where the press came while the stroke before still had dabs to place.
+bool App::pressMayAskFrame() { return !std::exchange(pressAskedFrame_, true); }
+
 bool App::screenFirstPress(float x, float y, Uint8 button) {
     SF_SPAN("picture: press");
     if (viewPress(x, y, button) || cutPress(x, y, button)) return true;
     if (!replayingHeld_) pictureWaited_ = nullptr;
+    if (!replayingHeld_ && !holdingPointer_) pressAskedFrame_ = false;
     if (pictureLiftWaits_) return false; // (held with its movements until the stroke before has all its dabs: onMouseDown)
     if (pictureStrokes_.empty() && !pictureRest_) return false;
     pictureWaitWhy_ = "?";
