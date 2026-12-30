@@ -260,6 +260,9 @@ def card():
     rests, begun = log.count("has its depths begun in"), log.count("is begun on the card, in") # (the pen also rests where no press follows)
     if begun != rests or begun < 3:
         fails.append(f"card: {begun} pictures begun on the card, of {rests} taken at rest with their depths begun")
+        # (which ones, and what came between: a view that changed within those frames, or a picture forgotten)
+        print("\n".join("  " + l.strip()[:200] for l in log.splitlines()
+                        if any(w in l for w in ("taken at rest", "taken ahead", "moved by the card", "begun on the card", "camera", "drag_frames", "part_", "transform", "mouse_move", "settings written"))))
     want("card", log, "begun on the card ahead beside begun now: alike to the bit", 3)
     want("card", log, "NOT THE SAME", 0)
     want("card", log, "moved by the card", 3)
