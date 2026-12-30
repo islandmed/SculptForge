@@ -18,7 +18,7 @@ wait_value picture_twins_ready == 1 60
 remember picture_press_twins had
 remember picture_strokes_redone again
 expect_value mesh_mark == 0
-stroke 0.46 0.50 0.56 0.50 0.3
+drag_frames 0.46 0.50 0.56 0.50 10 late on_model
 wait_value picture_strokes_laid == 1
 wait_idle
 expect_value picture_press_twins == $had+1
@@ -26,16 +26,19 @@ expect_value picture_strokes_redone == $again
 remember mesh_moved high
 expect_value mesh_moved > 1
 
-# A new model, no list yet, and the same stroke.
+# A new model, no list yet, and the same stroke: the same view (new_sphere resets it) and the same steps, not a time, so the same dabs.
 env SF_PICTURE_TWINS 0
 run new_sphere subdivisions=4
+wait 0.2
+camera 0 0
+key f
 wait_idle
 remember mesh_state_hash none
 expect_value picture_twins_ready == 0
 remember picture_press_twins had
 remember picture_strokes_laid laid
 expect_value mesh_mark == 0
-stroke 0.46 0.50 0.56 0.50 0.3
+drag_frames 0.46 0.50 0.56 0.50 10 late on_model
 wait_value picture_strokes_laid == $laid+1
 wait_idle
 expect_value picture_press_twins == $had
