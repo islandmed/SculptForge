@@ -21,6 +21,7 @@ wait 0.3
 remember mesh_state_hash none
 
 # Push along curve
+remember undo_steps undo
 env SF_MOVE_LAY_MS held
 view_drag 0.41 0.58 0.45 0.54 0.2
 wait_value picture_strokes_waiting == 1 30
@@ -33,7 +34,7 @@ wait_value strokes_waiting == 0 60
 wait_idle 60
 wait 0.2
 expect_status "Pushed along the curve"
-expect_value undo_steps == 2
+expect_value undo_steps == $undo+2
 key escape
 expect_value curve_push_mode == 0
 key ctrl+z
@@ -43,6 +44,7 @@ wait_idle 30
 expect_value mesh_state_hash == $none
 
 # Line Gradient
+remember undo_steps undo
 env SF_MOVE_LAY_MS held
 view_drag 0.41 0.58 0.45 0.54 0.2
 wait_value picture_strokes_waiting == 1 30
@@ -56,7 +58,7 @@ wait_idle 60
 wait 0.2
 expect_value gradient_placed == 1
 expect_value colored == 1
-expect_value undo_steps == 2
+expect_value undo_steps == $undo+2
 key enter
 action paint.line_gradient
 expect_value gradient_armed == 0
@@ -67,6 +69,7 @@ wait_idle 30
 expect_value mesh_state_hash == $none
 
 # Capture from view: one square
+remember undo_steps undo
 env SF_MOVE_LAY_MS held
 view_drag 0.41 0.58 0.45 0.54 0.2
 wait_value picture_strokes_waiting == 1 30
@@ -79,7 +82,7 @@ wait_value strokes_waiting == 0 60
 wait_idle 60
 wait 0.2
 expect_value capture_armed == 0
-expect_value undo_steps == 1
+expect_value undo_steps == $undo+1
 expect "Capture from view##capture"
 unlatch
 wait 0.2
@@ -90,6 +93,7 @@ expect_value mesh_state_hash == $none
 # The Eyedropper: one pick, and the drag after it is a stroke again
 run set_color color=1e3cc8
 expect_value paint_r == 30
+remember undo_steps undo
 env SF_MOVE_LAY_MS held
 view_drag 0.41 0.58 0.45 0.54 0.2
 wait_value picture_strokes_waiting == 1 30
@@ -104,7 +108,7 @@ wait_idle 60
 wait 0.2
 expect_value eyedropper_armed == 0
 expect_value paint_r != 30
-expect_value undo_steps == 2
+expect_value undo_steps == $undo+2
 key ctrl+z
 wait_idle 30
 key ctrl+z
@@ -113,6 +117,7 @@ expect_value mesh_state_hash == $none
 
 # The Face group brush
 remember groups groups
+remember undo_steps undo
 env SF_MOVE_LAY_MS held
 view_drag 0.41 0.58 0.45 0.54 0.2
 wait_value picture_strokes_waiting == 1 30
@@ -125,7 +130,7 @@ wait_value strokes_waiting == 0 60
 wait_idle 60
 wait 0.2
 expect_value groups > $groups
-expect_value undo_steps == 2
+expect_value undo_steps == $undo+2
 click "Standard##brush.standard"
 expect_value facegroup_mode == 0
 key ctrl+z
@@ -135,6 +140,7 @@ wait_idle 30
 expect_value mesh_state_hash == $none
 
 # The Mask brush
+remember undo_steps undo
 env SF_MOVE_LAY_MS held
 view_drag 0.41 0.58 0.45 0.54 0.2
 wait_value picture_strokes_waiting == 1 30
@@ -147,7 +153,7 @@ wait_value strokes_waiting == 0 60
 wait_idle 60
 wait 0.2
 expect_value masked > 0
-expect_value undo_steps == 2
+expect_value undo_steps == $undo+2
 action mask.brush
 expect_value mask_brush == 0
 key ctrl+z
@@ -158,6 +164,7 @@ expect_value mesh_state_hash == $none
 
 # Cut Polyline: a point placed once the stroke is on the mesh, its picture still up, is a point too
 action cut.polyline
+remember undo_steps undo
 env SF_MOVE_LAY_MS held
 view_drag 0.41 0.58 0.45 0.54 0.2
 wait_value picture_strokes_waiting == 1 30
@@ -172,7 +179,7 @@ wait 0.2
 drag_path 0.58 0.42 0.58 0.42 view
 expect_value cut_polyline_points == 2
 expect_value picture_strokes_waiting == 0
-expect_value undo_steps == 1
+expect_value undo_steps == $undo+1
 key escape
 expect_value cut_polyline_points == 0
 key ctrl+z
@@ -186,6 +193,7 @@ run brush_set_alpha name=round
 run stencil_set size=0.9 visible=false
 wait_idle 30
 remember stencil_x x
+remember undo_steps undo
 env SF_MOVE_LAY_MS held
 view_drag 0.41 0.58 0.45 0.54 0.2
 wait_value picture_strokes_waiting == 1 30
@@ -199,7 +207,7 @@ wait_value strokes_waiting == 0 60
 wait_idle 60
 wait 0.2
 expect_value stencil_x > $x
-expect_value undo_steps == 1
+expect_value undo_steps == $undo+1
 key enter
 expect_value stencil_adjust == 0
 action stencil.show
@@ -215,6 +223,7 @@ expect_value reference_count == 1
 click "Render##palette.render"
 wait_idle 30
 remember reference_x x
+remember undo_steps undo
 env SF_MOVE_LAY_MS held
 view_drag 0.41 0.58 0.45 0.54 0.2
 wait_value picture_strokes_waiting == 1 30
