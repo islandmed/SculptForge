@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-# ui_picture_stroke_quick: plays quick_stroke.sfui twice (without and with SF_STROKE_LOG) and quick_parts.sfui in the app's own loop.
+# ui_picture_stroke_quick: plays quick_stroke.sfui twice (without and with SF_STROKE_LOG) and quick_parts.sfui with dabs left out, in the app's own loop.
+# ui_picture_stroke_quick_parts ("quick_parts"): quick_parts.sfui where the card can't move the picture, against today's stroke, to the bit.
 # ui_picture_stroke_turned, ui_picture_stroke_turned_more ("turned", "turned_more": three strokes, and a second Part): presses after the view turned while
 # strokes wait. ui_picture_stroke_outline ("outline"): the view moves under the pen, and a press
-# where a waiting stroke has carved the outline in.
-# ui_picture_stroke_undone ("undone"): the stroke in that strip taken back at once, and another one there.
+# where a waiting stroke has carved the outline in. ui_picture_stroke_outline_seen ("outline_seen"): the same press where the ground behind is in the picture.
+# ui_picture_stroke_undone, ui_picture_stroke_undone_mirror ("undone", "undone_mirror"): the stroke in that strip taken back at once, and another one there.
 # ui_picture_stroke_ahead ("ahead"): the takes of a picture taken while the pen rests, before the press; ui_picture_stroke_ahead_changes ("changes"): it is thrown away
 # as soon as anything it shows has changed; ui_picture_stroke_ahead_changes_seen ("blind"): the control of that, which must see an old one.
-#   check_quick_take.py APP TAKES_DIR OUT_DIR [turned | turned_more | outline | undone | ahead | changes | blind]
+#   check_quick_take.py APP TAKES_DIR OUT_DIR [quick_parts | turned | turned_more | outline | outline_seen | undone | undone_mirror | ahead | changes | blind]
 import glob, os, shutil, struct, subprocess, sys, time, zlib
 
 app, takes, root = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -63,6 +64,15 @@ def quick():
             frames = int(between[1].split("memory taken in ")[1].split()[0])
             if frames > 12:  # (10 everywhere: a count of pieces, not of time)
                 fails.append(f"{name}: the memory was taken in {frames} frames")
+    # As people have it, with dabs left out: no two plays are alike then, so only the count says that the mesh got every other dab, once. (4: so few may wait that some are left out.)
+    script = open(os.path.join(takes, "quick_parts.sfui")).read()
+    thinned = os.path.join(root, "quick_parts_thinned")
+    open(thinned + ".sfui", "w").write(script + "expect_value dabs_thinned > 0\n")
+    log, _ = play("parts-thinned", thinned, SF_PICTURE_FAIL="2", SF_PICTURE_LATE="4", SF_STROKE_BACKLOG="4")
+    want("parts-thinned", log, "no picture to paint on, the mesh takes this stroke (it would go by the processor)", 1)
+
+
+def quick_parts():
     # Nobody gets the processor's picture: not where the card can't move it (seen at the first stroke's picture, known at the second's press), not where it isn't asked
     # to. The mesh takes the stroke, and it is today's to the bit. With SF_PICTURE_BY_PROCESSOR=1 the same strokes are on that picture (so the check above can fail).
     plays = (("today", {"SF_SCREEN_FIRST_VERTICES": "100000000"}, 0, 0, 0), ("parts", {"SF_PICTURE_FAIL": "2"}, 0, 1, 1), ("processor", {"SF_PICTURE_CARD": "0"}, 0, 0, 2),
@@ -77,7 +87,7 @@ def quick():
         want(name, log, "not this one (by the processor)", refused)
         want(name, log, "not this one", 2 if name == "today" else refused)  # (today: a light model)
     # The picture comes late, and the pen has gone on: those dabs cross to the mesh too, in the frame loop and on the solver thread. Still today's to the bit.
-    # KEEP the late plays (these two and the thinned one below): with a dab dropped or made twice at the hand-over, both planted on purpose, only they were red.
+    # KEEP the late plays (these two and the thinned one in quick()): with a dab dropped or made twice at the hand-over, both planted on purpose, only they were red.
     late = os.path.join(root, "quick_parts_late")
     open(late + ".sfui", "w").write(open(os.path.join(takes, "quick_parts.sfui")).read() + "expect_value dabs_handed_over > 8\n")
     for name, more in (("parts-late", {"SF_BACKGROUND_DABS": "0"}), ("parts-late-solver", {"SF_BACKGROUND_DABS": "1"})):
@@ -92,12 +102,6 @@ def quick():
                 fails.append(f"{name}: the stroke {stroke} moved nothing")
             elif name != "processor-may" and mesh(name, stroke + "-after") != mesh("today", stroke + "-after"):
                 fails.append(f"{name}: the stroke {stroke} is not today's")
-    # As people have it, with dabs left out: no two plays are alike then, so only the count says that the mesh got every other dab, once. (4: so few may wait that some are left out.)
-    script = open(os.path.join(takes, "quick_parts.sfui")).read()
-    thinned = os.path.join(root, "quick_parts_thinned")
-    open(thinned + ".sfui", "w").write(script + "expect_value dabs_thinned > 0\n")
-    log, _ = play("parts-thinned", thinned, SF_PICTURE_FAIL="2", SF_PICTURE_LATE="4", SF_STROKE_BACKLOG="4")
-    want("parts-thinned", log, "no picture to paint on, the mesh takes this stroke (it would go by the processor)", 1)
 
 
 def points(path):  # x, y, z of every vertex
@@ -415,6 +419,8 @@ def blind():
 cross = [(0, 0.44, 0.44, 0.56, 0.50), (25, 0.44, 0.50, 0.56, 0.44)]  # the same two strokes for both turned parts
 if part == "quick":
     quick()
+elif part == "quick_parts":
+    quick_parts()
 elif part == "ahead":
     ahead()
 elif part == "changes":
@@ -430,10 +436,12 @@ elif part == "turned_more":
     turned("turned-parts", [(0, 0.35, 0.60, 0.41, 0.66), (25, 0.35, 0.66, 0.41, 0.60)], still=True, parts=True)
 elif part == "undone":
     taken_back("undone-strip", mirrored=False)
+elif part == "undone_mirror":
     taken_back("undone-strip-mirrored", mirrored=True)
 elif part == "outline":
     carved("carved-outline", behind=False)
     carved("carved-outline-behind", behind=True)
+elif part == "outline_seen":
     carved("carved-outline-seen", behind=True, seen=True)
 
     # The view moves while the pen is down: the stroke ends there, as one undo step that gives the mesh back, and the next one is as ever.
