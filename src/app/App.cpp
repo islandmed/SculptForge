@@ -7155,6 +7155,7 @@ void App::drawViewFigureMenu() {
 }
 
 void App::drawBrushCursor() {
+    SF_SPAN("brush ring");
     // The S / O pop-up (#138): the ring stays where the pop-up opened, at the size or falloff being set, under the
     // pop-up (the background list) so its number stays readable.
     ImVec2 opened;

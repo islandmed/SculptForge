@@ -54,6 +54,38 @@ expect_value surface_cursor_flat == 0
 expect_value surface_cursor_tilt > $held*0.7
 expect_value surface_cursor_tilt < $held*1.3
 
+# On a smooth cheek seen at an angle: the pen still down, lifted with the stroke held, and landed, the ring leans the same way to 2 degrees. (A faint stroke.)
+run new_head
+wait_idle 30
+camera 35 10
+key f
+wait_idle 30
+hover "##strength"
+wait 0.3
+drag_item "##strength" -2000 0
+wait 0.3
+hover_model 0.62 0.55
+wait 0.3
+env SF_MOVE_LAY_MS held
+drag_path 0.60 0.52 0.62 0.55 S=0.3 keep
+wait 0.2
+expect_value surface_cursor == 1
+remember surface_cursor_tilt down
+remember surface_cursor_flat before
+release
+wait 0.2
+expect_value picture_strokes_waiting == 1
+expect_value surface_cursor_flat == 0
+expect_value surface_cursor_tilt > $down-2
+expect_value surface_cursor_tilt < $down+2
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value surface_cursor_flat == 0
+expect_value surface_cursor_tilt > $down-2
+expect_value surface_cursor_tilt < $down+2
+
 # Beside the model it is the flat ring, and the count sees it.
 hover_window 0.30 0.30
 wait 0.3
