@@ -8823,6 +8823,14 @@ constexpr Entry kSimplifiedChinese[] = {
      "未遮罩中心"},
     {"Where the pivot sits by itself: Unmasked centre (the centre of what moves, the default), Centre of mass (where the surface balances), Masked centre (the middle of the masked zone), Mask border centre (the middle of the ring where masked meets free). Alt+drag or Alt+click still places it by hand; Reset puts it back.",
      "枢轴自动放置的位置：未遮罩中心（可移动区域的中心，默认）、质心（表面达到平衡的位置）、遮罩中心（已遮罩区域的中央）、遮罩边界中心（已遮罩区域与自由区域交界环的中央）。仍可通过 Alt+拖动或 Alt+点击手动放置；点击重置即可恢复。"},
+    {"SculptForge can't open this kind of file.",
+     "SculptForge 无法打开这种文件。"},
+    {"This file is empty.",
+     "这个文件是空的。"},
+    {"This file couldn't be read. If it is in the cloud, download it to this device first.",
+     "无法读取这个文件。如果它保存在网络上，请先下载到这台设备。"},
+    {"This is the file as it was picked. The version you saved in SculptForge is still under File > Open Recent.",
+     "这是你选取的原始文件。你在 SculptForge 中保存的版本仍在“文件 > 打开最近使用的文件”中。"},
 };
 
 } // namespace

@@ -10005,6 +10005,14 @@ constexpr Entry kRussian[] = {
      "Центр без маски"},
     {"Where the pivot sits by itself: Unmasked centre (the centre of what moves, the default), Centre of mass (where the surface balances), Masked centre (the middle of the masked zone), Mask border centre (the middle of the ring where masked meets free). Alt+drag or Alt+click still places it by hand; Reset puts it back.",
      "Где автоматически располагается опорная точка: Центр без маски (центр перемещаемой области, по умолчанию), Центр масс (точка равновесия поверхности), Центр маски (середина маскированной области), Центр границы маски (середина кольца, где маскированная область встречается со свободной). Alt+перетаскивание или Alt+клик по-прежнему задают её вручную; Сброс возвращает её обратно."},
+    {"SculptForge can't open this kind of file.",
+     "SculptForge не может открыть файл этого типа."},
+    {"This file is empty.",
+     "Этот файл пуст."},
+    {"This file couldn't be read. If it is in the cloud, download it to this device first.",
+     "Не удалось прочитать этот файл. Если он в облаке, сначала скачайте его на это устройство."},
+    {"This is the file as it was picked. The version you saved in SculptForge is still under File > Open Recent.",
+     "Это файл в том виде, в каком вы его выбрали. Версия, сохранённая в SculptForge, по-прежнему в меню Файл > Открыть недавние."},
 };
 
 } // namespace

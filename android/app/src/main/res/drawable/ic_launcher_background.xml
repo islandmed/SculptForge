@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The app icon's dark tile (tools/brand/cube-outline/sculptforge-icon.svg): its vertical gradient fills the whole adaptive
+<!-- The dark ground behind the launcher icon (its picture covers it; seen only while a launcher moves the layers): it fills the whole adaptive
      canvas; the launcher masks it to its own shape. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
