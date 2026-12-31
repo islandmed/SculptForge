@@ -4126,7 +4126,7 @@ void App::notePressDab() {
     pressAt_ = 0, pictureWaited_ = nullptr;
 }
 
-int App::pictureParts(float spacing) const { return strokeType_ == StrokeType::Spray ? 1 : std::clamp(int(spacing), 1, 5); } // (none under a pixel)
+int App::pictureParts(float spacing) const { return strokeType_ == StrokeType::Spray ? 1 : picturePartsOf(spacing); }
 
 void App::cutWaitingSamples() {
     strokeScratch_.clear();
@@ -4159,9 +4159,11 @@ void App::drainStrokeDabs(double budgetSeconds) {
         int placed = 0;
         const Camera now = camera_; // (the pen up: the dabs still waiting are on the view it was drawn on, whatever it has been turned to since)
         if (pictureLiftWaits_) camera_ = screenFirstCamera_;
+        size_t folded = 0;
         do
-            dabAt(dabQueue_.pop()), ++placed;
+            dabAt(dabQueue_.popFolded(folded)), ++placed;
         while (!dabQueue_.empty() && (budgetSeconds <= 0.0 || SDL_GetTicksNS() - t0 < kPictureDabNs));
+        dabsRun_.fetch_add(folded, std::memory_order_relaxed); // (folded into the ones run: accounted for)
         camera_ = now;
         pictureDrainWorstDabs_ = std::max(pictureDrainWorstDabs_, placed);
         pictureDrainWorstMs_ = std::max(pictureDrainWorstMs_, double(SDL_GetTicksNS() - t0) * 1e-6);
