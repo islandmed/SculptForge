@@ -293,6 +293,11 @@ args=(-j 4); [ "$rx" != . ] && args+=(-R "$rx")
 # A test with no TIMEOUT of its own ends here, named TIMEOUT and red, long before the job's limit (ctest's default is 25 min).
 args+=(--timeout 600)
 args+=(-E '^marks$') # (passed above, on this tree: ~1 min of a runner's four slots, 11-11 qa-lean)
+# The screen. A filter run plays on the full run's (ci.yml: xvfb, 1920x1080, UI scale 1.0): offscreen has 768 lines, the scale is .85 there, and a press by a
+# share of the window lands elsewhere, so a green filter run said nothing about the full run (12-31, ui_picture_stroke_second_try_lift). The other tiers: offscreen.
+screen=(env SDL_VIDEO_DRIVER=offscreen); [ "$tier" = filter ] && screen=(xvfb-run -a -s "-screen 0 1920x1080x24" env -u SDL_VIDEO_DRIVER)
+screen+=(LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe)
+echo "T0 test job $k: screen: ${screen[*]}"
 t=$(date +%s)
 # The tests run in the background and the shell waits, so a SIGTERM reaches this trap at once. A full run once died here (exit
 # 143, no artifact): the warm UI servers had grown past the runner's 16 GB and the kernel's OOM kill took the job with it
@@ -300,7 +305,7 @@ t=$(date +%s)
 trap 'echo "[t0] SIGTERM $(date +%T)"; free -m; ps -eo pid,ppid,rss,etime,args --sort=-rss | cut -c1-150 | head -8; sudo dmesg 2>/dev/null | grep -i -E "out of memory|oom" | tail -3; tail -4 "$out/ctest.log"; exit 143' TERM
 ( while sleep 60; do echo "[t0 $(date +%T)] mem used $(free -m | awk 'NR==2{print $3 " avail " $7}') MB, $(grep -c ' Test  *#' "$out/ctest.log" 2>/dev/null) tests done"; done ) &
 tick=$!
-SDL_VIDEO_DRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
+"${screen[@]}" \
   python3 tools/test/run.py --build build --junit build/ctest.xml --times "$out/times.tsv" -- "${args[@]}" > "$out/ctest.log" 2>&1 & wait $!; rc=$?
 kill $tick 2>/dev/null
 pkill -f 'build/sculptforge --ui-serve' 2>/dev/null # (a pool the fixture cleanup missed)
@@ -316,7 +321,7 @@ else
   failed=$( { sed -n 's/^FAILED: \([^ ]*\)$/\1/p; s/^over budget: \([^ ]*\).*/\1/p' "$out/ctest.log"; } | sort -u | tr '\n' ' ')
   [ -z "$failed" ] && failed=$(sed -n 's/^[0-9]*://p' build/Testing/Temporary/LastTestsFailed.log 2>/dev/null | sort -u | tr '\n' ' ')
   if [ -n "$failed" ]; then
-    SDL_VIDEO_DRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe timeout 900 \
+    "${screen[@]}" timeout 900 \
       ctest --test-dir build --output-on-failure -R "^($(echo $failed | tr ' ' '|'))\$" 2>&1 | python3 -I tools/ci/verdict.py unpassed | tail -300 > "$out/output.txt"
   else
     tail -300 "$out/ctest.log" > "$out/output.txt"
@@ -335,7 +340,7 @@ fi
 # like good ones. A UI test registered without --size first runs its script at 1440x900 and 2880x1800 too (t0_filter.py sized); one that
 # fails there makes the job red. Over 300 MB a job none go, and shots.txt says why: a silent half of them would be worse.
 if [ "$tier" = filter ] && [ "$(sed -n 3p .t0-filter 2>/dev/null)" = shots ]; then
-  if ! SDL_VIDEO_DRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe python3 -I tools/ci/t0_filter.py sized "$k" "$plan/shards.json" > "$out/sized.txt" 2>&1; then
+  if ! "${screen[@]}" python3 -I tools/ci/t0_filter.py sized "$k" "$plan/shards.json" > "$out/sized.txt" 2>&1; then
     result=red; failed="$failed $(sed -n 's/^FAILED: size runs.*/size_runs/p;t;s/^FAILED: \([^ :]*\).*/\1/p' "$out/sized.txt" | paste -sd' ')"; [ -n "${failed// /}" ] || failed=size_runs
     cat "$out/sized.txt" >> "$out/output.txt"
   fi
