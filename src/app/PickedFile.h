@@ -32,6 +32,9 @@ PickedFile pickedFile(const std::string& shown, std::span<const uint8_t> head, u
 inline constexpr const char* kPickedKeptSaved =
     "This is the file as it was picked. The version you saved in SculptForge is still under File > Open Recent.";
 
+// A file being copied in has this name until it is kept; no picked file is ever called so (a name never starts with a dot).
+inline constexpr const char* kPickedIncoming = ".incoming.part";
+
 // What becomes of a picked file whose name is in use in the folder of picked files.
 enum class Keep {
     Same,    // the copy there has the same content: use it
