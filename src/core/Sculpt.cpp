@@ -10,6 +10,7 @@
 
 #include "core/AtomicRef.h"
 #include "core/BrushAlpha.h"
+#include "core/PictureMemory.h"
 #include "core/ThreadPool.h"
 
 #include <algorithm>
@@ -848,6 +849,7 @@ bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
     if (layer >= static_cast<int>(mesh.layers.size())) layer = -1;
     if (!mesh.layerTakesOffsets(layer)) return false;
     clearRecorded(); // a stroke that never ended
+    places_.drop();
     layer_ = layer;
     record_ = UndoRecord{};
     record_.label = std::move(label);
@@ -1330,13 +1332,46 @@ void Sculptor::moveVertices(Mesh& mesh, BVH& bvh, std::span<const uint32_t> vert
     else bvh.refit(mesh, verts);
 }
 
+bool Sculptor::Places::make(size_t points) {
+    drop();
+    at.reset(new (std::nothrow) glm::vec3[points]); // (not filled: displaceAll writes them, each thread its own part)
+    if (!at) return false;
+    room = points;
+    PictureMemory::shared().add(PictureMemory::Kind::Places, std::ptrdiff_t(room * sizeof(glm::vec3)));
+    return true;
+}
+
+void Sculptor::Places::drop() {
+    if (!at) return;
+    PictureMemory::shared().add(PictureMemory::Kind::Places, -std::ptrdiff_t(room * sizeof(glm::vec3)));
+    at.reset();
+    room = count = 0;
+}
+
+bool Sculptor::keepPlaces(size_t points) {
+    if (points) return places_.make(points);
+    places_.drop();
+    return true;
+}
+
 bool Sculptor::takeBack(Mesh& mesh, BVH& bvh) {
-    if (!active_ || !mesh.layers.empty() || mesh.micro) return false;
+    if (!active_ || mesh.micro) return false;
     const UndoChannel<glm::vec3>& rec = record_.positions;
-    if (rec.indices.empty()) return true;
+    if (rec.indices.empty()) {
+        places_.drop();
+        return true;
+    }
+    const bool layered = !mesh.layers.empty();
+    if (layered && (!places_.at || places_.count != rec.indices.size())) return false;
+    std::vector<glm::vec3>& target = mesh.layerTarget(layer_);
     poolFor(rec.indices.size(), [&](size_t b, size_t e) { // (each point is in it once)
-        for (size_t i = b; i < e; ++i) mesh.positions[rec.indices[i]] = rec.values[i];
+        for (size_t i = b; i < e; ++i) {
+            const uint32_t v = rec.indices[i];
+            target[v] = rec.values[i];
+            if (layered) mesh.positions[v] = places_.at[i];
+        }
     }, 4096);
+    places_.drop();
     updateStrokeNormals(mesh, rec.indices);
     if (rec.indices.size() * 4 > mesh.vertexCount()) bvh.refitAll(mesh);
     else bvh.refit(mesh, rec.indices);
@@ -1458,6 +1493,9 @@ void Sculptor::displaceAll(Mesh& mesh, std::span<const uint32_t> verts, std::spa
     rec.values.resize(base + blockFirst_.back());
     const bool layered = !mesh.layers.empty();
     const float weight = mesh.layerTargetWeight(layer_);
+    if (places_.at && (base != 0 || blockFirst_.back() > places_.room)) places_.drop(); // (they would not be all: takeBack says no)
+    glm::vec3* const places = places_.at.get();
+    if (places) places_.count = blockFirst_.back();
     poolFor(n, [&](size_t b, size_t e) {
         size_t r = base + blockFirst_[b / kBlock];
         for (size_t i = b; i < e; ++i) {
@@ -1466,6 +1504,7 @@ void Sculptor::displaceAll(Mesh& mesh, std::span<const uint32_t> verts, std::spa
             const uint32_t v = verts[i];
             if (firstTouch_[i]) {
                 rec.indices[r] = v;
+                if (places) places[r] = mesh.positions[v];
                 rec.values[r++] = target[v];
             }
             const glm::vec3 dk = d[i] * k;
@@ -1565,6 +1604,7 @@ void Sculptor::flushDraft(Mesh& mesh, const BVH& bvh) {
 }
 
 UndoRecord Sculptor::endStroke() {
+    places_.drop();
     blendMoves_ = {}; // (Blend across Parts' per-stroke places: their memory too)
     blendTargets_ = {};
     droppedSetsNote.clear();

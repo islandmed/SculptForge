@@ -914,6 +914,17 @@ TEST(picture_memory_adds_up_what_several_keep) {
     // The peak says what it was made of. (608: the corners of the first press, with the boxes.) A mask's list counts and doesn't go.
     CHECK(m.peak() == size_t(608 * mb) && m.atPeak(Kind::Corners) == size_t(520 * mb) && m.atPeak(Kind::RayBoxes) == size_t(88 * mb) && m.atPeak(Kind::Ahead) == 0);
     m.add(Kind::Weights, 56 * mb), m.has(Kind::Lists, 7), m.has(Kind::Lists, 0);
+    { // what never goes is asked for beside everything there is, and the others see it
+        PictureMemory full;
+        full.press(size_t(4 * (300 * mb)));
+        full.has(Kind::Rest, size_t(100 * mb));
+        CHECK(full.roomBeside(size_t(200 * mb) - PictureMemory::kSpare));
+        CHECK(!full.roomBeside(size_t(200 * mb) - PictureMemory::kSpare + 1));
+        full.add(Kind::Places, std::ptrdiff_t(200 * mb));
+        CHECK(full.restMustGo());
+        full.add(Kind::Places, -std::ptrdiff_t(200 * mb));
+        CHECK(!full.restMustGo());
+    }
     CHECK(m.of(Kind::Weights) == size_t(56 * mb) && !m.room(Kind::Ahead, size_t(457 * mb)) && m.room(Kind::Ahead, size_t(456 * mb)));
     m.add(Kind::Weights, -56 * mb);
     m.press(size_t(2400 * mb) - m.all()), m.add(Kind::Corners, -150 * mb), m.has(Kind::Copies, size_t(200 * mb));
