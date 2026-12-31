@@ -428,9 +428,7 @@ public:
     bool pictureDabsFailed() const { return picture_.dabsFailed(); } // ... or can hold one, but not move it by the dabs
     // The strokes Part `id` does not have yet: every view but the picture's own draws it with its points moved by them.
     // onMesh: how many of them are on the mesh already, and on their way to the card (spreadStrokeUpload).
-    // `same`: the strokes of the call before with more dabs (one still being placed after a turn): the slow frames counted against them stay counted.
-    void setWaiting(uint32_t id, const ScreenSculpt::Waiting& w, size_t onMesh = 0, bool same = false);
-    int waitingSlowFrames() const { return waitSlow_; } // (tests)
+    void setWaiting(uint32_t id, const ScreenSculpt::Waiting& w, size_t onMesh = 0);
     void setWaitingOnMesh(size_t n) { waitingOnMesh_ = n; }
     size_t drawnTwice() const { return drawnTwice_; } // tests: pictures drawn with a stroke both in the points and over them
     bool pictureStands() const { return pictureHeld_; }

@@ -51,7 +51,7 @@ run undo
 wait_idle 30
 expect_value mesh_state_hash == $none
 
-# With the mirror on, the same. And slow frames stay counted while the dabs come: three in a row leave the waiting strokes out, a dab more must not begin anew.
+# With the mirror on, the same.
 camera 0 0
 key x
 expect_value symmetry_x == 1
@@ -72,13 +72,9 @@ drag_frames 0.35 0.45 0.65 0.55 2 gox
 expect_value picture_dabs_waiting > 100
 button_drag right 0.45 0.50 0.50 0.52 0.2
 wait_value picture_waiting_shown == 1 5
-expect_value picture_waiting_slow == 1
 remember picture_dabs_waiting left
 wait 0.2
 expect_value picture_dabs_waiting < $left
-expect_value picture_waiting_slow == 2
-wait 0.2
-expect_value picture_waiting_slow == 3
 expect_value picture_dabs_waiting > 20
 wait_value picture_dabs_waiting == 0 90
 wait_value picture_strokes_waiting == 0 90

@@ -796,8 +796,6 @@ void App::screenFirstWaiting() {
     if (undoBroken() == 2) now.clear();
     if (!now.empty()) renderer_.setWaitingOnMesh(pictureOnMesh_.size()); // (the same strokes, one of them on the mesh since)
     if (now == pictureWaiting_) return;
-    const auto stroke = [](uint64_t n) { return n & ((uint64_t(1) << 40) - 1); }; // (without its dabs)
-    const bool same = std::equal(now.begin(), now.end(), pictureWaiting_.begin(), pictureWaiting_.end(), [&](uint64_t a, uint64_t b) { return stroke(a) == stroke(b); });
     std::vector<const ScreenSculpt*> strokes;
     if (!now.empty())
         for (const auto* list : {&pictureOnMesh_, &pictureStrokes_})
@@ -806,7 +804,7 @@ void App::screenFirstWaiting() {
     if (!now.empty() && catchingUp) strokes.push_back(&picture_->pic);
     const Uint64 t0 = SDL_GetTicksNS();
     const ScreenSculpt::Waiting w = ScreenSculpt::waiting(strokes);
-    renderer_.setWaiting(doc_.meshKey(doc_.activePart), w, now.empty() ? 0 : pictureOnMesh_.size(), same); // (the mesh on the card: a linked copy shares it)
+    renderer_.setWaiting(doc_.meshKey(doc_.activePart), w, now.empty() ? 0 : pictureOnMesh_.size()); // (the mesh on the card: a linked copy shares it)
     if (catchingUp || pictureHanded_.times) { // (each dab, and the frame of the last one, when the stroke is a finished one)
         const double ms = msSince(t0);
         auto& h = pictureHanded_;
