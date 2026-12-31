@@ -303,9 +303,9 @@ std::shared_ptr<const SparsePoints> sparseOf(const Mesh& m, int threads = 2) {
 
 // (On a heavy model: of the points that go along hardly one is the coarse surface's, or none. Its own are known beside them.)
 TEST(screen_sculpt_a_press_on_a_coarse_surface_of_a_heavy_model_does_not_go_through_it) {
-    // (One point in 32 along, one in 512, or all of them, of which one in 13 is looked through; so coarse a one; in perspective, with an image;
+    // (One point in 32 along, one in 512, or all of them, of which one in 13 is looked through; so coarse a one; in perspective, with an image; coarse, middling and fine;
     // long faces.)
-    for (const int way : {0, 1, 2, 3, 4, 16, 32, 34, 5, 64, 96}) {
+    for (const int way : {0, 1, 2, 3, 4, 8, 16, 32, 34, 5, 64, 96}) {
         share = way & 64 ? 1 : way & 1 ? 512 : 32, near = way & 2, twice = way & 4, three = way & 8, thin = way & 16 ? 1 : 0, rear = thin ? 1400 : way & 32 ? 16 : 40;
         Waiting w(true, true, 360);
         const auto now = std::make_shared<MeshNow>(w.m, false);

@@ -302,7 +302,7 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
     l.mesh.ray = ray, l.mesh.full = p.radius * full / r;
     PlaneKernel& k = l.mesh.kernel;
     const auto fromGrid = [&] {
-        k.center = ground_ && told_ ? where : touched(p.center, p.radius, ray); // (a place asked of the mesh stays: only the plane is the grid's)
+        k.center = ground_ && (told_ || (known && byMesh_)) ? where : touched(p.center, p.radius, ray); // (a place asked of the mesh stays, by the picker or at an edge: only the plane is the grid's)
         return planeIn(k.center, p.radius, d.focal, p.viewDir, k.areaNormal, k.areaCenter);
     };
     if (ground_) {
