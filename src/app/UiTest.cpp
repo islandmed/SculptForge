@@ -1312,6 +1312,10 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "curve_reapply_waiting") return app_.curveReapply_.curve ? 1.0 : 0.0;
     if (name == "picture_dabs_waiting") return double(app_.dabQueue_.size());
     if (name == "picture_drain_worst_dabs") return std::exchange(app_.pictureDrainWorstDabs_, 0); // since the last read (it resets)
+    if (name == "picture_waiting_slow") { // counts one more frame of 150 ms with waiting strokes in it: how many in a row there are now
+        app_.renderer_.noteGpuFrame(150.0, 0, 0.0, true);
+        return double(app_.renderer_.waitingSlowFrames());
+    }
     if (name == "picture_waiting_shown") return !app_.pictureWaiting_.empty() && app_.renderer_.showsWaiting(app_.doc_.meshKey(app_.doc_.activePart)) ? 1.0 : 0.0; // the last frame drew the strokes the mesh lacks
     if (name == "picture_drain_worst_ms") return std::exchange(app_.pictureDrainWorstMs_, 0.0); // since the last read (it resets)
     if (name == "longest_frame_ms") return std::exchange(longestFrameMs_, 0.0); // since the last read (it resets)
