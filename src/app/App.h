@@ -918,9 +918,10 @@ private:
     void screenFirstSparse(); // begun for a model that has none
     struct MeshRests { // round a call in which this thread does nothing but wait
         explicit MeshRests(App& app);
-        ~MeshRests();
-        SparseSearch* search = nullptr;
+        ~MeshRests() { app.meshWakes(); }
+        App& app;
     };
+    void meshWakes(); // it may change again. Also for whoever is called inside such a wait and does more than leave a note (lifecycleWatch)
     bool pictureTakenAll_ = false;
     size_t pictureBegins_ = 0; // the picture taken at rest that a stroke begins on in the next frame (screenFirstNear)
     size_t pictureEmpty_ = 0;  // the one that shows nothing of the model: not looked through again

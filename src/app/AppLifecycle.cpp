@@ -29,7 +29,7 @@ bool SDLCALL App::lifecycleWatch(void* self, SDL_Event* e) {
     App& app = *static_cast<App*>(self);
     uint32_t pending = 0;
     if (e->type == SDL_EVENT_TERMINATING) { // Android's onDestroy: the window is gone, nobody can answer a question any more
-        if (SDL_IsMainThread()) app.endBySystem();
+        if (SDL_IsMainThread()) app.meshWakes(), app.endBySystem();
         return true;
     }
     if (e->type == SDL_EVENT_DID_ENTER_FOREGROUND) app.backgroundSaved_ = false;
@@ -48,6 +48,7 @@ bool SDLCALL App::lifecycleWatch(void* self, SDL_Event* e) {
     }
     // SDL calls this on its main thread (Android: in the event pump), which is the app's. Any other thread only leaves a note.
     if (SDL_IsMainThread() && pending != kPendingForeground) {
+        app.meshWakes(); // (called inside the loop's wait for events, where another thread may read the mesh: what is settled here writes it)
         if (pending == kPendingBackground) app.backgroundSaved_ = app.saveForBackground();
         trimProcessMemory(); // (Play's memory vitals count the background app's resident memory: give the freed heap back)
     } else {

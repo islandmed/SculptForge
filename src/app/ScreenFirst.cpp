@@ -575,13 +575,14 @@ void App::screenFirstSparse() {
     pictureSparse_->begin(mesh);
 }
 
-App::MeshRests::MeshRests(App& app) {
+App::MeshRests::MeshRests(App& a) : app(a) {
     // (A stroke on its way onto the mesh is another thread's writing.)
     if (!app.pictureSparse_ || !app.pictureStrokes_.empty() || (app.solver_ && app.solver_->busy())) return;
-    search = app.pictureSparse_.get(), search->open(app.doc_.mesh);
+    app.pictureSparse_->open(app.doc_.mesh);
 }
-App::MeshRests::~MeshRests() {
-    if (search) search->close();
+
+void App::meshWakes() {
+    if (pictureSparse_) pictureSparse_->close(); // (closed already: nothing happens)
 }
 
 void App::screenFirstGather() {

@@ -359,6 +359,13 @@ TEST(sparse_points_are_read_only_while_the_mesh_rests_and_never_outlive_its_tria
     search.close();
     CHECK(search.of(m) && search.made()->fits(m));
     std::printf("  its owner waited %.3f ms at most\n", search.longestWait());
+    search.begin(m); // (whoever is called inside the wait closes it, writes, and the wait closes it once more)
+    for (int i = 0; i < 50; ++i) {
+        search.open(m), std::this_thread::sleep_for(std::chrono::microseconds(50)), search.close();
+        for (size_t v = size_t(i); v < m.positions.size(); v += 97) m.positions[v] *= 1.0001f;
+        search.close();
+        for (size_t v = size_t(i); v < m.positions.size(); v += 97) m.positions[v] *= 0.9999f;
+    }
     search.begin(m); // (and changed in the middle of it)
     search.open(m), std::this_thread::sleep_for(std::chrono::microseconds(100)), search.close();
     CHECK(!search.made());
