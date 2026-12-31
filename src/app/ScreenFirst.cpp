@@ -1161,14 +1161,18 @@ bool App::screenFirstUndo() {
     if (p->goesBack) return false; // (the step before it: once the mesh is back)
     if (!p->lay->turn.compare_exchange_strong(open, PictureStroke::Dropped)) return screenFirstUndoMoved(p);
     if (pictureAhead_) pictureAhead_->stop(p.get()); // (the thread below may be waiting for a batch of it)
+    double waited = 0.0, aheadWaited = 0.0;
     if (pictureStrokes_.size() == 1 && solver_) { // the thread may have it in hand: it looks up often, and is out in a moment
         solver_->wait();
+        waited = msSince(t0);
         if (p->begun) solver_->done = solver_->finalize = false; // (nothing to hand over)
         else if (solver_->done) commitSolverBatch();
     }
     // Undone while it moved the mesh, brought back and undone again: the thread may still be reading what it was laid with, and lets go of that itself (screenFirstLay).
     const bool busy = solver_ && solver_->busy();
+    const Uint64 t1 = SDL_GetTicksNS();
     if (!(busy && solver_->held == p) || undoBroken() == 4) screenFirstAheadDrop(p.get()), p->againPick.reset(); // (else not in the thread's hand yet, but laid ahead)
+    aheadWaited = msSince(t1);
     if (solver_ && !busy) solver_->held.reset(); // (the thread is through: nor its memory)
     pictureStrokes_.pop_back(), ++pictureDropped_;
     p->points.reset(); // (the others' go on without it)
@@ -1186,7 +1190,7 @@ bool App::screenFirstUndo() {
     p->begun = false;
     redrawIn(0.0);
     pictureDropMs_ = msSince(t0);
-    SDL_Log("picture stroke: number %d taken back before it was on the mesh, %.1f ms after its lift, in %.1f ms, %zu still waiting", p->pic.strokesOn(), msSince(p->lift), pictureDropMs_, pictureStrokes_.size());
+    SDL_Log("picture stroke: number %d taken back before it was on the mesh, %.1f ms after its lift, in %.1f ms, %zu still waiting (waited %.1f for the laying thread, %.1f for what was laid ahead)", p->pic.strokesOn(), msSince(p->lift), pictureDropMs_, pictureStrokes_.size(), waited, aheadWaited);
     return true;
 }
 
