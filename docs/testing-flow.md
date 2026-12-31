@@ -102,7 +102,7 @@ stay in `~/Work/.sf/t0-ci/<worktree>/`.
   `SF_T0_FULL=1 ~/Work/.sf/t0-ci.sh <batch worktree>` (the same tree under a `[t0 full]` commit). The rule is checked by
   `tools/release/check_workflows.py` (the step runs only on a full dispatch, can't be continue-on-error, the matrix stays whole) and
   `tools/ci/t0_reuse.py --self-test` (same tree reuses; a different tree, a red, partial, push-tier, old, expired, foreign or
-  other-sha run reuses nothing). Difference to know: T0 runs the UI tests on SDL's offscreen driver (768 lines, UI scale .85), ci.yml's shards under Xvfb (1080 lines, scale 1.0); a filter run plays on ci.yml's screen.
+  other-sha run reuses nothing). Difference to know: T0 runs the UI tests on SDL's offscreen driver (768 lines, UI scale .85), ci.yml's shards under Xvfb (1080 lines, scale 1.0); a filter run plays on ci.yml's screen, one with pictures (`SF_T0_SHOTS=1`) offscreen.
 - **Branch Windows + macOS CI starts at READY** (12-22; it started after every green T0 before, and 36 of 87 runs were for a commit that never
   got a READY): `ready.sh` starts one `ci.yml` run for the sha when that green run is the only thing it still refuses on, prints the run id and
   the command to wait on, and gives READY on the next call after it is green. One run per sha: a run on the sha or on a commit containing it

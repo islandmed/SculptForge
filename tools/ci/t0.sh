@@ -295,9 +295,12 @@ args+=(--timeout 600)
 args+=(-E '^marks$') # (passed above, on this tree: ~1 min of a runner's four slots, 11-11 qa-lean)
 # The screen. A filter run plays on the full run's (ci.yml: xvfb, 1920x1080, UI scale 1.0): offscreen has 768 lines, the scale is .85 there, and a press by a
 # share of the window lands elsewhere, so a green filter run said nothing about the full run (12-31, ui_picture_stroke_second_try_lift). The other tiers: offscreen.
-screen=(env SDL_VIDEO_DRIVER=offscreen); [ "$tier" = filter ] && screen=(xvfb-run -a -s "-screen 0 1920x1080x24" env -u SDL_VIDEO_DRIVER)
+# With pictures (.t0-filter line 3 "shots") too: they stay as they were, and their 2880x1800 runs don't fit a screen of 1080 lines.
+screen=(env SDL_VIDEO_DRIVER=offscreen); said=""
+if [ "$tier" = filter ] && [ "$(sed -n 3p .t0-filter 2>/dev/null)" = shots ]; then said=" (offscreen for the pictures: this run does NOT speak for the full run, whose screen and UI scale differ)"
+elif [ "$tier" = filter ]; then screen=(xvfb-run -a -s "-screen 0 1920x1080x24" env -u SDL_VIDEO_DRIVER); fi
 screen+=(LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe)
-echo "T0 test job $k: screen: ${screen[*]}"
+echo "T0 test job $k: screen: ${screen[*]}$said"
 t=$(date +%s)
 # The tests run in the background and the shell waits, so a SIGTERM reaches this trap at once. A full run once died here (exit
 # 143, no artifact): the warm UI servers had grown past the runner's 16 GB and the kernel's OOM kill took the job with it
