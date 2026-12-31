@@ -854,6 +854,7 @@ private:
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
     bool pictureWaitingWhole_ = false;     // ... with every dab of theirs
     std::shared_ptr<PictureStroke> screenFirstTurned(); // the drawing of a turned view with the waiting strokes in it, to begin one on
+    int picturePressWaits_ = 0;              // presses that waited for strokes being laid, since the start
     const char* pictureWaitWhy_ = "";        // why screenFirstPressNow said no
     const char* pictureWaited_ = nullptr;    // the press on hold: why it waits, and since when (the log)
     Uint64 pictureWaitedFrom_ = 0;

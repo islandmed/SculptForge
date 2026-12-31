@@ -91,9 +91,10 @@ public:
     bool sameStart(const ScreenSculpt& o) const { return beganOn(o.v_) && ortho_ == o.ortho_ && f_ == o.f_ && d0_ == o.d0_ && z0_ == o.z0_ && z_ == o.z_ && moved_ == o.moved_; } // (tests)
     // The next stroke, on the picture as `before` has left it (which it may be laying on the mesh meanwhile).
     void beginOn(const ScreenSculpt& before);
-    // The same on a new drawing of the same view that has all those strokes in it, after begin() and roam(): their points, their dabs and their number go along.
-    // False, and nothing changed: another view, that one has no points, or a stroke begun on it and taken back has moved them.
-    bool goesOnFrom(const ScreenSculpt& before);
+    // The same on a new drawing that has all those strokes in it, after begin() and roam(): their points, their dabs and their number go along.
+    // False, and it goes by the drawing alone: that one has no points, or a stroke begun on it and taken back has moved them.
+    // Another view too: the points are the model's. `brush`: of the press; too few points under it, and it is false (not where the stroke before had too few already).
+    bool goesOnFrom(const ScreenSculpt& before, const Dab* brush = nullptr);
     // The stroke goes by the brush's own formula in the picture too, as on the mesh: its points leave their pixels. The card draws them, from takeNews();
     // here only a thin grid goes along, for the pen's place and the surface's lean, so moved() stays 0. After begin() or beginOn(), before the first dab;
     // a stroke begun on one that roams has to roam as well.
@@ -161,7 +162,20 @@ public:
     void ground(const Mesh& mesh, size_t each, const Dab* brush = nullptr, const Weight& weight = {}, bool edges = false,
                 const std::function<void(uint32_t, glm::vec3&, glm::vec3&)>& shown = {}, Taken* taken = nullptr, // `taken`: used up
                 const Twins* twins = nullptr, const Weight& imageWeight = {});
-    bool grounded(const Dab& d) const; // enough of them under this brush for its plane (and its image's), or all there are there
+    // Which of its points another shell covers, asked anew for this picture's view: after goesOnFrom() a turned one, whose strokes before may be going onto the mesh.
+    // So neither the mesh nor its tree is asked: what lies in front, the new drawing says (THAT something is nearer) and the points, where the waiting dabs have them, in cells a few points wide (WHOSE it is).
+    // `shells`: each mesh point's; `lift`: so much nearer the eye is another surface; `held`: a point's weight without any cover; `image`: the mirrored side's eye.
+    struct Covering {
+        size_t looked = 0; // points looked at for all of it: its price
+        size_t covered = 0, back = 0, unknown = 0; // back: covered in the old view and not here; unknown: far outside the view, or no point near what the drawing shows in front: not covered
+    };
+    Covering coverAnew(std::span<const uint32_t> shells, float lift, const Weight& held, const View* image = nullptr);
+    std::vector<std::pair<uint32_t, bool>> whatIsCovered(bool image = false) const; // of the points: number, covered or not, from the image's eye (tests)
+    size_t pointsUnder(const Dab& d, const ScreenSculpt& of) const; // how many points of that stroke's lie under this brush on this picture (all are looked at: for the log)
+    static constexpr size_t kLeast = 1500, kLeastTurned = 64; // points for a dab's plane: fewer, and it is up to 2 px off; on another view: fewer, and the drawing alone does better
+    // For a stroke that goes on where this one is: on a view the points were taken along to, as few do for every stroke as did for the first one there.
+    size_t least() const { return ground_ && ground_->turned ? kLeastTurned : kLeast; }
+    bool grounded(const Dab& d, size_t least = kLeast) const; // so many of them under this brush for its plane (and its image's), or all there are there
     size_t groundPoints() const { return ground_ ? ground_->pos.size() : 0; }
     // What ground() took, in ms since it began: the points all over, the denser ones, those of no triangle, the end.
     const float* groundMs() const { return groundMs_; }
@@ -412,6 +426,8 @@ public:
     using Cast = std::function<bool(const glm::vec3& from, const glm::vec3& way, glm::vec3& at)>; // the first of the mesh along a line of sight. Asked on all threads
     // The stroke stands on less than the mesh knows (a press that couldn't ask it, a dab with too few points for its plane): whatever crosses() says, it is done again before it is laid.
     void doubt() { doubted_ = true; }
+    // After beginOn(), before the first dab: on by the drawing alone, and done again at the lay.
+    void withoutPoints() { ground_.reset(), doubt(); }
     // So is every stroke begun on others' picture, near them or not: with no mesh to ask, its planes are made of normals carried along with the dabs, which drift.
     bool doubted() const { return doubted_ || strokesOn_ > 1; }
     // What the picker borrowed changed under this stroke, and it let go: the dabs after that have the picture's places. (doubted() too, but that has other reasons.)
@@ -547,6 +563,7 @@ private:
         std::vector<std::shared_ptr<const Rule>> held; // (theirs, where a dab brought its own)
         std::vector<std::shared_ptr<const SymCopy>> images; // beside `past`: where each one's image goes; null: it has none
         std::vector<size_t> strokes;                   // where in `past` each stroke after the first begins
+        bool turned = false;                           // taken along to another view than the press's (goesOnFrom)
         bool few = false;                              // too few for the brush of the press, whose stroke asked the mesh for more
         bool masked = false;                           // some points are held back: which pixels are isn't known
         void know(const Mesh& mesh, const Weight& weight, bool edges, const Weight& imageWeight = {}); // of the points in `who`
