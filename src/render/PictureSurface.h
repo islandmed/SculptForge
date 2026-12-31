@@ -49,7 +49,7 @@ public:
     size_t bytes() const; // what those hold on the card
     bool failed() const { return failed_; }
     bool begin(const Held& held);
-    static constexpr int kPrograms = 4;
+    static constexpr int kPrograms = 5;
     void linkNext() { if (!failed_ && !vao_) failed_ = !nextProgram(); } // one of its programs, before the first press needs it
     void hand();         // all of them to the driver, nothing asked back
     bool handed() const; // ... and it is done with them (or they never went)
@@ -87,7 +87,7 @@ private:
     void handOne(int which);
     bool makeOut(int w, int h);
     void lay(const News& news, int around);
-    GLuint start_ = 0, dab_ = 0, draw_ = 0, copy_ = 0, vao_ = 0, moveFbo_ = 0, scratchFbo_ = 0, outDepth_ = 0;
+    GLuint start_ = 0, dab_ = 0, draw_ = 0, drawPulled_ = 0, copy_ = 0, vao_ = 0, moveFbo_ = 0, scratchFbo_ = 0, outDepth_ = 0;
     Texture place_, normal_, began_, toPlace_, toNormal_, toBegan_, out_; // began_: the places as this stroke began. Of the picture's size; the scratch pair as large as a box has been
     Held held_;
     Box moved_[2]; // where the surface isn't the held picture any more: the pen's side, its image's

@@ -355,8 +355,67 @@ bool between(ivec2 p, vec3 c, vec3 n, vec3 v, out vec3 mixed) {
     mixed /= all;
     return true;
 }
+#ifdef PULLED
+// How far the strokes have pulled this cell apart, 0 (up to 3 pixels: as before to the bit) to 1 (12 and more); x, y: vFrom's steps to the pixels beside this one.
+float pulled(vec2 x, vec2 y) {
+    float a = dot(x, x), d = dot(y, y), b = dot(x, y), turn = x.x * y.y - x.y * y.x;
+    if (!(turn > 1e-9)) return 0.0; // (a point alone; a cell folded over, seen from behind)
+    return smoothstep(3.0, 12.0, sqrt(0.5 * (a + d + sqrt((a - d) * (a - d) + 4.0 * b * b))) / turn);
+}
+vec3 placeOf(vec2 pixel, float depth) {
+    vec4 q = uBack * vec4((pixel - vec2(uRect.xy)) / vec2(uRect.zw) * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+    return q.xyz / q.w;
+}
+// The way its triangle faces, from how its depth changes to the pixels beside. The nearest pixel alone gives both ends' halves one facing and one colour each: a wall at
+// a mask's hard edge, one cell pulled over 70 pixels, had a tooth for every step of that edge. The mesh's own points there face as the wall does too: it is by far the
+// largest face round them.
+vec3 facingOf(vec2 slope, vec3 n) {
+    vec3 at = placeOf(gl_FragCoord.xy, gl_FragCoord.z);
+    vec3 side = cross(placeOf(gl_FragCoord.xy + vec2(1.0, 0.0), gl_FragCoord.z + slope.x) - at, placeOf(gl_FragCoord.xy + vec2(0.0, 1.0), gl_FragCoord.z + slope.y) - at);
+    float len = length(side);
+    if (!(len > 0.0)) return n;
+    return dot(side, uOrtho ? uEye : uEye - at) < 0.0 ? -side / len : side / len;
+}
+// The held colours of the cell's corners, mixed from end to end as the mesh shader would: in linear light, the mask's tint eased (maskTint). They are lit anew as one, by the
+// light of the nearest: neighbours at the press, they had nearly the same. (Each in its own light is four times the shader, and that alone cost every pixel, pulled apart or not.)
+vec3 alongCell(ivec2 p, vec3 c) {
+    ivec2 at = clamp(ivec2(floor(vFrom)), ivec2(0), uRect.zw - 2);
+    vec2 to = clamp(vFrom - vec2(at), 0.0, 1.0);
+    float here = farAt(p), all = 0.0, least = 1.0, most = 0.0, mean = 0.0, f = 0.0, g = 0.0;
+    vec4 held = vec4(0.0), w = vec4(0.0);
+    vec3 lit[4], free = vec3(0.0), kept = vec3(0.0), mixed = vec3(0.0);
+    for (int k = 0; k < 4; ++k) {
+        ivec2 off = ivec2(k & 1, k >> 1), q = at + off;
+        float depth = depthAt(q), much = (off.x == 1 ? to.x : 1.0 - to.x) * (off.y == 1 ? to.y : 1.0 - to.y);
+        lit[k] = vec3(0.0);
+        if (q != p && (much < 0.004 || depth >= 1.0 || abs(farAt(q) - here) > uPixel * uStep || (uOthers && texelFetch(uBehindDepth, uRect.xy + q, 0).r < depth))) continue;
+        w[k] = max(much, 0.004), all += w[k];
+        lit[k] = pow(texelFetch(uColor, uRect.xy + q, 0).rgb, vec3(2.2)), mixed += w[k] * lit[k];
+        held[k] = clamp(2.0 - texelFetch(uPlace, q, 0).w, 0.0, 1.0);
+        least = min(least, held[k]), most = max(most, held[k]), mean += w[k] * held[k];
+    }
+    if (all <= 0.0) return c;
+    mixed /= all;
+    if (most - least > 0.01) {
+        for (int k = 0; k < 4; ++k) {
+            float t = (held[k] - least) / (most - least);
+            free += w[k] * (1.0 - t) * lit[k], f += w[k] * (1.0 - t);
+            kept += w[k] * t * lit[k], g += w[k] * t;
+        }
+        float from = smoothstep(0.0, 1.0, least), till = smoothstep(0.0, 1.0, most), t = (smoothstep(0.0, 1.0, mean / all) - from) / max(till - from, 1e-4);
+        if (f > 0.0 && g > 0.0) mixed = mix(free / f, kept / g, t);
+    }
+    return pow(mixed, vec3(1.0 / 2.2));
+}
+#endif
 void main() {
     ivec2 p = clamp(ivec2(floor(vFrom + 0.5)), ivec2(0), uRect.zw - 1);
+#ifdef PULLED
+    float by = pulled(dFdx(vFrom), dFdy(vFrom)); // (before anything returns: they ask the pixels beside this one)
+    vec2 slope = vec2(dFdx(gl_FragCoord.z), dFdy(gl_FragCoord.z));
+#else
+    const float by = 0.0;
+#endif
     vec4 c = texelFetch(uColor, uRect.xy + p, 0);
     vec4 here;
     vec3 n;
@@ -387,8 +446,13 @@ void main() {
         return;
     }
     if (covered) fragColor = vec4(pow(shaded(colour, rough, metal, curvature, normalize(uToView * n), v), vec3(1.0 / 2.2)), 1.0);
-    else if (between(p, c.rgb, normalize(uToView * n), v, between4)) fragColor = vec4(between4, 1.0);
-    else fragColor = vec4(litAnew(c.rgb, p, normalize(uToView * n), v), 1.0);
+    else if (by <= 0.0 && between(p, c.rgb, normalize(uToView * n), v, between4)) fragColor = vec4(between4, 1.0);
+    else {
+#ifdef PULLED
+        if (by > 0.0) c.rgb = alongCell(p, c.rgb), n = normalize(n), n = mix(n, facingOf(slope, n), by);
+#endif
+        fragColor = vec4(litAnew(c.rgb, p, normalize(uToView * n), v), 1.0);
+    }
 }
 )";
 
@@ -413,7 +477,7 @@ void bindTexture(int unit, GLuint id) {
 
 void PictureSurface::release() {
     for (ProgramMaking& m : making_) dropProgram(m);
-    for (GLuint* p : {&start_, &dab_, &draw_, &copy_})
+    for (GLuint* p : {&start_, &dab_, &draw_, &copy_, &drawPulled_})
         if (*p) gl::DeleteProgram(*p), *p = 0;
     if (vao_) gl::DeleteVertexArrays(1, &vao_), vao_ = 0;
     forget();
@@ -463,6 +527,8 @@ void PictureSurface::handOne(int which) {
     give(0, start_, kFullVS, fs + kNormalSH + kStartFS);
     give(1, dab_, kFullVS, head + kDabSH + kHeldSH + kDabFS);
     give(2, draw_, fs + kDabSH + kHeldSH + kShownSH + kDrawVS, fs + kNormalSH + kDabSH + kHeldSH + kShownSH + kValuesSH + kPictureShadeSH + kDrawFS);
+    // (one of its own: only where something is masked do strokes pull a cell so far apart that it shows, and in the one above its code would cost every pixel)
+    give(4, drawPulled_, fs + kDabSH + kHeldSH + kShownSH + kDrawVS, head + "#define PULLED\n" + kPointSH + kNormalSH + kDabSH + kHeldSH + kShownSH + kValuesSH + kPictureShadeSH + kDrawFS);
     give(3, copy_, kFullVS, kCopyFS);
 }
 
@@ -471,7 +537,7 @@ bool PictureSurface::handed() const { return std::all_of(std::begin(making_), st
 bool PictureSurface::nextProgram() {
     std::string error;
     int k = 0;
-    for (GLuint* p : {&start_, &dab_, &draw_, &copy_}) {
+    for (GLuint* p : {&start_, &dab_, &draw_, &copy_, &drawPulled_}) {
         handOne(k);
         if (!*p) return (*p = takeProgram(making_[k], error)) != 0;
         ++k;
@@ -760,9 +826,10 @@ bool PictureSurface::draw(GLuint target, const Look& look, bool unlit) {
     gl::Enable(GL_DEPTH_TEST);
     gl::Disable(GL_BLEND);
     gl::Disable(GL_CULL_FACE);
-    gl::UseProgram(draw_);
-    setView(draw_, held_);
-    const auto at = [&](const char* name) { return gl::GetUniformLocation(draw_, name); };
+    const GLuint with = held_.weights ? drawPulled_ : draw_;
+    gl::UseProgram(with);
+    setView(with, held_);
+    const auto at = [&](const char* name) { return gl::GetUniformLocation(with, name); };
     gl::Uniform1i(at("uPlace"), 1);
     gl::Uniform1i(at("uNormal"), 2);
     gl::Uniform1i(at("uColor"), 3);
@@ -770,7 +837,7 @@ bool PictureSurface::draw(GLuint target, const Look& look, bool unlit) {
     gl::Uniform1i(at("uTint"), 7);
     gl::Uniform1i(at("uPixelColour"), look.pixelColour ? 1 : 0);
     gl::Uniform1i(at("uPixelSurface"), look.pixelSurface ? 1 : 0);
-    setPictureShade(draw_, look.material, {4, 8, 9});
+    setPictureShade(with, look.material, {4, 8, 9});
     gl::Uniform1i(at("uOthers"), held_.behindDepth && held_.facts ? 1 : 0);
     gl::Uniform1i(at("uBehind"), 10);
     gl::Uniform1i(at("uBehindDepth"), 11);
