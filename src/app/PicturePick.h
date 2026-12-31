@@ -46,8 +46,8 @@ public:
     void ahead(std::shared_ptr<const LayAhead::Seen> seen) { ray_.laid(std::move(seen)); }
     float moved(const glm::vec3& centre, float radius, size_t since = 0) const override { return ray_.moved(centre, radius, since); }
     size_t dabsLaid() const override { return ray_.dabsLaid(); }
-    void within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points) override {
-        if (ray_.ready()) return ray_.within(centre, radius, keep, points);
+    void within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points, float known = 0.0f) override {
+        if (ray_.ready()) return ray_.within(centre, radius, keep, points, MeshRay::kUnopened, known);
         tree_->queryVertices(*mesh_, centre, radius, points);
         std::erase_if(points, [&](uint32_t v) { return !keep(v); });
     }

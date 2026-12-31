@@ -364,11 +364,14 @@ public:
     struct Gathered {
         size_t asked = 0, reached = 0;
         size_t walks = 0, lists = 0; // since the stroke began: walks through the model's boxes, and lists made from them
+        size_t sets = 0;             // ... and times a set's own points were gone through instead, or beside a walk of the rim alone
     };
     Gathered gathered() const { return gathered_; }
     static inline bool walkAnew = false; // tests: a walk of its own for every list
+    static inline bool bySets = true;    // tests: false, every point by the walk
     static bool inSet(uint32_t v, uint32_t step, size_t n);      // (tests) whether point v of n is in the set of that step
     static bool walkBrings(uint32_t v, uint32_t step, size_t n); // ... and whether a walk for that set brings it
+    static void setNames(uint32_t step, size_t n, uint64_t row, const std::function<void(uint32_t)>& one); // ... and what going through the set brings, from that row on
     static inline std::vector<std::vector<uint32_t>>* heard = nullptr; // tests: of every gather() the list, those of it looked at, and those under the brush
     class Picker {
     public:
@@ -379,7 +382,8 @@ public:
         virtual void mirrored(const SymCopy& copy) = 0; // the dabs laid have this image (mirror()); told before each
         // The points a dab's plane is made of, for a brush too small for those that go along: every point that may lie in this ball as the dabs so far leave the
         // mesh (more may come along, none may be missing) and that `keep` takes, each once, in no order; how far one that lies there now may have started from outside; and a point as those dabs leave it.
-        virtual void within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points) = 0;
+        // `known`: who asks has those that started nearer than this already, so they may be left out (0: none).
+        virtual void within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points, float known = 0.0f) = 0;
         virtual float moved(const glm::vec3& centre, float radius, size_t since = 0) const = 0; // (only by the dabs told from number `since` on)
         virtual size_t dabsLaid() const = 0;                                                       // (how many dabs laid() has had)
         struct Stands {
