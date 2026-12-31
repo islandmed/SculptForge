@@ -1,0 +1,44 @@
+# cold (the number of points that counts as heavy and SF_PICTURE_SYMMETRY are read once per process)
+# The mirrored points' list for a model that is gone comes when the lay has already made the new model's: that one stays, and the next stroke has it.
+# (SF_PICTURE_TWINS=held: the list made aside isn't taken yet; =0: none is made at rest, so nothing makes up for a lost one. CMakeLists.txt: SF_PICTURE_SYMMETRY=1.)
+run ui_look look=classic layout=classic
+interactive_strokes picture
+env SF_PICTURE_TWINS held
+run new_sphere subdivisions=5
+wait_value picture_twins_making == 1 60
+
+run new_sphere subdivisions=4
+wait 0.2
+camera 0 0
+key f
+wait 0.5
+expect_value symmetry_x == 1
+expect_value picture_twins_making == 1
+expect_value picture_twins_ready == 0
+brush_size 60
+click "Standard##brush.standard"
+wait 0.3
+remember picture_press_twins had
+pen_press 0.46 0.50 0.6
+pen_sample 0.50 0.50 0.6
+pen_sample 0.54 0.50 0.6
+pen_lift
+wait_value strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+expect_value picture_press_twins == $had
+expect_value picture_twins_making == 1
+expect_value picture_twins_ready == 1
+
+# The old model's list is taken now.
+env SF_PICTURE_TWINS 0
+wait_value picture_twins_making == 0 60
+expect_value picture_twins_ready == 1
+pen_press 0.53 0.40 0.6
+pen_sample 0.53 0.45 0.6
+pen_sample 0.53 0.50 0.6
+pen_lift
+wait_value strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+expect_value picture_press_twins == $had+1
+expect_value mesh_mirror_gap_x < 0.0000001
+env SF_PICTURE_TWINS 1
