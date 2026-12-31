@@ -402,7 +402,7 @@ void SDLCALL onSdlLog(void*, int category, SDL_LogPriority priority, const char*
 } // namespace
 
 void start(const std::string& folder) {
-    std::lock_guard lock(g_mutex);
+    std::unique_lock lock(g_mutex);
     if (g_file) return;
     g_previousCrashed = false; // (the warm UI test server starts a log for every script)
     g_lastLogged.clear();
@@ -526,6 +526,7 @@ void start(const std::string& folder) {
                                         " out-of-memory killer, a window that did not answer being closed, or a power loss)"
                                       : std::string()));
 
+    lock.unlock(); // SDL calls onSdlLog with its own lock held, which then takes ours: never SDL's log functions while ours is held.
     SDL_GetLogOutputFunction(&g_sdlDefault, &g_sdlDefaultData);
     SDL_SetLogOutputFunction(onSdlLog, nullptr);
     std::set_terminate(onTerminate);
@@ -606,6 +607,11 @@ void beat() { g_beat.store(steadyMs()); }
 void stop() {
     ++g_watchGeneration; // (the stall watcher ends)
     g_open.store(false);
+    // First, and before our lock (start()): once SDL has its own back no line is on its way to the file. One logged from here on goes to SDL's only.
+    SDL_LogOutputFunction now = nullptr;
+    void* data = nullptr;
+    SDL_GetLogOutputFunction(&now, &data);
+    if (now == onSdlLog) SDL_SetLogOutputFunction(g_sdlDefault, g_sdlDefaultData);
     std::lock_guard lock(g_mutex);
     if (!g_file) return;
     if (!g_vitalsPath.empty()) {
@@ -613,7 +619,6 @@ void stop() {
         std::filesystem::remove(fsPath(g_vitalsPath), ec); // (a normal end leaves no vitals: the next start knows)
     }
     writeLocked(kClosed);
-    SDL_SetLogOutputFunction(g_sdlDefault, g_sdlDefaultData);
     std::fclose(g_file);
     g_file = nullptr;
     g_fd = -1;
