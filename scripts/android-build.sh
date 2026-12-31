@@ -142,7 +142,7 @@ for abi in "${abis[@]}"; do
 done
 [ -d "$sdl/android-project/app/src/main/java" ] || { echo "SDL's Java sources not found in '$sdl'" >&2; exit 1; }
 
-# The launcher icon: the cube app icon (assets/branding, tools/brand/make_icons.py).
+# Density fallbacks for the launcher icon (the cube); Android 9+ shows the lion in res/mipmap-anydpi-v26.
 res=$PWD/$out/res
 rm -rf "$res"
 for d in mdpi:48 hdpi:64 xhdpi:128 xxhdpi:128 xxxhdpi:256; do
