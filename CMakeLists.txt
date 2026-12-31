@@ -2671,6 +2671,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     set_tests_properties(ui_startup_steps PROPERTIES ENVIRONMENT "SF_STARTUP_TIMES=1" PASS_REGULAR_EXPRESSION
                          "startup [^\n]*: main\r?\n.*startup [^\n]*: SDL video\r?\n.*startup [^\n]*: window\r?\n.*startup [^\n]*: GL context\r?\n.*OpenGL .*startup [^\n]*: running\r?\n"
                          FAIL_REGULAR_EXPRESSION "FAIL;timed out;crashed")
+    # A wait_idle that fails names the job that still runs and since when: one is held busy, and the line has that one and no other.
+    set_tests_properties(ui_still_busy_names PROPERTIES PASS_REGULAR_EXPRESSION
+                         "still_busy_names.sfui:[0-9]+: still busy after 0.5 s [(][0-9]+ frames, [0-9.]+ s by the clock[)]: library scan for [0-9.]+ s\r?\n")
     set_tests_properties(ui_save_question_strokes ui_save_after_panel_ended_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
     # (The first dab hangs: with the third, a slow runner saved before the stroke thread had come to it, and the app rightly placed the rest itself.)
     set_tests_properties(ui_save_stuck_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_HANG_AT=1;SF_SETTLE_LIMIT_S=1")
