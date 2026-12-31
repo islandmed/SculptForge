@@ -28,8 +28,10 @@
 #include <mutex>
 #include <new>
 #include <unordered_map>
+#include <utility>
 
 #include "core/LegacyNames.h"
+#include "core/Masking.h"
 
 namespace sf {
 
@@ -942,6 +944,8 @@ bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
     topologyHeld_ = false;
     blendMoves_.clear();
     blendTargets_.clear();
+    maskMesh_ = nullptr;
+    maskAdds_ = false;
     microMesh_ = nullptr;
     microBase_ = -1;
     inkKeep_ = keepEditable, inkOk_ = true, inkHead_ = false;
@@ -979,8 +983,7 @@ bool Sculptor::microBaseDab(const Mesh& mesh, BrushType type, const DabParams& p
         const MicroMesh& mm = *mesh.micro;
         microBase_ = microBaseDabs && (type == BrushType::Standard || type == BrushType::Clay || type == BrushType::Inflate) &&
                              !mm.hasMask() && mesh.mask.empty() && !mesh.hasHidden() && !(p.alpha && !p.alpha->empty()) && !p.stencil.active() &&
-                             mesh.layers.empty() && !dyntopo.enabled && mm.baseEdge > 0.0f &&
-                             p.radius >= kMicroBaseSpan * mm.baseEdge
+                             mesh.layers.empty() && !dyntopo.enabled && microBaseBig(mm, p.radius)
                          ? 1
                          : 0;
     }
@@ -990,7 +993,6 @@ bool Sculptor::microBaseDab(const Mesh& mesh, BrushType type, const DabParams& p
 void Sculptor::microBaseKernel(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Symmetry sym) {
     auto clock = std::chrono::steady_clock::now();
     const MicroMesh& mm = *mesh.micro;
-    const uint32_t n = mm.n, S = mm.samples;
     const float r = p.radius, r2 = r * r;
     const float s = std::clamp(p.strength * std::clamp(p.pressure, 0.0f, 1.0f), 0.0f, 1.0f);
     const float sign = p.invert ? -1.0f : 1.0f;
@@ -1005,16 +1007,9 @@ void Sculptor::microBaseKernel(Mesh& mesh, BVH& bvh, BrushType type, const DabPa
         poolFor(nv, [&](size_t b, size_t e) {
             for (size_t i = b; i < e; ++i) {
                 const uint32_t v = baseVerts_[i];
-                const IndexRing ring = mesh.vertexTriangles(v);
-                if (ring.empty()) continue;
-                const uint32_t t = ring[0];
-                const glm::uvec3 tr = mesh.triangles[t];
-                const int k = tr.x == v ? 0 : tr.y == v ? 1 : 2;
-                const int16_t d = mm.disp[size_t(t) * S + (k == 0 ? 0 : k == 1 ? MicroMesh::index(n, 0, n) : MicroMesh::index(0, n, n))];
-                const glm::vec3 nn = mesh.normals[v];
-                const float len = glm::length(nn);
-                const glm::vec3 un = len > 1e-20f ? nn / len : glm::vec3(0.0f, 0.0f, 1.0f);
-                const glm::vec3 q = mesh.positions[v] + un * (float(d) * mm.step);
+                if (mesh.vertexTriangles(v).empty()) continue;
+                glm::vec3 un;
+                const glm::vec3 q = microShownCorner(mesh, v, &un);
                 const float d2 = glm::dot(q - c, q - c);
                 baseCorner_[i] = q, baseNormal_[i] = un;
                 if (d2 < r2) baseFall_[i] = brushFalloff(std::sqrt(d2), r, p.focal);
@@ -1400,6 +1395,26 @@ void Sculptor::moveVertices(Mesh& mesh, BVH& bvh, std::span<const uint32_t> vert
     else bvh.refit(mesh, verts);
 }
 
+bool Sculptor::takeBack(Mesh& mesh, BVH& bvh) {
+    if (!active_ || !mesh.layers.empty() || mesh.micro) return false;
+    const UndoChannel<glm::vec3>& rec = record_.positions;
+    if (rec.indices.empty()) return true;
+    poolFor(rec.indices.size(), [&](size_t b, size_t e) { // (each point is in it once)
+        for (size_t i = b; i < e; ++i) mesh.positions[rec.indices[i]] = rec.values[i];
+    }, 4096);
+    updateStrokeNormals(mesh, rec.indices);
+    if (rec.indices.size() * 4 > mesh.vertexCount()) bvh.refitAll(mesh);
+    else bvh.refit(mesh, rec.indices);
+    clearRecorded();
+    record_.positions = {};
+    return true;
+}
+
+void Sculptor::layMoves(Mesh& mesh, BVH& bvh, std::span<const uint32_t> verts, std::span<const glm::vec3> d) {
+    if (active_ && !verts.empty() && microReady(mesh)) microBase_ = 1; // (the base moves, as under a big dab: the end of the stroke looks after the level)
+    moveVertices(mesh, bvh, verts, d);
+}
+
 bool Sculptor::kelvinNearMask(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, float radius) {
     if (!mesh.micro || !(mesh.micro->hasMask() || mesh.hasMask()) || !microMaskNear(mesh, bvh, center, radius)) return false;
     kelvinMaskBlocked_.v.store(true, std::memory_order_relaxed);
@@ -1660,6 +1675,15 @@ UndoRecord Sculptor::endStroke() {
     clayKeptDeep_ = clayStart_.count;
     clayStart_ = StartStore();
     std::vector<uint32_t>().swap(capStamp_), std::vector<glm::vec3>().swap(capStart_), std::vector<float>().swap(capMax_);
+    // Rubbed out until nothing is left, or on a model with no mask: none, as Clear Mask leaves it.
+    // The eraser takes a share with every dab and leaves traces nobody sees: where nothing of the mask shows any more, they go too, all of them into this step. Only after
+    // the eraser: strokes that add mask build up from as little.
+    if (Mesh* m = std::exchange(maskMesh_, nullptr)) {
+        if (!maskAdds_ && !record_.mask.empty() && !record_.topology && !dynTopo_.active() && !maskShows(*m, record_.mask.indices))
+            for (uint32_t v = 0; v < uint32_t(m->mask.size()); ++v)
+                if (m->mask[v] != 0.0f) recordMask(*m, v), m->mask[v] = 0.0f;
+        maskDropEmpty(*m, record_.mask.indices);
+    }
     clearRecorded();
     active_ = false;
     grabVerts_.clear();

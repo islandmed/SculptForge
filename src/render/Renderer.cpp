@@ -570,9 +570,17 @@ uint liveCorner(int i) { return texelFetch(uCorner, i).r; }
 uvec4 liveTri(int i) { return texelFetch(uTris, i); }
 vec3 liveBase(int i) { return texelFetch(uBase, i).xyz; }
 #endif
-// The heights of a triangle of another chunk come from uGhost (MicroRenderer::sendGhosts): uGhosts slots in order, then their grids.
+)" // (split here: check_literals.py)
+R"(// The heights of a triangle of another chunk come from uGhost (MicroRenderer::sendGhosts): uGhosts slots in order, then their grids. On a card
+// whose buffer textures hold less than a whole chunk a 2D texture of 4096-texel rows, whatever WIDE says (MicroRenderer::ghostsWide).
 uniform int uChunkSlots, uGhosts;
+#ifdef GHOST_WIDE
+uniform isampler2D uGhost2D;
+int liveGhost(int i) { return texelFetch(uGhost2D, ivec2(i & 4095, i >> 12), 0).r; }
+#else
 uniform isamplerBuffer uGhost;
+int liveGhost(int i) { return texelFetch(uGhost, i).r; }
+#endif
 int gLN; // the grid's segments: uN, or on a streamed level the coarse grid's for a tile without a page
 #ifdef FOCUS
 uniform isamplerBuffer uPool;
@@ -613,14 +621,14 @@ bool liveLoad(int slot, out LiveTri t) {
     int lo = 0, hi = uGhosts;
     for (int k = 0; k < 28 && lo < hi; ++k) {
         int mid = (lo + hi) >> 1;
-        if (texelFetch(uGhost, mid).r < slot) lo = mid + 1;
+        if (liveGhost(mid) < slot) lo = mid + 1;
         else hi = mid;
     }
-    if (lo >= uGhosts || texelFetch(uGhost, lo).r != slot) return false;
+    if (lo >= uGhosts || liveGhost(lo) != slot) return false;
     t.at = uGhosts + lo * LIVE_GHOST;
     return true;
 }
-int liveAt(LiveTri t, int k) { return t.ghost ? texelFetch(uGhost, t.at + k).r : texelFetch(uDisp, t.at + k).r; }
+int liveAt(LiveTri t, int k) { return t.ghost ? liveGhost(t.at + k) : texelFetch(uDisp, t.at + k).r; }
 float liveH(LiveTri t, ivec2 g) {
     int k = g.y * (gLN + 1) - (g.y * (g.y - 1)) / 2 + g.x;
 #ifdef FOCUS
@@ -4606,6 +4614,14 @@ bool Renderer::textureRejected(uint32_t id) const {
     return false;
 }
 
+int Renderer::liveBits() { return kLive | (MicroRenderer::ghostsWide() ? kGhostWide : 0); }
+
+int Renderer::microGhostWay(uint32_t id) const {
+    for (const auto& s : slots_)
+        if (s.id == id) return s.micro ? s.micro->ghostWay() : -1;
+    return -1;
+}
+
 bool Renderer::microWide(uint32_t id) const {
     for (const auto& s : slots_)
         if (s.id == id) return s.micro && s.micro->wide();
@@ -6243,16 +6259,17 @@ void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, int litspher
     if (!p) return;
     // Clusters whose shading waits draw with a program of their own, made ready at rest by a draw that shows nothing (RendererAhead.cpp): the first big
     // undo must not wait for it.
+    const int liveFeatures = features | liveBits();
     const bool lives = s.micro->liveClusters() > 0;
-    MeshProgram& own = programs_[meshProgramKey(features | kLive)];
+    MeshProgram& own = programs_[meshProgramKey(liveFeatures)];
     std::vector<AheadStep> needs;
     if (!factsPass_ && !thumbnailPass_ && !settings.fullDetail) needs = strokeNeeds(s, features, drawnSamples());
-    if (lives && !needs.empty()) aheadUsed(features | kLive);
-    if (!needs.empty() && !aheadWaits_) handMesh(features | kLive);
-    const bool wanted = !lives && !needs.empty(), opens = aheadOpens(s, settings), warms = wanted && (opens || (aheadMay(settings) && meshHanded(features | kLive)));
+    if (lives && !needs.empty()) aheadUsed(liveFeatures);
+    if (!needs.empty() && !aheadWaits_) handMesh(liveFeatures);
+    const bool wanted = !lives && !needs.empty(), opens = aheadOpens(s, settings), warms = wanted && (opens || (aheadMay(settings) && meshHanded(liveFeatures)));
     if (!factsPass_ && !thumbnailPass_) ++s.strokeFrames;
     const auto warmStart = std::chrono::steady_clock::now();
-    const MeshProgram* live = lives || warms ? meshProgram(features | kLive) : nullptr;
+    const MeshProgram* live = lives || warms ? meshProgram(liveFeatures) : nullptr;
     if (live == p) live = nullptr; // (the driver won't have it: the stored shading, late)
     const int material = litsphereOf(litsphere, settings); // this Part's Lit Sphere (its own or the view's)
     gl::ActiveTexture(kTexture2);
@@ -6913,10 +6930,10 @@ void Renderer::setGhostUniforms(const MeshProgram& p) {
     gl::Uniform1f(p.ghostEdge, ghost_.edge);
 }
 
-bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, const float* curvature, const std::atomic<bool>* stop) {
-    const auto stopped = [&] { return stop && stop->load(std::memory_order_relaxed); };
+bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, const float* curvature) {
     out.id = id;
-    out.ready = out.stopped = false;
+    out.ready = false;
+    out.before.kept = false;
     out.data.clear();
     out.packed = 0;
     out.staged = false;
@@ -6939,7 +6956,6 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
         !mesh.changedTriangles.empty() || !s.patches.empty() || mesh.normals.size() != nv || s.hasUvs ||
         s.hasColors != (nv > 0 && mesh.colors.size() == nv) || s.hasMask != (nv > 0 && mesh.mask.size() == nv))
         return false;
-    if (stopped()) return out.stopped = true, false;
     std::vector<std::pair<uint32_t, uint32_t>> runs;
     s.order.dirtyRuns(mesh, runs);
     if (runs.empty()) {
@@ -6983,9 +6999,30 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
     bool everything = false;
     // The cavity bits each vertex last went up with: kKeepCurvature (a scale-adaptive dab) sends them again.
     uint16_t* sent = s.sentCurvature.size() == nv ? s.sentCurvature.data() : nullptr;
+    std::atomic<bool> givenUp{false};
+    StrokeUpload::Before& before = out.before;
+    before.kept = false;
+    if (out.stopped) before.hash = s.blockHash, before.box = s.blockBox;
+    const auto keepSent = [&] { // (what `sent` said of these pieces, before a new value is written)
+        if (!out.stopped) return;
+        before.kept = true;
+        before.pieces.clear(), before.starts.clear();
+        before.sent.resize(sent ? out.packed : 0);
+        for (const Piece& pc : pieces) before.pieces.insert(before.pieces.end(), {pc.begin, pc.end}), before.starts.push_back(uint32_t(pc.offset));
+        if (!sent) return;
+        poolFor(pieces.size(), [&](size_t i0, size_t i1) {
+            for (size_t pi = i0; pi < i1; ++pi)
+                for (uint32_t i = pieces[pi].begin; i < pieces[pi].end; ++i) before.sent[pieces[pi].offset + (i - pieces[pi].begin)] = order[i] < nv ? sent[order[i]] : uint16_t(0);
+        }, 1, 2);
+    };
     const auto pack = [&] {
+    keepSent();
     poolFor(pieces.size(), [&](size_t i0, size_t i1) {
-        for (size_t pi = i0; pi < i1 && !stopped(); ++pi) {
+        for (size_t pi = i0; pi < i1; ++pi) {
+            if (out.stopped && (givenUp.load(std::memory_order_relaxed) || out.stopped())) {
+                givenUp.store(true, std::memory_order_relaxed);
+                return;
+            }
             const Piece& pc = pieces[pi];
             PackedVertex* dst = out.dst() + pc.offset;
             bool inside = true;
@@ -7026,7 +7063,9 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
     }, 1, 2);
     };
     pack();
-    if (outside.load() && !stopped()) {
+    if (givenUp.load()) return takeBackUpload(id, mesh, out), false;
+    if (outside.load()) {
+        if (out.stopped) takeBackUpload(id, mesh, out); // (the first pieces' values: the second time keeps those of all)
         // A vertex left the position grid: a new one round the mesh, and every vertex packed again, here on this
         // thread (the GL thread keeps drawing with the old grid and data until the commit swaps both; the
         // regular sync did this in the frame, a stall of seconds at 33M triangles).
@@ -7036,12 +7075,12 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
         everything = true;
         outside = false;
         pack();
+        if (givenUp.load()) return takeBackUpload(id, mesh, out), false;
         if (outside.load()) return false; // (can't happen: the grid holds the mesh)
         out.regrid = true;
         out.grid = grid;
     }
     out.packMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - clock).count();
-    if (stopped()) return out.stopped = true, false; // (nothing of it is kept: what the card holds, the hashes and the mesh's dirty points are as before)
     // The changed blocks' GPU ranges and where they are in `data`.
     for (const Piece& pc : pieces)
         for (uint32_t b = pc.begin; b < pc.end;) {
@@ -7090,6 +7129,23 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
     out.boundsMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - clock).count() - out.packMs;
     out.ready = true;
     return true;
+}
+
+void Renderer::takeBackUpload(uint32_t id, const Mesh& mesh, StrokeUpload& up) {
+    MeshSlot* s = static_cast<MeshSlot*>(up.slot);
+    StrokeUpload::Before& b = up.before;
+    up.ready = up.exact = up.regrid = false;
+    if (!s || s->id != id || !std::exchange(b.kept, false)) return;
+    s->blockHash = b.hash, s->blockBox = b.box;
+    const std::span<const uint32_t> order = s->order.fromGpu();
+    if (!b.sent.empty() && s->sentCurvature.size() == mesh.vertexCount())
+        poolFor(b.starts.size(), [&](size_t i0, size_t i1) {
+            for (size_t p = i0; p < i1; ++p)
+                for (uint32_t i = b.pieces[p * 2]; i < b.pieces[p * 2 + 1]; ++i) // (first slot only, as it was written)
+                    if (const uint32_t v = order[i]; v < mesh.vertexCount() && s->order.toGpu(v) == i) s->sentCurvature[v] = b.sent[b.starts[p] + (i - b.pieces[p * 2])];
+        }, 1, 2);
+    if (!up.coarseCells.empty() && s->coarse) updateCoarseBase(*s->coarse, mesh, s->order, up.coarseClusters, false);
+    up.coarseClusters.clear(), up.coarseCells.clear();
 }
 
 void Renderer::commitStrokeUpload(StrokeUpload& up) {
@@ -7236,7 +7292,7 @@ bool Renderer::spreadStrokeUpload(StrokeUpload& up, uint64_t freeVideoMB) {
     spread_.made = 0, spread_.big = spread_.refused = 0, spread_.longest = 0.0;
     spread_.began = steadyMs();
     Spread& sp = spread_;
-    sp.levelsDone = false, sp.cellsSent = 0, sp.handedOver = true;
+    sp.levelsDone = false, sp.cellsSent = 0, sp.frame.handedOver = true;
     const bool levels = s->coarse && !sp.up.coarseCells.empty();
     if (levels) {
         sp.stop = std::getenv("SF_SPREAD_GIVE_UP") != nullptr; // (tests: every stroke's levels given up, as when the next stroke waits)
@@ -7412,12 +7468,10 @@ void Renderer::spreadEnd(const char* how) {
     if (spreadOver) spreadOver();
 }
 
-void Renderer::spreadStep(bool calm, bool drawing) {
+void Renderer::spreadStep(bool calm, bool drawing, bool pressed) {
     spread_.drawing = drawing;
-    if (spread_.handedOver) { // (this frame took the stroke over and moves the coarse levels' points: with a share on top it was 35 ms once in 87 landings of a 28M model)
-        spread_.handedOver = false;
-        return;
-    }
+    // (The frame that took the stroke over also moves the coarse levels' points: with a share on top it was 35 ms once in 87 landings of a 28M model.)
+    if (!spread_.frame.sends(pressed)) return;
     spreadSteps(calm, nullptr);
 }
 

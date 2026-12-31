@@ -1,0 +1,38 @@
+# micro_live_small_gpu.sfui on a card whose buffer textures hold a whole chunk (2^26 texels, every desktop card's): the heights beside a chunk's edge stay a
+# buffer texture there, whose upload costs a fraction of a 2D texture's (12-29, 6.3 MB: 0.8 ms against 3.1). chunk=65536: only the chunks are small, as many as
+# there; the card's limit is its own. Which way ran is asked for itself: the picture is right either way.
+# cold: gl_limits, SF_SHADE_LIVE and SF_FOCUS_DETAIL are set here, and a warm server keeps none of them between scripts.
+run ui_look look=classic layout=classic
+env SF_FOCUS_DETAIL 0
+env SF_SHADE_LIVE 1
+gl_limits chunk=65536
+run new_sphere subdivisions=5
+run micro_divide level=4
+wait_idle 120
+camera 0 0
+key f
+wait_idle 30
+run micro_noise amplitude=0.004 scale=30
+wait_value micro_pending_shading == 0 30
+click "Standard##brush.standard"
+brush_size 200
+stroke 0.30 0.45 0.60 0.55 0.8
+wait_value micro_pending_shading == 0 30
+expect_value micro_wide == 0
+expect_value texbuffer_over_limit == 0
+env SF_SHADE_LIVE 2
+key ctrl+z
+expect_value micro_live_clusters > 0
+shot live-big
+expect_value micro_live_ghost_way == 0
+expect_value texbuffer_over_limit == 0
+# (only the pixels those heights decide: a mean over the picture would hide thin lines; none of them: red. With the heights at
+# most a quarter as far off as without, and 95 % of them within 2 of 255)
+expect_value micro_live_edge_pixels > 100
+remember micro_live_edge_off_without bareone
+expect_value micro_live_edge_off <= $bareone*0.25
+expect_value micro_live_edge_off_95 <= 2
+expect_value gl_errors == 0
+env SF_SHADE_LIVE 1
+wait_value micro_pending_shading == 0 30
+expect_value micro_shading_off == 0

@@ -1,0 +1,126 @@
+# cold (the number of points that counts as heavy is read once per process)
+# The same line on the picture and the way it was before (SF_SCREEN_FIRST 0) leaves the same mesh: the pen's dabs are the same ones to the last,
+# also where the last falls on the very end of the line (the straight one, at 1440 and 2880) and where the line turns shortly before the lift.
+# To 0.1 % of the stroke's height; one dab more or fewer is 10 to 15 %.
+run ui_look look=classic layout=classic
+wait 0.5
+wait_idle
+run new_sphere subdivisions=5
+key x
+wait 0.2
+expect_value symmetry_x == 0
+interactive_strokes picture
+expect_value picture_strokes == 1
+brush_size 60
+click "Standard##brush.standard"
+wait 0.3
+
+# straight, ends on a dab
+run new_sphere subdivisions=5
+camera 0 0
+camera_target 0 0 0
+camera_distance 4
+wait 0.5
+wait_idle 30
+expect_value mesh_mark == 0
+env SF_SCREEN_FIRST 0
+remember picture_strokes_laid none0
+view_drag 0.35 0.50 0.45 0.50 0.5
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait_real 0.4
+wait_idle 30
+expect_value picture_strokes_laid == $none0
+remember mesh_moved high0
+expect_value high0 > 1
+expect_value mesh_mark == 0
+env SF_SCREEN_FIRST 1
+run new_sphere subdivisions=5
+camera 0 0
+camera_target 0 0 0
+camera_distance 4
+wait 0.5
+wait_idle 30
+view_drag 0.35 0.50 0.45 0.50 0.5
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait_real 0.4
+wait_idle 30
+expect_value picture_strokes_laid > $none0
+remember mesh_moved apart0
+print mesh_moved
+
+# a turn at the end
+run new_sphere subdivisions=5
+camera 0 0
+camera_target 0 0 0
+camera_distance 4
+wait 0.5
+wait_idle 30
+expect_value mesh_mark == 0
+env SF_SCREEN_FIRST 0
+remember picture_strokes_laid none1
+drag_path 0.38 0.45 0.46 0.45 0.5 0.5 view S=0.5
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait_real 0.4
+wait_idle 30
+expect_value picture_strokes_laid == $none1
+remember mesh_moved high1
+expect_value high1 > 1
+expect_value mesh_mark == 0
+env SF_SCREEN_FIRST 1
+run new_sphere subdivisions=5
+camera 0 0
+camera_target 0 0 0
+camera_distance 4
+wait 0.5
+wait_idle 30
+drag_path 0.38 0.45 0.46 0.45 0.5 0.5 view S=0.5
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait_real 0.4
+wait_idle 30
+expect_value picture_strokes_laid > $none1
+remember mesh_moved apart1
+print mesh_moved
+
+# a sharper one
+run new_sphere subdivisions=5
+camera 0 0
+camera_target 0 0 0
+camera_distance 4
+wait 0.5
+wait_idle 30
+expect_value mesh_mark == 0
+env SF_SCREEN_FIRST 0
+remember picture_strokes_laid none2
+drag_path 0.38 0.45 0.47 0.45 0.48 0.56 view S=0.5
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait_real 0.4
+wait_idle 30
+expect_value picture_strokes_laid == $none2
+remember mesh_moved high2
+expect_value high2 > 1
+expect_value mesh_mark == 0
+env SF_SCREEN_FIRST 1
+run new_sphere subdivisions=5
+camera 0 0
+camera_target 0 0 0
+camera_distance 4
+wait 0.5
+wait_idle 30
+drag_path 0.38 0.45 0.47 0.45 0.48 0.56 view S=0.5
+wait_value strokes_waiting == 0 60
+wait_idle 30
+wait_real 0.4
+wait_idle 30
+expect_value picture_strokes_laid > $none2
+remember mesh_moved apart2
+print mesh_moved
+
+# (all three are played before the first is judged)
+expect_value apart0 < $high0*0.001
+expect_value apart1 < $high1*0.001
+expect_value apart2 < $high2*0.001

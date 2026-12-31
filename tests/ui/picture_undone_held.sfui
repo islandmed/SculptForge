@@ -1,0 +1,73 @@
+# cold (the number of points that counts as heavy is read once per process)
+# What was held goes along again: after a hiding, or a mask, is undone, a stroke into that very part gives the mesh it gives where nothing ever was held, to the bit.
+# An old list left behind would keep those points where they are, as the two strokes made while they are held show.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+wait 0.2
+camera 0 0
+key f
+key x
+wait_value symmetry_x == 0 5
+wait_idle
+interactive_strokes picture
+brush_size 60
+click "Standard##brush.standard"
+wait 0.3
+expect_value picture_strokes == 1
+remember mesh_points_hash start
+
+# Nothing held, twice: the same stroke is the same mesh.
+stroke 0.46 0.50 0.62 0.50 0.4
+wait_value picture_strokes_laid == 1 30
+wait_idle
+remember mesh_points_hash free
+expect_value mesh_points_hash != $start
+run undo
+wait_idle
+expect_value mesh_points_hash == $start
+stroke 0.46 0.50 0.62 0.50 0.4
+wait_value picture_strokes_laid == 2 30
+wait_idle
+expect_value mesh_points_hash == $free
+run undo
+wait_idle
+
+# Hidden, and undone.
+run hide_rect x0=0.1 x1=1 y0=-1 y1=1 inside=true
+wait_idle
+stroke 0.46 0.50 0.62 0.50 0.4
+wait_value picture_strokes_laid == 3 30
+wait_idle
+expect_value mesh_points_hash != $free
+expect_value mesh_points_hash != $start
+run undo
+wait_idle
+run undo
+wait_idle
+expect_value mesh_points_hash == $start
+stroke 0.46 0.50 0.62 0.50 0.4
+wait_value picture_strokes_laid == 4 30
+wait_idle
+expect_value mesh_points_hash == $free
+expect_value picture_strokes_before == 0
+run undo
+wait_idle
+
+# Masked, and undone.
+run mask_rect x0=0.1 x1=1 y0=-1 y1=1
+wait_idle
+stroke 0.46 0.50 0.62 0.50 0.4
+wait_value picture_strokes_laid == 5 30
+wait_idle
+expect_value mesh_points_hash != $free
+expect_value mesh_points_hash != $start
+run undo
+wait_idle
+run undo
+wait_idle
+expect_value mesh_points_hash == $start
+stroke 0.46 0.50 0.62 0.50 0.4
+wait_value picture_strokes_laid == 6 30
+wait_idle
+expect_value mesh_points_hash == $free
+expect_value picture_strokes_before == 0

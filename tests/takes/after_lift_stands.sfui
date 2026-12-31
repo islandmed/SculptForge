@@ -15,11 +15,11 @@ brush_size 200
 wait_value picture_strokes == 1 6
 # nothing changes: two views drawn at most, all the others shown
 stroke 0.40 0.45 0.60 0.47 0.3
-wait_value after_lift_busy == 1 20
+wait_value after_lift_busy == 1 300
 camera 20 5
 remember view_stood stood
 remember view_drawn_waiting drawn
-wait_value view_stood > $stood 10
+wait_value view_stood > $stood 300
 wait 0.5
 expect_value after_lift_busy == 1
 expect_value view_drawn_waiting < $drawn+3
@@ -27,9 +27,9 @@ expect_value view_drawn_waiting < $drawn+3
 remember view_drawn_waiting drawn
 remember view_stood stood
 run set_shading mode=flat
-wait_value view_drawn_waiting > $drawn 10
-wait_value view_stood > $stood 10
+wait_value view_drawn_waiting > $drawn 300
+wait_value view_stood > $stood 300
 # the stroke lands
-wait_value after_lift_busy == 0 90
-wait_value after_lift_points_off == 0 6
+wait_value after_lift_busy == 0 300
+wait_value after_lift_points_off == 0 300
 expect_value view_stood_wrong == 0

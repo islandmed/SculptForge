@@ -1,0 +1,26 @@
+# As after_lift_turned.sfui on a machine too slow for full detail (SF_STILL_FRAME_MS): the view stays in its coarse levels at rest too, so it is drawn anew in every
+# frame while the stroke is on its way (it never stands). A person has to see the whole stroke in each of them, and the same picture as long as nothing moves.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+camera 0 0
+key f
+wait_idle 30
+key x
+brush_size 200
+wait_value coarse_off == 0 300
+wait_value coarse_preview == 1 300
+stroke 0.40 0.45 0.60 0.47 0.3
+camera 20 5
+wait_value after_lift_landings > 0 300
+wait_value picture_strokes_waiting == 0 300
+wait_value after_lift_busy == 0 300
+wait_value after_lift_turns == 1 300
+wait_value coarse_preview == 1 300
+expect_value view_stood == 0
+wait_value after_lift_frames > 3 300
+expect_value after_lift_turns_empty == 0
+expect_value after_lift_frames_off == 0
+expect_value after_lift_frames_changed == 0
+expect_value after_lift_frames_missing == 0
+wait_value after_lift_points_off == 0 300
+wait_value coarse_off == 0 300

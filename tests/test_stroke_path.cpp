@@ -339,3 +339,42 @@ TEST(stroke_backlog_keeps_a_heavy_brush_near_the_pointer) {
     while (!q.empty()) last = q.pop();
     CHECK(last.x == 29.0f);
 }
+
+// The picture's way in parts (App::pictureParts): the last part of each step is the very dab the mesh gets, whatever the pen does, and none is lost at the lift.
+TEST(stroke_path_in_parts_has_the_same_dabs) {
+    uint32_t seed = 11;
+    const auto u = [&](float a, float b) { return a + (b - a) * lcg(seed); };
+    size_t strokes = 0, dabs = 0;
+    size_t behind = 0;
+    for (int kind = 0; kind < 5; ++kind) // level by whole pixels, slanted, curved, a turn at the end, a brush that grows and shrinks on the way
+        for (int k = 0; k < 500; ++k, ++strokes) {
+            float spacing = std::max(1.0f, std::round(u(4.0f, 120.0f)) * 0.15f);
+            float x = std::round(u(200, 900)), y = std::round(u(200, 700)), a = kind ? u(0, 6.28f) : 0.0f, by = u(1, 40);
+            if (!kind) by = std::round(by);
+            StrokePath whole, fine;
+            whole.reset(x, y), fine.reset(x, y);
+            std::vector<PathDab> w, f, last;
+            for (int i = 0; i < 30; ++i) {
+                a += kind == 2 ? 0.1f : kind == 3 && i > 24 ? 0.5f : 0.0f;
+                const float x0 = x;
+                const size_t from = w.size();
+                x += by * std::cos(a), y += by * std::sin(a);
+                if (kind == 4) spacing = u(3.0f, 15.0f);
+                const int parts = std::clamp(int(spacing), 1, 5);
+                whole.addSample(x, y, 0.5f, 1.0f, spacing, true, w);
+                fine.addSample(x, y, 0.5f, 1.0f, spacing, true, f, parts);
+                behind += w.size() > from && (w[from].x - x0) * (x - x0) < 0.0f;
+            }
+            float way = 0.0f;
+            for (const PathDab& d : f)
+                if (way += d.share; way > 0.999f) {
+                    CHECK(way < 1.001f);
+                    way = 0.0f, last.push_back(d);
+                }
+            CHECK(last.size() == w.size());
+            for (size_t i = 0; i < std::min(w.size(), last.size()); ++i) CHECK(last[i].x == w[i].x && last[i].y == w[i].y && last[i].pressure == w[i].pressure);
+            dabs += w.size();
+        }
+    std::printf("  %zu strokes, %zu dabs, %zu behind the report they came with\n", strokes, dabs, behind);
+    CHECK(behind > 0); // (the shrinking brush was played)
+}

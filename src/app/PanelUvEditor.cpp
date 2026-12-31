@@ -530,6 +530,8 @@ struct UvEditorUi {
     bool beginTransform(UvEditorState::Drag kind, ImVec2 at, bool modal) {
         Mesh& m = mesh();
         if (s.selCorners.empty() || !s.hasUvs) return false;
+        const size_t triangles = m.triangleCount();
+        if (!app.modelMayChange(true) || m.triangleCount() != triangles) return false; // (a stroke that waited changed the faces: what is selected is of before)
         s.drag = kind;
         s.modal = modal;
         s.pressAt = at;
@@ -1723,7 +1725,13 @@ bool App::uvEditorKey(SDL_Keycode key, SDL_Keymod mod) {
     return false;
 }
 
-bool App::uvToolActive() const { return showUvEditor_ && uvEditor_ && uvEditor_->tool != 0; }
+bool App::uvToolActive() const { return uvTool() != 0; }
+
+int App::uvTool() const { return showUvEditor_ && uvEditor_ ? uvEditor_->tool : 0; }
+
+void App::setUvTool(int tool) {
+    if (uvEditor_ && uvTool() != tool) uvEditor_->tool = tool;
+}
 
 bool App::uvToolMouseDown(float x, float y, SDL_Keymod mod) {
     if (!uvToolActive() || ctrlKey(mod) || previewLod_ >= 0) return false;

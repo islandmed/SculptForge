@@ -151,23 +151,23 @@ ScreenSculpt::Dab at(BrushType brush, const PathDab& p) {
     return d;
 }
 
-std::vector<PathDab> path(const std::vector<Sample>& s, float spacing) {
+std::vector<PathDab> path(const std::vector<Sample>& s, float spacing, int parts = 1) {
     std::vector<PathDab> out;
     StrokePath p;
     p.reset(s[0].x, s[0].y);
     PathDab first;
     first.x = s[0].x, first.y = s[0].y, first.pressure = s[0].pressure;
     out.push_back(first);
-    for (size_t i = 1; i < s.size(); ++i) p.addSample(s[i].x, s[i].y, s[i - 1].pressure, s[i].pressure, spacing, true, out);
+    for (size_t i = 1; i < s.size(); ++i) p.addSample(s[i].x, s[i].y, s[i - 1].pressure, s[i].pressure, spacing, true, out, parts);
     return out;
 }
 
-// As the app feeds it: the pen's path in fixed steps, a fifth of the usual spacing each.
+// As the app feeds it: the pen's path in fixed parts of the usual spacing, five a step (App::pictureParts).
 size_t follow(ScreenSculpt& pic, BrushType brush, const std::vector<PathDab>& way) {
     size_t on = 0;
     for (size_t i = 0; i < way.size(); ++i) {
         ScreenSculpt::Dab d = at(brush, way[i]);
-        if (i) d.share = std::hypot(way[i].x - way[i - 1].x, way[i].y - way[i - 1].y) / kSpacing;
+        d.share = way[i].share;
         on += pic.pen(d);
     }
     pic.lift();
@@ -186,7 +186,7 @@ TEST(screen_sculpt_on_a_bend_the_pens_dabs_are_those_of_the_brush_on_the_mesh) {
             ScreenSculpt mine, today;
             CHECK(mine.begin(v, depth));
             CHECK(today.begin(v, depth));
-            follow(mine, brush, path(s, 0.2f * kSpacing));
+            follow(mine, brush, path(s, kSpacing, 5));
             for (const PathDab& p : path(s, kSpacing)) CHECK(today.dab(at(brush, p))); // (App::strokeTo's spacing for the brush on the mesh)
             const auto a = mine.onMesh(nullptr, nullptr), b = today.onMesh(nullptr, nullptr);
             if (most.empty()) most = a;
@@ -203,9 +203,10 @@ TEST(screen_sculpt_on_a_bend_the_pens_dabs_are_those_of_the_brush_on_the_mesh) {
             const float far = apart(a, b, size, strength), other = apart(a, most, size2, strength2);
             std::printf("  a bend, %s, %d reports: %zu dabs (today %zu), at most %.4f radii from today's, size %.4f, strength %.4f; from those of 701 reports %.4f\n", brushName(brush), reports, a.size(),
                         b.size(), double(far), double(size), double(strength), double(other));
-            CHECK(a.size() <= b.size() + 1 && b.size() <= a.size() + 1);
-            CHECK(far < 0.05f);
-            CHECK(size < 0.02f);
+            CHECK(a.size() == b.size()); // (one more or fewer is a brush's width at the lift)
+            CHECK(far < 1e-4f);
+            CHECK(size < 1e-4f);
+            CHECK(strength < 1e-4f);
             CHECK(reports < 100 || other < 0.05f);
         }
     }
@@ -223,7 +224,7 @@ TEST(screen_sculpt_a_press_beside_the_model_begins_where_the_pen_comes_onto_it) 
     CHECK(!mine.pen(at(BrushType::Clay, path(s, kSpacing)[0]))); // (no surface under the brush, and nothing laid)
     CHECK(mine.dabs() == 0);
     mine.lift();
-    const std::vector<PathDab> fine = path(s, 0.2f * kSpacing);
+    const std::vector<PathDab> fine = path(s, kSpacing, 5);
     const size_t on = follow(mine, BrushType::Clay, fine);
     CHECK(on > 0 && on < fine.size());
     for (const PathDab& p : path(s, kSpacing)) today.dab(at(BrushType::Clay, p));

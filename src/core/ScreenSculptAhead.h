@@ -19,6 +19,8 @@
 
 namespace sf {
 
+struct LayPairs;
+
 class LayAhead {
 public:
     static constexpr size_t kPage = 1024;
@@ -37,6 +39,7 @@ public:
         glm::vec3 lo, hi; // where they are now
         uint32_t at = 0;  // it last changed with the dabs up to this one
         std::vector<glm::vec3> x, from; // Point's. `from`: from the first dab on that keeps one (Clay, a rule); empty: none
+        std::vector<uint8_t> parted;    // Point's, from the first point on that is; empty: none
         std::vector<Rest> rest;         // from the first dab on whose rule reads normals or remembers; empty: the mesh's normals, 0
         Alive alive;
     };
@@ -70,8 +73,8 @@ public:
     bool images(const SymCopy* image) const; // begun with this very image, or without as this is null: else half of the stroke is missing here
     size_t bytes() const; // of the points it keeps
     size_t copies() const; // ... and about so much of older pages that somebody still reads
-    // What has moved, by the points' numbers. -> points left alone because their way was no number
-    size_t hand(std::vector<uint32_t>& points, std::vector<glm::vec3>& moves) const;
+    // What has moved, by the points' numbers. -> points left alone because their way was no number. `pairs`: twins as lay() writes them, else each point by itself.
+    size_t hand(std::vector<uint32_t>& points, std::vector<glm::vec3>& moves, const LayPairs* pairs = nullptr) const;
     struct Cost { // since begin()
         double points = 0.0, boxes = 0.0, hand = 0.0; // ms of add(): the dabs on the points, copies too; what a reader wants made (Beside); the rest of handing over
         double copying = 0.0;                         // ms of all threads together: pages somebody still read

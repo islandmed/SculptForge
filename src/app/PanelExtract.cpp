@@ -275,7 +275,8 @@ void App::updatePanelPreview() {
         }
     }
     if (!wanted || cleanView_) return drop({});
-    if (doc_.sculptor.strokeActive() || &displayedMesh() != &doc_.mesh || solverBusy() || m.vertexCount() == 0) return drop({});
+    // (also once the pen is up, while dabs are still to be placed: faces hidden under them would send them through to what lies behind)
+    if (!modelMayChange(false) || &displayedMesh() != &doc_.mesh || m.vertexCount() == 0) return drop({});
     if (!panelBlocker(m).empty()) return drop({});
     const int source = std::clamp(pn.source, 0, 2);
     const uint32_t group = source == 0 ? faceGroupCurrent_ : 0u;

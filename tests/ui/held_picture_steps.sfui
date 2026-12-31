@@ -50,6 +50,8 @@ wait 0.3
 click "Inflate##brush.inflate"
 brush_size 24
 wait 0.2
+# (held at its first dab until the next press has come: at some speeds it was done first)
+dab_hang 1
 view_drag 0.32 0.44 0.46 0.50 0.1
 expect_value stroke_draining == 1
 click "Standard##brush.standard"
@@ -57,6 +59,7 @@ brush_size 4
 wait 0.1
 expect_value stroke_draining == 1
 view_drag 0.39 0.56 0.45 0.53 0.4
+dab_hang off
 wait_value stroke_draining == 0 30
 wait_value strokes_waiting == 0 30
 wait_idle 30
@@ -118,6 +121,7 @@ wait 0.3
 click "Inflate##brush.inflate"
 brush_size 24
 wait 0.2
+dab_hang 1
 view_drag 0.32 0.44 0.46 0.50 0.1
 expect_value stroke_draining == 1
 click "Standard##brush.standard"
@@ -125,6 +129,7 @@ brush_size 20
 wait 0.1
 expect_value stroke_draining == 1
 view_drag 0.39 0.56 0.45 0.53 0.4
+dab_hang off
 wait_value stroke_draining == 0 30
 wait_value strokes_waiting == 0 30
 wait_idle 30

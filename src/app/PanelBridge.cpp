@@ -101,7 +101,7 @@ void App::pollBridge() {
     }
 
     // Auto-receive: the other application rewrites Bridge_ObjectList.txt on every Bridge send. Check once a second.
-    if (!bridgeAutoReceive_ || doc_.sculptor.strokeActive()) return;
+    if (!bridgeAutoReceive_ || !modelMayChange(false)) return;
     const Uint64 now = SDL_GetTicksNS();
     if (now - bridgeLastPollNs_ < 1'000'000'000ull) return;
     bridgeLastPollNs_ = now;

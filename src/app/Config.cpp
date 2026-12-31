@@ -270,9 +270,9 @@ Json toJson(const UiPrefs& p) {
         j.set("lightingPresets", std::move(list));
     }
     j.set("multithreading", p.multithreading);
-    j.set("pictureStrokes", p.pictureStrokes);
     j.set("pictureTrial", p.pictureTrial);
-    j.set("pictureCrashed", p.pictureCrashed);
+    j.set("pictureCrashedOnce", p.pictureCrashedOnce);
+    j.set("pictureOffFor", p.pictureOffFor);
     j.set("predictiveStrokes", p.predictiveStrokes);
     j.set("draftStrokes", p.draftStrokes);
     j.set("keepStrokesEditable", p.keepStrokesEditable);
@@ -506,9 +506,9 @@ void fromJson(const Json& j, UiPrefs& p) {
         }
     }
     p.multithreading = j["multithreading"].asBool(p.multithreading);
-    p.pictureStrokes = j["pictureStrokes"].asBool(p.pictureStrokes);
     p.pictureTrial = j["pictureTrial"].asBool(p.pictureTrial);
-    p.pictureCrashed = j["pictureCrashed"].asBool(p.pictureCrashed);
+    p.pictureCrashedOnce = j["pictureCrashedOnce"].asBool(p.pictureCrashedOnce);
+    p.pictureOffFor = j["pictureOffFor"].asString();
     p.predictiveStrokes = j["predictiveStrokes"].asBool(p.predictiveStrokes);
     p.draftStrokes = j["draftStrokes"].asBool(p.draftStrokes);
     p.keepStrokesEditable = j["keepStrokesEditable"].asBool(p.keepStrokesEditable);
@@ -1762,6 +1762,7 @@ void App::restartPrefsForTest(const std::string& uiJson) {
     registerLibraryActions(); // as at a start: registered after the style is applied (#147)
     restoreBrushSet();
     rollBackPerfTrial(); // as a start does (PerfSettings.cpp)
+    sayPictureOff();
     layoutBaseline_ = layoutKey();
     prefsSavedKey_ = prefsKey();
     layoutSavedKey_ = layoutKey();

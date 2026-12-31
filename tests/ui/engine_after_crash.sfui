@@ -1,0 +1,112 @@
+# cold (the number of points that counts as heavy is read once per process: a warm server would keep the last test's)
+# Strokes on the picture have no switch (here any model is a big one, SF_SCREEN_FIRST_VERTICES=1000, CMakeLists.txt). Only a crash of a session that
+# used them turns them off: for one session; after a second crash, in the next session that uses them, until SculptForge or the graphics driver is
+# another one. The status line says so. (restart = as quitting and starting again; SF_TEST_LAST_SESSION_CRASHED=1: the last session did not close.)
+# (wait_idle does not wait for a stroke that is still being laid: its landing is waited for by its count.)
+wait_idle
+expect_not "New engine: on"
+expect_value picture_strokes == 1
+key x
+wait 0.2
+expect_value symmetry_x == 0
+
+# An old settings file with them off, and a key for the switch that is gone: they are on, and the key does nothing.
+restart data/prefs/ui_0_16_26_engine_off.json
+wait_idle
+expect_value picture_strokes == 1
+key ctrl+alt+shift+f9
+wait 0.2
+expect_value picture_strokes == 1
+click "Standard##brush.standard"
+wait 0.2
+
+# A crash with none used: nothing changes.
+env SF_TEST_LAST_SESSION_CRASHED 1
+restart
+wait_idle
+expect_value picture_strokes == 1
+
+# One crash: off for one session, on again at the start after it.
+interactive_strokes picture
+stroke 0.45 0.45 0.55 0.5 0.3
+wait_value picture_strokes_laid == 1 60
+env SF_TEST_LAST_SESSION_CRASHED 1
+restart
+expect_status Crashed: slower strokes until restart
+expect_value picture_strokes == 0
+wait 0.2
+expect_value status_cut == 0
+shot 01-off-one-session
+env SF_TEST_LAST_SESSION_CRASHED 0
+restart
+wait_idle
+expect_value picture_strokes == 1
+
+# That session uses them and closes: they are proven, and a crash later is a first one again.
+interactive_strokes picture
+stroke 0.45 0.45 0.55 0.5 0.3
+wait_value picture_strokes_laid == 2 60
+restart
+wait_idle
+expect_value picture_strokes == 1
+interactive_strokes picture
+stroke 0.45 0.45 0.55 0.5 0.3
+wait_value picture_strokes_laid == 3 60
+env SF_TEST_LAST_SESSION_CRASHED 1
+restart
+expect_status Crashed: slower strokes until restart
+expect_value picture_strokes == 0
+
+# Two in a row: off, also after a start that follows a proper close.
+env SF_TEST_LAST_SESSION_CRASHED 0
+restart
+wait_idle
+expect_value picture_strokes == 1
+interactive_strokes picture
+stroke 0.45 0.45 0.55 0.5 0.3
+wait_value picture_strokes_laid == 4 60
+env SF_TEST_LAST_SESSION_CRASHED 1
+env SF_TEST_ENGINE_ON 1.0 | card | driver 1
+restart
+expect_status Crashed twice: slower until an update
+expect_value picture_strokes == 0
+wait 0.2
+expect_value status_cut == 0
+shot 02-off-until-another-version
+env SF_TEST_LAST_SESSION_CRASHED 0
+restart
+expect_status Crashed twice: slower until an update
+expect_value picture_strokes == 0
+
+# Another graphics driver: on, and it stays on.
+env SF_TEST_ENGINE_ON 1.0 | card | driver 2
+restart
+wait_idle
+expect_value picture_strokes == 1
+restart
+wait_idle
+expect_value picture_strokes == 1
+
+# Two in a row again, then another version of SculptForge.
+interactive_strokes picture
+stroke 0.45 0.45 0.55 0.5 0.3
+wait_value picture_strokes_laid == 5 60
+env SF_TEST_LAST_SESSION_CRASHED 1
+restart
+expect_value picture_strokes == 0
+env SF_TEST_LAST_SESSION_CRASHED 0
+restart
+wait_idle
+expect_value picture_strokes == 1
+interactive_strokes picture
+stroke 0.45 0.45 0.55 0.5 0.3
+wait_value picture_strokes_laid == 6 60
+env SF_TEST_LAST_SESSION_CRASHED 1
+restart
+expect_status Crashed twice: slower until an update
+expect_value picture_strokes == 0
+env SF_TEST_LAST_SESSION_CRASHED 0
+env SF_TEST_ENGINE_ON 1.1 | card | driver 2
+restart
+wait_idle
+expect_value picture_strokes == 1

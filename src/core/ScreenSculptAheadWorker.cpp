@@ -95,6 +95,21 @@ void LayAheadWorker::drop(const void* held) {
     leave();
 }
 
+bool LayAheadWorker::reads() const {
+    std::lock_guard lock(mutex_);
+    return job_ && !job_->taken && (!job_->stop || job_->reading);
+}
+
+const void* LayAheadWorker::dropReader() {
+    std::unique_lock lock(mutex_);
+    if (!job_ || job_->taken || (job_->stop && !job_->reading)) return nullptr; // (taken: whoever lays it has the mesh)
+    const void* const held = job_->s.held.get();
+    job_->stop = true;
+    still_.wait(lock, [&] { return !job_->reading; });
+    leave();
+    return held;
+}
+
 LayAhead* LayAheadWorker::take(const void* held) {
     std::unique_lock lock(mutex_);
     if (!job_ || job_->s.held.get() != held) return nullptr;
@@ -184,6 +199,7 @@ void LayAheadWorker::loop(int threads) {
                 if (stands) found = job->to->settled(job->dabs.size()), dabs.insert(dabs.end(), found.begin(), found.end()); // (nobody else writes `dabs` of such a stroke)
                 again = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
             }
+            if (begins && job->s.weigh) job->s.scratch.weights = job->s.weigh();
             if (begins) job->store.begin(*job->s.mesh, job->s.scratch, job->s.image, job->s.shows, job->s.beside);
             else if (stands || !job->s.anew) job->store.add(dabs, halt, more, unread);
         } catch (const std::bad_alloc&) {

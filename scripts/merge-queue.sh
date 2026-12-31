@@ -65,6 +65,16 @@ checks_green() { # the PR's own required checks passed (skipped counts as passed
     [ "$bad" = 0 ]
 }
 
+# second_tries_known <sha>: the tests that passed only on a second try in the CI run wait_ci just saw all have a confirmed name
+# (tools/ci/second_tries.py). Otherwise main stays, the sha is kept as green and cto is told; after the word for it the same command goes on.
+CI_RUN_FILE=$(git rev-parse --absolute-git-dir)/merge-queue-run; rm -f "$CI_RUN_FILE"
+second_tries_known() {
+    local run
+    run=$(cat "$CI_RUN_FILE" 2>/dev/null) || run=""
+    [ -n "$run" ] || { echo "   the CI run's number is not known" >&2; return 1; }
+    python3 -I tools/ci/second_tries.py check "$run" "$1"
+}
+
 wait_ci() { # wait_ci <branch>: dispatches the full CI on the branch, waits, returns its conclusion
     local branch=$1 sha id="" old
     sha=$(git rev-parse "origin/$branch")
@@ -82,6 +92,7 @@ wait_ci() { # wait_ci <branch>: dispatches the full CI on the branch, waits, ret
     done
     [ -n "$id" ] || die "no CI run started for $branch"
     echo "   CI: https://github.com/$REPO/actions/runs/$id" >&2
+    [ -z "${CI_RUN_FILE:-}" ] || echo "$id" > "$CI_RUN_FILE"
     ci_finished "$id" || { echo unknown; return; }
     t0_reuse_note "$id"
     [ "$CI_CONCLUSION" = success ] && { echo success; return; }
@@ -224,6 +235,9 @@ run_batch() {
         run_batch
         return
     fi
+    local tested; tested=$(git rev-parse "origin/$branch")
+    second_tries_known "$tested" ||
+        die "main stays: a second try without a known name (above). The branch $branch stays too; after the word: scripts/merge-queue.sh staging $tested"
     git push -q origin "origin/$branch:refs/heads/main" # a fast-forward: exactly the tree CI passed
     git push -q origin --delete "$branch"
     for pr in "${merged[@]}"; do
@@ -267,6 +281,16 @@ land_staging() { # land_staging [--hotfix] [--with CMD] [REF]
     else # a hotfix head is a branch of the last tag: it is never a descendant of main and never lands there from here
         ! git merge-base --is-ancestor "$sha" origin/main || die "$ref is on main already: nothing to stage as a hotfix"
     fi
+    # Stopped before for its second tries (tools/ci/second_tries.py): with the word its green CI counts, without a new one; without the word, nothing.
+    local green="" stopped=0
+    if [ -z "$hotfix" ]; then
+        green=$(python3 -I tools/ci/second_tries.py resume "$sha") || stopped=$?
+        [ "$stopped" = 0 ] || [ "$stopped" = 4 ] || die "${sha:0:8} waits for the word of cto or input (above): nothing was pushed"
+    fi
+    if [ -n "$green" ]; then
+        hold_main_take "$sha"
+        say "staging ${sha:0:8} was green (run $green) and its second tries have the word: on to main"
+    else
     # A CI run already live on staging (another landing, a rerun) would be cancelled by this push's runs, or cancel them
     # (retro 53, 12-01: a Packages rerun on staging cancelled a landing's CI ~45 min in). Packages on staging is not waited for (below),
     # so only ci.yml counts. Wait for it; reruns go via ~/Work/.sf/gh-rerun.sh. A hotfix pushes the same branch.
@@ -305,6 +329,10 @@ land_staging() { # land_staging [--hotfix] [--with CMD] [REF]
     if [ -n "$hotfix" ]; then
         say "hotfix ${sha:0:8} is green on staging; main stays at $(git rev-parse --short origin/main) (the promote merges it, release.sh --hotfix)"
         return 0
+    fi
+    # (a CI reused from another commit is that run's: SF_STAGE_CI_REUSED="<commit> <run>")
+    [ -z "${SF_STAGE_CI_REUSED:-}" ] || echo "${SF_STAGE_CI_REUSED##* }" > "$CI_RUN_FILE"
+    second_tries_known "$sha" || die "main stays at $(git rev-parse --short origin/main): a second try without a known name (above); ${sha:0:8} is kept as green"
     fi
     # A release being promoted on this machine (scripts/release.sh X.Y.Z --yes) holds main until it is done: wait
     # (up to SF_PROMOTE_WAIT_MIN, default 180), then land this batch on top of it.

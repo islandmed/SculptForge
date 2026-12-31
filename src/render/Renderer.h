@@ -259,11 +259,12 @@ public:
     static void keepPrograms(bool keep);
     // The variant meshProgram builds for `features` (the bits it can't use dropped) and that variant's #define lines: every key
     // is listed in tests/data/mesh_variants.txt, which tools/dev/check_gles_shaders.py links stage by stage.
-    static constexpr int kVariants = 1024; // the keys lie below
+    static constexpr int kVariants = 2048; // the keys lie below
     static int meshProgramKey(int features) {
         if (!(features & kMicro) && (features & (kTextured | kNormalMap))) features |= kTextured | kPrim;
         // (micro levels: no per-vertex paint, per-triangle data or predictive preview)
-        if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | kGlass | kFacts | kLive | ((features & kFocus) ? kFocus : kTiles);
+        if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | kGlass | kFacts | kLive | kGhostWide | ((features & kFocus) ? kFocus : kTiles);
+        if (!(features & kMicro) || !(features & kLive)) features &= ~kGhostWide; // (only the waiting clusters read the heights beside a chunk)
         if (features & kFacts) features &= (features & kTextured) ? ~kGlass : ~(kGlass | kPbr); // (no light in it: PBR only where textures say how rough)
         return features & (kVariants - 1);
     }
@@ -276,6 +277,7 @@ public:
         // PAINT under FOCUS made the fragment shader read a vPaint the micro vertex shader never writes, which Apple won't link)
         if ((features & kMicro) && (features & kWide)) d += "#define WIDE\n";
         if ((features & kMicro) && (features & kLive)) d += "#define LIVE\n";
+        if (features & kGhostWide) d += "#define GHOST_WIDE\n";
         if ((features & kPaint) && !(features & kMicro)) d += "#define PAINT\n";
         if ((features & kPrim) && !(features & kMicro)) d += "#define PRIM\n";
         if (features & kTextured) d += "#define TEXTURED\n";
@@ -291,7 +293,7 @@ public:
     // drops the fanciest bit left, in the order ghost, PBR, normal map, texture, per-triangle data, flat. Returns
     // `features` unchanged when nothing more can go (then the mesh isn't drawn, and the log says why).
     static int simplerMeshFeatures(int features) {
-        if ((features & kMicro) && (features & kLive)) return features & ~kLive; // (the shading that waits shows late, the look stays)
+        if ((features & kMicro) && (features & kLive)) return features & ~(kLive | kGhostWide); // (the shading that waits shows late, the look stays)
         for (int bit : {kGlass, kGhost, kPbr, kNormalMap, kTextured, kPrim, kFlat})
             if ((features & bit) && !(bit == kGhost && (features & kMicro))) return features & ~bit; // (a micro level's kWide stays)
         return features;
@@ -364,6 +366,7 @@ public:
     bool glassRefraction() const { return glassRefractionLast_; }
     // The GPU rejected drawing the texture (a GL error at its first textured draw, logged): the Part draws plain, with a status.
     bool textureRejected(uint32_t id) const;
+    int microGhostWay(uint32_t id) const; // (tests: MicroRenderer::ghostWay of Part `id`, -1 without a level)
     bool microWide(uint32_t id) const; // (tests: Part `id` is a micro level whose per-slot tables are 2D textures)
     uint32_t emptyBufferSamplers() const { return emptyBufferSamplers_; } // (tests: gl_limits)
     // How Part `id`'s UVs reach the shader, for tests: 0 a texture buffer, N rows of N texels in a 2D texture.
@@ -441,6 +444,7 @@ public:
         pictureHeld_ = false;
     }
     bool pictureFailed() const { return picture_.failed(); } // this graphics driver can't: for good
+    bool pictureDabsFailed() const { return picture_.dabsFailed(); } // ... or can hold one, but not move it by the dabs
     // The strokes Part `id` does not have yet: every view but the picture's own draws it with its points moved by them.
     // onMesh: how many of them are on the mesh already, and on their way to the card (spreadStrokeUpload).
     void setWaiting(uint32_t id, const ScreenSculpt::Waiting& w, size_t onMesh = 0);
@@ -478,7 +482,6 @@ public:
         uint32_t id = 0;
         void* slot = nullptr; // bindStrokeUpload
         bool ready = false;
-        bool stopped = false; // broken off by prepareStrokeUpload's `stop`: the mesh keeps its dirty points and the next upload has them
         std::vector<PackedVertex> data;
         struct Range {
             uint32_t begin, end; // GPU slots
@@ -505,15 +508,28 @@ public:
         int stagingIndex = -1;
         bool staged = false;
         PackedVertex* dst() { return staged ? stagingPtr : data.data(); }
+        // Set: asked piece by piece while it is packed; true: it is given up (prepareStrokeUpload says false, and the slot is as before).
+        std::function<bool()> stopped;
+        // With `stopped` only: what the slot said of the card before, for takeBackUpload.
+        struct Before {
+            bool kept = false; // the lists below are this upload's
+            std::vector<uint32_t> pieces, starts; // first slot, end slot of each piece packed; where it starts in `sent`
+            std::vector<uint16_t> sent;           // MeshSlot::sentCurvature
+            std::vector<uint64_t> hash;           // blockHash, blockBox: all of them
+            std::vector<AABB> box;
+        } before;
     };
     // `curvature` (optional, by vertex): the cavity term of every vertex the mesh marked dirty, already worked
-    // out (Sculptor::strokeCurvature). `stop` (optional, set by any thread): packing ends there, as if it had not begun.
-    bool prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, const float* curvature = nullptr, const std::atomic<bool>* stop = nullptr);
+    // out (Sculptor::strokeCurvature).
+    bool prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, const float* curvature = nullptr);
     // GL thread, before handing `up` to another thread: finds Part id's slot (slots come and go on the GL
     // thread, e.g. thumbnails; the other thread uses this one, which stays put in the list).
     void bindStrokeUpload(uint32_t id, StrokeUpload& up);
     void setPersistentUpload(bool on) { persistentUpload_ = on; } // Fast Upload (Preferences > Performance, experimental)
     void commitStrokeUpload(StrokeUpload& up);
+    // An upload that never goes to the card, packed with `stopped` set: the slot says again what the card has. The mesh is back where it was before (the coarse
+    // levels' first cells are taken from it). The thread that packed it.
+    void takeBackUpload(uint32_t id, const Mesh& mesh, StrokeUpload& up);
     // The same over several frames, while a picture of the stroke stands (render/AfterLift.h): shares of the packed points go into buffers of their own;
     // what is drawn doesn't change until one frame copies all of them, on the card, and sets the bounds. false: not this one (no room, a card that
     // got slow, Fast Upload), commitStrokeUpload then. Takes `up`'s lists and leaves it the empty ones of the stroke before.
@@ -526,7 +542,7 @@ public:
     }
     // Once a frame, before the scene is synced. calm: no pen down, no view turning.
     // drawing: the scene is drawn in these frames too (no picture stands), beside smaller shares.
-    void spreadStep(bool calm, bool drawing);
+    void spreadStep(bool calm, bool drawing, bool pressed); // pressed: a stroke began since the last frame
     bool levelsBeingMade() const { return spread_.levels.valid() && spread_.levels.wait_for(std::chrono::seconds(0)) != std::future_status::ready; }
     void spreadFinish(const char* why); // all of it now; why: for the log
     std::function<void()> spreadOver; // called in the moment the card has the stroke, or nothing is on its way any more: before anything is drawn
@@ -783,7 +799,7 @@ private:
         size_t cellsSent = 0;
         bool levelsDone = false;
         bool drawing = false; // spreadStep
-        bool handedOver = false; // in this frame: its first share goes in the next
+        SpreadFrame frame; // handedOver: in this frame, its first share goes in the next
     } spread_;
     bool coarseHold_ = false;
     size_t boundsMadeOnMain_ = 0;
@@ -1248,6 +1264,9 @@ private:
     // With kMicro: the clusters whose shading waits (MicroRenderer::deferShading). Its own program: on an M1 Pro that part, asked for by nothing, made every
     // pixel of every micro level cost 1.7 times as much.
     static constexpr int kLive = kNormalMap;
+    // With kLive: the heights beside a chunk's edge come from a 2D texture (MicroRenderer::ghostsWide: by the card, so one card builds one of the two forms).
+    static constexpr int kGhostWide = 1024;
+    static int liveBits(); // kLive, and kGhostWide on a card that needs it
     MeshProgram programs_[kVariants];
     void drawMicro(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings);
     std::string programError_;

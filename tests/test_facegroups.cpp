@@ -12,6 +12,7 @@
 #include "core/EdgeSelect.h"
 #include "core/FaceGroups.h"
 #include "core/Primitives.h"
+#include "core/Project.h"
 #include "core/Sculpt.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -20,6 +21,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <set>
 #include <tuple>
 
@@ -1253,4 +1255,54 @@ TEST(hide_edge_loop_takes_the_strip_show_brings_it_back) { // the quads through 
     CHECK(!reg.execute(tri, "hide_edge_loop", {{"edge", 0.0}}).ok);
     CHECK(hiddenCount(tri.mesh) == 0);
     CHECK(!reg.execute(tri, "hide_edge_loop", {{"edge", 1e9}}).ok);
+}
+
+// Undoing the first hiding leaves a mesh as it was before: no list of hidden faces at all, not one that hides none.
+TEST(facegroup_undone_hiding_leaves_no_hidden_list) {
+    Document d = makeDoc(makeIcosphere(4));
+    CommandRegistry reg;
+    const uint32_t n = uint32_t(d.mesh.triangleCount());
+    d.mesh.facegroups.assign(n, 0);
+    for (uint32_t t = 0; t < n; ++t) d.mesh.facegroups[t] = centroid(d.mesh, t).x > 0.0f ? 1 : 2;
+    const Mesh was = d.mesh;
+    const std::string path = (std::filesystem::temp_directory_path() / "sf_undone_hiding.sfproj").string();
+    // What a saved file gives back.
+    const auto reopened = [&] {
+        std::string error;
+        CHECK(saveProject(path, d, error));
+        Document back;
+        CHECK(loadProject(path, back, error));
+        std::filesystem::remove(path);
+        CHECK(back.mesh.positions == was.positions && back.mesh.triangles == was.triangles && back.mesh.facegroups == was.facegroups);
+        return back.mesh.hidden;
+    };
+    CHECK(!d.mesh.hasHidden() && reopened().empty());
+    CHECK(reg.execute(d, "isolate_facegroup", {{"group", 1.0}}).ok);
+    const std::vector<uint8_t> one = d.mesh.hidden;
+    const size_t hidden = hiddenCount(d.mesh);
+    CHECK(d.mesh.hasHidden() && hidden > n / 4 && hidden < n);
+    CHECK(reopened() == one);
+    for (int i = 0; i < 3; ++i) {
+        d.mesh.facesDirty = false;
+        CHECK(reg.execute(d, "undo").ok);
+        CHECK(!d.mesh.hasHidden() && d.mesh.facesDirty);
+        CHECK(d.mesh.positions == was.positions && d.mesh.triangles == was.triangles && d.mesh.facegroups == was.facegroups);
+        CHECK(reopened().empty());
+        d.mesh.facesDirty = false;
+        CHECK(reg.execute(d, "redo").ok);
+        CHECK(d.mesh.hidden == one && d.mesh.facesDirty);
+    }
+    CHECK(reopened() == one);
+    // Two hidings: undoing the second leaves the first one's.
+    CHECK(reg.execute(d, "invert_visibility").ok);
+    CHECK(d.mesh.hidden != one);
+    CHECK(reg.execute(d, "undo").ok);
+    CHECK(d.mesh.hidden == one);
+    // Undoing Show All hides them again, doing it again leaves none.
+    CHECK(reg.execute(d, "show_all").ok);
+    CHECK(!d.mesh.hasHidden());
+    CHECK(reg.execute(d, "undo").ok);
+    CHECK(d.mesh.hidden == one);
+    CHECK(reg.execute(d, "redo").ok);
+    CHECK(!d.mesh.hasHidden());
 }

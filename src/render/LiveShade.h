@@ -30,14 +30,28 @@ struct LiveWait {
     size_t share = 0;  // grid points
     size_t frames = 0; // frames that shaded some of it: this wait's, or the last one's
     double ms = 0.0;   // what it took from the undo on
+    size_t points = 0; // grid points that waited at its start
+    size_t shaded = 0; // of them, those whose computing was timed, and what that took (a test that fails on `frames` says it: a dear point or few a frame?)
+    double shadeMs = 0.0, stepMs = 0.0, dearestNs = 0.0; // stepMs: the same steps by the clock, uploads and all; dearestNs: a point's price in the frame where it was highest
+    size_t steps = 0;
     std::chrono::steady_clock::time_point since{};
 
-    void begin(size_t points, size_t pointsPerTile) {
-        share = std::max((points + kFrames - 1) / kFrames, 256 * pointsPerTile);
-        frames = 0;
+    void begin(size_t waiting, size_t pointsPerTile) {
+        share = std::max((waiting + kFrames - 1) / kFrames, 256 * pointsPerTile);
+        frames = 0, points = waiting;
+        shaded = steps = 0, shadeMs = stepMs = dearestNs = 0.0;
         since = std::chrono::steady_clock::now();
     }
     size_t atLeast(bool smooth) const { return smooth ? 1 : share; } // (a stroke or a turning view goes first)
+    // `took`: what the price is learned from; `step`: from the step's start to its end, whatever it waited for.
+    void cost(double took, double step, size_t of) {
+        if (of == 0) return;
+        shaded += of, shadeMs += took, stepMs += step, ++steps;
+        ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - since).count(); // (with this frame's own upload)
+        dearestNs = std::max(dearestNs, took * 1e6 / double(of));
+    }
+    double uncountedMs() const { return steps ? (stepMs - shadeMs) / double(steps) : 0.0; } // a step: the upload's wait, which must not count as computing (no drawing in it)
+    double nsPerPoint() const { return shaded ? shadeMs * 1e6 / double(shaded) : 0.0; }
     void frame() {
         ++frames;
         ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - since).count();

@@ -1,0 +1,33 @@
+# A search left in the Alpha list does not follow it to the next opening: the list opens whole, in the picker and in the
+# drop-down, as the Material list does. The search stayed for as long as the app ran, so the list opened empty, and a warm
+# test server handed it to the next script (pen_hover_popup_clicks types in it; then "Square" and "Basics" were missing).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+
+# The picker: type something that matches nothing, close it with Esc, open it again.
+click "##tile.alpha"
+wait_idle 30
+type "##alphafilter" qzj
+expect_text No alpha matches
+key escape
+wait 0.2
+expect_value picker_open == 0
+click "##tile.alpha"
+wait_idle 30
+expect_value picker_open == 1
+expect "Square##alpha0"
+expect_no_text No alpha matches
+key escape
+wait 0.2
+
+# The drop-down in the palette bar: the same.
+click "Alpha##palette.alpha"
+wait 0.2
+type "##alphafilter" qzj
+expect_text No alpha matches
+click "Alpha##palette.alpha"
+wait 0.2
+click "Alpha##palette.alpha"
+wait 0.2
+expect_text Basics
+expect_no_text No alpha matches

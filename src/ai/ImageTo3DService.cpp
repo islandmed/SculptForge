@@ -199,7 +199,7 @@ GeneratorResult runMeshy(const AiSettings& s, const std::string& imagePath, cons
     }
     std::string uri;
     if (!prepareImageDataUri(imagePath, uri, result.error, s.cutImageBackground)) return result;
-    return runMeshyRequest(s, "/openapi/v1/image-to-3d", meshySubmitBody(s.meshyModel, uri), outputStem, p);
+    return runMeshyRequest(s, "/openapi/v2/image-to-3d", meshySubmitBody(s.meshyModel, uri), outputStem, p);
 }
 
 GeneratorResult runMeshyRequest(const AiSettings& s, const std::string& taskPath, const std::string& body,
@@ -210,13 +210,13 @@ GeneratorResult runMeshyRequest(const AiSettings& s, const std::string& taskPath
         result.error = "Add your Meshy API key: paste it into Generate 3D > API key (get one at meshy.ai > API), or set MESHY_API_KEY";
         return result;
     }
-    const std::vector<std::string> headers = {"Authorization: Bearer " + key, "Content-Type: application/json"};
+    const std::vector<std::string> headers = {"Authorization: Bearer " + key, "Content-Type: application/json",
+                                               "User-Agent: SculptForge/" + appVersion()};
     std::string endpoint = s.meshyEndpoint;
     while (!endpoint.empty() && endpoint.back() == '/') endpoint.pop_back();
-    const std::string tasks = endpoint + taskPath;
 
     status(p, "Sending to Meshy...");
-    HttpResponse r = httpPostJson(tasks, headers, body, 120);
+    HttpResponse r = httpPostJson(endpoint + taskPath, headers, body, 120);
     if (!r.error.empty()) {
         result.error = "Could not reach Meshy: " + r.error;
         return result;
@@ -227,11 +227,11 @@ GeneratorResult runMeshyRequest(const AiSettings& s, const std::string& taskPath
     }
     Json submitted;
     std::string err;
-    if (!Json::parse(r.body, submitted, err) || !submitted["result"].isString()) {
+    if (!Json::parse(r.body, submitted, err) || submitted["id"].asString().empty()) {
         result.error = "Unexpected reply from Meshy: " + r.body.substr(0, 200);
         return result;
     }
-    const std::string taskUrl = tasks + "/" + submitted["result"].asString();
+    const std::string taskUrl = endpoint + "/openapi/v2/tasks/" + submitted["id"].asString();
     const auto start = std::chrono::steady_clock::now();
     while (true) {
         if (!wait(p, kPollSeconds)) {
@@ -253,13 +253,12 @@ GeneratorResult runMeshyRequest(const AiSettings& s, const std::string& taskPath
         const std::string state = task["status"].asString();
         const int pct = int(task["progress"].asNumber(-1));
         if (state == "SUCCEEDED") {
-            std::string extension;
-            const std::string url = findModelUrl(task["model_urls"], &extension);
+            const std::string url = task["output"]["model_urls"]["glb"].asString();
             if (url.empty()) {
                 result.error = "Meshy finished but returned no GLB";
                 return result;
             }
-            download(url, outputStem, extension, result, p);
+            download(url, outputStem, ".glb", result, p);
             return result;
         }
         if (state == "FAILED" || state == "CANCELED") {
@@ -810,9 +809,12 @@ GeneratorResult generate3DOnce(const AiSettings& s, const std::string& imagePath
 
 std::string meshyTextBody(const std::string& model, const std::string& prompt) {
     Json body = Json::object();
-    body.set("mode", "preview"); // untextured shape: what we sculpt
     body.set("prompt", prompt.substr(0, 800));
     body.set("ai_model", model.empty() ? "latest" : model);
+    body.set("should_texture", false);
+    Json formats = Json::array();
+    formats.push("glb");
+    body.set("target_formats", formats);
     return body.dump();
 }
 

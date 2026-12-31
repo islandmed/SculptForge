@@ -9,6 +9,7 @@
 #include "app/CrashLog.h"
 #include "app/OptimisticBench.h"
 #include "app/StartupSplashWindow.h"
+#include "app/StartupTimes.h"
 #include "app/UserData.h"
 #include "core/UiTestSeed.h"
 #include "app/UiServe.h"
@@ -317,6 +318,7 @@ static int handOverToRunningCopy(const std::string& openPath) {
 
 // One run of the app: the whole of main, also each script of the warm UI test server (--ui-serve, UiServe.cpp).
 static int runMain(int argc, char** argv) {
+    sf::startup::begin();
     sf::AppOptions options;
     std::string logDir, crashTest;
     bool sizeGiven = false;
@@ -439,6 +441,7 @@ static int runMain(int argc, char** argv) {
         }
         return 0;
     }
+    sf::startup::reached("isolated profile");
     g_isolatedDir.clear(); // (the warm server's last script's folder)
     if (automatedRun()) isolateSettings();
     if (bench.run) return finishIsolated(sf::runAppBenchmark(bench));
@@ -513,6 +516,7 @@ static int runMain(int argc, char** argv) {
         options.lockLater = true;
     }
     if (windowedStart) offerPortableImport();
+    sf::startup::reached("crash log, studio mode");
     sf::crashlog::start(logDir); // after isolateSettings: a UI test logs into its own folder
     { // studio mode: the network policy, brush shares and packs (after isolateSettings: tests install into their folder)
         const char* base = SDL_GetBasePath();
@@ -526,6 +530,7 @@ static int runMain(int argc, char** argv) {
     // takes its size at first use (#184: a count set after that stayed at 16 on a 48-thread machine).
     if (sf::App::usesProfileThreads(options)) sf::applyCachedThreadCount();
     options.throwawayProfile = !g_isolatedDir.empty();
+    sf::startup::reached("app object");
     auto app = std::make_unique<sf::App>();
     if (!app->init(options)) {
         // A double-clicked app that can't start says why (#109: on a laptop it just vanished, not even in the
@@ -545,6 +550,7 @@ static int runMain(int argc, char** argv) {
         sf::crashlog::stop();
         return 1;
     }
+    sf::startup::reached("running");
     SDL_Log("Threads: pool of %d (hardware %u)", sf::ThreadPool::shared().threads(), std::thread::hardware_concurrency()); // (bug reports: #184)
     const auto runStart = std::chrono::steady_clock::now();
     int code = app->run();

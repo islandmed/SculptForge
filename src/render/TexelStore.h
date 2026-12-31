@@ -18,7 +18,7 @@ namespace sf {
 
 class TexelStore {
 public:
-    enum class Format { R32UI, RGBA32UI, RGBA32F };
+    enum class Format { R32UI, R32I, RGBA32UI, RGBA32F };
     static constexpr uint32_t kShift = 12, kWidth = 1u << kShift; // (the shader's WIDE_SHIFT)
 
     TexelStore() = default;
@@ -105,14 +105,14 @@ public:
         texels_ = 0;
     }
 
-    static size_t texelBytes(Format f) { return f == Format::R32UI ? 4 : 16; }
+    static size_t texelBytes(Format f) { return f == Format::R32UI || f == Format::R32I ? 4 : 16; }
 
 private:
     static constexpr GLenum kRgbaInteger = 0x8D99;
-    static GLenum bufferFormat(Format f) { return f == Format::R32UI ? GL_R32UI : f == Format::RGBA32UI ? GL_RGBA32UI : GL_RGBA32F; }
+    static GLenum bufferFormat(Format f) { return f == Format::R32UI ? GL_R32UI : f == Format::R32I ? GL_R32I : f == Format::RGBA32UI ? GL_RGBA32UI : GL_RGBA32F; }
     static GLenum internalFormat(Format f) { return bufferFormat(f); }
-    static GLenum pixelFormat(Format f) { return f == Format::R32UI ? GL_RED_INTEGER : f == Format::RGBA32UI ? kRgbaInteger : GL_RGBA; }
-    static GLenum pixelType(Format f) { return f == Format::RGBA32F ? GL_FLOAT : GL_UNSIGNED_INT; }
+    static GLenum pixelFormat(Format f) { return f == Format::R32UI || f == Format::R32I ? GL_RED_INTEGER : f == Format::RGBA32UI ? kRgbaInteger : GL_RGBA; }
+    static GLenum pixelType(Format f) { return f == Format::RGBA32F ? GL_FLOAT : f == Format::R32I ? GL_INT : GL_UNSIGNED_INT; }
 
     GLuint buffer_ = 0, texture_ = 0;
     bool wide_ = false;

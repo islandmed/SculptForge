@@ -5,6 +5,7 @@
 // wall, a hair behind, must not take the side away from the dab's plane.
 #include "TestHarness.h"
 
+#include "app/PicturePick.h"
 #include "core/BVH.h"
 #include "core/Precision.h"
 #include "core/Primitives.h"
@@ -411,53 +412,89 @@ TEST(screen_sculpt_round_bar_goes_the_way_asked) {
 }
 TEST(screen_sculpt_carved_folds_stay_by_the_brush_on_the_mesh) { folds(); }
 
-// Clay on a thin sheet (.1 r), one stroke raised and carved: as high as on a body 1 r thick, and the sheet keeps its thickness (Clay pulls to a plane, which
-// would bring both walls onto one).
-TEST(screen_sculpt_clay_on_a_thin_sheet_is_as_on_a_body_and_keeps_its_thickness) {
-    const glm::vec3 eye(0.0f, 0.0f, 3.0f);
+// Clay on a thin sheet (.1 r) and on a body 1 r thick, one stroke raised and carved: what today's brush on the mesh makes of them, within 5 % in height and in the
+// thickness that is left. (Its plane lies between a thin sheet's walls, so either brush thins it.) Both pick the pen's place as the app does.
+TEST(screen_sculpt_clay_on_a_thin_sheet_is_as_todays) {
     ScreenSculpt::View v;
-    v.view = glm::lookAt(eye, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    v.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 3.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
     v.proj = glm::perspective(0.5f, 1.0f, 0.1f, 10.0f);
     v.width = v.height = kSize;
-    const float r = kRadius * (v.proj[1][1] * 0.5f * kSize) / 3.0f;
     const size_t front = size_t(kRow) * kRow;
-    for (const bool carve : {false, true})
-        for (const size_t each : {size_t(1), size_t(8)}) {
-            float height[2] = {}, least = 1e9f, most = 0.0f;
-            for (const bool thin : {false, true}) {
-                const float thick = (thin ? 0.1f : 1.0f) * kRadius;
-                const Mesh start = sheet(thick);
+    PicturePickFrom from;
+    Camera& c = from.pick.camera;
+    c.target = glm::vec3(0.0f), c.distance = 3.0f, c.fovY = 0.5f, c.setOrientation(glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize)), from.pick.radiusPx = kRadius * (v.proj[1][1] * 0.5f * kSize) / 3.0f;
+    std::vector<glm::vec2> pen; // on the picture, y up
+    for (float t = -0.06f; t <= 0.06f; t += kRadius * 0.15f) {
+        const glm::vec4 q = v.proj * v.view * glm::vec4(t, 0.0f, 0.0f, 1.0f);
+        pen.push_back((glm::vec2(q) / q.w * 0.5f + 0.5f) * float(kSize));
+    }
+    for (const bool thin : {false, true})
+        for (const bool carve : {false, true}) {
+            const float thick = (thin ? 0.1f : 1.0f) * kRadius;
+            const Mesh start = sheet(thick);
+            struct Left { // of the stroke: how high (deep) it is, and the thickness under it, thinnest and thickest
+                float high = 0.0f, least = 1e9f, most = 0.0f;
+            };
+            const auto left = [&](const Mesh& now) {
+                Left l;
+                const glm::vec2 h = heights(start, now, 0, front, {0.0f, 0.0f, 1.0f});
+                l.high = carve ? -h.y : h.x;
+                for (size_t i = 0; i < front; ++i)
+                    if (std::abs(now.positions[i].z - start.positions[i].z) > 0.2f * l.high) {
+                        const float is = (now.positions[i].z - now.positions[i + front].z) / thick;
+                        l.least = std::min(l.least, is), l.most = std::max(l.most, is);
+                    }
+                return l;
+            };
+            Mesh todays = start;
+            BVH tree;
+            tree.build(todays);
+            {
+                Sculptor sc;
+                PickSmoother filter;
+                CHECK(sc.beginStroke(todays, "Sculpt"));
+                for (const glm::vec2& at : pen) {
+                    DabPickFrom f = from.pick;
+                    f.x = at.x, f.y = float(kSize) - at.y;
+                    DabParams p;
+                    const bool hit = pickDabAgain(f, [&](const glm::vec3& o, const glm::vec3& way, bool facing, RayHit& on) { return tree.raycast(todays, o, way, on, facing); }, &filter, p);
+                    CHECK(hit);
+                    p.strength = 0.5f, p.invert = carve;
+                    sc.dab(todays, tree, BrushType::Clay, p, Symmetry{false, false, false});
+                }
+                sc.endStroke();
+            }
+            const Left was = left(todays);
+            CHECK(was.high > 0.005f);
+            for (const size_t each : {size_t(1), size_t(8)}) {
                 Mesh ours = start;
+                BVH its;
+                its.build(start);
                 ScreenSculpt pic;
                 ScreenSculpt::Scratch scratch;
                 CHECK(pic.begin(v, depthOf(ours, v)));
+                pic.pickWith(std::make_shared<PicturePick>(from, start, its));
                 pic.ground(ours, each);
-                for (float t = -0.06f; t <= 0.06f; t += kRadius * 0.15f) {
-                    const glm::vec4 q = v.proj * v.view * glm::vec4(t, 0.0f, 0.0f, 1.0f);
-                    const glm::vec2 at = (glm::vec2(q) / q.w * 0.5f + 0.5f) * float(kSize);
+                for (const glm::vec2& at : pen) {
                     ScreenSculpt::Dab d;
-                    d.x = at.x, d.y = at.y, d.radius = r, d.strength = 0.5f, d.invert = carve, d.brush = BrushType::Clay;
+                    d.x = at.x, d.y = at.y, d.radius = from.pick.radiusPx, d.strength = 0.5f, d.invert = carve, d.brush = BrushType::Clay;
                     pic.dab(d);
                 }
                 std::vector<uint32_t> points;
                 std::vector<glm::vec3> moves;
                 pic.lay(ours, scratch, points, moves);
+                pic.pickWith(nullptr);
                 for (size_t k = 0; k < points.size(); ++k) ours.positions[points[k]] += moves[k];
-                const glm::vec2 h = heights(start, ours, 0, front, {0.0f, 0.0f, 1.0f});
-                height[thin] = carve ? -h.y : h.x;
-                if (thin)
-                    for (size_t i = 0; i < front; ++i)
-                        if (std::abs(ours.positions[i].z - start.positions[i].z) > 0.2f * height[1]) {
-                            const float now = (ours.positions[i].z - ours.positions[i + front].z) / thick;
-                            least = std::min(least, now), most = std::max(most, now);
-                        }
+                const Left is = left(ours);
+                float apart = 0.0f;
+                for (size_t i = 0; i < start.positions.size(); ++i) apart = std::max(apart, glm::distance(ours.positions[i], todays.positions[i]));
+                std::printf("  Clay %s on %s, each %zu: %.5f high, %.1f..%.1f %% of its thickness left; today's %.5f, %.1f..%.1f %%; a point at most %.6f apart\n", carve ? "carved" : "raised", thin ? "a .1 r sheet" : "a body", each,
+                            double(is.high), double(is.least * 100.0f), double(is.most * 100.0f), double(was.high), double(was.least * 100.0f), double(was.most * 100.0f), double(apart));
+                CHECK(std::abs(is.high - was.high) < 0.05f * was.high);
+                CHECK(std::abs(is.least - was.least) < 0.05f * was.least);
+                CHECK(std::abs(is.most - was.most) < 0.05f * was.most);
             }
-            std::printf("  Clay %-6s each %zu: on the body %.4f, on the .1 r sheet %.4f, its thickness under the brush %.0f..%.0f %%\n", carve ? "carved" : "raised", each,
-                        double(height[0]), double(height[1]), double(least * 100.0f), double(most * 100.0f));
-            CHECK(height[0] > 0.005f);
-            CHECK(std::abs(height[1] - height[0]) < 0.08f * height[0]);
-            CHECK(least > 0.9f);
-            CHECK(most < 1.1f);
         }
 }
 

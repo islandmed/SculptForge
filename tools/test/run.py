@@ -488,6 +488,15 @@ def near_lines(text):
     return out + waiting
 
 
+SHOWN = re.compile(r"\bremember shown_(\w+) = ([-+0-9.einfa]+)\s*$", re.M)
+
+
+def shown_values(text):
+    """The values a UI test keeps under a name that starts with shown_ ("remember help_search_ms shown_help_search_ms"): shown on a pass
+    too, so that ordinary runs tell how close a value stays to its bar."""
+    return [f"{m[1]} = {m[2]}" for m in SHOWN.finditer(text)]
+
+
 INNER = re.compile(r"^\[ OK \] (\S+) \((\d+) ms\)$", re.M)
 
 
@@ -570,6 +579,8 @@ def run_tests(argv=None):
                     help="don't remeasure over-budget tests here: write them to FILE for a --remeasure step")
     ap.add_argument("--remeasure", nargs="+", default=[], metavar="FILE",
                     help="only remeasure, alone, what a --remeasure-later run wrote, and judge the budget")
+    ap.add_argument("--second-tries", default="", metavar="FILE",
+                    help="write the tests that passed only on the rerun, and the red ones, here (JSON; tools/ci/second_tries.py)")
     ap.add_argument("--time-limit", type=float, default=0, help="seconds --remeasure may take (0 = no limit)")
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("ctest_args", nargs=argparse.REMAINDER)
@@ -580,6 +591,8 @@ def run_tests(argv=None):
         return run_remeasure(a.remeasure, a.time_limit, a.budget_warnings)
     if a.remeasure_later and os.path.exists(a.remeasure_later):
         os.unlink(a.remeasure_later)  # an older run's list must never stand in for this one's
+    if a.second_tries and os.path.exists(a.second_tries):
+        os.unlink(a.second_tries)
     args = [x for x in a.ctest_args if x != "--"]
     build = os.path.abspath(a.build)
     if ET is None:  # no JUnit to read: no cache, rerun or budget, just the tests
@@ -619,7 +632,7 @@ def run_tests(argv=None):
     todo = [t["name"] for t in tests if not t["disabled"] and t["name"] not in cached]
     res, inner, gpu_lost, hung, crashed = {}, {}, [], {}, {}
     shutil.rmtree(os.path.join(build, "crashes"), ignore_errors=True)  # (an older run's)
-    rc, said = 0, {}
+    rc, said, first, flaky, why, again = 0, {}, {}, [], {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         if todo:
             fresh_work_dirs(build, [t for t in tests if t["name"] in set(todo)])
@@ -644,6 +657,8 @@ def run_tests(argv=None):
             for n, text in outputs(os.path.join(tmp, "a.xml")).items():  # a speed check's numbers show on a pass too, and it gets no rerun
                 if "timing" in labels.get(n, []):
                     print(f"\n{n}:\n{text.strip()}", flush=True)
+                elif n.startswith("ui_") and res.get(n, ("",))[0] == "pass" and (shown := shown_values(text)):
+                    print(f"{n}: {', '.join(shown)}", flush=True)
             for n, text in outputs(os.path.join(tmp, "a.xml")).items():
                 for line in near_lines(text):
                     print(f"{n}: {line}", flush=True)
@@ -699,6 +714,9 @@ def run_tests(argv=None):
                 text = text.rstrip("\n") + "\n" + rows if at < 0 else text[:at].rstrip("\n") + "\n" + rows + text[at:]
                 with open(a.flaky_log, "w", encoding="utf-8") as f:
                     f.write(text)
+    if a.second_tries:  # (a pass after a lost graphics device is no flake, but it is a second try)
+        second = [n for n in again if res.get(n, ("",))[0] in ("pass", "flaky")]
+        write_second_tries(a.second_tries, second, [n for n, (s, _) in res.items() if s == "fail"], first, why)
     # Record first-try passes in the cache.
     if a.cache:
         for n, (s, _) in res.items():
@@ -786,6 +804,20 @@ def rerun_cases(t, cases, limit=900):
     print(out[-20000:] if r is not None else f"timed out after {limit} s", flush=True)
     ok = r is not None and r.returncode == 0 and all(re.search(rf"^\[ OK \] {re.escape(c)} \(", out, re.M) for c in cases)
     return ("pass" if ok else "fail", time.monotonic() - t0), out
+
+
+def write_second_tries(path, second, failed, first, why):
+    """--second-tries: this job's list for the merge queue (tools/ci/second_tries.py), written also when it is empty and when tests stayed red.
+    A unit test shard is named by its red cases (case:NAME): the shard's own name stands for a sixteenth of all unit tests."""
+    def named_by_case(n):
+        return ["case:" + c for c in dict.fromkeys(c for how, c in CASE_ENDED.findall(first.get(n, "")) if how == "FAIL")] or [n]
+
+    def entries(names):
+        return [{"test": x, "why": why.get(n) or failure_reason(first.get(n, ""))} for n in names for x in named_by_case(n)]
+
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"job": os.environ.get("SF_JOB", ""), "attempt": int(os.environ.get("GITHUB_RUN_ATTEMPT") or 1),
+                   "second": entries(second), "failed": entries(failed)}, f, indent=1)
 
 
 def alone_runner(build, args, tests, tmp, deadline=None):
@@ -1140,6 +1172,8 @@ def self_test():
         open(junit, "w").write('<testsuite><testcase name="sculptforge_tests_0of2" time="9" status="run">'
                                '<system-out>[ RUN] x\n[ OK ] mesh_io (1200 ms)\n[FAIL] y (3 ms)\n</system-out></testcase></testsuite>')
         assert inner_times(junit) == {"mesh_io": 1.2}
+        assert shown_values("INFO: remember shown_help_search_ms = 312\r\nremember shown_moved = -1.5e-05\nremember other = 3\nshown_x = 4\n") == [
+            "help_search_ms = 312", "moved = -1.5e-05"]
         open(junit, "w").write('<testsuite><testcase name="sculptforge_tests_1of2" time="600" status="fail">'
                                '<failure message="Timeout"/><system-out>[ RUN] a\n[ OK ] a (1 ms)\n[ RUN] spin\n'
                                '</system-out></testcase><testcase name="ui_x" status="fail"><failure message="Failed"/>'
@@ -1148,6 +1182,7 @@ def self_test():
         open(os.path.join(d, "slow.txt"), "w").write("# x\nui_bake 40 smaller mesh\nsculptforge_tests: lion 50.5 nightly\n")
         assert load_slow_list(os.path.join(d, "slow.txt")) == {"ui_bake": 40.0, "sculptforge_tests: lion": 50.5}
     self_test_two_steps()
+    self_test_second_tries()
     self_test_cases()
     self_test_crashes()
     self_test_rerun_limit()
@@ -1168,7 +1203,8 @@ def self_test_two_steps():
     import io
     with tempfile.TemporaryDirectory() as d:
         alive = os.path.join(d, "alive").replace("\\", "/")
-        body = f"import time; time.sleep(1.5); open('{alive}', 'a').write('x')"
+        # (4 s against a budget of 3: on a loaded Windows runner red_b's bare Python start took 0.73 s, over the 0.5 it had)
+        body = f"import time; time.sleep(4); open('{alive}', 'a').write('x')"
         py = sys.executable.replace("\\", "/")
         open(os.path.join(d, "CTestTestfile.cmake"), "w").write(f'add_test(slow_a "{py}" "-c" [==[{body}]==])\n'
                                                                 f'add_test(red_b "{py}" "-c" "raise SystemExit(1)")\n')
@@ -1182,7 +1218,7 @@ def self_test_two_steps():
         saved = {k: os.environ.pop(k, None) for k in ("GITHUB_STEP_SUMMARY", "CI", "SF_BUDGET_WARNINGS")}
         os.environ["SF_BUDGET_WARNINGS"] = os.path.join(d, "nodir", "w.tsv")
         try:
-            rc, said = run("--build", d, "--budget", "0.5", "--slow-list", "none", "--remeasure-later", pending)
+            rc, said = run("--build", d, "--budget", "3", "--slow-list", "none", "--remeasure-later", pending)
             assert rc == 1 and "tests: 2 run, 1 failed (red_b)" in said and "1 over budget under load" in said, (rc, said)
             left = json.load(open(pending))
             assert [n for _, n, _ in left["slow"]] == ["slow_a"] and left["results"]["slow_a"][0] == "pass", left
@@ -1191,7 +1227,7 @@ def self_test_two_steps():
             os.unlink(alive)
             rc, said = run("--remeasure", pending, "--time-limit", "0.8")
             assert rc == 1 and "remeasure ran out of time: not measured (slow_a)" in said and "over budget:" not in said, (rc, said)
-            time.sleep(1.5)
+            time.sleep(4)
             assert not os.path.exists(alive), "the timed-out test's process was left running"
             rc, said = run("--remeasure", pending, os.path.join(d, "absent.json"), "--time-limit", "60")
             assert rc == 1 and "no usable list from the test step (absent.json): not measured" in said and "1 over budget" in said, (rc, said)
@@ -1214,6 +1250,41 @@ def self_test_two_steps():
                 assert rc == 0 and "on 80.0 ms" in said and "== 1 run, 0 cached" in said, (rc, said)
         finally:
             os.environ.pop("SF_BUDGET_WARNINGS", None)
+            os.environ.update({k: v for k, v in saved.items() if v is not None})
+
+
+def self_test_second_tries():
+    """--second-tries on a real ctest folder: passed on the rerun, stayed red, a unit test shard by its red case; an empty list is written too."""
+    import contextlib
+    import io
+    with tempfile.TemporaryDirectory() as d:
+        py, seen, out = sys.executable.replace("\\", "/"), os.path.join(d, "seen").replace("\\", "/"), os.path.join(d, "second-tries.json")
+
+        def entry(name, body):
+            return f'add_test({name} "{py}" "-c" [==[{body}]==])\n'
+
+        once = f"import os, sys; f = '{seen}%s'; n = os.path.exists(f); open(f, 'w'); print('%s'); sys.exit(0 if n else 1)"
+        good, red = entry("good", "pass"), entry("red", "print('FAIL r.sfui:1: no'); raise SystemExit(1)")
+        shaky = entry("ui_shaky", once % ("1", "FAIL s.sfui:3: a is 1"))
+        shard = entry("unit_3of16", once % ("2", "[ OK ] fine (1 ms)\\n[FAIL] odd_case (2 ms)"))
+        saved = {k: os.environ.pop(k, None) for k in ("GITHUB_STEP_SUMMARY", "CI", "SF_JOB", "GITHUB_RUN_ATTEMPT")}
+        os.environ.update(SF_JOB="Linux ARM64 (1/2)", GITHUB_RUN_ATTEMPT="2")
+        try:
+            def lists(*entries):
+                with open(os.path.join(d, "CTestTestfile.cmake"), "w") as f:
+                    f.write("".join(entries))
+                with contextlib.redirect_stdout(io.StringIO()):
+                    rc = run_tests(["--build", d, "--budget", "0", "--second-tries", out])
+                got = json.load(open(out))
+                assert (got["job"], got["attempt"]) == ("Linux ARM64 (1/2)", 2), got
+                return rc, {t["test"]: t["why"] for t in got["second"]}, {t["test"]: t["why"] for t in got["failed"]}
+            rc, second, failed = lists(good, shaky, shard, red)
+            assert rc == 1 and set(second) == {"ui_shaky", "case:odd_case"} and second["ui_shaky"] == "s.sfui:3: a is 1", (rc, second)
+            assert failed == {"red": "r.sfui:1: no"}, failed
+            assert lists(good) == (0, {}, {}), "an empty list is a list, and no older one stands in for it"
+        finally:
+            for k in ("SF_JOB", "GITHUB_RUN_ATTEMPT"):
+                os.environ.pop(k, None)
             os.environ.update({k: v for k, v in saved.items() if v is not None})
 
 

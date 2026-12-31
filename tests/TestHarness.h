@@ -60,12 +60,28 @@ bool inShard(const char* name, int shard, int shards);
 // The area (tests/areas.map [units]) of a test file, "" when the map has no line for it.
 std::string areaOfFile(const char* file);
 
+// A sanitizer build runs several times slower, unevenly: its times say nothing about the app's speed.
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define SF_SANITIZED_BUILD 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer) || __has_feature(memory_sanitizer)
+#define SF_SANITIZED_BUILD 1
+#endif
+#endif
+#ifndef SF_SANITIZED_BUILD
+#define SF_SANITIZED_BUILD 0
+#endif
+
 // A wall-clock limit for a speed check: the value given on a developer machine, four times that on a CI runner
 // (CI or GITHUB_ACTIONS set: shared, often loaded virtual machines, where Windows runners have flaked at 1.1x), and
 // the value itself again with SF_BENCH_LIMITS=1, which is how benchmarks are judged. The iPad simulator (SF_IOS) runs on a
 // loaded shared Mac, 4x to 20x slower than a runner on these (12-07: a 20 s and a 22 ms limit failed it and skipped the
 // TestFlight upload): no limit there, the bodies and correctness checks still run.
 inline double timeLimit(double local) {
+    if (SF_SANITIZED_BUILD) {
+        std::printf("  skipped: time not judged here (sanitizer build)\n");
+        return 1e9;
+    }
     const char* strict = std::getenv("SF_BENCH_LIMITS");
     if (strict && std::string(strict) == "1") return local;
 #ifdef SF_IOS
@@ -85,7 +101,7 @@ inline bool timingJudged(const char* strict, const char* bench) {
     return (bench && std::string(bench) == "1") || !strict || std::string(strict) != "0";
 }
 inline bool timingOk(bool ok, const std::string& numbers) {
-    const bool judged = timingJudged(std::getenv("SF_TIMING_STRICT"), std::getenv("SF_BENCH_LIMITS"));
+    const bool judged = !SF_SANITIZED_BUILD && timingJudged(std::getenv("SF_TIMING_STRICT"), std::getenv("SF_BENCH_LIMITS"));
     const std::string line = numbers + (judged ? "" : ok ? " (within its limit; not judged here)" : " (OVER ITS LIMIT; not judged here)");
     std::printf("%s\n", line.c_str());
     if (const char* f = judged ? nullptr : std::getenv("GITHUB_STEP_SUMMARY"))

@@ -171,9 +171,11 @@ add_library(sculptforge_core STATIC
   src/core/ScreenSculptAheadWorker.cpp
   src/core/ScreenSculptLay.cpp
   src/core/ScreenSculptStamp.cpp
+  src/core/ScreenSculptNow.cpp
   src/core/ScreenSculptRay.cpp
   src/core/ScreenSculptRayBoxes.cpp
   src/core/ScreenSculptWait.cpp
+  src/core/MirrorPairs.cpp
   src/core/ScreenSculptMirror.cpp
   src/core/ScreenSculptWeights.cpp
   src/core/ScreenSculptCover.cpp
@@ -794,6 +796,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/Bench.cpp
     src/app/Calibration.cpp
     src/app/StartupSplashWindow.cpp
+    src/app/StartupTimes.cpp
     src/app/OptimisticBench.cpp
     src/app/PanelPerformanceProfile.cpp
     src/app/PanelHardwareTier.cpp
@@ -953,6 +956,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/RadialMenu.cpp
     src/app/StrokePopup.cpp
     src/app/ScreenFirst.cpp
+    src/app/ScreenFirstHeld.cpp
     src/app/ScreenFirstStamp.cpp
     src/app/ScreenFirstParts.cpp
     src/render/GL.cpp
@@ -1407,7 +1411,7 @@ if(SCULPTFORGE_BUILD_TESTS)
   # The suite as SCULPTFORGE_TEST_SHARDS processes (sculptforge_tests_0of16 ...; `ctest -j` runs them at once, CI does;
   # more shards than cores balance better), each with its own temporary folder so tests in different shards never
   # share a scratch file.
-  set(SCULPTFORGE_TEST_SHARDS 16 CACHE STRING "Number of ctest entries the sculptforge_tests suite is split into")
+  set(SCULPTFORGE_TEST_SHARDS 24 CACHE STRING "Number of ctest entries the sculptforge_tests suite is split into")
   math(EXPR last_shard "${SCULPTFORGE_TEST_SHARDS} - 1")
   # macOS: the system video encoder's case has an entry of its own. On a hosted Mac whose virtual graphics driver is gone it crashes, and the
   # rerun of its whole shard hung until the job's limit (12-22, twice).
@@ -1417,10 +1421,29 @@ if(SCULPTFORGE_BUILD_TESTS)
     set(own_entry --skip ${encoder_case})
     set(encoder_tmp ${CMAKE_CURRENT_BINARY_DIR}/test-tmp/os-video-encoder)
     file(MAKE_DIRECTORY ${encoder_tmp})
-    add_test(NAME os_video_encoder_mac COMMAND sculptforge_tests ${encoder_case})
+    # The probe runs it, says whether that driver is there, and ends as it ended: a crash is red with or without the driver.
+    add_executable(mac_driver_probe tests/tools/mac_driver_probe.cpp)
+    target_link_libraries(mac_driver_probe PRIVATE "-framework IOKit" "-framework CoreFoundation")
+    add_test(NAME os_video_encoder_mac COMMAND mac_driver_probe AppleM2ScalerParavirtDriver $<TARGET_FILE:sculptforge_tests> ${encoder_case})
+    # Its own three ways out. IOPlatformExpertDevice is always there, SfNoSuchDriver never.
+    add_test(NAME mac_driver_probe_passes COMMAND /bin/sh -c "'$<TARGET_FILE:mac_driver_probe>' IOPlatformExpertDevice /bin/sh -c 'exit 0'; echo ended $?")
+    add_test(NAME mac_driver_probe_fails COMMAND /bin/sh -c "'$<TARGET_FILE:mac_driver_probe>' SfNoSuchDriver /bin/sh -c 'exit 77'; echo ended $?")
+    add_test(NAME mac_driver_probe_crashes COMMAND /bin/sh -c "'$<TARGET_FILE:mac_driver_probe>' SfNoSuchDriver /bin/sh -c 'kill -SEGV $$'; echo ended $?")
+    set_tests_properties(mac_driver_probe_passes PROPERTIES TIMEOUT 30 PASS_REGULAR_EXPRESSION "result: PASSED, driver yes\nended 0\n")
+    set_tests_properties(mac_driver_probe_fails PROPERTIES TIMEOUT 30 PASS_REGULAR_EXPRESSION "result: FAILED, exit code 77, driver no\nended 77\n")
+    set_tests_properties(mac_driver_probe_crashes PROPERTIES TIMEOUT 30 PASS_REGULAR_EXPRESSION "result: CRASHED by signal 11 [^\n]*driver no\n(.*\n)?ended 139\n")
     set_tests_properties(os_video_encoder_mac PROPERTIES TIMEOUT 180 FAIL_REGULAR_EXPRESSION "\n0 tests," # (case renamed: red, not empty)
                          ENVIRONMENT "TMPDIR=${encoder_tmp};TMP=${encoder_tmp};TEMP=${encoder_tmp};SF_TEST_AREA=")
   endif()
+  # The pen's ray on a Micro level against every fine triangle: minutes in all, so six entries side by side and none in a shard, whose time it would eat
+  # (12-29: 125 s of one that then ran past its 600).
+  list(APPEND own_entry --skip mesh_ray_on_a_micro_level_meets_what_is_shown --skip mesh_ray_on_a_micro_level_loses_no_triangle)
+  foreach(part meets_what_is_shown_standard_wide_waves meets_what_is_shown_standard_fine_waves meets_what_is_shown_clay_wide_waves meets_what_is_shown_clay_fine_waves
+               loses_no_triangle_clay loses_no_triangle_pinch)
+    string(REGEX REPLACE "_what_is_shown|_no_triangle" "" entry sculptforge_tests_ray_${part})
+    add_test(NAME ${entry} COMMAND sculptforge_tests mesh_ray_on_a_micro_level_${part})
+    set_tests_properties(${entry} PROPERTIES COST 900 TIMEOUT 600 FAIL_REGULAR_EXPRESSION "\n0 tests," ENVIRONMENT "SF_TEST_AREA=") # (renamed: red, not empty)
+  endforeach()
   foreach(k RANGE ${last_shard})
     set(shard_tmp ${CMAKE_CURRENT_BINARY_DIR}/test-tmp/shard${k})
     file(MAKE_DIRECTORY ${shard_tmp})
@@ -1549,6 +1572,18 @@ if(SCULPTFORGE_BUILD_TESTS)
   add_test(NAME sculptforge_tests_nightly_dyn_fold_trajectories COMMAND sculptforge_tests --nightly dyn_fold_needle_head)
   set_tests_properties(sculptforge_tests_nightly_dyn_fold_trajectories PROPERTIES LABELS nightly_area TIMEOUT 1200
                        ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TEMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly")
+  # The ray's long rows on a Micro level, one entry each, in a filter run on GitHub only (the file .t0-filter is nowhere else): it shows what each costs there.
+  # The night runs them in sculptforge_tests_nightly; in a full T0 they would run a second time.
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.t0-filter")
+    # (names in full: t0-ci.sh reads them here before it starts a filter run)
+    add_test(NAME sculptforge_tests_nightly_ray_meets COMMAND sculptforge_tests --nightly nightly_mesh_ray_on_a_micro_level_meets)
+    add_test(NAME sculptforge_tests_nightly_ray_loses_small COMMAND sculptforge_tests --nightly nightly_mesh_ray_on_a_micro_level_loses_no_triangle_small_brush)
+    add_test(NAME sculptforge_tests_nightly_ray_loses_wide_long COMMAND sculptforge_tests --nightly nightly_mesh_ray_on_a_micro_level_loses_no_triangle_wide_brush_long_waves)
+    add_test(NAME sculptforge_tests_nightly_ray_loses_wide_short COMMAND sculptforge_tests --nightly nightly_mesh_ray_on_a_micro_level_loses_no_triangle_wide_brush_short_waves)
+    add_test(NAME sculptforge_tests_nightly_ray_clay COMMAND sculptforge_tests --nightly nightly_mesh_ray_clay_built_up)
+    set_tests_properties(sculptforge_tests_nightly_ray_meets sculptforge_tests_nightly_ray_loses_small sculptforge_tests_nightly_ray_loses_wide_long sculptforge_tests_nightly_ray_loses_wide_short sculptforge_tests_nightly_ray_clay
+                         PROPERTIES LABELS nightly_area TIMEOUT 1500 RUN_SERIAL TRUE)
+  endif()
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly)
   # Opt-in benches: own entry, labels bench + nightly (T0, CI and the shards never run them), hard timeout.
   # SF_FIGURE_POSE_MTRIS=2,20,50 selects the sizes (tests/test_figure_pose.cpp); without it the entry does nothing.
@@ -1968,9 +2003,16 @@ if(SCULPTFORGE_BUILD_TESTS)
     endif()
     # The Actions cache pruner keeps the newest cache of each kind (tools/ci/prune_caches.py).
     add_test(NAME ci_prune_caches COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/prune_caches.py --self-test)
+    # The line's compiler cache (t0-line-cache.yml): only t0.yml's build job reads it, no release, store or package workflow can (check_line_cache.py).
+    add_test(NAME ci_line_cache COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_line_cache.py)
+    add_test(NAME ci_line_cache_selftest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_line_cache.py --self-test)
     add_test(NAME test_warm_ui COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/warm_ui.py self-test)
     add_test(NAME ci_slowest_tests COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/slowest_tests.py --self-test)
     # T0's test jobs: the split by measured duration and the merged verdict (t0.yml, tools/ci/t0.sh).
+    add_test(NAME ci_sanitize_units COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/sanitize_units.py --self-test)
+    if(WIN32) # (its stand-in for the test program is a script with a #! line; the job runs on Linux only)
+      set_tests_properties(ci_sanitize_units PROPERTIES DISABLED TRUE)
+    endif()
     add_test(NAME ci_shard COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/shard.py --self-test)
     add_test(NAME ci_verdict COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/verdict.py --self-test)
     add_test(NAME ci_full_reuse COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/full_reuse.py --self-test)
@@ -1980,6 +2022,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     add_test(NAME ci_t0_filter COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/t0_filter.py --self-test)
     # The stage's CI leaves out its Linux x86_64 test shards only on the tree of a green full T0 (ci.yml step t0).
     add_test(NAME ci_t0_reuse COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/t0_reuse.py --self-test)
+    # The merge queue stops before main on a second try under a name nobody confirmed, or without a job's list of them.
+    add_test(NAME ci_second_tries COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/second_tries.py --self-test)
     # T0's notes tier: a diff of only changes/, docs/ and website/ runs the Python-only checks and no build (tools/ci/t0_notes.py).
     add_test(NAME ci_t0_notes COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/t0_notes.py --self-test)
     add_test(NAME test_impact COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/impacted.py --self-test)
@@ -2055,6 +2099,9 @@ if(SCULPTFORGE_BUILD_TESTS)
       add_test(NAME ui_quit_save_thumbnail COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/quit_save_thumbnail.py
                --app ${SF_UI_WARM_APP})
       set_tests_properties(ui_quit_save_thumbnail PROPERTIES LABELS ui TIMEOUT 600)
+      # Two servers on one display: the second's scripts leave the clipboard the first one's script holds (UiServe.cpp).
+      add_test(NAME ui_serve_clipboard COMMAND ${SF_UI_WARM_PY} clipboard-check --app ${SF_UI_WARM_APP})
+      set_tests_properties(ui_serve_clipboard PROPERTIES LABELS ui TIMEOUT 120 RESOURCE_LOCK sf_clipboard)
     endif()
     # sculptforge_ui_test(NAME SCRIPT [ARGS...]): ui_NAME runs tests/ui/SCRIPT.sfui, screenshots in ui-shots/NAME.
     set(SF_UI_SHARED_DIR_SCRIPTS splat_train blender_addon_notice) # (see sculptforge_ui_test)
@@ -2137,7 +2184,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     endforeach()
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/parts_eye_multi(_2x|_scaled)?\\.sfui$") # (dragged by pixels: only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/sweep_ids\\.sfui$") # (only at 1440, below)
-    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/new_engine_button\\.sfui$") # (any model counts as heavy there, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/engine_(after_crash|crash_start)\\.sfui$") # (any model counts as heavy there, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/sweep_ids_languages\\.sfui$") # (only at 1440, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/held_flyout_(tiles|narrow)\\.sfui$") # (only at 1440 and 2880 / 640 wide, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/qremesh_fuse_overlap\\.sfui$") # (only at 1440 and 2880, below)
@@ -2330,23 +2377,37 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(first_room_phone360 first_room_phone360 --size 720x1280)
     sculptforge_ui_test(first_start_check_ipad first_start_check_ipad --size 2048x2732) # (the machine check runs, as for a person)
     set_tests_properties(ui_first_start_check_ipad PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1")
-    sculptforge_ui_test(new_engine_button new_engine_button --size 1280x720)
+    sculptforge_ui_test(engine_after_crash engine_after_crash --size 1280x720)
     set_tests_properties(ui_stroke_programs_ready PROPERTIES # (SF_PICTURE_AT_ONCE=0: the press waits for no program, as for a person)
                          ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_AT_ONCE=0;SF_STROKE_BACKLOG=0;SF_FRAME_LOG=1000")
-    sculptforge_ui_test(new_engine_button_1440 new_engine_button --size 1440x900)
-    set_tests_properties(ui_new_engine_button ui_new_engine_button_1440 PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
+    sculptforge_ui_test(engine_after_crash_1440 engine_after_crash --size 1440x900)
+    set_tests_properties(ui_engine_after_crash ui_engine_after_crash_1440 PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
+    sculptforge_ui_test(engine_crash_start engine_crash_start --size 1280x720)
+    sculptforge_ui_test(engine_crash_start_1440 engine_crash_start --size 1440x900)
+    set_tests_properties(ui_engine_crash_start ui_engine_crash_start_1440 PROPERTIES
+                         ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_TEST_LAST_SESSION_CRASHED=engine")
     # (SF_STROKE_BACKLOG=0: every dab of the stroke as before is laid; on a slow computer it leaves out some at its start, 2 to 7 on GitHub, and was a third lower there)
     set_tests_properties(ui_engine_parts ui_engine_one_part ui_engine_parts_ahead PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0")
+    set_tests_properties(ui_engine_micro ui_engine_micro_turned ui_engine_micro_small ui_engine_micro_spray PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_PICTURE_MICRO=1")
     # (the same with the picture moved by the processor, as where the card can't)
     sculptforge_ui_test(engine_parts_processor engine_parts)
-    set_tests_properties(ui_engine_parts_processor PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_CARD=0;SF_STROKE_BACKLOG=0")
-    set_tests_properties(ui_move_and_picture ui_picture_and_move ui_undo_waiting_strokes ui_undo_waiting_strokes_order ui_undo_waiting_strokes_place ui_picture_strokes_ahead PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
+    set_tests_properties(ui_engine_parts_processor PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_CARD=0;SF_PICTURE_BY_PROCESSOR=1;SF_STROKE_BACKLOG=0")
+    set_tests_properties(ui_move_and_picture ui_picture_and_move ui_undo_waiting_strokes ui_undo_waiting_strokes_order ui_undo_waiting_strokes_place ui_picture_strokes_ahead ui_undo_redo_moving ui_picture_two_sizes ui_ahead_marked ui_ahead_held PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
     set_tests_properties(ui_picture_budget ui_picture_budget_lift PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
-    set_tests_properties(ui_picture_lift_ways ui_picture_lift_resize ui_picture_lift_spacemouse PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
+    set_tests_properties(ui_close_trailing_stroke ui_ring_at_lift PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
+    sculptforge_ui_test(press_beside_waiting_1440 press_beside_waiting --size 1440x900)
+    sculptforge_ui_test(press_beside_waiting_2880 press_beside_waiting --size 2880x1800)
+    set_tests_properties(ui_picture_lift_ways ui_press_beside_waiting ui_press_beside_waiting_1440 ui_press_beside_waiting_2880 ui_dabs_before_panels ui_strokes_between ui_strokes_between_file ui_picture_lift_resize ui_picture_lift_spacemouse PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_picture_lift_turned PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
+    set_tests_properties(ui_camera_never_waits ui_camera_behind_a_press ui_cut_shows_at_once ui_cut_round_shows_at_once ui_cut_waits_in_order ui_press_modes_wait PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_picture_lift_turned_laying PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
-    set_tests_properties(ui_undo_trailing_stroke PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
+    set_tests_properties(ui_undo_trailing_stroke ui_held_press_frame PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
+    sculptforge_ui_test(picture_stroke_lift_1440 picture_stroke_lift --size 1440x900)
+    sculptforge_ui_test(picture_stroke_lift_2880 picture_stroke_lift --size 2880x1800)
+    set_tests_properties(ui_picture_stroke_lift ui_picture_stroke_lift_1440 ui_picture_stroke_lift_2880 PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
+    set_tests_properties(ui_picture_undone_hide ui_picture_undone_held PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_picture_mirror PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_SYMMETRY=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
+    set_tests_properties(ui_picture_held ui_picture_weights_fresh PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     sculptforge_ui_test(switch_2027_upgrade_1440 switch_2027_upgrade --size 1440x900)
     sculptforge_ui_test(switch_2027_upgrade_2880 switch_2027_upgrade --size 2880x1800)
     sculptforge_ui_test(parts_solo_chip_switch_1440 parts_solo_chip_switch --size 1440x900) # the Solo chip clears the 2027 switch note
@@ -2613,6 +2674,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     foreach(way command ctrl_s button save_as visible export background)
       set_tests_properties(ui_save_waits_${way} PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=20;SF_STROKE_BACKLOG=0")
     endforeach()
+    # Each start-up step is named when it is reached, in order, in the real app (StartupTimes.h). (The variable is set here too: on
+    # Windows ctest starts the app itself, without warm_ui.py; and a line may end in \r\n there.)
+    set_tests_properties(ui_startup_steps PROPERTIES ENVIRONMENT "SF_STARTUP_TIMES=1" PASS_REGULAR_EXPRESSION
+                         "startup [^\n]*: main\r?\n.*startup [^\n]*: SDL video\r?\n.*startup [^\n]*: window\r?\n.*startup [^\n]*: GL context\r?\n.*OpenGL .*startup [^\n]*: running\r?\n"
+                         FAIL_REGULAR_EXPRESSION "FAIL;timed out;crashed")
     set_tests_properties(ui_save_question_strokes ui_save_after_panel_ended_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
     # (The first dab hangs: with the third, a slow runner saved before the stroke thread had come to it, and the app rightly placed the rest itself.)
     set_tests_properties(ui_save_stuck_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_HANG_AT=1;SF_SETTLE_LIMIT_S=1")
@@ -3692,9 +3758,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     set_tests_properties(ui_calibrate_json PROPERTIES LABELS ui TIMEOUT 60)
     # A fast stroke in the interactive loop (dabs queued, placed a few milliseconds a frame): every dab lands on the
     # pointer's circle (#19).
+    # (SF_STROKE_BACKLOG=0, here and in the ui_stroke_background tests: a machine that falls behind the pointer leaves dabs out on purpose, on a slow
+    # runner maybe more than the tenth this check allows then. With none left out it wants 98 of 100, and a missing one is a lost one.)
     add_test(NAME ui_stroke_path COMMAND sculptforge --run "new_sphere" --measure-stroke 1.5)
     # (and a throwaway profile never asks the public feed: the guard ends the run if it does, core/UpdateCheck.h)
-    set_tests_properties(ui_stroke_path PROPERTIES LABELS ui TIMEOUT 60 ENVIRONMENT "SF_NETWORK_GUARD=1")
+    set_tests_properties(ui_stroke_path PROPERTIES LABELS ui TIMEOUT 60 ENVIRONMENT "SF_NETWORK_GUARD=1;SF_STROKE_BACKLOG=0")
     # The pan and zoom keys in the interactive loop (0.12.5: updateKeyNav was only in the UI test loop, no key worked): tap and
     # hold of each action on its default key and rebound (tests/ui/key_nav.sfui covers the logic in the test runner's loop).
     add_test(NAME ui_key_nav_loop COMMAND sculptforge --run "new_sphere" --measure-key-nav)
@@ -3733,15 +3801,18 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_after_lift_take(turned after_lift_turned 64 "-2")
     sculptforge_after_lift_take(outline after_lift_outline 64 "-2")
     set_property(TEST ui_after_lift_turned ui_after_lift_outline APPEND PROPERTY ENVIRONMENT "SF_TRIANGLE_BUDGET=100000;SF_PICTURE_LAY_DELAY_MS=400;SF_AFTER_LIFT_FRAMES=1")
+    sculptforge_after_lift_take(coarse after_lift_coarse 64 "-2") # (... on a machine that never draws it in full detail)
+    set_property(TEST ui_after_lift_coarse APPEND PROPERTY ENVIRONMENT "SF_TAKE_TESTS=1;SF_TRIANGLE_BUDGET=100000;SF_STILL_FRAME_MS=0.001;SF_PICTURE_LAY_DELAY_MS=400;SF_AFTER_LIFT_FRAMES=1")
     sculptforge_after_lift_take(targets after_lift_targets 64 "-2") # (a turn makes no new target for the view)
     set_property(TEST ui_after_lift_targets APPEND PROPERTY ENVIRONMENT "SF_FAST_NAVIGATION_TRIANGLES=100000;SF_PICTURE_LAY_DELAY_MS=400")
     sculptforge_after_lift_take(tuning after_lift_tuning 64 "-2") # (frames of the picture measure no mesh)
+    # (a view with a coarse level in it never stands: a budget that a very slow machine draws whole too)
     sculptforge_after_lift_take(stands after_lift_stands 12 "-2") # (at rest with a stroke on its way the view is drawn once: until something in it changes)
     sculptforge_after_lift_take(stands_part after_lift_stands_part 12 "-2") # (... a Part hidden and shown)
     sculptforge_after_lift_take(stands_capture after_lift_stands_capture 12 "-2") # (... a capture beside the model, and taken away)
-    set_property(TEST ui_after_lift_stands ui_after_lift_stands_part ui_after_lift_stands_capture APPEND PROPERTY ENVIRONMENT "SF_TAKE_TESTS=1;SF_VIEW_STANDS=check;SF_SPREAD_HOLD_MS=8000;SF_SPREAD_LAST_MS=40000")
+    set_property(TEST ui_after_lift_stands ui_after_lift_stands_part ui_after_lift_stands_capture APPEND PROPERTY ENVIRONMENT "SF_TAKE_TESTS=1;SF_VIEW_STANDS=check;SF_SPREAD_HOLD_MS=8000;SF_SPREAD_LAST_MS=40000;SF_TRIANGLE_BUDGET=100000000")
     sculptforge_after_lift_take(stands_dropped after_lift_stands_dropped 64 "-2") # (... and a stroke among those it is drawn with is taken back)
-    set_property(TEST ui_after_lift_stands_dropped APPEND PROPERTY ENVIRONMENT "SF_TAKE_TESTS=1;SF_VIEW_STANDS=check;SF_MOVE_LAY_MS=held")
+    set_property(TEST ui_after_lift_stands_dropped APPEND PROPERTY ENVIRONMENT "SF_TAKE_TESTS=1;SF_VIEW_STANDS=check;SF_MOVE_LAY_MS=held;SF_TRIANGLE_BUDGET=100000000")
     sculptforge_after_lift_take(levels_given_up after_lift_levels_given_up 64 "-2")
     # (a drag the card draws, landing the same way; the card refusing the swap too)
     sculptforge_after_lift_take(move after_lift_move 12 "-2")
@@ -3781,17 +3852,59 @@ if(SCULPTFORGE_BUILD_TESTS)
                                                      $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/levels_stroke.sfui
                                                      ${CMAKE_CURRENT_BINARY_DIR}/levels-take)
       set_tests_properties(ui_picture_stroke_levels PROPERTIES LABELS ui TIMEOUT 300 RUN_SERIAL TRUE)
-      # A quick second stroke is done again without the measuring that holds up the mesh; a card that can't move the picture by the dabs leaves a stroke
-      # beside another Part to the mesh.
+      # A quick second stroke is done again without the measuring that holds up the mesh; a card that can't move the picture by the dabs leaves its
+      # strokes to the mesh.
       add_test(NAME ui_picture_stroke_quick COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
                                                     $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                     ${CMAKE_CURRENT_BINARY_DIR}/quick-take)
-      set_tests_properties(ui_picture_stroke_quick PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
+      add_test(NAME ui_picture_stroke_quick_parts COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
+                                                          $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
+                                                          ${CMAKE_CURRENT_BINARY_DIR}/quick-parts-take quick_parts)
+      set_tests_properties(ui_picture_stroke_quick ui_picture_stroke_quick_parts PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
       # Undo of a stroke that waits for the mesh: what every frame after it shows.
       add_test(NAME ui_picture_stroke_undo COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_undo_take.py
                                                    $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                    ${CMAKE_CURRENT_BINARY_DIR}/undo-take)
       set_tests_properties(ui_picture_stroke_undo PROPERTIES LABELS "ui;nightly" TIMEOUT 900 RUN_SERIAL TRUE)
+      # Undo while a stroke goes from the mesh to the graphics card, held in each stage of it: the mesh is what it was, to the bit.
+      add_test(NAME ui_undo_while_landing COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_while_landing.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-while-landing.csv --size 1280x720)
+      set_tests_properties(ui_undo_while_landing PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1")
+      add_test(NAME ui_undo_while_landing_mirror COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_while_landing_mirror.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-while-landing_mirror.csv --size 1280x720)
+      set_tests_properties(ui_undo_while_landing_mirror PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1;SF_PICTURE_SYMMETRY=1")
+      add_test(NAME ui_undo_while_landing_mirror_clay COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_while_landing_mirror_clay.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-while-landing_mirror_clay.csv --size 1280x720)
+      set_tests_properties(ui_undo_while_landing_mirror_clay PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1;SF_PICTURE_SYMMETRY=1")
+      add_test(NAME ui_undo_while_landing_opened COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_while_landing_opened.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-while-landing_opened.csv --size 1280x720)
+      set_tests_properties(ui_undo_while_landing_opened PROPERTIES LABELS ui TIMEOUT 400 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1")
+      # ... and with that switched off the first check after Undo says so (else the test above would prove nothing).
+      add_test(NAME ui_undo_while_landing_sees COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_while_landing.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-while-landing_sees.csv --size 1280x720)
+      set_tests_properties(ui_undo_while_landing_sees PROPERTIES LABELS ui TIMEOUT 200 RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION "picture_backs is 0, expected == 1" ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1;SF_UNDO_BROKEN=3")
+      # Undo right after the lift, seven ways: the model is that of the strokes left, to the bit.
+      add_test(NAME ui_undo_at_once COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_at_once.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-at-once.csv --size 1280x720)
+      set_tests_properties(ui_undo_at_once PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1")
+      add_test(NAME ui_undo_at_once_clay COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_at_once_clay.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-at-once_clay.csv --size 1280x720)
+      set_tests_properties(ui_undo_at_once_clay PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1")
+      add_test(NAME ui_undo_at_once_mirror COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_at_once_mirror.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-at-once_mirror.csv --size 1280x720)
+      set_tests_properties(ui_undo_at_once_mirror PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1;SF_PICTURE_SYMMETRY=1")
+      add_test(NAME ui_undo_at_once_mirror_clay COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_at_once_mirror_clay.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-at-once_mirror_clay.csv --size 1280x720)
+      set_tests_properties(ui_undo_at_once_mirror_clay PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1;SF_PICTURE_SYMMETRY=1")
       # The picture taken while the pen rests: the same as at the press, once a rest; thrown away as soon as anything it shows has changed.
       add_test(NAME ui_picture_stroke_ahead COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
                                                     $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
@@ -3801,8 +3914,13 @@ if(SCULPTFORGE_BUILD_TESTS)
                                                             $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                             ${CMAKE_CURRENT_BINARY_DIR}/ahead-changes-take changes)
       set_tests_properties(ui_picture_stroke_ahead_changes PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
-      # Presses on a turned view, and where a waiting stroke has carved the outline in.
-      foreach(part turned turned_more outline)
+      # (its control, the same take once more: a test of its own, since the two together took 176 s of the 150 on a slow Windows runner)
+      add_test(NAME ui_picture_stroke_ahead_changes_seen COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
+                                                                 $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
+                                                                 ${CMAKE_CURRENT_BINARY_DIR}/ahead-changes-seen-take blind)
+      set_tests_properties(ui_picture_stroke_ahead_changes_seen PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
+      # Presses on a turned view, and where a waiting stroke has carved the outline in, also with an undo between.
+      foreach(part turned turned_more outline outline_behind outline_seen undone undone_mirror second_try second_try_lift)
         add_test(NAME ui_picture_stroke_${part} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
                                                         $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                         ${CMAKE_CURRENT_BINARY_DIR}/${part}-take ${part})
@@ -3812,10 +3930,14 @@ if(SCULPTFORGE_BUILD_TESTS)
       add_test(NAME ui_picture_stroke_materials COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_materials_take.py
                                                         $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/materials-take)
       set_tests_properties(ui_picture_stroke_materials PROPERTIES LABELS ui TIMEOUT 900 RUN_SERIAL TRUE)
-      # ... with Spray, also pressed while the stroke before is being laid.
+      # ... with Spray and the two stamps, also pressed while the stroke before is being laid.
       add_test(NAME ui_picture_stroke_types COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_types_take.py
-                                                    $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/types-take)
-      set_tests_properties(ui_picture_stroke_types PROPERTIES LABELS ui TIMEOUT 1200 RUN_SERIAL TRUE)
+                                                    $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/types-take spray drag_outline)
+      add_test(NAME ui_picture_stroke_types_2 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_types_take.py
+                                                      $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/types-take-2 slide_stamp)
+      add_test(NAME ui_picture_stroke_types_3 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_types_take.py
+                                                      $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/types-take-3 drag_stamp)
+      set_tests_properties(ui_picture_stroke_types ui_picture_stroke_types_2 ui_picture_stroke_types_3 PROPERTIES LABELS ui TIMEOUT 900 RUN_SERIAL TRUE)
       add_test(NAME bench_pack_run COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_pack_run.py $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/bench-pack-run)
       set_tests_properties(bench_pack_run PROPERTIES LABELS ui TIMEOUT 900 RUN_SERIAL TRUE)
       add_test(NAME bench_scene_names COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_scene_names.py $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/bench-scene-names)
@@ -3825,16 +3947,45 @@ if(SCULPTFORGE_BUILD_TESTS)
     # the stroke in the frame loop gives the same mesh, bit for bit, and its undo the mesh it started from.
     add_test(NAME ui_stroke_background COMMAND sculptforge --run "new_sphere" --measure-stroke 1.5)
     set_tests_properties(ui_stroke_background PROPERTIES LABELS ui TIMEOUT 60
-                         ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_VERIFY=1;SF_BACKGROUND_DABS=1")
+                         ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_VERIFY=1;SF_BACKGROUND_DABS=1;SF_STROKE_BACKLOG=0")
     # The same with Background Preview (experimental): the preview never changes the mesh and the frame no longer waits
     # for a batch; the stroke still replays bit for bit.
     add_test(NAME ui_stroke_background_preview COMMAND sculptforge --run "new_sphere" --measure-stroke 1.5)
     set_tests_properties(ui_stroke_background_preview PROPERTIES LABELS ui TIMEOUT 60
-                         ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_VERIFY=1;SF_BACKGROUND_DABS=1;SF_BG_GHOST=1")
+                         ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_VERIFY=1;SF_BACKGROUND_DABS=1;SF_STROKE_BACKLOG=0;SF_BG_GHOST=1")
     # And with the persistent upload (experimental, SF_PERSISTENT_UPLOAD): staging buffers instead of glBufferSubData.
     add_test(NAME ui_stroke_persistent_upload COMMAND sculptforge --run "new_sphere" --measure-stroke 1.5)
     set_tests_properties(ui_stroke_persistent_upload PROPERTIES LABELS ui TIMEOUT 60
-                         ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_VERIFY=1;SF_BACKGROUND_DABS=1;SF_BG_GHOST=1;SF_PERSISTENT_UPLOAD=1")
+                         ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_VERIFY=1;SF_BACKGROUND_DABS=1;SF_STROKE_BACKLOG=0;SF_BG_GHOST=1;SF_PERSISTENT_UPLOAD=1")
+    # A stroke on the picture over a mask, over hidden faces and into a layer, in the interactive loop: what is held keeps its place to the bit,
+    # Undo and Redo are exact (ScreenFirstHeld.cpp).
+    set(held_mask "mask_rect x0=-1 x1=0")
+    set(held_hidden "hide_rect x0=0 x1=1")
+    set(held_layer "layer_add")
+    set(held_all "mask_rect y0=0 y1=1; hide_rect x0=0 x1=1; layer_add")
+    foreach(held mask hidden layer all)
+      add_test(NAME ui_stroke_picture_${held} COMMAND sculptforge --run "new_sphere; ${held_${held}}" --measure-stroke 1.5)
+      set_tests_properties(ui_stroke_picture_${held} PROPERTIES LABELS ui TIMEOUT 90
+                           ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_HELD=1;SF_MEASURE_BRUSH=Standard;SF_BENCH_ONE_SIDE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000")
+    endforeach()
+    # (the layer for a brush with a plane too: the lay's moves go into it whatever the brush)
+    add_test(NAME ui_stroke_picture_layer_clay COMMAND sculptforge --run "new_sphere; ${held_layer}" --measure-stroke 1.5)
+    set_tests_properties(ui_stroke_picture_layer_clay PROPERTIES LABELS ui TIMEOUT 90
+                         ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_HELD=1;SF_MEASURE_BRUSH=Clay;SF_BENCH_ONE_SIDE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000")
+    # With symmetry on: a mask, or hidden faces, on one side only. Each side holds what is held there.
+    set(held_mask_low "mask_rect x0=-1 x1=0 y0=-1 y1=0")
+    foreach(held mask mask_low all)
+      add_test(NAME ui_stroke_picture_mirrored_${held} COMMAND sculptforge --run "new_sphere; ${held_${held}}" --measure-stroke 1.5)
+      set_tests_properties(ui_stroke_picture_mirrored_${held} PROPERTIES LABELS ui TIMEOUT 90
+                           PASS_REGULAR_EXPRESSION "held, both sides: on the picture.*: ok"
+                           ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_HELD=1;SF_PICTURE_SYMMETRY=1;SF_BENCH_ONE_SIDE=0;SF_MEASURE_BRUSH=Standard;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000")
+    endforeach()
+    # The mask is cleared, inverted or painted while two strokes still wait: they keep the mask of their press.
+    foreach(then mask_clear mask_invert paint)
+      add_test(NAME ui_stroke_picture_then_${then} COMMAND sculptforge --run "new_sphere; ${held_mask}" --measure-stroke 1.5)
+      set_tests_properties(ui_stroke_picture_then_${then} PROPERTIES LABELS ui TIMEOUT 90
+                           ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_HELD=1;SF_MEASURE_HELD_THEN=${then};SF_MEASURE_BRUSH=Standard;SF_BENCH_ONE_SIDE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000")
+    endforeach()
     # Predictive strokes with the brush size changing every frame mid-stroke: each batch of dabs keeps the size it
     # was handed (no data race with the solver thread), replaying the stroke without the thread gives the same
     # mesh, bit for bit, and its undo the mesh it started from.

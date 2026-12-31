@@ -95,8 +95,8 @@ stay in `~/Work/.sf/t0-ci/<worktree>/`.
   change that picks everything; never the push tier). On a full `workflow_dispatch` of ci.yml (the merge queue's staging batch) the
   `Changes` job's step `t0` (`tools/ci/t0_reuse.py`) looks for a finished t0.yml run on a `t0/<branch>` ref (not `t0/push/`, at most 72 h
   old, this repository) whose head commit has the SAME TREE as the staged commit, and whose `t0-result` is green, full, ready tier and
-  that run's own sha. Found: the two `Linux x86_64` test shards drop out of the build matrix and the stage output prints
-  `T0: reused T0 <run id> for tree <hash>: shards Linux x86_64 (1/3), Linux x86_64 (2/3), Linux x86_64 (3/3) skipped`. Not found, or one byte different:
+  that run's own sha. Found: the four `Linux x86_64` test shards drop out of the build matrix and the stage output prints
+  `T0: reused T0 <run id> for tree <hash>: shards Linux x86_64 (1/4) to (4/4), each by name, skipped`. Not found, or one byte different:
   `T0: no T0 reused ... every job runs (why)`. Never dropped: ARM64, macOS, Windows, the VFX legs, Blender, Oldest Linux, Trademarks,
   packaging (T0 is Linux x86_64 only). To get a reusable run, run the batch's T0 on its final tree before staging:
   `SF_T0_FULL=1 ~/Work/.sf/t0-ci.sh <batch worktree>` (the same tree under a `[t0 full]` commit). The rule is checked by
@@ -125,6 +125,11 @@ stay in `~/Work/.sf/t0-ci/<worktree>/`.
   staging's run and builds nothing, and a `t0/` ref can only read its own and main's caches). A `t0/release/**` run (a release
   batch's T0, repeated all day) also saves `ccache-t0rel-linux.<commit>` when its build missed more than 10% of the compiles, and
   restores its own first, then main's. Other `t0/` runs only restore.
+  **The line's cache**: a long-lived line of work that changes widely used headers misses main's cache (12-29: 45 % hits, 20-minute builds).
+  `t0-line-cache.yml`, started by hand on main with the line's agreed commit, builds it once and saves `ccache-t0line-linux.<commit>`. Set the
+  repository variable `SF_T0_LINE_SHA` to that commit after the run is green: T0 runs whose branch contains it start from that cache.
+  Nothing else may read it (`tools/ci/check_line_cache.py`, ctest `ci_line_cache`). When the line moves: a new run, the variable, then
+  `tools/ci/prune_caches.py ccache-t0line-` for the older one.
 - **Locked down** (`tools/release/check_workflows.py`): pushes to main and `t0/**` only, `contents: read`, no
   secrets, pinned actions; other branch-push workflows ignore `t0/**`.
 - A branch older than t0.yml gets it (and `tools/ci/t0.sh`, `shard.py`, `verdict.py`, `test_costs.json`) from origin/main in one extra commit, "t0-ci overlay";
@@ -155,7 +160,7 @@ for hours. The cure is fewer jobs per push, not faster ones: **~31 jobs became 1
 
 | run | tier | jobs |
 |---|---|---|
-| pull request push | **fast**: Linux x86_64 (3 shards) + Trademarks | ~4 |
+| pull request push | **fast**: Linux x86_64 (4 shards) + Trademarks | ~4 |
 | pull request that touches platform paths, or `full-ci` label | **full** | ~20 |
 | push to `main` (the rolling run) | **full** | ~20, once per newest sha |
 | nightly (07:41 UTC, `schedule`, main's tip) | **full** | ~20 |
@@ -174,7 +179,7 @@ for hours. The cure is fewer jobs per push, not faster ones: **~31 jobs became 1
   before it: that one's run may have been replaced or red, and a docs or site push on top would then be green without a test. A push that only changes
   the hourly numbers (`website/stats/*.json`) starts no run.
 - **Tree reuse** (`tools/ci/full_reuse.py`, same rule as T0's reuse by code tree): a push to main or the nightly whose commit TREE equals the tree of an
-  earlier successful `ci.yml` run whose jobs prove a whole full matrix passed (Windows 4/4, macOS, ARM64 2/2, Linux 2/2, oldest Linux, both VFX
+  earlier successful `ci.yml` run whose jobs prove a whole full matrix passed (Windows 8/8, macOS, ARM64 4/4, Linux x86_64 4/4, oldest Linux, both VFX
   builds, Blender) runs nothing: the `Changes` job says `full matrix not run again: tree <hash> passed in full in run <id>`. `python3 tools/ci/full_reuse.py --sha <sha>`
   prints that run for any sha (exit 1: none): the daily cut asks it, because a reused main run has skipped jobs. A fast-tier run or a run that itself reused is never proof.
 - Fork pull requests are unchanged: `pull_request` with a read-only token and no secrets, held for our approval; the full matrix needs the same approval.
@@ -321,6 +326,10 @@ Every tier runs ctest through `tools/test/run.py --build build [-- ctest args]`:
   `build/crashes/NAME/try-1.txt` and `try-2.txt` (in a T0 result: `ui-fails/`). No quarantine line and no `flaky` label excuses
   one. Timeouts and a lost graphics device are judged as before. A warm UI server that crashes in a script makes that test red too;
   until 12-28 its script was rerun cold and could pass without a word.
+- **Second tries stop a landing**: every test job of `ci.yml` uploads what passed only on the rerun (`--second-tries FILE`, also an
+  empty list). `scripts/merge-queue.sh` reads them before it moves main (`tools/ci/second_tries.py`): a name that isn't on the
+  confirmed list, or a job without its list, leaves main alone and keeps the green commit. After the word for that commit the
+  same command goes on without a new CI. (`run --serial` lands by the PR's own checks and has no such stop.)
 - **Budget**: a test slower than `--budget` seconds fails the run. For the `sculptforge_tests` shards, each TEST
   case counts on its own.
   A test over budget in the parallel run (full `-j10` load) is run once more **alone** on the same build, a ctest entry
@@ -526,6 +535,11 @@ all one colour; the picture goes to `--ui-out` as `FAIL-cell-*.png`. A failing c
   with ASan + UBSan + `_GLIBCXX_ASSERTIONS`: every file reader (project, PNG, EXR, glTF/GLB, OBJ, PLY, STL, FBX, USD,
   stored ZIP) under damaged copies of a good file for up to 15 minutes, a new seed each day. A failure uploads the input
   that stopped it (artifact `fuzz-failure`); `sf_fuzz_parsers --replay FILE --only NAME` runs it again.
+- Every unit test under the same flags is a job of that workflow too, started by hand for now: `gh workflow run nightly.yml -f only=unit-sanitizers`.
+  `tools/ci/sanitize_units.py` goes on behind a test that ended in a report, so one run names them all, each with its stack; the whole outputs are
+  the artifacts `unit-sanitizers-N`. Time limits aren't judged in a sanitizer build (`timeLimit`, tests/TestHarness.h).
+  Each of its eight jobs prints a finding at once and stops by itself after 50 minutes (its own cap is 60), red, naming the test it was in: those behind it did not run.
+  The `TEST(nightly_*)` cases aren't in it yet: only what the shards of `sculptforge_tests` run.
 - `~/Work/.sf/nightly.sh` is run by hand at the end of the day, not from cron. It runs `ctest -L nightly` on the PC's GPU, the whole suite with no
   cache, floor-tier stroke benchmarks on the laptop (`SF_HW_SIMULATE=floor`, only at load < 2), and, only on request
   (`SF_NIGHTLY_WIN=1`: it opens a window on that desktop), an idle and calibration check on the Windows desktop

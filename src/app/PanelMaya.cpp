@@ -287,7 +287,7 @@ void App::pollMayaLink(Uint64 now) {
     if (!mayaLink_->connected()) return;
     // What Maya sent: each object updates the Part with its name (an undoable step), unless it is what we have.
     std::vector<MeshObject> objects;
-    const bool canApply = !solverBusy() && !doc_.sculptor.strokeActive() && drag_ == Drag::None;
+    const bool canApply = modelMayChange(false) && drag_ == Drag::None;
     for (link::MayaLinkMesh& m : canApply ? mayaLink_->takeReceived() : std::vector<link::MayaLinkMesh>{}) {
         MeshObject o;
         std::string error;
@@ -508,7 +508,7 @@ void App::pollMaya() {
     }
     const Uint64 now = SDL_GetTicksNS();
     pollMayaLive(now);
-    if (!uiPrefs_.mayaAutoReceive || uiPrefs_.mayaFolder.empty() || doc_.sculptor.strokeActive()) return;
+    if (!uiPrefs_.mayaAutoReceive || uiPrefs_.mayaFolder.empty() || !modelMayChange(false)) return;
     // UI tests check every frame (their frames are simulated); the app every 250 ms.
     const Uint64 interval = options_.uiTest.empty() ? kMayaPollNs : 0;
     if (mayaLastPollNs_ != 0 && now - mayaLastPollNs_ < interval) return;

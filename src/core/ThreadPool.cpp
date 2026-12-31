@@ -77,6 +77,9 @@ ThreadPool::~ThreadPool() {
 }
 
 namespace {
+std::atomic<int> g_penFirst{0};
+std::mutex g_penMutex;
+std::condition_variable g_penDone;
 std::atomic<int> g_sharedThreads{0};
 std::atomic<bool> g_sharedMade{false};
 } // namespace
@@ -105,12 +108,33 @@ ThreadPool& ThreadPool::shared() {
 
 // Runs jobs of `run` until none are left; returns how many this thread ran. A job's exception stays in run.error
 // and no further job starts: thrown through here, it left run() waiting for ever (its Run gone, workers still in it).
+PenFirst::PenFirst() { ++g_penFirst; }
+
+PenFirst::~PenFirst() {
+    {
+        std::lock_guard lock(g_penMutex);
+        --g_penFirst;
+    }
+    g_penDone.notify_all();
+}
+
+void PenFirst::wait() {
+    if (g_penFirst.load(std::memory_order_relaxed) == 0) return;
+    std::unique_lock lock(g_penMutex);
+    g_penDone.wait(lock, [] { return g_penFirst == 0; });
+}
+
 size_t ThreadPool::drain(Run& run) {
     const bool wasInside = insidePoolJob;
     insidePoolJob = true;
     size_t ran = 0;
     try {
-        for (size_t i; (i = run.next.fetch_add(1)) < run.count; ++ran) (*run.job)(i);
+        for (;; ++ran) {
+            if (givesWay_) PenFirst::wait();
+            const size_t i = run.next.fetch_add(1);
+            if (i >= run.count) break;
+            (*run.job)(i);
+        }
     } catch (...) {
         run.next.store(run.count);
         std::lock_guard lock(mutex_);

@@ -155,7 +155,7 @@ if [ $mode = build ] || [ $mode = warm ]; then
   python3 -I tools/ci/verdict.py ccache "$out" "${hits:-0}" "${misses:-0}" "${ckib:-0}" "${cleanups:-0}" "${CCACHE_MAXSIZE:-}"
   [ -n "$GITHUB_OUTPUT" ] && echo "ccache_save=$([ "$(( ${misses:-0} * 10 ))" -gt "$(( ${hits:-0} + ${misses:-0} ))" ] && [ "${misses:-0}" -ge 20 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
   [ $mode = warm ] && { echo "warm build: exit $rc, $build_s s"; exit 0; }
-  if [ $rc -ne 0 ]; then grep -E -A3 'error|FAILED' "$out/build.log" | head -150 > "$out/output.txt"; finish; fi
+  if [ $rc -ne 0 ]; then python3 -I tools/ci/verdict.py build-errors "$out/build.log" > "$out/output.txt"; finish; fi
 
   stage=test
   # Tier (docs/testing-flow.md "Tiers"): a t0/push/<branch> ref (t0-ci.sh with SF_T0_TIER=push) or SF_T0_TIER=push is the per-push

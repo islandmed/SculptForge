@@ -44,6 +44,9 @@ struct App::StrokeSolver {
     bool prepare = true;          // pack the upload on the thread
     App::PictureStroke* picture = nullptr; // a finalize batch's stroke on the picture, to lay first
     bool moveSet = false;         // only this: the set of a Move with Visible surface only, and its weights for the card (App::MoveSet)
+    std::shared_ptr<App::PictureStroke> held; // ... kept as long as the thread may read it
+    std::shared_ptr<App::PictureStroke::Lay> lay, goBack; // this laying of it; goBack: nothing but that, it was ready already
+    bool wentBack = false; // nothing to hand over
     bool grab = false;            // a finalize batch's Move drag the graphics card drew (App::LiveMove): the whole move, first
     int grabWaitMs = 0; // (tests: SF_MOVE_LAY_MS, a stroke's end takes that much longer once the pen is up, so the next input comes while it runs)
     std::atomic<bool> grabHeld{false}; // (tests: SF_MOVE_LAY_MS=held, until that is set to something else or somebody waits for the stroke: no machine is too slow for it)
@@ -53,6 +56,7 @@ struct App::StrokeSolver {
     std::vector<SymCopy> grabCopies;
     std::shared_ptr<const GrabField> grabShares;
     size_t laySteps = 0; // a round that lays this many steps (all of grabRun) while the pen is down: App::liveStepsLay
+    bool brokenOff = false; // ... its packing, then: the mesh keeps its dirty points
     std::atomic<bool> stopPacking{false}; // the pen has lifted meanwhile: the round's points go to the card with the last lay's (App::liveMoveRelease)
     // For the main thread to take over at the stroke's end (App::takeStrokeEnd), so that no frame after the lift reads every changed point:
     bool forTimeline = false, allPoints = false; // (set by start(): the history wants them)

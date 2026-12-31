@@ -4,6 +4,7 @@
 
 #include "core/Mesh.h"
 #include "core/ScreenSculptWeights.h"
+#include "core/ShownPoint.h"
 #include "core/SculptKernel.h"
 
 #include <algorithm>
@@ -12,7 +13,8 @@ namespace sf {
 
 // How fast the points' weights grow around v, and which way: the steepest plane through its neighbours'. (A covered neighbour says nothing; a hidden one stays, as a held one.)
 template <class Of> glm::vec3 weightLeans(const Mesh& mesh, const Of& weight, uint32_t v) {
-    const glm::vec3 x = mesh.positions[v];
+    const Shown shownAt(mesh);
+    const glm::vec3 x = shownAt(v);
     const float here = std::max(float(weight(v)), 0.0f);
     glm::vec3 t1, t2;
     PlaneKernel::tangents(mesh.normals[v], t1, t2);
@@ -20,7 +22,7 @@ template <class Of> glm::vec3 weightLeans(const Mesh& mesh, const Of& weight, ui
     bool any = false;
     for (uint32_t n : mesh.neighbors(v)) {
         const float there = float(weight(n)), dw = there <= PictureWeights::kCovered ? 0.0f : std::max(there, 0.0f) - here;
-        const glm::vec3 to = mesh.positions[n] - x;
+        const glm::vec3 to = shownAt(n) - x;
         const float a = glm::dot(to, t1), b = glm::dot(to, t2);
         aa += a * a, ab += a * b, bb += b * b, ga += a * dw, gb += b * dw, any = any || dw != 0.0f;
     }
