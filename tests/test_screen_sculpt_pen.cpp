@@ -277,4 +277,13 @@ TEST(screen_sculpt_a_press_beside_the_model_begins_where_the_pen_comes_onto_it) 
     std::printf("  beside the model: %zu dabs, today %zu\n", a.size(), b.size());
     CHECK(a.size() == b.size() && !a.empty());
     for (size_t i = 0; i < a.size() && i < b.size(); ++i) CHECK(glm::distance(a[i].kernel.center, b[i].kernel.center) < 0.05f * b[i].kernel.r);
+    // Parts folded on the way onto the model (fewer looks there): the same dabs, the first one in the same place, to the bit.
+    for (const size_t frame : {size_t(3), size_t(1000)}) {
+        ScreenSculpt folded;
+        CHECK(folded.begin(v, depth));
+        follow(folded, BrushType::Clay, fine, frame);
+        const auto c = folded.onMesh(nullptr, nullptr);
+        CHECK(c.size() == a.size());
+        for (size_t i = 0; i < std::min(a.size(), c.size()); ++i) CHECK(a[i].kernel.center == c[i].kernel.center && a[i].kernel.r == c[i].kernel.r && a[i].kernel.s == c[i].kernel.s);
+    }
 }
