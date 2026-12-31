@@ -482,6 +482,21 @@ ScreenSculpt::Covering ScreenSculpt::coverAnew(std::span<const uint32_t> shells,
                 until[c] = at;
             }
         }, 1 << 10);
+        // What the search reads of them, side by side, the nearest to the eye first: it goes through millions, and looked up by number each is somewhere else in memory.
+        struct Item {
+            float x, y, z;
+            uint32_t shell, o;
+        };
+        std::vector<uint32_t> first(until.size() + 1, 0);
+        for (size_t c = 0; c < until.size(); ++c) first[c + 1] = first[c] + (until[c] - from[c]);
+        std::vector<Item> items(first.back());
+        poolFor(until.size(), [&](size_t b, size_t e) {
+            for (size_t c = b; c < e; ++c) {
+                Item* to = items.data() + first[c];
+                for (uint32_t k = from[c]; k < until[c]; ++k) *to++ = {spot[in[k]].x, spot[in[k]].y, spot[in[k]].z, shellOf(in[k]), in[k]};
+                std::sort(items.data() + first[c], to, [](const Item& a, const Item& b) { return a.z != b.z ? a.z < b.z : a.o < b.o; });
+            }
+        }, 1 << 10);
         // By squares of kRings cells: how near to the eye one shell there comes, and how near all others do. Most points have only their own round about.
         struct Block {
             uint32_t shell = ~0u;
@@ -498,11 +513,11 @@ ScreenSculpt::Covering ScreenSculpt::coverAnew(std::span<const uint32_t> shells,
             for (int q = int(b) * kRings, end = std::min(int(e) * kRings, ny); q < end; ++q)
                 for (int r = 0; r < nx; ++r) {
                     const size_t c = size_t(q) * size_t(nx) + size_t(r), at = size_t(q / kRings) * size_t(bx) + size_t(r / kRings);
-                    for (uint32_t k = from[c]; k < until[c]; ++k) {
-                        const uint32_t shell = shellOf(in[k]);
-                        if (shell == ~0u) continue;
-                        put(blocks[at], shell, spot[in[k]].z);
-                        if (by && by(in[k])) put(few[at], shell, spot[in[k]].z);
+                    for (uint32_t k = first[c]; k < first[c + 1]; ++k) {
+                        const Item& a = items[k];
+                        if (a.shell == ~0u) continue;
+                        put(blocks[at], a.shell, a.z);
+                        if (by && by(a.o)) put(few[at], a.shell, a.z);
                     }
                 }
         }, 1);
@@ -554,20 +569,22 @@ ScreenSculpt::Covering ScreenSculpt::coverAnew(std::span<const uint32_t> shells,
                         for (int r = cx - ring; r <= cx + ring; r += std::abs(q - cy) == ring ? 1 : 2 * ring) {
                             if (r < 0 || r >= nx) continue;
                             const size_t c = size_t(q) * size_t(nx) + size_t(r);
-                            for (uint32_t k = from[c]; k < until[c]; ++k) {
-                                const uint32_t o = in[k], shell = shellOf(o);
+                            for (uint32_t k = first[c]; k < first[c + 1]; ++k) {
+                                const Item& it = items[k];
                                 ++here;
-                                if (o == i || shell == ~0u || !(spot[o].z < before)) continue;
+                                if (!(it.z < before)) break; // (so are all after it)
+                                const uint32_t o = it.o, shell = it.shell;
+                                if (o == i || shell == ~0u) continue;
                                 if (shell == own) { // (not the slope it lies on, nor a hollow's sides: what lies on the way itself rises from the point's plane by `facing` of its distance)
                                     const glm::vec3 to = g.pos[o] - g.pos[i];
                                     if (!(glm::dot(to, g.nrm[i]) > 0.5f * facing * glm::length(to))) continue;
                                 } else if (how == 2 && !by(o)) continue;
-                                const glm::vec2 to = glm::vec2(spot[o]) - glm::vec2(x, y);
+                                const glm::vec2 to(it.x - x, it.y - y);
                                 const float off = glm::dot(to, to);
                                 const int quarter = (to.x < 0.0f ? 1 : 0) + (to.y < 0.0f ? 2 : 0);
                                 float& next = round[shell != own][quarter];
                                 next = std::min(next, off);
-                                near.push_back({off, spot[o].z, shell == own ? kNowhere : o, quarter, to});
+                                near.push_back({off, it.z, shell == own ? kNowhere : o, quarter, to});
                             }
                         }
                     // (What covers it is found: a layer of its own comes before that only if it closes hardly farther out. Most points have none, and would look at every ring for it.)
