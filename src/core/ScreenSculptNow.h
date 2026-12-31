@@ -6,6 +6,7 @@
 #pragma once
 
 #include "core/Mesh.h"
+#include "core/ScreenSculptSparse.h"
 
 #include <glm/glm.hpp>
 
@@ -30,6 +31,9 @@ public:
     // `mesh` as it is with none of the picture's strokes on it; borrowed: its triangles and lists stay as they are while this one is asked.
     // `weight`: of a point by its number, a mask's and hidden faces' (ScreenSculpt::Press::weight); nothing that looks at places. Empty: 1.
     MeshNow(const Mesh& mesh, bool frontOnly, std::function<float(uint32_t)> weight = {}) : mesh_(&mesh), frontOnly_(frontOnly), weight_(std::move(weight)) {}
+
+    // The mesh's coarse surfaces, for an edge's sake (ScreenSculptNow.cpp); null: not found yet, or none asked for. Before the first stroke asks.
+    std::shared_ptr<const SparsePoints> sparse;
 
     // The thread that lays, before it moves these ... and after: `strokes` of the picture's are on the mesh now.
     void moves(std::span<const uint32_t> points) {

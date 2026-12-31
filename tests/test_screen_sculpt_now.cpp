@@ -25,6 +25,8 @@ constexpr float kHalf = 1.3f, kPx = 2.0f * kHalf / float(kHigh);
 int front = 0; // not 0: the front one is as coarse as this, before a fine one
 int rear = 0;  // ... or the one behind, after a fine one
 bool joined = false; // both are one piece: a fold before its own skin
+size_t share = 4;    // one of so many points goes along
+bool three = false;  // behind the upper half of the edge the coarse one, behind the lower half one neither coarse nor fine
 int thin = 0;        // the one behind of long faces, ten times as long as wide: 1 upright, 2 lying
 
 // A ball of faces ten times as long as wide, as cut ground has them: `round` points on each ring, the poles up and down (or left and right).
@@ -55,8 +57,13 @@ Mesh balls(bool two, int side) {
     if (!two) return m.clearDirty(), m;
     const Mesh back = thin ? longFaced(rear, thin == 2) : makeQuadSphere(rear ? rear : side, 1.4f);
     const uint32_t n = uint32_t(m.positions.size());
-    for (const glm::vec3& p : back.positions) m.positions.push_back(p + glm::vec3(0.5f, 0.0f, -0.8f));
-    for (const glm::uvec3& t : back.triangles) m.triangles.push_back(t + n);
+    const auto behind = [&](const Mesh& of, float up) {
+        const uint32_t from = uint32_t(m.positions.size());
+        for (const glm::vec3& p : of.positions) m.positions.push_back(p + glm::vec3(0.5f, up, -0.8f));
+        for (const glm::uvec3& t : of.triangles) m.triangles.push_back(t + from);
+    };
+    behind(back, three ? 0.4f : 0.0f);
+    if (three) behind(makeQuadSphere(110, 1.4f), -0.4f);
     if (joined) { // (by two faces at the far left, out of everybody's sight)
         const auto left = [&](uint32_t from, uint32_t to) {
             uint32_t at = from;
@@ -120,6 +127,7 @@ ScreenSculpt::Dab dabAt(float x, float y, float radius, bool carved) {
     return d;
 }
 struct Waiting {
+    std::shared_ptr<const ScreenSculpt::Twins> twins; // with an image, as the app has them: without, the stroke lands with other planes than it was shown with
     Mesh start, m = start, laid; // start: with no stroke on it; m: what the strokes go onto
     BVH tree, laidTree;
     std::vector<float> depth;
@@ -128,14 +136,19 @@ struct Waiting {
     float edge = 0.5f * kWide + (near ? 0.7f / std::sqrt(eye().z * eye().z - 0.49f) * 0.5f * float(kHigh) / std::tan(0.5f * kAngle) : 0.7f / kPx), mid = 0.5f * kHigh;
 
     bool carved;
+    ScreenSculpt::EdgeCells cells; // of the last press that looked round an edge
+    // (A cell whose search sees every point says nothing of a model where it sees one in thirty: each says what its own saw.)
+    void saw() const { std::printf("      (the mesh has %zu points; along %zu, looked through %zu and %zu of coarse surfaces)\n", start.vertexCount(), cells.along, cells.looked, cells.sparse); }
 
     explicit Waiting(bool down, bool two = true, int side = 160) : start(balls(two, side)), carved(down) {
         if (seam) edge = 0.5f * kWide;
         tree.build(m);
         depth = picture(m, tree, view());
+        if (twice) twins = ScreenSculpt::twins(start, acrossX());
         ScreenSculpt first;
         begin(first);
         ScreenSculpt::Scratch scratch;
+        scratch.twins = twins.get();
         std::vector<float> weights;
         for (const glm::vec3& p : start.positions) weights.push_back(heldAt(p));
         if (masked || seam) scratch.weights = weights;
@@ -151,7 +164,7 @@ struct Waiting {
         CHECK(first.begin(view(), depth));
         first.roam();
         if (twice) CHECK(first.mirror(acrossX()));
-        first.ground(start, 4, nullptr, masked || seam ? held() : ScreenSculpt::Weight{});
+        first.ground(start, share, nullptr, masked || seam ? held() : ScreenSculpt::Weight{}, false, {}, nullptr, twins.get());
         for (int i = 0; i < 12; ++i) CHECK(first.dab(dabAt(edge - 10.0f, mid + float(i) - 6.0f, 90.0f, carved)));
     }
     // Where the next stroke's press lands, and how far that is from the mesh's own there, in the brush's radius.
@@ -168,6 +181,7 @@ struct Waiting {
         if (next.dab(dabAt(x, y, r, false)) != there) return 9.0f;
         if (!there) return 0.0f;
         if (asked) *asked += next.atEdges();
+        if (next.edgeCells().times) cells = next.edgeCells();
         const PlaneKernel k = next.onMesh(nullptr, nullptr)[0].kernel;
         const float size = near ? glm::distance(hit.position, eye()) * std::tan(0.5f * kAngle) * 2.0f / float(kHigh) : kPx; // (a pixel's, where it lies)
         return std::max(glm::distance(k.center, hit.position), std::abs(k.r - r * size)) / (r * size);
@@ -201,6 +215,7 @@ TEST(screen_sculpt_a_press_at_an_edge_a_waiting_stroke_moved_lands_where_the_mes
             worstWithout = std::max(worstWithout, w.apart(x, nullptr));
         }
         std::printf("  %s%s: farthest from the mesh %.4f of the brush, by the picture alone %.4f; %zu asked\n", card ? near ? "in perspective, " : "" : "in perspective, no card, ", carved ? "carved" : "raised", double(worst), double(worstWithout), asked);
+        w.saw();
         CHECK(worst < 0.05f);
         CHECK(asked > 0);
     }
@@ -224,6 +239,7 @@ TEST(screen_sculpt_a_press_right_on_the_outline_a_waiting_stroke_left_does_not_f
             }
         }
         std::printf("  on the outline, %s%s: farthest from the mesh %.4f of the brush, %d of %d wrong\n", near ? "in perspective, " : "", carved ? "carved" : "raised", double(worst), wrong, all);
+        w.saw();
         CHECK(worst < 0.05f);
     }
     near = false;
@@ -246,6 +262,7 @@ TEST(screen_sculpt_a_press_on_a_coarse_surface_a_waiting_stroke_moved_does_not_l
                     worst = std::max(worst, off), wrong += off >= 0.15f, ++all;
                 }
             std::printf("  coarse before fine, %s%s: farthest from the mesh %.4f of the brush, %d of %d wrong\n", near ? "in perspective, " : "", carved ? "carved" : "raised", double(worst), wrong, all);
+            w.saw();
             CHECK(worst < 0.15f); // (on a coarse face seen almost edge-on .1 of depth is .01 across it; what lies behind is 7 and more away)
         }
     }
@@ -269,9 +286,97 @@ TEST(screen_sculpt_a_press_on_a_coarse_surface_a_waiting_stroke_laid_free_does_n
                 worst = std::max(worst, off), wrong += off >= 0.15f, ++all;
             }
         std::printf("  fine before coarse, %s%s%s%s: farthest from the mesh %.4f of the brush, %d of %d wrong\n", joined ? "one piece" : "two pieces", near ? ", in perspective" : "", twice ? ", with an image" : "", thin ? thin == 1 ? ", long upright faces" : ", long lying faces" : way & 32 ? ", very coarse" : "", double(worst), wrong, all);
+        w.saw();
         CHECK(worst < 0.15f);
     }
     rear = thin = 0, joined = near = twice = false;
+}
+
+namespace {
+std::shared_ptr<const SparsePoints> sparseOf(const Mesh& m, int threads = 2) {
+    SparseSearch search(threads);
+    search.begin(m);
+    while (!search.made()) search.open(m), std::this_thread::yield();
+    return search.made();
+}
+} // namespace
+
+// (On a heavy model: of the points that go along hardly one is the coarse surface's, or none. Its own are known beside them.)
+TEST(screen_sculpt_a_press_on_a_coarse_surface_of_a_heavy_model_does_not_go_through_it) {
+    // (One point in 32 along, one in 512, or all of them, of which one in 13 is looked through; so coarse a one; in perspective, with an image;
+    // long faces.)
+    for (const int way : {0, 1, 2, 3, 4, 16, 32, 34, 5, 64, 96}) {
+        share = way & 64 ? 1 : way & 1 ? 512 : 32, near = way & 2, twice = way & 4, three = way & 8, thin = way & 16 ? 1 : 0, rear = thin ? 1400 : way & 32 ? 16 : 40;
+        Waiting w(true, true, 360);
+        const auto now = std::make_shared<MeshNow>(w.m, false);
+        now->sparse = sparseOf(w.m);
+        float worst = 0.0f;
+        int wrong = 0, all = 0;
+        for (const float y : {-41.3f, -12.7f, 7.4f, 33.9f})
+            for (float x = w.edge - 40.0f; x < w.edge + 20.0f; x += 1.7f) {
+                const float off = w.apart(x, now, nullptr, y, 15.0f);
+                worst = std::max(worst, off), wrong += off >= 0.15f, ++all;
+            }
+        std::printf("  heavy, one of %zu along%s%s%s%s%s: farthest from the mesh %.4f of the brush, %d of %d wrong\n", share, near ? ", in perspective" : "", twice ? ", with an image" : "", three ? ", three kinds" : "", thin ? ", long faces" : "", rear == 16 ? ", very coarse" : "", worst, wrong, all);
+        w.saw();
+        CHECK(worst < 0.15f);
+    }
+    share = 4, rear = thin = 0, near = twice = three = false;
+}
+
+TEST(sparse_points_are_the_same_on_any_number_of_threads_and_every_kind_gets_its_part) {
+    rear = 40, three = true;
+    const Mesh m = balls(true, 360);
+    rear = 0, three = false;
+    const auto one = sparseOf(m, 1), many = sparseOf(m, 5);
+    CHECK(one->who == many->who);
+    CHECK(one->who.size() <= SparsePoints::kAll);
+    CHECK(one->fits(m));
+    size_t found = 0;
+    for (const SparsePoints::Kind& kind : one->kinds) {
+        found += kind.found;
+        CHECK(kind.to - kind.from == std::min(kind.found, SparsePoints::kEach)); // (there is room for all of these)
+        for (uint32_t k = kind.from; k < kind.to; ++k) CHECK(SparsePoints::apart(m, one->who[k]) == kind.wide);
+    }
+    CHECK(found == m.vertexCount());
+    CHECK(SparsePoints::shared({10, 1000, 300}, 600) == (std::vector<size_t>{10, 295, 295}));
+}
+
+// The mesh is its owner's again as soon as close() is back, whatever he does to it then; other triangles, and old ones brought back, are searched anew.
+TEST(sparse_points_are_read_only_while_the_mesh_rests_and_never_outlive_its_triangles) {
+    Mesh m = makeQuadSphere(300, 1.4f);
+    m.clearDirty();
+    const Mesh before = m;
+    SparseSearch search(3);
+    search.begin(m);
+    for (int i = 0; i < 200; ++i) {
+        search.open(m);
+        std::this_thread::sleep_for(std::chrono::microseconds(50));
+        search.close();
+        for (size_t v = size_t(i); v < m.positions.size(); v += 97) m.positions[v] *= 1.0001f; // (a race here is the thread checker's to find)
+    }
+    while (!search.made()) search.open(m), std::this_thread::yield();
+    search.close();
+    CHECK(search.of(m) && search.made()->fits(m));
+    std::printf("  its owner waited %.3f ms at most\n", search.longestWait());
+    search.begin(m); // (and changed in the middle of it)
+    search.open(m), std::this_thread::sleep_for(std::chrono::microseconds(100)), search.close();
+    CHECK(!search.made());
+    m = makeQuadSphere(20, 1.4f), m.clearDirty();
+    CHECK(!search.of(m));
+    search.open(m); // (nobody has begun for these: nothing is read)
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    CHECK(!search.made());
+    search.begin(m);
+    while (!search.made()) search.open(m), std::this_thread::yield();
+    const auto small = search.made();
+    CHECK(small->fits(m) && small->points == m.vertexCount());
+    m = before, m.topologyDirty = true, m.clearDirty(); // (as an undo brings them back)
+    CHECK(!small->fits(m) && !search.of(m));
+    search.begin(m);
+    CHECK(!search.made());
+    while (!search.made()) search.open(m), std::this_thread::yield();
+    CHECK(search.made()->fits(m));
 }
 
 TEST(screen_sculpt_a_press_beside_the_model_a_waiting_stroke_moved_lands_where_the_mesh_has_it) {
@@ -284,6 +389,7 @@ TEST(screen_sculpt_a_press_beside_the_model_a_waiting_stroke_moved_lands_where_t
             worstWithout = std::max(worstWithout, w.apart(x, nullptr));
         }
         std::printf("  beside it, %s: farthest from the mesh %.4f of the brush, by the picture alone %.4f\n", carved ? "carved" : "raised", double(worst), double(worstWithout));
+        w.saw();
         CHECK(worst < 0.05f);
     }
 }
@@ -299,6 +405,7 @@ TEST(screen_sculpt_a_press_on_a_masks_edge_a_waiting_stroke_moved_lands_where_th
             worstWithout = std::max(worstWithout, w.apart(x, nullptr));
         }
         std::printf("  on a mask's edge, %s: farthest from the mesh %.4f of the brush, by the picture alone %.4f\n", carved ? "carved" : "raised", double(worst), double(worstWithout));
+        w.saw();
         CHECK(worst < 0.05f);
     }
     masked = false;
@@ -313,6 +420,7 @@ TEST(screen_sculpt_a_press_on_a_masks_edge_under_a_waiting_stroke_and_its_mirror
         float worst = 0.0f;
         for (float x = w.edge - 70.0f; x < w.edge + 70.0f; x += 3.7f) worst = std::max(worst, w.apart(x, now));
         std::printf("  on a mask's edge along the mirror, %s: farthest from the mesh %.4f of the brush\n", carved ? "carved" : "raised", double(worst));
+        w.saw();
         CHECK(worst < 0.05f);
     }
     seam = twice = false;

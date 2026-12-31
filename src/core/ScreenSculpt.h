@@ -419,6 +419,14 @@ public:
     size_t atEdges() const { return atEdges_; } // how many dabs, shown ones too, asked it
     double atEdgeMs() const { return atEdgeMs_; }     // ... what looking took in all, and at most for one
     double atEdgeMost() const { return atEdgeMost_; }
+    // The cells an edge is looked up in, made as they are first needed: how often, ms at most, how many of the points that go along (`along`) and of coarse surfaces are in them; and of which kind (their
+    // spacing in pixels) too few were there to stand kFine pixels apart (0: of none).
+    struct EdgeCells {
+        size_t times = 0, along = 0, looked = 0, sparse = 0;
+        double most = 0.0;
+        float shortOf = 0.0f;
+    };
+    const EdgeCells& edgeCells() const { return edgeCells_; }
     void pickWith(std::shared_ptr<Picker> picker) { picker_ = std::move(picker), asking_ = {}; } // after begin(); null: what it borrows is another's from here on
 
     // A stroke begun on others' picture finds its places where that picture has them: nearly where the mesh will, and at an outline they have moved up to a tenth
@@ -541,10 +549,13 @@ private:
         // The picture as it was when they were taken: each pixel an exact place on the mesh. And every whole dab laid since, all strokes.
         std::vector<float> seen;
         struct ByPixel { // some of the points by where they were on the picture when somebody first looked for an edge (ScreenSculptNow.cpp)
-            size_t points = 0; // of how many
+            size_t points = 0, past = 0; // of how many, and after so many dabs
             float shifted = 0.0f; // Ground's then
             int wide = 0, high = 0;
             std::vector<uint32_t> from, who;
+            // The same of the coarse surfaces (MeshNow::sparse), which the points say too little of: in the same cells, and where the dabs had left them then.
+            std::vector<uint32_t> sparseFrom, sparse; // (numbers of the mesh)
+            std::vector<glm::vec3> sparseAt;
         };
         std::unique_ptr<ByPixel> byPixel;
         struct Corners { // the mesh's own points asked for at an edge, where the dabs so far leave them
@@ -588,6 +599,7 @@ private:
     std::shared_ptr<MeshNow> now_;
     mutable size_t atEdges_ = 0;
     mutable bool byMesh_ = false; // the last place() has asked it: the pixel there may show something else
+    mutable EdgeCells edgeCells_;
     mutable double atEdgeMs_ = 0.0, atEdgeMost_ = 0.0; // every look for an edge, those that didn't ask too
     bool covered(const glm::vec3& center, float reach, float pixels) const; // all within reach lies where the denser points are; then all by its image does too
     bool allThere(const glm::vec3& center, float reach, float pixels) const; // every point of the mesh within reach goes along

@@ -311,6 +311,8 @@ void App::screenFirstGround() {
     picture_->covered.reset();
     picture_->points = std::make_shared<PicturePoints>();
     picture_->now = std::make_shared<MeshNow>(doc_.mesh, dabSettings().backfaceCulling, screenFirstWeight());
+    if (pictureSparse_ && quiet && pictureSparse_->of(doc_.mesh)) picture_->now->sparse = pictureSparse_->made();
+    if (quiet && !picture_->now->sparse) SDL_Log("picture stroke: the coarse surfaces were not found yet; at an edge it goes by the points that came along");
     const bool known = doc_.sculptor.shellsKnown(doc_.mesh);
     const Uint64 t1 = SDL_GetTicksNS();
     const std::shared_ptr<const Shells> shells = doc_.sculptor.pressShells(doc_.mesh);
@@ -553,6 +555,35 @@ void App::screenFirstForget() {
     pictureSpare_.reset(), screenDepth_ = {}, pictureGoneAt_ = 0.0;
 }
 
+// As the gathering below: only while the mesh is this thread's, and not while it waits for the renderer.
+void App::screenFirstSparse() {
+    const Mesh& mesh = doc_.mesh;
+    if (!screenFirstOn() || mesh.vertexCount() < heavyFrom()) {
+        if (pictureSparse_) pictureSparse_.reset(), PictureMemory::shared().has(PictureMemory::Kind::Sparse, 0);
+        return;
+    }
+    if (!pictureStrokes_.empty() || (solver_ && solver_->busy()) || mesh.trianglesDirty() || mesh.triangleStamp == 0) return;
+    if (!pictureSparse_) pictureSparse_ = std::make_unique<SparseSearch>(std::max(1, ThreadPool::shared().threads() / 2));
+    if (pictureSparse_->of(mesh)) {
+        if (const auto made = pictureSparse_->made(); made && made->stamp != std::exchange(pictureSparseSaid_, made->stamp)) {
+            PictureMemory::shared().has(PictureMemory::Kind::Sparse, made->who.capacity() * sizeof(uint32_t));
+            SDL_Log("picture stroke: the coarse surfaces found in %.0f ms beside the frames, %zu points of %zu kinds kept; a frame waited %.2f ms for it at most", made->ms, made->who.size(), made->kinds.size(), pictureSparse_->longestWait());
+        }
+        return;
+    }
+    PictureMemory::shared().has(PictureMemory::Kind::Sparse, 0);
+    pictureSparse_->begin(mesh);
+}
+
+App::MeshRests::MeshRests(App& app) {
+    // (A stroke on its way onto the mesh is another thread's writing.)
+    if (!app.pictureSparse_ || !app.pictureStrokes_.empty() || (app.solver_ && app.solver_->busy())) return;
+    search = app.pictureSparse_.get(), search->open(app.doc_.mesh);
+}
+App::MeshRests::~MeshRests() {
+    if (search) search->close();
+}
+
 void App::screenFirstGather() {
     const Mesh& mesh = doc_.mesh;
     if (!screenFirstOn() || mesh.vertexCount() < heavyFrom()) {
@@ -693,6 +724,7 @@ void App::screenFirstShow() {
         for (const char* stage : {"moved", "packing", "packed", "back", "moving", "starts"}) stages |= std::strstr(v, stage) ? bit : 0, bit *= 2;
         pictureHold_ = stages;
     }
+    screenFirstSparse();
     screenFirstGather();
     screenFirstTwins();
     const bool landing = afterLiftBusy(); // (also in the frame of the swap: the card copies the whole stroke there, and the scene drawn behind it made 34 ms of 25)
@@ -986,9 +1018,9 @@ void App::screenFirstLay(PictureStroke& p) {
         const auto mb = [](size_t bytes) { return double(bytes) * 1e-6; };
         const LayAheadWorker::Figures f = pictureAhead_ ? pictureAhead_->figures() : LayAheadWorker::Figures{};
         const auto parts = [&](const auto& of) {
-            char text[256];
-            std::snprintf(text, sizeof text, "at rest %.0f, the ray's corners %.0f and boxes %.0f, laid ahead %.0f, older pages %.0f, boxes %.0f, a mask's list %.0f, Smooth's points %.0f, the lay's lists %.0f", mb(of(Kind::Rest)), mb(of(Kind::Corners)),
-                          mb(of(Kind::RayBoxes)), mb(of(Kind::Ahead)), mb(of(Kind::Copies)), mb(of(Kind::Boxes)), mb(of(Kind::Weights)), mb(of(Kind::Walk)), mb(of(Kind::Lists)));
+            char text[320];
+            std::snprintf(text, sizeof text, "at rest %.0f, the ray's corners %.0f and boxes %.0f, laid ahead %.0f, older pages %.0f, boxes %.0f, a mask's list %.0f, Smooth's points %.0f, the lay's lists %.0f, coarse surfaces %.1f", mb(of(Kind::Rest)), mb(of(Kind::Corners)),
+                          mb(of(Kind::RayBoxes)), mb(of(Kind::Ahead)), mb(of(Kind::Copies)), mb(of(Kind::Boxes)), mb(of(Kind::Weights)), mb(of(Kind::Walk)), mb(of(Kind::Lists)), mb(of(Kind::Sparse)));
             return std::string(text);
         };
         SDL_Log("picture stroke: kept beside the model, MB: %s; at the most since the last press %.0f of %.0f: %s%s%s", parts([&](Kind k) { return m.of(k); }).c_str(), mb(m.peak()), mb(m.limit()),
@@ -1019,6 +1051,10 @@ void App::screenFirstLay(PictureStroke& p) {
     doc_.sculptor.layMoves(doc_.mesh, doc_.bvh, points, moves);
     if (p.now) p.now->moved(p.pic.strokesOn());
     if (p.pic.strokesOn() > 1) SDL_Log("picture stroke: number %d asked the model at an edge for %zu dabs, %.2f ms in all, %.2f at most", p.pic.strokesOn(), p.pic.atEdges(), p.pic.atEdgeMs(), p.pic.atEdgeMost());
+    if (const auto& e = p.pic.edgeCells(); e.times) {
+        if (e.shortOf > 0.0f) SDL_Log("picture stroke: its cells for an edge made %zu times, %.2f ms at most, %zu points of coarse surfaces in them; SHORT of those %.1f px apart", e.times, e.most, e.sparse, double(e.shortOf));
+        else SDL_Log("picture stroke: its cells for an edge made %zu times, %.2f ms at most, %zu points of coarse surfaces in them", e.times, e.most, e.sparse);
+    }
     doc_.mesh.normalsChange = nullptr;
     SDL_Log("picture stroke: its dearest dab %.1f ms, %d over 50, %d over 100, its dearest showing of one begun %.1f ms, %zu pool runs on one thread as it was taken", p.dearestMs, p.over50, p.over100, p.dearestShownMs, p.taken);
     SDL_Log("picture stroke: %zu dabs (%.2f ms each, shown in between %.1f ms in all, at most %.1f ms in a frame) on %zu points in %.1f ms: laid %.1f (%s), moved with normals and tree %.1f", pic.dabs(),

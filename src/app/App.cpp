@@ -1517,7 +1517,12 @@ int App::run() {
             if (panelsActiveUntil_ > t0) timeout = std::min(timeout, 16); // a hovered panel window's tooltips
             if (double in = 0.0; python_ && python_->timerWake(in)) // a script's timer (sf.ui.timer)
                 timeout = std::clamp(int(in * 1000.0) + 1, 0, timeout);
-            if (SDL_WaitEventTimeout(&e, timeout)) {
+            bool came = false;
+            {
+                const MeshRests rests(*this);
+                came = SDL_WaitEventTimeout(&e, timeout);
+            }
+            if (came) {
                 onEvent(e);
             } else if (io.WantTextInput) {
                 draw = true; // the caret blinks
@@ -1966,13 +1971,19 @@ int App::run() {
         if (take_) takeBeforeSwap(fbW, fbH);   // --benchmark-script: the same for a take
         // CPU and GPU overlap: the GPU draws this frame while the CPU builds the next. At most one frame in flight
         // (the input lag doesn't grow): the last frame's GPU work is done before this one is shown.
-        waitLastFrame();
+        {
+            const MeshRests rests(*this);
+            waitLastFrame();
+        }
 #ifdef SF_IOS
         // (iPadOS shows the renderbuffer bound at the swap: SDL's view's own, not a view target's the renderer left bound)
         gl::BindRenderbuffer(GL_RENDERBUFFER, GLuint(SDL_GetNumberProperty(SDL_GetWindowProperties(window_),
                                                                            SDL_PROP_WINDOW_UIKIT_OPENGL_RENDERBUFFER_NUMBER, 0)));
 #endif
-        SDL_GL_SwapWindow(window_);
+        {
+            const MeshRests rests(*this);
+            SDL_GL_SwapWindow(window_);
+        }
         if (std::exchange(heavyOpenDrawn_, false)) ++heavyOpenFrames_;
         if (mainWindowHidden_) revealMainWindow(); // the first frame is on the window: show it, the splash goes
         lastFrameFence_ = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);

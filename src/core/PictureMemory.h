@@ -20,8 +20,8 @@ public:
     static constexpr size_t kSpare = size_t(64) << 20;  // so much before the end something has to go: its owner needs a moment for it
     // In the order they go: read at rest; the ray's corners (it asks the mesh then); older pages of what is laid ahead that are still being read (the pen is given
     // no newer ones then), the boxes with them; the points laid ahead. The ray's boxes, the
-    // list of what a mask and hidden faces hold, the points Smooth has walked (Walk) and the lay's own lists are needed, they never go: whoever drops his corners still has the boxes, so they are not among the corners.
-    enum class Kind : uint8_t { Rest, Corners, Copies, Boxes, Ahead, RayBoxes, Weights, Walk, Lists, Count };
+    // list of what a mask and hidden faces hold, the points Smooth has walked (Walk), the lay's own lists and the coarse surfaces' points (Sparse) are needed, they never go: whoever drops his corners still has the boxes, so they are not among the corners.
+    enum class Kind : uint8_t { Rest, Corners, Copies, Boxes, Ahead, RayBoxes, Weights, Walk, Lists, Sparse, Count };
 
     static PictureMemory& shared() {
         static PictureMemory one;
