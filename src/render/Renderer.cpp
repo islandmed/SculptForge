@@ -6772,6 +6772,7 @@ bool Renderer::setCardRun(uint32_t id, const CardRun& all, std::span<const SymCo
         if (s.id == id && !s.fresh && !s.micro && !s.outOfMemory && s.patches.empty()) slot = &s;
     const auto kinds = cardKinds();
     const auto kind = std::find(kinds.begin(), kinds.end(), run.kind);
+    framespans::Span fits("drag: does its layout still fit");
     if (!slot || copies.empty() || kind == kinds.end() || fit == 0) return off();
     if (at == CardRunAt::Press) {
         if (shares && (grabId_ != id || !grab_.fits(slot->order))) return off();
@@ -6785,12 +6786,15 @@ bool Renderer::setCardRun(uint32_t id, const CardRun& all, std::span<const SymCo
             cardKept_.begin(slot->order.clusters().size());
         else cardKept_.end();
     } else if (grabId_ != id || !grab_.steps() || !grab_.fits(slot->order)) return false;
+    fits.end();
+    framespans::Span reached("drag: which clusters it reaches");
     if (at == CardRunAt::NewStart && cardKept_.on()) cardSeen_ -= std::min(cardSeen_, run.before - cardLanded_); // (the places are the drag's: a lay changes nothing in them)
     else if (at == CardRunAt::NewStart) grab_.restartSteps(), cardSeen_ = 0;
     cardLanded_ = run.before;
     grab_.reachSteps(slot->bounds, cardReaches(run, copies, cardSeen_));
     cardMost_ = run.kind->most(run, copies.size());
     cardSeen_ = run.whole;
+    reached.end();
     if (cardKept_.on()) {
         CardRun part = run;
         const size_t each = run.kind->step.size(), to = cardKept_.to() - std::min(cardKept_.to(), run.before), fresh = run.whole - std::min(to, run.whole);
@@ -6808,7 +6812,7 @@ bool Renderer::setCardRun(uint32_t id, const CardRun& all, std::span<const SymCo
         if (!cardKept_.take(slot->order, [&](uint32_t c) { return grab_.reaches(c); }, {slot->vao, slot->grid.origin, slot->grid.step}, kCardUnit, fresh)) return off();
         std::vector<glm::vec4> open = stretch(run.whole, run.count());
         open[1].z = float(CardKept::kWide);
-        cardKept_.bind();
+        { SF_SPAN("drag: kept places bound"); cardKept_.bind(); }
         sendCardNumbers(open);
         return true;
     }

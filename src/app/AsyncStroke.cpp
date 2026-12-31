@@ -1322,6 +1322,7 @@ bool App::ghostSurface(const glm::vec3& origin, const glm::vec3& dir, glm::vec3&
 }
 
 void App::buildGhost() {
+    SF_SPAN("what is drawn over the model");
     ghostHeadValid_ = false;
     renderer_.setScreenStroke(GhostStroke()); // (set again below when this frame's dabs draw on the screen)
     const uint32_t id = doc_.meshKey(doc_.activePart); // (the renderer's slot: linked Parts share it)
