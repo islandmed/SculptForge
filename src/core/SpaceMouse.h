@@ -12,6 +12,7 @@
 
 #include <glm/glm.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <string>
@@ -111,6 +112,22 @@ private:
     std::array<float, kSmAxes> last_{};
     float still_ = 0.0f;
     std::array<bool, kSmAxes> gone_{}; // axes taken as let go: zero until that very axis changes
+};
+
+// Until when a wheel event counts as the driver's echo: kSpaceMouseEchoHold after the cap was last stirred. All times
+// are seconds on one clock, the events' own (a frame that takes long handles its events late, and counting from the
+// last frame let the driver's last scrolls through: a tilt zoomed the view).
+class SpaceMouseEchoHold {
+public:
+    // The cap's axis `i` read `value` (-1 .. 1) at `at`: letting go is an event too, and the hold counts from it.
+    void axis(int i, float value, double at, const SpaceMouseReportWatch& watch, const SpaceMouseSettings& s);
+    void stirred(double at) { last_ = std::max(last_, at); } // seen stirred at `at` (a held cap sends no events)
+    bool holds(double at) const { return at - last_ < double(kSpaceMouseEchoHold); } // a wheel event of time `at`
+    void reset() { *this = SpaceMouseEchoHold(); }
+
+private:
+    std::array<float, kSmAxes> axes_{}; // as the events told them
+    double last_ = -1e9;
 };
 
 // An axis value (-1 .. 1) after the dead zone: 0 inside it, rescaled so the rest of the travel still reaches 1.

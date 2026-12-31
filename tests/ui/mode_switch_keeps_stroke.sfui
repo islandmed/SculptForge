@@ -148,6 +148,66 @@ key ctrl+z
 wait_value undo_steps == 0 30
 wait_idle 30
 
+# Line Gradient
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2
+expect_value stroke_draining == 1
+action paint.line_gradient
+expect_value gradient_armed == 1
+wait_value undo_steps == 2 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value gradient_armed == 1
+expect_value moved_max < $ref*0.02
+action paint.line_gradient
+expect_value gradient_armed == 0
+key ctrl+z
+wait_value undo_steps == 1 30
+key ctrl+z
+wait_value undo_steps == 0 30
+wait_idle 30
+
+# Capture from view
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2
+expect_value stroke_draining == 1
+action brush.capture_view
+expect_value capture_armed == 1
+wait_value undo_steps == 2 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value capture_armed == 1
+expect_value moved_max < $ref*0.02
+key escape
+expect_value capture_armed == 0
+key ctrl+z
+wait_value undo_steps == 1 30
+key ctrl+z
+wait_value undo_steps == 0 30
+wait_idle 30
+
+# The Eyedropper
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2
+expect_value stroke_draining == 1
+action color.eyedropper
+expect_value eyedropper_armed == 1
+wait_value undo_steps == 2 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value eyedropper_armed == 1
+expect_value moved_max < $ref*0.02
+key escape
+expect_value eyedropper_armed == 0
+key ctrl+z
+wait_value undo_steps == 1 30
+key ctrl+z
+wait_value undo_steps == 0 30
+wait_idle 30
+
 # Another level: the command waits for both strokes
 stroke 0.30 0.30 0.60 0.32 0.3
 expect_value stroke_draining == 1

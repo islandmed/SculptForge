@@ -41,6 +41,11 @@ import uuid
 # Seconds a script may take: ctest gives a ui test 300; a test with its own ctest TIMEOUT sets SF_UI_TIMEOUT a little
 # under it (ui_mode_matrix_*: 600, its eight shards 1-2 min each on a loaded CI runner).
 TIMEOUT = int(os.environ.get("SF_UI_TIMEOUT", "290"))
+# A cold app that prints nothing for STALL_S seconds is sampled where the system can (macOS), at most 3 times a run. STALLS is set by
+# cmd_client and cmd_serve: BUILD/ui-stalls.
+STALL_S = float(os.environ.get("SF_UI_STALL_S", "60"))
+SAMPLE = "/usr/bin/sample" if sys.platform == "darwin" and os.path.exists("/usr/bin/sample") else ""
+STALLS = ""
 IDLE_EXIT = 900  # a pool nobody used for this long stops (a ctest run that never reached the cleanup)
 # A server used to grow by ~50 MB per script it ran (7-8 GB after ~150 on the 4-core runner: two of them ran its 16 GB out, and
 # the kernel's OOM kill ended the whole T0 job, exit 143). Two causes, both fixed: Renderer::shutdown left the screenshot
@@ -98,18 +103,70 @@ def ending(code):
     return f"exception 0x{code:08x}" if code >= 0xC0000000 else ""  # (Windows)
 
 
+def sample_stall(pid, args, said, limit):
+    """What a silent app is doing (macOS `sample`: every thread's stack, 1 s long, every 10 ms; reading the names took it over 7 s on an M1), into STALLS/<test>-<n>.txt, which CI uploads
+    with the second tries whatever the verdict. Returns the line for the test's output."""
+    name = os.path.basename(os.path.normpath(args[args.index("--ui-out") + 1])) if "--ui-out" in args[:-1] else ""
+    name = re.sub(r"[^A-Za-z0-9_.-]", "_", name or os.path.basename(script_of(args) or "app"))
+    os.makedirs(STALLS, exist_ok=True)
+    n = 1
+    while os.path.exists(path := os.path.join(STALLS, f"{name}-{n}.txt")):
+        n += 1
+    try:
+        p = subprocess.run([SAMPLE, str(pid), "1", "10", "-mayDie", "-file", "/dev/stdout"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, timeout=limit)
+        text = p.stdout.decode("utf-8", "replace")
+    except subprocess.TimeoutExpired as e:
+        text = (e.stdout or b"").decode("utf-8", "replace") + f"\n(sample did not end in {limit:.0f} s)\n"
+    except OSError as e:
+        text = f"(no sample: {e})\n"
+    home = os.path.expanduser("~")
+    if len(home) > 1:
+        text = text.replace(home, "~")  # (a public artifact: no user name)
+    last = said.rstrip().rsplit("\n", 1)[-1] if said.strip() else "(nothing yet)"
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(f"{name}: silent for {STALL_S:g} s; its last line: {last}\n\n{text}")
+    return f"warm_ui: the app said nothing for {STALL_S:g} s: what it was doing is in {os.path.basename(STALLS)}/{os.path.basename(path)}\n"
+
+
 def run_cold(app, args, env, cwd, timeout=TIMEOUT):
     """(exit code, output) of one cold run, as ctest would see it. This process ends normally where the app died: ctest can't see
-    the signal then, so the output says it and the code is 128 + n."""
+    the signal then, so the output says it and the code is 128 + n. The app names its start-up steps as it reaches them
+    (StartupTimes.h), so a start that hangs says where; on macOS it is sampled too when it stays silent (sample_stall)."""
+    p = subprocess.Popen([app] + args, env={"SF_STARTUP_TIMES": "1", **env}, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         stdin=subprocess.DEVNULL)
+    chunks, heard = [], [time.monotonic()]
+
+    def read():
+        while chunk := os.read(p.stdout.fileno(), 65536):
+            chunks.append(chunk)
+            heard[0] = time.monotonic()
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    said = lambda: b"".join(chunks).decode("utf-8", "replace")
+    end, notes, asked = time.monotonic() + timeout, "", 0.0
+    while reader.is_alive() and (left := end - time.monotonic()) > 0:
+        reader.join(min(left, 1.0))
+        silent_since = max(heard[0], asked)
+        left = end - time.monotonic()
+        if SAMPLE and STALLS and notes.count("\n") < 3 and left > 5 and time.monotonic() - silent_since >= STALL_S and p.poll() is None:
+            notes += sample_stall(p.pid, args, said(), min(60.0, left - 2))
+            asked = time.monotonic()
     try:
-        p = subprocess.run([app] + args, env=env, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                           stdin=subprocess.DEVNULL, timeout=timeout)
-        code, out = p.returncode, p.stdout.decode("utf-8", "replace")
-        if how := ending(code):
-            out += f"\nwarm_ui: crashed: the app ended by {how}\n"
-        return 128 - code if code < 0 else code, out
-    except subprocess.TimeoutExpired as e:
-        return 124, (e.stdout or b"").decode("utf-8", "replace") + f"\nwarm_ui: cold run timed out after {timeout} s\n"
+        code = p.wait(max(0.0, end - time.monotonic()) if not reader.is_alive() else 0.0)
+        if reader.is_alive():  # (ended, but a child of it still holds the pipe: as before, that is no end)
+            raise subprocess.TimeoutExpired(p.args, timeout)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.wait()
+        reader.join(2)
+        return 124, said() + "\n" + notes + f"warm_ui: cold run timed out after {timeout} s\n"
+    p.stdout.close()
+    out = said() + ("\n" + notes if notes else "")
+    if how := ending(code):
+        out += f"\nwarm_ui: crashed: the app ended by {how}\n"
+    return 128 - code if code < 0 else code, out
 
 
 class Server:
@@ -334,8 +391,14 @@ def cmd_start(a):
     return 0
 
 
+def stalls_beside(pool_dir):
+    global STALLS
+    STALLS = os.path.join(os.path.dirname(os.path.abspath(pool_dir)), "ui-stalls")
+
+
 def cmd_serve(a):
     d = a.dir
+    stalls_beside(d)
     pool = Pool(a.app, d, servers_wanted())
     with open(os.path.join(d, "pool.pid.tmp"), "w") as f:
         f.write(str(os.getpid()))
@@ -390,6 +453,7 @@ def cmd_serve(a):
 def cmd_client(a):
     args = a.args[1:] if a.args[:1] == ["--"] else a.args
     d = os.path.abspath(a.dir)
+    stalls_beside(d)
     if wants_cold(args) or not pool_alive(d):
         code, output = run_cold(a.app, args, dict(os.environ), os.getcwd())
         sys.stdout.write(output)
@@ -730,6 +794,39 @@ def cmd_selftest(_):
             assert got[s][0] == 0 and "crashed" not in got[s][1] and "rerun cold" in got[s][1], got[s]
         code, out = run_cold(app, ["--ui-test", "colddies.sfui"], dict(os.environ), d)
         assert code == 137 and "warm_ui: crashed: the app ended by signal 9 (SIGKILL)" in out, (code, out)
+
+        # A cold app that hangs in its start: the step it had reached is in the log, and it was sampled while it hung (a stand-in for
+        # macOS' `sample`), at most three times; one that talks is not sampled; one whose child keeps the pipe is a timeout, not a hang here.
+        global SAMPLE, STALLS, STALL_S
+        kept = SAMPLE, STALLS, STALL_S
+        SAMPLE, STALLS, STALL_S = os.path.join(d, "fake-sample"), os.path.join(d, "ui-stalls"), 1.0
+        with open(SAMPLE, "w") as f:
+            f.write(f"#!{sys.executable}\nimport os, sys\nprint('stack of', sys.argv[1], os.path.expanduser('~') + '/x')\n")
+        os.chmod(SAMPLE, 0o755)
+        with open(app, "w") as f:
+            f.write(f"#!{sys.executable}\nimport os, subprocess, sys, time\nprint('startup 1.0 ms: GL context' if os.environ.get('SF_STARTUP_TIMES') else 'unnamed', flush=True)\n"
+                    "if 'hangs' in sys.argv[2]: time.sleep(60)\nif 'slow' in sys.argv[2]: time.sleep(30)\nif 'talks' in sys.argv[2]:\n    for _ in range(8): time.sleep(0.25); print('.', flush=True)\n"
+                    "if 'child' in sys.argv[2]: subprocess.Popen(['sleep', '8'])\n")
+        ran = {}
+        ways = {"hangs": 9.5, "talks": 20, "child": 2}
+        threads = [threading.Thread(target=lambda s=s, t=t: ran.__setitem__(s, run_cold(app, ["--ui-test", s + ".sfui", "--ui-out", "shots/" + s], dict(os.environ), d, t)))
+                   for s, t in ways.items()]
+        for t in threads: t.start()
+        for t in threads: t.join()
+        code, out = ran["hangs"]
+        assert code == 124 and "GL context" in out and "timed out after 9.5 s" in out and "ui-stalls/hangs-1.txt" in out, (code, out)
+        texts = [open(os.path.join(STALLS, n)).read() for n in sorted(os.listdir(STALLS)) if n.startswith("hangs-")]
+        assert len(texts) in (2, 3) and all("last line: startup 1.0 ms: GL context" in t and "stack of" in t for t in texts), texts
+        assert not any(os.path.expanduser("~") in t for t in texts), "no home folder in a public artifact"
+        assert ran["talks"][0] == 0 and "said nothing" not in ran["talks"][1], ran["talks"]
+        assert ran["child"][0] == 124, ran["child"]
+        SAMPLE, STALLS, STALL_S = kept
+        if SAMPLE and os.environ.get("GITHUB_ACTIONS"):  # the real one, on CI's Mac: it must bring stacks, not a refusal
+            STALLS, STALL_S = os.path.join(d, "real-stalls"), 1.0
+            run_cold(app, ["--ui-test", "slow.sfui"], dict(os.environ), d, 60)
+            text = open(os.path.join(STALLS, "slow.sfui-1.txt")).read()
+            SAMPLE, STALLS, STALL_S = kept
+            assert "Call graph" in text, text[:2000]
     assert ending(-11) == ending(139) == "signal 11 (SIGSEGV)" and ending(0) == ending(1) == ending(124) == ending(255) == ""
     assert ending(0xC0000005) == "exception 0xc0000005"
     print("warm_ui.py self-test passed")

@@ -2,6 +2,7 @@
 # Strokes on the picture have no switch (here any model is a big one, SF_SCREEN_FIRST_VERTICES=1000, CMakeLists.txt). Only a crash of a session that
 # used them turns them off: for one session; after a second crash, in the next session that uses them, until SculptForge or the graphics driver is
 # another one. The status line says so. (restart = as quitting and starting again; SF_TEST_LAST_SESSION_CRASHED=1: the last session did not close.)
+# (wait_idle does not wait for a stroke that is still being laid: its landing is waited for by its count.)
 wait_idle
 expect_not "New engine: on"
 expect_value picture_strokes == 1
@@ -28,8 +29,7 @@ expect_value picture_strokes == 1
 # One crash: off for one session, on again at the start after it.
 interactive_strokes picture
 stroke 0.45 0.45 0.55 0.5 0.3
-wait_idle
-expect_value picture_strokes_laid == 1
+wait_value picture_strokes_laid == 1 60
 env SF_TEST_LAST_SESSION_CRASHED 1
 restart
 expect_status Crashed: slower strokes until restart
@@ -45,15 +45,13 @@ expect_value picture_strokes == 1
 # That session uses them and closes: they are proven, and a crash later is a first one again.
 interactive_strokes picture
 stroke 0.45 0.45 0.55 0.5 0.3
-wait_idle
-expect_value picture_strokes_laid == 2
+wait_value picture_strokes_laid == 2 60
 restart
 wait_idle
 expect_value picture_strokes == 1
 interactive_strokes picture
 stroke 0.45 0.45 0.55 0.5 0.3
-wait_idle
-expect_value picture_strokes_laid == 3
+wait_value picture_strokes_laid == 3 60
 env SF_TEST_LAST_SESSION_CRASHED 1
 restart
 expect_status Crashed: slower strokes until restart
@@ -66,8 +64,7 @@ wait_idle
 expect_value picture_strokes == 1
 interactive_strokes picture
 stroke 0.45 0.45 0.55 0.5 0.3
-wait_idle
-expect_value picture_strokes_laid == 4
+wait_value picture_strokes_laid == 4 60
 env SF_TEST_LAST_SESSION_CRASHED 1
 env SF_TEST_ENGINE_ON 1.0 | card | driver 1
 restart
@@ -93,8 +90,7 @@ expect_value picture_strokes == 1
 # Two in a row again, then another version of SculptForge.
 interactive_strokes picture
 stroke 0.45 0.45 0.55 0.5 0.3
-wait_idle
-expect_value picture_strokes_laid == 5
+wait_value picture_strokes_laid == 5 60
 env SF_TEST_LAST_SESSION_CRASHED 1
 restart
 expect_value picture_strokes == 0
@@ -104,8 +100,7 @@ wait_idle
 expect_value picture_strokes == 1
 interactive_strokes picture
 stroke 0.45 0.45 0.55 0.5 0.3
-wait_idle
-expect_value picture_strokes_laid == 6
+wait_value picture_strokes_laid == 6 60
 env SF_TEST_LAST_SESSION_CRASHED 1
 restart
 expect_status Crashed twice: slower until an update

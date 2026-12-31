@@ -535,7 +535,8 @@
 //   spacemouse_echo on|off   while the cap is pushed, the system pointer drifts and the wheel scrolls every frame, as
 //                            a SpaceMouse driver does for an app it doesn't know (3DxWare's defaults; fenix 11-06);
 //                            scroll: only the wheel, from the cap's first stir (inside the dead zone) and on for a
-//                            quarter second after it is let go (stragglers; fenix's slow tilt, 11-06)
+//                            quarter second after it is let go (stragglers; fenix's slow tilt, 11-06). scroll MS: each
+//                            of those last frames also takes MS milliseconds of real time, as on a busy machine
 //   spacemouse_unplug        unplug it
 //   expect_value spacemouse_connected (1 when the app opened it), spacemouse_moving (1 while it moves the view),
 //                            spacemouse_echo (1 while a mouse wheel would be dropped as the driver's echo)
@@ -3900,6 +3901,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "pen_x") return penAt_.x; // where the pen last was (window px): the brush ring is there (#216)
     if (name == "pen_y") return penAt_.y;
     if (name == "surface_cursor") return app_.surfaceCursorShown_ ? 1.0 : 0.0;
+    if (name == "surface_cursor_flat") return std::exchange(app_.surfaceCursorFlat_, 0); // cursors drawn flat since the last read (it resets)
+    if (name == "surface_cursor_tilt") return double(app_.surfaceCursorTilt_);           // of the last one on the surface, degrees from the view
     if (name == "size_ring_preview") return app_.sizeRingPreview_ ? 1.0 : 0.0; // the S / O pop-up's ring (#138)
     if (name == "size_ring_px") return double(app_.sizeRingPreviewPx_);
     if (name == "size_ring_value") return std::round(double(app_.sizeRingPreviewValue_) * 100.0) / 100.0;
@@ -4396,7 +4399,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     auto strayOption = [&](size_t from, float& seconds) -> std::function<void()> {
         std::function<void()> stray;
         for (size_t i = from; i < w.size(); ++i) {
-            if (w[i] == "lost" || w[i] == "release") continue; // (pen_drag_item's, pen_drag's)
+            if (w[i] == "lost" || w[i] == "release" || w[i].rfind("press=", 0) == 0) continue; // (pen_drag_item's, pen_drag's)
             if (w[i] == "stray" && i + 2 < w.size()) {
                 stray = [this, sx = num(i + 1, 0), sy = num(i + 2, 0)] {
                     int ww = 0, wh = 0;
@@ -7404,6 +7407,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::Snapshot: {
         run([this] {
+            latchedAtSnapshot_ = app_.latchedForTest(), brushAtSnapshot_ = app_.pressIsBrushForTest();
             basePositions_ = app_.doc_.mesh.positions;
             baseNormals_ = app_.doc_.mesh.normals;
             baseTexels_ = hasTexture(app_.doc_.mesh) ? app_.doc_.mesh.texture->pixels : std::vector<uint8_t>{};
@@ -7640,6 +7644,9 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         const std::function<void()> strayEvent = strayOption(5, seconds);
         const bool release = std::find(w.begin() + 5, w.end(), "release") != w.end(); // Alt let go halfway, key-up and all
         auto released = std::make_shared<bool>(false);
+        float p0 = 0.5f, p1 = 0.5f; // press=P0,P1: the pen's pressure from its touch to its lift
+        for (size_t i = 5; i < w.size(); ++i)
+            if (w[i].rfind("press=", 0) == 0) std::sscanf(w[i].c_str() + 6, "%f,%f", &p0, &p1);
         auto ends = std::make_shared<std::pair<ImVec2, ImVec2>>();
         run([this, ends, x0, y0, x1, y1] {
             int ww = 0, wh = 0;
@@ -7660,7 +7667,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 app_.handleEvent(e);
             }
             return ImVec2(ends->first.x + (ends->second.x - ends->first.x) * u, ends->first.y + (ends->second.y - ends->first.y) * u);
-        }, 0.5f, 0.5f, false, false, seconds, strayEvent);
+        }, p0, p1, false, false, seconds, strayEvent);
         wait(0.1f);
         break;
     }
@@ -8332,9 +8339,10 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::SpacemouseEcho: {
         if (!need(1)) return false;
-        run([this, mode = w[1]] {
+        run([this, mode = w[1], slow = std::clamp(int(num(2, 0)), 0, 1000)] {
             spaceMouseEcho_ = mode == "on";
             spaceMouseScrollEcho_ = mode == "scroll";
+            spaceMouseSlowMs_ = slow;
             scrollMomentumLeft_ = 0.0f;
         });
         break;
@@ -8618,6 +8626,7 @@ void Demo::spaceMouseEchoFrame(float dt) {
             scrollMomentumLeft_ -= dt;
             if (scrollMomentumLeft_ <= 0.0f) return;
             scrollMomentum_ *= 0.95f;
+            if (spaceMouseSlowMs_ > 0) SDL_Delay(Uint32(spaceMouseSlowMs_)); // (a slow machine: the frame before this scroll)
         }
         SDL_Event e{};
         e.type = SDL_EVENT_MOUSE_WHEEL;

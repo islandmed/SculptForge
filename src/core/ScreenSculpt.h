@@ -149,6 +149,9 @@ public:
     };
     // `of` (below 0: not there) asked once a point, whoever asks: the planes' points and the pen's ray share the answers. A point's own asker one at a time.
     static Weight askedOnce(Weight of, size_t points);
+    // The order a plane's sums go in, to the bit, for points of the set of one in 2^level of a mesh of n: by point number; where the rows of 2^level are few, row by row
+    // and within one its own point before its halves'. (`room`, `other`: anything, for the next time too.)
+    static void inOrder(std::vector<uint32_t>& points, uint32_t level, size_t n, std::vector<uint64_t>& room, std::vector<uint64_t>& other);
     void ground(const Mesh& mesh, const Press& press, Taken* taken = nullptr) {
         pairs_ = press.twins;
         ground(mesh, press.each, press.brush ? &*press.brush : nullptr, press.weight, press.edges, press.shown, taken, press.twins.get(), press.imageWeight);
@@ -360,8 +363,13 @@ public:
     // (tests) What the last gather() took through the dabs, and how many of those it found in reach.
     struct Gathered {
         size_t asked = 0, reached = 0;
+        size_t walks = 0, lists = 0; // since the stroke began: walks through the model's boxes, and lists made from them
     };
     Gathered gathered() const { return gathered_; }
+    static inline bool walkAnew = false; // tests: a walk of its own for every list
+    static bool inSet(uint32_t v, uint32_t step, size_t n);      // (tests) whether point v of n is in the set of that step
+    static bool walkBrings(uint32_t v, uint32_t step, size_t n); // ... and whether a walk for that set brings it
+    static inline std::vector<std::vector<uint32_t>>* heard = nullptr; // tests: of every gather() the list, those of it looked at, and those under the brush
     class Picker {
     public:
         virtual ~Picker() = default;
@@ -380,7 +388,7 @@ public:
             float otherWeight = 1.0f;                    // the same two for a mirrored stroke's image (Press::imageWeight, imageAtReach)
             glm::vec3 otherLean{0.0f};
         };
-        virtual Stands point(uint32_t v) = 0;
+        virtual Stands point(uint32_t v) = 0; // (this and place(): on several threads at once, each for points of its own, once ask() has had them)
         virtual glm::vec3 place(uint32_t v) = 0; // its x alone
         // These are next, each once: made ready on all threads, their normals only where they are within `radius` of `centre` now.
         virtual void ask(std::span<const uint32_t> points, const glm::vec3& centre, float radius) = 0;
@@ -585,17 +593,32 @@ private:
         float radius = 0.0f;
         uint32_t step = 0; // of `around`
         size_t dabs = 0;
+        // What the last walk through the boxes found, of a set finer than was asked for: every coarser one lies in it, so a dab that looks for its set, the same one shown
+        // again and the whole one after it make their lists from here. Good for that ball only, until a dab is laid.
+        struct Walked {
+            std::vector<uint32_t> points; // (in no order; of twins the lower one, for both)
+            glm::vec3 at{0.0f};
+            float radius = 0.0f; // 0: none
+            float reach = 0.0f;  // of the dab it was made for
+            uint32_t step = 0;
+            size_t dabs = 0;
+        } walked;
         std::shared_ptr<const Twins> twins; // with an image: `around` is also those near the place's image, and no point without its twin
         std::vector<uint32_t> twin;         // where in `around` that is; itself: none
         Ground near;        // of the dab in hand
+        std::vector<uint64_t> sorting, sortedTo; // (room for gather())
+        std::vector<uint32_t> taken;
+        std::vector<uint8_t> here;
     } asking_;
     std::shared_ptr<const Twins> pairs_; // (while ground() runs: for asking_)
-    void gather(const glm::vec3& center, float reach, uint32_t step); // asking_.near for a dab there: that set
+    // asking_.near for a dab there: that set. False, and nothing asked yet: it lists more than `most`. `finer`: by how many steps the set may still grow for this dab.
+    bool gather(const glm::vec3& center, float reach, uint32_t step, size_t most, uint32_t finer);
     Gathered gathered_;
     // How many of the mesh's points a plane is made of: one of 2^(step / 4) or so (Step, in the .cpp), so that at least kEnough of them lie under the brush and few
     // more, or all there are; the sets lie in one another, and a dab begins with the last one's. (A big brush has hundreds of thousands under it, and each one's normal is worth half a microsecond.)
     static constexpr uint32_t kNoStep = ~0u;
     uint32_t planeStep_ = kNoStep; // none yet: the first dab finds it
+    float planeShare_ = 1.0f;      // of the points listed for the last whole dab, those under it
     struct Under {
         size_t on = 0, there = 0; // points under the brush, and under its image
         bool all = false;         // the mesh has no more there
