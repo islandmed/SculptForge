@@ -247,7 +247,8 @@ public:
     void closeSplash(); // the start-up splash goes (the main window drew its first frame, or start-up failed)
     // Redraw on demand (#14): the interactive loop sleeps in SDL_WaitEventTimeout until an event, a background
     // job or an animation needs a new frame. UI tests and recordings (runRecording) draw every frame as before.
-    bool backgroundBusy(bool thumbnails = true) const; // a background job runs (also the UI tests' wait_idle)
+    // A background job runs (also the UI tests' wait_idle). names: every one that does, added to the list.
+    bool backgroundBusy(bool thumbnails = true, std::vector<const char*>* names = nullptr) const;
 
     ActionRegistry& actions() { return actions_; }
     UiLayout& layout() { return layout_; }
@@ -4528,6 +4529,7 @@ private:
     // ---- Library (B): Library, thumbnails, pickers ----
     LibraryBrowser libraryBrowser_;
     ThumbnailCache thumbs_;
+    const char* busyHeld_ = nullptr; // (UI tests: hold_busy) this entry of backgroundBusy says busy
     friend struct PickerUi;
     friend void drawAlphaGrid(App&, GridMode);
     friend void drawMaterialGrid(App&, GridMode);

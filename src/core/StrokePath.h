@@ -40,8 +40,13 @@ struct PathDab {
     // never taken for the next one's. Symmetry copies of a dab are the one dab. 0: never queued.
     uint64_t number = 0;
     float share = 1.0f; // the way since the dab before it, in whole steps (addSample's `parts`)
+    bool part = false;  // ... and not the step's last: it lays nothing, it only shows (DabQueue::popFolded)
     bool keep = false; // of a stroke that waited and replays at once: never thinned out of the queue
 };
+
+// The parts of a step on the picture: about a pixel each (two at the most), so a slow pen's tip is shown close behind it. None under a pixel. Not so
+// many that ScreenSculpt::pen takes a part for the whole (it takes what is within a thousandth of one as whole).
+inline int picturePartsOf(float spacing) { return std::clamp(int(spacing), 1, 256); }
 
 class StrokePath {
 public:
@@ -119,6 +124,7 @@ public:
                     const float u = (done == parts ? way : std::max(way, 0.0f)) / len; // (a smaller brush by now: the dab itself lies a hair behind, as ever)
                     PathDab d;
                     d.share = float(done) / float(parts) - given_;
+                    d.part = done != parts;
                     given_ = done == parts ? 0.0f : float(done) / float(parts);
                     d.x = ax + sx * u;
                     d.y = ay + sy * u;
@@ -207,6 +213,19 @@ public:
     PathDab pop() {
         PathDab d = q_.front();
         q_.pop_front();
+        return d;
+    }
+
+    // As pop, for the picture: a part that has another dab waiting behind it gives that one its way and is not run. The picture is shown once a frame, so
+    // only the newest tip is seen, and a slow machine that is behind makes one call a whole dab. `folded` counts those not run.
+    PathDab popFolded(size_t& folded) {
+        PathDab d = pop();
+        while (d.part && !q_.empty() && !q_.front().stamp) {
+            const float way = d.share;
+            d = pop();
+            d.share += way;
+            ++folded;
+        }
         return d;
     }
 
