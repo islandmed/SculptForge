@@ -1939,6 +1939,56 @@ TEST(screen_sculpt_places_asked_of_the_mesh_stay_where_a_dab_has_too_few_points)
         }
 }
 
+// A stroke's first plane: its coarsest set only counted, or made a plane of as well. The same dabs, to the bit, and the same points moved by them.
+TEST(screen_sculpt_a_first_set_only_counted_gives_the_same_dabs) {
+    struct Back { // (whatever a check does)
+        size_t enough = ScreenSculpt::kEnough;
+        ~Back() { ScreenSculpt::kEnough = enough, ScreenSculpt::countFirst = true; }
+    } back;
+    const Hills h(0.09f, 0.0f, true);
+    SymCopy copy;
+    copy.m[2][2] = -1.0f;
+    const auto twins = ScreenSculpt::twins(h.mesh, copy);
+    BVH tree;
+    tree.build(h.mesh);
+    const PicturePickFrom from = pickFrom(h.v, glm::distance(glm::vec3(glm::inverse(h.v.view)[3]), glm::vec3(0.0f)), 0.5f);
+    size_t counted = 0;
+    // (Of some 600 that go along under this brush: enough of them, and too few, so that the mesh is asked for more after the count.)
+    for (const size_t enough : {size_t(200), size_t(2000)})
+        for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease, BrushType::Flatten})
+            for (const bool mirrored : {false, true})
+                for (const bool asked : {true, false}) {
+                    ScreenSculpt::kEnough = enough;
+                    std::vector<ScreenSculpt::OnMesh> dabs[2];
+                    std::vector<uint32_t> points[2];
+                    std::vector<glm::vec3> moves[2];
+                    for (const int first : {0, 1}) {
+                        ScreenSculpt::countFirst = first == 1;
+                        const size_t before = ScreenSculpt::countedOut;
+                        ScreenSculpt pic;
+                        CHECK(pic.begin(h.v, h.depth));
+                        if (mirrored) CHECK(pic.mirror(copy));
+                        else pic.roam();
+                        ScreenSculpt::Press press{8, h.dab(brush, -0.3f, 0.0f), {}, false, {}, {}, {}};
+                        if (mirrored) press.twins = twins;
+                        pic.ground(h.mesh, press);
+                        if (asked) pic.pickWith(std::make_shared<PicturePick>(from, h.mesh, tree));
+                        h.stroke(pic, brush, 0.0f);
+                        for (int i = 0; i < 3; ++i) CHECK(pic.dab(h.dab(brush, i % 2 ? 0.35f : -0.35f, 0.3f))); // (jumps: each begins from the coarsest again)
+                        dabs[first] = pic.onMesh(nullptr, nullptr);
+                        ScreenSculpt::Scratch scratch;
+                        if (mirrored) scratch.twins = twins.get();
+                        pic.lay(h.mesh, scratch, points[first], moves[first]);
+                        if (first) counted += ScreenSculpt::countedOut - before;
+                        else CHECK(ScreenSculpt::countedOut == before);
+                    }
+                    CHECK(sameDabs(dabs[0], dabs[1]));
+                    CHECK(!points[0].empty() && points[0] == points[1] && moves[0] == moves[1]);
+                }
+    std::printf("  %zu first sets left after they were counted\n", counted);
+    CHECK(counted >= 32); // (one a stroke at least)
+}
+
 // A mirrored stroke asks the mesh where the pen touches, as a plain one does, the mesh told both sides' dabs: places and finished mesh held against today's mirrored
 // brush, beside the same stroke from the picture alone and beside the plain one. On waves that are the same, to the bit, on both sides of the mirror.
 TEST(screen_sculpt_a_mirrored_stroke_asks_the_mesh_where_the_pen_touches) {

@@ -7,3 +7,4 @@ fixed: The first stroke on a heavy model answers sooner: the graphics card is ma
 - SF_PICTURE_AHEAD=begun compares what was begun ahead with what the press makes, to the bit; begun-old never throws it away (the control).
 - core/ScreenSculpt, Taken::makeRoom: room for the first dab's copies of the points that go along (36 bytes a point) is made while the pen rests, 2.4 MB a frame; the press only fills it.
 - app/ScreenFirst.cpp, screenFirstGather(): the model's connected pieces before that room, and with a mirror on too: it was refused as a whole there, so a stroke right after the mirror was turned off waited up to 20 ms for them.
+- core/ScreenSculpt, planeUnder(): the first, coarsest set of a stroke's first plane is only counted (countOn): it was nearly always too coarse, and its normals and its plane were made for nothing.
