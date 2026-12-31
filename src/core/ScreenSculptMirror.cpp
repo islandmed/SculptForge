@@ -106,6 +106,34 @@ std::vector<ScreenSculpt::Stroke> ScreenSculpt::strokes() const {
     return all;
 }
 
+size_t ScreenSculpt::gridOff() const {
+    if (!grid_) return 0;
+    const Grid& g = *grid_;
+    ScreenSculpt own; // (as surfaceIn() has it: a grid of its own, filled from the list alone)
+    own.v_ = v_, own.back_ = back_, own.ortho_ = ortho_, own.f_ = f_, own.d0_ = d0_, own.vp_ = vp_;
+    own.z0_ = z0_, own.takes_ = takes_, own.aside_ = aside_, own.earlier_ = strokes(), own.roams_ = true;
+    own.grid_ = std::make_shared<Grid>();
+    Grid& o = *own.grid_;
+    o.step = g.step, o.nx = g.nx, o.ny = g.ny, o.tx = g.tx, o.tiles.resize(g.tiles.size());
+    own.know({0, 0, g.nx, g.ny});
+    const auto same = [](const Grid::Point& a, const Grid::Point& b) {
+        return std::memcmp(&a.at, &b.at, sizeof a.at) == 0 && std::memcmp(&a.n, &b.n, sizeof a.n) == 0 && std::memcmp(&a.now, &b.now, sizeof a.now) == 0;
+    };
+    size_t off = 0;
+    for (int by = 0; by < g.ny; ++by)
+        for (int bx = 0; bx < g.nx; ++bx) {
+            const auto& tile = g.tiles[size_t(by / kTile) * size_t(g.tx) + size_t(bx / kTile)];
+            if (!tile) continue;
+            const Grid::Block& a = tile[size_t(by % kTile) * kTile + size_t(bx % kTile)];
+            if (!a.kind) continue;
+            const Grid::Block& b = o.block(bx, by);
+            off += !same(a.first, b.first);
+            for (int i = 1; a.rest && i < g.step * g.step; ++i)
+                if (bx * g.step + i % g.step < v_.width && by * g.step + i / g.step < v_.height) off += !same(a.rest[size_t(i)], b.rest[size_t(i)]);
+        }
+    return off;
+}
+
 glm::vec3 ScreenSculpt::seenAt(const glm::vec3& p) const {
     const glm::vec4 c = vp_ * glm::vec4(p, 1.0f);
     if (!(c.w > 0.0f)) return glm::vec3(kOutside);

@@ -326,6 +326,8 @@ public:
         SymCopy copy;
     };
     std::vector<Stroke> strokes() const;
+    // (tests) How many points this stroke has at hand are not, to the bit, what the dabs of strokes() make of them from the start: place or direction.
+    size_t gridOff() const;
     // What a frame has to draw: the dabs since the last call, in order. With `twice` each moves a point by offset(p, image, ...): its own move and its image's,
     // both from where the point lay before this dab.
     struct News {

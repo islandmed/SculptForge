@@ -317,3 +317,59 @@ TEST(screen_sculpt_waiting_strokes_move_the_mesh_by_their_dabs_mirrored) {
 TEST(screen_sculpt_a_mirrored_stroke_begun_before_its_twins_lands_near_its_picture) {
     for (BrushType b : {BrushType::Standard, BrushType::Clay, BrushType::Trim, BrushType::SharpCrease}) waitingIsTheDabs(b, false, 0.0f, false, false, true, true);
 }
+
+namespace {
+
+// A push out along the dabs' plane that goes by where the surface faces: a rule that reads the normal, so it is carried at every dab.
+struct Leaning : ScreenSculpt::Rule {
+    Leaning() { normals = true; }
+    glm::vec3 offset(const ScreenSculpt::OnMesh& d, const ScreenSculpt::Point& p) const override {
+        const float t = 1.0f - glm::distance(p.x, d.kernel.center) / d.kernel.r;
+        if (!(t > 0.0f)) return glm::vec3(0.0f);
+        return d.kernel.areaNormal * (d.kernel.r * 0.06f * t * t * std::max(glm::dot(p.normal, d.kernel.areaNormal), 0.0f));
+    }
+};
+
+} // namespace
+
+// The points a stroke moves as it goes and the same points worked out from its dabs afterwards (what the next stroke does) are the same to the bit. A dab
+// turns the normal of a point just beyond it, where its move begins beside the point.
+TEST(screen_sculpt_a_stroke_on_the_picture_keeps_what_its_dabs_make_of_a_point_again) {
+    Mesh m = makeQuadSphere(200, 2.0f);
+    m.clearDirty();
+    ScreenSculpt::View v;
+    v.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 4.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    v.proj = glm::perspective(0.62f, float(kWide) / float(kHigh), 0.1f, 10.0f), v.width = kWide, v.height = kHigh;
+    std::vector<float> depth(size_t(kWide) * kHigh, 1.0f);
+    const glm::mat4 back = glm::inverse(v.proj * v.view);
+    for (int y = 0; y < kHigh; ++y)
+        for (int x = 0; x < kWide; ++x) {
+            const glm::vec4 b = back * glm::vec4((float(x) + 0.5f) / kWide * 2.0f - 1.0f, (float(y) + 0.5f) / kHigh * 2.0f - 1.0f, 1.0f, 1.0f);
+            const glm::vec3 o(0.0f, 0.0f, 4.0f), d = glm::normalize(glm::vec3(b) / b.w - o);
+            const float od = glm::dot(o, d), q = od * od - glm::dot(o, o) + 1.0f;
+            if (q < 0.0f) continue;
+            const glm::vec4 c = v.proj * v.view * glm::vec4(o + d * (-od - std::sqrt(q)), 1.0f);
+            depth[size_t(y) * kWide + size_t(x)] = c.z / c.w * 0.5f + 0.5f;
+        }
+    const auto rule = std::make_shared<const Leaning>();
+    for (const bool ruled : {false, true})
+        for (const float radius : {40.0f, 130.0f}) { // (a point for every pixel, and points apart)
+            std::vector<ScreenSculpt> pics(2);
+            for (size_t k = 0; k < pics.size(); ++k) {
+                if (k == 0) CHECK(pics[0].begin(v, depth));
+                else pics[k].beginOn(pics[k - 1]);
+                pics[k].roam();
+                if (k == 0) pics[0].ground(m, 1);
+                for (int i = 0; i < 40; ++i) {
+                    ScreenSculpt::Dab d;
+                    d.x = kWide * 0.42f + 3.0f * float(i % 20), d.y = kHigh * 0.5f + 5.0f * float(k) + float(i % 3), d.radius = radius, d.strength = 1.0f, d.share = 0.5f;
+                    d.brush = ruled ? BrushType::Standard : BrushType::Clay;
+                    if (ruled) d.rule = rule;
+                    pics[k].dab(d);
+                }
+                const size_t off = pics[k].gridOff();
+                std::printf("  %s, %.0f px, stroke %zu: %zu points not as the dabs make them\n", ruled ? "a rule" : "Clay", double(radius), k + 1, off);
+                CHECK(off == 0);
+            }
+        }
+}
