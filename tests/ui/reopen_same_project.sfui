@@ -25,6 +25,16 @@ expect_text 2000 x 2000 x 2000 mm
 click "File##palette.file"
 expect_text Export size: 2000 x 2000 x 2000 mm
 key escape
+# What an export writes has the reopened one's size too: read back, it is the same ball.
+run save_obj path=reopen_same.obj
+run open path=reopen_same.obj
+wait_idle 30
+wait 0.3
+click "Tool##palette.tool"
+expect_text 2000 x 2000 x 2000 mm
+run open path=reopen_same.sfproj
+wait_idle 30
+wait 0.3
 # Find Problems: what was checked was the other model.
 click "Tool##palette.tool"
 click "Geometry##tool.geometry"
@@ -34,11 +44,23 @@ run open path=reopen_same.sfproj
 wait_idle 30
 wait 0.3
 expect_text The mesh changed: check again
-# The first stroke on the reopened one is unsaved work like any other.
+# The first stroke on the reopened one is unsaved work like any other: the timed autosave comes for it, as it did for the same
+# stroke on the one before.
+autosave_minutes 1
+stroke 0.46 0.46 0.54 0.50
+wait_idle 30
+app_tick 61
+expect_value autosave_file == 1
+run save_project path=reopen_same_2.sfproj
+run open path=reopen_same.sfproj
+wait_idle 30
+app_tick
+expect_value autosave_file == 0
 stroke 0.46 0.46 0.54 0.50
 wait_idle 30
 expect_value dirty == 1
 expect_value undo_steps == 1
-app_background
+app_tick 30
+expect_value autosave_file == 0
+app_tick 31
 expect_value autosave_file == 1
-app_foreground

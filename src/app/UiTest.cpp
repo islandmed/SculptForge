@@ -500,6 +500,7 @@
 //   recovery_card            the Welcome back card (after a crash) with made-up details and a picture of the view; its buttons touch no files
 //   crashed                  as a start after a crash: the scene is autosaved, a new sphere replaces it and the card is offered
 //   app_background / app_tick / app_finish   the app's own way to the background, autosave tick and quit (UI tests skip them)
+//   app_tick SECONDS         ... a tick that many seconds after the one before (the timed autosave)
 //   app_ask_quit             as the window's close button: asks about unsaved work, then would close (value quitting; the test runs on)
 //   dab_hang N|off           the N-th dab from now on the stroke thread hangs; off: it goes on, and none hangs
 //   save_then quit|COMMAND   as Save in that question, at once, and what was to follow it
@@ -6013,7 +6014,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::AppBackground:
     case StepVerb::AppTick:
     case StepVerb::AppFinish: {
-        run([this, verb = found->second] {
+        run([this, verb = found->second, dt = num(1, 0.0f)] {
             app_.projectTest_ = true;
             if (verb == StepVerb::AppBackground) {
 #ifndef SF_IOS // SDL's own call, as Android's pause makes it: it reaches the app only through its watcher (AppLifecycle.cpp). (Not
@@ -6023,7 +6024,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 app_.saveForBackground();
 #endif
             }
-            else if (verb == StepVerb::AppTick) app_.tickProject(0.0f);
+            else if (verb == StepVerb::AppTick) app_.tickProject(dt);
             else app_.finishProject();
             app_.projectTest_ = false;
         });
