@@ -204,6 +204,10 @@ private:
 
     App& app_;
     std::vector<Step> steps_;
+    // What App::backgroundBusy names, and the real time since when without a pause: looked at once a frame, for a wait_idle that fails.
+    std::vector<std::pair<const char*, std::chrono::steady_clock::time_point>> busySince_;
+    void noteBusy();
+    std::string busyText() const;
     size_t step_ = 0;
     float stepTime_ = 0.0f;
     // SF_UI_PROFILE=1 (docs/testing-flow.md): the real time each script line took, printed when the script ends.

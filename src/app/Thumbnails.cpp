@@ -104,6 +104,10 @@ size_t ThumbnailCache::runningThreads() const {
 
 bool ThumbnailCache::busy() const { return !queue_.empty() || !jobs_.empty() || !renders_.empty(); }
 
+std::string ThumbnailCache::workLeft() const {
+    return std::to_string(queue_.size()) + " waiting, " + std::to_string(jobs_.size()) + " being made, " + std::to_string(renders_.size()) + " to draw";
+}
+
 ImTextureID ThumbnailCache::request(const std::string& key, Producer produce, bool diskCache) {
     auto it = entries_.find(key);
     if (it != entries_.end()) {
