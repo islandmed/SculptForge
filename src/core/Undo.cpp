@@ -171,6 +171,12 @@ UndoBatchScope::UndoBatchScope(bool join)
     : id_(join && gBatch.load() ? gBatch.load() : nextUndoSeq()), previous_(gBatch.exchange(id_)) {}
 UndoBatchScope::~UndoBatchScope() { gBatch = previous_; }
 
+// A million counts apart: a history would need that many steps to reach the next one's numbers.
+uint64_t UndoStack::freshRevision() {
+    static std::atomic<uint64_t> histories{0};
+    return ++histories << 20;
+}
+
 void UndoStack::push(UndoRecord record) {
     if (record.empty()) return;
     record.seq = nextUndoSeq();
@@ -355,6 +361,8 @@ void UndoStack::clear() {
     undo_.clear();
     redo_.clear();
     retainedBase_ = 0;
+    revision_ = freshRevision();
+    microRevisions_ = 0;
     if (listener) listener->undoCleared();
 }
 

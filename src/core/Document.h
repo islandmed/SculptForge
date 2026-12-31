@@ -59,7 +59,7 @@ struct PartData {
     int activeLayer = -1;
     std::string bridgeName;
     bool bvhDirty = false;
-    uint64_t cleanRevision = 0;
+    uint64_t cleanRevision = undo.revision(); // (a new history is as good as saved until its first step)
     std::vector<QRemeshGuide> qremeshGuides; // QRemesh Guides (core/QRemeshGuides.h)
     PrimitiveState primitive; // the settings of a Part from Append, while its mesh is still the generated one (core/PrimitiveKit.h)
     uint32_t key = 0;
@@ -497,7 +497,7 @@ struct Document {
     }
 
 private:
-    uint64_t cleanRevision_ = 0, cleanSplatsVersion_ = 0;
+    uint64_t cleanRevision_ = undo.revision(), cleanSplatsVersion_ = 0;
     uint32_t nextPartId_ = 2;
     uint32_t nextFolderId_ = 1;
     uint32_t newPartId(Part& p); // gives `p` the next id (and its data that key when it has none)

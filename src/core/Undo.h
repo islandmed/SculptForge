@@ -288,7 +288,7 @@ class Timeline;
 class UndoStack {
     friend class Timeline; // moves steps between undo and redo without applying them (core/Timeline.h)
 public:
-    UndoStack() = default;
+    UndoStack() : revision_(freshRevision()) {}
     UndoStack(UndoStack&&) = default; // move-only (records own mesh snapshots)
     UndoStack& operator=(UndoStack&&) = default;
     UndoStack(const UndoStack&) = delete;
@@ -332,7 +332,10 @@ public:
     // Forgets what was undone (and a Sculpt Timeline's side branches). For a change the history does not record (a Parametric slider reshaping the figure):
     // redoing across it would write old positions onto the new shape.
     void dropRedo();
-    // Bumped by every push, undo and redo (unsaved-changes tracking).
+    // Bumped by every push, undo and redo (unsaved-changes tracking, and the key of whatever is worked out from the mesh).
+    // Every new or cleared history starts at a number no other one in this process had: counted from 0 each time, the same
+    // project opened again had the count of the one before it, and its size line, Mesh Check and more stayed the old model's.
+    // Never 0, and never kept in a file.
     uint64_t revision() const { return revision_; }
     // revision() without the pushes, undos and redos of microOnly() steps: changes when the base mesh may have (#184: a
     // stroke on a micro level re-counted Merge by Distance over every base point, ~300 ms at its end on 2.6M points).
@@ -360,10 +363,11 @@ public:
 
 private:
     static void apply(UndoRecord& r, Mesh& mesh, BVH& bvh);
+    static uint64_t freshRevision();
     void enforceBudget();
 
     std::deque<UndoRecord> undo_, redo_;
-    uint64_t revision_ = 0, microRevisions_ = 0, retainedBase_ = 0;
+    uint64_t revision_, microRevisions_ = 0, retainedBase_ = 0;
     size_t droppedPending_ = 0, droppedTotal_ = 0;
     bool lastStepOver_ = false, overPending_ = false, poseLostPending_ = false;
 };

@@ -1024,7 +1024,9 @@ bool Timeline::load(Document& doc, const std::vector<uint8_t>& in, std::string* 
         if (t->nodes_[k].parent != k - 1) return fail("The history file is damaged");
     UndoStack& s = doc.undo;
     s.listener.reset();
+    const uint64_t revision = s.revision_, micro = s.microRevisions_;
     doc.clearHistory(); // (a new history: checkpoints made on the one it replaces must not point into it)
+    s.revision_ = revision, s.microRevisions_ = micro; // (the model stays as it is: a project just opened is still saved)
     // Fresh step numbers, in path order (the file keeps none): they never repeat, and a step number means one step.
     for (uint32_t k = 1; k < count; ++k) records[k]->seq = nextUndoSeq();
     t->path_.resize(pathLen);
