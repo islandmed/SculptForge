@@ -1,4 +1,4 @@
-# cold (the number of points that counts as heavy is read once per process)
+# cold (the number of points that counts as heavy and SF_PICTURE_SYMMETRY are read once per process)
 # As turn_while_catching_up: a second and a third turn while the dabs still come, and a save.
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=4
@@ -62,6 +62,7 @@ wait_value picture_dabs_waiting == 0 60
 wait_value picture_strokes_waiting == 0 60
 wait_value stroke_draining == 0 60
 wait_idle 30
+expect_value picture_strokes_before == 0
 remember mesh_state_hash asisx
 run undo
 wait_idle 30
