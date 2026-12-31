@@ -1,0 +1,186 @@
+# cold (the number of points that counts as heavy and SF_PICTURE_SYMMETRY are read once per process)
+# Two mirrored strokes pressed before the mirrored points' list is there; the second is still under the pen when the first has landed and made the list.
+# (SF_PICTURE_TWINS=0: no list made at rest. CMakeLists.txt: SF_PICTURE_SYMMETRY=1.)
+run ui_look look=classic layout=classic
+interactive_strokes picture
+env SF_PICTURE_TWINS 0
+
+# First with the list there from the start: the second of these very strokes is done again beside the pen, so what follows does come that way.
+env SF_PICTURE_TWINS 1
+env SF_PICTURE_LAY_AHEAD 1
+run new_sphere subdivisions=4
+wait 0.2
+camera 0 0
+key f
+wait_idle
+expect_value symmetry_x == 1
+brush_size 60
+click "Standard##brush.standard"
+wait 0.3
+wait_value picture_twins_ready == 1 60
+remember mesh_state_hash none
+remember picture_press_twins had
+remember picture_strokes_redone again
+remember picture_strokes_again_ahead beside
+env SF_MOVE_LAY_MS held
+pen_press 0.46 0.50 0.6
+pen_sample 0.48 0.50 0.6
+pen_sample 0.50 0.50 0.6
+pen_sample 0.52 0.50 0.6
+pen_sample 0.54 0.50 0.6
+pen_sample 0.56 0.50 0.6
+pen_lift
+pen_press 0.53 0.40 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.53 0.43 0.6
+pen_sample 0.53 0.46 0.6
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+expect_value picture_press_twins == $had+1
+env SF_MOVE_LAY_MS held
+pen_sample 0.53 0.49 0.6
+pen_sample 0.53 0.52 0.6
+pen_sample 0.53 0.55 0.6
+pen_sample 0.53 0.58 0.6
+pen_lift
+# (its lay ends the doing-again with the dab in hand: on a quick machine before the first one)
+wait_value picture_dabs_again_ahead > 0 30
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 2
+expect_value picture_strokes_redone == $again+1
+expect_value picture_strokes_again_ahead == $beside+1
+expect_value mesh_state_hash != $none
+expect_value mesh_mirror_gap_x < 0.0000001
+env SF_PICTURE_TWINS 0
+
+# What may be done again beside the pen lacks the list, so it is not taken: the lay does the whole stroke again, with the list.
+env SF_PICTURE_LAY_AHEAD 1
+run new_sphere subdivisions=4
+wait 0.2
+camera 0 0
+key f
+wait_idle
+expect_value symmetry_x == 1
+brush_size 60
+click "Standard##brush.standard"
+wait 0.3
+expect_value picture_twins_ready == 0
+remember mesh_state_hash none
+remember picture_press_twins had
+remember picture_strokes_redone again
+remember picture_strokes_again_ahead beside
+env SF_MOVE_LAY_MS held
+pen_press 0.46 0.50 0.6
+pen_sample 0.48 0.50 0.6
+pen_sample 0.50 0.50 0.6
+pen_sample 0.52 0.50 0.6
+pen_sample 0.54 0.50 0.6
+pen_sample 0.56 0.50 0.6
+pen_lift
+pen_press 0.53 0.40 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.53 0.43 0.6
+pen_sample 0.53 0.46 0.6
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+expect_value picture_press_twins == $had
+env SF_MOVE_LAY_MS held
+pen_sample 0.53 0.49 0.6
+pen_sample 0.53 0.52 0.6
+pen_sample 0.53 0.55 0.6
+pen_sample 0.53 0.58 0.6
+pen_lift
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 2
+expect_value picture_strokes_redone == $again+2
+expect_value picture_strokes_again_ahead == $beside
+remember mesh_state_hash two
+expect_value mesh_state_hash != $none
+expect_value mesh_mirror_gap_x < 0.0000001
+# The next one has the list and finds its pairs.
+expect_value picture_twins_ready == 1
+pen_press 0.47 0.44 0.6
+pen_sample 0.50 0.46 0.6
+pen_sample 0.53 0.48 0.6
+pen_sample 0.56 0.50 0.6
+pen_lift
+wait_value strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait 0.3
+expect_value picture_press_twins == $had+1
+expect_value mesh_mirror_gap_x < 0.0000001
+remember mesh_state_hash three
+
+# The same with nothing beside the pen: the same model to the bit.
+env SF_PICTURE_LAY_AHEAD 0
+run new_sphere subdivisions=4
+wait 0.2
+camera 0 0
+key f
+wait_idle
+expect_value symmetry_x == 1
+brush_size 60
+click "Standard##brush.standard"
+wait 0.3
+expect_value picture_twins_ready == 0
+remember mesh_state_hash none
+remember picture_press_twins had
+remember picture_strokes_redone again
+remember picture_strokes_again_ahead beside
+env SF_MOVE_LAY_MS held
+pen_press 0.46 0.50 0.6
+pen_sample 0.48 0.50 0.6
+pen_sample 0.50 0.50 0.6
+pen_sample 0.52 0.50 0.6
+pen_sample 0.54 0.50 0.6
+pen_sample 0.56 0.50 0.6
+pen_lift
+pen_press 0.53 0.40 0.6
+expect_value picture_strokes_waiting == 1
+pen_sample 0.53 0.43 0.6
+pen_sample 0.53 0.46 0.6
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+expect_value picture_press_twins == $had
+env SF_MOVE_LAY_MS held
+pen_sample 0.53 0.49 0.6
+pen_sample 0.53 0.52 0.6
+pen_sample 0.53 0.55 0.6
+pen_sample 0.53 0.58 0.6
+pen_lift
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait 0.3
+expect_value undo_steps == 2
+expect_value picture_strokes_redone == $again+2
+expect_value picture_strokes_again_ahead == $beside
+expect_value mesh_state_hash == $two
+expect_value mesh_state_hash != $none
+expect_value mesh_mirror_gap_x < 0.0000001
+# The next one has the list and finds its pairs.
+expect_value picture_twins_ready == 1
+pen_press 0.47 0.44 0.6
+pen_sample 0.50 0.46 0.6
+pen_sample 0.53 0.48 0.6
+pen_sample 0.56 0.50 0.6
+pen_lift
+wait_value strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait 0.3
+expect_value picture_press_twins == $had+1
+expect_value mesh_mirror_gap_x < 0.0000001
+expect_value mesh_state_hash == $three
+env SF_PICTURE_LAY_AHEAD 1
+env SF_PICTURE_TWINS 1
