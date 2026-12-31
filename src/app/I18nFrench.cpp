@@ -10255,9 +10255,9 @@ constexpr Entry kFrench[] = {
     {"This file is empty.",
      "Ce fichier est vide."},
     {"This file couldn't be read. If it is in the cloud, download it to this device first.",
-     "Impossible de lire ce fichier. S’il est dans le cloud, téléchargez-le d’abord sur cet appareil."},
+     "Impossible de lire ce fichier. S'il est dans le cloud, téléchargez-le d'abord sur cet appareil."},
     {"This is the file as it was picked. The version you saved in SculptForge is still under File > Open Recent.",
-     "Voici le fichier tel que vous l’avez choisi. La version enregistrée dans SculptForge se trouve toujours dans Fichier > Ouvrir récents."},
+     "Voici le fichier tel que vous l'avez choisi. La version enregistrée dans SculptForge se trouve toujours dans Fichier > Ouvrir récents."},
 };
 
 } // namespace
