@@ -895,17 +895,19 @@ private:
     int layer_ = -1;
     UndoRecord record_;
     struct Places { // keepPlaces: where record_.positions' points were, in its order; in the pictures' account as long as they are here
-        std::unique_ptr<glm::vec3[]> at;
-        size_t room = 0, count = 0;
-        Places() = default;
-        Places(Places&& o) noexcept : at(std::move(o.at)), room(std::exchange(o.room, 0)), count(std::exchange(o.count, 0)) {}
-        Places& operator=(Places&& o) noexcept {
-            if (this != &o) drop(), at = std::move(o.at), room = std::exchange(o.room, 0), count = std::exchange(o.count, 0);
-            return *this;
-        }
-        ~Places() { drop(); }
+        struct Back { // the core's own function, carried along: the Python module has this header but not the core, and an account of its own would be the wrong one
+            using Give = void (*)(glm::vec3*, size_t);
+            Give give;
+            size_t room;
+            Back() : give(nullptr), room(0) {} // (written out: defaults at the members don't count yet inside Sculptor)
+            Back(Give g, size_t r) : give(g), room(r) {}
+            void operator()(glm::vec3* p) const { give(p, room); }
+        };
+        std::unique_ptr<glm::vec3[], Back> at;
+        size_t count = 0;
+        size_t room() const { return at ? at.get_deleter().room : 0; }
         bool make(size_t points);
-        void drop();
+        void drop() { at.reset(), count = 0; }
     } places_;
     // A bit per vertex: recorded in record_'s positions / mask / colours (cleared from those lists).
     std::vector<uint64_t> touched_, masked_, colored_;

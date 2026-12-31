@@ -1334,18 +1334,15 @@ void Sculptor::moveVertices(Mesh& mesh, BVH& bvh, std::span<const uint32_t> vert
 
 bool Sculptor::Places::make(size_t points) {
     drop();
-    at.reset(new (std::nothrow) glm::vec3[points]); // (not filled: displaceAll writes them, each thread its own part)
-    if (!at) return false;
-    room = points;
-    PictureMemory::shared().add(PictureMemory::Kind::Places, std::ptrdiff_t(room * sizeof(glm::vec3)));
+    glm::vec3* const p = new (std::nothrow) glm::vec3[points]; // (not filled: displaceAll writes them, each thread its own part)
+    if (!p) return false;
+    PictureMemory::shared().add(PictureMemory::Kind::Places, std::ptrdiff_t(points * sizeof(glm::vec3)));
+    const auto give = [](glm::vec3* old, size_t room) {
+        delete[] old;
+        PictureMemory::shared().add(PictureMemory::Kind::Places, -std::ptrdiff_t(room * sizeof(glm::vec3)));
+    };
+    at = {p, Back{give, points}};
     return true;
-}
-
-void Sculptor::Places::drop() {
-    if (!at) return;
-    PictureMemory::shared().add(PictureMemory::Kind::Places, -std::ptrdiff_t(room * sizeof(glm::vec3)));
-    at.reset();
-    room = count = 0;
 }
 
 bool Sculptor::keepPlaces(size_t points) {
@@ -1493,7 +1490,7 @@ void Sculptor::displaceAll(Mesh& mesh, std::span<const uint32_t> verts, std::spa
     rec.values.resize(base + blockFirst_.back());
     const bool layered = !mesh.layers.empty();
     const float weight = mesh.layerTargetWeight(layer_);
-    if (places_.at && (base != 0 || blockFirst_.back() > places_.room)) places_.drop(); // (they would not be all: takeBack says no)
+    if (places_.at && (base != 0 || blockFirst_.back() > places_.room())) places_.drop(); // (they would not be all: takeBack says no)
     glm::vec3* const places = places_.at.get();
     if (places) places_.count = blockFirst_.back();
     poolFor(n, [&](size_t b, size_t e) {
