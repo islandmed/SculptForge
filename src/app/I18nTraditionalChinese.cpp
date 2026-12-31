@@ -8827,7 +8827,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"This file is empty.",
      "這個檔案是空的。"},
     {"This file couldn't be read. If it is in the cloud, download it to this device first.",
-     "無法讀取這個檔案。如果它在雲端，請先下載到這部裝置。"},
+     "無法讀取這個檔案。如果它存放在網路上，請先下載到這部裝置。"},
     {"This is the file as it was picked. The version you saved in SculptForge is still under File > Open Recent.",
      "這是你選取的原始檔案。你在 SculptForge 中儲存的版本仍在「檔案 > 開啟最近使用的檔案」中。"},
 };

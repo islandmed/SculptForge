@@ -8828,7 +8828,7 @@ constexpr Entry kSimplifiedChinese[] = {
     {"This file is empty.",
      "这个文件是空的。"},
     {"This file couldn't be read. If it is in the cloud, download it to this device first.",
-     "无法读取这个文件。如果它在云端，请先下载到这台设备。"},
+     "无法读取这个文件。如果它保存在网络上，请先下载到这台设备。"},
     {"This is the file as it was picked. The version you saved in SculptForge is still under File > Open Recent.",
      "这是你选取的原始文件。你在 SculptForge 中保存的版本仍在“文件 > 打开最近使用的文件”中。"},
 };
