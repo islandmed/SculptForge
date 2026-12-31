@@ -34,8 +34,15 @@ drag_frames 0.44 0.48 0.48 0.50 8 fourth
 wait_value picture_strokes_waiting == 4 30
 expect_value picture_press_waits == $none
 
+# So small that too few points lie under it for this view too: by the drawing alone, and no wait either.
+brush_size 12
+wait 0.3
+drag_frames 0.44 0.45 0.47 0.47 8 fifth
+wait_value picture_strokes_waiting == 5 30
+expect_value picture_press_waits == $none
+
 env SF_MOVE_LAY_MS 0
 wait_value picture_strokes_waiting == 0 90
 wait_value stroke_draining == 0 60
 wait_idle 60
-expect_value undo_steps == 4
+expect_value undo_steps == 5
