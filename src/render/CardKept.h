@@ -44,9 +44,10 @@ public:
 
     // A drag begins, on a mesh of so many clusters.
     void begin(size_t clusters) { kept_.assign(clusters, 0), to_ = 0, on_ = true; }
+    void behind() { to_ = 0; } // the next drag, from where all steps of this one left the points
     void end() { on_ = false; }
     bool on() const { return on_; }
-    size_t to() const { return to_; } // the drag's steps that are in the places, counted from its first
+    size_t to() const { return to_; } // the last drag's steps that are in the places, counted from its first
 
     using Points = CardKeptPoints;
     // Takes in the clusters the drag now reaches (from the mesh: no step up to here has moved them), then the steps of the numbers on cardUnit, `steps` of them.

@@ -63,6 +63,18 @@ std::vector<glm::vec4> cardNumbers(const CardRun& run, std::span<const SymCopy> 
     return out;
 }
 
+std::vector<glm::vec4> cardNumbers(std::span<const CardDrag> drags) {
+    std::vector<glm::vec4> out;
+    size_t last = 0;
+    for (const CardDrag& d : drags) {
+        const std::vector<glm::vec4> own = cardNumbers(d.run, d.copies, nullptr, d.kind);
+        if (!out.empty()) out[last + 1].w = float(out.size());
+        last = out.size();
+        out.insert(out.end(), own.begin(), own.end());
+    }
+    return out;
+}
+
 CardPoint cardPoint(const CardRun& run, const Mesh& mesh, uint32_t v) {
     CardPoint p;
     p.start = mesh.positions[v];

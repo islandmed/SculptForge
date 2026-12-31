@@ -382,7 +382,9 @@ public:
     // each point takes of it (cardShares), sent by setGrabMore just before; null: all of it. False: the card can't, the mesh takes it as it goes.
     // NewStart: its first steps are on the mesh and the card has their points, the list goes on without them.
     // A list longer than the card holds is drawn as far as it fits. False: this Part can't (its layout changed, a card without room for the weights).
-    enum class CardRunAt { Press, GoesOn, NewStart };
+    // Behind: another drag begins while the last one, done but not on the card's points yet, is still drawn. False: not these two (weights, numbers per point
+    // or a map of their own; more steps than the card holds); nothing has changed then, and the next one waits for the points.
+    enum class CardRunAt { Press, GoesOn, NewStart, Behind };
     bool setCardRun(uint32_t id, const CardRun& run, std::span<const SymCopy> copies, CardRunAt at, const GrabField* shares = nullptr);
     // setGrab over several frames (first: a new one): a call takes about `ms`; until Done nothing is drawn by it. steps: a table of shares for setCardRun.
     GrabWeights::Sent setGrabMore(uint32_t id, const GrabField& field, bool first, double ms, bool steps = false);
@@ -1051,11 +1053,16 @@ private:
     CardKept cardKept_;                       // (... each point after the drag's whole steps)
     uint32_t cardAhead_ = 0;
     bool cardWanted_ = false;
+    bool cardBehind(uint32_t id, const CardRun& next, size_t room); // setCardRun(Behind): what is drawn so far is kept as it is
     void sendCardNumbers(const std::vector<glm::vec4>& data);
     const GrabField* cardShares_ = nullptr;   // (... the points' weights, if they have some)
     size_t cardLanded_ = 0;                   // (CardRun::before, as last told)
     size_t cardSeen_ = 0;                     // steps whose clusters are marked for good
     float cardMost_ = 0.0f;                   // how far a point may have gone
+    float cardMostBefore_ = 0.0f;             // (... in the drags before the last)
+    std::vector<CardDrag> cardBefore_;        // done, drawn before the last one (without kept places: those have them)
+    CardDrag cardLast_;                       // the last one, as last told
+    bool cardWhole_ = false;                  // (... all of it fitted)
     bool waitsFor(uint32_t id) const { return !waitHidden_ && !waiting_.data.empty() && id == waitId_; }
     void bindWaiting(uint32_t id, GLint on);
     ClusterBounds drawnBounds(const MeshSlot& s, uint32_t cluster, const ClusterBounds& b) const;

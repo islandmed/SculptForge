@@ -91,9 +91,16 @@ struct CardRun {
 std::span<const CardKind* const> cardKinds();
 
 // The numbers as the card gets them: [0] steps, copies, numbers of a head, of a step | [1] the kind, the radius of the weights (0: every point goes whole)
-// | each copy's head | step after step, in each copy after copy.
+// | each copy's head | step after step, in each copy after copy. [1].w: where the numbers of the drag behind it begin (0: it is the last).
 constexpr size_t kCardHead = 2;
 std::vector<glm::vec4> cardNumbers(const CardRun& run, std::span<const SymCopy> copies, const GrabField* shares, int kind);
+// Drags one behind the other, each begun where the one before it left the surface: with its own radius, head and copies.
+struct CardDrag {
+    CardRun run;
+    std::vector<SymCopy> copies;
+    int kind = 0;
+};
+std::vector<glm::vec4> cardNumbers(std::span<const CardDrag> drags);
 
 // Takes x through the list by `numbers` (the card's loop, line by line: render/CardShader.cpp). `v`: the point, for its share. `way`: d x / d start.
 void cardMove(const CardRun& run, std::span<const glm::vec4> numbers, const GrabField* shares, uint32_t v, CardPoint p, glm::vec3& x, glm::mat3* way);

@@ -4,6 +4,7 @@
 // What the graphics card draws of a drag of steps against what the mesh gets of it (core/CardSteps.h), point by point: every kind the app has and the tests'
 // own one (tests/CardProbe.h), with and without symmetry and weights. In pixels of a ball 1800 high (the largest window): 95 % within 0.5, none over 2.
 // And a long drag whose steps are worked out once each (render/CardKept.h) against all of them worked anew: none over 0.05, and one wrong step is seen.
+// And a second drag behind the first, before the mesh has either: chained, in the kept places, and laid one after the other.
 #include "../CardProbe.h"
 
 #include "core/Commands.h"
@@ -235,6 +236,64 @@ int kept() {
             ok = ok && keep.to() == drag.whole && drag.whole >= 300 && first > 500 && began < reached && close != wrong;
             std::printf("kept places, %zu steps, %zu copies%s: %zu clusters, then %zu of %zu, %zu points, %zu to the bit, worst %.4f px, %.3f degrees%s\n", drag.count(), copies.size(), wrong ? ", ONE STEP WRONG" : "", began, reached, bounds.size(), moved, same,
                         worst, turned, ok ? "" : "  FAILED");
+            bad += !ok;
+            card.dropSteps();
+        }
+    // Two drags: the second with another radius, over what the first has pulled up. Wrong: the second begun from the mesh, as if the first were not there.
+    for (const bool x : {false, true})
+        for (const bool wrong : {false, true}) {
+            ElasticPath one, two;
+            one.begin(glm::vec3(0.4f, 0.0f, std::sqrt(0.84f)), 0.3f, KelvinletSettings{});
+            one.dragTo(glm::vec3(0.45f, 0.35f, 1.0f), 0.9f), one.dragTo(glm::vec3(0.2f, 0.4f, 1.05f), 0.7f);
+            two.begin(glm::vec3(0.3f, 0.3f, 1.0f), 0.18f, KelvinletSettings{});
+            two.dragTo(glm::vec3(0.35f, -0.1f, 1.1f), 0.9f), two.dragTo(glm::vec3(0.02f, -0.05f, 1.0f), 0.8f);
+            Document d = makeDoc(ball);
+            std::vector<CardDrag> drags;
+            for (const ElasticPath* p : {&one, &two}) drags.push_back({p->run(), d.sculptor.cardCopies(d.mesh, d.bvh, Symmetry{x, false, false}, glm::vec3(0.4f, 0.0f, 0.9f), p->run().radius), 0});
+            std::vector<glm::vec4> chained[2], once[2];
+            std::vector<glm::vec4> list = cardNumbers(drags);
+            const size_t second = size_t(list[1].w);
+            if (wrong) list = cardNumbers(std::span<const CardDrag>(drags).last(1)); // (what is drawn if the link is lost)
+            send(list);
+            draw(chained);
+            bool ok = second > 0 && card.setSteps(drags[0].run, order, false) && keep.ready(order.size());
+            keep.begin(order.clusters().size());
+            for (const CardDrag& g : drags) { // (as Renderer::cardBehind: the first with the step the pen was in when it lifted)
+                if (&g != drags.data()) keep.behind();
+                card.reachSteps(bounds, cardReaches(g.run, g.copies));
+                send(cardNumbers(g.run, g.copies, nullptr, 0));
+                ok = ok && keep.take(order, [&](uint32_t c) { return card.reaches(c); }, {vao, grid.origin, grid.step}, 0, g.run.count());
+            }
+            CardRun none = drags[1].run;
+            none.steps.clear(), none.whole = 0;
+            std::vector<glm::vec4> open = cardNumbers(none, drags[1].copies, nullptr, 0);
+            open[1].z = float(CardKept::kWide);
+            send(open);
+            keep.bind();
+            draw(once);
+            for (const CardDrag& g : drags) {
+                d.sculptor.beginStroke(d.mesh, "Card");
+                d.sculptor.layCard(d.mesh, d.bvh, g.run, g.copies);
+                d.undo.push(d.sculptor.endStroke());
+            }
+            std::vector<float> off;
+            float apart = 0.0f;
+            for (uint32_t c = 0; c < bounds.size(); ++c) {
+                if (!card.reaches(c)) continue;
+                const auto& k = order.clusters()[c];
+                for (size_t s = k.firstVertex; s < k.firstVertex + k.vertexCount && s < order.size(); ++s) {
+                    const glm::vec3 a(chained[0][s]), b(once[0][s]), laid = d.mesh.positions[from[s]];
+                    if (laid == ball.positions[from[s]] && b == a) continue;
+                    apart = std::max(apart, glm::distance(a, b) * kPixels);
+                    if (!(glm::distance(a, b) < 1e3f)) apart = 1e9f; // (not a number)
+                    off.push_back(glm::distance(b, laid) * kPixels);
+                }
+            }
+            std::sort(off.begin(), off.end());
+            const bool lies = off.size() > 500 && off[off.size() * 95 / 100] <= 0.5f && off.back() <= 2.0f;
+            ok = ok && lies && (apart <= 0.05f) != wrong && d.undo.undoCount() == 2;
+            std::printf("two drags, %zu copies%s: %zu + %zu steps, %zu points, kept against chained %.4f px, against the mesh p95 %.4f, worst %.4f%s\n", drags[0].copies.size(), wrong ? ", THE FIRST LOST" : "",
+                        drags[0].run.count(), drags[1].run.count(), off.size(), apart, off.empty() ? 0.0f : off[off.size() * 95 / 100], off.empty() ? 0.0f : off.back(), ok ? "" : "  FAILED");
             bad += !ok;
             card.dropSteps();
         }

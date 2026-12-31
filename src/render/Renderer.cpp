@@ -6753,7 +6753,12 @@ bool Renderer::setCardRun(uint32_t id, const CardRun& all, std::span<const SymCo
     // or, for a kind that keeps its steps open, at the lift. Never all of it on the main thread. (SF_CARD_NUMBERS: tests, a card that holds so few.)
     const char* v = std::getenv("SF_CARD_NUMBERS");
     const size_t room = size_t(std::max(std::min(v && *v ? std::atoi(v) : INT_MAX, int(gl::maxTextureBufferTexels())), 0));
-    const size_t each = all.kind ? copies.size() * all.kind->step.size() : 0, fixed = all.kind ? kCardHead + copies.size() * all.kind->head.size() : 0;
+    const auto numbers = [](const CardRun& r, size_t n) { return kCardHead + n * (r.kind->head.size() + r.steps.size()); };
+    if (at == CardRunAt::Press) cardBefore_.clear(), cardMostBefore_ = 0.0f, cardWhole_ = false;
+    if (at == CardRunAt::Behind && (copies.empty() || !all.kind || !cardBehind(id, all, room > numbers(all, copies.size()) ? room - numbers(all, copies.size()) : 0))) return false;
+    size_t taken = 0; // (by the drags before)
+    for (const CardDrag& d : cardBefore_) taken += numbers(d.run, d.copies.size());
+    const size_t each = all.kind ? copies.size() * all.kind->step.size() : 0, fixed = all.kind ? taken + kCardHead + copies.size() * all.kind->head.size() : 0;
     const size_t fit = each > 0 && room > fixed ? (room - fixed) / each : 0;
     CardRun part;
     if (all.kind && all.count() > fit) {
@@ -6765,6 +6770,7 @@ bool Renderer::setCardRun(uint32_t id, const CardRun& all, std::span<const SymCo
     const auto off = [&] {
         grab_.drop();
         grabId_ = 0;
+        cardBefore_.clear(), cardWhole_ = false;
         return false;
     };
     const MeshSlot* slot = nullptr;
@@ -6792,7 +6798,9 @@ bool Renderer::setCardRun(uint32_t id, const CardRun& all, std::span<const SymCo
     else if (at == CardRunAt::NewStart) grab_.restartSteps(), cardSeen_ = 0;
     cardLanded_ = run.before;
     grab_.reachSteps(slot->bounds, cardReaches(run, copies, cardSeen_));
-    cardMost_ = run.kind->most(run, copies.size());
+    cardMost_ = cardMostBefore_ + run.kind->most(run, copies.size());
+    cardLast_.run = run, cardLast_.copies.assign(copies.begin(), copies.end()), cardLast_.kind = int(kind - kinds.begin());
+    cardWhole_ = !part.kind;
     cardSeen_ = run.whole;
     reached.end();
     if (cardKept_.on()) {
@@ -6816,9 +6824,48 @@ bool Renderer::setCardRun(uint32_t id, const CardRun& all, std::span<const SymCo
         sendCardNumbers(open);
         return true;
     }
-    sendCardNumbers(cardNumbers(run, copies, cardShares_, int(kind - kinds.begin())));
+    if (cardBefore_.empty()) sendCardNumbers(cardNumbers(run, copies, cardShares_, int(kind - kinds.begin())));
+    else {
+        cardBefore_.push_back(cardLast_);
+        sendCardNumbers(cardNumbers(cardBefore_));
+        cardBefore_.pop_back();
+    }
     return true;
 }
+
+// The last drag is done (the pen is up): what it still had open goes nowhere from here on, and the next one begins where it left the points.
+bool Renderer::cardBehind(uint32_t id, const CardRun& next, size_t room) {
+    const CardDrag& last = cardLast_;
+    const auto plain = [](const CardRun& r) { return r.kind && r.kind->own == 0 && !r.own && !r.map; };
+    if (room == 0 || grabId_ != id || !grab_.steps() || cardShares_ || !cardWhole_ || !plain(last.run) || !plain(next)) return false;
+    const MeshSlot* slot = nullptr;
+    for (const MeshSlot& s : slots_)
+        if (s.id == id && !s.fresh && !s.micro && !s.outOfMemory && s.patches.empty()) slot = &s;
+    if (!slot || !grab_.fits(slot->order)) return false;
+    if (cardKept_.on()) {
+        if (!next.kind->pieces || !cardKept_.ready(slot->order.size())) return false; // (its steps are not worked out one by one | no room: asked before the card gets other numbers)
+        const size_t each = last.run.kind->step.size(), all = last.run.count(), to = std::min(cardKept_.to() - std::min(cardKept_.to(), last.run.before), all);
+        if (to < all) {
+            CardRun rest = last.run;
+            rest.steps.assign(last.run.steps.begin() + std::ptrdiff_t(to * each), last.run.steps.end());
+            sendCardNumbers(cardNumbers(rest, last.copies, nullptr, last.kind));
+            gl::ActiveTexture(GL_TEXTURE0 + GLenum(kCardUnit));
+            gl::BindTexture(GL_TEXTURE_BUFFER, cardTexture_);
+            gl::ActiveTexture(GL_TEXTURE0);
+            if (!cardKept_.take(slot->order, [&](uint32_t c) { return grab_.reaches(c); }, {slot->vao, slot->grid.origin, slot->grid.step}, kCardUnit, all - to)) return false;
+        }
+        cardKept_.behind();
+    } else {
+        size_t all = kCardHead + last.copies.size() * (last.run.kind->head.size() + last.run.steps.size());
+        for (const CardDrag& d : cardBefore_) all += kCardHead + d.copies.size() * (d.run.kind->head.size() + d.run.steps.size());
+        if (all > room / 2) return false; // (the next one has a way to go yet)
+        cardBefore_.push_back(last);
+    }
+    cardMostBefore_ = cardMost_;
+    cardSeen_ = cardLanded_ = 0;
+    return true;
+}
+
 void Renderer::sendCardNumbers(const std::vector<glm::vec4>& data) {
     SF_SPAN("drag: numbers to the card");
     if (!cardBuffer_) {

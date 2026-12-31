@@ -77,9 +77,9 @@ void cardShare(int c, float radius, out float w, out vec3 slope) {
         return;
     }
 }
-void cardMove(inout vec3 x, inout vec3 n) {
-    vec4 how = cardNumber(0), what = cardNumber(1);
-    int steps = int(how.x), copies = int(how.y), head = int(how.z), size = int(how.w), kind = int(what.x), first = 2 + copies * head;
+void cardDrag(int at, inout vec3 x, inout vec3 n) { // (at: where its numbers begin)
+    vec4 how = cardNumber(at), what = cardNumber(at + 1);
+    int steps = int(how.x), copies = int(how.y), head = int(how.z), size = int(how.w), kind = int(what.x), first = at + 2 + copies * head;
     float held = what.y, share = 1.0; // (held: the radius when points have weights of their own, else 0)
     vec3 slope = vec3(0.0);
     if (held > 0.0) {
@@ -95,7 +95,7 @@ void cardMove(inout vec3 x, inout vec3 n) {
         if (share <= 0.0 && slope == vec3(0.0)) continue;
         vec3 u = vec3(0.0);
         mat3 G = mat3(0.0);
-        cardKind(kind, 2 + c * head, first + i * size, p, x, F, u, G);
+        cardKind(kind, at + 2 + c * head, first + i * size, p, x, F, u, G);
         if (u == vec3(0.0) && G == mat3(0.0)) continue;
         x += u * share;
         F += (G * F) * share + outerProduct(u, slope);
@@ -105,6 +105,13 @@ void cardMove(inout vec3 x, inout vec3 n) {
     vec3 m = cross(F[1], F[2]) * n.x + cross(F[2], F[0]) * n.y + cross(F[0], F[1]) * n.z;
     float len = length(m);
     if (len > 1e-12) n = m / len;
+}
+void cardMove(inout vec3 x, inout vec3 n) { // each drag from where the one before it left the point
+    int at = 0;
+    do {
+        cardDrag(at, x, n);
+        at = int(cardNumber(at + 1).w);
+    } while (at > 0);
 }
 )";
 

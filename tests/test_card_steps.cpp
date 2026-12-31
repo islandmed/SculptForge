@@ -98,6 +98,20 @@ TEST(card_steps_laid_is_what_the_numbers_say) {
             }
 }
 
+TEST(card_steps_of_two_drags_stand_one_behind_the_other) {
+    std::vector<CardDrag> drags;
+    for (const Symmetry& sym : {kX, kNone}) drags.push_back({cardGrabRun(), symmetryCopies(sym), 0});
+    drags[1].run.steps.resize(2 * drags[1].run.kind->step.size());
+    const std::vector<glm::vec4> first = cardNumbers(drags[0].run, drags[0].copies, nullptr, 0), second = cardNumbers(drags[1].run, drags[1].copies, nullptr, 0);
+    const std::vector<glm::vec4> alone = cardNumbers(std::span<const CardDrag>(drags).first(1));
+    CHECK(alone == first && first[1].w == 0.0f); // (one drag: the numbers it always had)
+    std::vector<glm::vec4> both = cardNumbers(drags);
+    CHECK(both.size() == first.size() + second.size());
+    CHECK(both[1].w == float(first.size()) && both[first.size() + 1].w == 0.0f);
+    both[1].w = 0.0f;
+    CHECK(std::equal(first.begin(), first.end(), both.begin()) && std::equal(second.begin(), second.end(), both.begin() + std::ptrdiff_t(first.size())));
+}
+
 TEST(card_steps_hidden_and_masked_points_stay) {
     Document d = makeDoc(makeIcosphere(5));
     const Mesh ball = d.mesh;
