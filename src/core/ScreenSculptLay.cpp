@@ -362,6 +362,13 @@ struct Step {
         const uint32_t low = std::max(level, uint32_t(std::bit_width((uint64_t(n) - 1) ^ v)));
         return has(v, n) || (uint64_t(v) & ((uint64_t(1) << low) - 1)) == 0;
     }
+    // Those brings() has besides has(): of ever coarser sets the last row's first point.
+    template <class One> void besides(size_t n, One&& one) const {
+        uint32_t last = ~0u;
+        for (uint32_t l = level; l <= 32; ++l)
+            if (const uint32_t v = uint32_t(((uint64_t(n) - 1) >> l) << l); v != last && !has(v, n)) one(last = v);
+    }
+    size_t rows(size_t n) const { return (n + (size_t(1) << level) - 1) >> level; }
     template <class One> void of(uint64_t row, size_t n, One&& one) const { // the row's points
         const uint32_t v = chosen(row, level, n);
         one(v);
@@ -383,6 +390,11 @@ struct Step {
 
 bool ScreenSculpt::inSet(uint32_t v, uint32_t step, size_t n) { return Step(step).has(v, n); }
 bool ScreenSculpt::walkBrings(uint32_t v, uint32_t step, size_t n) { return Step(step).brings(v, n); }
+void ScreenSculpt::setNames(uint32_t step, size_t n, uint64_t row, const std::function<void(uint32_t)>& one) {
+    const Step set(step);
+    for (; row < set.rows(n); ++row) set.of(row, n, one);
+    set.besides(n, one);
+}
 
 void ScreenSculpt::Taken::start(const Mesh& mesh, size_t every) {
     const uint32_t level = levelOf(every);
@@ -722,11 +734,23 @@ bool ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step, s
         Asking::Walked& w = a.walked;
         const bool same = w.radius > 0.0f && w.at == center && w.reach == reach && w.dabs == picker_->dabsLaid();
         if (walkAnew || !same || w.step > step) {
-            // A walk brings every box near the dab through the dabs so far and looks at every point in there, whatever the set. So one for all the sets this dab may ask for.
+            // A walk brings the boxes near the dab through the dabs so far and looks at every point in there, whatever the set. So one for all the sets this dab may ask for.
             // Half a reach to spare for the dabs that follow, where the last one moved little; else they ask anew whatever there is to spare.
             const size_t told = picker_->dabsLaid();
-            const float spare = told > 0 && moved(reach, told - 1) < 0.1f * reach ? 0.5f * reach : 0.0f, radius = reach + spare, from = radius + moved(radius, 0);
-            w.at = center, w.step = walkAnew ? step : step - std::min(step, finer), w.dabs = told, w.reach = reach, w.radius = 0.9999f * radius; // (a hair within what was asked, for the rounding)
+            const float spare = told > 0 && moved(reach, told - 1) < 0.1f * reach ? 0.5f * reach : 0.0f, radius = reach + spare, drift = moved(radius, 0), from = radius + drift;
+            // A walk looks at every point in the ball, millions under a wide brush, to keep some ten thousand. A coarse set names its own: where it has fewer than the ball
+            // holds, go through the set. By the numbers of points alone, never by the clock: every computer takes the same way.
+            // Where no dab has moved anything the set finds all the walk would. Else it finds those that started so far inside that they can't have left the ball,
+            // and the walk is for the rim alone: there the boxes say who counts, as they always did, so the list is the same whichever way it was made.
+            constexpr size_t kUnderBrush = 1 << 14; // (about what a set has in the ball once it is dense enough)
+            const auto fewer = [&](uint32_t s) {
+                const Step by(s);
+                return by.level > 0 && by.rows(n) <= kUnderBrush << by.level;
+            };
+            const uint32_t alone = walkAnew ? step : step - std::min(step, finer);
+            const bool still = drift == 0.0f && bySets && !walkAnew && fewer(step); // (a set goes by quickly: each its own, none finer than asked for)
+            const float known = still ? radius : bySets && !walkAnew && fewer(alone) ? 0.9999f * radius - 1.0001f * drift : 0.0f;
+            w.at = center, w.step = still ? step : alone, w.dabs = told, w.reach = reach, w.radius = 0.9999f * radius; // (a hair within what was asked, for the rounding)
             const Step all(w.step);
             const auto keep = [&](uint32_t v) {
                 uint32_t t = twins ? twins->at(mesh, v) : v;
@@ -734,14 +758,31 @@ bool ScreenSculpt::gather(const glm::vec3& center, float reach, uint32_t step, s
                 return all.brings(v, n) && (near(mesh.positions[v], from) || (t != v && near(mesh.positions[t], from))) && !loose(mesh, v);
             };
             w.points.clear();
-            picker_->within(center, radius, keep, w.points);
-            if (twins) {
+            std::vector<uint32_t> named; // (some of them the walk of the rim finds too: once in the list, sorted below)
+            if (known > 0.0f) {
+                const auto look = [&](uint32_t v, std::vector<uint32_t>& to) {
+                    const uint32_t t = twins ? twins->at(mesh, v) : v;
+                    if (t >= v && (near(mesh.positions[v], known) || (t != v && near(mesh.positions[t], known))) && !loose(mesh, v)) to.push_back(v);
+                };
+                constexpr size_t kRows = 1 << 12;
+                const size_t rows = all.rows(n);
+                std::vector<std::vector<uint32_t>> found((rows + kRows - 1) / kRows);
+                poolFor(rows, [&](size_t b, size_t e) {
+                    for (size_t row = b; row < e; ++row) all.of(row, n, [&](uint32_t v) { look(v, found[b / kRows]); });
+                }, kRows);
+                for (const auto& of : found) named.insert(named.end(), of.begin(), of.end());
+                all.besides(n, [&](uint32_t v) { look(v, named); });
+                ++gathered_.sets;
+            }
+            if (!still) picker_->within(center, radius, keep, w.points, known);
+            if (twins && !still) {
                 std::vector<uint32_t> there;
-                picker_->within(image, radius, keep, there);
+                picker_->within(image, radius, keep, there, known);
                 w.points.insert(w.points.end(), there.begin(), there.end());
                 for (uint32_t& v : w.points) v = std::min(v, twins->at(mesh, v));
             }
-            ++gathered_.walks;
+            w.points.insert(w.points.end(), named.begin(), named.end());
+            gathered_.walks += !still;
         }
         a.at = w.at, a.step = step, a.dabs = w.dabs, a.radius = w.radius;
         a.around.clear();

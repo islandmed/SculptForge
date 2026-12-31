@@ -701,7 +701,7 @@ public:
     }
     void laid(const ScreenSculpt::OnMesh& dab) override { ray_.add(dab); }
     void mirrored(const SymCopy& copy) override { ray_.mirror(copy); }
-    void within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points) override {
+    void within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points, float) override {
         tree_.queryVertices(mesh_, centre, radius, points);
         std::erase_if(points, [&](uint32_t v) { return !keep(v); });
     }

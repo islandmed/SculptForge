@@ -53,8 +53,10 @@ size_t heavyFrom() {
 
 // One of how many points of the mesh goes along with a stroke: about a million in all.
 static size_t groundEach(const Mesh& mesh) {
+    static const char* const few = std::getenv("SF_PICTURE_POINTS"); // (tests: so few are taken of a small mesh as of a heavy one)
+    static const size_t most = few ? std::max<size_t>(std::strtoul(few, nullptr, 10), 1000) : size_t(1) << 20;
     size_t each = 1;
-    while (mesh.vertexCount() / each > (size_t(1) << 20)) each *= 2;
+    while (mesh.vertexCount() / each > most) each *= 2;
     return each;
 }
 
@@ -1607,19 +1609,32 @@ bool App::viewPress(float x, float y, Uint8 button) {
     return key(Drag::Orbit);
 }
 
-// A Cut's line, rectangle, lasso, circle or next point is drawn at once: it is of the screen. The cut is asked for at the release, with the view, the shape
-// and the options of then (runCut), and waits in drainQueue_ behind what came before it.
+// A Cut's line, rectangle, lasso, circle or next point is drawn at once, and so is a hide or a mask box: it is of the screen. The command is asked for at the
+// release, with the view, the shape and the options of then (runCut, runSelection), and waits in drainQueue_ behind what came before it.
 bool App::cutPress(float x, float y, Uint8 button) {
     if (button != SDL_BUTTON_LEFT || !strokesWaiting() || drag_ != Drag::None || previewLod_ >= 0 || uiPrefs_.splitView || flying_ || spaceHeld_ || penNavButton_ || erasing() || eyedropperArmed_ || touchOrbitPress_)
         return false;
     if (heldButtonDown()) return false; // (the button that waits is still down)
+    // What moves the view: a camera key, an own drag gesture, Maya's and Blender's Alt. Without a picture viewPress leaves those to wait, and they are no box.
+    if (navMoveForPress(button) >= 0) return false;
+    if (const SDL_Keymod keys = SDL_GetModState(); keys & SDL_KMOD_ALT) {
+        if (mayaStyle() && !(keys & SDL_KMOD_SHIFT) && (!ctrlDown(keys) || (altBeforeCtrl_ && (keys & SDL_KMOD_CTRL)))) return false;
+        if (blenderStyle() && (uiPrefs_.emulate3Button || !ctrlDown(keys))) return false; // (its mask on the model too: beside the model it turns the view)
+    }
     // (what takes such a press before it, onMouseDown)
     if ((quickRemeshDragKey_ != SDLK_UNKNOWN && quickRemeshOn()) || forgesphereActive() || tubeActive() || tubeDraw_ || curvePushMode_ || polyMode_ || edgesMode_ || loopPick_ != LoopPick::Off) return false;
     settleHideLatch();
     const SDL_Keymod mod = inputMods();
     const bool placing = !cutPolyline_.empty() && !polylineIsMask_ && !refUi_.adjust && !stencil_.adjust && !gradient_.armed;
-    if (!placing && !(cutPolyline_.empty() && isCutShape(hideShape_) && ctrlDown(mod) && (mod & SDL_KMOD_SHIFT))) return false;
-    if (!facegroupMouseDown(x, y, mod)) return false; // (a handle of the gizmo)
+    const bool shift = (mod & SDL_KMOD_SHIFT) != 0, hide = !placing && cutPolyline_.empty() && ctrlDown(mod) && shift;
+    const bool mask = !placing && cutPolyline_.empty() && ctrlDown(mod) && !shift && (maskShape_ == SelectShape::Rect || maskShape_ == SelectShape::Lasso || maskShape_ == SelectShape::Circle);
+    const bool box = mask || (hide && !isCutShape(hideShape_));
+    if (box && (refUi_.adjust || stencil_.adjust || gradient_.armed)) return false;
+    if (!placing && !hide && !mask) return false;
+    std::optional<HeldPointer> press;
+    if (box) press = pressNow(x, y, button);
+    if (!(mask ? maskSelectMouseDown(x, y, mod) : facegroupMouseDown(x, y, mod))) return false; // (a handle of the gizmo)
+    boxPress_ = std::move(press);
     viewWhileHeld_ = holdingPointer_;
     cancelCameraMove();
     mouseX_ = x, mouseY_ = y;
@@ -1739,8 +1754,10 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     // (thinned, or begun on a turned drawing: that stroke is done again whatever its points)
     if (!screenFirstMicroBig(last, x, y, strokePressure())) return waits("a small brush on a Micro level");
     const bool bare = last.doubted() && last.groundPoints() == 0;
-    if (!last.thinned() && !bare && !last.grounded(press)) return waits("the brush is much smaller");
-    // (a brush made much smaller: once those strokes are laid, a new picture and more points)
+    // (A brush made much smaller waits: once those strokes are laid, a new picture and more points. Not on a view the points were taken along to: the first stroke there
+    // went on with few of them or by the drawing alone, and so does each after it.)
+    const bool alone = !turned && !bare && last.least() < ScreenSculpt::kLeast && !last.grounded(press, last.least());
+    if (!last.thinned() && !bare && !alone && !last.grounded(press, last.least())) return waits("the brush is much smaller");
     down();
     straight_ = {};
     strokeAlongNormal_ = strokeAltSmooth_ = precisionActive_ = false;
@@ -1771,12 +1788,18 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     } else {
         picture_->ahead = 0; // (what it had begun on is gone)
         picture_->pic.beginOn(last);
+        if (alone) picture_->pic.withoutPoints();
     }
     picture_->from = screenFirstPickFrom(picture_->pic); // (for when it is done again: the mesh is being moved now)
     picture_->press = before.press, picture_->press.brush = press; // (one model, one picture: all the rest is the same)
     if (!anew && pictureByCard_) picture_->pic.roam(), renderer_.pictureNextStroke();
-    // (A new drawing of the same view, for a place carved away: the points and the dabs since go along. Of a turned view it has none, and the mesh isn't asked.)
-    const bool goesOn = !anew || ((before.pic.thinned() || before.pic.grounded(press)) && picture_->pic.goesOnFrom(before.pic));
+    // (A new drawing, of a turned view or for a place carved away: the points and the dabs since go along. A dab's plane from the pixels alone lacks what the eye doesn't
+    // see and weighs the rest by its size, not by its points: 22 degrees off at a temple.)
+    // (Only with the stroke before's reader of the mesh: after a stroke by the drawing alone, or one taken back, there are covers but none, and nothing could be asked anew.)
+    const bool goesOn = anew ? before.now && picture_->pic.goesOnFrom(before.pic, &press) : !alone;
+    if (static const bool count = std::getenv("SF_STROKE_LOG") != nullptr; anew && (count || !goesOn))
+        SDL_Log("picture stroke: on the new drawing %s, %zu of the model's points under the brush of %zu", goesOn ? "with the points taken before" : "BY THE PICTURE ALONE", picture_->pic.pointsUnder(press, before.pic),
+                before.pic.groundPoints());
     if (copy && picture_->pic.mirror(*copy)) picture_->copy = copy;
     picture_->points = goesOn ? before.points : std::make_shared<PicturePoints>();
     if (goesOn) picture_->now = before.now, picture_->pic.withMesh(before.now);
@@ -1793,6 +1816,12 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
         const float brush = brushInMesh(pictureView_, screenDepth_, press.x, press.y, press.radius);
         picture_->covered = std::make_shared<const CoveredShells>(*before.covered, pictureView_, brush);
         if (before.coveredImage) picture_->coveredImage = std::make_shared<const CoveredShells>(*before.coveredImage, viewOfImage(pictureView_, *picture_->copy), brush);
+        if (goesOn) { // (its points know what the old view covered)
+            const Uint64 t1 = SDL_GetTicksNS();
+            const ScreenSculpt::Covering by = picture_->pic.coverAnew(picture_->covered->shells().id, picture_->covered->lift(), [now = picture_->now.get()](uint32_t v) { return now->weight(v); },
+                                                                      picture_->coveredImage ? &picture_->coveredImage->view() : nullptr);
+            SDL_Log("picture stroke: what covers what, from the points for the new view: %zu covered, %zu no longer, %zu outside it and not known, in %.1f ms", by.covered, by.back, by.unknown, msSince(t1));
+        }
     }
     screenFirst_ = ScreenFirst::Painting;
     drag_ = Drag::Stroke;
@@ -1830,6 +1859,7 @@ bool App::screenFirstPress(float x, float y, Uint8 button) {
     if (!taken && !pictureStrokes_.empty()) {
         if (!pictureWaited_) pictureWaitedFrom_ = SDL_GetTicksNS();
         pictureWaited_ = pictureWaitWhy_; // (held once more: the last reason, and all of the time)
+        ++picturePressWaits_;
         SDL_Log("press: waits for %zu strokes being laid: %s", pictureStrokes_.size(), pictureWaited_);
     }
     static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;

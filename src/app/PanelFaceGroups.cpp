@@ -62,8 +62,10 @@ void App::facegroupMouseUp() {
     // Drag: keep the inside of the rectangle or lasso, or with Alt hide it. A shape around nothing (dragged on
     // the background) reverses the visibility instead.
     // The mirror image of the shape counts too with X / Y / Z symmetry on, as with MaskLasso / MaskRect (#51).
-    if (runSelection("hide_rect", "hide_lasso", withSymmetryArgs({{"inside", alt}, {"touching", hideTouching_}})) && !lastCommandOk_ && !alt &&
-        doc_.mesh.hasHidden())
+    Args args = withSymmetryArgs({{"inside", alt}, {"touching", hideTouching_}});
+    const bool waits = strokesWaiting();
+    if (waits && !alt) args[kOrInvert] = true; // (what it holds is known once the strokes are on the mesh: runDrainQueue)
+    if (runSelection("hide_rect", "hide_lasso", std::move(args)) && !waits && !lastCommandOk_ && !alt && doc_.mesh.hasHidden())
         runCommand("invert_visibility");
 }
 

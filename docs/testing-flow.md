@@ -95,14 +95,14 @@ stay in `~/Work/.sf/t0-ci/<worktree>/`.
   change that picks everything; never the push tier). On a full `workflow_dispatch` of ci.yml (the merge queue's staging batch) the
   `Changes` job's step `t0` (`tools/ci/t0_reuse.py`) looks for a finished t0.yml run on a `t0/<branch>` ref (not `t0/push/`, at most 72 h
   old, this repository) whose head commit has the SAME TREE as the staged commit, and whose `t0-result` is green, full, ready tier and
-  that run's own sha. Found: the four `Linux x86_64` test shards drop out of the build matrix and the stage output prints
-  `T0: reused T0 <run id> for tree <hash>: shards Linux x86_64 (1/4) to (4/4), each by name, skipped`. Not found, or one byte different:
+  that run's own sha. Found: the six `Linux x86_64` test shards drop out of the build matrix and the stage output prints
+  `T0: reused T0 <run id> for tree <hash>: shards Linux x86_64 (1/6) to (6/6), each by name, skipped`. Not found, or one byte different:
   `T0: no T0 reused ... every job runs (why)`. Never dropped: ARM64, macOS, Windows, the VFX legs, Blender, Oldest Linux, Trademarks,
   packaging (T0 is Linux x86_64 only). To get a reusable run, run the batch's T0 on its final tree before staging:
   `SF_T0_FULL=1 ~/Work/.sf/t0-ci.sh <batch worktree>` (the same tree under a `[t0 full]` commit). The rule is checked by
   `tools/release/check_workflows.py` (the step runs only on a full dispatch, can't be continue-on-error, the matrix stays whole) and
   `tools/ci/t0_reuse.py --self-test` (same tree reuses; a different tree, a red, partial, push-tier, old, expired, foreign or
-  other-sha run reuses nothing). Difference to know: T0 runs the UI tests on SDL's offscreen driver, ci.yml's shards under Xvfb.
+  other-sha run reuses nothing). Difference to know: T0 runs the UI tests on SDL's offscreen driver (768 lines, UI scale .85), ci.yml's shards under Xvfb (1080 lines, scale 1.0); a filter run plays on ci.yml's screen, one with pictures (`SF_T0_SHOTS=1`) offscreen.
 - **Branch Windows + macOS CI starts at READY** (12-22; it started after every green T0 before, and 36 of 87 runs were for a commit that never
   got a READY): `ready.sh` starts one `ci.yml` run for the sha when that green run is the only thing it still refuses on, prints the run id and
   the command to wait on, and gives READY on the next call after it is green. One run per sha: a run on the sha or on a commit containing it
@@ -196,7 +196,7 @@ for hours. The cure is fewer jobs per push, not faster ones: **~31 jobs became 1
 When the question is "does this test (or these few) pass on Linux", not "is my branch ready", skip the PC queue:
 `SF_T0_FILTER='<ctest -R regex>' [SF_T0_EXCLUDE='<-E regex>'] ~/Work/.sf/t0-ci.sh <worktree>`. It pushes the worktree's HEAD to
 `t0/filter/<branch>` with one extra commit that adds `.t0-filter` (the regexes; never in the branch's own tree), t0.yml builds as usual
-(compiler cache) and runs only those tests on Linux (offscreen, as T0), then prints pass/fail per test and exits 0/1.
+(compiler cache) and runs only those tests on Linux (under Xvfb at 1920x1080, as ci.yml), then prints pass/fail per test and exits 0/1.
 - **Guards** (`tools/ci/t0_filter.py`): the regex must match at least 1 test (a typo is red, not a green run of nothing), more than 400
   means "use the plain T0" (refused), and the regexes reach ctest as program arguments, never through a shell.
 - **Never a READY verdict:** tier `filter` in `results.tsv` and `result.json`; `ready.sh`, `mergeq`, the land check, the train tick and
