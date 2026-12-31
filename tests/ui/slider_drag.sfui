@@ -13,5 +13,12 @@ expect_value retopo_target != $t0
 remember voxel_resolution v0
 drag_item "##voxres" 60 0
 expect_value voxel_resolution != $v0
+# A drag shorter than a frame, as every drag is on a machine at 1 s a frame: the button still goes down, and up again (the second one moves too).
+remember voxel_resolution v1
+drag_item "##voxres" -40 0 0.001
+expect_value voxel_resolution != $v1
+remember voxel_resolution v2
+drag_item "##voxres" -40 0 0.001
+expect_value voxel_resolution != $v2
 wait_idle 30
 shot remesh_sliders

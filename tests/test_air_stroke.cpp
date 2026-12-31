@@ -17,6 +17,17 @@ TEST(air_stroke_starts) {
     CHECK(!airStrokeStarts(true, true, false, true));    // a LOD preview or a pending Insert
 }
 
+TEST(air_stroke_near_press_looks_all_round) {
+    int asked = 0;
+    const auto beyond = [&](float x, float) { return ++asked, x >= 108.0f; }; // a model that begins at x = 108
+    CHECK(nearPress(100.0f, 50.0f, 8.0f, beyond));
+    CHECK(asked == 1);
+    asked = 0;
+    CHECK(!nearPress(99.9f, 50.0f, 8.0f, beyond));
+    CHECK(asked == 8);
+    CHECK(nearPress(100.0f, 50.0f, 8.0f, [](float x, float y) { return x < 95.0f && y < 45.0f; })); // on a slant too
+}
+
 TEST(poly_press_orbits_from_empty_space) {
     CHECK(polyPressOrbits(false, false, false, false, false));  // empty space: the view turns, as in sculpt mode
     CHECK(!polyPressOrbits(true, false, false, false, false));  // on the model: selects

@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <utility>
 
 namespace sf {
@@ -90,92 +91,6 @@ bool ScreenSculpt::mirror(const SymCopy& copy) {
         else ground_.reset(), planned_ = false; // (the image's side may have few)
     }
     return twice_ = true;
-}
-
-namespace {
-
-template <class Used>
-std::shared_ptr<const ScreenSculpt::Twins> twinsOf(const glm::vec3* positions, size_t n, const Used& used, const SymCopy& copy, uint64_t stamp) {
-    auto out = std::make_shared<ScreenSculpt::Twins>();
-    out->copy = copy, out->stamp = stamp, out->of.resize(n);
-    poolFor(n, [&](size_t from, size_t to) {
-        for (size_t v = from; v < to; ++v) out->of[v] = uint32_t(v);
-    }, 1 << 16);
-    // Two twins have the same pair of places; the lower one of the pair, coordinate by coordinate, is where they meet: sorted into parts by it, each part alone.
-    struct Place {
-        glm::vec3 low;
-        bool image; // the point itself is at the other one
-    };
-    const auto before = [](const glm::vec3& a, const glm::vec3& b) { return a.x != b.x ? a.x < b.x : a.y != b.y ? a.y < b.y : a.z < b.z; };
-    const auto placeOf = [&](size_t v, Place& at) { // false: on the plane, of no triangle, or its image's image is beside it
-        const glm::vec3 p = positions[v] + 0.0f, q = copy.point(p) + 0.0f; // (no -0)
-        if (p == q || !(copy.point(q) == p) || !used(v)) return false;
-        at.image = before(q, p), at.low = at.image ? q : p;
-        return true;
-    };
-    constexpr uint32_t kParts = 512, kNone = 0xFFFF;
-    const size_t piece = std::max<size_t>(1 << 14, n / 64 + 1), pieces = (n + piece - 1) / piece;
-    std::vector<uint16_t> part(n);
-    std::vector<std::array<uint32_t, kParts>> at(pieces);
-    poolFor(n, [&](size_t from, size_t to) {
-        auto& count = at[from / piece];
-        count.fill(0);
-        for (size_t v = from; v < to; ++v) {
-            Place p;
-            part[v] = kNone;
-            if (!placeOf(v, p)) continue;
-            uint32_t b[3];
-            std::memcpy(b, &p.low, sizeof b);
-            const uint64_t h = ((b[0] * 0x9E3779B97F4A7C15ull ^ b[1]) * 0xC2B2AE3D27D4EB4Full ^ b[2]) * 0x9E3779B97F4A7C15ull;
-            ++count[part[v] = uint16_t(h >> 55)];
-        }
-    }, piece);
-    std::array<uint32_t, kParts + 1> first{};
-    uint32_t all = 0;
-    for (uint32_t k = 0; k < kParts; ++k) {
-        first[k] = all;
-        for (auto& count : at) all += std::exchange(count[k], all);
-    }
-    first[kParts] = all;
-    std::vector<uint32_t> list(all);
-    poolFor(n, [&](size_t from, size_t to) {
-        auto& next = at[from / piece];
-        for (size_t v = from; v < to; ++v)
-            if (part[v] != kNone) list[next[part[v]]++] = uint32_t(v);
-    }, piece);
-    poolFor(kParts, [&](size_t from, size_t to) {
-        std::vector<std::pair<Place, uint32_t>> in;
-        for (size_t k = from; k < to; ++k) {
-            in.clear();
-            for (uint32_t i = first[k]; i < first[k + 1]; ++i) placeOf(list[i], in.emplace_back(Place{}, list[i]).first);
-            std::sort(in.begin(), in.end(), [&](const auto& a, const auto& b) {
-                return a.first.low != b.first.low ? before(a.first.low, b.first.low) : a.first.image != b.first.image ? b.first.image : a.second < b.second;
-            });
-            for (size_t i = 0; i < in.size();) { // (several at one place: the first with the first)
-                size_t image = i;
-                while (image < in.size() && in[image].first.low == in[i].first.low && !in[image].first.image) ++image;
-                size_t end = image;
-                while (end < in.size() && in[end].first.low == in[i].first.low) ++end;
-                for (size_t a = i, b = image; a < image && b < end; ++a, ++b) out->of[in[a].second] = in[b].second, out->of[in[b].second] = in[a].second;
-                i = end;
-            }
-        }
-    }, 4);
-    return out;
-}
-
-} // namespace
-
-std::shared_ptr<const ScreenSculpt::Twins> ScreenSculpt::twins(const Mesh& mesh, const SymCopy& copy) {
-    const auto used = [&](size_t v) {
-        const auto ring = mesh.neighbors(uint32_t(v));
-        return ring.begin() != ring.end();
-    };
-    return twinsOf(mesh.positions.data(), mesh.vertexCount(), used, copy, mesh.trianglesDirty() ? 0 : mesh.triangleStamp);
-}
-
-std::shared_ptr<const ScreenSculpt::Twins> ScreenSculpt::twins(std::span<const glm::vec3> positions, std::span<const uint8_t> used, const SymCopy& copy, uint64_t stamp) {
-    return twinsOf(positions.data(), positions.size(), [&](size_t v) { return used[v] != 0; }, copy, stamp);
 }
 
 std::vector<ScreenSculpt::Stroke> ScreenSculpt::strokes() const {
@@ -364,14 +279,15 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
     const float full = std::isfinite(d.full) ? std::max(d.full, r) : r;
     glm::vec3 where(0.0f); // the pen touches
     bool known = false;
-    if (ground_ && (told_ || !ground_->masked) && !place(d.x, d.y, full, where, known)) return false;
+    if (ground_ && (told_ || !ground_->masked || now_) && !place(d.x, d.y, full, where, known)) return false;
     if (!look()) { // (sliding over an outline: as pickNearCursor does on the mesh)
         const float z = known ? toPicture(where).z : nearestShown(d.x, d.y, full);
         if (z <= kBackground) return false;
         if (known || !look()) around_.assign(9, kBackground), around_[4] = z;
     }
     // (the pen is beside its pixel's middle)
-    const float at = around_[4] + slope(around_[3], around_[4], around_[5]) * (d.x - std::floor(d.x) - 0.5f) + slope(around_[1], around_[4], around_[7]) * (d.y - std::floor(d.y) - 0.5f);
+    float at = around_[4] + slope(around_[3], around_[4], around_[5]) * (d.x - std::floor(d.x) - 0.5f) + slope(around_[1], around_[4], around_[7]) * (d.y - std::floor(d.y) - 0.5f);
+    if (const float z = known && byMesh_ ? toPicture(where).z : at; std::abs(z - at) > 0.02f * full) at = z;
     const glm::mat3 turn(back_);
     DabParams p;
     p.center = inMesh(d.x, d.y, at);

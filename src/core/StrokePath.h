@@ -39,6 +39,7 @@ struct PathDab {
     // DabQueue::push gives it: 1, 2, 3 ... over the app's whole run, never again from the start, so what comes in late for one stroke is
     // never taken for the next one's. Symmetry copies of a dab are the one dab. 0: never queued.
     uint64_t number = 0;
+    float share = 1.0f; // the way since the dab before it, in whole steps (addSample's `parts`)
     bool keep = false; // of a stroke that waited and replays at once: never thinned out of the queue
 };
 
@@ -51,13 +52,16 @@ public:
         px_ = x;
         py_ = y;
         havePrev_ = false;
-        residual_ = 0.0f;
+        residual_ = given_ = 0.0f;
     }
 
     // Appends the dabs between the previous point and (x, y), `spacing` pixels apart (the leftover distance
     // carries over to the next call). Pressure runs from p0 at the previous point to p1 at (x, y).
     // smooth: a gap longer than two spacings is curved through the last three points. Otherwise it is straight.
-    void addSample(float x, float y, float p0, float p1, float spacing, bool smooth, std::vector<PathDab>& out) {
+    // parts: that many dabs a step, the last of them the very dab one a step gives (the picture shows the way to the next one too, and lays what the
+    // mesh would get: the same curve, the same places, the same number).
+    void addSample(float x, float y, float p0, float p1, float spacing, bool smooth, std::vector<PathDab>& out, int parts = 1) {
+        parts = std::max(parts, 1);
         spacing = std::max(spacing, 1.0f);
         const float dx = x - x_, dy = y - y_;
         const float chord = std::sqrt(dx * dx + dy * dy);
@@ -108,15 +112,20 @@ public:
             const float sx = bx - ax, sy = by - ay;
             const float len = std::sqrt(sx * sx + sy * sy);
             if (len > 1e-6f) {
-                while (travelled <= len) {
-                    const float u = travelled / len;
+                while (true) {
+                    const int done = std::min(int(given_ * float(parts) + 1.5f), parts); // (with this one, of the step)
+                    const float way = done == parts ? travelled : travelled - spacing * (float(parts - done) / float(parts));
+                    if (!(way <= len)) break;
+                    const float u = (done == parts ? way : std::max(way, 0.0f)) / len; // (a smaller brush by now: the dab itself lies a hair behind, as ever)
                     PathDab d;
+                    d.share = float(done) / float(parts) - given_;
+                    given_ = done == parts ? 0.0f : float(done) / float(parts);
                     d.x = ax + sx * u;
                     d.y = ay + sy * u;
                     const float tt = at + (t - at) * u;
                     d.pressure = p0 + (p1 - p0) * tt;
                     out.push_back(d);
-                    travelled += spacing;
+                    if (done == parts) travelled += spacing;
                 }
                 travelled -= len; // distance still to go to the next dab, from the end of this piece
             }
@@ -149,6 +158,7 @@ private:
     float px_ = 0.0f, py_ = 0.0f; // the one before it
     bool havePrev_ = false;
     float residual_ = 0.0f;
+    float given_ = 0.0f; // of the step to the next dab, what its parts already took
 };
 
 // How many dabs may wait to be placed before the queue is thinned: about `backlogSeconds` of work at what a dab

@@ -231,13 +231,10 @@ Result compare(Kind kind, float folds, float tilt, float strength, int strokes, 
                 asIs ? "rim, as is" : folds == kRim ? "rim" : folds < 0 ? "level" : "leaning", double(tilt), double(strength * 100.0f), strokes, double(out.high), double(out.wide), double(out.apart), double(out.itself),
                 out.turned, out.turnedToday, out.touched, double(topToday / kRadius), log.c_str());
     if (!far.empty()) std::printf("      dabs elsewhere (radii):%s\n", far.c_str());
-    // (a green run keeps no test output: Spray's figures and floor go on the run's summary page too)
-    if (const char* page = std::getenv("GITHUB_STEP_SUMMARY"); page && *page && kind == Kind::Spray && !asIs)
-        if (std::FILE* f = std::fopen(page, "a")) {
-            std::fprintf(f, "- spray %s %.0f deg %.0f %% x%d: apart %.3f, today's own %.3f, height %.3f, area %.3f\n", folds == kRim ? "rim" : folds < 0 ? "level" : "leaning",
-                         double(tilt), double(strength * 100.0f), strokes, double(out.apart), double(out.itself), double(out.high), double(out.wide));
-            std::fclose(f);
-        }
+    // Over the bar of .08 and passing only by today's brush's own spread: said on a pass too (run.py shows lines that start with NEAR: ).
+    if (kind == Kind::Spray && !asIs && out.apart >= 0.08f && out.apart < 1.1f * out.itself)
+        std::printf("NEAR: spray %s %.0f deg %.0f %% x%d: apart %.3f, today's own %.3f\n", folds == kRim ? "rim" : folds < 0 ? "level" : "leaning", double(tilt),
+                    double(strength * 100.0f), strokes, double(out.apart), double(out.itself));
     std::fflush(stdout);
     return out;
 }

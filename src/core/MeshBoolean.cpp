@@ -40,6 +40,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <numeric>
@@ -437,7 +438,9 @@ struct Solver {
                 else touch[1][cand[k] - nv[0]] = 1;
                 unite(uint32_t(i), nodeOf(cand[k]));
             }
-            // Within snapTol of an edge of the triangle it lies in (of the other mesh)?
+            // Within snapTol of an edge of the triangle it lies in (of the other mesh)? A crossing of an edge lying in
+            // that plane has no place of its own (inputCrossing's mark), so it is never compared with others by place.
+            if (q[i] == dvec3(1e300)) continue;
             const glm::uvec3 t = M[1 - x.key.side]->triangles[x.key.t];
             const dvec3 &pa = W[1 - x.key.side][t.x], &pb = W[1 - x.key.side][t.y], &pc = W[1 - x.key.side][t.z];
             const double twice = glm::length(glm::cross(pb - pa, pc - pa));
@@ -1184,6 +1187,59 @@ struct Solver {
     }
 };
 
+// The way each vertex is nudged (`way`, unit: the mean of its faces) can point against one of those faces: at a cone's rim the
+// tall sides outweigh the base, so the rim went into the face the base lies on, and the base was decided the wrong way there
+// (a skin without thickness was left of an Intersect). Such a vertex gets a way that goes forward for every face around it:
+// each face's half-space in turn, until all hold. Where there is none (faces back to back), the mean stays.
+void forwardForAll(const std::vector<glm::uvec3>& tris, const std::vector<dvec3>& at, std::vector<dvec3>& way) {
+    constexpr double kLeast = 0.25, kWanted = 0.5, kLongest = 4.0;
+    auto normalOf = [&](const glm::uvec3& t) {
+        const dvec3 n = glm::cross(at[t.y] - at[t.x], at[t.z] - at[t.x]);
+        const double l = glm::length(n);
+        return l > 0 ? n / l : dvec3(0.0);
+    };
+    // The triangles `pick` takes, in their own order (the order decides the result's last digits).
+    auto collect = [&](auto&& pick) {
+        std::vector<uint32_t> all;
+        std::mutex lock;
+        poolFor(tris.size(), [&](size_t b, size_t e) {
+            std::vector<uint32_t> mine;
+            for (size_t t = b; t < e; ++t)
+                if (pick(tris[t])) mine.push_back(uint32_t(t));
+            std::lock_guard<std::mutex> g(lock);
+            all.insert(all.end(), mine.begin(), mine.end());
+        }, 1 << 15);
+        std::sort(all.begin(), all.end());
+        return all;
+    };
+    auto against = [&](const dvec3& n, uint32_t v) { return n != dvec3(0.0) && glm::dot(n, way[v]) < kLeast; };
+    const std::vector<uint32_t> wrong = collect([&](const glm::uvec3& t) {
+        const dvec3 n = normalOf(t);
+        return against(n, t.x) || against(n, t.y) || against(n, t.z);
+    });
+    if (wrong.empty()) return;
+    std::vector<uint8_t> marked(at.size(), 0);
+    for (uint32_t t : wrong)
+        for (int k = 0; k < 3; ++k)
+            if (against(normalOf(tris[t]), tris[t][k])) marked[tris[t][k]] = 1;
+    std::map<uint32_t, std::vector<dvec3>> around;
+    for (uint32_t t : collect([&](const glm::uvec3& c) { return marked[c.x] || marked[c.y] || marked[c.z]; })) {
+        const dvec3 n = normalOf(tris[t]);
+        for (int k = 0; k < 3; ++k)
+            if (marked[tris[t][k]] && n != dvec3(0.0)) around[tris[t][k]].push_back(n);
+    }
+    for (const auto& [v, normals] : around) {
+        dvec3 d = way[v];
+        bool all = false;
+        for (int round = 0; round < 64 && !all; ++round) {
+            all = true;
+            for (const dvec3& n : normals)
+                if (const double w = glm::dot(n, d); w < kWanted * 0.98) d += n * (kWanted - w), all = false;
+        }
+        if (all && glm::length(d) <= kLongest) way[v] = d;
+    }
+}
+
 // Barycentric coordinates of x in triangle (a, b, c), in its plane.
 dvec3 baryIn(const dvec3& x, const dvec3& a, const dvec3& b, const dvec3& c) {
     const dvec3 n = glm::cross(b - a, c - a);
@@ -1313,8 +1369,10 @@ bool exactBoolean(const Mesh& a, const Mesh& b, BooleanOp op, const std::vector<
     const double hair = (op == BooleanOp::Intersect ? -4e-7 : 4e-7) * extent;
     for (dvec3& g : grow) {
         const double l = glm::length(g);
-        g = l > 0 ? g * (hair / l) : dvec3(0.0);
+        g = l > 0 ? g / l : dvec3(0.0);
     }
+    forwardForAll(b.triangles, s.W[1], grow);
+    for (dvec3& g : grow) g *= hair;
     // Runs as it always did (snap false) or with the touching crossings snapped (snapPoints). A hard error (an operand
     // that runs through itself) ends the run.
     std::string hardError;

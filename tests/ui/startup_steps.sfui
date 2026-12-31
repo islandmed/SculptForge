@@ -1,0 +1,4 @@
+# cold
+# A start names its steps as it reaches them (SF_STARTUP_TIMES, set for this test in CMakeLists.txt): a start that hangs then ends its log with the step it
+# hangs in. The lines themselves are checked by ctest (CMakeLists.txt, ui_startup_steps); this script only has to start and end.
+wait_idle 30

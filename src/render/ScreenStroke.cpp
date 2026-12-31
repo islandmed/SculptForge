@@ -647,7 +647,10 @@ PictureSurface::Held ScreenPicture::heldFor(const glm::mat4& view, const glm::ma
 }
 
 bool ScreenPicture::byDabs(const glm::mat4& view, const glm::mat4& proj, bool weights) {
-    if (neverByDabs()) return byDabs_ = false;
+    if (neverByDabs()) {
+        neverByDabs_ = true;
+        return byDabs_ = false;
+    }
     const PictureSurface::Held held = heldFor(view, proj, weights);
     if (fbo_ && aheadTest().starts_with("begun") && surface_.begunPieces() == PictureSurface::kPieces) {
         const bool found = surface_.begin(held); // (as at any press: what was begun ahead)

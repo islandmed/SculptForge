@@ -29,14 +29,14 @@ expect_value mesh_mark == 0
 run undo
 wait 0.2
 expect_value mesh_state_hash == $none
-click "New engine: on"
+env SF_SCREEN_FIRST 0
 wait 0.2
 stroke 0.56 0.45 0.62 0.55 0.4
 wait_idle
 expect_value picture_strokes_laid == 1
 expect_value mesh_moved < $high*0.15
 run undo
-click "New engine: off"
+env SF_SCREEN_FIRST 1
 wait 0.2
 expect_value mesh_state_hash == $none
 
@@ -109,13 +109,13 @@ shot 06-moved
 expect_value mesh_mark == 0
 run undo
 expect_value mesh_state_hash == $moved
-click "New engine: on"
+env SF_SCREEN_FIRST 0
 wait 0.2
 stroke 0.56 0.45 0.62 0.55 0.4
 wait_idle
 expect_value mesh_moved < $high2*0.15
 run undo
-click "New engine: off"
+env SF_SCREEN_FIRST 1
 wait 0.2
 action transform.symmetry_local
 

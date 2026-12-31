@@ -6,11 +6,14 @@
 
 #include "app/PicturePick.h"
 #include "core/BVH.h"
+#include "core/Commands.h"
 #include "core/Document.h"
+#include "core/Micro.h"
 #include "core/Precision.h"
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
 #include "core/ScreenSculptPoints.h"
+#include "core/ScreenSculptWeights.h"
 #include "core/Sculpt.h"
 #include "core/Stroke.h"
 #include "core/ThreadPool.h"
@@ -24,6 +27,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 
 using namespace sf;
 
@@ -1147,6 +1151,139 @@ TEST(screen_sculpt_points_read_before_the_press_are_the_same_or_read_again) {
     CHECK(sameDabs(strokeWith(h, mesh, &taken), want));
 }
 
+namespace {
+
+// The same over a mask or hidden faces, as the app presses: the mesh's own weight. `asked`: how often the press asked for one. `bare`: as if nothing held back.
+std::vector<ScreenSculpt::OnMesh> strokeOver(const Hills& h, const Mesh& mesh, size_t every, Taken* taken, size_t* asked = nullptr, bool bare = false) {
+    ScreenSculpt pic;
+    CHECK(pic.begin(h.v, h.depth));
+    const ScreenSculpt::Dab d = h.dab(BrushType::Clay, 0.0f, 0.0f);
+    ScreenSculpt::Weight weight;
+    std::atomic<size_t> times{0};
+    if (!bare && (mesh.hasMask() || mesh.hasHidden())) weight = [&](uint32_t v) { return ++times, PictureWeights::of(mesh, v); };
+    pic.ground(mesh, every, &d, weight, false, {}, taken);
+    if (asked) *asked = times;
+    h.stroke(pic, BrushType::Clay, 0.0f);
+    return pic.onMesh(nullptr, nullptr);
+}
+
+Taken readAtRest(const Mesh& mesh, size_t every) {
+    Taken all;
+    all.start(mesh, every);
+    while (!all.take(mesh, 10000)) CHECK(all.holds(mesh, every));
+    CHECK(all.weights.size() == (all.held ? all.who.size() : 0) && all.leans.size() == all.weights.size());
+    return all;
+}
+
+// Points whose weight, or how fast it grows there, is another in b.
+size_t otherWeights(const Taken& a, const Taken& b) {
+    CHECK(a.who == b.who);
+    size_t n = 0;
+    for (size_t i = 0; i < std::min(a.who.size(), b.who.size()); ++i)
+        n += (a.held ? a.weights[i] : 1.0f) != (b.held ? b.weights[i] : 1.0f) || (a.held ? a.leans[i] : glm::vec3(0.0f)) != (b.held ? b.leans[i] : glm::vec3(0.0f));
+    return n;
+}
+
+} // namespace
+
+// What a mask holds is read at rest with the points. Each way it, or the hidden faces, can change before the next press: the stroke is to the bit the one that
+// reads all of it at the press. `changes`: some weights are others then, and the stroke is not the one before, so an old weight would show; else not one is.
+TEST(screen_sculpt_weights_read_before_the_press_are_never_old_ones) {
+    const Hills h;
+    Document doc = makeDoc(Mesh(h.mesh));
+    doc.syncBvh();
+    doc.mesh.clearDirty();
+    CommandRegistry reg;
+    const auto run = [&](const char* name, const Args& args = {}) { CHECK(reg.execute(doc, name, args).ok); };
+    const auto maskDab = [&](float x, float radius, bool rub) { // (rubbed out: until nothing of it shows)
+        DabParams p;
+        p.center = h.at(x, 0.0f), p.viewDir = -h.n, p.radius = radius, p.strength = 1.0f, p.invert = rub;
+        CHECK(doc.sculptor.beginStroke(doc.mesh, "Mask", -1));
+        for (int i = 0; i < (rub ? 40 : 1); ++i) doc.sculptor.dabMask(doc.mesh, doc.bvh, p, Symmetry{false, false, false});
+        doc.undo.push(doc.sculptor.endStroke());
+    };
+    struct Way {
+        const char* name;
+        bool changes;
+        std::function<void()> change;
+    };
+    const Way ways[] = {
+        {"paint", true, [&] {
+             DabParams p;
+             p.center = h.at(0.3f, 0.0f), p.viewDir = -h.n, p.radius = 0.3f, p.strength = 1.0f;
+             CHECK(doc.sculptor.beginStroke(doc.mesh, "Mask", -1));
+             doc.sculptor.dabMask(doc.mesh, doc.bvh, p, Symmetry{false, false, false});
+             doc.undo.push(doc.sculptor.endStroke());
+             CHECK(doc.mesh.hasMask()); // (how many weights that changed: counted below, none is red)
+         }},
+        {"paint on that mask", true, [&] { // (now weights had been read: the press must not take them)
+             DabParams p;
+             p.center = h.at(0.1f, 0.0f), p.viewDir = -h.n, p.radius = 0.25f, p.strength = 1.0f;
+             CHECK(doc.sculptor.beginStroke(doc.mesh, "Mask", -1));
+             doc.sculptor.dabMask(doc.mesh, doc.bvh, p, Symmetry{false, false, false});
+             doc.undo.push(doc.sculptor.endStroke());
+         }},
+        {"blur", true, [&] { run("mask_blur", {{"iterations", 4.0}}); }},
+        {"undo of the blur", true, [&] { run("undo"); }},
+        {"invert", true, [&] { run("mask_invert"); }},
+        {"face group from it", false, [&] { run("facegroup_from_mask"); }},
+        {"hide all but the group", true, [&] { run("isolate_facegroup", {{"group", double(doc.mesh.facegroupAt(0))}}); }},
+        {"undo of the hiding", true, [&] { run("undo"); }},
+        {"a Micro level and back", false, [&] { run("micro_divide", {{"level", 2.0}}), run("micro_delete"); }},
+        {"clear", true, [&] { run("mask_clear"); }},
+        {"hide with no mask", true, [&] { run("isolate_facegroup", {{"group", double(doc.mesh.facegroupAt(0))}}); }},
+        {"show all", true, [&] { run("show_all"); }},
+        // The whole mask goes: none is left, not one of noughts, and nobody takes what was read of it.
+        {"paint the first mask", true, [&] { maskDab(0.3f, 0.3f, false); CHECK(doc.mesh.hasMask()); }},
+        {"rub it out", true, [&] { maskDab(0.3f, 0.45f, true); CHECK(!doc.mesh.hasMask()); }},
+        {"undo of the rubbing", true, [&] { run("undo"); CHECK(doc.mesh.hasMask()); }},
+        {"undo of the first mask", true, [&] { run("undo"); CHECK(!doc.mesh.hasMask()); }},
+    };
+    for (const Way& w : ways) {
+        // One of 32 as in the app: on this small model too few under the brush, so the press takes denser ones and asks those itself. All of them: enough, as one
+        // of 32 is on a big model, and the press takes the weights that were read.
+        constexpr size_t kEvery[2] = {32, 1};
+        Taken taken[2];
+        std::vector<ScreenSculpt::OnMesh> before[2];
+        for (int k : {0, 1}) {
+            taken[k] = readAtRest(doc.mesh, kEvery[k]), before[k] = strokeOver(h, doc.mesh, kEvery[k], nullptr);
+            Taken still = taken[k];
+            CHECK(sameDabs(strokeOver(h, doc.mesh, kEvery[k], &still), before[k])); // (nothing changed: what was read is what the press reads)
+        }
+        size_t asked = 0;
+        if (taken[1].held) {
+            Taken still = taken[1], wrong = taken[1], none = taken[1], gone = taken[1];
+            strokeOver(h, doc.mesh, 1, &still, &asked);
+            CHECK(asked == 0); // it takes them:
+            for (float& v : wrong.weights) v = 1.0f - 0.5f * std::max(v, 0.0f);
+            CHECK(!sameDabs(strokeOver(h, doc.mesh, 1, &wrong), before[1])); // with wrong ones the stroke is another.
+            // The same points still, but read when nothing held back: it asks each anew.
+            none.held = false, none.weights.clear(), none.leans.clear();
+            CHECK(sameDabs(strokeOver(h, doc.mesh, 1, &none, &asked), before[1]) && asked >= taken[1].who.size());
+            // And nothing holds back any more: what was read is left alone.
+            CHECK(sameDabs(strokeOver(h, doc.mesh, 1, &gone, &asked, true), strokeOver(h, doc.mesh, 1, nullptr, nullptr, true)) && asked == 0);
+        }
+        w.change();
+        if (w.changes) CHECK(!taken[0].holds(doc.mesh, 32) && !taken[1].holds(doc.mesh, 1)); // before the renderer has it,
+        doc.mesh.clearDirty();
+        const bool holds = taken[1].holds(doc.mesh, 1), held = doc.mesh.hasMask() || doc.mesh.hasHidden(); // and after
+        CHECK(holds == taken[0].holds(doc.mesh, 32) && (!w.changes || !holds));
+        // Old: what the press would take for true. (With none read, or nothing held back now, it asks anew or not at all.)
+        const size_t changed = otherWeights(taken[1], readAtRest(doc.mesh, 1)), old = holds && taken[1].held && held ? changed : 0;
+        bool same = true, other = false, anew = true; // anew: asked at least once for each point, unless what was read is still true or nothing holds back
+        for (int k : {0, 1}) {
+            const auto now = strokeOver(h, doc.mesh, kEvery[k], nullptr);
+            const size_t points = taken[k].who.size();
+            same = sameDabs(strokeOver(h, doc.mesh, kEvery[k], &taken[k], &asked), now) && same, other = !sameDabs(before[k], now) || other;
+            anew = (w.changes && held ? asked >= points : !held ? asked == 0 : true) && anew;
+        }
+        const bool good = old == 0 && same && (changed > 0) == w.changes && other == w.changes && anew;
+        std::printf("weights read at rest, then %-24s %6zu changed, %s, %6zu OLD ONES at the press, asked %7zu times%s, the stroke %s a fresh one's, %s before: %s\n", w.name, changed, holds ? "KEPT" : "read anew",
+                    old, asked, held ? "" : " (nothing holds back now)", same ? "is" : "ISN'T", other ? "another than" : "as", good ? "green" : "RED");
+        CHECK(good);
+    }
+}
+
 // Two copies of a Part, one small stroke on each at different places: as many points, as many undo steps, and all but a few points the same.
 TEST(screen_sculpt_points_read_before_the_press_are_of_this_part) {
     const Hills h;
@@ -1186,6 +1323,110 @@ TEST(screen_sculpt_points_read_during_a_preview_are_read_again) {
     mesh.clearDirty();
     CHECK(!taken.holds(mesh, 32)); // nor after it
     CHECK(sameDabs(strokeWith(h, mesh, &taken), want));
+}
+
+// A Micro level: the points are read where they are shown, and its heights change with no move of the base, so nothing else would tell. (The picture under the
+// strokes is the one of the hills as they were: only which points go along is asked here.)
+TEST(screen_sculpt_points_read_before_the_press_are_of_these_micro_heights) {
+    const Hills h;
+    Mesh mesh = h.mesh;
+    mesh.clearDirty();
+    const auto base = strokeWith(h, mesh, nullptr);
+    std::string err;
+    CHECK(microDivide(mesh, 2, err));
+    microNoise(mesh, 0.01f, 9.0f, 1);
+    mesh.clearDirty();
+    const auto want = strokeWith(h, mesh, nullptr);
+    CHECK(!sameDabs(want, base)); // (where they are shown, not on the base)
+    const auto read = [&](const Mesh& m) {
+        Taken t;
+        t.start(m, 32);
+        while (!t.take(m, 1000)) CHECK(t.holds(m, 32));
+        return t;
+    };
+    Taken all = read(mesh);
+    CHECK(sameDabs(strokeWith(h, mesh, &all), want));
+    // Two copies of the Part, each with one change of its own.
+    Mesh copy = mesh;
+    Taken taken = read(mesh);
+    CHECK(taken.holds(copy, 32)); // (still the same heights)
+    microNoise(mesh, 0.01f, 9.0f, 2);
+    Taken half;
+    half.start(mesh, 32);
+    CHECK(!half.take(mesh, 1000));
+    microNoise(copy, 0.01f, 9.0f, 3);
+    CHECK(copy.changeStamp == mesh.changeStamp && !copy.dirty() && !mesh.dirty()); // (the base says nothing of it)
+    CHECK(!taken.holds(mesh, 32) && !taken.holds(copy, 32));
+    CHECK(half.holds(mesh, 32) && !half.holds(copy, 32));
+    CHECK(!half.take(copy, 1000) && half.who.size() == 1000); // (none of the other's heights beside them)
+    const auto other = strokeWith(h, copy, nullptr);
+    CHECK(!sameDabs(other, strokeWith(h, mesh, nullptr)));
+    CHECK(sameDabs(strokeWith(h, copy, &half), other));
+    CHECK(sameDabs(strokeWith(h, copy, &taken), other));
+}
+
+// A level that no longer fits its mesh counts for nothing, as for the ray that picks: the points are read on the base, none of its heights out of their bounds.
+TEST(screen_sculpt_a_micro_level_that_does_not_fit_counts_for_nothing) {
+    const Hills h;
+    Mesh mesh = h.mesh;
+    std::string err;
+    CHECK(microDivide(mesh, 2, err));
+    microNoise(mesh, 0.01f, 9.0f, 1);
+    std::erase_if(mesh.triangles, [&](const glm::uvec3& t) { return glm::dot(mesh.positions[t.x], h.side) > 0.8f; }); // (away from the stroke)
+    const auto level = mesh.micro;
+    mesh.rebuildTopology(); // (lets go of a level that doesn't fit)
+    mesh.recomputeAllNormals();
+    CHECK(!mesh.micro);
+    mesh.micro = level; // as while the base is being changed
+    CHECK(mesh.micro && !microMatches(mesh));
+    Mesh plain = mesh;
+    plain.micro.reset();
+    CHECK(sameDabs(strokeWith(h, mesh, nullptr), strokeWith(h, plain, nullptr)));
+    ScreenSculpt pic;
+    CHECK(pic.begin(h.v, h.depth));
+    h.stroke(pic, BrushType::Clay, 0.0f);
+    ScreenSculpt::Scratch scratch;
+    std::vector<uint32_t> moved, movedPlain;
+    std::vector<glm::vec3> by, byPlain;
+    pic.lay(mesh, scratch, moved, by);
+    pic.lay(plain, scratch, movedPlain, byPlain);
+    CHECK(!moved.empty() && moved == movedPlain && by == byPlain);
+}
+
+// ... and by a small brush, which writes heights alone, by its undo and its redo: each between the reading and the press.
+TEST(screen_sculpt_points_read_before_a_micro_stroke_or_its_undo_are_read_again) {
+    const Hills h;
+    Document doc = makeDoc(Mesh(h.mesh));
+    std::string err;
+    CHECK(microDivide(doc.mesh, 2, err));
+    doc.mesh.clearDirty();
+    const glm::vec3 pen = strokeWith(h, doc.mesh, nullptr).front().kernel.center;
+    const auto between = [&](const char* what, auto&& change) {
+        Taken taken;
+        taken.start(doc.mesh, 32);
+        while (!taken.take(doc.mesh, 1000)) CHECK(taken.holds(doc.mesh, 32));
+        const std::vector<glm::vec3> base = doc.mesh.positions;
+        const std::vector<int16_t> heights = doc.mesh.micro->disp.toVector();
+        const uint64_t stamp = doc.mesh.changeStamp;
+        change();
+        CHECK(doc.mesh.positions == base && doc.mesh.micro->disp.toVector() != heights);
+        const bool silent = doc.mesh.changeStamp == stamp && !doc.mesh.dirty(), holds = taken.holds(doc.mesh, 32);
+        std::printf("  %s: the base's marks %s, the points read before %s\n", what, silent ? "say nothing" : "tell", holds ? "STILL HOLD" : "are read again");
+        CHECK(!holds);
+        CHECK(sameDabs(strokeWith(h, doc.mesh, &taken), strokeWith(h, doc.mesh, nullptr)));
+        doc.mesh.clearDirty();
+    };
+    between("a stroke", [&] {
+        Symmetry none;
+        none.x = false;
+        DabParams p;
+        p.center = pen, p.radius = 0.03f, p.strength = 0.8f, p.viewDir = -h.n;
+        CHECK(doc.sculptor.beginStroke(doc.mesh, "Standard"));
+        for (int i = 0; i < 4; ++i) doc.sculptor.dab(doc.mesh, doc.bvh, BrushType::Standard, p, none);
+        doc.undo.push(doc.sculptor.endStroke());
+    });
+    between("its undo", [&] { CHECK(doc.undo.undo(doc.mesh, doc.bvh)); });
+    between("its redo", [&] { CHECK(doc.undo.redo(doc.mesh, doc.bvh)); });
 }
 
 TEST(screen_sculpt_strokes_on_one_picture_are_counted) {
@@ -1483,9 +1724,13 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
     };
     // `app`: as the app does it. The third stroke begins while the mesh is being moved, so the picture gives it its places; the one that waited asks the mesh, and so does
     // the third when it is done again. Else all of them are told the same places, and only their planes can differ.
+    // `each`: of how many points one is kept at the press. 64: far fewer than the app would, some 30 under a dab, too few for the planes of the strokes that wait: the hard
+    // case. 2: what the app keeps of a mesh this size (App::ScreenFirst.cpp, groundEach), some 900 under a dab.
+    for (const size_t each : {size_t(64), size_t(2)})
     for (const bool app : {false, true})
     for (const bool grid : {false, true})
     for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease}) {
+        if (each != 64 && !app) continue; // (what is sent on and how is the same: only how it shows is asked)
         Mesh mesh = start;
         BVH tree;
         tree.build(mesh);
@@ -1498,7 +1743,7 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
             }
         };
         ScreenSculpt::Press press;
-        press.each = 64;
+        press.each = each;
         ScreenSculpt::Dab at;
         at.brush = brush, at.radius = 9.0f, at.x = 190.0f, at.y = 200.0f;
         press.brush = at;
@@ -1563,7 +1808,7 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
             lay(three, shown), lay(again, done), lay(sure, waited);
             const auto b = sure.onMesh(nullptr, nullptr);
             const float high = apart(waited, mesh), r = b.empty() ? 1.0f : b[0].kernel.r;
-            std::printf("  as in the app, %s%s: %.4f radii high; as shown %.5f radii off the one that waited (%.2f px at a 240 px brush), as laid %.7f\n", brushName(brush), grid ? ", on the grid" : "",
+            std::printf("  as in the app, one point of %zu kept, %s%s: %.4f radii high; as shown %.5f radii off the one that waited (%.2f px at a 240 px brush), as laid %.7f\n", each, brushName(brush), grid ? ", on the grid" : "",
                         double(high / r), double(apart(shown, waited) / r), double(240.0f * apart(shown, waited) / r), double(apart(done, waited) / r));
             // Of the points either of them moved: the 99 % point, how many are over a pixel, and all of it as a share of the stroke's height.
             std::vector<float> off;
@@ -1575,12 +1820,13 @@ TEST(screen_sculpt_the_points_a_small_brush_left_out_are_taken_while_two_strokes
                 const size_t over = size_t(off.end() - std::upper_bound(off.begin(), off.end(), pixel));
                 std::printf("    shown at 240 px: most %.2f px = %.2f %% of the height, 99 %% of the points within %.2f px = %.2f %%; %zu of %zu points over 1 px (%.2f %%)\n", double(most / pixel), double(100.0f * most / high),
                             double(nearly / pixel), double(100.0f * nearly / high), over, off.size(), 100.0 * double(over) / double(off.size()));
-                // No point a pixel from where it was shown, and none by more than a fortieth of the height. OPEN: Clay (its carried normals; every other brush is held to the bars).
+                // No point a pixel from where it was shown, and none by more than a fortieth of the height. OPEN: Clay in the hard case (the next stroke starts from the poor planes the waiting
+                // one was shown with; the lay makes them anew). With the app's points it is held to the bars as every other brush.
                 const double px = double(most / pixel), share = double(100.0f * most / high), many = 100.0 * double(over) / double(off.size());
-                if (brush == BrushType::Clay) {
-                    CHECK(holds("Clay as shown while two strokes wait, px at a 240 px brush", px, 1.0, grid ? 3.64 : 4.14));
-                    CHECK(holds("Clay as shown while two strokes wait, % of its height", share, 2.5, grid ? 14.21 : 16.17));
-                    CHECK(holds("Clay as shown while two strokes wait, % of its points over 1 px", many, 0.01, grid ? 21.78 : 24.18));
+                if (brush == BrushType::Clay && each == 64) {
+                    CHECK(holds("HARD CASE, one point of 64 kept: Clay as shown while two strokes wait, px at a 240 px brush", px, 1.0, grid ? 3.64 : 4.14));
+                    CHECK(holds("HARD CASE, one point of 64 kept: Clay as shown while two strokes wait, % of its height", share, 2.5, grid ? 14.21 : 16.17));
+                    CHECK(holds("HARD CASE, one point of 64 kept: Clay as shown while two strokes wait, % of its points over 1 px", many, 0.01, grid ? 21.78 : 24.18));
                 } else {
                     CHECK(px < 1.0 && over == 0);
                     CHECK(share < 2.5);

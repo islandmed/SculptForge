@@ -1,0 +1,48 @@
+# cold (the number of points that counts as heavy is read once per process)
+# Three quick strokes on the picture, the third with the pen still down: the first is on the mesh and still on its way to the card (SF_SPREAD_HOLD_MS holds it there),
+# the second waits for that. The sculptor has no active stroke then and nothing drains: `strokes_waiting` is 0. A file that comes from another app
+# waits until the pen is up and all three are on the mesh. (strokes_between.sfui: a command.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+key x
+wait 0.2
+expect_value symmetry_x == 0
+interactive_strokes picture
+camera 0 0
+wait_idle
+expect_value picture_strokes == 1
+brush_size 60
+click "Standard##brush.standard"
+wait 0.3
+remember mesh_state_hash none
+expect_value undo_steps == 0
+env SF_PICTURE_LAY_DELAY_MS 1000
+env SF_SPREAD_LAST_MS 60000
+
+# A file from another app.
+env SF_SPREAD_HOLD_MS 9000
+# (what a play before this one left there, red or not, would come in at once)
+delete_file sf_ui_strokes_between/to_sculptforge/manifest.json
+delete_file sf_ui_strokes_between/to_sculptforge/r1_000.Bridge
+delete_file sf_ui_strokes_between/to_sculptforge/r1_001.Bridge
+env SCULPTFORGE_BLENDER_EXCHANGE sf_ui_strokes_between
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+pen_press 0.440 0.580 0.6
+pen_sample 0.435 0.550 0.6
+pen_sample 0.430 0.520 0.6
+wait_value picture_strokes_laid == 1 60
+expect_value picture_strokes_waiting == 1
+expect_value strokes_waiting == 0
+expect_value parts == 1
+copy data/blender/send1 sf_ui_strokes_between/to_sculptforge
+wait 0.3
+expect_value parts == 1
+expect_value picture_strokes_waiting == 1
+env SF_SPREAD_HOLD_MS 0
+pen_sample 0.425 0.490 0.6
+expect_value parts == 1
+pen_lift
+wait_value parts > 1 90
+expect_status "Received 2 objects from Blender"
+expect_value picture_strokes_laid == 3

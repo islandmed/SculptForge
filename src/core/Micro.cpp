@@ -40,6 +40,11 @@ namespace sf {
 // MicroMesh
 // ---------------------------------------------------------------------------
 
+uint64_t MicroMesh::newRevision() {
+    static std::atomic<uint64_t> next{1};
+    return next++;
+}
+
 uint64_t MicroMesh::newSerial() {
     static std::atomic<uint64_t> next{1};
     return next++;
@@ -89,7 +94,7 @@ int MicroMesh::widen(float need) {
     if (focus) focus->rescale(*this, doublings); // (the tiles not in disp: core/FocusDetail.h)
     if (tiles) tiles->rescale(div); // (Adaptive Detail tiles hold deltas in the same units)
     widenMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
-    ++revision;
+    changed();
     return div;
 }
 
@@ -172,6 +177,7 @@ glm::vec3 MicroTriangle::flat(uint32_t i, uint32_t j) const {
 
 MicroPatch microPatch(Mesh& m, uint32_t id) {
     MicroMesh& mm = mutableMicro(m);
+    mm.changed();
     MicroPatch p;
     p.id = id;
     p.n = mm.n;
@@ -201,6 +207,21 @@ std::string microText(const Mesh& m) {
     char buf[64];
     std::snprintf(buf, sizeof buf, "Micro %d (%.1fM)", m.micro->level, double(m.micro->microTriangles()) / 1e6);
     return buf;
+}
+
+glm::vec3 microShownCorner(const Mesh& m, uint32_t v, glm::vec3* normal) {
+    const MicroMesh& mm = *m.micro;
+    const glm::vec3 nn = m.normals[v];
+    const float len = glm::length(nn);
+    const glm::vec3 un = len > 1e-20f ? nn / len : glm::vec3(0.0f, 0.0f, 1.0f);
+    if (normal) *normal = un;
+    const IndexRing ring = m.vertexTriangles(v);
+    if (ring.empty()) return m.positions[v];
+    const uint32_t t = ring[0], n = mm.n;
+    const glm::uvec3 tr = m.triangles[t];
+    const int k = tr.x == v ? 0 : tr.y == v ? 1 : 2;
+    const int16_t d = mm.disp[size_t(t) * mm.samples + (k == 0 ? 0 : k == 1 ? MicroMesh::index(n, 0, n) : MicroMesh::index(0, n, n))];
+    return m.positions[v] + un * (float(d) * mm.step);
 }
 
 bool microMatches(const Mesh& m) {
@@ -700,6 +721,33 @@ void syncReach(const Mesh& m, const BVH& bvh) {
 }
 
 } // namespace
+
+void microNodeRoomReady(const Mesh& m, const BVH& bvh) {
+    std::lock_guard<std::mutex> hold(m.micro->reach.lock);
+    syncReach(m, bvh);
+}
+
+void microFullNear(Mesh& m, const BVH& bvh, std::span<const glm::vec4> balls) {
+    if (!m.micro || !m.micro->focus || !microMatches(m)) return;
+    std::vector<uint32_t> tiles, met; // (not "near": windows.h takes that word)
+    for (const glm::vec4& b : balls) {
+        microQueryTriangles(m, bvh, glm::vec3(b), b.w, met);
+        tiles.insert(tiles.end(), met.begin(), met.end());
+    }
+    const size_t all = tiles.size();
+    std::sort(tiles.begin(), tiles.end());
+    tiles.erase(std::unique(tiles.begin(), tiles.end()), tiles.end());
+    static const bool trace = [] { const char* e = std::getenv("SF_MICRO_TRACE"); return e && e[0] == '1'; }();
+    if (trace) std::fprintf(stderr, "micro full near: %zu balls met %zu tiles, %zu of them different\n", balls.size(), all, tiles.size());
+    m.micro->focus->ensureFull(*m.micro, tiles, false);
+}
+
+float microNodeRoom(const Mesh& m, const BVH& bvh, uint32_t node) {
+    const MicroMesh& mm = *m.micro;
+    std::lock_guard<std::mutex> hold(mm.reach.lock);
+    const MicroMesh::Reach& r = mm.reach; // (made for another tree meanwhile: the most there is anywhere)
+    return r.bvh == &bvh && r.step == mm.step && node < r.pad.size() ? r.pad[node] : float(mm.rangeMax) * mm.step;
+}
 
 void microQueryTriangles(const Mesh& m, const BVH& bvh, const glm::vec3& center, float radius, std::vector<uint32_t>& out) {
     const MicroMesh& mm = *m.micro;
@@ -1250,6 +1298,7 @@ void MicroUndo::swapWith(Mesh& m) {
         std::swap(m.micro, whole);
         if (m.micro) {
             m.micro->markAllDirty();
+            m.micro->changed();
             m.micro->ensureTopology(m);
             if (m.micro->dirtyBits.size() != (size_t(m.micro->baseTriangles) + 63) / 64)
                 m.micro->dirtyBits.assign((size_t(m.micro->baseTriangles) + 63) / 64, 0);
@@ -1393,7 +1442,7 @@ void MicroUndo::swapWith(Mesh& m) {
         }
     }
     for (uint32_t t : tris) mm.markDirty(t);
-    ++mm.revision;
+    mm.changed();
 }
 
 size_t MicroUndo::bytes() const {
@@ -1685,7 +1734,7 @@ void microNoise(Mesh& m, float amplitude, float frequency, uint32_t seed) {
     }, 256);
     for (uint16_t r : mm.triRange) mm.rangeMax = std::max(mm.rangeMax, r);
     mm.markAllDirty();
-    ++mm.revision;
+    mm.changed();
 }
 
 } // namespace sf

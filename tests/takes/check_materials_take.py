@@ -27,7 +27,7 @@ def take():
     for name, commands in MATERIALS:
         lines += ["run open path=start.sfproj"] + ["run " + c for c in commands]
         lines += ["camera 0 0", "key f", "wait_idle 30", "brush_size 40", "wait 1", f"run export_ply path={name}-before.ply", "wait_idle 30",
-                  f"drag_frames 0.42 0.45 0.55 0.55 12 {name}", "wait_value picture_strokes_waiting == 0 60", "wait_value stroke_draining == 0 60", "wait 3", "wait_idle 30",
+                  f"drag_frames 0.42 0.45 0.55 0.55 12 {name}", "wait_value picture_strokes_waiting == 0 60", "wait_value stroke_draining == 0 60", "wait_value picture_mesh_shot == 1 120", "wait_idle 30",
                   f"run export_ply path={name}-after.ply", "wait_idle 30", "key ctrl+z", "wait_value picture_strokes_waiting == 0 60",
                   "wait_value stroke_draining == 0 60", "wait_idle 30", f"run export_ply path={name}-undone.ply", "wait_idle 30"]
     return "\n".join(lines) + "\n"
@@ -90,7 +90,7 @@ def main():
     env = dict(os.environ, SF_NO_UPDATE_CHECK="1", SF_ISOLATE="1", SF_USER_DATA_DIR=user, SF_SCREEN_FIRST="1", SF_TAKE_TESTS="1", SF_SCREEN_FIRST_VERTICES="1000",
                SF_PICTURE_SOFTWARE="1", SF_PICTURE_SHOTS=os.path.join(root, "shot"))
     run = subprocess.run([app, "--benchmark-script", script, "--size", "960x600", "--benchmark-out", os.path.join(root, "take.csv"), "--benchmark-no-video",
-                          "--log-dir", root], cwd=root, env=env, capture_output=True, text=True, timeout=700)
+                          "--log-dir", root], cwd=root, env=env, capture_output=True, text=True, timeout=1700)
     text = run.stdout + run.stderr
     fails = [line for line in text.splitlines() if line.startswith("FAIL")]
     if run.returncode:

@@ -23,11 +23,19 @@ namespace sf {
 
 class ThreadPool {
 public:
-    explicit ThreadPool(int threads);
+    // `lower`: its workers run below the other threads for good (work beside the pen: LowerThreadPriority).
+    explicit ThreadPool(int threads, bool lower = false);
+    // How often a run() of the calling thread found the pool taken and did all its jobs alone (SF_STROKE_LOG).
+    static size_t& takenHere() {
+        thread_local size_t n = 0;
+        return n;
+    }
     ~ThreadPool();
     ThreadPool(const ThreadPool&) = delete;
     ThreadPool& operator=(const ThreadPool&) = delete;
 
+    // A pool that gives way takes no further block while a PenFirst is alive (the lay's, while a stroke's first dab is placed: the same cores). Before the pool is used.
+    void giveWay() { givesWay_ = true; }
     // The pool brushes use, the caller included: the count set below (the hardware profile's, a user's override up to
     // every hardware thread), else one thread per hardware thread up to 16 (kDefaultMaxThreads).
     static ThreadPool& shared();
@@ -73,8 +81,18 @@ private:
     Run* current_ = nullptr;
     std::atomic<uint64_t> generation_{0};
     bool stop_ = false;
+    bool givesWay_ = false;
     std::atomic<bool> serial_{false};
     std::atomic<bool> running_{false}; // (runMutex_ held: busy())
+};
+
+// While one is alive, pools that give way wait before their next block. Its holder must never wait for such a pool.
+struct PenFirst {
+    PenFirst();
+    ~PenFirst();
+    PenFirst(const PenFirst&) = delete;
+    PenFirst& operator=(const PenFirst&) = delete;
+    static void wait(); // (a pool that gives way, between blocks)
 };
 
 // While one is alive, poolFor on this thread runs inline: background work (a stroke's undo packing after the

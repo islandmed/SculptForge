@@ -194,7 +194,9 @@
 //                            the tray, -1 when closed); OP is == != < <= > >=; N may be $NAME, $NAME*K,
 //                            $NAME+K or $NAME-K (see remember)
 //                            view_others_marks (the view vs only the active Part shown: pixels off by > 25 grey levels),
-//                            micro_live_clusters, micro_live_frames, micro_shading_off (a big undo's shading: clusters that wait; frames the wait took; points not as sent up whole),
+//                            micro_live_edge_pixels, then micro_live_edge_off / _off_95 / _off_without (live clusters at their chunks' edges: see the value),
+//                            micro_live_ghost_way (how the last frame read the heights beside a chunk: 1 a 2D texture, 0 a buffer texture, -1 not at all),
+//                            micro_live_clusters, micro_live_frames, micro_live_uncounted_ms, micro_shading_off (a big undo's shading: clusters that wait; frames the wait took; ms a step's uploads waited, not counted as computing; points not as sent up whole),
 //                            micro_live_programs (shader programs for such clusters that have drawn: ready before the first one waits),
 //                            view_stale (gh#184: the view vs the same mesh sent up whole again, mean pixel difference 0-255),
 //                            view_vs_mark (mean pixel difference to mark_view's view), view_nearer_mark (that, less the same to mark_view other's),
@@ -533,7 +535,8 @@
 //   spacemouse_echo on|off   while the cap is pushed, the system pointer drifts and the wheel scrolls every frame, as
 //                            a SpaceMouse driver does for an app it doesn't know (3DxWare's defaults; fenix 11-06);
 //                            scroll: only the wheel, from the cap's first stir (inside the dead zone) and on for a
-//                            quarter second after it is let go (stragglers; fenix's slow tilt, 11-06)
+//                            quarter second after it is let go (stragglers; fenix's slow tilt, 11-06). scroll MS: each
+//                            of those last frames also takes MS milliseconds of real time, as on a busy machine
 //   spacemouse_unplug        unplug it
 //   expect_value spacemouse_connected (1 when the app opened it), spacemouse_moving (1 while it moves the view),
 //                            spacemouse_echo (1 while a mouse wheel would be dropped as the driver's echo)
@@ -573,6 +576,7 @@
 #include "app/Python.h"
 #include "app/SoftKeyboard.h"
 #include "render/CameraViews.h"
+#include "render/MicroRenderer.h"
 #include "ai/Http.h"
 #include "ai/GradioClient.h"
 #include "ai/ImageTo3DService.h"
@@ -868,6 +872,7 @@ void Demo::fail(int line, const std::string& message) {
         return;
     }
     SDL_Log("FAIL %s", failures_.back().c_str());
+    app_.pictureHoldOver_ = true, app_.pictureHold_ = 0, app_.layGo(); // (a stroke the script holds: no later step lets it go, and the app would wait for it at its end)
     if (!shotDir_.empty()) shotRequest_ = shotDir_ + "/FAIL-line-" + std::to_string(line) + ".png";
     step_ = steps_.size(); // stop: later steps depend on this one
     // The frame loop still renders one more frame, so the failure screenshot shows the state.
@@ -1144,17 +1149,46 @@ double Demo::query(const std::string& name, bool& known) const {
         return most;
     }
     if (name == "picture_strokes") return app_.screenFirstOn() ? 1.0 : 0.0; // the new strokes are on
+    if (name == "picture_held_lists_now") return double(PictureWeights::alive());
+    if (name == "picture_held_lists") // the most lists of what a mask and hidden faces hold there were at once, each of the whole mesh (PictureWeights)
+        return double(PictureWeights::most()) / double(std::max<size_t>(app_.doc_.mesh.vertexCount(), 1) * sizeof(float));
     if (name == "picture_strokes_before") return app_.pictureWhy_.empty() ? 0.0 : 1.0; // the last stroke on a heavy model went the way it did before
     if (name == "picture_press_twins") return double(app_.pictureTwinPresses_); // presses of mirrored strokes that had the mirrored points' list
     if (name == "picture_strokes_laid") return double(app_.pictureLaid_); // painted on the picture and on the mesh now, since the start
     if (name == "clay_deep_picture") return double(app_.pictureKeptDeep_); // points of the last stroke laid that Clay found far below its plane and weighs by where: a stroke of the picture
     if (name == "clay_deep_mesh") return double(app_.doc_.sculptor.clayKeptDeep()); // the same, of the brush on the mesh
     if (name == "dabs_thinned") return double(app_.dabsThinned_); // dabs the brush on the mesh left out to keep up with the pointer, since the start
+    if (name == "dabs_asked") return double(app_.dabsMade_); // dabs cut from the pointer's way since the start, counted before they are queued (each stroke's first one too, where the solver thread or a picture takes it)
+    if (name == "dabs_handed_over") return double(app_.dabsHandedOver_); // ... of them, those that waited until it was settled whether the picture or the mesh takes the stroke
+    if (name == "dabs_unaccounted") return double(app_.dabsMade_) - double(app_.dabsThinned_) - double(app_.dabsRun_.load()); // ... not run yet and not left out: 0 once a stroke is laid, below 0 where one ran twice
     if (name == "picture_strokes_not_ahead") return double(app_.pictureLaid_) - double(app_.pictureAheadUsed_.load()); // ... of them, those without a dab laid beside the pen
     if (name == "picture_memory_given_back") return double(app_.pictureGivenBack_.load()); // so often, at rest
     if (name == "picture_dabs_again_ahead") return app_.pictureAhead_ ? double(app_.pictureAhead_->doneAgain()) : 0.0; // dabs of the stroke in hand done again beside the pen by now
     if (name == "picture_strokes_again_ahead") return double(app_.pictureAgainAhead_.load()); // begun on a standing picture and done again beside the pen, all or part
+    if (name == "picture_ahead_caught") return double(app_.pictureAheadCaught_); // the mesh was marked while a stroke was laid ahead on it, since the start (App::screenFirstAheadGuard)
+    if (name == "mesh_marked_by_hand") return app_.doc_.mesh.topologyDirty = true, 1.0; // as a panel does that sends its Part up whole
+    if (name == "mesh_masked_by_hand" || name == "mesh_hidden_by_hand" || name == "mesh_freed_by_hand") { // the mask, or the faces hidden, from a little left of the middle to the right, or none, marked as their commands do
+        Mesh& to = app_.doc_.mesh;
+        const auto held = [&](uint32_t v) { return to.positions[v].x > -0.25f; };
+        if (name != "mesh_hidden_by_hand") {
+            to.mask.assign(to.vertexCount(), 0.0f);
+            for (uint32_t v = 0; v < uint32_t(to.vertexCount()); ++v) to.mask[v] = name == "mesh_masked_by_hand" && held(v) ? 1.0f : 0.0f, to.markMaskDirty(v);
+            if (name == "mesh_freed_by_hand") to.clearMask(), to.clearHidden(), to.facesDirty = true;
+        } else {
+            to.hidden.assign(to.triangleCount(), 0);
+            for (size_t t = 0; t < to.triangleCount(); ++t) to.hidden[t] = held(to.triangles[t][0]) && held(to.triangles[t][1]) && held(to.triangles[t][2]);
+            to.facesDirty = true;
+        }
+        return 1.0;
+    }
     if (name == "picture_strokes_waiting") return double(app_.pictureStrokes_.size());
+    if (name == "picture_stage_held") return double(app_.pictureStage_.load()); // SF_PICTURE_HOLD: 1 moved, 2 packing, 3 packed, 4 going back, 5 about to move the mesh, 6 not begun
+    if (name == "picture_goes_back") return !app_.pictureStrokes_.empty() && app_.pictureStrokes_.front()->goesBack ? 1.0 : 0.0; // taken back from the mesh, not through yet
+    if (name == "picture_dabs_astray") return double(app_.pictureDabsAstray_); // dabs on the picture that saw the stroke thread's own view and brush
+    if (name == "picture_taken_away") return double(app_.pictureTakenAway_.load()); // ... whose picture was dropped while the thread read it
+    if (name == "picture_stroke_kept") return app_.pictureStrokeKept() ? 1.0 : 0.0; // the stroke thread keeps one in memory
+    if (name == "picture_backs") return double(app_.pictureBacks_);            // strokes taken back while they moved the mesh
+    if (name == "picture_backs_whole") return double(app_.pictureBacksWhole_); // ... that left it as it was to the bit
     if (name == "picture_strokes_dropped") return double(app_.pictureDropped_); // taken back by Undo before they were on the mesh, since the start
     if (name == "undo_frames_over") return app_.undoFramesOver(); // (SF_UNDO_FRAMES; the log has the rest)
     if (name == "picture_strokes_undone") return double(app_.pictureUndone_.size()); // ... that Redo can bring back
@@ -1167,7 +1201,14 @@ double Demo::query(const std::string& name, bool& known) const {
         return number && app_.pictureSpare_ && app_.pictureSpare_->ahead == number && app_.pictureCardBegun_ == number && app_.renderer_.pictureBegunPieces() == PictureSurface::kPieces ? 1.0 : 0.0;
     }
     if (name == "picture_card_bytes") return double(app_.renderer_.pictureBytes()); // what pictures hold on the graphics card
+    if (name == "picture_mesh_shot") return app_.screenFirstShots_ >= 100 ? 1.0 : 0.0; // (SF_PICTURE_SHOTS: the last stroke's shot of the mesh is written)
     if (name == "view_shot") return app_.viewShotAsked_ = true, 1.0; // (SF_PICTURE_SHOTS)
+    if (name == "mesh_points_hash") { // the points alone, every bit
+        uint64_t b = 1469598103934665603ull;
+        const auto* q = reinterpret_cast<const uint8_t*>(m.positions.data());
+        for (size_t i = 0; i < m.positions.size() * sizeof(glm::vec3); ++i) b = (b ^ q[i]) * 1099511628211ull;
+        return double(b % 1000000000000ull);
+    }
     if (name == "mesh_state_hash") { // positions + normals, every bit (the whole of it in the log: a double holds 53 bits)
         const uint64_t h = App::meshStateHash(m);
         const auto bits = [](const auto& v) { // (points and normals apart: an undo brings every point back, a normal may be worked out anew)
@@ -1669,7 +1710,8 @@ double Demo::query(const std::string& name, bool& known) const {
         CanvasRect fig = app_.viewFigureOn() && !app_.cleanView_ ? app_.viewFigureRect() : CanvasRect{};
         if (fig.w > 0) fig = {fig.x + 1.0f, fig.y + 1.0f, fig.w - 2.0f, fig.h - 2.0f}; // (it sits flush under the axes' label: rounding is no overlap)
         // The first failing pair as a number (p27_clear_why, 0 = clear): 1 figure/shelf, 2 figure/dock, 3 figure/axes, 4 figure outside, 5 bar or hint, 6 side shelf, 7 shelf/dock, 8 flyout/dock,
-        // 9 flyout/shelf, 10 axes/shelf, 11 axes/dock, 12 axes/flyout, 13 something outside the view.
+        // 9 flyout/shelf, 10 axes/shelf, 11 axes/dock, 12 axes/flyout, 13 something outside the view,
+        // 17 the Show panels tab over the axes, the figure or the dock, or outside the view.
         const auto why = [&]() -> int {
             if (touches(fig, s)) return 1;
             if (touches(fig, d)) return 2;
@@ -1691,6 +1733,8 @@ double Demo::query(const std::string& name, bool& known) const {
             if (touches(a, d)) return 11;
             if (touches(a, f)) return 12;
             if (!(inside(s) && inside(d) && inside(f))) return 13;
+            const CanvasRect& tab = app_.p27_.shelvesTabRect;
+            if (touches(tab, a) || touches(tab, fig) || touches(tab, d) || !inside(tab)) return 17;
             if (app_.phone2027()) { // a phone: the thumb cluster, the pill, Tools and Back to my layout, clear of each other and the gizmo
                 const CanvasRect& r = app_.p27_.rail;
                 const CanvasRect& back = app_.p27_.back;
@@ -3090,6 +3134,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "p27_shelf_t") return double(app_.p27_.shelfT);
     if (name == "p27_dock_t") return double(app_.p27_.dockT);
     if (name == "bar_tray") return double(app_.p27_.barTray); // the 2027 bar: 0 closed, 1 Brush, 2 More
+    if (name.compare(0, 10, "bar_brush:") == 0) return app_.brushInHandName() == name.substr(10) ? 1.0 : 0.0; // the brush the 2027 bar names
     if (name.compare(0, 9, "bar_slot:") == 0) { // its place among the controls the member put in the bar (-1: not one of them)
         const auto& v = app_.layout_.barSlots;
         const auto it = std::find(v.begin(), v.end(), name.substr(9));
@@ -3166,6 +3211,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "axis_gizmo_x") return double(app_.axisGizmoCentre().x);
     if (name == "nav_hover_end") return double(app_.orientationWidgetHover(mouse_.x, mouse_.y)); // the dot under the pointer, -1 none
     if (name == "camera_moving") return app_.cameraMoving() ? 1.0 : 0.0;
+    if (name == "view_moving") return app_.perf_.movingNow ? 1.0 : 0.0; // the view moved in the last few frames, whoever moved it (a press on the picture waits then)
     // The side view the axis gizmo names under it (0-5: +X +Y +Z -X -Y -Z, as axis_click), -1 between views.
     if (name == "axis_view") return double(axisGizmoAligned(app_.axisGizmoLayout()));
     // The shown model's projected vertices against the free area framing fits it into (App::freeCanvasArea: the canvas
@@ -3514,6 +3560,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(marks);
     }
     if (name == "micro_live_frames") return double(app_.renderer_.microLiveWait().frames); // (frames that shaded some of them: this wait's, or the last one's)
+    if (name == "micro_live_uncounted_ms") return app_.renderer_.microLiveWait().uncountedMs(); // (a step of that shading by the clock, less the computing its price is made of: what its uploads waited)
     if (name == "micro_live_clusters") return double(app_.renderer_.microLiveClusters()); // (a big undo: drawn live, their shading waits)
     if (name == "micro_shading_off") { // fine points whose shading on the GPU differs in any bit from the same mesh's sent up whole
         if (const Mesh& m = app_.displayedMesh(); m.micro && m.micro->focus) return double(app_.renderer_.microFocusShadingOff(m)); // (its coarse grids and pages)
@@ -3542,6 +3589,44 @@ double Demo::query(const std::string& name, bool& known) const {
         uint64_t sum = 0;
         for (size_t i = 0; i < now.size(); ++i) sum += uint64_t(std::abs(int(now[i]) - int(whole[i])));
         return double(sum) / double(std::max<size_t>(1, now.size()));
+    }
+    if (name == "micro_live_edge_pixels" || name == "micro_live_edge_off" || name == "micro_live_edge_off_95" || name == "micro_live_edge_off_without") {
+        // Live clusters at their chunks' edges (MicroRenderer::sendGhosts): the pixels that look different without the heights beside the edge, and how far those
+        // are from the finished shading (mean, 0-255; _95: what 95 % of them stay within), with the heights and without. Worked out by the first name; the finished shading ends the wait, so the
+        // others, asked after it, say what it found.
+        static double off = -1.0, off95 = -1.0, without = -1.0;
+        if (name == "micro_live_edge_off") return off;
+        if (name == "micro_live_edge_off_95") return off95;
+        if (name == "micro_live_edge_off_without") return without;
+        off = off95 = without = -1.0;
+        const int w = 960, h = 540;
+        Camera cam = app_.camera_;
+        cam.aspect = float(w) / float(h);
+        std::vector<uint8_t> now, bare, whole;
+        std::string error;
+        app_.syncScene();
+        const auto draw = [&](std::vector<uint8_t>& to) { return app_.renderer_.renderToImage(cam, w, h, app_.renderSettings_, to, error); };
+        if (!draw(now)) return -1.0;
+        MicroRenderer::tryNoGhosts = true;
+        const bool drawn = draw(bare);
+        MicroRenderer::tryNoGhosts = false;
+        app_.displayedMesh().topologyDirty = true; // (a full upload)
+        app_.syncScene();
+        if (!drawn || !draw(whole) || now.size() != whole.size() || bare.size() != whole.size()) return -1.0;
+        const size_t channels = whole.size() / (size_t(w) * size_t(h));
+        uint64_t with = 0, less = 0;
+        size_t pixels = 0;
+        std::vector<int> each;
+        for (size_t p = 0; p < size_t(w) * size_t(h); ++p) {
+            int far = 0, a = 0, b = 0;
+            for (size_t i = p * channels; i < (p + 1) * channels; ++i)
+                far = std::max(far, std::abs(int(now[i]) - int(bare[i]))), a = std::max(a, std::abs(int(now[i]) - int(whole[i]))), b = std::max(b, std::abs(int(bare[i]) - int(whole[i])));
+            if (far > 2) ++pixels, each.push_back(a), with += uint64_t(a), less += uint64_t(b);
+        }
+        std::sort(each.begin(), each.end());
+        if (pixels) off = double(with) / double(pixels), without = double(less) / double(pixels), off95 = double(each[(pixels * 95 + 99) / 100 - 1]);
+        SDL_Log("live edges: %zu pixels, off the finished shading by %.2f, 95 %% within %.0f, without the heights beside them by %.2f (of 255)", pixels, off, off95, without);
+        return double(pixels);
     }
     if (name == "view_vs_mark" || name == "view_nearer_mark") {
         // view_vs_mark: the view as the GPU holds it now (not synced first) against mark_view's: mean pixel difference 0-255.
@@ -3574,6 +3659,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "stroke_end_leftovers") return double(app_.strokeEndLeftovers_);
     if (name == "stroke_end_repacks") return double(app_.strokeEndRepacks_);
     if (name == "stroke_draining") return app_.strokeDraining() || app_.solverBusy() ? 1.0 : 0.0;
+    if (name == "held_press_frames") return double(app_.heldPressFrames_); // held presses that waited for the picture of a model changed just before
     if (name == "commands_waiting") return double(app_.drainQueue_.size()); // what was asked for while a stroke is being laid: an undo, the next press
     if (name == "background_dabs") return app_.backgroundDabs() ? 1.0 : 0.0;
     if (name == "render_tier") return double(int(currentTierConfig().tier)); // 0 Software, 1 Laptop, 2 Workstation (the render profile)
@@ -3773,6 +3859,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "after_lift_coarse_frames") return double(app_.afterLiftFrames_.coarseCompared);
     if (name == "after_lift_coarse_off") return double(app_.afterLiftFrames_.coarseOff);
     if (name == "after_lift_frames_off") return double(app_.afterLiftFrames_.off);
+    if (name == "coarse_preview") return app_.renderer_.coarsePreviewOnly() ? 1.0 : 0.0; // the last frame in coarse levels, and no better one to come
     if (name == "view_stood") return double(app_.renderer_.viewStood());            // frames that showed the finished view again while a stroke was on its way
     if (name == "view_drawn_waiting") return double(app_.renderer_.viewDrawnWaiting()); // ... and those that drew it
     if (name == "view_stood_wrong") return double(app_.renderer_.viewStoodWrong()); // SF_VIEW_STANDS=check
@@ -3818,6 +3905,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "pen_x") return penAt_.x; // where the pen last was (window px): the brush ring is there (#216)
     if (name == "pen_y") return penAt_.y;
     if (name == "surface_cursor") return app_.surfaceCursorShown_ ? 1.0 : 0.0;
+    if (name == "surface_cursor_flat") return std::exchange(app_.surfaceCursorFlat_, 0); // cursors drawn flat since the last read (it resets)
+    if (name == "surface_cursor_tilt") return double(app_.surfaceCursorTilt_);           // of the last one on the surface, degrees from the view
     if (name == "size_ring_preview") return app_.sizeRingPreview_ ? 1.0 : 0.0; // the S / O pop-up's ring (#138)
     if (name == "size_ring_px") return double(app_.sizeRingPreviewPx_);
     if (name == "size_ring_value") return std::round(double(app_.sizeRingPreviewValue_) * 100.0) / 100.0;
@@ -4314,7 +4403,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     auto strayOption = [&](size_t from, float& seconds) -> std::function<void()> {
         std::function<void()> stray;
         for (size_t i = from; i < w.size(); ++i) {
-            if (w[i] == "lost" || w[i] == "release") continue; // (pen_drag_item's, pen_drag's)
+            if (w[i] == "lost" || w[i] == "release" || w[i].rfind("press=", 0) == 0) continue; // (pen_drag_item's, pen_drag's)
             if (w[i] == "stray" && i + 2 < w.size()) {
                 stray = [this, sx = num(i + 1, 0), sy = num(i + 2, 0)] {
                     int ww = 0, wh = 0;
@@ -4684,7 +4773,10 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         const float x0 = num(1, 0), y0 = num(2, 0), x1 = num(3, 0), y1 = num(4, 0);
         const int n = std::clamp(int(num(5, 6)), 1, 30);
         const std::string name = w[6];
-        auto at = [this](float x, float y) {
+        // on_model as the last word: fractions of the active Part's box as the view shows it, whatever size the window got (a small screen gives a smaller one).
+        const bool onIt = w.back() == "on_model";
+        auto at = [this, onIt](float x, float y) {
+            if (onIt) return onModel(x, y);
             int ww = 0, wh = 0;
             SDL_GetWindowSize(app_.window_, &ww, &wh);
             return ImVec2(x * float(ww), y * float(wh));
@@ -4928,6 +5020,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 mouseMotion(a.x, a.y);
                 return false;
             }
+            if (pressLate(t, seconds)) return false;
             if (!buttonDown_ && t < seconds) mouseButton(true, SDL_BUTTON_LEFT);
             const float u = std::min(t / seconds, 1.0f);
             if (release && u >= 0.5f && held_ != SDL_KMOD_NONE) {
@@ -5055,6 +5148,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 mouseMotion(start->x, start->y);
                 return false;
             }
+            if (t >= seconds && !*sent) { // (as pressLate)
+                *sent = true;
+                mouseButton(true, right ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT);
+                return false;
+            }
             if (right ? !*sent && t < seconds : !buttonDown_ && t < seconds) { // (buttonDown_ follows the left button only)
                 *sent = true;
                 mouseButton(true, right ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT);
@@ -5168,6 +5266,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 mouseMotion(start->x, start->y);
                 return false;
             }
+            if (pressLate(t, seconds)) return false;
             if (!buttonDown_ && t < seconds) mouseButton(true, SDL_BUTTON_LEFT);
             const float u = std::min(t / seconds, 1.0f);
             mouseMotion(start->x + dx * u, start->y + dy * u);
@@ -5225,6 +5324,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         if (drag) {
             steps_.push_back([this, from, dx, dy, seconds, keep](float t) {
                 if (t == 0.0f) return false; // a frame of hover first
+                if (pressLate(t, seconds)) return false;
                 if (!buttonDown_ && t < seconds) mouseButton(true, SDL_BUTTON_LEFT);
                 const float u = std::min(t / seconds, 1.0f);
                 mouseMotion(from->x + dx * u, from->y + dy * u);
@@ -5311,6 +5411,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         steps_.push_back([this, from, dx, dy, seconds, keep](float t) {
             if (t == 0.0f) return false; // a frame of hover first
+            if (pressLate(t, seconds)) return false;
             if (!buttonDown_ && t < seconds) mouseButton(true, SDL_BUTTON_LEFT);
             const float u = std::min(t / seconds, 1.0f);
             mouseMotion(from->x + dx * u, from->y + dy * u);
@@ -6440,6 +6541,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         // first frames, and waiting frames for them there changes what later steps see (ui_coarse_lod_groups).
         steps_.push_back([this, line, name = w[1], text = value](float t) {
             if (name == "SF_MOVE_LAY_MS") app_.layGo(); // (else this would wait for a stroke that waits for this)
+            if (name == "SF_PICTURE_HOLD") app_.pictureHold_ = 0; // (the same)
             // (the stroke solver is not in backgroundBusy; other shared-pool work runs only inside a caller we wait for)
             if (app_.backgroundBusy(false) || app_.solverBusy()) {
                 SDL_Delay(10); // real work runs in real time
@@ -6765,6 +6867,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         steps_.push_back([this, from, dx, dy, keep, secs](float t) {
             if (t == 0.0f) return false; // a frame of hover first
+            if (pressLate(t, secs)) return false;
             if (!buttonDown_ && t < secs) mouseButton(true, SDL_BUTTON_LEFT), sampleLayout(true); // (layout_pingpong counts the drag's frames)
             else sampleLayout(false);
             const float u = std::min(t / secs, 1.0f);
@@ -7007,7 +7110,15 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             if (!found) return;
             bool k = false;
             const double v = query(name, k);
-            if (!compare(v, op, want)) fail(line, name + " is " + number(v) + ", expected " + op + " " + number(want) + " (" + wantText + ")");
+            if (compare(v, op, want)) return;
+            std::string why; // (what a retry keeps of a red is this one line; nothing here draws)
+            if (name == "micro_live_frames") {
+                const LiveWait w = app_.renderer_.microLiveWait();
+                why = "; " + number(double(w.points)) + " points waited, " + number(double(w.share)) + " a frame at least, a point " + number(w.nsPerPoint()) +
+                      " ns (dearest frame " + number(w.dearestNs) + "), computing " + number(w.shadeMs) + " of " + number(w.ms) + " ms, stroke programs " +
+                      (app_.renderer_.strokeProgramsWantFrame() ? "still to be made" : "all made");
+            }
+            fail(line, name + " is " + number(v) + ", expected " + op + " " + number(want) + " (" + wantText + ")" + why);
         });
         break;
     }
@@ -7300,6 +7411,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::Snapshot: {
         run([this] {
+            latchedAtSnapshot_ = app_.latchedForTest(), brushAtSnapshot_ = app_.pressIsBrushForTest();
             basePositions_ = app_.doc_.mesh.positions;
             baseNormals_ = app_.doc_.mesh.normals;
             baseTexels_ = hasTexture(app_.doc_.mesh) ? app_.doc_.mesh.texture->pixels : std::vector<uint8_t>{};
@@ -7536,6 +7648,9 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         const std::function<void()> strayEvent = strayOption(5, seconds);
         const bool release = std::find(w.begin() + 5, w.end(), "release") != w.end(); // Alt let go halfway, key-up and all
         auto released = std::make_shared<bool>(false);
+        float p0 = 0.5f, p1 = 0.5f; // press=P0,P1: the pen's pressure from its touch to its lift
+        for (size_t i = 5; i < w.size(); ++i)
+            if (w[i].rfind("press=", 0) == 0) std::sscanf(w[i].c_str() + 6, "%f,%f", &p0, &p1);
         auto ends = std::make_shared<std::pair<ImVec2, ImVec2>>();
         run([this, ends, x0, y0, x1, y1] {
             int ww = 0, wh = 0;
@@ -7556,7 +7671,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 app_.handleEvent(e);
             }
             return ImVec2(ends->first.x + (ends->second.x - ends->first.x) * u, ends->first.y + (ends->second.y - ends->first.y) * u);
-        }, 0.5f, 0.5f, false, false, seconds, strayEvent);
+        }, p0, p1, false, false, seconds, strayEvent);
         wait(0.1f);
         break;
     }
@@ -8228,9 +8343,10 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::SpacemouseEcho: {
         if (!need(1)) return false;
-        run([this, mode = w[1]] {
+        run([this, mode = w[1], slow = std::clamp(int(num(2, 0)), 0, 1000)] {
             spaceMouseEcho_ = mode == "on";
             spaceMouseScrollEcho_ = mode == "scroll";
+            spaceMouseSlowMs_ = slow;
             scrollMomentumLeft_ = 0.0f;
         });
         break;
@@ -8312,6 +8428,7 @@ bool Demo::parseDragItemTo(int line, const std::vector<std::string>& w, std::str
             }
             return false;
         }
+        if (pressLate(t, seconds)) return false;
         if (!buttonDown_ && t < seconds) mouseButton(true, SDL_BUTTON_LEFT);
         if (press->empty() && buttonDown_) { // the press just landed: who took it
             ImGuiContext& g = *ImGui::GetCurrentContext();
@@ -8513,6 +8630,7 @@ void Demo::spaceMouseEchoFrame(float dt) {
             scrollMomentumLeft_ -= dt;
             if (scrollMomentumLeft_ <= 0.0f) return;
             scrollMomentum_ *= 0.95f;
+            if (spaceMouseSlowMs_ > 0) SDL_Delay(Uint32(spaceMouseSlowMs_)); // (a slow machine: the frame before this scroll)
         }
         SDL_Event e{};
         e.type = SDL_EVENT_MOUSE_WHEEL;
@@ -8748,7 +8866,8 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
                 "pen_enter", "pen_press", "pen_sample", "pen_lift", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "click_item_twice", "wheel", "trackpad_scroll", "trackpad_pinch", "mouse_move", "mouse_by", "click_here",
                 "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "finger_nav", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag", "set_left_handed"};
-            const bool layGo = tests && verb == "env" && words.size() == 3 && words[1] == "SF_MOVE_LAY_MS"; // (lets a held stroke go; no other variable: a take can't lift what it is refused)
+            // (lets a held stroke go, or a stage of its laying; no other variable: a take can't lift what it is refused)
+            const bool layGo = tests && verb == "env" && words.size() == 3 && (words[1] == "SF_MOVE_LAY_MS" || words[1] == "SF_PICTURE_HOLD");
             if (!checks && !layGo && !(tests && verb == "action") && !allowed.count(verb)) { // (a test's take may set the app up by its own commands)
                 error = scriptName_ + ":" + std::to_string(n) + ": '" + verb +
                         "' can't be used in a benchmark take (only input, the camera and waits play in real time)";

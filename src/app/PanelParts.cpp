@@ -239,7 +239,7 @@ App::JobPart::~JobPart() {
     app.status_ += " (on " + done + "; " + app.doc_.activePartInfo().name + " stays the active Part)";
 }
 
-bool App::jobWaitsForStroke() const { return drag_ == Drag::Stroke || doc_.sculptor.strokeActive() || !dabQueue_.empty(); }
+bool App::jobWaitsForStroke() { return drag_ == Drag::Stroke || !dabQueue_.empty() || !modelMayChange(false); }
 
 void App::updatePartThumbnails() {
     // #43: what each Part looks like now; the schedule picks at most one to render this frame, from the GPU

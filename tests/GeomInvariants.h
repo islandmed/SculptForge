@@ -100,32 +100,45 @@ inline float meanEdge(const Mesh& m) {
     return n ? float(sum / double(n)) : 0.0f;
 }
 
+// The vertices the measures below compare one by one. A mesh with fewer of them than before (Tendril coarsens where it squeezes) can't be
+// measured so: that is a failure of the test, said here, never a read past the mesh's end or a measure of the part that is left.
+inline size_t comparable(const std::vector<glm::vec3>& before, const Mesh& after) {
+    if (after.positions.size() < before.size())
+        std::printf("  the mesh lost vertices (%zu -> %zu): it can't be compared vertex by vertex\n", before.size(), after.positions.size());
+    CHECK(after.positions.size() >= before.size());
+    return std::min(before.size(), after.positions.size());
+}
 // The largest move of any vertex along `dirs[v]` (its own normal before the stroke) or along one plane normal.
 inline float maxRise(const std::vector<glm::vec3>& before, const Mesh& after, const std::vector<glm::vec3>& dirs) {
     float r = 0.0f;
-    for (size_t v = 0; v < before.size(); ++v) r = std::max(r, glm::dot(after.positions[v] - before[v], dirs[v]));
+    const size_t n = comparable(before, after);
+    for (size_t v = 0; v < n; ++v) r = std::max(r, glm::dot(after.positions[v] - before[v], dirs[v]));
     return r;
 }
 inline float maxRise(const std::vector<glm::vec3>& before, const Mesh& after, glm::vec3 n) {
     float r = 0.0f;
-    for (size_t v = 0; v < before.size(); ++v) r = std::max(r, glm::dot(after.positions[v] - before[v], n));
+    const size_t count = comparable(before, after);
+    for (size_t v = 0; v < count; ++v) r = std::max(r, glm::dot(after.positions[v] - before[v], n));
     return r;
 }
 inline float maxSink(const std::vector<glm::vec3>& before, const Mesh& after, const std::vector<glm::vec3>& dirs) {
     float r = 0.0f;
-    for (size_t v = 0; v < before.size(); ++v) r = std::max(r, -glm::dot(after.positions[v] - before[v], dirs[v]));
+    const size_t n = comparable(before, after);
+    for (size_t v = 0; v < n; ++v) r = std::max(r, -glm::dot(after.positions[v] - before[v], dirs[v]));
     return r;
 }
 inline float maxMove(const std::vector<glm::vec3>& before, const Mesh& after) {
     float r = 0.0f;
-    for (size_t v = 0; v < before.size(); ++v) r = std::max(r, glm::distance(after.positions[v], before[v]));
+    const size_t n = comparable(before, after);
+    for (size_t v = 0; v < n; ++v) r = std::max(r, glm::distance(after.positions[v], before[v]));
     return r;
 }
 // The largest move of a vertex farther than `reach` from every point of `centers` (nothing outside the brush).
 inline float maxMoveOutside(const std::vector<glm::vec3>& before, const Mesh& after, const std::vector<glm::vec3>& centers,
                             float reach) {
     float r = 0.0f;
-    for (size_t v = 0; v < before.size(); ++v) {
+    const size_t n = comparable(before, after);
+    for (size_t v = 0; v < n; ++v) {
         const float moved = glm::distance(after.positions[v], before[v]);
         if (moved <= r) continue;
         bool far = true;

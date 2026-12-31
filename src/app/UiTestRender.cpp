@@ -7,6 +7,7 @@
 //   gl_limits texels=N       the buffer-texture limit the renderer reads (and the most one micro buffer holds) is at most N
 //                            texels, as on a small GPU, so a mesh runs the path past the limits on any machine; 0: the driver's.
 //                            Tests only: no setting or environment reaches it.
+//   gl_limits chunk=N        only the most one micro buffer holds: a small level has several, with the card's own limit as it is; 0: as without. Tests only.
 //   gl_limits copies=0|1|auto partial buffer updates as GPU copies (1) or BufferSubData (0) whatever the driver; auto: as the
 //                            driver needs (gl::copyUploads: copies on OpenGL over D3D12). Tests only, as texels=.
 //   gl_limits reject_textured=1 the first textured draw of a Part counts as a driver error (Renderer::drawSlot): the Part draws
@@ -44,13 +45,16 @@ bool Demo::parseRenderStep(int line, const std::vector<std::string>& w, std::str
     const std::string& verb = w[0];
     if (verb == "gl_limits") {
         if (w.size() < 2) {
-            error = "'gl_limits' needs texels=N (0: the driver's limits) or copies=0|1|auto";
+            error = "'gl_limits' needs texels=N (0: the driver's limits), chunk=N or copies=0|1|auto";
             return false;
         }
         for (size_t i = 1; i < w.size(); ++i) {
             if (w[i].rfind("texels=", 0) == 0) {
                 const unsigned long texels = std::strtoul(w[i].c_str() + 7, nullptr, 10);
                 run([texels] { gl::setTestTexelLimit(uint32_t(texels)); });
+            } else if (w[i].rfind("chunk=", 0) == 0) {
+                const unsigned long texels = std::strtoul(w[i].c_str() + 6, nullptr, 10);
+                run([texels] { gl::setTestChunkTexels(uint32_t(texels)); });
             } else if (w[i] == "reject_textured=0" || w[i] == "reject_textured=1") {
                 const bool reject = w[i] == "reject_textured=1";
                 run([reject] { gl::setTestRejectTextured(reject); });
@@ -58,7 +62,7 @@ bool Demo::parseRenderStep(int line, const std::vector<std::string>& w, std::str
                 const int copies = w[i] == "copies=auto" ? -1 : w[i] == "copies=1" ? 1 : 0;
                 run([copies] { gl::setTestCopyUploads(copies); });
             } else {
-                error = "'gl_limits': unknown argument '" + w[i] + "' (texels=N, copies=0|1|auto, reject_textured=0|1)";
+                error = "'gl_limits': unknown argument '" + w[i] + "' (texels=N, chunk=N, copies=0|1|auto, reject_textured=0|1)";
                 return false;
             }
         }

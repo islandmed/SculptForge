@@ -22,8 +22,11 @@
 #include <algorithm>
 #include <chrono>
 #include <thread>
+#include <tuple>
 #include <cmath>
 #include <cstdlib>
+#include <iterator>
+#include <optional>
 #include <utility>
 #if defined(__linux__) && !defined(__ANDROID__)
 #include <sched.h>
@@ -84,7 +87,7 @@ void App::StrokeSolver::start() {
 void App::StrokeSolver::wait() {
     // The main thread waits here for the stroke thread (it must: the mesh is the stroke's until it is done). A
     // wait of seconds is a frozen window (phoenix, Discord 11-05): say so in the log. (`batch` is only read there.)
-    grabHeld = false;
+    grabHeld = false, app.pictureHold_ = 0;
     std::unique_lock<std::mutex> lock(mutex_);
     const auto start = std::chrono::steady_clock::now();
     while (!idle_.wait_for(lock, std::chrono::seconds(2), [this] { return !busy_.load(std::memory_order_acquire); }))
@@ -93,6 +96,7 @@ void App::StrokeSolver::wait() {
 }
 
 bool App::StrokeSolver::waitFor(double seconds) {
+    app.pictureHold_ = 0; // (tests: whoever waits here gets no frame to let go in)
     std::unique_lock<std::mutex> lock(mutex_);
     return idle_.wait_for(lock, std::chrono::duration<double>(seconds), [this] { return !busy_.load(std::memory_order_acquire); });
 }
@@ -105,14 +109,51 @@ void App::StrokeSolver::loop() {
             if (quit_) return;
             pending_ = false;
         }
+        const auto over = [this] {
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                done = true;
+                busy_.store(false, std::memory_order_release);
+            }
+            idle_.notify_all();
+            wakeMainLoop();
+        };
+        if (const auto back = std::exchange(goBack, nullptr)) {
+            app.screenFirstBack(*back);
+            wentBack = true;
+            over();
+            continue;
+        }
         probe.clear();
         radiusProbe.clear();
         hitProbe.clear();
         double spent = 0.0;
         const SculptTimings before = app.doc_.sculptor.timings;
         view.lastHitSeen = false;
-        app.dabView_ = &view;
+        dabView_ = &view;
+        if (finalize && picture) app.screenFirstHoldStage(6, *lay);
         endWorkSeconds = 0.0;
+        // A stroke on the picture is laid while the pen may draw the next: on a pool of its own, so the pen's dabs never find theirs taken. At the pen's own
+        // priority, on layThreads threads (no more than the shared pool has). SF_PICTURE_LAY_POOL=0: without; SF_PICTURE_LAY_LOWER=1: below the pen, to
+        // compare (never on a Mac, where lower means the small cores).
+        std::optional<PoolInstead> beside;
+        static const bool own = [] { const char* v = std::getenv("SF_PICTURE_LAY_POOL"); return !v || *v != '0'; }();
+        if (finalize && picture && own) {
+            if (!layPool_) {
+#if defined(__APPLE__)
+                const bool lower = false;
+#else
+                const char* low = std::getenv("SF_PICTURE_LAY_LOWER");
+                const bool lower = low && *low == '1';
+#endif
+                constexpr int layThreads = 8;
+                layPool_ = std::make_unique<ThreadPool>(std::min(layThreads, ThreadPool::shared().threads()), lower);
+                if (const char* v = std::getenv("SF_LAY_GIVES_WAY"); !v || *v != '0') layPool_->giveWay(); // (while a stroke's first dab is placed: PenFirst. =0: as before, to compare)
+                SDL_Log("picture stroke: laid on a pool of its own, %d threads%s", layPool_->threads(), lower ? ", below the pen's" : "");
+            }
+            layPool_->setSerial(ThreadPool::shared().serial());
+            beside.emplace(*layPool_);
+        }
         if (finalize) { // a draft stroke's end: every normal and cavity term it touched
             const auto t0 = std::chrono::steady_clock::now();
             app.doc_.sculptor.flushDraft(app.doc_.mesh, app.doc_.bvh);
@@ -135,9 +176,9 @@ void App::StrokeSolver::loop() {
             else if (!finalize) app.doc_.sculptor.catchUpBehind(app.doc_.mesh, app.doc_.bvh, 0.35);
             spent += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         }
-        app.dabView_ = nullptr;
+        dabView_ = nullptr;
         const auto hold = [&](int most) { // (tests; not for a stroke Undo took back)
-            for (int ms = 0; (ms < most || grabHeld) && !(picture && picture->turn.load() == App::PictureStroke::Dropped); ms += 5) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            for (int ms = 0; (ms < most || grabHeld) && !(lay && lay->turn.load() == App::PictureStroke::Dropped); ms += 5) std::this_thread::sleep_for(std::chrono::milliseconds(5));
         };
         if (finalize) hold(grabWaitMs);
         const bool painted = finalize && picture;
@@ -150,8 +191,14 @@ void App::StrokeSolver::loop() {
             }();
             hold(delayMs);
             app.screenFirstLay(*picture);
-            dropped = picture->turn.load() == App::PictureStroke::Dropped, picture = nullptr;
+            dropped = lay->turn.load() == App::PictureStroke::Dropped, picture = nullptr;
+            if (!dropped) app.screenFirstHoldStage(1, *lay);
         }
+        // From here on Undo may still want it back: nothing below has to be finished then.
+        const auto back = [l = painted ? lay : nullptr] { return l && l->turn.load(std::memory_order_relaxed) == App::PictureStroke::Back; };
+        upload.before.kept = false; // (what it kept is an earlier stroke's until this one is packed)
+        if (painted && !dropped) upload.stopped = [this, back] { return app.screenFirstHoldStage(2, *lay), back(); };
+        else upload.stopped = nullptr;
         if (finalize && grab) {
             app.doc_.sculptor.grab(app.doc_.mesh, app.doc_.bvh, grabDelta);
         }
@@ -164,17 +211,17 @@ void App::StrokeSolver::loop() {
             kelvinSteps.clear();
             kelvinFar = false;
         }
-        if (finalize && !dropped) { // ... and what this round's own dabs left behind: else the main thread works it out, and packs those points once more
+        if (finalize && !dropped && !back()) { // ... and what this round's own dabs left behind: else the main thread works it out, and packs those points once more
             const auto t0 = std::chrono::steady_clock::now();
             app.doc_.sculptor.flushDraft(app.doc_.mesh, app.doc_.bvh);
             endWorkSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         }
         dabSeconds = batch.empty() ? 0.0 : spent / double(batch.size());
         const auto prepStart = std::chrono::steady_clock::now();
-        uploadReady = !dropped && prepare && app.renderer_.prepareStrokeUpload(uploadId, app.doc_.mesh, upload, app.doc_.sculptor.strokeCurvature());
-        if (finalize && uploadReady) app.renderer_.refineStrokeBoundsInto(uploadId, app.doc_.mesh, upload);
-        if (finalize && !dropped && uploadReady && painted) app.renderer_.coarseBaseInto(uploadId, app.doc_.mesh, upload);
-        if (finalize && !dropped) { // (nothing moves a point after this: finishStrokeNow looks)
+        uploadReady = !dropped && !back() && prepare && app.renderer_.prepareStrokeUpload(uploadId, app.doc_.mesh, upload, app.doc_.sculptor.strokeCurvature());
+        if (finalize && uploadReady && !back()) app.renderer_.refineStrokeBoundsInto(uploadId, app.doc_.mesh, upload);
+        if (finalize && !dropped && uploadReady && painted && !back()) app.renderer_.coarseBaseInto(uploadId, app.doc_.mesh, upload);
+        if (finalize && !dropped && !back()) { // (nothing moves a point after this: finishStrokeNow looks)
             const Sculptor& sc = app.doc_.sculptor;
             if (forTimeline) Timeline::prepare(sc.strokePositions(), app.doc_.mesh, sc.strokeId(), allPoints, timeline);
             partBox = app.doc_.mesh.bounds();
@@ -193,13 +240,14 @@ void App::StrokeSolver::loop() {
                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - prepStart).count(),
                     upload.packMs, upload.boundsMs, double(upload.bytes()) / 1e6);
         }
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            done = true;
-            busy_.store(false, std::memory_order_release);
+        upload.stopped = nullptr;
+        if (painted && !dropped) {
+            app.screenFirstHoldStage(3, *lay);
+            int moves = App::PictureStroke::Moves;
+            if (!lay->turn.compare_exchange_strong(moves, App::PictureStroke::Laid)) app.screenFirstBack(*lay), wentBack = true;
         }
-        idle_.notify_all();
-        wakeMainLoop();
+        lay = nullptr;
+        over();
     }
 }
 
@@ -296,7 +344,18 @@ void App::runDrainQueue() {
     std::vector<std::pair<std::string, Args>> queued;
     queued.swap(drainQueue_); // (each runs once; one that queues again waits for the next stroke's end)
     const bool outer = std::exchange(runningQueue_, true);
-    for (const auto& [name, args] : queued) {
+    for (size_t i = 0; i < queued.size(); ++i) {
+        const auto& [name, args] = queued[i];
+        if (i && queued[i - 1].first == kHeldPress && strokesWaiting()) { // (that press began a stroke: the rest came after it, and waits for it)
+            drainQueue_.insert(drainQueue_.end(), queued.begin() + ptrdiff_t(i), queued.end());
+            break;
+        }
+        if (name == kHeldPress && heldPressWaitsForFrame()) { // (it and what came after it, in their order, before anything queued since)
+            drainQueue_.insert(drainQueue_.begin(), std::make_move_iterator(queued.begin() + ptrdiff_t(i)), std::make_move_iterator(queued.end()));
+            drainNextFrame_ = true;
+            redrawIn(0.0);
+            break;
+        }
         if (name == kHeldPress) replayHeldPointer();
         else if (name == kHeldSave) saveProjectTo(argString(args, "path")); // (waits once more when the press before it began a stroke)
         else runCommand(name, args);
@@ -308,11 +367,23 @@ void App::runDrainQueue() {
     if (!outer && afterQueue_) askUnsaved(std::exchange(afterQueue_, nullptr));
 }
 
+// What ran before a held press in the same go (an undo) changed the model, and the picture of it is drawn at the end of this frame: the press waits for
+// that one, else its stroke would be laid by the brush on the mesh. One frame at most, drawn or not (a hidden window), and none where nobody draws (settleStrokes).
+bool App::heldPressWaitsForFrame() {
+    const char* v = std::getenv("SF_HELD_PRESS_FRAME"); // (0: as it was; a test plays both)
+    const bool off = v && *v == '0';
+    const bool waited = std::exchange(heldPressWaited_, false);
+    if (off || waited || settling_ || !screenFirstOn() || screenFirstRefusal(true)) return false;
+    if (!doc_.mesh.topologyDirty && doc_.mesh.dirtyBegin >= doc_.mesh.dirtyEnd) return false;
+    ++heldPressFrames_;
+    return heldPressWaited_ = true;
+}
+
 bool App::saveQueued() const {
     return std::any_of(drainQueue_.begin(), drainQueue_.end(), [](const auto& q) { return q.first == kHeldSave; });
 }
 
-bool App::unsaved() const { return doc_.dirty() || doc_.sculptor.strokeActive() || strokesWaiting(); }
+bool App::unsaved() const { return doc_.dirty() || strokeInHand() || strokesWaiting(); }
 
 bool App::settleStrokes() {
     // The longest one batch may take before it counts as stuck (a biggest brush at 28M vertices: about 15 s). Tests shorten it.
@@ -325,16 +396,21 @@ bool App::settleStrokes() {
         SDL_Log("Strokes: gave up waiting for the last stroke (limit %.0f s a batch): nothing is written", limit);
         return false;
     };
+    const struct Settling {
+        bool& now;
+        bool was = std::exchange(now, true);
+        ~Settling() { now = was; }
+    } settling{settling_};
     // A held press replays as a stroke of its own, which can hold the next press again: until nothing is left.
     // (Draining is asked beside the active stroke: were it ever true alone, a replayed press would be held again each round.)
-    while (doc_.sculptor.strokeActive() || strokesWaiting()) {
+    while (strokeInHand() || strokesWaiting()) {
         if (pictureLiftWaits_) drainStrokeDabs(0.0); // (no frame comes to place them while this waits)
         if (asyncStroke_ && solver_ && !solver_->waitFor(solverStuck_ ? 0.1 : limit)) { // (before endStroke touches anything: the stroke goes on)
             solverStuck_ = true; // (Quit after that doesn't wait a minute once more)
             return stuck();
         }
         solverStuck_ = false;
-        const bool ending = doc_.sculptor.strokeActive() || strokeDraining();
+        const bool ending = strokeInHand() || strokeDraining();
         const size_t queued = drainQueue_.size(), held = heldPointer_.size();
         if (ending) endStroke();
         if (!drainQueue_.empty()) runDrainQueue();
@@ -350,7 +426,9 @@ App::HeldPointer App::heldNow(HeldPointer::Kind kind, float x, float y, float dx
 }
 
 App::PressTool App::toolNow() const {
-    return {gizmo_.mode, polyMode_, edgesMode_, guidesMode_, tubeDraw_, facePlacing_, loopPick_, insertType_, strokeLatch_};
+    return {gizmo_.mode, polyMode_, edgesMode_, guidesMode_, tubeDraw_, facePlacing_, loopPick_, insertType_, strokeLatch_,
+            curvePushMode_, stencil_.adjust, gradient_.armed, refUi_.adjust, maskBrush_.on, faceGroupMode_, eyedropperArmed_, capture_.armed,
+            garmentPlacing_, uvTool(), !cutPolyline_.empty()};
 }
 
 void App::useTool(const PressTool& t) {
@@ -363,6 +441,17 @@ void App::useTool(const PressTool& t) {
     loopPick_ = t.loop;
     insertType_ = t.insert;
     strokeLatch_ = t.latch;
+    curvePushMode_ = t.push;
+    stencil_.adjust = t.stencil;
+    if (gradient_.armed && !t.gradient) endGradientEdit(); // (a line drawn by the replayed press stays as painted)
+    gradient_.armed = t.gradient;
+    refUi_.adjust = t.reference;
+    maskBrush_.on = t.maskBrush;
+    faceGroupMode_ = t.faceGroup;
+    eyedropperArmed_ = t.eyedropper;
+    capture_.armed = t.capture;
+    garmentPlacing_ = t.garment;
+    setUvTool(t.uv);
 }
 
 void App::applyHeld(const HeldPointer& h) {
@@ -391,7 +480,19 @@ void App::applyDrawn(const HeldPointer::Drawn& d) {
 void App::replayHeldPointer() {
     std::vector<HeldPointer> held;
     held.swap(heldPointer_);
+    // Up to the next entry's press: what waits between the two runs first.
+    const auto next = held.empty() ? held.end() : std::find_if(held.begin() + 1, held.end(), [](const HeldPointer& h) { return h.entry; });
+    std::vector<HeldPointer> later(std::make_move_iterator(next), std::make_move_iterator(held.end()));
+    held.erase(next, held.end());
     holdingPointer_ = false;
+    std::vector<ImVec2> points; // (of a Cut Polyline begun meanwhile: these presses are not its)
+    if (!polylineIsMask_) points.swap(cutPolyline_);
+    // (The view may be turned or a cut drawn meanwhile, viewPress and cutPress: that drag goes on where it was.)
+    const auto viewDrag = [this] { return std::tie(drag_, mouseX_, mouseY_, dragFromPen_, pointerDragMoved_, rightClick_, centreClick_, orbitStarted_, orbitPivotPicked_, orbitPivot_, panFromAlt_, rollPending_, rollSideways_,
+                                                      selectTarget_, selectShape_, selectPath_, selectMoved_, selectSpace_, selectLast_, selectCorner_, selectShiftAtPress_); };
+    const auto asItIs = [&] { return std::apply([](const auto&... v) { return std::make_tuple(v...); }, viewDrag()); };
+    std::optional<decltype(asItIs())> turning;
+    if (std::exchange(viewWhileHeld_, false)) turning.emplace(asItIs()), drag_ = Drag::None;
     HeldPointer live = heldNow(HeldPointer::Up, 0.0f, 0.0f); // (the keys, the pen, the view and the brush as they are now: back afterwards)
     // A press that turns the view or drags the size works on what is there now, and what it does stays.
     const auto changesView = [this] { return drag_ == Drag::Orbit || drag_ == Drag::Pan || drag_ == Drag::Zoom || drag_ == Drag::Roll || drag_ == Drag::NavWidget || drag_ == Drag::SizeScrub; };
@@ -405,7 +506,21 @@ void App::replayHeldPointer() {
         if (switched) useTool(*switched);
         switched.reset();
     };
-    for (const HeldPointer& h : held) {
+    std::shared_ptr<const PressTool> pressed; // what the press being replayed went to
+    const auto usedUp = [&] {
+        if (!pressed) return;
+        const PressTool is = toolNow();
+        if (switched) switched->takeOver(*pressed, is);
+        for (auto* waiting : {&held, &later})
+            for (HeldPointer& h : *waiting)
+                if (h.tool && h.tool != pressed) {
+                    PressTool t = *h.tool;
+                    t.takeOver(*pressed, is);
+                    h.tool = std::make_shared<const PressTool>(std::move(t));
+                }
+        pressed.reset();
+    };
+    for (HeldPointer& h : held) {
         applyHeld(h);
         if (h.brush && !brushIs(*h.brush)) {
             if (!picked) picked = brushNow();
@@ -413,6 +528,7 @@ void App::replayHeldPointer() {
         }
         if (h.tool) {
             switchBack();
+            pressed = h.tool;
             if (PressTool now = toolNow(); !now.same(*h.tool)) {
                 switched = std::move(now);
                 useTool(*h.tool);
@@ -423,14 +539,18 @@ void App::replayHeldPointer() {
         applyDrawn(view ? live.drawn : h.drawn);
         if (view) replayCanvas_.reset();
         else replayCanvas_ = h.drawn.canvas;
+        heldHandle_ = h.handle;
         if (h.kind == HeldPointer::Down) onMouseDown(h.x, h.y, h.button);
         else if (h.kind == HeldPointer::Move) onMouseMove(h.x, h.y, h.dx, h.dy, h.fromPen);
         else {
             // (a pen tap: its first pressure came after the press, with no move to place the dab)
             if (drag_ == Drag::Stroke && firstDabPending_ && penTracker_.readyForFirstDab()) firstDab(lastX_, lastY_);
             onMouseUp();
+            usedUp();
             switchBack();
+            if (!holdingPointer_) pressAskedFrame_ = false; // (through, painted or waited for: the held one behind it has a frame of its own)
         }
+        heldHandle_.reset();
         replayCanvas_.reset();
         if (view) live.drawn = heldNow(HeldPointer::Up, 0.0f, 0.0f).drawn;
     }
@@ -446,6 +566,9 @@ void App::replayHeldPointer() {
         if (picked) useBrush(*picked);
         applyDrawn(live.drawn);
     }
+    if (!points.empty()) cutPolyline_ = std::move(points);
+    if (!later.empty()) heldPointer_.insert(heldPointer_.end(), std::make_move_iterator(later.begin()), std::make_move_iterator(later.end())), holdingPointer_ = true;
+    if (turning) viewDrag() = *turning, viewWhileHeld_ = holdingPointer_;
     pointerEventNs_ = 0;
 }
 
@@ -466,6 +589,10 @@ void App::commitSolverBatch() {
     SF_SPAN("commit batch");
     StrokeSolver& s = *solver_;
     s.done = false;
+    if (std::exchange(s.wentBack, false)) { // (Undo: the mesh is as the card has it)
+        s.finalize = s.uploadReady = false, solverStuck_ = false;
+        return;
+    }
     // (a batch came through: whatever held the solver up is over, and the next save waits for the stroke's rest as any save does. Without this a
     // save right after the stuck one gave up after a tenth of a second on a stroke that was being placed again: ui_save_after_stuck)
     solverStuck_ = false;
@@ -499,7 +626,7 @@ void App::commitSolverBatch() {
         // A stroke laid from its picture: over the next frames, the picture stands or (a turned view) the stroke is drawn over what the card has. Everything
         // else at once.
         renderer_.spreadOver = [this] { afterLiftOver(); };
-        const bool spread = s.finalize && !pictureStrokes_.empty() && pictureStrokes_.front()->laid &&
+        const bool spread = s.finalize && !pictureStrokes_.empty() && pictureStrokes_.front()->lay->laid &&
                             renderer_.spreadStrokeUpload(s.upload, freeCardMemoryMB());
         if (!spread) renderer_.spreadFinish("the next upload"), renderer_.commitStrokeUpload(s.upload);
         s.uploadReady = false;
@@ -561,6 +688,7 @@ void App::commitSolverBatch() {
 }
 
 void App::queueDab(const PathDab& d) {
+    ++dabsMade_;
     dabQueue_.push(d);
     if (!asyncStroke_) return;
     auto v = std::make_shared<QueuedView>(QueuedView{partCamera(), canvasRect(), dabSettings()});

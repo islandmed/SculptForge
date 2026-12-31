@@ -428,7 +428,7 @@ struct Cutter {
     }
 
     int cell(double x, double lo, double hi) const {
-        return std::clamp(int((x - lo) / std::max(hi - lo, 1e-300) * G), 0, G - 1);
+        return int(std::clamp((x - lo) / std::max(hi - lo, 1e-300) * G, 0.0, double(G - 1))); // (clamped before the cast)
     }
 
     // The A point where mesh edge (a, b) crosses face f's plane: its id, or -1 when the crossing is off the face.

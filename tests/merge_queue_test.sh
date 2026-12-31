@@ -31,7 +31,9 @@ case "$1 $2" in
 esac
 exit 0
 SH
-chmod +x "$S/bin/gh"
+sed -i "1a . \"$ROOT/tests/fake_gh_second_tries.sh\"" "$S/bin/gh"; chmod +x "$S/bin/gh"
+export SECOND="$S/second" SF_SECOND_TRIES="$S/second-tries" SF_HERDR="$S/bin/herdr"; mkdir -p "$SECOND" "$SF_SECOND_TRIES"
+printf '#!/bin/sh\necho "$*" >> "%s/told"\necho agent_prompted\n' "$SECOND" > "$S/bin/herdr"; chmod +x "$S/bin/herdr"
 export Q="$S/q" PATH="$S/bin:$PATH" SF_GH_WAIT=/nonexistent SF_PROMOTE_WAIT_MIN=0
 
 # origin + a clone with the script; the script runs from a linked worktree of that clone
@@ -39,7 +41,7 @@ git init -q --bare -b main "$S/origin.git"
 git clone -q "$S/origin.git" "$S/seed" 2>/dev/null
 cd "$S/seed"
 mkdir -p scripts tools/ci
-cp "$ROOT/scripts/merge-queue.sh" scripts/; cp "$ROOT/tools/ci/no_revert.py" tools/ci/
+cp "$ROOT/scripts/merge-queue.sh" scripts/; cp "$ROOT/tools/ci/no_revert.py" "$ROOT/tools/ci/second_tries.py" tools/ci/
 printf 'one\ntwo\nthree\n' > shared.txt
 git add -A; git commit -qm seed; git push -q origin HEAD:main
 SEED=$(git rev-parse HEAD)

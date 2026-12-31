@@ -10,6 +10,7 @@
 #include "core/Commands.h"
 #include "core/Masking.h"
 #include "core/Primitives.h"
+#include "core/Project.h"
 #include "core/ScreenSelect.h"
 #include "core/Sculpt.h"
 
@@ -17,6 +18,8 @@
 #include <array>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <filesystem>
 
 using namespace sf;
 
@@ -871,4 +874,155 @@ TEST(mask_invariant_moves_no_point_and_holds_under_a_stroke) {
     CHECK(m.maskOnlyDirty);
     CHECK(m.positions == before);
     CHECK(countMasked(m, 0.0f) == 0);
+}
+
+// Undoing the first mask leaves a mesh as it was before: no mask at all, not one that holds nothing.
+TEST(mask_undone_leaves_no_mask) {
+    Document d = makeDoc(makeIcosphere(4));
+    const Mesh was = d.mesh;
+    const std::string path = (std::filesystem::temp_directory_path() / "sf_undone_mask.sfproj").string();
+    // What a saved file gives back.
+    const auto reopened = [&] {
+        std::string error;
+        CHECK(saveProject(path, d, error));
+        Document back;
+        CHECK(loadProject(path, back, error));
+        std::filesystem::remove(path);
+        CHECK(back.mesh.positions == was.positions && back.mesh.triangles == was.triangles);
+        return back.mesh.mask;
+    };
+    const auto step = [&](const char* name) {
+        const uint64_t stamp = d.mesh.changeStamp;
+        d.mesh.clearDirty();
+        CHECK(registry().execute(d, name).ok);
+        CHECK(d.mesh.dirty()); // (whoever drew or read the mask before must hear of it)
+        CHECK(d.mesh.positions == was.positions && d.mesh.triangles == was.triangles);
+        d.mesh.clearDirty();
+        CHECK(d.mesh.changeStamp != stamp);
+    };
+    const glm::vec3 at(0.0f, 0.0f, 1.0f);
+    const Symmetry none{false, false, false};
+    CHECK(!d.mesh.hasMask() && reopened().empty());
+    maskStroke(d, at, 0.4f, false, none);
+    const std::vector<float> first = d.mesh.mask;
+    CHECK(countMasked(d.mesh) > 20);
+    const std::vector<float> saved = reopened(); // (a file may keep them rounded)
+    CHECK(saved.size() == first.size());
+    for (int i = 0; i < 3; ++i) {
+        step("undo");
+        CHECK(!d.mesh.hasMask() && reopened().empty());
+        step("redo");
+        CHECK(d.mesh.mask == first);
+    }
+    CHECK(reopened() == saved);
+    // A second one: undone, the first is left.
+    maskStroke(d, glm::vec3(1.0f, 0.0f, 0.0f), 0.3f, false, none);
+    CHECK(d.mesh.mask != first);
+    step("undo");
+    CHECK(d.mesh.mask == first);
+    // Clear Mask undone and done again.
+    CHECK(registry().execute(d, "mask_clear").ok && !d.mesh.hasMask());
+    step("undo");
+    CHECK(d.mesh.mask == first);
+    step("redo");
+    CHECK(!d.mesh.hasMask());
+    step("undo");
+    // Inverted from all masked: that leaves the list as it always did; undone and done again, there is none.
+    CHECK(registry().execute(d, "mask_all").ok && registry().execute(d, "mask_invert").ok);
+    step("undo");
+    CHECK(countMasked(d.mesh) == d.mesh.vertexCount());
+    step("redo");
+    CHECK(!d.mesh.hasMask());
+}
+
+// The eraser takes a share of what is there with every dab. Where that comes to nothing, the end of the stroke leaves no mask; undo and redo as ever.
+TEST(mask_rubbed_out_leaves_no_mask) {
+    const glm::vec3 at(0.0f, 0.0f, 1.0f);
+    const Symmetry none{false, false, false};
+    // On a model without one: nothing to undo, and still none.
+    Document d = makeDoc(makeIcosphere(4));
+    maskStroke(d, at, 0.4f, true, none);
+    CHECK(!d.mesh.hasMask() && !d.undo.undo(d.mesh, d.bvh));
+    maskStroke(d, at, 0.4f, false, none);
+    const std::vector<float> first = d.mesh.mask;
+    // A brush far larger than the model: next to all of it goes with each dab.
+    int strokes = 0;
+    std::vector<float> last;
+    for (; d.mesh.hasMask() && strokes < 60; ++strokes) last = d.mesh.mask, maskStroke(d, at, 40.0f, true, none);
+    CHECK(!d.mesh.hasMask() && strokes > 0 && strokes < 60);
+    CHECK(d.undo.undo(d.mesh, d.bvh) && d.mesh.mask == last);
+    CHECK(d.undo.redo(d.mesh, d.bvh) && !d.mesh.hasMask());
+    for (int i = 0; i < strokes; ++i) CHECK(d.undo.undo(d.mesh, d.bvh));
+    CHECK(d.mesh.mask == first);
+    // (figures, nothing asked of them) As a person does, with a brush three times, twice and as wide as the masked spot. What the shading shows is
+    // Clusters.h packMask(): a byte, so nothing under half a 255th.
+    for (const float wide : {3.0f, 2.0f, 1.0f}) {
+        Document by = makeDoc(makeIcosphere(6));
+        maskStroke(by, at, 0.4f, false, none);
+        const size_t masked = countMasked(by.mesh, 0.0f);
+        for (int n = 1; n <= 32 && by.mesh.hasMask(); ++n) {
+            maskStroke(by, at, 0.4f * wide, true, none);
+            if ((n & (n - 1)) != 0) continue;
+            const float most = by.mesh.hasMask() ? *std::max_element(by.mesh.mask.begin(), by.mesh.mask.end()) : 0.0f;
+            std::printf("  rubbed out by hand, brush %.0f x the spot, %2d strokes of 3 dabs: %zu of %zu points still hold something, the most %.3g, shown in the shading: %zu\n", double(wide), n,
+                        countMasked(by.mesh, 0.0f), masked, double(most), countMasked(by.mesh, 0.5f / 255.0f));
+        }
+    }
+}
+
+// Where nothing of a mask shows any more after the eraser there is none, and undo gives back every trace. A mask that shows anywhere keeps all it has.
+TEST(mask_erased_until_nothing_shows_is_none) {
+    const glm::vec3 at(0.0f, 0.0f, 1.0f), beside(0.0f, 0.0f, -1.0f); // (the far side)
+    const Symmetry none{false, false, false};
+    Document d = makeDoc(makeIcosphere(5));
+    maskStroke(d, at, 0.4f, false, none);
+    maskStroke(d, beside, 0.3f, false, none, 0.0005f); // (traces the eraser won't touch)
+    const std::vector<float> both = d.mesh.mask;
+    size_t faint = 0;
+    for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) faint += d.mesh.positions[v].z < -0.9f && both[v] > 0.0f && both[v] < kMaskShown;
+    CHECK(faint > 10);
+    // Rubbed out where it shows: the traces beside go too, in the same step.
+    maskStroke(d, at, 1.3f, true, none);
+    CHECK(!d.mesh.hasMask());
+    for (int i = 0; i < 3; ++i) {
+        CHECK(d.undo.undo(d.mesh, d.bvh) && d.mesh.mask == both);
+        CHECK(d.undo.redo(d.mesh, d.bvh) && !d.mesh.hasMask());
+    }
+    CHECK(d.undo.undo(d.mesh, d.bvh) && d.mesh.mask == both);
+    // Rubbed thinner only: what shows stays, and so does every trace the eraser didn't touch.
+    maskStroke(d, at, 0.4f, true, none);
+    CHECK(d.mesh.hasMask() && countMasked(d.mesh, kMaskShown) > 10);
+    size_t other = 0;
+    for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) other += glm::distance(d.mesh.positions[v], at) > 0.45f && d.mesh.mask[v] != both[v];
+    CHECK(other == 0);
+    CHECK(d.undo.undo(d.mesh, d.bvh) && d.mesh.mask == both);
+    // Undo and redo ask nothing about what shows: back to where only the traces were, and they are there.
+    Document f = makeDoc(makeIcosphere(5));
+    maskStroke(f, beside, 0.3f, false, none, 0.0005f);
+    const std::vector<float> traces = f.mesh.mask;
+    CHECK(f.mesh.hasMask() && countMasked(f.mesh, kMaskShown) == 0);
+    maskStroke(f, at, 0.4f, false, none);
+    CHECK(f.undo.undo(f.mesh, f.bvh) && f.mesh.mask == traces);
+    // The eraser where there is nothing to take: they stay as well.
+    maskStroke(f, glm::vec3(1.0f, 0.0f, 0.0f), 0.3f, true, none);
+    CHECK(f.mesh.mask == traces);
+}
+
+// The lightest strokes build a mask up, though the first ones show nothing.
+TEST(mask_of_the_lightest_strokes_builds_up) {
+    const glm::vec3 at(0.0f, 0.0f, 1.0f);
+    Document d = makeDoc(makeIcosphere(5));
+    std::vector<float> before(d.mesh.vertexCount(), 0.0f);
+    int unseen = 0;
+    for (int n = 1; n <= 20; ++n) {
+        maskStroke(d, at, 0.4f, false, Symmetry{false, false, false}, 0.0003f);
+        CHECK(d.mesh.hasMask());
+        size_t less = 0, more = 0;
+        for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) less += d.mesh.mask[v] < before[v], more += d.mesh.mask[v] > before[v];
+        CHECK(less == 0 && more > 100);
+        unseen += countMasked(d.mesh, kMaskShown) == 0;
+        before = d.mesh.mask;
+    }
+    CHECK(unseen >= 2 && unseen < 20);
+    CHECK(*std::max_element(d.mesh.mask.begin(), d.mesh.mask.end()) > 5.0f * kMaskShown);
 }

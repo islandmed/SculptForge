@@ -283,16 +283,31 @@ TEST(screen_sculpt_waiting_short_lists_leave_nothing_out) {
     shortListsAreEnough(BrushType::Clay, 20, true); // (an image moves on top of its own dab, so its share is a sum: twenty strokes don't outgrow that either)
 }
 
+// What the strokes that wait do to the mesh, 23 cases in four tests (8 + 6 + 3 + 6): one test took up to 203 s, and over 20 minutes in the sanitizer build.
 TEST(screen_sculpt_waiting_strokes_move_the_mesh_by_their_dabs) {
-    for (BrushType b : {BrushType::Standard, BrushType::Clay, BrushType::Flatten, BrushType::Trim, BrushType::Crease, BrushType::Pinch, BrushType::SharpCrease}) {
+    for (BrushType b : {BrushType::Standard, BrushType::Clay, BrushType::Flatten, BrushType::Trim}) {
         CHECK(ScreenSculpt::takes(b));
         waitingIsTheDabs(b, false, 0.0f, false);
         waitingIsTheDabs(b, false, 0.4f, true);
     }
+}
+
+TEST(screen_sculpt_waiting_strokes_move_the_mesh_by_their_dabs_narrow_brushes) {
+    for (BrushType b : {BrushType::Crease, BrushType::Pinch, BrushType::SharpCrease}) {
+        CHECK(ScreenSculpt::takes(b));
+        waitingIsTheDabs(b, false, 0.0f, false);
+        waitingIsTheDabs(b, false, 0.4f, true);
+    }
+}
+
+TEST(screen_sculpt_waiting_strokes_move_the_mesh_by_their_dabs_flat_view_and_to_and_fro) {
     waitingIsTheDabs(BrushType::Standard, true, 0.0f, false);
     waitingIsTheDabs(BrushType::Standard, false, 0.0f, false, true);
     waitingIsTheDabs(BrushType::Clay, false, 0.0f, false, true);
-    // With a mirror image: strokes that begin on one side and cross the plane, where a dab and its image reach the same points.
+}
+
+// With a mirror image: strokes that begin on one side and cross the plane, where a dab and its image reach the same points.
+TEST(screen_sculpt_waiting_strokes_move_the_mesh_by_their_dabs_mirrored) {
     for (BrushType b : {BrushType::Standard, BrushType::Clay, BrushType::Trim, BrushType::SharpCrease}) waitingIsTheDabs(b, false, 0.0f, false, false, true);
     waitingIsTheDabs(BrushType::Clay, true, 0.0f, false, false, true);
     waitingIsTheDabs(BrushType::Clay, false, 0.0f, false, true, true);

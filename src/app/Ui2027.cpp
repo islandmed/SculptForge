@@ -676,7 +676,7 @@ void App::captureGlassBackdrop(int fbW, int fbH) {
 }
 
 void App::drawPreview2027() {
-    p27_.shelf = p27_.dock = p27_.flyoutRect = p27_.axisRect = {};
+    p27_.shelf = p27_.dock = p27_.flyoutRect = p27_.axisRect = p27_.shelvesTabRect = {};
     // Somebody who switched the preview on before the calm layout existed: it is on for them too, so fold what it folds, once.
     if (calm2027() && uiPrefs_.preview2027ShelvesBefore < 0 && !cleanView_) {
         if (layout_.shelvesVisible) setCalm2027(true);
@@ -717,8 +717,8 @@ void App::drawPreview2027() {
         drawShelvesTab2027(canvas);
     } else {
         drawStrokeDock2027(canvas, dock);
-        drawShelvesTab2027(canvas);
         drawStrokePill2027(canvas); // (before the shelf: the pill is the dock's room on a pocket canvas, the shelf ends above it)
+        drawShelvesTab2027(canvas); // (after both: it keeps clear of whichever is up)
     }
     drawToolShelf2027(canvas, dock.h > 0.0f ? dock.y : p27_.dock.h > 0.0f ? p27_.dock.y : canvas.y + canvas.h - 12.0f * uiScale_);
     tickFrame2027();
@@ -738,7 +738,7 @@ void App::drawPreview2027() {
 }
 
 // Every shelf hidden (Tab, a saved layout with shelvesVisible=false) or one by one: the shell draws only thin edge lines, and with every shelf gone
-// not even those. The preview leaves a labelled tab at the view's right edge instead, one click or drag brings the shelves (and a folded Tool
+// not even those. The preview leaves a labelled tab in the view's bottom right corner instead, one click or drag brings the shelves (and a folded Tool
 // panel) back; Tab, F3 > Right shelf and View > Panels do the same. (More space has its own pill: the dock's "Show panels".)
 void App::showShelvesBack2027() {
     if (layout_.focusMode) setFocusMode(false);
@@ -753,6 +753,7 @@ void App::showShelvesBack2027() {
 
 void App::drawShelvesTab2027(const CanvasRect& canvas) {
     p27_.shelvesTab = false;
+    p27_.shelvesTabRect = {};
     // (The calm layout folds the left and bottom shelves itself, with their edge lines and View > Panels as the way back: that alone shows no tab.)
     const int hiddenByYou = layout_.shelvesHidden & ~(calm2027() ? (1 << kShelfLeft | 1 << kShelfBottom) : 0);
     const bool allBack = layout_.shelvesVisible && hiddenByYou == 0;
@@ -764,7 +765,13 @@ void App::drawShelvesTab2027(const CanvasRect& canvas) {
     const char* label = allBack ? tr("Tool") : tr("Show panels");
     const ImVec2 size(std::max(120.0f * s, ImGui::CalcTextSize(label).x + 44.0f * s), 44.0f * s);
     const float x = canvas.x + canvas.w - size.x - 12.0f * s;
-    const float y = canvas.y + std::max(48.0f * s, shell::kHistoryReserve * s + 8.0f * s);
+    // The bottom corner: the top one is the view axes' and the figure's. On the bar's line, or above the bar when the view is too narrow for both.
+    float bottom = canvas.y + canvas.h - std::max(12.0f * s, (calm2027() ? barReserve2027(canvas) : firstStartReserve2027(canvas)) + 6.0f * s);
+    if (libraryBrowser_.open() && layout_.libraryBottom) bottom = std::min(bottom, canvas.y + canvas.h - LibraryBrowser::height(layout_, s) - 8.0f * s);
+    const CanvasRect& dock = p27_.dock;
+    if (dock.w > 0.0f && dock.x + dock.w + 8.0f * s > x && bottom > dock.y - 8.0f * s) bottom = dock.y - 8.0f * s;
+    const float y = bottom - size.y;
+    p27_.shelvesTabRect = {x, y, size.x, size.y};
     ImGui::SetNextWindowPos(ImVec2(x, y));
     ImGui::SetNextWindowSize(size);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
@@ -1263,7 +1270,7 @@ void App::drawStrokePill2027(const CanvasRect& canvas) {
     const float maxInner = std::max(220.0f * s, canvas.w - 2.0f * margin - 2.0f * pad);
     if (compact) { // brushes, Size, Intensity, and everything else behind the labelled More
         const float moreW = std::max(80.0f * s, ImGui::CalcTextSize(tr("More")).x + 36.0f * s);
-        const float brushCell = std::max(104.0f * s, ImGui::CalcTextSize(tr(brushLabel(brush_))).x + rowH + 14.0f * s); // (thumbnail and name)
+        const float brushCell = std::max(104.0f * s, ImGui::CalcTextSize(brushInHandName().c_str()).x + rowH + 14.0f * s); // (thumbnail and name)
         const float slider = std::clamp((maxInner - brushCell - moreW - 3.0f * gap) * 0.5f, 96.0f * s, 140.0f * s);
         cells = {{brushCell, 0}, {slider, 3}, {slider, 4}, {moreW, 7}};
     }
@@ -1313,13 +1320,14 @@ void App::drawStrokePill2027(const CanvasRect& canvas) {
                     const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
                     dl->AddRectFilled(a, b, theme::u32(act ? theme::buttonPressed : hv ? theme::buttonHover : theme::toggleOff, hv || act ? 1.0f : 0.7f), 8.0f * s);
                     const float th = rowH - 6.0f * s;
-                    if (ImTextureID tex = brushThumbnail(int(brush_)))
+                    const ImTextureID tex = brushInHandThumbnail();
+                    if (tex)
                         dl->AddImageRounded(tex, ImVec2(a.x + 3.0f * s, a.y + 3.0f * s), ImVec2(a.x + 3.0f * s + th, a.y + 3.0f * s + th), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 6.0f * s);
-                    if (!brushThumbnail(int(brush_))) thumbWaiting(dl, ImVec2(a.x + 3.0f * s + th * 0.5f, a.y + 3.0f * s + th * 0.5f));
+                    if (!tex) thumbWaiting(dl, ImVec2(a.x + 3.0f * s + th * 0.5f, a.y + 3.0f * s + th * 0.5f));
                     if (compact) // (room for the name: the bar says which brush is in hand)
-                        dl->AddText(ImVec2(a.x + th + 8.0f * s, (a.y + b.y - ImGui::GetFontSize()) * 0.5f), theme::u32(theme::text), tr(brushLabel(brush_)));
+                        dl->AddText(ImVec2(a.x + th + 8.0f * s, (a.y + b.y - ImGui::GetFontSize()) * 0.5f), theme::u32(theme::text), brushInHandName().c_str());
                     drawChevron(dl, ImVec2(b.x - 6.0f * s, b.y - 6.0f * s), 2.5f * s, 3, theme::u32(theme::textDim));
-                    ui::DelayedTooltip((std::string(tr(brushLabel(brush_))) + ": " + tr("click for this family's brushes")).c_str());
+                    ui::DelayedTooltip((brushInHandName() + ": " + tr("click for this family's brushes")).c_str());
                     if (ImGui::IsItemDeactivated() && hv) openBrushes = true;
                     break;
                 }

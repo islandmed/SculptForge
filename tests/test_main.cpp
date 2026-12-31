@@ -133,6 +133,7 @@ int main(int argc, char** argv) {
     sf::keychain::useMemoryForTests(true); // no test reads or writes the user's keychain (AI keys, sign-ins)
     int shard = 0, shards = 1;
     bool nightly = false;
+    const char* after = nullptr;
     std::vector<const char*> filters, skips;
     std::string areas = std::getenv("SF_TEST_AREA") ? std::getenv("SF_TEST_AREA") : "";
     for (int i = 1; i < argc; ++i) {
@@ -145,6 +146,13 @@ int main(int argc, char** argv) {
             nightly = true;
         } else if (std::strcmp(argv[i], "--skip") == 0 && i + 1 < argc) { // tests with this in their name stay out
             skips.push_back(argv[++i]);
+        } else if (std::strcmp(argv[i], "--after") == 0 && i + 1 < argc) { // go on behind this test (tools/ci/sanitize_units.py)
+            after = argv[++i];
+            const auto& all = registry();
+            if (std::none_of(all.begin(), all.end(), [after](const auto& t) { return std::strcmp(t.name, after) == 0; })) {
+                std::printf("--after wants a test's whole name, got %s\n", after);
+                return 2;
+            }
         } else if (std::strcmp(argv[i], "--area") == 0 && i + 1 < argc) {
             areas = argv[++i];
         } else if (std::strcmp(argv[i], "--list-areas") == 0) {
@@ -159,6 +167,10 @@ int main(int argc, char** argv) {
     int ran = 0;
     for (std::size_t index = 0; index < registry().size(); ++index) {
         const auto& t = registry()[index];
+        if (after) {
+            if (std::strcmp(t.name, after) == 0) after = nullptr;
+            continue;
+        }
         if (!inShard(t.name, shard, shards)) continue;
         if ((std::strncmp(t.name, "nightly_", 8) == 0) != nightly) continue;
         if (!wantedBy(t.name, filters, skips)) continue;

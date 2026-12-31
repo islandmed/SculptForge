@@ -457,6 +457,9 @@ public:
     uint64_t strokeId() const { return strokeId_; } // this stroke's number (after endStroke: the last one's)
     // The points the stroke has moved so far, each once: the list endStroke() hands out in the record (moved, never copied).
     const std::vector<uint32_t>& strokePositions() const { return record_.positions.indices; }
+    // What moveVertices did in this stroke, undone from its own record: every point where it was, to the bit, the normals and the tree worked out as an undo
+    // step does. The stroke goes on, with nothing in its record. Not for a mesh with sculpt layers (false, nothing done).
+    bool takeBack(Mesh& mesh, BVH& bvh);
     // Each point's shell when the mesh has several, else null (also under Dynamic): for the covered-faces test.
     const std::vector<uint32_t>* coverShells(const Mesh& mesh);
     // As coverShells(), for a press on the picture: between strokes, where draft_ still says what the last stroke was.
@@ -469,6 +472,8 @@ public:
     // (the caller weighed in the mask), recorded for undo and written to the stroke's layer; then their normals
     // and the BVH.
     void moveVertices(Mesh& mesh, BVH& bvh, std::span<const uint32_t> verts, std::span<const glm::vec3> d);
+    // A whole stroke's moves at once (core/ScreenSculpt.h). On a Micro level they are its base's, and the stroke counts as a big brush's does.
+    void layMoves(Mesh& mesh, BVH& bvh, std::span<const uint32_t> verts, std::span<const glm::vec3> d);
 
     SculptTimings timings;
     // Clay and Clay Block weigh a vertex by where the stroke first found it (Sculpt.cpp, dabSingle); off = by where it is now (the test compares).
@@ -642,6 +647,7 @@ public:
     // or hidden faces (the grid masks per point and keeps hidden patches whole) or an alpha.
     // SF_MICRO_BASE=0: always the grid (A/B).
     static constexpr float kMicroBaseSpan = 16.0f;
+    static bool microBaseBig(const MicroMesh& mm, float radius) { return mm.baseEdge > 0.0f && radius >= kMicroBaseSpan * mm.baseEdge; }
     bool microBaseDabs = microBaseDefault();
     // Set by the app while it places the dabs still waiting when the pen lifts: those big micro dabs go through the
     // plain mesh's path, fused (SculptBatch.cpp), not one base pass each (a 240 px stroke's release on Lucy 112M:
@@ -916,6 +922,8 @@ private:
     std::vector<uint32_t> lastLazyLeaves_;
     void addLazyLeaves(const BVH& bvh, std::span<const uint32_t> leaves);
     void dropLazy(); // (empties the set without the normals)
+    Mesh* maskMesh_ = nullptr; // (this stroke's mask dabs: endStroke leaves no mask that holds nothing)
+    bool maskAdds_ = false;    // (one of them wasn't the eraser's)
     Mesh* lazyMesh_ = nullptr;
     const BVH* lazyBvh_ = nullptr;
     std::vector<uint32_t> curvatureStamp_;

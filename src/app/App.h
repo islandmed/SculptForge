@@ -86,8 +86,10 @@
 #include "core/RollStroke.h"
 #include "core/ScreenSculptAheadWorker.h"
 #include "core/ScreenSculpt.h"
+#include "core/ScreenSculptNow.h"
 #include "core/ScreenSculptPoints.h"
 #include "core/ScreenSculptCover.h"
+#include "core/ScreenSculptWeights.h"
 #include "core/StrokePath.h"
 #include "core/SurfaceCursor.h"
 #include "core/Controller.h"
@@ -346,12 +348,12 @@ private:
     float airX_ = 0.0f, airY_ = 0.0f; // where it was pressed
     void strokeTo(float x, float y);
     // pressure < 0: strokePressure(). A Roll tile (core/RollStroke.h) is `roll`: its alpha turned by rollAngle, a whole tile.
-    void dabAt(float x, float y, float pressure = -1.0f, bool stamp = false, bool roll = false, float rollAngle = 0.0f);
+    void dabAt(float x, float y, float pressure = -1.0f, bool stamp = false, bool roll = false, float rollAngle = 0.0f, float share = 1.0f);
     int testPictureDabMs_ = 0;           // a UI test's picture_dab_ms: each dab on the picture takes that much longer
     int pictureDrainWorstDabs_ = 0; // the most dabs on the picture one frame placed (tests)
     double pictureDrainWorstMs_ = 0.0;   // the longest a frame has spent placing them (tests)
     std::atomic<int> testDabHang_{-1};    // a UI test's dab_hang: the dabs on the stroke thread until one hangs; 0: it hangs; -1: none does
-    void dabAt(const PathDab& d) { dabAt(d.x, d.y, d.pressure, d.stamp, d.roll, d.rollAngle); }
+    void dabAt(const PathDab& d) { dabsRun_.fetch_add(1, std::memory_order_relaxed), dabAt(d.x, d.y, d.pressure, d.stamp, d.roll, d.rollAngle, d.share); }
     void endStroke();
     // Dynamic topology (dynamic topology, core/Dyntopo.h): turns it on or off (not on a mesh with
     // subdivision levels), saying so in the status bar; the Detail slider.
@@ -446,6 +448,9 @@ private:
     void sendBrushRequest(const std::string& text);
     void pollBrushRequest();
     const BrushRecipe* activeRecipe() const;
+    // The brush in hand as the bottom bars show it: a custom brush by its own name and picture, else the built-in's.
+    std::string brushInHandName() const;
+    ImTextureID brushInHandThumbnail();
     // The brush ring at the pointer; while the S / O pop-up is open (#138), at the point it opened from, with the
     // size or falloff being set (dragged or typed).
     void drawBrushCursor();
@@ -459,6 +464,9 @@ private:
     bool sizeRingPreviewIntensity_ = false;   // an Intensity pop-up's preview: a disc in the ring
     std::vector<glm::vec3> cursorRing_, cursorInner_; // scratch, kept to avoid allocating per frame
     bool surfaceCursorShown_ = false; // the last cursor drawn lay on the surface (UI tests: surface_cursor)
+    int surfaceCursorFlat_ = 0;       // cursors drawn flat (UI tests: surface_cursor_flat, since the last read)
+    float surfaceCursorTilt_ = 0.0f;  // how far the last one on the surface leans from the view, degrees (UI tests: surface_cursor_tilt)
+    SurfaceUnder shownSurface(float x, float y, glm::vec3& at) const;
     bool smoothColourTagShown_ = false;  // the last cursor drawn carried the Shift-in-Paint-mode tag (smooth_colour_tag)
     bool smoothBordersTagShown_ = false; // the last cursor drawn carried the "Smooth: face group borders only" tag (UI tests: smooth_borders_tag)
     int frontFacesSeen_ = -1;        // Front faces only as the last cursor saw it (-1: not yet); the tag shows when it turns on
@@ -589,6 +597,7 @@ private:
     // mode a left drag goes to (mode: Draw Tube, mode: Insert, mode: Move ...), input still captured (input: drag 3),
     // an open overlay or modal (overlay: stroke popup). Empty when a plain stroke sculpts with the picked brush.
     std::vector<std::string> latchedForTest() const;
+    bool pressIsBrushForTest() const; // no mode of PressTool is on: a press while strokes wait is another stroke
     void unlatchForTest(); // clears all of it, whatever the app's own exits do (between the mode matrix's cases)
 
     // Input / stroke state
@@ -620,7 +629,7 @@ private:
         bool curved, keep;
     };
     std::vector<WaitingSample> waitingSamples_;
-    float pictureSpacing(float whole) const; // the steps on the picture, which shows the way to the next dab too (ScreenSculpt::pen)
+    int pictureParts(float spacing) const; // of a step, on the picture, which shows the way to the next dab too (ScreenSculpt::pen)
     void cutWaitingSamples();
     std::vector<glm::vec2>* strokeProbe_ = nullptr; // --measure-stroke: where each dab went (screen)
     std::vector<float>* strokeRadiusProbe_ = nullptr; // ... and its brush radius (px)
@@ -703,13 +712,16 @@ private:
     std::shared_ptr<const QueuedView> queuedView(uint64_t number) const;
     std::deque<std::pair<uint64_t, std::shared_ptr<const QueuedView>>> queuedViews_; // from this dab on; a new one only where something changed
     std::unique_ptr<StrokeSolver> solver_;
-    const DabView* dabView_ = nullptr; // set while the solver thread places dabs (dabAt reads it)
+    // Set on the solver thread while it places dabs, and seen there only (dabAt): the main thread may be placing the next stroke's on the picture.
+    inline static thread_local const DabView* dabView_ = nullptr;
     bool asyncStroke_ = false;         // this stroke's dabs go to the solver thread
     // Strokes on the picture (ScreenFirst.cpp; SF_SCREEN_FIRST=1, tests only).
     enum class ScreenFirst { Off, Waiting, Painting };
     bool screenFirstOn() const;
     bool screenFirstAhead() const; // the shown model is one for them: their programs are made while the view rests
     bool screenFirstSoon() const;  // this app and card may have such a model later
+    bool screenFirstProcessors() const;
+    bool screenFirstMicroBig(const ScreenSculpt& pic, float x, float y, float pressure) const; // on a Micro level: the brush there is one that moves its base (else the grid takes the stroke)
     const char* screenFirstRefusal(bool anyBrush = false, bool anySymmetry = false); // why the running stroke can't be one (null: it can)
     void screenFirstBegin();
     bool screenFirstMark(const char* when); // a crash from here on turns them off at the next start; false: not on disk yet
@@ -719,7 +731,7 @@ private:
     std::future<void> pictureMark_;
     bool pictureMarked_ = false;
     bool screenFirstReady(bool last); // false: the dabs wait for the next frame's picture (`last`: they can't)
-    bool screenFirstDab(float x, float y, float pressure);
+    bool screenFirstDab(float x, float y, float pressure, float share);
     void screenFirstShow(); // this frame's dabs to the view
     void screenFirstStampTo(float x, float y); // Drag Stamp and Slide Stamp (ScreenFirstStamp.cpp)
     void screenFirstStampDab(float x, float y, float pressure);
@@ -735,7 +747,8 @@ private:
         std::optional<SymCopy> copy;                       // its one mirror image (screenFirstCopy())
         std::shared_ptr<const CoveredShells> coveredImage; // ... and what `covered` is to the pen, to the image: by its own eye
         std::string label;
-        bool begun = false, laid = false; // its undo record is open; it is on the mesh
+        bool begun = false; // its undo record is open
+        size_t taken = 0;                    // (SF_STROKE_LOG) main thread: runs of the pool found taken from press to lift, ThreadPool::takenHere()
         double dearestMs = 0.0;              // its dearest whole dab: no budget for a frame can cut that
         double dearestShownMs = 0.0;         // the dearest showing of a dab only begun
         int over50 = 0, over100 = 0;         // how many took longer, ms
@@ -750,12 +763,25 @@ private:
         // Begun on others' picture, and those are on the mesh by now: laid ahead as drawn while it touches nothing of theirs, else done again there too.
         enum class Ahead : uint8_t { No, Drawn, Again, Never } laidAhead = Ahead::No;
         std::shared_ptr<PicturePick> againPick; // what it is done again with
+        PictureWeights weights; // what it may move: one list, made beside the pen (LayAheadWorker::Stroke::weigh) or at its lay, gone once it is laid or taken back
+        bool weighed = false;   // ... made; the worker's until its take() or drop() is back
         size_t lookedAt = 0;                    // its dabs asked for that crosses() has seen
         std::shared_ptr<PicturePoints> points; // one for all strokes on a picture
-        // Undo takes a stroke back as long as it has not moved the mesh: the thread that lays it says Moves first, the one that takes it back says Dropped,
-        // and whoever comes second leaves it to the other.
-        enum Turn : int { Open, Moves, Dropped };
-        std::atomic<int> turn{Open};
+        std::shared_ptr<MeshNow> now;          // the same: the mesh, for a pen that is down while they go onto it
+        // Undo takes a stroke back as long as it is not with the renderer. Before it moves the mesh: the thread that lays it says Moves first, the one that takes
+        // it back says Dropped, and whoever comes second leaves it to the other. After that Undo says Back, and the thread puts every point where it was
+        // (screenFirstBack) instead of handing the stroke over; Laid: it was ready to, and goes back when it is started once more.
+        enum Turn : int { Open, Moves, Dropped, Back, Laid };
+        struct Lay { // one laying of it: a stroke that Redo brings back gets another, the thread may still be busy with this one
+            std::atomic<int> turn{Open};
+            std::shared_ptr<MeshNow> now; // the stroke's
+            bool laid = false, wentBack = false; // the thread's, read once it is done: it is on the mesh; it was, and nothing of it is left
+            uint64_t stamp = 0;                  // the mesh before it (Mesh::changeStamp; 0: it had marks, so it can't go back to that)
+            uint64_t normals = 0;                // Mesh::normalsChange since
+        };
+        std::shared_ptr<Lay> lay = std::make_shared<Lay>();
+        // In pictureStrokes_ in the place of a stroke that goes back, until the mesh is as it was. It shows nothing, and whoever asks whether the mesh is free hears no.
+        std::shared_ptr<PictureStroke> goesBack;
         // Once dropped, the place in the history it is redone from: after this step of this Part. Null `after`: after the strokes still waiting.
         std::optional<uint64_t> after;
         uint64_t forgotten = 0;
@@ -818,13 +844,18 @@ private:
     double pictureAgainWorst_ = 0.0;
     int pictureAgainFrames_ = 0;
     void screenFirstAgainFrame();
-    PictureWeights pictureWeights_; // what the stroke being laid may move
     // A stroke on a mesh that stands still till its lift is laid beside it while the pen draws; the rest at the lift (screenFirstLay). Off: SF_PICTURE_LAY_AHEAD=0.
     std::unique_ptr<LayAheadWorker> pictureAhead_;
     void screenFirstAheadNext(); // ... of a stroke begun on others' picture
     bool screenFirstAheadBegin(bool again);
     void screenFirstLayAhead();                          // picture_ has begun
-    void screenFirstAheadDrop(const PictureStroke* p) { if (pictureAhead_ && p) pictureAhead_->drop(p); } // the mesh is free of it
+    void screenFirstAheadDrop(PictureStroke* p) { // the mesh is free of it
+        if (!pictureAhead_ || !p) return;
+        pictureAhead_->drop(p);
+        p->weights = {}, p->weighed = false;
+    }
+    void screenFirstAheadGuard(); // each frame: a mesh marked while a stroke is laid ahead on it is no longer read
+    size_t pictureAheadCaught_ = 0; // ... how often it was, since the start: never, if all who change the mesh wait for the stroke first (tests)
     ScreenSculpt::View pictureView_; // of the picture as it was read
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
     bool pictureWaitingWhole_ = false;     // ... with every dab of theirs
@@ -835,9 +866,27 @@ private:
     bool replayingHeld_ = false; // replayHeldPointer: its presses came earlier
     enum class PictureFrame : uint8_t { No, Asked, Drawn }; // the whole frame of a turned view a held press waits for
     PictureFrame pictureFrame_ = PictureFrame::No;
+    bool pressAskedFrame_ = false; // the press in hand, or the first of those held, has asked for its whole frame
+    bool pressMayAskFrame();
+    bool pictureBackDrawn_ = true; // a frame without the stroke that goes back has been drawn: a press can take its picture from it
+    // (tests: SF_PICTURE_HOLD, looked up once a frame: the stages the laying thread waits in, a bit each: 1 "moved", 2 "packing", 3 "packed" until Undo wants the stroke
+    // back, 4 "back", 5 "moving", the mesh about to move, and 6 "starts", before any of it, until it is gone from there; and the one it is waiting in)
+    std::atomic<int> pictureHold_{0}, pictureStage_{0};
+    bool pictureHoldOver_ = false; // (the script has failed: nothing is held any more)
+    int pictureDabsAstray_ = 0; // (tests: dabs on the picture that saw what the stroke thread places its own with)
+    bool pictureStrokeKept() const; // (tests: the stroke thread keeps one in memory)
+    std::atomic<int> pictureTakenAway_{0}; // (tests: strokes whose picture was dropped while the thread read it)
+    int pictureBacks_ = 0, pictureBacksWhole_ = 0; // (tests: strokes that went back from the mesh, and those that left it as it was to the bit)
+    void screenFirstHoldStage(int stage, const PictureStroke::Lay& lay); // (tests)
+    void screenFirstBack(PictureStroke::Lay& lay); // the thread that laid it
+    bool screenFirstUndoMoved(const std::shared_ptr<PictureStroke>& p);
+    void screenFirstBackDone();
     void screenFirstHeld();
     uint64_t pictureNumber_ = 0;
     size_t dabsThinned_ = 0; // dabs left out because the stroke fell behind the pointer (DabQueue::thin), since the start (tests)
+    size_t dabsHandedOver_ = 0; // ... of them, those of a pen that moved on before it was settled whether the picture or the mesh takes the stroke (tests)
+    size_t dabsMade_ = 0; // dabs cut from the pointer's way, before they are queued, since the start (tests)
+    std::atomic<size_t> dabsRun_{0}; // dabs taken from the queue and run, on either thread, since the start (tests)
     size_t pictureKeptDeep_ = 0; // points of the last one laid that a Clay dab found far below its plane (tests)
     std::atomic<size_t> pictureAgainAhead_{0}; // strokes on a standing picture, done again beside the pen, all or part (tests)
     std::atomic<size_t> pictureAheadUsed_{0}; // ... that were laid ahead beside the pen, all or part
@@ -847,9 +896,14 @@ private:
     void screenFirstCheck(const ScreenSculpt::View& v);
     bool screenFirstPress(float x, float y, Uint8 button); // a press while they are being laid: true when it needn't wait
     bool screenFirstPressNow(float x, float y, Uint8 button);
+    bool screenFirstNearOther(float x, float y);
+    bool viewPress(float x, float y, Uint8 button); // a press that only moves the view: true when it did
+    bool cutPress(float x, float y, Uint8 button);  // ... that begins a Cut shape or places its next point: the same
+    void viewBegins();                              // ... and the drag it begins, whatever waits
     bool screenFirstRelease(bool mayWait = false);                // the pen lifts. False: there was no such stroke
     ScreenSculpt::Cast screenFirstCast(bool frontOnly = false) const;
     PicturePickFrom screenFirstPickFrom(const ScreenSculpt& pic) const;
+    ScreenSculpt::Weight screenFirstWeight() const;
     void screenFirstLay(PictureStroke& p);    // onto the mesh (the solver thread's, or here)
     void screenFirstStart();                  // the next one to the solver thread
     void screenFirstPump();                   // once a frame
@@ -882,14 +936,18 @@ private:
     int pictureNearFrames_ = 0;
     double pictureNearWorst_ = 0.0, pictureNearFrame_ = 0.0; // ms: of one piece, and from one of these frames to the next, the longest
     Uint64 pictureNearLast_ = 0;
-    void setPictureStrokes(bool on);
-    void drawPictureStrokesChip();
+    bool pictureOff_ = false; // this session: the last one crashed with strokes on the picture in use (rollBackPictureStrokes)
+    bool pictureOffSaid_ = false; // ... and a stroke on a heavy model has said so
+    void rollBackPictureStrokes(bool crashed); // at start
+    void sayPictureOff();
     std::string pictureWhy_; // why the last stroke on a heavy model went today's way; empty: it did not
     std::shared_ptr<PictureStroke> pictureRest_; // the last one, on the mesh, its picture still standing (screenFirstDone)
     int pictureRestFrames_ = 0;   // it stood for since
     double syncMs_ = 0.0;         // the last frame's syncScene()
     bool afterLiftBusy() const;   // work for the laid stroke that is still spread over the next frames: the scene is drawn after it
     void afterLiftStep();
+    unsigned strokesBegun_ = 0; // drag_ has become Stroke so many times
+    StrokesSeen strokesSeen_;
     void afterLiftOver();
     size_t coarseUnderPen_ = 0; // tests: frames that made coarse levels while the pen was down on a picture
     uint64_t freeCardMemoryMB() const; // 0: the driver doesn't say, or it is the computer's own memory
@@ -897,6 +955,7 @@ private:
     void afterLiftFinish();       // ... all of it now: a new picture is wanted
     size_t pictureRestUndo_ = 0;
     uint64_t pictureRestMesh_ = 0; // Mesh::changeStamp
+    uint64_t pictureRestHeights_ = 0; // a Micro level's (MicroMesh::revision; 0: none)
     // SF_AFTER_LIFT_FRAMES (tests): every frame of a turned view drawn while a stroke waits or is on its way to the card, against the finished one of that view.
     struct AfterLiftFrames {
         struct Frame {
@@ -987,6 +1046,15 @@ private:
     glm::vec2 predictedPointer() const; // where the pen will be when this frame shows (the cursor, the head)
     static uint64_t meshStateHash(const Mesh& mesh); // --measure-stroke SF_MEASURE_VERIFY=1
     bool verifyStroke(uint64_t before, const std::vector<glm::vec2>& dabs, const std::vector<float>& radii);
+    bool verifyHeld(uint64_t before, const std::vector<glm::vec3>& from); // a stroke on the picture beside a mask or hidden faces (ScreenFirstHeld.cpp)
+    // SF_MEASURE_HELD_THEN=mask_clear, mask_invert or paint: right after the lift a second stroke and then the mask is changed, while both wait.
+    struct HeldThen {
+        std::vector<float> mask;          // as it was at the press
+        size_t waiting = 0, steps = 0;    // strokes not on the mesh when the mask was to change; undo steps before the first of them
+        bool now = false;                 // it changed at once, before they were laid
+    } heldThen_;
+    void changeMaskWhileStrokesWait(const char* how, glm::vec2 centre, float r);
+    bool verifyHeldThen(uint64_t before, const std::vector<glm::vec3>& from);
     bool lastInputFinger_ = false; // ... from a finger: it comes with its press, never before it
     bool lastInputPen_ = false; // the last mouse event came from a pen (SDL_PEN_MOUSEID)
     bool penSeen_ = false;
@@ -2097,6 +2165,8 @@ private:
     void uvEditorChanged(); // a uv_* command ran: the editor's caches are stale
     bool uvEditorKey(SDL_Keycode key, SDL_Keymod mod); // keys over the UV view (true: taken)
     bool uvToolActive() const;
+    int uvTool() const; // 0: none on
+    void setUvTool(int tool);
     bool uvToolMouseDown(float x, float y, SDL_Keymod mod);
     void uvToolDragTo(float x, float y);
     void uvToolRelease();
@@ -3278,6 +3348,7 @@ private:
         double curveLastUp = -1e9;        // when the last press on the Falloff curve let go, and where (a double-click is two presses close in time and place)
         ImVec2 curveLastUpPos{0.0f, 0.0f}, curveDownPos{0.0f, 0.0f};
         bool curveResetHeld = false;      // a double-click reset the falloff curve: the press that is still down does not drag it back
+        CanvasRect shelvesTabRect;        // the Show panels / Tool tab a hidden shelf leaves (empty when none)
         float shelfTop = 0.0f;            // where the open shelf starts (under the view-axis widget when that is on its side)
         bool glassDrawn = false;          // a glass panel was drawn since the last capture (the blur behind it is only made then)
         float shelfT = 1.0f, dockT = 1.0f; // how open each panel is, 0 = its pill, 1 = open: eased toward the target over ~180 ms (a fold is a short glide, not a pop)
@@ -3597,7 +3668,7 @@ private:
         uint32_t back = 0;
         bool switched = false;
     };
-    bool jobWaitsForStroke() const;
+    bool jobWaitsForStroke();
     Uint64 clickClockNs() const; // the status bar names the new active Part and how it was chosen
     uint32_t renamingPart_ = 0; // Part id being renamed inline (0: none)
     uint32_t renamingFolder_ = 0; // Part folder id being renamed inline (0: none; #96)
@@ -4878,6 +4949,10 @@ private:
     bool brushIs(const PressBrush& b) const;
     void useBrush(const PressBrush& b);
     std::optional<PressBrush> brushAfterHeld_; // a held press replayed with the pen still down: the brush picked meanwhile, once it is up
+public:
+    enum class GizmoHandle; // (below: public there too)
+
+private:
     struct HeldPointer {
         enum Kind : uint8_t { Down, Move, Up } kind;
         float x, y, dx, dy;
@@ -4901,6 +4976,8 @@ private:
         } drawn;
         std::shared_ptr<const PressBrush> brush = nullptr; // a Down's: the brush it was pressed with, for the whole press
         std::shared_ptr<const PressTool> tool = nullptr;   // and what took the drags then
+        bool entry = false;                                // the first of another entry of drainQueue_: commands may wait between two presses
+        std::optional<GizmoHandle> handle = {};            // and the gizmo's handle it was on, as the gizmo was shown (the strokes move it when they land)
     };
     PressTool toolNow() const;
     void useTool(const PressTool& t); // the flags only, no side effects: for the length of a replayed press
@@ -4910,6 +4987,9 @@ private:
     HeldPointer heldNow(HeldPointer::Kind kind, float x, float y, float dx = 0.0f, float dy = 0.0f, Uint8 button = 0, bool fromPen = false) const;
     void applyHeld(const HeldPointer& h);
     bool holdingPointer_ = false;
+    bool viewWhileHeld_ = false; // ... and the view is being turned, or a cut's shape drawn, meanwhile: this drag is not held
+    bool heldButtonDown() const;
+    std::optional<GizmoHandle> heldHandle_; // gizmoHandleAt while a held press is replayed
     bool pictureEnds_ = false; // in screenFirstRelease()
     std::optional<CanvasRect> pictureLiftCanvas_; // the canvas as the pen came up: a window resized since is not where the waiting dabs were drawn
     bool pictureLiftWaits_ = false; // the pen is up, dabs of its stroke on the picture are still to be placed: the stroke ends with the last
@@ -4932,9 +5012,16 @@ public:
     }
 private:
     void runDrainQueue();
+    bool heldPressWaitsForFrame();
+    bool heldPressWaited_ = false; // the press at the head of the queue has had its frame
+    bool settling_ = false;        // inside settleStrokes: no frame is drawn before it returns
+    int heldPressFrames_ = 0;      // (tests: held presses that waited for one)
     // A panel ended the stroke itself (endStroke): what waited for it has nobody else to run it.
     bool queueLeftBehind() const { return !drainQueue_.empty() && !strokeDraining() && !doc_.sculptor.strokeActive(); }
     bool saveQueued() const;
+    // A stroke is being drawn or is not whole on the mesh. The sculptor alone doesn't know: between two strokes painted on the picture, one on the mesh and the next
+    // waiting for the card, none is active there, with a third under the pen.
+    bool strokeInHand() const { return doc_.sculptor.strokeActive() || screenFirst_ == ScreenFirst::Painting || !pictureStrokes_.empty(); }
     bool strokesWaiting() const { return strokeDraining() || !drainQueue_.empty(); }
     // Every stroke drawn so far is on the mesh and in the undo history when this returns, and what was queued behind them has run.
     // Whatever writes the document to a file or another app goes through here first (runCommand does): never a model half done.
@@ -5033,6 +5120,7 @@ private:
         float falloff = 0.0f;       // fraction of the size (core/MeshTransform.h)
         bool snapNext = false;      // "Pivot to Surface": the next click on the model places the pivot
         uint64_t centreKey = ~uint64_t(0), maskKey = 0;
+        std::optional<uint64_t> shownAt; // while strokes on the picture are being laid: the undo revision the centre is of. It stays where it is shown
         uint32_t poseSession = 0;   // Part::id of the Pose Mesh while Pose all Parts edits it (0: none): the Gizmo stays where it was put
         GizmoHandle hover = GizmoHandle::None;
         float alphaNow = 1.0f;      // the opacity the handles were drawn with last frame (Opacity x the drag fade; UI tests)
@@ -5625,9 +5713,21 @@ private:
         LoopPick loop;
         std::string insert;
         StrokeLatchState latch;
+        bool push, stencil, gradient, reference, maskBrush, faceGroup;
+        bool eyedropper, capture; // (one press each: takeOver)
+        int garment, uv;          // the panel the next click places (-1: none), the UV Editor's tool in 3D (0: none)
+        bool points;              // points of a Polyline wait for the next one (told apart only: replayHeldPointer keeps the points)
         bool same(const PressTool& o) const {
             return gizmo == o.gizmo && polygon == o.polygon && edges == o.edges && guides == o.guides && tube == o.tube && face == o.face &&
-                   loop == o.loop && insert == o.insert && latch.latch == o.latch.latch;
+                   loop == o.loop && insert == o.insert && latch.latch == o.latch.latch && push == o.push && stencil == o.stencil && gradient == o.gradient &&
+                   reference == o.reference && maskBrush == o.maskBrush && faceGroup == o.faceGroup && eyedropper == o.eyedropper && capture == o.capture &&
+                   garment == o.garment && uv == o.uv && points == o.points;
+        }
+        // A press before this one, replayed only now, used its mode up (a colour picked) or on (the next panel).
+        void takeOver(const PressTool& was, const PressTool& is) {
+            if (eyedropper == was.eyedropper) eyedropper = is.eyedropper;
+            if (capture == was.capture) capture = is.capture;
+            if (garment == was.garment) garment = is.garment;
         }
     };
     std::shared_ptr<const PressTool> pictureTool_; // what took the drags when the first of the strokes on the picture began (ScreenFirst.cpp)
@@ -5847,10 +5947,11 @@ private:
     // The cap is pushed past the dead zone (SpaceMouse on) at the last read, held or not: the system pointer's motion
     // and wheel meanwhile are the driver's echo of it (3DxWare's mouse emulation), not the user (spaceMouseEcho).
     bool spaceMousePushed_ = false;
-    // Seconds since the cap was last stirred (spaceMouseStirred: inside the dead zone too) at the last read, and when
-    // that read was: the driver's scroll may trail it by kSpaceMouseEchoHold past it.
-    float spaceMouseQuiet_ = 1e9f;
-    Uint64 spaceMouseReadNs_ = 0;
+    // The driver's scroll may trail the cap by kSpaceMouseEchoHold after it was last stirred (inside the dead zone too).
+    SpaceMouseEchoHold spaceMouseEchoHold_;
+    // The time of an SDL event (0: now), in seconds; in a UI test the script's own time, which its events happen in.
+    double spaceMouseTime(Uint64 eventNs = 0) const;
+    double spaceMouseTestTime_ = 0.0;
     bool spaceMouseEcho(const SDL_Event& e) const;
     // A model that never reports its release leaves the last push latched in SDL: the watch (core/SpaceMouse.h) sees
     // the axes stand bit-identical for kSpaceMouseReportTimeout and then reads the cap as let go.

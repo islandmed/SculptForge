@@ -101,6 +101,7 @@ constexpr GLenum GL_TEXTURE3 = 0x84C3;
 constexpr GLenum GL_TEXTURE4 = 0x84C4;
 constexpr GLenum GL_POINTS = 0x0000;
 constexpr GLenum GL_R32I = 0x8235;
+constexpr GLenum GL_INT = 0x1404;
 constexpr GLbitfield GL_MAP_READ_BIT = 0x0001;
 constexpr GLbitfield GL_MAP_WRITE_BIT = 0x0002;
 constexpr GLbitfield GL_MAP_INVALIDATE_BUFFER_BIT = 0x0008;
@@ -265,6 +266,7 @@ const char* load(ProcLoader loader);
 GLint maxTextureBufferTexels();
 uint32_t bufferChunkTexels(uint32_t natural);
 void setTestTexelLimit(uint32_t texels); // 0: the driver's limits
+void setTestChunkTexels(uint32_t texels); // the most one micro buffer holds, the card's own limit as it is; 0: as without a test
 // Buffer textures made (TexBuffer) past that limit since start: a driver may reject the draw that reads one (Mali-G72: GL error
 // 0x0501, "glTexBuffer ... extends beyond the allocated buffer"). The UI value texbuffer_over_limit; each one is logged once.
 uint32_t texBufferOverLimit();

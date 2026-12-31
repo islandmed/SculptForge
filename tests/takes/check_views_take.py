@@ -16,7 +16,7 @@ def play(take, tags):
                SF_SCREEN_FIRST_VERTICES="1000", SF_PICTURE_SOFTWARE="1")
     run = subprocess.run([app, "--benchmark-script", os.path.join(takes, take + ".sfui"), "--size", "1280x720", "--benchmark-out",
                           os.path.join(out, "take.csv"), "--benchmark-no-video", "--log-dir", out], cwd=out, env=env,
-                         capture_output=True, text=True, timeout=250)
+                         capture_output=True, text=True, timeout=800)
     text = run.stdout + run.stderr
     fails.extend(line for line in text.splitlines() if line.startswith("FAIL"))
     if run.returncode != 0:

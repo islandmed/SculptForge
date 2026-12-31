@@ -13,6 +13,28 @@
 
 namespace sf {
 
+// The strokes begun, as last looked at. Counted where they begin: a lift and a press between two frames leave "is a stroke being drawn" as it was.
+struct StrokesSeen {
+    unsigned seen = 0;
+    // Once a frame: whether a stroke began since the last look.
+    bool anew(unsigned begun) {
+        const bool any = begun != seen;
+        seen = begun;
+        return any;
+    }
+};
+
+// Which frames of a spread send no share: the one that took the stroke over (handedOver), and a press's own, whose first dab is placed there (a share was
+// some 8 ms on top of it, 28M). One frame left out for either, or for both at once, so quick presses can't starve the landing.
+struct SpreadFrame {
+    bool handedOver = false;
+    bool sends(bool pressed) {
+        const bool leave = handedOver || pressed;
+        handedOver = false;
+        return !leave;
+    }
+};
+
 class AfterLift {
 public:
     enum class Do { Nothing, Share, BigShare, Wait, Swap, AllAtOnce, FullSync };

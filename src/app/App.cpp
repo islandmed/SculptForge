@@ -60,6 +60,7 @@
 #include "app/Ui.h"
 #include "app/UserGlyphs.h"
 #include "app/MacAppMenu.h"
+#include "app/StartupTimes.h"
 #include "app/UiServe.h"
 #include "app/UserData.h"
 
@@ -158,20 +159,6 @@ bool ctrlDown(SDL_Keymod mod) { return (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) !=
 
 } // namespace
 
-namespace {
-// SF_STARTUP_TIMES=1: how long each start-up step took (stderr), to keep start-up and UI tests quick.
-struct StartupTimer {
-    bool on = std::getenv("SF_STARTUP_TIMES") != nullptr;
-    std::chrono::steady_clock::time_point last = std::chrono::steady_clock::now();
-    void step(const char* what) {
-        if (!on) return;
-        const auto now = std::chrono::steady_clock::now();
-        std::fprintf(stderr, "startup %-22s %7.1f ms\n", what, std::chrono::duration<double, std::milli>(now - last).count());
-        last = now;
-    }
-};
-} // namespace
-
 App::App() = default;
 App::~App() {
     lifecycleWatchStart(false); // (an init that failed half-way: no shutdown)
@@ -192,7 +179,6 @@ bool App::init(const AppOptions& options) {
     ai::resumeHttp(); // (--ui-serve: the previous script's app cancelled its requests when it quit)
     ai::setTestOffline(!options.uiTest.empty()); // UI tests use no network: only this machine's stand-ins answer
     startedAt_ = std::chrono::steady_clock::now();
-    StartupTimer timer;
     const bool recording = !options.recordPath.empty() || !options.uiTest.empty();
     const bool headless = !options.renderPath.empty() || recording || !options.timelapsePath.empty();
     // UI tests run in a hidden window that never has focus; SDL drops joystick input without focus otherwise, and
@@ -214,11 +200,12 @@ bool App::init(const AppOptions& options) {
     std::string gpuNotice;
     if (!headless && options.demo.empty() && !sharedWindow_) gpuNotice = applyCachedGpuChoice();
     if (sharedWindow_) syncSdlEnvironment(); // (what SDL_Init would have read)
-    else if (!SDL_Init(SDL_INIT_VIDEO)) {
+    else if (startup::reached("SDL video"); !SDL_Init(SDL_INIT_VIDEO)) { // (named before it starts)
         startError_ = std::string("The window system did not start: ") + SDL_GetError();
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return false;
     }
+    startup::reached("splash, menu");
     // The start-up splash (StartupSplash.h): the main window starts hidden, and shows after its first frame. Never for
     // tests, renders, recordings, benchmarks or a window system that draws nowhere (SDL_VIDEO_DRIVER=offscreen).
     {
@@ -242,18 +229,20 @@ bool App::init(const AppOptions& options) {
         splashEnabled_ = splash::enabled(setting);
     }
     if (!headless) macmenu::install(); // SculptForge > Preferences... in the macOS app menu (#111)
-    timer.step("SDL video, splash");
     // Joysticks for a 3Dconnexion SpaceMouse (SpaceMouse.cpp). Not fatal: the app works without them.
     if (!headless || !options.uiTest.empty()) {
-        if (SDL_InitSubSystem(SDL_INIT_JOYSTICK)) spaceMouseScan();
-        else SDL_Log("SDL joystick init failed (no SpaceMouse): %s", SDL_GetError());
-        timer.step("joystick, SpaceMouse");
+        startup::reached("joysticks");
+        if (SDL_InitSubSystem(SDL_INIT_JOYSTICK)) {
+            startup::reached("SpaceMouse");
+            spaceMouseScan();
+        } else SDL_Log("SDL joystick init failed (no SpaceMouse): %s", SDL_GetError());
         // Game controllers for their buttons (Controller.cpp); also not fatal.
+        startup::reached("gamepads");
         if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) controllerScan();
         else SDL_Log("SDL gamepad init failed (no controller buttons): %s", SDL_GetError());
-        timer.step("gamepad");
     }
 
+    startup::reached("window");
     glWindowAttributes();
 
     const SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
@@ -308,6 +297,7 @@ bool App::init(const AppOptions& options) {
             }
         }
     }
+    startup::reached("GL context");
     glContext_ = sharedContext_ ? sharedContext_ : SDL_GL_CreateContext(window_);
     if (!glContext_) {
 #if defined(SF_IOS)
@@ -326,7 +316,7 @@ bool App::init(const AppOptions& options) {
     gl::setWindowFramebuffer(GLuint(SDL_GetNumberProperty(SDL_GetWindowProperties(window_),
                                                           SDL_PROP_WINDOW_UIKIT_OPENGL_FRAMEBUFFER_NUMBER, 0)));
 #endif
-    timer.step("window, GL context");
+    startup::reached("GL functions, renderer");
     splashCheckpoint();
 
     if (const char* missing = sharedContext_ ? nullptr // (loaded by the server)
@@ -358,7 +348,7 @@ bool App::init(const AppOptions& options) {
         status_ = note;
         SDL_Log("%s", note.c_str());
     }
-    timer.step("renderer");
+    startup::reached("ImGui, settings, fonts");
     splashCheckpoint();
     renderer_.setEnvironmentWake([] { wakeMainLoop(); }); // (PBR view: a new environment's lighting is ready)
     // Fill layers ask for Mesh Maps: the app bakes them on a worker thread (PanelFill.cpp, updateMeshMaps).
@@ -418,7 +408,7 @@ bool App::init(const AppOptions& options) {
 #if defined(__ANDROID__) || defined(SF_IOS)
     logWindowGeometry();
 #endif
-    timer.step("ImGui, settings, fonts");
+    startup::reached("look, brush library");
     splashCheckpoint();
     if (recording || !options.benchmarkScript.empty()) { // (a benchmark take: the same scripts)
         ImGui::GetCurrentContext()->TestEngineHookItems = true; // lets the demo find buttons by label
@@ -435,7 +425,7 @@ bool App::init(const AppOptions& options) {
 
     for (int i = 0; i < int(FileAction::Count); ++i) dialogRequests_[i] = {this, FileAction(i)};
     initBrushLibrary(); // before a project can bring its own brushes
-    timer.step("look, brush library");
+    startup::reached("project, actions, library");
     splashCheckpoint();
     initProject(); // before opening anything, so it lands in the recent files
     initActions(); // the default shortcuts and every command, for keys, help and the command palette
@@ -452,10 +442,10 @@ bool App::init(const AppOptions& options) {
     initPhoneActions(); // File > Capture from phone (PanelPhone.cpp)
     initDeckActions();  // File > Forge Deck (PanelDeck.cpp)
     initLibraryBrowser();
-    timer.step("project, actions, library");
+    startup::reached("new sphere");
     splashCheckpoint();
     runCommand("new_sphere");
-    timer.step("new sphere");
+    startup::reached("opened file, hardware profile");
     splashCheckpoint();
     if (!options.openPath.empty()) {
         // (a run that goes on to work with the model, by a script or a measurement, has it loaded before that starts)
@@ -492,10 +482,11 @@ bool App::init(const AppOptions& options) {
                       ai::defaultGeneratorCommand(std::string(base) + cliName).c_str());
     }
     initHardwareProfile(); // the cached hardware profile, or calibration over the first frames (PanelPerformanceProfile.cpp)
-    timer.step("hardware profile");
+    startup::reached("last settings");
     if (const char* v = std::getenv("SF_SPLIT_VIEW"); v && *v) // SF_SPLIT_VIEW=1 (beside) / 2 (below): split from the start (benchmarks, tests)
         splitSetMode(std::atoi(v));
     splashCheckpoint();
+    sayPictureOff(); // (after the first model's own word)
     initialised_ = true;
     lifecycleWatchStart(true); // to the background and back: SDL tells watchers only (AppLifecycle.cpp; not before all is set up)
     return true;
@@ -784,7 +775,7 @@ int App::runUiTest(int w, int h, int fps) {
     int frames = 0;
     bool finalFrame = false;
     std::vector<std::future<void>> shotWrites;
-    const bool timed = std::getenv("SF_STARTUP_TIMES") != nullptr; // the first frames' times (StartupTimer)
+    const bool timed = std::getenv("SF_STARTUP_TIMES") != nullptr; // the first frames' times (StartupTimes.h)
     double frameMs[4] = {}; // input and polls, ImGui backends' new frame, the UI, the scene
     auto lap = [last = std::chrono::steady_clock::now()](double& into) mutable {
         const auto now = std::chrono::steady_clock::now();
@@ -925,6 +916,7 @@ int App::runUiTest(int w, int h, int fps) {
             applyViewEffects();
             drawSceneViews(w, h, 1);
             if (pictureFrame_ == PictureFrame::Asked) pictureFrame_ = PictureFrame::Drawn;
+            pictureBackDrawn_ = true;
         }
         noteStillness();
         applyViewEffects();
@@ -1424,6 +1416,7 @@ int App::run() {
         std::vector<float> radii;       // each dab's brush radius (px)
         // SF_MEASURE_VERIFY=1: the mesh before the stroke, to check undo and replay the dabs (verifyStroke).
         uint64_t before = 0;
+        std::vector<glm::vec3> heldFrom; // SF_MEASURE_HELD=1: where every point was (verifyHeld)
         // SF_MEASURE_DRAIN=undo / stroke: right after the release, a Ctrl+Z (as the shortcut runs it) or a click on the
         // model while the solver is still placing the dabs: it must wait for them (no frame blocked on them) and then run.
         bool drainQueued = false, drainHeld = false;
@@ -1435,6 +1428,7 @@ int App::run() {
     const char* popEnv = std::getenv("SF_MEASURE_POP");
     popProbe_ = popEnv && *popEnv && *popEnv != '0';
     const char* verifyEnv = std::getenv("SF_MEASURE_VERIFY");
+    const bool heldEnv = std::getenv("SF_MEASURE_HELD") != nullptr;
     const bool verify = verifyEnv && *verifyEnv && *verifyEnv != '0';
     const char* snapshotEnv = std::getenv("SF_MEASURE_SNAPSHOT");
     while (running_) {
@@ -1564,8 +1558,14 @@ int App::run() {
                 sm.viewSince = t0;
             }
         }
+        // SF_BENCH_ONE_SIDE: 1, no mirror; 0, one, X (SF_SCREEN_FIRST=1 starts with none), and its stroke waits for the twins made at rest (15 s at most):
+        // without them it isn't laid ahead.
+        static const char* const oneSide = std::getenv("SF_BENCH_ONE_SIDE");
+        const bool noMirror = oneSide && *oneSide == '1', oneMirror = oneSide && *oneSide == '0';
+        if (options_.measureStroke > 0.0f && !sm.started && oneMirror) symmetry_.y = symmetry_.z = symmetry_.radialEnabled = false, symmetry_.x = true;
+        const bool twinsMade = !oneMirror || pictureTwins_ || t0 - started >= kMeasureSettle + 15.0;
         if (options_.measureStroke > 0.0f && !sm.started && t0 - started >= kMeasureSettle && t0 - sm.viewSince >= 1.0 &&
-            !backgroundBusy()) {
+            twinsMade && !backgroundBusy()) {
             const CanvasRect c = canvasRect();
             sm.cx = c.x + c.w * 0.5f;
             sm.cy = c.y + c.h * 0.5f;
@@ -1578,13 +1578,14 @@ int App::run() {
             sm.start = sm.lastFrame = sm.pressAt = seconds();
             strokeProbe_ = &sm.dabs;
             strokeRadiusProbe_ = &sm.radii;
-            if (const char* one = std::getenv("SF_BENCH_ONE_SIDE"); one && *one == '1') symmetry_.x = symmetry_.y = symmetry_.z = symmetry_.radialEnabled = false;
+            if (noMirror) symmetry_.x = symmetry_.y = symmetry_.z = symmetry_.radialEnabled = false;
             if (options_.measureStrokeRadius > 0.0f) radiusPx_ = std::clamp(options_.measureStrokeRadius, 2.0f, 800.0f);
             if (const char* b = std::getenv("SF_MEASURE_BRUSH")) // e.g. KelvinGrab: measure another built-in brush
                 if (BrushType t; brushFromName(b, t)) brush_ = t, doc_.activeBrush = -1;
             if (const char* v = std::getenv("SF_MEASURE_STRENGTH")) // e.g. 0.35: the Intensity (the preview's pull depends on it)
                 strength_ = std::clamp(float(std::atof(v)), 0.0f, 1.0f);
-            if (verify) sm.before = meshStateHash(doc_.mesh);
+            if (verify || heldEnv) sm.before = meshStateHash(doc_.mesh);
+            if (heldEnv) sm.heldFrom = doc_.mesh.positions, heldThen_ = {doc_.mesh.mask, 0, doc_.undo.undoCount(), false};
             onMouseDown(sm.cx + sm.r, sm.cy, SDL_BUTTON_LEFT);
             if (drag_ != Drag::Stroke) {
                 std::printf("Stroke: no stroke began (nothing to sculpt under the circle's start)\n");
@@ -1611,6 +1612,7 @@ int App::run() {
                 sm.releaseAt = seconds();
                 onMouseUp(); // places the dabs still waiting (or, with predictive strokes, leaves them to the solver)
                 sm.releaseMs = (seconds() - sm.releaseAt) * 1000.0;
+                if (const char* then = std::getenv("SF_MEASURE_HELD_THEN"); heldEnv && then) changeMaskWhileStrokesWait(then, {sm.cx, sm.cy}, sm.r);
                 const double actionAt = seconds();
                 if (const char* drain = std::getenv("SF_MEASURE_DRAIN"); drain && *drain && strokeDraining()) {
                     if (std::string(drain) == "none") { // (the frames of a stroke's end alone, to compare)
@@ -1678,6 +1680,7 @@ int App::run() {
                                 popWith_ / double(popCommits_), popWorst_, popWithout_ / double(popCommits_),
                                 (unsigned long long)popCommits_);
                 std::fflush(stdout);
+                if (heldEnv) return (std::getenv("SF_MEASURE_HELD_THEN") ? verifyHeldThen(sm.before, sm.heldFrom) : verifyHeld(sm.before, sm.heldFrom)) ? 0 : 1;
                 const MeasureView now{camera_.distance, camera_.aspect, canvasRect().w, canvasRect().h};
                 if (verify && !(now == sm.view))
                     std::printf("verify: skipped (the view changed during the stroke: distance %.3f -> %.3f, canvas %.0fx%.0f -> %.0fx%.0f)\n",
@@ -1710,10 +1713,12 @@ int App::run() {
                 const float spacing = dabSpacingPx(radiusPx_, 0.15f);
                 const double expected = 4.0 * 3.14159265358979 * double(sm.r) / double(spacing);
                 if (std::getenv("SF_MEASURE_RESIZE")) return 0; // (the spacing changed with the size: verify checked it)
-                const bool enough = double(sm.dabs.size()) >= 0.9 * expected, onCircle = !off.empty() && off.back() < spacing;
+                const char* backlog = std::getenv("SF_STROKE_BACKLOG");
+                const double wanted = (backlog && std::string_view(backlog) == "0" ? 0.98 : 0.9) * expected; // (0: none is left out to keep up, so none may be missing but what the chords between samples save)
+                const bool enough = double(sm.dabs.size()) >= wanted, onCircle = !off.empty() && off.back() < spacing;
                 if (!enough || !onCircle)
-                    std::printf("Stroke check failed: %zu dabs (want %.0f or more), worst %.1f px off the circle (want under %.1f)\n",
-                                sm.dabs.size(), 0.9 * expected, double(off.empty() ? 0.0f : off.back()), double(spacing));
+                    std::printf("Stroke check failed: %zu dabs placed (want %.0f or more of %.0f), %zu made, %zu left out to keep up, worst %.1f px off the circle (want under %.1f)\n",
+                                sm.dabs.size(), wanted, expected, size_t(dabsMade_), dabsThinned_, double(off.empty() ? 0.0f : off.back()), double(spacing));
                 return enough && onCircle ? 0 : 1;
             }
         }
@@ -1888,6 +1893,7 @@ int App::run() {
         undoFrameDrawn(fbW, fbH, samples);
         if (static const bool watch = std::getenv("SF_AFTER_LIFT_FRAMES") != nullptr; watch) afterLiftWatch();
         if (pictureFrame_ == PictureFrame::Asked) pictureFrame_ = PictureFrame::Drawn, redrawIn(0.0);
+        pictureBackDrawn_ = true;
         if (std::exchange(viewShotAsked_, false))
             if (const char* to = std::getenv("SF_PICTURE_SHOTS"); to && *to) screenFirstShot(to, 6);
         // (SF_PICTURE_SHOTS: the mesh once it has stood still for a while, then once more when the view has turned)
@@ -2426,7 +2432,7 @@ bool App::saveForBackground() {
     // the next autosave interval (the restore offer brings the sculpt back at the next start).
     touchReset();
     bool done = true;
-    if (strokesWaiting() || doc_.sculptor.strokeActive()) { // (tickProject skips an autosave during a stroke: here there may be no next one)
+    if (strokesWaiting() || strokeInHand()) { // (tickProject skips an autosave during a stroke: here there may be no next one)
         const Uint64 start = SDL_GetTicksNS();
         done = settleStrokes();
         SDL_Log("To the background: %s for the strokes after %.0f ms", done ? "waited" : "gave up waiting", double(SDL_GetTicksNS() - start) * 1e-6);
@@ -2871,15 +2877,18 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         pressAt_ = button == SDL_BUTTON_LEFT ? SDL_GetTicksNS() : 0;
         pressIntoLevels_ = pressAt_ && renderer_.levelsBeingMade();
     }
-    if (pictureLiftWaits_ && navMoveForPress(button) >= 0) drainStrokeDabs(0.0); // (the view is about to turn: the stroke ends first)
     if (screenFirstPress(x, y, button)) return; // (strokes on the picture still being laid: ScreenFirst.cpp)
     if (holdingPointer_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
-        if (!holdingPointer_) drainQueue_.emplace_back(kHeldPress, Args{});
+        const bool entry = !holdingPointer_ || drainQueue_.empty() || drainQueue_.back().first != kHeldPress; // (a cut or an undo came after the press before it)
+        if (entry) drainQueue_.emplace_back(kHeldPress, Args{});
+        viewWhileHeld_ = false;
         holdingPointer_ = true;
         syncBrushSettings(); // (a brush picked since the last frame: with its own size)
         heldPointer_.push_back(heldNow(HeldPointer::Down, x, y, 0.0f, 0.0f, button));
         heldPointer_.back().brush = std::make_shared<const PressBrush>(brushNow());
         heldPointer_.back().tool = std::make_shared<const PressTool>(toolNow());
+        heldPointer_.back().entry = entry;
+        if (gizmoActive()) heldPointer_.back().handle = gizmoHandleAt(x, y);
         mouseX_ = x;
         mouseY_ = y;
         status_ = drainStatus();
@@ -3135,7 +3144,7 @@ void App::onMouseMove(float x, float y, float dx, float dy, bool fromPen) {
         activeUntil_ = std::max(activeUntil_, double(SDL_GetTicksNS()) * 1e-9 + 0.25);
         return;
     }
-    if (holdingPointer_) { // (after a held press: it moves as it did once the stroke before is done)
+    if (holdingPointer_ && !viewWhileHeld_) { // (after a held press: it moves as it did once the stroke before is done)
         heldPointer_.push_back(heldNow(HeldPointer::Move, x, y, dx, dy, 0, fromPen));
         mouseX_ = x;
         mouseY_ = y;
@@ -3463,7 +3472,7 @@ float App::rollSweep(float x, float y, float dx, float dy) const {
 
 void App::onMouseUp() {
     SF_SPAN("mouse up");
-    if (holdingPointer_) {
+    if (holdingPointer_ && !std::exchange(viewWhileHeld_, false)) {
         heldPointer_.push_back(heldNow(HeldPointer::Up, mouseX_, mouseY_));
         return;
     }
@@ -3562,6 +3571,7 @@ void App::onMouseUp() {
     if (drag_ == Drag::SizeScrub) status_ = drawSizeStatus();
     if (drag_ == Drag::Stroke && maskClickPending_) maskClickRelease(); // Ctrl+click: blur / sharpen the mask
     else if (drag_ == Drag::Stroke && screenFirst_ != ScreenFirst::Off && interactiveStrokes_ && screenFirstRelease(true)) {
+        if (doc_.mesh.micro) screenFirstFlush(); // (now, in this frame: a Micro level is drawn from the very heights and points a lay moves)
     } else if (drag_ == Drag::Stroke && liveMoveRelease()) {
     } else if (drag_ == Drag::Stroke && asyncStroke_) {
         // Predictive strokes: letting go doesn't wait for the dabs still to place; the solver carries on and
@@ -3597,6 +3607,13 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
     if (referenceKey(key, mod)) return; // Adjust Reference's keys, Enter / Esc ends it (ReferenceImages.cpp)
     if (stencilKey(key, mod)) return; // Adjust Stencil's keys, Enter / Esc ends it (StencilOverlay.cpp)
     if (key == SDLK_ESCAPE && drag_ == Drag::Gizmo && gizmoCancel()) return; // a drag under way: put back (Gizmo.cpp)
+    if (key == SDLK_ESCAPE && drag_ == Drag::Select && isCutShape(selectShape_)) { // a cut being drawn: nothing is cut (what waits already stays)
+        drag_ = Drag::None;
+        selectPath_.clear();
+        selectSpace_ = false;
+        status_ = "Cut dropped";
+        return;
+    }
     if (key == SDLK_ESCAPE && radial_.menu >= 0) {
         closeRadialMenu();
         return;
@@ -3842,6 +3859,7 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
         return;
     }
     drag_ = Drag::Stroke;
+    ++strokesBegun_;
     doc_.sculptor.partBlend = blend; // (only once the stroke has begun: endStroke takes it away again)
     noteStrokePoint(hit.position); // (the first dab: where it began; the last dab replaces it as the stroke ends)
     playingLayer_ = -1;
@@ -4071,10 +4089,9 @@ void App::strokeTo(float x, float y) {
         if (!interactiveStrokes_) drainStrokeDabs(0.0);
         return;
     }
-    if (screenFirst_ == ScreenFirst::Painting) spacing = pictureSpacing(spacing);
     strokeScratch_.clear();
     // (a Shift line stays straight: no curve through its corner)
-    strokePath_.addSample(x, y, p0, p1, spacing, interactiveStrokes_ && !straight_.active, strokeScratch_);
+    strokePath_.addSample(x, y, p0, p1, spacing, interactiveStrokes_ && !straight_.active, strokeScratch_, screenFirst_ == ScreenFirst::Painting ? pictureParts(spacing) : 1);
     if (rolling) {
         for (const PathDab& d : strokeScratch_) rollTiler_.mark(d, rollScratch_);
         for (const PathDab& d : rollScratch_) queueDab(d);
@@ -4117,13 +4134,13 @@ void App::notePressDab() {
     pressAt_ = 0, pictureWaited_ = nullptr;
 }
 
-float App::pictureSpacing(float whole) const { return strokeType_ == StrokeType::Spray ? whole : std::max(whole * 0.2f, 1.0f); }
+int App::pictureParts(float spacing) const { return strokeType_ == StrokeType::Spray ? 1 : std::clamp(int(spacing), 1, 5); } // (none under a pixel)
 
 void App::cutWaitingSamples() {
     strokeScratch_.clear();
     for (const WaitingSample& s : waitingSamples_) {
         const size_t from = strokeScratch_.size();
-        strokePath_.addSample(s.x, s.y, s.p0, s.p1, screenFirst_ == ScreenFirst::Painting ? pictureSpacing(s.spacing) : s.spacing, s.curved, strokeScratch_);
+        strokePath_.addSample(s.x, s.y, s.p0, s.p1, s.spacing, s.curved, strokeScratch_, screenFirst_ == ScreenFirst::Painting ? pictureParts(s.spacing) : 1);
         for (size_t i = from; i < strokeScratch_.size(); ++i) strokeScratch_[i].keep = s.keep;
     }
     waitingSamples_.clear();
@@ -4131,6 +4148,7 @@ void App::cutWaitingSamples() {
     // replayed whole: right after it the view and the brush are what they were changed to meanwhile.)
     if (asyncStroke_ && !dabQueue_.empty())
         queuedViews_.emplace_back(dabQueue_.taken() + 1, std::make_shared<QueuedView>(QueuedView{partCamera(), canvasRect(), dabSettings()}));
+    dabsMade_ += strokeScratch_.size(), dabsHandedOver_ += strokeScratch_.size();
     for (const PathDab& d : strokeScratch_) dabQueue_.push(d);
 }
 
@@ -4228,7 +4246,7 @@ void App::drainStrokeDabs(double budgetSeconds) {
     }
 }
 
-void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float rollAngle) {
+void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float rollAngle, float share) {
     // (tests: SF_DAB_DELAY_MS slows every dab, on the stroke thread too, so a stroke is still draining when the next input comes)
     static const int delayMs = [] {
         const char* v = std::getenv("SF_DAB_DELAY_MS");
@@ -4257,8 +4275,9 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
     std::vector<uint8_t>* hitProbe = dabView_ ? dabView_->hitProbe : strokeProbe_ ? strokeHitProbe_ : nullptr;
     if (hitProbe) hitProbe->push_back(1); // (0 below when the dab finds no surface)
     if (screenFirst_ == ScreenFirst::Painting) {
+        pictureDabsAstray_ += dabView_ != nullptr;
         if (std::exchange(stampQueued_, false)) screenFirstStampDab(x, y, pressure);
-        else if (!screenFirstDab(x, y, pressure) && hitProbe) hitProbe->back() = 0;
+        else if (!screenFirstDab(x, y, pressure, share) && hitProbe) hitProbe->back() = 0;
         return;
     }
     if (!dabView_ && std::exchange(stampQueued_, false)) return strokeType_ == StrokeType::DragRect ? dragRectTo(x, y) : dragDotTo(x, y); // (no picture was to be had: on the mesh)
@@ -5065,6 +5084,7 @@ void App::syncScene() {
         if (const int base = boolPreview_ && !boolPreview_->shown.ids.empty() ? doc_.partIndex(boolPreview_->shown.ids.front()) : -1; base >= 0)
             scene.back().litsphere = doc_.parts[size_t(base)].litsphere;
     }
+    screenFirstAheadGuard(); // (before the renderer clears the marks)
     renderer_.syncScene(scene);
     renderer_.syncSplats(doc_.splats, doc_.splatsVersion,
                          splatViewColorForced_ || currentTierConfig().hwTier != HwTier::Floor);
@@ -5087,7 +5107,7 @@ void App::syncScene() {
 }
 
 bool App::modelMayChange(bool byHand) {
-    if (!doc_.sculptor.strokeActive() && !strokesWaiting() && !solverBusy()) return true;
+    if (drag_ != Drag::Stroke && !strokeInHand() && !strokesWaiting() && !solverBusy()) return true;
     return byHand && settleStrokes();
 }
 
@@ -5185,7 +5205,7 @@ void App::drawUi() {
         ~CloseAfter() { app.closeParentPressPopup(); }
     } closeAfter{*this};
     // An Extract preview goes once its source changes or another Part is picked (strokes aren't commands).
-    if (doc_.extractPreview.id && !doc_.sculptor.strokeActive()) doc_.dropExtractPreview(true);
+    if (doc_.extractPreview.id && modelMayChange(false)) doc_.dropExtractPreview(true);
     drawProjectPopups();
     drawDynamicOffer();
     drawResetConfirm();
@@ -5268,7 +5288,6 @@ void App::drawUi() {
     if (viewFigureOn() && !cleanView_ && !moreSpace2027()) drawViewFigure();
     else if (!cleanView_ && !moreSpace2027()) drawViewFigureShowButton();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
-    drawPictureStrokesChip(); // the new strokes, on or off, and when one goes the old way (ScreenFirst.cpp)
     drawBenchHint();          // the first look at the Bench tabs (PanelBenches.cpp)
     drawFirstMovesHint();     // how to turn, zoom, move and undo, until the person has done it (Config.cpp)
     drawStartBar();           // the first start's interface choice, then its one question, just above it (PanelStartBar.cpp, PanelStartPick.cpp)
@@ -5633,6 +5652,16 @@ void App::drawGameExportContents() {
 const BrushRecipe* App::activeRecipe() const {
     return doc_.activeBrush >= 0 && doc_.activeBrush < int(doc_.brushes.size()) ? &doc_.brushes[doc_.activeBrush]
                                                                                   : nullptr;
+}
+
+std::string App::brushInHandName() const {
+    const BrushRecipe* recipe = paintMode_ ? nullptr : activeRecipe();
+    return recipe ? recipe->name : std::string(tr(brushLabel(brush_)));
+}
+
+ImTextureID App::brushInHandThumbnail() {
+    const BrushRecipe* recipe = paintMode_ ? nullptr : activeRecipe();
+    return recipe ? recipeThumbnail(*recipe) : brushThumbnail(int(brush_));
 }
 
 void App::sendBrushRequest(const std::string& text) {
@@ -6671,20 +6700,61 @@ void App::drawPalette_Splats() {
     drawSculptableSection(); // Make sculptable (PanelSculptable.cpp)
 }
 
+// The surface as the picture under the strokes being laid was drawn, without them: as the mesh had it while the pen was down. Its depths are written at the press and
+// never after, so the thread that lays the strokes is not in the way, and it costs no ray. `at`: the place under (x, y). Empty: no such picture of this view, or
+// nothing there.
+SurfaceUnder App::shownSurface(float x, float y, glm::vec3& at) const {
+    const PictureStroke* const p = picture_ ? picture_.get() : !pictureStrokes_.empty() ? pictureStrokes_.back().get() : pictureRest_.get();
+    if (!p || !screenFirstSameView() || !doc_.activePartInfo().visible) return {};
+    const ScreenSculpt& pic = p->pic;
+    const CanvasRect c = canvasRect();
+    const int h = int(pic.height()), w = h > 0 ? int(pic.start().size() / size_t(h)) : 0;
+    if (w <= 0 || !(c.h > 0.0f)) return {};
+    const auto place = [&pic, c, w, h](float px, float py, bool middle, glm::vec3& on) { // (middle: of the pixel, where its depth was taken)
+        const float scale = float(h) / c.h, u = (px - c.x) * scale, v = (c.h - (py - c.y)) * scale;
+        if (!(u >= 0.0f && v >= 0.0f && u < float(w) && v < float(h))) return false;
+        const float z = pic.start()[size_t(int(v)) * size_t(w) + size_t(int(u))];
+        if (!(z > ScreenSculpt::kBackground)) return false;
+        on = middle ? pic.place(std::floor(u) + 0.5f, std::floor(v) + 0.5f, z) : pic.place(u, v, z);
+        return true;
+    };
+    if (!place(x, y, false, at)) return {};
+    // Along `axis`, as the mesh is asked: the pixel over `q` shows a place beside that line where the surface leans from the view, so from there to the line and again.
+    return [this, place](const glm::vec3& q, const glm::vec3& axis, float reach, glm::vec3& on) {
+        glm::vec3 seen;
+        on = q;
+        for (int step = 0; step < 8; ++step) {
+            ImVec2 px;
+            if (!partProject(on, px) || !place(px.x, px.y, true, seen)) return false;
+            const float along = glm::dot(seen - q, axis);
+            if (std::abs(along) > reach) return false; // (another shell, or past an edge)
+            const glm::vec3 next = q + axis * along;
+            const float moved = glm::distance(next, on);
+            on = next;
+            if (moved < 0.01f * reach) return true;
+        }
+        return glm::distance(seen, on) < 0.1f * reach; // (steep to the line: near enough, or not at all)
+    };
+}
+
 bool App::drawSurfaceCursor(ImDrawList* dl, float x, float y, float radiusPx, float focal, ImU32 col, bool ring) {
     // Only what brushes work on: the active, visible Part with an up-to-date BVH (a stale one, after a
     // whole-mesh change, is rebuilt at the next press; until then the flat ring shows), not an LOD preview.
     if (previewLod_ >= 0 || doc_.bvhDirty) return false;
-    // Not while the solver thread is moving this mesh (predictive strokes): reading it then races the dabs.
-    if (solverBusy() || (asyncStroke_ && drag_ == Drag::Stroke)) return false;
+    // Not from the mesh while the solver thread is moving it (predictive strokes): reading it then races the dabs. The picture the strokes are on knows the surface.
+    const bool moving = solverBusy() || (asyncStroke_ && drag_ == Drag::Stroke);
     RayHit hit;
-    if (!pick(x, y, hit)) return false; // one ray, as a press would cast
+    const SurfaceUnder shown = moving ? shownSurface(x, y, hit.position) : SurfaceUnder();
+    if (moving ? !shown : !pick(x, y, hit)) return false; // one ray, as a press would cast
     // The world radius a dab here gets (App::firstDab / the brushes: Size times world size of a pixel).
     const float radius = radiusPx * partCamera().worldPerPixel(hit.position, canvasHeight());
     if (!(radius > 0.0f) || !std::isfinite(radius)) return false;
     // A steady normal over the brush's area (32 rays), then the ring and the Falloff ring as true circles in
     // that plane (#88): no per-point pressing, so bumps can't bend or break the ring. Never a pass over the mesh.
-    const glm::vec3 n = surfaceCursorNormal(doc_.mesh, doc_.bvh, hit, radius);
+    const glm::vec3 toEye = partCamera().ortho ? -partCamera().forward() : glm::normalize(partCamera().position() - hit.position);
+    // (from the picture: about where it faces from a small ring first, as the mesh's own normal says it)
+    const glm::vec3 n = moving ? surfaceCursorNormal(hit.position, surfaceCursorNormal(hit.position, toEye, 0.25f * radius, 8, shown), radius, 8, shown) : surfaceCursorNormal(doc_.mesh, doc_.bvh, hit, radius);
+    surfaceCursorTilt_ = glm::degrees(std::acos(std::clamp(glm::dot(n, toEye), -1.0f, 1.0f)));
     surfaceCursorCircle(hit.position, n, radius, 64, cursorRing_);
     surfaceCursorCircle(hit.position, n, radius * focalRingFraction(focal), 48, cursorInner_);
 
@@ -6707,9 +6777,10 @@ bool App::drawSurfaceCursor(ImDrawList* dl, float x, float y, float radiusPx, fl
     // The mirrored and radial copies (Sculptor::copies; the first is this one) as dots where their dabs land
     // (#88): one ring per copy crowded the view. A copy that lands on the cursor itself (hovering on the plane or
     // the axis) or faces away adds nothing.
-    refreshSymmetryPivot();
+    if (!moving) refreshSymmetryPivot();
     std::vector<SymCopy> mirrors = Sculptor::copies(symmetry_);
-    if (symmetry_.bind && bindMirror_) { // a posed rigged Part: the dots where the bind-pose mirror lands (the dab resolves the same way)
+    if (symmetry_.bind && bindMirror_ && moving) mirrors.resize(1); // (its dots ask the mesh)
+    else if (symmetry_.bind && bindMirror_) { // a posed rigged Part: the dots where the bind-pose mirror lands (the dab resolves the same way)
         std::vector<SymCopy> bound;
         if (bindMirrorCopies(*bindMirror_, doc_.mesh, doc_.bvh, hit.position, 2.0f * radius, mirrors, symmetry_.local, bound))
             mirrors = std::move(bound);
@@ -7090,6 +7161,7 @@ void App::drawViewFigureMenu() {
 }
 
 void App::drawBrushCursor() {
+    SF_SPAN("brush ring");
     // The S / O pop-up (#138): the ring stays where the pop-up opened, at the size or falloff being set, under the
     // pop-up (the background list) so its number stays readable.
     ImVec2 opened;
@@ -7163,6 +7235,7 @@ void App::drawBrushCursor() {
     const bool ring = !(uiPrefs_.hideRingWhileStroking && drag_ == Drag::Stroke);
     surfaceCursorShown_ = uiPrefs_.cursorFollowsSurface && drawSurfaceCursor(dl, c.x, c.y, r, focal, col, ring);
     ringShown_ = ring;
+    if (!surfaceCursorShown_) ++surfaceCursorFlat_;
     if (!surfaceCursorShown_) {
         if (ring) {
             dl->AddCircle(c, r, col, 64, 1.5f);

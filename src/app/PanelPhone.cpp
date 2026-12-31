@@ -282,7 +282,7 @@ void App::pollPhone() {
     if (phone_->latestFace(frame, phoneFaceSerial_)) {
         phoneFace_ = phoneMirror_ ? frame.mirrored() : frame;
         if (commands_.find("face_weights")) {
-            if (!doc_.sculptor.strokeActive()) {
+            if (modelMayChange(false)) {
                 const CommandResult r = commands_.execute(doc_, "face_weights", {{"json", phoneFace_.weightsJson()}});
                 if (!r.ok && !phoneFaceCommandMissing_) status_ = "face_weights: " + r.message;
             }

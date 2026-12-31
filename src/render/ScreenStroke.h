@@ -56,6 +56,7 @@ public:
     // The same, taken before there is a picture: one texture or program each call, so no frame waits for all; true: all there, or not to be had.
     bool atHand(int width, int height, const glm::ivec2& picture, bool behind);
     bool failed() const { return failed_; }
+    bool dabsFailed() const { return neverByDabs_ || surface_.failed(); } // this card can't move a picture by the dabs: for good
     // Its programs before the first press needs them, in kAheadParts pieces (each can take a long frame), the last one a tiny stroke on nothing.
     static constexpr int kAheadParts = PictureSurface::kPrograms + 2;
     void hand();         // its programs to the driver, nothing asked back
@@ -124,6 +125,7 @@ private:
     size_t askedBytes_ = 0;
     GLsync there_ = nullptr;
     PictureSurface surface_;
+    bool neverByDabs_ = false; // (tests)
 };
 
 } // namespace sf

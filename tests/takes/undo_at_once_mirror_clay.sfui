@@ -1,0 +1,272 @@
+# undo_at_once.sfui with the mirror on (SF_PICTURE_SYMMETRY=1).
+# Clay; undo_at_once_mirror.sfui is the same with Standard (two tests, each within its time).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+camera 0 0
+key f
+wait_idle 30
+key x
+wait_value symmetry_x == 1 5
+brush_size 120
+wait_value picture_strokes == 1 6
+click "Standard##brush.standard"
+wait 0.3
+hover_window 0.431 0.515 0.4
+wait 1.5
+wait_idle 60
+click "Clay##brush.clay"
+wait 0.3
+hover_window 0.431 0.515 0.4
+wait 1.5
+wait_idle 60
+# Clay: the strokes left alone
+remember mesh_state_hash Cnone
+drag_frames 0.42 0.42 0.58 0.52 4 Ca0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value mesh_state_hash != $Cnone
+remember mesh_state_hash Ca
+run undo
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone
+drag_frames 0.42 0.54 0.58 0.44 4 Cb0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value mesh_state_hash != $Cnone
+remember mesh_state_hash Cb
+run undo
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone
+drag_frames 0.42 0.42 0.58 0.52 4 Cab0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+drag_frames 0.42 0.54 0.58 0.44 4 Cab1
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 2
+expect_value mesh_state_hash != $Cnone
+remember mesh_state_hash Cab
+run undo
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+run undo
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone
+# undone at once
+env SF_MOVE_LAY_MS held
+drag_frames 0.42 0.42 0.58 0.52 4 Conce
+wait_value picture_strokes_waiting == 1 10
+remember undo_steps U_Conce
+run undo
+wait 0.25
+remember undo_steps D_Conce
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone
+# undone a little later
+env SF_MOVE_LAY_MS held
+drag_frames 0.42 0.42 0.58 0.52 4 Clate
+wait 0.15
+expect_value picture_strokes_waiting == 1
+remember undo_steps U_Clate
+run undo
+wait 0.25
+remember undo_steps D_Clate
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone
+# undone, and back by redo
+env SF_MOVE_LAY_MS held
+drag_frames 0.42 0.42 0.58 0.52 4 Credo
+wait_value picture_strokes_waiting == 1 10
+remember undo_steps U_Credo
+run undo
+run redo
+wait 0.25
+remember undo_steps D_Credo
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $Ca
+remember undo_steps U_Cstep
+run undo
+wait 0.25
+remember undo_steps D_Cstep
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone
+# undone, and another stroke at once
+env SF_MOVE_LAY_MS held
+drag_frames 0.42 0.42 0.58 0.52 4 Cpress0
+wait_value picture_strokes_waiting == 1 10
+remember undo_steps U_Cpress
+run undo
+drag_frames 0.42 0.54 0.58 0.44 4 Cpress1
+wait 0.25
+remember undo_steps D_Cpress
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $Cb
+run undo
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone
+# one behind the other as they come: the second undone
+drag_frames 0.42 0.42 0.58 0.52 4 Cnext0
+drag_frames 0.42 0.54 0.58 0.44 4 Cnext1
+remember undo_steps U_Cnext
+run undo
+wait 0.25
+remember undo_steps D_Cnext
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $Ca
+run undo
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone
+# two wait: the second undone
+env SF_MOVE_LAY_MS held
+drag_frames 0.42 0.42 0.58 0.52 4 Ctwo0
+drag_frames 0.42 0.54 0.58 0.44 4 Ctwo1
+wait_value picture_strokes_waiting == 2 10
+remember undo_steps U_Ctwo
+run undo
+wait 0.25
+remember undo_steps D_Ctwo
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $Ca
+run undo
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone
+# two wait: both undone
+env SF_MOVE_LAY_MS held
+drag_frames 0.42 0.42 0.58 0.52 4 Cboth0
+drag_frames 0.42 0.54 0.58 0.44 4 Cboth1
+wait_value picture_strokes_waiting == 2 10
+remember undo_steps U_Cboth1
+run undo
+wait 0.25
+remember undo_steps D_Cboth1
+remember undo_steps U_Cboth0
+run undo
+wait 0.25
+remember undo_steps D_Cboth0
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone
+# two wait: the second undone and back
+env SF_MOVE_LAY_MS held
+drag_frames 0.42 0.42 0.58 0.52 4 Cback0
+drag_frames 0.42 0.54 0.58 0.44 4 Cback1
+wait_value picture_strokes_waiting == 2 10
+remember undo_steps U_Cback
+run undo
+run redo
+wait 0.25
+remember undo_steps D_Cback
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 2
+expect_value mesh_state_hash == $Cab
+run undo
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+run undo
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $Cnone

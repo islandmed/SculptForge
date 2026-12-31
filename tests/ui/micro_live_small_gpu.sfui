@@ -1,0 +1,63 @@
+# What waits for its shading is drawn "live" (micro_shade_live.sfui), and reads the heights beside a chunk's edge from one table for all chunks. On a GPU whose
+# buffer textures hold 65536 texels (a Mali's) that table was one, however long: it passed the limit whenever clusters waited, which a fast computer rarely
+# shows (CI, 12-29). SF_SHADE_LIVE 2: they always wait. gl_limits only counts here, no driver cuts anything off: hence the count, and the picture for how it is read.
+# cold: gl_limits, SF_SHADE_LIVE and SF_FOCUS_DETAIL are set here, and a warm server keeps none of them between scripts.
+run ui_look look=classic layout=classic
+env SF_FOCUS_DETAIL 0
+env SF_SHADE_LIVE 1
+gl_limits texels=65536
+
+# A base mesh within the limit (its own tables stay buffer textures): the edges' heights pass it by themselves.
+run new_sphere subdivisions=5
+run micro_divide level=4
+wait_idle 120
+camera 0 0
+key f
+wait_idle 30
+run micro_noise amplitude=0.004 scale=30
+wait_value micro_pending_shading == 0 30
+click "Standard##brush.standard"
+brush_size 200
+stroke 0.30 0.45 0.60 0.55 0.8
+wait_value micro_pending_shading == 0 30
+expect_value micro_wide == 0
+expect_value texbuffer_over_limit == 0
+env SF_SHADE_LIVE 2
+key ctrl+z
+expect_value micro_live_clusters > 0
+shot live-buffers
+expect_value micro_live_ghost_way == 1
+expect_value texbuffer_over_limit == 0
+# (only the pixels those heights decide: a mean over the picture would hide thin lines; none of them: red. With the heights at
+# most a quarter as far off as without, and 95 % of them within 2 of 255)
+expect_value micro_live_edge_pixels > 100
+remember micro_live_edge_off_without bareone
+expect_value micro_live_edge_off <= $bareone*0.25
+expect_value micro_live_edge_off_95 <= 2
+expect_value gl_errors == 0
+
+# And one past it (2D textures all round).
+env SF_SHADE_LIVE 1
+wait_value micro_pending_shading == 0 30
+run new_sphere subdivisions=6
+run micro_divide level=3
+wait_idle 120
+run micro_noise amplitude=0.004 scale=30
+wait_value micro_pending_shading == 0 30
+stroke 0.30 0.45 0.60 0.55 0.8
+wait_value micro_pending_shading == 0 30
+expect_value micro_wide == 1
+env SF_SHADE_LIVE 2
+key ctrl+z
+expect_value micro_live_clusters > 0
+shot live-wide
+expect_value micro_live_ghost_way == 1
+expect_value texbuffer_over_limit == 0
+expect_value micro_live_edge_pixels > 100
+remember micro_live_edge_off_without baretwo
+expect_value micro_live_edge_off <= $baretwo*0.25
+expect_value micro_live_edge_off_95 <= 2
+expect_value gl_errors == 0
+env SF_SHADE_LIVE 1
+wait_value micro_pending_shading == 0 30
+expect_value micro_shading_off == 0

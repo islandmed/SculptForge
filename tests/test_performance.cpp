@@ -611,3 +611,32 @@ TEST(benchmark_standard_head) {
         CHECK(hi.y - lo.y > (hi.x - lo.x) * 1.1f);
     }
 }
+
+// The pool a stroke on the picture is laid on: while it is at work a run of the shared pool is not taken (it would be, on one pool).
+TEST(thread_pool_beside_leaves_the_shared_one_free) {
+    ThreadPool::shared(); // (made at normal priority)
+    ThreadPool beside(4, true);
+    std::atomic<bool> inside{false}, go{false};
+    std::atomic<size_t> laid{0};
+    std::thread lay([&] {
+        PoolInstead instead(beside);
+        poolFor(64, [&](size_t b, size_t e) {
+            inside = true;
+            while (!go) std::this_thread::yield();
+            laid += e - b;
+        }, 1);
+    });
+    while (!inside) std::this_thread::yield();
+    const size_t before = ThreadPool::takenHere();
+    std::atomic<size_t> dab{0};
+    poolFor(64, [&](size_t b, size_t e) { dab += e - b; }, 1);
+    CHECK(ThreadPool::takenHere() == before);
+    { // ... and on the pool that is at work, it is
+        PoolInstead same(beside);
+        poolFor(64, [&](size_t b, size_t e) { dab += e - b; }, 1);
+    }
+    CHECK(beside.threads() == 1 || ThreadPool::takenHere() == before + 1);
+    go = true;
+    lay.join();
+    CHECK(laid == 64 && dab == 128);
+}

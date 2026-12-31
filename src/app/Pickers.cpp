@@ -1094,6 +1094,8 @@ void drawAlphaGrid(App& app, GridMode mode) {
     const BrushAlpha& current = app.doc_.brushAlpha;
     auto& filter = alphaFilter;
     const bool dropdown = app.dropdown_ == "alpha";
+    // A search left over from last time would hide the list: the picker and the drop-down open whole.
+    if ((mode == GridMode::Popup || dropdown) && ImGui::IsWindowAppearing()) filter[0] = '\0';
     focusListSearch((mode == GridMode::Popup || dropdown) && !app.touchLayout());
     ImGui::SetNextItemWidth(mode == GridMode::Popup ? 200.0f * app.uiScale_ : -SortMenuWidth());
     ImGui::InputTextWithHint("##alphafilter", tr(ICON_LC_SEARCH "  Filter alphas"), filter, sizeof filter);

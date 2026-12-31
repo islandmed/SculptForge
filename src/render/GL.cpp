@@ -16,7 +16,7 @@
 namespace gl {
 
 namespace {
-uint32_t g_testTexelLimit = 0;
+uint32_t g_testTexelLimit = 0, g_testChunkTexels = 0;
 bool g_es30 = false;
 int g_testCopyUploads = -1; // -1: the driver decides
 int g_layerCopyUploads = -1; // -1: not looked at yet
@@ -46,6 +46,7 @@ void SF_GLAPI bindFramebufferToWindow(GLenum target, GLuint framebuffer) {
 void setWindowFramebuffer(GLuint framebuffer) { g_windowFramebuffer = framebuffer; }
 
 void setTestTexelLimit(uint32_t texels) { g_testTexelLimit = texels; }
+void setTestChunkTexels(uint32_t texels) { g_testChunkTexels = texels; }
 namespace { bool g_testRejectTextured = false; }
 void setTestRejectTextured(bool reject) { g_testRejectTextured = reject; }
 bool testRejectTextured() { return g_testRejectTextured; }
@@ -96,6 +97,7 @@ bool contextHealthy() {
 }
 
 uint32_t bufferChunkTexels(uint32_t natural) { // (the driver's limit always: a Mali's 65536 texels, not only a test's)
+    if (g_testChunkTexels) natural = std::min(natural, g_testChunkTexels);
     const GLint driver = maxTextureBufferTexels();
     return driver > 0 ? std::min(natural, uint32_t(driver)) : natural;
 }

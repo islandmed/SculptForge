@@ -123,7 +123,7 @@ void App::pollBlender() {
         blenderLastBeatNs_ = now;
         writeBridgeHeartbeat(root);
     }
-    if (!blenderAutoReceive_ || doc_.sculptor.strokeActive()) return;
+    if (!blenderAutoReceive_ || !modelMayChange(false)) return;
     // The revision, not the file time: a copied or quickly rewritten file can keep its time (Windows copies keep
     // it; FAT and network drives store it coarsely). The manifest is a few hundred bytes.
     const int64_t revision = bridgeRevision(inbox);

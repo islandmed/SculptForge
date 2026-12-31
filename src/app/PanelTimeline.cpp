@@ -431,6 +431,7 @@ Camera App::timelapseCamera(Timeline* t, float aspect) {
 void App::startTimelapse(const std::string& path, int width, int height, float seconds, int fps) {
     if (!timelineUi_) timelineUi_ = std::make_shared<TimelineUiState>();
     TimelineUiState& s = *timelineUi_;
+    if (!modelMayChange(true)) return;
     Timeline* t = Timeline::of(doc_.undo);
     if (!t || t->cursor() == 0) {
         s.message = "There is no history to make a timelapse of (sculpt something first, or open a project saved with its history)";

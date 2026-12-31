@@ -77,11 +77,19 @@ public:
             }
             CVPixelBufferRef pb = nullptr;
             CVPixelBufferPoolRef pool = adaptor_.pixelBufferPool;
-            if (!pool || CVPixelBufferPoolCreatePixelBuffer(nullptr, pool, &pb) != kCVReturnSuccess || !pb)
-                return fail(error, "No frame buffer from the encoder (" + say(writer_.error) + ")");
-            CVPixelBufferLockBaseAddress(pb, 0);
-            uint8_t* base = static_cast<uint8_t*>(CVPixelBufferGetBaseAddress(pb));
+            const CVReturn made = pool ? CVPixelBufferPoolCreatePixelBuffer(nullptr, pool, &pb) : kCVReturnError;
+            if (made != kCVReturnSuccess || !pb) {
+                if (pb) CVPixelBufferRelease(pb);
+                return fail(error, "No frame buffer from the encoder (" + (pool ? "CVReturn " + std::to_string(made) : std::string("no pool")) + ") " + say(writer_.error));
+            }
+            const CVReturn locked = osVideoLockFailsForTest(frame_) ? kCVReturnError : CVPixelBufferLockBaseAddress(pb, 0);
+            uint8_t* base = locked == kCVReturnSuccess ? static_cast<uint8_t*>(CVPixelBufferGetBaseAddress(pb)) : nullptr;
             const size_t stride = CVPixelBufferGetBytesPerRow(pb);
+            if (!base || stride < size_t(spec_.width) * 4) { // (nothing to write the frame to)
+                if (locked == kCVReturnSuccess) CVPixelBufferUnlockBaseAddress(pb, 0);
+                CVPixelBufferRelease(pb);
+                return fail(error, "The buffer of frame " + std::to_string(frame_) + " couldn't be opened (CVReturn " + std::to_string(locked) + ")");
+            }
             for (int y = 0; y < spec_.height; ++y) { // RGBA -> BGRA, row by row (the pool's rows may be padded)
                 const uint8_t* s = rgba + size_t(y) * size_t(spec_.width) * 4;
                 uint8_t* d = base + size_t(y) * stride;
