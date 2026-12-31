@@ -10041,6 +10041,14 @@ constexpr Entry kJapanese[] = {
      "非マスク領域の中心"},
     {"Where the pivot sits by itself: Unmasked centre (the centre of what moves, the default), Centre of mass (where the surface balances), Masked centre (the middle of the masked zone), Mask border centre (the middle of the ring where masked meets free). Alt+drag or Alt+click still places it by hand; Reset puts it back.",
      "ピボットが自動で配置される位置です。非マスク領域の中心(移動対象の中心、デフォルト)、重心(表面のバランスが取れる位置)、マスク領域の中心(マスク領域の中央)、マスク境界の中心(マスク領域と自由領域が接する輪の中央)。Alt+ドラッグやAlt+クリックで手動配置もでき、リセットで元に戻せます。"},
+    {"SculptForge can't open this kind of file.",
+     "SculptForge ではこの種類のファイルを開けません。"},
+    {"This file is empty.",
+     "このファイルは空です。"},
+    {"This file couldn't be read. If it is in the cloud, download it to this device first.",
+     "このファイルを読み込めませんでした。クラウドにある場合は、先にこのデバイスにダウンロードしてください。"},
+    {"This is the file as it was picked. The version you saved in SculptForge is still under File > Open Recent.",
+     "これは選んだファイルそのものです。SculptForge で保存した版は「ファイル > 最近使ったファイルを開く」に残っています。"},
 };
 
 } // namespace
