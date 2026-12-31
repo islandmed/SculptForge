@@ -412,7 +412,8 @@ void ScreenPicture::ahead(int part, const PictureSurface::Look& look) {
     if (failed_) return;
     if (part == 0) failed_ = !makeProgram();
     else if (part <= PictureSurface::kPrograms) surface_.linkNext();
-    else surface_.rehearse(look);
+    else if (part < kMaskedPart) surface_.rehearse(look);
+    else surface_.linkMasked(look);
 }
 
 bool ScreenPicture::makeOwn(int width, int height) {
