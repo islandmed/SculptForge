@@ -143,6 +143,16 @@
     .tier .price .now { color: var(--tier-title); font-size: inherit; font-weight: inherit; letter-spacing: inherit; margin: 0; }
     .tier .per-year { margin-top: -4px; font-size: 0.9rem; }
     /* Founding Member: our first 100 yearly members (members-live.json, else founding.json). Hidden once they are taken. */
+    .app-plans { max-width: 860px; margin: 34px auto 0; }
+    .app-plans h3 { margin: 0 0 8px; }
+    .app-plans .table-wrap { margin-bottom: 14px; }
+    .app-plans table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+    .app-plans th, .app-plans td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    .app-plans tbody th { width: 30%; font-weight: 600; }
+    @media (max-width: 620px) {
+      .app-plans table { table-layout: fixed; min-width: 0; font-size: 0.84rem; }
+      .app-plans th, .app-plans td { padding: 10px 6px; hyphens: auto; overflow-wrap: anywhere; }
+    }
     .tiers-wrap .android-note { margin: 14px auto 0; text-align: center; max-width: 40em; }
     .tier .founding p { font-size: inherit; color: inherit; }
     .founding[data-state="month"] p[data-when="month"] { display: block; }
@@ -376,6 +386,22 @@ Credit: the name for the credits</pre>
             <p class="per-year"><a href="studios.html#membership">スタジオ向けプランの内容</a></p>
           </article>
         </div>
+        <!-- Which app a plan includes: the same words as mobile.html and terms.html#billing; change them together. -->
+        <div class="app-plans" id="apps">
+          <h3>iPadとAndroid：メンバーシップに含まれるもの</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><td></td><th scope="col">Android</th><th scope="col">iPad：近日公開</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">年額メンバーシップ（通常価格でお支払いの場合）</th><td>メンバー向けAndroidアプリが含まれ、メンバーシップ終了後も使えます。Google Playのアプリではなく、別のダウンロードです。</td><td>iPadアプリが含まれ、メンバーシップ終了後も使えます</td></tr>
+                <tr><th scope="row">月額メンバーシップ</th><td>メンバーシップの有効期間中、メンバー向けAndroidアプリを使えます</td><td>iPadアプリは含まれません</td></tr>
+                <tr><th scope="row">ストアで購入</th><td>Google Play：7日間お試し、その後は一度の購入でロック解除</td><td>App Store：7日間お試し、その後は一度の購入でロック解除</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="fine">メンバーは<a href="../android-members.html">メンバー用ページ</a>でメンバーコードを入力してメンバー向けAndroidアプリをダウンロードし、同じコードでサインインします。Google Playのアプリは別途購入が必要で、メンバーコードは入力できません。</p>
+          <p class="fine">価格はストアに表示されます。メンバーシップの条件は<a href="../terms.html#billing">利用規約</a>をご覧ください。</p>
+        </div>
         <!-- What artists say: testimonials.json (consent on record, exact wording); testimonials.js redraws from it. -->
         <aside class="tiers-voices" aria-labelledby="voices-title">
           <p class="voices-title" id="voices-title">アーティストの声</p>
@@ -394,7 +420,7 @@ Credit: the name for the credits</pre>
         <p class="fine support-fine">スタジオビルドも他のSculptForgeビルドと同じGPL-3.0であり、ソースコードは共有可能です。非公開に保たれるのはスタジオのアセット、設定、ネットワークです。<a href="studios.html#faq">スタジオに関する質問</a>。</p>
         <p class="fine support-fine" id="refunds">決済はStripe（クレジットカード、Apple Pay、Google Pay）で処理され、SculptForgeがカード情報を閲覧することはありません。メンバーシップはSculptForge特典のサブスクリプションであり、<a href="https://billing.stripe.com/p/login/4gM7sL8uXc5s4iv5eh4F200" rel="noopener">カスタマーポータル</a>からいつでも解約できます。<a href="../terms.html#refunds">メンバーシップ規約と返金ポリシー</a>。</p>
         <p class="promise">Windows、macOS、Linux向けのデスクトップ版は誰でも無料です。機能が課金制限されることは一切なく、すべてのデスクトップリリースが無料のまま、広告・アカウント・テレメトリもありません。バグ修正とセキュリティリリースは同じ日に全員へ公開されます。</p>
-        <p class="fine android-note">Android版SculptForgeはGoogle Playで公開中です。アプリの全機能を7日間試せて、その後は一度の購入でロック解除できます。これは最初のAndroid版で、修正を含むアップデートが続きます。iPad版も準備中です。</p>
+        <p class="fine android-note">Android版SculptForgeはGoogle Playで公開中です。アプリの全機能を7日間試せて、その後は一度の購入でロック解除できます。iPad版も準備中です。</p>
       </div>
     </section>
 

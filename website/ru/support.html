@@ -143,6 +143,16 @@
     .tier .price .now { color: var(--tier-title); font-size: inherit; font-weight: inherit; letter-spacing: inherit; margin: 0; }
     .tier .per-year { margin-top: -4px; font-size: 0.9rem; }
     /* Founding Member: our first 100 yearly members (members-live.json, else founding.json). Hidden once they are taken. */
+    .app-plans { max-width: 860px; margin: 34px auto 0; }
+    .app-plans h3 { margin: 0 0 8px; }
+    .app-plans .table-wrap { margin-bottom: 14px; }
+    .app-plans table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+    .app-plans th, .app-plans td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    .app-plans tbody th { width: 30%; font-weight: 600; }
+    @media (max-width: 620px) {
+      .app-plans table { table-layout: fixed; min-width: 0; font-size: 0.84rem; }
+      .app-plans th, .app-plans td { padding: 10px 6px; hyphens: auto; overflow-wrap: anywhere; }
+    }
     .tiers-wrap .android-note { margin: 14px auto 0; text-align: center; max-width: 40em; }
     .tier .founding p { font-size: inherit; color: inherit; }
     .founding[data-state="month"] p[data-when="month"] { display: block; }
@@ -376,6 +386,22 @@ Credit: the name for the credits</pre>
             <p class="per-year"><a href="studios.html#membership">Что получает студия</a></p>
           </article>
         </div>
+        <!-- Which app a plan includes: the same words as mobile.html and terms.html#billing; change them together. -->
+        <div class="app-plans" id="apps">
+          <h3>iPad и Android: что входит в членство</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><td></td><th scope="col">Android</th><th scope="col">iPad: скоро</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Годовое членство, оплаченное по полной цене</th><td>Включает приложение для Android для участников, в том числе после окончания членства. Это отдельная загрузка, а не приложение из Google Play.</td><td>Включает приложение для iPad, в том числе после окончания членства</td></tr>
+                <tr><th scope="row">Месячное членство</th><td>Включает приложение для Android для участников, пока членство действует</td><td>Не включает приложение для iPad</td></tr>
+                <tr><th scope="row">Покупка в магазине</th><td>Google Play: 7 дней на пробу, затем разовая покупка</td><td>App Store: 7 дней на пробу, затем разовая покупка</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="fine">Участники скачивают наше приложение для Android для участников на <a href="../android-members.html">странице участников</a> по своему коду участника и входят с тем же кодом. Приложение в Google Play покупается отдельно, ввести в нём код участника нельзя.</p>
+          <p class="fine">Цену покажет ваш магазин. Условия членства описаны в <a href="../terms.html#billing">условиях использования</a>.</p>
+        </div>
         <!-- What artists say: testimonials.json (consent on record, exact wording); testimonials.js redraws from it. -->
         <aside class="tiers-voices" aria-labelledby="voices-title">
           <p class="voices-title" id="voices-title">Что говорят художники</p>
@@ -394,7 +420,7 @@ Credit: the name for the credits</pre>
         <p class="fine support-fine">Студийные сборки распространяются по GPL-3.0, как и любая сборка SculptForge: исходный код вы можете свободно передавать. Приватными остаются ассеты, настройки и сеть вашей студии. <a href="studios.html#faq">Вопросы для студий</a>.</p>
         <p class="fine support-fine" id="refunds">Платежи обрабатывает Stripe (карты, Apple Pay, Google Pay); SculptForge никогда не видит данные вашей карты. Членство — это подписка на привилегии SculptForge; отменить можно в любой момент в <a href="https://billing.stripe.com/p/login/4gM7sL8uXc5s4iv5eh4F200" rel="noopener">клиентском портале</a>. <a href="../terms.html#refunds">Условия членства и возврата</a>.</p>
         <p class="promise">Настольное приложение для Windows, macOS и Linux бесплатно для всех: ни одна функция в нем никогда не закрывается за платной подпиской, а каждый десктопный релиз остается бесплатным — без рекламы, аккаунтов и телеметрии; исправления багов и безопасности выходят для всех в тот же день.</p>
-        <p class="fine android-note">SculptForge для Android есть в Google Play: пробуйте всё приложение 7 дней, затем разблокируйте его разовой покупкой. Это первая версия для Android; за ней последует обновление с исправлениями. Версия для iPad готовится.</p>
+        <p class="fine android-note">SculptForge для Android есть в Google Play: пробуйте всё приложение 7 дней, затем разблокируйте его разовой покупкой. Версия для iPad готовится.</p>
       </div>
     </section>
 

@@ -44,7 +44,8 @@
     <section class="section">
       <div class="wrap signin">
         <h1>SculptForge for Android</h1>
-        <p>For members. Enter the member code from your welcome mail and the download starts. Open the file on your phone or
+        <p>For members. Enter the member code from your mail &ldquo;Your SculptForge member code&rdquo; or your welcome mail and the download starts.</p>
+        <p>Open the file on your phone or
           tablet to install it (Android may ask you to allow installs from your browser once), then sign in with the same code.</p>
         <p class="err" id="why" hidden></p>
         <form method="post" action="https://member.sculptforge.app/v1/apk" autocomplete="off">
@@ -53,15 +54,18 @@
           <p><button class="btn" type="submit">Download the APK</button></p>
         </form>
         <p class="note">Phones and tablets with a 64-bit processor (arm64), Android 9 or newer. The download link works for a few
-          minutes and only for you. Lost your code? Reply to your welcome mail and we'll send a new one. Not a member yet? See <a href="support.html">Support</a>.</p>
+          minutes and only for you. Lost your code? Reply to either mail and we'll send a new one. Not a member yet? See <a href="support.html">Support</a>.</p>
+        <p class="note"><strong>This isn't the Google Play app.</strong> The app on Google Play is a separate purchase and has no place for a member code.</p>
+        <p class="note"><strong>Already installed SculptForge from Google Play?</strong> Don't uninstall it: that deletes the projects inside. Write to us
+          (a reply to either mail is enough) and we'll help you switch.</p>
       </div>
     </section>
   </main>
   <script>
     (function () { // the sign-in service sends you back here with ?e= when it can't hand out the download
-      var why = { code: "That member code isn't active. Check it against your welcome mail; a code that was replaced stops working.",
-                  busy: "Too many tries from this connection, or this code was used for 5 downloads today. Try again tomorrow, or reply to your welcome mail and we'll help.",
-                  wait: "Too many wrong codes from this connection. Wait 15 minutes, then copy the code from your welcome mail. Still stuck? Reply to that mail and we'll help.",
+      var why = { code: "That member code isn't active. Check it against the mail it came in; a code that was replaced stops working.",
+                  busy: "Too many tries from this connection, or this code was used for 5 downloads today. Try again tomorrow, or reply to the mail with your code and we'll help.",
+                  wait: "Too many wrong codes from this connection. Wait 15 minutes, then copy the code from the mail it came in. Still stuck? Reply to that mail and we'll help.",
                   none: "The Android download isn't ready yet. Try again later.",
                   down: "The membership check isn't answering right now. Try again in a few minutes." };
       var e = new URLSearchParams(location.search).get("e"), p = document.getElementById("why");

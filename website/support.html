@@ -140,6 +140,16 @@
     .tier .price .now { color: var(--tier-title); font-size: inherit; font-weight: inherit; letter-spacing: inherit; margin: 0; }
     .tier .per-year { margin-top: -4px; font-size: 0.9rem; }
     /* Founding Member: our first 100 yearly members (members-live.json, else founding.json). Hidden once they are taken. */
+    .app-plans { max-width: 860px; margin: 34px auto 0; }
+    .app-plans h3 { margin: 0 0 8px; }
+    .app-plans .table-wrap { margin-bottom: 14px; }
+    .app-plans table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+    .app-plans th, .app-plans td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    .app-plans tbody th { width: 30%; font-weight: 600; }
+    @media (max-width: 620px) {
+      .app-plans table { table-layout: fixed; min-width: 0; font-size: 0.84rem; }
+      .app-plans th, .app-plans td { padding: 10px 6px; hyphens: auto; overflow-wrap: anywhere; }
+    }
     .tiers-wrap .android-note { margin: 14px auto 0; text-align: center; max-width: 40em; }
     .tier .founding p { font-size: inherit; color: inherit; }
     .founding[data-state="month"] p[data-when="month"] { display: block; }
@@ -375,6 +385,22 @@ Credit: the name for the credits</pre>
             <p class="per-year"><a href="studios.html#membership">What a studio gets</a></p>
           </article>
         </div>
+        <!-- Which app a plan includes: the same words as mobile.html and terms.html#billing; change them together. -->
+        <div class="app-plans" id="apps">
+          <h3>iPad and Android: what your membership includes</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><td></td><th scope="col">Android</th><th scope="col">iPad: coming soon</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Yearly membership, paid at its full price</th><td>Includes the members' Android app, also after the membership ends. It's a separate download, not the Google Play app.</td><td>Includes the iPad app, also after the membership ends</td></tr>
+                <tr><th scope="row">Monthly membership</th><td>Includes the members' Android app while it runs</td><td>Doesn't include the iPad app</td></tr>
+                <tr><th scope="row">Buy it in the store</th><td>Google Play: 7 days to try, then a single purchase unlocks it</td><td>App Store: 7 days to try, then a single purchase unlocks it</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="fine">Members get our members' Android app from the <a href="android-members.html">members' page</a> with their member code, and sign in with the same code. The app on Google Play is a separate purchase and has no place for a member code.</p>
+          <p class="fine">Your store shows the price. The conditions for memberships are in the <a href="terms.html#billing">terms</a>.</p>
+        </div>
         <!-- What artists say: testimonials.json (consent on record, exact wording); testimonials.js redraws from it. -->
         <aside class="tiers-voices" aria-labelledby="voices-title">
           <p class="voices-title" id="voices-title">What artists say</p>
@@ -400,7 +426,7 @@ Credit: the name for the credits</pre>
           <a href="https://billing.stripe.com/p/login/4gM7sL8uXc5s4iv5eh4F200" rel="noopener">customer portal</a>.
           <a href="terms.html#refunds">Membership terms and refunds</a>.</p>
         <p class="promise">The desktop app for Windows, macOS and Linux is free for everyone: nothing in it is ever paywalled, and every desktop release stays free, with no ads, no accounts and no telemetry; bug-fix and security releases go out to everyone the same day.</p>
-        <p class="fine android-note">SculptForge for Android is on Google Play: try the whole app for 7 days, then unlock it with a single purchase. This is the first Android version; an update with fixes follows. iPad is coming.</p>
+        <p class="fine android-note">SculptForge for Android is on Google Play: try the whole app for 7 days, then unlock it with a single purchase. iPad is coming.</p>
       </div>
     </section>
 

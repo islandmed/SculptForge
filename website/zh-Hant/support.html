@@ -143,6 +143,16 @@
     .tier .price .now { color: var(--tier-title); font-size: inherit; font-weight: inherit; letter-spacing: inherit; margin: 0; }
     .tier .per-year { margin-top: -4px; font-size: 0.9rem; }
     /* Founding Member: our first 100 yearly members (members-live.json, else founding.json). Hidden once they are taken. */
+    .app-plans { max-width: 860px; margin: 34px auto 0; }
+    .app-plans h3 { margin: 0 0 8px; }
+    .app-plans .table-wrap { margin-bottom: 14px; }
+    .app-plans table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+    .app-plans th, .app-plans td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    .app-plans tbody th { width: 30%; font-weight: 600; }
+    @media (max-width: 620px) {
+      .app-plans table { table-layout: fixed; min-width: 0; font-size: 0.84rem; }
+      .app-plans th, .app-plans td { padding: 10px 6px; hyphens: auto; overflow-wrap: anywhere; }
+    }
     .tiers-wrap .android-note { margin: 14px auto 0; text-align: center; max-width: 40em; }
     .tier .founding p { font-size: inherit; color: inherit; }
     .founding[data-state="month"] p[data-when="month"] { display: block; }
@@ -376,6 +386,22 @@ Credit: the name for the credits</pre>
             <p class="per-year"><a href="studios.html#membership">工作室方案內容</a></p>
           </article>
         </div>
+        <!-- Which app a plan includes: the same words as mobile.html and terms.html#billing; change them together. -->
+        <div class="app-plans" id="apps">
+          <h3>iPad 和 Android：會員包含哪些應用程式</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><td></td><th scope="col">Android</th><th scope="col">iPad：即將推出</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">年繳會員（以原價付款）</th><td>包含會員版 Android 應用程式，會員結束後仍可使用。它需要另外下載，並非 Google Play 上的應用程式。</td><td>包含 iPad 應用程式，會員結束後仍可使用</td></tr>
+                <tr><th scope="row">月繳會員</th><td>會員有效期間包含會員版 Android 應用程式</td><td>不包含 iPad 應用程式</td></tr>
+                <tr><th scope="row">在應用程式商店購買</th><td>Google Play：試用 7 天，之後一次性購買解鎖</td><td>App Store：試用 7 天，之後一次性購買解鎖</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="fine">會員可在<a href="../android-members.html">會員頁面</a>憑會員代碼下載會員版 Android 應用程式，並用同一代碼登入。Google Play 上的應用程式需另外購買，且無法輸入會員代碼。</p>
+          <p class="fine">價格以應用程式商店顯示為準。會員條件請參閱<a href="../terms.html#billing">條款</a>。</p>
+        </div>
         <!-- What artists say: testimonials.json (consent on record, exact wording); testimonials.js redraws from it. -->
         <aside class="tiers-voices" aria-labelledby="voices-title">
           <p class="voices-title" id="voices-title">藝術家們怎麼說</p>
@@ -394,7 +420,7 @@ Credit: the name for the credits</pre>
         <p class="fine support-fine">工作室建置版本與所有 SculptForge 版本同樣採用 GPL-3.0 授權：原始碼可自由分享。保持私密的則是工作室的資產、設定與網路環境。<a href="studios.html#faq">工作室常見問題</a>。</p>
         <p class="fine support-fine" id="refunds">付款由 Stripe 處理（支援信用卡、Apple Pay、Google Pay）；SculptForge 絕不會接觸你的卡片資訊。會員資格為 SculptForge 權益訂閱制，隨時可在<a href="https://billing.stripe.com/p/login/4gM7sL8uXc5s4iv5eh4F200" rel="noopener">客戶入口網站</a>取消。<a href="../terms.html#refunds">會員條款與退款政策</a>。</p>
         <p class="promise">Windows、macOS 與 Linux 桌面版開放所有人免費使用：裡面絕不設任何付費牆，每個桌面發行版皆永久免費，無廣告、無須帳號、無遙測資料；錯誤修正與安全性更新於當日向所有人同步釋出。</p>
-        <p class="fine android-note">SculptForge Android 版已上架 Google Play：完整功能試用 7 天，之後一次性購買解鎖。這是首個 Android 版本，後續會推出包含修正的更新。iPad 版即將推出。</p>
+        <p class="fine android-note">SculptForge Android 版已上架 Google Play：完整功能試用 7 天，之後一次性購買解鎖。iPad 版即將推出。</p>
       </div>
     </section>
 
