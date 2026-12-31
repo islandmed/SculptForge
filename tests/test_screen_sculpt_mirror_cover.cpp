@@ -496,3 +496,82 @@ TEST(screen_sculpt_what_covers_what_beside_a_fine_lid_over_a_coarse_ball) {
     }
     }
 }
+
+// Two layers at a slant. A roof of the point's own skin rising away over it, with another piece in between here and there: the roof has some point close by at any depth,
+// and still the piece comes first. And a ridge of its own skin, seen from the side, before a sheet of another piece: what stands behind the ridge is free, as for the ray.
+TEST(screen_sculpt_what_covers_what_beside_a_slanting_wall_and_an_own_ridge) {
+    constexpr float kApart = 0.01f;
+    const auto strip = [](const std::vector<glm::vec2>& corners, float deep) { // (corners: x, z; `deep` to both sides in y)
+        std::vector<glm::vec2> way;
+        for (size_t k = 0; k + 1 < corners.size(); ++k) {
+            const int n = std::max(int(glm::distance(corners[k], corners[k + 1]) / kApart), 1);
+            for (int i = 0; i < n; ++i) way.push_back(glm::mix(corners[k], corners[k + 1], float(i) / float(n)));
+        }
+        Mesh m;
+        const int rows = int(2.0f * deep / kApart), along = int(way.size());
+        for (int j = 0; j < rows; ++j)
+            for (const glm::vec2& q : way) m.positions.push_back({q.x, -deep + kApart * float(j), q.y});
+        for (int j = 0; j + 1 < rows; ++j)
+            for (int i = 0; i + 1 < along; ++i) {
+                const uint32_t a = uint32_t(j * along + i), b = a + 1, c = a + uint32_t(along), d = c + 1;
+                m.triangles.push_back({a, b, d}), m.triangles.push_back({a, d, c});
+            }
+        return m;
+    };
+    std::vector<glm::vec2> ridge;
+    for (int i = 0; i <= 200; ++i) {
+        const float x = -1.0f + 0.01f * float(i);
+        ridge.push_back({x, 0.35f * std::exp(-x * x / 0.0144f)});
+    }
+    struct Scene {
+        const char* name;
+        Mesh skin, other;
+        glm::vec3 before, now; // from where it is seen
+    };
+    const Scene scenes[] = {
+        {"a slanting roof", strip({{0.9f, 1.3f}, {-0.8f, 0.45f}, {-0.9f, 0.2f}, {-0.8f, 0.0f}, {0.9f, 0.0f}}, 0.7f), strip({{0.5f, 0.25f}, {-0.5f, 0.25f}}, 0.5f), {-1.0f, 0.4f, 6.8f}, {1.4f, 0.7f, 6.8f}},
+        {"an own ridge", strip(ridge, 0.7f), strip({{-1.6f, 0.9f}, {0.4f, 0.9f}}, 0.7f), {0.5f, 0.3f, 6.9f}, {-4.0f, 0.5f, 5.6f}},
+    };
+    for (const Scene& scene : scenes) {
+        Mesh m = mergeMeshes({&scene.skin, &scene.other});
+        m.rebuildTopology(), m.recomputeAllNormals();
+        BVH tree;
+        tree.build(m), m.clearDirty();
+        const std::shared_ptr<const Shells> shells = shellsIn(m);
+        CHECK(shells && shells->count == 2);
+        const uint32_t own = uint32_t(scene.skin.positions.size());
+        const glm::vec3 look(0.0f, 0.0f, 0.3f);
+        for (const size_t each : {size_t(1), size_t(4)}) {
+            const auto from = [&](const glm::vec3& at) {
+                ScreenSculpt::View v = seen(look + at, look, false);
+                v.proj = glm::perspective(0.3f, 1.0f, 0.1f, 20.0f);
+                return v;
+            };
+            const ScreenSculpt::View before = from(scene.before), v = from(scene.now);
+            const auto old = depthOf(before, m, tree), now = depthOf(v, m, tree);
+            const CoveredShells was(m, tree, before, old, shells, 0.35f), is(was, v, 0.35f);
+            ScreenSculpt first, next;
+            ScreenSculpt::Press press;
+            press.each = each, press.atReach = [&](uint32_t i) { return was(i) ? PictureWeights::kCovered : 1.0f; };
+            CHECK(first.begin(before, *old) && next.begin(v, *now));
+            first.roam(), next.roam(), first.ground(m, press);
+            CHECK(next.goesOnFrom(first));
+            const ScreenSculpt::Covering by = next.coverAnew(is.shells().id, is.lift(), {});
+            size_t covered = 0, missed = 0, wrong = 0, behindOwn = 0;
+            for (const auto& [i, gone] : next.whatIsCovered()) {
+                const glm::vec4 q = v.proj * v.view * glm::vec4(m.positions[i], 1.0f);
+                if (!(std::abs(q.x) < q.w && std::abs(q.y) < q.w)) continue;
+                const bool rays = is(i);
+                covered += rays, missed += rays && !gone, wrong += gone && !rays;
+                if (i < own && !rays && glm::dot(m.normals[i], glm::normalize(look + scene.now - m.positions[i])) > 0.1f) { // (free although something lies before it: its own skin comes first)
+                    RayHit hit;
+                    behindOwn += surfaceRaycast(m, tree, m.positions[i] + is.lift() * glm::normalize(look + scene.now - m.positions[i]), glm::normalize(look + scene.now - m.positions[i]), hit);
+                }
+            }
+            std::printf("  %s, one point of %zu: %zu covered by the rays, %zu taken for free, %zu free for covered; %zu behind their own skin first; %.0f looked at for each point\n", scene.name, each, covered, missed, wrong, behindOwn,
+                        double(by.looked) / double(next.groundPoints()));
+            CHECK(covered * each > 1000 && behindOwn * each > 1000); // (else it says nothing)
+            CHECK((missed + wrong) * 50 <= covered);
+        }
+    }
+}
