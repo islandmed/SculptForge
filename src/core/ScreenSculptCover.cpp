@@ -415,7 +415,8 @@ ScreenSculpt::Covering ScreenSculpt::coverAnew(std::span<const uint32_t> shells,
         // What the search reads of the points, side by side cell by cell: it goes through millions, and looked up by number each is somewhere else in memory.
         struct Item {
             float x, y, z;
-            uint32_t shell, o;
+            uint32_t shell;
+            uint32_t o : 31, named : 1; // named: one of those `by` says
         };
         std::vector<uint32_t> from, answer(n, kFree);
         // (Not cleared first: every place is written before it is read, by all threads.)
@@ -455,7 +456,7 @@ ScreenSculpt::Covering ScreenSculpt::coverAnew(std::span<const uint32_t> shells,
         for (size_t c = 0; c < cellCount; ++c) from[c + 1] = from[c] + next[c].load(std::memory_order_relaxed), next[c].store(from[c], std::memory_order_relaxed);
         poolFor(n, [&](size_t b, size_t e) {
             for (size_t i = b; i < e; ++i)
-                if (cell[i] != kNowhere) items[next[cell[i]].fetch_add(1, std::memory_order_relaxed)] = {spot[i].x, spot[i].y, spot[i].z, shellOf(i), uint32_t(i)};
+                if (cell[i] != kNowhere) items[next[cell[i]].fetch_add(1, std::memory_order_relaxed)] = {spot[i].x, spot[i].y, spot[i].z, shellOf(i), uint32_t(i) & 0x7fffffffu, by && by(i) ? 1u : 0u};
         }, kShare);
         // Of a cell one point of each shell, quarter and layer: the layers of the model lie behind each other, and a cell in the thick of it may hold hundreds of points.
         const float least = std::max(lift, ortho ? 2.0f * size / (0.5f * w * v.proj[0][0]) : 0.0f), step = ortho ? 0.0f : 2.0f * size / (0.5f * w * v.proj[0][0]); // how thick a layer is (seen by an eye: by its distance)
@@ -482,7 +483,7 @@ ScreenSculpt::Covering ScreenSculpt::coverAnew(std::span<const uint32_t> shells,
                         const Item& a = mine[k];
                         if (a.shell == ~0u) continue;
                         const uint32_t layer = uint32_t(std::min((a.z - near2) / thick, 1e6f));
-                        kept.push_back({uint64_t(a.shell) << 32 | (layer << 3 | (by && by(a.o) ? 4u : 0u) | (a.x < mx ? 1u : 0u) | (a.y < my ? 2u : 0u)), a.o, uint32_t(k)});
+                        kept.push_back({uint64_t(a.shell) << 32 | (layer << 3 | (a.named ? 4u : 0u) | (a.x < mx ? 1u : 0u) | (a.y < my ? 2u : 0u)), a.o, uint32_t(k)});
                     }
                     std::sort(kept.begin(), kept.end());
                     for (size_t k = 0; k < kept.size(); ++k)
@@ -514,10 +515,29 @@ ScreenSculpt::Covering ScreenSculpt::coverAnew(std::span<const uint32_t> shells,
                         const Item& a = items[k];
                         if (a.shell == ~0u) continue;
                         put(blocks[at], a.shell, a.z);
-                        if (by && by(a.o)) put(few[at], a.shell, a.z);
+                        if (a.named) put(few[at], a.shell, a.z);
                     }
                 }
         }, 1);
+        // Each square with its eight neighbours, so a point asks one place: no other shell nearer there than the point is, and nothing covers it.
+        const auto merged = [&](const std::vector<Block>& of) {
+            std::vector<Block> to(of.size());
+            if (of.empty()) return to;
+            for (int q = 0; q < bh; ++q)
+                for (int r = 0; r < bx; ++r) {
+                    Block& all9 = to[size_t(q) * size_t(bx) + size_t(r)];
+                    for (int y = std::max(q - 1, 0); y <= std::min(q + 1, bh - 1); ++y)
+                        for (int x = std::max(r - 1, 0); x <= std::min(r + 1, bx - 1); ++x) {
+                            const Block& a = of[size_t(y) * size_t(bx) + size_t(x)];
+                            if (a.shell == ~0u) continue;
+                            if (all9.shell == ~0u) all9.shell = a.shell;
+                            float& nearest = all9.shell == a.shell ? all9.one : all9.rest;
+                            nearest = std::min(nearest, a.one), all9.rest = std::min(all9.rest, a.rest); // (its rest may hold the first shell too: then a point looks in vain, no more)
+                        }
+                }
+            return to;
+        };
+        blocks = merged(blocks), few = merged(few);
         std::atomic<size_t> looked{0};
         poolFor(n, [&](size_t b, size_t e) {
             size_t here = 0;
@@ -532,6 +552,11 @@ ScreenSculpt::Covering ScreenSculpt::coverAnew(std::span<const uint32_t> shells,
                 const int how = asks ? asks(i) : 1;
                 if (how == 0) continue;
                 const uint32_t own = shellOf(i);
+                if (cell[i] != kNowhere) { // (first of all: it lets most points go)
+                    const Block& at = (how == 2 ? few : blocks)[size_t(cell[i] / uint32_t(nx) / uint32_t(kRings)) * size_t(bx) + size_t(cell[i] % uint32_t(nx) / uint32_t(kRings))];
+                    const float nearest = spot[i].z - lift;
+                    if (!(at.rest < nearest || (at.shell != own && at.one < nearest))) continue;
+                }
                 const float facing = glm::dot(g.nrm[i], ortho ? axis : glm::normalize(eye - g.pos[i]));
                 if (own == ~0u || !(facing > kFacing)) continue;
                 if (cell[i] == kNowhere) {
@@ -551,16 +576,10 @@ ScreenSculpt::Covering ScreenSculpt::coverAnew(std::span<const uint32_t> shells,
                     drawnAt = ortho_ ? d0_ - z / f_ : d0_ * std::exp(-z / f_);
                     if (!(drawnAt < before)) continue;
                 }
-                bool any = false;
-                for (int q = std::max(cy / kRings - 1, 0); q <= std::min(cy / kRings + 1, bh - 1) && !any; ++q)
-                    for (int r = std::max(cx / kRings - 1, 0); r <= std::min(cx / kRings + 1, bx - 1) && !any; ++r) {
-                        const Block& at = (how == 2 ? few : blocks)[size_t(q) * size_t(bx) + size_t(r)];
-                        any = at.rest < before || (at.shell != own && at.one < before);
-                    }
-                if (!any) continue;
                 near.clear();
                 float round[2][4] = {{kFar, kFar, kFar, kFar}, {kFar, kFar, kFar, kFar}}; // how far off the next one is in each quarter: of its own shell, of others
                 const auto reach = [&](int whose) { return *std::max_element(round[whose], round[whose] + 4); }; // (points on two sides alone go over what lies beside a rim, too)
+                float closed[2] = {kFar, kFar}; // reach() of each
                 for (int ring = 0, last = shows ? kRings : 1; ring <= last; ++ring) {
                     for (int q = std::max(cy - ring, 0); q <= std::min(cy + ring, ny - 1); ++q)
                         for (int r = cx - ring; r <= cx + ring; r += std::abs(q - cy) == ring ? 1 : 2 * ring) {
@@ -572,22 +591,25 @@ ScreenSculpt::Covering ScreenSculpt::coverAnew(std::span<const uint32_t> shells,
                                 if (!(it.z < before)) break; // (so are all after it)
                                 const uint32_t o = it.o, shell = it.shell;
                                 if (o == i || shell == ~0u) continue;
-                                if (shell == own) { // (not the slope it lies on, nor a hollow's sides: what lies on the way itself rises from the point's plane by `facing` of its distance)
-                                    const glm::vec3 to = g.pos[o] - g.pos[i];
-                                    if (!(glm::dot(to, g.nrm[i]) > 0.5f * facing * glm::length(to))) continue;
-                                } else if (how == 2 && !by(o)) continue;
+                                // (Farther off than its layer is closed all round already: nothing it could change, now or later.)
                                 const glm::vec2 to(it.x - x, it.y - y);
                                 const float off = glm::dot(to, to);
+                                const int whose = shell != own;
+                                if (off > closed[whose]) continue;
+                                if (!whose) { // (not the slope it lies on, nor a hollow's sides: what lies on the way itself rises from the point's plane by `facing` of its distance)
+                                    const glm::vec3 there = g.pos[o] - g.pos[i];
+                                    const float up = glm::dot(there, g.nrm[i]);
+                                    if (!(up > 0.0f && up > 0.5f * facing * glm::length(there))) continue;
+                                } else if (how == 2 && !it.named) continue;
                                 const int quarter = (to.x < 0.0f ? 1 : 0) + (to.y < 0.0f ? 2 : 0);
-                                float& next = round[shell != own][quarter];
-                                next = std::min(next, off);
-                                near.push_back({off, it.z, shell == own ? kNowhere : o, quarter, to});
+                                if (off < round[whose][quarter]) round[whose][quarter] = off, closed[whose] = reach(whose);
+                                near.push_back({off, it.z, whose ? o : kNowhere, quarter, to});
                             }
                         }
                     // (What covers it is found: a layer of its own comes before that only if it closes hardly farther out. Most points have none, and would look at every ring for it.)
-                    if (reach(1) <= float(ring) * size * float(ring) * size) last = std::min(last, 2 * ring + 1);
+                    if (closed[1] <= float(ring) * size * float(ring) * size) last = std::min(last, 2 * ring + 1);
                     // (Nothing in a farther ring is nearer than this.)
-                    if (const float sure = float(ring) * size; std::max(reach(0), reach(1)) <= sure * sure) break;
+                    if (const float sure = float(ring) * size; std::max(closed[0], closed[1]) <= sure * sure) break;
                 }
                 const float most = shows ? kFar : 2.25f * size * size; // (no drawing: no farther than points stand apart)
                 // How deep a layer goes over it: the next one to the point that has points in every quarter. (Not the deepest point round about: of a wall slanting away
@@ -597,7 +619,7 @@ ScreenSculpt::Covering ScreenSculpt::coverAnew(std::span<const uint32_t> shells,
                 for (const Near& a : near) {
                     const int whose = a.o != kNowhere;
                     if (a.off < next2) next2 = a.off, nextOne = a.o;
-                    const float r = reach(whose);
+                    const float r = closed[whose];
                     if (!(r < kFar && r <= most) || a.off > r) continue;
                     each[whose][a.quarter] = std::max(each[whose][a.quarter], a.z);
                     if (whose && a.off < coverOff) coverOff = a.off, cover = a.o;
