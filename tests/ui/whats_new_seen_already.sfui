@@ -1,0 +1,12 @@
+# prefs: {"last_seen_version": "0.12.0"}
+# The first start after an update to a version without a chapter of its own: the newest chapter (0.12.0 here, see main.cpp) was
+# seen before the update, so What's New stays closed. whats_new_not_seen.sfui is the other half.
+env SF_WHATS_NEW_VERSION 0.12.0
+wait 1.5
+expect_value whats_new_open == 0
+# ... and such an update doesn't open with the membership appeal either (the next start has it again).
+expect_value appeal_repair_update == 1
+# Help > What's New still opens it.
+action help.whats_new
+wait 0.6
+expect_value whats_new_open == 1

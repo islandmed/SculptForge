@@ -90,6 +90,9 @@ struct Since {
 };
 // SINCE empty, not older than the newest version, or unknown: just the newest version (as Help > What's New shows it).
 Since cardsSince(const Page& page, std::string_view since, int maxCards = kSinceCards);
+// After an update: is there a chapter the user hasn't seen? SEEN is the version of the last start ("" = not known: yes). A
+// version without a chapter of its own (a point release) has none, so the window stays closed instead of repeating the last.
+bool newerThan(const Page& page, std::string_view seen);
 // "Title: one line" -> {"Title", "one line"}; no colon: {"", text}.
 std::pair<std::string, std::string> splitHighlight(std::string_view highlight);
 

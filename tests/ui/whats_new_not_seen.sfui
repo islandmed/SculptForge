@@ -1,0 +1,7 @@
+# prefs: {"last_seen_version": "0.11.1"}
+# The first start after an update with a newer chapter than the last one seen: What's New opens by itself.
+env SF_WHATS_NEW_VERSION 0.12.0
+wait 1.5
+expect_value whats_new_open == 1
+expect_value appeal_repair_update == 0
+expect_text "New since 0.11.1"

@@ -331,10 +331,11 @@ struct LaunchAppealGate {
     bool noScreen = false;        // SDL's offscreen or dummy video driver
     bool crashRecent = false;     // crashRestartRecent
     bool shownThisLaunch = false; // once per launch
+    bool repairUpdate = false;    // the first start after an update without a What's New chapter: no offer; the next start has it
     bool memberClaimed = false;   // "I'm already a member" without a sign-in, under 3 days ago (launchAppealClaimed)
 };
 inline bool launchAppealDue(const LaunchAppealGate& g) {
-    return kLaunchAppeal && !g.blocked && !g.testMode && !g.noScreen && !g.crashRecent && !g.shownThisLaunch && !g.memberClaimed;
+    return kLaunchAppeal && !g.blocked && !g.testMode && !g.noScreen && !g.crashRecent && !g.shownThisLaunch && !g.repairUpdate && !g.memberClaimed;
 }
 // "I'm already a member" without a sign-in (cancelled, declined, no access) hides the appeal for kMemberCardNoSignInSeconds.
 // A value further off than that hides nothing: a clock set back, a damaged value, or an install from before 11-29,

@@ -227,4 +227,8 @@ Since cardsSince(const Page& page, std::string_view since, int maxCards) {
     return out;
 }
 
+bool newerThan(const Page& page, std::string_view seen) {
+    return !page.versions.empty() && (seen.empty() || compareVersions(page.versions[0].version, seen) > 0);
+}
+
 } // namespace sf::whatsnew

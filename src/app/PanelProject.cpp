@@ -159,9 +159,10 @@ void App::initProject() {
         autosaveMinutes_ = std::clamp(int(prefs["autosave_minutes"].asNumber(autosaveMinutes_)), 0, 120);
         // Updated since the last start (a new install has no prefs yet and gets the Library instead).
         const std::string lastSeen = prefs["last_seen_version"].isString() ? prefs["last_seen_version"].asString() : "";
-        showWhatsNew_ = lastSeen != SCULPTFORGE_VERSION;
+        showWhatsNew_ = lastSeen != SCULPTFORGE_VERSION && whatsnew::newerThan(whatsNewPage(), lastSeen);
         // (the membership card's update moment: a newer version than the last start's)
         updatedThisStart_ = !lastSeen.empty() && compareVersions(SCULPTFORGE_VERSION, lastSeen) > 0;
+        repairUpdateStart_ = updatedThisStart_ && !showWhatsNew_; // nothing new to show: it doesn't open with an offer either
         if (updatedThisStart_) whatsNewSince_ = lastSeen; // What's New then shows every version since that one
         checkUpdates_ = prefs["check_updates"].asBool(checkUpdates_);
         updateCheckedAt_ = int64_t(prefs["update_checked_at"].asNumber(0));

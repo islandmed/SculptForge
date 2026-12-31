@@ -1020,6 +1020,7 @@ private:
     // A Studio member's build or studio mode (core/StudioProfile.h): no heart, no small cards.
     bool studioMembership() const { return isStudioBuild() || studioMode().active; }
     bool memberVerifying_ = false;              // the card's sign-in runs (shown in the card)
+    bool repairUpdateStart_ = false;            // updatedThisStart_ to a version without a What's New chapter of its own
     bool updatedThisStart_ = false;             // this start runs a newer version than the last (the update moment)
     std::string challengeTitle_;                // the monthly challenge whose results came (latest.json)
     // Show SculptForge on Discord (PanelIntegrations.cpp, core/DiscordPresence.h): start state: discord::enabledAtStart; project.json.
@@ -1065,6 +1066,7 @@ private:
     struct WhatsNewDelete { void operator()(WhatsNewPopup* p) const; };
     std::unique_ptr<WhatsNewPopup, WhatsNewDelete> whatsNew_;
     void showWhatsNew(const std::string& since = {}); // the popup (all versions newer than SINCE, else the newest), or the guide's chapter when it has no cards
+    whatsnew::Page whatsNewPage(); // the guide's What's New chapter up to this version
     std::string whatsNewSince_; // the last version seen when this start is an update ("" otherwise)
     void closeWhatsNew();
     bool whatsNewOpen() const;

@@ -571,10 +571,11 @@ TEST(launch_appeal_gate_variant_and_crash_skip) {
     LaunchAppealGate g;
     CHECK(launchAppealDue(g));
     for (bool LaunchAppealGate::*field : {&LaunchAppealGate::blocked, &LaunchAppealGate::testMode, &LaunchAppealGate::noScreen,
-                                           &LaunchAppealGate::crashRecent, &LaunchAppealGate::shownThisLaunch}) {
+                                           &LaunchAppealGate::crashRecent, &LaunchAppealGate::shownThisLaunch,
+                                           &LaunchAppealGate::repairUpdate}) {
         LaunchAppealGate h;
         h.*field = true;
-        CHECK(!launchAppealDue(h)); // a member, tests/CI, a screen-less run, after a crash, the second time in a launch
+        CHECK(!launchAppealDue(h)); // a member, tests/CI, a screen-less run, after a crash, the second time in a launch, a repair update
     }
     // Members never: verified, signed in for member builds, a Studio build.
     CHECK(pleaBlockedFor(true, false, false) && pleaBlockedFor(false, true, false) && pleaBlockedFor(false, false, true));

@@ -48,6 +48,7 @@ LaunchAppealGate App::launchAppealGate() const {
     g.blocked = pleaBlocked();
     g.shownThisLaunch = launchAppealShown_;
     g.crashRecent = launchAppealCrashRecent_;
+    g.repairUpdate = repairUpdateStart_;
     g.memberClaimed = launchAppealClaimed(supportCardPrefs_.appealHiddenUntil, memberClock());
     if (launchAppealTestMode_) return g; // (UI tests: as a start on a screen)
     g.testMode = supportCardTestMode();

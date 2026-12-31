@@ -343,6 +343,19 @@ TEST(guide_whats_new_since) {
     CHECK(mid.versions.size() == 2 && mid.cards.size() == 4 && mid.cards[0].title == "0.13.6 card 0");
 }
 
+TEST(guide_whats_new_only_when_newer) {
+    // The start after an update opens What's New only for a chapter newer than the last version seen.
+    const guide::Document doc = parse("# What's new\n\n## Version 0.16.27\n\n```features\ndate: 2026-12-28\nhighlight: A: fix\n```\n\n- Fixed.\n\n"
+                                      "## Version 0.16.26\n\n```features\ndate: 2026-12-20\nhighlight: B: fix\n```\n\n- Fixed.\n");
+    const whatsnew::Page page = whatsnew::build(doc, "0.16.28"); // a point release without a chapter of its own
+    CHECK(!whatsnew::newerThan(page, "0.16.27"));                // seen already: no card a second time
+    CHECK(!whatsnew::newerThan(page, "0.16.28"));
+    CHECK(!whatsnew::newerThan(page, "0.17.0")); // back to an older version
+    CHECK(whatsnew::newerThan(page, "0.16.26")); // skipped 0.16.27: its chapter is new to them
+    CHECK(whatsnew::newerThan(page, ""));        // settings from before the version was kept
+    CHECK(!whatsnew::newerThan(whatsnew::Page{}, ""));
+}
+
 TEST(guide_whats_new_in_a_beta) {
     // A beta (0.11.0 Beta 1) is built as 0.11.0 (SCULPTFORGE_VERSION; the prerelease is a separate define) while its
     // section still says "date: unreleased": Help > What's New shows that section, and the stable app doesn't.

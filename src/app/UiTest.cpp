@@ -2690,6 +2690,7 @@ double Demo::query(const std::string& name, bool& known) const {
     // What's New (WhatsNewPopup.cpp): open (1 while shown), its cards, Try it clicks; the guide chapter's contents
     // entries (versions in full, then groups) and its open sections.
     if (name == "whats_new_open") return app_.whatsNewOpen() ? 1.0 : 0.0;
+    if (name == "appeal_repair_update") return app_.launchAppealGate().repairUpdate ? 1.0 : 0.0; // this start keeps the launch appeal back
     if (name == "whats_new_cards") return app_.whatsNewVersion() ? double(app_.whatsNewVersion()->cards.size()) : 0.0;
     if (name == "whats_new_note") return app_.whatsNewNote() ? 1.0 : 0.0; // the footer's membership line is showing
     if (name == "whats_new_scrolled") return app_.whatsNewScrolled() ? 1.0 : 0.0;

@@ -103,11 +103,15 @@ int App::whatsNewHiddenFrames() const { return whatsNew_ ? whatsNew_->hiddenFram
 
 int App::whatsNewPicturesMissing() const { return whatsNew_ ? whatsNew_->missing : 0; }
 
-void App::showWhatsNew(const std::string& sinceVersion) {
+whatsnew::Page App::whatsNewPage() {
     const guide::Document* doc = guide_.document("whats-new.md");
     // SF_WHATS_NEW_VERSION shows the window as of another version; "current" is this build's own (UI tests start at 0.12.0: main.cpp).
     const char* as = std::getenv("SF_WHATS_NEW_VERSION");
-    const whatsnew::Page page = doc ? whatsnew::build(*doc, as && *as && std::string_view(as) != "current" ? as : SCULPTFORGE_VERSION) : whatsnew::Page{};
+    return doc ? whatsnew::build(*doc, as && *as && std::string_view(as) != "current" ? as : SCULPTFORGE_VERSION) : whatsnew::Page{};
+}
+
+void App::showWhatsNew(const std::string& sinceVersion) {
+    const whatsnew::Page page = whatsNewPage();
     // After an update: every version since the last one seen (SF_WHATS_NEW_SINCE does the same for UI tests).
     const char* sinceEnv = std::getenv("SF_WHATS_NEW_SINCE");
     const std::string since = !sinceVersion.empty() ? sinceVersion : sinceEnv ? sinceEnv : "";
