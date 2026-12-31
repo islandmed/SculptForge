@@ -85,6 +85,7 @@ void App::beginMaskStroke(float x, float y) {
     strokeSlot_ = ModifierSlot::None;
     haveLastDab_ = false;
     drag_ = Drag::Stroke;
+    ++strokesBegun_;
     lastX_ = x;
     lastY_ = y;
     strokePath_.reset(x, y);

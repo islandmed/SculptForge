@@ -263,6 +263,8 @@ private:
     std::set<std::string> knownHit_, knownRan_;
     std::map<size_t, Case> cases_;
     std::map<std::string, bool> isMode_, modalOnly_;
+    std::vector<std::string> latchedAtSnapshot_; // the modes on as `snapshot` ran, and whether a press then is the brush's (App::pressIsBrushForTest)
+    bool brushAtSnapshot_ = true;
     struct Start {
         int parts = 0, active = 0;
         std::vector<glm::vec3> positions;
@@ -317,6 +319,7 @@ private:
     // (inside the app's dead zone), by the cap's push, and on for a quarter second after it is let
     // go; no pointer motion (a slow tilt zoomed the view away, fenix 11-06).
     bool spaceMouseEcho_ = false, spaceMouseScrollEcho_ = false;
+    int spaceMouseSlowMs_ = 0; // spacemouse_echo scroll MS: each frame of the trailing scroll takes this long in real time
     float scrollMomentum_ = 0.0f, scrollMomentumLeft_ = 0.0f;
     std::array<float, 6> virtualAxes_{};
     // A hand holding the cap never keeps all six axes bit-identical: the simulated cap shivers by one count every other

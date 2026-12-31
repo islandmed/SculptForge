@@ -154,6 +154,13 @@ bool spaceMouseStirred(const std::array<float, kSmAxes>& axes, const SpaceMouseS
     return false;
 }
 
+void SpaceMouseEchoHold::axis(int i, float value, double at, const SpaceMouseReportWatch& watch, const SpaceMouseSettings& s) {
+    if (i < 0 || i >= kSmAxes) return;
+    const bool before = spaceMouseStirred(watch.peek(axes_, s.releaseTimeout), s);
+    axes_[size_t(i)] = value;
+    if (before || spaceMouseStirred(watch.peek(axes_, s.releaseTimeout), s)) stirred(at);
+}
+
 SpaceMouseMotion spaceMouseMotion(const std::array<float, kSmAxes>& axes, float dt, const SpaceMouseSettings& s) {
     SpaceMouseMotion m;
     if (!s.enabled || !(dt > 0.0f)) return m;

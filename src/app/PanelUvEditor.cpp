@@ -1725,7 +1725,13 @@ bool App::uvEditorKey(SDL_Keycode key, SDL_Keymod mod) {
     return false;
 }
 
-bool App::uvToolActive() const { return showUvEditor_ && uvEditor_ && uvEditor_->tool != 0; }
+bool App::uvToolActive() const { return uvTool() != 0; }
+
+int App::uvTool() const { return showUvEditor_ && uvEditor_ ? uvEditor_->tool : 0; }
+
+void App::setUvTool(int tool) {
+    if (uvEditor_ && uvTool() != tool) uvEditor_->tool = tool;
+}
 
 bool App::uvToolMouseDown(float x, float y, SDL_Keymod mod) {
     if (!uvToolActive() || ctrlKey(mod) || previewLod_ >= 0) return false;

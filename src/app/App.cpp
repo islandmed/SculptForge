@@ -60,6 +60,7 @@
 #include "app/Ui.h"
 #include "app/UserGlyphs.h"
 #include "app/MacAppMenu.h"
+#include "app/StartupTimes.h"
 #include "app/UiServe.h"
 #include "app/UserData.h"
 
@@ -158,20 +159,6 @@ bool ctrlDown(SDL_Keymod mod) { return (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) !=
 
 } // namespace
 
-namespace {
-// SF_STARTUP_TIMES=1: how long each start-up step took (stderr), to keep start-up and UI tests quick.
-struct StartupTimer {
-    bool on = std::getenv("SF_STARTUP_TIMES") != nullptr;
-    std::chrono::steady_clock::time_point last = std::chrono::steady_clock::now();
-    void step(const char* what) {
-        if (!on) return;
-        const auto now = std::chrono::steady_clock::now();
-        std::fprintf(stderr, "startup %-22s %7.1f ms\n", what, std::chrono::duration<double, std::milli>(now - last).count());
-        last = now;
-    }
-};
-} // namespace
-
 App::App() = default;
 App::~App() {
     lifecycleWatchStart(false); // (an init that failed half-way: no shutdown)
@@ -192,7 +179,6 @@ bool App::init(const AppOptions& options) {
     ai::resumeHttp(); // (--ui-serve: the previous script's app cancelled its requests when it quit)
     ai::setTestOffline(!options.uiTest.empty()); // UI tests use no network: only this machine's stand-ins answer
     startedAt_ = std::chrono::steady_clock::now();
-    StartupTimer timer;
     const bool recording = !options.recordPath.empty() || !options.uiTest.empty();
     const bool headless = !options.renderPath.empty() || recording || !options.timelapsePath.empty();
     // UI tests run in a hidden window that never has focus; SDL drops joystick input without focus otherwise, and
@@ -214,11 +200,12 @@ bool App::init(const AppOptions& options) {
     std::string gpuNotice;
     if (!headless && options.demo.empty() && !sharedWindow_) gpuNotice = applyCachedGpuChoice();
     if (sharedWindow_) syncSdlEnvironment(); // (what SDL_Init would have read)
-    else if (!SDL_Init(SDL_INIT_VIDEO)) {
+    else if (startup::reached("SDL video"); !SDL_Init(SDL_INIT_VIDEO)) { // (named before it starts)
         startError_ = std::string("The window system did not start: ") + SDL_GetError();
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return false;
     }
+    startup::reached("splash, menu");
     // The start-up splash (StartupSplash.h): the main window starts hidden, and shows after its first frame. Never for
     // tests, renders, recordings, benchmarks or a window system that draws nowhere (SDL_VIDEO_DRIVER=offscreen).
     {
@@ -242,18 +229,20 @@ bool App::init(const AppOptions& options) {
         splashEnabled_ = splash::enabled(setting);
     }
     if (!headless) macmenu::install(); // SculptForge > Preferences... in the macOS app menu (#111)
-    timer.step("SDL video, splash");
     // Joysticks for a 3Dconnexion SpaceMouse (SpaceMouse.cpp). Not fatal: the app works without them.
     if (!headless || !options.uiTest.empty()) {
-        if (SDL_InitSubSystem(SDL_INIT_JOYSTICK)) spaceMouseScan();
-        else SDL_Log("SDL joystick init failed (no SpaceMouse): %s", SDL_GetError());
-        timer.step("joystick, SpaceMouse");
+        startup::reached("joysticks");
+        if (SDL_InitSubSystem(SDL_INIT_JOYSTICK)) {
+            startup::reached("SpaceMouse");
+            spaceMouseScan();
+        } else SDL_Log("SDL joystick init failed (no SpaceMouse): %s", SDL_GetError());
         // Game controllers for their buttons (Controller.cpp); also not fatal.
+        startup::reached("gamepads");
         if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) controllerScan();
         else SDL_Log("SDL gamepad init failed (no controller buttons): %s", SDL_GetError());
-        timer.step("gamepad");
     }
 
+    startup::reached("window");
     glWindowAttributes();
 
     const SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
@@ -308,6 +297,7 @@ bool App::init(const AppOptions& options) {
             }
         }
     }
+    startup::reached("GL context");
     glContext_ = sharedContext_ ? sharedContext_ : SDL_GL_CreateContext(window_);
     if (!glContext_) {
 #if defined(SF_IOS)
@@ -326,7 +316,7 @@ bool App::init(const AppOptions& options) {
     gl::setWindowFramebuffer(GLuint(SDL_GetNumberProperty(SDL_GetWindowProperties(window_),
                                                           SDL_PROP_WINDOW_UIKIT_OPENGL_FRAMEBUFFER_NUMBER, 0)));
 #endif
-    timer.step("window, GL context");
+    startup::reached("GL functions, renderer");
     splashCheckpoint();
 
     if (const char* missing = sharedContext_ ? nullptr // (loaded by the server)
@@ -358,7 +348,7 @@ bool App::init(const AppOptions& options) {
         status_ = note;
         SDL_Log("%s", note.c_str());
     }
-    timer.step("renderer");
+    startup::reached("ImGui, settings, fonts");
     splashCheckpoint();
     renderer_.setEnvironmentWake([] { wakeMainLoop(); }); // (PBR view: a new environment's lighting is ready)
     // Fill layers ask for Mesh Maps: the app bakes them on a worker thread (PanelFill.cpp, updateMeshMaps).
@@ -418,7 +408,7 @@ bool App::init(const AppOptions& options) {
 #if defined(__ANDROID__) || defined(SF_IOS)
     logWindowGeometry();
 #endif
-    timer.step("ImGui, settings, fonts");
+    startup::reached("look, brush library");
     splashCheckpoint();
     if (recording || !options.benchmarkScript.empty()) { // (a benchmark take: the same scripts)
         ImGui::GetCurrentContext()->TestEngineHookItems = true; // lets the demo find buttons by label
@@ -435,7 +425,7 @@ bool App::init(const AppOptions& options) {
 
     for (int i = 0; i < int(FileAction::Count); ++i) dialogRequests_[i] = {this, FileAction(i)};
     initBrushLibrary(); // before a project can bring its own brushes
-    timer.step("look, brush library");
+    startup::reached("project, actions, library");
     splashCheckpoint();
     initProject(); // before opening anything, so it lands in the recent files
     initActions(); // the default shortcuts and every command, for keys, help and the command palette
@@ -452,10 +442,10 @@ bool App::init(const AppOptions& options) {
     initPhoneActions(); // File > Capture from phone (PanelPhone.cpp)
     initDeckActions();  // File > Forge Deck (PanelDeck.cpp)
     initLibraryBrowser();
-    timer.step("project, actions, library");
+    startup::reached("new sphere");
     splashCheckpoint();
     runCommand("new_sphere");
-    timer.step("new sphere");
+    startup::reached("opened file, hardware profile");
     splashCheckpoint();
     if (!options.openPath.empty()) {
         // (a run that goes on to work with the model, by a script or a measurement, has it loaded before that starts)
@@ -492,7 +482,7 @@ bool App::init(const AppOptions& options) {
                       ai::defaultGeneratorCommand(std::string(base) + cliName).c_str());
     }
     initHardwareProfile(); // the cached hardware profile, or calibration over the first frames (PanelPerformanceProfile.cpp)
-    timer.step("hardware profile");
+    startup::reached("last settings");
     if (const char* v = std::getenv("SF_SPLIT_VIEW"); v && *v) // SF_SPLIT_VIEW=1 (beside) / 2 (below): split from the start (benchmarks, tests)
         splitSetMode(std::atoi(v));
     splashCheckpoint();
@@ -785,7 +775,7 @@ int App::runUiTest(int w, int h, int fps) {
     int frames = 0;
     bool finalFrame = false;
     std::vector<std::future<void>> shotWrites;
-    const bool timed = std::getenv("SF_STARTUP_TIMES") != nullptr; // the first frames' times (StartupTimer)
+    const bool timed = std::getenv("SF_STARTUP_TIMES") != nullptr; // the first frames' times (StartupTimes.h)
     double frameMs[4] = {}; // input and polls, ImGui backends' new frame, the UI, the scene
     auto lap = [last = std::chrono::steady_clock::now()](double& into) mutable {
         const auto now = std::chrono::steady_clock::now();
@@ -1723,10 +1713,12 @@ int App::run() {
                 const float spacing = dabSpacingPx(radiusPx_, 0.15f);
                 const double expected = 4.0 * 3.14159265358979 * double(sm.r) / double(spacing);
                 if (std::getenv("SF_MEASURE_RESIZE")) return 0; // (the spacing changed with the size: verify checked it)
-                const bool enough = double(sm.dabs.size()) >= 0.9 * expected, onCircle = !off.empty() && off.back() < spacing;
+                const char* backlog = std::getenv("SF_STROKE_BACKLOG");
+                const double wanted = (backlog && std::string_view(backlog) == "0" ? 0.98 : 0.9) * expected; // (0: none is left out to keep up, so none may be missing but what the chords between samples save)
+                const bool enough = double(sm.dabs.size()) >= wanted, onCircle = !off.empty() && off.back() < spacing;
                 if (!enough || !onCircle)
-                    std::printf("Stroke check failed: %zu dabs (want %.0f or more), worst %.1f px off the circle (want under %.1f)\n",
-                                sm.dabs.size(), 0.9 * expected, double(off.empty() ? 0.0f : off.back()), double(spacing));
+                    std::printf("Stroke check failed: %zu dabs placed (want %.0f or more of %.0f), %zu made, %zu left out to keep up, worst %.1f px off the circle (want under %.1f)\n",
+                                sm.dabs.size(), wanted, expected, size_t(dabsMade_), dabsThinned_, double(off.empty() ? 0.0f : off.back()), double(spacing));
                 return enough && onCircle ? 0 : 1;
             }
         }
@@ -3859,6 +3851,7 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
         return;
     }
     drag_ = Drag::Stroke;
+    ++strokesBegun_;
     doc_.sculptor.partBlend = blend; // (only once the stroke has begun: endStroke takes it away again)
     noteStrokePoint(hit.position); // (the first dab: where it began; the last dab replaces it as the stroke ends)
     playingLayer_ = -1;
@@ -6699,20 +6692,61 @@ void App::drawPalette_Splats() {
     drawSculptableSection(); // Make sculptable (PanelSculptable.cpp)
 }
 
+// The surface as the picture under the strokes being laid was drawn, without them: as the mesh had it while the pen was down. Its depths are written at the press and
+// never after, so the thread that lays the strokes is not in the way, and it costs no ray. `at`: the place under (x, y). Empty: no such picture of this view, or
+// nothing there.
+SurfaceUnder App::shownSurface(float x, float y, glm::vec3& at) const {
+    const PictureStroke* const p = picture_ ? picture_.get() : !pictureStrokes_.empty() ? pictureStrokes_.back().get() : pictureRest_.get();
+    if (!p || !screenFirstSameView() || !doc_.activePartInfo().visible) return {};
+    const ScreenSculpt& pic = p->pic;
+    const CanvasRect c = canvasRect();
+    const int h = int(pic.height()), w = h > 0 ? int(pic.start().size() / size_t(h)) : 0;
+    if (w <= 0 || !(c.h > 0.0f)) return {};
+    const auto place = [&pic, c, w, h](float px, float py, bool middle, glm::vec3& on) { // (middle: of the pixel, where its depth was taken)
+        const float scale = float(h) / c.h, u = (px - c.x) * scale, v = (c.h - (py - c.y)) * scale;
+        if (!(u >= 0.0f && v >= 0.0f && u < float(w) && v < float(h))) return false;
+        const float z = pic.start()[size_t(int(v)) * size_t(w) + size_t(int(u))];
+        if (!(z > ScreenSculpt::kBackground)) return false;
+        on = middle ? pic.place(std::floor(u) + 0.5f, std::floor(v) + 0.5f, z) : pic.place(u, v, z);
+        return true;
+    };
+    if (!place(x, y, false, at)) return {};
+    // Along `axis`, as the mesh is asked: the pixel over `q` shows a place beside that line where the surface leans from the view, so from there to the line and again.
+    return [this, place](const glm::vec3& q, const glm::vec3& axis, float reach, glm::vec3& on) {
+        glm::vec3 seen;
+        on = q;
+        for (int step = 0; step < 8; ++step) {
+            ImVec2 px;
+            if (!partProject(on, px) || !place(px.x, px.y, true, seen)) return false;
+            const float along = glm::dot(seen - q, axis);
+            if (std::abs(along) > reach) return false; // (another shell, or past an edge)
+            const glm::vec3 next = q + axis * along;
+            const float moved = glm::distance(next, on);
+            on = next;
+            if (moved < 0.01f * reach) return true;
+        }
+        return glm::distance(seen, on) < 0.1f * reach; // (steep to the line: near enough, or not at all)
+    };
+}
+
 bool App::drawSurfaceCursor(ImDrawList* dl, float x, float y, float radiusPx, float focal, ImU32 col, bool ring) {
     // Only what brushes work on: the active, visible Part with an up-to-date BVH (a stale one, after a
     // whole-mesh change, is rebuilt at the next press; until then the flat ring shows), not an LOD preview.
     if (previewLod_ >= 0 || doc_.bvhDirty) return false;
-    // Not while the solver thread is moving this mesh (predictive strokes): reading it then races the dabs.
-    if (solverBusy() || (asyncStroke_ && drag_ == Drag::Stroke)) return false;
+    // Not from the mesh while the solver thread is moving it (predictive strokes): reading it then races the dabs. The picture the strokes are on knows the surface.
+    const bool moving = solverBusy() || (asyncStroke_ && drag_ == Drag::Stroke);
     RayHit hit;
-    if (!pick(x, y, hit)) return false; // one ray, as a press would cast
+    const SurfaceUnder shown = moving ? shownSurface(x, y, hit.position) : SurfaceUnder();
+    if (moving ? !shown : !pick(x, y, hit)) return false; // one ray, as a press would cast
     // The world radius a dab here gets (App::firstDab / the brushes: Size times world size of a pixel).
     const float radius = radiusPx * partCamera().worldPerPixel(hit.position, canvasHeight());
     if (!(radius > 0.0f) || !std::isfinite(radius)) return false;
     // A steady normal over the brush's area (32 rays), then the ring and the Falloff ring as true circles in
     // that plane (#88): no per-point pressing, so bumps can't bend or break the ring. Never a pass over the mesh.
-    const glm::vec3 n = surfaceCursorNormal(doc_.mesh, doc_.bvh, hit, radius);
+    const glm::vec3 toEye = partCamera().ortho ? -partCamera().forward() : glm::normalize(partCamera().position() - hit.position);
+    // (from the picture: about where it faces from a small ring first, as the mesh's own normal says it)
+    const glm::vec3 n = moving ? surfaceCursorNormal(hit.position, surfaceCursorNormal(hit.position, toEye, 0.25f * radius, 8, shown), radius, 8, shown) : surfaceCursorNormal(doc_.mesh, doc_.bvh, hit, radius);
+    surfaceCursorTilt_ = glm::degrees(std::acos(std::clamp(glm::dot(n, toEye), -1.0f, 1.0f)));
     surfaceCursorCircle(hit.position, n, radius, 64, cursorRing_);
     surfaceCursorCircle(hit.position, n, radius * focalRingFraction(focal), 48, cursorInner_);
 
@@ -6735,9 +6769,10 @@ bool App::drawSurfaceCursor(ImDrawList* dl, float x, float y, float radiusPx, fl
     // The mirrored and radial copies (Sculptor::copies; the first is this one) as dots where their dabs land
     // (#88): one ring per copy crowded the view. A copy that lands on the cursor itself (hovering on the plane or
     // the axis) or faces away adds nothing.
-    refreshSymmetryPivot();
+    if (!moving) refreshSymmetryPivot();
     std::vector<SymCopy> mirrors = Sculptor::copies(symmetry_);
-    if (symmetry_.bind && bindMirror_) { // a posed rigged Part: the dots where the bind-pose mirror lands (the dab resolves the same way)
+    if (symmetry_.bind && bindMirror_ && moving) mirrors.resize(1); // (its dots ask the mesh)
+    else if (symmetry_.bind && bindMirror_) { // a posed rigged Part: the dots where the bind-pose mirror lands (the dab resolves the same way)
         std::vector<SymCopy> bound;
         if (bindMirrorCopies(*bindMirror_, doc_.mesh, doc_.bvh, hit.position, 2.0f * radius, mirrors, symmetry_.local, bound))
             mirrors = std::move(bound);
@@ -7118,6 +7153,7 @@ void App::drawViewFigureMenu() {
 }
 
 void App::drawBrushCursor() {
+    SF_SPAN("brush ring");
     // The S / O pop-up (#138): the ring stays where the pop-up opened, at the size or falloff being set, under the
     // pop-up (the background list) so its number stays readable.
     ImVec2 opened;
@@ -7191,6 +7227,7 @@ void App::drawBrushCursor() {
     const bool ring = !(uiPrefs_.hideRingWhileStroking && drag_ == Drag::Stroke);
     surfaceCursorShown_ = uiPrefs_.cursorFollowsSurface && drawSurfaceCursor(dl, c.x, c.y, r, focal, col, ring);
     ringShown_ = ring;
+    if (!surfaceCursorShown_) ++surfaceCursorFlat_;
     if (!surfaceCursorShown_) {
         if (ring) {
             dl->AddCircle(c, r, col, 64, 1.5f);

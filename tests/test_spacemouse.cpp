@@ -223,6 +223,28 @@ TEST(spacemouse_tilt_only_turns_and_stirs_early) {
     CHECK(!spaceMouseStirred(a, s));
 }
 
+// A slow frame handles its events late. The driver's last scrolls count by when they happened after the cap was let go, not by
+// when the last frame read the cap: one got through and a tilt zoomed the view.
+TEST(spacemouse_echo_hold_counts_from_the_events_own_time) {
+    const SpaceMouseSettings s;
+    const SpaceMouseReportWatch watch;
+    SpaceMouseEchoHold hold;
+    CHECK(!hold.holds(0.0)); // never touched: the wheel is the mouse's
+    hold.axis(kSmRx, 0.05f, 10.0, watch, s); // stirred inside the dead zone
+    hold.stirred(10.1);                      // the last frame that read it, then one frame of a second:
+    CHECK(hold.holds(10.2));
+    hold.axis(kSmRx, 0.0f, 10.6, watch, s); // let go in the middle of it...
+    CHECK(hold.holds(10.65) && hold.holds(10.85)); // ...the driver scrolls on for a quarter second (10.1 + 0.3 was long over)
+    CHECK(!hold.holds(10.95)); // a real wheel after the hold, in the same frame
+    hold.axis(kSmRx, 0.01f, 11.0, watch, s); // a cap at rest a hair off centre holds nothing
+    CHECK(!hold.holds(11.0));
+    hold.axis(kSmRy, 0.5f, 12.0, watch, s);
+    hold.stirred(11.0); // an earlier time never takes the hold back
+    CHECK(hold.holds(12.2));
+    hold.reset();
+    CHECK(!hold.holds(12.2));
+}
+
 // A member's report (Discord, Space Explorer 046d:c627, Windows): after letting go of the cap the view kept
 // moving at the last speed. A model that never sends its all-zero report leaves SDL showing the last push for ever.
 // Each "frame" below reads the axes as the app does (60 per second), through the report watch, into the view's move.

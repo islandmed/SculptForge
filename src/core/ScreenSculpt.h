@@ -28,12 +28,14 @@
 #include <optional>
 #include <string>
 #include <span>
+#include <unordered_map>
 #include <vector>
 
 namespace sf {
 
 class LayAhead;
 
+class MeshNow;
 class ScreenSculpt {
 public:
     static constexpr float kBackground = -1.0e9f; // a pixel that shows no surface
@@ -89,6 +91,9 @@ public:
     bool sameStart(const ScreenSculpt& o) const { return beganOn(o.v_) && ortho_ == o.ortho_ && f_ == o.f_ && d0_ == o.d0_ && z0_ == o.z0_ && z_ == o.z_ && moved_ == o.moved_; } // (tests)
     // The next stroke, on the picture as `before` has left it (which it may be laying on the mesh meanwhile).
     void beginOn(const ScreenSculpt& before);
+    // The same on a new drawing of the same view that has all those strokes in it, after begin() and roam(): their points, their dabs and their number go along.
+    // False, and nothing changed: another view, that one has no points, or a stroke begun on it and taken back has moved them.
+    bool goesOnFrom(const ScreenSculpt& before);
     // The stroke goes by the brush's own formula in the picture too, as on the mesh: its points leave their pixels. The card draws them, from takeNews();
     // here only a thin grid goes along, for the pen's place and the surface's lean, so moved() stays 0. After begin() or beginOn(), before the first dab;
     // a stroke begun on one that roams has to roam as well.
@@ -144,6 +149,9 @@ public:
     };
     // `of` (below 0: not there) asked once a point, whoever asks: the planes' points and the pen's ray share the answers. A point's own asker one at a time.
     static Weight askedOnce(Weight of, size_t points);
+    // The order a plane's sums go in, to the bit, for points of the set of one in 2^level of a mesh of n: by point number; where the rows of 2^level are few, row by row
+    // and within one its own point before its halves'. (`room`, `other`: anything, for the next time too.)
+    static void inOrder(std::vector<uint32_t>& points, uint32_t level, size_t n, std::vector<uint64_t>& room, std::vector<uint64_t>& other);
     void ground(const Mesh& mesh, const Press& press, Taken* taken = nullptr) {
         pairs_ = press.twins;
         ground(mesh, press.each, press.brush ? &*press.brush : nullptr, press.weight, press.edges, press.shown, taken, press.twins.get(), press.imageWeight);
@@ -355,8 +363,13 @@ public:
     // (tests) What the last gather() took through the dabs, and how many of those it found in reach.
     struct Gathered {
         size_t asked = 0, reached = 0;
+        size_t walks = 0, lists = 0; // since the stroke began: walks through the model's boxes, and lists made from them
     };
     Gathered gathered() const { return gathered_; }
+    static inline bool walkAnew = false; // tests: a walk of its own for every list
+    static bool inSet(uint32_t v, uint32_t step, size_t n);      // (tests) whether point v of n is in the set of that step
+    static bool walkBrings(uint32_t v, uint32_t step, size_t n); // ... and whether a walk for that set brings it
+    static inline std::vector<std::vector<uint32_t>>* heard = nullptr; // tests: of every gather() the list, those of it looked at, and those under the brush
     class Picker {
     public:
         virtual ~Picker() = default;
@@ -375,7 +388,7 @@ public:
             float otherWeight = 1.0f;                    // the same two for a mirrored stroke's image (Press::imageWeight, imageAtReach)
             glm::vec3 otherLean{0.0f};
         };
-        virtual Stands point(uint32_t v) = 0;
+        virtual Stands point(uint32_t v) = 0; // (this and place(): on several threads at once, each for points of its own, once ask() has had them)
         virtual glm::vec3 place(uint32_t v) = 0; // its x alone
         // These are next, each once: made ready on all threads, their normals only where they are within `radius` of `centre` now.
         virtual void ask(std::span<const uint32_t> points, const glm::vec3& centre, float radius) = 0;
@@ -383,6 +396,11 @@ public:
         virtual bool weighs() const = 0; // some point's weight may be another than 1
     };
     bool picks() const { return picker_ != nullptr; }
+    // The mesh while strokes before this one go onto it (ScreenSculptNow.h), for the places at an edge of a stroke begun on another's picture. After beginOn().
+    void withMesh(std::shared_ptr<MeshNow> now) { now_ = std::move(now); }
+    size_t atEdges() const { return atEdges_; } // how many dabs, shown ones too, asked it
+    double atEdgeMs() const { return atEdgeMs_; }     // ... what looking took in all, and at most for one
+    double atEdgeMost() const { return atEdgeMost_; }
     void pickWith(std::shared_ptr<Picker> picker) { picker_ = std::move(picker), asking_ = {}; } // after begin(); null: what it borrows is another's from here on
 
     // A stroke begun on others' picture finds its places where that picture has them: nearly where the mesh will, and at an outline they have moved up to a tenth
@@ -502,7 +520,26 @@ private:
         float listRadius = 0.0f; // 0: none yet
         // The picture as it was when they were taken: each pixel an exact place on the mesh. And every whole dab laid since, all strokes.
         std::vector<float> seen;
+        struct ByPixel { // some of the points by where they were on the picture when somebody first looked for an edge (ScreenSculptNow.cpp)
+            size_t points = 0; // of how many
+            float shifted = 0.0f; // Ground's then
+            int wide = 0, high = 0;
+            std::vector<uint32_t> from, who;
+        };
+        std::unique_ptr<ByPixel> byPixel;
+        struct Corners { // the mesh's own points asked for at an edge, where the dabs so far leave them
+            struct Corner {
+                Point p;
+                size_t done = 0; // dabs in `past` it has been through, or that are on the mesh
+                bool turned = false;
+            };
+            int strokes = 0; // that many were on the mesh when they were asked
+            std::unordered_map<uint32_t, Corner> of;
+        };
+        std::unique_ptr<Corners> corners;
+        float shifted = 0.0f; // no point has gone farther through all dabs since they were taken: each dab's longest move, added up
         std::vector<OnMesh> past;
+        size_t drawn = 0; // so many of them are in `seen` already (goesOnFrom)
         std::vector<std::shared_ptr<const Rule>> held; // (theirs, where a dab brought its own)
         std::vector<std::shared_ptr<const SymCopy>> images; // beside `past`: where each one's image goes; null: it has none
         std::vector<size_t> strokes;                   // where in `past` each stroke after the first begins
@@ -522,6 +559,15 @@ private:
     // Where a dab at x, y goes: there, or, beside the model, where the brush on the mesh finds its outline (pickNearCursor), as the dabs have left it. x, y: the
     // place on the picture then. `known`: `at` is where it touches. False: nothing within r.
     bool place(float& x, float& y, float r, glm::vec3& at, bool& known) const;
+    // The same of the mesh itself, where touches() can't tell: `found` (its place; null: none) has another surface beside it. No: not asked, it stands.
+    enum class Edge : uint8_t { No, Met, Nothing };
+    struct AtEdge;
+    Edge atEdge(float& x, float& y, float r, glm::vec3& at, const glm::vec3* found) const;
+    Edge askEdge(float& x, float& y, float r, glm::vec3& at, bool found) const; // ... and what it took
+    std::shared_ptr<MeshNow> now_;
+    mutable size_t atEdges_ = 0;
+    mutable bool byMesh_ = false; // the last place() has asked it: the pixel there may show something else
+    mutable double atEdgeMs_ = 0.0, atEdgeMost_ = 0.0; // every look for an edge, those that didn't ask too
     bool covered(const glm::vec3& center, float reach, float pixels) const; // all within reach lies where the denser points are; then all by its image does too
     bool allThere(const glm::vec3& center, float reach, float pixels) const; // every point of the mesh within reach goes along
     static constexpr size_t kFew = 50; // points under a brush: too few for a plane
@@ -534,6 +580,7 @@ private:
     std::shared_ptr<Picker> picker_;
     bool askPicker(const Dab& asked, bool shown); // false: no dab there
     int strokesOn_ = 1;
+    void after(const ScreenSculpt& before);
     bool planned_ = false;           // the dabs have their planes from it: for good, unless
     size_t scarce_ = 0;
     // A small brush with a picker: its points are asked of the mesh as the pen comes near, one of each row of 2^level, instead of a million at the press.
@@ -546,17 +593,32 @@ private:
         float radius = 0.0f;
         uint32_t step = 0; // of `around`
         size_t dabs = 0;
+        // What the last walk through the boxes found, of a set finer than was asked for: every coarser one lies in it, so a dab that looks for its set, the same one shown
+        // again and the whole one after it make their lists from here. Good for that ball only, until a dab is laid.
+        struct Walked {
+            std::vector<uint32_t> points; // (in no order; of twins the lower one, for both)
+            glm::vec3 at{0.0f};
+            float radius = 0.0f; // 0: none
+            float reach = 0.0f;  // of the dab it was made for
+            uint32_t step = 0;
+            size_t dabs = 0;
+        } walked;
         std::shared_ptr<const Twins> twins; // with an image: `around` is also those near the place's image, and no point without its twin
         std::vector<uint32_t> twin;         // where in `around` that is; itself: none
         Ground near;        // of the dab in hand
+        std::vector<uint64_t> sorting, sortedTo; // (room for gather())
+        std::vector<uint32_t> taken;
+        std::vector<uint8_t> here;
     } asking_;
     std::shared_ptr<const Twins> pairs_; // (while ground() runs: for asking_)
-    void gather(const glm::vec3& center, float reach, uint32_t step); // asking_.near for a dab there: that set
+    // asking_.near for a dab there: that set. False, and nothing asked yet: it lists more than `most`. `finer`: by how many steps the set may still grow for this dab.
+    bool gather(const glm::vec3& center, float reach, uint32_t step, size_t most, uint32_t finer);
     Gathered gathered_;
     // How many of the mesh's points a plane is made of: one of 2^(step / 4) or so (Step, in the .cpp), so that at least kEnough of them lie under the brush and few
     // more, or all there are; the sets lie in one another, and a dab begins with the last one's. (A big brush has hundreds of thousands under it, and each one's normal is worth half a microsecond.)
     static constexpr uint32_t kNoStep = ~0u;
     uint32_t planeStep_ = kNoStep; // none yet: the first dab finds it
+    float planeShare_ = 1.0f;      // of the points listed for the last whole dab, those under it
     struct Under {
         size_t on = 0, there = 0; // points under the brush, and under its image
         bool all = false;         // the mesh has no more there

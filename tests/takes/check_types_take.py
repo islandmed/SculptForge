@@ -2,7 +2,7 @@
 # ui_picture_stroke_types: Spray, Drag Stamp and Slide Stamp on the drawn picture, played in the app's own loop. Two crossing strokes of each, twice:
 # "waited" (the second after the first is on the mesh) and "early" (pressed while it is being laid: done again there). Both are on the picture, the
 # picture as the pen left it is the mesh's frame of the same stroke, and early ends where waited does (the same spray).
-#   check_types_take.py APP OUT_DIR TYPE...   (two tests, to stay under the time a test may take)
+#   check_types_take.py APP OUT_DIR TYPE...   (three tests, to stay under the time a test may take)
 import glob, os, shutil, struct, subprocess, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

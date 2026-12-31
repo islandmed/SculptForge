@@ -86,6 +86,7 @@
 #include "core/RollStroke.h"
 #include "core/ScreenSculptAheadWorker.h"
 #include "core/ScreenSculpt.h"
+#include "core/ScreenSculptNow.h"
 #include "core/ScreenSculptPoints.h"
 #include "core/ScreenSculptCover.h"
 #include "core/ScreenSculptWeights.h"
@@ -463,6 +464,9 @@ private:
     bool sizeRingPreviewIntensity_ = false;   // an Intensity pop-up's preview: a disc in the ring
     std::vector<glm::vec3> cursorRing_, cursorInner_; // scratch, kept to avoid allocating per frame
     bool surfaceCursorShown_ = false; // the last cursor drawn lay on the surface (UI tests: surface_cursor)
+    int surfaceCursorFlat_ = 0;       // cursors drawn flat (UI tests: surface_cursor_flat, since the last read)
+    float surfaceCursorTilt_ = 0.0f;  // how far the last one on the surface leans from the view, degrees (UI tests: surface_cursor_tilt)
+    SurfaceUnder shownSurface(float x, float y, glm::vec3& at) const;
     bool smoothColourTagShown_ = false;  // the last cursor drawn carried the Shift-in-Paint-mode tag (smooth_colour_tag)
     bool smoothBordersTagShown_ = false; // the last cursor drawn carried the "Smooth: face group borders only" tag (UI tests: smooth_borders_tag)
     int frontFacesSeen_ = -1;        // Front faces only as the last cursor saw it (-1: not yet); the tag shows when it turns on
@@ -593,6 +597,7 @@ private:
     // mode a left drag goes to (mode: Draw Tube, mode: Insert, mode: Move ...), input still captured (input: drag 3),
     // an open overlay or modal (overlay: stroke popup). Empty when a plain stroke sculpts with the picked brush.
     std::vector<std::string> latchedForTest() const;
+    bool pressIsBrushForTest() const; // no mode of PressTool is on: a press while strokes wait is another stroke
     void unlatchForTest(); // clears all of it, whatever the app's own exits do (between the mode matrix's cases)
 
     // Input / stroke state
@@ -756,12 +761,14 @@ private:
         bool weighed = false;   // ... made; the worker's until its take() or drop() is back
         size_t lookedAt = 0;                    // its dabs asked for that crosses() has seen
         std::shared_ptr<PicturePoints> points; // one for all strokes on a picture
+        std::shared_ptr<MeshNow> now;          // the same: the mesh, for a pen that is down while they go onto it
         // Undo takes a stroke back as long as it is not with the renderer. Before it moves the mesh: the thread that lays it says Moves first, the one that takes
         // it back says Dropped, and whoever comes second leaves it to the other. After that Undo says Back, and the thread puts every point where it was
         // (screenFirstBack) instead of handing the stroke over; Laid: it was ready to, and goes back when it is started once more.
         enum Turn : int { Open, Moves, Dropped, Back, Laid };
         struct Lay { // one laying of it: a stroke that Redo brings back gets another, the thread may still be busy with this one
             std::atomic<int> turn{Open};
+            std::shared_ptr<MeshNow> now; // the stroke's
             bool laid = false, wentBack = false; // the thread's, read once it is done: it is on the mesh; it was, and nothing of it is left
             uint64_t stamp = 0;                  // the mesh before it (Mesh::changeStamp; 0: it had marks, so it can't go back to that)
             uint64_t normals = 0;                // Mesh::normalsChange since
@@ -853,6 +860,8 @@ private:
     bool replayingHeld_ = false; // replayHeldPointer: its presses came earlier
     enum class PictureFrame : uint8_t { No, Asked, Drawn }; // the whole frame of a turned view a held press waits for
     PictureFrame pictureFrame_ = PictureFrame::No;
+    bool pressAskedFrame_ = false; // the press in hand, or the first of those held, has asked for its whole frame
+    bool pressMayAskFrame();
     bool pictureBackDrawn_ = true; // a frame without the stroke that goes back has been drawn: a press can take its picture from it
     // (tests: SF_PICTURE_HOLD, looked up once a frame: the stages the laying thread waits in, a bit each: 1 "moved", 2 "packing", 3 "packed" until Undo wants the stroke
     // back, 4 "back", 5 "moving", the mesh about to move, and 6 "starts", before any of it, until it is gone from there; and the one it is waiting in)
@@ -928,6 +937,8 @@ private:
     double syncMs_ = 0.0;         // the last frame's syncScene()
     bool afterLiftBusy() const;   // work for the laid stroke that is still spread over the next frames: the scene is drawn after it
     void afterLiftStep();
+    unsigned strokesBegun_ = 0; // drag_ has become Stroke so many times
+    StrokesSeen strokesSeen_;
     void afterLiftOver();
     size_t coarseUnderPen_ = 0; // tests: frames that made coarse levels while the pen was down on a picture
     uint64_t freeCardMemoryMB() const; // 0: the driver doesn't say, or it is the computer's own memory
@@ -2146,6 +2157,8 @@ private:
     void uvEditorChanged(); // a uv_* command ran: the editor's caches are stale
     bool uvEditorKey(SDL_Keycode key, SDL_Keymod mod); // keys over the UV view (true: taken)
     bool uvToolActive() const;
+    int uvTool() const; // 0: none on
+    void setUvTool(int tool);
     bool uvToolMouseDown(float x, float y, SDL_Keymod mod);
     void uvToolDragTo(float x, float y);
     void uvToolRelease();
@@ -5698,9 +5711,21 @@ private:
         LoopPick loop;
         std::string insert;
         StrokeLatchState latch;
+        bool push, stencil, gradient, reference, maskBrush, faceGroup;
+        bool eyedropper, capture; // (one press each: takeOver)
+        int garment, uv;          // the panel the next click places (-1: none), the UV Editor's tool in 3D (0: none)
+        bool points;              // points of a Polyline wait for the next one (told apart only: replayHeldPointer keeps the points)
         bool same(const PressTool& o) const {
             return gizmo == o.gizmo && polygon == o.polygon && edges == o.edges && guides == o.guides && tube == o.tube && face == o.face &&
-                   loop == o.loop && insert == o.insert && latch.latch == o.latch.latch;
+                   loop == o.loop && insert == o.insert && latch.latch == o.latch.latch && push == o.push && stencil == o.stencil && gradient == o.gradient &&
+                   reference == o.reference && maskBrush == o.maskBrush && faceGroup == o.faceGroup && eyedropper == o.eyedropper && capture == o.capture &&
+                   garment == o.garment && uv == o.uv && points == o.points;
+        }
+        // A press before this one, replayed only now, used its mode up (a colour picked) or on (the next panel).
+        void takeOver(const PressTool& was, const PressTool& is) {
+            if (eyedropper == was.eyedropper) eyedropper = is.eyedropper;
+            if (capture == was.capture) capture = is.capture;
+            if (garment == was.garment) garment = is.garment;
         }
     };
     std::shared_ptr<const PressTool> pictureTool_; // what took the drags when the first of the strokes on the picture began (ScreenFirst.cpp)
@@ -5920,10 +5945,11 @@ private:
     // The cap is pushed past the dead zone (SpaceMouse on) at the last read, held or not: the system pointer's motion
     // and wheel meanwhile are the driver's echo of it (3DxWare's mouse emulation), not the user (spaceMouseEcho).
     bool spaceMousePushed_ = false;
-    // Seconds since the cap was last stirred (spaceMouseStirred: inside the dead zone too) at the last read, and when
-    // that read was: the driver's scroll may trail it by kSpaceMouseEchoHold past it.
-    float spaceMouseQuiet_ = 1e9f;
-    Uint64 spaceMouseReadNs_ = 0;
+    // The driver's scroll may trail the cap by kSpaceMouseEchoHold after it was last stirred (inside the dead zone too).
+    SpaceMouseEchoHold spaceMouseEchoHold_;
+    // The time of an SDL event (0: now), in seconds; in a UI test the script's own time, which its events happen in.
+    double spaceMouseTime(Uint64 eventNs = 0) const;
+    double spaceMouseTestTime_ = 0.0;
     bool spaceMouseEcho(const SDL_Event& e) const;
     // A model that never reports its release leaves the last push latched in SDL: the watch (core/SpaceMouse.h) sees
     // the axes stand bit-identical for kSpaceMouseReportTimeout and then reads the cap as let go.

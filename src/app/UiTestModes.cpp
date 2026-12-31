@@ -112,6 +112,12 @@ std::vector<std::string> App::latchedForTest() const {
     return out;
 }
 
+bool App::pressIsBrushForTest() const {
+    PressTool brush{};
+    brush.garment = -1;
+    return toolNow().same(brush);
+}
+
 void App::unlatchForTest() {
     tubeDraw_ = false;
     curvePushMode_ = false;
@@ -708,6 +714,15 @@ bool Demo::buildModeMatrix(int line, const std::vector<std::string>& args, std::
             modalOnly_[id] = mode && std::all_of(latched.begin(), latched.end(), [](const std::string& l) {
                 return l.rfind("overlay: modal ", 0) == 0;
             }) && !latched.empty();
+            // While strokes wait to be laid a press asks App::PressTool what it is for: a mode missing there is painted over as another stroke
+            // (Push along curve was, 12-29). Not told by it, and why: a Tube or Forge Sphere Part is made active by a command, which waits for the
+            // strokes; the previews and Fly don't take such a press at all.
+            for (const std::string& l : latchedAtSnapshot_) {
+                static const char* const kElsewhere[] = {"mode: Tube Part", "mode: Forge Spheres", "mode: Forge Spheres preview", "mode: Extract preview", "mode: Fly"};
+                if (!brushAtSnapshot_ || l.rfind("mode: ", 0) != 0 || std::find(std::begin(kElsewhere), std::end(kElsewhere), l) != std::end(kElsewhere)) continue;
+                fail(line, l + " (" + id + ") takes the drags, and App::PressTool doesn't know it: while strokes wait its drag would be a brush stroke. Add it there (toolNow, useTool, same)");
+                return true;
+            }
             if (mode) {
                 std::string what;
                 for (const std::string& s : latched) what += (what.empty() ? "" : ", ") + s;
