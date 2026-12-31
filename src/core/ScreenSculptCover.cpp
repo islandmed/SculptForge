@@ -9,7 +9,6 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
-#include <tuple>
 #include <atomic>
 #include <bit>
 #include <cmath>
@@ -17,6 +16,7 @@
 #include <cstdlib>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <mutex>
 
 namespace sf {
@@ -412,8 +412,16 @@ ScreenSculpt::Covering ScreenSculpt::coverAnew(std::span<const uint32_t> shells,
     const bool drawn = z0_.size() == size_t(v_.width) * size_t(v_.height);
     // What covers each point: one of the points, or nothing. `shown`: this picture's own eye; `asks`: 0 not this one, 1 by any point, 2 only by such as `by` says (empty: all, by any).
     const auto look = [&](const View& v, bool shown, const std::function<int(size_t)>& asks, const std::function<bool(size_t)>& by) {
-        std::vector<uint32_t> cell(n), from, in(n), answer(n, kFree);
-        std::vector<glm::vec3> spot(n); // on the picture, and how deep
+        // What the search reads of the points, side by side cell by cell: it goes through millions, and looked up by number each is somewhere else in memory.
+        struct Item {
+            float x, y, z;
+            uint32_t shell, o;
+        };
+        std::vector<uint32_t> from, answer(n, kFree);
+        // (Not cleared first: every place is written before it is read, by all threads.)
+        const auto cell = std::make_unique_for_overwrite<uint32_t[]>(n);
+        const auto spot = std::make_unique_for_overwrite<glm::vec3[]>(n); // on the picture, and how deep
+        const auto items = std::make_unique_for_overwrite<Item[]>(n);
         const float w = float(v.width), h = float(v.height);
         const bool ortho = v.proj[3][3] == 1.0f;
         const glm::mat4 back = glm::inverse(v.view), way = v.proj * v.view;
@@ -447,54 +455,43 @@ ScreenSculpt::Covering ScreenSculpt::coverAnew(std::span<const uint32_t> shells,
         for (size_t c = 0; c < cellCount; ++c) from[c + 1] = from[c] + next[c].load(std::memory_order_relaxed), next[c].store(from[c], std::memory_order_relaxed);
         poolFor(n, [&](size_t b, size_t e) {
             for (size_t i = b; i < e; ++i)
-                if (cell[i] != kNowhere) in[next[cell[i]].fetch_add(1, std::memory_order_relaxed)] = uint32_t(i);
+                if (cell[i] != kNowhere) items[next[cell[i]].fetch_add(1, std::memory_order_relaxed)] = {spot[i].x, spot[i].y, spot[i].z, shellOf(i), uint32_t(i)};
         }, kShare);
         // Of a cell one point of each shell, quarter and layer: the layers of the model lie behind each other, and a cell in the thick of it may hold hundreds of points.
         const float least = std::max(lift, ortho ? 2.0f * size / (0.5f * w * v.proj[0][0]) : 0.0f), step = ortho ? 0.0f : 2.0f * size / (0.5f * w * v.proj[0][0]); // how thick a layer is (seen by an eye: by its distance)
         std::vector<uint32_t> until(from.size() - 1);
         poolFor(until.size(), [&](size_t b, size_t e) {
             struct Kept {
-                uint32_t shell, key, o;
-                bool operator<(const Kept& a) const { return std::tie(shell, key, o) < std::tie(a.shell, a.key, a.o); }
+                uint64_t key; // shell, layer, one of those `by` names, quarter
+                uint32_t o, at;
+                bool operator<(const Kept& a) const { return key != a.key ? key < a.key : o < a.o; }
             };
             std::vector<Kept> kept;
+            std::vector<Item> stay;
             for (size_t c = b; c < e; ++c) {
                 until[c] = from[c + 1];
-                if (from[c + 1] - from[c] <= 8) {
-                    std::sort(in.begin() + from[c], in.begin() + from[c + 1]);
-                    continue;
+                Item* const mine = items.get() + from[c];
+                size_t count = from[c + 1] - from[c];
+                if (count > 8) {
+                    kept.clear(), stay.clear();
+                    const float mx = (float(c % size_t(nx)) + 0.5f) * size - kRoom * w, my = (float(c / size_t(nx)) + 0.5f) * size - kRoom * h;
+                    float near2 = kFar;
+                    for (size_t k = 0; k < count; ++k) near2 = std::min(near2, mine[k].z);
+                    const float thick = std::max(least, step * near2);
+                    for (size_t k = 0; k < count; ++k) {
+                        const Item& a = mine[k];
+                        if (a.shell == ~0u) continue;
+                        const uint32_t layer = uint32_t(std::min((a.z - near2) / thick, 1e6f));
+                        kept.push_back({uint64_t(a.shell) << 32 | (layer << 3 | (by && by(a.o) ? 4u : 0u) | (a.x < mx ? 1u : 0u) | (a.y < my ? 2u : 0u)), a.o, uint32_t(k)});
+                    }
+                    std::sort(kept.begin(), kept.end());
+                    for (size_t k = 0; k < kept.size(); ++k)
+                        if (k == 0 || kept[k].key != kept[k - 1].key) stay.push_back(mine[kept[k].at]);
+                    std::copy(stay.begin(), stay.end(), mine);
+                    count = stay.size(), until[c] = from[c] + uint32_t(count);
                 }
-                kept.clear();
-                const float mx = (float(c % size_t(nx)) + 0.5f) * size - kRoom * w, my = (float(c / size_t(nx)) + 0.5f) * size - kRoom * h;
-                float near2 = kFar;
-                for (uint32_t k = from[c]; k < from[c + 1]; ++k) near2 = std::min(near2, spot[in[k]].z);
-                const float thick = std::max(least, step * near2);
-                for (uint32_t k = from[c]; k < from[c + 1]; ++k) {
-                    const uint32_t o = in[k], shell = shellOf(o);
-                    if (shell == ~0u) continue;
-                    const uint32_t layer = uint32_t(std::min((spot[o].z - near2) / thick, 1e6f));
-                    kept.push_back({shell, layer << 3 | (by && by(o) ? 4u : 0u) | (spot[o].x < mx ? 1u : 0u) | (spot[o].y < my ? 2u : 0u), o});
-                }
-                std::sort(kept.begin(), kept.end());
-                uint32_t at = from[c];
-                for (size_t k = 0; k < kept.size(); ++k)
-                    if (k == 0 || kept[k].shell != kept[k - 1].shell || kept[k].key != kept[k - 1].key) in[at++] = kept[k].o;
-                until[c] = at;
-            }
-        }, 1 << 10);
-        // What the search reads of them, side by side, the nearest to the eye first: it goes through millions, and looked up by number each is somewhere else in memory.
-        struct Item {
-            float x, y, z;
-            uint32_t shell, o;
-        };
-        std::vector<uint32_t> first(until.size() + 1, 0);
-        for (size_t c = 0; c < until.size(); ++c) first[c + 1] = first[c] + (until[c] - from[c]);
-        std::vector<Item> items(first.back());
-        poolFor(until.size(), [&](size_t b, size_t e) {
-            for (size_t c = b; c < e; ++c) {
-                Item* to = items.data() + first[c];
-                for (uint32_t k = from[c]; k < until[c]; ++k) *to++ = {spot[in[k]].x, spot[in[k]].y, spot[in[k]].z, shellOf(in[k]), in[k]};
-                std::sort(items.data() + first[c], to, [](const Item& a, const Item& b) { return a.z != b.z ? a.z < b.z : a.o < b.o; });
+                // The nearest to the eye first: the search stops at the point's own depth.
+                std::sort(mine, mine + count, [](const Item& a, const Item& b) { return a.z != b.z ? a.z < b.z : a.o < b.o; });
             }
         }, 1 << 10);
         // By squares of kRings cells: how near to the eye one shell there comes, and how near all others do. Most points have only their own round about.
@@ -513,7 +510,7 @@ ScreenSculpt::Covering ScreenSculpt::coverAnew(std::span<const uint32_t> shells,
             for (int q = int(b) * kRings, end = std::min(int(e) * kRings, ny); q < end; ++q)
                 for (int r = 0; r < nx; ++r) {
                     const size_t c = size_t(q) * size_t(nx) + size_t(r), at = size_t(q / kRings) * size_t(bx) + size_t(r / kRings);
-                    for (uint32_t k = first[c]; k < first[c + 1]; ++k) {
+                    for (uint32_t k = from[c]; k < until[c]; ++k) {
                         const Item& a = items[k];
                         if (a.shell == ~0u) continue;
                         put(blocks[at], a.shell, a.z);
@@ -569,7 +566,7 @@ ScreenSculpt::Covering ScreenSculpt::coverAnew(std::span<const uint32_t> shells,
                         for (int r = cx - ring; r <= cx + ring; r += std::abs(q - cy) == ring ? 1 : 2 * ring) {
                             if (r < 0 || r >= nx) continue;
                             const size_t c = size_t(q) * size_t(nx) + size_t(r);
-                            for (uint32_t k = first[c]; k < first[c + 1]; ++k) {
+                            for (uint32_t k = from[c]; k < until[c]; ++k) {
                                 const Item& it = items[k];
                                 ++here;
                                 if (!(it.z < before)) break; // (so are all after it)
