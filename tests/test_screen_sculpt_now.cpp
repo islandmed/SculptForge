@@ -23,15 +23,56 @@ constexpr int kWide = 640, kHigh = 480;
 constexpr float kHalf = 1.3f, kPx = 2.0f * kHalf / float(kHigh);
 
 int front = 0; // not 0: the front one is as coarse as this, before a fine one
+int rear = 0;  // ... or the one behind, after a fine one
+bool joined = false; // both are one piece: a fold before its own skin
+int thin = 0;        // the one behind of long faces, ten times as long as wide: 1 upright, 2 lying
+
+// A ball of faces ten times as long as wide, as cut ground has them: `round` points on each ring, the poles up and down (or left and right).
+Mesh longFaced(int round, bool lying) {
+    Mesh m;
+    const int rings = round / 20;
+    const float pi = 3.14159265f;
+    const auto put = [&](float x, float y, float z) { m.positions.push_back(0.7f * (lying ? glm::vec3(y, x, -z) : glm::vec3(x, y, z))); };
+    put(0.0f, 1.0f, 0.0f);
+    for (int i = 1; i < rings; ++i)
+        for (int k = 0; k < round; ++k) {
+            const float a = pi * float(i) / float(rings), b = 2.0f * pi * float(k) / float(round);
+            put(std::sin(a) * std::sin(b), std::cos(a), std::sin(a) * std::cos(b));
+        }
+    put(0.0f, -1.0f, 0.0f);
+    const uint32_t last = uint32_t(m.positions.size()) - 1;
+    const auto at = [&](int i, int k) { return uint32_t(1 + (i - 1) * round + k % round); };
+    for (int k = 0; k < round; ++k) {
+        m.triangles.push_back({0, at(1, k), at(1, k + 1)}), m.triangles.push_back({last, at(rings - 1, k + 1), at(rings - 1, k)});
+        for (int i = 1; i + 1 < rings; ++i) m.triangles.push_back({at(i, k), at(i + 1, k), at(i + 1, k + 1)}), m.triangles.push_back({at(i, k), at(i + 1, k + 1), at(i, k + 1)});
+    }
+    return m;
+}
 
 // A ball, and behind its right edge a second one: an ear beside a head.
 Mesh balls(bool two, int side) {
     Mesh m = makeQuadSphere(front ? front : side, 1.4f);
     if (!two) return m.clearDirty(), m;
-    const Mesh back = makeQuadSphere(side, 1.4f);
+    const Mesh back = thin ? longFaced(rear, thin == 2) : makeQuadSphere(rear ? rear : side, 1.4f);
     const uint32_t n = uint32_t(m.positions.size());
     for (const glm::vec3& p : back.positions) m.positions.push_back(p + glm::vec3(0.5f, 0.0f, -0.8f));
     for (const glm::uvec3& t : back.triangles) m.triangles.push_back(t + n);
+    if (joined) { // (by two faces at the far left, out of everybody's sight)
+        const auto left = [&](uint32_t from, uint32_t to) {
+            uint32_t at = from;
+            for (uint32_t i = from; i < to; ++i)
+                if (m.positions[i].x < m.positions[at].x) at = i;
+            return at;
+        };
+        const auto beside = [&](uint32_t v) {
+            for (const glm::uvec3& t : m.triangles)
+                for (int k = 0; k < 3; ++k)
+                    if (t[k] == v) return t[(k + 1) % 3];
+            return v;
+        };
+        const uint32_t a = left(0, n), b = left(n, uint32_t(m.positions.size())), c = beside(a), d = beside(b);
+        m.triangles.push_back({a, c, b}), m.triangles.push_back({c, d, b});
+    }
     m.rebuildTopology();
     m.recomputeAllNormals();
     m.clearDirty();
@@ -209,6 +250,28 @@ TEST(screen_sculpt_a_press_on_a_coarse_surface_a_waiting_stroke_moved_does_not_l
         }
     }
     front = 0, near = false;
+}
+
+// (The other way round: what the outline lays free is coarse, and the fine surface before it, a hundred points for one, says neither how near the line to look nor
+// what there is. The place was on whichever side of the one behind had a point there by chance, also on the one turned away from the eye.)
+TEST(screen_sculpt_a_press_on_a_coarse_surface_a_waiting_stroke_laid_free_does_not_go_through_it) {
+    // (Two pieces and one; in perspective; with an image; of long faces whose short edge is as short as the fine ones'; so coarse that hardly one of its points is
+    // among those looked through.)
+    for (const int way : {0, 1, 2, 4, 8, 18, 32}) {
+        thin = way >> 3 & 3, rear = thin ? 1400 : way & 32 ? 16 : 40, joined = way & 1, near = way & 2, twice = way & 4;
+        Waiting w(true, true, 360);
+        const auto now = std::make_shared<MeshNow>(w.m, false);
+        float worst = 0.0f;
+        int wrong = 0, all = 0;
+        for (const float y : {-41.3f, -12.7f, 7.4f, 33.9f})
+            for (float x = w.edge - 40.0f; x < w.edge + 20.0f; x += 1.7f) {
+                const float off = w.apart(x, now, nullptr, y, 15.0f);
+                worst = std::max(worst, off), wrong += off >= 0.15f, ++all;
+            }
+        std::printf("  fine before coarse, %s%s%s%s: farthest from the mesh %.4f of the brush, %d of %d wrong\n", joined ? "one piece" : "two pieces", near ? ", in perspective" : "", twice ? ", with an image" : "", thin ? thin == 1 ? ", long upright faces" : ", long lying faces" : way & 32 ? ", very coarse" : "", double(worst), wrong, all);
+        CHECK(worst < 0.15f);
+    }
+    rear = thin = 0, joined = near = twice = false;
 }
 
 TEST(screen_sculpt_a_press_beside_the_model_a_waiting_stroke_moved_lands_where_the_mesh_has_it) {

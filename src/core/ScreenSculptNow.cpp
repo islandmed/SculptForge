@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <limits>
 #include <unordered_set>
 
@@ -169,6 +170,11 @@ struct ScreenSculpt::AtEdge {
         }
         return glm::length(n) > 0.0f ? glm::normalize(n) : glm::vec3(0.0f, 0.0f, 1.0f);
     }
+    // How far the points of its surface lie apart round a point, as a power of two: by the first of its edges, as the mesh has it.
+    int apart(uint32_t v) const {
+        for (const uint32_t u : mesh.neighbors(v)) return std::ilogb(std::max(glm::distance(mesh.positions[u], mesh.positions[v]), 1e-30f));
+        return 0;
+    }
     // The first of the mesh on the line. (From the points beside it, the nearest to the eye first: once one of its faces is met, those well behind it needn't be asked.)
     // `shows`: where the picture has the surface there, if it has one. It is looked for there too: what the picture shows is only gone if its own faces miss the line.
     template <class Each> bool meets(float x, float y, const Each& each, glm::vec3& at, const glm::vec3* shows) {
@@ -177,27 +183,32 @@ struct ScreenSculpt::AtEdge {
             float along; // in steps
             uint32_t i;
             uint8_t side; // of the line: which quarter round it
+            int wide;     // how far its surface's own points lie apart, doubled or halved so many times
             bool first = false;
         };
-        float with[4]; // (beside: as edge() has it, whatever surface they are on)
-        std::fill_n(with, 4, kMost * kMost);
         const auto off2 = [&](const Seen& p) { return (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y); };
-        each([&](const Seen& p) {
-            if (const float d = off2(p); d < with[3]) with[3] = d, std::sort(with, with + 4);
-        });
-        const float beside = std::clamp(kApart * std::sqrt(with[3]), kBeside, kMost);
-        // (Of each depth the nearest in each quarter round the line, the first depth first: a surface the line meets lies all round it, one that ends beside it doesn't.)
+        // (Of each depth the nearest in each quarter round the line, the first depth first: a surface the line meets lies all round it, one that ends beside it doesn't.
+        // How near is near, each depth says for itself, by its fourth nearest point, and at one depth the fine surface and the coarse one each: the fine one's points
+        // are always nearer, and say nothing of the other's. Fewer than four, and it is as far as they are looked for: too far takes a walk for nothing, too near misses
+        // the surface.)
         const float step = std::max(kBeside, kApart * kStep * brush) * pixelAt(nearest);
         std::vector<std::pair<float, Start>> all;
         each([&](const Seen& p) {
-            if (const float d = off2(p); d < beside * beside) all.push_back({d, {std::floor(p.along / step), p.i, uint8_t((p.x < x ? 1 : 0) + (p.y < y ? 2 : 0))}});
+            if (const float d = off2(p); d < kMost * kMost) all.push_back({d, {std::floor(p.along / step), p.i, uint8_t((p.x < x ? 1 : 0) + (p.y < y ? 2 : 0)), apart(g.who[p.i])}});
         });
         std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) {
-            return a.second.along != b.second.along ? a.second.along < b.second.along : a.first != b.first ? a.first < b.first : a.second.i < b.second.i;
+            return a.second.along != b.second.along ? a.second.along < b.second.along : a.second.wide != b.second.wide ? a.second.wide < b.second.wide : a.first != b.first ? a.first < b.first : a.second.i < b.second.i;
         });
+        float beside = 0.0f;
         for (size_t i = 0, had = 0; i < all.size(); ++i) {
             Start& start = all[i].second;
-            if (i == 0 || start.along != all[i - 1].second.along) had = 0;
+            const auto same = [&](size_t o) { return all[o].second.along == start.along && all[o].second.wide == start.wide; };
+            if (i == 0 || !same(i - 1)) {
+                had = 0;
+                const bool four = i + 3 < all.size() && same(i + 3);
+                beside = four ? std::clamp(kApart * std::sqrt(all[i + 3].first), kBeside, kMost) : kMost;
+            }
+            if (all[i].first >= beside * beside) continue;
             start.first = !(had >> start.side & 1), had |= size_t(1) << start.side;
         }
         float best = std::numeric_limits<float>::max();
