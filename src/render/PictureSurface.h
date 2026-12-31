@@ -49,12 +49,16 @@ public:
     size_t bytes() const; // what those hold on the card
     bool failed() const { return failed_; }
     bool begin(const Held& held);
-    static constexpr int kPrograms = 5;
+    static constexpr int kPrograms = 4; // those every stroke needs
     void linkNext() { if (!failed_ && !vao_) failed_ = !nextProgram(); } // one of its programs, before the first press needs it
     void hand();         // all of them to the driver, nothing asked back
     bool handed() const; // ... and it is done with them (or they never went)
     struct Look;
-    void rehearse(const Look& look); // a stroke of one dab on a picture of a few pixels: drivers finish a program at its first draw. Not while a picture stands
+    // The one for a model with a mask, apart: it takes as long to make as all the others together, and no stroke waits for it (without it draw() is as on a model without one).
+    void handMasked();
+    bool maskedHanded() const { return programDone(making_[kPrograms]); }
+    void linkMasked(const Look& look);
+    void rehearse(const Look& look, bool masked = false); // a stroke of one dab on a picture of a few pixels: drivers finish a program at its first draw. Not while a picture stands
     void stroke(); // the next stroke begins, on what the ones before have left
     void dabs(const News& news);
     struct Look { // the material the picture is shaded anew with
@@ -83,7 +87,7 @@ private:
     bool make(Texture& t, GLenum format, int w, int h);
     bool programs();
     bool nextProgram(); // false: it doesn't link
-    ProgramMaking making_[kPrograms];
+    ProgramMaking making_[kPrograms + 1];
     void handOne(int which);
     bool makeOut(int w, int h);
     void lay(const News& news, int around);
@@ -101,7 +105,7 @@ private:
     int frames_ = 0, wholes_ = 0;
     float lastStep_ = 0.0f;
     Look last_;
-    bool failed_ = false;
+    bool failed_ = false, maskedFailed_ = false;
 };
 
 } // namespace sf

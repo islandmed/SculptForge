@@ -524,23 +524,36 @@ void PictureSurface::hand() {
 }
 
 void PictureSurface::handOne(int which) {
-    if (vao_ || making_[which].program) return;
+    if ((vao_ && which < kPrograms) || making_[which].program) return;
     const std::string head = "#version 330 core\n", fs = head + kPointSH;
     const auto give = [&](int k, GLuint made, const std::string& v, const std::string& f) { if (k == which && !made) making_[k] = handProgram(v.c_str(), f.c_str()); };
     give(0, start_, kFullVS, fs + kNormalSH + kStartFS);
     give(1, dab_, kFullVS, head + kDabSH + kHeldSH + kDabFS);
     give(2, draw_, fs + kDabSH + kHeldSH + kShownSH + kDrawVS, fs + kNormalSH + kDabSH + kHeldSH + kShownSH + kValuesSH + kPictureShadeSH + kDrawFS);
     // (one of its own: only where something is masked do strokes pull a cell so far apart that it shows, and in the one above its code would cost every pixel)
-    give(4, drawPulled_, fs + kDabSH + kHeldSH + kShownSH + kDrawVS, head + "#define PULLED\n" + kPointSH + kNormalSH + kDabSH + kHeldSH + kShownSH + kValuesSH + kPictureShadeSH + kDrawFS);
+    give(kPrograms, drawPulled_, fs + kDabSH + kHeldSH + kShownSH + kDrawVS, head + "#define PULLED\n" + kPointSH + kNormalSH + kDabSH + kHeldSH + kShownSH + kValuesSH + kPictureShadeSH + kDrawFS);
     give(3, copy_, kFullVS, kCopyFS);
 }
 
-bool PictureSurface::handed() const { return std::all_of(std::begin(making_), std::end(making_), programDone); }
+bool PictureSurface::handed() const { return std::all_of(making_, making_ + kPrograms, programDone); }
+
+void PictureSurface::handMasked() {
+    if (!failed_ && !maskedFailed_) handOne(kPrograms);
+}
+
+void PictureSurface::linkMasked(const Look& look) {
+    if (failed_ || maskedFailed_ || drawPulled_) return;
+    handOne(kPrograms);
+    std::string error;
+    drawPulled_ = takeProgram(making_[kPrograms], error);
+    maskedFailed_ = !drawPulled_; // (the picture goes on without it)
+    if (drawPulled_) rehearse(look, true);
+}
 
 bool PictureSurface::nextProgram() {
     std::string error;
     int k = 0;
-    for (GLuint* p : {&start_, &dab_, &draw_, &copy_, &drawPulled_}) {
+    for (GLuint* p : {&start_, &dab_, &draw_, &copy_}) {
         handOne(k);
         if (!*p) return (*p = takeProgram(making_[k], error)) != 0;
         ++k;
@@ -592,7 +605,7 @@ bool PictureSurface::atHand(const glm::ivec2& view, const glm::ivec2& picture) {
     return failed_;
 }
 
-void PictureSurface::rehearse(const Look& look) {
+void PictureSurface::rehearse(const Look& look, bool masked) {
     if (failed_ || held_.depth) return;
     constexpr int kSide = 16;
     GLuint textures[4] = {}, buffer = 0, target = 0; // colour, depth, facts, tint
@@ -621,6 +634,7 @@ void PictureSurface::rehearse(const Look& look) {
     h.color = textures[0], h.depth = textures[1], h.facts = textures[2], h.tint = textures[3];
     h.width = h.height = kSide, h.rect = {0, 0, kSide, kSide};
     h.proj[2][3] = -1.0f, h.proj[3][3] = 0.0f, h.proj[2][2] = -1.0f, h.proj[3][2] = -0.1f; // (a perspective, near .05)
+    h.weights = masked;
     if (begin(h)) {
         stroke();
         const std::array<glm::vec4, 5> dab{glm::vec4(0.0f, 0.0f, -0.1f, 1.0f), glm::vec4(0.0f, 0.0f, 1.0f, 0.5f), glm::vec4(0.0f, 0.0f, -0.1f, 1.0f), glm::vec4(0.0f), glm::vec4(0.0f)};
@@ -829,7 +843,7 @@ bool PictureSurface::draw(GLuint target, const Look& look, bool unlit) {
     gl::Enable(GL_DEPTH_TEST);
     gl::Disable(GL_BLEND);
     gl::Disable(GL_CULL_FACE);
-    const GLuint with = held_.weights ? drawPulled_ : draw_;
+    const GLuint with = held_.weights && drawPulled_ ? drawPulled_ : draw_;
     gl::UseProgram(with);
     setView(with, held_);
     const auto at = [&](const char* name) { return gl::GetUniformLocation(with, name); };
